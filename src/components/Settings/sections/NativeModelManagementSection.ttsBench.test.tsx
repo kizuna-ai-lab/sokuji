@@ -35,6 +35,9 @@ const mockCatalog: Record<string, NativeModelInfo> = {
   },
 };
 
+// The measured card's q8_0 error, per test (3 → A+; 80 → F).
+const bench = vi.hoisted(() => ({ q8Error: 3.0, measured: true }));
+
 // The measurement file: q8_0 graded as well as bf16, so q8_0 is the pick; 30 s of speech in 1 s on the GPU.
 vi.mock('../../../lib/local-inference/native/ttsBenchmarks', async (orig) => {
   const real = await orig<typeof import('../../../lib/local-inference/native/ttsBenchmarks')>();
@@ -44,16 +47,23 @@ vi.mock('../../../lib/local-inference/native/ttsBenchmarks', async (orig) => {
     parameters: '', languages: ['en'], capabilities: { streaming: false, translate: false, languageDetection: true, timestamps: false },
     quant: quant.toUpperCase(), role: 'asr', curated: true, minEngine: '0.0.0', files: {},
   });
-  const bench = real.ttsBench({
+  const now = () => real.ttsBench({
     schema: 2, transcribeCpp: catalog.data.transcribeCpp, methodology: catalog.data.methodology, benchmarks: catalog.data.benchmarks,
     languageDetector: catalog.data.languageDetector,
     models: [catalog.data.models.find((m) => m.id === catalog.data.languageDetector), entry('tts-measured', 'q8_0'), entry('tts-measured', 'bf16')],
-    results: {
-      'tts-measured@q8_0': { accuracy: { en: { error: 3.0 } }, performance: { accelerated: 30, cpu: 10 } },
-      'tts-measured@bf16': { accuracy: { en: { error: 3.0 } }, performance: {} },
-    },
+    results: bench.measured ? {
+      'tts-measured@q8_0': { accuracy: { en: { error: bench.q8Error } }, performance: { accelerated: 30, cpu: 10 } },
+      'tts-measured@bf16': { accuracy: { en: { error: bench.q8Error } }, performance: {} },
+    } : {},
   });
-  return { ...real, ttsFacts: bench.facts, ttsRoles: bench.roles, ttsMeasuredQuant: bench.measuredQuant, rankTtsCards: bench.rank };
+  return {
+    ...real,
+    ttsFacts: (...a: Parameters<ReturnType<typeof now>['facts']>) => now().facts(...a),
+    ttsRoles: (...a: Parameters<ReturnType<typeof now>['roles']>) => now().roles(...a),
+    ttsMeasuredQuant: (...a: Parameters<ReturnType<typeof now>['measuredQuant']>) => now().measuredQuant(...a),
+    ttsMeasuredIn: (...a: Parameters<ReturnType<typeof now>['measuredIn']>) => now().measuredIn(...a),
+    rankTtsCards: (...a: Parameters<ReturnType<typeof now>['rank']>) => now().rank(...a),
+  };
 });
 
 const mockStatuses: Record<string, string> = {};
@@ -137,6 +147,9 @@ vi.mock('../../../stores/nativeModelStore', () => {
 });
 
 beforeEach(() => {
+  bench.q8Error = 3.0;
+  bench.measured = true;
+  mockCatalog['tts-unmeasured'].recommended = false;
   Object.keys(mockStatuses).forEach((k) => delete mockStatuses[k]);
   Object.keys(mockSizes).forEach((k) => delete mockSizes[k]);
 });
@@ -158,6 +171,22 @@ describe('NativeModelManagementSection — measured speech cards', () => {
     expect(within(card).getByTestId('speed-tts-measured').querySelectorAll('i.on')).toHaveLength(5);
     const cards = screen.getAllByTestId(/^model-card-/).map((el) => el.getAttribute('data-testid'));
     expect(cards.indexOf('model-card-tts-measured')).toBeLessThan(cards.indexOf('model-card-tts-unmeasured'));
+  });
+
+  it('where every measured card is F, no card is Recommended: not even one our catalog marks so', () => {
+    bench.q8Error = 80;                                   // the only measured card: F
+    mockCatalog['tts-unmeasured'].recommended = true;     // the catalog's own mark (as moss-tts-nano carries)
+    view();
+    expect(within(screen.getByTestId('model-card-tts-measured')).getByTestId('grade-tts-measured-en')).toHaveTextContent(/EN\s*F/);
+    expect(screen.queryByText('Recommended')).not.toBeInTheDocument();
+  });
+
+  it('where no card is measured in the language, our catalog\'s mark still shows', () => {
+    bench.measured = false;                               // nothing measured in the target language
+    mockCatalog['tts-unmeasured'].recommended = true;
+    view();
+    expect(within(screen.getByTestId('model-card-tts-unmeasured')).getByText('Recommended')).toBeInTheDocument();
+    expect(within(screen.getByTestId('model-card-tts-measured')).queryByText('Recommended')).not.toBeInTheDocument();
   });
 
   it('an unmeasured card shows "—" and an empty meter', () => {

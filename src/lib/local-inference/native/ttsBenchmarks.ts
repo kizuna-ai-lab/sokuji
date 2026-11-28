@@ -27,6 +27,8 @@ export interface TtsBench {
   roles(language: string, cards: readonly NativeModelInfo[]): ReadonlyMap<string, AsrRole>;
   /** The smallest measured precision graded no worse than the 16-bit one in every language; undefined unmeasured. */
   measuredQuant(info: NativeModelInfo, languages?: readonly string[]): string | undefined;
+  /** Some card in `cards` has a grade in `language` (an F counts): the list then keeps no catalog-default mark. */
+  measuredIn(language: string, cards: readonly NativeModelInfo[]): boolean;
   /** `cards` as the list shows them: Recommended, Faster, the rest by error in `language`, then unmeasured, in order. */
   rank<T extends NativeModelInfo>(cards: readonly T[], language: string): T[];
 }
@@ -85,13 +87,16 @@ export function ttsBench(source: unknown): TtsBench {
     const models: Model[] = [];
     for (const c of cards) {
       const m = pickedModel(c);
-      // A card graded F in the language stays listed with its F (owner, 2026-11-28) but is never the pick, even
-      // when every card is F: Handy's method would still mark the least bad one Recommended.
-      if (m && cat.languageAccuracyGrade(m, language)?.label !== 'F') { byModel.set(m.id, c.id); models.push(m); }
+      // Only a card graded in the language is a candidate: one unmeasured there would otherwise be named by Handy's
+      // "unbenchmarked" fallback (by id). A card graded F stays listed with its F (owner, 2026-11-28) but is never
+      // the pick, even when every card is F: Handy's method would still mark the least bad one Recommended.
+      const label = m ? cat.languageAccuracyGrade(m, language)?.label : undefined;
+      if (m && label !== undefined && label !== 'F') { byModel.set(m.id, c.id); models.push(m); }
     }
     const out = new Map<string, AsrRole>();
     if (models.length === 0) return out;
     for (const r of cat.recommendModels(models, [language])) {
+      if ((r as { status?: string }).status === 'unbenchmarked') continue;   // a fallback by id, not a measured pick
       const id = byModel.get(r.model.id);
       if (!id) continue;
       if (r.roles.includes('best')) out.set(id, 'recommended');
@@ -110,7 +115,11 @@ export function ttsBench(source: unknown): TtsBench {
       .map(({ c }) => c);
   }
 
-  return { facts, roles, measuredQuant, rank };
+  function measuredIn(language: string, cards: readonly NativeModelInfo[]): boolean {
+    return cards.some((c) => { const m = pickedModel(c); return !!m && cat.languageAccuracyGrade(m, language)?.label !== undefined; });
+  }
+
+  return { facts, roles, measuredQuant, measuredIn, rank };
 }
 
 const shipped = ttsBench(data);
@@ -120,3 +129,4 @@ export const ttsFacts = shipped.facts;
 export const ttsRoles = shipped.roles;
 export const ttsMeasuredQuant = shipped.measuredQuant;
 export const rankTtsCards = shipped.rank;
+export const ttsMeasuredIn = shipped.measuredIn;

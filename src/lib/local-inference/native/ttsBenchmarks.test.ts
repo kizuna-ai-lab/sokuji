@@ -16,7 +16,7 @@ const DATA = {
   benchmarks: catalog.data.benchmarks, languageDetector: catalog.data.languageDetector,
   models: [detector, entry('fast', 'q8_0', ['en']), entry('slow', 'q8_0', ['en']),
     entry('same', 'q8_0', ['en']), entry('same', 'bf16', ['en']), entry('worse', 'q8_0', ['en']), entry('worse', 'bf16', ['en']),
-    entry('babble', 'q8_0', ['en']), entry('mumble', 'q8_0', ['en'])],
+    entry('babble', 'q8_0', ['en']), entry('mumble', 'q8_0', ['en']), entry('noSpeed', 'q8_0', ['en'])],
   results: {
     'fast@q8_0': { accuracy: { en: { error: 3.0 } }, performance: { accelerated: 30, cpu: 10 } },   // 1 s / 3 s for 30 s
     'slow@q8_0': { accuracy: { en: { error: 2.0 } }, performance: { accelerated: 3, cpu: 1 } },     // 10 s / 30 s
@@ -26,6 +26,7 @@ const DATA = {
     'worse@bf16': { accuracy: { en: { error: 3.0 } }, performance: { accelerated: 30 } },
     'babble@q8_0': { accuracy: { en: { error: 100.0 } }, performance: { accelerated: 300 } },   // graded F, the fastest
     'mumble@q8_0': { accuracy: { en: { error: 60.0 } }, performance: { accelerated: 30 } },     // graded F
+    'noSpeed@q8_0': { accuracy: { en: { error: 2.0 } }, performance: {} },                       // graded, never timed
   },
 };
 const card = (id: string, order: number, variants: Array<[string, number]> = [['q8_0', 100]]): NativeModelInfo => ({
@@ -62,6 +63,21 @@ describe('speech cards graded by Handy\'s code', () => {
     expect(withGood.get('slow')).toBe('recommended');
     expect(bench.roles('en', [card('babble', 0), card('mumble', 1)]).size).toBe(0);   // only F cards: no pick at all
     expect(bench.rank([card('babble', 0), card('slow', 1)], 'en').map((c) => c.id)).toEqual(['slow', 'babble']);
+  });
+
+  it('a language no card is measured in gets no pick, not one chosen by name', () => {
+    expect(bench.roles('yue', [card('fast', 0), card('slow', 1), card('babble', 2)]).size).toBe(0);
+    expect(bench.measuredIn('yue', [card('fast', 0)])).toBe(false);
+  });
+
+  it('a card graded but never timed is not picked by a fallback', () => {
+    expect(bench.roles('en', [card('noSpeed', 0)]).size).toBe(0);
+    expect(bench.roles('en', [card('noSpeed', 0), card('slow', 1)]).get('slow')).toBe('recommended');
+  });
+
+  it('measuredIn: some card on offer has a grade in the language, even an F', () => {
+    expect(bench.measuredIn('en', [card('babble', 0)])).toBe(true);
+    expect(bench.measuredIn('en', [card('unmeasured', 0)])).toBe(false);
   });
 
   it('an empty measurement file breaks nothing', () => {

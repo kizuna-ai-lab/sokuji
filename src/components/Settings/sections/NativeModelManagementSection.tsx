@@ -61,7 +61,7 @@ type CardResolved = {
 import { ModelGroup, RecommendedOthers, ModelStorageFooter } from './ModelManagementControls';
 import { ModelStageList } from '../shared/ModelStageList';
 import { asrFacts, asrRoles, catalogModelFor, roleOf, SPEED_METER_STEPS, type AsrFacts, type AsrRole } from '../../../lib/local-inference/native/asrBenchmarks';
-import { ttsFacts, ttsMeasuredQuant, ttsRoles } from '../../../lib/local-inference/native/ttsBenchmarks';
+import { ttsFacts, ttsMeasuredIn, ttsMeasuredQuant, ttsRoles } from '../../../lib/local-inference/native/ttsBenchmarks';
 
 // [i18n key, English fallback] per tooltip row key (see buildBackendTooltipRows).
 const TT_LABEL: Record<string, [string, string]> = {
@@ -583,8 +583,13 @@ export const NativeModelManagementSection: React.FC<{
   const ttsPicks = useMemo(
     () => ttsRoles(tgtLang, ttsCards.map((c) => catalog[c.selectId]).filter((i): i is NativeModelInfo => !!i)),
     [tgtLang, ttsCards, catalog]);
+  // Our catalog's own Recommended mark stands in only where nothing on offer is measured in the target language:
+  // where every measured card is F, no card is Recommended (owner, 2026-11-28).
+  const ttsMeasured = useMemo(
+    () => ttsMeasuredIn(tgtLang, ttsCards.map((c) => catalog[c.selectId]).filter((i): i is NativeModelInfo => !!i)),
+    [tgtLang, ttsCards, catalog]);
   const ttsBadge = (c: NativeModelCardSpec): AsrRole | undefined =>
-    ttsPicks.get(c.selectId) ?? (ttsPicks.size === 0 && c.recommended ? 'recommended' : undefined);
+    ttsPicks.get(c.selectId) ?? (!ttsMeasured && c.recommended ? 'recommended' : undefined);
 
   // Quant-variant data comes PRECOMPUTED from the models_catalog feed — the
   // sidecar owns the full ladder per card with machine-aware supported flags
