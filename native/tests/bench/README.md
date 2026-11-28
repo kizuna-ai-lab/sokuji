@@ -15,7 +15,8 @@ speed meter and Recommended/Faster picks as recognition cards, computed by `@han
   read from `SONIOX_API_KEY` or the file `SK_BENCH_SONIOX_KEY_FILE` names (default `~/.config/eval-keys/soniox-key`);
   each clip is deleted from Soniox after it is read. A cell records its recognizer, and a resumed run redoes a cell
   scored by the other one.
-- **Speed:** about 30 s of speech with the recommended precision, warm, on the reference machine's GPU and CPU.
+- **Speed:** about 30 s of speech, warm, at every precision the card was graded at (the one it recommends is among
+  them), on the reference machine's GPU and CPU. Give the speed run the accuracy results (the same `SK_BENCH_RESULTS`).
 - `results.json` keeps every cell, including why a cell is missing. `src/lib/local-inference/native/ttsBenchmarks.json`
   is rendered from it in Handy's catalog format (`handy_schema.py`). Review both diffs like code.
 

@@ -211,3 +211,14 @@ def test_the_harness_speaks_with_the_voice_the_app_uses():
     backend = (REPO / 'electron' / 'engine' / 'tts' / 'backend.ts').read_text()
     assert "DEFAULT_PRESET_FAMILIES = new Set(['pocket_tts'])" in backend   # the app's rule, mirrored here
     assert tts_bench.DEFAULT_PRESET_FAMILIES == {'pocket_tts'}
+
+
+def test_speed_times_every_precision_the_card_was_graded_at():
+    """The renderer grades and recommends the smallest precision as accurate as the 16-bit one (ttsBenchmarks.ts
+    measuredQuant), which need not be audio.cpp's default: speed times every graded precision, so the pick has a speed."""
+    card = {'id': 'ming3-tts-0.5b', 'defaultQuant': 'bf16', 'rungs': [{'quant': 'bf16'}, {'quant': 'q8_0'}]}
+    graded = {'ming3-tts-0.5b@bf16': {'accuracy': {'en': {'error': 3.0}}}, 'ming3-tts-0.5b@q8_0': {'accuracy': {'en': {'error': 3.1}}},
+              'other@q8_0': {'accuracy': {'en': {'error': 1.0}}}}
+    assert tts_bench.speed_quants(card, graded) == ['bf16', 'q8_0']
+    assert tts_bench.speed_quants(card, {'ming3-tts-0.5b@q8_0': {'accuracy': {'en': {'missing': 'x'}}}}) == ['bf16']   # nothing graded
+    assert tts_bench.speed_quants(card, {}) == ['bf16']

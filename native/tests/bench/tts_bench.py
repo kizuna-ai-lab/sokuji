@@ -2,7 +2,7 @@
 src/lib/local-inference/native/ttsBenchmarks.json (Handy's catalog format) from it.
 
   accuracy --cards <ids|all> [--precisions all|default|q8_0,…] [--n 20] [--device cpu|vulkan|metal] [--recognizer handy|soniox]
-  speed    --cards <ids|all> --machine <name> [--device …]       (the recommended precision; GPU, then --device cpu)
+  speed    --cards <ids|all> --machine <name> [--device …]       (every graded precision; GPU, then --device cpu)
   render                                                          (results.json → ttsBenchmarks.json)
 
 SK_BENCH_RESULTS=<file> runs on its own results file and renders to <file stem>.handy.json beside it.
@@ -339,6 +339,14 @@ def pending_langs(entry: dict, langs: list, n: int, device: str, recognizer: str
     return [l for l in langs if not same(done.get(l, {}))]
 
 
+def speed_quants(card: dict, results: dict) -> list:
+    """The precisions to time: every one `card` has a scored accuracy cell at (the renderer recommends one of them,
+    ttsBenchmarks.ts measuredQuant), in the card's rung order; audio.cpp's default when none is graded yet."""
+    graded = [r['quant'] for r in card['rungs']
+              if any('error' in c for c in results.get(f"{card['id']}@{r['quant']}", {}).get('accuracy', {}).values())]
+    return graded or [card['defaultQuant']]
+
+
 def load_results() -> dict:
     return json.loads(RESULTS.read_text()) if RESULTS.exists() else {}
 
@@ -386,7 +394,7 @@ def main() -> None:
         quants = [r['quant'] for r in card['rungs']] if a.precisions == 'all' else (
             [card['defaultQuant']] if a.precisions == 'default' else a.precisions.split(','))
         if a.mode == 'speed':
-            quants = [results.get(f"_recommended:{card['id']}", card['defaultQuant'])]
+            quants = speed_quants(card, results)
             if a.machine:
                 results['_machine'] = a.machine
         for quant in quants:
