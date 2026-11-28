@@ -5,6 +5,8 @@ src/lib/local-inference/native/ttsBenchmarks.json (Handy's catalog format) from 
   speed    --cards <ids|all> --machine <name> [--device …]       (the recommended precision; GPU, then --device cpu)
   render                                                          (results.json → ttsBenchmarks.json)
 
+SK_BENCH_RESULTS=<file> runs on its own results file and renders to <file stem>.handy.json beside it.
+
 Each (card, precision) runs in its own process: an abort loses that one cell, recorded as missing. Needs
 SOKUJI_NATIVE_DIR (a staged native build), the bench venv (README.md), and the network for model files and FLEURS text."""
 import argparse
@@ -24,8 +26,11 @@ import fleurs  # noqa: E402
 import handy_schema  # noqa: E402
 
 CACHE = pathlib.Path.home() / '.cache' / 'sokuji-native-tests' / 'bench'
-RESULTS = HERE / 'results.json'
-RENDERED = REPO / 'src' / 'lib' / 'local-inference' / 'native' / 'ttsBenchmarks.json'
+# SK_BENCH_RESULTS: a side run (a per-family check while a long measurement owns results.json) keeps its own results
+# and renders beside them, never into the shipped file.
+_side = os.environ.get('SK_BENCH_RESULTS')
+RESULTS = pathlib.Path(_side) if _side else HERE / 'results.json'
+RENDERED = RESULTS.with_suffix('.handy.json') if _side else REPO / 'src' / 'lib' / 'local-inference' / 'native' / 'ttsBenchmarks.json'
 JFK_TEXT = 'And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.'
 # A card listing ['multi'] is graded in these (the app's main languages).
 MULTI_LANGS = ['en', 'zh', 'ja', 'ko', 'es', 'fr', 'de']

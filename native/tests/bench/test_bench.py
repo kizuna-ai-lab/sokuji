@@ -85,3 +85,20 @@ def test_speech_the_recognizer_finds_repetitive_scores_as_unintelligible():
         assert False, 'a recognizer failure other than repetition must fail the cell'
     except Refused:
         pass
+
+
+def test_a_side_run_writes_its_own_results(tmp_path):
+    """SK_BENCH_RESULTS points a run at its own results file and renders beside it, so a short per-family check can run
+    while a long measurement owns results.json and the shipped ttsBenchmarks.json."""
+    import importlib
+    import os
+    os.environ['SK_BENCH_RESULTS'] = str(tmp_path / 'side.json')
+    try:
+        side = importlib.reload(tts_bench)
+        assert side.RESULTS == tmp_path / 'side.json'
+        assert side.RENDERED == tmp_path / 'side.handy.json'
+    finally:
+        del os.environ['SK_BENCH_RESULTS']
+        importlib.reload(tts_bench)
+    assert tts_bench.RESULTS == HERE / 'results.json'
+    assert tts_bench.RENDERED == REPO / 'src' / 'lib' / 'local-inference' / 'native' / 'ttsBenchmarks.json'
