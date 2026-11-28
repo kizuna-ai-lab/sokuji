@@ -506,6 +506,49 @@ NEW_CPU_TTS_FAMILIES = [
 ]
 
 
+# Batch 1 of the audio.cpp speech families (spec docs/superpowers/specs/2026-11-28-audiocpp-tts-families-design.md;
+# facts per family in work/native-ggml1/batch1-facts.md). One row per family string sk_tts_load takes:
+# (family, env var, text, language, rate, clones, transcript required, built-in voices, voice to set).
+# voice: None = bare synth; "preset" = the first built-in voice; "clip" = a real-speech clip with its transcript.
+BATCH1_TTS = [
+    ("ming3_tts", "SK_TEST_TTS_MING3_DIR", "Hello from Ming.", "en", 44100, True, False,
+     ["US_Emma", "US_James", "UK_George", "UK_Charlotte"], None),
+]
+
+
+@pytest.mark.parametrize(
+    "family,env_name,text,language,rate,clones,transcript,presets,voice",
+    BATCH1_TTS, ids=[row[0] for row in BATCH1_TTS],
+)
+def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate, clones, transcript, presets, voice):
+    model_dir = os.environ.get(env_name)
+    if not HAVE_TREE:
+        pytest.skip("needs a built tree")
+    if not model_dir:
+        pytest.skip(f"needs {env_name}")
+    if voice == "clip" and not TTS_SUPERTONIC_DIR:
+        pytest.skip(f"{family} needs SK_TEST_TTS_SUPERTONIC_DIR for a reference clip")
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    clip = _cpu_reference_clip() if voice == "clip" else None
+    t = sokuji_native.tts_load(model_dir, family, cpu)
+    try:
+        caps = t.capabilities
+        assert (caps.clones, caps.transcript_required, caps.sample_rate) == (clones, transcript, rate)
+        assert t.presets() == presets
+        if voice == "preset":
+            t.set_preset(presets[0])
+        elif clip is not None:
+            t.set_voice(clip[0], clip[1], ref_text=clip[2])
+        samples, out_rate = t.synth(text, language=language)
+    finally:
+        t.unload()
+    assert out_rate == rate
+    seconds = samples.shape[0] / out_rate
+    assert 0.3 < seconds < 15.0
+    assert float(np.max(np.abs(samples))) > 0.05
+
+
 def _cpu_reference_clip():
     """A real-speech reference clip plus its transcript, synthesized with supertonic on the
     CPU device. Returns (pcm, rate, text)."""

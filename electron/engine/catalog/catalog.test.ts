@@ -21,6 +21,7 @@ import {
   type ModelBase,
 } from './index';
 import type { GeneratedTtsRow } from './ttsOverrides';
+import { TTS_GENERATED_ROWS } from './ttsGenerated';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const CACHE = path.join(os.homedir(), '.cache', 'sokuji-native-tests');
@@ -398,11 +399,12 @@ const NEW_2026_09_03_TTS_CARD_IDS = ['voxcpm1-0.5b', 'voxcpm2', 'irodori-tts-v4-
 const EVERY_TIER = new Set(['cpu', 'gpu-vulkan', 'gpu-metal']);
 
 describe('TTS cards', () => {
-  it('are the fourteen native TTS cards', () => {
+  it('are the fourteen shipped before batch 1, then the generated cards of every compiled family', () => {
     const ids = ttsModels().map((m) => m.id);
-    expect(new Set(ids)).toEqual(new Set(TTS_CARD_IDS));
-    expect(ids).toHaveLength(14);
-    expect(new Set(ids).size).toBe(14);
+    const generated = TTS_GENERATED_ROWS.map((r) => r.id);
+    expect(ids).toEqual([...TTS_CARD_IDS.filter((id) => ids.includes(id)), ...generated]);
+    expect(new Set(ids.slice(0, 14))).toEqual(new Set(TTS_CARD_IDS));
+    for (const id of generated) expect(POST_PORT_TTS as readonly string[], id).toContain(id);
   });
 
   it('have deployments, languages and a family, on native_tts and the three tiers', () => {
@@ -417,10 +419,11 @@ describe('TTS cards', () => {
     }
   });
 
-  it('artifacts are audio.cpp GGUF files', () => {
+  it("artifacts are GGUF files: the 14 from audio.cpp's mirror, a generated card's from its spec's repo", () => {
+    const repoOf = new Map(TTS_GENERATED_ROWS.map((r) => [r.id, r.repo]));
     for (const m of ttsModels()) {
       for (const d of m.deployments) {
-        expect(d.artifact.startsWith('audio-cpp/audio.cpp-gguf/'), d.artifact).toBe(true);
+        expect(d.artifact.startsWith(`${repoOf.get(m.id) ?? 'audio-cpp/audio.cpp-gguf'}/`), d.artifact).toBe(true);
         expect(d.artifact.endsWith('.gguf'), d.artifact).toBe(true);
       }
     }
@@ -436,7 +439,9 @@ describe('TTS cards', () => {
     for (const m of ttsModels()) {
       const byCt = new Map<string, Set<string>>();
       for (const d of m.deployments) byCt.set(d.computeType, (byCt.get(d.computeType) ?? new Set()).add(d.tier));
-      for (const [ct, tiers] of byCt) expect(tiers, `${m.id} ${ct}`).toEqual(EVERY_TIER);
+      // Every rung of a card runs where its family has earned a tier (R19): the three for the 14 shipped before batch 1.
+      const earned = new Set(TTS_TIER_OVERRIDES[m.family] ?? ['cpu']);
+      for (const [ct, tiers] of byCt) expect(tiers, `${m.id} ${ct}`).toEqual(TTS_CARD_IDS.includes(m.id) ? EVERY_TIER : earned);
       const ranks = Object.values(ctRank(m));
       expect(Math.max(...ranks), m.id).toBe(2.0);
       expect(ranks.every((r) => r === 1.0 || r === 2.0), m.id).toBe(true);

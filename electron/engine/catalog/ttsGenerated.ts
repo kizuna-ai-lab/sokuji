@@ -3,4 +3,13 @@
 import type { GeneratedTtsRow } from './ttsOverrides';
 
 export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
+  {
+    id: 'ming3-tts-0.5b', graphFamily: 'ming3_tts', order: 100,
+    languages: ['zh', 'en', 'ja', 'ko', 'de', 'fr', 'es'],
+    repo: 'audio-cpp/Ming-3.0-TTS-0.5B-GGUF', revision: null, dir: '', defaultQuant: 'bf16',
+    quants: {
+      bf16: ['ming-3.0-tts-0.5b-bf16.gguf', 2998284288, []],
+      q8_0: ['ming-3.0-tts-0.5b-q8_0.gguf', 1742280896, []],
+    },
+  },
 ];

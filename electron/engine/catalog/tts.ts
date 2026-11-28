@@ -356,6 +356,9 @@ export const TTS_TIER_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
   voxcpm2: ['gpu-vulkan', 'gpu-metal', 'cpu'],
   irodori_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
   index_tts2: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // Batch 1 (spec 2026-11-28 §10.4): each family earns a GPU tier by its loopback on that GPU (GB10 Vulkan here;
+  // Metal from Sophie's M4 run). Errors are the harness's 5-sentence loopback per language, CPU / Vulkan.
+  ming3_tts: ['gpu-vulkan', 'cpu'],   // 2026-11-29: zh 3.7/7.9, en 5.8/2.9, ja 1.9/7.2, ko 0.9/0.0, de 0.0/1.3, fr 1.5/2.2, es 5.7/7.3 %
 };
 
 
