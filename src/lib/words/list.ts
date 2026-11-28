@@ -6,17 +6,14 @@
 // stored as one value each; entries keep the user's order and are told apart by their place in it.
 import { create } from 'zustand';
 import { HEARD_AS_SEPARATOR } from './forService';
+import type { WordEntry } from './entry';
 import { persistSetting } from '../../services/persistSetting';
 import { ServiceFactory } from '../../services/ServiceFactory';
 
 export const WORDS_KEY = 'settings.words';
 export const BACKGROUND_KEY = 'settings.sessionBackground';
 
-export interface WordEntry {
-  written: string;
-  translation?: string;
-  heardAs?: string;
-}
+export type { WordEntry } from './entry';
 
 interface StoredWords { version: 1; entries: WordEntry[] }
 
