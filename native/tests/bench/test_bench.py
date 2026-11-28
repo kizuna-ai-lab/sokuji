@@ -63,3 +63,25 @@ def test_a_dead_cell_is_missing_not_a_bad_score():
     assert cell == {'missing': 'process died (signal 6)'}
     ok = tts_bench.parse_cell_output(returncode=0, stdout='noise\nCELL {"error": 4.2, "ciLower": 3.1, "n": 20}\n', stderr='')
     assert ok == {'error': 4.2, 'ciLower': 3.1, 'n': 20}
+
+
+def test_speech_the_recognizer_finds_repetitive_scores_as_unintelligible():
+    """The recognizer stops when its own output starts repeating: on speech the model babbled. That sentence is a
+    transcript of nothing (it counts against the model), not a dead cell; any other recognizer error still is one."""
+    class Refused(RuntimeError):
+        pass
+
+    def run(audio, lang):
+        if audio == 'babble':
+            raise Refused('sk_asr_run: output repetition: decode stopped when the output began repeating itself (status -6)')
+        if audio == 'broken':
+            raise Refused('sk_asr_run: backend failed (status -5)')
+        return f' {audio} '
+
+    hyps, refused = tts_bench.transcribe_all(run, ['one', 'babble', 'two'], 'ja')
+    assert hyps == ['one', '', 'two'] and refused == 1
+    try:
+        tts_bench.transcribe_all(run, ['one', 'broken'], 'ja')
+        assert False, 'a recognizer failure other than repetition must fail the cell'
+    except Refused:
+        pass

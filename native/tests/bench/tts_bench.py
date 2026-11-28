@@ -121,6 +121,22 @@ def _voice(model, card: dict, np):
         model.set_voice(np.ascontiguousarray(pcm), w.getframerate(), ref_text=JFK_TEXT)
 
 
+def transcribe_all(run, audio: list, lang: str):
+    """Each clip's transcript, and how many the recognizer refused as repetitive. Its decoder stops when its own output
+    starts repeating: on babble, so that clip is a transcript of nothing and counts against the speech model. Any other
+    recognizer failure raises (the cell is missing, never a bad score)."""
+    hyps, refused = [], 0
+    for a in audio:
+        try:
+            hyps.append(run(a, lang).strip())
+        except RuntimeError as e:
+            if 'output repetition' not in str(e):
+                raise
+            hyps.append('')
+            refused += 1
+    return hyps, refused
+
+
 def _to16k(np, pcm, rate):
     pcm = pcm.mean(axis=1) if pcm.ndim > 1 else pcm
     n = int(len(pcm) * 16000 / rate)
@@ -154,9 +170,12 @@ def cell(args: dict) -> dict:
         audio.append(_to16k(np, pcm, rate))
     model.unload()
     asr = sk.asr_load(str(asr_path), _device(sk, 'cpu'))
-    hyps = [asr.run(a[: 16000 * 30], lang).strip() for a in audio]
+    hyps, refused = transcribe_all(lambda a, l: asr.run(a[: 16000 * 30], l), audio, lang)
     asr.unload()
-    return score(lang, refs, hyps)
+    out = score(lang, refs, hyps)
+    if refused:
+        out['asrRefused'] = refused
+    return out
 
 
 def run_cell(args: dict) -> dict:
