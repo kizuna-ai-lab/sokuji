@@ -516,6 +516,8 @@ BATCH1_TTS = [
     ("m5_tts_voiceclone", "SK_TEST_TTS_M5_CLONE_DIR", "Hello from M5.", "en", 24000, True, True, [], "clip"),
     ("m5_tts_customvoice", "SK_TEST_TTS_M5_CUSTOM_DIR", "Hello from M5.", "en", 24000, False, False, ["1"], "preset"),
     ("cosyvoice3", "SK_TEST_TTS_COSYVOICE3_DIR", "Hello from CosyVoice.", "en", 24000, True, False, [], "clip"),
+    ("fireredtts3_base", "SK_TEST_TTS_FIRERED_BASE_DIR", "Hello from FireRed.", "en", 24000, True, False, [], "clip"),
+    ("fireredtts3_instruct", "SK_TEST_TTS_FIRERED_INSTRUCT_DIR", "Hello from FireRed.", "en", 24000, True, False, [], "clip"),
 ]
 
 

@@ -42,6 +42,8 @@ export const RUNG_FALLBACK_DTYPES: Readonly<Record<string, ReadonlySet<string>>>
   f16: new Set(['f16', 'f32']),
   bf16: new Set(['bf16', 'f16', 'f32']),
   f32: new Set(['f32']),   // cosyvoice3's full-precision rung
+  // A checkpoint's original precision (fireredtts3's is f32; other families' may be bf16 or f16): all three.
+  orig: new Set(['bf16', 'f16', 'f32']),
 };
 
 // The ggml types a rung-bearing WEIGHT tensor can actually hold: the float types a graph computes in, plus every
