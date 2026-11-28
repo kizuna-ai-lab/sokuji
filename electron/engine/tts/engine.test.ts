@@ -74,6 +74,16 @@ describe('init', () => {
     expect('family' in eng.resolved!).toBe(false);
   });
 
+  it('hands the session language to the load itself, so a GPU warm-up speaks it', async () => {
+    const b = oneShot();
+    stub(b);
+    let loadedWith: unknown[] = [];
+    engineSeams.loadMeasured = async (plans) => { loadedWith = plans.map((p) => (p.config as { sessionLanguage?: string } | undefined)?.sessionLanguage); return [b, plans[0] ?? plan('fake'), null, null]; };
+    await new TtsEngine().init('moss-tts-nano', 'auto', 'ja');
+    expect(loadedWith.length).toBeGreaterThan(0);
+    expect(loadedWith.every((l) => l === 'ja')).toBe(true);
+  });
+
   it('hands the language to the backend; close clears the model', async () => {
     const b = oneShot();
     stub(b);

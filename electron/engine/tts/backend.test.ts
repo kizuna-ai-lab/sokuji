@@ -248,6 +248,11 @@ describe('default voices and the warm-up', () => {
     expect(logs.some((l) => l.includes('warm-up synth failed'))).toBe(false);
   });
 
+  it('the warm-up speaks the session language: families that refuse an empty one (m5 built-in voice, zonos3) warm up too', async () => {
+    const { model } = await loaded('m5_tts_customvoice', 'vulkan', undefined, { sessionLanguage: 'ja' });
+    expect(synths(model)).toEqual([['synth', 'Warm-up.', 'ja', 1]]);
+  });
+
   it('a GPU load warms up once and discards it, Metal too; CPU does not', async () => {
     expect(synths((await loaded('moss_tts_nano', 'vulkan')).model)).toEqual([['synth', 'Warm-up.', null, 1]]);
     expect(logs.some((l) => l.toLowerCase().includes('warm-up') && l.includes('moss_tts_nano'))).toBe(true);

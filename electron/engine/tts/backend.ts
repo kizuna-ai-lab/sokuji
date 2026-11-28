@@ -22,7 +22,10 @@ import type { PlanConfig } from '../planner';
 import { stageForNative } from './staging';
 
 type Tts = Awaited<ReturnType<native.NativeModule['ttsLoad']>>;
-export type TtsConfig = Partial<Pick<PlanConfig, 'ttsFamily' | 'ttsLanguage' | 'ttsExtraFiles'>>;
+export type TtsConfig = Partial<Pick<PlanConfig, 'ttsFamily' | 'ttsLanguage' | 'ttsExtraFiles'>> & {
+  /** The session's target language, known before the load: the GPU warm-up speaks it (m5 and zonos3 refuse none). */
+  sessionLanguage?: string;
+};
 export type OnChunk = (pcm: Float32Array, sampleRate: number, channels: number) => void;
 
 /** How long unload() waits, in total, for the synths it aborted (tests shrink it). */
@@ -94,6 +97,7 @@ export class NativeTtsBackend {
       this.sampleRate = Math.trunc(caps.sampleRate);
       this.family = family;
       this.voiceSet = false;
+      if (config?.sessionLanguage) this.language = config.sessionLanguage;
       if (DEFAULT_PRESET_FAMILIES.has(family)) {
         const presets = await model.presets();
         if (presets.length > 0) await this.setBuiltinVoice(presets[0]);

@@ -74,7 +74,9 @@ export class TtsEngine {
     if (generation === undefined) this.gen += 1;
     await this.close();
     const mid = modelId || 'moss-tts-nano';
-    const plans = await engineSeams.resolveTts(mid, device || 'auto', pin);
+    // The session language rides on each plan's config so the load's GPU warm-up already speaks it.
+    const plans = (await engineSeams.resolveTts(mid, device || 'auto', pin))
+      .map((p) => (language ? { ...p, config: { ...p.config, sessionLanguage: language } as typeof p.config } : p));
     const [backend, plan, notice, mem] = await engineSeams.loadMeasured(plans, 'tts');
     this.backend = backend as TtsBackendLike;
     this.backend.setLanguage?.(language || '');
