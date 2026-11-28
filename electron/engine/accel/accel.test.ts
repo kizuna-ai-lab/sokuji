@@ -1002,6 +1002,16 @@ describe('tiers, weights and dtypes', () => {
     expect(await weightDtypes(card, 'q8_0')).toEqual(['bf16:vector', 'f32', 'q8_0']);
   });
 
+  it("weightDtypes reads every GGUF a rung loads: lfm3's mmproj holds the f16 its backbone lacks", async () => {
+    const card = ttsModel('lfm3-audio-2b')!;
+    const main = writeGguf(fs.mkdtempSync(path.join(benchDir, 'm-')), [8, 0, 30], { 2: [2048] });   // q8_0, f32, bf16 norm
+    const mmproj = writeGguf(fs.mkdtempSync(path.join(benchDir, 'p-')), [1, 30]);                 // f16, bf16 matrix
+    seams.cachedFilePath = (_repo: string, fname: string) =>
+      fname.endsWith('mmproj-LFM3-Audio-2B-Q8_0.gguf') ? mmproj : fname.endsWith('LFM3-Audio-2B-Q8_0.gguf') ? main : null;
+    // A dtype one file holds in a matrix is a matrix dtype, though the other holds it only in vectors.
+    expect(await weightDtypes(card, 'q8_0')).toEqual(['bf16', 'f16', 'f32', 'q8_0']);
+  });
+
   it('weightDtypes never yields an integer type', async () => {
     const card = ttsModel('voxcpm2')!;
     const p = writeGguf(benchDir, [8, 30, 0, 26, 27]);         // + i32, i64

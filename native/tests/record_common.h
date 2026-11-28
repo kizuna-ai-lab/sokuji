@@ -1,6 +1,7 @@
 /* One forward pass of one family with the recorder armed. Requires: sk_record_register_device()
  * called BEFORE sk_init, sk_init done, `devs`/`n` from sk_devices(). Writes the .ops file. */
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -66,19 +67,29 @@ static int record_family(const std::string &stage, const std::string &family, co
                          const sk_device *dev, const std::string &out_path, int32_t flash_attn,
                          const std::string &supertonic_dir) {
     const std::string gguf = find_gguf(model);
-    /* `# dtypes-in-file`: every tensor dtype, a dtype only single-row tensors hold (norms, biases)
-     * tagged ":vector" — the set accel.weight_dtypes sends, so the sweeps ask what the app asks. */
+    /* `# dtypes-in-file`: every tensor dtype of every GGUF the rung loads — the model file and the GGUFs beside it
+     * (lfm3's mmproj holds the f16 its backbone lacks; zonos3's codec) — a dtype no multi-row tensor in any of them
+     * holds tagged ":vector": the set accel.weight_dtypes sends, so the sweeps ask what the app asks. A recognizer or
+     * translator is one file. */
     std::vector<std::string> names, dtypes_v; std::set<std::string> dtypes, matrix;
-    {
+    std::vector<std::string> files{gguf};
+    if (stage == "tts") {   // a speech rung's directory holds exactly its files; asr/translate GGUFs share the cache root
+        std::error_code ec;
+        for (const auto &e : std::filesystem::directory_iterator(std::filesystem::path(gguf).parent_path(), ec))
+            if (e.path().extension() == ".gguf" && e.path().string() != gguf) files.push_back(e.path().string());
+        std::sort(files.begin() + 1, files.end());
+    }
+    for (const std::string &file : files) {
         ggml_context *meta = nullptr;
         gguf_init_params ip = { /*no_alloc*/ true, /*ctx*/ &meta };
-        gguf_context *g = gguf_init_from_file(gguf.c_str(), ip);
-        if (!g) { std::fprintf(stderr, "record_family: cannot read %s\n", gguf.c_str()); return 0; }
+        gguf_context *g = gguf_init_from_file(file.c_str(), ip);
+        if (!g) { std::fprintf(stderr, "record_family: cannot read %s\n", file.c_str()); return 0; }
         for (int64_t i = 0; i < gguf_get_n_tensors(g); ++i) {
-            names.push_back(gguf_get_tensor_name(g, i));
+            const char *name = gguf_get_tensor_name(g, i);
+            names.push_back(name);    // a companion's weights are rung weights too (lfm3's mmproj is Q8_0 or F16 by rung)
             const char *ty = ggml_type_name(gguf_get_tensor_type(g, i));
             dtypes.insert(ty);
-            const ggml_tensor *t = ggml_get_tensor(meta, names.back().c_str());
+            const ggml_tensor *t = ggml_get_tensor(meta, name);
             if (t && (t->ne[1] > 1 || t->ne[2] > 1 || t->ne[3] > 1)) matrix.insert(ty);
         }
         gguf_free(g);

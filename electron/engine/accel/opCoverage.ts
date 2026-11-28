@@ -47,25 +47,52 @@ export function downloadedQuants(model: ModelBase): Set<string> {
 }
 
 /**
- * The dtype set WEIGHT expands over (premise 7): the file's header set intersected with the weight-capable types when
- * the rung is on disk (a dtype no multi-row tensor holds tagged ":vector"), else the rung's deliberately wide fallback
- * set. Sorted, so it keys. An all-integer header leaves nothing to ask, so the fallback stands in.
+ * The dtype set WEIGHT expands over (premise 7): the union of the header sets of every GGUF the rung loads (its
+ * artifact and its extra .gguf files), intersected with the weight-capable types, when the rung is on disk (a dtype no
+ * multi-row tensor in any of them holds tagged ":vector"), else the rung's deliberately wide fallback set. Sorted, so it
+ * keys. An all-integer header leaves nothing to ask, so the fallback stands in.
  */
 export async function weightDtypes(model: ModelBase, computeType: string): Promise<string[]> {
   const fallback = [...(RUNG_FALLBACK_DTYPES[computeType] ?? new Set(['f32']))].sort();
   const p = artifactPath(model, computeType);
-  if (p) {
+  if (!p) return fallback;
+  // Every GGUF the rung loads: lfm3's mmproj (depth decoder, codec) and zonos3's codec run on the device too.
+  const paths = [p, ...rungGgufExtras(model, computeType)];
+  const all = new Set<string>();
+  const matrix = new Set<string>();
+  for (const f of paths) {
     try {
-      // A dtype only vectors hold (norms, biases) is tagged ":vector": the native query asks it of a single-row weight
-      // only, never of a matrix — the same tags the op recordings' `# dtypes-in-file` line carries.
-      const h = await readHeader(p);
-      const header = [...h.tensorDtypes].filter((t) => WEIGHT_CAPABLE_DTYPES.has(t)).map((t) => (h.matrixDtypes.has(t) ? t : `${t}:vector`));
-      if (header.length > 0) return header.sort();
+      const h = await readHeader(f);
+      h.tensorDtypes.forEach((t) => all.add(t));
+      h.matrixDtypes.forEach((t) => matrix.add(t));
     } catch {
-      // unreadable: the fallback
+      if (f === p) return fallback;   // the rung's own file unreadable: the fallback; a missing extra adds nothing
     }
   }
-  return fallback;
+  // A dtype only vectors hold (norms, biases) is tagged ":vector": the native query asks it of a single-row weight
+  // only, never of a matrix — the same tags the op recordings' `# dtypes-in-file` line carries.
+  const header = [...all].filter((t) => WEIGHT_CAPABLE_DTYPES.has(t)).map((t) => (matrix.has(t) ? t : `${t}:vector`));
+  return header.length > 0 ? header.sort() : fallback;
+}
+
+/** The cached paths of the rung's extra GGUF files (next to its artifact). */
+function rungGgufExtras(model: ModelBase, computeType: string): string[] {
+  const d = model.deployments.find((x) => x.computeType === computeType);
+  if (!d) return [];
+  const [repo, fname] = splitArtifact(d.artifact);
+  if (!fname) return [];
+  const slash = fname.lastIndexOf('/');
+  const out: string[] = [];
+  for (const [name] of d.extraFiles) {
+    if (!name.endsWith('.gguf')) continue;
+    try {
+      const q = seams.cachedFilePath(repo, slash === -1 ? name : `${fname.slice(0, slash)}/${name}`);
+      if (q !== null) out.push(q);
+    } catch {
+      // not cached
+    }
+  }
+  return out;
 }
 
 /** gen|ops:idx:stage:family:ct:dt1+dt2 */
