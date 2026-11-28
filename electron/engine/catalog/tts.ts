@@ -366,6 +366,20 @@ export const TTS_TIER_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
   // 2026-11-29, CPU / Vulkan, cloning an English clip: zh 4.8/5.8, en 1.9/1.0, ko 1.8/0.9, de 6.4/7.7, es 16.3/8.1,
   // fr 9.6/11.1, it 12.2/15.6, ru 4.1/4.1 %; ja 52/64 % (kept, graded F).
   cosyvoice3: ['gpu-vulkan', 'cpu'],   // 2026-11-29: zh 3.7/7.9, en 5.8/2.9, ja 1.9/7.2, ko 0.9/0.0, de 0.0/1.3, fr 1.5/2.2, es 5.7/7.3 %
+  // From here on (owner, 2026-11-28): a GPU tier means the family speaks on that GPU; a language it speaks badly stays
+  // listed with its grade. Vulkan = 5 sentences per language; CPU = en/zh/ja × 3 (owner card 6afda992). Soniox in [].
+  // zonos3, Vulkan: en 0.0 [1], de 0.0, ja 1.0, zh 5.3, es 22 [20], ko 48 [46], it 51 [52], fr 59 [59], pt 100 [100] %.
+  zonos3: ['gpu-vulkan', 'cpu'],
+  // audio8_tts, Vulkan, Realistic / Preview: de 0/0, en 2/2, es 3/3, fr 1/2, it 8/8, ja 1/3, ko 0/1, nl 5/11, pl 10/14,
+  // zh 6/5 %; yue unmeasured (no recognizer; Soniox's Chinese gave 52 %).
+  audio8_tts: ['gpu-vulkan', 'cpu'],
+  // lfm3_audio, Vulkan: en 2, es 1, ko 1, pt 1, de 5, fr 6, ja 7, nl 7, zh 7, fi 8, pl 8, sv 9, it 10, he 15, tr 15,
+  // el 17, da 26 [5], ar 40 [30] %.
+  lfm3_audio: ['gpu-vulkan', 'cpu'],
+  // fireredtts3, Vulkan, cloning an English clip: Instruct en 1, zh 5, es 19, and 43-134 % in its 21 other languages;
+  // Base en 0, zh 4, the rest 43-172 % so far. Both speak on Vulkan; the other languages stay listed with their F.
+  fireredtts3_base: ['gpu-vulkan', 'cpu'],
+  fireredtts3_instruct: ['gpu-vulkan', 'cpu'],
 };
 
 
