@@ -106,18 +106,23 @@ def test_a_side_run_writes_its_own_results(tmp_path):
 
 def test_a_restarted_run_resumes_where_it_stopped():
     """A long run that is killed keeps every cell it finished (saved after each cell) and, restarted, measures only
-    the rest: a cell already scored at the same sample count on the same device is kept; a missing one, or one scored
-    at another count or on another device, is redone (results are keyed by card and precision, not by device)."""
+    the rest: a cell already scored at the same sample count, on the same device, by the same recognizer is kept; any
+    other is redone (results are keyed by card and precision only)."""
+    done = {'error': 1.0, 'nRequested': 5, 'device': 'vulkan', 'recognizer': 'handy'}
     entry = {'accuracy': {
-        'en': {'error': 1.0, 'nRequested': 5, 'device': 'vulkan'},
+        'en': done,
         'fr': {'missing': 'process died (signal 9)'},
-        'de': {'error': 3.0, 'nRequested': 20, 'device': 'vulkan'},
-        'ja': {'error': 2.0},                       # measured before cells recorded their sample count and device
+        'de': {**done, 'nRequested': 20},
+        'ja': {'error': 2.0},                       # measured before cells recorded how
+        'es': {**done, 'recognizer': 'soniox:stt-async-v6'},
     }}
-    assert tts_bench.pending_langs(entry, ['en', 'fr', 'de', 'ja', 'ko'], 5, 'vulkan') == ['fr', 'de', 'ja', 'ko']
-    assert tts_bench.pending_langs(entry, ['en', 'de'], 20, 'vulkan') == ['en']
-    assert tts_bench.pending_langs(entry, ['en'], 5, 'cpu') == ['en']
-    assert tts_bench.pending_langs({'accuracy': {}}, ['en'], 5, 'cpu') == ['en']
+    assert tts_bench.pending_langs(entry, ['en', 'fr', 'de', 'ja', 'ko'], 5, 'vulkan', 'handy') == ['fr', 'de', 'ja', 'ko']
+    assert tts_bench.pending_langs(entry, ['en', 'de'], 20, 'vulkan', 'handy') == ['en']
+    assert tts_bench.pending_langs(entry, ['en'], 5, 'cpu', 'handy') == ['en']
+    assert tts_bench.pending_langs(entry, ['en', 'es'], 5, 'vulkan', 'soniox:stt-async-v6') == ['en']
+    assert tts_bench.pending_langs({'accuracy': {}}, ['en'], 5, 'cpu', 'handy') == ['en']
+    # A cell measured before the recognizer was recorded was scored by Handy's recognizers.
+    assert tts_bench.pending_langs({'accuracy': {'en': {k: v for k, v in done.items() if k != 'recognizer'}}}, ['en'], 5, 'vulkan', 'handy') == []
 
 
 def test_a_machine_without_node_reads_a_dumped_card_list(tmp_path, monkeypatch):
@@ -127,3 +132,58 @@ def test_a_machine_without_node_reads_a_dumped_card_list(tmp_path, monkeypatch):
     monkeypatch.setenv('SK_BENCH_CARDS', str(dump))
     monkeypatch.setattr(tts_bench.subprocess, 'run', lambda *a, **k: (_ for _ in ()).throw(AssertionError('ran npx')))
     assert [c['id'] for c in tts_bench.cards()] == ['a', 'b']
+
+
+
+class FakeSoniox:
+    """Soniox's async REST API as the harness uses it: upload, transcribe, poll, fetch, delete."""
+    def __init__(self, statuses=('queued', 'processing', 'completed'), fail=None):
+        self.calls, self.statuses, self.fail = [], list(statuses), fail
+
+    def __call__(self, method, path, json_body=None, form=None):
+        self.calls.append((method, path, json_body))
+        if self.fail and self.fail[0] == (method, path):
+            return self.fail[1], {'message': 'refused for key SECRET'}
+        if (method, path) == ('POST', '/v1/files'):
+            return 201, {'id': 'F1'}
+        if (method, path) == ('POST', '/v1/transcriptions'):
+            return 201, {'id': 'T1'}
+        if (method, path) == ('GET', '/v1/transcriptions/T1'):
+            return 200, {'status': self.statuses.pop(0)}
+        if (method, path) == ('GET', '/v1/transcriptions/T1/transcript'):
+            return 200, {'tokens': [{'text': 'Hello'}, {'text': ' world'}, {'text': '.'}]}
+        if method == 'DELETE':
+            return 204, None
+        raise AssertionError((method, path))
+
+
+def test_soniox_transcribes_a_clip_and_deletes_what_it_uploaded():
+    import numpy as np
+    api = FakeSoniox()
+    text = tts_bench.soniox_run(np.zeros(1600, dtype=np.float32), 'en', api, sleep=lambda s: None)
+    assert text == 'Hello world.'
+    create = next(j for m, p, j in api.calls if (m, p) == ('POST', '/v1/transcriptions'))
+    assert create['model'] == 'stt-async-v6' and create['file_id'] == 'F1' and create['language_hints'] == ['en']
+    assert ('DELETE', '/v1/files/F1', None) in api.calls and ('DELETE', '/v1/transcriptions/T1', None) in api.calls
+    # Cantonese has no code of its own: Soniox's Chinese.
+    api = FakeSoniox()
+    tts_bench.soniox_run(np.zeros(1600, dtype=np.float32), 'yue', api, sleep=lambda s: None)
+    assert next(j for m, p, j in api.calls if (m, p) == ('POST', '/v1/transcriptions'))['language_hints'] == ['zh']
+
+
+def test_a_soniox_refusal_fails_the_cell_without_the_key_and_still_cleans_up():
+    import numpy as np
+    api = FakeSoniox(fail=(('POST', '/v1/transcriptions'), 402))
+    try:
+        tts_bench.soniox_run(np.zeros(1600, dtype=np.float32), 'en', api, sleep=lambda s: None, key='SECRET')
+        assert False, 'a refusal must raise'
+    except RuntimeError as e:
+        assert '402' in str(e) and 'SECRET' not in str(e)
+    assert ('DELETE', '/v1/files/F1', None) in api.calls
+    api = FakeSoniox(statuses=('queued', 'error'))
+    try:
+        tts_bench.soniox_run(np.zeros(1600, dtype=np.float32), 'en', api, sleep=lambda s: None)
+        assert False, 'a failed transcription must raise'
+    except RuntimeError:
+        pass
+    assert ('DELETE', '/v1/transcriptions/T1', None) in api.calls

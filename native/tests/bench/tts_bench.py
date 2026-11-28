@@ -1,7 +1,7 @@
 """Measures speech cards the way Handy measures recognizers (spec §8), into results.json next to this file, and renders
 src/lib/local-inference/native/ttsBenchmarks.json (Handy's catalog format) from it.
 
-  accuracy --cards <ids|all> [--precisions all|default|q8_0,…] [--n 20] [--device cpu|vulkan|metal]
+  accuracy --cards <ids|all> [--precisions all|default|q8_0,…] [--n 20] [--device cpu|vulkan|metal] [--recognizer handy|soniox]
   speed    --cards <ids|all> --machine <name> [--device …]       (the recommended precision; GPU, then --device cpu)
   render                                                          (results.json → ttsBenchmarks.json)
 
@@ -16,6 +16,7 @@ import pathlib
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -89,6 +90,98 @@ def recognizer(lang: str):
     return None if r is None else fetch(r['repo'], r['file'], None)
 
 
+# ------------------------------------------------------------------------------------------------------------- soniox
+
+SONIOX_MODEL = 'stt-async-v6'
+SONIOX_HOST = 'https://api.soniox.com'
+SONIOX_HINT = {'yue': 'zh'}   # Soniox has no Cantonese code of its own
+
+
+def soniox_key() -> str:
+    """SONIOX_API_KEY, else the file SK_BENCH_SONIOX_KEY_FILE names (default ~/.config/eval-keys/soniox-key)."""
+    if os.environ.get('SONIOX_API_KEY'):
+        return os.environ['SONIOX_API_KEY'].strip()
+    path = os.environ.get('SK_BENCH_SONIOX_KEY_FILE') or str(pathlib.Path.home() / '.config' / 'eval-keys' / 'soniox-key')
+    return pathlib.Path(path).read_text().strip()
+
+
+def soniox_http(key: str):
+    """One Soniox REST call: (method, path, json_body=None, form=None) → (status, answer or None)."""
+    def call(method, path, json_body=None, form=None):
+        headers = {'Authorization': f'Bearer {key}'}
+        data = None
+        if json_body is not None:
+            data = json.dumps(json_body).encode()
+            headers['Content-Type'] = 'application/json'
+        elif form is not None:
+            name, payload, ctype = form
+            boundary = 'skbench' + os.urandom(8).hex()
+            data = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\n'
+                    f'Content-Type: {ctype}\r\n\r\n').encode() + payload + f'\r\n--{boundary}--\r\n'.encode()
+            headers['Content-Type'] = f'multipart/form-data; boundary={boundary}'
+        req = urllib.request.Request(SONIOX_HOST + path, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                body = r.read()
+                return r.status, (json.loads(body) if body else None)
+        except urllib.error.HTTPError as e:
+            try:
+                return e.code, json.loads(e.read() or b'{}')
+            except ValueError:
+                return e.code, None
+    return call
+
+
+def _wav16k(pcm) -> bytes:
+    import io
+    import wave
+    import numpy as np
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes((np.clip(pcm, -1.0, 1.0) * 32767).astype('<i2').tobytes())
+    return buf.getvalue()
+
+
+def soniox_run(pcm16k, lang: str, api, sleep=time.sleep, key: str = '', timeout_s: float = 600) -> str:
+    """One clip's transcript from Soniox's async API: upload, transcribe with the language hint, poll, fetch; the file
+    and the transcription are deleted whatever happens. A refusal raises RuntimeError without the key in it."""
+    def check(status, answer, what):
+        if status >= 300:
+            said = str((answer or {}).get('message') or (answer or {}).get('error_message') or '')
+            raise RuntimeError(f'soniox {what}: {status} {said.replace(key, "[key]") if key else said}'[:300])
+        return answer
+    file_id = transcription_id = None
+    try:
+        file_id = check(*api('POST', '/v1/files', form=('clip.wav', _wav16k(pcm16k), 'audio/wav')), 'upload')['id']
+        transcription_id = check(*api('POST', '/v1/transcriptions', json_body={
+            'model': SONIOX_MODEL, 'file_id': file_id, 'language_hints': [SONIOX_HINT.get(lang, lang)]}), 'transcribe')['id']
+        waited = 0.0
+        while True:
+            state = check(*api('GET', f'/v1/transcriptions/{transcription_id}'), 'poll')
+            if state.get('status') == 'completed':
+                break
+            if state.get('status') == 'error':
+                raise RuntimeError(f"soniox transcription failed: {state.get('error_type', '')}")
+            if waited > timeout_s:
+                raise RuntimeError('soniox transcription timed out')
+            sleep(1.0)
+            waited += 1.0
+        answer = check(*api('GET', f'/v1/transcriptions/{transcription_id}/transcript'), 'transcript')
+        return ''.join(t.get('text', '') for t in (answer or {}).get('tokens', []))
+    finally:
+        if file_id:
+            api('DELETE', f'/v1/files/{file_id}')
+        if transcription_id:
+            for _ in range(12):   # still processing after a failure: ask again
+                status, _a = api('DELETE', f'/v1/transcriptions/{transcription_id}')
+                if status < 300 or status == 404:
+                    break
+                sleep(5.0)
+
+
 # ------------------------------------------------------------------------------------------------------------- scoring
 
 def score(lang: str, refs: list, hyps: list) -> dict:
@@ -130,20 +223,24 @@ def _voice(model, card: dict, np):
         model.set_voice(np.ascontiguousarray(pcm), w.getframerate(), ref_text=JFK_TEXT)
 
 
-def transcribe_all(run, audio: list, lang: str):
+def transcribe_all(run, audio: list, lang: str, workers: int = 1):
     """Each clip's transcript, and how many the recognizer refused as repetitive. Its decoder stops when its own output
     starts repeating: on babble, so that clip is a transcript of nothing and counts against the speech model. Any other
     recognizer failure raises (the cell is missing, never a bad score)."""
-    hyps, refused = [], 0
-    for a in audio:
+    def one(a):
         try:
-            hyps.append(run(a, lang).strip())
+            return run(a, lang).strip(), 0
         except RuntimeError as e:
             if 'output repetition' not in str(e):
                 raise
-            hyps.append('')
-            refused += 1
-    return hyps, refused
+            return '', 1
+    if workers > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(workers) as pool:
+            got = list(pool.map(one, audio))
+    else:
+        got = [one(a) for a in audio]
+    return [h for h, _ in got], sum(r for _, r in got)
 
 
 def _to16k(np, pcm, rate):
@@ -158,8 +255,9 @@ def cell(args: dict) -> dict:
     import sokuji_native as sk
     sk.init()
     card, quant, lang = args['card'], args['quant'], args.get('lang')
-    asr_path = recognizer(lang) if args['kind'] == 'accuracy' else None
-    if args['kind'] == 'accuracy' and asr_path is None:
+    soniox = args.get('recognizer', 'handy').startswith('soniox')
+    asr_path = recognizer(lang) if args['kind'] == 'accuracy' and not soniox else None
+    if args['kind'] == 'accuracy' and not soniox and asr_path is None:
         return {'missing': f'no recognizer for {lang}'}   # before loading the speech model, not after
     dev = _device(sk, args['device'])
     model = sk.tts_load(str(rung_files(card, quant)), card['family'], dev, **({'language': card['loadLanguage']} if card['loadLanguage'] else {}))
@@ -178,10 +276,16 @@ def cell(args: dict) -> dict:
         pcm, rate = model.synth(text, language=lang)
         audio.append(_to16k(np, pcm, rate))
     model.unload()
-    asr = sk.asr_load(str(asr_path), _device(sk, 'cpu'))
-    hyps, refused = transcribe_all(lambda a, l: asr.run(a[: 16000 * 30], l), audio, lang)
-    asr.unload()
+    if soniox:
+        key = soniox_key()
+        api = soniox_http(key)
+        hyps, refused = transcribe_all(lambda a, l: soniox_run(a[: 16000 * 30], l, api, key=key), audio, lang, workers=5)
+    else:
+        asr = sk.asr_load(str(asr_path), _device(sk, 'cpu'))
+        hyps, refused = transcribe_all(lambda a, l: asr.run(a[: 16000 * 30], l), audio, lang)
+        asr.unload()
     out = score(lang, refs, hyps)
+    out['recognizer'] = f'soniox:{SONIOX_MODEL}' if soniox else 'handy'
     out['nRequested'] = args['n']
     out['device'] = args['device']
     if refused:
@@ -196,13 +300,16 @@ def run_cell(args: dict) -> dict:
 
 # ---------------------------------------------------------------------------------------------------------- results
 
-def pending_langs(entry: dict, langs: list, n: int, device: str) -> list:
-    """The languages of `entry` still to measure at `n` sentences on `device`: a cell already scored that way is kept
-    (a killed run restarts where it stopped); a missing cell, or one scored at another count or on another device,
-    is measured again — results are keyed by card and precision, not by device."""
+def pending_langs(entry: dict, langs: list, n: int, device: str, recognizer: str = 'handy') -> list:
+    """The languages of `entry` still to measure at `n` sentences on `device` by `recognizer`: a cell already scored
+    that way is kept (a killed run restarts where it stopped); a missing cell, or one scored another way, is measured
+    again — results are keyed by card and precision only. A cell from before cells recorded their recognizer was
+    scored by Handy's."""
     done = entry.get('accuracy', {})
-    return [l for l in langs
-            if not ('error' in done.get(l, {}) and done[l].get('nRequested') == n and done[l].get('device') == device)]
+    def same(c):
+        return ('error' in c and c.get('nRequested') == n and c.get('device') == device
+                and c.get('recognizer', 'handy') == recognizer)
+    return [l for l in langs if not same(done.get(l, {}))]
 
 
 def load_results() -> dict:
@@ -238,6 +345,8 @@ def main() -> None:
     ap.add_argument('--n', type=int, default=20)
     ap.add_argument('--device', default='vulkan')
     ap.add_argument('--machine', default='')
+    ap.add_argument('--recognizer', choices=['handy', 'soniox'], default='handy',
+                    help="handy: the recognizer Handy grades best per language (recognizers.json); soniox: Soniox's async model")
     a = ap.parse_args()
     results = load_results()
     if a.mode == 'render':
@@ -257,8 +366,10 @@ def main() -> None:
             key = f"{card['id']}@{quant}"
             entry = results.setdefault(key, {'languages': card_langs(card), 'accuracy': {}, 'performance': {}})
             if a.mode == 'accuracy':
-                for lang in pending_langs(entry, langs, a.n, a.device):
-                    got = run_cell({'kind': 'accuracy', 'card': card, 'quant': quant, 'lang': lang, 'n': a.n, 'device': a.device})
+                rec = f'soniox:{SONIOX_MODEL}' if a.recognizer == 'soniox' else 'handy'
+                for lang in pending_langs(entry, langs, a.n, a.device, rec):
+                    got = run_cell({'kind': 'accuracy', 'card': card, 'quant': quant, 'lang': lang, 'n': a.n, 'device': a.device,
+                                    'recognizer': rec})
                     entry['accuracy'][lang] = got
                     print(f"{key:40} {lang:4} {got.get('error', got.get('missing'))}", flush=True)
                     save_and_render(results)   # every cell: a killed run loses only the cell it was in

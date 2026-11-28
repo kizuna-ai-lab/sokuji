@@ -9,6 +9,11 @@ speed meter and Recommended/Faster picks as recognition cards, computed by `@han
   that language (`recognizers.json`, written by `npx tsx scripts/tts-catalog/recognizers.ts`). It is scored with
   transcribe.cpp's own `scripts/wer/score.py`: its normaliser, WER or CER by language, and a bootstrap CI. The error
   includes the recognizer's own error, which is the same for every speech model in that language.
+- **Or Soniox** (`--recognizer soniox`, owner's request 2026-11-28): Soniox's async model `stt-async-v6` transcribes
+  every language (one recognizer for all; Cantonese through its Chinese, as it has no code of its own). The key is
+  read from `SONIOX_API_KEY` or the file `SK_BENCH_SONIOX_KEY_FILE` names (default `~/.config/eval-keys/soniox-key`);
+  each clip is deleted from Soniox after it is read. A cell records its recognizer, and a resumed run redoes a cell
+  scored by the other one.
 - **Speed:** about 30 s of speech with the recommended precision, warm, on the reference machine's GPU and CPU.
 - `results.json` keeps every cell, including why a cell is missing. `src/lib/local-inference/native/ttsBenchmarks.json`
   is rendered from it in Handy's catalog format (`handy_schema.py`). Review both diffs like code.
