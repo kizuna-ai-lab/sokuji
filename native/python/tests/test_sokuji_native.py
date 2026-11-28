@@ -515,6 +515,7 @@ BATCH1_TTS = [
      ["US_Emma", "US_James", "UK_George", "UK_Charlotte"], None),
     ("m5_tts_voiceclone", "SK_TEST_TTS_M5_CLONE_DIR", "Hello from M5.", "en", 24000, True, True, [], "clip"),
     ("m5_tts_customvoice", "SK_TEST_TTS_M5_CUSTOM_DIR", "Hello from M5.", "en", 24000, False, False, ["1"], "preset"),
+    ("cosyvoice3", "SK_TEST_TTS_COSYVOICE3_DIR", "Hello from CosyVoice.", "en", 24000, True, False, [], "clip"),
 ]
 
 

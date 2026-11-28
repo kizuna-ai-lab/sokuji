@@ -22,7 +22,16 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'ming3-tts-0.5b', graphFamily: 'ming3_tts', order: 102,
+    id: 'cosyvoice3', graphFamily: 'cosyvoice3', order: 102,
+    languages: ['zh', 'en', 'ko', 'de', 'es', 'fr', 'it', 'ru', 'yue'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: null, dir: 'CosyVoice3-GGUF', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['cosyvoice3-q8_0.gguf', 2257658336, []],
+      f32: ['cosyvoice3-f32.gguf', 6995036864, []],
+    },
+  },
+  {
+    id: 'ming3-tts-0.5b', graphFamily: 'ming3_tts', order: 103,
     languages: ['zh', 'en', 'ja', 'ko', 'de', 'fr', 'es'],
     repo: 'audio-cpp/Ming-3.0-TTS-0.5B-GGUF', revision: null, dir: '', defaultQuant: 'bf16',
     quants: {

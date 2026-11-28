@@ -362,7 +362,10 @@ export const TTS_TIER_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
   // 2026-11-29, CPU / Vulkan: customvoice zh 5.8/4.2, en 2.9/3.9, de 1.3/1.3, fr 2.2/1.5, ja 8.7/6.3, ko 0.5/0.5 %;
   // voiceclone (cloning an English clip) en 5.8/2.9, ko –/1.8, zh 14.8/35.4, de 10.3/30.8, fr 49.6/20.0, ja 67/54 (dropped).
   m5_tts_voiceclone: ['gpu-vulkan', 'cpu'],
-  m5_tts_customvoice: ['gpu-vulkan', 'cpu'],   // 2026-11-29: zh 3.7/7.9, en 5.8/2.9, ja 1.9/7.2, ko 0.9/0.0, de 0.0/1.3, fr 1.5/2.2, es 5.7/7.3 %
+  m5_tts_customvoice: ['gpu-vulkan', 'cpu'],
+  // 2026-11-29, CPU / Vulkan, cloning an English clip: zh 4.8/5.8, en 1.9/1.0, ko 1.8/0.9, de 6.4/7.7, es 16.3/8.1,
+  // fr 9.6/11.1, it 12.2/15.6, ru 4.1/4.1 %; ja 52/64 (dropped).
+  cosyvoice3: ['gpu-vulkan', 'cpu'],   // 2026-11-29: zh 3.7/7.9, en 5.8/2.9, ja 1.9/7.2, ko 0.9/0.0, de 0.0/1.3, fr 1.5/2.2, es 5.7/7.3 %
 };
 
 

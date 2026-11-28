@@ -98,6 +98,7 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'cosyvoice3', name: 'Fun-CosyVoice3 0.5B', family: 'cosyvoice3', packages: /^cosyvoice3_/,
       clones: true, voiceRequired: true, sampleRate: 24000,
+      dropLanguages: { ja: 'loopback 52 % (CPU) / 64 % (Vulkan) error, 5 FLEURS sentences, cloning an English clip; 50 % with cross_lingual too (2026-11-29)' },
     }],
   },
   // facts §4: three files from Zyphra's repo; bare synth; clip optional, never a transcript; 44.1 kHz; Apache-2.0.

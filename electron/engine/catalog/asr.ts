@@ -41,6 +41,7 @@ export const RUNG_FALLBACK_DTYPES: Readonly<Record<string, ReadonlySet<string>>>
   q8_0: new Set(['q8_0', 'bf16', 'f16', 'f32']),
   f16: new Set(['f16', 'f32']),
   bf16: new Set(['bf16', 'f16', 'f32']),
+  f32: new Set(['f32']),   // cosyvoice3's full-precision rung
 };
 
 // The ggml types a rung-bearing WEIGHT tensor can actually hold: the float types a graph computes in, plus every

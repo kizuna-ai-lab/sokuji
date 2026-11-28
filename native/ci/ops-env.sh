@@ -16,4 +16,5 @@ export SK_TEST_TTS_INDEX_DIR=$C/tts/index-tts2.5
 export SK_TEST_TTS_MING3_DIR=$C/tts/ming3-tts-0.5b
 export SK_TEST_TTS_M5_CLONE_DIR=$C/tts/m5-tts-voiceclone
 export SK_TEST_TTS_M5_CUSTOM_DIR=$C/tts/m5-tts-customvoice
+export SK_TEST_TTS_COSYVOICE3_DIR=$C/tts/cosyvoice3
 exec "$@"
