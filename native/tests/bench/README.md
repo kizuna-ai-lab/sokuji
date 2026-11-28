@@ -30,7 +30,9 @@ Speed on another machine (the reference machine need not have Node or a native b
 unpack CI's `sokuji-native-archive-<sku>` and point `SOKUJI_NATIVE_DIR` at it, write the card list here with
 `npx tsx scripts/tts-catalog/dump-cards.ts > cards.json` and point `SK_BENCH_CARDS` at the copy, and put
 transcribe.cpp's `samples/jfk.wav` (the clip cloning families speak with) at
-`native/build/<any>/_deps/transcribe-src/samples/jfk.wav`.
+`native/build/<any>/_deps/transcribe-src/samples/jfk.wav`, and `node_modules/@handy-computer/models/catalog.json`
+(the renderer copies its methodology into the results file). Only `test_write_catalog_loads_in_handys_code` needs Node;
+it fails there and is checked where the results are rendered.
 
 Each (card, precision, language) cell runs in its own process, so an abort loses only that cell. Results are saved
 after every cell, and a restarted run measures only the cells not yet scored at the same `--n` on the same `--device`, so a killed run
