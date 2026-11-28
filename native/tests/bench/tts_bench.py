@@ -158,6 +158,9 @@ def cell(args: dict) -> dict:
     import sokuji_native as sk
     sk.init()
     card, quant, lang = args['card'], args['quant'], args.get('lang')
+    asr_path = recognizer(lang) if args['kind'] == 'accuracy' else None
+    if args['kind'] == 'accuracy' and asr_path is None:
+        return {'missing': f'no recognizer for {lang}'}   # before loading the speech model, not after
     dev = _device(sk, args['device'])
     model = sk.tts_load(str(rung_files(card, quant)), card['family'], dev, **({'language': card['loadLanguage']} if card['loadLanguage'] else {}))
     _voice(model, card, np)
@@ -169,9 +172,6 @@ def cell(args: dict) -> dict:
         spent = time.perf_counter() - t0
         model.unload()
         return {'speech_s': len(pcm) / rate, 'compute_s': spent, 'performance': (len(pcm) / rate) / spent}
-    asr_path = recognizer(lang)
-    if asr_path is None:
-        return {'missing': f'no recognizer for {lang}'}
     refs = fleurs.sample_sentences(lang, args['n'])
     audio = []
     for text in refs:
