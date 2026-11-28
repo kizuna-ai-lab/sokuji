@@ -158,16 +158,16 @@ describe('batch-1 speech cards (audio.cpp 0.9.6)', () => {
   // id → [family, graph family, default quant, the default rung's exact download (GGUF + its own files), quants,
   //       language count, sample rate, tiers]. Sizes are the hub's, as the generator read them.
   const ROWS: Record<(typeof POST_PORT_TTS)[number], readonly [string, string, string, number, readonly string[], number, number, readonly string[]]> = {
-    'm5-tts-voiceclone': ['m5_tts_voiceclone', 'm5_tts', 'f16', 999954592, ['f16', 'q8_0'], 7, 24000, ['gpu-vulkan', 'cpu']],
-    'm5-tts-customvoice': ['m5_tts_customvoice', 'm5_tts', 'f16', 999955584, ['f16', 'q8_0'], 7, 24000, ['gpu-vulkan', 'cpu']],
-    'zonos3-mini': ['zonos3', 'zonos3', 'q4_0', 1160861792, ['q4_0'], 9, 44100, ['gpu-vulkan', 'cpu']],
-    'audio8-tts-realistic': ['audio8_tts', 'audio8_tts', 'q8_0', 1429460800, ['q8_0', 'bf16'], 11, 44100, ['gpu-vulkan', 'cpu']],
-    'audio8-tts-preview': ['audio8_tts', 'audio8_tts', 'q8_0', 1429545312, ['q8_0'], 11, 44100, ['gpu-vulkan', 'cpu']],
-    'lfm3-audio-2b': ['lfm3_audio', 'lfm3_audio', 'q8_0', 2184098784, ['q8_0', 'f16', 'bf16', 'q4_k_m', 'q4_0'], 18, 24000, ['gpu-vulkan', 'cpu']],
-    'cosyvoice3': ['cosyvoice3', 'cosyvoice3', 'q8_0', 2257658336, ['q8_0', 'f32'], 10, 24000, ['gpu-vulkan', 'cpu']],
-    'ming3-tts-0.5b': ['ming3_tts', 'ming3_tts', 'bf16', 2998284288, ['bf16', 'q8_0'], 7, 44100, ['gpu-vulkan', 'cpu']],
-    'fireredtts3-instruct': ['fireredtts3_instruct', 'fireredtts3', 'q8_0', 4149194336, ['q8_0', 'orig'], 24, 24000, ['gpu-vulkan', 'cpu']],
-    'fireredtts3-base': ['fireredtts3_base', 'fireredtts3', 'q8_0', 4180336192, ['q8_0', 'orig'], 24, 24000, ['gpu-vulkan', 'cpu']],
+    'm5-tts-voiceclone': ['m5_tts_voiceclone', 'm5_tts', 'f16', 999954592, ['f16', 'q8_0'], 7, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'm5-tts-customvoice': ['m5_tts_customvoice', 'm5_tts', 'f16', 999955584, ['f16', 'q8_0'], 7, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'zonos3-mini': ['zonos3', 'zonos3', 'q4_0', 1160861792, ['q4_0'], 9, 44100, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'audio8-tts-realistic': ['audio8_tts', 'audio8_tts', 'q8_0', 1429460800, ['q8_0', 'bf16'], 11, 44100, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'audio8-tts-preview': ['audio8_tts', 'audio8_tts', 'q8_0', 1429545312, ['q8_0'], 11, 44100, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'lfm3-audio-2b': ['lfm3_audio', 'lfm3_audio', 'q8_0', 2184098784, ['q8_0', 'f16', 'bf16', 'q4_k_m', 'q4_0'], 18, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'cosyvoice3': ['cosyvoice3', 'cosyvoice3', 'q8_0', 2257658336, ['q8_0', 'f32'], 10, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'ming3-tts-0.5b': ['ming3_tts', 'ming3_tts', 'bf16', 2998284288, ['bf16', 'q8_0'], 7, 44100, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'fireredtts3-instruct': ['fireredtts3_instruct', 'fireredtts3', 'q8_0', 4149194336, ['q8_0', 'orig'], 24, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'fireredtts3-base': ['fireredtts3_base', 'fireredtts3', 'q8_0', 4180336192, ['q8_0', 'orig'], 24, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
   };
 
   it.each(POST_PORT_TTS.map((id) => [id] as const))('%s', (id) => {
