@@ -52,6 +52,12 @@ target_include_directories(test_ops_format PRIVATE ../src ../include)
 target_link_libraries(test_ops_format PRIVATE ggml)
 add_test(NAME test_ops_format COMMAND test_ops_format)
 
+# Every per-family difference in what sk_tts_synth sends audio.cpp (src/sk_tts_request.h): options a
+# family accepts, where its language goes, templates, presets, session task. No model, every lane.
+add_executable(test_tts_request test_tts_request.cpp ../src/sk_tts_request.cpp)
+target_include_directories(test_tts_request PRIVATE ../src)
+add_test(NAME test_tts_request COMMAND test_tts_request)
+
 # The per-thread "C" LC_CTYPE guard every audio.cpp entry point runs under (src/sk_locale.h): no
 # byte >= 0x80 is a space inside it, whatever locale the process set, and it restores the thread's own.
 add_executable(test_locale test_locale.cpp ../src/sk_locale.cpp)
