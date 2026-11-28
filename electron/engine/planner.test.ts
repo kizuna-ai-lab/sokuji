@@ -7,7 +7,7 @@
 import './test/env';
 import { describe, expect, it } from 'vitest';
 import {
-  asrModel, asrModelCard, deployment, translateModel, translateModelCard, ttsModel, type Deployment, type ModelBase,
+  asrModel, asrModelCard, deployment, translateModel, translateModelCard, ttsGgufRow, ttsModel, type Deployment, type ModelBase,
 } from './catalog';
 import { machine, type DeviceProfile, type Machine, type OpCoverage } from './accel/machine';
 import {
@@ -557,6 +557,37 @@ describe('resolveTts', () => {
   it("pocket TTS's load language threads through", () => {
     const plans = resolveTts('pocket-tts-en', 'auto', ttsOpts(CPU_ONLY));
     expect(plans.every((p) => p.config.ttsFamily === 'pocket_tts' && p.config.ttsLanguage === 'english')).toBe(true);
+  });
+});
+
+// A speech card that recommends audio.cpp's default rung (spec §7): q8_0 by default, a larger bf16 that fits a 12 GB GPU.
+const DEFAULT_RUNG = ttsGgufRow('default-rung', 'Default rung', ['en'], 'moss_tts_nano', 'X', {
+  q8_0: ['x-q8_0.gguf', 1_742_280_896, [['codec-q8_0.gguf', 1000]]],
+  bf16: ['x-bf16.gguf', 2_998_284_288, [['codec-bf16.gguf', 2000]]],
+}, { defaultQuant: 'q8_0', order: 50, pickDefaultQuant: true });
+
+describe('a speech card that recommends its default rung', () => {
+  const pick = (downloaded: ReadonlySet<string> | null, pin: string | null = null) =>
+    must(llamacppVariantRow(DEFAULT_RUNG, CUDA_12GB, pin, 0, quantBudgetBytes(CUDA_12GB), downloaded, { estBytes: est })).computeType;
+
+  it('takes the default even where a larger rung fits', () => {
+    expect(pick(null)).toBe('q8_0');
+    expect(pick(new Set(['q8_0', 'bf16']))).toBe('q8_0');
+  });
+
+  it('takes a downloaded rung when the default is not on disk', () => {
+    expect(pick(new Set(['bf16']))).toBe('bf16');
+  });
+
+  it('a pin still wins', () => {
+    expect(pick(new Set(['q8_0', 'bf16']), 'bf16')).toBe('bf16');
+  });
+
+  it("each plan carries its own rung's extra files", () => {
+    const bf16 = DEFAULT_RUNG.deployments.find((d) => d.computeType === 'bf16')!;
+    expect(planConfig(DEFAULT_RUNG, bf16).ttsExtraFiles).toEqual([['codec-bf16.gguf', 2000]]);
+    const plans = resolveTts('moss-tts-nano', 'auto', ttsOpts(CUDA_12GB));
+    expect(plans[0].computeType).toBe('bf16');   // an existing card keeps "largest that fits"
   });
 });
 

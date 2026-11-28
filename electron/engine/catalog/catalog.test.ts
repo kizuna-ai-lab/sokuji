@@ -17,7 +17,7 @@ import { GGML_TYPE_NAMES, readHeader } from '../ggufHeader';
 import {
   ALL_PLATFORMS, GGUF_SOURCES, RUNG_FALLBACK_DTYPES, TRANSLATE_MODELS, TTS_TIERS, TTS_TIER_OVERRIDES,
   VOICE_REQUIRED_FAMILIES, WEIGHT_CAPABLE_DTYPES, asrModel, asrModels, deployment, licenseDict, resolveTtsCard,
-  splitArtifact, tcRow, translateModel, translateModels, ttsModel, ttsModels, voiceCapability, type ModelBase,
+  splitArtifact, tcRow, translateModel, translateModels, ttsGgufRow, ttsModel, ttsModels, voiceCapability, type ModelBase,
 } from './index';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -56,7 +56,15 @@ describe('the catalog equals the Python catalog', () => {
     expect(card, c.id).toBeDefined();
     // The golden predates licences on ASR and translation cards; a card without one carries null, the default the
     // Python License field had too (TTS cases already list their licence, which this spread does not override).
-    expect(snake(card)).toEqual({ license: null, ...c.card });
+    // It also predates pinned revisions and per-rung extra files on deployments, and the speech cards' default-rung
+    // policy: every golden card has none of them.
+    const want = c.card as Record<string, unknown> & { deployments: Array<Record<string, unknown>> };
+    expect(snake(card)).toEqual({
+      license: null,
+      ...(c.kind === 'tts' ? { pick_default_quant: false } : {}),
+      ...want,
+      deployments: want.deployments.map((d) => ({ revision: null, extra_files: [], ...d })),
+    });
     expect(c.split_artifact.map((s) => ({ artifact: s.artifact, result: splitArtifact(s.artifact) }))).toEqual(c.split_artifact);
     if (c.kind === 'tts') {
       const tts = card as ReturnType<typeof ttsModels>[number];
@@ -75,6 +83,37 @@ describe('the catalog equals the Python catalog', () => {
     const inGolden = new Set(golden.cases.map((c) => `${c.kind}:${c.id}`));
     const all = [...asrModels().map((m) => `asr:${m.id}`), ...translateModels().map((m) => `translate:${m.id}`), ...ttsModels().map((m) => `tts:${m.id}`)];
     expect(all.filter((k) => !inGolden.has(k)).sort()).toEqual([...POST_PORT].sort());
+  });
+});
+
+describe('a speech row from a third-party repo, pinned, with per-quant files', () => {
+  const REV = 'fcfae9027c00a6f3f872c48a841cfeb77e2b5a1c';
+  const row = ttsGgufRow('lfm3-like', 'LFM3-like', ['en', 'ja'], 'lfm3_audio', '', {
+    q8_0: ['LFM3-Audio-2B-Q8_0.gguf', 1_846_236_704, [['mmproj-LFM3-Audio-2B-Q8_0.gguf', 337_862_080]]],
+    f16: ['LFM3-Audio-2B-F16.gguf', 3_466_624_544, [['mmproj-LFM3-Audio-2B-F16.gguf', 570_846_400]]],
+    q4_k_m: ['LFM3-Audio-2B-Q4_K_M.gguf', 1_099_626_016, [['mmproj-LFM3-Audio-2B-Q8_0.gguf', 337_862_080]]],
+  }, { defaultQuant: 'q8_0', order: 50, repo: 'LiquidAI/LFM3-Audio-2B-GGUF', revision: REV, graphFamily: 'lfm3_audio', pickDefaultQuant: true });
+
+  it('names the repo, the pinned revision and each rung its own extra files', () => {
+    const byQuant = (q: string) => row.deployments.find((d) => d.computeType === q)!;
+    expect(byQuant('q8_0').artifact).toBe('LiquidAI/LFM3-Audio-2B-GGUF/LFM3-Audio-2B-Q8_0.gguf');
+    expect(row.deployments.every((d) => d.revision === REV)).toBe(true);
+    expect(byQuant('q4_k_m').extraFiles).toEqual([['mmproj-LFM3-Audio-2B-Q8_0.gguf', 337_862_080]]);
+    expect(byQuant('f16').extraFiles).toEqual([['mmproj-LFM3-Audio-2B-F16.gguf', 570_846_400]]);
+    expect(row.deployments[0].computeType).toBe('q8_0');
+  });
+
+  it('counts the default rung with its extra files, and recommends the default', () => {
+    expect(row.sizeBytes).toBe(1_846_236_704 + 337_862_080);
+    expect(row.pickDefaultQuant).toBe(true);
+    expect(row.graphFamily).toBe('lfm3_audio');
+  });
+
+  it('existing rows keep the audio.cpp mirror, no revision and no per-rung files', () => {
+    const m = must(ttsModel('pocket-tts-en'));
+    expect(m.deployments.every((d) => d.revision === null && d.extraFiles.length === 0)).toBe(true);
+    expect(m.deployments[0].artifact.startsWith('audio-cpp/audio.cpp-gguf/')).toBe(true);
+    expect(m.pickDefaultQuant).toBe(false);
   });
 });
 

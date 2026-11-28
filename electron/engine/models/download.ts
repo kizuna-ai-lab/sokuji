@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cachedFilePath, checkRepoPath, repoDir, withRepoLock, writeRef, writeSnapshotLink } from './hfCache';
 import { HubError, fileMetadata, listRepoTree, type FileMetadata, type HubOptions } from './hub';
-import { downloadSpecs, ignored, modelSizeAsync } from './specs';
+import { downloadSpecs, ignored, modelSizeAsync, type FileSpec } from './specs';
 
 export interface DownloadFileOptions extends HubOptions {
   /** Called with each run of bytes added to the file, the resumed part included (first). */
@@ -86,9 +86,13 @@ async function fetchInto(incomplete: string, meta: FileMetadata, verify: boolean
  */
 export async function downloadFile(repo: string, file: string, opts: DownloadFileOptions = {}): Promise<string> {
   checkRepoPath(repo, file);
+  if (opts.revision !== undefined && !/^[0-9a-f]{40}$/.test(opts.revision)) throw new Error(`${repo}/${file}: a pinned revision must be a commit hash`);
   const label = `${repo}/${file}`;
+  // A pinned file is filed under its commit, and the local `main` is pointed at it (as an import of a pinned file
+  // does), so every lookup that reads `main` finds it.
+  const rev = opts.revision ?? 'main';
   if (offline()) {
-    const cached = cachedFilePath(repo, file);
+    const cached = cachedFilePath(repo, file, rev);
     if (cached !== null) return cached;
     throw new Error(`${label}: not cached, and HF_HUB_OFFLINE is set`);
   }
@@ -98,7 +102,7 @@ export async function downloadFile(repo: string, file: string, opts: DownloadFil
   } catch (e) {
     const missing = e instanceof HubError && (e.status === 401 || e.status === 403 || e.status === 404);
     if (missing || opts.signal?.aborted) throw e;
-    const cached = cachedFilePath(repo, file);
+    const cached = cachedFilePath(repo, file, rev);
     if (cached !== null) return cached;
     throw e;
   }
@@ -184,7 +188,7 @@ export async function downloadModel(modelId: string, send: Send, opts: DownloadM
   const { repo, signal } = opts;
   const specs = downloadSeams.downloadSpecs(modelId, repo);
   const ignore = specs.ignore ?? [];
-  const files: Array<[string, string]> = [];
+  const files: FileSpec[] = [];
   for (const r of specs.repos) {
     try {
       for (const entry of await listRepoTree(r, opts)) if (!ignored(entry.path, ignore)) files.push([r, entry.path]);
@@ -212,12 +216,13 @@ export async function downloadModel(modelId: string, send: Send, opts: DownloadM
 
   for (let i = 0; i < files.length; i++) {
     if (signal?.aborted) return 'cancelled';
-    const [r, fname] = files[i];
+    const [r, fname, revision] = files[i];
     inflight = 0;
     let result: string;
     try {
       result = await downloadSeams.downloadFile(r, fname, {
         ...opts,
+        revision,
         onBytes: (n) => {
           inflight += n;
           if (totalBytes === null || inflight <= 0) return;

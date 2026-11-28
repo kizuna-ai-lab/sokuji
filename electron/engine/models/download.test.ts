@@ -201,6 +201,15 @@ describe('downloadFile', () => {
     expect(await downloadFile(REPO, FILE, { endpoint: 'http://127.0.0.1:9' })).toBe(p);
   });
 
+  it('fetches a pinned revision, files it under that commit and points the local main at it', async () => {
+    const rev = 'fcfae9027c00a6f3f872c48a841cfeb77e2b5a1c';
+    hub.addFile('LiquidAI/LFM3', 'mmproj.gguf', 'pinned bytes');
+    const p = await downloadFile('LiquidAI/LFM3', 'mmproj.gguf', { endpoint: hub.url, revision: rev });
+    expect(hub.requests.some((r) => r.path === `/LiquidAI/LFM3/resolve/${rev}/mmproj.gguf`)).toBe(true);
+    expect(p.split(path.sep).join('/')).toContain(`/snapshots/${rev}/mmproj.gguf`);
+    expect(cachedFilePath('LiquidAI/LFM3', 'mmproj.gguf')).not.toBeNull();
+  });
+
   it('a missing file is an error, never a cached fallback', async () => {
     await expect(downloadFile(REPO, 'nope.gguf', { endpoint: hub.url })).rejects.toThrow(/404/);
   });

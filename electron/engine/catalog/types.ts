@@ -21,13 +21,23 @@ export interface Deployment {
   readonly estBytes: number | null;
   /** The OSes this deployment runs on (D9). */
   readonly platforms: readonly string[];
+  /** The hub commit the files come from; null = `main`. A pinned repo's local `main` ref is pointed at it. */
+  readonly revision: string | null;
+  /** (file next to the artifact, bytes): files this rung loads with it, beyond the card's own extraFiles. */
+  readonly extraFiles: ReadonlyArray<readonly [string, number]>;
 }
 
 export function deployment(
   backend: string, tier: string, computeType: string, artifact: string, rank: number,
-  opts: { estBytes?: number | null; platforms?: readonly string[] } = {},
+  opts: {
+    estBytes?: number | null; platforms?: readonly string[]; revision?: string | null;
+    extraFiles?: ReadonlyArray<readonly [string, number]>;
+  } = {},
 ): Deployment {
-  return { backend, tier, computeType, artifact, rank, estBytes: opts.estBytes ?? null, platforms: opts.platforms ?? ALL_PLATFORMS };
+  return {
+    backend, tier, computeType, artifact, rank, estBytes: opts.estBytes ?? null, platforms: opts.platforms ?? ALL_PLATFORMS,
+    revision: opts.revision ?? null, extraFiles: opts.extraFiles ?? [],
+  };
 }
 
 /** The shape every card shares. */
@@ -129,10 +139,12 @@ export interface TtsModel extends ModelBase {
   readonly transcriptRequired: boolean;
   /** (filename relative to the artifact's directory, bytes): assets sk_tts_presets finds next to the GGUF. */
   readonly extraFiles: ReadonlyArray<readonly [string, number]>;
+  /** Recommend audio.cpp's default rung (spec §7), not the largest that fits; every generated card sets it. */
+  readonly pickDefaultQuant: boolean;
 }
 
 export type TtsOptions = BaseOptions & Partial<Pick<TtsModel,
-  'family' | 'loadLanguage' | 'clones' | 'streaming' | 'sampleRate' | 'namedVoices' | 'transcriptRequired' | 'extraFiles'>>;
+  'family' | 'loadLanguage' | 'clones' | 'streaming' | 'sampleRate' | 'namedVoices' | 'transcriptRequired' | 'extraFiles' | 'pickDefaultQuant'>>;
 
 export function ttsModelCard(id: string, name: string, languages: readonly string[], deployments: readonly Deployment[], opts: TtsOptions = {}): TtsModel {
   return {
@@ -145,6 +157,7 @@ export function ttsModelCard(id: string, name: string, languages: readonly strin
     namedVoices: opts.namedVoices ?? false,
     transcriptRequired: opts.transcriptRequired ?? false,
     extraFiles: opts.extraFiles ?? [],
+    pickDefaultQuant: opts.pickDefaultQuant ?? false,
   };
 }
 

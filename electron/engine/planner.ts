@@ -55,7 +55,8 @@ export type BenchCache = Readonly<Record<string, number>>;
 /** The default: nothing computed, everything passes (premise 5). */
 export const NO_COVERAGE: OpCoverageFor = () => null;
 
-export function planConfig(model: ModelBase): PlanConfig {
+/** The model's load-time settings for one of its rungs (a rung may carry files of its own, as lfm3's mmproj). */
+export function planConfig(model: ModelBase, deployment?: Deployment): PlanConfig {
   const m = model as Partial<TranslateModel & TtsModel>;
   return {
     disableThinking: m.disableThinking ?? false,
@@ -63,7 +64,7 @@ export function planConfig(model: ModelBase): PlanConfig {
     promptFamily: m.promptFamily ?? '',
     ttsFamily: m.family ?? '',
     ttsLanguage: m.loadLanguage ?? '',
-    ttsExtraFiles: m.extraFiles ?? [],
+    ttsExtraFiles: [...(deployment?.extraFiles ?? []), ...(m.extraFiles ?? [])],
   };
 }
 
@@ -159,8 +160,7 @@ export function resolveDeployments(
     const pinned = (d: Deployment) => TIER_DEVICE[d.tier] === override || (override === 'gpu' && d.tier !== 'cpu');
     usable = [...usable.filter(pinned), ...usable.filter((d) => !pinned(d))];
   }
-  const config = planConfig(model);
-  let plans = usable.map((d) => toPlan(d, config));
+  let plans = usable.map((d) => toPlan(d, planConfig(model, d)));
   // Bench demotion is an AUTO-mode refinement; an explicit override is never second-guessed.
   if (bench && bench.size > 0 && override === 'auto') plans = applyBench(plans, bench);
   return plans;
@@ -322,8 +322,8 @@ export function resolveTranslate(
     // The same stable basis as the download recommendation: the file run is the file recommended.
     const chosen = selectVariant(model, machine, reservedBytes, pin, quantBudgetBytes(machine), downloaded, { estBytes, formatReady, opCoverage });
     const picks = pickWithCpuFloor(model, chosen, machine, modelId);
-    const config = planConfig(model);
-    let plans = picks.map((d) => toPlan(d, config));
+    const card = model;
+    let plans = picks.map((d) => toPlan(d, planConfig(card, d)));
     // Bench correction (E6): when both the GPU pick and its CPU floor have measured decode throughput and the GPU is
     // not faster, lead with CPU. tps is higher-is-better.
     if (plans.length > 1 && plans[0].device !== 'cpu') {
@@ -359,8 +359,8 @@ export function resolveTts(
   if (override === 'auto') {
     const chosen = llamacppVariantRow(model, machine, pin, 0, quantBudgetBytes(machine), downloaded, { estBytes: est, opCoverage });
     const picks = pickWithCpuFloor(model, chosen, machine, modelId);
-    const config = planConfig(model);
-    return picks.map((d) => toPlan(d, config));
+    const card = model;
+    return picks.map((d) => toPlan(d, planConfig(card, d)));
   }
   if (pin !== null) {
     const quant = llamacppQuant(model, pin);
@@ -428,6 +428,15 @@ export function llamacppVariantRow(
   if (pin !== null && llamacppQuant(model, pin) === pin) return row(pin);
 
   let defaultQuant = llamacppQuant(model, null);
+  // A speech card that recommends audio.cpp's default (spec §7) runs that rung, not the largest that fits; when it is
+  // not on disk, the best-ranked rung that is.
+  if ((model as Partial<TtsModel>).pickDefaultQuant) {
+    if (downloaded && downloaded.size > 0 && !downloaded.has(defaultQuant)) {
+      const onDisk = model.deployments.find((d) => downloaded.has(d.computeType));
+      if (onDisk) return row(onDisk.computeType);
+    }
+    return row(defaultQuant);
+  }
   const gpuPossible = model.deployments.some((d) => d.tier !== 'cpu' && deploymentAvailable(model, d, machine, opCoverage));
   if (budgetBytes === null || !gpuPossible) return row(defaultQuant);
 

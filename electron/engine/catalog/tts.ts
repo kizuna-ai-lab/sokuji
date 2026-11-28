@@ -364,30 +364,42 @@ export const TTS_TIER_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
  */
 export function ttsGgufRow(
   mid: string, name: string, langs: readonly string[], family: string, dir: string,
-  quants: Readonly<Record<string, readonly [string, number]>>,
+  quants: Readonly<Record<string, readonly [string, number, ReadonlyArray<readonly [string, number]>?]>>,
   opts: {
     defaultQuant: string; order: number; loadLanguage?: string; clones?: boolean; streaming?: boolean; sampleRate?: number;
     namedVoices?: boolean; transcriptRequired?: boolean; recommended?: boolean; extraFiles?: ReadonlyArray<readonly [string, number]>;
     license?: License | null;
+    /** The hub repo; audio.cpp's own mirror unless a family publishes elsewhere. */
+    repo?: string;
+    /** A pinned commit (lfm3_audio's main has drifted from what audio.cpp pins). */
+    revision?: string;
+    /** The op-recording key; the audio.cpp family when `family` names one of its checkpoints (m5_tts_voiceclone). */
+    graphFamily?: string;
+    pickDefaultQuant?: boolean;
   },
 ): TtsModel {
   const {
     defaultQuant, order, loadLanguage = '', clones = false, streaming = false, sampleRate = 24000, namedVoices = false,
-    transcriptRequired = false, recommended = false, extraFiles = [], license = null,
+    transcriptRequired = false, recommended = false, extraFiles = [], license = null, repo = AUDIOCPP_GGUF_REPO,
+    revision = null, graphFamily = family, pickDefaultQuant = false,
   } = opts;
   const deps: Deployment[] = [];
   const tiers = TTS_TIER_OVERRIDES[family] ?? TTS_TIERS;
   const orderKeys = [defaultQuant, ...Object.keys(quants).filter((q) => q !== defaultQuant)];
   orderKeys.forEach((q, i) => {
-    const [fname, nbytes] = quants[q];
-    const artifact = `${AUDIOCPP_GGUF_REPO}/${dir}/${fname}`;
+    const [fname, nbytes, rungExtras = []] = quants[q];
+    const artifact = dir ? `${repo}/${dir}/${fname}` : `${repo}/${fname}`;
     const rank = i === 0 ? 2.0 : 1.0;
-    for (const tier of tiers) deps.push(deployment('native_tts', tier, q, artifact, rank, { estBytes: nbytes }));
+    for (const tier of tiers) {
+      deps.push(deployment('native_tts', tier, q, artifact, rank, { estBytes: nbytes, revision, extraFiles: rungExtras }));
+    }
   });
-  const totalBytes = quants[defaultQuant][1] + extraFiles.reduce((sum, [, size]) => sum + size, 0);
+  const [, defaultBytes, defaultExtras = []] = quants[defaultQuant];
+  const sum = (files: ReadonlyArray<readonly [string, number]>) => files.reduce((total, [, size]) => total + size, 0);
+  const totalBytes = defaultBytes + sum(defaultExtras) + sum(extraFiles);
   return ttsModelCard(mid, name, langs, deps, {
     family, loadLanguage, clones, streaming, sampleRate, namedVoices, transcriptRequired, recommended,
-    sortOrder: order, sizeBytes: totalBytes, extraFiles, license, graphFamily: family,
+    sortOrder: order, sizeBytes: totalBytes, extraFiles, license, graphFamily, pickDefaultQuant,
   });
 }
 

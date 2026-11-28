@@ -3,14 +3,17 @@
  * file ("org/repo/dir/file.gguf"), plus pocket-tts-en's preset next to it; an id that is not a card is a bare repo id,
  * fetched whole.
  */
-import { asrModel, splitArtifact, translateModel, ttsModel, type TtsModel } from '../catalog';
+import { asrModel, splitArtifact, translateModel, ttsModel, ttsModels, type TtsModel } from '../catalog';
 import { fileMetadata, listRepoTree, type HubOptions } from './hub';
+
+/** (repo, repo-relative path[, pinned commit]): one file to fetch; no commit = `main`. */
+export type FileSpec = [string, string, string?];
 
 export interface DownloadSpecs {
   repos: string[];
   urls: string[];
-  /** (repo, repo-relative path) pairs; absent for a whole-repo spec. */
-  files?: Array<[string, string]>;
+  /** The files to fetch; absent for a whole-repo spec. */
+  files?: FileSpec[];
   /** fnmatch globs a whole-repo listing drops. No spec sets it today; the filter stays for parity. */
   ignore?: string[];
 }
@@ -44,21 +47,23 @@ export function ignored(filename: string, patterns: Iterable<string>): boolean {
   return false;
 }
 
-/** A TTS card's preset assets (pocket-tts-en's embeddings/alba.safetensors), next to `fname` in the same repo. */
-function ttsExtraFiles(card: TtsModel, fname: string): string[] {
-  if (card.extraFiles.length === 0) return [];
-  const slash = fname.lastIndexOf('/');
-  const dir = slash === -1 ? '' : fname.slice(0, slash);
-  return card.extraFiles.map(([name]) => (dir ? `${dir}/${name}` : name));
+/**
+ * A speech card's files for one rung, all at the rung's revision: the GGUF, the files that rung loads with it
+ * (lfm3_audio's mmproj), then the card's own presets (pocket-tts-en's embeddings/alba.safetensors), each next to the GGUF.
+ */
+export function ttsFileSpecs(card: TtsModel, artifact: string): FileSpec[] {
+  const [repo, fname] = splitArtifact(artifact);
+  const file = fname ?? '';
+  const rung = card.deployments.find((d) => d.artifact === artifact) ?? card.deployments[0];
+  const slash = file.lastIndexOf('/');
+  const near = (name: string) => (slash === -1 ? name : `${file.slice(0, slash)}/${name}`);
+  const spec = (f: string): FileSpec => (rung.revision === null ? [repo, f] : [repo, f, rung.revision]);
+  return [spec(file), ...rung.extraFiles.map(([n]) => spec(near(n))), ...card.extraFiles.map(([n]) => spec(near(n)))];
 }
 
 function baseSpecs(modelId: string): DownloadSpecs {
   const tts = modelId ? ttsModel(modelId) : null;
-  if (tts !== null) {
-    const [repo, fname] = splitArtifact(tts.deployments[0].artifact);
-    const file = fname ?? '';
-    return { repos: [], urls: [], files: [[repo, file], ...ttsExtraFiles(tts, file).map((e): [string, string] => [repo, e])] };
-  }
+  if (tts !== null) return { repos: [], urls: [], files: ttsFileSpecs(tts, tts.deployments[0].artifact) };
   // The empty id is the implicit default translation model.
   const tr = translateModel(modelId || 'qwen2.5-0.5b');
   if (tr !== null) {
@@ -83,8 +88,7 @@ export function downloadSpecs(modelId: string, repo?: string | null): DownloadSp
     const [repo2, fname] = splitArtifact(repo);
     if (fname) {
       const tts = modelId ? ttsModel(modelId) : null;
-      const extra = tts !== null ? ttsExtraFiles(tts, fname) : [];
-      return { repos: [], urls: [], files: [[repo2, fname], ...extra.map((e): [string, string] => [repo2, e])] };
+      return { repos: [], urls: [], files: tts !== null ? ttsFileSpecs(tts, repo) : [[repo2, fname]] };
     }
     return { repos: [repo], urls: [] };
   }
@@ -121,6 +125,13 @@ export async function modelSizeAsync(modelId: string, opts: HubOptions = {}): Pr
   if (known !== null) return known;
   const cached = SIZE_CACHE.get(modelId);
   if (cached !== undefined) return cached;
+  // A speech rung's artifact: the catalog knows its files' sizes, pinned or not.
+  for (const card of ttsModels()) {
+    const rung = card.deployments.find((d) => d.artifact === modelId);
+    if (rung && rung.estBytes) {
+      return rung.estBytes + [...rung.extraFiles, ...card.extraFiles].reduce((sum, [, size]) => sum + size, 0);
+    }
+  }
   let total = 0;
   const [repo, fname] = splitArtifact(modelId);
   if (fname) {
@@ -158,23 +169,22 @@ export function ladderArtifacts(modelId: string): string[] {
   return out.length > 1 ? out : [];
 }
 
-/** A TTS card's preset assets as (repo, path) pairs next to its default rung; [] for every other card. */
-export function extraFileSpecs(modelId: string): Array<[string, string]> {
+/** A TTS card's files beyond its default rung's GGUF (that rung's own files and the card's presets); [] otherwise. */
+export function extraFileSpecs(modelId: string): FileSpec[] {
   const tts = modelId ? ttsModel(modelId) : null;
-  if (tts === null || tts.extraFiles.length === 0) return [];
-  const [repo, fname] = splitArtifact(tts.deployments[0].artifact);
-  return ttsExtraFiles(tts, fname ?? '').map((e): [string, string] => [repo, e]);
+  return tts === null ? [] : ttsFileSpecs(tts, tts.deployments[0].artifact).slice(1);
 }
 
-/** Every rung's files of a TTS card (each quant plus its presets), for a whole-model delete. */
-export function ttsRungFiles(modelId: string): Array<[string, string]> {
+/** Every rung's files of a TTS card (each quant, its own files and the presets), for a whole-model delete. */
+export function ttsRungFiles(modelId: string): FileSpec[] {
   const tts = modelId ? ttsModel(modelId) : null;
   if (tts === null) return [];
-  const out: Array<[string, string]> = [];
+  const out: FileSpec[] = [];
+  const seen = new Set<string>();
   for (const d of tts.deployments) {
-    const [repo, fname] = splitArtifact(d.artifact);
-    if (fname === null) continue;
-    out.push([repo, fname], ...ttsExtraFiles(tts, fname).map((e): [string, string] => [repo, e]));
+    if (seen.has(d.artifact) || splitArtifact(d.artifact)[1] === null) continue;
+    seen.add(d.artifact);
+    out.push(...ttsFileSpecs(tts, d.artifact));
   }
   return out;
 }

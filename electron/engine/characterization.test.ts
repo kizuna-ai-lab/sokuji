@@ -34,9 +34,21 @@ function snake(value: unknown): unknown {
   return value;
 }
 
+// The Python planner predates pinned revisions and per-rung extra files on a deployment: a deployment that has
+// neither (every card the golden covers) is compared without the two keys.
+function withoutNewDefaults(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNewDefaults);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value)
+      .filter(([k, v]) => !((k === 'revision' && v === null) || (k === 'extra_files' && Array.isArray(v) && v.length === 0)))
+      .map(([k, v]) => [k, withoutNewDefaults(v)]));
+  }
+  return value;
+}
+
 const answer = (run: () => unknown): unknown => {
   try {
-    return snake(run());
+    return withoutNewDefaults(snake(run()));
   } catch (e) {
     return { error: (e as Error).name, message: (e as Error).message };
   }

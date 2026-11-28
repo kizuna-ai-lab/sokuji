@@ -32,7 +32,7 @@ function reposCached(specs: DownloadSpecs): boolean {
   return true;
 }
 
-const cached = ([repo, file]: readonly [string, string]) => cachedFilePath(repo, file) !== null;
+const cached = ([repo, file, revision]: readonly [string, string, string?]) => cachedFilePath(repo, file, revision ?? 'main') !== null;
 
 export function modelStatus(modelId: string, repo?: string | null): ModelStatus {
   try {

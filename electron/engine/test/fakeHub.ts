@@ -83,7 +83,10 @@ export class FakeHub {
     this.requests.push({ method: req.method ?? 'GET', path: url.pathname, range });
     if (parts[0] === 'api' && parts[1] === 'models' && parts[4] === 'tree') return this.tree(`${parts[2]}/${parts[3]}`, res);
     if (parts[0] === 'cdn') return this.body(req, res, parts[1], parts.slice(2).join('/'));
-    if (parts[2] === 'resolve' && parts[3] === 'main') return this.resolve(req, res, `${parts[0]}/${parts[1]}`, parts.slice(4).join('/'));
+    // `main`, or a pinned commit: the hub answers a pinned resolve with that commit.
+    if (parts[2] === 'resolve' && (parts[3] === 'main' || /^[0-9a-f]{40}$/.test(parts[3] ?? ''))) {
+      return this.resolve(req, res, `${parts[0]}/${parts[1]}`, parts.slice(4).join('/'), parts[3] === 'main' ? this.commit : parts[3]);
+    }
     res.writeHead(404).end();
   }
 
@@ -100,7 +103,7 @@ export class FakeHub {
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(entries));
   }
 
-  private resolve(req: http.IncomingMessage, res: http.ServerResponse, repo: string, file: string): void {
+  private resolve(req: http.IncomingMessage, res: http.ServerResponse, repo: string, file: string, commit = this.commit): void {
     const e = this.repos.get(repo)?.get(file);
     if (!e) {
       res.writeHead(404, { 'x-error-code': this.repos.has(repo) ? 'EntryNotFound' : 'RepoNotFound' }).end();
@@ -109,11 +112,11 @@ export class FakeHub {
     const size = String(e.declaredSize ?? e.content.length);
     if (e.lfs) {
       const cdn = `${this.url}/cdn/${encodeURIComponent(repo)}/${file.split('/').map(encodeURIComponent).join('/')}`;
-      res.writeHead(302, { location: cdn, 'x-repo-commit': this.commit, 'x-linked-etag': `"${sha256(e.content)}"`, 'x-linked-size': size, etag: `"${gitBlobId(Buffer.from('pointer'))}"` }).end();
+      res.writeHead(302, { location: cdn, 'x-repo-commit': commit, 'x-linked-etag': `"${sha256(e.content)}"`, 'x-linked-size': size, etag: `"${gitBlobId(Buffer.from('pointer'))}"` }).end();
       return;
     }
     if (req.method === 'HEAD') {
-      res.writeHead(200, { 'x-repo-commit': this.commit, etag: `"${gitBlobId(e.content)}"`, 'content-length': size }).end();
+      res.writeHead(200, { 'x-repo-commit': commit, etag: `"${gitBlobId(e.content)}"`, 'content-length': size }).end();
       return;
     }
     this.body(req, res, repo, file);
