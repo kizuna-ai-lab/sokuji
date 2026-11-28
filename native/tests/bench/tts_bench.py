@@ -218,13 +218,27 @@ def _device(sk, kind: str):
     return next(d for d in sk.devices() if (d.kind == 'cpu') == (kind == 'cpu') and (kind == 'cpu' or d.kind == kind))
 
 
+# The app sets a built-in voice at load only for these (electron/engine/tts/backend.ts DEFAULT_PRESET_FAMILIES): a
+# family that cannot speak without one. Every other named-voice family speaks its own default until the user picks.
+DEFAULT_PRESET_FAMILIES = {'pocket_tts'}
+
+
+def voice_plan(card: dict, presets: list):
+    """How the app speaks with `card` before the user picks a voice: ('preset', name), ('clip', None) or ('bare', None)."""
+    if card['voiceRequired']:
+        return ('clip', None)
+    if card['family'] in DEFAULT_PRESET_FAMILIES and presets:
+        return ('preset', presets[0])
+    return ('bare', None)
+
+
 def _voice(model, card: dict, np):
-    """The voice the app would use: its first built-in voice when it has some (the app sets it at load, e.g. pocket_tts
-    which cannot speak without one); a family that needs a clip clones JFK (with his words)."""
-    if not card['voiceRequired']:
-        presets = model.presets()
-        if presets:
-            model.set_preset(presets[0])
+    """The voice the app would use (voice_plan): a family that needs a clip clones JFK (with his words)."""
+    kind, name = voice_plan(card, model.presets() if not card['voiceRequired'] else [])
+    if kind == 'preset':
+        model.set_preset(name)
+        return
+    if kind == 'bare':
         return
     import wave
     jfk = next(REPO.glob('native/build/*/_deps/transcribe-src/samples/jfk.wav'))

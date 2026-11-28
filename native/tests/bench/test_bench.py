@@ -198,3 +198,16 @@ def test_soniox_scores_the_languages_it_knows_and_the_rest_fall_back_or_go_unmea
     entry = {'accuracy': {'km': {'error': 9.0, 'nRequested': 20, 'device': 'vulkan', 'recognizer': 'handy',
                                  'recognizerRequested': 'soniox:stt-async-v6'}}}
     assert tts_bench.pending_langs(entry, ['km'], 20, 'vulkan', 'soniox:stt-async-v6') == []
+
+
+def test_the_harness_speaks_with_the_voice_the_app_uses():
+    """The app sets a built-in voice at load only for pocket_tts (electron/engine/tts/backend.ts DEFAULT_PRESET_FAMILIES),
+    which cannot speak without one; lfm3 and ming3 speak their own default (lfm3: the language's female voice), and a
+    family that needs a clip clones one. The harness measures that, not the first preset."""
+    assert tts_bench.voice_plan({'family': 'pocket_tts', 'voiceRequired': False}, ['alba', 'azelma']) == ('preset', 'alba')
+    assert tts_bench.voice_plan({'family': 'lfm3_audio', 'voiceRequired': False}, ['american_english_female']) == ('bare', None)
+    assert tts_bench.voice_plan({'family': 'ming3_tts', 'voiceRequired': False}, ['US_Emma']) == ('bare', None)
+    assert tts_bench.voice_plan({'family': 'cosyvoice3', 'voiceRequired': True}, []) == ('clip', None)
+    backend = (REPO / 'electron' / 'engine' / 'tts' / 'backend.ts').read_text()
+    assert "DEFAULT_PRESET_FAMILIES = new Set(['pocket_tts'])" in backend   # the app's rule, mirrored here
+    assert tts_bench.DEFAULT_PRESET_FAMILIES == {'pocket_tts'}
