@@ -165,10 +165,6 @@ def test_soniox_transcribes_a_clip_and_deletes_what_it_uploaded():
     create = next(j for m, p, j in api.calls if (m, p) == ('POST', '/v1/transcriptions'))
     assert create['model'] == 'stt-async-v6' and create['file_id'] == 'F1' and create['language_hints'] == ['en']
     assert ('DELETE', '/v1/files/F1', None) in api.calls and ('DELETE', '/v1/transcriptions/T1', None) in api.calls
-    # Cantonese has no code of its own: Soniox's Chinese.
-    api = FakeSoniox()
-    tts_bench.soniox_run(np.zeros(1600, dtype=np.float32), 'yue', api, sleep=lambda s: None)
-    assert next(j for m, p, j in api.calls if (m, p) == ('POST', '/v1/transcriptions'))['language_hints'] == ['zh']
 
 
 def test_a_soniox_refusal_fails_the_cell_without_the_key_and_still_cleans_up():
@@ -187,3 +183,18 @@ def test_a_soniox_refusal_fails_the_cell_without_the_key_and_still_cleans_up():
     except RuntimeError:
         pass
     assert ('DELETE', '/v1/transcriptions/T1', None) in api.calls
+
+
+def test_soniox_scores_the_languages_it_knows_and_the_rest_fall_back_or_go_unmeasured():
+    """Soniox has no Burmese, Khmer, Lao or Cantonese: a Soniox run scores those with Handy's recognizer where one
+    exists, and leaves Cantonese unmeasured (its Chinese gave a correct Cantonese model 52 %) — never a false F."""
+    table = {'en': {'model': 'Qwen3-ASR-1.7B'}, 'km': {'model': 'whisper-large-v3-turbo'}}
+    assert tts_bench.choose_recognizer('soniox', 'en', table) == 'soniox'
+    assert tts_bench.choose_recognizer('soniox', 'km', table) == 'handy'
+    assert tts_bench.choose_recognizer('soniox', 'yue', table) is None
+    assert tts_bench.choose_recognizer('handy', 'en', table) == 'handy'
+    assert tts_bench.choose_recognizer('handy', 'yue', table) is None
+    # A fallen-back cell counts as done for the Soniox run that asked for it.
+    entry = {'accuracy': {'km': {'error': 9.0, 'nRequested': 20, 'device': 'vulkan', 'recognizer': 'handy',
+                                 'recognizerRequested': 'soniox:stt-async-v6'}}}
+    assert tts_bench.pending_langs(entry, ['km'], 20, 'vulkan', 'soniox:stt-async-v6') == []

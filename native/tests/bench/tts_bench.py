@@ -94,7 +94,17 @@ def recognizer(lang: str):
 
 SONIOX_MODEL = 'stt-async-v6'
 SONIOX_HOST = 'https://api.soniox.com'
-SONIOX_HINT = {'yue': 'zh'}   # Soniox has no Cantonese code of its own
+# stt-async-v6's languages (GET /v1/models, 2026-11-28). Not here: Burmese, Khmer, Lao (Handy's recognizer scores
+# them) and Cantonese (its Chinese gave a correct Cantonese model 52 %: unmeasured).
+SONIOX_LANGS = frozenset('af ar az be bg bn bs ca cs cy da de el en es et eu fa fi fr gl gu he hi hr hu id it ja kk kn ko '
+                         'lt lv mk ml mr ms nl no pa pl pt ro ru sk sl sq sr sv sw ta te th tl tr uk ur vi zh'.split())
+
+
+def choose_recognizer(requested: str, lang: str, handy_table: dict):
+    """'soniox' or 'handy' for `lang` when `requested` ('soniox'/'handy') is asked for, or None (unmeasured)."""
+    if requested.startswith('soniox') and lang in SONIOX_LANGS:
+        return 'soniox'
+    return 'handy' if lang in handy_table else None
 
 
 def soniox_key() -> str:
@@ -157,7 +167,7 @@ def soniox_run(pcm16k, lang: str, api, sleep=time.sleep, key: str = '', timeout_
     try:
         file_id = check(*api('POST', '/v1/files', form=('clip.wav', _wav16k(pcm16k), 'audio/wav')), 'upload')['id']
         transcription_id = check(*api('POST', '/v1/transcriptions', json_body={
-            'model': SONIOX_MODEL, 'file_id': file_id, 'language_hints': [SONIOX_HINT.get(lang, lang)]}), 'transcribe')['id']
+            'model': SONIOX_MODEL, 'file_id': file_id, 'language_hints': [lang]}), 'transcribe')['id']
         waited = 0.0
         while True:
             state = check(*api('GET', f'/v1/transcriptions/{transcription_id}'), 'poll')
@@ -255,10 +265,12 @@ def cell(args: dict) -> dict:
     import sokuji_native as sk
     sk.init()
     card, quant, lang = args['card'], args['quant'], args.get('lang')
-    soniox = args.get('recognizer', 'handy').startswith('soniox')
-    asr_path = recognizer(lang) if args['kind'] == 'accuracy' and not soniox else None
-    if args['kind'] == 'accuracy' and not soniox and asr_path is None:
+    requested = args.get('recognizer', 'handy')
+    use = choose_recognizer(requested, lang, json.loads((HERE / 'recognizers.json').read_text())) if args['kind'] == 'accuracy' else None
+    if args['kind'] == 'accuracy' and use is None:
         return {'missing': f'no recognizer for {lang}'}   # before loading the speech model, not after
+    soniox = use == 'soniox'
+    asr_path = recognizer(lang) if use == 'handy' else None
     dev = _device(sk, args['device'])
     model = sk.tts_load(str(rung_files(card, quant)), card['family'], dev, **({'language': card['loadLanguage']} if card['loadLanguage'] else {}))
     _voice(model, card, np)
@@ -286,6 +298,7 @@ def cell(args: dict) -> dict:
         asr.unload()
     out = score(lang, refs, hyps)
     out['recognizer'] = f'soniox:{SONIOX_MODEL}' if soniox else 'handy'
+    out['recognizerRequested'] = requested
     out['nRequested'] = args['n']
     out['device'] = args['device']
     if refused:
@@ -308,7 +321,7 @@ def pending_langs(entry: dict, langs: list, n: int, device: str, recognizer: str
     done = entry.get('accuracy', {})
     def same(c):
         return ('error' in c and c.get('nRequested') == n and c.get('device') == device
-                and c.get('recognizer', 'handy') == recognizer)
+                and c.get('recognizerRequested', c.get('recognizer', 'handy')) == recognizer)
     return [l for l in langs if not same(done.get(l, {}))]
 
 

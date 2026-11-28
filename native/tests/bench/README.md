@@ -10,7 +10,8 @@ speed meter and Recommended/Faster picks as recognition cards, computed by `@han
   transcribe.cpp's own `scripts/wer/score.py`: its normaliser, WER or CER by language, and a bootstrap CI. The error
   includes the recognizer's own error, which is the same for every speech model in that language.
 - **Or Soniox** (`--recognizer soniox`, owner's request 2026-11-28): Soniox's async model `stt-async-v6` transcribes
-  every language (one recognizer for all; Cantonese through its Chinese, as it has no code of its own). The key is
+  every language it knows (one recognizer for all). It has no Burmese, Khmer or Lao (Handy's recognizer scores those)
+  and no Cantonese, which stays unmeasured (its Chinese gave a correct Cantonese model 52 %). The key is
   read from `SONIOX_API_KEY` or the file `SK_BENCH_SONIOX_KEY_FILE` names (default `~/.config/eval-keys/soniox-key`);
   each clip is deleted from Soniox after it is read. A cell records its recognizer, and a resumed run redoes a cell
   scored by the other one.
