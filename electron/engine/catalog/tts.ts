@@ -3,6 +3,8 @@
  * native_tts backend, with each family's voice facts and, where a card needs it, its licence terms.
  */
 import { deployment, license, ttsModelCard, type Deployment, type License, type ModelBase, type TtsModel } from './types';
+import { TTS_GENERATED_ROWS } from './ttsGenerated';
+import { TTS_FAMILY_OVERRIDES, cardOverride, type GeneratedTtsRow } from './ttsOverrides';
 
 
 
@@ -36,7 +38,11 @@ import { deployment, license, ttsModelCard, type Deployment, type License, type 
 //   voxcpm1, voxcpm2, irodori_tts  (2026-09-03) all synthesize with nothing set;
 //                  their speaker reference is optional (irodori's own request
 //                  default is no_ref=true). CPU-verified against the real GGUFs.
-export const VOICE_REQUIRED_FAMILIES: ReadonlySet<string> = new Set(['qwen3_tts', 'omnivoice', 'index_tts2']);
+export const VOICE_REQUIRED_FAMILIES: ReadonlySet<string> = new Set([
+  'qwen3_tts', 'omnivoice', 'index_tts2',
+  // Generated cards: each checkpoint the overrides mark voiceRequired (cosyvoice3, m5 voice clone, fireredtts3).
+  ...Object.values(TTS_FAMILY_OVERRIDES).flatMap((f) => f.cards.filter((c) => c.voiceRequired).map((c) => c.family)),
+]);
 
 /** builtin: named | none; custom: clip | none; required: a clip or preset MUST be set before the model can speak. */
 export interface VoiceCapability { builtin: 'named' | 'none'; custom: 'clip' | 'none'; required: boolean; transcriptRequired?: true }
@@ -649,7 +655,21 @@ export const TTS_MODELS: readonly TtsModel[] = [
       }),
     },
   ),
+  // Cards generated from audio.cpp's model specs (ttsGenerated.ts), each with its hand-written behaviour (ttsOverrides.ts).
+  ...TTS_GENERATED_ROWS.map(generatedCard),
 ];
+
+/** A generated card: the generator's file data, its override's behaviour; it recommends audio.cpp's default rung. */
+export function generatedCard(row: GeneratedTtsRow): TtsModel {
+  const ov = cardOverride(row.id);
+  if (!ov) throw new Error(`generated speech card ${row.id} has no entry in TTS_FAMILY_OVERRIDES`);
+  return ttsGgufRow(row.id, ov.name, row.languages, ov.family, row.dir, row.quants, {
+    defaultQuant: row.defaultQuant, order: row.order, clones: ov.clones, streaming: false, sampleRate: ov.sampleRate,
+    namedVoices: (ov.presets?.length ?? 0) > 0, transcriptRequired: ov.transcriptRequired ?? false,
+    license: ov.license ?? null, repo: row.repo, revision: row.revision ?? undefined, graphFamily: row.graphFamily,
+    pickDefaultQuant: true,
+  });
+}
 
 export function ttsModels(): TtsModel[] {
   return [...TTS_MODELS];
