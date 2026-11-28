@@ -48,9 +48,11 @@ export interface ModelBase {
    * llama.cpp's general.architecture for translation, audio.cpp's family for TTS. Not a prompt strategy.
    */
   readonly graphFamily: string;
+  /** Non-standard licence terms the download gate reads (any kind of card); null when there are none. */
+  readonly license: License | null;
 }
 
-export type BaseOptions = Partial<Pick<ModelBase, 'recommended' | 'sortOrder' | 'sizeBytes' | 'downloadIgnore' | 'graphFamily'>>;
+export type BaseOptions = Partial<Pick<ModelBase, 'recommended' | 'sortOrder' | 'sizeBytes' | 'downloadIgnore' | 'graphFamily' | 'license'>>;
 
 function base(id: string, name: string, languages: readonly string[], deployments: readonly Deployment[], opts: BaseOptions): ModelBase {
   return {
@@ -60,6 +62,7 @@ function base(id: string, name: string, languages: readonly string[], deployment
     sizeBytes: opts.sizeBytes ?? 0,
     downloadIgnore: opts.downloadIgnore ?? [],
     graphFamily: opts.graphFamily ?? '',
+    license: opts.license ?? null,
   };
 }
 
@@ -124,13 +127,12 @@ export interface TtsModel extends ModelBase {
   readonly namedVoices: boolean;
   /** sk_tts_set_voice's ref_text is mandatory. */
   readonly transcriptRequired: boolean;
-  readonly license: License | null;
   /** (filename relative to the artifact's directory, bytes): assets sk_tts_presets finds next to the GGUF. */
   readonly extraFiles: ReadonlyArray<readonly [string, number]>;
 }
 
 export type TtsOptions = BaseOptions & Partial<Pick<TtsModel,
-  'family' | 'loadLanguage' | 'clones' | 'streaming' | 'sampleRate' | 'namedVoices' | 'transcriptRequired' | 'license' | 'extraFiles'>>;
+  'family' | 'loadLanguage' | 'clones' | 'streaming' | 'sampleRate' | 'namedVoices' | 'transcriptRequired' | 'extraFiles'>>;
 
 export function ttsModelCard(id: string, name: string, languages: readonly string[], deployments: readonly Deployment[], opts: TtsOptions = {}): TtsModel {
   return {
@@ -142,7 +144,6 @@ export function ttsModelCard(id: string, name: string, languages: readonly strin
     sampleRate: opts.sampleRate ?? 24000,
     namedVoices: opts.namedVoices ?? false,
     transcriptRequired: opts.transcriptRequired ?? false,
-    license: opts.license ?? null,
     extraFiles: opts.extraFiles ?? [],
   };
 }

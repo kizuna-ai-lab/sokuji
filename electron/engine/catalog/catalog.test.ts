@@ -41,12 +41,22 @@ function snake(value: unknown): unknown {
   return value;
 }
 
+// Cards added after the Python sidecar was deleted: no golden case exists for them, so their own describe block
+// below pins them instead. Every other card must still equal the golden the port was checked against.
+const POST_PORT_ASR = [
+  'cohere-transcribe-arabic-07-2026', 'granite-speech-5.0-470m-turboctc-nc', 'canary-1b', 'oruk-fourier-2b',
+  'parakeet-ultra', 'orukeet', 'medasr',
+] as const;
+const POST_PORT = new Set<string>(POST_PORT_ASR.map((id) => `asr:${id}`));
+
 describe('the catalog equals the Python catalog', () => {
   const byKind = { asr: asrModels(), translate: translateModels(), tts: ttsModels() } as const;
   it.each(golden.cases.map((c) => [`${c.kind}:${c.id}`, c] as const))('%s', (_label, c) => {
     const card = byKind[c.kind as keyof typeof byKind].find((m) => m.id === c.id);
     expect(card, c.id).toBeDefined();
-    expect(snake(card)).toEqual(c.card);
+    // The golden predates licences on ASR and translation cards; a card without one carries null, the default the
+    // Python License field had too (TTS cases already list their licence, which this spread does not override).
+    expect(snake(card)).toEqual({ license: null, ...c.card });
     expect(c.split_artifact.map((s) => ({ artifact: s.artifact, result: splitArtifact(s.artifact) }))).toEqual(c.split_artifact);
     if (c.kind === 'tts') {
       const tts = card as ReturnType<typeof ttsModels>[number];
@@ -57,7 +67,83 @@ describe('the catalog equals the Python catalog', () => {
 
   it('holds every card in the order asrModels/translateModels/ttsModels give them', () => {
     const order = golden.cases.map((c) => `${c.kind}:${c.id}`);
-    expect([...asrModels().map((m) => `asr:${m.id}`), ...translateModels().map((m) => `translate:${m.id}`), ...ttsModels().map((m) => `tts:${m.id}`)]).toEqual(order);
+    const all = [...asrModels().map((m) => `asr:${m.id}`), ...translateModels().map((m) => `translate:${m.id}`), ...ttsModels().map((m) => `tts:${m.id}`)];
+    expect(all.filter((k) => !POST_PORT.has(k))).toEqual(order);
+  });
+
+  it('every card is either in the golden or listed as added after the port', () => {
+    const inGolden = new Set(golden.cases.map((c) => `${c.kind}:${c.id}`));
+    const all = [...asrModels().map((m) => `asr:${m.id}`), ...translateModels().map((m) => `translate:${m.id}`), ...ttsModels().map((m) => `tts:${m.id}`)];
+    expect(all.filter((k) => !inGolden.has(k)).sort()).toEqual([...POST_PORT].sort());
+  });
+});
+
+describe('ASR cards added after the port (transcribe.cpp 0.5.1)', () => {
+  const NC_4 = { name: 'Creative Commons Attribution-NonCommercial 4.0 International', url: 'https://creativecommons.org/licenses/by-nc/4.0/' };
+  // id → [repo, file base, arch, default quant, the default's exact HF size]
+  const ROWS: Record<(typeof POST_PORT_ASR)[number], readonly [string, string, string, string, number]> = {
+    'cohere-transcribe-arabic-07-2026': ['handy-computer/cohere-transcribe-arabic-07-2026-gguf', 'cohere-transcribe-arabic-07-2026', 'cohere_asr', 'q4_k_m', 1_558_162_848],
+    'granite-speech-5.0-470m-turboctc-nc': ['handy-computer/granite-speech-5.0-470m-turboctc-nc-gguf', 'granite-speech-5.0-470m-turboctc-nc', 'granite_speech5_ctc', 'q8_0', 505_885_856],
+    'canary-1b': ['handy-computer/canary-1b-gguf', 'canary-1b', 'canary', 'q4_k_m', 729_686_912],
+    'oruk-fourier-2b': ['oruk/oruk-fourier-2b', 'Fourier-2B', 'qwen3_asr', 'q8_0', 2_185_030_848],
+    'parakeet-ultra': ['handy-computer/parakeet-ultra-gguf', 'parakeet-ultra', 'parakeet', 'q8_0', 740_363_168],
+    'orukeet': ['handy-computer/orukeet-gguf', 'orukeet', 'parakeet', 'q8_0', 739_508_704],
+    'medasr': ['handy-computer/medasr-gguf', 'medasr', 'medasr', 'q8_0', 127_712_448],
+  };
+
+  it.each(POST_PORT_ASR)('%s: its repo, graph, default quant and size; never recommended', (id) => {
+    const m = must(asrModel(id));
+    const [repo, fileBase, arch, def, size] = ROWS[id];
+    expect(m.graphFamily).toBe(arch);
+    expect(m.recommended).toBe(false);
+    expect(m.sizeBytes).toBe(size);
+    expect(m.deployments[0].computeType).toBe(def);
+    expect(m.deployments[0].estBytes).toBe(size);
+    expect(m.deployments[0].artifact).toBe(`${repo}/${fileBase}-${def.toUpperCase()}.gguf`);
+    expect(tiersOf(m)).toEqual(new Set(['gpu-vulkan', 'gpu-metal', 'cpu']));
+  });
+
+  it('the three non-commercial cards and MedASR ask for consent; the rest carry no licence', () => {
+    expect(licenseDict(must(asrModel('canary-1b')))).toEqual({
+      spdx: 'CC-BY-NC-4.0', ...NC_4, nonCommercial: true, requiresConsent: true, sourceRepo: 'nvidia/canary-1b', attribution: 'NVIDIA',
+    });
+    expect(licenseDict(must(asrModel('oruk-fourier-2b')))).toEqual({
+      spdx: 'CC-BY-NC-4.0', ...NC_4, nonCommercial: true, requiresConsent: true, sourceRepo: 'oruk/oruk-fourier-2b', attribution: 'Oruk AI',
+    });
+    expect(licenseDict(must(asrModel('granite-speech-5.0-470m-turboctc-nc')))).toEqual({
+      spdx: 'CC-BY-NC-SA-4.0',
+      name: 'Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International',
+      url: 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+      nonCommercial: true, requiresConsent: true,
+      sourceRepo: 'ibm-granite/granite-speech-5.0-470m-turboctc-nc', attribution: 'IBM Granite',
+    });
+    // Google's Health AI Developer Foundations terms permit commercial use with use restrictions: it gates, but the
+    // modal must not call it non-commercial.
+    const med = must(licenseDict(must(asrModel('medasr'))));
+    expect(med.spdx).toBe('LicenseRef-Health-AI-Developer-Foundations');
+    expect(med.url).toBe('https://developers.google.com/health-ai-developer-foundations/terms');
+    expect([med.nonCommercial, med.requiresConsent, med.sourceRepo]).toEqual([false, true, 'google/medasr']);
+    for (const id of ['cohere-transcribe-arabic-07-2026', 'parakeet-ultra', 'orukeet', 'qwen3-asr-1.7b', 'granite-speech-5.0-470m-turboctc']) {
+      expect(licenseDict(must(asrModel(id))), id).toBeNull();
+    }
+  });
+
+  it('the Arabic and European cards list the languages their catalog entries name', () => {
+    expect(must(asrModel('cohere-transcribe-arabic-07-2026')).languages).toEqual(['ar', 'en']);
+    for (const id of ['parakeet-ultra', 'orukeet']) {
+      const langs = must(asrModel(id)).languages;
+      expect(langs, id).toHaveLength(25);
+      expect([...langs].sort(), id).toEqual([...must(asrModel('parakeet-tdt-0.6b-v3')).languages].sort());
+    }
+    for (const id of ['granite-speech-5.0-470m-turboctc-nc', 'oruk-fourier-2b', 'medasr']) expect(must(asrModel(id)).languages, id).toEqual(['en']);
+    expect(must(asrModel('canary-1b')).languages).toEqual(['en', 'de', 'es', 'fr']);
+  });
+
+  it('Oruk Fourier is a single-quant card; the handy cards carry the full ladder', () => {
+    expect(quantsOf(must(asrModel('oruk-fourier-2b')))).toEqual(new Set(['q8_0']));
+    for (const id of POST_PORT_ASR.filter((x) => x !== 'oruk-fourier-2b')) {
+      expect(quantsOf(must(asrModel(id))), id).toEqual(new Set(['f16', 'q8_0', 'q6_k', 'q5_k_m', 'q4_k_m']));
+    }
   });
 });
 
@@ -92,12 +178,13 @@ describe('ASR cards', () => {
     expect(must(asrModel('whisper-large-v3')).languages).toEqual(['multi']);
   });
 
-  it('every row is a native ASR GGUF from handy-computer', () => {
+  it('every row is a native ASR GGUF from handy-computer, except Oruk Fourier from its author\'s repo', () => {
     for (const m of asrModels()) {
       for (const d of m.deployments) {
         expect(['native_asr', 'native_asr_stream']).toContain(d.backend);
         const [repo, fname] = splitArtifact(d.artifact);
-        expect(repo.startsWith('handy-computer/') && (fname ?? '').endsWith('.gguf'), d.artifact).toBe(true);
+        const owner = m.id === 'oruk-fourier-2b' ? 'oruk/' : 'handy-computer/';
+        expect(repo.startsWith(owner) && (fname ?? '').endsWith('.gguf'), d.artifact).toBe(true);
       }
     }
   });
@@ -126,7 +213,7 @@ describe('ASR cards', () => {
     expect([d.backend, d.tier, d.computeType, d.artifact]).toEqual(['native_asr', 'gpu-vulkan', 'q4_k_m', 'handy-computer/Qwen3-ASR-1.7B-gguf/Qwen3-ASR-1.7B-Q4_K_M.gguf']);
   });
 
-  it('granite speech 5.0 TurboCTC, and not its -nc sibling', () => {
+  it('granite speech 5.0 TurboCTC (its -nc sibling is a separate, licence-gated card)', () => {
     const m = must(asrModel('granite-speech-5.0-470m-turboctc'));
     expect(m.name).toBe('Granite Speech 5.0 TurboCTC (470M)');
     expect(m.languages).toEqual(['en']);
@@ -136,7 +223,7 @@ describe('ASR cards', () => {
     expect(m.sizeBytes).toBe(505606496);
     const d = m.deployments[0];
     expect([d.backend, d.computeType, d.artifact]).toEqual(['native_asr', 'q8_0', 'handy-computer/granite-speech-5.0-470m-turboctc-gguf/granite-speech-5.0-470m-turboctc-Q8_0.gguf']);
-    expect(asrModel('granite-speech-5.0-470m-turboctc-nc')).toBeNull();
+    expect(m.license).toBeNull();
   });
 
   it('cohere transcribe', () => {
@@ -155,7 +242,7 @@ describe('ASR cards', () => {
   it('the roster is WER-ranked', () => {
     const ids = asrModels().map((m) => m.id);
     expect(ids[0]).toBe('cohere-transcribe-03-2026');
-    expect(ids).toHaveLength(67);
+    expect(ids).toHaveLength(67 + POST_PORT_ASR.length);
     const orders = asrModels().map((m) => m.sortOrder);
     expect(orders).toEqual([...orders].sort((a, b) => a - b));
     expect(asrModels().filter((m) => m.recommended)).toHaveLength(7);

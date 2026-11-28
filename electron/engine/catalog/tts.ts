@@ -2,7 +2,7 @@
  * The TTS cards (port of the TTS half of sidecar/sokuji_sidecar/catalog.py): single-file audio.cpp GGUFs on the
  * native_tts backend, with each family's voice facts and, where a card needs it, its licence terms.
  */
-import { deployment, license, ttsModelCard, type Deployment, type License, type TtsModel } from './types';
+import { deployment, license, ttsModelCard, type Deployment, type License, type ModelBase, type TtsModel } from './types';
 
 
 
@@ -58,7 +58,7 @@ export function voiceCapability(model: TtsModel): VoiceCapability {
 export interface LicenseWire { spdx: string; name: string; url: string; nonCommercial: boolean; requiresConsent: boolean; sourceRepo: string; attribution: string }
 
 /** The wire (camelCase) form of a card's licence, or null when it carries no non-standard terms. */
-export function licenseDict(model: TtsModel): LicenseWire | null {
+export function licenseDict(model: ModelBase): LicenseWire | null {
   const lic: License | null = model.license;
   if (lic === null) return null;
   return {

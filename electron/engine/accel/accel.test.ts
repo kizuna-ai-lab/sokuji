@@ -550,6 +550,22 @@ describe('models_catalog by kind', () => {
     expect(tts['moss-tts-nano'].repo).toBe('audio-cpp/audio.cpp-gguf/MOSS-TTS-Nano-100M-GGUF/moss-tts-nano-100m-q8_0.gguf');
   });
 
+  it('an ASR card with licence terms carries them on the wire; one without carries none', async () => {
+    setMachineForTests(testMachine());
+    const asr = Object.fromEntries(((await call('models_catalog', { id: 1, kind: 'asr' })).models as Array<Record<string, any>>).map((m) => [m.id, m]));
+    expect(asr['oruk-fourier-2b'].license).toEqual({
+      spdx: 'CC-BY-NC-4.0',
+      name: 'Creative Commons Attribution-NonCommercial 4.0 International',
+      url: 'https://creativecommons.org/licenses/by-nc/4.0/',
+      nonCommercial: true,
+      requiresConsent: true,
+      sourceRepo: 'oruk/oruk-fourier-2b',
+      attribution: 'Oruk AI',
+    });
+    expect([asr['oruk-fourier-2b'].repo, asr['oruk-fourier-2b'].sizeBytes]).toEqual(['oruk/oruk-fourier-2b/Fourier-2B-Q8_0.gguf', 2_185_030_848]);
+    expect('license' in asr['qwen3-asr-1.7b']).toBe(false);
+  });
+
   it('a translation card lists its variant ids', async () => {
     setMachineForTests(testMachine({ installed: ALL_NATIVE }));
     const byId = Object.fromEntries(((await call('models_catalog', { kind: 'translate' })).models as Array<Record<string, any>>).map((m) => [m.id, m]));
