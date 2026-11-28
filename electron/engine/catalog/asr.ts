@@ -39,6 +39,7 @@ export const RUNG_FALLBACK_DTYPES: Readonly<Record<string, ReadonlySet<string>>>
   q5_k_m: new Set(['q5_K', 'q6_K', 'q8_0', 'bf16', 'f16', 'f32']),
   q6_k: new Set(['q6_K', 'q8_0', 'bf16', 'f16', 'f32']),
   q8_0: new Set(['q8_0', 'bf16', 'f16', 'f32']),
+  q4_0: new Set(['q4_0', 'q8_0', 'bf16', 'f16', 'f32']),   // zonos3's PTQ backbone: q4_0 experts, q8_0 mixer
   f16: new Set(['f16', 'f32']),
   bf16: new Set(['bf16', 'f16', 'f32']),
   f32: new Set(['f32']),   // cosyvoice3's full-precision rung

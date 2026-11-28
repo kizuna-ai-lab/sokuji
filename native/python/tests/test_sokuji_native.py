@@ -518,12 +518,16 @@ BATCH1_TTS = [
     ("cosyvoice3", "SK_TEST_TTS_COSYVOICE3_DIR", "Hello from CosyVoice.", "en", 24000, True, False, [], "clip"),
     ("fireredtts3_base", "SK_TEST_TTS_FIRERED_BASE_DIR", "Hello from FireRed.", "en", 24000, True, False, [], "clip"),
     ("fireredtts3_instruct", "SK_TEST_TTS_FIRERED_INSTRUCT_DIR", "Hello from FireRed.", "en", 24000, True, False, [], "clip"),
+    # The backbone GGUF itself: its two companions are found next to it.
+    ("zonos3", "SK_TEST_TTS_ZONOS3_GGUF", "Hello from Zonos.", "en", 44100, True, False, [], None),
+    # A clip with its transcript, as the app sends: zonos3 refuses a transcript, so the planner must drop it.
+    ("zonos3", "SK_TEST_TTS_ZONOS3_GGUF", "Hello from Zonos.", "en", 44100, True, False, [], "clip"),
 ]
 
 
 @pytest.mark.parametrize(
     "family,env_name,text,language,rate,clones,transcript,presets,voice",
-    BATCH1_TTS, ids=[row[0] for row in BATCH1_TTS],
+    BATCH1_TTS, ids=[f"{row[0]}-{row[8] or 'bare'}" for row in BATCH1_TTS],
 )
 def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate, clones, transcript, presets, voice):
     model_dir = os.environ.get(env_name)

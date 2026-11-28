@@ -22,7 +22,15 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'cosyvoice3', graphFamily: 'cosyvoice3', order: 102,
+    id: 'zonos3-mini', graphFamily: 'zonos3', order: 102,
+    languages: ['en', 'fr', 'de', 'es', 'it', 'pt', 'ja', 'zh', 'ko'],
+    repo: 'Zyphra/ZONOS3-Mini', revision: null, dir: 'gguf', defaultQuant: 'q4_0',
+    quants: {
+      q4_0: ['backbone-ptq.gguf', 663150624, [['zac-keep2.gguf', 452325440], ['spk-encoder.gguf', 45385728]]],
+    },
+  },
+  {
+    id: 'cosyvoice3', graphFamily: 'cosyvoice3', order: 103,
     languages: ['zh', 'en', 'ko', 'de', 'es', 'fr', 'it', 'ru', 'yue'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: null, dir: 'CosyVoice3-GGUF', defaultQuant: 'q8_0',
     quants: {
@@ -31,7 +39,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'ming3-tts-0.5b', graphFamily: 'ming3_tts', order: 103,
+    id: 'ming3-tts-0.5b', graphFamily: 'ming3_tts', order: 104,
     languages: ['zh', 'en', 'ja', 'ko', 'de', 'fr', 'es'],
     repo: 'audio-cpp/Ming-3.0-TTS-0.5B-GGUF', revision: null, dir: '', defaultQuant: 'bf16',
     quants: {
@@ -40,7 +48,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'fireredtts3-instruct', graphFamily: 'fireredtts3', order: 104,
+    id: 'fireredtts3-instruct', graphFamily: 'fireredtts3', order: 105,
     languages: ['zh', 'en', 'yue', 'ja', 'ko', 'es', 'fr', 'ru', 'ar', 'tr', 'id', 'pt', 'it', 'nl', 'vi', 'de', 'uk', 'th', 'pl', 'ro', 'el', 'cs', 'fi', 'hi'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: null, dir: 'FireRedTTS3-Instruct-GGUF', defaultQuant: 'q8_0',
     quants: {
@@ -49,7 +57,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'fireredtts3-base', graphFamily: 'fireredtts3', order: 105,
+    id: 'fireredtts3-base', graphFamily: 'fireredtts3', order: 106,
     languages: ['zh', 'en', 'yue', 'ja', 'ko', 'es', 'fr', 'ru', 'ar', 'tr', 'id', 'pt', 'it', 'nl', 'vi', 'de', 'uk', 'th', 'pl', 'ro', 'el', 'cs', 'fi', 'hi'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: null, dir: 'FireRedTTS3-Base-GGUF', defaultQuant: 'q8_0',
     quants: {

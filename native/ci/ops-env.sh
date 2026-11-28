@@ -19,4 +19,5 @@ export SK_TEST_TTS_M5_CUSTOM_DIR=$C/tts/m5-tts-customvoice
 export SK_TEST_TTS_COSYVOICE3_DIR=$C/tts/cosyvoice3
 export SK_TEST_TTS_FIRERED_BASE_DIR=$C/tts/fireredtts3-base
 export SK_TEST_TTS_FIRERED_INSTRUCT_DIR=$C/tts/fireredtts3-instruct
+export SK_TEST_TTS_ZONOS3_GGUF=$C/tts/zonos3-mini/backbone-ptq.gguf      # its two companions sit next to it
 exec "$@"
