@@ -1,0 +1,65 @@
+"""The measurement harness's model-free parts: sentence sampling, language coverage, the Handy-format writer and how a
+dead cell is recorded. Run: <bench venv>/bin/python -m pytest native/tests/bench -q (see README.md)."""
+import json
+import pathlib
+import subprocess
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import fleurs  # noqa: E402
+import handy_schema  # noqa: E402
+import tts_bench  # noqa: E402
+
+REPO = HERE.parents[2]
+
+# Every language a batch-1 card lists (electron/engine/catalog/ttsOverrides.ts + the specs), and the existing cards'.
+BATCH1_LANGS = {'zh', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'yue', 'it', 'ru', 'pt', 'nl', 'pl', 'ar', 'tr', 'id', 'vi', 'uk',
+                'th', 'ro', 'el', 'cs', 'fi', 'hi', 'da', 'he', 'sv'}
+
+
+def write_tsv(path, rows):
+    path.write_text(''.join(f'{i}\t{i}.wav\t{text}\t{text.lower()}\t_\t1\tFEMALE\n' for i, text in rows), encoding='utf-8')
+
+
+def test_sample_sentences_is_stable_and_sized(tmp_path):
+    tsv = tmp_path / 'test.tsv'
+    write_tsv(tsv, [(i, f'Sentence number {i} is here.') for i in range(50)])
+    a = fleurs.sample_sentences('en', 5, tsv_path=tsv)
+    assert a == fleurs.sample_sentences('en', 5, tsv_path=tsv)
+    assert len(a) == 5 and len(set(a)) == 5
+    assert all(s.startswith('Sentence number') for s in a)
+
+
+def test_sample_sentences_skips_very_long_sentences(tmp_path):
+    tsv = tmp_path / 'test.tsv'
+    write_tsv(tsv, [(0, 'x' * 400), (1, 'Short one.'), (2, 'Another short one.')])
+    assert set(fleurs.sample_sentences('en', 5, tsv_path=tsv)) == {'Short one.', 'Another short one.'}
+
+
+def test_fleurs_codes_cover_every_card_language():
+    missing = sorted(BATCH1_LANGS - set(fleurs.FLEURS_CODE))
+    assert missing == []
+    assert fleurs.FLEURS_CODE['ja'] == 'ja_jp' and fleurs.FLEURS_CODE['zh'] == 'cmn_hans_cn' and fleurs.FLEURS_CODE['yue'] == 'yue_hant_hk'
+
+
+def test_write_catalog_loads_in_handys_code(tmp_path):
+    out = tmp_path / 'tts.json'
+    models = [{'card': 'demo-card', 'quant': 'q8_0', 'languages': ['en', 'ja']}]
+    results = {('demo-card', 'q8_0'): {'accuracy': {'en': {'error': 3.0, 'ciLower': 2.5}}, 'performance': {'accelerated': 4.0, 'cpu': 1.5}}}
+    handy_schema.write_catalog(out, models, results, machine='test-machine')
+    node = ("const m=require('@handy-computer/models');"
+            f"const c=m.createCatalog(require({json.dumps(str(out))}));"
+            "const x=c.getModel('demo-card@q8_0');"
+            "console.log(JSON.stringify([c.languageAccuracyGrade(x,'en')?.label, c.modelWaitSeconds(x)]));")
+    got = json.loads(subprocess.run(['node', '-e', node], cwd=REPO, check=True, capture_output=True, text=True).stdout)
+    assert got[0].startswith('A')
+    assert abs(got[1] - 30 / 4.0) < 1e-6
+
+
+def test_a_dead_cell_is_missing_not_a_bad_score():
+    cell = tts_bench.parse_cell_output(returncode=-6, stdout='', stderr='GGML_ASSERT failed')
+    assert cell == {'missing': 'process died (signal 6)'}
+    ok = tts_bench.parse_cell_output(returncode=0, stdout='noise\nCELL {"error": 4.2, "ciLower": 3.1, "n": 20}\n', stderr='')
+    assert ok == {'error': 4.2, 'ciLower': 3.1, 'n': 20}

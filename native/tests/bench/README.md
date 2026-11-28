@@ -1,0 +1,31 @@
+# Speech-model measurements
+
+Grades every speech card the way Handy grades recognizers (spec
+`docs/superpowers/specs/2026-11-28-audiocpp-tts-families-design.md` §8). Speech cards then show the same A–F grades,
+speed meter and Recommended/Faster picks as recognition cards, computed by `@handy-computer/models`' own code.
+
+- **Accuracy, per language and precision:** a fixed sample of FLEURS test sentences (`fleurs.py`) is synthesized. The
+  sample is the same for every model. The audio is transcribed back by the recognizer Handy grades most accurate for
+  that language (`recognizers.json`, written by `npx tsx scripts/tts-catalog/recognizers.ts`). It is scored with
+  transcribe.cpp's own `scripts/wer/score.py`: its normaliser, WER or CER by language, and a bootstrap CI. The error
+  includes the recognizer's own error, which is the same for every speech model in that language.
+- **Speed:** about 30 s of speech with the recommended precision, warm, on the reference machine's GPU and CPU.
+- `results.json` keeps every cell, including why a cell is missing. `src/lib/local-inference/native/ttsBenchmarks.json`
+  is rendered from it in Handy's catalog format (`handy_schema.py`). Review both diffs like code.
+
+## Running
+
+```sh
+python3 -m venv ~/.cache/sokuji-native-tests/bench-venv
+~/.cache/sokuji-native-tests/bench-venv/bin/pip install jiwer whisper-normalizer numpy soundfile pytest
+export SOKUJI_NATIVE_DIR=$PWD/native/build/<build>/stage      # cmake --install … --component sokuji
+PY=~/.cache/sokuji-native-tests/bench-venv/bin/python
+$PY native/tests/bench/tts_bench.py accuracy --cards all --precisions all --n 20 --device vulkan
+$PY native/tests/bench/tts_bench.py speed --cards all --machine <reference machine> --device vulkan
+$PY native/tests/bench/tts_bench.py speed --cards all --machine <reference machine> --device cpu
+$PY -m pytest native/tests/bench -q                            # the harness's own tests; no model needed
+```
+
+Each (card, precision, language) cell runs in its own process, so an abort loses only that cell. Model files and
+FLEURS text are cached under `~/.cache/sokuji-native-tests/`. A family that needs a reference clip clones
+`samples/jfk.wav`. A family with built-in voices uses its first one, as the app does.
