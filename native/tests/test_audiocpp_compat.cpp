@@ -13,6 +13,11 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#ifndef _WIN32
+#include <csignal>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 static ggml_backend_t g_cpu;
 
@@ -48,6 +53,141 @@ static std::vector<float> ramp(size_t n, float scale) {
     std::vector<float> v(n);
     for (size_t i = 0; i < n; ++i) v[i] = std::sin(0.37f * (float)i) * scale;
     return v;
+}
+
+static void assert_close(const std::vector<float> &got, const std::vector<float> &want, const char *what) {
+    assert(got.size() == want.size());
+    for (size_t i = 0; i < got.size(); ++i) {
+        const float tol = 1e-5f + 1e-5f * std::fabs(want[i]);
+        if (!(std::fabs(got[i] - want[i]) <= tol)) {
+            std::printf("%s: element %zu is %.9g, want %.9g\n", what, i, got[i], want[i]);
+            assert(false);
+        }
+    }
+}
+
+// (G2-G4) the fork-only ops batch 1 reaches, ported to upstream ops (audiocpp_compat.h section G),
+// against naive C++ of the fork's CPU kernels (work/native-ggml1/batch1-facts.md §8).
+static void test_fork_op_ports() {
+    // (G2) snake_1d: y = x + sin(x*a)^2 / a, alpha per channel (fork ggml-cpu.c:1762-1800).
+    {
+        const int C = 8, T = 5;
+        auto x = ramp(C * T, 2.0f);
+        std::vector<float> alpha(C);
+        for (int c = 0; c < C; ++c) alpha[c] = 0.2f + 0.25f * (float)c;
+        auto got = run([&](ggml_context *c, std::vector<ggml_tensor *> &in) {
+            in = {ggml_new_tensor_2d(c, GGML_TYPE_F32, C, T), ggml_new_tensor_2d(c, GGML_TYPE_F32, C, 1)};
+            return ggml_snake_1d(c, in[0], in[1]);
+        }, {{0, x}, {1, alpha}});
+        std::vector<float> want(C * T);
+        for (int t = 0; t < T; ++t)
+            for (int c = 0; c < C; ++c) {
+                const float v = x[t * C + c], s = std::sin(v * alpha[c]);
+                want[t * C + c] = v + (s * s) / alpha[c];
+            }
+        assert_close(got, want, "snake_1d");
+    }
+
+    // (G3) gated_delta_net, one state slot (fork ops.cpp:11006-11160). Per head: S *= exp(g);
+    // delta_j = (v_j - sum_i S_ij k_i) * beta; S_ij += k_i delta_j; out_j = sum_i S_ij q_i / sqrt(Sv).
+    // The state is stored transposed: element j*Sv + i holds S_ij. Output rows: one per token, then
+    // the next state.
+    {
+        const int Sv = 16, H = 2, T = 3;
+        auto q = ramp(Sv * H * T, 0.3f), k = ramp(Sv * H * T, 0.2f), v = ramp(Sv * H * T, 0.5f);
+        std::vector<float> g(H * T), beta(H * T);
+        for (int i = 0; i < H * T; ++i) { g[i] = -0.05f * (float)(i + 1); beta[i] = 0.3f + 0.1f * (float)i; }
+        auto state = ramp(Sv * Sv * H, 0.1f);
+        auto got = run([&](ggml_context *c, std::vector<ggml_tensor *> &in) {
+            in = {ggml_new_tensor_4d(c, GGML_TYPE_F32, Sv, H, T, 1), ggml_new_tensor_4d(c, GGML_TYPE_F32, Sv, H, T, 1),
+                  ggml_new_tensor_4d(c, GGML_TYPE_F32, Sv, H, T, 1), ggml_new_tensor_4d(c, GGML_TYPE_F32, 1, H, T, 1),
+                  ggml_new_tensor_4d(c, GGML_TYPE_F32, 1, H, T, 1), ggml_new_tensor_3d(c, GGML_TYPE_F32, Sv * Sv * H, 1, 1)};
+            return ggml_gated_delta_net(c, in[0], in[1], in[2], in[3], in[4], in[5]);
+        }, {{0, q}, {1, k}, {2, v}, {3, g}, {4, beta}, {5, state}});
+        std::vector<float> want(Sv * H * T + Sv * Sv * H);
+        for (int h = 0; h < H; ++h) {
+            std::vector<float> S(Sv * Sv);   // S[i*Sv + j] = S_ij
+            for (int i = 0; i < Sv; ++i)
+                for (int j = 0; j < Sv; ++j) S[i * Sv + j] = state[h * Sv * Sv + j * Sv + i];
+            for (int t = 0; t < T; ++t) {
+                const float *qt = &q[(t * H + h) * Sv], *kt = &k[(t * H + h) * Sv], *vt = &v[(t * H + h) * Sv];
+                const float decay = std::exp(g[t * H + h]), b = beta[t * H + h];
+                for (float &s : S) s *= decay;
+                std::vector<float> delta(Sv);
+                for (int j = 0; j < Sv; ++j) {
+                    float kv = 0;
+                    for (int i = 0; i < Sv; ++i) kv += S[i * Sv + j] * kt[i];
+                    delta[j] = (vt[j] - kv) * b;
+                }
+                for (int i = 0; i < Sv; ++i)
+                    for (int j = 0; j < Sv; ++j) S[i * Sv + j] += kt[i] * delta[j];
+                for (int j = 0; j < Sv; ++j) {
+                    float o = 0;
+                    for (int i = 0; i < Sv; ++i) o += S[i * Sv + j] * qt[i];
+                    want[t * Sv * H + h * Sv + j] = o / std::sqrt((float)Sv);
+                }
+            }
+            for (int i = 0; i < Sv; ++i)
+                for (int j = 0; j < Sv; ++j) want[Sv * H * T + h * Sv * Sv + j * Sv + i] = S[i * Sv + j];
+        }
+        assert_close(got, want, "gated_delta_net");
+    }
+
+    // (G4) ssm_scan, Mamba-2 shapes, one state slot (fork ops.cpp ggml_compute_forward_ssm_scan_f32):
+    // dt' = softplus(dt); state = state*exp(dt'*A) + B*(x*dt'); y = sum over d_state of state*C.
+    // Output: y, then the final state.
+    {
+        const int Ds = 4, Dh = 4, Nh = 2, T = 3;
+        auto s0 = ramp(Ds * Dh * Nh, 0.2f), x = ramp(Dh * Nh * T, 0.7f), dt = ramp(Nh * T, 1.1f);
+        std::vector<float> A = {-0.5f, -1.25f};
+        auto B = ramp(Ds * T, 0.4f), Cm = ramp(Ds * T, 0.6f);
+        const std::vector<float> ids = {0.0f};   // int32 0 has the same bytes as 0.0f
+        auto got = run([&](ggml_context *c, std::vector<ggml_tensor *> &in) {
+            in = {ggml_new_tensor_4d(c, GGML_TYPE_F32, Ds, Dh, Nh, 1), ggml_new_tensor_4d(c, GGML_TYPE_F32, Dh, Nh, T, 1),
+                  ggml_new_tensor_3d(c, GGML_TYPE_F32, Nh, T, 1), ggml_new_tensor_2d(c, GGML_TYPE_F32, 1, Nh),
+                  ggml_new_tensor_4d(c, GGML_TYPE_F32, Ds, 1, T, 1), ggml_new_tensor_4d(c, GGML_TYPE_F32, Ds, 1, T, 1),
+                  ggml_new_tensor_1d(c, GGML_TYPE_I32, 1)};
+            return ggml_ssm_scan(c, in[0], in[1], in[2], in[3], in[4], in[5], in[6]);
+        }, {{0, s0}, {1, x}, {2, dt}, {3, A}, {4, B}, {5, Cm}, {6, ids}});
+        std::vector<float> state = s0, want(Dh * Nh * T + Ds * Dh * Nh);
+        for (int t = 0; t < T; ++t)
+            for (int h = 0; h < Nh; ++h) {
+                const float d = dt[t * Nh + h], dsp = d <= 20.0f ? std::log1p(std::exp(d)) : d;
+                const float dA = std::exp(dsp * A[h]);
+                for (int i = 0; i < Dh; ++i) {
+                    const float xdt = x[(t * Nh + h) * Dh + i] * dsp;
+                    float y = 0;
+                    for (int i0 = 0; i0 < Ds; ++i0) {
+                        float &st = state[(h * Dh + i) * Ds + i0];
+                        st = st * dA + B[t * Ds + i0] * xdt;
+                        y += st * Cm[t * Ds + i0];
+                    }
+                    want[(t * Nh + h) * Dh + i] = y;
+                }
+            }
+        std::copy(state.begin(), state.end(), want.begin() + Dh * Nh * T);
+        assert_close(got, want, "ssm_scan");
+    }
+
+#ifndef _WIN32
+    // (G3) more than one state slot has a different snapshot order upstream: the port refuses it.
+    {
+        std::fflush(stdout);
+        const pid_t pid = fork();
+        if (pid == 0) {
+            setenv("GGML_NO_BACKTRACE", "1", 1);   // the abort is expected: no gdb attach
+            ggml_init_params p = {16 * ggml_tensor_overhead(), nullptr, true};
+            ggml_context *c = ggml_init(p);
+            ggml_tensor *qkv = ggml_new_tensor_4d(c, GGML_TYPE_F32, 16, 2, 3, 1);
+            ggml_tensor *gb = ggml_new_tensor_4d(c, GGML_TYPE_F32, 1, 2, 3, 1);
+            ggml_gated_delta_net(c, qkv, qkv, qkv, gb, gb, ggml_new_tensor_3d(c, GGML_TYPE_F32, 16 * 16 * 2, 2, 1));
+            _exit(0);
+        }
+        int status = 0;
+        waitpid(pid, &status, 0);
+        assert(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+    }
+#endif
 }
 
 int main(int argc, char **argv) {
@@ -285,6 +425,8 @@ int main(int argc, char **argv) {
             for (int64_t ch = 0; ch < C; ++ch)
                 assert(frame3[(size_t)(ch + C * b)] == base[(size_t)(3 * C + ch + C * T * b)]);
     }
+
+    test_fork_op_ports();
 
     ggml_backend_free(g_cpu);
     std::puts("test_audiocpp_compat: OK");

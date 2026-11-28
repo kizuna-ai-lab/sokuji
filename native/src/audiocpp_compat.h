@@ -848,27 +848,46 @@ static inline void ggml_ssm_scan_set_fusion(struct ggml_tensor *tensor, enum ggm
 /* (G, C++ only) ggml_gated_delta_net: a SHARED name whose signature changed. The fork's takes six
  * tensors with state as (S_v*S_v*H, K, n_seqs) and writes K trailing per-token snapshots
  * (fork ggml.h:2999-3010, ggml.c:7189-7238); upstream 1.1.1 deprecated that name in favour of
- * ggml_gated_delta_net_ext, gave it an extra int64_t K, takes state as [S_v,S_v,H_v,n_seqs] and
- * orders snapshots most-recent first (ggml.h:2428-2474) — a different contract, not a
- * re-spelling. The one caller, gated_delta_net_module.cpp:127, is reached only through the
- * Qwen3.5 decoder (firered_audio, index_echo, fish_drama3, minimax_h3, zonos3). Overload
- * resolution picks this on the fork's six-tensor arity; upstream's own declaration is untouched. */
+ * ggml_gated_delta_net_ext, takes state as [S_v,S_v,H_v,n_seqs] and orders snapshots most-recent
+ * first (ggml.h:2428-2474). With ONE state slot the two are the same op: the same per-head recurrence
+ * (S *= exp(g); delta = (v - S^T k) * beta; S += k delta^T; out = S^T q / sqrt(S_v)) and the same
+ * output layout, attention rows then the final state at a per-sequence stride of S_v*S_v*H floats
+ * (work/native-ggml1/batch1-facts.md §8.2). So K == 1 maps onto upstream; more slots are refused,
+ * because upstream orders them differently. The caller, gated_delta_net_module.cpp:127, is reached
+ * through zonos3's backbone (9 of its 11 layers) and the Qwen3.5 decoder (firered_audio, index_echo,
+ * fish_drama3, minimax_h3), every one with K == 1. Overload resolution picks this on the fork's
+ * six-tensor arity; upstream's own declaration is untouched. */
 static inline struct ggml_tensor *ggml_gated_delta_net(
         struct ggml_context *ctx, struct ggml_tensor *q, struct ggml_tensor *k, struct ggml_tensor *v,
         struct ggml_tensor *g, struct ggml_tensor *beta, struct ggml_tensor *state) {
-    (void)ctx; (void)q; (void)k; (void)v; (void)g; (void)beta; (void)state;
-    GGML_ABORT("ggml_gated_delta_net (fork signature): Qwen3.5 decoder op, not built in sokuji-native");
+    GGML_ASSERT(state->ne[1] == 1);   /* fork K = state->ne[1]; K > 1 has a different snapshot order upstream */
+    struct ggml_tensor *s = ggml_is_contiguous(state) ? state : ggml_cont(ctx, state);
+    return ggml_gated_delta_net_ext(ctx, q, k, v, g, beta,
+                                    ggml_reshape_4d(ctx, s, v->ne[0], v->ne[0], v->ne[1], v->ne[3]),
+                                    NULL, NULL, NULL, NULL, false);
 }
 
 /* (G, C++ only) ggml_ssm_scan: likewise a shared name that gained a trailing int64_t K (state
- * snapshot slots) upstream (ggml.h:2318-2327; fork ggml.h:2851-2859 has seven tensors). The
- * only caller we compile is the legacy Mamba-1 branch, mamba_modules.cpp:112 — voice_isolator,
- * like the rest of the Mamba block above. */
+ * snapshot slots) upstream (ggml.h:2318-2327; fork ggml.h:2851-2859 has seven tensors). With K == 1
+ * the upstream kernel is the fork's (the diff is only K asserts and the K > 1 snapshot copy;
+ * batch1-facts.md §8.3), so the fork's seven-tensor call is upstream's with K = 1. Callers we compile:
+ * the legacy Mamba-1 branch, mamba_modules.cpp:112 (voice_isolator), and audio8_tts's Falcon-H1 slow
+ * backbone (ar.cpp:1183, 1598), which the published 0.6B packages never take (they are Qwen). */
 static inline struct ggml_tensor *ggml_ssm_scan(
         struct ggml_context *ctx, struct ggml_tensor *s, struct ggml_tensor *x, struct ggml_tensor *dt,
         struct ggml_tensor *A, struct ggml_tensor *B, struct ggml_tensor *C, struct ggml_tensor *ids) {
-    (void)ctx; (void)s; (void)x; (void)dt; (void)A; (void)B; (void)C; (void)ids;
-    GGML_ABORT("ggml_ssm_scan (fork signature): Mamba-1 op, not built in sokuji-native");
+    return ggml_ssm_scan(ctx, s, x, dt, A, B, C, ids, (int64_t) 1);
+}
+
+/* (G) ggml_snake_1d: a fork-only op (fork ggml.c:3611-3627; CPU kernel ggml-cpu.c:1762-1800) with no
+ * upstream counterpart: the Snake activation y = x + sin(x*a)^2 / a, x [C, T] channel-fastest, alpha
+ * [C, 1] per channel. audio8_tts's codec calls it on every decode (codec.cpp:508); its own run-time
+ * fallback (codec.cpp:509-512) builds the same chain from upstream ops, in the same order, as here. */
+static inline struct ggml_tensor *ggml_snake_1d(struct ggml_context *ctx, struct ggml_tensor *a, struct ggml_tensor *alpha) {
+    GGML_ASSERT(a->type == GGML_TYPE_F32 && alpha->type == GGML_TYPE_F32);
+    GGML_ASSERT(alpha->ne[0] == a->ne[0] && alpha->ne[1] == 1 && alpha->ne[2] == 1 && alpha->ne[3] == 1);
+    struct ggml_tensor *s = ggml_sin(ctx, ggml_mul(ctx, a, alpha));   /* alpha broadcasts over T */
+    return ggml_add(ctx, a, ggml_div(ctx, ggml_mul(ctx, s, s), alpha));
 }
 #endif
 
