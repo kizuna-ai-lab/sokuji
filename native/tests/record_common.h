@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include "sokuji_native.h"
+#include "sk_tts_request.h"
 #include "gguf.h"
 #include "ggml.h"
 
@@ -80,8 +81,12 @@ static int record_family(const std::string &stage, const std::string &family, co
     std::vector<const char *> name_ptrs; for (auto &s : names) name_ptrs.push_back(s.c_str());
     std::vector<const char *> dtype_ptrs; for (auto &s : dtypes_v) dtype_ptrs.push_back(s.c_str());
 
+    /* A speech family string may name one checkpoint of an audio.cpp family (m5_tts_voiceclone): the
+     * recording is keyed by audio.cpp's family, the graph the catalog's graphFamily names. */
+    const sk::tts::FamilyInfo *fi = stage == "tts" ? sk::tts::find_family(family) : nullptr;
+    const std::string key = fi ? fi->engine_family : family;
     Clip ref;
-    const bool needs_voice = family == "qwen3_tts" || family == "omnivoice" || family == "index_tts2";
+    const bool needs_voice = family == "qwen3_tts" || family == "omnivoice" || family == "index_tts2" || (fi && fi->voice_required);
     if (needs_voice) {
         ref = reference_clip(dev, supertonic_dir);
         // An empty clip would quietly degrade a clone-only family to a no-voice run: index_tts2
@@ -119,7 +124,7 @@ static int record_family(const std::string &stage, const std::string &family, co
     const int count = sk_record_node_count();
     /* The exit code is the regeneration procedure's only automated signal, so a file that did
      * not reach the disk has to read as a failure — not as `count` nodes recorded. */
-    if (sk_record_end_to_file(out_path.c_str(), stage.c_str(), family.c_str(),
+    if (sk_record_end_to_file(out_path.c_str(), stage.c_str(), key.c_str(),
                               std::filesystem::path(gguf).filename().string().c_str(),
                               device_kind_name(dev),
                               dtype_ptrs.data(), (int32_t)dtype_ptrs.size()) != SK_OK) {

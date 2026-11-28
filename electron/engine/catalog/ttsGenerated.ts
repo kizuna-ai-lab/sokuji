@@ -4,7 +4,25 @@ import type { GeneratedTtsRow } from './ttsOverrides';
 
 export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
   {
-    id: 'ming3-tts-0.5b', graphFamily: 'ming3_tts', order: 100,
+    id: 'm5-tts-voiceclone', graphFamily: 'm5_tts', order: 100,
+    languages: ['zh', 'yue', 'en', 'de', 'fr', 'ko'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: null, dir: 'M5-TTS-GGUF', defaultQuant: 'f16',
+    quants: {
+      f16: ['m5-tts-50m-voiceclone-f16.gguf', 999954592, []],
+      q8_0: ['m5-tts-50m-voiceclone-q8_0.gguf', 938615872, []],
+    },
+  },
+  {
+    id: 'm5-tts-customvoice', graphFamily: 'm5_tts', order: 101,
+    languages: ['zh', 'yue', 'en', 'de', 'fr', 'ja', 'ko'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: null, dir: 'M5-TTS-GGUF', defaultQuant: 'f16',
+    quants: {
+      f16: ['m5-tts-50m-customvoice-f16.gguf', 999955584, []],
+      q8_0: ['m5-tts-50m-customvoice-q8_0.gguf', 938645536, []],
+    },
+  },
+  {
+    id: 'ming3-tts-0.5b', graphFamily: 'ming3_tts', order: 102,
     languages: ['zh', 'en', 'ja', 'ko', 'de', 'fr', 'es'],
     repo: 'audio-cpp/Ming-3.0-TTS-0.5B-GGUF', revision: null, dir: '', defaultQuant: 'bf16',
     quants: {

@@ -135,7 +135,7 @@ set(AUDIOCPP_MODEL_SET "custom" CACHE STRING "" FORCE)
 # through the same audiocpp_add_model() call as the rest, so the custom set resolves it
 # through the same AUDIOCPP_MODEL_ALIAS_* table and no separate knob is needed.
 set(AUDIOCPP_MODELS
-    "moss_tts_nano;qwen3_tts;omnivoice;pocket_tts;supertonic;voxcpm1;voxcpm2;irodori_tts;index_tts2;ming3_tts"
+    "moss_tts_nano;qwen3_tts;omnivoice;pocket_tts;supertonic;voxcpm1;voxcpm2;irodori_tts;index_tts2;ming3_tts;m5_tts"
     CACHE STRING "" FORCE)
 set(AUDIOCPP_DEPLOYMENT_BUILD ON CACHE BOOL "" FORCE)        # model specs compiled in: no runtime JSON dir to ship
 set(AUDIOCPP_BUILD_NATIVE_MODEL_MANAGER OFF CACHE BOOL "" FORCE)

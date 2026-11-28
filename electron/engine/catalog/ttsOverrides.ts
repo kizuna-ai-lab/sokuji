@@ -84,6 +84,7 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       {
         id: 'm5-tts-voiceclone', name: 'M5-TTS 50M (voice clone)', family: 'm5_tts_voiceclone', packages: /^m5_tts_50m_voiceclone_/,
         clones: true, transcriptRequired: true, voiceRequired: true, sampleRate: 24000,
+        dropLanguages: { ja: 'loopback 67 % (CPU) / 54 % (Vulkan) error, 5 FLEURS sentences, cloning an English clip (2026-11-29)' },
       },
       {
         id: 'm5-tts-customvoice', name: 'M5-TTS 50M (built-in voice)', family: 'm5_tts_customvoice', packages: /^m5_tts_50m_customvoice_/,

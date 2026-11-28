@@ -513,6 +513,8 @@ NEW_CPU_TTS_FAMILIES = [
 BATCH1_TTS = [
     ("ming3_tts", "SK_TEST_TTS_MING3_DIR", "Hello from Ming.", "en", 44100, True, False,
      ["US_Emma", "US_James", "UK_George", "UK_Charlotte"], None),
+    ("m5_tts_voiceclone", "SK_TEST_TTS_M5_CLONE_DIR", "Hello from M5.", "en", 24000, True, True, [], "clip"),
+    ("m5_tts_customvoice", "SK_TEST_TTS_M5_CUSTOM_DIR", "Hello from M5.", "en", 24000, False, False, ["1"], "preset"),
 ]
 
 

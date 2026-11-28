@@ -762,7 +762,11 @@ describe('every card', () => {
   });
 
   it("a TTS card's graph family is its audio.cpp family", () => {
-    for (const m of ttsModels()) expect(m.graphFamily).toBe(m.family);
+    // A generated card's family may name one checkpoint (m5_tts_voiceclone); its graph is audio.cpp's family's.
+    const graphOf = new Map(TTS_GENERATED_ROWS.map((r) => [r.id, r.graphFamily]));
+    for (const m of ttsModels()) expect(m.graphFamily, m.id).toBe(graphOf.get(m.id) ?? m.family);
+    expect(must(ttsModel('m5-tts-voiceclone')).graphFamily).toBe('m5_tts');
+    expect(must(ttsModel('m5-tts-voiceclone')).family).toBe('m5_tts_voiceclone');
   });
 
   it('every TTS family has an op recording', () => {

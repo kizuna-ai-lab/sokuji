@@ -77,7 +77,7 @@ set_tests_properties(test_audiocpp_compat PROPERTIES ENVIRONMENT "GGML_BACKEND_P
 # that variant rewires ggml_backend_graph_compute inside audio.cpp and never ships.
 # Not an add_test: it is run by hand, once per family, to regenerate src/ops/*.ops.
 if(SOKUJI_RECORD_OPS)
-    add_executable(record_ops record_ops.cpp ../src/sk_ops_format.cpp)
+    add_executable(record_ops record_ops.cpp ../src/sk_ops_format.cpp ../src/sk_tts_request.cpp)
     target_link_libraries(record_ops PRIVATE sokuji_native ggml)
     target_include_directories(record_ops PRIVATE ../src)
 endif()
@@ -87,7 +87,7 @@ endif()
 # above); exit code 77 = no model at all present, so a developer without the cache still gets
 # a green ctest.
 if(SOKUJI_RECORD_OPS)
-    add_executable(test_ops_coverage test_ops_coverage.cpp ../src/sk_ops_format.cpp)
+    add_executable(test_ops_coverage test_ops_coverage.cpp ../src/sk_ops_format.cpp ../src/sk_tts_request.cpp)
     target_link_libraries(test_ops_coverage PRIVATE sokuji_native ggml)
     target_include_directories(test_ops_coverage PRIVATE ../src)
     add_test(NAME test_ops_coverage COMMAND test_ops_coverage ${CMAKE_BINARY_DIR}/lib)

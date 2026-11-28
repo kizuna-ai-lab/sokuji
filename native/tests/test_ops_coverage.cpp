@@ -49,6 +49,7 @@ static const Case CASES[] = {
     {"tts", "pocket_tts", "SK_TEST_TTS_POCKET_DIR"},      {"tts", "voxcpm1", "SK_TEST_TTS_VOXCPM1_DIR"},
     {"tts", "voxcpm2", "SK_TEST_TTS_VOXCPM2_DIR"},        {"tts", "irodori_tts", "SK_TEST_TTS_IRODORI_DIR"},
     {"tts", "index_tts2", "SK_TEST_TTS_INDEX_DIR"},      {"tts", "ming3_tts", "SK_TEST_TTS_MING3_DIR"},
+    {"tts", "m5_tts_voiceclone", "SK_TEST_TTS_M5_CLONE_DIR"},
     {"asr", "whisper", "SK_TEST_ASR_GGUF"},               {"asr", "moonshine_streaming", "SK_TEST_ASR_STREAM_GGUF"},
     {"translate", "qwen3", "SK_TEST_TRANSLATE_GGUF"},
 };
@@ -92,10 +93,13 @@ int main(int argc, char **argv) {
     for (const Case &c : CASES) {
         const char *model = std::getenv(c.env);
         if (!model || !*model) { std::printf("SKIPPED: %s/%s (%s unset)\n", c.stage, c.family, c.env); continue; }
+        // A checkpoint's family string (m5_tts_voiceclone) ships under audio.cpp's family (m5_tts).
+        const sk::tts::FamilyInfo *fi = std::string(c.stage) == "tts" ? sk::tts::find_family(c.family) : nullptr;
+        const std::string key = fi ? fi->engine_family : c.family;
         const char *stage = nullptr, *family = nullptr, *text = nullptr; bool found = false;
         for (int b = 0; b < sk_ops_blob_count(); ++b) {
             sk_ops_blob_at(b, &stage, &family, &text);
-            if (std::string(stage) == c.stage && std::string(family) == c.family) { found = true; break; }
+            if (std::string(stage) == c.stage && family == key) { found = true; break; }
         }
         if (!found) { std::printf("FAIL: %s/%s has a model but no shipped recording\n", c.stage, c.family); ++failures; continue; }
         sk_op_recording shipped; std::string err;
