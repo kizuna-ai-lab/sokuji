@@ -102,3 +102,19 @@ def test_a_side_run_writes_its_own_results(tmp_path):
         importlib.reload(tts_bench)
     assert tts_bench.RESULTS == HERE / 'results.json'
     assert tts_bench.RENDERED == REPO / 'src' / 'lib' / 'local-inference' / 'native' / 'ttsBenchmarks.json'
+
+
+def test_a_restarted_run_resumes_where_it_stopped():
+    """A long run that is killed keeps every cell it finished (saved after each cell) and, restarted, measures only
+    the rest: a cell already scored at the same sample count on the same device is kept; a missing one, or one scored
+    at another count or on another device, is redone (results are keyed by card and precision, not by device)."""
+    entry = {'accuracy': {
+        'en': {'error': 1.0, 'nRequested': 5, 'device': 'vulkan'},
+        'fr': {'missing': 'process died (signal 9)'},
+        'de': {'error': 3.0, 'nRequested': 20, 'device': 'vulkan'},
+        'ja': {'error': 2.0},                       # measured before cells recorded their sample count and device
+    }}
+    assert tts_bench.pending_langs(entry, ['en', 'fr', 'de', 'ja', 'ko'], 5, 'vulkan') == ['fr', 'de', 'ja', 'ko']
+    assert tts_bench.pending_langs(entry, ['en', 'de'], 20, 'vulkan') == ['en']
+    assert tts_bench.pending_langs(entry, ['en'], 5, 'cpu') == ['en']
+    assert tts_bench.pending_langs({'accuracy': {}}, ['en'], 5, 'cpu') == ['en']

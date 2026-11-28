@@ -26,6 +26,8 @@ $PY native/tests/bench/tts_bench.py speed --cards all --machine <reference machi
 $PY -m pytest native/tests/bench -q                            # the harness's own tests; no model needed
 ```
 
-Each (card, precision, language) cell runs in its own process, so an abort loses only that cell. Model files and
+Each (card, precision, language) cell runs in its own process, so an abort loses only that cell. Results are saved
+after every cell, and a restarted run measures only the cells not yet scored at the same `--n` on the same `--device`, so a killed run
+resumes where it stopped. Runs take hours: start them as background jobs that outlive the shell (`raft proc start`). Model files and
 FLEURS text are cached under `~/.cache/sokuji-native-tests/`. A family that needs a reference clip clones
 `samples/jfk.wav`. A family with built-in voices uses its first one, as the app does.

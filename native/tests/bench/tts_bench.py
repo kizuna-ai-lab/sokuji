@@ -178,6 +178,8 @@ def cell(args: dict) -> dict:
     hyps, refused = transcribe_all(lambda a, l: asr.run(a[: 16000 * 30], l), audio, lang)
     asr.unload()
     out = score(lang, refs, hyps)
+    out['nRequested'] = args['n']
+    out['device'] = args['device']
     if refused:
         out['asrRefused'] = refused
     return out
@@ -189,6 +191,15 @@ def run_cell(args: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------------------------------------- results
+
+def pending_langs(entry: dict, langs: list, n: int, device: str) -> list:
+    """The languages of `entry` still to measure at `n` sentences on `device`: a cell already scored that way is kept
+    (a killed run restarts where it stopped); a missing cell, or one scored at another count or on another device,
+    is measured again — results are keyed by card and precision, not by device."""
+    done = entry.get('accuracy', {})
+    return [l for l in langs
+            if not ('error' in done.get(l, {}) and done[l].get('nRequested') == n and done[l].get('device') == device)]
+
 
 def load_results() -> dict:
     return json.loads(RESULTS.read_text()) if RESULTS.exists() else {}
@@ -242,10 +253,11 @@ def main() -> None:
             key = f"{card['id']}@{quant}"
             entry = results.setdefault(key, {'languages': card_langs(card), 'accuracy': {}, 'performance': {}})
             if a.mode == 'accuracy':
-                for lang in langs:
+                for lang in pending_langs(entry, langs, a.n, a.device):
                     got = run_cell({'kind': 'accuracy', 'card': card, 'quant': quant, 'lang': lang, 'n': a.n, 'device': a.device})
                     entry['accuracy'][lang] = got
                     print(f"{key:40} {lang:4} {got.get('error', got.get('missing'))}", flush=True)
+                    save_and_render(results)   # every cell: a killed run loses only the cell it was in
             else:
                 tier = 'cpu' if a.device == 'cpu' else 'accelerated'
                 got = run_cell({'kind': 'speed', 'card': card, 'quant': quant, 'lang': card_langs(card)[0] if 'en' not in card_langs(card) else 'en', 'device': a.device})
