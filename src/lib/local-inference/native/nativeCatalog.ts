@@ -3,6 +3,7 @@
  * turn settings into concrete model ids. Centralized so settings UI + session
  * config share one source of truth.
  */
+import { rankTtsCards } from './ttsBenchmarks';
 import type { NativeModelInfo, NativeModelLicense, NativeVoiceInfo } from './nativeProtocol';
 import type { ResolutionNote, Selections } from '../selection/types';
 
@@ -113,8 +114,12 @@ export function eligibleCustomVoices<T extends { hasTranscript?: boolean }>(
 }
 
 /** TTS models supporting the target language, recommended+order first. */
+/**
+ * Speech models that speak the target language, in the order the list shows them: Handy's Recommended pick, then its
+ * Faster one, then by measured error, then the unmeasured in catalog order (ttsBenchmarks.ts). The first is the default.
+ */
 export function nativeTtsModels(tgt: string, catalog: Record<string, NativeModelInfo>): NativeModelInfo[] {
-  return catalogModels(catalog, 'tts').filter((m) => supportsLanguage(m, tgt));
+  return rankTtsCards(catalogModels(catalog, 'tts').filter((m) => supportsLanguage(m, tgt)), tgt);
 }
 
 /** The per-language default built-in voice ('' when the list is empty). Reads the

@@ -1045,14 +1045,17 @@
       "band": "{{from}}–{{to}}%",
       "above": "{{from}} % tai enemmän",
       "subGrades": "A, B ja C jakautuvat kukin kolmeen: {{plus}} on {{a}}–{{b}} %, {{plain}} {{b}}–{{c}} %, {{minus}} {{c}}–{{d}} %.",
-      "method": "Virheprosentti kertoo, kuinka suuren osan puheesta malli tunnistaa väärin FLEURS-testiäänitteillä, mitattuna sen Q8_0-versiolla. Oma äänesi, mikrofonisi ja taustamelu muuttavat tulosta."
+      "method": "Virheprosentti kertoo, kuinka suuren osan puheesta malli tunnistaa väärin FLEURS-testiäänitteillä, mitattuna sen Q8_0-versiolla. Oma äänesi, mikrofonisi ja taustamelu muuttavat tulosta.",
+      "methodSpeech": "Virheprosentti on väärin tuotettujen sanojen osuus: malli puhuu FLEURS-testilauseita ja tunnistusmalli litteroi ne takaisin. Mitattu sillä versiolla, jonka tämä kortti lataa."
     },
     "speedHelp": {
       "title": "Nopeus: {{level}} / {{max}}",
       "measured": "Mitattu: {{seconds}} s 30 sekunnin äänitteen käsittelyyn",
       "within": "{{seconds}} s sisällä",
       "over": "yli {{seconds}} s",
-      "method": "Aika, jonka malli tarvitsee 30 sekunnin äänitteen käsittelyyn luettelon testitietokoneella (AMD Ryzen 4750U -kannettava, sen GPU:ta käyttäen). Sinun tietokoneesi voi olla nopeampi tai hitaampi."
+      "method": "Aika, jonka malli tarvitsee 30 sekunnin äänitteen käsittelyyn luettelon testitietokoneella (AMD Ryzen 4750U -kannettava, sen GPU:ta käyttäen). Sinun tietokoneesi voi olla nopeampi tai hitaampi.",
+      "measuredSpeech": "Mitattu: {{seconds}} s 30 sekunnin puhumiseen",
+      "methodSpeech": "Aika, jonka malli tarvitsee 30 sekunnin puhumiseen testitietokoneellamme ({{machine}}, sen GPU:ta käyttäen). Oma tietokoneesi voi olla nopeampi tai hitaampi."
     },
     "importError": {
       "import_missing": "Nämä tiedostot puuttuvat: {{names}}. Lataa ne ja tuo uudelleen.",

@@ -1045,14 +1045,17 @@
       "band": "{{from}}–{{to}}%",
       "above": "{{from}} % oder mehr",
       "subGrades": "A, B und C sind jeweils in drei Stufen unterteilt: {{plus}} entspricht {{a}}–{{b}} %, {{plain}} {{b}}–{{c}} %, {{minus}} {{c}}–{{d}} %.",
-      "method": "Die Fehlerquote ist der Anteil der Sprache, den das Modell bei den FLEURS-Testaufnahmen falsch erkennt, gemessen an der Q8_0-Version des Modells. Ihre eigene Stimme, Ihr Mikrofon und Störgeräusche verändern das Ergebnis."
+      "method": "Die Fehlerquote ist der Anteil der Sprache, den das Modell bei den FLEURS-Testaufnahmen falsch erkennt, gemessen an der Q8_0-Version des Modells. Ihre eigene Stimme, Ihr Mikrofon und Störgeräusche verändern das Ergebnis.",
+      "methodSpeech": "Die Fehlerrate ist der Anteil der Wörter, die falsch herauskommen: Das Modell spricht FLEURS-Testsätze, und ein Erkennungsmodell schreibt sie zurück. Gemessen an der Version, die diese Karte herunterlädt."
     },
     "speedHelp": {
       "title": "Geschwindigkeit: {{level}} von {{max}}",
       "measured": "Gemessen: {{seconds}} s für die Verarbeitung der 30-Sekunden-Aufnahme",
       "within": "innerhalb von {{seconds}} s",
       "over": "über {{seconds}} s",
-      "method": "Die Zeit, die das Modell auf dem Testrechner des Katalogs (ein Laptop mit AMD Ryzen 4750U, unter Nutzung seiner GPU) für die Verarbeitung einer 30-Sekunden-Aufnahme braucht. Ihr Computer kann schneller oder langsamer sein."
+      "method": "Die Zeit, die das Modell auf dem Testrechner des Katalogs (ein Laptop mit AMD Ryzen 4750U, unter Nutzung seiner GPU) für die Verarbeitung einer 30-Sekunden-Aufnahme braucht. Ihr Computer kann schneller oder langsamer sein.",
+      "measuredSpeech": "Gemessen: {{seconds}} s, um 30 Sekunden zu sprechen",
+      "methodSpeech": "Die Zeit, die das Modell auf unserem Testcomputer ({{machine}}, mit dessen GPU) braucht, um 30 Sekunden zu sprechen. Ihr Computer kann schneller oder langsamer sein."
     },
     "importError": {
       "import_missing": "Diese Dateien fehlen: {{names}}. Laden Sie sie herunter und importieren Sie dann erneut.",

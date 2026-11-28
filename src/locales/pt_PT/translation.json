@@ -1045,14 +1045,17 @@
       "band": "{{from}}–{{to}}%",
       "above": "{{from}}% ou mais",
       "subGrades": "A, B e C são divididas em três: {{plus}} equivale a {{a}}–{{b}}%, {{plain}} a {{b}}–{{c}}%, {{minus}} a {{c}}–{{d}}%.",
-      "method": "A taxa de erro é a parcela da fala que o modelo erra nas gravações de teste FLEURS, medida na respetiva versão Q8_0. A sua própria voz, o microfone e o ruído vão alterar o resultado."
+      "method": "A taxa de erro é a parcela da fala que o modelo erra nas gravações de teste FLEURS, medida na respetiva versão Q8_0. A sua própria voz, o microfone e o ruído vão alterar o resultado.",
+      "methodSpeech": "A taxa de erro é a proporção de palavras que saem erradas: o modelo diz frases de teste do FLEURS e um modelo de reconhecimento transcreve-as de volta. Medida na versão que este cartão transfere."
     },
     "speedHelp": {
       "title": "Velocidade: {{level}} de {{max}}",
       "measured": "Medido: {{seconds}} s para processar a gravação de 30 segundos",
       "within": "em até {{seconds}} s",
       "over": "mais de {{seconds}} s",
-      "method": "O tempo que o modelo demora a processar uma gravação de 30 segundos no computador de teste do catálogo (um portátil AMD Ryzen 4750U, com a respetiva GPU). O seu computador pode ser mais rápido ou mais lento."
+      "method": "O tempo que o modelo demora a processar uma gravação de 30 segundos no computador de teste do catálogo (um portátil AMD Ryzen 4750U, com a respetiva GPU). O seu computador pode ser mais rápido ou mais lento.",
+      "measuredSpeech": "Medido: {{seconds}} s para dizer 30 segundos",
+      "methodSpeech": "O tempo que o modelo demora a dizer 30 segundos no nosso computador de teste ({{machine}}, a usar a GPU). O seu computador pode ser mais rápido ou mais lento."
     },
     "importError": {
       "import_missing": "Estes ficheiros estão em falta: {{names}}. Transfira-os e importe novamente.",

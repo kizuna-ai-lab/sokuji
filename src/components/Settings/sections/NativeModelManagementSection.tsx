@@ -45,7 +45,7 @@ import {
   useNativeSidecarStatus,
   nativeListTtsVoices,
 } from '../../../stores/nativeModelStore';
-import type { VariantInfo, NativeVoiceInfo } from '../../../lib/local-inference/native/nativeProtocol';
+import type { VariantInfo, NativeModelInfo, NativeVoiceInfo } from '../../../lib/local-inference/native/nativeProtocol';
 import NativeVoiceSection from './NativeVoiceSection';
 
 // The resolved plan a card may display: device + one speed metric + optional memory
@@ -61,6 +61,7 @@ type CardResolved = {
 import { ModelGroup, RecommendedOthers, ModelStorageFooter } from './ModelManagementControls';
 import { ModelStageList } from '../shared/ModelStageList';
 import { asrFacts, asrRoles, catalogModelFor, roleOf, SPEED_METER_STEPS, type AsrFacts, type AsrRole } from '../../../lib/local-inference/native/asrBenchmarks';
+import { ttsFacts, ttsMeasuredQuant, ttsRoles } from '../../../lib/local-inference/native/ttsBenchmarks';
 
 // [i18n key, English fallback] per tooltip row key (see buildBackendTooltipRows).
 const TT_LABEL: Record<string, [string, string]> = {
@@ -136,9 +137,10 @@ const NativeModelCard: React.FC<{
   variantProps?: VariantCardProps;
   /** Optional body rendered inside the card (below the top row) only while the card is selected. */
   /** A recognition card's measured facts and its badge (Recommended or Faster), from the catalog Handy shows its list from. */
-  asr?: { facts?: AsrFacts; badge?: AsrRole; languages: readonly string[] };
+  /** Measured grades, speed and Handy's pick: a recognition card's (asrBenchmarks) or a speech card's (ttsBenchmarks). */
+  bench?: { facts?: AsrFacts; badge?: AsrRole; languages: readonly string[]; speech?: boolean };
   children?: React.ReactNode;
-}> = ({ spec, selected, autoSelected, disabled, incompatible = false, resolved = null, onSelect, variantProps, asr, children }) => {
+}> = ({ spec, selected, autoSelected, disabled, incompatible = false, resolved = null, onSelect, variantProps, bench, children }) => {
   const { t } = useTranslation();
   const statuses = useNativeModelStatuses();
   const progress = useNativeModelProgress();
@@ -285,7 +287,7 @@ const NativeModelCard: React.FC<{
               <div className="model-card__languages">
                 <LanguageTags languages={spec.languages || []} />
                 {spec.note && <span className="model-card__lang-tag">{spec.note}</span>}
-                {(spec.streaming || asr?.facts?.streaming) && <span className="model-card__lang-tag" data-testid={`streaming-${spec.selectId}`}>{t('models.streaming', 'Streaming')}</span>}
+                {(spec.streaming || bench?.facts?.streaming) && <span className="model-card__lang-tag" data-testid={`streaming-${spec.selectId}`}>{t('models.streaming', 'Streaming')}</span>}
               </div>
               {(() => {
                 // The active card shows the RESOLVED device as a LIVE badge (highlighted,
@@ -356,13 +358,13 @@ const NativeModelCard: React.FC<{
                 );
               })()}
               {hwGated && <span className="model-card__lang-tag">Requires GPU</span>}
-              {(asr ? asr.badge === 'recommended' : spec.recommended) && (
+              {(bench ? bench.badge === 'recommended' : spec.recommended) && (
                 <span className="model-card__recommended-badge">
                   <Star size={10} />
                   {t('models.recommended', 'Recommended')}
                 </span>
               )}
-              {asr?.badge === 'faster' && (
+              {bench?.badge === 'faster' && (
                 <span className="model-card__recommended-badge" data-testid={`faster-${spec.selectId}`}>
                   <Zap size={10} />
                   {t('models.faster', 'Faster')}
@@ -376,14 +378,14 @@ const NativeModelCard: React.FC<{
               )}
             </div>
           </div>
-          {asr && (
+          {bench && (
             <div className="model-card__bench">
-              {asr.languages.map((language, i) => {
-                const grade = asr.facts?.grades[i]?.grade;
+              {bench.languages.map((language, i) => {
+                const grade = bench.facts?.grades[i]?.grade;
                 const name = languageNameFor(language);
                 return (
                   <Tooltip key={language} position="top" icon="none" maxWidth={320}
-                    content={<GradeHelp language={name} grade={grade} error={asr.facts?.grades[i]?.error} />}>
+                    content={<GradeHelp language={name} grade={grade} error={bench.facts?.grades[i]?.error} speech={bench.speech} />}>
                     <span className="model-card__grade" data-testid={`grade-${spec.selectId}-${language}`}>
                       <span className="model-card__grade-lang">{language.toUpperCase()}</span>
                       <span className="model-card__grade-letter">{grade ?? '—'}</span>
@@ -392,19 +394,19 @@ const NativeModelCard: React.FC<{
                 );
               })}
               <Tooltip position="top" icon="none" maxWidth={320}
-                content={<SpeedHelp level={asr.facts?.speed} waitSeconds={asr.facts?.waitSeconds} />}>
+                content={<SpeedHelp level={bench.facts?.speed} waitSeconds={bench.facts?.waitSeconds} speech={bench.speech} />}>
                 <span className="model-card__speed" role="img" data-testid={`speed-${spec.selectId}`}
-                  aria-label={asr.facts?.speed === undefined ? t('models.speedNone', 'Speed was not measured')
-                    : t('models.speedHelp.title', 'Speed: {{level}} of {{max}}', { level: asr.facts.speed, max: SPEED_METER_STEPS })}>
+                  aria-label={bench.facts?.speed === undefined ? t('models.speedNone', 'Speed was not measured')
+                    : t('models.speedHelp.title', 'Speed: {{level}} of {{max}}', { level: bench.facts.speed, max: SPEED_METER_STEPS })}>
                   {Array.from({ length: SPEED_METER_STEPS }, (_, n) => (
-                    <i key={n} className={n < (asr.facts?.speed ?? 0) ? 'on' : undefined} />
+                    <i key={n} className={n < (bench.facts?.speed ?? 0) ? 'on' : undefined} />
                   ))}
                 </span>
               </Tooltip>
             </div>
           )}
-          <div className={`model-card__actions${asr ? ' model-card__actions--aligned' : ''}`}>
-            {asr && <ActionsSizer />}
+          <div className={`model-card__actions${bench ? ' model-card__actions--aligned' : ''}`}>
+            {bench && <ActionsSizer />}
             {noDownload ? null : status === 'downloading' ? (
               <div className="model-card__progress">
                 <div className="model-card__progress-bar">
@@ -577,6 +579,12 @@ export const NativeModelManagementSection: React.FC<{
     const anyPicked = asrCards.some((x) => { const i = catalog[x.selectId]; return i && roleOf(i, asrPicks); });
     return !anyPicked && c.recommended ? 'recommended' : undefined;
   };
+  // The same for speech, from our own measurements graded by Handy's code (ttsBenchmarks.ts), in the target language.
+  const ttsPicks = useMemo(
+    () => ttsRoles(tgtLang, ttsCards.map((c) => catalog[c.selectId]).filter((i): i is NativeModelInfo => !!i)),
+    [tgtLang, ttsCards, catalog]);
+  const ttsBadge = (c: NativeModelCardSpec): AsrRole | undefined =>
+    ttsPicks.get(c.selectId) ?? (ttsPicks.size === 0 && c.recommended ? 'recommended' : undefined);
 
   // Quant-variant data comes PRECOMPUTED from the models_catalog feed — the
   // sidecar owns the full ladder per card with machine-aware supported flags
@@ -609,7 +617,8 @@ export const NativeModelManagementSection: React.FC<{
         // A recognition model downloads the one quant its published accuracy was measured on (as Handy does), so the
         // grade shown is the grade of the file that runs; any other model keeps the machine-aware pick of the engine.
         recommended: (() => {
-          const measured = info.kind === 'asr' ? catalogModelFor(info)?.quant.toLowerCase() : undefined;
+          const measured = info.kind === 'asr' ? catalogModelFor(info)?.quant.toLowerCase()
+            : info.kind === 'tts' ? ttsMeasuredQuant(info) : undefined;
           return (measured && vs.some((v) => v.id === measured) ? measured : undefined) ?? vs.find((v) => v.recommended)?.id ?? vs[0].id;
         })(),
       };
@@ -746,7 +755,9 @@ export const NativeModelManagementSection: React.FC<{
         selected={isSelected(c)} autoSelected={false} resolved={resolvedForField}
         onSelect={() => selectCard(field, c.selectId)}
         variantProps={vProps}
-        asr={field === 'asr' ? { facts: catalog[c.selectId] ? asrFacts(catalog[c.selectId], asrLanguages) : undefined, badge: asrBadge(c), languages: asrLanguages } : undefined}>
+        bench={field === 'asr' ? { facts: catalog[c.selectId] ? asrFacts(catalog[c.selectId], asrLanguages) : undefined, badge: asrBadge(c), languages: asrLanguages }
+          : field === 'tts' ? { facts: catalog[c.selectId] ? ttsFacts(catalog[c.selectId], tgtLang) : undefined, badge: ttsBadge(c), languages: [tgtLang], speech: true }
+          : undefined}>
         {renderBody?.(c)}
       </NativeModelCard>
     );
@@ -838,7 +849,8 @@ export const NativeModelManagementSection: React.FC<{
       </div>
     );
     const onDisk = (c: NativeModelCardSpec) => !!c.downloadId && statuses[c.downloadId] === 'ready';
-    const isShown = (c: NativeModelCardSpec) => onDisk(c) || (stageFilter === 'asr' ? !!asrBadge(c) : !!c.recommended) || cfg.selected === c.selectId;
+    const isShown = (c: NativeModelCardSpec) => onDisk(c)
+      || (stageFilter === 'asr' ? !!asrBadge(c) : stageFilter === 'tts' ? !!ttsBadge(c) : !!c.recommended) || cfg.selected === c.selectId;
     const incompatible = stageFilter === 'asr' ? asrIncompatibleCards : [];
     return (
       <ModelStageList title={cfg.title} id={anchorId ?? `native-models-${stageFilter}-section`} header={cfg.device}

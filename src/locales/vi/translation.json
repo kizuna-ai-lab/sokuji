@@ -1045,14 +1045,17 @@
       "band": "{{from}}–{{to}}%",
       "above": "{{from}}% trở lên",
       "subGrades": "A, B và C mỗi hạng được chia thành ba: {{plus}} là {{a}}–{{b}}%, {{plain}} là {{b}}–{{c}}%, {{minus}} là {{c}}–{{d}}%.",
-      "method": "Tỷ lệ lỗi là phần lời nói mà mô hình nhận sai trên các bản ghi âm thử nghiệm FLEURS, đo trên phiên bản Q8_0 của mô hình. Giọng nói, micro và tiếng ồn của bạn sẽ làm kết quả thay đổi."
+      "method": "Tỷ lệ lỗi là phần lời nói mà mô hình nhận sai trên các bản ghi âm thử nghiệm FLEURS, đo trên phiên bản Q8_0 của mô hình. Giọng nói, micro và tiếng ồn của bạn sẽ làm kết quả thay đổi.",
+      "methodSpeech": "Tỷ lệ lỗi là tỷ lệ từ bị phát âm sai: mô hình đọc các câu kiểm tra FLEURS và một mô hình nhận dạng chép lại chúng. Đo trên phiên bản mà thẻ này tải xuống."
     },
     "speedHelp": {
       "title": "Tốc độ: {{level}} trên {{max}}",
       "measured": "Đo được: {{seconds}} giây để xử lý bản ghi âm 30 giây",
       "within": "trong {{seconds}} giây",
       "over": "hơn {{seconds}} giây",
-      "method": "Thời gian mô hình xử lý một bản ghi âm 30 giây trên máy tính thử nghiệm của danh mục (laptop AMD Ryzen 4750U, dùng GPU của máy). Máy tính của bạn có thể nhanh hơn hoặc chậm hơn."
+      "method": "Thời gian mô hình xử lý một bản ghi âm 30 giây trên máy tính thử nghiệm của danh mục (laptop AMD Ryzen 4750U, dùng GPU của máy). Máy tính của bạn có thể nhanh hơn hoặc chậm hơn.",
+      "measuredSpeech": "Đo được: {{seconds}} giây để nói 30 giây",
+      "methodSpeech": "Thời gian mô hình cần để nói 30 giây trên máy tính thử nghiệm của chúng tôi ({{machine}}, dùng GPU). Máy tính của bạn có thể nhanh hơn hoặc chậm hơn."
     },
     "importError": {
       "import_missing": "Thiếu các tệp này: {{names}}. Hãy tải xuống rồi nhập lại.",

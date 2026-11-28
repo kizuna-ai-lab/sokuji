@@ -1045,14 +1045,17 @@
       "band": "{{from}}–{{to}}%",
       "above": "{{from}}% atau lebih",
       "subGrades": "A, B, dan C masing-masing dibagi menjadi tiga: {{plus}} adalah {{a}}–{{b}}%, {{plain}} {{b}}–{{c}}%, {{minus}} {{c}}–{{d}}%.",
-      "method": "Tingkat kesalahan adalah porsi ucapan yang salah dikenali model pada rekaman uji FLEURS, diukur pada versi Q8_0-nya. Suara, mikrofon, dan kebisingan Anda sendiri akan memengaruhi hasilnya."
+      "method": "Tingkat kesalahan adalah porsi ucapan yang salah dikenali model pada rekaman uji FLEURS, diukur pada versi Q8_0-nya. Suara, mikrofon, dan kebisingan Anda sendiri akan memengaruhi hasilnya.",
+      "methodSpeech": "Tingkat kesalahan adalah porsi kata yang keluar salah: model mengucapkan kalimat uji FLEURS dan model pengenalan menuliskannya kembali. Diukur pada versi yang diunduh kartu ini."
     },
     "speedHelp": {
       "title": "Kecepatan: {{level}} dari {{max}}",
       "measured": "Terukur: {{seconds}} dtk untuk memproses rekaman 30 detik",
       "within": "dalam {{seconds}} dtk",
       "over": "lebih dari {{seconds}} dtk",
-      "method": "Waktu yang dibutuhkan model untuk memproses rekaman 30 detik pada komputer uji katalog (laptop AMD Ryzen 4750U, menggunakan GPU-nya). Komputer Anda mungkin lebih cepat atau lebih lambat."
+      "method": "Waktu yang dibutuhkan model untuk memproses rekaman 30 detik pada komputer uji katalog (laptop AMD Ryzen 4750U, menggunakan GPU-nya). Komputer Anda mungkin lebih cepat atau lebih lambat.",
+      "measuredSpeech": "Terukur: {{seconds}} dtk untuk mengucapkan 30 detik",
+      "methodSpeech": "Waktu yang dibutuhkan model untuk mengucapkan 30 detik di komputer uji kami ({{machine}}, menggunakan GPU-nya). Komputer Anda bisa lebih cepat atau lebih lambat."
     },
     "importError": {
       "import_missing": "File berikut tidak ada: {{names}}. Unduh file tersebut lalu impor lagi.",

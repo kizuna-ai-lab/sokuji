@@ -1045,14 +1045,17 @@
       "band": "{{from}}–{{to}}%",
       "above": "{{from}}% lub więcej",
       "subGrades": "A, B i C dzielą się na trzy poziomy: {{plus}} to {{a}}–{{b}}%, {{plain}} to {{b}}–{{c}}%, {{minus}} to {{c}}–{{d}}%.",
-      "method": "Odsetek błędów to część wypowiedzi, którą model rozpoznaje błędnie na nagraniach testowych FLEURS, zmierzona dla jego wersji Q8_0. Twój głos, mikrofon i szum zmienią wynik."
+      "method": "Odsetek błędów to część wypowiedzi, którą model rozpoznaje błędnie na nagraniach testowych FLEURS, zmierzona dla jego wersji Q8_0. Twój głos, mikrofon i szum zmienią wynik.",
+      "methodSpeech": "Wskaźnik błędów to odsetek słów wypowiedzianych błędnie: model wypowiada zdania testowe FLEURS, a model rozpoznawania zapisuje je z powrotem. Mierzone na wersji, którą pobiera ta karta."
     },
     "speedHelp": {
       "title": "Szybkość: {{level}} z {{max}}",
       "measured": "Zmierzono: {{seconds}} s na przetworzenie 30-sekundowego nagrania",
       "within": "w {{seconds}} s lub krócej",
       "over": "ponad {{seconds}} s",
-      "method": "Czas, jaki model potrzebuje na przetworzenie 30-sekundowego nagrania na komputerze testowym katalogu (laptopie AMD Ryzen 4750U, z użyciem jego GPU). Twój komputer może być szybszy lub wolniejszy."
+      "method": "Czas, jaki model potrzebuje na przetworzenie 30-sekundowego nagrania na komputerze testowym katalogu (laptopie AMD Ryzen 4750U, z użyciem jego GPU). Twój komputer może być szybszy lub wolniejszy.",
+      "measuredSpeech": "Zmierzono: {{seconds}} s na wypowiedzenie 30 sekund",
+      "methodSpeech": "Czas, w jakim model wypowiada 30 sekund na naszym komputerze testowym ({{machine}}, z użyciem GPU). Twój komputer może być szybszy lub wolniejszy."
     },
     "importError": {
       "import_missing": "Brakuje tych plików: {{names}}. Pobierz je i zaimportuj ponownie.",

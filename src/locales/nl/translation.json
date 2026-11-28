@@ -1045,14 +1045,17 @@
       "band": "{{from}}–{{to}}%",
       "above": "{{from}}% of meer",
       "subGrades": "A, B en C zijn elk in drie gesplitst: {{plus}} is {{a}}–{{b}}%, {{plain}} {{b}}–{{c}}%, {{minus}} {{c}}–{{d}}%.",
-      "method": "Het foutpercentage is het aandeel spraak dat het model fout heeft op de FLEURS-testopnamen, gemeten op de Q8_0-versie. Je eigen stem, microfoon en omgevingsgeluid veranderen het resultaat."
+      "method": "Het foutpercentage is het aandeel spraak dat het model fout heeft op de FLEURS-testopnamen, gemeten op de Q8_0-versie. Je eigen stem, microfoon en omgevingsgeluid veranderen het resultaat.",
+      "methodSpeech": "Het foutpercentage is het aandeel woorden dat verkeerd overkomt: het model spreekt FLEURS-testzinnen uit en een herkenningsmodel schrijft ze terug uit. Gemeten op de versie die deze kaart downloadt."
     },
     "speedHelp": {
       "title": "Snelheid: {{level}} van {{max}}",
       "measured": "Gemeten: {{seconds}} s om de opname van 30 seconden te verwerken",
       "within": "binnen {{seconds}} s",
       "over": "meer dan {{seconds}} s",
-      "method": "De tijd die het model nodig heeft om een opname van 30 seconden te verwerken op de testcomputer van de catalogus (een AMD Ryzen 4750U-laptop, met zijn GPU). Jouw computer kan sneller of langzamer zijn."
+      "method": "De tijd die het model nodig heeft om een opname van 30 seconden te verwerken op de testcomputer van de catalogus (een AMD Ryzen 4750U-laptop, met zijn GPU). Jouw computer kan sneller of langzamer zijn.",
+      "measuredSpeech": "Gemeten: {{seconds}} s om 30 seconden uit te spreken",
+      "methodSpeech": "De tijd die het model nodig heeft om 30 seconden uit te spreken op onze testcomputer ({{machine}}, met de GPU). Je computer kan sneller of langzamer zijn."
     },
     "importError": {
       "import_missing": "Deze bestanden ontbreken: {{names}}. Download ze en importeer opnieuw.",

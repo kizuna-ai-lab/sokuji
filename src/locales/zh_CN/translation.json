@@ -973,14 +973,17 @@
       "band": "{{from}}%–{{to}}%",
       "above": "{{from}}% 及以上",
       "subGrades": "A、B、C 各再分三档：{{plus}} 是 {{a}}%–{{b}}%，{{plain}} 是 {{b}}%–{{c}}%，{{minus}} 是 {{c}}%–{{d}}%。",
-      "method": "错误率是模型在 FLEURS 测试录音上说错的比例，在模型的 Q8_0 版本上测得。你自己的声音、麦克风和噪音会影响实际结果。"
+      "method": "错误率是模型在 FLEURS 测试录音上说错的比例，在模型的 Q8_0 版本上测得。你自己的声音、麦克风和噪音会影响实际结果。",
+      "methodSpeech": "错误率是说错的字词所占的比例：模型朗读 FLEURS 测试句子，再由语音识别模型转写回来。按这张卡下载的版本测量。"
     },
     "speedHelp": {
       "title": "速度：{{max}} 格里的 {{level}} 格",
       "measured": "测得：处理 30 秒录音用了 {{seconds}} 秒",
       "within": "{{seconds}} 秒内",
       "over": "超过 {{seconds}} 秒",
-      "method": "模型在评测用的电脑（一台 AMD Ryzen 4750U 笔记本，用它的 GPU）上处理一段 30 秒录音所用的时间。你的电脑可能更快或更慢。"
+      "method": "模型在评测用的电脑（一台 AMD Ryzen 4750U 笔记本，用它的 GPU）上处理一段 30 秒录音所用的时间。你的电脑可能更快或更慢。",
+      "measuredSpeech": "实测：说 30 秒需要 {{seconds}} 秒",
+      "methodSpeech": "模型在我们的测试电脑（{{machine}}，使用其 GPU）上说 30 秒所需的时间。你的电脑可能更快或更慢。"
     },
     "importError": {
       "import_missing": "缺少这些文件：{{names}}。请下载后再导入。",
