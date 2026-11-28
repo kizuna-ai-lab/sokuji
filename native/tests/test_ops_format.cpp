@@ -171,5 +171,35 @@ int main() {
         sk_ops_merge(m, v);
         assert((m.dtypes_in_file == std::vector<std::string>{"bf16", "f16", "i64:vector"}));
     }
+
+    /* An op with more than five sources (GATED_DELTA_NET: q, k, v, g, beta, state): ggml-vulkan's
+     * supports_op wants all six present and f32, so a rebuild that drops the sixth refuses zonos3
+     * on every Vulkan device. Sources 5-9 travel as `srcx=` — absent from every other line, so the
+     * text of an op with five or fewer sources does not change. */
+    {
+        sk_op_desc g{};
+        g.op = GGML_OP_GATED_DELTA_NET; g.dst_type = GGML_TYPE_F32;
+        g.src_type = {GGML_TYPE_F32, GGML_TYPE_F32, GGML_TYPE_F32, GGML_TYPE_F32, GGML_TYPE_F32};
+        g.extra_src_type[0] = GGML_TYPE_F32;
+        g.ne0_src0 = 128; g.ne0_src1 = 128; g.ne0_dst = 512;
+        g.max_ne_src0 = {128, 4, 22, 1}; g.max_ne_src1 = {128, 4, 22, 1}; g.max_ne_dst = {512, 150, 1, 1};
+        sk_op_recording one = r; one.nodes = {g, d};
+        const std::string text = sk_ops_format(one);
+        assert(text.find(" srcx=[f32,-,-,-,-]") != std::string::npos);
+        assert(text.find("srcx=") == text.rfind("srcx="));            // only the six-source line carries it
+        sk_op_recording got; std::string e;
+        assert(sk_ops_parse(text, got, e));
+        assert(got.nodes[0].same_node(g) && got.nodes[0].extra_src_type[0] == GGML_TYPE_F32 && got.nodes[0].extra_src_type[1] == SK_SRC_ABSENT);
+        assert(got.nodes[1].extra_src_type[0] == SK_SRC_ABSENT);
+        assert(sk_op_spelling(got.nodes[0], nullptr) == "GATED_DELTA_NET[f32,f32,f32,f32,f32,f32]->f32");
+        sk_op_desc five = g; five.extra_src_type[0] = SK_SRC_ABSENT;
+        assert(!five.same_node(g));                                    // the sixth source is part of the identity
+        ggml_init_params ip = {16 * 1024 * 1024, nullptr, true};
+        ggml_context *ctx = ggml_init(ip);
+        ggml_tensor *n = sk_ops_rebuild_node(ctx, got.nodes[0], -1);
+        assert(n && n->src[5] && n->src[5]->type == GGML_TYPE_F32 && n->src[6] == nullptr);
+        assert(n->src[2] && n->src[2]->ne[0] == 128);                  // ggml-vulkan's S_v
+        ggml_free(ctx);
+    }
     return 0;
 }

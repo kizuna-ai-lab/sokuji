@@ -44,6 +44,13 @@ struct sk_op_desc {
     std::array<int32_t, 16> op_params{};
     int32_t dst_type = 0;
     std::array<int32_t, 5> src_type{SK_SRC_ABSENT, SK_SRC_ABSENT, SK_SRC_ABSENT, SK_SRC_ABSENT, SK_SRC_ABSENT};
+    /* Sources 5-9, for the few ops with more than five (GATED_DELTA_NET's state is src[5]: a
+     * backend may require it present). Written as `srcx=` only on a line that has one. */
+    std::array<int32_t, 5> extra_src_type{SK_SRC_ABSENT, SK_SRC_ABSENT, SK_SRC_ABSENT, SK_SRC_ABSENT, SK_SRC_ABSENT};
+    bool has_extra_src() const {
+        for (int32_t t : extra_src_type) if (t != SK_SRC_ABSENT) return true;
+        return false;
+    }
     /* Identity includes ne[0] (row length: block sizes, head sizes) but NOT the sequence
      * axes ne[1..3], which vary per decode step; those are kept as maxima for the rebuild. */
     int64_t ne0_src0 = 1, ne0_src1 = 1, ne0_dst = 1;
@@ -57,7 +64,7 @@ struct sk_op_desc {
     bool host = false;
     uint64_t max_bytes = 0;      // largest ggml_nbytes seen among src0/src1/dst for this identity
     bool same_node(const sk_op_desc &o) const {
-        return op == o.op && op_params == o.op_params && dst_type == o.dst_type && src_type == o.src_type &&
+        return op == o.op && op_params == o.op_params && dst_type == o.dst_type && src_type == o.src_type && extra_src_type == o.extra_src_type &&
                ne0_src0 == o.ne0_src0 && ne0_src1 == o.ne0_src1 && ne0_dst == o.ne0_dst &&
                lay_src0.same_layout(o.lay_src0) && lay_src1.same_layout(o.lay_src1) &&
                lay_dst.same_layout(o.lay_dst) && host == o.host;
