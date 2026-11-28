@@ -53,6 +53,8 @@ static const Case CASES[] = {
     {"tts", "m5_tts_voiceclone", "SK_TEST_TTS_M5_CLONE_DIR"},  {"tts", "cosyvoice3", "SK_TEST_TTS_COSYVOICE3_DIR"},
     {"tts", "fireredtts3_base", "SK_TEST_TTS_FIRERED_BASE_DIR"}, {"tts", "fireredtts3_instruct", "SK_TEST_TTS_FIRERED_INSTRUCT_DIR"},
     {"tts", "m5_tts_customvoice", "SK_TEST_TTS_M5_CUSTOM_DIR"},     {"tts", "zonos3", "SK_TEST_TTS_ZONOS3_GGUF"},
+    // Two checkpoints under one family string: Realistic and Preview.
+    {"tts", "audio8_tts", "SK_TEST_TTS_AUDIO8_REALISTIC_DIR"},     {"tts", "audio8_tts", "SK_TEST_TTS_AUDIO8_PREVIEW_DIR"},
     {"asr", "whisper", "SK_TEST_ASR_GGUF"},               {"asr", "moonshine_streaming", "SK_TEST_ASR_STREAM_GGUF"},
     {"translate", "qwen3", "SK_TEST_TRANSLATE_GGUF"},
 };
@@ -141,8 +143,9 @@ int main(int argc, char **argv) {
             // translate records flash attention on (1) and off (2): the shipped file is both.
             const std::vector<int> fas = std::string(c->stage) == "translate" ? std::vector<int>{1, 2} : std::vector<int>{1};
             for (int fa : fas) {
+                // The case's index too: two checkpoints may share a family string (audio8_tts).
                 const std::string tmp = (sk_scratch_dir() / ("sk-live-" + std::to_string(sk_getpid()) + "-" + c->stage + "-" + c->family +
-                                                             "-fa" + std::to_string(fa) + ".ops")).string();
+                                                             "-" + std::to_string(c - CASES) + "-fa" + std::to_string(fa) + ".ops")).string();
                 scratch.paths.push_back(tmp);
                 if (record_family(c->stage, c->family, std::getenv(c->env), dev, tmp, fa, supertonic) <= 0) {
                     std::printf("FAIL %s/%s: recorded nothing (flash_attn %d)\n", c->stage, c->family, fa); ++failures; ok = false; break;

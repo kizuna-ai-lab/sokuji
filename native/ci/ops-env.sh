@@ -20,4 +20,6 @@ export SK_TEST_TTS_COSYVOICE3_DIR=$C/tts/cosyvoice3
 export SK_TEST_TTS_FIRERED_BASE_DIR=$C/tts/fireredtts3-base
 export SK_TEST_TTS_FIRERED_INSTRUCT_DIR=$C/tts/fireredtts3-instruct
 export SK_TEST_TTS_ZONOS3_GGUF=$C/tts/zonos3-mini/backbone-ptq.gguf      # its two companions sit next to it
+export SK_TEST_TTS_AUDIO8_REALISTIC_DIR=$C/tts/audio8-tts-realistic
+export SK_TEST_TTS_AUDIO8_PREVIEW_DIR=$C/tts/audio8-tts-0.6b
 exec "$@"

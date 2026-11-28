@@ -522,12 +522,16 @@ BATCH1_TTS = [
     ("zonos3", "SK_TEST_TTS_ZONOS3_GGUF", "Hello from Zonos.", "en", 44100, True, False, [], None),
     # A clip with its transcript, as the app sends: zonos3 refuses a transcript, so the planner must drop it.
     ("zonos3", "SK_TEST_TTS_ZONOS3_GGUF", "Hello from Zonos.", "en", 44100, True, False, [], "clip"),
+    # Audio8: bare synthesis, and a clip, which needs its transcript (both checkpoints share the family).
+    ("audio8_tts", "SK_TEST_TTS_AUDIO8_REALISTIC_DIR", "Hello from Audio8.", "en", 44100, True, True, [], None),
+    ("audio8_tts", "SK_TEST_TTS_AUDIO8_REALISTIC_DIR", "Hello from Audio8.", "en", 44100, True, True, [], "clip"),
+    ("audio8_tts", "SK_TEST_TTS_AUDIO8_PREVIEW_DIR", "Hello from Audio8.", "en", 44100, True, True, [], None),
 ]
 
 
 @pytest.mark.parametrize(
     "family,env_name,text,language,rate,clones,transcript,presets,voice",
-    BATCH1_TTS, ids=[f"{row[0]}-{row[8] or 'bare'}" for row in BATCH1_TTS],
+    BATCH1_TTS, ids=[f"{row[1].removeprefix('SK_TEST_TTS_').removesuffix('_DIR').lower()}-{row[8] or 'bare'}" for row in BATCH1_TTS],
 )
 def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate, clones, transcript, presets, voice):
     model_dir = os.environ.get(env_name)
