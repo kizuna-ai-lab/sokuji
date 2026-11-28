@@ -19,7 +19,8 @@ export interface TtsCardOverride {
   readonly packages: RegExp;
   /** Replaces the spec's languages (a spec listing full names or "auto"); absent = the spec's ISO codes. */
   readonly languages?: readonly string[];
-  /** Languages the spec claims that the card does not list, each with its reason (spec §11). */
+  /** Languages the spec claims that the card does not list, each with its reason (spec §11). Not for a language the
+   * card speaks badly: that one stays listed and shows its F grade (owner, 2026-11-28); only for one it cannot run. */
   readonly dropLanguages?: Readonly<Record<string, string>>;
   readonly clones: boolean;
   readonly transcriptRequired?: boolean;
@@ -84,7 +85,6 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       {
         id: 'm5-tts-voiceclone', name: 'M5-TTS 50M (voice clone)', family: 'm5_tts_voiceclone', packages: /^m5_tts_50m_voiceclone_/,
         clones: true, transcriptRequired: true, voiceRequired: true, sampleRate: 24000,
-        dropLanguages: { ja: 'loopback 67 % (CPU) / 54 % (Vulkan) error, 5 FLEURS sentences, cloning an English clip (2026-11-29)' },
       },
       {
         id: 'm5-tts-customvoice', name: 'M5-TTS 50M (built-in voice)', family: 'm5_tts_customvoice', packages: /^m5_tts_50m_customvoice_/,
@@ -98,7 +98,6 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'cosyvoice3', name: 'Fun-CosyVoice3 0.5B', family: 'cosyvoice3', packages: /^cosyvoice3_/,
       clones: true, voiceRequired: true, sampleRate: 24000,
-      dropLanguages: { ja: 'loopback 52 % (CPU) / 64 % (Vulkan) error, 5 FLEURS sentences, cloning an English clip; 50 % with cross_lingual too (2026-11-29)' },
     }],
   },
   // facts §4: three files from Zyphra's repo; bare synth; clip optional, never a transcript; 44.1 kHz; Apache-2.0.

@@ -5,7 +5,7 @@ import type { GeneratedTtsRow } from './ttsOverrides';
 export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
   {
     id: 'm5-tts-voiceclone', graphFamily: 'm5_tts', order: 100,
-    languages: ['zh', 'yue', 'en', 'de', 'fr', 'ko'],
+    languages: ['zh', 'yue', 'en', 'de', 'fr', 'ja', 'ko'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: null, dir: 'M5-TTS-GGUF', defaultQuant: 'f16',
     quants: {
       f16: ['m5-tts-50m-voiceclone-f16.gguf', 999954592, []],
@@ -60,7 +60,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
   },
   {
     id: 'cosyvoice3', graphFamily: 'cosyvoice3', order: 106,
-    languages: ['zh', 'en', 'ko', 'de', 'es', 'fr', 'it', 'ru', 'yue'],
+    languages: ['zh', 'en', 'ja', 'ko', 'de', 'es', 'fr', 'it', 'ru', 'yue'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: null, dir: 'CosyVoice3-GGUF', defaultQuant: 'q8_0',
     quants: {
       q8_0: ['cosyvoice3-q8_0.gguf', 2257658336, []],

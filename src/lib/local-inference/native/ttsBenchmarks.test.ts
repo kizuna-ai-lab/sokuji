@@ -15,7 +15,8 @@ const DATA = {
   schema: 2, transcribeCpp: catalog.data.transcribeCpp, methodology: catalog.data.methodology,
   benchmarks: catalog.data.benchmarks, languageDetector: catalog.data.languageDetector,
   models: [detector, entry('fast', 'q8_0', ['en']), entry('slow', 'q8_0', ['en']),
-    entry('same', 'q8_0', ['en']), entry('same', 'bf16', ['en']), entry('worse', 'q8_0', ['en']), entry('worse', 'bf16', ['en'])],
+    entry('same', 'q8_0', ['en']), entry('same', 'bf16', ['en']), entry('worse', 'q8_0', ['en']), entry('worse', 'bf16', ['en']),
+    entry('babble', 'q8_0', ['en']), entry('mumble', 'q8_0', ['en'])],
   results: {
     'fast@q8_0': { accuracy: { en: { error: 3.0 } }, performance: { accelerated: 30, cpu: 10 } },   // 1 s / 3 s for 30 s
     'slow@q8_0': { accuracy: { en: { error: 2.0 } }, performance: { accelerated: 3, cpu: 1 } },     // 10 s / 30 s
@@ -23,6 +24,8 @@ const DATA = {
     'same@bf16': { accuracy: { en: { error: 3.0 } }, performance: {} },
     'worse@q8_0': { accuracy: { en: { error: 12.0 } }, performance: {} },
     'worse@bf16': { accuracy: { en: { error: 3.0 } }, performance: { accelerated: 30 } },
+    'babble@q8_0': { accuracy: { en: { error: 100.0 } }, performance: { accelerated: 300 } },   // graded F, the fastest
+    'mumble@q8_0': { accuracy: { en: { error: 60.0 } }, performance: { accelerated: 30 } },     // graded F
   },
 };
 const card = (id: string, order: number, variants: Array<[string, number]> = [['q8_0', 100]]): NativeModelInfo => ({
@@ -50,6 +53,15 @@ describe('speech cards graded by Handy\'s code', () => {
     expect(bench.measuredQuant(card('same', 0, [['q8_0', 100], ['bf16', 200]]), ['en'])).toBe('q8_0');
     expect(bench.measuredQuant(card('worse', 0, [['q8_0', 100], ['bf16', 200]]), ['en'])).toBe('bf16');
     expect(bench.measuredQuant(card('unmeasured', 0, [['q8_0', 100], ['bf16', 200]]), ['en'])).toBeUndefined();
+  });
+
+  it('a card graded F in the language is listed with its F but never Recommended or Faster', () => {
+    expect(bench.facts(card('babble', 0), 'en')!.grades[0].grade).toBe('F');
+    const withGood = bench.roles('en', [card('babble', 0), card('slow', 1)]);
+    expect(withGood.get('babble')).toBeUndefined();
+    expect(withGood.get('slow')).toBe('recommended');
+    expect(bench.roles('en', [card('babble', 0), card('mumble', 1)]).size).toBe(0);   // only F cards: no pick at all
+    expect(bench.rank([card('babble', 0), card('slow', 1)], 'en').map((c) => c.id)).toEqual(['slow', 'babble']);
   });
 
   it('an empty measurement file breaks nothing', () => {

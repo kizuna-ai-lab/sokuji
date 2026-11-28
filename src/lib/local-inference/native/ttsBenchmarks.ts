@@ -23,7 +23,7 @@ type Model = NonNullable<ReturnType<Catalog['getModel']>>;
 export interface TtsBench {
   /** The grade and speed of `info` speaking `language`, at `quant` (default: its measured pick); undefined unmeasured. */
   facts(info: NativeModelInfo, language: string, quant?: string): AsrFacts | undefined;
-  /** Handy's Recommended and Faster picks among `cards` for `language`, keyed by card id. */
+  /** Handy's Recommended and Faster picks among `cards` for `language`, keyed by card id; never a card graded F there. */
   roles(language: string, cards: readonly NativeModelInfo[]): ReadonlyMap<string, AsrRole>;
   /** The smallest measured precision graded no worse than the 16-bit one in every language; undefined unmeasured. */
   measuredQuant(info: NativeModelInfo, languages?: readonly string[]): string | undefined;
@@ -85,7 +85,9 @@ export function ttsBench(source: unknown): TtsBench {
     const models: Model[] = [];
     for (const c of cards) {
       const m = pickedModel(c);
-      if (m) { byModel.set(m.id, c.id); models.push(m); }
+      // A card graded F in the language stays listed with its F (owner, 2026-11-28) but is never the pick, even
+      // when every card is F: Handy's method would still mark the least bad one Recommended.
+      if (m && cat.languageAccuracyGrade(m, language)?.label !== 'F') { byModel.set(m.id, c.id); models.push(m); }
     }
     const out = new Map<string, AsrRole>();
     if (models.length === 0) return out;
