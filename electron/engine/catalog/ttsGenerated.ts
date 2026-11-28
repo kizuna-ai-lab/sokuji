@@ -47,7 +47,19 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'cosyvoice3', graphFamily: 'cosyvoice3', order: 105,
+    id: 'lfm3-audio-2b', graphFamily: 'lfm3_audio', order: 105,
+    languages: ['en', 'ar', 'da', 'de', 'el', 'es', 'fi', 'fr', 'he', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'sv', 'tr', 'zh'],
+    repo: 'LiquidAI/LFM3-Audio-2B-GGUF', revision: 'fcfae9027c00a6f3f872c48a841cfeb77e2b5a1c', dir: '', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['LFM3-Audio-2B-Q8_0.gguf', 1846236704, [['mmproj-LFM3-Audio-2B-Q8_0.gguf', 337862080]]],
+      f16: ['LFM3-Audio-2B-F16.gguf', 3466624544, [['mmproj-LFM3-Audio-2B-F16.gguf', 570846400]]],
+      bf16: ['LFM3-Audio-2B-BF16.gguf', 3466624544, [['mmproj-LFM3-Audio-2B-BF16.gguf', 570846400]]],
+      q4_k_m: ['LFM3-Audio-2B-Q4_K_M.gguf', 1099626016, [['mmproj-LFM3-Audio-2B-Q8_0.gguf', 337862080]]],
+      q4_0: ['LFM3-Audio-2B-Q4_0.gguf', 1049613856, [['mmproj-LFM3-Audio-2B-Q8_0.gguf', 337862080]]],
+    },
+  },
+  {
+    id: 'cosyvoice3', graphFamily: 'cosyvoice3', order: 106,
     languages: ['zh', 'en', 'ko', 'de', 'es', 'fr', 'it', 'ru', 'yue'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: null, dir: 'CosyVoice3-GGUF', defaultQuant: 'q8_0',
     quants: {
@@ -56,7 +68,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'ming3-tts-0.5b', graphFamily: 'ming3_tts', order: 106,
+    id: 'ming3-tts-0.5b', graphFamily: 'ming3_tts', order: 107,
     languages: ['zh', 'en', 'ja', 'ko', 'de', 'fr', 'es'],
     repo: 'audio-cpp/Ming-3.0-TTS-0.5B-GGUF', revision: null, dir: '', defaultQuant: 'bf16',
     quants: {
@@ -65,7 +77,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'fireredtts3-instruct', graphFamily: 'fireredtts3', order: 107,
+    id: 'fireredtts3-instruct', graphFamily: 'fireredtts3', order: 108,
     languages: ['zh', 'en', 'yue', 'ja', 'ko', 'es', 'fr', 'ru', 'ar', 'tr', 'id', 'pt', 'it', 'nl', 'vi', 'de', 'uk', 'th', 'pl', 'ro', 'el', 'cs', 'fi', 'hi'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: null, dir: 'FireRedTTS3-Instruct-GGUF', defaultQuant: 'q8_0',
     quants: {
@@ -74,7 +86,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'fireredtts3-base', graphFamily: 'fireredtts3', order: 108,
+    id: 'fireredtts3-base', graphFamily: 'fireredtts3', order: 109,
     languages: ['zh', 'en', 'yue', 'ja', 'ko', 'es', 'fr', 'ru', 'ar', 'tr', 'id', 'pt', 'it', 'nl', 'vi', 'de', 'uk', 'th', 'pl', 'ro', 'el', 'cs', 'fi', 'hi'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: null, dir: 'FireRedTTS3-Base-GGUF', defaultQuant: 'q8_0',
     quants: {

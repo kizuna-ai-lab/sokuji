@@ -154,6 +154,69 @@ describe('a generated speech card (merge of the generator\'s data and its overri
   });
 });
 
+describe('batch-1 speech cards (audio.cpp 0.9.6)', () => {
+  // id → [family, graph family, default quant, the default rung's exact download (GGUF + its own files), quants,
+  //       language count, sample rate, tiers]. Sizes are the hub's, as the generator read them.
+  const ROWS: Record<(typeof POST_PORT_TTS)[number], readonly [string, string, string, number, readonly string[], number, number, readonly string[]]> = {
+    'm5-tts-voiceclone': ['m5_tts_voiceclone', 'm5_tts', 'f16', 999954592, ['f16', 'q8_0'], 6, 24000, ['gpu-vulkan', 'cpu']],
+    'm5-tts-customvoice': ['m5_tts_customvoice', 'm5_tts', 'f16', 999955584, ['f16', 'q8_0'], 7, 24000, ['gpu-vulkan', 'cpu']],
+    'zonos3-mini': ['zonos3', 'zonos3', 'q4_0', 1160861792, ['q4_0'], 9, 44100, ['cpu']],
+    'audio8-tts-realistic': ['audio8_tts', 'audio8_tts', 'q8_0', 1429460800, ['q8_0', 'bf16'], 11, 44100, ['cpu']],
+    'audio8-tts-preview': ['audio8_tts', 'audio8_tts', 'q8_0', 1429545312, ['q8_0'], 11, 44100, ['cpu']],
+    'lfm3-audio-2b': ['lfm3_audio', 'lfm3_audio', 'q8_0', 2184098784, ['q8_0', 'f16', 'bf16', 'q4_k_m', 'q4_0'], 18, 24000, ['cpu']],
+    'cosyvoice3': ['cosyvoice3', 'cosyvoice3', 'q8_0', 2257658336, ['q8_0', 'f32'], 9, 24000, ['gpu-vulkan', 'cpu']],
+    'ming3-tts-0.5b': ['ming3_tts', 'ming3_tts', 'bf16', 2998284288, ['bf16', 'q8_0'], 7, 44100, ['gpu-vulkan', 'cpu']],
+    'fireredtts3-instruct': ['fireredtts3_instruct', 'fireredtts3', 'q8_0', 4149194336, ['q8_0', 'orig'], 24, 24000, ['cpu']],
+    'fireredtts3-base': ['fireredtts3_base', 'fireredtts3', 'q8_0', 4180336192, ['q8_0', 'orig'], 24, 24000, ['cpu']],
+  };
+
+  it.each(POST_PORT_TTS.map((id) => [id] as const))('%s', (id) => {
+    const [family, graphFamily, defaultQuant, size, quants, nLangs, rate, tiers] = ROWS[id];
+    const m = must(ttsModel(id));
+    expect([m.family, m.graphFamily, m.sampleRate, m.pickDefaultQuant]).toEqual([family, graphFamily, rate, true]);
+    expect(m.deployments.find((d) => d.rank === 2)?.computeType).toBe(defaultQuant);
+    expect(m.sizeBytes).toBe(size);
+    expect([...new Set(m.deployments.map((d) => d.computeType))]).toEqual(quants);
+    expect(m.languages.length).toBe(nLangs);
+    expect(m.languages).not.toContain('auto');
+    expect([...new Set(m.deployments.map((d) => d.tier))]).toEqual(tiers);
+  });
+
+  it('only LFM3-Audio carries a licence, and it asks for consent', () => {
+    for (const id of POST_PORT_TTS) {
+      const lic = licenseDict(must(ttsModel(id)));
+      if (id === 'lfm3-audio-2b') expect(must(lic)).toMatchObject({ requiresConsent: true, nonCommercial: false, spdx: 'LicenseRef-LFM-Open-License-v1.0' });
+      else expect(lic, id).toBeNull();
+    }
+  });
+
+  it('LFM3-Audio comes from the pinned revision, every rung with its mmproj', () => {
+    const m = must(ttsModel('lfm3-audio-2b'));
+    for (const d of m.deployments) {
+      expect(d.revision, d.computeType).toBe('fcfae9027c00a6f3f872c48a841cfeb77e2b5a1c');
+      expect(d.extraFiles.map(([n]) => n.startsWith('mmproj-LFM3-Audio-2B-')), d.computeType).toEqual([true]);
+    }
+    // The q4 rungs load the Q8_0 mmproj (no q4 mmproj at the pinned revision).
+    for (const q of ['q4_k_m', 'q4_0']) expect(m.deployments.find((d) => d.computeType === q)!.extraFiles).toEqual([['mmproj-LFM3-Audio-2B-Q8_0.gguf', 337862080]]);
+  });
+
+  it('ZONOS3 Mini loads its codec and speaker encoder beside the backbone', () => {
+    const d = must(ttsModel('zonos3-mini')).deployments[0];
+    expect(d.artifact).toBe('Zyphra/ZONOS3-Mini/gguf/backbone-ptq.gguf');
+    expect(d.extraFiles).toEqual([['zac-keep2.gguf', 452325440], ['spk-encoder.gguf', 45385728]]);
+  });
+
+  it('voice capability', () => {
+    const cap = (id: string) => voiceCapability(must(ttsModel(id)));
+    for (const id of ['cosyvoice3', 'fireredtts3-base', 'fireredtts3-instruct']) expect(cap(id), id).toEqual({ builtin: 'none', custom: 'clip', required: true });
+    expect(cap('m5-tts-voiceclone')).toEqual({ builtin: 'none', custom: 'clip', required: true, transcriptRequired: true });
+    for (const id of ['audio8-tts-realistic', 'audio8-tts-preview']) expect(cap(id), id).toEqual({ builtin: 'none', custom: 'clip', required: false, transcriptRequired: true });
+    expect(cap('zonos3-mini')).toEqual({ builtin: 'none', custom: 'clip', required: false });
+    for (const id of ['lfm3-audio-2b', 'm5-tts-customvoice']) expect(cap(id), id).toEqual({ builtin: 'named', custom: 'none', required: false });
+    expect(cap('ming3-tts-0.5b')).toEqual({ builtin: 'named', custom: 'clip', required: false });
+  });
+});
+
 describe('ASR cards added after the port (transcribe.cpp 0.5.1)', () => {
   const NC_4 = { name: 'Creative Commons Attribution-NonCommercial 4.0 International', url: 'https://creativecommons.org/licenses/by-nc/4.0/' };
   // id → [repo, file base, arch, default quant, the default's exact HF size]

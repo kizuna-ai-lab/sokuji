@@ -22,4 +22,5 @@ export SK_TEST_TTS_FIRERED_INSTRUCT_DIR=$C/tts/fireredtts3-instruct
 export SK_TEST_TTS_ZONOS3_GGUF=$C/tts/zonos3-mini/backbone-ptq.gguf      # its two companions sit next to it
 export SK_TEST_TTS_AUDIO8_REALISTIC_DIR=$C/tts/audio8-tts-realistic
 export SK_TEST_TTS_AUDIO8_PREVIEW_DIR=$C/tts/audio8-tts-0.6b
+export SK_TEST_TTS_LFM3_GGUF=$C/tts/lfm3-audio-2b/LFM3-Audio-2B-Q8_0.gguf      # its mmproj sits next to it
 exec "$@"

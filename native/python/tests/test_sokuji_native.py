@@ -510,6 +510,12 @@ NEW_CPU_TTS_FAMILIES = [
 # facts per family in work/native-ggml1/batch1-facts.md). One row per family string sk_tts_load takes:
 # (family, env var, text, language, rate, clones, transcript required, built-in voices, voice to set).
 # voice: None = bare synth; "preset" = the first built-in voice; "clip" = a real-speech clip with its transcript.
+# lfm3_audio.json ui.builtin_voices with its default (american_english_female) first, as sk_tts_request.cpp lists them.
+LFM3_VOICES = ["american_english_female"] + [v for v in (f"{slug}_{sex}" for slug in (
+    "arabic", "danish", "german", "greek", "british_english", "american_english", "finnish", "french", "hebrew", "italian",
+    "japanese", "korean", "dutch", "polish", "portuguese", "spanish", "swedish", "turkish", "chinese")
+    for sex in ("female", "male")) if v != "american_english_female"]
+
 BATCH1_TTS = [
     ("ming3_tts", "SK_TEST_TTS_MING3_DIR", "Hello from Ming.", "en", 44100, True, False,
      ["US_Emma", "US_James", "UK_George", "UK_Charlotte"], None),
@@ -526,6 +532,8 @@ BATCH1_TTS = [
     ("audio8_tts", "SK_TEST_TTS_AUDIO8_REALISTIC_DIR", "Hello from Audio8.", "en", 44100, True, True, [], None),
     ("audio8_tts", "SK_TEST_TTS_AUDIO8_REALISTIC_DIR", "Hello from Audio8.", "en", 44100, True, True, [], "clip"),
     ("audio8_tts", "SK_TEST_TTS_AUDIO8_PREVIEW_DIR", "Hello from Audio8.", "en", 44100, True, True, [], None),
+    # LFM3-Audio: the backbone GGUF itself (its mmproj sits next to it); 38 built-in voices, no cloning.
+    ("lfm3_audio", "SK_TEST_TTS_LFM3_GGUF", "Hello from LFM.", "en", 24000, False, False, LFM3_VOICES, "preset"),
 ]
 
 

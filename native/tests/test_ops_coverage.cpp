@@ -55,6 +55,7 @@ static const Case CASES[] = {
     {"tts", "m5_tts_customvoice", "SK_TEST_TTS_M5_CUSTOM_DIR"},     {"tts", "zonos3", "SK_TEST_TTS_ZONOS3_GGUF"},
     // Two checkpoints under one family string: Realistic and Preview.
     {"tts", "audio8_tts", "SK_TEST_TTS_AUDIO8_REALISTIC_DIR"},     {"tts", "audio8_tts", "SK_TEST_TTS_AUDIO8_PREVIEW_DIR"},
+    {"tts", "lfm3_audio", "SK_TEST_TTS_LFM3_GGUF"},
     {"asr", "whisper", "SK_TEST_ASR_GGUF"},               {"asr", "moonshine_streaming", "SK_TEST_ASR_STREAM_GGUF"},
     {"translate", "qwen3", "SK_TEST_TRANSLATE_GGUF"},
 };

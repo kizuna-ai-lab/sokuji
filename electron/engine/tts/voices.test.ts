@@ -43,6 +43,18 @@ describe('listBuiltinVoices', () => {
     expect(await listBuiltinVoices('supertonic-3')).toEqual(SUPERTONIC);
   });
 
+  it('a card whose voices are names (ming3, lfm3, m5 customvoice): the list before it is loaded, never the snapshot', async () => {
+    voicesSeams.scopedSnapshotDir = () => { throw new Error('named voices must not touch the snapshot'); };
+    expect(await listBuiltinVoices('ming3-tts-0.5b')).toEqual(['US_Emma', 'US_James', 'UK_George', 'UK_Charlotte']);
+    const lfm3 = await listBuiltinVoices('lfm3-audio-2b');
+    expect(lfm3.length).toBe(38);
+    expect(lfm3[0]).toBe('american_english_female');                       // its default voice first
+    expect(lfm3).toContain('british_english_male');
+    expect(new Set(lfm3).size).toBe(38);
+    expect(await listBuiltinVoices('m5-tts-customvoice')).toEqual(['1']);
+    expect(await listBuiltinVoices('cosyvoice3')).toEqual([]);              // clones only: no built-in voice
+  });
+
   it("pocket_tts: the embeddings beside the card's GGUF, sorted", async () => {
     voicesSeams.ttsModel = () => card('pocket_tts');
     const root = tmpDir();
