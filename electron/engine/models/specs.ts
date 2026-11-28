@@ -169,10 +169,19 @@ export function ladderArtifacts(modelId: string): string[] {
   return out.length > 1 ? out : [];
 }
 
-/** A TTS card's files beyond its default rung's GGUF (that rung's own files and the card's presets); [] otherwise. */
+/** A TTS card's card-wide files (its presets), which every rung needs; [] otherwise. A rung's own files (lfm3's mmproj)
+ * belong to that rung: rungFileSpecs. */
 export function extraFileSpecs(modelId: string): FileSpec[] {
   const tts = modelId ? ttsModel(modelId) : null;
-  return tts === null ? [] : ttsFileSpecs(tts, tts.deployments[0].artifact).slice(1);
+  if (tts === null) return [];
+  const all = ttsFileSpecs(tts, tts.deployments[0].artifact);
+  return all.slice(all.length - tts.extraFiles.length);
+}
+
+/** One TTS rung's own files: its GGUF and the files it loads with it (lfm3's mmproj, zonos3's codec), not the presets. */
+export function rungFileSpecs(card: TtsModel, artifact: string): FileSpec[] {
+  const all = ttsFileSpecs(card, artifact);
+  return all.slice(0, all.length - card.extraFiles.length);
 }
 
 /** Every rung's files of a TTS card (each quant, its own files and the presets), for a whole-model delete. */

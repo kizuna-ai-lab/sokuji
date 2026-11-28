@@ -5,9 +5,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { splitArtifact } from '../catalog';
+import { splitArtifact, ttsModel } from '../catalog';
 import { cachedFilePath, checkRepoPath, repoDir, snapshotPath } from './hfCache';
-import { downloadSpecs, extraFileSpecs, ladderArtifacts, type DownloadSpecs } from './specs';
+import { downloadSpecs, extraFileSpecs, ladderArtifacts, rungFileSpecs, type DownloadSpecs } from './specs';
 
 export type ModelStatus = 'ready' | 'absent';
 
@@ -42,9 +42,12 @@ export function modelStatus(modelId: string, repo?: string | null): ModelStatus 
     if (!reposCached(specs)) return 'absent';
     const ladder = repo == null ? ladderArtifacts(modelId) : [];
     if (ladder.length > 0) {
+      const tts = ttsModel(modelId);
       const anyRung = ladder.some((artifact) => {
         const [r, fname] = splitArtifact(artifact);
-        return fname !== null && cached([r, fname]);
+        if (fname === null) return false;
+        // A speech rung is downloaded with the files it loads beside its GGUF (lfm3's mmproj): a GGUF alone is not.
+        return tts !== null ? rungFileSpecs(tts, artifact).every(cached) : cached([r, fname]);
       });
       if (!anyRung) return 'absent';
     } else if (specs.files && !specs.files.every(cached)) {

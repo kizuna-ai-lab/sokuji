@@ -81,6 +81,21 @@ describe('model status', () => {
     expect(modelStatus('pocket-tts-en', q8)).toBe('ready');
   });
 
+  it("a rung is downloaded with its own files: lfm3's F16 rung needs the F16 mmproj, not the default rung's Q8_0 one", () => {
+    const card = ttsModel('lfm3-audio-2b')!;
+    const f16 = card.deployments.find((d) => d.computeType === 'f16')!;
+    const rev = f16.revision!;
+    const repo = 'LiquidAI/LFM3-Audio-2B-GGUF';
+    cacheFile(repo, 'LFM3-Audio-2B-F16.gguf', 1, { commit: rev });
+    expect(modelStatus('lfm3-audio-2b')).toBe('absent');              // a backbone without its mmproj is no rung yet
+    expect(modelStatus('lfm3-audio-2b', f16.artifact)).toBe('absent');
+    cacheFile(repo, 'mmproj-LFM3-Audio-2B-F16.gguf', 1, { commit: rev });
+    expect(modelStatus('lfm3-audio-2b')).toBe('ready');               // the whole F16 rung, no Q8_0 file anywhere
+    expect(modelStatus('lfm3-audio-2b', f16.artifact)).toBe('ready');
+    const q8 = card.deployments.find((d) => d.computeType === 'q8_0')!;
+    expect(modelStatus('lfm3-audio-2b', q8.artifact)).toBe('absent');  // another rung stays absent
+  });
+
   it('the TTS staging tree does not change a status', () => {
     cacheArtifact(ttsArtifact('moss-tts-nano', 'q8_0'));
     expect(modelStatus('moss-tts-nano')).toBe('ready');
