@@ -1012,6 +1012,13 @@ describe('tiers, weights and dtypes', () => {
     expect(await weightDtypes(card, 'q8_0')).toEqual(['bf16', 'f16', 'f32', 'q8_0']);
   });
 
+  it("before download, a card's own header set stands in for the rung's wide fallback (cosyvoice3's bf16 is vectors only)", async () => {
+    seams.cachedFilePath = () => null;
+    expect(await weightDtypes(ttsModel('cosyvoice3')!, 'q8_0')).toEqual(['bf16:vector', 'f16', 'f32', 'q8_0']);
+    // A card without one keeps the deliberately wide rung set.
+    expect(new Set(await weightDtypes(ttsModel('ming3-tts-0.5b')!, 'q8_0'))).toEqual(RUNG_FALLBACK_DTYPES.q8_0);
+  });
+
   it('weightDtypes never yields an integer type', async () => {
     const card = ttsModel('voxcpm2')!;
     const p = writeGguf(benchDir, [8, 30, 0, 26, 27]);         // + i32, i64

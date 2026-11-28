@@ -30,6 +30,10 @@ export interface TtsCardOverride {
   /** Built-in voice names, default first; the same lists as sk_tts_request.cpp's static_presets. */
   readonly presets?: readonly string[];
   readonly license?: License;
+  /** quant → that rung's GGUF header dtype set, tagged as weightDtypes tags it (a dtype only vectors hold:
+   * ":vector"), read from the real file. Before download it stands in for the rung's deliberately wide fallback,
+   * where that fallback would refuse a device the file runs on (cosyvoice3 q8_0: its bf16 is norms only). */
+  readonly headerDtypes?: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface TtsFamilyOverride {
@@ -98,6 +102,8 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'cosyvoice3', name: 'Fun-CosyVoice3 0.5B', family: 'cosyvoice3', packages: /^cosyvoice3_/,
       clones: true, voiceRequired: true, sampleRate: 24000,
+      // cosyvoice3-q8_0.gguf's header (2026-11-29): the wide q8_0 set asks its q8_0 head as bf16 x f16, which Vulkan refuses.
+      headerDtypes: { q8_0: ['bf16:vector', 'f16', 'f32', 'q8_0'] },
     }],
   },
   // facts §4: three files from Zyphra's repo; bare synth; clip optional, never a transcript; 44.1 kHz; Apache-2.0.

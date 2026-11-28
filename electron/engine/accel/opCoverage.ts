@@ -6,6 +6,7 @@
  * The native query is a promise here, so the precompute is async; what the planner is handed is still a plain lookup.
  */
 import { RUNG_FALLBACK_DTYPES, WEIGHT_CAPABLE_DTYPES, splitArtifact, type ModelBase } from '../catalog';
+import { cardOverride } from '../catalog/ttsOverrides';
 import { readHeader } from '../ggufHeader';
 import { STAGE_OF_BACKEND, TIER_DEVICE, tierAvailable, type OpCoverageFor } from '../planner';
 import { benchLoad, benchSave } from './bench';
@@ -50,10 +51,12 @@ export function downloadedQuants(model: ModelBase): Set<string> {
  * The dtype set WEIGHT expands over (premise 7): the union of the header sets of every GGUF the rung loads (its
  * artifact and its extra .gguf files), intersected with the weight-capable types, when the rung is on disk (a dtype no
  * multi-row tensor in any of them holds tagged ":vector"), else the rung's deliberately wide fallback set. Sorted, so it
- * keys. An all-integer header leaves nothing to ask, so the fallback stands in.
+ * keys. An all-integer header leaves nothing to ask, so the fallback stands in. A card that records its rung's header
+ * set (ttsOverrides headerDtypes) uses that before download instead of the wide fallback.
  */
 export async function weightDtypes(model: ModelBase, computeType: string): Promise<string[]> {
-  const fallback = [...(RUNG_FALLBACK_DTYPES[computeType] ?? new Set(['f32']))].sort();
+  const known = cardOverride(model.id)?.headerDtypes?.[computeType];   // the file's own set, read when the card was made
+  const fallback = known ? [...known].sort() : [...(RUNG_FALLBACK_DTYPES[computeType] ?? new Set(['f32']))].sort();
   const p = artifactPath(model, computeType);
   if (!p) return fallback;
   // Every GGUF the rung loads: lfm3's mmproj (depth decoder, codec) and zonos3's codec run on the device too.
