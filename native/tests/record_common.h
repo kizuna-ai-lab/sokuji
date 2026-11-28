@@ -66,18 +66,25 @@ static int record_family(const std::string &stage, const std::string &family, co
                          const sk_device *dev, const std::string &out_path, int32_t flash_attn,
                          const std::string &supertonic_dir) {
     const std::string gguf = find_gguf(model);
-    std::vector<std::string> names, dtypes_v; std::set<std::string> dtypes;
+    /* `# dtypes-in-file`: every tensor dtype, a dtype only single-row tensors hold (norms, biases)
+     * tagged ":vector" — the set accel.weight_dtypes sends, so the sweeps ask what the app asks. */
+    std::vector<std::string> names, dtypes_v; std::set<std::string> dtypes, matrix;
     {
-        gguf_init_params ip = { /*no_alloc*/ true, /*ctx*/ nullptr };
+        ggml_context *meta = nullptr;
+        gguf_init_params ip = { /*no_alloc*/ true, /*ctx*/ &meta };
         gguf_context *g = gguf_init_from_file(gguf.c_str(), ip);
         if (!g) { std::fprintf(stderr, "record_family: cannot read %s\n", gguf.c_str()); return 0; }
         for (int64_t i = 0; i < gguf_get_n_tensors(g); ++i) {
             names.push_back(gguf_get_tensor_name(g, i));
-            dtypes.insert(ggml_type_name(gguf_get_tensor_type(g, i)));
+            const char *ty = ggml_type_name(gguf_get_tensor_type(g, i));
+            dtypes.insert(ty);
+            const ggml_tensor *t = ggml_get_tensor(meta, names.back().c_str());
+            if (t && (t->ne[1] > 1 || t->ne[2] > 1 || t->ne[3] > 1)) matrix.insert(ty);
         }
         gguf_free(g);
+        ggml_free(meta);
     }
-    dtypes_v.assign(dtypes.begin(), dtypes.end());
+    for (const auto &t : dtypes) dtypes_v.push_back(matrix.count(t) ? t : t + ":vector");
     std::vector<const char *> name_ptrs; for (auto &s : names) name_ptrs.push_back(s.c_str());
     std::vector<const char *> dtype_ptrs; for (auto &s : dtypes_v) dtype_ptrs.push_back(s.c_str());
 

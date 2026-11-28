@@ -2,7 +2,7 @@
 # engine: ggml=1.1.1;transcribe=0.5.1;llama=1.1.0;audiocpp=0.9.6;lane=cpu-vulkan
 # source: index-tts2_5-q8_0.gguf
 # recorded-on: vulkan
-# dtypes-in-file: bf16 f16 f32 i64 q8_0
+# dtypes-in-file: bf16:vector f16 f32 i64:vector q8_0
 op=NORM params=3727c5ac000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,-,-,-,-] ne0=[160,1,160] max0=[160,154,1,1] max1=[1,1,1,1] maxd=[160,154,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=98560
 op=MUL params=- dst=f32 src=[f32,f32,-,-,-] ne0=[160,160,160] max0=[160,154,1,1] max1=[160,1,1,1] maxd=[160,154,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=98560
 op=ADD params=- dst=f32 src=[f32,f32,-,-,-] ne0=[160,160,160] max0=[160,154,1,1] max1=[160,1,1,1] maxd=[160,154,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=98560

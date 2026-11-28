@@ -1,5 +1,8 @@
 add_executable(test_common test_common.cpp)
 target_link_libraries(test_common PRIVATE sokuji_native)
+# The speech families this build compiles: every one must ship exactly one op recording.
+string(REPLACE ";" "," SK_TEST_AUDIOCPP_MODELS "${AUDIOCPP_MODELS}")
+target_compile_definitions(test_common PRIVATE SK_TEST_AUDIOCPP_MODELS="${SK_TEST_AUDIOCPP_MODELS}")
 # ggml.h for ggml_blck_size()/GGML_TYPE_* (fix round 1: the op-coverage block-size check).
 target_link_libraries(test_common PRIVATE ggml)
 # The module dir is where ggml's backend .so/.dll/.dylib files were written. Second arg is

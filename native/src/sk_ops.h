@@ -96,3 +96,7 @@ std::string sk_op_spelling(const sk_op_desc &d, const char *weight_type_name);
 /* Insert or merge: an equal identity keeps one entry and takes the element-wise max of the
  * ne maxima and max_bytes. */
 void sk_ops_add(std::vector<sk_op_desc> &nodes, const sk_op_desc &d);
+/* One family's checkpoints (fireredtts3 Base and Instruct) build different graphs, and one
+ * recording ships per family: `into` becomes the union. Nodes merge as sk_ops_add does, the
+ * dtypes are the sorted union, and `from`'s source joins the sources (" + ") unless named. */
+void sk_ops_merge(sk_op_recording &into, const sk_op_recording &from);

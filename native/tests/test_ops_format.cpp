@@ -145,5 +145,31 @@ int main() {
     std::string bad_params_line = "op=MUL_MAT params=" + std::string(128, 'z') + " dst=f32 src=[f32,-,-,-,-]\n";
     assert(!sk_ops_parse(bad_params_line, back, err) && !err.empty());
     assert(!sk_ops_parse("op=MUL_MAT maxbytes=abc dst=f32 src=[f32,-,-,-,-]\n", back, err) && !err.empty());
+
+    /* One family, two checkpoints (fireredtts3 Base and Instruct): the shipped recording is the
+     * union of both. A node both use stays one entry with the larger maxima; a node only one
+     * uses is kept; dtypes are the union, sorted; the sources are both named. */
+    {
+        sk_op_recording a = r, b = r;
+        a.nodes = {d}; a.source_file = "fireredtts3-base-q8_0.gguf"; a.dtypes_in_file = {"f32", "q8_0"};
+        sk_op_desc wider = d; wider.max_ne_src1 = {1024, 99, 1, 1}; wider.max_bytes = 9999999;
+        b.nodes = {wider, u}; b.source_file = "fireredtts3-instruct-q8_0.gguf"; b.dtypes_in_file = {"f16", "f32"};
+        sk_ops_merge(a, b);
+        assert(a.nodes.size() == 2);
+        assert(a.nodes[0].max_ne_src1[1] == 99 && a.nodes[0].max_bytes == 9999999);
+        assert(a.nodes[1].op == GGML_OP_UNARY);
+        assert((a.dtypes_in_file == std::vector<std::string>{"f16", "f32", "q8_0"}));
+        assert(a.source_file == "fireredtts3-base-q8_0.gguf + fireredtts3-instruct-q8_0.gguf");
+        sk_ops_merge(a, b);                                   // merging the same checkpoint again changes nothing
+        assert(a.nodes.size() == 2 && a.source_file == "fireredtts3-base-q8_0.gguf + fireredtts3-instruct-q8_0.gguf");
+        assert((a.dtypes_in_file == std::vector<std::string>{"f16", "f32", "q8_0"}));
+        // A dtype one checkpoint holds only in vectors and the other in a matrix is a matrix dtype.
+        sk_op_recording v = r, m = r;
+        v.dtypes_in_file = {"f16", "bf16:vector", "i64:vector"}; m.dtypes_in_file = {"bf16", "f16"};
+        sk_ops_merge(v, m);
+        assert((v.dtypes_in_file == std::vector<std::string>{"bf16", "f16", "i64:vector"}));
+        sk_ops_merge(m, v);
+        assert((m.dtypes_in_file == std::vector<std::string>{"bf16", "f16", "i64:vector"}));
+    }
     return 0;
 }

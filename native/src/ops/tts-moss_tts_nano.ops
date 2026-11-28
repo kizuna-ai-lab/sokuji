@@ -2,7 +2,7 @@
 # engine: ggml=1.1.1;transcribe=0.5.1;llama=1.1.0;audiocpp=0.9.6;lane=cpu-vulkan
 # source: moss-tts-nano-100m-q8_0.gguf
 # recorded-on: vulkan
-# dtypes-in-file: bf16 f16 f32 q8_0
+# dtypes-in-file: bf16:vector f16 f32 q8_0
 op=GET_ROWS params=- dst=f32 src=[WEIGHT,i32,-,-,-] ne0=[768,92,768] max0=[768,16384,1,1] max1=[92,1,1,1] maxd=[768,92,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=13369344
 op=MUL params=- dst=f32 src=[f32,f32,-,-,-] ne0=[768,768,768] max0=[768,92,1,1] max1=[768,92,1,1] maxd=[768,92,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=282624
 op=ADD params=- dst=f32 src=[f32,f32,-,-,-] ne0=[768,768,768] max0=[768,92,1,1] max1=[768,92,1,1] maxd=[768,92,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=282624

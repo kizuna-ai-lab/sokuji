@@ -48,15 +48,18 @@ export function downloadedQuants(model: ModelBase): Set<string> {
 
 /**
  * The dtype set WEIGHT expands over (premise 7): the file's header set intersected with the weight-capable types when
- * the rung is on disk, else the rung's deliberately wide fallback set. Sorted, so it keys. An all-integer header leaves
- * nothing to ask, so the fallback stands in.
+ * the rung is on disk (a dtype no multi-row tensor holds tagged ":vector"), else the rung's deliberately wide fallback
+ * set. Sorted, so it keys. An all-integer header leaves nothing to ask, so the fallback stands in.
  */
 export async function weightDtypes(model: ModelBase, computeType: string): Promise<string[]> {
   const fallback = [...(RUNG_FALLBACK_DTYPES[computeType] ?? new Set(['f32']))].sort();
   const p = artifactPath(model, computeType);
   if (p) {
     try {
-      const header = [...(await readHeader(p)).tensorDtypes].filter((t) => WEIGHT_CAPABLE_DTYPES.has(t));
+      // A dtype only vectors hold (norms, biases) is tagged ":vector": the native query asks it of a single-row weight
+      // only, never of a matrix — the same tags the op recordings' `# dtypes-in-file` line carries.
+      const h = await readHeader(p);
+      const header = [...h.tensorDtypes].filter((t) => WEIGHT_CAPABLE_DTYPES.has(t)).map((t) => (h.matrixDtypes.has(t) ? t : `${t}:vector`));
       if (header.length > 0) return header.sort();
     } catch {
       // unreadable: the fallback

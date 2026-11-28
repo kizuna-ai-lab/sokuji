@@ -723,12 +723,13 @@ function knownGpuMachine(kind = 'vulkan'): Machine {
 }
 
 /** A GGUF header with these ggml type ids (no data), written to `dir`. */
-function writeGguf(dir: string, typeIds: number[]): string {
+/** One tensor per type id, 4x4 unless `dims` gives it a shape (a 1-element array: a vector). */
+function writeGguf(dir: string, typeIds: number[], dims: Record<number, number[]> = {}): string {
   const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
   const u64 = (n: number) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
   const str = (x: string) => Buffer.concat([u64(Buffer.byteLength(x)), Buffer.from(x)]);
   const parts = [Buffer.from('GGUF'), u32(3), u64(typeIds.length), u64(1), str('general.architecture'), u32(8), str('voxcpm2')];
-  typeIds.forEach((ty, i) => parts.push(str(`t${i}`), u32(1), u64(4), u32(ty), u64(0)));
+  typeIds.forEach((ty, i) => { const d = dims[i] ?? [4, 4]; parts.push(str(`t${i}`), u32(d.length), ...d.map(u64), u32(ty), u64(0)); });
   const p = path.join(dir, 'x.gguf');
   fs.writeFileSync(p, Buffer.concat(parts));
   return p;
@@ -992,6 +993,13 @@ describe('tiers, weights and dtypes', () => {
     const p = writeGguf(benchDir, [8, 30, 0]);                 // q8_0, bf16, f32
     seams.cachedFilePath = () => p;
     expect(await weightDtypes(card, 'q8_0')).toEqual(['bf16', 'f32', 'q8_0']);
+  });
+
+  it('weightDtypes tags a dtype only vectors hold, the set the op recordings carry', async () => {
+    const card = ttsModel('voxcpm2')!;
+    const p = writeGguf(fs.mkdtempSync(path.join(benchDir, 'v-')), [8, 30, 0, 27], { 1: [896], 3: [12] });   // q8_0, bf16 norm, f32, i64 table
+    seams.cachedFilePath = () => p;
+    expect(await weightDtypes(card, 'q8_0')).toEqual(['bf16:vector', 'f32', 'q8_0']);
   });
 
   it('weightDtypes never yields an integer type', async () => {

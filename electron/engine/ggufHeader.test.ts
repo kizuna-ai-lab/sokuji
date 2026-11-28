@@ -19,12 +19,12 @@ const u64 = (n: number | bigint) => { const b = Buffer.alloc(8); b.writeBigUInt6
 const str = (x: string) => { const b = Buffer.from(x, 'utf8'); return Buffer.concat([u64(b.length), b]); };
 
 /** The synthetic GGUF of the Python test: header and tensor infos, no data. `tensors`: (name, ggml type id). */
-function writeGguf(file: string, arch: string, tensors: Array<[string, number]>, version = 3): string {
+function writeGguf(file: string, arch: string, tensors: Array<[string, number] | [string, number, number[]]>, version = 3): string {
   const parts: Buffer[] = [Buffer.from('GGUF'), u32(version), u64(tensors.length), u64(2)];
   parts.push(str('general.architecture'), u32(8), str(arch));
   // An array of strings: must be skipped.
   parts.push(str('tokenizer.ggml.tokens'), u32(9), u32(8), u64(2), str('a'), str('b'));
-  for (const [name, ty] of tensors) parts.push(str(name), u32(2), u64(4), u64(4), u32(ty), u64(0));
+  for (const [name, ty, dims = [4, 4]] of tensors) parts.push(str(name), u32(dims.length), ...dims.map((d) => u64(d)), u32(ty), u64(0));
   const p = path.join(dir, file);
   fs.writeFileSync(p, Buffer.concat(parts));
   return p;
@@ -38,6 +38,17 @@ describe('readHeader', () => {
     expect(h.architecture).toBe('qwen3');
     expect(h.tensorCount).toBe(4);
     expect(h.tensorDtypes).toEqual(new Set(['q8_0', 'q4_K', 'f32', 'bf16']));
+  });
+
+  it('names the dtypes some multi-row tensor holds: a vector or a single row is not a matrix', async () => {
+    const h = await readHeader(writeGguf('rows.gguf', 'cosyvoice3', [
+      ['llm_decoder.weight', 8, [896, 6761]],          // q8_0 matrix
+      ['layers.0.norm.weight', 30, [896]],             // bf16 vector
+      ['stop.weight', 1, [896, 1]],                    // f16 single row, stored 2-D
+      ['experts', 12, [64, 1, 8]],                     // q4_K: one row per expert, eight experts
+    ]));
+    expect(h.tensorDtypes).toEqual(new Set(['q8_0', 'bf16', 'f16', 'q4_K']));
+    expect(h.matrixDtypes).toEqual(new Set(['q8_0', 'q4_K']));
   });
 
   it('rejects a file that is not GGUF', async () => {

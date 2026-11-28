@@ -154,6 +154,10 @@ typedef struct sk_op_coverage {
  * (f32/f16/bf16) nor a quantized type is skipped the same way: a WEIGHT node is the src0 of a
  * MUL_MAT/MUL_MAT_ID/GET_ROWS, and the integer types a GGUF header lists (i32/i64) are index
  * tables, never rung weights — so a caller may pass a raw header dtype set straight through.
+ * A name suffixed ":vector" ("bf16:vector") is a dtype the file holds only in single-row
+ * tensors (norms, biases): it is asked only for a WEIGHT node whose recorded src0 has a single
+ * row, never for a matrix (a plain name for the same dtype wins). Any other suffix is an unknown
+ * dtype name.
  * A node the recording tagged `host=1` ran on a host backend — audio.cpp builds a different
  * graph there and never sends those nodes to a device — so it is asked only when `index` names
  * a CPU device, and skipped otherwise. Unknown (stage, family) →

@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 
@@ -209,6 +210,27 @@ void sk_ops_add(std::vector<sk_op_desc> &nodes, const sk_op_desc &d) {
         return;
     }
     nodes.push_back(d);
+}
+
+void sk_ops_merge(sk_op_recording &into, const sk_op_recording &from) {
+    for (const auto &d : from.nodes) sk_ops_add(into.nodes, d);
+    // "bf16:vector" (held only by single-row tensors) yields to a plain "bf16" from either side.
+    std::set<std::string> plain, vec;
+    auto sort_in = [&](const std::vector<std::string> &list) {
+        for (const auto &t : list) {
+            const auto colon = t.find(':');
+            (colon == std::string::npos ? plain : vec).insert(t.substr(0, colon));
+        }
+    };
+    sort_in(into.dtypes_in_file); sort_in(from.dtypes_in_file);
+    std::set<std::string> dt(plain.begin(), plain.end());
+    for (const auto &t : vec) if (!plain.count(t)) dt.insert(t + ":vector");
+    into.dtypes_in_file.assign(dt.begin(), dt.end());
+    std::set<std::string> named;
+    std::istringstream ss(into.source_file);
+    for (std::string tok; ss >> tok;) if (tok != "+") named.insert(tok);
+    if (!from.source_file.empty() && !named.count(from.source_file))
+        into.source_file = into.source_file.empty() ? from.source_file : into.source_file + " + " + from.source_file;
 }
 
 std::string sk_ops_format(const sk_op_recording &r) {
