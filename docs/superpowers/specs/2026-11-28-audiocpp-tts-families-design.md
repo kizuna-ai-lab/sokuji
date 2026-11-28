@@ -10,8 +10,10 @@
 Local Native speaks through audio.cpp. audio.cpp v0.9.6 (the version native 1.4.0 pins) has 63 model
 families that can synthesize speech; Sokuji supports 9 of them, as 14 model cards. This design adds the
 other 54 families and every distinct model inside them — about 100 models — in five batches. Each model is
-one card in Local models and storage. The quant a card downloads by default, and which quants it offers at
-all, come only from audio.cpp's own data. Cards show no accuracy grade or speed meter.
+one card in Local models and storage. Every speech card — the 14 existing ones too — gets the same
+accuracy grades and speed meter the transcription cards show, from our own measurements made the way
+Handy measures transcription models, and graded by Handy's own code. The quants a card offers come from
+audio.cpp's data; which one it recommends comes from the measurements.
 
 ## 2. Why
 
@@ -26,7 +28,8 @@ named voices) are direct product value.
 |---|---|
 | Support every audio.cpp TTS family and every model in each family | msg 09a9a512 (2026-11-28) |
 | One model, one card; the list stays filtered by the target language (option A1) | card 60db707b |
-| Quant choice uses only audio.cpp's own usability data; no accuracy grades shown (option B1) | card 60db707b |
+| ~~Quant choice uses only audio.cpp's own usability data; no accuracy grades shown (option B1)~~ | card 60db707b, superseded |
+| Measure speech models ourselves and show Handy-style accuracy grades and speed scores (option B2) | msg 4e20ed2c (2026-11-28) |
 | Native 1.4.0 waits for batch 1 and ships with it | card f2fe0f42 |
 | Batches as on the plan page https://artifacts.kizuna.ai/a/HPsxvDgV2sW7 | msg f2d66bf5 + 09a9a512 |
 | Voice design by text / style instructions: not now; the models ship with cloning or default voices, the feature comes later on its own | card 40f56c46 |
@@ -37,23 +40,27 @@ named voices) are direct product value.
 ## 4. Goals, non-goals, anti-goals
 
 **Goals**
+- Every speech card shows, per language, an accuracy grade and a speed meter that mean what they mean on a
+  transcription card, measured by one published method (§8).
 - Every audio.cpp v0.9.6 family whose GGUF weights are downloadable gets cards for all of its distinct
   models, each able to speak on CPU, and on Vulkan and Metal where it has earned a GPU tier (§10.4).
-- Each card downloads a quant audio.cpp says works, and never offers one audio.cpp says does not.
+- Each card never offers a quant audio.cpp says does not work, and recommends the smallest one that
+  measures as accurate as its 16-bit weights.
 - Cloning, named voices and licence consent work through the mechanisms the 9 current families already use.
 
 **Non-goals**
-- Accuracy grades, speed meters or a quality ranking for speech models (owner chose B1).
+- Measuring how natural a voice sounds (no objective measure we trust); the accuracy grade measures whether
+  the words come out right.
 - Voice design from a text description and style/emotion instructions (`fireredtts3-instruct`,
   `ming3_tts`'s design task, `maya1`): those cards ship with cloning or their default voice now; passing an
   instruction through `sk_tts_*` and a settings UI for it is a later, separate feature (owner, card 40f56c46).
   A model whose only way to speak is a voice description (`maya1`) keeps a fixed default description until
   then *(Alan's call)*.
-- Measuring clone similarity or naturalness.
+- Measuring how close a cloned voice is to its reference.
 - The non-speech modes of audio LLMs (`lfm2_audio`, `lfm3_audio`, `ming3_audio`, `firered_audio`: chat,
   transcription) and of audio editors (`auk`, `minimax_h3`: editing, music). Only their text-to-speech mode.
 - Converting or re-hosting weights ourselves (see §6, "Not added").
-- Changing the 14 existing cards, except where a shared helper they use is generalised (§10.1).
+- Changing the 14 existing cards beyond adding their measurements, and the recommendation those bring (§8).
 
 **Anti-goals** (would make this a failure even if every card appears)
 - A card that downloads gigabytes and then cannot speak on the machine that offered it.
@@ -111,32 +118,64 @@ Where the spec or docs say only "multilingual", "auto" or "80+ languages", the c
 its docs or HF card enumerate; with no enumeration, only the languages our loopback verified (§11).
 *(Alan's call:)* no new card uses `['multi']`, so no new card appears for every target language.
 
-## 7. Quants on a card (B1)
+## 7. Quants on a card
 
 - **Offered:** every GGUF precision of the model that has a package in the spec, minus any precision
   `docs/gguf.md` marks `No (…)` for that family (today: `supertonic` q8_0, `vevo2` q8_0, and others the
   table lists).
-- **Default:** the precision of the package the spec recommends (`ui.recommended_package`, else the package
-  with `default: true`). If `docs/gguf.md` marks that precision `No`, the next offered precision upward in
-  size. For a family that has no row in `docs/gguf.md` (32 of the 63), the spec's recommendation stands.
-- **Shown:** a multi-quant card offers the picker, as today. Today a speech card's rungs are all reported
-  `supported` (`handlers.ts`, `isLlama ? true : …`, and `isGgufLlm` counts `native_tts`), and its
-  recommended rung is `llamacppVariantRow`'s pick: the largest that fits the GPU budget.
-- **New cards:** the recommended rung on the wire is the default above, whatever the machine. No new fit
-  check is added; whether a card can run at all stays with the tier gate (§10.4), which is what hides a
-  model too large for a machine. *(Alan's call: B1 says audio.cpp's data decides the quant; "largest that
-  fits" would pick bf16/f32 over audio.cpp's recommended q8_0 on every big GPU.)*
-- **The 14 existing cards keep today's pick**, per the §4 non-goal: their bf16/q8_0 behaviour was validated
-  per family in 2026-09. The new rule is a per-card policy (e.g. a catalog field saying "recommend the
-  default"), not a global change to `llamacppVariantRow`.
-- No grade or speed meter is added to speech cards. The measured speed a card shows after a session stays.
+- **Recommended:** the smallest offered precision whose measured grade (§8) is no worse than the 16-bit
+  precision's (or the largest offered one's, when there is no 16-bit package) in every language the card
+  lists. Until a card is measured, audio.cpp's own recommendation (`ui.recommended_package`, else the
+  package with `default: true`) stands in.
+- **On the wire:** the recommended rung is that pick, whatever the machine. Today a speech card's rungs are
+  all reported `supported` (`handlers.ts`, `isLlama ? true : …`, and `isGgufLlm` counts `native_tts`) and its
+  recommended rung is `llamacppVariantRow`'s "largest that fits the GPU". Speech cards stop using that pick,
+  the same way the renderer already replaces the ASR pick with Handy's measured quant (`variantData` in
+  `NativeModelManagementSection.tsx`). No new fit check: whether a card can run at all stays with the tier
+  gate (§10.4).
+- The grade and speed a card shows are those of its recommended precision, as on transcription cards.
 
-## 8. Order and recommendation
+## 8. Measurement, grades and recommendation
 
-The first card for a target language is the "Recommended" one (`nativeTtsCards`). *(Alan's call, for the
-owner to correct:)* the 14 existing cards keep their order values and so keep every current recommendation.
-New cards come after them, ordered by batch (1 → 5) and, within a batch, by the default package's size,
-smallest first. Nothing new becomes recommended by being added.
+**Method: Handy's, applied to speech.** Handy grades transcription models on FLEURS (test split) and times
+them on one reference machine, accelerated and on CPU (`@handy-computer/models`: `catalog.data.benchmarks`,
+`methodology`). Speech cards get the same:
+
+- **Accuracy, per language:** synthesize a fixed sample of FLEURS test-split sentences of that language (the
+  same sample for every model), transcribe the audio back with the recognizer Handy grades best for that
+  language among the ones we ship, and score the transcript against the sentence with the normalisation and
+  error measure transcribe.cpp's benchmark uses (WER, or CER for languages written without spaces). That
+  error rate is the language's "error". It includes the recognizer's own error, which is the same for every
+  speech model in that language. Cloning cards are measured with their default voice, or with one fixed
+  reference clip when they have none.
+- **Speed:** synthesize a fixed passage of about 30 seconds of speech (English, or the card's first
+  language), warm, with the recommended precision, on the reference machine (§15), on its GPU and on its
+  CPU. "Performance" is seconds of speech per second of compute, as Handy's is seconds of audio per second.
+- Every offered precision is graded for accuracy (§7's pick needs it); speed is measured for the
+  recommended one.
+
+**Grades and roles: Handy's code, not a copy of it.** The results are written in Handy's catalog data
+format (schema 2: `models`, `results[id].accuracy[lang].error`, `results[id].performance.{accelerated,cpu}`)
+into a checked-in file, and the renderer loads it with `createCatalog` from `@handy-computer/models`. The
+letter grades (A–F with +/−), the 5-step speed meter (30 s within 1.5 / 3 / 5 / 10 / 20 s) and the
+"Recommended" / "Faster" picks (`recommend(languages)`) then come from the same code that grades the
+transcription cards. *(Alan's call: reusing the package's code keeps grades meaning the same thing in both
+lists, and a package update moves both together.)*
+
+**Order and recommendation.** The speech list for a target language is ordered like the recognition list:
+"Recommended" first, then "Faster", then the rest by grade. This applies to the 14 existing cards too, so a
+measured new model can become the recommendation. *(Alan's call: the owner asked for Handy-style ratings; a
+rating that never changes the order would be decoration.)* Cards not yet measured sort after measured ones,
+in batch order.
+
+**Where it runs.** A harness next to the parity tests (`native/tests/bench/`, Python over the
+`sokuji_native` binding, which is a test harness only) runs unattended per batch and writes the data file;
+its summary is what gets read and reported. Accuracy runs on GB10 (Vulkan): grades do not depend on the
+machine beyond rounding. Speed runs on the reference machine. The 14 existing cards are measured in batch 1.
+
+**Cost** (owner asked, msg 35558e17): the harness and the UI are about 1–2 days of Alan's work. Running it is
+mostly machine time: about 750 model × precision × language runs at about a minute each on GB10 (12–15 hours),
+plus the speed runs on the reference machine.
 
 ## 9. Licences
 
@@ -238,6 +277,8 @@ For every new card:
    generator's override table lists it with the reason); a card that cannot speak any of its languages on
    CPU is not added. Each batch's report to the owner lists every dropped language and card.
 4. Metal: Sophie runs the same loopback on her M4 for every family that claims `gpu-metal`.
+4a. Measurement (§8): the batch's cards, every offered precision, in each of their languages; the data file
+    is regenerated and its diff reviewed like code.
 5. Parity against the official audio.cpp CLI (`native/tests/parity`) only for families whose path goes
    through a new compat port — that is where our build can differ from upstream. *(Alan's call: parity for
    all ~100 models would cost days of machine time and catches nothing the loopback does not for families
@@ -268,9 +309,9 @@ one card per model with its language/dialect packages merged and the right one d
 target language: shorter list, but the card, selection and download logic all change.
 
 **Choosing quants and rating models.** B1, audio.cpp's own recommendation and usability table, no grades
-(chosen). B2, measure every model × quant × language ourselves (loopback error rate → A–F grade, synthesis
-speed → speed meter): consistent with the ASR cards, but it measures intelligibility, not naturalness, and
-costs machine time per batch.
+(chosen first, card 60db707b). B2, measure every model × quant × language ourselves (loopback error rate →
+A–F grade, synthesis speed → speed meter), consistent with the ASR cards; it measures intelligibility, not
+naturalness, and costs machine time per batch (chosen after the cost estimate, msg 4e20ed2c).
 
 **Writing the rows.** Hand-written rows (as the 14 today) vs generated from the pinned specs with a
 hand-override table (chosen, §10.1).
@@ -284,5 +325,10 @@ hand-override table (chosen, §10.1).
 
 ## 15. Open questions for the owner
 
-None open. Every question from the builder check was answered by the owner (cards 40f56c46, 4248eebf) or
-is settled above as one of Alan's calls, marked *(Alan's call)*.
+1. **The speed reference machine** (§8). Handy times transcription models on a Ryzen 4750U laptop (its
+   Vulkan iGPU and its CPU), a modest machine, so its speed meter is honest for ordinary users. GB10 is far
+   faster and would put most speech models at the top of the meter. Which machine should time the speech
+   models?
+
+Everything else from the builder check was answered by the owner (cards 40f56c46, 4248eebf) or is settled
+above as one of Alan's calls, marked *(Alan's call)*.
