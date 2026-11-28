@@ -26,6 +26,12 @@ $PY native/tests/bench/tts_bench.py speed --cards all --machine <reference machi
 $PY -m pytest native/tests/bench -q                            # the harness's own tests; no model needed
 ```
 
+Speed on another machine (the reference machine need not have Node or a native build tree): check out the branch,
+unpack CI's `sokuji-native-archive-<sku>` and point `SOKUJI_NATIVE_DIR` at it, write the card list here with
+`npx tsx scripts/tts-catalog/dump-cards.ts > cards.json` and point `SK_BENCH_CARDS` at the copy, and put
+transcribe.cpp's `samples/jfk.wav` (the clip cloning families speak with) at
+`native/build/<any>/_deps/transcribe-src/samples/jfk.wav`.
+
 Each (card, precision, language) cell runs in its own process, so an abort loses only that cell. Results are saved
 after every cell, and a restarted run measures only the cells not yet scored at the same `--n` on the same `--device`, so a killed run
 resumes where it stopped. Runs take hours: start them as background jobs that outlive the shell (`raft proc start`). Model files and

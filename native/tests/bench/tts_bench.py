@@ -50,6 +50,10 @@ def parse_cell_output(returncode: int, stdout: str, stderr: str) -> dict:
 # ---------------------------------------------------------------------------------------------------------- catalog / files
 
 def cards() -> list:
+    """Every speech card (scripts/tts-catalog/dump-cards.ts), or the list SK_BENCH_CARDS names (written by that script
+    on another machine, for one without Node)."""
+    if os.environ.get('SK_BENCH_CARDS'):
+        return json.loads(pathlib.Path(os.environ['SK_BENCH_CARDS']).read_text())
     out = subprocess.run(['npx', 'tsx', 'scripts/tts-catalog/dump-cards.ts'], cwd=REPO, check=True, capture_output=True, text=True)
     return json.loads(out.stdout)
 

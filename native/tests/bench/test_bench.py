@@ -118,3 +118,12 @@ def test_a_restarted_run_resumes_where_it_stopped():
     assert tts_bench.pending_langs(entry, ['en', 'de'], 20, 'vulkan') == ['en']
     assert tts_bench.pending_langs(entry, ['en'], 5, 'cpu') == ['en']
     assert tts_bench.pending_langs({'accuracy': {}}, ['en'], 5, 'cpu') == ['en']
+
+
+def test_a_machine_without_node_reads_a_dumped_card_list(tmp_path, monkeypatch):
+    """The speed machine has no Node: SK_BENCH_CARDS names a JSON list dump-cards.ts wrote on another machine."""
+    dump = tmp_path / 'cards.json'
+    dump.write_text(json.dumps([{'id': 'a'}, {'id': 'b'}]))
+    monkeypatch.setenv('SK_BENCH_CARDS', str(dump))
+    monkeypatch.setattr(tts_bench.subprocess, 'run', lambda *a, **k: (_ for _ in ()).throw(AssertionError('ran npx')))
+    assert [c['id'] for c in tts_bench.cards()] == ['a', 'b']
