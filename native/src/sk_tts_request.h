@@ -8,6 +8,7 @@
 // behave differently (m5_tts VoiceClone/CustomVoice, fireredtts3 Base/Instruct), so each checkpoint has its
 // own name here and `engine_family` is the audio.cpp registry name both load as.
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <string>
 #include <string_view>
@@ -67,5 +68,19 @@ std::string prepare_text(const FamilyInfo &f, std::string_view text);
 // Families whose built-in voices are names in the prompt or the request, not files next to the GGUF
 // (supertonic's and pocket_tts's are discovered at load and are not listed here). Default voice first.
 std::vector<std::string> static_presets(const FamilyInfo &f);
+
+// What sk_tts_load adds to the session, found next to the GGUF it was given: miotts's MioCodec (audio.cpp's own
+// fallback looks beside the materialised snapshot in $TMPDIR, which never has it; batch2-facts A§4.9).
+struct SessionPlan {
+    std::map<std::string, std::string> options;   // session options
+    std::string                        error;     // non-empty: refuse with SK_ERR_INVALID_ARGUMENT
+};
+SessionPlan plan_session(const FamilyInfo &f, const std::filesystem::path &model_file);
+
+// Kokoro phonemizes through eSpeak-ng and has no option for its data: it reads AUDIOCPP_ESPEAK_DATA on every call
+// (g2p_multilingual.cpp:88-100). ensure_espeak_data sets it to <lib_dir>/espeak-ng-data unless the user already set
+// it; "" on success, else what is missing.
+bool needs_espeak(const FamilyInfo &f);
+std::string ensure_espeak_data(const std::filesystem::path &lib_dir);
 
 }  // namespace sk::tts

@@ -4,6 +4,9 @@
 #include "sk_tts_request.h"
 
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -268,6 +271,62 @@ static void lfm2() {
     EXPECT(static_presets(ja).empty(), "lfm2 ja has no presets");
 }
 
+// Load-time companions (plan Task 2): MioCodec beside the MioTTS GGUF, and Kokoro's eSpeak data beside the library.
+namespace fs = std::filesystem;
+static fs::path scratch(const char *name) {
+    const fs::path d = fs::temp_directory_path() / (std::string("sk_tts_request_") + name);
+    std::error_code ec;
+    fs::remove_all(d, ec);
+    fs::create_directories(d);
+    return d;
+}
+static void touch(const fs::path &p) { fs::create_directories(p.parent_path()); std::ofstream(p) << "x"; }
+static void set_env(const char *k, const char *v) {
+#if defined(_WIN32)
+    _putenv_s(k, v ? v : "");
+#else
+    if (v) setenv(k, v, 1); else unsetenv(k);
+#endif
+}
+
+static void load_companions() {
+    const FamilyInfo &mio = fam("miotts");
+    fs::path root = scratch("mio_sibling");
+    touch(root / "MioTTS-1.7B-GGUF" / "m.gguf");
+    touch(root / "MioCodec-25Hz-44.1kHz-v2-GGUF" / "miocodec-25hz-44khz-v2-q8_0.gguf");
+    SessionPlan s = plan_session(mio, root / "MioTTS-1.7B-GGUF" / "m.gguf");
+    EXPECT(s.error.empty() && fs::path(s.options["miotts.codec_model_path"]) ==
+           root / "MioCodec-25Hz-44.1kHz-v2-GGUF" / "miocodec-25hz-44khz-v2-q8_0.gguf", "miotts codec in the sibling folder");
+    touch(root / "MioTTS-1.7B-GGUF" / "miocodec-25hz-44khz-v2-f16.gguf");
+    touch(root / "MioTTS-1.7B-GGUF" / "miocodec-25hz-44khz-v2-q8_0.gguf");
+    s = plan_session(mio, root / "MioTTS-1.7B-GGUF" / "m.gguf");
+    EXPECT(fs::path(s.options["miotts.codec_model_path"]) == root / "MioTTS-1.7B-GGUF" / "miocodec-25hz-44khz-v2-q8_0.gguf",
+           "miotts codec beside the model wins, q8_0 preferred");
+    root = scratch("mio_none");
+    touch(root / "MioTTS-1.7B-GGUF" / "m.gguf");
+    s = plan_session(mio, root / "MioTTS-1.7B-GGUF" / "m.gguf");
+    EXPECT(s.error.find("MioCodec") != std::string::npos && s.options.empty(), "miotts without its codec is refused (Review Focus 4)");
+    EXPECT(plan_session(fam("kokoro_tts"), root / "x.gguf").options.empty() && plan_session(fam("kokoro_tts"), root / "x.gguf").error.empty(), "kokoro session plan is empty");
+    EXPECT(needs_espeak(fam("kokoro_tts")) && !needs_espeak(mio), "only kokoro needs eSpeak");
+
+    const char *saved = std::getenv("AUDIOCPP_ESPEAK_DATA");
+    const std::string keep = saved ? saved : "";
+    set_env("AUDIOCPP_ESPEAK_DATA", nullptr);
+    const fs::path lib = scratch("espeak_lib");
+    touch(lib / "espeak-ng-data" / "phontab");
+    EXPECT(ensure_espeak_data(lib).empty(), "espeak data beside the library is accepted");
+    const char *now = std::getenv("AUDIOCPP_ESPEAK_DATA");
+    EXPECT(now && fs::path(now) == lib / "espeak-ng-data", "espeak data variable points at it");
+    set_env("AUDIOCPP_ESPEAK_DATA", nullptr);
+    const fs::path empty = scratch("espeak_none");
+    const std::string err = ensure_espeak_data(empty);
+    EXPECT(err.find("espeak-ng-data") != std::string::npos && err.find("phontab") != std::string::npos, "missing espeak data is named (Review Focus 3)");
+    set_env("AUDIOCPP_ESPEAK_DATA", "/elsewhere/espeak-ng-data");
+    EXPECT(ensure_espeak_data(lib).empty() && std::string(std::getenv("AUDIOCPP_ESPEAK_DATA")) == "/elsewhere/espeak-ng-data",
+           "a user's own espeak data setting is left alone (Review Focus 3)");
+    set_env("AUDIOCPP_ESPEAK_DATA", saved ? keep.c_str() : nullptr);
+}
+
 // Every language each batch-1 card lists plans without an error (Review Focus 1).
 // Supertonic's text front end (audio.cpp supertonic/tokenizer_text.cpp) maps the curly quotes but not the low or
 // angle ones, and throws on any codepoint it lacks: German, Czech or Polish text quoted „so“ failed outright.
@@ -330,6 +389,7 @@ int main() {
     voxmel();
     plapre();
     lfm2();
+    load_companions();
     every_card_language_maps();
     supertonic_quotes();
     if (failures) { std::printf("test_tts_request: %d failure(s)\n", failures); return 1; }

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 
 namespace sk::tts {
@@ -168,6 +169,48 @@ std::vector<std::string> static_presets(const FamilyInfo &f) {
         return out;
     }
     return {};
+}
+
+SessionPlan plan_session(const FamilyInfo &f, const std::filesystem::path &model_file) {
+    SessionPlan s;
+    if (!is(f, "miotts")) return s;
+    namespace fs = std::filesystem;
+    const fs::path dir = model_file.parent_path();
+    for (const fs::path &where : {dir, dir.parent_path() / "MioCodec-25Hz-44.1kHz-v2-GGUF"}) {
+        std::vector<fs::path> found;
+        std::error_code ec;
+        for (fs::directory_iterator it(where, ec), end; !ec && it != end; it.increment(ec)) {
+            const std::string name = it->path().filename().string();
+            if (it->is_regular_file(ec) && name.rfind("miocodec-", 0) == 0 && it->path().extension() == ".gguf")
+                found.push_back(it->path());
+        }
+        if (found.empty()) continue;
+        std::sort(found.begin(), found.end());
+        fs::path pick = found.front();
+        for (const fs::path &p : found)
+            if (p.filename().string().size() >= 10 && p.filename().string().rfind("-q8_0.gguf") == p.filename().string().size() - 10) pick = p;
+        s.options["miotts.codec_model_path"] = pick.string();
+        return s;
+    }
+    s.error = "miotts needs its MioCodec GGUF (miocodec-*.gguf) next to the model or in ../MioCodec-25Hz-44.1kHz-v2-GGUF";
+    return s;
+}
+
+bool needs_espeak(const FamilyInfo &f) { return is(f, "kokoro_tts"); }
+
+std::string ensure_espeak_data(const std::filesystem::path &lib_dir) {
+    const char *set = std::getenv("AUDIOCPP_ESPEAK_DATA");
+    if (set && *set) return "";   // the user's own choice stands
+    const std::filesystem::path data = lib_dir / "espeak-ng-data";
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(data / "phontab", ec))
+        return "kokoro_tts needs eSpeak-ng data: " + (data / "phontab").string() + " is missing";
+#if defined(_WIN32)
+    _putenv_s("AUDIOCPP_ESPEAK_DATA", data.string().c_str());   // the CRT's getenv, which audio.cpp calls, sees it
+#else
+    setenv("AUDIOCPP_ESPEAK_DATA", data.string().c_str(), 1);
+#endif
+    return "";
 }
 
 std::string prepare_text(const FamilyInfo &f, std::string_view text) {

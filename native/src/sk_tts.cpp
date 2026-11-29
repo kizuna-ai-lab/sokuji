@@ -234,6 +234,15 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
         }
     }   // registry/model construction can take seconds; never hold the library lock for it
 
+    // Companions the family needs beside the GGUF (miotts's MioCodec) and Kokoro's eSpeak data beside this library:
+    // refused as the caller's error before any weights load (sk_tts_request.h).
+    if (sk::tts::needs_espeak(*info)) {
+        const std::string missing = sk::tts::ensure_espeak_data(std::filesystem::u8path(sk::own_directory()));
+        if (!missing.empty()) { sk::set_error("sk_tts_load: " + missing); return SK_ERR_INVALID_ARGUMENT; }
+    }
+    const sk::tts::SessionPlan session_plan = sk::tts::plan_session(*info, std::filesystem::u8path(model_path));
+    if (!session_plan.error.empty()) { sk::set_error("sk_tts_load: " + session_plan.error); return SK_ERR_INVALID_ARGUMENT; }
+
     auto *h = new sk_tts();
     try {
         // No other thread can reach h yet (it isn't published to *out until the very end), so
@@ -260,6 +269,7 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
 
         rt::SessionOptions session_options;
         session_options.backend = backend;
+        for (const auto &[key, value] : session_plan.options) session_options.options[key] = value;
 
         // Session created AT LOAD (report §9's Xcode precedent): one long-lived session per
         // handle, reused across every sk_tts_synth call.
