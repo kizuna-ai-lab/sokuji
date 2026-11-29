@@ -155,9 +155,11 @@ int main(int argc, char **argv) {
              * backend only. The CPU is never asked these by the app (accel asks GPU tiers only), so
              * the CPU sweep tolerates exactly these spellings, each with the line that makes it:
              *   cosyvoice3: lm_head_input_type = F16 on Vulkan only (audiocpp 0.9.6
-             *   src/models/cosyvoice3/ar.cpp:71); a CPU backend keeps the head's input f32. */
+             *   src/models/cosyvoice3/ar.cpp:71); a CPU backend keeps the head's input f32.
+             *   neutts: the same, on Vulkan and Metal (src/models/neutts/backbone.cpp:153-154). */
             static const std::set<std::string> device_only = {
                 "tts/cosyvoice3 MUL_MAT[q8_0,f16,-,-,-]->f32",
+                "tts/neutts MUL_MAT[bf16,f16,-,-,-]->f32",
             };
             int refused = 0;
             for (int i = 0; i < c.n_ops; ++i) {
@@ -329,13 +331,21 @@ int main(int argc, char **argv) {
                 c = {};
                 assert(sk_device_supports_ops(i, stage, family, ptrs.data(), (int32_t)ptrs.size(), &c) == SK_OK);
                 assert(c.n_ops > 0 && c.n_ops <= SK_OP_COVERAGE_MAX);
+                /* A family whose recording this GPU cannot run whole is refused that tier by the app (accel's
+                 * coverage check) and ships without it (TTS_TIER_OVERRIDES). Only these spellings, each with why:
+                 *   neutts: its BF16 backbone meets a head input cast to F16 on Vulkan and Metal
+                 *   (src/models/neutts/backbone.cpp:153-154); ggml-vulkan has no BF16 x F16 matmul. */
+                static const std::set<std::string> gpu_refused = {"tts/neutts MUL_MAT[bf16,f16,-,-,-]->f32"};
+                bool only_known = true;
                 if (!c.all_supported)
                     for (int j = 0; j < c.n_ops; ++j)
-                        if (!c.ops[j].supported)
+                        if (!c.ops[j].supported) {
                             std::fprintf(stderr, "tts/%s unsupported on device %d (%s): %s\n", family, i, devs[i].description, c.ops[j].name);
+                            only_known = only_known && gpu_refused.count(std::string("tts/") + family + " " + c.ops[j].name) > 0;
+                        }
                 std::fprintf(stderr, "test_common: tts/%s [%s] n_ops=%d all_supported=%d on device %d (%s)\n",
                              family, line.c_str(), c.n_ops, c.all_supported, i, devs[i].description);
-                if (!paravirtual) assert(c.all_supported == 1);
+                if (!paravirtual) assert(c.all_supported == 1 || only_known);
                 ++n_swept;
             }
             assert(n_swept == static_cast<int>(std::count(SK_TEST_AUDIOCPP_MODELS, SK_TEST_AUDIOCPP_MODELS + sizeof SK_TEST_AUDIOCPP_MODELS - 1, ',') + 1));

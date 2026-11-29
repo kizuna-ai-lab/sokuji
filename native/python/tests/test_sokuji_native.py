@@ -545,6 +545,9 @@ KOKORO_VOICES = ["af_heart"] + [v for v in (
     "jf_alpha jf_gongitsune jf_nezumi jf_tebukuro jm_kumo pf_dora pm_alex pm_santa zf_xiaobei zf_xiaoni zf_xiaoxiao "
     "zf_xiaoyi zm_yunjian zm_yunxi zm_yunxia zm_yunyang").split() if v != "af_heart"]
 
+# kitten_tts2.json's voice_id enum, Bruno (its default) first.
+KITTEN_VOICES = ["Bruno", "Bella", "Jasper", "Luna", "Rosie", "Hugo", "Kiki", "Leo", "Matthew", "Elliot", "Willow", "Dolores", "Victor", "Dante", "Alfred", "Saoirse", "Claire", "Raven", "Marcus", "Herbert", "Diana", "Laurence", "Maeve", "Walter", "Edith", "Miles", "Grace", "Reginald", "Iris", "Frank", "Serena", "Julian", "Eleanor", "Otis", "Vincent", "Martha", "Sable", "Victoria", "PreparedBruno", "Arabic", "Chinese", "French", "German", "Hindi", "Italian", "Portuguese", "Russian", "Spanish", "AirportAnnouncer", "ArabicChildSchool", "ArabicFalconer", "ArabicMother", "ArabicNews", "AudiobookNarratorFemale", "BoredTeenager", "CalmHostageNegotiator", "ChineseKidSpringFestival", "ChineseLivestreamSeller", "ChineseNewsCctv", "ChineseXianxiaMaster", "DutchBaker", "DutchGrandpaStory", "DutchWeatherPresenter", "FairytaleNarratorWhimsical", "FrenchDocumentary", "FrenchGrandmereRecette", "FrenchTeacher", "FrenchWaiter", "GermanKidBirthday", "GermanKneipe", "GermanProfessor", "GermanTrainAnnouncement", "GrandmaBedtimeStory", "GriefEulogy", "HindiBollywoodDrama", "HindiCollegeFriends", "HindiDadiKahani", "HindiYogaTeacher", "IndonesianNewsAnchor", "IndonesianTourGuide", "ItalianChildSchool", "ItalianFashionDesigner", "ItalianFootballFan", "ItalianGondolier", "ItalianNonnaKitchen", "ItalianOperaTenor", "JapaneseAnimeHeroine", "JapaneseGrandma", "JapaneseSalarymanApology", "JapaneseTrainConductor", "KoreanGrandpaAdvice", "KoreanKdramaConfession", "KoreanNewsAnchor", "LittleGirlExplaining", "NervousFirstDate", "NewsAnchorFemale", "PilotCabinAnnouncement", "PolishBabciaPierogi", "PolishMountainGuide", "PolishNewsAnchor", "PolishPoetryStudent", "PortugueseBeach", "PortugueseBusiness", "PortugueseFado", "PortugueseGrandpaFarm", "PortugueseKidFutebol", "PortugueseNewsAnchor", "RussianBabushka", "RussianFairyTale", "RussianHockeyCheer", "RussianLiteratureTeacher", "RussianSpaceControl", "RussianTaxiDriver", "SarcasticCoworker", "SchoolboyPresentation", "SpanishAbuela", "SpanishBreakupSad", "SpanishChildCuento", "SpanishNews", "SpanishTango", "TurkishFisherman", "TurkishGrandmaCooking", "TurkishNewsAnchor", "WeatherPresenterCheerful"]
+
 BATCH2_TTS = [
     ("chatterbox", "SK_TEST_TTS_CHATTERBOX_DIR", "Hello from Chatterbox.", "en", 24000, True, False, [], "clip"),
     ("magpie_tts", "SK_TEST_TTS_MAGPIE_DIR", "Hello from Magpie.", "en", 22050, False, False,
@@ -563,6 +566,11 @@ BATCH2_TTS = [
     ("lfm2_audio_en", "SK_TEST_TTS_LFM2_GGUF", "Hello from LFM.", "en", 24000, False, False,
      ["us_male", "us_female", "uk_male", "uk_female"], "preset"),
     ("lfm2_audio_ja", "SK_TEST_TTS_LFM2_JP_GGUF", "こんにちは、元気ですか。", "ja", 24000, False, False, [], None),
+    # Kept by the owner (card 71b1aa15). GLM-TTS needs a clip and its transcript; Kitten's voice follows the language.
+    ("glm_tts", "SK_TEST_TTS_GLM_DIR", "Hello from GLM.", "en", 24000, True, True, [], "clip"),
+    ("kitten_tts2", "SK_TEST_TTS_KITTEN_DIR", "Hello from Kitten.", "en", 24000, True, True, KITTEN_VOICES, None),
+    ("neutts", "SK_TEST_TTS_NEUTTS_DIR", "Hello from NeuTTS.", "en", 24000, False, False,
+     ["emily", "dave", "greta", "jo", "juliette", "mateo", "paul", "sophie", "steven"], "preset"),
 ]
 
 

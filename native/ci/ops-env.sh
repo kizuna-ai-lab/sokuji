@@ -35,4 +35,7 @@ export SK_TEST_TTS_VOXMEL_DIR=$C/tts/voxmel-tts-0.6b
 export SK_TEST_TTS_PLAPRE_DIR=$C/tts/plapre-3
 export SK_TEST_TTS_LFM2_GGUF=$C/tts/lfm2.5-audio-1.5b/LFM2.5-Audio-1.5B-Q8_0.gguf      # mmproj, vocoder, tokenizer beside it
 export SK_TEST_TTS_LFM2_JP_GGUF=$C/tts/lfm2.5-audio-1.5b-jp/LFM2.5-Audio-1.5B-JP-Q8_0.gguf
+export SK_TEST_TTS_GLM_DIR=$C/tts/glm-tts
+export SK_TEST_TTS_KITTEN_DIR=$C/tts/kitten-tts-2
+export SK_TEST_TTS_NEUTTS_DIR=$C/tts/neutts-2e
 exec "$@"

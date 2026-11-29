@@ -63,6 +63,8 @@ static const Case CASES[] = {
     {"tts", "vibevoice", "SK_TEST_TTS_VIBEVOICE_DIR"},    {"tts", "vibevoice", "SK_TEST_TTS_VIBEVOICE7B_DIR"},
     {"tts", "voxmel_tts", "SK_TEST_TTS_VOXMEL_DIR"},      {"tts", "plapre", "SK_TEST_TTS_PLAPRE_DIR"},
     {"tts", "lfm2_audio_en", "SK_TEST_TTS_LFM2_GGUF"},    {"tts", "lfm2_audio_ja", "SK_TEST_TTS_LFM2_JP_GGUF"},
+    {"tts", "glm_tts", "SK_TEST_TTS_GLM_DIR"},            {"tts", "kitten_tts2", "SK_TEST_TTS_KITTEN_DIR"},
+    {"tts", "neutts", "SK_TEST_TTS_NEUTTS_DIR"},
     {"asr", "whisper", "SK_TEST_ASR_GGUF"},               {"asr", "moonshine_streaming", "SK_TEST_ASR_STREAM_GGUF"},
     {"translate", "qwen3", "SK_TEST_TRANSLATE_GGUF"},
 };

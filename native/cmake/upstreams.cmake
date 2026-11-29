@@ -135,7 +135,7 @@ set(AUDIOCPP_MODEL_SET "custom" CACHE STRING "" FORCE)
 # through the same audiocpp_add_model() call as the rest, so the custom set resolves it
 # through the same AUDIOCPP_MODEL_ALIAS_* table and no separate knob is needed.
 set(AUDIOCPP_MODELS
-    "moss_tts_nano;qwen3_tts;omnivoice;pocket_tts;supertonic;voxcpm1;voxcpm2;irodori_tts;index_tts2;ming3_tts;m5_tts;cosyvoice3;fireredtts3;zonos3;audio8_tts;lfm3_audio;chatterbox;magpie_tts;kokoro_tts;miotts;dots_tts;vibevoice;voxmel_tts;plapre;lfm2_audio"
+    "moss_tts_nano;qwen3_tts;omnivoice;pocket_tts;supertonic;voxcpm1;voxcpm2;irodori_tts;index_tts2;ming3_tts;m5_tts;cosyvoice3;fireredtts3;zonos3;audio8_tts;lfm3_audio;chatterbox;magpie_tts;kokoro_tts;miotts;dots_tts;vibevoice;voxmel_tts;plapre;lfm2_audio;glm_tts;kitten_tts2;neutts"
     CACHE STRING "" FORCE)
 set(AUDIOCPP_DEPLOYMENT_BUILD ON CACHE BOOL "" FORCE)        # model specs compiled in: no runtime JSON dir to ship
 # eSpeak-ng 1.52.0 (GPL-3.0-or-later) linked in, not dlopen'ed from the system: kokoro_tts cannot phonemize without it,
