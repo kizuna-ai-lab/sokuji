@@ -235,12 +235,19 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
     }   // registry/model construction can take seconds; never hold the library lock for it
 
     // Companions the family needs beside the GGUF (miotts's MioCodec) and Kokoro's eSpeak data beside this library:
-    // refused as the caller's error before any weights load (sk_tts_request.h).
-    if (sk::tts::needs_espeak(*info)) {
-        const std::string missing = sk::tts::ensure_espeak_data(std::filesystem::u8path(sk::own_directory()));
-        if (!missing.empty()) { sk::set_error("sk_tts_load: " + missing); return SK_ERR_INVALID_ARGUMENT; }
+    // refused as the caller's error before any weights load (sk_tts_request.h). A path the platform cannot spell
+    // throws from std::filesystem: that is the caller's error too, never an exception out of this C function.
+    sk::tts::SessionPlan session_plan;
+    try {
+        if (sk::tts::needs_espeak(*info)) {
+            const std::string missing = sk::tts::ensure_espeak_data(sk::own_directory_path());
+            if (!missing.empty()) { sk::set_error("sk_tts_load: " + missing); return SK_ERR_INVALID_ARGUMENT; }
+        }
+        session_plan = sk::tts::plan_session(*info, std::filesystem::u8path(model_path));
+    } catch (const std::exception &ex) {
+        sk::set_error(std::string("sk_tts_load: ") + ex.what());
+        return SK_ERR_INVALID_ARGUMENT;
     }
-    const sk::tts::SessionPlan session_plan = sk::tts::plan_session(*info, std::filesystem::u8path(model_path));
     if (!session_plan.error.empty()) { sk::set_error("sk_tts_load: " + session_plan.error); return SK_ERR_INVALID_ARGUMENT; }
 
     auto *h = new sk_tts();

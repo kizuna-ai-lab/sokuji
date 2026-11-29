@@ -250,10 +250,13 @@ std::string ensure_espeak_data(const std::filesystem::path &lib_dir) {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(data / "phontab", ec))
         return "kokoro_tts needs eSpeak-ng data: " + (data / "phontab").string() + " is missing";
+    // audio.cpp reads it back with u8path(getenv(...)) (g2p_multilingual.cpp:88-93), so it gets the UTF-8 spelling;
+    // path::string() would be the ANSI code page on Windows, which breaks a folder like C:\Users\Jürgen.
+    const std::string value = data.u8string();
 #if defined(_WIN32)
-    _putenv_s("AUDIOCPP_ESPEAK_DATA", data.string().c_str());   // the CRT's getenv, which audio.cpp calls, sees it
+    _putenv_s("AUDIOCPP_ESPEAK_DATA", value.c_str());   // the CRT's getenv, which audio.cpp calls, sees it
 #else
-    setenv("AUDIOCPP_ESPEAK_DATA", data.string().c_str(), 1);
+    setenv("AUDIOCPP_ESPEAK_DATA", value.c_str(), 1);
 #endif
     return "";
 }

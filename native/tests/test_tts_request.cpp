@@ -376,6 +376,14 @@ static void load_companions() {
     const fs::path empty = scratch("espeak_none");
     const std::string err = ensure_espeak_data(empty);
     EXPECT(err.find("espeak-ng-data") != std::string::npos && err.find("phontab") != std::string::npos, "missing espeak data is named (Review Focus 3)");
+    // audio.cpp reads the variable back as UTF-8 (u8path(getenv), g2p_multilingual.cpp:88-93): a library under a
+    // non-ASCII folder (C:\\Users\\Jürgen\\...) must get its UTF-8 spelling, not the Windows ANSI one.
+    set_env("AUDIOCPP_ESPEAK_DATA", nullptr);
+    const fs::path accented = scratch("espeak_lib_J\xC3\xBCrgen");
+    touch(accented / "espeak-ng-data" / "phontab");
+    EXPECT(ensure_espeak_data(accented).empty(), "espeak data under a non-ASCII folder is accepted");
+    const char *utf8 = std::getenv("AUDIOCPP_ESPEAK_DATA");
+    EXPECT(utf8 && std::string(utf8) == (accented / "espeak-ng-data").u8string(), "the variable holds the UTF-8 path");
     set_env("AUDIOCPP_ESPEAK_DATA", "/elsewhere/espeak-ng-data");
     EXPECT(ensure_espeak_data(lib).empty() && std::string(std::getenv("AUDIOCPP_ESPEAK_DATA")) == "/elsewhere/espeak-ng-data",
            "a user's own espeak data setting is left alone (Review Focus 3)");
