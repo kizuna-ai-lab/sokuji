@@ -51,12 +51,19 @@ export function ignored(filename: string, patterns: Iterable<string>): boolean {
  * A speech card's files for one rung, all at the rung's revision: the GGUF, the files that rung loads with it
  * (lfm3_audio's mmproj), then the card's own presets (pocket-tts-en's embeddings/alba.safetensors), each next to the GGUF.
  */
+/** Where a speech card's extra file `name` lives in its repo: a name starting with '/' is a repo-root path (miotts's
+ * MioCodec, in a sibling folder); any other name sits next to the model file (lfm3's mmproj, pocket's embeddings/…). */
+export function extraRepoPath(modelFile: string, name: string): string {
+  if (name.startsWith('/')) return name.slice(1);
+  const slash = modelFile.lastIndexOf('/');
+  return slash === -1 ? name : `${modelFile.slice(0, slash)}/${name}`;
+}
+
 export function ttsFileSpecs(card: TtsModel, artifact: string): FileSpec[] {
   const [repo, fname] = splitArtifact(artifact);
   const file = fname ?? '';
   const rung = card.deployments.find((d) => d.artifact === artifact) ?? card.deployments[0];
-  const slash = file.lastIndexOf('/');
-  const near = (name: string) => (slash === -1 ? name : `${file.slice(0, slash)}/${name}`);
+  const near = (name: string) => extraRepoPath(file, name);
   const spec = (f: string): FileSpec => (rung.revision === null ? [repo, f] : [repo, f, rung.revision]);
   return [spec(file), ...rung.extraFiles.map(([n]) => spec(near(n))), ...card.extraFiles.map(([n]) => spec(near(n)))];
 }

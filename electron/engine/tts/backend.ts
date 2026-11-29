@@ -17,6 +17,7 @@ import { BackendLoadError, registerBackend } from '../backends';
 import { NEEDS_A_VOICE_FAMILIES, VOICE_REQUIRED_FAMILIES, splitArtifact } from '../catalog';
 import { LOAD_MS, guarded, ttsMs } from '../deadline';
 import { snapshotPath } from '../models/hfCache';
+import { extraRepoPath } from '../models/specs';
 import * as native from '../native';
 import type { PlanConfig } from '../planner';
 import { stageForNative } from './staging';
@@ -79,11 +80,9 @@ export class NativeTtsBackend {
       const snap = snapshotPath(repo);
       if (snap === null) throw new BackendLoadError(`${modelRef} is not in the model cache`);
       const rev = snap.split(/[\\/]/).pop()!;
-      const slash = fname.lastIndexOf('/');
-      const modelDir = slash === -1 ? '' : fname.slice(0, slash);
       const path = await stageForNative(repo, rev, fname, `${snap}/${fname}`);
       for (const [extraName] of config?.ttsExtraFiles ?? []) {
-        const rel = modelDir ? `${modelDir}/${extraName}` : extraName;
+        const rel = extraRepoPath(fname, extraName);    // beside the GGUF, or a repo-root path ('/…', miotts's MioCodec)
         await stageForNative(repo, rev, rel, `${snap}/${rel}`);
       }
       const dev = native.deviceFor(device);

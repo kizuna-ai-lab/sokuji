@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { TTS_FAMILY_OVERRIDES } from '../../electron/engine/catalog/ttsOverrides';
-import { buildRows, parseGgufTable, renderTs, type ModelSpec, type SizeOf } from './lib';
+import { buildRows, mainRepos, parseGgufTable, renderTs, type ModelSpec, type SizeOf } from './lib';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -43,6 +43,16 @@ async function listTree(repo: string, revision: string | null, dir: string): Pro
   return sizes;
 }
 
+/** The commit a repo's main branch points at now (the hub's model-info API). */
+async function mainCommit(repo: string): Promise<string> {
+  const url = `https://huggingface.co/api/models/${repo}/revision/main`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  const sha = ((await res.json()) as { sha?: string }).sha;
+  if (!sha || !/^[0-9a-f]{40}$/.test(sha)) throw new Error(`${url}: no commit sha`);
+  return sha;
+}
+
 async function main(): Promise<void> {
   const src = arg('audiocpp');
   if (!src) throw new Error('--audiocpp <audio.cpp source dir> is required');
@@ -52,11 +62,15 @@ async function main(): Promise<void> {
   const table = parseGgufTable(fs.readFileSync(path.join(src, 'docs', 'gguf.md'), 'utf8'));
 
   const trees = new Map<string, Map<string, number>>();
+  const pinned = new Map<string, string>();
   const rowsByBatch = new Map<number, Array<{ row: ReturnType<typeof buildRows>[number]; bytes: number }>>();
   for (const family of families) {
     const ov = TTS_FAMILY_OVERRIDES[family];
     if (!ov) throw new Error(`${family}: no entry in TTS_FAMILY_OVERRIDES`);
     const spec = JSON.parse(fs.readFileSync(path.join(src, 'model_specs', `${family}.json`), 'utf8')) as ModelSpec;
+    const pins = new Map<string, string>();
+    if (ov.pinRevision) for (const repo of mainRepos(spec)) pins.set(repo, pinned.get(repo) ?? await mainCommit(repo));
+    for (const [repo, sha] of pins) pinned.set(repo, sha);   // one commit per repo for the whole run
     // Sizes are looked up lazily per directory: the first file of a directory lists it.
     const pending: Array<[string, string | null, string]> = [];
     const probe: SizeOf = (repo, rev, p) => {
@@ -67,16 +81,16 @@ async function main(): Promise<void> {
       if (bytes === undefined) throw new Error(`${repo}@${rev ?? 'main'}: no file ${p}`);
       return bytes;
     };
-    buildRows(spec, ov, table.get(family), probe);   // first pass: learn which directories to list
+    buildRows(spec, ov, table.get(family), probe, pins);   // first pass: learn which directories to list
     for (const [repo, rev, p] of pending) {
       const dir = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
       const key = `${repo}@${rev ?? 'main'}:${dir}`;
       if (!trees.has(key)) trees.set(key, await listTree(repo, rev, dir));
     }
-    for (const row of buildRows(spec, ov, table.get(family), probe)) {
+    for (const row of buildRows(spec, ov, table.get(family), probe, pins)) {
       const [, mainBytes, extras] = row.quants[row.defaultQuant];
       const list = rowsByBatch.get(ov.batch) ?? [];
-      list.push({ row, bytes: mainBytes + extras.reduce((s, [, b]) => s + b, 0) });
+      list.push({ row, bytes: mainBytes + [...extras, ...(row.extraFiles ?? [])].reduce((s, [, b]) => s + b, 0) });
       rowsByBatch.set(ov.batch, list);
     }
   }

@@ -118,6 +118,17 @@ describe('download specs', () => {
     ]);
   });
 
+  it("a card's companion named from the repo root is fetched from there, at the rung's revision", () => {
+    const card = ttsGgufRow('mio-like', 'Mio', ['en'], 'miotts', 'MioTTS-1.7B-GGUF', { q8_0: ['miotts-1.7b-q8_0.gguf', 100] }, {
+      defaultQuant: 'q8_0', order: 1, clones: true, streaming: false, sampleRate: 44100, revision: 'abc123',
+      extraFiles: [['/MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf', 299068928]],
+    });
+    expect(ttsFileSpecs(card, card.deployments[0].artifact)).toEqual([
+      ['audio-cpp/audio.cpp-gguf', 'MioTTS-1.7B-GGUF/miotts-1.7b-q8_0.gguf', 'abc123'],
+      ['audio-cpp/audio.cpp-gguf', 'MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf', 'abc123'],
+    ]);
+  });
+
   it('pocket-tts-de has no preset', () => {
     expect(downloadSpecs('pocket-tts-de').files).toEqual([['audio-cpp/audio.cpp-gguf', 'PocketTTS-GGUF/german/pocket-tts-german-q8_0.gguf']]);
   });

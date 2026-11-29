@@ -34,11 +34,17 @@ export interface TtsCardOverride {
    * ":vector"), read from the real file. Before download it stands in for the rung's deliberately wide fallback,
    * where that fallback would refuse a device the file runs on (cosyvoice3 q8_0: its bf16 is norms only). */
   readonly headerDtypes?: Readonly<Record<string, readonly string[]>>;
+  /** Files the card needs from elsewhere in its repo, as repo-root paths (miotts: its MioCodec GGUF). The generator sizes
+   * them at the card's revision; every rung downloads them, and sk_tts_load finds them by their place in the repo. */
+  readonly companions?: readonly string[];
 }
 
 export interface TtsFamilyOverride {
   /** The batch the family ships in (spec §12); orders the cards after the 14 shipped before batch 1. */
   readonly batch: number;
+  /** Pin the family's `main` downloads to the commit `main` points at when the generator runs: audio-cpp/audio.cpp-gguf
+   * is a rolling repo that replaces files under the same name (batch-2 facts, header). */
+  readonly pinRevision?: true;
   readonly cards: readonly TtsCardOverride[];
 }
 
@@ -56,6 +62,8 @@ export interface GeneratedTtsRow {
   readonly quants: Readonly<Record<string, readonly [string, number, ReadonlyArray<readonly [string, number]>]>>;
   readonly defaultQuant: string;
   readonly order: number;
+  /** The card's companions (TtsCardOverride.companions) as ('/' + repo-root path, bytes): downloaded for every rung. */
+  readonly extraFiles?: ReadonlyArray<readonly [string, number]>;
 }
 
 const LFM3_VOICES = [

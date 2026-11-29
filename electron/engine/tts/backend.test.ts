@@ -125,6 +125,13 @@ describe('loading', () => {
     expect(fs.statSync(staged).ino).toBe(fs.statSync(extra).ino);
   });
 
+  it('stages a companion named from the repo root at its repo path (MioCodec for MioTTS)', async () => {
+    const codec = cacheFile(REPO, 'MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf', 7).link;
+    const { model } = await loaded('miotts', 'cpu', undefined, { ttsExtraFiles: [['/MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf', 7]] });
+    const staged = path.join(path.dirname(path.dirname(model.path)), 'MioCodec-25Hz-44.1kHz-v2-GGUF', 'miocodec-25hz-44khz-v2-q8_0.gguf');
+    expect(fs.statSync(staged).ino).toBe(fs.statSync(codec).ino);
+  });
+
   it('stages once across repeated loads, and again after the staging tree was wiped', async () => {
     const first = (await loaded('pocket_tts')).model.path;
     const firstIno = fs.statSync(first).ino;

@@ -153,3 +153,41 @@ describe('renderTs', () => {
     expect(ts).toContain('GENERATED');
   });
 });
+
+describe('batch-2 generator features', () => {
+  const MIO: ModelSpec = {
+    family: 'miotts',
+    languages: ['en', 'ja'],
+    ui: { recommended_package: 'miotts_1_7b_q8_0' },
+    package_defaults: { download: { repo: 'audio-cpp/audio.cpp-gguf', revision: 'main' } },
+    packages: [{ id: 'miotts_1_7b_q8_0', format: 'gguf', precision: 'q8_0', default: true, files: ['MioTTS-1.7B-GGUF/miotts-1.7b-q8_0.gguf'] }],
+  };
+  const CODEC = 'MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf';
+  const ov: TtsFamilyOverride = {
+    batch: 2, pinRevision: true,
+    cards: [{ id: 'miotts-1.7b', name: 'MioTTS 1.7B', family: 'miotts', packages: /^miotts_1_7b_/, clones: true, sampleRate: 44100, companions: [CODEC] }],
+  };
+  const sized: SizeOf = (repo, rev, path) => (rev === 'abc123' && path === CODEC ? 299068928 : 100);
+
+  it("pins a family's main revision to the commit it resolves to", () => {
+    const [row] = buildRows(MIO, ov, undefined, sized, new Map([['audio-cpp/audio.cpp-gguf', 'abc123']]));
+    expect(row.revision).toBe('abc123');
+  });
+
+  it('refuses to pin without the commit', () => {
+    expect(() => buildRows(MIO, ov, undefined, sized)).toThrow(/audio-cpp\/audio.cpp-gguf/);
+  });
+
+  it("a card's companion files come from the repo root, sized at the card's revision", () => {
+    const [row] = buildRows(MIO, ov, undefined, sized, new Map([['audio-cpp/audio.cpp-gguf', 'abc123']]));
+    expect(row.extraFiles).toEqual([[`/${CODEC}`, 299068928]]);
+    expect(renderTs([{ ...row, order: 200 }], 'x')).toContain(`extraFiles: [['/${CODEC}', 299068928]],`);
+  });
+
+  it('a family without pinRevision keeps main as null, and a card without companions has none', () => {
+    const [row] = buildRows(M5, { batch: 1, cards: [{ id: 'm5', name: 'M5', family: 'm5_tts_voiceclone', packages: /voiceclone/, clones: true, sampleRate: 24000 }] }, undefined, size);
+    expect(row.revision).toBeNull();
+    expect(row.extraFiles ?? []).toEqual([]);
+    expect(renderTs([{ ...row, order: 100 }], 'x')).not.toContain('extraFiles');
+  });
+});

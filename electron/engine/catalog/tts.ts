@@ -699,7 +699,7 @@ export function generatedCard(row: GeneratedTtsRow): TtsModel {
     defaultQuant: row.defaultQuant, order: row.order, clones: ov.clones, streaming: false, sampleRate: ov.sampleRate,
     namedVoices: (ov.presets?.length ?? 0) > 0, transcriptRequired: ov.transcriptRequired ?? false,
     license: ov.license ?? null, repo: row.repo, revision: row.revision ?? undefined, graphFamily: row.graphFamily,
-    pickDefaultQuant: true,
+    pickDefaultQuant: true, extraFiles: row.extraFiles ?? [],
   });
 }
 

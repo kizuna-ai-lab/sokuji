@@ -68,8 +68,15 @@ function downloadOf(spec: ModelSpec, p: SpecPackage): { repo: string; revision: 
   return { repo: d.repo, revision: !d.revision || d.revision === 'main' ? null : d.revision };
 }
 
-function packageBytes(spec: ModelSpec, p: SpecPackage, size: SizeOf): number {
-  const { repo, revision } = downloadOf(spec, p);
+/** The repos whose `main` a family downloads from (what the generator resolves before pinning). */
+export function mainRepos(spec: ModelSpec): string[] {
+  return [...new Set(usablePackages(spec).map((p) => downloadOf(spec, p)).filter((d) => d.revision === null).map((d) => d.repo))];
+}
+
+type Where = (p: SpecPackage) => { repo: string; revision: string | null };
+
+function packageBytes(spec: ModelSpec, p: SpecPackage, size: SizeOf, where: Where = (x) => downloadOf(spec, x)): number {
+  const { repo, revision } = where(p);
   return p.files.reduce((sum, f) => sum + size(repo, revision, f), 0);
 }
 
@@ -77,32 +84,41 @@ function packageBytes(spec: ModelSpec, p: SpecPackage, size: SizeOf): number {
  * A card's default precision (spec §7): the family's recommended package's precision when the card offers it, else
  * the card's own package marked default, else the smallest offered precision at least as large as the recommended one.
  */
-export function defaultQuant(spec: ModelSpec, offered: SpecPackage[], size: SizeOf): string {
+export function defaultQuant(spec: ModelSpec, offered: SpecPackage[], size: SizeOf, where?: Where): string {
   if (offered.length === 0) throw new Error(`${spec.family}: no package to default to`);
   const all = usablePackages(spec);
   const rec = all.find((p) => p.id === spec.ui?.recommended_package) ?? all.find((p) => p.default) ?? all[0];
   if (offered.some((p) => p.precision === rec.precision)) return rec.precision;
   const own = offered.find((p) => p.default);
   if (own) return own.precision;
-  const floor = packageBytes(spec, rec, size);
-  const bySize = [...offered].sort((a, b) => packageBytes(spec, a, size) - packageBytes(spec, b, size));
-  return (bySize.find((p) => packageBytes(spec, p, size) >= floor) ?? bySize[bySize.length - 1]).precision;
+  const bytes = (p: SpecPackage) => packageBytes(spec, p, size, where);
+  const floor = bytes(rec);
+  const bySize = [...offered].sort((a, b) => bytes(a) - bytes(b));
+  return (bySize.find((p) => bytes(p) >= floor) ?? bySize[bySize.length - 1]).precision;
 }
 
 /** App language codes only: the spec's "auto", "zh-Sichuan" or full names are not target languages. */
 const isAppCode = (l: string) => /^[a-z]{2,3}$/.test(l);
 
 /** One row per card the override names; `order` is left at 0 for the caller to assign. */
-export function buildRows(spec: ModelSpec, ov: TtsFamilyOverride, row: GgufRow | undefined, size: SizeOf): GeneratedTtsRow[] {
+export function buildRows(spec: ModelSpec, ov: TtsFamilyOverride, row: GgufRow | undefined, size: SizeOf,
+                          pins: ReadonlyMap<string, string> = new Map()): GeneratedTtsRow[] {
   const offeredAll = offeredPackages(usablePackages(spec), row);
+  const where = (p: SpecPackage) => {
+    const d = downloadOf(spec, p);
+    if (!ov.pinRevision || d.revision !== null) return d;
+    const pin = pins.get(d.repo);
+    if (!pin) throw new Error(`${spec.family}: pinRevision needs the commit ${d.repo}'s main points at`);
+    return { repo: d.repo, revision: pin };
+  };
   return ov.cards.map((card) => {
     const pkgs = offeredAll.filter((p) => card.packages.test(p.id));
     if (pkgs.length === 0) throw new Error(`${spec.family}: card ${card.id} matches no offered package`);
-    const { repo, revision } = downloadOf(spec, pkgs[0]);
+    const { repo, revision } = where(pkgs[0]);
     const dir = dirOf(pkgs[0].files[0]);
     const quants: Record<string, readonly [string, number, ReadonlyArray<readonly [string, number]>]> = {};
     for (const p of pkgs) {
-      const d = downloadOf(spec, p);
+      const d = where(p);
       if (d.repo !== repo || d.revision !== revision) throw new Error(`${card.id}: its packages come from more than one repo`);
       if (p.files.some((f) => dirOf(f) !== dir)) throw new Error(`${card.id}: package ${p.id} spreads its files over directories`);
       if (quants[p.precision]) throw new Error(`${card.id}: two packages with precision ${p.precision}`);
@@ -111,7 +127,11 @@ export function buildRows(spec: ModelSpec, ov: TtsFamilyOverride, row: GgufRow |
     }
     const base = card.languages ?? (spec.languages ?? []).filter(isAppCode);
     const languages = base.filter((l) => !(card.dropLanguages && l in card.dropLanguages));
-    return { id: card.id, graphFamily: spec.family, languages, repo, revision, dir, quants, defaultQuant: defaultQuant(spec, pkgs, size), order: 0 };
+    const extraFiles = (card.companions ?? []).map((c): readonly [string, number] => [`/${c}`, size(repo, revision, c)]);
+    return {
+      id: card.id, graphFamily: spec.family, languages, repo, revision, dir, quants, defaultQuant: defaultQuant(spec, pkgs, size, where), order: 0,
+      ...(extraFiles.length ? { extraFiles } : {}),
+    };
   });
 }
 
@@ -137,6 +157,7 @@ export function renderTs(rows: GeneratedTtsRow[], audiocppCommit: string): strin
       lines.push(`      ${quant}: [${q(file)}, ${bytes}, [${ex}]],`);
     }
     lines.push('    },');
+    if (r.extraFiles?.length) lines.push(`    extraFiles: [${r.extraFiles.map(([n, b]) => `[${q(n)}, ${b}]`).join(', ')}],`);
     lines.push('  },');
   }
   lines.push('];', '');
