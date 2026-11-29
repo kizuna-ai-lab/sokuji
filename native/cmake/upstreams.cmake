@@ -138,6 +138,11 @@ set(AUDIOCPP_MODELS
     "moss_tts_nano;qwen3_tts;omnivoice;pocket_tts;supertonic;voxcpm1;voxcpm2;irodori_tts;index_tts2;ming3_tts;m5_tts;cosyvoice3;fireredtts3;zonos3;audio8_tts;lfm3_audio"
     CACHE STRING "" FORCE)
 set(AUDIOCPP_DEPLOYMENT_BUILD ON CACHE BOOL "" FORCE)        # model specs compiled in: no runtime JSON dir to ship
+# eSpeak-ng 1.52.0 (GPL-3.0-or-later) linked in, not dlopen'ed from the system: kokoro_tts cannot phonemize without it,
+# and a user's machine rarely has it (owner, cards 4248eebf and 1dc14cbc). audio.cpp builds it as an ExternalProject
+# (tools/cmake/espeak_static.cmake) and compiles its data natively into _deps/espeak-static/build/espeak-ng-data, which
+# native/CMakeLists.txt puts beside libsokuji_native; sk_tts_load points AUDIOCPP_ESPEAK_DATA at it.
+set(AUDIOCPP_STATIC_ESPEAK ON CACHE BOOL "" FORCE)
 set(AUDIOCPP_BUILD_NATIVE_MODEL_MANAGER OFF CACHE BOOL "" FORCE)
 # 0.8.x adds a C ABI shared library (include/audiocpp.h). It defaults OFF; forced OFF so a
 # changed upstream default can never put a second engine library into the wheel

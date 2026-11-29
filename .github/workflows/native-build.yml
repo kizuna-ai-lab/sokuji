@@ -297,6 +297,21 @@ jobs:
           name: sokuji-native-archive-${{ matrix.sku }}
           path: native/build/archive/*
           if-no-files-found: error
+      # eSpeak-ng is linked into every archive (GPL-3.0-or-later): its source and audio.cpp's build patch go on the
+      # release page, as native/ci/espeak-ng-SOURCE.txt (in NOTICES.txt) says. One lane is enough: the same files.
+      - name: eSpeak-ng source for the release
+        if: ${{ matrix.sku == 'linux-x64' && !cancelled() }}
+        run: |
+          mkdir -p native/build/espeak-source
+          cp native/build/vulkan/_deps/espeak-static/download/espeak-ng-1.52.0.tar.gz \
+             native/build/vulkan/_deps/audiocpp-src/tools/cmake/espeak_patch.cmake native/build/espeak-source/
+          echo "bb4338102ff3b49a81423da8a1a158b420124b055b60fa76cfb4b18677130a23  native/build/espeak-source/espeak-ng-1.52.0.tar.gz" | sha256sum -c -
+      - uses: actions/upload-artifact@v6
+        if: ${{ matrix.sku == 'linux-x64' && !cancelled() }}
+        with:
+          name: espeak-ng-source
+          path: native/build/espeak-source/*
+          if-no-files-found: error
 
   release:
     if: startsWith(github.ref, 'refs/tags/native-v')
@@ -328,7 +343,10 @@ jobs:
             release/*.tar.zst
             release/*.tar.zst.sha256
             release/manifest.json
+            release/espeak-ng-1.52.0.tar.gz
+            release/espeak_patch.cmake
           body: |
             sokuji-native ${{ github.ref_name }} — one ggml + transcribe.cpp + llama.cpp + audio.cpp behind the sk_* C ABI.
             Pins: see native/cmake/upstreams.cmake at this tag.
-            App archives: sokuji-native-<sku>-v<version>.tar.zst (libraries, backend modules, the Node addon, NOTICES.txt) with .sha256 files; manifest.json lists them.
+            App archives: sokuji-native-<sku>-v<version>.tar.zst (libraries, backend modules, the Node addon, eSpeak-ng's data, NOTICES.txt) with .sha256 files; manifest.json lists them.
+            espeak-ng-1.52.0.tar.gz and espeak_patch.cmake: the source of the eSpeak-ng (GPL-3.0-or-later) linked into libsokuji_native.

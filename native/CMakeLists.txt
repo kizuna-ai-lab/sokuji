@@ -232,3 +232,12 @@ install(DIRECTORY ${CMAKE_BINARY_DIR}/lib/
             PATTERN "libggml*" PATTERN "ggml*.dll" PATTERN "libggml*.dylib"
             PATTERN "*.a" EXCLUDE PATTERN "*.lib" EXCLUDE PATTERN "test_*" EXCLUDE)
 install(FILES ${CMAKE_BINARY_DIR}/contract.json DESTINATION . COMPONENT sokuji)
+
+# kokoro_tts's eSpeak-ng data (upstreams.cmake: AUDIOCPP_STATIC_ESPEAK), compiled by audio.cpp's ExternalProject, which
+# engine_core already depends on. It goes beside libsokuji_native, where sk_tts_load looks for it (sk_tts_request.h's
+# ensure_espeak_data), in the build tree for the tests and in the installed stage the app archive packs.
+set(SOKUJI_ESPEAK_DATA_DIR ${CMAKE_BINARY_DIR}/_deps/espeak-static/build/espeak-ng-data)
+add_custom_command(TARGET sokuji_native POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${SOKUJI_ESPEAK_DATA_DIR} $<TARGET_FILE_DIR:sokuji_native>/espeak-ng-data
+    VERBATIM)
+install(DIRECTORY ${SOKUJI_ESPEAK_DATA_DIR} DESTINATION . COMPONENT sokuji)
