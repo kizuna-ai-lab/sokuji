@@ -355,6 +355,14 @@ def speed_quants(card: dict, results: dict) -> list:
     return graded or [card['defaultQuant']]
 
 
+def record_speed(entry: dict, tier: str, got: dict) -> None:
+    """A cell's speed into `entry`: a failed timing (runaway, crash) removes an earlier run's figure, never keeps it."""
+    if 'performance' in got:
+        entry['performance'][tier] = round(got['performance'], 3)
+    else:
+        entry['performance'].pop(tier, None)
+
+
 def load_results() -> dict:
     return json.loads(RESULTS.read_text()) if RESULTS.exists() else {}
 
@@ -419,8 +427,7 @@ def main() -> None:
             else:
                 tier = 'cpu' if a.device == 'cpu' else 'accelerated'
                 got = run_cell({'kind': 'speed', 'card': card, 'quant': quant, 'lang': card_langs(card)[0] if 'en' not in card_langs(card) else 'en', 'device': a.device})
-                if 'performance' in got:
-                    entry['performance'][tier] = round(got['performance'], 3)
+                record_speed(entry, tier, got)
                 print(f"{key:40} {tier:11} {got}", flush=True)
             save_and_render(results)
 

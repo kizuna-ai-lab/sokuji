@@ -237,3 +237,12 @@ def test_speech_that_runs_away_is_no_speed():
     assert tts_bench.runaway(655.0, text) is True
     assert tts_bench.runaway(48.0, text) is False
     assert tts_bench.runaway(5.0, 'Hi.') is False             # a short text keeps a floor
+
+
+def test_a_failed_timing_replaces_an_earlier_one():
+    """A re-run that finds the model runs away must not leave the first run's (runaway-inflated) speed behind."""
+    entry = {'performance': {'accelerated': 3.39, 'cpu': 0.58}}
+    tts_bench.record_speed(entry, 'accelerated', {'missing': 'runaway: 655 s of audio for 758 characters'})
+    assert entry['performance'] == {'cpu': 0.58}
+    tts_bench.record_speed(entry, 'cpu', {'speech_s': 43.0, 'compute_s': 55.7, 'performance': 0.7716})
+    assert entry['performance'] == {'cpu': 0.772}
