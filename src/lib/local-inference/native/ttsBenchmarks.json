@@ -1350,24 +1350,24 @@
   "index-tts2.5@q8_0": {
    "accuracy": {
     "ar": {
-     "error": 23.87,
-     "ciLower": 7.64
+     "error": 25.2,
+     "ciLower": 8.42
     },
     "en": {
-     "error": 2.72,
-     "ciLower": 0.5
+     "error": 2.97,
+     "ciLower": 0.51
     },
     "es": {
-     "error": 2.66,
-     "ciLower": 0.92
+     "error": 2.44,
+     "ciLower": 0.91
     },
     "ja": {
-     "error": 5.22,
-     "ciLower": 3.1
+     "error": 4.99,
+     "ciLower": 3.05
     },
     "zh": {
-     "error": 2.27,
-     "ciLower": 0.61
+     "error": 2.87,
+     "ciLower": 1.18
     }
    },
    "performance": {
@@ -1749,15 +1749,92 @@
   },
   "qwen3-tts-0.6b@q8_0": {
    "accuracy": {
+    "de": {
+     "error": 23.24,
+     "ciLower": 14.61
+    },
+    "en": {
+     "error": 1.73,
+     "ciLower": 0.1
+    },
+    "es": {
+     "error": 7.1,
+     "ciLower": 4.18
+    },
+    "fr": {
+     "error": 19.62,
+     "ciLower": 12.87
+    },
+    "it": {
+     "error": 13.61,
+     "ciLower": 8.22
+    },
+    "ja": {
+     "error": 37.01,
+     "ciLower": 28.71
+    },
+    "ko": {
+     "error": 11.72,
+     "ciLower": 8.31
+    },
+    "pt": {
+     "error": 12.14,
+     "ciLower": 7.56
+    },
+    "ru": {
+     "error": 68.31,
+     "ciLower": 60.16
+    },
     "zh": {
-     "error": 30.7,
-     "ciLower": 11.37
+     "error": 5.62,
+     "ciLower": 2.59
     }
    },
    "performance": {}
   },
   "qwen3-tts-1.7b@q8_0": {
-   "accuracy": {},
+   "accuracy": {
+    "de": {
+     "error": 14.1,
+     "ciLower": 7.83
+    },
+    "en": {
+     "error": 0.99,
+     "ciLower": 0.1
+    },
+    "es": {
+     "error": 3.1,
+     "ciLower": 1.44
+    },
+    "fr": {
+     "error": 13.99,
+     "ciLower": 9.93
+    },
+    "it": {
+     "error": 15.65,
+     "ciLower": 3.09
+    },
+    "ja": {
+     "error": 32.71,
+     "ciLower": 19.33
+    },
+    "ko": {
+     "error": 16.65,
+     "ciLower": 6.34
+    },
+    "pt": {
+     "error": 10.95,
+     "ciLower": 6.07
+    },
+    "ru": {
+     "error": 33.06,
+     "ciLower": 20.91
+    },
+    "zh": {
+     "error": 13.98,
+     "ciLower": 4.13
+    }
+   },
    "performance": {
     "cpu": 0.771
    }
