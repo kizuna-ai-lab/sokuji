@@ -23,4 +23,16 @@ export SK_TEST_TTS_ZONOS3_GGUF=$C/tts/zonos3-mini/backbone-ptq.gguf      # its t
 export SK_TEST_TTS_AUDIO8_REALISTIC_DIR=$C/tts/audio8-tts-realistic
 export SK_TEST_TTS_AUDIO8_PREVIEW_DIR=$C/tts/audio8-tts-0.6b
 export SK_TEST_TTS_LFM3_GGUF=$C/tts/lfm3-audio-2b/LFM3-Audio-2B-Q8_0.gguf      # its mmproj sits next to it
+export SK_TEST_TTS_CHATTERBOX_DIR=$C/tts/chatterbox
+export SK_TEST_TTS_MAGPIE_DIR=$C/tts/magpie-tts-357m
+export SK_TEST_TTS_KOKORO_DIR=$C/tts/kokoro-82m
+export SK_TEST_TTS_MIOTTS_GGUF=$C/tts/miotts-1.7b/miotts-1.7b-q8_0.gguf      # its MioCodec sits next to it
+export SK_TEST_TTS_DOTS_SOAR_DIR=$C/tts/dots-tts-soar
+export SK_TEST_TTS_DOTS_MF_DIR=$C/tts/dots-tts-mf
+export SK_TEST_TTS_VIBEVOICE_DIR=$C/tts/vibevoice-1.5b
+export SK_TEST_TTS_VIBEVOICE7B_DIR=$C/tts/vibevoice-7b
+export SK_TEST_TTS_VOXMEL_DIR=$C/tts/voxmel-tts-0.6b
+export SK_TEST_TTS_PLAPRE_DIR=$C/tts/plapre-3
+export SK_TEST_TTS_LFM2_GGUF=$C/tts/lfm2.5-audio-1.5b/LFM2.5-Audio-1.5B-Q8_0.gguf      # mmproj, vocoder, tokenizer beside it
+export SK_TEST_TTS_LFM2_JP_GGUF=$C/tts/lfm2.5-audio-1.5b-jp/LFM2.5-Audio-1.5B-JP-Q8_0.gguf
 exec "$@"

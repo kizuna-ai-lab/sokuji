@@ -537,9 +537,40 @@ BATCH1_TTS = [
 ]
 
 
+# Batch 2 (work/native-ggml1/batch2-facts.md), same columns. kokoro_tts.json ui.builtin_voices, af_heart first.
+KOKORO_VOICES = ["af_heart"] + [v for v in (
+    "af_alloy af_aoede af_bella af_heart af_jessica af_kore af_nicole af_nova af_river af_sarah af_sky am_adam am_echo "
+    "am_eric am_fenrir am_liam am_michael am_onyx am_puck am_santa bf_alice bf_emma bf_isabella bf_lily bm_daniel "
+    "bm_fable bm_george bm_lewis ef_dora em_alex em_santa ff_siwis hf_alpha hf_beta hm_omega hm_psi if_sara im_nicola "
+    "jf_alpha jf_gongitsune jf_nezumi jf_tebukuro jm_kumo pf_dora pm_alex pm_santa zf_xiaobei zf_xiaoni zf_xiaoxiao "
+    "zf_xiaoyi zm_yunjian zm_yunxi zm_yunxia zm_yunyang").split() if v != "af_heart"]
+
+BATCH2_TTS = [
+    ("chatterbox", "SK_TEST_TTS_CHATTERBOX_DIR", "Hello from Chatterbox.", "en", 24000, True, False, [], "clip"),
+    ("magpie_tts", "SK_TEST_TTS_MAGPIE_DIR", "Hello from Magpie.", "en", 22050, False, False,
+     ["Aria", "Jason", "John", "Leo", "Sofia"], "preset"),
+    # Kokoro phonemizes through the eSpeak-ng data beside the library: the voice follows the language (af_heart).
+    ("kokoro_tts", "SK_TEST_TTS_KOKORO_DIR", "Hello from Kokoro.", "en", 24000, False, False, KOKORO_VOICES, None),
+    # The MioTTS GGUF itself: its MioCodec sits next to it.
+    ("miotts", "SK_TEST_TTS_MIOTTS_GGUF", "Hello from Mio.", "en", 44100, True, False, [], "clip"),
+    ("dots_tts_soar", "SK_TEST_TTS_DOTS_SOAR_DIR", "Hello from dots.", "en", 48000, True, False, [], "clip"),
+    ("dots_tts_mf", "SK_TEST_TTS_DOTS_MF_DIR", "Hello from dots.", "en", 48000, True, False, [], "clip"),
+    ("vibevoice", "SK_TEST_TTS_VIBEVOICE_DIR", "Hello from VibeVoice.", "en", 24000, True, False, [], "clip"),
+    ("voxmel_tts", "SK_TEST_TTS_VOXMEL_DIR", "Hello from VoxMel.", "en", 24000, True, True, [], None),
+    ("voxmel_tts", "SK_TEST_TTS_VOXMEL_DIR", "Hello from VoxMel.", "en", 24000, True, True, [], "clip"),
+    ("plapre", "SK_TEST_TTS_PLAPRE_DIR", "Hej fra Plapre.", "da", 24000, True, False, ["tor", "ida", "liv", "ask", "kaj"], "preset"),
+    # LFM2.5-Audio: the backbone GGUF itself (mmproj, vocoder and tokenizer sit next to it).
+    ("lfm2_audio_en", "SK_TEST_TTS_LFM2_GGUF", "Hello from LFM.", "en", 24000, False, False,
+     ["us_male", "us_female", "uk_male", "uk_female"], "preset"),
+    ("lfm2_audio_ja", "SK_TEST_TTS_LFM2_JP_GGUF", "こんにちは、元気ですか。", "ja", 24000, False, False, [], None),
+]
+
+
 @pytest.mark.parametrize(
     "family,env_name,text,language,rate,clones,transcript,presets,voice",
-    BATCH1_TTS, ids=[f"{row[1].removeprefix('SK_TEST_TTS_').removesuffix('_DIR').lower()}-{row[8] or 'bare'}" for row in BATCH1_TTS],
+    BATCH1_TTS + BATCH2_TTS,
+    ids=[f"{row[1].removeprefix('SK_TEST_TTS_').removesuffix('_DIR').removesuffix('_GGUF').lower()}-{row[8] or 'bare'}"
+         for row in BATCH1_TTS + BATCH2_TTS],
 )
 def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate, clones, transcript, presets, voice):
     model_dir = os.environ.get(env_name)

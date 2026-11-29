@@ -80,7 +80,8 @@ def rung_files(card: dict, quant: str) -> pathlib.Path:
     gguf = fetch(repo, path, rung['revision'])
     near = path.rsplit('/', 1)[0] + '/' if '/' in path else ''
     for extra, _ in rung['extraFiles'] + card['extraFiles']:
-        fetch(repo, near + extra, rung['revision'])
+        # '/…' is a repo-root path (miotts's MioCodec, in a sibling folder); anything else sits next to the GGUF.
+        fetch(repo, extra[1:] if extra.startswith('/') else near + extra, rung['revision'])
     return gguf
 
 

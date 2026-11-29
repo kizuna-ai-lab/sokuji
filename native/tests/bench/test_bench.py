@@ -293,3 +293,15 @@ def test_one_job_keeps_the_old_order():
     order = []
     tts_bench.run_cells([{'i': i} for i in range(4)], lambda a: {}, jobs=1, on_done=lambda a, r: order.append(a['i']))
     assert order == [0, 1, 2, 3]
+
+
+def test_a_companion_named_from_the_repo_root_is_fetched_from_there(monkeypatch):
+    """miotts's MioCodec sits in a sibling folder of the repo: its extra file is '/<repo path>' (ttsOverrides companions)."""
+    got = []
+    monkeypatch.setattr(tts_bench, 'fetch', lambda repo, path, rev: got.append((repo, path, rev)) or path)
+    card = {'rungs': [{'quant': 'q8_0', 'artifact': 'audio-cpp/audio.cpp-gguf/MioTTS-1.7B-GGUF/miotts-1.7b-q8_0.gguf',
+                       'revision': 'abc', 'extraFiles': []}],
+            'extraFiles': [['/MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf', 1]]}
+    tts_bench.rung_files(card, 'q8_0')
+    assert got == [('audio-cpp/audio.cpp-gguf', 'MioTTS-1.7B-GGUF/miotts-1.7b-q8_0.gguf', 'abc'),
+                   ('audio-cpp/audio.cpp-gguf', 'MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf', 'abc')]

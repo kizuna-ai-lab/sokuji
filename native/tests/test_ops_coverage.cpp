@@ -56,6 +56,13 @@ static const Case CASES[] = {
     // Two checkpoints under one family string: Realistic and Preview.
     {"tts", "audio8_tts", "SK_TEST_TTS_AUDIO8_REALISTIC_DIR"},     {"tts", "audio8_tts", "SK_TEST_TTS_AUDIO8_PREVIEW_DIR"},
     {"tts", "lfm3_audio", "SK_TEST_TTS_LFM3_GGUF"},
+    // batch 2: dots_tts and vibevoice ship two checkpoints each, lfm2_audio two languages.
+    {"tts", "chatterbox", "SK_TEST_TTS_CHATTERBOX_DIR"},  {"tts", "magpie_tts", "SK_TEST_TTS_MAGPIE_DIR"},
+    {"tts", "kokoro_tts", "SK_TEST_TTS_KOKORO_DIR"},      {"tts", "miotts", "SK_TEST_TTS_MIOTTS_GGUF"},
+    {"tts", "dots_tts_soar", "SK_TEST_TTS_DOTS_SOAR_DIR"}, {"tts", "dots_tts_mf", "SK_TEST_TTS_DOTS_MF_DIR"},
+    {"tts", "vibevoice", "SK_TEST_TTS_VIBEVOICE_DIR"},    {"tts", "vibevoice", "SK_TEST_TTS_VIBEVOICE7B_DIR"},
+    {"tts", "voxmel_tts", "SK_TEST_TTS_VOXMEL_DIR"},      {"tts", "plapre", "SK_TEST_TTS_PLAPRE_DIR"},
+    {"tts", "lfm2_audio_en", "SK_TEST_TTS_LFM2_GGUF"},    {"tts", "lfm2_audio_ja", "SK_TEST_TTS_LFM2_JP_GGUF"},
     {"asr", "whisper", "SK_TEST_ASR_GGUF"},               {"asr", "moonshine_streaming", "SK_TEST_ASR_STREAM_GGUF"},
     {"translate", "qwen3", "SK_TEST_TRANSLATE_GGUF"},
 };
