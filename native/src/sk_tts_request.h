@@ -60,6 +60,10 @@ struct RequestPlan {
 
 RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in);
 
+// The text as the family can take it. supertonic: the low and angle quotation marks its front end lacks („ ‚ « » ‹ ›;
+// it maps the curly ones itself) become ASCII quotes, because it throws on any codepoint it has no entry for.
+std::string prepare_text(const FamilyInfo &f, std::string_view text);
+
 // Families whose built-in voices are names in the prompt or the request, not files next to the GGUF
 // (supertonic's and pocket_tts's are discovered at load and are not listed here). Default voice first.
 std::vector<std::string> static_presets(const FamilyInfo &f);

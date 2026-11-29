@@ -162,6 +162,17 @@ static void lfm3() {
 }
 
 // Every language each batch-1 card lists plans without an error (Review Focus 1).
+// Supertonic's text front end (audio.cpp supertonic/tokenizer_text.cpp) maps the curly quotes but not the low or
+// angle ones, and throws on any codepoint it lacks: German, Czech or Polish text quoted „so“ failed outright.
+static void supertonic_quotes() {
+    const FamilyInfo &s = fam("supertonic");
+    EXPECT(prepare_text(s, "\xE2\x80\x9EHallo\xE2\x80\x9C, sagte er.") == "\"Hallo\xE2\x80\x9C, sagte er.", "supertonic low double quote");
+    EXPECT(prepare_text(s, "\xC2\xAB" "Bonjour" "\xC2\xBB" " " "\xE2\x80\x9A" "ja" "\xE2\x80\x98" " " "\xE2\x80\xB9" "x" "\xE2\x80\xBA")
+               == "\"Bonjour\" 'ja" "\xE2\x80\x98" " 'x'", "supertonic angle and low single quotes");
+    EXPECT(prepare_text(s, "plain") == "plain", "supertonic plain text unchanged");
+    EXPECT(prepare_text(fam("moss_tts_nano"), "\xE2\x80\x9EHallo\xE2\x80\x9C") == "\xE2\x80\x9EHallo\xE2\x80\x9C", "other families keep their text");
+}
+
 static void every_card_language_maps() {
     struct Card { const char *family; std::vector<const char *> langs; bool clip; };
     const Card cards[] = {
@@ -192,6 +203,7 @@ int main() {
     fireredtts3();
     lfm3();
     every_card_language_maps();
+    supertonic_quotes();
     if (failures) { std::printf("test_tts_request: %d failure(s)\n", failures); return 1; }
     std::printf("test_tts_request: ok\n");
     return 0;

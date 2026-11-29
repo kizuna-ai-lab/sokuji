@@ -87,7 +87,7 @@ int backend_relative_index(ggml_backend_dev_t dev) {
 // difference). Caller holds t->mutex. A non-empty plan.error is a caller error.
 rt::TaskRequest build_request(const sk_tts *t, const char *text, const sk::tts::RequestPlan &plan) {
     rt::TaskRequest req;
-    req.text_input = rt::Transcript{text ? text : "", plan.text_language};
+    req.text_input = rt::Transcript{sk::tts::prepare_text(*t->info, text ? text : ""), plan.text_language};
     if (plan.send_clip) {
         rt::VoiceReference ref;
         ref.audio = t->clone_audio;

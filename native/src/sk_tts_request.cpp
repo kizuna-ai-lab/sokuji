@@ -116,6 +116,19 @@ std::vector<std::string> static_presets(const FamilyInfo &f) {
     return {};
 }
 
+std::string prepare_text(const FamilyInfo &f, std::string_view text) {
+    std::string out(text);
+    if (!is(f, "supertonic")) return out;
+    static const std::pair<const char *, const char *> map[] = {
+        {"\xE2\x80\x9E", "\""}, {"\xE2\x80\x9F", "\""}, {"\xC2\xAB", "\""}, {"\xC2\xBB", "\""},   // „ ‟ « »
+        {"\xE2\x80\x9A", "'"}, {"\xE2\x80\xB9", "'"}, {"\xE2\x80\xBA", "'"},                       // ‚ ‹ ›
+    };
+    for (const auto &[from, to] : map)
+        for (size_t pos = 0; (pos = out.find(from, pos)) != std::string::npos; pos += std::strlen(to))
+            out.replace(pos, std::strlen(from), to);
+    return out;
+}
+
 RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     RequestPlan p;
     const std::string code = lower(in.language);
