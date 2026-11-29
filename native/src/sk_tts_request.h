@@ -31,6 +31,7 @@ struct FamilyInfo {
     // A strict-options family runs runtime::validate_spec_backed_request_options and throws for any
     // key its model_specs/<family>.json does not declare. None of the batch-1 strict families declares
     // `do_sample`; irodori_tts, zonos3 and lfm3_audio do not declare `reference_text` either.
+    // do_sample is only ever sent as "true" for sample_decode (moss_tts_nano); no family is forced to greedy.
     bool        accepts_do_sample;
     bool        accepts_reference_text;
     // The family cannot speak without a reference clip (cosyvoice3, m5 VoiceClone, both fireredtts3

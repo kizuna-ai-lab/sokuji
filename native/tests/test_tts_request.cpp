@@ -46,10 +46,12 @@ static bool has(const RequestPlan &p, const char *k) { return p.options.count(k)
 static std::string opt(const RequestPlan &p, const char *k) { auto it = p.options.find(k); return it == p.options.end() ? "<unset>" : it->second; }
 
 static void existing_families() {
-    // qwen3_tts: any language becomes "auto"; do_sample off, seed 0; a transcript rides with a clip.
+    // qwen3_tts: any language becomes "auto"; it samples as audio.cpp does (greedy decoding ran on past the text:
+    // 141 characters became 19.8 s of audio instead of 9.9 s on the official CLI), seed 0 keeps it repeatable.
     RequestPlan p = plan_request(fam("qwen3_tts"), in("en"));
     EXPECT(p.error.empty() && p.text_language == "auto", "qwen3 language auto");
-    EXPECT(p.options.size() == 2 && opt(p, "do_sample") == "false" && opt(p, "seed") == "0", "qwen3 options");
+    EXPECT(p.options.size() == 1 && opt(p, "seed") == "0", "qwen3 samples by its own default: seed only");
+    EXPECT(!has(plan_request(fam("index_tts2"), in("en")), "do_sample"), "index_tts2 samples by its own default");
     p = plan_request(fam("qwen3_tts"), with_clip("ja", "hello"));
     EXPECT(p.send_clip && opt(p, "reference_text") == "hello", "qwen3 clip + transcript");
 
@@ -170,7 +172,7 @@ static void chatterbox() {
     RequestPlan p = plan_request(f, with_clip("pt-BR", "ref"));
     EXPECT(p.error.empty() && p.text_language == "pt", "chatterbox pt-BR is pt");
     EXPECT(p.send_clip && !has(p, "reference_text"), "chatterbox never sends the transcript");
-    EXPECT(p.options.size() == 2 && opt(p, "do_sample") == "false" && opt(p, "seed") == "0", "chatterbox options");
+    EXPECT(p.options.size() == 1 && opt(p, "seed") == "0", "chatterbox options: seed only, it samples by its own default");
     EXPECT(plan_request(f, with_clip("en", "")).text_language == "en", "chatterbox en");
     EXPECT(!plan_request(f, with_clip("ja", "")).error.empty(), "chatterbox refuses ja");
     EXPECT(!plan_request(f, in("en")).error.empty(), "chatterbox needs a clip");
@@ -213,7 +215,7 @@ static void miotts() {
     EXPECT(!plan_request(f, with_clip("zh", "")).error.empty(), "miotts refuses zh");
     EXPECT(!plan_request(f, in("en")).error.empty(), "miotts needs a clip");
     const RequestPlan p = plan_request(f, with_clip("en", "ref"));
-    EXPECT(p.options.size() == 2 && opt(p, "do_sample") == "false" && opt(p, "seed") == "0", "miotts options");
+    EXPECT(p.options.size() == 1 && opt(p, "seed") == "0", "miotts options: seed only, it samples by its own default");
 }
 
 static void dots() {

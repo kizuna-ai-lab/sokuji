@@ -85,9 +85,10 @@ Every case is gated on two independent things, so each one skips on its own:
     native/python/tests/test_sokuji_native.py's needs_tts_* pattern.
 
 Determinism: both sides fix seed=0 — the CLI explicitly (`--seed 0`), our binding always
-internally (R7, native/README.md's TTS section). do_sample is do_sample=false on both sides
-for every family EXCEPT moss_tts_nano, which is do_sample=true on both sides (Ruling R23,
-Round 4 above) — the CLI's `--request-option do_sample=...` is set per-case below to match
+internally (R7, native/README.md's TTS section). The binding never forces greedy decoding
+(R7 revised 2026-11-29: greedy made Qwen3-TTS run on past its text), so the CLI passes
+do_sample=true for moss_tts_nano (Ruling R23, Round 4 above) and qwen3_tts, and do_sample=false
+only for families that do not read it — the CLI's `--request-option do_sample=...` is set per-case below to match
 whichever mode the candidate binding will use for that family, never mixed across sides.
 Both sides are pinned to the SAME thread count (THREADS
 below) via `--threads` on the CLI and `sokuji_native.init(n_threads=...)` on the binding —
@@ -725,7 +726,7 @@ def test_qwen3_base_clone(tmp_path):
         "--task", "tts", "--family", "qwen3_tts", "--model", str(QWEN3_DIR),
         "--backend", "cpu", "--threads", str(THREADS),
         "--text", text, "--voice-ref", str(ref_clip_wav), "--reference-text", JFK_TRANSCRIPT,
-        "--seed", "0", "--request-option", "do_sample=false",
+        "--seed", "0", "--request-option", "do_sample=true",   # qwen3 samples like audio.cpp (R7 revised 2026-11-29)
         "--out", str(ref_wav),
     ])
 

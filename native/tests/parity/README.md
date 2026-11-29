@@ -210,8 +210,9 @@ difference) — sample-exactness would have failed the gate anyway, on a family 
 outstanding correctness question. A shape or sample-rate mismatch is still a hard, non-waivable
 mismatch — the tolerance is about amplitude, never about extra or missing samples.
 
-Both sides are pinned to `seed=0`, `do_sample=false` (the CLI via
-`--seed 0 --request-option do_sample=false`; `sk_tts` always internally, per R7) and to the
+Both sides are pinned to `seed=0` (the CLI via `--seed 0`; `sk_tts` always internally, per R7), and the CLI's
+`do_sample` matches what `sk_tts` does: `true` for moss_tts_nano and qwen3_tts, which sample by default (R7 revised
+2026-11-29: greedy made Qwen3-TTS run on past its text), `false` where the family does not read it and to the
 SAME thread count (`THREADS = 4` in `test_tts_parity.py`, via `--threads` on the CLI and
 `sokuji_native.init(n_threads=...)` on the binding) — ggml's CPU matmul reduction order is
 thread-count dependent, so a mismatch there would be indistinguishable from a genuine backend

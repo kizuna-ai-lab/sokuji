@@ -346,9 +346,11 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     // VoxCPM2's streaming path rejects its own retry default (voxcpm2/generator.cpp).
     if (is(f, "voxcpm2") && in.streaming_session) p.options["retry_badcase"] = "false";
 
-    // Ruling R7(s4): deterministic synthesis — a fixed seed for every family; argmax vs. sample only for
-    // the stop decision, and only where the family's spec declares the option.
-    if (f.accepts_do_sample) p.options["do_sample"] = f.sample_decode ? "true" : "false";
+    // Ruling R7(s4), revised 2026-11-29: a fixed seed makes every family repeatable, sampled or not, so no family is
+    // forced to greedy decoding any more. Greedy made Qwen3-TTS run on past its text (the official audio.cpp CLI:
+    // 141 characters, 9.9 s sampled, 19.8 s greedy), and qwen3_tts, index_tts2, chatterbox and miotts all sample by
+    // default. moss_tts_nano still asks for sampling explicitly (Ruling R23), the value its spec defaults to anyway.
+    if (f.accepts_do_sample && f.sample_decode) p.options["do_sample"] = "true";
     p.options["seed"] = "0";
     return p;
 }
