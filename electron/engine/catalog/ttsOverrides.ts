@@ -81,6 +81,32 @@ const FIRERED_LANGS = [
   'el', 'cs', 'fi', 'hi',
 ] as const;
 
+/** kokoro_tts.json ui.builtin_voices, the default (af_heart) first; the same list as sk_tts_request.cpp's. */
+const KOKORO_VOICES = [
+  'af_heart', 'af_alloy', 'af_aoede', 'af_bella', 'af_jessica', 'af_kore', 'af_nicole', 'af_nova', 'af_river', 'af_sarah',
+  'af_sky', 'am_adam', 'am_echo', 'am_eric', 'am_fenrir', 'am_liam', 'am_michael', 'am_onyx', 'am_puck', 'am_santa', 'bf_alice',
+  'bf_emma', 'bf_isabella', 'bf_lily', 'bm_daniel', 'bm_fable', 'bm_george', 'bm_lewis', 'ef_dora', 'em_alex', 'em_santa',
+  'ff_siwis', 'hf_alpha', 'hf_beta', 'hm_omega', 'hm_psi', 'if_sara', 'im_nicola', 'jf_alpha', 'jf_gongitsune', 'jf_nezumi',
+  'jf_tebukuro', 'jm_kumo', 'pf_dora', 'pm_alex', 'pm_santa', 'zf_xiaobei', 'zf_xiaoni', 'zf_xiaoxiao', 'zf_xiaoyi', 'zm_yunjian',
+  'zm_yunxi', 'zm_yunxia', 'zm_yunyang',
+] as const;
+
+/** The 24 languages of the MiniMax multilingual test set dots.tts reports on (studio-dots-ai/dots.tts README, "MiniMax
+ * Multilingual (24 languages)"); its spec says only "multilingual". */
+const DOTS_LANGS = [
+  'ar', 'yue', 'zh', 'cs', 'nl', 'en', 'fi', 'fr', 'de', 'el', 'hi', 'id', 'it', 'ja', 'ko', 'pl', 'pt', 'ro', 'ru', 'es', 'th',
+  'tr', 'uk', 'vi',
+] as const;
+
+const LFM_LICENSE = (repo: string, revision: string, source: string) => license({
+  spdx: 'LicenseRef-LFM-Open-License-v1.0',
+  name: 'LFM Open License v1.0',
+  url: `https://huggingface.co/${repo}/blob/${revision}/LICENSE`,
+  nonCommercial: false,
+  sourceRepo: source,
+  attribution: 'Liquid AI',
+});
+
 export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> = {
   // facts §1: bare synth, clip optional (transcript optional), 4 voices by template + voice id; 44.1 kHz; MIT.
   ming3_tts: {
@@ -165,6 +191,93 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
         attribution: 'Liquid AI',
       }),
     }],
+  },
+  // ---- batch 2 (work/native-ggml1/batch2-facts.md: A§n part A, B§n part B; audio-cpp/audio.cpp-gguf pinned) ----
+  // A§1: one GGUF for English and 18 other languages; a clip always, never a transcript; 24 kHz; MIT.
+  chatterbox: {
+    batch: 2, pinRevision: true,
+    cards: [{ id: 'chatterbox', name: 'Chatterbox', family: 'chatterbox', packages: /^chatterbox_/, clones: true, voiceRequired: true, sampleRate: 24000 }],
+  },
+  // A§2: 13 region codes are 11 languages; 5 built-in voices, no cloning; 22.05 kHz; NVIDIA Open Model License (permissive).
+  magpie_tts: {
+    batch: 2, pinRevision: true,
+    cards: [{
+      id: 'magpie-tts-357m', name: 'MagpieTTS Multilingual 357M', family: 'magpie_tts', packages: /^magpie_tts_/,
+      languages: ['ar', 'de', 'en', 'es', 'fr', 'hi', 'it', 'ko', 'pt', 'vi', 'zh'], clones: false, sampleRate: 22050,
+      presets: ['Aria', 'Jason', 'John', 'Leo', 'Sofia'],
+    }],
+  },
+  // A§3: eSpeak-ng phonemizes (built into the native library); the voice carries the language; 54 voices; Apache-2.0.
+  kokoro_tts: {
+    batch: 2, pinRevision: true,
+    cards: [{
+      id: 'kokoro-82m', name: 'Kokoro 82M', family: 'kokoro_tts', packages: /^kokoro_82m_/,
+      languages: ['en', 'es', 'fr', 'hi', 'it', 'pt', 'zh', 'ja'],
+      dropLanguages: { ja: 'needs MeCab and UniDic, which no spec package carries (batch2-facts A§3.3)' },
+      clones: false, sampleRate: 24000, presets: KOKORO_VOICES,
+    }],
+  },
+  // A§4: a clip always; MioCodec (MIT) from the same repo is its decoder; 44.1 kHz; Apache-2.0.
+  miotts: {
+    batch: 2, pinRevision: true,
+    cards: [{
+      id: 'miotts-1.7b', name: 'MioTTS 1.7B', family: 'miotts', packages: /^miotts_1_7b_/, clones: true, voiceRequired: true,
+      sampleRate: 44100, companions: ['MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf'],
+    }],
+  },
+  // A§5: SOAR and MeanFlow (the Edit checkpoint edits audio: not a speech card); a clip always; 48 kHz; Apache-2.0.
+  dots_tts: {
+    batch: 2, pinRevision: true,
+    cards: [
+      {
+        id: 'dots-tts-soar', name: 'dots.tts SOAR', family: 'dots_tts_soar', packages: /^dots_tts_soar_/, languages: DOTS_LANGS,
+        clones: true, voiceRequired: true, sampleRate: 48000,
+      },
+      {
+        id: 'dots-tts-mf', name: 'dots.tts MeanFlow', family: 'dots_tts_mf', packages: /^dots_tts_mf_/, languages: DOTS_LANGS,
+        clones: true, voiceRequired: true, sampleRate: 48000,
+      },
+    ],
+  },
+  // A§6: 1.5B (audio.cpp-gguf) and 7B (its own repo); clip optional; 24 kHz; MIT.
+  vibevoice: {
+    batch: 2, pinRevision: true,
+    cards: [
+      { id: 'vibevoice-1.5b', name: 'VibeVoice 1.5B', family: 'vibevoice', packages: /^vibevoice_1_5b_/, clones: true, sampleRate: 24000 },
+      { id: 'vibevoice-7b', name: 'VibeVoice 7B', family: 'vibevoice', packages: /^vibevoice_7b_/, clones: true, sampleRate: 24000 },
+    ],
+  },
+  // B§1: bare synth; a clip needs its transcript; 24 kHz; Apache-2.0 (Vocos MIT).
+  voxmel_tts: {
+    batch: 2, pinRevision: true,
+    cards: [{
+      id: 'voxmel-tts-0.6b', name: 'VoxMel 0.6B', family: 'voxmel_tts', packages: /^voxmel_tts_06b_/, clones: true,
+      transcriptRequired: true, sampleRate: 24000,
+    }],
+  },
+  // B§3: Danish; 5 built-in voices, clip optional; 24 kHz; CC-BY-4.0, so the name credits the author.
+  plapre: {
+    batch: 2, pinRevision: true,
+    cards: [{
+      id: 'plapre-3', name: 'Plapre 3 · syv.ai', family: 'plapre', packages: /^plapre_3_/, clones: true, sampleRate: 24000,
+      presets: ['tor', 'ida', 'liv', 'ask', 'kaj'],
+    }],
+  },
+  // B§5: two checkpoints, four files a rung, at the spec's pinned revisions; EN 4 voices, JP 1; no cloning; LFM licence.
+  lfm2_audio: {
+    batch: 2,
+    cards: [
+      {
+        id: 'lfm2.5-audio-1.5b', name: 'LFM2.5-Audio 1.5B', family: 'lfm2_audio_en', packages: /^lfm2_audio_1_5b_(q8_0|f16|q4_0)$/,
+        languages: ['en'], clones: false, sampleRate: 24000, presets: ['us_male', 'us_female', 'uk_male', 'uk_female'],
+        license: LFM_LICENSE('LiquidAI/LFM2.5-Audio-1.5B-GGUF', '7d525f883a077e20afb782f2ff618edcae0e39e4', 'LiquidAI/LFM2.5-Audio-1.5B'),
+      },
+      {
+        id: 'lfm2.5-audio-1.5b-jp', name: 'LFM2.5-Audio 1.5B Japanese', family: 'lfm2_audio_ja', packages: /^lfm2_audio_1_5b_jp_/,
+        languages: ['ja'], clones: false, sampleRate: 24000,
+        license: LFM_LICENSE('LiquidAI/LFM2.5-Audio-1.5B-JP-GGUF', '64b96718b341dbd5650f9e85627cecdcbd4ac61b', 'LiquidAI/LFM2.5-Audio-1.5B-JP'),
+      },
+    ],
   },
 };
 

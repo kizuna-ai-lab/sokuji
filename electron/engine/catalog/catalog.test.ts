@@ -54,7 +54,11 @@ const POST_PORT_ASR = [
 const POST_PORT_TTS = [
   'm5-tts-voiceclone', 'm5-tts-customvoice', 'zonos3-mini', 'audio8-tts-realistic', 'audio8-tts-preview', 'lfm3-audio-2b',
   'cosyvoice3', 'ming3-tts-0.5b', 'fireredtts3-instruct', 'fireredtts3-base',
+  // batch 2 (docs/superpowers/plans/2026-11-30-tts-batch2.md), pinned in 'batch-2 speech cards' below
+  'kokoro-82m', 'plapre-3', 'voxmel-tts-0.6b', 'magpie-tts-357m', 'lfm2.5-audio-1.5b-jp', 'lfm2.5-audio-1.5b', 'chatterbox',
+  'miotts-1.7b', 'dots-tts-soar', 'dots-tts-mf', 'vibevoice-1.5b', 'vibevoice-7b',
 ] as const;
+const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'));
 const POST_PORT = new Set<string>([...POST_PORT_ASR.map((id) => `asr:${id}`), ...POST_PORT_TTS.map((id) => `tts:${id}`)]);
 
 const POCKET_NEEDS_A_CLIP = new Set(['pocket-tts-de', 'pocket-tts-es', 'pocket-tts-it', 'pocket-tts-pt']);
@@ -162,7 +166,7 @@ describe('a generated speech card (merge of the generator\'s data and its overri
 describe('batch-1 speech cards (audio.cpp 0.9.6)', () => {
   // id → [family, graph family, default quant, the default rung's exact download (GGUF + its own files), quants,
   //       language count, sample rate, tiers]. Sizes are the hub's, as the generator read them.
-  const ROWS: Record<(typeof POST_PORT_TTS)[number], readonly [string, string, string, number, readonly string[], number, number, readonly string[]]> = {
+  const ROWS: Record<string, readonly [string, string, string, number, readonly string[], number, number, readonly string[]]> = {
     'm5-tts-voiceclone': ['m5_tts_voiceclone', 'm5_tts', 'f16', 999954592, ['f16', 'q8_0'], 7, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     'm5-tts-customvoice': ['m5_tts_customvoice', 'm5_tts', 'f16', 999955584, ['f16', 'q8_0'], 7, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     'zonos3-mini': ['zonos3', 'zonos3', 'q4_0', 1160861792, ['q4_0'], 9, 44100, ['gpu-vulkan', 'gpu-metal', 'cpu']],
@@ -175,7 +179,7 @@ describe('batch-1 speech cards (audio.cpp 0.9.6)', () => {
     'fireredtts3-base': ['fireredtts3_base', 'fireredtts3', 'q8_0', 4180336192, ['q8_0', 'orig'], 24, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
   };
 
-  it.each(POST_PORT_TTS.map((id) => [id] as const))('%s', (id) => {
+  it.each(POST_PORT_TTS.filter((id) => !(BATCH2_TTS as readonly string[]).includes(id)).map((id) => [id] as const))('%s', (id) => {
     const [family, graphFamily, defaultQuant, size, quants, nLangs, rate, tiers] = ROWS[id];
     const m = must(ttsModel(id));
     expect([m.family, m.graphFamily, m.sampleRate, m.pickDefaultQuant]).toEqual([family, graphFamily, rate, true]);
@@ -188,7 +192,7 @@ describe('batch-1 speech cards (audio.cpp 0.9.6)', () => {
   });
 
   it('only LFM3-Audio carries a licence, and it asks for consent', () => {
-    for (const id of POST_PORT_TTS) {
+    for (const id of POST_PORT_TTS.filter((x) => !(BATCH2_TTS as readonly string[]).includes(x))) {
       const lic = licenseDict(must(ttsModel(id)));
       if (id === 'lfm3-audio-2b') expect(must(lic)).toMatchObject({ requiresConsent: true, nonCommercial: false, spdx: 'LicenseRef-LFM-Open-License-v1.0' });
       else expect(lic, id).toBeNull();
@@ -466,6 +470,82 @@ const TTS_CARD_IDS = ['moss-tts-nano', 'supertonic-3', 'qwen3-tts-0.6b', 'qwen3-
 const NEW_2026_09_03_TTS_CARD_IDS = ['voxcpm1-0.5b', 'voxcpm2', 'irodori-tts-v4-small', 'index-tts2.5'];
 const EVERY_TIER = new Set(['cpu', 'gpu-vulkan', 'gpu-metal']);
 
+describe('batch-2 speech cards (audio.cpp 0.9.6)', () => {
+  // id → [family, graph family, default quant, the default rung's exact download (its files and the card's companions),
+  //       quants, language count, sample rate, tiers]. Sizes are the hub's at the pinned revisions.
+  const ROWS: Record<string, readonly [string, string, string, number, readonly string[], number, number, readonly string[]]> = {
+    'kokoro-82m': ['kokoro_tts', 'kokoro_tts', 'q8_0', 189550976, ['q8_0', 'bf16'], 7, 24000, ['cpu']],
+    'plapre-3': ['plapre', 'plapre', 'bf16', 1145069888, ['bf16', 'f32'], 1, 24000, ['cpu']],
+    'voxmel-tts-0.6b': ['voxmel_tts', 'voxmel_tts', 'f16', 1446350400, ['f16', 'q8_0'], 2, 24000, ['cpu']],
+    'magpie-tts-357m': ['magpie_tts', 'magpie_tts', 'q8_0', 1562142912, ['q8_0', 'orig'], 11, 22050, ['cpu']],
+    'lfm2.5-audio-1.5b-jp': ['lfm2_audio_ja', 'lfm2_audio', 'q8_0', 1820023680, ['q8_0', 'f16', 'f32', 'q4_0'], 1, 24000, ['cpu']],
+    'lfm2.5-audio-1.5b': ['lfm2_audio_en', 'lfm2_audio', 'q8_0', 1822397120, ['q8_0', 'f16', 'q4_0'], 1, 24000, ['cpu']],
+    'chatterbox': ['chatterbox', 'chatterbox', 'q8_0', 2088399204, ['q8_0', 'f16'], 19, 24000, ['cpu']],
+    'miotts-1.7b': ['miotts', 'miotts', 'q8_0', 2496400928, ['q8_0', 'bf16', 'orig'], 2, 44100, ['cpu']],
+    'dots-tts-soar': ['dots_tts_soar', 'dots_tts', 'q8_0', 2962751232, ['q8_0', 'bf16'], 24, 48000, ['cpu']],
+    'dots-tts-mf': ['dots_tts_mf', 'dots_tts', 'q8_0', 2965377472, ['q8_0', 'bf16'], 24, 48000, ['cpu']],
+    'vibevoice-1.5b': ['vibevoice', 'vibevoice', 'q8_0', 3224706114, ['q8_0', 'bf16'], 2, 24000, ['cpu']],
+    'vibevoice-7b': ['vibevoice', 'vibevoice', 'q8_0', 10581659618, ['q8_0'], 2, 24000, ['cpu']],
+  };
+
+  it.each(BATCH2_TTS.map((id) => [id] as const))('%s', (id) => {
+    const [family, graphFamily, defaultQuant, size, quants, nLangs, rate, tiers] = ROWS[id];
+    const m = must(ttsModel(id));
+    expect([m.family, m.graphFamily, m.sampleRate, m.pickDefaultQuant]).toEqual([family, graphFamily, rate, true]);
+    expect(m.deployments.find((d) => d.rank === 2)?.computeType).toBe(defaultQuant);
+    expect(m.sizeBytes).toBe(size);
+    expect([...new Set(m.deployments.map((d) => d.computeType))]).toEqual(quants);
+    expect(m.languages.length).toBe(nLangs);
+    expect([...new Set(m.deployments.map((d) => d.tier))]).toEqual(tiers);
+  });
+
+  it('every rung on audio.cpp-gguf or VibeVoice-7B is pinned to the commit main was at; LFM2.5 to the spec\'s pins', () => {
+    const pin: Record<string, string> = {
+      'audio-cpp/audio.cpp-gguf': '260c7cdefe0c7508190235869deae079782dd5e4',
+      'audio-cpp/VibeVoice-7B-GGUF': '4bad716c078324abfaf3cc35c4774e6a16877694',
+      'LiquidAI/LFM2.5-Audio-1.5B-GGUF': '7d525f883a077e20afb782f2ff618edcae0e39e4',
+      'LiquidAI/LFM2.5-Audio-1.5B-JP-GGUF': '64b96718b341dbd5650f9e85627cecdcbd4ac61b',
+    };
+    for (const id of BATCH2_TTS) {
+      for (const d of must(ttsModel(id)).deployments) {
+        const repo = d.artifact.split('/').slice(0, 2).join('/');
+        expect(d.revision, `${id} ${d.computeType}`).toBe(pin[repo]);
+      }
+    }
+  });
+
+  it('only the LFM2.5 cards carry a licence, and they ask for consent', () => {
+    for (const id of BATCH2_TTS) {
+      const lic = licenseDict(must(ttsModel(id)));
+      if (id.startsWith('lfm2.5-')) expect(must(lic)).toMatchObject({ requiresConsent: true, nonCommercial: false, spdx: 'LicenseRef-LFM-Open-License-v1.0' });
+      else expect(lic, id).toBeNull();
+    }
+  });
+
+  it('LFM2.5 rungs bring their mmproj, vocoder and tokenizer; MioTTS brings MioCodec from its sibling folder', () => {
+    for (const id of ['lfm2.5-audio-1.5b', 'lfm2.5-audio-1.5b-jp']) {
+      for (const d of must(ttsModel(id)).deployments) {
+        expect(d.extraFiles.map(([n]) => n.split('-')[0]), `${id} ${d.computeType}`).toEqual(['mmproj', 'vocoder', 'tokenizer']);
+      }
+    }
+    expect(must(ttsModel('miotts-1.7b')).extraFiles).toEqual([['/MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf', 299068928]]);
+  });
+
+  it('voices: who needs a clip, who has named voices, who takes a transcript', () => {
+    const cap = (id: string) => voiceCapability(must(ttsModel(id)));
+    for (const id of ['chatterbox', 'miotts-1.7b', 'dots-tts-soar', 'dots-tts-mf']) expect(cap(id), id).toMatchObject({ custom: 'clip', required: true });
+    for (const id of ['kokoro-82m', 'magpie-tts-357m', 'lfm2.5-audio-1.5b']) expect(cap(id), id).toMatchObject({ builtin: 'named', custom: 'none', required: false });
+    expect(cap('lfm2.5-audio-1.5b-jp')).toMatchObject({ builtin: 'none', custom: 'none', required: false });
+    expect(cap('plapre-3')).toMatchObject({ builtin: 'named', custom: 'clip', required: false });
+    expect(cap('voxmel-tts-0.6b')).toMatchObject({ builtin: 'none', custom: 'clip', required: false, transcriptRequired: true });
+    for (const id of ['vibevoice-1.5b', 'vibevoice-7b']) expect(cap(id), id).toMatchObject({ builtin: 'none', custom: 'clip', required: false });
+  });
+
+  it('Kokoro lists no Japanese: it needs MeCab and UniDic, which no package carries', () => {
+    expect(must(ttsModel('kokoro-82m')).languages).toEqual(['en', 'es', 'fr', 'hi', 'it', 'pt', 'zh']);
+  });
+});
+
 describe('TTS cards', () => {
   it('are the fourteen shipped before batch 1, then the generated cards of every compiled family', () => {
     const ids = ttsModels().map((m) => m.id);
@@ -708,6 +788,7 @@ describe('TTS cards', () => {
       'qwen3_tts', 'omnivoice', 'index_tts2',
       // generated checkpoints that cannot speak without a clip (ttsOverrides.ts)
       'm5_tts_voiceclone', 'cosyvoice3', 'fireredtts3_base', 'fireredtts3_instruct',
+      'chatterbox', 'miotts', 'dots_tts_soar', 'dots_tts_mf',
     ]));
     // …and a family that needs a voice (pocket_tts) requires one on a card that ships no built-in voice.
     for (const m of ttsModels()) {

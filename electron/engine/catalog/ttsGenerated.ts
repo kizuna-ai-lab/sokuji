@@ -94,4 +94,116 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
       q8_0: ['fireredtts3-base-q8_0.gguf', 4180336192, []],
     },
   },
+  {
+    id: 'kokoro-82m', graphFamily: 'kokoro_tts', order: 200,
+    languages: ['en', 'es', 'fr', 'hi', 'it', 'pt', 'zh'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Kokoro-82M-GGUF', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['kokoro-82m-q8_0.gguf', 189550976, []],
+      bf16: ['kokoro-82m-bf16.gguf', 211956384, []],
+    },
+  },
+  {
+    id: 'plapre-3', graphFamily: 'plapre', order: 201,
+    languages: ['da'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Plapre-3-GGUF', defaultQuant: 'bf16',
+    quants: {
+      bf16: ['plapre-3-bf16.gguf', 1145069888, []],
+      f32: ['plapre-3-f32.gguf', 2284552288, []],
+    },
+  },
+  {
+    id: 'voxmel-tts-0.6b', graphFamily: 'voxmel_tts', order: 202,
+    languages: ['en', 'zh'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'VoxMel-TTS-GGUF', defaultQuant: 'f16',
+    quants: {
+      f16: ['voxmel-tts-0.6b-f16.gguf', 1446350400, []],
+      q8_0: ['voxmel-tts-0.6b-q8_0.gguf', 1039806112, []],
+    },
+  },
+  {
+    id: 'magpie-tts-357m', graphFamily: 'magpie_tts', order: 203,
+    languages: ['ar', 'de', 'en', 'es', 'fr', 'hi', 'it', 'ko', 'pt', 'vi', 'zh'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'MagpieTTS-Multilingual-357M-GGUF', defaultQuant: 'q8_0',
+    quants: {
+      orig: ['magpie-tts-multilingual-357m-orig.gguf', 1912137280, []],
+      q8_0: ['magpie-tts-multilingual-357m-q8_0.gguf', 1562142912, []],
+    },
+  },
+  {
+    id: 'lfm2.5-audio-1.5b-jp', graphFamily: 'lfm2_audio', order: 204,
+    languages: ['ja'],
+    repo: 'LiquidAI/LFM2.5-Audio-1.5B-JP-GGUF', revision: '64b96718b341dbd5650f9e85627cecdcbd4ac61b', dir: '', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['LFM2.5-Audio-1.5B-JP-Q8_0.gguf', 1246253248, [['mmproj-LFM2.5-Audio-1.5B-JP-Q8_0.gguf', 293443840], ['vocoder-LFM2.5-Audio-1.5B-JP-Q8_0.gguf', 205742368], ['tokenizer-LFM2.5-Audio-1.5B-JP-Q8_0.gguf', 74584224]]],
+      f16: ['LFM2.5-Audio-1.5B-JP-F16.gguf', 2343325888, [['mmproj-LFM2.5-Audio-1.5B-JP-F16.gguf', 432067840], ['vocoder-LFM2.5-Audio-1.5B-JP-F16.gguf', 387159328], ['tokenizer-LFM2.5-Audio-1.5B-JP-F16.gguf', 140325984]]],
+      f32: ['LFM2.5-Audio-1.5B-JP-F32.gguf', 4683747520, [['mmproj-LFM2.5-Audio-1.5B-JP-F32.gguf', 727799040], ['vocoder-LFM2.5-Audio-1.5B-JP-F32.gguf', 774182176], ['tokenizer-LFM2.5-Audio-1.5B-JP-F32.gguf', 280575072]]],
+      q4_0: ['LFM2.5-Audio-1.5B-JP-Q4_0.gguf', 695750848, [['mmproj-LFM2.5-Audio-1.5B-JP-Q4_0.gguf', 219511040], ['vocoder-LFM2.5-Audio-1.5B-JP-Q4_0.gguf', 108986656], ['tokenizer-LFM2.5-Audio-1.5B-JP-Q4_0.gguf', 48172704]]],
+    },
+  },
+  {
+    id: 'lfm2.5-audio-1.5b', graphFamily: 'lfm2_audio', order: 205,
+    languages: ['en'],
+    repo: 'LiquidAI/LFM2.5-Audio-1.5B-GGUF', revision: '7d525f883a077e20afb782f2ff618edcae0e39e4', dir: '', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['LFM2.5-Audio-1.5B-Q8_0.gguf', 1246253280, [['mmproj-LFM2.5-Audio-1.5B-Q8_0.gguf', 293443936], ['vocoder-LFM2.5-Audio-1.5B-Q8_0.gguf', 205742272], ['tokenizer-LFM2.5-Audio-1.5B-Q8_0.gguf', 76957632]]],
+      f16: ['LFM2.5-Audio-1.5B-F16.gguf', 2343325920, [['mmproj-LFM2.5-Audio-1.5B-F16.gguf', 458806624], ['vocoder-LFM2.5-Audio-1.5B-F16.gguf', 387159232], ['tokenizer-LFM2.5-Audio-1.5B-F16.gguf', 142699392]]],
+      q4_0: ['LFM2.5-Audio-1.5B-Q4_0.gguf', 695750880, [['mmproj-LFM2.5-Audio-1.5B-Q4_0.gguf', 219511136], ['vocoder-LFM2.5-Audio-1.5B-Q4_0.gguf', 108986560], ['tokenizer-LFM2.5-Audio-1.5B-Q4_0.gguf', 50546112]]],
+    },
+  },
+  {
+    id: 'chatterbox', graphFamily: 'chatterbox', order: 206,
+    languages: ['ar', 'da', 'de', 'el', 'en', 'es', 'fi', 'fr', 'hi', 'it', 'ko', 'ms', 'nl', 'no', 'pl', 'pt', 'sv', 'sw', 'tr'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Chatterbox-GGUF', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['chatterbox-q8_0.gguf', 2088399204, []],
+      f16: ['chatterbox-f16.gguf', 3744365922, []],
+    },
+  },
+  {
+    id: 'miotts-1.7b', graphFamily: 'miotts', order: 207,
+    languages: ['en', 'ja'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'MioTTS-1.7B-GGUF', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['miotts-1.7b-q8_0.gguf', 2197332000, []],
+      bf16: ['miotts-1.7b-bf16.gguf', 3518537760, []],
+      orig: ['miotts-1.7b-orig.gguf', 3518537760, []],
+    },
+    extraFiles: [['/MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf', 299068928]],
+  },
+  {
+    id: 'dots-tts-soar', graphFamily: 'dots_tts', order: 208,
+    languages: ['ar', 'yue', 'zh', 'cs', 'nl', 'en', 'fi', 'fr', 'de', 'el', 'hi', 'id', 'it', 'ja', 'ko', 'pl', 'pt', 'ro', 'ru', 'es', 'th', 'tr', 'uk', 'vi'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'DotTTS-SOAR-GGUF', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['dots-tts-soar-q8_0.gguf', 2962751232, []],
+      bf16: ['dots-tts-soar-bf16.gguf', 4788732064, []],
+    },
+  },
+  {
+    id: 'dots-tts-mf', graphFamily: 'dots_tts', order: 209,
+    languages: ['ar', 'yue', 'zh', 'cs', 'nl', 'en', 'fi', 'fr', 'de', 'el', 'hi', 'id', 'it', 'ja', 'ko', 'pl', 'pt', 'ro', 'ru', 'es', 'th', 'tr', 'uk', 'vi'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'DotTTS-MF-GGUF', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['dots-tts-mf-q8_0.gguf', 2965377472, []],
+      bf16: ['dots-tts-mf-bf16.gguf', 4791358304, []],
+    },
+  },
+  {
+    id: 'vibevoice-1.5b', graphFamily: 'vibevoice', order: 210,
+    languages: ['en', 'zh'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'VibeVoice-1.5B-GGUF', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['vibevoice-1.5b-q8_0.gguf', 3224706114, []],
+      bf16: ['vibevoice-1.5b-bf16.gguf', 5420026434, []],
+    },
+  },
+  {
+    id: 'vibevoice-7b', graphFamily: 'vibevoice', order: 211,
+    languages: ['en', 'zh'],
+    repo: 'audio-cpp/VibeVoice-7B-GGUF', revision: '4bad716c078324abfaf3cc35c4774e6a16877694', dir: '', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['vibevoice-7b-q8_0.gguf', 10581659618, []],
+    },
+  },
 ];
