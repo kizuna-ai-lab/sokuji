@@ -40,8 +40,10 @@ constexpr FamilyInfo kFamilies[] = {
     {"magpie_tts",           "magpie_tts",    Task::Tts,          false, false, false,  22050, false, false, false, false},
     {"kokoro_tts",           "kokoro_tts",    Task::Tts,          false, false, false,  24000, false, false, false, false},
     {"miotts",               "miotts",        Task::Tts,          false, true,  false,  44100, false, true,  false, true},
-    {"dots_tts_soar",        "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, true,  false},
-    {"dots_tts_mf",          "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, true,  false},
+    // dots.tts: bare synthesis is "random-voice sampling, only meaningful on a fine-tuned single-speaker checkpoint"
+    // (studio-dots-ai/dots.tts README), so a clip is required.
+    {"dots_tts_soar",        "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, true,  true},
+    {"dots_tts_mf",          "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, true,  true},
     {"vibevoice",            "vibevoice",     Task::Tts,          false, true,  false,  24000, false, true,  false, false},
     {"voxmel_tts",           "voxmel_tts",    Task::Tts,          false, true,  true,   24000, false, false, true,  false},
     {"plapre",               "plapre",        Task::Tts,          false, true,  false,  24000, false, false, true,  false},
@@ -175,7 +177,8 @@ SessionPlan plan_session(const FamilyInfo &f, const std::filesystem::path &model
     SessionPlan s;
     if (!is(f, "miotts")) return s;
     namespace fs = std::filesystem;
-    const fs::path dir = model_file.parent_path();
+    std::error_code dir_ec;
+    const fs::path dir = fs::is_directory(model_file, dir_ec) ? model_file : model_file.parent_path();
     for (const fs::path &where : {dir, dir.parent_path() / "MioCodec-25Hz-44.1kHz-v2-GGUF"}) {
         std::vector<fs::path> found;
         std::error_code ec;
@@ -288,6 +291,7 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     } else if (f.engine_family == std::string_view("dots_tts")) {
         // A plain-text "[EN]"-style tag; "auto" would ask for a Python language detector and throw (session.cpp:92-104).
         if (code == "auto" || code == "auto_detect") p.text_language.clear();
+        else if (base_language(code) == "yue") p.text_language = "Cantonese";   // its tag for Cantonese (the README's example)
     } else if (is(f, "miotts") || is(f, "vibevoice") || is(f, "voxmel_tts") || is(f, "plapre")) {
         const Pair *t = is(f, "miotts") ? kEnJa : is(f, "plapre") ? kDa : kEnZh;
         const size_t n = is(f, "plapre") ? 1 : 2;

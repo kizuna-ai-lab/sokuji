@@ -220,15 +220,17 @@ static void miotts() {
 
 static void dots() {
     const FamilyInfo &soar = fam("dots_tts_soar"), &mf = fam("dots_tts_mf");
-    EXPECT(plan_request(soar, in("en")).text_language == "en", "dots en tag");
-    EXPECT(plan_request(soar, in("auto")).text_language.empty(), "dots never auto");
+    // dots.tts: "Omitting --prompt-audio falls back to random-voice sampling, which is only meaningful on a fine-tuned
+    // single-speaker checkpoint" (studio-dots-ai/dots.tts README): a clip is required. Its Cantonese tag is the name.
+    EXPECT(!plan_request(soar, in("en")).error.empty(), "dots needs a clip");
+    EXPECT(plan_request(soar, with_clip("en", "")).text_language == "en", "dots en tag");
+    EXPECT(plan_request(soar, with_clip("yue", "")).text_language == "Cantonese", "dots Cantonese tag");
+    EXPECT(plan_request(soar, with_clip("auto", "")).text_language.empty(), "dots never auto");
     RequestPlan p = plan_request(soar, with_clip("en", "ref"));
     EXPECT(p.send_clip && opt(p, "reference_text") == "ref" && !has(p, "do_sample"), "dots clip + transcript");
-    RequestInputs bare = in("en");
-    bare.ref_text = "ref";
-    EXPECT(!has(plan_request(soar, bare), "reference_text"), "dots transcript only with a clip");
-    EXPECT(!has(plan_request(soar, in("en")), "num_inference_steps"), "dots soar default steps");
-    EXPECT(opt(plan_request(mf, in("en")), "num_inference_steps") == "4", "dots mf four steps");
+    EXPECT(!has(plan_request(soar, with_clip("en", "")), "reference_text"), "dots transcript only with a clip");
+    EXPECT(!has(plan_request(soar, with_clip("en", "")), "num_inference_steps"), "dots soar default steps");
+    EXPECT(opt(plan_request(mf, with_clip("en", "")), "num_inference_steps") == "4", "dots mf four steps");
 }
 
 static void vibevoice() {
@@ -304,6 +306,13 @@ static void load_companions() {
     s = plan_session(mio, root / "MioTTS-1.7B-GGUF" / "m.gguf");
     EXPECT(fs::path(s.options["miotts.codec_model_path"]) == root / "MioTTS-1.7B-GGUF" / "miocodec-25hz-44khz-v2-q8_0.gguf",
            "miotts codec beside the model wins, q8_0 preferred");
+    // A model directory (the C and Python tests pass one) is searched itself, not its parent.
+    root = scratch("mio_dir");
+    touch(root / "miotts-1.7b" / "miotts-1.7b-q8_0.gguf");
+    touch(root / "miotts-1.7b" / "miocodec-25hz-44khz-v2-q8_0.gguf");
+    s = plan_session(mio, root / "miotts-1.7b");
+    EXPECT(fs::path(s.options["miotts.codec_model_path"]) == root / "miotts-1.7b" / "miocodec-25hz-44khz-v2-q8_0.gguf",
+           "miotts codec inside a model directory");
     root = scratch("mio_none");
     touch(root / "MioTTS-1.7B-GGUF" / "m.gguf");
     s = plan_session(mio, root / "MioTTS-1.7B-GGUF" / "m.gguf");
@@ -358,8 +367,8 @@ static void every_card_language_maps() {
         {"magpie_tts", {"ar", "de", "en", "es", "fr", "hi", "it", "ko", "pt", "vi", "zh"}, false},
         {"kokoro_tts", {"en", "es", "fr", "hi", "it", "pt", "zh"}, false},
         {"miotts", {"en", "ja"}, true},
-        {"dots_tts_soar", {"ar", "yue", "zh", "cs", "nl", "en", "fi", "fr", "de", "el", "hi", "id", "it", "ja", "ko", "pl", "pt", "ro", "ru", "es", "th", "tr", "uk", "vi"}, false},
-        {"dots_tts_mf", {"ar", "yue", "zh", "cs", "nl", "en", "fi", "fr", "de", "el", "hi", "id", "it", "ja", "ko", "pl", "pt", "ro", "ru", "es", "th", "tr", "uk", "vi"}, false},
+        {"dots_tts_soar", {"ar", "yue", "zh", "cs", "nl", "en", "fi", "fr", "de", "el", "hi", "id", "it", "ja", "ko", "pl", "pt", "ro", "ru", "es", "th", "tr", "uk", "vi"}, true},
+        {"dots_tts_mf", {"ar", "yue", "zh", "cs", "nl", "en", "fi", "fr", "de", "el", "hi", "id", "it", "ja", "ko", "pl", "pt", "ro", "ru", "es", "th", "tr", "uk", "vi"}, true},
         {"vibevoice", {"en", "zh"}, false},
         {"voxmel_tts", {"en", "zh"}, false},
         {"plapre", {"da"}, false},
