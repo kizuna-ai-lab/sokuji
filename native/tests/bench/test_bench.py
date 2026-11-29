@@ -325,3 +325,10 @@ def test_cpu_cells_use_a_capped_thread_count(monkeypatch):
     assert tts_bench.cell_threads('vulkan') == 0          # the library's own choice on a GPU
     monkeypatch.setenv('SK_BENCH_THREADS', '4')
     assert tts_bench.cell_threads('cpu') == 4
+
+
+def test_a_repo_path_with_spaces_is_quoted_in_the_url():
+    """GLM-TTS lives in 'Text to audio (TTS)/' of a mirror repo."""
+    assert tts_bench.resolve_url('mirek190/audio.cpp', 'Text to audio (TTS)/GLM-TTS_Q8.gguf', 'abc') == \
+        'https://huggingface.co/mirek190/audio.cpp/resolve/abc/Text%20to%20audio%20%28TTS%29/GLM-TTS_Q8.gguf'
+    assert tts_bench.resolve_url('a/b', 'x.gguf', None) == 'https://huggingface.co/a/b/resolve/main/x.gguf'

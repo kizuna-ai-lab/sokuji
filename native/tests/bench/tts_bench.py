@@ -59,11 +59,17 @@ def cards() -> list:
     return json.loads(out.stdout)
 
 
+def resolve_url(repo: str, path: str, revision) -> str:
+    """The hub's download URL; each path segment quoted (GLM-TTS's folder is 'Text to audio (TTS)')."""
+    import urllib.parse
+    return f"https://huggingface.co/{repo}/resolve/{revision or 'main'}/" + '/'.join(urllib.parse.quote(p, safe='') for p in path.split('/'))
+
+
 def fetch(repo: str, path: str, revision) -> pathlib.Path:
     dest = CACHE / 'models' / f"{repo.replace('/', '--')}@{revision or 'main'}" / path
     if not dest.exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
-        url = f"https://huggingface.co/{repo}/resolve/{revision or 'main'}/{path}"
+        url = resolve_url(repo, path, revision)
         tmp = dest.with_name(dest.name + '.part')
         with urllib.request.urlopen(url) as r, open(tmp, 'wb') as f:
             while chunk := r.read(1 << 22):
