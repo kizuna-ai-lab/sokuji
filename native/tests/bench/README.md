@@ -17,6 +17,9 @@ speed meter and Recommended/Faster picks as recognition cards, computed by `@han
   scored by the other one.
 - **Speed:** about 30 s of speech, warm, at every precision the card was graded at (the one it recommends is among
   them), on the reference machine's GPU and CPU. Give the speed run the accuracy results (the same `SK_BENCH_RESULTS`).
+- **Limits** (owner, 2026-11-29: a stuck cell must never keep the machine busy all night): every cell is stopped after
+  `SK_BENCH_CELL_MINUTES` (default 30) and recorded as missing ("timed out"); a CPU cell runs on `SK_BENCH_THREADS`
+  threads (default 8). Run long jobs under `nice -n 19`.
 - **Parallel cells:** `--jobs N` measures N accuracy cells (card × precision × language) at once, each in its own
   process with its own copy of the model; results are saved as each one finishes, so a resumed run still redoes only
   what is missing. On GB10 (128 GB) `--jobs 4` keeps the GPU busy. Speed runs ignore it: timings must not overlap.

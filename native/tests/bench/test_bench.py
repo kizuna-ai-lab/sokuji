@@ -305,3 +305,23 @@ def test_a_companion_named_from_the_repo_root_is_fetched_from_there(monkeypatch)
     tts_bench.rung_files(card, 'q8_0')
     assert got == [('audio-cpp/audio.cpp-gguf', 'MioTTS-1.7B-GGUF/miotts-1.7b-q8_0.gguf', 'abc'),
                    ('audio-cpp/audio.cpp-gguf', 'MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf', 'abc')]
+
+
+def test_a_cell_over_its_time_limit_is_stopped_and_recorded_missing(monkeypatch):
+    """Owner, 2026-11-29: a cell must never keep the CPU busy all night. Each cell has a wall-clock limit."""
+    monkeypatch.setenv('SK_BENCH_CELL_MINUTES', '0.02')
+    monkeypatch.setattr(tts_bench, '__file__', str(HERE / 'sleepy_cell.py'))
+    (HERE / 'sleepy_cell.py').write_text('import time\ntime.sleep(30)\n')
+    try:
+        got = tts_bench.run_cell({'kind': 'accuracy'})
+    finally:
+        (HERE / 'sleepy_cell.py').unlink()
+    assert got == {'missing': 'timed out after 0.02 min'}
+
+
+def test_cpu_cells_use_a_capped_thread_count(monkeypatch):
+    monkeypatch.delenv('SK_BENCH_THREADS', raising=False)
+    assert tts_bench.cell_threads('cpu') == 8
+    assert tts_bench.cell_threads('vulkan') == 0          # the library's own choice on a GPU
+    monkeypatch.setenv('SK_BENCH_THREADS', '4')
+    assert tts_bench.cell_threads('cpu') == 4

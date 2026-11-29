@@ -278,7 +278,7 @@ def cell(args: dict) -> dict:
     import numpy as np
     sys.path.insert(0, str(REPO / 'native' / 'python'))
     import sokuji_native as sk
-    sk.init()
+    sk.init(n_threads=cell_threads(args.get('device', 'cpu')))
     card, quant, lang = args['card'], args['quant'], args.get('lang')
     requested = args.get('recognizer', 'handy')
     use = choose_recognizer(requested, lang, json.loads((HERE / 'recognizers.json').read_text())) if args['kind'] == 'accuracy' else None
@@ -337,8 +337,23 @@ def run_cells(cells: list, run, jobs: int, on_done) -> None:
             on_done(futures[f], f.result())
 
 
+def cell_minutes() -> float:
+    """A cell's wall-clock limit (owner, 2026-11-29: never keep the machine busy all night on a stuck cell)."""
+    return float(os.environ.get('SK_BENCH_CELL_MINUTES', '30'))
+
+
+def cell_threads(device: str) -> int:
+    """Threads a cell gives the library: capped on the CPU so a CPU cell leaves the machine usable; 0 = its own choice."""
+    return int(os.environ.get('SK_BENCH_THREADS', '8')) if device == 'cpu' else 0
+
+
 def run_cell(args: dict) -> dict:
-    p = subprocess.run([sys.executable, __file__, '_cell', json.dumps(args)], capture_output=True, text=True, env=os.environ)
+    limit = cell_minutes()
+    try:
+        p = subprocess.run([sys.executable, __file__, '_cell', json.dumps(args)], capture_output=True, text=True,
+                           env=os.environ, timeout=limit * 60)
+    except subprocess.TimeoutExpired:
+        return {'missing': f'timed out after {limit:g} min'}
     return parse_cell_output(p.returncode, p.stdout, p.stderr)
 
 
