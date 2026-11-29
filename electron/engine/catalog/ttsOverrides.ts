@@ -264,7 +264,8 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     batch: 2, pinRevision: true,
     cards: [
       { id: 'vibevoice-1.5b', name: 'VibeVoice 1.5B', family: 'vibevoice', packages: /^vibevoice_1_5b_/, clones: true, sampleRate: 24000 },
-      { id: 'vibevoice-7b', name: 'VibeVoice 7B', family: 'vibevoice', packages: /^vibevoice_7b_/, clones: true, sampleRate: 24000 },
+      // Its own family name so the catalog can keep it off the CPU (owner, card f2231f4c; sk_tts_request.cpp has the row).
+      { id: 'vibevoice-7b', name: 'VibeVoice 7B', family: 'vibevoice_7b', packages: /^vibevoice_7b_/, clones: true, sampleRate: 24000 },
     ],
   },
   // B§1: bare synth; a clip needs its transcript; 24 kHz; Apache-2.0 (Vocos MIT).

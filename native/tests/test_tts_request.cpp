@@ -245,6 +245,11 @@ static void vibevoice() {
     EXPECT(!plan_request(f, in("ja")).error.empty(), "vibevoice refuses ja");
     EXPECT(prepare_text(f, "Hello.\nHow are you?\n\n") == "Speaker 1: Hello. How are you?", "vibevoice one speaker line");
     EXPECT(prepare_text(f, "  a \t b  ") == "Speaker 1: a b", "vibevoice collapses whitespace");
+    // The 7B checkpoint is its own name so it can be GPU-only (owner, card f2231f4c); it plans exactly like the 1.5B.
+    const FamilyInfo &big = fam("vibevoice_7b");
+    EXPECT(std::string(big.engine_family) == "vibevoice", "vibevoice 7b loads as vibevoice");
+    EXPECT(!plan_request(big, in("ja")).error.empty() && plan_request(big, in("zh")).error.empty(), "vibevoice 7b en/zh only");
+    EXPECT(prepare_text(big, "Hello.\nThere.") == "Speaker 1: Hello. There.", "vibevoice 7b one speaker line");
 }
 
 static void voxmel() {
@@ -422,6 +427,7 @@ static void every_card_language_maps() {
         {"dots_tts_soar", {"ar", "yue", "zh", "cs", "nl", "en", "fi", "fr", "de", "el", "hi", "id", "it", "ja", "ko", "pl", "pt", "ro", "ru", "es", "th", "tr", "uk", "vi"}, true},
         {"dots_tts_mf", {"ar", "yue", "zh", "cs", "nl", "en", "fi", "fr", "de", "el", "hi", "id", "it", "ja", "ko", "pl", "pt", "ro", "ru", "es", "th", "tr", "uk", "vi"}, true},
         {"vibevoice", {"en", "zh"}, false},
+        {"vibevoice_7b", {"en", "zh"}, false},
         {"voxmel_tts", {"en", "zh"}, false},
         {"plapre", {"da"}, false},
         {"lfm2_audio_en", {"en"}, false},

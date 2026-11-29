@@ -487,7 +487,8 @@ describe('batch-2 speech cards (audio.cpp 0.9.6)', () => {
     'dots-tts-soar': ['dots_tts_soar', 'dots_tts', 'q8_0', 2962751232, ['q8_0', 'bf16'], 24, 48000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     'dots-tts-mf': ['dots_tts_mf', 'dots_tts', 'q8_0', 2965377472, ['q8_0', 'bf16'], 24, 48000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     'vibevoice-1.5b': ['vibevoice', 'vibevoice', 'q8_0', 3224706114, ['q8_0', 'bf16'], 2, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
-    'vibevoice-7b': ['vibevoice', 'vibevoice', 'q8_0', 10581659618, ['q8_0'], 2, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    // GPU only (owner, card f2231f4c): 0.13x real time on BigBlack's CPU for a 10.6 GB download.
+    'vibevoice-7b': ['vibevoice_7b', 'vibevoice', 'q8_0', 10581659618, ['q8_0'], 2, 24000, ['gpu-vulkan', 'gpu-metal']],
     'glm-tts': ['glm_tts', 'glm_tts', 'q8_0', 5143764640, ['q8_0'], 2, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     'kitten-tts-2': ['kitten_tts2', 'kitten_tts2', 'q8_0', 3343404128, ['q8_0', 'q4_0'], 16, 24000, ['gpu-vulkan', 'cpu']],
     'neutts-2e': ['neutts', 'neutts', 'orig', 3016181288, ['orig'], 1, 24000, ['gpu-metal', 'cpu']],
@@ -601,7 +602,10 @@ describe('TTS cards', () => {
   it('have a CPU floor and unique ids', () => {
     const ids = ttsModels().map((m) => m.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const m of ttsModels()) expect(m.deployments.some((d) => d.tier === 'cpu'), m.id).toBe(true);
+    // GPU-only by the owner's decision (card f2231f4c: slower than 5x real time on a CPU, spec §10.4): greyed out on a
+    // machine without a GPU tier (hardwareGated), like the 24B Voxtral recognition card.
+    const GPU_ONLY = new Set(['vibevoice-7b']);
+    for (const m of ttsModels()) expect(m.deployments.some((d) => d.tier === 'cpu'), m.id).toBe(!GPU_ONLY.has(m.id));
   });
 
   it('every quant carries every tier; the default is rank 2.0, any other 1.0', () => {

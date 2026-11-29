@@ -403,6 +403,9 @@ export const TTS_TIER_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
   dots_tts_mf: ['gpu-vulkan', 'gpu-metal', 'cpu'],
   // vibevoice: Vulkan 1.5B en 3, zh 4; 7B en 7, zh 3; Metal (1.5B) en 0, zh 16.
   vibevoice: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // vibevoice_7b (the 7B checkpoint): GPU only (owner, card f2231f4c) — BigBlack's CPU speaks it at 0.13x real time,
+  // a 10.6 GB download; it speaks on GB10 Vulkan (en 7, zh 3). A 12 GB GPU (RTX 4070) cannot hold it.
+  vibevoice_7b: ['gpu-vulkan', 'gpu-metal'],
   // voxmel_tts: Vulkan en 20, zh 3; Metal en 27, zh 5. Its English is weak everywhere (CPU 45): listed with its grade.
   voxmel_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
   // plapre: Vulkan da 6; Metal da 8.

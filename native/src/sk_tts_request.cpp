@@ -48,6 +48,8 @@ constexpr FamilyInfo kFamilies[] = {
     {"dots_tts_soar",        "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, false, true},
     {"dots_tts_mf",          "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, true,  true},
     {"vibevoice",            "vibevoice",     Task::Tts,          false, true,  false,  24000, false, true,  false, false},
+    // The 7B checkpoint under its own name, so the catalog can keep it off the CPU (owner, card f2231f4c).
+    {"vibevoice_7b",         "vibevoice",     Task::Tts,          false, true,  false,  24000, false, true,  false, false},
     {"voxmel_tts",           "voxmel_tts",    Task::Tts,          false, true,  true,   24000, false, false, true,  false},
     {"plapre",               "plapre",        Task::Tts,          false, true,  false,  24000, false, false, true,  false},
     {"lfm2_audio_en",        "lfm2_audio",    Task::Tts,          false, false, false,  24000, false, false, false, false},
@@ -263,7 +265,7 @@ std::string ensure_espeak_data(const std::filesystem::path &lib_dir) {
 
 std::string prepare_text(const FamilyInfo &f, std::string_view text) {
     std::string out(text);
-    if (is(f, "vibevoice")) {
+    if (f.engine_family == std::string_view("vibevoice")) {
         // VibeVoice keeps only "Speaker N:" lines and drops every other line without a word (tokenizer_text.cpp:49-86;
         // A§6.6): the whole text becomes one speaker's line, whitespace and line breaks collapsed to single spaces.
         std::string flat;
@@ -337,7 +339,7 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
         // A plain-text "[EN]"-style tag; "auto" would ask for a Python language detector and throw (session.cpp:92-104).
         if (code == "auto" || code == "auto_detect") p.text_language.clear();
         else if (base_language(code) == "yue") p.text_language = "Cantonese";   // its tag for Cantonese (the README's example)
-    } else if (is(f, "miotts") || is(f, "vibevoice") || is(f, "voxmel_tts") || is(f, "plapre") || is(f, "glm_tts") ||
+    } else if (is(f, "miotts") || f.engine_family == std::string_view("vibevoice") || is(f, "voxmel_tts") || is(f, "plapre") || is(f, "glm_tts") ||
                is(f, "neutts")) {
         const Pair *t = is(f, "miotts") ? kEnJa : is(f, "plapre") ? kDa : is(f, "glm_tts") ? kZhEn : is(f, "neutts") ? kEn : kEnZh;
         const size_t n = (is(f, "plapre") || is(f, "neutts")) ? 1 : 2;
