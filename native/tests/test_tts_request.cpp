@@ -227,8 +227,13 @@ static void dots() {
     EXPECT(plan_request(soar, with_clip("en", "")).text_language == "en", "dots en tag");
     EXPECT(plan_request(soar, with_clip("yue", "")).text_language == "Cantonese", "dots Cantonese tag");
     EXPECT(plan_request(soar, with_clip("auto", "")).text_language.empty(), "dots never auto");
+    // SOAR with a clip and its transcript fails from the second utterance of a session on ("Cannot allocate
+    // dots_tts.flow.prefix persistent tensors", its DiT prefix cache, flow_soar.cpp:79-108; GB10 and RTX 4070 Vulkan): SOAR
+    // clones from the clip alone; MeanFlow keeps the transcript.
     RequestPlan p = plan_request(soar, with_clip("en", "ref"));
-    EXPECT(p.send_clip && opt(p, "reference_text") == "ref" && !has(p, "do_sample"), "dots clip + transcript");
+    EXPECT(p.send_clip && !has(p, "reference_text") && !has(p, "do_sample"), "dots soar clones from the clip alone");
+    p = plan_request(mf, with_clip("en", "ref"));
+    EXPECT(p.send_clip && opt(p, "reference_text") == "ref" && !has(p, "do_sample"), "dots mf clip + transcript");
     EXPECT(!has(plan_request(soar, with_clip("en", "")), "reference_text"), "dots transcript only with a clip");
     EXPECT(!has(plan_request(soar, with_clip("en", "")), "num_inference_steps"), "dots soar default steps");
     EXPECT(opt(plan_request(mf, with_clip("en", "")), "num_inference_steps") == "4", "dots mf four steps");

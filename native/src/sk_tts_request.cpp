@@ -42,7 +42,10 @@ constexpr FamilyInfo kFamilies[] = {
     {"miotts",               "miotts",        Task::Tts,          false, true,  false,  44100, false, true,  false, true},
     // dots.tts: bare synthesis is "random-voice sampling, only meaningful on a fine-tuned single-speaker checkpoint"
     // (studio-dots-ai/dots.tts README), so a clip is required.
-    {"dots_tts_soar",        "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, true,  true},
+    // SOAR with a clip and its transcript fails from a session's second utterance on ("Cannot allocate
+    // dots_tts.flow.prefix persistent tensors": its DiT prefix cache, flow_soar.cpp:79-108; Vulkan on GB10 and an
+    // RTX 4070), so it clones from the clip alone and never gets the transcript. MeanFlow takes it.
+    {"dots_tts_soar",        "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, false, true},
     {"dots_tts_mf",          "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, true,  true},
     {"vibevoice",            "vibevoice",     Task::Tts,          false, true,  false,  24000, false, true,  false, false},
     {"voxmel_tts",           "voxmel_tts",    Task::Tts,          false, true,  true,   24000, false, false, true,  false},
