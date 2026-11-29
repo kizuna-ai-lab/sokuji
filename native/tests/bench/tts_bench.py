@@ -322,6 +322,20 @@ def cell(args: dict) -> dict:
     return out
 
 
+def run_cells(cells: list, run, jobs: int, on_done) -> None:
+    """Runs `run(cell)` for every cell, `jobs` at a time (each cell is its own process, so they overlap for real), and
+    calls `on_done(cell, result)` on this thread as each finishes: results and their saving never race."""
+    if jobs <= 1:
+        for c in cells:
+            on_done(c, run(c))
+        return
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    with ThreadPoolExecutor(jobs) as pool:
+        futures = {pool.submit(run, c): c for c in cells}
+        for f in as_completed(futures):
+            on_done(futures[f], f.result())
+
+
 def run_cell(args: dict) -> dict:
     p = subprocess.run([sys.executable, __file__, '_cell', json.dumps(args)], capture_output=True, text=True, env=os.environ)
     return parse_cell_output(p.returncode, p.stdout, p.stderr)
@@ -396,6 +410,8 @@ def main() -> None:
     ap.add_argument('--n', type=int, default=20)
     ap.add_argument('--device', default='vulkan')
     ap.add_argument('--machine', default='')
+    ap.add_argument('--jobs', type=int, default=1,
+                    help='accuracy cells at once (each its own process and model); speed always runs one at a time')
     ap.add_argument('--recognizer', choices=['handy', 'soniox'], default='handy',
                     help="handy: the recognizer Handy grades best per language (recognizers.json); soniox: Soniox's async model")
     a = ap.parse_args()
@@ -405,6 +421,28 @@ def main() -> None:
         return
     allc = cards()
     chosen = allc if a.cards == 'all' else [c for c in allc if c['id'] in a.cards.split(',')]
+    if a.mode == 'accuracy':
+        rec = f'soniox:{SONIOX_MODEL}' if a.recognizer == 'soniox' else 'handy'
+        cells = []
+        for card in chosen:
+            langs = a.langs.split(',') if a.langs else card_langs(card)
+            quants = [r['quant'] for r in card['rungs']] if a.precisions == 'all' else (
+                [card['defaultQuant']] if a.precisions == 'default' else a.precisions.split(','))
+            for quant in quants:
+                entry = results.setdefault(f"{card['id']}@{quant}", {'languages': card_langs(card), 'accuracy': {}, 'performance': {}})
+                for lang in pending_langs(entry, langs, a.n, a.device, rec):
+                    cells.append({'kind': 'accuracy', 'card': card, 'quant': quant, 'lang': lang, 'n': a.n,
+                                  'device': a.device, 'recognizer': rec})
+
+        def done(cell_args, got):
+            key = f"{cell_args['card']['id']}@{cell_args['quant']}"
+            results[key]['accuracy'][cell_args['lang']] = got
+            print(f"{key:40} {cell_args['lang']:4} {got.get('error', got.get('missing'))}", flush=True)
+            save_and_render(results)   # every cell: a killed run loses only the cells it was in
+
+        run_cells(cells, run_cell, a.jobs, done)
+        save_and_render(results)
+        return
     for card in chosen:
         langs = a.langs.split(',') if a.langs else card_langs(card)
         quants = [r['quant'] for r in card['rungs']] if a.precisions == 'all' else (
@@ -416,19 +454,10 @@ def main() -> None:
         for quant in quants:
             key = f"{card['id']}@{quant}"
             entry = results.setdefault(key, {'languages': card_langs(card), 'accuracy': {}, 'performance': {}})
-            if a.mode == 'accuracy':
-                rec = f'soniox:{SONIOX_MODEL}' if a.recognizer == 'soniox' else 'handy'
-                for lang in pending_langs(entry, langs, a.n, a.device, rec):
-                    got = run_cell({'kind': 'accuracy', 'card': card, 'quant': quant, 'lang': lang, 'n': a.n, 'device': a.device,
-                                    'recognizer': rec})
-                    entry['accuracy'][lang] = got
-                    print(f"{key:40} {lang:4} {got.get('error', got.get('missing'))}", flush=True)
-                    save_and_render(results)   # every cell: a killed run loses only the cell it was in
-            else:
-                tier = 'cpu' if a.device == 'cpu' else 'accelerated'
-                got = run_cell({'kind': 'speed', 'card': card, 'quant': quant, 'lang': card_langs(card)[0] if 'en' not in card_langs(card) else 'en', 'device': a.device})
-                record_speed(entry, tier, got)
-                print(f"{key:40} {tier:11} {got}", flush=True)
+            tier = 'cpu' if a.device == 'cpu' else 'accelerated'
+            got = run_cell({'kind': 'speed', 'card': card, 'quant': quant, 'lang': card_langs(card)[0] if 'en' not in card_langs(card) else 'en', 'device': a.device})
+            record_speed(entry, tier, got)
+            print(f"{key:40} {tier:11} {got}", flush=True)
             save_and_render(results)
 
 

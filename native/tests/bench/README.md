@@ -17,6 +17,9 @@ speed meter and Recommended/Faster picks as recognition cards, computed by `@han
   scored by the other one.
 - **Speed:** about 30 s of speech, warm, at every precision the card was graded at (the one it recommends is among
   them), on the reference machine's GPU and CPU. Give the speed run the accuracy results (the same `SK_BENCH_RESULTS`).
+- **Parallel cells:** `--jobs N` measures N accuracy cells (card × precision × language) at once, each in its own
+  process with its own copy of the model; results are saved as each one finishes, so a resumed run still redoes only
+  what is missing. On GB10 (128 GB) `--jobs 4` keeps the GPU busy. Speed runs ignore it: timings must not overlap.
 - `results.json` keeps every cell, including why a cell is missing. `src/lib/local-inference/native/ttsBenchmarks.json`
   is rendered from it in Handy's catalog format (`handy_schema.py`). Review both diffs like code.
 

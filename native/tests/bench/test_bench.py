@@ -264,3 +264,32 @@ def test_a_language_handy_names_differently_is_graded(tmp_path):
             "console.log(JSON.stringify(['no','tl'].map((l)=>c.languageAccuracyGrade(x,l)?.label)));")
     got = json.loads(subprocess.run(['node', '-e', node], cwd=REPO, check=True, capture_output=True, text=True).stdout)
     assert all(g is not None for g in got), got
+
+
+def test_cells_run_in_parallel_and_report_one_at_a_time():
+    """--jobs N runs N cells at once (each its own process); results come back on the caller's thread, one at a time."""
+    import threading
+    import time
+    live, peak, lock, main = [0], [0], threading.Lock(), threading.current_thread()
+
+    def run(args):
+        with lock:
+            live[0] += 1
+            peak[0] = max(peak[0], live[0])
+        time.sleep(0.05)
+        with lock:
+            live[0] -= 1
+        return {'error': float(args['i'])}
+
+    got = []
+    tts_bench.run_cells([{'i': i} for i in range(7)], run, jobs=3,
+                        on_done=lambda a, r: got.append((a['i'], r['error'], threading.current_thread() is main)))
+    assert peak[0] == 3
+    assert sorted(i for i, _, _ in got) == list(range(7))
+    assert all(e == float(i) for i, e, _ in got) and all(on_main for _, _, on_main in got)
+
+
+def test_one_job_keeps_the_old_order():
+    order = []
+    tts_bench.run_cells([{'i': i} for i in range(4)], lambda a: {}, jobs=1, on_done=lambda a, r: order.append(a['i']))
+    assert order == [0, 1, 2, 3]
