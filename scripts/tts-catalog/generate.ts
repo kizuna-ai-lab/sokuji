@@ -30,7 +30,9 @@ function compiledFamilies(): string[] {
 
 async function listTree(repo: string, revision: string | null, dir: string): Promise<Map<string, number>> {
   const sizes = new Map<string, number>();
-  let url: string | null = `https://huggingface.co/api/models/${repo}/tree/${revision ?? 'main'}${dir ? `/${dir}` : ''}?recursive=true`;
+  // A directory may hold spaces and parentheses (GLM-TTS's "Text to audio (TTS)"): encode each segment.
+  const path = dir ? `/${dir.split('/').map(encodeURIComponent).join('/')}` : '';
+  let url: string | null = `https://huggingface.co/api/models/${repo}/tree/${revision ?? 'main'}${path}?recursive=true`;
   while (url) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);

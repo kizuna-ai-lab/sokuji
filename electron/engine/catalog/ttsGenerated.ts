@@ -190,7 +190,15 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'vibevoice-1.5b', graphFamily: 'vibevoice', order: 210,
+    id: 'neutts-2e', graphFamily: 'neutts', order: 210,
+    languages: ['en'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'NeuTTS-2E-GGUF', defaultQuant: 'orig',
+    quants: {
+      orig: ['neutts-2e-orig.gguf', 3016181288, []],
+    },
+  },
+  {
+    id: 'vibevoice-1.5b', graphFamily: 'vibevoice', order: 211,
     languages: ['en', 'zh'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'VibeVoice-1.5B-GGUF', defaultQuant: 'q8_0',
     quants: {
@@ -199,7 +207,24 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'vibevoice-7b', graphFamily: 'vibevoice', order: 211,
+    id: 'kitten-tts-2', graphFamily: 'kitten_tts2', order: 212,
+    languages: ['en', 'ar', 'zh', 'fr', 'de', 'hi', 'it', 'pt', 'ru', 'es', 'nl', 'id', 'ja', 'ko', 'pl', 'tr'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'KittenTTS2-GGUF', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['kitten-tts2-20261021-q8_0.gguf', 3343404128, []],
+      q4_0: ['kitten-tts2-20261021-q4_0.gguf', 2638763488, []],
+    },
+  },
+  {
+    id: 'glm-tts', graphFamily: 'glm_tts', order: 213,
+    languages: ['zh', 'en'],
+    repo: 'mirek190/audio.cpp', revision: '94bbade143c5f62c0c842ef5b2119f7880fa9ee4', dir: 'Text to audio (TTS)', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['GLM-TTS_Q8.gguf', 5143764640, []],
+    },
+  },
+  {
+    id: 'vibevoice-7b', graphFamily: 'vibevoice', order: 214,
     languages: ['en', 'zh'],
     repo: 'audio-cpp/VibeVoice-7B-GGUF', revision: '4bad716c078324abfaf3cc35c4774e6a16877694', dir: '', defaultQuant: 'q8_0',
     quants: {

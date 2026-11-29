@@ -98,6 +98,26 @@ const DOTS_LANGS = [
   'tr', 'uk', 'vi',
 ] as const;
 
+/** kitten_tts2.json's voice_id enum (the 20261021 GGUF's voices.json), the default (Bruno) first; sk_tts_request.cpp's list. */
+const KITTEN_VOICES = [
+  'Bruno', 'Bella', 'Jasper', 'Luna', 'Rosie', 'Hugo', 'Kiki', 'Leo',
+  'Matthew', 'Elliot', 'Willow', 'Dolores', 'Victor', 'Dante', 'Alfred', 'Saoirse',
+  'Claire', 'Raven', 'Marcus', 'Herbert', 'Diana', 'Laurence', 'Maeve', 'Walter',
+  'Edith', 'Miles', 'Grace', 'Reginald', 'Iris', 'Frank', 'Serena', 'Julian',
+  'Eleanor', 'Otis', 'Vincent', 'Martha', 'Sable', 'Victoria', 'PreparedBruno', 'Arabic',
+  'Chinese', 'French', 'German', 'Hindi', 'Italian', 'Portuguese', 'Russian', 'Spanish',
+  'AirportAnnouncer', 'ArabicChildSchool', 'ArabicFalconer', 'ArabicMother', 'ArabicNews', 'AudiobookNarratorFemale', 'BoredTeenager', 'CalmHostageNegotiator',
+  'ChineseKidSpringFestival', 'ChineseLivestreamSeller', 'ChineseNewsCctv', 'ChineseXianxiaMaster', 'DutchBaker', 'DutchGrandpaStory', 'DutchWeatherPresenter', 'FairytaleNarratorWhimsical',
+  'FrenchDocumentary', 'FrenchGrandmereRecette', 'FrenchTeacher', 'FrenchWaiter', 'GermanKidBirthday', 'GermanKneipe', 'GermanProfessor', 'GermanTrainAnnouncement',
+  'GrandmaBedtimeStory', 'GriefEulogy', 'HindiBollywoodDrama', 'HindiCollegeFriends', 'HindiDadiKahani', 'HindiYogaTeacher', 'IndonesianNewsAnchor', 'IndonesianTourGuide',
+  'ItalianChildSchool', 'ItalianFashionDesigner', 'ItalianFootballFan', 'ItalianGondolier', 'ItalianNonnaKitchen', 'ItalianOperaTenor', 'JapaneseAnimeHeroine', 'JapaneseGrandma',
+  'JapaneseSalarymanApology', 'JapaneseTrainConductor', 'KoreanGrandpaAdvice', 'KoreanKdramaConfession', 'KoreanNewsAnchor', 'LittleGirlExplaining', 'NervousFirstDate', 'NewsAnchorFemale',
+  'PilotCabinAnnouncement', 'PolishBabciaPierogi', 'PolishMountainGuide', 'PolishNewsAnchor', 'PolishPoetryStudent', 'PortugueseBeach', 'PortugueseBusiness', 'PortugueseFado',
+  'PortugueseGrandpaFarm', 'PortugueseKidFutebol', 'PortugueseNewsAnchor', 'RussianBabushka', 'RussianFairyTale', 'RussianHockeyCheer', 'RussianLiteratureTeacher', 'RussianSpaceControl',
+  'RussianTaxiDriver', 'SarcasticCoworker', 'SchoolboyPresentation', 'SpanishAbuela', 'SpanishBreakupSad', 'SpanishChildCuento', 'SpanishNews', 'SpanishTango',
+  'TurkishFisherman', 'TurkishGrandmaCooking', 'TurkishNewsAnchor', 'WeatherPresenterCheerful',
+] as const;
+
 const LFM_LICENSE = (repo: string, revision: string, source: string) => license({
   spdx: 'LicenseRef-LFM-Open-License-v1.0',
   name: 'LFM Open License v1.0',
@@ -278,6 +298,50 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
         license: LFM_LICENSE('LiquidAI/LFM2.5-Audio-1.5B-JP-GGUF', '64b96718b341dbd5650f9e85627cecdcbd4ac61b', 'LiquidAI/LFM2.5-Audio-1.5B-JP'),
       },
     ],
+  },
+  // B§2, owner card 71b1aa15 (pin): a clip and its transcript always; one Q8 file in a personal mirror; 24 kHz; MIT.
+  glm_tts: {
+    batch: 2, pinRevision: true,
+    cards: [{
+      id: 'glm-tts', name: 'GLM-TTS', family: 'glm_tts', packages: /^glm_tts_q8_0$/, clones: true, voiceRequired: true,
+      transcriptRequired: true, sampleRate: 24000,
+    }],
+  },
+  // B§4, owner card 71b1aa15 (consent): the voice carries the language; 124 voices; a clip needs its transcript; 24 kHz.
+  // Stellon Labs Community License: commercial use needs registration and ends above USD 1M revenue or funding, and the
+  // product must show "Powered by KittenML" (its §4a), which the card's name does. Only the 20261021 files: the older
+  // 47-voice snapshot in a community repo would change which voices a rung has.
+  kitten_tts2: {
+    batch: 2, pinRevision: true,
+    cards: [{
+      id: 'kitten-tts-2', name: 'Kitten TTS 2 · Powered by KittenML', family: 'kitten_tts2', packages: /^kitten_tts2_20261021_/,
+      clones: true, transcriptRequired: true, sampleRate: 24000, presets: KITTEN_VOICES,
+      license: license({
+        spdx: 'LicenseRef-Stellon-Labs-Community-License',
+        name: 'Stellon Labs Community License',
+        url: 'https://huggingface.co/KittenML/kitten-tts-2/blob/main/LICENSE.md',
+        nonCommercial: false,
+        sourceRepo: 'KittenML/kitten-tts-2',
+        attribution: 'Powered by KittenML',
+      }),
+    }],
+  },
+  // B§6, owner card 71b1aa15 (consent): English; 9 built-in voices, no cloning; 24 kHz. The file we download embeds the
+  // NeuTTS Open License v1.0 (commercial use only under USD 5M yearly revenue), whatever the hub page now says.
+  neutts: {
+    batch: 2, pinRevision: true,
+    cards: [{
+      id: 'neutts-2e', name: 'NeuTTS-2E', family: 'neutts', packages: /^neutts_2e_orig$/, clones: false, sampleRate: 24000,
+      presets: ['emily', 'dave', 'greta', 'jo', 'juliette', 'mateo', 'paul', 'sophie', 'steven'],
+      license: license({
+        spdx: 'LicenseRef-NeuTTS-Open-License-v1.0',
+        name: 'NeuTTS Open License v1.0',
+        url: 'https://huggingface.co/neuphonic/neutts-2e',
+        nonCommercial: false,
+        sourceRepo: 'neuphonic/neutts-2e',
+        attribution: 'Neuphonic',
+      }),
+    }],
   },
 };
 
