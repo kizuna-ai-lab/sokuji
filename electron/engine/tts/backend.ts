@@ -14,7 +14,7 @@
  */
 import { seams } from '../accel/seams';
 import { BackendLoadError, registerBackend } from '../backends';
-import { VOICE_REQUIRED_FAMILIES, splitArtifact } from '../catalog';
+import { NEEDS_A_VOICE_FAMILIES, VOICE_REQUIRED_FAMILIES, splitArtifact } from '../catalog';
 import { LOAD_MS, guarded, ttsMs } from '../deadline';
 import { snapshotPath } from '../models/hfCache';
 import * as native from '../native';
@@ -32,7 +32,7 @@ export type OnChunk = (pcm: Float32Array, sampleRate: number, channels: number) 
 export const ttsTimings = { unloadDeadlineMs: 10_000 };
 const WARM_UP_TEXT = 'Warm-up.';
 /** Families with no working bare synth whose first preset becomes the default voice at load. */
-const DEFAULT_PRESET_FAMILIES = new Set(['pocket_tts']);
+const DEFAULT_PRESET_FAMILIES = NEEDS_A_VOICE_FAMILIES;   // cannot speak bare: their first preset, when the card has one
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -61,7 +61,9 @@ export class NativeTtsBackend {
   private epoch = 0;
 
   private ensureVoiceReady(): void {
-    if (this.family !== null && VOICE_REQUIRED_FAMILIES.has(this.family) && !this.voiceSet) {
+    // A family that needs a voice (pocket_tts) and got no preset at load (its de/es/it/pt cards ship none) is refused
+    // here too, with the same message, rather than by the library.
+    if (this.family !== null && (VOICE_REQUIRED_FAMILIES.has(this.family) || NEEDS_A_VOICE_FAMILIES.has(this.family)) && !this.voiceSet) {
       throw new BackendLoadError(`${this.family} requires a voice clip before synthesis`);
     }
   }
@@ -103,7 +105,7 @@ export class NativeTtsBackend {
         if (presets.length > 0) await this.setBuiltinVoice(presets[0]);
         else seams.log('warn', `native_tts: family='${family}' has no preset to use as its default voice; a bare synth will fail until a voice is set`);
       }
-      if (device !== 'cpu' && !VOICE_REQUIRED_FAMILIES.has(family)) await this.warmUp();
+      if (device !== 'cpu' && !VOICE_REQUIRED_FAMILIES.has(family) && (!NEEDS_A_VOICE_FAMILIES.has(family) || this.voiceSet)) await this.warmUp();
     } catch (e) {
       await this.unload();
       throw e instanceof BackendLoadError ? e : new BackendLoadError(message(e));

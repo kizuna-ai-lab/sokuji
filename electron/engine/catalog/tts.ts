@@ -44,6 +44,10 @@ export const VOICE_REQUIRED_FAMILIES: ReadonlySet<string> = new Set([
   ...Object.values(TTS_FAMILY_OVERRIDES).flatMap((f) => f.cards.filter((c) => c.voiceRequired).map((c) => c.family)),
 ]);
 
+/** Families that cannot speak without a voice, whose built-in one (when a card ships some) is set at load
+ * (backend.ts): a card of theirs with no built-in voice needs a clip (pocket-tts de/es/it/pt). */
+export const NEEDS_A_VOICE_FAMILIES: ReadonlySet<string> = new Set(['pocket_tts']);
+
 /** builtin: named | none; custom: clip | none; required: a clip or preset MUST be set before the model can speak. */
 export interface VoiceCapability { builtin: 'named' | 'none'; custom: 'clip' | 'none'; required: boolean; transcriptRequired?: true }
 
@@ -56,7 +60,8 @@ export interface VoiceCapability { builtin: 'named' | 'none'; custom: 'clip' | '
 export function voiceCapability(model: TtsModel): VoiceCapability {
   const custom = model.clones ? 'clip' : 'none';
   const builtin = model.namedVoices ? 'named' : 'none';
-  const out: VoiceCapability = { builtin, custom, required: VOICE_REQUIRED_FAMILIES.has(model.family) };
+  const required = VOICE_REQUIRED_FAMILIES.has(model.family) || (NEEDS_A_VOICE_FAMILIES.has(model.family) && !model.namedVoices);
+  const out: VoiceCapability = { builtin, custom, required };
   if (custom === 'clip' && model.transcriptRequired) out.transcriptRequired = true;
   return out;
 }

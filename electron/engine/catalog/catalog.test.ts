@@ -16,7 +16,7 @@ import golden from '../test/golden/catalog.json';
 import { GGML_TYPE_NAMES, readHeader } from '../ggufHeader';
 import {
   ALL_PLATFORMS, GGUF_SOURCES, RUNG_FALLBACK_DTYPES, TRANSLATE_MODELS, TTS_TIERS, TTS_TIER_OVERRIDES,
-  VOICE_REQUIRED_FAMILIES, WEIGHT_CAPABLE_DTYPES, asrModel, asrModels, deployment, licenseDict, resolveTtsCard,
+  NEEDS_A_VOICE_FAMILIES, VOICE_REQUIRED_FAMILIES, WEIGHT_CAPABLE_DTYPES, asrModel, asrModels, deployment, licenseDict, resolveTtsCard,
   generatedCard, splitArtifact, tcRow, translateModel, translateModels, ttsGgufRow, ttsModel, ttsModels, voiceCapability,
   type ModelBase,
 } from './index';
@@ -57,6 +57,8 @@ const POST_PORT_TTS = [
 ] as const;
 const POST_PORT = new Set<string>([...POST_PORT_ASR.map((id) => `asr:${id}`), ...POST_PORT_TTS.map((id) => `tts:${id}`)]);
 
+const POCKET_NEEDS_A_CLIP = new Set(['pocket-tts-de', 'pocket-tts-es', 'pocket-tts-it', 'pocket-tts-pt']);
+
 describe('the catalog equals the Python catalog', () => {
   const byKind = { asr: asrModels(), translate: translateModels(), tts: ttsModels() } as const;
   it.each(golden.cases.map((c) => [`${c.kind}:${c.id}`, c] as const))('%s', (_label, c) => {
@@ -76,7 +78,10 @@ describe('the catalog equals the Python catalog', () => {
     expect(c.split_artifact.map((s) => ({ artifact: s.artifact, result: splitArtifact(s.artifact) }))).toEqual(c.split_artifact);
     if (c.kind === 'tts') {
       const tts = card as ReturnType<typeof ttsModels>[number];
-      expect(voiceCapability(tts)).toEqual(c.voice_capability);
+      // One deliberate change since the port (owner card 9e8c5593): Pocket's de/es/it/pt cards ship no built-in
+      // voice and cannot speak without one, so they require a clip; the Python catalog said they did not.
+      const fixed = POCKET_NEEDS_A_CLIP.has(c.id) ? { ...c.voice_capability, required: true } : c.voice_capability;
+      expect(voiceCapability(tts)).toEqual(fixed);
       expect(licenseDict(tts)).toEqual(c.license_dict);
     }
   });
@@ -682,7 +687,8 @@ describe('TTS cards', () => {
     expect(cap('moss-tts-nano')).toEqual({ builtin: 'none', custom: 'clip', required: false });
     expect(cap('supertonic-3')).toEqual({ builtin: 'named', custom: 'none', required: false });
     expect(cap('pocket-tts-en')).toEqual({ builtin: 'named', custom: 'clip', required: false });
-    expect(cap('pocket-tts-de')).toEqual({ builtin: 'none', custom: 'clip', required: false });
+    // Pocket cannot speak without a voice: its English card ships built-in ones, de/es/it/pt none, so they need a clip.
+    for (const mid of ['pocket-tts-de', 'pocket-tts-es', 'pocket-tts-it', 'pocket-tts-pt']) expect(cap(mid), mid).toEqual({ builtin: 'none', custom: 'clip', required: true });
     expect(cap('omnivoice-0.6b')).toEqual({ builtin: 'none', custom: 'clip', required: true, transcriptRequired: true });
   });
 
@@ -692,7 +698,7 @@ describe('TTS cards', () => {
       const c = cap(mid);
       expect([c.builtin, c.custom], mid).toEqual(['none', 'clip']);
     }
-    for (const mid of ['moss-tts-nano', 'voxcpm1-0.5b', 'voxcpm2', 'irodori-tts-v4-small', 'supertonic-3', 'pocket-tts-en', 'pocket-tts-de']) expect(cap(mid).required, mid).toBe(false);
+    for (const mid of ['moss-tts-nano', 'voxcpm1-0.5b', 'voxcpm2', 'irodori-tts-v4-small', 'supertonic-3', 'pocket-tts-en']) expect(cap(mid).required, mid).toBe(false);
     for (const mid of ['qwen3-tts-0.6b', 'qwen3-tts-1.7b', 'omnivoice-0.6b', 'index-tts2.5']) expect(cap(mid).required, mid).toBe(true);
     for (const m of ttsModels()) expect('required' in voiceCapability(m), m.id).toBe(true);
   });
@@ -703,7 +709,11 @@ describe('TTS cards', () => {
       // generated checkpoints that cannot speak without a clip (ttsOverrides.ts)
       'm5_tts_voiceclone', 'cosyvoice3', 'fireredtts3_base', 'fireredtts3_instruct',
     ]));
-    for (const m of ttsModels()) expect(voiceCapability(m).required, m.id).toBe(VOICE_REQUIRED_FAMILIES.has(m.family));
+    // …and a family that needs a voice (pocket_tts) requires one on a card that ships no built-in voice.
+    for (const m of ttsModels()) {
+      expect(voiceCapability(m).required, m.id).toBe(VOICE_REQUIRED_FAMILIES.has(m.family) || (NEEDS_A_VOICE_FAMILIES.has(m.family) && !m.namedVoices));
+    }
+    expect(NEEDS_A_VOICE_FAMILIES).toEqual(new Set(['pocket_tts']));
   });
 
   it('supertonic', () => {

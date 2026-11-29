@@ -218,7 +218,7 @@ def _device(sk, kind: str):
     return next(d for d in sk.devices() if (d.kind == 'cpu') == (kind == 'cpu') and (kind == 'cpu' or d.kind == kind))
 
 
-# The app sets a built-in voice at load only for these (electron/engine/tts/backend.ts DEFAULT_PRESET_FAMILIES): a
+# The app sets a built-in voice at load only for these (electron/engine/catalog/tts.ts NEEDS_A_VOICE_FAMILIES): a
 # family that cannot speak without one. Every other named-voice family speaks its own default until the user picks.
 DEFAULT_PRESET_FAMILIES = {'pocket_tts'}
 

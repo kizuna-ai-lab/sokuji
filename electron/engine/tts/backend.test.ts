@@ -240,6 +240,15 @@ describe('default voices and the warm-up', () => {
     expect((await b.generate('hello'))[0]).toBeInstanceOf(Float32Array);
   });
 
+  it('a pocket_tts card with no preset (de/es/it/pt) refuses a bare synth before the library, and does not warm up', async () => {
+    const { b, model } = await loaded('pocket_tts', 'vulkan', { needsVoice: true, presets: [] });
+    expect(synths(model)).toEqual([]);                                     // no warm-up: it cannot speak yet
+    await expect(b.generate('hallo')).rejects.toThrow(/pocket_tts/);
+    expect(synths(model)).toEqual([]);
+    await b.setVoice(new Float32Array(2400), 24000, 'hallo');
+    expect((await b.generate('hallo'))[0]).toBeInstanceOf(Float32Array);
+  });
+
   it('pocket_tts on a GPU takes the preset, then warms up for real', async () => {
     const { b, model } = await loaded('pocket_tts', 'vulkan', pocket);
     expect([model.preset, b.voiceSet, b.inFlight]).toEqual(['alba', true, 0]);
