@@ -41,6 +41,9 @@ def test_sample_sentences_skips_very_long_sentences(tmp_path):
 def test_fleurs_codes_cover_every_card_language():
     missing = sorted(BATCH1_LANGS - set(fleurs.FLEURS_CODE))
     assert missing == []
+    # Every language a speech card lists, read from the catalog itself (voxcpm2's `tl` was missing).
+    listed = {l for c in tts_bench.cards() for l in c['languages'] if l != 'multi'}
+    assert sorted(listed - set(fleurs.FLEURS_CODE)) == []
     assert fleurs.FLEURS_CODE['ja'] == 'ja_jp' and fleurs.FLEURS_CODE['zh'] == 'cmn_hans_cn' and fleurs.FLEURS_CODE['yue'] == 'yue_hant_hk'
 
 

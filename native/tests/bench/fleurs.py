@@ -11,7 +11,7 @@ CACHE = pathlib.Path.home() / '.cache' / 'sokuji-native-tests' / 'fleurs'
 FLEURS_CODE = {
     'af': 'af_za', 'am': 'am_et', 'ar': 'ar_eg', 'az': 'az_az', 'be': 'be_by', 'bg': 'bg_bg', 'bn': 'bn_in',
     'bs': 'bs_ba', 'ca': 'ca_es', 'cs': 'cs_cz', 'cy': 'cy_gb', 'da': 'da_dk', 'de': 'de_de', 'el': 'el_gr',
-    'en': 'en_us', 'es': 'es_419', 'et': 'et_ee', 'fa': 'fa_ir', 'fi': 'fi_fi', 'fil': 'fil_ph', 'fr': 'fr_fr',
+    'en': 'en_us', 'es': 'es_419', 'et': 'et_ee', 'fa': 'fa_ir', 'fi': 'fi_fi', 'fil': 'fil_ph', 'tl': 'fil_ph', 'fr': 'fr_fr',
     'ga': 'ga_ie', 'gl': 'gl_es', 'gu': 'gu_in', 'he': 'he_il', 'hi': 'hi_in', 'hr': 'hr_hr', 'hu': 'hu_hu',
     'hy': 'hy_am', 'id': 'id_id', 'is': 'is_is', 'it': 'it_it', 'ja': 'ja_jp', 'jv': 'jv_id', 'ka': 'ka_ge',
     'kk': 'kk_kz', 'km': 'km_kh', 'kn': 'kn_in', 'ko': 'ko_kr', 'lb': 'lb_lu', 'lo': 'lo_la', 'lt': 'lt_lt',
