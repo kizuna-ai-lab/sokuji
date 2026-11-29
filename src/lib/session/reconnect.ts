@@ -13,7 +13,7 @@
  */
 import type { Clock } from '../contract/clock';
 import type { DropInfo, ReconnectedInfo, GiveUp } from '../contract/reconnect';
-import { ORG_REFUSAL_CODES } from './orgNotice';
+import { ORG_REFUSAL_CODES } from './orgCodes';
 
 export type { DropCause, DropInfo, ReconnectedInfo, GiveUp } from '../contract/reconnect';
 

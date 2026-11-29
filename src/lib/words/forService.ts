@@ -5,7 +5,7 @@
 // context — the first entries up to its limit, and how many were left out, for its stage to say so. A service with
 // no field gets nothing in this version.
 // Types only from the list: the services' builders import this module, and must not pull the settings storage in.
-import type { WordEntry } from './list';
+import type { WordEntry } from './entry';
 import { isTextModelProvider } from '../textModel/ids';
 
 /** Where several "often heard as" forms are told apart: any comma, the full-width and ideographic ones too. */

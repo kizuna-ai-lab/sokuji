@@ -9,16 +9,9 @@
  * `subject: "organization"` (or the gate's frozen check on the organization).
  */
 import type { AccountState, Payer } from '../run/types';
+import { NOT_ORG_MEMBER, ORG_BALANCE_HELD, ORG_INSUFFICIENT_BALANCE, ORG_WALLET_FROZEN, type OrgRefusalCode } from './orgCodes';
 
-export const ORG_BALANCE_HELD = 'org_balance_held';
-export const ORG_INSUFFICIENT_BALANCE = 'org_insufficient_balance';
-export const NOT_ORG_MEMBER = 'not_org_member';
-export const ORG_WALLET_FROZEN = 'org_wallet_frozen';
-
-export type OrgRefusalCode = typeof ORG_BALANCE_HELD | typeof ORG_INSUFFICIENT_BALANCE | typeof NOT_ORG_MEMBER | typeof ORG_WALLET_FROZEN;
-
-/** The codes whose refusal says the organization's wallet changed, so the quota is stale. */
-export const ORG_REFUSAL_CODES: ReadonlySet<string> = new Set([ORG_BALANCE_HELD, ORG_INSUFFICIENT_BALANCE, NOT_ORG_MEMBER, ORG_WALLET_FROZEN]);
+export { NOT_ORG_MEMBER, ORG_BALANCE_HELD, ORG_INSUFFICIENT_BALANCE, ORG_REFUSAL_CODES, ORG_WALLET_FROZEN, type OrgRefusalCode } from './orgCodes';
 
 /** `name` and `role` for the notice's words, each only when known; none when the account holds no organization (a stale quota), so the words fall back. */
 export function orgNoticeParams(account: AccountState | null | undefined): Record<string, string> | undefined {
