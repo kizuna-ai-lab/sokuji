@@ -321,10 +321,13 @@ def test_a_cell_over_its_time_limit_is_stopped_and_recorded_missing(monkeypatch)
 
 def test_cpu_cells_use_a_capped_thread_count(monkeypatch):
     monkeypatch.delenv('SK_BENCH_THREADS', raising=False)
-    assert tts_bench.cell_threads('cpu') == 8
-    assert tts_bench.cell_threads('vulkan') == 0          # the library's own choice on a GPU
+    assert tts_bench.cell_threads('cpu', 'accuracy') == 8
+    assert tts_bench.cell_threads('vulkan', 'accuracy') == 0          # the library's own choice on a GPU
+    # A speed cell times what the app does: the library's own thread count, whatever the cap.
+    assert tts_bench.cell_threads('cpu', 'speed') == 0
     monkeypatch.setenv('SK_BENCH_THREADS', '4')
-    assert tts_bench.cell_threads('cpu') == 4
+    assert tts_bench.cell_threads('cpu', 'accuracy') == 4
+    assert tts_bench.cell_threads('cpu', 'speed') == 0
 
 
 def test_a_repo_path_with_spaces_is_quoted_in_the_url():

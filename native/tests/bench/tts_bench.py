@@ -284,7 +284,7 @@ def cell(args: dict) -> dict:
     import numpy as np
     sys.path.insert(0, str(REPO / 'native' / 'python'))
     import sokuji_native as sk
-    sk.init(n_threads=cell_threads(args.get('device', 'cpu')))
+    sk.init(n_threads=cell_threads(args.get('device', 'cpu'), args.get('kind', 'accuracy')))
     card, quant, lang = args['card'], args['quant'], args.get('lang')
     requested = args.get('recognizer', 'handy')
     use = choose_recognizer(requested, lang, json.loads((HERE / 'recognizers.json').read_text())) if args['kind'] == 'accuracy' else None
@@ -348,9 +348,10 @@ def cell_minutes() -> float:
     return float(os.environ.get('SK_BENCH_CELL_MINUTES', '30'))
 
 
-def cell_threads(device: str) -> int:
-    """Threads a cell gives the library: capped on the CPU so a CPU cell leaves the machine usable; 0 = its own choice."""
-    return int(os.environ.get('SK_BENCH_THREADS', '8')) if device == 'cpu' else 0
+def cell_threads(device: str, kind: str = 'accuracy') -> int:
+    """Threads a cell gives the library (0 = its own choice): an accuracy cell on the CPU is capped so it leaves the
+    machine usable; a speed cell times what the app does, so it always gets the library's own count."""
+    return int(os.environ.get('SK_BENCH_THREADS', '8')) if device == 'cpu' and kind == 'accuracy' else 0
 
 
 def run_cell(args: dict) -> dict:
