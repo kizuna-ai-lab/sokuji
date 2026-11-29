@@ -287,8 +287,9 @@ SK_API void      sk_translate_unload(sk_translate *);
  * arguments and touch caller-owned state. */
 typedef struct sk_tts sk_tts;
 typedef struct sk_tts_options {
-    const char *family;    /* required: moss_tts_nano | qwen3_tts | omnivoice | pocket_tts |
-                            * supertonic | voxcpm1 | voxcpm2 | irodori_tts | index_tts2 */
+    const char *family;    /* required: an audio.cpp speech family, or one checkpoint of it where they behave
+                            * differently (m5_tts_voiceclone, dots_tts_mf, lfm2_audio_ja, ...); the full list
+                            * is sk_tts_request.cpp's kFamilies, and an unknown name's error lists it */
     const char *language;  /* pocket_tts load-time language package ("english", ...); ignored elsewhere; NULL ok */
 } sk_tts_options;
 typedef struct sk_tts_caps {

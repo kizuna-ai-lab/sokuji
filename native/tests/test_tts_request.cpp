@@ -161,6 +161,113 @@ static void lfm3() {
     EXPECT(presets.size() == 38 && presets.front() == "american_english_female", "lfm3 presets");
 }
 
+// Batch 2 (work/native-ggml1/batch2-facts.md: A§n = part A, B§n = part B; each family's "Fills").
+static void chatterbox() {
+    const FamilyInfo &f = fam("chatterbox");
+    RequestPlan p = plan_request(f, with_clip("pt-BR", "ref"));
+    EXPECT(p.error.empty() && p.text_language == "pt", "chatterbox pt-BR is pt");
+    EXPECT(p.send_clip && !has(p, "reference_text"), "chatterbox never sends the transcript");
+    EXPECT(p.options.size() == 2 && opt(p, "do_sample") == "false" && opt(p, "seed") == "0", "chatterbox options");
+    EXPECT(plan_request(f, with_clip("en", "")).text_language == "en", "chatterbox en");
+    EXPECT(!plan_request(f, with_clip("ja", "")).error.empty(), "chatterbox refuses ja");
+    EXPECT(!plan_request(f, in("en")).error.empty(), "chatterbox needs a clip");
+}
+
+static void magpie() {
+    const FamilyInfo &f = fam("magpie_tts");
+    EXPECT(plan_request(f, in("ar")).text_language == "ar", "magpie ar");
+    EXPECT(plan_request(f, in("pt")).text_language == "pt", "magpie pt");
+    EXPECT(!plan_request(f, in("ja")).error.empty(), "magpie refuses ja");
+    RequestPlan p = plan_request(f, with_preset("en", "Leo"));
+    EXPECT(p.error.empty() && p.cached_voice_id == "Leo", "magpie preset");
+    p = plan_request(f, with_clip("en", "ref"));
+    EXPECT(p.error.empty() && !p.send_clip && p.options.size() == 1 && opt(p, "seed") == "0", "magpie drops a clip; seed only");
+    EXPECT(static_presets(f) == std::vector<std::string>({"Aria", "Jason", "John", "Leo", "Sofia"}), "magpie presets");
+}
+
+static void kokoro() {
+    const FamilyInfo &f = fam("kokoro_tts");
+    const std::pair<const char *, const char *> defaults[] = {{"en", "af_heart"}, {"es", "ef_dora"}, {"fr", "ff_siwis"},
+        {"hi", "hf_alpha"}, {"it", "if_sara"}, {"pt", "pf_dora"}, {"zh", "zf_xiaobei"}};
+    for (const auto &[lang, voice] : defaults) {
+        const RequestPlan p = plan_request(f, in(lang));
+        EXPECT(p.error.empty() && p.cached_voice_id == voice && p.text_language.empty(), "kokoro voice from language");
+    }
+    EXPECT(plan_request(f, with_preset("en", "bf_emma")).cached_voice_id == "bf_emma", "kokoro keeps a matching preset");
+    EXPECT(plan_request(f, with_preset("fr", "af_heart")).cached_voice_id == "ff_siwis", "kokoro: the language wins over another language's voice");
+    EXPECT(!plan_request(f, in("ja")).error.empty(), "kokoro refuses ja");
+    RequestInputs fast = in("en");
+    fast.speed = 1.2f;
+    const RequestPlan p = plan_request(f, fast);
+    EXPECT(opt(p, "speed") == "1.200000" && !has(p, "do_sample") && !has(p, "language"), "kokoro speed, no do_sample or language");
+    const auto presets = static_presets(f);
+    EXPECT(presets.size() == 54 && presets.front() == "af_heart" && presets.back() == "zm_yunyang", "kokoro presets");
+}
+
+static void miotts() {
+    const FamilyInfo &f = fam("miotts");
+    EXPECT(plan_request(f, with_clip("en", "")).error.empty() && plan_request(f, with_clip("ja", "")).error.empty(), "miotts en ja");
+    EXPECT(!plan_request(f, with_clip("zh", "")).error.empty(), "miotts refuses zh");
+    EXPECT(!plan_request(f, in("en")).error.empty(), "miotts needs a clip");
+    const RequestPlan p = plan_request(f, with_clip("en", "ref"));
+    EXPECT(p.options.size() == 2 && opt(p, "do_sample") == "false" && opt(p, "seed") == "0", "miotts options");
+}
+
+static void dots() {
+    const FamilyInfo &soar = fam("dots_tts_soar"), &mf = fam("dots_tts_mf");
+    EXPECT(plan_request(soar, in("en")).text_language == "en", "dots en tag");
+    EXPECT(plan_request(soar, in("auto")).text_language.empty(), "dots never auto");
+    RequestPlan p = plan_request(soar, with_clip("en", "ref"));
+    EXPECT(p.send_clip && opt(p, "reference_text") == "ref" && !has(p, "do_sample"), "dots clip + transcript");
+    RequestInputs bare = in("en");
+    bare.ref_text = "ref";
+    EXPECT(!has(plan_request(soar, bare), "reference_text"), "dots transcript only with a clip");
+    EXPECT(!has(plan_request(soar, in("en")), "num_inference_steps"), "dots soar default steps");
+    EXPECT(opt(plan_request(mf, in("en")), "num_inference_steps") == "4", "dots mf four steps");
+}
+
+static void vibevoice() {
+    const FamilyInfo &f = fam("vibevoice");
+    EXPECT(plan_request(f, in("en")).error.empty() && plan_request(f, in("zh")).error.empty(), "vibevoice en zh");
+    EXPECT(!plan_request(f, in("ja")).error.empty(), "vibevoice refuses ja");
+    EXPECT(prepare_text(f, "Hello.\nHow are you?\n\n") == "Speaker 1: Hello. How are you?", "vibevoice one speaker line");
+    EXPECT(prepare_text(f, "  a \t b  ") == "Speaker 1: a b", "vibevoice collapses whitespace");
+}
+
+static void voxmel() {
+    const FamilyInfo &f = fam("voxmel_tts");
+    EXPECT(!plan_request(f, with_clip("en", "")).error.empty(), "voxmel needs the transcript with a clip");
+    RequestInputs bare = in("en");
+    bare.ref_text = "ref";
+    const RequestPlan p = plan_request(f, bare);
+    EXPECT(p.error.empty() && p.options.size() == 1 && opt(p, "seed") == "0", "voxmel bare: seed only");
+    EXPECT(opt(plan_request(f, with_clip("zh", "ref")), "reference_text") == "ref", "voxmel clip + transcript");
+    EXPECT(!plan_request(f, in("ja")).error.empty(), "voxmel refuses ja");
+}
+
+static void plapre() {
+    const FamilyInfo &f = fam("plapre");
+    EXPECT(plan_request(f, in("da")).error.empty(), "plapre da");
+    EXPECT(!plan_request(f, in("en")).error.empty(), "plapre refuses en");
+    EXPECT(plan_request(f, with_preset("da", "ida")).cached_voice_id == "ida", "plapre preset");
+    EXPECT(static_presets(f) == std::vector<std::string>({"tor", "ida", "liv", "ask", "kaj"}), "plapre presets");
+}
+
+static void lfm2() {
+    const FamilyInfo &en = fam("lfm2_audio_en"), &ja = fam("lfm2_audio_ja");
+    EXPECT(plan_request(en, in("en")).text_language == "en", "lfm2 en");
+    EXPECT(plan_request(en, in("auto")).text_language == "auto", "lfm2 en auto");
+    EXPECT(!plan_request(en, in("ja")).error.empty(), "lfm2 en refuses ja");
+    EXPECT(plan_request(en, with_preset("en", "uk_female")).cached_voice_id == "uk_female", "lfm2 en preset");
+    RequestPlan p = plan_request(en, with_clip("en", "ref"));
+    EXPECT(p.error.empty() && !p.send_clip && !has(p, "reference_text") && !has(p, "do_sample"), "lfm2 drops clip and transcript");
+    EXPECT(static_presets(en) == std::vector<std::string>({"us_male", "us_female", "uk_male", "uk_female"}), "lfm2 en presets");
+    EXPECT(plan_request(ja, in("ja")).text_language == "ja", "lfm2 ja");
+    p = plan_request(ja, with_preset("ja", "us_male"));
+    EXPECT(p.error.empty() && p.cached_voice_id.empty(), "lfm2 ja drops a preset");
+    EXPECT(static_presets(ja).empty(), "lfm2 ja has no presets");
+}
+
 // Every language each batch-1 card lists plans without an error (Review Focus 1).
 // Supertonic's text front end (audio.cpp supertonic/tokenizer_text.cpp) maps the curly quotes but not the low or
 // angle ones, and throws on any codepoint it lacks: German, Czech or Polish text quoted „so“ failed outright.
@@ -185,6 +292,18 @@ static void every_card_language_maps() {
         {"fireredtts3_base", {"zh", "en", "yue", "ja", "ko", "es", "fr", "ru", "ar", "tr", "id", "pt", "it", "nl", "vi", "de", "uk", "th", "pl", "ro", "el", "cs", "fi", "hi"}, true},
         {"fireredtts3_instruct", {"zh", "en", "yue", "ja", "ko", "es", "fr", "ru", "ar", "tr", "id", "pt", "it", "nl", "vi", "de", "uk", "th", "pl", "ro", "el", "cs", "fi", "hi"}, true},
         {"lfm3_audio", {"en", "ar", "da", "de", "el", "es", "fi", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "sv", "tr", "zh"}, false},
+        // batch 2
+        {"chatterbox", {"ar", "da", "de", "el", "en", "es", "fi", "fr", "hi", "it", "ko", "ms", "nl", "no", "pl", "pt", "sv", "sw", "tr"}, true},
+        {"magpie_tts", {"ar", "de", "en", "es", "fr", "hi", "it", "ko", "pt", "vi", "zh"}, false},
+        {"kokoro_tts", {"en", "es", "fr", "hi", "it", "pt", "zh"}, false},
+        {"miotts", {"en", "ja"}, true},
+        {"dots_tts_soar", {"ar", "yue", "zh", "cs", "nl", "en", "fi", "fr", "de", "el", "hi", "id", "it", "ja", "ko", "pl", "pt", "ro", "ru", "es", "th", "tr", "uk", "vi"}, false},
+        {"dots_tts_mf", {"ar", "yue", "zh", "cs", "nl", "en", "fi", "fr", "de", "el", "hi", "id", "it", "ja", "ko", "pl", "pt", "ro", "ru", "es", "th", "tr", "uk", "vi"}, false},
+        {"vibevoice", {"en", "zh"}, false},
+        {"voxmel_tts", {"en", "zh"}, false},
+        {"plapre", {"da"}, false},
+        {"lfm2_audio_en", {"en"}, false},
+        {"lfm2_audio_ja", {"ja"}, false},
     };
     for (const Card &c : cards)
         for (const char *l : c.langs) {
@@ -202,6 +321,15 @@ int main() {
     audio8();
     fireredtts3();
     lfm3();
+    chatterbox();
+    magpie();
+    kokoro();
+    miotts();
+    dots();
+    vibevoice();
+    voxmel();
+    plapre();
+    lfm2();
     every_card_language_maps();
     supertonic_quotes();
     if (failures) { std::printf("test_tts_request: %d failure(s)\n", failures); return 1; }

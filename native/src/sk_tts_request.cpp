@@ -34,6 +34,18 @@ constexpr FamilyInfo kFamilies[] = {
     {"fireredtts3_base",     "fireredtts3",   Task::VoiceCloning, false, true,  false,  24000, false, false, true,  true},
     {"fireredtts3_instruct", "fireredtts3",   Task::Tts,          false, true,  false,  24000, false, false, true,  true},
     {"lfm3_audio",           "lfm3_audio",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    // batch 2 (work/native-ggml1/batch2-facts.md, "Fills" of A§1-§6 and B§1, §3, §5). All offline (A cross-family, B§0.2).
+    {"chatterbox",           "chatterbox",    Task::Tts,          false, true,  false,  24000, false, true,  false, true},
+    {"magpie_tts",           "magpie_tts",    Task::Tts,          false, false, false,  22050, false, false, false, false},
+    {"kokoro_tts",           "kokoro_tts",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"miotts",               "miotts",        Task::Tts,          false, true,  false,  44100, false, true,  false, true},
+    {"dots_tts_soar",        "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, true,  false},
+    {"dots_tts_mf",          "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, true,  false},
+    {"vibevoice",            "vibevoice",     Task::Tts,          false, true,  false,  24000, false, true,  false, false},
+    {"voxmel_tts",           "voxmel_tts",    Task::Tts,          false, true,  true,   24000, false, false, true,  false},
+    {"plapre",               "plapre",        Task::Tts,          false, true,  false,  24000, false, false, true,  false},
+    {"lfm2_audio_en",        "lfm2_audio",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"lfm2_audio_ja",        "lfm2_audio",    Task::Tts,          false, false, false,  24000, false, false, false, false},
 };
 
 std::string lower(std::string_view s) {
@@ -81,7 +93,31 @@ constexpr Pair kLfm3[] = {{"en", "en"}, {"ar", "ar"}, {"da", "da"}, {"de", "de"}
                           {"fi", "fi"}, {"fr", "fr"}, {"he", "he"}, {"it", "it"}, {"ja", "ja"}, {"ko", "ko"},
                           {"nl", "nl"}, {"pl", "pl"}, {"pt", "pt"}, {"sv", "sv"}, {"tr", "tr"}, {"zh", "zh"}};
 
+// chatterbox: text_input.language, cut at the first '-' and lower-cased; anything else throws (text_tokenizer.cpp:406-416; A§1.3).
+constexpr Pair kChatterbox[] = {{"ar", "ar"}, {"da", "da"}, {"de", "de"}, {"el", "el"}, {"en", "en"}, {"es", "es"},
+                                {"fi", "fi"}, {"fr", "fr"}, {"hi", "hi"}, {"it", "it"}, {"ko", "ko"}, {"ms", "ms"},
+                                {"nl", "nl"}, {"no", "no"}, {"pl", "pl"}, {"pt", "pt"}, {"sv", "sv"}, {"sw", "sw"},
+                                {"tr", "tr"}};
+// magpie_tts: text_input.language; ar becomes ar-MSA, pt pt-BR in its own normaliser; anything else throws (A§2.3).
+constexpr Pair kMagpie[] = {{"ar", "ar"}, {"de", "de"}, {"en", "en"}, {"es", "es"}, {"fr", "fr"}, {"hi", "hi"},
+                            {"it", "it"}, {"ko", "ko"}, {"pt", "pt"}, {"vi", "vi"}, {"zh", "zh"}};
+// kokoro_tts: the first voice's letter decides the language and must agree with any language sent
+// (frontend.cpp:98-144; A§3.6), so no language is sent and the voice follows the session's language.
+// The default voice per language is ours (A§3.6); the spec names only af_heart. ja needs MeCab + UniDic.
+struct KokoroLang { const char *iso; const char *letters; const char *voice; };
+constexpr KokoroLang kKokoro[] = {{"en", "ab", "af_heart"}, {"es", "e", "ef_dora"}, {"fr", "f", "ff_siwis"},
+                                  {"hi", "h", "hf_alpha"},  {"it", "i", "if_sara"}, {"pt", "p", "pf_dora"},
+                                  {"zh", "z", "zf_xiaobei"}};
+// Families that never read a language: any code outside the card's languages is refused here, so a
+// misconfigured session fails clearly instead of reading the text as another language (plan Task 1).
+constexpr Pair kEnJa[] = {{"en", "en"}, {"ja", "ja"}};
+constexpr Pair kEnZh[] = {{"en", "en"}, {"zh", "zh"}};
+constexpr Pair kDa[] = {{"da", "da"}};
+
 #define TABLE(t) t, sizeof(t) / sizeof((t)[0])
+
+// The language part of a code: "pt-BR" → "pt".
+std::string base_language(const std::string &code) { return code.substr(0, code.find_first_of("-_")); }
 
 }  // namespace
 
@@ -100,6 +136,24 @@ std::string valid_family_names() {
 std::vector<std::string> static_presets(const FamilyInfo &f) {
     if (is(f, "ming3_tts")) return {"US_Emma", "US_James", "UK_George", "UK_Charlotte"};   // ming3_tts.json:138-148
     if (is(f, "m5_tts_customvoice")) return {"1"};                                        // m5_tts.json:137-146
+    if (is(f, "magpie_tts")) return {"Aria", "Jason", "John", "Leo", "Sofia"};             // magpie_tts.json:49-61
+    if (is(f, "plapre")) return {"tor", "ida", "liv", "ask", "kaj"};                       // plapre.json:230-237
+    if (is(f, "lfm2_audio_en")) return {"us_male", "us_female", "uk_male", "uk_female"};    // lfm2_audio.json:359-364
+    if (is(f, "kokoro_tts")) {
+        // kokoro_tts.json ui.builtin_voices, the default (ui.default_voice) moved to the front.
+        static const char *ids[] = {
+            "af_alloy", "af_aoede", "af_bella", "af_heart", "af_jessica", "af_kore", "af_nicole", "af_nova", "af_river",
+            "af_sarah", "af_sky", "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael", "am_onyx",
+            "am_puck", "am_santa", "bf_alice", "bf_emma", "bf_isabella", "bf_lily", "bm_daniel", "bm_fable", "bm_george",
+            "bm_lewis", "ef_dora", "em_alex", "em_santa", "ff_siwis", "hf_alpha", "hf_beta", "hm_omega", "hm_psi",
+            "if_sara", "im_nicola", "jf_alpha", "jf_gongitsune", "jf_nezumi", "jf_tebukuro", "jm_kumo", "pf_dora",
+            "pm_alex", "pm_santa", "zf_xiaobei", "zf_xiaoni", "zf_xiaoxiao", "zf_xiaoyi", "zm_yunjian", "zm_yunxi",
+            "zm_yunxia", "zm_yunyang"};
+        std::vector<std::string> out{"af_heart"};
+        for (const char *v : ids)
+            if (out.front() != v) out.emplace_back(v);
+        return out;
+    }
     if (is(f, "lfm3_audio")) {
         // lfm3_audio.json ui.builtin_voices, the default (ui.default_voice) moved to the front.
         static const char *slugs[] = {"arabic", "danish", "german", "greek", "british_english", "american_english",
@@ -118,6 +172,17 @@ std::vector<std::string> static_presets(const FamilyInfo &f) {
 
 std::string prepare_text(const FamilyInfo &f, std::string_view text) {
     std::string out(text);
+    if (is(f, "vibevoice")) {
+        // VibeVoice keeps only "Speaker N:" lines and drops every other line without a word (tokenizer_text.cpp:49-86;
+        // A§6.6): the whole text becomes one speaker's line, whitespace and line breaks collapsed to single spaces.
+        std::string flat;
+        for (unsigned char c : out) {
+            if (std::isspace(c)) { if (!flat.empty() && flat.back() != ' ') flat += ' '; }
+            else flat += static_cast<char>(c);
+        }
+        if (!flat.empty() && flat.back() == ' ') flat.pop_back();
+        return "Speaker 1: " + flat;
+    }
     if (!is(f, "supertonic")) return out;
     static const std::pair<const char *, const char *> map[] = {
         {"\xE2\x80\x9E", "\""}, {"\xE2\x80\x9F", "\""}, {"\xC2\xAB", "\""}, {"\xC2\xBB", "\""},   // „ ‟ « »
@@ -161,6 +226,35 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     } else if (is(f, "lfm3_audio")) {
         const char *v = lookup(TABLE(kLfm3), code);
         p.text_language = v ? v : "auto";
+    } else if (is(f, "chatterbox") || is(f, "magpie_tts")) {
+        const bool chat = is(f, "chatterbox");
+        const char *v = chat ? lookup(TABLE(kChatterbox), base_language(code)) : lookup(TABLE(kMagpie), base_language(code));
+        if (!v) {
+            p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + (chat ? spoken(TABLE(kChatterbox)) : spoken(TABLE(kMagpie)));
+            return p;
+        }
+        p.text_language = v;
+    } else if (is(f, "kokoro_tts")) {
+        p.text_language.clear();   // the voice carries the language (below)
+        bool known = false;
+        for (const auto &k : kKokoro) known = known || base_language(code) == k.iso;
+        if (!known) {
+            p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks en, es, fr, hi, it, pt, zh";
+            return p;
+        }
+    } else if (f.engine_family == std::string_view("dots_tts")) {
+        // A plain-text "[EN]"-style tag; "auto" would ask for a Python language detector and throw (session.cpp:92-104).
+        if (code == "auto" || code == "auto_detect") p.text_language.clear();
+    } else if (is(f, "miotts") || is(f, "vibevoice") || is(f, "voxmel_tts") || is(f, "plapre")) {
+        const Pair *t = is(f, "miotts") ? kEnJa : is(f, "plapre") ? kDa : kEnZh;
+        const size_t n = is(f, "plapre") ? 1 : 2;
+        if (!lookup(t, n, base_language(code))) { p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(t, n); return p; }
+    } else if (f.engine_family == std::string_view("lfm2_audio")) {
+        // Empty, "auto" or exactly the checkpoint's code; anything else throws (session.cpp:592-599; B§5.3).
+        const char *own = is(f, "lfm2_audio_ja") ? "ja" : "en";
+        if (code.empty() || code == "auto") p.text_language = "auto";
+        else if (base_language(code) == own) p.text_language = own;
+        else { p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + own; return p; }
     }
 
     // --- voice ---
@@ -181,9 +275,20 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
             // Ming selects a built-in voice by template + voice id and never reads cached_voice_id (facts §1.6).
             p.options["template_name"] = "ip";
             p.options["voice_id"] = std::string(in.preset);
+        } else if (is(f, "lfm2_audio_ja")) {
+            // The Japanese checkpoint has one voice and throws if any is named, "default" included (tts.cpp:104-107).
         } else {
             p.cached_voice_id = std::string(in.preset);
         }
+    }
+    if (is(f, "kokoro_tts")) {
+        // A preset of another language would make Kokoro read this text in that language, or throw: the session's
+        // language wins and brings its own default voice (plan Review Focus 2).
+        for (const auto &k : kKokoro)
+            if (base_language(code) == k.iso) {
+                const bool matches = !p.cached_voice_id.empty() && std::strchr(k.letters, p.cached_voice_id[0]) != nullptr;
+                if (!matches) p.cached_voice_id = k.voice;
+            }
     }
     if (f.voice_required && !p.send_clip) {
         p.error = std::string(f.name) + " cannot speak without a reference voice clip";
@@ -192,6 +297,9 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
 
     // --- family quirks ---
     if (is(f, "supertonic") && in.speed != 1.0f) p.options["speaking_rate"] = std::to_string(in.speed);
+    if (is(f, "kokoro_tts") && in.speed != 1.0f) p.options["speed"] = std::to_string(in.speed);
+    // MeanFlow is a few-step checkpoint (its card: NFE = 4); the spec's default of 10 applies to every checkpoint (A§5.1).
+    if (is(f, "dots_tts_mf")) p.options["num_inference_steps"] = "4";
     // VoxCPM2's streaming path rejects its own retry default (voxcpm2/generator.cpp).
     if (is(f, "voxcpm2") && in.streaming_session) p.options["retry_badcase"] = "false";
 
