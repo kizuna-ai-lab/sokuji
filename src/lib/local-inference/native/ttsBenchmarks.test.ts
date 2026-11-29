@@ -16,7 +16,8 @@ const DATA = {
   benchmarks: catalog.data.benchmarks, languageDetector: catalog.data.languageDetector,
   models: [detector, entry('fast', 'q8_0', ['en']), entry('slow', 'q8_0', ['en']),
     entry('same', 'q8_0', ['en']), entry('same', 'bf16', ['en']), entry('worse', 'q8_0', ['en']), entry('worse', 'bf16', ['en']),
-    entry('babble', 'q8_0', ['en']), entry('mumble', 'q8_0', ['en']), entry('noSpeed', 'q8_0', ['en'])],
+    entry('babble', 'q8_0', ['en']), entry('mumble', 'q8_0', ['en']), entry('noSpeed', 'q8_0', ['en']),
+    entry('norsk', 'q8_0', ['nb'])],
   results: {
     'fast@q8_0': { accuracy: { en: { error: 3.0 } }, performance: { accelerated: 30, cpu: 10 } },   // 1 s / 3 s for 30 s
     'slow@q8_0': { accuracy: { en: { error: 2.0 } }, performance: { accelerated: 3, cpu: 1 } },     // 10 s / 30 s
@@ -27,6 +28,7 @@ const DATA = {
     'babble@q8_0': { accuracy: { en: { error: 100.0 } }, performance: { accelerated: 300 } },   // graded F, the fastest
     'mumble@q8_0': { accuracy: { en: { error: 60.0 } }, performance: { accelerated: 30 } },     // graded F
     'noSpeed@q8_0': { accuracy: { en: { error: 2.0 } }, performance: {} },                       // graded, never timed
+    'norsk@q8_0': { accuracy: { nb: { error: 4.0 } }, performance: { accelerated: 30 } },           // written under Handy's code
   },
 };
 const card = (id: string, order: number, variants: Array<[string, number]> = [['q8_0', 100]]): NativeModelInfo => ({
@@ -78,6 +80,13 @@ describe('speech cards graded by Handy\'s code', () => {
   it('measuredIn: some card on offer has a grade in the language, even an F', () => {
     expect(bench.measuredIn('en', [card('babble', 0)])).toBe(true);
     expect(bench.measuredIn('en', [card('unmeasured', 0)])).toBe(false);
+  });
+
+  it("a card's language Handy names differently (no → nb) shows its grade and its error", () => {
+    const norsk = { ...card('norsk', 0), languages: ['no'] } as unknown as NativeModelInfo;
+    const f = bench.facts(norsk, 'no')!;
+    expect(f.grades[0].grade).toBeDefined();
+    expect(f.grades[0].error).toBe(4.0);
   });
 
   it('an empty measurement file breaks nothing', () => {

@@ -249,3 +249,18 @@ def test_a_failed_timing_replaces_an_earlier_one():
     assert entry['performance'] == {'cpu': 0.58}
     tts_bench.record_speed(entry, 'cpu', {'speech_s': 43.0, 'compute_s': 55.7, 'performance': 0.7716})
     assert entry['performance'] == {'cpu': 0.772}
+
+
+def test_a_language_handy_names_differently_is_graded(tmp_path):
+    """Handy keys Norwegian as nb and Tagalog as fil (languageIdentity): voxcpm2's `no`/`tl` results must be written
+    under Handy's code, or the grade reads "not measured" beside a measured error."""
+    out = tmp_path / 'tts.json'
+    models = [{'card': 'demo-card', 'quant': 'q8_0', 'languages': ['no', 'tl']}]
+    results = {('demo-card', 'q8_0'): {'accuracy': {'no': {'error': 3.0}, 'tl': {'error': 4.0}}, 'performance': {'accelerated': 4.0}}}
+    handy_schema.write_catalog(out, models, results, machine='m')
+    node = ("const m=require('@handy-computer/models');"
+            f"const c=m.createCatalog(require({json.dumps(str(out))}));"
+            "const x=c.getModel('demo-card@q8_0');"
+            "console.log(JSON.stringify(['no','tl'].map((l)=>c.languageAccuracyGrade(x,l)?.label)));")
+    got = json.loads(subprocess.run(['node', '-e', node], cwd=REPO, check=True, capture_output=True, text=True).stdout)
+    assert all(g is not None for g in got), got

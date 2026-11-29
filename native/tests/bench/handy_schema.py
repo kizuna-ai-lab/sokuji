@@ -22,6 +22,15 @@ def model_entry(card: str, quant: str, languages: list) -> dict:
     }
 
 
+# Handy keys these languages by another code (@handy-computer/models languageIdentity): accuracy written under the
+# card's code would grade as unmeasured.
+HANDY_LANG = {'no': 'nb', 'tl': 'fil', 'iw': 'he'}
+
+
+def handy_lang(lang: str) -> str:
+    return HANDY_LANG.get(lang, lang)
+
+
 def write_catalog(path, models: list, results: dict, machine: str) -> None:
     """models: [{card, quant, languages}]; results: {(card, quant): {accuracy: {lang: {error, ciLower}}, performance: {…}}}."""
     handy = json.loads(HANDY.read_text(encoding='utf-8'))
@@ -36,12 +45,12 @@ def write_catalog(path, models: list, results: dict, machine: str) -> None:
             'speed': {'accelerated': {'machine': machine, 'backend': 'gpu'}, 'cpu': {'machine': machine, 'backend': 'cpu'}},
         },
         'languageDetector': handy['languageDetector'],
-        'models': [detector] + [model_entry(m['card'], m['quant'], m['languages']) for m in models],
+        'models': [detector] + [model_entry(m['card'], m['quant'], [handy_lang(l) for l in m['languages']]) for m in models],
         'results': {},
     }
     for (card, quant), r in results.items():
         accuracy = {lang: {'error': max(ERROR_FLOOR, round(c['error'], 2)),
                            **({'ciLower': max(ERROR_FLOOR, round(c['ciLower'], 2))} if 'ciLower' in c else {})}
-                    for lang, c in r.get('accuracy', {}).items()}
+                    for lang, c in ((handy_lang(l), c) for l, c in r.get('accuracy', {}).items())}
         out['results'][f'{card}@{quant}'] = {'accuracy': accuracy, 'performance': dict(r.get('performance', {}))}
     pathlib.Path(path).write_text(json.dumps(out, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')

@@ -5,7 +5,7 @@
 // docs/superpowers/specs/2026-11-28-audiocpp-tts-families-design.md §8) into ttsBenchmarks.json, in the catalog format
 // of `@handy-computer/models`, and graded here by that package's own code — the same letters, speed meter and picks the
 // recognition list shows. One measured model per card and precision, id "<card>@<quant>".
-import { createCatalog, speedMeterLevel } from '@handy-computer/models';
+import { createCatalog, languageIdentity, speedMeterLevel } from '@handy-computer/models';
 import data from './ttsBenchmarks.json';
 import type { AsrFacts, AsrRole } from './asrBenchmarks';
 import type { NativeModelInfo } from './nativeProtocol';
@@ -73,7 +73,8 @@ export function ttsBench(source: unknown): TtsBench {
     const m = quant !== undefined ? model(info.id, quant) : pickedModel(info);
     if (!m) return undefined;
     const wait = cat.modelWaitSeconds(m);
-    const error = (measured[m.id] as { accuracy?: Record<string, { error?: number }> } | undefined)?.accuracy?.[language]?.error;
+    // Written under Handy's code for the language (no → nb), as the grade reads it.
+    const error = (measured[m.id] as { accuracy?: Record<string, { error?: number }> } | undefined)?.accuracy?.[languageIdentity(language)]?.error;
     return {
       grades: [{ language, grade: cat.languageAccuracyGrade(m, language)?.label, error }],
       speed: wait === undefined ? undefined : speedMeterLevel(wait),
