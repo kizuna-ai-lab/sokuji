@@ -276,6 +276,44 @@ static void lfm2() {
     EXPECT(static_presets(ja).empty(), "lfm2 ja has no presets");
 }
 
+static void glm() {
+    const FamilyInfo &f = fam("glm_tts");
+    EXPECT(!plan_request(f, in("zh")).error.empty(), "glm needs a clip");
+    EXPECT(!plan_request(f, with_clip("zh", "")).error.empty(), "glm needs the clip's transcript");
+    const RequestPlan p = plan_request(f, with_clip("zh", "ref"));
+    EXPECT(p.error.empty() && opt(p, "reference_text") == "ref" && opt(p, "seed") == "0" && !has(p, "do_sample"), "glm clip + transcript");
+    EXPECT(!plan_request(f, with_clip("ja", "ref")).error.empty(), "glm refuses ja");
+}
+
+static void kitten() {
+    const FamilyInfo &f = fam("kitten_tts2");
+    const std::pair<const char *, const char *> by_lang[] = {
+        {"en", "Bruno"}, {"ar", "Arabic"}, {"zh", "Chinese"}, {"fr", "French"}, {"de", "German"}, {"hi", "Hindi"},
+        {"it", "Italian"}, {"pt", "Portuguese"}, {"ru", "Russian"}, {"es", "Spanish"}, {"nl", "DutchWeatherPresenter"},
+        {"id", "IndonesianNewsAnchor"}, {"ja", "JapaneseTrainConductor"}, {"ko", "KoreanNewsAnchor"}, {"pl", "PolishNewsAnchor"},
+        {"tr", "TurkishNewsAnchor"}};
+    for (const auto &[lang, voice] : by_lang) {
+        const RequestPlan p = plan_request(f, in(lang));
+        EXPECT(p.error.empty() && p.cached_voice_id == voice && !has(p, "language"), "kitten voice from language");
+    }
+    EXPECT(plan_request(f, with_preset("de", "Luna")).cached_voice_id == "Luna", "kitten keeps a chosen preset");
+    EXPECT(!plan_request(f, with_clip("en", "")).error.empty(), "kitten needs the clip's transcript");
+    // Its S3Gen decoder reads seed 0 as "pick a random one", as Chatterbox does.
+    EXPECT(opt(plan_request(f, in("en")), "seed") == "1" && !has(plan_request(f, in("en")), "do_sample"), "kitten seed 1, no do_sample");
+    EXPECT(!plan_request(f, in("sv")).error.empty(), "kitten refuses a language it has no voice for");
+    const auto presets = static_presets(f);
+    EXPECT(presets.size() == 124 && presets.front() == "Bruno", "kitten presets");
+}
+
+static void neutts() {
+    const FamilyInfo &f = fam("neutts");
+    EXPECT(plan_request(f, in("en")).error.empty() && !plan_request(f, in("de")).error.empty(), "neutts en only");
+    RequestPlan p = plan_request(f, with_clip("en", "ref"));
+    EXPECT(p.error.empty() && !p.send_clip && !has(p, "reference_text"), "neutts drops a clip");
+    EXPECT(plan_request(f, with_preset("en", "paul")).cached_voice_id == "paul", "neutts preset");
+    EXPECT(static_presets(f) == std::vector<std::string>({"emily", "dave", "greta", "jo", "juliette", "mateo", "paul", "sophie", "steven"}), "neutts presets");
+}
+
 // Load-time companions (plan Task 2): MioCodec beside the MioTTS GGUF, and Kokoro's eSpeak data beside the library.
 namespace fs = std::filesystem;
 static fs::path scratch(const char *name) {
@@ -375,6 +413,9 @@ static void every_card_language_maps() {
         {"plapre", {"da"}, false},
         {"lfm2_audio_en", {"en"}, false},
         {"lfm2_audio_ja", {"ja"}, false},
+        {"glm_tts", {"zh", "en"}, true},
+        {"kitten_tts2", {"en", "ar", "zh", "fr", "de", "hi", "it", "pt", "ru", "es", "nl", "id", "ja", "ko", "pl", "tr"}, false},
+        {"neutts", {"en"}, false},
     };
     for (const Card &c : cards)
         for (const char *l : c.langs) {
@@ -401,6 +442,9 @@ int main() {
     voxmel();
     plapre();
     lfm2();
+    glm();
+    kitten();
+    neutts();
     load_companions();
     every_card_language_maps();
     supertonic_quotes();

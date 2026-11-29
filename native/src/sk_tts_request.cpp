@@ -49,6 +49,11 @@ constexpr FamilyInfo kFamilies[] = {
     {"plapre",               "plapre",        Task::Tts,          false, true,  false,  24000, false, false, true,  false},
     {"lfm2_audio_en",        "lfm2_audio",    Task::Tts,          false, false, false,  24000, false, false, false, false},
     {"lfm2_audio_ja",        "lfm2_audio",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    // batch 2, kept by the owner (card 71b1aa15; B§2, §4, §6): glm_tts needs a clip and its transcript, kitten_tts2 a
+    // transcript with a clip; neutts never clones.
+    {"glm_tts",              "glm_tts",       Task::Tts,          false, true,  true,   24000, false, false, true,  true},
+    {"kitten_tts2",          "kitten_tts2",   Task::Tts,          false, true,  true,   24000, false, false, true,  false},
+    {"neutts",               "neutts",        Task::Tts,          false, false, false,  24000, false, false, false, false},
 };
 
 std::string lower(std::string_view s) {
@@ -116,6 +121,15 @@ constexpr KokoroLang kKokoro[] = {{"en", "ab", "af_heart"}, {"es", "e", "ef_dora
 constexpr Pair kEnJa[] = {{"en", "en"}, {"ja", "ja"}};
 constexpr Pair kEnZh[] = {{"en", "en"}, {"zh", "zh"}};
 constexpr Pair kDa[] = {{"da", "da"}};
+constexpr Pair kZhEn[] = {{"zh", "zh"}, {"en", "en"}};
+constexpr Pair kEn[] = {{"en", "en"}};
+// kitten_tts2 has no language switch: the voice carries the accent (B§4.3). Our default voice per language, from the
+// 124 in its voices.json (the language-named ones where it has one, else a neutral narrator).
+constexpr Pair kKitten[] = {
+    {"en", "Bruno"}, {"ar", "Arabic"}, {"zh", "Chinese"}, {"fr", "French"}, {"de", "German"}, {"hi", "Hindi"},
+    {"it", "Italian"}, {"pt", "Portuguese"}, {"ru", "Russian"}, {"es", "Spanish"}, {"nl", "DutchWeatherPresenter"},
+    {"id", "IndonesianNewsAnchor"}, {"ja", "JapaneseTrainConductor"}, {"ko", "KoreanNewsAnchor"},
+    {"pl", "PolishNewsAnchor"}, {"tr", "TurkishNewsAnchor"}};
 
 #define TABLE(t) t, sizeof(t) / sizeof((t)[0])
 
@@ -142,6 +156,31 @@ std::vector<std::string> static_presets(const FamilyInfo &f) {
     if (is(f, "magpie_tts")) return {"Aria", "Jason", "John", "Leo", "Sofia"};             // magpie_tts.json:49-61
     if (is(f, "plapre")) return {"tor", "ida", "liv", "ask", "kaj"};                       // plapre.json:230-237
     if (is(f, "lfm2_audio_en")) return {"us_male", "us_female", "uk_male", "uk_female"};    // lfm2_audio.json:359-364
+    if (is(f, "neutts")) return {"emily", "dave", "greta", "jo", "juliette", "mateo", "paul", "sophie", "steven"};   // neutts.json:34-50
+    if (is(f, "kitten_tts2")) {
+        // kitten_tts2.json's voice_id enum (= the 20261021 GGUF's voices.json), the default (Bruno) moved to the front.
+        static const char *names[] = {
+            "Bella", "Jasper", "Luna", "Bruno", "Rosie", "Hugo", "Kiki", "Leo",
+            "Matthew", "Elliot", "Willow", "Dolores", "Victor", "Dante", "Alfred", "Saoirse",
+            "Claire", "Raven", "Marcus", "Herbert", "Diana", "Laurence", "Maeve", "Walter",
+            "Edith", "Miles", "Grace", "Reginald", "Iris", "Frank", "Serena", "Julian",
+            "Eleanor", "Otis", "Vincent", "Martha", "Sable", "Victoria", "PreparedBruno", "Arabic",
+            "Chinese", "French", "German", "Hindi", "Italian", "Portuguese", "Russian", "Spanish",
+            "AirportAnnouncer", "ArabicChildSchool", "ArabicFalconer", "ArabicMother", "ArabicNews", "AudiobookNarratorFemale", "BoredTeenager", "CalmHostageNegotiator",
+            "ChineseKidSpringFestival", "ChineseLivestreamSeller", "ChineseNewsCctv", "ChineseXianxiaMaster", "DutchBaker", "DutchGrandpaStory", "DutchWeatherPresenter", "FairytaleNarratorWhimsical",
+            "FrenchDocumentary", "FrenchGrandmereRecette", "FrenchTeacher", "FrenchWaiter", "GermanKidBirthday", "GermanKneipe", "GermanProfessor", "GermanTrainAnnouncement",
+            "GrandmaBedtimeStory", "GriefEulogy", "HindiBollywoodDrama", "HindiCollegeFriends", "HindiDadiKahani", "HindiYogaTeacher", "IndonesianNewsAnchor", "IndonesianTourGuide",
+            "ItalianChildSchool", "ItalianFashionDesigner", "ItalianFootballFan", "ItalianGondolier", "ItalianNonnaKitchen", "ItalianOperaTenor", "JapaneseAnimeHeroine", "JapaneseGrandma",
+            "JapaneseSalarymanApology", "JapaneseTrainConductor", "KoreanGrandpaAdvice", "KoreanKdramaConfession", "KoreanNewsAnchor", "LittleGirlExplaining", "NervousFirstDate", "NewsAnchorFemale",
+            "PilotCabinAnnouncement", "PolishBabciaPierogi", "PolishMountainGuide", "PolishNewsAnchor", "PolishPoetryStudent", "PortugueseBeach", "PortugueseBusiness", "PortugueseFado",
+            "PortugueseGrandpaFarm", "PortugueseKidFutebol", "PortugueseNewsAnchor", "RussianBabushka", "RussianFairyTale", "RussianHockeyCheer", "RussianLiteratureTeacher", "RussianSpaceControl",
+            "RussianTaxiDriver", "SarcasticCoworker", "SchoolboyPresentation", "SpanishAbuela", "SpanishBreakupSad", "SpanishChildCuento", "SpanishNews", "SpanishTango",
+            "TurkishFisherman", "TurkishGrandmaCooking", "TurkishNewsAnchor", "WeatherPresenterCheerful"};
+        std::vector<std::string> out{"Bruno"};
+        for (const char *v : names)
+            if (out.front() != v) out.emplace_back(v);
+        return out;
+    }
     if (is(f, "kokoro_tts")) {
         // kokoro_tts.json ui.builtin_voices, the default (ui.default_voice) moved to the front.
         static const char *ids[] = {
@@ -292,10 +331,16 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
         // A plain-text "[EN]"-style tag; "auto" would ask for a Python language detector and throw (session.cpp:92-104).
         if (code == "auto" || code == "auto_detect") p.text_language.clear();
         else if (base_language(code) == "yue") p.text_language = "Cantonese";   // its tag for Cantonese (the README's example)
-    } else if (is(f, "miotts") || is(f, "vibevoice") || is(f, "voxmel_tts") || is(f, "plapre")) {
-        const Pair *t = is(f, "miotts") ? kEnJa : is(f, "plapre") ? kDa : kEnZh;
-        const size_t n = is(f, "plapre") ? 1 : 2;
+    } else if (is(f, "miotts") || is(f, "vibevoice") || is(f, "voxmel_tts") || is(f, "plapre") || is(f, "glm_tts") ||
+               is(f, "neutts")) {
+        const Pair *t = is(f, "miotts") ? kEnJa : is(f, "plapre") ? kDa : is(f, "glm_tts") ? kZhEn : is(f, "neutts") ? kEn : kEnZh;
+        const size_t n = (is(f, "plapre") || is(f, "neutts")) ? 1 : 2;
         if (!lookup(t, n, base_language(code))) { p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(t, n); return p; }
+    } else if (is(f, "kitten_tts2")) {
+        if (!lookup(TABLE(kKitten), base_language(code))) {
+            p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(TABLE(kKitten));
+            return p;
+        }
     } else if (f.engine_family == std::string_view("lfm2_audio")) {
         // Empty, "auto" or exactly the checkpoint's code; anything else throws (session.cpp:592-599; B§5.3).
         const char *own = is(f, "lfm2_audio_ja") ? "ja" : "en";
@@ -328,6 +373,10 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
             p.cached_voice_id = std::string(in.preset);
         }
     }
+    if (is(f, "kitten_tts2") && !p.send_clip && p.cached_voice_id.empty()) {
+        // No chosen voice: the session's language picks one (a clip, when there is one, takes precedence in Kitten).
+        p.cached_voice_id = lookup(TABLE(kKitten), base_language(code));
+    }
     if (is(f, "kokoro_tts")) {
         // A preset of another language would make Kokoro read this text in that language, or throw: the session's
         // language wins and brings its own default voice (plan Review Focus 2).
@@ -357,7 +406,7 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     if (f.accepts_do_sample && f.sample_decode) p.options["do_sample"] = "true";
     // The fixed seed is 0, except where a family reads 0 as "pick a random seed": Chatterbox's T3 and S3Gen
     // (choose_seed, audio.cpp framework/codecs/s3gen_runtime.cpp:2377 and models/chatterbox/component_weights.cpp).
-    p.options["seed"] = is(f, "chatterbox") ? "1" : "0";
+    p.options["seed"] = (is(f, "chatterbox") || is(f, "kitten_tts2")) ? "1" : "0";   // kitten_tts2 decodes with S3Gen too
     return p;
 }
 
