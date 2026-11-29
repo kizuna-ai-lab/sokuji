@@ -172,7 +172,8 @@ static void chatterbox() {
     RequestPlan p = plan_request(f, with_clip("pt-BR", "ref"));
     EXPECT(p.error.empty() && p.text_language == "pt", "chatterbox pt-BR is pt");
     EXPECT(p.send_clip && !has(p, "reference_text"), "chatterbox never sends the transcript");
-    EXPECT(p.options.size() == 1 && opt(p, "seed") == "0", "chatterbox options: seed only, it samples by its own default");
+    // Chatterbox's S3Gen and T3 read seed 0 as "pick a random one" (choose_seed, s3gen_runtime.cpp:2377): it gets 1.
+    EXPECT(p.options.size() == 1 && opt(p, "seed") == "1", "chatterbox options: a nonzero seed only, it samples by its own default");
     EXPECT(plan_request(f, with_clip("en", "")).text_language == "en", "chatterbox en");
     EXPECT(!plan_request(f, with_clip("ja", "")).error.empty(), "chatterbox refuses ja");
     EXPECT(!plan_request(f, in("en")).error.empty(), "chatterbox needs a clip");

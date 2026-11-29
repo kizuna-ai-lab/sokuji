@@ -355,7 +355,9 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     // 141 characters, 9.9 s sampled, 19.8 s greedy), and qwen3_tts, index_tts2, chatterbox and miotts all sample by
     // default. moss_tts_nano still asks for sampling explicitly (Ruling R23), the value its spec defaults to anyway.
     if (f.accepts_do_sample && f.sample_decode) p.options["do_sample"] = "true";
-    p.options["seed"] = "0";
+    // The fixed seed is 0, except where a family reads 0 as "pick a random seed": Chatterbox's T3 and S3Gen
+    // (choose_seed, audio.cpp framework/codecs/s3gen_runtime.cpp:2377 and models/chatterbox/component_weights.cpp).
+    p.options["seed"] = is(f, "chatterbox") ? "1" : "0";
     return p;
 }
 
