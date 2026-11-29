@@ -227,8 +227,8 @@ def voice_plan(card: dict, presets: list):
     """How the app speaks with `card` before the user picks a voice: ('preset', name), ('clip', None) or ('bare', None)."""
     if card['voiceRequired']:
         return ('clip', None)
-    if card['family'] in DEFAULT_PRESET_FAMILIES and presets:
-        return ('preset', presets[0])
+    if card['family'] in DEFAULT_PRESET_FAMILIES:   # cannot speak without a voice: its first preset, else a clip
+        return ('preset', presets[0]) if presets else ('clip', None)
     return ('bare', None)
 
 
@@ -295,6 +295,8 @@ def cell(args: dict) -> dict:
         pcm, rate = model.synth(text, language=lang)
         spent = time.perf_counter() - t0
         model.unload()
+        if runaway(len(pcm) / rate, text):
+            return {'missing': f'runaway: {len(pcm) / rate:.0f} s of audio for {len(text)} characters'}
         return {'speech_s': len(pcm) / rate, 'compute_s': spent, 'performance': (len(pcm) / rate) / spent}
     refs = fleurs.sample_sentences(lang, args['n'])
     audio = []
@@ -337,6 +339,12 @@ def pending_langs(entry: dict, langs: list, n: int, device: str, recognizer: str
         return ('error' in c and c.get('nRequested') == n and c.get('device') == device
                 and c.get('recognizerRequested', c.get('recognizer', 'handy')) == recognizer)
     return [l for l in langs if not same(done.get(l, {}))]
+
+
+def runaway(speech_s: float, text: str) -> bool:
+    """Audio over three times what `text` needs (15 characters a second, 10 s at least): the model babbled past the
+    end, and its timing would read as a fast model."""
+    return speech_s > 3 * max(10.0, len(text) / 15.0)
 
 
 def speed_quants(card: dict, results: dict) -> list:

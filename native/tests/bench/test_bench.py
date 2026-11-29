@@ -222,3 +222,18 @@ def test_speed_times_every_precision_the_card_was_graded_at():
     assert tts_bench.speed_quants(card, graded) == ['bf16', 'q8_0']
     assert tts_bench.speed_quants(card, {'ming3-tts-0.5b@q8_0': {'accuracy': {'en': {'missing': 'x'}}}}) == ['bf16']   # nothing graded
     assert tts_bench.speed_quants(card, {}) == ['bf16']
+
+
+def test_a_family_that_needs_a_voice_but_has_no_preset_clones_one():
+    """pocket_tts cannot speak without a voice; its English card ships presets, de/es/it/pt ship none, so the user (and
+    the harness) must give a clip."""
+    assert tts_bench.voice_plan({'family': 'pocket_tts', 'voiceRequired': False}, []) == ('clip', None)
+
+
+def test_speech_that_runs_away_is_no_speed():
+    """A model that babbles past the end (qwen3-tts: 655 s of audio for about 30 s of text) would read as a fast one: a
+    timing whose audio is over three times what the text needs is recorded missing, not as a speed."""
+    text = 'x' * 450                                          # about 30 s of speech at 15 characters a second
+    assert tts_bench.runaway(655.0, text) is True
+    assert tts_bench.runaway(48.0, text) is False
+    assert tts_bench.runaway(5.0, 'Hi.') is False             # a short text keeps a floor
