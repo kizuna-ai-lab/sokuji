@@ -388,6 +388,35 @@ export const TTS_TIER_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
   // Base en 0, zh 4, the rest 43-172 % so far. Both speak on Vulkan; the other languages stay listed with their F.
   fireredtts3_base: ['gpu-vulkan', 'gpu-metal', 'cpu'],
   fireredtts3_instruct: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // Batch 2 (plan 2026-11-30-tts-batch2.md, Task 18). Vulkan: GB10, 20 sentences a language (Soniox), every card spoke;
+  // Metal: Sophie's M4, 3 sentences in en/zh/ja (or the card's language); CPU: 3 sentences on GB10, every card spoke.
+  // chatterbox: Vulkan median 6 % over 19 languages; Metal aborts in its S3 tokenizer (ggml-metal: unsupported op ADD).
+  chatterbox: ['gpu-vulkan', 'cpu'],
+  // magpie_tts: Vulkan en 2, zh 6, ar 17, pt 12 %; Metal en 5, zh 5.
+  magpie_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // kokoro_tts (eSpeak built in): Vulkan 2-5 % in all 7; Metal en 5, zh 6.
+  kokoro_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // miotts: Vulkan en 3, ja 3; Metal en 7, ja 6.
+  miotts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // dots_tts: MeanFlow Vulkan median 10 % over 23 languages; SOAR (clip only) en 2, de 2; Metal both fine.
+  dots_tts_soar: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  dots_tts_mf: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // vibevoice: Vulkan 1.5B en 3, zh 4; 7B en 7, zh 3; Metal (1.5B) en 0, zh 16.
+  vibevoice: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // voxmel_tts: Vulkan en 20, zh 3; Metal en 27, zh 5. Its English is weak everywhere (CPU 45): listed with its grade.
+  voxmel_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // plapre: Vulkan da 6; Metal da 8.
+  plapre: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // lfm2_audio: Vulkan en 2, ja 2; Metal en 5, ja 10.
+  lfm2_audio_en: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  lfm2_audio_ja: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // glm_tts: speaks on Vulkan (GB10; RTX 4070 3.9x real time); Metal en 2, zh 7.
+  glm_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // kitten_tts2: Vulkan fine; on Metal its Chinese fails every time (sampler has no finite logits), so no Metal.
+  kitten_tts2: ['gpu-vulkan', 'cpu'],
+  // neutts: no Vulkan (its head multiplies BF16 weights by an F16 input, which ggml-vulkan cannot; test_common names
+  // it); Metal en 5.
+  neutts: ['gpu-metal', 'cpu'],
 };
 
 

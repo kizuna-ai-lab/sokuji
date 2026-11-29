@@ -250,6 +250,49 @@
    "files": {}
   },
   {
+   "id": "chatterbox@q8_0",
+   "name": "chatterbox",
+   "description": "chatterbox (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "ar",
+    "da",
+    "de",
+    "el",
+    "en",
+    "es",
+    "fi",
+    "fr",
+    "hi",
+    "it",
+    "ko",
+    "ms",
+    "nl",
+    "nb",
+    "pl",
+    "pt",
+    "sv",
+    "sw",
+    "tr"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
    "id": "cosyvoice3@q8_0",
    "name": "cosyvoice3",
    "description": "cosyvoice3 (q8_0)",
@@ -270,6 +313,102 @@
     "it",
     "ru",
     "yue"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "dots-tts-mf@q8_0",
+   "name": "dots-tts-mf",
+   "description": "dots-tts-mf (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "ar",
+    "yue",
+    "zh",
+    "cs",
+    "nl",
+    "en",
+    "fi",
+    "fr",
+    "de",
+    "el",
+    "hi",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "pl",
+    "pt",
+    "ro",
+    "ru",
+    "es",
+    "th",
+    "tr",
+    "uk",
+    "vi"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "dots-tts-soar@q8_0",
+   "name": "dots-tts-soar",
+   "description": "dots-tts-soar (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "ar",
+    "yue",
+    "zh",
+    "cs",
+    "nl",
+    "en",
+    "fi",
+    "fr",
+    "de",
+    "el",
+    "hi",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "pl",
+    "pt",
+    "ro",
+    "ru",
+    "es",
+    "th",
+    "tr",
+    "uk",
+    "vi"
    ],
    "capabilities": {
     "streaming": false,
@@ -380,6 +519,32 @@
    "files": {}
   },
   {
+   "id": "glm-tts@q8_0",
+   "name": "glm-tts",
+   "description": "glm-tts (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "zh",
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
    "id": "index-tts2.5@q8_0",
    "name": "index-tts2.5",
    "description": "index-tts2.5 (q8_0)",
@@ -420,6 +585,127 @@
    "parameters": "",
    "languages": [
     "ja"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "kitten-tts-2@q8_0",
+   "name": "kitten-tts-2",
+   "description": "kitten-tts-2 (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en",
+    "ar",
+    "zh",
+    "fr",
+    "de",
+    "hi",
+    "it",
+    "pt",
+    "ru",
+    "es",
+    "nl",
+    "id",
+    "ja",
+    "ko",
+    "pl",
+    "tr"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "kokoro-82m@q8_0",
+   "name": "kokoro-82m",
+   "description": "kokoro-82m (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en",
+    "es",
+    "fr",
+    "hi",
+    "it",
+    "pt",
+    "zh"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "lfm2.5-audio-1.5b-jp@q8_0",
+   "name": "lfm2.5-audio-1.5b-jp",
+   "description": "lfm2.5-audio-1.5b-jp (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "ja"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "lfm2.5-audio-1.5b@q8_0",
+   "name": "lfm2.5-audio-1.5b",
+   "description": "lfm2.5-audio-1.5b (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
    ],
    "capabilities": {
     "streaming": false,
@@ -538,6 +824,41 @@
    "files": {}
   },
   {
+   "id": "magpie-tts-357m@q8_0",
+   "name": "magpie-tts-357m",
+   "description": "magpie-tts-357m (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "ar",
+    "de",
+    "en",
+    "es",
+    "fr",
+    "hi",
+    "it",
+    "ko",
+    "pt",
+    "vi",
+    "zh"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
    "id": "ming3-tts-0.5b@bf16",
    "name": "ming3-tts-0.5b",
    "description": "ming3-tts-0.5b (bf16)",
@@ -563,6 +884,32 @@
     "timestamps": false
    },
    "quant": "BF16",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "miotts-1.7b@q8_0",
+   "name": "miotts-1.7b",
+   "description": "miotts-1.7b (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en",
+    "ja"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
    "role": "asr",
    "curated": true,
    "minEngine": "0.0.0",
@@ -612,6 +959,31 @@
    "files": {}
   },
   {
+   "id": "neutts-2e@orig",
+   "name": "neutts-2e",
+   "description": "neutts-2e (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
    "id": "omnivoice-0.6b@q8_0",
    "name": "omnivoice-0.6b",
    "description": "omnivoice-0.6b (q8_0)",
@@ -637,6 +1009,31 @@
     "timestamps": false
    },
    "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "plapre-3@bf16",
+   "name": "plapre-3",
+   "description": "plapre-3 (bf16)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "da"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "BF16",
    "role": "asr",
    "curated": true,
    "minEngine": "0.0.0",
@@ -891,6 +1288,58 @@
    "files": {}
   },
   {
+   "id": "vibevoice-1.5b@q8_0",
+   "name": "vibevoice-1.5b",
+   "description": "vibevoice-1.5b (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en",
+    "zh"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "vibevoice-7b@q8_0",
+   "name": "vibevoice-7b",
+   "description": "vibevoice-7b (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en",
+    "zh"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
    "id": "voxcpm1-0.5b@q8_0",
    "name": "voxcpm1-0.5b",
    "description": "voxcpm1-0.5b (q8_0)",
@@ -967,6 +1416,32 @@
     "timestamps": false
    },
    "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "voxmel-tts-0.6b@f16",
+   "name": "voxmel-tts-0.6b",
+   "description": "voxmel-tts-0.6b (f16)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en",
+    "zh"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "F16",
    "role": "asr",
    "curated": true,
    "minEngine": "0.0.0",
@@ -1103,6 +1578,90 @@
     "cpu": 0.633
    }
   },
+  "chatterbox@q8_0": {
+   "accuracy": {
+    "ar": {
+     "error": 15.12,
+     "ciLower": 6.91
+    },
+    "da": {
+     "error": 9.25,
+     "ciLower": 4.88
+    },
+    "de": {
+     "error": 3.39,
+     "ciLower": 1.3
+    },
+    "el": {
+     "error": 8.25,
+     "ciLower": 3.5
+    },
+    "en": {
+     "error": 2.48,
+     "ciLower": 1.0
+    },
+    "es": {
+     "error": 2.88,
+     "ciLower": 1.19
+    },
+    "fi": {
+     "error": 5.73,
+     "ciLower": 2.84
+    },
+    "fr": {
+     "error": 7.93,
+     "ciLower": 3.9
+    },
+    "hi": {
+     "error": 4.94,
+     "ciLower": 2.72
+    },
+    "it": {
+     "error": 2.95,
+     "ciLower": 0.88
+    },
+    "ko": {
+     "error": 3.5,
+     "ciLower": 1.83
+    },
+    "ms": {
+     "error": 8.82,
+     "ciLower": 4.53
+    },
+    "nl": {
+     "error": 5.7,
+     "ciLower": 2.75
+    },
+    "nb": {
+     "error": 9.37,
+     "ciLower": 5.34
+    },
+    "pl": {
+     "error": 2.6,
+     "ciLower": 0.83
+    },
+    "pt": {
+     "error": 5.24,
+     "ciLower": 1.69
+    },
+    "sv": {
+     "error": 9.52,
+     "ciLower": 5.8
+    },
+    "sw": {
+     "error": 9.33,
+     "ciLower": 5.18
+    },
+    "tr": {
+     "error": 8.26,
+     "ciLower": 4.02
+    }
+   },
+   "performance": {
+    "accelerated": 4.621,
+    "cpu": 0.302
+   }
+  },
   "cosyvoice3@q8_0": {
    "accuracy": {
     "de": {
@@ -1145,6 +1704,206 @@
    "performance": {
     "accelerated": 9.54,
     "cpu": 0.197
+   }
+  },
+  "dots-tts-mf@q8_0": {
+   "accuracy": {
+    "ar": {
+     "error": 98.41,
+     "ciLower": 92.68
+    },
+    "cs": {
+     "error": 11.18,
+     "ciLower": 4.95
+    },
+    "de": {
+     "error": 10.44,
+     "ciLower": 2.87
+    },
+    "el": {
+     "error": 12.62,
+     "ciLower": 7.59
+    },
+    "en": {
+     "error": 1.73,
+     "ciLower": 0.1
+    },
+    "es": {
+     "error": 4.21,
+     "ciLower": 2.3
+    },
+    "fi": {
+     "error": 3.82,
+     "ciLower": 1.74
+    },
+    "fr": {
+     "error": 31.11,
+     "ciLower": 22.86
+    },
+    "hi": {
+     "error": 32.55,
+     "ciLower": 13.41
+    },
+    "id": {
+     "error": 4.48,
+     "ciLower": 0.53
+    },
+    "it": {
+     "error": 3.17,
+     "ciLower": 0.64
+    },
+    "ja": {
+     "error": 24.13,
+     "ciLower": 11.69
+    },
+    "ko": {
+     "error": 7.78,
+     "ciLower": 3.89
+    },
+    "nl": {
+     "error": 29.93,
+     "ciLower": 22.73
+    },
+    "pl": {
+     "error": 8.59,
+     "ciLower": 5.19
+    },
+    "pt": {
+     "error": 8.81,
+     "ciLower": 4.4
+    },
+    "ro": {
+     "error": 7.91,
+     "ciLower": 3.34
+    },
+    "ru": {
+     "error": 8.74,
+     "ciLower": 4.35
+    },
+    "th": {
+     "error": 42.66,
+     "ciLower": 28.9
+    },
+    "tr": {
+     "error": 18.52,
+     "ciLower": 12.53
+    },
+    "uk": {
+     "error": 13.24,
+     "ciLower": 5.16
+    },
+    "vi": {
+     "error": 14.8,
+     "ciLower": 8.63
+    },
+    "zh": {
+     "error": 3.23,
+     "ciLower": 0.78
+    }
+   },
+   "performance": {
+    "accelerated": 3.894,
+    "cpu": 0.334
+   }
+  },
+  "dots-tts-soar@q8_0": {
+   "accuracy": {
+    "ar": {
+     "error": 37.93,
+     "ciLower": 26.63
+    },
+    "cs": {
+     "error": 8.16,
+     "ciLower": 3.01
+    },
+    "de": {
+     "error": 2.35,
+     "ciLower": 0.59
+    },
+    "el": {
+     "error": 11.17,
+     "ciLower": 5.39
+    },
+    "en": {
+     "error": 2.48,
+     "ciLower": 0.49
+    },
+    "es": {
+     "error": 2.44,
+     "ciLower": 0.93
+    },
+    "fi": {
+     "error": 1.91,
+     "ciLower": 0.62
+    },
+    "fr": {
+     "error": 6.47,
+     "ciLower": 3.06
+    },
+    "hi": {
+     "error": 5.16,
+     "ciLower": 3.06
+    },
+    "id": {
+     "error": 5.04,
+     "ciLower": 1.04
+    },
+    "it": {
+     "error": 10.43,
+     "ciLower": 2.6
+    },
+    "ja": {
+     "error": 3.83,
+     "ciLower": 1.55
+    },
+    "ko": {
+     "error": 2.63,
+     "ciLower": 1.15
+    },
+    "nl": {
+     "error": 4.51,
+     "ciLower": 2.28
+    },
+    "pl": {
+     "error": 9.9,
+     "ciLower": 2.45
+    },
+    "pt": {
+     "error": 5.0,
+     "ciLower": 2.54
+    },
+    "ro": {
+     "error": 7.91,
+     "ciLower": 3.7
+    },
+    "ru": {
+     "error": 6.83,
+     "ciLower": 2.84
+    },
+    "th": {
+     "error": 9.11,
+     "ciLower": 3.53
+    },
+    "tr": {
+     "error": 12.25,
+     "ciLower": 7.67
+    },
+    "uk": {
+     "error": 4.23,
+     "ciLower": 1.91
+    },
+    "vi": {
+     "error": 7.92,
+     "ciLower": 4.96
+    },
+    "zh": {
+     "error": 1.08,
+     "ciLower": 0.28
+    }
+   },
+   "performance": {
+    "accelerated": 2.325,
+    "cpu": 0.18
    }
   },
   "fireredtts3-base@q8_0": {
@@ -1347,6 +2106,22 @@
     "cpu": 0.327
    }
   },
+  "glm-tts@q8_0": {
+   "accuracy": {
+    "en": {
+     "error": 3.47,
+     "ciLower": 0.52
+    },
+    "zh": {
+     "error": 33.57,
+     "ciLower": 14.34
+    }
+   },
+   "performance": {
+    "accelerated": 3.893,
+    "cpu": 0.339
+   }
+  },
   "index-tts2.5@q8_0": {
    "accuracy": {
     "ar": {
@@ -1371,7 +2146,7 @@
     }
    },
    "performance": {
-    "accelerated": 3.275,
+    "accelerated": 3.373,
     "cpu": 0.141
    }
   },
@@ -1385,6 +2160,138 @@
    "performance": {
     "accelerated": 6.738,
     "cpu": 0.299
+   }
+  },
+  "kitten-tts-2@q8_0": {
+   "accuracy": {
+    "ar": {
+     "error": 16.45,
+     "ciLower": 8.14
+    },
+    "de": {
+     "error": 1.83,
+     "ciLower": 0.5
+    },
+    "en": {
+     "error": 1.73,
+     "ciLower": 0.1
+    },
+    "es": {
+     "error": 1.33,
+     "ciLower": 0.43
+    },
+    "fr": {
+     "error": 5.64,
+     "ciLower": 1.9
+    },
+    "hi": {
+     "error": 3.76,
+     "ciLower": 1.9
+    },
+    "id": {
+     "error": 7.28,
+     "ciLower": 2.44
+    },
+    "it": {
+     "error": 2.27,
+     "ciLower": 0.62
+    },
+    "ja": {
+     "error": 3.25,
+     "ciLower": 1.16
+    },
+    "ko": {
+     "error": 1.64,
+     "ciLower": 0.47
+    },
+    "nl": {
+     "error": 4.51,
+     "ciLower": 2.1
+    },
+    "pl": {
+     "error": 2.6,
+     "ciLower": 0.77
+    },
+    "pt": {
+     "error": 6.67,
+     "ciLower": 2.05
+    },
+    "ru": {
+     "error": 4.92,
+     "ciLower": 1.92
+    },
+    "tr": {
+     "error": 7.12,
+     "ciLower": 2.45
+    },
+    "zh": {
+     "error": 1.79,
+     "ciLower": 0.52
+    }
+   },
+   "performance": {
+    "accelerated": 4.664,
+    "cpu": 0.673
+   }
+  },
+  "kokoro-82m@q8_0": {
+   "accuracy": {
+    "en": {
+     "error": 1.98,
+     "ciLower": 0.48
+    },
+    "es": {
+     "error": 2.0,
+     "ciLower": 0.67
+    },
+    "fr": {
+     "error": 5.22,
+     "ciLower": 2.11
+    },
+    "hi": {
+     "error": 4.19,
+     "ciLower": 2.19
+    },
+    "it": {
+     "error": 1.81,
+     "ciLower": 0.44
+    },
+    "pt": {
+     "error": 3.33,
+     "ciLower": 0.5
+    },
+    "zh": {
+     "error": 4.42,
+     "ciLower": 1.27
+    }
+   },
+   "performance": {
+    "accelerated": 41.023,
+    "cpu": 4.257
+   }
+  },
+  "lfm2.5-audio-1.5b-jp@q8_0": {
+   "accuracy": {
+    "ja": {
+     "error": 2.32,
+     "ciLower": 0.63
+    }
+   },
+   "performance": {
+    "accelerated": 9.574,
+    "cpu": 1.961
+   }
+  },
+  "lfm2.5-audio-1.5b@q8_0": {
+   "accuracy": {
+    "en": {
+     "error": 2.23,
+     "ciLower": 0.26
+    }
+   },
+   "performance": {
+    "accelerated": 9.512,
+    "cpu": 1.994
    }
   },
   "lfm3-audio-2b@q8_0": {
@@ -1531,6 +2438,58 @@
     "cpu": 1.074
    }
   },
+  "magpie-tts-357m@q8_0": {
+   "accuracy": {
+    "ar": {
+     "error": 16.71,
+     "ciLower": 8.47
+    },
+    "de": {
+     "error": 2.09,
+     "ciLower": 0.77
+    },
+    "en": {
+     "error": 1.73,
+     "ciLower": 0.25
+    },
+    "es": {
+     "error": 5.32,
+     "ciLower": 3.12
+    },
+    "fr": {
+     "error": 7.52,
+     "ciLower": 3.26
+    },
+    "hi": {
+     "error": 4.19,
+     "ciLower": 2.03
+    },
+    "it": {
+     "error": 2.72,
+     "ciLower": 0.81
+    },
+    "ko": {
+     "error": 2.3,
+     "ciLower": 0.78
+    },
+    "pt": {
+     "error": 11.67,
+     "ciLower": 7.03
+    },
+    "vi": {
+     "error": 4.82,
+     "ciLower": 1.85
+    },
+    "zh": {
+     "error": 5.85,
+     "ciLower": 2.86
+    }
+   },
+   "performance": {
+    "accelerated": 1.579,
+    "cpu": 0.186
+   }
+  },
   "ming3-tts-0.5b@bf16": {
    "accuracy": {
     "de": {
@@ -1565,6 +2524,22 @@
    "performance": {
     "accelerated": 2.356,
     "cpu": 0.742
+   }
+  },
+  "miotts-1.7b@q8_0": {
+   "accuracy": {
+    "en": {
+     "error": 2.72,
+     "ciLower": 0.51
+    },
+    "ja": {
+     "error": 2.67,
+     "ciLower": 1.02
+    }
+   },
+   "performance": {
+    "accelerated": 2.21,
+    "cpu": 0.923
    }
   },
   "moss-tts-nano@q8_0": {
@@ -1651,6 +2626,17 @@
     "cpu": 4.055
    }
   },
+  "neutts-2e@orig": {
+   "accuracy": {
+    "en": {
+     "error": 5.69,
+     "ciLower": 0.5
+    }
+   },
+   "performance": {
+    "cpu": 0.776
+   }
+  },
   "omnivoice-0.6b@q8_0": {
    "accuracy": {
     "de": {
@@ -1685,6 +2671,18 @@
    "performance": {
     "accelerated": 9.762,
     "cpu": 0.123
+   }
+  },
+  "plapre-3@bf16": {
+   "accuracy": {
+    "da": {
+     "error": 5.78,
+     "ciLower": 2.06
+    }
+   },
+   "performance": {
+    "accelerated": 8.079,
+    "cpu": 0.987
    }
   },
   "pocket-tts-de@q8_0": {
@@ -1790,7 +2788,10 @@
      "ciLower": 2.59
     }
    },
-   "performance": {}
+   "performance": {
+    "accelerated": 6.278,
+    "cpu": 0.968
+   }
   },
   "qwen3-tts-1.7b@q8_0": {
    "accuracy": {
@@ -1836,7 +2837,8 @@
     }
    },
    "performance": {
-    "cpu": 0.771
+    "accelerated": 5.066,
+    "cpu": 0.774
    }
   },
   "supertonic-3@f16": {
@@ -1969,6 +2971,37 @@
    "performance": {
     "accelerated": 178.365,
     "cpu": 6.179
+   }
+  },
+  "vibevoice-1.5b@q8_0": {
+   "accuracy": {
+    "en": {
+     "error": 2.97,
+     "ciLower": 0.76
+    },
+    "zh": {
+     "error": 4.42,
+     "ciLower": 1.48
+    }
+   },
+   "performance": {
+    "accelerated": 4.218,
+    "cpu": 0.204
+   }
+  },
+  "vibevoice-7b@q8_0": {
+   "accuracy": {
+    "en": {
+     "error": 7.18,
+     "ciLower": 0.99
+    },
+    "zh": {
+     "error": 3.35,
+     "ciLower": 1.06
+    }
+   },
+   "performance": {
+    "cpu": 0.126
    }
   },
   "voxcpm1-0.5b@q8_0": {
@@ -2121,6 +3154,22 @@
    "performance": {
     "accelerated": 5.014,
     "cpu": 0.306
+   }
+  },
+  "voxmel-tts-0.6b@f16": {
+   "accuracy": {
+    "en": {
+     "error": 20.3,
+     "ciLower": 2.24
+    },
+    "zh": {
+     "error": 3.11,
+     "ciLower": 0.56
+    }
+   },
+   "performance": {
+    "accelerated": 1.886,
+    "cpu": 0.518
    }
   },
   "zonos3-mini@q4_0": {
