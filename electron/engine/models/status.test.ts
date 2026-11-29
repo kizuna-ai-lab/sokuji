@@ -67,6 +67,14 @@ describe('model status', () => {
     expect(modelStatus('pocket-tts-en')).toBe('ready');
   });
 
+  it("MioTTS is downloaded only with its MioCodec, from the repo's sibling folder (batch-2 Review Focus 4)", () => {
+    const commit = '260c7cdefe0c7508190235869deae079782dd5e4';
+    cacheFile('audio-cpp/audio.cpp-gguf', 'MioTTS-1.7B-GGUF/miotts-1.7b-q8_0.gguf', 1, { commit });
+    expect(modelStatus('miotts-1.7b')).toBe('absent');
+    cacheFile('audio-cpp/audio.cpp-gguf', 'MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf', 1, { commit });
+    expect(modelStatus('miotts-1.7b')).toBe('ready');
+  });
+
   it('a named TTS variant must itself be cached', () => {
     cacheArtifact(ttsArtifact('moss-tts-nano', 'bf16'));
     expect(modelStatus('moss-tts-nano', ttsArtifact('moss-tts-nano', 'q8_0'))).toBe('absent');
