@@ -1035,6 +1035,8 @@
       "showDirection": "{{from}} → {{to}} yönünü göster"
     },
     "streaming": "Akışlı",
+    "clonesVoices": "Ses klonlar",
+    "cloneOnly": "Yalnızca ses klonlayabilen modeller",
     "faster": "Daha hızlı",
     "gradeNone": "{{language}} doğruluğu ölçülmedi",
     "speedNone": "Hız ölçülmedi",

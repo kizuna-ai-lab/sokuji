@@ -1035,6 +1035,8 @@
       "showDirection": "Mostrar {{from}} → {{to}}"
     },
     "streaming": "Streaming",
+    "clonesVoices": "Clona voces",
+    "cloneOnly": "Solo modelos que pueden clonar una voz",
     "faster": "Más rápido",
     "gradeNone": "No se midió la precisión en {{language}}",
     "speedNone": "No se midió la velocidad",

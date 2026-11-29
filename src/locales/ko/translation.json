@@ -1035,6 +1035,8 @@
       "showDirection": "{{from}} → {{to}} 보기"
     },
     "streaming": "스트리밍",
+    "clonesVoices": "음성 복제 가능",
+    "cloneOnly": "음성을 복제할 수 있는 모델만",
     "faster": "더 빠름",
     "gradeNone": "{{language}} 정확도는 측정되지 않았습니다",
     "speedNone": "속도는 측정되지 않았습니다",

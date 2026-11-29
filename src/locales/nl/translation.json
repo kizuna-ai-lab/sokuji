@@ -1035,6 +1035,8 @@
       "showDirection": "Toon {{from}} → {{to}}"
     },
     "streaming": "Streaming",
+    "clonesVoices": "Kloont stemmen",
+    "cloneOnly": "Alleen modellen die een stem kunnen klonen",
     "faster": "Sneller",
     "gradeNone": "Nauwkeurigheid in {{language}} is niet gemeten",
     "speedNone": "Snelheid is niet gemeten",

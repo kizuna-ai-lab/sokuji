@@ -1035,6 +1035,8 @@
       "showDirection": "Tampilkan {{from}} → {{to}}"
     },
     "streaming": "Streaming",
+    "clonesVoices": "Mengkloning suara",
+    "cloneOnly": "Hanya model yang dapat mengkloning suara",
     "faster": "Lebih cepat",
     "gradeNone": "Akurasi dalam {{language}} tidak diukur",
     "speedNone": "Kecepatan tidak diukur",

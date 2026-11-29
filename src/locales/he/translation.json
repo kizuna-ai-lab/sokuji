@@ -1035,6 +1035,8 @@
       "showDirection": "הצג {{from}} → {{to}}"
     },
     "streaming": "סטרימינג",
+    "clonesVoices": "משכפל קולות",
+    "cloneOnly": "רק מודלים שיכולים לשכפל קול",
     "faster": "מהיר יותר",
     "gradeNone": "הדיוק עבור {{language}} לא נמדד",
     "speedNone": "המהירות לא נמדדה",

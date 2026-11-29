@@ -1035,6 +1035,8 @@
       "showDirection": "عرض {{from}} → {{to}}"
     },
     "streaming": "البث المباشر",
+    "clonesVoices": "يستنسخ الأصوات",
+    "cloneOnly": "النماذج القادرة على استنساخ الصوت فقط",
     "faster": "أسرع",
     "gradeNone": "لم يتم قياس الدقة في {{language}}",
     "speedNone": "لم يتم قياس السرعة",

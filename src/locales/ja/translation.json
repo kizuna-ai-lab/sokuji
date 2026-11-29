@@ -964,6 +964,8 @@
     "hwRepo": "リポジトリ",
     "computeDevice": "ハードウェアアクセラレーション",
     "streaming": "ストリーミング",
+    "clonesVoices": "声をクローン可",
+    "cloneOnly": "声をクローンできるモデルのみ",
     "faster": "より高速",
     "gradeNone": "{{language}}の精度は測定されていません",
     "gradeHelp": {

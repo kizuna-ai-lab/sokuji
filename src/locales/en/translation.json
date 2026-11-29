@@ -1196,6 +1196,8 @@
     "hwRepo": "Repo",
     "computeDevice": "Hardware acceleration",
     "streaming": "Streaming",
+    "clonesVoices": "Clones voices",
+    "cloneOnly": "Only models that can clone a voice",
     "faster": "Faster",
     "gradeNone": "Accuracy in {{language}} was not measured",
     "gradeHelp": {

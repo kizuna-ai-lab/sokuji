@@ -1035,6 +1035,8 @@
       "showDirection": "Hiện {{from}} → {{to}}"
     },
     "streaming": "Phát trực tiếp",
+    "clonesVoices": "Nhân bản giọng nói",
+    "cloneOnly": "Chỉ các mô hình có thể nhân bản giọng nói",
     "faster": "Nhanh hơn",
     "gradeNone": "Chưa đo độ chính xác với {{language}}",
     "speedNone": "Chưa đo tốc độ",

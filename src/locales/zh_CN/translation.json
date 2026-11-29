@@ -964,6 +964,8 @@
     "hwRepo": "仓库",
     "computeDevice": "硬件加速",
     "streaming": "流式",
+    "clonesVoices": "可克隆声音",
+    "cloneOnly": "只看能克隆声音的模型",
     "faster": "更快",
     "gradeNone": "没有测过{{language}}的准确度",
     "gradeHelp": {

@@ -1035,6 +1035,8 @@
       "showDirection": "Näytä {{from}} → {{to}}"
     },
     "streaming": "Suoratoisto",
+    "clonesVoices": "Kloonaa ääniä",
+    "cloneOnly": "Vain mallit, jotka voivat kloonata äänen",
     "faster": "Nopeampi",
     "gradeNone": "Tarkkuutta ({{language}}) ei ole mitattu",
     "speedNone": "Nopeutta ei ole mitattu",

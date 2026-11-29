@@ -1035,6 +1035,8 @@
       "showDirection": "顯示 {{from}} → {{to}}"
     },
     "streaming": "串流",
+    "clonesVoices": "可複製語音",
+    "cloneOnly": "只看能複製語音的模型",
     "faster": "較快",
     "gradeNone": "尚未測量{{language}}的準確度",
     "speedNone": "尚未測量速度",

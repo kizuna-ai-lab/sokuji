@@ -1035,6 +1035,8 @@
       "showDirection": "Papar {{from}} → {{to}}"
     },
     "streaming": "Penstriman",
+    "clonesVoices": "Mengklon suara",
+    "cloneOnly": "Hanya model yang boleh mengklon suara",
     "faster": "Lebih pantas",
     "gradeNone": "Ketepatan dalam {{language}} tidak diukur",
     "speedNone": "Kelajuan tidak diukur",

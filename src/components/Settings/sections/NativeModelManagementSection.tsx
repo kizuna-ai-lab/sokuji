@@ -288,6 +288,7 @@ const NativeModelCard: React.FC<{
                 <LanguageTags languages={spec.languages || []} />
                 {spec.note && <span className="model-card__lang-tag">{spec.note}</span>}
                 {(spec.streaming || bench?.facts?.streaming) && <span className="model-card__lang-tag" data-testid={`streaming-${spec.selectId}`}>{t('models.streaming', 'Streaming')}</span>}
+                {spec.clones && <span className="model-card__lang-tag" data-testid={`clones-${spec.selectId}`}>{t('models.clonesVoices', 'Clones voices')}</span>}
               </div>
               {(() => {
                 // The active card shows the RESOLVED device as a LIVE badge (highlighted,
@@ -565,6 +566,16 @@ export const NativeModelManagementSection: React.FC<{
     () => nativeTranslationCards(srcLang, tgtLang, catalog),
     [srcLang, tgtLang, catalog]);
   const ttsCards = useMemo(() => nativeTtsCards(tgtLang, catalog), [tgtLang, catalog]);
+  // "Only models that can clone a voice" (owner, card e16ac928): off by default, and not remembered, so the full list is
+  // what a user sees unless they ask. With it on, the list and its Recommended/Faster picks cover the cloning cards only.
+  const [cloneOnly, setCloneOnly] = useState(false);
+  const ttsShown = useMemo(() => (cloneOnly ? ttsCards.filter((c) => c.clones) : ttsCards), [cloneOnly, ttsCards]);
+  const cloneSwitch = (
+    <label className="model-group__clone-only">
+      <input type="checkbox" data-testid="tts-clone-only" checked={cloneOnly} onChange={(e) => setCloneOnly(e.target.checked)} />
+      {t('models.cloneOnly', 'Only models that can clone a voice')}
+    </label>
+  );
 
   // The languages the list speaks about, and which recognition model is the pick (Recommended) or the quick one
   // (Faster) for them, by the catalog's method. Where the catalog picks none of the cards on offer (a language
@@ -581,13 +592,13 @@ export const NativeModelManagementSection: React.FC<{
   };
   // The same for speech, from our own measurements graded by Handy's code (ttsBenchmarks.ts), in the target language.
   const ttsPicks = useMemo(
-    () => ttsRoles(tgtLang, ttsCards.map((c) => catalog[c.selectId]).filter((i): i is NativeModelInfo => !!i)),
-    [tgtLang, ttsCards, catalog]);
+    () => ttsRoles(tgtLang, ttsShown.map((c) => catalog[c.selectId]).filter((i): i is NativeModelInfo => !!i)),
+    [tgtLang, ttsShown, catalog]);
   // Our catalog's own Recommended mark stands in only where nothing on offer is measured in the target language:
   // where every measured card is F, no card is Recommended (owner, 2026-11-28).
   const ttsMeasured = useMemo(
-    () => ttsMeasuredIn(tgtLang, ttsCards.map((c) => catalog[c.selectId]).filter((i): i is NativeModelInfo => !!i)),
-    [tgtLang, ttsCards, catalog]);
+    () => ttsMeasuredIn(tgtLang, ttsShown.map((c) => catalog[c.selectId]).filter((i): i is NativeModelInfo => !!i)),
+    [tgtLang, ttsShown, catalog]);
   const ttsBadge = (c: NativeModelCardSpec): AsrRole | undefined =>
     ttsPicks.get(c.selectId) ?? (!ttsMeasured && c.recommended ? 'recommended' : undefined);
 
@@ -844,8 +855,8 @@ export const NativeModelManagementSection: React.FC<{
         device: <NativeDeviceControl stage="translation" value={settings.translationDevice} onChange={(translationDevice) => update({ translationDevice })} disabled={isSessionActive} />,
       },
       tts: {
-        title: t('models.page.tag.tts', 'Speech'), cards: ttsCards, selected: selectedTts, body: renderTtsBody,
-        device: <NativeDeviceControl stage="tts" value={settings.ttsDevice} onChange={(ttsDevice) => update({ ttsDevice })} disabled={isSessionActive} />,
+        title: t('models.page.tag.tts', 'Speech'), cards: ttsShown, selected: selectedTts, body: renderTtsBody,
+        device: <><NativeDeviceControl stage="tts" value={settings.ttsDevice} onChange={(ttsDevice) => update({ ttsDevice })} disabled={isSessionActive} />{cloneSwitch}</>,
       },
     }[stageFilter];
     const card = (c: NativeModelCardSpec) => (
@@ -935,13 +946,13 @@ export const NativeModelManagementSection: React.FC<{
       {(!stageFilter || stageFilter === 'tts') && (
         <ModelGroup id="model-tts" title={t('models.ttsModels', 'TTS (Text-to-Speech)')}
           bare={!!stageFilter}
-          aboveList={<NativeDeviceControl stage="tts" value={settings.ttsDevice} onChange={(ttsDevice) => update({ ttsDevice })} disabled={isSessionActive} />}>
-          {ttsCards.length > 0 ? (
+          aboveList={<><NativeDeviceControl stage="tts" value={settings.ttsDevice} onChange={(ttsDevice) => update({ ttsDevice })} disabled={isSessionActive} />{cloneSwitch}</>}>
+          {ttsShown.length > 0 ? (
             // The voice picker is embedded inside the selected card via renderBody.
             // NativeModelCard only renders the body when the card is selected, and
             // `capability` reflects the resolved (selected) model's voice capability.
             renderCards(
-              ttsCards,
+              ttsShown,
               (c) => selectedTts === c.selectId,
               'tts',
               variantData,

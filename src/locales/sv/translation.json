@@ -1035,6 +1035,8 @@
       "showDirection": "Visa {{from}} → {{to}}"
     },
     "streaming": "Strömmande",
+    "clonesVoices": "Klonar röster",
+    "cloneOnly": "Endast modeller som kan klona en röst",
     "faster": "Snabbare",
     "gradeNone": "Noggrannheten för {{language}} mättes inte",
     "speedNone": "Hastigheten mättes inte",

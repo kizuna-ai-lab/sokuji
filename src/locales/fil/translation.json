@@ -1035,6 +1035,8 @@
       "showDirection": "Ipakita ang {{from}} → {{to}}"
     },
     "streaming": "Streaming",
+    "clonesVoices": "Nakakapag-clone ng boses",
+    "cloneOnly": "Mga model lang na kayang mag-clone ng boses",
     "faster": "Mas mabilis",
     "gradeNone": "Hindi sinukat ang katumpakan sa {{language}}",
     "speedNone": "Hindi sinukat ang bilis",

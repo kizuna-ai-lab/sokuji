@@ -1035,6 +1035,8 @@
       "showDirection": "{{from}} → {{to}} দেখান"
     },
     "streaming": "স্ট্রিমিং",
+    "clonesVoices": "কণ্ঠ ক্লোন করে",
+    "cloneOnly": "শুধু যে মডেলগুলো কণ্ঠ ক্লোন করতে পারে",
     "faster": "দ্রুততর",
     "gradeNone": "{{language}}-এ নির্ভুলতা পরিমাপ করা হয়নি",
     "speedNone": "গতি পরিমাপ করা হয়নি",
