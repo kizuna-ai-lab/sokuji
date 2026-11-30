@@ -8,57 +8,59 @@
 namespace sk::tts {
 namespace {
 
-// The nine families shipped before batch 1 keep the flags they always had (the history of each value is
-// in the comment block above this table's old home, git show 0e1509e58:native/src/sk_tts.cpp, lines 68-125):
-// streaming = omnivoice, supertonic, voxcpm1, voxcpm2; transcript_required = omnivoice, qwen3_tts;
-// sample_decode = moss_tts_nano (Ruling R23); irodori_tts is the one strict-options family.
-// The batch-1 rows come from work/native-ggml1/batch1-facts.md, "Fills" of each family's section. All of
-// them are offline: five publish audio through a push sink sk_tts does not install (facts §0.2).
+// The nine families shipped before batch 1 keep their other flags (the history of each value is in the comment
+// block above this table's old home, git show 0e1509e58:native/src/sk_tts.cpp, lines 68-125): transcript_required =
+// omnivoice, qwen3_tts; sample_decode = moss_tts_nano (Ruling R23); irodori_tts is the one strict-options family.
+// The batch-1 rows come from work/native-ggml1/batch1-facts.md, "Fills" of each family's section.
+// strm (streaming design §5.2): true for every family whose model_specs/<family>.json lists the streaming mode, so its
+// session is a streaming one and sk_tts delivers each chunk (push sink or pull, sk_tts.cpp synth_streaming), except
+// omnivoice, whose streaming path delivers the raw audio and skips its own trim, loudness scaling and fade, and makes
+// one chunk per sentence anyway. sk_tts_options.mode 1 still opens any family offline.
 constexpr FamilyInfo kFamilies[] = {
     // name                    engine_family   task               strm   clones transcr rate   sample do_smp ref_txt voice_req
-    {"moss_tts_nano",        "moss_tts_nano", Task::Tts,          false, true,  false,  48000, true,  true,  true,  false},
-    {"qwen3_tts",            "qwen3_tts",     Task::Tts,          false, true,  true,   24000, false, true,  true,  false},
-    {"omnivoice",            "omnivoice",     Task::Tts,          true,  true,  true,   24000, false, true,  true,  false},
-    {"pocket_tts",           "pocket_tts",    Task::Tts,          false, true,  false,  24000, false, true,  true,  false},
+    {"moss_tts_nano",        "moss_tts_nano", Task::Tts,          true,  true,  false,  48000, true,  true,  true,  false},
+    {"qwen3_tts",            "qwen3_tts",     Task::Tts,          true,  true,  true,   24000, false, true,  true,  false},
+    {"omnivoice",            "omnivoice",     Task::Tts,          false, true,  true,   24000, false, true,  true,  false},
+    {"pocket_tts",           "pocket_tts",    Task::Tts,          true,  true,  false,  24000, false, true,  true,  false},
     {"supertonic",           "supertonic",    Task::Tts,          true,  false, false,  44100, false, true,  true,  false},
     {"voxcpm1",              "voxcpm1",       Task::Tts,          true,  true,  false,  16000, false, true,  true,  false},
     {"voxcpm2",              "voxcpm2",       Task::Tts,          true,  true,  false,  48000, false, true,  true,  false},
-    {"irodori_tts",          "irodori_tts",   Task::Tts,          false, true,  false,  48000, false, false, false, false},
-    {"index_tts2",           "index_tts2",    Task::Tts,          false, true,  false,  22050, false, true,  true,  false},
+    {"irodori_tts",          "irodori_tts",   Task::Tts,          true,  true,  false,  48000, false, false, false, false},
+    {"index_tts2",           "index_tts2",    Task::Tts,          true,  true,  false,  22050, false, true,  true,  false},
     // batch 1 (facts §1-§7)
-    {"ming3_tts",            "ming3_tts",     Task::Tts,          false, true,  false,  44100, false, false, true,  false},
-    {"m5_tts_voiceclone",    "m5_tts",        Task::Tts,          false, true,  true,   24000, false, false, true,  true},
-    {"m5_tts_customvoice",   "m5_tts",        Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"ming3_tts",            "ming3_tts",     Task::Tts,          true,  true,  false,  44100, false, false, true,  false},
+    {"m5_tts_voiceclone",    "m5_tts",        Task::Tts,          true,  true,  true,   24000, false, false, true,  true},
+    {"m5_tts_customvoice",   "m5_tts",        Task::Tts,          true,  false, false,  24000, false, false, false, false},
     {"cosyvoice3",           "cosyvoice3",    Task::Tts,          false, true,  false,  24000, false, false, true,  true},
-    {"zonos3",               "zonos3",        Task::Tts,          false, true,  false,  44100, false, false, false, false},
-    {"audio8_tts",           "audio8_tts",    Task::Tts,          false, true,  true,   44100, false, false, true,  false},
+    {"zonos3",               "zonos3",        Task::Tts,          true,  true,  false,  44100, false, false, false, false},
+    {"audio8_tts",           "audio8_tts",    Task::Tts,          true,  true,  true,   44100, false, false, true,  false},
     {"fireredtts3_base",     "fireredtts3",   Task::VoiceCloning, false, true,  false,  24000, false, false, true,  true},
     {"fireredtts3_instruct", "fireredtts3",   Task::Tts,          false, true,  false,  24000, false, false, true,  true},
-    {"lfm3_audio",           "lfm3_audio",    Task::Tts,          false, false, false,  24000, false, false, false, false},
-    // batch 2 (work/native-ggml1/batch2-facts.md, "Fills" of A§1-§6 and B§1, §3, §5). All offline (A cross-family, B§0.2).
+    {"lfm3_audio",           "lfm3_audio",    Task::Tts,          true,  false, false,  24000, false, false, false, false},
+    // batch 2 (work/native-ggml1/batch2-facts.md, "Fills" of A§1-§6 and B§1, §3, §5).
     {"chatterbox",           "chatterbox",    Task::Tts,          false, true,  false,  24000, false, true,  false, true},
     {"magpie_tts",           "magpie_tts",    Task::Tts,          false, false, false,  22050, false, false, false, false},
-    {"kokoro_tts",           "kokoro_tts",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"kokoro_tts",           "kokoro_tts",    Task::Tts,          true,  false, false,  24000, false, false, false, false},
     {"miotts",               "miotts",        Task::Tts,          false, true,  false,  44100, false, true,  false, true},
     // dots.tts: bare synthesis is "random-voice sampling, only meaningful on a fine-tuned single-speaker checkpoint"
     // (studio-dots-ai/dots.tts README), so a clip is required.
     // SOAR with a clip and its transcript fails from a session's second utterance on ("Cannot allocate
     // dots_tts.flow.prefix persistent tensors": its DiT prefix cache, flow_soar.cpp:79-108; Vulkan on GB10 and an
     // RTX 4070), so it clones from the clip alone and never gets the transcript. MeanFlow takes it.
-    {"dots_tts_soar",        "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, false, true},
-    {"dots_tts_mf",          "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, true,  true},
-    {"vibevoice",            "vibevoice",     Task::Tts,          false, true,  false,  24000, false, true,  false, false},
+    {"dots_tts_soar",        "dots_tts",      Task::Tts,          true,  true,  false,  48000, false, false, false, true},
+    {"dots_tts_mf",          "dots_tts",      Task::Tts,          true,  true,  false,  48000, false, false, true,  true},
+    {"vibevoice",            "vibevoice",     Task::Tts,          true,  true,  false,  24000, false, true,  false, false},
     // The 7B checkpoint under its own name, so the catalog can keep it off the CPU (owner, card f2231f4c).
-    {"vibevoice_7b",         "vibevoice",     Task::Tts,          false, true,  false,  24000, false, true,  false, false},
+    {"vibevoice_7b",         "vibevoice",     Task::Tts,          true,  true,  false,  24000, false, true,  false, false},
     {"voxmel_tts",           "voxmel_tts",    Task::Tts,          false, true,  true,   24000, false, false, true,  false},
-    {"plapre",               "plapre",        Task::Tts,          false, true,  false,  24000, false, false, true,  false},
-    {"lfm2_audio_en",        "lfm2_audio",    Task::Tts,          false, false, false,  24000, false, false, false, false},
-    {"lfm2_audio_ja",        "lfm2_audio",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"plapre",               "plapre",        Task::Tts,          true,  true,  false,  24000, false, false, true,  false},
+    {"lfm2_audio_en",        "lfm2_audio",    Task::Tts,          true,  false, false,  24000, false, false, false, false},
+    {"lfm2_audio_ja",        "lfm2_audio",    Task::Tts,          true,  false, false,  24000, false, false, false, false},
     // batch 2, kept by the owner (card 71b1aa15; B§2, §4, §6): glm_tts needs a clip and its transcript, kitten_tts2 a
     // transcript with a clip; neutts never clones.
     {"glm_tts",              "glm_tts",       Task::Tts,          false, true,  true,   24000, false, false, true,  true},
     {"kitten_tts2",          "kitten_tts2",   Task::Tts,          false, true,  true,   24000, false, false, true,  false},
-    {"neutts",               "neutts",        Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"neutts",               "neutts",        Task::Tts,          true,  false, false,  24000, false, false, false, false},
 };
 
 std::string lower(std::string_view s) {

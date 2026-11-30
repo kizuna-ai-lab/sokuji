@@ -216,10 +216,28 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    // ---- moss_tts_nano: offline, one-shot, voice clone ----
+    // ---- moss_tts_nano: its default is streaming (streaming design §5.2) ----
+    {
+        sk_tts *moss_stream = nullptr;
+        sk_tts_options moss_stream_opts = {};
+        moss_stream_opts.family = "moss_tts_nano";
+        if (sk_tts_load(moss_dir, cpu, &moss_stream_opts, &moss_stream) != SK_OK) {
+            std::fprintf(stderr, "moss default-mode load failed: %s\n", sk_last_error());
+            return 1;
+        }
+        sk_tts_caps moss_stream_caps = {};
+        if (sk_tts_capabilities(moss_stream, &moss_stream_caps) != SK_OK || !moss_stream_caps.streaming) {
+            std::fprintf(stderr, "moss default mode does not stream: streaming=%d\n", moss_stream_caps.streaming);
+            return 1;
+        }
+        sk_tts_unload(moss_stream);
+    }
+
+    // ---- moss_tts_nano with mode = offline: one-shot, voice clone ----
     sk_tts *moss = nullptr;
     sk_tts_options moss_opts = {};
     moss_opts.family = "moss_tts_nano";
+    moss_opts.mode = SK_TTS_MODE_OFFLINE;
     if (sk_tts_load(moss_dir, cpu, &moss_opts, &moss) != SK_OK) {
         std::fprintf(stderr, "moss load failed: %s\n", sk_last_error());
         return 1;

@@ -150,7 +150,7 @@ test('the library refuses a clone, a bad speed and a bad sample rate with its ow
 });
 
 test('moss_tts_nano: offline, one onAudio call per synth; a cloned voice', { skip: skipMoss }, async (t) => {
-  const moss = await sk.ttsLoad(env.SK_TEST_TTS_MOSS_DIR, CPU, { family: 'moss_tts_nano', language: null });
+  const moss = await sk.ttsLoad(env.SK_TEST_TTS_MOSS_DIR, CPU, { family: 'moss_tts_nano', language: null, mode: 1 });
   try {
     const caps = moss.capabilities;
     assert.equal(caps.streaming, false);
@@ -179,6 +179,15 @@ test('moss_tts_nano: offline, one onAudio call per synth; a cloned voice', { ski
     await moss.setVoice(ref, 24000, 'test');
     const cloneCapped = check(await collect(moss, 'Hello again.', null), 'moss clone synth');
     assert.ok(!(capped && cloneCapped), 'moss ran away on both prompts: greedy regression?');
+  } finally {
+    await moss.unload();
+  }
+});
+
+test('moss_tts_nano: its default load streams (streaming design §5.2)', { skip: skipMoss }, async () => {
+  const moss = await sk.ttsLoad(env.SK_TEST_TTS_MOSS_DIR, CPU, { family: 'moss_tts_nano' });
+  try {
+    assert.equal(moss.capabilities.streaming, true);
   } finally {
     await moss.unload();
   }

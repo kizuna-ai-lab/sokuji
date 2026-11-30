@@ -296,7 +296,8 @@ typedef struct sk_tts_options {
 } sk_tts_options;
 enum { SK_TTS_MODE_DEFAULT = 0, SK_TTS_MODE_OFFLINE = 1, SK_TTS_MODE_STREAMING = 2 };
 typedef struct sk_tts_caps {
-    bool streaming;            /* the handle's mode: opts.mode, or the family's default when it is 0 */
+    bool streaming;            /* the handle's mode: opts.mode, or the family's default when it is 0 (every family whose
+                                * audio.cpp spec lists streaming, except omnivoice) */
     bool clones;               /* everything except supertonic */
     bool transcript_required;  /* omnivoice, qwen3_tts: reference_text is mandatory with a ref clip */
     int32_t sample_rate;       /* family default: 48000 moss+voxcpm2+irodori / 24000 qwen3+omnivoice+pocket /

@@ -215,9 +215,12 @@ families (`moss_tts_nano`, `qwen3_tts`, `omnivoice`, `pocket_tts`, `supertonic`,
 2026-09-03 `voxcpm1`, `voxcpm2`, `irodori_tts`, `index_tts2`):
 `sk_tts_load` opens a model with a REQUIRED `family` (audio.cpp's `family_hint` — always
 pass it explicitly, family auto-detection is fragile and order-dependent) and creates one
-long-lived session at load time, offline or streaming depending on the family
-(`sk_tts_capabilities().streaming`: `omnivoice`, `supertonic`, `voxcpm1` and `voxcpm2`
-stream, the other five are offline-only); `sk_tts_capabilities` reports
+long-lived session at load time, offline or streaming: `sk_tts_options.mode` (ABI 3) picks
+offline (1) or streaming (2), and 0 takes the family's default, which is streaming for every
+family whose audio.cpp `model_specs/<family>.json` lists the streaming mode except `omnivoice`
+(its streaming path skips its own trim, loudness scaling and fade) — `sk_tts_request.cpp`'s
+`kFamilies` is the list, `sk_tts_capabilities().streaming` reports the handle's mode;
+`sk_tts_capabilities` reports
 streaming/clones/transcript_required
 and the family's default sample rate (48000 moss+voxcpm2+irodori / 24000
 qwen3+omnivoice+pocket / 44100 supertonic / 22050 index_tts2 / 16000 voxcpm1 — always read
@@ -238,12 +241,16 @@ running to the 300-frame/24.000s `max_new_frames` cap instead; sampling reaches 
 2.6-3.7s). The fixed seed keeps output deterministic per build either way — sampling only
 changes argmax-vs-sample for the stop decision, not run-to-run reproducibility. Either way,
 `sk_tts_synth` delivers f32 interleaved PCM through `sk_audio_cb`:
-offline families call it exactly once with the whole buffer, streaming families call it once
-per pulled chunk (audio.cpp's streaming is "pull text-chunks, not push audio-frames" — one
-event per ~300-codepoint text chunk, not low-latency frame streaming); the callback
-returning `false` cancels between chunks for streaming families (`SK_ERR_CANCELLED`, the
-session resets and is ready for the next request) or discards an already-complete result for
-offline families, which cannot be interrupted mid-run. `speed` only affects `supertonic`
+offline handles call it exactly once with the whole buffer, streaming handles once per chunk
+the family produces — one codec frame or a few (80 ms for qwen3_tts, moss_tts_nano, the lfm
+families), a fixed window (neutts 500 ms), or one text chunk (supertonic's ~300 codepoints,
+kokoro_tts, index_tts2, plapre, audio8_tts: a sentence comes in one piece). Push sessions
+(audio.cpp `StreamingOutputKind::FinalResult`) deliver through a sink installed before
+`start_stream`; pull sessions (`PullEvents`) through `next_stream_event`. The callback
+returning `false` cancels at the next chunk for a streaming handle (`SK_ERR_CANCELLED`, the
+session resets and is ready for the next request; a push session is stopped by an exception
+thrown from the sink) or discards an already-complete result for an offline one, which
+cannot be interrupted mid-run. `speed` only affects `supertonic`
 (mapped to its `speaking_rate` request option when != 1.0); every other family ignores it.
 `sk_tts_unload` frees the session and model. Python: `sokuji_native.tts_load()` returns a
 `TtsModel` (`.capabilities`, `.presets()`, `.set_voice()`, `.set_preset()`, `.synth()`,

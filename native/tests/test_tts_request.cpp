@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -459,6 +460,27 @@ static void load_mode() {
     EXPECT(choose_mode(fam("supertonic"), -1).error.find("mode must be") != std::string::npos, "mode -1 is refused");
 }
 
+// Streaming design §5.2: every family whose audio.cpp spec lists streaming opens a streaming session, except
+// OmniVoice (its streaming path skips its own trim, loudness scaling and fade).
+static void streaming_families() {
+    const std::set<std::string> want = {
+        "moss_tts_nano", "supertonic", "voxcpm1", "voxcpm2", "qwen3_tts", "pocket_tts", "irodori_tts", "index_tts2",
+        "ming3_tts", "m5_tts_voiceclone", "m5_tts_customvoice", "zonos3", "audio8_tts", "lfm3_audio", "kokoro_tts",
+        "dots_tts_soar", "dots_tts_mf", "vibevoice", "vibevoice_7b", "plapre", "lfm2_audio_en", "lfm2_audio_ja",
+        "neutts"};
+    std::set<std::string> got;
+    const std::string names = valid_family_names();
+    for (size_t at = 0; at < names.size();) {
+        const size_t bar = names.find(" | ", at);
+        const std::string name = names.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
+        if (find_family(name)->streaming) got.insert(name);
+        at = bar == std::string::npos ? names.size() : bar + 3;
+    }
+    for (const auto &n : want) if (!got.count(n)) { std::printf("FAIL streaming_families: %s does not stream\n", n.c_str()); ++failures; }
+    for (const auto &n : got) if (!want.count(n)) { std::printf("FAIL streaming_families: %s streams\n", n.c_str()); ++failures; }
+    EXPECT(!fam("omnivoice").streaming, "omnivoice is offline");
+}
+
 int main() {
     existing_families();
     ming3();
@@ -484,6 +506,7 @@ int main() {
     every_card_language_maps();
     supertonic_quotes();
     load_mode();
+    streaming_families();
     if (failures) { std::printf("test_tts_request: %d failure(s)\n", failures); return 1; }
     std::printf("test_tts_request: ok\n");
     return 0;

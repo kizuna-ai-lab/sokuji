@@ -472,7 +472,7 @@ def test_tts_moss_offline_and_clone():
     # test_tts_synthesises_on_a_gpu_device below), so it pins cpu explicitly,
     # like the CTest (native/tests/test_tts.cpp) does.
     cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
-    t = sokuji_native.tts_load(TTS_MOSS_DIR, "moss_tts_nano", cpu)
+    t = sokuji_native.tts_load(TTS_MOSS_DIR, "moss_tts_nano", cpu, mode=sokuji_native.TTS_MODE_OFFLINE)
     assert not t.capabilities.streaming and t.capabilities.clones
     assert t.presets() == []
     samples, rate = t.synth("Hello from MOSS.")
@@ -603,6 +603,14 @@ BATCH2_TTS = [
 ]
 
 
+# Streaming design §5.2: every family whose audio.cpp spec lists streaming opens a streaming session, OmniVoice aside.
+STREAMING_FAMILIES = {
+    "moss_tts_nano", "supertonic", "voxcpm1", "voxcpm2", "qwen3_tts", "pocket_tts", "irodori_tts", "index_tts2",
+    "ming3_tts", "m5_tts_voiceclone", "m5_tts_customvoice", "zonos3", "audio8_tts", "lfm3_audio", "kokoro_tts",
+    "dots_tts_soar", "dots_tts_mf", "vibevoice", "vibevoice_7b", "plapre", "lfm2_audio_en", "lfm2_audio_ja", "neutts",
+}
+
+
 @pytest.mark.parametrize(
     "family,env_name,text,language,rate,clones,transcript,presets,voice",
     BATCH1_TTS + BATCH2_TTS,
@@ -624,6 +632,7 @@ def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate,
     try:
         caps = t.capabilities
         assert (caps.clones, caps.transcript_required, caps.sample_rate) == (clones, transcript, rate)
+        assert caps.streaming == (family in STREAMING_FAMILIES)
         assert t.presets() == presets
         if voice == "preset":
             t.set_preset(presets[0])
