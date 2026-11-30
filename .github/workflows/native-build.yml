@@ -289,7 +289,8 @@ jobs:
           const dir = require('node:path').resolve(process.argv[2]);
           if (!process.versions.electron) throw new Error('not running under Electron');
           const sk = require(require('node:path').join(dir, 'sokuji_native_node.node'));
-          if (sk.abi() !== 2) throw new Error(`ABI ${sk.abi()}`);
+          const contract = sk.contract(dir);   // as the app's loadNative does (electron/engine/native.ts)
+          if (contract.abi !== sk.abi()) throw new Error(`ABI ${sk.abi()} does not match contract.json's ${contract.abi}`);
           sk.init({ moduleDir: dir });
           const devices = sk.devices();
           console.log('electron', process.versions.electron, 'node-api', process.versions.napi, sk.version(), JSON.stringify(devices.map((d) => `${d.kind}:${d.name}`)));

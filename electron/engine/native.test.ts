@@ -38,3 +38,14 @@ describe('native', () => {
     expect(() => loadNative('/nonexistent')).toThrow(/sokuji_native_node/);
   });
 });
+
+describe("CI's Electron load check", () => {
+  it("compares the addon's ABI with the archive's contract.json, as loadNative does, never a number of its own", async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const yml = readFileSync(join(__dirname, '..', '..', '.github', 'workflows', 'native-build.yml'), 'utf8');
+    const smoke = yml.slice(yml.indexOf("cat > native/build/electron-smoke.cjs <<'JS'"), yml.indexOf('npx --yes electron@'));
+    expect(smoke).toContain('sk.contract(dir)');
+    expect(smoke).not.toMatch(/abi\(\)\s*!==?\s*\d/);
+  });
+});
