@@ -61,7 +61,7 @@ const POST_PORT_TTS = [
   'glm-tts', 'kitten-tts-2', 'neutts-2e',
   // batch 3 (docs/superpowers/plans/2026-11-30-tts-batch3.md), pinned in 'batch-3 speech cards' below
   'kitten-tts-mini-0.8', 'inflect-micro-v2', 'piper-lessac-medium',
-  'soprano-1.1-80m',
+  'soprano-1.1-80m', 'tiny-voca-4.5m',
 ] as const;
 const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
 const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
@@ -584,6 +584,7 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     'piper-lessac-medium': ['piper_tts', 'piper_tts', 'orig', 62662016, ['orig'], 1, 22050, ['cpu']],
     // The hub's tree sizes, not the README's.
     'soprano-1.1-80m': ['soprano_tts', 'soprano_tts', 'q8_0', 123162336, ['q8_0', 'bf16'], 1, 32000, ['cpu']],
+    'tiny-voca-4.5m': ['tiny_voca', 'tiny_voca', 'orig', 23568000, ['orig'], 1, 24000, ['cpu']],
   };
 
   it.each(BATCH3_TTS.map((id) => [id] as const))('%s', (id) => {
@@ -635,6 +636,7 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     expect(cap('inflect-micro-v2')).toEqual({ builtin: 'none', custom: 'none', required: false });
     expect(cap('piper-lessac-medium')).toEqual({ builtin: 'none', custom: 'none', required: false });
     expect(cap('soprano-1.1-80m')).toEqual({ builtin: 'none', custom: 'none', required: false });
+    expect(cap('tiny-voca-4.5m')).toEqual({ builtin: 'named', custom: 'none', required: false });
   });
 });
 

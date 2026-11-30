@@ -232,7 +232,15 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'piper-lessac-medium', graphFamily: 'piper_tts', order: 300,
+    id: 'tiny-voca-4.5m', graphFamily: 'tiny_voca', order: 300,
+    languages: ['en'],
+    repo: 'n4ze3m/tiny-voca', revision: '5fe06641d0afecb3c04bc9faca2cf64d9b2b1600', dir: 'gguf', defaultQuant: 'orig',
+    quants: {
+      orig: ['tiny-voca-orig.gguf', 23568000, []],
+    },
+  },
+  {
+    id: 'piper-lessac-medium', graphFamily: 'piper_tts', order: 301,
     languages: ['en'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Piper-TTS-GGUF', defaultQuant: 'orig',
     quants: {
@@ -240,7 +248,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'inflect-micro-v2', graphFamily: 'inflect_v2', order: 301,
+    id: 'inflect-micro-v2', graphFamily: 'inflect_v2', order: 302,
     languages: ['en'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Inflect-Micro-v2-GGUF', defaultQuant: 'orig',
     quants: {
@@ -248,7 +256,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'soprano-1.1-80m', graphFamily: 'soprano_tts', order: 302,
+    id: 'soprano-1.1-80m', graphFamily: 'soprano_tts', order: 303,
     languages: ['en'],
     repo: 'WalkingCat/Soprano-1.1-80M-GGUF', revision: '36c6f47cf91421b7f0cf3d862d28ae2e41aab3f2', dir: 'Soprano-1.1-80M-GGUF', defaultQuant: 'q8_0',
     quants: {
@@ -257,7 +265,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 303,
+    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 304,
     languages: ['en'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'KittenTTS-GGUF', defaultQuant: 'orig',
     quants: {

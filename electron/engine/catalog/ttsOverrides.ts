@@ -383,6 +383,15 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     batch: 3, pinRevision: true,
     cards: [{ id: 'soprano-1.1-80m', name: 'Soprano 1.1 80M', family: 'soprano_tts', packages: /^soprano_1_1_80m_/, clones: false, sampleRate: 32000 }],
   },
+  // B§1: English; two built-in voices (M2, F2), no cloning; 24 kHz; Apache-2.0. Its own phonemizer reads `{...}` in the text as
+  // CMUdict phonemes (B§1.7): reported, not changed.
+  tiny_voca: {
+    batch: 3, pinRevision: true,
+    cards: [{
+      id: 'tiny-voca-4.5m', name: 'tiny-voca 4.5M', family: 'tiny_voca', packages: /^tiny_voca_orig$/, clones: false,
+      sampleRate: 24000, presets: ['M2', 'F2'],
+    }],
+  },
 };
 
 /** The override of a generated card, by id. */
