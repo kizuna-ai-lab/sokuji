@@ -278,9 +278,7 @@ SK_API void      sk_translate_unload(sk_translate *);
  * applied to every subsequent synth. sk_tts_synth delivers f32 PCM through sk_audio_cb:
  * offline families call it exactly once with the whole buffer; streaming families call
  * it once per pulled chunk. The callback returning false cancels between chunks
- * (streaming) or discards the result (offline, which cannot be interrupted mid-run). A
- * streaming neutts handle is not called again after a false return but returns
- * SK_ERR_CANCELLED only when its generation ends, so its next synth is unaffected.
+ * (streaming) or discards the result (offline, which cannot be interrupted mid-run).
  * The authoritative sample rate rides every callback; caps.sample_rate is the family's
  * expected rate for pre-synth UI. Errors are audio.cpp exceptions mapped to sk_status
  * with sk_last_error carrying ex.what(). The per-handle lock is NOT recursive: calling any

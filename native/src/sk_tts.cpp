@@ -153,8 +153,6 @@ struct StreamCancelled {};
 // chunks; a pull session (PullEvents) gets no sink and is pulled. Both forward audio_output (lfm2/lfm3 fill only it)
 // and every named_audio_outputs entry, never an empty buffer. With no chunk at all, finish_stream()'s audio is
 // delivered once. The sink runs on this (the sk_tts_synth caller's) thread under t->mutex, where cb always ran.
-// A drain_on_cancel family (sk_tts_request.h) does not throw on a false callback: nothing more is forwarded, the
-// generation runs to its end, and the status is SK_ERR_CANCELLED all the same.
 sk_status synth_streaming(sk_tts *t, const rt::TaskRequest &request, sk_audio_cb cb, void *user) {
     sk_status rc = SK_OK;
     int  chunks    = 0;
@@ -164,7 +162,7 @@ sk_status synth_streaming(sk_tts *t, const rt::TaskRequest &request, sk_audio_cb
         ++chunks;
         if (cb && !cb(audio.samples.data(), audio.samples.size(), audio.sample_rate, audio.channels, user)) {
             cancelled = true;
-            if (!t->info->drain_on_cancel) throw StreamCancelled{};
+            throw StreamCancelled{};
         }
     };
     auto forward = [&](const rt::StreamEvent &event) {

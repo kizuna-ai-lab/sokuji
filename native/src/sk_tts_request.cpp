@@ -57,10 +57,10 @@ constexpr FamilyInfo kFamilies[] = {
     {"lfm2_audio_en",        "lfm2_audio",    Task::Tts,          true,  false, false,  24000, false, false, false, false},
     {"lfm2_audio_ja",        "lfm2_audio",    Task::Tts,          true,  false, false,  24000, false, false, false, false},
     // batch 2, kept by the owner (card 71b1aa15; B§2, §4, §6): glm_tts needs a clip and its transcript, kitten_tts2 a
-    // transcript with a clip; neutts never clones, and drains on cancel (drain_on_cancel, sk_tts_request.h).
+    // transcript with a clip; neutts never clones.
     {"glm_tts",              "glm_tts",       Task::Tts,          false, true,  true,   24000, false, false, true,  true},
     {"kitten_tts2",          "kitten_tts2",   Task::Tts,          false, true,  true,   24000, false, false, true,  false},
-    {"neutts",               "neutts",        Task::Tts,          true,  false, false,  24000, false, false, false, false, true},
+    {"neutts",               "neutts",        Task::Tts,          true,  false, false,  24000, false, false, false, false},
 };
 
 std::string lower(std::string_view s) {

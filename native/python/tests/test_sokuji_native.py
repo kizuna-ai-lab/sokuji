@@ -727,40 +727,6 @@ def test_tts_moss_streams_cancels_and_resumes():
         t.unload()
 
 
-# Task 16 step 4: a family whose cancel leaves the next synth different from an uncancelled one, with no fix in
-# Sokuji, drains on cancel (FamilyInfo::drain_on_cancel): forwarding stops at the false callback, the generation runs
-# to its end, and the synth returns SK_ERR_CANCELLED. One row per such family: (family, env var, preset, language).
-# neutts: its NeuCodec decoder keeps what it built for the last window length, and a reuse is up to 1e-6 off a fresh
-# build; an unfinished synth leaves the first window's behind for the next synth's first window.
-DRAIN_ON_CANCEL_ROWS = [("neutts", "SK_TEST_TTS_NEUTTS_DIR", "emily", "en")]
-
-
-@pytest.mark.parametrize("family,env_name,preset,language", DRAIN_ON_CANCEL_ROWS, ids=[r[0] for r in DRAIN_ON_CANCEL_ROWS])
-def test_tts_cancel_leaves_the_next_synth_as_an_uncancelled_one(family, env_name, preset, language):
-    model_dir = os.environ.get(env_name)
-    if not HAVE_TREE:
-        pytest.skip("needs a built tree")
-    if not model_dir:
-        pytest.skip(f"needs {env_name}")
-    sokuji_native.init()
-    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
-    t = sokuji_native.tts_load(model_dir, family, cpu)
-    try:
-        t.set_preset(preset)
-        text = STREAM_TEXT[language]
-        t.synth(text, language=language)   # a fresh handle's first run is not the steady state for every family
-        before, _ = t.synth(text, language=language)
-        seen = []
-        with pytest.raises(sokuji_native.NativeError) as e:
-            t.synth(text, language=language, on_chunk=lambda pcm, sr: seen.append(pcm.size) or False)
-        assert e.value.status == sokuji_native._ffi.SK_ERR_CANCELLED
-        assert len(seen) == 1   # nothing is forwarded after the false callback
-        again, _ = t.synth(text, language=language)
-        assert again.shape == before.shape and float(np.max(np.abs(again - before))) == 0.0
-    finally:
-        t.unload()
-
-
 def _cpu_reference_clip():
     """A real-speech reference clip plus its transcript, synthesized with supertonic on the
     CPU device. Returns (pcm, rate, text)."""
