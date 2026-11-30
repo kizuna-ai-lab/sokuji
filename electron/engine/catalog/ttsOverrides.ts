@@ -139,6 +139,20 @@ const SANOTTS_LICENSE = (nonCommercial: boolean): License => license({
   attribution: 'Ampixa',
 });
 
+/** Both Pocket TTS families (Kyutai): CC-BY-4.0 weights whose model card gates on a prohibited-use notice (owner, 2026-11-30:
+ * show it and ask before the first download; credit Kyutai in the card names). Commercial use is allowed. */
+export const KYUTAI_POCKET_NOTICE =
+  'Use of our model must comply with all applicable laws and regulations and must not result in, involve, or facilitate any illegal, harmful, deceptive, fraudulent, or unauthorized activity. Prohibited uses include, without limitation, voice impersonation or cloning without explicit and lawful consent; misinformation, disinformation, or deception (including fake news, fraudulent calls, or presenting generated content as genuine recordings of real people or events); and the generation of unlawful, harmful, libelous, abusive, harassing, discriminatory, hateful, or privacy-invasive content. We disclaim all liability for any non-compliant use.';
+export const KYUTAI_POCKET_LICENSE: License = license({
+  spdx: 'CC-BY-4.0',
+  name: 'CC BY 4.0 with Kyutai use restrictions',
+  url: 'https://huggingface.co/kyutai/pocket-tts',
+  nonCommercial: false,
+  sourceRepo: 'kyutai/pocket-tts',
+  attribution: 'Kyutai',
+  notice: KYUTAI_POCKET_NOTICE,
+});
+
 export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> = {
   // facts §1: bare synth, clip optional (transcript optional), 4 voices by template + voice id; 44.1 kHz; MIT.
   ming3_tts: {
@@ -454,14 +468,14 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     }],
   },
   // B§3: English; no built-in voice list (bare synthesis speaks alba, whose embedding rides in the rung), a clip is optional and
-  // never sent with a transcript; 24 kHz; CC-BY-4.0, so no gate. Kyutai asks to be credited as the original model and
+  // never sent with a transcript; 24 kHz; CC-BY-4.0 plus Kyutai's prohibited-use notice, so it gates on consent (KYUTAI_POCKET_LICENSE). Kyutai asks to be credited as the original model and
   // implementation (the mirror's README, "Attribution"), so the name carries it, as "Plapre 3 · syv.ai" does. Only the f32
   // 18m-ReFL checkpoint is a card.
   pocket_tts_small: {
     batch: 3, pinRevision: true,
     cards: [{
       id: 'pocket-tts-small-18m', name: 'Pocket TTS Small 18M · Kyutai', family: 'pocket_tts_small',
-      packages: /^pocket_tts_small_english_18m_refl_f32$/, clones: true, sampleRate: 24000,
+      packages: /^pocket_tts_small_english_18m_refl_f32$/, clones: true, sampleRate: 24000, license: KYUTAI_POCKET_LICENSE,
     }],
   },
   // B§4: English; one built-in voice, no cloning; 24 kHz; seed 1 (set in sk_tts_request.cpp); MIT. q8_0 only: the f16 package

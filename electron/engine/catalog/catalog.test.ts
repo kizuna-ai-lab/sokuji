@@ -71,6 +71,15 @@ const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.
 const BEFORE_BATCH2_TTS = POST_PORT_TTS.slice(0, POST_PORT_TTS.indexOf('kokoro-82m'));
 const POST_PORT = new Set<string>([...POST_PORT_ASR.map((id) => `asr:${id}`), ...POST_PORT_TTS.map((id) => `tts:${id}`)]);
 
+const POCKET_IDS = ['pocket-tts-en', 'pocket-tts-de', 'pocket-tts-es', 'pocket-tts-it', 'pocket-tts-pt'] as const;
+// Kyutai's prohibited-use notice, verbatim from the kyutai/pocket-tts model card.
+const KYUTAI_NOTICE =
+  'Use of our model must comply with all applicable laws and regulations and must not result in, involve, or facilitate any illegal, harmful, deceptive, fraudulent, or unauthorized activity. Prohibited uses include, without limitation, voice impersonation or cloning without explicit and lawful consent; misinformation, disinformation, or deception (including fake news, fraudulent calls, or presenting generated content as genuine recordings of real people or events); and the generation of unlawful, harmful, libelous, abusive, harassing, discriminatory, hateful, or privacy-invasive content. We disclaim all liability for any non-compliant use.';
+const KYUTAI_LICENSE = {
+  spdx: 'CC-BY-4.0', name: 'CC BY 4.0 with Kyutai use restrictions', url: 'https://huggingface.co/kyutai/pocket-tts',
+  nonCommercial: false, requiresConsent: true, sourceRepo: 'kyutai/pocket-tts', attribution: 'Kyutai', notice: KYUTAI_NOTICE,
+};
+
 const POCKET_NEEDS_A_CLIP = new Set(['pocket-tts-de', 'pocket-tts-es', 'pocket-tts-it', 'pocket-tts-pt']);
 
 describe('the catalog equals the Python catalog', () => {
@@ -87,6 +96,8 @@ describe('the catalog equals the Python catalog', () => {
       license: null,
       ...(c.kind === 'tts' ? { pick_default_quant: false } : {}),
       ...want,
+      // Owner decision 2026-11-30: Pocket TTS credits Kyutai in the name and asks for consent (the golden predates both).
+      ...((POCKET_IDS as readonly string[]).includes(c.id) ? { name: `${want.name} · Kyutai`, license: snake(KYUTAI_LICENSE) } : {}),
       deployments: want.deployments.map((d) => ({ revision: null, extra_files: [], ...d })),
     });
     expect(c.split_artifact.map((s) => ({ artifact: s.artifact, result: splitArtifact(s.artifact) }))).toEqual(c.split_artifact);
@@ -96,7 +107,7 @@ describe('the catalog equals the Python catalog', () => {
       // voice and cannot speak without one, so they require a clip; the Python catalog said they did not.
       const fixed = POCKET_NEEDS_A_CLIP.has(c.id) ? { ...c.voice_capability, required: true } : c.voice_capability;
       expect(voiceCapability(tts)).toEqual(fixed);
-      expect(licenseDict(tts)).toEqual(c.license_dict);
+      expect(licenseDict(tts)).toEqual((POCKET_IDS as readonly string[]).includes(c.id) ? KYUTAI_LICENSE : c.license_dict);
     }
   });
 
@@ -650,7 +661,7 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     }
   });
 
-  it('Piper and sanoTTS carry a licence that asks for consent; the rest none', () => {
+  it('Piper, sanoTTS and Pocket Small carry a licence that asks for consent; the rest none', () => {
     // Piper's voice is trained on research-only data (spec §9: non-commercial); the owner's consent card keeps the card.
     const spdx: Record<string, string> = { 'piper-lessac-medium': 'LicenseRef-Lessac-Blizzard2013-Research' };
     // Each voice's non-commercial flag follows its Piper teacher (A§4.10); every voice sits behind the consent gate.
@@ -663,7 +674,8 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
           url: 'https://huggingface.co/ampixa/sanoTTS/blob/72ad9e997d03724e100aa0ca86200cd67ab5e8f2/README.md',
           sourceRepo: 'ampixa/sanoTTS', attribution: 'Ampixa',
         });
-      } else if (spdx[id]) expect(must(lic), id).toMatchObject({ requiresConsent: true, nonCommercial: true, spdx: spdx[id] });
+      } else if (id === 'pocket-tts-small-18m') expect(lic).toEqual(KYUTAI_LICENSE);
+      else if (spdx[id]) expect(must(lic), id).toMatchObject({ requiresConsent: true, nonCommercial: true, spdx: spdx[id] });
       else expect(lic, id).toBeNull();
     }
     expect(must(licenseDict(must(ttsModel('piper-lessac-medium'))))).toMatchObject({
@@ -696,7 +708,7 @@ describe('batch-3 Pocket TTS Small', () => {
     expect(m.name).toBe('Pocket TTS Small 18M · Kyutai');
     expect(m.deployments[0].artifact).toBe('audio-cpp/audio.cpp-gguf/PocketTTS-Small-GGUF/english-18m-refl/english-18m-refl-f32.gguf');
     expect(m.deployments[0].extraFiles).toEqual([['embeddings/alba.safetensors', 4163992]]);
-    expect(licenseDict(m)).toBeNull();
+    expect(licenseDict(m)).toEqual(KYUTAI_LICENSE);
   });
 });
 
@@ -1196,5 +1208,26 @@ describe('every card', () => {
     };
     expect(Object.fromEntries(Object.keys(expected).map((mid) => [mid, must(asrModel(mid)).graphFamily]))).toEqual(expected);
     expect(asrModels().filter((m) => ['cohere', 'granite', 'granite_nar'].includes(m.graphFamily)).map((m) => m.id)).toEqual([]);
+  });
+});
+
+describe('Pocket TTS asks for consent and credits Kyutai', () => {
+  const NAMES: Record<string, string> = {
+    'pocket-tts-en': 'Pocket TTS (English) · Kyutai', 'pocket-tts-de': 'Pocket TTS (German) · Kyutai',
+    'pocket-tts-es': 'Pocket TTS (Spanish) · Kyutai', 'pocket-tts-it': 'Pocket TTS (Italian) · Kyutai',
+    'pocket-tts-pt': 'Pocket TTS (Portuguese) · Kyutai',
+  };
+  it.each([...POCKET_IDS, 'pocket-tts-small-18m'])('%s carries the Kyutai licence with the verbatim notice', (id) => {
+    const lic = must(licenseDict(must(ttsModel(id))));
+    expect(lic).toEqual(KYUTAI_LICENSE);
+    expect(lic.notice).toBe(KYUTAI_NOTICE);
+  });
+  it('the five hand-written cards end with "· Kyutai" and keep their ids', () => {
+    for (const [id, name] of Object.entries(NAMES)) expect(must(ttsModel(id)).name, id).toBe(name);
+    expect(ttsModels().filter((m) => m.family === 'pocket_tts').map((m) => m.id)).toEqual([...POCKET_IDS]);
+  });
+  it('both families share one licence object, and no other card gained a notice', () => {
+    expect(must(ttsModel('pocket-tts-en')).license).toBe(must(ttsModel('pocket-tts-small-18m')).license);
+    for (const m of ttsModels()) if (m.family !== 'pocket_tts' && m.family !== 'pocket_tts_small') expect(m.license?.notice, m.id).toBeUndefined();
   });
 });

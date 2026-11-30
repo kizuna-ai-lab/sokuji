@@ -780,6 +780,18 @@
     margin-bottom: 15px;
   }
 
+  // The author's own legal text, quoted verbatim (e.g. Kyutai's prohibited-use notice).
+  &__notice {
+    margin: 0 0 10px;
+    padding: 8px 12px;
+    border-left: 3px solid var(--sk-warning);
+    color: vars.$text-secondary;
+    font-size: vars.$font-caption;
+    line-height: 1.5;
+    max-height: 160px;
+    overflow-y: auto;
+  }
+
   p {
     margin-bottom: 10px;
     color: vars.$text-secondary;

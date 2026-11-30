@@ -4,7 +4,7 @@
  */
 import { deployment, license, ttsModelCard, type Deployment, type License, type ModelBase, type TtsModel } from './types';
 import { TTS_GENERATED_ROWS } from './ttsGenerated';
-import { TTS_FAMILY_OVERRIDES, cardOverride, type GeneratedTtsRow } from './ttsOverrides';
+import { KYUTAI_POCKET_LICENSE, TTS_FAMILY_OVERRIDES, cardOverride, type GeneratedTtsRow } from './ttsOverrides';
 
 
 
@@ -66,7 +66,7 @@ export function voiceCapability(model: TtsModel): VoiceCapability {
   return out;
 }
 
-export interface LicenseWire { spdx: string; name: string; url: string; nonCommercial: boolean; requiresConsent: boolean; sourceRepo: string; attribution: string }
+export interface LicenseWire { spdx: string; name: string; url: string; nonCommercial: boolean; requiresConsent: boolean; sourceRepo: string; attribution: string; notice?: string }
 
 /** The wire (camelCase) form of a card's licence, or null when it carries no non-standard terms. */
 export function licenseDict(model: ModelBase): LicenseWire | null {
@@ -80,6 +80,7 @@ export function licenseDict(model: ModelBase): LicenseWire | null {
     requiresConsent: lic.requiresConsent,
     sourceRepo: lic.sourceRepo,
     attribution: lic.attribution,
+    ...(lic.notice !== undefined ? { notice: lic.notice } : {}),
   };
 }
 
@@ -611,43 +612,43 @@ export const TTS_MODELS: readonly TtsModel[] = [
   // four are clone-only BY DESIGN (R9).
   ttsGgufRow(
     'pocket-tts-en',
-    'Pocket TTS (English)',
+    'Pocket TTS (English) · Kyutai',
     ['en'],
     'pocket_tts',
     'PocketTTS-GGUF/english',
     { q8_0: ['pocket-tts-english-q8_0.gguf', 127_856_704], bf16: ['pocket-tts-english-bf16.gguf', 219_096_064] },
-    { defaultQuant: 'q8_0', order: 5, loadLanguage: 'english', clones: true, streaming: false, sampleRate: 24000, namedVoices: true, extraFiles: [['embeddings/alba.safetensors', 6_194_424]] },
+    { defaultQuant: 'q8_0', order: 5, loadLanguage: 'english', clones: true, streaming: false, sampleRate: 24000, license: KYUTAI_POCKET_LICENSE, namedVoices: true, extraFiles: [['embeddings/alba.safetensors', 6_194_424]] },
   ),
   ttsGgufRow(
     'pocket-tts-de',
-    'Pocket TTS (German)',
+    'Pocket TTS (German) · Kyutai',
     ['de'],
     'pocket_tts',
     'PocketTTS-GGUF/german',
     { q8_0: ['pocket-tts-german-q8_0.gguf', 127_857_184], bf16: ['pocket-tts-german-bf16.gguf', 219_096_544] },
-    { defaultQuant: 'q8_0', order: 6, loadLanguage: 'german', clones: true, streaming: false, sampleRate: 24000 },
+    { defaultQuant: 'q8_0', order: 6, loadLanguage: 'german', clones: true, streaming: false, sampleRate: 24000, license: KYUTAI_POCKET_LICENSE },
   ),
   ttsGgufRow(
     'pocket-tts-es',
-    'Pocket TTS (Spanish)',
+    'Pocket TTS (Spanish) · Kyutai',
     ['es'],
     'pocket_tts',
     'PocketTTS-GGUF/spanish',
     { q8_0: ['pocket-tts-spanish-q8_0.gguf', 127_858_240], bf16: ['pocket-tts-spanish-bf16.gguf', 219_097_600] },
-    { defaultQuant: 'q8_0', order: 7, loadLanguage: 'spanish', clones: true, streaming: false, sampleRate: 24000 },
+    { defaultQuant: 'q8_0', order: 7, loadLanguage: 'spanish', clones: true, streaming: false, sampleRate: 24000, license: KYUTAI_POCKET_LICENSE },
   ),
   ttsGgufRow(
     'pocket-tts-it',
-    'Pocket TTS (Italian)',
+    'Pocket TTS (Italian) · Kyutai',
     ['it'],
     'pocket_tts',
     'PocketTTS-GGUF/italian',
     { q8_0: ['pocket-tts-italian-q8_0.gguf', 127_857_440], bf16: ['pocket-tts-italian-bf16.gguf', 219_096_800] },
-    { defaultQuant: 'q8_0', order: 8, loadLanguage: 'italian', clones: true, streaming: false, sampleRate: 24000 },
+    { defaultQuant: 'q8_0', order: 8, loadLanguage: 'italian', clones: true, streaming: false, sampleRate: 24000, license: KYUTAI_POCKET_LICENSE },
   ),
   ttsGgufRow(
     'pocket-tts-pt',
-    'Pocket TTS (Portuguese)',
+    'Pocket TTS (Portuguese) · Kyutai',
     ['pt'],
     'pocket_tts',
     'PocketTTS-GGUF/portuguese',
@@ -655,7 +656,7 @@ export const TTS_MODELS: readonly TtsModel[] = [
       q8_0: ['pocket-tts-portuguese-q8_0.gguf', 127_858_368],
       bf16: ['pocket-tts-portuguese-bf16.gguf', 219_097_728],
     },
-    { defaultQuant: 'q8_0', order: 9, loadLanguage: 'portuguese', clones: true, streaming: false, sampleRate: 24000 },
+    { defaultQuant: 'q8_0', order: 9, loadLanguage: 'portuguese', clones: true, streaming: false, sampleRate: 24000, license: KYUTAI_POCKET_LICENSE },
   ),
   // ---- 2026-09-03 batch ----------------------------------------------------
   // Four more audio.cpp families. They arrived CPU-ONLY (no _TTS_TIER_OVERRIDES
