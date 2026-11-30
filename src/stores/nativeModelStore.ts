@@ -4,7 +4,7 @@ import type { NativeModelState, ModelFileInfo, NativeModelInfo, NativeVoiceInfo,
 import {
   statusReposFor,
   nativeAsrCards, nativeTranslationCards, nativeTtsCards,
-  requiredNativeModels, resolveNativeTts, pinsFromSelections,
+  requiredNativeModels, resolveNativeTts, pinsFromSelections, offeredVariant,
   type NativeReadinessInput, type NativeReadinessResult, type NativeReadinessReason,
 } from '../lib/local-inference/native/nativeCatalog';
 import { isElectron } from '../utils/environment';
@@ -242,7 +242,9 @@ export function deriveVariantRepos(cards: NativeModelInfo[], pins: Record<string
       variants: vs.map((v) => ({
         id: v.id, repo: v.repo ?? '', downloaded: v.downloaded, supported: v.supported,
       })),
-      recommended: vs.find((v) => v.recommended)?.id ?? vs[0].id,
+      // The quant the card offers, which is what its Download button fetches: asking about the engine's own pick
+      // instead read a fresh download as 'absent' (offeredVariant).
+      recommended: offeredVariant(m),
     };
     const pinned = pins[m.id];
     if (pinned !== undefined && vs.find((v) => v.id === pinned)?.supported === false) {
