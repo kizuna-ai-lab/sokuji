@@ -25,6 +25,15 @@ describe('withDeadline', () => {
     expect(onStuck).toHaveBeenCalledWith('asr_run');
   });
 
+  it('rejects even when the stuck handler throws, and that throw goes no further', async () => {
+    const onStuck = vi.fn(() => { throw new Error('the host port is gone'); });
+    const p = withDeadline(new Promise<number>(() => {}), 1000, 'asr_run', onStuck);
+    const caught = p.catch((e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await caught).toBe('asr_run did not finish within 1 s');
+    expect(onStuck).toHaveBeenCalledTimes(1);
+  });
+
   it('a late settle after the deadline is ignored', async () => {
     const onStuck = vi.fn();
     let late!: (n: number) => void;
@@ -91,6 +100,19 @@ describe('withProgressDeadline', () => {
     await touchEvery(g.touch, 500, 500);                      // 3 s: the cap
     expect(await caught).toBe('tts_synth did not finish within 3 s');
     await touchEvery(g.touch, 500, 5000);
+    expect(onStuck).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['idle', 1000, 'tts_synth delivered nothing for 1 s'],
+    ['the cap', 3000, 'tts_synth did not finish within 3 s'],
+  ] as const)('rejects at %s even when the stuck handler throws, and that throw goes no further', async (_at, ms, message) => {
+    const onStuck = vi.fn(() => { throw new Error('the host port is gone'); });
+    const g = withProgressDeadline(new Promise<number>(() => {}), 1000, 3000, 'tts_synth', onStuck);
+    const caught = g.promise.catch((e: Error) => e.message);
+    if (ms === 3000) await touchEvery(g.touch, 500, 2500);    // kept alive until the cap
+    await vi.advanceTimersByTimeAsync(ms === 3000 ? 500 : ms);
+    expect(await caught).toBe(message);
     expect(onStuck).toHaveBeenCalledTimes(1);
   });
 

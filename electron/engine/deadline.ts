@@ -1,4 +1,16 @@
 /**
+ * Tells the observer that `job` is stuck, after the deadline has rejected. A handler that throws (the host's port gone)
+ * must not escape the timer callback; its failure has nowhere else to go, and the caller already has the rejection.
+ */
+function tellStuck(onStuck: (job: string) => void, job: string): void {
+  try {
+    onStuck(job);
+  } catch {
+    // Deliberately dropped: see above.
+  }
+}
+
+/**
  * A deadline on one native call (spec §6.5). The addon runs each call on its own worker thread, so a call that never
  * returns (a driver that hangs) leaves a promise that never settles; this rejects it and tells the host once, which
  * kills the engine process and lets the next connect() start a fresh one.
@@ -13,8 +25,8 @@ export function withDeadline<T>(p: Promise<T>, ms: number, job: string, onStuck:
     const timer = setTimeout(() => {
       if (done) return;
       done = true;
-      onStuck(job);
       reject(new Error(`${job} did not finish within ${ms / 1000} s`));
+      tellStuck(onStuck, job);
     }, ms);
     p.then(
       (v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } },
@@ -44,8 +56,8 @@ export function withProgressDeadline<T>(p: Promise<T>, idleMs: number, capMs: nu
     fail = (why) => {
       if (done) return;
       settle();
-      onStuck(job);
       reject(new Error(`${job} ${why}`));
+      tellStuck(onStuck, job);
     };
     p.then(
       (v) => { if (!done) { settle(); resolve(v); } },
