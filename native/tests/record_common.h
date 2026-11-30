@@ -116,17 +116,21 @@ static int record_family(const std::string &stage, const std::string &family, co
 
     sk_record_begin(name_ptrs.data(), (int32_t)name_ptrs.size(), RUNG_OPS, 3);
     if (stage == "tts") {
-        sk_tts_options o{family.c_str(), family == "pocket_tts" ? "english" : nullptr};
+        // A sanoTTS voice is loaded with its own language (sk_tts_request.cpp): heart-nano English, the piperlite voice German.
+        const char *load_language = family == "pocket_tts" ? "english" : family == "sanotts_nano" ? "en"
+                                  : family == "sanotts_piperlite" ? "de" : nullptr;
+        sk_tts_options o{family.c_str(), load_language};
         sk_tts *m = nullptr;
         if (sk_tts_load(model.c_str(), dev, &o, &m) != SK_OK) { std::fprintf(stderr, "tts load: %s\n", sk_last_error()); return 0; }
         if (needs_voice && !ref.pcm.empty()) sk_tts_set_voice(m, ref.pcm.data(), ref.pcm.size(), ref.rate, "The quick brown fox jumps over the lazy dog.");
         if (family == "pocket_tts") sk_tts_set_preset(m, "alba");
         // A family that speaks one language other than English is recorded in it (sk_tts_request.cpp refuses the rest).
-        const bool danish = family == "plapre", japanese = family == "lfm2_audio_ja";
+        const bool danish = family == "plapre", japanese = family == "lfm2_audio_ja", german = family == "sanotts_piperlite";
         const char *text = danish ? "Den hurtige brune r\xC3\xA6v springer over den dovne hund."
                          : japanese ? "\xE4\xBB\x8A\xE6\x97\xA5\xE3\x81\xAF\xE3\x81\x84\xE3\x81\x84\xE5\xA4\xA9\xE6\xB0\x97\xE3\x81\xA7\xE3\x81\x99\xE3\x81\xAD\xE3\x80\x82"
+                         : german ? "Der schnelle braune Fuchs springt \xC3\xBC" "ber den faulen Hund."
                          : "The quick brown fox jumps over the lazy dog.";
-        const char *lang = danish ? "da" : japanese ? "ja" : "en";
+        const char *lang = danish ? "da" : japanese ? "ja" : german ? "de" : "en";
         // A failed synth records nothing: fail the recording rather than write an empty one (plapre did, refusing "en").
         const bool spoke = sk_tts_synth(m, text, lang, 1.0f, ignore_audio, nullptr) == SK_OK;
         if (!spoke) std::fprintf(stderr, "tts synth: %s\n", sk_last_error());

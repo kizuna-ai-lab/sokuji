@@ -574,11 +574,39 @@ BATCH2_TTS = [
 ]
 
 
+# Batch 3 (work/native-ggml1/batch3-facts-a.md and batch3-facts-b.md), same columns. Each directory holds exactly the
+# default rung's files at the card's pinned revision. KittenTTS Mini 0.8's eight voices, Leo (its default) first.
+KITTEN08_VOICES = ["Leo", "Bella", "Jasper", "Luna", "Bruno", "Rosie", "Hugo", "Kiki"]
+
+BATCH3_TTS = [
+    # Kitten, Inflect, Piper and sanoTTS reach the eSpeak-ng data beside the library through their session option.
+    ("kitten_tts", "SK_TEST_TTS_KITTEN08_DIR", "Hello from Kitten.", "en", 24000, False, False, KITTEN08_VOICES, "preset"),
+    ("inflect_v2", "SK_TEST_TTS_INFLECT_DIR", "Hello from Inflect.", "en", 24000, False, False, [], None),
+    ("piper_tts", "SK_TEST_TTS_PIPER_DIR", "Hello from Piper.", "en", 22050, False, False, [], None),
+    # One voice per file, loaded with its language (LOAD_LANGUAGE): heart-nano is English, the piperlite voice German.
+    ("sanotts_nano", "SK_TEST_TTS_SANOTTS_NANO_DIR", "Hello from sano.", "en", 24000, False, False, [], None),
+    ("sanotts_piperlite", "SK_TEST_TTS_SANOTTS_DE_DIR", "Hallo von sano.", "de", 22050, False, False, [], None),
+    ("soprano_tts", "SK_TEST_TTS_SOPRANO_DIR", "Hello from Soprano.", "en", 32000, False, False, [], None),
+    # Sopro and Pocket TTS Small are strict and take no transcript: the clip rows send one, as the app does, and the
+    # planner must drop it (plan Review Focus 1).
+    ("sopro_tts", "SK_TEST_TTS_SOPRO_DIR", "Hello from Sopro.", "en", 24000, True, False, [], "clip"),
+    ("tiny_voca", "SK_TEST_TTS_TINYVOCA_DIR", "Hello from tiny voca.", "en", 24000, False, False, ["M2", "F2"], "preset"),
+    # Gradium speaks its default-voice.safetensors, Pocket TTS Small its embeddings/alba.safetensors, when no voice is set.
+    ("gradium_phonon", "SK_TEST_TTS_GRADIUM_DIR", "Hello from Gradium.", "en", 24000, False, False, [], None),
+    ("pocket_tts_small", "SK_TEST_TTS_POCKET_SMALL_DIR", "Hello from Pocket.", "en", 24000, True, False, [], None),
+    ("pocket_tts_small", "SK_TEST_TTS_POCKET_SMALL_DIR", "Hello from Pocket.", "en", 24000, True, False, [], "clip"),
+    ("chatterbox_turbo", "SK_TEST_TTS_CHATTERBOX_TURBO_DIR", "Hello from Chatterbox.", "en", 24000, False, False, [], None),
+]
+
+# sk_tts_options.language per model directory: a sanoTTS voice is loaded with its own language (sk_tts_request.cpp).
+LOAD_LANGUAGE = {"SK_TEST_TTS_SANOTTS_NANO_DIR": "en", "SK_TEST_TTS_SANOTTS_DE_DIR": "de"}
+
+
 @pytest.mark.parametrize(
     "family,env_name,text,language,rate,clones,transcript,presets,voice",
-    BATCH1_TTS + BATCH2_TTS,
+    BATCH1_TTS + BATCH2_TTS + BATCH3_TTS,
     ids=[f"{row[1].removeprefix('SK_TEST_TTS_').removesuffix('_DIR').removesuffix('_GGUF').lower()}-{row[8] or 'bare'}"
-         for row in BATCH1_TTS + BATCH2_TTS],
+         for row in BATCH1_TTS + BATCH2_TTS + BATCH3_TTS],
 )
 def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate, clones, transcript, presets, voice):
     model_dir = os.environ.get(env_name)
@@ -591,7 +619,7 @@ def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate,
     sokuji_native.init()
     cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
     clip = _cpu_reference_clip() if voice == "clip" else None
-    t = sokuji_native.tts_load(model_dir, family, cpu)
+    t = sokuji_native.tts_load(model_dir, family, cpu, language=LOAD_LANGUAGE.get(env_name))
     try:
         caps = t.capabilities
         assert (caps.clones, caps.transcript_required, caps.sample_rate) == (clones, transcript, rate)

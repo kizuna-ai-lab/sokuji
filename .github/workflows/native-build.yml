@@ -31,6 +31,9 @@ env:
   # Kokoro phonemizes through the eSpeak-ng linked into the library, with the data beside it in the stage: its load
   # test proves that on every lane, Windows included (190 MB).
   SK_TEST_TTS_KOKORO_DIR: ${{ github.workspace }}/native/build/models/tts/kokoro-82m
+  # sanoTTS heart-nano (1.2 MB) is one of the four families that reach the same eSpeak-ng data through a session option
+  # instead: every lane loads one and speaks, and the Windows lane does it from a non-ASCII folder too (build.ps1).
+  SK_TEST_TTS_SANOTTS_NANO_DIR: ${{ github.workspace }}/native/build/models/tts/sanotts-heart-nano
 
 jobs:
   build:
@@ -75,17 +78,17 @@ jobs:
       # addon's node:test suites as the ctest test `test_node_addon`.
       - uses: actions/setup-node@v5
         with: { node-version: '22' }
-      - name: CTest models (whisper-tiny Q8_0, moonshine-streaming-tiny Q8_0, Qwen3-0.6B Q8_0, supertonic-3 F16, MOSS-TTS-Nano Q8_0, Kokoro 82M Q8_0)
+      - name: CTest models (whisper-tiny Q8_0, moonshine-streaming-tiny Q8_0, Qwen3-0.6B Q8_0, supertonic-3 F16, MOSS-TTS-Nano Q8_0, Kokoro 82M Q8_0, sanoTTS heart-nano F32)
         id: models
         uses: actions/cache@v4
         with:
           path: native/build/models
-          key: ctest-models-v4-whisper-tiny-Q8_0-moonshine-streaming-tiny-Q8_0-qwen3-0.6b-Q8_0-supertonic-3-f16-moss-tts-nano-q8_0-kokoro-82m-q8_0
+          key: ctest-models-v5-whisper-tiny-Q8_0-moonshine-streaming-tiny-Q8_0-qwen3-0.6b-Q8_0-supertonic-3-f16-moss-tts-nano-q8_0-kokoro-82m-q8_0-sanotts-heart-nano-f32
       - name: Download CTest models
         if: steps.models.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          mkdir -p native/build/models native/build/models/tts/supertonic-3 native/build/models/tts/moss-tts-nano native/build/models/tts/kokoro-82m
+          mkdir -p native/build/models native/build/models/tts/supertonic-3 native/build/models/tts/moss-tts-nano native/build/models/tts/kokoro-82m native/build/models/tts/sanotts-heart-nano
           curl -sSL -o native/build/models/whisper-tiny-Q8_0.gguf https://huggingface.co/handy-computer/whisper-tiny-gguf/resolve/main/whisper-tiny-Q8_0.gguf
           curl -sSL -o native/build/models/moonshine-streaming-tiny-Q8_0.gguf https://huggingface.co/handy-computer/moonshine-streaming-tiny-gguf/resolve/main/moonshine-streaming-tiny-Q8_0.gguf
           curl -sSL -o native/build/models/Qwen3-0.6B-Q8_0.gguf https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf
@@ -97,7 +100,10 @@ jobs:
           curl -sSL -o native/build/models/tts/moss-tts-nano/moss-tts-nano-100m-q8_0.gguf https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/main/MOSS-TTS-Nano-100M-GGUF/moss-tts-nano-100m-q8_0.gguf
           # The card's pinned revision (electron/engine/catalog/ttsGenerated.ts).
           curl -sSL -o native/build/models/tts/kokoro-82m/kokoro-82m-q8_0.gguf https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/260c7cdefe0c7508190235869deae079782dd5e4/Kokoro-82M-GGUF/kokoro-82m-q8_0.gguf
-          ls -la native/build/models native/build/models/tts/supertonic-3 native/build/models/tts/moss-tts-nano native/build/models/tts/kokoro-82m
+          # The sanotts-heart-nano card's rung at its pin: the GGUF embeds no sidecars, so its config.json sits beside it.
+          curl -sSL -o native/build/models/tts/sanotts-heart-nano/heart-nano-f32.gguf https://huggingface.co/ampixa/sanoTTS/resolve/72ad9e997d03724e100aa0ca86200cd67ab5e8f2/gguf/heart-nano-f32.gguf
+          curl -sSL -o native/build/models/tts/sanotts-heart-nano/config.json https://huggingface.co/ampixa/sanoTTS/resolve/72ad9e997d03724e100aa0ca86200cd67ab5e8f2/gguf/config.json
+          ls -la native/build/models native/build/models/tts/supertonic-3 native/build/models/tts/moss-tts-nano native/build/models/tts/kokoro-82m native/build/models/tts/sanotts-heart-nano
       - name: Vulkan loader + build deps (Linux)
         if: runner.os == 'Linux' && matrix.lane == 'vulkan'
         run: |

@@ -73,20 +73,24 @@ $env:SK_TEST_SAMPLE_WAV = "$Build\_deps\transcribe-src\samples\jfk.wav"
 # dir or a device is missing says so instead of hiding in a bare "N skipped".
 & $Python -m pytest "$Root\python\tests" "$Root\tests\parity" "$Root\tests\test_make_app_archive.py" "$Root\tests\test_vendored_tree.py" -q -s -rs
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-# A user whose folders have a non-ASCII name (C:\Users\Jürgen\...): Kokoro must still reach the eSpeak-ng data
-# beside the library. The stage is copied into such a folder (the name built with [char], so this script's own
-# encoding does not matter) and Kokoro's speech row runs from there; it must pass, not skip.
+# A user whose folders have a non-ASCII name (C:\Users\Jürgen\...): Kokoro (through its environment variable) and
+# sanoTTS heart-nano (through its espeak_data_path session option, as Kitten, Inflect and Piper do) must still reach
+# the eSpeak-ng data beside the library. The stage is copied into such a folder (the name built with [char], so this
+# script's own encoding does not matter) and both speech rows run from there; each must pass, none skip. The model
+# cache holds heart-nano only, so the row is named sanotts_nano: the German voice's row would skip.
 if ($env:RUNNER_TEMP -and $env:SK_TEST_TTS_KOKORO_DIR) {
     $NonAscii = Join-Path $env:RUNNER_TEMP ('sokuji-J' + [char]0x00FC + 'rgen')
     Remove-Item -Recurse -Force $NonAscii -ErrorAction SilentlyContinue
     Copy-Item -Recurse "$Build\stage" $NonAscii
     $env:SOKUJI_NATIVE_DIR = $NonAscii
-    $NonAsciiOut = & $Python -m pytest "$Root\python\tests\test_sokuji_native.py" -q -s -rs -k "kokoro" 2>&1 | Out-String
+    # -rsp: every skip's reason and every pass by name, so the two rows are checked by name below.
+    $NonAsciiOut = & $Python -m pytest "$Root\python\tests\test_sokuji_native.py" -q -s -rsp -k "kokoro or sanotts_nano" 2>&1 | Out-String
     $NonAsciiRc = $LASTEXITCODE
     Write-Host $NonAsciiOut
     if ($NonAsciiRc) { exit $NonAsciiRc }
-    if ($NonAsciiOut -notmatch '\d+ passed' -or $NonAsciiOut -match 'skipped|failed') {
-        Write-Error "Kokoro from a non-ASCII folder ($NonAscii) did not pass"
+    if ($NonAsciiOut -notmatch 'PASSED \S*\[kokoro-bare\]' -or $NonAsciiOut -notmatch 'PASSED \S*\[sanotts_nano-bare\]' -or
+        $NonAsciiOut -match 'skipped|failed') {
+        Write-Error "Kokoro and sanoTTS from a non-ASCII folder ($NonAscii) did not both pass"
         exit 1
     }
     $env:SOKUJI_NATIVE_DIR = "$Build\stage"
