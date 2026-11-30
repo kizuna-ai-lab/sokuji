@@ -117,6 +117,8 @@ export interface License {
   readonly sourceRepo: string;
   readonly attribution: string;
   readonly requiresConsent: boolean;
+  /** The author's own legal text the consent dialog quotes verbatim (Kyutai's prohibited-use notice); absent = none. */
+  readonly notice?: string;
 }
 
 export function license(opts: Omit<License, 'requiresConsent'> & { requiresConsent?: boolean }): License {

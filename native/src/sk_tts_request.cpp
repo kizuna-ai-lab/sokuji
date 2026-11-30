@@ -1,9 +1,47 @@
 #include "sk_tts_request.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <chrono>
+#include <climits>   // PATH_MAX
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <iterator>
+#include <mutex>
+#include <thread>
+#include <utility>
+
+#if defined(_WIN32)
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  ifndef NOMINMAX
+#    define NOMINMAX   // clamped() below calls std::min / std::max
+#  endif
+#  include <windows.h>
+#  include <aclapi.h>    // GetSecurityInfo
+#  include <objbase.h>   // CoTaskMemFree
+#  include <sddl.h>      // SID and security-descriptor strings
+#  include <shlobj.h>    // SHGetKnownFolderPath, FOLDERID_ProgramData
+#  if defined(_MSC_VER)
+#    pragma comment(lib, "advapi32.lib")  // the security calls
+#    pragma comment(lib, "shell32.lib")   // SHGetKnownFolderPath
+#    pragma comment(lib, "ole32.lib")     // CoTaskMemFree
+#    pragma comment(lib, "uuid.lib")      // FOLDERID_ProgramData
+#  endif
+#else
+#  include <unistd.h>    // getpid
+#endif
+
+// The N_PATH_HOME the static eSpeak-ng is built with (native/cmake/upstreams.cmake, SOKUJI_ESPEAK_PATH_HOME), which every
+// target that compiles this file gets from native/CMakeLists.txt.
+#ifndef SK_ESPEAK_PATH_HOME
+#  error "SK_ESPEAK_PATH_HOME is not defined: the size of the static eSpeak-ng's path buffer (native/cmake/upstreams.cmake)"
+#endif
+static_assert(SK_ESPEAK_PATH_HOME > 230, "eSpeak-ng's path buffer must outgrow its own sizes (160 POSIX, 230 Windows)");
 
 namespace sk::tts {
 namespace {
@@ -61,6 +99,20 @@ constexpr FamilyInfo kFamilies[] = {
     {"glm_tts",              "glm_tts",       Task::Tts,          false, true,  true,   24000, false, false, true,  true},
     {"kitten_tts2",          "kitten_tts2",   Task::Tts,          false, true,  true,   24000, false, false, true,  false},
     {"neutts",               "neutts",        Task::Tts,          true,  false, false,  24000, false, false, false, false},
+    // batch 3 (work/native-ggml1/batch3-facts-a.md A§1-§6 and batch3-facts-b.md B§1-§4, "Fills"). All offline, none samples or takes
+    // reference_text. sanoTTS has two names, one per graph, so caps.sample_rate is exact: the nano voices speak at 24 kHz, the
+    // piperlite ones at 22.05 kHz (A§4.1); tiers and the op recording key on engine_family `sanotts`.
+    {"kitten_tts",           "kitten_tts",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"inflect_v2",           "inflect_v2",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"piper_tts",            "piper_tts",     Task::Tts,          false, false, false,  22050, false, false, false, false},
+    {"sanotts_nano",         "sanotts",       Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"sanotts_piperlite",    "sanotts",       Task::Tts,          false, false, false,  22050, false, false, false, false},
+    {"soprano_tts",          "soprano_tts",   Task::Tts,          false, false, false,  32000, false, false, false, false},
+    {"sopro_tts",            "sopro_tts",     Task::Tts,          false, true,  false,  24000, false, false, false, true},
+    {"tiny_voca",            "tiny_voca",     Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"gradium_phonon",       "gradium_phonon", Task::Tts,         false, false, false,  24000, false, false, false, false},
+    {"pocket_tts_small",     "pocket_tts_small", Task::Tts,       false, true,  false,  24000, false, false, false, false},
+    {"chatterbox_turbo",     "chatterbox_turbo", Task::Tts,       false, false, false,  24000, false, false, false, false},
 };
 
 std::string lower(std::string_view s) {
@@ -138,10 +190,23 @@ constexpr Pair kKitten[] = {
     {"id", "IndonesianNewsAnchor"}, {"ja", "JapaneseTrainConductor"}, {"ko", "KoreanNewsAnchor"},
     {"pl", "PolishNewsAnchor"}, {"tr", "TurkishNewsAnchor"}};
 
+// sopro_tts: text_language, exactly these four; its pt is European Portuguese (A§6.3).
+constexpr Pair kSopro[] = {{"en", "en"}, {"pt", "pt"}, {"fr", "fr"}, {"de", "de"}};
+
 #define TABLE(t) t, sizeof(t) / sizeof((t)[0])
 
 // The language part of a code: "pt-BR" → "pt".
 std::string base_language(const std::string &code) { return code.substr(0, code.find_first_of("-_")); }
+
+// The eight batch-3 families that take English only and send it as "en", the one spelling all eight accept
+// (A§1.3, §2.3, §3.3, §5.3; B§1.3, §2.3, §3.3, §4.3). The other four never read a language.
+bool english_only(const FamilyInfo &f) {
+    for (const char *n : {"kitten_tts", "inflect_v2", "piper_tts", "soprano_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo"})
+        if (is(f, n)) return true;
+    return false;
+}
+bool is_sanotts(const FamilyInfo &f) { return f.engine_family == std::string_view("sanotts"); }
+std::string clamped(float v, float lo, float hi) { return std::to_string(std::min(std::max(v, lo), hi)); }
 
 }  // namespace
 
@@ -173,6 +238,8 @@ std::string valid_family_names() {
 }
 
 std::vector<std::string> static_presets(const FamilyInfo &f) {
+    if (is(f, "kitten_tts")) return {"Leo", "Bella", "Jasper", "Luna", "Bruno", "Rosie", "Hugo", "Kiki"};   // A§1.6
+    if (is(f, "tiny_voca")) return {"M2", "F2"};                                                            // B§1.6
     if (is(f, "ming3_tts")) return {"US_Emma", "US_James", "UK_George", "UK_Charlotte"};   // ming3_tts.json:138-148
     if (is(f, "m5_tts_customvoice")) return {"1"};                                        // m5_tts.json:137-146
     if (is(f, "magpie_tts")) return {"Aria", "Jason", "John", "Leo", "Sofia"};             // magpie_tts.json:49-61
@@ -234,10 +301,18 @@ std::vector<std::string> static_presets(const FamilyInfo &f) {
     return {};
 }
 
-SessionPlan plan_session(const FamilyInfo &f, const std::filesystem::path &model_file) {
+namespace {
+
+namespace fs = std::filesystem;
+
+// The rows whose session builds an EspeakPhonemizer from <engine_family>.espeak_data_path (batch3-facts-a, cross-family).
+bool takes_espeak_option(const FamilyInfo &f) { return is(f, "kitten_tts") || is(f, "inflect_v2") || is(f, "piper_tts") || is_sanotts(f); }
+
+// sanoTTS's voice languages (sanotts.json:14-29; A§4.3).
+constexpr const char *kSanoLanguages[] = {"en", "vi", "id", "cs", "de", "es", "fr", "it", "pt", "ro", "ru", "tr", "ne", "hi"};
+
+SessionPlan miotts_plan(const fs::path &model_file) {
     SessionPlan s;
-    if (!is(f, "miotts")) return s;
-    namespace fs = std::filesystem;
     std::error_code dir_ec;
     const fs::path dir = fs::is_directory(model_file, dir_ec) ? model_file : model_file.parent_path();
     for (const fs::path &where : {dir, dir.parent_path() / "MioCodec-25Hz-44.1kHz-v2-GGUF"}) {
@@ -260,24 +335,710 @@ SessionPlan plan_session(const FamilyInfo &f, const std::filesystem::path &model
     return s;
 }
 
+}  // namespace
+
 bool needs_espeak(const FamilyInfo &f) { return is(f, "kokoro_tts"); }
 
-std::string ensure_espeak_data(const std::filesystem::path &lib_dir) {
-    const char *set = std::getenv("AUDIOCPP_ESPEAK_DATA");
-    if (set && *set) return "";   // the user's own choice stands
-    const std::filesystem::path data = lib_dir / "espeak-ng-data";
-    std::error_code ec;
-    if (!std::filesystem::is_regular_file(data / "phontab", ec))
-        return "kokoro_tts needs eSpeak-ng data: " + (data / "phontab").string() + " is missing";
-    // audio.cpp reads it back with u8path(getenv(...)) (g2p_multilingual.cpp:88-93), so it gets the UTF-8 spelling;
-    // path::string() would be the ANSI code page on Windows, which breaks a folder like C:\Users\Jürgen.
-    const std::string value = data.u8string();
+namespace {
+namespace fs = std::filesystem;
+
+// The ACE types and access rights acl_distrust reads, as winnt.h defines them (checked below on Windows), so the verdict
+// is the same code, and tested, on every platform.
+constexpr uint8_t kAllowedAce = 0, kDeniedAce = 1;
+constexpr uint32_t kWriteData = 0x0002, kAppendData = 0x0004, kWriteEa = 0x0010, kDeleteChild = 0x0040,
+                   kWriteAttributes = 0x0100, kDelete = 0x00010000, kWriteDac = 0x00040000, kWriteOwner = 0x00080000,
+                   kGenericAll = 0x10000000, kGenericWrite = 0x40000000;
 #if defined(_WIN32)
-    _putenv_s("AUDIOCPP_ESPEAK_DATA", value.c_str());   // the CRT's getenv, which audio.cpp calls, sees it
-#else
-    setenv("AUDIOCPP_ESPEAK_DATA", value.c_str(), 1);
+static_assert(kAllowedAce == ACCESS_ALLOWED_ACE_TYPE && kDeniedAce == ACCESS_DENIED_ACE_TYPE, "ACE types as winnt.h has them");
+static_assert(kWriteData == FILE_WRITE_DATA && kAppendData == FILE_APPEND_DATA && kWriteEa == FILE_WRITE_EA &&
+                  kDeleteChild == FILE_DELETE_CHILD && kWriteAttributes == FILE_WRITE_ATTRIBUTES && kDelete == DELETE &&
+                  kWriteDac == WRITE_DAC && kWriteOwner == WRITE_OWNER && kGenericAll == GENERIC_ALL && kGenericWrite == GENERIC_WRITE,
+              "access rights as winnt.h has them");
 #endif
+
+// What eSpeak-ng appends to path_home when it opens a file below it, at most (espeak_path_home): eSpeak-ng 1.52.0's data
+// has no longer relative path than /lang/sit/yue-Latn-jyutping, 27 bytes; 32 leave a little room.
+constexpr std::size_t kEspeakFileRoom = 32;
+
+// This user, or an account that controls the machine anyway: SYSTEM, Administrators, TrustedInstaller.
+bool trusted_sid(const std::string &sid, const std::string &user) {
+    return sid == user || sid == "S-1-5-18" || sid == "S-1-5-32-544" ||
+           sid == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+}
+
+#if defined(_WIN32)
+// `bytes` read in the code page `code_page` are valid there and spell exactly `wide`.
+bool decodes_as(const std::string &bytes, UINT code_page, const std::wstring &wide) {
+    if (bytes.empty()) return wide.empty();
+    if (bytes.size() > 0x7fffffff) return false;
+    const int size = static_cast<int>(bytes.size());
+    const int n = MultiByteToWideChar(code_page, MB_ERR_INVALID_CHARS, bytes.data(), size, nullptr, 0);
+    if (n <= 0) return false;
+    std::wstring out(static_cast<size_t>(n), L'\0');
+    return MultiByteToWideChar(code_page, MB_ERR_INVALID_CHARS, bytes.data(), size, &out[0], n) == n && out == wide;
+}
+
+// eSpeak-ng opens the espeak-ng-data folder `data` when the UTF-8 spelling of its parent, which audio.cpp hands it
+// (espeak_phonemizer.cpp:105-107), reads back as that parent in both of the code pages eSpeak-ng's readers decode it in:
+// - the CRT's narrow stat (speech.c:247-259, common.c:43-48), in the CRT locale's code page when that is UTF-8, else the
+//   file APIs' one. std::filesystem::path(std::string) decodes in that same code page, so it stands in for the stat;
+// - FindFirstFileA, which lists the voices (voices.c:1188-1215), in the file APIs' code page (ANSI, or OEM after
+//   SetFileApisToOEM) whatever the CRT locale.
+// In practice: an ASCII parent, or a UTF-8 code page (a manifest's activeCodePage, or the system-wide setting).
+bool utf8_parent_reads_back(const fs::path &data) {
+    try {
+        std::error_code ec;
+        const fs::path parent = fs::absolute(data, ec).lexically_normal().parent_path();   // as audio.cpp makes it
+        if (ec) return false;
+        const std::string utf8 = parent.u8string();
+        return fs::path(utf8).native() == parent.native() &&
+               decodes_as(utf8, AreFileApisANSI() ? CP_ACP : CP_OEMCP, parent.native());
+    } catch (const std::exception &) {
+        return false;   // bytes the CRT's code page cannot decode
+    }
+}
+
+// `dir`'s 8.3 short name, or `dir` when it has none (short names off on that volume) or Windows cannot tell.
+fs::path short_name(const fs::path &dir) {
+    const std::wstring &w = dir.native();
+    const DWORD need = GetShortPathNameW(w.c_str(), nullptr, 0);
+    if (need == 0) return dir;
+    std::wstring out(need, L'\0');
+    const DWORD got = GetShortPathNameW(w.c_str(), out.data(), need);
+    if (got == 0 || got >= need) return dir;
+    out.resize(got);
+    return fs::path(out);
+}
+
+// %ProgramData% (FOLDERID_ProgramData; its environment variable if the shell cannot say), or empty.
+fs::path program_data() {
+    fs::path out;
+    PWSTR known = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, KF_FLAG_DEFAULT, nullptr, &known)) && known) out = fs::path(known);
+    CoTaskMemFree(known);
+    if (out.empty()) {
+        wchar_t buf[MAX_PATH];
+        const DWORD n = GetEnvironmentVariableW(L"ProgramData", buf, MAX_PATH);
+        if (n > 0 && n < MAX_PATH) out = fs::path(std::wstring(buf, n));
+    }
+    return out;
+}
+
+// A SID's string form (S-1-5-...), which is ASCII; "" if Windows cannot give one.
+std::string sid_string(PSID sid) {
+    LPWSTR w = nullptr;
+    if (!sid || !ConvertSidToStringSidW(sid, &w)) return "";
+    std::string out;
+    for (const wchar_t *c = w; *c; ++c) out += static_cast<char>(*c);
+    LocalFree(w);
+    return out;
+}
+
+// The SID of this process's user; "" if Windows cannot tell.
+std::string current_user_sid() {
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return "";
+    DWORD size = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &size);
+    std::vector<unsigned char> buf(size);
+    std::string out;
+    if (size && GetTokenInformation(token, TokenUser, buf.data(), size, &size))
+        out = sid_string(reinterpret_cast<TOKEN_USER *>(buf.data())->User.Sid);
+    CloseHandle(token);
+    return out;
+}
+
+// distrust's check on a handle to the folder itself (opened without following a reparse point): its attributes, then its
+// owner and DACL (acl_distrust).
+std::string handle_distrust(HANDLE h, const std::string &user, bool own) {
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(h, &info)) return "Windows cannot read its attributes";
+    if (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) return "it is a reparse point (a junction or symbolic link)";
+    if (!(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return "it is not a folder";
+    PSID owner = nullptr;
+    PACL dacl = nullptr;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    if (GetSecurityInfo(h, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, &owner, nullptr, &dacl, nullptr,
+                        &sd) != ERROR_SUCCESS) {
+        if (sd) LocalFree(sd);
+        return "Windows cannot read its owner and permissions";
+    }
+    std::string why;
+    std::vector<AccessEntry> entries;
+    for (DWORD i = 0; dacl && i < dacl->AceCount; ++i) {
+        void *entry = nullptr;
+        if (!GetAce(dacl, i, &entry)) {
+            why = "Windows cannot read its DACL";
+            break;
+        }
+        const ACE_HEADER *ace = static_cast<const ACE_HEADER *>(entry);
+        AccessEntry e;
+        e.type = ace->AceType;
+        e.flags = ace->AceFlags;
+        if (ace->AceType == ACCESS_ALLOWED_ACE_TYPE) {   // the only kind whose mask and SID acl_distrust reads
+            const ACCESS_ALLOWED_ACE *allowed = static_cast<const ACCESS_ALLOWED_ACE *>(entry);
+            e.mask = allowed->Mask;
+            e.sid = sid_string(reinterpret_cast<PSID>(const_cast<DWORD *>(&allowed->SidStart)));
+        }
+        entries.push_back(std::move(e));
+    }
+    if (why.empty()) why = acl_distrust(sid_string(owner), dacl ? &entries : nullptr, user, own);   // owner, dacl point into sd
+    LocalFree(sd);
+    return why;
+}
+
+// EspeakPlatform::distrust. The folder is opened without following a reparse point, so the attributes, owner and DACL
+// read are all of `dir` itself.
+std::string windows_distrust(const fs::path &dir, const std::string &user, bool own) {
+    const HANDLE h = CreateFileW(dir.c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                 nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return "Windows cannot open it (error " + std::to_string(GetLastError()) + ")";
+    const std::string why = handle_distrust(h, user, own);
+    CloseHandle(h);
+    return why;
+}
+
+// EspeakPlatform::pin. The hold asks for FILE_TRAVERSE, so Windows records its share mode, and that leaves out
+// FILE_SHARE_DELETE: while it is open no one may open the folder for DELETE, and renaming or deleting it needs exactly
+// that, whatever DACL or delete-child right on %ProgramData% allows them (a process's current folder is held the same
+// way). What goes on inside it needs no DELETE on the folder itself: making, filling, renaming and removing the folders
+// in it (CreateDirectoryW, copying, MoveFileExW from one child to another, remove_all of a child) open only those
+// children for DELETE, and the folder only to add to it (write access, which FILE_SHARE_WRITE allows, sharing the read
+// the hold asks for). This user's other processes hold it with the same access and sharing, which allow each other;
+// opens that ask only for attributes or READ_CONTROL (distrust's) are never share-checked.
+// The handles are never closed: eSpeak-ng opens files below the folder by path for the rest of the process.
+std::string windows_pin(const fs::path &dir, const std::string &user) {
+    struct Holds {
+        std::mutex m;
+        std::map<std::wstring, HANDLE> by_path;
+    };
+    static Holds *const holds = new Holds;   // never destroyed, so never let go before the process ends
+    const std::wstring key = dir.lexically_normal().native();
+    std::lock_guard<std::mutex> lock(holds->m);
+    if (const auto it = holds->by_path.find(key); it != holds->by_path.end()) return handle_distrust(it->second, user, true);
+    // FILE_TRAVERSE: share modes are enforced only for opens that ask for data or DELETE access; READ_CONTROL and
+    // FILE_READ_ATTRIBUTES are for the check below.
+    const HANDLE h = CreateFileW(dir.c_str(), FILE_TRAVERSE | SYNCHRONIZE | READ_CONTROL | FILE_READ_ATTRIBUTES,
+                                 FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                                 FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return "Windows cannot hold it open (error " + std::to_string(GetLastError()) + ")";
+    const std::string why = handle_distrust(h, user, true);   // the check on the very folder now held
+    if (!why.empty()) {
+        CloseHandle(h);   // not ours to use: nothing reads below it
+        return why;
+    }
+    holds->by_path.emplace(key, h);
     return "";
+}
+
+// EspeakPlatform::make_private: owned by `user`, with a protected DACL (nothing inherited) giving full control to `user`,
+// SYSTEM and Administrators, which what is made in it inherits.
+bool windows_make_private(const fs::path &dir, const std::string &user, std::error_code &ec) {
+    const std::wstring u(user.begin(), user.end());
+    const std::wstring sddl = L"O:" + u + L"D:P(A;OICI;FA;;;" + u + L")(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &sd, nullptr)) {
+        ec = std::error_code(static_cast<int>(GetLastError()), std::system_category());
+        return false;
+    }
+    SECURITY_ATTRIBUTES sa{sizeof sa, sd, FALSE};
+    const bool made = CreateDirectoryW(dir.c_str(), &sa) != 0;
+    const DWORD error = made ? ERROR_SUCCESS : GetLastError();
+    LocalFree(sd);
+    if (!made && error != ERROR_ALREADY_EXISTS) ec = std::error_code(static_cast<int>(error), std::system_category());
+    return made;
+}
+#endif
+
+// <data's parent in UTF-8>/espeak-ng-data as eSpeak-ng gets it (sk_tts_request.h, espeak_path_fits): its length in
+// bytes, 0 when the path cannot be spelled.
+std::size_t espeak_path_bytes(const fs::path &data) {
+    try {
+        std::error_code ec;
+        const fs::path parent = fs::absolute(data, ec).lexically_normal().parent_path();   // as audio.cpp makes it
+        return ec ? 0 : parent.u8string().size() + std::strlen("/espeak-ng-data");
+    } catch (const std::exception &) {
+        return 0;
+    }
+}
+
+// eSpeak-ng opens the espeak-ng-data folder `data` on the platform `p`: its path fits eSpeak-ng's buffer, and eSpeak-ng's
+// readers decode its spelling as that folder. Every way asks this, so a folder too long for eSpeak-ng takes the next way.
+bool opens(const EspeakPlatform &p, const fs::path &data) { return espeak_path_fits(data, p.path_home) && p.opens(data); }
+
+// The refusal when no way reaches the library's data `data` under `lib_dir`: its path is too long for eSpeak-ng's buffer
+// (POSIX's only reason; on Windows its short name and the copy did not help either), or Windows cannot spell it.
+std::string unreachable(std::string_view family, const fs::path &lib_dir, const fs::path &data, std::size_t path_home) {
+    const std::string head = std::string(family) + " cannot reach its eSpeak-ng data under " + lib_dir.u8string() + ": ";
+    if (!espeak_path_fits(data, path_home))
+        return head + "the folder's path is too long for eSpeak-ng (" + std::to_string(espeak_path_bytes(data)) +
+               " bytes with /espeak-ng-data; eSpeak-ng takes at most " + std::to_string(path_home - 1) + ")";
+    return head + "eSpeak-ng opens folders in this system's code page and Windows offers no ASCII spelling for it";
+}
+
+// The narrow string `narrow` names exactly `folder` when read back as kitten_tts, inflect_v2, piper_tts and sanotts read their
+// espeak_data_path, with std::filesystem::path(std::string) (kitten_tts/session.cpp:30-33): in the code page on Windows.
+bool reads_back_as(const std::string &narrow, const fs::path &folder) {
+    try {
+        return fs::path(narrow).native() == folder.native();
+    } catch (const std::exception &) {
+        return false;   // bytes the code page cannot decode
+    }
+}
+
+// An error's text for a UTF-8 message. Windows words its own in the ANSI code page, so then only its number.
+std::string reason(const std::error_code &ec) {
+    const std::string text = ec.message();
+    for (unsigned char c : text)
+        if (c >= 0x80) return "error " + std::to_string(ec.value());
+    return text;
+}
+
+// FNV-1a, 64 bits. Not collision-resistant, and nothing relies on it: it only gives different data a different folder name.
+struct Fnv1a {
+    uint64_t h = 1469598103934665603ull;
+    void add(const void *p, size_t n) {
+        const unsigned char *b = static_cast<const unsigned char *>(p);
+        for (size_t i = 0; i < n; ++i) {
+            h ^= b[i];
+            h *= 1099511628211ull;
+        }
+    }
+};
+
+// The stamp of an espeak-ng-data folder: every file's path relative to it, its bytes and size, in path order, so the same
+// data has the same stamp wherever it is installed. "" when the folder is missing or a file cannot be read.
+std::string content_stamp(const fs::path &data) {
+    std::vector<std::pair<std::string, fs::path>> files;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(data, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code type;
+        const bool file = it->is_regular_file(type);
+        if (type) return "";
+        if (file) files.emplace_back(it->path().lexically_relative(data).generic_u8string(), it->path());
+    }
+    if (ec || files.empty()) return "";
+    std::sort(files.begin(), files.end());
+    Fnv1a f;
+    std::vector<char> buf(1 << 16);
+    for (const auto &[rel, path] : files) {
+        f.add(rel.c_str(), rel.size() + 1);   // with its NUL, so a name never runs into the bytes
+        std::ifstream in(path, std::ios::binary);
+        if (!in) return "";
+        uint64_t size = 0;
+        while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
+            f.add(buf.data(), static_cast<size_t>(in.gcount()));
+            size += static_cast<uint64_t>(in.gcount());
+        }
+        if (in.bad()) return "";
+        f.add(&size, sizeof size);
+    }
+    char hex[17];
+    std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(f.h));
+    return hex;
+}
+
+// What comparing a copy with the library's data found. Unreadable: a file or folder could not be read, which says
+// nothing about its bytes (a virus scanner can hold a fresh file for a moment).
+enum class Match { Same, Differ, Unreadable };
+
+// The regular files under `root` by relative path, sorted. Differ if anything else is there (a link, a junction).
+Match list_files(const fs::path &root, std::vector<std::pair<std::string, fs::path>> &out) {
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code type;
+        const fs::file_status st = it->symlink_status(type);
+        if (type) return Match::Unreadable;
+        if (fs::is_symlink(st)) return Match::Differ;
+        if (fs::is_regular_file(st)) out.emplace_back(it->path().lexically_relative(root).generic_u8string(), it->path());
+        else if (!fs::is_directory(st)) return Match::Differ;
+    }
+    if (ec) return Match::Unreadable;
+    std::sort(out.begin(), out.end());
+    return Match::Same;
+}
+
+Match same_bytes(const fs::path &a, const fs::path &b) {
+    std::error_code ea, eb;
+    const uintmax_t size_a = fs::file_size(a, ea), size_b = fs::file_size(b, eb);
+    if (ea || eb) return Match::Unreadable;
+    if (size_a != size_b) return Match::Differ;
+    std::ifstream fa(a, std::ios::binary), fb(b, std::ios::binary);
+    if (!fa || !fb) return Match::Unreadable;
+    const std::streamsize n = 1 << 16;
+    std::vector<char> ba(static_cast<size_t>(n)), bb(static_cast<size_t>(n));
+    for (;;) {
+        fa.read(ba.data(), n);
+        fb.read(bb.data(), n);
+        if (fa.bad() || fb.bad()) return Match::Unreadable;
+        const std::streamsize got = fa.gcount();
+        if (got != fb.gcount() || std::memcmp(ba.data(), bb.data(), static_cast<size_t>(got)) != 0) return Match::Differ;
+        if (got < n) return Match::Same;   // both at their end
+    }
+}
+
+// Whether `b` holds exactly `a`'s files, byte for byte: the check a copy must pass to be used (its stamp proves nothing).
+// A file that differs settles it; one that cannot be read leaves it open.
+Match same_files(const fs::path &a, const fs::path &b) {
+    std::vector<std::pair<std::string, fs::path>> fa, fb;
+    if (const Match m = list_files(a, fa); m != Match::Same) return m;
+    if (const Match m = list_files(b, fb); m != Match::Same) return m;
+    if (fa.empty() || fa.size() != fb.size()) return Match::Differ;
+    bool unreadable = false;
+    for (size_t i = 0; i < fa.size(); ++i) {
+        if (fa[i].first != fb[i].first) return Match::Differ;
+        const Match m = same_bytes(fa[i].second, fb[i].second);
+        if (m == Match::Differ) return Match::Differ;
+        unreadable = unreadable || m == Match::Unreadable;
+    }
+    return unreadable ? Match::Unreadable : Match::Same;
+}
+
+// same_files, a read error tried again for about a second before it counts: only bytes that really differ make a copy
+// damaged, so a copy another of the user's processes may be using is never deleted for a file held a moment.
+Match compare_patiently(const fs::path &a, const fs::path &b) {
+    Match m = same_files(a, b);
+    for (int attempt = 1; attempt < 20 && m == Match::Unreadable; ++attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        m = same_files(a, b);
+    }
+    return m;
+}
+
+// A name no other process or thread is using at the same time: this process's id and a counter.
+std::string unique_suffix() {
+    static std::atomic<unsigned> counter{0};
+#if defined(_WIN32)
+    const unsigned long pid = GetCurrentProcessId();
+#else
+    const unsigned long pid = static_cast<unsigned long>(getpid());
+#endif
+    return std::to_string(pid) + "-" + std::to_string(counter.fetch_add(1));
+}
+
+// Renames the folder `from` to `to`; never replaces an existing `to` that holds anything (Windows: MoveFileExW without
+// MOVEFILE_REPLACE_EXISTING; POSIX: rename(2) replaces only an empty folder, which a copy never is).
+bool rename_folder(const fs::path &from, const fs::path &to) {
+#if defined(_WIN32)
+    return MoveFileExW(from.c_str(), to.c_str(), 0) != 0;
+#else
+    std::error_code ec;
+    fs::rename(from, to, ec);
+    return !ec;
+#endif
+}
+
+// Removes a folder this load made. Windows refuses while a virus scanner still reads a fresh file, so a few tries.
+void remove_folder(const fs::path &dir) {
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+        if (!ec && !fs::exists(dir, ec)) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+}
+
+// The Copy way (sk_tts_request.h): <copy_root>/Sokuji-<user>/espeak-<stamp>/espeak-ng-data, in folders only this user
+// controls. Each load that needs a copy makes its own in a temporary sibling inside the user's folder and checks it, then
+// renames it into place; a load that loses the race finds the winner's copy whole and uses it.
+EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, const fs::path &data, const EspeakPlatform &p) {
+    const auto refuse = [&](const std::string &why) {
+        EspeakReach no;
+        no.error = unreachable(family, lib_dir, data, p.path_home) + why;
+        return no;
+    };
+    if (p.copy_root.empty() || p.user.empty() || !p.distrust || !p.make_private || !p.pin) return refuse("");
+    const fs::path &root = p.copy_root;
+    const std::string stamp = content_stamp(data);
+    if (stamp.empty()) return refuse(", and the files under " + data.u8string() + " cannot be read to copy them");
+    // The names below the root are ASCII (Sokuji-<SID>, a hex stamp), so this decides for each of them: %ProgramData% itself
+    // must be spelled in the code page, and the longest of them must fit eSpeak-ng's buffer. Nothing is made before it.
+    const fs::path longest = root / ("Sokuji-" + p.user + "-9") / ("espeak-" + stamp) / "espeak-ng-data";
+    if (!opens(p, longest))
+        return refuse(espeak_path_fits(longest, p.path_home) ? ""
+                                                             : ", and a copy under " + root.u8string() + " would be too long for eSpeak-ng");
+    const auto failed = [&](const std::string &why) {
+        return refuse(", and copying the data to " + root.u8string() + " failed: " + why);
+    };
+    const auto unsafe = [&](const fs::path &folder, const std::string &why) {
+        return refuse(", and " + folder.u8string() + " is not safe to copy it to: " + why);
+    };
+    const auto present = [](const fs::path &f) {
+        std::error_code ec;
+        return fs::exists(fs::symlink_status(f, ec));   // a link counts as there, whatever it points at
+    };
+
+    // The user's folder: the first of Sokuji-<user>, Sokuji-<user>-2 ... -9 that is this user's alone, made so when missing.
+    // One that is not is left alone: another account may have made it to plant data there. The one used is held from its
+    // check on (pin), so no one can rename it away and put another in its place, whatever %ProgramData%'s DACL allows.
+    fs::path mine;
+    std::string first_why;
+    for (int k = 1; k <= 9 && mine.empty(); ++k) {
+        const fs::path candidate = root / ("Sokuji-" + p.user + (k == 1 ? "" : "-" + std::to_string(k)));
+        std::error_code made;
+        if (!present(candidate) && !p.make_private(candidate, p.user, made) && made) return failed(reason(made));
+        const std::string why = p.pin(candidate, p.user);
+        if (why.empty()) mine = candidate;
+        else if (first_why.empty()) first_why = candidate.u8string() + ": " + why;
+    }
+    if (mine.empty())
+        return refuse(", and no folder Sokuji-" + p.user + " under " + root.u8string() + " is this user's alone (" + first_why + ")");
+
+    const fs::path dir = mine / ("espeak-" + stamp);
+    const fs::path target = dir / "espeak-ng-data";
+    if (!opens(p, target)) return refuse("");
+    const auto unreadable = [&] {
+        return refuse(", and " + target.u8string() + " cannot be read to compare it with " + data.u8string());
+    };
+    // The copy in place: Missing, Whole (trusted folders, the library's bytes), Damaged (trusted, other bytes: replaced),
+    // Unreadable (trusted, but a file stays unreadable: refused, never deleted, as another process may be using it) or
+    // Unsafe (a folder below that is not this user's: refused, never deleted through).
+    enum class State { Missing, Whole, Damaged, Unreadable, Unsafe };
+    fs::path unsafe_at;
+    std::string unsafe_why;
+    const auto state = [&] {
+        if (!present(dir)) return State::Missing;
+        for (const fs::path &f : {dir, target}) {
+            if (!present(f)) return State::Damaged;
+            if (std::string why = p.distrust(f, p.user, false); !why.empty()) {
+                unsafe_at = f;
+                unsafe_why = why;
+                return State::Unsafe;
+            }
+        }
+        switch (compare_patiently(data, target)) {
+        case Match::Same: return State::Whole;
+        case Match::Differ: return State::Damaged;
+        case Match::Unreadable: break;
+        }
+        return State::Unreadable;
+    };
+    EspeakReach r;
+    r.folder = target;
+    r.way = EspeakWay::Copy;
+    switch (state()) {
+    case State::Whole: return r;
+    case State::Unsafe: return unsafe(unsafe_at, unsafe_why);
+    case State::Unreadable: return unreadable();
+    case State::Missing:
+    case State::Damaged: break;
+    }
+
+    std::error_code ec;
+    const fs::path tmp = mine / ("espeak-" + stamp + ".tmp-" + unique_suffix());
+    fs::remove_all(tmp, ec);   // a folder of this very name is a crashed run's leftover: no running process has this id
+    fs::create_directory(tmp, ec);
+    if (!ec) fs::copy(data, tmp / "espeak-ng-data", fs::copy_options::recursive, ec);
+    if (ec || compare_patiently(data, tmp / "espeak-ng-data") != Match::Same) {
+        remove_folder(tmp);
+        return failed(ec ? reason(ec) : "the copy in " + tmp.u8string() + " does not match the data");
+    }
+    // A virus scanner can still hold a file of the fresh copy, which makes Windows refuse the rename for a moment: retried.
+    for (int attempt = 0; attempt < 40; ++attempt) {
+        if (rename_folder(tmp, dir)) {
+            for (const fs::path &f : {dir, target})
+                if (std::string why = p.distrust(f, p.user, false); !why.empty()) return unsafe(f, why);
+            return r;
+        }
+        switch (state()) {   // another load's copy may be in place
+        case State::Whole: remove_folder(tmp); return r;
+        case State::Unsafe: remove_folder(tmp); return unsafe(unsafe_at, unsafe_why);
+        case State::Unreadable: remove_folder(tmp); return unreadable();
+        case State::Damaged: {
+            std::error_code ignored;
+            fs::remove_all(dir, ignored);   // replaced on the next attempt
+            break;
+        }
+        case State::Missing: break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    remove_folder(tmp);
+    return failed("cannot rename " + tmp.u8string() + " to " + dir.u8string());
+}
+}  // namespace
+
+EspeakPlatform this_platform() {
+    EspeakPlatform p;
+#if defined(_WIN32)
+    p.path_home = espeak_path_home(MAX_PATH);   // eSpeak-ng's narrow file calls stop there, unless long paths are on
+#elif defined(PATH_MAX)
+    p.path_home = espeak_path_home(PATH_MAX);
+#else
+    p.path_home = kEspeakPathHome;
+#endif
+#if defined(_WIN32)
+    p.opens = utf8_parent_reads_back;
+    p.short_name = short_name;
+    p.user = current_user_sid();
+    p.distrust = windows_distrust;
+    p.make_private = windows_make_private;
+    p.pin = windows_pin;
+    if (!p.user.empty()) p.copy_root = program_data();
+    // The CRT's own environment, which audio.cpp's getenv reads (the same module and CRT).
+    p.set_variable = [](const std::string &utf8) { return _putenv_s("AUDIOCPP_ESPEAK_DATA", utf8.c_str()) == 0; };
+#else
+    p.opens = [](const std::filesystem::path &) { return true; };   // the stat takes the UTF-8 bytes as they are
+    p.short_name = [](const std::filesystem::path &dir) { return dir; };
+    p.set_variable = [](const std::string &utf8) { return setenv("AUDIOCPP_ESPEAK_DATA", utf8.c_str(), 1) == 0; };
+#endif
+    return p;
+}
+
+std::string acl_distrust(const std::string &owner, const std::vector<AccessEntry> *dacl, const std::string &user, bool own) {
+    // A SID Windows could not name is no one's, not even when the user's could not be named either.
+    if (owner.empty() || (own ? owner != user : !trusted_sid(owner, user)))
+        return "it is owned by " + (owner.empty() ? std::string("an unknown account") : owner) + ", not by " +
+               (own ? "this user" : "this user, SYSTEM, Administrators or TrustedInstaller");
+    if (!dacl) return "it has no DACL, so everyone may do anything with it";
+    // Anyone else allowed any of these could change what eSpeak-ng reads: it parses every file in voices/ and lang/
+    // (voices.c:1188-1215), so adding one is as bad as swapping one. The same for the user's folder and every folder below.
+    const uint32_t risky = kWriteData | kAppendData | kWriteEa | kWriteAttributes | kDeleteChild | kDelete | kWriteDac |
+                           kWriteOwner | kGenericWrite | kGenericAll;
+    for (const AccessEntry &e : *dacl) {
+        if (e.type == kDeniedAce) continue;   // it only takes rights away
+        if (e.type != kAllowedAce) return "its DACL has an entry of a kind this check does not read";
+        // An inherit-only entry counts too: it is not this folder's own, but everything later made in it gets it.
+        if ((e.mask & risky) && (e.sid.empty() || !trusted_sid(e.sid, user)))
+            return (e.sid.empty() ? std::string("an unknown account") : e.sid) + " may change what is in it, or its permissions";
+    }
+    return "";
+}
+
+EspeakPlatform this_process() {
+    // Made once and never destroyed: a load on another thread may still be using it while the process exits.
+    static const std::shared_ptr<EspeakMemo> *const memo = new std::shared_ptr<EspeakMemo>(std::make_shared<EspeakMemo>());
+    EspeakPlatform p = this_platform();
+    p.memo = *memo;
+    return p;
+}
+
+const std::size_t kEspeakPathHome = SK_ESPEAK_PATH_HOME;
+std::size_t espeak_path_home(std::size_t path_max) {
+    return path_max > kEspeakFileRoom ? std::min(kEspeakPathHome, path_max - kEspeakFileRoom) : 1;   // 1: nothing fits
+}
+bool espeak_path_fits(const std::filesystem::path &data, std::size_t path_home) {
+    if (path_home == 0) return true;
+    const std::size_t bytes = espeak_path_bytes(data);
+    return bytes != 0 && bytes < path_home;   // snprintf keeps path_home - 1 bytes and the NUL
+}
+
+std::string espeak_data_stamp(const std::filesystem::path &data) { return content_stamp(data); }
+
+const char *describe(EspeakWay way) {
+    switch (way) {
+    case EspeakWay::UserSetting: return "the user's AUDIOCPP_ESPEAK_DATA";
+    case EspeakWay::BesideLibrary: return "beside the library";
+    case EspeakWay::ShortName: return "the library folder's 8.3 short name";
+    case EspeakWay::Copy: return "a copy, as the library folder has no spelling eSpeak-ng opens";
+    }
+    return "";
+}
+
+std::string espeak_note(std::string_view family, const EspeakReach &r) {
+    if (!r.error.empty() || r.remembered || (r.way != EspeakWay::ShortName && r.way != EspeakWay::Copy)) return "";
+    return std::string(family) + " reads its eSpeak-ng data as " + r.folder.u8string() + " (" + describe(r.way) +
+           "): eSpeak-ng opens folders in this system's code page";
+}
+
+namespace {
+// reach_espeak_data's lookup itself, asking the platform's hooks.
+EspeakReach find_espeak_data(std::string_view family, const fs::path &lib_dir, const EspeakPlatform &p) {
+    EspeakReach r;
+    const fs::path data = lib_dir / "espeak-ng-data";
+    std::error_code ec;
+    if (!fs::is_regular_file(data / "phontab", ec)) {
+        r.error = std::string(family) + " needs eSpeak-ng data: " + (data / "phontab").u8string() + " is missing";
+        return r;
+    }
+    if (opens(p, data)) {
+        r.folder = data;
+        return r;
+    }
+    // Only lib_dir is shortened: audio.cpp refuses a data folder not named espeak-ng-data.
+    const fs::path shortened = p.short_name(lib_dir) / "espeak-ng-data";
+    if (shortened != data && fs::is_regular_file(shortened / "phontab", ec) && opens(p, shortened)) {
+        r.folder = shortened;
+        r.way = EspeakWay::ShortName;
+        return r;
+    }
+    if (!p.copy_root.empty()) return copy_espeak_data(family, lib_dir, data, p);
+    r.error = unreachable(family, lib_dir, data, p.path_home);
+    return r;
+}
+}  // namespace
+
+EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir, const EspeakPlatform &p) {
+    if (!p.memo) return find_espeak_data(family, lib_dir, p);
+    // Held through the lookup: a load racing this one waits for its folder instead of copying and checking the data again.
+    std::lock_guard<std::mutex> lock(p.memo->mutex);
+    if (const auto it = p.memo->found.find(lib_dir); it != p.memo->found.end()) {
+        EspeakReach r = it->second;
+        r.remembered = true;
+        return r;
+    }
+    EspeakReach r = find_espeak_data(family, lib_dir, p);
+    if (r.error.empty()) p.memo->found.emplace(lib_dir, r);   // never a refusal: the next load looks again
+    return r;
+}
+
+EspeakReach ensure_espeak_data(const std::filesystem::path &lib_dir, const EspeakPlatform &platform) {
+    EspeakReach r;
+    const char *set = std::getenv("AUDIOCPP_ESPEAK_DATA");
+    if (set && *set) {   // the user's own choice stands
+        r.way = EspeakWay::UserSetting;
+        return r;
+    }
+    r = reach_espeak_data("kokoro_tts", lib_dir, platform);
+    if (!r.error.empty()) return r;
+    // audio.cpp reads it back with u8path(getenv(...)) (g2p_multilingual.cpp:88-93), so it gets the UTF-8 spelling;
+    // path::string() would be the ANSI code page on Windows.
+    const std::string value = r.folder.u8string();
+    // Unset, Kokoro would fall back to audio.cpp's own lookup, which this was all to avoid: refused instead.
+    if (!platform.set_variable || !platform.set_variable(value)) {
+        EspeakReach no;
+        no.error = "kokoro_tts cannot hand audio.cpp its eSpeak-ng data " + value + ": setting AUDIOCPP_ESPEAK_DATA failed";
+        return no;
+    }
+    return r;
+}
+
+SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const EspeakPlatform *espeak) {
+    if (is(f, "miotts")) return miotts_plan(in.model_file);
+    SessionPlan s;
+    if (is_sanotts(f)) {
+        const std::string own = lower(in.language);
+        if (std::none_of(std::begin(kSanoLanguages), std::end(kSanoLanguages), [&](const char *l) { return own == l; })) {
+            s.error = std::string(f.name) + " needs its voice's language in sk_tts_options.language";
+            return s;
+        }
+    }
+    if (takes_espeak_option(f)) {
+        // The folder Kokoro gets, found the same way (as it is, lib_dir's 8.3 short name, or this user's private copy), so
+        // the one eSpeak-ng runtime audio.cpp keeps is not re-opened between them; a refusal refuses this load the same way.
+        EspeakPlatform machine;
+        if (!espeak) {
+            machine = this_process();
+            espeak = &machine;
+        }
+        const EspeakReach r = reach_espeak_data(f.name, in.lib_dir, *espeak);
+        if (!r.error.empty()) {
+            s.error = r.error;
+            return s;
+        }
+        // Every folder reach_espeak_data chooses has a parent whose UTF-8 spelling reads back in the code page (in practice
+        // ASCII, or a UTF-8 code page), so the family's narrow path() reads the folder's UTF-8 spelling back as that folder.
+        // That reader is the one that would otherwise open another folder, so it is checked all the same.
+        const std::string value = r.folder.u8string();
+        if (!reads_back_as(value, r.folder)) {
+            s.error = unreachable(f.name, in.lib_dir, r.folder, espeak->path_home);   // it fits: the code page's wording
+            return s;
+        }
+        s.options[std::string(f.engine_family) + ".espeak_data_path"] = value;
+        s.note = espeak_note(f.name, r);
+    }
+    if (is(f, "sopro_tts")) s.options["sopro_tts.voice_cache_slots"] = "1";
+    return s;
 }
 
 std::string prepare_text(const FamilyInfo &f, std::string_view text) {
@@ -419,6 +1180,21 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
             p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(TABLE(kKitten));
             return p;
         }
+    } else if (english_only(f)) {
+        if (base_language(code) != "en") { p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks en"; return p; }
+        p.text_language = "en";
+    } else if (is(f, "sopro_tts")) {
+        const char *v = lookup(TABLE(kSopro), base_language(code));
+        if (!v) { p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(TABLE(kSopro)); return p; }
+        p.text_language = v;
+    } else if (is_sanotts(f)) {
+        // A voice speaks the one language it was loaded as and throws for any other spelling, "pt-BR" included (A§4.3).
+        const std::string own = lower(in.load_language);
+        if (own.empty() || base_language(code) != own) {
+            p.error = std::string(f.name) + ": this voice speaks '" + own + "' only";
+            return p;
+        }
+        p.text_language = own;
     } else if (f.engine_family == std::string_view("lfm2_audio")) {
         // Empty, "auto" or exactly the checkpoint's code; anything else throws (session.cpp:592-599; B§5.3).
         const char *own = is(f, "lfm2_audio_ja") ? "ja" : "en";
@@ -447,6 +1223,12 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
             p.options["voice_id"] = std::string(in.preset);
         } else if (is(f, "lfm2_audio_ja")) {
             // The Japanese checkpoint has one voice and throws if any is named, "default" included (tts.cpp:104-107).
+        } else if (is(f, "kitten_tts") || is(f, "tiny_voca")) {
+            p.cached_voice_id = std::string(in.preset);   // their voices are names in the model (A§1.6, B§1.6)
+        } else if (is(f, "gradium_phonon") || is(f, "pocket_tts_small") || is(f, "inflect_v2") || is(f, "piper_tts") ||
+                   is_sanotts(f) || is(f, "soprano_tts") || is(f, "sopro_tts") || is(f, "chatterbox_turbo")) {
+            // Dropped: gradium and pocket_tts_small would look for embeddings/<name>.safetensors and throw (B§2.6, §3.6);
+            // the rest have one fixed voice or take only a clip.
         } else {
             p.cached_voice_id = std::string(in.preset);
         }
@@ -472,6 +1254,14 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     // --- family quirks ---
     if (is(f, "supertonic") && in.speed != 1.0f) p.options["speaking_rate"] = std::to_string(in.speed);
     if (is(f, "kokoro_tts") && in.speed != 1.0f) p.options["speed"] = std::to_string(in.speed);
+    // batch 3: `speed` only where a family declares it, and clamped to its range (kitten_tts has none: any positive value, A§1.7;
+    // inflect_v2 A§2.7, piper_tts A§3.7 and sanotts A§4.7 0.5-2.0; tiny_voca 0.25-4.0, B§1.7). soprano, sopro, gradium, pocket_tts_small
+    // and chatterbox_turbo never get it: three are strict and would throw.
+    if (in.speed != 1.0f) {
+        if (is(f, "kitten_tts")) p.options["speed"] = std::to_string(in.speed);
+        else if (is(f, "inflect_v2") || is(f, "piper_tts") || is_sanotts(f)) p.options["speed"] = clamped(in.speed, 0.5f, 2.0f);
+        else if (is(f, "tiny_voca")) p.options["speed"] = clamped(in.speed, 0.25f, 4.0f);
+    }
     // MeanFlow is a few-step checkpoint (its card: NFE = 4); the spec's default of 10 applies to every checkpoint (A§5.1).
     if (is(f, "dots_tts_mf")) p.options["num_inference_steps"] = "4";
     // VoxCPM2's streaming path rejects its own retry default (voxcpm2/generator.cpp).
@@ -486,7 +1276,8 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     if (f.accepts_do_sample && f.sample_decode) p.options["do_sample"] = "true";
     // The fixed seed is 0, except where a family reads 0 as "pick a random seed": Chatterbox's T3 and S3Gen
     // (choose_seed, audio.cpp framework/codecs/s3gen_runtime.cpp:2377 and models/chatterbox/component_weights.cpp).
-    p.options["seed"] = (is(f, "chatterbox") || is(f, "kitten_tts2")) ? "1" : "0";   // kitten_tts2 decodes with S3Gen too
+    // kitten_tts2 decodes with S3Gen too, and so does Chatterbox Turbo (B§4.8).
+    p.options["seed"] = (is(f, "chatterbox") || is(f, "kitten_tts2") || is(f, "chatterbox_turbo")) ? "1" : "0";
     return p;
 }
 

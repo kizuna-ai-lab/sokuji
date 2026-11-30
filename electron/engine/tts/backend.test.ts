@@ -11,8 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOAD_MS, setStuckHandler, ttsMs } from '../deadline';
 import { restoreSeams, seams } from '../accel/seams';
 import { BackendLoadError, makeBackend } from '../backends';
-import { VOICE_REQUIRED_FAMILIES } from '../catalog';
+import { VOICE_REQUIRED_FAMILIES, splitArtifact, ttsModel } from '../catalog';
 import { setNativeForTests } from '../native';
+import { modelStatus } from '../models/status';
+import { planConfig } from '../planner';
 import { makeFakeNative, type FakeNative, type FakeTts, type FakeTtsOptions } from '../test/fakeNative';
 import { cacheFile, freshHfHome } from '../test/hfFixture';
 import { estimateSpeechSeconds } from '../../../src/lib/local-inference/native/speechTiming';
@@ -153,6 +155,111 @@ describe('loading', () => {
     const { b, model } = await loaded('pocket_tts');
     expect(b.isLoaded).toBe(true);
     expect(fs.readFileSync(model.path).length).toBe(15);
+  });
+});
+
+// Review on #902: a pinned card was downloaded at its commit but loaded from whatever `main` named, so two cards of one
+// repo at different commits broke each other's load while both read "ready". Each rung loads from its plan's revision.
+describe('a rung loads from its own revision', () => {
+  const SHARED = 'audio-cpp/audio.cpp-gguf';
+  const PIN = '260c7cdefe0c7508190235869deae079782dd5e4';
+  const NEWER = 'f'.repeat(40);
+  const OLDER = 'a'.repeat(40);
+  /** A card's first rung and the config its plan carries (the planner's own planConfig). */
+  const rung = (id: string) => {
+    const card = ttsModel(id)!;
+    const d = card.deployments[0];
+    return { d, file: splitArtifact(d.artifact)[1]!, config: planConfig(card, d) };
+  };
+  const loadRung = async (r: ReturnType<typeof rung>) => {
+    await backend().load(r.d.artifact, 'cpu', r.d.computeType, r.config);
+    return fake.ttsModels.at(-1)!;
+  };
+  const stagedUnder = (p: string, commit: string) => p.split(path.sep).some((seg) => seg === `${SHARED.replace('/', '--')}__${commit}`);
+
+  it('a pinned card loads from its pinned snapshot after another card moved main on (Kokoro at its pin, M5 at a newer main)', async () => {
+    const kokoro = rung('kokoro-82m');
+    const m5 = rung('m5-tts-voiceclone');
+    expect([kokoro.d.revision, m5.d.revision]).toEqual([PIN, null]);
+    const link = cacheFile(SHARED, kokoro.file, 3, { commit: PIN }).link;
+    cacheFile(SHARED, m5.file, 3, { commit: NEWER });                 // main → NEWER, whose snapshot has no Kokoro
+    expect(modelStatus('kokoro-82m')).toBe('ready');                  // its status reads the pin: it must load from there
+    const model = await loadRung(kokoro);
+    expect(fs.statSync(model.path).ino).toBe(fs.statSync(link).ino);
+    expect(stagedUnder(model.path, PIN)).toBe(true);
+  });
+
+  it("a pinned card's companion comes from the pinned snapshot too, staged beside it (MioTTS and its MioCodec)", async () => {
+    const mio = rung('miotts-1.7b');
+    const codecFile = 'MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf';
+    expect(mio.d.revision).toBe(PIN);
+    const gguf = cacheFile(SHARED, mio.file, 3, { commit: PIN }).link;
+    const codec = cacheFile(SHARED, codecFile, 4, { commit: PIN }).link;
+    cacheFile(SHARED, rung('m5-tts-voiceclone').file, 3, { commit: NEWER });
+    const model = await loadRung(mio);
+    expect(fs.statSync(model.path).ino).toBe(fs.statSync(gguf).ino);
+    const staged = path.join(path.dirname(path.dirname(model.path)), ...codecFile.split('/'));
+    expect(fs.statSync(staged).ino).toBe(fs.statSync(codec).ino);
+    expect(stagedUnder(staged, PIN)).toBe(true);
+  });
+
+  it('a pinned rung never loads another commit\'s bytes: cached only at another commit, it is not in the cache', async () => {
+    const kokoro = rung('kokoro-82m');
+    cacheFile(SHARED, kokoro.file, 3, { commit: OLDER });              // an unpinned download from before the pin
+    expect(modelStatus('kokoro-82m')).toBe('absent');
+    await expect(loadRung(kokoro)).rejects.toThrow(/not in the model cache/);
+  });
+
+  it("an unpinned card still loads after a pinned card's download pointed main at the pin (M5 at main, then Kokoro)", async () => {
+    const m5 = rung('m5-tts-voiceclone');
+    const link = cacheFile(SHARED, m5.file, 3, { commit: OLDER }).link;
+    cacheFile(SHARED, rung('kokoro-82m').file, 3, { commit: PIN });    // main → PIN, as the pinned download leaves it
+    expect(modelStatus('m5-tts-voiceclone')).toBe('ready');
+    const model = await loadRung(m5);
+    expect(fs.statSync(model.path).ino).toBe(fs.statSync(link).ino);
+    expect(stagedUnder(model.path, OLDER)).toBe(true);
+  });
+
+  it("an unpinned card resolves main's snapshot first, as before", async () => {
+    const m5 = rung('m5-tts-voiceclone');
+    cacheFile(SHARED, m5.file, 3, { commit: OLDER, blobName: 'older-m5' });
+    const link = cacheFile(SHARED, m5.file, 5, { commit: NEWER, blobName: 'newer-m5' }).link;   // main → NEWER
+    const model = await loadRung(m5);
+    expect(fs.statSync(model.path).ino).toBe(fs.statSync(link).ino);
+    expect(stagedUnder(model.path, NEWER)).toBe(true);
+  });
+
+  // Batch 3's rung shapes: files in a subfolder of the repo, pinned.
+  it("a pinned GGUF in a subfolder loads from its pin, its config.json staged beside it (sanoTTS heart-nano: gguf/heart-nano-f32.gguf + gguf/config.json)", async () => {
+    const sano = rung('sanotts-heart-nano');
+    const SANO = 'ampixa/sanoTTS';
+    expect([sano.d.revision, sano.file, sano.config.ttsExtraFiles]).toEqual([expect.stringMatching(/^[0-9a-f]{40}$/), 'gguf/heart-nano-f32.gguf', [['config.json', 489]]]);
+    const pin = sano.d.revision!;
+    const gguf = cacheFile(SANO, 'gguf/heart-nano-f32.gguf', 3, { commit: pin }).link;
+    const cfgFile = cacheFile(SANO, 'gguf/config.json', 4, { commit: pin }).link;
+    // main → NEWER, whose snapshot holds the same files as other bytes: only the pin picks the right ones
+    cacheFile(SANO, 'gguf/heart-nano-f32.gguf', 3, { commit: NEWER, blobName: 'newer-gguf' });
+    cacheFile(SANO, 'gguf/config.json', 4, { commit: NEWER, blobName: 'newer-config' });
+    expect(modelStatus('sanotts-heart-nano')).toBe('ready');
+    const model = await loadRung(sano);
+    expect(fs.statSync(model.path).ino).toBe(fs.statSync(gguf).ino);
+    expect(fs.statSync(path.join(path.dirname(model.path), 'config.json')).ino).toBe(fs.statSync(cfgFile).ino);
+    expect(model.path.split(path.sep).some((seg) => seg === `${SANO.replace('/', '--')}__${pin}`)).toBe(true);
+  });
+
+  it("a pinned rung's extra file in another subfolder loads from the pin (Pocket TTS Small: embeddings/alba.safetensors beside the GGUF's folder)", async () => {
+    const small = rung('pocket-tts-small-18m');
+    expect([small.d.revision, small.config.ttsExtraFiles]).toEqual([PIN, [['embeddings/alba.safetensors', 4163992]]]);
+    const gguf = cacheFile(SHARED, small.file, 3, { commit: PIN }).link;
+    const alba = cacheFile(SHARED, `${small.file.slice(0, small.file.lastIndexOf('/'))}/embeddings/alba.safetensors`, 4, { commit: PIN }).link;
+    // main → NEWER, whose snapshot holds the same files as other bytes: only the pin picks the right ones
+    cacheFile(SHARED, small.file, 3, { commit: NEWER, blobName: 'newer-small-gguf' });
+    cacheFile(SHARED, `${small.file.slice(0, small.file.lastIndexOf('/'))}/embeddings/alba.safetensors`, 4, { commit: NEWER, blobName: 'newer-alba' });
+    expect(modelStatus('pocket-tts-small-18m')).toBe('ready');
+    const model = await loadRung(small);
+    expect(fs.statSync(model.path).ino).toBe(fs.statSync(gguf).ino);
+    expect(fs.statSync(path.join(path.dirname(model.path), 'embeddings', 'alba.safetensors')).ino).toBe(fs.statSync(alba).ino);
+    expect(stagedUnder(model.path, PIN)).toBe(true);
   });
 });
 

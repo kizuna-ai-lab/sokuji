@@ -1,8 +1,22 @@
 add_executable(test_common test_common.cpp)
 target_link_libraries(test_common PRIVATE sokuji_native)
-# The speech families this build compiles: every one must ship exactly one op recording.
-string(REPLACE ";" "," SK_TEST_AUDIOCPP_MODELS "${AUDIOCPP_MODELS}")
-target_compile_definitions(test_common PRIVATE SK_TEST_AUDIOCPP_MODELS="${SK_TEST_AUDIOCPP_MODELS}")
+# The speech families this build ships an op recording for, exactly one each (test_common). That is AUDIOCPP_MODELS,
+# plus gradium_phonon, which audio.cpp compiles into the pocket_tts target (upstreams.cmake), minus the families that
+# abort on the recording device, so have no device graph to record (test_ops_coverage skips their cases):
+#   inflect_v2: on Vulkan (NVIDIA GB10, every text tried) its duration graph trips ggml-vulkan's
+#   GGML_ASSERT(allow_misalign || misalign_bytes == 0): a matrix-vector MUL_MAT whose src1 is a strided view
+#   172 bytes into its tensor. It speaks on the CPU.
+set(SK_TEST_UNRECORDED_TTS inflect_v2)
+set(_sk_recorded_tts ${AUDIOCPP_MODELS})
+if("pocket_tts" IN_LIST AUDIOCPP_MODELS)
+    list(APPEND _sk_recorded_tts gradium_phonon)
+endif()
+if(SK_TEST_UNRECORDED_TTS)
+    list(REMOVE_ITEM _sk_recorded_tts ${SK_TEST_UNRECORDED_TTS})
+endif()
+string(REPLACE ";" "," SK_TEST_RECORDED_TTS "${_sk_recorded_tts}")
+string(REPLACE ";" "," SK_TEST_UNRECORDED_TTS_CSV "${SK_TEST_UNRECORDED_TTS}")
+target_compile_definitions(test_common PRIVATE SK_TEST_RECORDED_TTS="${SK_TEST_RECORDED_TTS}")
 # ggml.h for ggml_blck_size()/GGML_TYPE_* (fix round 1: the op-coverage block-size check).
 target_link_libraries(test_common PRIVATE ggml)
 # The module dir is where ggml's backend .so/.dll/.dylib files were written. Second arg is
@@ -93,6 +107,7 @@ if(SOKUJI_RECORD_OPS)
     add_executable(test_ops_coverage test_ops_coverage.cpp ../src/sk_ops_format.cpp ../src/sk_tts_request.cpp)
     target_link_libraries(test_ops_coverage PRIVATE sokuji_native ggml)
     target_include_directories(test_ops_coverage PRIVATE ../src)
+    target_compile_definitions(test_ops_coverage PRIVATE SK_TEST_UNRECORDED_TTS="${SK_TEST_UNRECORDED_TTS_CSV}")
     add_test(NAME test_ops_coverage COMMAND test_ops_coverage ${CMAKE_BINARY_DIR}/lib)
     set_tests_properties(test_ops_coverage PROPERTIES ENVIRONMENT "GGML_BACKEND_PATH=${CMAKE_BINARY_DIR}/lib" SKIP_RETURN_CODE 77)
 endif()

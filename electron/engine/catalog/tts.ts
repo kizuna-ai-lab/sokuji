@@ -4,7 +4,7 @@
  */
 import { deployment, license, ttsModelCard, type Deployment, type License, type ModelBase, type TtsModel } from './types';
 import { TTS_GENERATED_ROWS } from './ttsGenerated';
-import { TTS_FAMILY_OVERRIDES, cardOverride, type GeneratedTtsRow, type TtsCardOverride } from './ttsOverrides';
+import { KYUTAI_POCKET_LICENSE, TTS_FAMILY_OVERRIDES, cardOverride, type GeneratedTtsRow, type TtsCardOverride } from './ttsOverrides';
 
 
 
@@ -66,7 +66,7 @@ export function voiceCapability(model: TtsModel): VoiceCapability {
   return out;
 }
 
-export interface LicenseWire { spdx: string; name: string; url: string; nonCommercial: boolean; requiresConsent: boolean; sourceRepo: string; attribution: string }
+export interface LicenseWire { spdx: string; name: string; url: string; nonCommercial: boolean; requiresConsent: boolean; sourceRepo: string; attribution: string; notice?: string }
 
 /** The wire (camelCase) form of a card's licence, or null when it carries no non-standard terms. */
 export function licenseDict(model: ModelBase): LicenseWire | null {
@@ -80,6 +80,7 @@ export function licenseDict(model: ModelBase): LicenseWire | null {
     requiresConsent: lic.requiresConsent,
     sourceRepo: lic.sourceRepo,
     attribution: lic.attribution,
+    ...(lic.notice !== undefined ? { notice: lic.notice } : {}),
   };
 }
 
@@ -420,6 +421,34 @@ export const TTS_TIER_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
   // neutts: no Vulkan (its head multiplies BF16 weights by an F16 input, which ggml-vulkan cannot; test_common names
   // it); Metal en 5.
   neutts: ['gpu-metal', 'cpu'],
+  // Batch 3 (plan 2026-11-30-tts-batch3.md, Task 15), at each card's default precision. Vulkan: GB10, 20 sentences a language
+  // (Soniox); Metal: Sophie's M4, 3 sentences; CPU: GB10, 3 sentences; speed: BigBlack (RTX 4070 SUPER / i7-14700F). % = error rate.
+  // kitten_tts: Vulkan en 2.0, Metal en 4.8, CPU en 1.6; RTX 4070 42x / CPU 5.0x real time.
+  kitten_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // inflect_v2: aborts in ggml-vulkan on every text (no op recording); it spoke on Metal (en 4.8), but with no recording the
+  // app cannot check another Apple GPU and an abort takes the process down; CPU runs 7.3x real time -> CPU only.
+  inflect_v2: ['cpu'],
+  // piper_tts: Vulkan en 3.5 (GB10) and 2.7 (RTX 4070, 20/20), Metal en 8.1, CPU en 1.6 (17x real time on an i7-14700F).
+  // Vulkan is kept (owner, 2026-11-30) although Mesa's lavapipe failed 11 of 20 sentences with an unsupported MUL_MAT,
+  // upstream reports non-finite durations on Mali, and no Intel or AMD GPU was tested.
+  piper_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // sanotts_nano (heart-nano, heart): Vulkan en 1.5, Metal en 4.8-6.5, CPU en 1.6.
+  sanotts_nano: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // sanotts_piperlite: all 16 voices spoke on every lane; Vulkan 2-9 % except vi 20; Metal vi 46 (n=3); ne unmeasured (no recognizer).
+  sanotts_piperlite: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // soprano_tts: Vulkan en 2.7, CPU en 1.6; Metal aborts in its causal-decoder prefill (ggml-metal op encode, signal 6, twice): no Metal.
+  soprano_tts: ['gpu-vulkan', 'cpu'],
+  // sopro_tts: Vulkan en 3.0, pt 9.3, fr 7.1, de 3.1; Metal en 3.2, pt 3.4, fr 5.8, de 2.2.
+  sopro_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // tiny_voca: Vulkan en 1.7, Metal en 4.8, CPU en 1.6.
+  tiny_voca: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // gradium_phonon: Vulkan en 2.2, Metal en 4.8, CPU en 3.2.
+  gradium_phonon: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // pocket_tts_small: Vulkan en 2.0, Metal en 4.8, CPU en 0.0.
+  pocket_tts_small: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // chatterbox_turbo: Vulkan en 2.0, Metal en 6.5, CPU en 4.8 (CPU 0.98x real time, RTX 4070 7.2x). Not GPU-only: owner card
+  // f2231f4c applied that to VibeVoice 7B alone.
+  chatterbox_turbo: ['gpu-vulkan', 'gpu-metal', 'cpu'],
 };
 
 
@@ -597,43 +626,43 @@ export const TTS_MODELS: readonly TtsModel[] = [
   // four are clone-only BY DESIGN (R9).
   ttsGgufRow(
     'pocket-tts-en',
-    'Pocket TTS (English)',
+    'Pocket TTS (English) · Kyutai',
     ['en'],
     'pocket_tts',
     'PocketTTS-GGUF/english',
     { q8_0: ['pocket-tts-english-q8_0.gguf', 127_856_704], bf16: ['pocket-tts-english-bf16.gguf', 219_096_064] },
-    { defaultQuant: 'q8_0', order: 5, loadLanguage: 'english', clones: true, streaming: true, sampleRate: 24000, namedVoices: true, extraFiles: [['embeddings/alba.safetensors', 6_194_424]] },
+    { defaultQuant: 'q8_0', order: 5, loadLanguage: 'english', clones: true, streaming: true, sampleRate: 24000, license: KYUTAI_POCKET_LICENSE, namedVoices: true, extraFiles: [['embeddings/alba.safetensors', 6_194_424]] },
   ),
   ttsGgufRow(
     'pocket-tts-de',
-    'Pocket TTS (German)',
+    'Pocket TTS (German) · Kyutai',
     ['de'],
     'pocket_tts',
     'PocketTTS-GGUF/german',
     { q8_0: ['pocket-tts-german-q8_0.gguf', 127_857_184], bf16: ['pocket-tts-german-bf16.gguf', 219_096_544] },
-    { defaultQuant: 'q8_0', order: 6, loadLanguage: 'german', clones: true, streaming: true, sampleRate: 24000 },
+    { defaultQuant: 'q8_0', order: 6, loadLanguage: 'german', clones: true, streaming: true, sampleRate: 24000, license: KYUTAI_POCKET_LICENSE },
   ),
   ttsGgufRow(
     'pocket-tts-es',
-    'Pocket TTS (Spanish)',
+    'Pocket TTS (Spanish) · Kyutai',
     ['es'],
     'pocket_tts',
     'PocketTTS-GGUF/spanish',
     { q8_0: ['pocket-tts-spanish-q8_0.gguf', 127_858_240], bf16: ['pocket-tts-spanish-bf16.gguf', 219_097_600] },
-    { defaultQuant: 'q8_0', order: 7, loadLanguage: 'spanish', clones: true, streaming: true, sampleRate: 24000 },
+    { defaultQuant: 'q8_0', order: 7, loadLanguage: 'spanish', clones: true, streaming: true, sampleRate: 24000, license: KYUTAI_POCKET_LICENSE },
   ),
   ttsGgufRow(
     'pocket-tts-it',
-    'Pocket TTS (Italian)',
+    'Pocket TTS (Italian) · Kyutai',
     ['it'],
     'pocket_tts',
     'PocketTTS-GGUF/italian',
     { q8_0: ['pocket-tts-italian-q8_0.gguf', 127_857_440], bf16: ['pocket-tts-italian-bf16.gguf', 219_096_800] },
-    { defaultQuant: 'q8_0', order: 8, loadLanguage: 'italian', clones: true, streaming: true, sampleRate: 24000 },
+    { defaultQuant: 'q8_0', order: 8, loadLanguage: 'italian', clones: true, streaming: true, sampleRate: 24000, license: KYUTAI_POCKET_LICENSE },
   ),
   ttsGgufRow(
     'pocket-tts-pt',
-    'Pocket TTS (Portuguese)',
+    'Pocket TTS (Portuguese) · Kyutai',
     ['pt'],
     'pocket_tts',
     'PocketTTS-GGUF/portuguese',
@@ -641,7 +670,7 @@ export const TTS_MODELS: readonly TtsModel[] = [
       q8_0: ['pocket-tts-portuguese-q8_0.gguf', 127_858_368],
       bf16: ['pocket-tts-portuguese-bf16.gguf', 219_097_728],
     },
-    { defaultQuant: 'q8_0', order: 9, loadLanguage: 'portuguese', clones: true, streaming: true, sampleRate: 24000 },
+    { defaultQuant: 'q8_0', order: 9, loadLanguage: 'portuguese', clones: true, streaming: true, sampleRate: 24000, license: KYUTAI_POCKET_LICENSE },
   ),
   // ---- 2026-09-03 batch ----------------------------------------------------
   // Four more audio.cpp families. They arrived CPU-ONLY (no _TTS_TIER_OVERRIDES
@@ -739,7 +768,7 @@ export const TTS_MODELS: readonly TtsModel[] = [
 export function generatedCard(row: GeneratedTtsRow, ov: TtsCardOverride | undefined = cardOverride(row.id)): TtsModel {
   if (!ov) throw new Error(`generated speech card ${row.id} has no entry in TTS_FAMILY_OVERRIDES`);
   return ttsGgufRow(row.id, ov.name, row.languages, ov.family, row.dir, row.quants, {
-    defaultQuant: row.defaultQuant, order: row.order, clones: ov.clones, streaming: ov.streaming !== false, sampleRate: ov.sampleRate,
+    defaultQuant: row.defaultQuant, order: row.order, loadLanguage: ov.loadLanguage, clones: ov.clones, streaming: ov.streaming !== false, sampleRate: ov.sampleRate,
     namedVoices: (ov.presets?.length ?? 0) > 0, transcriptRequired: ov.transcriptRequired ?? false,
     license: ov.license ?? null, repo: row.repo, revision: row.revision ?? undefined, graphFamily: row.graphFamily,
     pickDefaultQuant: true, extraFiles: row.extraFiles ?? [],

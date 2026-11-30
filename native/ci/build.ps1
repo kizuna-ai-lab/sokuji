@@ -73,6 +73,43 @@ $env:SK_TEST_SAMPLE_WAV = "$Build\_deps\transcribe-src\samples\jfk.wav"
 # dir or a device is missing says so instead of hiding in a bare "N skipped".
 & $Python -m pytest "$Root\python\tests" "$Root\tests\parity" "$Root\tests\test_make_app_archive.py" "$Root\tests\test_vendored_tree.py" -q -s -rs
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+# A user whose folders have a non-ASCII name (C:\Users\Jürgen\...): Kokoro (through its environment variable) and
+# sanoTTS heart-nano (through its espeak_data_path session option, as Kitten, Inflect and Piper do) must still reach
+# the library's eSpeak-ng data, both the same way (reach_espeak_data: the folder as it is, its 8.3 short name, or a
+# private copy). The stage is copied into such a folder (the name built with [char], so this
+# script's own encoding does not matter) and both speech rows run from there; each must pass, none skip. The model
+# cache holds heart-nano only, so the row is named sanotts_nano: the German voice's row would skip.
+if ($env:RUNNER_TEMP -and $env:SK_TEST_TTS_KOKORO_DIR) {
+    $NonAscii = Join-Path $env:RUNNER_TEMP ('sokuji-J' + [char]0x00FC + 'rgen')
+    Remove-Item -Recurse -Force $NonAscii -ErrorAction SilentlyContinue
+    Copy-Item -Recurse "$Build\stage" $NonAscii
+    $env:SOKUJI_NATIVE_DIR = $NonAscii
+    # -rsp: every skip's reason and every pass by name, so the two rows are checked by name below. --color=no: pytest's
+    # words then start their lines, whatever the runner's terminal settings.
+    $NonAsciiOut = & $Python -m pytest "$Root\python\tests\test_sokuji_native.py" -q -s -rsp --color=no -k "kokoro or sanotts_nano" 2>&1 | Out-String
+    $NonAsciiRc = $LASTEXITCODE
+    Write-Host $NonAsciiOut
+    if ($NonAsciiRc) { exit $NonAsciiRc }
+    # Only pytest's own verdicts count, never a test id or a native message that happens to contain the words: a line of the
+    # short summary that starts with SKIPPED, FAILED or ERROR, or a skipped, failed or error count on pytest's last summary
+    # line ("2 passed, 301 deselected in 41.20s"), which must be there. Both case-sensitive.
+    $NonAsciiLines = $NonAsciiOut -split '\r?\n'
+    $NonAsciiSummary = $NonAsciiLines | Where-Object { $_ -cmatch '^(\d+ [a-z]+, )*\d+ [a-z]+ in [0-9.]+s\b' } | Select-Object -Last 1
+    $NonAsciiVerdicts = @($NonAsciiLines -cmatch '^(SKIPPED|FAILED|ERROR) ')
+    if ($NonAsciiOut -notmatch 'PASSED \S*\[kokoro-bare\]' -or $NonAsciiOut -notmatch 'PASSED \S*\[sanotts_nano-bare\]' -or
+        $NonAsciiVerdicts.Count -gt 0 -or -not $NonAsciiSummary -or $NonAsciiSummary -cmatch '\b\d+ (skipped|failed|errors?)\b') {
+        Write-Error "Kokoro and sanoTTS from a non-ASCII folder ($NonAscii) did not both pass"
+        exit 1
+    }
+    # Which way the process took to that data (sk_tts_request.h, reach_espeak_data and espeak_note): the library folder's
+    # 8.3 short name or a copy under %ProgramData%\Sokuji-<SID>, named by a warning on stderr from whichever family's load
+    # found it. The folder is found once per process and every eSpeak family gets that one, so there is one warning, or
+    # none for the folder as it is.
+    $EspeakWay = [regex]::Match($NonAsciiOut, "\S+ reads its eSpeak-ng data as [^\r\n]*").Value
+    if (-not $EspeakWay) { $EspeakWay = "eSpeak-ng data beside the library, as it is" }
+    Write-Host "ci/build.ps1: kokoro_tts and sanotts_nano from $NonAscii - $EspeakWay"
+    $env:SOKUJI_NATIVE_DIR = "$Build\stage"
+}
 Remove-Item Env:PYTHONPATH, Env:SOKUJI_NATIVE_DIR, Env:SK_TEST_SAMPLE_WAV
 # The app archive: the same stage plus the Node addon and NOTICES.txt, packed as
 # sokuji-native-<sku>-v<version>.tar.zst for the app to unpack (make_app_archive.py's docstring

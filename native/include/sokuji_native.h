@@ -288,9 +288,15 @@ SK_API void      sk_translate_unload(sk_translate *);
 typedef struct sk_tts sk_tts;
 typedef struct sk_tts_options {
     const char *family;    /* required: an audio.cpp speech family, or one checkpoint of it where they behave
-                            * differently (m5_tts_voiceclone, dots_tts_mf, lfm2_audio_ja, ...); the full list
-                            * is sk_tts_request.cpp's kFamilies, and an unknown name's error lists it */
-    const char *language;  /* pocket_tts load-time language package ("english", ...); ignored elsewhere; NULL ok */
+                            * differently (m5_tts_voiceclone, dots_tts_mf, lfm2_audio_ja, ...), or one graph of
+                            * it (sanotts_nano, sanotts_piperlite); batch 3 adds kitten_tts, inflect_v2, piper_tts,
+                            * sanotts_nano, sanotts_piperlite, soprano_tts, sopro_tts, tiny_voca, gradium_phonon,
+                            * pocket_tts_small and chatterbox_turbo. The full list is sk_tts_request.cpp's
+                            * kFamilies, and an unknown name's error lists it */
+    const char *language;  /* pocket_tts load-time language package ("english", ...; NULL or "" = english);
+                            * sanotts_* the voice's language, required: en vi id cs de es fr it pt ro ru tr ne hi, any
+                            * case (sk_tts_load refuses anything else, and sk_tts_synth speaks only that language);
+                            * ignored elsewhere; NULL ok there */
     int32_t mode;          /* SK_TTS_MODE_*: 0 the family's default, 1 offline, 2 streaming (a family without
                             * streaming refuses 2); any other value is SK_ERR_INVALID_ARGUMENT. ABI 3. */
 } sk_tts_options;

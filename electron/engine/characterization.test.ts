@@ -34,14 +34,15 @@ function snake(value: unknown): unknown {
   return value;
 }
 
-// The Python planner predates pinned revisions and per-rung extra files on a deployment, and the speech load mode
-// (task #199): a deployment that has neither of the first two and a plan whose mode is the family's default (every
-// card the golden covers) are compared without those keys.
+// The Python planner predates pinned revisions and per-rung extra files on a deployment, the revision on a plan's config,
+// and the speech load mode (task #199): a deployment or plan that has none of them and a plan whose mode is the family's
+// default (every card the golden covers) are compared without those keys.
 function withoutNewDefaults(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withoutNewDefaults);
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value)
-      .filter(([k, v]) => !((k === 'revision' && v === null) || (k === 'extra_files' && Array.isArray(v) && v.length === 0) || (k === 'tts_mode' && v === 0)))
+      .filter(([k, v]) => !((k === 'revision' && v === null) || (k === 'extra_files' && Array.isArray(v) && v.length === 0)
+        || (k === 'tts_revision' && v === '') || (k === 'tts_mode' && v === 0)))
       .map(([k, v]) => [k, withoutNewDefaults(v)]));
   }
   return value;

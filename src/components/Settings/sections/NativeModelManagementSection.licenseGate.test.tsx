@@ -28,10 +28,9 @@ const mockSettings = {
 };
 
 // Minimal catalog: a non-commercial-licensed ASR card, a restricted-license one,
-// and a plain (unlicensed) one.
-// Translation/TTS groups are intentionally empty — RecommendedOthers renders
-// nothing for an empty list and the TTS group falls back to its "no model"
-// notice, so the section still renders without error.
+// a plain (unlicensed) one, and a licence-gated speech card.
+// The translation group is intentionally empty — RecommendedOthers renders
+// nothing for an empty list, so the section still renders without error.
 const mockCatalog: Record<string, NativeModelInfo> = {
   'lic-asr': {
     id: 'lic-asr',
@@ -108,6 +107,51 @@ const mockCatalog: Record<string, NativeModelInfo> = {
     repo: 'org/plain-asr-repo',
     kind: 'asr',
     sizeBytes: 400000000,
+  },
+  // A speech card whose licence has to be acknowledged (IndexTTS 2.5's shape): its download is gated like any other.
+  'lic-tts': {
+    id: 'lic-tts',
+    name: 'Licensed Speech Model',
+    languages: ['en'],
+    recommended: true,
+    tiers: [],
+    order: 0,
+    repo: 'org/lic-tts-repo/model.gguf',
+    kind: 'tts',
+    sizeBytes: 600000000,
+    clones: true,
+    license: {
+      spdx: 'LicenseRef-vendor-Speech-License',
+      name: 'Vendor Speech Model License',
+      url: 'https://example.invalid/SPEECH-LICENSE',
+      nonCommercial: false,
+      requiresConsent: true,
+      sourceRepo: 'org/lic-tts-repo',
+      attribution: 'Speech Vendor',
+    },
+  },
+  // Pocket TTS's shape: CC-BY-4.0, commercial use allowed, plus the author's prohibited-use notice the dialog must show.
+  'pocket-tts-en': {
+    id: 'pocket-tts-en',
+    name: 'Pocket TTS (English) · Kyutai',
+    languages: ['en'],
+    recommended: false,
+    tiers: [],
+    order: 5,
+    repo: 'audio-cpp/audio.cpp-gguf/PocketTTS-GGUF/english/pocket-tts-english-q8_0.gguf',
+    kind: 'tts',
+    sizeBytes: 127856704,
+    clones: true,
+    license: {
+      spdx: 'CC-BY-4.0',
+      name: 'CC BY 4.0 with Kyutai use restrictions',
+      url: 'https://huggingface.co/kyutai/pocket-tts',
+      nonCommercial: false,
+      requiresConsent: true,
+      sourceRepo: 'kyutai/pocket-tts',
+      attribution: 'Kyutai',
+      notice: 'Prohibited uses include, without limitation, voice impersonation or cloning without explicit and lawful consent. We disclaim all liability for any non-compliant use.',
+    },
   },
 };
 
@@ -286,6 +330,20 @@ describe('NativeModelManagementSection — non-commercial license consent gate',
     expect(acceptButtonQuery()).toBeInTheDocument();
   });
 
+  // Found in the real app on #902: speech cards were built without their licence, so this gate never fired for one.
+  it('a licence-gated speech card opens the consent modal before any download', () => {
+    render(<NativeModelManagementSection settings={mockSettings} update={mockUpdate} pair={{ source: mockSettings.sourceLanguage, target: mockSettings.targetLanguage }} />);
+    const card = screen.getByTestId('model-card-lic-tts');
+
+    fireEvent.click(within(card).getByRole('button', { name: /download/i }));
+
+    expect(mockDownload).not.toHaveBeenCalled();
+    expect(screen.getByText(/Vendor Speech Model License/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /accept the license/i }));
+    expect(mockDownload).toHaveBeenCalledTimes(1);
+    expect(mockDownload).toHaveBeenCalledWith('lic-tts', undefined);
+  });
+
   it('a card with no license downloads immediately — the modal never shows', () => {
     render(<NativeModelManagementSection settings={mockSettings} update={mockUpdate} pair={{ source: mockSettings.sourceLanguage, target: mockSettings.targetLanguage }} />);
     const card = screen.getByTestId('model-card-plain-asr');
@@ -295,5 +353,24 @@ describe('NativeModelManagementSection — non-commercial license consent gate',
     expect(mockDownload).toHaveBeenCalledTimes(1);
     expect(mockDownload).toHaveBeenCalledWith('plain-asr', undefined);
     expect(acceptButtonQuery()).not.toBeInTheDocument();
+  });
+
+  it('a Pocket card shows the author\'s prohibited-use notice in the dialog before any download', () => {
+    render(<NativeModelManagementSection settings={mockSettings} update={mockUpdate} pair={{ source: mockSettings.sourceLanguage, target: mockSettings.targetLanguage }} />);
+    const card = screen.getByTestId('model-card-pocket-tts-en');
+
+    fireEvent.click(within(card).getByRole('button', { name: /download/i }));
+
+    expect(mockDownload).not.toHaveBeenCalled();
+    expect(screen.getByText(/voice impersonation or cloning without explicit and lawful consent/)).toBeInTheDocument();
+    expect(screen.getByText(/We disclaim all liability/).closest('blockquote')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /accept the license/i }));
+    expect(mockDownload).toHaveBeenCalledWith('pocket-tts-en', undefined);
+  });
+
+  it('a licence with no notice renders no quoted block', () => {
+    render(<NativeModelManagementSection settings={mockSettings} update={mockUpdate} pair={{ source: mockSettings.sourceLanguage, target: mockSettings.targetLanguage }} />);
+    fireEvent.click(within(screen.getByTestId('model-card-lic-tts')).getByRole('button', { name: /download/i }));
+    expect(document.querySelector('blockquote')).toBeNull();
   });
 });

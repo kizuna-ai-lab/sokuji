@@ -33,6 +33,7 @@ struct sk_tts {
     std::string family;
     const sk::tts::FamilyInfo *info = nullptr;   // the family's row in sk_tts_request.cpp; static storage
     bool streaming_mode = false;                 // the session's mode: opts.mode, or the family's default (ABI 3)
+    std::string load_language;   // sk_tts_options.language, lowercased: sanoTTS's voice language, which plan_request checks
     std::vector<std::string> preset_names;   // cached at load; see report §3
 
     // Voice state applied to every subsequent sk_tts_synth call (contract: "stored on the
@@ -114,6 +115,7 @@ sk::tts::RequestPlan plan_for(const sk_tts *t, const char *text, const char *lan
     in.ref_text = t->clone_ref_text;
     in.has_preset = t->has_preset;
     in.preset = t->preset_name;
+    in.load_language = t->load_language;
     in.speed = speed;
     in.streaming_session = t->streaming_mode;
     return sk::tts::plan_request(*t->info, in);
@@ -247,21 +249,36 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
         }
     }   // registry/model construction can take seconds; never hold the library lock for it
 
-    // Companions the family needs beside the GGUF (miotts's MioCodec) and Kokoro's eSpeak data beside this library:
-    // refused as the caller's error before any weights load (sk_tts_request.h). A path the platform cannot spell
-    // throws from std::filesystem: that is the caller's error too, never an exception out of this C function.
+    // What the family needs at load (sk_tts_request.h): miotts's MioCodec beside the GGUF; the eSpeak data beside this
+    // library (found once per process for all of them, this_process()), Kokoro's through its environment variable, the four
+    // other eSpeak families' as a session option; sanoTTS's voice language; Sopro's voice cache. Anything missing is refused
+    // as the caller's error before any weights load. A path the platform cannot spell throws from std::filesystem: the
+    // caller's error too, never an exception out of this C function.
+    std::string load_language = opts->language ? opts->language : "";
+    std::transform(load_language.begin(), load_language.end(), load_language.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     sk::tts::SessionPlan session_plan;
     try {
         if (sk::tts::needs_espeak(*info)) {
-            const std::string missing = sk::tts::ensure_espeak_data(sk::own_directory_path());
-            if (!missing.empty()) { sk::set_error("sk_tts_load: " + missing); return SK_ERR_INVALID_ARGUMENT; }
+            const sk::tts::EspeakReach espeak = sk::tts::ensure_espeak_data(sk::own_directory_path());
+            if (!espeak.error.empty()) { sk::set_error("sk_tts_load: " + espeak.error); return SK_ERR_INVALID_ARGUMENT; }
+            // Windows only, once per process (the folder is found once for every eSpeak family, and the variable is set
+            // from then on): the data is read from somewhere other than beside the library, perhaps a copy in
+            // %ProgramData%. A warning, so it reaches stderr with no log sink.
+            if (const std::string note = sk::tts::espeak_note("kokoro_tts", espeak); !note.empty())
+                sk::log_line(2, ("sk_tts_load: " + note).c_str());
         }
-        session_plan = sk::tts::plan_session(*info, std::filesystem::u8path(model_path));
+        const sk::tts::SessionInputs session_in{std::filesystem::u8path(model_path), sk::own_directory_path(),
+                                                opts->language ? opts->language : ""};
+        session_plan = sk::tts::plan_session(*info, session_in);
     } catch (const std::exception &ex) {
         sk::set_error(std::string("sk_tts_load: ") + ex.what());
         return SK_ERR_INVALID_ARGUMENT;
     }
     if (!session_plan.error.empty()) { sk::set_error("sk_tts_load: " + session_plan.error); return SK_ERR_INVALID_ARGUMENT; }
+    // Windows only, on the load that found the folder (once per process, whichever eSpeak family it was): the eSpeak
+    // families' data is read as Kokoro's is, from somewhere other than beside the library (sk_tts_request.h, espeak_note).
+    if (!session_plan.note.empty()) sk::log_line(2, ("sk_tts_load: " + session_plan.note).c_str());
 
     auto *h = new sk_tts();
     try {
@@ -337,6 +354,7 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
         h->family = info->name;
         h->info   = info;
         h->streaming_mode = mode.streaming;
+        h->load_language = std::move(load_language);
     } catch (const std::exception &ex) {
         const sk_status rc = fail("sk_tts_load", ex.what());
         delete h;

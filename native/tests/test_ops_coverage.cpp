@@ -65,6 +65,13 @@ static const Case CASES[] = {
     {"tts", "lfm2_audio_en", "SK_TEST_TTS_LFM2_GGUF"},    {"tts", "lfm2_audio_ja", "SK_TEST_TTS_LFM2_JP_GGUF"},
     {"tts", "glm_tts", "SK_TEST_TTS_GLM_DIR"},            {"tts", "kitten_tts2", "SK_TEST_TTS_KITTEN_DIR"},
     {"tts", "neutts", "SK_TEST_TTS_NEUTTS_DIR"},
+    // batch 3: sanoTTS's two graphs ship as one tts-sanotts.ops (heart-nano and the German piperlite voice).
+    {"tts", "kitten_tts", "SK_TEST_TTS_KITTEN08_DIR"},    {"tts", "inflect_v2", "SK_TEST_TTS_INFLECT_DIR"},
+    {"tts", "piper_tts", "SK_TEST_TTS_PIPER_DIR"},        {"tts", "sanotts_nano", "SK_TEST_TTS_SANOTTS_NANO_DIR"},
+    {"tts", "sanotts_piperlite", "SK_TEST_TTS_SANOTTS_DE_DIR"}, {"tts", "soprano_tts", "SK_TEST_TTS_SOPRANO_DIR"},
+    {"tts", "sopro_tts", "SK_TEST_TTS_SOPRO_DIR"},        {"tts", "tiny_voca", "SK_TEST_TTS_TINYVOCA_DIR"},
+    {"tts", "gradium_phonon", "SK_TEST_TTS_GRADIUM_DIR"}, {"tts", "pocket_tts_small", "SK_TEST_TTS_POCKET_SMALL_DIR"},
+    {"tts", "chatterbox_turbo", "SK_TEST_TTS_CHATTERBOX_TURBO_DIR"},
     {"asr", "whisper", "SK_TEST_ASR_GGUF"},               {"asr", "moonshine_streaming", "SK_TEST_ASR_STREAM_GGUF"},
     {"translate", "qwen3", "SK_TEST_TRANSLATE_GGUF"},
 };
@@ -115,10 +122,18 @@ int main(int argc, char **argv) {
         const sk::tts::FamilyInfo *fi = std::string(c.stage) == "tts" ? sk::tts::find_family(c.family) : nullptr;
         return fi ? fi->engine_family : std::string(c.family);
     };
+    /* A speech family that aborts on the recording device has no device graph to record and ships none; re-recording it
+     * would abort this whole test (tests/CMakeLists.txt lists them, with why). */
+    std::set<std::string> unrecorded;
+    { std::istringstream ms(SK_TEST_UNRECORDED_TTS); for (std::string f; std::getline(ms, f, ',');) if (!f.empty()) unrecorded.insert(f); }
     std::set<std::string> done;
     for (const Case &first : CASES) {
         const std::string key = key_of(first);
         if (!done.insert(std::string(first.stage) + "/" + key).second) continue;
+        if (std::string(first.stage) == "tts" && unrecorded.count(key)) {
+            std::printf("SKIPPED: tts/%s aborts on the recording device and ships no recording (tests/CMakeLists.txt)\n", key.c_str());
+            continue;
+        }
         std::vector<const Case *> members, present_members;
         for (const Case &c : CASES) if (std::string(c.stage) == first.stage && key_of(c) == key) members.push_back(&c);
         for (const Case *c : members) {

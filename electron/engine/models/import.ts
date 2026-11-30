@@ -78,12 +78,13 @@ async function copyHashing(from: string, to: string, onBytes: (n: number) => voi
 }
 
 /**
- * The commit one import files a repo's files under — one for all of them, as `main` names one snapshot: the catalog's
- * pin where it lists one of them; else the commit `main` already names, so files already cached there keep resolving;
- * else one made from the files' bytes.
+ * The commit one import files a repo's files under — one for all of them, as `main` names one snapshot: the card's pin
+ * (a pinned speech card's revision, where its status and load look) or the published catalog's, where either names
+ * one; else the commit `main` already names, so files already cached there keep resolving; else one made from the
+ * files' bytes.
  */
-function commitFor(repo: string, files: ReadonlyArray<{ file: string; sha: string; known?: KnownFile }>): string {
-  const pinned = files.find((f) => f.known)?.known?.revision;
+function commitFor(repo: string, files: ReadonlyArray<{ file: string; sha: string; revision?: string; known?: KnownFile }>): string {
+  const pinned = files.find((f) => f.revision)?.revision ?? files.find((f) => f.known)?.known?.revision;
   if (pinned) return pinned;
   const current = resolveRevision(repo);
   if (current) return current;
@@ -136,7 +137,7 @@ export async function importModel(modelId: string, paths: readonly string[], sen
   const specs = downloadSpecs(modelId, opts.repo);
   if (!specs.files || specs.files.length === 0) throw new ImportError(`${modelId} cannot be imported: it is not a single published file`, 'import_not_importable', { model: modelId });
   const byName = new Map(paths.map((p) => [path.basename(p), p]));
-  const wanted = specs.files.map(([repo, file]) => ({ repo, file, name: path.posix.basename(file), from: byName.get(path.posix.basename(file)) }));
+  const wanted = specs.files.map(([repo, file, revision]) => ({ repo, file, revision, name: path.posix.basename(file), from: byName.get(path.posix.basename(file)) }));
   const missing = wanted.filter((w) => w.from === undefined).map((w) => w.name);
   if (missing.length > 0) throw new ImportError(`missing: ${missing.join(', ')}`, 'import_missing', { names: missing.join(', ') });
 
@@ -166,7 +167,7 @@ export async function importModel(modelId: string, paths: readonly string[], sen
     outcome = await withRepoLocks(wanted.map((w) => w.repo), async (): Promise<'ready' | 'cancelled'> => {
       // Each file is copied into the repo's blobs under a name of its own while it is hashed, checked, then given its
       // hash's name; the snapshot links and `main` follow once every file is in, one commit per repo.
-      const placed: Array<{ repo: string; file: string; sha: string; known?: KnownFile }> = [];
+      const placed: Array<{ repo: string; file: string; sha: string; revision?: string; known?: KnownFile }> = [];
       // What this import put in place, taken back if it fails or is cancelled: only that — a repo may be shared (every
       // speech card's is), and another card's download may be fetching into it meanwhile (it waits only to finish).
       const renamed: string[] = [];
@@ -208,7 +209,7 @@ export async function importModel(modelId: string, paths: readonly string[], sen
           } finally {
             try { fs.rmSync(incomplete, { force: true }); } catch { /* the error that stopped it is the one to tell */ }
           }
-          placed.push({ repo: w.repo, file: w.file, sha, known });
+          placed.push({ repo: w.repo, file: w.file, sha, revision: w.revision, known });
         }
         // Cancelled once every file is in place but before any is published: taken back like any other cancel.
         if (signal?.aborted) throw new ImportError('cancelled', 'import_cancelled');

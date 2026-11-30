@@ -51,6 +51,9 @@ endif()
 
 include(cmake/ggml_options.cmake)
 include(cmake/upstreams.cmake)
+# The size of the static eSpeak-ng's data path buffer (cmake/upstreams.cmake), for sk_tts_request.cpp in every target that
+# compiles it (the library, its tests, the op recorder). The upstreams above are already added, so they do not get it.
+add_compile_definitions(SK_ESPEAK_PATH_HOME=${SOKUJI_ESPEAK_PATH_HOME})
 
 configure_file(src/version.h.in ${CMAKE_BINARY_DIR}/generated/version.h @ONLY)
 

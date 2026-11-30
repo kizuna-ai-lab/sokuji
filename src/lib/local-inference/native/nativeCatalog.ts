@@ -3,7 +3,8 @@
  * turn settings into concrete model ids. Centralized so settings UI + session
  * config share one source of truth.
  */
-import { rankTtsCards } from './ttsBenchmarks';
+import { catalogModelFor } from './asrBenchmarks';
+import { rankTtsCards, ttsMeasuredQuant } from './ttsBenchmarks';
 import type { NativeModelInfo, NativeModelLicense, NativeVoiceInfo } from './nativeProtocol';
 import type { ResolutionNote, Selections } from '../selection/types';
 
@@ -340,6 +341,23 @@ export function formatRtf(rtf: number): string {
 }
 
 /**
+ * The quant a multi-variant card offers when nothing is pinned: the one its Download button fetches, and so the one
+ * its status must be asked about until another is on disk. A recognition card offers the quant its published accuracy
+ * was measured on (Handy's), a speech card the smallest graded no worse than its 16-bit one (ttsBenchmarks); any
+ * other card, or one without a measurement among its variants, the engine's machine-aware pick. The Settings cards
+ * and the store's status checks both read it: when the store asked about the engine's pick instead, the readiness
+ * check that follows a download answered 'absent' for the quant just downloaded (Pocket TTS: q8_0 offered, bf16
+ * picked on a GPU with room) and the card went back to Download until the app was restarted.
+ */
+export function offeredVariant(info: NativeModelInfo): string {
+  const vs = info.variants ?? [];
+  // `repo` is wire data: a row without one has no catalog model to look up.
+  const measured = info.kind === 'asr' ? (typeof info.repo === 'string' ? catalogModelFor(info)?.quant.toLowerCase() : undefined)
+    : info.kind === 'tts' ? ttsMeasuredQuant(info) : undefined;
+  return (measured && vs.some((v) => v.id === measured) ? measured : undefined) ?? vs.find((v) => v.recommended)?.id ?? vs[0]?.id ?? '';
+}
+
+/**
  * The per-model status repo overrides: each card's CHOSEN variant repo —
  * pinned, else a rung that is actually downloaded, else recommended. Cards
  * without variant data are omitted → the sidecar checks their default repo.
@@ -543,6 +561,8 @@ export function nativeTtsCards(tgt: string, catalog: Record<string, NativeModelI
     selectId: m.id, downloadId: m.id, name: m.name, languages: m.languages,
     recommended: i === 0, sortOrder: m.order,
     streaming: m.streaming, clones: m.clones,
+    // Its licence, as infoToCard passes it for the other kinds: the consent dialog gates the download on it.
+    license: m.license,
   }));
 }
 

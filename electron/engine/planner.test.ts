@@ -65,7 +65,7 @@ const card = (id: string): ModelBase => must(asrModel(id) ?? translateModel(id) 
 const est = (d: Deployment) => d.estBytes;
 const ready = () => true;
 const NONE_DOWNLOADED = new Set<string>();
-const INERT: PlanConfig = { disableThinking: false, appendNoThink: false, promptFamily: '', ttsFamily: '', ttsLanguage: '', ttsExtraFiles: [], ttsMode: 0 };
+const INERT: PlanConfig = { disableThinking: false, appendNoThink: false, promptFamily: '', ttsFamily: '', ttsLanguage: '', ttsExtraFiles: [], ttsMode: 0, ttsRevision: '' };
 const plan = (backend: string, tier: string, device: string, computeType: string, artifact: string, rank: number): Plan => ({ backend, tier, device, computeType, artifact, rank, config: INERT });
 const config = (over: Partial<PlanConfig>): PlanConfig => ({ ...INERT, ...over });
 
@@ -554,6 +554,19 @@ describe('resolveTts', () => {
     expect(resolveTts('moss-tts-nano', 'cpu', ttsOpts(CUDA_12GB))[0].tier).toBe('cpu');
   });
 
+  // inflect_v2 aborts inside ggml-vulkan on every text (batch-3 Task 6), so its card is CPU-only and must stay off a GPU.
+  it('a card whose tiers are only cpu (inflect-micro-v2) is never planned onto a GPU, even when one is available', () => {
+    const card = must(ttsModel('inflect-micro-v2'));
+    expect([...new Set(card.deployments.map((d) => d.tier))]).toEqual(['cpu']);
+    for (const m of [CUDA_24GB, CUDA_12GB, APPLE_SILICON, knownGpuMachine()]) {
+      for (const override of ['auto', 'gpu', 'cpu']) {
+        const plans = resolveTts('inflect-micro-v2', override, ttsOpts(m));
+        expect(plans.length, `${m.fingerprint} ${override}`).toBeGreaterThan(0);
+        expect(plans.map((p) => [p.tier, p.device]), `${m.fingerprint} ${override}`).toEqual(plans.map(() => ['cpu', 'cpu']));
+      }
+    }
+  });
+
   it("pocket TTS's load language threads through", () => {
     const plans = resolveTts('pocket-tts-en', 'auto', ttsOpts(CPU_ONLY));
     expect(plans.every((p) => p.config.ttsFamily === 'pocket_tts' && p.config.ttsLanguage === 'english')).toBe(true);
@@ -627,6 +640,17 @@ describe('planConfig', () => {
 
   it('the extra files are an empty list for a card without one', () => {
     expect(planConfig(must(ttsModel('moss-tts-nano'))).ttsExtraFiles).toEqual([]);
+  });
+
+  // Review on #902: the speech backend loads a pinned card's files from its commit, so every plan carries it.
+  it("every plan of a pinned speech card carries the pin; an unpinned card's, and every other stage's, none", () => {
+    const pin = '260c7cdefe0c7508190235869deae079782dd5e4';
+    const kokoro = resolveTts('kokoro-82m', 'auto', ttsOpts(CUDA_12GB));
+    expect(kokoro.length).toBeGreaterThan(0);
+    expect(kokoro.map((p) => p.config.ttsRevision)).toEqual(kokoro.map(() => pin));
+    const m5 = resolveTts('m5-tts-voiceclone', 'auto', ttsOpts(CUDA_12GB));
+    expect(m5.map((p) => p.config.ttsRevision)).toEqual(m5.map(() => ''));
+    expect(resolveTranslate('qwen3-0.6b', 'auto', trOpts(CUDA_12GB)).every((p) => p.config.ttsRevision === '')).toBe(true);
   });
 
   it("a real resolve carries the card's config to every plan", () => {

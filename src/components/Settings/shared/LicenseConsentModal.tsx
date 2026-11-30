@@ -82,6 +82,10 @@ const LicenseConsentModal: React.FC<LicenseConsentModalProps> = ({ isOpen, licen
                 'This is not an open-source license. It sets conditions on how the model and its output may be used — read the full text before you rely on it.'
               )}
         </p>
+        {license.notice && (
+          // The author's legal text, verbatim and untranslated: paraphrasing it would change what the user agrees to.
+          <blockquote className="license-consent-modal__notice" lang="en">{license.notice}</blockquote>
+        )}
         <p>
           {t(
             'models.licenseConsent.disclaimer',
