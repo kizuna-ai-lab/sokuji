@@ -292,9 +292,13 @@ SessionPlan miotts_plan(const fs::path &model_file) {
 }
 
 #if defined(_WIN32)
-// `w` in the ANSI code page, exactly; "" when a character has no spelling there. WC_NO_BEST_FIT_CHARS keeps Windows from
-// substituting a look-alike ("ü" → "u" in a code page without it), which would name another folder.
-std::string in_ansi_code_page(const std::wstring &w) {
+// `p` in the ANSI code page, exactly; "" when a character has no spelling there. WC_NO_BEST_FIT_CHARS keeps Windows from
+// substituting a look-alike ("ü" → "u" in a code page without it), which would name another folder. A UTF-8 code page
+// (a manifest's activeCodePage, or the system-wide setting) spells everything, and WideCharToMultiByte refuses
+// WC_NO_BEST_FIT_CHARS for it, so that case is p.u8string().
+std::string in_ansi_code_page(const fs::path &p) {
+    if (GetACP() == CP_UTF8) return p.u8string();
+    const std::wstring &w = p.native();
     if (w.empty()) return "";
     const int wn = static_cast<int>(w.size());
     BOOL used_default = FALSE;
@@ -307,15 +311,36 @@ std::string in_ansi_code_page(const std::wstring &w) {
     return out;
 }
 
-// `spelled` if std::filesystem::path reads it back as exactly `w`, else "". That is the conversion the family's session
-// makes, so the check holds whichever code page MSVC's <filesystem> settles on, even one other than CP_ACP.
-std::string if_read_back(const std::string &spelled, const std::wstring &w) {
+// The spelling of `folder` that both of its readers get right, else "".
+// 1. The family's session: std::filesystem::path(S) must be exactly `folder` (audio.cpp then checks it,
+//    espeak_phonemizer.cpp:159-164).
+// 2. eSpeak-ng: audio.cpp hands it the UTF-8 spelling of `folder`'s parent (espeak_phonemizer.cpp:105-107), which it opens
+//    with the CRT's narrow stat (speech.c:247-259, common.c:43-48), decoded in the code page as std::filesystem decodes a
+//    narrow string; so that UTF-8 spelling must read back as the parent. Outside a UTF-8 code page that means an ASCII
+//    parent, or eSpeak would look in another folder and then fall back to ESPEAK_DATA_PATH, the registry or a system
+//    install.
+std::string read_back_by_both(const fs::path &folder) {
     try {
-        if (!spelled.empty() && fs::path(spelled).native() == w) return spelled;
+        const fs::path parent = folder.parent_path();
+        if (fs::path(parent.u8string()).native() != parent.native()) return "";
+        const std::string spelled = in_ansi_code_page(folder);
+        if (!spelled.empty() && fs::path(spelled).native() == folder.native()) return spelled;
     } catch (const std::exception &) {
         // a byte sequence the code page cannot decode: no spelling
     }
     return "";
+}
+
+// `p`'s 8.3 short name, or `p` when it has none (short names off on that volume) or Windows cannot tell.
+fs::path short_name(const fs::path &p) {
+    const std::wstring &w = p.native();
+    const DWORD need = GetShortPathNameW(w.c_str(), nullptr, 0);
+    if (need == 0) return p;
+    std::wstring out(need, L'\0');
+    const DWORD got = GetShortPathNameW(w.c_str(), out.data(), need);
+    if (got == 0 || got >= need) return p;
+    out.resize(got);
+    return fs::path(out);
 }
 #endif
 
@@ -323,20 +348,12 @@ std::string if_read_back(const std::string &spelled, const std::wstring &w) {
 
 std::string narrow_spelling(const fs::path &p) {
 #if defined(_WIN32)
-    const std::wstring &w = p.native();
-    // CP_ACP is UTF-8 (a manifest's activeCodePage, or the system-wide UTF-8 setting): every character has a spelling.
-    // WideCharToMultiByte refuses WC_NO_BEST_FIT_CHARS for UTF-8, so this case does not go through it.
-    if (GetACP() == CP_UTF8) return if_read_back(p.u8string(), w);
-    if (std::string s = if_read_back(in_ansi_code_page(w), w); !s.empty()) return s;
-    // A folder outside the code page (C:\Users\<CJK name> on a Western system) may still have an 8.3 short name. A volume
-    // without short names returns the long one, which fails again.
-    const DWORD need = GetShortPathNameW(w.c_str(), nullptr, 0);
-    if (need == 0) return "";
-    std::wstring short_name(need, L'\0');
-    const DWORD got = GetShortPathNameW(w.c_str(), short_name.data(), need);
-    if (got == 0 || got >= need) return "";
-    short_name.resize(got);
-    return if_read_back(in_ansi_code_page(short_name), short_name);
+    if (std::string s = read_back_by_both(p); !s.empty()) return s;
+    // A parent folder eSpeak-ng cannot open by its UTF-8 name (C:\Users\Jürgen\... outside a UTF-8 code page) may still
+    // have an ASCII 8.3 short name. Only the parent is shortened: audio.cpp refuses a data folder not named espeak-ng-data.
+    const fs::path parent = short_name(p.parent_path());
+    if (parent.native() == p.parent_path().native()) return "";
+    return read_back_by_both(parent / p.filename());
 #else
     return p.string();   // the bytes as they are: the family's path(std::string) takes them unchanged
 #endif

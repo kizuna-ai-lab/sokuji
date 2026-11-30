@@ -415,6 +415,18 @@ static bool same_file(const std::string &spelled, const fs::path &p) {   // how 
     std::error_code ec;
     return !spelled.empty() && fs::equivalent(fs::path(spelled), p, ec);
 }
+// Both readers of an espeak_data_path value. The family's session: std::filesystem::path(value) must be the data folder, still
+// named espeak-ng-data (audio.cpp refuses any other name, espeak_phonemizer.cpp:159-164). eSpeak-ng: it is handed the UTF-8
+// spelling of that folder's parent (espeak_phonemizer.cpp:105-107) and opens it with the CRT's narrow stat (speech.c:247-259),
+// so on Windows that spelling must read back as the parent (Review Focus 2).
+static void expect_reaches_espeak_data(const std::string &value, const fs::path &data, const char *what) {
+    EXPECT(same_file(value, data), what);
+    EXPECT(fs::path(value).filename() == "espeak-ng-data", "the eSpeak data folder keeps its name, espeak-ng-data");
+#if defined(_WIN32)
+    const fs::path parent = fs::path(value).parent_path();
+    EXPECT(fs::path(parent.u8string()).native() == parent.native(), "eSpeak-ng reads the parent folder's UTF-8 spelling back (Review Focus 2)");
+#endif
+}
 struct EspeakRow { const char *name; const char *key; };
 static const EspeakRow kEspeakRows[] = {{"kitten_tts", "kitten_tts.espeak_data_path"}, {"inflect_v2", "inflect_v2.espeak_data_path"},
                                         {"piper_tts", "piper_tts.espeak_data_path"}, {"sanotts_nano", "sanotts.espeak_data_path"},
@@ -429,7 +441,7 @@ static void batch3_session_plans() {
     for (const EspeakRow &r : kEspeakRows) {
         SessionPlan s = plan_session(fam(r.name), session(model, lib, "de"));
         EXPECT(s.error.empty() && s.options.size() == 1 && s.options.count(r.key) == 1, "an eSpeak family gets exactly its espeak_data_path");
-        EXPECT(same_file(sopt(s, r.key), lib / "espeak-ng-data"), "espeak_data_path reaches the library's eSpeak data");
+        expect_reaches_espeak_data(sopt(s, r.key), lib / "espeak-ng-data", "espeak_data_path reaches the library's eSpeak data");
         s = plan_session(fam(r.name), session(model, none, "de"));
         EXPECT(s.error.find(r.name) != std::string::npos && s.error.find("espeak-ng-data") != std::string::npos &&
                    s.error.find("phontab") != std::string::npos && s.options.empty(),
@@ -437,7 +449,8 @@ static void batch3_session_plans() {
     }
 
     // Review Focus 2: a library folder outside the ASCII range (C:\Users\Jürgen\..., C:\Users\日本\...). Windows reads the option in
-    // its ANSI code page: the spelling must reach that folder, or the load is refused naming it; never a path that points elsewhere.
+    // its ANSI code page, and eSpeak-ng the parent's UTF-8 spelling: the value must reach that folder for both, or the load is
+    // refused naming it; never a path that points elsewhere.
     for (const char *folder : {"espeak_lib_J\xC3\xBCrgen", "espeak_lib_\xE6\x97\xA5\xE6\x9C\xAC"}) {
         const fs::path dir = scratch_u8(folder);
         const fs::path data = dir / "espeak-ng-data";
@@ -445,7 +458,7 @@ static void batch3_session_plans() {
         for (const EspeakRow &r : kEspeakRows) {
             const SessionPlan s = plan_session(fam(r.name), session(dir / "m.gguf", dir, "de"));
             if (s.error.empty()) {
-                EXPECT(same_file(sopt(s, r.key), data), "a non-ASCII library folder's spelling reaches it (Review Focus 2)");
+                expect_reaches_espeak_data(sopt(s, r.key), data, "a non-ASCII library folder's spelling reaches it (Review Focus 2)");
             } else {
                 EXPECT(s.error.find(folder) != std::string::npos && s.options.empty(), "a folder Windows cannot spell is refused, named (Review Focus 2)");
             }
@@ -454,7 +467,7 @@ static void batch3_session_plans() {
 #endif
         }
         const std::string spelled = narrow_spelling(data);
-        EXPECT(spelled.empty() || same_file(spelled, data), "narrow_spelling never names another folder");
+        if (!spelled.empty()) expect_reaches_espeak_data(spelled, data, "narrow_spelling never names another folder");
     }
     EXPECT(narrow_spelling(lib) == lib.string() && narrow_spelling(lib / "espeak-ng-data") == (lib / "espeak-ng-data").string(),
            "an ASCII folder is spelled as path::string()");

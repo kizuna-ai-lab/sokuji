@@ -79,7 +79,8 @@ std::vector<std::string> static_presets(const FamilyInfo &f);
 // - kitten_tts, inflect_v2, piper_tts, sanotts: <engine_family>.espeak_data_path = <lib_dir>/espeak-ng-data. They read
 //   only that option, never AUDIOCPP_ESPEAK_DATA, and build a path from its narrow string (kitten_tts/session.cpp:30-33),
 //   so the value is narrow_spelling's. They always get the library's own data, whatever the user set for Kokoro: the
-//   folder Kokoro gets by default, so eSpeak's process-wide runtime is not re-initialised between them (batch3-facts-a,
+//   folder Kokoro gets by default. eSpeak keeps one process-wide runtime per data path, compared as text, so switching
+//   between Kokoro and these families re-initialises it only when the value is the short-name spelling (batch3-facts-a,
 //   cross-family eSpeak note, points 4-5 and 7).
 // - sanotts: each voice speaks only the language it was trained for, so sk_tts_options.language must name it (A§4.3).
 // - sopro_tts: voice_cache_slots=1, so a session's clip is encoded once, not on every synth (A§6.7).
@@ -95,10 +96,14 @@ struct SessionPlan {
 };
 SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in);
 
-// How a family's std::filesystem::path(std::string) reads `p` back. POSIX: p.string(). Windows: MSVC's narrow path
-// conversion uses the ANSI code page, so p in that code page (u8string when the process code page is UTF-8), else its
-// 8.3 short name (GetShortPathNameW) in that code page; "" when neither spells every character. A Windows spelling is
-// kept only if std::filesystem::path reads it back as exactly `p`, so it never names another folder.
+// The espeak_data_path value for the eSpeak data folder `p`; "" when Windows has none. It has two readers:
+// - the family's session, which makes std::filesystem::path(value);
+// - eSpeak-ng, which audio.cpp hands the UTF-8 spelling of that path's parent and which opens it with the CRT's narrow
+//   stat (espeak_phonemizer.cpp:105-107).
+// POSIX: p.string(). Windows: p in the ANSI code page (u8string when the process code page is UTF-8). Failing that, the
+// 8.3 short name of p's parent followed by p's own name, which audio.cpp requires to be espeak-ng-data. A Windows spelling
+// is kept only if std::filesystem::path reads it back as exactly that folder and the parent's UTF-8 spelling back as the
+// parent: in practice a UTF-8 code page, or an ASCII parent folder. So it never sends either reader to another folder.
 std::string narrow_spelling(const std::filesystem::path &p);
 
 // Kokoro phonemizes through eSpeak-ng and has no option for its data: it reads AUDIOCPP_ESPEAK_DATA on every call
