@@ -335,3 +335,267 @@ def test_a_repo_path_with_spaces_is_quoted_in_the_url():
     assert tts_bench.resolve_url('mirek190/audio.cpp', 'Text to audio (TTS)/GLM-TTS_Q8.gguf', 'abc') == \
         'https://huggingface.co/mirek190/audio.cpp/resolve/abc/Text%20to%20audio%20%28TTS%29/GLM-TTS_Q8.gguf'
     assert tts_bench.resolve_url('a/b', 'x.gguf', None) == 'https://huggingface.co/a/b/resolve/main/x.gguf'
+
+
+# ------------------------------------------------------------------------------------- latency and streaming accuracy
+
+TRACE = [(100, 80), (150, 160), (400, 320)]   # (arrival ms from the synth start, chunk ms)
+
+
+def test_stall_free_start_is_the_latest_start_that_never_runs_dry():
+    """Playback started at s plays chunk i at s + Σ_{j<i} d_j: it must have arrived by then."""
+    assert tts_bench.stall_free_start_ms(TRACE) == 160
+    assert tts_bench.stall_free_start_ms([(250, 900)]) == 250   # one chunk: as soon as it is there
+
+
+def test_playing_at_once_stalls_where_a_chunk_comes_late():
+    """The app's ClipQueue: a chunk continues at the tail while more than two render quanta are left, else it starts one
+    lead (50 ms) after it arrives. 100 → plays 150-230; 150 → 230-390; 400 comes after the tail ran dry → 450: 60 ms."""
+    assert tts_bench.stall_ms_if_immediate(TRACE) == 60
+    assert tts_bench.stall_ms_if_immediate([(300, 100), (350, 200)]) == 0     # arrived while the first still played
+    # Under two render quanta (10.7 ms) of tail left: a fresh start, so a gap even before the tail ran out.
+    assert round(tts_bench.stall_ms_if_immediate([(0, 55), (100, 10)]), 3) == 45.0
+
+
+def _stream_and_offline():
+    stream = {'lang': 'en', 'rtf_load': 0.5, 'sentences': [
+        {'text': 'a', 'wall_ms': 1000, 'chunks': [[100, 80], [150, 160], [400, 320]]},
+        {'text': 'b', 'wall_ms': 2000, 'chunks': [[200, 500]]},
+        {'text': 'c', 'wall_ms': 3000, 'chunks': [[300, 100], [350, 200]]},
+    ]}
+    offline = {'lang': 'en', 'sentences': [{'wall_ms': 800, 'audio_s': 0.56}, {'wall_ms': 1000, 'audio_s': 0.5},
+                                            {'wall_ms': 2000, 'audio_s': 0.3}]}
+    return stream, offline
+
+
+def test_latency_summary_takes_medians_and_the_slowdown():
+    stream, offline = _stream_and_offline()
+    assert tts_bench.latency_summary(stream, offline) == {
+        'lang': 'en', 'k': 3, 'rtf_load': 0.5,
+        'ttfa_ms': 200, 'wall_ms': 2000, 'offline_wall_ms': 1000, 'audio_s': 0.5, 'n_chunks': 2,
+        'stall_free_start_ms': 200, 'stall_ms_if_immediate': 0,
+        'chunk_ms': {'min': 80, 'median': 180, 'max': 500},
+        'slowdown': 1.5,                                         # median of 1.25, 2.0, 1.5
+    }
+    # A dead cell is missing, never a figure, and the report flags it.
+    assert 'missing' in tts_bench.latency_summary({'missing': 'process died (signal 9)'}, offline)
+    assert 'missing' in tts_bench.latency_summary(stream, {'missing': 'timed out after 30 min'})
+    # Recorded: the summary into results, the trace (with the offline wall per sentence) into the traces file.
+    entry, traces = {'languages': ['en'], 'accuracy': {}, 'performance': {}}, {}
+    card = {'id': 'demo', 'family': 'qwen3_tts'}
+    tts_bench.record_latency(entry, traces, 'demo@q8_0', 'cpu', card, stream, offline)
+    assert entry['latency']['cpu']['slowdown'] == 1.5
+    assert traces['demo@q8_0/cpu'] == {'family': 'qwen3_tts', 'lang': 'en', 'rtf_load': 0.5, 'sentences': [
+        {'text': 'a', 'wall_ms': 1000, 'offline_wall_ms': 800, 'chunks': [[100, 80], [150, 160], [400, 320]]},
+        {'text': 'b', 'wall_ms': 2000, 'offline_wall_ms': 1000, 'chunks': [[200, 500]]},
+        {'text': 'c', 'wall_ms': 3000, 'offline_wall_ms': 2000, 'chunks': [[300, 100], [350, 200]]}]}
+    # A re-run that dies replaces the earlier figure and drops its trace (no stale trace beside a missing cell).
+    tts_bench.record_latency(entry, traces, 'demo@q8_0', 'cpu', card, {'missing': 'exit 1: boom'}, offline)
+    assert 'missing' in entry['latency']['cpu'] and 'demo@q8_0/cpu' not in traces
+    assert any('demo@q8_0' in line and 'cpu' in line and 'FLAG' in line
+               for line in tts_bench.streaming_report({'demo@q8_0': entry}))
+
+
+def test_latency_speaks_english_or_the_first_language(tmp_path, monkeypatch):
+    assert tts_bench.timing_lang({'languages': ['zh', 'en', 'ja']}) == 'en'
+    assert tts_bench.timing_lang({'languages': ['ja']}) == 'ja'
+    assert tts_bench.timing_lang({'languages': ['de', 'fr']}) == 'de'
+    assert tts_bench.timing_lang({'languages': ['multi']}) == 'en'
+    tsv = tmp_path / 'test.tsv'
+    write_tsv(tsv, [(i, 'y' * (40 + 10 * i)) for i in range(15)])          # 40 … 180 characters
+    monkeypatch.setattr(fleurs, 'tsv_for', lambda lang: tsv)
+    texts = tts_bench.latency_texts('en', 20)
+    assert texts and all(60 <= len(t) <= 150 for t in texts) and len(texts) == 10
+
+
+def test_latency_runs_streaming_cards_and_skips_the_cpu_for_cards_without_a_cpu_tier():
+    """`--cards streaming` is every card that streams (dump-cards.ts says which, and which have a CPU tier); a card with
+    no CPU deployment (vibevoice-7b) is not timed on the CPU."""
+    allc = tts_bench.cards()
+    assert all('streaming' in c and 'cpuTier' in c for c in allc)
+    streaming = tts_bench.choose_cards(allc, 'streaming')
+    ids = {c['id'] for c in streaming}
+    assert 'qwen3-tts-0.6b' in ids and 'vibevoice-7b' in ids and 'omnivoice-0.6b' not in ids
+    # Named ids run as named (a card that cannot stream records a missing cell), in catalog order.
+    assert [c['id'] for c in tts_bench.choose_cards(allc, 'kokoro-82m,omnivoice-0.6b')] == ['omnivoice-0.6b', 'kokoro-82m']
+    assert 'vibevoice-7b' not in {c['id'] for c in tts_bench.latency_cards(streaming, 'cpu')}
+    assert 'vibevoice-7b' in {c['id'] for c in tts_bench.latency_cards(streaming, 'vulkan')}
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+class FakeSpeech:
+    """A speech handle that streams 100 ms, an empty chunk, then 200 ms of stereo, 100 ms apart; offline it returns
+    the same audio at the end. Every call takes 500 ms of the fake clock."""
+    def __init__(self, clock):
+        self.clock, self.calls = clock, []
+
+    def synth(self, text, language=None, speed=1.0, on_chunk=None):
+        import numpy as np
+        self.calls.append((text, language, on_chunk is not None))
+        parts = [np.zeros(2400, dtype=np.float32), np.zeros(0, dtype=np.float32), np.zeros((4800, 2), dtype=np.float32)]
+        for p in parts:
+            self.clock.t += 0.1
+            if on_chunk is not None:
+                on_chunk(p, 24000)
+        self.clock.t += 0.2
+        return np.zeros(7200, dtype=np.float32), 24000
+
+
+def test_a_streamed_synth_records_when_each_chunk_arrived():
+    clock = FakeClock()
+    model = FakeSpeech(clock)
+    got = tts_bench.latency_run(model, 'en', ['One sentence.'], streaming=True, clock=clock)
+    # Warmed, then the app's own rtf sentence (measureRtfTts: wall ÷ audio of one synth), then the texts, streamed.
+    assert model.calls[0] == ('Hello.', 'en', False)
+    assert model.calls[1] == (tts_bench.BENCH_TTS_TEXT, 'en', False)
+    assert model.calls[2] == ('One sentence.', 'en', True)
+    assert got['rtf_load'] == round(0.5 / 0.3, 3) and got['lang'] == 'en'
+    # From the synth start; the empty chunk is not a chunk; a stereo chunk's length is its frames.
+    assert got['sentences'] == [{'text': 'One sentence.', 'wall_ms': 500.0, 'chunks': [[100.0, 100.0], [300.0, 200.0]]}]
+    bench_ts = (REPO / 'electron' / 'engine' / 'accel' / 'bench.ts').read_text()
+    assert f"export const BENCH_TTS_TEXT = '{tts_bench.BENCH_TTS_TEXT}';" in bench_ts   # the app's sentence, mirrored
+    clock = FakeClock()
+    model = FakeSpeech(clock)
+    offline = tts_bench.latency_run(model, 'en', ['One sentence.'], streaming=False, clock=clock)
+    assert [c[0] for c in model.calls] == ['Hello.', 'One sentence.'] and not any(c[2] for c in model.calls)
+    assert offline == {'lang': 'en', 'sentences': [{'wall_ms': 500.0, 'audio_s': 0.3}]}
+
+
+def test_sample_sentences_can_skip_short_ones(tmp_path):
+    tsv = tmp_path / 'test.tsv'
+    lengths = [10, 59, 60, 100, 150, 151, 199, 300]
+    write_tsv(tsv, [(i, chr(ord('a') + i) * n) for i, n in enumerate(lengths)])
+    got = fleurs.sample_sentences('en', 20, tsv_path=tsv, min_chars=60, max_chars=150)
+    assert sorted(len(t) for t in got) == [60, 100, 150]
+    # The default keeps the shipped sample: nothing skipped below, 200 above.
+    assert sorted(len(t) for t in fleurs.sample_sentences('en', 20, tsv_path=tsv)) == [10, 59, 60, 100, 150, 151, 199]
+    assert fleurs.sample_sentences('en', 3, tsv_path=tsv) == fleurs.sample_sentences('en', 3, tsv_path=tsv, min_chars=0)
+
+
+def test_streaming_accuracy_uses_graded_sentences_and_its_own_slot(tmp_path, monkeypatch):
+    tsv = tmp_path / 'test.tsv'
+    write_tsv(tsv, [(i, f'Sentence number {i} is here.') for i in range(200)])
+    monkeypatch.setattr(fleurs, 'tsv_for', lambda lang: tsv)
+    graded = fleurs.sample_sentences('en', 20)
+    # Streaming scores the first n of the 20 the offline grade was taken on: a subset, so the two compare.
+    assert tts_bench.accuracy_texts('en', 5, 'streaming') == graded[:5]
+    assert tts_bench.accuracy_texts('en', 20, 'offline') == graded
+    # Its languages: the asked ones the card speaks, else its first.
+    assert tts_bench.streaming_langs({'languages': ['zh', 'en', 'ja', 'ko']}, ['en', 'zh', 'ja']) == ['en', 'zh', 'ja']
+    assert tts_bench.streaming_langs({'languages': ['ja']}, ['en', 'zh', 'ja']) == ['ja']
+    assert tts_bench.streaming_langs({'languages': ['de']}, ['en', 'zh', 'ja']) == ['de']
+    assert tts_bench.streaming_langs({'languages': ['multi']}, ['en', 'zh', 'ja']) == ['en', 'zh', 'ja']
+    assert tts_bench.streaming_langs({'languages': ['de', 'fr']}, []) == ['de', 'fr']
+    # Its own slot, stamped with its mode, and its trace (with chars and audio_s) in the traces file.
+    results, traces = {'k@q8_0': {'languages': ['en'], 'accuracy': {'en': {'error': 3.0}}, 'performance': {}}}, {}
+    trace = {'family': 'f', 'lang': 'en', 'rtf_load': 0.4,
+             'sentences': [{'text': 'Hi there.', 'wall_ms': 900.0, 'chunks': [[300.0, 500.0]], 'chars': 9, 'audio_s': 0.5}]}
+    args = {'card': {'id': 'k'}, 'quant': 'q8_0', 'lang': 'en', 'mode': 'streaming'}
+    tts_bench.record_accuracy(results, traces, args, {'error': 4.0, 'nRequested': 5, 'trace': trace})
+    assert results['k@q8_0']['accuracy'] == {'en': {'error': 3.0}}                       # the offline grade untouched
+    assert results['k@q8_0']['accuracy_streaming']['en'] == {'error': 4.0, 'nRequested': 5, 'mode': 'streaming'}
+    assert traces['k@q8_0/accuracy-en'] == trace
+    tts_bench.record_accuracy(results, traces, {**args, 'mode': 'offline'}, {'error': 2.5, 'nRequested': 20})
+    assert results['k@q8_0']['accuracy']['en'] == {'error': 2.5, 'nRequested': 20, 'mode': 'offline'}
+    # Resuming matches the mode: an absent mode is offline.
+    done = {'error': 1.0, 'nRequested': 5, 'device': 'vulkan', 'recognizer': 'handy'}
+    entry = {'accuracy': {'en': done}, 'accuracy_streaming': {'en': {**done, 'mode': 'streaming'}, 'zh': done}}
+    assert tts_bench.pending_langs(entry, ['en', 'zh', 'ja'], 5, 'vulkan', 'handy', 'streaming') == ['zh', 'ja']
+    assert tts_bench.pending_langs(entry, ['en'], 5, 'vulkan', 'handy') == []
+    assert tts_bench.pending_langs({'accuracy': {'en': {**done, 'mode': 'streaming'}}}, ['en'], 5, 'vulkan', 'handy') == ['en']
+
+
+def test_the_streaming_verdict_uses_the_offline_interval(tmp_path, monkeypatch):
+    with_upper = {'error': 4.0, 'ciLower': 2.0, 'ciUpper': 7.0}
+    assert tts_bench.streaming_verdict(with_upper, {'error': 6.5}) == {'worse': False, 'upper': 7.0, 'upper_source': 'ciUpper'}
+    assert tts_bench.streaming_verdict(with_upper, {'error': 7.5})['worse'] is True
+    # A grade from before cells kept their upper bound: the lower one mirrored about the error.
+    old = {'error': 4.0, 'ciLower': 2.0}
+    assert tts_bench.streaming_verdict(old, {'error': 6.0}) == {'worse': False, 'upper': 6.0, 'upper_source': 'mirrored'}
+    assert tts_bench.streaming_verdict(old, {'error': 6.5})['worse'] is True
+    # report-streaming flags a worse language, and one whose streaming cell died.
+    results = {'k@q8_0': {'languages': ['en', 'zh', 'ja'], 'accuracy': {'en': old, 'zh': old, 'ja': old}, 'performance': {},
+                          'accuracy_streaming': {'en': {'error': 9.0, 'mode': 'streaming'}, 'zh': {'error': 4.5, 'mode': 'streaming'},
+                                                 'ja': {'missing': 'exit 1: boom'}}}}
+    lines = tts_bench.streaming_report(results)
+    flagged = {lang for lang in ('en', 'zh', 'ja') for line in lines if f' {lang} ' in line and 'FLAG' in line}
+    assert flagged == {'en', 'ja'}
+    # New cells carry the upper bound (score() returns ciUpper).
+    import types
+    fake = types.ModuleType('score')
+    fake.bootstrap_error_rate_ci = lambda rs, hs, fn: (0.1, 0.3)
+    fake.resolve_metric = lambda lang, metric: 'wer'
+    fake.resolve_normalizer = lambda lang: (lambda s: s.lower())
+    monkeypatch.setitem(sys.modules, 'score', fake)
+    (tmp_path / 'native/build/x/_deps/transcribe-src/scripts/wer').mkdir(parents=True)
+    monkeypatch.setattr(tts_bench, 'REPO', tmp_path)
+    got = tts_bench.score('en', ['a b c d'], ['a b c x'])
+    assert got['error'] == 25.0 and abs(got['ciLower'] - 10.0) < 1e-9 and abs(got['ciUpper'] - 30.0) < 1e-9
+
+
+def _render(tmp_path, monkeypatch, results):
+    monkeypatch.setattr(tts_bench, 'RESULTS', tmp_path / 'results.json')
+    monkeypatch.setattr(tts_bench, 'RENDERED', tmp_path / 'rendered.json')
+    tts_bench.save_and_render(results)
+    return (tmp_path / 'rendered.json').read_text()
+
+
+def test_measurements_never_reach_the_rendered_catalog(tmp_path, monkeypatch):
+    """Latency, cancel and streaming accuracy are evidence for the release report: the grades the app shows stay the
+    offline ones, whatever those sections hold."""
+    base = {'_machine': 'm', 'k@q8_0': {'languages': ['en'], 'accuracy': {'en': {'error': 3.0, 'ciLower': 2.0}},
+                                         'performance': {'cpu': 1.0}}}
+    plain = _render(tmp_path, monkeypatch, json.loads(json.dumps(base)))
+    measured = json.loads(json.dumps(base))
+    measured['k@q8_0'].update({
+        'latency': {'cpu': {'ttfa_ms': 300.0, 'slowdown': 1.1}, 'accelerated': {'missing': 'x'}},
+        'cancel': {'cpu': {'same': True}},
+        'accuracy_streaming': {'en': {'error': 50.0, 'ciLower': 40.0, 'mode': 'streaming'}, 'zh': {'error': 1.0}},
+    })
+    assert _render(tmp_path, monkeypatch, measured) == plain
+
+
+def test_a_side_run_merges_its_new_sections_only(tmp_path, monkeypatch):
+    """BigBlack measures latency into a side file; `merge --from` brings its latency, cancel and streaming-accuracy
+    sections and their traces into the main files, and nothing else (the grades and speeds stay the main file's)."""
+    assert tts_bench.TRACES == HERE / 'latency-traces.json'
+    assert tts_bench.traces_for(tmp_path / 'side.json') == tmp_path / 'side.latency-traces.json'
+    main = {'_machine': 'reference', 'a@q8_0': {
+        'languages': ['en'], 'accuracy': {'en': {'error': 1.0}}, 'performance': {'cpu': 1.0},
+        'latency': {'cpu': {'slowdown': 1.0}}, 'accuracy_streaming': {'en': {'error': 1.5, 'mode': 'streaming'}}}}
+    main_traces = {'a@q8_0/cpu': {'family': 'f', 'sentences': [{'text': 'old'}]},
+                   'a@q8_0/accuracy-en': {'family': 'f', 'sentences': [{'text': 'old'}]}}
+    side = {'_machine': 'bigblack', 'a@q8_0': {
+        'languages': ['en'], 'accuracy': {'en': {'error': 9.0}}, 'performance': {'cpu': 9.0, 'accelerated': 9.0},
+        'latency': {'accelerated': {'slowdown': 1.2}}, 'cancel': {'cpu': {'same': True}},
+        'accuracy_streaming': {'en': {'missing': 'exit 1: boom'}}},
+        'b@f16': {'languages': ['ja'], 'accuracy': {}, 'performance': {}, 'latency': {'cpu': {'slowdown': 1.3}}}}
+    side_traces = {'a@q8_0/accelerated': {'family': 'f', 'sentences': [{'text': 'new', 'chunks': [[1.0, 2.0]]}]},
+                   'b@f16/cpu': {'family': 'g', 'sentences': []}}
+    monkeypatch.setattr(tts_bench, 'RESULTS', tmp_path / 'results.json')
+    monkeypatch.setattr(tts_bench, 'RENDERED', tmp_path / 'rendered.json')
+    monkeypatch.setattr(tts_bench, 'TRACES', tmp_path / 'latency-traces.json')
+    (tmp_path / 'results.json').write_text(json.dumps(main))
+    tts_bench.save_traces(main_traces)
+    (tmp_path / 'side').mkdir()
+    (tmp_path / 'side' / 'results.json').write_text(json.dumps(side))
+    tts_bench.traces_for(tmp_path / 'side' / 'results.json').write_text(json.dumps(side_traces))
+    tts_bench.merge(tmp_path / 'side' / 'results.json')
+    got, traces = tts_bench.load_results(), tts_bench.load_traces()
+    a = got['a@q8_0']
+    assert got['_machine'] == 'reference'
+    assert a['accuracy'] == {'en': {'error': 1.0}} and a['performance'] == {'cpu': 1.0}
+    assert a['latency'] == {'cpu': {'slowdown': 1.0}, 'accelerated': {'slowdown': 1.2}}
+    assert a['cancel'] == {'cpu': {'same': True}}
+    assert a['accuracy_streaming'] == {'en': {'missing': 'exit 1: boom'}}
+    assert got['b@f16'] == {'languages': ['ja'], 'accuracy': {}, 'performance': {}, 'latency': {'cpu': {'slowdown': 1.3}}}
+    assert traces == {'a@q8_0/cpu': main_traces['a@q8_0/cpu'],                       # untouched tier kept
+                      'a@q8_0/accelerated': side_traces['a@q8_0/accelerated'],
+                      'b@f16/cpu': side_traces['b@f16/cpu']}                          # the died cell's old trace dropped

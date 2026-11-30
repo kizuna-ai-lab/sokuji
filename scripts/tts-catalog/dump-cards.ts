@@ -8,6 +8,8 @@ const cards = ttsModels().map((m) => {
     id: m.id, family: m.family, graphFamily: m.graphFamily, languages: m.languages, clones: m.clones,
     transcriptRequired: m.transcriptRequired, voiceRequired: voiceCapability(m).required, namedVoices: m.namedVoices,
     sampleRate: m.sampleRate, loadLanguage: m.loadLanguage, extraFiles: m.extraFiles, defaultQuant: m.deployments[0].computeType,
+    // The latency run times streaming cards, and on the CPU only those that have a CPU deployment.
+    streaming: m.streaming, cpuTier: m.deployments.some((d) => d.tier === 'cpu'),
     rungs: [...rungs.values()],
   };
 });

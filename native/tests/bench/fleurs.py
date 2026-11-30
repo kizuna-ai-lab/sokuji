@@ -37,15 +37,15 @@ def tsv_for(lang: str) -> pathlib.Path:
     return path
 
 
-def sample_sentences(lang: str, n: int = 20, seed: int = 2026, tsv_path=None, max_chars: int = 200) -> list:
-    """`n` distinct FLEURS test sentences of `lang` at most `max_chars` long, the same ones on every call."""
+def sample_sentences(lang: str, n: int = 20, seed: int = 2026, tsv_path=None, max_chars: int = 200, min_chars: int = 0) -> list:
+    """`n` distinct FLEURS test sentences of `lang`, `min_chars` to `max_chars` long, the same ones on every call."""
     rows = {}
     for line in pathlib.Path(tsv_path or tsv_for(lang)).read_text(encoding='utf-8').splitlines():
         cols = line.split('\t')
         if len(cols) < 3:
             continue
         text = cols[2].strip()
-        if text and len(text) <= max_chars:
+        if text and min_chars <= len(text) <= max_chars:
             rows.setdefault(text, int(cols[0]) if cols[0].isdigit() else 0)
     ordered = sorted(rows, key=lambda t: (rows[t], t))
     return random.Random(f'{seed}:{lang}').sample(ordered, min(n, len(ordered)))

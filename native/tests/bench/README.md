@@ -26,6 +26,41 @@ speed meter and Recommended/Faster picks as recognition cards, computed by `@han
 - `results.json` keeps every cell, including why a cell is missing. `src/lib/local-inference/native/ttsBenchmarks.json`
   is rendered from it in Handy's catalog format (`handy_schema.py`). Review both diffs like code.
 
+## Streaming (design `docs/superpowers/specs/2026-11-30-tts-streaming-design.md` §5.6)
+
+The grades the app shows stay the offline ones: `render` reads only `accuracy` and `performance`, never the sections
+below, which are evidence for the release report.
+
+- **`--mode offline|streaming`** on `accuracy` names the way the speech handle is loaded (`tts_load(mode=1|2)`).
+  `offline`, the default, keeps the shipped grades' meaning (they were taken before speech streamed). `streaming`
+  runs on streaming cards only (`--cards streaming` is all of them), scores the first `--n` of the 20 graded sentences
+  (so it compares with the offline grade on the same text), and keeps its cells apart under
+  `accuracy_streaming[lang]`, each with `mode: "streaming"`. Its `--langs` are the ones a card speaks, else its first
+  language. Each cell also stores its chunk trace, with every sentence's characters and audio length, under
+  `"<card>@<quant>/accuracy-<lang>"` in the traces file. A resumed run redoes a cell measured in the other mode (a
+  cell without a mode was offline).
+- **`latency --cards <ids|streaming> --device cpu|vulkan [--k 20]`** times each card's default precision in the
+  language it is timed in (English when it speaks it, else its first): `--k` single FLEURS sentences of 60-150
+  characters, once streamed (`mode=2`) and once offline (`mode=1`), each in its own process, after a warm-up
+  (`'Hello.'`). The streamed run first takes the rtf the app takes at load (`measureRtfTts`'s sentence, wall ÷
+  audio), then records when each chunk arrived and how long it is. On the CPU it skips a card with no CPU
+  deployment. `results[card@quant].latency[cpu|accelerated]` holds the medians of the time to first audio, wall
+  times, audio length, chunk count, the stall-free start (the latest start that never runs dry) and the stalls if
+  each chunk played on arrival (the app's clip queue), the chunk lengths (min, median, max) and the slowdown (median of
+  streamed ÷ offline wall). A dead cell is `{missing: …}` and is flagged. Like speed, it times what the app does (the
+  library's own thread count) and runs one cell at a time; it does not resume, so rerun a killed run with the
+  remaining `--cards`.
+- **Traces:** `latency-traces.json` beside `results.json` (a side run's: `<stem>.latency-traces.json` beside its own
+  file), keyed `"<card>@<quant>/<tier>"`, each `{family, lang, rtf_load, sentences: [{text, wall_ms, offline_wall_ms,
+  chunks: [[t_ms, d_ms], …]}]}`, one sentence per line. `t_ms` is from the synth start.
+- **`report-streaming`** prints each card's latency per tier and its streaming error per language against the offline
+  grade: streaming is worse when its error is above the offline grade's upper bound (`ciUpper`; a grade from before
+  cells kept it mirrors `ciLower` about the error). Lines that need the owner's eye end in `FLAG`: worse, missing, or no
+  offline grade to compare with.
+- **`merge --from <side results.json>`** brings a side run's `latency`, `cancel` and `accuracy_streaming` cells (the
+  side wins a tier or language both have) and their traces into this run's files; its grades, speeds and machine stay
+  its own.
+
 ## Running
 
 ```sh
@@ -36,6 +71,10 @@ PY=~/.cache/sokuji-native-tests/bench-venv/bin/python
 $PY native/tests/bench/tts_bench.py accuracy --cards all --precisions all --n 20 --device vulkan
 $PY native/tests/bench/tts_bench.py speed --cards all --machine <reference machine> --device vulkan
 $PY native/tests/bench/tts_bench.py speed --cards all --machine <reference machine> --device cpu
+$PY native/tests/bench/tts_bench.py accuracy --mode streaming --cards streaming --precisions default --n 5 --langs en,zh,ja --device vulkan --recognizer soniox
+$PY native/tests/bench/tts_bench.py report-streaming
+SK_BENCH_RESULTS=~/side/results.json $PY native/tests/bench/tts_bench.py latency --cards streaming --device vulkan --k 20
+$PY native/tests/bench/tts_bench.py merge --from ~/side/results.json    # + ~/side/results.latency-traces.json
 $PY -m pytest native/tests/bench -q                            # the harness's own tests; no model needed
 ```
 
