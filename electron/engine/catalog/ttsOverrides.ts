@@ -377,6 +377,12 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       }),
     }],
   },
+  // A§5: English; one voice, no cloning; 32 kHz; Apache-2.0. Weight-type session options stay at audio.cpp's defaults. The
+  // test_soprano_stops_with_its_text pin passed without eos_bias, so no request option is set.
+  soprano_tts: {
+    batch: 3, pinRevision: true,
+    cards: [{ id: 'soprano-1.1-80m', name: 'Soprano 1.1 80M', family: 'soprano_tts', packages: /^soprano_1_1_80m_/, clones: false, sampleRate: 32000 }],
+  },
 };
 
 /** The override of a generated card, by id. */

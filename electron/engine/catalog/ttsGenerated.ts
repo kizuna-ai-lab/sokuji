@@ -248,7 +248,16 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 302,
+    id: 'soprano-1.1-80m', graphFamily: 'soprano_tts', order: 302,
+    languages: ['en'],
+    repo: 'WalkingCat/Soprano-1.1-80M-GGUF', revision: '36c6f47cf91421b7f0cf3d862d28ae2e41aab3f2', dir: 'Soprano-1.1-80M-GGUF', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['soprano-1.1-80m-q8_0.gguf', 123162336, []],
+      bf16: ['soprano-1.1-80m-bf16.gguf', 221809792, []],
+    },
+  },
+  {
+    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 303,
     languages: ['en'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'KittenTTS-GGUF', defaultQuant: 'orig',
     quants: {

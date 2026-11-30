@@ -637,6 +637,29 @@ def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate,
     assert float(np.max(np.abs(samples))) > 0.05
 
 
+@pytest.mark.parametrize("text", [
+    "Hello from Soprano.",
+    "The weather today is lovely and warm, friend.",
+    "She walked down the long road toward the old village, thinking about all that had happened since the spring and wondering who would remember her.",
+], ids=["19-chars", "45-chars", "145-chars"])
+def test_soprano_stops_with_its_text(text):
+    """Soprano's EOS sampling can run to the 512-frame limit (about 33 s, batch-3 A§5.8): speech must end with its text."""
+    model_dir = os.environ.get("SK_TEST_TTS_SOPRANO_DIR")
+    if not HAVE_TREE:
+        pytest.skip("needs a built tree")
+    if not model_dir:
+        pytest.skip("needs SK_TEST_TTS_SOPRANO_DIR")
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    t = sokuji_native.tts_load(model_dir, "soprano_tts", cpu)
+    try:
+        samples, out_rate = t.synth(text, language="en")
+    finally:
+        t.unload()
+    seconds = samples.shape[0] / out_rate
+    assert seconds < len(text) / 6 + 1, f"{len(text)} characters ran for {seconds:.1f} s"
+
+
 def _cpu_reference_clip():
     """A real-speech reference clip plus its transcript, synthesized with supertonic on the
     CPU device. Returns (pcm, rate, text)."""

@@ -61,6 +61,7 @@ const POST_PORT_TTS = [
   'glm-tts', 'kitten-tts-2', 'neutts-2e',
   // batch 3 (docs/superpowers/plans/2026-11-30-tts-batch3.md), pinned in 'batch-3 speech cards' below
   'kitten-tts-mini-0.8', 'inflect-micro-v2', 'piper-lessac-medium',
+  'soprano-1.1-80m',
 ] as const;
 const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
 const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
@@ -581,6 +582,8 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     // Upstream validated neither Vulkan nor Metal, and it aborts inside ggml-vulkan on every text: CPU only, no op recording.
     'inflect-micro-v2': ['inflect_v2', 'inflect_v2', 'orig', 72082592, ['orig'], 1, 24000, ['cpu']],
     'piper-lessac-medium': ['piper_tts', 'piper_tts', 'orig', 62662016, ['orig'], 1, 22050, ['cpu']],
+    // The hub's tree sizes, not the README's.
+    'soprano-1.1-80m': ['soprano_tts', 'soprano_tts', 'q8_0', 123162336, ['q8_0', 'bf16'], 1, 32000, ['cpu']],
   };
 
   it.each(BATCH3_TTS.map((id) => [id] as const))('%s', (id) => {
@@ -631,6 +634,15 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     expect(cap('kitten-tts-mini-0.8')).toEqual({ builtin: 'named', custom: 'none', required: false });
     expect(cap('inflect-micro-v2')).toEqual({ builtin: 'none', custom: 'none', required: false });
     expect(cap('piper-lessac-medium')).toEqual({ builtin: 'none', custom: 'none', required: false });
+    expect(cap('soprano-1.1-80m')).toEqual({ builtin: 'none', custom: 'none', required: false });
+  });
+});
+
+describe('batch-3 soprano rungs', () => {
+  it('q8_0 and bf16 only, with their tree sizes', () => {
+    const m = must(ttsModel('soprano-1.1-80m'));
+    expect(m.deployments.map((d) => [d.computeType, d.artifact.split('/').pop(), d.estBytes]).filter((x, i, a) => a.findIndex((y) => y[0] === x[0]) === i))
+      .toEqual([['q8_0', 'soprano-1.1-80m-q8_0.gguf', 123162336], ['bf16', 'soprano-1.1-80m-bf16.gguf', 221809792]]);
   });
 });
 
