@@ -15,7 +15,8 @@ import { VOICE_REQUIRED_FAMILIES } from '../catalog';
 import { setNativeForTests } from '../native';
 import { makeFakeNative, type FakeNative, type FakeTts, type FakeTtsOptions } from '../test/fakeNative';
 import { cacheFile, freshHfHome } from '../test/hfFixture';
-import { NativeTtsBackend, ttsTimings, type TtsConfig } from './backend';
+import { estimateSpeechSeconds } from '../../../src/lib/local-inference/native/speechTiming';
+import { NativeTtsBackend, streamedAudioCapSeconds, ttsTimings, type TtsConfig } from './backend';
 import { restoreStagingSeams, stagingSeams } from './staging';
 
 const REPO = 'acme/pocket-tts-en-gguf';
@@ -373,6 +374,63 @@ describe('the synth deadline', () => {
     await vi.advanceTimersByTimeAsync(ttsMs(5));
     expect(await run).toBe('tts_synth did not finish within 32.5 s');
     expect(stuck).toEqual(['tts_synth']);
+  });
+});
+
+describe('a streamed sentence that runs far past its text', () => {
+  // 'hello' reads in about 5/13 = 0.38 s, so its cap is 20.38 s; each chunk here is 0.5 s at 24 kHz.
+  const half = { pcm: new Float32Array(12000) };
+  const halves = (n: number) => Array.from({ length: n }, () => half);
+  let stuck: string[];
+  const withVoice = async (o: FakeTtsOptions) => {
+    const r = await loaded('omnivoice', 'cpu', { caps: { streaming: true }, ...o });
+    await r.b.setVoice(new Float32Array(10), 24000, 'hi');
+    return r;
+  };
+  beforeEach(() => { stuck = []; setStuckHandler((j) => stuck.push(j)); });
+  afterEach(() => { setStuckHandler(() => {}); });
+
+  it("its cap is 3x its text's spoken length, or that plus 20 s when that is more", () => {
+    expect(streamedAudioCapSeconds('hello')).toBeCloseTo(5 / 13 + 20, 9);
+    const runaway = '我进入大群中住着大量社交猫的生活。';                     // 16 ideographs + 。: 4.92 s → 24.92 s
+    expect(streamedAudioCapSeconds(runaway)).toBeCloseTo(16 / 3.3 + 1 / 13 + 20, 9);
+    const long = 'a'.repeat(260);                                           // 20 s → 60 s
+    expect(streamedAudioCapSeconds(long)).toBeCloseTo(60, 9);
+    for (const t of ['hello', runaway, long, 'こんにちは、元気ですか。', '안녕하세요']) {
+      const est = estimateSpeechSeconds(t);
+      expect(streamedAudioCapSeconds(t)).toBe(Math.max(3 * est, est + 20));
+    }
+  });
+
+  it('a synth that never stops is cancelled at its cap and fails; the next request is served', async () => {
+    const { b, model } = await withVoice({ chunks: halves(400) });           // 200 s of audio for 'hello'
+    let n = 0;
+    const first = await b.generateStream('hello', 1, undefined, () => { n++; }).then(() => 'ended', (e: Error) => e.message);
+    expect(n).toBe(40);                                                      // 20.0 s: the 41st chunk would pass 20.38 s
+    expect(first).toBe('tts_synth ran far past its text: cut at 20.0 s of audio (its text reads in about 0.4 s; cap 20.4 s)');
+    expect([model.signals[0]?.aborted, b.inFlight, stuck]).toEqual([true, 0, []]);
+
+    opts.chunks = halves(3);
+    let m = 0;
+    await b.generateStream('hello', 1, undefined, () => { m++; });
+    expect([m, model.signals[1]?.aborted, b.inFlight, b.isLoaded]).toEqual([3, false, 0, true]);
+  });
+
+  it('a sentence that ends within its cap is whole', async () => {
+    const { b } = await withVoice({ chunks: halves(40) });                   // 20.0 s for a 20.38 s cap
+    let n = 0;
+    await b.generateStream('hello', 1, undefined, () => { n++; });
+    expect([n, stuck]).toEqual([40, []]);
+  });
+
+  it('the count is per sentence and in seconds of audio, at any rate and channel count', async () => {
+    const stereo48k = { pcm: new Float32Array(48000), rate: 48000, channels: 2 };   // 0.5 s each
+    const { b } = await withVoice({ chunks: Array.from({ length: 400 }, () => stereo48k) });
+    for (let i = 0; i < 2; i++) {
+      let n = 0;
+      const r = await b.generateStream('hello', 1, undefined, () => { n++; }).then(() => 'ended', (e: Error) => e.message);
+      expect([n, r.startsWith('tts_synth ran far past its text: cut at 20.0 s')]).toEqual([40, true]);
+    }
   });
 });
 
