@@ -251,10 +251,8 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
             if (!espeak.error.empty()) { sk::set_error("sk_tts_load: " + espeak.error); return SK_ERR_INVALID_ARGUMENT; }
             // Windows only, once per process (the variable is set from then on): the data is read from somewhere other
             // than beside the library, perhaps a copy in %ProgramData%. A warning, so it reaches stderr with no log sink.
-            if (espeak.way == sk::tts::EspeakWay::ShortName || espeak.way == sk::tts::EspeakWay::Copy)
-                sk::log_line(2, ("sk_tts_load: kokoro_tts reads its eSpeak-ng data as " + espeak.folder.u8string() + " (" +
-                                 sk::tts::describe(espeak.way) + "): eSpeak-ng opens folders in this system's code page")
-                                    .c_str());
+            if (const std::string note = sk::tts::espeak_note("kokoro_tts", espeak); !note.empty())
+                sk::log_line(2, ("sk_tts_load: " + note).c_str());
         }
         const sk::tts::SessionInputs session_in{std::filesystem::u8path(model_path), sk::own_directory_path(),
                                                 opts->language ? opts->language : ""};
@@ -264,6 +262,9 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
         return SK_ERR_INVALID_ARGUMENT;
     }
     if (!session_plan.error.empty()) { sk::set_error("sk_tts_load: " + session_plan.error); return SK_ERR_INVALID_ARGUMENT; }
+    // Windows only, on every load: the eSpeak families' data is read as Kokoro's is, from somewhere other than beside the
+    // library (sk_tts_request.h, espeak_note).
+    if (!session_plan.note.empty()) sk::log_line(2, ("sk_tts_load: " + session_plan.note).c_str());
 
     auto *h = new sk_tts();
     try {

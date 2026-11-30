@@ -310,93 +310,7 @@ SessionPlan miotts_plan(const fs::path &model_file) {
     return s;
 }
 
-#if defined(_WIN32)
-// `p` in the ANSI code page, exactly; "" when a character has no spelling there. WC_NO_BEST_FIT_CHARS keeps Windows from
-// substituting a look-alike ("ü" → "u" in a code page without it), which would name another folder. A UTF-8 code page
-// (a manifest's activeCodePage, or the system-wide setting) spells everything, and WideCharToMultiByte refuses
-// WC_NO_BEST_FIT_CHARS for it, so that case is p.u8string().
-std::string in_ansi_code_page(const fs::path &p) {
-    if (GetACP() == CP_UTF8) return p.u8string();
-    const std::wstring &w = p.native();
-    if (w.empty()) return "";
-    const int wn = static_cast<int>(w.size());
-    BOOL used_default = FALSE;
-    const int n = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, w.data(), wn, nullptr, 0, nullptr, &used_default);
-    if (n <= 0 || used_default) return "";
-    std::string out(static_cast<size_t>(n), '\0');
-    used_default = FALSE;
-    if (WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, w.data(), wn, out.data(), n, nullptr, &used_default) != n || used_default)
-        return "";
-    return out;
-}
-
-// The spelling of `folder` that both of its readers get right, else "".
-// 1. The family's session: std::filesystem::path(S) must be exactly `folder` (audio.cpp then checks it,
-//    espeak_phonemizer.cpp:159-164).
-// 2. eSpeak-ng: audio.cpp hands it the UTF-8 spelling of `folder`'s parent (espeak_phonemizer.cpp:105-107), which it opens
-//    with the CRT's narrow stat (speech.c:247-259, common.c:43-48), decoded in the code page as std::filesystem decodes a
-//    narrow string; so that UTF-8 spelling must read back as the parent. Outside a UTF-8 code page that means an ASCII
-//    parent, or eSpeak would look in another folder and then fall back to ESPEAK_DATA_PATH, the registry or a system
-//    install.
-std::string read_back_by_both(const fs::path &folder) {
-    try {
-        const fs::path parent = folder.parent_path();
-        if (fs::path(parent.u8string()).native() != parent.native()) return "";
-        const std::string spelled = in_ansi_code_page(folder);
-        if (!spelled.empty() && fs::path(spelled).native() == folder.native()) return spelled;
-    } catch (const std::exception &) {
-        // a byte sequence the code page cannot decode: no spelling
-    }
-    return "";
-}
-
-// `dir`'s 8.3 short name, or `dir` when it has none; defined below with the eSpeak ways (reach_espeak_data).
-fs::path short_name(const fs::path &dir);
-#endif
-
 }  // namespace
-
-std::string narrow_spelling(const fs::path &p) {
-#if defined(_WIN32)
-    if (std::string s = read_back_by_both(p); !s.empty()) return s;
-    // A parent folder eSpeak-ng cannot open by its UTF-8 name (C:\Users\Jürgen\... outside a UTF-8 code page) may still
-    // have an ASCII 8.3 short name. Only the parent is shortened: audio.cpp refuses a data folder not named espeak-ng-data.
-    const fs::path parent = short_name(p.parent_path());
-    if (parent.native() == p.parent_path().native()) return "";
-    return read_back_by_both(parent / p.filename());
-#else
-    return p.string();   // the bytes as they are: the family's path(std::string) takes them unchanged
-#endif
-}
-
-SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in) {
-    if (is(f, "miotts")) return miotts_plan(in.model_file);
-    SessionPlan s;
-    if (is_sanotts(f)) {
-        const std::string own = lower(in.language);
-        if (std::none_of(std::begin(kSanoLanguages), std::end(kSanoLanguages), [&](const char *l) { return own == l; })) {
-            s.error = std::string(f.name) + " needs its voice's language in sk_tts_options.language";
-            return s;
-        }
-    }
-    if (takes_espeak_option(f)) {
-        const fs::path data = in.lib_dir / "espeak-ng-data";
-        std::error_code ec;
-        if (!fs::is_regular_file(data / "phontab", ec)) {
-            s.error = std::string(f.name) + " needs eSpeak-ng data: " + (data / "phontab").u8string() + " is missing";
-            return s;
-        }
-        const std::string spelled = narrow_spelling(data);
-        if (spelled.empty()) {
-            s.error = std::string(f.name) + " cannot reach its eSpeak-ng data under " + in.lib_dir.u8string() +
-                      ": Windows cannot spell that folder in this system's code page";
-            return s;
-        }
-        s.options[std::string(f.engine_family) + ".espeak_data_path"] = spelled;
-    }
-    if (is(f, "sopro_tts")) s.options["sopro_tts.voice_cache_slots"] = "1";
-    return s;
-}
 
 bool needs_espeak(const FamilyInfo &f) { return is(f, "kokoro_tts"); }
 
@@ -610,6 +524,16 @@ bool windows_make_private(const fs::path &dir, const std::string &user, std::err
 std::string unreachable(std::string_view family, const fs::path &lib_dir) {
     return std::string(family) + " cannot reach its eSpeak-ng data under " + lib_dir.u8string() +
            ": eSpeak-ng opens folders in this system's code page and Windows offers no ASCII spelling for it";
+}
+
+// The narrow string `narrow` names exactly `folder` when read back as kitten_tts, inflect_v2, piper_tts and sanotts read their
+// espeak_data_path, with std::filesystem::path(std::string) (kitten_tts/session.cpp:30-33): in the code page on Windows.
+bool reads_back_as(const std::string &narrow, const fs::path &folder) {
+    try {
+        return fs::path(narrow).native() == folder.native();
+    } catch (const std::exception &) {
+        return false;   // bytes the code page cannot decode
+    }
 }
 
 // An error's text for a UTF-8 message. Windows words its own in the ANSI code page, so then only its number.
@@ -933,6 +857,12 @@ const char *describe(EspeakWay way) {
     return "";
 }
 
+std::string espeak_note(std::string_view family, const EspeakReach &r) {
+    if (!r.error.empty() || (r.way != EspeakWay::ShortName && r.way != EspeakWay::Copy)) return "";
+    return std::string(family) + " reads its eSpeak-ng data as " + r.folder.u8string() + " (" + describe(r.way) +
+           "): eSpeak-ng opens folders in this system's code page";
+}
+
 EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir, const EspeakPlatform &p) {
     namespace fs = std::filesystem;
     EspeakReach r;
@@ -977,6 +907,44 @@ EspeakReach ensure_espeak_data(const std::filesystem::path &lib_dir, const Espea
         return no;
     }
     return r;
+}
+
+SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const EspeakPlatform *espeak) {
+    if (is(f, "miotts")) return miotts_plan(in.model_file);
+    SessionPlan s;
+    if (is_sanotts(f)) {
+        const std::string own = lower(in.language);
+        if (std::none_of(std::begin(kSanoLanguages), std::end(kSanoLanguages), [&](const char *l) { return own == l; })) {
+            s.error = std::string(f.name) + " needs its voice's language in sk_tts_options.language";
+            return s;
+        }
+    }
+    if (takes_espeak_option(f)) {
+        // The folder Kokoro gets, found the same way (as it is, lib_dir's 8.3 short name, or this user's private copy), so
+        // the one eSpeak-ng runtime audio.cpp keeps is not re-opened between them; a refusal refuses this load the same way.
+        EspeakPlatform machine;
+        if (!espeak) {
+            machine = this_platform();
+            espeak = &machine;
+        }
+        const EspeakReach r = reach_espeak_data(f.name, in.lib_dir, *espeak);
+        if (!r.error.empty()) {
+            s.error = r.error;
+            return s;
+        }
+        // Every folder reach_espeak_data chooses has a parent whose UTF-8 spelling reads back in the code page (in practice
+        // ASCII, or a UTF-8 code page), so the family's narrow path() reads the folder's UTF-8 spelling back as that folder.
+        // That reader is the one that would otherwise open another folder, so it is checked all the same.
+        const std::string value = r.folder.u8string();
+        if (!reads_back_as(value, r.folder)) {
+            s.error = unreachable(f.name, in.lib_dir);
+            return s;
+        }
+        s.options[std::string(f.engine_family) + ".espeak_data_path"] = value;
+        s.note = espeak_note(f.name, r);
+    }
+    if (is(f, "sopro_tts")) s.options["sopro_tts.voice_cache_slots"] = "1";
+    return s;
 }
 
 std::string prepare_text(const FamilyInfo &f, std::string_view text) {

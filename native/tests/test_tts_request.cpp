@@ -1261,98 +1261,214 @@ static void espeak_windows_utf8_locale() {
 
 // Load-time plans for batch 3 (plan Task 2). kitten_tts, inflect_v2, piper_tts and sanotts never read AUDIOCPP_ESPEAK_DATA:
 // each builds its eSpeak path from the session option <engine_family>.espeak_data_path, with std::filesystem::path(std::string)
-// (kitten_tts/session.cpp:30-33; batch3-facts-a, cross-family eSpeak note).
+// (kitten_tts/session.cpp:30-33; batch3-facts-a, cross-family eSpeak note). The option is the folder reach_espeak_data
+// chooses, the one Kokoro gets: as it is, by the library folder's 8.3 short name, or a private copy; or the load is refused.
 static std::string sopt(const SessionPlan &s, const std::string &k) { auto it = s.options.find(k); return it == s.options.end() ? "" : it->second; }
 static bool same_file(const std::string &spelled, const fs::path &p) {   // how the family's session reads `spelled` back
     std::error_code ec;
     return !spelled.empty() && fs::equivalent(fs::path(spelled), p, ec);
 }
-// Both readers of an espeak_data_path value. The family's session: std::filesystem::path(value) must be the data folder, still
-// named espeak-ng-data (audio.cpp refuses any other name, espeak_phonemizer.cpp:159-164). eSpeak-ng: it is handed the UTF-8
-// spelling of that folder's parent (espeak_phonemizer.cpp:105-107) and opens it with the CRT's narrow stat (speech.c:247-259),
-// so on Windows that spelling must read back as the parent (Review Focus 2).
-static void expect_reaches_espeak_data(const std::string &value, const fs::path &data, const char *what) {
-    EXPECT(same_file(value, data), what);
-    EXPECT(fs::path(value).filename() == "espeak-ng-data", "the eSpeak data folder keeps its name, espeak-ng-data");
-#if defined(_WIN32)
-    const fs::path parent = fs::path(value).parent_path();
-    EXPECT(fs::path(parent.u8string()).native() == parent.native(), "eSpeak-ng reads the parent folder's UTF-8 spelling back (Review Focus 2)");
-#endif
+// Every reader of an espeak_data_path value `value`, `r` being what reach_espeak_data chose for the same library folder: the
+// family's session makes std::filesystem::path(value), a narrow string that Windows reads in its code page, which must be
+// exactly that folder; then audio.cpp and eSpeak-ng's own readers, as for Kokoro (expect_reaches, which on Windows makes
+// eSpeak-ng's own stat and FindFirstFileA calls on the parent's UTF-8 spelling).
+static void expect_option_reaches(const EspeakReach &r, const std::string &value, const fs::path &data, const char *what) {
+    EXPECT(r.error.empty() && value == r.folder.u8string(), what);
+    expect_reaches(r, value, data, "the family's eSpeak data is reached by audio.cpp and eSpeak-ng");
+    EXPECT(fs::path(value).native() == r.folder.native(), "the family's std::filesystem::path(value) is exactly that folder");
 }
 struct EspeakRow { const char *name; const char *key; };
 static const EspeakRow kEspeakRows[] = {{"kitten_tts", "kitten_tts.espeak_data_path"}, {"inflect_v2", "inflect_v2.espeak_data_path"},
                                         {"piper_tts", "piper_tts.espeak_data_path"}, {"sanotts_nano", "sanotts.espeak_data_path"},
                                         {"sanotts_piperlite", "sanotts.espeak_data_path"}};
+// What sk_tts_load hands plan_session for a library in `lib`, with a voice language every row takes (sanotts needs one).
+static SessionPlan plan_espeak(const EspeakRow &row, const fs::path &lib, const EspeakPlatform *platform = nullptr) {
+    return plan_session(fam(row.name), session(lib / "m.gguf", lib, "de"), platform);
+}
 
 static void batch3_session_plans() {
+    set_env(kEspeakVar, nullptr);
     const fs::path lib = scratch("b3_espeak_lib");
-    touch(lib / "espeak-ng-data" / "phontab");
+    const fs::path data = make_espeak_data(lib);
     const fs::path none = scratch("b3_espeak_none");
     const fs::path model = lib / "m.gguf";   // never read by these rows
+#if defined(_WIN32)
+    // This machine's platform, except that a copy in the real %ProgramData% is checked but not held, so that the test can
+    // leave nothing there (as in espeak_beside_library; holding it is espeak_windows_pin's).
+    EspeakPlatform machine = this_platform();
+    machine.pin = [check = machine.distrust](const fs::path &d, const std::string &u) { return check(d, u, true); };
+#else
+    const EspeakPlatform machine = this_platform();
+#endif
+    const auto leave_nothing = [](const EspeakReach &r) {   // the real %ProgramData%\Sokuji-<SID>: no test data left there
+        if (r.way != EspeakWay::Copy || r.folder.empty()) return;
+        std::error_code ec;
+        fs::remove_all(r.folder.parent_path(), ec);              // espeak-<stamp>
+        fs::remove(r.folder.parent_path().parent_path(), ec);   // Sokuji-<SID>, only when nothing else is in it
+    };
 
-    for (const EspeakRow &r : kEspeakRows) {
-        SessionPlan s = plan_session(fam(r.name), session(model, lib, "de"));
-        EXPECT(s.error.empty() && s.options.size() == 1 && s.options.count(r.key) == 1, "an eSpeak family gets exactly its espeak_data_path");
-        expect_reaches_espeak_data(sopt(s, r.key), lib / "espeak-ng-data", "espeak_data_path reaches the library's eSpeak data");
-        s = plan_session(fam(r.name), session(model, none, "de"));
-        EXPECT(s.error.find(r.name) != std::string::npos && s.error.find("espeak-ng-data") != std::string::npos &&
-                   s.error.find("phontab") != std::string::npos && s.options.empty(),
+    // This machine, an ASCII library folder: the library's own data as it is, and no note.
+    for (const EspeakRow &row : kEspeakRows) {
+        SessionPlan s = plan_espeak(row, lib, &machine);
+        const EspeakReach r = reach_espeak_data(row.name, lib, machine);
+        EXPECT(s.error.empty() && s.options.size() == 1 && s.options.count(row.key) == 1, "an eSpeak family gets exactly its espeak_data_path");
+        expect_option_reaches(r, sopt(s, row.key), data, "espeak_data_path is the folder reach_espeak_data chose");
+        if (ascii(lib.u8string())) {
+            EXPECT(r.way == EspeakWay::BesideLibrary && sopt(s, row.key) == data.u8string() && s.note.empty(),
+                   "an ASCII library folder's data is used as it is, and nothing is noted");
+            const SessionPlan by_default = plan_espeak(row, lib);   // what sk_tts_load does: no platform given
+            EXPECT(by_default.error.empty() && sopt(by_default, row.key) == data.u8string(), "with no platform given, this machine's is used");
+        }
+        leave_nothing(r);
+        s = plan_espeak(row, none, &machine);
+        EXPECT(s.error == std::string(row.name) + " needs eSpeak-ng data: " + (none / "espeak-ng-data" / "phontab").u8string() + " is missing" &&
+                   s.options.empty() && s.note.empty(),
                "missing eSpeak data is refused, naming the family, espeak-ng-data and phontab");
     }
 
-    // Review Focus 2: a library folder outside the ASCII range (C:\Users\Jürgen\..., C:\Users\日本\...). Windows reads the option in
-    // its ANSI code page, and eSpeak-ng the parent's UTF-8 spelling: the value must reach that folder for both, or the load is
-    // refused naming it; never a path that points elsewhere.
+    // This machine, a library folder outside the ASCII range (C:\Users\Jürgen\..., C:\Users\日本\...). POSIX: as it is.
+    // Windows: whichever way reach_espeak_data takes, the option is that folder and every reader reaches it, or the load is
+    // refused with reach_espeak_data's error, naming the folder; never a path that points elsewhere (Review Focus 2).
     for (const char *folder : {"espeak_lib_J\xC3\xBCrgen", "espeak_lib_\xE6\x97\xA5\xE6\x9C\xAC"}) {
         const fs::path dir = scratch_u8(folder);
-        const fs::path data = dir / "espeak-ng-data";
-        touch(data / "phontab");
-        for (const EspeakRow &r : kEspeakRows) {
-            const SessionPlan s = plan_session(fam(r.name), session(dir / "m.gguf", dir, "de"));
-            if (s.error.empty()) {
-                expect_reaches_espeak_data(sopt(s, r.key), data, "a non-ASCII library folder's spelling reaches it (Review Focus 2)");
+        const fs::path d = make_espeak_data(dir);
+        EspeakReach last;
+        for (const EspeakRow &row : kEspeakRows) {
+            const SessionPlan s = plan_espeak(row, dir, &machine);
+            const EspeakReach r = reach_espeak_data(row.name, dir, machine);
+            if (r.error.empty()) {
+                EXPECT(s.error.empty() && s.options.size() == 1, "a non-ASCII library folder that reach_espeak_data reaches loads");
+                expect_option_reaches(r, sopt(s, row.key), d, "a non-ASCII library folder: the option is reach_espeak_data's folder");
+                EXPECT(s.note == espeak_note(row.name, r), "the way taken is noted as for Kokoro");
             } else {
-                EXPECT(s.error.find(folder) != std::string::npos && s.options.empty(), "a folder Windows cannot spell is refused, named (Review Focus 2)");
+                EXPECT(s.error == r.error && s.error.find(row.name) != std::string::npos && s.error.find(folder) != std::string::npos &&
+                           s.options.empty(),
+                       "a folder Windows offers no spelling for is refused with reach_espeak_data's error, named in UTF-8");
             }
 #if !defined(_WIN32)
-            EXPECT(s.error.empty() && sopt(s, r.key) == data.string(), "POSIX passes the folder's own bytes");
+            EXPECT(s.error.empty() && r.way == EspeakWay::BesideLibrary && sopt(s, row.key) == d.string() && s.note.empty(),
+                   "POSIX passes the folder's own bytes");
 #endif
+            last = r;
         }
-        const std::string spelled = narrow_spelling(data);
-        if (!spelled.empty()) expect_reaches_espeak_data(spelled, data, "narrow_spelling never names another folder");
+        std::printf("test_tts_request: batch 3, %s: %s\n", folder, last.error.empty() ? describe(last.way) : last.error.c_str());
+        leave_nothing(last);
     }
-    EXPECT(narrow_spelling(lib) == lib.string() && narrow_spelling(lib / "espeak-ng-data") == (lib / "espeak-ng-data").string(),
-           "an ASCII folder is spelled as path::string()");
+
+    // The ways reach_espeak_data takes on Windows, modelled on every platform (eSpeak-ng opens only an ASCII parent): each
+    // one, and a refusal, reaches every row's session option.
+    if (ascii_scratch("batch 3's eSpeak ways")) {
+        const fs::path dir = scratch_u8("b3_espeak_J\xC3\xBCrgen");
+        const fs::path d = make_espeak_data(dir);
+        // The library folder's 8.3 short name: a directory symlink standing for it, or a twin where links are not allowed.
+        const fs::path alias = scratch("b3_espeak_alias") / "JURGEN~1";
+        std::error_code ec;
+        fs::create_directory_symlink(dir, alias, ec);
+        if (ec) make_espeak_data(alias);
+        std::vector<fs::path> shortened;
+        const EspeakPlatform short_way = modelled([&](const fs::path &x) { shortened.push_back(x); return x == dir ? alias : x; }, {});
+        // No short name: a copy in this user's own folder under an ASCII %ProgramData% (the scratch root).
+        const fs::path root = scratch("b3_espeak_root");
+        const auto trust = std::make_shared<Trust>();
+        const EspeakPlatform copy_way = modelled(unchanged, root, trust);
+        const fs::path copy = top(root, kUser) / ("espeak-" + espeak_data_stamp(d)) / "espeak-ng-data";
+        // Neither: refused. And a copy whose folders are all another account's: refused by the copy's own trust rules.
+        const EspeakPlatform no_way = modelled(unchanged, {});
+        const fs::path taken = scratch("b3_espeak_taken");
+        const auto squatted = std::make_shared<Trust>();
+        for (int k = 1; k <= 9; ++k) {
+            fs::create_directories(top(taken, kUser, k));
+            squatted->foreign.insert(top(taken, kUser, k));
+        }
+        const EspeakPlatform unsafe_way = modelled(unchanged, taken, squatted);
+
+        for (const EspeakRow &row : kEspeakRows) {
+            shortened.clear();
+            SessionPlan s = plan_espeak(row, dir, &short_way);
+            EXPECT(s.error.empty() && s.options.size() == 1 && sopt(s, row.key) == (alias / "espeak-ng-data").u8string() &&
+                       shortened == std::vector<fs::path>{dir},
+                   "the library folder's 8.3 short name reaches the family's option; only the library folder is shortened");
+            EspeakReach r = reach_espeak_data(row.name, dir, short_way);
+            EXPECT(r.way == EspeakWay::ShortName, "(reach_espeak_data takes the short name)");
+            expect_option_reaches(r, sopt(s, row.key), d, "the short name is the folder reach_espeak_data chose");
+            EXPECT(s.note == espeak_note(row.name, r) && s.note.rfind(std::string(row.name) + " reads its eSpeak-ng data as " + r.folder.u8string(), 0) == 0 &&
+                       s.note.find(describe(EspeakWay::ShortName)) != std::string::npos,
+                   "the short-name way is noted, naming the family, the folder and the way");
+
+            const size_t held_before = trust->held.size();
+            s = plan_espeak(row, dir, &copy_way);
+            EXPECT(s.error.empty() && s.options.size() == 1 && sopt(s, row.key) == copy.u8string(),
+                   "the private copy, %ProgramData%/Sokuji-<SID>/espeak-<stamp>/espeak-ng-data, reaches the family's option");
+            EXPECT(trust->held.size() > held_before && trust->held.back() == top(root, kUser),
+                   "the user's folder is held for the family's load, as for Kokoro's");
+            r = reach_espeak_data(row.name, dir, copy_way);
+            EXPECT(r.way == EspeakWay::Copy, "(reach_espeak_data takes the copy)");
+            expect_option_reaches(r, sopt(s, row.key), d, "the copy is the folder reach_espeak_data chose");
+            EXPECT(s.note == espeak_note(row.name, r) && s.note.find(describe(EspeakWay::Copy)) != std::string::npos,
+                   "the copy way is noted, naming the way");
+
+            s = plan_espeak(row, dir, &no_way);
+            EXPECT(s.options.empty() && s.note.empty() && s.error == reach_espeak_data(row.name, dir, no_way).error &&
+                       s.error.find(row.name) != std::string::npos && s.error.find(dir.u8string()) != std::string::npos &&
+                       s.error.find("code page") != std::string::npos,
+                   "no spelling eSpeak-ng opens and nowhere to copy to: the load is refused, naming the family and the folder");
+
+            s = plan_espeak(row, dir, &unsafe_way);
+            EXPECT(s.options.empty() && s.note.empty() && s.error.find(dir.u8string()) != std::string::npos &&
+                       s.error.find("this user's alone") != std::string::npos && entries(top(taken, kUser)) == 0,
+                   "a copy the trust rules refuse refuses the family's load, and nothing is written in another account's folder");
+        }
+        EXPECT(same_tree(d, copy) && entries(root) == 1 && entries(top(root, kUser)) == 1 &&
+                   trust->made == std::vector<fs::path>{top(root, kUser)},
+               "every eSpeak family shares the one whole copy, made once");
+        EXPECT(trust->was_asked(top(root, kUser)) && trust->was_asked(copy.parent_path()) && trust->was_asked(copy),
+               "the user's folder and every folder below it that is used are checked");
+        // Kokoro's own line, which ci/build.ps1 looks for, names the way the same way.
+        EXPECT(espeak_note("kokoro_tts", reach_espeak_data("kokoro_tts", dir, copy_way)) ==
+                   "kokoro_tts reads its eSpeak-ng data as " + copy.u8string() +
+                       " (a copy, as the library folder has no spelling eSpeak-ng opens): eSpeak-ng opens folders in this system's code page",
+               "Kokoro's note names its copy and the way");
+        EXPECT(espeak_note("kokoro_tts", reach_espeak_data("kokoro_tts", lib, machine)).empty(), "the data as it is is not noted");
+    }
 
     // The user's AUDIOCPP_ESPEAK_DATA is Kokoro's alone: these families always get the library's own data.
-    const char *saved = std::getenv("AUDIOCPP_ESPEAK_DATA");
-    const std::string keep = saved ? saved : "";
-    set_env("AUDIOCPP_ESPEAK_DATA", "/elsewhere");
-    EXPECT(same_file(sopt(plan_session(fam("kitten_tts"), session(model, lib)), "kitten_tts.espeak_data_path"), lib / "espeak-ng-data"),
+    set_env(kEspeakVar, "/elsewhere");
+    EXPECT(same_file(sopt(plan_session(fam("kitten_tts"), session(model, lib), &machine), "kitten_tts.espeak_data_path"), lib / "espeak-ng-data"),
            "AUDIOCPP_ESPEAK_DATA does not move kitten_tts's eSpeak data");
-    set_env("AUDIOCPP_ESPEAK_DATA", saved ? keep.c_str() : nullptr);
+    set_env(kEspeakVar, nullptr);
 
     // Review Focus 4: a sanoTTS voice speaks the language it was loaded as, so the load needs it.
     for (const char *name : {"sanotts_nano", "sanotts_piperlite"}) {
         for (const char *bad : {"", "xx"}) {
-            const SessionPlan s = plan_session(fam(name), session(model, lib, bad));
+            const SessionPlan s = plan_session(fam(name), session(model, lib, bad), &machine);
             EXPECT(s.error == std::string(name) + " needs its voice's language in sk_tts_options.language" && s.options.empty(),
                    "sanotts without a voice language is refused (Review Focus 4)");
         }
         for (const char *good : {"de", "DE"})
-            EXPECT(plan_session(fam(name), session(model, lib, good)).error.empty(), "sanotts de / DE plans");
+            EXPECT(plan_session(fam(name), session(model, lib, good), &machine).error.empty(), "sanotts de / DE plans");
     }
     for (const char *l : {"en", "vi", "id", "cs", "de", "es", "fr", "it", "pt", "ro", "ru", "tr", "ne", "hi"})
-        EXPECT(plan_session(fam("sanotts_piperlite"), session(model, lib, l)).error.empty(), "every sanotts voice language plans");
-    EXPECT(plan_session(fam("kitten_tts"), session(model, lib, "")).error.empty(), "only sanotts reads the load language");
+        EXPECT(plan_session(fam("sanotts_piperlite"), session(model, lib, l), &machine).error.empty(), "every sanotts voice language plans");
+    EXPECT(plan_session(fam("kitten_tts"), session(model, lib, ""), &machine).error.empty(), "only sanotts reads the load language");
 
-    // Sopro encodes a session's clip once instead of on every synth (A§6.7); the other batch-3 rows add nothing.
-    const SessionPlan sopro = plan_session(fam("sopro_tts"), session(model, none));
+    // Sopro encodes a session's clip once instead of on every synth (A§6.7); the other batch-3 rows add nothing. None of them
+    // looks for eSpeak-ng data: a platform with no hooks at all would throw std::bad_function_call if one did.
+    const EspeakPlatform no_hooks{};
+    const auto plan_without_espeak = [&](const char *name) {
+        try {
+            return plan_session(fam(name), session(model, none), &no_hooks);
+        } catch (const std::exception &) {
+            SessionPlan s;
+            s.error = "it looked for eSpeak-ng data";
+            return s;
+        }
+    };
+    const SessionPlan sopro = plan_without_espeak("sopro_tts");
     EXPECT(sopro.error.empty() && sopro.options == (std::map<std::string, std::string>{{"sopro_tts.voice_cache_slots", "1"}}),
            "sopro caches its voice");
-    for (const char *name : {"soprano_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo"}) {
-        const SessionPlan s = plan_session(fam(name), session(model, none));
-        EXPECT(s.error.empty() && s.options.empty(), "a batch-3 family without eSpeak has an empty session plan");
+    for (const char *name : {"soprano_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo", "kokoro_tts"}) {
+        const SessionPlan s = plan_without_espeak(name);
+        EXPECT(s.error.empty() && s.options.empty() && s.note.empty(), "a family without an eSpeak option has an empty session plan");
     }
 }
 

@@ -77,12 +77,17 @@ std::vector<std::string> static_presets(const FamilyInfo &f);
 // What sk_tts_load adds to the session, decided before any weights load:
 // - miotts: its MioCodec, found next to the GGUF it was given (audio.cpp's own fallback looks beside the materialised
 //   snapshot in $TMPDIR, which never has it; batch2-facts A§4.9).
-// - kitten_tts, inflect_v2, piper_tts, sanotts: <engine_family>.espeak_data_path = <lib_dir>/espeak-ng-data. They read
-//   only that option, never AUDIOCPP_ESPEAK_DATA, and build a path from its narrow string (kitten_tts/session.cpp:30-33),
-//   so the value is narrow_spelling's. They always get the library's own data, whatever the user set for Kokoro: the
-//   folder Kokoro gets by default. eSpeak keeps one process-wide runtime per data path, compared as text, so switching
-//   between Kokoro and these families re-initialises it only when the value is the short-name spelling (batch3-facts-a,
-//   cross-family eSpeak note, points 4-5 and 7).
+// - kitten_tts, inflect_v2, piper_tts, sanotts: <engine_family>.espeak_data_path = the eSpeak-ng data folder
+//   reach_espeak_data (below) chooses for <lib_dir>, the one Kokoro gets: <lib_dir>/espeak-ng-data as it is, by lib_dir's
+//   8.3 short name, or this user's private copy under %ProgramData%, in UTF-8; when it refuses, the load is refused with
+//   its error, naming the folder. `note` names a short name or a copy, as Kokoro's warning does (espeak_note). These
+//   families read only that option, never AUDIOCPP_ESPEAK_DATA, so they always get the library's own data, whatever the
+//   user set for Kokoro. They build a path from its narrow string (kitten_tts/session.cpp:30-33), which Windows reads in
+//   its code page; every folder reach_espeak_data chooses reads back so (an ASCII spelling, or a UTF-8 code page), which
+//   is checked all the same. audio.cpp keeps one process-wide eSpeak-ng runtime and re-opens it whenever the data path
+//   changes (espeak_phonemizer.cpp:171-180); Kokoro and these families get the same folder, so switching between them
+//   does not re-open it, unless the user set AUDIOCPP_ESPEAK_DATA (batch3-facts-a, cross-family eSpeak note, points 4-5
+//   and 7).
 // - sanotts: each voice speaks only the language it was trained for, so sk_tts_options.language must name it (A§4.3).
 // - sopro_tts: voice_cache_slots=1, so a session's clip is encoded once, not on every synth (A§6.7).
 // Every other family gets an empty plan.
@@ -94,18 +99,12 @@ struct SessionInputs {
 struct SessionPlan {
     std::map<std::string, std::string> options;   // session options
     std::string                        error;     // non-empty: refuse with SK_ERR_INVALID_ARGUMENT
+    std::string                        note;      // non-empty: sk_tts_load logs it as a warning
 };
-SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in);
-
-// The espeak_data_path value for the eSpeak data folder `p`; "" when Windows has none. It has two readers:
-// - the family's session, which makes std::filesystem::path(value);
-// - eSpeak-ng, which audio.cpp hands the UTF-8 spelling of that path's parent and which opens it with the CRT's narrow
-//   stat (espeak_phonemizer.cpp:105-107).
-// POSIX: p.string(). Windows: p in the ANSI code page (u8string when the process code page is UTF-8). Failing that, the
-// 8.3 short name of p's parent followed by p's own name, which audio.cpp requires to be espeak-ng-data. A Windows spelling
-// is kept only if std::filesystem::path reads it back as exactly that folder and the parent's UTF-8 spelling back as the
-// parent: in practice a UTF-8 code page, or an ASCII parent folder. So it never sends either reader to another folder.
-std::string narrow_spelling(const std::filesystem::path &p);
+struct EspeakPlatform;
+// `espeak` is the platform reach_espeak_data is given; nullptr: this machine's (this_platform(), made only for those four
+// families).
+SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const EspeakPlatform *espeak = nullptr);
 
 // The eSpeak-ng data folder a family hands audio.cpp, found from the library's own <lib_dir>/espeak-ng-data. Two readers
 // must reach it:
@@ -176,6 +175,10 @@ struct EspeakReach {
 EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir,
                               const EspeakPlatform &platform = this_platform());
 const char *describe(EspeakWay way);
+// What a load that reads the data from elsewhere than beside the library logs as a warning (ShortName, Copy; Windows only):
+// "<family> reads its eSpeak-ng data as <folder> (<way>): eSpeak-ng opens folders in this system's code page", which
+// ci/build.ps1 looks for. "" for any other way, and for an error.
+std::string espeak_note(std::string_view family, const EspeakReach &r);
 // The stamp in a copy's folder name: FNV-1a 64 over every file's relative path, bytes and size. Not collision-resistant
 // and not a check of anything; it only tells versions of the data apart.
 std::string espeak_data_stamp(const std::filesystem::path &data);
