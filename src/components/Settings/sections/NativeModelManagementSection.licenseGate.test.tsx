@@ -28,10 +28,9 @@ const mockSettings = {
 };
 
 // Minimal catalog: a non-commercial-licensed ASR card, a restricted-license one,
-// and a plain (unlicensed) one.
-// Translation/TTS groups are intentionally empty — RecommendedOthers renders
-// nothing for an empty list and the TTS group falls back to its "no model"
-// notice, so the section still renders without error.
+// a plain (unlicensed) one, and a licence-gated speech card.
+// The translation group is intentionally empty — RecommendedOthers renders
+// nothing for an empty list, so the section still renders without error.
 const mockCatalog: Record<string, NativeModelInfo> = {
   'lic-asr': {
     id: 'lic-asr',
@@ -109,6 +108,28 @@ const mockCatalog: Record<string, NativeModelInfo> = {
     kind: 'asr',
     sizeBytes: 400000000,
   },
+  // A speech card whose licence has to be acknowledged (IndexTTS 2.5's shape): its download is gated like any other.
+  'lic-tts': {
+    id: 'lic-tts',
+    name: 'Licensed Speech Model',
+    languages: ['en'],
+    recommended: true,
+    tiers: [],
+    order: 0,
+    repo: 'org/lic-tts-repo/model.gguf',
+    kind: 'tts',
+    sizeBytes: 600000000,
+    clones: true,
+    license: {
+      spdx: 'LicenseRef-vendor-Speech-License',
+      name: 'Vendor Speech Model License',
+      url: 'https://example.invalid/SPEECH-LICENSE',
+      nonCommercial: false,
+      requiresConsent: true,
+      sourceRepo: 'org/lic-tts-repo',
+      attribution: 'Speech Vendor',
+    },
+  },
 };
 
 const mockStatuses: Record<string, string> = {};
@@ -179,6 +200,7 @@ vi.mock('../../../stores/nativeModelStore', () => {
     useNativeModelProgress: () => ({}),
     useNativeModelSizes: () => ({ ...mockSizes }),
     useNativeModelErrors: () => ({}),
+    useNativeModelErrorInfo: () => ({}),
     useNativeCatalog: () => mockCatalog,
     useNativeAsrLoading: () => false,
     useNativeAsrResolved: () => null,
@@ -283,6 +305,20 @@ describe('NativeModelManagementSection — non-commercial license consent gate',
 
     expect(mockDownload).not.toHaveBeenCalled();
     expect(acceptButtonQuery()).toBeInTheDocument();
+  });
+
+  // Found in the real app on #902: speech cards were built without their licence, so this gate never fired for one.
+  it('a licence-gated speech card opens the consent modal before any download', () => {
+    render(<NativeModelManagementSection settings={mockSettings} update={mockUpdate} pair={{ source: mockSettings.sourceLanguage, target: mockSettings.targetLanguage }} />);
+    const card = screen.getByTestId('model-card-lic-tts');
+
+    fireEvent.click(within(card).getByRole('button', { name: /download/i }));
+
+    expect(mockDownload).not.toHaveBeenCalled();
+    expect(screen.getByText(/Vendor Speech Model License/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /accept the license/i }));
+    expect(mockDownload).toHaveBeenCalledTimes(1);
+    expect(mockDownload).toHaveBeenCalledWith('lic-tts', undefined);
   });
 
   it('a card with no license downloads immediately — the modal never shows', () => {

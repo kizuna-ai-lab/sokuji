@@ -114,6 +114,8 @@
     "helpEmailTooltip": "Comunicar erros ou obter ajuda",
     "diagnosticLogs": "Registos de diagnóstico",
     "diagnosticLogsTooltip": "Regista o que a aplicação faz, para que possa anexá-lo a um relatório de erro. Desativado por predefinição. Enquanto estiver ativado, aparece o botão «Registos» na barra de título, e a opção mantém-se ativa após reiniciar.",
+    "shareUsageData": "Partilhar dados de utilização",
+    "shareUsageDataLine": "Ajude-nos a melhorar o Sokuji: regista que páginas e funcionalidades utiliza, nunca mensagens ou outros conteúdos.",
     "appearance": "Aparência",
     "appearanceTooltip": "O aspeto da aplicação. “Sistema” usa a definição clara ou escura do sistema operativo.",
     "appearanceMode": {
@@ -171,6 +173,7 @@
     "vadMinSilenceDurationTooltip": "Duração mínima de silêncio para dividir segmentos de fala. Valores mais curtos dividem frases mais rápido, valores mais longos aguardam pausas mais naturais.",
     "vadMaxSpeechDuration": "Duração máx. de fala",
     "vadMaxSpeechDurationTooltip": "Duração máxima de um segmento de fala antes de ser dividido. Alguns modelos dividem antes, no segmento mais longo que transcrevem corretamente.",
+    "turnDetectionLimitNote": "Este modelo divide falas com mais de {{seconds}} s.",
     "vadPreSpeechPadDuration": "Margem antes da fala",
     "vadPreSpeechPadDurationTooltip": "Mantém o áudio imediatamente antes de a fala ser detetada, para que o primeiro som da frase não seja cortado. Valores maiores também enviam para o reconhecimento mais ruído de antes de começar a falar.",
     "smartTurn": "Inteligente",
@@ -590,6 +593,7 @@
     },
     "local_inference": {
       "name": "Este dispositivo",
+      "nameWithNative": "Este dispositivo (WASM/WebGPU)",
       "description": "Funciona depois de os modelos serem transferidos para este computador; da primeira vez é preciso transferir vários GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
@@ -597,7 +601,7 @@
       "note": "Gratuito · offline"
     },
     "local_native": {
-      "name": "Gratuito (Native)",
+      "name": "Este dispositivo (Native)",
       "description": "Reconhecimento de fala gratuito (ASR) + Tradução + Síntese de fala (TTS)"
     },
     "unknown": {
@@ -656,7 +660,7 @@
     "pushToTalk": "pressionar para falar ({{key}})",
     "inputDeviceOff": "dispositivo de entrada desligado",
     "endSession": "Terminar sessão",
-    "startSession": "Iniciar sessão",
+    "startSession": "Começar sessão",
     "initializing": "A inicializar...",
     "startPreparationFailed": "Não foi possível preparar a sessão. Tente novamente.",
     "initProgress": "A carregar ({{completed}}/{{total}})...",
@@ -746,8 +750,8 @@
     "sonioxBudgetExhausted": "O saldo da sua sessão esgotou-se. Carregue o seu saldo para continuar a traduzir.",
     "sonioxTtsFailed": "A tradução falada parou. A transcrição e a tradução de texto continuam a funcionar.",
     "sonioxTtsSegmentLost": "Não foi possível reproduzir parte da tradução falada. A transcrição e a tradução de texto não foram afetadas.",
-    "sonioxSegmentEnded": "Este segmento terminou — toque em “Iniciar sessão” para continuar.",
-    "sonioxConnectionLost": "A ligação foi interrompida — toque em “Iniciar sessão” dentro de momentos para continuar.",
+    "sonioxSegmentEnded": "Este segmento terminou — toque em “Começar sessão” para continuar.",
+    "sonioxConnectionLost": "A ligação foi interrompida — toque em “Começar sessão” dentro de momentos para continuar.",
     "sonioxVoiceClipMissing": "Este dispositivo não tem nenhuma gravação de voz, pelo que esta sessão utiliza uma voz predefinida. Grave uma nas Definições para falar aqui com a sua própria voz.",
     "sonioxVoicePoolBusy": "Todas as vagas de vozes personalizadas estão neste momento em uso, pelo que esta sessão utiliza uma voz predefinida. A sua própria voz será utilizada novamente da próxima vez.",
     "sonioxVoiceBuildFailed": "Não foi possível criar a sua voz personalizada, pelo que esta sessão utiliza uma voz predefinida. Tente gravar um excerto mais claro nas Definições.",
@@ -946,7 +950,7 @@
     "hwMemory": "Memória",
     "hwSize": "Tamanho",
     "hwRepo": "Repo",
-    "computeDevice": "Dispositivo de computação",
+    "computeDevice": "Aceleração de hardware",
     "computeDeviceTooltip": "Qual o dispositivo que executa o modelo de fala. Auto escolhe o dispositivo mais rápido disponível (GPU quando existe); a CPU funciona em qualquer dispositivo, mas é mais lenta com modelos grandes; a GPU utiliza Vulkan no Windows e no Linux, e Metal em chips Apple silicon.",
     "computeDeviceTooltipTranslation": "Qual o dispositivo que executa o modelo de tradução. Auto escolhe o dispositivo mais rápido disponível (GPU quando existe); a CPU funciona em qualquer dispositivo, mas é mais lenta com modelos grandes; a GPU utiliza Vulkan no Windows e no Linux, e Metal em chips Apple silicon.",
     "computeDeviceTooltipTts": "Qual o dispositivo que executa o modelo de síntese de fala. Auto escolhe o dispositivo mais rápido disponível (GPU quando existe); a CPU funciona em qualquer dispositivo, mas é mais lenta com modelos grandes; a GPU utiliza Vulkan no Windows e no Linux, e Metal em chips Apple silicon.",
@@ -1013,8 +1017,68 @@
       "engineHint": "O motor de computador que versões anteriores transferiram para executar modelos neste computador. O serviço “Este dispositivo” já não o utiliza; remova-o para libertar espaço.",
       "remove": "Remover",
       "engineConfirm": "Remover o motor local?",
-      "engineFrees": "Liberta {{size}}."
-    }
+      "engineFrees": "Liberta {{size}}.",
+      "nativeTab": "Motor nativo",
+      "webgpuTab": "Motor WASM/WebGPU",
+      "webgpuTitle": "Motor WASM/WebGPU",
+      "nativeHint": "Vem com a aplicação e funciona neste computador.",
+      "engineHintNative": "O motor em que os modelos nativos funcionam.",
+      "tabMeta": "{{count}} transferidos, {{size}}",
+      "tabNone": "Nenhum modelo transferido",
+      "tabs": "Motor",
+      "toHelpers": "Modelos auxiliares",
+      "downloadedChoose": "Transferido. Escolha-o em “Idiomas e composição” para o usar numa sessão.",
+      "goChoose": "Escolher",
+      "dismiss": "Ignorar",
+      "webgpuHintNamed": "Funciona na própria janela da aplicação e usa a GPU quando existe uma. As etapas definidas como “{{provider}}” em “Idiomas e composição” usam os modelos transferidos aqui.",
+      "otherDirection": "A mostrar os modelos de {{from}} → {{to}}, a direção de onde veio.",
+      "showDirection": "Mostrar {{from}} → {{to}}"
+    },
+    "streaming": "Streaming",
+    "clonesVoices": "Clona vozes",
+    "cloneOnly": "Apenas modelos que conseguem clonar uma voz",
+    "faster": "Mais rápido",
+    "gradeNone": "A precisão em {{language}} não foi medida",
+    "speedNone": "A velocidade não foi medida",
+    "gradeHelp": {
+      "title": "Precisão em {{language}}: {{grade}}",
+      "measured": "Taxa de erro medida: {{error}}%",
+      "below": "abaixo de {{to}}%",
+      "band": "{{from}}–{{to}}%",
+      "above": "{{from}}% ou mais",
+      "subGrades": "A, B e C são divididas em três: {{plus}} equivale a {{a}}–{{b}}%, {{plain}} a {{b}}–{{c}}%, {{minus}} a {{c}}–{{d}}%.",
+      "method": "A taxa de erro é a parcela da fala que o modelo erra nas gravações de teste FLEURS, medida na respetiva versão Q8_0. A sua própria voz, o microfone e o ruído vão alterar o resultado.",
+      "methodSpeech": "A taxa de erro é a proporção de palavras que saem erradas: o modelo diz frases de teste do FLEURS e um modelo de reconhecimento transcreve-as de volta. Medida na versão que este cartão transfere."
+    },
+    "speedHelp": {
+      "title": "Velocidade: {{level}} de {{max}}",
+      "measured": "Medido: {{seconds}} s para processar a gravação de 30 segundos",
+      "within": "em até {{seconds}} s",
+      "over": "mais de {{seconds}} s",
+      "method": "O tempo que o modelo demora a processar uma gravação de 30 segundos no computador de teste do catálogo (um portátil AMD Ryzen 4750U, com a respetiva GPU). O seu computador pode ser mais rápido ou mais lento.",
+      "measuredSpeech": "Medido: {{seconds}} s para dizer 30 segundos",
+      "methodSpeech": "O tempo que o modelo demora a dizer 30 segundos no nosso computador de teste ({{machine}}, a usar a GPU). O seu computador pode ser mais rápido ou mais lento."
+    },
+    "importError": {
+      "import_missing": "Estes ficheiros estão em falta: {{names}}. Transfira-os e importe novamente.",
+      "import_not_gguf": "{{name}} não é um ficheiro de modelo GGUF.",
+      "import_unreadable": "Não é possível ler {{name}}, ou está vazio.",
+      "import_mismatch": "{{name}} não é o ficheiro publicado (o seu sha256 começa por {{got}}, mas era esperado {{expected}}). Transfira-o novamente.",
+      "import_not_importable": "Este modelo não pode ser importado manualmente.",
+      "import_failed": "A importação falhou."
+    },
+    "importDropSubFile": "Escolha os ficheiros transferidos. Mantenha os nomes tal como estão.",
+    "importNoPath": "Não foi possível ler a localização de um ficheiro escolhido. Escolha novamente o ficheiro com o seletor de ficheiros.",
+    "importReason": {
+      "html": "recebeu HTML em vez do conteúdo esperado (provavelmente erro 404 ou de CDN)",
+      "size": "tamanho incompatível: esperados ~{{expected}} bytes, recebidos {{got}} bytes",
+      "magic_wasm": "número mágico do WASM em falta",
+      "magic_onnx": "prefixo protobuf em falta",
+      "json": "o conteúdo não é um JSON válido",
+      "empty": "o ficheiro está vazio",
+      "invalid": "inválido"
+    },
+    "importNeedAll": "Ainda faltam {{count}} — adicione todos os ficheiros para importar o modelo."
   },
   "notes": {
     "stageAsr": "reconhecimento de voz",
@@ -1061,7 +1125,12 @@
     "macRepairFailedBody": "A reparação não recuperou o microfone virtual. Reinicie o Mac ou reinstale o Sokuji com o instalador .pkg.",
     "repair": "Reparar",
     "repairing": "A reparar...",
-    "macRepairPrompt": "O Sokuji pretende reparar o seu microfone virtual."
+    "macRepairPrompt": "O Sokuji pretende reparar o seu microfone virtual.",
+    "macDriverUpdateBody": "Existe uma nova versão do microfone virtual do Sokuji. Com ela, aplicações como o WhatsApp também o podem usar em chamadas. Feche as aplicações de reuniões e depois atualize; o macOS vai pedir a sua palavra-passe de administrador.",
+    "macDriverUpdateFailedBody": "O microfone virtual não foi atualizado. Tente novamente ou reinstale o Sokuji com o instalador .pkg.",
+    "updateDriver": "Atualizar",
+    "updatingDriver": "A atualizar...",
+    "macDriverUpdatePrompt": "O Sokuji quer atualizar o microfone virtual."
   },
   "vbCable": {
     "title": "Deixe o outro lado ouvir a tradução",
@@ -1108,7 +1177,7 @@
       "label": "Sair das legendas"
     },
     "bar": {
-      "start": "Iniciar sessão",
+      "start": "Começar sessão",
       "stop": "Terminar sessão",
       "fontDecrease": "Diminuir tamanho da letra",
       "fontIncrease": "Aumentar tamanho da letra",
@@ -1287,7 +1356,9 @@
       },
       "anyUseCase": "Qualquer utilização",
       "anyStyle": "Qualquer estilo"
-    }
+    },
+    "noneChosen": "Nenhuma voz escolhida",
+    "defaultVoice": "Voz predefinida"
   },
   "echoNotice": {
     "ttsEcho": "Os altifalantes estão a devolver a voz traduzida do Sokuji ao microfone.",
@@ -1435,7 +1506,7 @@
       "createAccount": "Criar conta",
       "signedIn": "Sessão iniciada. Pode continuar.",
       "managedDesc": "Registe-se com o seu endereço de e-mail e verifique-o a partir da caixa de entrada; as contas verificadas recebem um crédito de teste. Depois, carregue o saldo e pague apenas pelo que utilizar.",
-      "offlineNotice": "O modelo de reconhecimento é transferido depois da configuração, em Definições → Modelos e armazenamento. A tradução usa o Bing e a fala usa o Edge: nada a transferir e sem conta; o texto a traduzir e a tradução a ler são enviados à Microsoft.",
+      "offlineNotice": "O modelo de reconhecimento é transferido depois da configuração, em Definições → Modelos locais e armazenamento. A tradução usa o Bing e a fala usa o Edge: nada a transferir e sem conta; o texto a traduzir e a tradução a ler são enviados à Microsoft.",
       "pendingKey": "Pode adicionar a chave mais tarde em Definições → Contas e chaves. Iniciar fica bloqueado até ser validada.",
       "pendingSignIn": "Pode iniciar sessão mais tarde a partir do botão de conta. O botão Iniciar permanece bloqueado até lá.",
       "ownKeyDesc": "Esta chave fica guardada apenas neste dispositivo, e a app comunica diretamente com o fornecedor a partir daqui — nunca chega à Kizuna AI. Paga ao fornecedor pelo que utilizar.",
@@ -1582,6 +1653,8 @@
     "transcription_failed": "Parte da fala não pôde ser transcrita: {{detail}}",
     "translation_failed": "Uma tradução falhou: {{detail}}",
     "translation_unavailable": "Não há modelo de tradução para esta direção: a sua fala é apenas transcrita.",
+    "turn_detection_overloaded": "A deteção de turnos de fala não consegue acompanhar neste dispositivo.",
+    "turn_detection_unavailable": "Não foi possível iniciar a deteção de turnos de fala: {{detail}}",
     "local_models_missing": "Por favor, descarregue os modelos necessários em Definições para começar.",
     "no_microphone": "Configure os dispositivos para este modo para começar.",
     "silent_no_permission": "Ainda não chegou áudio da fonte selecionada. Se estiver a reproduzir e nada for traduzido, permita o Sokuji em Definições do Sistema > Privacidade e Segurança > Apenas gravação de áudio do sistema (macOS) e inicie a sessão novamente.",
@@ -1600,6 +1673,9 @@
     "org_insufficient_balance": "Peça ao proprietário da organização que recarregue o saldo ou utilize o seu próprio saldo.",
     "org_insufficient_balance_owner": "Recarregue o saldo de {{organization}} ou utilize o seu próprio saldo.",
     "org_insufficient_balance_owner_unnamed": "Recarregue o saldo da sua organização ou utilize o seu próprio saldo.",
+    "org_budget_exhausted": "O saldo da organização que esta sessão podia utilizar esgotou-se. O restante pode estar retido por outras sessões em curso; tente novamente quando terminarem. Também pode pedir ao proprietário da organização que recarregue o saldo ou utilizar o seu próprio saldo.",
+    "org_budget_exhausted_owner": "O saldo de {{organization}} que esta sessão podia utilizar esgotou-se. O restante pode estar retido por outras sessões em curso; tente novamente quando terminarem. Também pode recarregar o saldo de {{organization}} ou utilizar o seu próprio saldo.",
+    "org_budget_exhausted_owner_unnamed": "O saldo da organização que esta sessão podia utilizar esgotou-se. O restante pode estar retido por outras sessões em curso; tente novamente quando terminarem. Também pode recarregar o saldo da sua organização ou utilizar o seu próprio saldo.",
     "not_org_member": "Já não faz parte de {{organization}}.",
     "not_org_member_unnamed": "Já não faz parte da sua organização.",
     "org_wallet_frozen": "A conta de {{organization}} está em pausa. Contacte o proprietário ou utilize o seu próprio saldo.",
@@ -1804,7 +1880,7 @@
       "lineup": "Idiomas e composição",
       "words": "Lista de palavras e contexto",
       "accounts": "Contas e chaves",
-      "models": "Modelos e armazenamento",
+      "models": "Modelos locais e armazenamento",
       "audio": "Áudio",
       "display": "Apresentação",
       "history": "Histórico e notas",
@@ -1843,6 +1919,8 @@
       "signedInBalance": "Sessão iniciada; saldo {{amount}}",
       "localModels": "Corre neste computador; {{count}} modelos transferidos, {{size}} no total",
       "localNone": "Corre neste computador; ainda não há modelos transferidos",
+      "localNative": "Motor nativo, suporta mais modelos de reconhecimento e tem melhor desempenho. Funciona neste computador; não é preciso chave de nuvem",
+      "localWebgpu": "Partilha um único motor com a extensão do navegador, por isso não é tão rápido. Funciona neste computador; não é preciso chave de nuvem",
       "soniox": {
         "save": "Guardar e descobrir a região",
         "finding": "A descobrir a região desta chave…",

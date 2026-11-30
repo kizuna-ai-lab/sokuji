@@ -19,9 +19,10 @@ import { describeCause } from '../../lib/diagnostics/describeCause';
 import { interruptedOutcome, recordNetworkAttempt, type NetworkOutcome } from '../../lib/diagnostics/sessionNetwork';
 import type { RunShape } from '../../lib/session/types';
 import type { LeaseContext, Payer, Resources, RunNotice } from '../../lib/run/types';
-import { orgNoticeParams, orgRefusalCode } from '../../lib/session/orgNotice';
+import { budgetExhaustedParams, orgNoticeParams, orgRefusalCode } from '../../lib/session/orgNotice';
 import { getApiUrl } from '../../utils/environment';
 import { isEndpointId, type EndpointId } from './endpoints';
+import { qwenSpeech } from './kizunaBudget';
 import { asQwenRegion, QWEN_REGIONS, type QwenRegion } from './regions';
 import type { QwenCredentials, QwenLeasePort, QwenReissue, QwenSettings } from './settings';
 
@@ -298,11 +299,11 @@ export function createQwenLease(deps: QwenLeaseDeps = {}) {
     if (ctx.signal.aborted) throw ctx.signal.reason ?? new Error('aborted');
     if (!token) throw new AdapterStartError('Sign in is required to start a managed Qwen session.', 'sign_in_required');
     // What the start asks for: the legs, which of them speak, the region the keys are bought in, and whether this run has a screen.
-    // The speaker speaks unless text-only; the participant only under Translation I hear. The region is the setting's, narrowed:
+    // Which legs Qwen voices (`qwenSpeech`): none beside another provider's voice. The region is the setting's, narrowed:
     // the backend answers with its own.
     const sent = {
       legs: [...shape.legs],
-      speech: { speaker: shape.legs.includes('speaker') && !shape.textOnly, participant: shape.legs.includes('participant') && shape.participantSpeech },
+      speech: qwenSpeech(shape),
       region: asQwenRegion(s.region),
       // The truth of this run, not the switch: a cancelled pick sent no source, so it is not billed the add-on.
       screenContext: shape.frames !== undefined,
@@ -410,9 +411,11 @@ export function createQwenLease(deps: QwenLeaseDeps = {}) {
     // otherwise the balance is what ran out. Stable English messages: the runner tracks a budget exhaustion as `api_error`,
     // and a message that carried the seconds could not be grouped; the seconds go to the Logs' frame instead.
     const capped = grant.maxSessionDurationSeconds >= QWEN_SESSION_CAP_SECONDS;
+    // An organization's run-out names the organization, so that only its owner is offered Top up.
+    const outParams = budgetExhaustedParams(shape.payer, shape.account);
     const grantEnd: { notice: RunNotice; expected: boolean } = capped
       ? { notice: { code: 'segment_ended', message: 'Session segment ended at the per-session cap' }, expected: true }
-      : { notice: { code: 'budget_exhausted', message: 'Session budget exhausted' }, expected: false };
+      : { notice: { code: 'budget_exhausted', message: 'Session budget exhausted', ...(outParams ? { params: outParams } : {}) }, expected: false };
 
     let ended = false;
     let released = false;

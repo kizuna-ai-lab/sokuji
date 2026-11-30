@@ -1,4 +1,4 @@
-// "Models and storage" as the mock draws it (v18; the owner chose the mock, 2026-11-15): every model the
+// "Local models and storage" as the mock draws it (v18; the owner chose the mock, 2026-11-15): every model the
 // "This device" service can use, downloaded or not, as the model library's cards (B-20: Download and Import side by
 // side, In use, the progress, Delete); the helper models; the imported voices; a summary line with Clear all.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -27,6 +27,16 @@ vi.mock('../../utils/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/environment')>()),
   isElectron: () => env.electron,
 }));
+// Whether the native engine is offered: the desktop build, with its provider registered.
+const offered = vi.hoisted(() => ({ native: false }));
+vi.mock('../../providers/registry', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../providers/registry')>();
+  return { ...real, presentProviders: (...a: Parameters<typeof real.presentProviders>) => [...real.presentProviders(...a), ...(offered.native ? [{ id: 'local_native' } as never] : [])] };
+});
+vi.mock('./NativeModelsGroup', () => ({ NativeModelsGroup: () => <div data-testid="native-library" /> }));
+vi.mock('../Settings/sections/EngineStatusLine', () => ({
+  EngineStatusLine: ({ inline }: { inline?: boolean }) => <span data-testid="engine-status" data-inline={String(Boolean(inline))} />,
+}));
 vi.mock('../Settings/sections/ModelImportModal', () => ({
   ModelImportModal: ({ modelName }: { modelName: string }) => <div data-testid="import-modal">{modelName}</div>,
 }));
@@ -53,13 +63,14 @@ const engine = { refreshBundle: vi.fn(async () => {}), refreshBundleUsage: vi.fn
 beforeEach(() => {
   for (const f of [...Object.values(store), ...Object.values(turn), ...Object.values(punct), ...Object.values(engine), dict.deleteDictionary, voices.deleteVoice]) f.mockClear();
   env.electron = false;
+  offered.native = false;
   useLineUpStore.setState({ lineUp: null, stored: false } as never);
   useNativeModelStore.setState({ bundleStatus: 'ready', bundleVersion: '0.31.2', bundleUsage: 3_435_973_837, ...engine } as never);
   dict.stored = true;
   voices.list = [];
   useModelStore.setState({
     initialized: true, webgpuAvailable: false, deviceFeatures: [], storageUsedMb: 2867,
-    modelStatuses: { 'sensevoice-int8': 'downloaded', 'opus-mt-en-jap': 'downloaded' },
+    modelStatuses: { 'sensevoice-nano-int8': 'downloaded', 'opus-mt-en-jap': 'downloaded' },
     downloads: {}, downloadErrors: {},
     ...store,
   } as never);
@@ -79,7 +90,7 @@ const card = (name: string) => screen.getByText(name, { selector: '.model-card__
 const stageGroup = (name: string) => screen.getByRole('group', { name });
 const more = (name: string) => fireEvent.click(within(stageGroup(name)).getByRole('button', { name: /more/ }));
 
-describe('Models and storage — the session models', () => {
+describe('Local models and storage — the session models', () => {
   it('splits the models this pair can use into recognition, translation and speech', () => {
     mount();
     const session = screen.getByRole('region', { name: /Models for the session/ });
@@ -97,7 +108,7 @@ describe('Models and storage — the session models', () => {
   it('shows what is on disk and the recommended ones it can run; the rest wait under "N more"', () => {
     mount();
     const asr = stageGroup('Recognition');
-    expect(within(asr).getByText('SenseVoice (int8)')).toBeInTheDocument();
+    expect(within(asr).getByText('SenseVoice Nano (int8)')).toBeInTheDocument();
     expect(within(asr).getByText('NeMo Parakeet TDT 0.6B (int8, 25 EU langs)')).toBeInTheDocument();
     expect(within(asr).queryByText('Moonshine Tiny EN (quantized)')).toBeNull();
     expect(within(asr).queryByText('Cohere Transcribe (WebGPU)')).toBeNull();
@@ -125,24 +136,24 @@ describe('Models and storage — the session models', () => {
 
   // B-20: the model library's card — its size, its languages, Recommended, and In use for what a session runs now.
   it('draws each model as a library card: size, languages, Recommended, and In use for what a session runs', () => {
-    useModelStore.setState({ modelStatuses: { 'sensevoice-int8': 'downloaded', 'opus-mt-en-jap': 'downloaded', 'opus-mt-ja-en': 'downloaded' } } as never);
+    useModelStore.setState({ modelStatuses: { 'sensevoice-nano-int8': 'downloaded', 'opus-mt-en-jap': 'downloaded', 'opus-mt-ja-en': 'downloaded' } } as never);
     // Every stage on "This device", as the line-up stores it.
     useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null }, stored: true } as never);
     mount();
-    const sense = card('SenseVoice (int8)');
+    const sense = card('SenseVoice Nano (int8)');
     expect(sense.querySelector('.model-card__size')?.textContent).toMatch(/^\d+\.\d (MB|GB)$/);
     expect(sense.querySelector('.model-card__languages')).not.toBeNull();
     // The models the session would run for this pair, both ways: In use.
     expect(within(sense).getByText('Active')).toBeInTheDocument();
     expect(within(card('Opus-MT (en → ja)')).getByText('Active')).toBeInTheDocument();
-    expect(card('SenseVoice (int8)')).toHaveClass('model-card--selected');
+    expect(card('SenseVoice Nano (int8)')).toHaveClass('model-card--selected');
     expect(within(card('NeMo Parakeet TDT 0.6B (int8, 25 EU langs)')).getByText('Recommended')).toBeInTheDocument();
     // The stage is the group's title; the cards carry no tag of their own.
     expect(stageGroup('Recognition').querySelector('.model-row__tag')).toBeNull();
   });
 
   it('says Downloaded for a model on disk the session does not use', () => {
-    useModelStore.setState({ modelStatuses: { 'sensevoice-int8': 'downloaded', 'opus-mt-en-de': 'downloaded' } } as never);
+    useModelStore.setState({ modelStatuses: { 'sensevoice-nano-int8': 'downloaded', 'opus-mt-en-de': 'downloaded' } } as never);
     mount();
     expect(within(card('Opus-MT (en → de)')).getByText('Downloaded')).toBeInTheDocument();
     expect(card('Opus-MT (en → de)')).not.toHaveClass('model-card--selected');
@@ -174,19 +185,19 @@ describe('Models and storage — the session models', () => {
   it('says what deleting the last model of a stage a session runs on this computer does', () => {
     useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null }, stored: true } as never);
     mount();
-    fireEvent.click(within(card('SenseVoice (int8)')).getByRole('button', { name: 'Delete: SenseVoice (int8)' }));
-    expect(screen.getByRole('group', { name: 'Delete SenseVoice (int8)?' })).toHaveTextContent('sessions cannot start');
+    fireEvent.click(within(card('SenseVoice Nano (int8)')).getByRole('button', { name: 'Delete: SenseVoice Nano (int8)' }));
+    expect(screen.getByRole('group', { name: 'Delete SenseVoice Nano (int8)?' })).toHaveTextContent('sessions cannot start');
   });
 
   // Review (#728): a line-up on another service (Soniox here) uses none of these models.
   it('marks nothing In use, and warns of nothing on delete, when sessions run on another service', () => {
-    useModelStore.setState({ modelStatuses: { 'sensevoice-int8': 'downloaded', 'opus-mt-en-jap': 'downloaded', 'opus-mt-ja-en': 'downloaded' } } as never);
+    useModelStore.setState({ modelStatuses: { 'sensevoice-nano-int8': 'downloaded', 'opus-mt-en-jap': 'downloaded', 'opus-mt-ja-en': 'downloaded' } } as never);
     useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null }, stored: true } as never);
     mount();
-    expect(within(card('SenseVoice (int8)')).getByText('Downloaded')).toBeInTheDocument();
-    expect(card('SenseVoice (int8)')).not.toHaveClass('model-card--selected');
-    fireEvent.click(within(card('SenseVoice (int8)')).getByRole('button', { name: 'Delete: SenseVoice (int8)' }));
-    expect(screen.getByRole('group', { name: 'Delete SenseVoice (int8)?' })).not.toHaveTextContent('sessions cannot start');
+    expect(within(card('SenseVoice Nano (int8)')).getByText('Downloaded')).toBeInTheDocument();
+    expect(card('SenseVoice Nano (int8)')).not.toHaveClass('model-card--selected');
+    fireEvent.click(within(card('SenseVoice Nano (int8)')).getByRole('button', { name: 'Delete: SenseVoice Nano (int8)' }));
+    expect(screen.getByRole('group', { name: 'Delete SenseVoice Nano (int8)?' })).not.toHaveTextContent('sessions cannot start');
   });
 
   it('deletes a downloaded model after asking', async () => {
@@ -199,7 +210,7 @@ describe('Models and storage — the session models', () => {
   });
 
   it('says a download failed, and offers it again', () => {
-    useModelStore.setState({ modelStatuses: { 'sensevoice-int8': 'downloaded', 'opus-mt-en-jap': 'downloaded', 'moonshine-tiny-ja-quant': 'error' }, downloadErrors: { 'moonshine-tiny-ja-quant': 'network down' } } as never);
+    useModelStore.setState({ modelStatuses: { 'sensevoice-nano-int8': 'downloaded', 'opus-mt-en-jap': 'downloaded', 'moonshine-tiny-ja-quant': 'error' }, downloadErrors: { 'moonshine-tiny-ja-quant': 'network down' } } as never);
     mount();
     more('Recognition');
     const failed = card('Moonshine Tiny JA (quantized)');
@@ -242,11 +253,11 @@ describe('Models and storage — the session models', () => {
     mount(true);
     expect(within(card('NeMo Parakeet TDT 0.6B (int8, 25 EU langs)')).getByRole('button', { name: /^Download/ })).toBeDisabled();
     expect(within(card('NeMo Parakeet TDT 0.6B (int8, 25 EU langs)')).getByRole('button', { name: /^Import/ })).toBeDisabled();
-    expect(within(card('SenseVoice (int8)')).getByRole('button', { name: /^Delete/ })).toBeDisabled();
+    expect(within(card('SenseVoice Nano (int8)')).getByRole('button', { name: /^Delete/ })).toBeDisabled();
   });
 });
 
-describe('Models and storage — the helper models', () => {
+describe('Local models and storage — the helper models', () => {
   it('manages Smart Turn here: Delete when it is on disk, Download when not', async () => {
     const first = mount();
     fireEvent.click(within(row('Smart Turn v3.2')).getByRole('button', { name: /^Delete/ }));
@@ -280,7 +291,7 @@ describe('Models and storage — the helper models', () => {
   });
 });
 
-describe('Models and storage — imported voices and the summary', () => {
+describe('Local models and storage — imported voices and the summary', () => {
   it('lists the imported voices, each deleted from its row', async () => {
     voices.list = [{ id: 4, engine: 'supertonic-3', name: 'My voice 1', jsonData: new Blob(['x'.repeat(300_000)]), importedAt: Date.UTC(2026, 10, 2) }];
     mount();
@@ -318,7 +329,7 @@ describe('Models and storage — imported voices and the summary', () => {
     more('Recognition');
     const names = [...stageGroup('Recognition').querySelectorAll('.model-card__name')].map((n) => n.textContent);
     expect(names[0]).toBe('Moonshine Tiny JA (quantized)');
-    expect(names.indexOf('SenseVoice (int8)')).toBeLessThan(names.indexOf('Cohere Transcribe (WebGPU)'));
+    expect(names.indexOf('SenseVoice Nano (int8)')).toBeLessThan(names.indexOf('Cohere Transcribe (WebGPU)'));
   });
 
   it('writes a size in the unit that reads best', () => {
@@ -348,11 +359,11 @@ describe('Models and storage — imported voices and the summary', () => {
 });
 
 // PR review (#711): a row's buttons say which model they act on, so a screen reader's list of buttons is not a column of "Delete".
-describe('Models and storage — buttons named by their model', () => {
+describe('Local models and storage — buttons named by their model', () => {
   it('names the model in each Download, Import, Delete and Cancel', () => {
     useModelStore.setState({ downloads: { 'moonshine-tiny-ja-quant': { downloadedBytes: 1, totalBytes: 4, currentFile: 'a', percent: 25 } } } as never);
     mount();
-    expect(screen.getByRole('button', { name: 'Delete: SenseVoice (int8)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete: SenseVoice Nano (int8)' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download: NeMo Parakeet TDT 0.6B (int8, 25 EU langs)' })).toHaveTextContent('Download');
     expect(screen.getByRole('button', { name: 'Import: NeMo Parakeet TDT 0.6B (int8, 25 EU langs)' })).toHaveTextContent('Import');
     expect(screen.getByRole('button', { name: 'Cancel: Moonshine Tiny JA (quantized)' })).toBeInTheDocument();
@@ -360,8 +371,8 @@ describe('Models and storage — buttons named by their model', () => {
 });
 
 // B-19: the desktop engine earlier versions downloaded for on-device models takes several GB, and nothing else in
-// the app can remove it now: Models and storage lists it, with what it takes, and removes it after asking.
-describe('Models and storage — the on-device engine (B-19)', () => {
+// the app can remove it now: Local models and storage lists it, with what it takes, and removes it after asking.
+describe('Local models and storage — the on-device engine (B-19)', () => {
   const group = () => screen.queryByRole('region', { name: 'On-device engine' });
 
   it('on the desktop, shows the engine on disk, its version and what it takes', async () => {
@@ -430,5 +441,148 @@ describe('Models and storage — the on-device engine (B-19)', () => {
     useNativeModelStore.setState({ bundleUsage: null } as never);
     mount();
     expect(group()).toBeNull();
+  });
+});
+
+
+// Two engines, two libraries (#578): the desktop with the native engine offered shows them under tabs.
+describe('Local models and storage — the engines as tabs', () => {
+  const tabs = () => screen.getAllByRole('tab');
+  const desktopWithNative = () => { env.electron = true; offered.native = true; };
+
+  it('shows no tabs in the extension or where the native engine is not offered', () => {
+    mount();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    cleanup();
+    env.electron = true;
+    mount();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.getByRole('region', { name: /Models for the session/ })).toBeTruthy();
+  });
+
+  it('puts the native engine first and opens on it', () => {
+    desktopWithNative();
+    mount();
+    expect(tabs().map((t) => t.querySelector('.models-tabs__name')?.textContent)).toEqual(['Native engine', 'WASM/WebGPU engine']);
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('native-library')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Recognition' })).toBeNull();
+  });
+
+  it("labels each tab with what its library holds, so the other engine's models stay in sight", () => {
+    desktopWithNative();
+    useNativeModelStore.setState({ statuses: { a: 'ready', b: 'ready', c: 'absent' }, sizes: { a: 1_073_741_824, b: 1_073_741_824, c: 5 } } as never);
+    mount();
+    expect(tabs()[0].querySelector('.models-tabs__meta')?.textContent).toBe('2 downloaded, 2.0 GB');
+    expect(tabs()[1].querySelector('.models-tabs__meta')?.textContent).toMatch(/^2 downloaded, /);
+  });
+
+  it('opens on the WASM/WebGPU engine where this computer has no native engine, unless a tab was already chosen', () => {
+    desktopWithNative();
+    useNativeModelStore.setState({ bundleStatus: 'unsupported' } as never);
+    mount();
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(tabs()[0]);
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+  });
+
+  // Owner, 2026-11-28: under "Native engine", "None downloaded" read as the engine not downloaded; it is the models.
+  it('says so when a library is empty, naming the models', () => {
+    desktopWithNative();
+    useNativeModelStore.setState({ statuses: {}, sizes: {} } as never);
+    mount();
+    expect(tabs()[0].querySelector('.models-tabs__meta')?.textContent).toBe('No models downloaded');
+  });
+
+  // Review on #888: with two engines on offer, "This device" alone no longer names the service that uses this library.
+  // Owner, 2026-11-28: the engine's version, backend and device, at the end of the native engine's hint line.
+  it("ends the native engine's hint with its status line: version, backend and device", () => {
+    desktopWithNative();
+    mount();
+    const hint = screen.getByRole('region', { name: 'Native engine' }).querySelector('.models-group__hint')!;
+    // The sentence, then the status line at its end (PR review: in that order).
+    expect(hint.textContent?.trim()).toBe('Ships with the app and runs on this computer.');
+    const status = within(hint as HTMLElement).getByTestId('engine-status');
+    expect(status.dataset.inline).toBe('true');
+    expect(hint.lastElementChild).toBe(status);
+    expect(hint.firstChild?.nodeType).toBe(Node.TEXT_NODE);
+    expect(hint.firstChild?.textContent).toContain('Ships with the app');
+  });
+
+  it('names the service that uses the WASM/WebGPU library by its full name', () => {
+    desktopWithNative();
+    mount();
+    fireEvent.click(tabs()[1]);
+    expect(screen.getByText(/Stages set to “This device \(WASM\/WebGPU\)” in/)).toBeTruthy();
+  });
+
+  it('switches to the WASM/WebGPU library without touching the line-up, and keeps the helper models on both', () => {
+    desktopWithNative();
+    const before = JSON.stringify(useLineUpStore.getState());
+    mount();
+    expect(screen.getByRole('region', { name: 'Helper models' })).toBeTruthy();
+    fireEvent.click(tabs()[1]);
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByTestId('native-library')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Recognition' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Helper models' })).toBeTruthy();
+    expect(JSON.stringify(useLineUpStore.getState())).toBe(before);
+  });
+
+  it('jumps to the helper models from the page head', () => {
+    desktopWithNative();
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Helper models' }));
+    expect(scroll).toHaveBeenCalled();
+    expect((scroll.mock.instances[0] as HTMLElement).id).toBe('models-helpers-section');
+  });
+
+  it("opens the engine a navigation target belongs to", async () => {
+    desktopWithNative();
+    const { useSettingsStore } = await import('../../stores/settingsStore');
+    mount();
+    useSettingsStore.setState({ settingsNavigationTarget: 'models-asr' } as never);
+    await waitFor(() => expect(tabs()[1].getAttribute('aria-selected')).toBe('true'));
+    useSettingsStore.setState({ settingsNavigationTarget: 'native-models-asr' } as never);
+    await waitFor(() => expect(tabs()[0].getAttribute('aria-selected')).toBe('true'));
+    // The native engine's card is at the top of the native tab.
+    useSettingsStore.setState({ settingsNavigationTarget: 'models-translation' } as never);
+    await waitFor(() => expect(tabs()[1].getAttribute('aria-selected')).toBe('true'));
+    useSettingsStore.setState({ settingsNavigationTarget: 'native-engine' } as never);
+    await waitFor(() => expect(tabs()[0].getAttribute('aria-selected')).toBe('true'));
+    useSettingsStore.setState({ settingsNavigationTarget: null } as never);
+  });
+
+  // Review on #888: where this computer has no native engine, the page fell back to WASM/WebGPU even when it was opened
+  // on purpose for the native library, which then had no anchor to land on.
+  // Review on #888: the page's one summary counts the native models, so "Clear all" (asked as "Delete all models?") must
+  // delete them too; before, they stayed on disk and in the count.
+  it('clears the native models with the rest, every quant of each', async () => {
+    desktopWithNative();
+    const deleteModel = vi.fn(async () => {});
+    useNativeModelStore.setState({ statuses: { a: 'ready', b: 'ready', c: 'absent' }, sizes: { a: 1, b: 1 }, statusRepos: { a: 'org/a-gguf/a-Q8_0.gguf' }, deleteModel } as never);
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    await waitFor(() => expect(store.deleteAllModels).toHaveBeenCalled());
+    await waitFor(() => expect(deleteModel).toHaveBeenCalledTimes(2));
+    // No quant named: a speech card shares its repo, and naming one would leave its other quants on disk.
+    expect(deleteModel).toHaveBeenCalledWith('a');
+    expect(deleteModel).toHaveBeenCalledWith('b');
+  });
+
+  it('opens the native library when asked for it, even where this computer has no native engine', async () => {
+    desktopWithNative();
+    const { useSettingsStore } = await import('../../stores/settingsStore');
+    useNativeModelStore.setState({ bundleStatus: 'unsupported' } as never);
+    useSettingsStore.setState({ settingsNavigationTarget: 'native-models-asr' } as never);
+    try {
+      mount();
+      expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+    } finally {
+      useSettingsStore.setState({ settingsNavigationTarget: null } as never);
+    }
   });
 });

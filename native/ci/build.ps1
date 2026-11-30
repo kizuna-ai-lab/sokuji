@@ -1,4 +1,5 @@
 # Windows twin of build.sh. Usage: native\ci\build.ps1 -Lane vulkan -Plat win_amd64
+# -Plat is kept for symmetry with build.sh (whose tag names the Linux floor); nothing here reads it.
 param([Parameter(Mandatory)][string]$Lane, [Parameter(Mandatory)][string]$Plat)
 $ErrorActionPreference = "Stop"
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
@@ -44,40 +45,76 @@ if (-not $env:SK_TEST_TTS_SUPERTONIC_DIR) {
     ctest --test-dir $RecordBuild -C Release -R test_ops_coverage --output-on-failure
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
-# python\build is setuptools' own scratch tree and is NOT keyed by lane: a stale
-# build\lib.*\sokuji_native\_native left by an earlier lane carries that lane's runtime
-# libraries into this lane's wheel. Clear it with the staged tree it feeds.
+# A fresh stage per run; the wheel's former inputs (python\sokuji_native\_native, python\build,
+# python\dist; no wheel is made since native-v1.4.0) are cleared too, so nothing reads a stale copy.
 Remove-Item -Recurse -Force "$Build\stage", "$Root\python\sokuji_native\_native" -ErrorAction SilentlyContinue
-if (Test-Path "$Root\python\build") { Remove-Item -Recurse -Force "$Root\python\build" }
+foreach ($d in "$Root\python\build", "$Root\python\dist") { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
 # Only the sokuji component: the fetched upstreams carry their own install() rules
 # (headers, static libs, cmake configs) in the default component, which must not run.
 cmake --install $Build --config Release --prefix "$Build\stage" --component sokuji
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-Copy-Item -Recurse "$Build\stage" "$Root\python\sokuji_native\_native"
 # The binding's own tests, against the SOURCE package (PYTHONPATH) and this stage — not
 # against whatever sokuji_native happens to be installed in this interpreter.
-& $Python -m pip install -q pytest numpy soundfile
+# zstandard: make_app_archive.py and its test (tests\test_make_app_archive.py).
+& $Python -m pip install -q pytest numpy soundfile zstandard
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+# The stage must report the lane that was asked for (build.sh has the reason); after the pip install: the binding imports numpy.
+$WantLane = @{ none = "cpu"; vulkan = "cpu-vulkan"; metal = "metal" }[$Lane]
+$env:PYTHONPATH = "$Root\python"
+$env:SOKUJI_NATIVE_DIR = "$Build\stage"
+& $Python -c "import sys, sokuji_native as s; s.init(); ev = s.engine_versions(); lane = ev['lane']; assert lane == sys.argv[1], ('built lane', lane, 'wanted', sys.argv[1]); print(s.version(), ev, [(d.kind, d.description) for d in s.devices()])" $WantLane
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+Remove-Item Env:PYTHONPATH, Env:SOKUJI_NATIVE_DIR
 $env:PYTHONPATH = "$Root\python"
 $env:SOKUJI_NATIVE_DIR = "$Build\stage"
 $env:SK_TEST_SAMPLE_WAV = "$Build\_deps\transcribe-src\samples\jfk.wav"
 # -s mirrors build.sh: keep native abort messages out of pytest's capture buffer.
 # -rs likewise: print every skip's reason, so an opt-in test that vanished because a model
 # dir or a device is missing says so instead of hiding in a bare "N skipped".
-& $Python -m pytest "$Root\python\tests" "$Root\tests\parity" -q -s -rs
+& $Python -m pytest "$Root\python\tests" "$Root\tests\parity" "$Root\tests\test_make_app_archive.py" "$Root\tests\test_vendored_tree.py" -q -s -rs
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+# A user whose folders have a non-ASCII name (C:\Users\Jürgen\...): Kokoro must still reach the eSpeak-ng data
+# beside the library. The stage is copied into such a folder (the name built with [char], so this script's own
+# encoding does not matter) and Kokoro's speech row runs from there; it must pass, not skip.
+if ($env:RUNNER_TEMP -and $env:SK_TEST_TTS_KOKORO_DIR) {
+    $NonAscii = Join-Path $env:RUNNER_TEMP ('sokuji-J' + [char]0x00FC + 'rgen')
+    Remove-Item -Recurse -Force $NonAscii -ErrorAction SilentlyContinue
+    Copy-Item -Recurse "$Build\stage" $NonAscii
+    $env:SOKUJI_NATIVE_DIR = $NonAscii
+    $NonAsciiOut = & $Python -m pytest "$Root\python\tests\test_sokuji_native.py" -q -s -rs -k "kokoro" 2>&1 | Out-String
+    $NonAsciiRc = $LASTEXITCODE
+    Write-Host $NonAsciiOut
+    if ($NonAsciiRc) { exit $NonAsciiRc }
+    if ($NonAsciiOut -notmatch '\d+ passed' -or $NonAsciiOut -match 'skipped|failed') {
+        Write-Error "Kokoro from a non-ASCII folder ($NonAscii) did not pass"
+        exit 1
+    }
+    # Which way sk_tts_load took to that data (sk_tts_request.h, reach_espeak_data): the library folder's 8.3 short name or
+    # a copy under %ProgramData%\Sokuji-<SID>, each named by a warning on stderr; no warning means the folder as it is.
+    $EspeakWay = [regex]::Match($NonAsciiOut, 'kokoro_tts reads its eSpeak-ng data as [^\r\n]*').Value
+    if (-not $EspeakWay) { $EspeakWay = "eSpeak-ng data beside the library, as it is" }
+    Write-Host "ci/build.ps1: Kokoro from $NonAscii - $EspeakWay"
+    $env:SOKUJI_NATIVE_DIR = "$Build\stage"
+}
 Remove-Item Env:PYTHONPATH, Env:SOKUJI_NATIVE_DIR, Env:SK_TEST_SAMPLE_WAV
-Push-Location "$Root\python"
-Remove-Item -Recurse -Force dist -ErrorAction SilentlyContinue
-$env:SOKUJI_NATIVE_PLAT = $Plat
-& $Python -m pip wheel . --no-deps -w dist
-if ($LASTEXITCODE) { Pop-Location; exit $LASTEXITCODE }
-Pop-Location
-Get-ChildItem "$Root\python\dist"
-& $Python -m pip install -q --force-reinstall (Get-ChildItem "$Root\python\dist\*.whl").FullName
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
-# The wheel must report the lane that was asked for; a GPU backend that quietly failed to
-# build would otherwise ship as a CPU-only wheel under a Vulkan/Metal name.
-$WantLane = @{ none = "cpu"; vulkan = "cpu-vulkan"; metal = "metal" }[$Lane]
-& $Python -c "import sys, sokuji_native as s; s.init(); ev = s.engine_versions(); lane = ev['lane']; assert lane == sys.argv[1], ('built lane', lane, 'wanted', sys.argv[1]); print(s.version(), ev, [(d.kind, d.description) for d in s.devices()])" $WantLane
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
+# The app archive: the same stage plus the Node addon and NOTICES.txt, packed as
+# sokuji-native-<sku>-v<version>.tar.zst for the app to unpack (make_app_archive.py's docstring
+# has the layout). Only when SOKUJI_SKU names the platform (CI sets it from the matrix), so a
+# developer's build.ps1 run makes no archive unless asked. Its own stage: the test stage stays as is.
+# The addon itself was already tested by ctest (test_node_addon) against the build tree; the
+# workflow loads the unpacked archive under Electron.
+if ($env:SOKUJI_SKU) {
+    $AppStage = "$Build\app-stage"
+    $ArchiveDir = "$Root\build\archive"
+    $VersionLine = Select-String -Path "$Root\CMakeLists.txt" -Pattern '^project\(sokuji_native VERSION ([0-9.]+)' | Select-Object -First 1
+    if (-not $VersionLine) { Write-Host "ci/build.ps1: cannot read the project version from CMakeLists.txt"; exit 1 }
+    $AppVersion = $VersionLine.Matches[0].Groups[1].Value
+    Remove-Item -Recurse -Force $AppStage -ErrorAction SilentlyContinue
+    cmake --install $Build --config Release --prefix $AppStage --component sokuji
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    cmake --install $Build --config Release --prefix $AppStage --component sokuji_node
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    & $Python "$Root\ci\make_app_archive.py" $AppStage $env:SOKUJI_SKU $AppVersion $ArchiveDir
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    Get-ChildItem $ArchiveDir
+}

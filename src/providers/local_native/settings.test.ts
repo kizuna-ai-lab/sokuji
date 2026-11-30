@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { AUTO } from '../../lib/provider/languages';
-import { LOCAL_NATIVE_DEFAULTS, localNativeLanguages } from './settings';
+import { LOCAL_NATIVE_DEFAULTS, localNativeLanguages, migrateLocalNativeSettings } from './settings';
 
 describe('Local Native settings', () => {
   // The old slice's fields (`LocalNativeProviderConfig.ts`, `defaultLocalNativeSettings`),
-  // less the three the global pair and turn mode own: each stored value is read under
+  // less the ones the global pair, the turn mode and the app's turn detection own: each stored value is read under
   // the same `settings.localNative.<field>` key, as it is (#578 ruling 7).
   const OLD_SLICE_FIELDS = [
-    'selections', 'ttsSpeed', 'vadThreshold', 'vadMinSilenceDuration', 'vadMinSpeechDuration',
+    'selections', 'ttsSpeed',
     'useTemplateMode', 'systemPrompt', 'asrDevice', 'translationDevice', 'ttsDevice', 'ttsVoice',
   ];
 
@@ -19,7 +19,6 @@ describe('Local Native settings', () => {
     expect(LOCAL_NATIVE_DEFAULTS).toEqual({
       selections: {}, ttsSpeed: 1.0, ttsVoice: '',
       asrDevice: 'auto', translationDevice: 'auto', ttsDevice: 'auto',
-      vadThreshold: 0.3, vadMinSilenceDuration: 1.4, vadMinSpeechDuration: 0.4,
       useTemplateMode: true, systemPrompt: '', participantSystemPrompt: '',
     });
   });
@@ -34,5 +33,17 @@ describe('Local Native settings', () => {
       expect(targets, source).not.toContain(source);
     }
     expect(localNativeLanguages.initial?.(LOCAL_NATIVE_DEFAULTS)).toEqual({ source: 'ja', target: 'en' });
+  });
+
+  // A device stored by an earlier build may be a value this version no longer has ('cuda' before it was renamed,
+  // anything else a test build wrote): read as what it meant, never handed on as is (the slot badge threw on it).
+  it('reads a stored compute device it does not know as gpu (cuda) or auto, and leaves the known ones', () => {
+    const stored = { ...LOCAL_NATIVE_DEFAULTS, asrDevice: 'cuda', translationDevice: 'vulkan', ttsDevice: undefined } as Record<string, unknown>;
+    const out = migrateLocalNativeSettings(stored);
+    expect(out.asrDevice).toBe('gpu');
+    expect(out.translationDevice).toBe('auto');
+    expect(out.ttsDevice).toBe('auto');
+    expect(migrateLocalNativeSettings({ ...LOCAL_NATIVE_DEFAULTS, asrDevice: 'cpu', translationDevice: 'gpu' })).toEqual(
+      { ...LOCAL_NATIVE_DEFAULTS, asrDevice: 'cpu', translationDevice: 'gpu' });
   });
 });

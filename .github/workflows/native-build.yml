@@ -1,13 +1,20 @@
 # .github/workflows/native-build.yml
-# Build the sokuji-native wheels (spec §4.6): one ggml + transcribe.cpp + llama.cpp +
-# audio.cpp behind the sk_* C ABI, per platform. Two lanes, mirroring sidecar-bundles.yml:
+# Build sokuji-native (spec §4.6): one ggml + transcribe.cpp + llama.cpp + audio.cpp behind the sk_* C ABI,
+# per platform, and pack it with the Node addon as the app archive. Two lanes:
 #   - workflow_dispatch: dry run — artifacts only.
 #   - native-vX.Y.Z tag push: build all five and publish a PRERELEASE GitHub Release
 #     (prerelease so electron-updater's "latest release" lookup never lands on it).
+# Each platform yields the app archive sokuji-native-<sku>-v<version>.tar.zst (libraries + backend
+# modules + the Node addon + NOTICES.txt) with its .sha256, which the app downloads. The release also
+# carries manifest.json, the five archives' names, hashes and sizes (native/ci/make_app_archive.py).
+# Until native-v1.4.0 each platform also built a Python wheel for the sidecar; the app has used the
+# Node addon since #883, so no wheel is made any more (the Python binding stays, as a test harness).
 name: native-build
 
 permissions:
   contents: read
+  # The SignPath step reads the artifact the build job uploads.
+  actions: read
 
 on:
   workflow_dispatch:
@@ -21,6 +28,9 @@ env:
   SK_TEST_TRANSLATE_GGUF: ${{ github.workspace }}/native/build/models/Qwen3-0.6B-Q8_0.gguf
   SK_TEST_TTS_SUPERTONIC_DIR: ${{ github.workspace }}/native/build/models/tts/supertonic-3
   SK_TEST_TTS_MOSS_DIR: ${{ github.workspace }}/native/build/models/tts/moss-tts-nano
+  # Kokoro phonemizes through the eSpeak-ng linked into the library, with the data beside it in the stage: its load
+  # test proves that on every lane, Windows included (190 MB).
+  SK_TEST_TTS_KOKORO_DIR: ${{ github.workspace }}/native/build/models/tts/kokoro-82m
 
 jobs:
   build:
@@ -31,18 +41,17 @@ jobs:
           # 22.04, not 24.04 (R37): manylinux_2_35 is the lowest floor this tree's own
           # glibc symbols support (measured max is 2.34, one notch under the tag — see
           # .superpowers/linux-x64-vulkan-validation.md §5). `pip install` still needs
-          # glibc >= 2.35 (Ubuntu 22.04+, Debian 12+) — pip enforces the manylinux tag,
-          # not actual symbol references — so RHEL 9 (2.34) can run this wheel only via a
-          # bundle (files copied in, no pip tag check), never via pip; the previous 2.39
+          # glibc >= 2.35 (Ubuntu 22.04+, Debian 12+) for a pip-installed wheel — pip enforced
+          # the manylinux tag, not actual symbol references. The app archive has no such tag
+          # check: RHEL 9 (2.34) can run it, since no shipped object references a newer
+          # glibc symbol. (No wheel is made since native-v1.4.0.) The previous 2.39
           # floor (24.04) covered none of Ubuntu 22.04, Debian 12 or RHEL 9 at all.
           # 22.04's own apt has no glslc package at all — that was the old floor's
           # reason for 24.04 — so the Vulkan toolchain step below builds glslc plus the
           # spirv-headers CMake config 22.04's own package lacks, from pinned Khronos/
           # Google sources (R38 — see native/ci/vulkan-toolchain.sh's header for why
           # not an apt repo: LunarG's jammy apt repo has no arm64 index at all, and its
-          # libvulkan-dev ships no headers). sidecar-bundles.yml's Linux runners move
-          # to 22.04 too, though its interpreter is python-build-standalone (portable)
-          # and only this wheel's floor matters there.
+          # libvulkan-dev ships no headers).
           - { sku: linux-x64,   runner: ubuntu-22.04,     lane: vulkan, plat: manylinux_2_35_x86_64 }
           - { sku: linux-arm64, runner: ubuntu-22.04-arm, lane: vulkan, plat: manylinux_2_35_aarch64 }
           - { sku: win-x64,     runner: windows-2022,     lane: vulkan, plat: win_amd64 }
@@ -62,17 +71,21 @@ jobs:
           [ "$WANT" = "$HAVE" ] || { echo "tag $WANT != CMake project version $HAVE"; exit 1; }
       - uses: actions/setup-python@v6
         with: { python-version: '3.12' }
-      - name: CTest models (whisper-tiny Q8_0, moonshine-streaming-tiny Q8_0, Qwen3-0.6B Q8_0, supertonic-3 F16, MOSS-TTS-Nano Q8_0)
+      # Node 22 on PATH when CMake configures: native/node/CMakeLists.txt then registers the
+      # addon's node:test suites as the ctest test `test_node_addon`.
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: CTest models (whisper-tiny Q8_0, moonshine-streaming-tiny Q8_0, Qwen3-0.6B Q8_0, supertonic-3 F16, MOSS-TTS-Nano Q8_0, Kokoro 82M Q8_0)
         id: models
         uses: actions/cache@v4
         with:
           path: native/build/models
-          key: ctest-models-v3-whisper-tiny-Q8_0-moonshine-streaming-tiny-Q8_0-qwen3-0.6b-Q8_0-supertonic-3-f16-moss-tts-nano-q8_0
+          key: ctest-models-v4-whisper-tiny-Q8_0-moonshine-streaming-tiny-Q8_0-qwen3-0.6b-Q8_0-supertonic-3-f16-moss-tts-nano-q8_0-kokoro-82m-q8_0
       - name: Download CTest models
         if: steps.models.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          mkdir -p native/build/models native/build/models/tts/supertonic-3 native/build/models/tts/moss-tts-nano
+          mkdir -p native/build/models native/build/models/tts/supertonic-3 native/build/models/tts/moss-tts-nano native/build/models/tts/kokoro-82m
           curl -sSL -o native/build/models/whisper-tiny-Q8_0.gguf https://huggingface.co/handy-computer/whisper-tiny-gguf/resolve/main/whisper-tiny-Q8_0.gguf
           curl -sSL -o native/build/models/moonshine-streaming-tiny-Q8_0.gguf https://huggingface.co/handy-computer/moonshine-streaming-tiny-gguf/resolve/main/moonshine-streaming-tiny-Q8_0.gguf
           curl -sSL -o native/build/models/Qwen3-0.6B-Q8_0.gguf https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf
@@ -82,12 +95,14 @@ jobs:
           # config/voice-style sidecars from the GGUF's own embedded metadata at load time.
           curl -sSL -o native/build/models/tts/supertonic-3/supertonic-3-f16.gguf https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/main/Supertonic-3-GGUF/supertonic-3-f16.gguf
           curl -sSL -o native/build/models/tts/moss-tts-nano/moss-tts-nano-100m-q8_0.gguf https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/main/MOSS-TTS-Nano-100M-GGUF/moss-tts-nano-100m-q8_0.gguf
-          ls -la native/build/models native/build/models/tts/supertonic-3 native/build/models/tts/moss-tts-nano
+          # The card's pinned revision (electron/engine/catalog/ttsGenerated.ts).
+          curl -sSL -o native/build/models/tts/kokoro-82m/kokoro-82m-q8_0.gguf https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/260c7cdefe0c7508190235869deae079782dd5e4/Kokoro-82M-GGUF/kokoro-82m-q8_0.gguf
+          ls -la native/build/models native/build/models/tts/supertonic-3 native/build/models/tts/moss-tts-nano native/build/models/tts/kokoro-82m
       - name: Vulkan loader + build deps (Linux)
         if: runner.os == 'Linux' && matrix.lane == 'vulkan'
         run: |
           # R38: only the Vulkan LOADER comes from 22.04's own apt — libvulkan-dev's
-          # library + its dev symlink (.so), so the wheel keeps linking the exact
+          # library + its dev symlink (.so), so the libraries keep linking the exact
           # system loader every target machine already has. Its bundled headers
           # (1.3.204-era) are NOT relied on: the next step's VULKAN_SDK env var makes
           # CMake prefer the fresher headers native/ci/vulkan-toolchain.sh builds.
@@ -129,9 +144,11 @@ jobs:
           Start-Process -Wait -FilePath .\vulkansdk-windows-X64.exe -ArgumentList '--accept-licenses','--default-answer','--confirm-command','install'
           "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_SDK_VERSION" | Out-File -FilePath $env:GITHUB_ENV -Append
           "C:\VulkanSDK\$env:VULKAN_SDK_VERSION\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append
-      - name: Build, test, wheel (POSIX)
+      - name: Build, test, app archive (POSIX)
         if: runner.os != 'Windows'
         env:
+          # Set => build.sh also packs native/build/archive/sokuji-native-<sku>-v<version>.tar.zst.
+          SOKUJI_SKU: ${{ matrix.sku }}
           # Opt-in gate for test_tts_synthesises_on_a_gpu_device: place each TTS family whose
           # model dir is set on the first NON-CPU device and synthesize there. It is what the
           # slice-4 metal lane was missing — that lane went green while three of the five
@@ -154,17 +171,151 @@ jobs:
           # non-paravirtual macOS runner exists, the coverage turns on by itself.
           SK_TEST_TTS_GPU: ${{ matrix.lane == 'metal' && '1' || '' }}
         run: native/ci/build.sh ${{ matrix.lane }} ${{ matrix.plat }}
-      - name: Build, test, wheel (Windows)
+      - name: Build, test, app archive (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          SOKUJI_SKU: ${{ matrix.sku }}
         run: native\ci\build.ps1 -Lane ${{ matrix.lane }} -Plat ${{ matrix.plat }}
-      - name: Wheel size
-        shell: bash
-        run: ls -la native/python/dist/ | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v6
+      # Windows native files: signed through SignPath on a native-v* tag, then the archive is made
+      # again from the signed stage (build.ps1 left native/build/vulkan/app-stage in place). The
+      # artifact configuration is .signpath/artifact-configurations/native.xml; until the variable
+      # SIGNPATH_NATIVE_CONFIGURATION_SLUG is set, a release ships these files unsigned, with a warning.
+      - name: Collect the native files for signing (Windows)
+        id: upload-native-files
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/native-v') && github.repository == 'kizuna-ai-lab/sokuji' && vars.SIGNPATH_NATIVE_CONFIGURATION_SLUG != ''
+        shell: pwsh
+        run: |
+          $stage = 'native/build/vulkan/app-stage'
+          New-Item -ItemType Directory -Force native/build/to-sign | Out-Null
+          # The names in native.xml, one by one: any other .dll/.node in the stage (or a missing one) stops the build.
+          $listed = ([xml](Get-Content .signpath/artifact-configurations/native.xml)).SelectNodes('//*[local-name()="pe-file"]') | ForEach-Object { $_.path } | Sort-Object
+          $staged = Get-ChildItem $stage -File | Where-Object { $_.Extension -in '.dll', '.node' } | ForEach-Object Name | Sort-Object
+          $diff = Compare-Object $listed $staged
+          if ($diff) { $diff | Out-String; throw 'the stage and .signpath/artifact-configurations/native.xml list different native files' }
+          foreach ($n in $listed) { Copy-Item "$stage/$n" native/build/to-sign/ }
+          Get-ChildItem native/build/to-sign
+      - name: Upload the native files for signing (Windows)
+        id: upload-native-zip
+        if: steps.upload-native-files.outcome == 'success'
+        uses: actions/upload-artifact@v6
         with:
-          name: sokuji-native-${{ matrix.sku }}
-          path: native/python/dist/*.whl
+          name: windows-native-unsigned
+          path: native/build/to-sign/*
+      - name: Sign the native files (Windows)
+        if: steps.upload-native-zip.outcome == 'success'
+        # Pinned: this step hands it the SignPath API token.
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_NATIVE_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-native-zip.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: native-signed/
+          wait-for-completion-timeout-in-seconds: 3600
+      - name: Remake the archive from the signed files (Windows)
+        if: steps.upload-native-zip.outcome == 'success'
+        shell: pwsh
+        run: |
+          $stage = 'native/build/vulkan/app-stage'
+          Copy-Item native-signed/* $stage -Force
+          $v = (Select-String -Path native/CMakeLists.txt -Pattern '^project\(sokuji_native VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          python native/ci/make_app_archive.py $stage ${{ matrix.sku }} $v native/build/archive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Every native file in the archive is signed (Windows)
+        if: steps.upload-native-zip.outcome == 'success'
+        shell: pwsh
+        run: |
+          $dir = 'native/build/check'
+          Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory $dir | Out-Null
+          # PowerShell has no heredoc: the script goes through a file.
+          @'
+          import sys, tarfile, zstandard
+          with open(sys.argv[1], 'rb') as f, zstandard.ZstdDecompressor().stream_reader(f) as r:
+              with tarfile.open(fileobj=r, mode='r|') as t:
+                  t.extractall(sys.argv[2], filter='data')
+          '@ | Set-Content -Encoding utf8 native/build/untar.py
+          python native/build/untar.py (Get-ChildItem native/build/archive/*.tar.zst).FullName $dir
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $bad = Get-ChildItem $dir -Recurse -Include *.dll, *.node | ForEach-Object {
+            $s = Get-AuthenticodeSignature $_.FullName
+            if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch '(^|, )CN=SignPath Foundation(,|$)') { "$($_.Name): $($s.Status)" }
+          }
+          if ($bad) { $bad; throw 'unsigned or wrongly signed native files in the archive' }
+      - name: Warn that the native files ship unsigned (Windows)
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/native-v') && vars.SIGNPATH_NATIVE_CONFIGURATION_SLUG == ''
+        shell: bash
+        run: echo "::warning::SIGNPATH_NATIVE_CONFIGURATION_SLUG is not set, so the Windows native files ship unsigned."
+      - name: Archive sizes
+        shell: bash
+        run: |
+          ls -la native/build/archive/ | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Electron's shared libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # Electron links GTK/NSS/ALSA/GBM even under ELECTRON_RUN_AS_NODE. These names exist
+          # on 22.04; on 24.04 they are virtual packages provided by the t64 renames.
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-0 libnss3 libasound2 libgbm1
+      - name: Load the unpacked archive under Electron
+        timeout-minutes: 10
+        shell: bash
+        env:
+          ELECTRON_RUN_AS_NODE: '1'
+        run: |
+          # The app loads the addon inside Electron (Node-API 10, its own V8 and C++ runtime),
+          # not in the Node 22 the ctest suite ran on. Unpack the archive first, so that what is
+          # loaded is what ships: the addon, the libraries it finds beside itself, contract.json.
+          # On Windows this also covers the delay-load hook (the host binary is electron.exe) and
+          # a clean process exit with the addon's exit handler installed.
+          set -euo pipefail
+          unpack=native/build/app-unpacked
+          rm -rf "$unpack" && mkdir -p "$unpack"
+          python - native/build/archive/sokuji-native-${{ matrix.sku }}-v*.tar.zst "$unpack" <<'PY'
+          import sys, tarfile, zstandard
+          archive, dest = sys.argv[1:]
+          with open(archive, 'rb') as f, zstandard.ZstdDecompressor().stream_reader(f) as r:
+              with tarfile.open(fileobj=r, mode='r|') as t:
+                  t.extractall(dest, filter='data')
+          PY
+          dirs=("$unpack"/sokuji-native-*/)
+          [ "${#dirs[@]}" -eq 1 ] || { echo "expected one top-level directory, got: ${dirs[*]}"; exit 1; }
+          ls -la "${dirs[0]}"
+          cat > native/build/electron-smoke.cjs <<'JS'
+          const dir = require('node:path').resolve(process.argv[2]);
+          if (!process.versions.electron) throw new Error('not running under Electron');
+          const sk = require(require('node:path').join(dir, 'sokuji_native_node.node'));
+          if (sk.abi() !== 2) throw new Error(`ABI ${sk.abi()}`);
+          sk.init({ moduleDir: dir });
+          const devices = sk.devices();
+          console.log('electron', process.versions.electron, 'node-api', process.versions.napi, sk.version(), JSON.stringify(devices.map((d) => `${d.kind}:${d.name}`)));
+          if (!devices.some((d) => d.kind === 'cpu')) throw new Error('no CPU device');
+          JS
+          npx --yes electron@44.11.5 native/build/electron-smoke.cjs "${dirs[0]}"
+      - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() }}
+        with:
+          name: sokuji-native-archive-${{ matrix.sku }}
+          path: native/build/archive/*
+          if-no-files-found: error
+      # eSpeak-ng is linked into every archive (GPL-3.0-or-later): its source and audio.cpp's build patch go on the
+      # release page, as native/ci/espeak-ng-SOURCE.txt (in NOTICES.txt) says. One lane is enough: the same files.
+      - name: eSpeak-ng source for the release
+        if: ${{ matrix.sku == 'linux-x64' && !cancelled() }}
+        run: |
+          mkdir -p native/build/espeak-source
+          cp native/build/vulkan/_deps/espeak-static/download/espeak-ng-1.52.0.tar.gz \
+             native/build/vulkan/_deps/audiocpp-src/tools/cmake/espeak_patch.cmake native/build/espeak-source/
+          echo "bb4338102ff3b49a81423da8a1a158b420124b055b60fa76cfb4b18677130a23  native/build/espeak-source/espeak-ng-1.52.0.tar.gz" | sha256sum -c -
+      - uses: actions/upload-artifact@v6
+        if: ${{ matrix.sku == 'linux-x64' && !cancelled() }}
+        with:
+          name: espeak-ng-source
+          path: native/build/espeak-source/*
           if-no-files-found: error
 
   release:
@@ -174,16 +325,33 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Only for native/ci/make_app_archive.py (--manifest needs the standard library alone).
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: native/ci
+      # Every artifact into one directory: the five archives and their five .sha256 files.
       - uses: actions/download-artifact@v7
         with:
-          path: wheels
+          path: release
           merge-multiple: true
-      - run: ls -la wheels
+      # manifest.json: {"version", "archives": {"<sku>": {"file", "sha256", "size"}}}, checked
+      # against each archive and its .sha256 (and the tag's version against each file name).
+      - name: manifest.json
+        run: python3 native/ci/make_app_archive.py --manifest release "${GITHUB_REF_NAME#native-v}"
+      - run: ls -la release && cat release/manifest.json
       - uses: softprops/action-gh-release@v3
         with:
           prerelease: true
           name: ${{ github.ref_name }}
-          files: wheels/*.whl
+          files: |
+            release/*.tar.zst
+            release/*.tar.zst.sha256
+            release/manifest.json
+            release/espeak-ng-1.52.0.tar.gz
+            release/espeak_patch.cmake
           body: |
             sokuji-native ${{ github.ref_name }} — one ggml + transcribe.cpp + llama.cpp + audio.cpp behind the sk_* C ABI.
-            Pins: see native/cmake/upstreams.cmake at this tag. Wheels are py3-none-<platform>; install with pip.
+            Pins: see native/cmake/upstreams.cmake at this tag.
+            App archives: sokuji-native-<sku>-v<version>.tar.zst (libraries, backend modules, the Node addon, eSpeak-ng's data, NOTICES.txt) with .sha256 files; manifest.json lists them.
+            espeak-ng-1.52.0.tar.gz and espeak_patch.cmake: the source of the eSpeak-ng (GPL-3.0-or-later) linked into libsokuji_native.

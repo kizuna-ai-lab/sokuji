@@ -1,43 +1,49 @@
-import { useTranslation } from 'react-i18next';
-import { CircleHelp } from 'lucide-react';
-import { VadControl } from '../../components/Settings/sections/LocalSettingsControls';
-import Tooltip from '../../components/Tooltip/Tooltip';
+import { useEffect, useMemo } from 'react';
+import { useProviderStore } from '../../stores/providerStore';
+import { useTurnModeStore } from '../../stores/turnModeStore';
+import { useTurnDetectionStore } from '../../stores/turnDetectionStore';
+import { useSmartTurnPhase, useSmartTurnStore } from '../../stores/smartTurnStore';
+import { TurnDetectionControls, TurnDetectionHelp, TurnDetectionSummary } from '../../components/Settings/turnDetection/TurnDetectionControls';
+import { nativeTurnDetectionScope } from '../../lib/turn/turnDetection';
 import type { SettingsProps } from '../../lib/provider/types';
 import type { LocalNativeSettings as S } from './settings';
-
-const helpIcon = (
-  <CircleHelp className="tooltip-trigger" size={14} style={{ marginLeft: '4px', display: 'inline-block', verticalAlign: 'middle' }} />
-);
+import { NATIVE_LIMIT } from './config';
 
 /**
- * Local Native's VAD knobs: the renderer's Silero worker takes three (no max
- * duration — it cuts at 19 s itself), whatever model runs, so every part shows
- * always. Same words as LocalInference's (`VadControl`'s own keys).
+ * Local Native's turn detection is the app's: the same knobs and values (`settings.turnDetection.*`) as every local
+ * recognizer, whatever model the sidecar runs. This provider supplies which legs it runs, and the cap its sidecar's
+ * backstops put on a segment.
  */
-export function LocalNativeTurnDetectionSummary({ settings }: SettingsProps<S>) {
-  const { t } = useTranslation();
-  return <>{`${t('settings.vadSettings', 'VAD Settings')} · ${t('settings.vadMinSilenceDuration', 'Min Silence Duration')}: ${settings.vadMinSilenceDuration.toFixed(2)}s`}</>;
+function useScope() {
+  const turnMode = useTurnModeStore((s) => s.turnMode);
+  const activeLegs = useProviderStore((s) => s.legs);
+  const td = useTurnDetectionStore((s) => s.settings);
+  const phase = useSmartTurnPhase();
+  const scope = useMemo(
+    () => nativeTurnDetectionScope(
+      [
+        ...(activeLegs.includes('speaker') ? [turnMode === 'auto' ? 'auto' as const : 'manual' as const] : []),
+        ...(activeLegs.includes('participant') ? ['auto' as const] : []),
+      ],
+      td,
+      NATIVE_LIMIT.maxSpeechSeconds ?? Infinity,
+    ),
+    [activeLegs, turnMode, td],
+  );
+  useEffect(() => {
+    if (scope.smartOffered && phase === 'unknown') void useSmartTurnStore.getState().refresh();
+  }, [scope.smartOffered, phase]);
+  return scope;
+}
+
+export function LocalNativeTurnDetectionSummary(_props: SettingsProps<S>) {
+  return <TurnDetectionSummary scope={useScope()} />;
 }
 
 export function LocalNativeTurnDetectionHelp(_props: SettingsProps<S>) {
-  const { t } = useTranslation();
-  return (
-    <Tooltip content={t('settings.vadSettingsTooltip', 'Voice Activity Detection parameters. Controls how speech segments are detected and split. Changes take effect on next session start.')} position="top">
-      {helpIcon}
-    </Tooltip>
-  );
+  return <TurnDetectionHelp scope={useScope()} />;
 }
 
-export function LocalNativeTurnDetectionControls({ settings, update, disabled = false }: SettingsProps<S>) {
-  return (
-    <VadControl
-      values={{
-        vadThreshold: settings.vadThreshold,
-        vadMinSilenceDuration: settings.vadMinSilenceDuration,
-        vadMinSpeechDuration: settings.vadMinSpeechDuration,
-      }}
-      onChange={(patch) => update(patch)}
-      disabled={disabled}
-    />
-  );
+export function LocalNativeTurnDetectionControls({ disabled = false }: SettingsProps<S>) {
+  return <TurnDetectionControls scope={useScope()} disabled={disabled} />;
 }

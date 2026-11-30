@@ -1,0 +1,1036 @@
+// @vitest-environment node
+/**
+ * The model catalog (ported from sidecar/tests/test_catalog.py): every card equals the Python catalog's
+ * (catalog.json), and the facts the Python suite pins about the roster hold here too. Three Python tests need what
+ * later tasks port and move with them: test_llm_vulkan_tier_ranks_above_cpu (planner, Task 5),
+ * test_all_translate_backends_installed_names (accel, Task 6) and the backend half of
+ * test_voice_required_families_is_the_single_source_of_truth (tts, Task 10); the addon-load half of
+ * test_asr_graph_family_matches_native_arch runs in Task 11.
+ */
+import '../test/env';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import golden from '../test/golden/catalog.json';
+import { GGML_TYPE_NAMES, readHeader } from '../ggufHeader';
+import {
+  ALL_PLATFORMS, GGUF_SOURCES, RUNG_FALLBACK_DTYPES, TRANSLATE_MODELS, TTS_TIERS, TTS_TIER_OVERRIDES,
+  NEEDS_A_VOICE_FAMILIES, VOICE_REQUIRED_FAMILIES, WEIGHT_CAPABLE_DTYPES, asrModel, asrModels, deployment, licenseDict, resolveTtsCard,
+  generatedCard, splitArtifact, tcRow, translateModel, translateModels, ttsGgufRow, ttsModel, ttsModels, voiceCapability,
+  type ModelBase,
+} from './index';
+import type { GeneratedTtsRow } from './ttsOverrides';
+import { TTS_GENERATED_ROWS } from './ttsGenerated';
+
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const CACHE = path.join(os.homedir(), '.cache', 'sokuji-native-tests');
+const allCards = (): ModelBase[] => [...asrModels(), ...translateModels(), ...ttsModels()];
+const must = <T>(v: T | null): T => {
+  if (v === null) throw new Error('missing card');
+  return v;
+};
+const ctRank = (m: ModelBase) => Object.fromEntries(m.deployments.map((d) => [d.computeType, d.rank]));
+const tiersOf = (m: ModelBase) => new Set(m.deployments.map((d) => d.tier));
+const quantsOf = (m: ModelBase) => new Set(m.deployments.map((d) => d.computeType));
+
+/** A card as the Python exporter wrote it: snake_case keys, nulls for None, lists for tuples. */
+function snake(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(snake);
+  if (value instanceof Set) return [...value].map(snake);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`), snake(v)]));
+  }
+  return value;
+}
+
+// Cards added after the Python sidecar was deleted: no golden case exists for them, so their own describe block
+// below pins them instead. Every other card must still equal the golden the port was checked against.
+const POST_PORT_ASR = [
+  'cohere-transcribe-arabic-07-2026', 'granite-speech-5.0-470m-turboctc-nc', 'canary-1b', 'oruk-fourier-2b',
+  'parakeet-ultra', 'orukeet', 'medasr',
+] as const;
+// Speech cards generated from audio.cpp's specs (batch 1); Task 13 of the batch-1 plan pins each of them.
+const POST_PORT_TTS = [
+  'm5-tts-voiceclone', 'm5-tts-customvoice', 'zonos3-mini', 'audio8-tts-realistic', 'audio8-tts-preview', 'lfm3-audio-2b',
+  'cosyvoice3', 'ming3-tts-0.5b', 'fireredtts3-instruct', 'fireredtts3-base',
+  // batch 2 (docs/superpowers/plans/2026-11-30-tts-batch2.md), pinned in 'batch-2 speech cards' below
+  'kokoro-82m', 'plapre-3', 'voxmel-tts-0.6b', 'magpie-tts-357m', 'lfm2.5-audio-1.5b-jp', 'lfm2.5-audio-1.5b', 'chatterbox',
+  'miotts-1.7b', 'dots-tts-soar', 'dots-tts-mf', 'vibevoice-1.5b', 'vibevoice-7b',
+  // kept by the owner (card 71b1aa15)
+  'glm-tts', 'kitten-tts-2', 'neutts-2e',
+] as const;
+const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'));
+const POST_PORT = new Set<string>([...POST_PORT_ASR.map((id) => `asr:${id}`), ...POST_PORT_TTS.map((id) => `tts:${id}`)]);
+
+const POCKET_NEEDS_A_CLIP = new Set(['pocket-tts-de', 'pocket-tts-es', 'pocket-tts-it', 'pocket-tts-pt']);
+
+describe('the catalog equals the Python catalog', () => {
+  const byKind = { asr: asrModels(), translate: translateModels(), tts: ttsModels() } as const;
+  it.each(golden.cases.map((c) => [`${c.kind}:${c.id}`, c] as const))('%s', (_label, c) => {
+    const card = byKind[c.kind as keyof typeof byKind].find((m) => m.id === c.id);
+    expect(card, c.id).toBeDefined();
+    // The golden predates licences on ASR and translation cards; a card without one carries null, the default the
+    // Python License field had too (TTS cases already list their licence, which this spread does not override).
+    // It also predates pinned revisions and per-rung extra files on deployments, and the speech cards' default-rung
+    // policy: every golden card has none of them.
+    const want = c.card as Record<string, unknown> & { deployments: Array<Record<string, unknown>> };
+    expect(snake(card)).toEqual({
+      license: null,
+      ...(c.kind === 'tts' ? { pick_default_quant: false } : {}),
+      ...want,
+      deployments: want.deployments.map((d) => ({ revision: null, extra_files: [], ...d })),
+    });
+    expect(c.split_artifact.map((s) => ({ artifact: s.artifact, result: splitArtifact(s.artifact) }))).toEqual(c.split_artifact);
+    if (c.kind === 'tts') {
+      const tts = card as ReturnType<typeof ttsModels>[number];
+      // One deliberate change since the port (owner card 9e8c5593): Pocket's de/es/it/pt cards ship no built-in
+      // voice and cannot speak without one, so they require a clip; the Python catalog said they did not.
+      const fixed = POCKET_NEEDS_A_CLIP.has(c.id) ? { ...c.voice_capability, required: true } : c.voice_capability;
+      expect(voiceCapability(tts)).toEqual(fixed);
+      expect(licenseDict(tts)).toEqual(c.license_dict);
+    }
+  });
+
+  it('holds every card in the order asrModels/translateModels/ttsModels give them', () => {
+    const order = golden.cases.map((c) => `${c.kind}:${c.id}`);
+    const all = [...asrModels().map((m) => `asr:${m.id}`), ...translateModels().map((m) => `translate:${m.id}`), ...ttsModels().map((m) => `tts:${m.id}`)];
+    expect(all.filter((k) => !POST_PORT.has(k))).toEqual(order);
+  });
+
+  it('every card is either in the golden or listed as added after the port', () => {
+    const inGolden = new Set(golden.cases.map((c) => `${c.kind}:${c.id}`));
+    const all = [...asrModels().map((m) => `asr:${m.id}`), ...translateModels().map((m) => `translate:${m.id}`), ...ttsModels().map((m) => `tts:${m.id}`)];
+    // A post-port speech card is listed once its family is compiled in (the generator follows AUDIOCPP_MODELS).
+    for (const k of all.filter((x) => !inGolden.has(x))) expect(POST_PORT.has(k), k).toBe(true);
+    for (const id of POST_PORT_ASR) expect(all, id).toContain(`asr:${id}`);
+  });
+});
+
+describe('a speech row from a third-party repo, pinned, with per-quant files', () => {
+  const REV = 'fcfae9027c00a6f3f872c48a841cfeb77e2b5a1c';
+  const row = ttsGgufRow('lfm3-like', 'LFM3-like', ['en', 'ja'], 'lfm3_audio', '', {
+    q8_0: ['LFM3-Audio-2B-Q8_0.gguf', 1_846_236_704, [['mmproj-LFM3-Audio-2B-Q8_0.gguf', 337_862_080]]],
+    f16: ['LFM3-Audio-2B-F16.gguf', 3_466_624_544, [['mmproj-LFM3-Audio-2B-F16.gguf', 570_846_400]]],
+    q4_k_m: ['LFM3-Audio-2B-Q4_K_M.gguf', 1_099_626_016, [['mmproj-LFM3-Audio-2B-Q8_0.gguf', 337_862_080]]],
+  }, { defaultQuant: 'q8_0', order: 50, repo: 'LiquidAI/LFM3-Audio-2B-GGUF', revision: REV, graphFamily: 'lfm3_audio', pickDefaultQuant: true });
+
+  it('names the repo, the pinned revision and each rung its own extra files', () => {
+    const byQuant = (q: string) => row.deployments.find((d) => d.computeType === q)!;
+    expect(byQuant('q8_0').artifact).toBe('LiquidAI/LFM3-Audio-2B-GGUF/LFM3-Audio-2B-Q8_0.gguf');
+    expect(row.deployments.every((d) => d.revision === REV)).toBe(true);
+    expect(byQuant('q4_k_m').extraFiles).toEqual([['mmproj-LFM3-Audio-2B-Q8_0.gguf', 337_862_080]]);
+    expect(byQuant('f16').extraFiles).toEqual([['mmproj-LFM3-Audio-2B-F16.gguf', 570_846_400]]);
+    expect(row.deployments[0].computeType).toBe('q8_0');
+  });
+
+  it('counts the default rung with its extra files, and recommends the default', () => {
+    expect(row.sizeBytes).toBe(1_846_236_704 + 337_862_080);
+    expect(row.pickDefaultQuant).toBe(true);
+    expect(row.graphFamily).toBe('lfm3_audio');
+  });
+
+  it('existing rows keep the audio.cpp mirror, no revision and no per-rung files', () => {
+    const m = must(ttsModel('pocket-tts-en'));
+    expect(m.deployments.every((d) => d.revision === null && d.extraFiles.length === 0)).toBe(true);
+    expect(m.deployments[0].artifact.startsWith('audio-cpp/audio.cpp-gguf/')).toBe(true);
+    expect(m.pickDefaultQuant).toBe(false);
+  });
+});
+
+describe('a generated speech card (merge of the generator\'s data and its override)', () => {
+  const row = (id: string, graphFamily: string, quants: GeneratedTtsRow['quants'], extra: Partial<GeneratedTtsRow> = {}): GeneratedTtsRow => ({
+    id, graphFamily, languages: ['en', 'ja'], repo: 'audio-cpp/audio.cpp-gguf', revision: null, dir: 'D', quants,
+    defaultQuant: Object.keys(quants)[0], order: 100, ...extra,
+  });
+
+  it("a checkpoint's own family, the audio.cpp graph, the override's voice needs", () => {
+    const m = generatedCard(row('m5-tts-voiceclone', 'm5_tts', { f16: ['m5-f16.gguf', 1000, []], q8_0: ['m5-q8.gguf', 900, []] }));
+    expect([m.family, m.graphFamily, m.pickDefaultQuant, m.clones, m.transcriptRequired]).toEqual(['m5_tts_voiceclone', 'm5_tts', true, true, true]);
+    expect(voiceCapability(m)).toEqual({ builtin: 'none', custom: 'clip', required: true, transcriptRequired: true });
+    expect(m.name).toBe('M5-TTS 50M (voice clone)');
+  });
+
+  it('named voices and a restricted licence', () => {
+    const m = generatedCard(row('lfm3-audio-2b', 'lfm3_audio', { q8_0: ['L.gguf', 10, [['mmproj.gguf', 5]]] },
+      { repo: 'LiquidAI/LFM3-Audio-2B-GGUF', revision: 'fcfae9027c00a6f3f872c48a841cfeb77e2b5a1c', dir: '' }));
+    expect(voiceCapability(m)).toEqual({ builtin: 'named', custom: 'none', required: false });
+    expect(must(licenseDict(m))).toMatchObject({ requiresConsent: true, nonCommercial: false, name: 'LFM Open License v1.0' });
+    expect(m.deployments[0].artifact).toBe('LiquidAI/LFM3-Audio-2B-GGUF/L.gguf');
+    expect(m.sizeBytes).toBe(15);
+  });
+
+  it('a row without an override is an error', () => {
+    expect(() => generatedCard(row('nope', 'x', { q8_0: ['x.gguf', 1, []] }))).toThrow(/nope/);
+  });
+});
+
+describe('batch-1 speech cards (audio.cpp 0.9.6)', () => {
+  // id → [family, graph family, default quant, the default rung's exact download (GGUF + its own files), quants,
+  //       language count, sample rate, tiers]. Sizes are the hub's, as the generator read them.
+  const ROWS: Record<string, readonly [string, string, string, number, readonly string[], number, number, readonly string[]]> = {
+    'm5-tts-voiceclone': ['m5_tts_voiceclone', 'm5_tts', 'f16', 999954592, ['f16', 'q8_0'], 7, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'm5-tts-customvoice': ['m5_tts_customvoice', 'm5_tts', 'f16', 999955584, ['f16', 'q8_0'], 7, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'zonos3-mini': ['zonos3', 'zonos3', 'q4_0', 1160861792, ['q4_0'], 9, 44100, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'audio8-tts-realistic': ['audio8_tts', 'audio8_tts', 'q8_0', 1429460800, ['q8_0', 'bf16'], 11, 44100, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'audio8-tts-preview': ['audio8_tts', 'audio8_tts', 'q8_0', 1429545312, ['q8_0'], 11, 44100, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'lfm3-audio-2b': ['lfm3_audio', 'lfm3_audio', 'q8_0', 2184098784, ['q8_0', 'f16', 'bf16', 'q4_k_m', 'q4_0'], 18, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'cosyvoice3': ['cosyvoice3', 'cosyvoice3', 'q8_0', 2257658336, ['q8_0', 'f32'], 10, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'ming3-tts-0.5b': ['ming3_tts', 'ming3_tts', 'bf16', 2998284288, ['bf16', 'q8_0'], 7, 44100, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'fireredtts3-instruct': ['fireredtts3_instruct', 'fireredtts3', 'q8_0', 4149194336, ['q8_0', 'orig'], 24, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'fireredtts3-base': ['fireredtts3_base', 'fireredtts3', 'q8_0', 4180336192, ['q8_0', 'orig'], 24, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+  };
+
+  it.each(POST_PORT_TTS.filter((id) => !(BATCH2_TTS as readonly string[]).includes(id)).map((id) => [id] as const))('%s', (id) => {
+    const [family, graphFamily, defaultQuant, size, quants, nLangs, rate, tiers] = ROWS[id];
+    const m = must(ttsModel(id));
+    expect([m.family, m.graphFamily, m.sampleRate, m.pickDefaultQuant]).toEqual([family, graphFamily, rate, true]);
+    expect(m.deployments.find((d) => d.rank === 2)?.computeType).toBe(defaultQuant);
+    expect(m.sizeBytes).toBe(size);
+    expect([...new Set(m.deployments.map((d) => d.computeType))]).toEqual(quants);
+    expect(m.languages.length).toBe(nLangs);
+    expect(m.languages).not.toContain('auto');
+    expect([...new Set(m.deployments.map((d) => d.tier))]).toEqual(tiers);
+  });
+
+  it('only LFM3-Audio carries a licence, and it asks for consent', () => {
+    for (const id of POST_PORT_TTS.filter((x) => !(BATCH2_TTS as readonly string[]).includes(x))) {
+      const lic = licenseDict(must(ttsModel(id)));
+      if (id === 'lfm3-audio-2b') expect(must(lic)).toMatchObject({ requiresConsent: true, nonCommercial: false, spdx: 'LicenseRef-LFM-Open-License-v1.0' });
+      else expect(lic, id).toBeNull();
+    }
+  });
+
+  it('LFM3-Audio comes from the pinned revision, every rung with its mmproj', () => {
+    const m = must(ttsModel('lfm3-audio-2b'));
+    for (const d of m.deployments) {
+      expect(d.revision, d.computeType).toBe('fcfae9027c00a6f3f872c48a841cfeb77e2b5a1c');
+      expect(d.extraFiles.map(([n]) => n.startsWith('mmproj-LFM3-Audio-2B-')), d.computeType).toEqual([true]);
+    }
+    // The q4 rungs load the Q8_0 mmproj (no q4 mmproj at the pinned revision).
+    for (const q of ['q4_k_m', 'q4_0']) expect(m.deployments.find((d) => d.computeType === q)!.extraFiles).toEqual([['mmproj-LFM3-Audio-2B-Q8_0.gguf', 337862080]]);
+  });
+
+  it('ZONOS3 Mini loads its codec and speaker encoder beside the backbone', () => {
+    const d = must(ttsModel('zonos3-mini')).deployments[0];
+    expect(d.artifact).toBe('Zyphra/ZONOS3-Mini/gguf/backbone-ptq.gguf');
+    expect(d.extraFiles).toEqual([['zac-keep2.gguf', 452325440], ['spk-encoder.gguf', 45385728]]);
+  });
+
+  it('voice capability', () => {
+    const cap = (id: string) => voiceCapability(must(ttsModel(id)));
+    for (const id of ['cosyvoice3', 'fireredtts3-base', 'fireredtts3-instruct']) expect(cap(id), id).toEqual({ builtin: 'none', custom: 'clip', required: true });
+    expect(cap('m5-tts-voiceclone')).toEqual({ builtin: 'none', custom: 'clip', required: true, transcriptRequired: true });
+    for (const id of ['audio8-tts-realistic', 'audio8-tts-preview']) expect(cap(id), id).toEqual({ builtin: 'none', custom: 'clip', required: false, transcriptRequired: true });
+    expect(cap('zonos3-mini')).toEqual({ builtin: 'none', custom: 'clip', required: false });
+    for (const id of ['lfm3-audio-2b', 'm5-tts-customvoice']) expect(cap(id), id).toEqual({ builtin: 'named', custom: 'none', required: false });
+    expect(cap('ming3-tts-0.5b')).toEqual({ builtin: 'named', custom: 'clip', required: false });
+  });
+});
+
+describe('ASR cards added after the port (transcribe.cpp 0.5.1)', () => {
+  const NC_4 = { name: 'Creative Commons Attribution-NonCommercial 4.0 International', url: 'https://creativecommons.org/licenses/by-nc/4.0/' };
+  // id → [repo, file base, arch, default quant, the default's exact HF size]
+  const ROWS: Record<(typeof POST_PORT_ASR)[number], readonly [string, string, string, string, number]> = {
+    'cohere-transcribe-arabic-07-2026': ['handy-computer/cohere-transcribe-arabic-07-2026-gguf', 'cohere-transcribe-arabic-07-2026', 'cohere_asr', 'q4_k_m', 1_558_162_848],
+    'granite-speech-5.0-470m-turboctc-nc': ['handy-computer/granite-speech-5.0-470m-turboctc-nc-gguf', 'granite-speech-5.0-470m-turboctc-nc', 'granite_speech5_ctc', 'q8_0', 505_885_856],
+    'canary-1b': ['handy-computer/canary-1b-gguf', 'canary-1b', 'canary', 'q4_k_m', 729_686_912],
+    'oruk-fourier-2b': ['oruk/oruk-fourier-2b', 'Fourier-2B', 'qwen3_asr', 'q8_0', 2_185_030_848],
+    'parakeet-ultra': ['handy-computer/parakeet-ultra-gguf', 'parakeet-ultra', 'parakeet', 'q8_0', 740_363_168],
+    'orukeet': ['handy-computer/orukeet-gguf', 'orukeet', 'parakeet', 'q8_0', 739_508_704],
+    'medasr': ['handy-computer/medasr-gguf', 'medasr', 'medasr', 'q8_0', 127_712_448],
+  };
+
+  it.each(POST_PORT_ASR)('%s: its repo, graph, default quant and size; never recommended', (id) => {
+    const m = must(asrModel(id));
+    const [repo, fileBase, arch, def, size] = ROWS[id];
+    expect(m.graphFamily).toBe(arch);
+    expect(m.recommended).toBe(false);
+    expect(m.sizeBytes).toBe(size);
+    expect(m.deployments[0].computeType).toBe(def);
+    expect(m.deployments[0].estBytes).toBe(size);
+    expect(m.deployments[0].artifact).toBe(`${repo}/${fileBase}-${def.toUpperCase()}.gguf`);
+    expect(tiersOf(m)).toEqual(new Set(['gpu-vulkan', 'gpu-metal', 'cpu']));
+  });
+
+  it('the three non-commercial cards and MedASR ask for consent; the rest carry no licence', () => {
+    expect(licenseDict(must(asrModel('canary-1b')))).toEqual({
+      spdx: 'CC-BY-NC-4.0', ...NC_4, nonCommercial: true, requiresConsent: true, sourceRepo: 'nvidia/canary-1b', attribution: 'NVIDIA',
+    });
+    expect(licenseDict(must(asrModel('oruk-fourier-2b')))).toEqual({
+      spdx: 'CC-BY-NC-4.0', ...NC_4, nonCommercial: true, requiresConsent: true, sourceRepo: 'oruk/oruk-fourier-2b', attribution: 'Oruk AI',
+    });
+    expect(licenseDict(must(asrModel('granite-speech-5.0-470m-turboctc-nc')))).toEqual({
+      spdx: 'CC-BY-NC-SA-4.0',
+      name: 'Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International',
+      url: 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+      nonCommercial: true, requiresConsent: true,
+      sourceRepo: 'ibm-granite/granite-speech-5.0-470m-turboctc-nc', attribution: 'IBM Granite',
+    });
+    // Google's Health AI Developer Foundations terms permit commercial use with use restrictions: it gates, but the
+    // modal must not call it non-commercial.
+    const med = must(licenseDict(must(asrModel('medasr'))));
+    expect(med.spdx).toBe('LicenseRef-Health-AI-Developer-Foundations');
+    expect(med.url).toBe('https://developers.google.com/health-ai-developer-foundations/terms');
+    expect([med.nonCommercial, med.requiresConsent, med.sourceRepo]).toEqual([false, true, 'google/medasr']);
+    for (const id of ['cohere-transcribe-arabic-07-2026', 'parakeet-ultra', 'orukeet', 'qwen3-asr-1.7b', 'granite-speech-5.0-470m-turboctc']) {
+      expect(licenseDict(must(asrModel(id))), id).toBeNull();
+    }
+  });
+
+  it('the Arabic and European cards list the languages their catalog entries name', () => {
+    expect(must(asrModel('cohere-transcribe-arabic-07-2026')).languages).toEqual(['ar', 'en']);
+    for (const id of ['parakeet-ultra', 'orukeet']) {
+      const langs = must(asrModel(id)).languages;
+      expect(langs, id).toHaveLength(25);
+      expect([...langs].sort(), id).toEqual([...must(asrModel('parakeet-tdt-0.6b-v3')).languages].sort());
+    }
+    for (const id of ['granite-speech-5.0-470m-turboctc-nc', 'oruk-fourier-2b', 'medasr']) expect(must(asrModel(id)).languages, id).toEqual(['en']);
+    expect(must(asrModel('canary-1b')).languages).toEqual(['en', 'de', 'es', 'fr']);
+  });
+
+  it('Oruk Fourier is a single-quant card; the handy cards carry the full ladder', () => {
+    expect(quantsOf(must(asrModel('oruk-fourier-2b')))).toEqual(new Set(['q8_0']));
+    for (const id of POST_PORT_ASR.filter((x) => x !== 'oruk-fourier-2b')) {
+      expect(quantsOf(must(asrModel(id))), id).toEqual(new Set(['f16', 'q8_0', 'q6_k', 'q5_k_m', 'q4_k_m']));
+    }
+  });
+});
+
+describe('ASR cards', () => {
+  it('have deployments and languages, on the native ASR backends and the three tiers', () => {
+    for (const m of asrModels()) {
+      expect(m.deployments.length, m.id).toBeGreaterThan(0);
+      expect(m.languages.length, m.id).toBeGreaterThan(0);
+      for (const d of m.deployments) {
+        expect(['native_asr', 'native_asr_stream']).toContain(d.backend);
+        expect(['gpu-vulkan', 'gpu-metal', 'cpu']).toContain(d.tier);
+      }
+    }
+  });
+
+  it('the system has a CPU floor', () => {
+    expect(asrModels().some((m) => m.deployments.some((d) => d.tier === 'cpu'))).toBe(true);
+  });
+
+  it('ids are unique', () => {
+    const ids = asrModels().map((m) => m.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('looks up a known id and answers null for an unknown one', () => {
+    expect(must(asrModel('sense-voice')).name).toBe('SenseVoice');
+    expect(asrModel('does-not-exist')).toBeNull();
+  });
+
+  it('language fixtures never silently regress', () => {
+    expect(must(asrModel('sense-voice')).languages).toEqual(['zh', 'en', 'ja', 'ko', 'yue']);
+    expect(must(asrModel('whisper-large-v3')).languages).toEqual(['multi']);
+  });
+
+  it('every row is a native ASR GGUF from handy-computer, except Oruk Fourier from its author\'s repo', () => {
+    for (const m of asrModels()) {
+      for (const d of m.deployments) {
+        expect(['native_asr', 'native_asr_stream']).toContain(d.backend);
+        const [repo, fname] = splitArtifact(d.artifact);
+        const owner = m.id === 'oruk-fourier-2b' ? 'oruk/' : 'handy-computer/';
+        expect(repo.startsWith(owner) && (fname ?? '').endsWith('.gguf'), d.artifact).toBe(true);
+      }
+    }
+  });
+
+  it('sense-voice: q8_0 default first, the full ladder after it', () => {
+    const m = must(asrModel('sense-voice'));
+    expect(m.recommended).toBe(false);
+    expect(m.sortOrder).toBe(130);
+    expect(m.deployments[0].computeType).toBe('q8_0');
+    expect(m.deployments[0].rank).toBe(2.0);
+    expect(m.deployments[0].artifact).toBe('handy-computer/SenseVoiceSmall-gguf/SenseVoiceSmall-Q8_0.gguf');
+    expect(ctRank(m)).toEqual({ q8_0: 2.0, f16: 0.5, q6_k: 1.0, q5_k_m: 0.5, q4_k_m: 1.0 });
+  });
+
+  it('granite language fixtures', () => {
+    expect(must(asrModel('granite-speech-4.1-2b')).languages).toEqual(['en', 'fr', 'de', 'es', 'pt', 'ja']);
+    expect(must(asrModel('granite-speech-4.1-2b-plus')).languages).toEqual(['en', 'fr', 'de', 'es', 'pt']);
+  });
+
+  it('qwen3-asr-1.7b', () => {
+    const m = must(asrModel('qwen3-asr-1.7b'));
+    expect(m.languages).toEqual(['zh', 'en', 'ja', 'ko', 'yue', 'ar', 'de', 'es', 'fr', 'it', 'pt', 'ru', 'th', 'vi', 'hi', 'id']);
+    expect(m.recommended).toBe(true);
+    expect(m.sortOrder).toBe(40);
+    const d = m.deployments[0];
+    expect([d.backend, d.tier, d.computeType, d.artifact]).toEqual(['native_asr', 'gpu-vulkan', 'q4_k_m', 'handy-computer/Qwen3-ASR-1.7B-gguf/Qwen3-ASR-1.7B-Q4_K_M.gguf']);
+  });
+
+  it('granite speech 5.0 TurboCTC (its -nc sibling is a separate, licence-gated card)', () => {
+    const m = must(asrModel('granite-speech-5.0-470m-turboctc'));
+    expect(m.name).toBe('Granite Speech 5.0 TurboCTC (470M)');
+    expect(m.languages).toEqual(['en']);
+    expect(m.recommended).toBe(false);
+    expect(m.sortOrder).toBe(22);
+    expect(m.graphFamily).toBe('granite_speech5_ctc');
+    expect(m.sizeBytes).toBe(505606496);
+    const d = m.deployments[0];
+    expect([d.backend, d.computeType, d.artifact]).toEqual(['native_asr', 'q8_0', 'handy-computer/granite-speech-5.0-470m-turboctc-gguf/granite-speech-5.0-470m-turboctc-Q8_0.gguf']);
+    expect(m.license).toBeNull();
+  });
+
+  it('cohere transcribe', () => {
+    const m = must(asrModel('cohere-transcribe-03-2026'));
+    expect(m.name).toBe('Cohere Transcribe');
+    expect(m.languages).toEqual(['en', 'de', 'fr', 'it', 'es', 'pt', 'el', 'nl', 'pl', 'ar', 'vi', 'zh', 'ja', 'ko']);
+    expect(m.recommended).toBe(true);
+    expect(m.sortOrder).toBe(10);
+    expect(m.deployments[0].computeType).toBe('q4_k_m');
+    expect(m.deployments[0].rank).toBe(2.0);
+    expect(m.deployments[0].artifact).toBe('handy-computer/cohere-transcribe-03-2026-gguf/cohere-transcribe-03-2026-Q4_K_M.gguf');
+    expect(ctRank(m)).toEqual({ q4_k_m: 2.0, f16: 0.5, q8_0: 1.0, q6_k: 1.0, q5_k_m: 0.5 });
+    expect(m.sizeBytes).toBe(1558162944);
+  });
+
+  it('the roster is WER-ranked', () => {
+    const ids = asrModels().map((m) => m.id);
+    expect(ids[0]).toBe('cohere-transcribe-03-2026');
+    expect(ids).toHaveLength(67 + POST_PORT_ASR.length);
+    const orders = asrModels().map((m) => m.sortOrder);
+    expect(orders).toEqual([...orders].sort((a, b) => a - b));
+    expect(asrModels().filter((m) => m.recommended)).toHaveLength(7);
+  });
+
+  it('parakeet primeline', () => {
+    const m = must(asrModel('parakeet-primeline'));
+    expect(m.name).toBe('Parakeet Primeline (de)');
+    expect(m.languages).toEqual(must(asrModel('parakeet-tdt-0.6b-v3')).languages);
+    expect(m.recommended).toBe(false);
+    expect(m.sortOrder).toBe(81);
+    expect(m.deployments[0].backend).toBe('native_asr');
+    expect(m.deployments[0].computeType).toBe('q8_0');
+    expect(m.deployments[0].artifact).toBe('handy-computer/parakeet-primeline-gguf/parakeet-primeline-Q8_0.gguf');
+    expect(m.sizeBytes).toBe(739508640);
+  });
+
+  it('moss transcribe diarize', () => {
+    const m = must(asrModel('moss-transcribe-diarize'));
+    expect(m.name).toBe('MOSS Transcribe (0.9B)');
+    expect(m.languages).toEqual(['en', 'zh']);
+    expect(m.recommended).toBe(false);
+    expect(m.sortOrder).toBe(85);
+    expect(m.deployments[0].backend).toBe('native_asr');
+    expect(m.deployments[0].computeType).toBe('q8_0');
+    expect(m.deployments[0].artifact).toBe('handy-computer/moss-transcribe-diarize-gguf/MOSS-Transcribe-Diarize-Q8_0.gguf');
+    expect(m.sizeBytes).toBe(986899616);
+    expect(ctRank(m)).toEqual({ q8_0: 2.0, f16: 0.5, q6_k: 1.0, q5_k_m: 0.5, q4_k_m: 1.0 });
+  });
+
+  it('multitalker parakeet streaming: the root GGUF, not the bundle one', () => {
+    const m = must(asrModel('multitalker-parakeet-streaming-0.6b-v1'));
+    expect(m.name).toBe('Parakeet Multitalker Streaming 0.6B (en)');
+    expect(m.languages).toEqual(['en']);
+    expect(m.recommended).toBe(false);
+    expect(m.sortOrder).toBe(114);
+    const d = m.deployments[0];
+    expect(d.backend).toBe('native_asr_stream');
+    expect(d.computeType).toBe('q8_0');
+    expect(d.artifact).toBe('handy-computer/multitalker-parakeet-streaming-0.6b-v1-gguf/multitalker-parakeet-streaming-0.6b-v1-Q8_0.gguf');
+    expect(m.sizeBytes).toBe(734123712);
+  });
+
+  it("whisper-large-v3-turbo's sizes match the 2026-07-21 re-upload", () => {
+    const m = must(asrModel('whisper-large-v3-turbo'));
+    expect(Object.fromEntries(m.deployments.map((d) => [d.computeType, d.estBytes]))).toEqual({
+      q8_0: 886381760, f16: 1625935520, q6_k: 692536928, q5_k_m: 619628128, q4_k_m: 536069728,
+    });
+    expect(m.sizeBytes).toBe(886381760);
+  });
+
+  it('voxtral realtime: the streaming twin', () => {
+    const m = must(asrModel('voxtral-mini-4b-realtime'));
+    expect(m.name).toBe('Voxtral Mini 4B Realtime');
+    expect(m.languages).toEqual(['en', 'fr', 'es', 'de', 'ru', 'zh', 'ja', 'it', 'pt', 'nl', 'ar', 'hi', 'ko']);
+    expect(m.recommended).toBe(true);
+    expect(m.sortOrder).toBe(100);
+    const d = m.deployments[0];
+    expect([d.backend, d.tier, d.computeType, d.artifact]).toEqual(['native_asr_stream', 'gpu-vulkan', 'q4_k_m', 'handy-computer/Voxtral-Mini-4B-Realtime-2602-gguf/Voxtral-Mini-4B-Realtime-2602-Q4_K_M.gguf']);
+  });
+
+  it('fun-asr-mlt-nano: q6_k default', () => {
+    const m = must(asrModel('fun-asr-mlt-nano'));
+    expect(m.name).toBe('Fun-ASR MLT Nano');
+    expect(m.recommended).toBe(true);
+    expect(m.languages).toHaveLength(31);
+    expect(m.languages.slice(0, 6)).toEqual(['zh', 'en', 'yue', 'ja', 'ko', 'vi']);
+    expect(m.deployments[0].computeType).toBe('q6_k');
+    expect(m.deployments[0].rank).toBe(2.0);
+    expect(m.deployments[0].artifact).toBe('handy-computer/Fun-ASR-MLT-Nano-2512-gguf/Fun-ASR-MLT-Nano-2512-Q6_K.gguf');
+    expect(quantsOf(m)).toEqual(new Set(['q6_k', 'f16', 'q8_0', 'q5_k_m', 'q4_k_m']));
+  });
+});
+
+const TTS_CARD_IDS = ['moss-tts-nano', 'supertonic-3', 'qwen3-tts-0.6b', 'qwen3-tts-1.7b', 'omnivoice-0.6b', 'pocket-tts-en', 'pocket-tts-de', 'pocket-tts-es',
+  'pocket-tts-it', 'pocket-tts-pt', 'voxcpm1-0.5b', 'voxcpm2', 'irodori-tts-v4-small', 'index-tts2.5'];
+const NEW_2026_09_03_TTS_CARD_IDS = ['voxcpm1-0.5b', 'voxcpm2', 'irodori-tts-v4-small', 'index-tts2.5'];
+const EVERY_TIER = new Set(['cpu', 'gpu-vulkan', 'gpu-metal']);
+
+describe('batch-2 speech cards (audio.cpp 0.9.6)', () => {
+  // id → [family, graph family, default quant, the default rung's exact download (its files and the card's companions),
+  //       quants, language count, sample rate, tiers]. Sizes are the hub's at the pinned revisions.
+  const ROWS: Record<string, readonly [string, string, string, number, readonly string[], number, number, readonly string[]]> = {
+    'kokoro-82m': ['kokoro_tts', 'kokoro_tts', 'q8_0', 189550976, ['q8_0', 'bf16'], 7, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'plapre-3': ['plapre', 'plapre', 'bf16', 1145069888, ['bf16', 'f32'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'voxmel-tts-0.6b': ['voxmel_tts', 'voxmel_tts', 'f16', 1446350400, ['f16', 'q8_0'], 2, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'magpie-tts-357m': ['magpie_tts', 'magpie_tts', 'q8_0', 1562142912, ['q8_0', 'orig'], 11, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'lfm2.5-audio-1.5b-jp': ['lfm2_audio_ja', 'lfm2_audio', 'q8_0', 1820023680, ['q8_0', 'f16', 'f32', 'q4_0'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'lfm2.5-audio-1.5b': ['lfm2_audio_en', 'lfm2_audio', 'q8_0', 1822397120, ['q8_0', 'f16', 'q4_0'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'chatterbox': ['chatterbox', 'chatterbox', 'q8_0', 2088399204, ['q8_0', 'f16'], 19, 24000, ['gpu-vulkan', 'cpu']],
+    'miotts-1.7b': ['miotts', 'miotts', 'q8_0', 2496400928, ['q8_0', 'bf16', 'orig'], 2, 44100, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'dots-tts-soar': ['dots_tts_soar', 'dots_tts', 'q8_0', 2962751232, ['q8_0', 'bf16'], 24, 48000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'dots-tts-mf': ['dots_tts_mf', 'dots_tts', 'q8_0', 2965377472, ['q8_0', 'bf16'], 24, 48000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'vibevoice-1.5b': ['vibevoice', 'vibevoice', 'q8_0', 3224706114, ['q8_0', 'bf16'], 2, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    // GPU only (owner, card f2231f4c): 0.13x real time on BigBlack's CPU for a 10.6 GB download.
+    'vibevoice-7b': ['vibevoice_7b', 'vibevoice', 'q8_0', 10581659618, ['q8_0'], 2, 24000, ['gpu-vulkan', 'gpu-metal']],
+    'glm-tts': ['glm_tts', 'glm_tts', 'q8_0', 5143764640, ['q8_0'], 2, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'kitten-tts-2': ['kitten_tts2', 'kitten_tts2', 'q8_0', 3343404128, ['q8_0', 'q4_0'], 16, 24000, ['gpu-vulkan', 'cpu']],
+    'neutts-2e': ['neutts', 'neutts', 'orig', 3016181288, ['orig'], 1, 24000, ['gpu-metal', 'cpu']],
+  };
+
+  it.each(BATCH2_TTS.map((id) => [id] as const))('%s', (id) => {
+    const [family, graphFamily, defaultQuant, size, quants, nLangs, rate, tiers] = ROWS[id];
+    const m = must(ttsModel(id));
+    expect([m.family, m.graphFamily, m.sampleRate, m.pickDefaultQuant]).toEqual([family, graphFamily, rate, true]);
+    expect(m.deployments.find((d) => d.rank === 2)?.computeType).toBe(defaultQuant);
+    expect(m.sizeBytes).toBe(size);
+    expect([...new Set(m.deployments.map((d) => d.computeType))]).toEqual(quants);
+    expect(m.languages.length).toBe(nLangs);
+    expect([...new Set(m.deployments.map((d) => d.tier))]).toEqual(tiers);
+  });
+
+  it('every rung on audio.cpp-gguf or VibeVoice-7B is pinned to the commit main was at; LFM2.5 to the spec\'s pins', () => {
+    const pin: Record<string, string> = {
+      'audio-cpp/audio.cpp-gguf': '260c7cdefe0c7508190235869deae079782dd5e4',
+      'audio-cpp/VibeVoice-7B-GGUF': '4bad716c078324abfaf3cc35c4774e6a16877694',
+      'LiquidAI/LFM2.5-Audio-1.5B-GGUF': '7d525f883a077e20afb782f2ff618edcae0e39e4',
+      'LiquidAI/LFM2.5-Audio-1.5B-JP-GGUF': '64b96718b341dbd5650f9e85627cecdcbd4ac61b',
+      'mirek190/audio.cpp': '94bbade143c5f62c0c842ef5b2119f7880fa9ee4',
+    };
+    for (const id of BATCH2_TTS) {
+      for (const d of must(ttsModel(id)).deployments) {
+        const repo = d.artifact.split('/').slice(0, 2).join('/');
+        expect(d.revision, `${id} ${d.computeType}`).toBe(pin[repo]);
+      }
+    }
+  });
+
+  it('LFM2.5, Kitten TTS 2 and NeuTTS carry a licence that asks for consent; the rest none', () => {
+    const spdx: Record<string, string> = {
+      'lfm2.5-audio-1.5b': 'LicenseRef-LFM-Open-License-v1.0', 'lfm2.5-audio-1.5b-jp': 'LicenseRef-LFM-Open-License-v1.0',
+      'kitten-tts-2': 'LicenseRef-Stellon-Labs-Community-License', 'neutts-2e': 'LicenseRef-NeuTTS-Open-License-v1.0',
+    };
+    for (const id of BATCH2_TTS) {
+      const lic = licenseDict(must(ttsModel(id)));
+      if (spdx[id]) expect(must(lic), id).toMatchObject({ requiresConsent: true, nonCommercial: false, spdx: spdx[id] });
+      else expect(lic, id).toBeNull();
+    }
+  });
+
+  it('Kitten TTS 2 shows "Powered by KittenML" where users see it, as its licence asks (section 4a)', () => {
+    expect(must(ttsModel('kitten-tts-2')).name).toContain('Powered by KittenML');
+  });
+
+  it('GLM-TTS downloads its one file from the folder with spaces in the mirror repo', () => {
+    expect(must(ttsModel('glm-tts')).deployments[0].artifact).toBe('mirek190/audio.cpp/Text to audio (TTS)/GLM-TTS_Q8.gguf');
+  });
+
+  it('LFM2.5 rungs bring their mmproj, vocoder and tokenizer; MioTTS brings MioCodec from its sibling folder', () => {
+    for (const id of ['lfm2.5-audio-1.5b', 'lfm2.5-audio-1.5b-jp']) {
+      for (const d of must(ttsModel(id)).deployments) {
+        expect(d.extraFiles.map(([n]) => n.split('-')[0]), `${id} ${d.computeType}`).toEqual(['mmproj', 'vocoder', 'tokenizer']);
+      }
+    }
+    expect(must(ttsModel('miotts-1.7b')).extraFiles).toEqual([['/MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf', 299068928]]);
+  });
+
+  it('voices: who needs a clip, who has named voices, who takes a transcript', () => {
+    const cap = (id: string) => voiceCapability(must(ttsModel(id)));
+    for (const id of ['chatterbox', 'miotts-1.7b', 'dots-tts-soar', 'dots-tts-mf']) expect(cap(id), id).toMatchObject({ custom: 'clip', required: true });
+    expect(cap('glm-tts')).toMatchObject({ custom: 'clip', required: true, transcriptRequired: true });
+    expect(cap('kitten-tts-2')).toMatchObject({ builtin: 'named', custom: 'clip', required: false, transcriptRequired: true });
+    expect(cap('neutts-2e')).toMatchObject({ builtin: 'named', custom: 'none', required: false });
+    for (const id of ['kokoro-82m', 'magpie-tts-357m', 'lfm2.5-audio-1.5b']) expect(cap(id), id).toMatchObject({ builtin: 'named', custom: 'none', required: false });
+    expect(cap('lfm2.5-audio-1.5b-jp')).toMatchObject({ builtin: 'none', custom: 'none', required: false });
+    expect(cap('plapre-3')).toMatchObject({ builtin: 'named', custom: 'clip', required: false });
+    expect(cap('voxmel-tts-0.6b')).toMatchObject({ builtin: 'none', custom: 'clip', required: false, transcriptRequired: true });
+    for (const id of ['vibevoice-1.5b', 'vibevoice-7b']) expect(cap(id), id).toMatchObject({ builtin: 'none', custom: 'clip', required: false });
+  });
+
+  it('Kokoro lists no Japanese: it needs MeCab and UniDic, which no package carries', () => {
+    expect(must(ttsModel('kokoro-82m')).languages).toEqual(['en', 'es', 'fr', 'hi', 'it', 'pt', 'zh']);
+  });
+});
+
+describe('TTS cards', () => {
+  it('are the fourteen shipped before batch 1, then the generated cards of every compiled family', () => {
+    const ids = ttsModels().map((m) => m.id);
+    const generated = TTS_GENERATED_ROWS.map((r) => r.id);
+    expect(ids).toEqual([...TTS_CARD_IDS.filter((id) => ids.includes(id)), ...generated]);
+    expect(new Set(ids.slice(0, 14))).toEqual(new Set(TTS_CARD_IDS));
+    for (const id of generated) expect(POST_PORT_TTS as readonly string[], id).toContain(id);
+  });
+
+  it('have deployments, languages and a family, on native_tts and the three tiers', () => {
+    for (const m of ttsModels()) {
+      expect(m.deployments.length, m.id).toBeGreaterThan(0);
+      expect(m.languages.length, m.id).toBeGreaterThan(0);
+      expect(m.family, m.id).toBeTruthy();
+      for (const d of m.deployments) {
+        expect(d.backend).toBe('native_tts');
+        expect(EVERY_TIER.has(d.tier)).toBe(true);
+      }
+    }
+  });
+
+  it("artifacts are GGUF files: the 14 from audio.cpp's mirror, a generated card's from its spec's repo", () => {
+    const repoOf = new Map(TTS_GENERATED_ROWS.map((r) => [r.id, r.repo]));
+    for (const m of ttsModels()) {
+      for (const d of m.deployments) {
+        expect(d.artifact.startsWith(`${repoOf.get(m.id) ?? 'audio-cpp/audio.cpp-gguf'}/`), d.artifact).toBe(true);
+        expect(d.artifact.endsWith('.gguf'), d.artifact).toBe(true);
+      }
+    }
+  });
+
+  it('have a CPU floor and unique ids', () => {
+    const ids = ttsModels().map((m) => m.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    // GPU-only by the owner's decision (card f2231f4c: slower than 5x real time on a CPU, spec §10.4): greyed out on a
+    // machine without a GPU tier (hardwareGated), like the 24B Voxtral recognition card.
+    const GPU_ONLY = new Set(['vibevoice-7b']);
+    for (const m of ttsModels()) expect(m.deployments.some((d) => d.tier === 'cpu'), m.id).toBe(!GPU_ONLY.has(m.id));
+  });
+
+  it('every quant carries every tier; the default is rank 2.0, any other 1.0', () => {
+    for (const m of ttsModels()) {
+      const byCt = new Map<string, Set<string>>();
+      for (const d of m.deployments) byCt.set(d.computeType, (byCt.get(d.computeType) ?? new Set()).add(d.tier));
+      // Every rung of a card runs where its family has earned a tier (R19): the three for the 14 shipped before batch 1.
+      const earned = new Set(TTS_TIER_OVERRIDES[m.family] ?? ['cpu']);
+      for (const [ct, tiers] of byCt) expect(tiers, `${m.id} ${ct}`).toEqual(TTS_CARD_IDS.includes(m.id) ? EVERY_TIER : earned);
+      const ranks = Object.values(ctRank(m));
+      expect(Math.max(...ranks), m.id).toBe(2.0);
+      expect(ranks.every((r) => r === 1.0 || r === 2.0), m.id).toBe(true);
+    }
+  });
+
+  it('pocket TTS has gpu-vulkan (R29)', () => {
+    for (const mid of ['pocket-tts-en', 'pocket-tts-de', 'pocket-tts-es', 'pocket-tts-it', 'pocket-tts-pt']) {
+      const m = must(ttsModel(mid));
+      expect(m.family).toBe('pocket_tts');
+      expect(tiersOf(m), mid).toEqual(EVERY_TIER);
+    }
+  });
+
+  it('a family with no override is CPU only', () => {
+    expect(TTS_TIER_OVERRIDES.some_future_unvalidated_family ?? TTS_TIERS).toEqual(['cpu']);
+    expect('some_future_unvalidated_family' in TTS_TIER_OVERRIDES).toBe(false);
+  });
+
+  it('omnivoice', () => {
+    const m = must(ttsModel('omnivoice-0.6b'));
+    expect(m.family).toBe('omnivoice');
+    expect(m.languages).toEqual(['multi']);
+    expect(m.clones).toBe(true);
+    expect(m.transcriptRequired).toBe(true);
+    expect(m.namedVoices).toBe(false);
+    expect(m.streaming).toBe(true);
+    expect(m.sampleRate).toBe(24000);
+    expect(quantsOf(m)).toEqual(new Set(['q8_0', 'bf16']));
+    const def = must(m.deployments.find((d) => d.rank === 2.0) ?? null);
+    expect(def.computeType).toBe('q8_0');
+    expect(def.artifact).toBe('audio-cpp/audio.cpp-gguf/OmniVoice-GGUF/omnivoice-q8_0.gguf');
+    expect(m.sizeBytes).toBe(1_350_288_416);
+  });
+
+  it("omnivoice's licence, and none elsewhere", () => {
+    const m = must(ttsModel('omnivoice-0.6b'));
+    const lic = must(m.license);
+    expect(lic.spdx).toBe('CC-BY-NC-4.0');
+    expect(lic.nonCommercial).toBe(true);
+    expect(lic.sourceRepo).toBe('audio-cpp/audio.cpp-gguf');
+    expect(lic.attribution).toBe('k2-fsa/OmniVoice');
+    expect(lic.requiresConsent).toBe(true);
+    expect(licenseDict(m)).toEqual({
+      spdx: 'CC-BY-NC-4.0',
+      name: 'Creative Commons Attribution-NonCommercial 4.0 International',
+      url: 'https://creativecommons.org/licenses/by-nc/4.0/',
+      nonCommercial: true,
+      requiresConsent: true,
+      sourceRepo: 'audio-cpp/audio.cpp-gguf',
+      attribution: 'k2-fsa/OmniVoice',
+    });
+    expect(must(ttsModel('moss-tts-nano')).license).toBeNull();
+    expect(licenseDict(must(ttsModel('moss-tts-nano')))).toBeNull();
+  });
+
+  it('the 2026-09-03 cards carry every tier', () => {
+    for (const mid of NEW_2026_09_03_TTS_CARD_IDS) {
+      const m = must(ttsModel(mid));
+      expect(TTS_TIER_OVERRIDES[m.family], mid).toEqual(['gpu-vulkan', 'gpu-metal', 'cpu']);
+      expect(tiersOf(m), mid).toEqual(EVERY_TIER);
+    }
+  });
+
+  it('the VoxCPM cards', () => {
+    const v1 = must(ttsModel('voxcpm1-0.5b'));
+    expect(v1.family).toBe('voxcpm1');
+    expect(v1.languages).toEqual(['zh', 'en', 'ja', 'ko']);
+    expect(v1.streaming && v1.clones).toBe(true);
+    expect(v1.transcriptRequired || v1.namedVoices).toBe(false);
+    expect(v1.sampleRate).toBe(16000);
+    expect(v1.recommended).toBe(false);
+    expect(quantsOf(v1)).toEqual(new Set(['q8_0']));
+    expect(v1.sizeBytes).toBe(847_888_032);
+    const v2 = must(ttsModel('voxcpm2'));
+    expect(v2.family).toBe('voxcpm2');
+    expect(v2.languages).toHaveLength(30);
+    expect(v2.languages.includes('ja') && v2.languages.includes('zh')).toBe(true);
+    expect(v2.languages.every((code) => !code.includes(' '))).toBe(true);
+    expect(v2.streaming && v2.clones).toBe(true);
+    expect(v2.transcriptRequired || v2.namedVoices).toBe(false);
+    expect(v2.sampleRate).toBe(48000);
+    expect(quantsOf(v2)).toEqual(new Set(['q8_0', 'bf16']));
+    expect(must(v2.deployments.find((d) => d.rank === 2.0) ?? null).computeType).toBe('q8_0');
+    expect(v2.sizeBytes).toBe(2_955_000_480);
+  });
+
+  it('irodori is Japanese only and offline', () => {
+    const m = must(ttsModel('irodori-tts-v4-small'));
+    expect(m.family).toBe('irodori_tts');
+    expect(m.languages).toEqual(['ja']);
+    expect(m.streaming).toBe(false);
+    expect(m.clones).toBe(true);
+    expect(m.transcriptRequired).toBe(false);
+    expect(m.namedVoices).toBe(false);
+    expect(m.sampleRate).toBe(48000);
+    expect(quantsOf(m)).toEqual(new Set(['q8_0', 'f16']));
+    expect(m.sizeBytes).toBe(1_368_991_360);
+  });
+
+  it('IndexTTS 2.5 and its licence', () => {
+    const m = must(ttsModel('index-tts2.5'));
+    expect(m.family).toBe('index_tts2');
+    expect(m.languages).toEqual(['zh', 'en', 'ja', 'es', 'ar']);
+    expect(m.streaming).toBe(false);
+    expect(m.clones).toBe(true);
+    expect(m.transcriptRequired).toBe(false);
+    expect(m.namedVoices).toBe(false);
+    expect(m.sampleRate).toBe(22050);
+    expect(m.sizeBytes).toBe(3_502_955_328);
+    const lic = must(m.license);
+    expect(lic.spdx).toBe('LicenseRef-bilibili-Model-Use-License');
+    expect(lic.nonCommercial).toBe(false);
+    expect(lic.requiresConsent).toBe(true);
+    expect(must(licenseDict(m)).requiresConsent).toBe(true);
+    expect(must(licenseDict(m)).nonCommercial).toBe(false);
+  });
+
+  it('IndexTTS 2.5 is the only 2026-09-03 card with a licence', () => {
+    for (const mid of ['voxcpm1-0.5b', 'voxcpm2', 'irodori-tts-v4-small']) {
+      const m = must(ttsModel(mid));
+      expect(m.license, mid).toBeNull();
+      expect(licenseDict(m), mid).toBeNull();
+    }
+  });
+
+  it('MOSS-TTS-Nano is offline and clones', () => {
+    const m = must(ttsModel('moss-tts-nano'));
+    expect(m.family).toBe('moss_tts_nano');
+    expect(m.streaming).toBe(false);
+    expect(m.clones).toBe(true);
+    expect(m.namedVoices).toBe(false);
+    expect(m.recommended).toBe(true);
+    expect(m.sampleRate).toBe(48000);
+  });
+
+  it('an unknown TTS id is null', () => {
+    expect(ttsModel('does-not-exist')).toBeNull();
+  });
+
+  it('resolveTtsCard returns the catalog row for a static id', () => {
+    expect(resolveTtsCard('moss-tts-nano')).toBe(ttsModel('moss-tts-nano'));
+  });
+
+  it('resolveTtsCard answers null for an unknown id', () => {
+    expect(resolveTtsCard('csukuangfj/vits-piper-xx-yy')).toBeNull();
+    expect(resolveTtsCard('totally-unknown-xyz')).toBeNull();
+  });
+
+  it('pocket TTS cards carry their load language; only English has presets', () => {
+    const langs: Record<string, string> = { 'pocket-tts-en': 'english', 'pocket-tts-de': 'german', 'pocket-tts-es': 'spanish', 'pocket-tts-it': 'italian', 'pocket-tts-pt': 'portuguese' };
+    for (const [mid, loadLanguage] of Object.entries(langs)) {
+      const m = must(ttsModel(mid));
+      expect(m.family).toBe('pocket_tts');
+      expect(m.loadLanguage).toBe(loadLanguage);
+      expect(m.clones).toBe(true);
+      expect(m.streaming).toBe(false);
+      if (mid === 'pocket-tts-en') {
+        expect(m.namedVoices).toBe(true);
+        expect(m.extraFiles).toEqual([['embeddings/alba.safetensors', 6194424]]);
+      } else {
+        expect(m.namedVoices).toBe(false);
+        expect(m.extraFiles).toEqual([]);
+      }
+    }
+  });
+
+  it("the languages cover the renderer's set", () => {
+    const langs = new Set(ttsModels().flatMap((m) => m.languages));
+    for (const l of ['en', 'de', 'es', 'fr', 'it', 'ru', 'zh']) expect(langs.has(l), l).toBe(true);
+  });
+
+  it('voice capability map', () => {
+    const cap = (id: string) => voiceCapability(must(ttsModel(id)));
+    expect(cap('moss-tts-nano')).toEqual({ builtin: 'none', custom: 'clip', required: false });
+    expect(cap('supertonic-3')).toEqual({ builtin: 'named', custom: 'none', required: false });
+    expect(cap('pocket-tts-en')).toEqual({ builtin: 'named', custom: 'clip', required: false });
+    // Pocket cannot speak without a voice: its English card ships built-in ones, de/es/it/pt none, so they need a clip.
+    for (const mid of ['pocket-tts-de', 'pocket-tts-es', 'pocket-tts-it', 'pocket-tts-pt']) expect(cap(mid), mid).toEqual({ builtin: 'none', custom: 'clip', required: true });
+    expect(cap('omnivoice-0.6b')).toEqual({ builtin: 'none', custom: 'clip', required: true, transcriptRequired: true });
+  });
+
+  it('`required` is its own axis, not inferred from the shape', () => {
+    const cap = (id: string) => voiceCapability(must(ttsModel(id)));
+    for (const mid of ['moss-tts-nano', 'voxcpm1-0.5b', 'voxcpm2', 'irodori-tts-v4-small', 'omnivoice-0.6b', 'index-tts2.5']) {
+      const c = cap(mid);
+      expect([c.builtin, c.custom], mid).toEqual(['none', 'clip']);
+    }
+    for (const mid of ['moss-tts-nano', 'voxcpm1-0.5b', 'voxcpm2', 'irodori-tts-v4-small', 'supertonic-3', 'pocket-tts-en']) expect(cap(mid).required, mid).toBe(false);
+    for (const mid of ['qwen3-tts-0.6b', 'qwen3-tts-1.7b', 'omnivoice-0.6b', 'index-tts2.5']) expect(cap(mid).required, mid).toBe(true);
+    for (const m of ttsModels()) expect('required' in voiceCapability(m), m.id).toBe(true);
+  });
+
+  it('VOICE_REQUIRED_FAMILIES is what `required` reads', () => {
+    expect(VOICE_REQUIRED_FAMILIES).toEqual(new Set([
+      'qwen3_tts', 'omnivoice', 'index_tts2',
+      // generated checkpoints that cannot speak without a clip (ttsOverrides.ts)
+      'm5_tts_voiceclone', 'cosyvoice3', 'fireredtts3_base', 'fireredtts3_instruct',
+      'chatterbox', 'miotts', 'dots_tts_soar', 'dots_tts_mf', 'glm_tts',
+    ]));
+    // …and a family that needs a voice (pocket_tts) requires one on a card that ships no built-in voice.
+    for (const m of ttsModels()) {
+      expect(voiceCapability(m).required, m.id).toBe(VOICE_REQUIRED_FAMILIES.has(m.family) || (NEEDS_A_VOICE_FAMILIES.has(m.family) && !m.namedVoices));
+    }
+    expect(NEEDS_A_VOICE_FAMILIES).toEqual(new Set(['pocket_tts']));
+  });
+
+  it('supertonic', () => {
+    const m = must(ttsModel('supertonic-3'));
+    expect(m.sampleRate).toBe(44100);
+    expect(m.clones).toBe(false);
+    expect(m.namedVoices).toBe(true);
+    expect(m.family).toBe('supertonic');
+    expect(new Set(m.deployments.map((d) => d.backend))).toEqual(new Set(['native_tts']));
+    expect(tiersOf(m)).toEqual(EVERY_TIER);
+    expect(quantsOf(m)).toEqual(new Set(['f16']));
+  });
+
+  it('the Qwen3 rows and their capability', () => {
+    for (const mid of ['qwen3-tts-0.6b', 'qwen3-tts-1.7b']) {
+      const m = must(ttsModel(mid));
+      expect(m.clones && !m.streaming && m.sampleRate === 24000, mid).toBe(true);
+      expect(m.transcriptRequired).toBe(true);
+      expect(m.recommended).toBe(false);
+      expect(new Set(m.deployments.map((d) => d.backend))).toEqual(new Set(['native_tts']));
+      expect(voiceCapability(m)).toEqual({ builtin: 'none', custom: 'clip', required: true, transcriptRequired: true });
+    }
+    expect(must(ttsModel('moss-tts-nano')).recommended).toBe(true);
+    expect(must(ttsModel('supertonic-3')).recommended).toBe(true);
+  });
+});
+
+describe('translation cards', () => {
+  it('only TranslateGemma uses the gemma prompt family', () => {
+    expect(new Set(TRANSLATE_MODELS.filter((m) => m.promptFamily === 'gemma').map((m) => m.id))).toEqual(new Set(['translategemma-4b']));
+  });
+
+  it('the LLM rows: two quants, three tiers each, one artifact per quant', () => {
+    const m = must(translateModel('translategemma-4b'));
+    const quants = quantsOf(m);
+    expect(quants).toEqual(new Set(['q4_k_m', 'q8_0']));
+    const tiers = new Set(m.deployments.map((d) => `${d.computeType}|${d.tier}`));
+    for (const q of quants) for (const t of ['gpu-metal', 'gpu-vulkan', 'cpu']) expect(tiers.has(`${q}|${t}`)).toBe(true);
+    expect(m.deployments.some((d) => d.tier === 'gpu-cuda')).toBe(false);
+    const def = m.deployments.reduce((a, b) => (b.rank > a.rank ? b : a));
+    expect(def.computeType).toBe('q4_k_m');
+    expect(m.deployments.every((d) => d.backend === 'native_translate')).toBe(true);
+    expect(m.promptFamily).toBe('gemma');
+    for (const q of quants) expect(new Set(m.deployments.filter((d) => d.computeType === q).map((d) => d.artifact)).size).toBe(1);
+  });
+
+  it('the small Qwens default to q8_0', () => {
+    for (const mid of ['qwen2.5-0.5b', 'qwen3-0.6b']) {
+      const m = must(translateModel(mid));
+      expect(m.deployments.reduce((a, b) => (b.rank > a.rank ? b : a)).computeType, mid).toBe('q8_0');
+      expect(m.deployments.every((d) => d.backend === 'native_translate')).toBe(true);
+      expect(m.promptFamily).toBe('qwen');
+    }
+  });
+
+  it('Hunyuan: native_translate, no fp8', () => {
+    for (const mid of ['hy-mt2-1.8b', 'hy-mt2-7b', 'hy-mt15-1.8b', 'hy-mt15-7b']) {
+      const m = must(translateModel(mid));
+      expect(m.deployments.every((d) => d.backend === 'native_translate')).toBe(true);
+      expect(m.deployments.every((d) => d.computeType === 'q4_k_m' || d.computeType === 'q8_0')).toBe(true);
+      expect(m.promptFamily).toBe('hunyuan');
+    }
+  });
+
+  it("GGUF artifact naming keeps upstream's case quirks", () => {
+    const artifact = (mid: string, quant: string) => GGUF_SOURCES[`${mid}|${quant}`].join('/');
+    expect(artifact('qwen3.5-2b', 'q4_k_m')).toBe('unsloth/Qwen3.5-2B-GGUF/Qwen3.5-2B-Q4_K_M.gguf');
+    expect(artifact('hy-mt2-7b', 'q8_0')).toBe('tencent/Hy-MT2-7B-GGUF/HY-MT2-7B-Q8_0.gguf');
+    expect(artifact('hy-mt2-7b', 'q4_k_m')).toBe('tencent/Hy-MT2-7B-GGUF/Hy-MT2-7B-Q4_K_M.gguf');
+  });
+
+  it('splitArtifact', () => {
+    expect(splitArtifact('mradermacher/translategemma-4b-it-GGUF/translategemma-4b-it.Q4_K_M.gguf')).toEqual(['mradermacher/translategemma-4b-it-GGUF', 'translategemma-4b-it.Q4_K_M.gguf']);
+    expect(splitArtifact('Qwen/Qwen3-0.6B-GGUF')).toEqual(['Qwen/Qwen3-0.6B-GGUF', null]);
+    expect(splitArtifact('org/repo/onnx/model.onnx')).toEqual(['org/repo', 'onnx/model.onnx']);
+  });
+
+  it('eleven rows, all native_translate, no Opus-MT', () => {
+    const models = translateModels();
+    expect(models).toHaveLength(11);
+    expect(models.every((m) => m.deployments.every((d) => d.backend === 'native_translate'))).toBe(true);
+    expect(translateModel('opus-mt-ja-en')).toBeNull();
+  });
+
+  it("the prompt family is not the graph family", () => {
+    const fams = Object.fromEntries(translateModels().map((m) => [m.id, m.promptFamily]));
+    expect([fams['qwen3.5-4b'], fams['eurollm-1.7b'], fams['hy-mt2-7b']]).toEqual(['qwen', 'qwen', 'hunyuan']);
+    const graph = Object.fromEntries(translateModels().map((m) => [m.id, m.graphFamily]));
+    expect([graph['eurollm-1.7b'], graph['qwen3-0.6b'], graph['translategemma-4b']]).toEqual(['llama', 'qwen3', 'gemma3']);
+    expect(graph['qwen3.5-4b']).not.toBe('qwen');
+  });
+});
+
+describe('every card', () => {
+  it('exposes a numeric sizeBytes', () => {
+    for (const m of allCards()) expect(Number.isInteger(m.sizeBytes), m.id).toBe(true);
+  });
+
+  it('size regression values', () => {
+    expect(must(asrModel('sense-voice')).sizeBytes).toBe(252684608);
+    expect(must(ttsModel('moss-tts-nano')).sizeBytes).toBe(193337984);
+    expect(must(ttsModel('supertonic-3')).sizeBytes).toBe(312784196);
+    expect(must(ttsModel('pocket-tts-en')).sizeBytes).toBe(127856704 + 6194424);
+    expect(must(ttsModel('pocket-tts-de')).sizeBytes).toBe(127857184);
+  });
+
+  it('a deployment is for every platform by default', () => {
+    const d = deployment('be', 'cpu', 'int8', 'repo', 1.0);
+    expect(d.platforms).toEqual(['linux', 'windows', 'macos']);
+    expect('requiresAppleSilicon' in d).toBe(false);
+  });
+
+  it('every shipped deployment is for every platform', () => {
+    for (const m of allCards()) for (const d of m.deployments) expect(d.platforms, `${m.id} ${d.tier}`).toEqual(ALL_PLATFORMS);
+  });
+
+  it('has a graph family', () => {
+    for (const m of allCards()) expect(m.graphFamily, m.id).toBeTruthy();
+  });
+
+  it("a TTS card's graph family is its audio.cpp family", () => {
+    // A generated card's family may name one checkpoint (m5_tts_voiceclone); its graph is audio.cpp's family's.
+    const graphOf = new Map(TTS_GENERATED_ROWS.map((r) => [r.id, r.graphFamily]));
+    for (const m of ttsModels()) expect(m.graphFamily, m.id).toBe(graphOf.get(m.id) ?? m.family);
+    expect(must(ttsModel('m5-tts-voiceclone')).graphFamily).toBe('m5_tts');
+    expect(must(ttsModel('m5-tts-voiceclone')).family).toBe('m5_tts_voiceclone');
+  });
+
+  it('every TTS family has an op recording', () => {
+    for (const m of ttsModels()) expect(fs.existsSync(path.join(REPO_ROOT, 'native', 'src', 'ops', `tts-${m.graphFamily}.ops`)), m.id).toBe(true);
+  });
+
+  it.skipIf(!fs.existsSync(path.join(CACHE, 'Qwen3-0.6B-Q8_0.gguf')))('a translation card\'s graph family is its GGUF header\'s architecture', async () => {
+    expect((await readHeader(path.join(CACHE, 'Qwen3-0.6B-Q8_0.gguf'))).architecture).toBe(must(translateModel('qwen3-0.6b')).graphFamily);
+  });
+
+  it.each([
+    ['whisper-tiny-Q8_0.gguf', 'whisper-tiny'],
+    ['moonshine-streaming-tiny-Q8_0.gguf', 'moonshine-streaming-tiny'],
+    ['cohere-transcribe-03-2026-Q4_K_M.gguf', 'cohere-transcribe-03-2026'],
+    ['granite-speech-4.1-2b-nar-Q4_K_M.gguf', 'granite-speech-4.1-2b-nar'],
+    ['granite-speech-5.0-470m-turboctc-Q8_0.gguf', 'granite-speech-5.0-470m-turboctc'],
+  ])("an ASR card's graph family is its GGUF's architecture: %s", async (gguf, cardId) => {
+    const p = path.join(CACHE, gguf);
+    if (!fs.existsSync(p)) return;                       // cached model absent
+    expect((await readHeader(p)).architecture).toBe(must(asrModel(cardId)).graphFamily);
+  });
+
+  it('the rung fallback sets cover the cached GGUFs, once integer tables are filtered out', async () => {
+    if (!fs.existsSync(CACHE)) return;                   // no cached models
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (e.name.endsWith('.gguf')) files.push(p);
+      }
+    };
+    walk(CACHE);
+    let checked = 0;
+    for (const p of files) {
+      const name = path.basename(p).toLowerCase().replaceAll('-', '_');
+      const rung = ['q4_k_m', 'q5_k_m', 'q6_k', 'q8_0', 'bf16', 'f16'].find((r) => name.includes(r));
+      if (!rung) continue;
+      const weights = [...(await readHeader(p)).tensorDtypes].filter((t) => WEIGHT_CAPABLE_DTYPES.has(t));
+      expect(weights.length, p).toBeGreaterThan(0);
+      expect(weights.filter((w) => !RUNG_FALLBACK_DTYPES[rung].has(w)), p).toEqual([]);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  }, 120_000);
+
+  it('the weight-capable dtypes exclude every integer type', () => {
+    for (const t of ['i8', 'i16', 'i32', 'i64', 'f64']) expect(WEIGHT_CAPABLE_DTYPES.has(t), t).toBe(false);
+    for (const t of ['f32', 'f16', 'bf16', 'q4_K', 'q8_0', 'q6_K', 'mxfp4', 'iq4_nl', 'tq1_0']) expect(WEIGHT_CAPABLE_DTYPES.has(t), t).toBe(true);
+    const known = new Set(Object.values(GGML_TYPE_NAMES));
+    for (const t of ['i8', 'i16', 'i32', 'i64', 'f64']) known.delete(t);
+    expect(WEIGHT_CAPABLE_DTYPES).toEqual(known);
+    for (const [rung, dts] of Object.entries(RUNG_FALLBACK_DTYPES)) expect([...dts].filter((d) => !WEIGHT_CAPABLE_DTYPES.has(d)), rung).toEqual([]);
+  });
+
+  it("the widest fallback matches gen_ops_data.py's WIDEST_FALLBACK", () => {
+    const text = fs.readFileSync(path.join(REPO_ROOT, 'native', 'cmake', 'gen_ops_data.py'), 'utf8');
+    const m = /WIDEST_FALLBACK\s*=\s*(\d+)/.exec(text);
+    expect(m).not.toBeNull();
+    expect(Number(m![1])).toBe(RUNG_FALLBACK_DTYPES.q4_k_m.size);
+  });
+
+  it('tcRow refuses a quant key outside the ladder', () => {
+    const row = tcRow('x', 'X', ['en'], 'handy-computer/x-gguf', 'x', 99, { Q8_0: 10, Q4_K_M: 5 }, { default: 'Q8_0' });
+    expect(row.sizeBytes).toBe(10);
+    expect(quantsOf(row)).toEqual(new Set(['q8_0', 'q4_k_m']));
+    expect(() => tcRow('x', 'X', ['en'], 'handy-computer/x-gguf', 'x', 99, { BF16: 10, Q8_0: 10 }, { default: 'Q8_0' })).toThrow(/BF16/);
+    expect(() => tcRow('x', 'X', ['en'], 'handy-computer/x-gguf', 'x', 99, { q8_0: 10 }, { default: 'q8_0' })).toThrow(/q8_0/);
+    expect(() => tcRow('x', 'X', ['en'], 'handy-computer/x-gguf', 'x', 99, { Q8_0: 10 }, { default: 'Q4_K_M' })).toThrow(/include default 'Q4_K_M'; unknown=\[\]/);
+  });
+
+  it('every shipped rung has a fallback dtype set', () => {
+    const rungs = new Set(allCards().flatMap((m) => m.deployments.map((d) => d.computeType)));
+    expect([...rungs].filter((r) => !(r in RUNG_FALLBACK_DTYPES)).sort()).toEqual([]);
+  });
+
+  it('the divergent arch names are pinned to Arch::name', () => {
+    const expected: Record<string, string> = {
+      'cohere-transcribe-03-2026': 'cohere_asr',
+      'granite-speech-4.1-2b': 'granite_speech',
+      'granite-speech-4.1-2b-plus': 'granite_speech',
+      'granite-4.0-1b-speech': 'granite_speech',
+      'granite-speech-4.1-2b-nar': 'granite_speech_nar',
+    };
+    expect(Object.fromEntries(Object.keys(expected).map((mid) => [mid, must(asrModel(mid)).graphFamily]))).toEqual(expected);
+    expect(asrModels().filter((m) => ['cohere', 'granite', 'granite_nar'].includes(m.graphFamily)).map((m) => m.id)).toEqual([]);
+  });
+});

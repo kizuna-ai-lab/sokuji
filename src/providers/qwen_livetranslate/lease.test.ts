@@ -112,6 +112,20 @@ describe('Qwen lease: the session-key request', () => {
     expect(JSON.parse(a.last().init.body as string)).toEqual({ legs: ['speaker'], speech: { speaker: false, participant: false }, region: 'sg', screenContext: false });
   });
 
+  it("asks for no voice when another provider's voice reads Qwen's translation, whatever textOnly and participant speech say", async () => {
+    const net = stubFetch();
+    const controller = new AbortController();
+    const ctx: LeaseContext = { signal: controller.signal, clock: createVirtualClock(0), end: vi.fn(), frame: vi.fn(), waiting: vi.fn() };
+    const lease = createQwenLease({ fetch: net.fetch as unknown as typeof fetch, apiUrl: () => API });
+    const shape = shapeFor(['speaker', 'participant'], { participantSpeech: true });
+    // The plan's speech stage is Edge's: Qwen's unit runs text alone.
+    const plan = { ...shape.plan, byStage: { ...shape.plan.byStage, speech: { ...shape.plan.byStage.speech, provider: { ...shape.plan.byStage.speech.provider, id: 'edge' } } } };
+    lease({ ...shape, plan }, QWEN_DEFAULTS, ctx).catch(() => {});
+    await flush();
+    expect(JSON.parse(net.last().init.body as string)).toEqual({ legs: ['speaker', 'participant'], speech: { speaker: false, participant: false }, region: 'sg', screenContext: false });
+    controller.abort();
+  });
+
   it('asks for Both with the participant spoken to me', async () => {
     const a = acquiring(['speaker', 'participant'], { participantSpeech: true });
     await flush();
@@ -1162,6 +1176,22 @@ describe('Qwen lease: refusals for organization payers', () => {
     return rejection(pending) as Promise<AdapterStartError>;
   };
   beforeEach(() => localStorage.clear());
+
+  it("names the organization when an organization-paid grant runs out, so only its owner is offered Top up", async () => {
+    const net = stubFetch();
+    const clock = createVirtualClock(0);
+    const ctx: LeaseContext = { signal: new AbortController().signal, clock, end: vi.fn(), frame: vi.fn(), waiting: vi.fn() };
+    const lease = createQwenLease({ fetch: net.fetch as unknown as typeof fetch, apiUrl: () => API });
+    const pending = lease({ ...shapeFor(['speaker']), account, payer: 'organization' }, QWEN_DEFAULTS, ctx);
+    await flush();
+    net.last().respond(200, grant({ maxSessionDurationSeconds: 985 }));
+    await pending;
+    clock.advance(985_000);
+    expect(ctx.end).toHaveBeenCalledWith(
+      { code: 'budget_exhausted', message: expect.any(String), params: { payer: 'organization', organization: 'Acme', role: 'member' } },
+      { expected: false },
+    );
+  });
 
   it('words a 402 whose reason is org_balance_held', async () => {
     const e = await refused(402, { error: 'Insufficient balance', reason: 'org_balance_held', availableMicroUsd: 3 }, { payer: 'organization' });

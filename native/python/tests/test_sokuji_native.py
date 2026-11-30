@@ -1,6 +1,5 @@
-"""Runs against a built tree: set SOKUJI_NATIVE_DIR to the install/stage dir from Task 6
-(or install the wheel). Without either, the load tests skip and only the pure-Python
-contract logic is exercised."""
+"""Runs against a built tree: set SOKUJI_NATIVE_DIR to a stage dir (native/ci/build.sh does).
+Without it, the load tests skip and only the pure-Python contract logic is exercised."""
 import json
 import os
 import pathlib
@@ -62,10 +61,10 @@ def test_version_and_engines():
     # native/CMakeLists.txt and tests/test_common.cpp's own assert.
     assert re.fullmatch(r"\d+\.\d+\.\d+", sokuji_native.version())
     ev = sokuji_native.engine_versions()
-    assert ev["ggml"] == "0.25.3"
-    assert ev["transcribe"] == "0.2.4"
-    assert ev["audiocpp"] == "0.8.2"
-    assert ev["llama"] == "0.5.0"       # normalised: the upstream tag is v0.5.0
+    assert ev["ggml"] == "1.1.1"
+    assert ev["transcribe"] == "0.5.1"
+    assert ev["audiocpp"] == "0.9.6"
+    assert ev["llama"] == "1.1.0"       # normalised: the upstream tag is v1.1.0
 
 
 @needs_tree
@@ -505,6 +504,109 @@ NEW_CPU_TTS_FAMILIES = [
     ("irodori_tts", "SK_TEST_TTS_IRODORI_DIR", TTS_IRODORI_DIR, "こんにちは、世界。", "ja", 48000, False),
     ("index_tts2", "SK_TEST_TTS_INDEX_DIR", TTS_INDEX_DIR, "Hello from IndexTTS.", "en", 22050, True),
 ]
+
+
+# Batch 1 of the audio.cpp speech families (spec docs/superpowers/specs/2026-11-28-audiocpp-tts-families-design.md;
+# facts per family in work/native-ggml1/batch1-facts.md). One row per family string sk_tts_load takes:
+# (family, env var, text, language, rate, clones, transcript required, built-in voices, voice to set).
+# voice: None = bare synth; "preset" = the first built-in voice; "clip" = a real-speech clip with its transcript.
+# lfm3_audio.json ui.builtin_voices with its default (american_english_female) first, as sk_tts_request.cpp lists them.
+LFM3_VOICES = ["american_english_female"] + [v for v in (f"{slug}_{sex}" for slug in (
+    "arabic", "danish", "german", "greek", "british_english", "american_english", "finnish", "french", "hebrew", "italian",
+    "japanese", "korean", "dutch", "polish", "portuguese", "spanish", "swedish", "turkish", "chinese")
+    for sex in ("female", "male")) if v != "american_english_female"]
+
+BATCH1_TTS = [
+    ("ming3_tts", "SK_TEST_TTS_MING3_DIR", "Hello from Ming.", "en", 44100, True, False,
+     ["US_Emma", "US_James", "UK_George", "UK_Charlotte"], None),
+    ("m5_tts_voiceclone", "SK_TEST_TTS_M5_CLONE_DIR", "Hello from M5.", "en", 24000, True, True, [], "clip"),
+    ("m5_tts_customvoice", "SK_TEST_TTS_M5_CUSTOM_DIR", "Hello from M5.", "en", 24000, False, False, ["1"], "preset"),
+    ("cosyvoice3", "SK_TEST_TTS_COSYVOICE3_DIR", "Hello from CosyVoice.", "en", 24000, True, False, [], "clip"),
+    ("fireredtts3_base", "SK_TEST_TTS_FIRERED_BASE_DIR", "Hello from FireRed.", "en", 24000, True, False, [], "clip"),
+    ("fireredtts3_instruct", "SK_TEST_TTS_FIRERED_INSTRUCT_DIR", "Hello from FireRed.", "en", 24000, True, False, [], "clip"),
+    # The backbone GGUF itself: its two companions are found next to it.
+    ("zonos3", "SK_TEST_TTS_ZONOS3_GGUF", "Hello from Zonos.", "en", 44100, True, False, [], None),
+    # A clip with its transcript, as the app sends: zonos3 refuses a transcript, so the planner must drop it.
+    ("zonos3", "SK_TEST_TTS_ZONOS3_GGUF", "Hello from Zonos.", "en", 44100, True, False, [], "clip"),
+    # Audio8: bare synthesis, and a clip, which needs its transcript (both checkpoints share the family).
+    ("audio8_tts", "SK_TEST_TTS_AUDIO8_REALISTIC_DIR", "Hello from Audio8.", "en", 44100, True, True, [], None),
+    ("audio8_tts", "SK_TEST_TTS_AUDIO8_REALISTIC_DIR", "Hello from Audio8.", "en", 44100, True, True, [], "clip"),
+    ("audio8_tts", "SK_TEST_TTS_AUDIO8_PREVIEW_DIR", "Hello from Audio8.", "en", 44100, True, True, [], None),
+    # LFM3-Audio: the backbone GGUF itself (its mmproj sits next to it); 38 built-in voices, no cloning.
+    ("lfm3_audio", "SK_TEST_TTS_LFM3_GGUF", "Hello from LFM.", "en", 24000, False, False, LFM3_VOICES, "preset"),
+]
+
+
+# Batch 2 (work/native-ggml1/batch2-facts.md), same columns. kokoro_tts.json ui.builtin_voices, af_heart first.
+KOKORO_VOICES = ["af_heart"] + [v for v in (
+    "af_alloy af_aoede af_bella af_heart af_jessica af_kore af_nicole af_nova af_river af_sarah af_sky am_adam am_echo "
+    "am_eric am_fenrir am_liam am_michael am_onyx am_puck am_santa bf_alice bf_emma bf_isabella bf_lily bm_daniel "
+    "bm_fable bm_george bm_lewis ef_dora em_alex em_santa ff_siwis hf_alpha hf_beta hm_omega hm_psi if_sara im_nicola "
+    "jf_alpha jf_gongitsune jf_nezumi jf_tebukuro jm_kumo pf_dora pm_alex pm_santa zf_xiaobei zf_xiaoni zf_xiaoxiao "
+    "zf_xiaoyi zm_yunjian zm_yunxi zm_yunxia zm_yunyang").split() if v != "af_heart"]
+
+# kitten_tts2.json's voice_id enum, Bruno (its default) first.
+KITTEN_VOICES = ["Bruno", "Bella", "Jasper", "Luna", "Rosie", "Hugo", "Kiki", "Leo", "Matthew", "Elliot", "Willow", "Dolores", "Victor", "Dante", "Alfred", "Saoirse", "Claire", "Raven", "Marcus", "Herbert", "Diana", "Laurence", "Maeve", "Walter", "Edith", "Miles", "Grace", "Reginald", "Iris", "Frank", "Serena", "Julian", "Eleanor", "Otis", "Vincent", "Martha", "Sable", "Victoria", "PreparedBruno", "Arabic", "Chinese", "French", "German", "Hindi", "Italian", "Portuguese", "Russian", "Spanish", "AirportAnnouncer", "ArabicChildSchool", "ArabicFalconer", "ArabicMother", "ArabicNews", "AudiobookNarratorFemale", "BoredTeenager", "CalmHostageNegotiator", "ChineseKidSpringFestival", "ChineseLivestreamSeller", "ChineseNewsCctv", "ChineseXianxiaMaster", "DutchBaker", "DutchGrandpaStory", "DutchWeatherPresenter", "FairytaleNarratorWhimsical", "FrenchDocumentary", "FrenchGrandmereRecette", "FrenchTeacher", "FrenchWaiter", "GermanKidBirthday", "GermanKneipe", "GermanProfessor", "GermanTrainAnnouncement", "GrandmaBedtimeStory", "GriefEulogy", "HindiBollywoodDrama", "HindiCollegeFriends", "HindiDadiKahani", "HindiYogaTeacher", "IndonesianNewsAnchor", "IndonesianTourGuide", "ItalianChildSchool", "ItalianFashionDesigner", "ItalianFootballFan", "ItalianGondolier", "ItalianNonnaKitchen", "ItalianOperaTenor", "JapaneseAnimeHeroine", "JapaneseGrandma", "JapaneseSalarymanApology", "JapaneseTrainConductor", "KoreanGrandpaAdvice", "KoreanKdramaConfession", "KoreanNewsAnchor", "LittleGirlExplaining", "NervousFirstDate", "NewsAnchorFemale", "PilotCabinAnnouncement", "PolishBabciaPierogi", "PolishMountainGuide", "PolishNewsAnchor", "PolishPoetryStudent", "PortugueseBeach", "PortugueseBusiness", "PortugueseFado", "PortugueseGrandpaFarm", "PortugueseKidFutebol", "PortugueseNewsAnchor", "RussianBabushka", "RussianFairyTale", "RussianHockeyCheer", "RussianLiteratureTeacher", "RussianSpaceControl", "RussianTaxiDriver", "SarcasticCoworker", "SchoolboyPresentation", "SpanishAbuela", "SpanishBreakupSad", "SpanishChildCuento", "SpanishNews", "SpanishTango", "TurkishFisherman", "TurkishGrandmaCooking", "TurkishNewsAnchor", "WeatherPresenterCheerful"]
+
+BATCH2_TTS = [
+    ("chatterbox", "SK_TEST_TTS_CHATTERBOX_DIR", "Hello from Chatterbox.", "en", 24000, True, False, [], "clip"),
+    ("magpie_tts", "SK_TEST_TTS_MAGPIE_DIR", "Hello from Magpie.", "en", 22050, False, False,
+     ["Aria", "Jason", "John", "Leo", "Sofia"], "preset"),
+    # Kokoro phonemizes through the eSpeak-ng data beside the library: the voice follows the language (af_heart).
+    ("kokoro_tts", "SK_TEST_TTS_KOKORO_DIR", "Hello from Kokoro.", "en", 24000, False, False, KOKORO_VOICES, None),
+    # The MioTTS GGUF itself: its MioCodec sits next to it.
+    ("miotts", "SK_TEST_TTS_MIOTTS_GGUF", "Hello from Mio.", "en", 44100, True, False, [], "clip"),
+    ("dots_tts_soar", "SK_TEST_TTS_DOTS_SOAR_DIR", "Hello from dots.", "en", 48000, True, False, [], "clip"),
+    ("dots_tts_mf", "SK_TEST_TTS_DOTS_MF_DIR", "Hello from dots.", "en", 48000, True, False, [], "clip"),
+    ("vibevoice", "SK_TEST_TTS_VIBEVOICE_DIR", "Hello from VibeVoice.", "en", 24000, True, False, [], "clip"),
+    ("voxmel_tts", "SK_TEST_TTS_VOXMEL_DIR", "Hello from VoxMel.", "en", 24000, True, True, [], None),
+    ("voxmel_tts", "SK_TEST_TTS_VOXMEL_DIR", "Hello from VoxMel.", "en", 24000, True, True, [], "clip"),
+    ("plapre", "SK_TEST_TTS_PLAPRE_DIR", "Hej fra Plapre.", "da", 24000, True, False, ["tor", "ida", "liv", "ask", "kaj"], "preset"),
+    # LFM2.5-Audio: the backbone GGUF itself (mmproj, vocoder and tokenizer sit next to it).
+    ("lfm2_audio_en", "SK_TEST_TTS_LFM2_GGUF", "Hello from LFM.", "en", 24000, False, False,
+     ["us_male", "us_female", "uk_male", "uk_female"], "preset"),
+    ("lfm2_audio_ja", "SK_TEST_TTS_LFM2_JP_GGUF", "こんにちは、元気ですか。", "ja", 24000, False, False, [], None),
+    # Kept by the owner (card 71b1aa15). GLM-TTS needs a clip and its transcript; Kitten's voice follows the language.
+    ("glm_tts", "SK_TEST_TTS_GLM_DIR", "Hello from GLM.", "en", 24000, True, True, [], "clip"),
+    ("kitten_tts2", "SK_TEST_TTS_KITTEN_DIR", "Hello from Kitten.", "en", 24000, True, True, KITTEN_VOICES, None),
+    ("neutts", "SK_TEST_TTS_NEUTTS_DIR", "Hello from NeuTTS.", "en", 24000, False, False,
+     ["emily", "dave", "greta", "jo", "juliette", "mateo", "paul", "sophie", "steven"], "preset"),
+]
+
+
+@pytest.mark.parametrize(
+    "family,env_name,text,language,rate,clones,transcript,presets,voice",
+    BATCH1_TTS + BATCH2_TTS,
+    ids=[f"{row[1].removeprefix('SK_TEST_TTS_').removesuffix('_DIR').removesuffix('_GGUF').lower()}-{row[8] or 'bare'}"
+         for row in BATCH1_TTS + BATCH2_TTS],
+)
+def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate, clones, transcript, presets, voice):
+    model_dir = os.environ.get(env_name)
+    if not HAVE_TREE:
+        pytest.skip("needs a built tree")
+    if not model_dir:
+        pytest.skip(f"needs {env_name}")
+    if voice == "clip" and not TTS_SUPERTONIC_DIR:
+        pytest.skip(f"{family} needs SK_TEST_TTS_SUPERTONIC_DIR for a reference clip")
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    clip = _cpu_reference_clip() if voice == "clip" else None
+    t = sokuji_native.tts_load(model_dir, family, cpu)
+    try:
+        caps = t.capabilities
+        assert (caps.clones, caps.transcript_required, caps.sample_rate) == (clones, transcript, rate)
+        assert t.presets() == presets
+        if voice == "preset":
+            t.set_preset(presets[0])
+        elif clip is not None:
+            t.set_voice(clip[0], clip[1], ref_text=clip[2])
+        samples, out_rate = t.synth(text, language=language)
+    finally:
+        t.unload()
+    assert out_rate == rate
+    seconds = samples.shape[0] / out_rate
+    assert 0.3 < seconds < 15.0
+    assert float(np.max(np.abs(samples))) > 0.05
 
 
 def _cpu_reference_clip():

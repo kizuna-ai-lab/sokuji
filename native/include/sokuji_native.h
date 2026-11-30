@@ -154,6 +154,10 @@ typedef struct sk_op_coverage {
  * (f32/f16/bf16) nor a quantized type is skipped the same way: a WEIGHT node is the src0 of a
  * MUL_MAT/MUL_MAT_ID/GET_ROWS, and the integer types a GGUF header lists (i32/i64) are index
  * tables, never rung weights — so a caller may pass a raw header dtype set straight through.
+ * A name suffixed ":vector" ("bf16:vector") is a dtype the file holds only in single-row
+ * tensors (norms, biases): it is asked only for a WEIGHT node whose recorded src0 has a single
+ * row, never for a matrix (a plain name for the same dtype wins). Any other suffix is an unknown
+ * dtype name.
  * A node the recording tagged `host=1` ran on a host backend — audio.cpp builds a different
  * graph there and never sends those nodes to a device — so it is asked only when `index` names
  * a CPU device, and skipped otherwise. Unknown (stage, family) →
@@ -181,7 +185,7 @@ SK_API int32_t     sk_threads(void);   /* resolved n_threads after sk_init (see 
 SK_API int32_t     sk_devices(sk_device *out, int32_t capacity);        /* returns count written; 0 before sk_init */
 SK_API sk_status   sk_device_free_mem(int32_t index, uint64_t *bytes);  /* SK_ERR_NOT_INITIALISED before sk_init */
 SK_API int32_t     sk_abi_version(void);
-SK_API const char *sk_version(void);                                    /* "1.2.0" */
+SK_API const char *sk_version(void);                                    /* "1.4.1" */
 SK_API const char *sk_engine_versions(void);                            /* "ggml=0.25.3;transcribe=0.2.4;llama=0.5.0;audiocpp=0.8.2;lane=..." */
 SK_API const char *sk_last_error(void);                                 /* thread-local, "" when none */
 SK_API void        sk_free(void *p);
@@ -283,8 +287,9 @@ SK_API void      sk_translate_unload(sk_translate *);
  * arguments and touch caller-owned state. */
 typedef struct sk_tts sk_tts;
 typedef struct sk_tts_options {
-    const char *family;    /* required: moss_tts_nano | qwen3_tts | omnivoice | pocket_tts |
-                            * supertonic | voxcpm1 | voxcpm2 | irodori_tts | index_tts2 */
+    const char *family;    /* required: an audio.cpp speech family, or one checkpoint of it where they behave
+                            * differently (m5_tts_voiceclone, dots_tts_mf, lfm2_audio_ja, ...); the full list
+                            * is sk_tts_request.cpp's kFamilies, and an unknown name's error lists it */
     const char *language;  /* pocket_tts load-time language package ("english", ...); ignored elsewhere; NULL ok */
 } sk_tts_options;
 typedef struct sk_tts_caps {

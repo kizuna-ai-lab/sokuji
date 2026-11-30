@@ -61,3 +61,20 @@
   font-size: vars.$font-caption;
   color: vars.$text-muted;
 }
+
+// "Only models that can clone a voice": a plain checkbox line under the speech list's device control, the same caption
+// size, so the two read as the list's settings.
+.model-group__clone-only {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: vars.$font-caption;
+  color: vars.$text-secondary;
+  cursor: pointer;
+
+  input {
+    margin: 0;
+    cursor: pointer;
+  }
+}

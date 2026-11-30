@@ -7,6 +7,7 @@
 #include "ggml.h"
 #include <cstdio>
 #include <cstring>
+#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -24,10 +25,10 @@ int main(int argc, char **argv) {
     int requested_threads = argc > 2 ? std::atoi(argv[2]) : 3;
 
     assert(sk_abi_version() == SK_ABI_VERSION);
-    assert(std::string(sk_version()) == "1.2.0");
-    assert(std::strstr(sk_engine_versions(), "ggml=0.25.3") != nullptr);
-    assert(std::strstr(sk_engine_versions(), "transcribe=0.2.4") != nullptr);
-    assert(std::strstr(sk_engine_versions(), "llama=0.5.0;") != nullptr);   // normalised: no "v", no suffix
+    assert(std::string(sk_version()) == "1.4.1");
+    assert(std::strstr(sk_engine_versions(), "ggml=1.1.1") != nullptr);
+    assert(std::strstr(sk_engine_versions(), "transcribe=0.5.1") != nullptr);
+    assert(std::strstr(sk_engine_versions(), "llama=1.1.0;") != nullptr);   // normalised: no "v", no suffix
     assert(std::string(sk_last_error()).empty());
 
     sk_device before[8];
@@ -133,6 +134,7 @@ int main(int argc, char **argv) {
         int cpu_index = -1;
         for (int i = 0; i < n; ++i) if (devs[i].kind == SK_DEVICE_CPU) cpu_index = i;
         int n_tts = 0;
+        std::set<std::string> tts_recorded;
         static sk_op_coverage c = {};
         for (int b = 0; b < sk_ops_blob_count(); ++b) {
             const char *stage = nullptr, *family = nullptr, *text = nullptr;
@@ -149,8 +151,23 @@ int main(int argc, char **argv) {
             c = {};
             assert(sk_device_supports_ops(cpu_index, stage, family, ptrs.data(), (int32_t)ptrs.size(), &c) == SK_OK);
             assert(c.n_ops > 0 && c.n_ops <= SK_OP_COVERAGE_MAX);
-            for (int i = 0; i < c.n_ops; ++i) if (!c.ops[i].supported) std::fprintf(stderr, "%s/%s unsupported on cpu: %s\n", stage, family, c.ops[i].name);
-            assert(c.all_supported == 1);
+            /* A tts recording is the DEVICE graph (F2), and audio.cpp builds some nodes for one
+             * backend only. The CPU is never asked these by the app (accel asks GPU tiers only), so
+             * the CPU sweep tolerates exactly these spellings, each with the line that makes it:
+             *   cosyvoice3: lm_head_input_type = F16 on Vulkan only (audiocpp 0.9.6
+             *   src/models/cosyvoice3/ar.cpp:71); a CPU backend keeps the head's input f32.
+             *   neutts: the same, on Vulkan and Metal (src/models/neutts/backbone.cpp:153-154). */
+            static const std::set<std::string> device_only = {
+                "tts/cosyvoice3 MUL_MAT[q8_0,f16,-,-,-]->f32",
+                "tts/neutts MUL_MAT[bf16,f16,-,-,-]->f32",
+            };
+            int refused = 0;
+            for (int i = 0; i < c.n_ops; ++i) {
+                if (c.ops[i].supported || device_only.count(std::string(stage) + "/" + family + " " + c.ops[i].name)) continue;
+                std::fprintf(stderr, "%s/%s unsupported on cpu: %s\n", stage, family, c.ops[i].name);
+                ++refused;
+            }
+            assert(refused == 0);
             // Fix round 2 (C1), device-independent so every lane guards it: a WEIGHT node is the
             // src0 of a MUL_MAT/MUL_MAT_ID/GET_ROWS and can only hold a float or a quantized
             // type, so the integer index-table dtypes a header also lists must be skipped before
@@ -160,17 +177,23 @@ int main(int argc, char **argv) {
             // the same defect refuses the whole family, see the GPU sweep below.)
             {
                 std::vector<const char *> no_int;
-                for (auto &s : dts)
-                    if (s != "i8" && s != "i16" && s != "i32" && s != "i64" && s != "f64") no_int.push_back(s.c_str());
+                for (auto &s : dts) {
+                    const std::string base = s.substr(0, s.find(':'));   // "i64:vector" is still i64
+                    if (base != "i8" && base != "i16" && base != "i32" && base != "i64" && base != "f64") no_int.push_back(s.c_str());
+                }
                 assert(!no_int.empty());
                 static sk_op_coverage cf = {};
                 cf = {};
                 assert(sk_device_supports_ops(cpu_index, stage, family, no_int.data(), (int32_t)no_int.size(), &cf) == SK_OK);
                 assert(cf.n_ops == c.n_ops && cf.all_supported == c.all_supported);
             }
-            if (std::string(stage) == "tts") ++n_tts;
+            if (std::string(stage) == "tts") { ++n_tts; tts_recorded.insert(family); }
         }
-        assert(n_tts == 9);
+        // Every speech family this build compiles ships exactly one recording, and none else.
+        std::set<std::string> compiled; { std::istringstream ms(SK_TEST_AUDIOCPP_MODELS); for (std::string f; std::getline(ms, f, ',');) compiled.insert(f); }
+        for (const auto &f : compiled) if (!tts_recorded.count(f)) std::fprintf(stderr, "tts/%s is compiled but ships no recording\n", f.c_str());
+        for (const auto &f : tts_recorded) if (!compiled.count(f)) std::fprintf(stderr, "tts/%s ships a recording but is not compiled\n", f.c_str());
+        assert(tts_recorded == compiled && n_tts == static_cast<int>(compiled.size()));
 
         // Fix round 1: a WEIGHT dtype whose block size does not divide the recorded ne0_src0
         // must be skipped, not asked (no GGUF can hold that tensor in it) — compute the
@@ -223,6 +246,46 @@ int main(int argc, char **argv) {
             assert(sk_device_supports_ops(cpu_index, "tts", "index_tts2", nodup, 2, &cn) == SK_OK);
             assert(cd.n_ops == cn.n_ops);
         }
+
+        /* A dtype only single-row tensors hold ("bf16:vector": a file's bf16 norms and biases) is
+         * no possibility for a WEIGHT with more than one row — cosyvoice3's [896, 6761] head is
+         * q8_0, yet asking bf16 x f16 for it refused the family on Vulkan. A single-row WEIGHT
+         * (a stop head, [1024, 1]) may still be one. Expected n_ops from pocket_tts's own text,
+         * which has both: rows > 1 when max0's second-to-fourth dims are not all 1. */
+        {
+            const char *stage = nullptr, *family = nullptr, *text = nullptr;
+            for (int b = 0; b < sk_ops_blob_count(); ++b) {
+                sk_ops_blob_at(b, &stage, &family, &text);
+                if (std::string(stage) == "tts" && std::string(family) == "pocket_tts") break;
+            }
+            assert(std::string(family) == "pocket_tts");
+            int expected = 0, untagged = 0, single_row = 0;
+            std::istringstream lines{std::string(text)};
+            for (std::string line; std::getline(lines, line);) {
+                if (line.rfind("op=", 0) != 0) continue;
+                if (line.find("src=[WEIGHT") == std::string::npos) { ++expected; ++untagged; continue; }
+                long long ne0 = std::atoll(line.c_str() + line.find("ne0=[") + 5), m0 = 0, m1 = 0, m2 = 0, m3 = 0;
+                assert(std::sscanf(line.c_str() + line.find("max0=["), "max0=[%lld,%lld,%lld,%lld]", &m0, &m1, &m2, &m3) == 4);
+                const bool rows = m1 > 1 || m2 > 1 || m3 > 1;
+                if (!rows) ++single_row;
+                const int q8 = ne0 % ggml_blck_size(GGML_TYPE_Q8_0) == 0 ? 1 : 0;
+                expected += q8 + (rows ? 0 : 1);
+                untagged += q8 + 1;
+            }
+            assert(single_row > 0 && expected < untagged);
+            const char *tagged[] = {"q8_0", "bf16:vector"};
+            c = {};
+            assert(sk_device_supports_ops(cpu_index, "tts", "pocket_tts", tagged, 2, &c) == SK_OK);
+            std::fprintf(stderr, "test_common: tts/pocket_tts q8_0 + bf16:vector on cpu: expected=%d actual n_ops=%d\n", expected, c.n_ops);
+            assert(c.n_ops == expected);
+            // The same dtype held by a matrix too is a plain matrix dtype: "bf16" wins over "bf16:vector".
+            const char *both[] = {"q8_0", "bf16:vector", "bf16"};
+            static sk_op_coverage cb = {};
+            assert(sk_device_supports_ops(cpu_index, "tts", "pocket_tts", both, 3, &cb) == SK_OK);
+            assert(cb.n_ops == untagged);
+            const char *bad_tag[] = {"q8_0", "bf16:matrix"};
+            assert(sk_device_supports_ops(cpu_index, "tts", "pocket_tts", bad_tag, 2, &cb) == SK_ERR_INVALID_ARGUMENT);
+        }
     }
 
     // Fix round 2 addendum: the block-size skip, the integer-dtype skip and the ask()/grow()
@@ -235,7 +298,7 @@ int main(int argc, char **argv) {
     // proved nothing about the real sets — every family holds i32/i64 index tables, and ggml's
     // Vulkan backend refuses to MUL_MAT those.
     //
-    // Every one of the nine families is asserted: all nine synthesise on this fleet's real GPUs,
+    // Every compiled family is asserted: all of them synthesise on this fleet's real GPUs,
     // so all_supported == 1 is the ground truth and there is no may-refuse list. Round 2 removed
     // the two exceptions round 1 had to carry, by fixing what produced them:
     //   * pocket_tts refused CONV_TRANSPOSE_1D[f16,f32] and CPY[bf16,f16] because the recording
@@ -268,16 +331,24 @@ int main(int argc, char **argv) {
                 c = {};
                 assert(sk_device_supports_ops(i, stage, family, ptrs.data(), (int32_t)ptrs.size(), &c) == SK_OK);
                 assert(c.n_ops > 0 && c.n_ops <= SK_OP_COVERAGE_MAX);
+                /* A family whose recording this GPU cannot run whole is refused that tier by the app (accel's
+                 * coverage check) and ships without it (TTS_TIER_OVERRIDES). Only these spellings, each with why:
+                 *   neutts: its BF16 backbone meets a head input cast to F16 on Vulkan and Metal
+                 *   (src/models/neutts/backbone.cpp:153-154); ggml-vulkan has no BF16 x F16 matmul. */
+                static const std::set<std::string> gpu_refused = {"tts/neutts MUL_MAT[bf16,f16,-,-,-]->f32"};
+                bool only_known = true;
                 if (!c.all_supported)
                     for (int j = 0; j < c.n_ops; ++j)
-                        if (!c.ops[j].supported)
+                        if (!c.ops[j].supported) {
                             std::fprintf(stderr, "tts/%s unsupported on device %d (%s): %s\n", family, i, devs[i].description, c.ops[j].name);
+                            only_known = only_known && gpu_refused.count(std::string("tts/") + family + " " + c.ops[j].name) > 0;
+                        }
                 std::fprintf(stderr, "test_common: tts/%s [%s] n_ops=%d all_supported=%d on device %d (%s)\n",
                              family, line.c_str(), c.n_ops, c.all_supported, i, devs[i].description);
-                if (!paravirtual) assert(c.all_supported == 1);
+                if (!paravirtual) assert(c.all_supported == 1 || only_known);
                 ++n_swept;
             }
-            assert(n_swept == 9);
+            assert(n_swept == static_cast<int>(std::count(SK_TEST_AUDIOCPP_MODELS, SK_TEST_AUDIOCPP_MODELS + sizeof SK_TEST_AUDIOCPP_MODELS - 1, ',') + 1));
         }
     }
 
@@ -285,7 +356,7 @@ int main(int argc, char **argv) {
     sk_free(buf);                                                     // must accept malloc'd memory
     sk_free(nullptr);                                                 // and null
 
-    assert(std::strstr(sk_engine_versions(), "audiocpp=0.8.2") != nullptr);
+    assert(std::strstr(sk_engine_versions(), "audiocpp=0.9.6") != nullptr);
     const char *fams[32];
     int nf = sk_audio_families(fams, 32);
     assert(nf >= 10);                                                 // may include companion families too

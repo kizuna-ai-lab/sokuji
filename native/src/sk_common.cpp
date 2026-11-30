@@ -136,7 +136,23 @@ int threads() { return g_threads; }
 const std::vector<ggml_backend_dev_t> &devices() { return g_devices; }
 int32_t kind_of(ggml_backend_dev_t dev) { return ::kind_of(dev); }
 std::string own_directory() { return ::own_directory(); }
+
+std::filesystem::path own_directory_path() {
+#if defined(_WIN32)
+    // The wide name: the ANSI one (own_directory) cannot spell a folder outside the code page (C:\Users\<CJK name>).
+    HMODULE mod = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(&own_directory_path), &mod);
+    std::wstring buf(32768, L'\0');
+    const DWORD n = GetModuleFileNameW(mod, buf.data(), static_cast<DWORD>(buf.size()));
+    buf.resize(n);
+    return std::filesystem::path(buf).parent_path();
+#else
+    return std::filesystem::path(::own_directory());
+#endif
+}
 void log_line(int32_t level, const char *msg) { ::log_line(level, msg); }
+
 }  // namespace sk
 
 extern "C" {

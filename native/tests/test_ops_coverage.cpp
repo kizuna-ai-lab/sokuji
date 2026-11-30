@@ -4,6 +4,7 @@
  * SK_RECORD_OPS build (build/record), never the shipping one. The recording device is
  * registered ONCE before the single sk_init (first call wins). */
 #undef NDEBUG
+#include <algorithm>
 #include <cassert>
 #include <cstdlib>
 #include <filesystem>
@@ -48,7 +49,22 @@ static const Case CASES[] = {
     {"tts", "qwen3_tts", "SK_TEST_TTS_QWEN3_DIR"},        {"tts", "omnivoice", "SK_TEST_TTS_OMNIVOICE_DIR"},
     {"tts", "pocket_tts", "SK_TEST_TTS_POCKET_DIR"},      {"tts", "voxcpm1", "SK_TEST_TTS_VOXCPM1_DIR"},
     {"tts", "voxcpm2", "SK_TEST_TTS_VOXCPM2_DIR"},        {"tts", "irodori_tts", "SK_TEST_TTS_IRODORI_DIR"},
-    {"tts", "index_tts2", "SK_TEST_TTS_INDEX_DIR"},
+    {"tts", "index_tts2", "SK_TEST_TTS_INDEX_DIR"},      {"tts", "ming3_tts", "SK_TEST_TTS_MING3_DIR"},
+    {"tts", "m5_tts_voiceclone", "SK_TEST_TTS_M5_CLONE_DIR"},  {"tts", "cosyvoice3", "SK_TEST_TTS_COSYVOICE3_DIR"},
+    {"tts", "fireredtts3_base", "SK_TEST_TTS_FIRERED_BASE_DIR"}, {"tts", "fireredtts3_instruct", "SK_TEST_TTS_FIRERED_INSTRUCT_DIR"},
+    {"tts", "m5_tts_customvoice", "SK_TEST_TTS_M5_CUSTOM_DIR"},     {"tts", "zonos3", "SK_TEST_TTS_ZONOS3_GGUF"},
+    // Two checkpoints under one family string: Realistic and Preview.
+    {"tts", "audio8_tts", "SK_TEST_TTS_AUDIO8_REALISTIC_DIR"},     {"tts", "audio8_tts", "SK_TEST_TTS_AUDIO8_PREVIEW_DIR"},
+    {"tts", "lfm3_audio", "SK_TEST_TTS_LFM3_GGUF"},
+    // batch 2: dots_tts and vibevoice ship two checkpoints each, lfm2_audio two languages.
+    {"tts", "chatterbox", "SK_TEST_TTS_CHATTERBOX_DIR"},  {"tts", "magpie_tts", "SK_TEST_TTS_MAGPIE_DIR"},
+    {"tts", "kokoro_tts", "SK_TEST_TTS_KOKORO_DIR"},      {"tts", "miotts", "SK_TEST_TTS_MIOTTS_GGUF"},
+    {"tts", "dots_tts_soar", "SK_TEST_TTS_DOTS_SOAR_DIR"}, {"tts", "dots_tts_mf", "SK_TEST_TTS_DOTS_MF_DIR"},
+    {"tts", "vibevoice", "SK_TEST_TTS_VIBEVOICE_DIR"},    {"tts", "vibevoice_7b", "SK_TEST_TTS_VIBEVOICE7B_DIR"},
+    {"tts", "voxmel_tts", "SK_TEST_TTS_VOXMEL_DIR"},      {"tts", "plapre", "SK_TEST_TTS_PLAPRE_DIR"},
+    {"tts", "lfm2_audio_en", "SK_TEST_TTS_LFM2_GGUF"},    {"tts", "lfm2_audio_ja", "SK_TEST_TTS_LFM2_JP_GGUF"},
+    {"tts", "glm_tts", "SK_TEST_TTS_GLM_DIR"},            {"tts", "kitten_tts2", "SK_TEST_TTS_KITTEN_DIR"},
+    {"tts", "neutts", "SK_TEST_TTS_NEUTTS_DIR"},
     {"asr", "whisper", "SK_TEST_ASR_GGUF"},               {"asr", "moonshine_streaming", "SK_TEST_ASR_STREAM_GGUF"},
     {"translate", "qwen3", "SK_TEST_TRANSLATE_GGUF"},
 };
@@ -89,50 +105,83 @@ int main(int argc, char **argv) {
     const sk_device *tts_dev = tts_record_device(devs, n);
     if (!tts_dev) std::printf("test_ops_coverage: no non-CPU device — tts families will be skipped\n");
 
-    for (const Case &c : CASES) {
-        const char *model = std::getenv(c.env);
-        if (!model || !*model) { std::printf("SKIPPED: %s/%s (%s unset)\n", c.stage, c.family, c.env); continue; }
+    /* A checkpoint's family string (m5_tts_voiceclone) ships under audio.cpp's family (m5_tts), and
+     * one family's checkpoints build different graphs (fireredtts3 Instruct uses nodes Base never
+     * does), so the shipped recording is their union (record_ops --merge) and the cases sharing a
+     * key are compared as one: every present checkpoint is re-recorded and merged. With only some
+     * of them present, a shipped node may belong to an absent one, so only the engine-now-uses
+     * direction is asserted. */
+    auto key_of = [](const Case &c) {
+        const sk::tts::FamilyInfo *fi = std::string(c.stage) == "tts" ? sk::tts::find_family(c.family) : nullptr;
+        return fi ? fi->engine_family : std::string(c.family);
+    };
+    std::set<std::string> done;
+    for (const Case &first : CASES) {
+        const std::string key = key_of(first);
+        if (!done.insert(std::string(first.stage) + "/" + key).second) continue;
+        std::vector<const Case *> members, present_members;
+        for (const Case &c : CASES) if (std::string(c.stage) == first.stage && key_of(c) == key) members.push_back(&c);
+        for (const Case *c : members) {
+            const char *m = std::getenv(c->env);
+            if (m && *m) present_members.push_back(c);
+            else std::printf("SKIPPED: %s/%s (%s unset)\n", c->stage, c->family, c->env);
+        }
+        if (present_members.empty()) continue;
         const char *stage = nullptr, *family = nullptr, *text = nullptr; bool found = false;
         for (int b = 0; b < sk_ops_blob_count(); ++b) {
             sk_ops_blob_at(b, &stage, &family, &text);
-            if (std::string(stage) == c.stage && std::string(family) == c.family) { found = true; break; }
+            if (std::string(stage) == first.stage && family == key) { found = true; break; }
         }
-        if (!found) { std::printf("FAIL: %s/%s has a model but no shipped recording\n", c.stage, c.family); ++failures; continue; }
+        if (!found) { std::printf("FAIL: %s/%s has a model but no shipped recording\n", first.stage, key.c_str()); ++failures; continue; }
         sk_op_recording shipped; std::string err;
         assert(sk_ops_parse(text, shipped, err));
         /* Checked on EVERY box, before the device skip below: a shipped tts recording taken on
          * a host backend is the F2 defect itself, and it is readable from the file alone. Behind
          * the skip it would be unreachable on exactly the CPU-only machines most likely to have
          * produced it. */
-        if (std::string(c.stage) == "tts" && (shipped.recorded_on.empty() || shipped.recorded_on == "cpu")) {
+        if (std::string(first.stage) == "tts" && (shipped.recorded_on.empty() || shipped.recorded_on == "cpu")) {
             std::printf("FAIL %s/%s: shipped recording is '# recorded-on: %s' — tts must be recorded on a device\n",
-                        c.stage, c.family, shipped.recorded_on.empty() ? "(missing)" : shipped.recorded_on.c_str());
+                        first.stage, key.c_str(), shipped.recorded_on.empty() ? "(missing)" : shipped.recorded_on.c_str());
             ++failures;
         }
         // Re-recording a tts family is only meaningful on a real device; the comparison stops here.
-        if (std::string(c.stage) == "tts" && !tts_dev) { std::printf("SKIPPED (no device): %s/%s\n", c.stage, c.family); continue; }
-        const std::string tmp = (sk_scratch_dir() / ("sk-live-" + std::to_string(sk_getpid()) + "-" + c.stage + "-" + c.family + ".ops")).string();
-        ScratchFiles scratch; scratch.paths.push_back(tmp);
-        const sk_device *dev = std::string(c.stage) == "tts" ? tts_dev : rec;
-        int count = record_family(c.stage, c.family, model, dev, tmp, 1, supertonic);
-        if (std::string(c.stage) == "translate") {
-            const std::string tmp2 = tmp + ".off";
-            scratch.paths.push_back(tmp2);
-            int count2 = record_family(c.stage, c.family, model, dev, tmp2, 2, supertonic);
-            if (count2 <= 0) { std::printf("FAIL %s/%s: flash-attention-off recording failed\n", c.stage, c.family); ++failures; continue; }
-            std::string a, b; read_file(tmp, a); read_file(tmp2, b);
-            std::istringstream ls(b); std::string l; while (std::getline(ls, l)) if (l.rfind("op=", 0) == 0) a += l + "\n";
-            std::ofstream(tmp) << a;
+        if (std::string(first.stage) == "tts" && !tts_dev) { std::printf("SKIPPED (no device): %s/%s\n", first.stage, key.c_str()); continue; }
+        const sk_device *dev = std::string(first.stage) == "tts" ? tts_dev : rec;
+        ScratchFiles scratch;
+        sk_op_recording live; bool recorded = false, ok = true;
+        for (const Case *c : present_members) {
+            // translate records flash attention on (1) and off (2): the shipped file is both.
+            const std::vector<int> fas = std::string(c->stage) == "translate" ? std::vector<int>{1, 2} : std::vector<int>{1};
+            for (int fa : fas) {
+                // The case's index too: two checkpoints may share a family string (audio8_tts).
+                const std::string tmp = (sk_scratch_dir() / ("sk-live-" + std::to_string(sk_getpid()) + "-" + c->stage + "-" + c->family +
+                                                             "-" + std::to_string(c - CASES) + "-fa" + std::to_string(fa) + ".ops")).string();
+                scratch.paths.push_back(tmp);
+                if (record_family(c->stage, c->family, std::getenv(c->env), dev, tmp, fa, supertonic) <= 0) {
+                    std::printf("FAIL %s/%s: recorded nothing (flash_attn %d)\n", c->stage, c->family, fa); ++failures; ok = false; break;
+                }
+                std::string live_text; read_file(tmp, live_text);
+                sk_op_recording one; assert(sk_ops_parse(live_text, one, err));
+                if (!recorded) { live = one; recorded = true; } else sk_ops_merge(live, one);
+            }
+            if (!ok) break;
         }
-        if (count <= 0) { std::printf("FAIL %s/%s: recorded nothing\n", c.stage, c.family); ++failures; continue; }
-        std::string live_text; read_file(tmp, live_text);
-        sk_op_recording live; assert(sk_ops_parse(live_text, live, err));
+        if (!ok) continue;
+        const bool partial = present_members.size() < members.size();
         const auto a = spellings(shipped), bset = spellings(live);
         int before = failures;
-        for (const auto &s : bset) if (!a.count(s)) { std::printf("FAIL %s/%s: engine now uses %s (not in shipped recording)\n", c.stage, c.family, s.c_str()); ++failures; }
-        for (const auto &s : a) if (!bset.count(s)) { std::printf("FAIL %s/%s: shipped recording lists %s (engine no longer uses it)\n", c.stage, c.family, s.c_str()); ++failures; }
-        if (shipped.dtypes_in_file != live.dtypes_in_file) { std::printf("FAIL %s/%s: dtypes-in-file changed (upstream re-quantised?)\n", c.stage, c.family); ++failures; }
-        std::printf("%s/%s: %zu nodes, %s\n", c.stage, c.family, live.nodes.size(), failures == before ? "ok" : "DIFF");
+        for (const auto &s : bset) if (!a.count(s)) { std::printf("FAIL %s/%s: engine now uses %s (not in shipped recording)\n", first.stage, key.c_str(), s.c_str()); ++failures; }
+        if (!partial) {
+            for (const auto &s : a) if (!bset.count(s)) { std::printf("FAIL %s/%s: shipped recording lists %s (engine no longer uses it)\n", first.stage, key.c_str(), s.c_str()); ++failures; }
+            if (shipped.dtypes_in_file != live.dtypes_in_file) { std::printf("FAIL %s/%s: dtypes-in-file changed (upstream re-quantised?)\n", first.stage, key.c_str()); ++failures; }
+        } else {
+            for (const auto &t : live.dtypes_in_file)
+                if (std::find(shipped.dtypes_in_file.begin(), shipped.dtypes_in_file.end(), t) == shipped.dtypes_in_file.end()) {
+                    std::printf("FAIL %s/%s: a checkpoint now holds %s (not in shipped dtypes-in-file)\n", first.stage, key.c_str(), t.c_str()); ++failures;
+                }
+        }
+        std::printf("%s/%s: %zu nodes from %zu of %zu checkpoint(s), %s\n", first.stage, key.c_str(), live.nodes.size(),
+                    present_members.size(), members.size(), failures == before ? (partial ? "ok (partial)" : "ok") : "DIFF");
     }
     return failures ? 1 : 0;
 }

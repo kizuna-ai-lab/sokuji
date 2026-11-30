@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.28)   # FetchContent_Declare(EXCLUDE_FROM_ALL)
-# The macOS wheels are tagged macosx_11_0_*; pin the deployment target to match, before
+# The macOS app archives target macOS 11.0 (macosx_11_0_*); pin the deployment target to match, before
 # project() reads it. CMAKE_HOST_APPLE is one of the few variables CMake defines that
 # early (we never cross-compile to macOS, so host == target here).
 if(CMAKE_HOST_APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version" FORCE)
 endif()
-project(sokuji_native VERSION 1.2.0 LANGUAGES C CXX)
+project(sokuji_native VERSION 1.4.1 LANGUAGES C CXX)
 
 # The ABI number lives in three places nothing used to cross-check: SK_ABI_VERSION_NUM (stamped
 # into contract.json, set below), the header (what the library reports), and the binding's
@@ -104,7 +104,8 @@ add_custom_command(
     COMMENT "sokuji-native: baking op recordings")
 target_sources(sokuji_native PRIVATE src/sk_ops.cpp ${CMAKE_BINARY_DIR}/generated/sk_ops_data.cpp)
 target_sources(sokuji_native PRIVATE src/sk_selftest.cpp src/sk_asr.cpp src/sk_translate.cpp src/sk_tts.cpp
-                                     src/sk_profile.cpp src/sk_vk_enum.cpp src/sk_ops_format.cpp)
+                                     src/sk_profile.cpp src/sk_vk_enum.cpp src/sk_ops_format.cpp src/sk_locale.cpp
+                                     src/sk_tts_request.cpp)
 target_link_libraries(sokuji_native PRIVATE engine_runtime)
 target_include_directories(sokuji_native PRIVATE ${audiocpp_SOURCE_DIR}/include)
 
@@ -147,7 +148,7 @@ endif()
 # would be exported from our .so and could shadow another copy loaded by the host process.
 # Windows needs nothing: only __declspec(dllexport) is exported there.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    # Also the glibc/libstdc++ floor: the wheels must run on distributions older than the
+    # Also the glibc/libstdc++ floor: the libraries must run on distributions older than the
     # build runner, and --no-undefined turns a missing symbol into a link error here
     # instead of a dlopen failure on a user's machine.
     target_link_options(sokuji_native PRIVATE
@@ -185,7 +186,13 @@ endif()
 enable_testing()
 add_subdirectory(tests)
 
-# ---- install: one flat directory, exactly what the wheel ships -------------------------
+# The Node-API addon (node/): installed under its own component, sokuji_node.
+option(SOKUJI_NODE_ADDON "Build the Node-API addon" ON)
+if(SOKUJI_NODE_ADDON)
+    add_subdirectory(node)
+endif()
+
+# ---- install: one flat directory, exactly what the app archive ships ------------------
 # Everything here is COMPONENT sokuji. The fetched upstreams carry their own install()
 # rules (headers, static libs, cmake configs) in the default component; installing with
 # `cmake --install <build> --prefix <dir> --component sokuji` runs only ours.
@@ -225,3 +232,12 @@ install(DIRECTORY ${CMAKE_BINARY_DIR}/lib/
             PATTERN "libggml*" PATTERN "ggml*.dll" PATTERN "libggml*.dylib"
             PATTERN "*.a" EXCLUDE PATTERN "*.lib" EXCLUDE PATTERN "test_*" EXCLUDE)
 install(FILES ${CMAKE_BINARY_DIR}/contract.json DESTINATION . COMPONENT sokuji)
+
+# kokoro_tts's eSpeak-ng data (upstreams.cmake: AUDIOCPP_STATIC_ESPEAK), compiled by audio.cpp's ExternalProject, which
+# engine_core already depends on. It goes beside libsokuji_native, where sk_tts_load looks for it (sk_tts_request.h's
+# ensure_espeak_data), in the build tree for the tests and in the installed stage the app archive packs.
+set(SOKUJI_ESPEAK_DATA_DIR ${CMAKE_BINARY_DIR}/_deps/espeak-static/build/espeak-ng-data)
+add_custom_command(TARGET sokuji_native POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${SOKUJI_ESPEAK_DATA_DIR} $<TARGET_FILE_DIR:sokuji_native>/espeak-ng-data
+    VERBATIM)
+install(DIRECTORY ${SOKUJI_ESPEAK_DATA_DIR} DESTINATION . COMPONENT sokuji)

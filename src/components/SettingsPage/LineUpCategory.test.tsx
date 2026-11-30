@@ -65,12 +65,18 @@ vi.mock('../../services/persistSetting', async (importOriginal) => {
 // makes speech follow a choice or is held back for its voice any more, and the page keeps both for a voice that
 // reads only its own translation. The page's candidate check and the store's choice both build theirs here.
 const voiceNotAlone = vi.hoisted(() => ({ on: false }));
+// A catalog in which own-key Soniox's text takes no other voice, when a test asks for it: no released choice is held
+// back for how the line-up is put together any more (a voice that reads only its own translation brings its text side,
+// and the other managed provider moves away), and the page keeps the mechanism for one that would be.
+const voiceNotTaken = vi.hoisted(() => ({ on: false }));
 vi.mock('../../lib/plan/choice', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/plan/choice')>();
   const { allCaps } = await import('../../lib/lineup/catalog');
   const choiceInput: typeof actual.choiceInput = (providers, entries) => {
     const input = actual.choiceInput(providers, entries);
-    return voiceNotAlone.on ? { ...input, catalog: allCaps().map((c) => (c.id === 'kizunaai_soniox' ? { ...c, voiceAlone: false } : c)) } : input;
+    const tweak = (c: ReturnType<typeof allCaps>[number]) => (voiceNotAlone.on && c.id === 'kizunaai_soniox' ? { ...c, voiceAlone: false }
+      : voiceNotTaken.on && c.id === 'soniox' ? { ...c, takesVoice: false } : c);
+    return voiceNotAlone.on || voiceNotTaken.on ? { ...input, catalog: allCaps().map(tweak) } : input;
   };
   return { ...actual, choiceInput };
 });
@@ -99,6 +105,8 @@ import { runsOn } from '../../stores/lineUpStore.testing';
 import useSettingsStore from '../../stores/settingsStore';
 import useAudioStore from '../../stores/audioStore';
 import { useRoutingStore } from '../../stores/routingStore';
+import { useModelStore } from '../../stores/modelStore';
+import { useNativeModelStore } from '../../stores/nativeModelStore';
 import { providerTarget } from './accountRows';
 
 const soniox = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null };
@@ -117,6 +125,7 @@ beforeEach(() => {
   tracked.length = 0;
   forcedRefusal.value = null;
   voiceNotAlone.on = false;
+  voiceNotTaken.on = false;
   lineUpSave.held = null;
   runsOn('soniox');
   useProviderStore.setState({ entries: {}, readiness: {} });
@@ -242,7 +251,7 @@ describe('languages and line-up', () => {
     render(<LineUpCategory locked={false} />);
     const translation = optionTexts('Translation');
     // Soniox is not chosen here, so it shows what it lacks.
-    expect(translation).toEqual(expect.arrayContaining(['KizunaAI (Soniox)', 'KizunaAI (Qwen)', 'Soniox (needs a key)', 'This device', 'Bing']));
+    expect(translation).toEqual(expect.arrayContaining(['KizunaAI (Soniox)', 'KizunaAI (Qwen)', 'Soniox (needs a key)', 'This device (WASM/WebGPU)', 'Bing']));
     expect(translation.filter((t) => t.startsWith('KizunaAI (Soniox)'))).toHaveLength(1);
     expect(translation.some((t) => t.startsWith('OpenAI Realtime') && t.includes('needs a key'))).toBe(true);
     const speech = optionTexts('Speech');
@@ -252,8 +261,8 @@ describe('languages and line-up', () => {
     // Native, #578 ruling 1), as before they were providers of their own.
     expect(translation.filter((t) => t === 'Bing')).toHaveLength(1);
     expect(speech.filter((t) => t === 'Edge')).toHaveLength(1);
-    expect(translation.slice(translation.indexOf('This device'), translation.indexOf('This device') + 3)).toEqual(['This device', 'Free (Native)', 'Bing']);
-    expect(speech.slice(speech.indexOf('This device'), speech.indexOf('This device') + 3)).toEqual(['This device', 'Free (Native)', 'Edge']);
+    expect(translation.slice(translation.indexOf('This device (WASM/WebGPU)'), translation.indexOf('This device (WASM/WebGPU)') + 3)).toEqual(['This device (WASM/WebGPU)', 'This device (Native)', 'Bing']);
+    expect(speech.slice(speech.indexOf('This device (WASM/WebGPU)'), speech.indexOf('This device (WASM/WebGPU)') + 3)).toEqual(['This device (WASM/WebGPU)', 'This device (Native)', 'Edge']);
   });
 
   describe("a text model for the translation (text models, part B)", () => {
@@ -845,13 +854,12 @@ describe('languages and line-up', () => {
       load();
       useLineUpStore.setState({ lineUp: all('kizunaai_qwen'), stored: true });
       render(<LineUpCategory locked={false} />);
-      // One card for the three stages Qwen carries together, and one choice.
-      const every = screen.getByRole('combobox', { name: /speech/i }) as HTMLSelectElement;
-      expect(screen.queryByRole('combobox', { name: 'Speech' })).toBeNull();
-      expect(([...every.options].find((o) => o.value === 'kizunaai_soniox') as HTMLOptionElement).disabled).toBe(false);
-      fireEvent.change(every, { target: { value: 'kizunaai_soniox' } });
+      // Qwen carries its transcription and translation together, and its voice may be another's: two cards.
+      const voice = screen.getByRole('combobox', { name: 'Speech' }) as HTMLSelectElement;
+      expect(([...voice.options].find((o) => o.value === 'kizunaai_soniox') as HTMLOptionElement).disabled).toBe(false);
+      fireEvent.change(voice, { target: { value: 'kizunaai_soniox' } });
       await waitFor(() => expect(tracked).toHaveLength(1));
-      // Qwen holds all three stages over one connection: losing speech, it loses the rest, to the chosen service.
+      // The two hosted services never run together: Qwen's text goes to the chosen service too.
       expect(useLineUpStore.getState().lineUp).toEqual(all('kizunaai_soniox'));
       // And back: Qwen for the text takes speech with it.
       fireEvent.change(screen.getByRole('combobox', { name: 'Transcription and translation' }), { target: { value: 'kizunaai_qwen' } });
@@ -859,15 +867,26 @@ describe('languages and line-up', () => {
       expect(useLineUpStore.getState().lineUp).toEqual(all('kizunaai_qwen'));
     });
 
-    it("a voice that is not offered alone cannot be chosen for speech under another service's text, and says why", () => {
+    it("a voice that is not offered alone, chosen for speech under another service's text, brings its text side: it is not held back", async () => {
       voiceNotAlone.on = true;
       load();
       render(<LineUpCategory locked={false} />);
-      expect(option('Speech', 'kizunaai_soniox').disabled).toBe(true);
+      expect(option('Speech', 'kizunaai_soniox').disabled).toBe(false);
+      expect(option('Speech', 'kizunaai_soniox').textContent).toBe('KizunaAI (Soniox)');
+      fireEvent.change(screen.getByRole('combobox', { name: 'Speech' }), { target: { value: 'kizunaai_soniox' } });
+      await waitFor(() => expect(useLineUpStore.getState().lineUp).toEqual(all('kizunaai_soniox')));
+    });
+
+    it("a voice beside a text side that takes no other voice cannot be chosen for speech, and says why", () => {
+      voiceNotTaken.on = true;
+      load();
+      render(<LineUpCategory locked={false} />);
       // A few words after the name; the whole sentence is the card's, for a line-up that is stored so.
-      expect(option('Speech', 'kizunaai_soniox').textContent).toBe('KizunaAI (Soniox) (reads only its own translation)');
-      for (const id of ['soniox', 'edge', 'local_inference', 'gemini']) expect([id, option('Speech', id).disabled]).toEqual([id, false]);
-      // For the text, Kizuna AI's Soniox runs beside the own-key voice.
+      expect(option('Speech', 'edge').disabled).toBe(true);
+      expect(option('Speech', 'edge').textContent).toBe('Edge (uses only its own voice)');
+      // Soniox's own voice, and a voice that brings its own text side, can be chosen.
+      for (const id of ['soniox', 'gemini', 'openai']) expect([id, option('Speech', id).disabled]).toEqual([id, false]);
+      // For the text, Kizuna AI's Soniox can be chosen: Soniox's voice reads it.
       expect(option('Transcription and translation', 'kizunaai_soniox').disabled).toBe(false);
     });
 
@@ -889,12 +908,12 @@ describe('languages and line-up', () => {
     });
 
     it('a service that lacks a key and cannot be combined is held back, with the reason it cannot be combined', () => {
-      voiceNotAlone.on = true;
+      voiceNotTaken.on = true;
       load();
       authState.signedIn = false;
       render(<LineUpCategory locked={false} />);
       expect(option('Speech', 'kizunaai_soniox').disabled).toBe(true);
-      expect(option('Speech', 'kizunaai_soniox').textContent).toBe('KizunaAI (Soniox) (reads only its own translation)');
+      expect(option('Speech', 'kizunaai_soniox').textContent).toBe('KizunaAI (Soniox) (uses only its own voice)');
     });
 
     it('where the select draws rich options, what a service needs is its muted note, the option a choice', () => {
@@ -931,13 +950,13 @@ describe('languages and line-up', () => {
 
     it('where the select draws rich options, the reason is the option\'s muted note', () => {
       baseSelect.rich = true;
-      voiceNotAlone.on = true;
+      voiceNotTaken.on = true;
       try {
         load();
         render(<LineUpCategory locked={false} />);
-        const blocked = option('Speech', 'kizunaai_soniox');
+        const blocked = option('Speech', 'edge');
         expect(blocked.disabled).toBe(true);
-        expect(blocked.querySelector('.provider-blocked')?.textContent).toBe('reads only its own translation');
+        expect(blocked.querySelector('.provider-blocked')?.textContent).toBe('uses only its own voice');
       } finally {
         baseSelect.rich = false;
       }
@@ -991,7 +1010,7 @@ describe('languages and line-up', () => {
       useLineUpStore.setState({ lineUp: { ...soniox, speech: 'local_inference' }, stored: true });
       render(<LineUpCategory locked={false} />);
       open(cardOf('Speech'));
-      expect(within(cardOf('Speech')).getByText('This device options')).toBeTruthy();
+      expect(within(cardOf('Speech')).getByText('This device (WASM/WebGPU) options')).toBeTruthy();
       expect(cardOf('Speech').querySelector('#model-management-section')?.getAttribute('data-provider')).toBe('local_inference');
       expect(cardOf('Speech').querySelector('#local-voices-section')).not.toBeNull();
       expect(own(cardOf('Speech'))).toEqual(['local_inference:speech:speech']);
@@ -1163,6 +1182,121 @@ describe('languages and line-up — the way in from a notice', () => {
     expect(useSettingsStore.getState().engineSlotTarget).toBeNull();
   });
 
+  // Owner, 2026-11-28: "Needs a model" is each card's own: shown on a card whose stage has no model, for the directions a
+  // session runs, and leading to that stage's models in Local models and storage, in its engine's library.
+  describe('"Needs a model", stage by stage', () => {
+    const wasmResolve = useModelStore.getState().resolve;
+    const nativeResolve = useNativeModelStore.getState().resolve;
+    afterEach(() => {
+      useModelStore.setState({ resolve: wasmResolve });
+      useNativeModelStore.setState({ resolve: nativeResolve });
+    });
+    const has = (ids: Partial<Record<'asr' | 'translation' | 'tts', string>>) => () => ({
+      asr: ids.asr ? { modelId: ids.asr, source: 'auto' as const } : null,
+      translation: ids.translation ? { modelId: ids.translation, source: 'auto' as const } : null,
+      tts: ids.tts ? { modelId: ids.tts, source: 'auto' as const } : null,
+      notes: [], prunes: [],
+    });
+    const entry = { settings: { selections: {} }, pair: { source: 'ja', target: 'en' } };
+    const states = () => [...document.querySelectorAll('.lineup-stage')].slice(0, 3).map((c) => {
+      const tag = c.querySelector('.lineup-stage__state');
+      return `${tag?.textContent}${tag?.tagName === 'BUTTON' ? ' (link)' : ''}`;
+    });
+    const follow = (index: number) => {
+      fireEvent.click(document.querySelectorAll('.lineup-stage')[index].querySelector('button.lineup-stage__state')!);
+      return useSettingsStore.getState().settingsNavigationTarget;
+    };
+
+    it('on this device (WASM/WebGPU): only the stages with no model say so, each leading to its own models', () => {
+      useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null }, stored: true });
+      runsOn('local_inference');
+      useModelStore.setState({ resolve: has({ asr: 'a' }) });
+      useProviderStore.setState({ entries: { local_inference: entry } as never, readiness: { local_inference: { state: 'not-ready', reason: 'x', code: 'local_models_missing', params: { stage: 'translation' } } } as never });
+      render(<LineUpCategory locked={false} />);
+      expect(states()).toEqual(['Ready', 'Needs a model (link)', 'Needs a model (link)']);
+      expect(follow(1)).toBe('models-translation');
+      expect(follow(2)).toBe('models-tts');
+    });
+
+    it('with no model at all, each card leads to its own stage', () => {
+      useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null }, stored: true });
+      runsOn('local_inference');
+      useModelStore.setState({ resolve: has({}) });
+      useProviderStore.setState({ entries: { local_inference: entry } as never, readiness: { local_inference: { state: 'not-ready', reason: 'x', code: 'local_models_missing', params: { stage: 'asr' } } } as never });
+      render(<LineUpCategory locked={false} />);
+      expect(states()).toEqual(['Needs a model (link)', 'Needs a model (link)', 'Needs a model (link)']);
+      expect(follow(0)).toBe('models-asr');
+      expect(follow(1)).toBe('models-translation');
+      expect(follow(2)).toBe('models-tts');
+    });
+
+    it("with both directions running, the transcription needs the other side's recognition model too", () => {
+      useAudioStore.setState({ mode: 'both' });
+      useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'local_inference', speech: 'edge', summarisation: null }, stored: true });
+      runsOn('local_inference');
+      useModelStore.setState({ resolve: (src: string) => has(src === 'ja' ? { asr: 'a', translation: 't' } : { translation: 't' })() });
+      useProviderStore.setState({ entries: { local_inference: entry } as never, readiness: { local_inference: { state: 'not-ready', reason: 'x', code: 'no_asr', params: { source: 'en' } } } as never });
+      render(<LineUpCategory locked={false} />);
+      expect(states().slice(0, 2)).toEqual(['Needs a model (link)', 'Ready']);
+      expect(follow(0)).toBe('models-asr');
+    });
+
+    it('a stage the check names as missing says so, whatever this page resolves', () => {
+      useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'local_inference', speech: 'edge', summarisation: null }, stored: true });
+      runsOn('local_inference');
+      useModelStore.setState({ resolve: has({ asr: 'a', translation: 't' }) });
+      useProviderStore.setState({ entries: { local_inference: entry } as never, readiness: { local_inference: { state: 'not-ready', reason: 'x', code: 'local_models_missing', params: { stage: 'translation' } } } as never });
+      render(<LineUpCategory locked={false} />);
+      expect(states().slice(0, 2)).toEqual(['Ready', 'Needs a model (link)']);
+    });
+
+    it("on the native engine: its own library; and the engine's card when the engine itself is missing", () => {
+      useLineUpStore.setState({ lineUp: { transcription: 'local_native', translation: 'local_native', speech: 'edge', summarisation: null }, stored: true });
+      runsOn('local_native');
+      useNativeModelStore.setState({ resolve: has({ translation: 't' }) });
+      useProviderStore.setState({ entries: { local_native: entry } as never, readiness: { local_native: { state: 'not-ready', reason: 'x', code: 'native_asr_missing' } } as never });
+      render(<LineUpCategory locked={false} />);
+      expect(states().slice(0, 2)).toEqual(['Needs a model (link)', 'Ready']);
+      expect(follow(0)).toBe('native-models-asr');
+      cleanup();
+      useProviderStore.setState({ readiness: { local_native: { state: 'not-ready', reason: 'x', code: 'native_engine_required' } } as never });
+      render(<LineUpCategory locked={false} />);
+      expect(states().slice(0, 2)).toEqual(['Needs a model (link)', 'Needs a model (link)']);
+      expect(follow(1)).toBe('native-engine');
+    });
+
+    // Review: translating what another provider transcribes, it is checked for the transcriber's pair, not its own.
+    it("translating what another provider hears, the translation card reads the pair that provider runs", () => {
+      useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'local_inference', speech: 'edge', summarisation: null }, stored: true });
+      useModelStore.setState({ resolve: (src: string) => has(src === 'ko' ? { translation: 't' } : {})() });
+      useProviderStore.setState({
+        stages: { soniox: ['transcription'], local_inference: ['translation'] }, intent: { source: 'ko', target: 'en' },
+        entries: { soniox: { settings: {}, credentials: { apiKey: 'k' }, pair: { source: 'ko', target: 'en' } }, local_inference: entry } as never,
+        readiness: { local_inference: { state: 'ready' } } as never,
+      });
+      render(<LineUpCategory locked={false} />);
+      const card = screen.getByRole('combobox', { name: 'Translation' }).closest('.lineup-stage') as HTMLElement;
+      expect(card.querySelector('.lineup-stage__state')?.textContent).toBe('Ready');
+    });
+
+    it('ready, a speech model that is missing is said on the speech card alone', () => {
+      useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null }, stored: true });
+      runsOn('local_inference');
+      useModelStore.setState({ resolve: has({ asr: 'a', translation: 't' }) });
+      useProviderStore.setState({ entries: { local_inference: entry } as never, readiness: { local_inference: { state: 'ready' } } as never });
+      render(<LineUpCategory locked={false} />);
+      expect(states()).toEqual(['Ready', 'Ready', 'Needs a model (link)']);
+    });
+  });
+
+  it("a local provider that is not ready for another reason keeps a plain state: nothing in Local models and storage answers it", () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'local_native', translation: 'local_native', speech: 'edge', summarisation: null }, stored: true });
+    runsOn('local_native');
+    useProviderStore.setState({ readiness: { local_native: { state: 'not-ready', reason: 'x', code: 'native_starting' } } as never });
+    render(<LineUpCategory locked={false} />);
+    expect(screen.queryByRole('button', { name: 'Needs a model' })).toBeNull();
+  });
+
   it('Bing and Edge need no model: their rows read Ready while the local models are missing', () => {
     useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null }, stored: true });
     runsOn('local_inference');
@@ -1190,7 +1324,7 @@ describe('languages and line-up — options inside each stage card', () => {
   it("this device, Bing and Edge: each card names its provider's options; Bing has none", () => {
     useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null }, stored: true });
     render(<LineUpCategory locked={false} />);
-    expect(within(card('Transcription')).getByRole('button', { name: /This device options/ })).toBeInTheDocument();
+    expect(within(card('Transcription')).getByRole('button', { name: /This device \(WASM\/WebGPU\) options/ })).toBeInTheDocument();
     expect(within(card('Translation')).queryByRole('button', { name: /options/ })).toBeNull();
     expect(within(card('Speech')).getByRole('button', { name: /Edge options/ })).toBeInTheDocument();
   });
@@ -1262,8 +1396,13 @@ describe('languages and line-up — as the mock draws them', () => {
     const joint = cards[0];
     expect([...joint.querySelectorAll('.lineup-stage__head .lineup-stage__name')].map((n) => n.textContent)).toEqual(['Transcription', 'Translation']);
     expect(joint.querySelectorAll('.lineup-stage__head .lineup-stage__state')).toHaveLength(2);
-    // Soniox's translation can be given to another service: the card's one choice for both, and the translation's own.
+    // Soniox's translation can be given to another service: the card's one choice for both, and the translation's own,
+    // each under its stage's name and state as a card of one stage has it (owner, 2026-11-28: the card's choice sat over
+    // the card, above the transcription's name).
     expect(within(joint as HTMLElement).getAllByRole('combobox').map((c) => c.getAttribute('aria-label'))).toEqual(['Transcription and translation', 'Translation']);
+    for (const part of joint.querySelectorAll('.lineup-stage__part')) {
+      expect(part.querySelector('.lineup-stage__head')?.nextElementSibling?.tagName).toBe('SELECT');
+    }
     expect(within(joint as HTMLElement).getByText('Transcription and translation go over one connection. Another service can do the translation: choose it below.')).toBeInTheDocument();
     // An end-to-end service holds its stages jointly: one choice for them all, and they change together.
     cleanup();

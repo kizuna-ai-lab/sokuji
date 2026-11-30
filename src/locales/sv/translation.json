@@ -114,6 +114,8 @@
     "helpEmailTooltip": "Rapportera fel eller få hjälp",
     "diagnosticLogs": "Diagnostikloggar",
     "diagnosticLogsTooltip": "Loggar vad appen gör så att du kan bifoga det till en felrapport. Av som standard. När det är på visas knappen ”Loggar” i namnlisten, och inställningen förblir på efter en omstart.",
+    "shareUsageData": "Dela användningsdata",
+    "shareUsageDataLine": "Hjälp oss förbättra Sokuji: loggar vilka sidor och funktioner du använder, aldrig meddelanden eller annat innehåll.",
     "appearance": "Utseende",
     "appearanceTooltip": "Hur appen ser ut. ”System” använder operativsystemets ljusa eller mörka inställning.",
     "appearanceMode": {
@@ -171,6 +173,7 @@
     "vadMinSilenceDurationTooltip": "Minsta tystnad för att dela talsegment. Kortare värden delar meningar snabbare, längre värden väntar på mer naturliga pauser.",
     "vadMaxSpeechDuration": "Max. tallängd",
     "vadMaxSpeechDurationTooltip": "Längsta tid ett enskilt talsegment kan pågå innan det delas. Vissa modeller delar tidigare, vid det längsta segment de transkriberar korrekt.",
+    "turnDetectionLimitNote": "Den här modellen delar upp yttranden som är längre än {{seconds}} s.",
     "vadPreSpeechPadDuration": "Marginal före tal",
     "vadPreSpeechPadDurationTooltip": "Behåller ljudet precis innan tal upptäcks, så att det första ljudet i en mening inte klipps bort. Högre värden skickar också mer brus från före talet till igenkänningen.",
     "smartTurn": "Smart",
@@ -590,6 +593,7 @@
     },
     "local_inference": {
       "name": "Den här enheten",
+      "nameWithNative": "Den här enheten (WASM/WebGPU)",
       "description": "Fungerar när modellerna har laddats ned till den här datorn; första gången krävs en nedladdning på flera GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
@@ -597,7 +601,7 @@
       "note": "Gratis · offline"
     },
     "local_native": {
-      "name": "Gratis (Native)",
+      "name": "Den här enheten (Native)",
       "description": "Gratis taligenkänning (ASR) + Översättning + talsyntes (TTS)"
     },
     "unknown": {
@@ -946,7 +950,7 @@
     "hwMemory": "Minne",
     "hwSize": "Storlek",
     "hwRepo": "Repo",
-    "computeDevice": "Beräkningsenhet",
+    "computeDevice": "Maskinvaruacceleration",
     "computeDeviceTooltip": "Vilken enhet som kör talmodellen. Auto väljer den snabbaste tillgängliga enheten (GPU när den finns); CPU fungerar överallt men är långsammare för stora modeller; GPU använder Vulkan i Windows och Linux samt Metal på Apple silicon.",
     "computeDeviceTooltipTranslation": "Vilken enhet som kör översättningsmodellen. Auto väljer den snabbaste tillgängliga enheten (GPU när den finns); CPU fungerar överallt men är långsammare för stora modeller; GPU använder Vulkan i Windows och Linux samt Metal på Apple silicon.",
     "computeDeviceTooltipTts": "Vilken enhet som kör talsyntesmodellen. Auto väljer den snabbaste tillgängliga enheten (GPU när den finns); CPU fungerar överallt men är långsammare för stora modeller; GPU använder Vulkan i Windows och Linux samt Metal på Apple silicon.",
@@ -1013,8 +1017,68 @@
       "engineHint": "Skrivbordsmotorn som tidigare versioner laddade ned för att köra modeller på den här datorn. Tjänsten ”Den här enheten” använder den inte längre; ta bort den för att frigöra utrymme.",
       "remove": "Ta bort",
       "engineConfirm": "Ta bort den lokala motorn?",
-      "engineFrees": "Frigör {{size}}."
-    }
+      "engineFrees": "Frigör {{size}}.",
+      "nativeTab": "Nativ motor",
+      "webgpuTab": "WASM/WebGPU-motor",
+      "webgpuTitle": "WASM/WebGPU-motor",
+      "nativeHint": "Följer med appen och körs på den här datorn.",
+      "engineHintNative": "Motorn som de nativa modellerna körs på.",
+      "tabMeta": "{{count}} nedladdade, {{size}}",
+      "tabNone": "Inga modeller nedladdade",
+      "tabs": "Motor",
+      "toHelpers": "Hjälpmodeller",
+      "downloadedChoose": "Nedladdad. Välj den i ”Språk och uppsättning” för att använda den i en session.",
+      "goChoose": "Välj",
+      "dismiss": "Avfärda",
+      "webgpuHintNamed": "Körs i appens eget fönster och använder grafikprocessorn om det finns en. Steg som är inställda på ”{{provider}}” i ”Språk och uppsättning” använder modellerna som laddats ned här.",
+      "otherDirection": "Visar modellerna för {{from}} → {{to}}, riktningen du kom från.",
+      "showDirection": "Visa {{from}} → {{to}}"
+    },
+    "streaming": "Strömmande",
+    "clonesVoices": "Klonar röster",
+    "cloneOnly": "Endast modeller som kan klona en röst",
+    "faster": "Snabbare",
+    "gradeNone": "Noggrannheten för {{language}} mättes inte",
+    "speedNone": "Hastigheten mättes inte",
+    "gradeHelp": {
+      "title": "Noggrannhet för {{language}}: {{grade}}",
+      "measured": "Uppmätt felfrekvens: {{error}} %",
+      "below": "under {{to}} %",
+      "band": "{{from}}–{{to}}%",
+      "above": "{{from}} % eller mer",
+      "subGrades": "A, B och C delas var och en i tre: {{plus}} är {{a}}–{{b}} %, {{plain}} {{b}}–{{c}} %, {{minus}} {{c}}–{{d}} %.",
+      "method": "Felfrekvensen är andelen tal som modellen uppfattar fel på FLEURS testinspelningar, uppmätt på dess Q8_0-version. Din egen röst, mikrofon och bakgrundsljud påverkar resultatet.",
+      "methodSpeech": "Felfrekvensen är andelen ord som blir fel: modellen läser upp testmeningar från FLEURS och en igenkänningsmodell skriver ut dem igen. Uppmätt på den version som det här kortet laddar ned."
+    },
+    "speedHelp": {
+      "title": "Hastighet: {{level}} av {{max}}",
+      "measured": "Uppmätt: {{seconds}} s för att bearbeta inspelningen på 30 sekunder",
+      "within": "inom {{seconds}} s",
+      "over": "över {{seconds}} s",
+      "method": "Tiden det tar för modellen att bearbeta en inspelning på 30 sekunder på katalogens testdator (en AMD Ryzen 4750U-bärbar, med dess GPU). Din dator kan vara snabbare eller långsammare.",
+      "measuredSpeech": "Uppmätt: {{seconds}} s för att tala 30 sekunder",
+      "methodSpeech": "Den tid modellen behöver för att tala 30 sekunder på vår testdator ({{machine}}, med dess GPU). Din dator kan vara snabbare eller långsammare."
+    },
+    "importError": {
+      "import_missing": "Dessa filer saknas: {{names}}. Ladda ner dem och importera igen.",
+      "import_not_gguf": "{{name}} är inte en GGUF-modellfil.",
+      "import_unreadable": "{{name}} kan inte läsas eller är tom.",
+      "import_mismatch": "{{name}} är inte den publicerade filen (dess sha256 börjar med {{got}}, förväntat {{expected}}). Ladda ner den igen.",
+      "import_not_importable": "Den här modellen kan inte importeras manuellt.",
+      "import_failed": "Importen misslyckades."
+    },
+    "importDropSubFile": "Välj de nedladdade filerna. Behåll deras namn som de är.",
+    "importNoPath": "Det gick inte att läsa platsen för en vald fil. Välj filen igen med filväljaren.",
+    "importReason": {
+      "html": "fick HTML i stället för det förväntade innehållet (troligen ett 404- eller CDN-fel)",
+      "size": "storleken stämmer inte: väntade ~{{expected}} byte, fick {{got}} byte",
+      "magic_wasm": "WASM-magiskt tal saknas",
+      "magic_onnx": "protobuf-prefix saknas",
+      "json": "innehållet är inte giltig JSON",
+      "empty": "filen är tom",
+      "invalid": "ogiltig"
+    },
+    "importNeedAll": "{{count}} saknas fortfarande — lägg till alla filer för att importera modellen."
   },
   "notes": {
     "stageAsr": "taligenkänning",
@@ -1061,7 +1125,12 @@
     "macRepairFailedBody": "Reparationen fick inte tillbaka den virtuella mikrofonen. Starta om din Mac eller installera om Sokuji med .pkg-installationsprogrammet.",
     "repair": "Reparera",
     "repairing": "Reparerar...",
-    "macRepairPrompt": "Sokuji vill reparera sin virtuella mikrofon."
+    "macRepairPrompt": "Sokuji vill reparera sin virtuella mikrofon.",
+    "macDriverUpdateBody": "Det finns en ny version av Sokujis virtuella mikrofon. Med den kan även appar som WhatsApp använda den i samtal. Avsluta dina mötesappar och uppdatera sedan; macOS ber om ditt administratörslösenord.",
+    "macDriverUpdateFailedBody": "Den virtuella mikrofonen uppdaterades inte. Försök igen eller installera om Sokuji med .pkg-installationsprogrammet.",
+    "updateDriver": "Uppdatera",
+    "updatingDriver": "Uppdaterar...",
+    "macDriverUpdatePrompt": "Sokuji vill uppdatera sin virtuella mikrofon."
   },
   "vbCable": {
     "title": "Låt motparten höra översättningen",
@@ -1287,7 +1356,9 @@
       },
       "anyUseCase": "Alla användningsområden",
       "anyStyle": "Alla stilar"
-    }
+    },
+    "noneChosen": "Ingen röst vald",
+    "defaultVoice": "Standardröst"
   },
   "echoNotice": {
     "ttsEcho": "Dina högtalare matar tillbaka Sokujis översatta tal in i mikrofonen.",
@@ -1435,7 +1506,7 @@
       "createAccount": "Skapa konto",
       "signedIn": "Inloggad. Du kan fortsätta.",
       "managedDesc": "Registrera dig med din e-postadress och verifiera den från din inkorg; verifierade konton får en provkredit. Därefter fyller du på ditt saldo och betalar bara för det du använder.",
-      "offlineNotice": "Igenkänningsmodellen laddas ner efter konfigurationen, under Inställningar → Modeller och lagring. Översättningen använder Bing och talet Edge: inget att ladda ner och inget konto; texten som översätts och översättningen som läses upp skickas till Microsoft.",
+      "offlineNotice": "Igenkänningsmodellen laddas ner efter konfigurationen, under Inställningar → Lokala modeller och lagring. Översättningen använder Bing och talet Edge: inget att ladda ner och inget konto; texten som översätts och översättningen som läses upp skickas till Microsoft.",
       "pendingKey": "Du kan lägga till nyckeln senare under Inställningar → Konton och nycklar. Start är låst tills den har validerats.",
       "pendingSignIn": "Du kan logga in senare via kontoknappen. Starta-knappen förblir låst tills dess.",
       "ownKeyDesc": "Den här nyckeln lagras bara på den här enheten, och appen anropar leverantören direkt härifrån — den når aldrig Kizuna AI. Du betalar leverantören för det du använder.",
@@ -1582,6 +1653,8 @@
     "transcription_failed": "En del av talet kunde inte transkriberas: {{detail}}",
     "translation_failed": "En översättning misslyckades: {{detail}}",
     "translation_unavailable": "Ingen översättningsmodell för den här riktningen: talet transkriberas bara.",
+    "turn_detection_overloaded": "Turdetekteringen hinner inte med på den här enheten.",
+    "turn_detection_unavailable": "Turdetekteringen kunde inte startas: {{detail}}",
     "local_models_missing": "Ladda ner de nödvändiga modellerna i Inställningar för att börja.",
     "no_microphone": "Konfigurera enheter för detta läge för att börja.",
     "silent_no_permission": "Inget ljud har kommit från den valda källan ännu. Om den spelar upp och inget översätts, tillåt Sokuji under Systeminställningar > Integritet och säkerhet > Endast inspelning av systemljud (macOS) och starta sessionen igen.",
@@ -1600,6 +1673,9 @@
     "org_insufficient_balance": "Be organisationens ägare att fylla på saldot, eller använd ditt eget saldo.",
     "org_insufficient_balance_owner": "Fyll på saldot för {{organization}} eller använd ditt eget saldo.",
     "org_insufficient_balance_owner_unnamed": "Fyll på saldot för din organisation eller använd ditt eget saldo.",
+    "org_budget_exhausted": "Organisationens saldo som den här sessionen kunde använda är slut. Resten kan hållas av andra pågående sessioner; försök igen när de avslutas. Du kan också be organisationens ägare att fylla på saldot, eller använda ditt eget saldo.",
+    "org_budget_exhausted_owner": "Saldot för {{organization}} som den här sessionen kunde använda är slut. Resten kan hållas av andra pågående sessioner; försök igen när de avslutas. Du kan också fylla på saldot för {{organization}} eller använda ditt eget saldo.",
+    "org_budget_exhausted_owner_unnamed": "Organisationens saldo som den här sessionen kunde använda är slut. Resten kan hållas av andra pågående sessioner; försök igen när de avslutas. Du kan också fylla på saldot för din organisation eller använda ditt eget saldo.",
     "not_org_member": "Du ingår inte längre i {{organization}}.",
     "not_org_member_unnamed": "Du ingår inte längre i din organisation.",
     "org_wallet_frozen": "Kontot för {{organization}} är pausat. Kontakta ägaren eller använd ditt eget saldo.",
@@ -1804,7 +1880,7 @@
       "lineup": "Språk och uppsättning",
       "words": "Ordlista och bakgrund",
       "accounts": "Konton och nycklar",
-      "models": "Modeller och lagring",
+      "models": "Lokala modeller och lagring",
       "audio": "Ljud",
       "display": "Visning",
       "history": "Historik och anteckningar",
@@ -1843,6 +1919,8 @@
       "signedInBalance": "Inloggad; saldo {{amount}}",
       "localModels": "Körs på den här datorn; {{count}} modeller nedladdade, totalt {{size}}",
       "localNone": "Körs på den här datorn; inga modeller nedladdade ännu",
+      "localNative": "Nativ motor, stöder fler igenkänningsmodeller och presterar bättre. Körs på den här datorn; ingen molnnyckel behövs",
+      "localWebgpu": "Delar en motor med webbläsartillägget och är därför inte lika snabb. Körs på den här datorn; ingen molnnyckel behövs",
       "soniox": {
         "save": "Spara och hitta regionen",
         "finding": "Söker nyckelns region…",
