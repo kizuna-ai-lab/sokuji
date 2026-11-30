@@ -71,9 +71,11 @@ const LADDER = ['F16', 'Q8_0', 'Q6_K', 'Q5_K_M', 'Q4_K_M'] as const;
 export function tcRow(
   mid: string, name: string, langs: readonly string[], repo: string, base: string, order: number,
   quants: Readonly<Record<string, number>>,
-  opts: { default: string; recommended?: boolean; backend?: string; tiers?: readonly string[]; arch?: string; license?: License },
+  opts: { default: string; recommended?: boolean; backend?: string; tiers?: readonly string[]; arch?: string; license?: License;
+    /** A Hugging Face commit every file of the card is pinned to; omitted = `main` (every unpinned card). */
+    revision?: string },
 ): AsrModel {
-  const { default: def, recommended = false, backend = 'native_asr', tiers = TC_TIERS, arch = '', license: lic = null } = opts;
+  const { default: def, recommended = false, backend = 'native_asr', tiers = TC_TIERS, arch = '', license: lic = null, revision = null } = opts;
   const keys = Object.keys(quants);
   const unknown = keys.filter((k) => !(LADDER as readonly string[]).includes(k)).sort();
   if (unknown.length > 0 || !(def in quants)) {
@@ -84,7 +86,7 @@ export function tcRow(
   for (const q of orderKeys) {
     const quant = q.toLowerCase();
     const rank = q === def ? 2.0 : (CURATED.has(quant) ? 1.0 : 0.5);
-    for (const tier of tiers) deps.push(deployment(backend, tier, quant, `${repo}/${base}-${q}.gguf`, rank, { estBytes: quants[q] }));
+    for (const tier of tiers) deps.push(deployment(backend, tier, quant, `${repo}/${base}-${q}.gguf`, rank, { estBytes: quants[q], revision }));
   }
   return asrModelCard(mid, name, langs, deps, { recommended, sortOrder: order, sizeBytes: quants[def], graphFamily: arch, license: lic });
 }
@@ -634,6 +636,8 @@ export const ASR_MODELS: readonly AsrModel[] = [
         sourceRepo: 'oruk/oruk-fourier-2b',
         attribution: 'Oruk AI',
       }),
+      // The repository's latest commit; download, status, import and load all read this one, never `main`.
+      revision: '78609f6900abefab0864699f9b8324f936ee6fac',
     },
   ),
   // WER 1.84 — en, fastest 0.6B head, lowercase/no-punct

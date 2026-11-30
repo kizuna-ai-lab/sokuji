@@ -129,6 +129,19 @@ describe('the catalog equals the Python catalog', () => {
     }
   });
 
+  it('exactly one ASR card is pinned to a Hugging Face revision: Oruk Fourier 2B, at the repository\'s latest commit', () => {
+    const pinned = asrModels().filter((m) => m.deployments.some((d) => d.revision !== null));
+    expect(pinned.map((m) => m.id)).toEqual(['oruk-fourier-2b']);
+    expect(pinned[0].deployments.every((d) => d.revision === '78609f6900abefab0864699f9b8324f936ee6fac')).toBe(true);
+    expect(asrModels().filter((m) => m.id !== 'oruk-fourier-2b').every((m) => m.deployments.every((d) => d.revision === null))).toBe(true);
+  });
+
+  it('tcRow puts an optional revision on every deployment of its card', () => {
+    const row = (revision?: string) => tcRow('t', 'T', ['en'], 'o/r', 'b', 1, { Q8_0: 1, Q4_K_M: 1 }, { default: 'Q8_0', ...(revision ? { revision } : {}) });
+    expect(row('78609f6900abefab0864699f9b8324f936ee6fac').deployments.every((d) => d.revision === '78609f6900abefab0864699f9b8324f936ee6fac')).toBe(true);
+    expect(row().deployments.every((d) => d.revision === null)).toBe(true);
+  });
+
   it('holds every card in the order asrModels/translateModels/ttsModels give them', () => {
     const order = golden.cases.map((c) => `${c.kind}:${c.id}`);
     const all = [...asrModels().map((m) => `asr:${m.id}`), ...translateModels().map((m) => `translate:${m.id}`), ...ttsModels().map((m) => `tts:${m.id}`)];

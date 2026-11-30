@@ -3,7 +3,7 @@
  * file ("org/repo/dir/file.gguf"), plus pocket-tts-en's preset next to it; an id that is not a card is a bare repo id,
  * fetched whole.
  */
-import { asrModel, splitArtifact, translateModel, ttsModel, ttsModels, type TtsModel } from '../catalog';
+import { asrModel, splitArtifact, translateModel, ttsModel, ttsModels, type AsrModel, type TtsModel } from '../catalog';
 import { fileMetadata, listRepoTree, type HubOptions } from './hub';
 
 /** (repo, repo-relative path[, pinned commit]): one file to fetch; no commit = `main`. */
@@ -68,6 +68,13 @@ export function ttsFileSpecs(card: TtsModel, artifact: string): FileSpec[] {
   return [spec(file), ...rung.extraFiles.map(([n]) => spec(near(n))), ...card.extraFiles.map(([n]) => spec(near(n)))];
 }
 
+/** An ASR rung's file: at the rung's pinned revision when the card pins one, else unpinned (`main`). */
+export function asrFileSpec(card: AsrModel, artifact: string): FileSpec {
+  const [repo, fname] = splitArtifact(artifact);
+  const rung = card.deployments.find((d) => d.artifact === artifact);
+  return rung?.revision ? [repo, fname ?? '', rung.revision] : [repo, fname ?? ''];
+}
+
 function baseSpecs(modelId: string): DownloadSpecs {
   const tts = modelId ? ttsModel(modelId) : null;
   if (tts !== null) return { repos: [], urls: [], files: ttsFileSpecs(tts, tts.deployments[0].artifact) };
@@ -80,7 +87,7 @@ function baseSpecs(modelId: string): DownloadSpecs {
   const asr = asrModel(modelId);
   if (asr !== null) {
     const [repo, fname] = splitArtifact(asr.deployments[0].artifact);
-    if (fname) return { repos: [], urls: [], files: [[repo, fname]] };
+    if (fname) return { repos: [], urls: [], files: [asrFileSpec(asr, asr.deployments[0].artifact)] };
     return { repos: [repo], urls: [] };
   }
   return { repos: [modelId], urls: [] };
@@ -95,7 +102,8 @@ export function downloadSpecs(modelId: string, repo?: string | null): DownloadSp
     const [repo2, fname] = splitArtifact(repo);
     if (fname) {
       const tts = modelId ? ttsModel(modelId) : null;
-      return { repos: [], urls: [], files: tts !== null ? ttsFileSpecs(tts, repo) : [[repo2, fname]] };
+      const asr = tts === null && modelId ? asrModel(modelId) : null;
+      return { repos: [], urls: [], files: tts !== null ? ttsFileSpecs(tts, repo) : asr !== null ? [asrFileSpec(asr, repo)] : [[repo2, fname]] };
     }
     return { repos: [repo], urls: [] };
   }

@@ -70,7 +70,7 @@ const specificTranslations = {
     sokujiAvailable: '✓ Sokuji 在 $SITE_NAME$ 上可用！',
     clickToStart: '点击下方的"打开 Sokuji"开始实时翻译。',
     quickStart: '快速开始：',
-    quickStartInstructions: '配置您的 OpenAI API 密钥 ← 选择"Sokuji_Virtual_Mic"作为麦克风 ← 开始说话！',
+    quickStartInstructions: '配置你的 OpenAI API 密钥 ← 选择"Sokuji_Virtual_Mic"作为麦克风 ← 开始说话！',
     notSupported: '⚠ 此网站不支持',
     currentlyOn: '当前在 $HOSTNAME$。Sokuji 支持这些平台：',
     needMoreSites: '需要支持更多网站？',

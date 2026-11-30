@@ -41,7 +41,7 @@ function withoutNewDefaults(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withoutNewDefaults);
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value)
-      .filter(([k, v]) => !((k === 'revision' && v === null) || (k === 'extra_files' && Array.isArray(v) && v.length === 0)
+      .filter(([k, v]) => !((k === 'revision' && (v === null || v === '')) || (k === 'extra_files' && Array.isArray(v) && v.length === 0)
         || (k === 'tts_revision' && v === '') || (k === 'tts_mode' && v === 0)))
       .map(([k, v]) => [k, withoutNewDefaults(v)]));
   }
