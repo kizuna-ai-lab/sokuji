@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <set>
@@ -46,6 +47,19 @@ static const char *device_kind_name(const sk_device *d) {
         case SK_DEVICE_CPU:    return "cpu";
         default:               return "gpu";
     }
+}
+
+/* A recording's shapes follow what the model generates (how many frames, how many text chunks), so every synthesis a
+ * recording makes uses the seed the shipped recordings were taken with; production draws a random one per synthesis
+ * (SOKUJI_TTS_SEED, native/README.md). That is 0, or 1 for the S3Gen families, which read 0 as "pick a random one" —
+ * the bench's cell_seed (tests/bench/tts_bench.py). The reference clip is supertonic's: 0. */
+static void fix_recording_seed(const std::string &family) {
+    const char *seed = family == "chatterbox" || family == "kitten_tts2" || family == "chatterbox_turbo" ? "1" : "0";
+#if defined(_WIN32)
+    _putenv_s("SOKUJI_TTS_SEED", seed);
+#else
+    setenv("SOKUJI_TTS_SEED", seed, 1);
+#endif
 }
 
 /* A real speech clip for the clone-only families: supertonic preset M1, made BEFORE recording
@@ -106,6 +120,7 @@ static int record_family(const std::string &stage, const std::string &family, co
     Clip ref;
     const bool needs_voice = family == "qwen3_tts" || family == "omnivoice" || family == "index_tts2" || (fi && fi->voice_required);
     if (needs_voice) {
+        fix_recording_seed("supertonic");
         ref = reference_clip(dev, supertonic_dir);
         // An empty clip would quietly degrade a clone-only family to a no-voice run: index_tts2
         // accepts a missing voice, so it would record a graph with none of the clone-path nodes
@@ -116,6 +131,7 @@ static int record_family(const std::string &stage, const std::string &family, co
 
     sk_record_begin(name_ptrs.data(), (int32_t)name_ptrs.size(), RUNG_OPS, 3);
     if (stage == "tts") {
+        fix_recording_seed(family);
         // A sanoTTS voice is loaded with its own language (sk_tts_request.cpp): heart-nano English, the piperlite voice German.
         const char *load_language = family == "pocket_tts" ? "english" : family == "sanotts_nano" ? "en"
                                   : family == "sanotts_piperlite" ? "de" : nullptr;
