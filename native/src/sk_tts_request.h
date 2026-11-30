@@ -73,17 +73,37 @@ std::string prepare_text(const FamilyInfo &f, std::string_view text);
 // (supertonic's and pocket_tts's are discovered at load and are not listed here). Default voice first.
 std::vector<std::string> static_presets(const FamilyInfo &f);
 
-// What sk_tts_load adds to the session, found next to the GGUF it was given: miotts's MioCodec (audio.cpp's own
-// fallback looks beside the materialised snapshot in $TMPDIR, which never has it; batch2-facts A§4.9).
+// What sk_tts_load adds to the session, decided before any weights load:
+// - miotts: its MioCodec, found next to the GGUF it was given (audio.cpp's own fallback looks beside the materialised
+//   snapshot in $TMPDIR, which never has it; batch2-facts A§4.9).
+// - kitten_tts, inflect_v2, piper_tts, sanotts: <engine_family>.espeak_data_path = <lib_dir>/espeak-ng-data. They read
+//   only that option, never AUDIOCPP_ESPEAK_DATA, and build a path from its narrow string (kitten_tts/session.cpp:30-33),
+//   so the value is narrow_spelling's. They always get the library's own data, whatever the user set for Kokoro: the
+//   folder Kokoro gets by default, so eSpeak's process-wide runtime is not re-initialised between them (batch3-facts-a,
+//   cross-family eSpeak note, points 4-5 and 7).
+// - sanotts: each voice speaks only the language it was trained for, so sk_tts_options.language must name it (A§4.3).
+// - sopro_tts: voice_cache_slots=1, so a session's clip is encoded once, not on every synth (A§6.7).
+// Every other family gets an empty plan.
+struct SessionInputs {
+    std::filesystem::path model_file;   // what sk_tts_load was given: a GGUF or its directory
+    std::filesystem::path lib_dir;      // sk::own_directory_path(): espeak-ng-data/ sits here
+    std::string           language;     // sk_tts_options.language ("" when NULL)
+};
 struct SessionPlan {
     std::map<std::string, std::string> options;   // session options
     std::string                        error;     // non-empty: refuse with SK_ERR_INVALID_ARGUMENT
 };
-SessionPlan plan_session(const FamilyInfo &f, const std::filesystem::path &model_file);
+SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in);
+
+// How a family's std::filesystem::path(std::string) reads `p` back. POSIX: p.string(). Windows: MSVC's narrow path
+// conversion uses the ANSI code page, so p in that code page (u8string when the process code page is UTF-8), else its
+// 8.3 short name (GetShortPathNameW) in that code page; "" when neither spells every character. A Windows spelling is
+// kept only if std::filesystem::path reads it back as exactly `p`, so it never names another folder.
+std::string narrow_spelling(const std::filesystem::path &p);
 
 // Kokoro phonemizes through eSpeak-ng and has no option for its data: it reads AUDIOCPP_ESPEAK_DATA on every call
 // (g2p_multilingual.cpp:88-100). ensure_espeak_data sets it to <lib_dir>/espeak-ng-data unless the user already set
-// it; "" on success, else what is missing.
+// it; "" on success, else what is missing. The four other eSpeak families get their data through plan_session.
 bool needs_espeak(const FamilyInfo &f);
 std::string ensure_espeak_data(const std::filesystem::path &lib_dir);
 

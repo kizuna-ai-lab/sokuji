@@ -32,6 +32,7 @@ struct sk_tts {
 
     std::string family;
     const sk::tts::FamilyInfo *info = nullptr;   // the family's row in sk_tts_request.cpp; static storage
+    std::string load_language;   // sk_tts_options.language, lowercased: sanoTTS's voice language, which plan_request checks
     std::vector<std::string> preset_names;   // cached at load; see report §3
 
     // Voice state applied to every subsequent sk_tts_synth call (contract: "stored on the
@@ -112,6 +113,7 @@ sk::tts::RequestPlan plan_for(const sk_tts *t, const char *language, float speed
     in.ref_text = t->clone_ref_text;
     in.has_preset = t->has_preset;
     in.preset = t->preset_name;
+    in.load_language = t->load_language;
     in.speed = speed;
     in.streaming_session = t->info->streaming;
     return sk::tts::plan_request(*t->info, in);
@@ -234,16 +236,23 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
         }
     }   // registry/model construction can take seconds; never hold the library lock for it
 
-    // Companions the family needs beside the GGUF (miotts's MioCodec) and Kokoro's eSpeak data beside this library:
-    // refused as the caller's error before any weights load (sk_tts_request.h). A path the platform cannot spell
-    // throws from std::filesystem: that is the caller's error too, never an exception out of this C function.
+    // What the family needs at load (sk_tts_request.h): miotts's MioCodec beside the GGUF; the eSpeak data beside this
+    // library, Kokoro's through its environment variable, the four other eSpeak families' as a session option; sanoTTS's
+    // voice language; Sopro's voice cache. Anything missing is refused as the caller's error before any weights load. A
+    // path the platform cannot spell throws from std::filesystem: the caller's error too, never an exception out of this
+    // C function.
+    std::string load_language = opts->language ? opts->language : "";
+    std::transform(load_language.begin(), load_language.end(), load_language.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     sk::tts::SessionPlan session_plan;
     try {
         if (sk::tts::needs_espeak(*info)) {
             const std::string missing = sk::tts::ensure_espeak_data(sk::own_directory_path());
             if (!missing.empty()) { sk::set_error("sk_tts_load: " + missing); return SK_ERR_INVALID_ARGUMENT; }
         }
-        session_plan = sk::tts::plan_session(*info, std::filesystem::u8path(model_path));
+        const sk::tts::SessionInputs session_in{std::filesystem::u8path(model_path), sk::own_directory_path(),
+                                                opts->language ? opts->language : ""};
+        session_plan = sk::tts::plan_session(*info, session_in);
     } catch (const std::exception &ex) {
         sk::set_error(std::string("sk_tts_load: ") + ex.what());
         return SK_ERR_INVALID_ARGUMENT;
@@ -323,6 +332,7 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
         if (h->preset_names.empty()) h->preset_names = sk::tts::static_presets(*info);
         h->family = info->name;
         h->info   = info;
+        h->load_language = std::move(load_language);
     } catch (const std::exception &ex) {
         const sk_status rc = fail("sk_tts_load", ex.what());
         delete h;

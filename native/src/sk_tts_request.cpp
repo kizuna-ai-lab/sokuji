@@ -4,6 +4,17 @@
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
+
+#if defined(_WIN32)
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  ifndef NOMINMAX
+#    define NOMINMAX   // clamped() below calls std::min / std::max
+#  endif
+#  include <windows.h>
+#endif
 
 namespace sk::tts {
 namespace {
@@ -246,10 +257,18 @@ std::vector<std::string> static_presets(const FamilyInfo &f) {
     return {};
 }
 
-SessionPlan plan_session(const FamilyInfo &f, const std::filesystem::path &model_file) {
+namespace {
+
+namespace fs = std::filesystem;
+
+// The rows whose session builds an EspeakPhonemizer from <engine_family>.espeak_data_path (batch3-facts-a, cross-family).
+bool takes_espeak_option(const FamilyInfo &f) { return is(f, "kitten_tts") || is(f, "inflect_v2") || is(f, "piper_tts") || is_sanotts(f); }
+
+// sanoTTS's voice languages (sanotts.json:14-29; A§4.3).
+constexpr const char *kSanoLanguages[] = {"en", "vi", "id", "cs", "de", "es", "fr", "it", "pt", "ro", "ru", "tr", "ne", "hi"};
+
+SessionPlan miotts_plan(const fs::path &model_file) {
     SessionPlan s;
-    if (!is(f, "miotts")) return s;
-    namespace fs = std::filesystem;
     std::error_code dir_ec;
     const fs::path dir = fs::is_directory(model_file, dir_ec) ? model_file : model_file.parent_path();
     for (const fs::path &where : {dir, dir.parent_path() / "MioCodec-25Hz-44.1kHz-v2-GGUF"}) {
@@ -269,6 +288,86 @@ SessionPlan plan_session(const FamilyInfo &f, const std::filesystem::path &model
         return s;
     }
     s.error = "miotts needs its MioCodec GGUF (miocodec-*.gguf) next to the model or in ../MioCodec-25Hz-44.1kHz-v2-GGUF";
+    return s;
+}
+
+#if defined(_WIN32)
+// `w` in the ANSI code page, exactly; "" when a character has no spelling there. WC_NO_BEST_FIT_CHARS keeps Windows from
+// substituting a look-alike ("ü" → "u" in a code page without it), which would name another folder.
+std::string in_ansi_code_page(const std::wstring &w) {
+    if (w.empty()) return "";
+    const int wn = static_cast<int>(w.size());
+    BOOL used_default = FALSE;
+    const int n = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, w.data(), wn, nullptr, 0, nullptr, &used_default);
+    if (n <= 0 || used_default) return "";
+    std::string out(static_cast<size_t>(n), '\0');
+    used_default = FALSE;
+    if (WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, w.data(), wn, out.data(), n, nullptr, &used_default) != n || used_default)
+        return "";
+    return out;
+}
+
+// `spelled` if std::filesystem::path reads it back as exactly `w`, else "". That is the conversion the family's session
+// makes, so the check holds whichever code page MSVC's <filesystem> settles on, even one other than CP_ACP.
+std::string if_read_back(const std::string &spelled, const std::wstring &w) {
+    try {
+        if (!spelled.empty() && fs::path(spelled).native() == w) return spelled;
+    } catch (const std::exception &) {
+        // a byte sequence the code page cannot decode: no spelling
+    }
+    return "";
+}
+#endif
+
+}  // namespace
+
+std::string narrow_spelling(const fs::path &p) {
+#if defined(_WIN32)
+    const std::wstring &w = p.native();
+    // CP_ACP is UTF-8 (a manifest's activeCodePage, or the system-wide UTF-8 setting): every character has a spelling.
+    // WideCharToMultiByte refuses WC_NO_BEST_FIT_CHARS for UTF-8, so this case does not go through it.
+    if (GetACP() == CP_UTF8) return if_read_back(p.u8string(), w);
+    if (std::string s = if_read_back(in_ansi_code_page(w), w); !s.empty()) return s;
+    // A folder outside the code page (C:\Users\<CJK name> on a Western system) may still have an 8.3 short name. A volume
+    // without short names returns the long one, which fails again.
+    const DWORD need = GetShortPathNameW(w.c_str(), nullptr, 0);
+    if (need == 0) return "";
+    std::wstring short_name(need, L'\0');
+    const DWORD got = GetShortPathNameW(w.c_str(), short_name.data(), need);
+    if (got == 0 || got >= need) return "";
+    short_name.resize(got);
+    return if_read_back(in_ansi_code_page(short_name), short_name);
+#else
+    return p.string();   // the bytes as they are: the family's path(std::string) takes them unchanged
+#endif
+}
+
+SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in) {
+    if (is(f, "miotts")) return miotts_plan(in.model_file);
+    SessionPlan s;
+    if (is_sanotts(f)) {
+        const std::string own = lower(in.language);
+        if (std::none_of(std::begin(kSanoLanguages), std::end(kSanoLanguages), [&](const char *l) { return own == l; })) {
+            s.error = std::string(f.name) + " needs its voice's language in sk_tts_options.language";
+            return s;
+        }
+    }
+    if (takes_espeak_option(f)) {
+        const fs::path data = in.lib_dir / "espeak-ng-data";
+        std::error_code ec;
+        if (!fs::is_regular_file(data / "phontab", ec)) {
+            s.error = std::string(f.name) + " needs eSpeak-ng data: " + (data / "phontab").u8string() + " is missing";
+            return s;
+        }
+        const std::string spelled = narrow_spelling(data);
+        if (spelled.empty()) {
+            s.error = std::string(f.name) + " cannot reach its eSpeak-ng data under " + in.lib_dir.u8string() +
+                      ": Windows cannot spell that folder in this system's code page";
+            return s;
+        }
+        s.options[std::string(f.engine_family) + ".espeak_data_path"] = spelled;
+    }
+    if (is(f, "sopro_tts")) s.options["sopro_tts.voice_cache_slots"] = "1";
     return s;
 }
 

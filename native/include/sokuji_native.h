@@ -293,8 +293,10 @@ typedef struct sk_tts_options {
                             * sanotts_nano, sanotts_piperlite, soprano_tts, sopro_tts, tiny_voca, gradium_phonon,
                             * pocket_tts_small and chatterbox_turbo. The full list is sk_tts_request.cpp's
                             * kFamilies, and an unknown name's error lists it */
-    const char *language;  /* pocket_tts load-time language package ("english", ...); sanotts_* voice language ("de", ...);
-                            * ignored elsewhere; NULL ok */
+    const char *language;  /* pocket_tts load-time language package ("english", ...; NULL or "" = english);
+                            * sanotts_* the voice's language, required: en vi id cs de es fr it pt ro ru tr ne hi, any
+                            * case (sk_tts_load refuses anything else, and sk_tts_synth speaks only that language);
+                            * ignored elsewhere; NULL ok there */
 } sk_tts_options;
 typedef struct sk_tts_caps {
     bool streaming;            /* omnivoice, supertonic, voxcpm1, voxcpm2 */

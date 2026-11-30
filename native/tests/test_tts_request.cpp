@@ -342,31 +342,36 @@ static void set_env(const char *k, const char *v) {
 #endif
 }
 
+// What sk_tts_load hands plan_session: the path it was given, the library's own folder, sk_tts_options.language.
+static SessionInputs session(const fs::path &model, const fs::path &lib = {}, const char *language = "") {
+    return SessionInputs{model, lib, language};
+}
+
 static void load_companions() {
     const FamilyInfo &mio = fam("miotts");
     fs::path root = scratch("mio_sibling");
     touch(root / "MioTTS-1.7B-GGUF" / "m.gguf");
     touch(root / "MioCodec-25Hz-44.1kHz-v2-GGUF" / "miocodec-25hz-44khz-v2-q8_0.gguf");
-    SessionPlan s = plan_session(mio, root / "MioTTS-1.7B-GGUF" / "m.gguf");
+    SessionPlan s = plan_session(mio, session(root / "MioTTS-1.7B-GGUF" / "m.gguf"));
     EXPECT(s.error.empty() && fs::path(s.options["miotts.codec_model_path"]) ==
            root / "MioCodec-25Hz-44.1kHz-v2-GGUF" / "miocodec-25hz-44khz-v2-q8_0.gguf", "miotts codec in the sibling folder");
     touch(root / "MioTTS-1.7B-GGUF" / "miocodec-25hz-44khz-v2-f16.gguf");
     touch(root / "MioTTS-1.7B-GGUF" / "miocodec-25hz-44khz-v2-q8_0.gguf");
-    s = plan_session(mio, root / "MioTTS-1.7B-GGUF" / "m.gguf");
+    s = plan_session(mio, session(root / "MioTTS-1.7B-GGUF" / "m.gguf"));
     EXPECT(fs::path(s.options["miotts.codec_model_path"]) == root / "MioTTS-1.7B-GGUF" / "miocodec-25hz-44khz-v2-q8_0.gguf",
            "miotts codec beside the model wins, q8_0 preferred");
     // A model directory (the C and Python tests pass one) is searched itself, not its parent.
     root = scratch("mio_dir");
     touch(root / "miotts-1.7b" / "miotts-1.7b-q8_0.gguf");
     touch(root / "miotts-1.7b" / "miocodec-25hz-44khz-v2-q8_0.gguf");
-    s = plan_session(mio, root / "miotts-1.7b");
+    s = plan_session(mio, session(root / "miotts-1.7b"));
     EXPECT(fs::path(s.options["miotts.codec_model_path"]) == root / "miotts-1.7b" / "miocodec-25hz-44khz-v2-q8_0.gguf",
            "miotts codec inside a model directory");
     root = scratch("mio_none");
     touch(root / "MioTTS-1.7B-GGUF" / "m.gguf");
-    s = plan_session(mio, root / "MioTTS-1.7B-GGUF" / "m.gguf");
+    s = plan_session(mio, session(root / "MioTTS-1.7B-GGUF" / "m.gguf"));
     EXPECT(s.error.find("MioCodec") != std::string::npos && s.options.empty(), "miotts without its codec is refused (Review Focus 4)");
-    EXPECT(plan_session(fam("kokoro_tts"), root / "x.gguf").options.empty() && plan_session(fam("kokoro_tts"), root / "x.gguf").error.empty(), "kokoro session plan is empty");
+    EXPECT(plan_session(fam("kokoro_tts"), session(root / "x.gguf")).options.empty() && plan_session(fam("kokoro_tts"), session(root / "x.gguf")).error.empty(), "kokoro session plan is empty");
     EXPECT(needs_espeak(fam("kokoro_tts")) && !needs_espeak(mio), "only kokoro needs eSpeak");
 
     const char *saved = std::getenv("AUDIOCPP_ESPEAK_DATA");
@@ -393,6 +398,97 @@ static void load_companions() {
     EXPECT(ensure_espeak_data(lib).empty() && std::string(std::getenv("AUDIOCPP_ESPEAK_DATA")) == "/elsewhere/espeak-ng-data",
            "a user's own espeak data setting is left alone (Review Focus 3)");
     set_env("AUDIOCPP_ESPEAK_DATA", saved ? keep.c_str() : nullptr);
+}
+
+// Load-time plans for batch 3 (plan Task 2). kitten_tts, inflect_v2, piper_tts and sanotts never read AUDIOCPP_ESPEAK_DATA:
+// each builds its eSpeak path from the session option <engine_family>.espeak_data_path, with std::filesystem::path(std::string)
+// (kitten_tts/session.cpp:30-33; batch3-facts-a, cross-family eSpeak note).
+static fs::path scratch_u8(const char *utf8_name) {   // scratch(), the name taken as UTF-8 on every platform
+    const fs::path d = fs::temp_directory_path() / fs::u8path(std::string("sk_tts_request_") + utf8_name);
+    std::error_code ec;
+    fs::remove_all(d, ec);
+    fs::create_directories(d);
+    return d;
+}
+static std::string sopt(const SessionPlan &s, const std::string &k) { auto it = s.options.find(k); return it == s.options.end() ? "" : it->second; }
+static bool same_file(const std::string &spelled, const fs::path &p) {   // how the family's session reads `spelled` back
+    std::error_code ec;
+    return !spelled.empty() && fs::equivalent(fs::path(spelled), p, ec);
+}
+struct EspeakRow { const char *name; const char *key; };
+static const EspeakRow kEspeakRows[] = {{"kitten_tts", "kitten_tts.espeak_data_path"}, {"inflect_v2", "inflect_v2.espeak_data_path"},
+                                        {"piper_tts", "piper_tts.espeak_data_path"}, {"sanotts_nano", "sanotts.espeak_data_path"},
+                                        {"sanotts_piperlite", "sanotts.espeak_data_path"}};
+
+static void batch3_session_plans() {
+    const fs::path lib = scratch("b3_espeak_lib");
+    touch(lib / "espeak-ng-data" / "phontab");
+    const fs::path none = scratch("b3_espeak_none");
+    const fs::path model = lib / "m.gguf";   // never read by these rows
+
+    for (const EspeakRow &r : kEspeakRows) {
+        SessionPlan s = plan_session(fam(r.name), session(model, lib, "de"));
+        EXPECT(s.error.empty() && s.options.size() == 1 && s.options.count(r.key) == 1, "an eSpeak family gets exactly its espeak_data_path");
+        EXPECT(same_file(sopt(s, r.key), lib / "espeak-ng-data"), "espeak_data_path reaches the library's eSpeak data");
+        s = plan_session(fam(r.name), session(model, none, "de"));
+        EXPECT(s.error.find(r.name) != std::string::npos && s.error.find("espeak-ng-data") != std::string::npos &&
+                   s.error.find("phontab") != std::string::npos && s.options.empty(),
+               "missing eSpeak data is refused, naming the family, espeak-ng-data and phontab");
+    }
+
+    // Review Focus 2: a library folder outside the ASCII range (C:\Users\Jürgen\..., C:\Users\日本\...). Windows reads the option in
+    // its ANSI code page: the spelling must reach that folder, or the load is refused naming it; never a path that points elsewhere.
+    for (const char *folder : {"espeak_lib_J\xC3\xBCrgen", "espeak_lib_\xE6\x97\xA5\xE6\x9C\xAC"}) {
+        const fs::path dir = scratch_u8(folder);
+        const fs::path data = dir / "espeak-ng-data";
+        touch(data / "phontab");
+        for (const EspeakRow &r : kEspeakRows) {
+            const SessionPlan s = plan_session(fam(r.name), session(dir / "m.gguf", dir, "de"));
+            if (s.error.empty()) {
+                EXPECT(same_file(sopt(s, r.key), data), "a non-ASCII library folder's spelling reaches it (Review Focus 2)");
+            } else {
+                EXPECT(s.error.find(folder) != std::string::npos && s.options.empty(), "a folder Windows cannot spell is refused, named (Review Focus 2)");
+            }
+#if !defined(_WIN32)
+            EXPECT(s.error.empty() && sopt(s, r.key) == data.string(), "POSIX passes the folder's own bytes");
+#endif
+        }
+        const std::string spelled = narrow_spelling(data);
+        EXPECT(spelled.empty() || same_file(spelled, data), "narrow_spelling never names another folder");
+    }
+    EXPECT(narrow_spelling(lib) == lib.string() && narrow_spelling(lib / "espeak-ng-data") == (lib / "espeak-ng-data").string(),
+           "an ASCII folder is spelled as path::string()");
+
+    // The user's AUDIOCPP_ESPEAK_DATA is Kokoro's alone: these families always get the library's own data.
+    const char *saved = std::getenv("AUDIOCPP_ESPEAK_DATA");
+    const std::string keep = saved ? saved : "";
+    set_env("AUDIOCPP_ESPEAK_DATA", "/elsewhere");
+    EXPECT(same_file(sopt(plan_session(fam("kitten_tts"), session(model, lib)), "kitten_tts.espeak_data_path"), lib / "espeak-ng-data"),
+           "AUDIOCPP_ESPEAK_DATA does not move kitten_tts's eSpeak data");
+    set_env("AUDIOCPP_ESPEAK_DATA", saved ? keep.c_str() : nullptr);
+
+    // Review Focus 4: a sanoTTS voice speaks the language it was loaded as, so the load needs it.
+    for (const char *name : {"sanotts_nano", "sanotts_piperlite"}) {
+        for (const char *bad : {"", "xx"}) {
+            const SessionPlan s = plan_session(fam(name), session(model, lib, bad));
+            EXPECT(s.error == std::string(name) + " needs its voice's language in sk_tts_options.language" && s.options.empty(),
+                   "sanotts without a voice language is refused (Review Focus 4)");
+        }
+        for (const char *good : {"de", "DE"})
+            EXPECT(plan_session(fam(name), session(model, lib, good)).error.empty(), "sanotts de / DE plans");
+    }
+    for (const char *l : {"en", "vi", "id", "cs", "de", "es", "fr", "it", "pt", "ro", "ru", "tr", "ne", "hi"})
+        EXPECT(plan_session(fam("sanotts_piperlite"), session(model, lib, l)).error.empty(), "every sanotts voice language plans");
+    EXPECT(plan_session(fam("kitten_tts"), session(model, lib, "")).error.empty(), "only sanotts reads the load language");
+
+    // Sopro encodes a session's clip once instead of on every synth (A§6.7); the other batch-3 rows add nothing.
+    const SessionPlan sopro = plan_session(fam("sopro_tts"), session(model, none));
+    EXPECT(sopro.error.empty() && sopro.options == (std::map<std::string, std::string>{{"sopro_tts.voice_cache_slots", "1"}}),
+           "sopro caches its voice");
+    for (const char *name : {"soprano_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo"}) {
+        const SessionPlan s = plan_session(fam(name), session(model, none));
+        EXPECT(s.error.empty() && s.options.empty(), "a batch-3 family without eSpeak has an empty session plan");
+    }
 }
 
 
@@ -614,6 +710,7 @@ int main() {
     batch3_sanotts();
     batch3_seed_and_leaks();
     load_companions();
+    batch3_session_plans();
     every_card_language_maps();
     supertonic_quotes();
     if (failures) { std::printf("test_tts_request: %d failure(s)\n", failures); return 1; }
