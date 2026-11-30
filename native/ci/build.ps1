@@ -73,6 +73,24 @@ $env:SK_TEST_SAMPLE_WAV = "$Build\_deps\transcribe-src\samples\jfk.wav"
 # dir or a device is missing says so instead of hiding in a bare "N skipped".
 & $Python -m pytest "$Root\python\tests" "$Root\tests\parity" "$Root\tests\test_make_app_archive.py" "$Root\tests\test_vendored_tree.py" -q -s -rs
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+# A user whose folders have a non-ASCII name (C:\Users\Jürgen\...): Kokoro must still reach the eSpeak-ng data
+# beside the library. The stage is copied into such a folder (the name built with [char], so this script's own
+# encoding does not matter) and Kokoro's speech row runs from there; it must pass, not skip.
+if ($env:RUNNER_TEMP -and $env:SK_TEST_TTS_KOKORO_DIR) {
+    $NonAscii = Join-Path $env:RUNNER_TEMP ('sokuji-J' + [char]0x00FC + 'rgen')
+    Remove-Item -Recurse -Force $NonAscii -ErrorAction SilentlyContinue
+    Copy-Item -Recurse "$Build\stage" $NonAscii
+    $env:SOKUJI_NATIVE_DIR = $NonAscii
+    $NonAsciiOut = & $Python -m pytest "$Root\python\tests\test_sokuji_native.py" -q -s -rs -k "kokoro" 2>&1 | Out-String
+    $NonAsciiRc = $LASTEXITCODE
+    Write-Host $NonAsciiOut
+    if ($NonAsciiRc) { exit $NonAsciiRc }
+    if ($NonAsciiOut -notmatch '\d+ passed' -or $NonAsciiOut -match 'skipped|failed') {
+        Write-Error "Kokoro from a non-ASCII folder ($NonAscii) did not pass"
+        exit 1
+    }
+    $env:SOKUJI_NATIVE_DIR = "$Build\stage"
+}
 Remove-Item Env:PYTHONPATH, Env:SOKUJI_NATIVE_DIR, Env:SK_TEST_SAMPLE_WAV
 # The app archive: the same stage plus the Node addon and NOTICES.txt, packed as
 # sokuji-native-<sku>-v<version>.tar.zst for the app to unpack (make_app_archive.py's docstring
