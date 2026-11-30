@@ -47,6 +47,22 @@
     "medianOfflineMs": 4180.65,
     "worstStartOverOfflineMs": -1928.6
   },
+  "gradium-phonon-31m@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 34.2,
+    "medianOfflineMs": 111.55000000000001,
+    "worstStartOverOfflineMs": -46.300000000000004
+  },
+  "gradium-phonon-31m@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 90.1,
+    "medianOfflineMs": 840.8,
+    "worstStartOverOfflineMs": -445.6
+  },
   "index-tts2.5@q8_0/accelerated": {
     "sentences": 20,
     "clean": 20,
@@ -311,6 +327,22 @@
     "medianOfflineMs": 1696.35,
     "worstStartOverOfflineMs": -790.4
   },
+  "pocket-tts-small-18m@f32/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 9.3,
+    "medianOfflineMs": 83.55000000000001,
+    "worstStartOverOfflineMs": -47.9
+  },
+  "pocket-tts-small-18m@f32/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 17,
+    "medianOfflineMs": 300.04999999999995,
+    "worstStartOverOfflineMs": -195.8
+  },
   "qwen3-tts-0.6b@q8_0/accelerated": {
     "sentences": 20,
     "clean": 20,
@@ -342,6 +374,38 @@
     "medianStartMs": 15227.45,
     "medianOfflineMs": 14688.45,
     "worstStartOverOfflineMs": 2608.8999999999996
+  },
+  "soprano-1.1-80m@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 199.1,
+    "medianOfflineMs": 198.75,
+    "worstStartOverOfflineMs": 6.900000000000006
+  },
+  "soprano-1.1-80m@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 719.45,
+    "medianOfflineMs": 722.6500000000001,
+    "worstStartOverOfflineMs": 34.89999999999998
+  },
+  "sopro-v2-turbo@f16/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 120.5,
+    "medianOfflineMs": 305.35,
+    "worstStartOverOfflineMs": -59.8
+  },
+  "sopro-v2-turbo@f16/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 562.2,
+    "medianOfflineMs": 1980.5,
+    "worstStartOverOfflineMs": -624.8
   },
   "supertonic-3@f16/accelerated": {
     "sentences": 20,

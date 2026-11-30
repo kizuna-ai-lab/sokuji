@@ -29,6 +29,8 @@ export const EXPECTED_CHUNK_BY_FAMILY: Readonly<Record<string, number>> = {
   zonos3: 1.07, qwen3_tts: 0.96, dots_tts_mf: 0.8, dots_tts_soar: 0.8, voxcpm2: 0.64, neutts: 0.5, irodori_tts: 0.48,
   ming3_tts: 0.4, m5_tts_voiceclone: 0.32, m5_tts_customvoice: 0.32, moss_tts_nano: 0.32, pocket_tts: 0.32,
   voxcpm1: 0.32, lfm2_audio_en: 0.32, lfm2_audio_ja: 0.32, lfm3_audio: 0.32, vibevoice: 0.27,
+  // batch 3 (BigBlack round 5, same method)
+  sopro_tts: 1.07, gradium_phonon: 0.32, pocket_tts_small: 0.32,
 };
 
 export function expectedChunkS(family: string | undefined): number {

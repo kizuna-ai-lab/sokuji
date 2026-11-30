@@ -59,6 +59,10 @@ describe('shouldStart', () => {
 describe('expectedChunkS', () => {
   it('a family that grows its chunks has its own size; others the coalescing block', () => {
     expect(expectedChunkS('qwen3_tts')).toBe(0.96);
+    // The batch-3 families that stream (BigBlack round 5): 80 ms frames coalesce to 0.32 s; Sopro's blocks reach 1.07 s.
+    expect(expectedChunkS('gradium_phonon')).toBe(0.32);
+    expect(expectedChunkS('pocket_tts_small')).toBe(0.32);
+    expect(expectedChunkS('sopro_tts')).toBe(1.07);
     expect(expectedChunkS(undefined)).toBe(DEFAULT_EXPECTED_CHUNK_S);
     expect(DEFAULT_EXPECTED_CHUNK_S).toBe(0.25);
   });
