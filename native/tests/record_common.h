@@ -116,22 +116,31 @@ static int record_family(const std::string &stage, const std::string &family, co
 
     sk_record_begin(name_ptrs.data(), (int32_t)name_ptrs.size(), RUNG_OPS, 3);
     if (stage == "tts") {
-        sk_tts_options o{family.c_str(), family == "pocket_tts" ? "english" : nullptr};
-        sk_tts *m = nullptr;
-        if (sk_tts_load(model.c_str(), dev, &o, &m) != SK_OK) { std::fprintf(stderr, "tts load: %s\n", sk_last_error()); return 0; }
-        if (needs_voice && !ref.pcm.empty()) sk_tts_set_voice(m, ref.pcm.data(), ref.pcm.size(), ref.rate, "The quick brown fox jumps over the lazy dog.");
-        if (family == "pocket_tts") sk_tts_set_preset(m, "alba");
         // A family that speaks one language other than English is recorded in it (sk_tts_request.cpp refuses the rest).
         const bool danish = family == "plapre", japanese = family == "lfm2_audio_ja";
         const char *text = danish ? "Den hurtige brune r\xC3\xA6v springer over den dovne hund."
                          : japanese ? "\xE4\xBB\x8A\xE6\x97\xA5\xE3\x81\xAF\xE3\x81\x84\xE3\x81\x84\xE5\xA4\xA9\xE6\xB0\x97\xE3\x81\xA7\xE3\x81\x99\xE3\x81\xAD\xE3\x80\x82"
                          : "The quick brown fox jumps over the lazy dog.";
         const char *lang = danish ? "da" : japanese ? "ja" : "en";
-        // A failed synth records nothing: fail the recording rather than write an empty one (plapre did, refusing "en").
-        const bool spoke = sk_tts_synth(m, text, lang, 1.0f, ignore_audio, nullptr) == SK_OK;
-        if (!spoke) std::fprintf(stderr, "tts synth: %s\n", sk_last_error());
-        sk_tts_unload(m);
-        if (!spoke) return 0;
+        // One load + synth + unload in a mode; false (and nothing recorded for the family) on any failure.
+        auto speak = [&](int32_t mode) {
+            sk_tts_options o{family.c_str(), family == "pocket_tts" ? "english" : nullptr, mode};
+            sk_tts *m = nullptr;
+            if (sk_tts_load(model.c_str(), dev, &o, &m) != SK_OK) { std::fprintf(stderr, "tts load (mode %d): %s\n", mode, sk_last_error()); return false; }
+            if (needs_voice && !ref.pcm.empty()) sk_tts_set_voice(m, ref.pcm.data(), ref.pcm.size(), ref.rate, "The quick brown fox jumps over the lazy dog.");
+            if (family == "pocket_tts") sk_tts_set_preset(m, "alba");
+            // A failed synth records nothing: fail the recording rather than write an empty one (plapre did, refusing "en").
+            const bool spoke = sk_tts_synth(m, text, lang, 1.0f, ignore_audio, nullptr) == SK_OK;
+            if (!spoke) std::fprintf(stderr, "tts synth (mode %d): %s\n", mode, sk_last_error());
+            sk_tts_unload(m);
+            return spoke;
+        };
+        // The recording is the graph the card runs: its family's default mode, streaming for every family whose spec
+        // streams (sk_tts_request.cpp kFamilies), offline for the rest. Not the union of both: voxcpm1/voxcpm2's offline
+        // graph decodes a whole utterance at once (REPEAT nodes of 176640 rows) that Vulkan refuses, so a union would
+        // refuse their device tier for the streaming graph they actually run (streaming ledger, Task 5 ruling). A card the
+        // catalog switches to offline (mode 1) needs that family re-recorded in mode 1 first (Task 8).
+        if (!speak(fi && fi->streaming ? SK_TTS_MODE_STREAMING : SK_TTS_MODE_OFFLINE)) return 0;
     } else if (stage == "asr") {
         sk_asr_model *m = nullptr;
         if (sk_asr_load(gguf.c_str(), dev, &m) != SK_OK) { std::fprintf(stderr, "asr load: %s\n", sk_last_error()); return 0; }
