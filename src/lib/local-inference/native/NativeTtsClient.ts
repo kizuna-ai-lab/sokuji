@@ -1,6 +1,7 @@
 import type { ServerMsg } from './nativeProtocol';
 import { SidecarConnection, INIT_REQUEST_TIMEOUT_MS, SidecarTimeoutError, type ISidecarConnection } from './SidecarConnection';
 import { realClock, type Clock } from '../../contract/clock';
+import { TTS_ASSUMED_RTF, estimateSpeechSeconds } from './speechTiming';
 
 /** A finished native synthesis. Shape-compatible with the WASM lane's TtsResult
  *  by construction, NOT by import — the two providers are peers and the native
@@ -21,21 +22,11 @@ const TTS_MIN_BUDGET_MS = 30_000;
  *  that it fails as a timeout rather than hanging forever. */
 const TTS_MAX_BUDGET_MS = 300_000;
 
-/** Rough speech rate used to turn a text length into an expected audio
- *  duration. Deliberately low (slow speech = longer estimate = more headroom);
- *  it only has to be the right order of magnitude, since the safety factor
- *  below absorbs the rest. */
-const CHARS_PER_SECOND_OF_SPEECH = 12;
 
 /** Multiplier on the estimate, covering the load-time RTF being measured on a
  *  different sentence than this one and the machine being busier now. */
 const TTS_BUDGET_SAFETY = 2;
 
-/** Assumed RTF when the sidecar reported none (older sidecar, or a family whose
- *  plan carried no measurement): the slowest family measured on the reference
- *  box (index_tts2, 7.87 on GB10 CPU), so an unknown model is budgeted like the
- *  worst known one rather than like a fast one. */
-const TTS_ASSUMED_RTF = 8;
 
 /**
  * The sidecar emits binary PCM as Int16 mono @ 24 kHz.
@@ -151,7 +142,7 @@ export class NativeTtsClient {
    *  offline synthesis in the sidecar runs to completion regardless, so the
    *  next request simply queues behind it. */
   private budgetMs(text: string): number {
-    const estimatedAudioS = Math.max(1, text.length / CHARS_PER_SECOND_OF_SPEECH);
+    const estimatedAudioS = Math.max(1, estimateSpeechSeconds(text));
     const rtf = this.rtf > 0 ? this.rtf : TTS_ASSUMED_RTF;
     const budget = estimatedAudioS * rtf * TTS_BUDGET_SAFETY * 1000;
     return Math.min(TTS_MAX_BUDGET_MS, Math.max(TTS_MIN_BUDGET_MS, Math.round(budget)));

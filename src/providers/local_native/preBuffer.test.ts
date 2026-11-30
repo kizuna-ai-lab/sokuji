@@ -1,0 +1,149 @@
+/** The pre-buffer rule for streamed speech (streaming design §5.4): hold a sentence only as long as generation needs. */
+import { describe, expect, it } from 'vitest';
+import { LEAD_S } from '../../lib/audio/clipQueue';
+import {
+  DEFAULT_EXPECTED_CHUNK_S, SpeechPacer, expectedChunkS, generationRate, projectPlayback, shouldStart, type HoldInputs,
+} from './preBuffer';
+
+const RATE = 24000;
+const chunk = (seconds: number) => new Int16Array(Math.round(seconds * RATE));
+const base = (over: Partial<HoldInputs>): HoldInputs => ({
+  estimateS: 4, rtf: 1, previousRate: null, expectedChunkS: 0.25, arrivals: [], heldS: 0, aheadS: 0, ...over,
+});
+
+describe('generationRate', () => {
+  it('one arrival: 1/rtf', () => {
+    expect(generationRate(base({ rtf: 0.5, arrivals: [{ atMs: 0, durS: 0.08 }] }))).toBeCloseTo(2, 10);
+  });
+
+  it('no rtf: the slow default, never fast (Review Focus 4)', () => {
+    expect(generationRate(base({ rtf: 0, arrivals: [{ atMs: 0, durS: 0.08 }] }))).toBeCloseTo(1 / 8, 10);
+  });
+
+  it("the last sentence's rate beats the load-time rtf", () => {
+    expect(generationRate(base({ rtf: 0.5, previousRate: 1.5, arrivals: [{ atMs: 0, durS: 0.08 }] }))).toBe(1.5);
+  });
+
+  it('from two arrivals on: the audio after the first over the time since it', () => {
+    const arrivals = [{ atMs: 0, durS: 0.08 }, { atMs: 100, durS: 0.16 }, { atMs: 300, durS: 0.32 }];
+    expect(generationRate(base({ arrivals }))).toBeCloseTo(1.6, 10);
+  });
+});
+
+describe('shouldStart', () => {
+  const first = [{ atMs: 0, durS: 0.08 }];
+
+  it('a card ten times faster than real time plays its first 80 ms at once', () => {
+    expect(shouldStart(base({ rtf: 0.1, arrivals: first, heldS: 0.08 }))).toBe(true);
+  });
+
+  it('a card near real time waits for one expected chunk plus the lead', () => {
+    expect(shouldStart(base({ rtf: 0.97, arrivals: first, heldS: 0.08 }))).toBe(false);
+    const gap = 0.25 / (1 / 0.97);
+    expect(shouldStart(base({ rtf: 0.97, arrivals: first, heldS: gap + LEAD_S + 1e-9 }))).toBe(true);
+  });
+
+  it('a slow card waits, unless the sentence before still has enough queued (Review Focus 2)', () => {
+    expect(shouldStart(base({ rtf: 2, arrivals: first, heldS: 0.08 }))).toBe(false);
+    expect(shouldStart(base({ rtf: 2, arrivals: first, heldS: 0.08, aheadS: 4.5 }))).toBe(true);
+  });
+
+  it('audio past the estimate leaves nothing to wait for but the next chunk (Review Focus 5)', () => {
+    const arrivals = [{ atMs: 0, durS: 3 }, { atMs: 3000, durS: 3 }];
+    const gap = 3 / (3 / 3);
+    expect(shouldStart(base({ arrivals, heldS: 0.5 }))).toBe(false);
+    expect(shouldStart(base({ arrivals, heldS: gap + LEAD_S + 1e-9 }))).toBe(true);
+  });
+});
+
+describe('expectedChunkS', () => {
+  it('a family that grows its chunks has its own size; others the coalescing block', () => {
+    expect(expectedChunkS('qwen3_tts')).toBe(0.96);
+    expect(expectedChunkS(undefined)).toBe(DEFAULT_EXPECTED_CHUNK_S);
+    expect(DEFAULT_EXPECTED_CHUNK_S).toBe(0.25);
+  });
+});
+
+describe('projectPlayback', () => {
+  it('back-to-back releases do not stall', () => {
+    expect(projectPlayback([{ atMs: 0, durS: 1 }, { atMs: 500, durS: 1 }])).toMatchObject({ stalls: 0, stallMs: 0 });
+  });
+
+  it('a release 200 ms after the tail is one stall of 250 ms (200 plus the lead)', () => {
+    const r = projectPlayback([{ atMs: 0, durS: 1 }, { atMs: 1250, durS: 1 }]);
+    expect(r.stalls).toBe(1);
+    expect(r.stallMs).toBeCloseTo(250, 6);
+  });
+});
+
+describe('SpeechPacer', () => {
+  /** A pacer on a virtual clock; `released` records each release with the clock time. */
+  const pacer = (rtf: number, family?: string) => {
+    let t = 0;
+    const released: Array<{ at: number; n: number }> = [];
+    const p = new SpeechPacer({ rtf, family, now: () => t, release: (pcm) => released.push({ at: t, n: pcm.length }) });
+    return { p, released, advance: (ms: number) => { t += ms; } };
+  };
+
+  it('a fast card releases its first chunk at once', () => {
+    const { p, released } = pacer(0.1);
+    p.begin('The train to the airport leaves in ten minutes.');
+    p.push(chunk(0.08));
+    expect(released).toHaveLength(1);
+  });
+
+  it('a slow card holds, then releases in arrival order on the push that starts it', () => {
+    const { p, released, advance } = pacer(1.0);
+    p.begin('Short.');                                              // ~0.5 s of speech
+    p.push(chunk(0.08));
+    expect(released).toHaveLength(0);
+    advance(80);
+    p.push(chunk(0.1));
+    advance(100);
+    p.push(chunk(0.2));
+    expect(released.map((r) => r.n)).toEqual([0.08 * RATE, 0.1 * RATE, 0.2 * RATE]);
+    expect(new Set(released.map((r) => r.at)).size).toBe(1);        // all at once, when it started
+  });
+
+  it('a short sentence on a slow card releases nothing before end(), then everything in order', () => {
+    const { p, released, advance } = pacer(4.0);
+    p.begin('Hi.');
+    p.push(chunk(0.08));
+    advance(400);
+    p.push(chunk(0.08));
+    expect(released).toHaveLength(0);
+    const report = p.end();
+    expect(released.map((r) => r.n)).toEqual([0.08 * RATE, 0.08 * RATE]);
+    expect(report.chunks).toBe(2);
+    expect(report.waitMs).toBe(400);
+  });
+
+  it('drop() releases nothing of the cancelled sentence (Review Focus 1)', () => {
+    const { p, released } = pacer(4.0);
+    p.begin('Hello there.');
+    p.push(chunk(0.08));
+    p.drop();
+    expect(released).toHaveLength(0);
+    p.begin('Next.');
+    expect(released).toHaveLength(0);
+  });
+
+  it("a second sentence counts the first's queued audio as ahead", () => {
+    const { p, released, advance } = pacer(2.0);
+    p.begin('Hi.');
+    p.push(chunk(3));
+    p.end();                                                         // 3 s released at t = 0
+    advance(100);
+    p.begin('The train to the airport leaves in ten minutes.');
+    p.push(chunk(0.08));
+    // ~3.9 s estimate at rate 0.5: deficit ≈ 3.8 s, gap 0.5 s; 2.95 s ahead + 0.08 held is not enough yet.
+    expect(released).toHaveLength(1);
+  });
+
+  it('an unknown rtf holds a fast-arriving first chunk (Review Focus 4)', () => {
+    const { p, released } = pacer(0);
+    p.begin('The train to the airport leaves in ten minutes.');
+    p.push(chunk(0.08));
+    expect(released).toHaveLength(0);
+  });
+});

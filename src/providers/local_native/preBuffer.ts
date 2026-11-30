@@ -1,0 +1,206 @@
+/**
+ * The pre-buffer for streamed speech (streaming design §5.4): while a sentence's audio streams in, hold it only as
+ * long as generation needs to stay ahead of playback, then play. Never longer than the whole sentence (end() releases
+ * what is held), so a streamed sentence never starts later than an unstreamed one would.
+ *
+ * The rule, from the audio received so far in this sentence:
+ *   rate      = audio seconds per wall second: from the second arrival on, the audio after the first over the time since
+ *               it; before that the last sentence's rate, else 1/rtf, else 1/TTS_ASSUMED_RTF
+ *   remaining = the estimated sentence length minus the audio received (never below 0)
+ *   deficit   = remaining / rate − remaining: generation still to come beyond the audio still to come
+ *   gap       = max(largest chunk seen, the family's expected chunk) / rate: how long the next chunk can take to arrive
+ *   start when held + ahead ≥ SAFETY · deficit + gap + LEAD_S, `ahead` being what this pacer already released that has
+ *   not played yet (the sentence before, still sounding).
+ */
+import { LEAD_S, STARVED_S } from '../../lib/audio/clipQueue';
+import { SAMPLE_RATE } from '../../lib/contract/adapter';
+import { TTS_ASSUMED_RTF, estimateSpeechSeconds } from '../../lib/local-inference/native/speechTiming';
+
+/** The engine's coalescing block (electron/engine/tts/coalesce.ts COALESCE_S): the chunk size of most families. */
+export const DEFAULT_EXPECTED_CHUNK_S = 0.25;
+
+/** The largest block a family's stream reaches after coalescing: families whose chunks grow (qwen3: 1, 2, 4, 8, 12
+ *  frames) outgrow "the largest seen so far". Seeded from the streaming facts §3; set from the measured traces. */
+export const EXPECTED_CHUNK_BY_FAMILY: Readonly<Record<string, number>> = {
+  qwen3_tts: 0.96, zonos3: 1.07, neutts: 0.5, m5_tts_voiceclone: 0.32, m5_tts_customvoice: 0.32,
+};
+
+export function expectedChunkS(family: string | undefined): number {
+  return (family !== undefined ? EXPECTED_CHUNK_BY_FAMILY[family] : undefined) ?? DEFAULT_EXPECTED_CHUNK_S;
+}
+
+/** Multiplies the deficit; set from the measured traces. */
+export const SAFETY = 1;
+
+export interface Arrival { atMs: number; durS: number }
+
+export interface HoldInputs {
+  /** The sentence's estimated length, seconds. */
+  estimateS: number;
+  /** The load-time rtf (synthesis time / audio time); 0 = unknown. */
+  rtf: number;
+  /** The last finished sentence's measured rate, when it had two arrivals. */
+  previousRate: number | null;
+  expectedChunkS: number;
+  /** This sentence's chunks as they arrived. */
+  arrivals: readonly Arrival[];
+  /** Audio of this sentence held back, seconds. */
+  heldS: number;
+  /** Audio already released that has not played yet, seconds. */
+  aheadS: number;
+}
+
+/** Audio seconds generated per wall second. */
+export function generationRate(i: Pick<HoldInputs, 'rtf' | 'previousRate' | 'arrivals'>): number {
+  const a = i.arrivals;
+  if (a.length >= 2) {
+    const spanS = (a[a.length - 1].atMs - a[0].atMs) / 1000;
+    let audio = 0;
+    for (let k = 1; k < a.length; k++) audio += a[k].durS;
+    return spanS > 0 ? audio / spanS : Infinity;
+  }
+  if (i.previousRate !== null && i.previousRate > 0) return i.previousRate;
+  return 1 / (i.rtf > 0 ? i.rtf : TTS_ASSUMED_RTF);
+}
+
+export function shouldStart(i: HoldInputs): boolean {
+  const rate = generationRate(i);
+  let received = 0;
+  let largest = 0;
+  for (const a of i.arrivals) { received += a.durS; largest = Math.max(largest, a.durS); }
+  const remaining = Math.max(0, i.estimateS - received);
+  const deficit = Number.isFinite(rate) ? Math.max(0, remaining / rate - remaining) : 0;
+  const gap = Number.isFinite(rate) ? Math.max(largest, i.expectedChunkS) / rate : 0;
+  return i.heldS + i.aheadS >= SAFETY * deficit + gap + LEAD_S;
+}
+
+/**
+ * Where released audio plays, as ClipQueue.enqueue schedules it: a release continues at the tail while more than
+ * STARVED_S of it is ahead of the clock, else starts one lead ahead; a restart after the first release is a stall.
+ */
+export function projectPlayback(releases: readonly Arrival[], tailMs = 0, leadS = LEAD_S): { stalls: number; stallMs: number; tailMs: number } {
+  let tail = tailMs;
+  let stalls = 0;
+  let stallMs = 0;
+  releases.forEach((r, k) => {
+    const continues = tail > r.atMs + STARVED_S * 1000;
+    const at = continues ? tail : r.atMs + leadS * 1000;
+    if (!continues && k > 0) { stalls++; stallMs += at - tail; }
+    tail = at + r.durS * 1000;
+  });
+  return { stalls, stallMs, tailMs: tail };
+}
+
+export interface SentenceReport {
+  /** From begin() to the first release; null when nothing was released. */
+  waitMs: number | null;
+  /** From begin() to the first chunk; null when none came. */
+  firstChunkMs: number | null;
+  chunks: number;
+  stalls: number;
+  stallMs: number;
+  /** The sentence's measured rate (audio s per wall s); NaN with fewer than two arrivals. */
+  rate: number;
+}
+
+/** One translation's streamed speech (one speakNative call): sentences one after another, each held by the rule. */
+export class SpeechPacer {
+  private readonly family: string | undefined;
+  private readonly rtf: number;
+  private readonly now: () => number;
+  private readonly releaseFn: (pcm: Int16Array) => void;
+  /** Where everything this pacer released ends, projected as ClipQueue plays it. */
+  private tailMs = 0;
+  private previousRate: number | null = null;
+  // The current sentence.
+  private beginMs = 0;
+  private estimateS = 0;
+  private arrivals: Arrival[] = [];
+  private held: Int16Array[] = [];
+  private heldS = 0;
+  private started = false;
+  private waitMs: number | null = null;
+  private releases: Arrival[] = [];
+  private tailAtBegin = 0;
+  /** The current sentence was cancelled: none of it plays, not even a chunk that arrives after drop(). */
+  private droppedSentence = false;
+
+  constructor(o: { rtf: number; family?: string; now: () => number; release: (pcm: Int16Array) => void }) {
+    this.rtf = o.rtf;
+    this.family = o.family;
+    this.now = o.now;
+    this.releaseFn = o.release;
+  }
+
+  begin(sentence: string): void {
+    this.beginMs = this.now();
+    this.estimateS = estimateSpeechSeconds(sentence);
+    this.arrivals = [];
+    this.held = [];
+    this.heldS = 0;
+    this.started = false;
+    this.waitMs = null;
+    this.releases = [];
+    this.tailAtBegin = this.tailMs;
+    this.droppedSentence = false;
+  }
+
+  push(pcm: Int16Array): void {
+    if (pcm.length === 0) return;
+    const t = this.now();
+    const durS = pcm.length / SAMPLE_RATE;
+    this.arrivals.push({ atMs: t, durS });
+    if (this.started) { this.release(pcm, t); return; }
+    this.held.push(pcm);
+    this.heldS += durS;
+    const start = shouldStart({
+      estimateS: this.estimateS, rtf: this.rtf, previousRate: this.previousRate, expectedChunkS: expectedChunkS(this.family),
+      arrivals: this.arrivals, heldS: this.heldS, aheadS: Math.max(0, (this.tailMs - t) / 1000),
+    });
+    if (start) this.releaseHeld(t);
+  }
+
+  /** The sentence ended: whatever is still held plays now. */
+  end(): SentenceReport {
+    if (!this.started && this.held.length > 0) this.releaseHeld(this.now());
+    const rate = this.arrivals.length >= 2 ? generationRate({ rtf: this.rtf, previousRate: null, arrivals: this.arrivals }) : NaN;
+    if (Number.isFinite(rate) && rate > 0) this.previousRate = rate;
+    const { stalls, stallMs } = projectPlayback(this.releases, this.tailAtBegin);
+    return {
+      waitMs: this.waitMs,
+      firstChunkMs: this.arrivals.length > 0 ? this.arrivals[0].atMs - this.beginMs : null,
+      chunks: this.arrivals.length,
+      stalls,
+      stallMs,
+      rate,
+    };
+  }
+
+  /** The sentence was cancelled: nothing held plays. */
+  drop(): void {
+    this.held = [];
+    this.heldS = 0;
+    this.started = true;   // a late push of the cancelled sentence must not start it either
+    this.arrivals = [];
+    this.releases = [];
+    this.droppedSentence = true;
+  }
+
+  private releaseHeld(t: number): void {
+    this.started = true;
+    this.waitMs = t - this.beginMs;
+    const held = this.held;
+    this.held = [];
+    this.heldS = 0;
+    for (const pcm of held) this.release(pcm, t);
+  }
+
+  private release(pcm: Int16Array, t: number): void {
+    if (this.droppedSentence) return;
+    const durS = pcm.length / SAMPLE_RATE;
+    const at = this.tailMs > t + STARVED_S * 1000 ? this.tailMs : t + LEAD_S * 1000;
+    this.tailMs = at + durS * 1000;
+    this.releases.push({ atMs: t, durS });
+    this.releaseFn(pcm);
+  }
+}

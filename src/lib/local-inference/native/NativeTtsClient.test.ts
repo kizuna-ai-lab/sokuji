@@ -228,6 +228,13 @@ describe('NativeTtsClient synthesis budget', () => {
     expect(budgetOf(conn)).toBe(157_400);
   });
 
+  it('budgets CJK text by its own speech rate, not 12 chars/s (task #199)', async () => {
+    const conn = new FakeSidecarConnection();
+    const c = await initWithRtf(conn, 7.87);
+    void c.generate('我'.repeat(40));                // ~10s of speech at 4 chars/s, not 3.3s
+    expect(budgetOf(conn)).toBe(157_400);
+  });
+
   it('never shortens a timeout: a fast model still gets the old 30s floor', async () => {
     const conn = new FakeSidecarConnection();
     const c = await initWithRtf(conn, 0.1);          // 10x faster than real time
