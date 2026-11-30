@@ -584,43 +584,42 @@ describe('batch-2 speech cards (audio.cpp 0.9.6)', () => {
 
 describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
   // id → [family, graph family, default quant, the default rung's exact download (its files and the card's companions),
-  //       quants, language count, sample rate, tiers]. Sizes are the hub's at the pinned revisions. Tiers are CPU only
-  //       until Task 15 measures them (spec §10.4: a family starts CPU-only).
+  //       quants, language count, sample rate, tiers]. Sizes are the hub's at the pinned revisions. Tiers are the measured ones (Task 15).
   const ROWS: Record<string, readonly [string, string, string, number, readonly string[], number, number, readonly string[]]> = {
-    'kitten-tts-mini-0.8': ['kitten_tts', 'kitten_tts', 'orig', 302167648, ['orig'], 1, 24000, ['cpu']],
-    // Upstream validated neither Vulkan nor Metal, and it aborts inside ggml-vulkan on every text: CPU only, no op recording.
+    'kitten-tts-mini-0.8': ['kitten_tts', 'kitten_tts', 'orig', 302167648, ['orig'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    // Upstream validated neither Vulkan nor Metal, and it aborts inside ggml-vulkan on every text: CPU only, no op recording (Metal spoke, but nothing lets the app check another Apple GPU).
     'inflect-micro-v2': ['inflect_v2', 'inflect_v2', 'orig', 72082592, ['orig'], 1, 24000, ['cpu']],
-    'piper-lessac-medium': ['piper_tts', 'piper_tts', 'orig', 62662016, ['orig'], 1, 22050, ['cpu']],
+    'piper-lessac-medium': ['piper_tts', 'piper_tts', 'orig', 62662016, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     // The hub's tree sizes, not the README's.
-    'soprano-1.1-80m': ['soprano_tts', 'soprano_tts', 'q8_0', 123162336, ['q8_0', 'bf16'], 1, 32000, ['cpu']],
-    'tiny-voca-4.5m': ['tiny_voca', 'tiny_voca', 'orig', 23568000, ['orig'], 1, 24000, ['cpu']],
+    'soprano-1.1-80m': ['soprano_tts', 'soprano_tts', 'q8_0', 123162336, ['q8_0', 'bf16'], 1, 32000, ['gpu-vulkan', 'cpu']],
+    'tiny-voca-4.5m': ['tiny_voca', 'tiny_voca', 'orig', 23568000, ['orig'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     // The GGUF plus default-voice.safetensors (256,136), both at the root of the repo.
-    'gradium-phonon-31m': ['gradium_phonon', 'gradium_phonon', 'q8_0', 85204768 + 256136, ['q8_0'], 1, 24000, ['cpu']],
+    'gradium-phonon-31m': ['gradium_phonon', 'gradium_phonon', 'q8_0', 85204768 + 256136, ['q8_0'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     // sanoTTS: one card per voice, each its f32 GGUF plus config.json (A§4); the voice's language is its load language.
     // en, pt, fr, de at 24 kHz; the f16 GGUF at the root of the repo (its safetensors package is no rung).
-    'sopro-v2-turbo': ['sopro_tts', 'sopro_tts', 'f16', 317653216, ['f16'], 4, 24000, ['cpu']],
+    'sopro-v2-turbo': ['sopro_tts', 'sopro_tts', 'f16', 317653216, ['f16'], 4, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     // The 18m-ReFL f32 GGUF (111,809,536) plus embeddings/alba.safetensors (4,163,992), a rung file.
-    'pocket-tts-small-18m': ['pocket_tts_small', 'pocket_tts_small', 'f32', 111809536 + 4163992, ['f32'], 1, 24000, ['cpu']],
+    'pocket-tts-small-18m': ['pocket_tts_small', 'pocket_tts_small', 'f32', 111809536 + 4163992, ['f32'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     // q8_0 only (the f16 package would 404). Upstream calls it "testing" and gives it no GPU coverage: tiers come from the measurement.
-    'chatterbox-turbo': ['chatterbox_turbo', 'chatterbox_turbo', 'q8_0', 699102368, ['q8_0'], 1, 24000, ['cpu']],
-    'sanotts-heart-nano': ['sanotts_nano', 'sanotts', 'orig', 1197865, ['orig'], 1, 24000, ['cpu']],
-    'sanotts-heart': ['sanotts_nano', 'sanotts', 'orig', 9110089, ['orig'], 1, 24000, ['cpu']],
-    'sanotts-amy': ['sanotts_piperlite', 'sanotts', 'orig', 5840484, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-hfc': ['sanotts_piperlite', 'sanotts', 'orig', 7360930, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-kristin': ['sanotts_piperlite', 'sanotts', 'orig', 5609996, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-vi': ['sanotts_piperlite', 'sanotts', 'orig', 6285413, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-id': ['sanotts_piperlite', 'sanotts', 'orig', 6272061, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-cs': ['sanotts_piperlite', 'sanotts', 'orig', 6299079, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-de': ['sanotts_piperlite', 'sanotts', 'orig', 6288110, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-es': ['sanotts_piperlite', 'sanotts', 'orig', 6278510, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-fr': ['sanotts_piperlite', 'sanotts', 'orig', 6288136, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-it': ['sanotts_piperlite', 'sanotts', 'orig', 6288814, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-pt': ['sanotts_piperlite', 'sanotts', 'orig', 6288229, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-ro': ['sanotts_piperlite', 'sanotts', 'orig', 6287496, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-ru': ['sanotts_piperlite', 'sanotts', 'orig', 6293857, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-tr': ['sanotts_piperlite', 'sanotts', 'orig', 6275976, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-ne': ['sanotts_piperlite', 'sanotts', 'orig', 5927394, ['orig'], 1, 22050, ['cpu']],
-    'sanotts-hi': ['sanotts_piperlite', 'sanotts', 'orig', 6026880, ['orig'], 1, 22050, ['cpu']],
+    'chatterbox-turbo': ['chatterbox_turbo', 'chatterbox_turbo', 'q8_0', 699102368, ['q8_0'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-heart-nano': ['sanotts_nano', 'sanotts', 'orig', 1197865, ['orig'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-heart': ['sanotts_nano', 'sanotts', 'orig', 9110089, ['orig'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-amy': ['sanotts_piperlite', 'sanotts', 'orig', 5840484, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-hfc': ['sanotts_piperlite', 'sanotts', 'orig', 7360930, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-kristin': ['sanotts_piperlite', 'sanotts', 'orig', 5609996, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-vi': ['sanotts_piperlite', 'sanotts', 'orig', 6285413, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-id': ['sanotts_piperlite', 'sanotts', 'orig', 6272061, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-cs': ['sanotts_piperlite', 'sanotts', 'orig', 6299079, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-de': ['sanotts_piperlite', 'sanotts', 'orig', 6288110, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-es': ['sanotts_piperlite', 'sanotts', 'orig', 6278510, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-fr': ['sanotts_piperlite', 'sanotts', 'orig', 6288136, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-it': ['sanotts_piperlite', 'sanotts', 'orig', 6288814, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-pt': ['sanotts_piperlite', 'sanotts', 'orig', 6288229, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-ro': ['sanotts_piperlite', 'sanotts', 'orig', 6287496, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-ru': ['sanotts_piperlite', 'sanotts', 'orig', 6293857, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-tr': ['sanotts_piperlite', 'sanotts', 'orig', 6275976, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-ne': ['sanotts_piperlite', 'sanotts', 'orig', 5927394, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-hi': ['sanotts_piperlite', 'sanotts', 'orig', 6026880, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
   };
 
   it.each(BATCH3_TTS.map((id) => [id] as const))('%s', (id) => {

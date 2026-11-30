@@ -420,6 +420,32 @@ export const TTS_TIER_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
   // neutts: no Vulkan (its head multiplies BF16 weights by an F16 input, which ggml-vulkan cannot; test_common names
   // it); Metal en 5.
   neutts: ['gpu-metal', 'cpu'],
+  // Batch 3 (plan 2026-11-30-tts-batch3.md, Task 15), at each card's default precision. Vulkan: GB10, 20 sentences a language
+  // (Soniox); Metal: Sophie's M4, 3 sentences; CPU: GB10, 3 sentences; speed: BigBlack (RTX 4070 SUPER / i7-14700F). % = error rate.
+  // kitten_tts: Vulkan en 2.0, Metal en 4.8, CPU en 1.6; RTX 4070 42x / CPU 5.0x real time.
+  kitten_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // inflect_v2: aborts in ggml-vulkan on every text (no op recording); it spoke on Metal (en 4.8), but with no recording the
+  // app cannot check another Apple GPU and an abort takes the process down; CPU runs 7.3x real time -> CPU only.
+  inflect_v2: ['cpu'],
+  // piper_tts: Vulkan en 3.5, Metal en 8.1, CPU en 1.6.
+  piper_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // sanotts_nano (heart-nano, heart): Vulkan en 1.5, Metal en 4.8-6.5, CPU en 1.6.
+  sanotts_nano: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // sanotts_piperlite: all 16 voices spoke on every lane; Vulkan 2-9 % except vi 20; Metal vi 46 (n=3); ne unmeasured (no recognizer).
+  sanotts_piperlite: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // soprano_tts: Vulkan en 2.7, CPU en 1.6; Metal aborts in its causal-decoder prefill (ggml-metal op encode, signal 6, twice): no Metal.
+  soprano_tts: ['gpu-vulkan', 'cpu'],
+  // sopro_tts: Vulkan en 3.0, pt 9.3, fr 7.1, de 3.1; Metal en 3.2, pt 3.4, fr 5.8, de 2.2.
+  sopro_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // tiny_voca: Vulkan en 1.7, Metal en 4.8, CPU en 1.6.
+  tiny_voca: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // gradium_phonon: Vulkan en 2.2, Metal en 4.8, CPU en 3.2.
+  gradium_phonon: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // pocket_tts_small: Vulkan en 2.0, Metal en 4.8, CPU en 0.0.
+  pocket_tts_small: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // chatterbox_turbo: Vulkan en 2.0, Metal en 6.5, CPU en 4.8 (CPU 0.98x real time, RTX 4070 7.2x). Not GPU-only: owner card
+  // f2231f4c applied that to VibeVoice 7B alone.
+  chatterbox_turbo: ['gpu-vulkan', 'gpu-metal', 'cpu'],
 };
 
 

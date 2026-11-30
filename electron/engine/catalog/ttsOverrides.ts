@@ -393,7 +393,10 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
   // test_soprano_stops_with_its_text pin passed without eos_bias, so no request option is set.
   soprano_tts: {
     batch: 3, pinRevision: true,
-    cards: [{ id: 'soprano-1.1-80m', name: 'Soprano 1.1 80M', family: 'soprano_tts', packages: /^soprano_1_1_80m_/, clones: false, sampleRate: 32000 }],
+    cards: [{ id: 'soprano-1.1-80m', name: 'Soprano 1.1 80M', family: 'soprano_tts', packages: /^soprano_1_1_80m_/, clones: false, sampleRate: 32000,
+      // soprano-1.1-80m-q8_0.gguf's header (2026-11-30): its bf16 sits in vectors only; the wide rung set would make Vulkan refuse it.
+      headerDtypes: { q8_0: ['bf16:vector', 'f16', 'f32', 'q8_0'] },
+    }],
   },
   // B§1: English; two built-in voices (M2, F2), no cloning; 24 kHz; Apache-2.0. Its own phonemizer reads `{...}` in the text as
   // CMUdict phonemes (B§1.7): reported, not changed.

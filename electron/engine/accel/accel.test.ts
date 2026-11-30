@@ -1015,6 +1015,8 @@ describe('tiers, weights and dtypes', () => {
   it("before download, a card's own header set stands in for the rung's wide fallback (cosyvoice3's bf16 is vectors only)", async () => {
     seams.cachedFilePath = () => null;
     expect(await weightDtypes(ttsModel('cosyvoice3')!, 'q8_0')).toEqual(['bf16:vector', 'f16', 'f32', 'q8_0']);
+    // soprano's q8_0 file keeps bf16 in vectors only, so its pre-download verdict matches the file.
+    expect(await weightDtypes(ttsModel('soprano-1.1-80m')!, 'q8_0')).toEqual(['bf16:vector', 'f16', 'f32', 'q8_0']);
     // A card without one keeps the deliberately wide rung set.
     expect(new Set(await weightDtypes(ttsModel('ming3-tts-0.5b')!, 'q8_0'))).toEqual(RUNG_FALLBACK_DTYPES.q8_0);
   });
