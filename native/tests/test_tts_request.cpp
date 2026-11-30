@@ -1274,10 +1274,6 @@ static void espeak_windows_utf8_locale() {
 // (kitten_tts/session.cpp:30-33; batch3-facts-a, cross-family eSpeak note). The option is the folder reach_espeak_data
 // chooses, the one Kokoro gets: as it is, by the library folder's 8.3 short name, or a private copy; or the load is refused.
 static std::string sopt(const SessionPlan &s, const std::string &k) { auto it = s.options.find(k); return it == s.options.end() ? "" : it->second; }
-static bool same_file(const std::string &spelled, const fs::path &p) {   // how the family's session reads `spelled` back
-    std::error_code ec;
-    return !spelled.empty() && fs::equivalent(fs::path(spelled), p, ec);
-}
 // Every reader of an espeak_data_path value `value`, `r` being what reach_espeak_data chose for the same library folder: the
 // family's session makes std::filesystem::path(value), a narrow string that Windows reads in its code page, which must be
 // exactly that folder; then audio.cpp and eSpeak-ng's own readers, as for Kokoro (expect_reaches, which on Windows makes
@@ -1315,6 +1311,18 @@ static void batch3_session_plans() {
         std::error_code ec;
         fs::remove_all(r.folder.parent_path(), ec);              // espeak-<stamp>
         fs::remove(r.folder.parent_path().parent_path(), ec);   // Sokuji-<SID>, only when nothing else is in it
+    };
+    // The user's AUDIOCPP_ESPEAK_DATA is Kokoro's alone: with it set, kitten_tts's option is still the folder
+    // reach_espeak_data chooses for the library folder `folder` on `platform` (the data as it is, its short name or a private
+    // copy), reaching `folder`'s data `d`. Returns that choice.
+    const auto keeps_own_data = [&model](const fs::path &folder, const fs::path &d, const EspeakPlatform &platform) {
+        set_env(kEspeakVar, "/elsewhere");
+        const std::string got = sopt(plan_session(fam("kitten_tts"), session(model, folder), &platform), "kitten_tts.espeak_data_path");
+        const EspeakReach r = reach_espeak_data("kitten_tts", folder, platform);
+        set_env(kEspeakVar, nullptr);
+        EXPECT(!got.empty() && got != "/elsewhere", "AUDIOCPP_ESPEAK_DATA does not move kitten_tts's eSpeak data");
+        expect_option_reaches(r, got, d, "with AUDIOCPP_ESPEAK_DATA set, kitten_tts's option is the folder reach_espeak_data chose");
+        return r;
     };
 
     // This machine, an ASCII library folder: the library's own data as it is, and no note.
@@ -1370,13 +1378,20 @@ static void batch3_session_plans() {
     if (ascii_scratch("batch 3's eSpeak ways")) {
         const fs::path dir = scratch_u8("b3_espeak_J\xC3\xBCrgen");
         const fs::path d = make_espeak_data(dir);
-        // The library folder's 8.3 short name: a directory symlink standing for it, or a twin where links are not allowed.
-        const fs::path alias = scratch("b3_espeak_alias") / "JURGEN~1";
-        std::error_code ec;
-        fs::create_directory_symlink(dir, alias, ec);
-        if (ec) make_espeak_data(alias);
-        std::vector<fs::path> shortened;
-        const EspeakPlatform short_way = modelled([&](const fs::path &x) { shortened.push_back(x); return x == dir ? alias : x; }, {});
+        // The library folder's 8.3 short name stands for that folder: a directory symlink where the platform lets this
+        // account make one, and a twin (a folder of its own holding the same data), which is what a Windows account that
+        // may not make links gets. The twin is checked on every platform, the link wherever it can be made.
+        struct Alias { fs::path folder; bool linked; };
+        std::vector<Alias> aliases;
+        {
+            const fs::path link = scratch("b3_espeak_alias") / "JURGEN~1";
+            std::error_code ec;
+            fs::create_directory_symlink(dir, link, ec);
+            if (!ec) aliases.push_back({link, true});
+            const fs::path twin = scratch("b3_espeak_twin") / "JURGEN~1";
+            make_espeak_data(twin);
+            aliases.push_back({twin, false});
+        }
         // No short name: a copy in this user's own folder under an ASCII %ProgramData% (the scratch root).
         const fs::path root = scratch("b3_espeak_root");
         const auto trust = std::make_shared<Trust>();
@@ -1393,17 +1408,26 @@ static void batch3_session_plans() {
         const EspeakPlatform unsafe_way = modelled(unchanged, taken, squatted);
 
         for (const EspeakRow &row : kEspeakRows) {
-            shortened.clear();
-            SessionPlan s = plan_espeak(row, dir, &short_way);
-            EXPECT(s.error.empty() && s.options.size() == 1 && sopt(s, row.key) == (alias / "espeak-ng-data").u8string() &&
-                       shortened == std::vector<fs::path>{dir},
-                   "the library folder's 8.3 short name reaches the family's option; only the library folder is shortened");
-            EspeakReach r = reach_espeak_data(row.name, dir, short_way);
-            EXPECT(r.way == EspeakWay::ShortName, "(reach_espeak_data takes the short name)");
-            expect_option_reaches(r, sopt(s, row.key), d, "the short name is the folder reach_espeak_data chose");
-            EXPECT(s.note == espeak_note(row.name, r) && s.note.rfind(std::string(row.name) + " reads its eSpeak-ng data as " + r.folder.u8string(), 0) == 0 &&
-                       s.note.find(describe(EspeakWay::ShortName)) != std::string::npos,
-                   "the short-name way is noted, naming the family, the folder and the way");
+            SessionPlan s;
+            EspeakReach r;
+            for (const Alias &alias : aliases) {
+                std::vector<fs::path> shortened;
+                const EspeakPlatform short_way =
+                    modelled([&](const fs::path &x) { shortened.push_back(x); return x == dir ? alias.folder : x; }, {});
+                s = plan_espeak(row, dir, &short_way);
+                EXPECT(s.error.empty() && s.options.size() == 1 && sopt(s, row.key) == (alias.folder / "espeak-ng-data").u8string() &&
+                           shortened == std::vector<fs::path>{dir},
+                       "the library folder's 8.3 short name reaches the family's option; only the library folder is shortened");
+                r = reach_espeak_data(row.name, dir, short_way);
+                EXPECT(r.way == EspeakWay::ShortName, "(reach_espeak_data takes the short name)");
+                // A link reaches the library folder itself; a twin is a folder of its own, which holds the same files.
+                const fs::path reached = alias.linked ? d : alias.folder / "espeak-ng-data";
+                EXPECT(alias.linked || same_tree(d, reached), "the twin standing for the short name holds the library's eSpeak data");
+                expect_option_reaches(r, sopt(s, row.key), reached, "the short name is the folder reach_espeak_data chose");
+                EXPECT(s.note == espeak_note(row.name, r) && s.note.rfind(std::string(row.name) + " reads its eSpeak-ng data as " + r.folder.u8string(), 0) == 0 &&
+                           s.note.find(describe(EspeakWay::ShortName)) != std::string::npos,
+                       "the short-name way is noted, naming the family, the folder and the way");
+            }
 
             const size_t held_before = trust->held.size();
             s = plan_espeak(row, dir, &copy_way);
@@ -1439,13 +1463,13 @@ static void batch3_session_plans() {
                        " (a copy, as the library folder has no spelling eSpeak-ng opens): eSpeak-ng opens folders in this system's code page",
                "Kokoro's note names its copy and the way");
         EXPECT(espeak_note("kokoro_tts", reach_espeak_data("kokoro_tts", lib, machine)).empty(), "the data as it is is not noted");
+        // The private copy, in a copy root this test owns: a folder of its own, and still not the user's setting.
+        keeps_own_data(dir, d, copy_way);
     }
 
-    // The user's AUDIOCPP_ESPEAK_DATA is Kokoro's alone: these families always get the library's own data.
-    set_env(kEspeakVar, "/elsewhere");
-    EXPECT(same_file(sopt(plan_session(fam("kitten_tts"), session(model, lib), &machine), "kitten_tts.espeak_data_path"), lib / "espeak-ng-data"),
-           "AUDIOCPP_ESPEAK_DATA does not move kitten_tts's eSpeak data");
-    set_env(kEspeakVar, nullptr);
+    // This machine: whichever way it takes to the library's data (on Windows, a %TEMP% with no spelling eSpeak-ng opens
+    // gets a private copy).
+    leave_nothing(keeps_own_data(lib, data, machine));
 
     // Review Focus 4: a sanoTTS voice speaks the language it was loaded as, so the load needs it.
     for (const char *name : {"sanotts_nano", "sanotts_piperlite"}) {
@@ -1752,12 +1776,18 @@ static void espeak_memo() {
     const fs::path lib_data = make_espeak_data(lib);
     s = plan_espeak(kEspeakRows[0], lib);
     bool kept = false;
+    EspeakReach entry;
     {
         const std::shared_ptr<EspeakMemo> memo = this_process().memo;
         std::lock_guard<std::mutex> lock(memo->mutex);
-        kept = memo->found.count(lib) == 1 && memo->found.at(lib).folder == lib_data;
+        kept = memo->found.count(lib) == 1;
+        if (kept) entry = memo->found.at(lib);
     }
-    EXPECT(s.error.empty() && kept, "a load with no platform given keeps its folder in the process's memo");
+    // The folder the load chose, however it is spelled (on Windows a long %TEMP% may need its 8.3 name), is the one kept,
+    // and it reaches the library's data.
+    EXPECT(s.error.empty() && kept && entry.folder.u8string() == sopt(s, kEspeakRows[0].key),
+           "a load with no platform given keeps its folder in the process's memo");
+    expect_option_reaches(entry, sopt(s, kEspeakRows[0].key), lib_data, "the kept folder reaches the library's eSpeak data");
 }
 
 
@@ -1991,6 +2021,12 @@ static void streaming_families() {
     EXPECT(!fam("omnivoice").streaming, "omnivoice is offline");
 }
 
+// A language the family speaks, for a request it accepts (with load_language "de", which the sanoTTS voices are loaded as
+// here): Japanese, Danish or German where it speaks only that, else English.
+static const char *own_language(const std::string &name) {
+    return name == "irodori_tts" || name == "lfm2_audio_ja" ? "ja" : name == "plapre" ? "da" : name.rfind("sanotts_", 0) == 0 ? "de" : "en";
+}
+
 // Owner (2026-12-01): every synthesis draws its own seed; a fixed one only when the process asks for it (SOKUJI_TTS_SEED:
 // measurements and tests). A family whose audio.cpp session picks a random seed itself when a request names none gets
 // none (audio.cpp v0.9.6: random_u32_seed / random_u64_seed when the option is absent; omnivoice keeps its session RNG,
@@ -2029,9 +2065,7 @@ static void seeds() {
         const FamilyInfo &f = fam(name.c_str());
         ++seen;
         // A plan each family accepts: its own language, a clip with a transcript where it clones.
-        const char *lang = name == "irodori_tts" || name == "lfm2_audio_ja" ? "ja" : name == "plapre" ? "da"
-                         : name.rfind("sanotts_", 0) == 0 ? "de" : "en";
-        RequestInputs r = f.clones ? with_clip(lang, "ref") : in(lang);
+        RequestInputs r = f.clones ? with_clip(own_language(name), "ref") : in(own_language(name));
         r.load_language = "de";
         RequestPlan p = plan_request(f, r);
         if (!p.error.empty()) { std::printf("FAIL seeds: %s: %s\n", name.c_str(), p.error.c_str()); ++failures; continue; }
@@ -2044,8 +2078,10 @@ static void seeds() {
         for (const uint32_t fixed : {0u, 1u, 7u, 4294967295u}) {
             r.fixed_seed = fixed;
             p = plan_request(f, r);
-            if (opt(p, "seed") != std::to_string(fixed)) {
-                std::printf("FAIL seeds: %s sends seed %s with SOKUJI_TTS_SEED=%u\n", name.c_str(), opt(p, "seed").c_str(), fixed);
+            // A refused plan never reaches the decoder, whatever seed it holds: the plan must go ahead, with that seed.
+            if (!p.error.empty() || opt(p, "seed") != std::to_string(fixed)) {
+                std::printf("FAIL seeds: %s with SOKUJI_TTS_SEED=%u: %s, seed %s\n", name.c_str(), fixed,
+                            p.error.empty() ? "planned" : p.error.c_str(), opt(p, "seed").c_str());
                 ++failures;
             }
         }
@@ -2108,11 +2144,15 @@ static void qwen3_bound() {
         const std::string name = names.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
         at = bar == std::string::npos ? names.size() : bar + 3;
         if (name == "qwen3_tts") continue;
+        const FamilyInfo &f = fam(name.c_str());
         for (const bool clip : {false, true}) {
-            RequestInputs o = clip ? with_clip("en", "ref") : in("en");
+            if (!clip && f.voice_required) continue;   // a request the family takes: a language it speaks, a clip where it needs one
+            RequestInputs o = clip ? with_clip(own_language(name), "ref") : in(own_language(name));
+            o.load_language = "de";
             o.text = runaway;
-            if (has(plan_request(fam(name.c_str()), o), "max_tokens")) {
-                std::printf("FAIL qwen3_bound: %s gets max_tokens\n", name.c_str());
+            const RequestPlan p = plan_request(f, o);
+            if (!p.error.empty() || has(p, "max_tokens")) {
+                std::printf("FAIL qwen3_bound: %s (clip %d): %s\n", name.c_str(), clip, p.error.empty() ? "gets max_tokens" : p.error.c_str());
                 ++failures;
             }
         }
