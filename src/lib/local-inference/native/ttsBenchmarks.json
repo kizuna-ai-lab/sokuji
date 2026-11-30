@@ -2853,7 +2853,12 @@
    }
   },
   "inflect-micro-v2@orig": {
-   "accuracy": {},
+   "accuracy": {
+    "en": {
+     "error": 2.48,
+     "ciLower": 0.48
+    }
+   },
    "performance": {
     "cpu": 7.326
    }

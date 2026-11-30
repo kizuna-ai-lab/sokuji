@@ -1790,7 +1790,14 @@
  "inflect-micro-v2@orig": {
   "accuracy": {
    "en": {
-    "missing": "process died (signal 6)"
+    "ciLower": 0.4796163069544364,
+    "device": "cpu",
+    "error": 2.4752475247524752,
+    "metric": "wer",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
    }
   },
   "languages": [
