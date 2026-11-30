@@ -4,15 +4,16 @@ import { CHARS_PER_SECOND, TTS_ASSUMED_RTF, estimateSpeechSeconds } from './spee
 
 describe('estimateSpeechSeconds', () => {
   it('counts each code point at its script rate', () => {
-    expect(estimateSpeechSeconds('Hello world')).toBeCloseTo(11 / 12, 10);
-    expect(estimateSpeechSeconds('你好世界')).toBeCloseTo(1.0, 10);
-    expect(estimateSpeechSeconds('こんにちは')).toBeCloseTo(5 / 7, 10);
-    expect(estimateSpeechSeconds('안녕하세요')).toBeCloseTo(1.0, 10);
-    expect(estimateSpeechSeconds('Hi 世界')).toBeCloseTo(3 / 12 + 2 / 4, 10);
+    expect(estimateSpeechSeconds('Hello world')).toBeCloseTo(11 / 13, 10);
+    expect(estimateSpeechSeconds('你好世界')).toBeCloseTo(4 / 3.3, 10);
+    expect(estimateSpeechSeconds('こんにちは')).toBeCloseTo(5 / 5.5, 10);
+    expect(estimateSpeechSeconds('안녕하세요')).toBeCloseTo(5 / 4.1, 10);
+    expect(estimateSpeechSeconds('Hi 世界')).toBeCloseTo(3 / 13 + 2 / 3.3, 10);
   });
 
-  it('a 30-character Chinese sentence is three times the old 12 chars/s guess', () => {
-    expect(estimateSpeechSeconds('我'.repeat(30))).toBeCloseTo(3 * (30 / 12), 10);
+  it('a 30-character Chinese sentence is four times the Latin-rate guess', () => {
+    expect(estimateSpeechSeconds('我'.repeat(30))).toBeCloseTo(30 / 3.3, 10);
+    expect(estimateSpeechSeconds('我'.repeat(30))).toBeGreaterThan(3.9 * (30 / CHARS_PER_SECOND.other));
   });
 
   it('Thai, Arabic and emoji text use the other rate and stay finite (Review Focus 5)', () => {

@@ -5,7 +5,7 @@ import { DEFAULT_EXPECTED_CHUNK_S } from '../../src/providers/local_native/preBu
 import { COALESCE_S } from '../../electron/engine/tts/coalesce';
 import { estimateSpeechSeconds } from '../../src/lib/local-inference/native/speechTiming';
 
-const TEXT = 'a'.repeat(72);   // 12 chars/s: 6 s
+const TEXT = 'a'.repeat(78);   // 13 chars/s: 6 s
 const GROW = [80, 160, 320, 640, 960, 960, 960, 960, 960, 960];
 
 /** 6 s of audio in Grow chunks, 0.3 s to the first one, then generated at `speed` x real time. */

@@ -9,8 +9,10 @@
  *  one rather than like a fast one. */
 export const TTS_ASSUMED_RTF = 8;
 
-/** Characters said per second, per script. Set from the measured sentences in the streaming measurements (Task 16). */
-export const CHARS_PER_SECOND = { han: 4, kana: 7, hangul: 5, other: 12 } as const;
+/** Characters said per second, per script, from the sentences measured in the streaming runs (every card's FLEURS
+ *  sentences, characters vs audio seconds): each rate is the largest at which the estimate is at least the real length
+ *  for 80 % of that language's sentences (other: en; han: zh; kana: ja with han fixed). Hangul keeps its 5:4 ratio to han. */
+export const CHARS_PER_SECOND = { han: 3.3, kana: 5.5, hangul: 4.1, other: 13 } as const;
 
 const HAN = /\p{Script=Han}/u;
 const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
