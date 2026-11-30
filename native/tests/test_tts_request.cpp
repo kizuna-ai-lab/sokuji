@@ -3,6 +3,7 @@
 // from work/native-ggml1/batch1-facts.md (one section per family, file:line citations there).
 #include "sk_tts_request.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -11,9 +12,27 @@
 #include <functional>
 #include <iterator>
 #include <map>
+#include <memory>
+#include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
+
+#if defined(_WIN32)
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>
+#  include <aclapi.h>
+#  include <sddl.h>
+#  if defined(_MSC_VER)
+#    pragma comment(lib, "advapi32.lib")
+#  endif
+#endif
 
 using namespace sk::tts;
 
@@ -441,11 +460,43 @@ static bool ascii_scratch(const char *what) {
     std::printf("test_tts_request: %s not checked: the temp folder %s is not ASCII\n", what, temp.c_str());
     return false;
 }
-static EspeakPlatform modelled(std::function<fs::path(const fs::path &)> short_name, fs::path copy_root) {
+// Who controls a folder, modelled for the Copy way: a symbolic link stands for a reparse point, `foreign` folders belong to
+// someone else and `shared` ones let others write in them; every folder belongs to the user kUser. Records what was
+// checked and what was made.
+static const std::string kUser = "S-1-5-21-1-2-3-1001";
+struct Trust {
+    std::mutex m;
+    std::set<fs::path> foreign, shared;
+    std::vector<fs::path> asked, made;
+    bool was_asked(const fs::path &d) {
+        std::lock_guard<std::mutex> lock(m);
+        return std::find(asked.begin(), asked.end(), d) != asked.end();
+    }
+};
+static EspeakPlatform modelled(std::function<fs::path(const fs::path &)> short_name, fs::path copy_root,
+                               std::shared_ptr<Trust> trust = std::make_shared<Trust>()) {
     EspeakPlatform p;
     p.opens = ascii_parent;
     p.short_name = std::move(short_name);
     p.copy_root = std::move(copy_root);
+    p.user = kUser;
+    p.distrust = [trust](const fs::path &dir, const std::string &user, bool own) -> std::string {
+        std::lock_guard<std::mutex> lock(trust->m);
+        trust->asked.push_back(dir);
+        std::error_code ec;
+        if (fs::is_symlink(dir, ec)) return "it is a reparse point";
+        if (trust->foreign.count(dir) || user != kUser) return "it is owned by someone else";
+        if (own && trust->shared.count(dir)) return "others may write in it";
+        return "";
+    };
+    p.make_private = [trust](const fs::path &dir, const std::string &, std::error_code &ec) {
+        const bool made = fs::create_directory(dir, ec);
+        if (made) {
+            std::lock_guard<std::mutex> lock(trust->m);
+            trust->made.push_back(dir);
+        }
+        return made;
+    };
     return p;
 }
 
@@ -560,15 +611,19 @@ static void espeak_copy() {
     const fs::path dir = scratch_u8("espeak_copy_J\xC3\xBCrgen");
     const fs::path data = make_espeak_data(dir);
     const fs::path root = scratch("espeak_copy_root") / "Sokuji";   // not made yet
-    const EspeakPlatform p = modelled(unchanged, root);
+    const fs::path mine = root / kUser;
+    const auto trust = std::make_shared<Trust>();
+    const EspeakPlatform p = modelled(unchanged, root, trust);
     EspeakReach r = reach_espeak_data("kokoro_tts", dir, p);
     EXPECT(r.error.empty() && r.way == EspeakWay::Copy, "no short name: the data is copied");
-    EXPECT(r.folder.filename() == "espeak-ng-data" && r.folder.parent_path().parent_path() == root &&
-               r.folder.parent_path().filename().u8string().rfind("espeak-", 0) == 0,
-           "the copy is <root>/espeak-<stamp>/espeak-ng-data");
+    EXPECT(r.folder == mine / ("espeak-" + espeak_data_stamp(data)) / "espeak-ng-data",
+           "the copy is <root>/<user SID>/espeak-<stamp>/espeak-ng-data");
+    EXPECT(trust->made.size() == 1 && trust->made[0] == mine, "the per-user folder is made this user's alone");
+    EXPECT(trust->was_asked(root) && trust->was_asked(mine) && trust->was_asked(r.folder.parent_path()) && trust->was_asked(r.folder),
+           "the root and every folder below it that is used are checked");
     EXPECT(same_tree(data, r.folder), "the copy holds every file, byte for byte");
     EXPECT(p.opens(r.folder), "eSpeak-ng opens the copy");
-    EXPECT(entries(root) == 1, "only the whole copy is left under the root, no temporary folder");
+    EXPECT(entries(root) == 1 && entries(mine) == 1, "only the whole copy is left, no temporary folder");
     const fs::path first = r.folder;
 
     set_env(kEspeakVar, nullptr);
@@ -581,19 +636,19 @@ static void espeak_copy() {
     const fs::file_time_type old = fs::last_write_time(first / "phontab") - std::chrono::hours(48);
     fs::last_write_time(first / "phontab", old);
     r = reach_espeak_data("kokoro_tts", dir, p);
-    EXPECT(r.error.empty() && r.folder == first && fs::last_write_time(first / "phontab") == old && entries(root) == 1,
+    EXPECT(r.error.empty() && r.folder == first && fs::last_write_time(first / "phontab") == old && entries(mine) == 1,
            "a whole copy is reused, not made again");
 
     // A damaged copy (a file gone, a file changed) is replaced by a whole one.
     fs::remove(first / "phontab");
     write(first / "voices" / "!v" / "m1", "changed");
     r = reach_espeak_data("kokoro_tts", dir, p);
-    EXPECT(r.error.empty() && r.folder == first && same_tree(data, first) && entries(root) == 1, "a damaged copy is replaced");
+    EXPECT(r.error.empty() && r.folder == first && same_tree(data, first) && entries(mine) == 1, "a damaged copy is replaced");
 
     // A newer app's data (same sizes, other bytes) gets its own copy, never the stale one.
     write(data / "phontab", "phontab v2");
     r = reach_espeak_data("kokoro_tts", dir, p);
-    EXPECT(r.error.empty() && r.way == EspeakWay::Copy && r.folder != first && same_tree(data, r.folder) && entries(root) == 2,
+    EXPECT(r.error.empty() && r.way == EspeakWay::Copy && r.folder != first && same_tree(data, r.folder) && entries(mine) == 2,
            "other data gets its own copy");
 
     // Loads racing each other (other processes, here threads) all end with the one whole copy.
@@ -605,7 +660,8 @@ static void espeak_copy() {
     for (std::thread &t : threads) t.join();
     bool all = true;
     for (const EspeakReach &g : got) all = all && g.error.empty() && g.way == EspeakWay::Copy && g.folder == got[0].folder;
-    EXPECT(all && same_tree(data, got[0].folder) && entries(race_root) == 1, "racing loads all get the one whole copy");
+    EXPECT(all && same_tree(data, got[0].folder) && entries(race_root) == 1 && entries(race_root / kUser) == 1,
+           "racing loads all get the one whole copy");
 
     // A root eSpeak-ng could not open either (a non-ASCII %ProgramData%): refused, nothing written there.
     const fs::path elsewhere = scratch_u8("espeak_copy_root_\xC3\xBC") / "Sokuji";
@@ -620,6 +676,111 @@ static void espeak_copy() {
     r = reach_espeak_data("kokoro_tts", dir, modelled(unchanged, blocked));
     EXPECT(r.folder.empty() && r.error.find(dir.u8string()) != std::string::npos && r.error.find(blocked.u8string()) != std::string::npos,
            "a copy that cannot be made is refused, naming where it was to go");
+}
+
+// %ProgramData% lets every user make folders, so the copy goes only where this user is in control (modelled; the real
+// owner and DACL checks are espeak_windows_trust's).
+static void espeak_copy_trust() {
+    if (!ascii_scratch("the copy's folder checks")) return;
+    const fs::path dir = scratch_u8("espeak_trust_J\xC3\xBCrgen");
+    const fs::path data = make_espeak_data(dir);
+    const fs::path base = scratch("espeak_trust");
+    std::error_code ec;
+
+    // Another account made %ProgramData%\Sokuji first and owns it: refused, naming the folder and why, nothing made in it.
+    fs::path root = base / "foreign" / "Sokuji";
+    fs::create_directories(root);
+    auto trust = std::make_shared<Trust>();
+    trust->foreign.insert(root);
+    EspeakReach r = reach_espeak_data("kokoro_tts", dir, modelled(unchanged, root, trust));
+    EXPECT(r.folder.empty() && r.error.find(root.u8string()) != std::string::npos && r.error.find("owned by someone else") != std::string::npos &&
+               entries(root) == 0 && trust->made.empty(),
+           "a copy root owned by someone else is refused, named, and nothing is made in it");
+
+    // Seen from another account, this user's folders are someone else's.
+    fs::create_directories(base / "mine");
+    EspeakPlatform other = modelled(unchanged, base / "mine" / "Sokuji");
+    EXPECT(reach_espeak_data("kokoro_tts", dir, other).error.empty(), "this user's copy is made");
+    other.user = "S-1-5-21-1-2-3-1002";
+    r = reach_espeak_data("kokoro_tts", dir, other);
+    EXPECT(r.folder.empty() && r.error.find("owned by someone else") != std::string::npos, "another account does not use this user's folders");
+
+    // A copy root that is a reparse point (a symbolic link here): refused, nothing written behind it.
+    const fs::path behind = base / "behind";
+    fs::create_directories(behind);
+    root = base / "link";
+    fs::create_directory_symlink(behind, root, ec);
+    if (!ec) {
+        r = reach_espeak_data("kokoro_tts", dir, modelled(unchanged, root));
+        EXPECT(r.folder.empty() && r.error.find(root.u8string()) != std::string::npos && r.error.find("reparse point") != std::string::npos &&
+                   entries(behind) == 0,
+               "a copy root that is a link is refused");
+    }
+
+    // A per-user folder someone else owns, others may write in, or that is a link: left alone, and the copy goes to <SID>-2.
+    for (int kind = 0; kind < 3; ++kind) {
+        root = base / ("per_user_" + std::to_string(kind)) / "Sokuji";
+        const fs::path theirs = root / kUser;
+        trust = std::make_shared<Trust>();
+        if (kind == 2) {
+            fs::create_directories(root);
+            fs::create_directory_symlink(behind, theirs, ec);
+            if (ec) continue;
+        } else {
+            fs::create_directories(theirs);
+            (kind == 0 ? trust->foreign : trust->shared).insert(theirs);
+        }
+        r = reach_espeak_data("kokoro_tts", dir, modelled(unchanged, root, trust));
+        EXPECT(r.error.empty() && r.folder.parent_path().parent_path() == root / (kUser + "-2") && entries(theirs) == 0 &&
+                   same_tree(data, r.folder),
+               "a per-user folder this user does not control is left alone for a fresh one");
+    }
+
+    // Every per-user name taken by a folder this user does not control: refused, naming the root.
+    root = base / "all_taken" / "Sokuji";
+    trust = std::make_shared<Trust>();
+    for (int k = 1; k <= 9; ++k) {
+        const fs::path d = root / (k == 1 ? kUser : kUser + "-" + std::to_string(k));
+        fs::create_directories(d);
+        trust->foreign.insert(d);
+    }
+    r = reach_espeak_data("kokoro_tts", dir, modelled(unchanged, root, trust));
+    EXPECT(r.folder.empty() && r.error.find(root.u8string()) != std::string::npos && r.error.find("this user's alone") != std::string::npos,
+           "with no folder of this user's own the load is refused");
+
+    // A stamp folder in this user's folder that is a link to a twin of the data: refused, and nothing behind it deleted.
+    root = base / "stamp_link" / "Sokuji";
+    fs::create_directories(root / kUser);
+    const fs::path twin = base / "twin";
+    make_espeak_data(twin);
+    fs::create_directory_symlink(twin, root / kUser / ("espeak-" + espeak_data_stamp(data)), ec);
+    if (!ec) {
+        r = reach_espeak_data("kokoro_tts", dir, modelled(unchanged, root));
+        EXPECT(r.folder.empty() && r.error.find("reparse point") != std::string::npos && same_tree(data, twin / "espeak-ng-data"),
+               "a linked stamp folder is refused, even with the right bytes behind it, and nothing there is deleted");
+    }
+}
+
+// The stamp only tells versions apart: a copy whose files hash to it but differ from the library's is replaced. These two
+// contents of voices/!v/m1 give make_espeak_data's folder the same FNV-1a stamp (a cycle search over 8-byte contents).
+static void espeak_copy_collision() {
+    if (!ascii_scratch("the copy's byte comparison")) return;
+    const unsigned char x[8] = {0x8a, 0x94, 0xe9, 0x45, 0xf4, 0xf5, 0xf4, 0x61};
+    const unsigned char y[8] = {0x49, 0xd6, 0x64, 0x5f, 0xaa, 0x5f, 0x8a, 0x3d};
+    const std::string ours(reinterpret_cast<const char *>(x), 8), planted(reinterpret_cast<const char *>(y), 8);
+    const fs::path dir = scratch_u8("espeak_collide_J\xC3\xBCrgen");
+    const fs::path data = make_espeak_data(dir);
+    write(data / "voices" / "!v" / "m1", ours);
+    const EspeakPlatform p = modelled(unchanged, scratch("espeak_collide_root") / "Sokuji");
+    EspeakReach r = reach_espeak_data("kokoro_tts", dir, p);
+    const fs::path copy = r.folder;
+    EXPECT(r.error.empty() && same_tree(data, copy), "the copy is made");
+    write(copy / "voices" / "!v" / "m1", planted);
+    EXPECT(espeak_data_stamp(copy) == espeak_data_stamp(data) && !same_tree(data, copy),
+           "(precondition) the changed copy keeps the stamp; if make_espeak_data changed, search a new pair");
+    r = reach_espeak_data("kokoro_tts", dir, p);
+    EXPECT(r.error.empty() && r.folder == copy && slurp(copy / "voices" / "!v" / "m1") == ours,
+           "a copy that differs from the library's data is replaced, even with the same stamp");
 }
 
 #if defined(_WIN32)
@@ -642,11 +803,94 @@ static void espeak_windows_copy() {
         if (real.opens(data)) {
             EXPECT(r.error.empty() && r.way == EspeakWay::BesideLibrary, "a UTF-8 code page opens a non-ASCII folder as it is");
         } else if (real.opens(no_short.copy_root / "x" / "espeak-ng-data")) {
-            EXPECT(r.way == EspeakWay::Copy, "no 8.3 name: the data is copied");
+            EXPECT(r.way == EspeakWay::Copy && r.folder.parent_path().parent_path().filename().u8string() == real.user,
+                   "no 8.3 name: the data is copied into this user's folder");
             expect_reaches(r, r.folder.u8string(), data, "the copy is reached by both readers");
         } else {
             EXPECT(!r.error.empty() && r.folder.empty(), "no spelling at all: refused");
         }
+    }
+}
+
+// A folder with the security descriptor `sddl`.
+static bool make_dir_sddl(const fs::path &dir, const std::wstring &sddl) {
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &sd, nullptr)) return false;
+    SECURITY_ATTRIBUTES sa{sizeof sa, sd, FALSE};
+    const bool made = CreateDirectoryW(dir.c_str(), &sa) != 0;
+    LocalFree(sd);
+    return made;
+}
+
+// This machine's own owner, DACL and reparse-point checks (sk_tts_request.h, Copy). eSpeak-ng's reader is modelled
+// (ascii_parent), so the copy is reached whatever this machine's code page; everything else is real.
+static void espeak_windows_trust() {
+    if (!ascii_scratch("the Windows copy checks")) return;
+    const EspeakPlatform real = this_platform();
+    EXPECT(real.user.rfind("S-1-", 0) == 0 && ascii(real.user) && real.distrust && real.make_private, "this user's SID names the per-user folder");
+    const std::wstring me(real.user.begin(), real.user.end());
+    const fs::path dir = scratch_u8("espeak_wtrust_J\xC3\xBCrgen");
+    const fs::path data = make_espeak_data(dir);
+    const fs::path base = scratch("espeak_wtrust");
+    EspeakPlatform p = real;
+    p.opens = ascii_parent;
+    p.short_name = unchanged;
+    std::error_code ec;
+
+    // make_private: owned by this user, a protected DACL of three entries (this user, SYSTEM, Administrators).
+    const fs::path made = base / "made";
+    EXPECT(real.make_private(made, real.user, ec), "make_private makes a folder");
+    EXPECT(real.distrust(made, real.user, true).empty(), "a folder make_private made is this user's alone");
+    PACL dacl = nullptr;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    EXPECT(GetNamedSecurityInfoW(made.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &dacl, nullptr, &sd) == ERROR_SUCCESS &&
+               GetSecurityDescriptorControl(sd, &control, &revision) && (control & SE_DACL_PROTECTED) && dacl && dacl->AceCount == 3,
+           "make_private's DACL is protected and has three entries");
+    LocalFree(sd);
+
+    // %ProgramData%\Sokuji owned by another SID: here a folder this user owns, checked for another account.
+    fs::path root = base / "owned" / "Sokuji";
+    fs::create_directories(root.parent_path());
+    EXPECT(make_dir_sddl(root, L"O:" + me + L"D:P(A;OICI;FA;;;" + me + L")(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"), "made a folder this user owns");
+    const std::string other = "S-1-5-21-1-2-3-1002";
+    EXPECT(real.distrust(root, other, false).find("owned by " + real.user) != std::string::npos, "a folder owned by another SID is not trusted");
+    p.copy_root = root;
+    p.user = other;
+    EspeakReach r = reach_espeak_data("kokoro_tts", dir, p);
+    EXPECT(r.folder.empty() && r.error.find(root.u8string()) != std::string::npos && r.error.find("owned by") != std::string::npos,
+           "a Sokuji folder owned by another SID is refused, named");
+    p.user = real.user;
+
+    // A reparse point: a junction, which any user may make.
+    const fs::path behind = base / "behind";
+    fs::create_directories(behind);
+    const fs::path junction = base / "junction";
+    const std::wstring mklink = L"mklink /J \"" + junction.native() + L"\" \"" + behind.native() + L"\" >nul";
+    _wsystem(mklink.c_str());
+    const DWORD attributes = GetFileAttributesW(junction.c_str());
+    EXPECT(attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT), "made a junction");
+    EXPECT(real.distrust(junction, real.user, false).find("reparse point") != std::string::npos, "a junction is not trusted");
+    p.copy_root = junction;
+    r = reach_espeak_data("kokoro_tts", dir, p);
+    EXPECT(r.folder.empty() && r.error.find("reparse point") != std::string::npos && entries(behind) == 0, "a copy root that is a junction is refused");
+
+    // A per-user folder that Everyone may write in is not reused: the copy goes to <SID>-2, made this user's alone.
+    root = base / "wide" / "Sokuji";
+    fs::create_directories(root);
+    const fs::path loose = root / real.user;
+    EXPECT(make_dir_sddl(loose, L"O:" + me + L"D:P(A;OICI;FA;;;WD)(A;OICI;FA;;;" + me + L")"), "made a folder Everyone may write in");
+    EXPECT(real.distrust(loose, real.user, true).find("S-1-1-0") != std::string::npos, "a folder Everyone may write in is not this user's alone");
+    p.copy_root = root;
+    r = reach_espeak_data("kokoro_tts", dir, p);
+    EXPECT(r.error.empty() && r.folder.parent_path().parent_path() == root / (real.user + "-2") && entries(loose) == 0,
+           "a per-user folder with a wider DACL is not reused");
+    if (r.error.empty()) {
+        EXPECT(real.distrust(root / (real.user + "-2"), real.user, true).empty(), "the fresh per-user folder is this user's alone");
+        expect_reaches(r, r.folder.u8string(), data, "the copy in the fresh folder is reached by both readers");
+    } else {
+        std::printf("test_tts_request: %s\n", r.error.c_str());
     }
 }
 #endif
@@ -724,8 +968,11 @@ int main() {
     espeak_beside_library();
     espeak_short_name();
     espeak_copy();
+    espeak_copy_trust();
+    espeak_copy_collision();
 #if defined(_WIN32)
     espeak_windows_copy();
+    espeak_windows_trust();
 #endif
     every_card_language_maps();
     supertonic_quotes();

@@ -19,9 +19,12 @@
 #    define NOMINMAX
 #  endif
 #  include <windows.h>
+#  include <aclapi.h>    // GetSecurityInfo
 #  include <objbase.h>   // CoTaskMemFree
+#  include <sddl.h>      // SID and security-descriptor strings
 #  include <shlobj.h>    // SHGetKnownFolderPath, FOLDERID_ProgramData
 #  if defined(_MSC_VER)
+#    pragma comment(lib, "advapi32.lib")  // the security calls
 #    pragma comment(lib, "shell32.lib")   // SHGetKnownFolderPath
 #    pragma comment(lib, "ole32.lib")     // CoTaskMemFree
 #    pragma comment(lib, "uuid.lib")      // FOLDERID_ProgramData
@@ -314,6 +317,106 @@ fs::path program_data() {
     }
     return out;
 }
+
+// A SID's string form (S-1-5-...), which is ASCII; "" if Windows cannot give one.
+std::string sid_string(PSID sid) {
+    LPWSTR w = nullptr;
+    if (!sid || !ConvertSidToStringSidW(sid, &w)) return "";
+    std::string out;
+    for (const wchar_t *c = w; *c; ++c) out += static_cast<char>(*c);
+    LocalFree(w);
+    return out;
+}
+
+// The SID of this process's user; "" if Windows cannot tell.
+std::string current_user_sid() {
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return "";
+    DWORD size = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &size);
+    std::vector<unsigned char> buf(size);
+    std::string out;
+    if (size && GetTokenInformation(token, TokenUser, buf.data(), size, &size))
+        out = sid_string(reinterpret_cast<TOKEN_USER *>(buf.data())->User.Sid);
+    CloseHandle(token);
+    return out;
+}
+
+// This user, or an account that controls the machine anyway: SYSTEM, Administrators, TrustedInstaller.
+bool trusted_sid(const std::string &sid, const std::string &user) {
+    return sid == user || sid == "S-1-5-18" || sid == "S-1-5-32-544" ||
+           sid == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+}
+
+// The owner and DACL part of windows_distrust.
+std::string owner_and_dacl(PSID owner, PACL dacl, const std::string &user, bool own) {
+    const std::string who = sid_string(owner);
+    if (own ? who != user : !trusted_sid(who, user))
+        return "it is owned by " + (who.empty() ? std::string("an unknown account") : who) + ", not by " +
+               (own ? "this user" : "this user, SYSTEM, Administrators or TrustedInstaller");
+    if (!dacl) return "it has no DACL, so everyone may do anything with it";
+    // Anyone else allowed these could swap what eSpeak-ng reads. The per-user folder: no one else may write in it at all.
+    // Another folder: no one else may delete or rename what is in it, or take it over (others may still add their own).
+    const ACCESS_MASK takeover = FILE_DELETE_CHILD | DELETE | WRITE_DAC | WRITE_OWNER | GENERIC_ALL;
+    const ACCESS_MASK risky =
+        own ? takeover | FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA | FILE_WRITE_ATTRIBUTES | GENERIC_WRITE : takeover;
+    for (DWORD i = 0; i < dacl->AceCount; ++i) {
+        void *entry = nullptr;
+        if (!GetAce(dacl, i, &entry)) return "Windows cannot read its DACL";
+        const ACE_HEADER *ace = static_cast<const ACE_HEADER *>(entry);
+        if (ace->AceType == ACCESS_DENIED_ACE_TYPE) continue;   // it only takes rights away
+        if (ace->AceType != ACCESS_ALLOWED_ACE_TYPE) return "its DACL has an entry of a kind this check does not read";
+        // An inherit-only entry is not this folder's own; on the per-user folder it still reaches what is made in it.
+        if (!own && (ace->AceFlags & INHERIT_ONLY_ACE)) continue;
+        const ACCESS_ALLOWED_ACE *allowed = static_cast<const ACCESS_ALLOWED_ACE *>(entry);
+        const std::string sid = sid_string(reinterpret_cast<PSID>(const_cast<DWORD *>(&allowed->SidStart)));
+        if ((allowed->Mask & risky) && !trusted_sid(sid, user))
+            return (sid.empty() ? std::string("an unknown account") : sid) +
+                   (own ? " may write in it" : " may delete or rename what is in it, or change its permissions");
+    }
+    return "";
+}
+
+// EspeakPlatform::distrust. The folder is opened without following a reparse point, so the attributes, owner and DACL
+// read are all of `dir` itself.
+std::string windows_distrust(const fs::path &dir, const std::string &user, bool own) {
+    const HANDLE h = CreateFileW(dir.c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                 nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return "Windows cannot open it (error " + std::to_string(GetLastError()) + ")";
+    std::string why;
+    BY_HANDLE_FILE_INFORMATION info{};
+    PSID owner = nullptr;
+    PACL dacl = nullptr;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    if (!GetFileInformationByHandle(h, &info)) why = "Windows cannot read its attributes";
+    else if (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) why = "it is a reparse point (a junction or symbolic link)";
+    else if (!(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) why = "it is not a folder";
+    else if (GetSecurityInfo(h, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, &owner, nullptr, &dacl,
+                             nullptr, &sd) != ERROR_SUCCESS)
+        why = "Windows cannot read its owner and permissions";
+    else why = owner_and_dacl(owner, dacl, user, own);
+    if (sd) LocalFree(sd);
+    CloseHandle(h);
+    return why;
+}
+
+// EspeakPlatform::make_private: owned by `user`, with a protected DACL (nothing inherited) giving full control to `user`,
+// SYSTEM and Administrators, which what is made in it inherits.
+bool windows_make_private(const fs::path &dir, const std::string &user, std::error_code &ec) {
+    const std::wstring u(user.begin(), user.end());
+    const std::wstring sddl = L"O:" + u + L"D:P(A;OICI;FA;;;" + u + L")(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &sd, nullptr)) {
+        ec = std::error_code(static_cast<int>(GetLastError()), std::system_category());
+        return false;
+    }
+    SECURITY_ATTRIBUTES sa{sizeof sa, sd, FALSE};
+    const bool made = CreateDirectoryW(dir.c_str(), &sa) != 0;
+    const DWORD error = made ? ERROR_SUCCESS : GetLastError();
+    LocalFree(sd);
+    if (!made && error != ERROR_ALREADY_EXISTS) ec = std::error_code(static_cast<int>(error), std::system_category());
+    return made;
+}
 #endif
 
 std::string unreachable(std::string_view family, const fs::path &lib_dir) {
@@ -329,7 +432,7 @@ std::string reason(const std::error_code &ec) {
     return text;
 }
 
-// FNV-1a, 64 bits. No security claim: it only gives different data a different folder name.
+// FNV-1a, 64 bits. Not collision-resistant, and nothing relies on it: it only gives different data a different folder name.
 struct Fnv1a {
     uint64_t h = 1469598103934665603ull;
     void add(const void *p, size_t n) {
@@ -373,6 +476,46 @@ std::string content_stamp(const fs::path &data) {
     return hex;
 }
 
+// The regular files under `root` by relative path, sorted; false if anything else is there (a link, a junction).
+bool list_files(const fs::path &root, std::vector<std::pair<std::string, fs::path>> &out) {
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code type;
+        const fs::file_status st = it->symlink_status(type);
+        if (type || fs::is_symlink(st)) return false;
+        if (fs::is_regular_file(st)) out.emplace_back(it->path().lexically_relative(root).generic_u8string(), it->path());
+        else if (!fs::is_directory(st)) return false;
+    }
+    if (ec) return false;
+    std::sort(out.begin(), out.end());
+    return true;
+}
+
+bool same_bytes(const fs::path &a, const fs::path &b) {
+    std::error_code ea, eb;
+    if (fs::file_size(a, ea) != fs::file_size(b, eb) || ea || eb) return false;
+    std::ifstream fa(a, std::ios::binary), fb(b, std::ios::binary);
+    if (!fa || !fb) return false;
+    const std::streamsize n = 1 << 16;
+    std::vector<char> ba(static_cast<size_t>(n)), bb(static_cast<size_t>(n));
+    for (;;) {
+        fa.read(ba.data(), n);
+        fb.read(bb.data(), n);
+        const std::streamsize got = fa.gcount();
+        if (got != fb.gcount() || std::memcmp(ba.data(), bb.data(), static_cast<size_t>(got)) != 0) return false;
+        if (got < n) return !fa.bad() && !fb.bad();   // both at their end
+    }
+}
+
+// `b` holds exactly `a`'s files, byte for byte: the check a copy must pass to be used (its stamp proves nothing).
+bool same_files(const fs::path &a, const fs::path &b) {
+    std::vector<std::pair<std::string, fs::path>> fa, fb;
+    if (!list_files(a, fa) || !list_files(b, fb) || fa.empty() || fa.size() != fb.size()) return false;
+    for (size_t i = 0; i < fa.size(); ++i)
+        if (fa[i].first != fb[i].first || !same_bytes(fa[i].second, fb[i].second)) return false;
+    return true;
+}
+
 // A name no other process or thread is using at the same time: this process's id and a counter.
 std::string unique_suffix() {
     static std::atomic<unsigned> counter{0};
@@ -406,49 +549,105 @@ void remove_folder(const fs::path &dir) {
     }
 }
 
-// The Copy way (sk_tts_request.h): <copy_root>/espeak-<stamp>/espeak-ng-data. Each load that needs a copy makes its own in
-// a temporary sibling and checks it, then renames it into place; a load that loses the race finds the winner's copy whole
-// and uses it. "Whole" means its files hash to the stamp, so a damaged copy is replaced, never used.
+// The Copy way (sk_tts_request.h): <copy_root>/<user>/espeak-<stamp>/espeak-ng-data, in folders this user controls. Each
+// load that needs a copy makes its own in a temporary sibling inside the per-user folder and checks it, then renames it
+// into place; a load that loses the race finds the winner's copy whole and uses it.
 EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, const fs::path &data, const EspeakPlatform &p) {
     const auto refuse = [&](const std::string &why) {
         EspeakReach no;
         no.error = unreachable(family, lib_dir) + why;
         return no;
     };
+    if (p.copy_root.empty() || p.user.empty() || !p.distrust || !p.make_private) return refuse("");
+    const fs::path &root = p.copy_root;
     const std::string stamp = content_stamp(data);
     if (stamp.empty()) return refuse(", and the files under " + data.u8string() + " cannot be read to copy them");
-    const fs::path dir = p.copy_root / ("espeak-" + stamp);
-    const fs::path target = dir / "espeak-ng-data";
-    if (!p.opens(target)) return refuse("");   // %ProgramData% itself outside what the code page spells
+    // The names below the root are ASCII (a SID, a hex stamp), so this decides for every per-user folder: %ProgramData%
+    // itself must be spelled in the code page. Nothing is made before it.
+    if (!p.opens(root / p.user / ("espeak-" + stamp) / "espeak-ng-data")) return refuse("");
     const auto failed = [&](const std::string &why) {
-        return refuse(", and copying the data to " + p.copy_root.u8string() + " failed: " + why);
+        return refuse(", and copying the data to " + root.u8string() + " failed: " + why);
     };
-    const auto whole = [&] { return content_stamp(target) == stamp; };
+    const auto unsafe = [&](const fs::path &folder, const std::string &why) {
+        return refuse(", and " + folder.u8string() + " is not safe to copy it to: " + why);
+    };
+    const auto present = [](const fs::path &f) {
+        std::error_code ec;
+        return fs::exists(fs::symlink_status(f, ec));   // a link counts as there, whatever it points at
+    };
+
+    std::error_code ec;
+    fs::create_directory(root, ec);   // one already there is checked like a new one
+    if (ec) return failed(reason(ec));
+    if (const std::string why = p.distrust(root, p.user, false); !why.empty()) return unsafe(root, why);
+    // The per-user folder: the first of <user>, <user>-2 ... <user>-9 that is this user's alone, made so when missing. One
+    // that is not is left alone: another account may have made it to plant data here.
+    fs::path mine;
+    std::string first_why;
+    for (int k = 1; k <= 9 && mine.empty(); ++k) {
+        const fs::path candidate = root / (k == 1 ? p.user : p.user + "-" + std::to_string(k));
+        std::error_code made;
+        if (!present(candidate) && !p.make_private(candidate, p.user, made) && made) return failed(reason(made));
+        const std::string why = p.distrust(candidate, p.user, true);
+        if (why.empty()) mine = candidate;
+        else if (first_why.empty()) first_why = candidate.u8string() + ": " + why;
+    }
+    if (mine.empty()) return refuse(", and no folder under " + root.u8string() + " is this user's alone (" + first_why + ")");
+
+    const fs::path dir = mine / ("espeak-" + stamp);
+    const fs::path target = dir / "espeak-ng-data";
+    if (!p.opens(target)) return refuse("");
+    // The copy in place: Missing, Whole (trusted folders, the library's bytes), Damaged (trusted, other bytes: replaced) or
+    // Unsafe (a folder below that is not this user's: refused, never deleted through).
+    enum class State { Missing, Whole, Damaged, Unsafe };
+    fs::path unsafe_at;
+    std::string unsafe_why;
+    const auto state = [&] {
+        if (!present(dir)) return State::Missing;
+        for (const fs::path &f : {dir, target}) {
+            if (!present(f)) return State::Damaged;
+            if (std::string why = p.distrust(f, p.user, false); !why.empty()) {
+                unsafe_at = f;
+                unsafe_why = why;
+                return State::Unsafe;
+            }
+        }
+        return same_files(data, target) ? State::Whole : State::Damaged;
+    };
     EspeakReach r;
     r.folder = target;
     r.way = EspeakWay::Copy;
-    if (whole()) return r;
+    switch (state()) {
+    case State::Whole: return r;
+    case State::Unsafe: return unsafe(unsafe_at, unsafe_why);
+    default: break;
+    }
 
-    std::error_code ec;
-    fs::create_directories(p.copy_root, ec);
-    if (ec) return failed(reason(ec));
-    const fs::path tmp = p.copy_root / ("espeak-" + stamp + ".tmp-" + unique_suffix());
+    const fs::path tmp = mine / ("espeak-" + stamp + ".tmp-" + unique_suffix());
     fs::remove_all(tmp, ec);   // a folder of this very name is a crashed run's leftover: no running process has this id
     fs::create_directory(tmp, ec);
     if (!ec) fs::copy(data, tmp / "espeak-ng-data", fs::copy_options::recursive, ec);
-    if (ec || content_stamp(tmp / "espeak-ng-data") != stamp) {
+    if (ec || !same_files(data, tmp / "espeak-ng-data")) {
         remove_folder(tmp);
         return failed(ec ? reason(ec) : "the copy in " + tmp.u8string() + " does not match the data");
     }
     // A virus scanner can still hold a file of the fresh copy, which makes Windows refuse the rename for a moment: retried.
     for (int attempt = 0; attempt < 40; ++attempt) {
-        if (rename_folder(tmp, dir)) return r;
-        if (whole()) {   // another load's copy is in place
-            remove_folder(tmp);
+        if (rename_folder(tmp, dir)) {
+            for (const fs::path &f : {dir, target})
+                if (std::string why = p.distrust(f, p.user, false); !why.empty()) return unsafe(f, why);
             return r;
         }
-        std::error_code ignored;
-        if (fs::exists(dir, ignored)) fs::remove_all(dir, ignored);   // a damaged copy: replaced on the next attempt
+        switch (state()) {   // another load's copy may be in place
+        case State::Whole: remove_folder(tmp); return r;
+        case State::Unsafe: remove_folder(tmp); return unsafe(unsafe_at, unsafe_why);
+        case State::Damaged: {
+            std::error_code ignored;
+            fs::remove_all(dir, ignored);   // replaced on the next attempt
+            break;
+        }
+        case State::Missing: break;
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     remove_folder(tmp);
@@ -461,13 +660,18 @@ EspeakPlatform this_platform() {
 #if defined(_WIN32)
     p.opens = utf8_parent_reads_back;
     p.short_name = short_name;
-    if (const fs::path root = program_data(); !root.empty()) p.copy_root = root / "Sokuji";
+    p.user = current_user_sid();
+    p.distrust = windows_distrust;
+    p.make_private = windows_make_private;
+    if (const fs::path root = program_data(); !root.empty() && !p.user.empty()) p.copy_root = root / "Sokuji";
 #else
     p.opens = [](const std::filesystem::path &) { return true; };   // the stat takes the UTF-8 bytes as they are
     p.short_name = [](const std::filesystem::path &dir) { return dir; };
 #endif
     return p;
 }
+
+std::string espeak_data_stamp(const std::filesystem::path &data) { return content_stamp(data); }
 
 const char *describe(EspeakWay way) {
     switch (way) {
