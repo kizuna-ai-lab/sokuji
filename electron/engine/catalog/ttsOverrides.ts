@@ -392,6 +392,15 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       sampleRate: 24000, presets: ['M2', 'F2'],
     }],
   },
+  // B§2: English; one voice (bare: default-voice.safetensors rides in the rung), no cloning; 24 kHz; Apache-2.0. Not in
+  // AUDIOCPP_MODELS, so the generator gets it through --families; the safetensors package is not a GGUF rung.
+  gradium_phonon: {
+    batch: 3, pinRevision: true,
+    cards: [{
+      id: 'gradium-phonon-31m', name: 'Gradium Phonon 31M', family: 'gradium_phonon', packages: /^gradium_phonon_31m_en_q8_0$/, clones: false,
+      sampleRate: 24000,
+    }],
+  },
 };
 
 /** The override of a generated card, by id. */

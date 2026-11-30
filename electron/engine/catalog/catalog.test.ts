@@ -61,7 +61,7 @@ const POST_PORT_TTS = [
   'glm-tts', 'kitten-tts-2', 'neutts-2e',
   // batch 3 (docs/superpowers/plans/2026-11-30-tts-batch3.md), pinned in 'batch-3 speech cards' below
   'kitten-tts-mini-0.8', 'inflect-micro-v2', 'piper-lessac-medium',
-  'soprano-1.1-80m', 'tiny-voca-4.5m',
+  'soprano-1.1-80m', 'tiny-voca-4.5m', 'gradium-phonon-31m',
 ] as const;
 const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
 const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
@@ -585,6 +585,8 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     // The hub's tree sizes, not the README's.
     'soprano-1.1-80m': ['soprano_tts', 'soprano_tts', 'q8_0', 123162336, ['q8_0', 'bf16'], 1, 32000, ['cpu']],
     'tiny-voca-4.5m': ['tiny_voca', 'tiny_voca', 'orig', 23568000, ['orig'], 1, 24000, ['cpu']],
+    // The GGUF plus default-voice.safetensors (256,136), both at the root of the repo.
+    'gradium-phonon-31m': ['gradium_phonon', 'gradium_phonon', 'q8_0', 85204768 + 256136, ['q8_0'], 1, 24000, ['cpu']],
   };
 
   it.each(BATCH3_TTS.map((id) => [id] as const))('%s', (id) => {
@@ -637,6 +639,15 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     expect(cap('piper-lessac-medium')).toEqual({ builtin: 'none', custom: 'none', required: false });
     expect(cap('soprano-1.1-80m')).toEqual({ builtin: 'none', custom: 'none', required: false });
     expect(cap('tiny-voca-4.5m')).toEqual({ builtin: 'named', custom: 'none', required: false });
+    expect(cap('gradium-phonon-31m')).toEqual({ builtin: 'none', custom: 'none', required: false });
+  });
+});
+
+describe('batch-3 gradium rung', () => {
+  it('the rung brings default-voice.safetensors from the repo root', () => {
+    const d = must(ttsModel('gradium-phonon-31m')).deployments[0];
+    expect(d.artifact).toBe('gradium/phonon-31m-en-audiocpp/phonon-31m-en-q8_0.gguf');
+    expect(d.extraFiles).toEqual([['default-voice.safetensors', 256136]]);
   });
 });
 

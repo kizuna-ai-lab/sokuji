@@ -256,7 +256,15 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'soprano-1.1-80m', graphFamily: 'soprano_tts', order: 303,
+    id: 'gradium-phonon-31m', graphFamily: 'gradium_phonon', order: 303,
+    languages: ['en'],
+    repo: 'gradium/phonon-31m-en-audiocpp', revision: '2431a0781d54814ea1ddb067849a8c6f24f4aaae', dir: '', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['phonon-31m-en-q8_0.gguf', 85204768, [['default-voice.safetensors', 256136]]],
+    },
+  },
+  {
+    id: 'soprano-1.1-80m', graphFamily: 'soprano_tts', order: 304,
     languages: ['en'],
     repo: 'WalkingCat/Soprano-1.1-80M-GGUF', revision: '36c6f47cf91421b7f0cf3d862d28ae2e41aab3f2', dir: 'Soprano-1.1-80M-GGUF', defaultQuant: 'q8_0',
     quants: {
@@ -265,7 +273,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 304,
+    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 305,
     languages: ['en'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'KittenTTS-GGUF', defaultQuant: 'orig',
     quants: {

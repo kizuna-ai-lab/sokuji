@@ -75,6 +75,14 @@ describe('model status', () => {
     expect(modelStatus('miotts-1.7b')).toBe('ready');
   });
 
+  it('Gradium Phonon is absent without default-voice.safetensors beside its GGUF (batch-3 Review Focus 5)', () => {
+    const commit = '2431a0781d54814ea1ddb067849a8c6f24f4aaae';
+    cacheFile('gradium/phonon-31m-en-audiocpp', 'phonon-31m-en-q8_0.gguf', 1, { commit });
+    expect(modelStatus('gradium-phonon-31m')).toBe('absent');
+    cacheFile('gradium/phonon-31m-en-audiocpp', 'default-voice.safetensors', 1, { commit });
+    expect(modelStatus('gradium-phonon-31m')).toBe('ready');
+  });
+
   it('a named TTS variant must itself be cached', () => {
     cacheArtifact(ttsArtifact('moss-tts-nano', 'bf16'));
     expect(modelStatus('moss-tts-nano', ttsArtifact('moss-tts-nano', 'q8_0'))).toBe('absent');
