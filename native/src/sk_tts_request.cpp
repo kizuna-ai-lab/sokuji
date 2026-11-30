@@ -149,6 +149,21 @@ const FamilyInfo *find_family(std::string_view name) {
     return nullptr;
 }
 
+ModeChoice choose_mode(const FamilyInfo &f, int32_t mode) {
+    ModeChoice c;
+    switch (mode) {
+    case 0: c.streaming = f.streaming; break;
+    case 1: c.streaming = false; break;
+    case 2:
+        if (!f.streaming) c.error = std::string(f.name) + " has no streaming mode";
+        else c.streaming = true;
+        break;
+    default:
+        c.error = "mode must be 0 (the family's default), 1 (offline) or 2 (streaming), got " + std::to_string(mode);
+    }
+    return c;
+}
+
 std::string valid_family_names() {
     std::string out;
     for (const auto &f : kFamilies) { if (!out.empty()) out += " | "; out += f.name; }

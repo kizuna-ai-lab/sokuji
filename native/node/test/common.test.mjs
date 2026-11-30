@@ -30,9 +30,9 @@ function spawnSampled(args, opts) {
 }
 
 test('reports ABI 2 and the library version', () => {
-  assert.equal(sk.abi(), 2);
+  assert.equal(sk.abi(), 3);
   assert.match(sk.version(), /^\d+\.\d+\.\d+$/);
-  assert.equal(sk.contract(nativeDir()).abi, 2);
+  assert.equal(sk.contract(nativeDir()).abi, 3);
   assert.ok('ggml' in sk.engineVersions() && 'lane' in sk.engineVersions());
 });
 
@@ -49,7 +49,7 @@ test('init rejects a contract whose ABI differs', () => {
   assert.throws(() => sk.contract(tempContractDir({ abi: 1 })), {
     name: 'NativeError',
     status: -1,
-    message: 'contract.json ABI 1 != binding ABI 2 (status -1)',
+    message: 'contract.json ABI 1 != binding ABI 3 (status -1)',
   });
 });
 

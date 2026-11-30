@@ -443,6 +443,22 @@ static void every_card_language_maps() {
         }
 }
 
+// ABI 3 (streaming design §5.3): the load-time mode, checked before any file access.
+static void load_mode() {
+    const ModeChoice c0 = choose_mode(fam("cosyvoice3"), 0), c1 = choose_mode(fam("cosyvoice3"), 1),
+                     c2 = choose_mode(fam("cosyvoice3"), 2);
+    EXPECT(c0.error.empty() && !c0.streaming, "cosyvoice3 mode 0 is offline");
+    EXPECT(c1.error.empty() && !c1.streaming, "cosyvoice3 mode 1 is offline");
+    EXPECT(c2.error.find("cosyvoice3 has no streaming mode") != std::string::npos, "cosyvoice3 mode 2 is refused");
+    const ModeChoice s0 = choose_mode(fam("supertonic"), 0), s1 = choose_mode(fam("supertonic"), 1),
+                     s2 = choose_mode(fam("supertonic"), 2);
+    EXPECT(s0.error.empty() && s0.streaming, "supertonic mode 0 streams (its default)");
+    EXPECT(s1.error.empty() && !s1.streaming, "supertonic mode 1 is offline");
+    EXPECT(s2.error.empty() && s2.streaming, "supertonic mode 2 streams");
+    EXPECT(choose_mode(fam("supertonic"), 3).error.find("mode must be") != std::string::npos, "mode 3 is refused");
+    EXPECT(choose_mode(fam("supertonic"), -1).error.find("mode must be") != std::string::npos, "mode -1 is refused");
+}
+
 int main() {
     existing_families();
     ming3();
@@ -467,6 +483,7 @@ int main() {
     load_companions();
     every_card_language_maps();
     supertonic_quotes();
+    load_mode();
     if (failures) { std::printf("test_tts_request: %d failure(s)\n", failures); return 1; }
     std::printf("test_tts_request: ok\n");
     return 0;

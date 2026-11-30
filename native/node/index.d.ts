@@ -63,4 +63,5 @@ export interface Tts {
         opts: RunOptions & { onAudio: (pcm: Float32Array, sampleRate: number, channels: number) => void }): Promise<void>;
   unload(): Promise<void>;
 }
-export function ttsLoad(path: string, deviceIndex: number | null, opts: { family: string; language?: string | null }): Promise<Tts>;
+/** opts.mode (ABI 3): 0 the family's default, 1 offline, 2 streaming (a family without streaming rejects 2). */
+export function ttsLoad(path: string, deviceIndex: number | null, opts: { family: string; language?: string | null; mode?: 0 | 1 | 2 }): Promise<Tts>;

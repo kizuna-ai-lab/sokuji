@@ -626,7 +626,12 @@ class TtsModel:
             pass
 
 
-def tts_load(path: str, family: str, device: Device | None = None, language: str | None = None) -> TtsModel:
+# sk_tts_options.mode (ABI 3): the family's default, offline, or streaming.
+TTS_MODE_DEFAULT, TTS_MODE_OFFLINE, TTS_MODE_STREAMING = 0, 1, 2
+
+
+def tts_load(path: str, family: str, device: Device | None = None, language: str | None = None,
+             mode: int = TTS_MODE_DEFAULT) -> TtsModel:
     lib = _load()
     out = ctypes.c_void_p()
     dev = None
@@ -640,6 +645,7 @@ def tts_load(path: str, family: str, device: Device | None = None, language: str
     opts = _ffi.sk_tts_options()
     opts.family = family_b
     opts.language = language_b
+    opts.mode = int(mode)
     status = lib.sk_tts_load(str(path).encode(), ctypes.byref(dev) if dev is not None else None,
                              ctypes.byref(opts), ctypes.byref(out))
     if status != _ffi.SK_OK:

@@ -196,6 +196,30 @@ test('an unknown family rejects with INVALID_ARGUMENT', async () => {
       /^sk_tts_load: .*unknown family 'nope'.* \(status -1\)$/.test(e.message));
 });
 
+// ABI 3 (streaming design §5.3): opts.mode picks offline (1) or streaming (2) at load; 0 is the family's default.
+test('mode 2 on a family without streaming rejects with INVALID_ARGUMENT before any file is read', async () => {
+  await assert.rejects(sk.ttsLoad('/nonexistent-tts-dir', null, { family: 'cosyvoice3', mode: 2 }),
+    (e) => e.name === 'NativeError' && e.status === -1 && /has no streaming mode/.test(e.message));
+});
+
+test('a mode other than 0, 1 or 2 throws TypeError synchronously', () => {
+  assert.throws(() => sk.ttsLoad('/x', null, { family: 'supertonic', mode: 3 }), TypeError);
+});
+
+test('supertonic with mode 1 is offline: one onAudio call for the long text', { skip }, async () => {
+  const off = await sk.ttsLoad(env.SK_TEST_TTS_SUPERTONIC_DIR, CPU, { family: 'supertonic', mode: 1 });
+  try {
+    assert.equal(off.capabilities.streaming, false);
+    await off.setPreset('M1');
+    const out = await collect(off, LONG, 'en');
+    assert.equal(out.chunks.length, 1);
+    assert.equal(out.chunks[0].rate, 44100);
+    assert.ok(out.samples > 0);
+  } finally {
+    await off.unload();
+  }
+});
+
 test('bad load arguments throw TypeError synchronously', () => {
   assert.throws(() => sk.ttsLoad(5, null, { family: 'supertonic' }), TypeError);
   assert.throws(() => sk.ttsLoad('/x', 'auto', { family: 'supertonic' }), TypeError);

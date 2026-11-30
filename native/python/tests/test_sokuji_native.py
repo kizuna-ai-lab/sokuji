@@ -387,6 +387,35 @@ needs_tts_moss = pytest.mark.skipif(not (HAVE_TREE and TTS_MOSS_DIR), reason="ne
 needs_tts_index = pytest.mark.skipif(not (HAVE_TREE and TTS_INDEX_DIR), reason="needs a built tree and SK_TEST_TTS_INDEX_DIR")
 
 
+@pytest.mark.skipif(not HAVE_TREE, reason="needs a built tree")
+def test_tts_mode_is_checked_before_the_model_loads():
+    # ABI 3 (streaming design §5.3): mode 2 on a family without streaming is a caller error, before any file access.
+    sokuji_native.init()
+    with pytest.raises(sokuji_native.NativeError) as e:
+        sokuji_native.tts_load("/nonexistent", "cosyvoice3", mode=sokuji_native.TTS_MODE_STREAMING)
+    assert e.value.status == -1 and "has no streaming mode" in str(e.value)
+
+
+@needs_tts_supertonic
+def test_tts_supertonic_offline_mode():
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    t = sokuji_native.tts_load(TTS_SUPERTONIC_DIR, "supertonic", cpu, mode=sokuji_native.TTS_MODE_OFFLINE)
+    try:
+        assert not t.capabilities.streaming
+        t.set_preset("M1")
+        chunks = []
+        samples, rate = t.synth(
+            "Hello from the parity gate. This sentence is intentionally long enough to span more than "
+            "one streaming chunk, so the cancel-and-resume test can exercise a genuine multi-chunk pull "
+            "loop end to end, matching the exact chunk boundaries audio.cpp itself produces for an "
+            "ordinary paragraph of prose sent through this interface.",
+            language="en", on_chunk=lambda pcm, sr: chunks.append((len(pcm), sr)))
+        assert rate == 44100 and len(samples) > 0 and len(chunks) == 1
+    finally:
+        t.unload()
+
+
 @needs_tts_supertonic
 def test_tts_supertonic_streams_presets_and_cancel():
     sokuji_native.init()

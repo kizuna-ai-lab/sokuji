@@ -174,6 +174,48 @@ int main(int argc, char **argv) {
 
     sk_tts_unload(st);
 
+    // ---- supertonic with mode = offline (ABI 3, streaming design §5.3) ----
+    sk_tts *st_off = nullptr;
+    sk_tts_options st_off_opts = {};
+    st_off_opts.family = "supertonic";
+    st_off_opts.mode = SK_TTS_MODE_OFFLINE;
+    if (sk_tts_load(supertonic_dir, cpu, &st_off_opts, &st_off) != SK_OK) {
+        std::fprintf(stderr, "supertonic offline load failed: %s\n", sk_last_error());
+        return 1;
+    }
+    sk_tts_caps st_off_caps = {};
+    if (sk_tts_capabilities(st_off, &st_off_caps) != SK_OK || st_off_caps.streaming) {
+        std::fprintf(stderr, "supertonic mode=offline caps unexpected: streaming=%d\n", st_off_caps.streaming);
+        return 1;
+    }
+    if (sk_tts_set_preset(st_off, "M1") != SK_OK) {
+        std::fprintf(stderr, "supertonic offline set_preset failed: %s\n", sk_last_error());
+        return 1;
+    }
+    Collected st_off_out;
+    sk_status st_off_rc = sk_tts_synth(st_off,
+        "Hello from the parity gate. This sentence is intentionally long enough to span more than "
+        "one streaming chunk, so the cancel-and-resume test can exercise a genuine multi-chunk pull "
+        "loop end to end, matching the exact chunk boundaries audio.cpp itself produces for an "
+        "ordinary paragraph of prose sent through this interface.",
+        "en", 1.0f, collect, &st_off_out);
+    if (st_off_rc != SK_OK || st_off_out.calls != 1 || st_off_out.rate != 44100 || st_off_out.samples.empty()) {
+        std::fprintf(stderr, "supertonic offline synth unexpected: status=%d calls=%d rate=%d samples=%zu %s\n",
+                     st_off_rc, st_off_out.calls, st_off_out.rate, st_off_out.samples.size(), sk_last_error());
+        return 1;
+    }
+    std::fprintf(stderr, "supertonic mode=offline: 1 callback, %zu samples\n", st_off_out.samples.size());
+    sk_tts_unload(st_off);
+
+    sk_tts *st_bad = nullptr;
+    sk_tts_options st_bad_opts = {};
+    st_bad_opts.family = "supertonic";
+    st_bad_opts.mode = 3;
+    if (sk_tts_load(supertonic_dir, cpu, &st_bad_opts, &st_bad) != SK_ERR_INVALID_ARGUMENT || st_bad) {
+        std::fprintf(stderr, "supertonic mode=3 was not refused: %s\n", sk_last_error());
+        return 1;
+    }
+
     // ---- moss_tts_nano: offline, one-shot, voice clone ----
     sk_tts *moss = nullptr;
     sk_tts_options moss_opts = {};

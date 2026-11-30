@@ -42,6 +42,11 @@ struct FamilyInfo {
 const FamilyInfo *find_family(std::string_view name);
 std::string valid_family_names();   // "a | b | c", for sk_tts_load's unknown-family error
 
+// sk_tts_options.mode (ABI 3): 0 the family's default (FamilyInfo::streaming), 1 offline, 2 streaming. A non-empty
+// error is a caller error (SK_ERR_INVALID_ARGUMENT): 2 on a family without streaming, or any other value.
+struct ModeChoice { bool streaming = false; std::string error; };
+ModeChoice choose_mode(const FamilyInfo &f, int32_t mode);
+
 struct RequestInputs {
     std::string_view language;       // the caller's code, as sk_tts_synth received it
     bool             has_clone = false;

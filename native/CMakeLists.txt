@@ -11,7 +11,7 @@ project(sokuji_native VERSION 1.4.0 LANGUAGES C CXX)
 # into contract.json, set below), the header (what the library reports), and the binding's
 # _ffi.py (what the binding demands). The binding refuses a mismatch at import — after a full
 # five-SKU build. Catch the header/CMake drift here, before any upstream is fetched.
-set(SK_ABI_VERSION_NUM 2)
+set(SK_ABI_VERSION_NUM 3)
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/include/sokuji_native.h _sk_abi_line
      REGEX "^#define SK_ABI_VERSION [0-9]+")
 string(REGEX REPLACE "^#define SK_ABI_VERSION ([0-9]+).*$" "\\1" _sk_abi_header "${_sk_abi_line}")

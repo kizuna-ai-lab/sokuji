@@ -32,6 +32,7 @@ struct sk_tts {
 
     std::string family;
     const sk::tts::FamilyInfo *info = nullptr;   // the family's row in sk_tts_request.cpp; static storage
+    bool streaming_mode = false;                 // the session's mode: opts.mode, or the family's default (ABI 3)
     std::vector<std::string> preset_names;   // cached at load; see report §3
 
     // Voice state applied to every subsequent sk_tts_synth call (contract: "stored on the
@@ -113,7 +114,7 @@ sk::tts::RequestPlan plan_for(const sk_tts *t, const char *language, float speed
     in.has_preset = t->has_preset;
     in.preset = t->preset_name;
     in.speed = speed;
-    in.streaming_session = t->info->streaming;
+    in.streaming_session = t->streaming_mode;
     return sk::tts::plan_request(*t->info, in);
 }
 
@@ -214,6 +215,11 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
                       "'; valid families: " + sk::tts::valid_family_names());
         return SK_ERR_INVALID_ARGUMENT;
     }
+    const sk::tts::ModeChoice mode = sk::tts::choose_mode(*info, opts->mode);
+    if (!mode.error.empty()) {
+        sk::set_error("sk_tts_load: " + mode.error);
+        return SK_ERR_INVALID_ARGUMENT;
+    }
 
     core::BackendConfig backend{};
     {
@@ -272,7 +278,7 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
         rt::TaskSpec task_spec;
         // fireredtts3 Base refuses a Tts session (session.cpp:270-272): it only clones.
         task_spec.task = info->task == sk::tts::Task::VoiceCloning ? rt::VoiceTaskKind::VoiceCloning : rt::VoiceTaskKind::Tts;
-        task_spec.mode = info->streaming ? rt::RunMode::Streaming : rt::RunMode::Offline;
+        task_spec.mode = mode.streaming ? rt::RunMode::Streaming : rt::RunMode::Offline;
 
         rt::SessionOptions session_options;
         session_options.backend = backend;
@@ -283,7 +289,7 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
         h->session   = h->model->create_task_session(task_spec, session_options);
         h->offline   = dynamic_cast<rt::IOfflineVoiceTaskSession *>(h->session.get());
         h->streaming = dynamic_cast<rt::IStreamingVoiceTaskSession *>(h->session.get());
-        if (info->streaming) {
+        if (mode.streaming) {
             if (!h->streaming) throw std::runtime_error(std::string(info->name) + " session does not support streaming");
         } else {
             if (!h->offline) throw std::runtime_error(std::string(info->name) + " session does not support offline execution");
@@ -323,6 +329,7 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
         if (h->preset_names.empty()) h->preset_names = sk::tts::static_presets(*info);
         h->family = info->name;
         h->info   = info;
+        h->streaming_mode = mode.streaming;
     } catch (const std::exception &ex) {
         const sk_status rc = fail("sk_tts_load", ex.what());
         delete h;
@@ -336,7 +343,7 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
 SK_API sk_status sk_tts_capabilities(sk_tts *t, sk_tts_caps *out) {
     if (!t || !out) { sk::set_error("sk_tts_capabilities: handle and out-pointer are required"); return SK_ERR_INVALID_ARGUMENT; }
     std::lock_guard<std::mutex> lock(t->mutex);
-    out->streaming           = t->info->streaming;
+    out->streaming           = t->streaming_mode;
     out->clones              = t->info->clones;
     out->transcript_required = t->info->transcript_required;
     out->sample_rate         = t->info->default_rate;
@@ -432,7 +439,7 @@ SK_API sk_status sk_tts_synth(sk_tts *t, const char *text, const char *language,
         return SK_ERR_INVALID_ARGUMENT;
     }
     const rt::TaskRequest request = build_request(t, text, plan);
-    return t->info->streaming ? synth_streaming(t, request, on_audio, user)
+    return t->streaming_mode ? synth_streaming(t, request, on_audio, user)
                                 : synth_offline(t, request, on_audio, user);
 }
 
