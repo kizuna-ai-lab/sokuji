@@ -60,7 +60,7 @@ const POST_PORT_TTS = [
   // kept by the owner (card 71b1aa15)
   'glm-tts', 'kitten-tts-2', 'neutts-2e',
   // batch 3 (docs/superpowers/plans/2026-11-30-tts-batch3.md), pinned in 'batch-3 speech cards' below
-  'kitten-tts-mini-0.8', 'inflect-micro-v2',
+  'kitten-tts-mini-0.8', 'inflect-micro-v2', 'piper-lessac-medium',
 ] as const;
 const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
 const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
@@ -580,6 +580,7 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     'kitten-tts-mini-0.8': ['kitten_tts', 'kitten_tts', 'orig', 302167648, ['orig'], 1, 24000, ['cpu']],
     // Upstream validated neither Vulkan nor Metal, and it aborts inside ggml-vulkan on every text: CPU only, no op recording.
     'inflect-micro-v2': ['inflect_v2', 'inflect_v2', 'orig', 72082592, ['orig'], 1, 24000, ['cpu']],
+    'piper-lessac-medium': ['piper_tts', 'piper_tts', 'orig', 62662016, ['orig'], 1, 22050, ['cpu']],
   };
 
   it.each(BATCH3_TTS.map((id) => [id] as const))('%s', (id) => {
@@ -611,16 +612,25 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
   });
 
   it('Piper and sanoTTS carry a licence that asks for consent; the rest none', () => {
+    // Piper's voice is trained on research-only data (spec §9: non-commercial); the owner's consent card keeps the card.
+    const spdx: Record<string, string> = { 'piper-lessac-medium': 'LicenseRef-Lessac-Blizzard2013-Research' };
     for (const id of BATCH3_TTS) {
       const lic = licenseDict(must(ttsModel(id)));
-      expect(lic, id).toBeNull();
+      if (spdx[id]) expect(must(lic), id).toMatchObject({ requiresConsent: true, nonCommercial: true, spdx: spdx[id] });
+      else expect(lic, id).toBeNull();
     }
+    expect(must(licenseDict(must(ttsModel('piper-lessac-medium'))))).toMatchObject({
+      name: 'Piper (MIT), trained on the Lessac Blizzard 2013 research-only data',
+      url: 'https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html',
+      sourceRepo: 'rhasspy/piper-voices', attribution: 'Rhasspy Piper',
+    });
   });
 
   it('voices: who has named voices, who clones', () => {
     const cap = (id: string) => voiceCapability(must(ttsModel(id)));
     expect(cap('kitten-tts-mini-0.8')).toEqual({ builtin: 'named', custom: 'none', required: false });
     expect(cap('inflect-micro-v2')).toEqual({ builtin: 'none', custom: 'none', required: false });
+    expect(cap('piper-lessac-medium')).toEqual({ builtin: 'none', custom: 'none', required: false });
   });
 });
 

@@ -359,6 +359,24 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     batch: 3, pinRevision: true,
     cards: [{ id: 'inflect-micro-v2', name: 'Inflect Micro v2', family: 'inflect_v2', packages: /^inflect_micro_v2_/, clones: false, sampleRate: 24000 }],
   },
+  // A§3: English; one voice, no cloning; 22.05 kHz. Piper is MIT but this voice is trained on the Lessac Blizzard 2013
+  // research-only data, so it is non-commercial and sits behind the consent gate (spec §9). Upstream reports non-finite
+  // durations on plain Vulkan (A§3.7): if a Vulkan cell fails the card keeps CPU only there (its tiers are CPU until measured).
+  piper_tts: {
+    batch: 3, pinRevision: true,
+    cards: [{
+      id: 'piper-lessac-medium', name: 'Piper Lessac Medium', family: 'piper_tts', packages: /^piper_lessac_medium_orig$/, clones: false,
+      sampleRate: 22050,
+      license: license({
+        spdx: 'LicenseRef-Lessac-Blizzard2013-Research',
+        name: 'Piper (MIT), trained on the Lessac Blizzard 2013 research-only data',
+        url: 'https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html',
+        nonCommercial: true,
+        sourceRepo: 'rhasspy/piper-voices',
+        attribution: 'Rhasspy Piper',
+      }),
+    }],
+  },
 };
 
 /** The override of a generated card, by id. */

@@ -232,7 +232,15 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'inflect-micro-v2', graphFamily: 'inflect_v2', order: 300,
+    id: 'piper-lessac-medium', graphFamily: 'piper_tts', order: 300,
+    languages: ['en'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Piper-TTS-GGUF', defaultQuant: 'orig',
+    quants: {
+      orig: ['piper-en-us-lessac-medium-orig.gguf', 62662016, []],
+    },
+  },
+  {
+    id: 'inflect-micro-v2', graphFamily: 'inflect_v2', order: 301,
     languages: ['en'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Inflect-Micro-v2-GGUF', defaultQuant: 'orig',
     quants: {
@@ -240,7 +248,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 301,
+    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 302,
     languages: ['en'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'KittenTTS-GGUF', defaultQuant: 'orig',
     quants: {
