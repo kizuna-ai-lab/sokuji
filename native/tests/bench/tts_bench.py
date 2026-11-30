@@ -357,12 +357,10 @@ def cell(args: dict) -> dict:
     soniox = use == 'soniox'
     asr_path = recognizer(lang) if use == 'handy' else None
     dev = _device(sk, args['device'])
+    # Every cell names the way it synthesizes: offline unless it asks to stream. Offline keeps the shipped grades' and
+    # speeds' meaning (both measured before speech streamed); only latency and accuracy --mode streaming stream.
     mode = args.get('mode', 'offline')
-    if args['kind'] == 'speed':
-        load_mode = sk.TTS_MODE_DEFAULT       # what the app loads: the family's own way
-    else:
-        # Accuracy and latency name the way: offline keeps the shipped grades' meaning (taken before speech streamed).
-        load_mode = sk.TTS_MODE_STREAMING if mode == 'streaming' else sk.TTS_MODE_OFFLINE
+    load_mode = sk.TTS_MODE_STREAMING if mode == 'streaming' else sk.TTS_MODE_OFFLINE
     model = sk.tts_load(str(rung_files(card, quant)), card['family'], dev, mode=load_mode,
                         **({'language': card['loadLanguage']} if card['loadLanguage'] else {}))
     _voice(model, card, np)

@@ -599,3 +599,42 @@ def test_a_side_run_merges_its_new_sections_only(tmp_path, monkeypatch):
     assert traces == {'a@q8_0/cpu': main_traces['a@q8_0/cpu'],                       # untouched tier kept
                       'a@q8_0/accelerated': side_traces['a@q8_0/accelerated'],
                       'b@f16/cpu': side_traces['b@f16/cpu']}                          # the died cell's old trace dropped
+
+
+def test_a_speed_cell_times_the_offline_synthesis(tmp_path, monkeypatch):
+    """The shipped speed figures were measured offline: a speed cell loads with mode=TTS_MODE_OFFLINE, so a rerun keeps
+    their meaning now that the family default streams. Latency names its way (offline or streaming)."""
+    import types
+    import numpy as np
+    loads = []
+
+    class Model:
+        def presets(self):
+            return []
+
+        def synth(self, text, language=None, speed=1.0, on_chunk=None):
+            pcm = np.zeros(24000, dtype=np.float32)
+            if on_chunk is not None:
+                on_chunk(pcm, 24000)
+            return pcm, 24000
+
+        def unload(self):
+            pass
+
+    fake = types.ModuleType('sokuji_native')
+    fake.TTS_MODE_DEFAULT, fake.TTS_MODE_OFFLINE, fake.TTS_MODE_STREAMING = 0, 1, 2
+    fake.init = lambda n_threads=0: None
+    fake.devices = lambda: [types.SimpleNamespace(kind='cpu')]
+    fake.tts_load = lambda path, family, device=None, language=None, mode=0: loads.append(mode) or Model()
+    monkeypatch.setitem(sys.modules, 'sokuji_native', fake)
+    monkeypatch.setattr(tts_bench, 'rung_files', lambda card, quant: tmp_path / 'model.gguf')
+    tsv = tmp_path / 'test.tsv'
+    write_tsv(tsv, [(i, f'Sentence number {i} is long enough to be a latency sentence, at least sixty characters.') for i in range(10)])
+    monkeypatch.setattr(fleurs, 'tsv_for', lambda lang: tsv)
+    card = {'id': 'demo', 'family': 'qwen3_tts', 'voiceRequired': False, 'loadLanguage': ''}
+    base = {'card': card, 'quant': 'q8_0', 'lang': 'en', 'device': 'cpu'}
+    assert 'performance' in tts_bench.cell({**base, 'kind': 'speed'})
+    assert loads == [fake.TTS_MODE_OFFLINE]
+    tts_bench.cell({**base, 'kind': 'latency', 'mode': 'streaming', 'k': 2})
+    tts_bench.cell({**base, 'kind': 'latency', 'mode': 'offline', 'k': 2})
+    assert loads[1:] == [fake.TTS_MODE_STREAMING, fake.TTS_MODE_OFFLINE]

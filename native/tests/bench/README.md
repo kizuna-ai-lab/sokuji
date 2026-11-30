@@ -16,7 +16,8 @@ speed meter and Recommended/Faster picks as recognition cards, computed by `@han
   each clip is deleted from Soniox after it is read. A cell records its recognizer, and a resumed run redoes a cell
   scored by the other one.
 - **Speed:** about 30 s of speech, warm, at every precision the card was graded at (the one it recommends is among
-  them), on the reference machine's GPU and CPU. Give the speed run the accuracy results (the same `SK_BENCH_RESULTS`).
+  them), on the reference machine's GPU and CPU, synthesized offline (`mode=1`): the shipped figures were measured
+  before speech streamed. Give the speed run the accuracy results (the same `SK_BENCH_RESULTS`).
 - **Limits** (owner, 2026-11-29: a stuck cell must never keep the machine busy all night): every cell is stopped after
   `SK_BENCH_CELL_MINUTES` (default 30) and recorded as missing ("timed out"); a CPU cell runs on `SK_BENCH_THREADS`
   threads (default 8). Run long jobs under `nice -n 19`.
@@ -47,9 +48,10 @@ below, which are evidence for the release report.
   deployment. `results[card@quant].latency[cpu|accelerated]` holds the medians of the time to first audio, wall
   times, audio length, chunk count, the stall-free start (the latest start that never runs dry) and the stalls if
   each chunk played on arrival (the app's clip queue), the chunk lengths (min, median, max) and the slowdown (median of
-  streamed ÷ offline wall). A dead cell is `{missing: …}` and is flagged. Like speed, it times what the app does (the
-  library's own thread count) and runs one cell at a time; it does not resume, so rerun a killed run with the
-  remaining `--cards`.
+  streamed ÷ offline wall). A dead cell is `{missing: …}` and is flagged. Like speed, it times what the app does: a
+  CPU cell gets the library's own thread count, not `SK_BENCH_THREADS` (batch-2 ruling). So latency runs only on
+  BigBlack, at `nice -n 19`, one cell at a time, each under `SK_BENCH_CELL_MINUTES`. It does not resume: rerun a
+  killed run with the remaining `--cards`.
 - **Traces:** `latency-traces.json` beside `results.json` (a side run's: `<stem>.latency-traces.json` beside its own
   file), keyed `"<card>@<quant>/<tier>"`, each `{family, lang, rtf_load, sentences: [{text, wall_ms, offline_wall_ms,
   chunks: [[t_ms, d_ms], …]}]}`, one sentence per line. `t_ms` is from the synth start.
