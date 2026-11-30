@@ -65,11 +65,11 @@
   },
   "irodori-tts-v4-small@q8_0/cpu": {
     "sentences": 20,
-    "clean": 10,
+    "clean": 20,
     "pass": false,
-    "medianStartMs": 59278.25,
+    "medianStartMs": 64900.75,
     "medianOfflineMs": 44334.85,
-    "worstStartOverOfflineMs": 24688.600000000006
+    "worstStartOverOfflineMs": 34592.899999999994
   },
   "kokoro-82m@q8_0/accelerated": {
     "sentences": 20,
@@ -147,9 +147,9 @@
     "sentences": 20,
     "clean": 20,
     "pass": true,
-    "medianStartMs": 2369.7,
+    "medianStartMs": 2312.55,
     "medianOfflineMs": 4707.049999999999,
-    "worstStartOverOfflineMs": -427.4000000000001
+    "worstStartOverOfflineMs": -789
   },
   "m5-tts-voiceclone@f16/accelerated": {
     "sentences": 20,
@@ -161,9 +161,9 @@
   },
   "m5-tts-voiceclone@f16/cpu": {
     "sentences": 20,
-    "clean": 11,
+    "clean": 8,
     "pass": false,
-    "medianStartMs": 12236.900000000001,
+    "medianStartMs": 12235.900000000001,
     "medianOfflineMs": 10954.25,
     "worstStartOverOfflineMs": 3682.9000000000005
   },
@@ -177,11 +177,11 @@
   },
   "ming3-tts-0.5b@bf16/cpu": {
     "sentences": 20,
-    "clean": 20,
+    "clean": 18,
     "pass": false,
-    "medianStartMs": 15148.3,
+    "medianStartMs": 12087.1,
     "medianOfflineMs": 7583.5,
-    "worstStartOverOfflineMs": 14486.100000000002
+    "worstStartOverOfflineMs": 12727.7
   },
   "moss-tts-nano@q8_0/accelerated": {
     "sentences": 20,
@@ -211,7 +211,7 @@
     "sentences": 20,
     "clean": 19,
     "pass": true,
-    "medianStartMs": 4504.85,
+    "medianStartMs": 4465.9,
     "medianOfflineMs": 9290.150000000001,
     "worstStartOverOfflineMs": -2281.4
   },
@@ -323,9 +323,9 @@
     "sentences": 20,
     "clean": 20,
     "pass": false,
-    "medianStartMs": 13005.05,
+    "medianStartMs": 12815.25,
     "medianOfflineMs": 12181.15,
-    "worstStartOverOfflineMs": 2344.7999999999993
+    "worstStartOverOfflineMs": 2311.5
   },
   "qwen3-tts-1.7b@q8_0/accelerated": {
     "sentences": 20,
@@ -339,9 +339,9 @@
     "sentences": 20,
     "clean": 20,
     "pass": false,
-    "medianStartMs": 16026.25,
+    "medianStartMs": 15227.45,
     "medianOfflineMs": 14688.45,
-    "worstStartOverOfflineMs": 3363.3999999999996
+    "worstStartOverOfflineMs": 2608.8999999999996
   },
   "supertonic-3@f16/accelerated": {
     "sentences": 20,
@@ -377,11 +377,11 @@
   },
   "voxcpm1-0.5b@q8_0/cpu": {
     "sentences": 20,
-    "clean": 20,
+    "clean": 18,
     "pass": false,
-    "medianStartMs": 19859.75,
+    "medianStartMs": 18632.4,
     "medianOfflineMs": 7777.65,
-    "worstStartOverOfflineMs": 17160.699999999997
+    "worstStartOverOfflineMs": 16025.2
   },
   "voxcpm2@q8_0/accelerated": {
     "sentences": 20,
