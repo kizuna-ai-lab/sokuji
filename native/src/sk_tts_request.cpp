@@ -332,11 +332,13 @@ bool cjk_like(uint32_t c) {
 // Qwen3-TTS Base GGUFs; 2048 when absent: qwen3_tts/assets.cpp:115-117), and a freshly loaded 0.6B with the session's
 // clip ran away on a 17-character sentence (106-313 s of audio, never ending, offline and streaming alike). It bounds
 // the codec frames of one text chunk (session.cpp:63-68, talker.cpp:2006-2028; 12.5 frames a second, 1920 samples at
-// 24 kHz: rknn_speech_decoder.h:27), and the talker emits at most max_tokens - 1 frames. Several times a normal
-// reading (the app estimates 3.3 ideographs and 13 other characters a second), so only a runaway reaches it.
+// 24 kHz: rknn_speech_decoder.h:27), and the talker emits at most max_tokens - 1 frames. About twice a normal
+// reading (the app estimates 3.3 ideographs and 13 other characters a second), and below the engine's last-resort cap
+// (streamedAudioCapSeconds), so a runaway ends here as a short normal sentence.
 int32_t qwen3_max_tokens(std::string_view text) {
-    // In quarter seconds: 10 s, 4 per ideograph / kana / hangul, 1 per other code point or invalid byte.
-    int64_t quarters = 40;
+    // In hundredths of a second: 5 s, 60 per ideograph / kana / hangul, 15 per other code point or invalid byte
+    // (about twice the measured speaking rates).
+    int64_t hundredths = 500;
     for (size_t i = 0; i < text.size();) {
         const auto b = static_cast<unsigned char>(text[i]);
         const size_t n = b < 0x80 ? 1 : (b >> 5) == 0x6 ? 2 : (b >> 4) == 0xE ? 3 : (b >> 3) == 0x1E ? 4 : 0;
@@ -347,11 +349,11 @@ int32_t qwen3_max_tokens(std::string_view text) {
             valid = (cont >> 6) == 0x2;
             c = (c << 6) | (cont & 0x3F);
         }
-        if (!valid) { quarters += 1; i += 1; continue; }
-        quarters += cjk_like(c) ? 4 : 1;
+        if (!valid) { hundredths += 15; i += 1; continue; }
+        hundredths += cjk_like(c) ? 60 : 15;
         i += n;
     }
-    const int64_t frames = (quarters * 25 + 7) / 8;   // ceil(quarters / 4 s x 12.5 frames/s)
+    const int64_t frames = (hundredths + 7) / 8;   // ceil(hundredths / 100 s x 12.5 frames/s)
     return static_cast<int32_t>(std::min<int64_t>(frames, 2048));
 }
 

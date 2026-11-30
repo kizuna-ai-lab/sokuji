@@ -39,13 +39,14 @@ const DEFAULT_PRESET_FAMILIES = NEEDS_A_VOICE_FAMILIES;   // cannot speak bare: 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * The most audio a streamed sentence may deliver: 3x its text's spoken length (the app's per-script estimate), or that
- * plus 20 s when that is more. A model that runs away never ends its audio (Qwen3-TTS: 106-313 s for 17 characters),
- * and while it delivers it is not stuck, so without this it would hold the speech stage until the load cap.
+ * The most audio a streamed sentence may deliver: 4x its text's spoken length (the app's per-script estimate), or that
+ * plus 30 s when that is more. A last-resort net for every family: a model that runs away never ends its audio
+ * (Qwen3-TTS: 106-313 s for 17 characters), and while it delivers it is not stuck. Qwen3 is bounded below this by the
+ * native max_tokens (about 2x its text; sk_tts_request.cpp), so its runaway ends as a normal short sentence.
  */
 export function streamedAudioCapSeconds(text: string): number {
   const estimate = estimateSpeechSeconds(text);
-  return Math.max(3 * estimate, estimate + 20);
+  return Math.max(4 * estimate, estimate + 30);
 }
 
 async function within(p: Promise<unknown>, ms: number): Promise<void> {

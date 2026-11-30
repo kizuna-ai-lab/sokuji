@@ -485,23 +485,23 @@ static void streaming_families() {
 
 // Task 16: Qwen3-TTS stops at a length its text allows. Unbounded, it generates up to its checkpoint's 8192 codec
 // frames (655 s); freshly loaded with the session's clip it ran away on this 17-character sentence (106-313 s of audio,
-// never ending, in both modes). Its bound: 10 s, plus 1 s per ideograph, kana or hangul and 0.25 s per other code
-// point, in 80 ms frames, at most 2048.
+// never ending, in both modes). Its bound, about twice the measured speaking rates: 5 s, plus 0.6 s per ideograph, kana
+// or hangul and 0.15 s per other code point, in 80 ms frames (12.5 a second), at most 2048.
 static void qwen3_bound() {
     const char *runaway = "我进入大群中住着大量社交猫的生活。";   // 16 ideographs + 。 (normally 5-8 s of audio)
     const int32_t r = qwen3_max_tokens(runaway);
-    EXPECT(r == 329, "qwen3 bound: 10 s + 16 x 1 s + 0.25 s = 26.25 s = 329 frames");
-    EXPECT(r <= 2048 / 4 && r >= 3 * 100, "the runaway sentence: far below 2048, over 3x its normal 8 s (100 frames)");
-    EXPECT(qwen3_max_tokens("") == 125, "empty text: the 10 s floor");
-    EXPECT(qwen3_max_tokens("Hi.") == 135, "other code points: 0.25 s each (10.75 s = 134.4 -> 135)");
-    EXPECT(qwen3_max_tokens("こんにちは") == 188 && qwen3_max_tokens("カタカナ") == 175, "kana: 1 s each");
-    EXPECT(qwen3_max_tokens("안녕하세요") == 188, "hangul: 1 s each");
-    EXPECT(qwen3_max_tokens("𠀀") == 138, "an ideograph outside the BMP: 1 s");
-    EXPECT(qwen3_max_tokens("\xff\xfe") == 132, "invalid UTF-8: 0.25 s a byte, never a crash (10.5 s = 131.25 -> 132)");
+    EXPECT(r == 185, "qwen3 bound: 5 s + 16 x 0.6 s + 0.15 s = 14.75 s = 184.4 -> 185 frames");
+    EXPECT(r <= 2048 / 8 && r >= 1.8 * 100, "the runaway sentence: far below 2048, about twice its normal 8 s (100 frames)");
+    EXPECT(qwen3_max_tokens("") == 63, "empty text: the 5 s floor (62.5 -> 63 frames)");
+    EXPECT(qwen3_max_tokens("Hi.") == 69, "other code points: 0.15 s each (5.45 s = 68.1 -> 69)");
+    EXPECT(qwen3_max_tokens("こんにちは") == 100 && qwen3_max_tokens("カタカナ") == 93, "kana: 0.6 s each (8 s = 100; 7.4 s = 92.5 -> 93)");
+    EXPECT(qwen3_max_tokens("안녕하세요") == 100, "hangul: 0.6 s each (8 s = 100 frames)");
+    EXPECT(qwen3_max_tokens("𠀀") == 70, "an ideograph outside the BMP: 0.6 s (5.6 s = 70 frames)");
+    EXPECT(qwen3_max_tokens("\xff\xfe") == 67, "invalid UTF-8: 0.15 s a byte, never a crash (5.3 s = 66.25 -> 67)");
 
     // A long English paragraph keeps room for a slow reading of it: at 10 characters a second (slower than the app's
-    // 13 a second, which covers 80 % of the measured English sentences) it is far shorter than its bound. At 630
-    // characters it is past the 615 where the 2048-frame cap (163.8 s) binds, and that still leaves 2.6x a slow reading.
+    // 13 a second, which covers 80 % of the measured English sentences). The 2048-frame cap (163.8 s) binds from 1059
+    // other characters.
     const std::string para =
         "The committee met on Tuesday morning to review the proposal for the new railway line, which would connect the "
         "northern suburbs with the city centre in under twenty minutes. Several members raised concerns about the cost, "
@@ -512,20 +512,22 @@ static void qwen3_bound() {
     const int32_t p = qwen3_max_tokens(para);
     const double slow_frames = static_cast<double>(para.size()) / 10.0 * 12.5;
     EXPECT(para.size() == 630, "the paragraph is long");
-    EXPECT(p == 2048 && p >= 2 * slow_frames, "a long English paragraph: at the cap, still over twice a slow reading of it");
+    EXPECT(p == 1244 && p >= 1.5 * slow_frames, "630 English characters: 5 s + 94.5 s = 99.5 s = 1244 frames, over 1.5x a slow reading (63 s)");
     const std::string half = para.substr(0, 300);
-    EXPECT(qwen3_max_tokens(half) == 1063 && 1063 >= 2.5 * (300 / 10.0 * 12.5),
-           "300 English characters: 85 s = 1063 frames, over 2.5x a slow reading (30 s)");
+    EXPECT(qwen3_max_tokens(half) == 625 && 625 >= 1.6 * (300 / 10.0 * 12.5),
+           "300 English characters: 5 s + 45 s = 50 s = 625 frames, over 1.6x a slow reading (30 s)");
+    EXPECT(qwen3_max_tokens(std::string(1059, 'a')) == 2048 && qwen3_max_tokens(std::string(1058, 'a')) == 2047,
+           "1059 other characters reach the 2048-frame cap (1058: 2047)");
     EXPECT(qwen3_max_tokens(std::string(10000, 'a')) == 2048, "never above 2048 frames");
 
     // Every request of both qwen3 cards carries it, offline or streaming; an empty text is not refused, as before.
     RequestInputs q = with_clip("zh", "ref");
     q.text = runaway;
-    EXPECT(opt(plan_request(fam("qwen3_tts"), q), "max_tokens") == "329", "qwen3 offline request bound");
+    EXPECT(opt(plan_request(fam("qwen3_tts"), q), "max_tokens") == "185", "qwen3 offline request bound");
     q.streaming_session = true;
-    EXPECT(opt(plan_request(fam("qwen3_tts"), q), "max_tokens") == "329", "qwen3 streaming request bound");
+    EXPECT(opt(plan_request(fam("qwen3_tts"), q), "max_tokens") == "185", "qwen3 streaming request bound");
     const RequestPlan e = plan_request(fam("qwen3_tts"), with_clip("zh", "ref"));
-    EXPECT(e.error.empty() && opt(e, "max_tokens") == "125", "qwen3 empty text: not refused, the floor");
+    EXPECT(e.error.empty() && opt(e, "max_tokens") == "63", "qwen3 empty text: not refused, the floor");
 
     // No other family gets it.
     const std::string names = valid_family_names();

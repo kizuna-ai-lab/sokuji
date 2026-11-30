@@ -378,7 +378,7 @@ describe('the synth deadline', () => {
 });
 
 describe('a streamed sentence that runs far past its text', () => {
-  // 'hello' reads in about 5/13 = 0.38 s, so its cap is 20.38 s; each chunk here is 0.5 s at 24 kHz.
+  // 'hello' reads in about 5/13 = 0.38 s, so its cap is 30.38 s; each chunk here is 0.5 s at 24 kHz.
   const half = { pcm: new Float32Array(12000) };
   const halves = (n: number) => Array.from({ length: n }, () => half);
   let stuck: string[];
@@ -390,24 +390,46 @@ describe('a streamed sentence that runs far past its text', () => {
   beforeEach(() => { stuck = []; setStuckHandler((j) => stuck.push(j)); });
   afterEach(() => { setStuckHandler(() => {}); });
 
-  it("its cap is 3x its text's spoken length, or that plus 20 s when that is more", () => {
-    expect(streamedAudioCapSeconds('hello')).toBeCloseTo(5 / 13 + 20, 9);
-    const runaway = '我进入大群中住着大量社交猫的生活。';                     // 16 ideographs + 。: 4.92 s → 24.92 s
-    expect(streamedAudioCapSeconds(runaway)).toBeCloseTo(16 / 3.3 + 1 / 13 + 20, 9);
-    const long = 'a'.repeat(260);                                           // 20 s → 60 s
-    expect(streamedAudioCapSeconds(long)).toBeCloseTo(60, 9);
+  it("its cap is 4x its text's spoken length, or that plus 30 s when that is more", () => {
+    expect(streamedAudioCapSeconds('hello')).toBeCloseTo(5 / 13 + 30, 9);
+    const runaway = '我进入大群中住着大量社交猫的生活。';                     // 16 ideographs + 。: 4.92 s → 34.92 s
+    expect(streamedAudioCapSeconds(runaway)).toBeCloseTo(16 / 3.3 + 1 / 13 + 30, 9);
+    const long = 'a'.repeat(520);                                           // 40 s → 160 s
+    expect(streamedAudioCapSeconds(long)).toBeCloseTo(160, 9);
     for (const t of ['hello', runaway, long, 'こんにちは、元気ですか。', '안녕하세요']) {
       const est = estimateSpeechSeconds(t);
-      expect(streamedAudioCapSeconds(t)).toBe(Math.max(3 * est, est + 20));
+      expect(streamedAudioCapSeconds(t)).toBe(Math.max(4 * est, est + 30));
     }
+  });
+
+  it('is always above the native Qwen3 bound, so a runaway ends there as a normal sentence, not here as a failure', () => {
+    // Mirrors qwen3_max_tokens (native/src/sk_tts_request.cpp): 5 s + 0.6 s per ideograph / kana / hangul + 0.15 s per
+    // other code point, in 12.5 frames a second, at most 2048 frames. Seconds of audio.
+    const cjk = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7a3\uff66-\uff9f]/u;
+    const nativeBoundSeconds = (text: string) => {
+      let hundredths = 500;
+      for (const ch of text) hundredths += cjk.test(ch) ? 60 : 15;
+      return Math.min(Math.ceil(hundredths / 8), 2048) / 12.5;
+    };
+    const samples = [
+      '我进入大群中住着大量社交猫的生活。',                                                           // the 17-char runaway
+      'The committee met on Tuesday morning to review the proposal for the new railway line, which would connect the north.'.slice(0, 100),
+      '今日は天気がいいので、友達と一緒に公園へ散歩に行って、Tokyoの桜を見ながらお弁当を食べました。',
+      'hello', '', '안녕하세요', 'a'.repeat(1500),
+    ];
+    for (const t of samples) {
+      expect(streamedAudioCapSeconds(t), t).toBeGreaterThan(nativeBoundSeconds(t));
+    }
+    expect(nativeBoundSeconds(samples[0]!)).toBeCloseTo(14.8, 9);
+    expect(samples[1]!.length).toBe(100);
   });
 
   it('a synth that never stops is cancelled at its cap and fails; the next request is served', async () => {
     const { b, model } = await withVoice({ chunks: halves(400) });           // 200 s of audio for 'hello'
     let n = 0;
     const first = await b.generateStream('hello', 1, undefined, () => { n++; }).then(() => 'ended', (e: Error) => e.message);
-    expect(n).toBe(40);                                                      // 20.0 s: the 41st chunk would pass 20.38 s
-    expect(first).toBe('tts_synth ran far past its text: cut at 20.0 s of audio (its text reads in about 0.4 s; cap 20.4 s)');
+    expect(n).toBe(60);                                                      // 30.0 s: the 61st chunk would pass 30.38 s
+    expect(first).toBe('tts_synth ran far past its text: cut at 30.0 s of audio (its text reads in about 0.4 s; cap 30.4 s)');
     expect([model.signals[0]?.aborted, b.inFlight, stuck]).toEqual([true, 0, []]);
 
     opts.chunks = halves(3);
@@ -417,10 +439,10 @@ describe('a streamed sentence that runs far past its text', () => {
   });
 
   it('a sentence that ends within its cap is whole', async () => {
-    const { b } = await withVoice({ chunks: halves(40) });                   // 20.0 s for a 20.38 s cap
+    const { b } = await withVoice({ chunks: halves(60) });                   // 30.0 s for a 30.38 s cap
     let n = 0;
     await b.generateStream('hello', 1, undefined, () => { n++; });
-    expect([n, stuck]).toEqual([40, []]);
+    expect([n, stuck]).toEqual([60, []]);
   });
 
   it('the count is per sentence and in seconds of audio, at any rate and channel count', async () => {
@@ -429,7 +451,7 @@ describe('a streamed sentence that runs far past its text', () => {
     for (let i = 0; i < 2; i++) {
       let n = 0;
       const r = await b.generateStream('hello', 1, undefined, () => { n++; }).then(() => 'ended', (e: Error) => e.message);
-      expect([n, r.startsWith('tts_synth ran far past its text: cut at 20.0 s')]).toEqual([40, true]);
+      expect([n, r.startsWith('tts_synth ran far past its text: cut at 30.0 s')]).toEqual([60, true]);
     }
   });
 });
