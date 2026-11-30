@@ -222,6 +222,39 @@ describe('a rung loads from its own revision', () => {
     expect(fs.statSync(model.path).ino).toBe(fs.statSync(link).ino);
     expect(stagedUnder(model.path, NEWER)).toBe(true);
   });
+
+  // Batch 3's rung shapes: files in a subfolder of the repo, pinned.
+  it("a pinned GGUF in a subfolder loads from its pin, its config.json staged beside it (sanoTTS heart-nano: gguf/heart-nano-f32.gguf + gguf/config.json)", async () => {
+    const sano = rung('sanotts-heart-nano');
+    const SANO = 'ampixa/sanoTTS';
+    expect([sano.d.revision, sano.file, sano.config.ttsExtraFiles]).toEqual([expect.stringMatching(/^[0-9a-f]{40}$/), 'gguf/heart-nano-f32.gguf', [['config.json', 489]]]);
+    const pin = sano.d.revision!;
+    const gguf = cacheFile(SANO, 'gguf/heart-nano-f32.gguf', 3, { commit: pin }).link;
+    const cfgFile = cacheFile(SANO, 'gguf/config.json', 4, { commit: pin }).link;
+    // main → NEWER, whose snapshot holds the same files as other bytes: only the pin picks the right ones
+    cacheFile(SANO, 'gguf/heart-nano-f32.gguf', 3, { commit: NEWER, blobName: 'newer-gguf' });
+    cacheFile(SANO, 'gguf/config.json', 4, { commit: NEWER, blobName: 'newer-config' });
+    expect(modelStatus('sanotts-heart-nano')).toBe('ready');
+    const model = await loadRung(sano);
+    expect(fs.statSync(model.path).ino).toBe(fs.statSync(gguf).ino);
+    expect(fs.statSync(path.join(path.dirname(model.path), 'config.json')).ino).toBe(fs.statSync(cfgFile).ino);
+    expect(model.path.split(path.sep).some((seg) => seg === `${SANO.replace('/', '--')}__${pin}`)).toBe(true);
+  });
+
+  it("a pinned rung's extra file in another subfolder loads from the pin (Pocket TTS Small: embeddings/alba.safetensors beside the GGUF's folder)", async () => {
+    const small = rung('pocket-tts-small-18m');
+    expect([small.d.revision, small.config.ttsExtraFiles]).toEqual([PIN, [['embeddings/alba.safetensors', 4163992]]]);
+    const gguf = cacheFile(SHARED, small.file, 3, { commit: PIN }).link;
+    const alba = cacheFile(SHARED, `${small.file.slice(0, small.file.lastIndexOf('/'))}/embeddings/alba.safetensors`, 4, { commit: PIN }).link;
+    // main → NEWER, whose snapshot holds the same files as other bytes: only the pin picks the right ones
+    cacheFile(SHARED, small.file, 3, { commit: NEWER, blobName: 'newer-small-gguf' });
+    cacheFile(SHARED, `${small.file.slice(0, small.file.lastIndexOf('/'))}/embeddings/alba.safetensors`, 4, { commit: NEWER, blobName: 'newer-alba' });
+    expect(modelStatus('pocket-tts-small-18m')).toBe('ready');
+    const model = await loadRung(small);
+    expect(fs.statSync(model.path).ino).toBe(fs.statSync(gguf).ino);
+    expect(fs.statSync(path.join(path.dirname(model.path), 'embeddings', 'alba.safetensors')).ino).toBe(fs.statSync(alba).ino);
+    expect(stagedUnder(model.path, PIN)).toBe(true);
+  });
 });
 
 describe('synthesis', () => {
