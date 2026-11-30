@@ -247,8 +247,14 @@ SK_API sk_status sk_tts_load(const char *model_path, const sk_device *device,
     sk::tts::SessionPlan session_plan;
     try {
         if (sk::tts::needs_espeak(*info)) {
-            const std::string missing = sk::tts::ensure_espeak_data(sk::own_directory_path());
-            if (!missing.empty()) { sk::set_error("sk_tts_load: " + missing); return SK_ERR_INVALID_ARGUMENT; }
+            const sk::tts::EspeakReach espeak = sk::tts::ensure_espeak_data(sk::own_directory_path());
+            if (!espeak.error.empty()) { sk::set_error("sk_tts_load: " + espeak.error); return SK_ERR_INVALID_ARGUMENT; }
+            // Windows only, once per process (the variable is set from then on): the data is read from somewhere other
+            // than beside the library, perhaps a copy in %ProgramData%. A warning, so it reaches stderr with no log sink.
+            if (espeak.way == sk::tts::EspeakWay::ShortName || espeak.way == sk::tts::EspeakWay::Copy)
+                sk::log_line(2, ("sk_tts_load: kokoro_tts reads its eSpeak-ng data as " + espeak.folder.u8string() + " (" +
+                                 sk::tts::describe(espeak.way) + "): eSpeak-ng opens folders in this system's code page")
+                                    .c_str());
         }
         const sk::tts::SessionInputs session_in{std::filesystem::u8path(model_path), sk::own_directory_path(),
                                                 opts->language ? opts->language : ""};

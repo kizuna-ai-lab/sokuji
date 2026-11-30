@@ -9,6 +9,7 @@
 // own name here and `engine_family` is the audio.cpp registry name both load as.
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <string>
 #include <string_view>
@@ -106,10 +107,84 @@ SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in);
 // parent: in practice a UTF-8 code page, or an ASCII parent folder. So it never sends either reader to another folder.
 std::string narrow_spelling(const std::filesystem::path &p);
 
-// Kokoro phonemizes through eSpeak-ng and has no option for its data: it reads AUDIOCPP_ESPEAK_DATA on every call
-// (g2p_multilingual.cpp:88-100). ensure_espeak_data sets it to <lib_dir>/espeak-ng-data unless the user already set
-// it; "" on success, else what is missing. The four other eSpeak families get their data through plan_session.
+// The eSpeak-ng data folder a family hands audio.cpp, found from the library's own <lib_dir>/espeak-ng-data. Two readers
+// must reach it:
+// - audio.cpp, which requires a folder named espeak-ng-data holding phontab (espeak_phonemizer.cpp:159-164);
+// - eSpeak-ng, which audio.cpp hands the UTF-8 spelling of that folder's PARENT (espeak_phonemizer.cpp:105-107) and which
+//   opens it with the CRT's narrow stat (speech.c:247-259, common.c:43-48) and lists its voices with FindFirstFileA
+//   (voices.c:1188-1215). Windows reads those bytes in a code page (the stat: the CRT locale's when it is UTF-8, else the
+//   file APIs'; FindFirstFileA: always the file APIs'), so unless that is UTF-8 a non-ASCII parent (C:\Users\Jürgen\...)
+//   names another folder, and eSpeak-ng then fails, finds no voice, or falls back to ESPEAK_DATA_PATH, the registry or a
+//   system install.
+// The first of these that both readers reach:
+// - BesideLibrary: <lib_dir>/espeak-ng-data as it is (POSIX always; Windows with an ASCII lib_dir, or when both code pages
+//   read its UTF-8 back).
+// - ShortName: lib_dir's 8.3 short name followed by espeak-ng-data. Only lib_dir is shortened: audio.cpp refuses any other
+//   folder name.
+// - Copy: <copy_root>/Sokuji-<user>/espeak-<stamp>/espeak-ng-data, copy_root being %ProgramData% and <user> this user's
+//   SID (ASCII), so each user's copy lives in a folder of its own. Every user may make folders in %ProgramData%, so one is
+//   used only if this user controls it: Sokuji-<user> must not be a reparse point (a junction or symbolic link), must be
+//   owned by this user and must let no one else write in it, delete or rename what is in it, or change its permissions
+//   (acl_distrust). It is made with a protected DACL (`make_private`: full control for this user, SYSTEM and
+//   Administrators, nothing inherited), and checked on a hold (`pin`) kept for the rest of the process, so it cannot be
+//   renamed away and replaced after its check, even where %ProgramData%'s DACL would let another account do that. One that
+//   fails (squatted by another account, say) is left alone for Sokuji-<user>-2 ... -9; if all fail the load is refused,
+//   naming the folder and why. The folders below it that are used must pass the same check, except that they may also be
+//   owned by SYSTEM, Administrators or TrustedInstaller. The stamp (espeak_data_stamp) only tells versions apart, so a
+//   newer app's data gets its own folder: a copy is reused only if its files match the library's byte for byte, and one
+//   whose bytes differ is replaced; one that cannot be read (a read error that lasts) is never deleted, and the load is
+//   refused. It is copied into a temporary sibling and renamed into place, so the final name only ever holds a whole copy,
+//   and processes racing each other all end up with the one whole copy.
+// Else the error names lib_dir. `platform` is this machine's (this_platform()); tests give their own.
+enum class EspeakWay { UserSetting, BesideLibrary, ShortName, Copy };   // UserSetting: ensure_espeak_data only
+struct EspeakPlatform {
+    std::function<bool(const std::filesystem::path &data)> opens;   // eSpeak-ng opens the espeak-ng-data folder `data`
+    std::function<std::filesystem::path(const std::filesystem::path &dir)> short_name;   // dir's 8.3 spelling, else dir
+    std::filesystem::path copy_root;                                 // where the user's folder goes; empty: no copy
+    std::string user;                                                // this user's SID; empty: no copy
+    // Why the folder `dir` is not safe to use, "" when it is (acl_distrust); `own`: the user's folder itself.
+    std::function<std::string(const std::filesystem::path &dir, const std::string &user, bool own)> distrust;
+    // Makes the folder `dir` this user's alone; false when it cannot (ec says why; an existing `dir` is no error).
+    std::function<bool(const std::filesystem::path &dir, const std::string &user, std::error_code &ec)> make_private;
+    // Holds the user's folder `dir` for the rest of the process, so no one can rename or delete it whatever its parent's
+    // permissions let them do, and runs distrust(dir, user, true)'s check on that very hold: "" once held, else why not
+    // (and then it is not held). A folder held before is checked again on the same hold, and never let go: eSpeak-ng may
+    // open files below it at any time. Empty: no copy.
+    std::function<std::string(const std::filesystem::path &dir, const std::string &user)> pin;
+    // Sets AUDIOCPP_ESPEAK_DATA to `utf8` where audio.cpp's getenv reads it; false when the C runtime refuses.
+    std::function<bool(const std::string &utf8)> set_variable;
+};
+EspeakPlatform this_platform();
+// One entry of a folder's DACL as distrust reads it, in Windows' own values (winnt.h), so that the verdict below is the same
+// code on every platform: the ACE's type (0 allows, 1 denies, any other kind is not read) and flags (0x08: inherit-only),
+// and for an allowing entry its access mask and SID.
+struct AccessEntry {
+    uint8_t     type = 0;
+    uint8_t     flags = 0;
+    uint32_t    mask = 0;
+    std::string sid;
+};
+// distrust's verdict on a folder owned by `owner`, with the DACL `dacl` (nullptr: none, so anyone may do anything): why it
+// is not safe to use, "" when it is. `own`: the user's folder, which must be owned by `user` itself; a folder below it may
+// also be owned by SYSTEM, Administrators (an elevated process makes them so) or TrustedInstaller.
+std::string acl_distrust(const std::string &owner, const std::vector<AccessEntry> *dacl, const std::string &user, bool own);
+struct EspeakReach {
+    std::filesystem::path folder;                 // the espeak-ng-data folder; empty with an error or a user setting
+    EspeakWay             way = EspeakWay::BesideLibrary;
+    std::string           error;                  // non-empty: refuse with SK_ERR_INVALID_ARGUMENT (paths in UTF-8)
+};
+EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir,
+                              const EspeakPlatform &platform = this_platform());
+const char *describe(EspeakWay way);
+// The stamp in a copy's folder name: FNV-1a 64 over every file's relative path, bytes and size. Not collision-resistant
+// and not a check of anything; it only tells versions of the data apart.
+std::string espeak_data_stamp(const std::filesystem::path &data);
+
+// Kokoro phonemizes through eSpeak-ng and has no option for its data: it reads AUDIOCPP_ESPEAK_DATA on every call, as
+// UTF-8 (u8path, g2p_multilingual.cpp:88-100). ensure_espeak_data sets it to reach_espeak_data's folder in UTF-8
+// (platform.set_variable; the load is refused if that fails) unless the user already set it (way UserSetting, nothing
+// checked). The four other eSpeak families get their data through plan_session.
 bool needs_espeak(const FamilyInfo &f);
-std::string ensure_espeak_data(const std::filesystem::path &lib_dir);
+EspeakReach ensure_espeak_data(const std::filesystem::path &lib_dir, const EspeakPlatform &platform = this_platform());
 
 }  // namespace sk::tts
