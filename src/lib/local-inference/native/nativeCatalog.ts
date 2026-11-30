@@ -561,6 +561,8 @@ export function nativeTtsCards(tgt: string, catalog: Record<string, NativeModelI
     selectId: m.id, downloadId: m.id, name: m.name, languages: m.languages,
     recommended: i === 0, sortOrder: m.order,
     streaming: m.streaming, clones: m.clones,
+    // Its licence, as infoToCard passes it for the other kinds: the consent dialog gates the download on it.
+    license: m.license,
   }));
 }
 
