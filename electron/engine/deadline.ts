@@ -4,7 +4,8 @@
  * kills the engine process and lets the next connect() start a fresh one.
  *
  * Budgets: model load 600 s; ASR run 30 s + 5 s per audio second; stream feed 30 s; translation 30 s + 0.25 s per
- * token; TTS synth 30 s + 0.5 s per character.
+ * token; TTS synth 30 s + 0.5 s per character. A streaming TTS synth gets that budget between chunks instead (see
+ * withProgressDeadline), within the load budget overall.
  */
 export function withDeadline<T>(p: Promise<T>, ms: number, job: string, onStuck: (job: string) => void): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -22,6 +23,45 @@ export function withDeadline<T>(p: Promise<T>, ms: number, job: string, onStuck:
   });
 }
 
+/** A deadline that progress pushes back: `touch()` on each sign of life. */
+export interface ProgressDeadline<T> {
+  readonly promise: Promise<T>;
+  touch(): void;
+}
+
+/**
+ * A deadline on a call that reports progress (a streaming synth delivering chunks): it is stuck when `idleMs` pass with
+ * no touch(), or when `capMs` pass in all, whatever the progress, so a call that never ends still ends. A call that
+ * keeps delivering is not a hung driver however long it runs. Same once-only reporting as withDeadline.
+ */
+export function withProgressDeadline<T>(p: Promise<T>, idleMs: number, capMs: number, job: string, onStuck: (job: string) => void): ProgressDeadline<T> {
+  let done = false;
+  let idle: ReturnType<typeof setTimeout> | undefined;
+  let cap: ReturnType<typeof setTimeout> | undefined;
+  let fail!: (why: string) => void;
+  const promise = new Promise<T>((resolve, reject) => {
+    const settle = () => { done = true; clearTimeout(idle); clearTimeout(cap); };
+    fail = (why) => {
+      if (done) return;
+      settle();
+      onStuck(job);
+      reject(new Error(`${job} ${why}`));
+    };
+    p.then(
+      (v) => { if (!done) { settle(); resolve(v); } },
+      (e) => { if (!done) { settle(); reject(e); } },
+    );
+  });
+  const touch = () => {
+    if (done) return;
+    clearTimeout(idle);
+    idle = setTimeout(() => fail(`delivered nothing for ${idleMs / 1000} s`), idleMs);
+  };
+  cap = setTimeout(() => fail(`did not finish within ${capMs / 1000} s`), capMs);
+  touch();                                                              // the idle clock starts now
+  return { promise, touch };
+}
+
 let stuckHandler: (job: string) => void = () => {};
 
 /** Where a missed deadline is reported (the entry sets it to post `stuck` to the host). */
@@ -32,6 +72,11 @@ export function setStuckHandler(fn: (job: string) => void): void {
 /** withDeadline reporting to the process-wide handler. */
 export function guarded<T>(p: Promise<T>, ms: number, job: string): Promise<T> {
   return withDeadline(p, ms, job, (j) => stuckHandler(j));
+}
+
+/** withProgressDeadline reporting to the process-wide handler. */
+export function guardedProgress<T>(p: Promise<T>, idleMs: number, capMs: number, job: string): ProgressDeadline<T> {
+  return withProgressDeadline(p, idleMs, capMs, job, (j) => stuckHandler(j));
 }
 
 export const LOAD_MS = 600_000;

@@ -8,7 +8,7 @@ import '../test/env';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setStuckHandler } from '../deadline';
+import { LOAD_MS, setStuckHandler, ttsMs } from '../deadline';
 import { restoreSeams, seams } from '../accel/seams';
 import { BackendLoadError, makeBackend } from '../backends';
 import { VOICE_REQUIRED_FAMILIES } from '../catalog';
@@ -321,6 +321,58 @@ describe('default voices and the warm-up', () => {
     const { b } = await loaded('moss_tts_nano', 'vulkan', { synthError: 'gpu pipeline compile wedged' });
     expect([b.isLoaded, b.inFlight]).toEqual([true, 0]);
     expect(logs.some((l) => l.toLowerCase().includes('warm-up') && l.includes('gpu pipeline compile wedged'))).toBe(true);
+  });
+});
+
+describe('the synth deadline', () => {
+  // 'hello' (5 characters) gets ttsMs(5) = 32.5 s.
+  const many = (n: number) => Array.from({ length: n }, () => ({ pcm: ones(10) }));
+  let stuck: string[];
+  const streamingWithVoice = async (o: FakeTtsOptions) => {
+    const r = await loaded('omnivoice', 'cpu', { caps: { streaming: true }, ...o });
+    await r.b.setVoice(new Float32Array(10), 24000, 'hi');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    return r;
+  };
+  beforeEach(() => { stuck = []; setStuckHandler((j) => stuck.push(j)); });
+  afterEach(() => { vi.useRealTimers(); setStuckHandler(() => {}); });
+
+  it('a streaming synth that keeps delivering for longer than its budget is not stuck', async () => {
+    const { b } = await streamingWithVoice({ chunks: many(20), chunkEveryMs: 5000 });    // a chunk every 5 s for 100 s
+    let n = 0;
+    const run = b.generateStream('hello', 1, undefined, () => { n++; });
+    await vi.advanceTimersByTimeAsync(100_000);
+    await run;
+    expect([n, stuck, b.inFlight]).toEqual([20, [], 0]);
+  });
+
+  it('a streaming synth whose chunks stop is stuck once its budget passes with no new chunk', async () => {
+    const { b } = await streamingWithVoice({ chunks: many(20), chunkEveryMs: 5000, stallAfter: 3 });
+    let n = 0;
+    const run = b.generateStream('hello', 1, undefined, () => { n++; }).catch((e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(15_000 + ttsMs(5) - 1);                            // the third chunk at 15 s, then silence
+    expect([n, stuck]).toEqual([3, []]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await run).toBe('tts_synth delivered nothing for 32.5 s');
+    expect(stuck).toEqual(['tts_synth']);
+  });
+
+  it('a streaming synth that never ends is stopped at the load cap, even while it delivers', async () => {
+    const { b } = await streamingWithVoice({ chunks: many(200), chunkEveryMs: 5000 });   // 1000 s of chunks
+    const run = b.generateStream('hello', 1, undefined, () => {}).catch((e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(LOAD_MS - 1);
+    expect(stuck).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await run).toBe('tts_synth did not finish within 600 s');
+    expect(stuck).toEqual(['tts_synth']);
+  });
+
+  it('a one-shot synth keeps its total deadline, chunks or not', async () => {
+    const { b } = await streamingWithVoice({ chunks: many(20), chunkEveryMs: 5000 });
+    const run = b.generate('hello').catch((e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(ttsMs(5));
+    expect(await run).toBe('tts_synth did not finish within 32.5 s');
+    expect(stuck).toEqual(['tts_synth']);
   });
 });
 

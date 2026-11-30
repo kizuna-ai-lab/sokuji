@@ -15,7 +15,7 @@
 import { seams } from '../accel/seams';
 import { BackendLoadError, registerBackend } from '../backends';
 import { NEEDS_A_VOICE_FAMILIES, VOICE_REQUIRED_FAMILIES, splitArtifact } from '../catalog';
-import { LOAD_MS, guarded, ttsMs } from '../deadline';
+import { LOAD_MS, guarded, guardedProgress, ttsMs } from '../deadline';
 import { snapshotPath } from '../models/hfCache';
 import { extraRepoPath } from '../models/specs';
 import * as native from '../native';
@@ -177,20 +177,26 @@ export class NativeTtsBackend {
 
   /**
    * Streaming synthesis: `onChunk` gets each chunk with its own rate. An abort (the signal, cancel(), unload()) ends
-   * it quietly before the next chunk; a real synthesis failure is thrown.
+   * it quietly before the next chunk; a real synthesis failure is thrown. The synth budget runs between chunks, not
+   * over the whole synth: a slow card that keeps delivering audio is not stuck; one whose chunks stop is. The load
+   * budget caps it overall.
    */
   async generateStream(text: string, speed: number, signal: AbortSignal | undefined, onChunk: OnChunk): Promise<void> {
     const model = this.model;
     if (model === null) throw new BackendLoadError('native_tts not loaded');
     this.ensureVoiceReady();
     const { controller, finish } = this.begin(signal);
+    let progress = () => {};      // the watchdog's touch once it exists; it starts its own idle clock, so earlier is moot
     try {
-      await guarded(model.synth(text, this.language, speed, {
+      const watched = guardedProgress(model.synth(text, this.language, speed, {
         signal: controller.signal,
         onAudio: (pcm, sr, ch) => {
+          progress();
           if (!controller.signal.aborted) onChunk(pcm, Math.trunc(sr), ch);
         },
-      }), ttsMs(text.length), 'tts_synth');
+      }), ttsMs(text.length), LOAD_MS, 'tts_synth');
+      progress = watched.touch;
+      await watched.promise;
     } catch (e) {
       if (!controller.signal.aborted) throw e;
     } finally {

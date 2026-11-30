@@ -46,6 +46,10 @@ export interface FakeTtsOptions {
   wedged?: boolean;
   /** Each synth fails with this after its first chunk. */
   failAfterFirst?: string;
+  /** Each chunk comes this long after the one before (the first, this long after the start), on setTimeout. */
+  chunkEveryMs?: number;
+  /** Each synth delivers this many chunks, then never delivers another, never ends and never looks at its signal. */
+  stallAfter?: number;
   /** Each synth fails with this before any chunk. */
   synthError?: string;
   loadError?: string;
@@ -104,6 +108,8 @@ export class FakeTts {
         if (this.o.needsVoice && this.preset === null && this.voice === null) throw nativeError('PocketTTS session prepare() requires a session voice via --voice-id or --voice-ref', -8);
         if (this.o.gateBefore) await this.gate;
         for (let i = 0; i < chunks.length; i++) {
+          if (i === this.o.stallAfter) await new Promise<never>(() => {});
+          if (this.o.chunkEveryMs) await new Promise((r) => setTimeout(r, this.o.chunkEveryMs));
           if (opts.signal?.aborted) throw cancelled();
           deliver(chunks[i]);
           if (i === 0 && this.o.failAfterFirst) throw new Error(this.o.failAfterFirst);
