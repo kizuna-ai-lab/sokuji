@@ -83,6 +83,8 @@ static const Case CASES[] = {
     {"tts", "plapre", "SK_TEST_TTS_PLAPRE_DIR", SK_TTS_MODE_OFFLINE},
     {"tts", "m5_tts_voiceclone", "SK_TEST_TTS_M5_CLONE_DIR", SK_TTS_MODE_OFFLINE},
     {"tts", "vibevoice_7b", "SK_TEST_TTS_VIBEVOICE7B_DIR", SK_TTS_MODE_OFFLINE},
+    // Soprano too: one chunk per sentence anyway (streaming ledger, Task 19).
+    {"tts", "soprano_tts", "SK_TEST_TTS_SOPRANO_DIR", SK_TTS_MODE_OFFLINE},
     {"asr", "whisper", "SK_TEST_ASR_GGUF"},               {"asr", "moonshine_streaming", "SK_TEST_ASR_STREAM_GGUF"},
     {"translate", "qwen3", "SK_TEST_TRANSLATE_GGUF"},
 };

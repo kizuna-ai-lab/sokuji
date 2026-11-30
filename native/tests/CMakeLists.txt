@@ -17,7 +17,7 @@ endif()
 # A streaming family that some card loads offline (the app catalog's per-card `streaming: false`; owner card 7e164bd7)
 # also ships its offline graph, tts-<family>.offline.ops (tests/record_common.h, recording_key). The app's catalog test
 # checks the same set from the cards' side.
-set(SK_TEST_OFFLINE_RECORDED_TTS audio8_tts index_tts2 kokoro_tts m5_tts plapre supertonic vibevoice)
+set(SK_TEST_OFFLINE_RECORDED_TTS audio8_tts index_tts2 kokoro_tts m5_tts plapre soprano_tts supertonic vibevoice)
 foreach(_f IN LISTS SK_TEST_OFFLINE_RECORDED_TTS)
     list(APPEND _sk_recorded_tts ${_f}.offline)
 endforeach()

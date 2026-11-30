@@ -632,6 +632,7 @@ describe('planConfig', () => {
   it("the owner's whole-sentence cards load offline; their graph family's streaming cards keep streaming (card 7e164bd7)", () => {
     expect(planConfig(must(ttsModel('m5-tts-voiceclone'))).ttsMode).toBe(1);
     expect(planConfig(must(ttsModel('supertonic-3'))).ttsMode).toBe(1);
+    expect(planConfig(must(ttsModel('soprano-1.1-80m'))).ttsMode).toBe(1);   // the ninth (streaming ledger, Task 19)
     expect(planConfig(must(ttsModel('m5-tts-customvoice'))).ttsMode).toBe(0);
     expect(planConfig(must(ttsModel('vibevoice-1.5b'))).ttsMode).toBe(0);
   });

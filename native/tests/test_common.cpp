@@ -163,9 +163,13 @@ int main(int argc, char **argv) {
                 "tts/neutts MUL_MAT[bf16,f16,-,-,-]->f32",
                 "tts/soprano_tts MUL_MAT[q8_0,f16,-,-,-]->f32",
             };
+            // A family's offline-graph recording ("<family>.offline", tests/record_common.h) is the same family's code in its
+            // other mode: the same device-only spellings apply (soprano_tts.offline).
+            std::string graph(family);
+            if (graph.size() > 8 && graph.compare(graph.size() - 8, 8, ".offline") == 0) graph.resize(graph.size() - 8);
             int refused = 0;
             for (int i = 0; i < c.n_ops; ++i) {
-                if (c.ops[i].supported || device_only.count(std::string(stage) + "/" + family + " " + c.ops[i].name)) continue;
+                if (c.ops[i].supported || device_only.count(std::string(stage) + "/" + graph + " " + c.ops[i].name)) continue;
                 std::fprintf(stderr, "%s/%s unsupported on cpu: %s\n", stage, family, c.ops[i].name);
                 ++refused;
             }

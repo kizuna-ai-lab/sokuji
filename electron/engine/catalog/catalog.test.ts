@@ -83,10 +83,11 @@ const KYUTAI_LICENSE = {
 
 const POCKET_NEEDS_A_CLIP = new Set(['pocket-tts-de', 'pocket-tts-es', 'pocket-tts-it', 'pocket-tts-pt']);
 // The owner's ruling on the streaming report (card 7e164bd7, "all as recommended"): these cards of streaming families
-// speak whole sentences (task #199, design §5.6a).
+// speak whole sentences (task #199, design §5.6a). Soprano joined them on its measurement (streaming ledger, Task 19):
+// one chunk per sentence, its first audio at the offline wall time.
 const OFFLINE_CARDS = [
-  'audio8-tts-preview', 'audio8-tts-realistic', 'index-tts2.5', 'kokoro-82m', 'm5-tts-voiceclone', 'plapre-3', 'supertonic-3',
-  'vibevoice-7b',
+  'audio8-tts-preview', 'audio8-tts-realistic', 'index-tts2.5', 'kokoro-82m', 'm5-tts-voiceclone', 'plapre-3', 'soprano-1.1-80m',
+  'supertonic-3', 'vibevoice-7b',
 ];
 // The second deliberate change since the port (task #199, streaming design §5.2): a speech card streams exactly when
 // its family's audio.cpp spec lists streaming, OmniVoice aside (its streaming path skips its own trim and fade).
@@ -650,8 +651,9 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     'sanotts-hi': ['sanotts_piperlite', 'sanotts', 'orig', 6026880, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
   };
 
-  // The four batch-3 families whose spec streams, and whose streaming path applies what their offline one does (task #199).
-  const BATCH3_STREAMS = new Set(['soprano-1.1-80m', 'sopro-v2-turbo', 'gradium-phonon-31m', 'pocket-tts-small-18m']);
+  // The batch-3 cards that stream: three of the four families whose spec streams (task #199). Soprano's family streams too,
+  // but its card speaks whole sentences (one chunk per sentence anyway; streaming ledger, Task 19).
+  const BATCH3_STREAMS = new Set(['sopro-v2-turbo', 'gradium-phonon-31m', 'pocket-tts-small-18m']);
 
   it.each(BATCH3_TTS.map((id) => [id] as const))('%s', (id) => {
     const [family, graphFamily, defaultQuant, size, quants, nLangs, rate, tiers] = ROWS[id];

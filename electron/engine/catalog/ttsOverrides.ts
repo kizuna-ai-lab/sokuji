@@ -432,6 +432,9 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{ id: 'soprano-1.1-80m', name: 'Soprano 1.1 80M', family: 'soprano_tts', packages: /^soprano_1_1_80m_/, clones: false, sampleRate: 32000,
       // soprano-1.1-80m-q8_0.gguf's header (2026-11-30): its bf16 sits in vectors only; the wide rung set would make Vulkan refuse it.
       headerDtypes: { q8_0: ['bf16:vector', 'f16', 'f32', 'q8_0'] },
+      // Whole sentences (streaming ledger, Task 19: one chunk per sentence, first audio at the offline wall time on GPU and
+      // CPU — the owner's reason for the 8, card 7e164bd7): it loads offline and is checked against soprano's offline graph.
+      streaming: false,
     }],
   },
   // B§1: English; two built-in voices (M2, F2), no cloning; 24 kHz; Apache-2.0. Its own phonemizer reads `{...}` in the text as
