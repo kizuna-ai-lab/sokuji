@@ -65,7 +65,7 @@ const card = (id: string): ModelBase => must(asrModel(id) ?? translateModel(id) 
 const est = (d: Deployment) => d.estBytes;
 const ready = () => true;
 const NONE_DOWNLOADED = new Set<string>();
-const INERT: PlanConfig = { disableThinking: false, appendNoThink: false, promptFamily: '', ttsFamily: '', ttsLanguage: '', ttsExtraFiles: [] };
+const INERT: PlanConfig = { disableThinking: false, appendNoThink: false, promptFamily: '', ttsFamily: '', ttsLanguage: '', ttsExtraFiles: [], ttsRevision: '' };
 const plan = (backend: string, tier: string, device: string, computeType: string, artifact: string, rank: number): Plan => ({ backend, tier, device, computeType, artifact, rank, config: INERT });
 const config = (over: Partial<PlanConfig>): PlanConfig => ({ ...INERT, ...over });
 
@@ -632,6 +632,17 @@ describe('planConfig', () => {
 
   it('the extra files are an empty list for a card without one', () => {
     expect(planConfig(must(ttsModel('moss-tts-nano'))).ttsExtraFiles).toEqual([]);
+  });
+
+  // Review on #902: the speech backend loads a pinned card's files from its commit, so every plan carries it.
+  it("every plan of a pinned speech card carries the pin; an unpinned card's, and every other stage's, none", () => {
+    const pin = '260c7cdefe0c7508190235869deae079782dd5e4';
+    const kokoro = resolveTts('kokoro-82m', 'auto', ttsOpts(CUDA_12GB));
+    expect(kokoro.length).toBeGreaterThan(0);
+    expect(kokoro.map((p) => p.config.ttsRevision)).toEqual(kokoro.map(() => pin));
+    const m5 = resolveTts('m5-tts-voiceclone', 'auto', ttsOpts(CUDA_12GB));
+    expect(m5.map((p) => p.config.ttsRevision)).toEqual(m5.map(() => ''));
+    expect(resolveTranslate('qwen3-0.6b', 'auto', trOpts(CUDA_12GB)).every((p) => p.config.ttsRevision === '')).toBe(true);
   });
 
   it("a real resolve carries the card's config to every plan", () => {

@@ -14,7 +14,8 @@ import type { DeviceProfile, Machine, OpCoverage } from './accel/machine';
 /**
  * Per-load hints read from the resolved card and consumed by the backends at load: native_translate reads the two
  * thinking flags and the prompt family; native_tts reads the family (sk_tts_load's hint), the load language
- * (pocket_tts's language package) and the extra files to stage beside the GGUF. All inert by default.
+ * (pocket_tts's language package), the extra files to stage beside the GGUF and the revision they all come from. All
+ * inert by default.
  */
 export interface PlanConfig {
   readonly disableThinking: boolean;
@@ -23,6 +24,8 @@ export interface PlanConfig {
   readonly ttsFamily: string;
   readonly ttsLanguage: string;
   readonly ttsExtraFiles: ReadonlyArray<readonly [string, number]>;
+  /** The commit the rung's files are pinned to (a speech card's deployment revision); '' = `main`. */
+  readonly ttsRevision: string;
 }
 
 export interface Plan {
@@ -65,6 +68,7 @@ export function planConfig(model: ModelBase, deployment?: Deployment): PlanConfi
     ttsFamily: m.family ?? '',
     ttsLanguage: m.loadLanguage ?? '',
     ttsExtraFiles: [...(deployment?.extraFiles ?? []), ...(m.extraFiles ?? [])],
+    ttsRevision: deployment?.revision ?? '',
   };
 }
 

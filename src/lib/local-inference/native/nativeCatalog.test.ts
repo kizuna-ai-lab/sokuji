@@ -698,3 +698,28 @@ describe('opt-in licensed English ASR cards (Oruk Fourier 2B shape)', () => {
     expect(nativeAsrIncompatibleCards('ja', cat).find((c) => c.selectId === 'oruk-fourier-2b')?.license).toEqual(lic);
   });
 });
+
+// Found in the real app on #902: speech cards were built without the catalog's licence, so the consent dialog never
+// gated a speech card's download (OmniVoice, IndexTTS 2.5, LFM3 Audio, ...), unlike recognition and translation cards.
+describe('speech cards carry their licence', () => {
+  const lic = {
+    spdx: 'LicenseRef-bilibili-Model-Use-License',
+    name: 'bilibili Model Use License',
+    url: 'https://huggingface.co/IndexTeam/IndexTTS-2/blob/main/LICENSE',
+    nonCommercial: false,
+    requiresConsent: true,
+    sourceRepo: 'audio-cpp/audio.cpp-gguf',
+    attribution: 'bilibili IndexTeam',
+  };
+  const cat: Record<string, NativeModelInfo> = {
+    ...TTS_CAT,
+    'index-tts2.5': M('index-tts2.5', 'tts', ['zh', 'en', 'ja'], 13, false, { name: 'IndexTTS 2.5', clones: true, license: lic }),
+  };
+
+  it('a speech card from an entry with a consent licence carries that licence; one without carries none', () => {
+    const cards = nativeTtsCards('en', cat);
+    expect(cards.find((c) => c.selectId === 'index-tts2.5')).toMatchObject({ selectId: 'index-tts2.5', downloadId: 'index-tts2.5', license: lic });
+    expect(cards.find((c) => c.selectId === 'moss-tts-nano')!.license).toBeUndefined();
+    expect(nativeTtsCards('ja', cat).find((c) => c.selectId === 'index-tts2.5')?.license).toEqual(lic);
+  });
+});

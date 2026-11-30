@@ -153,6 +153,50 @@ describe('importModel', () => {
     for (const [r, file] of ttsFiles()) expect(cachedFilePath(r, file)).not.toBeNull();
   });
 
+  // Review on #902: a pinned speech card's files were filed under `main`'s commit (or one made from their bytes), so the
+  // status, which reads the pin, called a successful import absent. They go under the card's pinned commit.
+  const PIN = '260c7cdefe0c7508190235869deae079782dd5e4';
+  const putSpecs = (id: string) => downloadSpecs(id).files!.map(([, file]) => put(path.posix.basename(file), file.endsWith('.gguf') ? gguf() : Buffer.from(`asset ${file}`)));
+
+  it('files a pinned speech card under its pinned commit, so it reads ready (kokoro-82m into an empty cache)', async () => {
+    const files = downloadSpecs('kokoro-82m').files!;
+    expect(files.every(([, , rev]) => rev === PIN)).toBe(true);
+    expect(await importModel('kokoro-82m', putSpecs('kokoro-82m'), send)).toBe('ready');
+    expect(modelStatus('kokoro-82m')).toBe('ready');
+    for (const [repo, file] of files) expect(fs.existsSync(path.join(repoDir(repo), 'snapshots', PIN, ...file.split('/')))).toBe(true);
+  });
+
+  it("files a pinned card's companion under the pin too, even when main names another commit (MioTTS and its MioCodec)", async () => {
+    const files = downloadSpecs('miotts-1.7b').files!;
+    expect(files.length).toBe(2);
+    const [[repo]] = files;
+    const other = Buffer.from('an unpinned card, downloaded at main');
+    fs.mkdirSync(path.join(repoDir(repo), 'blobs'), { recursive: true });
+    fs.writeFileSync(path.join(repoDir(repo), 'blobs', sha256(other)), other);
+    writeSnapshotLink(repo, 'd'.repeat(40), 'other.bin', sha256(other));
+    writeRef(repo, 'main', 'd'.repeat(40));
+    expect(await importModel('miotts-1.7b', putSpecs('miotts-1.7b'), send)).toBe('ready');
+    for (const [r, file, rev] of files) expect(cachedFilePath(r, file, rev)).not.toBeNull();
+    expect(modelStatus('miotts-1.7b')).toBe('ready');
+    expect(cachedFilePath(repo, 'other.bin')).not.toBeNull();              // the other card's file still resolves
+  });
+
+  it("an unpinned speech card's import still goes under the commit main names (m5-tts-voiceclone)", async () => {
+    const files = downloadSpecs('m5-tts-voiceclone').files!;
+    expect(files.every(([, , rev]) => rev === undefined)).toBe(true);
+    const [[repo]] = files;
+    const commit = 'e'.repeat(40);
+    const other = Buffer.from('another file at main');
+    fs.mkdirSync(path.join(repoDir(repo), 'blobs'), { recursive: true });
+    fs.writeFileSync(path.join(repoDir(repo), 'blobs', sha256(other)), other);
+    writeSnapshotLink(repo, commit, 'other.bin', sha256(other));
+    writeRef(repo, 'main', commit);
+    expect(await importModel('m5-tts-voiceclone', putSpecs('m5-tts-voiceclone'), send)).toBe('ready');
+    expect(resolveRevision(repo)).toBe(commit);
+    for (const [, file] of files) expect(fs.existsSync(path.join(repoDir(repo), 'snapshots', commit, ...file.split('/')))).toBe(true);
+    expect(modelStatus('m5-tts-voiceclone')).toBe('ready');
+  });
+
   // Review on #888: the file was hashed in one read and copied in another, so bytes changed in between reached the
   // cache under the name of the bytes checked. The cache must hold the very bytes that were hashed.
   it('caches the bytes it hashed, even if the file changes while it is imported', async () => {
