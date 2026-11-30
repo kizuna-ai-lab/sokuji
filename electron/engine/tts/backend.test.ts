@@ -82,7 +82,12 @@ describe('loading', () => {
 
   it('passes the family, the explicit device and the language', async () => {
     const { model } = await loaded('pocket_tts', 'vulkan', undefined, { ttsLanguage: 'english' });
-    expect([model.loadOptions, model.deviceIndex]).toEqual([{ family: 'pocket_tts', language: 'english' }, 0]);
+    expect([model.loadOptions, model.deviceIndex]).toEqual([{ family: 'pocket_tts', language: 'english', mode: 0 }, 0]);
+  });
+
+  it("passes the plan's speech mode: 1 for a card switched off streaming, 0 when absent (task #199)", async () => {
+    expect((await loaded('qwen3_tts', 'cpu', undefined, { ttsMode: 1 })).model.loadOptions).toMatchObject({ mode: 1 });
+    expect((await loaded('qwen3_tts', 'cpu')).model.loadOptions).toMatchObject({ mode: 0 });
   });
 
   it('a CPU plan passes the explicit CPU device, never none', async () => {

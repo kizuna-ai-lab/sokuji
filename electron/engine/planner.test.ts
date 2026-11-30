@@ -65,7 +65,7 @@ const card = (id: string): ModelBase => must(asrModel(id) ?? translateModel(id) 
 const est = (d: Deployment) => d.estBytes;
 const ready = () => true;
 const NONE_DOWNLOADED = new Set<string>();
-const INERT: PlanConfig = { disableThinking: false, appendNoThink: false, promptFamily: '', ttsFamily: '', ttsLanguage: '', ttsExtraFiles: [] };
+const INERT: PlanConfig = { disableThinking: false, appendNoThink: false, promptFamily: '', ttsFamily: '', ttsLanguage: '', ttsExtraFiles: [], ttsMode: 0 };
 const plan = (backend: string, tier: string, device: string, computeType: string, artifact: string, rank: number): Plan => ({ backend, tier, device, computeType, artifact, rank, config: INERT });
 const config = (over: Partial<PlanConfig>): PlanConfig => ({ ...INERT, ...over });
 
@@ -606,6 +606,14 @@ describe('planConfig', () => {
 
   it("reads a card's TTS family and load language", () => {
     expect(planConfig({ family: 'pocket_tts', loadLanguage: 'english' } as never)).toEqual(config({ ttsFamily: 'pocket_tts', ttsLanguage: 'english' }));
+  });
+
+  it("a speech card runs in its family's default mode, a card switched off streaming runs offline (task #199)", () => {
+    expect(planConfig(must(ttsModel('qwen3-tts-0.6b'))).ttsMode).toBe(0);
+    expect(planConfig(must(ttsModel('cosyvoice3'))).ttsMode).toBe(0);
+    const off = ttsGgufRow('qwen3-off', 'Qwen3 offline', ['en'], 'qwen3_tts', 'Qwen3-TTS-GGUF/0.6b', { q8_0: ['x-q8_0.gguf', 1] },
+      { defaultQuant: 'q8_0', order: 99, clones: true, streaming: false, sampleRate: 24000 });
+    expect(planConfig(off).ttsMode).toBe(1);
   });
 
   it('the TTS fields are inert for a translation card', () => {

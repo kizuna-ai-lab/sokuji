@@ -15,12 +15,12 @@ import { describe, expect, it } from 'vitest';
 import golden from '../test/golden/catalog.json';
 import { GGML_TYPE_NAMES, readHeader } from '../ggufHeader';
 import {
-  ALL_PLATFORMS, GGUF_SOURCES, RUNG_FALLBACK_DTYPES, TRANSLATE_MODELS, TTS_TIERS, TTS_TIER_OVERRIDES,
+  ALL_PLATFORMS, GGUF_SOURCES, RUNG_FALLBACK_DTYPES, STREAMING_FAMILIES, TRANSLATE_MODELS, TTS_TIERS, TTS_TIER_OVERRIDES,
   NEEDS_A_VOICE_FAMILIES, VOICE_REQUIRED_FAMILIES, WEIGHT_CAPABLE_DTYPES, asrModel, asrModels, deployment, licenseDict, resolveTtsCard,
   generatedCard, splitArtifact, tcRow, translateModel, translateModels, ttsGgufRow, ttsModel, ttsModels, voiceCapability,
   type ModelBase,
 } from './index';
-import type { GeneratedTtsRow } from './ttsOverrides';
+import { cardOverride, type GeneratedTtsRow } from './ttsOverrides';
 import { TTS_GENERATED_ROWS } from './ttsGenerated';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -64,6 +64,13 @@ const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'));
 const POST_PORT = new Set<string>([...POST_PORT_ASR.map((id) => `asr:${id}`), ...POST_PORT_TTS.map((id) => `tts:${id}`)]);
 
 const POCKET_NEEDS_A_CLIP = new Set(['pocket-tts-de', 'pocket-tts-es', 'pocket-tts-it', 'pocket-tts-pt']);
+// The second deliberate change since the port (task #199, streaming design §5.2): a speech card streams exactly when
+// its family's audio.cpp spec lists streaming, OmniVoice aside (its streaming path skips its own trim and fade).
+const STREAMS_SINCE_PORT: Readonly<Record<string, boolean>> = {
+  'moss-tts-nano': true, 'qwen3-tts-0.6b': true, 'qwen3-tts-1.7b': true, 'pocket-tts-en': true, 'pocket-tts-de': true,
+  'pocket-tts-es': true, 'pocket-tts-it': true, 'pocket-tts-pt': true, 'irodori-tts-v4-small': true, 'index-tts2.5': true,
+  'omnivoice-0.6b': false,
+};
 
 describe('the catalog equals the Python catalog', () => {
   const byKind = { asr: asrModels(), translate: translateModels(), tts: ttsModels() } as const;
@@ -74,7 +81,8 @@ describe('the catalog equals the Python catalog', () => {
     // Python License field had too (TTS cases already list their licence, which this spread does not override).
     // It also predates pinned revisions and per-rung extra files on deployments, and the speech cards' default-rung
     // policy: every golden card has none of them.
-    const want = c.card as Record<string, unknown> & { deployments: Array<Record<string, unknown>> };
+    const golden = c.card as Record<string, unknown> & { deployments: Array<Record<string, unknown>> };
+    const want = c.kind === 'tts' && c.id in STREAMS_SINCE_PORT ? { ...golden, streaming: STREAMS_SINCE_PORT[c.id] } : golden;
     expect(snake(card)).toEqual({
       license: null,
       ...(c.kind === 'tts' ? { pick_default_quant: false } : {}),
@@ -641,7 +649,7 @@ describe('TTS cards', () => {
     expect(m.clones).toBe(true);
     expect(m.transcriptRequired).toBe(true);
     expect(m.namedVoices).toBe(false);
-    expect(m.streaming).toBe(true);
+    expect(m.streaming).toBe(false);   // offline: its streaming path skips its trim and fade (task #199)
     expect(m.sampleRate).toBe(24000);
     expect(quantsOf(m)).toEqual(new Set(['q8_0', 'bf16']));
     const def = must(m.deployments.find((d) => d.rank === 2.0) ?? null);
@@ -702,11 +710,11 @@ describe('TTS cards', () => {
     expect(v2.sizeBytes).toBe(2_955_000_480);
   });
 
-  it('irodori is Japanese only and offline', () => {
+  it('irodori is Japanese only and streams', () => {
     const m = must(ttsModel('irodori-tts-v4-small'));
     expect(m.family).toBe('irodori_tts');
     expect(m.languages).toEqual(['ja']);
-    expect(m.streaming).toBe(false);
+    expect(m.streaming).toBe(true);
     expect(m.clones).toBe(true);
     expect(m.transcriptRequired).toBe(false);
     expect(m.namedVoices).toBe(false);
@@ -719,7 +727,7 @@ describe('TTS cards', () => {
     const m = must(ttsModel('index-tts2.5'));
     expect(m.family).toBe('index_tts2');
     expect(m.languages).toEqual(['zh', 'en', 'ja', 'es', 'ar']);
-    expect(m.streaming).toBe(false);
+    expect(m.streaming).toBe(true);
     expect(m.clones).toBe(true);
     expect(m.transcriptRequired).toBe(false);
     expect(m.namedVoices).toBe(false);
@@ -741,10 +749,10 @@ describe('TTS cards', () => {
     }
   });
 
-  it('MOSS-TTS-Nano is offline and clones', () => {
+  it('MOSS-TTS-Nano streams and clones', () => {
     const m = must(ttsModel('moss-tts-nano'));
     expect(m.family).toBe('moss_tts_nano');
-    expect(m.streaming).toBe(false);
+    expect(m.streaming).toBe(true);
     expect(m.clones).toBe(true);
     expect(m.namedVoices).toBe(false);
     expect(m.recommended).toBe(true);
@@ -771,7 +779,7 @@ describe('TTS cards', () => {
       expect(m.family).toBe('pocket_tts');
       expect(m.loadLanguage).toBe(loadLanguage);
       expect(m.clones).toBe(true);
-      expect(m.streaming).toBe(false);
+      expect(m.streaming).toBe(true);
       if (mid === 'pocket-tts-en') {
         expect(m.namedVoices).toBe(true);
         expect(m.extraFiles).toEqual([['embeddings/alba.safetensors', 6194424]]);
@@ -836,7 +844,7 @@ describe('TTS cards', () => {
   it('the Qwen3 rows and their capability', () => {
     for (const mid of ['qwen3-tts-0.6b', 'qwen3-tts-1.7b']) {
       const m = must(ttsModel(mid));
-      expect(m.clones && !m.streaming && m.sampleRate === 24000, mid).toBe(true);
+      expect(m.clones && m.streaming && m.sampleRate === 24000, mid).toBe(true);
       expect(m.transcriptRequired).toBe(true);
       expect(m.recommended).toBe(false);
       expect(new Set(m.deployments.map((d) => d.backend))).toEqual(new Set(['native_tts']));
@@ -1032,5 +1040,25 @@ describe('every card', () => {
     };
     expect(Object.fromEntries(Object.keys(expected).map((mid) => [mid, must(asrModel(mid)).graphFamily]))).toEqual(expected);
     expect(asrModels().filter((m) => ['cohere', 'granite', 'granite_nar'].includes(m.graphFamily)).map((m) => m.id)).toEqual([]);
+  });
+});
+
+describe('speech cards stream with their family (task #199)', () => {
+  it('STREAMING_FAMILIES is the native list', () => {
+    expect([...STREAMING_FAMILIES].sort()).toEqual([
+      'audio8_tts', 'dots_tts_mf', 'dots_tts_soar', 'index_tts2', 'irodori_tts', 'kokoro_tts', 'lfm2_audio_en', 'lfm2_audio_ja',
+      'lfm3_audio', 'm5_tts_customvoice', 'm5_tts_voiceclone', 'ming3_tts', 'moss_tts_nano', 'neutts', 'plapre', 'pocket_tts',
+      'qwen3_tts', 'supertonic', 'vibevoice', 'vibevoice_7b', 'voxcpm1', 'voxcpm2', 'zonos3',
+    ]);
+  });
+
+  it('every speech card streams exactly when its family does', () => {
+    for (const m of ttsModels()) expect(m.streaming, m.id).toBe(STREAMING_FAMILIES.has(m.family));
+  });
+
+  it("a card's streaming: false switches it back to offline", () => {
+    const row = TTS_GENERATED_ROWS.find((r) => STREAMING_FAMILIES.has(cardOverride(r.id)?.family ?? ''))!;
+    expect(generatedCard(row).streaming).toBe(true);
+    expect(generatedCard(row, { ...cardOverride(row.id)!, streaming: false }).streaming).toBe(false);
   });
 });

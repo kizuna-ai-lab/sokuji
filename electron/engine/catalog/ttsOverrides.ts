@@ -37,6 +37,11 @@ export interface TtsCardOverride {
   /** Files the card needs from elsewhere in its repo, as repo-root paths (miotts: its MioCodec GGUF). The generator sizes
    * them at the card's revision; every rung downloads them, and sk_tts_load finds them by their place in the repo. */
   readonly companions?: readonly string[];
+  /** The owner's per-card switch back to offline (streaming design §5.6a): the card loads with sk_tts_options.mode 1
+   * though its family streams. Before a card ships switched, re-record its family in mode 1 (native/tests/
+   * record_common.h records the default mode) and check its device verdict: the shipped recording covers only the
+   * streaming graph (streaming ledger, Task 5 ruling). */
+  readonly streaming?: false;
 }
 
 export interface TtsFamilyOverride {

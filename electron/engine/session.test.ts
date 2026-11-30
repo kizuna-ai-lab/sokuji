@@ -95,6 +95,10 @@ async function replay(sameLane: boolean): Promise<RunResult> {
     for (let s = 0; s < sockets.length; s++) {
       const { name, frames } = sockets[s];
       const { ws, next } = conns[s];
+      // Since task #199 the engine coalesces a sentence's chunks and sends the resampler's tail before tts_done, so a
+      // stream may hold more or fewer binary frames than Python's: they are taken as they come, and the audio's total
+      // (below) is what is held to Python's.
+      let early: Awaited<ReturnType<typeof next>> | null = null;
       for (const [i, rec] of frames.entries()) {
         const where = `${name} #${i}`;
         if (rec.dir === 'out') {
@@ -102,13 +106,24 @@ async function replay(sameLane: boolean): Promise<RunResult> {
           else ws.send(Buffer.from(rec.binary as string, 'base64'));
           continue;
         }
-        const got = await next();
         if (rec.binary !== undefined) {
+          if (early) continue;                               // the stream already ended: Python's extra frames
+          const got = await next();
+          if (got.json?.type === 'tts_done') { early = got; continue; }
           if (!got.binary) { mismatches.push(`${where}: expected a binary frame, got ${JSON.stringify(got.json)}`); continue; }
           pcm.push(new Int16Array(got.binary.slice().buffer));
           continue;
         }
         const want = rec.json!;
+        if (early && want.type === 'tts_chunk') continue;    // a header of one of Python's extra chunks
+        let got: Awaited<ReturnType<typeof next>> = early ?? await next();
+        early = null;
+        if (want.type === 'tts_chunk' && got.json?.type === 'tts_done') { early = got; continue; }
+        // Our extra chunks (header + PCM) before tts_done.
+        while (want.type === 'tts_done' && (got.binary || got.json?.type === 'tts_chunk')) {
+          if (got.binary) pcm.push(new Int16Array(got.binary.slice().buffer));
+          got = await next();
+        }
         if (!got.json) { mismatches.push(`${where}: expected ${want.type}, got a binary frame`); continue; }
         const m = got.json;
         if (m.type !== want.type) { mismatches.push(`${where}: type ${m.type} where Python sent ${want.type}`); continue; }

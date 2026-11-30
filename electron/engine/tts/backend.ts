@@ -23,7 +23,7 @@ import type { PlanConfig } from '../planner';
 import { stageForNative } from './staging';
 
 type Tts = Awaited<ReturnType<native.NativeModule['ttsLoad']>>;
-export type TtsConfig = Partial<Pick<PlanConfig, 'ttsFamily' | 'ttsLanguage' | 'ttsExtraFiles'>> & {
+export type TtsConfig = Partial<Pick<PlanConfig, 'ttsFamily' | 'ttsLanguage' | 'ttsExtraFiles' | 'ttsMode'>> & {
   /** The session's target language, known before the load: the GPU warm-up speaks it (m5 and zonos3 refuse none). */
   sessionLanguage?: string;
 };
@@ -86,7 +86,7 @@ export class NativeTtsBackend {
         await stageForNative(repo, rev, rel, `${snap}/${rel}`);
       }
       const dev = native.deviceFor(device);
-      const model = await guarded(native.module().ttsLoad(path, dev.index, { family, language: config?.ttsLanguage || null }), LOAD_MS, 'tts_load');
+      const model = await guarded(native.module().ttsLoad(path, dev.index, { family, language: config?.ttsLanguage || null, mode: config?.ttsMode ?? 0 }), LOAD_MS, 'tts_load');
       if (epoch !== this.epoch) {                         // unloaded while the library was loading it
         await model.unload().catch(() => {});
         return;

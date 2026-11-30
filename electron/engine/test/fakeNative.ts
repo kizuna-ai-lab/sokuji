@@ -66,7 +66,7 @@ export class FakeTts {
   started: Promise<void> = new Promise((r) => { this.markStarted = r; });
   private releaseGate!: () => void;
   private readonly gate: Promise<void> = new Promise((r) => { this.releaseGate = r; });
-  constructor(readonly path: string, readonly deviceIndex: number | null, readonly loadOptions: { family: string; language?: string | null }, private readonly o: FakeTtsOptions) {
+  constructor(readonly path: string, readonly deviceIndex: number | null, readonly loadOptions: { family: string; language?: string | null; mode?: number }, private readonly o: FakeTtsOptions) {
     this.capabilities = { streaming: false, clones: true, transcriptRequired: false, sampleRate: 24000, ...(o.caps ?? {}) };
   }
   release(): void {
@@ -323,7 +323,7 @@ export function makeFakeNative(opts: FakeNativeOptions = {}): FakeNative {
       : notScripted('translateLoad'),
     ttsModels,
     ttsLoad: opts.tts
-      ? async (path: string, deviceIndex: number | null, o: { family: string; language?: string | null }) => {
+      ? async (path: string, deviceIndex: number | null, o: { family: string; language?: string | null; mode?: number }) => {
         calls.push('ttsLoad');
         if (opts.tts!.loadError) throw nativeError(opts.tts!.loadError, -3);
         const t = new FakeTts(path, deviceIndex, o, opts.tts!);

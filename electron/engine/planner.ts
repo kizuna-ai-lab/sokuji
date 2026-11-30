@@ -6,6 +6,7 @@
  * caller that did the I/O (accel). Every function here is table-testable with plain values.
  */
 import {
+  STREAMING_FAMILIES,
   TC_CURATED_MIN_RANK, asrModel, resolveTtsCard, translateModel,
   type Deployment, type ModelBase, type TranslateModel, type TtsModel,
 } from './catalog';
@@ -23,6 +24,8 @@ export interface PlanConfig {
   readonly ttsFamily: string;
   readonly ttsLanguage: string;
   readonly ttsExtraFiles: ReadonlyArray<readonly [string, number]>;
+  /** sk_tts_options.mode: 0 the family's default, 1 offline for a card switched off streaming (task #199). */
+  readonly ttsMode: 0 | 1;
 }
 
 export interface Plan {
@@ -65,6 +68,7 @@ export function planConfig(model: ModelBase, deployment?: Deployment): PlanConfi
     ttsFamily: m.family ?? '',
     ttsLanguage: m.loadLanguage ?? '',
     ttsExtraFiles: [...(deployment?.extraFiles ?? []), ...(m.extraFiles ?? [])],
+    ttsMode: STREAMING_FAMILIES.has(m.family ?? '') && m.streaming === false ? 1 : 0,
   };
 }
 
