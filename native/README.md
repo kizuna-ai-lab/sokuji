@@ -459,7 +459,14 @@ non-emptiness, never a transcript.
    `build/record-vk` with `-DSOKUJI_GPU=vulkan -DSOKUJI_RECORD_OPS=ON` (or `metal` on macOS)
    and run the gate there; a CPU-only runner prints `SKIPPED (no device)` for every tts family
    and gates **asr/translate drift only**, which is what CI's CPU lanes do. A tts .ops file
-   whose `# recorded-on:` says `cpu` is rejected by the gate. The `# engine:` header line is
+   whose `# recorded-on:` says `cpu` is rejected by the gate. A speech family records the graph of
+   its default mode (`tts-<family>.ops`); a streaming family that some app card loads offline (the
+   catalog's per-card `streaming: false`) also ships its offline graph as `tts-<family>.offline.ops`
+   (`record_ops … <family> <model> <out> <supertonic-dir> 0 1`; `tests/record_common.h`,
+   `recording_key`), which the app reads for exactly those cards — never the union of both modes. The
+   gate's offline CASES and `tests/CMakeLists.txt`'s `SK_TEST_OFFLINE_RECORDED_TTS` list them. The
+   recorder fixes the seed the recordings were taken with (`SOKUJI_TTS_SEED`: 0, 1 for the S3Gen
+   families). The `# engine:` header line is
    provenance only — the gate never compares it — so a recording that did not drift keeps its
    original `# engine:` line across a pin bump; the asr/translate recordings in this tree still
    name the 0.22.0-era engines for exactly that reason.

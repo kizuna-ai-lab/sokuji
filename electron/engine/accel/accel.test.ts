@@ -1110,6 +1110,26 @@ describe('op coverage', () => {
     expect(new Set(calls.map((c) => c[0]))).toEqual(new Set([0]));
   });
 
+  it('an offline card is asked about its offline graph, a streaming one about its streaming graph', async () => {
+    const asked: string[] = [];
+    seams.deviceSupportsOps = async (_i, _s, f) => { asked.push(f); return { allSupported: true, unsupported: [], checked: [] }; };
+    const m = knownGpuMachine();
+    const clone = ttsModel('m5-tts-voiceclone')!;
+    const custom = ttsModel('m5-tts-customvoice')!;
+    const cbClone = await opCoverageFor(m, clone, 'auto');
+    expect(new Set(asked)).toEqual(new Set(['m5_tts.offline']));
+    expect(cbClone(0, 'tts', 'm5_tts.offline', clone.deployments[0].computeType)?.allSupported).toBe(true);
+    asked.length = 0;
+    await opCoverageFor(m, custom, 'auto');
+    expect(new Set(asked)).toEqual(new Set(['m5_tts']));
+    // The read-only twin reads the same keys.
+    benchSave({}, { generation: 'G1' });
+    const ct = clone.deployments[0].computeType;
+    benchSave({ [opsKey(m, 0, 'tts', 'm5_tts.offline', ct, await weightDtypes(clone, ct))]: { allSupported: false, unsupported: ['X'] } },
+      { generation: 'G1' });
+    expect((await cachedOpCoverage(m, [clone]))(0, 'tts', 'm5_tts.offline', ct)?.allSupported).toBe(false);
+  });
+
   it('the lookup takes four arguments on every path', async () => {
     const m = knownGpuMachine();
     const card = ttsModel('voxcpm2')!;

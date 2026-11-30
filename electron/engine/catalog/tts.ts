@@ -522,6 +522,27 @@ export const STREAMING_FAMILIES: ReadonlySet<string> = new Set([
   'gradium_phonon', 'pocket_tts_small', 'soprano_tts', 'sopro_tts',
 ]);
 
+/** The suffix of a streaming family's offline-graph op recording (native/src/ops/tts-<graphFamily>.offline.ops). */
+export const OFFLINE_RECORDING = '.offline';
+
+/**
+ * Whether a card loads offline although its family streams: the owner's per-card switch (streaming design §5.6a). The
+ * planner passes it as sk_tts_options.mode 1 (planConfig's ttsMode).
+ */
+export function runsOffline(model: ModelBase): boolean {
+  const m = model as Partial<TtsModel>;
+  return STREAMING_FAMILIES.has(m.family ?? '') && m.streaming === false;
+}
+
+/**
+ * The op recording a card's device verdict is computed from: the graph it runs. A card switched off streaming runs its
+ * family's offline graph, recorded on its own (tests/record_common.h, recording_key); every other card, of every
+ * stage, its graph family's one recording. Never the union of both modes (streaming ledger, Task 5 ruling).
+ */
+export function recordingFamily(model: ModelBase): string {
+  return runsOffline(model) ? `${model.graphFamily}${OFFLINE_RECORDING}` : model.graphFamily;
+}
+
 export const TTS_MODELS: readonly TtsModel[] = [
   // Offline, clones from a reference clip, no presets (sk_tts_presets() ==
   // []). audio.cpp ships Q8_0 (default) and BF16; languages per
@@ -552,7 +573,8 @@ export const TTS_MODELS: readonly TtsModel[] = [
     'supertonic',
     'Supertonic-3-GGUF',
     { f16: ['supertonic-3-f16.gguf', 312_784_196] },
-    { defaultQuant: 'f16', order: 1, clones: false, streaming: true, sampleRate: 44100, namedVoices: true, recommended: true },
+    // Whole sentences (owner, card 7e164bd7, task #199): one chunk per sentence anyway; it loads offline.
+    { defaultQuant: 'f16', order: 1, clones: false, streaming: false, sampleRate: 44100, namedVoices: true, recommended: true },
   ),
   // Base checkpoint (audio.cpp's dedicated "...-Base-GGUF" repo — NOT
   // CustomVoice/VoiceDesign, which are separate GGUF repos/families as far
@@ -751,7 +773,8 @@ export const TTS_MODELS: readonly TtsModel[] = [
     'IndexTTS2.5-GGUF',
     { q8_0: ['index-tts2_5-q8_0.gguf', 3_502_955_328], f16: ['index-tts2_5-f16.gguf', 4_547_355_072] },
     {
-      defaultQuant: 'q8_0', order: 13, clones: true, streaming: true, sampleRate: 22050,
+      // Whole sentences (owner, card 7e164bd7, task #199): one chunk per sentence anyway; it loads offline.
+      defaultQuant: 'q8_0', order: 13, clones: true, streaming: false, sampleRate: 22050,
       license: license({
         spdx: 'LicenseRef-bilibili-Model-Use-License',
         name: 'bilibili Model Use License',

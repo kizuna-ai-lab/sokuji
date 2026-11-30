@@ -15,7 +15,8 @@ import { describe, expect, it } from 'vitest';
 import golden from '../test/golden/catalog.json';
 import { GGML_TYPE_NAMES, readHeader } from '../ggufHeader';
 import {
-  ALL_PLATFORMS, GGUF_SOURCES, RUNG_FALLBACK_DTYPES, STREAMING_FAMILIES, TRANSLATE_MODELS, TTS_TIERS, TTS_TIER_OVERRIDES,
+  ALL_PLATFORMS, GGUF_SOURCES, OFFLINE_RECORDING, RUNG_FALLBACK_DTYPES, STREAMING_FAMILIES, TRANSLATE_MODELS, TTS_TIERS,
+  TTS_TIER_OVERRIDES, recordingFamily,
   NEEDS_A_VOICE_FAMILIES, VOICE_REQUIRED_FAMILIES, WEIGHT_CAPABLE_DTYPES, asrModel, asrModels, deployment, licenseDict, resolveTtsCard,
   generatedCard, splitArtifact, tcRow, translateModel, translateModels, ttsGgufRow, ttsModel, ttsModels, voiceCapability,
   type ModelBase,
@@ -81,12 +82,20 @@ const KYUTAI_LICENSE = {
 };
 
 const POCKET_NEEDS_A_CLIP = new Set(['pocket-tts-de', 'pocket-tts-es', 'pocket-tts-it', 'pocket-tts-pt']);
+// The owner's ruling on the streaming report (card 7e164bd7, "all as recommended"): these cards of streaming families
+// speak whole sentences (task #199, design §5.6a).
+const OFFLINE_CARDS = [
+  'audio8-tts-preview', 'audio8-tts-realistic', 'index-tts2.5', 'kokoro-82m', 'm5-tts-voiceclone', 'plapre-3', 'supertonic-3',
+  'vibevoice-7b',
+];
 // The second deliberate change since the port (task #199, streaming design §5.2): a speech card streams exactly when
 // its family's audio.cpp spec lists streaming, OmniVoice aside (its streaming path skips its own trim and fade).
 const STREAMS_SINCE_PORT: Readonly<Record<string, boolean>> = {
   'moss-tts-nano': true, 'qwen3-tts-0.6b': true, 'qwen3-tts-1.7b': true, 'pocket-tts-en': true, 'pocket-tts-de': true,
-  'pocket-tts-es': true, 'pocket-tts-it': true, 'pocket-tts-pt': true, 'irodori-tts-v4-small': true, 'index-tts2.5': true,
+  'pocket-tts-es': true, 'pocket-tts-it': true, 'pocket-tts-pt': true, 'irodori-tts-v4-small': true,
   'omnivoice-0.6b': false,
+  // The third (owner, card 7e164bd7): these whole-sentence cards are switched back to offline.
+  'index-tts2.5': false, 'supertonic-3': false,
 };
 
 describe('the catalog equals the Python catalog', () => {
@@ -901,7 +910,7 @@ describe('TTS cards', () => {
     const m = must(ttsModel('index-tts2.5'));
     expect(m.family).toBe('index_tts2');
     expect(m.languages).toEqual(['zh', 'en', 'ja', 'es', 'ar']);
-    expect(m.streaming).toBe(true);
+    expect(m.streaming).toBe(false);   // one chunk per sentence anyway: switched to offline (owner, card 7e164bd7)
     expect(m.clones).toBe(true);
     expect(m.transcriptRequired).toBe(false);
     expect(m.namedVoices).toBe(false);
@@ -1136,8 +1145,17 @@ describe('every card', () => {
     for (const m of ttsModels().filter((x) => NO_RECORDING.has(x.graphFamily))) expect([...new Set(m.deployments.map((d) => d.tier))], m.id).toEqual(['cpu']);
   });
 
-  it('every TTS family has an op recording', () => {
-    for (const m of ttsModels().filter((x) => !NO_RECORDING.has(x.graphFamily))) expect(fs.existsSync(path.join(REPO_ROOT, 'native', 'src', 'ops', `tts-${m.graphFamily}.ops`)), m.id).toBe(true);
+  it('every TTS card has an op recording of the graph it runs', () => {
+    for (const m of ttsModels().filter((x) => !NO_RECORDING.has(x.graphFamily))) {
+      expect(fs.existsSync(path.join(REPO_ROOT, 'native', 'src', 'ops', `tts-${recordingFamily(m)}.ops`)), m.id).toBe(true);
+    }
+  });
+
+  it('every offline recording of a streaming family is read by a card that loads offline', () => {
+    const shipped = fs.readdirSync(path.join(REPO_ROOT, 'native', 'src', 'ops'))
+      .map((f) => /^tts-(.+)\.offline\.ops$/.exec(f)?.[1]).filter((g): g is string => g !== undefined);
+    const read = ttsModels().filter((m) => planConfig(m).ttsMode === 1).map((m) => m.graphFamily);
+    expect([...new Set(shipped)].sort()).toEqual([...new Set(read)].sort());
   });
 
   it.skipIf(!fs.existsSync(path.join(CACHE, 'Qwen3-0.6B-Q8_0.gguf')))('a translation card\'s graph family is its GGUF header\'s architecture', async () => {
@@ -1233,12 +1251,33 @@ describe('speech cards stream with their family (task #199)', () => {
     ]);
   });
 
-  it('every speech card streams exactly when its family does', () => {
-    for (const m of ttsModels()) expect(m.streaming, m.id).toBe(STREAMING_FAMILIES.has(m.family));
+  it('every speech card streams exactly when its family does, but the owner\'s whole-sentence cards', () => {
+    for (const m of ttsModels()) expect(m.streaming, m.id).toBe(STREAMING_FAMILIES.has(m.family) && !OFFLINE_CARDS.includes(m.id));
+  });
+
+  it("the owner's whole-sentence cards are exactly the streaming families' offline cards, and load offline", () => {
+    const offline = ttsModels().filter((m) => STREAMING_FAMILIES.has(m.family) && !m.streaming);
+    expect(offline.map((m) => m.id).sort()).toEqual(OFFLINE_CARDS);
+    for (const m of offline) expect(planConfig(m).ttsMode, m.id).toBe(1);
+    // Their graph families' other cards keep streaming.
+    for (const id of ['m5-tts-customvoice', 'vibevoice-1.5b']) expect(planConfig(must(ttsModel(id))).ttsMode, id).toBe(0);
+  });
+
+  it('a card is checked against the recording of the graph it runs: the offline one exactly when it loads offline', () => {
+    for (const m of ttsModels()) {
+      expect(recordingFamily(m), m.id).toBe(planConfig(m).ttsMode === 1 ? `${m.graphFamily}${OFFLINE_RECORDING}` : m.graphFamily);
+    }
+    expect(recordingFamily(must(ttsModel('m5-tts-voiceclone')))).toBe('m5_tts.offline');
+    expect(recordingFamily(must(ttsModel('m5-tts-customvoice')))).toBe('m5_tts');
+    expect(recordingFamily(must(ttsModel('vibevoice-7b')))).toBe('vibevoice.offline');
+    expect(recordingFamily(must(ttsModel('vibevoice-1.5b')))).toBe('vibevoice');
+    expect(recordingFamily(must(ttsModel('omnivoice-0.6b')))).toBe('omnivoice');   // offline by family: its one recording
+    for (const m of [...asrModels(), ...translateModels()]) expect(recordingFamily(m), m.id).toBe(m.graphFamily);
+    for (const m of ttsModels().filter((x) => x.streaming)) expect(recordingFamily(m).endsWith(OFFLINE_RECORDING), m.id).toBe(false);
   });
 
   it("a card's streaming: false switches it back to offline", () => {
-    const row = TTS_GENERATED_ROWS.find((r) => STREAMING_FAMILIES.has(cardOverride(r.id)?.family ?? ''))!;
+    const row = TTS_GENERATED_ROWS.find((r) => STREAMING_FAMILIES.has(cardOverride(r.id)?.family ?? '') && cardOverride(r.id)?.streaming !== false)!;
     expect(generatedCard(row).streaming).toBe(true);
     expect(generatedCard(row, { ...cardOverride(row.id)!, streaming: false }).streaming).toBe(false);
   });

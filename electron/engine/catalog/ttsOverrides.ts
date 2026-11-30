@@ -40,9 +40,12 @@ export interface TtsCardOverride {
    * them at the card's revision; every rung downloads them, and sk_tts_load finds them by their place in the repo. */
   readonly companions?: readonly string[];
   /** The owner's per-card switch back to offline (streaming design §5.6a): the card loads with sk_tts_options.mode 1
-   * though its family streams. Before a card ships switched, re-record its family in mode 1 (native/tests/
-   * record_common.h records the default mode) and check its device verdict: the shipped recording covers only the
-   * streaming graph (streaming ledger, Task 5 ruling). */
+   * though its family streams, and its device verdict is computed from its family's offline graph
+   * (native/src/ops/tts-<graphFamily>.offline.ops; recordingFamily in tts.ts), never from the streaming one its family's
+   * other cards run (streaming ledger, Task 5 ruling). Switching a card here needs that offline recording: add its
+   * checkpoint to native/tests/test_ops_coverage.cpp's offline CASES (and its family to tests/CMakeLists.txt's
+   * SK_TEST_OFFLINE_RECORDED_TTS), record it with `record_ops … <family> … 0 1`, and check its verdict; the catalog test
+   * fails while the recording is missing. */
   readonly streaming?: false;
 }
 
@@ -174,6 +177,8 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       {
         id: 'm5-tts-voiceclone', name: 'M5-TTS 50M (voice clone)', family: 'm5_tts_voiceclone', packages: /^m5_tts_50m_voiceclone_/,
         clones: true, transcriptRequired: true, voiceRequired: true, sampleRate: 24000,
+        // Whole sentences (owner, card 7e164bd7, task #199): it loads offline and is checked against its family's offline graph.
+        streaming: false,
       },
       {
         id: 'm5-tts-customvoice', name: 'M5-TTS 50M (built-in voice)', family: 'm5_tts_customvoice', packages: /^m5_tts_50m_customvoice_/,
@@ -206,10 +211,14 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       {
         id: 'audio8-tts-realistic', name: 'Audio8 TTS Realistic 0.6B', family: 'audio8_tts', packages: /^audio8_tts_realistic_0_6b_/,
         clones: true, transcriptRequired: true, sampleRate: 44100,
+        // Whole sentences (owner, card 7e164bd7, task #199): it loads offline and is checked against its family's offline graph.
+        streaming: false,
       },
       {
         id: 'audio8-tts-preview', name: 'Audio8 TTS Preview 0.6B', family: 'audio8_tts', packages: /^audio8_tts_preview_0_6b_/,
         clones: true, transcriptRequired: true, sampleRate: 44100,
+        // Whole sentences (owner, card 7e164bd7, task #199): it loads offline and is checked against its family's offline graph.
+        streaming: false,
       },
     ],
   },
@@ -266,6 +275,8 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       languages: ['en', 'es', 'fr', 'hi', 'it', 'pt', 'zh', 'ja'],
       dropLanguages: { ja: 'needs MeCab and UniDic, which no spec package carries (batch2-facts A§3.3)' },
       clones: false, sampleRate: 24000, presets: KOKORO_VOICES,
+      // Whole sentences (owner, card 7e164bd7, task #199): it loads offline and is checked against its family's offline graph.
+      streaming: false,
     }],
   },
   // A§4: a clip always; MioCodec (MIT) from the same repo is its decoder; 44.1 kHz; Apache-2.0.
@@ -296,7 +307,11 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [
       { id: 'vibevoice-1.5b', name: 'VibeVoice 1.5B', family: 'vibevoice', packages: /^vibevoice_1_5b_/, clones: true, sampleRate: 24000 },
       // Its own family name so the catalog can keep it off the CPU (owner, card f2231f4c; sk_tts_request.cpp has the row).
-      { id: 'vibevoice-7b', name: 'VibeVoice 7B', family: 'vibevoice_7b', packages: /^vibevoice_7b_/, clones: true, sampleRate: 24000 },
+      // Whole sentences (owner, card 7e164bd7, task #199): it loads offline and is checked against vibevoice's offline graph.
+      {
+        id: 'vibevoice-7b', name: 'VibeVoice 7B', family: 'vibevoice_7b', packages: /^vibevoice_7b_/, clones: true, sampleRate: 24000,
+        streaming: false,
+      },
     ],
   },
   // B§1: bare synth; a clip needs its transcript; 24 kHz; Apache-2.0 (Vocos MIT).
@@ -313,6 +328,8 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'plapre-3', name: 'Plapre 3 · syv.ai', family: 'plapre', packages: /^plapre_3_/, clones: true, sampleRate: 24000,
       presets: ['tor', 'ida', 'liv', 'ask', 'kaj'],
+      // Whole sentences (owner, card 7e164bd7, task #199): it loads offline and is checked against its family's offline graph.
+      streaming: false,
     }],
   },
   // B§5: two checkpoints, four files a rung, at the spec's pinned revisions; EN 4 voices, JP 1; no cloning; LFM licence.

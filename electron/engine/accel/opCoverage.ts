@@ -5,7 +5,7 @@
  *
  * The native query is a promise here, so the precompute is async; what the planner is handed is still a plain lookup.
  */
-import { RUNG_FALLBACK_DTYPES, WEIGHT_CAPABLE_DTYPES, splitArtifact, type ModelBase } from '../catalog';
+import { RUNG_FALLBACK_DTYPES, WEIGHT_CAPABLE_DTYPES, recordingFamily, splitArtifact, type ModelBase } from '../catalog';
 import { cardOverride } from '../catalog/ttsOverrides';
 import { readHeader } from '../ggufHeader';
 import { STAGE_OF_BACKEND, TIER_DEVICE, tierAvailable, type OpCoverageFor } from '../planner';
@@ -175,10 +175,11 @@ export async function opCoverageFor(machine: Machine, model: ModelBase | null, o
   const results = new Map<string, OpCoverage>();
   if (override === 'cpu' || machine.devices.length === 0 || model === null) return lookupOf(results);
   const stage = stageOfModel(model);
+  const graph = recordingFamily(model);   // the graph of the mode the card runs
   for (const [dev] of gpuTargets(machine, model)) {
     for (const ct of [...new Set(model.deployments.map((x) => x.computeType))].sort()) {
-      const cov = await computeOpCoverage(machine, dev.index, stage, model.graphFamily, ct, await weightDtypes(model, ct));
-      if (cov !== null) results.set(`${dev.index}|${stage}|${model.graphFamily}|${ct}`, cov);
+      const cov = await computeOpCoverage(machine, dev.index, stage, graph, ct, await weightDtypes(model, ct));
+      if (cov !== null) results.set(`${dev.index}|${stage}|${graph}|${ct}`, cov);
     }
   }
   return lookupOf(results);
@@ -191,10 +192,11 @@ export async function cachedOpCoverage(machine: Machine, models: readonly ModelB
   if (machine.devices.length > 0) {
     for (const model of models) {
       const stage = stageOfModel(model);
+      const graph = recordingFamily(model);
       for (const [dev] of gpuTargets(machine, model)) {
         for (const ct of [...new Set(model.deployments.map((x) => x.computeType))].sort()) {
-          const cov = opCoverageFromDict(entries[opsKey(machine, dev.index, stage, model.graphFamily, ct, await weightDtypes(model, ct))]);
-          if (cov !== null) results.set(`${dev.index}|${stage}|${model.graphFamily}|${ct}`, cov);
+          const cov = opCoverageFromDict(entries[opsKey(machine, dev.index, stage, graph, ct, await weightDtypes(model, ct))]);
+          if (cov !== null) results.set(`${dev.index}|${stage}|${graph}|${ct}`, cov);
         }
       }
     }

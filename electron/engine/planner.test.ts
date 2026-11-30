@@ -629,6 +629,13 @@ describe('planConfig', () => {
     expect(planConfig(off).ttsMode).toBe(1);
   });
 
+  it("the owner's whole-sentence cards load offline; their graph family's streaming cards keep streaming (card 7e164bd7)", () => {
+    expect(planConfig(must(ttsModel('m5-tts-voiceclone'))).ttsMode).toBe(1);
+    expect(planConfig(must(ttsModel('supertonic-3'))).ttsMode).toBe(1);
+    expect(planConfig(must(ttsModel('m5-tts-customvoice'))).ttsMode).toBe(0);
+    expect(planConfig(must(ttsModel('vibevoice-1.5b'))).ttsMode).toBe(0);
+  });
+
   it('the TTS fields are inert for a translation card', () => {
     const cfg = planConfig(must(translateModel('qwen2.5-0.5b')));
     expect([cfg.ttsFamily, cfg.ttsLanguage]).toEqual(['', '']);
@@ -687,6 +694,20 @@ describe('deploymentAvailable: the op-coverage gate', () => {
     for (const c of [card('qwen3-0.6b'), card('whisper-base')]) {
       const gpu = must(c.deployments.find((d) => d.tier === 'gpu-vulkan'));
       expect(deploymentAvailable(c, gpu, m, cov(false, ['X']))).toBe(true);
+    }
+  });
+
+  it('a card is gated by the recording of the graph it runs: an offline card by the offline one, its streaming sibling not', () => {
+    const m = knownGpuMachine();
+    // Only the offline graph of m5_tts is refused on this device.
+    const coverage: OpCoverageFor = (_i, s, f) =>
+      s === 'tts' && f === 'm5_tts.offline' ? { allSupported: false, unsupported: ['X[f32,-,-,-,-]->f32'] } : { allSupported: true, unsupported: [] };
+    for (const [id, gpuOk] of [['m5-tts-voiceclone', false], ['m5-tts-customvoice', true]] as const) {
+      const c = card(id);
+      const gpu = must(c.deployments.find((d) => d.tier === 'gpu-vulkan'));
+      const cpu = must(c.deployments.find((d) => d.tier === 'cpu'));
+      expect(deploymentAvailable(c, gpu, m, coverage), id).toBe(gpuOk);
+      expect(deploymentAvailable(c, cpu, m, coverage), id).toBe(true);
     }
   });
 

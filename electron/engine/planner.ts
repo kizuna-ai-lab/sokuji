@@ -6,8 +6,7 @@
  * caller that did the I/O (accel). Every function here is table-testable with plain values.
  */
 import {
-  STREAMING_FAMILIES,
-  TC_CURATED_MIN_RANK, asrModel, resolveTtsCard, translateModel,
+  TC_CURATED_MIN_RANK, asrModel, recordingFamily, resolveTtsCard, runsOffline, translateModel,
   type Deployment, type ModelBase, type TranslateModel, type TtsModel,
 } from './catalog';
 import type { DeviceProfile, Machine, OpCoverage } from './accel/machine';
@@ -71,7 +70,7 @@ export function planConfig(model: ModelBase, deployment?: Deployment): PlanConfi
     ttsFamily: m.family ?? '',
     ttsLanguage: m.loadLanguage ?? '',
     ttsExtraFiles: [...(deployment?.extraFiles ?? []), ...(m.extraFiles ?? [])],
-    ttsMode: STREAMING_FAMILIES.has(m.family ?? '') && m.streaming === false ? 1 : 0,
+    ttsMode: runsOffline(model) ? 1 : 0,
     ttsRevision: deployment?.revision ?? '',
   };
 }
@@ -133,7 +132,7 @@ export function deploymentAvailable(model: ModelBase, d: Deployment, machine: Ma
   if (dev === null || !dev.known) return true;
   const stage = STAGE_OF_BACKEND[d.backend];
   if (stage === undefined) return true;
-  const cov = opCoverage(dev.index, stage, model.graphFamily ?? '', d.computeType);
+  const cov = opCoverage(dev.index, stage, recordingFamily(model) ?? '', d.computeType);
   if (cov === null) return true;
   if (ABORTS_ON_UNSUPPORTED.has(stage)) return cov.allSupported;
   return true;

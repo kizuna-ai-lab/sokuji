@@ -57,6 +57,13 @@ const answer = (run: () => unknown): unknown => {
 };
 
 const card = (id: string): ModelBase => (asrModel(id) ?? translateModel(id) ?? ttsModel(id))!;
+
+// A deliberate change since the port (owner, card 7e164bd7; task #199): these golden cards load offline although their
+// families stream, so each of their plans carries the speech load mode 1, which the Python planner predates.
+const OFFLINE_SINCE_PORT = new Set(['supertonic-3', 'index-tts2.5']);
+const loadsOffline = (result: unknown): unknown => (Array.isArray(result)
+  ? result.map((p: { config: Record<string, unknown> }) => ({ ...p, config: { ...p.config, tts_mode: 1 } }))
+  : result);
 const estBytes = (d: Deployment) => d.estBytes;
 const formatReady = () => true;
 
@@ -83,6 +90,6 @@ describe('the planner equals the Python planner', () => {
       case '_llamacpp_variant_row': got = answer(() => llamacppVariantRow(card(c.model), m, pin, 0, budget, new Set(), { estBytes })); break;
       default: throw new Error(`unknown fn ${c.fn}`);
     }
-    expect(got).toEqual(c.result);
+    expect(got).toEqual(c.fn === 'resolve_tts' && OFFLINE_SINCE_PORT.has(c.model) ? loadsOffline(c.result) : c.result);
   });
 });

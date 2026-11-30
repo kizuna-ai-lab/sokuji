@@ -430,17 +430,20 @@ def test_latency_speaks_english_or_the_first_language(tmp_path, monkeypatch):
 
 
 def test_latency_runs_streaming_cards_and_skips_the_cpu_for_cards_without_a_cpu_tier():
-    """`--cards streaming` is every card that streams (dump-cards.ts says which, and which have a CPU tier); a card with
-    no CPU deployment (vibevoice-7b) is not timed on the CPU."""
+    """`--cards streaming` is every card that streams in the app (dump-cards.ts says which, and which have a CPU tier):
+    not the owner's whole-sentence cards (card 7e164bd7: vibevoice-7b, kokoro-82m, ...). A card with no CPU deployment
+    (vibevoice-7b) is not timed on the CPU."""
     allc = tts_bench.cards()
     assert all('streaming' in c and 'cpuTier' in c for c in allc)
     streaming = tts_bench.choose_cards(allc, 'streaming')
     ids = {c['id'] for c in streaming}
-    assert 'qwen3-tts-0.6b' in ids and 'vibevoice-7b' in ids and 'omnivoice-0.6b' not in ids
+    assert 'qwen3-tts-0.6b' in ids and 'vibevoice-1.5b' in ids and 'omnivoice-0.6b' not in ids
+    assert 'vibevoice-7b' not in ids and 'kokoro-82m' not in ids
     # Named ids run as named (a card that cannot stream records a missing cell), in catalog order.
     assert [c['id'] for c in tts_bench.choose_cards(allc, 'kokoro-82m,omnivoice-0.6b')] == ['omnivoice-0.6b', 'kokoro-82m']
-    assert 'vibevoice-7b' not in {c['id'] for c in tts_bench.latency_cards(streaming, 'cpu')}
-    assert 'vibevoice-7b' in {c['id'] for c in tts_bench.latency_cards(streaming, 'vulkan')}
+    named = tts_bench.choose_cards(allc, 'vibevoice-7b,vibevoice-1.5b')
+    assert [c['id'] for c in tts_bench.latency_cards(named, 'cpu')] == ['vibevoice-1.5b']
+    assert {c['id'] for c in tts_bench.latency_cards(named, 'vulkan')} == {'vibevoice-1.5b', 'vibevoice-7b'}
 
 
 class FakeClock:

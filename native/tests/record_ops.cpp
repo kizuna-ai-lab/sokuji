@@ -1,4 +1,6 @@
-/* record_ops <module_dir> <stage> <family> <model-dir-or-gguf> <out.ops> <supertonic-dir> [flash_attn 0|1|2]
+/* record_ops <module_dir> <stage> <family> <model-dir-or-gguf> <out.ops> <supertonic-dir> [flash_attn 0|1|2] [tts_mode 0|1]
+ * tts_mode 1 records a streaming family's offline graph, keyed <family>.offline (record_common.h, recording_key);
+ * 0, the default, its default mode.
  * asr/translate run on the recording device (registered before sk_init); tts runs on the first
  * real NON-CPU device with the audio.cpp shim, because audio.cpp builds a different graph on a
  * host backend (F2). Records ONE forward pass and writes the .ops file.
@@ -34,9 +36,11 @@ static int merge_files(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     if (argc > 1 && std::strcmp(argv[1], "--merge") == 0) return merge_files(argc, argv);
-    if (argc < 7) { std::fprintf(stderr, "usage: record_ops <module_dir> <stage> <family> <model> <out.ops> <supertonic-dir> [flash_attn]\n"); return 2; }
+    if (argc < 7) { std::fprintf(stderr, "usage: record_ops <module_dir> <stage> <family> <model> <out.ops> <supertonic-dir> [flash_attn] [tts_mode]\n"); return 2; }
     const std::string stage = argv[2], family = argv[3], model = argv[4], out = argv[5], supertonic = argv[6];
     const int32_t fa = argc > 7 ? std::atoi(argv[7]) : 0;
+    const int32_t tts_mode = argc > 8 ? std::atoi(argv[8]) : SK_TTS_MODE_DEFAULT;
+    if (tts_mode != SK_TTS_MODE_DEFAULT && tts_mode != SK_TTS_MODE_OFFLINE) { std::fprintf(stderr, "record_ops: tts_mode is 0 or 1\n"); return 2; }
     sk_record_register_device();                                   // BEFORE sk_init: first call wins
     sk_init_options opts = {}; opts.abi_version = SK_ABI_VERSION; opts.n_threads = 4; opts.module_dir = argv[1];
     assert(sk_init(&opts) == SK_OK);
@@ -53,8 +57,9 @@ int main(int argc, char **argv) {
         dev = gpu ? gpu : cpu;
         if (!gpu) std::fprintf(stderr, "record_ops: WARNING no non-CPU device — this tts recording is HOST-ONLY and must not be shipped\n");
     }
-    std::printf("record_ops: %s/%s on device %s (%s)\n", stage.c_str(), family.c_str(), dev->name, device_kind_name(dev));
-    const int count = record_family(stage, family, model, dev, out, fa, supertonic);
+    std::printf("record_ops: %s/%s on device %s (%s)\n", stage.c_str(), recording_key(stage, family, tts_mode).c_str(), dev->name,
+                device_kind_name(dev));
+    const int count = record_family(stage, family, model, dev, out, fa, supertonic, tts_mode);
     std::printf("record_ops: %d nodes -> %s\n", count, out.c_str());
     return count > 0 ? 0 : 1;
 }

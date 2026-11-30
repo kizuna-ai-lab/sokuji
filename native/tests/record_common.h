@@ -76,10 +76,24 @@ static Clip reference_clip(const sk_device *cpu, const std::string &supertonic_d
     return c;
 }
 
-/* Returns the node count written (0 = nothing recorded — treat as a failure). */
+/* Each card's device verdict comes from the graph of the mode it runs, never the union of both modes (streaming
+ * ledger, Task 5 ruling: voxcpm's offline graph is refused on Vulkan while its streaming graph runs). A speech family's
+ * recording is its default mode's graph, keyed by audio.cpp's family (tts-<family>.ops). A streaming family that some
+ * card loads offline (the app catalog's per-card `streaming: false`, design §5.6a) also ships its offline graph, keyed
+ * "<family>.offline" (tts-<family>.offline.ops): the key the app's recordingFamily() names for exactly those cards.
+ * Recorded with tts_mode SK_TTS_MODE_OFFLINE; test_ops_coverage's CASES list which checkpoints those are. */
+static const char *const OFFLINE_RECORDING = ".offline";
+static std::string recording_key(const std::string &stage, const std::string &family, int32_t tts_mode) {
+    const sk::tts::FamilyInfo *fi = stage == "tts" ? sk::tts::find_family(family) : nullptr;
+    if (!fi) return family;
+    return std::string(fi->engine_family) + (fi->streaming && tts_mode == SK_TTS_MODE_OFFLINE ? OFFLINE_RECORDING : "");
+}
+
+/* Returns the node count written (0 = nothing recorded — treat as a failure). tts_mode: SK_TTS_MODE_DEFAULT records the
+ * family's default mode; SK_TTS_MODE_OFFLINE a streaming family's offline graph (recording_key). */
 static int record_family(const std::string &stage, const std::string &family, const std::string &model,
                          const sk_device *dev, const std::string &out_path, int32_t flash_attn,
-                         const std::string &supertonic_dir) {
+                         const std::string &supertonic_dir, int32_t tts_mode = SK_TTS_MODE_DEFAULT) {
     const std::string gguf = find_gguf(model);
     /* `# dtypes-in-file`: every tensor dtype of every GGUF the rung loads — the model file and the GGUFs beside it
      * (lfm3's mmproj holds the f16 its backbone lacks; zonos3's codec) — a dtype no multi-row tensor in any of them
@@ -114,9 +128,10 @@ static int record_family(const std::string &stage, const std::string &family, co
     std::vector<const char *> dtype_ptrs; for (auto &s : dtypes_v) dtype_ptrs.push_back(s.c_str());
 
     /* A speech family string may name one checkpoint of an audio.cpp family (m5_tts_voiceclone): the
-     * recording is keyed by audio.cpp's family, the graph the catalog's graphFamily names. */
+     * recording is keyed by audio.cpp's family, the graph the catalog's graphFamily names (its offline graph by
+     * "<family>.offline", recording_key). */
     const sk::tts::FamilyInfo *fi = stage == "tts" ? sk::tts::find_family(family) : nullptr;
-    const std::string key = fi ? fi->engine_family : family;
+    const std::string key = recording_key(stage, family, tts_mode);
     Clip ref;
     const bool needs_voice = family == "qwen3_tts" || family == "omnivoice" || family == "index_tts2" || (fi && fi->voice_required);
     if (needs_voice) {
@@ -155,12 +170,14 @@ static int record_family(const std::string &stage, const std::string &family, co
             sk_tts_unload(m);
             return spoke;
         };
-        // The recording is the graph the card runs: its family's default mode, streaming for every family whose spec
-        // streams (sk_tts_request.cpp kFamilies), offline for the rest. Not the union of both: voxcpm1/voxcpm2's offline
-        // graph decodes a whole utterance at once (REPEAT nodes of 176640 rows) that Vulkan refuses, so a union would
-        // refuse their device tier for the streaming graph they actually run (streaming ledger, Task 5 ruling). A card the
-        // catalog switches to offline (mode 1) needs that family re-recorded in mode 1 first (Task 8).
-        if (!speak(fi && fi->streaming ? SK_TTS_MODE_STREAMING : SK_TTS_MODE_OFFLINE)) return 0;
+        // The recording is the graph a card runs: by default the family's default mode, streaming for every family whose
+        // spec streams (sk_tts_request.cpp kFamilies), offline for the rest; with tts_mode SK_TTS_MODE_OFFLINE a streaming
+        // family's offline graph, which ships as its own file (recording_key) for the cards the app loads offline. Not the
+        // union of both: voxcpm1/voxcpm2's offline graph decodes a whole utterance at once (REPEAT nodes of 176640 rows)
+        // that Vulkan refuses, so a union would refuse their device tier for the streaming graph they actually run
+        // (streaming ledger, Task 5 ruling).
+        const int32_t mode = tts_mode != SK_TTS_MODE_DEFAULT ? tts_mode : fi && fi->streaming ? SK_TTS_MODE_STREAMING : SK_TTS_MODE_OFFLINE;
+        if (!speak(mode)) return 0;
     } else if (stage == "asr") {
         sk_asr_model *m = nullptr;
         if (sk_asr_load(gguf.c_str(), dev, &m) != SK_OK) { std::fprintf(stderr, "asr load: %s\n", sk_last_error()); return 0; }
