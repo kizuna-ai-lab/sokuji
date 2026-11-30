@@ -353,6 +353,12 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       sampleRate: 24000, presets: ['Leo', 'Bella', 'Jasper', 'Luna', 'Bruno', 'Rosie', 'Hugo', 'Kiki'],
     }],
   },
+  // A§2: English; one fixed voice, no cloning; 24 kHz; Apache-2.0. Upstream validated neither Vulkan nor Metal and it aborts
+  // inside ggml-vulkan on every text, so the card stays CPU-only (no op recording).
+  inflect_v2: {
+    batch: 3, pinRevision: true,
+    cards: [{ id: 'inflect-micro-v2', name: 'Inflect Micro v2', family: 'inflect_v2', packages: /^inflect_micro_v2_/, clones: false, sampleRate: 24000 }],
+  },
 };
 
 /** The override of a generated card, by id. */

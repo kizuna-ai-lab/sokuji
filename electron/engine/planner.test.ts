@@ -554,6 +554,19 @@ describe('resolveTts', () => {
     expect(resolveTts('moss-tts-nano', 'cpu', ttsOpts(CUDA_12GB))[0].tier).toBe('cpu');
   });
 
+  // inflect_v2 aborts inside ggml-vulkan on every text (batch-3 Task 6), so its card is CPU-only and must stay off a GPU.
+  it('a card whose tiers are only cpu (inflect-micro-v2) is never planned onto a GPU, even when one is available', () => {
+    const card = must(ttsModel('inflect-micro-v2'));
+    expect([...new Set(card.deployments.map((d) => d.tier))]).toEqual(['cpu']);
+    for (const m of [CUDA_24GB, CUDA_12GB, APPLE_SILICON, knownGpuMachine()]) {
+      for (const override of ['auto', 'gpu', 'cpu']) {
+        const plans = resolveTts('inflect-micro-v2', override, ttsOpts(m));
+        expect(plans.length, `${m.fingerprint} ${override}`).toBeGreaterThan(0);
+        expect(plans.map((p) => [p.tier, p.device]), `${m.fingerprint} ${override}`).toEqual(plans.map(() => ['cpu', 'cpu']));
+      }
+    }
+  });
+
   it("pocket TTS's load language threads through", () => {
     const plans = resolveTts('pocket-tts-en', 'auto', ttsOpts(CPU_ONLY));
     expect(plans.every((p) => p.config.ttsFamily === 'pocket_tts' && p.config.ttsLanguage === 'english')).toBe(true);

@@ -232,7 +232,15 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 300,
+    id: 'inflect-micro-v2', graphFamily: 'inflect_v2', order: 300,
+    languages: ['en'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Inflect-Micro-v2-GGUF', defaultQuant: 'orig',
+    quants: {
+      orig: ['inflect-micro-v2-orig.gguf', 72082592, []],
+    },
+  },
+  {
+    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 301,
     languages: ['en'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'KittenTTS-GGUF', defaultQuant: 'orig',
     quants: {

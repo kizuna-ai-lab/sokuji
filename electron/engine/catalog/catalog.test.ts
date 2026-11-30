@@ -60,7 +60,7 @@ const POST_PORT_TTS = [
   // kept by the owner (card 71b1aa15)
   'glm-tts', 'kitten-tts-2', 'neutts-2e',
   // batch 3 (docs/superpowers/plans/2026-11-30-tts-batch3.md), pinned in 'batch-3 speech cards' below
-  'kitten-tts-mini-0.8',
+  'kitten-tts-mini-0.8', 'inflect-micro-v2',
 ] as const;
 const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
 const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
@@ -578,6 +578,8 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
   //       until Task 15 measures them (spec §10.4: a family starts CPU-only).
   const ROWS: Record<string, readonly [string, string, string, number, readonly string[], number, number, readonly string[]]> = {
     'kitten-tts-mini-0.8': ['kitten_tts', 'kitten_tts', 'orig', 302167648, ['orig'], 1, 24000, ['cpu']],
+    // Upstream validated neither Vulkan nor Metal, and it aborts inside ggml-vulkan on every text: CPU only, no op recording.
+    'inflect-micro-v2': ['inflect_v2', 'inflect_v2', 'orig', 72082592, ['orig'], 1, 24000, ['cpu']],
   };
 
   it.each(BATCH3_TTS.map((id) => [id] as const))('%s', (id) => {
@@ -618,6 +620,7 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
   it('voices: who has named voices, who clones', () => {
     const cap = (id: string) => voiceCapability(must(ttsModel(id)));
     expect(cap('kitten-tts-mini-0.8')).toEqual({ builtin: 'named', custom: 'none', required: false });
+    expect(cap('inflect-micro-v2')).toEqual({ builtin: 'none', custom: 'none', required: false });
   });
 });
 
@@ -1001,8 +1004,10 @@ describe('every card', () => {
     expect(must(ttsModel('m5-tts-voiceclone')).family).toBe('m5_tts_voiceclone');
   });
 
+  // inflect_v2 aborts inside ggml-vulkan on every text: no op recording, and its card is CPU-only (the planner test pins that).
+  const NO_RECORDING = new Set(['inflect_v2']);
   it('every TTS family has an op recording', () => {
-    for (const m of ttsModels()) expect(fs.existsSync(path.join(REPO_ROOT, 'native', 'src', 'ops', `tts-${m.graphFamily}.ops`)), m.id).toBe(true);
+    for (const m of ttsModels().filter((x) => !NO_RECORDING.has(x.graphFamily))) expect(fs.existsSync(path.join(REPO_ROOT, 'native', 'src', 'ops', `tts-${m.graphFamily}.ops`)), m.id).toBe(true);
   });
 
   it.skipIf(!fs.existsSync(path.join(CACHE, 'Qwen3-0.6B-Q8_0.gguf')))('a translation card\'s graph family is its GGUF header\'s architecture', async () => {
