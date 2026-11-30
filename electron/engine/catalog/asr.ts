@@ -6,7 +6,7 @@
  * all-in decision. Pure data: adding a model is adding a row.
  */
 import { GGML_TYPE_NAMES } from '../ggufHeader';
-import { asrModelCard, deployment, pyRepr, type AsrModel, type Deployment } from './types';
+import { asrModelCard, deployment, license, pyRepr, type AsrModel, type Deployment, type License } from './types';
 
 export const TC_TIERS: readonly string[] = ['gpu-vulkan', 'gpu-metal', 'cpu'];
 // GPU-only tier set for cards too large to run on CPU in practice (the 24B Voxtral). Dropping "cpu" makes the
@@ -39,8 +39,12 @@ export const RUNG_FALLBACK_DTYPES: Readonly<Record<string, ReadonlySet<string>>>
   q5_k_m: new Set(['q5_K', 'q6_K', 'q8_0', 'bf16', 'f16', 'f32']),
   q6_k: new Set(['q6_K', 'q8_0', 'bf16', 'f16', 'f32']),
   q8_0: new Set(['q8_0', 'bf16', 'f16', 'f32']),
+  q4_0: new Set(['q4_0', 'q8_0', 'bf16', 'f16', 'f32']),   // zonos3's PTQ backbone: q4_0 experts, q8_0 mixer
   f16: new Set(['f16', 'f32']),
   bf16: new Set(['bf16', 'f16', 'f32']),
+  f32: new Set(['f32']),   // cosyvoice3's full-precision rung
+  // A checkpoint's original precision (fireredtts3's is f32; other families' may be bf16 or f16): all three.
+  orig: new Set(['bf16', 'f16', 'f32']),
 };
 
 // The ggml types a rung-bearing WEIGHT tensor can actually hold: the float types a graph computes in, plus every
@@ -67,9 +71,9 @@ const LADDER = ['F16', 'Q8_0', 'Q6_K', 'Q5_K_M', 'Q4_K_M'] as const;
 export function tcRow(
   mid: string, name: string, langs: readonly string[], repo: string, base: string, order: number,
   quants: Readonly<Record<string, number>>,
-  opts: { default: string; recommended?: boolean; backend?: string; tiers?: readonly string[]; arch?: string },
+  opts: { default: string; recommended?: boolean; backend?: string; tiers?: readonly string[]; arch?: string; license?: License },
 ): AsrModel {
-  const { default: def, recommended = false, backend = 'native_asr', tiers = TC_TIERS, arch = '' } = opts;
+  const { default: def, recommended = false, backend = 'native_asr', tiers = TC_TIERS, arch = '', license: lic = null } = opts;
   const keys = Object.keys(quants);
   const unknown = keys.filter((k) => !(LADDER as readonly string[]).includes(k)).sort();
   if (unknown.length > 0 || !(def in quants)) {
@@ -82,7 +86,7 @@ export function tcRow(
     const rank = q === def ? 2.0 : (CURATED.has(quant) ? 1.0 : 0.5);
     for (const tier of tiers) deps.push(deployment(backend, tier, quant, `${repo}/${base}-${q}.gguf`, rank, { estBytes: quants[q] }));
   }
-  return asrModelCard(mid, name, langs, deps, { recommended, sortOrder: order, sizeBytes: quants[def], graphFamily: arch });
+  return asrModelCard(mid, name, langs, deps, { recommended, sortOrder: order, sizeBytes: quants[def], graphFamily: arch, license: lic });
 }
 
 // Curated ASR roster (2026-07-05 re-pick from the full transcribe.cpp family).
@@ -102,6 +106,18 @@ export const ASR_MODELS: readonly AsrModel[] = [
     10,
     { F16: 4_106_644_992, Q8_0: 2_410_655_232, Q6_K: 1_972_524_544, Q5_K_M: 1_770_270_208, Q4_K_M: 1_558_162_944 },
     { default: 'Q4_K_M', recommended: true, arch: 'cohere_asr' },
+  ),
+  // Arabic fine-tune of Cohere Transcribe (Apache-2.0; transcribe.cpp >= 0.5.0): FLEURS-ar WER 11.0 vs the base's 13.6,
+  // librispeech 1.33. Slotted right behind its base, so Arabic users see it near the top of their list.
+  tcRow(
+    'cohere-transcribe-arabic-07-2026',
+    'Cohere Transcribe Arabic',
+    ['ar', 'en'],
+    'handy-computer/cohere-transcribe-arabic-07-2026-gguf',
+    'cohere-transcribe-arabic-07-2026',
+    12,
+    { F16: 4_106_644_896, Q8_0: 2_410_655_136, Q6_K: 1_972_524_448, Q5_K_M: 1_770_270_112, Q4_K_M: 1_558_162_848 },
+    { default: 'Q4_K_M', arch: 'cohere_asr' },
   ),
   // Russian specialist (GigaAM v3, end-to-end w/ punctuation) — no librispeech
   // figure (ru model); slotted top of its language view.
@@ -150,6 +166,28 @@ export const ASR_MODELS: readonly AsrModel[] = [
     { F16: 947_824_480, Q8_0: 505_606_496, Q6_K: 391_836_000, Q5_K_M: 335_737_184, Q4_K_M: 279_114_080 },
     { default: 'Q8_0', arch: 'granite_speech5_ctc' },
   ),
+  // WER 1.28 — the non-commercial (CC-BY-NC-SA-4.0) sibling of the TurboCTC card above: same graph, different
+  // training data. Opt-in behind a licence gate, so it sits behind the Apache card rather than in the WER order.
+  tcRow(
+    'granite-speech-5.0-470m-turboctc-nc',
+    'Granite Speech 5.0 TurboCTC NC (470M)',
+    ['en'],
+    'handy-computer/granite-speech-5.0-470m-turboctc-nc-gguf',
+    'granite-speech-5.0-470m-turboctc-nc',
+    23,
+    { F16: 948_562_592, Q8_0: 505_885_856, Q6_K: 392_115_360, Q5_K_M: 336_016_544, Q4_K_M: 279_393_440 },
+    {
+      default: 'Q8_0', arch: 'granite_speech5_ctc',
+      license: license({
+        spdx: 'CC-BY-NC-SA-4.0',
+        name: 'Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International',
+        url: 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+        nonCommercial: true,
+        sourceRepo: 'ibm-granite/granite-speech-5.0-470m-turboctc-nc',
+        attribution: 'IBM Granite',
+      }),
+    },
+  ),
   // WER 1.38 — the big English parakeet; second-best English figure in the roster.
   tcRow(
     'parakeet-tdt-1.1b',
@@ -181,6 +219,27 @@ export const ASR_MODELS: readonly AsrModel[] = [
     35,
     { F16: 1_785_657_120, Q8_0: 1_048_131_360, Q6_K: 857_603_872, Q5_K_M: 769_563_424, Q4_K_M: 677_141_280 },
     { default: 'Q4_K_M', arch: 'canary' },
+  ),
+  // WER 1.55 — the original Canary 1B (CC-BY-NC-4.0), behind the Flash card that replaced it under CC-BY.
+  tcRow(
+    'canary-1b',
+    'Canary 1B',
+    ['en', 'de', 'es', 'fr'],
+    'handy-computer/canary-1b-gguf',
+    'canary-1b',
+    36,
+    { F16: 2_047_537_792, Q8_0: 1_162_740_352, Q6_K: 934_167_680, Q5_K_M: 837_694_336, Q4_K_M: 729_686_912 },
+    {
+      default: 'Q4_K_M', arch: 'canary',
+      license: license({
+        spdx: 'CC-BY-NC-4.0',
+        name: 'Creative Commons Attribution-NonCommercial 4.0 International',
+        url: 'https://creativecommons.org/licenses/by-nc/4.0/',
+        nonCommercial: true,
+        sourceRepo: 'nvidia/canary-1b',
+        attribution: 'NVIDIA',
+      }),
+    },
   ),
   // WER 1.61 — CJK quality mainstay (verified all-5-langs correct on real clips).
   tcRow(
@@ -284,6 +343,34 @@ export const ASR_MODELS: readonly AsrModel[] = [
     'parakeet-primeline',
     81,
     { F16: 1_255_869_920, Q8_0: 739_508_640, Q6_K: 610_342_304, Q5_K_M: 548_946_336, Q4_K_M: 485_425_568 },
+    { default: 'Q8_0', arch: 'parakeet' },
+  ),
+  // Two more v3 fine-tunes (transcribe.cpp >= 0.5.0), behind their base like primeline: Parakeet Ultra
+  // (moondream, CC-BY-4.0, WER 1.80) and Orukeet (Oruk, CC-BY-SA-4.0, WER 1.83). Same 25 languages as v3.
+  tcRow(
+    'parakeet-ultra',
+    'Parakeet Ultra',
+    [
+      'bg', 'hr', 'cs', 'da', 'nl', 'en', 'et', 'fi', 'fr', 'de', 'el', 'hu', 'it', 'lv', 'lt', 'mt', 'pl', 'pt',
+      'ro', 'ru', 'sk', 'sl', 'es', 'sv', 'uk',
+    ],
+    'handy-computer/parakeet-ultra-gguf',
+    'parakeet-ultra',
+    82,
+    { F16: 1_256_724_448, Q8_0: 740_363_168, Q6_K: 611_196_832, Q5_K_M: 549_800_864, Q4_K_M: 486_280_096 },
+    { default: 'Q8_0', arch: 'parakeet' },
+  ),
+  tcRow(
+    'orukeet',
+    'Orukeet',
+    [
+      'bg', 'hr', 'cs', 'da', 'nl', 'en', 'et', 'fi', 'fr', 'de', 'el', 'hu', 'it', 'lv', 'lt', 'mt', 'pl', 'pt',
+      'ro', 'ru', 'sk', 'sl', 'es', 'sv', 'uk',
+    ],
+    'handy-computer/orukeet-gguf',
+    'orukeet',
+    83,
+    { F16: 1_255_869_984, Q8_0: 739_508_704, Q6_K: 610_342_368, Q5_K_M: 548_946_400, Q4_K_M: 485_425_632 },
     { default: 'Q8_0', arch: 'parakeet' },
   ),
   // WER 1.93 @ Q8_0 — en/zh audio-LLM (Whisper-medium encoder + Qwen3-0.6B;
@@ -527,6 +614,28 @@ export const ASR_MODELS: readonly AsrModel[] = [
     { F16: 1_237_334_592, Q8_0: 729_574_912, Q6_K: 600_408_576, Q5_K_M: 539_012_608, Q4_K_M: 475_491_840 },
     { default: 'Q8_0', arch: 'parakeet' },
   ),
+  // Oruk Fourier 2B — an English Qwen3-ASR fine-tune (CC-BY-NC-4.0), ported from #879. One Q8_0 file in the
+  // author's own repo (not handy-computer), so a single-rung card. Behind its qwen3-asr-1.7b base and 41/42.
+  tcRow(
+    'oruk-fourier-2b',
+    'Oruk Fourier 2B',
+    ['en'],
+    'oruk/oruk-fourier-2b',
+    'Fourier-2B',
+    43,
+    { Q8_0: 2_185_030_848 },
+    {
+      default: 'Q8_0', arch: 'qwen3_asr',
+      license: license({
+        spdx: 'CC-BY-NC-4.0',
+        name: 'Creative Commons Attribution-NonCommercial 4.0 International',
+        url: 'https://creativecommons.org/licenses/by-nc/4.0/',
+        nonCommercial: true,
+        sourceRepo: 'oruk/oruk-fourier-2b',
+        attribution: 'Oruk AI',
+      }),
+    },
+  ),
   // WER 1.84 — en, fastest 0.6B head, lowercase/no-punct
   tcRow(
     'parakeet-ctc-0.6b',
@@ -735,6 +844,30 @@ export const ASR_MODELS: readonly AsrModel[] = [
     142,
     { F16: 80_135_360, Q8_0: 45_981_088, Q6_K: 44_838_304, Q5_K_M: 44_211_616, Q4_K_M: 43_621_792 },
     { default: 'Q8_0', arch: 'whisper' },
+  ),
+  // MedASR (Google, transcribe.cpp >= 0.4.0) — English medical dictation. librispeech 17.86 says nothing about its
+  // domain, so it sits at the end of the English list. Google's Health AI Developer Foundations terms permit
+  // commercial use under a prohibited-use policy: the download asks for acknowledgement, worded as a licence
+  // rather than as non-commercial.
+  tcRow(
+    'medasr',
+    'MedASR (medical English)',
+    ['en'],
+    'handy-computer/medasr-gguf',
+    'medasr',
+    145,
+    { F16: 211_455_168, Q8_0: 127_712_448, Q6_K: 106_094_784, Q5_K_M: 94_239_936, Q4_K_M: 83_082_432 },
+    {
+      default: 'Q8_0', arch: 'medasr',
+      license: license({
+        spdx: 'LicenseRef-Health-AI-Developer-Foundations',
+        name: 'Health AI Developer Foundations Terms of Use',
+        url: 'https://developers.google.com/health-ai-developer-foundations/terms',
+        nonCommercial: false,
+        sourceRepo: 'google/medasr',
+        attribution: 'Google',
+      }),
+    },
   ),
   // per-language fine-tune (ar); no upstream WER/doc
   tcRow(

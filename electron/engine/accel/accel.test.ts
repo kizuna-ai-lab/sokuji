@@ -48,7 +48,7 @@ function probeWith({ kinds = [] as string[], gpus = [] as Array<[string, string,
 const testMachine = ({ apple = false, installed = new Set(['native_asr', 'native_asr_stream']), tc = [] as string[], gpus = [] as Array<[string, string, number]> } = {}): Machine =>
   machine({ os: 'Linux', arch: 'x86_64', cpuCores: 8, appleSilicon: apple, installed, fingerprint: 'test', tcKinds: tc, gpus });
 
-const INERT = { disableThinking: false, appendNoThink: false, promptFamily: '', ttsFamily: '', ttsLanguage: '', ttsExtraFiles: [] };
+const INERT = { disableThinking: false, appendNoThink: false, promptFamily: '', ttsFamily: '', ttsLanguage: '', ttsExtraFiles: [], ttsRevision: '' };
 const plan = (device: string): Plan => ({ backend: 'ctranslate2', tier: device === 'cpu' ? 'cpu' : 'gpu-vulkan', device, computeType: 'int8', artifact: 'large-v3', rank: 1.0, config: INERT });
 const planOf = (backend: string, tier: string, device: string, computeType: string, artifact: string, rank: number): Plan => ({ backend, tier, device, computeType, artifact, rank, config: INERT });
 
@@ -550,6 +550,22 @@ describe('models_catalog by kind', () => {
     expect(tts['moss-tts-nano'].repo).toBe('audio-cpp/audio.cpp-gguf/MOSS-TTS-Nano-100M-GGUF/moss-tts-nano-100m-q8_0.gguf');
   });
 
+  it('an ASR card with licence terms carries them on the wire; one without carries none', async () => {
+    setMachineForTests(testMachine());
+    const asr = Object.fromEntries(((await call('models_catalog', { id: 1, kind: 'asr' })).models as Array<Record<string, any>>).map((m) => [m.id, m]));
+    expect(asr['oruk-fourier-2b'].license).toEqual({
+      spdx: 'CC-BY-NC-4.0',
+      name: 'Creative Commons Attribution-NonCommercial 4.0 International',
+      url: 'https://creativecommons.org/licenses/by-nc/4.0/',
+      nonCommercial: true,
+      requiresConsent: true,
+      sourceRepo: 'oruk/oruk-fourier-2b',
+      attribution: 'Oruk AI',
+    });
+    expect([asr['oruk-fourier-2b'].repo, asr['oruk-fourier-2b'].sizeBytes]).toEqual(['oruk/oruk-fourier-2b/Fourier-2B-Q8_0.gguf', 2_185_030_848]);
+    expect('license' in asr['qwen3-asr-1.7b']).toBe(false);
+  });
+
   it('a translation card lists its variant ids', async () => {
     setMachineForTests(testMachine({ installed: ALL_NATIVE }));
     const byId = Object.fromEntries(((await call('models_catalog', { kind: 'translate' })).models as Array<Record<string, any>>).map((m) => [m.id, m]));
@@ -707,12 +723,13 @@ function knownGpuMachine(kind = 'vulkan'): Machine {
 }
 
 /** A GGUF header with these ggml type ids (no data), written to `dir`. */
-function writeGguf(dir: string, typeIds: number[]): string {
+/** One tensor per type id, 4x4 unless `dims` gives it a shape (a 1-element array: a vector). */
+function writeGguf(dir: string, typeIds: number[], dims: Record<number, number[]> = {}): string {
   const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
   const u64 = (n: number) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
   const str = (x: string) => Buffer.concat([u64(Buffer.byteLength(x)), Buffer.from(x)]);
   const parts = [Buffer.from('GGUF'), u32(3), u64(typeIds.length), u64(1), str('general.architecture'), u32(8), str('voxcpm2')];
-  typeIds.forEach((ty, i) => parts.push(str(`t${i}`), u32(1), u64(4), u32(ty), u64(0)));
+  typeIds.forEach((ty, i) => { const d = dims[i] ?? [4, 4]; parts.push(str(`t${i}`), u32(d.length), ...d.map(u64), u32(ty), u64(0)); });
   const p = path.join(dir, 'x.gguf');
   fs.writeFileSync(p, Buffer.concat(parts));
   return p;
@@ -976,6 +993,30 @@ describe('tiers, weights and dtypes', () => {
     const p = writeGguf(benchDir, [8, 30, 0]);                 // q8_0, bf16, f32
     seams.cachedFilePath = () => p;
     expect(await weightDtypes(card, 'q8_0')).toEqual(['bf16', 'f32', 'q8_0']);
+  });
+
+  it('weightDtypes tags a dtype only vectors hold, the set the op recordings carry', async () => {
+    const card = ttsModel('voxcpm2')!;
+    const p = writeGguf(fs.mkdtempSync(path.join(benchDir, 'v-')), [8, 30, 0, 27], { 1: [896], 3: [12] });   // q8_0, bf16 norm, f32, i64 table
+    seams.cachedFilePath = () => p;
+    expect(await weightDtypes(card, 'q8_0')).toEqual(['bf16:vector', 'f32', 'q8_0']);
+  });
+
+  it("weightDtypes reads every GGUF a rung loads: lfm3's mmproj holds the f16 its backbone lacks", async () => {
+    const card = ttsModel('lfm3-audio-2b')!;
+    const main = writeGguf(fs.mkdtempSync(path.join(benchDir, 'm-')), [8, 0, 30], { 2: [2048] });   // q8_0, f32, bf16 norm
+    const mmproj = writeGguf(fs.mkdtempSync(path.join(benchDir, 'p-')), [1, 30]);                 // f16, bf16 matrix
+    seams.cachedFilePath = (_repo: string, fname: string) =>
+      fname.endsWith('mmproj-LFM3-Audio-2B-Q8_0.gguf') ? mmproj : fname.endsWith('LFM3-Audio-2B-Q8_0.gguf') ? main : null;
+    // A dtype one file holds in a matrix is a matrix dtype, though the other holds it only in vectors.
+    expect(await weightDtypes(card, 'q8_0')).toEqual(['bf16', 'f16', 'f32', 'q8_0']);
+  });
+
+  it("before download, a card's own header set stands in for the rung's wide fallback (cosyvoice3's bf16 is vectors only)", async () => {
+    seams.cachedFilePath = () => null;
+    expect(await weightDtypes(ttsModel('cosyvoice3')!, 'q8_0')).toEqual(['bf16:vector', 'f16', 'f32', 'q8_0']);
+    // A card without one keeps the deliberately wide rung set.
+    expect(new Set(await weightDtypes(ttsModel('ming3-tts-0.5b')!, 'q8_0'))).toEqual(RUNG_FALLBACK_DTYPES.q8_0);
   });
 
   it('weightDtypes never yields an integer type', async () => {

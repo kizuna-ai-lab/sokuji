@@ -2,7 +2,9 @@
  * The TTS cards (port of the TTS half of sidecar/sokuji_sidecar/catalog.py): single-file audio.cpp GGUFs on the
  * native_tts backend, with each family's voice facts and, where a card needs it, its licence terms.
  */
-import { deployment, license, ttsModelCard, type Deployment, type License, type TtsModel } from './types';
+import { deployment, license, ttsModelCard, type Deployment, type License, type ModelBase, type TtsModel } from './types';
+import { TTS_GENERATED_ROWS } from './ttsGenerated';
+import { TTS_FAMILY_OVERRIDES, cardOverride, type GeneratedTtsRow } from './ttsOverrides';
 
 
 
@@ -36,7 +38,15 @@ import { deployment, license, ttsModelCard, type Deployment, type License, type 
 //   voxcpm1, voxcpm2, irodori_tts  (2026-09-03) all synthesize with nothing set;
 //                  their speaker reference is optional (irodori's own request
 //                  default is no_ref=true). CPU-verified against the real GGUFs.
-export const VOICE_REQUIRED_FAMILIES: ReadonlySet<string> = new Set(['qwen3_tts', 'omnivoice', 'index_tts2']);
+export const VOICE_REQUIRED_FAMILIES: ReadonlySet<string> = new Set([
+  'qwen3_tts', 'omnivoice', 'index_tts2',
+  // Generated cards: each checkpoint the overrides mark voiceRequired (cosyvoice3, m5 voice clone, fireredtts3).
+  ...Object.values(TTS_FAMILY_OVERRIDES).flatMap((f) => f.cards.filter((c) => c.voiceRequired).map((c) => c.family)),
+]);
+
+/** Families that cannot speak without a voice, whose built-in one (when a card ships some) is set at load
+ * (backend.ts): a card of theirs with no built-in voice needs a clip (pocket-tts de/es/it/pt). */
+export const NEEDS_A_VOICE_FAMILIES: ReadonlySet<string> = new Set(['pocket_tts']);
 
 /** builtin: named | none; custom: clip | none; required: a clip or preset MUST be set before the model can speak. */
 export interface VoiceCapability { builtin: 'named' | 'none'; custom: 'clip' | 'none'; required: boolean; transcriptRequired?: true }
@@ -50,7 +60,8 @@ export interface VoiceCapability { builtin: 'named' | 'none'; custom: 'clip' | '
 export function voiceCapability(model: TtsModel): VoiceCapability {
   const custom = model.clones ? 'clip' : 'none';
   const builtin = model.namedVoices ? 'named' : 'none';
-  const out: VoiceCapability = { builtin, custom, required: VOICE_REQUIRED_FAMILIES.has(model.family) };
+  const required = VOICE_REQUIRED_FAMILIES.has(model.family) || (NEEDS_A_VOICE_FAMILIES.has(model.family) && !model.namedVoices);
+  const out: VoiceCapability = { builtin, custom, required };
   if (custom === 'clip' && model.transcriptRequired) out.transcriptRequired = true;
   return out;
 }
@@ -58,7 +69,7 @@ export function voiceCapability(model: TtsModel): VoiceCapability {
 export interface LicenseWire { spdx: string; name: string; url: string; nonCommercial: boolean; requiresConsent: boolean; sourceRepo: string; attribution: string }
 
 /** The wire (camelCase) form of a card's licence, or null when it carries no non-standard terms. */
-export function licenseDict(model: TtsModel): LicenseWire | null {
+export function licenseDict(model: ModelBase): LicenseWire | null {
   const lic: License | null = model.license;
   if (lic === null) return null;
   return {
@@ -350,6 +361,65 @@ export const TTS_TIER_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
   voxcpm2: ['gpu-vulkan', 'gpu-metal', 'cpu'],
   irodori_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
   index_tts2: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // Batch 1 (spec 2026-11-28 §10.4): each family earns a GPU tier by its loopback on that GPU (GB10 Vulkan here;
+  // Metal from Sophie's M4 run). Errors are the harness's 5-sentence loopback per language, CPU / Vulkan.
+  ming3_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // 2026-11-29, CPU / Vulkan: customvoice zh 5.8/4.2, en 2.9/3.9, de 1.3/1.3, fr 2.2/1.5, ja 8.7/6.3, ko 0.5/0.5 %;
+  // voiceclone (cloning an English clip) en 5.8/2.9, ko –/1.8, zh 14.8/35.4, de 10.3/30.8, fr 49.6/20.0, ja 67/54 % (kept, graded F).
+  m5_tts_voiceclone: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  m5_tts_customvoice: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // 2026-11-29, CPU / Vulkan, cloning an English clip: zh 4.8/5.8, en 1.9/1.0, ko 1.8/0.9, de 6.4/7.7, es 16.3/8.1,
+  // fr 9.6/11.1, it 12.2/15.6, ru 4.1/4.1 %; ja 52/64 % (kept, graded F).
+  cosyvoice3: ['gpu-vulkan', 'gpu-metal', 'cpu'],   // 2026-11-29: zh 3.7/7.9, en 5.8/2.9, ja 1.9/7.2, ko 0.9/0.0, de 0.0/1.3, fr 1.5/2.2, es 5.7/7.3 %
+  // gpu-metal for every batch-1 family: Sophie's check on LittleSilver (Mac mini M4), en/zh/ja × 3, 2026-11-28 — all ten
+  // cards load and speak on Metal; en/ja/zh: audio8 R/P 3/2/8, cosyvoice3 3/76/8, fireredtts3 B 3/149/5 & I 23/147/9,
+  // lfm3 5/9/8, m5 custom 6/4/8 & clone 34/69/31, ming3 10/13/13, zonos3 3/0/4 %.
+  // From here on (owner, 2026-11-28): a GPU tier means the family speaks on that GPU; a language it speaks badly stays
+  // listed with its grade. Vulkan = 5 sentences per language; CPU = en/zh/ja × 3 (owner card 6afda992). Soniox in [].
+  // zonos3, Vulkan: en 0.0 [1], de 0.0, ja 1.0, zh 5.3, es 22 [20], ko 48 [46], it 51 [52], fr 59 [59], pt 100 [100] %.
+  zonos3: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // audio8_tts, Vulkan, Realistic / Preview: de 0/0, en 2/2, es 3/3, fr 1/2, it 8/8, ja 1/3, ko 0/1, nl 5/11, pl 10/14,
+  // zh 6/5 %; yue unmeasured (no recognizer; Soniox's Chinese gave 52 %).
+  audio8_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // lfm3_audio, Vulkan: en 2, es 1, ko 1, pt 1, de 5, fr 6, ja 7, nl 7, zh 7, fi 8, pl 8, sv 9, it 10, he 15, tr 15,
+  // el 17, da 26 [5], ar 40 [30] %.
+  lfm3_audio: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // fireredtts3, Vulkan, cloning an English clip: Instruct en 1, zh 5, es 19, and 43-134 % in its 21 other languages;
+  // Base en 0, zh 4, the rest 43-172 % so far. Both speak on Vulkan; the other languages stay listed with their F.
+  fireredtts3_base: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  fireredtts3_instruct: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // Batch 2 (plan 2026-11-30-tts-batch2.md, Task 18). Vulkan: GB10, 20 sentences a language (Soniox), every card spoke;
+  // Metal: Sophie's M4, 3 sentences in en/zh/ja (or the card's language); CPU: 3 sentences on GB10, every card spoke.
+  // chatterbox: Vulkan median 6 % over 19 languages; Metal aborts in its S3 tokenizer (ggml-metal: unsupported op ADD).
+  chatterbox: ['gpu-vulkan', 'cpu'],
+  // magpie_tts: Vulkan en 2, zh 6, ar 17, pt 12 %; Metal en 5, zh 5.
+  magpie_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // kokoro_tts (eSpeak built in): Vulkan 2-5 % in all 7; Metal en 5, zh 6.
+  kokoro_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // miotts: Vulkan en 3, ja 3; Metal en 7, ja 6.
+  miotts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // dots_tts: MeanFlow Vulkan median 10 % over 23 languages; SOAR (clip only) en 2, de 2; Metal both fine.
+  dots_tts_soar: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  dots_tts_mf: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // vibevoice: Vulkan 1.5B en 3, zh 4; 7B en 7, zh 3; Metal (1.5B) en 0, zh 16.
+  vibevoice: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // vibevoice_7b (the 7B checkpoint): GPU only (owner, card f2231f4c) — BigBlack's CPU speaks it at 0.13x real time,
+  // a 10.6 GB download; it speaks on GB10 Vulkan (en 7, zh 3). A 12 GB GPU (RTX 4070) cannot hold it.
+  vibevoice_7b: ['gpu-vulkan', 'gpu-metal'],
+  // voxmel_tts: Vulkan en 20, zh 3; Metal en 27, zh 5. Its English is weak everywhere (CPU 45): listed with its grade.
+  voxmel_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // plapre: Vulkan da 6; Metal da 8.
+  plapre: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // lfm2_audio: Vulkan en 2, ja 2; Metal en 5, ja 10.
+  lfm2_audio_en: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  lfm2_audio_ja: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // glm_tts: speaks on Vulkan (GB10; RTX 4070 3.9x real time); Metal en 2, zh 7.
+  glm_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // kitten_tts2: Vulkan fine; on Metal its Chinese fails every time (sampler has no finite logits), so no Metal.
+  kitten_tts2: ['gpu-vulkan', 'cpu'],
+  // neutts: no Vulkan (its head multiplies BF16 weights by an F16 input, which ggml-vulkan cannot; test_common names
+  // it); Metal en 5.
+  neutts: ['gpu-metal', 'cpu'],
 };
 
 
@@ -364,30 +434,42 @@ export const TTS_TIER_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
  */
 export function ttsGgufRow(
   mid: string, name: string, langs: readonly string[], family: string, dir: string,
-  quants: Readonly<Record<string, readonly [string, number]>>,
+  quants: Readonly<Record<string, readonly [string, number, ReadonlyArray<readonly [string, number]>?]>>,
   opts: {
     defaultQuant: string; order: number; loadLanguage?: string; clones?: boolean; streaming?: boolean; sampleRate?: number;
     namedVoices?: boolean; transcriptRequired?: boolean; recommended?: boolean; extraFiles?: ReadonlyArray<readonly [string, number]>;
     license?: License | null;
+    /** The hub repo; audio.cpp's own mirror unless a family publishes elsewhere. */
+    repo?: string;
+    /** A pinned commit (lfm3_audio's main has drifted from what audio.cpp pins). */
+    revision?: string;
+    /** The op-recording key; the audio.cpp family when `family` names one of its checkpoints (m5_tts_voiceclone). */
+    graphFamily?: string;
+    pickDefaultQuant?: boolean;
   },
 ): TtsModel {
   const {
     defaultQuant, order, loadLanguage = '', clones = false, streaming = false, sampleRate = 24000, namedVoices = false,
-    transcriptRequired = false, recommended = false, extraFiles = [], license = null,
+    transcriptRequired = false, recommended = false, extraFiles = [], license = null, repo = AUDIOCPP_GGUF_REPO,
+    revision = null, graphFamily = family, pickDefaultQuant = false,
   } = opts;
   const deps: Deployment[] = [];
   const tiers = TTS_TIER_OVERRIDES[family] ?? TTS_TIERS;
   const orderKeys = [defaultQuant, ...Object.keys(quants).filter((q) => q !== defaultQuant)];
   orderKeys.forEach((q, i) => {
-    const [fname, nbytes] = quants[q];
-    const artifact = `${AUDIOCPP_GGUF_REPO}/${dir}/${fname}`;
+    const [fname, nbytes, rungExtras = []] = quants[q];
+    const artifact = dir ? `${repo}/${dir}/${fname}` : `${repo}/${fname}`;
     const rank = i === 0 ? 2.0 : 1.0;
-    for (const tier of tiers) deps.push(deployment('native_tts', tier, q, artifact, rank, { estBytes: nbytes }));
+    for (const tier of tiers) {
+      deps.push(deployment('native_tts', tier, q, artifact, rank, { estBytes: nbytes, revision, extraFiles: rungExtras }));
+    }
   });
-  const totalBytes = quants[defaultQuant][1] + extraFiles.reduce((sum, [, size]) => sum + size, 0);
+  const [, defaultBytes, defaultExtras = []] = quants[defaultQuant];
+  const sum = (files: ReadonlyArray<readonly [string, number]>) => files.reduce((total, [, size]) => total + size, 0);
+  const totalBytes = defaultBytes + sum(defaultExtras) + sum(extraFiles);
   return ttsModelCard(mid, name, langs, deps, {
     family, loadLanguage, clones, streaming, sampleRate, namedVoices, transcriptRequired, recommended,
-    sortOrder: order, sizeBytes: totalBytes, extraFiles, license, graphFamily: family,
+    sortOrder: order, sizeBytes: totalBytes, extraFiles, license, graphFamily, pickDefaultQuant,
   });
 }
 
@@ -637,7 +719,21 @@ export const TTS_MODELS: readonly TtsModel[] = [
       }),
     },
   ),
+  // Cards generated from audio.cpp's model specs (ttsGenerated.ts), each with its hand-written behaviour (ttsOverrides.ts).
+  ...TTS_GENERATED_ROWS.map(generatedCard),
 ];
+
+/** A generated card: the generator's file data, its override's behaviour; it recommends audio.cpp's default rung. */
+export function generatedCard(row: GeneratedTtsRow): TtsModel {
+  const ov = cardOverride(row.id);
+  if (!ov) throw new Error(`generated speech card ${row.id} has no entry in TTS_FAMILY_OVERRIDES`);
+  return ttsGgufRow(row.id, ov.name, row.languages, ov.family, row.dir, row.quants, {
+    defaultQuant: row.defaultQuant, order: row.order, clones: ov.clones, streaming: false, sampleRate: ov.sampleRate,
+    namedVoices: (ov.presets?.length ?? 0) > 0, transcriptRequired: ov.transcriptRequired ?? false,
+    license: ov.license ?? null, repo: row.repo, revision: row.revision ?? undefined, graphFamily: row.graphFamily,
+    pickDefaultQuant: true, extraFiles: row.extraFiles ?? [],
+  });
+}
 
 export function ttsModels(): TtsModel[] {
   return [...TTS_MODELS];

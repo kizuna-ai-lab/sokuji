@@ -32,7 +32,8 @@ TOP = f"sokuji-native-{SKU}-v{VERSION}"
 ARCHIVE = f"{TOP}.tar.zst"
 STAGE_FILES = ("libsokuji_native.so", "contract.json", "sokuji_native_node.node")
 UPSTREAMS = ("ggml", "llama.cpp", "transcribe.cpp", "audio.cpp", "node-addon-api",
-             "node-api-headers", "SpeexDSP", "miniz", "cJSON", "libyaml", "sentencepiece")
+             "node-api-headers", "SpeexDSP", "miniz", "cJSON", "libyaml", "sentencepiece", "eSpeak-ng",
+             "eSpeak-ng source")
 
 
 def notices_entries():
@@ -227,6 +228,41 @@ def test_a_nested_directory_in_the_stage_fails(tmp_path):
     (stage / "sub" / "x.so").write_bytes(b"x")
     r = run(stage, SKU, VERSION, tmp_path / "out")
     assert_refused(tmp_path, r, "flat")
+
+
+def espeak_data(stage):
+    """kokoro_tts's eSpeak-ng data, the one directory the stage may hold (beside the library sk_tts_load looks in)."""
+    data = stage / "espeak-ng-data"
+    (data / "lang" / "gmw").mkdir(parents=True)
+    (data / "phontab").write_bytes(b"phontab bytes")
+    (data / "lang" / "gmw" / "en").write_text("name English\n")
+    return data
+
+
+def test_the_espeak_data_directory_is_packed_under_the_top_directory(tmp_path):
+    stage = make_stage(tmp_path)
+    espeak_data(stage)
+    out = tmp_path / "out"
+    r = run(stage, SKU, VERSION, out)
+    assert r.returncode == 0, r.stdout + r.stderr
+    members = {info.name: (info, data) for info, data in read_archive(out / ARCHIVE)}
+    assert f"{TOP}/espeak-ng-data/phontab" in members and f"{TOP}/espeak-ng-data/lang/gmw/en" in members
+    info, data = members[f"{TOP}/espeak-ng-data/phontab"]
+    assert data == b"phontab bytes" and info.mode == 0o644 and info.mtime == 0 and info.isfile()
+    again = tmp_path / "again"
+    assert run(stage, SKU, VERSION, again).returncode == 0
+    assert (out / ARCHIVE).read_bytes() == (again / ARCHIVE).read_bytes()
+
+
+def test_a_symlink_inside_the_espeak_data_fails(tmp_path):
+    stage = make_stage(tmp_path)
+    data = espeak_data(stage)
+    try:
+        (data / "link").symlink_to(data / "phontab")
+    except OSError:
+        pytest.skip("this machine cannot create symlinks (Windows without Developer Mode)")
+    r = run(stage, SKU, VERSION, tmp_path / "out")
+    assert_refused(tmp_path, r, "espeak-ng-data")
 
 
 def test_a_stage_that_already_has_notices_fails(tmp_path):

@@ -117,7 +117,7 @@ export const modelImportHandler: Handler = async (state, msg, _binary, conn) => 
 export const modelFilesHandler: Handler = async (_state, msg) => {
   const model = String(msg.model ?? '');
   const specs = downloadSpecs(model, str(msg.repo));
-  const files = (specs.files ?? []).map(([repo, file]) => ({ repo, file, url: `https://huggingface.co/${repo}/resolve/main/${file}`, size: knownFile(repo, file)?.size }));
+  const files = (specs.files ?? []).map(([repo, file, revision]) => ({ repo, file, url: `https://huggingface.co/${repo}/resolve/${revision ?? 'main'}/${file}`, size: knownFile(repo, file)?.size }));
   return [{ type: 'model_files_result', id: msg.id, model, files }, null];
 };
 

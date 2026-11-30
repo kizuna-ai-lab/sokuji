@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { splitArtifact, ttsModel } from '../catalog';
+import { staticPresets } from '../catalog/ttsOverrides';
 import { snapshotPath } from '../models/hfCache';
 
 const SUPERTONIC_PRESETS = ['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'];
@@ -34,6 +35,8 @@ export async function listBuiltinVoices(modelId: string | null = null, engine: V
   const card = modelId ? voicesSeams.ttsModel(modelId) : null;
   const family = card?.family ?? '';
   if (family === 'supertonic') return [...SUPERTONIC_PRESETS];
+  const named = staticPresets(family);   // voices that are names in the request, not files (ming3, lfm3, m5 customvoice)
+  if (named) return [...named];
   const layout = LOAD_FREE_PRESETS[family];
   if (layout === undefined || !card || card.deployments.length === 0) return [];
   const [sub, suffix] = layout;

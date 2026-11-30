@@ -95,11 +95,17 @@ SK_API sk_status sk_device_supports_ops(int32_t index, const char *stage, const 
     if (!sk::require_init("sk_device_supports_ops")) return SK_ERR_NOT_INITIALISED;
     const auto &devs = sk::devices();
     if (static_cast<size_t>(index) >= devs.size()) { sk::set_error("sk_device_supports_ops: bad index"); return SK_ERR_INVALID_ARGUMENT; }
-    std::vector<int32_t> wtypes;
+    // `wtypes` every dtype (first-seen order, deduplicated); `matrix` those some multi-row tensor holds.
+    std::vector<int32_t> wtypes, matrix;
     for (int32_t i = 0; i < n_weight_dtypes; ++i) {
-        int32_t t = weight_dtypes[i] ? type_by_name(weight_dtypes[i]) : -1;
+        std::string name = weight_dtypes[i] ? weight_dtypes[i] : "";
+        const auto colon = name.find(':');
+        const bool vector_only = colon != std::string::npos && name.compare(colon, std::string::npos, ":vector") == 0;
+        if (vector_only) name.resize(colon);
+        int32_t t = weight_dtypes[i] && (colon == std::string::npos || vector_only) ? type_by_name(name.c_str()) : -1;
         if (t < 0) { sk::set_error(std::string("sk_device_supports_ops: unknown dtype ") + (weight_dtypes[i] ? weight_dtypes[i] : "NULL")); return SK_ERR_INVALID_ARGUMENT; }
         if (std::find(wtypes.begin(), wtypes.end(), t) == wtypes.end()) wtypes.push_back(t);   // dedupe, first-seen order
+        if (!vector_only && std::find(matrix.begin(), matrix.end(), t) == matrix.end()) matrix.push_back(t);
     }
     std::string err;
     const sk_op_recording *rec = recording_for(stage, family, err);
@@ -124,7 +130,10 @@ SK_API sk_status sk_device_supports_ops(int32_t index, const char *stage, const 
         for (const sk_op_desc &d : rec->nodes) {
             if (d.host && !cpu_target) continue;
             const bool has_weight = std::find(d.src_type.begin(), d.src_type.end(), SK_SRC_WEIGHT) != d.src_type.end();
-            const std::vector<int32_t> expand = has_weight ? wtypes : std::vector<int32_t>{-1};
+            // A WEIGHT with more than one row is a matrix: a dtype only single-row tensors hold is no
+            // possibility for it (cosyvoice3's q8_0 [896, 6761] head beside its bf16 norms).
+            const bool rows = d.max_ne_src0[1] > 1 || d.max_ne_src0[2] > 1 || d.max_ne_src0[3] > 1;
+            const std::vector<int32_t> expand = has_weight ? (rows ? matrix : wtypes) : std::vector<int32_t>{-1};
             for (int32_t wt : expand) {
                 // A GGUF quantizer keeps a block-misaligned row length in f16/f32, never in a
                 // blocked dtype (ggml_new_tensor's GGML_ASSERT(ne % blck_size == 0), compiled

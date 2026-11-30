@@ -71,6 +71,7 @@ void record_node(const ggml_tensor *node, bool host) {
     d.dst_type = node->type;
     d.host = host;
     for (int i = 0; i < 5 && i < GGML_MAX_SRC; ++i) d.src_type[i] = src_type_of(node, i);
+    for (int i = 5; i < 10 && i < GGML_MAX_SRC; ++i) d.extra_src_type[i - 5] = src_type_of(node, i);
     for (int i = 0; i < 4; ++i) {
         d.max_ne_dst[i] = node->ne[i];
         d.max_ne_src0[i] = node->src[0] ? node->src[0]->ne[i] : 1;

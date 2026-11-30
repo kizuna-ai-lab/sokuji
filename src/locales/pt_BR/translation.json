@@ -1035,6 +1035,8 @@
       "showDirection": "Mostrar {{from}} → {{to}}"
     },
     "streaming": "Streaming",
+    "clonesVoices": "Clona vozes",
+    "cloneOnly": "Somente modelos que podem clonar uma voz",
     "faster": "Mais rápido",
     "gradeNone": "A precisão em {{language}} não foi medida",
     "speedNone": "A velocidade não foi medida",
@@ -1045,14 +1047,17 @@
       "band": "{{from}}–{{to}}%",
       "above": "{{from}}% ou mais",
       "subGrades": "A, B e C são divididas em três: {{plus}} equivale a {{a}}–{{b}}%, {{plain}} a {{b}}–{{c}}%, {{minus}} a {{c}}–{{d}}%.",
-      "method": "A taxa de erro é a parcela da fala que o modelo erra nas gravações de teste FLEURS, medida na versão Q8_0 dele. Sua própria voz, seu microfone e o ruído vão alterar o resultado."
+      "method": "A taxa de erro é a parcela da fala que o modelo erra nas gravações de teste FLEURS, medida na versão Q8_0 dele. Sua própria voz, seu microfone e o ruído vão alterar o resultado.",
+      "methodSpeech": "A taxa de erro é a proporção de palavras que saem erradas: o modelo fala frases de teste do FLEURS e um modelo de reconhecimento as transcreve de volta. Medida na versão que este cartão baixa."
     },
     "speedHelp": {
       "title": "Velocidade: {{level}} de {{max}}",
       "measured": "Medido: {{seconds}} s para processar a gravação de 30 segundos",
       "within": "em até {{seconds}} s",
       "over": "mais de {{seconds}} s",
-      "method": "O tempo que o modelo leva para processar uma gravação de 30 segundos no computador de teste do catálogo (um notebook AMD Ryzen 4750U, usando a GPU dele). Seu computador pode ser mais rápido ou mais lento."
+      "method": "O tempo que o modelo leva para processar uma gravação de 30 segundos no computador de teste do catálogo (um notebook AMD Ryzen 4750U, usando a GPU dele). Seu computador pode ser mais rápido ou mais lento.",
+      "measuredSpeech": "Medido: {{seconds}} s para falar 30 segundos",
+      "methodSpeech": "O tempo que o modelo leva para falar 30 segundos no nosso computador de teste ({{machine}}, usando a GPU). Seu computador pode ser mais rápido ou mais lento."
     },
     "importError": {
       "import_missing": "Estes arquivos estão faltando: {{names}}. Baixe-os e importe novamente.",

@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 
@@ -174,6 +175,7 @@ ggml_tensor *sk_ops_rebuild_node(ggml_context *ctx, const sk_op_desc &d, int32_t
     node->src[0] = mk(d.src_type[0], d.max_ne_src0, d.lay_src0);
     node->src[1] = mk(d.src_type[1], d.max_ne_src1, d.lay_src1);
     for (int i = 2; i < 5; ++i) node->src[i] = mk(d.src_type[i], {d.max_ne_src1[0], 1, 1, 1}, sk_layout{});
+    for (int i = 5; i < 10 && i < GGML_MAX_SRC; ++i) node->src[i] = mk(d.extra_src_type[i - 5], {d.max_ne_src1[0], 1, 1, 1}, sk_layout{});
     return node;
 }
 
@@ -197,6 +199,11 @@ sk_layout sk_layout_of(const ggml_tensor *t) {
 std::string sk_op_spelling(const sk_op_desc &d, const char *weight) {
     std::string s = ggml_op_name(static_cast<ggml_op>(d.op)) + param_suffix(d) + "[";
     for (int i = 0; i < 5; ++i) { if (i) s += ","; s += type_name(d.src_type[i], weight); }
+    if (d.has_extra_src()) {
+        int last = 4;
+        while (last > 0 && d.extra_src_type[last] == SK_SRC_ABSENT) --last;
+        for (int i = 0; i <= last; ++i) s += "," + type_name(d.extra_src_type[i], weight);
+    }
     return s + "]->" + type_name(d.dst_type, weight);
 }
 
@@ -211,6 +218,27 @@ void sk_ops_add(std::vector<sk_op_desc> &nodes, const sk_op_desc &d) {
     nodes.push_back(d);
 }
 
+void sk_ops_merge(sk_op_recording &into, const sk_op_recording &from) {
+    for (const auto &d : from.nodes) sk_ops_add(into.nodes, d);
+    // "bf16:vector" (held only by single-row tensors) yields to a plain "bf16" from either side.
+    std::set<std::string> plain, vec;
+    auto sort_in = [&](const std::vector<std::string> &list) {
+        for (const auto &t : list) {
+            const auto colon = t.find(':');
+            (colon == std::string::npos ? plain : vec).insert(t.substr(0, colon));
+        }
+    };
+    sort_in(into.dtypes_in_file); sort_in(from.dtypes_in_file);
+    std::set<std::string> dt(plain.begin(), plain.end());
+    for (const auto &t : vec) if (!plain.count(t)) dt.insert(t + ":vector");
+    into.dtypes_in_file.assign(dt.begin(), dt.end());
+    std::set<std::string> named;
+    std::istringstream ss(into.source_file);
+    for (std::string tok; ss >> tok;) if (tok != "+") named.insert(tok);
+    if (!from.source_file.empty() && !named.count(from.source_file))
+        into.source_file = into.source_file.empty() ? from.source_file : into.source_file + " + " + from.source_file;
+}
+
 std::string sk_ops_format(const sk_op_recording &r) {
     std::string s;
     s += "# stage: " + r.stage + " ; family: " + r.family + "\n";
@@ -223,6 +251,7 @@ std::string sk_ops_format(const sk_op_recording &r) {
         s += " params=" + hexparams(d);
         s += " dst=" + type_name(d.dst_type, nullptr);
         s += " src=["; for (int i = 0; i < 5; ++i) { if (i) s += ","; s += type_name(d.src_type[i], nullptr); } s += "]";
+        if (d.has_extra_src()) { s += " srcx=["; for (int i = 0; i < 5; ++i) { if (i) s += ","; s += type_name(d.extra_src_type[i], nullptr); } s += "]"; }
         s += " ne0=[" + std::to_string(d.ne0_src0) + "," + std::to_string(d.ne0_src1) + "," + std::to_string(d.ne0_dst) + "]";
         s += " max0=" + ne_str(d.max_ne_src0) + " max1=" + ne_str(d.max_ne_src1) + " maxd=" + ne_str(d.max_ne_dst);
         s += " layout=[" + layout_str(d.lay_src0) + "," + layout_str(d.lay_src1) + "," + layout_str(d.lay_dst) + "]";
@@ -266,10 +295,11 @@ bool sk_ops_parse(const std::string &text, sk_op_recording &out, std::string &er
             if (k == "op") { d.op = op_from_name(v); if (d.op < 0) return fail("unknown op " + v); ++seen; }
             else if (k == "params") { if (!parse_params(v, d.op_params)) return fail("bad params"); }
             else if (k == "dst") { d.dst_type = type_from_name(v); if (d.dst_type == -100) return fail("bad dst type " + v); ++seen; }
-            else if (k == "src") {
-                if (v.size() < 2 || v.front() != '[' || v.back() != ']') return fail("bad src list");
+            else if (k == "src" || k == "srcx") {
+                if (v.size() < 2 || v.front() != '[' || v.back() != ']') return fail("bad " + k + " list");
+                auto &into = k == "src" ? d.src_type : d.extra_src_type;
                 std::istringstream ss(v.substr(1, v.size() - 2)); std::string t; int i = 0;
-                while (std::getline(ss, t, ',') && i < 5) { d.src_type[i] = type_from_name(t); if (d.src_type[i] == -100) return fail("bad src type " + t); ++i; }
+                while (std::getline(ss, t, ',') && i < 5) { into[i] = type_from_name(t); if (into[i] == -100) return fail("bad src type " + t); ++i; }
             }
             else if (k == "ne0") { long long a = 1, b = 1, c = 1; if (std::sscanf(v.c_str(), "[%lld,%lld,%lld]", &a, &b, &c) != 3) return fail("bad ne0"); d.ne0_src0 = a; d.ne0_src1 = b; d.ne0_dst = c; }
             else if (k == "max0") { if (!parse_ne(v, d.max_ne_src0)) return fail("bad max0"); }

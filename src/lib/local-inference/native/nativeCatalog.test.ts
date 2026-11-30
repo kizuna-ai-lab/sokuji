@@ -656,3 +656,70 @@ describe('supportsCustomPrompt', () => {
     expect(supportsCustomPrompt('some-future-model')).toBe(true);
   });
 });
+
+// Ported from #879 (Nathan-Roll1): a licence-gated English ASR card reaches the download gate without
+// displacing the recommended default.
+describe('opt-in licensed English ASR cards (Oruk Fourier 2B shape)', () => {
+  const lic = {
+    spdx: 'CC-BY-NC-4.0',
+    name: 'Creative Commons Attribution-NonCommercial 4.0 International',
+    url: 'https://creativecommons.org/licenses/by-nc/4.0/',
+    nonCommercial: true,
+    requiresConsent: true,
+    sourceRepo: 'oruk/oruk-fourier-2b',
+    attribution: 'Oruk AI',
+  };
+  const cat: Record<string, NativeModelInfo> = {
+    ...FIXTURE_ASR,
+    'oruk-fourier-2b': M('oruk-fourier-2b', 'asr', ['en'], 43, false, {
+      name: 'Oruk Fourier 2B',
+      repo: 'oruk/oruk-fourier-2b/Fourier-2B-Q8_0.gguf',
+      sizeBytes: 2185030848,
+      license: lic,
+    }),
+  };
+
+  it('forwards license on English ASR cards without displacing the recommended default', () => {
+    const enCards = nativeAsrCards('en', cat);
+    expect(enCards[0].selectId).toBe('cohere-transcribe-03-2026');
+    expect(nativeAsrForLanguage('en', '', cat)).toBe('cohere-transcribe-03-2026');
+    expect(enCards.find((c) => c.selectId === 'oruk-fourier-2b')).toMatchObject({
+      selectId: 'oruk-fourier-2b',
+      downloadId: 'oruk-fourier-2b',
+      name: 'Oruk Fourier 2B',
+      languages: ['en'],
+      recommended: false,
+      license: lic,
+    });
+  });
+
+  it('excludes English-only cards from non-English compatible lists, and keeps the licence on the "show all" list', () => {
+    expect(nativeAsrCards('ja', cat).map((c) => c.selectId)).not.toContain('oruk-fourier-2b');
+    expect(nativeAsrIncompatibleCards('ja', cat).find((c) => c.selectId === 'oruk-fourier-2b')?.license).toEqual(lic);
+  });
+});
+
+// Found in the real app on #902: speech cards were built without the catalog's licence, so the consent dialog never
+// gated a speech card's download (OmniVoice, IndexTTS 2.5, LFM3 Audio, ...), unlike recognition and translation cards.
+describe('speech cards carry their licence', () => {
+  const lic = {
+    spdx: 'LicenseRef-bilibili-Model-Use-License',
+    name: 'bilibili Model Use License',
+    url: 'https://huggingface.co/IndexTeam/IndexTTS-2/blob/main/LICENSE',
+    nonCommercial: false,
+    requiresConsent: true,
+    sourceRepo: 'audio-cpp/audio.cpp-gguf',
+    attribution: 'bilibili IndexTeam',
+  };
+  const cat: Record<string, NativeModelInfo> = {
+    ...TTS_CAT,
+    'index-tts2.5': M('index-tts2.5', 'tts', ['zh', 'en', 'ja'], 13, false, { name: 'IndexTTS 2.5', clones: true, license: lic }),
+  };
+
+  it('a speech card from an entry with a consent licence carries that licence; one without carries none', () => {
+    const cards = nativeTtsCards('en', cat);
+    expect(cards.find((c) => c.selectId === 'index-tts2.5')).toMatchObject({ selectId: 'index-tts2.5', downloadId: 'index-tts2.5', license: lic });
+    expect(cards.find((c) => c.selectId === 'moss-tts-nano')!.license).toBeUndefined();
+    expect(nativeTtsCards('ja', cat).find((c) => c.selectId === 'index-tts2.5')?.license).toEqual(lic);
+  });
+});

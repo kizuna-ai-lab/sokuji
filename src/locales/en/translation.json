@@ -1196,6 +1196,8 @@
     "hwRepo": "Repo",
     "computeDevice": "Hardware acceleration",
     "streaming": "Streaming",
+    "clonesVoices": "Clones voices",
+    "cloneOnly": "Only models that can clone a voice",
     "faster": "Faster",
     "gradeNone": "Accuracy in {{language}} was not measured",
     "gradeHelp": {
@@ -1205,14 +1207,17 @@
       "band": "{{from}}–{{to}}%",
       "above": "{{from}}% or more",
       "subGrades": "A, B and C are each split in three: {{plus}} is {{a}}–{{b}}%, {{plain}} {{b}}–{{c}}%, {{minus}} {{c}}–{{d}}%.",
-      "method": "The error rate is the share of speech the model gets wrong on the FLEURS test recordings, measured on its Q8_0 version. Your own voice, microphone and noise will change the result."
+      "method": "The error rate is the share of speech the model gets wrong on the FLEURS test recordings, measured on its Q8_0 version. Your own voice, microphone and noise will change the result.",
+      "methodSpeech": "The error rate is the share of words that come out wrong: the model speaks FLEURS test sentences and a recognition model transcribes them back. Measured on the version this card downloads."
     },
     "speedHelp": {
       "title": "Speed: {{level}} of {{max}}",
       "measured": "Measured: {{seconds}} s to process the 30-second recording",
       "within": "within {{seconds}} s",
       "over": "over {{seconds}} s",
-      "method": "The time the model takes to process a 30-second recording on the catalog’s test computer (an AMD Ryzen 4750U laptop, using its GPU). Your computer may be faster or slower."
+      "method": "The time the model takes to process a 30-second recording on the catalog’s test computer (an AMD Ryzen 4750U laptop, using its GPU). Your computer may be faster or slower.",
+      "measuredSpeech": "Measured: {{seconds}} s to speak 30 seconds",
+      "methodSpeech": "The time the model takes to speak 30 seconds on our test computer ({{machine}}, using its GPU). Your computer may be faster or slower."
     },
     "importError": {
       "import_missing": "These files are missing: {{names}}. Download them and import again.",

@@ -6,6 +6,7 @@ import type { NativeReadinessInput } from '../lib/local-inference/native/nativeC
 import { directionKey, emptyDirection } from '../lib/local-inference/selection/types';
 import type { HardwareInfoResultMsg, NativeModelInfo } from '../lib/local-inference/native/nativeProtocol';
 import { settleReports, resetReportThrottle } from '../lib/diagnostics/report';
+import { catalogModelFor } from '../lib/local-inference/native/asrBenchmarks';
 
 // Kept from before the old audio service was deleted:
 // The cases that seed the old settings slice reach settingsStore via a
@@ -42,6 +43,11 @@ vi.mock('../utils/environment', async () => {
 // ---------------------------------------------------------------------------
 let _shouldReject = false;
 let _asrExtraModels: any[] = [];
+let _ttsExtraModels: any[] = [];
+// Opt-in: a model_download finishes (progress, then done 'ready') and leaves the repo it fetched on disk, which a
+// later model_status then reads per repo, as the engine's cache does: ready only for the repo that was downloaded.
+let _finishDownloads = false;
+let _onDisk = new Map<string, string>();
 let _catalogCallCount = 0;
 // Models the FakeWS should report as NOT downloaded on a `model_status` query.
 // The FakeWS reports every queried model 'ready' by default (see below); this
@@ -99,7 +105,8 @@ class FakeWS {
                      { tier: 'cpu', backend: 'native_translate', available: true }], sizeBytes: 999604126 }];
       } else if (msg.kind === 'tts') {
         models = [{ id: 'moss-tts-nano', name: 'MOSS TTS Nano', kind: 'tts', languages: ['ja', 'zh'], recommended: true,
-             tiers: [{ tier: 'cpu', backend: 'moss_tts', available: true }], sizeBytes: 763206064 }];
+             tiers: [{ tier: 'cpu', backend: 'moss_tts', available: true }], sizeBytes: 763206064 },
+           ..._ttsExtraModels];
       } else {
         models = [{ id: 'sense-voice', name: 'SenseVoice', kind: 'asr', languages: ['zh'], recommended: true,
              tiers: [{ tier: 'cpu', backend: 'sherpa', available: true }], sizeBytes: 944624033 },
@@ -111,7 +118,15 @@ class FakeWS {
       (globalThis as any).__lastStatusRepos = msg.repos;
       queueMicrotask(() => this.emit({ type: 'model_status_result', id: msg.id,
         statuses: Object.fromEntries((msg.models || []).map((m: string) =>
-          [m, _notReadyModels.has(m) ? 'absent' : 'ready'])) }));
+          [m, _onDisk.has(m) ? (msg.repos?.[m] === _onDisk.get(m) ? 'ready' : 'absent')
+            : _notReadyModels.has(m) ? 'absent' : 'ready'])) }));
+    }
+    if (msg.type === 'model_download' && _finishDownloads) {
+      _onDisk.set(msg.model, msg.repo);
+      queueMicrotask(() => {
+        this.emit({ type: 'model_progress', model: msg.model, downloaded: 100, total: 100 });
+        this.emit({ type: 'model_download_done', model: msg.model, status: 'ready' });
+      });
     }
     if (msg.type === 'model_delete') queueMicrotask(() =>
       this.emit({ type: 'model_delete_result', id: msg.id, freed: 0 }));
@@ -137,6 +152,9 @@ beforeEach(() => {
   (globalThis as any).__lastStatusRepos = undefined;
   _shouldReject = false;
   _asrExtraModels = [];
+  _ttsExtraModels = [];
+  _finishDownloads = false;
+  _onDisk = new Map();
   _catalogCallCount = 0;
   _notReadyModels = new Set();
   _hardwareInfoReject = false;
@@ -389,6 +407,62 @@ describe('nativeModelStore.refresh — variant-aware via cached statusRepos', ()
     useNativeModelStore.getState().setStatusRepos({ 'hy-mt2-1.8b': 'cached' });
     await useNativeModelStore.getState().refresh(['hy-mt2-1.8b'], { 'hy-mt2-1.8b': 'explicit' });
     expect((globalThis as any).__lastStatusRepos).toEqual({ 'hy-mt2-1.8b': 'explicit' });
+  });
+});
+
+// A multi-quant card downloads the quant it offers (a speech card the smallest graded no worse than its 16-bit one, a
+// recognition card the one Handy measured), not the engine's machine-aware pick. The download's end moves the readiness
+// key, so Local Native's watch (nativeModels.watch) checks readiness again at once; that check asked about the
+// engine's pick, which is not on disk, and turned the card back to Download until the app was restarted.
+describe('a download of the quant a card offers stays ready through the readiness check after it', () => {
+  const read = (src: string, tgt: string, stage: 'asr' | 'tts', modelId: string) => (): NativeReadinessInput => ({
+    selection: { sourceLanguage: src, targetLanguage: tgt },
+    selections: { [directionKey(src, tgt)]: { ...emptyDirection(), [stage]: { modelId } } },
+    mode: 'speaker', textOnly: false,
+  });
+
+  it('a speech card (Pocket TTS English: q8_0 offered, bf16 the engine pick on a GPU with room)', async () => {
+    const dir = 'audio-cpp/audio.cpp-gguf/PocketTTS-GGUF/english';
+    const q8 = `${dir}/pocket-tts-english-q8_0.gguf`;
+    _ttsExtraModels = [{
+      id: 'pocket-tts-en', name: 'Pocket TTS (English)', kind: 'tts', languages: ['en'], recommended: false, order: 5,
+      repo: q8, tiers: [{ tier: 'gpu-vulkan', backend: 'native_tts', available: true }], sizeBytes: 134051128,
+      variantIds: ['q8_0', 'bf16'],
+      variants: [
+        { id: 'bf16', sizeBytes: 219096064, needBytes: 251960473, repo: `${dir}/pocket-tts-english-bf16.gguf`, supported: true, recommended: true, downloaded: false },
+        { id: 'q8_0', sizeBytes: 127856704, needBytes: 147035209, repo: q8, supported: true, recommended: false, downloaded: false },
+      ],
+    }];
+    _finishDownloads = true;
+    const store = useNativeModelStore.getState();
+    await store.ensureCatalog();
+    await store.download('pocket-tts-en', q8);
+    expect(useNativeModelStore.getState().statuses['pocket-tts-en']).toBe('ready');
+    await store.ensureSelectionReady(read('ja', 'en', 'tts', 'pocket-tts-en'));
+    expect(useNativeModelStore.getState().statuses['pocket-tts-en']).toBe('ready');
+  });
+
+  it("a recognition card (the quant Handy measured offered, another the engine's pick)", async () => {
+    const repo = 'handy-computer/cohere-transcribe-03-2026-gguf';
+    const measured = catalogModelFor({ repo })!.quant.toLowerCase();
+    const other = measured === 'q4_k_m' ? 'q6_k' : 'q4_k_m';
+    const file = (q: string) => `${repo}/cohere-${q}.gguf`;
+    _asrExtraModels = [{
+      id: 'cohere-transcribe-03-2026', name: 'Cohere Transcribe', kind: 'asr', languages: ['ja', 'en'], recommended: true,
+      order: 0, repo, tiers: [{ tier: 'gpu-vulkan', backend: 'native_asr', available: true }], sizeBytes: 1e9,
+      variantIds: [other, measured],
+      variants: [
+        { id: other, sizeBytes: 2e9, repo: file(other), supported: true, recommended: true, downloaded: false },
+        { id: measured, sizeBytes: 1e9, repo: file(measured), supported: true, recommended: false, downloaded: false },
+      ],
+    }];
+    _finishDownloads = true;
+    const store = useNativeModelStore.getState();
+    await store.ensureCatalog();
+    await store.download('cohere-transcribe-03-2026', file(measured));
+    expect(useNativeModelStore.getState().statuses['cohere-transcribe-03-2026']).toBe('ready');
+    await store.ensureSelectionReady(read('ja', 'en', 'asr', 'cohere-transcribe-03-2026'));
+    expect(useNativeModelStore.getState().statuses['cohere-transcribe-03-2026']).toBe('ready');
   });
 });
 

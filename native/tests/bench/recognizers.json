@@ -1,0 +1,212 @@
+{
+ "ar": {
+  "model": "cohere-transcribe-arabic-07-2026",
+  "repo": "handy-computer/cohere-transcribe-arabic-07-2026-gguf",
+  "file": "cohere-transcribe-arabic-07-2026-Q8_0.gguf"
+ },
+ "bg": {
+  "model": "canary-1b-v2",
+  "repo": "handy-computer/canary-1b-v2-gguf",
+  "file": "canary-1b-v2-Q8_0.gguf"
+ },
+ "cs": {
+  "model": "canary-1b-v2",
+  "repo": "handy-computer/canary-1b-v2-gguf",
+  "file": "canary-1b-v2-Q8_0.gguf"
+ },
+ "da": {
+  "model": "canary-1b-v2",
+  "repo": "handy-computer/canary-1b-v2-gguf",
+  "file": "canary-1b-v2-Q8_0.gguf"
+ },
+ "de": {
+  "model": "Qwen3-ASR-1.7B",
+  "repo": "handy-computer/Qwen3-ASR-1.7B-gguf",
+  "file": "Qwen3-ASR-1.7B-Q8_0.gguf"
+ },
+ "el": {
+  "model": "cohere-transcribe-03-2026",
+  "repo": "handy-computer/cohere-transcribe-03-2026-gguf",
+  "file": "cohere-transcribe-03-2026-Q8_0.gguf"
+ },
+ "en": {
+  "model": "Qwen3-ASR-1.7B",
+  "repo": "handy-computer/Qwen3-ASR-1.7B-gguf",
+  "file": "Qwen3-ASR-1.7B-Q8_0.gguf"
+ },
+ "es": {
+  "model": "parakeet-ultra",
+  "repo": "handy-computer/parakeet-ultra-gguf",
+  "file": "parakeet-ultra-Q8_0.gguf"
+ },
+ "et": {
+  "model": "canary-1b-v2",
+  "repo": "handy-computer/canary-1b-v2-gguf",
+  "file": "canary-1b-v2-Q8_0.gguf"
+ },
+ "fa": {
+  "model": "Qwen3-ASR-1.7B",
+  "repo": "handy-computer/Qwen3-ASR-1.7B-gguf",
+  "file": "Qwen3-ASR-1.7B-Q8_0.gguf"
+ },
+ "fi": {
+  "model": "whisper-large-v3-turbo",
+  "repo": "handy-computer/whisper-large-v3-turbo-gguf",
+  "file": "whisper-large-v3-turbo-Q8_0.gguf"
+ },
+ "fr": {
+  "model": "Qwen3-ASR-1.7B",
+  "repo": "handy-computer/Qwen3-ASR-1.7B-gguf",
+  "file": "Qwen3-ASR-1.7B-Q8_0.gguf"
+ },
+ "he": {
+  "model": "whisper-large-v3",
+  "repo": "handy-computer/whisper-large-v3-gguf",
+  "file": "whisper-large-v3-Q8_0.gguf"
+ },
+ "hi": {
+  "model": "Qwen3-ASR-1.7B",
+  "repo": "handy-computer/Qwen3-ASR-1.7B-gguf",
+  "file": "Qwen3-ASR-1.7B-Q8_0.gguf"
+ },
+ "hr": {
+  "model": "canary-1b-v2",
+  "repo": "handy-computer/canary-1b-v2-gguf",
+  "file": "canary-1b-v2-Q8_0.gguf"
+ },
+ "hu": {
+  "model": "canary-1b-v2",
+  "repo": "handy-computer/canary-1b-v2-gguf",
+  "file": "canary-1b-v2-Q8_0.gguf"
+ },
+ "id": {
+  "model": "Qwen3-ASR-1.7B",
+  "repo": "handy-computer/Qwen3-ASR-1.7B-gguf",
+  "file": "Qwen3-ASR-1.7B-Q8_0.gguf"
+ },
+ "it": {
+  "model": "parakeet-ultra",
+  "repo": "handy-computer/parakeet-ultra-gguf",
+  "file": "parakeet-ultra-Q8_0.gguf"
+ },
+ "ja": {
+  "model": "Fun-ASR-MLT-Nano-2512",
+  "repo": "handy-computer/Fun-ASR-MLT-Nano-2512-gguf",
+  "file": "Fun-ASR-MLT-Nano-2512-Q8_0.gguf"
+ },
+ "km": {
+  "model": "whisper-large-v3-turbo",
+  "repo": "handy-computer/whisper-large-v3-turbo-gguf",
+  "file": "whisper-large-v3-turbo-Q8_0.gguf"
+ },
+ "ko": {
+  "model": "Qwen3-ASR-1.7B",
+  "repo": "handy-computer/Qwen3-ASR-1.7B-gguf",
+  "file": "Qwen3-ASR-1.7B-Q8_0.gguf"
+ },
+ "lo": {
+  "model": "whisper-large-v3",
+  "repo": "handy-computer/whisper-large-v3-gguf",
+  "file": "whisper-large-v3-Q8_0.gguf"
+ },
+ "lt": {
+  "model": "canary-1b-v2",
+  "repo": "handy-computer/canary-1b-v2-gguf",
+  "file": "canary-1b-v2-Q8_0.gguf"
+ },
+ "lv": {
+  "model": "canary-1b-v2",
+  "repo": "handy-computer/canary-1b-v2-gguf",
+  "file": "canary-1b-v2-Q8_0.gguf"
+ },
+ "ms": {
+  "model": "whisper-large-v3-turbo",
+  "repo": "handy-computer/whisper-large-v3-turbo-gguf",
+  "file": "whisper-large-v3-turbo-Q8_0.gguf"
+ },
+ "my": {
+  "model": "whisper-medium",
+  "repo": "handy-computer/whisper-medium-gguf",
+  "file": "whisper-medium-Q8_0.gguf"
+ },
+ "nl": {
+  "model": "whisper-large-v3-turbo",
+  "repo": "handy-computer/whisper-large-v3-turbo-gguf",
+  "file": "whisper-large-v3-turbo-Q8_0.gguf"
+ },
+ "no": {
+  "model": "whisper-large-v3-turbo",
+  "repo": "handy-computer/whisper-large-v3-turbo-gguf",
+  "file": "whisper-large-v3-turbo-Q8_0.gguf"
+ },
+ "pl": {
+  "model": "whisper-large-v3-turbo",
+  "repo": "handy-computer/whisper-large-v3-turbo-gguf",
+  "file": "whisper-large-v3-turbo-Q8_0.gguf"
+ },
+ "pt": {
+  "model": "parakeet-ultra",
+  "repo": "handy-computer/parakeet-ultra-gguf",
+  "file": "parakeet-ultra-Q8_0.gguf"
+ },
+ "ro": {
+  "model": "canary-1b-v2",
+  "repo": "handy-computer/canary-1b-v2-gguf",
+  "file": "canary-1b-v2-Q8_0.gguf"
+ },
+ "ru": {
+  "model": "gigaam-v3-e2e-rnnt",
+  "repo": "handy-computer/gigaam-v3-e2e-rnnt-gguf",
+  "file": "gigaam-v3-e2e-rnnt-Q8_0.gguf"
+ },
+ "sk": {
+  "model": "canary-1b-v2",
+  "repo": "handy-computer/canary-1b-v2-gguf",
+  "file": "canary-1b-v2-Q8_0.gguf"
+ },
+ "sl": {
+  "model": "canary-1b-v2",
+  "repo": "handy-computer/canary-1b-v2-gguf",
+  "file": "canary-1b-v2-Q8_0.gguf"
+ },
+ "sv": {
+  "model": "whisper-large-v3-turbo",
+  "repo": "handy-computer/whisper-large-v3-turbo-gguf",
+  "file": "whisper-large-v3-turbo-Q8_0.gguf"
+ },
+ "sw": {
+  "model": "whisper-large-v3-turbo",
+  "repo": "handy-computer/whisper-large-v3-turbo-gguf",
+  "file": "whisper-large-v3-turbo-Q8_0.gguf"
+ },
+ "th": {
+  "model": "Qwen3-ASR-1.7B",
+  "repo": "handy-computer/Qwen3-ASR-1.7B-gguf",
+  "file": "Qwen3-ASR-1.7B-Q8_0.gguf"
+ },
+ "tl": {
+  "model": "whisper-large-v3-turbo",
+  "repo": "handy-computer/whisper-large-v3-turbo-gguf",
+  "file": "whisper-large-v3-turbo-Q8_0.gguf"
+ },
+ "tr": {
+  "model": "whisper-large-v3-turbo",
+  "repo": "handy-computer/whisper-large-v3-turbo-gguf",
+  "file": "whisper-large-v3-turbo-Q8_0.gguf"
+ },
+ "uk": {
+  "model": "parakeet-ultra",
+  "repo": "handy-computer/parakeet-ultra-gguf",
+  "file": "parakeet-ultra-Q8_0.gguf"
+ },
+ "vi": {
+  "model": "Qwen3-ASR-1.7B",
+  "repo": "handy-computer/Qwen3-ASR-1.7B-gguf",
+  "file": "Qwen3-ASR-1.7B-Q8_0.gguf"
+ },
+ "zh": {
+  "model": "Qwen3-ASR-1.7B",
+  "repo": "handy-computer/Qwen3-ASR-1.7B-gguf",
+  "file": "Qwen3-ASR-1.7B-Q8_0.gguf"
+ }
+}

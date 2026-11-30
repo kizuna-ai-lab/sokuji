@@ -67,6 +67,14 @@ describe('model status', () => {
     expect(modelStatus('pocket-tts-en')).toBe('ready');
   });
 
+  it("MioTTS is downloaded only with its MioCodec, from the repo's sibling folder (batch-2 Review Focus 4)", () => {
+    const commit = '260c7cdefe0c7508190235869deae079782dd5e4';
+    cacheFile('audio-cpp/audio.cpp-gguf', 'MioTTS-1.7B-GGUF/miotts-1.7b-q8_0.gguf', 1, { commit });
+    expect(modelStatus('miotts-1.7b')).toBe('absent');
+    cacheFile('audio-cpp/audio.cpp-gguf', 'MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf', 1, { commit });
+    expect(modelStatus('miotts-1.7b')).toBe('ready');
+  });
+
   it('a named TTS variant must itself be cached', () => {
     cacheArtifact(ttsArtifact('moss-tts-nano', 'bf16'));
     expect(modelStatus('moss-tts-nano', ttsArtifact('moss-tts-nano', 'q8_0'))).toBe('absent');
@@ -79,6 +87,21 @@ describe('model status', () => {
     expect(modelStatus('pocket-tts-en', q8)).toBe('absent');
     cacheArtifact(POCKET_EN_ALBA);
     expect(modelStatus('pocket-tts-en', q8)).toBe('ready');
+  });
+
+  it("a rung is downloaded with its own files: lfm3's F16 rung needs the F16 mmproj, not the default rung's Q8_0 one", () => {
+    const card = ttsModel('lfm3-audio-2b')!;
+    const f16 = card.deployments.find((d) => d.computeType === 'f16')!;
+    const rev = f16.revision!;
+    const repo = 'LiquidAI/LFM3-Audio-2B-GGUF';
+    cacheFile(repo, 'LFM3-Audio-2B-F16.gguf', 1, { commit: rev });
+    expect(modelStatus('lfm3-audio-2b')).toBe('absent');              // a backbone without its mmproj is no rung yet
+    expect(modelStatus('lfm3-audio-2b', f16.artifact)).toBe('absent');
+    cacheFile(repo, 'mmproj-LFM3-Audio-2B-F16.gguf', 1, { commit: rev });
+    expect(modelStatus('lfm3-audio-2b')).toBe('ready');               // the whole F16 rung, no Q8_0 file anywhere
+    expect(modelStatus('lfm3-audio-2b', f16.artifact)).toBe('ready');
+    const q8 = card.deployments.find((d) => d.computeType === 'q8_0')!;
+    expect(modelStatus('lfm3-audio-2b', q8.artifact)).toBe('absent');  // another rung stays absent
   });
 
   it('the TTS staging tree does not change a status', () => {

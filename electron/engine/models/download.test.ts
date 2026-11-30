@@ -14,6 +14,7 @@ import { freshHfHome } from '../test/hfFixture';
 import { cachedFilePath, repoDir, repoLockQueue, withRepoLock, writeSnapshotLink } from './hfCache';
 import { downloadFile, downloadModel, downloadSeams, restoreDownloadSeams } from './download';
 import { modelSize, resetSizeCacheForTests } from './specs';
+import { resolveUrl } from './hub';
 
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const REPO = 'acme/big-gguf';
@@ -33,6 +34,13 @@ afterEach(async () => {
   resetSizeCacheForTests();
   await hub.close();
   cleanup();
+});
+
+describe('resolveUrl', () => {
+  it('encodes a repo path with spaces and parentheses (GLM-TTS lives in "Text to audio (TTS)/")', () => {
+    expect(resolveUrl('mirek190/audio.cpp', 'Text to audio (TTS)/GLM-TTS_Q8.gguf', { revision: '94bbade143c5f62c0c842ef5b2119f7880fa9ee4' }))
+      .toMatch(/\/mirek190\/audio\.cpp\/resolve\/94bbade143c5f62c0c842ef5b2119f7880fa9ee4\/Text%20to%20audio%20\(TTS\)\/GLM-TTS_Q8\.gguf$/);
+  });
 });
 
 describe('downloadFile', () => {
@@ -199,6 +207,15 @@ describe('downloadFile', () => {
     expect(await downloadFile(REPO, FILE, { endpoint: hub.url })).toBe(p);
     expect(hub.requests.slice(before).map((r) => r.method)).toEqual(['HEAD']);
     expect(await downloadFile(REPO, FILE, { endpoint: 'http://127.0.0.1:9' })).toBe(p);
+  });
+
+  it('fetches a pinned revision, files it under that commit and points the local main at it', async () => {
+    const rev = 'fcfae9027c00a6f3f872c48a841cfeb77e2b5a1c';
+    hub.addFile('LiquidAI/LFM3', 'mmproj.gguf', 'pinned bytes');
+    const p = await downloadFile('LiquidAI/LFM3', 'mmproj.gguf', { endpoint: hub.url, revision: rev });
+    expect(hub.requests.some((r) => r.path === `/LiquidAI/LFM3/resolve/${rev}/mmproj.gguf`)).toBe(true);
+    expect(p.split(path.sep).join('/')).toContain(`/snapshots/${rev}/mmproj.gguf`);
+    expect(cachedFilePath('LiquidAI/LFM3', 'mmproj.gguf')).not.toBeNull();
   });
 
   it('a missing file is an error, never a cached fallback', async () => {

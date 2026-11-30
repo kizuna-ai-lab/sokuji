@@ -5,8 +5,8 @@ usage: make_app_archive.py <stage_dir> <sku> <version> <out_dir> [--build-dir D]
        make_app_archive.py --manifest <archive_dir> <version>
 
 First form: <stage_dir> is the flat `cmake --install` tree of both install components
-(`sokuji`: libsokuji_native, the ggml libraries and backend modules, contract.json; and
-`sokuji_node`: sokuji_native_node.node). Writes into <out_dir>
+(`sokuji`: libsokuji_native, the ggml libraries and backend modules, contract.json, and the one
+directory espeak-ng-data/ with kokoro_tts's eSpeak-ng data; and `sokuji_node`: sokuji_native_node.node). Writes into <out_dir>
 
     sokuji-native-<sku>-v<version>.tar.zst          one top-level directory of the same name,
                                                     holding the stage and NOTICES.txt
@@ -17,7 +17,7 @@ reproducible: entries sorted by name, mtime 0, uid/gid 0, no user names, modes b
 zstd level 19 on one thread. The same stage gives the same bytes on any machine.
 
 The script refuses (exit 1, nothing written) a stage that is missing the addon, contract.json or
-the native library, that is not flat, whose contract.json names another version than <version>,
+the native library, that is not flat (but for espeak-ng-data/, regular files and directories only), whose contract.json names another version than <version>,
 or whose NOTICES.in lists a license file that does not exist.
 
 Second form (the release job): writes <archive_dir>/manifest.json,
@@ -45,6 +45,8 @@ SRC_DIR = HERE.parent                      # native/
 NODE_ADDON = "sokuji_native_node.node"
 CONTRACT = "contract.json"
 NOTICES = "NOTICES.txt"
+# kokoro_tts's eSpeak-ng data: the one directory the stage may hold, beside the library sk_tts_load looks in.
+ESPEAK_DATA = "espeak-ng-data"
 NATIVE_LIBS = ("libsokuji_native.so", "libsokuji_native.dylib", "sokuji_native.dll")
 SKU_RE = r"[a-z0-9]+(?:-[a-z0-9]+)+"       # linux-x64, mac-arm64
 VERSION_RE = r"\d+\.\d+\.\d+(?:\.\d+)?"
@@ -67,17 +69,34 @@ def sha256_of(path: pathlib.Path) -> str:
 
 # --------------------------------------------------------------------------- the archive
 
-def check_stage(stage: pathlib.Path, version: str) -> list[pathlib.Path]:
-    """The files to pack, sorted by name; raises Failure if the stage is not a valid one."""
+def espeak_files(data: pathlib.Path) -> list[tuple[str, pathlib.Path]]:
+    """(name under the stage, path) for every file in the eSpeak data directory, sorted; only regular files and
+    directories are allowed in it."""
+    out = []
+    for p in sorted(data.rglob("*"), key=lambda p: p.relative_to(data).as_posix()):
+        rel = p.relative_to(data.parent).as_posix()
+        if p.is_symlink() or not (p.is_file() or p.is_dir()):
+            raise Failure(f"{ESPEAK_DATA} must hold regular files and directories only: {rel} is not one")
+        if p.is_file():
+            out.append((rel, p))
+    return out
+
+
+def check_stage(stage: pathlib.Path, version: str) -> list[tuple[str, pathlib.Path]]:
+    """(name under the stage, path) of every file to pack, sorted by name; raises Failure if the stage is not a valid
+    one. The stage is flat, but for the eSpeak-ng data directory."""
     if not stage.is_dir():
         raise Failure(f"stage directory not found: {stage}")
     files = []
     for p in sorted(stage.iterdir(), key=lambda p: p.name):
+        if p.name == ESPEAK_DATA and p.is_dir() and not p.is_symlink():
+            files.extend(espeak_files(p))
+            continue
         if p.is_symlink() or not p.is_file():
             kind = "a directory" if p.is_dir() else "not a regular file"
             raise Failure(f"the stage must be flat, regular files only: {p.name} is {kind}")
-        files.append(p)
-    names = {p.name for p in files}
+        files.append((p.name, p))
+    names = {name for name, _ in files}
     if NODE_ADDON not in names:
         raise Failure(f"{NODE_ADDON} is missing from the stage {stage} (install the sokuji_node component)")
     if CONTRACT not in names:
@@ -153,7 +172,7 @@ def write_archive(files, notices: bytes, top: str, dest: pathlib.Path) -> None:
         import zstandard          # only this step needs it; the manifest form runs without
     except ImportError:
         raise Failure("the zstandard module is required (pip install zstandard)") from None
-    members = [(f"{top}/{p.name}", p, p.stat().st_size, mode_of(p.name)) for p in files]
+    members = [(f"{top}/{name}", p, p.stat().st_size, mode_of(p.name)) for name, p in files]
     members.append((f"{top}/{NOTICES}", None, len(notices), 0o644))
     members.sort(key=lambda m: m[0])
     cctx = zstandard.ZstdCompressor(level=ZSTD_LEVEL, write_checksum=True)   # one thread: same bytes anywhere

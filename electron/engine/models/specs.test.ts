@@ -6,11 +6,11 @@
 import '../test/env';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import golden from '../test/golden/specs.json';
-import { GGUF_SOURCES, splitArtifact, ttsModel } from '../catalog';
+import { GGUF_SOURCES, splitArtifact, ttsGgufRow, ttsModel } from '../catalog';
 import { resetProbeForTests } from '../accel/probe';
 import { restoreSeams, seams } from '../accel/seams';
 import { FakeHub } from '../test/fakeHub';
-import { downloadSpecs, ignored, modelSize, modelSizeAsync, resetSizeCacheForTests, sizeSeams } from './specs';
+import { downloadSpecs, ignored, modelSize, modelSizeAsync, resetSizeCacheForTests, sizeSeams, ttsFileSpecs } from './specs';
 
 const gguf = (mid: string, quant: string) => GGUF_SOURCES[`${mid}|${quant}`].join('/');
 const fileSpec = (mid: string, quant: string) => [splitArtifact(gguf(mid, quant))];
@@ -118,6 +118,17 @@ describe('download specs', () => {
     ]);
   });
 
+  it("a card's companion named from the repo root is fetched from there, at the rung's revision", () => {
+    const card = ttsGgufRow('mio-like', 'Mio', ['en'], 'miotts', 'MioTTS-1.7B-GGUF', { q8_0: ['miotts-1.7b-q8_0.gguf', 100] }, {
+      defaultQuant: 'q8_0', order: 1, clones: true, streaming: false, sampleRate: 44100, revision: 'abc123',
+      extraFiles: [['/MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf', 299068928]],
+    });
+    expect(ttsFileSpecs(card, card.deployments[0].artifact)).toEqual([
+      ['audio-cpp/audio.cpp-gguf', 'MioTTS-1.7B-GGUF/miotts-1.7b-q8_0.gguf', 'abc123'],
+      ['audio-cpp/audio.cpp-gguf', 'MioCodec-25Hz-44.1kHz-v2-GGUF/miocodec-25hz-44khz-v2-q8_0.gguf', 'abc123'],
+    ]);
+  });
+
   it('pocket-tts-de has no preset', () => {
     expect(downloadSpecs('pocket-tts-de').files).toEqual([['audio-cpp/audio.cpp-gguf', 'PocketTTS-GGUF/german/pocket-tts-german-q8_0.gguf']]);
   });
@@ -200,5 +211,27 @@ describe('model sizes', () => {
 
   it.skipIf(!process.env.SOKUJI_RUN_ASR_MODEL)('the real sense-voice size', async () => {
     expect(await modelSizeAsync('sense-voice')).toBeGreaterThan(100_000_000);
+  });
+});
+
+describe('a pinned speech card with per-quant files', () => {
+  const REV = 'fcfae9027c00a6f3f872c48a841cfeb77e2b5a1c';
+  const card = ttsGgufRow('lfm3-like', 'LFM3-like', ['en'], 'lfm3_audio', '', {
+    q8_0: ['LFM3-Audio-2B-Q8_0.gguf', 1_846_236_704, [['mmproj-LFM3-Audio-2B-Q8_0.gguf', 337_862_080]]],
+    q4_k_m: ['LFM3-Audio-2B-Q4_K_M.gguf', 1_099_626_016, [['mmproj-LFM3-Audio-2B-Q8_0.gguf', 337_862_080]]],
+  }, { defaultQuant: 'q8_0', order: 50, repo: 'LiquidAI/LFM3-Audio-2B-GGUF', revision: REV, pickDefaultQuant: true });
+
+  it("downloads the chosen rung, its own extra files, at the pinned revision", () => {
+    expect(ttsFileSpecs(card, 'LiquidAI/LFM3-Audio-2B-GGUF/LFM3-Audio-2B-Q4_K_M.gguf')).toEqual([
+      ['LiquidAI/LFM3-Audio-2B-GGUF', 'LFM3-Audio-2B-Q4_K_M.gguf', REV],
+      ['LiquidAI/LFM3-Audio-2B-GGUF', 'mmproj-LFM3-Audio-2B-Q8_0.gguf', REV],
+    ]);
+  });
+
+  it('an existing card stays at main with its card-wide presets', () => {
+    const pocket = ttsModel('pocket-tts-en')!;
+    const files = ttsFileSpecs(pocket, pocket.deployments[0].artifact);
+    expect(files.every((f) => f[2] === undefined)).toBe(true);
+    expect(files.map((f) => f[1].split('/').pop())).toContain('alba.safetensors');
   });
 });

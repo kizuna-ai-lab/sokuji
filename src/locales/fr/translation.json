@@ -1035,6 +1035,8 @@
       "showDirection": "Afficher {{from}} → {{to}}"
     },
     "streaming": "Streaming",
+    "clonesVoices": "Clone des voix",
+    "cloneOnly": "Seulement les modèles capables de cloner une voix",
     "faster": "Plus rapide",
     "gradeNone": "La précision en {{language}} n’a pas été mesurée",
     "speedNone": "La vitesse n’a pas été mesurée",
@@ -1045,14 +1047,17 @@
       "band": "{{from}}–{{to}}%",
       "above": "{{from}} % ou plus",
       "subGrades": "A, B et C sont chacun divisés en trois : {{plus}} correspond à {{a}}–{{b}} %, {{plain}} à {{b}}–{{c}} %, {{minus}} à {{c}}–{{d}} %.",
-      "method": "Le taux d’erreur est la part de la parole que le modèle comprend mal sur les enregistrements de test FLEURS, mesurée sur sa version Q8_0. Votre propre voix, votre micro et le bruit modifieront le résultat."
+      "method": "Le taux d’erreur est la part de la parole que le modèle comprend mal sur les enregistrements de test FLEURS, mesurée sur sa version Q8_0. Votre propre voix, votre micro et le bruit modifieront le résultat.",
+      "methodSpeech": "Le taux d’erreur est la part des mots mal prononcés : le modèle lit des phrases de test FLEURS et un modèle de reconnaissance les retranscrit. Mesuré sur la version que télécharge cette carte."
     },
     "speedHelp": {
       "title": "Vitesse : {{level}} sur {{max}}",
       "measured": "Mesuré : {{seconds}} s pour traiter l’enregistrement de 30 secondes",
       "within": "en moins de {{seconds}} s",
       "over": "plus de {{seconds}} s",
-      "method": "Le temps que met le modèle pour traiter un enregistrement de 30 secondes sur l’ordinateur de test du catalogue (un portable AMD Ryzen 4750U, avec son GPU). Votre ordinateur peut être plus rapide ou plus lent."
+      "method": "Le temps que met le modèle pour traiter un enregistrement de 30 secondes sur l’ordinateur de test du catalogue (un portable AMD Ryzen 4750U, avec son GPU). Votre ordinateur peut être plus rapide ou plus lent.",
+      "measuredSpeech": "Mesuré : {{seconds}} s pour dire 30 secondes",
+      "methodSpeech": "Le temps que met le modèle à dire 30 secondes sur notre ordinateur de test ({{machine}}, avec son GPU). Votre ordinateur peut être plus rapide ou plus lent."
     },
     "importError": {
       "import_missing": "Ces fichiers sont manquants : {{names}}. Téléchargez-les, puis importez à nouveau.",

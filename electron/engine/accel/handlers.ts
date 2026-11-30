@@ -186,9 +186,10 @@ export const modelsCatalog: Handler = async (_state, msg) => {
       entry.clones = tts.clones;
       entry.streaming = tts.streaming;
       entry.voice = voiceCapability(tts);
-      const lic = licenseDict(tts);
-      if (lic) entry.license = lic;
     }
+    // Any kind of card can carry licence terms (OmniVoice, a CC-BY-NC ASR card); the renderer's download gate reads them.
+    const lic = licenseDict(mdl);
+    if (lic) entry.license = lic;
     const seenCts: string[] = [];
     const sizesByCt = new Map<string, number>();
     const artifactByCt = new Map<string, string>();

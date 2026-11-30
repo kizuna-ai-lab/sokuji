@@ -1035,6 +1035,8 @@
       "showDirection": "Visa {{from}} → {{to}}"
     },
     "streaming": "Strömmande",
+    "clonesVoices": "Klonar röster",
+    "cloneOnly": "Endast modeller som kan klona en röst",
     "faster": "Snabbare",
     "gradeNone": "Noggrannheten för {{language}} mättes inte",
     "speedNone": "Hastigheten mättes inte",
@@ -1045,14 +1047,17 @@
       "band": "{{from}}–{{to}}%",
       "above": "{{from}} % eller mer",
       "subGrades": "A, B och C delas var och en i tre: {{plus}} är {{a}}–{{b}} %, {{plain}} {{b}}–{{c}} %, {{minus}} {{c}}–{{d}} %.",
-      "method": "Felfrekvensen är andelen tal som modellen uppfattar fel på FLEURS testinspelningar, uppmätt på dess Q8_0-version. Din egen röst, mikrofon och bakgrundsljud påverkar resultatet."
+      "method": "Felfrekvensen är andelen tal som modellen uppfattar fel på FLEURS testinspelningar, uppmätt på dess Q8_0-version. Din egen röst, mikrofon och bakgrundsljud påverkar resultatet.",
+      "methodSpeech": "Felfrekvensen är andelen ord som blir fel: modellen läser upp testmeningar från FLEURS och en igenkänningsmodell skriver ut dem igen. Uppmätt på den version som det här kortet laddar ned."
     },
     "speedHelp": {
       "title": "Hastighet: {{level}} av {{max}}",
       "measured": "Uppmätt: {{seconds}} s för att bearbeta inspelningen på 30 sekunder",
       "within": "inom {{seconds}} s",
       "over": "över {{seconds}} s",
-      "method": "Tiden det tar för modellen att bearbeta en inspelning på 30 sekunder på katalogens testdator (en AMD Ryzen 4750U-bärbar, med dess GPU). Din dator kan vara snabbare eller långsammare."
+      "method": "Tiden det tar för modellen att bearbeta en inspelning på 30 sekunder på katalogens testdator (en AMD Ryzen 4750U-bärbar, med dess GPU). Din dator kan vara snabbare eller långsammare.",
+      "measuredSpeech": "Uppmätt: {{seconds}} s för att tala 30 sekunder",
+      "methodSpeech": "Den tid modellen behöver för att tala 30 sekunder på vår testdator ({{machine}}, med dess GPU). Din dator kan vara snabbare eller långsammare."
     },
     "importError": {
       "import_missing": "Dessa filer saknas: {{names}}. Ladda ner dem och importera igen.",

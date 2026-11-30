@@ -6,6 +6,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { GRADE_BANDS, SPEED_LIMITS, SPEED_METER_STEPS, subGradeEdges } from '../../../lib/local-inference/native/asrBenchmarks';
+import { ttsSpeedMachine } from '../../../lib/local-inference/native/ttsBenchmarks';
 import './AsrFactsHelp.scss';
 
 /** One decimal at most, in the interface's language ("5.8", "5,8"). */
@@ -27,7 +28,8 @@ export const SpeedMeter: React.FC<{ level: number; className?: string }> = ({ le
   </span>
 );
 
-export const GradeHelp: React.FC<{ language: string; grade: string | undefined; error: number | undefined }> = ({ language, grade, error }) => {
+/** `speech`: a speech card's grade — the words that come out wrong, from our own measurements (ttsBenchmarks.ts). */
+export const GradeHelp: React.FC<{ language: string; grade: string | undefined; error: number | undefined; speech?: boolean }> = ({ language, grade, error, speech }) => {
   const { t } = useTranslation();
   const num = useNumber();
   const letter = grade?.[0];
@@ -62,13 +64,16 @@ export const GradeHelp: React.FC<{ language: string; grade: string | undefined; 
         </div>
       )}
       <div className="asr-help__note">
-        {t('models.gradeHelp.method', 'The error rate is the share of speech the model gets wrong on the FLEURS test recordings, measured on its Q8_0 version. Your own voice, microphone and noise will change the result.')}
+        {speech
+          ? t('models.gradeHelp.methodSpeech', 'The error rate is the share of words that come out wrong: the model speaks FLEURS test sentences and a recognition model transcribes them back. Measured on the version this card downloads.')
+          : t('models.gradeHelp.method', 'The error rate is the share of speech the model gets wrong on the FLEURS test recordings, measured on its Q8_0 version. Your own voice, microphone and noise will change the result.')}
       </div>
     </div>
   );
 };
 
-export const SpeedHelp: React.FC<{ level: number | undefined; waitSeconds: number | undefined }> = ({ level, waitSeconds }) => {
+/** `speech`: a speech card's speed — the time to speak 30 seconds, on our own test computer (ttsBenchmarks.ts). */
+export const SpeedHelp: React.FC<{ level: number | undefined; waitSeconds: number | undefined; speech?: boolean }> = ({ level, waitSeconds, speech }) => {
   const { t } = useTranslation();
   const num = useNumber();
   // Fastest first: five steps lit within the first limit, … one within the last, none over it.
@@ -82,7 +87,9 @@ export const SpeedHelp: React.FC<{ level: number | undefined; waitSeconds: numbe
         ? t('models.speedNone', 'Speed was not measured')
         : t('models.speedHelp.title', 'Speed: {{level}} of {{max}}', { level, max: SPEED_METER_STEPS })}</strong>
       {waitSeconds !== undefined && (
-        <div>{t('models.speedHelp.measured', 'Measured: {{seconds}} s to process the 30-second recording', { seconds: num(waitSeconds) })}</div>
+        <div>{speech
+          ? t('models.speedHelp.measuredSpeech', 'Measured: {{seconds}} s to speak 30 seconds', { seconds: num(waitSeconds) })
+          : t('models.speedHelp.measured', 'Measured: {{seconds}} s to process the 30-second recording', { seconds: num(waitSeconds) })}</div>
       )}
       <table className="asr-scale">
         <tbody>
@@ -95,7 +102,9 @@ export const SpeedHelp: React.FC<{ level: number | undefined; waitSeconds: numbe
         </tbody>
       </table>
       <div className="asr-help__note">
-        {t('models.speedHelp.method', 'The time the model takes to process a 30-second recording on the catalog’s test computer (an AMD Ryzen 4750U laptop, using its GPU). Your computer may be faster or slower.')}
+        {speech
+          ? t('models.speedHelp.methodSpeech', 'The time the model takes to speak 30 seconds on our test computer ({{machine}}, using its GPU). Your computer may be faster or slower.', { machine: ttsSpeedMachine })
+          : t('models.speedHelp.method', 'The time the model takes to process a 30-second recording on the catalog’s test computer (an AMD Ryzen 4750U laptop, using its GPU). Your computer may be faster or slower.')}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 /* One forward pass of one family with the recorder armed. Requires: sk_record_register_device()
  * called BEFORE sk_init, sk_init done, `devs`/`n` from sk_devices(). Writes the .ops file. */
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -9,6 +10,7 @@
 #include <string>
 #include <vector>
 #include "sokuji_native.h"
+#include "sk_tts_request.h"
 #include "gguf.h"
 #include "ggml.h"
 
@@ -65,23 +67,44 @@ static int record_family(const std::string &stage, const std::string &family, co
                          const sk_device *dev, const std::string &out_path, int32_t flash_attn,
                          const std::string &supertonic_dir) {
     const std::string gguf = find_gguf(model);
-    std::vector<std::string> names, dtypes_v; std::set<std::string> dtypes;
-    {
-        gguf_init_params ip = { /*no_alloc*/ true, /*ctx*/ nullptr };
-        gguf_context *g = gguf_init_from_file(gguf.c_str(), ip);
-        if (!g) { std::fprintf(stderr, "record_family: cannot read %s\n", gguf.c_str()); return 0; }
+    /* `# dtypes-in-file`: every tensor dtype of every GGUF the rung loads — the model file and the GGUFs beside it
+     * (lfm3's mmproj holds the f16 its backbone lacks; zonos3's codec) — a dtype no multi-row tensor in any of them
+     * holds tagged ":vector": the set accel.weight_dtypes sends, so the sweeps ask what the app asks. A recognizer or
+     * translator is one file. */
+    std::vector<std::string> names, dtypes_v; std::set<std::string> dtypes, matrix;
+    std::vector<std::string> files{gguf};
+    if (stage == "tts") {   // a speech rung's directory holds exactly its files; asr/translate GGUFs share the cache root
+        std::error_code ec;
+        for (const auto &e : std::filesystem::directory_iterator(std::filesystem::path(gguf).parent_path(), ec))
+            if (e.path().extension() == ".gguf" && e.path().string() != gguf) files.push_back(e.path().string());
+        std::sort(files.begin() + 1, files.end());
+    }
+    for (const std::string &file : files) {
+        ggml_context *meta = nullptr;
+        gguf_init_params ip = { /*no_alloc*/ true, /*ctx*/ &meta };
+        gguf_context *g = gguf_init_from_file(file.c_str(), ip);
+        if (!g) { std::fprintf(stderr, "record_family: cannot read %s\n", file.c_str()); return 0; }
         for (int64_t i = 0; i < gguf_get_n_tensors(g); ++i) {
-            names.push_back(gguf_get_tensor_name(g, i));
-            dtypes.insert(ggml_type_name(gguf_get_tensor_type(g, i)));
+            const char *name = gguf_get_tensor_name(g, i);
+            names.push_back(name);    // a companion's weights are rung weights too (lfm3's mmproj is Q8_0 or F16 by rung)
+            const char *ty = ggml_type_name(gguf_get_tensor_type(g, i));
+            dtypes.insert(ty);
+            const ggml_tensor *t = ggml_get_tensor(meta, name);
+            if (t && (t->ne[1] > 1 || t->ne[2] > 1 || t->ne[3] > 1)) matrix.insert(ty);
         }
         gguf_free(g);
+        ggml_free(meta);
     }
-    dtypes_v.assign(dtypes.begin(), dtypes.end());
+    for (const auto &t : dtypes) dtypes_v.push_back(matrix.count(t) ? t : t + ":vector");
     std::vector<const char *> name_ptrs; for (auto &s : names) name_ptrs.push_back(s.c_str());
     std::vector<const char *> dtype_ptrs; for (auto &s : dtypes_v) dtype_ptrs.push_back(s.c_str());
 
+    /* A speech family string may name one checkpoint of an audio.cpp family (m5_tts_voiceclone): the
+     * recording is keyed by audio.cpp's family, the graph the catalog's graphFamily names. */
+    const sk::tts::FamilyInfo *fi = stage == "tts" ? sk::tts::find_family(family) : nullptr;
+    const std::string key = fi ? fi->engine_family : family;
     Clip ref;
-    const bool needs_voice = family == "qwen3_tts" || family == "omnivoice" || family == "index_tts2";
+    const bool needs_voice = family == "qwen3_tts" || family == "omnivoice" || family == "index_tts2" || (fi && fi->voice_required);
     if (needs_voice) {
         ref = reference_clip(dev, supertonic_dir);
         // An empty clip would quietly degrade a clone-only family to a no-voice run: index_tts2
@@ -98,9 +121,17 @@ static int record_family(const std::string &stage, const std::string &family, co
         if (sk_tts_load(model.c_str(), dev, &o, &m) != SK_OK) { std::fprintf(stderr, "tts load: %s\n", sk_last_error()); return 0; }
         if (needs_voice && !ref.pcm.empty()) sk_tts_set_voice(m, ref.pcm.data(), ref.pcm.size(), ref.rate, "The quick brown fox jumps over the lazy dog.");
         if (family == "pocket_tts") sk_tts_set_preset(m, "alba");
-        if (sk_tts_synth(m, "The quick brown fox jumps over the lazy dog.", "en", 1.0f, ignore_audio, nullptr) != SK_OK)
-            std::fprintf(stderr, "tts synth: %s\n", sk_last_error());
+        // A family that speaks one language other than English is recorded in it (sk_tts_request.cpp refuses the rest).
+        const bool danish = family == "plapre", japanese = family == "lfm2_audio_ja";
+        const char *text = danish ? "Den hurtige brune r\xC3\xA6v springer over den dovne hund."
+                         : japanese ? "\xE4\xBB\x8A\xE6\x97\xA5\xE3\x81\xAF\xE3\x81\x84\xE3\x81\x84\xE5\xA4\xA9\xE6\xB0\x97\xE3\x81\xA7\xE3\x81\x99\xE3\x81\xAD\xE3\x80\x82"
+                         : "The quick brown fox jumps over the lazy dog.";
+        const char *lang = danish ? "da" : japanese ? "ja" : "en";
+        // A failed synth records nothing: fail the recording rather than write an empty one (plapre did, refusing "en").
+        const bool spoke = sk_tts_synth(m, text, lang, 1.0f, ignore_audio, nullptr) == SK_OK;
+        if (!spoke) std::fprintf(stderr, "tts synth: %s\n", sk_last_error());
         sk_tts_unload(m);
+        if (!spoke) return 0;
     } else if (stage == "asr") {
         sk_asr_model *m = nullptr;
         if (sk_asr_load(gguf.c_str(), dev, &m) != SK_OK) { std::fprintf(stderr, "asr load: %s\n", sk_last_error()); return 0; }
@@ -119,7 +150,7 @@ static int record_family(const std::string &stage, const std::string &family, co
     const int count = sk_record_node_count();
     /* The exit code is the regeneration procedure's only automated signal, so a file that did
      * not reach the disk has to read as a failure — not as `count` nodes recorded. */
-    if (sk_record_end_to_file(out_path.c_str(), stage.c_str(), family.c_str(),
+    if (sk_record_end_to_file(out_path.c_str(), stage.c_str(), key.c_str(),
                               std::filesystem::path(gguf).filename().string().c_str(),
                               device_kind_name(dev),
                               dtype_ptrs.data(), (int32_t)dtype_ptrs.size()) != SK_OK) {

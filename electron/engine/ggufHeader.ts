@@ -30,6 +30,8 @@ export class GgufError extends Error {
 export interface GgufHeader {
   architecture: string;
   tensorDtypes: Set<string>;
+  /** The dtypes some tensor with more than one row holds (a dim past the first above 1): a matmul's weight is one. */
+  matrixDtypes: Set<string>;
   tensorCount: number;
 }
 
@@ -136,14 +138,18 @@ export async function readHeader(path: string): Promise<GgufHeader> {
         else await r.skipValue(ty);
       }
       const types = new Set<string>();
+      const matrix = new Set<string>();
       for (let i = 0n; i < nTensors; i++) {
         await r.s();                               // name
         const nd = await r.u32();
-        for (let d = 0; d < nd; d++) await r.u64(); // dims
-        types.add(GGML_TYPE_NAMES[await r.u32()] ?? 'unknown');
+        let rows = false;
+        for (let d = 0; d < nd; d++) if ((await r.u64()) > 1n && d > 0) rows = true;   // dims
+        const ty = GGML_TYPE_NAMES[await r.u32()] ?? 'unknown';
+        types.add(ty);
+        if (rows) matrix.add(ty);
         await r.u64();                             // offset
       }
-      return { architecture, tensorDtypes: types, tensorCount: Number(nTensors) };
+      return { architecture, tensorDtypes: types, matrixDtypes: matrix, tensorCount: Number(nTensors) };
     } catch (e) {
       if (e instanceof GgufError) throw e;         // already specific (version, unknown KV type)
       if (e instanceof Malformed) throw new GgufError(`${path}: truncated or malformed GGUF header (${e.message})`);

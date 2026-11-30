@@ -1,5 +1,8 @@
 add_executable(test_common test_common.cpp)
 target_link_libraries(test_common PRIVATE sokuji_native)
+# The speech families this build compiles: every one must ship exactly one op recording.
+string(REPLACE ";" "," SK_TEST_AUDIOCPP_MODELS "${AUDIOCPP_MODELS}")
+target_compile_definitions(test_common PRIVATE SK_TEST_AUDIOCPP_MODELS="${SK_TEST_AUDIOCPP_MODELS}")
 # ggml.h for ggml_blck_size()/GGML_TYPE_* (fix round 1: the op-coverage block-size check).
 target_link_libraries(test_common PRIVATE ggml)
 # The module dir is where ggml's backend .so/.dll/.dylib files were written. Second arg is
@@ -52,6 +55,18 @@ target_include_directories(test_ops_format PRIVATE ../src ../include)
 target_link_libraries(test_ops_format PRIVATE ggml)
 add_test(NAME test_ops_format COMMAND test_ops_format)
 
+# Every per-family difference in what sk_tts_synth sends audio.cpp (src/sk_tts_request.h): options a
+# family accepts, where its language goes, templates, presets, session task. No model, every lane.
+add_executable(test_tts_request test_tts_request.cpp ../src/sk_tts_request.cpp)
+target_include_directories(test_tts_request PRIVATE ../src)
+add_test(NAME test_tts_request COMMAND test_tts_request)
+
+# The per-thread "C" LC_CTYPE guard every audio.cpp entry point runs under (src/sk_locale.h): no
+# byte >= 0x80 is a space inside it, whatever locale the process set, and it restores the thread's own.
+add_executable(test_locale test_locale.cpp ../src/sk_locale.cpp)
+target_include_directories(test_locale PRIVATE ../src)
+add_test(NAME test_locale COMMAND test_locale)
+
 # The audio.cpp compat shims (src/audiocpp_compat.h (D)/(E)) against the fork's documented
 # equivalents, on the ggml we build. Header-only, so compiled straight in, with ggml-impl.h
 # from the ggml source tree like the engine targets that force-include it.
@@ -65,7 +80,7 @@ set_tests_properties(test_audiocpp_compat PROPERTIES ENVIRONMENT "GGML_BACKEND_P
 # that variant rewires ggml_backend_graph_compute inside audio.cpp and never ships.
 # Not an add_test: it is run by hand, once per family, to regenerate src/ops/*.ops.
 if(SOKUJI_RECORD_OPS)
-    add_executable(record_ops record_ops.cpp ../src/sk_ops_format.cpp)
+    add_executable(record_ops record_ops.cpp ../src/sk_ops_format.cpp ../src/sk_tts_request.cpp)
     target_link_libraries(record_ops PRIVATE sokuji_native ggml)
     target_include_directories(record_ops PRIVATE ../src)
 endif()
@@ -75,7 +90,7 @@ endif()
 # above); exit code 77 = no model at all present, so a developer without the cache still gets
 # a green ctest.
 if(SOKUJI_RECORD_OPS)
-    add_executable(test_ops_coverage test_ops_coverage.cpp ../src/sk_ops_format.cpp)
+    add_executable(test_ops_coverage test_ops_coverage.cpp ../src/sk_ops_format.cpp ../src/sk_tts_request.cpp)
     target_link_libraries(test_ops_coverage PRIVATE sokuji_native ggml)
     target_include_directories(test_ops_coverage PRIVATE ../src)
     add_test(NAME test_ops_coverage COMMAND test_ops_coverage ${CMAKE_BINARY_DIR}/lib)

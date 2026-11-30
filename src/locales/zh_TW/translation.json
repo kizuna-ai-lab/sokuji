@@ -1035,6 +1035,8 @@
       "showDirection": "顯示 {{from}} → {{to}}"
     },
     "streaming": "串流",
+    "clonesVoices": "可複製語音",
+    "cloneOnly": "只看能複製語音的模型",
     "faster": "較快",
     "gradeNone": "尚未測量{{language}}的準確度",
     "speedNone": "尚未測量速度",
@@ -1045,14 +1047,17 @@
       "band": "{{from}}%–{{to}}%",
       "above": "{{from}}% 以上",
       "subGrades": "A、B、C 各再分三檔：{{plus}} 是 {{a}}%–{{b}}%，{{plain}} 是 {{b}}%–{{c}}%，{{minus}} 是 {{c}}%–{{d}}%。",
-      "method": "錯誤率是模型在 FLEURS 測試錄音上說錯的比例，在模型的 Q8_0 版本上測得。你自己的聲音、麥克風和雜訊會影響實際結果。"
+      "method": "錯誤率是模型在 FLEURS 測試錄音上說錯的比例，在模型的 Q8_0 版本上測得。你自己的聲音、麥克風和雜訊會影響實際結果。",
+      "methodSpeech": "錯誤率是說錯的字詞所占的比例：模型朗讀 FLEURS 測試句子，再由語音辨識模型轉寫回來。依這張卡下載的版本測量。"
     },
     "speedHelp": {
       "title": "速度：{{max}} 格中的 {{level}} 格",
       "measured": "測得：處理 30 秒錄音用了 {{seconds}} 秒",
       "within": "{{seconds}} 秒內",
       "over": "超過 {{seconds}} 秒",
-      "method": "模型在評測用的電腦（一台 AMD Ryzen 4750U 筆電，使用它的 GPU）上處理一段 30 秒錄音所用的時間。你的電腦可能更快或更慢。"
+      "method": "模型在評測用的電腦（一台 AMD Ryzen 4750U 筆電，使用它的 GPU）上處理一段 30 秒錄音所用的時間。你的電腦可能更快或更慢。",
+      "measuredSpeech": "實測：說 30 秒需要 {{seconds}} 秒",
+      "methodSpeech": "模型在我們的測試電腦（{{machine}}，使用其 GPU）上說 30 秒所需的時間。你的電腦可能更快或更慢。"
     },
     "importError": {
       "import_missing": "缺少這些檔案：{{names}}。請下載後再匯入。",

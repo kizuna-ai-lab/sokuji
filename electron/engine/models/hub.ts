@@ -8,6 +8,8 @@ export interface HubOptions {
   /** The hub's base URL; HF_ENDPOINT, else https://huggingface.co. */
   endpoint?: string;
   signal?: AbortSignal;
+  /** A pinned commit (40 hex digits) to resolve files at; `main` when absent. */
+  revision?: string;
 }
 
 export interface FileMetadata {
@@ -40,7 +42,7 @@ export function endpointOf(opts: HubOptions): string {
 const encodePath = (p: string) => p.split('/').map(encodeURIComponent).join('/');
 
 export function resolveUrl(repo: string, file: string, opts: HubOptions = {}): string {
-  return `${endpointOf(opts)}/${repo}/resolve/main/${encodePath(file)}`;
+  return `${endpointOf(opts)}/${repo}/resolve/${opts.revision ?? 'main'}/${encodePath(file)}`;
 }
 
 function hubError(what: string, res: Response): HubError {

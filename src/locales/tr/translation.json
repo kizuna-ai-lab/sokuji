@@ -1035,6 +1035,8 @@
       "showDirection": "{{from}} → {{to}} yönünü göster"
     },
     "streaming": "Akışlı",
+    "clonesVoices": "Ses klonlar",
+    "cloneOnly": "Yalnızca ses klonlayabilen modeller",
     "faster": "Daha hızlı",
     "gradeNone": "{{language}} doğruluğu ölçülmedi",
     "speedNone": "Hız ölçülmedi",
@@ -1045,14 +1047,17 @@
       "band": "%{{from}}–{{to}}",
       "above": "%{{from}} ve üzeri",
       "subGrades": "A, B ve C'nin her biri üçe bölünür: {{plus}} %{{a}}–{{b}}, {{plain}} %{{b}}–{{c}}, {{minus}} %{{c}}–{{d}} aralığıdır.",
-      "method": "Hata oranı, modelin FLEURS test kayıtlarında yanlış anladığı konuşmanın payıdır ve modelin Q8_0 sürümünde ölçülmüştür. Kendi sesiniz, mikrofonunuz ve gürültü sonucu değiştirecektir."
+      "method": "Hata oranı, modelin FLEURS test kayıtlarında yanlış anladığı konuşmanın payıdır ve modelin Q8_0 sürümünde ölçülmüştür. Kendi sesiniz, mikrofonunuz ve gürültü sonucu değiştirecektir.",
+      "methodSpeech": "Hata oranı, yanlış çıkan kelimelerin payıdır: model FLEURS test cümlelerini seslendirir ve bir tanıma modeli bunları geri yazıya döker. Bu kartın indirdiği sürümle ölçülmüştür."
     },
     "speedHelp": {
       "title": "Hız: {{max}} üzerinden {{level}}",
       "measured": "Ölçülen: 30 saniyelik kaydı işlemek için {{seconds}} sn",
       "within": "{{seconds}} sn içinde",
       "over": "{{seconds}} sn üzeri",
-      "method": "Modelin 30 saniyelik bir kaydı katalogun test bilgisayarında (AMD Ryzen 4750U dizüstü, GPU'su kullanılarak) işlemesi için gereken süre. Sizin bilgisayarınız daha hızlı ya da daha yavaş olabilir."
+      "method": "Modelin 30 saniyelik bir kaydı katalogun test bilgisayarında (AMD Ryzen 4750U dizüstü, GPU'su kullanılarak) işlemesi için gereken süre. Sizin bilgisayarınız daha hızlı ya da daha yavaş olabilir.",
+      "measuredSpeech": "Ölçülen: 30 saniyelik konuşma için {{seconds}} sn",
+      "methodSpeech": "Modelin test bilgisayarımızda ({{machine}}, GPU'su kullanılarak) 30 saniye konuşması için geçen süre. Bilgisayarınız daha hızlı veya daha yavaş olabilir."
     },
     "importError": {
       "import_missing": "Bu dosyalar eksik: {{names}}. Bunları indirip yeniden içe aktarın.",
