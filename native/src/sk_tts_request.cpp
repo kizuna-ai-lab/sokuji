@@ -59,6 +59,20 @@ constexpr FamilyInfo kFamilies[] = {
     {"glm_tts",              "glm_tts",       Task::Tts,          false, true,  true,   24000, false, false, true,  true},
     {"kitten_tts2",          "kitten_tts2",   Task::Tts,          false, true,  true,   24000, false, false, true,  false},
     {"neutts",               "neutts",        Task::Tts,          false, false, false,  24000, false, false, false, false},
+    // batch 3 (work/native-ggml1/batch3-facts-a.md A§1-§6 and batch3-facts-b.md B§1-§4, "Fills"). All offline, none samples or takes
+    // reference_text. sanoTTS has two names, one per graph, so caps.sample_rate is exact: the nano voices speak at 24 kHz, the
+    // piperlite ones at 22.05 kHz (A§4.1); tiers and the op recording key on engine_family `sanotts`.
+    {"kitten_tts",           "kitten_tts",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"inflect_v2",           "inflect_v2",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"piper_tts",            "piper_tts",     Task::Tts,          false, false, false,  22050, false, false, false, false},
+    {"sanotts_nano",         "sanotts",       Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"sanotts_piperlite",    "sanotts",       Task::Tts,          false, false, false,  22050, false, false, false, false},
+    {"soprano_tts",          "soprano_tts",   Task::Tts,          false, false, false,  32000, false, false, false, false},
+    {"sopro_tts",            "sopro_tts",     Task::Tts,          false, true,  false,  24000, false, false, false, true},
+    {"tiny_voca",            "tiny_voca",     Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"gradium_phonon",       "gradium_phonon", Task::Tts,         false, false, false,  24000, false, false, false, false},
+    {"pocket_tts_small",     "pocket_tts_small", Task::Tts,       false, true,  false,  24000, false, false, false, false},
+    {"chatterbox_turbo",     "chatterbox_turbo", Task::Tts,       false, false, false,  24000, false, false, false, false},
 };
 
 std::string lower(std::string_view s) {
@@ -136,10 +150,23 @@ constexpr Pair kKitten[] = {
     {"id", "IndonesianNewsAnchor"}, {"ja", "JapaneseTrainConductor"}, {"ko", "KoreanNewsAnchor"},
     {"pl", "PolishNewsAnchor"}, {"tr", "TurkishNewsAnchor"}};
 
+// sopro_tts: text_language, exactly these four; its pt is European Portuguese (A§6.3).
+constexpr Pair kSopro[] = {{"en", "en"}, {"pt", "pt"}, {"fr", "fr"}, {"de", "de"}};
+
 #define TABLE(t) t, sizeof(t) / sizeof((t)[0])
 
 // The language part of a code: "pt-BR" → "pt".
 std::string base_language(const std::string &code) { return code.substr(0, code.find_first_of("-_")); }
+
+// The eight batch-3 families that take English only and send it as "en", the one spelling all eight accept
+// (A§1.3, §2.3, §3.3, §5.3; B§1.3, §2.3, §3.3, §4.3). The other four never read a language.
+bool english_only(const FamilyInfo &f) {
+    for (const char *n : {"kitten_tts", "inflect_v2", "piper_tts", "soprano_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo"})
+        if (is(f, n)) return true;
+    return false;
+}
+bool is_sanotts(const FamilyInfo &f) { return f.engine_family == std::string_view("sanotts"); }
+std::string clamped(float v, float lo, float hi) { return std::to_string(std::min(std::max(v, lo), hi)); }
 
 }  // namespace
 
@@ -156,6 +183,8 @@ std::string valid_family_names() {
 }
 
 std::vector<std::string> static_presets(const FamilyInfo &f) {
+    if (is(f, "kitten_tts")) return {"Leo", "Bella", "Jasper", "Luna", "Bruno", "Rosie", "Hugo", "Kiki"};   // A§1.6
+    if (is(f, "tiny_voca")) return {"M2", "F2"};                                                            // B§1.6
     if (is(f, "ming3_tts")) return {"US_Emma", "US_James", "UK_George", "UK_Charlotte"};   // ming3_tts.json:138-148
     if (is(f, "m5_tts_customvoice")) return {"1"};                                        // m5_tts.json:137-146
     if (is(f, "magpie_tts")) return {"Aria", "Jason", "John", "Leo", "Sofia"};             // magpie_tts.json:49-61
@@ -349,6 +378,21 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
             p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(TABLE(kKitten));
             return p;
         }
+    } else if (english_only(f)) {
+        if (base_language(code) != "en") { p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks en"; return p; }
+        p.text_language = "en";
+    } else if (is(f, "sopro_tts")) {
+        const char *v = lookup(TABLE(kSopro), base_language(code));
+        if (!v) { p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(TABLE(kSopro)); return p; }
+        p.text_language = v;
+    } else if (is_sanotts(f)) {
+        // A voice speaks the one language it was loaded as and throws for any other spelling, "pt-BR" included (A§4.3).
+        const std::string own = lower(in.load_language);
+        if (own.empty() || base_language(code) != own) {
+            p.error = std::string(f.name) + ": this voice speaks '" + own + "' only";
+            return p;
+        }
+        p.text_language = own;
     } else if (f.engine_family == std::string_view("lfm2_audio")) {
         // Empty, "auto" or exactly the checkpoint's code; anything else throws (session.cpp:592-599; B§5.3).
         const char *own = is(f, "lfm2_audio_ja") ? "ja" : "en";
@@ -377,6 +421,12 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
             p.options["voice_id"] = std::string(in.preset);
         } else if (is(f, "lfm2_audio_ja")) {
             // The Japanese checkpoint has one voice and throws if any is named, "default" included (tts.cpp:104-107).
+        } else if (is(f, "kitten_tts") || is(f, "tiny_voca")) {
+            p.cached_voice_id = std::string(in.preset);   // their voices are names in the model (A§1.6, B§1.6)
+        } else if (is(f, "gradium_phonon") || is(f, "pocket_tts_small") || is(f, "inflect_v2") || is(f, "piper_tts") ||
+                   is_sanotts(f) || is(f, "soprano_tts") || is(f, "sopro_tts") || is(f, "chatterbox_turbo")) {
+            // Dropped: gradium and pocket_tts_small would look for embeddings/<name>.safetensors and throw (B§2.6, §3.6);
+            // the rest have one fixed voice or take only a clip.
         } else {
             p.cached_voice_id = std::string(in.preset);
         }
@@ -402,6 +452,14 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     // --- family quirks ---
     if (is(f, "supertonic") && in.speed != 1.0f) p.options["speaking_rate"] = std::to_string(in.speed);
     if (is(f, "kokoro_tts") && in.speed != 1.0f) p.options["speed"] = std::to_string(in.speed);
+    // batch 3: `speed` only where a family declares it, and clamped to its range (kitten_tts has none: any positive value, A§1.7;
+    // inflect_v2 A§2.7, piper_tts A§3.7 and sanotts A§4.7 0.5-2.0; tiny_voca 0.25-4.0, B§1.7). soprano, sopro, gradium, pocket_tts_small
+    // and chatterbox_turbo never get it: three are strict and would throw.
+    if (in.speed != 1.0f) {
+        if (is(f, "kitten_tts")) p.options["speed"] = std::to_string(in.speed);
+        else if (is(f, "inflect_v2") || is(f, "piper_tts") || is_sanotts(f)) p.options["speed"] = clamped(in.speed, 0.5f, 2.0f);
+        else if (is(f, "tiny_voca")) p.options["speed"] = clamped(in.speed, 0.25f, 4.0f);
+    }
     // MeanFlow is a few-step checkpoint (its card: NFE = 4); the spec's default of 10 applies to every checkpoint (A§5.1).
     if (is(f, "dots_tts_mf")) p.options["num_inference_steps"] = "4";
     // VoxCPM2's streaming path rejects its own retry default (voxcpm2/generator.cpp).
@@ -414,7 +472,8 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     if (f.accepts_do_sample && f.sample_decode) p.options["do_sample"] = "true";
     // The fixed seed is 0, except where a family reads 0 as "pick a random seed": Chatterbox's T3 and S3Gen
     // (choose_seed, audio.cpp framework/codecs/s3gen_runtime.cpp:2377 and models/chatterbox/component_weights.cpp).
-    p.options["seed"] = (is(f, "chatterbox") || is(f, "kitten_tts2")) ? "1" : "0";   // kitten_tts2 decodes with S3Gen too
+    // kitten_tts2 decodes with S3Gen too, and so does Chatterbox Turbo (B§4.8).
+    p.options["seed"] = (is(f, "chatterbox") || is(f, "kitten_tts2") || is(f, "chatterbox_turbo")) ? "1" : "0";
     return p;
 }
 

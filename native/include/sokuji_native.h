@@ -288,9 +288,13 @@ SK_API void      sk_translate_unload(sk_translate *);
 typedef struct sk_tts sk_tts;
 typedef struct sk_tts_options {
     const char *family;    /* required: an audio.cpp speech family, or one checkpoint of it where they behave
-                            * differently (m5_tts_voiceclone, dots_tts_mf, lfm2_audio_ja, ...); the full list
-                            * is sk_tts_request.cpp's kFamilies, and an unknown name's error lists it */
-    const char *language;  /* pocket_tts load-time language package ("english", ...); ignored elsewhere; NULL ok */
+                            * differently (m5_tts_voiceclone, dots_tts_mf, lfm2_audio_ja, ...), or one graph of
+                            * it (sanotts_nano, sanotts_piperlite); batch 3 adds kitten_tts, inflect_v2, piper_tts,
+                            * sanotts_nano, sanotts_piperlite, soprano_tts, sopro_tts, tiny_voca, gradium_phonon,
+                            * pocket_tts_small and chatterbox_turbo. The full list is sk_tts_request.cpp's
+                            * kFamilies, and an unknown name's error lists it */
+    const char *language;  /* pocket_tts load-time language package ("english", ...); sanotts_* voice language ("de", ...);
+                            * ignored elsewhere; NULL ok */
 } sk_tts_options;
 typedef struct sk_tts_caps {
     bool streaming;            /* omnivoice, supertonic, voxcpm1, voxcpm2 */

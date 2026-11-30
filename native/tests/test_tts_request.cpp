@@ -395,6 +395,136 @@ static void load_companions() {
     set_env("AUDIOCPP_ESPEAK_DATA", saved ? keep.c_str() : nullptr);
 }
 
+
+// ---- batch 3 (work/native-ggml1/batch3-facts-a.md, batch3-facts-b.md) ----
+static RequestInputs sano(const char *language, const char *load) {
+    RequestInputs r = in(language);
+    r.load_language = load;
+    return r;
+}
+static RequestInputs sped(const char *language, float speed) {
+    RequestInputs r = in(language);
+    r.speed = speed;
+    return r;
+}
+static bool is_sano(const char *name) { return std::string(name).rfind("sanotts_", 0) == 0; }
+static const char *const kBatch3[] = {"kitten_tts", "inflect_v2", "piper_tts", "sanotts_nano", "sanotts_piperlite", "soprano_tts",
+                                      "sopro_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo"};
+
+static void batch3_rows() {
+    struct Row { const char *name; const char *engine; bool clones; int rate; bool voice_required; };
+    const Row rows[] = {
+        {"kitten_tts", "kitten_tts", false, 24000, false},     {"inflect_v2", "inflect_v2", false, 24000, false},
+        {"piper_tts", "piper_tts", false, 22050, false},       {"sanotts_nano", "sanotts", false, 24000, false},
+        {"sanotts_piperlite", "sanotts", false, 22050, false}, {"soprano_tts", "soprano_tts", false, 32000, false},
+        {"sopro_tts", "sopro_tts", true, 24000, true},         {"tiny_voca", "tiny_voca", false, 24000, false},
+        {"gradium_phonon", "gradium_phonon", false, 24000, false}, {"pocket_tts_small", "pocket_tts_small", true, 24000, false},
+        {"chatterbox_turbo", "chatterbox_turbo", false, 24000, false},
+    };
+    for (const Row &r : rows) {
+        const FamilyInfo &f = fam(r.name);
+        EXPECT(std::string(f.engine_family) == r.engine, "batch3 engine family");
+        EXPECT(f.task == Task::Tts && !f.streaming && !f.transcript_required && !f.sample_decode && !f.accepts_do_sample &&
+                   !f.accepts_reference_text, "batch3 row flags");
+        EXPECT(f.clones == r.clones && f.default_rate == r.rate && f.voice_required == r.voice_required, "batch3 row clones, rate, voice_required");
+    }
+}
+
+static void batch3_english_only() {
+    for (const char *name : {"kitten_tts", "inflect_v2", "piper_tts", "soprano_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo"}) {
+        for (const char *l : {"en", "en-GB", "en-US"}) {
+            const RequestPlan p = plan_request(fam(name), in(l));
+            EXPECT(p.error.empty() && p.text_language == "en", "english-only family sends en");
+        }
+        const RequestPlan de = plan_request(fam(name), in("de"));
+        EXPECT(de.error.find("en") != std::string::npos, "english-only family refuses de, naming en");
+        EXPECT(!plan_request(fam(name), in("")).error.empty(), "english-only family refuses an empty language");
+    }
+}
+
+static void batch3_kitten_tiny_voca() {
+    RequestPlan p = plan_request(fam("kitten_tts"), in("en"));
+    EXPECT(p.options.size() == 1 && opt(p, "seed") == "0", "kitten_tts speed 1: seed only");
+    p = plan_request(fam("kitten_tts"), sped("en", 1.2f));
+    EXPECT(p.options.size() == 2 && opt(p, "seed") == "0" && opt(p, "speed") == "1.200000", "kitten_tts speed 1.2");
+    EXPECT(opt(plan_request(fam("kitten_tts"), sped("en", 9.0f)), "speed") == "9.000000", "kitten_tts speed is not clamped");
+    p = plan_request(fam("kitten_tts"), with_preset("en", "Bella"));
+    EXPECT(p.error.empty() && p.cached_voice_id == "Bella", "kitten_tts preset");
+    EXPECT(static_presets(fam("kitten_tts")) ==
+               std::vector<std::string>({"Leo", "Bella", "Jasper", "Luna", "Bruno", "Rosie", "Hugo", "Kiki"}), "kitten_tts presets, Leo first");
+
+    p = plan_request(fam("tiny_voca"), with_preset("en", "F2"));
+    EXPECT(p.error.empty() && p.cached_voice_id == "F2", "tiny_voca preset");
+    EXPECT(static_presets(fam("tiny_voca")) == std::vector<std::string>({"M2", "F2"}), "tiny_voca presets");
+}
+
+static void batch3_speed() {
+    EXPECT(opt(plan_request(fam("inflect_v2"), sped("en", 3.0f)), "speed") == "2.000000", "inflect clamps to 2.0");
+    EXPECT(opt(plan_request(fam("piper_tts"), sped("en", 0.3f)), "speed") == "0.500000", "piper clamps to 0.5");
+    EXPECT(opt(plan_request(fam("sanotts_piperlite"), [] { RequestInputs r = sano("de", "de"); r.speed = 2.5f; return r; }()), "speed") == "2.000000",
+           "sanotts clamps to 2.0");
+    EXPECT(opt(plan_request(fam("tiny_voca"), sped("en", 5.0f)), "speed") == "4.000000", "tiny_voca clamps to 4.0");
+    EXPECT(opt(plan_request(fam("tiny_voca"), sped("en", 0.2f)), "speed") == "0.250000", "tiny_voca clamps to 0.25");
+    EXPECT(!has(plan_request(fam("inflect_v2"), in("en")), "speed"), "no speed at 1.0");
+    for (const char *name : {"soprano_tts", "gradium_phonon", "chatterbox_turbo"})
+        EXPECT(!has(plan_request(fam(name), sped("en", 1.5f)), "speed"), "speed is never sent for the strict families");
+    RequestInputs c = with_clip("en", "");
+    c.speed = 1.5f;
+    for (const char *name : {"sopro_tts", "pocket_tts_small"})
+        EXPECT(!has(plan_request(fam(name), c), "speed"), "speed is never sent for the clone-only families");
+}
+
+static void batch3_voices() {
+    for (const char *name : {"sopro_tts", "pocket_tts_small"}) {
+        const RequestPlan p = plan_request(fam(name), with_clip("en", "hello"));
+        EXPECT(p.error.empty() && p.send_clip && !has(p, "reference_text"), "clip sent without reference_text");
+    }
+    for (const char *name : kBatch3) {
+        const FamilyInfo &f = fam(name);
+        if (f.clones) continue;
+        const RequestPlan p = plan_request(f, is_sano(name) ? [&] { RequestInputs r = with_clip("de", "hello"); r.load_language = "de"; return r; }()
+                                                            : with_clip("en", "hello"));
+        EXPECT(p.error.empty() && !p.send_clip, "a clip is dropped, not refused");
+    }
+    // sopro: languages and the clip it needs.
+    EXPECT(plan_request(fam("sopro_tts"), with_clip("pt-BR", "")).text_language == "pt", "sopro pt-BR -> pt");
+    EXPECT(plan_request(fam("sopro_tts"), with_clip("DE", "")).text_language == "de", "sopro DE -> de");
+    EXPECT(!plan_request(fam("sopro_tts"), with_clip("es", "")).error.empty(), "sopro refuses es");
+    EXPECT(!plan_request(fam("sopro_tts"), in("en")).error.empty(), "sopro without a clip is refused");
+    // The nine that drop a preset.
+    for (const char *name : {"gradium_phonon", "pocket_tts_small", "inflect_v2", "piper_tts", "sanotts_nano", "sanotts_piperlite", "soprano_tts",
+                             "chatterbox_turbo"}) {
+        RequestInputs r = with_preset(is_sano(name) ? "de" : "en", "anything");
+        r.load_language = "de";
+        const RequestPlan p = plan_request(fam(name), r);
+        EXPECT(p.error.empty() && p.cached_voice_id.empty(), "preset dropped");
+        EXPECT(static_presets(fam(name)).empty(), "no static presets");
+    }
+    EXPECT(static_presets(fam("sopro_tts")).empty(), "sopro has no static presets");
+}
+
+static void batch3_sanotts() {
+    EXPECT(plan_request(fam("sanotts_piperlite"), sano("de", "de")).text_language == "de", "sanotts de");
+    EXPECT(plan_request(fam("sanotts_piperlite"), sano("pt-BR", "pt")).text_language == "pt", "sanotts pt-BR on a pt voice");
+    EXPECT(plan_request(fam("sanotts_nano"), sano("en-US", "en")).text_language == "en", "sanotts en-US on an en voice");
+    RequestPlan p = plan_request(fam("sanotts_piperlite"), sano("fr", "de"));
+    EXPECT(p.error.find("'de'") != std::string::npos, "sanotts mismatch names the voice language");
+    EXPECT(!plan_request(fam("sanotts_piperlite"), sano("de", "")).error.empty(), "sanotts without a load language is refused");
+    EXPECT(!plan_request(fam("sanotts_piperlite"), sano("", "de")).error.empty(), "sanotts without a session language is refused");
+}
+
+static void batch3_seed_and_leaks() {
+    for (const char *name : kBatch3) {
+        const bool sano_row = is_sano(name);
+        RequestInputs r = fam(name).clones ? with_clip(sano_row ? "de" : "en", "x") : in(sano_row ? "de" : "en");
+        r.load_language = "de";
+        const RequestPlan p = plan_request(fam(name), r);
+        EXPECT(p.error.empty(), "batch3 plan has no error");
+        EXPECT(opt(p, "seed") == (std::string(name) == "chatterbox_turbo" ? "1" : "0"), "batch3 seed");
+        EXPECT(!has(p, "do_sample") && !has(p, "reference_text") && !has(p, "language"), "batch3 plans carry no do_sample, reference_text or language");
+    }
+}
+
 // Every language each batch-1 card lists plans without an error (Review Focus 1).
 // Supertonic's text front end (audio.cpp supertonic/tokenizer_text.cpp) maps the curly quotes but not the low or
 // angle ones, and throws on any codepoint it lacks: German, Czech or Polish text quoted „so“ failed outright.
@@ -408,7 +538,7 @@ static void supertonic_quotes() {
 }
 
 static void every_card_language_maps() {
-    struct Card { const char *family; std::vector<const char *> langs; bool clip; };
+    struct Card { const char *family; std::vector<const char *> langs; bool clip; const char *load = ""; };
     const Card cards[] = {
         {"ming3_tts", {"zh", "en", "ja", "ko", "de", "fr", "es"}, false},
         {"m5_tts_voiceclone", {"zh", "yue", "en", "de", "fr", "ja", "ko"}, true},
@@ -435,10 +565,22 @@ static void every_card_language_maps() {
         {"glm_tts", {"zh", "en"}, true},
         {"kitten_tts2", {"en", "ar", "zh", "fr", "de", "hi", "it", "pt", "ru", "es", "nl", "id", "ja", "ko", "pl", "tr"}, false},
         {"neutts", {"en"}, false},
+        // batch 3: the languages each card lists (Tasks 5-14); sanoTTS cards pass their voice language as the load language
+        {"kitten_tts", {"en"}, false}, {"inflect_v2", {"en"}, false}, {"piper_tts", {"en"}, false}, {"soprano_tts", {"en"}, false},
+        {"tiny_voca", {"en"}, false}, {"gradium_phonon", {"en"}, false}, {"pocket_tts_small", {"en"}, true}, {"chatterbox_turbo", {"en"}, false},
+        {"sopro_tts", {"en", "pt", "fr", "de"}, true},
+        {"sanotts_nano", {"en"}, false, "en"},
+        {"sanotts_piperlite", {"en"}, false, "en"}, {"sanotts_piperlite", {"vi"}, false, "vi"}, {"sanotts_piperlite", {"id"}, false, "id"},
+        {"sanotts_piperlite", {"cs"}, false, "cs"}, {"sanotts_piperlite", {"de"}, false, "de"}, {"sanotts_piperlite", {"es"}, false, "es"},
+        {"sanotts_piperlite", {"fr"}, false, "fr"}, {"sanotts_piperlite", {"it"}, false, "it"}, {"sanotts_piperlite", {"pt"}, false, "pt"},
+        {"sanotts_piperlite", {"ro"}, false, "ro"}, {"sanotts_piperlite", {"ru"}, false, "ru"}, {"sanotts_piperlite", {"tr"}, false, "tr"},
+        {"sanotts_piperlite", {"ne"}, false, "ne"}, {"sanotts_piperlite", {"hi"}, false, "hi"},
     };
     for (const Card &c : cards)
         for (const char *l : c.langs) {
-            const RequestPlan p = plan_request(fam(c.family), c.clip ? with_clip(l, "ref") : in(l));
+            RequestInputs r = c.clip ? with_clip(l, "ref") : in(l);
+            r.load_language = c.load;
+            const RequestPlan p = plan_request(fam(c.family), r);
             if (!p.error.empty()) { std::printf("FAIL: %s cannot speak %s: %s\n", c.family, l, p.error.c_str()); ++failures; }
         }
 }
@@ -464,6 +606,13 @@ int main() {
     glm();
     kitten();
     neutts();
+    batch3_rows();
+    batch3_english_only();
+    batch3_kitten_tiny_voca();
+    batch3_speed();
+    batch3_voices();
+    batch3_sanotts();
+    batch3_seed_and_leaks();
     load_companions();
     every_card_language_maps();
     supertonic_quotes();

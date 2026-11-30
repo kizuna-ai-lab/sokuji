@@ -48,6 +48,9 @@ struct RequestInputs {
     std::string_view ref_text;
     bool             has_preset = false;
     std::string_view preset;
+    // The sk_tts_options.language the handle was loaded with, lowercased. Only sanoTTS reads it: each of its voices
+    // speaks the one language it was loaded as and refuses any other (batch3-facts-a A§4.3).
+    std::string_view load_language;
     float            speed = 1.0f;
     bool             streaming_session = false;
 };
