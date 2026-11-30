@@ -888,6 +888,14 @@ std::string acl_distrust(const std::string &owner, const std::vector<AccessEntry
     return "";
 }
 
+EspeakPlatform this_process() {
+    // Made once and never destroyed: a load on another thread may still be using it while the process exits.
+    static const std::shared_ptr<EspeakMemo> *const memo = new std::shared_ptr<EspeakMemo>(std::make_shared<EspeakMemo>());
+    EspeakPlatform p = this_platform();
+    p.memo = *memo;
+    return p;
+}
+
 const std::size_t kEspeakPathHome = SK_ESPEAK_PATH_HOME;
 std::size_t espeak_path_home(std::size_t path_max) {
     return path_max > kEspeakFileRoom ? std::min(kEspeakPathHome, path_max - kEspeakFileRoom) : 1;   // 1: nothing fits
@@ -911,13 +919,14 @@ const char *describe(EspeakWay way) {
 }
 
 std::string espeak_note(std::string_view family, const EspeakReach &r) {
-    if (!r.error.empty() || (r.way != EspeakWay::ShortName && r.way != EspeakWay::Copy)) return "";
+    if (!r.error.empty() || r.remembered || (r.way != EspeakWay::ShortName && r.way != EspeakWay::Copy)) return "";
     return std::string(family) + " reads its eSpeak-ng data as " + r.folder.u8string() + " (" + describe(r.way) +
            "): eSpeak-ng opens folders in this system's code page";
 }
 
-EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir, const EspeakPlatform &p) {
-    namespace fs = std::filesystem;
+namespace {
+// reach_espeak_data's lookup itself, asking the platform's hooks.
+EspeakReach find_espeak_data(std::string_view family, const fs::path &lib_dir, const EspeakPlatform &p) {
     EspeakReach r;
     const fs::path data = lib_dir / "espeak-ng-data";
     std::error_code ec;
@@ -938,6 +947,21 @@ EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::pa
     }
     if (!p.copy_root.empty()) return copy_espeak_data(family, lib_dir, data, p);
     r.error = unreachable(family, lib_dir, data, p.path_home);
+    return r;
+}
+}  // namespace
+
+EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir, const EspeakPlatform &p) {
+    if (!p.memo) return find_espeak_data(family, lib_dir, p);
+    // Held through the lookup: a load racing this one waits for its folder instead of copying and checking the data again.
+    std::lock_guard<std::mutex> lock(p.memo->mutex);
+    if (const auto it = p.memo->found.find(lib_dir); it != p.memo->found.end()) {
+        EspeakReach r = it->second;
+        r.remembered = true;
+        return r;
+    }
+    EspeakReach r = find_espeak_data(family, lib_dir, p);
+    if (r.error.empty()) p.memo->found.emplace(lib_dir, r);   // never a refusal: the next load looks again
     return r;
 }
 
@@ -977,7 +1001,7 @@ SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const Esp
         // the one eSpeak-ng runtime audio.cpp keeps is not re-opened between them; a refusal refuses this load the same way.
         EspeakPlatform machine;
         if (!espeak) {
-            machine = this_platform();
+            machine = this_process();
             espeak = &machine;
         }
         const EspeakReach r = reach_espeak_data(f.name, in.lib_dir, *espeak);

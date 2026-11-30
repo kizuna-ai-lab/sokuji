@@ -4,6 +4,7 @@
 #include "sk_tts_request.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <climits>   // PATH_MAX
 #include <cstdio>
@@ -1613,6 +1614,141 @@ static void espeak_path_too_long_windows() {
            "a %ProgramData% too long for the copy is refused, naming it, and nothing is made in it");
 }
 
+// The eSpeak-ng data folder is found once per process for every family (EspeakPlatform::memo; sk_tts_load uses
+// this_process()). How often a platform's hooks are asked:
+struct Asked {
+    std::atomic<int> opens{0}, short_name{0}, distrust{0}, make_private{0}, pin{0};
+    int total() const { return opens + short_name + distrust + make_private + pin; }
+};
+static EspeakPlatform counting(EspeakPlatform p, const std::shared_ptr<Asked> &n) {
+    p.opens = [n, f = p.opens](const fs::path &d) { ++n->opens; return f(d); };
+    p.short_name = [n, f = p.short_name](const fs::path &d) { ++n->short_name; return f(d); };
+    p.distrust = [n, f = p.distrust](const fs::path &d, const std::string &u, bool own) { ++n->distrust; return f(d, u, own); };
+    p.make_private = [n, f = p.make_private](const fs::path &d, const std::string &u, std::error_code &ec) {
+        ++n->make_private;
+        return f(d, u, ec);
+    };
+    p.pin = [n, f = p.pin](const fs::path &d, const std::string &u) { ++n->pin; return f(d, u); };
+    return p;
+}
+// Windows' Copy way, modelled (no 8.3 name), as it asks every hook, with a memo of its own: the platform, and the copy
+// <root>/Sokuji-<SID>/espeak-<stamp>/espeak-ng-data it makes of `data`.
+struct MemoWay {
+    EspeakPlatform platform;
+    fs::path       copy;
+};
+static MemoWay memo_copy_way(const char *root_name, const fs::path &data, const std::shared_ptr<Asked> &n) {
+    const fs::path root = scratch(root_name);   // stands for %ProgramData%
+    EspeakPlatform p = counting(modelled(unchanged, root), n);
+    p.memo = std::make_shared<EspeakMemo>();
+    return {p, top(root, kUser) / ("espeak-" + espeak_data_stamp(data)) / "espeak-ng-data"};
+}
+
+static void espeak_memo() {
+    if (!ascii_scratch("the eSpeak-ng data found once per process")) return;
+    set_env(kEspeakVar, nullptr);
+    const fs::path dir = scratch_u8("espeak_memo_J\xC3\xBCrgen");
+    const fs::path data = make_espeak_data(dir);
+
+    // An option family first: it finds the copy, asking the hooks, and notes the way. Every later load, of any eSpeak
+    // family, gets that folder without asking the platform anything, and notes nothing.
+    const auto n = std::make_shared<Asked>();
+    const MemoWay first = memo_copy_way("espeak_memo_root", data, n);
+    SessionPlan s = plan_espeak(kEspeakRows[0], dir, &first.platform);
+    EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == first.copy.u8string() && !s.note.empty() && n->pin == 1,
+           "the first load finds the private copy, holding the user's folder, and notes the way");
+    const int asked = n->total();
+    for (const EspeakRow &row : kEspeakRows) {
+        s = plan_espeak(row, dir, &first.platform);
+        EXPECT(s.error.empty() && sopt(s, row.key) == first.copy.u8string() && s.note.empty(), "every later load gets that folder and notes nothing");
+    }
+    EXPECT(n->total() == asked, "a later load for the same library folder asks the platform nothing");
+    // Kokoro after them: the same folder, through AUDIOCPP_ESPEAK_DATA, remembered, so its warning is not logged again.
+    EspeakReach k = ensure_espeak_data(dir, first.platform);
+    EXPECT(k.error.empty() && k.remembered && k.folder == first.copy && espeak_var() == first.copy.u8string() &&
+               espeak_note("kokoro_tts", k).empty() && n->total() == asked,
+           "Kokoro after them gets the same folder, asks nothing and notes nothing");
+    set_env(kEspeakVar, nullptr);
+
+    // Kokoro first: it finds the copy and notes the way; the option families then get its folder, asking and noting nothing.
+    const auto m = std::make_shared<Asked>();
+    const MemoWay kokoro_first = memo_copy_way("espeak_memo_root2", data, m);
+    k = ensure_espeak_data(dir, kokoro_first.platform);
+    EXPECT(k.error.empty() && !k.remembered && k.folder == kokoro_first.copy && espeak_var() == kokoro_first.copy.u8string() &&
+               !espeak_note("kokoro_tts", k).empty(),
+           "Kokoro first finds the copy and notes the way");
+    const int kokoro_asked = m->total();
+    for (const EspeakRow &row : kEspeakRows) {
+        s = plan_espeak(row, dir, &kokoro_first.platform);
+        EXPECT(s.error.empty() && sopt(s, row.key) == kokoro_first.copy.u8string() && s.note.empty(), "an option family after Kokoro gets its folder");
+    }
+    EXPECT(m->total() == kokoro_asked, "and asks the platform nothing");
+    set_env(kEspeakVar, nullptr);
+    // Another library folder is a lookup of its own.
+    const fs::path other = scratch("espeak_memo_other");
+    const fs::path other_data = make_espeak_data(other);
+    s = plan_espeak(kEspeakRows[0], other, &kokoro_first.platform);
+    EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == other_data.u8string() && m->total() > kokoro_asked,
+           "another library folder is looked up on its own");
+
+    // A refusal is not remembered: the next load asks again, and once eSpeak-ng can open the folder (here: the code page
+    // changed) it loads, and that folder is remembered.
+    const auto r = std::make_shared<Asked>();
+    const auto spelled = std::make_shared<std::atomic<bool>>(false);
+    EspeakPlatform no_way = modelled(unchanged, {});
+    no_way.opens = [spelled](const fs::path &d) { return spelled->load() || ascii_parent(d); };
+    no_way = counting(no_way, r);
+    no_way.memo = std::make_shared<EspeakMemo>();
+    s = plan_espeak(kEspeakRows[0], dir, &no_way);
+    EXPECT(!s.error.empty() && s.options.empty() && r->opens == 1, "(no spelling and no copy: refused)");
+    s = plan_espeak(kEspeakRows[0], dir, &no_way);
+    EXPECT(!s.error.empty() && r->opens == 2, "a refusal is not remembered: the next load asks the platform again");
+    spelled->store(true);
+    s = plan_espeak(kEspeakRows[0], dir, &no_way);
+    EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == data.u8string() && r->opens == 3, "once the folder can be opened, the load goes ahead");
+    s = plan_espeak(kEspeakRows[1], dir, &no_way);
+    EXPECT(s.error.empty() && sopt(s, kEspeakRows[1].key) == data.u8string() && r->opens == 3, "and that folder is remembered");
+    // The same for data that was missing and is put back.
+    const fs::path later = scratch("espeak_memo_later");
+    EspeakPlatform plain = modelled(unchanged, {});
+    plain.memo = std::make_shared<EspeakMemo>();
+    s = plan_espeak(kEspeakRows[0], later, &plain);
+    EXPECT(s.error.find("is missing") != std::string::npos, "(no data: refused)");
+    const fs::path later_data = make_espeak_data(later);
+    s = plan_espeak(kEspeakRows[0], later, &plain);
+    EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == later_data.u8string(), "data put back after a refusal is found by the next load");
+
+    // Loads racing each other on a fresh memo look the folder up once: one hold, one note, one folder.
+    const auto race = std::make_shared<Asked>();
+    const MemoWay racing = memo_copy_way("espeak_memo_race", data, race);
+    std::vector<SessionPlan> plans(8);
+    std::vector<std::thread> threads;
+    for (size_t i = 0; i < plans.size(); ++i)
+        threads.emplace_back([&, i] { plans[i] = plan_espeak(kEspeakRows[i % 5], dir, &racing.platform); });
+    for (std::thread &t : threads) t.join();
+    size_t reached = 0, noted = 0;
+    for (size_t i = 0; i < plans.size(); ++i) {
+        reached += plans[i].error.empty() && sopt(plans[i], kEspeakRows[i % 5].key) == racing.copy.u8string();
+        noted += !plans[i].note.empty();
+    }
+    EXPECT(reached == plans.size() && noted == 1 && race->make_private == 1 && race->pin == 1,
+           "8 loads at once look the folder up once: all get it, one holds the user's folder, one notes the way");
+
+    // sk_tts_load's own platform: one memo for the process, which a load with no platform given fills.
+    EXPECT(this_process().memo && this_process().memo == this_process().memo && !this_platform().memo,
+           "this_process() has the process's one memo; this_platform() has none");
+    const fs::path lib = scratch("espeak_memo_process");
+    const fs::path lib_data = make_espeak_data(lib);
+    s = plan_espeak(kEspeakRows[0], lib);
+    bool kept = false;
+    {
+        const std::shared_ptr<EspeakMemo> memo = this_process().memo;
+        std::lock_guard<std::mutex> lock(memo->mutex);
+        kept = memo->found.count(lib) == 1 && memo->found.at(lib).folder == lib_data;
+    }
+    EXPECT(s.error.empty() && kept, "a load with no platform given keeps its folder in the process's memo");
+}
+
 
 // ---- batch 3 (work/native-ggml1/batch3-facts-a.md, batch3-facts-b.md) ----
 static RequestInputs sano(const char *language, const char *load) {
@@ -1835,6 +1971,7 @@ int main() {
     batch3_session_plans();
     espeak_path_buffer();
     espeak_path_too_long_windows();
+    espeak_memo();
     espeak_beside_library();
     espeak_short_name();
     espeak_copy();

@@ -12,6 +12,8 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -81,9 +83,10 @@ std::vector<std::string> static_presets(const FamilyInfo &f);
 // - kitten_tts, inflect_v2, piper_tts, sanotts: <engine_family>.espeak_data_path = the eSpeak-ng data folder
 //   reach_espeak_data (below) chooses for <lib_dir>, the one Kokoro gets: <lib_dir>/espeak-ng-data as it is, by lib_dir's
 //   8.3 short name, or this user's private copy under %ProgramData%, in UTF-8; when it refuses, the load is refused with
-//   its error, naming the folder. `note` names a short name or a copy, as Kokoro's warning does (espeak_note). These
-//   families read only that option, never AUDIOCPP_ESPEAK_DATA, so they always get the library's own data, whatever the
-//   user set for Kokoro. They build a path from its narrow string (kitten_tts/session.cpp:30-33), which Windows reads in
+//   its error, naming the folder. The folder is found once per process for every family, Kokoro included
+//   (EspeakPlatform::memo); `note` names a short name or a copy, as Kokoro's warning does (espeak_note), on the load that
+//   found it, and is empty on every later one. These families read only that option, never AUDIOCPP_ESPEAK_DATA, so
+//   they always get the library's own data, whatever the user set for Kokoro. They build a path from its narrow string (kitten_tts/session.cpp:30-33), which Windows reads in
 //   its code page; every folder reach_espeak_data chooses reads back so (an ASCII spelling, or a UTF-8 code page), which
 //   is checked all the same. audio.cpp keeps one process-wide eSpeak-ng runtime and re-opens it whenever the data path
 //   changes (espeak_phonemizer.cpp:171-180); Kokoro and these families get the same folder, so switching between them
@@ -103,7 +106,7 @@ struct SessionPlan {
     std::string                        note;      // non-empty: sk_tts_load logs it as a warning
 };
 struct EspeakPlatform;
-// `espeak` is the platform reach_espeak_data is given; nullptr: this machine's (this_platform(), made only for those four
+// `espeak` is the platform reach_espeak_data is given; nullptr: this process's (this_process(), made only for those four
 // families).
 SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const EspeakPlatform *espeak = nullptr);
 
@@ -140,6 +143,7 @@ SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const Esp
 // Else the error names lib_dir, and says when its path is too long for eSpeak-ng. `platform` is this machine's
 // (this_platform()); tests give their own.
 enum class EspeakWay { UserSetting, BesideLibrary, ShortName, Copy };   // UserSetting: ensure_espeak_data only
+struct EspeakMemo;
 struct EspeakPlatform {
     // eSpeak-ng's readers decode the espeak-ng-data folder `data`'s spelling as that folder (the code page; its length is
     // path_home's, which is checked first wherever opens is asked: as it is, by its short name, the copy).
@@ -162,8 +166,17 @@ struct EspeakPlatform {
     std::function<std::string(const std::filesystem::path &dir, const std::string &user)> pin;
     // Sets AUDIOCPP_ESPEAK_DATA to `utf8` where audio.cpp's getenv reads it; false when the C runtime refuses.
     std::function<bool(const std::string &utf8)> set_variable;
+    // The folders found so far, by library folder: reach_espeak_data returns one found before as it was found (remembered),
+    // asking none of the hooks above again; it remembers only a folder it reached, never a refusal, so a later load looks
+    // again (after the user fixes the folder, say). One per process (this_process()), so Kokoro and the four option
+    // families get the one folder, looked up once: on the Copy way that is about 54 MB read and a warning, which every load
+    // repeated before. nullptr: looked up afresh every time (this_platform(), and the tests' own platforms).
+    std::shared_ptr<EspeakMemo> memo;
 };
+// This machine's hooks, no memo.
 EspeakPlatform this_platform();
+// What sk_tts_load uses: this_platform() with the one memo of this process.
+EspeakPlatform this_process();
 // eSpeak-ng's path buffer. audio.cpp hands eSpeak-ng the UTF-8 spelling of the espeak-ng-data folder's parent
 // (espeak_phonemizer.cpp:105-107, after absolute() and lexically_normal(), :121-123); eSpeak-ng copies it with
 // "/espeak-ng-data" appended into char path_home[N_PATH_HOME] (snprintf, speech.c:247-259) and builds every file name it
@@ -199,13 +212,19 @@ struct EspeakReach {
     std::filesystem::path folder;                 // the espeak-ng-data folder; empty with an error or a user setting
     EspeakWay             way = EspeakWay::BesideLibrary;
     std::string           error;                  // non-empty: refuse with SK_ERR_INVALID_ARGUMENT (paths in UTF-8)
+    bool                  remembered = false;     // found by an earlier load (EspeakPlatform::memo), which noted it then
+};
+struct EspeakMemo {
+    std::mutex mutex;   // held while a folder is looked up, so loads racing each other look it up once
+    std::map<std::filesystem::path, EspeakReach> found;   // by library folder; only folders reached
 };
 EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir,
                               const EspeakPlatform &platform = this_platform());
 const char *describe(EspeakWay way);
 // What a load that reads the data from elsewhere than beside the library logs as a warning (ShortName, Copy; Windows only):
 // "<family> reads its eSpeak-ng data as <folder> (<way>): eSpeak-ng opens folders in this system's code page", which
-// ci/build.ps1 looks for. "" for any other way, and for an error.
+// ci/build.ps1 looks for. "" for any other way, for an error, and for a folder remembered from an earlier load (it was noted
+// then, so the warning comes once per process).
 std::string espeak_note(std::string_view family, const EspeakReach &r);
 // The stamp in a copy's folder name: FNV-1a 64 over every file's relative path, bytes and size. Not collision-resistant
 // and not a check of anything; it only tells versions of the data apart.
@@ -214,8 +233,9 @@ std::string espeak_data_stamp(const std::filesystem::path &data);
 // Kokoro phonemizes through eSpeak-ng and has no option for its data: it reads AUDIOCPP_ESPEAK_DATA on every call, as
 // UTF-8 (u8path, g2p_multilingual.cpp:88-100). ensure_espeak_data sets it to reach_espeak_data's folder in UTF-8
 // (platform.set_variable; the load is refused if that fails) unless the user already set it (way UserSetting, nothing
-// checked). The four other eSpeak families get their data through plan_session.
+// checked). The four other eSpeak families get their data through plan_session; this_process()'s memo gives Kokoro the
+// folder they found, and them the one Kokoro found.
 bool needs_espeak(const FamilyInfo &f);
-EspeakReach ensure_espeak_data(const std::filesystem::path &lib_dir, const EspeakPlatform &platform = this_platform());
+EspeakReach ensure_espeak_data(const std::filesystem::path &lib_dir, const EspeakPlatform &platform = this_process());
 
 }  // namespace sk::tts

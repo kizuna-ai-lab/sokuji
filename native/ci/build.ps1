@@ -101,14 +101,13 @@ if ($env:RUNNER_TEMP -and $env:SK_TEST_TTS_KOKORO_DIR) {
         Write-Error "Kokoro and sanoTTS from a non-ASCII folder ($NonAscii) did not both pass"
         exit 1
     }
-    # Which way each family's load took to that data (sk_tts_request.h, reach_espeak_data and espeak_note): the library
-    # folder's 8.3 short name or a copy under %ProgramData%\Sokuji-<SID>, each named by a warning on stderr; no warning means
-    # the folder as it is.
-    foreach ($Family in 'kokoro_tts', 'sanotts_nano') {
-        $EspeakWay = [regex]::Match($NonAsciiOut, "$Family reads its eSpeak-ng data as [^\r\n]*").Value
-        if (-not $EspeakWay) { $EspeakWay = "eSpeak-ng data beside the library, as it is" }
-        Write-Host "ci/build.ps1: $Family from $NonAscii - $EspeakWay"
-    }
+    # Which way the process took to that data (sk_tts_request.h, reach_espeak_data and espeak_note): the library folder's
+    # 8.3 short name or a copy under %ProgramData%\Sokuji-<SID>, named by a warning on stderr from whichever family's load
+    # found it. The folder is found once per process and every eSpeak family gets that one, so there is one warning, or
+    # none for the folder as it is.
+    $EspeakWay = [regex]::Match($NonAsciiOut, "\S+ reads its eSpeak-ng data as [^\r\n]*").Value
+    if (-not $EspeakWay) { $EspeakWay = "eSpeak-ng data beside the library, as it is" }
+    Write-Host "ci/build.ps1: kokoro_tts and sanotts_nano from $NonAscii - $EspeakWay"
     $env:SOKUJI_NATIVE_DIR = "$Build\stage"
 }
 Remove-Item Env:PYTHONPATH, Env:SOKUJI_NATIVE_DIR, Env:SK_TEST_SAMPLE_WAV
