@@ -90,7 +90,7 @@ if ($env:RUNNER_TEMP -and $env:SK_TEST_TTS_KOKORO_DIR) {
         exit 1
     }
     # Which way sk_tts_load took to that data (sk_tts_request.h, reach_espeak_data): the library folder's 8.3 short name or
-    # a copy under %ProgramData%\Sokuji, each named by a warning on stderr; no warning means the folder as it is.
+    # a copy under %ProgramData%\Sokuji-<SID>, each named by a warning on stderr; no warning means the folder as it is.
     $EspeakWay = [regex]::Match($NonAsciiOut, 'kokoro_tts reads its eSpeak-ng data as [^\r\n]*').Value
     if (-not $EspeakWay) { $EspeakWay = "eSpeak-ng data beside the library, as it is" }
     Write-Host "ci/build.ps1: Kokoro from $NonAscii - $EspeakWay"

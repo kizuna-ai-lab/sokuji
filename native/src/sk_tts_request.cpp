@@ -549,9 +549,9 @@ void remove_folder(const fs::path &dir) {
     }
 }
 
-// The Copy way (sk_tts_request.h): <copy_root>/<user>/espeak-<stamp>/espeak-ng-data, in folders this user controls. Each
-// load that needs a copy makes its own in a temporary sibling inside the per-user folder and checks it, then renames it
-// into place; a load that loses the race finds the winner's copy whole and uses it.
+// The Copy way (sk_tts_request.h): <copy_root>/Sokuji-<user>/espeak-<stamp>/espeak-ng-data, in folders only this user
+// controls. Each load that needs a copy makes its own in a temporary sibling inside the user's folder and checks it, then
+// renames it into place; a load that loses the race finds the winner's copy whole and uses it.
 EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, const fs::path &data, const EspeakPlatform &p) {
     const auto refuse = [&](const std::string &why) {
         EspeakReach no;
@@ -562,9 +562,9 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
     const fs::path &root = p.copy_root;
     const std::string stamp = content_stamp(data);
     if (stamp.empty()) return refuse(", and the files under " + data.u8string() + " cannot be read to copy them");
-    // The names below the root are ASCII (a SID, a hex stamp), so this decides for every per-user folder: %ProgramData%
-    // itself must be spelled in the code page. Nothing is made before it.
-    if (!p.opens(root / p.user / ("espeak-" + stamp) / "espeak-ng-data")) return refuse("");
+    // The names below the root are ASCII (Sokuji-<SID>, a hex stamp), so this decides for each of them: %ProgramData% itself
+    // must be spelled in the code page. Nothing is made before it.
+    if (!p.opens(root / ("Sokuji-" + p.user + "-9") / ("espeak-" + stamp) / "espeak-ng-data")) return refuse("");
     const auto failed = [&](const std::string &why) {
         return refuse(", and copying the data to " + root.u8string() + " failed: " + why);
     };
@@ -576,23 +576,21 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
         return fs::exists(fs::symlink_status(f, ec));   // a link counts as there, whatever it points at
     };
 
-    std::error_code ec;
-    fs::create_directory(root, ec);   // one already there is checked like a new one
-    if (ec) return failed(reason(ec));
-    if (const std::string why = p.distrust(root, p.user, false); !why.empty()) return unsafe(root, why);
-    // The per-user folder: the first of <user>, <user>-2 ... <user>-9 that is this user's alone, made so when missing. One
-    // that is not is left alone: another account may have made it to plant data here.
+    // The user's folder: the first of Sokuji-<user>, Sokuji-<user>-2 ... -9 that is this user's alone, made so when missing.
+    // One that is not is left alone: another account may have made it to plant data there. %ProgramData% itself is the
+    // machine's: only administrators change it, and its default DACL lets no user delete or rename another's folder in it.
     fs::path mine;
     std::string first_why;
     for (int k = 1; k <= 9 && mine.empty(); ++k) {
-        const fs::path candidate = root / (k == 1 ? p.user : p.user + "-" + std::to_string(k));
+        const fs::path candidate = root / ("Sokuji-" + p.user + (k == 1 ? "" : "-" + std::to_string(k)));
         std::error_code made;
         if (!present(candidate) && !p.make_private(candidate, p.user, made) && made) return failed(reason(made));
         const std::string why = p.distrust(candidate, p.user, true);
         if (why.empty()) mine = candidate;
         else if (first_why.empty()) first_why = candidate.u8string() + ": " + why;
     }
-    if (mine.empty()) return refuse(", and no folder under " + root.u8string() + " is this user's alone (" + first_why + ")");
+    if (mine.empty())
+        return refuse(", and no folder Sokuji-" + p.user + " under " + root.u8string() + " is this user's alone (" + first_why + ")");
 
     const fs::path dir = mine / ("espeak-" + stamp);
     const fs::path target = dir / "espeak-ng-data";
@@ -623,6 +621,7 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
     default: break;
     }
 
+    std::error_code ec;
     const fs::path tmp = mine / ("espeak-" + stamp + ".tmp-" + unique_suffix());
     fs::remove_all(tmp, ec);   // a folder of this very name is a crashed run's leftover: no running process has this id
     fs::create_directory(tmp, ec);
@@ -663,7 +662,7 @@ EspeakPlatform this_platform() {
     p.user = current_user_sid();
     p.distrust = windows_distrust;
     p.make_private = windows_make_private;
-    if (const fs::path root = program_data(); !root.empty() && !p.user.empty()) p.copy_root = root / "Sokuji";
+    if (!p.user.empty()) p.copy_root = program_data();
 #else
     p.opens = [](const std::filesystem::path &) { return true; };   // the stat takes the UTF-8 bytes as they are
     p.short_name = [](const std::filesystem::path &dir) { return dir; };

@@ -90,25 +90,26 @@ SessionPlan plan_session(const FamilyInfo &f, const std::filesystem::path &model
 // - BesideLibrary: <lib_dir>/espeak-ng-data as it is (POSIX always; Windows with an ASCII lib_dir or a UTF-8 code page).
 // - ShortName: lib_dir's 8.3 short name followed by espeak-ng-data. Only lib_dir is shortened: audio.cpp refuses any other
 //   folder name.
-// - Copy: <copy_root>/<user>/espeak-<stamp>/espeak-ng-data, copy_root being %ProgramData%\Sokuji and <user> this user's
-//   SID (ASCII). Every user may make folders in %ProgramData%, so one there is used only if this user controls it
-//   (`distrust`): copy_root and each folder below it that is used is not a reparse point (a junction or symbolic link), is
-//   owned by this user, SYSTEM, Administrators or TrustedInstaller, and lets no one else delete or rename what is in it or
-//   change its permissions. The per-user folder must also be owned by this user and writable by no one else; it is made
-//   with a protected DACL (`make_private`: full control for this user, SYSTEM and Administrators, nothing inherited), and
-//   one that fails the check is left alone for <user>-2 ... <user>-9. A copy root that fails it refuses the load, naming
-//   the folder and why. The stamp (espeak_data_stamp) only tells versions apart, so a newer app's data gets its own folder:
-//   a copy is reused only if its files match the library's byte for byte, and one that does not is replaced. It is copied
-//   into a temporary sibling and renamed into place, so the final name only ever holds a whole copy, and processes racing
-//   each other all end up with the one whole copy.
+// - Copy: <copy_root>/Sokuji-<user>/espeak-<stamp>/espeak-ng-data, copy_root being %ProgramData% and <user> this user's
+//   SID (ASCII), so each user's copy lives in a folder of its own. Every user may make folders in %ProgramData%, so one is
+//   used only if this user controls it (`distrust`): Sokuji-<user> must not be a reparse point (a junction or symbolic
+//   link), must be owned by this user and must let no one else write in it, delete or rename what is in it, or change its
+//   permissions. It is made with a protected DACL (`make_private`: full control for this user, SYSTEM and Administrators,
+//   nothing inherited). One that fails the check (squatted by another account, say) is left alone for Sokuji-<user>-2 ...
+//   -9; if all fail the load is refused, naming the folder and why. The folders below it that are used must not be
+//   reparse points and must be owned by this user, SYSTEM, Administrators or TrustedInstaller. The stamp
+//   (espeak_data_stamp) only tells versions apart, so a newer app's data gets its own folder: a copy is reused only if its
+//   files match the library's byte for byte, and one that does not is replaced. It is copied into a temporary sibling and
+//   renamed into place, so the final name only ever holds a whole copy, and processes racing each other all end up with
+//   the one whole copy.
 // Else the error names lib_dir. `platform` is this machine's (this_platform()); tests give their own.
 enum class EspeakWay { UserSetting, BesideLibrary, ShortName, Copy };   // UserSetting: ensure_espeak_data only
 struct EspeakPlatform {
     std::function<bool(const std::filesystem::path &data)> opens;   // eSpeak-ng opens the espeak-ng-data folder `data`
     std::function<std::filesystem::path(const std::filesystem::path &dir)> short_name;   // dir's 8.3 spelling, else dir
-    std::filesystem::path copy_root;                                 // where a copy may go; empty: no copy
+    std::filesystem::path copy_root;                                 // where the user's folder goes; empty: no copy
     std::string user;                                                // this user's SID; empty: no copy
-    // Why the folder `dir` is not safe to use, "" when it is (above); `own`: the per-user folder's stricter check.
+    // Why the folder `dir` is not safe to use, "" when it is (above); `own`: the user's folder's stricter check.
     std::function<std::string(const std::filesystem::path &dir, const std::string &user, bool own)> distrust;
     // Makes the folder `dir` this user's alone; false when it cannot (ec says why; an existing `dir` is no error).
     std::function<bool(const std::filesystem::path &dir, const std::string &user, std::error_code &ec)> make_private;
