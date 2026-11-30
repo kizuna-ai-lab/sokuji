@@ -75,7 +75,8 @@ below, which are evidence for the release report.
   join (the jump at the join over the median jump within 10 ms either side) at the native rate, with each chunk resampled
   alone, and with one stateful `Resampler`, and writes `{max, median}` per signal to `seams.json` here, keyed
   `"<card>@<quant>/<tier>"`. A ratio near 1 is a smooth join; a high `perChunk` against a low `stateful` shows per-chunk
-  resampling is what makes the clicks.
+  resampling is what makes the clicks. A step at a join inside a flat window has no finite ratio: it is written as the
+  string `"Infinity"` (JSON has no Infinity, and `null` would read as missing data).
 - **`report-streaming`** prints each card's latency per tier and its streaming error per language against the offline
   grade: streaming is worse when its error is above the offline grade's upper bound (`ciUpper`; a grade from before
   cells kept it mirrors `ciLower` about the error). Lines that need the owner's eye end in `FLAG`: worse, missing, or no

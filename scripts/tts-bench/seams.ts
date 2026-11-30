@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { seamRatios, summarize } from './seamMetric';
+import { seamRatios, seamsJson, summarize } from './seamMetric';
 
 const OUT_RATE = 48000;   // what the player runs at
 
@@ -78,5 +78,5 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
     stateful: rated(concat(stateful), statefulJoins, OUT_RATE),
   };
 }
-writeFileSync(outFile, `${JSON.stringify(results, null, 1)}\n`);
+writeFileSync(outFile, seamsJson(results));
 console.log(`${Object.keys(results).length} captures -> ${outFile}`);

@@ -26,3 +26,11 @@ export function summarize(ratios: readonly number[]): { max: number; median: num
   const mid = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
   return { max: s[s.length - 1], median: mid };
 }
+
+/** seams.json's text: the results, one space of indent, and a final newline. JSON has no Infinity or NaN and
+ *  JSON.stringify writes them as null, which would read as missing data: a nonfinite figure (a step over a flat window
+ *  is Infinity) is written as the string "Infinity", "-Infinity" or "NaN"; finite ones stay numbers. */
+export function seamsJson(results: Record<string, unknown>): string {
+  const keep = (_key: string, v: unknown) => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : v);
+  return `${JSON.stringify(results, keep, 1)}\n`;
+}

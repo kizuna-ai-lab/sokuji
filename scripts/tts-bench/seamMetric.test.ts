@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { seamRatios } from './seamMetric';
+import { seamRatios, seamsJson } from './seamMetric';
 
 const RATE = 24000;
 const sine = (n: number, from = 0): Float32Array =>
@@ -29,5 +29,15 @@ describe('seamRatios', () => {
     x.fill(0.1, 50);
     expect(seamRatios(x, [50], RATE)).toEqual([Infinity]);
     expect(seamRatios(x, [70], RATE)).toEqual([0]);
+  });
+});
+
+describe('seamsJson', () => {
+  it('keeps an unbounded ratio apart from missing data, and finite figures as numbers', () => {
+    const text = seamsJson({ 'card@q8_0/cpu': { native: { max: Infinity, median: 0 }, perChunk: { max: 2.5, median: 1 }, stateful: { max: -Infinity, median: NaN } } });
+    expect(text.endsWith('}\n')).toBe(true);
+    expect(JSON.parse(text)).toEqual({
+      'card@q8_0/cpu': { native: { max: 'Infinity', median: 0 }, perChunk: { max: 2.5, median: 1 }, stateful: { max: '-Infinity', median: 'NaN' } },
+    });
   });
 });
