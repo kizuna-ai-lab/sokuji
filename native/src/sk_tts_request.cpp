@@ -429,12 +429,14 @@ std::string windows_distrust(const fs::path &dir, const std::string &user, bool 
     return why;
 }
 
-// EspeakPlatform::pin. Without FILE_SHARE_DELETE no one may open the folder for DELETE while this handle is open, and
-// renaming or deleting it needs exactly that, whatever DACL or delete-child right on %ProgramData% allows them. What
-// goes on inside it needs no DELETE on the folder itself: making, filling, renaming and removing the folders in it
-// (CreateDirectoryW, copying, MoveFileExW from one child to another, remove_all of a child) open only those children for
-// DELETE, and the folder only for adding to it (FILE_SHARE_WRITE allows that); this user's other processes hold it the
-// same way, asking only READ_CONTROL and FILE_READ_ATTRIBUTES, which no share mode restricts.
+// EspeakPlatform::pin. The hold asks for FILE_TRAVERSE, so Windows records its share mode, and that leaves out
+// FILE_SHARE_DELETE: while it is open no one may open the folder for DELETE, and renaming or deleting it needs exactly
+// that, whatever DACL or delete-child right on %ProgramData% allows them (a process's current folder is held the same
+// way). What goes on inside it needs no DELETE on the folder itself: making, filling, renaming and removing the folders
+// in it (CreateDirectoryW, copying, MoveFileExW from one child to another, remove_all of a child) open only those
+// children for DELETE, and the folder only to add to it (write access, which FILE_SHARE_WRITE allows, sharing the read
+// the hold asks for). This user's other processes hold it with the same access and sharing, which allow each other;
+// opens that ask only for attributes or READ_CONTROL (distrust's) are never share-checked.
 // The handles are never closed: eSpeak-ng opens files below the folder by path for the rest of the process.
 std::string windows_pin(const fs::path &dir, const std::string &user) {
     struct Holds {
@@ -445,8 +447,11 @@ std::string windows_pin(const fs::path &dir, const std::string &user) {
     const std::wstring key = dir.lexically_normal().native();
     std::lock_guard<std::mutex> lock(holds->m);
     if (const auto it = holds->by_path.find(key); it != holds->by_path.end()) return handle_distrust(it->second, user, true);
-    const HANDLE h = CreateFileW(dir.c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                                 OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    // FILE_TRAVERSE: share modes are enforced only for opens that ask for data or DELETE access; READ_CONTROL and
+    // FILE_READ_ATTRIBUTES are for the check below.
+    const HANDLE h = CreateFileW(dir.c_str(), FILE_TRAVERSE | SYNCHRONIZE | READ_CONTROL | FILE_READ_ATTRIBUTES,
+                                 FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                                 FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     if (h == INVALID_HANDLE_VALUE) return "Windows cannot hold it open (error " + std::to_string(GetLastError()) + ")";
     const std::string why = handle_distrust(h, user, true);   // the check on the very folder now held
     if (!why.empty()) {

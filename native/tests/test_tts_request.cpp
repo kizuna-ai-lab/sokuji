@@ -1201,9 +1201,11 @@ static void espeak_windows_pin() {
     const fs::path empty = root / "empty";
     EXPECT(real.make_private(empty, real.user, ec) && real.pin(empty, real.user).empty(), "a folder of this user's alone is held");
     EXPECT(!RemoveDirectoryW(empty.c_str()) && fs::is_directory(empty), "a held folder cannot be deleted, even empty");
-    // Another of this user's processes holds and checks it as this one does, at the same time.
-    const HANDLE second = CreateFileW(mine.c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                                      OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    // Another of this user's processes holds and checks it as this one does, at the same time: the same access (with
+    // FILE_TRAVERSE, so that Windows checks this open's sharing against the hold's) and the same sharing.
+    const HANDLE second = CreateFileW(mine.c_str(), FILE_TRAVERSE | SYNCHRONIZE | READ_CONTROL | FILE_READ_ATTRIBUTES,
+                                      FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                                      FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     EXPECT(second != INVALID_HANDLE_VALUE, "another process can hold the user's folder while this one does");
     if (second != INVALID_HANDLE_VALUE) CloseHandle(second);
     EXPECT(real.distrust(mine, real.user, true).empty(), "and check it");
