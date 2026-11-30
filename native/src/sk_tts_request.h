@@ -37,6 +37,13 @@ struct FamilyInfo {
     // The family cannot speak without a reference clip (cosyvoice3, m5 VoiceClone, both fireredtts3
     // checkpoints): a synth without one is refused here as a caller error instead of a backend throw.
     bool        voice_required;
+    // A streamed synth cancelled by a false callback stops forwarding without throwing, lets the generation finish
+    // and returns SK_ERR_CANCELLED (sk_tts.cpp synth_streaming), for a family whose interrupted generation leaves the
+    // next synth different from an uncancelled one and Sokuji cannot clear what it leaves (Task 16 step 4). neutts:
+    // its NeuCodec decoder keeps what it built for the last window length (audio.cpp fsq_audio_codec_runtime.cpp
+    // decode_head/decode_audio), a reuse is up to 1e-6 off a fresh build, and an unfinished synth leaves the first
+    // window's for the next synth, whose first window then reuses it instead of building afresh.
+    bool        drain_on_cancel = false;
 };
 
 const FamilyInfo *find_family(std::string_view name);
