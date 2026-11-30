@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEAD_S } from '../../lib/audio/clipQueue';
 import {
-  DEFAULT_EXPECTED_CHUNK_S, SpeechPacer, expectedChunkS, generationRate, projectPlayback, shouldStart, type HoldInputs,
+  DEFAULT_EXPECTED_CHUNK_S, MIN_RATE_SPAN_MS, SpeechPacer, expectedChunkS, generationRate, projectPlayback, shouldStart, type HoldInputs,
 } from './preBuffer';
 
 const RATE = 24000;
@@ -27,6 +27,21 @@ describe('generationRate', () => {
   it('from two arrivals on: the audio after the first over the time since it', () => {
     const arrivals = [{ atMs: 0, durS: 0.08 }, { atMs: 100, durS: 0.16 }, { atMs: 300, durS: 0.32 }];
     expect(generationRate(base({ arrivals }))).toBeCloseTo(1.6, 10);
+  });
+
+  it('two arrivals in the same millisecond are not a rate: the fallback, never Infinity', () => {
+    const arrivals = [{ atMs: 1000, durS: 0.32 }, { atMs: 1000, durS: 0.32 }];
+    expect(generationRate(base({ rtf: 4, arrivals }))).toBeCloseTo(0.25, 10);
+    expect(generationRate(base({ rtf: 4, previousRate: 0.3, arrivals }))).toBe(0.3);
+  });
+
+  it(`arrivals closer together than ${MIN_RATE_SPAN_MS} ms, or a clock step backwards, use the fallback`, () => {
+    const bunched = [{ atMs: 0, durS: 0.32 }, { atMs: MIN_RATE_SPAN_MS - 1, durS: 0.32 }];
+    expect(generationRate(base({ rtf: 2, arrivals: bunched }))).toBeCloseTo(0.5, 10);
+    const backwards = [{ atMs: 500, durS: 0.32 }, { atMs: 200, durS: 0.32 }];
+    expect(generationRate(base({ rtf: 2, arrivals: backwards }))).toBeCloseTo(0.5, 10);
+    const enough = [{ atMs: 0, durS: 0.32 }, { atMs: MIN_RATE_SPAN_MS, durS: 0.32 }];
+    expect(generationRate(base({ rtf: 2, arrivals: enough }))).toBeCloseTo(0.32 / (MIN_RATE_SPAN_MS / 1000), 10);
   });
 });
 

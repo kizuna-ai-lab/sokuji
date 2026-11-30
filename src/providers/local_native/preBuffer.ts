@@ -60,14 +60,21 @@ export interface HoldInputs {
   aheadS: number;
 }
 
+/** The shortest span between a sentence's first and last arrival that counts as a measured rate. Shorter (two blocks
+ *  landing together after a busy event loop, or a wall-clock step backwards) says nothing about the card's speed and
+ *  would read as near-infinite, starting a slow card at once; it falls back to the last sentence's rate or 1/rtf. */
+export const MIN_RATE_SPAN_MS = 50;
+
 /** Audio seconds generated per wall second. */
 export function generationRate(i: Pick<HoldInputs, 'rtf' | 'previousRate' | 'arrivals'>): number {
   const a = i.arrivals;
   if (a.length >= 2) {
-    const spanS = (a[a.length - 1].atMs - a[0].atMs) / 1000;
-    let audio = 0;
-    for (let k = 1; k < a.length; k++) audio += a[k].durS;
-    return spanS > 0 ? audio / spanS : Infinity;
+    const spanMs = a[a.length - 1].atMs - a[0].atMs;
+    if (spanMs >= MIN_RATE_SPAN_MS) {
+      let audio = 0;
+      for (let k = 1; k < a.length; k++) audio += a[k].durS;
+      return audio / (spanMs / 1000);
+    }
   }
   if (i.previousRate !== null && i.previousRate > 0) return i.previousRate;
   return 1 / (i.rtf > 0 ? i.rtf : TTS_ASSUMED_RTF);
