@@ -533,18 +533,28 @@ describe('a streamed sentence that runs far past its text', () => {
 
   it('is always above the native Qwen3 bound, so a runaway ends there as a normal sentence, not here as a failure', () => {
     // Mirrors qwen3_max_tokens (native/src/sk_tts_request.cpp): 5 s + 0.6 s per ideograph / kana / hangul + 0.15 s per
-    // other code point, in 12.5 frames a second, at most 2048 frames. Seconds of audio.
-    const cjk = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7a3\uff66-\uff9f]/u;
+    // other code point, in 12.5 frames a second, at most 2048 frames. Seconds of audio. The ranges are cjk_like's there.
+    const cjk = new RegExp('[\\u1100-\\u11FF\\u2E80-\\u2FDF\\u3005-\\u3007\\u3021-\\u3029\\u3038-\\u303B\\u3041-\\u30FF'
+      + '\\u3130-\\u318F\\u31F0-\\u31FF\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uA960-\\uA97F\\uAC00-\\uD7FF\\uF900-\\uFAFF'
+      + '\\uFF66-\\uFF9F\\uFFA0-\\uFFDC\\u{1B000}-\\u{1B16F}\\u{20000}-\\u{3134F}]', 'u');
     const nativeBoundSeconds = (text: string) => {
       let hundredths = 500;
       for (const ch of text) hundredths += cjk.test(ch) ? 60 : 15;
       return Math.min(Math.ceil(hundredths / 8), 2048) / 12.5;
     };
+    // The mirror gives the native helper's own answers: the frame counts native/tests/test_tts_request.cpp
+    // (qwen3_bound) pins for qwen3_max_tokens, an ideograph outside the BMP included.
+    const nativeFrames: Array<[string, number]> = [
+      ['我进入大群中住着大量社交猫的生活。', 185], ['', 63], ['Hi.', 69], ['こんにちは', 100], ['カタカナ', 93],
+      ['안녕하세요', 100], ['\u{20000}', 70], ['a'.repeat(1058), 2047], ['a'.repeat(1059), 2048],
+    ];
+    for (const [t, frames] of nativeFrames) expect(nativeBoundSeconds(t), t.slice(0, 20)).toBeCloseTo(frames / 12.5, 9);
     const samples = [
       '我进入大群中住着大量社交猫的生活。',                                                           // the 17-char runaway
       'The committee met on Tuesday morning to review the proposal for the new railway line, which would connect the north.'.slice(0, 100),
       '今日は天気がいいので、友達と一緒に公園へ散歩に行って、Tokyoの桜を見ながらお弁当を食べました。',
       'hello', '', '안녕하세요', 'a'.repeat(1500),
+      '\u{20BB7}野家で\u{29E3D}を食べた。\u{20000}\u{20001}\u{20002}',                                // ideographs outside the BMP
     ];
     for (const t of samples) {
       expect(streamedAudioCapSeconds(t), t).toBeGreaterThan(nativeBoundSeconds(t));
