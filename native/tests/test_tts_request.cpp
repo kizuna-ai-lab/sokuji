@@ -1691,23 +1691,27 @@ static void espeak_memo() {
     EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == other_data.u8string() && m->total() > kokoro_asked,
            "another library folder is looked up on its own");
 
-    // A refusal is not remembered: the next load asks again, and once eSpeak-ng can open the folder (here: the code page
-    // changed) it loads, and that folder is remembered.
+    // A refusal is not remembered: the next load asks again, and once eSpeak-ng can open the folder it loads, and that
+    // folder is remembered. An ASCII library folder of its own, with eSpeak-ng's reader modelled by a switch alone: the
+    // four families read their option back narrowly (reads_back_as, not modelled), so on Windows a non-ASCII folder that
+    // the model let through would still be refused there.
+    const fs::path retry = scratch("espeak_memo_retry");
+    const fs::path retry_data = make_espeak_data(retry);
     const auto r = std::make_shared<Asked>();
     const auto spelled = std::make_shared<std::atomic<bool>>(false);
     EspeakPlatform no_way = modelled(unchanged, {});
-    no_way.opens = [spelled](const fs::path &d) { return spelled->load() || ascii_parent(d); };
+    no_way.opens = [spelled](const fs::path &) { return spelled->load(); };
     no_way = counting(no_way, r);
     no_way.memo = std::make_shared<EspeakMemo>();
-    s = plan_espeak(kEspeakRows[0], dir, &no_way);
+    s = plan_espeak(kEspeakRows[0], retry, &no_way);
     EXPECT(!s.error.empty() && s.options.empty() && r->opens == 1, "(no spelling and no copy: refused)");
-    s = plan_espeak(kEspeakRows[0], dir, &no_way);
+    s = plan_espeak(kEspeakRows[0], retry, &no_way);
     EXPECT(!s.error.empty() && r->opens == 2, "a refusal is not remembered: the next load asks the platform again");
     spelled->store(true);
-    s = plan_espeak(kEspeakRows[0], dir, &no_way);
-    EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == data.u8string() && r->opens == 3, "once the folder can be opened, the load goes ahead");
-    s = plan_espeak(kEspeakRows[1], dir, &no_way);
-    EXPECT(s.error.empty() && sopt(s, kEspeakRows[1].key) == data.u8string() && r->opens == 3, "and that folder is remembered");
+    s = plan_espeak(kEspeakRows[0], retry, &no_way);
+    EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == retry_data.u8string() && r->opens == 3, "once the folder can be opened, the load goes ahead");
+    s = plan_espeak(kEspeakRows[1], retry, &no_way);
+    EXPECT(s.error.empty() && sopt(s, kEspeakRows[1].key) == retry_data.u8string() && r->opens == 3, "and that folder is remembered");
     // The same for data that was missing and is put back.
     const fs::path later = scratch("espeak_memo_later");
     EspeakPlatform plain = modelled(unchanged, {});
