@@ -521,11 +521,24 @@ def cell_threads(device: str, kind: str = 'accuracy') -> int:
     return int(os.environ.get('SK_BENCH_THREADS', '8')) if device == 'cpu' and kind in ('accuracy', 'cancel') else 0
 
 
+# The families whose S3Gen decoder reads seed 0 as "pick a random one" (audio.cpp s3gen_runtime.cpp choose_seed).
+S3GEN_FAMILIES = ('chatterbox', 'kitten_tts2', 'chatterbox_turbo')
+
+
+def cell_seed(family: str) -> str:
+    """The seed a cell fixes (SOKUJI_TTS_SEED; owner, 2026-12-01: production draws a random one per synthesis): the one
+    every measurement was taken with, 0, or 1 for the S3Gen families."""
+    return '1' if family in S3GEN_FAMILIES else '0'
+
+
 def run_cell(args: dict) -> dict:
     limit = cell_minutes()
+    # The cell's own process starts with the seed fixed, so the library reads it on every platform (a Windows CRT reads
+    # the environment its process started with).
+    env = {**os.environ, 'SOKUJI_TTS_SEED': cell_seed(args.get('card', {}).get('family', ''))}
     try:
         p = subprocess.run([sys.executable, __file__, '_cell', json.dumps(args)], capture_output=True, text=True,
-                           env=os.environ, timeout=limit * 60)
+                           env=env, timeout=limit * 60)
     except subprocess.TimeoutExpired:
         return {'missing': f'timed out after {limit:g} min'}
     return parse_cell_output(p.returncode, p.stdout, p.stderr)

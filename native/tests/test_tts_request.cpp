@@ -54,10 +54,16 @@ static const FamilyInfo &fam(const char *name) {
     return *f;
 }
 
+// The caller's fresh seed draw in every plan below (sk_tts_synth draws one per request); no plan fixes a seed unless it
+// says so (seeds()).
+static constexpr uint32_t kDraw = 987654321u;
+static const char *const kDrawText = "987654321";
+
 static RequestInputs in(const char *language) {
     RequestInputs r{};
     r.language = language;
     r.speed = 1.0f;
+    r.random_seed = kDraw;
     return r;
 }
 static RequestInputs with_clip(const char *language, const char *ref_text) {
@@ -77,19 +83,18 @@ static std::string opt(const RequestPlan &p, const char *k) { auto it = p.option
 
 static void existing_families() {
     // qwen3_tts: any language becomes "auto"; it samples as audio.cpp does (greedy decoding ran on past the text:
-    // 141 characters became 19.8 s of audio instead of 9.9 s on the official CLI), seed 0 keeps it repeatable; its
+    // 141 characters became 19.8 s of audio instead of 9.9 s on the official CLI), with a seed of its own (seeds()); its
     // length is bounded by its text (qwen3_bound).
     RequestPlan p = plan_request(fam("qwen3_tts"), in("en"));
     EXPECT(p.error.empty() && p.text_language == "auto", "qwen3 language auto");
-    EXPECT(p.options.size() == 2 && opt(p, "seed") == "0" && has(p, "max_tokens"),
-           "qwen3 samples by its own default: seed and its length bound only");
+    EXPECT(p.options.size() == 1 && has(p, "max_tokens"), "qwen3 samples by its own default: its length bound only");
     EXPECT(!has(plan_request(fam("index_tts2"), in("en")), "do_sample"), "index_tts2 samples by its own default");
     p = plan_request(fam("qwen3_tts"), with_clip("ja", "hello"));
     EXPECT(p.send_clip && opt(p, "reference_text") == "hello", "qwen3 clip + transcript");
 
-    // irodori_tts: strict — language option "ja", seed, nothing else, even with a transcript.
+    // irodori_tts: strict — language option "ja", nothing else, even with a transcript.
     p = plan_request(fam("irodori_tts"), with_clip("ja", "こんにちは"));
-    EXPECT(p.options.size() == 2 && opt(p, "language") == "ja" && opt(p, "seed") == "0", "irodori options");
+    EXPECT(p.options.size() == 1 && opt(p, "language") == "ja", "irodori options");
     EXPECT(p.send_clip && !has(p, "reference_text") && !has(p, "do_sample"), "irodori drops transcript and do_sample");
 
     // index_tts2: language goes to the options, lower-cased.
@@ -117,7 +122,7 @@ static void existing_families() {
 static void ming3() {
     const FamilyInfo &f = fam("ming3_tts");
     RequestPlan p = plan_request(f, in("en"));
-    EXPECT(p.error.empty() && !has(p, "do_sample") && opt(p, "seed") == "0", "ming3 options");
+    EXPECT(p.error.empty() && !has(p, "do_sample") && opt(p, "seed") == kDrawText, "ming3 options");
     for (const char *l : {"en", "ja", "zh", "ko", "de", "fr", "es"})
         EXPECT(plan_request(f, in(l)).text_language == l, "ming3 passes its languages");
     EXPECT(plan_request(f, in("it")).text_language.empty(), "ming3 blanks other languages");
@@ -162,7 +167,7 @@ static void zonos3() {
         EXPECT(opt(plan_request(f, in(l)), "language") == l, "zonos3 language option");
     EXPECT(!plan_request(f, in("ru")).error.empty(), "zonos3 refuses ru");
     RequestPlan p = plan_request(f, with_clip("en", "ref"));
-    EXPECT(p.send_clip && !has(p, "reference_text") && !has(p, "do_sample") && opt(p, "seed") == "0", "zonos3 never sends a transcript");
+    EXPECT(p.send_clip && !has(p, "reference_text") && !has(p, "do_sample") && !has(p, "seed"), "zonos3 never sends a transcript");
 }
 
 static void audio8() {
@@ -204,8 +209,8 @@ static void chatterbox() {
     RequestPlan p = plan_request(f, with_clip("pt-BR", "ref"));
     EXPECT(p.error.empty() && p.text_language == "pt", "chatterbox pt-BR is pt");
     EXPECT(p.send_clip && !has(p, "reference_text"), "chatterbox never sends the transcript");
-    // Chatterbox's S3Gen and T3 read seed 0 as "pick a random one" (choose_seed, s3gen_runtime.cpp:2377): it gets 1.
-    EXPECT(p.options.size() == 1 && opt(p, "seed") == "1", "chatterbox options: a nonzero seed only, it samples by its own default");
+    // Chatterbox draws its own seed at each prepare (session.cpp:65-66) and samples by its own default.
+    EXPECT(p.options.empty(), "chatterbox options: none");
     EXPECT(plan_request(f, with_clip("en", "")).text_language == "en", "chatterbox en");
     EXPECT(!plan_request(f, with_clip("ja", "")).error.empty(), "chatterbox refuses ja");
     EXPECT(!plan_request(f, in("en")).error.empty(), "chatterbox needs a clip");
@@ -219,7 +224,7 @@ static void magpie() {
     RequestPlan p = plan_request(f, with_preset("en", "Leo"));
     EXPECT(p.error.empty() && p.cached_voice_id == "Leo", "magpie preset");
     p = plan_request(f, with_clip("en", "ref"));
-    EXPECT(p.error.empty() && !p.send_clip && p.options.size() == 1 && opt(p, "seed") == "0", "magpie drops a clip; seed only");
+    EXPECT(p.error.empty() && !p.send_clip && p.options.size() == 1 && opt(p, "seed") == kDrawText, "magpie drops a clip; seed only");
     EXPECT(static_presets(f) == std::vector<std::string>({"Aria", "Jason", "John", "Leo", "Sofia"}), "magpie presets");
 }
 
@@ -248,7 +253,7 @@ static void miotts() {
     EXPECT(!plan_request(f, with_clip("zh", "")).error.empty(), "miotts refuses zh");
     EXPECT(!plan_request(f, in("en")).error.empty(), "miotts needs a clip");
     const RequestPlan p = plan_request(f, with_clip("en", "ref"));
-    EXPECT(p.options.size() == 1 && opt(p, "seed") == "0", "miotts options: seed only, it samples by its own default");
+    EXPECT(p.options.empty(), "miotts options: none, it samples with a seed of its own");
 }
 
 static void dots() {
@@ -290,7 +295,7 @@ static void voxmel() {
     RequestInputs bare = in("en");
     bare.ref_text = "ref";
     const RequestPlan p = plan_request(f, bare);
-    EXPECT(p.error.empty() && p.options.size() == 1 && opt(p, "seed") == "0", "voxmel bare: seed only");
+    EXPECT(p.error.empty() && p.options.empty(), "voxmel bare: no options");
     EXPECT(opt(plan_request(f, with_clip("zh", "ref")), "reference_text") == "ref", "voxmel clip + transcript");
     EXPECT(!plan_request(f, in("ja")).error.empty(), "voxmel refuses ja");
 }
@@ -323,7 +328,7 @@ static void glm() {
     EXPECT(!plan_request(f, in("zh")).error.empty(), "glm needs a clip");
     EXPECT(!plan_request(f, with_clip("zh", "")).error.empty(), "glm needs the clip's transcript");
     const RequestPlan p = plan_request(f, with_clip("zh", "ref"));
-    EXPECT(p.error.empty() && opt(p, "reference_text") == "ref" && opt(p, "seed") == "0" && !has(p, "do_sample"), "glm clip + transcript");
+    EXPECT(p.error.empty() && opt(p, "reference_text") == "ref" && opt(p, "seed") == kDrawText && !has(p, "do_sample"), "glm clip + transcript");
     EXPECT(!plan_request(f, with_clip("ja", "ref")).error.empty(), "glm refuses ja");
 }
 
@@ -340,8 +345,8 @@ static void kitten() {
     }
     EXPECT(plan_request(f, with_preset("de", "Luna")).cached_voice_id == "Luna", "kitten keeps a chosen preset");
     EXPECT(!plan_request(f, with_clip("en", "")).error.empty(), "kitten needs the clip's transcript");
-    // Its S3Gen decoder reads seed 0 as "pick a random one", as Chatterbox does.
-    EXPECT(opt(plan_request(f, in("en")), "seed") == "1" && !has(plan_request(f, in("en")), "do_sample"), "kitten seed 1, no do_sample");
+    // It draws its own seed (session.cpp:201-205); its S3Gen decoder would read 0 as "pick a random one" anyway.
+    EXPECT(!has(plan_request(f, in("en")), "seed") && !has(plan_request(f, in("en")), "do_sample"), "kitten no seed, no do_sample");
     EXPECT(!plan_request(f, in("sv")).error.empty(), "kitten refuses a language it has no voice for");
     const auto presets = static_presets(f);
     EXPECT(presets.size() == 124 && presets.front() == "Bruno", "kitten presets");
@@ -1808,9 +1813,9 @@ static void batch3_english_only() {
 
 static void batch3_kitten_tiny_voca() {
     RequestPlan p = plan_request(fam("kitten_tts"), in("en"));
-    EXPECT(p.options.size() == 1 && opt(p, "seed") == "0", "kitten_tts speed 1: seed only");
+    EXPECT(p.options.empty(), "kitten_tts speed 1: no options");
     p = plan_request(fam("kitten_tts"), sped("en", 1.2f));
-    EXPECT(p.options.size() == 2 && opt(p, "seed") == "0" && opt(p, "speed") == "1.200000", "kitten_tts speed 1.2");
+    EXPECT(p.options.size() == 1 && opt(p, "speed") == "1.200000", "kitten_tts speed 1.2");
     EXPECT(opt(plan_request(fam("kitten_tts"), sped("en", 9.0f)), "speed") == "9.000000", "kitten_tts speed is not clamped");
     p = plan_request(fam("kitten_tts"), with_preset("en", "Bella"));
     EXPECT(p.error.empty() && p.cached_voice_id == "Bella", "kitten_tts preset");
@@ -1884,7 +1889,7 @@ static void batch3_seed_and_leaks() {
         r.load_language = "de";
         const RequestPlan p = plan_request(fam(name), r);
         EXPECT(p.error.empty(), "batch3 plan has no error");
-        EXPECT(opt(p, "seed") == (std::string(name) == "chatterbox_turbo" ? "1" : "0"), "batch3 seed");
+        EXPECT(opt(p, "seed") == (draws_own_seed(fam(name)) ? "<unset>" : kDrawText), "batch3 seed");
         EXPECT(!has(p, "do_sample") && !has(p, "reference_text") && !has(p, "language"), "batch3 plans carry no do_sample, reference_text or language");
     }
 }
@@ -1984,6 +1989,70 @@ static void streaming_families() {
     for (const auto &n : want) if (!got.count(n)) { std::printf("FAIL streaming_families: %s does not stream\n", n.c_str()); ++failures; }
     for (const auto &n : got) if (!want.count(n)) { std::printf("FAIL streaming_families: %s streams\n", n.c_str()); ++failures; }
     EXPECT(!fam("omnivoice").streaming, "omnivoice is offline");
+}
+
+// Owner (2026-12-01): every synthesis draws its own seed; a fixed one only when the process asks for it (SOKUJI_TTS_SEED:
+// measurements and tests). A family whose audio.cpp session picks a random seed itself when a request names none gets
+// none (audio.cpp v0.9.6: random_u32_seed / random_u64_seed when the option is absent; omnivoice keeps its session RNG,
+// seeded from std::random_device; chatterbox and pocket_tts capture a fresh one at each prepare, which sk_tts_synth runs
+// per request). Every other family would use a fixed default (supertonic, voxcpm1, voxcpm2, vibevoice, fireredtts3 and
+// piper_tts 1234; ming3_tts 1895; m5_tts 2026; cosyvoice3 1986; dots_tts 42; magpie_tts, plapre, glm_tts, inflect_v2 and
+// tiny_voca 0; sanoTTS a hash of each chunk's text; chatterbox_turbo 0, which its T3 reads as a constant), so it gets the
+// caller's fresh draw.
+static void seeds() {
+    const std::set<std::string> own = {
+        "moss_tts_nano", "qwen3_tts", "omnivoice", "pocket_tts", "irodori_tts", "index_tts2", "zonos3", "audio8_tts",
+        "lfm3_audio", "chatterbox", "kokoro_tts", "miotts", "voxmel_tts", "lfm2_audio_en", "lfm2_audio_ja", "kitten_tts2",
+        "neutts", "kitten_tts", "soprano_tts", "sopro_tts", "gradium_phonon", "pocket_tts_small"};
+    for (const auto &n : own) EXPECT(find_family(n) != nullptr, "seeds: a family that draws its own seed exists");
+
+    // SOKUJI_TTS_SEED's value.
+    EXPECT(!seed_setting(nullptr).seed && seed_setting(nullptr).error.empty(), "seed setting: unset");
+    EXPECT(!seed_setting("").seed && seed_setting("").error.empty(), "seed setting: empty is unset");
+    EXPECT(seed_setting("0").seed == 0u && seed_setting("0").error.empty(), "seed setting: 0");
+    EXPECT(seed_setting("1").seed == 1u, "seed setting: 1");
+    EXPECT(seed_setting("4294967295").seed == 4294967295u, "seed setting: the largest u32");
+    for (const char *bad : {"4294967296", "-1", "abc", " 5", "5 ", "5x", "0x10", "+3", "99999999999999999999"}) {
+        const SeedSetting b = seed_setting(bad);
+        if (b.seed || b.error.find("SOKUJI_TTS_SEED") == std::string::npos) {
+            std::printf("FAIL seeds: SOKUJI_TTS_SEED=\"%s\" is not refused by name\n", bad);
+            ++failures;
+        }
+    }
+
+    const std::string names = valid_family_names();
+    int seen = 0;
+    for (size_t at = 0; at < names.size();) {
+        const size_t bar = names.find(" | ", at);
+        const std::string name = names.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
+        at = bar == std::string::npos ? names.size() : bar + 3;
+        const FamilyInfo &f = fam(name.c_str());
+        ++seen;
+        // A plan each family accepts: its own language, a clip with a transcript where it clones.
+        const char *lang = name == "irodori_tts" || name == "lfm2_audio_ja" ? "ja" : name == "plapre" ? "da"
+                         : name.rfind("sanotts_", 0) == 0 ? "de" : "en";
+        RequestInputs r = f.clones ? with_clip(lang, "ref") : in(lang);
+        r.load_language = "de";
+        RequestPlan p = plan_request(f, r);
+        if (!p.error.empty()) { std::printf("FAIL seeds: %s: %s\n", name.c_str(), p.error.c_str()); ++failures; continue; }
+        if (draws_own_seed(f) != (own.count(name) > 0)) { std::printf("FAIL seeds: %s draws_own_seed is wrong\n", name.c_str()); ++failures; }
+        const std::string want = own.count(name) ? "<unset>" : kDrawText;
+        if (opt(p, "seed") != want) {
+            std::printf("FAIL seeds: %s sends seed %s with no fixed seed, want %s\n", name.c_str(), opt(p, "seed").c_str(), want.c_str());
+            ++failures;
+        }
+        for (const uint32_t fixed : {0u, 1u, 7u, 4294967295u}) {
+            r.fixed_seed = fixed;
+            p = plan_request(f, r);
+            if (opt(p, "seed") != std::to_string(fixed)) {
+                std::printf("FAIL seeds: %s sends seed %s with SOKUJI_TTS_SEED=%u\n", name.c_str(), opt(p, "seed").c_str(), fixed);
+                ++failures;
+            }
+        }
+    }
+    EXPECT(seen == 44, "seeds: every family checked");
+    // Chatterbox Turbo's T3 maps seed 0 to a constant (t3_turbo_component.cpp:141): a draw is never 0, and is sent.
+    EXPECT(opt(plan_request(fam("chatterbox_turbo"), in("en")), "seed") == kDrawText, "chatterbox_turbo gets the draw");
 }
 
 // Task 16: Qwen3-TTS stops at a length its text allows. Unbounded, it generates up to its checkpoint's 8192 codec
@@ -2102,6 +2171,7 @@ int main() {
     load_mode();
     streaming_families();
     qwen3_bound();
+    seeds();
     if (failures) { std::printf("test_tts_request: %d failure(s)\n", failures); return 1; }
     std::printf("test_tts_request: ok\n");
     return 0;

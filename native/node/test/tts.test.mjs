@@ -103,8 +103,10 @@ test('onAudio never runs after the promise settles', { skip }, async () => {
   };
   const a = await run();
   assert.ok(a.length > 0);
-  // Synthesis is deterministic (seed 0), so a second run gives the same samples: the arrays the
-  // first run handed out are copies, not views the next run overwrote.
+  // With the seed fixed (SOKUJI_TTS_SEED=0, which ctest's test_node_addon starts node with; production draws a random
+  // one per synthesis) a second run gives the same samples: the arrays the first run handed out are copies, not views
+  // the next run overwrote.
+  assert.equal(process.env.SOKUJI_TTS_SEED, '0', 'run under ctest (test_node_addon), which fixes the seed');
   const b = await run();
   const flat = (chunks) => Float32Array.from(chunks.flatMap((c) => [...c]));
   assert.ok(flat(a).some((x) => Math.abs(x) > 0.01));   // speech, not silence

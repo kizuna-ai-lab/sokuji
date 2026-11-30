@@ -55,6 +55,14 @@ int main(int argc, char **argv) {
     const char *module_dir = argc > 1 ? argv[1] : ".";
     const char *supertonic_dir = env_or_skip("SK_TEST_TTS_SUPERTONIC_DIR");
     const char *moss_dir = env_or_skip("SK_TEST_TTS_MOSS_DIR");
+    // This test compares syntheses for equality (streamed against offline, after a cancel against before), so it fixes
+    // the seed every synthesis would otherwise draw at random (SOKUJI_TTS_SEED, native/README.md). Neither family here
+    // reads 0 as "pick a random one". Set before any synthesis: the library reads it per request.
+#if defined(_WIN32)
+    _putenv_s("SOKUJI_TTS_SEED", "0");
+#else
+    setenv("SOKUJI_TTS_SEED", "0", 1);
+#endif
 
     sk_init_options iopt = {};
     iopt.abi_version = SK_ABI_VERSION;

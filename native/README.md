@@ -235,15 +235,21 @@ seven families have no enumerable presets and return zero names); `sk_tts_set_vo
 a reference clip (+ optional transcript, mandatory for `omnivoice` and `qwen3_tts` — ruling
 R15(s4): qwen3_tts's ICL clone mode requires it too) and `sk_tts_set_preset`
 stores a preset id — both apply to every subsequent `sk_tts_synth` call on the handle until
-the other is set (each clears the other); `sk_tts_synth` runs greedy/deterministic synthesis
-(`seed=0`, `do_sample=false`) for every family EXCEPT `irodori_tts` (which validates every
-request option against its own model spec and does not declare `do_sample`, so only `seed=0`
-is sent — see `sk_tts.cpp`'s `build_request`) and `moss_tts_nano`, which runs sampled
-decoding (`seed=0`, `do_sample=true` — Ruling R23, `.superpowers/moss-eoc-verdict.md`: greedy
-argmax decode never reaches this checkpoint's own end-of-content token for ordinary input,
-running to the 300-frame/24.000s `max_new_frames` cap instead; sampling reaches real EOC in
-2.6-3.7s). The fixed seed keeps output deterministic per build either way — sampling only
-changes argmax-vs-sample for the stop decision, not run-to-run reproducibility. Either way,
+the other is set (each clears the other); `sk_tts_synth` decodes as each family does by
+default (no family is forced to greedy; `moss_tts_nano` is asked for sampled decoding,
+`do_sample=true` — Ruling R23, `.superpowers/moss-eoc-verdict.md`: greedy argmax decode never
+reaches this checkpoint's own end-of-content token for ordinary input). **Every synthesis
+draws a random seed**: a family whose audio.cpp session picks its own when the request names
+none gets no `seed` option, and every other family (whose own default is a fixed number) gets
+one the library draws per request, 1 to 2^31-1 (`sk_tts_request.cpp`'s `draws_own_seed` lists
+which is which). **`SOKUJI_TTS_SEED`** fixes it instead, for measurements and tests only: set
+to a whole number from 0 to 4294967295, every family gets exactly that seed (0 included; the
+S3Gen families `chatterbox`, `kitten_tts2` and `chatterbox_turbo` read 0 as "pick a random
+one", so the bench gives them 1); any other value fails the synth with
+`SK_ERR_INVALID_ARGUMENT`. The library reads it on every `sk_tts_synth`, so set it before
+synthesizing; on Windows set it before the process starts unless the CRT's own `_putenv` sets
+it (Node's `process.env` does not reach the library there). The bench harness and the test
+fixtures that compare two syntheses set it. Either way,
 `sk_tts_synth` delivers f32 interleaved PCM through `sk_audio_cb`:
 offline handles call it exactly once with the whole buffer, streaming handles once per chunk
 the family produces — one codec frame or a few (80 ms for qwen3_tts, moss_tts_nano, the lfm

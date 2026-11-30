@@ -1093,6 +1093,53 @@ bool cjk_like(uint32_t c) {
 
 }  // namespace
 
+SeedSetting seed_setting(const char *value) {
+    SeedSetting out;
+    if (!value || !*value) return out;
+    const std::string_view v(value);
+    // Plain decimal digits only: a sign, a space or a hex prefix would be read some other way by some other parser.
+    const bool digits = v.size() <= 10 && std::all_of(v.begin(), v.end(), [](unsigned char c) { return c >= '0' && c <= '9'; });
+    uint64_t n = 0;
+    if (digits) for (const char c : v) n = n * 10 + static_cast<uint64_t>(c - '0');
+    if (!digits || n > UINT32_MAX) {
+        out.error = std::string(kSeedVariable) + " must be a whole number from 0 to 4294967295, not '" + std::string(v) + "'";
+        return out;
+    }
+    out.seed = static_cast<uint32_t>(n);
+    return out;
+}
+
+// audio.cpp v0.9.6, where each session reads `seed` when the request names none (the rest use a fixed default; seeds() in
+// test_tts_request.cpp lists them).
+bool draws_own_seed(const FamilyInfo &f) {
+    static constexpr const char *kOwnSeed[] = {
+        "moss_tts_nano",     // moss/moss_tts_nano/session.cpp:94-95, random_u32_seed()
+        "qwen3_tts",         // qwen3_tts/session.cpp:118-119, random_u32_seed()
+        "omnivoice",         // session.cpp:118-119 leaves it unset: the session RNG goes on, seeded from std::random_device (generator.cpp:1898)
+        "pocket_tts",        // pocket_tts/session.cpp:164-165, random_u32_seed() at each prepare, which sk_tts_synth runs per request
+        "gradium_phonon",    // the pocket_tts session (gradium_phonon.cpp:279-292)
+        "pocket_tts_small",  // pocket_tts_small/session.cpp:156-157, random_u32_seed()
+        "irodori_tts",       // irodori_tts/session.cpp:221-225, random_u32_seed()
+        "index_tts2",        // index_tts2/request.cpp:183-186, random_u32_seed()
+        "zonos3",            // community zonos3/session.cpp:263, random_u32_seed()
+        "audio8_tts",        // community audio8_tts/session.cpp:142, random_u32_seed()
+        "lfm3_audio",        // community lfm3_audio/session.cpp:195, random_u64_seed()
+        "lfm2_audio",        // community lfm2_audio/session.cpp:626, 908, random_u64_seed()
+        "chatterbox",        // chatterbox/session.cpp:65-66, random_u32_seed() at each prepare (run reuses it, :538-540)
+        "kitten_tts2",       // community kitten_tts2/session.cpp:201-205, random_u64_seed() & 0x7fffffff
+        "kokoro_tts",        // kokoro_tts/session.cpp:656, random_u64_seed()
+        "miotts",            // miotts/session.cpp:193-194, random_u32_seed()
+        "voxmel_tts",        // voxmel_tts/session.cpp:57, random_u64_seed()
+        "neutts",            // neutts/session.cpp:95, random_u64_seed()
+        "kitten_tts",        // community kitten_tts/session.cpp:267, random_u64_seed()
+        "soprano_tts",       // community soprano_tts/session.cpp:68-74, random_u64_seed()
+        "sopro_tts",         // community sopro_tts/session.cpp:257-263, random_u64_seed()
+    };
+    for (const char *own : kOwnSeed)
+        if (f.engine_family == std::string_view(own)) return true;
+    return false;
+}
+
 // Task 16: unset, audio.cpp's `max_tokens` is the checkpoint's generation_config value (8192 frames = 655 s for the
 // Qwen3-TTS Base GGUFs; 2048 when absent: qwen3_tts/assets.cpp:115-117), and a freshly loaded 0.6B with the session's
 // clip ran away on a 17-character sentence (106-313 s of audio, never ending, offline and streaming alike). It bounds
@@ -1273,15 +1320,17 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     // Qwen3-TTS stops at a length its text allows (both cards, offline and streaming; qwen3_max_tokens).
     if (is(f, "qwen3_tts")) p.options["max_tokens"] = std::to_string(qwen3_max_tokens(in.text));
 
-    // Ruling R7(s4), revised 2026-11-29: a fixed seed makes every family repeatable, sampled or not, so no family is
-    // forced to greedy decoding any more. Greedy made Qwen3-TTS run on past its text (the official audio.cpp CLI:
-    // 141 characters, 9.9 s sampled, 19.8 s greedy), and qwen3_tts, index_tts2, chatterbox and miotts all sample by
-    // default. moss_tts_nano still asks for sampling explicitly (Ruling R23), the value its spec defaults to anyway.
+    // Ruling R7(s4), revised 2026-11-29: no family is forced to greedy decoding. Greedy made Qwen3-TTS run on past its
+    // text (the official audio.cpp CLI: 141 characters, 9.9 s sampled, 19.8 s greedy), and qwen3_tts, index_tts2,
+    // chatterbox and miotts all sample by default. moss_tts_nano still asks for sampling explicitly (Ruling R23), the
+    // value its spec defaults to anyway.
     if (f.accepts_do_sample && f.sample_decode) p.options["do_sample"] = "true";
-    // The fixed seed is 0, except where a family reads 0 as "pick a random seed": Chatterbox's T3 and S3Gen
-    // (choose_seed, audio.cpp framework/codecs/s3gen_runtime.cpp:2377 and models/chatterbox/component_weights.cpp).
-    // kitten_tts2 decodes with S3Gen too, and so does Chatterbox Turbo (B§4.8).
-    p.options["seed"] = (is(f, "chatterbox") || is(f, "kitten_tts2") || is(f, "chatterbox_turbo")) ? "1" : "0";
+    // The seed (owner, 2026-12-01): every synthesis draws its own; a fixed one is for measurements and tests, which ask
+    // for it (SOKUJI_TTS_SEED) and then get exactly that value, 0 included (the S3Gen families read 0 as "pick a random
+    // one": the bench passes them 1). A family that draws its own seed when the request names none gets none; any other
+    // would fall back to a fixed default, so it gets the caller's fresh draw.
+    if (in.fixed_seed) p.options["seed"] = std::to_string(*in.fixed_seed);
+    else if (!draws_own_seed(f)) p.options["seed"] = std::to_string(in.random_seed);
     return p;
 }
 

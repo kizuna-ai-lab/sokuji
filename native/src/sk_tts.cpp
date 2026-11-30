@@ -12,10 +12,12 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <random>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -107,8 +109,23 @@ rt::TaskRequest build_request(const sk_tts *t, const char *text, const sk::tts::
     return req;
 }
 
+// A fresh seed for one synthesis (RequestInputs::random_seed): 1 to 2^31-1, inside every family's seed range, never 0.
+uint32_t draw_seed() {
+    std::random_device rd;
+    return std::uniform_int_distribution<uint32_t>(1u, 0x7fffffffu)(rd);
+}
+
 sk::tts::RequestPlan plan_for(const sk_tts *t, const char *text, const char *language, float speed) {
+    // Read per request, so a test or a measurement can fix the seed (or stop fixing it) without reloading the model.
+    const sk::tts::SeedSetting seed = sk::tts::seed_setting(std::getenv(sk::tts::kSeedVariable));
+    if (!seed.error.empty()) {
+        sk::tts::RequestPlan refused;
+        refused.error = seed.error;
+        return refused;
+    }
     sk::tts::RequestInputs in;
+    in.fixed_seed = seed.seed;
+    in.random_seed = draw_seed();
     in.text = text ? text : "";
     in.language = language ? language : "";
     in.has_clone = t->has_clone;

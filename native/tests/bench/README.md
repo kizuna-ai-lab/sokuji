@@ -21,6 +21,10 @@ speed meter and Recommended/Faster picks as recognition cards, computed by `@han
 - **Limits** (owner, 2026-11-29: a stuck cell must never keep the machine busy all night): every cell is stopped after
   `SK_BENCH_CELL_MINUTES` (default 30) and recorded as missing ("timed out"); a CPU cell runs on `SK_BENCH_THREADS`
   threads (default 8). Run long jobs under `nice -n 19`.
+- **Seed:** the library draws a random seed for every synthesis unless `SOKUJI_TTS_SEED` fixes one (native/README.md).
+  Every cell's process starts with it fixed at the value the results were measured with: 0, or 1 for the S3Gen
+  families (`chatterbox`, `kitten_tts2`, `chatterbox_turbo`, which read 0 as "pick a random one"). So a cell repeats
+  itself, and a cancel cell's runs compare.
 - **Parallel cells:** `--jobs N` measures N accuracy cells (card × precision × language) at once, each in its own
   process with its own copy of the model; results are saved as each one finishes, so a resumed run still redoes only
   what is missing. On GB10 (128 GB) `--jobs 4` keeps the GPU busy. Speed runs ignore it: timings must not overlap.

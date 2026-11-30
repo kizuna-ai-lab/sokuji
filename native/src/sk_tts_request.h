@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -63,6 +64,12 @@ struct RequestInputs {
     float            speed = 1.0f;
     bool             streaming_session = false;
     std::string_view text;           // what will be spoken (UTF-8), as sk_tts_synth received it
+    // The seed (owner, 2026-12-01): every synthesis draws its own unless the process fixes one for measurements and tests.
+    // fixed_seed (SOKUJI_TTS_SEED, seed_setting) goes to every family as it is, 0 included. Without it, a family that picks
+    // a random seed of its own when a request names none gets none (draws_own_seed); any other family gets random_seed,
+    // the caller's fresh draw for this request (sk_tts_synth: 1 to 2^31-1, inside every family's range and never 0).
+    std::optional<uint32_t> fixed_seed;
+    uint32_t         random_seed = 0;
 };
 
 struct RequestPlan {
@@ -74,6 +81,15 @@ struct RequestPlan {
 };
 
 RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in);
+
+// The environment variable that fixes every synthesis's seed, for measurements and tests only (native/README.md).
+inline constexpr const char *kSeedVariable = "SOKUJI_TTS_SEED";
+// Its value: NULL or empty is unset (every synthesis draws its own seed); a plain decimal 0 to 4294967295 is that seed;
+// anything else is an error naming the variable (a test that means to fix the seed must not run with a random one).
+struct SeedSetting { std::optional<uint32_t> seed; std::string error; };
+SeedSetting seed_setting(const char *value);
+// Whether the family's audio.cpp session picks a random seed of its own when a request names none (v0.9.6).
+bool draws_own_seed(const FamilyInfo &f);
 
 // Qwen3-TTS's length bound for a text, in codec frames (audio.cpp's `max_tokens`, 80 ms each): 10 s, plus 1 s per CJK
 // ideograph, kana or hangul and 0.25 s per other code point (an invalid UTF-8 byte counts as one), at most 2048.

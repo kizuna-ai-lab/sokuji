@@ -738,7 +738,9 @@ def test_tts_streaming_family_delivers_chunks(family, env_name, voice, language)
 
 
 @needs_tts_moss
-def test_tts_moss_streams_cancels_and_resumes():
+def test_tts_moss_streams_cancels_and_resumes(monkeypatch):
+    # The runs are compared for equality, so the seed every synthesis would otherwise draw at random is fixed.
+    monkeypatch.setenv("SOKUJI_TTS_SEED", "0")
     sokuji_native.init()
     cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
     t = sokuji_native.tts_load(TTS_MOSS_DIR, "moss_tts_nano", cpu)
@@ -754,6 +756,44 @@ def test_tts_moss_streams_cancels_and_resumes():
         assert e.value.status == sokuji_native._ffi.SK_ERR_CANCELLED
         again, _ = t.synth(text, language="en")
         assert np.array_equal(before, again)
+    finally:
+        t.unload()
+
+
+# Owner, 2026-12-01: every synthesis draws its own seed, and SOKUJI_TTS_SEED fixes one for measurements and tests.
+# supertonic gets a seed the library draws (its own default is a fixed 1234); moss_tts_nano and pocket_tts draw their own
+# (pocket_tts at each prepare), so no seed is sent to them.
+@pytest.mark.parametrize("family,env_name,voice", [
+    ("supertonic", "SK_TEST_TTS_SUPERTONIC_DIR", "M1"),
+    ("moss_tts_nano", "SK_TEST_TTS_MOSS_DIR", None),
+    ("pocket_tts", "SK_TEST_TTS_POCKET_DIR", "alba"),
+], ids=["supertonic", "moss", "pocket"])
+def test_tts_seed_is_random_unless_fixed(family, env_name, voice, monkeypatch):
+    model_dir = os.environ.get(env_name)
+    if not HAVE_TREE:
+        pytest.skip("needs a built tree")
+    if not model_dir:
+        pytest.skip(f"needs {env_name}")
+    monkeypatch.delenv("SOKUJI_TTS_SEED", raising=False)
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    t = sokuji_native.tts_load(model_dir, family, cpu, mode=sokuji_native.TTS_MODE_OFFLINE)
+    try:
+        if voice:
+            t.set_preset(voice)
+        text = "The seed decides how this sentence sounds."
+        t.synth(text, language="en")   # a fresh handle's first run differs from later ones (MOSS), whatever the seed
+        a, _ = t.synth(text, language="en")
+        b, _ = t.synth(text, language="en")
+        assert not np.array_equal(a, b), "two syntheses with no fixed seed are the same"
+        monkeypatch.setenv("SOKUJI_TTS_SEED", "0")
+        c, _ = t.synth(text, language="en")
+        d, _ = t.synth(text, language="en")
+        assert np.array_equal(c, d), "two syntheses with SOKUJI_TTS_SEED=0 differ"
+        monkeypatch.setenv("SOKUJI_TTS_SEED", "seven")
+        with pytest.raises(sokuji_native.NativeError) as e:
+            t.synth(text, language="en")
+        assert e.value.status == sokuji_native._ffi.SK_ERR_INVALID_ARGUMENT and "SOKUJI_TTS_SEED" in str(e.value)
     finally:
         t.unload()
 

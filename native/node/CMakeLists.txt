@@ -98,7 +98,10 @@ if(NODE_EXECUTABLE)
     add_test(NAME test_node_addon
              COMMAND ${NODE_EXECUTABLE} --test --test-concurrency=1 ${_node_tests})
     set_tests_properties(test_node_addon PROPERTIES
-        ENVIRONMENT "SOKUJI_NATIVE_DIR=${CMAKE_LIBRARY_OUTPUT_DIRECTORY};SOKUJI_NATIVE_NODE=$<TARGET_FILE:sokuji_native_node>;SK_TEST_SAMPLE_WAV=${transcribe_SOURCE_DIR}/samples/jfk.wav"
+        # SOKUJI_TTS_SEED: tts.test.mjs compares two syntheses, so the seed every synthesis would otherwise draw at random
+        # is fixed here, in the environment node starts with (on Windows the library's CRT never sees a later
+        # process.env change).
+        ENVIRONMENT "SOKUJI_NATIVE_DIR=${CMAKE_LIBRARY_OUTPUT_DIRECTORY};SOKUJI_NATIVE_NODE=$<TARGET_FILE:sokuji_native_node>;SK_TEST_SAMPLE_WAV=${transcribe_SOURCE_DIR}/samples/jfk.wav;SOKUJI_TTS_SEED=0"
         TIMEOUT 3600)
 else()
     message(STATUS "sokuji-native: no node executable found, the addon's test_node_addon test is not registered")

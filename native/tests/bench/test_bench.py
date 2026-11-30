@@ -319,6 +319,27 @@ def test_a_cell_over_its_time_limit_is_stopped_and_recorded_missing(monkeypatch)
     assert got == {'missing': 'timed out after 0.02 min'}
 
 
+def test_every_cell_fixes_the_seed_it_was_measured_with(monkeypatch):
+    """Owner, 2026-12-01: a synthesis draws a random seed unless the process fixes one (SOKUJI_TTS_SEED). Every cell runs
+    a model, so every cell fixes the seed the measurements were taken with: 0, or 1 for the S3Gen families, which read 0
+    as "pick a random one" (the library sent exactly these before the seed was random)."""
+    seen = []
+
+    class Done:
+        returncode, stdout, stderr = 0, 'CELL {"error": 1.0}\n', ''
+
+    monkeypatch.setattr(tts_bench.subprocess, 'run', lambda *a, **kw: seen.append(kw['env']) or Done())
+    monkeypatch.delenv('SOKUJI_TTS_SEED', raising=False)
+    for family in ('qwen3_tts', 'supertonic', 'chatterbox', 'kitten_tts2', 'chatterbox_turbo', 'sopro_tts'):
+        for kind in ('accuracy', 'speed', 'latency', 'cancel'):
+            tts_bench.run_cell({'kind': kind, 'card': {'family': family}})
+    want = [('1' if f in ('chatterbox', 'kitten_tts2', 'chatterbox_turbo') else '0')
+            for f in ('qwen3_tts', 'supertonic', 'chatterbox', 'kitten_tts2', 'chatterbox_turbo', 'sopro_tts') for _ in range(4)]
+    assert [env.get('SOKUJI_TTS_SEED') for env in seen] == want
+    assert 'SOKUJI_TTS_SEED' not in tts_bench.os.environ   # the harness's own process is left as it was
+    assert all(env.get('PATH') == tts_bench.os.environ.get('PATH') for env in seen)   # the rest of the environment passes on
+
+
 def test_cpu_cells_use_a_capped_thread_count(monkeypatch):
     monkeypatch.delenv('SK_BENCH_THREADS', raising=False)
     assert tts_bench.cell_threads('cpu', 'accuracy') == 8
