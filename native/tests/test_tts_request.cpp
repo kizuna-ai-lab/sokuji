@@ -29,6 +29,9 @@
 #  include <windows.h>
 #  include <aclapi.h>
 #  include <sddl.h>
+#  include <sys/types.h>
+#  include <sys/stat.h>   // _stat64, the CRT's narrow stat eSpeak-ng opens its data with
+#  include <clocale>
 #  if defined(_MSC_VER)
 #    pragma comment(lib, "advapi32.lib")
 #  endif
@@ -461,14 +464,15 @@ static bool ascii_scratch(const char *what) {
     return false;
 }
 // Who controls a folder, modelled for the Copy way: a symbolic link stands for a reparse point, a folder make_private made
-// belongs to the user it was made for, `foreign` folders belong to someone else and `shared` ones let others write in them.
-// Records what was checked and what was made.
+// belongs to the user it was made for, `foreign` folders belong to someone else, `shared` ones let others write in them and
+// `unholdable` ones cannot be held (another program has them open to delete or rename). Records what was checked, what was
+// made and what was held.
 static const std::string kUser = "S-1-5-21-1-2-3-1001", kOther = "S-1-5-21-1-2-3-1002";
 struct Trust {
     std::mutex m;
-    std::set<fs::path> foreign, shared;
+    std::set<fs::path> foreign, shared, unholdable;
     std::map<fs::path, std::string> owner;
-    std::vector<fs::path> asked, made;
+    std::vector<fs::path> asked, made, held;
     bool was_asked(const fs::path &d) {
         std::lock_guard<std::mutex> lock(m);
         return std::find(asked.begin(), asked.end(), d) != asked.end();
@@ -500,6 +504,15 @@ static EspeakPlatform modelled(std::function<fs::path(const fs::path &)> short_n
         }
         return made;
     };
+    p.pin = [trust, check = p.distrust](const fs::path &dir, const std::string &user) -> std::string {
+        {
+            std::lock_guard<std::mutex> lock(trust->m);
+            trust->held.push_back(dir);
+            if (trust->unholdable.count(dir)) return "Windows cannot hold it (error 32)";
+        }
+        return check(dir, user, true);
+    };
+    p.set_variable = this_platform().set_variable;
     return p;
 }
 // A user's own folder under %ProgramData% (copy_root): Sokuji-<SID>, then Sokuji-<SID>-2 ... -9.
@@ -509,8 +522,9 @@ static fs::path top(const fs::path &root, const std::string &user, int k = 1) {
 
 // Both readers of the folder a Kokoro load hands audio.cpp, `value` being AUDIOCPP_ESPEAK_DATA. audio.cpp: u8path(value)
 // is that folder, named espeak-ng-data (espeak_phonemizer.cpp:159-164), holding the library's data (the folder itself, or
-// a copy of it). eSpeak-ng: it gets the UTF-8 spelling of the folder's parent (espeak_phonemizer.cpp:105-107) and opens it
-// with the CRT's narrow stat (speech.c:247-259), so on Windows that spelling must read back as the parent.
+// a copy of it). eSpeak-ng: it gets the UTF-8 spelling of the folder's parent (espeak_phonemizer.cpp:105-107), finds
+// <parent>/espeak-ng-data with the CRT's narrow stat (speech.c:247-259, common.c:43-48) and lists the voices in it with
+// FindFirstFileA (voices.c:1188-1215). On Windows both of those very calls are made here on that spelling.
 static void expect_reaches(const EspeakReach &r, const std::string &value, const fs::path &data, const char *what) {
     std::error_code ec;
     const fs::path got = fs::u8path(value);
@@ -518,15 +532,28 @@ static void expect_reaches(const EspeakReach &r, const std::string &value, const
     EXPECT(r.way == EspeakWay::Copy ? same_tree(data, got) : fs::equivalent(got, data, ec), "the folder holds the library's eSpeak data");
     EXPECT(got.filename() == "espeak-ng-data", "the eSpeak data folder keeps its name, espeak-ng-data");
 #if defined(_WIN32)
-    const fs::path parent = fs::absolute(got).lexically_normal().parent_path();   // as audio.cpp computes it
-    bool reads_back = false;
-    try {
-        reads_back = fs::path(parent.u8string()).native() == parent.native();
-    } catch (const std::exception &) {
-    }
-    EXPECT(reads_back, "eSpeak-ng reads the parent folder's UTF-8 spelling back as that folder");
+    const std::string home = fs::absolute(got).lexically_normal().parent_path().u8string() + "/espeak-ng-data";   // path_home
+    struct _stat64 st{};
+    EXPECT(_stat64(home.c_str(), &st) == 0 && (st.st_mode & _S_IFDIR) != 0, "eSpeak-ng's stat finds espeak-ng-data by its parent's UTF-8 spelling");
+    WIN32_FIND_DATAA found{};
+    const HANDLE listing = FindFirstFileA((home + "\\*").c_str(), &found);
+    EXPECT(listing != INVALID_HANDLE_VALUE, "eSpeak-ng's FindFirstFileA lists espeak-ng-data by its parent's UTF-8 spelling");
+    if (listing != INVALID_HANDLE_VALUE) FindClose(listing);
 #endif
 }
+
+#if defined(_WIN32)
+// What Windows itself gives as `dir`'s 8.3 spelling (dir when it has none).
+static fs::path windows_short_name(const fs::path &dir) {
+    const DWORD need = GetShortPathNameW(dir.c_str(), nullptr, 0);
+    if (need == 0) return dir;
+    std::wstring out(need, L'\0');
+    const DWORD got = GetShortPathNameW(dir.c_str(), &out[0], need);
+    if (got == 0 || got >= need) return dir;
+    out.resize(got);
+    return fs::path(out);
+}
+#endif
 
 // This machine's platform: the data beside the library, a missing one, a non-ASCII library folder, a user's own setting.
 static void espeak_beside_library() {
@@ -547,18 +574,32 @@ static void espeak_beside_library() {
 
     // A library under a non-ASCII folder (C:\Users\Jürgen\..., C:\Users\日本\...). POSIX: eSpeak-ng's stat takes the UTF-8
     // bytes as they are. Windows: whichever way it takes, both readers must reach the data, or the load is refused naming it.
+#if defined(_WIN32)
+    // This machine's platform, except that the user's folder in the real %ProgramData% is checked but not held, so that
+    // the test can leave nothing there (holding it is espeak_windows_pin's).
+    EspeakPlatform machine = this_platform();
+    machine.pin = [check = machine.distrust](const fs::path &d, const std::string &u) { return check(d, u, true); };
+#else
+    const EspeakPlatform machine = this_platform();
+#endif
     for (const char *folder : {"espeak_lib_J\xC3\xBCrgen", "espeak_lib_\xE6\x97\xA5\xE6\x9C\xAC"}) {
         set_env(kEspeakVar, nullptr);
         const fs::path dir = scratch_u8(folder);
         const fs::path d = make_espeak_data(dir);
-        r = ensure_espeak_data(dir);
+        r = ensure_espeak_data(dir, machine);
 #if defined(_WIN32)
+        // Windows' own 8.3 name for the folder, when it has an ASCII one, is the way taken (the as-is way failing).
+        const fs::path short_dir = windows_short_name(dir);
+        if (!machine.opens(d) && short_dir != dir && ascii(short_dir.u8string()))
+            EXPECT(r.error.empty() && r.way == EspeakWay::ShortName && r.folder == short_dir / "espeak-ng-data",
+                   "a non-ASCII library folder with an ASCII 8.3 name is reached by that name");
         if (r.error.empty()) {
             expect_reaches(r, espeak_var(), d, "a non-ASCII library folder's eSpeak data is reached by both readers");
             std::printf("test_tts_request: %s reached as %s (%s)\n", folder, r.folder.u8string().c_str(), describe(r.way));
-            if (r.way == EspeakWay::Copy) {   // the real %ProgramData%\Sokuji: leave no test data there
+            if (r.way == EspeakWay::Copy) {   // the real %ProgramData%\Sokuji-<SID>: leave no test data there
                 std::error_code ec;
-                fs::remove_all(r.folder.parent_path(), ec);
+                fs::remove_all(r.folder.parent_path(), ec);              // this test's espeak-<stamp>
+                fs::remove(r.folder.parent_path().parent_path(), ec);   // Sokuji-<SID>, only when nothing else is in it
             }
         } else {
             EXPECT(r.error.find(folder) != std::string::npos && espeak_var().empty(),
@@ -626,6 +667,8 @@ static void espeak_copy() {
     EXPECT(r.folder == mine / ("espeak-" + espeak_data_stamp(data)) / "espeak-ng-data",
            "the copy is %ProgramData%/Sokuji-<user SID>/espeak-<stamp>/espeak-ng-data");
     EXPECT(trust->made.size() == 1 && trust->made[0] == mine, "the user's folder is made this user's alone");
+    EXPECT(trust->held == std::vector<fs::path>{mine},
+           "the user's folder, and only it, is held for the rest of the process, so no one can rename it away");
     EXPECT(trust->was_asked(mine) && trust->was_asked(r.folder.parent_path()) && trust->was_asked(r.folder),
            "the user's folder and every folder below it that is used are checked");
     EXPECT(same_tree(data, r.folder), "the copy holds every file, byte for byte");
@@ -721,10 +764,11 @@ static void espeak_copy_trust() {
     EXPECT(r.error.empty() && r.folder.parent_path().parent_path() == top(root, kUser, 2) && same_tree(data, r.folder),
            "a squatted Sokuji-<SID> owned by another SID is refused and Sokuji-<SID>-2 is used");
 
-    // Someone else's, one others may write in, or a link: left alone too, for Sokuji-<SID>-2.
+    // Someone else's, one others may write in, a link, or one that passes the check but cannot be held (another program has
+    // it open to delete or rename it): left alone too, for Sokuji-<SID>-2, which is held.
     const fs::path behind = base / "behind";
     fs::create_directories(behind);
-    for (int kind = 0; kind < 3; ++kind) {
+    for (int kind = 0; kind < 4; ++kind) {
         root = base / ("unusable_" + std::to_string(kind));
         fs::create_directories(root);
         const fs::path theirs = top(root, kUser);
@@ -734,13 +778,23 @@ static void espeak_copy_trust() {
             if (ec) continue;
         } else {
             fs::create_directories(theirs);
-            (kind == 0 ? trust->foreign : trust->shared).insert(theirs);
+            (kind == 0 ? trust->foreign : kind == 1 ? trust->shared : trust->unholdable).insert(theirs);
         }
         r = reach_espeak_data("kokoro_tts", dir, modelled(unchanged, root, trust));
         EXPECT(r.error.empty() && r.folder.parent_path().parent_path() == top(root, kUser, 2) && entries(theirs) == 0 &&
-                   entries(behind) == 0 && same_tree(data, r.folder),
-               "a Sokuji-<SID> this user does not control is left alone for Sokuji-<SID>-2");
+                   entries(behind) == 0 && same_tree(data, r.folder) && !trust->held.empty() &&
+                   trust->held.back() == top(root, kUser, 2),
+               "a Sokuji-<SID> this user does not control, or cannot hold, is left alone for Sokuji-<SID>-2");
     }
+
+    // A platform that cannot hold the user's folder makes no copy at all.
+    root = base / "no_hold";
+    fs::create_directories(root);
+    EspeakPlatform no_hold = modelled(unchanged, root);
+    no_hold.pin = nullptr;
+    r = reach_espeak_data("kokoro_tts", dir, no_hold);
+    EXPECT(r.folder.empty() && r.error.find(dir.u8string()) != std::string::npos && entries(root) == 0,
+           "no way to hold the user's folder: no copy, and the load is refused naming the folder");
 
     // All nine names unusable: refused, naming where they are and why.
     root = base / "all_taken";
@@ -789,6 +843,172 @@ static void espeak_copy_collision() {
            "a copy that differs from the library's data is replaced, even with the same stamp");
 }
 
+// distrust's verdict on an owner and a DACL (acl_distrust), the same code on every platform. Values as winnt.h has them.
+constexpr uint8_t kAllowAce = 0, kDenyAce = 1, kObjectAllowAce = 5, kOici = 0x03, kIo = 0x08;
+constexpr uint32_t kFullControl = 0x1F01FF, kReadExecute = 0x1200A9, kAddFile = 0x0002, kAddFolder = 0x0004, kWriteEaRight = 0x0010,
+                   kDeleteChildRight = 0x0040, kWriteAttributesRight = 0x0100, kDeleteRight = 0x00010000, kWriteDacRight = 0x00040000,
+                   kWriteOwnerRight = 0x00080000, kGenericAllRight = 0x10000000, kGenericWriteRight = 0x40000000;
+#if defined(_WIN32)
+static_assert(kAllowAce == ACCESS_ALLOWED_ACE_TYPE && kDenyAce == ACCESS_DENIED_ACE_TYPE &&
+                  kObjectAllowAce == ACCESS_ALLOWED_OBJECT_ACE_TYPE && kOici == (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE) &&
+                  kIo == INHERIT_ONLY_ACE && kFullControl == FILE_ALL_ACCESS && kReadExecute == (FILE_GENERIC_READ | FILE_GENERIC_EXECUTE),
+              "the test's ACE values are winnt.h's");
+static_assert(kAddFile == FILE_ADD_FILE && kAddFolder == FILE_ADD_SUBDIRECTORY && kWriteEaRight == FILE_WRITE_EA &&
+                  kDeleteChildRight == FILE_DELETE_CHILD && kWriteAttributesRight == FILE_WRITE_ATTRIBUTES && kDeleteRight == DELETE &&
+                  kWriteDacRight == WRITE_DAC && kWriteOwnerRight == WRITE_OWNER && kGenericAllRight == GENERIC_ALL &&
+                  kGenericWriteRight == GENERIC_WRITE,
+              "the test's access rights are winnt.h's");
+#endif
+static void espeak_acl() {
+    const std::string system = "S-1-5-18", admins = "S-1-5-32-544", users = "S-1-5-32-545", everyone = "S-1-1-0";
+    const auto ace = [](uint8_t type, uint8_t flags, uint32_t mask, const std::string &sid) {
+        AccessEntry e;
+        e.type = type;
+        e.flags = flags;
+        e.mask = mask;
+        e.sid = sid;
+        return e;
+    };
+    // make_private's DACL, which everything made in the user's folder inherits: full control for this user, SYSTEM and
+    // Administrators.
+    const std::vector<AccessEntry> priv = {ace(kAllowAce, kOici, kFullControl, kUser), ace(kAllowAce, kOici, kFullControl, system),
+                                           ace(kAllowAce, kOici, kFullControl, admins)};
+    EXPECT(acl_distrust(kUser, &priv, kUser, true).empty(), "the user's folder as make_private makes it is the user's alone");
+    EXPECT(acl_distrust(kUser, &priv, kUser, false).empty() && acl_distrust(admins, &priv, kUser, false).empty(),
+           "so are the folders made in it, by this user or by an elevated process (owned by Administrators)");
+    EXPECT(acl_distrust(admins, &priv, kUser, true).find("owned by " + admins) != std::string::npos,
+           "the user's folder must be owned by the user itself");
+    EXPECT(acl_distrust(kOther, &priv, kUser, false).find("owned by " + kOther) != std::string::npos,
+           "a folder below it owned by another account is refused");
+    EXPECT(acl_distrust(kUser, nullptr, kUser, false).find("no DACL") != std::string::npos, "a folder with no DACL is refused");
+    const std::vector<AccessEntry> system_only = {ace(kAllowAce, kOici, kFullControl, system)};
+    EXPECT(!acl_distrust("", &system_only, "", true).empty() && !acl_distrust("", &system_only, "", false).empty(),
+           "an owner Windows cannot name is never this user, even when the user's SID is unknown too");
+
+    // Others may read, and an entry that denies only takes rights away.
+    std::vector<AccessEntry> readable = priv;
+    readable.push_back(ace(kAllowAce, kOici, kReadExecute, users));
+    readable.push_back(ace(kDenyAce, 0, kFullControl, everyone));
+    EXPECT(acl_distrust(kUser, &readable, kUser, true).empty() && acl_distrust(kUser, &readable, kUser, false).empty(),
+           "others may read, and denials are ignored");
+
+    // eSpeak-ng parses every file in voices/ and lang/ (voices.c:1188-1215), so below the user's folder too no one else may
+    // add a file or folder, write, delete, rename or change permissions.
+    const std::pair<uint32_t, const char *> rights[] = {
+        {kAddFile, "add a file"}, {kAddFolder, "add a folder"}, {kWriteEaRight, "write extended attributes"},
+        {kWriteAttributesRight, "write attributes"}, {kDeleteChildRight, "delete what is in it"}, {kDeleteRight, "delete it"},
+        {kWriteDacRight, "change its permissions"}, {kWriteOwnerRight, "take it over"}, {kGenericWriteRight, "write (generic)"},
+        {kGenericAllRight, "do anything (generic)"}};
+    for (const auto &[right, name] : rights)
+        for (const bool own : {true, false}) {
+            std::vector<AccessEntry> loose = priv;
+            loose.push_back(ace(kAllowAce, 0, right, users));
+            const std::string what = std::string("another account that may ") + name + " is refused " +
+                                     (own ? "on the user's folder" : "below it");
+            EXPECT(acl_distrust(kUser, &loose, kUser, own).find(users) != std::string::npos, what.c_str());
+        }
+    // An inherit-only entry is not the folder's own, but every file and folder later made in it gets it.
+    for (const bool own : {true, false}) {
+        std::vector<AccessEntry> later = priv;
+        later.push_back(ace(kAllowAce, kOici | kIo, kFullControl, everyone));
+        EXPECT(acl_distrust(kUser, &later, kUser, own).find(everyone) != std::string::npos,
+               own ? "an inherit-only entry counts on the user's folder" : "an inherit-only entry counts below the user's folder too");
+    }
+    // An entry of a kind the check does not read (an object ACE) refuses the folder.
+    std::vector<AccessEntry> odd = priv;
+    odd.push_back(ace(kObjectAllowAce, 0, 0, ""));
+    EXPECT(acl_distrust(kUser, &odd, kUser, false).find("kind") != std::string::npos, "an ACE kind the check does not read is refused");
+}
+
+// A file another program holds for a moment, as a virus scanner does with a fresh one: it cannot be read meanwhile.
+// POSIX: no permissions (root reads it anyway: then not checked); Windows: opened with no sharing.
+struct HeldFile {
+    fs::path file;
+#if defined(_WIN32)
+    HANDLE h = INVALID_HANDLE_VALUE;
+#endif
+    bool hold() {   // true when the file now cannot be read
+#if defined(_WIN32)
+        h = CreateFileW(file.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (h == INVALID_HANDLE_VALUE) return false;
+#else
+        std::error_code ec;
+        fs::permissions(file, fs::perms::none, ec);
+        if (ec) return false;
+#endif
+        return !std::ifstream(file, std::ios::binary);
+    }
+    void release() {
+#if defined(_WIN32)
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+        h = INVALID_HANDLE_VALUE;
+#else
+        std::error_code ec;
+        fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write, ec);
+#endif
+    }
+};
+
+// A whole copy that cannot be read for a while is not a damaged one: another of the user's processes may be using it.
+static void espeak_copy_unreadable() {
+    if (!ascii_scratch("a copy that cannot be read for a while")) return;
+    const fs::path dir = scratch_u8("espeak_unread_J\xC3\xBCrgen");
+    const fs::path data = make_espeak_data(dir);
+    const fs::path root = scratch("espeak_unread_root");
+    const EspeakPlatform p = modelled(unchanged, root);
+    EspeakReach r = reach_espeak_data("kokoro_tts", dir, p);
+    const fs::path copy = r.folder;
+    EXPECT(r.error.empty() && same_tree(data, copy), "the copy is made");
+    if (!r.error.empty()) return;
+    const fs::file_time_type old = fs::last_write_time(copy / "phondata") - std::chrono::hours(48);
+    fs::last_write_time(copy / "phondata", old);
+    HeldFile held{copy / "phontab"};
+    if (!held.hold()) {
+        held.release();
+        std::printf("test_tts_request: a held file can still be read here: the unreadable copy not checked\n");
+        return;
+    }
+    // For a moment: read again once it can be, and reused as it is.
+    std::thread later([&held] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        held.release();
+    });
+    r = reach_espeak_data("kokoro_tts", dir, p);
+    later.join();
+    EXPECT(r.error.empty() && r.folder == copy && fs::last_write_time(copy / "phondata") == old && same_tree(data, copy) &&
+               entries(top(root, kUser)) == 1,
+           "a copy that cannot be read for a moment is read again, not replaced");
+    // For good: the load is refused, naming the copy, and the copy is left as it is.
+    if (held.hold()) {
+        r = reach_espeak_data("kokoro_tts", dir, p);
+        held.release();
+        EXPECT(r.folder.empty() && r.error.find(copy.u8string()) != std::string::npos && fs::last_write_time(copy / "phondata") == old &&
+                   same_tree(data, copy) && entries(top(root, kUser)) == 1,
+               "a copy that cannot be read is never deleted: the load is refused, naming it");
+    }
+}
+
+// AUDIOCPP_ESPEAK_DATA is how audio.cpp finds the folder: when the C runtime will not set it, the load is refused instead
+// of leaving Kokoro to audio.cpp's own lookup.
+static void espeak_variable() {
+    if (!ascii_scratch("setting AUDIOCPP_ESPEAK_DATA")) return;
+    set_env(kEspeakVar, nullptr);
+    const fs::path lib = scratch("espeak_var_lib");
+    const fs::path data = make_espeak_data(lib);
+    EspeakPlatform p = modelled(unchanged, {});
+    std::vector<std::string> told;
+    p.set_variable = [&told](const std::string &utf8) {
+        told.push_back(utf8);
+        return false;
+    };
+    const EspeakReach r = ensure_espeak_data(lib, p);
+    EXPECT(told == std::vector<std::string>{data.u8string()}, "the variable is set through the platform, to the folder in UTF-8");
+    EXPECT(r.folder.empty() && r.error.find(kEspeakVar) != std::string::npos && r.error.find(data.u8string()) != std::string::npos &&
+               espeak_var().empty(),
+           "a variable the C runtime refuses to set refuses the load, naming it and the folder");
+    set_env(kEspeakVar, nullptr);
+}
+
 #if defined(_WIN32)
 // This machine's own readers and folders, with short names taken away: the copy fallback on a volume without 8.3 names,
 // which a user cannot switch off without administrator rights.
@@ -798,12 +1018,14 @@ static void espeak_windows_copy() {
     const fs::path ascii_lib = scratch("espeak_win_ascii");
     const fs::path ascii_data = make_espeak_data(ascii_lib);
     if (ascii(ascii_lib.u8string())) EXPECT(real.opens(ascii_data), "eSpeak-ng opens an ASCII folder as it is");
+    int row = 0;
     for (const char *folder : {"espeak_win_J\xC3\xBCrgen", "espeak_win_\xE6\x97\xA5\xE6\x9C\xAC"}) {
         const fs::path dir = scratch_u8(folder);
         const fs::path data = make_espeak_data(dir);
         EspeakPlatform no_short = real;
         no_short.short_name = unchanged;
-        no_short.copy_root = scratch("espeak_win_root");   // stands for %ProgramData%
+        // Stands for %ProgramData%; one per row, as the Sokuji-<SID> a row holds cannot be removed by the next.
+        no_short.copy_root = scratch(("espeak_win_root_" + std::to_string(row++)).c_str());
         const EspeakReach r = reach_espeak_data("kokoro_tts", dir, no_short);
         std::printf("test_tts_request: %s without short names: %s\n", folder, r.error.empty() ? describe(r.way) : r.error.c_str());
         if (real.opens(data)) {
@@ -924,6 +1146,109 @@ static void espeak_windows_trust() {
     } else {
         std::printf("test_tts_request: %s\n", r.error.c_str());
     }
+
+    // An espeak-ng-data in which someone else may add a file (eSpeak-ng parses every file in voices/ and lang/), or with an
+    // inherit-only entry for someone else, which every file and folder made in it gets: refused, and left as it is.
+    int n = 0;
+    for (const wchar_t *extra : {L"(A;;0x2;;;WD)", L"(A;OICIIO;FA;;;WD)"}) {
+        root = base / ("loose_data_" + std::to_string(n++));
+        fs::create_directories(root);
+        p.copy_root = root;
+        r = reach_espeak_data("kokoro_tts", dir, p);
+        if (!r.error.empty()) {
+            std::printf("test_tts_request: %s\n", r.error.c_str());
+            continue;
+        }
+        const fs::path target = r.folder;
+        fs::remove_all(target, ec);
+        EXPECT(make_dir_sddl(target, L"O:" + me + L"D:P(A;OICI;FA;;;" + me + L")" + extra), "made an espeak-ng-data with one entry more");
+        fs::copy(data, target, fs::copy_options::recursive, ec);
+        r = reach_espeak_data("kokoro_tts", dir, p);
+        EXPECT(r.folder.empty() && r.error.find("S-1-1-0") != std::string::npos && same_tree(data, target),
+               "an espeak-ng-data others may add to, now or by inheritance, is refused and left as it is");
+    }
+}
+
+// The user's folder stays held while eSpeak-ng may read below it (EspeakPlatform::pin): no one can rename or delete it,
+// whatever %ProgramData%'s permissions let other accounts do, and the work inside it goes on.
+static void espeak_windows_pin() {
+    if (!ascii_scratch("the held folder")) return;
+    const EspeakPlatform real = this_platform();
+    const fs::path dir = scratch_u8("espeak_wpin_J\xC3\xBCrgen");
+    const fs::path data = make_espeak_data(dir);
+    const fs::path root = scratch("espeak_wpin");   // stands for %ProgramData%
+    EspeakPlatform p = real;
+    p.opens = ascii_parent;   // eSpeak-ng's reader modelled, so the copy is reached on any code page
+    p.short_name = unchanged;
+    p.copy_root = root;
+    EspeakReach r = reach_espeak_data("kokoro_tts", dir, p);
+    const fs::path mine = top(root, real.user);
+    EXPECT(r.error.empty() && r.folder.parent_path().parent_path() == mine, "the copy is made in Sokuji-<SID>");
+    if (!r.error.empty()) {
+        std::printf("test_tts_request: %s\n", r.error.c_str());
+        return;
+    }
+
+    // What another account with delete-child rights on %ProgramData% could do before, and now no one can, this user
+    // included: rename the folder away (to put its own in its place) or delete it.
+    const fs::path away = root / "renamed";
+    const bool renamed = MoveFileExW(mine.c_str(), away.c_str(), 0) != 0;
+    const DWORD rename_error = renamed ? ERROR_SUCCESS : GetLastError();
+    EXPECT(!renamed && fs::is_directory(mine), "no one can rename the user's folder while it is held, not even this user");
+    if (renamed) MoveFileExW(away.c_str(), mine.c_str(), 0);
+    else std::printf("test_tts_request: renaming the held Sokuji-<SID>: error %lu\n", static_cast<unsigned long>(rename_error));
+    std::error_code ec;
+    const fs::path empty = root / "empty";
+    EXPECT(real.make_private(empty, real.user, ec) && real.pin(empty, real.user).empty(), "a folder of this user's alone is held");
+    EXPECT(!RemoveDirectoryW(empty.c_str()) && fs::is_directory(empty), "a held folder cannot be deleted, even empty");
+    // Another of this user's processes holds and checks it as this one does, at the same time.
+    const HANDLE second = CreateFileW(mine.c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                      OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    EXPECT(second != INVALID_HANDLE_VALUE, "another process can hold the user's folder while this one does");
+    if (second != INVALID_HANDLE_VALUE) CloseHandle(second);
+    EXPECT(real.distrust(mine, real.user, true).empty(), "and check it");
+
+    // The work inside it goes on meanwhile: a damaged copy is deleted, copied again and renamed into place...
+    fs::remove(r.folder / "phontab");
+    r = reach_espeak_data("kokoro_tts", dir, p);
+    EXPECT(r.error.empty() && same_tree(data, r.folder) && entries(mine) == 1, "a damaged copy in the held folder is replaced");
+    // ...a newer version gets a copy of its own beside it...
+    write(data / "phontab", "phontab v2");
+    const EspeakReach newer = reach_espeak_data("kokoro_tts", dir, p);
+    EXPECT(newer.error.empty() && newer.folder != r.folder && same_tree(data, newer.folder) && entries(mine) == 2,
+           "a newer version is copied into the held folder");
+    if (newer.error.empty()) expect_reaches(newer, newer.folder.u8string(), data, "the copy in the held folder is reached by both readers");
+    // ...and later loads keep the one hold instead of opening another handle each time.
+    DWORD before = 0, after = 0;
+    GetProcessHandleCount(GetCurrentProcess(), &before);
+    for (int i = 0; i < 8; ++i) reach_espeak_data("kokoro_tts", dir, p);
+    GetProcessHandleCount(GetCurrentProcess(), &after);
+    EXPECT(after < before + 8, "later loads reuse the hold on the user's folder");
+    if (after >= before + 8) std::printf("test_tts_request: handles %lu before 8 loads, %lu after\n", before, after);
+}
+
+// A host that runs setlocale(LC_ALL, ".UTF8") makes the CRT's stat read UTF-8, while eSpeak-ng still lists its voices with
+// FindFirstFileA, which reads the file APIs' code page whatever the CRT locale (voices.c:1188-1215). A non-ASCII folder as
+// it is is then not enough, and whichever way is taken both of eSpeak-ng's real readers must reach the data.
+static void espeak_windows_utf8_locale() {
+    const char *was = std::setlocale(LC_ALL, nullptr);
+    const std::string before = was ? was : "C";
+    if (!std::setlocale(LC_ALL, ".UTF8")) {
+        std::printf("test_tts_request: this C runtime has no UTF-8 locale: the UTF-8 locale not checked\n");
+        return;
+    }
+    const fs::path dir = scratch_u8("espeak_wlocale_J\xC3\xBCrgen");
+    const fs::path data = make_espeak_data(dir);
+    EspeakPlatform p = this_platform();
+    p.copy_root = scratch("espeak_wlocale_root");   // stands for %ProgramData%
+    const UINT file_code_page = AreFileApisANSI() ? GetACP() : GetOEMCP();
+    if (file_code_page != CP_UTF8)
+        EXPECT(!p.opens(data), "under a UTF-8 CRT locale and another file code page, a non-ASCII folder is not used as it is");
+    const EspeakReach r = reach_espeak_data("kokoro_tts", dir, p);
+    std::printf("test_tts_request: under a UTF-8 CRT locale (file code page %u): %s\n", file_code_page,
+                r.error.empty() ? describe(r.way) : r.error.c_str());
+    if (r.error.empty()) expect_reaches(r, r.folder.u8string(), data, "under a UTF-8 CRT locale both of eSpeak-ng's readers reach the data");
+    std::setlocale(LC_ALL, before.c_str());
 }
 #endif
 
@@ -1002,9 +1327,14 @@ int main() {
     espeak_copy();
     espeak_copy_trust();
     espeak_copy_collision();
+    espeak_acl();
+    espeak_copy_unreadable();
+    espeak_variable();
 #if defined(_WIN32)
     espeak_windows_copy();
     espeak_windows_trust();
+    espeak_windows_pin();
+    espeak_windows_utf8_locale();
 #endif
     every_card_language_maps();
     supertonic_quotes();
