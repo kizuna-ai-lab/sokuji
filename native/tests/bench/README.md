@@ -77,10 +77,13 @@ below, which are evidence for the release report.
   `"<card>@<quant>/<tier>"`. A ratio near 1 is a smooth join; a high `perChunk` against a low `stateful` shows per-chunk
   resampling is what makes the clicks. A step at a join inside a flat window has no finite ratio: it is written as the
   string `"Infinity"` (JSON has no Infinity, and `null` would read as missing data).
-- **`report-streaming`** prints each card's latency per tier and its streaming error per language against the offline
-  grade: streaming is worse when its error is above the offline grade's upper bound (`ciUpper`; a grade from before
-  cells kept it mirrors `ciLower` about the error). Lines that need the owner's eye end in `FLAG`: worse, missing, or no
-  offline grade to compare with.
+- **`report-streaming`** prints each card's latency and cancel cell per tier and its streaming error per language against
+  the offline grade: streaming is worse when its error is above the offline grade's upper bound (`ciUpper`; a grade from
+  before cells kept it mirrors `ciLower` about the error). Each accuracy line names both sample sizes (`n`): the design's
+  streaming runs score 5 sentences against a 20-sentence offline interval, so a borderline line is worth a re-run at
+  `--n 20`. A cancel line is `ok` only when the run after the cancel is the same audio. Lines that need the owner's eye
+  end in `FLAG`: worse, missing, no offline grade to compare with, or a cancel that differs or could not be judged (a
+  card that does not repeat itself).
 - **`merge --from <side results.json>`** brings a side run's `latency`, `cancel` and `accuracy_streaming` cells (the
   side wins a tier or language both have) and their traces into this run's files; its grades, speeds and machine stay
   its own.

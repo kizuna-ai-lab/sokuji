@@ -551,6 +551,14 @@ def test_the_streaming_verdict_uses_the_offline_interval(tmp_path, monkeypatch):
     lines = tts_bench.streaming_report(results)
     flagged = {lang for lang in ('en', 'zh', 'ja') for line in lines if f' {lang} ' in line and 'FLAG' in line}
     assert flagged == {'en', 'ja'}
+    # Each line names both sample sizes, so a 5-sentence streaming score read against a 20-sentence offline interval
+    # says so (the verdict itself is the design's: the streaming error against the offline interval).
+    sized = {'k@q8_0': {'languages': ['en'], 'accuracy': {'en': {**old, 'n': 20}}, 'performance': {},
+                        'accuracy_streaming': {'en': {'error': 4.5, 'mode': 'streaming', 'n': 5}}}}
+    [line] = tts_bench.streaming_report(sized)
+    assert 'streaming 4.5 (n 5) against offline 4.0 (n 20)' in line and line.endswith('ok')
+    [line] = tts_bench.streaming_report({'k@q8_0': {**sized['k@q8_0'], 'accuracy': {'en': old}}})
+    assert 'streaming 4.5 (n 5) against offline 4.0 (n ?)' in line   # a grade with no n says it has none
     # New cells carry the upper bound (score() returns ciUpper).
     import types
     fake = types.ModuleType('score')
@@ -761,6 +769,27 @@ def test_a_cancel_that_does_not_stop_the_synth_is_missing_not_a_pass():
     clock = FakeClock()
     got = tts_bench.cancel_run(CancelSpeech(clock, honours=False), 'text', 'en', clock=clock)
     assert 'missing' in got and 'same' not in got
+
+
+def test_report_streaming_shows_every_cancel_cell_and_flags_any_that_is_not_the_same():
+    """A cancel cell is ok only when the run after the cancel is the same audio; one that differs, one the card cannot
+    judge (it does not repeat itself: same is None), and a dead one end in FLAG. A cell from before `repeatable` was
+    kept compared against the first run, and its same=True stands."""
+    cells = {
+        'same@q8_0': {'repeatable': True, 'same': True, 'max_diff': 0.0, 'cancel_ms': 0.1},
+        'old@q8_0': {'same': True, 'max_diff': 0.0, 'cancel_ms': 1.5},
+        'differs@q8_0': {'repeatable': True, 'same': False, 'max_diff': 2.09e-07, 'cancel_ms': 0.8},
+        'wanders@q8_0': {'repeatable': False, 'same': None, 'max_diff': 0.25, 'repeat_max_diff': 0.125, 'cancel_ms': 50.0},
+        'dead@q8_0': {'missing': 'a cancelled synth did not raise'},
+    }
+    lines = tts_bench.streaming_report({k: {'cancel': {'cpu': c}} for k, c in cells.items()})
+    by_key = {line.split()[0]: line for line in lines}
+    assert sorted(by_key) == sorted(cells) and all(' cpu ' in line and 'cancel' in line for line in lines)
+    assert by_key['same@q8_0'].endswith('ok') and by_key['old@q8_0'].endswith('ok')
+    for k in ('differs@q8_0', 'wanders@q8_0', 'dead@q8_0'):
+        assert by_key[k].endswith('FLAG'), by_key[k]
+    assert '2.09e-07' in by_key['differs@q8_0']
+    assert 'not judged' in by_key['wanders@q8_0'] and 'ok' not in by_key['wanders@q8_0'].split()
 
 
 def test_a_streaming_cell_keeps_its_first_sentence_chunks_for_the_seam_check(tmp_path):

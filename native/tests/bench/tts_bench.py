@@ -665,9 +665,27 @@ def streaming_verdict(offline_cell: dict, streaming_cell: dict) -> dict:
     return {'worse': streaming_cell['error'] > upper, 'upper': upper, 'upper_source': source}
 
 
+def cancel_line(key: str, tier: str, c: dict) -> str:
+    """report-streaming's line for a cancel cell (cancel_run). ok only when the run after the cancel is the same audio
+    as before it; FLAG when it differs, when the card does not repeat itself so equality cannot judge the cancel (same
+    is None: not judged, never a pass), or when the cell died. A cell from before `repeatable` was kept (B compared
+    with the first run) reads the same way."""
+    if 'missing' in c:
+        return f"{key:40} {tier:11} cancel missing ({c['missing']})  FLAG"
+    took = f"cancel {c['cancel_ms']:.1f} ms" if 'cancel_ms' in c else 'cancel time not kept'
+    if c.get('same') is True:
+        return f"{key:40} {tier:11} cancel then resume: the same audio ({took})  ok"
+    if c.get('same') is False:
+        return f"{key:40} {tier:11} cancel then resume: differs by {c.get('max_diff', float('nan')):.3g} ({took})  FLAG"
+    return (f"{key:40} {tier:11} cancel then resume: not judged, the card does not repeat itself "
+            f"(two runs differ by {c.get('repeat_max_diff', float('nan')):.3g}; {took})  FLAG")
+
+
 def streaming_report(results: dict) -> list:
-    """report-streaming's lines: each card's latency per tier and its streaming accuracy per language against the
-    offline grade. A line that needs the owner's eye (worse, dead, nothing to compare with) ends in FLAG."""
+    """report-streaming's lines: each card's latency and cancel cell per tier, and its streaming accuracy per language
+    against the offline grade, each with both sample sizes. A line that needs the owner's eye (worse, dead, nothing to
+    compare with, a cancel not shown to leave the card clean) ends in FLAG."""
+    size = lambda cell: cell.get('n', cell.get('nRequested', '?'))
     lines = []
     for key, r in sorted(results.items()):
         if key.startswith('_'):
@@ -679,6 +697,8 @@ def streaming_report(results: dict) -> list:
                 lines.append(f"{key:40} {tier:11} first audio {s['ttfa_ms']:.0f} ms, stall-free start "
                              f"{s['stall_free_start_ms']:.0f} ms against offline {s['offline_wall_ms']:.0f} ms, "
                              f"{s['stall_ms_if_immediate']:.0f} ms of stalls if played at once, slowdown {s['slowdown']:.2f}")
+        for tier, c in sorted(r.get('cancel', {}).items()):
+            lines.append(cancel_line(key, tier, c))
         for lang, st in sorted(r.get('accuracy_streaming', {}).items()):
             off = r.get('accuracy', {}).get(lang, {})
             if 'error' not in st:
@@ -687,8 +707,8 @@ def streaming_report(results: dict) -> list:
                 lines.append(f"{key:40} {lang:4} streaming {st['error']:.1f}, no offline grade to compare with  FLAG")
             else:
                 v = streaming_verdict(off, st)
-                lines.append(f"{key:40} {lang:4} streaming {st['error']:.1f} against offline {off['error']:.1f} "
-                             f"(upper {v['upper']:.1f}, {v['upper_source']})  {'WORSE  FLAG' if v['worse'] else 'ok'}")
+                lines.append(f"{key:40} {lang:4} streaming {st['error']:.1f} (n {size(st)}) against offline {off['error']:.1f} "
+                             f"(n {size(off)}), upper {v['upper']:.1f} ({v['upper_source']})  {'WORSE  FLAG' if v['worse'] else 'ok'}")
     return lines
 
 
