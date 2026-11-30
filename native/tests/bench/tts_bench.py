@@ -5,6 +5,7 @@ src/lib/local-inference/native/ttsBenchmarks.json (Handy's catalog format) from 
            [--recognizer handy|soniox] [--mode offline|streaming]   (streaming: its own slot, beside the offline grade)
   speed    --cards <ids|all> --machine <name> [--device …]       (every graded precision; GPU, then --device cpu)
   latency  --cards <ids|streaming> --device cpu|vulkan [--k 20]  (first audio, chunk arrivals, offline wall; + traces)
+  cancel   --cards <ids|streaming> --device cpu                  (cancel mid-synth, then synth again: same audio?)
   render                                                          (results.json → ttsBenchmarks.json)
   report-streaming                                                (streaming against offline; flagged lines say FLAG)
   merge    --from <side results.json>                             (a side run's latency, cancel, streaming accuracy)
@@ -305,9 +306,14 @@ def _to16k(np, pcm, rate):
     return np.interp(np.linspace(0, len(pcm) - 1, n), np.arange(len(pcm)), pcm).astype(np.float32)
 
 
-def stream_trace(model, text: str, lang: str, clock=time.perf_counter):
+class Capture(list):
+    """The non-empty chunks of one streamed synth, and the sample rate they came at."""
+    rate = 0
+
+
+def stream_trace(model, text: str, lang: str, clock=time.perf_counter, capture=None):
     """One streamed synth: ({text, wall_ms, chunks: [[t_ms, d_ms], …]}, pcm, rate). t_ms is when a non-empty chunk
-    arrived, from the synth start; d_ms its length (frames ÷ rate)."""
+    arrived, from the synth start; d_ms its length (frames ÷ rate). `capture`, a list, keeps each non-empty chunk."""
     chunks = []
     t0 = clock()
 
@@ -315,6 +321,9 @@ def stream_trace(model, text: str, lang: str, clock=time.perf_counter):
         t = clock()
         if len(pcm):
             chunks.append([round((t - t0) * 1000, 1), round(len(pcm) / rate * 1000, 1)])
+            if capture is not None:
+                capture.append(pcm)
+                capture.rate = rate
         return True
 
     pcm, rate = model.synth(text, language=lang, on_chunk=on_chunk)
@@ -329,19 +338,76 @@ def rtf_load(model, lang: str, clock=time.perf_counter):
     return round(spent / audio_s, 3) if audio_s > 0 else None
 
 
-def latency_run(model, lang: str, texts: list, streaming: bool, clock=time.perf_counter) -> dict:
+def latency_run(model, lang: str, texts: list, streaming: bool, clock=time.perf_counter, capture=None) -> dict:
     """A latency cell on a loaded, voiced handle, warmed with 'Hello.'. Streaming: the load-time rtf, then each text's
-    chunk arrivals. Offline: each text's wall time and audio length."""
+    chunk arrivals (`capture`, a list, keeps the chunks of the first text only). Offline: each text's wall time and
+    audio length."""
     model.synth('Hello.', language=lang)
     if streaming:
         return {'lang': lang, 'rtf_load': rtf_load(model, lang, clock),
-                'sentences': [stream_trace(model, text, lang, clock)[0] for text in texts]}
+                'sentences': [stream_trace(model, text, lang, clock, capture if i == 0 else None)[0]
+                              for i, text in enumerate(texts)]}
     sentences = []
     for text in texts:
         t0 = clock()
         pcm, rate = model.synth(text, language=lang)
         sentences.append({'wall_ms': round((clock() - t0) * 1000, 1), 'audio_s': round(len(pcm) / rate, 3)})
     return {'lang': lang, 'sentences': sentences}
+
+
+SEAMS = pathlib.Path(os.environ.get('SK_BENCH_SEAMS') or pathlib.Path.home() / '.cache' / 'sokuji-native-tests' / 'bench' / 'seams')
+LONG_TEXT_CHARS = 330   # the text-chunk families split at about 300 characters: this is two chunks
+
+
+def long_text(lang: str) -> str:
+    """FLEURS sentences of `lang` (the latency command's source), joined with a space until at least LONG_TEXT_CHARS."""
+    text = ''
+    for sentence in latency_texts(lang, 20):
+        text = f'{text} {sentence}' if text else sentence
+        if len(text) >= LONG_TEXT_CHARS:
+            return text
+    raise RuntimeError(f'{lang}: FLEURS has too little text for {LONG_TEXT_CHARS} characters ({len(text)} found)')
+
+
+def cancel_verdict(a, b) -> dict:
+    """Whether run A and run B (after a cancel) are the same audio, sample for sample."""
+    import numpy as np
+    n = min(len(a), len(b))
+    diff = float(np.max(np.abs(np.asarray(a[:n], dtype=np.float32) - np.asarray(b[:n], dtype=np.float32)))) if n else 0.0
+    return {'same': len(a) == len(b) and diff == 0.0, 'max_diff': diff, 'samples': [len(a), len(b)]}
+
+
+def cancel_run(model, text: str, lang: str, clock=time.perf_counter) -> dict:
+    """Run A, a synth cancelled at its first chunk (it must raise status -5), run B: the verdict on A against B plus
+    cancel_ms (first chunk to the raise) and chunks_before (chunks delivered before the raise)."""
+    a, _ = model.synth(text, language=lang)
+    seen = []
+
+    def stop(pcm, rate):
+        seen.append(clock())
+        return False
+    try:
+        model.synth(text, language=lang, on_chunk=stop)
+    except Exception as e:   # NativeError (kept out of this module's imports: the binding loads lazily)
+        if getattr(e, 'status', None) != -5:
+            return {'missing': f'cancel raised {e!r}, not status -5'}
+        raised = clock()
+    else:
+        return {'missing': 'a cancelled synth did not raise'}
+    if not seen:
+        return {'missing': 'cancelled before its first chunk'}
+    b, _ = model.synth(text, language=lang)
+    return {**cancel_verdict(a, b), 'cancel_ms': round((raised - seen[0]) * 1000, 1), 'chunks_before': len(seen)}
+
+
+def save_seam(folder, name: str, chunks: list, rate: int) -> None:
+    """A streamed sentence's raw chunks (float32 interleaved, native rate) as <name>.f32 with <name>.json beside it."""
+    import numpy as np
+    folder = pathlib.Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    channels = chunks[0].shape[1] if chunks[0].ndim > 1 else 1
+    np.concatenate([np.ascontiguousarray(c, dtype=np.float32).reshape(-1) for c in chunks]).tofile(folder / f'{name}.f32')
+    (folder / f'{name}.json').write_text(json.dumps({'rate': rate, 'channels': channels, 'frames': [len(c) for c in chunks]}))
 
 
 def cell(args: dict) -> dict:
@@ -364,8 +430,16 @@ def cell(args: dict) -> dict:
     model = sk.tts_load(str(rung_files(card, quant)), card['family'], dev, mode=load_mode,
                         **({'language': card['loadLanguage']} if card['loadLanguage'] else {}))
     _voice(model, card, np)
+    if args['kind'] == 'cancel':
+        got = cancel_run(model, long_text(lang), lang)
+        model.unload()
+        return got
     if args['kind'] == 'latency':
-        got = latency_run(model, lang, latency_texts(lang, args['k']), streaming=mode == 'streaming')
+        kept = Capture() if mode == 'streaming' else None
+        got = latency_run(model, lang, latency_texts(lang, args['k']), streaming=mode == 'streaming', capture=kept)
+        if kept:   # the seam check reads the first sentence's chunks (seams.ts); only a streamed cell has seams
+            tier = 'cpu' if args['device'] == 'cpu' else 'accelerated'
+            save_seam(SEAMS, f"{card['id']}@{quant}.{tier}", kept, kept.rate)
         model.unload()
         return got
     if args['kind'] == 'speed':
@@ -728,8 +802,8 @@ def main() -> None:
         print('CELL ' + json.dumps(cell(json.loads(sys.argv[2]))), flush=True)
         return
     ap = argparse.ArgumentParser()
-    ap.add_argument('command', choices=['accuracy', 'speed', 'latency', 'render', 'report-streaming', 'merge'])
-    ap.add_argument('--cards', default=None, help="ids, 'all' or 'streaming' (default: all; latency: streaming)")
+    ap.add_argument('command', choices=['accuracy', 'speed', 'latency', 'cancel', 'render', 'report-streaming', 'merge'])
+    ap.add_argument('--cards', default=None, help="ids, 'all' or 'streaming' (default: all; latency and cancel: streaming)")
     ap.add_argument('--precisions', default='all')
     ap.add_argument('--langs', default='')
     ap.add_argument('--n', type=int, default=GRADED_N)
@@ -757,7 +831,7 @@ def main() -> None:
         print('\n'.join(streaming_report(results)) or 'nothing measured: no latency or accuracy_streaming sections')
         return
     allc = cards()
-    chosen = choose_cards(allc, a.cards or ('streaming' if a.command == 'latency' else 'all'))
+    chosen = choose_cards(allc, a.cards or ('streaming' if a.command in ('latency', 'cancel') else 'all'))
     tier = 'cpu' if a.device == 'cpu' else 'accelerated'
     if a.command == 'latency':
         traces = load_traces()
@@ -778,6 +852,17 @@ def main() -> None:
                   flush=True)
             save_and_render(results)   # every card: a killed run loses only the card it was in
             save_traces(traces)
+        return
+    if a.command == 'cancel':
+        for card in latency_cards(chosen, a.device):
+            quant = card['defaultQuant']
+            key = f"{card['id']}@{quant}"
+            entry = results.setdefault(key, {'languages': card_langs(card), 'accuracy': {}, 'performance': {}})
+            got = run_cell({'kind': 'cancel', 'card': card, 'quant': quant, 'lang': timing_lang(card), 'device': a.device,
+                            'mode': 'streaming'})
+            entry.setdefault('cancel', {})[tier] = got
+            print(f"{key:40} {tier:11} {got}", flush=True)
+            save_and_render(results)   # every card: a killed run loses only the card it was in
         return
     if a.command == 'accuracy':
         rec = f'soniox:{SONIOX_MODEL}' if a.recognizer == 'soniox' else 'handy'

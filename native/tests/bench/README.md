@@ -55,6 +55,18 @@ below, which are evidence for the release report.
 - **Traces:** `latency-traces.json` beside `results.json` (a side run's: `<stem>.latency-traces.json` beside its own
   file), keyed `"<card>@<quant>/<tier>"`, each `{family, lang, rtf_load, sentences: [{text, wall_ms, offline_wall_ms,
   chunks: [[t_ms, d_ms], …]}]}`, one sentence per line. `t_ms` is from the synth start.
+- **`cancel --cards <ids|streaming> --device cpu`** runs one cell per card in streaming mode: a synth of
+  `long_text(lang)` (FLEURS sentences joined to at least 330 characters, so text-chunk families make two chunks), a synth
+  cancelled at its first chunk (`on_chunk` returns `False`; it must raise status -5), then the same synth again. It
+  records `results[card@quant].cancel.cpu = {same, max_diff, samples, cancel_ms, chunks_before}`: `same` is true only
+  when the first and last runs match sample for sample. Never reaches the rendered catalog.
+- **Seam captures:** a streaming latency cell keeps its first sentence's raw chunks in
+  `~/.cache/sokuji-native-tests/bench/seams/<card>@<quant>.<tier>.f32` (+ `.json` with `{rate, channels, frames}`).
+  `SOKUJI_NATIVE_NODE=native/build/cpu/stage/<addon>.node npx tsx scripts/tts-bench/seams.ts [captures dir]` rates every
+  join (the jump at the join over the median jump within 10 ms either side) at the native rate, with each chunk resampled
+  alone, and with one stateful `Resampler`, and writes `{max, median}` per signal to `seams.json` here, keyed
+  `"<card>@<quant>/<tier>"`. A ratio near 1 is a smooth join; a high `perChunk` against a low `stateful` shows per-chunk
+  resampling is what makes the clicks.
 - **`report-streaming`** prints each card's latency per tier and its streaming error per language against the offline
   grade: streaming is worse when its error is above the offline grade's upper bound (`ciUpper`; a grade from before
   cells kept it mirrors `ciLower` about the error). Lines that need the owner's eye end in `FLAG`: worse, missing, or no

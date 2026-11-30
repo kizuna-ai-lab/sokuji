@@ -627,6 +627,7 @@ def test_a_speed_cell_times_the_offline_synthesis(tmp_path, monkeypatch):
     fake.devices = lambda: [types.SimpleNamespace(kind='cpu')]
     fake.tts_load = lambda path, family, device=None, language=None, mode=0: loads.append(mode) or Model()
     monkeypatch.setitem(sys.modules, 'sokuji_native', fake)
+    monkeypatch.setattr(tts_bench, 'SEAMS', tmp_path / 'seams')
     monkeypatch.setattr(tts_bench, 'rung_files', lambda card, quant: tmp_path / 'model.gguf')
     tsv = tmp_path / 'test.tsv'
     write_tsv(tsv, [(i, f'Sentence number {i} is long enough to be a latency sentence, at least sixty characters.') for i in range(10)])
@@ -638,3 +639,93 @@ def test_a_speed_cell_times_the_offline_synthesis(tmp_path, monkeypatch):
     tts_bench.cell({**base, 'kind': 'latency', 'mode': 'streaming', 'k': 2})
     tts_bench.cell({**base, 'kind': 'latency', 'mode': 'offline', 'k': 2})
     assert loads[1:] == [fake.TTS_MODE_STREAMING, fake.TTS_MODE_OFFLINE]
+    # Only the streamed cell leaves a capture: its first sentence, at the rate the chunks came at.
+    assert sorted(p.name for p in (tmp_path / 'seams').iterdir()) == ['demo@q8_0.cpu.f32', 'demo@q8_0.cpu.json']
+    assert json.loads((tmp_path / 'seams' / 'demo@q8_0.cpu.json').read_text()) == {'rate': 24000, 'channels': 1, 'frames': [24000]}
+
+
+# ------------------------------------------------------------------------------------------ cancel and seam captures
+
+def test_cancel_verdict_requires_the_same_audio():
+    import numpy as np
+    a = np.array([0.0, 0.5, -0.25], dtype=np.float32)
+    assert tts_bench.cancel_verdict(a, a.copy()) == {'same': True, 'max_diff': 0.0, 'samples': [3, 3]}
+    off = a.copy()
+    off[1] += 0.125
+    assert tts_bench.cancel_verdict(a, off) == {'same': False, 'max_diff': 0.125, 'samples': [3, 3]}
+    longer = np.append(a, np.float32(1.0))   # a different length is never the same, whatever the overlap holds
+    got = tts_bench.cancel_verdict(a, longer)
+    assert got == {'same': False, 'max_diff': 0.0, 'samples': [3, 4]}
+
+
+def test_a_long_text_is_long_enough_for_two_text_chunks(monkeypatch):
+    sentences = [f'Sentence {i} ' + 'x' * 100 + '.' for i in range(10)]
+    asked = []
+
+    def sample(lang, n=20, **kw):
+        asked.append((lang, kw))
+        return sentences
+    monkeypatch.setattr(tts_bench.fleurs, 'sample_sentences', sample)
+    text = tts_bench.long_text('en')
+    assert len(text) >= 330 and asked[0][0] == 'en'
+    assert text == ' '.join(sentences[:len(text.split('Sentence')) - 1])   # whole sentences, one space, in order
+    assert len(text) - len(sentences[len(text.split('Sentence')) - 2]) < 330   # and no sentence more than needed
+    monkeypatch.setattr(tts_bench.fleurs, 'sample_sentences', lambda lang, n=20, **kw: sentences[:2])
+    import pytest
+    with pytest.raises(RuntimeError):
+        tts_bench.long_text('en')
+
+
+class CancelSpeech:
+    """Streams three 100 ms chunks at 100 ms apart; a False from on_chunk raises status -5 as the binding does."""
+    def __init__(self, clock, honours=True, drift=0.0):
+        self.clock, self.honours, self.drift, self.cancelled = clock, honours, drift, 0
+
+    def synth(self, text, language=None, speed=1.0, on_chunk=None):
+        import numpy as np
+        out = []
+        for i in range(3):
+            self.clock.t += 0.1
+            chunk = np.full(2400, 0.25 + (self.drift if self.cancelled else 0.0), dtype=np.float32)
+            out.append(chunk)
+            if on_chunk is not None and on_chunk(chunk.copy(), 24000) is False and self.honours:
+                self.cancelled += 1
+                self.clock.t += 0.05
+                err = RuntimeError('cancelled (status -5)')
+                err.status = -5
+                raise err
+        return np.concatenate(out), 24000
+
+
+def test_cancel_then_resume_compares_the_run_before_with_the_run_after():
+    clock = FakeClock()
+    got = tts_bench.cancel_run(CancelSpeech(clock), 'text', 'en', clock=clock)
+    assert got == {'same': True, 'max_diff': 0.0, 'samples': [7200, 7200], 'cancel_ms': 50.0, 'chunks_before': 1}
+    clock = FakeClock()
+    got = tts_bench.cancel_run(CancelSpeech(clock, drift=0.5), 'text', 'en', clock=clock)
+    assert got['same'] is False and got['max_diff'] == 0.5 and got['cancel_ms'] == 50.0
+
+
+def test_a_cancel_that_does_not_stop_the_synth_is_missing_not_a_pass():
+    clock = FakeClock()
+    got = tts_bench.cancel_run(CancelSpeech(clock, honours=False), 'text', 'en', clock=clock)
+    assert 'missing' in got and 'same' not in got
+
+
+def test_a_streaming_cell_keeps_its_first_sentence_chunks_for_the_seam_check(tmp_path):
+    import numpy as np
+    chunks = [np.arange(4, dtype=np.float32).reshape(2, 2), np.ones((3, 2), dtype=np.float32)]
+    tts_bench.save_seam(tmp_path / 'seams', 'k@q8_0.cpu', chunks, 24000)
+    meta = json.loads((tmp_path / 'seams' / 'k@q8_0.cpu.json').read_text())
+    assert meta == {'rate': 24000, 'channels': 2, 'frames': [2, 3]}   # frames per chunk, interleaved
+    raw = np.fromfile(tmp_path / 'seams' / 'k@q8_0.cpu.f32', dtype=np.float32)
+    assert raw.shape == (10,)
+
+
+def test_a_streamed_synth_hands_its_chunks_to_the_capture():
+    import numpy as np
+    clock = FakeClock()
+    model = FakeSpeech(clock)
+    kept = tts_bench.Capture()
+    tts_bench.stream_trace(model, 'One.', 'en', clock=clock, capture=kept)
+    assert [c.shape for c in kept] == [(2400,), (4800, 2)] and kept.rate == 24000   # the empty chunk is not kept
