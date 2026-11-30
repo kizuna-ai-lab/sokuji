@@ -64,6 +64,7 @@ const POST_PORT_TTS = [
   'kitten-tts-mini-0.8', 'inflect-micro-v2', 'piper-lessac-medium',
   'soprano-1.1-80m', 'tiny-voca-4.5m', 'gradium-phonon-31m',
   'sanotts-heart-nano', 'sanotts-heart', 'sanotts-amy', 'sanotts-hfc', 'sanotts-kristin', 'sanotts-vi', 'sanotts-id', 'sanotts-cs', 'sanotts-de', 'sanotts-es', 'sanotts-fr', 'sanotts-it', 'sanotts-pt', 'sanotts-ro', 'sanotts-ru', 'sanotts-tr', 'sanotts-ne', 'sanotts-hi',
+  'sopro-v2-turbo',
 ] as const;
 const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
 const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
@@ -596,6 +597,8 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     // The GGUF plus default-voice.safetensors (256,136), both at the root of the repo.
     'gradium-phonon-31m': ['gradium_phonon', 'gradium_phonon', 'q8_0', 85204768 + 256136, ['q8_0'], 1, 24000, ['cpu']],
     // sanoTTS: one card per voice, each its f32 GGUF plus config.json (A§4); the voice's language is its load language.
+    // en, pt, fr, de at 24 kHz; the f16 GGUF at the root of the repo (its safetensors package is no rung).
+    'sopro-v2-turbo': ['sopro_tts', 'sopro_tts', 'f16', 317653216, ['f16'], 4, 24000, ['cpu']],
     'sanotts-heart-nano': ['sanotts_nano', 'sanotts', 'orig', 1197865, ['orig'], 1, 24000, ['cpu']],
     'sanotts-heart': ['sanotts_nano', 'sanotts', 'orig', 9110089, ['orig'], 1, 24000, ['cpu']],
     'sanotts-amy': ['sanotts_piperlite', 'sanotts', 'orig', 5840484, ['orig'], 1, 22050, ['cpu']],
@@ -675,6 +678,8 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     expect(cap('soprano-1.1-80m')).toEqual({ builtin: 'none', custom: 'none', required: false });
     expect(cap('tiny-voca-4.5m')).toEqual({ builtin: 'named', custom: 'none', required: false });
     expect(cap('gradium-phonon-31m')).toEqual({ builtin: 'none', custom: 'none', required: false });
+    // A clip is required and never goes with a transcript.
+    expect(cap('sopro-v2-turbo')).toEqual({ builtin: 'none', custom: 'clip', required: true });
     for (const id of BATCH3_TTS.filter((x) => x.startsWith('sanotts-'))) expect(cap(id), id).toEqual({ builtin: 'none', custom: 'none', required: false });
   });
 });
@@ -950,7 +955,7 @@ describe('TTS cards', () => {
       'qwen3_tts', 'omnivoice', 'index_tts2',
       // generated checkpoints that cannot speak without a clip (ttsOverrides.ts)
       'm5_tts_voiceclone', 'cosyvoice3', 'fireredtts3_base', 'fireredtts3_instruct',
-      'chatterbox', 'miotts', 'dots_tts_soar', 'dots_tts_mf', 'glm_tts',
+      'chatterbox', 'miotts', 'dots_tts_soar', 'dots_tts_mf', 'glm_tts', 'sopro_tts',
     ]));
     // …and a family that needs a voice (pocket_tts) requires one on a card that ships no built-in voice.
     for (const m of ttsModels()) {

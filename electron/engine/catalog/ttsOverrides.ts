@@ -440,6 +440,16 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       { id: 'sanotts-hi', name: 'sanoTTS (Hindi)', family: 'sanotts_piperlite', packages: /^sanotts_hi_orig$/, languages: ['hi'], loadLanguage: 'hi', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(true) },
     ],
   },
+  // A§6: en, pt, fr, de (its pt is European Portuguese); 24 kHz; Apache-2.0. Cannot speak without a clip, and a transcript is
+  // never sent with it; the voice cache (voice_cache_slots=1) is a load-time session option, not a card fact. Only the f16
+  // GGUF is a rung (the safetensors package is not).
+  sopro_tts: {
+    batch: 3, pinRevision: true,
+    cards: [{
+      id: 'sopro-v2-turbo', name: 'Sopro V2 Turbo', family: 'sopro_tts', packages: /^sopro_v2_turbo_f16$/, clones: true,
+      voiceRequired: true, sampleRate: 24000,
+    }],
+  },
 };
 
 /** The override of a generated card, by id. */

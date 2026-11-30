@@ -424,4 +424,12 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
       orig: ['kitten-tts-mini-0.8-orig.gguf', 302167648, []],
     },
   },
+  {
+    id: 'sopro-v2-turbo', graphFamily: 'sopro_tts', order: 324,
+    languages: ['en', 'pt', 'fr', 'de'],
+    repo: 'samuel-vitorino/sopro-v2-turbo', revision: 'c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312', dir: '', defaultQuant: 'f16',
+    quants: {
+      f16: ['sopro-v2-turbo-f16.gguf', 317653216, []],
+    },
+  },
 ];
