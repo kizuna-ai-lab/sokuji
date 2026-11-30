@@ -9,6 +9,7 @@
 // own name here and `engine_family` is the audio.cpp registry name both load as.
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <string>
 #include <string_view>
@@ -78,10 +79,42 @@ struct SessionPlan {
 };
 SessionPlan plan_session(const FamilyInfo &f, const std::filesystem::path &model_file);
 
-// Kokoro phonemizes through eSpeak-ng and has no option for its data: it reads AUDIOCPP_ESPEAK_DATA on every call
-// (g2p_multilingual.cpp:88-100). ensure_espeak_data sets it to <lib_dir>/espeak-ng-data unless the user already set
-// it; "" on success, else what is missing.
+// The eSpeak-ng data folder a family hands audio.cpp, found from the library's own <lib_dir>/espeak-ng-data. Two readers
+// must reach it:
+// - audio.cpp, which requires a folder named espeak-ng-data holding phontab (espeak_phonemizer.cpp:159-164);
+// - eSpeak-ng, which audio.cpp hands the UTF-8 spelling of that folder's PARENT (espeak_phonemizer.cpp:105-107) and which
+//   opens it with the CRT's narrow stat (speech.c:247-259, common.c:43-48). Windows reads those bytes in the process's code
+//   page, so outside a UTF-8 code page a non-ASCII parent (C:\Users\Jürgen\...) names another folder, and eSpeak-ng then
+//   fails or falls back to ESPEAK_DATA_PATH, the registry or a system install.
+// The first of these that both readers reach:
+// - BesideLibrary: <lib_dir>/espeak-ng-data as it is (POSIX always; Windows with an ASCII lib_dir or a UTF-8 code page).
+// - ShortName: lib_dir's 8.3 short name followed by espeak-ng-data. Only lib_dir is shortened: audio.cpp refuses any other
+//   folder name.
+// - Copy: <copy_root>/espeak-<stamp>/espeak-ng-data, copy_root being %ProgramData%\Sokuji. The stamp is a hash of every
+//   file's relative path and bytes, so a newer app's data gets its own folder. It is copied into a temporary sibling and
+//   renamed into place, so the final name only ever holds a whole copy; one whose files hash to its stamp is reused, a
+//   damaged one is replaced, and processes racing each other all end up with the one whole copy.
+// Else the error names lib_dir. `platform` is this machine's (this_platform()); tests give their own.
+enum class EspeakWay { UserSetting, BesideLibrary, ShortName, Copy };   // UserSetting: ensure_espeak_data only
+struct EspeakPlatform {
+    std::function<bool(const std::filesystem::path &data)> opens;   // eSpeak-ng opens the espeak-ng-data folder `data`
+    std::function<std::filesystem::path(const std::filesystem::path &dir)> short_name;   // dir's 8.3 spelling, else dir
+    std::filesystem::path copy_root;                                 // where a copy may go; empty: no copy
+};
+EspeakPlatform this_platform();
+struct EspeakReach {
+    std::filesystem::path folder;                 // the espeak-ng-data folder; empty with an error or a user setting
+    EspeakWay             way = EspeakWay::BesideLibrary;
+    std::string           error;                  // non-empty: refuse with SK_ERR_INVALID_ARGUMENT (paths in UTF-8)
+};
+EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir,
+                              const EspeakPlatform &platform = this_platform());
+const char *describe(EspeakWay way);
+
+// Kokoro phonemizes through eSpeak-ng and has no option for its data: it reads AUDIOCPP_ESPEAK_DATA on every call, as
+// UTF-8 (u8path, g2p_multilingual.cpp:88-100). ensure_espeak_data sets it to reach_espeak_data's folder in UTF-8 unless
+// the user already set it (way UserSetting, nothing checked).
 bool needs_espeak(const FamilyInfo &f);
-std::string ensure_espeak_data(const std::filesystem::path &lib_dir);
+EspeakReach ensure_espeak_data(const std::filesystem::path &lib_dir, const EspeakPlatform &platform = this_platform());
 
 }  // namespace sk::tts

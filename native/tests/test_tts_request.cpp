@@ -3,11 +3,16 @@
 // from work/native-ggml1/batch1-facts.md (one section per family, file:line citations there).
 #include "sk_tts_request.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <iterator>
+#include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace sk::tts;
@@ -368,32 +373,283 @@ static void load_companions() {
     EXPECT(s.error.find("MioCodec") != std::string::npos && s.options.empty(), "miotts without its codec is refused (Review Focus 4)");
     EXPECT(plan_session(fam("kokoro_tts"), root / "x.gguf").options.empty() && plan_session(fam("kokoro_tts"), root / "x.gguf").error.empty(), "kokoro session plan is empty");
     EXPECT(needs_espeak(fam("kokoro_tts")) && !needs_espeak(mio), "only kokoro needs eSpeak");
-
-    const char *saved = std::getenv("AUDIOCPP_ESPEAK_DATA");
-    const std::string keep = saved ? saved : "";
-    set_env("AUDIOCPP_ESPEAK_DATA", nullptr);
-    const fs::path lib = scratch("espeak_lib");
-    touch(lib / "espeak-ng-data" / "phontab");
-    EXPECT(ensure_espeak_data(lib).empty(), "espeak data beside the library is accepted");
-    const char *now = std::getenv("AUDIOCPP_ESPEAK_DATA");
-    EXPECT(now && fs::path(now) == lib / "espeak-ng-data", "espeak data variable points at it");
-    set_env("AUDIOCPP_ESPEAK_DATA", nullptr);
-    const fs::path empty = scratch("espeak_none");
-    const std::string err = ensure_espeak_data(empty);
-    EXPECT(err.find("espeak-ng-data") != std::string::npos && err.find("phontab") != std::string::npos, "missing espeak data is named (Review Focus 3)");
-    // audio.cpp reads the variable back as UTF-8 (u8path(getenv), g2p_multilingual.cpp:88-93): a library under a
-    // non-ASCII folder (C:\\Users\\Jürgen\\...) must get its UTF-8 spelling, not the Windows ANSI one.
-    set_env("AUDIOCPP_ESPEAK_DATA", nullptr);
-    const fs::path accented = scratch("espeak_lib_J\xC3\xBCrgen");
-    touch(accented / "espeak-ng-data" / "phontab");
-    EXPECT(ensure_espeak_data(accented).empty(), "espeak data under a non-ASCII folder is accepted");
-    const char *utf8 = std::getenv("AUDIOCPP_ESPEAK_DATA");
-    EXPECT(utf8 && std::string(utf8) == (accented / "espeak-ng-data").u8string(), "the variable holds the UTF-8 path");
-    set_env("AUDIOCPP_ESPEAK_DATA", "/elsewhere/espeak-ng-data");
-    EXPECT(ensure_espeak_data(lib).empty() && std::string(std::getenv("AUDIOCPP_ESPEAK_DATA")) == "/elsewhere/espeak-ng-data",
-           "a user's own espeak data setting is left alone (Review Focus 3)");
-    set_env("AUDIOCPP_ESPEAK_DATA", saved ? keep.c_str() : nullptr);
 }
+
+// Kokoro's eSpeak-ng data (sk_tts_request.h, reach_espeak_data and ensure_espeak_data). Folder names are made from UTF-8
+// (u8path), so a Windows run gets the same names as a POSIX one.
+static const char *const kEspeakVar = "AUDIOCPP_ESPEAK_DATA";
+static fs::path scratch_u8(const char *utf8) {
+    const fs::path d = fs::temp_directory_path() / fs::u8path(std::string("sk_tts_request_") + utf8);
+    std::error_code ec;
+    fs::remove_all(d, ec);
+    fs::create_directories(d);
+    return d;
+}
+static void write(const fs::path &p, const std::string &bytes) {
+    fs::create_directories(p.parent_path());
+    std::ofstream(p, std::ios::binary) << bytes;
+}
+static std::string slurp(const fs::path &p) {
+    std::ifstream f(p, std::ios::binary);
+    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+// A small espeak-ng-data under `lib`, nested like the real one (364 files, 18 MB); phondata spans several read buffers.
+static fs::path make_espeak_data(const fs::path &lib, const std::string &phontab = "phontab v1") {
+    const fs::path data = lib / "espeak-ng-data";
+    write(data / "phontab", phontab);
+    write(data / "phondata", std::string(200000, 'Z'));
+    write(data / "en_dict", "en");
+    write(data / "voices" / "!v" / "m1", "voice");
+    write(data / "lang" / "gmw" / "en-US", "lang");
+    return data;
+}
+static std::map<std::string, std::string> tree(const fs::path &root) {
+    std::map<std::string, std::string> out;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+        if (it->is_regular_file()) out[it->path().lexically_relative(root).generic_u8string()] = slurp(it->path());
+    return out;
+}
+// Every file of `a` is in `b` with the same bytes, and `b` has no others.
+static bool same_tree(const fs::path &a, const fs::path &b) {
+    const auto ta = tree(a);
+    return !ta.empty() && ta == tree(b);
+}
+static size_t entries(const fs::path &dir) {
+    size_t n = 0;
+    std::error_code ec;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) ++n;
+    return n;
+}
+static bool ascii(const std::string &s) {
+    for (unsigned char c : s)
+        if (c >= 0x80) return false;
+    return true;
+}
+static std::string espeak_var() {
+    const char *v = std::getenv(kEspeakVar);
+    return v ? v : "";
+}
+static fs::path unchanged(const fs::path &dir) { return dir; }
+// eSpeak-ng as it opens a folder on Windows outside a UTF-8 code page, on any platform: audio.cpp hands it the parent's
+// UTF-8 spelling, which reads back as the same folder only when it is ASCII.
+static bool ascii_parent(const fs::path &data) { return ascii(data.parent_path().u8string()); }
+// The modelled ways need ASCII scratch folders: not on a Windows machine whose user name puts %TEMP% outside ASCII.
+static bool ascii_scratch(const char *what) {
+    const std::string temp = fs::temp_directory_path().u8string();
+    if (ascii(temp)) return true;
+    std::printf("test_tts_request: %s not checked: the temp folder %s is not ASCII\n", what, temp.c_str());
+    return false;
+}
+static EspeakPlatform modelled(std::function<fs::path(const fs::path &)> short_name, fs::path copy_root) {
+    EspeakPlatform p;
+    p.opens = ascii_parent;
+    p.short_name = std::move(short_name);
+    p.copy_root = std::move(copy_root);
+    return p;
+}
+
+// Both readers of the folder a Kokoro load hands audio.cpp, `value` being AUDIOCPP_ESPEAK_DATA. audio.cpp: u8path(value)
+// is that folder, named espeak-ng-data (espeak_phonemizer.cpp:159-164), holding the library's data (the folder itself, or
+// a copy of it). eSpeak-ng: it gets the UTF-8 spelling of the folder's parent (espeak_phonemizer.cpp:105-107) and opens it
+// with the CRT's narrow stat (speech.c:247-259), so on Windows that spelling must read back as the parent.
+static void expect_reaches(const EspeakReach &r, const std::string &value, const fs::path &data, const char *what) {
+    std::error_code ec;
+    const fs::path got = fs::u8path(value);
+    EXPECT(r.error.empty() && !value.empty() && fs::equivalent(got, r.folder, ec), what);
+    EXPECT(r.way == EspeakWay::Copy ? same_tree(data, got) : fs::equivalent(got, data, ec), "the folder holds the library's eSpeak data");
+    EXPECT(got.filename() == "espeak-ng-data", "the eSpeak data folder keeps its name, espeak-ng-data");
+#if defined(_WIN32)
+    const fs::path parent = fs::absolute(got).lexically_normal().parent_path();   // as audio.cpp computes it
+    bool reads_back = false;
+    try {
+        reads_back = fs::path(parent.u8string()).native() == parent.native();
+    } catch (const std::exception &) {
+    }
+    EXPECT(reads_back, "eSpeak-ng reads the parent folder's UTF-8 spelling back as that folder");
+#endif
+}
+
+// This machine's platform: the data beside the library, a missing one, a non-ASCII library folder, a user's own setting.
+static void espeak_beside_library() {
+    set_env(kEspeakVar, nullptr);
+    const fs::path lib = scratch("espeak_lib");
+    const fs::path data = make_espeak_data(lib);
+    EspeakReach r = ensure_espeak_data(lib);
+    expect_reaches(r, espeak_var(), data, "espeak data beside the library is accepted, and the variable names it");
+    if (ascii(lib.u8string()))
+        EXPECT(r.way == EspeakWay::BesideLibrary && r.folder == data, "an ASCII library folder's data is used as it is");
+
+    set_env(kEspeakVar, nullptr);
+    const fs::path empty = scratch("espeak_none");
+    r = ensure_espeak_data(empty);
+    EXPECT(r.error.find("kokoro_tts") != std::string::npos && r.error.find("espeak-ng-data") != std::string::npos &&
+               r.error.find("phontab") != std::string::npos && r.folder.empty() && espeak_var().empty(),
+           "missing espeak data is named and nothing is set (Review Focus 3)");
+
+    // A library under a non-ASCII folder (C:\Users\Jürgen\..., C:\Users\日本\...). POSIX: eSpeak-ng's stat takes the UTF-8
+    // bytes as they are. Windows: whichever way it takes, both readers must reach the data, or the load is refused naming it.
+    for (const char *folder : {"espeak_lib_J\xC3\xBCrgen", "espeak_lib_\xE6\x97\xA5\xE6\x9C\xAC"}) {
+        set_env(kEspeakVar, nullptr);
+        const fs::path dir = scratch_u8(folder);
+        const fs::path d = make_espeak_data(dir);
+        r = ensure_espeak_data(dir);
+#if defined(_WIN32)
+        if (r.error.empty()) {
+            expect_reaches(r, espeak_var(), d, "a non-ASCII library folder's eSpeak data is reached by both readers");
+            std::printf("test_tts_request: %s reached as %s (%s)\n", folder, r.folder.u8string().c_str(), describe(r.way));
+            if (r.way == EspeakWay::Copy) {   // the real %ProgramData%\Sokuji: leave no test data there
+                std::error_code ec;
+                fs::remove_all(r.folder.parent_path(), ec);
+            }
+        } else {
+            EXPECT(r.error.find(folder) != std::string::npos && espeak_var().empty(),
+                   "a folder Windows offers no spelling for is refused, named in UTF-8");
+        }
+#else
+        EXPECT(r.error.empty() && r.way == EspeakWay::BesideLibrary && espeak_var() == d.u8string(),
+               "a non-ASCII library folder's data is used as it is, the variable in UTF-8");
+#endif
+    }
+
+    set_env(kEspeakVar, "/elsewhere/espeak-ng-data");
+    r = ensure_espeak_data(lib);
+    EXPECT(r.error.empty() && r.way == EspeakWay::UserSetting && espeak_var() == "/elsewhere/espeak-ng-data",
+           "a user's own espeak data setting is left alone (Review Focus 3)");
+    r = ensure_espeak_data(empty);
+    EXPECT(r.error.empty() && r.way == EspeakWay::UserSetting && espeak_var() == "/elsewhere/espeak-ng-data",
+           "a user's own setting stands even with no data beside the library");
+    set_env(kEspeakVar, nullptr);
+}
+
+// Windows' second way, modelled: the 8.3 short name of the library folder.
+static void espeak_short_name() {
+    if (!ascii_scratch("the 8.3 short-name way")) return;
+    const fs::path dir = scratch_u8("espeak_short_J\xC3\xBCrgen");
+    make_espeak_data(dir);
+    // The short name stands for the same folder: a directory symlink where the platform lets a user make one, else a twin.
+    const fs::path alias = scratch("espeak_short_alias") / "JURGEN~1";
+    std::error_code ec;
+    fs::create_directory_symlink(dir, alias, ec);
+    if (ec) make_espeak_data(alias);
+    std::vector<fs::path> asked;
+    const EspeakPlatform p = modelled([&](const fs::path &d) { asked.push_back(d); return d == dir ? alias : d; }, {});
+    EspeakReach r = reach_espeak_data("kokoro_tts", dir, p);
+    EXPECT(r.error.empty() && r.way == EspeakWay::ShortName && r.folder == alias / "espeak-ng-data",
+           "a non-ASCII library folder is reached by its 8.3 short name");
+    EXPECT(asked.size() == 1 && asked[0] == dir, "only the library folder is shortened, never espeak-ng-data");
+    EXPECT(r.folder.filename() == "espeak-ng-data" && p.opens(r.folder), "the short spelling ends in espeak-ng-data and eSpeak-ng opens it");
+
+    asked.clear();
+    const fs::path lib = scratch("espeak_short_ascii");
+    const fs::path data = make_espeak_data(lib);
+    r = reach_espeak_data("kokoro_tts", lib, p);
+    EXPECT(r.error.empty() && r.way == EspeakWay::BesideLibrary && r.folder == data && asked.empty(),
+           "a folder eSpeak-ng opens as it is is never shortened");
+
+    // No ASCII short name and nowhere to copy to: refused, naming the folder in UTF-8.
+    r = reach_espeak_data("kokoro_tts", dir, modelled(unchanged, {}));
+    EXPECT(r.folder.empty() && r.error.find("kokoro_tts") != std::string::npos && r.error.find(dir.u8string()) != std::string::npos &&
+               r.error.find("code page") != std::string::npos,
+           "a folder with no spelling eSpeak-ng opens is refused, named in UTF-8");
+}
+
+// Windows' third way, modelled: a copy under an ASCII root (%ProgramData%\Sokuji), made once and safely.
+static void espeak_copy() {
+    if (!ascii_scratch("the copy way")) return;
+    const fs::path dir = scratch_u8("espeak_copy_J\xC3\xBCrgen");
+    const fs::path data = make_espeak_data(dir);
+    const fs::path root = scratch("espeak_copy_root") / "Sokuji";   // not made yet
+    const EspeakPlatform p = modelled(unchanged, root);
+    EspeakReach r = reach_espeak_data("kokoro_tts", dir, p);
+    EXPECT(r.error.empty() && r.way == EspeakWay::Copy, "no short name: the data is copied");
+    EXPECT(r.folder.filename() == "espeak-ng-data" && r.folder.parent_path().parent_path() == root &&
+               r.folder.parent_path().filename().u8string().rfind("espeak-", 0) == 0,
+           "the copy is <root>/espeak-<stamp>/espeak-ng-data");
+    EXPECT(same_tree(data, r.folder), "the copy holds every file, byte for byte");
+    EXPECT(p.opens(r.folder), "eSpeak-ng opens the copy");
+    EXPECT(entries(root) == 1, "only the whole copy is left under the root, no temporary folder");
+    const fs::path first = r.folder;
+
+    set_env(kEspeakVar, nullptr);
+    r = ensure_espeak_data(dir, p);
+    EXPECT(r.way == EspeakWay::Copy, "Kokoro takes the copy");
+    expect_reaches(r, espeak_var(), data, "AUDIOCPP_ESPEAK_DATA names the copy in UTF-8");
+    set_env(kEspeakVar, nullptr);
+
+    // The next load reuses it: the old timestamp survives.
+    const fs::file_time_type old = fs::last_write_time(first / "phontab") - std::chrono::hours(48);
+    fs::last_write_time(first / "phontab", old);
+    r = reach_espeak_data("kokoro_tts", dir, p);
+    EXPECT(r.error.empty() && r.folder == first && fs::last_write_time(first / "phontab") == old && entries(root) == 1,
+           "a whole copy is reused, not made again");
+
+    // A damaged copy (a file gone, a file changed) is replaced by a whole one.
+    fs::remove(first / "phontab");
+    write(first / "voices" / "!v" / "m1", "changed");
+    r = reach_espeak_data("kokoro_tts", dir, p);
+    EXPECT(r.error.empty() && r.folder == first && same_tree(data, first) && entries(root) == 1, "a damaged copy is replaced");
+
+    // A newer app's data (same sizes, other bytes) gets its own copy, never the stale one.
+    write(data / "phontab", "phontab v2");
+    r = reach_espeak_data("kokoro_tts", dir, p);
+    EXPECT(r.error.empty() && r.way == EspeakWay::Copy && r.folder != first && same_tree(data, r.folder) && entries(root) == 2,
+           "other data gets its own copy");
+
+    // Loads racing each other (other processes, here threads) all end with the one whole copy.
+    const fs::path race_root = scratch("espeak_copy_race") / "Sokuji";
+    const EspeakPlatform rp = modelled(unchanged, race_root);
+    std::vector<EspeakReach> got(8);
+    std::vector<std::thread> threads;
+    for (size_t i = 0; i < got.size(); ++i) threads.emplace_back([&, i] { got[i] = reach_espeak_data("kokoro_tts", dir, rp); });
+    for (std::thread &t : threads) t.join();
+    bool all = true;
+    for (const EspeakReach &g : got) all = all && g.error.empty() && g.way == EspeakWay::Copy && g.folder == got[0].folder;
+    EXPECT(all && same_tree(data, got[0].folder) && entries(race_root) == 1, "racing loads all get the one whole copy");
+
+    // A root eSpeak-ng could not open either (a non-ASCII %ProgramData%): refused, nothing written there.
+    const fs::path elsewhere = scratch_u8("espeak_copy_root_\xC3\xBC") / "Sokuji";
+    r = reach_espeak_data("kokoro_tts", dir, modelled(unchanged, elsewhere));
+    EXPECT(r.folder.empty() && r.error.find(dir.u8string()) != std::string::npos && r.error.find("code page") != std::string::npos &&
+               !fs::exists(elsewhere),
+           "a copy root eSpeak-ng cannot open is not used");
+
+    // A root that cannot be made (a file in its place): refused, naming where the copy was to go.
+    const fs::path blocked = scratch("espeak_copy_blocked") / "Sokuji";
+    write(blocked, "a file where the folder would go");
+    r = reach_espeak_data("kokoro_tts", dir, modelled(unchanged, blocked));
+    EXPECT(r.folder.empty() && r.error.find(dir.u8string()) != std::string::npos && r.error.find(blocked.u8string()) != std::string::npos,
+           "a copy that cannot be made is refused, naming where it was to go");
+}
+
+#if defined(_WIN32)
+// This machine's own readers and folders, with short names taken away: the copy fallback on a volume without 8.3 names,
+// which a user cannot switch off without administrator rights.
+static void espeak_windows_copy() {
+    const EspeakPlatform real = this_platform();
+    EXPECT(real.copy_root.filename() == "Sokuji" && fs::is_directory(real.copy_root.parent_path()), "copies go under %ProgramData%\\Sokuji");
+    const fs::path ascii_lib = scratch("espeak_win_ascii");
+    const fs::path ascii_data = make_espeak_data(ascii_lib);
+    if (ascii(ascii_lib.u8string())) EXPECT(real.opens(ascii_data), "eSpeak-ng opens an ASCII folder as it is");
+    for (const char *folder : {"espeak_win_J\xC3\xBCrgen", "espeak_win_\xE6\x97\xA5\xE6\x9C\xAC"}) {
+        const fs::path dir = scratch_u8(folder);
+        const fs::path data = make_espeak_data(dir);
+        EspeakPlatform no_short = real;
+        no_short.short_name = unchanged;
+        no_short.copy_root = scratch("espeak_win_root") / "Sokuji";
+        const EspeakReach r = reach_espeak_data("kokoro_tts", dir, no_short);
+        std::printf("test_tts_request: %s without short names: %s\n", folder, r.error.empty() ? describe(r.way) : r.error.c_str());
+        if (real.opens(data)) {
+            EXPECT(r.error.empty() && r.way == EspeakWay::BesideLibrary, "a UTF-8 code page opens a non-ASCII folder as it is");
+        } else if (real.opens(no_short.copy_root / "x" / "espeak-ng-data")) {
+            EXPECT(r.way == EspeakWay::Copy, "no 8.3 name: the data is copied");
+            expect_reaches(r, r.folder.u8string(), data, "the copy is reached by both readers");
+        } else {
+            EXPECT(!r.error.empty() && r.folder.empty(), "no spelling at all: refused");
+        }
+    }
+}
+#endif
 
 // Every language each batch-1 card lists plans without an error (Review Focus 1).
 // Supertonic's text front end (audio.cpp supertonic/tokenizer_text.cpp) maps the curly quotes but not the low or
@@ -465,6 +721,12 @@ int main() {
     kitten();
     neutts();
     load_companions();
+    espeak_beside_library();
+    espeak_short_name();
+    espeak_copy();
+#if defined(_WIN32)
+    espeak_windows_copy();
+#endif
     every_card_language_maps();
     supertonic_quotes();
     if (failures) { std::printf("test_tts_request: %d failure(s)\n", failures); return 1; }

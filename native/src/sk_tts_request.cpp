@@ -1,9 +1,34 @@
 #include "sk_tts_request.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <thread>
+#include <utility>
+
+#if defined(_WIN32)
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>
+#  include <objbase.h>   // CoTaskMemFree
+#  include <shlobj.h>    // SHGetKnownFolderPath, FOLDERID_ProgramData
+#  if defined(_MSC_VER)
+#    pragma comment(lib, "shell32.lib")   // SHGetKnownFolderPath
+#    pragma comment(lib, "ole32.lib")     // CoTaskMemFree
+#    pragma comment(lib, "uuid.lib")      // FOLDERID_ProgramData
+#  endif
+#else
+#  include <unistd.h>    // getpid
+#endif
 
 namespace sk::tts {
 namespace {
@@ -245,22 +270,258 @@ SessionPlan plan_session(const FamilyInfo &f, const std::filesystem::path &model
 
 bool needs_espeak(const FamilyInfo &f) { return is(f, "kokoro_tts"); }
 
-std::string ensure_espeak_data(const std::filesystem::path &lib_dir) {
-    const char *set = std::getenv("AUDIOCPP_ESPEAK_DATA");
-    if (set && *set) return "";   // the user's own choice stands
-    const std::filesystem::path data = lib_dir / "espeak-ng-data";
+namespace {
+namespace fs = std::filesystem;
+
+#if defined(_WIN32)
+// eSpeak-ng opens the espeak-ng-data folder `data` when the UTF-8 spelling of its parent, which audio.cpp hands it
+// (espeak_phonemizer.cpp:105-107), reads back as that parent in the code page the CRT's narrow stat decodes it in
+// (speech.c:247-259, common.c:43-48). std::filesystem::path(std::string) decodes in that same code page (the CRT
+// locale's when it is UTF-8, else the ANSI one), so it stands in for the stat: in practice an ASCII parent, or a UTF-8
+// code page (a manifest's activeCodePage, or the system-wide setting).
+bool utf8_parent_reads_back(const fs::path &data) {
+    try {
+        std::error_code ec;
+        const fs::path parent = fs::absolute(data, ec).lexically_normal().parent_path();   // as audio.cpp makes it
+        return !ec && fs::path(parent.u8string()).native() == parent.native();
+    } catch (const std::exception &) {
+        return false;   // bytes the code page cannot decode
+    }
+}
+
+// `dir`'s 8.3 short name, or `dir` when it has none (short names off on that volume) or Windows cannot tell.
+fs::path short_name(const fs::path &dir) {
+    const std::wstring &w = dir.native();
+    const DWORD need = GetShortPathNameW(w.c_str(), nullptr, 0);
+    if (need == 0) return dir;
+    std::wstring out(need, L'\0');
+    const DWORD got = GetShortPathNameW(w.c_str(), out.data(), need);
+    if (got == 0 || got >= need) return dir;
+    out.resize(got);
+    return fs::path(out);
+}
+
+// %ProgramData% (FOLDERID_ProgramData; its environment variable if the shell cannot say), or empty.
+fs::path program_data() {
+    fs::path out;
+    PWSTR known = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, KF_FLAG_DEFAULT, nullptr, &known)) && known) out = fs::path(known);
+    CoTaskMemFree(known);
+    if (out.empty()) {
+        wchar_t buf[MAX_PATH];
+        const DWORD n = GetEnvironmentVariableW(L"ProgramData", buf, MAX_PATH);
+        if (n > 0 && n < MAX_PATH) out = fs::path(std::wstring(buf, n));
+    }
+    return out;
+}
+#endif
+
+std::string unreachable(std::string_view family, const fs::path &lib_dir) {
+    return std::string(family) + " cannot reach its eSpeak-ng data under " + lib_dir.u8string() +
+           ": eSpeak-ng opens folders in this system's code page and Windows offers no ASCII spelling for it";
+}
+
+// An error's text for a UTF-8 message. Windows words its own in the ANSI code page, so then only its number.
+std::string reason(const std::error_code &ec) {
+    const std::string text = ec.message();
+    for (unsigned char c : text)
+        if (c >= 0x80) return "error " + std::to_string(ec.value());
+    return text;
+}
+
+// FNV-1a, 64 bits. No security claim: it only gives different data a different folder name.
+struct Fnv1a {
+    uint64_t h = 1469598103934665603ull;
+    void add(const void *p, size_t n) {
+        const unsigned char *b = static_cast<const unsigned char *>(p);
+        for (size_t i = 0; i < n; ++i) {
+            h ^= b[i];
+            h *= 1099511628211ull;
+        }
+    }
+};
+
+// The stamp of an espeak-ng-data folder: every file's path relative to it, its bytes and size, in path order, so the same
+// data has the same stamp wherever it is installed. "" when the folder is missing or a file cannot be read.
+std::string content_stamp(const fs::path &data) {
+    std::vector<std::pair<std::string, fs::path>> files;
     std::error_code ec;
-    if (!std::filesystem::is_regular_file(data / "phontab", ec))
-        return "kokoro_tts needs eSpeak-ng data: " + (data / "phontab").string() + " is missing";
+    for (fs::recursive_directory_iterator it(data, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code type;
+        const bool file = it->is_regular_file(type);
+        if (type) return "";
+        if (file) files.emplace_back(it->path().lexically_relative(data).generic_u8string(), it->path());
+    }
+    if (ec || files.empty()) return "";
+    std::sort(files.begin(), files.end());
+    Fnv1a f;
+    std::vector<char> buf(1 << 16);
+    for (const auto &[rel, path] : files) {
+        f.add(rel.c_str(), rel.size() + 1);   // with its NUL, so a name never runs into the bytes
+        std::ifstream in(path, std::ios::binary);
+        if (!in) return "";
+        uint64_t size = 0;
+        while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
+            f.add(buf.data(), static_cast<size_t>(in.gcount()));
+            size += static_cast<uint64_t>(in.gcount());
+        }
+        if (in.bad()) return "";
+        f.add(&size, sizeof size);
+    }
+    char hex[17];
+    std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(f.h));
+    return hex;
+}
+
+// A name no other process or thread is using at the same time: this process's id and a counter.
+std::string unique_suffix() {
+    static std::atomic<unsigned> counter{0};
+#if defined(_WIN32)
+    const unsigned long pid = GetCurrentProcessId();
+#else
+    const unsigned long pid = static_cast<unsigned long>(getpid());
+#endif
+    return std::to_string(pid) + "-" + std::to_string(counter.fetch_add(1));
+}
+
+// Renames the folder `from` to `to`; never replaces an existing `to` that holds anything (Windows: MoveFileExW without
+// MOVEFILE_REPLACE_EXISTING; POSIX: rename(2) replaces only an empty folder, which a copy never is).
+bool rename_folder(const fs::path &from, const fs::path &to) {
+#if defined(_WIN32)
+    return MoveFileExW(from.c_str(), to.c_str(), 0) != 0;
+#else
+    std::error_code ec;
+    fs::rename(from, to, ec);
+    return !ec;
+#endif
+}
+
+// Removes a folder this load made. Windows refuses while a virus scanner still reads a fresh file, so a few tries.
+void remove_folder(const fs::path &dir) {
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+        if (!ec && !fs::exists(dir, ec)) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+}
+
+// The Copy way (sk_tts_request.h): <copy_root>/espeak-<stamp>/espeak-ng-data. Each load that needs a copy makes its own in
+// a temporary sibling and checks it, then renames it into place; a load that loses the race finds the winner's copy whole
+// and uses it. "Whole" means its files hash to the stamp, so a damaged copy is replaced, never used.
+EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, const fs::path &data, const EspeakPlatform &p) {
+    const auto refuse = [&](const std::string &why) {
+        EspeakReach no;
+        no.error = unreachable(family, lib_dir) + why;
+        return no;
+    };
+    const std::string stamp = content_stamp(data);
+    if (stamp.empty()) return refuse(", and the files under " + data.u8string() + " cannot be read to copy them");
+    const fs::path dir = p.copy_root / ("espeak-" + stamp);
+    const fs::path target = dir / "espeak-ng-data";
+    if (!p.opens(target)) return refuse("");   // %ProgramData% itself outside what the code page spells
+    const auto failed = [&](const std::string &why) {
+        return refuse(", and copying the data to " + p.copy_root.u8string() + " failed: " + why);
+    };
+    const auto whole = [&] { return content_stamp(target) == stamp; };
+    EspeakReach r;
+    r.folder = target;
+    r.way = EspeakWay::Copy;
+    if (whole()) return r;
+
+    std::error_code ec;
+    fs::create_directories(p.copy_root, ec);
+    if (ec) return failed(reason(ec));
+    const fs::path tmp = p.copy_root / ("espeak-" + stamp + ".tmp-" + unique_suffix());
+    fs::remove_all(tmp, ec);   // a folder of this very name is a crashed run's leftover: no running process has this id
+    fs::create_directory(tmp, ec);
+    if (!ec) fs::copy(data, tmp / "espeak-ng-data", fs::copy_options::recursive, ec);
+    if (ec || content_stamp(tmp / "espeak-ng-data") != stamp) {
+        remove_folder(tmp);
+        return failed(ec ? reason(ec) : "the copy in " + tmp.u8string() + " does not match the data");
+    }
+    // A virus scanner can still hold a file of the fresh copy, which makes Windows refuse the rename for a moment: retried.
+    for (int attempt = 0; attempt < 40; ++attempt) {
+        if (rename_folder(tmp, dir)) return r;
+        if (whole()) {   // another load's copy is in place
+            remove_folder(tmp);
+            return r;
+        }
+        std::error_code ignored;
+        if (fs::exists(dir, ignored)) fs::remove_all(dir, ignored);   // a damaged copy: replaced on the next attempt
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    remove_folder(tmp);
+    return failed("cannot rename " + tmp.u8string() + " to " + dir.u8string());
+}
+}  // namespace
+
+EspeakPlatform this_platform() {
+    EspeakPlatform p;
+#if defined(_WIN32)
+    p.opens = utf8_parent_reads_back;
+    p.short_name = short_name;
+    if (const fs::path root = program_data(); !root.empty()) p.copy_root = root / "Sokuji";
+#else
+    p.opens = [](const std::filesystem::path &) { return true; };   // the stat takes the UTF-8 bytes as they are
+    p.short_name = [](const std::filesystem::path &dir) { return dir; };
+#endif
+    return p;
+}
+
+const char *describe(EspeakWay way) {
+    switch (way) {
+    case EspeakWay::UserSetting: return "the user's AUDIOCPP_ESPEAK_DATA";
+    case EspeakWay::BesideLibrary: return "beside the library";
+    case EspeakWay::ShortName: return "the library folder's 8.3 short name";
+    case EspeakWay::Copy: return "a copy, as the library folder has no spelling eSpeak-ng opens";
+    }
+    return "";
+}
+
+EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir, const EspeakPlatform &p) {
+    namespace fs = std::filesystem;
+    EspeakReach r;
+    const fs::path data = lib_dir / "espeak-ng-data";
+    std::error_code ec;
+    if (!fs::is_regular_file(data / "phontab", ec)) {
+        r.error = std::string(family) + " needs eSpeak-ng data: " + (data / "phontab").u8string() + " is missing";
+        return r;
+    }
+    if (p.opens(data)) {
+        r.folder = data;
+        return r;
+    }
+    // Only lib_dir is shortened: audio.cpp refuses a data folder not named espeak-ng-data.
+    const fs::path shortened = p.short_name(lib_dir) / "espeak-ng-data";
+    if (shortened != data && fs::is_regular_file(shortened / "phontab", ec) && p.opens(shortened)) {
+        r.folder = shortened;
+        r.way = EspeakWay::ShortName;
+        return r;
+    }
+    if (!p.copy_root.empty()) return copy_espeak_data(family, lib_dir, data, p);
+    r.error = unreachable(family, lib_dir);
+    return r;
+}
+
+EspeakReach ensure_espeak_data(const std::filesystem::path &lib_dir, const EspeakPlatform &platform) {
+    EspeakReach r;
+    const char *set = std::getenv("AUDIOCPP_ESPEAK_DATA");
+    if (set && *set) {   // the user's own choice stands
+        r.way = EspeakWay::UserSetting;
+        return r;
+    }
+    r = reach_espeak_data("kokoro_tts", lib_dir, platform);
+    if (!r.error.empty()) return r;
     // audio.cpp reads it back with u8path(getenv(...)) (g2p_multilingual.cpp:88-93), so it gets the UTF-8 spelling;
-    // path::string() would be the ANSI code page on Windows, which breaks a folder like C:\Users\Jürgen.
-    const std::string value = data.u8string();
+    // path::string() would be the ANSI code page on Windows.
+    const std::string value = r.folder.u8string();
 #if defined(_WIN32)
     _putenv_s("AUDIOCPP_ESPEAK_DATA", value.c_str());   // the CRT's getenv, which audio.cpp calls, sees it
 #else
     setenv("AUDIOCPP_ESPEAK_DATA", value.c_str(), 1);
 #endif
-    return "";
+    return r;
 }
 
 std::string prepare_text(const FamilyInfo &f, std::string_view text) {
