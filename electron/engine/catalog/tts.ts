@@ -428,10 +428,10 @@ export const TTS_TIER_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
   // inflect_v2: aborts in ggml-vulkan on every text (no op recording); it spoke on Metal (en 4.8), but with no recording the
   // app cannot check another Apple GPU and an abort takes the process down; CPU runs 7.3x real time -> CPU only.
   inflect_v2: ['cpu'],
-  // piper_tts: Metal en 8.1, CPU en 1.6 (17x real time on an i7-14700F). No Vulkan (owner, 2026-11-30): it spoke on
-  // NVIDIA (GB10 3.5 %, RTX 4070 2.7 %), but on Mesa's lavapipe 11 of 20 sentences failed with an unsupported MUL_MAT,
-  // upstream reports non-finite durations on Mali, and no Intel or AMD GPU was tested; the CPU gives the same quality.
-  piper_tts: ['gpu-metal', 'cpu'],
+  // piper_tts: Vulkan en 3.5 (GB10) and 2.7 (RTX 4070, 20/20), Metal en 8.1, CPU en 1.6 (17x real time on an i7-14700F).
+  // Vulkan is kept (owner, 2026-11-30) although Mesa's lavapipe failed 11 of 20 sentences with an unsupported MUL_MAT,
+  // upstream reports non-finite durations on Mali, and no Intel or AMD GPU was tested.
+  piper_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
   // sanotts_nano (heart-nano, heart): Vulkan en 1.5, Metal en 4.8-6.5, CPU en 1.6.
   sanotts_nano: ['gpu-vulkan', 'gpu-metal', 'cpu'],
   // sanotts_piperlite: all 16 voices spoke on every lane; Vulkan 2-9 % except vi 20; Metal vi 46 (n=3); ne unmeasured (no recognizer).

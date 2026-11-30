@@ -600,7 +600,7 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     'kitten-tts-mini-0.8': ['kitten_tts', 'kitten_tts', 'orig', 302167648, ['orig'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     // Upstream validated neither Vulkan nor Metal, and it aborts inside ggml-vulkan on every text: CPU only, no op recording (Metal spoke, but nothing lets the app check another Apple GPU).
     'inflect-micro-v2': ['inflect_v2', 'inflect_v2', 'orig', 72082592, ['orig'], 1, 24000, ['cpu']],
-    'piper-lessac-medium': ['piper_tts', 'piper_tts', 'orig', 62662016, ['orig'], 1, 22050, ['gpu-metal', 'cpu']],
+    'piper-lessac-medium': ['piper_tts', 'piper_tts', 'orig', 62662016, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     // The hub's tree sizes, not the README's.
     'soprano-1.1-80m': ['soprano_tts', 'soprano_tts', 'q8_0', 123162336, ['q8_0', 'bf16'], 1, 32000, ['gpu-vulkan', 'cpu']],
     'tiny-voca-4.5m': ['tiny_voca', 'tiny_voca', 'orig', 23568000, ['orig'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
