@@ -161,9 +161,13 @@ dry. Rules *(Alan's calls, after the builder check)*:
   offline, that runs out of GPU memory when streaming, or that fails the stutter bar is listed in
   the release report with its numbers and a recommendation; the native release waits for the
   owner's ruling on those families (the owner decides the tag in any case).
-- **Per-card switch without a native release:** the app catalog gets an optional per-card
-  `streaming: false` override, which the app passes as `mode = 1` (offline) at load. A family the
-  owner rules offline, or one found bad after release, is switched in the app alone.
+- **Per-card switch:** the app catalog gets an optional per-card `streaming: false` override,
+  which the app passes as `mode = 1` (offline) at load. A family the owner rules offline, or one
+  found bad after release, is switched in the app catalog. (As built, streaming ledger Task 18: the
+  card's GPU check then reads its family's offline-graph recording, `tts-<graph>.offline.ops`,
+  which ships in the native library. A family switched after a release whose library lacks that
+  recording still loads offline, but its GPU tier goes unchecked until the next native release
+  adds it; the catalog test fails until it exists.)
 
 ### 5.7 Tests
 
