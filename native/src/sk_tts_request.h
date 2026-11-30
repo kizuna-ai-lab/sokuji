@@ -7,6 +7,7 @@
 // Family names are what the catalog passes to sk_tts_load. Two audio.cpp families ship checkpoints that
 // behave differently (m5_tts VoiceClone/CustomVoice, fireredtts3 Base/Instruct), so each checkpoint has its
 // own name here and `engine_family` is the audio.cpp registry name both load as.
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -114,10 +115,12 @@ SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const Esp
 //   (voices.c:1188-1215). Windows reads those bytes in a code page (the stat: the CRT locale's when it is UTF-8, else the
 //   file APIs'; FindFirstFileA: always the file APIs'), so unless that is UTF-8 a non-ASCII parent (C:\Users\Jürgen\...)
 //   names another folder, and eSpeak-ng then fails, finds no voice, or falls back to ESPEAK_DATA_PATH, the registry or a
-//   system install.
+//   system install. eSpeak-ng also copies <that parent>/espeak-ng-data into a fixed buffer (espeak_path_fits), so a path
+//   too long for it is not used either.
 // The first of these that both readers reach:
-// - BesideLibrary: <lib_dir>/espeak-ng-data as it is (POSIX always; Windows with an ASCII lib_dir, or when both code pages
-//   read its UTF-8 back).
+// - BesideLibrary: <lib_dir>/espeak-ng-data as it is (POSIX whenever it fits eSpeak-ng's buffer, else the load is refused,
+//   naming the folder as too long for eSpeak-ng; Windows with an ASCII lib_dir, or when both code pages read its UTF-8
+//   back, and it fits).
 // - ShortName: lib_dir's 8.3 short name followed by espeak-ng-data. Only lib_dir is shortened: audio.cpp refuses any other
 //   folder name.
 // - Copy: <copy_root>/Sokuji-<user>/espeak-<stamp>/espeak-ng-data, copy_root being %ProgramData% and <user> this user's
@@ -134,10 +137,17 @@ SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const Esp
 //   whose bytes differ is replaced; one that cannot be read (a read error that lasts) is never deleted, and the load is
 //   refused. It is copied into a temporary sibling and renamed into place, so the final name only ever holds a whole copy,
 //   and processes racing each other all end up with the one whole copy.
-// Else the error names lib_dir. `platform` is this machine's (this_platform()); tests give their own.
+// Else the error names lib_dir, and says when its path is too long for eSpeak-ng. `platform` is this machine's
+// (this_platform()); tests give their own.
 enum class EspeakWay { UserSetting, BesideLibrary, ShortName, Copy };   // UserSetting: ensure_espeak_data only
 struct EspeakPlatform {
-    std::function<bool(const std::filesystem::path &data)> opens;   // eSpeak-ng opens the espeak-ng-data folder `data`
+    // eSpeak-ng's readers decode the espeak-ng-data folder `data`'s spelling as that folder (the code page; its length is
+    // path_home's, which is checked first wherever opens is asked: as it is, by its short name, the copy).
+    std::function<bool(const std::filesystem::path &data)> opens;
+    // The size eSpeak-ng's path buffer has here (espeak_path_home): a folder whose <parent>/espeak-ng-data does not fit in
+    // it with its NUL (espeak_path_fits) is not opened, so it takes the next way, and on POSIX, which has no other, the load
+    // is refused as too long for eSpeak-ng. 0: no limit (a modelled platform about something else).
+    std::size_t path_home = 0;
     std::function<std::filesystem::path(const std::filesystem::path &dir)> short_name;   // dir's 8.3 spelling, else dir
     std::filesystem::path copy_root;                                 // where the user's folder goes; empty: no copy
     std::string user;                                                // this user's SID; empty: no copy
@@ -154,6 +164,24 @@ struct EspeakPlatform {
     std::function<bool(const std::string &utf8)> set_variable;
 };
 EspeakPlatform this_platform();
+// eSpeak-ng's path buffer. audio.cpp hands eSpeak-ng the UTF-8 spelling of the espeak-ng-data folder's parent
+// (espeak_phonemizer.cpp:105-107, after absolute() and lexically_normal(), :121-123); eSpeak-ng copies it with
+// "/espeak-ng-data" appended into char path_home[N_PATH_HOME] (snprintf, speech.c:247-259) and builds every file name it
+// opens from that (buffers of sizeof(path_home) plus a margin: voices.c, dictionary.c, synthdata.c, langopts.c). A longer
+// path is cut short, and eSpeak-ng then looks elsewhere ($ESPEAK_DATA_PATH, the Windows registry, $HOME/espeak-ng-data,
+// its build's install prefix: speech.c:306-338): its load fails, or it reads another version's data. eSpeak-ng's own size
+// is 160 bytes on POSIX and 230 on Windows (speech.h:59-73); the static eSpeak-ng linked in here is built with
+// kEspeakPathHome instead (SOKUJI_ESPEAK_PATH_HOME in native/cmake/upstreams.cmake, which hands the one number both to
+// that build, through patches/audio.cpp.json, and to this library as SK_ESPEAK_PATH_HOME).
+extern const std::size_t kEspeakPathHome;
+// The path_home a folder must fit in on a system whose paths stop at `path_max` bytes with their NUL (Windows' narrow file
+// calls, which eSpeak-ng uses: MAX_PATH, 260, unless long paths are enabled; POSIX: PATH_MAX, 4096 on Linux, 1024 on
+// macOS): kEspeakPathHome, or less where eSpeak-ng could not open the files below a folder that long. 32 bytes are left
+// for those: the longest, /lang/sit/yue-Latn-jyutping, is 27.
+std::size_t espeak_path_home(std::size_t path_max);
+// <data's parent in UTF-8>/espeak-ng-data, as eSpeak-ng gets it, fits in char path_home[path_home] with its NUL;
+// path_home 0: any length does.
+bool espeak_path_fits(const std::filesystem::path &data, std::size_t path_home);
 // One entry of a folder's DACL as distrust reads it, in Windows' own values (winnt.h), so that the verdict below is the same
 // code on every platform: the ACE's type (0 allows, 1 denies, any other kind is not read) and flags (0x08: inherit-only),
 // and for an allowing entry its access mask and SID.

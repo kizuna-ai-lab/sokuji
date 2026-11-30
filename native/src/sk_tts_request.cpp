@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <climits>   // PATH_MAX
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -34,6 +35,13 @@
 #else
 #  include <unistd.h>    // getpid
 #endif
+
+// The N_PATH_HOME the static eSpeak-ng is built with (native/cmake/upstreams.cmake, SOKUJI_ESPEAK_PATH_HOME), which every
+// target that compiles this file gets from native/CMakeLists.txt.
+#ifndef SK_ESPEAK_PATH_HOME
+#  error "SK_ESPEAK_PATH_HOME is not defined: the size of the static eSpeak-ng's path buffer (native/cmake/upstreams.cmake)"
+#endif
+static_assert(SK_ESPEAK_PATH_HOME > 230, "eSpeak-ng's path buffer must outgrow its own sizes (160 POSIX, 230 Windows)");
 
 namespace sk::tts {
 namespace {
@@ -331,6 +339,10 @@ static_assert(kWriteData == FILE_WRITE_DATA && kAppendData == FILE_APPEND_DATA &
               "access rights as winnt.h has them");
 #endif
 
+// What eSpeak-ng appends to path_home when it opens a file below it, at most (espeak_path_home): eSpeak-ng 1.52.0's data
+// has no longer relative path than /lang/sit/yue-Latn-jyutping, 27 bytes; 32 leave a little room.
+constexpr std::size_t kEspeakFileRoom = 32;
+
 // This user, or an account that controls the machine anyway: SYSTEM, Administrators, TrustedInstaller.
 bool trusted_sid(const std::string &sid, const std::string &user) {
     return sid == user || sid == "S-1-5-18" || sid == "S-1-5-32-544" ||
@@ -521,9 +533,30 @@ bool windows_make_private(const fs::path &dir, const std::string &user, std::err
 }
 #endif
 
-std::string unreachable(std::string_view family, const fs::path &lib_dir) {
-    return std::string(family) + " cannot reach its eSpeak-ng data under " + lib_dir.u8string() +
-           ": eSpeak-ng opens folders in this system's code page and Windows offers no ASCII spelling for it";
+// <data's parent in UTF-8>/espeak-ng-data as eSpeak-ng gets it (sk_tts_request.h, espeak_path_fits): its length in
+// bytes, 0 when the path cannot be spelled.
+std::size_t espeak_path_bytes(const fs::path &data) {
+    try {
+        std::error_code ec;
+        const fs::path parent = fs::absolute(data, ec).lexically_normal().parent_path();   // as audio.cpp makes it
+        return ec ? 0 : parent.u8string().size() + std::strlen("/espeak-ng-data");
+    } catch (const std::exception &) {
+        return 0;
+    }
+}
+
+// eSpeak-ng opens the espeak-ng-data folder `data` on the platform `p`: its path fits eSpeak-ng's buffer, and eSpeak-ng's
+// readers decode its spelling as that folder. Every way asks this, so a folder too long for eSpeak-ng takes the next way.
+bool opens(const EspeakPlatform &p, const fs::path &data) { return espeak_path_fits(data, p.path_home) && p.opens(data); }
+
+// The refusal when no way reaches the library's data `data` under `lib_dir`: its path is too long for eSpeak-ng's buffer
+// (POSIX's only reason; on Windows its short name and the copy did not help either), or Windows cannot spell it.
+std::string unreachable(std::string_view family, const fs::path &lib_dir, const fs::path &data, std::size_t path_home) {
+    const std::string head = std::string(family) + " cannot reach its eSpeak-ng data under " + lib_dir.u8string() + ": ";
+    if (!espeak_path_fits(data, path_home))
+        return head + "the folder's path is too long for eSpeak-ng (" + std::to_string(espeak_path_bytes(data)) +
+               " bytes with /espeak-ng-data; eSpeak-ng takes at most " + std::to_string(path_home - 1) + ")";
+    return head + "eSpeak-ng opens folders in this system's code page and Windows offers no ASCII spelling for it";
 }
 
 // The narrow string `narrow` names exactly `folder` when read back as kitten_tts, inflect_v2, piper_tts and sanotts read their
@@ -694,7 +727,7 @@ void remove_folder(const fs::path &dir) {
 EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, const fs::path &data, const EspeakPlatform &p) {
     const auto refuse = [&](const std::string &why) {
         EspeakReach no;
-        no.error = unreachable(family, lib_dir) + why;
+        no.error = unreachable(family, lib_dir, data, p.path_home) + why;
         return no;
     };
     if (p.copy_root.empty() || p.user.empty() || !p.distrust || !p.make_private || !p.pin) return refuse("");
@@ -702,8 +735,11 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
     const std::string stamp = content_stamp(data);
     if (stamp.empty()) return refuse(", and the files under " + data.u8string() + " cannot be read to copy them");
     // The names below the root are ASCII (Sokuji-<SID>, a hex stamp), so this decides for each of them: %ProgramData% itself
-    // must be spelled in the code page. Nothing is made before it.
-    if (!p.opens(root / ("Sokuji-" + p.user + "-9") / ("espeak-" + stamp) / "espeak-ng-data")) return refuse("");
+    // must be spelled in the code page, and the longest of them must fit eSpeak-ng's buffer. Nothing is made before it.
+    const fs::path longest = root / ("Sokuji-" + p.user + "-9") / ("espeak-" + stamp) / "espeak-ng-data";
+    if (!opens(p, longest))
+        return refuse(espeak_path_fits(longest, p.path_home) ? ""
+                                                             : ", and a copy under " + root.u8string() + " would be too long for eSpeak-ng");
     const auto failed = [&](const std::string &why) {
         return refuse(", and copying the data to " + root.u8string() + " failed: " + why);
     };
@@ -733,7 +769,7 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
 
     const fs::path dir = mine / ("espeak-" + stamp);
     const fs::path target = dir / "espeak-ng-data";
-    if (!p.opens(target)) return refuse("");
+    if (!opens(p, target)) return refuse("");
     const auto unreadable = [&] {
         return refuse(", and " + target.u8string() + " cannot be read to compare it with " + data.u8string());
     };
@@ -808,6 +844,13 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
 EspeakPlatform this_platform() {
     EspeakPlatform p;
 #if defined(_WIN32)
+    p.path_home = espeak_path_home(MAX_PATH);   // eSpeak-ng's narrow file calls stop there, unless long paths are on
+#elif defined(PATH_MAX)
+    p.path_home = espeak_path_home(PATH_MAX);
+#else
+    p.path_home = kEspeakPathHome;
+#endif
+#if defined(_WIN32)
     p.opens = utf8_parent_reads_back;
     p.short_name = short_name;
     p.user = current_user_sid();
@@ -845,6 +888,16 @@ std::string acl_distrust(const std::string &owner, const std::vector<AccessEntry
     return "";
 }
 
+const std::size_t kEspeakPathHome = SK_ESPEAK_PATH_HOME;
+std::size_t espeak_path_home(std::size_t path_max) {
+    return path_max > kEspeakFileRoom ? std::min(kEspeakPathHome, path_max - kEspeakFileRoom) : 1;   // 1: nothing fits
+}
+bool espeak_path_fits(const std::filesystem::path &data, std::size_t path_home) {
+    if (path_home == 0) return true;
+    const std::size_t bytes = espeak_path_bytes(data);
+    return bytes != 0 && bytes < path_home;   // snprintf keeps path_home - 1 bytes and the NUL
+}
+
 std::string espeak_data_stamp(const std::filesystem::path &data) { return content_stamp(data); }
 
 const char *describe(EspeakWay way) {
@@ -872,19 +925,19 @@ EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::pa
         r.error = std::string(family) + " needs eSpeak-ng data: " + (data / "phontab").u8string() + " is missing";
         return r;
     }
-    if (p.opens(data)) {
+    if (opens(p, data)) {
         r.folder = data;
         return r;
     }
     // Only lib_dir is shortened: audio.cpp refuses a data folder not named espeak-ng-data.
     const fs::path shortened = p.short_name(lib_dir) / "espeak-ng-data";
-    if (shortened != data && fs::is_regular_file(shortened / "phontab", ec) && p.opens(shortened)) {
+    if (shortened != data && fs::is_regular_file(shortened / "phontab", ec) && opens(p, shortened)) {
         r.folder = shortened;
         r.way = EspeakWay::ShortName;
         return r;
     }
     if (!p.copy_root.empty()) return copy_espeak_data(family, lib_dir, data, p);
-    r.error = unreachable(family, lib_dir);
+    r.error = unreachable(family, lib_dir, data, p.path_home);
     return r;
 }
 
@@ -937,7 +990,7 @@ SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const Esp
         // That reader is the one that would otherwise open another folder, so it is checked all the same.
         const std::string value = r.folder.u8string();
         if (!reads_back_as(value, r.folder)) {
-            s.error = unreachable(f.name, in.lib_dir);
+            s.error = unreachable(f.name, in.lib_dir, r.folder, espeak->path_home);   // it fits: the code page's wording
             return s;
         }
         s.options[std::string(f.engine_family) + ".espeak_data_path"] = value;

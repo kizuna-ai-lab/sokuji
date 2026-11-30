@@ -85,8 +85,12 @@ The `--component sokuji` flag is mandatory: without it the upstreams' own instal
     filter: that needs a ggml patch transcribe.cpp carries on its own copy
     (`patches/ggml/0002-backend-reg-filter.patch`), serves only its allowed-backend mask, which we never
     set, and in our shared registry it would filter llama.cpp's and audio.cpp's backends too
-  - `audio.cpp.json` — makes audio.cpp reuse our ggml target instead of building its own copy, and
-    keeps its trace-log formatter off `std::to_chars(double)` (macOS 13.3+; the libraries target 11.0)
+  - `audio.cpp.json` — makes audio.cpp reuse our ggml target instead of building its own copy,
+    keeps its trace-log formatter off `std::to_chars(double)` (macOS 13.3+; the libraries target 11.0),
+    and builds its static eSpeak-ng with a `SOKUJI_ESPEAK_PATH_HOME`-byte (1024) data path buffer instead of
+    eSpeak-ng's 160 (POSIX) or 230 (Windows): a longer library folder made eSpeak-ng cut the path short and
+    look for its data elsewhere. `sk_tts_request.cpp` gets the same number and refuses, or on Windows works
+    around, a folder that still would not fit (`espeak_path_fits`)
 - `src/audiocpp_compat.h` — the bridge between audio.cpp's forked ggml (base 0.12.0) and the
   pristine upstream ggml we build on (1.1.1 as of native-v1.4.0; 0.25.3 for native-v1.2.0/1.3.0).
   Two kinds of difference, and the second is the dangerous one; read the header comment before

@@ -5,8 +5,10 @@
 
 #include <algorithm>
 #include <chrono>
+#include <climits>   // PATH_MAX
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -1472,6 +1474,145 @@ static void batch3_session_plans() {
     }
 }
 
+// eSpeak-ng's data path buffer (sk_tts_request.h, espeak_path_fits): eSpeak-ng copies <parent>/espeak-ng-data into
+// char path_home[N_PATH_HOME] and cuts a longer path short, then looks elsewhere. `lib`'s, as eSpeak-ng gets it:
+static size_t espeak_bytes(const fs::path &lib) {
+    return fs::absolute(lib).lexically_normal().u8string().size() + std::strlen("/espeak-ng-data");
+}
+// A library folder under `base` whose <folder>/espeak-ng-data is `bytes` long as eSpeak-ng gets it, made of pieces no
+// longer than a file name may be.
+static fs::path folder_of_length(const fs::path &base, size_t bytes) {
+    fs::path lib = base;
+    for (size_t have = espeak_bytes(lib); have + 2 <= bytes; have = espeak_bytes(lib)) {
+        size_t take = std::min<size_t>(bytes - have, 201);   // a separator and up to 200 letters
+        if (bytes - have - take == 1) --take;                // never leave one byte: a piece takes two at least
+        lib /= std::string(take - 1, 'a');
+    }
+    return lib;
+}
+
+// The buffer's size, and this machine (POSIX: the folder as it is, or a refusal, as there is no other spelling or copy).
+static void espeak_path_buffer() {
+    EXPECT(kEspeakPathHome > 230, "the static eSpeak-ng's path buffer is larger than its own 160 (POSIX) and 230 (Windows) bytes");
+    EXPECT(espeak_path_home(4096) == kEspeakPathHome, "where paths may be 4096 bytes long (Linux), a folder may take the whole buffer");
+    for (size_t path_max : {size_t(260), size_t(1024)})
+        EXPECT(espeak_path_home(path_max) > 160 && espeak_path_home(path_max) + 32 <= path_max,
+               "under Windows' MAX_PATH or macOS's PATH_MAX, the folder leaves room for eSpeak-ng's files below it");
+    const EspeakPlatform machine = this_platform();
+#if defined(_WIN32)
+    EXPECT(machine.path_home == espeak_path_home(MAX_PATH), "this machine's eSpeak-ng buffer is the one MAX_PATH leaves");
+#elif defined(PATH_MAX)
+    EXPECT(machine.path_home == espeak_path_home(PATH_MAX), "this machine's eSpeak-ng buffer is the one PATH_MAX leaves");
+#endif
+    // The edge, without making a folder: one byte under the size fits (the NUL takes the last), the size itself does not.
+    const fs::path edge = fs::temp_directory_path() / "sk_tts_request_espeak_edge";
+    EXPECT(espeak_bytes(folder_of_length(edge, 299)) == 299 && espeak_bytes(folder_of_length(edge, 300)) == 300, "(the folders are as long as meant)");
+    EXPECT(espeak_path_fits(folder_of_length(edge, 299) / "espeak-ng-data", 300), "<parent>/espeak-ng-data one byte shorter than the buffer fits");
+    EXPECT(!espeak_path_fits(folder_of_length(edge, 300) / "espeak-ng-data", 300), "<parent>/espeak-ng-data as long as the buffer does not fit");
+    EXPECT(espeak_path_fits(folder_of_length(edge, 300) / "espeak-ng-data", 0), "a platform without a size takes any length");
+
+#if !defined(_WIN32)
+    // This machine: a library folder that just fits eSpeak-ng's buffer is used as it is; one byte more and every eSpeak
+    // family's load is refused, naming the folder as too long for eSpeak-ng, never handed to eSpeak-ng to cut short.
+    if (machine.path_home <= 160 || machine.path_home > kEspeakPathHome) {
+        std::printf("FAIL %s:%d this machine's eSpeak-ng buffer is %zu bytes: no folder made for it\n", __FILE__, __LINE__, machine.path_home);
+        ++failures;
+        return;
+    }
+    set_env(kEspeakVar, nullptr);
+    const fs::path fits = folder_of_length(scratch("espeak_long_fits"), machine.path_home - 1);
+    const fs::path fits_data = make_espeak_data(fits);
+    const fs::path over = folder_of_length(scratch("espeak_long_over"), machine.path_home);
+    make_espeak_data(over);
+    EXPECT(espeak_bytes(fits) == machine.path_home - 1 && espeak_bytes(over) == machine.path_home, "(the library folders are as long as meant)");
+    EspeakReach r = ensure_espeak_data(fits, machine);
+    EXPECT(r.error.empty() && r.way == EspeakWay::BesideLibrary && espeak_var() == fits_data.u8string(),
+           "Kokoro: a library folder that just fits eSpeak-ng's buffer is used as it is");
+    set_env(kEspeakVar, nullptr);
+    r = ensure_espeak_data(over, machine);
+    EXPECT(r.folder.empty() && r.error.find("kokoro_tts") != std::string::npos && r.error.find(over.u8string()) != std::string::npos &&
+               r.error.find("too long for eSpeak-ng") != std::string::npos && espeak_var().empty(),
+           "Kokoro: a library folder one byte too long for eSpeak-ng's buffer is refused, named, and nothing is set");
+    for (const EspeakRow &row : kEspeakRows) {
+        EXPECT(sopt(plan_espeak(row, fits, &machine), row.key) == fits_data.u8string(), "an eSpeak family loads from a library folder that just fits");
+        const SessionPlan s = plan_espeak(row, over, &machine);
+        EXPECT(s.options.empty() && s.note.empty() && s.error.find(row.name) != std::string::npos &&
+                   s.error.find(over.u8string()) != std::string::npos && s.error.find("too long for eSpeak-ng") != std::string::npos,
+               "an eSpeak family's load from a library folder too long for eSpeak-ng is refused, naming the family and the folder");
+    }
+    set_env(kEspeakVar, nullptr);
+#endif
+}
+
+// Windows, modelled on every platform: eSpeak-ng's buffer as MAX_PATH leaves it, and eSpeak-ng opening only an ASCII
+// parent. An ASCII library folder too long for that buffer is not used as it is: its 8.3 short name is, or else the private
+// copy. A short name or a %ProgramData% as long is passed over in turn, and with no way left the load is refused, naming the
+// folder as too long for eSpeak-ng.
+static void espeak_path_too_long_windows() {
+    if (!ascii_scratch("a library folder too long for eSpeak-ng on Windows")) return;
+    const size_t limit = espeak_path_home(260);
+    const fs::path base = scratch("espeak_wlong");
+    const fs::path fits = folder_of_length(base / "fits", limit - 1);
+    const fs::path fits_data = make_espeak_data(fits);
+    const fs::path dir = folder_of_length(base / "lib", limit);
+    const fs::path data = make_espeak_data(dir);
+    // Its 8.3 short name: a directory symlink standing for it, or a twin where links are not allowed. And one as long.
+    const fs::path alias = scratch("espeak_wlong_alias") / "LIB~1";
+    std::error_code ec;
+    fs::create_directory_symlink(dir, alias, ec);
+    if (ec) make_espeak_data(alias);
+    const fs::path long_alias = folder_of_length(base / "alias", limit);
+    make_espeak_data(long_alias);
+    EXPECT(espeak_bytes(fits) == limit - 1 && espeak_bytes(dir) == limit && espeak_bytes(long_alias) == limit, "(the library folders are as long as meant)");
+    const auto shortens_to = [&dir](const fs::path &to) {
+        return [&dir, to](const fs::path &x) { return x == dir ? to : x; };
+    };
+    const auto windows = [&](std::function<fs::path(const fs::path &)> short_name, fs::path root,
+                             std::shared_ptr<Trust> trust = std::make_shared<Trust>()) {
+        EspeakPlatform p = modelled(std::move(short_name), std::move(root), std::move(trust));
+        p.path_home = limit;
+        return p;
+    };
+
+    EspeakReach r = reach_espeak_data("kokoro_tts", fits, windows(unchanged, {}));
+    EXPECT(r.error.empty() && r.way == EspeakWay::BesideLibrary && r.folder == fits_data, "an ASCII library folder that just fits is used as it is");
+
+    const EspeakPlatform short_way = windows(shortens_to(alias), {});
+    r = reach_espeak_data("kokoro_tts", dir, short_way);
+    EXPECT(r.error.empty() && r.way == EspeakWay::ShortName && r.folder == alias / "espeak-ng-data",
+           "an ASCII library folder one byte too long is reached by its 8.3 short name");
+    for (const EspeakRow &row : kEspeakRows)
+        EXPECT(sopt(plan_espeak(row, dir, &short_way), row.key) == (alias / "espeak-ng-data").u8string(),
+               "every eSpeak family takes the short name of a library folder too long for eSpeak-ng");
+
+    const fs::path root = scratch("espeak_wlong_root");   // stands for %ProgramData%
+    const EspeakPlatform copy_way = windows(shortens_to(long_alias), root);
+    const fs::path copy = top(root, kUser) / ("espeak-" + espeak_data_stamp(data)) / "espeak-ng-data";
+    r = reach_espeak_data("kokoro_tts", dir, copy_way);
+    EXPECT(r.error.empty() && r.way == EspeakWay::Copy && r.folder == copy && same_tree(data, copy),
+           "a short name as long is passed over, and the private copy is used");
+    for (const EspeakRow &row : kEspeakRows)
+        EXPECT(sopt(plan_espeak(row, dir, &copy_way), row.key) == copy.u8string(), "every eSpeak family takes that copy");
+
+    const EspeakPlatform no_way = windows(shortens_to(long_alias), {});
+    r = reach_espeak_data("kokoro_tts", dir, no_way);
+    EXPECT(r.folder.empty() && r.error.find(dir.u8string()) != std::string::npos && r.error.find("too long for eSpeak-ng") != std::string::npos,
+           "no short name that fits and no copy: refused, naming the folder as too long for eSpeak-ng");
+    for (const EspeakRow &row : kEspeakRows) {
+        const SessionPlan s = plan_espeak(row, dir, &no_way);
+        EXPECT(s.options.empty() && s.error == reach_espeak_data(row.name, dir, no_way).error && s.error.find(row.name) != std::string::npos,
+               "an eSpeak family's load is refused with that error, naming the family");
+    }
+
+    // A %ProgramData% so long that the copy would not fit either: refused before anything is made in it.
+    const fs::path deep = folder_of_length(base / "programdata", limit - 40);
+    fs::create_directories(deep);
+    r = reach_espeak_data("kokoro_tts", dir, windows(unchanged, deep));
+    EXPECT(r.folder.empty() && r.error.find(dir.u8string()) != std::string::npos && r.error.find("too long for eSpeak-ng") != std::string::npos &&
+               r.error.find("a copy under " + deep.u8string() + " would be too long for eSpeak-ng") != std::string::npos && entries(deep) == 0,
+           "a %ProgramData% too long for the copy is refused, naming it, and nothing is made in it");
+}
+
 
 // ---- batch 3 (work/native-ggml1/batch3-facts-a.md, batch3-facts-b.md) ----
 static RequestInputs sano(const char *language, const char *load) {
@@ -1692,6 +1833,8 @@ int main() {
     batch3_seed_and_leaks();
     load_companions();
     batch3_session_plans();
+    espeak_path_buffer();
+    espeak_path_too_long_windows();
     espeak_beside_library();
     espeak_short_name();
     espeak_copy();

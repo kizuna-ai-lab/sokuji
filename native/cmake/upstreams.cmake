@@ -147,6 +147,13 @@ set(AUDIOCPP_DEPLOYMENT_BUILD ON CACHE BOOL "" FORCE)        # model specs compi
 # (tools/cmake/espeak_static.cmake) and compiles its data natively into _deps/espeak-static/build/espeak-ng-data, which
 # native/CMakeLists.txt puts beside libsokuji_native; sk_tts_load points AUDIOCPP_ESPEAK_DATA at it.
 set(AUDIOCPP_STATIC_ESPEAK ON CACHE BOOL "" FORCE)
+# eSpeak-ng copies its data folder's path into char path_home[N_PATH_HOME] (speech.h:59-83, speech.c:247-259): 160 bytes
+# on POSIX, 230 on Windows. A longer path is cut short and eSpeak-ng quietly looks elsewhere (speech.c:306-338), and a
+# packaged app's folder can be longer than 160 bytes (macOS App Translocation). This one number is the size both ways:
+# audio.cpp's eSpeak-ng build gets it (patches/audio.cpp.json: espeak_static.cmake passes it on, espeak_patch.cmake makes
+# it the espeak-ng library's N_PATH_HOME), and native/CMakeLists.txt hands it to this library as SK_ESPEAK_PATH_HOME, so
+# sk_tts_request.cpp never gives eSpeak-ng a path that would not fit (sk_tts_request.h, espeak_path_fits).
+set(SOKUJI_ESPEAK_PATH_HOME 1024)
 set(AUDIOCPP_BUILD_NATIVE_MODEL_MANAGER OFF CACHE BOOL "" FORCE)
 # 0.8.x adds a C ABI shared library (include/audiocpp.h). It defaults OFF; forced OFF so a
 # changed upstream default can never put a second engine library into the wheel
