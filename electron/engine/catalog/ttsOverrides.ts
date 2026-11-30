@@ -450,6 +450,17 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       voiceRequired: true, sampleRate: 24000,
     }],
   },
+  // B§3: English; no built-in voice list (bare synthesis speaks alba, whose embedding rides in the rung), a clip is optional and
+  // never sent with a transcript; 24 kHz; CC-BY-4.0, so no gate. Kyutai asks to be credited as the original model and
+  // implementation (the mirror's README, "Attribution"), so the name carries it, as "Plapre 3 · syv.ai" does. Only the f32
+  // 18m-ReFL checkpoint is a card.
+  pocket_tts_small: {
+    batch: 3, pinRevision: true,
+    cards: [{
+      id: 'pocket-tts-small-18m', name: 'Pocket TTS Small 18M · Kyutai', family: 'pocket_tts_small',
+      packages: /^pocket_tts_small_english_18m_refl_f32$/, clones: true, sampleRate: 24000,
+    }],
+  },
 };
 
 /** The override of a generated card, by id. */

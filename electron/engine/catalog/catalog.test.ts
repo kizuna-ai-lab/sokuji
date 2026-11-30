@@ -64,7 +64,7 @@ const POST_PORT_TTS = [
   'kitten-tts-mini-0.8', 'inflect-micro-v2', 'piper-lessac-medium',
   'soprano-1.1-80m', 'tiny-voca-4.5m', 'gradium-phonon-31m',
   'sanotts-heart-nano', 'sanotts-heart', 'sanotts-amy', 'sanotts-hfc', 'sanotts-kristin', 'sanotts-vi', 'sanotts-id', 'sanotts-cs', 'sanotts-de', 'sanotts-es', 'sanotts-fr', 'sanotts-it', 'sanotts-pt', 'sanotts-ro', 'sanotts-ru', 'sanotts-tr', 'sanotts-ne', 'sanotts-hi',
-  'sopro-v2-turbo',
+  'sopro-v2-turbo', 'pocket-tts-small-18m',
 ] as const;
 const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
 const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
@@ -599,6 +599,8 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     // sanoTTS: one card per voice, each its f32 GGUF plus config.json (A§4); the voice's language is its load language.
     // en, pt, fr, de at 24 kHz; the f16 GGUF at the root of the repo (its safetensors package is no rung).
     'sopro-v2-turbo': ['sopro_tts', 'sopro_tts', 'f16', 317653216, ['f16'], 4, 24000, ['cpu']],
+    // The 18m-ReFL f32 GGUF (111,809,536) plus embeddings/alba.safetensors (4,163,992), a rung file.
+    'pocket-tts-small-18m': ['pocket_tts_small', 'pocket_tts_small', 'f32', 111809536 + 4163992, ['f32'], 1, 24000, ['cpu']],
     'sanotts-heart-nano': ['sanotts_nano', 'sanotts', 'orig', 1197865, ['orig'], 1, 24000, ['cpu']],
     'sanotts-heart': ['sanotts_nano', 'sanotts', 'orig', 9110089, ['orig'], 1, 24000, ['cpu']],
     'sanotts-amy': ['sanotts_piperlite', 'sanotts', 'orig', 5840484, ['orig'], 1, 22050, ['cpu']],
@@ -680,7 +682,19 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     expect(cap('gradium-phonon-31m')).toEqual({ builtin: 'none', custom: 'none', required: false });
     // A clip is required and never goes with a transcript.
     expect(cap('sopro-v2-turbo')).toEqual({ builtin: 'none', custom: 'clip', required: true });
+    // A clip is optional and never goes with a transcript; bare synthesis speaks alba.
+    expect(cap('pocket-tts-small-18m')).toEqual({ builtin: 'none', custom: 'clip', required: false });
     for (const id of BATCH3_TTS.filter((x) => x.startsWith('sanotts-'))) expect(cap(id), id).toEqual({ builtin: 'none', custom: 'none', required: false });
+  });
+});
+
+describe('batch-3 Pocket TTS Small', () => {
+  it('the 18m-ReFL rung brings embeddings/alba.safetensors, and the card credits Kyutai', () => {
+    const m = must(ttsModel('pocket-tts-small-18m'));
+    expect(m.name).toBe('Pocket TTS Small 18M · Kyutai');
+    expect(m.deployments[0].artifact).toBe('audio-cpp/audio.cpp-gguf/PocketTTS-Small-GGUF/english-18m-refl/english-18m-refl-f32.gguf');
+    expect(m.deployments[0].extraFiles).toEqual([['embeddings/alba.safetensors', 4163992]]);
+    expect(licenseDict(m)).toBeNull();
   });
 });
 

@@ -408,7 +408,15 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'soprano-1.1-80m', graphFamily: 'soprano_tts', order: 322,
+    id: 'pocket-tts-small-18m', graphFamily: 'pocket_tts_small', order: 322,
+    languages: ['en'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'PocketTTS-Small-GGUF/english-18m-refl', defaultQuant: 'f32',
+    quants: {
+      f32: ['english-18m-refl-f32.gguf', 111809536, [['embeddings/alba.safetensors', 4163992]]],
+    },
+  },
+  {
+    id: 'soprano-1.1-80m', graphFamily: 'soprano_tts', order: 323,
     languages: ['en'],
     repo: 'WalkingCat/Soprano-1.1-80M-GGUF', revision: '36c6f47cf91421b7f0cf3d862d28ae2e41aab3f2', dir: 'Soprano-1.1-80M-GGUF', defaultQuant: 'q8_0',
     quants: {
@@ -417,7 +425,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 323,
+    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 324,
     languages: ['en'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'KittenTTS-GGUF', defaultQuant: 'orig',
     quants: {
@@ -425,7 +433,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'sopro-v2-turbo', graphFamily: 'sopro_tts', order: 324,
+    id: 'sopro-v2-turbo', graphFamily: 'sopro_tts', order: 325,
     languages: ['en', 'pt', 'fr', 'de'],
     repo: 'samuel-vitorino/sopro-v2-turbo', revision: 'c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312', dir: '', defaultQuant: 'f16',
     quants: {

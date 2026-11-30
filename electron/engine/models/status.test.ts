@@ -91,6 +91,14 @@ describe('model status', () => {
     expect(modelStatus('sanotts-de')).toBe('ready');
   });
 
+  it('Pocket TTS Small is absent without embeddings/alba.safetensors beside its GGUF (batch-3 Review Focus 5)', () => {
+    const commit = '260c7cdefe0c7508190235869deae079782dd5e4';
+    cacheFile('audio-cpp/audio.cpp-gguf', 'PocketTTS-Small-GGUF/english-18m-refl/english-18m-refl-f32.gguf', 1, { commit });
+    expect(modelStatus('pocket-tts-small-18m')).toBe('absent');
+    cacheFile('audio-cpp/audio.cpp-gguf', 'PocketTTS-Small-GGUF/english-18m-refl/embeddings/alba.safetensors', 1, { commit });
+    expect(modelStatus('pocket-tts-small-18m')).toBe('ready');
+  });
+
   it('a named TTS variant must itself be cached', () => {
     cacheArtifact(ttsArtifact('moss-tts-nano', 'bf16'));
     expect(modelStatus('moss-tts-nano', ttsArtifact('moss-tts-nano', 'q8_0'))).toBe('absent');
