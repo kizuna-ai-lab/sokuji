@@ -502,4 +502,5 @@ are gone (see [Metal](#metal-apple-silicon)), and `audiocpp_compat.h` is rescann
 ggml 1.1.1's CPU backend multiplies F16 weights by F32 activations without first rounding them to
 F16 (the fork and 0.25.3 did, and accumulated in FP16 on aarch64): about 10^4 times closer to
 exact per op, which the TTS parity gate's reference build gets as a backport (tests/parity/README.md).
-Current native version is 1.4.0 (ABI unchanged at 2).
+`native-v1.4.1`: Kokoro reaches its eSpeak data from a non-ASCII folder on Windows.
+Current native version is 1.4.1 (ABI unchanged at 2).
