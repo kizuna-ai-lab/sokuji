@@ -26,6 +26,8 @@ export interface FakeNativeOptions {
   tts?: FakeTtsOptions;
   /** resample(): what a test stands in for speexdsp. */
   resample?: (pcm: Float32Array, channels: number, fromRate: number, toRate: number) => Float32Array;
+  /** new Resampler(): the stateful stream resampler a test stands in for speexdsp. */
+  Resampler?: new (channels: number, fromRate: number, toRate: number) => { process(pcm: Float32Array): Float32Array; flush(): Float32Array };
 }
 
 export interface FakeTtsChunk { pcm: number[] | Float32Array; rate?: number; channels?: number }
@@ -298,6 +300,7 @@ export function makeFakeNative(opts: FakeNativeOptions = {}): FakeNative {
     },
     audioFamilies: () => [],
     resample: opts.resample ?? notScripted('resample'),
+    Resampler: opts.Resampler ?? class { constructor() { throw new Error('fake native: Resampler is not scripted in this test'); } },
     asrModels,
     asrLoad: opts.asr
       ? async (path: string, deviceIndex: number | null) => {

@@ -13,7 +13,8 @@ import type { Conn } from '../conn';
 import type { Plan } from '../planner';
 import './backend';
 import type { OnChunk } from './backend';
-import { TARGET_RATE, toInt16_24kMono } from './dsp';
+import { Coalescer } from './coalesce';
+import { StreamConverter, TARGET_RATE, toInt16_24kMono } from './dsp';
 
 export interface TtsBackendLike {
   readonly STREAMING?: boolean;
@@ -120,28 +121,43 @@ export class TtsEngine {
   }
 
   /**
-   * Streams tts_chunk {id, seq} + PCM per chunk, each resampled at its own rate, then tts_done {id, totalSamples,
-   * generationTimeMs}; a synthesis failure sends error {id, message} instead of tts_done. An abort stops the chunks;
-   * tts_done still closes the stream.
+   * Streams one sentence: tts_chunk {id, seq} + 24 kHz PCM, then tts_done {id, totalSamples, generationTimeMs}. The
+   * chunks go through one StreamConverter (one resampler for the sentence) and one Coalescer: the first at once, then
+   * blocks of at least COALESCE_S (streaming design §5.5). An abort stops the chunks and drops what is held and the
+   * resampler's tail; tts_done still closes the stream. A synthesis failure sends what is held, then error {id,
+   * message} instead of tts_done.
    */
   async generateStream(text: string, speed: number, send: Send, signal: AbortSignal | undefined, msgId: unknown): Promise<void> {
     const t0 = engineSeams.now();
+    const converter = new StreamConverter();
+    const coalescer = new Coalescer();
     let seq = 0;
     let total = 0;
     let sends: Promise<void> = Promise.resolve();
+    // Counted and numbered when its turn to send comes, so a chunk dropped by an abort is in neither.
+    const enqueue = (bytes: Uint8Array | null) => {
+      if (bytes === null || bytes.length === 0) return;
+      sends = sends.then(() => {
+        if (signal?.aborted) return undefined;
+        total += bytes.length / 2;
+        return send({ type: 'tts_chunk', id: msgId, seq: seq++ }, bytes);
+      });
+    };
+    /** The resampler's tail and the held audio, when the sentence ends. */
+    const drain = () => {
+      if (signal?.aborted) return;
+      for (const b of coalescer.push(converter.flush())) enqueue(b);
+      enqueue(coalescer.flush());
+    };
     try {
       await this.backend!.generateStream!(text, speed, signal, (pcm, rate, channels) => {
         if (signal?.aborted) return;
-        const bytes = toInt16_24kMono(pcm, channels, rate);
-        // Counted and numbered when its turn to send comes, so a chunk dropped by an abort is in neither.
-        sends = sends.then(() => {
-          if (signal?.aborted) return undefined;
-          total += bytes.length / 2;
-          return send({ type: 'tts_chunk', id: msgId, seq: seq++ }, bytes);
-        });
+        for (const b of coalescer.push(converter.push(pcm, channels, rate))) enqueue(b);
       });
+      drain();
       await sends;
     } catch (e) {
+      drain();
       await sends.catch(() => {});
       await send({ type: 'error', id: msgId, message: errorText(e) });
       return;

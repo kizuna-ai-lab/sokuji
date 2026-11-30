@@ -8,7 +8,7 @@ import '../test/env';
 import { afterEach, describe, expect, it } from 'vitest';
 import golden from '../test/golden/dsp_tts.json';
 import { loadNative, setNativeForTests, useNative } from '../native';
-import { downmix, dspSeams, restoreDspSeams, toInt16_24kMono } from './dsp';
+import { StreamConverter, downmix, dspSeams, restoreDspSeams, toInt16_24kMono } from './dsp';
 
 const int16 = (bytes: Uint8Array) => Array.from(new Int16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2));
 /** A stand-in resampler: linear interpolation to the right length (enough for lengths and plumbing). */
@@ -65,6 +65,62 @@ describe('toInt16_24kMono', () => {
   it('empty audio stays empty without resampling', () => {
     dspSeams.resample = () => { throw new Error('nothing to resample'); };
     expect(toInt16_24kMono(new Float32Array(0), 1, 16000).length).toBe(0);
+  });
+});
+
+/** A one-shot 48 → 24 kHz stand-in: every other frame (frame 0, 2, 4, ...). */
+const decimate = (pcm: Float32Array) => Float32Array.from({ length: Math.ceil(pcm.length / 2) }, (_, i) => pcm[2 * i]);
+/** The same decimator kept across calls, as the addon's Resampler is: an odd leftover carries to the next call. */
+function statefulDecimator(log: unknown[], from: number, to: number) {
+  log.push(['new', from, to]);
+  let index = 0;
+  return {
+    process(pcm: Float32Array) {
+      log.push(['process', pcm.length]);
+      const out: number[] = [];
+      for (let i = 0; i < pcm.length; i++, index++) if (index % 2 === 0) out.push(pcm[i]);
+      return Float32Array.from(out);
+    },
+    flush() { log.push(['flush']); return new Float32Array(0); },
+  };
+}
+
+describe('StreamConverter', () => {
+  it('uneven stereo 48 kHz chunks equal the one-shot conversion of the whole (Review Focus 3)', () => {
+    const log: unknown[] = [];
+    dspSeams.resampler = (_ch, from, to) => statefulDecimator(log, from, to);
+    dspSeams.resample = (pcm) => decimate(pcm);
+    const frames = [1001, 3, 2400, 777, 5000];
+    const whole = new Float32Array(frames.reduce((a, b) => a + b, 0) * 2);
+    for (let i = 0; i < whole.length; i++) whole[i] = Math.sin(i / 37) * (i % 2 ? 0.3 : 0.9);
+    const conv = new StreamConverter();
+    const parts: Uint8Array[] = [];
+    let at = 0;
+    for (const n of frames) { parts.push(conv.push(whole.subarray(at * 2, (at + n) * 2), 2, 48000)); at += n; }
+    parts.push(conv.flush());
+    const joined = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let o = 0;
+    for (const p of parts) { joined.set(p, o); o += p.length; }
+    expect(int16(joined)).toEqual(int16(toInt16_24kMono(whole, 2, 48000)));
+    expect(log.filter((e) => (e as unknown[])[0] === 'new')).toHaveLength(1);   // one resampler for the stream
+  });
+
+  it('24 kHz mono equals toInt16_24kMono bit for bit, with no resampler', () => {
+    dspSeams.resampler = () => { throw new Error('24 kHz needs no resampler'); };
+    const x = Float32Array.from({ length: 900 }, (_, i) => Math.cos(i / 11));
+    const conv = new StreamConverter();
+    const got = [...int16(conv.push(x.subarray(0, 400), 1, 24000)), ...int16(conv.push(x.subarray(400), 1, 24000)), ...int16(conv.flush())];
+    expect(got).toEqual(int16(toInt16_24kMono(x, 1, 24000)));
+  });
+
+  it('a chunk at a new rate flushes the old resampler first', () => {
+    const log: unknown[] = [];
+    dspSeams.resampler = (_ch, from, to) => statefulDecimator(log, from, to);
+    const conv = new StreamConverter();
+    conv.push(new Float32Array(480), 1, 48000);
+    conv.push(new Float32Array(480), 1, 48000);
+    conv.push(new Float32Array(160), 1, 16000);
+    expect(log).toEqual([['new', 48000, 24000], ['process', 480], ['process', 480], ['flush'], ['new', 16000, 24000], ['process', 160]]);
   });
 });
 
