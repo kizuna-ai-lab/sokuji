@@ -315,7 +315,8 @@ jobs:
         run: |
           mkdir -p native/build/espeak-source
           cp native/build/vulkan/_deps/espeak-static/download/espeak-ng-1.52.0.tar.gz \
-             native/build/vulkan/_deps/audiocpp-src/tools/cmake/espeak_patch.cmake native/build/espeak-source/
+             native/build/vulkan/_deps/audiocpp-src/tools/cmake/espeak_patch.cmake \
+             native/build/vulkan/_deps/audiocpp-src/tools/cmake/espeak_static.cmake native/build/espeak-source/
           echo "bb4338102ff3b49a81423da8a1a158b420124b055b60fa76cfb4b18677130a23  native/build/espeak-source/espeak-ng-1.52.0.tar.gz" | sha256sum -c -
       - uses: actions/upload-artifact@v6
         if: ${{ matrix.sku == 'linux-x64' && !cancelled() }}
@@ -356,8 +357,9 @@ jobs:
             release/manifest.json
             release/espeak-ng-1.52.0.tar.gz
             release/espeak_patch.cmake
+            release/espeak_static.cmake
           body: |
             sokuji-native ${{ github.ref_name }} — one ggml + transcribe.cpp + llama.cpp + audio.cpp behind the sk_* C ABI.
             Pins: see native/cmake/upstreams.cmake at this tag.
             App archives: sokuji-native-<sku>-v<version>.tar.zst (libraries, backend modules, the Node addon, eSpeak-ng's data, NOTICES.txt) with .sha256 files; manifest.json lists them.
-            espeak-ng-1.52.0.tar.gz and espeak_patch.cmake: the source of the eSpeak-ng (GPL-3.0-or-later) linked into libsokuji_native.
+            espeak-ng-1.52.0.tar.gz, espeak_static.cmake and espeak_patch.cmake: the source of the eSpeak-ng (GPL-3.0-or-later) linked into libsokuji_native and how it is built.
