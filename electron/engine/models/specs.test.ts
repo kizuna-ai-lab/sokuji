@@ -235,3 +235,16 @@ describe('a pinned speech card with per-quant files', () => {
     expect(files.map((f) => f[1].split('/').pop())).toContain('alba.safetensors');
   });
 });
+
+describe('a pinned ASR card', () => {
+  const REV = '78609f6900abefab0864699f9b8324f936ee6fac';
+  it('downloads its file at the pinned revision, by default and by chosen variant', () => {
+    expect(downloadSpecs('oruk-fourier-2b').files).toEqual([['oruk/oruk-fourier-2b', 'Fourier-2B-Q8_0.gguf', REV]]);
+    expect(downloadSpecs('oruk-fourier-2b', 'oruk/oruk-fourier-2b/Fourier-2B-Q8_0.gguf').files).toEqual([['oruk/oruk-fourier-2b', 'Fourier-2B-Q8_0.gguf', REV]]);
+  });
+
+  it('an unpinned ASR card stays at main', () => {
+    expect(downloadSpecs('whisper-base').files!.every((f) => f.length === 2)).toBe(true);
+    expect(downloadSpecs('qwen3-asr-1.7b', 'handy-computer/Qwen3-ASR-1.7B-gguf/Qwen3-ASR-1.7B-Q4_K_M.gguf').files).toEqual([['handy-computer/Qwen3-ASR-1.7B-gguf', 'Qwen3-ASR-1.7B-Q4_K_M.gguf']]);
+  });
+});

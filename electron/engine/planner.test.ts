@@ -65,7 +65,7 @@ const card = (id: string): ModelBase => must(asrModel(id) ?? translateModel(id) 
 const est = (d: Deployment) => d.estBytes;
 const ready = () => true;
 const NONE_DOWNLOADED = new Set<string>();
-const INERT: PlanConfig = { disableThinking: false, appendNoThink: false, promptFamily: '', ttsFamily: '', ttsLanguage: '', ttsExtraFiles: [], ttsRevision: '' };
+const INERT: PlanConfig = { disableThinking: false, appendNoThink: false, promptFamily: '', ttsFamily: '', ttsLanguage: '', ttsExtraFiles: [], ttsRevision: '', revision: '' };
 const plan = (backend: string, tier: string, device: string, computeType: string, artifact: string, rank: number): Plan => ({ backend, tier, device, computeType, artifact, rank, config: INERT });
 const config = (over: Partial<PlanConfig>): PlanConfig => ({ ...INERT, ...over });
 
@@ -630,6 +630,14 @@ describe('planConfig', () => {
     const m5 = resolveTts('m5-tts-voiceclone', 'auto', ttsOpts(CUDA_12GB));
     expect(m5.map((p) => p.config.ttsRevision)).toEqual(m5.map(() => ''));
     expect(resolveTranslate('qwen3-0.6b', 'auto', trOpts(CUDA_12GB)).every((p) => p.config.ttsRevision === '')).toBe(true);
+  });
+
+  it("every plan of a pinned ASR card carries the pin as its load revision; an unpinned one's, none", () => {
+    const oruk = resolve('oruk-fourier-2b', 'auto', asrOpts(CUDA_12GB));
+    expect(oruk.length).toBeGreaterThan(0);
+    expect(oruk.map((p) => p.config.revision)).toEqual(oruk.map(() => '78609f6900abefab0864699f9b8324f936ee6fac'));
+    expect(resolve('whisper-base', 'auto', asrOpts(CUDA_12GB)).every((p) => p.config.revision === '')).toBe(true);
+    expect(resolveTts('m5-tts-voiceclone', 'auto', ttsOpts(CUDA_12GB)).every((p) => p.config.revision === '')).toBe(true);
   });
 
   it("a real resolve carries the card's config to every plan", () => {

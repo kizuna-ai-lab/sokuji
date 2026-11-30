@@ -32,12 +32,14 @@ export class NativeAsrBackend {
   readonly STREAMING: boolean = false;
   protected model: AsrModel | null = null;
 
-  async load(modelRef: string, device: string, _computeType: string, _config?: unknown): Promise<void> {
+  async load(modelRef: string, device: string, _computeType: string, config?: unknown): Promise<void> {
     await this.unload();
     try {
       const [repo, fname] = splitArtifact(modelRef);
       if (!fname) throw new BackendLoadError(`native_asr needs an 'org/repo/file.gguf' artifact, got '${modelRef}'`);
-      const path = cachedFilePath(repo, fname);
+      // A pinned card loads its own commit, as its status reads it; an unpinned one (no revision) resolves `main`.
+      const revision = (config as { revision?: string } | undefined)?.revision || 'main';
+      const path = cachedFilePath(repo, fname, revision);
       if (path === null) throw new BackendLoadError(`${modelRef} is not in the model cache`);
       const kind = DEVICE_KIND[device];
       if (kind === undefined) throw new BackendLoadError(`unknown device for native_asr: '${device}'`);
