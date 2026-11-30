@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 #include "sokuji_native.h"
@@ -26,12 +27,14 @@ struct Collected {
     int32_t channels = 0;
     int calls = 0;
     bool rate_consistent = true;
+    bool channels_consistent = true;
 };
 
 static bool collect(const float *pcm, size_t n, int32_t rate, int32_t channels, void *user) {
     auto *c = static_cast<Collected *>(user);
     ++c->calls;
     if (c->rate != 0 && c->rate != rate) c->rate_consistent = false;
+    if (c->channels != 0 && c->channels != channels) c->channels_consistent = false;
     c->rate = rate;
     c->channels = channels;
     if (pcm && n > 0) c->samples.insert(c->samples.end(), pcm, pcm + n);
@@ -51,7 +54,39 @@ static bool collect_name(const char *text, void *user) {
     return true;
 }
 
+// Streamed against offline audio of the same length: the first sample that is not within 1e-6 of its counterpart,
+// a.size() when every one is. A NaN or an infinity on either side is a difference (a NaN compares false with anything,
+// so it would otherwise pass).
+static size_t first_difference(const std::vector<float> &a, const std::vector<float> &b) {
+    for (size_t i = 0; i < a.size(); ++i)
+        if (!std::isfinite(a[i]) || !std::isfinite(b[i]) || std::fabs(a[i] - b[i]) > 1e-6f) return i;
+    return a.size();
+}
+// MOSS-TTS-Nano streams 48 kHz stereo audio as it makes it: more than one chunk, each at that rate and that channel count.
+static bool moss_stream_shape(const Collected &c) {
+    return c.calls >= 2 && c.rate == 48000 && c.channels == 2 && c.rate_consistent && c.channels_consistent && !c.samples.empty();
+}
+// The two checks above, on made-up audio (no model needed).
+static int self_check() {
+    const float nan = std::nanf(""), inf = std::numeric_limits<float>::infinity();
+    if (first_difference({0.f, nan}, {0.f, 0.f}) != 1 || first_difference({0.f, 0.f}, {0.f, nan}) != 1 ||
+        first_difference({inf}, {inf}) != 0 || first_difference({0.f, 0.5f}, {0.f, 0.5f}) != 2) {
+        std::fprintf(stderr, "self-check: a NaN or an infinity on either side must count as a difference\n");
+        return 1;
+    }
+    Collected c;
+    const std::vector<float> mono(4, 0.1f), stereo(8, 0.1f);
+    collect(mono.data(), mono.size(), 48000, 1, &c);
+    collect(stereo.data(), stereo.size(), 48000, 2, &c);
+    if (moss_stream_shape(c)) {
+        std::fprintf(stderr, "self-check: a mono chunk before a stereo one must not pass as a stereo stream\n");
+        return 1;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
+    if (self_check()) return 1;
     const char *module_dir = argc > 1 ? argv[1] : ".";
     const char *supertonic_dir = env_or_skip("SK_TEST_TTS_SUPERTONIC_DIR");
     const char *moss_dir = env_or_skip("SK_TEST_TTS_MOSS_DIR");
@@ -218,11 +253,10 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "supertonic streamed %zu samples, offline %zu\n", st_out.samples.size(), st_off_out.samples.size());
         return 1;
     }
-    for (size_t i = 0; i < st_out.samples.size(); ++i) {
-        if (std::fabs(st_out.samples[i] - st_off_out.samples[i]) > 1e-6f) {
-            std::fprintf(stderr, "supertonic streamed sample %zu differs from offline\n", i);
-            return 1;
-        }
+    if (const size_t i = first_difference(st_out.samples, st_off_out.samples); i != st_out.samples.size()) {
+        std::fprintf(stderr, "supertonic streamed sample %zu differs from offline (%g against %g)\n", i, st_out.samples[i],
+                     st_off_out.samples[i]);
+        return 1;
     }
     sk_tts_unload(st_off);
 
@@ -251,10 +285,9 @@ int main(int argc, char **argv) {
             return 1;
         }
         Collected ms1;
-        if (sk_tts_synth(moss_stream, kMossText, "en", 1.0f, collect, &ms1) != SK_OK ||
-            ms1.calls < 2 || ms1.rate != 48000 || ms1.channels != 2 || !ms1.rate_consistent || ms1.samples.empty()) {
-            std::fprintf(stderr, "moss streaming unexpected: calls=%d rate=%d channels=%d consistent=%d samples=%zu %s\n",
-                         ms1.calls, ms1.rate, ms1.channels, ms1.rate_consistent, ms1.samples.size(), sk_last_error());
+        if (sk_tts_synth(moss_stream, kMossText, "en", 1.0f, collect, &ms1) != SK_OK || !moss_stream_shape(ms1)) {
+            std::fprintf(stderr, "moss streaming unexpected: calls=%d rate=%d channels=%d rate consistent=%d channels consistent=%d samples=%zu %s\n",
+                         ms1.calls, ms1.rate, ms1.channels, ms1.rate_consistent, ms1.channels_consistent, ms1.samples.size(), sk_last_error());
             return 1;
         }
         // Same length as offline (within 10 %): a push session also pulled would deliver every chunk twice.
