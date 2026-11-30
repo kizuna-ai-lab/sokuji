@@ -174,6 +174,18 @@ describe('theme.scss', () => {
     expect(missing).toEqual([]);
   });
 
+  // Components never write `var(--sk-…)`: they use the Sass aliases (CLAUDE.md, UI Design System). Only theme.scss,
+  // which defines the properties, and the two alias files name them.
+  it('no component stylesheet names a --sk- property itself', () => {
+    const aliases = new Set(['styles/theme.scss', 'styles/_tokens.scss', 'components/Settings/shared/_variables.scss']);
+    const sites = stylesheets(SRC, true)
+      .map((file) => file.slice(SRC.length + 1).split('\\').join('/'))
+      .filter((file) => !aliases.has(file))
+      .flatMap((file) => readFileSync(join(SRC, file), 'utf8').split('\n')
+        .flatMap((line, i) => (/var\(\s*--sk-/.test(line) ? [`${file}:${i + 1}`] : [])));
+    expect(sites).toEqual([]);
+  });
+
   // The token files are aliases of custom properties (spec §2), and Sass cannot
   // compute `rgba($alias, a)` on a `var()`: such a site is `color-mix(in srgb,
   // $alias N%, transparent)`. Read off the source, since the compile would fail.

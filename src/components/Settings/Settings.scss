@@ -784,7 +784,7 @@
   &__notice {
     margin: 0 0 10px;
     padding: 8px 12px;
-    border-left: 3px solid var(--sk-warning);
+    border-left: 3px solid tk.$color-warning;
     color: vars.$text-secondary;
     font-size: vars.$font-caption;
     line-height: 1.5;
