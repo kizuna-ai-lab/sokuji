@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { TTS_FAMILY_OVERRIDES } from '../../electron/engine/catalog/ttsOverrides';
-import { buildRows, mainRepos, parseGgufTable, parsePins, renderTs, type ModelSpec, type SizeOf } from './lib';
+import { buildRows, mainRepos, parseGgufTable, parsePins, renderTs, resolvePins, type ModelSpec, type SizeOf } from './lib';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -71,8 +71,7 @@ async function main(): Promise<void> {
     const ov = TTS_FAMILY_OVERRIDES[family];
     if (!ov) throw new Error(`${family}: no entry in TTS_FAMILY_OVERRIDES`);
     const spec = JSON.parse(fs.readFileSync(path.join(src, 'model_specs', `${family}.json`), 'utf8')) as ModelSpec;
-    const pins = new Map<string, string>();
-    if (ov.pinRevision) for (const repo of mainRepos(spec)) pins.set(repo, pinned.get(repo) ?? await mainCommit(repo));
+    const pins = ov.pinRevision ? await resolvePins(mainRepos(spec), pinned, mainCommit) : new Map<string, string>();
     for (const [repo, sha] of pins) pinned.set(repo, sha);   // one commit per repo for the whole run
     // Sizes are looked up lazily per directory: the first file of a directory lists it.
     const pending: Array<[string, string | null, string]> = [];

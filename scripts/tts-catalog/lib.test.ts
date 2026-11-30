@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRows, defaultQuant, offeredPackages, parseGgufTable, parsePins, renderTs, usablePackages, type ModelSpec, type SizeOf } from './lib';
+import { buildRows, defaultQuant, offeredPackages, parseGgufTable, parsePins, renderTs, resolvePins, usablePackages, type ModelSpec, type SizeOf } from './lib';
 import type { TtsFamilyOverride } from '../../electron/engine/catalog/ttsOverrides';
 
 // Trimmed copies of audio.cpp v0.9.6's model_specs (packages, recommendation, languages).
@@ -257,11 +257,13 @@ describe('batch-3 generator features', () => {
     expect(() => parsePins(['--pin'])).toThrow(/--pin/);
   });
 
-  it('buildRows with explicit pins never asks for a revision lookup', () => {
-    const pins = parsePins(['--pin', `${REPO}=${SHA}`]);
-    const lookup = (): never => { throw new Error('mainCommit called'); };
-    const repos = ['audio-cpp/audio.cpp-gguf'].filter((r) => !pins.has(r));
-    expect(repos.map(lookup)).toEqual([]);
+  it('resolvePins looks a revision up only for a repo with no explicit --pin, and buildRows takes the pin', async () => {
+    const other = 'b'.repeat(40);
+    const asked: string[] = [];
+    const lookup = async (repo: string) => { asked.push(repo); return other; };
+    const pins = await resolvePins([REPO, 'someone/else'], parsePins(['--pin', `${REPO}=${SHA}`]), lookup);
+    expect([...pins]).toEqual([[REPO, SHA], ['someone/else', other]]);
+    expect(asked).toEqual(['someone/else']);
     const [row] = buildRows(POCKET, pov, undefined, pocketSize, pins);
     expect(row.revision).toBe(SHA);
   });

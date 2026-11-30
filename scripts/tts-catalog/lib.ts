@@ -115,6 +115,15 @@ export function parsePins(argv: readonly string[]): Map<string, string> {
   return pins;
 }
 
+/** The commit each of `repos` is pinned to in this run: its explicit --pin, else `lookup(repo)` (the head of its main
+ *  branch), which is asked only for a repo with no pin. */
+export async function resolvePins(repos: readonly string[], pinned: ReadonlyMap<string, string>,
+                                  lookup: (repo: string) => Promise<string>): Promise<Map<string, string>> {
+  const pins = new Map<string, string>();
+  for (const repo of repos) pins.set(repo, pinned.get(repo) ?? await lookup(repo));
+  return pins;
+}
+
 /** App language codes only: the spec's "auto", "zh-Sichuan" or full names are not target languages. */
 const isAppCode = (l: string) => /^[a-z]{2,3}$/.test(l);
 
