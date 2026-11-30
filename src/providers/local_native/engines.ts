@@ -29,6 +29,8 @@ export interface NativeTtsReady extends NativeInitReport {
   streaming: boolean;
   /** The family clones a voice from a clip (the old catalog's fallback for the capability). */
   clones: boolean;
+  /** The resolved card's speech family (NativeTtsClient.init reports it): the pre-buffer's expected chunk. */
+  family?: string;
 }
 
 export interface NativeAsrLike {

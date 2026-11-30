@@ -626,7 +626,7 @@ class NativeSession implements AdapterSession {
       tts,
       text,
       this.request.context.direction.target,
-      { modelId: ttsConfig.modelId, voice: this.voiceLabel, speed: ttsConfig.speed, streaming: ttsReady.streaming },
+      { modelId: ttsConfig.modelId, voice: this.voiceLabel, speed: ttsConfig.speed, streaming: ttsReady.streaming, rtf: ttsReady.rtf ?? 0, family: ttsReady.family },
       {
         audio: (pcm, range) => {
           const index = this.audioCounts.get(ref) ?? 0;

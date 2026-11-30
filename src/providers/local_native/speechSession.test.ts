@@ -33,7 +33,8 @@ function create(config: NativeSpeechConfig = voice(), initial: Array<[Ref, numbe
 async function opened(config: NativeSpeechConfig = voice(), streaming = false, initial: Array<[Ref, number]> = []) {
   const h = create(config, initial);
   const opening = h.session.open();
-  h.tts.ready({ streaming });
+  // A card faster than real time: the pre-buffer plays each chunk on arrival (it is pinned in speech/preBuffer tests).
+  h.tts.ready({ streaming, rtf: 0.1 });
   await opening;
   await flush();
   return h;
@@ -125,7 +126,7 @@ describe("Local Native's speech session", () => {
     const h = await opened(voice(), true);
     h.session.speak(1, 'One.', [0, 4], 'en');
     await flush();
-    h.tts.chunk();
+    h.tts.chunk(new Float32Array(4800).fill(0.1));     // 200 ms: more than the pre-buffer's lead, so it plays on arrival
     h.session.setOn(false);
     h.tts.chunk();
     h.tts.finish();
