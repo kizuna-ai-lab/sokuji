@@ -106,8 +106,9 @@ rt::TaskRequest build_request(const sk_tts *t, const char *text, const sk::tts::
     return req;
 }
 
-sk::tts::RequestPlan plan_for(const sk_tts *t, const char *language, float speed) {
+sk::tts::RequestPlan plan_for(const sk_tts *t, const char *text, const char *language, float speed) {
     sk::tts::RequestInputs in;
+    in.text = text ? text : "";
     in.language = language ? language : "";
     in.has_clone = t->has_clone;
     in.ref_text = t->clone_ref_text;
@@ -439,7 +440,7 @@ SK_API sk_status sk_tts_synth(sk_tts *t, const char *text, const char *language,
         return SK_ERR_INVALID_ARGUMENT;
     }
     std::lock_guard<std::mutex> lock(t->mutex);
-    const sk::tts::RequestPlan plan = plan_for(t, language, speed);
+    const sk::tts::RequestPlan plan = plan_for(t, text, language, speed);
     if (!plan.error.empty()) {
         sk::set_error("sk_tts_synth: " + plan.error);
         return SK_ERR_INVALID_ARGUMENT;

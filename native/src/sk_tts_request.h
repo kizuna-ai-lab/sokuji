@@ -55,6 +55,7 @@ struct RequestInputs {
     std::string_view preset;
     float            speed = 1.0f;
     bool             streaming_session = false;
+    std::string_view text;           // what will be spoken (UTF-8), as sk_tts_synth received it
 };
 
 struct RequestPlan {
@@ -66,6 +67,10 @@ struct RequestPlan {
 };
 
 RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in);
+
+// Qwen3-TTS's length bound for a text, in codec frames (audio.cpp's `max_tokens`, 80 ms each): 10 s, plus 1 s per CJK
+// ideograph, kana or hangul and 0.25 s per other code point (an invalid UTF-8 byte counts as one), at most 2048.
+int32_t qwen3_max_tokens(std::string_view text);
 
 // The text as the family can take it. supertonic: the low and angle quotation marks its front end lacks („ ‚ « » ‹ ›;
 // it maps the curly ones itself) become ASCII quotes, because it throws on any codepoint it has no entry for.

@@ -304,6 +304,57 @@ std::string prepare_text(const FamilyInfo &f, std::string_view text) {
     return out;
 }
 
+namespace {
+
+// Ideographs, kana and hangul (and the marks that go with them): Qwen3-TTS says each in about a third of a second.
+bool cjk_like(uint32_t c) {
+    return (c >= 0x1100 && c <= 0x11FF) ||     // Hangul Jamo
+           (c >= 0x2E80 && c <= 0x2FDF) ||     // CJK and Kangxi radicals
+           (c >= 0x3005 && c <= 0x3007) ||     // 々 〆 〇
+           (c >= 0x3021 && c <= 0x3029) || (c >= 0x3038 && c <= 0x303B) ||
+           (c >= 0x3041 && c <= 0x30FF) ||     // Hiragana, Katakana
+           (c >= 0x3130 && c <= 0x318F) ||     // Hangul compatibility jamo
+           (c >= 0x31F0 && c <= 0x31FF) ||     // Katakana phonetic extensions
+           (c >= 0x3400 && c <= 0x4DBF) ||     // CJK extension A
+           (c >= 0x4E00 && c <= 0x9FFF) ||     // CJK unified ideographs
+           (c >= 0xA960 && c <= 0xA97F) ||     // Hangul Jamo extended A
+           (c >= 0xAC00 && c <= 0xD7FF) ||     // Hangul syllables, Jamo extended B
+           (c >= 0xF900 && c <= 0xFAFF) ||     // CJK compatibility ideographs
+           (c >= 0xFF66 && c <= 0xFF9F) ||     // halfwidth katakana
+           (c >= 0xFFA0 && c <= 0xFFDC) ||     // halfwidth hangul
+           (c >= 0x1B000 && c <= 0x1B16F) ||   // kana supplement and extensions
+           (c >= 0x20000 && c <= 0x3134F);     // CJK extensions B-H, compatibility supplement
+}
+
+}  // namespace
+
+// Task 16: unset, audio.cpp's `max_tokens` is the checkpoint's generation_config value (8192 frames = 655 s for the
+// Qwen3-TTS Base GGUFs; 2048 when absent: qwen3_tts/assets.cpp:115-117), and a freshly loaded 0.6B with the session's
+// clip ran away on a 17-character sentence (106-313 s of audio, never ending, offline and streaming alike). It bounds
+// the codec frames of one text chunk (session.cpp:63-68, talker.cpp:2006-2028; 12.5 frames a second, 1920 samples at
+// 24 kHz: rknn_speech_decoder.h:27), and the talker emits at most max_tokens - 1 frames. Several times a normal
+// reading (the app estimates 3.3 ideographs and 13 other characters a second), so only a runaway reaches it.
+int32_t qwen3_max_tokens(std::string_view text) {
+    // In quarter seconds: 10 s, 4 per ideograph / kana / hangul, 1 per other code point or invalid byte.
+    int64_t quarters = 40;
+    for (size_t i = 0; i < text.size();) {
+        const auto b = static_cast<unsigned char>(text[i]);
+        const size_t n = b < 0x80 ? 1 : (b >> 5) == 0x6 ? 2 : (b >> 4) == 0xE ? 3 : (b >> 3) == 0x1E ? 4 : 0;
+        bool valid = n > 0 && i + n <= text.size();
+        uint32_t c = n == 1 ? b : n == 2 ? (b & 0x1F) : n == 3 ? (b & 0x0F) : (b & 0x07);
+        for (size_t k = 1; valid && k < n; ++k) {
+            const auto cont = static_cast<unsigned char>(text[i + k]);
+            valid = (cont >> 6) == 0x2;
+            c = (c << 6) | (cont & 0x3F);
+        }
+        if (!valid) { quarters += 1; i += 1; continue; }
+        quarters += cjk_like(c) ? 4 : 1;
+        i += n;
+    }
+    const int64_t frames = (quarters * 25 + 7) / 8;   // ceil(quarters / 4 s x 12.5 frames/s)
+    return static_cast<int32_t>(std::min<int64_t>(frames, 2048));
+}
+
 RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     RequestPlan p;
     const std::string code = lower(in.language);
@@ -423,6 +474,8 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     if (is(f, "dots_tts_mf")) p.options["num_inference_steps"] = "4";
     // VoxCPM2's streaming path rejects its own retry default (voxcpm2/generator.cpp).
     if (is(f, "voxcpm2") && in.streaming_session) p.options["retry_badcase"] = "false";
+    // Qwen3-TTS stops at a length its text allows (both cards, offline and streaming; qwen3_max_tokens).
+    if (is(f, "qwen3_tts")) p.options["max_tokens"] = std::to_string(qwen3_max_tokens(in.text));
 
     // Ruling R7(s4), revised 2026-11-29: a fixed seed makes every family repeatable, sampled or not, so no family is
     // forced to greedy decoding any more. Greedy made Qwen3-TTS run on past its text (the official audio.cpp CLI:
