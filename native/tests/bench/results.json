@@ -2059,6 +2059,24 @@
     "recognizerRequested": "soniox:stt-async-v6"
    }
   },
+  "cancel": {
+   "cpu": {
+    "cancel_ms": 0.1,
+    "chunks_before": 1,
+    "max_diff": 0.0,
+    "repeat_max_diff": 0.0,
+    "repeat_samples": [
+     566400,
+     566400
+    ],
+    "repeatable": true,
+    "same": true,
+    "samples": [
+     566400,
+     566400
+    ]
+   }
+  },
   "languages": [
    "en"
   ],
@@ -4197,16 +4215,16 @@
   },
   "cancel": {
    "cpu": {
-    "cancel_ms": 27877.4,
+    "cancel_ms": 0.8,
     "chunks_before": 1,
-    "max_diff": 0.0,
+    "max_diff": 2.086162567138672e-07,
     "repeat_max_diff": 0.0,
     "repeat_samples": [
      575040,
      575040
     ],
     "repeatable": true,
-    "same": true,
+    "same": false,
     "samples": [
      575040,
      575040
@@ -4907,6 +4925,24 @@
     "nRequested": 20,
     "recognizer": "soniox:stt-async-v6",
     "recognizerRequested": "soniox:stt-async-v6"
+   }
+  },
+  "cancel": {
+   "cpu": {
+    "cancel_ms": 0.1,
+    "chunks_before": 1,
+    "max_diff": 0.0,
+    "repeat_max_diff": 0.0,
+    "repeat_samples": [
+     483840,
+     483840
+    ],
+    "repeatable": true,
+    "same": true,
+    "samples": [
+     483840,
+     483840
+    ]
    }
   },
   "languages": [
@@ -5781,6 +5817,24 @@
     "recognizerRequested": "soniox:stt-async-v6"
    }
   },
+  "cancel": {
+   "cpu": {
+    "cancel_ms": 0.1,
+    "chunks_before": 1,
+    "max_diff": 0.0,
+    "repeat_max_diff": 0.0,
+    "repeat_samples": [
+     684032,
+     684032
+    ],
+    "repeatable": true,
+    "same": true,
+    "samples": [
+     684032,
+     684032
+    ]
+   }
+  },
   "languages": [
    "en"
   ],
@@ -5918,6 +5972,24 @@
     "nRequested": 20,
     "recognizer": "soniox:stt-async-v6",
     "recognizerRequested": "soniox:stt-async-v6"
+   }
+  },
+  "cancel": {
+   "cpu": {
+    "cancel_ms": 5.8,
+    "chunks_before": 1,
+    "max_diff": 0.0,
+    "repeat_max_diff": 0.0,
+    "repeat_samples": [
+     718880,
+     718880
+    ],
+    "repeatable": true,
+    "same": true,
+    "samples": [
+     718880,
+     718880
+    ]
    }
   },
   "languages": [
