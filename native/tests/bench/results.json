@@ -2045,9 +2045,61 @@
     "recognizerRequested": "soniox:stt-async-v6"
    }
   },
+  "accuracy_streaming": {
+   "en": {
+    "ciLower": 0.0,
+    "ciUpper": 5.109489051094891,
+    "device": "vulkan",
+    "error": 2.2277227722772275,
+    "metric": "wer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   }
+  },
   "languages": [
    "en"
   ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 6.52,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 81.5,
+    "offline_wall_ms": 111.6,
+    "rtf_load": 0.029,
+    "slowdown": 1.729,
+    "stall_free_start_ms": 34.2,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 34.2,
+    "wall_ms": 187.2
+   },
+   "cpu": {
+    "audio_s": 6.52,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 81.5,
+    "offline_wall_ms": 840.8,
+    "rtf_load": 0.207,
+    "slowdown": 1.591,
+    "stall_free_start_ms": 28.6,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 28.6,
+    "wall_ms": 1318.7
+   }
+  },
   "performance": {
    "accelerated": 53.988,
    "cpu": 7.767
@@ -4675,14 +4727,14 @@
   },
   "accuracy_streaming": {
    "it": {
-    "ciLower": 0.0,
-    "ciUpper": 29.268292682926827,
+    "ciLower": 1.834862385321101,
+    "ciUpper": 10.416666666666668,
     "device": "vulkan",
-    "error": 13.333333333333334,
+    "error": 5.442176870748299,
     "metric": "wer",
     "mode": "streaming",
-    "n": 5,
-    "nRequested": 5,
+    "n": 20,
+    "nRequested": 20,
     "recognizer": "soniox:stt-async-v6",
     "recognizerRequested": "soniox:stt-async-v6"
    }
@@ -4843,9 +4895,61 @@
     "recognizerRequested": "soniox:stt-async-v6"
    }
   },
+  "accuracy_streaming": {
+   "en": {
+    "ciLower": 0.0,
+    "ciUpper": 4.878048780487805,
+    "device": "vulkan",
+    "error": 1.9801980198019802,
+    "metric": "wer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   }
+  },
   "languages": [
    "en"
   ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 5.84,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 73.0,
+    "offline_wall_ms": 83.6,
+    "rtf_load": 0.028,
+    "slowdown": 1.809,
+    "stall_free_start_ms": 9.3,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 9.3,
+    "wall_ms": 152.2
+   },
+   "cpu": {
+    "audio_s": 5.76,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 72.0,
+    "offline_wall_ms": 300.0,
+    "rtf_load": 0.08,
+    "slowdown": 1.539,
+    "stall_free_start_ms": 17.0,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 17.0,
+    "wall_ms": 489.6
+   }
+  },
   "performance": {
    "accelerated": 66.707,
    "cpu": 18.485
@@ -5663,9 +5767,61 @@
     "recognizerRequested": "soniox:stt-async-v6"
    }
   },
+  "accuracy_streaming": {
+   "en": {
+    "ciLower": 0.5076142131979695,
+    "ciUpper": 5.476190476190476,
+    "device": "vulkan",
+    "error": 2.722772277227723,
+    "metric": "wer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   }
+  },
   "languages": [
    "en"
   ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 5.984,
+    "chunk_ms": {
+     "max": 8576.0,
+     "median": 5984.0,
+     "min": 3840.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 1.0,
+    "offline_wall_ms": 198.8,
+    "rtf_load": 0.039,
+    "slowdown": 1.005,
+    "stall_free_start_ms": 199.1,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 199.1,
+    "wall_ms": 199.2
+   },
+   "cpu": {
+    "audio_s": 6.016,
+    "chunk_ms": {
+     "max": 8576.0,
+     "median": 6016.0,
+     "min": 3840.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 1.0,
+    "offline_wall_ms": 722.7,
+    "rtf_load": 0.119,
+    "slowdown": 1.005,
+    "stall_free_start_ms": 719.5,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 719.5,
+    "wall_ms": 719.5
+   }
+  },
   "performance": {
    "accelerated": 31.347,
    "cpu": 8.62
@@ -5714,12 +5870,100 @@
     "recognizerRequested": "soniox:stt-async-v6"
    }
   },
+  "accuracy_streaming": {
+   "de": {
+    "ciLower": 1.5015015015015014,
+    "ciUpper": 7.268170426065162,
+    "device": "vulkan",
+    "error": 4.177545691906006,
+    "metric": "wer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "en": {
+    "ciLower": 0.2617801047120419,
+    "ciUpper": 5.223880597014925,
+    "device": "vulkan",
+    "error": 2.4752475247524752,
+    "metric": "wer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "fr": {
+    "ciLower": 4.117647058823529,
+    "ciUpper": 13.742071881606766,
+    "device": "vulkan",
+    "error": 8.559498956158663,
+    "metric": "wer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "pt": {
+    "ciLower": 5.778894472361809,
+    "ciUpper": 19.10377358490566,
+    "device": "vulkan",
+    "error": 11.666666666666666,
+    "metric": "wer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   }
+  },
   "languages": [
    "en",
    "pt",
    "fr",
    "de"
   ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 8.87,
+    "chunk_ms": {
+     "max": 1066.7,
+     "median": 682.7,
+     "min": 288.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 14.0,
+    "offline_wall_ms": 305.4,
+    "rtf_load": 0.078,
+    "slowdown": 1.972,
+    "stall_free_start_ms": 120.5,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 120.5,
+    "wall_ms": 649.9
+   },
+   "cpu": {
+    "audio_s": 9.038,
+    "chunk_ms": {
+     "max": 1066.7,
+     "median": 682.7,
+     "min": 288.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 14.0,
+    "offline_wall_ms": 1980.5,
+    "rtf_load": 0.301,
+    "slowdown": 1.326,
+    "stall_free_start_ms": 383.8,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 383.8,
+    "wall_ms": 2806.7
+   }
+  },
   "performance": {
    "accelerated": 31.87,
    "cpu": 4.912

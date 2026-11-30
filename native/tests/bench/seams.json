@@ -712,5 +712,117 @@
    "max": 4.136807222160976,
    "median": 0.8661149976873709
   }
+ },
+ "gradium-phonon-31m@q8_0/accelerated": {
+  "native": {
+   "max": 5.458873386333582,
+   "median": 0.9418883829971444
+  },
+  "perChunk": {
+   "max": 30.114076318014433,
+   "median": 3.6371542726380386
+  },
+  "stateful": {
+   "max": 5.465703870719872,
+   "median": 0.9304432381686942
+  }
+ },
+ "gradium-phonon-31m@q8_0/cpu": {
+  "native": {
+   "max": 6.3549018608208,
+   "median": 0.8762990278243379
+  },
+  "perChunk": {
+   "max": 108.30540280891167,
+   "median": 5.145718895216602
+  },
+  "stateful": {
+   "max": 5.589801237966755,
+   "median": 0.8213567897120557
+  }
+ },
+ "pocket-tts-small-18m@f32/accelerated": {
+  "native": {
+   "max": 4.129965260575617,
+   "median": 0.6699615594736816
+  },
+  "perChunk": {
+   "max": 59.89698453453142,
+   "median": 7.189693890418771
+  },
+  "stateful": {
+   "max": 4.52774391728279,
+   "median": 0.725803949233611
+  }
+ },
+ "pocket-tts-small-18m@f32/cpu": {
+  "native": {
+   "max": 3.5502107289506317,
+   "median": 0.863013089301485
+  },
+  "perChunk": {
+   "max": 49.12420159213875,
+   "median": 4.498991082488041
+  },
+  "stateful": {
+   "max": 3.6901987633522366,
+   "median": 0.9709228655490595
+  }
+ },
+ "soprano-1.1-80m@q8_0/accelerated": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "soprano-1.1-80m@q8_0/cpu": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "sopro-v2-turbo@f16/accelerated": {
+  "native": {
+   "max": 2.1256103218830384,
+   "median": 0.6695981515846894
+  },
+  "perChunk": {
+   "max": 25.84129821278956,
+   "median": 3.8514715147126637
+  },
+  "stateful": {
+   "max": 2.0988939707650167,
+   "median": 0.5257900563735304
+  }
+ },
+ "sopro-v2-turbo@f16/cpu": {
+  "native": {
+   "max": 2.103472626388197,
+   "median": 0.6738089812072348
+  },
+  "perChunk": {
+   "max": 25.579012002337347,
+   "median": 3.6254586746492117
+  },
+  "stateful": {
+   "max": 2.096413182584037,
+   "median": 0.5307725447958735
+  }
  }
 }
