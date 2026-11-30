@@ -232,7 +232,151 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'tiny-voca-4.5m', graphFamily: 'tiny_voca', order: 300,
+    id: 'sanotts-heart-nano', graphFamily: 'sanotts', order: 300,
+    languages: ['en'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf', defaultQuant: 'orig',
+    quants: {
+      orig: ['heart-nano-f32.gguf', 1197376, [['config.json', 489]]],
+    },
+  },
+  {
+    id: 'sanotts-kristin', graphFamily: 'sanotts', order: 301,
+    languages: ['en'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/kristin', defaultQuant: 'orig',
+    quants: {
+      orig: ['kristin-f32.gguf', 5607296, [['config.json', 2700]]],
+    },
+  },
+  {
+    id: 'sanotts-amy', graphFamily: 'sanotts', order: 302,
+    languages: ['en'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/amy', defaultQuant: 'orig',
+    quants: {
+      orig: ['amy-f32.gguf', 5837824, [['config.json', 2660]]],
+    },
+  },
+  {
+    id: 'sanotts-ne', graphFamily: 'sanotts', order: 303,
+    languages: ['ne'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/ne', defaultQuant: 'orig',
+    quants: {
+      orig: ['ne-f32.gguf', 5924640, [['config.json', 2754]]],
+    },
+  },
+  {
+    id: 'sanotts-hi', graphFamily: 'sanotts', order: 304,
+    languages: ['hi'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/hi', defaultQuant: 'orig',
+    quants: {
+      orig: ['hi-f32.gguf', 6024096, [['config.json', 2784]]],
+    },
+  },
+  {
+    id: 'sanotts-id', graphFamily: 'sanotts', order: 305,
+    languages: ['id'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/id', defaultQuant: 'orig',
+    quants: {
+      orig: ['id-f32.gguf', 6269312, [['config.json', 2749]]],
+    },
+  },
+  {
+    id: 'sanotts-tr', graphFamily: 'sanotts', order: 306,
+    languages: ['tr'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/tr', defaultQuant: 'orig',
+    quants: {
+      orig: ['tr-f32.gguf', 6273312, [['config.json', 2664]]],
+    },
+  },
+  {
+    id: 'sanotts-es', graphFamily: 'sanotts', order: 307,
+    languages: ['es'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/es', defaultQuant: 'orig',
+    quants: {
+      orig: ['es-f32.gguf', 6275872, [['config.json', 2638]]],
+    },
+  },
+  {
+    id: 'sanotts-vi', graphFamily: 'sanotts', order: 308,
+    languages: ['vi'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/vi', defaultQuant: 'orig',
+    quants: {
+      orig: ['vi-f32.gguf', 6282752, [['config.json', 2661]]],
+    },
+  },
+  {
+    id: 'sanotts-ro', graphFamily: 'sanotts', order: 309,
+    languages: ['ro'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/ro', defaultQuant: 'orig',
+    quants: {
+      orig: ['ro-f32.gguf', 6284832, [['config.json', 2664]]],
+    },
+  },
+  {
+    id: 'sanotts-de', graphFamily: 'sanotts', order: 310,
+    languages: ['de'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/de', defaultQuant: 'orig',
+    quants: {
+      orig: ['de-f32.gguf', 6285472, [['config.json', 2638]]],
+    },
+  },
+  {
+    id: 'sanotts-fr', graphFamily: 'sanotts', order: 311,
+    languages: ['fr'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/fr', defaultQuant: 'orig',
+    quants: {
+      orig: ['fr-f32.gguf', 6285472, [['config.json', 2664]]],
+    },
+  },
+  {
+    id: 'sanotts-pt', graphFamily: 'sanotts', order: 312,
+    languages: ['pt'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/pt', defaultQuant: 'orig',
+    quants: {
+      orig: ['pt-f32.gguf', 6285472, [['config.json', 2757]]],
+    },
+  },
+  {
+    id: 'sanotts-it', graphFamily: 'sanotts', order: 313,
+    languages: ['it'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/it', defaultQuant: 'orig',
+    quants: {
+      orig: ['it-f32.gguf', 6286112, [['config.json', 2702]]],
+    },
+  },
+  {
+    id: 'sanotts-ru', graphFamily: 'sanotts', order: 314,
+    languages: ['ru'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/ru', defaultQuant: 'orig',
+    quants: {
+      orig: ['ru-f32.gguf', 6291232, [['config.json', 2625]]],
+    },
+  },
+  {
+    id: 'sanotts-cs', graphFamily: 'sanotts', order: 315,
+    languages: ['cs'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/cs', defaultQuant: 'orig',
+    quants: {
+      orig: ['cs-f32.gguf', 6296352, [['config.json', 2727]]],
+    },
+  },
+  {
+    id: 'sanotts-hfc', graphFamily: 'sanotts', order: 316,
+    languages: ['en'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/hfc', defaultQuant: 'orig',
+    quants: {
+      orig: ['hfc-f32.gguf', 7358208, [['config.json', 2722]]],
+    },
+  },
+  {
+    id: 'sanotts-heart', graphFamily: 'sanotts', order: 317,
+    languages: ['en'],
+    repo: 'ampixa/sanoTTS', revision: '72ad9e997d03724e100aa0ca86200cd67ab5e8f2', dir: 'gguf/heart', defaultQuant: 'orig',
+    quants: {
+      orig: ['heart-f32.gguf', 9109600, [['config.json', 489]]],
+    },
+  },
+  {
+    id: 'tiny-voca-4.5m', graphFamily: 'tiny_voca', order: 318,
     languages: ['en'],
     repo: 'n4ze3m/tiny-voca', revision: '5fe06641d0afecb3c04bc9faca2cf64d9b2b1600', dir: 'gguf', defaultQuant: 'orig',
     quants: {
@@ -240,7 +384,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'piper-lessac-medium', graphFamily: 'piper_tts', order: 301,
+    id: 'piper-lessac-medium', graphFamily: 'piper_tts', order: 319,
     languages: ['en'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Piper-TTS-GGUF', defaultQuant: 'orig',
     quants: {
@@ -248,7 +392,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'inflect-micro-v2', graphFamily: 'inflect_v2', order: 302,
+    id: 'inflect-micro-v2', graphFamily: 'inflect_v2', order: 320,
     languages: ['en'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Inflect-Micro-v2-GGUF', defaultQuant: 'orig',
     quants: {
@@ -256,7 +400,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'gradium-phonon-31m', graphFamily: 'gradium_phonon', order: 303,
+    id: 'gradium-phonon-31m', graphFamily: 'gradium_phonon', order: 321,
     languages: ['en'],
     repo: 'gradium/phonon-31m-en-audiocpp', revision: '2431a0781d54814ea1ddb067849a8c6f24f4aaae', dir: '', defaultQuant: 'q8_0',
     quants: {
@@ -264,7 +408,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'soprano-1.1-80m', graphFamily: 'soprano_tts', order: 304,
+    id: 'soprano-1.1-80m', graphFamily: 'soprano_tts', order: 322,
     languages: ['en'],
     repo: 'WalkingCat/Soprano-1.1-80M-GGUF', revision: '36c6f47cf91421b7f0cf3d862d28ae2e41aab3f2', dir: 'Soprano-1.1-80M-GGUF', defaultQuant: 'q8_0',
     quants: {
@@ -273,7 +417,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 305,
+    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 323,
     languages: ['en'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'KittenTTS-GGUF', defaultQuant: 'orig',
     quants: {

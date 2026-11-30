@@ -22,6 +22,8 @@ export interface TtsCardOverride {
   /** Languages the spec claims that the card does not list, each with its reason (spec §11). Not for a language the
    * card speaks badly: that one stays listed and shows its F grade (owner, 2026-11-28); only for one it cannot run. */
   readonly dropLanguages?: Readonly<Record<string, string>>;
+  /** The language sk_tts_load gets for this card (sanoTTS: a voice speaks only the language it was trained for). */
+  readonly loadLanguage?: string;
   readonly clones: boolean;
   readonly transcriptRequired?: boolean;
   /** Cannot speak without a reference clip (joins VOICE_REQUIRED_FAMILIES). */
@@ -125,6 +127,16 @@ const LFM_LICENSE = (repo: string, revision: string, source: string) => license(
   nonCommercial: false,
   sourceRepo: source,
   attribution: 'Liquid AI',
+});
+
+/** sanoTTS's licence; each voice sets nonCommercial from its Piper teacher (A§4.10). */
+const SANOTTS_LICENSE = (nonCommercial: boolean): License => license({
+  spdx: 'GPL-3.0-only',
+  name: 'GNU GPL v3.0',
+  url: 'https://huggingface.co/ampixa/sanoTTS/blob/72ad9e997d03724e100aa0ca86200cd67ab5e8f2/README.md',
+  nonCommercial,
+  sourceRepo: 'ampixa/sanoTTS',
+  attribution: 'Ampixa',
 });
 
 export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> = {
@@ -400,6 +412,33 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       id: 'gradium-phonon-31m', name: 'Gradium Phonon 31M', family: 'gradium_phonon', packages: /^gradium_phonon_31m_en_q8_0$/, clones: false,
       sampleRate: 24000,
     }],
+  },
+  // A§4: 18 cards, one per voice (a voice is its own file and speaks one language). The rung is the voice's f32 GGUF plus its
+  // config.json; the card loads the voice with its language (sk_tts_options.language: exact codes, so Portuguese is 'pt', and
+  // the Brazilian voice speaks it). GPL-3.0 behind the consent gate; nonCommercial follows each voice's Piper teacher
+  // (A§4.10): true where its data is CC-BY-NC-SA, research-only lessac lineage, or unverified. `ne` has no recognizer: listed, unmeasured.
+  sanotts: {
+    batch: 3, pinRevision: true,
+    cards: [
+      { id: 'sanotts-heart-nano', name: 'sanoTTS Heart Nano', family: 'sanotts_nano', packages: /^sanotts_heart_nano_orig$/, languages: ['en'], loadLanguage: 'en', clones: false, sampleRate: 24000, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-heart', name: 'sanoTTS Heart', family: 'sanotts_nano', packages: /^sanotts_heart_orig$/, languages: ['en'], loadLanguage: 'en', clones: false, sampleRate: 24000, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-amy', name: 'sanoTTS Amy', family: 'sanotts_piperlite', packages: /^sanotts_amy_orig$/, languages: ['en'], loadLanguage: 'en', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(true) },
+      { id: 'sanotts-hfc', name: 'sanoTTS HFC', family: 'sanotts_piperlite', packages: /^sanotts_hfc_orig$/, languages: ['en'], loadLanguage: 'en', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(true) },
+      { id: 'sanotts-kristin', name: 'sanoTTS Kristin', family: 'sanotts_piperlite', packages: /^sanotts_kristin_orig$/, languages: ['en'], loadLanguage: 'en', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-vi', name: 'sanoTTS (Vietnamese)', family: 'sanotts_piperlite', packages: /^sanotts_vi_orig$/, languages: ['vi'], loadLanguage: 'vi', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-id', name: 'sanoTTS (Indonesian)', family: 'sanotts_piperlite', packages: /^sanotts_id_orig$/, languages: ['id'], loadLanguage: 'id', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(true) },
+      { id: 'sanotts-cs', name: 'sanoTTS (Czech)', family: 'sanotts_piperlite', packages: /^sanotts_cs_orig$/, languages: ['cs'], loadLanguage: 'cs', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-de', name: 'sanoTTS (German)', family: 'sanotts_piperlite', packages: /^sanotts_de_orig$/, languages: ['de'], loadLanguage: 'de', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-es', name: 'sanoTTS (Spanish)', family: 'sanotts_piperlite', packages: /^sanotts_es_orig$/, languages: ['es'], loadLanguage: 'es', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-fr', name: 'sanoTTS (French)', family: 'sanotts_piperlite', packages: /^sanotts_fr_orig$/, languages: ['fr'], loadLanguage: 'fr', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-it', name: 'sanoTTS (Italian)', family: 'sanotts_piperlite', packages: /^sanotts_it_orig$/, languages: ['it'], loadLanguage: 'it', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-pt', name: 'sanoTTS (Portuguese)', family: 'sanotts_piperlite', packages: /^sanotts_pt_orig$/, languages: ['pt'], loadLanguage: 'pt', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-ro', name: 'sanoTTS (Romanian)', family: 'sanotts_piperlite', packages: /^sanotts_ro_orig$/, languages: ['ro'], loadLanguage: 'ro', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-ru', name: 'sanoTTS (Russian)', family: 'sanotts_piperlite', packages: /^sanotts_ru_orig$/, languages: ['ru'], loadLanguage: 'ru', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(true) },
+      { id: 'sanotts-tr', name: 'sanoTTS (Turkish)', family: 'sanotts_piperlite', packages: /^sanotts_tr_orig$/, languages: ['tr'], loadLanguage: 'tr', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(true) },
+      { id: 'sanotts-ne', name: 'sanoTTS (Nepali)', family: 'sanotts_piperlite', packages: /^sanotts_ne_orig$/, languages: ['ne'], loadLanguage: 'ne', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-hi', name: 'sanoTTS (Hindi)', family: 'sanotts_piperlite', packages: /^sanotts_hi_orig$/, languages: ['hi'], loadLanguage: 'hi', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(true) },
+    ],
   },
 };
 

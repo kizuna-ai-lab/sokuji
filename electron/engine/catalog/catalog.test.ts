@@ -20,6 +20,7 @@ import {
   generatedCard, splitArtifact, tcRow, translateModel, translateModels, ttsGgufRow, ttsModel, ttsModels, voiceCapability,
   type ModelBase,
 } from './index';
+import { planConfig } from '../planner';
 import type { GeneratedTtsRow } from './ttsOverrides';
 import { TTS_GENERATED_ROWS } from './ttsGenerated';
 
@@ -62,6 +63,7 @@ const POST_PORT_TTS = [
   // batch 3 (docs/superpowers/plans/2026-11-30-tts-batch3.md), pinned in 'batch-3 speech cards' below
   'kitten-tts-mini-0.8', 'inflect-micro-v2', 'piper-lessac-medium',
   'soprano-1.1-80m', 'tiny-voca-4.5m', 'gradium-phonon-31m',
+  'sanotts-heart-nano', 'sanotts-heart', 'sanotts-amy', 'sanotts-hfc', 'sanotts-kristin', 'sanotts-vi', 'sanotts-id', 'sanotts-cs', 'sanotts-de', 'sanotts-es', 'sanotts-fr', 'sanotts-it', 'sanotts-pt', 'sanotts-ro', 'sanotts-ru', 'sanotts-tr', 'sanotts-ne', 'sanotts-hi',
 ] as const;
 const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
 const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
@@ -163,6 +165,12 @@ describe('a generated speech card (merge of the generator\'s data and its overri
     expect(must(licenseDict(m))).toMatchObject({ requiresConsent: true, nonCommercial: false, name: 'LFM Open License v1.0' });
     expect(m.deployments[0].artifact).toBe('LiquidAI/LFM3-Audio-2B-GGUF/L.gguf');
     expect(m.sizeBytes).toBe(15);
+  });
+
+  it('a sanoTTS voice loads with its language (the card passes it, the planner hands it to sk_tts_load)', () => {
+    const m = generatedCard(row('sanotts-de', 'sanotts', { orig: ['de-f32.gguf', 100, [['config.json', 5]]] }, { repo: 'ampixa/sanoTTS', dir: 'gguf/de', languages: ['de'] }));
+    expect(m.loadLanguage).toBe('de');
+    expect(planConfig(m).ttsLanguage).toBe('de');
   });
 
   it('a row without an override is an error', () => {
@@ -587,6 +595,25 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     'tiny-voca-4.5m': ['tiny_voca', 'tiny_voca', 'orig', 23568000, ['orig'], 1, 24000, ['cpu']],
     // The GGUF plus default-voice.safetensors (256,136), both at the root of the repo.
     'gradium-phonon-31m': ['gradium_phonon', 'gradium_phonon', 'q8_0', 85204768 + 256136, ['q8_0'], 1, 24000, ['cpu']],
+    // sanoTTS: one card per voice, each its f32 GGUF plus config.json (A§4); the voice's language is its load language.
+    'sanotts-heart-nano': ['sanotts_nano', 'sanotts', 'orig', 1197865, ['orig'], 1, 24000, ['cpu']],
+    'sanotts-heart': ['sanotts_nano', 'sanotts', 'orig', 9110089, ['orig'], 1, 24000, ['cpu']],
+    'sanotts-amy': ['sanotts_piperlite', 'sanotts', 'orig', 5840484, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-hfc': ['sanotts_piperlite', 'sanotts', 'orig', 7360930, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-kristin': ['sanotts_piperlite', 'sanotts', 'orig', 5609996, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-vi': ['sanotts_piperlite', 'sanotts', 'orig', 6285413, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-id': ['sanotts_piperlite', 'sanotts', 'orig', 6272061, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-cs': ['sanotts_piperlite', 'sanotts', 'orig', 6299079, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-de': ['sanotts_piperlite', 'sanotts', 'orig', 6288110, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-es': ['sanotts_piperlite', 'sanotts', 'orig', 6278510, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-fr': ['sanotts_piperlite', 'sanotts', 'orig', 6288136, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-it': ['sanotts_piperlite', 'sanotts', 'orig', 6288814, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-pt': ['sanotts_piperlite', 'sanotts', 'orig', 6288229, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-ro': ['sanotts_piperlite', 'sanotts', 'orig', 6287496, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-ru': ['sanotts_piperlite', 'sanotts', 'orig', 6293857, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-tr': ['sanotts_piperlite', 'sanotts', 'orig', 6275976, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-ne': ['sanotts_piperlite', 'sanotts', 'orig', 5927394, ['orig'], 1, 22050, ['cpu']],
+    'sanotts-hi': ['sanotts_piperlite', 'sanotts', 'orig', 6026880, ['orig'], 1, 22050, ['cpu']],
   };
 
   it.each(BATCH3_TTS.map((id) => [id] as const))('%s', (id) => {
@@ -620,9 +647,17 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
   it('Piper and sanoTTS carry a licence that asks for consent; the rest none', () => {
     // Piper's voice is trained on research-only data (spec §9: non-commercial); the owner's consent card keeps the card.
     const spdx: Record<string, string> = { 'piper-lessac-medium': 'LicenseRef-Lessac-Blizzard2013-Research' };
+    // Each voice's non-commercial flag follows its Piper teacher (A§4.10); every voice sits behind the consent gate.
+    const sanoNonCommercial = new Set(['amy', 'hfc', 'id', 'ru', 'tr', 'hi']);
     for (const id of BATCH3_TTS) {
       const lic = licenseDict(must(ttsModel(id)));
-      if (spdx[id]) expect(must(lic), id).toMatchObject({ requiresConsent: true, nonCommercial: true, spdx: spdx[id] });
+      if (id.startsWith('sanotts-')) {
+        expect(must(lic), id).toMatchObject({
+          spdx: 'GPL-3.0-only', name: 'GNU GPL v3.0', requiresConsent: true, nonCommercial: sanoNonCommercial.has(id.slice(8)),
+          url: 'https://huggingface.co/ampixa/sanoTTS/blob/72ad9e997d03724e100aa0ca86200cd67ab5e8f2/README.md',
+          sourceRepo: 'ampixa/sanoTTS', attribution: 'Ampixa',
+        });
+      } else if (spdx[id]) expect(must(lic), id).toMatchObject({ requiresConsent: true, nonCommercial: true, spdx: spdx[id] });
       else expect(lic, id).toBeNull();
     }
     expect(must(licenseDict(must(ttsModel('piper-lessac-medium'))))).toMatchObject({
@@ -640,6 +675,17 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     expect(cap('soprano-1.1-80m')).toEqual({ builtin: 'none', custom: 'none', required: false });
     expect(cap('tiny-voca-4.5m')).toEqual({ builtin: 'named', custom: 'none', required: false });
     expect(cap('gradium-phonon-31m')).toEqual({ builtin: 'none', custom: 'none', required: false });
+    for (const id of BATCH3_TTS.filter((x) => x.startsWith('sanotts-'))) expect(cap(id), id).toEqual({ builtin: 'none', custom: 'none', required: false });
+  });
+});
+
+describe('batch-3 sanoTTS cards', () => {
+  it('each voice loads with its own language, and its rung carries config.json', () => {
+    for (const id of BATCH3_TTS.filter((x) => x.startsWith('sanotts-'))) {
+      const m = must(ttsModel(id));
+      expect([m.loadLanguage, m.languages.length], id).toEqual([m.languages[0], 1]);
+      expect(m.deployments[0].extraFiles.map(([f]) => f), id).toEqual(['config.json']);
+    }
   });
 });
 
@@ -1041,6 +1087,10 @@ describe('every card', () => {
 
   // inflect_v2 aborts inside ggml-vulkan on every text: no op recording, and its card is CPU-only (the planner test pins that).
   const NO_RECORDING = new Set(['inflect_v2']);
+  it('a family without an op recording is CPU-only (the exemption cannot outlive its reason)', () => {
+    for (const m of ttsModels().filter((x) => NO_RECORDING.has(x.graphFamily))) expect([...new Set(m.deployments.map((d) => d.tier))], m.id).toEqual(['cpu']);
+  });
+
   it('every TTS family has an op recording', () => {
     for (const m of ttsModels().filter((x) => !NO_RECORDING.has(x.graphFamily))) expect(fs.existsSync(path.join(REPO_ROOT, 'native', 'src', 'ops', `tts-${m.graphFamily}.ops`)), m.id).toBe(true);
   });

@@ -728,7 +728,7 @@ export function generatedCard(row: GeneratedTtsRow): TtsModel {
   const ov = cardOverride(row.id);
   if (!ov) throw new Error(`generated speech card ${row.id} has no entry in TTS_FAMILY_OVERRIDES`);
   return ttsGgufRow(row.id, ov.name, row.languages, ov.family, row.dir, row.quants, {
-    defaultQuant: row.defaultQuant, order: row.order, clones: ov.clones, streaming: false, sampleRate: ov.sampleRate,
+    defaultQuant: row.defaultQuant, order: row.order, loadLanguage: ov.loadLanguage, clones: ov.clones, streaming: false, sampleRate: ov.sampleRate,
     namedVoices: (ov.presets?.length ?? 0) > 0, transcriptRequired: ov.transcriptRequired ?? false,
     license: ov.license ?? null, repo: row.repo, revision: row.revision ?? undefined, graphFamily: row.graphFamily,
     pickDefaultQuant: true, extraFiles: row.extraFiles ?? [],

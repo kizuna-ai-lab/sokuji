@@ -83,6 +83,14 @@ describe('model status', () => {
     expect(modelStatus('gradium-phonon-31m')).toBe('ready');
   });
 
+  it('a sanoTTS voice is absent without its config.json beside the GGUF (batch-3 Review Focus 5)', () => {
+    const commit = '72ad9e997d03724e100aa0ca86200cd67ab5e8f2';
+    cacheFile('ampixa/sanoTTS', 'gguf/de/de-f32.gguf', 1, { commit });
+    expect(modelStatus('sanotts-de')).toBe('absent');
+    cacheFile('ampixa/sanoTTS', 'gguf/de/config.json', 1, { commit });
+    expect(modelStatus('sanotts-de')).toBe('ready');
+  });
+
   it('a named TTS variant must itself be cached', () => {
     cacheArtifact(ttsArtifact('moss-tts-nano', 'bf16'));
     expect(modelStatus('moss-tts-nano', ttsArtifact('moss-tts-nano', 'q8_0'))).toBe('absent');
