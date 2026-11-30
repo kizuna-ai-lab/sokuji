@@ -104,6 +104,21 @@ describe('model status', () => {
     expect(modelStatus('lfm3-audio-2b', q8.artifact)).toBe('absent');  // another rung stays absent
   });
 
+  it('a pinned ASR card is ready only from its pinned commit, not from whatever main names', () => {
+    const rev = '78609f6900abefab0864699f9b8324f936ee6fac';
+    cacheFile('oruk/oruk-fourier-2b', 'Fourier-2B-Q8_0.gguf', 1, { commit: 'b'.repeat(40) });        // main names another commit
+    expect(modelStatus('oruk-fourier-2b')).toBe('absent');
+    expect(modelStatus('oruk-fourier-2b', 'oruk/oruk-fourier-2b/Fourier-2B-Q8_0.gguf')).toBe('absent');
+    cacheFile('oruk/oruk-fourier-2b', 'Fourier-2B-Q8_0.gguf', 1, { commit: rev });
+    expect(modelStatus('oruk-fourier-2b')).toBe('ready');
+    expect(modelStatus('oruk-fourier-2b', 'oruk/oruk-fourier-2b/Fourier-2B-Q8_0.gguf')).toBe('ready');
+  });
+
+  it('an unpinned ASR card still reads main', () => {
+    cacheArtifact('handy-computer/whisper-base-gguf/whisper-base-Q8_0.gguf');
+    expect(modelStatus('whisper-base')).toBe('ready');
+  });
+
   it('the TTS staging tree does not change a status', () => {
     cacheArtifact(ttsArtifact('moss-tts-nano', 'q8_0'));
     expect(modelStatus('moss-tts-nano')).toBe('ready');

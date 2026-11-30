@@ -26,6 +26,8 @@ export interface PlanConfig {
   readonly ttsExtraFiles: ReadonlyArray<readonly [string, number]>;
   /** The commit the rung's files are pinned to (a speech card's deployment revision); '' = `main`. */
   readonly ttsRevision: string;
+  /** The same commit for any stage's load (the ASR backend reads it); '' = `main`. `ttsRevision` is kept for the speech backend. */
+  readonly revision: string;
 }
 
 export interface Plan {
@@ -69,6 +71,7 @@ export function planConfig(model: ModelBase, deployment?: Deployment): PlanConfi
     ttsLanguage: m.loadLanguage ?? '',
     ttsExtraFiles: [...(deployment?.extraFiles ?? []), ...(m.extraFiles ?? [])],
     ttsRevision: deployment?.revision ?? '',
+    revision: deployment?.revision ?? '',
   };
 }
 

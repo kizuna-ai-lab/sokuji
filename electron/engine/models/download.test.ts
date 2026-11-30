@@ -326,6 +326,17 @@ describe('downloadModel', () => {
     expect(await downloadModel('m', collect().send, { endpoint: hub.url, signal: during.signal })).toBe('cancelled');
   });
 
+  it('a pinned ASR card downloads from its pinned commit and files it there', async () => {
+    const rev = '78609f6900abefab0864699f9b8324f936ee6fac';
+    hub.addFile('oruk/oruk-fourier-2b', 'Fourier-2B-Q8_0.gguf', Buffer.alloc(2048, 5));
+    const { send } = collect();
+    expect(await downloadModel('oruk-fourier-2b', send, { endpoint: hub.url })).toBe('ready');
+    expect(hub.requests.some((r) => r.path === `/oruk/oruk-fourier-2b/resolve/${rev}/Fourier-2B-Q8_0.gguf`)).toBe(true);
+    expect(hub.requests.some((r) => r.path === '/oruk/oruk-fourier-2b/resolve/main/Fourier-2B-Q8_0.gguf')).toBe(false);
+    expect(cachedFilePath('oruk/oruk-fourier-2b', 'Fourier-2B-Q8_0.gguf', rev)).not.toBeNull();
+    expect(fs.existsSync(path.join(repoDir('oruk/oruk-fourier-2b'), 'snapshots', rev, 'Fourier-2B-Q8_0.gguf'))).toBe(true);
+  });
+
   it('a catalog card downloads its pinned file', async () => {
     const [repo, file] = ['handy-computer/whisper-base-gguf', 'whisper-base-Q8_0.gguf'];
     hub.addFile(repo, file, Buffer.alloc(2048, 7));

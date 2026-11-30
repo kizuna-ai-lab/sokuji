@@ -181,6 +181,19 @@ describe('importModel', () => {
     expect(cachedFilePath(repo, 'other.bin')).not.toBeNull();              // the other card's file still resolves
   });
 
+  it('files a pinned ASR card under its pinned commit, even when main names another (oruk-fourier-2b)', async () => {
+    const files = downloadSpecs('oruk-fourier-2b').files!;
+    expect(files).toEqual([['oruk/oruk-fourier-2b', 'Fourier-2B-Q8_0.gguf', '78609f6900abefab0864699f9b8324f936ee6fac']]);
+    const other = Buffer.from('another file at main');
+    fs.mkdirSync(path.join(repoDir('oruk/oruk-fourier-2b'), 'blobs'), { recursive: true });
+    fs.writeFileSync(path.join(repoDir('oruk/oruk-fourier-2b'), 'blobs', sha256(other)), other);
+    writeSnapshotLink('oruk/oruk-fourier-2b', 'c'.repeat(40), 'other.bin', sha256(other));
+    writeRef('oruk/oruk-fourier-2b', 'main', 'c'.repeat(40));
+    expect(await importModel('oruk-fourier-2b', [put('Fourier-2B-Q8_0.gguf', gguf())], send)).toBe('ready');
+    expect(fs.existsSync(path.join(repoDir('oruk/oruk-fourier-2b'), 'snapshots', '78609f6900abefab0864699f9b8324f936ee6fac', 'Fourier-2B-Q8_0.gguf'))).toBe(true);
+    expect(modelStatus('oruk-fourier-2b')).toBe('ready');
+  });
+
   it("an unpinned speech card's import still goes under the commit main names (m5-tts-voiceclone)", async () => {
     const files = downloadSpecs('m5-tts-voiceclone').files!;
     expect(files.every(([, , rev]) => rev === undefined)).toBe(true);

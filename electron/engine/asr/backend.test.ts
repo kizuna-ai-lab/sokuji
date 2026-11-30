@@ -9,7 +9,7 @@ import { BackendLoadError, makeBackend } from '../backends';
 import { setStuckHandler } from '../deadline';
 import { loadNative, setNativeForTests, useNative } from '../native';
 import { makeFakeNative, type FakeAsrOptions, type FakeNative } from '../test/fakeNative';
-import { cacheArtifact, freshHfHome } from '../test/hfFixture';
+import { cacheArtifact, cacheFile, freshHfHome } from '../test/hfFixture';
 import { NativeAsrBackend, NativeAsrStreamBackend } from './backend';
 
 const REF = 'handy-computer/SenseVoiceSmall-gguf/SenseVoiceSmall-Q8_0.gguf';
@@ -45,6 +45,25 @@ afterEach(() => {
 });
 
 describe('native_asr', () => {
+  it('loads the pinned commit of a pinned card, not the one main names; an unpinned card resolves main', async () => {
+    const ORUK = 'oruk/oruk-fourier-2b/Fourier-2B-Q8_0.gguf';
+    cacheFile('oruk/oruk-fourier-2b', 'Fourier-2B-Q8_0.gguf', 5, { commit: 'd'.repeat(40), blobName: 'decoy' });       // main points here
+    cacheFile('oruk/oruk-fourier-2b', 'Fourier-2B-Q8_0.gguf', 7, { commit: '78609f6900abefab0864699f9b8324f936ee6fac', blobName: 'pinned' });
+    cacheFile('oruk/oruk-fourier-2b', 'other.bin', 1, { commit: 'd'.repeat(40) });                    // keep main on the decoy commit
+    const b = batch();
+    await b.load(ORUK, 'cpu', 'q8_0', { revision: '78609f6900abefab0864699f9b8324f936ee6fac' });
+    expect(model().path).toMatch(/snapshots\/78609f6900abefab0864699f9b8324f936ee6fac\//);
+    await b.load(ORUK, 'cpu', 'q8_0', { revision: '' });
+    expect(model().path).toMatch(/snapshots\/d{40}\//);
+    await b.load(ORUK, 'cpu', 'q8_0');
+    expect(model().path).toMatch(/snapshots\/d{40}\//);
+  });
+
+  it('a pinned card whose commit is not cached fails to load, even when main has the file', async () => {
+    cacheFile('oruk/oruk-fourier-2b', 'Fourier-2B-Q8_0.gguf', 5, { commit: 'd'.repeat(40) });
+    await expect(batch().load('oruk/oruk-fourier-2b/Fourier-2B-Q8_0.gguf', 'cpu', 'q8_0', { revision: '78609f6900abefab0864699f9b8324f936ee6fac' })).rejects.toBeInstanceOf(BackendLoadError);
+  });
+
   it('maps the plan device to the addon device', async () => {
     const b = batch();
     await b.load(REF, 'vulkan', 'q8_0');

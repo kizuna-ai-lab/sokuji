@@ -48,7 +48,7 @@ function probeWith({ kinds = [] as string[], gpus = [] as Array<[string, string,
 const testMachine = ({ apple = false, installed = new Set(['native_asr', 'native_asr_stream']), tc = [] as string[], gpus = [] as Array<[string, string, number]> } = {}): Machine =>
   machine({ os: 'Linux', arch: 'x86_64', cpuCores: 8, appleSilicon: apple, installed, fingerprint: 'test', tcKinds: tc, gpus });
 
-const INERT = { disableThinking: false, appendNoThink: false, promptFamily: '', ttsFamily: '', ttsLanguage: '', ttsExtraFiles: [], ttsRevision: '' };
+const INERT = { disableThinking: false, appendNoThink: false, promptFamily: '', ttsFamily: '', ttsLanguage: '', ttsExtraFiles: [], ttsRevision: '', revision: '' };
 const plan = (device: string): Plan => ({ backend: 'ctranslate2', tier: device === 'cpu' ? 'cpu' : 'gpu-vulkan', device, computeType: 'int8', artifact: 'large-v3', rank: 1.0, config: INERT });
 const planOf = (backend: string, tier: string, device: string, computeType: string, artifact: string, rank: number): Plan => ({ backend, tier, device, computeType, artifact, rank, config: INERT });
 
