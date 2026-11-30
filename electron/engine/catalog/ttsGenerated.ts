@@ -440,4 +440,12 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
       f16: ['sopro-v2-turbo-f16.gguf', 317653216, []],
     },
   },
+  {
+    id: 'chatterbox-turbo', graphFamily: 'chatterbox_turbo', order: 326,
+    languages: ['en'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Chatterbox-Turbo-GGUF', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['chatterbox-turbo-q8_0.gguf', 699102368, []],
+    },
+  },
 ];

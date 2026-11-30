@@ -461,6 +461,16 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       packages: /^pocket_tts_small_english_18m_refl_f32$/, clones: true, sampleRate: 24000,
     }],
   },
+  // B§4: English; one built-in voice, no cloning; 24 kHz; seed 1 (set in sk_tts_request.cpp); MIT. q8_0 only: the f16 package
+  // would 404. Upstream calls it "testing" and covers no GPU, so its tiers come from the measurement alone (owner card 4291b3d8).
+  // Its text front end turns `[laugh]` and similar into tags (B§4.7): reported, not changed.
+  chatterbox_turbo: {
+    batch: 3, pinRevision: true,
+    cards: [{
+      id: 'chatterbox-turbo', name: 'Chatterbox Turbo', family: 'chatterbox_turbo', packages: /^chatterbox_turbo_q8_0$/, clones: false,
+      sampleRate: 24000,
+    }],
+  },
 };
 
 /** The override of a generated card, by id. */
