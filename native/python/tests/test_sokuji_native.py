@@ -608,6 +608,8 @@ STREAMING_FAMILIES = {
     "moss_tts_nano", "supertonic", "voxcpm1", "voxcpm2", "qwen3_tts", "pocket_tts", "irodori_tts", "index_tts2",
     "ming3_tts", "m5_tts_voiceclone", "m5_tts_customvoice", "zonos3", "audio8_tts", "lfm3_audio", "kokoro_tts",
     "dots_tts_soar", "dots_tts_mf", "vibevoice", "vibevoice_7b", "plapre", "lfm2_audio_en", "lfm2_audio_ja", "neutts",
+    # batch 3: the four whose spec streams; kitten_tts, inflect_v2, piper_tts, sanoTTS, tiny_voca, chatterbox_turbo do not.
+    "gradium_phonon", "pocket_tts_small", "soprano_tts", "sopro_tts",
 }
 
 # Batch 3 (work/native-ggml1/batch3-facts-a.md and batch3-facts-b.md), same columns. Each directory holds exactly the
@@ -681,6 +683,8 @@ FRAME_FAMILIES = {
     "moss_tts_nano", "qwen3_tts", "pocket_tts", "m5_tts_voiceclone", "m5_tts_customvoice", "ming3_tts", "zonos3",
     "lfm3_audio", "lfm2_audio_en", "lfm2_audio_ja", "neutts", "voxcpm1", "voxcpm2", "dots_tts_soar", "dots_tts_mf",
     "vibevoice",
+    # batch 3: Gradium and Pocket TTS Small an 80 ms frame each, Sopro about 0.68 s (soprano: one text chunk).
+    "gradium_phonon", "pocket_tts_small", "sopro_tts",
 }
 STREAM_TEXT = {
     "en": "The train to the airport leaves in ten minutes. Please take your bags and follow me to platform four.",
@@ -697,7 +701,7 @@ def _streaming_rows():
             ("voxcpm1", "SK_TEST_TTS_VOXCPM1_DIR", None, "en"), ("voxcpm2", "SK_TEST_TTS_VOXCPM2_DIR", None, "zh"),
             ("irodori_tts", "SK_TEST_TTS_IRODORI_DIR", None, "ja"), ("index_tts2", "SK_TEST_TTS_INDEX_DIR", "clip", "en")]
     seen = {r[0] for r in rows}
-    for family, env_name, _text, language, _rate, _clones, _transcript, presets, voice in BATCH1_TTS + BATCH2_TTS:
+    for family, env_name, _text, language, _rate, _clones, _transcript, presets, voice in BATCH1_TTS + BATCH2_TTS + BATCH3_TTS:
         if family in STREAMING_FAMILIES and family not in seen:
             seen.add(family)
             rows.append((family, env_name, presets[0] if voice == "preset" else voice, language))

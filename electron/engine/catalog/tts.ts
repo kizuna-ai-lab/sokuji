@@ -518,6 +518,8 @@ export const STREAMING_FAMILIES: ReadonlySet<string> = new Set([
   'moss_tts_nano', 'supertonic', 'voxcpm1', 'voxcpm2', 'qwen3_tts', 'pocket_tts', 'irodori_tts', 'index_tts2', 'ming3_tts',
   'm5_tts_voiceclone', 'm5_tts_customvoice', 'zonos3', 'audio8_tts', 'lfm3_audio', 'kokoro_tts', 'dots_tts_soar', 'dots_tts_mf',
   'vibevoice', 'vibevoice_7b', 'plapre', 'lfm2_audio_en', 'lfm2_audio_ja', 'neutts',
+  // batch 3: the four whose spec streams
+  'gradium_phonon', 'pocket_tts_small', 'soprano_tts', 'sopro_tts',
 ]);
 
 export const TTS_MODELS: readonly TtsModel[] = [

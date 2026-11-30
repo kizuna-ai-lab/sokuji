@@ -1772,19 +1772,23 @@ static const char *const kBatch3[] = {"kitten_tts", "inflect_v2", "piper_tts", "
                                       "sopro_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo"};
 
 static void batch3_rows() {
-    struct Row { const char *name; const char *engine; bool clones; int rate; bool voice_required; };
+    // streams: the four whose spec lists streaming (pull events, read by sk_tts's loop) and whose streaming path applies
+    // what their offline path does (streaming Task 17); the other six are offline-only in audio.cpp.
+    struct Row { const char *name; const char *engine; bool clones; int rate; bool voice_required; bool streams; };
     const Row rows[] = {
-        {"kitten_tts", "kitten_tts", false, 24000, false},     {"inflect_v2", "inflect_v2", false, 24000, false},
-        {"piper_tts", "piper_tts", false, 22050, false},       {"sanotts_nano", "sanotts", false, 24000, false},
-        {"sanotts_piperlite", "sanotts", false, 22050, false}, {"soprano_tts", "soprano_tts", false, 32000, false},
-        {"sopro_tts", "sopro_tts", true, 24000, true},         {"tiny_voca", "tiny_voca", false, 24000, false},
-        {"gradium_phonon", "gradium_phonon", false, 24000, false}, {"pocket_tts_small", "pocket_tts_small", true, 24000, false},
-        {"chatterbox_turbo", "chatterbox_turbo", false, 24000, false},
+        {"kitten_tts", "kitten_tts", false, 24000, false, false},     {"inflect_v2", "inflect_v2", false, 24000, false, false},
+        {"piper_tts", "piper_tts", false, 22050, false, false},       {"sanotts_nano", "sanotts", false, 24000, false, false},
+        {"sanotts_piperlite", "sanotts", false, 22050, false, false}, {"soprano_tts", "soprano_tts", false, 32000, false, true},
+        {"sopro_tts", "sopro_tts", true, 24000, true, true},          {"tiny_voca", "tiny_voca", false, 24000, false, false},
+        {"gradium_phonon", "gradium_phonon", false, 24000, false, true},
+        {"pocket_tts_small", "pocket_tts_small", true, 24000, false, true},
+        {"chatterbox_turbo", "chatterbox_turbo", false, 24000, false, false},
     };
     for (const Row &r : rows) {
         const FamilyInfo &f = fam(r.name);
         EXPECT(std::string(f.engine_family) == r.engine, "batch3 engine family");
-        EXPECT(f.task == Task::Tts && !f.streaming && !f.transcript_required && !f.sample_decode && !f.accepts_do_sample &&
+        if (f.streaming != r.streams) { std::printf("FAIL batch3_rows: %s streaming=%d, want %d\n", r.name, f.streaming, r.streams); ++failures; }
+        EXPECT(f.task == Task::Tts && !f.transcript_required && !f.sample_decode && !f.accepts_do_sample &&
                    !f.accepts_reference_text, "batch3 row flags");
         EXPECT(f.clones == r.clones && f.default_rate == r.rate && f.voice_required == r.voice_required, "batch3 row clones, rate, voice_required");
     }
@@ -1962,13 +1966,13 @@ static void load_mode() {
 }
 
 // Streaming design §5.2: every family whose audio.cpp spec lists streaming opens a streaming session, except
-// OmniVoice (its streaming path skips its own trim, loudness scaling and fade).
+// OmniVoice (its streaming path skips its own trim, loudness scaling and fade). Batch 3 adds four (Task 17).
 static void streaming_families() {
     const std::set<std::string> want = {
         "moss_tts_nano", "supertonic", "voxcpm1", "voxcpm2", "qwen3_tts", "pocket_tts", "irodori_tts", "index_tts2",
         "ming3_tts", "m5_tts_voiceclone", "m5_tts_customvoice", "zonos3", "audio8_tts", "lfm3_audio", "kokoro_tts",
         "dots_tts_soar", "dots_tts_mf", "vibevoice", "vibevoice_7b", "plapre", "lfm2_audio_en", "lfm2_audio_ja",
-        "neutts"};
+        "neutts", "gradium_phonon", "pocket_tts_small", "soprano_tts", "sopro_tts"};
     std::set<std::string> got;
     const std::string names = valid_family_names();
     for (size_t at = 0; at < names.size();) {

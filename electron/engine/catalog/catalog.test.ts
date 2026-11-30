@@ -641,10 +641,14 @@ describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
     'sanotts-hi': ['sanotts_piperlite', 'sanotts', 'orig', 6026880, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
   };
 
+  // The four batch-3 families whose spec streams, and whose streaming path applies what their offline one does (task #199).
+  const BATCH3_STREAMS = new Set(['soprano-1.1-80m', 'sopro-v2-turbo', 'gradium-phonon-31m', 'pocket-tts-small-18m']);
+
   it.each(BATCH3_TTS.map((id) => [id] as const))('%s', (id) => {
     const [family, graphFamily, defaultQuant, size, quants, nLangs, rate, tiers] = ROWS[id];
     const m = must(ttsModel(id));
-    expect([m.family, m.graphFamily, m.sampleRate, m.pickDefaultQuant, m.streaming]).toEqual([family, graphFamily, rate, true, false]);
+    expect([m.family, m.graphFamily, m.sampleRate, m.pickDefaultQuant, m.streaming])
+      .toEqual([family, graphFamily, rate, true, BATCH3_STREAMS.has(id)]);
     expect(m.deployments.find((d) => d.rank === 2)?.computeType).toBe(defaultQuant);
     expect(m.sizeBytes).toBe(size);
     expect([...new Set(m.deployments.map((d) => d.computeType))]).toEqual(quants);
@@ -1222,9 +1226,10 @@ describe('every card', () => {
 describe('speech cards stream with their family (task #199)', () => {
   it('STREAMING_FAMILIES is the native list', () => {
     expect([...STREAMING_FAMILIES].sort()).toEqual([
-      'audio8_tts', 'dots_tts_mf', 'dots_tts_soar', 'index_tts2', 'irodori_tts', 'kokoro_tts', 'lfm2_audio_en', 'lfm2_audio_ja',
-      'lfm3_audio', 'm5_tts_customvoice', 'm5_tts_voiceclone', 'ming3_tts', 'moss_tts_nano', 'neutts', 'plapre', 'pocket_tts',
-      'qwen3_tts', 'supertonic', 'vibevoice', 'vibevoice_7b', 'voxcpm1', 'voxcpm2', 'zonos3',
+      'audio8_tts', 'dots_tts_mf', 'dots_tts_soar', 'gradium_phonon', 'index_tts2', 'irodori_tts', 'kokoro_tts', 'lfm2_audio_en',
+      'lfm2_audio_ja', 'lfm3_audio', 'm5_tts_customvoice', 'm5_tts_voiceclone', 'ming3_tts', 'moss_tts_nano', 'neutts', 'plapre',
+      'pocket_tts', 'pocket_tts_small', 'qwen3_tts', 'soprano_tts', 'sopro_tts', 'supertonic', 'vibevoice', 'vibevoice_7b', 'voxcpm1',
+      'voxcpm2', 'zonos3',
     ]);
   });
 

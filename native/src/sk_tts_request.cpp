@@ -99,19 +99,23 @@ constexpr FamilyInfo kFamilies[] = {
     {"glm_tts",              "glm_tts",       Task::Tts,          false, true,  true,   24000, false, false, true,  true},
     {"kitten_tts2",          "kitten_tts2",   Task::Tts,          false, true,  true,   24000, false, false, true,  false},
     {"neutts",               "neutts",        Task::Tts,          true,  false, false,  24000, false, false, false, false},
-    // batch 3 (work/native-ggml1/batch3-facts-a.md A§1-§6 and batch3-facts-b.md B§1-§4, "Fills"). All offline, none samples or takes
+    // batch 3 (work/native-ggml1/batch3-facts-a.md A§1-§6 and batch3-facts-b.md B§1-§4, "Fills"). None samples or takes
     // reference_text. sanoTTS has two names, one per graph, so caps.sample_rate is exact: the nano voices speak at 24 kHz, the
-    // piperlite ones at 22.05 kHz (A§4.1); tiers and the op recording key on engine_family `sanotts`.
+    // piperlite ones at 22.05 kHz (A§4.1); tiers and the op recording key on engine_family `sanotts`. Four stream (pull
+    // events): soprano_tts one text chunk at a time through the offline path's own synthesize(); sopro_tts about 0.68 s at a
+    // time, with the gain, lead gate, trail trim, fades and limiter its offline path applies; gradium_phonon (the pocket_tts
+    // session) and pocket_tts_small an 80 ms frame each, pocket_tts_small with its decoder fade-in per text chunk as offline.
+    // The other six are offline-only in audio.cpp.
     {"kitten_tts",           "kitten_tts",    Task::Tts,          false, false, false,  24000, false, false, false, false},
     {"inflect_v2",           "inflect_v2",    Task::Tts,          false, false, false,  24000, false, false, false, false},
     {"piper_tts",            "piper_tts",     Task::Tts,          false, false, false,  22050, false, false, false, false},
     {"sanotts_nano",         "sanotts",       Task::Tts,          false, false, false,  24000, false, false, false, false},
     {"sanotts_piperlite",    "sanotts",       Task::Tts,          false, false, false,  22050, false, false, false, false},
-    {"soprano_tts",          "soprano_tts",   Task::Tts,          false, false, false,  32000, false, false, false, false},
-    {"sopro_tts",            "sopro_tts",     Task::Tts,          false, true,  false,  24000, false, false, false, true},
+    {"soprano_tts",          "soprano_tts",   Task::Tts,          true,  false, false,  32000, false, false, false, false},
+    {"sopro_tts",            "sopro_tts",     Task::Tts,          true,  true,  false,  24000, false, false, false, true},
     {"tiny_voca",            "tiny_voca",     Task::Tts,          false, false, false,  24000, false, false, false, false},
-    {"gradium_phonon",       "gradium_phonon", Task::Tts,         false, false, false,  24000, false, false, false, false},
-    {"pocket_tts_small",     "pocket_tts_small", Task::Tts,       false, true,  false,  24000, false, false, false, false},
+    {"gradium_phonon",       "gradium_phonon", Task::Tts,         true,  false, false,  24000, false, false, false, false},
+    {"pocket_tts_small",     "pocket_tts_small", Task::Tts,       true,  true,  false,  24000, false, false, false, false},
     {"chatterbox_turbo",     "chatterbox_turbo", Task::Tts,       false, false, false,  24000, false, false, false, false},
 };
 

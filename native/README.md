@@ -247,8 +247,9 @@ changes argmax-vs-sample for the stop decision, not run-to-run reproducibility. 
 `sk_tts_synth` delivers f32 interleaved PCM through `sk_audio_cb`:
 offline handles call it exactly once with the whole buffer, streaming handles once per chunk
 the family produces — one codec frame or a few (80 ms for qwen3_tts, moss_tts_nano, the lfm
-families), a fixed window (neutts 500 ms), or one text chunk (supertonic's ~300 codepoints,
-kokoro_tts, index_tts2, plapre, audio8_tts: a sentence comes in one piece). Push sessions
+families, gradium_phonon, pocket_tts_small), a fixed window (neutts 500 ms, sopro_tts about
+0.68 s), or one text chunk (supertonic's ~300 codepoints, soprano_tts's 200, kokoro_tts,
+index_tts2, plapre, audio8_tts: a sentence comes in one piece). Push sessions
 (audio.cpp `StreamingOutputKind::FinalResult`) deliver through a sink installed before
 `start_stream`; pull sessions (`PullEvents`) through `next_stream_event`. The callback
 returning `false` cancels at the next chunk for a streaming handle (`SK_ERR_CANCELLED`, the
