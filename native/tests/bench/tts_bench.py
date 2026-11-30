@@ -5,7 +5,7 @@ src/lib/local-inference/native/ttsBenchmarks.json (Handy's catalog format) from 
            [--recognizer handy|soniox] [--mode offline|streaming]   (streaming: its own slot, beside the offline grade)
   speed    --cards <ids|all> --machine <name> [--device …]       (every graded precision; GPU, then --device cpu)
   latency  --cards <ids|streaming> --device cpu|vulkan [--k 20]  (first audio, chunk arrivals, offline wall; + traces)
-  cancel   --cards <ids|streaming> --device cpu                  (cancel mid-synth, then synth again: same audio?)
+  cancel   --cards <ids|streaming> --device cpu                  (cancel mid-synth, then synth again: same audio as before?)
   render                                                          (results.json → ttsBenchmarks.json)
   report-streaming                                                (streaming against offline; flagged lines say FLAG)
   merge    --from <side results.json>                             (a side run's latency, cancel, streaming accuracy)
@@ -370,7 +370,7 @@ def long_text(lang: str) -> str:
 
 
 def cancel_verdict(a, b) -> dict:
-    """Whether run A and run B (after a cancel) are the same audio, sample for sample."""
+    """Whether two runs are the same audio, sample for sample."""
     import numpy as np
     n = min(len(a), len(b))
     diff = float(np.max(np.abs(np.asarray(a[:n], dtype=np.float32) - np.asarray(b[:n], dtype=np.float32)))) if n else 0.0
@@ -378,9 +378,14 @@ def cancel_verdict(a, b) -> dict:
 
 
 def cancel_run(model, text: str, lang: str, clock=time.perf_counter) -> dict:
-    """Run A, a synth cancelled at its first chunk (it must raise status -5), run B: the verdict on A against B plus
-    cancel_ms (first chunk to the raise) and chunks_before (chunks delivered before the raise)."""
-    a, _ = model.synth(text, language=lang)
+    """A discarded warm-up (a fresh handle's first run may differ: MOSS-TTS-Nano's does), runs A1 and A2, a synth
+    cancelled at its first chunk (it must raise status -5), run B. `repeatable`: A1 equals A2 (repeat_max_diff,
+    repeat_samples); `same`: B equals A2 (max_diff, samples), the steady state the cancel interrupted, or None when the
+    card does not repeat itself (equality cannot judge the cancel then). Plus cancel_ms (first chunk to the raise) and
+    chunks_before (chunks delivered before the raise)."""
+    model.synth(text, language=lang)
+    a1, _ = model.synth(text, language=lang)
+    a2, _ = model.synth(text, language=lang)
     seen = []
 
     def stop(pcm, rate):
@@ -397,7 +402,11 @@ def cancel_run(model, text: str, lang: str, clock=time.perf_counter) -> dict:
     if not seen:
         return {'missing': 'cancelled before its first chunk'}
     b, _ = model.synth(text, language=lang)
-    return {**cancel_verdict(a, b), 'cancel_ms': round((raised - seen[0]) * 1000, 1), 'chunks_before': len(seen)}
+    repeat, after = cancel_verdict(a1, a2), cancel_verdict(a2, b)
+    return {'repeatable': repeat['same'], 'same': after['same'] if repeat['same'] else None,
+            'max_diff': after['max_diff'], 'samples': after['samples'],
+            'repeat_max_diff': repeat['max_diff'], 'repeat_samples': repeat['samples'],
+            'cancel_ms': round((raised - seen[0]) * 1000, 1), 'chunks_before': len(seen)}
 
 
 def save_seam(folder, name: str, chunks: list, rate: int) -> None:

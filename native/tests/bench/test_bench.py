@@ -677,16 +677,22 @@ def test_a_long_text_is_long_enough_for_two_text_chunks(monkeypatch):
 
 
 class CancelSpeech:
-    """Streams three 100 ms chunks at 100 ms apart; a False from on_chunk raises status -5 as the binding does."""
-    def __init__(self, clock, honours=True, drift=0.0):
+    """Streams three 100 ms chunks at 100 ms apart; a False from on_chunk raises status -5 as the binding does.
+    drift: added to every run after a cancel (a cancel that leaves state behind); wander: added once more on every
+    call (a model that does not repeat itself); first: added to the first call only (MOSS-TTS-Nano's first run)."""
+    def __init__(self, clock, honours=True, drift=0.0, wander=0.0, first=0.0):
         self.clock, self.honours, self.drift, self.cancelled = clock, honours, drift, 0
+        self.wander, self.first, self.calls = wander, first, []
 
     def synth(self, text, language=None, speed=1.0, on_chunk=None):
         import numpy as np
+        self.calls.append('stream' if on_chunk is not None else 'offline')
+        level = (0.25 + (self.drift if self.cancelled else 0.0) + self.wander * len(self.calls)
+                 + (self.first if len(self.calls) == 1 else 0.0))
         out = []
         for i in range(3):
             self.clock.t += 0.1
-            chunk = np.full(2400, 0.25 + (self.drift if self.cancelled else 0.0), dtype=np.float32)
+            chunk = np.full(2400, level, dtype=np.float32)
             out.append(chunk)
             if on_chunk is not None and on_chunk(chunk.copy(), 24000) is False and self.honours:
                 self.cancelled += 1
@@ -697,13 +703,34 @@ class CancelSpeech:
         return np.concatenate(out), 24000
 
 
-def test_cancel_then_resume_compares_the_run_before_with_the_run_after():
+def test_cancel_then_resume_compares_the_run_after_with_a_repeat_run_before():
+    """A discarded warm-up, two uncancelled runs (A1, A2), the cancelled synth, run B: `repeatable` is A1 against A2,
+    `same` is B against A2, the steady state the cancel interrupted."""
     clock = FakeClock()
-    got = tts_bench.cancel_run(CancelSpeech(clock), 'text', 'en', clock=clock)
-    assert got == {'same': True, 'max_diff': 0.0, 'samples': [7200, 7200], 'cancel_ms': 50.0, 'chunks_before': 1}
+    model = CancelSpeech(clock)
+    got = tts_bench.cancel_run(model, 'text', 'en', clock=clock)
+    assert got == {'repeatable': True, 'same': True, 'max_diff': 0.0, 'samples': [7200, 7200],
+                   'repeat_max_diff': 0.0, 'repeat_samples': [7200, 7200], 'cancel_ms': 50.0, 'chunks_before': 1}
+    assert model.calls == ['offline', 'offline', 'offline', 'stream', 'offline']
     clock = FakeClock()
     got = tts_bench.cancel_run(CancelSpeech(clock, drift=0.5), 'text', 'en', clock=clock)
-    assert got['same'] is False and got['max_diff'] == 0.5 and got['cancel_ms'] == 50.0
+    assert got['repeatable'] is True and got['same'] is False and got['max_diff'] == 0.5 and got['cancel_ms'] == 50.0
+
+
+def test_a_first_run_that_differs_from_later_ones_is_the_discarded_warm_up():
+    clock = FakeClock()
+    got = tts_bench.cancel_run(CancelSpeech(clock, first=0.5), 'text', 'en', clock=clock)
+    assert got['repeatable'] is True and got['same'] is True and got['max_diff'] == 0.0
+
+
+def test_a_card_that_does_not_repeat_itself_cannot_judge_the_cancel():
+    """A1 differs from A2 with no cancel in between: equality after the cancel says nothing, so `same` is None (null),
+    and both differences are kept."""
+    clock = FakeClock()
+    got = tts_bench.cancel_run(CancelSpeech(clock, wander=0.125), 'text', 'en', clock=clock)
+    assert got['repeatable'] is False and got['same'] is None
+    assert got['repeat_max_diff'] == 0.125 and got['max_diff'] == 0.25   # A2 is call 3, B call 5
+    assert got['cancel_ms'] == 50.0 and got['chunks_before'] == 1
 
 
 def test_a_cancel_that_does_not_stop_the_synth_is_missing_not_a_pass():
