@@ -3,27 +3,28 @@
  * What differs between families — streaming or offline, cloning or not, the sample rate — is read off the loaded
  * model's capabilities at load and kept per instance, so one `native_tts` name serves them all.
  *
- * - Load stages the GGUF (and a card's preset assets) for audio.cpp's loader (see staging.ts), gives pocket_tts its
- *   first preset as the default voice, and on a GPU runs one discarded warm-up synth so the first utterance does not
- *   pay the one-time pipeline compile.
+ * - Load stages the GGUF (and a card's preset assets), from the plan's revision, for audio.cpp's loader (see
+ *   staging.ts), gives pocket_tts its first preset as the default voice, and on a GPU runs one discarded warm-up synth
+ *   so the first utterance does not pay the one-time pipeline compile.
  * - qwen3_tts, omnivoice and index_tts2 have no usable default voice: synthesizing before a voice is set is refused
  *   here with a clear, family-named error rather than a native one.
  * - Every synth — one-shot or streaming, warm-up included — has its own AbortController joined to the caller's signal.
  *   cancel() aborts the newest; unload() aborts them all and waits for them (the library checks between chunks) before
  *   freeing the model, within one shared deadline.
  */
+import fs from 'node:fs';
 import { seams } from '../accel/seams';
 import { BackendLoadError, registerBackend } from '../backends';
 import { NEEDS_A_VOICE_FAMILIES, VOICE_REQUIRED_FAMILIES, splitArtifact } from '../catalog';
 import { LOAD_MS, guarded, ttsMs } from '../deadline';
-import { snapshotPath } from '../models/hfCache';
+import { cachedFilePath } from '../models/hfCache';
 import { extraRepoPath } from '../models/specs';
 import * as native from '../native';
 import type { PlanConfig } from '../planner';
 import { stageForNative } from './staging';
 
 type Tts = Awaited<ReturnType<native.NativeModule['ttsLoad']>>;
-export type TtsConfig = Partial<Pick<PlanConfig, 'ttsFamily' | 'ttsLanguage' | 'ttsExtraFiles'>> & {
+export type TtsConfig = Partial<Pick<PlanConfig, 'ttsFamily' | 'ttsLanguage' | 'ttsExtraFiles' | 'ttsRevision'>> & {
   /** The session's target language, known before the load: the GPU warm-up speaks it (m5 and zonos3 refuse none). */
   sessionLanguage?: string;
 };
@@ -77,13 +78,22 @@ export class NativeTtsBackend {
       if (!family) throw new BackendLoadError(`native_tts needs config.ttsFamily, got ${JSON.stringify(config ?? null)}`);
       const [repo, fname] = splitArtifact(modelRef);
       if (!fname) throw new BackendLoadError(`native_tts needs an 'org/repo/dir/file.gguf' artifact, got '${modelRef}'`);
-      const snap = snapshotPath(repo);
-      if (snap === null) throw new BackendLoadError(`${modelRef} is not in the model cache`);
+      // The rung's files come from its plan's revision, as its status reads them: a pinned card's own commit, never the
+      // one `main` names now (another card of a shared repo moves it); an unpinned card's `main`, else the newest
+      // snapshot holding it. A companion comes from the GGUF's snapshot where that has it, and is staged under the
+      // GGUF's commit, so it stays beside it.
+      const revision = config?.ttsRevision || 'main';
+      const gguf = cachedFilePath(repo, fname, revision);
+      if (gguf === null) throw new BackendLoadError(`${modelRef} is not in the model cache`);
+      const snap = gguf.slice(0, gguf.length - fname.length - 1);   // snapshots/<commit>, the GGUF's path cut off
       const rev = snap.split(/[\\/]/).pop()!;
-      const path = await stageForNative(repo, rev, fname, `${snap}/${fname}`);
+      const path = await stageForNative(repo, rev, fname, gguf);
       for (const [extraName] of config?.ttsExtraFiles ?? []) {
         const rel = extraRepoPath(fname, extraName);    // beside the GGUF, or a repo-root path ('/…', miotts's MioCodec)
-        await stageForNative(repo, rev, rel, `${snap}/${rel}`);
+        const beside = `${snap}/${rel}`;
+        const source = fs.existsSync(beside) ? beside : cachedFilePath(repo, rel, revision);
+        if (source === null) throw new BackendLoadError(`${repo}/${rel} is not in the model cache`);
+        await stageForNative(repo, rev, rel, source);
       }
       const dev = native.deviceFor(device);
       const model = await guarded(native.module().ttsLoad(path, dev.index, { family, language: config?.ttsLanguage || null }), LOAD_MS, 'tts_load');
