@@ -24,6 +24,8 @@ const useFake = (opts: FakeAsrOptions = {}) => {
   setNativeForTests(fake);
 };
 const model = () => fake.asrModels.at(-1)!;
+/** A cache path with forward slashes: cachedFilePath joins with the platform's separator. */
+const posix = (p: string) => p.replace(/\\/g, '/');
 const batch = () => makeBackend('native_asr') as NativeAsrBackend;
 const streamBackend = async () => {
   asrOpts.supportsStreaming = true;
@@ -52,11 +54,11 @@ describe('native_asr', () => {
     cacheFile('oruk/oruk-fourier-2b', 'other.bin', 1, { commit: 'd'.repeat(40) });                    // keep main on the decoy commit
     const b = batch();
     await b.load(ORUK, 'cpu', 'q8_0', { revision: '78609f6900abefab0864699f9b8324f936ee6fac' });
-    expect(model().path).toMatch(/snapshots\/78609f6900abefab0864699f9b8324f936ee6fac\//);
+    expect(posix(model().path)).toMatch(/snapshots\/78609f6900abefab0864699f9b8324f936ee6fac\//);
     await b.load(ORUK, 'cpu', 'q8_0', { revision: '' });
-    expect(model().path).toMatch(/snapshots\/d{40}\//);
+    expect(posix(model().path)).toMatch(/snapshots\/d{40}\//);
     await b.load(ORUK, 'cpu', 'q8_0');
-    expect(model().path).toMatch(/snapshots\/d{40}\//);
+    expect(posix(model().path)).toMatch(/snapshots\/d{40}\//);
   });
 
   it('a pinned card whose commit is not cached fails to load, even when main has the file', async () => {
