@@ -231,4 +231,12 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
       q8_0: ['vibevoice-7b-q8_0.gguf', 10581659618, []],
     },
   },
+  {
+    id: 'kitten-tts-mini-0.8', graphFamily: 'kitten_tts', order: 300,
+    languages: ['en'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'KittenTTS-GGUF', defaultQuant: 'orig',
+    quants: {
+      orig: ['kitten-tts-mini-0.8-orig.gguf', 302167648, []],
+    },
+  },
 ];

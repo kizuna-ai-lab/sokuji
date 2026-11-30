@@ -344,6 +344,15 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       }),
     }],
   },
+  // ---- batch 3 (work/native-ggml1/batch3-facts.md: A§n part A, B§n part B; every repo pinned) ----
+  // A§1: English; 8 built-in voices (Leo first), no cloning; 24 kHz; Apache-2.0. Its voice names repeat Kitten TTS 2's.
+  kitten_tts: {
+    batch: 3, pinRevision: true,
+    cards: [{
+      id: 'kitten-tts-mini-0.8', name: 'KittenTTS Mini 0.8', family: 'kitten_tts', packages: /^kitten_tts_mini_0_8_/, clones: false,
+      sampleRate: 24000, presets: ['Leo', 'Bella', 'Jasper', 'Luna', 'Bruno', 'Rosie', 'Hugo', 'Kiki'],
+    }],
+  },
 };
 
 /** The override of a generated card, by id. */
