@@ -507,8 +507,9 @@ def cell_minutes() -> float:
 
 def cell_threads(device: str, kind: str = 'accuracy') -> int:
     """Threads a cell gives the library (0 = its own choice): an accuracy cell on the CPU is capped so it leaves the
-    machine usable; a speed or latency cell times what the app does, so it always gets the library's own count."""
-    return int(os.environ.get('SK_BENCH_THREADS', '8')) if device == 'cpu' and kind == 'accuracy' else 0
+    machine usable, and so is a cancel cell (a correctness check, not a timing); a speed or latency cell times what the
+    app does, so it always gets the library's own count."""
+    return int(os.environ.get('SK_BENCH_THREADS', '8')) if device == 'cpu' and kind in ('accuracy', 'cancel') else 0
 
 
 def run_cell(args: dict) -> dict:

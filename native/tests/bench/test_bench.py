@@ -729,3 +729,13 @@ def test_a_streamed_synth_hands_its_chunks_to_the_capture():
     kept = tts_bench.Capture()
     tts_bench.stream_trace(model, 'One.', 'en', clock=clock, capture=kept)
     assert [c.shape for c in kept] == [(2400,), (4800, 2)] and kept.rate == 24000   # the empty chunk is not kept
+
+
+def test_a_cancel_cpu_cell_runs_on_the_capped_thread_count(monkeypatch):
+    monkeypatch.delenv('SK_BENCH_THREADS', raising=False)
+    assert tts_bench.cell_threads('cpu', 'cancel') == 8
+    assert tts_bench.cell_threads('vulkan', 'cancel') == 0
+    assert tts_bench.cell_threads('cpu', 'latency') == 0 and tts_bench.cell_threads('cpu', 'speed') == 0
+    monkeypatch.setenv('SK_BENCH_THREADS', '4')
+    assert tts_bench.cell_threads('cpu', 'cancel') == 4
+    assert tts_bench.cell_threads('cpu', 'latency') == 0 and tts_bench.cell_threads('cpu', 'speed') == 0

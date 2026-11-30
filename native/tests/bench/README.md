@@ -59,7 +59,8 @@ below, which are evidence for the release report.
   `long_text(lang)` (FLEURS sentences joined to at least 330 characters, so text-chunk families make two chunks), a synth
   cancelled at its first chunk (`on_chunk` returns `False`; it must raise status -5), then the same synth again. It
   records `results[card@quant].cancel.cpu = {same, max_diff, samples, cancel_ms, chunks_before}`: `same` is true only
-  when the first and last runs match sample for sample. Never reaches the rendered catalog.
+  when the first and last runs match sample for sample. Never reaches the rendered catalog. A CPU cancel cell runs on
+  `SK_BENCH_THREADS` (default 8), not the library's own count, so `cancel_ms` is not an app-timing figure.
 - **Seam captures:** a streaming latency cell keeps its first sentence's raw chunks in
   `~/.cache/sokuji-native-tests/bench/seams/<card>@<quant>.<tier>.f32` (+ `.json` with `{rate, channels, frames}`).
   `SOKUJI_NATIVE_NODE=native/build/cpu/stage/<addon>.node npx tsx scripts/tts-bench/seams.ts [captures dir]` rates every
