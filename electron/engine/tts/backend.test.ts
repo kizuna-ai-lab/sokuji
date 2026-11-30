@@ -465,6 +465,28 @@ describe('the synth deadline', () => {
     expect(stuck).toEqual(['tts_synth']);
   });
 
+  it('a streaming synth that falls silent after its last chunk, never ending, is stuck once its budget passes', async () => {
+    const { b } = await streamingWithVoice({ chunks: many(3), chunkEveryMs: 5000, stallAfter: 3 });
+    let n = 0;
+    const run = b.generateStream('hello', 1, undefined, () => { n++; }).then(() => 'ended', (e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(15_000 + ttsMs(5) - 1);                            // the last chunk at 15 s, then silence
+    expect([n, stuck]).toEqual([3, []]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await run).toBe('tts_synth delivered nothing for 32.5 s');
+    expect(stuck).toEqual(['tts_synth']);
+  });
+
+  it('a streaming synth its deadline stops is cancelled: no chunk reaches the caller after the failure', async () => {
+    const { b, model } = await streamingWithVoice({ chunks: many(200), chunkEveryMs: 5000 });   // 1000 s of chunks
+    let n = 0;
+    const run = b.generateStream('hello', 1, undefined, () => { n++; }).catch((e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+    expect(await run).toBe('tts_synth did not finish within 600 s');
+    const atFailure = n;
+    await vi.advanceTimersByTimeAsync(50_000);                                           // ten more chunks' time
+    expect([n, model.signals[0]?.aborted, b.inFlight]).toEqual([atFailure, true, 0]);
+  });
+
   it('a streaming synth that never ends is stopped at the load cap, even while it delivers', async () => {
     const { b } = await streamingWithVoice({ chunks: many(200), chunkEveryMs: 5000 });   // 1000 s of chunks
     const run = b.generateStream('hello', 1, undefined, () => {}).catch((e: Error) => e.message);

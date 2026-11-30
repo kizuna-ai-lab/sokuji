@@ -115,6 +115,7 @@ export class FakeTts {
           if (i === 0 && this.o.failAfterFirst) throw new Error(this.o.failAfterFirst);
           if (i === 0 && this.o.gateAfterFirst) await this.gate;
         }
+        if (this.o.stallAfter === chunks.length) await new Promise<never>(() => {});   // silent after its last chunk, never ending
       } finally {
         this.active -= 1;
       }

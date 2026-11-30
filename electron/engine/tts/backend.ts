@@ -232,7 +232,11 @@ export class NativeTtsBackend {
       progress = watched.touch;
       await watched.promise;
     } catch (e) {
-      if (!controller.signal.aborted) throw e;
+      const cancelled = controller.signal.aborted;
+      // A synth that failed (its deadline passed, say, while it still runs) is stopped, so no later chunk reaches
+      // onChunk after the caller has its error.
+      controller.abort();
+      if (!cancelled) throw e;
     } finally {
       finish();
     }
