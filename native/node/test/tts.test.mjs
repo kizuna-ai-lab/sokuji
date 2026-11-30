@@ -184,10 +184,19 @@ test('moss_tts_nano: offline, one onAudio call per synth; a cloned voice', { ski
   }
 });
 
-test('moss_tts_nano: its default load streams (streaming design §5.2)', { skip: skipMoss }, async () => {
+test('moss_tts_nano: its default load streams frame by frame; an abort stops it; the next synth still streams', { skip: skipMoss }, async () => {
   const moss = await sk.ttsLoad(env.SK_TEST_TTS_MOSS_DIR, CPU, { family: 'moss_tts_nano' });
   try {
     assert.equal(moss.capabilities.streaming, true);
+    const text = 'Hello from MOSS. This sentence streams in frames.';
+    const first = await collect(moss, text, 'en');
+    assert.ok(first.chunks.length >= 2, `${first.chunks.length} onAudio calls`);
+    const ac = new AbortController();
+    await assert.rejects(
+      moss.synth(text, 'en', 1.0, { signal: ac.signal, onAudio: () => ac.abort() }),
+      (e) => e.name === 'NativeError' && e.status === -5);
+    const again = await collect(moss, text, 'en');
+    assert.ok(again.chunks.length >= 2, `${again.chunks.length} onAudio calls after an abort`);
   } finally {
     await moss.unload();
   }

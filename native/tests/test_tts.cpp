@@ -205,6 +205,17 @@ int main(int argc, char **argv) {
         return 1;
     }
     std::fprintf(stderr, "supertonic mode=offline: 1 callback, %zu samples\n", st_off_out.samples.size());
+    // The pull path streams the same audio offline makes (streaming design §5.1; guards the rewrite).
+    if (st_off_out.samples.size() != st_out.samples.size()) {
+        std::fprintf(stderr, "supertonic streamed %zu samples, offline %zu\n", st_out.samples.size(), st_off_out.samples.size());
+        return 1;
+    }
+    for (size_t i = 0; i < st_out.samples.size(); ++i) {
+        if (std::fabs(st_out.samples[i] - st_off_out.samples[i]) > 1e-6f) {
+            std::fprintf(stderr, "supertonic streamed sample %zu differs from offline\n", i);
+            return 1;
+        }
+    }
     sk_tts_unload(st_off);
 
     sk_tts *st_bad = nullptr;
@@ -216,8 +227,9 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    // ---- moss_tts_nano: its default is streaming (streaming design §5.2) ----
+    // ---- moss_tts_nano: its default is streaming (streaming design §5.2), frames as they are made (§5.1) ----
     {
+        const char *kMossText = "Hello from MOSS. This sentence streams in frames.";
         sk_tts *moss_stream = nullptr;
         sk_tts_options moss_stream_opts = {};
         moss_stream_opts.family = "moss_tts_nano";
@@ -230,6 +242,52 @@ int main(int argc, char **argv) {
             std::fprintf(stderr, "moss default mode does not stream: streaming=%d\n", moss_stream_caps.streaming);
             return 1;
         }
+        Collected ms1;
+        if (sk_tts_synth(moss_stream, kMossText, "en", 1.0f, collect, &ms1) != SK_OK ||
+            ms1.calls < 2 || ms1.rate != 48000 || ms1.channels != 2 || !ms1.rate_consistent || ms1.samples.empty()) {
+            std::fprintf(stderr, "moss streaming unexpected: calls=%d rate=%d channels=%d consistent=%d samples=%zu %s\n",
+                         ms1.calls, ms1.rate, ms1.channels, ms1.rate_consistent, ms1.samples.size(), sk_last_error());
+            return 1;
+        }
+        // Same length as offline (within 10 %): a push session also pulled would deliver every chunk twice.
+        sk_tts *moss_once = nullptr;
+        sk_tts_options moss_once_opts = {};
+        moss_once_opts.family = "moss_tts_nano";
+        moss_once_opts.mode = SK_TTS_MODE_OFFLINE;
+        Collected mo;
+        if (sk_tts_load(moss_dir, cpu, &moss_once_opts, &moss_once) != SK_OK ||
+            sk_tts_synth(moss_once, kMossText, "en", 1.0f, collect, &mo) != SK_OK || mo.samples.empty()) {
+            std::fprintf(stderr, "moss offline reference failed: %s\n", sk_last_error());
+            return 1;
+        }
+        sk_tts_unload(moss_once);
+        const double ratio = double(ms1.samples.size()) / double(mo.samples.size());
+        if (ratio < 0.9 || ratio > 1.1) {
+            std::fprintf(stderr, "moss streamed %zu samples vs offline %zu (ratio %.3f)\n", ms1.samples.size(), mo.samples.size(), ratio);
+            return 1;
+        }
+        // A fresh handle's first run differs from every later one, offline too (moss_tts_nano warms some state on its
+        // first request; runs 2, 3, ... are identical): the reference for "starts clean after a cancel" is a later run.
+        Collected ms1b;
+        if (sk_tts_synth(moss_stream, kMossText, "en", 1.0f, collect, &ms1b) != SK_OK || ms1b.samples.empty()) {
+            std::fprintf(stderr, "moss second streamed run failed: %s\n", sk_last_error());
+            return 1;
+        }
+        CancelCtl mc;
+        const sk_status mc_rc = sk_tts_synth(moss_stream, kMossText, "en", 1.0f, cancel_after_first, &mc);
+        if (mc_rc != SK_ERR_CANCELLED || mc.calls != 1) {
+            std::fprintf(stderr, "moss cancel: status=%d calls=%d (%s)\n", mc_rc, mc.calls, sk_last_error());
+            return 1;
+        }
+        // After a cancel the next request starts clean: the same audio as the uncancelled run before it.
+        Collected ms2;
+        if (sk_tts_synth(moss_stream, kMossText, "en", 1.0f, collect, &ms2) != SK_OK || ms2.samples != ms1b.samples) {
+            std::fprintf(stderr, "moss after cancel: %zu samples vs %zu, equal=%d (%s)\n", ms2.samples.size(),
+                         ms1b.samples.size(), ms2.samples == ms1b.samples, sk_last_error());
+            return 1;
+        }
+        std::fprintf(stderr, "moss streaming: %d chunk(s), %zu samples; offline %zu; cancel then resume equal\n",
+                     ms1.calls, ms1.samples.size(), mo.samples.size());
         sk_tts_unload(moss_stream);
     }
 

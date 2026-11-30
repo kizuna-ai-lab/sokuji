@@ -647,6 +647,86 @@ def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate,
     assert float(np.max(np.abs(samples))) > 0.05
 
 
+# Streaming design §5.1: every streaming family delivers its audio as it is made. One row per streaming family
+# string: (family, env var, voice, language); voice None = bare, "clip" = the CPU reference clip, else a preset.
+# The families that stream in frames (more than one chunk per sentence); the others stream one text chunk per sentence.
+FRAME_FAMILIES = {
+    "moss_tts_nano", "qwen3_tts", "pocket_tts", "m5_tts_voiceclone", "m5_tts_customvoice", "ming3_tts", "zonos3",
+    "lfm3_audio", "lfm2_audio_en", "lfm2_audio_ja", "neutts", "voxcpm1", "voxcpm2", "dots_tts_soar", "dots_tts_mf",
+    "vibevoice",
+}
+STREAM_TEXT = {
+    "en": "The train to the airport leaves in ten minutes. Please take your bags and follow me to platform four.",
+    "zh": "去机场的火车十分钟后出发。请带好您的行李，跟我到四号站台。",
+    "ja": "空港行きの電車は十分後に出発します。荷物を持って、四番線までついてきてください。",
+    "da": "Toget til lufthavnen kører om ti minutter. Tag venligst jeres tasker og følg med mig til spor fire.",
+}
+
+
+def _streaming_rows():
+    # The families outside the batch tables; pocket_tts speaks its "alba" voice; qwen3_tts and index_tts2 need a clip.
+    rows = [("moss_tts_nano", "SK_TEST_TTS_MOSS_DIR", None, "en"), ("supertonic", "SK_TEST_TTS_SUPERTONIC_DIR", "M1", "en"),
+            ("qwen3_tts", "SK_TEST_TTS_QWEN3_DIR", "clip", "en"), ("pocket_tts", "SK_TEST_TTS_POCKET_DIR", "alba", "en"),
+            ("voxcpm1", "SK_TEST_TTS_VOXCPM1_DIR", None, "en"), ("voxcpm2", "SK_TEST_TTS_VOXCPM2_DIR", None, "zh"),
+            ("irodori_tts", "SK_TEST_TTS_IRODORI_DIR", None, "ja"), ("index_tts2", "SK_TEST_TTS_INDEX_DIR", "clip", "en")]
+    seen = {r[0] for r in rows}
+    for family, env_name, _text, language, _rate, _clones, _transcript, presets, voice in BATCH1_TTS + BATCH2_TTS:
+        if family in STREAMING_FAMILIES and family not in seen:
+            seen.add(family)
+            rows.append((family, env_name, presets[0] if voice == "preset" else voice, language))
+    return rows
+
+
+@pytest.mark.parametrize("family,env_name,voice,language", _streaming_rows(), ids=[r[0] for r in _streaming_rows()])
+def test_tts_streaming_family_delivers_chunks(family, env_name, voice, language):
+    model_dir = os.environ.get(env_name)
+    if not HAVE_TREE:
+        pytest.skip("needs a built tree")
+    if not model_dir:
+        pytest.skip(f"needs {env_name}")
+    if voice == "clip" and not TTS_SUPERTONIC_DIR:
+        pytest.skip(f"{family} needs SK_TEST_TTS_SUPERTONIC_DIR for a reference clip")
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    clip = _cpu_reference_clip() if voice == "clip" else None
+    t = sokuji_native.tts_load(model_dir, family, cpu)
+    try:
+        assert t.capabilities.streaming
+        if clip is not None:
+            t.set_voice(clip[0], clip[1], ref_text=clip[2])
+        elif voice:
+            t.set_preset(voice)
+        chunks = []
+        samples, rate = t.synth(STREAM_TEXT[language], language=language,
+                                on_chunk=lambda pcm, sr: chunks.append(pcm.size))
+        print(f"STREAM_CHUNKS {family} {len(chunks)} chunks {samples.shape[0] / rate:.2f} s")
+        assert len(chunks) >= (2 if family in FRAME_FAMILIES else 1)
+        assert sum(chunks) == samples.size
+    finally:
+        t.unload()
+
+
+@needs_tts_moss
+def test_tts_moss_streams_cancels_and_resumes():
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    t = sokuji_native.tts_load(TTS_MOSS_DIR, "moss_tts_nano", cpu)
+    try:
+        text = "Hello from MOSS. This sentence streams in frames."
+        chunks = []
+        t.synth(text, language="en", on_chunk=lambda pcm, sr: chunks.append(pcm.size))
+        assert len(chunks) >= 2
+        # A fresh handle's first run differs from every later one (offline too); runs 2, 3, ... are identical.
+        before, _ = t.synth(text, language="en")
+        with pytest.raises(sokuji_native.NativeError) as e:
+            t.synth(text, language="en", on_chunk=lambda pcm, sr: False)
+        assert e.value.status == sokuji_native._ffi.SK_ERR_CANCELLED
+        again, _ = t.synth(text, language="en")
+        assert np.array_equal(before, again)
+    finally:
+        t.unload()
+
+
 def _cpu_reference_clip():
     """A real-speech reference clip plus its transcript, synthesized with supertonic on the
     CPU device. Returns (pcm, rate, text)."""
