@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRows, defaultQuant, offeredPackages, parseGgufTable, renderTs, usablePackages, type ModelSpec, type SizeOf } from './lib';
+import { buildRows, defaultQuant, offeredPackages, parseGgufTable, parsePins, renderTs, usablePackages, type ModelSpec, type SizeOf } from './lib';
 import type { TtsFamilyOverride } from '../../electron/engine/catalog/ttsOverrides';
 
 // Trimmed copies of audio.cpp v0.9.6's model_specs (packages, recommendation, languages).
@@ -189,5 +189,80 @@ describe('batch-2 generator features', () => {
     expect(row.revision).toBeNull();
     expect(row.extraFiles ?? []).toEqual([]);
     expect(renderTs([{ ...row, order: 100 }], 'x')).not.toContain('extraFiles');
+  });
+});
+
+describe('batch-3 generator features', () => {
+  const REPO = 'audio-cpp/audio.cpp-gguf';
+  const SHA = '260c7cdefe0c7508190235869deae079782dd5e4';
+  const POCKET: ModelSpec = {
+    family: 'pocket_tts_small',
+    languages: ['en'],
+    ui: { recommended_package: 'pocket_tts_small_english_18m_refl_f32' },
+    package_defaults: { download: { repo: REPO, revision: 'main' } },
+    packages: [{
+      id: 'pocket_tts_small_english_18m_refl_f32', format: 'gguf', precision: 'f32', default: true,
+      files: ['PocketTTS-Small-GGUF/english-18m-refl/english-18m-refl-f32.gguf', 'PocketTTS-Small-GGUF/english-18m-refl/embeddings/alba.safetensors'],
+    }],
+  };
+  const pocketSize: SizeOf = (_r, _v, p) => (p.endsWith('.gguf') ? 111809536 : p.endsWith('alba.safetensors') ? 4163992 : 1);
+  const pov: TtsFamilyOverride = {
+    batch: 3, pinRevision: true,
+    cards: [{ id: 'pocket-tts-small', name: 'P', family: 'pocket_tts_small', packages: /^pocket_tts_small_english_18m_refl_f32$/, clones: true, sampleRate: 24000 }],
+  };
+
+  it('a file below the GGUF folder is a rung file named by its path under it', () => {
+    const [row] = buildRows(POCKET, pov, undefined, pocketSize, new Map([[REPO, SHA]]));
+    expect(row.dir).toBe('PocketTTS-Small-GGUF/english-18m-refl');
+    expect(row.quants.f32).toEqual(['english-18m-refl-f32.gguf', 111809536, [['embeddings/alba.safetensors', 4163992]]]);
+  });
+
+  const SANO: ModelSpec = {
+    family: 'sanotts',
+    languages: ['en', 'de'],
+    ui: { recommended_package: 'sanotts_heart_nano_orig' },
+    package_defaults: { download: { repo: 'ampixa/sanoTTS', revision: 'main' } },
+    packages: [
+      { id: 'sanotts_heart_nano_orig', format: 'gguf', precision: 'orig', default: true, files: ['gguf/heart-nano-f32.gguf', 'gguf/config.json'] },
+      { id: 'sanotts_de_orig', format: 'gguf', precision: 'orig', files: ['gguf/de/de-f32.gguf', 'gguf/de/config.json'] },
+    ],
+  };
+  const sanoSize: SizeOf = (_r, _v, p) => ({ 'gguf/heart-nano-f32.gguf': 1197376, 'gguf/config.json': 489, 'gguf/de/de-f32.gguf': 5000, 'gguf/de/config.json': 600 })[p] ?? 0;
+
+  it('sanoTTS: each voice carries the config.json beside its GGUF, in gguf/ or gguf/<lang>/', () => {
+    const rows = buildRows(SANO, { batch: 3, pinRevision: true, cards: [
+      { id: 'sanotts-heart-nano', name: 'H', family: 'sanotts', packages: /^sanotts_heart_nano_orig$/, clones: false, sampleRate: 24000 },
+      { id: 'sanotts-de', name: 'D', family: 'sanotts', packages: /^sanotts_de_orig$/, clones: false, sampleRate: 22050 },
+    ] }, undefined, sanoSize, new Map([['ampixa/sanoTTS', '72ad9e997d03724e100aa0ca86200cd67ab5e8f2']]));
+    expect(rows.map((r) => r.dir)).toEqual(['gguf', 'gguf/de']);
+    expect(rows[0].quants.orig[2]).toEqual([['config.json', 489]]);
+    expect(rows[1].quants.orig).toEqual(['de-f32.gguf', 5000, [['config.json', 600]]]);
+  });
+
+  it('a package file in a sibling folder still throws', () => {
+    const bad: ModelSpec = { ...POCKET, packages: [{ ...POCKET.packages[0], files: ['A/x-f32.gguf', 'B/embeddings/alba.safetensors'] }] };
+    expect(() => buildRows(bad, pov, undefined, pocketSize, new Map([[REPO, SHA]]))).toThrow(/spreads its files over directories/);
+    const bad2: ModelSpec = { ...POCKET, packages: [{ ...POCKET.packages[0], files: ['A/x-f32.gguf', 'A2/alba.safetensors'] }] };
+    expect(() => buildRows(bad2, pov, undefined, pocketSize, new Map([[REPO, SHA]]))).toThrow(/spreads its files over directories/);
+  });
+
+  it('parsePins reads every --pin and refuses a malformed one', () => {
+    const sha2 = '72ad9e997d03724e100aa0ca86200cd67ab5e8f2';
+    const pins = parsePins(['--audiocpp', 'x', '--pin', `a/b=${SHA}`, '--pin', `c/d=${sha2}`]);
+    expect(pins.get('a/b')).toBe(SHA);
+    expect(pins.get('c/d')).toBe(sha2);
+    expect(pins.size).toBe(2);
+    expect(() => parsePins(['--pin', 'a/b=main'])).toThrow(/--pin/);
+    expect(() => parsePins(['--pin', SHA])).toThrow(/--pin/);
+    expect(() => parsePins(['--pin'])).toThrow(/--pin/);
+  });
+
+  it('buildRows with explicit pins never asks for a revision lookup', () => {
+    const pins = parsePins(['--pin', `${REPO}=${SHA}`]);
+    const lookup = (): never => { throw new Error('mainCommit called'); };
+    const repos = ['audio-cpp/audio.cpp-gguf'].filter((r) => !pins.has(r));
+    expect(repos.map(lookup)).toEqual([]);
+    const [row] = buildRows(POCKET, pov, undefined, pocketSize, pins);
+    expect(row.revision).toBe(SHA);
   });
 });
