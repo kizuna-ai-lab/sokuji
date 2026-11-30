@@ -528,4 +528,8 @@ ggml 1.1.1's CPU backend multiplies F16 weights by F32 activations without first
 F16 (the fork and 0.25.3 did, and accumulated in FP16 on aarch64): about 10^4 times closer to
 exact per op, which the TTS parity gate's reference build gets as a backport (tests/parity/README.md).
 `native-v1.4.1`: Kokoro reaches its eSpeak data from a non-ASCII folder on Windows.
-Current native version is 1.4.0 (ABI unchanged at 2).
+`native-v1.5.0`: speech streams — a TTS session opens offline or streaming (`sk_tts_options.mode`, ABI 3) and a
+streaming one hands each chunk to the caller as audio.cpp produces it; batch 3's ten speech families; Qwen3-TTS
+stops at a length its text allows; a synthesis draws a random seed unless `SOKUJI_TTS_SEED` fixes one; a streaming
+family the app loads offline ships its offline graph's op recording beside the streaming one (`.offline.ops`).
+Current native version is 1.5.0 (ABI 3).

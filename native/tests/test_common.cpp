@@ -25,7 +25,7 @@ int main(int argc, char **argv) {
     int requested_threads = argc > 2 ? std::atoi(argv[2]) : 3;
 
     assert(sk_abi_version() == SK_ABI_VERSION);
-    assert(std::string(sk_version()) == "1.4.0");
+    assert(std::string(sk_version()) == "1.5.0");
     assert(std::strstr(sk_engine_versions(), "ggml=1.1.1") != nullptr);
     assert(std::strstr(sk_engine_versions(), "transcribe=0.5.1") != nullptr);
     assert(std::strstr(sk_engine_versions(), "llama=1.1.0;") != nullptr);   // normalised: no "v", no suffix
