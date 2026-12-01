@@ -749,7 +749,7 @@ export const TTS_MODELS: readonly TtsModel[] = [
     'voxcpm2',
     'VoxCPM2-GGUF',
     { q8_0: ['voxcpm2-q8_0.gguf', 2_955_000_480], bf16: ['voxcpm2-bf16.gguf', 4_772_288_288] },
-    // CPU: no stall-free start before the offline one (16.4 s vs 16.2 s; task #213).
+    // CPU: the replayed start is 22.6 s against 16.2 s offline (task #213, stutter.json).
     { defaultQuant: 'q8_0', order: 11, clones: true, streaming: true, cpuStreams: false, sampleRate: 48000 },
   ),
   // Irodori-TTS v4 Small: Japanese only (audio.cpp throws "Irodori-TTS language

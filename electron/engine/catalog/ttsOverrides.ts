@@ -298,6 +298,7 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       {
         id: 'dots-tts-soar', name: 'dots.tts SOAR', family: 'dots_tts_soar', packages: /^dots_tts_soar_/, languages: DOTS_LANGS,
         clones: true, voiceRequired: true, sampleRate: 48000,
+        cpuStreams: false,   // CPU: replayed start 65.0 s vs 60.5 s offline, 2 of 5 sentences without a stall (task #213)
       },
       {
         id: 'dots-tts-mf', name: 'dots.tts MeanFlow', family: 'dots_tts_mf', packages: /^dots_tts_mf_/, languages: DOTS_LANGS,
@@ -310,7 +311,8 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
   vibevoice: {
     batch: 2, pinRevision: true,
     cards: [
-      { id: 'vibevoice-1.5b', name: 'VibeVoice 1.5B', family: 'vibevoice', packages: /^vibevoice_1_5b_/, clones: true, sampleRate: 24000 },
+      // CPU: 3 of 5 sentences without a stall when streamed (task #213), so it loads offline on a CPU.
+      { id: 'vibevoice-1.5b', name: 'VibeVoice 1.5B', family: 'vibevoice', packages: /^vibevoice_1_5b_/, clones: true, sampleRate: 24000, cpuStreams: false },
       // Its own family name so the catalog can keep it off the CPU (owner, card f2231f4c; sk_tts_request.cpp has the row).
       // Whole sentences (owner, card 7e164bd7, task #199): it loads offline and is checked against vibevoice's offline graph.
       {

@@ -1284,6 +1284,23 @@ describe('speech cards stream with their family (task #199)', () => {
     for (const id of ['m5-tts-customvoice', 'vibevoice-1.5b']) expect(planConfig(must(ttsModel(id))).ttsMode, id).toBe(0);
   });
 
+  it('a streaming card streams on a CPU exactly when its CPU replay passes (task #213, native/tests/bench/stutter.json)', () => {
+    const stutter = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'native', 'tests', 'bench', 'stutter.json'), 'utf8')) as
+      Record<string, { pass: boolean }>;
+    const judged: string[] = [];
+    for (const m of ttsModels().filter((x) => x.streaming)) {
+      const row = Object.entries(stutter).find(([key]) => key.startsWith(`${m.id}@`) && key.endsWith('/cpu'));
+      if (!row) continue;   // no CPU tier, or never replayed on a CPU
+      judged.push(m.id);
+      expect(m.cpuStreams, `${m.id}: CPU replay ${row[1].pass ? 'passes' : 'fails'}`).toBe(row[1].pass);
+      const cpu = m.deployments.find((d) => d.tier === 'cpu');
+      if (cpu) expect(planConfig(m, cpu).ttsMode, m.id).toBe(row[1].pass ? 0 : 1);
+    }
+    // Every streaming card with a CPU tier has a CPU row to be judged by.
+    const cpuStreaming = ttsModels().filter((x) => x.streaming && x.deployments.some((d) => d.tier === 'cpu')).map((x) => x.id);
+    expect(judged.sort()).toEqual(cpuStreaming.sort());
+  });
+
   it('a card is checked against the recording of the graph it runs: the offline one exactly when it loads offline', () => {
     for (const m of ttsModels()) {
       expect(recordingFamily(m), m.id).toBe(planConfig(m).ttsMode === 1 ? `${m.graphFamily}${OFFLINE_RECORDING}` : m.graphFamily);
