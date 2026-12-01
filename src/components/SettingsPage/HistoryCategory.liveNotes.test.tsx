@@ -48,11 +48,14 @@ describe('the live notes switch and its first-time explanation', () => {
     expect(screen.getByRole('group', { name: 'Before live notes are written' })).toBeInTheDocument();
   });
 
-  // The feature prompts jump to each switch (`liveNotes`, `notesAfterSession`), highlighting `#<anchor>-section`.
+  // The feature prompts jump to each switch (`liveNotes`, `notesAfterSession`), highlighting `#<anchor>-section`: the
+  // switch's own row, which the jump locator draws on (`.settings-page .general-row.highlight`, jumpHint.styles.test).
   it('gives each notes switch an id the jump targets find', async () => {
     render(<HistoryCategory locked={false} />);
     await settle();
+    expect(document.getElementById('live-notes-section')).toBe(row('Live notes during a session'));
     expect(document.getElementById('live-notes-section')).toContainElement(within(row('Live notes during a session')).getByRole('switch'));
+    expect(document.getElementById('notes-after-session-section')).toBe(row('Write notes after each session'));
     expect(document.getElementById('notes-after-session-section')).toContainElement(within(row('Write notes after each session')).getByRole('switch'));
   });
 
