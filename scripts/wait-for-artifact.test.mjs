@@ -154,6 +154,41 @@ describe('waitForArtifact', () => {
       })
     ).rejects.toThrow(/Timed out after 6s/);
   });
+
+  it('bounds every in-flight fetch (including listing pages) with an AbortSignal tied to the remaining deadline', async () => {
+    const signals = [];
+    let clock = 0;
+    const fetchImpl = async (url, init) => {
+      signals.push(init?.signal);
+      if (url.endsWith('/actions/artifacts/15531799041')) {
+        return jsonResponse(200, { id: 15531799041, expired: false, workflow_run: { id: 46727071855 } });
+      }
+      return jsonResponse(200, { artifacts: [{ id: 15531799041, expired: false }] });
+    };
+
+    const res = await waitForArtifact({
+      ...base,
+      fetchImpl,
+      now: () => clock,
+      sleep: async (ms) => { clock += ms; },
+    });
+    expect(res).toEqual({ attempts: 2, hits: 2 });
+    expect(signals).toHaveLength(4);
+    for (const sig of signals) expect(sig).toBeInstanceOf(AbortSignal);
+
+    // A request aborted by the deadline signal is treated as a transient error and triggers timeout.
+    await expect(
+      waitForArtifact({
+        ...base,
+        timeoutMs: 40,
+        intervalMs: 10,
+        fetchImpl: (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+          }),
+      })
+    ).rejects.toThrow(/Timed out after 0s/);
+  });
 });
 
 describe('workflow SignPath artifact visibility guards', () => {

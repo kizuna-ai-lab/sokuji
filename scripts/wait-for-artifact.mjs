@@ -48,8 +48,8 @@ class FatalApiError extends Error {
   }
 }
 
-async function fetchJson(url, headers, fetchImpl) {
-  const res = await fetchImpl(url, { headers });
+async function fetchJson(url, headers, fetchImpl, signal) {
+  const res = await fetchImpl(url, signal ? { headers, signal } : { headers });
   if (res.status === 401 || res.status === 403) {
     const remaining = res.headers?.get?.('x-ratelimit-remaining');
     if (remaining !== '0') {
@@ -59,6 +59,15 @@ async function fetchJson(url, headers, fetchImpl) {
     }
   }
   return res;
+}
+
+function signalForDeadline(deadline, now) {
+  if (deadline == null) return undefined;
+  const remaining = deadline - now();
+  if (remaining <= 0) {
+    throw new Error('deadline exceeded before request');
+  }
+  return AbortSignal.timeout(remaining);
 }
 
 /**
@@ -72,6 +81,8 @@ export async function checkArtifactPublished({
   artifactId,
   token,
   fetchImpl = globalThis.fetch,
+  deadline,
+  now = () => Date.now(),
 }) {
   const base = apiUrl.replace(/\/+$/, '');
   const headers = apiHeaders(token);
@@ -80,7 +91,7 @@ export async function checkArtifactPublished({
 
   // 1. Direct artifact lookup.
   const directUrl = `${base}/repos/${repository}/actions/artifacts/${expectedId}`;
-  const directRes = await fetchJson(directUrl, headers, fetchImpl);
+  const directRes = await fetchJson(directUrl, headers, fetchImpl, signalForDeadline(deadline, now));
   if (!directRes.ok) {
     return { ready: false, reason: `direct lookup HTTP ${directRes.status}` };
   }
@@ -101,7 +112,7 @@ export async function checkArtifactPublished({
   // 2. Workflow-run artifacts listing (the index SignPath's connector queries).
   let nextUrl = `${base}/repos/${repository}/actions/runs/${expectedRunId}/artifacts?per_page=100`;
   for (let page = 0; page < MAX_PAGES && nextUrl; page += 1) {
-    const listRes = await fetchJson(nextUrl, headers, fetchImpl);
+    const listRes = await fetchJson(nextUrl, headers, fetchImpl, signalForDeadline(deadline, now));
     if (!listRes.ok) {
       return { ready: false, reason: `run artifacts list HTTP ${listRes.status}` };
     }
@@ -159,7 +170,7 @@ export async function waitForArtifact({
   const deadline = startedAt + timeoutMs;
   let hits = 0;
   let attempt = 0;
-  let lastReason = 'not checked';
+  let lastReason;
 
   while (true) {
     attempt += 1;
@@ -171,6 +182,8 @@ export async function waitForArtifact({
         artifactId,
         token,
         fetchImpl,
+        deadline,
+        now,
       });
       if (result.ready) {
         hits += 1;
