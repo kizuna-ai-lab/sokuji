@@ -297,9 +297,11 @@ export const HistoryList: React.FC<HistoryListProps> = ({ hidden = false }) => {
     );
   }
 
-  // The tip: on "All records" while not searching, until its × or an import. Its button imports for a user who can, and
-  // for one who cannot says what import needs in the settings, never a file chooser that would fail.
-  const tipFacts = promptFacts && !promptFacts.flags.historyTipDismissed && status && !searching && tab === 'records' ? promptFacts : null;
+  // The tip: on "All records" while not searching, until its × or an import; not in the list kept hidden under a record,
+  // where it would be counted as shown unseen. Its button imports for a user who can, and for one who cannot says what
+  // import needs in the settings, never a file chooser that would fail.
+  const tipFacts = promptFacts && !promptFacts.flags.historyTipDismissed && !hidden && status && !searching && tab === 'records'
+    ? promptFacts : null;
   const tip = tipFacts && (
     <PromptNotice
       prompt="history_tip"

@@ -35,7 +35,16 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onClose, recordId = nu
   const error = useStore(store, (s) => s.error);
 
   useEffect(() => { void store.getState().load(); }, [store]);
-  useEffect(() => { if (recordId) void store.getState().openRecord(recordId); }, [store, recordId]);
+  // A record asked for at once: until it is open (or could not be), the list counts as hidden under it, so nothing on
+  // the list is taken as seen in the moment before (the History tip).
+  const [opening, setOpening] = useState(recordId !== null);
+  useEffect(() => {
+    if (!recordId) { setOpening(false); return undefined; }
+    let current = true;
+    setOpening(true);
+    void store.getState().openRecord(recordId).finally(() => { if (current) setOpening(false); });
+    return () => { current = false; };
+  }, [store, recordId]);
   // The page's store follows the app's notes runner while the page is open, and no longer (StrictMode's second run
   // of the effect follows again).
   useEffect(() => {
@@ -61,7 +70,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onClose, recordId = nu
         {error && <p className="history-page__error" role="alert">{error}</p>}
         <FileJobLine />
         {/* The list stays mounted under an open record: going back finds its search, selection and scroll. */}
-        <div className="history-page__list" hidden={!!open}><HistoryList hidden={!!open} /></div>
+        <div className="history-page__list" hidden={!!open}><HistoryList hidden={!!open || opening} /></div>
         {open && <RecordPage />}
       </section>
     </HistoryPageContext.Provider>

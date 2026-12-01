@@ -581,6 +581,41 @@ describe("the History list's tip", () => {
     await renderList();
     expect(screen.queryByText(TIP)).toBeNull();
   });
+
+  // Review (Task 6, I1): the saved row and the live notes open History at a record; the list kept hidden under it does
+  // not show the tip, nor count it as shown, not even for the moment before the record opens.
+  it('is neither shown nor counted in the list hidden under a record opened at once; going back to the list shows it', async () => {
+    const tipShown = () => vi.mocked(appTrack).mock.calls.filter(([e, p]) => e === 'prompt_shown' && (p as { prompt: string }).prompt === 'history_tip');
+    // The record is read only once let through: the list has loaded by then.
+    let release!: () => void;
+    const gate = new Promise<void>((done) => { release = done; });
+    const read = port.getRecord;
+    port.getRecord = async (arg) => { await gate; return read(arg); };
+    useFeaturePrompts.setState({ facts: testFacts() });
+    render(<HistoryPage onClose={onClose} recordId={A} />);
+    await settle();
+    expect(calls('usage')).toHaveLength(1);
+    expect(screen.queryByText(TIP)).toBeNull();
+    expect(tipShown()).toHaveLength(0);
+    release();
+    await settle();
+    expect(screen.getByRole('button', { name: 'Back to the list' })).toBeInTheDocument();
+    expect(screen.queryByText(TIP)).toBeNull();
+    expect(tipShown()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
+    expect(screen.getByText(TIP)).toBeVisible();
+    expect(tipShown()).toHaveLength(1);
+  });
+
+  it('is shown at once when History opens at a record that cannot be read', async () => {
+    port.getRecord = async () => { throw new Error('gone'); };
+    useFeaturePrompts.setState({ facts: testFacts() });
+    render(<HistoryPage onClose={onClose} recordId={A} />);
+    await settle();
+    expect(screen.queryByRole('button', { name: 'Back to the list' })).toBeNull();
+    expect(screen.getByText(TIP)).toBeVisible();
+    expect(appTrack).toHaveBeenCalledWith('prompt_shown', { prompt: 'history_tip' });
+  });
 });
 
 describe('HistoryList styles: Select', () => {
