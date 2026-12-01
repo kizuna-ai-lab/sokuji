@@ -466,6 +466,8 @@ export function ttsGgufRow(
   quants: Readonly<Record<string, readonly [string, number, ReadonlyArray<readonly [string, number]>?]>>,
   opts: {
     defaultQuant: string; order: number; loadLanguage?: string; clones?: boolean; streaming?: boolean; sampleRate?: number;
+    /** false: loads offline on a CPU deployment (task #213). */
+    cpuStreams?: boolean;
     namedVoices?: boolean; transcriptRequired?: boolean; recommended?: boolean; extraFiles?: ReadonlyArray<readonly [string, number]>;
     license?: License | null;
     /** The hub repo; audio.cpp's own mirror unless a family publishes elsewhere. */
@@ -478,7 +480,7 @@ export function ttsGgufRow(
   },
 ): TtsModel {
   const {
-    defaultQuant, order, loadLanguage = '', clones = false, streaming = true, sampleRate = 24000, namedVoices = false,
+    defaultQuant, order, loadLanguage = '', clones = false, streaming = true, cpuStreams = true, sampleRate = 24000, namedVoices = false,
     transcriptRequired = false, recommended = false, extraFiles = [], license = null, repo = AUDIOCPP_GGUF_REPO,
     revision = null, graphFamily = family, pickDefaultQuant = false,
   } = opts;
@@ -497,7 +499,7 @@ export function ttsGgufRow(
   const sum = (files: ReadonlyArray<readonly [string, number]>) => files.reduce((total, [, size]) => total + size, 0);
   const totalBytes = defaultBytes + sum(defaultExtras) + sum(extraFiles);
   return ttsModelCard(mid, name, langs, deps, {
-    family, loadLanguage, clones, streaming: streaming && STREAMING_FAMILIES.has(family), sampleRate, namedVoices, transcriptRequired, recommended,
+    family, loadLanguage, clones, streaming: streaming && STREAMING_FAMILIES.has(family), cpuStreams, sampleRate, namedVoices, transcriptRequired, recommended,
     sortOrder: order, sizeBytes: totalBytes, extraFiles, license, graphFamily, pickDefaultQuant,
   });
 }
@@ -532,6 +534,16 @@ export const OFFLINE_RECORDING = '.offline';
 export function runsOffline(model: ModelBase): boolean {
   const m = model as Partial<TtsModel>;
   return STREAMING_FAMILIES.has(m.family ?? '') && m.streaming === false;
+}
+
+/**
+ * Whether a card loads offline on `tier`: everywhere when the owner switched it off streaming (runsOffline), and on a CPU
+ * when its streamed synthesis there starts later than its whole sentence (cpuStreams false, task #213). A CPU has no op
+ * recording to pick, so recordingFamily stays on runsOffline alone.
+ */
+export function runsOfflineOn(model: ModelBase, tier: string | undefined): boolean {
+  const m = model as Partial<TtsModel>;
+  return runsOffline(model) || (tier === 'cpu' && STREAMING_FAMILIES.has(m.family ?? '') && m.cpuStreams === false);
 }
 
 /**
@@ -595,7 +607,8 @@ export const TTS_MODELS: readonly TtsModel[] = [
       q8_0: ['qwen3-tts-12hz-0.6b-base-q8_0.gguf', 1_991_211_136],
       bf16: ['qwen3-tts-12hz-0.6b-base-bf16.gguf', 2_516_154_496],
     },
-    { defaultQuant: 'q8_0', order: 2, clones: true, streaming: true, sampleRate: 24000, transcriptRequired: true },
+    // CPU: streamed synthesis takes 1.46x the offline one and starts later (task #213, stutter.json).
+    { defaultQuant: 'q8_0', order: 2, clones: true, streaming: true, cpuStreams: false, sampleRate: 24000, transcriptRequired: true },
   ),
   // Same family, larger checkpoint. audio.cpp's Q8_0 file for this size is
   // named "...q8_0_v2.gguf" (a real, distinct LFS object from a v1 the repo
@@ -610,7 +623,8 @@ export const TTS_MODELS: readonly TtsModel[] = [
       q8_0: ['qwen3-tts-12hz-1.7b-base-q8_0_v2.gguf', 2_695_175_104],
       bf16: ['qwen3-tts-12hz-1.7b-base-bf16.gguf', 4_203_158_464],
     },
-    { defaultQuant: 'q8_0', order: 3, clones: true, streaming: true, sampleRate: 24000, transcriptRequired: true },
+    // CPU: streamed synthesis takes 1.36x the offline one and starts later (task #213, stutter.json).
+    { defaultQuant: 'q8_0', order: 3, clones: true, streaming: true, cpuStreams: false, sampleRate: 24000, transcriptRequired: true },
   ),
   // Streaming, 600+-language zero-shot cloning; ref_text is mandatory
   // (sk_tts_set_voice), same as qwen3_tts above (R15(s4) made qwen3_tts join
@@ -718,7 +732,8 @@ export const TTS_MODELS: readonly TtsModel[] = [
     'voxcpm1',
     'VoxCPM1-GGUF',
     { q8_0: ['voxcpm-0.5b-q8_0-audiovae-f16.gguf', 847_888_032] },
-    { defaultQuant: 'q8_0', order: 10, clones: true, streaming: true, sampleRate: 16000 },
+    // CPU: streamed synthesis takes 2.76x the offline one (task #213, stutter.json).
+    { defaultQuant: 'q8_0', order: 10, clones: true, streaming: true, cpuStreams: false, sampleRate: 16000 },
   ),
   // VoxCPM2: the same lineage at 48 kHz across 30 languages
   // (model_specs/voxcpm2.json lists 31 entries; the non-code "zh dialects" one
@@ -734,7 +749,8 @@ export const TTS_MODELS: readonly TtsModel[] = [
     'voxcpm2',
     'VoxCPM2-GGUF',
     { q8_0: ['voxcpm2-q8_0.gguf', 2_955_000_480], bf16: ['voxcpm2-bf16.gguf', 4_772_288_288] },
-    { defaultQuant: 'q8_0', order: 11, clones: true, streaming: true, sampleRate: 48000 },
+    // CPU: no stall-free start before the offline one (16.4 s vs 16.2 s; task #213).
+    { defaultQuant: 'q8_0', order: 11, clones: true, streaming: true, cpuStreams: false, sampleRate: 48000 },
   ),
   // Irodori-TTS v4 Small: Japanese only (audio.cpp throws "Irodori-TTS language
   // must be ja" for anything else), offline, 48 kHz. Its reference clip is
@@ -749,7 +765,8 @@ export const TTS_MODELS: readonly TtsModel[] = [
       q8_0: ['irodori-tts-v4-small-q8_0.gguf', 1_368_991_360],
       f16: ['irodori-tts-v4-small-f16.gguf', 1_762_148_352],
     },
-    { defaultQuant: 'q8_0', order: 12, clones: true, streaming: true, sampleRate: 48000 },
+    // CPU: streamed synthesis takes 1.63x the offline one (task #213, stutter.json).
+    { defaultQuant: 'q8_0', order: 12, clones: true, streaming: true, cpuStreams: false, sampleRate: 48000 },
   ),
   // IndexTTS 2.5: offline, 22.05 kHz, and the only card here whose reference
   // clip is MANDATORY -- audio.cpp exposes no built-in voices for it and its
@@ -793,7 +810,8 @@ export const TTS_MODELS: readonly TtsModel[] = [
 export function generatedCard(row: GeneratedTtsRow, ov: TtsCardOverride | undefined = cardOverride(row.id)): TtsModel {
   if (!ov) throw new Error(`generated speech card ${row.id} has no entry in TTS_FAMILY_OVERRIDES`);
   return ttsGgufRow(row.id, ov.name, row.languages, ov.family, row.dir, row.quants, {
-    defaultQuant: row.defaultQuant, order: row.order, loadLanguage: ov.loadLanguage, clones: ov.clones, streaming: ov.streaming !== false, sampleRate: ov.sampleRate,
+    defaultQuant: row.defaultQuant, order: row.order, loadLanguage: ov.loadLanguage, clones: ov.clones, streaming: ov.streaming !== false,
+    cpuStreams: ov.cpuStreams !== false, sampleRate: ov.sampleRate,
     namedVoices: (ov.presets?.length ?? 0) > 0, transcriptRequired: ov.transcriptRequired ?? false,
     license: ov.license ?? null, repo: row.repo, revision: row.revision ?? undefined, graphFamily: row.graphFamily,
     pickDefaultQuant: true, extraFiles: row.extraFiles ?? [],

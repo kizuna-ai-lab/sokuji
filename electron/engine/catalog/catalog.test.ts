@@ -99,6 +99,12 @@ const STREAMS_SINCE_PORT: Readonly<Record<string, boolean>> = {
   'index-tts2.5': false, 'supertonic-3': false,
 };
 
+// Task #213 (after the port): these golden cards load offline on a CPU deployment, since their streamed synthesis there
+// starts later than their whole sentence; every other speech card streams on a CPU as on a GPU.
+const CPU_OFFLINE_SINCE_PORT: ReadonlySet<string> = new Set([
+  'qwen3-tts-0.6b', 'qwen3-tts-1.7b', 'voxcpm1-0.5b', 'voxcpm2', 'irodori-tts-v4-small',
+]);
+
 describe('the catalog equals the Python catalog', () => {
   const byKind = { asr: asrModels(), translate: translateModels(), tts: ttsModels() } as const;
   it.each(golden.cases.map((c) => [`${c.kind}:${c.id}`, c] as const))('%s', (_label, c) => {
@@ -112,7 +118,7 @@ describe('the catalog equals the Python catalog', () => {
     const want = c.kind === 'tts' && c.id in STREAMS_SINCE_PORT ? { ...golden, streaming: STREAMS_SINCE_PORT[c.id] } : golden;
     expect(snake(card)).toEqual({
       license: null,
-      ...(c.kind === 'tts' ? { pick_default_quant: false } : {}),
+      ...(c.kind === 'tts' ? { pick_default_quant: false, cpu_streams: !CPU_OFFLINE_SINCE_PORT.has(c.id) } : {}),
       ...want,
       // Owner decision 2026-11-30: Pocket TTS credits Kyutai in the name and asks for consent (the golden predates both).
       ...((POCKET_IDS as readonly string[]).includes(c.id) ? { name: `${want.name} · Kyutai`, license: snake(KYUTAI_LICENSE) } : {}),

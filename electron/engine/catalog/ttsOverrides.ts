@@ -47,6 +47,9 @@ export interface TtsCardOverride {
    * SK_TEST_OFFLINE_RECORDED_TTS), record it with `record_ops … <family> … 0 1`, and check its verdict; the catalog test
    * fails while the recording is missing. */
   readonly streaming?: false;
+  /** Loads offline on a CPU deployment, streams on a GPU (task #213): its streamed synthesis on a CPU starts later than
+   *  its whole sentence (native/tests/bench/stutter.json's CPU row fails). */
+  readonly cpuStreams?: false;
 }
 
 export interface TtsFamilyOverride {
@@ -168,6 +171,7 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'ming3-tts-0.5b', name: 'Ming 3.0 TTS 0.5B', family: 'ming3_tts', packages: /^ming_3_0_tts_0_5b_/,
       clones: true, sampleRate: 44100, presets: ['US_Emma', 'US_James', 'UK_George', 'UK_Charlotte'],
+      cpuStreams: false,   // CPU: streamed synthesis takes 2.14x the offline one (task #213, stutter.json)
     }],
   },
   // facts §2: two checkpoints. VoiceClone needs a clip and its transcript; CustomVoice refuses clips, speaker "1". Apache-2.0.
@@ -298,6 +302,7 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       {
         id: 'dots-tts-mf', name: 'dots.tts MeanFlow', family: 'dots_tts_mf', packages: /^dots_tts_mf_/, languages: DOTS_LANGS,
         clones: true, voiceRequired: true, sampleRate: 48000,
+        cpuStreams: false,   // CPU: stall-free start 52.5 s vs 26.6 s offline (task #213)
       },
     ],
   },
