@@ -1665,6 +1665,9 @@ static void espeak_path_too_long_windows() {
 struct Asked {
     std::atomic<int> opens{0}, short_name{0}, distrust{0}, make_private{0}, pin{0};
     int total() const { return opens + short_name + distrust + make_private + pin; }
+    // Every hook but distrust, which a load that reuses a remembered copy still asks: it checks the copy again, as the copy
+    // path checks one it finds in place (espeak_memo_copy_checked).
+    int lookup() const { return opens + short_name + make_private + pin; }
 };
 static EspeakPlatform counting(EspeakPlatform p, const std::shared_ptr<Asked> &n) {
     p.opens = [n, f = p.opens](const fs::path &d) { ++n->opens; return f(d); };
@@ -1697,23 +1700,24 @@ static void espeak_memo() {
     const fs::path data = make_espeak_data(dir);
 
     // An option family first: it finds the copy, asking the hooks, and notes the way. Every later load, of any eSpeak
-    // family, gets that folder without asking the platform anything, and notes nothing.
+    // family, gets that folder without looking it up again (only the copy's own check: distrust), and notes nothing.
     const auto n = std::make_shared<Asked>();
     const MemoWay first = memo_copy_way("espeak_memo_root", data, n);
     SessionPlan s = plan_espeak(kEspeakRows[0], dir, &first.platform);
     EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == first.copy.u8string() && !s.note.empty() && n->pin == 1,
            "the first load finds the private copy, holding the user's folder, and notes the way");
-    const int asked = n->total();
+    const int asked = n->lookup(), distrusted = n->distrust;
     for (const EspeakRow &row : kEspeakRows) {
         s = plan_espeak(row, dir, &first.platform);
         EXPECT(s.error.empty() && sopt(s, row.key) == first.copy.u8string() && s.note.empty(), "every later load gets that folder and notes nothing");
     }
-    EXPECT(n->total() == asked, "a later load for the same library folder asks the platform nothing");
+    EXPECT(n->lookup() == asked && n->distrust == distrusted + 2 * 5,
+           "a later load for the same library folder looks nothing up: it only checks the copy's two folders again");
     // Kokoro after them: the same folder, through AUDIOCPP_ESPEAK_DATA, remembered, so its warning is not logged again.
     EspeakReach k = ensure_espeak_data(dir, first.platform);
     EXPECT(k.error.empty() && k.remembered && k.folder == first.copy && espeak_var() == first.copy.u8string() &&
-               espeak_note("kokoro_tts", k).empty() && n->total() == asked,
-           "Kokoro after them gets the same folder, asks nothing and notes nothing");
+               espeak_note("kokoro_tts", k).empty() && n->lookup() == asked,
+           "Kokoro after them gets the same folder, looks nothing up and notes nothing");
     set_env(kEspeakVar, nullptr);
 
     // Kokoro first: it finds the copy and notes the way; the option families then get its folder, asking and noting nothing.
@@ -1723,18 +1727,18 @@ static void espeak_memo() {
     EXPECT(k.error.empty() && !k.remembered && k.folder == kokoro_first.copy && espeak_var() == kokoro_first.copy.u8string() &&
                !espeak_note("kokoro_tts", k).empty(),
            "Kokoro first finds the copy and notes the way");
-    const int kokoro_asked = m->total();
+    const int kokoro_asked = m->lookup();
     for (const EspeakRow &row : kEspeakRows) {
         s = plan_espeak(row, dir, &kokoro_first.platform);
         EXPECT(s.error.empty() && sopt(s, row.key) == kokoro_first.copy.u8string() && s.note.empty(), "an option family after Kokoro gets its folder");
     }
-    EXPECT(m->total() == kokoro_asked, "and asks the platform nothing");
+    EXPECT(m->lookup() == kokoro_asked, "and looks nothing up");
     set_env(kEspeakVar, nullptr);
     // Another library folder is a lookup of its own.
     const fs::path other = scratch("espeak_memo_other");
     const fs::path other_data = make_espeak_data(other);
     s = plan_espeak(kEspeakRows[0], other, &kokoro_first.platform);
-    EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == other_data.u8string() && m->total() > kokoro_asked,
+    EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == other_data.u8string() && m->lookup() > kokoro_asked,
            "another library folder is looked up on its own");
 
     // A refusal is not remembered: the next load asks again, and once eSpeak-ng can open the folder it loads, and that
@@ -1805,6 +1809,98 @@ static void espeak_memo() {
     expect_option_reaches(entry, sopt(s, kEspeakRows[0].key), lib_data, "the kept folder reaches the library's eSpeak data");
 }
 
+
+// A remembered private copy (native 1.5.1) is checked again by every load that would reuse it, as the copy path checks one
+// it finds in place (there, this user's, the library's bytes): another of the user's processes, a cleaner or a failing
+// disk can change it while this process runs. One that is not whole takes the copy path again, which repairs it.
+static void espeak_memo_copy_checked() {
+    if (!ascii_scratch("a remembered copy checked again")) return;
+    set_env(kEspeakVar, nullptr);
+    const fs::path dir = scratch_u8("espeak_memo_check_J\xC3\xBCrgen");
+    const fs::path data = make_espeak_data(dir);
+    const auto n = std::make_shared<Asked>();
+    const MemoWay way = memo_copy_way("espeak_memo_check_root", data, n);
+    const auto reaches_whole_copy = [&](const SessionPlan &plan, const EspeakRow &row) {
+        return plan.error.empty() && sopt(plan, row.key) == way.copy.u8string() && same_tree(data, way.copy);
+    };
+    SessionPlan s = plan_espeak(kEspeakRows[0], dir, &way.platform);
+    EXPECT(reaches_whole_copy(s, kEspeakRows[0]) && n->pin == 1 && n->make_private == 1, "(the first load makes the copy)");
+    const int opens = n->opens, made = n->make_private, held = n->pin;
+
+    // Whole: reused as it is; nothing is copied, made or held again.
+    s = plan_espeak(kEspeakRows[1], dir, &way.platform);
+    EXPECT(reaches_whole_copy(s, kEspeakRows[1]) && n->opens == opens && n->make_private == made && n->pin == held,
+           "a whole copy is reused as it is");
+
+    // A file's bytes changed: the load repairs the copy before it hands it on.
+    write(way.copy / "phontab", "phontab, changed");
+    s = plan_espeak(kEspeakRows[2], dir, &way.platform);
+    EXPECT(reaches_whole_copy(s, kEspeakRows[2]) && slurp(way.copy / "phontab") == "phontab v1",
+           "a remembered copy whose bytes changed is repaired before it is used again");
+    // A file gone.
+    std::error_code ec;
+    fs::remove(way.copy / "lang" / "gmw" / "en-US", ec);
+    s = plan_espeak(kEspeakRows[3], dir, &way.platform);
+    EXPECT(reaches_whole_copy(s, kEspeakRows[3]), "a remembered copy missing a file is repaired");
+    // A file added (eSpeak-ng reads every voice and language file it finds).
+    write(way.copy / "voices" / "!v" / "planted", "voice");
+    s = plan_espeak(kEspeakRows[4], dir, &way.platform);
+    EXPECT(reaches_whole_copy(s, kEspeakRows[4]) && !fs::exists(way.copy / "voices" / "!v" / "planted"),
+           "a remembered copy with a file added is repaired");
+    // The whole copy gone: Kokoro's load makes it again and hands audio.cpp that folder.
+    fs::remove_all(way.copy.parent_path(), ec);
+    const EspeakReach k = ensure_espeak_data(dir, way.platform);
+    EXPECT(k.error.empty() && k.folder == way.copy && espeak_var() == way.copy.u8string() && same_tree(data, way.copy),
+           "a remembered copy that was removed is made again");
+    set_env(kEspeakVar, nullptr);
+    EXPECT(n->pin >= held && n->make_private == made, "the user's folder was never made again: only what is below it");
+}
+
+// The one-time warning (espeak_note) is tracked apart from the lookup (native 1.5.1). A Kokoro load that found the folder
+// but was refused after (setting AUDIOCPP_ESPEAK_DATA failed) gave no warning; the folder stays found, and the next load
+// that uses it gives the warning, once.
+static void espeak_memo_warning() {
+    if (!ascii_scratch("the eSpeak-ng warning once per process")) return;
+    set_env(kEspeakVar, nullptr);
+    const fs::path dir = scratch_u8("espeak_memo_warn_J\xC3\xBCrgen");
+    const fs::path data = make_espeak_data(dir);
+    const auto n = std::make_shared<Asked>();
+    MemoWay way = memo_copy_way("espeak_memo_warn_root", data, n);
+    const auto refuse_first = std::make_shared<std::atomic<int>>(0);
+    way.platform.set_variable = [refuse_first, set = way.platform.set_variable](const std::string &v) {
+        return refuse_first->fetch_add(1) > 0 && set(v);
+    };
+    EspeakReach k = ensure_espeak_data(dir, way.platform);
+    EXPECT(k.error.find("setting AUDIOCPP_ESPEAK_DATA failed") != std::string::npos && espeak_note("kokoro_tts", k).empty(),
+           "(the variable cannot be set: the load is refused, with no warning)");
+    k = ensure_espeak_data(dir, way.platform);
+    EXPECT(k.error.empty() && k.remembered && k.folder == way.copy && !espeak_note("kokoro_tts", k).empty(),
+           "the next load reuses the folder found before and gives the warning the refused load never gave");
+    set_env(kEspeakVar, nullptr);
+    k = ensure_espeak_data(dir, way.platform);
+    EXPECT(k.error.empty() && espeak_note("kokoro_tts", k).empty(), "a later Kokoro load gives it no more");
+    set_env(kEspeakVar, nullptr);
+    for (const EspeakRow &row : kEspeakRows) {
+        const SessionPlan s = plan_espeak(row, dir, &way.platform);
+        EXPECT(s.error.empty() && sopt(s, row.key) == way.copy.u8string() && s.note.empty(), "nor does an option family after it");
+    }
+
+    // The same for an option family first: one refused after the lookup (its folder's spelling does not read back) notes
+    // nothing, and the warning comes with the first load that uses the folder. Modelled by a reader that refuses once.
+    const fs::path dir2 = scratch_u8("espeak_memo_warn2_J\xC3\xBCrgen");
+    const fs::path data2 = make_espeak_data(dir2);
+    const auto m = std::make_shared<Asked>();
+    MemoWay way2 = memo_copy_way("espeak_memo_warn2_root", data2, m);
+    const auto refuse = std::make_shared<std::atomic<bool>>(true);
+    way2.platform.set_variable = [refuse, set = way2.platform.set_variable](const std::string &v) { return !refuse->exchange(false) && set(v); };
+    k = ensure_espeak_data(dir2, way2.platform);
+    EXPECT(!k.error.empty(), "(Kokoro first, refused after its lookup)");
+    const SessionPlan first = plan_espeak(kEspeakRows[0], dir2, &way2.platform);
+    EXPECT(first.error.empty() && !first.note.empty(), "an option family after a refused Kokoro load gives the warning");
+    const SessionPlan second = plan_espeak(kEspeakRows[1], dir2, &way2.platform);
+    EXPECT(second.error.empty() && second.note.empty(), "once");
+    set_env(kEspeakVar, nullptr);
+}
 
 // ---- batch 3 (work/native-ggml1/batch3-facts-a.md, batch3-facts-b.md) ----
 static RequestInputs sano(const char *language, const char *load) {
@@ -2283,6 +2379,8 @@ int main() {
     espeak_path_buffer();
     espeak_path_too_long_windows();
     espeak_memo();
+    espeak_memo_copy_checked();
+    espeak_memo_warning();
     espeak_beside_library();
     espeak_short_name();
     espeak_copy();

@@ -748,6 +748,36 @@ void remove_folder(const fs::path &dir) {
     }
 }
 
+bool present(const fs::path &f) {
+    std::error_code ec;
+    return fs::exists(fs::symlink_status(f, ec));   // a link counts as there, whatever it points at
+}
+
+// A copy in place, <dir>/espeak-ng-data (`target`) of the library's `data`: Missing, Whole (trusted folders, the library's
+// bytes), Damaged (trusted, other bytes: to be replaced), Unreadable (trusted, but a file stays unreadable: never deleted,
+// as another process may be using it) or Unsafe (a folder below that is not this user's: never deleted through; `at` and
+// `why` say which and why). The check the copy path makes of a copy it finds, and every load of one it remembers
+// (reach_espeak_data).
+enum class CopyState { Missing, Whole, Damaged, Unreadable, Unsafe };
+struct CopyCheck {
+    CopyState   state = CopyState::Missing;
+    fs::path    at;
+    std::string why;
+};
+CopyCheck check_copy(const fs::path &data, const fs::path &dir, const fs::path &target, const EspeakPlatform &p) {
+    if (!present(dir)) return {CopyState::Missing, {}, {}};
+    for (const fs::path &f : {dir, target}) {
+        if (!present(f)) return {CopyState::Damaged, {}, {}};
+        if (std::string why = p.distrust ? p.distrust(f, p.user, false) : ""; !why.empty()) return {CopyState::Unsafe, f, why};
+    }
+    switch (compare_patiently(data, target)) {
+    case Match::Same: return {CopyState::Whole, {}, {}};
+    case Match::Differ: return {CopyState::Damaged, {}, {}};
+    case Match::Unreadable: break;
+    }
+    return {CopyState::Unreadable, {}, {}};
+}
+
 // The Copy way (sk_tts_request.h): <copy_root>/Sokuji-<user>/espeak-<stamp>/espeak-ng-data, in folders only this user
 // controls. Each load that needs a copy makes its own in a temporary sibling inside the user's folder and checks it, then
 // renames it into place; a load that loses the race finds the winner's copy whole and uses it.
@@ -773,10 +803,6 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
     const auto unsafe = [&](const fs::path &folder, const std::string &why) {
         return refuse(", and " + folder.u8string() + " is not safe to copy it to: " + why);
     };
-    const auto present = [](const fs::path &f) {
-        std::error_code ec;
-        return fs::exists(fs::symlink_status(f, ec));   // a link counts as there, whatever it points at
-    };
 
     // The user's folder: the first of Sokuji-<user>, Sokuji-<user>-2 ... -9 that is this user's alone, made so when missing.
     // One that is not is left alone: another account may have made it to plant data there. The one used is held from its
@@ -800,38 +826,17 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
     const auto unreadable = [&] {
         return refuse(", and " + target.u8string() + " cannot be read to compare it with " + data.u8string());
     };
-    // The copy in place: Missing, Whole (trusted folders, the library's bytes), Damaged (trusted, other bytes: replaced),
-    // Unreadable (trusted, but a file stays unreadable: refused, never deleted, as another process may be using it) or
-    // Unsafe (a folder below that is not this user's: refused, never deleted through).
-    enum class State { Missing, Whole, Damaged, Unreadable, Unsafe };
-    fs::path unsafe_at;
-    std::string unsafe_why;
-    const auto state = [&] {
-        if (!present(dir)) return State::Missing;
-        for (const fs::path &f : {dir, target}) {
-            if (!present(f)) return State::Damaged;
-            if (std::string why = p.distrust(f, p.user, false); !why.empty()) {
-                unsafe_at = f;
-                unsafe_why = why;
-                return State::Unsafe;
-            }
-        }
-        switch (compare_patiently(data, target)) {
-        case Match::Same: return State::Whole;
-        case Match::Differ: return State::Damaged;
-        case Match::Unreadable: break;
-        }
-        return State::Unreadable;
-    };
+    // The copy in place (check_copy): a whole one is used, a missing or damaged one (re)made, any other refused.
     EspeakReach r;
     r.folder = target;
     r.way = EspeakWay::Copy;
-    switch (state()) {
-    case State::Whole: return r;
-    case State::Unsafe: return unsafe(unsafe_at, unsafe_why);
-    case State::Unreadable: return unreadable();
-    case State::Missing:
-    case State::Damaged: break;
+    CopyCheck in_place = check_copy(data, dir, target, p);
+    switch (in_place.state) {
+    case CopyState::Whole: return r;
+    case CopyState::Unsafe: return unsafe(in_place.at, in_place.why);
+    case CopyState::Unreadable: return unreadable();
+    case CopyState::Missing:
+    case CopyState::Damaged: break;
     }
 
     std::error_code ec;
@@ -850,16 +855,17 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
                 if (std::string why = p.distrust(f, p.user, false); !why.empty()) return unsafe(f, why);
             return r;
         }
-        switch (state()) {   // another load's copy may be in place
-        case State::Whole: remove_folder(tmp); return r;
-        case State::Unsafe: remove_folder(tmp); return unsafe(unsafe_at, unsafe_why);
-        case State::Unreadable: remove_folder(tmp); return unreadable();
-        case State::Damaged: {
+        in_place = check_copy(data, dir, target, p);   // another load's copy may be in place
+        switch (in_place.state) {
+        case CopyState::Whole: remove_folder(tmp); return r;
+        case CopyState::Unsafe: remove_folder(tmp); return unsafe(in_place.at, in_place.why);
+        case CopyState::Unreadable: remove_folder(tmp); return unreadable();
+        case CopyState::Damaged: {
             std::error_code ignored;
             fs::remove_all(dir, ignored);   // replaced on the next attempt
             break;
         }
-        case State::Missing: break;
+        case CopyState::Missing: break;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
@@ -946,7 +952,7 @@ const char *describe(EspeakWay way) {
 }
 
 std::string espeak_note(std::string_view family, const EspeakReach &r) {
-    if (!r.error.empty() || r.remembered || (r.way != EspeakWay::ShortName && r.way != EspeakWay::Copy)) return "";
+    if (!r.error.empty() || r.noted || (r.way != EspeakWay::ShortName && r.way != EspeakWay::Copy)) return "";
     return std::string(family) + " reads its eSpeak-ng data as " + r.folder.u8string() + " (" + describe(r.way) +
            "): eSpeak-ng opens folders in this system's code page";
 }
@@ -976,6 +982,15 @@ EspeakReach find_espeak_data(std::string_view family, const fs::path &lib_dir, c
     r.error = unreachable(family, lib_dir, data, p.path_home);
     return r;
 }
+
+// For a load that is about to use `r`, the folder reach_espeak_data gave it for lib_dir: whether an earlier load of this
+// process already gave its warning (EspeakMemo::noted), marking it given now if not. Asked only once a load is sure to
+// use the folder, so one refused after its lookup leaves the warning to the next load. No memo: never given before.
+bool noted_before(const EspeakReach &r, std::string_view family, const fs::path &lib_dir, const EspeakPlatform &p) {
+    if (!p.memo || espeak_note(family, r).empty()) return false;
+    std::lock_guard<std::mutex> lock(p.memo->mutex);
+    return !p.memo->noted.insert(lib_dir).second;
+}
 }  // namespace
 
 EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir, const EspeakPlatform &p) {
@@ -983,9 +998,17 @@ EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::pa
     // Held through the lookup: a load racing this one waits for its folder instead of copying and checking the data again.
     std::lock_guard<std::mutex> lock(p.memo->mutex);
     if (const auto it = p.memo->found.find(lib_dir); it != p.memo->found.end()) {
-        EspeakReach r = it->second;
-        r.remembered = true;
-        return r;
+        // A remembered copy is used only if it still passes the check the copy path makes of a copy it finds (check_copy):
+        // another of the user's processes, a cleaner or a failing disk may have changed it since. One that does not is
+        // looked up again below, by the copy path, which repairs it (or refuses).
+        const EspeakReach &kept = it->second;
+        if (kept.way != EspeakWay::Copy ||
+            check_copy(lib_dir / "espeak-ng-data", kept.folder.parent_path(), kept.folder, p).state == CopyState::Whole) {
+            EspeakReach r = kept;
+            r.remembered = true;
+            return r;
+        }
+        p.memo->found.erase(it);
     }
     EspeakReach r = find_espeak_data(family, lib_dir, p);
     if (r.error.empty()) p.memo->found.emplace(lib_dir, r);   // never a refusal: the next load looks again
@@ -1010,6 +1033,7 @@ EspeakReach ensure_espeak_data(const std::filesystem::path &lib_dir, const Espea
         no.error = "kokoro_tts cannot hand audio.cpp its eSpeak-ng data " + value + ": setting AUDIOCPP_ESPEAK_DATA failed";
         return no;
     }
+    r.noted = noted_before(r, "kokoro_tts", lib_dir, platform);   // the load uses the folder now: its warning is due
     return r;
 }
 
@@ -1031,7 +1055,7 @@ SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const Esp
             machine = this_process();
             espeak = &machine;
         }
-        const EspeakReach r = reach_espeak_data(f.name, in.lib_dir, *espeak);
+        EspeakReach r = reach_espeak_data(f.name, in.lib_dir, *espeak);
         if (!r.error.empty()) {
             s.error = r.error;
             return s;
@@ -1045,6 +1069,7 @@ SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const Esp
             return s;
         }
         s.options[std::string(f.engine_family) + ".espeak_data_path"] = value;
+        r.noted = noted_before(r, f.name, in.lib_dir, *espeak);   // the load uses the folder now: its warning is due
         s.note = espeak_note(f.name, r);
     }
     if (is(f, "sopro_tts")) s.options["sopro_tts.voice_cache_slots"] = "1";
