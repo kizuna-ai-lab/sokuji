@@ -2480,7 +2480,7 @@
     "card": {
       "title": "Probeer deze functies",
       "subtitle": "Altijd opnieuw te openen via Instellingen → Algemeen · Sokuji {{version}}",
-      "liveNotes": "Live notities. Tijdens je vergadering noteert de rechterkant de belangrijkste punten, besluiten en taken; daarna worden ze in de Geschiedenis bewaard.",
+      "liveNotes": "Live notities. Tijdens je vergadering noteert de rechterkant de belangrijkste punten, besluiten en taken.",
       "setUpLiveNotes": "Live notities instellen",
       "import": "Een opname importeren. Zet een opname of video die je al hebt om in tekst en schrijf daarna notities.",
       "seeAll": "Alle updates bekijken",

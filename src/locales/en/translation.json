@@ -2480,7 +2480,7 @@
     "card": {
       "title": "Try these features",
       "subtitle": "Reopen any time in Settings → General · Sokuji {{version}}",
-      "liveNotes": "Live notes. While you meet, the right side notes the key points, decisions and to-dos; they're saved to History afterwards.",
+      "liveNotes": "Live notes. While you meet, the right side notes the key points, decisions and to-dos.",
       "setUpLiveNotes": "Set up live notes",
       "import": "Import a recording. Turn a recording or video you already have into text, then write notes.",
       "seeAll": "See all updates",

@@ -2480,7 +2480,7 @@
     "card": {
       "title": "Bu özellikleri deneyin",
       "subtitle": "İstediğiniz zaman Ayarlar → Genel bölümünden yeniden açabilirsiniz · Sokuji {{version}}",
-      "liveNotes": "Canlı notlar. Toplantı sırasında sağ taraf önemli noktaları, kararları ve yapılacakları not alır; ardından bunlar Geçmiş'e kaydedilir.",
+      "liveNotes": "Canlı notlar. Toplantı sırasında sağ taraf önemli noktaları, kararları ve yapılacakları not alır.",
       "setUpLiveNotes": "Canlı notları ayarla",
       "import": "Bir kaydı içe aktarın. Elinizdeki bir ses kaydını veya videoyu metne dönüştürün, ardından not yazın.",
       "seeAll": "Tüm güncellemeleri gör",

@@ -2480,7 +2480,7 @@
     "card": {
       "title": "Coba fitur-fitur ini",
       "subtitle": "Buka lagi kapan saja di Pengaturan → Umum · Sokuji {{version}}",
-      "liveNotes": "Catatan langsung. Selama rapat, sisi kanan mencatat poin penting, keputusan, dan tugas; setelahnya catatan disimpan ke Riwayat.",
+      "liveNotes": "Catatan langsung. Selama rapat, sisi kanan mencatat poin penting, keputusan, dan tugas.",
       "setUpLiveNotes": "Siapkan catatan langsung",
       "import": "Impor rekaman. Ubah rekaman atau video yang sudah Anda miliki menjadi teks, lalu tulis catatan.",
       "seeAll": "Lihat semua pembaruan",

@@ -2480,7 +2480,7 @@
     "card": {
       "title": "Experimente estas funcionalidades",
       "subtitle": "Pode reabrir a qualquer momento em Definições → Geral · Sokuji {{version}}",
-      "liveNotes": "Notas em direto. Durante a reunião, o lado direito regista os pontos principais, as decisões e as tarefas; depois, são guardadas no Histórico.",
+      "liveNotes": "Notas em direto. Durante a reunião, o lado direito regista os pontos principais, as decisões e as tarefas.",
       "setUpLiveNotes": "Configurar notas em direto",
       "import": "Importar uma gravação. Transforme em texto uma gravação ou um vídeo que já tenha e depois escreva notas.",
       "seeAll": "Ver todas as novidades",

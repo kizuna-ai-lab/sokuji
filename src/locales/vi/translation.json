@@ -2480,7 +2480,7 @@
     "card": {
       "title": "Thử các tính năng này",
       "subtitle": "Mở lại bất cứ lúc nào trong Cài đặt → Chung · Sokuji {{version}}",
-      "liveNotes": "Ghi chú trực tiếp. Trong lúc bạn họp, phía bên phải ghi lại các ý chính, quyết định và việc cần làm; sau đó chúng được lưu vào Lịch sử.",
+      "liveNotes": "Ghi chú trực tiếp. Trong lúc bạn họp, phía bên phải ghi lại các ý chính, quyết định và việc cần làm.",
       "setUpLiveNotes": "Thiết lập ghi chú trực tiếp",
       "import": "Nhập bản ghi âm. Chuyển bản ghi âm hoặc video bạn đã có thành văn bản, rồi viết ghi chú.",
       "seeAll": "Xem tất cả cập nhật",

@@ -2480,7 +2480,7 @@
     "card": {
       "title": "Subukan ang mga feature na ito",
       "subtitle": "Mabubuksan muli anumang oras sa Mga Setting → Pangkalahatan · Sokuji {{version}}",
-      "liveNotes": "Live na tala. Habang nagmi-meeting ka, itinatala ng kanang bahagi ang mahahalagang punto, mga desisyon at mga gagawin; ise-save ang mga ito sa Kasaysayan pagkatapos.",
+      "liveNotes": "Live na tala. Habang nagmi-meeting ka, itinatala ng kanang bahagi ang mahahalagang punto, mga desisyon at mga gagawin.",
       "setUpLiveNotes": "I-set up ang live na tala",
       "import": "Mag-import ng recording. Gawing teksto ang recording o video na mayroon ka na, saka magsulat ng mga tala.",
       "seeAll": "Tingnan ang lahat ng update",

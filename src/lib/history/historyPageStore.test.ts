@@ -626,20 +626,20 @@ describe('transcripts and file jobs', () => {
     }
     const state = createFileJobState();
     state.setState({ job: { kind: 'transcribe', recordId: B, name: null, phase: 'processing', hosted: true } });
-    let f = make({ hosted: true, session: true }, state);
+    make({ hosted: true, session: true }, state);
     expect(await store.getState().importPreCheck()).toBe('busy');
     state.setState({ job: null });
     expect(await store.getState().importPreCheck()).toBe('session');
-    f = make({ hosted: true });
+    const f = make({ hosted: true });
     f.jobs.service.mockRejectedValueOnce(new Error('The key store could not be read'));
     expect(await store.getState().importPreCheck()).toBe('unchecked');
     // Kizuna AI's service with nothing else in the way: the terms, the balance and the wallet are the panel's to check.
-    f = make({ hosted: true, terms: new Error('offline'), account: { status: 'known', balanceMicroUsd: 0, frozen: true } });
+    const g = make({ hosted: true, terms: new Error('offline'), account: { status: 'known', balanceMicroUsd: 0, frozen: true } });
     expect(await store.getState().importPreCheck()).toBeNull();
-    expect(f.jobs.hostedTerms).not.toHaveBeenCalled();
-    expect(f.jobs.account).not.toHaveBeenCalled();
-    expect(f.jobs.refreshAccount).not.toHaveBeenCalled();
-    f = make({});
+    expect(g.jobs.hostedTerms).not.toHaveBeenCalled();
+    expect(g.jobs.account).not.toHaveBeenCalled();
+    expect(g.jobs.refreshAccount).not.toHaveBeenCalled();
+    make({});
     expect(await store.getState().importPreCheck()).toBeNull();
     // Without file jobs there is no service to import with.
     store = createHistoryPageStore(port, clock, (e) => `failed: ${(e as Error).message}`);

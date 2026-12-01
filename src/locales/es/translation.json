@@ -2480,7 +2480,7 @@
     "card": {
       "title": "Prueba estas funciones",
       "subtitle": "Vuelve a abrirla cuando quieras en Configuración → General · Sokuji {{version}}",
-      "liveNotes": "Notas en directo. Mientras te reúnes, el lado derecho anota los puntos clave, las decisiones y las tareas; después se guardan en el Historial.",
+      "liveNotes": "Notas en directo. Mientras te reúnes, el lado derecho anota los puntos clave, las decisiones y las tareas.",
       "setUpLiveNotes": "Configurar notas en directo",
       "import": "Importa una grabación. Convierte en texto una grabación o un vídeo que ya tengas y luego escribe notas.",
       "seeAll": "Ver todas las novedades",

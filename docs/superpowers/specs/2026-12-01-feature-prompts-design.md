@@ -96,7 +96,7 @@ A `Modal` in the style of the VB-CABLE intro (`src/components/VbCable/VbCableInt
 - Title: "Try these features" / 试试这些功能.
 - Subtitle: "Reopen any time in Settings → General · Sokuji <version>".
 - **Live notes:**
-  - Text: "Live notes. While you meet, the right side notes the key points, decisions and to-dos; they're saved to History afterwards."
+  - Text: "Live notes. While you meet, the right side notes the key points, decisions and to-dos."
   - A second line shows the current notes service and who pays, as the Line-up's notes card already words it.
   - Action: "Set up live notes" (or "Sign in").
 - **Import a recording:**

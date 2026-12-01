@@ -32,8 +32,8 @@ const COPY: Record<string, [string, string]> = {
   'prompts.card.title': ['Try these features', '试试这些功能'],
   'prompts.card.subtitle': ['Reopen any time in Settings → General · Sokuji {{version}}', '随时可在 设置 → 通用 中重新打开 · Sokuji {{version}}'],
   'prompts.card.liveNotes': [
-    "Live notes. While you meet, the right side notes the key points, decisions and to-dos; they're saved to History afterwards.",
-    '实时纪要。开会时，右侧会记下要点、决定和待办事项；会后保存到历史。',
+    "Live notes. While you meet, the right side notes the key points, decisions and to-dos.",
+    '实时纪要。开会时右边会边听边整理要点、决定和待办。',
   ],
   'prompts.card.setUpLiveNotes': ['Set up live notes', '设置实时纪要'],
   'prompts.card.import': [

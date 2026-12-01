@@ -2480,7 +2480,7 @@
     "card": {
       "title": "Prova de här funktionerna",
       "subtitle": "Öppna igen när som helst under Inställningar → Allmänt · Sokuji {{version}}",
-      "liveNotes": "Liveanteckningar. Medan du har möte antecknar högra sidan viktiga punkter, beslut och att göra-punkter; efteråt sparas de i Historik.",
+      "liveNotes": "Liveanteckningar. Medan du har möte antecknar högra sidan viktiga punkter, beslut och att göra-punkter.",
       "setUpLiveNotes": "Konfigurera liveanteckningar",
       "import": "Importera en inspelning. Gör om en inspelning eller video du redan har till text och skriv sedan anteckningar.",
       "seeAll": "Se alla uppdateringar",

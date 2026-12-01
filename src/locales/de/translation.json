@@ -2480,7 +2480,7 @@
     "card": {
       "title": "Probieren Sie diese Funktionen aus",
       "subtitle": "Jederzeit wieder zu öffnen unter Einstellungen → Allgemein · Sokuji {{version}}",
-      "liveNotes": "Live-Notizen. Während Ihres Meetings hält die rechte Seite die wichtigsten Punkte, Entscheidungen und Aufgaben fest; danach werden sie im Verlauf gespeichert.",
+      "liveNotes": "Live-Notizen. Während Ihres Meetings hält die rechte Seite die wichtigsten Punkte, Entscheidungen und Aufgaben fest.",
       "setUpLiveNotes": "Live-Notizen einrichten",
       "import": "Eine Aufnahme importieren. Machen Sie aus einer vorhandenen Aufnahme oder einem Video Text und schreiben Sie dann Notizen.",
       "seeAll": "Alle Neuerungen ansehen",

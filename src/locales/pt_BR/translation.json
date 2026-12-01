@@ -2480,7 +2480,7 @@
     "card": {
       "title": "Experimente estes recursos",
       "subtitle": "Reabra quando quiser em Configurações → Geral · Sokuji {{version}}",
-      "liveNotes": "Notas ao vivo. Durante a reunião, o lado direito anota os pontos principais, as decisões e as tarefas; depois, elas são salvas no Histórico.",
+      "liveNotes": "Notas ao vivo. Durante a reunião, o lado direito anota os pontos principais, as decisões e as tarefas.",
       "setUpLiveNotes": "Configurar notas ao vivo",
       "import": "Importar uma gravação. Transforme em texto uma gravação ou um vídeo que você já tem e depois escreva notas.",
       "seeAll": "Ver todas as novidades",

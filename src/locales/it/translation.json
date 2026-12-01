@@ -2480,7 +2480,7 @@
     "card": {
       "title": "Prova queste funzioni",
       "subtitle": "Puoi riaprirla quando vuoi da Impostazioni → Generali · Sokuji {{version}}",
-      "liveNotes": "Note in diretta. Durante la riunione, sul lato destro vengono annotati i punti chiave, le decisioni e le cose da fare; poi vengono salvati nella Cronologia.",
+      "liveNotes": "Note in diretta. Durante la riunione, sul lato destro vengono annotati i punti chiave, le decisioni e le cose da fare.",
       "setUpLiveNotes": "Configura le note in diretta",
       "import": "Importa una registrazione. Trasforma in testo una registrazione o un video che hai già, poi scrivi le note.",
       "seeAll": "Vedi tutte le novità",
