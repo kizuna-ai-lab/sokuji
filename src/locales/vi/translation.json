@@ -2484,7 +2484,7 @@
       "setUpLiveNotes": "Thiết lập ghi chú trực tiếp",
       "import": "Nhập bản ghi âm. Chuyển bản ghi âm hoặc video bạn đã có thành văn bản, rồi viết ghi chú.",
       "seeAll": "Xem tất cả cập nhật",
-      "beta": "Sokuji trên điện thoại của bạn (beta). Đã mở cho {{platforms}}. Chỉ dành cho dịch vụ lưu trữ của Kizuna AI."
+      "beta": "Sokuji trên điện thoại của bạn (beta). Đã mở cho {{platforms}}. Chỉ dành cho dịch vụ dịch thuật tích hợp của Kizuna AI."
     },
     "reopen": {
       "name": "Giới thiệu tính năng",
@@ -2494,7 +2494,7 @@
     "beta": {
       "howToJoin": "Cách tham gia",
       "title": "Sokuji trên điện thoại của bạn (beta)",
-      "line": "Quét bằng điện thoại để mở trang tham gia. Chỉ dành cho dịch vụ lưu trữ của Kizuna AI; hãy đăng nhập bằng cùng một tài khoản.",
+      "line": "Quét bằng điện thoại để mở trang tham gia. Chỉ dành cho dịch vụ dịch thuật tích hợp của Kizuna AI; hãy đăng nhập bằng cùng một tài khoản.",
       "qr": "Mã QR của trang tham gia",
       "iosSteps": "1. Cài TestFlight từ App Store. 2. Mở liên kết mời và làm theo hướng dẫn.",
       "androidSteps": "1. Tham gia nhóm Google của người thử nghiệm. 2. Mở liên kết thử nghiệm, làm theo trang để trở thành người thử nghiệm, rồi cài đặt từ Google Play.",
@@ -2502,7 +2502,7 @@
       "copy": "Sao chép liên kết",
       "copied": "Đã sao chép"
     },
-    "betaHint": "Sokuji cho {{platforms}} đã mở thử nghiệm (chỉ dành cho dịch vụ lưu trữ của Kizuna AI).",
+    "betaHint": "Sokuji cho {{platforms}} đã mở thử nghiệm (chỉ dành cho dịch vụ dịch thuật tích hợp của Kizuna AI).",
     "platforms": {
       "ios": "iPhone",
       "android": "Android",
