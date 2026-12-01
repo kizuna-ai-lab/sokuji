@@ -115,6 +115,8 @@ audio away from any Sokuji already running on the machine.
   the interface is English, noise suppression is off (the enhanced mode sometimes removes seconds of the
   injected microphone's tone from the recording), the fake provider runs every stage.
   Another interface language: `{ ...baseStorage('fake'), i18nextLng: 'ja' }`.
+  The feature prompts (the Try these features card, the hints) are seeded as already seen; `baseStorage('fake', { prompts: 'new' })`
+  leaves them as an upgraded user who has seen none has them (`feature-prompts.spec.ts`).
 - `sokuji.kill()` ends the process at once (a crash); launch again on the same `userData` to test recovery.
 - `downloadNative(page, modelId)` from `support/native.ts` downloads a native model from its card on Local models and
   storage's native engine tab (the page open there).
