@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iterator>
 #include <mutex>
+#include <random>
 #include <thread>
 #include <utility>
 
@@ -1114,6 +1115,52 @@ SeedSetting seed_setting(const char *value) {
         return out;
     }
     out.seed = static_cast<uint32_t>(n);
+    return out;
+}
+
+namespace {
+// The bits of a draw whose source threw: both clocks, an address on this call's stack and a per-process counter, mixed by
+// splitmix64's finaliser, so two draws in a row differ even within one clock tick. Not cryptographic: a seed only has to
+// differ from one synthesis to the next.
+uint32_t fallback_bits() {
+    static std::atomic<uint64_t> counter{0};
+    const uint64_t n = counter.fetch_add(1, std::memory_order_relaxed);
+    int on_stack = 0;
+    uint64_t x = static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    x ^= static_cast<uint64_t>(std::chrono::system_clock::now().time_since_epoch().count()) * 0x9E3779B97F4A7C15ull;
+    x ^= static_cast<uint64_t>(reinterpret_cast<std::uintptr_t>(&on_stack));
+    x += (n + 1) * 0x9E3779B97F4A7C15ull;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+    x ^= x >> 31;
+    return static_cast<uint32_t>(x ^ (x >> 32));
+}
+}  // namespace
+
+uint32_t random_device_bits() {
+    std::random_device rd;   // both making it and reading it may throw (std::system_error, or the platform's own)
+    return static_cast<uint32_t>(rd());
+}
+
+uint32_t draw_seed(const SeedSource &source) {
+    uint32_t bits = 0;
+    try {
+        bits = source();
+    } catch (...) {   // whatever it throws: it must never leave sk_tts_synth, an extern "C" function
+        bits = fallback_bits();
+    }
+    return 1u + bits % 0x7fffffffu;   // 1 to 2^31-1
+}
+
+RequestSeed request_seed(const char *setting, const std::function<uint32_t()> &draw) {
+    RequestSeed out;
+    const SeedSetting s = seed_setting(setting);
+    if (!s.error.empty()) {
+        out.error = s.error;
+        return out;
+    }
+    out.fixed_seed = s.seed;
+    if (!s.seed) out.random_seed = draw();   // a fixed seed is never drawn
     return out;
 }
 

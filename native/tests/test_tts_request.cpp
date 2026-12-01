@@ -18,6 +18,7 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -2105,6 +2106,70 @@ static void seeds() {
     EXPECT(opt(plan_request(fam("chatterbox_turbo"), in("en")), "seed") == kDrawText, "chatterbox_turbo gets the draw");
 }
 
+// The seed draw (sk_tts_synth, native 1.5.1). std::random_device can throw (no entropy device, or none it can open), and an
+// exception leaving sk_tts_synth, an extern "C" function, ends the process: a source that throws still yields a seed. A
+// seed SOKUJI_TTS_SEED fixes is never drawn.
+static void seed_draws() {
+    const auto in_range = [](uint32_t s) { return s >= 1u && s <= 0x7fffffffu; };
+    // A source's bits fold into 1 to 2^31-1, never 0.
+    const std::pair<uint32_t, uint32_t> folds[] = {{0u, 1u}, {1u, 2u}, {0x7ffffffeu, 0x7fffffffu}, {0x7fffffffu, 1u},
+                                                   {0x80000000u, 2u}, {0xfffffffdu, 0x7fffffffu}, {0xffffffffu, 2u}};
+    for (const auto &[bits, want] : folds) {
+        const uint32_t got = draw_seed([bits = bits] { return bits; });
+        if (got != want) { std::printf("FAIL seed_draws: bits %08x fold to %u, want %u\n", bits, got, want); ++failures; }
+    }
+    // A source that throws, as std::random_device does when it cannot reach an entropy device.
+    const SeedSource throwing = []() -> uint32_t { throw std::runtime_error("random_device: no entropy device"); };
+    std::set<uint32_t> fallback;
+    bool escaped = false;
+    for (int i = 0; i < 8; ++i) {
+        try {
+            const uint32_t s = draw_seed(throwing);
+            EXPECT(in_range(s), "a source that throws: the seed is still within 1 to 2^31-1");
+            fallback.insert(s);
+        } catch (...) {
+            escaped = true;
+        }
+    }
+    EXPECT(!escaped, "a source that throws still yields a seed: the exception never leaves draw_seed");
+    EXPECT(escaped || fallback.size() == 8, "a source that throws: one draw after another, each seed differs");
+    // The library's own source, as sk_tts_synth draws.
+    bool device_threw = false;
+    try {
+        EXPECT(in_range(draw_seed(random_device_bits)), "a draw from std::random_device is within 1 to 2^31-1");
+    } catch (...) {
+        device_threw = true;
+    }
+    EXPECT(!device_threw, "a draw from std::random_device never throws");
+
+    // request_seed: a fixed seed is never drawn; without one, exactly one draw; a bad value refuses with no draw.
+    int draws = 0;
+    const auto drawer = [&draws] { ++draws; return 4242u; };
+    for (const char *fixed : {"0", "7", "4294967295"}) {
+        draws = 0;
+        const RequestSeed r = request_seed(fixed, drawer);
+        EXPECT(r.error.empty() && r.fixed_seed && std::to_string(*r.fixed_seed) == fixed, "a fixed seed is the request's");
+        EXPECT(draws == 0, "a seed SOKUJI_TTS_SEED fixes is never drawn: the drawer is not called");
+    }
+    draws = 0;
+    bool fixed_escaped = false;
+    try {
+        const RequestSeed r = request_seed("7", [] () -> uint32_t { throw std::runtime_error("random_device: no entropy device"); });
+        EXPECT(r.error.empty() && r.fixed_seed == 7u, "a fixed seed with a drawer that would throw: the fixed seed");
+    } catch (...) {
+        fixed_escaped = true;
+    }
+    EXPECT(!fixed_escaped, "a fixed seed never reaches a drawer that would throw");
+    for (const char *unset : {static_cast<const char *>(nullptr), ""}) {
+        draws = 0;
+        const RequestSeed r = request_seed(unset, drawer);
+        EXPECT(r.error.empty() && !r.fixed_seed && r.random_seed == 4242u && draws == 1, "unset: one fresh draw");
+    }
+    draws = 0;
+    const RequestSeed bad = request_seed("abc", drawer);
+    EXPECT(bad.error.find("SOKUJI_TTS_SEED") != std::string::npos && draws == 0, "a bad value refuses the request, with no draw");
+}
+
 // Task 16: Qwen3-TTS stops at a length its text allows. Unbounded, it generates up to its checkpoint's 8192 codec
 // frames (655 s); freshly loaded with the session's clip it ran away on this 17-character sentence (106-313 s of audio,
 // never ending, in both modes). Its bound, about twice the measured speaking rates: 5 s, plus 0.6 s per ideograph, kana,
@@ -2238,6 +2303,7 @@ int main() {
     streaming_families();
     qwen3_bound();
     seeds();
+    seed_draws();
     if (failures) { std::printf("test_tts_request: %d failure(s)\n", failures); return 1; }
     std::printf("test_tts_request: ok\n");
     return 0;

@@ -242,7 +242,9 @@ reaches this checkpoint's own end-of-content token for ordinary input). **Every 
 draws a random seed**: a family whose audio.cpp session picks its own when the request names
 none gets no `seed` option, and every other family (whose own default is a fixed number) gets
 one the library draws per request, 1 to 2^31-1 (`sk_tts_request.cpp`'s `draws_own_seed` lists
-which is which). **`SOKUJI_TTS_SEED`** fixes it instead, for measurements and tests only: set
+which is which), from `std::random_device`, or from the clock where that throws (since
+native-v1.5.1; the throw used to end the process). **`SOKUJI_TTS_SEED`** fixes it instead, with no
+draw at all, for measurements and tests only: set
 to a whole number from 0 to 4294967295, every family gets exactly that seed (0 included; the
 S3Gen families `chatterbox`, `kitten_tts2` and `chatterbox_turbo` read 0 as "pick a random
 one", so the bench gives them 1); any other value fails the synth with

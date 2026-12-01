@@ -17,7 +17,6 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
-#include <random>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -109,23 +108,18 @@ rt::TaskRequest build_request(const sk_tts *t, const char *text, const sk::tts::
     return req;
 }
 
-// A fresh seed for one synthesis (RequestInputs::random_seed): 1 to 2^31-1, inside every family's seed range, never 0.
-uint32_t draw_seed() {
-    std::random_device rd;
-    return std::uniform_int_distribution<uint32_t>(1u, 0x7fffffffu)(rd);
-}
-
 sk::tts::RequestPlan plan_for(const sk_tts *t, const char *text, const char *language, float speed) {
     // Read per request, so a test or a measurement can fix the seed (or stop fixing it) without reloading the model.
-    const sk::tts::SeedSetting seed = sk::tts::seed_setting(std::getenv(sk::tts::kSeedVariable));
+    const sk::tts::RequestSeed seed = sk::tts::request_seed(std::getenv(sk::tts::kSeedVariable),
+                                                            [] { return sk::tts::draw_seed(sk::tts::random_device_bits); });
     if (!seed.error.empty()) {
         sk::tts::RequestPlan refused;
         refused.error = seed.error;
         return refused;
     }
     sk::tts::RequestInputs in;
-    in.fixed_seed = seed.seed;
-    in.random_seed = draw_seed();
+    in.fixed_seed = seed.fixed_seed;
+    in.random_seed = seed.random_seed;
     in.text = text ? text : "";
     in.language = language ? language : "";
     in.has_clone = t->has_clone;

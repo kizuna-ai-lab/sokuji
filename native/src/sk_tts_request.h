@@ -90,6 +90,19 @@ struct SeedSetting { std::optional<uint32_t> seed; std::string error; };
 SeedSetting seed_setting(const char *value);
 // Whether the family's audio.cpp session picks a random seed of its own when a request names none (v0.9.6).
 bool draws_own_seed(const FamilyInfo &f);
+// Where a fresh seed's bits come from: random_device_bits in sk_tts_synth, a stand-in in tests.
+using SeedSource = std::function<uint32_t()>;
+// 32 bits from a std::random_device made for this draw. It throws where the platform has no entropy device it can use.
+uint32_t random_device_bits();
+// One synthesis's fresh seed (RequestInputs::random_seed), 1 to 2^31-1, inside every family's seed range and never 0:
+// `source`'s bits folded into that range, or, when the source throws, bits mixed from the clocks, an address and a
+// counter. It never throws: an exception leaving sk_tts_synth, an extern "C" function, would end the process.
+uint32_t draw_seed(const SeedSource &source);
+// The seed inputs of one request, from SOKUJI_TTS_SEED's value (seed_setting): the seed it fixes, with no draw at all
+// (random_seed stays 0), or else one fresh draw (draw()). A non-empty error refuses the request
+// (SK_ERR_INVALID_ARGUMENT), with no draw.
+struct RequestSeed { std::optional<uint32_t> fixed_seed; uint32_t random_seed = 0; std::string error; };
+RequestSeed request_seed(const char *setting, const std::function<uint32_t()> &draw);
 
 // Qwen3-TTS's length bound for a text, in codec frames (audio.cpp's `max_tokens`, 80 ms each): 5 s, plus 0.6 s per CJK
 // ideograph, kana, hangul or digit (ASCII 0-9, full-width U+FF10-U+FF19) and 0.15 s per other code point (an invalid
