@@ -109,6 +109,23 @@ describe('VbCableIntro', () => {
     expect(dialog()).toBeInTheDocument();
   });
 
+  it('says it is on screen while open, so no prompt opens over it', () => {
+    tour.active = true;
+    const r = render(<VbCableIntro />);
+    expect(useVbCableStore.getState().introShowing).toBe(false);
+    tour.active = false;
+    r.rerender(<VbCableIntro />);
+    expect(useVbCableStore.getState().introShowing).toBe(true);
+    fireEvent.click(screen.getByText('not-now'));
+    expect(useVbCableStore.getState().introShowing).toBe(false);
+    r.unmount();
+    state({});
+    const again = render(<VbCableIntro />);
+    expect(useVbCableStore.getState().introShowing).toBe(true);
+    again.unmount();
+    expect(useVbCableStore.getState().introShowing).toBe(false);
+  });
+
   it('Not now closes it and marks it seen; a ready line it showed is dismissed with it', () => {
     const r = render(<VbCableIntro />);
     fireEvent.click(screen.getByText('not-now'));

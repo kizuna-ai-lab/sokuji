@@ -27,6 +27,7 @@ const VbCableIntro: React.FC = () => {
   const load = useVbCableStore((s) => s.load);
   const markIntroSeen = useVbCableStore((s) => s.markIntroSeen);
   const dismissReady = useVbCableStore((s) => s.dismissReady);
+  const setIntroShowing = useVbCableStore((s) => s.setIntroShowing);
   // Subscribed: who hears what is read from these stores below.
   useTextOnly();
   useAudioStore((s) => s.mode);
@@ -34,6 +35,11 @@ const VbCableIntro: React.FC = () => {
   usePlan();
   useRoutingStore((s) => s.participantSpeech);
   const [open, setOpen] = useState(false);
+  // On screen: the prompts wait while it is.
+  useEffect(() => {
+    setIntroShowing(open);
+    return () => setIntroShowing(false);
+  }, [open, setIntroShowing]);
 
   useEffect(() => {
     if (presence !== 'not-applicable') void load();

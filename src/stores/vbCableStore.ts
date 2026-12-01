@@ -26,11 +26,14 @@ export interface VbCableState {
   attempt: VbCableAttempt;
   /** The ready notice's ×: this session only. */
   readyDismissed: boolean;
+  /** The introduction is on screen: no prompt opens over it. */
+  introShowing: boolean;
   load: () => Promise<void>;
   install: () => Promise<void>;
   checkAgain: () => Promise<void>;
   dismissReady: () => void;
   markIntroSeen: () => void;
+  setIntroShowing: (showing: boolean) => void;
 }
 
 type Electron = { invoke: (channel: string, data?: unknown) => Promise<unknown> };
@@ -43,6 +46,7 @@ export const useVbCableStore = create<VbCableState>()((set, get) => ({
   introSeen: null,
   attempt: 'none',
   readyDismissed: false,
+  introShowing: false,
 
   load: () => {
     loading ??= (async () => {
@@ -92,6 +96,8 @@ export const useVbCableStore = create<VbCableState>()((set, get) => ({
     set({ introSeen: true });
     void persistSetting(VB_CABLE_INTRO_SEEN_KEY, true);
   },
+
+  setIntroShowing: (introShowing) => set({ introShowing }),
 }));
 
 /** VB-CABLE's presence, following the device list. */

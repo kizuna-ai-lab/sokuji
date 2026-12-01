@@ -5,6 +5,7 @@ import MainLayout from './MainLayout';
 vi.mock('../MainPanel/MainPanel', () => ({ default: () => <div data-testid="main-panel" /> }));
 vi.mock('../Tour/TourOverlay', () => ({ default: () => <div data-testid="tour-overlay" /> }));
 vi.mock('../VbCable/VbCableIntro', () => ({ default: () => <div data-testid="vbcable-intro" /> }));
+vi.mock('../FeaturePrompts/PromptHost', () => ({ default: () => null }));
 vi.mock('../Region/RegionRecommendation', () => ({ default: () => <div data-testid="region-recommendation" /> }));
 vi.mock('../Subtitle/SubtitleTakeover', () => ({ SubtitleTakeover: () => <div data-testid="subtitle-takeover" /> }));
 vi.mock('./PanelResizer', () => ({ default: () => null }));

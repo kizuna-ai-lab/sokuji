@@ -2,6 +2,7 @@ import { usePostHog } from '../contexts/PostHogContext';
 import { isDevelopment, getPlatform } from '../config/analytics';
 import type { DeviceProfile } from '../utils/deviceProfile';
 import type { LegName } from './conversation/types';
+import type { HistoryOpenSource, NotesToggleSource, PromptAction, PromptName } from './prompts/names';
 import { reportWarning } from './diagnostics/report';
 import { describeCause } from './diagnostics/describeCause';
 import type { ReconnectAnalyticsEvents } from './session/reconnectEvents';
@@ -418,6 +419,16 @@ export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
    */
   'start_blocked': { reason: string };
   'subscription_management_clicked': Record<string, never>;
+
+  // Feature prompts (spec 2026-12-01): which prompt, which action, and where History or a notes switch was used from;
+  // never text, a record id or a link.
+  /** A prompt came on screen: once per launch per prompt. */
+  'prompt_shown': { prompt: PromptName };
+  'prompt_clicked': { prompt: PromptName; action: PromptAction };
+  'prompt_dismissed': { prompt: PromptName };
+  'history_opened': { source: HistoryOpenSource };
+  'live_notes_toggled': { on: boolean; source: NotesToggleSource };
+  'notes_after_session_toggled': { on: boolean; source: NotesToggleSource };
 
   // Navigation events
   'forgot_password_link_clicked': Record<string, never>;

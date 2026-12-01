@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 vi.mock('../MainPanel/MainPanel', () => ({ default: (p: { liveNotes?: ReactNode }) => <div data-testid="main-panel">{p.liveNotes}</div> }));
 vi.mock('../Tour/TourOverlay', () => ({ default: () => null }));
 vi.mock('../VbCable/VbCableIntro', () => ({ default: () => null }));
+vi.mock('../FeaturePrompts/PromptHost', () => ({ default: () => null }));
 vi.mock('../Region/RegionRecommendation', () => ({ default: () => null }));
 vi.mock('../Subtitle/SubtitleTakeover', () => ({ SubtitleTakeover: () => null }));
 vi.mock('./PanelResizer', () => ({ default: () => <div data-testid="panel-resizer" /> }));

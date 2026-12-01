@@ -1,0 +1,233 @@
+// The prompts' host: it hands the store the app's state and tells it when History opens.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, cleanup, render } from '@testing-library/react';
+
+const settings = vi.hoisted(() => {
+  const stored = new Map<string, unknown>();
+  return {
+    stored,
+    service: {
+      getSetting: async (key: string, def: unknown) => (stored.has(key) ? stored.get(key) : def),
+      setSetting: async (key: string, value: unknown) => {
+        stored.set(key, value);
+        return { success: true };
+      },
+    },
+  };
+});
+vi.mock('../../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsService: () => settings.service } }));
+vi.mock('../../app/appTrack', () => ({ appTrack: vi.fn() }));
+vi.mock('../../lib/prompts/mobileBeta', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/prompts/mobileBeta')>()),
+  mobileBetaOnce: async () => [],
+}));
+vi.mock('../../lib/prompts/access', () => ({
+  liveNotesAccess: vi.fn(async () => 'ready'),
+  importAccess: vi.fn(async () => ({ ready: true })),
+  hasImportedRecord: vi.fn(async () => false),
+  betaOffered: vi.fn(() => false),
+}));
+const run = vi.hoisted(() => ({ phase: 'idle' as string }));
+vi.mock('../../app/useRun', () => ({ useRunPhase: () => run.phase }));
+const tour = vi.hoisted(() => ({ active: false }));
+vi.mock('../Tour/TourProvider', () => ({ useTour: () => ({ active: tour.active }) }));
+const auth = vi.hoisted(() => ({ isLoaded: true, isSignedIn: false, userId: undefined as string | undefined }));
+vi.mock('../../lib/auth/hooks', () => ({ useAuth: () => ({ ...auth }) }));
+
+// The line-up's catalog, as the app registers it at start.
+import '../../providers/registry';
+import { betaOffered, hasImportedRecord, importAccess, liveNotesAccess } from '../../lib/prompts/access';
+import { useFeaturePrompts } from '../../stores/featurePromptsStore';
+import { useLayoutStore } from '../../stores/layoutStore';
+import { useLineUpStore } from '../../stores/lineUpStore';
+import { useProviderStore } from '../../stores/providerStore';
+import useSettingsStore from '../../stores/settingsStore';
+import useUpdateStore from '../../stores/updateStore';
+import { useVbCableStore } from '../../stores/vbCableStore';
+import PromptHost from './PromptHost';
+
+const settle = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
+const initial = useFeaturePrompts.getState();
+const prompts = () => useFeaturePrompts.getState();
+const env = () => prompts().env;
+
+beforeEach(async () => {
+  settings.stored.clear();
+  useFeaturePrompts.setState(initial, true);
+  run.phase = 'idle';
+  tour.active = false;
+  Object.assign(auth, { isLoaded: true, isSignedIn: false, userId: undefined });
+  vi.mocked(liveNotesAccess).mockReset().mockResolvedValue('ready');
+  vi.mocked(importAccess).mockReset().mockResolvedValue({ ready: true });
+  vi.mocked(hasImportedRecord).mockReset().mockResolvedValue(false);
+  vi.mocked(betaOffered).mockReset().mockReturnValue(false);
+  useSettingsStore.setState({ settingsLoaded: true, liveNotes: false, liveNotesExplained: false, subtitleModeActive: false, authOverlay: null } as never);
+  useLayoutStore.setState({ showSettings: false, historyOpen: false, setupWizardOpen: false });
+  useUpdateStore.setState({ dialogOpen: false });
+  useVbCableStore.setState({ introShowing: false });
+  useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null }, stored: true } as never);
+  await useFeaturePrompts.getState().load({ version: '0.53.0', upgraded: true });
+});
+afterEach(cleanup);
+
+describe('PromptHost', () => {
+  it('hands the store the app’s state, and the card takes the slot only once idle', async () => {
+    run.phase = 'running';
+    const { rerender } = render(<PromptHost />);
+    await settle();
+    expect(env()).toEqual({
+      ready: true, idle: false, mainScreen: true, covered: false,
+      liveNotes: { on: false, explained: false, access: 'ready' }, importAccess: { ready: true }, imported: false, betaOffered: false,
+    });
+    expect(prompts().slot).toBeNull();
+    run.phase = 'idle';
+    rerender(<PromptHost />);
+    await settle();
+    expect(prompts()).toMatchObject({ slot: 'try_features', card: 'proactive' });
+  });
+
+  it('follows the live notes switches, the access answers and whether the beta is offered', async () => {
+    vi.mocked(liveNotesAccess).mockResolvedValue('sign-in');
+    vi.mocked(importAccess).mockResolvedValue({ ready: false, missing: 'no-key' });
+    vi.mocked(hasImportedRecord).mockResolvedValue(true);
+    vi.mocked(betaOffered).mockReturnValue(true);
+    useSettingsStore.setState({ liveNotes: true, liveNotesExplained: true } as never);
+    render(<PromptHost />);
+    await settle();
+    expect(env()).toMatchObject({
+      liveNotes: { on: true, explained: true, access: 'sign-in' }, importAccess: { ready: false, missing: 'no-key' }, imported: true, betaOffered: true,
+    });
+    expect(betaOffered).toHaveBeenLastCalledWith('soniox');
+  });
+
+  it('is not ready until the settings, the sign-in and every rule have answered', async () => {
+    let answer!: (a: 'ready') => void;
+    vi.mocked(liveNotesAccess).mockReturnValue(new Promise((r) => { answer = r; }));
+    render(<PromptHost />);
+    await settle();
+    expect(env()?.ready).toBe(false);
+    expect(prompts().slot).toBeNull();
+    await act(async () => answer('ready'));
+    await settle();
+    expect(env()?.ready).toBe(true);
+    expect(prompts().slot).toBe('try_features');
+  });
+
+  it('waits for the settings and the sign-in', async () => {
+    useSettingsStore.setState({ settingsLoaded: false } as never);
+    auth.isLoaded = false;
+    const { rerender } = render(<PromptHost />);
+    await settle();
+    expect(env()?.ready).toBe(false);
+    act(() => useSettingsStore.setState({ settingsLoaded: true } as never));
+    await settle();
+    expect(env()?.ready).toBe(false);
+    auth.isLoaded = true;
+    rerender(<PromptHost />);
+    await settle();
+    expect(env()?.ready).toBe(true);
+  });
+
+  it('asks the rules again when the line-up or the sign-in changes, and the imports each time History closes', async () => {
+    const { rerender } = render(<PromptHost />);
+    await settle();
+    expect(liveNotesAccess).toHaveBeenCalledTimes(1);
+    expect(importAccess).toHaveBeenCalledTimes(1);
+    expect(hasImportedRecord).toHaveBeenCalledTimes(1);
+    vi.mocked(liveNotesAccess).mockResolvedValue('none');
+    act(() => useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: 'openai' } } as never));
+    await settle();
+    expect(liveNotesAccess).toHaveBeenCalledTimes(2);
+    expect(env()?.liveNotes.access).toBe('none');
+    act(() => useProviderStore.setState({ entries: { soniox: { settings: {}, credentials: { apiKey: 'k' } } } } as never));
+    await settle();
+    expect(importAccess).toHaveBeenCalledTimes(3);
+    Object.assign(auth, { isSignedIn: true, userId: 'u1' });
+    rerender(<PromptHost />);
+    await settle();
+    expect(liveNotesAccess).toHaveBeenCalledTimes(4);
+    expect(importAccess).toHaveBeenCalledTimes(4);
+    vi.mocked(hasImportedRecord).mockResolvedValue(true);
+    act(() => useLayoutStore.getState().setHistoryOpen(true));
+    await settle();
+    expect(hasImportedRecord).toHaveBeenCalledTimes(1);
+    act(() => useLayoutStore.getState().setHistoryOpen(false));
+    await settle();
+    expect(hasImportedRecord).toHaveBeenCalledTimes(2);
+    expect(env()?.imported).toBe(true);
+  });
+
+  it('counts the tour, the wizard, the sign-in, the update dialog and the VB-CABLE intro as covering the screen', async () => {
+    const covers: [string, (on: boolean) => void][] = [
+      ['tour', (on) => { tour.active = on; }],
+      ['wizard', (on) => useLayoutStore.setState({ setupWizardOpen: on })],
+      ['sign-in', (on) => useSettingsStore.setState({ authOverlay: on ? 'sign-in' : null } as never)],
+      ['update dialog', (on) => useUpdateStore.setState({ dialogOpen: on })],
+      ['VB-CABLE intro', (on) => useVbCableStore.getState().setIntroShowing(on)],
+    ];
+    const { rerender } = render(<PromptHost />);
+    for (const [name, cover] of covers) {
+      act(() => cover(true));
+      rerender(<PromptHost />);
+      await settle();
+      expect({ name, covered: env()?.covered }).toEqual({ name, covered: true });
+      expect(prompts().slot).toBeNull();
+      act(() => cover(false));
+      rerender(<PromptHost />);
+      await settle();
+      expect({ name, covered: env()?.covered }).toEqual({ name, covered: false });
+      useFeaturePrompts.setState({ slot: null, card: null });
+    }
+  });
+
+  it('is off the main screen in Settings, in History and in subtitle mode', async () => {
+    const away: [string, (on: boolean) => void][] = [
+      ['settings', (on) => useLayoutStore.setState({ showSettings: on })],
+      ['history', (on) => useLayoutStore.setState({ historyOpen: on })],
+      ['subtitles', (on) => useSettingsStore.setState({ subtitleModeActive: on } as never)],
+    ];
+    render(<PromptHost />);
+    for (const [name, go] of away) {
+      act(() => go(true));
+      await settle();
+      expect({ name, mainScreen: env()?.mainScreen }).toEqual({ name, mainScreen: false });
+      act(() => go(false));
+      await settle();
+      useFeaturePrompts.setState({ slot: null, card: null });
+    }
+  });
+
+  it('marks History visited when History opens by any route', async () => {
+    render(<PromptHost />);
+    await settle();
+    expect(prompts().flags.historyVisited).toBe(false);
+    act(() => useLayoutStore.getState().setHistoryOpen(true));
+    expect(prompts().flags.historyVisited).toBe(true);
+    expect(settings.stored.get('prompts.historyVisited')).toBe(true);
+  });
+
+  it('offers live notes to no one when it cannot tell whether they can be used', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(liveNotesAccess).mockRejectedValue(new Error('settings gone'));
+    render(<PromptHost />);
+    await settle();
+    expect(env()).toMatchObject({ ready: true, liveNotes: { access: 'none' } });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('settings gone'), expect.any(Error));
+    warn.mockRestore();
+  });
+
+  it('leaves the store unready once it is gone (the subtitle takeover)', async () => {
+    run.phase = 'running';
+    const { unmount } = render(<PromptHost />);
+    await settle();
+    expect(env()?.ready).toBe(true);
+    unmount();
+    expect(env()?.ready).toBe(false);
+    expect(prompts().facts).toBeNull();
+  });
+
+  it('renders nothing of its own', () => {
+    const { container } = render(<PromptHost />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});

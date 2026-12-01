@@ -1,11 +1,11 @@
 import React, { useState, useRef, useCallback, useEffect, Activity } from 'react';
-import { useTranslation } from 'react-i18next';
 import MainPanel from '../MainPanel/MainPanel';
 import LogsPanel from '../LogsPanel/LogsPanel';
 import { SettingsPage } from '../SettingsPage/SettingsPage';
 import { HistoryPage } from '../History/HistoryPage';
 import TourOverlay from '../Tour/TourOverlay';
 import VbCableIntro from '../VbCable/VbCableIntro';
+import PromptHost from '../FeaturePrompts/PromptHost';
 import RegionRecommendation from '../Region/RegionRecommendation';
 import SetupWizard from '../SetupWizard/SetupWizard';
 import TitleBar from '../TitleBar/TitleBar';
@@ -260,6 +260,8 @@ const MainLayout: React.FC = () => {
         takeover the anchored UI is gone, so the tour does not render at all. */}
     {!electronSubtitleTakeover && <TourOverlay />}
     {!electronSubtitleTakeover && <VbCableIntro />}
+    {/* The feature prompts (desktop): one proactive prompt per launch, at a quiet moment. */}
+    {isElectron() && !electronSubtitleTakeover && <PromptHost />}
     {!electronSubtitleTakeover && <RegionRecommendation />}
     {electronSubtitleTakeover && <SubtitleTakeover />}
     </>
