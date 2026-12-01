@@ -5,6 +5,7 @@ import { isKizunaAIEnabled } from '../../utils/environment';
 import { fileRecognitionFromStores } from '../history/file/service';
 import { historyPort, type HistoryPort } from '../history/port';
 import { notesAccess } from '../notes/appNotes';
+import { describeCause, reportWarning } from '../diagnostics/report';
 import { getProvider } from '../../providers/registry';
 
 export type LiveNotesAccess = 'ready' | 'sign-in' | 'none';
@@ -25,7 +26,8 @@ export async function importAccess(): Promise<ImportAccess> {
   try {
     const service = await fileRecognitionFromStores();
     return 'missing' in service ? { ready: false, missing: service.missing } : { ready: true };
-  } catch {
+  } catch (error) {
+    reportWarning('Prompts', `Could not check the recognition service, so importing is not offered: ${describeCause(error)}`, { cause: error, dedupeKey: 'prompts:import-access' });
     return { ready: false, missing: 'unchecked' };
   }
 }
@@ -34,7 +36,8 @@ export async function importAccess(): Promise<ImportAccess> {
 export async function hasImportedRecord(port: Pick<HistoryPort, 'listRecords'> = historyPort()): Promise<boolean> {
   try {
     return (await port.listRecords({ limit: 200 })).some((row) => row.mode === 'import');
-  } catch {
+  } catch (error) {
+    reportWarning('Prompts', `Could not look for an imported record, so the import prompt is treated as not yet used: ${describeCause(error)}`, { cause: error, dedupeKey: 'prompts:imported-record' });
     return false;
   }
 }

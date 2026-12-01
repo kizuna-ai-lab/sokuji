@@ -829,6 +829,8 @@
   border-radius: vars.$radius-md;
   background: vars.$color-info-bg;
   p { margin: 0; flex: 1 1 260px; }
+  // The × is an icon alone: square and centred, as in the actions row.
+  .history-button--icon { min-width: 30px; justify-content: center; }
 }
 
 .record-page__confirm { margin: vars.$space-2 vars.$space-4 0; }

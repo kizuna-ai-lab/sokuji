@@ -1,6 +1,8 @@
 // Who can use live notes, importing a recording and the mobile beta.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+const warn = vi.hoisted(() => vi.fn());
+vi.mock('../diagnostics/report', async (importOriginal) => ({ ...(await importOriginal<typeof import('../diagnostics/report')>()), reportWarning: warn }));
 const kizuna = vi.hoisted(() => ({ enabled: true }));
 vi.mock('../../utils/environment', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../utils/environment')>();
@@ -19,6 +21,7 @@ const sonioxEntry = (credentials: Record<string, string>) => ({ soniox: { settin
 
 beforeEach(() => {
   kizuna.enabled = true;
+  warn.mockClear();
   useWordList.setState({ entries: [], background: '', loaded: true });
 });
 afterEach(() => registerAuth(() => undefined));
@@ -56,6 +59,7 @@ describe('who can import a recording', () => {
     expect(await importAccess()).toEqual({ ready: false, missing: 'sign-in' });
     useProviderStore.setState({ entries: {}, load: async () => {} } as never);
     expect(await importAccess()).toEqual({ ready: false, missing: 'unchecked' });
+    expect(warn).toHaveBeenCalledWith('Prompts', expect.any(String), expect.objectContaining({ dedupeKey: 'prompts:import-access' }));
   });
 });
 
@@ -66,6 +70,7 @@ describe('an imported record', () => {
     expect(port.listRecords).toHaveBeenCalledWith({ limit: 200 });
     expect(await hasImportedRecord({ listRecords: async () => [{ mode: 'both' }] } as never)).toBe(false);
     expect(await hasImportedRecord({ listRecords: async () => { throw new Error('x'); } } as never)).toBe(false);
+    expect(warn).toHaveBeenCalledWith('Prompts', expect.any(String), expect.objectContaining({ dedupeKey: 'prompts:imported-record' }));
   });
 });
 
