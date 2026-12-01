@@ -125,6 +125,12 @@ export function createNotesRunner(d: NotesRunnerDeps): NotesRunner {
         } catch (error) {
           report('Whether the notes need a sign-in could not be read', error);
         }
+        // Cancelled while the lookup was out: the user asked to stop, so the version is cancelled, not failed.
+        if (controller.signal.aborted) {
+          await save({ state: 'cancelled', failure: null, body: null });
+          finished('cancelled');
+          return;
+        }
         const signIn = missing === 'sign-in';
         await save({ state: 'failed', failure: signIn ? NOTES_SIGN_IN : NO_NOTES_SERVICE, body: null });
         finished('failed', signIn ? 'sign_in' : 'no_service');

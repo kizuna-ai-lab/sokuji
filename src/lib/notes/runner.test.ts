@@ -312,6 +312,20 @@ describe('the notes runner', () => {
       expect(report).toHaveBeenCalledWith(expect.stringContaining('sign-in'), expect.any(Error));
     });
 
+    it('saves a cancelled version when it is cancelled while the missing-service lookup is pending', async () => {
+      const ev = events();
+      let answer!: (m: 'sign-in' | null) => void;
+      const missingService = () => new Promise<'sign-in' | null>((r) => { answer = r; });
+      const { runner, saved } = setup({ chat: null, missingService, track: ev.track, now: ev.now });
+      runner.start(ID);
+      await settle();
+      runner.cancel(ID);
+      answer('sign-in');
+      await vi.waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0]).toMatchObject({ state: 'cancelled', failure: null, body: null });
+      expect(ev.seen[1][1]).toMatchObject({ outcome: 'cancelled' });
+    });
+
     it('says a version was cancelled', async () => {
       const ev = events();
       const chat: ChatPort = (r) => new Promise((_, reject) => r.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))));
