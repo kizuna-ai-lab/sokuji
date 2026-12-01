@@ -32,6 +32,14 @@ describe('panelNoteWriter — a result that arrives later than its action', () =
     expect(usePanelNotesStore.getState().notes).toEqual([]);
   });
 
+  it('says whether its conversation still stands, before anything is written', () => {
+    const write = panelNoteWriter();
+    usePanelNotesStore.getState().add({ severity: 'info', code: PANEL_NOTE_CODES.exportCopied, message: 'copied' });
+    expect(write.current()).toBe(true);
+    usePanelNotesStore.getState().clear();
+    expect(write.current()).toBe(false);
+  });
+
   it('a writer taken after the clear writes into the new conversation', () => {
     usePanelNotesStore.getState().clear();
     panelNoteWriter()(saved);
@@ -53,6 +61,19 @@ describe('panelNotesStore', () => {
   it('keeps the action on the note', () => {
     usePanelNotesStore.getState().add({ severity: 'info', code: PANEL_NOTE_CODES.autoSaveSaved, message: 'saved', params: { filename: 'a.txt' }, action: { kind: 'show-in-folder', dir: '/d' } });
     expect(usePanelNotesStore.getState().notes[0].action).toEqual({ kind: 'show-in-folder', dir: '/d' });
+  });
+
+  it('removes one note by its id, and the conversation stays the same one', () => {
+    usePanelNotesStore.getState().add({ severity: 'info', code: PANEL_NOTE_CODES.exportCopied, message: 'copied' });
+    usePanelNotesStore.getState().add({ severity: 'info', code: 'saved_to_history', message: 'Saved to History.', prompt: 'saved_to_history' });
+    const write = panelNoteWriter();
+    const [kept, gone] = usePanelNotesStore.getState().notes;
+    expect(gone.prompt).toBe('saved_to_history');
+    usePanelNotesStore.getState().remove(gone.id);
+    expect(usePanelNotesStore.getState().notes).toEqual([kept]);
+    expect(write.current()).toBe(true);
+    usePanelNotesStore.getState().remove('no-such-note');
+    expect(usePanelNotesStore.getState().notes).toEqual([kept]);
   });
 
   it('clear empties it', () => {

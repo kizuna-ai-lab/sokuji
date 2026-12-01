@@ -1686,7 +1686,9 @@
     "quota": "Das Konto beim Dienst hat kein Guthaben mehr: {{detail}}",
     "text_model_unset": "Wählen Sie unter „Sprachen und Aufstellung“ ein Modell für die Übersetzung oder geben Sie seinen Namen ein.",
     "address_missing": "Geben Sie vor dem Start unter „Konten und Schlüssel“ die Adresse des kompatiblen Dienstes ein.",
-    "address_invalid": "Die Adresse des kompatiblen Dienstes kann nicht verwendet werden: {{detail}}"
+    "address_invalid": "Die Adresse des kompatiblen Dienstes kann nicht verwendet werden: {{detail}}",
+    "saved_to_history": "Im Verlauf gespeichert: Du kannst das Transkript ansehen und Notizen schreiben.",
+    "saved_to_history_audio": "Im Verlauf gespeichert: Du kannst es abspielen, das Transkript ansehen und Notizen schreiben."
   },
   "viewer": {
     "title": "Sokuji-Untertitel",
@@ -2462,5 +2464,10 @@
     "showAlone": "Nur die Live-Notizen anzeigen",
     "show": "Live-Notizen einblenden",
     "showWriting": "Live-Notizen einblenden (werden weiter geschrieben)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Diese Aufzeichnung öffnen"
+    }
   }
 }

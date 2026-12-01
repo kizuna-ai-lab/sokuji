@@ -1686,7 +1686,9 @@
     "quota": "Palvelun tilillä ei ole enää saldoa: {{detail}}",
     "text_model_unset": "Valitse käännökselle malli tai kirjoita sen nimi kohdassa ”Kielet ja kokoonpano”.",
     "address_missing": "Syötä yhteensopivan palvelun osoite kohdassa ”Tilit ja avaimet” ennen aloittamista.",
-    "address_invalid": "Yhteensopivan palvelun osoitetta ei voi käyttää: {{detail}}"
+    "address_invalid": "Yhteensopivan palvelun osoitetta ei voi käyttää: {{detail}}",
+    "saved_to_history": "Tallennettu historiaan: voit katsoa litteroinnin ja kirjoittaa muistiinpanoja.",
+    "saved_to_history_audio": "Tallennettu historiaan: voit toistaa sen, katsoa litteroinnin ja kirjoittaa muistiinpanoja."
   },
   "viewer": {
     "title": "Sokuji-tekstitys",
@@ -2462,5 +2464,10 @@
     "showAlone": "Näytä vain reaaliaikaiset muistiinpanot",
     "show": "Näytä reaaliaikaiset muistiinpanot",
     "showWriting": "Näytä reaaliaikaiset muistiinpanot (kirjoitetaan yhä)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Avaa tämä tallenne"
+    }
   }
 }

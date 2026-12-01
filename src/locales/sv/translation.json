@@ -1686,7 +1686,9 @@
     "quota": "Kontot hos tjänsten har inget saldo kvar: {{detail}}",
     "text_model_unset": "Välj en modell för översättningen, eller skriv dess namn, under ”Språk och uppsättning”.",
     "address_missing": "Ange den kompatibla tjänstens adress under ”Konton och nycklar” innan du startar.",
-    "address_invalid": "Den kompatibla tjänstens adress kan inte användas: {{detail}}"
+    "address_invalid": "Den kompatibla tjänstens adress kan inte användas: {{detail}}",
+    "saved_to_history": "Sparad i Historik: du kan visa transkriptionen och skriva anteckningar.",
+    "saved_to_history_audio": "Sparad i Historik: du kan spela upp den, visa transkriptionen och skriva anteckningar."
   },
   "viewer": {
     "title": "Sokuji-undertexter",
@@ -2462,5 +2464,10 @@
     "showAlone": "Visa bara liveanteckningarna",
     "show": "Visa liveanteckningarna",
     "showWriting": "Visa liveanteckningarna (skrivs fortfarande)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Öppna den här posten"
+    }
   }
 }

@@ -152,6 +152,9 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   speaker_tts_missing: 'Translation the other side hears is text only: no speech model speaks {{target}}.',
   participant_tts_missing: 'Translation I hear is text only: no speech model speaks {{target}}.',
   participant_tts_over_budget: "Translation I hear is text only: not enough memory to load the other side's speech model too.",
+  // ③ Saved to History (spec 2026-12-01): a panel note once History kept the session; playback only when its audio was kept.
+  saved_to_history: 'Saved to History: you can view the transcript and write notes.',
+  saved_to_history_audio: 'Saved to History: you can play it back, view the transcript and write notes.',
 };
 
 /**

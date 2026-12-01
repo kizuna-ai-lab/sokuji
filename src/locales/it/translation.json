@@ -1686,7 +1686,9 @@
     "quota": "L'account del servizio non ha più credito: {{detail}}",
     "text_model_unset": "Scegli un modello per la traduzione, o scrivine il nome, in «Lingue e composizione».",
     "address_missing": "Inserisci l'indirizzo del servizio compatibile in «Account e chiavi» prima di iniziare.",
-    "address_invalid": "L'indirizzo del servizio compatibile non è utilizzabile: {{detail}}"
+    "address_invalid": "L'indirizzo del servizio compatibile non è utilizzabile: {{detail}}",
+    "saved_to_history": "Salvato nella Cronologia: puoi vedere la trascrizione e scrivere le note.",
+    "saved_to_history_audio": "Salvato nella Cronologia: puoi riascoltarlo, vedere la trascrizione e scrivere le note."
   },
   "viewer": {
     "title": "Sottotitoli Sokuji",
@@ -2462,5 +2464,10 @@
     "showAlone": "Mostra solo le note in diretta",
     "show": "Mostra le note in diretta",
     "showWriting": "Mostra le note in diretta (ancora in scrittura)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Apri questa registrazione"
+    }
   }
 }

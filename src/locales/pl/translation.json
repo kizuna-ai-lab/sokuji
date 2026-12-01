@@ -1686,7 +1686,9 @@
     "quota": "Na koncie usługi nie ma już środków: {{detail}}",
     "text_model_unset": "Wybierz model do tłumaczenia lub wpisz jego nazwę w „Języki i zestaw”.",
     "address_missing": "Przed rozpoczęciem wpisz adres zgodnej usługi w „Konta i klucze”.",
-    "address_invalid": "Nie można użyć adresu zgodnej usługi: {{detail}}"
+    "address_invalid": "Nie można użyć adresu zgodnej usługi: {{detail}}",
+    "saved_to_history": "Zapisano w Historii: możesz przejrzeć transkrypcję i napisać notatki.",
+    "saved_to_history_audio": "Zapisano w Historii: możesz go odtworzyć, przejrzeć transkrypcję i napisać notatki."
   },
   "viewer": {
     "title": "Napisy Sokuji",
@@ -2462,5 +2464,10 @@
     "showAlone": "Pokaż tylko notatki na żywo",
     "show": "Pokaż notatki na żywo",
     "showWriting": "Pokaż notatki na żywo (nadal są pisane)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Otwórz ten zapis"
+    }
   }
 }

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Captions, MessageSquare } from 'lucide-react';
+import { appTrack } from '../../app/appTrack';
 import { getAppSession, type AppSession, type LoadedAudio } from '../../app/session';
 import { useRunState } from '../../app/useRun';
 import { isDevelopment } from '../../config/analytics';
@@ -22,7 +23,7 @@ import type { RunEnd, RunState } from '../../lib/session/types';
 import { displayItems, type DisplayItem, type NoticeEntry } from '../../lib/view/filter';
 import { actionLabel, signedInTarget, type NoticeActionSpec } from '../../lib/view/noticeActions';
 import { currentAuth } from '../../app/currentAuth';
-import { isPanelNoteId, noticeActionSpec, panelNoteEntries } from '../../lib/view/panelNotes';
+import { isPanelNoteId, noticeActionSpec, panelNoteEntries, panelNoteOf } from '../../lib/view/panelNotes';
 import {
   useIsMicMuted,
   useMode,
@@ -35,7 +36,9 @@ import {
 } from '../../stores/audioStore';
 import { useCleanupAudioSystemListeners, useInitAudioSystemListeners } from '../../stores/audioSystemStore';
 import { useConversationDisplayShowReadings, useConversationDisplayStore, useConversationColours } from '../../stores/conversationDisplayStore';
-import { usePanelNotes, usePanelNotesStore } from '../../stores/panelNotesStore';
+import { usePanelNotes, usePanelNotesStore, type PanelNote } from '../../stores/panelNotesStore';
+import { useFeaturePrompts } from '../../stores/featurePromptsStore';
+import { useOpenHistory } from '../../stores/layoutStore';
 import {
   useKeepReplayAudio,
   useNavigateToSettings,
@@ -176,6 +179,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   const keepReplayAudio = useKeepReplayAudio();
   const navigateToSettings = useNavigateToSettings();
   const setAuthOverlay = useSetAuthOverlay();
+  const openHistory = useOpenHistory();
   const notes = usePanelNotes();
   const subtitleModeActive = useSubtitleModeActive();
   const mode = useMode();
@@ -267,22 +271,40 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
       case 'show-in-folder': if (isElectron()) void window.electron.invoke('open-directory', spec.dir); return;
       case 'engine-slot': openTtsSlot(spec.leg); return;
       case 'windows-settings': if (isElectron()) void window.electron.invoke('open-windows-settings', spec.page); return;
+      case 'open-history':
+        // The saved row's only action: History at its record, and the row ends (spec 2026-12-01 ③).
+        appTrack('prompt_clicked', { prompt: 'saved_to_history', action: 'open_record' });
+        openHistory('saved_row', { recordId: spec.recordId });
+        useFeaturePrompts.getState().endSavedRow();
+        return;
       default: { const _exhaustive: never = spec; return _exhaustive; }
     }
-  }, [navigateToSettings, setAuthOverlay, openWarning]);
+  }, [navigateToSettings, setAuthOverlay, openWarning, openHistory]);
+  // A prompt's row taken away by its ×: the prompt ends with it.
+  const dismissPromptNote = useCallback((noteId: string, prompt: NonNullable<PanelNote['prompt']>) => {
+    usePanelNotesStore.getState().remove(noteId);
+    useFeaturePrompts.getState().endSavedRow();
+    appTrack('prompt_dismissed', { prompt });
+  }, []);
   // The store actions and `open` are stable for the panel's life; `t` and the notes are not — a
   // language bundle arriving swaps `t` (`i18n`'s `bindI18nStore: 'added'`), and a note added or
   // cleared swaps `notes`. ConversationList's per-notice cache keys off this callback's identity,
   // so either change invalidates and rebuilds it rather than serving stale text (ruling 14).
   // Between rebuilds the cache is never pruned: one entry per notice drawn — a page's worth. An id
   // always names the same action: a leg's notice ids are unique per run, a note's per page.
-  // A panel note carries its own action; an L1 notice's follows its code.
+  // A panel note carries its own action; an L1 notice's follows its code. A prompt's note also has its ×.
   const noticeAction = useCallback((notice: NoticeEntry): NoticeAction | null => {
     const spec = noticeActionSpec(notice, notes);
     if (!spec) return null;
     const { key, fallback } = actionLabel(spec);
-    return { label: t(key, fallback), run: () => runNoticeAction(spec, 'notice') };
-  }, [t, notes, runNoticeAction]);
+    const action: NoticeAction = { label: t(key, fallback), run: () => runNoticeAction(spec, 'notice') };
+    const note = panelNoteOf(notice, notes);
+    if (note?.prompt) {
+      const { id, prompt } = note;
+      action.dismiss = { label: t('common.dismiss', 'Dismiss'), run: () => dismissPromptNote(id, prompt) };
+    }
+    return action;
+  }, [t, notes, runNoticeAction, dismissPromptNote]);
 
   // The start gate both surfaces read (the subtitle session), in words.
   const idle = subtitle.idle;

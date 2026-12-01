@@ -1686,7 +1686,9 @@
     "quota": "Tài khoản dịch vụ đã hết tín dụng: {{detail}}",
     "text_model_unset": "Chọn mô hình cho bản dịch, hoặc nhập tên mô hình, trong “Ngôn ngữ và cách phối hợp”.",
     "address_missing": "Nhập địa chỉ của dịch vụ tương thích trong “Tài khoản và khóa” trước khi bắt đầu.",
-    "address_invalid": "Không thể dùng địa chỉ của dịch vụ tương thích: {{detail}}"
+    "address_invalid": "Không thể dùng địa chỉ của dịch vụ tương thích: {{detail}}",
+    "saved_to_history": "Đã lưu vào Lịch sử: bạn có thể xem bản ghi lời và viết ghi chú.",
+    "saved_to_history_audio": "Đã lưu vào Lịch sử: bạn có thể phát lại, xem bản ghi lời và viết ghi chú."
   },
   "viewer": {
     "title": "Phụ đề Sokuji",
@@ -2462,5 +2464,10 @@
     "showAlone": "Chỉ hiện ghi chú trực tiếp",
     "show": "Hiện ghi chú trực tiếp",
     "showWriting": "Hiện ghi chú trực tiếp (vẫn đang được viết)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Mở bản ghi này"
+    }
   }
 }

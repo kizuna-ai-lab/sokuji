@@ -1686,7 +1686,9 @@
     "quota": "Akaun perkhidmatan tiada baki kredit: {{detail}}",
     "text_model_unset": "Pilih model untuk terjemahan, atau taip namanya, dalam “Bahasa dan susunan”.",
     "address_missing": "Masukkan alamat perkhidmatan serasi dalam “Akaun dan kunci” sebelum bermula.",
-    "address_invalid": "Alamat perkhidmatan serasi tidak boleh digunakan: {{detail}}"
+    "address_invalid": "Alamat perkhidmatan serasi tidak boleh digunakan: {{detail}}",
+    "saved_to_history": "Disimpan dalam Sejarah: anda boleh melihat transkrip dan menulis nota.",
+    "saved_to_history_audio": "Disimpan dalam Sejarah: anda boleh memainkannya semula, melihat transkrip dan menulis nota."
   },
   "viewer": {
     "title": "Sari kata Sokuji",
@@ -2462,5 +2464,10 @@
     "showAlone": "Tunjukkan nota langsung sahaja",
     "show": "Tunjukkan nota langsung",
     "showWriting": "Tunjukkan nota langsung (masih ditulis)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Buka rekod ini"
+    }
   }
 }

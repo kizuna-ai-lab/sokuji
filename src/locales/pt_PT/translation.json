@@ -1686,7 +1686,9 @@
     "quota": "A conta do serviço já não tem crédito: {{detail}}",
     "text_model_unset": "Escolha um modelo para a tradução, ou escreva o nome dele, em «Idiomas e composição».",
     "address_missing": "Introduza o endereço do serviço compatível em «Contas e chaves» antes de iniciar.",
-    "address_invalid": "Não é possível usar o endereço do serviço compatível: {{detail}}"
+    "address_invalid": "Não é possível usar o endereço do serviço compatível: {{detail}}",
+    "saved_to_history": "Guardado no Histórico: pode ver a transcrição e escrever notas.",
+    "saved_to_history_audio": "Guardado no Histórico: pode reproduzi-lo, ver a transcrição e escrever notas."
   },
   "viewer": {
     "title": "Legendas do Sokuji",
@@ -2462,5 +2464,10 @@
     "showAlone": "Mostrar só as notas em direto",
     "show": "Mostrar as notas em direto",
     "showWriting": "Mostrar as notas em direto (ainda a ser escritas)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Abrir este registo"
+    }
   }
 }

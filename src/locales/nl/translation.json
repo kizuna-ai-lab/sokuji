@@ -1686,7 +1686,9 @@
     "quota": "Het account bij de dienst heeft geen tegoed meer: {{detail}}",
     "text_model_unset": "Kies een model voor de vertaling, of typ de naam ervan, bij ‘Talen en opstelling’.",
     "address_missing": "Voer het adres van de compatibele dienst in bij ‘Accounts en sleutels’ voordat je begint.",
-    "address_invalid": "Het adres van de compatibele dienst is niet bruikbaar: {{detail}}"
+    "address_invalid": "Het adres van de compatibele dienst is niet bruikbaar: {{detail}}",
+    "saved_to_history": "Opgeslagen in Geschiedenis: je kunt de transcriptie bekijken en notities schrijven.",
+    "saved_to_history_audio": "Opgeslagen in Geschiedenis: je kunt het terugluisteren, de transcriptie bekijken en notities schrijven."
   },
   "viewer": {
     "title": "Sokuji-ondertiteling",
@@ -2462,5 +2464,10 @@
     "showAlone": "Alleen de live notities tonen",
     "show": "Live notities tonen",
     "showWriting": "Live notities tonen (worden nog geschreven)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Deze opname openen"
+    }
   }
 }

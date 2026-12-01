@@ -1686,7 +1686,9 @@
     "quota": "Akun layanan sudah tidak punya saldo: {{detail}}",
     "text_model_unset": "Pilih model untuk terjemahan, atau ketik namanya, di “Bahasa dan susunan”.",
     "address_missing": "Masukkan alamat layanan yang kompatibel di “Akun dan kunci” sebelum memulai.",
-    "address_invalid": "Alamat layanan yang kompatibel tidak dapat digunakan: {{detail}}"
+    "address_invalid": "Alamat layanan yang kompatibel tidak dapat digunakan: {{detail}}",
+    "saved_to_history": "Disimpan di Riwayat: Anda dapat melihat transkrip dan menulis catatan.",
+    "saved_to_history_audio": "Disimpan di Riwayat: Anda dapat memutarnya kembali, melihat transkrip, dan menulis catatan."
   },
   "viewer": {
     "title": "Subtitle Sokuji",
@@ -2462,5 +2464,10 @@
     "showAlone": "Tampilkan catatan langsung saja",
     "show": "Tampilkan catatan langsung",
     "showWriting": "Tampilkan catatan langsung (masih ditulis)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Buka rekaman ini"
+    }
   }
 }

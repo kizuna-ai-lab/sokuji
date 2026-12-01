@@ -1686,7 +1686,9 @@
     "quota": "Le compte du service n'a plus de crédit : {{detail}}",
     "text_model_unset": "Choisissez un modèle pour la traduction, ou saisissez son nom, dans « Langues et composition ».",
     "address_missing": "Saisissez l'adresse du service compatible dans « Comptes et clés » avant de démarrer.",
-    "address_invalid": "L'adresse du service compatible est inutilisable : {{detail}}"
+    "address_invalid": "L'adresse du service compatible est inutilisable : {{detail}}",
+    "saved_to_history": "Enregistré dans l’Historique : vous pouvez consulter la transcription et rédiger des notes.",
+    "saved_to_history_audio": "Enregistré dans l’Historique : vous pouvez le réécouter, consulter la transcription et rédiger des notes."
   },
   "viewer": {
     "title": "Sous-titres Sokuji",
@@ -2462,5 +2464,10 @@
     "showAlone": "Afficher seulement les notes en direct",
     "show": "Afficher les notes en direct",
     "showWriting": "Afficher les notes en direct (toujours en cours de rédaction)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Ouvrir cet enregistrement"
+    }
   }
 }

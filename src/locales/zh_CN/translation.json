@@ -1686,7 +1686,9 @@
     "quota": "该服务的账号已没有余额：{{detail}}",
     "text_model_unset": "请在“语言与会话组成”中为翻译选择模型，或输入模型名称。",
     "address_missing": "开始前请在“账号与密钥”中填写兼容服务的地址。",
-    "address_invalid": "兼容服务的地址无法使用：{{detail}}"
+    "address_invalid": "兼容服务的地址无法使用：{{detail}}",
+    "saved_to_history": "已保存到历史：可查看转写并写纪要。",
+    "saved_to_history_audio": "已保存到历史：可回放、查看转写并写纪要。"
   },
   "viewer": {
     "title": "Sokuji 字幕",
@@ -2462,5 +2464,10 @@
     "showAlone": "只看实时纪要",
     "show": "展开实时纪要",
     "showWriting": "展开实时纪要（仍在生成）"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "打开这条记录"
+    }
   }
 }

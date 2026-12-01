@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render, within } from '@testing-library/react';
 
 // Kept from before the old audio service was deleted: ServiceFactory used to
 // import ModernBrowserAudioService -> ModernAudioRecorder -> a worklet
@@ -103,6 +103,11 @@ vi.mock('react-i18next', async (importOriginal) => {
 
 const trackEvent = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent }) }));
+// The prompts' events and History's opening go through the page's `appTrack`; the session still hands it its bridge.
+vi.mock('../../app/appTrack', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../app/appTrack')>()),
+  appTrack: vi.fn(),
+}));
 
 vi.mock('../../config/analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../config/analytics')>()),
@@ -157,6 +162,10 @@ import { useRoutingStore } from '../../stores/routingStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useSubtitleStore } from '../../stores/subtitleStore';
 import { usePanelNotesStore } from '../../stores/panelNotesStore';
+import { useFeaturePrompts } from '../../stores/featurePromptsStore';
+import { useLayoutStore } from '../../stores/layoutStore';
+import { DEFAULT_FLAGS } from '../../lib/prompts/coordinator';
+import { appTrack } from '../../app/appTrack';
 import { useScreenContextStore } from '../../stores/screenContextStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import type { Sampler, SamplerState } from '../../lib/screen/sampler';
@@ -840,6 +849,48 @@ describe('panel notes (spec 2026-10-05 §5)', () => {
     expect(container.querySelector('.sys-row--info')).not.toBeNull();
     fireEvent.click(container.querySelector('.clear-conversation-btn')!);
     expect(usePanelNotesStore.getState().notes).toEqual([]);
+  });
+});
+
+describe('the saved row (③ Saved to History)', () => {
+  const savedRow = () => usePanelNotesStore.getState().add({ severity: 'info', code: 'saved_to_history', message: 'Saved to History.', prompt: 'saved_to_history', action: { kind: 'open-history', recordId: 'rec1' } });
+  beforeEach(() => {
+    vi.mocked(appTrack).mockClear();
+    useFeaturePrompts.setState({ loaded: true, flags: DEFAULT_FLAGS });
+  });
+  afterEach(() => {
+    useLayoutStore.setState({ historyOpen: false, historyRecord: null, historyImport: false });
+    useFeaturePrompts.setState(useFeaturePrompts.getInitialState(), true);
+  });
+
+  it('opens History at the record from the saved row, and ends the row', async () => {
+    savedRow();
+    const { container } = await renderPanel();
+    expect(container.querySelector('.sys-row__action')?.textContent).toBe('prompts.savedRow.open');
+    fireEvent.click(container.querySelector('.sys-row__action')!);
+    expect(useLayoutStore.getState()).toMatchObject({ historyOpen: true, historyRecord: 'rec1' });
+    expect(useFeaturePrompts.getState().flags.savedRowDismissed).toBe(true);
+    expect(appTrack).toHaveBeenCalledWith('prompt_clicked', { prompt: 'saved_to_history', action: 'open_record' });
+    expect(appTrack).toHaveBeenCalledWith('history_opened', { source: 'saved_row' });
+  });
+
+  it('takes the saved row away with its ×', async () => {
+    savedRow();
+    const { container } = await renderPanel();
+    const row = container.querySelector<HTMLElement>('.sys-row')!;
+    fireEvent.click(within(row).getByRole('button', { name: 'common.dismiss' }));
+    expect(usePanelNotesStore.getState().notes).toEqual([]);
+    expect(container.querySelector('.sys-row')).toBeNull();
+    expect(useFeaturePrompts.getState().flags.savedRowDismissed).toBe(true);
+    expect(appTrack).toHaveBeenCalledWith('prompt_dismissed', { prompt: 'saved_to_history' });
+    expect(useLayoutStore.getState().historyOpen).toBe(false);
+  });
+
+  it('gives a note that is not a prompt no ×', async () => {
+    usePanelNotesStore.getState().add({ severity: 'info', code: 'autosave_saved', message: 'saved', params: { filename: 'a.txt' }, action: { kind: 'show-in-folder', dir: '/d' } });
+    const { container } = await renderPanel();
+    const row = container.querySelector<HTMLElement>('.sys-row')!;
+    expect(within(row).getAllByRole('button')).toHaveLength(1);
   });
 });
 

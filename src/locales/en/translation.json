@@ -1698,7 +1698,9 @@
     "quota": "The service account has no credit left: {{detail}}",
     "text_model_unset": "Choose a model for the translation, or type its name, in “Languages and line-up”.",
     "address_missing": "Enter the compatible service's address in “Accounts and keys” before starting.",
-    "address_invalid": "The compatible service's address cannot be used: {{detail}}"
+    "address_invalid": "The compatible service's address cannot be used: {{detail}}",
+    "saved_to_history": "Saved to History: you can view the transcript and write notes.",
+    "saved_to_history_audio": "Saved to History: you can play it back, view the transcript and write notes."
   },
   "captionShare": {
     "button": "Share captions",
@@ -2462,5 +2464,10 @@
     "showAlone": "Show only the live notes",
     "show": "Show live notes",
     "showWriting": "Show live notes (still being written)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Open this record"
+    }
   }
 }

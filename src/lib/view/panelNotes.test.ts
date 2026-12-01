@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Entry } from '../projection/types';
 import { nextNoticeExpiry, TRANSIENT_NOTICE_MS, visibleEntries } from './filter';
-import { isPanelNoteId, PANEL_NOTE_ID_PREFIX, panelNoteEntries } from './panelNotes';
+import { isPanelNoteId, noticeActionSpec, PANEL_NOTE_ID_PREFIX, panelNoteEntries, panelNoteOf } from './panelNotes';
 import type { PanelNote } from '../../stores/panelNotesStore';
 
 const note = (over: Partial<PanelNote> = {}): PanelNote => ({
@@ -36,5 +36,19 @@ describe('panelNoteEntries', () => {
   it('a note without a lifetime stays', () => {
     const merged = panelNoteEntries([note({ lifetime: undefined, code: 'autosave_saved' })]);
     expect(visibleEntries(merged, 10 ** 12)).toHaveLength(1);
+  });
+});
+
+describe('panelNoteOf', () => {
+  it('finds the note a drawn row came from, and none for an L1 notice', () => {
+    const notes = [note(), note({ id: 'n2', code: 'saved_to_history', prompt: 'saved_to_history', action: { kind: 'open-history', recordId: 'rec1' } })];
+    const [first, second] = panelNoteEntries(notes);
+    expect(panelNoteOf(second, notes)).toBe(notes[1]);
+    expect(panelNoteOf(first, notes)).toBe(notes[0]);
+    expect(noticeActionSpec(second, notes)).toEqual({ kind: 'open-history', recordId: 'rec1' });
+    const l1 = { kind: 'notice', id: 'n2', leg: 'speaker', severity: 'info', message: 'm', at: 0 } as const;
+    expect(panelNoteOf(l1, notes)).toBeUndefined();
+    // A note removed since the row was drawn.
+    expect(panelNoteOf(second, [notes[0]])).toBeUndefined();
   });
 });

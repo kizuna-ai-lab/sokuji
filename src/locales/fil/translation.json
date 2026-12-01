@@ -1686,7 +1686,9 @@
     "quota": "Wala nang credit ang account sa serbisyo: {{detail}}",
     "text_model_unset": "Pumili ng modelo para sa pagsasalin, o i-type ang pangalan nito, sa “Mga wika at line-up”.",
     "address_missing": "Ilagay ang address ng compatible na serbisyo sa “Mga account at key” bago magsimula.",
-    "address_invalid": "Hindi magagamit ang address ng compatible na serbisyo: {{detail}}"
+    "address_invalid": "Hindi magagamit ang address ng compatible na serbisyo: {{detail}}",
+    "saved_to_history": "Na-save sa Kasaysayan: puwede mong tingnan ang transcript at magsulat ng mga tala.",
+    "saved_to_history_audio": "Na-save sa Kasaysayan: puwede mo itong i-play muli, tingnan ang transcript at magsulat ng mga tala."
   },
   "viewer": {
     "title": "Mga subtitle ng Sokuji",
@@ -2462,5 +2464,10 @@
     "showAlone": "Ang live na tala lang ang ipakita",
     "show": "Ipakita ang live na tala",
     "showWriting": "Ipakita ang live na tala (isinusulat pa)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Buksan ang rekord na ito"
+    }
   }
 }

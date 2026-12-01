@@ -79,4 +79,7 @@ describe('actionLabel', () => {
     expect(actionLabel({ kind: 'engine-slot', leg: 'participant', stage: 'tts' })).toEqual({ key: 'settings.title', fallback: 'Settings' });
     expect(actionLabel({ kind: 'windows-settings', page: 'microphone-privacy' })).toEqual({ key: 'audioPanel.openSystemSettings', fallback: 'Open System Settings' });
   });
+  it("names the saved row's way into its record (③)", () => {
+    expect(actionLabel({ kind: 'open-history', recordId: 'rec1' })).toEqual({ key: 'prompts.savedRow.open', fallback: 'Open this record' });
+  });
 });

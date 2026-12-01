@@ -1686,7 +1686,9 @@
     "quota": "此服務的帳號已沒有餘額：{{detail}}",
     "text_model_unset": "請在「語言與工作階段組成」中為翻譯選擇模型，或輸入模型名稱。",
     "address_missing": "開始前請在「帳號與金鑰」中填寫相容服務的位址。",
-    "address_invalid": "相容服務的位址無法使用：{{detail}}"
+    "address_invalid": "相容服務的位址無法使用：{{detail}}",
+    "saved_to_history": "已儲存到歷史：可查看轉寫並寫紀要。",
+    "saved_to_history_audio": "已儲存到歷史：可回放、查看轉寫並寫紀要。"
   },
   "viewer": {
     "title": "Sokuji 字幕",
@@ -2462,5 +2464,10 @@
     "showAlone": "只看即時紀要",
     "show": "展開即時紀要",
     "showWriting": "展開即時紀要（仍在生成）"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "打開這筆紀錄"
+    }
   }
 }

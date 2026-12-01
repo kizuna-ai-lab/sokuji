@@ -1686,7 +1686,9 @@
     "quota": "Hizmetteki hesabın kredisi kalmadı: {{detail}}",
     "text_model_unset": "“Diller ve düzen” bölümünde çeviri için bir model seçin veya adını yazın.",
     "address_missing": "Başlamadan önce “Hesaplar ve anahtarlar” bölümünde uyumlu hizmetin adresini girin.",
-    "address_invalid": "Uyumlu hizmetin adresi kullanılamıyor: {{detail}}"
+    "address_invalid": "Uyumlu hizmetin adresi kullanılamıyor: {{detail}}",
+    "saved_to_history": "Geçmiş’e kaydedildi: dökümü görüntüleyebilir ve not yazabilirsiniz.",
+    "saved_to_history_audio": "Geçmiş’e kaydedildi: yeniden oynatabilir, dökümü görüntüleyebilir ve not yazabilirsiniz."
   },
   "viewer": {
     "title": "Sokuji altyazıları",
@@ -2462,5 +2464,10 @@
     "showAlone": "Yalnızca canlı notları göster",
     "show": "Canlı notları göster",
     "showWriting": "Canlı notları göster (hâlâ yazılıyor)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Bu kaydı aç"
+    }
   }
 }
