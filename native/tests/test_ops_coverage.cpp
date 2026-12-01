@@ -72,6 +72,11 @@ static const Case CASES[] = {
     {"tts", "sopro_tts", "SK_TEST_TTS_SOPRO_DIR"},        {"tts", "tiny_voca", "SK_TEST_TTS_TINYVOCA_DIR"},
     {"tts", "gradium_phonon", "SK_TEST_TTS_GRADIUM_DIR"}, {"tts", "pocket_tts_small", "SK_TEST_TTS_POCKET_SMALL_DIR"},
     {"tts", "chatterbox_turbo", "SK_TEST_TTS_CHATTERBOX_TURBO_DIR"},
+    // batch 4 (VieNeu deferred, kizuna-ai-lab/sokuji#911): breeze_tts, fish_audio, voxtral_tts and zipvoice record their
+    // streaming graph, outetts its offline one (each family's default mode).
+    {"tts", "outetts", "SK_TEST_TTS_OUTETTS_DIR"},        {"tts", "voxtral_tts", "SK_TEST_TTS_VOXTRAL_DIR"},
+    {"tts", "zipvoice", "SK_TEST_TTS_ZIPVOICE_DIR"},      {"tts", "breeze_tts", "SK_TEST_TTS_BREEZE_DIR"},
+    {"tts", "fish_audio", "SK_TEST_TTS_FISH_DIR"},
     // The offline graph of each streaming family some card loads offline (the app catalog's per-card `streaming: false`,
     // owner card 7e164bd7): tts-<family>.offline.ops, read by exactly those cards (recordingFamily in the app). Only the
     // checkpoints whose cards are offline: m5_tts's VoiceClone (CustomVoice streams) and VibeVoice 7B (1.5B streams).

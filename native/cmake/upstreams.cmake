@@ -138,8 +138,13 @@ set(AUDIOCPP_MODEL_SET "custom" CACHE STRING "" FORCE)
 # Batch 3 adds nine names. Its tenth family, gradium_phonon, is not listed: audio.cpp compiles it into the pocket_tts
 # target and registers its loader with pocket_tts's (CMakeLists.txt, engine_model_pocket_tts's LOADERS), so it is
 # already in.
+#
+# Batch 4 adds five names (vieneu_v3_turbo is deferred, kizuna-ai-lab/sokuji#911). outetts's DEPENDS (audio.cpp
+# CMakeLists.txt, its audiocpp_add_model block) compiles qwen3_asr and qwen3_forced_aligner with it: its GGUF carries the
+# forced aligner that splits a clip's transcript. They stay off this list: compiled as a dependency, neither registers a
+# loader, so sk_audio_families() does not report them.
 set(AUDIOCPP_MODELS
-    "moss_tts_nano;qwen3_tts;omnivoice;pocket_tts;supertonic;voxcpm1;voxcpm2;irodori_tts;index_tts2;ming3_tts;m5_tts;cosyvoice3;fireredtts3;zonos3;audio8_tts;lfm3_audio;chatterbox;magpie_tts;kokoro_tts;miotts;dots_tts;vibevoice;voxmel_tts;plapre;lfm2_audio;glm_tts;kitten_tts2;neutts;kitten_tts;inflect_v2;piper_tts;sanotts;soprano_tts;sopro_tts;tiny_voca;pocket_tts_small;chatterbox_turbo"
+    "moss_tts_nano;qwen3_tts;omnivoice;pocket_tts;supertonic;voxcpm1;voxcpm2;irodori_tts;index_tts2;ming3_tts;m5_tts;cosyvoice3;fireredtts3;zonos3;audio8_tts;lfm3_audio;chatterbox;magpie_tts;kokoro_tts;miotts;dots_tts;vibevoice;voxmel_tts;plapre;lfm2_audio;glm_tts;kitten_tts2;neutts;kitten_tts;inflect_v2;piper_tts;sanotts;soprano_tts;sopro_tts;tiny_voca;pocket_tts_small;chatterbox_turbo;outetts;voxtral_tts;zipvoice;breeze_tts;fish_audio"
     CACHE STRING "" FORCE)
 set(AUDIOCPP_DEPLOYMENT_BUILD ON CACHE BOOL "" FORCE)        # model specs compiled in: no runtime JSON dir to ship
 # eSpeak-ng 1.52.0 (GPL-3.0-or-later) linked in, not dlopen'ed from the system: kokoro_tts cannot phonemize without it,

@@ -256,16 +256,20 @@ fixtures that compare two syntheses set it. Either way,
 `sk_tts_synth` delivers f32 interleaved PCM through `sk_audio_cb`:
 offline handles call it exactly once with the whole buffer, streaming handles once per chunk
 the family produces — one codec frame or a few (80 ms for qwen3_tts, moss_tts_nano, the lfm
-families, gradium_phonon, pocket_tts_small), a fixed window (neutts 500 ms, sopro_tts about
-0.68 s), or one text chunk (supertonic's ~300 codepoints, soprano_tts's 200, kokoro_tts,
-index_tts2, plapre, audio8_tts: a sentence comes in one piece). Push sessions
+families, gradium_phonon, pocket_tts_small; a decoded segment for fish_audio; breeze_tts's
+runs grow 1, 2, 4 … up to 16 frames), a fixed window (neutts 500 ms, sopro_tts about
+0.68 s, voxtral_tts one codec flush), or one text chunk (supertonic's ~300 codepoints,
+soprano_tts's 200, zipvoice's 128, kokoro_tts, index_tts2, plapre, audio8_tts: a sentence
+comes in one piece). Push sessions
 (audio.cpp `StreamingOutputKind::FinalResult`) deliver through a sink installed before
 `start_stream`; pull sessions (`PullEvents`) through `next_stream_event`. The callback
 returning `false` cancels at the next chunk for a streaming handle (`SK_ERR_CANCELLED`, the
 session resets and is ready for the next request; a push session is stopped by an exception
 thrown from the sink) or discards an already-complete result for an offline one, which
-cannot be interrupted mid-run. `speed` only affects `supertonic`
-(mapped to its `speaking_rate` request option when != 1.0); every other family ignores it.
+cannot be interrupted mid-run. `speed` (when != 1.0) reaches the families that declare one:
+`supertonic` as its `speaking_rate` request option; `kokoro_tts`, `kitten_tts` and `zipvoice` as
+`speed`; `inflect_v2`, `piper_tts` and sanoTTS as `speed` clamped to 0.5–2, `tiny_voca` to 0.25–4
+(`sk_tts_request.cpp`). Every other family ignores it.
 `sk_tts_unload` frees the session and model. Python: `sokuji_native.tts_load()` returns a
 `TtsModel` (`.capabilities`, `.presets()`, `.set_voice()`, `.set_preset()`, `.synth()`,
 `.unload()`).
