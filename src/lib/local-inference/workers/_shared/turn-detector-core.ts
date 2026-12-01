@@ -439,10 +439,14 @@ export class TurnDetectorCore {
           break;
         case Message.SpeechEnd:
           this.speechFrames = 0;
+          // vad-web resets the model only on pause; Silero's recurrent state after a loud speaker otherwise keeps the
+          // near-silent speech that follows below the threshold for up to ~100 s (task #214). Each turn starts fresh.
+          this.o.resetModel?.();
           this.close(to, 'silence');
           break;
         case Message.VADMisfire:
           this.speechFrames = 0;
+          this.o.resetModel?.();
           if (this.current().continuation) this.close(to, 'silence');
           // The gate hands back a short reply after a Smart end that Normal would have kept.
           else if (smart?.rescue()) this.close(to, 'kept');
