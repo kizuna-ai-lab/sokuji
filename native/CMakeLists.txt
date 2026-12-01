@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.28)   # FetchContent_Declare(EXCLUDE_FROM_ALL)
 if(CMAKE_HOST_APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version" FORCE)
 endif()
-project(sokuji_native VERSION 1.5.0 LANGUAGES C CXX)
+project(sokuji_native VERSION 1.5.1 LANGUAGES C CXX)
 
 # The ABI number lives in three places nothing used to cross-check: SK_ABI_VERSION_NUM (stamped
 # into contract.json, set below), the header (what the library reports), and the binding's
@@ -108,7 +108,7 @@ add_custom_command(
 target_sources(sokuji_native PRIVATE src/sk_ops.cpp ${CMAKE_BINARY_DIR}/generated/sk_ops_data.cpp)
 target_sources(sokuji_native PRIVATE src/sk_selftest.cpp src/sk_asr.cpp src/sk_translate.cpp src/sk_tts.cpp
                                      src/sk_profile.cpp src/sk_vk_enum.cpp src/sk_ops_format.cpp src/sk_locale.cpp
-                                     src/sk_tts_request.cpp)
+                                     src/sk_tts_request.cpp src/sk_tts_synth.cpp)
 target_link_libraries(sokuji_native PRIVATE engine_runtime)
 target_include_directories(sokuji_native PRIVATE ${audiocpp_SOURCE_DIR}/include)
 

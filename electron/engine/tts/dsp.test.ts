@@ -8,7 +8,7 @@ import '../test/env';
 import { afterEach, describe, expect, it } from 'vitest';
 import golden from '../test/golden/dsp_tts.json';
 import { loadNative, setNativeForTests, useNative } from '../native';
-import { StreamConverter, downmix, dspSeams, restoreDspSeams, toInt16_24kMono } from './dsp';
+import { StreamConverter, downmix, dspSeams, levelVoiceClip, restoreDspSeams, toInt16_24kMono } from './dsp';
 
 const int16 = (bytes: Uint8Array) => Array.from(new Int16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2));
 /** A stand-in resampler: linear interpolation to the right length (enough for lengths and plumbing). */
@@ -144,5 +144,26 @@ describe.skipIf(!process.env.SOKUJI_NATIVE_DIR)('the addon resampler', () => {
       expect([c.src_rate, c.channels, Math.abs(got.length - c.output.length) <= 1]).toEqual([c.src_rate, c.channels, true]);
       expect(snrDb(got, c.output)).toBeGreaterThan(60);        // measured 62.0–74.0 dB over the whole clip
     }
+  });
+});
+
+// The clip's level as it reaches the library is pinned in backend.test.ts; the edges here.
+describe('levelVoiceClip', () => {
+  it('an empty clip is returned as it is', () => {
+    const empty = new Float32Array(0);
+    expect(levelVoiceClip(empty)).toBe(empty);
+  });
+
+  it('a clip already at -20 dBFS RMS stays there; the result is a new array', () => {
+    const clip = Float32Array.from({ length: 4800 }, (_, i) => Math.SQRT2 * 0.1 * Math.sin((2 * Math.PI * 300 * i) / 24000));
+    const out = levelVoiceClip(clip);
+    expect(out).not.toBe(clip);
+    for (let i = 0; i < clip.length; i += 97) expect(out[i]).toBeCloseTo(clip[i], 5);
+  });
+
+  it('a lone full-scale click in silence (-30 dBFS RMS) peaks at -1 dBFS, not +10', () => {
+    const clip = new Float32Array(1000);
+    clip[500] = 1;
+    expect(levelVoiceClip(clip)[500]).toBeCloseTo(10 ** (-1 / 20), 6);
   });
 });

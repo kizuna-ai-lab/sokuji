@@ -3,6 +3,7 @@
 #include "sk_internal.h"
 #include "sk_locale.h"
 #include "sk_tts_request.h"
+#include "sk_tts_synth.h"
 
 #include "engine/framework/core/backend.h"
 #include "engine/framework/runtime/registry.h"
@@ -17,7 +18,6 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
-#include <random>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -49,21 +49,10 @@ struct sk_tts {
 
 namespace {
 
-// audio.cpp has no status codes (report §5): every failure is a std::exception whose message
-// is the only signal. Classify by substring — "does not exist" is our own path-resolution
-// failure (package.cpp), "unknown ... session option" / "unsupported speaker" / "reference_text"
-// are the families' own request-validation throws, both caller errors; everything else (model
-// parse failures, backend/compute errors) is SK_ERR_BACKEND.
+// An audio.cpp exception: its message is the error, its status classified by sk_tts_synth.h's classify_failure.
 sk_status fail(const char *fn, const std::string &what) {
     sk::set_error(std::string(fn) + ": audiocpp: " + what);
-    if (what.find("does not exist") != std::string::npos) return SK_ERR_NOT_FOUND;
-    const bool caller_error =
-        (what.find("unknown") != std::string::npos &&
-         (what.find("session option") != std::string::npos || what.find("request option") != std::string::npos)) ||
-        what.find("unsupported speaker") != std::string::npos ||
-        what.find("reference_text") != std::string::npos ||
-        what.find("model directory contains") != std::string::npos;
-    return caller_error ? SK_ERR_INVALID_ARGUMENT : SK_ERR_BACKEND;
+    return sk::tts::classify_failure(what);
 }
 
 core::BackendType backend_type_for_kind(int32_t kind) {
@@ -109,23 +98,18 @@ rt::TaskRequest build_request(const sk_tts *t, const char *text, const sk::tts::
     return req;
 }
 
-// A fresh seed for one synthesis (RequestInputs::random_seed): 1 to 2^31-1, inside every family's seed range, never 0.
-uint32_t draw_seed() {
-    std::random_device rd;
-    return std::uniform_int_distribution<uint32_t>(1u, 0x7fffffffu)(rd);
-}
-
 sk::tts::RequestPlan plan_for(const sk_tts *t, const char *text, const char *language, float speed) {
     // Read per request, so a test or a measurement can fix the seed (or stop fixing it) without reloading the model.
-    const sk::tts::SeedSetting seed = sk::tts::seed_setting(std::getenv(sk::tts::kSeedVariable));
+    const sk::tts::RequestSeed seed = sk::tts::request_seed(std::getenv(sk::tts::kSeedVariable),
+                                                            [] { return sk::tts::draw_seed(sk::tts::random_device_bits); });
     if (!seed.error.empty()) {
         sk::tts::RequestPlan refused;
         refused.error = seed.error;
         return refused;
     }
     sk::tts::RequestInputs in;
-    in.fixed_seed = seed.seed;
-    in.random_seed = draw_seed();
+    in.fixed_seed = seed.fixed_seed;
+    in.random_seed = seed.random_seed;
     in.text = text ? text : "";
     in.language = language ? language : "";
     in.has_clone = t->has_clone;
@@ -136,90 +120,6 @@ sk::tts::RequestPlan plan_for(const sk_tts *t, const char *text, const char *lan
     in.speed = speed;
     in.streaming_session = t->streaming_mode;
     return sk::tts::plan_request(*t->info, in);
-}
-
-sk_status synth_offline(sk_tts *t, const rt::TaskRequest &request, sk_audio_cb cb, void *user) {
-    sk_status rc = SK_OK;
-    try {
-        t->session->prepare(rt::build_preparation_request(request));
-        rt::TaskResult result = t->offline->run(request);
-        if (!result.audio_output.has_value()) {
-            sk::set_error("sk_tts_synth: no audio produced");
-            rc = SK_ERR_BACKEND;
-        } else {
-            const auto &audio = *result.audio_output;
-            const float *data = audio.samples.empty() ? nullptr : audio.samples.data();
-            if (cb && !cb(data, audio.samples.size(), audio.sample_rate, audio.channels, user)) {
-                // Ruling R8(s4): offline synth cannot be interrupted mid-run — the callback
-                // returning false here discards an already-complete result, it does not abort
-                // compute in progress.
-                sk::set_error("sk_tts_synth: cancelled");
-                rc = SK_ERR_CANCELLED;
-            }
-        }
-    } catch (const std::exception &ex) {
-        rc = fail("sk_tts_synth", ex.what());
-    }
-    return rc;
-}
-
-// Thrown from a push session's sink when the caller's callback returns false: the only way to stop a session that
-// generates inside start_stream (StreamingTtsSessionBase resets and rethrows, streaming_tts_session.h:23-29). It is
-// caught in synth_streaming and never crosses the C boundary.
-struct StreamCancelled {};
-
-// Streaming design §5.1 (facts §4, modelled on audio.cpp's app/streaming/streaming.cpp:117-144): a push session
-// (StreamingOutputKind::FinalResult) gets a sink before start_stream and is never pulled — voxcpm1 would replay its
-// chunks; a pull session (PullEvents) gets no sink and is pulled. Both forward audio_output (lfm2/lfm3 fill only it)
-// and every named_audio_outputs entry, never an empty buffer. With no chunk at all, finish_stream()'s audio is
-// delivered once. The sink runs on this (the sk_tts_synth caller's) thread under t->mutex, where cb always ran.
-sk_status synth_streaming(sk_tts *t, const rt::TaskRequest &request, sk_audio_cb cb, void *user) {
-    sk_status rc = SK_OK;
-    int  chunks    = 0;
-    bool cancelled = false;   // decides the status even when a family rewraps the throw (voxcpm2)
-    auto deliver = [&](const rt::AudioBuffer &audio) {
-        if (audio.samples.empty() || cancelled) return;
-        ++chunks;
-        if (cb && !cb(audio.samples.data(), audio.samples.size(), audio.sample_rate, audio.channels, user)) {
-            cancelled = true;
-            throw StreamCancelled{};
-        }
-    };
-    auto forward = [&](const rt::StreamEvent &event) {
-        if (event.audio_output) deliver(*event.audio_output);
-        for (const auto &named : event.named_audio_outputs) deliver(named.audio);
-    };
-    try {
-        const bool pull = t->streaming->streaming_policy().output == rt::StreamingOutputKind::PullEvents;
-        t->session->prepare(rt::build_preparation_request(request));
-        t->streaming->set_stream_event_sink(pull ? rt::StreamEventCallback{} : rt::StreamEventCallback(forward));
-        t->streaming->start_stream(request);   // a push family generates here, calling forward per chunk
-        if (pull) {
-            while (auto event = t->streaming->next_stream_event()) forward(*event);
-        }
-        rt::TaskResult final_result = t->streaming->finish_stream();
-        // Fallback (report §2): a family that emits only the final result delivers it once.
-        if (chunks == 0 && final_result.audio_output.has_value()) deliver(*final_result.audio_output);
-    } catch (const StreamCancelled &) {
-    } catch (const std::exception &ex) {
-        if (!cancelled) rc = fail("sk_tts_synth", ex.what());
-    }
-    if (cancelled) {
-        sk::set_error("sk_tts_synth: cancelled");
-        rc = SK_ERR_CANCELLED;
-    }
-    // Every request (success/cancel/failure) leaves the stream reset with no sink, so the next request on this handle
-    // starts clean and no sink outlives this frame (it captures it) (report §2's reset() contract). Both are plain
-    // audio.cpp calls, not exempt from the "audio.cpp throws std::exception" rule: letting one escape this extern "C"
-    // boundary would std::terminate the process, so they get their own try/catch. A prior failure takes priority in the
-    // returned status.
-    try {
-        t->streaming->set_stream_event_sink(nullptr);
-        t->streaming->reset();
-    } catch (const std::exception &ex) {
-        if (rc == SK_OK) rc = fail("sk_tts_synth: reset", ex.what());
-    }
-    return rc;
 }
 
 }  // namespace
@@ -481,8 +381,10 @@ SK_API sk_status sk_tts_synth(sk_tts *t, const char *text, const char *language,
         return SK_ERR_INVALID_ARGUMENT;
     }
     const rt::TaskRequest request = build_request(t, text, plan);
-    return t->streaming_mode ? synth_streaming(t, request, on_audio, user)
-                                : synth_offline(t, request, on_audio, user);
+    const sk::tts::SynthOutcome out = t->streaming_mode ? sk::tts::synth_streaming(*t->streaming, request, on_audio, user)
+                                                        : sk::tts::synth_offline(*t->offline, request, on_audio, user);
+    if (out.status != SK_OK) sk::set_error(out.error);
+    return out.status;
 }
 
 SK_API void sk_tts_unload(sk_tts *t) {

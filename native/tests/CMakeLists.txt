@@ -82,6 +82,18 @@ add_executable(test_tts_request test_tts_request.cpp ../src/sk_tts_request.cpp)
 target_include_directories(test_tts_request PRIVATE ../src)
 add_test(NAME test_tts_request COMMAND test_tts_request)
 
+# sk_tts_synth's offline and streaming paths (src/sk_tts_synth.h) on sessions of the test's own: what a request that makes
+# no audio, a cancel or a throw comes to. No model, every lane; engine_runtime for audio.cpp's build_preparation_request.
+# Not in the SOKUJI_RECORD_OPS configure: there audio.cpp's engine_runtime calls the op recorder's hooks
+# (sk_recording_graph_plan_create / sk_recording_graph_compute, src/sk_ops_record.cpp), which live in the library this
+# test does not link, so the link fails; that tree exists only for the op-recording gate.
+if(NOT SOKUJI_RECORD_OPS)
+    add_executable(test_tts_synth test_tts_synth.cpp ../src/sk_tts_synth.cpp)
+    target_include_directories(test_tts_synth PRIVATE ../src ../include ${audiocpp_SOURCE_DIR}/include)
+    target_link_libraries(test_tts_synth PRIVATE engine_runtime)
+    add_test(NAME test_tts_synth COMMAND test_tts_synth)
+endif()
+
 # The per-thread "C" LC_CTYPE guard every audio.cpp entry point runs under (src/sk_locale.h): no
 # byte >= 0x80 is a space inside it, whatever locale the process set, and it restores the thread's own.
 add_executable(test_locale test_locale.cpp ../src/sk_locale.cpp)

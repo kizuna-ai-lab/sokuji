@@ -15,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -90,9 +91,23 @@ struct SeedSetting { std::optional<uint32_t> seed; std::string error; };
 SeedSetting seed_setting(const char *value);
 // Whether the family's audio.cpp session picks a random seed of its own when a request names none (v0.9.6).
 bool draws_own_seed(const FamilyInfo &f);
+// Where a fresh seed's bits come from: random_device_bits in sk_tts_synth, a stand-in in tests.
+using SeedSource = std::function<uint32_t()>;
+// 32 bits from a std::random_device made for this draw. It throws where the platform has no entropy device it can use.
+uint32_t random_device_bits();
+// One synthesis's fresh seed (RequestInputs::random_seed), 1 to 2^31-1, inside every family's seed range and never 0:
+// `source`'s bits folded into that range, or, when the source throws, bits mixed from the clocks, an address and a
+// counter. It never throws: an exception leaving sk_tts_synth, an extern "C" function, would end the process.
+uint32_t draw_seed(const SeedSource &source);
+// The seed inputs of one request, from SOKUJI_TTS_SEED's value (seed_setting): the seed it fixes, with no draw at all
+// (random_seed stays 0), or else one fresh draw (draw()). A non-empty error refuses the request
+// (SK_ERR_INVALID_ARGUMENT), with no draw.
+struct RequestSeed { std::optional<uint32_t> fixed_seed; uint32_t random_seed = 0; std::string error; };
+RequestSeed request_seed(const char *setting, const std::function<uint32_t()> &draw);
 
 // Qwen3-TTS's length bound for a text, in codec frames (audio.cpp's `max_tokens`, 80 ms each): 5 s, plus 0.6 s per CJK
-// ideograph, kana or hangul and 0.15 s per other code point (an invalid UTF-8 byte counts as one), at most 2048.
+// ideograph, kana, hangul or digit (ASCII 0-9, full-width U+FF10-U+FF19) and 0.15 s per other code point (an invalid
+// UTF-8 byte counts as one), at most 2048.
 int32_t qwen3_max_tokens(std::string_view text);
 
 // The text as the family can take it. supertonic: the low and angle quotation marks its front end lacks („ ‚ « » ‹ ›;
@@ -110,8 +125,8 @@ std::vector<std::string> static_presets(const FamilyInfo &f);
 //   reach_espeak_data (below) chooses for <lib_dir>, the one Kokoro gets: <lib_dir>/espeak-ng-data as it is, by lib_dir's
 //   8.3 short name, or this user's private copy under %ProgramData%, in UTF-8; when it refuses, the load is refused with
 //   its error, naming the folder. The folder is found once per process for every family, Kokoro included
-//   (EspeakPlatform::memo); `note` names a short name or a copy, as Kokoro's warning does (espeak_note), on the load that
-//   found it, and is empty on every later one. These families read only that option, never AUDIOCPP_ESPEAK_DATA, so
+//   (EspeakPlatform::memo); `note` names a short name or a copy, as Kokoro's warning does (espeak_note), on the first
+//   load of the process that uses it (EspeakMemo::noted), and is empty on every later one. These families read only that option, never AUDIOCPP_ESPEAK_DATA, so
 //   they always get the library's own data, whatever the user set for Kokoro. They build a path from its narrow string (kitten_tts/session.cpp:30-33), which Windows reads in
 //   its code page; every folder reach_espeak_data chooses reads back so (an ASCII spelling, or a UTF-8 code page), which
 //   is checked all the same. audio.cpp keeps one process-wide eSpeak-ng runtime and re-opens it whenever the data path
@@ -193,10 +208,12 @@ struct EspeakPlatform {
     // Sets AUDIOCPP_ESPEAK_DATA to `utf8` where audio.cpp's getenv reads it; false when the C runtime refuses.
     std::function<bool(const std::string &utf8)> set_variable;
     // The folders found so far, by library folder: reach_espeak_data returns one found before as it was found (remembered),
-    // asking none of the hooks above again; it remembers only a folder it reached, never a refusal, so a later load looks
-    // again (after the user fixes the folder, say). One per process (this_process()), so Kokoro and the four option
-    // families get the one folder, looked up once: on the Copy way that is about 54 MB read and a warning, which every load
-    // repeated before. nullptr: looked up afresh every time (this_platform(), and the tests' own platforms).
+    // asking none of the hooks above again, except that a private copy (the Copy way) is checked again first as the copy
+    // path checks one it finds in place (still there, this user's, the library's bytes: distrust and about 54 MB read),
+    // and one that fails that is looked up again, which repairs it. It remembers only a folder it reached, never a
+    // refusal, so a later load looks again (after the user fixes the folder, say). One per process (this_process()), so
+    // Kokoro and the four option families get the one folder, looked up once, and its warning once (EspeakMemo::noted).
+    // nullptr: looked up afresh every time (this_platform(), and the tests' own platforms).
     std::shared_ptr<EspeakMemo> memo;
 };
 // This machine's hooks, no memo.
@@ -238,19 +255,24 @@ struct EspeakReach {
     std::filesystem::path folder;                 // the espeak-ng-data folder; empty with an error or a user setting
     EspeakWay             way = EspeakWay::BesideLibrary;
     std::string           error;                  // non-empty: refuse with SK_ERR_INVALID_ARGUMENT (paths in UTF-8)
-    bool                  remembered = false;     // found by an earlier load (EspeakPlatform::memo), which noted it then
+    bool                  remembered = false;     // found by an earlier load (EspeakPlatform::memo)
+    // An earlier load of this process already gave this folder's warning (espeak_note then gives none). Set by
+    // ensure_espeak_data and plan_session once their load uses the folder, which is when the warning is due: not by the
+    // lookup, as a load refused after it (AUDIOCPP_ESPEAK_DATA cannot be set, say) gives no warning.
+    bool                  noted = false;
 };
 struct EspeakMemo {
     std::mutex mutex;   // held while a folder is looked up, so loads racing each other look it up once
     std::map<std::filesystem::path, EspeakReach> found;   // by library folder; only folders reached
+    std::set<std::filesystem::path> noted;                // by library folder: those whose warning a load gave
 };
 EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir,
                               const EspeakPlatform &platform = this_platform());
 const char *describe(EspeakWay way);
 // What a load that reads the data from elsewhere than beside the library logs as a warning (ShortName, Copy; Windows only):
 // "<family> reads its eSpeak-ng data as <folder> (<way>): eSpeak-ng opens folders in this system's code page", which
-// ci/build.ps1 looks for. "" for any other way, for an error, and for a folder remembered from an earlier load (it was noted
-// then, so the warning comes once per process).
+// ci/build.ps1 looks for. "" for any other way, for an error, and for a folder whose warning an earlier load gave (noted),
+// so the warning comes once per process, with the first load that uses the folder.
 std::string espeak_note(std::string_view family, const EspeakReach &r);
 // The stamp in a copy's folder name: FNV-1a 64 over every file's relative path, bytes and size. Not collision-resistant
 // and not a check of anything; it only tells versions of the data apart.

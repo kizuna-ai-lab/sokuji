@@ -153,7 +153,8 @@ The `--component sokuji` flag is mandatory: without it the upstreams' own instal
   over transcribe.cpp.
 - `src/sk_translate.cpp` — `sk_translate_load/chat/complete/unload` over llama.cpp.
 - `src/sk_tts.cpp` — `sk_tts_load/capabilities/presets/set_voice/set_preset/synth/unload`
-  over audio.cpp.
+  over audio.cpp; `src/sk_tts_synth.cpp` runs one request on a handle's session, offline or
+  streaming (tested on sessions of its own by `tests/test_tts_synth.cpp`).
 - `python/` — the `sokuji_native` package; `_ffi.py` mirrors the header.
 - `tests/` — CTest smoke and the parity comparator; `tests/wav.h` is the shared 16 kHz mono
   WAV reader (over transcribe.cpp's vendored `dr_wav.h`) used by `test_asr.cpp`.
@@ -242,7 +243,9 @@ reaches this checkpoint's own end-of-content token for ordinary input). **Every 
 draws a random seed**: a family whose audio.cpp session picks its own when the request names
 none gets no `seed` option, and every other family (whose own default is a fixed number) gets
 one the library draws per request, 1 to 2^31-1 (`sk_tts_request.cpp`'s `draws_own_seed` lists
-which is which). **`SOKUJI_TTS_SEED`** fixes it instead, for measurements and tests only: set
+which is which), from `std::random_device`, or from the clock where that throws (since
+native-v1.5.1; the throw used to end the process). **`SOKUJI_TTS_SEED`** fixes it instead, with no
+draw at all, for measurements and tests only: set
 to a whole number from 0 to 4294967295, every family gets exactly that seed (0 included; the
 S3Gen families `chatterbox`, `kitten_tts2` and `chatterbox_turbo` read 0 as "pick a random
 one", so the bench gives them 1); any other value fails the synth with
@@ -268,7 +271,10 @@ cannot be interrupted mid-run. `speed` only affects `supertonic`
 `.unload()`).
 
 `language` reaches each family by whichever route that family actually reads. Most take it
-on `text_input.language`; `qwen3_tts` is forced to its own `"auto"` sentinel (Ruling R14(s4));
+on `text_input.language`; `qwen3_tts` gets the language's base code (`zh-TW` → `zh`) when it is one
+of the ten audio.cpp maps to the talker's own names (zh, en, ja, ko, de, fr, ru, pt, es, it), else its
+`"auto"` sentinel, since any other name throws (Ruling R14(s4), revised in native-v1.5.1; until then it
+was always `"auto"`, and a clone in another language than its clip's took the clip's accent);
 `voxcpm1` and `voxcpm2` read no language at all (both advertise `languages = {"Auto"}`), so
 theirs is a no-op; and `irodori_tts` / `index_tts2` read the `language` REQUEST OPTION
 instead, so `build_request` sets that one for them — fixed `"ja"` for irodori (any other
@@ -532,4 +538,8 @@ exact per op, which the TTS parity gate's reference build gets as a backport (te
 streaming one hands each chunk to the caller as audio.cpp produces it; batch 3's ten speech families; Qwen3-TTS
 stops at a length its text allows; a synthesis draws a random seed unless `SOKUJI_TTS_SEED` fixes one; a streaming
 family the app loads offline ships its offline graph's op recording beside the streaming one (`.offline.ops`).
-Current native version is 1.5.0 (ABI 3).
+`native-v1.5.1`: Qwen3-TTS speaks the target language (its base code when it is one of the ten audio.cpp maps, else
+`"auto"`) and allows a digit as long as an ideograph; a seed draw that throws no longer ends the process, and a fixed seed
+is never drawn; a streamed sentence that produces no audio fails as an offline one does; a remembered private copy of the
+eSpeak-ng data is checked again before each reuse, and its one-time warning is not lost to a refused load.
+Current native version is 1.5.1 (ABI 3).

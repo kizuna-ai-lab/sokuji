@@ -295,6 +295,17 @@ describe('synthesis', () => {
     expect(n).toBe(1);
   });
 
+  it('a streamed sentence the library says produced no audio fails as that sentence; the next one is served (native 1.5.1)', async () => {
+    const { b } = await loaded('omnivoice', 'cpu', { caps: { streaming: true }, synthError: 'sk_tts_synth: no audio produced' });
+    await b.setVoice(new Float32Array(10), 24000, 'hi');
+    let n = 0;
+    await expect(b.generateStream('hello', 1, undefined, () => { n++; })).rejects.toThrow('sk_tts_synth: no audio produced');
+    expect([n, b.inFlight, b.isLoaded]).toEqual([0, 0, true]);
+    delete opts.synthError;
+    await b.generateStream('hello', 1, undefined, () => { n++; });
+    expect(n).toBe(1);
+  });
+
   it('a voice clip: its length, rate and reference text; an empty text is none', async () => {
     const { b, model } = await loaded('qwen3_tts');
     await b.setVoice(new Float32Array(2400), 24000, 'hello there');
@@ -328,6 +339,69 @@ describe('synthesis', () => {
     await expect(model.setVoice(new Float32Array(1), 24000, null)).rejects.toThrow(/unloaded/);
     await expect(model.setPreset('x')).rejects.toThrow(/unloaded/);
     await expect(model.presets()).rejects.toThrow(/unloaded/);
+  });
+});
+
+// Task #215: Qwen3-TTS cloning from a quiet clip (-62 dBFS) wrote silence instead of its end token and then babbled (24 %
+// of sentences; 1.2 % with the clip at -20 dBFS). Every clip reaches the library at -20 dBFS RMS, its peak at most -1 dBFS.
+describe('the reference clip reaches the library at a speaking level', () => {
+  const dbfs = (v: number) => 20 * Math.log10(v);
+  const rms = (x: Float32Array) => Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length);
+  const peak = (x: Float32Array) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  /** A sine whose RMS is `rmsDb` dBFS. */
+  const sine = (n: number, rmsDb: number, hz = 220) =>
+    Float32Array.from({ length: n }, (_, i) => Math.SQRT2 * 10 ** (rmsDb / 20) * Math.sin((2 * Math.PI * hz * i) / 24000));
+  const TRANSCRIPT = '滑雪路线通常比徒步路线更陡峭。';
+
+  it('a quiet clip (-62 dBFS) arrives at -20 dBFS RMS, its transcript and the caller\'s array as they were', async () => {
+    const { b, model } = await loaded('qwen3_tts');
+    const clip = sine(24000, -62);
+    const before = Float32Array.from(clip);
+    expect(dbfs(rms(clip))).toBeCloseTo(-62, 3);
+    await b.setVoice(clip, 24000, TRANSCRIPT);
+    expect(Math.abs(dbfs(rms(model.voicePcm!)) - -20)).toBeLessThanOrEqual(0.1);
+    expect(model.voice).toEqual([24000, 24000, TRANSCRIPT]);
+    expect(clip).toEqual(before);
+  });
+
+  it('a loud clip arrives at -20 dBFS RMS too', async () => {
+    const { b, model } = await loaded('qwen3_tts');
+    await b.setVoice(sine(24000, -4), 24000, TRANSCRIPT);
+    expect(Math.abs(dbfs(rms(model.voicePcm!)) - -20)).toBeLessThanOrEqual(0.1);
+    expect(dbfs(peak(model.voicePcm!))).toBeLessThan(-1);
+  });
+
+  it('a clip with a 0 dBFS peak that -20 dBFS RMS would push past -1 dBFS arrives with its peak at -1 dBFS', async () => {
+    const { b, model } = await loaded('qwen3_tts');
+    const clip = sine(24000, -30);                       // crest far above 19 dB once the clicks are in
+    for (const at of [3000, 9000, 15000]) { clip[at] = 1; clip[at + 1] = -1; }
+    expect(dbfs(peak(clip))).toBe(0);
+    await b.setVoice(clip, 24000, TRANSCRIPT);
+    expect(Math.abs(dbfs(peak(model.voicePcm!)) - -1)).toBeLessThanOrEqual(0.1);
+    expect(dbfs(rms(model.voicePcm!))).toBeLessThan(-20);
+    expect(model.voice![2]).toBe(TRANSCRIPT);
+  });
+
+  it('a silent clip, or one with a non-finite sample, arrives unchanged', async () => {
+    const { b, model } = await loaded('qwen3_tts');
+    await b.setVoice(new Float32Array(2400), 24000, TRANSCRIPT);
+    expect([...model.voicePcm!]).toEqual(new Array(2400).fill(0));
+    expect(model.voice).toEqual([2400, 24000, TRANSCRIPT]);
+    const broken = sine(2400, -62);
+    broken[100] = Number.NaN;
+    await b.setVoice(broken, 24000, TRANSCRIPT);
+    expect(model.voicePcm!.slice(0, 100)).toEqual(broken.slice(0, 100));
+    expect(Number.isNaN(model.voicePcm![100])).toBe(true);
+    const infinite = sine(2400, -62);
+    infinite[5] = Number.POSITIVE_INFINITY;
+    await b.setVoice(infinite, 24000, TRANSCRIPT);
+    expect(model.voicePcm).toEqual(infinite);
+  });
+
+  it.each(['qwen3_tts', 'omnivoice', 'index_tts2', 'moss_tts_nano', 'cosyvoice3', 'pocket_tts'])('every family that clones gets it: %s', async (family) => {
+    const { b, model } = await loaded(family);
+    await b.setVoice(sine(24000, -62), 24000, TRANSCRIPT);
+    expect(Math.abs(dbfs(rms(model.voicePcm!)) - -20)).toBeLessThanOrEqual(0.1);
   });
 });
 
@@ -549,14 +623,15 @@ describe('a streamed sentence that runs far past its text', () => {
   });
 
   it('is always above the native Qwen3 bound, so a runaway ends there as a normal sentence, not here as a failure', () => {
-    // Mirrors qwen3_max_tokens (native/src/sk_tts_request.cpp): 5 s + 0.6 s per ideograph / kana / hangul + 0.15 s per
-    // other code point, in 12.5 frames a second, at most 2048 frames. Seconds of audio. The ranges are cjk_like's there.
+    // Mirrors qwen3_max_tokens (native/src/sk_tts_request.cpp): 5 s + 0.6 s per ideograph / kana / hangul / digit (ASCII
+    // and full-width) + 0.15 s per other code point, in 12.5 frames a second, at most 2048 frames. Seconds of audio. The
+    // ranges are cjk_like's and its digits' there.
     const cjk = new RegExp('[\\u1100-\\u11FF\\u2E80-\\u2FDF\\u3005-\\u3007\\u3021-\\u3029\\u3038-\\u303B\\u3041-\\u30FF'
       + '\\u3130-\\u318F\\u31F0-\\u31FF\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uA960-\\uA97F\\uAC00-\\uD7FF\\uF900-\\uFAFF'
       + '\\uFF66-\\uFF9F\\uFFA0-\\uFFDC\\u{1B000}-\\u{1B16F}\\u{20000}-\\u{3134F}]', 'u');
     const nativeBoundSeconds = (text: string) => {
       let hundredths = 500;
-      for (const ch of text) hundredths += cjk.test(ch) ? 60 : 15;
+      for (const ch of text) hundredths += cjk.test(ch) || /[0-9\uFF10-\uFF19]/u.test(ch) ? 60 : 15;
       return Math.min(Math.ceil(hundredths / 8), 2048) / 12.5;
     };
     // The mirror gives the native helper's own answers: the frame counts native/tests/test_tts_request.cpp
@@ -564,6 +639,8 @@ describe('a streamed sentence that runs far past its text', () => {
     const nativeFrames: Array<[string, number]> = [
       ['我进入大群中住着大量社交猫的生活。', 185], ['', 63], ['Hi.', 69], ['こんにちは', 100], ['カタカナ', 93],
       ['안녕하세요', 100], ['\u{20000}', 70], ['a'.repeat(1058), 2047], ['a'.repeat(1059), 2048],
+      ['0123456789', 138], ['０１２３４５６７８９', 138], ['/', 65], [':', 65], ['／', 65], ['：', 65],
+      ['Call 1-800-555-0199 or 1-888-555-0123 before 12/31/2025', 335],
     ];
     for (const [t, frames] of nativeFrames) expect(nativeBoundSeconds(t), t.slice(0, 20)).toBeCloseTo(frames / 12.5, 9);
     const samples = [
@@ -572,6 +649,10 @@ describe('a streamed sentence that runs far past its text', () => {
       '今日は天気がいいので、友達と一緒に公園へ散歩に行って、Tokyoの桜を見ながらお弁当を食べました。',
       'hello', '', '안녕하세요', 'a'.repeat(1500),
       '\u{20BB7}野家で\u{29E3D}を食べた。\u{20000}\u{20001}\u{20002}',                                // ideographs outside the BMP
+      'Call 1-800-555-0199 or 1-888-555-0123 before 12/31/2025', '０１２３４５６７８９', '2025年12月31日',    // digits
+      // Two phone sentences (110 characters): the native bound allows 48.5 s, above a cap that counted digits as letters.
+      'Call 1-800-555-0199 or 1-888-555-0123 before 12/31/2025. Fax 1-800-555-0100 or 1-888-555-0177 by 01/15/2026.',
+      '0'.repeat(60),
     ];
     for (const t of samples) {
       expect(streamedAudioCapSeconds(t), t).toBeGreaterThan(nativeBoundSeconds(t));

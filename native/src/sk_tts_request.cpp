@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iterator>
 #include <mutex>
+#include <random>
 #include <thread>
 #include <utility>
 
@@ -196,6 +197,11 @@ constexpr Pair kKitten[] = {
 
 // sopro_tts: text_language, exactly these four; its pt is European Portuguese (A§6.3).
 constexpr Pair kSopro[] = {{"en", "en"}, {"pt", "pt"}, {"fr", "fr"}, {"de", "de"}};
+
+// qwen3_tts: text_language. audio.cpp v0.9.6's talker maps exactly these ISO codes to the full names its GGUF keys its
+// language table by (qwen3_tts/talker.cpp:558-574) and throws for any other name but "auto".
+constexpr Pair kQwen3[] = {{"zh", "zh"}, {"en", "en"}, {"ja", "ja"}, {"ko", "ko"}, {"de", "de"},
+                           {"fr", "fr"}, {"ru", "ru"}, {"pt", "pt"}, {"es", "es"}, {"it", "it"}};
 
 #define TABLE(t) t, sizeof(t) / sizeof((t)[0])
 
@@ -742,6 +748,36 @@ void remove_folder(const fs::path &dir) {
     }
 }
 
+bool present(const fs::path &f) {
+    std::error_code ec;
+    return fs::exists(fs::symlink_status(f, ec));   // a link counts as there, whatever it points at
+}
+
+// A copy in place, <dir>/espeak-ng-data (`target`) of the library's `data`: Missing, Whole (trusted folders, the library's
+// bytes), Damaged (trusted, other bytes: to be replaced), Unreadable (trusted, but a file stays unreadable: never deleted,
+// as another process may be using it) or Unsafe (a folder below that is not this user's: never deleted through; `at` and
+// `why` say which and why). The check the copy path makes of a copy it finds, and every load of one it remembers
+// (reach_espeak_data).
+enum class CopyState { Missing, Whole, Damaged, Unreadable, Unsafe };
+struct CopyCheck {
+    CopyState   state = CopyState::Missing;
+    fs::path    at;
+    std::string why;
+};
+CopyCheck check_copy(const fs::path &data, const fs::path &dir, const fs::path &target, const EspeakPlatform &p) {
+    if (!present(dir)) return {CopyState::Missing, {}, {}};
+    for (const fs::path &f : {dir, target}) {
+        if (!present(f)) return {CopyState::Damaged, {}, {}};
+        if (std::string why = p.distrust ? p.distrust(f, p.user, false) : ""; !why.empty()) return {CopyState::Unsafe, f, why};
+    }
+    switch (compare_patiently(data, target)) {
+    case Match::Same: return {CopyState::Whole, {}, {}};
+    case Match::Differ: return {CopyState::Damaged, {}, {}};
+    case Match::Unreadable: break;
+    }
+    return {CopyState::Unreadable, {}, {}};
+}
+
 // The Copy way (sk_tts_request.h): <copy_root>/Sokuji-<user>/espeak-<stamp>/espeak-ng-data, in folders only this user
 // controls. Each load that needs a copy makes its own in a temporary sibling inside the user's folder and checks it, then
 // renames it into place; a load that loses the race finds the winner's copy whole and uses it.
@@ -767,10 +803,6 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
     const auto unsafe = [&](const fs::path &folder, const std::string &why) {
         return refuse(", and " + folder.u8string() + " is not safe to copy it to: " + why);
     };
-    const auto present = [](const fs::path &f) {
-        std::error_code ec;
-        return fs::exists(fs::symlink_status(f, ec));   // a link counts as there, whatever it points at
-    };
 
     // The user's folder: the first of Sokuji-<user>, Sokuji-<user>-2 ... -9 that is this user's alone, made so when missing.
     // One that is not is left alone: another account may have made it to plant data there. The one used is held from its
@@ -794,38 +826,17 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
     const auto unreadable = [&] {
         return refuse(", and " + target.u8string() + " cannot be read to compare it with " + data.u8string());
     };
-    // The copy in place: Missing, Whole (trusted folders, the library's bytes), Damaged (trusted, other bytes: replaced),
-    // Unreadable (trusted, but a file stays unreadable: refused, never deleted, as another process may be using it) or
-    // Unsafe (a folder below that is not this user's: refused, never deleted through).
-    enum class State { Missing, Whole, Damaged, Unreadable, Unsafe };
-    fs::path unsafe_at;
-    std::string unsafe_why;
-    const auto state = [&] {
-        if (!present(dir)) return State::Missing;
-        for (const fs::path &f : {dir, target}) {
-            if (!present(f)) return State::Damaged;
-            if (std::string why = p.distrust(f, p.user, false); !why.empty()) {
-                unsafe_at = f;
-                unsafe_why = why;
-                return State::Unsafe;
-            }
-        }
-        switch (compare_patiently(data, target)) {
-        case Match::Same: return State::Whole;
-        case Match::Differ: return State::Damaged;
-        case Match::Unreadable: break;
-        }
-        return State::Unreadable;
-    };
+    // The copy in place (check_copy): a whole one is used, a missing or damaged one (re)made, any other refused.
     EspeakReach r;
     r.folder = target;
     r.way = EspeakWay::Copy;
-    switch (state()) {
-    case State::Whole: return r;
-    case State::Unsafe: return unsafe(unsafe_at, unsafe_why);
-    case State::Unreadable: return unreadable();
-    case State::Missing:
-    case State::Damaged: break;
+    CopyCheck in_place = check_copy(data, dir, target, p);
+    switch (in_place.state) {
+    case CopyState::Whole: return r;
+    case CopyState::Unsafe: return unsafe(in_place.at, in_place.why);
+    case CopyState::Unreadable: return unreadable();
+    case CopyState::Missing:
+    case CopyState::Damaged: break;
     }
 
     std::error_code ec;
@@ -844,16 +855,17 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
                 if (std::string why = p.distrust(f, p.user, false); !why.empty()) return unsafe(f, why);
             return r;
         }
-        switch (state()) {   // another load's copy may be in place
-        case State::Whole: remove_folder(tmp); return r;
-        case State::Unsafe: remove_folder(tmp); return unsafe(unsafe_at, unsafe_why);
-        case State::Unreadable: remove_folder(tmp); return unreadable();
-        case State::Damaged: {
+        in_place = check_copy(data, dir, target, p);   // another load's copy may be in place
+        switch (in_place.state) {
+        case CopyState::Whole: remove_folder(tmp); return r;
+        case CopyState::Unsafe: remove_folder(tmp); return unsafe(in_place.at, in_place.why);
+        case CopyState::Unreadable: remove_folder(tmp); return unreadable();
+        case CopyState::Damaged: {
             std::error_code ignored;
             fs::remove_all(dir, ignored);   // replaced on the next attempt
             break;
         }
-        case State::Missing: break;
+        case CopyState::Missing: break;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
@@ -940,7 +952,7 @@ const char *describe(EspeakWay way) {
 }
 
 std::string espeak_note(std::string_view family, const EspeakReach &r) {
-    if (!r.error.empty() || r.remembered || (r.way != EspeakWay::ShortName && r.way != EspeakWay::Copy)) return "";
+    if (!r.error.empty() || r.noted || (r.way != EspeakWay::ShortName && r.way != EspeakWay::Copy)) return "";
     return std::string(family) + " reads its eSpeak-ng data as " + r.folder.u8string() + " (" + describe(r.way) +
            "): eSpeak-ng opens folders in this system's code page";
 }
@@ -970,6 +982,15 @@ EspeakReach find_espeak_data(std::string_view family, const fs::path &lib_dir, c
     r.error = unreachable(family, lib_dir, data, p.path_home);
     return r;
 }
+
+// For a load that is about to use `r`, the folder reach_espeak_data gave it for lib_dir: whether an earlier load of this
+// process already gave its warning (EspeakMemo::noted), marking it given now if not. Asked only once a load is sure to
+// use the folder, so one refused after its lookup leaves the warning to the next load. No memo: never given before.
+bool noted_before(const EspeakReach &r, std::string_view family, const fs::path &lib_dir, const EspeakPlatform &p) {
+    if (!p.memo || espeak_note(family, r).empty()) return false;
+    std::lock_guard<std::mutex> lock(p.memo->mutex);
+    return !p.memo->noted.insert(lib_dir).second;
+}
 }  // namespace
 
 EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir, const EspeakPlatform &p) {
@@ -977,9 +998,17 @@ EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::pa
     // Held through the lookup: a load racing this one waits for its folder instead of copying and checking the data again.
     std::lock_guard<std::mutex> lock(p.memo->mutex);
     if (const auto it = p.memo->found.find(lib_dir); it != p.memo->found.end()) {
-        EspeakReach r = it->second;
-        r.remembered = true;
-        return r;
+        // A remembered copy is used only if it still passes the check the copy path makes of a copy it finds (check_copy):
+        // another of the user's processes, a cleaner or a failing disk may have changed it since. One that does not is
+        // looked up again below, by the copy path, which repairs it (or refuses).
+        const EspeakReach &kept = it->second;
+        if (kept.way != EspeakWay::Copy ||
+            check_copy(lib_dir / "espeak-ng-data", kept.folder.parent_path(), kept.folder, p).state == CopyState::Whole) {
+            EspeakReach r = kept;
+            r.remembered = true;
+            return r;
+        }
+        p.memo->found.erase(it);
     }
     EspeakReach r = find_espeak_data(family, lib_dir, p);
     if (r.error.empty()) p.memo->found.emplace(lib_dir, r);   // never a refusal: the next load looks again
@@ -1004,6 +1033,7 @@ EspeakReach ensure_espeak_data(const std::filesystem::path &lib_dir, const Espea
         no.error = "kokoro_tts cannot hand audio.cpp its eSpeak-ng data " + value + ": setting AUDIOCPP_ESPEAK_DATA failed";
         return no;
     }
+    r.noted = noted_before(r, "kokoro_tts", lib_dir, platform);   // the load uses the folder now: its warning is due
     return r;
 }
 
@@ -1025,7 +1055,7 @@ SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const Esp
             machine = this_process();
             espeak = &machine;
         }
-        const EspeakReach r = reach_espeak_data(f.name, in.lib_dir, *espeak);
+        EspeakReach r = reach_espeak_data(f.name, in.lib_dir, *espeak);
         if (!r.error.empty()) {
             s.error = r.error;
             return s;
@@ -1039,6 +1069,7 @@ SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const Esp
             return s;
         }
         s.options[std::string(f.engine_family) + ".espeak_data_path"] = value;
+        r.noted = noted_before(r, f.name, in.lib_dir, *espeak);   // the load uses the folder now: its warning is due
         s.note = espeak_note(f.name, r);
     }
     if (is(f, "sopro_tts")) s.options["sopro_tts.voice_cache_slots"] = "1";
@@ -1091,6 +1122,9 @@ bool cjk_like(uint32_t c) {
            (c >= 0x20000 && c <= 0x3134F);     // CJK extensions B-H, compatibility supplement
 }
 
+// ASCII 0-9 and full-width ０-９ (U+FF10-U+FF19).
+bool digit(uint32_t c) { return (c >= '0' && c <= '9') || (c >= 0xFF10 && c <= 0xFF19); }
+
 }  // namespace
 
 SeedSetting seed_setting(const char *value) {
@@ -1106,6 +1140,52 @@ SeedSetting seed_setting(const char *value) {
         return out;
     }
     out.seed = static_cast<uint32_t>(n);
+    return out;
+}
+
+namespace {
+// The bits of a draw whose source threw: both clocks, an address on this call's stack and a per-process counter, mixed by
+// splitmix64's finaliser, so two draws in a row differ even within one clock tick. Not cryptographic: a seed only has to
+// differ from one synthesis to the next.
+uint32_t fallback_bits() {
+    static std::atomic<uint64_t> counter{0};
+    const uint64_t n = counter.fetch_add(1, std::memory_order_relaxed);
+    int on_stack = 0;
+    uint64_t x = static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    x ^= static_cast<uint64_t>(std::chrono::system_clock::now().time_since_epoch().count()) * 0x9E3779B97F4A7C15ull;
+    x ^= static_cast<uint64_t>(reinterpret_cast<std::uintptr_t>(&on_stack));
+    x += (n + 1) * 0x9E3779B97F4A7C15ull;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+    x ^= x >> 31;
+    return static_cast<uint32_t>(x ^ (x >> 32));
+}
+}  // namespace
+
+uint32_t random_device_bits() {
+    std::random_device rd;   // both making it and reading it may throw (std::system_error, or the platform's own)
+    return static_cast<uint32_t>(rd());
+}
+
+uint32_t draw_seed(const SeedSource &source) {
+    uint32_t bits = 0;
+    try {
+        bits = source();
+    } catch (...) {   // whatever it throws: it must never leave sk_tts_synth, an extern "C" function
+        bits = fallback_bits();
+    }
+    return 1u + bits % 0x7fffffffu;   // 1 to 2^31-1
+}
+
+RequestSeed request_seed(const char *setting, const std::function<uint32_t()> &draw) {
+    RequestSeed out;
+    const SeedSetting s = seed_setting(setting);
+    if (!s.error.empty()) {
+        out.error = s.error;
+        return out;
+    }
+    out.fixed_seed = s.seed;
+    if (!s.seed) out.random_seed = draw();   // a fixed seed is never drawn
     return out;
 }
 
@@ -1148,8 +1228,10 @@ bool draws_own_seed(const FamilyInfo &f) {
 // reading (the app estimates 3.3 ideographs and 13 other characters a second), and below the engine's last-resort cap
 // (streamedAudioCapSeconds), so a runaway ends here as a short normal sentence.
 int32_t qwen3_max_tokens(std::string_view text) {
-    // In hundredths of a second: 5 s, 60 per ideograph / kana / hangul, 15 per other code point or invalid byte
-    // (about twice the measured speaking rates).
+    // In hundredths of a second: 5 s, 60 per ideograph / kana / hangul / digit, 15 per other code point or invalid byte
+    // (about twice the measured speaking rates). A digit is read as a word or more ("1-800" is "one eight hundred"), so
+    // at 15 a digit-dense sentence got less than twice its reading ("Call 1-800-555-0199 or 1-888-555-0123 before
+    // 12/31/2025": 13.3 s).
     int64_t hundredths = 500;
     for (size_t i = 0; i < text.size();) {
         const auto b = static_cast<unsigned char>(text[i]);
@@ -1162,7 +1244,7 @@ int32_t qwen3_max_tokens(std::string_view text) {
             c = (c << 6) | (cont & 0x3F);
         }
         if (!valid) { hundredths += 15; i += 1; continue; }
-        hundredths += cjk_like(c) ? 60 : 15;
+        hundredths += cjk_like(c) || digit(c) ? 60 : 15;
         i += n;
     }
     const int64_t frames = (hundredths + 7) / 8;   // ceil(hundredths / 100 s x 12.5 frames/s)
@@ -1176,9 +1258,13 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
 
     // --- language ---
     if (is(f, "qwen3_tts")) {
-        // Ruling R14(s4): the talker keys its language table by full names baked into the GGUF; "auto"
-        // skips that lookup, and every ISO code the app sends would otherwise throw.
-        p.text_language = "auto";
+        // Ruling R14(s4), revised for native 1.5.1: the talker keys its language table by full names baked into the GGUF,
+        // and audio.cpp v0.9.6 now maps the ten ISO codes of kQwen3 to them, so the target language reaches it as its base
+        // code ("zh-TW" -> "zh"). Any other language stays "auto", which skips that lookup: another name would throw. With
+        // "auto", a clone speaking another language than its clip's took the clip's accent (task #215: mean CER 21 % with
+        // "auto", 6 % with the target language).
+        const std::string base = base_language(code);
+        p.text_language = lookup(TABLE(kQwen3), base) ? base : "auto";
     } else if (is(f, "irodori_tts")) {
         p.options["language"] = "ja";   // Japanese only; anything else throws in irodori itself
     } else if (is(f, "index_tts2")) {

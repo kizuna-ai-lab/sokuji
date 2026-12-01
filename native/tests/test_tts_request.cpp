@@ -18,6 +18,7 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -82,11 +83,25 @@ static bool has(const RequestPlan &p, const char *k) { return p.options.count(k)
 static std::string opt(const RequestPlan &p, const char *k) { auto it = p.options.find(k); return it == p.options.end() ? "<unset>" : it->second; }
 
 static void existing_families() {
-    // qwen3_tts: any language becomes "auto"; it samples as audio.cpp does (greedy decoding ran on past the text:
-    // 141 characters became 19.8 s of audio instead of 9.9 s on the official CLI), with a seed of its own (seeds()); its
-    // length is bounded by its text (qwen3_bound).
+    // qwen3_tts: the target language reaches the talker as its base ISO code when audio.cpp v0.9.6 maps that code to one of
+    // the talker's names (qwen3_tts/talker.cpp:558-574: zh en ja ko de fr ru pt es it), else "auto" (the talker throws for
+    // any other name). With "auto", a clone speaking another language than its clip's took the clip's accent (task #215:
+    // mean CER 21 % with "auto", 6 % with the target language). It samples as audio.cpp does (greedy decoding ran on past
+    // the text: 141 characters became 19.8 s of audio instead of 9.9 s on the official CLI), with a seed of its own
+    // (seeds()); its length is bounded by its text (qwen3_bound).
     RequestPlan p = plan_request(fam("qwen3_tts"), in("en"));
-    EXPECT(p.error.empty() && p.text_language == "auto", "qwen3 language auto");
+    EXPECT(p.error.empty() && p.text_language == "en", "qwen3 language en");
+    const std::pair<const char *, const char *> qwen3_languages[] = {
+        {"zh", "zh"}, {"zh-TW", "zh"}, {"zh_CN", "zh"}, {"ZH-Hant", "zh"}, {"ja", "ja"}, {"ko", "ko"}, {"de", "de"},
+        {"fr", "fr"}, {"ru", "ru"}, {"pt", "pt"}, {"pt-BR", "pt"}, {"es", "es"}, {"es-419", "es"}, {"it", "it"},
+        {"en-GB", "en"}, {"th", "auto"}, {"", "auto"}, {"auto", "auto"}, {"yue", "auto"}, {"chinese", "auto"}, {"z", "auto"}};
+    for (const auto &[language, want] : qwen3_languages) {
+        const RequestPlan q = plan_request(fam("qwen3_tts"), with_clip(language, "ref"));
+        if (!q.error.empty() || q.text_language != want) {
+            std::printf("FAIL qwen3 language '%s': '%s' (%s), want '%s'\n", language, q.text_language.c_str(), q.error.c_str(), want);
+            ++failures;
+        }
+    }
     EXPECT(p.options.size() == 1 && has(p, "max_tokens"), "qwen3 samples by its own default: its length bound only");
     EXPECT(!has(plan_request(fam("index_tts2"), in("en")), "do_sample"), "index_tts2 samples by its own default");
     p = plan_request(fam("qwen3_tts"), with_clip("ja", "hello"));
@@ -1650,6 +1665,9 @@ static void espeak_path_too_long_windows() {
 struct Asked {
     std::atomic<int> opens{0}, short_name{0}, distrust{0}, make_private{0}, pin{0};
     int total() const { return opens + short_name + distrust + make_private + pin; }
+    // Every hook but distrust, which a load that reuses a remembered copy still asks: it checks the copy again, as the copy
+    // path checks one it finds in place (espeak_memo_copy_checked).
+    int lookup() const { return opens + short_name + make_private + pin; }
 };
 static EspeakPlatform counting(EspeakPlatform p, const std::shared_ptr<Asked> &n) {
     p.opens = [n, f = p.opens](const fs::path &d) { ++n->opens; return f(d); };
@@ -1682,23 +1700,24 @@ static void espeak_memo() {
     const fs::path data = make_espeak_data(dir);
 
     // An option family first: it finds the copy, asking the hooks, and notes the way. Every later load, of any eSpeak
-    // family, gets that folder without asking the platform anything, and notes nothing.
+    // family, gets that folder without looking it up again (only the copy's own check: distrust), and notes nothing.
     const auto n = std::make_shared<Asked>();
     const MemoWay first = memo_copy_way("espeak_memo_root", data, n);
     SessionPlan s = plan_espeak(kEspeakRows[0], dir, &first.platform);
     EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == first.copy.u8string() && !s.note.empty() && n->pin == 1,
            "the first load finds the private copy, holding the user's folder, and notes the way");
-    const int asked = n->total();
+    const int asked = n->lookup(), distrusted = n->distrust;
     for (const EspeakRow &row : kEspeakRows) {
         s = plan_espeak(row, dir, &first.platform);
         EXPECT(s.error.empty() && sopt(s, row.key) == first.copy.u8string() && s.note.empty(), "every later load gets that folder and notes nothing");
     }
-    EXPECT(n->total() == asked, "a later load for the same library folder asks the platform nothing");
+    EXPECT(n->lookup() == asked && n->distrust == distrusted + 2 * 5,
+           "a later load for the same library folder looks nothing up: it only checks the copy's two folders again");
     // Kokoro after them: the same folder, through AUDIOCPP_ESPEAK_DATA, remembered, so its warning is not logged again.
     EspeakReach k = ensure_espeak_data(dir, first.platform);
     EXPECT(k.error.empty() && k.remembered && k.folder == first.copy && espeak_var() == first.copy.u8string() &&
-               espeak_note("kokoro_tts", k).empty() && n->total() == asked,
-           "Kokoro after them gets the same folder, asks nothing and notes nothing");
+               espeak_note("kokoro_tts", k).empty() && n->lookup() == asked,
+           "Kokoro after them gets the same folder, looks nothing up and notes nothing");
     set_env(kEspeakVar, nullptr);
 
     // Kokoro first: it finds the copy and notes the way; the option families then get its folder, asking and noting nothing.
@@ -1708,18 +1727,18 @@ static void espeak_memo() {
     EXPECT(k.error.empty() && !k.remembered && k.folder == kokoro_first.copy && espeak_var() == kokoro_first.copy.u8string() &&
                !espeak_note("kokoro_tts", k).empty(),
            "Kokoro first finds the copy and notes the way");
-    const int kokoro_asked = m->total();
+    const int kokoro_asked = m->lookup();
     for (const EspeakRow &row : kEspeakRows) {
         s = plan_espeak(row, dir, &kokoro_first.platform);
         EXPECT(s.error.empty() && sopt(s, row.key) == kokoro_first.copy.u8string() && s.note.empty(), "an option family after Kokoro gets its folder");
     }
-    EXPECT(m->total() == kokoro_asked, "and asks the platform nothing");
+    EXPECT(m->lookup() == kokoro_asked, "and looks nothing up");
     set_env(kEspeakVar, nullptr);
     // Another library folder is a lookup of its own.
     const fs::path other = scratch("espeak_memo_other");
     const fs::path other_data = make_espeak_data(other);
     s = plan_espeak(kEspeakRows[0], other, &kokoro_first.platform);
-    EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == other_data.u8string() && m->total() > kokoro_asked,
+    EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == other_data.u8string() && m->lookup() > kokoro_asked,
            "another library folder is looked up on its own");
 
     // A refusal is not remembered: the next load asks again, and once eSpeak-ng can open the folder it loads, and that
@@ -1790,6 +1809,98 @@ static void espeak_memo() {
     expect_option_reaches(entry, sopt(s, kEspeakRows[0].key), lib_data, "the kept folder reaches the library's eSpeak data");
 }
 
+
+// A remembered private copy (native 1.5.1) is checked again by every load that would reuse it, as the copy path checks one
+// it finds in place (there, this user's, the library's bytes): another of the user's processes, a cleaner or a failing
+// disk can change it while this process runs. One that is not whole takes the copy path again, which repairs it.
+static void espeak_memo_copy_checked() {
+    if (!ascii_scratch("a remembered copy checked again")) return;
+    set_env(kEspeakVar, nullptr);
+    const fs::path dir = scratch_u8("espeak_memo_check_J\xC3\xBCrgen");
+    const fs::path data = make_espeak_data(dir);
+    const auto n = std::make_shared<Asked>();
+    const MemoWay way = memo_copy_way("espeak_memo_check_root", data, n);
+    const auto reaches_whole_copy = [&](const SessionPlan &plan, const EspeakRow &row) {
+        return plan.error.empty() && sopt(plan, row.key) == way.copy.u8string() && same_tree(data, way.copy);
+    };
+    SessionPlan s = plan_espeak(kEspeakRows[0], dir, &way.platform);
+    EXPECT(reaches_whole_copy(s, kEspeakRows[0]) && n->pin == 1 && n->make_private == 1, "(the first load makes the copy)");
+    const int opens = n->opens, made = n->make_private, held = n->pin;
+
+    // Whole: reused as it is; nothing is copied, made or held again.
+    s = plan_espeak(kEspeakRows[1], dir, &way.platform);
+    EXPECT(reaches_whole_copy(s, kEspeakRows[1]) && n->opens == opens && n->make_private == made && n->pin == held,
+           "a whole copy is reused as it is");
+
+    // A file's bytes changed: the load repairs the copy before it hands it on.
+    write(way.copy / "phontab", "phontab, changed");
+    s = plan_espeak(kEspeakRows[2], dir, &way.platform);
+    EXPECT(reaches_whole_copy(s, kEspeakRows[2]) && slurp(way.copy / "phontab") == "phontab v1",
+           "a remembered copy whose bytes changed is repaired before it is used again");
+    // A file gone.
+    std::error_code ec;
+    fs::remove(way.copy / "lang" / "gmw" / "en-US", ec);
+    s = plan_espeak(kEspeakRows[3], dir, &way.platform);
+    EXPECT(reaches_whole_copy(s, kEspeakRows[3]), "a remembered copy missing a file is repaired");
+    // A file added (eSpeak-ng reads every voice and language file it finds).
+    write(way.copy / "voices" / "!v" / "planted", "voice");
+    s = plan_espeak(kEspeakRows[4], dir, &way.platform);
+    EXPECT(reaches_whole_copy(s, kEspeakRows[4]) && !fs::exists(way.copy / "voices" / "!v" / "planted"),
+           "a remembered copy with a file added is repaired");
+    // The whole copy gone: Kokoro's load makes it again and hands audio.cpp that folder.
+    fs::remove_all(way.copy.parent_path(), ec);
+    const EspeakReach k = ensure_espeak_data(dir, way.platform);
+    EXPECT(k.error.empty() && k.folder == way.copy && espeak_var() == way.copy.u8string() && same_tree(data, way.copy),
+           "a remembered copy that was removed is made again");
+    set_env(kEspeakVar, nullptr);
+    EXPECT(n->pin >= held && n->make_private == made, "the user's folder was never made again: only what is below it");
+}
+
+// The one-time warning (espeak_note) is tracked apart from the lookup (native 1.5.1). A Kokoro load that found the folder
+// but was refused after (setting AUDIOCPP_ESPEAK_DATA failed) gave no warning; the folder stays found, and the next load
+// that uses it gives the warning, once.
+static void espeak_memo_warning() {
+    if (!ascii_scratch("the eSpeak-ng warning once per process")) return;
+    set_env(kEspeakVar, nullptr);
+    const fs::path dir = scratch_u8("espeak_memo_warn_J\xC3\xBCrgen");
+    const fs::path data = make_espeak_data(dir);
+    const auto n = std::make_shared<Asked>();
+    MemoWay way = memo_copy_way("espeak_memo_warn_root", data, n);
+    const auto refuse_first = std::make_shared<std::atomic<int>>(0);
+    way.platform.set_variable = [refuse_first, set = way.platform.set_variable](const std::string &v) {
+        return refuse_first->fetch_add(1) > 0 && set(v);
+    };
+    EspeakReach k = ensure_espeak_data(dir, way.platform);
+    EXPECT(k.error.find("setting AUDIOCPP_ESPEAK_DATA failed") != std::string::npos && espeak_note("kokoro_tts", k).empty(),
+           "(the variable cannot be set: the load is refused, with no warning)");
+    k = ensure_espeak_data(dir, way.platform);
+    EXPECT(k.error.empty() && k.remembered && k.folder == way.copy && !espeak_note("kokoro_tts", k).empty(),
+           "the next load reuses the folder found before and gives the warning the refused load never gave");
+    set_env(kEspeakVar, nullptr);
+    k = ensure_espeak_data(dir, way.platform);
+    EXPECT(k.error.empty() && espeak_note("kokoro_tts", k).empty(), "a later Kokoro load gives it no more");
+    set_env(kEspeakVar, nullptr);
+    for (const EspeakRow &row : kEspeakRows) {
+        const SessionPlan s = plan_espeak(row, dir, &way.platform);
+        EXPECT(s.error.empty() && sopt(s, row.key) == way.copy.u8string() && s.note.empty(), "nor does an option family after it");
+    }
+
+    // The same for an option family first: one refused after the lookup (its folder's spelling does not read back) notes
+    // nothing, and the warning comes with the first load that uses the folder. Modelled by a reader that refuses once.
+    const fs::path dir2 = scratch_u8("espeak_memo_warn2_J\xC3\xBCrgen");
+    const fs::path data2 = make_espeak_data(dir2);
+    const auto m = std::make_shared<Asked>();
+    MemoWay way2 = memo_copy_way("espeak_memo_warn2_root", data2, m);
+    const auto refuse = std::make_shared<std::atomic<bool>>(true);
+    way2.platform.set_variable = [refuse, set = way2.platform.set_variable](const std::string &v) { return !refuse->exchange(false) && set(v); };
+    k = ensure_espeak_data(dir2, way2.platform);
+    EXPECT(!k.error.empty(), "(Kokoro first, refused after its lookup)");
+    const SessionPlan first = plan_espeak(kEspeakRows[0], dir2, &way2.platform);
+    EXPECT(first.error.empty() && !first.note.empty(), "an option family after a refused Kokoro load gives the warning");
+    const SessionPlan second = plan_espeak(kEspeakRows[1], dir2, &way2.platform);
+    EXPECT(second.error.empty() && second.note.empty(), "once");
+    set_env(kEspeakVar, nullptr);
+}
 
 // ---- batch 3 (work/native-ggml1/batch3-facts-a.md, batch3-facts-b.md) ----
 static RequestInputs sano(const char *language, const char *load) {
@@ -2091,10 +2202,75 @@ static void seeds() {
     EXPECT(opt(plan_request(fam("chatterbox_turbo"), in("en")), "seed") == kDrawText, "chatterbox_turbo gets the draw");
 }
 
+// The seed draw (sk_tts_synth, native 1.5.1). std::random_device can throw (no entropy device, or none it can open), and an
+// exception leaving sk_tts_synth, an extern "C" function, ends the process: a source that throws still yields a seed. A
+// seed SOKUJI_TTS_SEED fixes is never drawn.
+static void seed_draws() {
+    const auto in_range = [](uint32_t s) { return s >= 1u && s <= 0x7fffffffu; };
+    // A source's bits fold into 1 to 2^31-1, never 0.
+    const std::pair<uint32_t, uint32_t> folds[] = {{0u, 1u}, {1u, 2u}, {0x7ffffffeu, 0x7fffffffu}, {0x7fffffffu, 1u},
+                                                   {0x80000000u, 2u}, {0xfffffffdu, 0x7fffffffu}, {0xffffffffu, 2u}};
+    for (const auto &[bits, want] : folds) {
+        const uint32_t got = draw_seed([bits = bits] { return bits; });
+        if (got != want) { std::printf("FAIL seed_draws: bits %08x fold to %u, want %u\n", bits, got, want); ++failures; }
+    }
+    // A source that throws, as std::random_device does when it cannot reach an entropy device.
+    const SeedSource throwing = []() -> uint32_t { throw std::runtime_error("random_device: no entropy device"); };
+    std::set<uint32_t> fallback;
+    bool escaped = false;
+    for (int i = 0; i < 8; ++i) {
+        try {
+            const uint32_t s = draw_seed(throwing);
+            EXPECT(in_range(s), "a source that throws: the seed is still within 1 to 2^31-1");
+            fallback.insert(s);
+        } catch (...) {
+            escaped = true;
+        }
+    }
+    EXPECT(!escaped, "a source that throws still yields a seed: the exception never leaves draw_seed");
+    EXPECT(escaped || fallback.size() == 8, "a source that throws: one draw after another, each seed differs");
+    // The library's own source, as sk_tts_synth draws.
+    bool device_threw = false;
+    try {
+        EXPECT(in_range(draw_seed(random_device_bits)), "a draw from std::random_device is within 1 to 2^31-1");
+    } catch (...) {
+        device_threw = true;
+    }
+    EXPECT(!device_threw, "a draw from std::random_device never throws");
+
+    // request_seed: a fixed seed is never drawn; without one, exactly one draw; a bad value refuses with no draw.
+    int draws = 0;
+    const auto drawer = [&draws] { ++draws; return 4242u; };
+    for (const char *fixed : {"0", "7", "4294967295"}) {
+        draws = 0;
+        const RequestSeed r = request_seed(fixed, drawer);
+        EXPECT(r.error.empty() && r.fixed_seed && std::to_string(*r.fixed_seed) == fixed, "a fixed seed is the request's");
+        EXPECT(draws == 0, "a seed SOKUJI_TTS_SEED fixes is never drawn: the drawer is not called");
+    }
+    draws = 0;
+    bool fixed_escaped = false;
+    try {
+        const RequestSeed r = request_seed("7", [] () -> uint32_t { throw std::runtime_error("random_device: no entropy device"); });
+        EXPECT(r.error.empty() && r.fixed_seed == 7u, "a fixed seed with a drawer that would throw: the fixed seed");
+    } catch (...) {
+        fixed_escaped = true;
+    }
+    EXPECT(!fixed_escaped, "a fixed seed never reaches a drawer that would throw");
+    for (const char *unset : {static_cast<const char *>(nullptr), ""}) {
+        draws = 0;
+        const RequestSeed r = request_seed(unset, drawer);
+        EXPECT(r.error.empty() && !r.fixed_seed && r.random_seed == 4242u && draws == 1, "unset: one fresh draw");
+    }
+    draws = 0;
+    const RequestSeed bad = request_seed("abc", drawer);
+    EXPECT(bad.error.find("SOKUJI_TTS_SEED") != std::string::npos && draws == 0, "a bad value refuses the request, with no draw");
+}
+
 // Task 16: Qwen3-TTS stops at a length its text allows. Unbounded, it generates up to its checkpoint's 8192 codec
 // frames (655 s); freshly loaded with the session's clip it ran away on this 17-character sentence (106-313 s of audio,
-// never ending, in both modes). Its bound, about twice the measured speaking rates: 5 s, plus 0.6 s per ideograph, kana
-// or hangul and 0.15 s per other code point, in 80 ms frames (12.5 a second), at most 2048.
+// never ending, in both modes). Its bound, about twice the measured speaking rates: 5 s, plus 0.6 s per ideograph, kana,
+// hangul or digit (ASCII 0-9 and full-width U+FF10-U+FF19: a digit is read as a word or more) and 0.15 s per other
+// code point, in 80 ms frames (12.5 a second), at most 2048.
 static void qwen3_bound() {
     const char *runaway = "我进入大群中住着大量社交猫的生活。";   // 16 ideographs + 。 (normally 5-8 s of audio)
     const int32_t r = qwen3_max_tokens(runaway);
@@ -2106,6 +2282,17 @@ static void qwen3_bound() {
     EXPECT(qwen3_max_tokens("안녕하세요") == 100, "hangul: 0.6 s each (8 s = 100 frames)");
     EXPECT(qwen3_max_tokens("𠀀") == 70, "an ideograph outside the BMP: 0.6 s (5.6 s = 70 frames)");
     EXPECT(qwen3_max_tokens("\xff\xfe") == 67, "invalid UTF-8: 0.15 s a byte, never a crash (5.3 s = 66.25 -> 67)");
+    EXPECT(qwen3_max_tokens("0123456789") == 138, "ASCII digits: 0.6 s each, as an ideograph (11 s = 137.5 -> 138 frames)");
+    EXPECT(qwen3_max_tokens("\xEF\xBC\x90\xEF\xBC\x91\xEF\xBC\x92\xEF\xBC\x93\xEF\xBC\x94\xEF\xBC\x95\xEF\xBC\x96\xEF\xBC\x97\xEF\xBC\x98\xEF\xBC\x99") == 138,
+           "full-width digits U+FF10-U+FF19: 0.6 s each (11 s = 138 frames)");
+    EXPECT(qwen3_max_tokens("/") == 65 && qwen3_max_tokens(":") == 65 && qwen3_max_tokens("\xEF\xBC\x8F") == 65 &&
+               qwen3_max_tokens("\xEF\xBC\x9A") == 65,
+           "the code points either side of each digit range (/ : and full-width / :) are other code points (5.15 s = 65 frames)");
+    // A digit-dense sentence (30 digits, 25 other characters) is read far slower than its characters suggest: 0.15 s a
+    // digit allowed 13.3 s (166 frames) for it, less than twice its reading.
+    const char *phone = "Call 1-800-555-0199 or 1-888-555-0123 before 12/31/2025";
+    EXPECT(qwen3_max_tokens(phone) == 335 && qwen3_max_tokens(phone) >= 14 * 12.5,
+           "the digit-dense sentence: 5 s + 30 x 0.6 s + 25 x 0.15 s = 26.75 s = 335 frames, at least 14 s");
 
     // A long English paragraph keeps room for a slow reading of it: at 10 characters a second (slower than the app's
     // 13 a second, which covers 80 % of the measured English sentences). The 2048-frame cap (163.8 s) binds from 1059
@@ -2192,6 +2379,8 @@ int main() {
     espeak_path_buffer();
     espeak_path_too_long_windows();
     espeak_memo();
+    espeak_memo_copy_checked();
+    espeak_memo_warning();
     espeak_beside_library();
     espeak_short_name();
     espeak_copy();
@@ -2212,6 +2401,7 @@ int main() {
     streaming_families();
     qwen3_bound();
     seeds();
+    seed_draws();
     if (failures) { std::printf("test_tts_request: %d failure(s)\n", failures); return 1; }
     std::printf("test_tts_request: ok\n");
     return 0;
