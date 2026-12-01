@@ -102,19 +102,25 @@ describe('the Try these features card', () => {
   it('turns live notes on only after the explanation, and nothing when cancelled', async () => {
     open();
     render(<TryFeaturesCard />);
+    // The press is the click, counted at the button whatever follows.
     fireEvent.click(screen.getByRole('button', { name: 'Set up live notes' }));
+    expect(calls('prompt_clicked')).toEqual([['prompt_clicked', { prompt: 'try_features', action: 'live_notes' }]]);
     fireEvent.click(within(consent()).getByRole('button', { name: 'Cancel' }));
     expect(useSettingsStore.getState()).toMatchObject({ liveNotes: false, liveNotesExplained: false });
     expect(calls('live_notes_toggled')).toHaveLength(0);
-    expect(calls('prompt_clicked')).toHaveLength(0);
+    expect(calls('prompt_clicked')).toHaveLength(1);
     expect(dialog()).toBeTruthy();
     expect(stored('prompts.batchSeen')).toBeUndefined();
+
+    // A second press, counted on its own; Turn on counts no further click.
+    vi.mocked(appTrack).mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Set up live notes' }));
+    expect(calls('prompt_clicked')).toHaveLength(1);
     fireEvent.click(within(consent()).getByRole('button', { name: 'Turn on' }));
     await settle();
     expect(useSettingsStore.getState()).toMatchObject({ liveNotes: true, liveNotesExplained: true });
     expect(appTrack).toHaveBeenCalledWith('live_notes_toggled', { on: true, source: 'try_features' });
-    expect(appTrack).toHaveBeenCalledWith('prompt_clicked', { prompt: 'try_features', action: 'live_notes' });
+    expect(calls('prompt_clicked')).toEqual([['prompt_clicked', { prompt: 'try_features', action: 'live_notes' }]]);
     expect(stored('prompts.batchSeen')).toBe(FEATURE_BATCH);
     expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull();
   });
@@ -128,13 +134,15 @@ describe('the Try these features card', () => {
     await settle();
     expect(useSettingsStore.getState().liveNotes).toBe(true);
     expect(calls('live_notes_toggled')).toEqual([['live_notes_toggled', { on: true, source: 'try_features' }]]);
+    expect(calls('prompt_clicked')).toEqual([['prompt_clicked', { prompt: 'try_features', action: 'live_notes' }]]);
     expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull();
 
-    // Already on: the card closes, and nothing is written or counted as a flip.
+    // Already on: the card closes, and nothing is written or counted as a flip; the press is counted.
     open({ liveNotes: { on: true, explained: true, access: 'ready' } }, {}, 'reopened');
     fireEvent.click(screen.getByRole('button', { name: 'Set up live notes' }));
     await settle();
     expect(calls('live_notes_toggled')).toHaveLength(1);
+    expect(calls('prompt_clicked')).toHaveLength(2);
     expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull();
   });
 
@@ -207,6 +215,29 @@ describe('the Try these features card', () => {
     expect(stored('prompts.batchSeen')).toBe(FEATURE_BATCH);
     // Closed by the session, not by the user.
     expect(calls('prompt_dismissed')).toHaveLength(0);
+  });
+
+  it('hides under another dialog and comes back when it goes, still open', () => {
+    open();
+    render(<TryFeaturesCard />);
+    expect(dialog()).toBeTruthy();
+    // The update dialog (or the VB-CABLE introduction) opened by itself: the card waits under it, not closed.
+    open({ covered: true });
+    expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull();
+    expect(useFeaturePrompts.getState().card).toBe('proactive');
+    expect(stored('prompts.batchSeen')).toBeUndefined();
+    expect(calls('prompt_dismissed')).toHaveLength(0);
+    open();
+    expect(dialog()).toBeTruthy();
+    expect(calls('prompt_shown')).toEqual([['prompt_shown', { prompt: 'try_features' }]]);
+  });
+
+  it('never draws during a session, not even before it closes', () => {
+    run.phase = 'running';
+    open();
+    render(<TryFeaturesCard />);
+    expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull();
+    expect(calls('prompt_shown')).toHaveLength(0);
   });
 
   it('marks nothing seen when a session starts with no card open', () => {

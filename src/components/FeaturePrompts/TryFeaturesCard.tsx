@@ -4,7 +4,8 @@
 // batch after an upgrade, on the idle screen, or reopened from Settings → General. One block per feature the user can
 // use (`cardItems`), each with its one action, which works for the user who sees it: Set up live notes (or Sign In),
 // Import a file (or What import needs). Live notes turn on only through the once-only explanation, shown in their
-// block. Any action, Got it, × or the backdrop closes it, and so does a session starting: closed is seen.
+// block. Any action, Got it, × or the backdrop closes it, and so does a session starting: closed is seen. Under another
+// dialog that opened by itself (the update dialog, the VB-CABLE introduction) it hides and waits, still open.
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, FileAudio, NotebookText, type LucideIcon } from 'lucide-react';
@@ -29,8 +30,18 @@ import './TryFeaturesCard.scss';
 /** The release notes of a version: where "See all updates" leads. */
 export const releaseNotesUrl = (version: string) => `https://github.com/kizuna-ai-lab/sokuji/releases/tag/v${version}`;
 
-/** An item's action taken: the card closes (stores its batch), counted with what was done. */
-type Done = (action: PromptAction) => void;
+/** What an item's button does with the card: counts the press, and closes it (storing its batch). */
+interface CardActions {
+  /** The button was pressed: counted at once, whatever follows. */
+  track(action: PromptAction): void;
+  close(): void;
+}
+
+/** A press that ends the card at once: counted, then closed. */
+const pressed = (card: CardActions, action: PromptAction) => {
+  card.track(action);
+  card.close();
+};
 
 interface BlockProps {
   icon: LucideIcon;
@@ -64,7 +75,7 @@ function Action({ label, run }: { label: string; run(): void }) {
 }
 
 /** Live notes: Set up live notes for usable notes, Sign In while Kizuna AI's wait for one. */
-function LiveNotesBlock({ action, done }: { action: Extract<CardItem, { kind: 'live-notes' }>['action']; done: Done }) {
+function LiveNotesBlock({ action, card }: { action: Extract<CardItem, { kind: 'live-notes' }>['action']; card: CardActions }) {
   const { t } = useTranslation();
   const service = useLineUpStore((s) => notesServiceOf(s.lineUp));
   const [explaining, setExplaining] = useState(false);
@@ -76,20 +87,22 @@ function LiveNotesBlock({ action, done }: { action: Extract<CardItem, { kind: 'l
       <Block icon={NotebookText} text={text} line={line}>
         <Action label={t('common.signIn', 'Sign In')} run={() => {
           useSettingsStore.getState().setAuthOverlay('sign-in');
-          done('sign_in');
+          pressed(card, 'sign_in');
         }} />
       </Block>
     );
   }
 
   const setUp = () => {
+    // The press is the click, on every path: a press then Cancel (or Got it) still counts.
+    card.track('live_notes');
     const { liveNotes, liveNotesExplained } = useSettingsStore.getState();
     // Already on (reopened from Settings): nothing to flip.
-    if (liveNotes) return done('live_notes');
+    if (liveNotes) return card.close();
     // Explained before: the explanation is not asked twice.
     if (liveNotesExplained) {
       void setNotesSwitch('live', true, 'try_features');
-      return done('live_notes');
+      return card.close();
     }
     setExplaining(true);
   };
@@ -102,7 +115,7 @@ function LiveNotesBlock({ action, done }: { action: Extract<CardItem, { kind: 'l
             onCancel={() => setExplaining(false)}
             onConfirm={() => {
               void setNotesSwitch('live', true, 'try_features');
-              done('live_notes');
+              card.close();
             }}
           />
         )
@@ -112,7 +125,7 @@ function LiveNotesBlock({ action, done }: { action: Extract<CardItem, { kind: 'l
 }
 
 /** Importing a recording: through History for a user who can, else what import needs, in the line-up. */
-function ImportBlock({ importAccess, done }: { importAccess: PromptFacts['importAccess']; done: Done }) {
+function ImportBlock({ importAccess, card }: { importAccess: PromptFacts['importAccess']; card: CardActions }) {
   const { t } = useTranslation();
   const text = t('prompts.card.import', 'Import a recording. Turn a recording or video you already have into text, then write notes.');
   if (importAccess.ready) {
@@ -120,7 +133,7 @@ function ImportBlock({ importAccess, done }: { importAccess: PromptFacts['import
       <Block icon={FileAudio} text={text}>
         <Action label={t('history.file.import', 'Import a file')} run={() => {
           useLayoutStore.getState().openHistory('try_features', { importFile: true });
-          done('import');
+          pressed(card, 'import');
         }} />
       </Block>
     );
@@ -129,7 +142,7 @@ function ImportBlock({ importAccess, done }: { importAccess: PromptFacts['import
     <Block icon={FileAudio} text={text} line={fileBlockWords(t, importAccess.missing)}>
       <Action label={t('prompts.importNeeds', 'What import needs')} run={() => {
         useSettingsStore.getState().navigateToSettings('lineup-transcription');
-        done('import_needs');
+        pressed(card, 'import_needs');
       }} />
     </Block>
   );
@@ -143,20 +156,22 @@ const TryFeaturesCard: React.FC = () => {
   const closeCard = useFeaturePrompts((s) => s.closeCard);
   const markShown = useFeaturePrompts((s) => s.markShown);
   const phase = useRunPhase();
-  const open = isElectron() && card !== null && facts !== null;
+  // Open, and drawn only at idle (never one frame into a session, which the effect below then closes it for) and not
+  // under another dialog that opened by itself meanwhile: hidden there, still open, and back when it goes.
+  const drawn = isElectron() && card !== null && facts !== null && phase === 'idle' && !facts.covered;
 
   // Never during a session: a session started by any route closes an open card at once, counted as closed.
   useEffect(() => {
     if (card !== null && phase !== 'idle') closeCard();
   }, [card, phase, closeCard]);
   useEffect(() => {
-    if (open) markShown('try_features');
-  }, [open, markShown]);
+    if (drawn) markShown('try_features');
+  }, [drawn, markShown]);
 
-  if (!open) return null;
-  const done: Done = (action) => {
-    closeCard();
-    appTrack('prompt_clicked', { prompt: 'try_features', action });
+  if (!drawn) return null;
+  const actions: CardActions = {
+    track: (action) => appTrack('prompt_clicked', { prompt: 'try_features', action }),
+    close: closeCard,
   };
   const dismiss = () => {
     closeCard();
@@ -165,8 +180,8 @@ const TryFeaturesCard: React.FC = () => {
   const block = (item: CardItem) => {
     switch (item.kind) {
       // Drawn again when its action changes, so an explanation opened for usable notes never outlives them.
-      case 'live-notes': return <LiveNotesBlock key={`live-notes-${item.action}`} action={item.action} done={done} />;
-      case 'import': return <ImportBlock key="import" importAccess={facts.importAccess} done={done} />;
+      case 'live-notes': return <LiveNotesBlock key={`live-notes-${item.action}`} action={item.action} card={actions} />;
+      case 'import': return <ImportBlock key="import" importAccess={facts.importAccess} card={actions} />;
       // The mobile beta's row comes with its join dialog.
       case 'beta': return null;
     }
