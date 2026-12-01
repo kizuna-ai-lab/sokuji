@@ -637,6 +637,16 @@ describe('planConfig', () => {
     expect(planConfig(must(ttsModel('vibevoice-1.5b'))).ttsMode).toBe(0);
   });
 
+  it('a card that streams slower than it speaks whole on a CPU loads offline on the CPU and streams on a GPU (task #213)', () => {
+    const qwen = must(ttsModel('qwen3-tts-0.6b'));
+    const on = (tier: string) => must(qwen.deployments.find((d) => d.tier === tier));
+    expect(planConfig(qwen, on('cpu')).ttsMode).toBe(1);
+    expect(planConfig(qwen, on('gpu-vulkan')).ttsMode).toBe(0);
+    expect(planConfig(qwen).ttsMode).toBe(0);   // no deployment named: the family's default
+    const moss = must(ttsModel('moss-tts-nano'));
+    expect(planConfig(moss, must(moss.deployments.find((d) => d.tier === 'cpu'))).ttsMode).toBe(0);
+  });
+
   it('the TTS fields are inert for a translation card', () => {
     const cfg = planConfig(must(translateModel('qwen2.5-0.5b')));
     expect([cfg.ttsFamily, cfg.ttsLanguage]).toEqual(['', '']);

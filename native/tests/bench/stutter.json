@@ -39,6 +39,14 @@
     "medianOfflineMs": 2931.35,
     "worstStartOverOfflineMs": -1324.7
   },
+  "dots-tts-mf@q8_0/cpu": {
+    "sentences": 5,
+    "clean": 2,
+    "pass": false,
+    "medianStartMs": 52248.4,
+    "medianOfflineMs": 26585,
+    "worstStartOverOfflineMs": 37146.8
+  },
   "dots-tts-soar@q8_0/accelerated": {
     "sentences": 20,
     "clean": 20,
@@ -46,6 +54,14 @@
     "medianStartMs": 564.55,
     "medianOfflineMs": 4180.65,
     "worstStartOverOfflineMs": -1928.6
+  },
+  "dots-tts-soar@q8_0/cpu": {
+    "sentences": 5,
+    "clean": 2,
+    "pass": false,
+    "medianStartMs": 64954.4,
+    "medianOfflineMs": 60474.8,
+    "worstStartOverOfflineMs": 33807.09999999999
   },
   "gradium-phonon-31m@q8_0/accelerated": {
     "sentences": 20,
@@ -431,6 +447,14 @@
     "medianOfflineMs": 1957.1,
     "worstStartOverOfflineMs": -1187.3
   },
+  "vibevoice-1.5b@q8_0/cpu": {
+    "sentences": 5,
+    "clean": 3,
+    "pass": false,
+    "medianStartMs": 38748.7,
+    "medianOfflineMs": 46661.9,
+    "worstStartOverOfflineMs": 1320
+  },
   "voxcpm1-0.5b@q8_0/accelerated": {
     "sentences": 20,
     "clean": 20,
@@ -454,6 +478,14 @@
     "medianStartMs": 111.65,
     "medianOfflineMs": 1373,
     "worstStartOverOfflineMs": -670.4
+  },
+  "voxcpm2@q8_0/cpu": {
+    "sentences": 5,
+    "clean": 5,
+    "pass": false,
+    "medianStartMs": 22564.7,
+    "medianOfflineMs": 16238.5,
+    "worstStartOverOfflineMs": 7357.799999999999
   },
   "zonos3-mini@q4_0/accelerated": {
     "sentences": 20,

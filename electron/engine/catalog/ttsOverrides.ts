@@ -47,6 +47,9 @@ export interface TtsCardOverride {
    * SK_TEST_OFFLINE_RECORDED_TTS), record it with `record_ops … <family> … 0 1`, and check its verdict; the catalog test
    * fails while the recording is missing. */
   readonly streaming?: false;
+  /** Loads offline on a CPU deployment, streams on a GPU (task #213): its streamed synthesis on a CPU starts later than
+   *  its whole sentence (native/tests/bench/stutter.json's CPU row fails). */
+  readonly cpuStreams?: false;
 }
 
 export interface TtsFamilyOverride {
@@ -168,6 +171,7 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'ming3-tts-0.5b', name: 'Ming 3.0 TTS 0.5B', family: 'ming3_tts', packages: /^ming_3_0_tts_0_5b_/,
       clones: true, sampleRate: 44100, presets: ['US_Emma', 'US_James', 'UK_George', 'UK_Charlotte'],
+      cpuStreams: false,   // CPU: streamed synthesis takes 2.14x the offline one (task #213, stutter.json)
     }],
   },
   // facts §2: two checkpoints. VoiceClone needs a clip and its transcript; CustomVoice refuses clips, speaker "1". Apache-2.0.
@@ -294,10 +298,12 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       {
         id: 'dots-tts-soar', name: 'dots.tts SOAR', family: 'dots_tts_soar', packages: /^dots_tts_soar_/, languages: DOTS_LANGS,
         clones: true, voiceRequired: true, sampleRate: 48000,
+        cpuStreams: false,   // CPU: replayed start 65.0 s vs 60.5 s offline, 2 of 5 sentences without a stall (task #213)
       },
       {
         id: 'dots-tts-mf', name: 'dots.tts MeanFlow', family: 'dots_tts_mf', packages: /^dots_tts_mf_/, languages: DOTS_LANGS,
         clones: true, voiceRequired: true, sampleRate: 48000,
+        cpuStreams: false,   // CPU: stall-free start 52.5 s vs 26.6 s offline (task #213)
       },
     ],
   },
@@ -305,7 +311,8 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
   vibevoice: {
     batch: 2, pinRevision: true,
     cards: [
-      { id: 'vibevoice-1.5b', name: 'VibeVoice 1.5B', family: 'vibevoice', packages: /^vibevoice_1_5b_/, clones: true, sampleRate: 24000 },
+      // CPU: 3 of 5 sentences without a stall when streamed (task #213), so it loads offline on a CPU.
+      { id: 'vibevoice-1.5b', name: 'VibeVoice 1.5B', family: 'vibevoice', packages: /^vibevoice_1_5b_/, clones: true, sampleRate: 24000, cpuStreams: false },
       // Its own family name so the catalog can keep it off the CPU (owner, card f2231f4c; sk_tts_request.cpp has the row).
       // Whole sentences (owner, card 7e164bd7, task #199): it loads offline and is checked against vibevoice's offline graph.
       {

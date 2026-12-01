@@ -64,6 +64,17 @@ const OFFLINE_SINCE_PORT = new Set(['supertonic-3', 'index-tts2.5']);
 const loadsOffline = (result: unknown): unknown => (Array.isArray(result)
   ? result.map((p: { config: Record<string, unknown> }) => ({ ...p, config: { ...p.config, tts_mode: 1 } }))
   : result);
+// Task #213 (after the port): these golden cards load offline on a CPU deployment and stream on a GPU, so each of their
+// CPU plans carries the speech load mode 1.
+const CPU_OFFLINE_SINCE_PORT = new Set(['qwen3-tts-0.6b', 'qwen3-tts-1.7b', 'voxcpm1-0.5b', 'voxcpm2', 'irodori-tts-v4-small']);
+const loadsOfflineOnCpu = (result: unknown): unknown => (Array.isArray(result)
+  ? result.map((p: { tier: string; config: Record<string, unknown> }) => (p.tier === 'cpu' ? { ...p, config: { ...p.config, tts_mode: 1 } } : p))
+  : result);
+const expectedTts = (c: Case): unknown => {
+  if (OFFLINE_SINCE_PORT.has(c.model)) return loadsOffline(c.result);
+  if (CPU_OFFLINE_SINCE_PORT.has(c.model)) return loadsOfflineOnCpu(c.result);
+  return c.result;
+};
 const estBytes = (d: Deployment) => d.estBytes;
 const formatReady = () => true;
 
@@ -90,6 +101,6 @@ describe('the planner equals the Python planner', () => {
       case '_llamacpp_variant_row': got = answer(() => llamacppVariantRow(card(c.model), m, pin, 0, budget, new Set(), { estBytes })); break;
       default: throw new Error(`unknown fn ${c.fn}`);
     }
-    expect(got).toEqual(c.fn === 'resolve_tts' && OFFLINE_SINCE_PORT.has(c.model) ? loadsOffline(c.result) : c.result);
+    expect(got).toEqual(c.fn === 'resolve_tts' ? expectedTts(c) : c.result);
   });
 });

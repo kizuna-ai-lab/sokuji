@@ -6,7 +6,7 @@
  * caller that did the I/O (accel). Every function here is table-testable with plain values.
  */
 import {
-  TC_CURATED_MIN_RANK, asrModel, recordingFamily, resolveTtsCard, runsOffline, translateModel,
+  TC_CURATED_MIN_RANK, asrModel, recordingFamily, resolveTtsCard, runsOfflineOn, translateModel,
   type Deployment, type ModelBase, type TranslateModel, type TtsModel,
 } from './catalog';
 import type { DeviceProfile, Machine, OpCoverage } from './accel/machine';
@@ -72,7 +72,7 @@ export function planConfig(model: ModelBase, deployment?: Deployment): PlanConfi
     ttsFamily: m.family ?? '',
     ttsLanguage: m.loadLanguage ?? '',
     ttsExtraFiles: [...(deployment?.extraFiles ?? []), ...(m.extraFiles ?? [])],
-    ttsMode: runsOffline(model) ? 1 : 0,
+    ttsMode: runsOfflineOn(model, deployment?.tier) ? 1 : 0,
     ttsRevision: deployment?.revision ?? '',
     revision: deployment?.revision ?? '',
   };

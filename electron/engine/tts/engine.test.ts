@@ -82,6 +82,13 @@ describe('init', () => {
     expect(eng.resolved!.rtf).toBe(0.1);
   });
 
+  it('hands the rtf it measured to the backend, for the one-shot deadline (task #213)', async () => {
+    const got: Array<number | null> = [];
+    stub(oneShot({ setRtf: (r: number | null) => { got.push(r); } }), plan('fake_oneshot'));
+    await new TtsEngine().init('piper-en-amy');
+    expect(got).toEqual([0.1]);
+  });
+
   it("reports the plan's family, and none when it has none", async () => {
     stub(oneShot(), plan('fake', 'moss_tts_nano'));
     const eng = new TtsEngine();

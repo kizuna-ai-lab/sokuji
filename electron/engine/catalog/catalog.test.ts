@@ -99,6 +99,12 @@ const STREAMS_SINCE_PORT: Readonly<Record<string, boolean>> = {
   'index-tts2.5': false, 'supertonic-3': false,
 };
 
+// Task #213 (after the port): these golden cards load offline on a CPU deployment, since their streamed synthesis there
+// starts later than their whole sentence; every other speech card streams on a CPU as on a GPU.
+const CPU_OFFLINE_SINCE_PORT: ReadonlySet<string> = new Set([
+  'qwen3-tts-0.6b', 'qwen3-tts-1.7b', 'voxcpm1-0.5b', 'voxcpm2', 'irodori-tts-v4-small',
+]);
+
 describe('the catalog equals the Python catalog', () => {
   const byKind = { asr: asrModels(), translate: translateModels(), tts: ttsModels() } as const;
   it.each(golden.cases.map((c) => [`${c.kind}:${c.id}`, c] as const))('%s', (_label, c) => {
@@ -112,7 +118,7 @@ describe('the catalog equals the Python catalog', () => {
     const want = c.kind === 'tts' && c.id in STREAMS_SINCE_PORT ? { ...golden, streaming: STREAMS_SINCE_PORT[c.id] } : golden;
     expect(snake(card)).toEqual({
       license: null,
-      ...(c.kind === 'tts' ? { pick_default_quant: false } : {}),
+      ...(c.kind === 'tts' ? { pick_default_quant: false, cpu_streams: !CPU_OFFLINE_SINCE_PORT.has(c.id) } : {}),
       ...want,
       // Owner decision 2026-11-30: Pocket TTS credits Kyutai in the name and asks for consent (the golden predates both).
       ...((POCKET_IDS as readonly string[]).includes(c.id) ? { name: `${want.name} · Kyutai`, license: snake(KYUTAI_LICENSE) } : {}),
@@ -1276,6 +1282,23 @@ describe('speech cards stream with their family (task #199)', () => {
     for (const m of offline) expect(planConfig(m).ttsMode, m.id).toBe(1);
     // Their graph families' other cards keep streaming.
     for (const id of ['m5-tts-customvoice', 'vibevoice-1.5b']) expect(planConfig(must(ttsModel(id))).ttsMode, id).toBe(0);
+  });
+
+  it('a streaming card streams on a CPU exactly when its CPU replay passes (task #213, native/tests/bench/stutter.json)', () => {
+    const stutter = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'native', 'tests', 'bench', 'stutter.json'), 'utf8')) as
+      Record<string, { pass: boolean }>;
+    const judged: string[] = [];
+    for (const m of ttsModels().filter((x) => x.streaming)) {
+      const row = Object.entries(stutter).find(([key]) => key.startsWith(`${m.id}@`) && key.endsWith('/cpu'));
+      if (!row) continue;   // no CPU tier, or never replayed on a CPU
+      judged.push(m.id);
+      expect(m.cpuStreams, `${m.id}: CPU replay ${row[1].pass ? 'passes' : 'fails'}`).toBe(row[1].pass);
+      const cpu = m.deployments.find((d) => d.tier === 'cpu');
+      if (cpu) expect(planConfig(m, cpu).ttsMode, m.id).toBe(row[1].pass ? 0 : 1);
+    }
+    // Every streaming card with a CPU tier has a CPU row to be judged by.
+    const cpuStreaming = ttsModels().filter((x) => x.streaming && x.deployments.some((d) => d.tier === 'cpu')).map((x) => x.id);
+    expect(judged.sort()).toEqual(cpuStreaming.sort());
   });
 
   it('a card is checked against the recording of the graph it runs: the offline one exactly when it loads offline', () => {
