@@ -109,7 +109,9 @@ const PromptHost: React.FC = () => {
   ]);
 
   useEffect(() => {
-    evaluate(env);
+    // The intro publishes it before this commit's effects run, which may be after this render read it: the store's
+    // word is the latest, so a cover that opened in this very commit is never missed.
+    evaluate(env.covered ? env : { ...env, covered: useVbCableStore.getState().introShowing });
   }, [env, evaluate]);
 
   // Gone (the subtitle takeover): the last state it handed over no longer stands, and nothing is taken meanwhile.

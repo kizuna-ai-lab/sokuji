@@ -85,6 +85,11 @@ describe('the other proactive prompts', () => {
     expect(showing('live_notes_idle', 'live_notes_idle', testFacts({ idle: false }))).toBe(false);
     expect(showing('live_notes_idle', 'try_features', testFacts())).toBe(false);
     expect(showing('live_notes_idle', 'live_notes_idle', testFacts({}, { liveNotesIdleDismissed: true }))).toBe(false);
+    // A tour, wizard, sign-in, update dialog or intro over the screen hides a hint, and it returns when the cover clears.
+    expect(showing('live_notes_idle', 'live_notes_idle', testFacts({ covered: true }))).toBe(false);
+    expect(showing('mobile_beta_hint', 'mobile_beta_hint', testFacts({ covered: true, betaOffered: true, platforms: ['ios'] }, { batchSeen: FEATURE_BATCH }))).toBe(false);
+    expect(showing('mobile_beta_hint', 'mobile_beta_hint', testFacts({ covered: false, betaOffered: true, platforms: ['ios'] }, { batchSeen: FEATURE_BATCH }))).toBe(true);
+    expect(showing('history_dot', 'history_dot', testFacts({ idle: false, covered: true }))).toBe(true);
     expect(showing('history_dot', 'history_dot', testFacts({ idle: false }))).toBe(true);
     expect(showing('history_dot', 'history_dot', testFacts({}, { historyVisited: true }))).toBe(false);
   });

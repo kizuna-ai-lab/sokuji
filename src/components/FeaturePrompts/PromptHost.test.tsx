@@ -1,6 +1,7 @@
 // The prompts' host: it hands the store the app's state and tells it when History opens.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
+import React, { useLayoutEffect } from 'react';
 
 const settings = vi.hoisted(() => {
   const stored = new Map<string, unknown>();
@@ -224,6 +225,24 @@ describe('PromptHost', () => {
       expect({ name, covered: env()?.covered }).toEqual({ name, covered: false });
       useFeaturePrompts.setState({ slot: null, card: null });
     }
+  });
+
+  it('does not take the slot in the commit where the tour ends and the intro opens', async () => {
+    tour.active = true;
+    // What the intro does: it publishes the cover in the commit where it becomes wanted, ahead of every effect.
+    const Intro: React.FC = () => {
+      useLayoutEffect(() => { useVbCableStore.getState().setIntroShowing(!tour.active); });
+      return null;
+    };
+    const { rerender } = render(<><Intro /><PromptHost /></>);
+    await settle();
+    expect(prompts().slot).toBeNull();
+    tour.active = false;
+    rerender(<><Intro /><PromptHost /></>);
+    await settle();
+    expect(env()?.covered).toBe(true);
+    expect(prompts().slot).toBeNull();
+    expect(prompts().card).toBeNull();
   });
 
   it('is off the main screen in Settings, in History and in subtitle mode', async () => {

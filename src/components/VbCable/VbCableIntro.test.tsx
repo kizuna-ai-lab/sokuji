@@ -1,6 +1,7 @@
 // src/components/VbCable/VbCableIntro.test.tsx
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import React, { useEffect } from 'react';
 import type { VbCablePresence } from '../../lib/audio/vbCable';
 
 vi.mock('react-i18next', async (importOriginal) => ({
@@ -43,6 +44,23 @@ beforeEach(() => {
 });
 
 describe('VbCableIntro', () => {
+  it('publishes that it is showing in the commit where the tour ends, before any effect of that commit runs', () => {
+    tour.active = true;
+    const seen: boolean[] = [];
+    // An effect ahead of the intro's own: what the prompts' host does when it reads the cover.
+    const Probe: React.FC = () => {
+      useEffect(() => { seen.push(useVbCableStore.getState().introShowing); });
+      return null;
+    };
+    const { rerender } = render(<><Probe /><VbCableIntro /></>);
+    expect(useVbCableStore.getState().introShowing).toBe(false);
+    seen.length = 0;
+    tour.active = false;
+    rerender(<><Probe /><VbCableIntro /></>);
+    expect(seen[0]).toBe(true);
+    expect(dialog()).toBeInTheDocument();
+  });
+
   it('opens once VB-CABLE is missing and the translation is spoken into the virtual microphone', () => {
     render(<VbCableIntro />);
     expect(dialog()).toBeInTheDocument();
@@ -116,6 +134,8 @@ describe('VbCableIntro', () => {
     tour.active = false;
     r.rerender(<VbCableIntro />);
     expect(useVbCableStore.getState().introShowing).toBe(true);
+    // As the real store does: closing marks the intro seen, so it is no longer wanted.
+    actions.markIntroSeen.mockImplementationOnce(() => { state({ introSeen: true }); });
     fireEvent.click(screen.getByText('not-now'));
     expect(useVbCableStore.getState().introShowing).toBe(false);
     r.unmount();

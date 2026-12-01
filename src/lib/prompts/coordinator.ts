@@ -141,9 +141,13 @@ export function takeSlot(slot: ProactivePrompt | null, f: PromptFacts): Proactiv
   return first === 'history_dot' || (f.idle && f.mainScreen && !f.covered) ? first : null;
 }
 
-/** Whether a slot-holding hint or the dot shows now: ② and ⑥ only while idle. The card's own state is the store's. */
+/**
+ * Whether a slot-holding hint or the dot shows now: the hints only while idle and with nothing over the screen (a tour,
+ * wizard, sign-in, update dialog or intro hides them, and they return when it clears); the dot marks a button and
+ * needs neither. The card's own state is the store's.
+ */
 export function showing(p: Exclude<ProactivePrompt, 'try_features'>, slot: ProactivePrompt | null, f: PromptFacts): boolean {
-  return slot === p && wants(p, f) && (p === 'history_dot' || f.idle);
+  return slot === p && wants(p, f) && (p === 'history_dot' || (f.idle && !f.covered));
 }
 
 /** Whether this user ran the app before this launch: a setup record existed, or the tour record was migrated. */

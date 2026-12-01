@@ -1,5 +1,5 @@
 // src/components/VbCable/VbCableIntro.tsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from '../Modal/Modal';
 import { useTour } from '../Tour/TourProvider';
@@ -35,21 +35,23 @@ const VbCableIntro: React.FC = () => {
   usePlan();
   useRoutingStore((s) => s.participantSpeech);
   const [open, setOpen] = useState(false);
-  // On screen: the prompts wait while it is.
-  useEffect(() => {
-    setIntroShowing(open);
-    return () => setIntroShowing(false);
-  }, [open, setIntroShowing]);
-
-  useEffect(() => {
-    if (presence !== 'not-applicable') void load();
-  }, [presence, load]);
 
   const wanted = presence === 'missing' && channel !== null && introSeen === false && !tourActive
     && speechFromStores().other && !faceToFaceFromStores();
   useEffect(() => {
     if (wanted) setOpen(true);
   }, [wanted]);
+
+  // On screen: the prompts wait while it is. Published as soon as it is wanted, in the commit where the tour ends and
+  // before any effect of that commit runs, so there is no moment the app counts as uncovered between the two.
+  useLayoutEffect(() => {
+    setIntroShowing(open || wanted);
+  }, [open, wanted, setIntroShowing]);
+  useLayoutEffect(() => () => setIntroShowing(false), [setIntroShowing]);
+
+  useEffect(() => {
+    if (presence !== 'not-applicable') void load();
+  }, [presence, load]);
 
   // VB-CABLE turned up with nothing left to say (installed by hand, then Check
   // again): the notice draws nothing, so the dialog would stand empty.
