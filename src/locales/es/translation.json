@@ -2483,12 +2483,30 @@
       "liveNotes": "Notas en directo. Mientras te reúnes, el lado derecho anota los puntos clave, las decisiones y las tareas; después se guardan en el Historial.",
       "setUpLiveNotes": "Configurar notas en directo",
       "import": "Importa una grabación. Convierte en texto una grabación o un vídeo que ya tengas y luego escribe notas.",
-      "seeAll": "Ver todas las novedades"
+      "seeAll": "Ver todas las novedades",
+      "beta": "Sokuji en tu teléfono (beta). Disponible en {{platforms}}. Solo con el servicio alojado de Kizuna AI."
     },
     "reopen": {
       "name": "Presentación de funciones",
       "line": "Vuelve a ver la tarjeta «Prueba estas funciones».",
       "show": "Mostrar"
+    },
+    "beta": {
+      "howToJoin": "Cómo unirte",
+      "title": "Sokuji en tu teléfono (beta)",
+      "line": "Escanea el código con tu teléfono para abrir la página de registro. Solo con el servicio alojado de Kizuna AI; inicia sesión con la misma cuenta.",
+      "qr": "Código QR de la página de registro",
+      "iosSteps": "1. Instala TestFlight desde la App Store. 2. Abre el enlace de invitación y sigue las indicaciones.",
+      "androidSteps": "1. Únete al grupo de Google de los probadores. 2. Abre el enlace de pruebas, sigue la página para convertirte en probador y luego instala la app desde Google Play.",
+      "androidNeeds": "Requiere una cuenta de Google",
+      "copy": "Copiar enlace",
+      "copied": "Copiado"
+    },
+    "betaHint": "Sokuji para {{platforms}} ya está abierto a pruebas (solo con el servicio alojado de Kizuna AI).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone y Android"
     }
   }
 }

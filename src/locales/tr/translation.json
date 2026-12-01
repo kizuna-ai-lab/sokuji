@@ -2483,12 +2483,30 @@
       "liveNotes": "Canlı notlar. Toplantı sırasında sağ taraf önemli noktaları, kararları ve yapılacakları not alır; ardından bunlar Geçmiş'e kaydedilir.",
       "setUpLiveNotes": "Canlı notları ayarla",
       "import": "Bir kaydı içe aktarın. Elinizdeki bir ses kaydını veya videoyu metne dönüştürün, ardından not yazın.",
-      "seeAll": "Tüm güncellemeleri gör"
+      "seeAll": "Tüm güncellemeleri gör",
+      "beta": "Telefonunuzda Sokuji (beta). {{platforms}} için açık. Yalnızca Kizuna AI barındırılan hizmetiyle."
     },
     "reopen": {
       "name": "Özellik tanıtımları",
       "line": "“Bu özellikleri deneyin” kartını yeniden görün.",
       "show": "Göster"
+    },
+    "beta": {
+      "howToJoin": "Nasıl katılırsınız",
+      "title": "Telefonunuzda Sokuji (beta)",
+      "line": "Katılım sayfasını açmak için telefonunuzla tarayın. Yalnızca Kizuna AI barındırılan hizmetiyle; aynı hesapla oturum açın.",
+      "qr": "Katılım sayfasının QR kodu",
+      "iosSteps": "1. App Store’dan TestFlight’ı yükleyin. 2. Davet bağlantısını açın ve yönergeleri izleyin.",
+      "androidSteps": "1. Test kullanıcılarının Google grubuna katılın. 2. Test bağlantısını açın, sayfadaki adımlarla test kullanıcısı olun, ardından Google Play’den yükleyin.",
+      "androidNeeds": "Google hesabı gerekir",
+      "copy": "Bağlantıyı kopyala",
+      "copied": "Kopyalandı"
+    },
+    "betaHint": "{{platforms}} için Sokuji test için açıldı (yalnızca Kizuna AI barındırılan hizmetiyle).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone ve Android"
     }
   }
 }

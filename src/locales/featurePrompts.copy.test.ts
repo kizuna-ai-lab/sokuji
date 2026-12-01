@@ -44,6 +44,56 @@ const COPY: Record<string, [string, string]> = {
   'prompts.reopen.name': ['Feature introductions', '功能介绍'],
   'prompts.reopen.line': ['See the “Try these features” card again.', '再看一次“试试这些功能”卡片。'],
   'prompts.reopen.show': ['Show', '查看'],
+  'prompts.platforms.ios': ['iPhone', 'iPhone'],
+  'prompts.platforms.android': ['Android', 'Android'],
+  'prompts.card.beta': [
+    'Sokuji on your phone (beta). Open on {{platforms}}. Kizuna AI hosted service only.',
+    '手机上的 Sokuji（测试版）。已开放：{{platforms}}。仅限 Kizuna AI 托管服务。',
+  ],
+  'prompts.beta.howToJoin': [
+    'How to join',
+    '如何加入',
+  ],
+  'prompts.beta.title': [
+    'Sokuji on your phone (beta)',
+    '手机上的 Sokuji（测试版）',
+  ],
+  'prompts.beta.line': [
+    'Scan with your phone to open the join page. Kizuna AI hosted service only; sign in with the same account.',
+    '用手机扫码打开加入页面。仅限 Kizuna AI 托管服务；请使用同一个账号登录。',
+  ],
+  'prompts.beta.qr': [
+    'QR code of the join page',
+    '加入页面的二维码',
+  ],
+  'prompts.beta.iosSteps': [
+    '1. Install TestFlight from the App Store. 2. Open the invite link and follow the prompts.',
+    '1. 在 App Store 安装 TestFlight。2. 打开邀请链接，按提示操作。',
+  ],
+  'prompts.beta.androidSteps': [
+    "1. Join the testers' Google group. 2. Open the testing link, follow the page to become a tester, then install from Google Play.",
+    '1. 加入测试人员的 Google 群组。2. 打开测试链接，按页面提示成为测试者，然后从 Google Play 安装。',
+  ],
+  'prompts.beta.androidNeeds': [
+    'Needs a Google account',
+    '需要 Google 账号',
+  ],
+  'prompts.beta.copy': [
+    'Copy link',
+    '复制链接',
+  ],
+  'prompts.beta.copied': [
+    'Copied',
+    '已复制',
+  ],
+  'prompts.betaHint': [
+    'Sokuji for {{platforms}} is open for testing (Kizuna AI hosted service only).',
+    'Sokuji 的 {{platforms}} 版已开放测试（仅限 Kizuna AI 托管服务）。',
+  ],
+  'prompts.platforms.both': [
+    'iPhone and Android',
+    'iPhone 和 Android',
+  ],
 };
 
 /** A platform's own name: the same word in every language. */

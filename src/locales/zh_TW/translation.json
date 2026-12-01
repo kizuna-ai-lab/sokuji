@@ -2483,12 +2483,30 @@
       "liveNotes": "即時紀要。開會時，右側會記下要點、決定和待辦事項；會後儲存到歷史。",
       "setUpLiveNotes": "設定即時紀要",
       "import": "匯入錄音。把你已有的錄音或影片轉成文字，再寫紀要。",
-      "seeAll": "查看全部更新"
+      "seeAll": "查看全部更新",
+      "beta": "手機上的 Sokuji（測試版）。已開放：{{platforms}}。僅限 Kizuna AI 託管服務。"
     },
     "reopen": {
       "name": "功能介紹",
       "line": "再看一次「試試這些功能」卡片。",
       "show": "查看"
+    },
+    "beta": {
+      "howToJoin": "如何加入",
+      "title": "手機上的 Sokuji（測試版）",
+      "line": "用手機掃碼開啟加入頁面。僅限 Kizuna AI 託管服務；請使用同一個帳號登入。",
+      "qr": "加入頁面的 QR 碼",
+      "iosSteps": "1. 在 App Store 安裝 TestFlight。2. 開啟邀請連結，依提示操作。",
+      "androidSteps": "1. 加入測試人員的 Google 群組。2. 開啟測試連結，依頁面提示成為測試者，然後從 Google Play 安裝。",
+      "androidNeeds": "需要 Google 帳號",
+      "copy": "複製連結",
+      "copied": "已複製"
+    },
+    "betaHint": "Sokuji 的 {{platforms}} 版已開放測試（僅限 Kizuna AI 託管服務）。",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone 和 Android"
     }
   }
 }

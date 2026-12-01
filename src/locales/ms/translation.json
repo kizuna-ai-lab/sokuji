@@ -2483,12 +2483,30 @@
       "liveNotes": "Nota langsung. Semasa anda bermesyuarat, bahagian kanan mencatat perkara utama, keputusan dan tugasan; selepas itu ia disimpan ke Sejarah.",
       "setUpLiveNotes": "Sediakan nota langsung",
       "import": "Import rakaman. Tukar rakaman atau video yang sudah anda miliki kepada teks, kemudian tulis nota.",
-      "seeAll": "Lihat semua kemas kini"
+      "seeAll": "Lihat semua kemas kini",
+      "beta": "Sokuji pada telefon anda (beta). Dibuka untuk {{platforms}}. Hanya dengan perkhidmatan terhos Kizuna AI."
     },
     "reopen": {
       "name": "Pengenalan ciri",
       "line": "Lihat kad “Cuba ciri-ciri ini” sekali lagi.",
       "show": "Tunjukkan"
+    },
+    "beta": {
+      "howToJoin": "Cara menyertai",
+      "title": "Sokuji pada telefon anda (beta)",
+      "line": "Imbas dengan telefon anda untuk membuka halaman penyertaan. Hanya dengan perkhidmatan terhos Kizuna AI; log masuk dengan akaun yang sama.",
+      "qr": "Kod QR halaman penyertaan",
+      "iosSteps": "1. Pasang TestFlight daripada App Store. 2. Buka pautan jemputan dan ikut arahan.",
+      "androidSteps": "1. Sertai kumpulan Google penguji. 2. Buka pautan ujian, ikut halaman itu untuk menjadi penguji, kemudian pasang daripada Google Play.",
+      "androidNeeds": "Memerlukan akaun Google",
+      "copy": "Salin pautan",
+      "copied": "Disalin"
+    },
+    "betaHint": "Sokuji untuk {{platforms}} dibuka untuk ujian (hanya dengan perkhidmatan terhos Kizuna AI).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone dan Android"
     }
   }
 }

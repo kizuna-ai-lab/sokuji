@@ -136,6 +136,18 @@ describe('the slot', () => {
     expect(stored('prompts.batchSeen')).toBe(FEATURE_BATCH);
   });
 
+  it('a card that listed a beta row, closed once the host is gone, still stores the platforms', async () => {
+    await load({ version: '0.53.0', upgraded: true });
+    act(() => state().evaluate(testEnv({ betaOffered: true })));
+    expect(state()).toMatchObject({ card: 'proactive' });
+    act(() => state().evaluate(testEnv({ betaOffered: true, ready: false })));
+    expect(state().facts).toBeNull();
+    state().closeCard();
+    expect(stored('prompts.batchSeen')).toBe(FEATURE_BATCH);
+    expect(stored('prompts.betaPlatformsDismissed')).toEqual(['ios']);
+    expect(state().flags.betaPlatformsDismissed).toEqual(['ios']);
+  });
+
   it('takes nothing before it is loaded or before the host says ready', async () => {
     state().evaluate(testEnv());
     expect(state()).toMatchObject({ slot: null, facts: null });

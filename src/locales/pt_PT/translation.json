@@ -2483,12 +2483,30 @@
       "liveNotes": "Notas em direto. Durante a reunião, o lado direito regista os pontos principais, as decisões e as tarefas; depois, são guardadas no Histórico.",
       "setUpLiveNotes": "Configurar notas em direto",
       "import": "Importar uma gravação. Transforme em texto uma gravação ou um vídeo que já tenha e depois escreva notas.",
-      "seeAll": "Ver todas as novidades"
+      "seeAll": "Ver todas as novidades",
+      "beta": "Sokuji no telemóvel (beta). Disponível para {{platforms}}. Apenas no serviço alojado da Kizuna AI."
     },
     "reopen": {
       "name": "Apresentação de funcionalidades",
       "line": "Ver novamente o cartão «Experimente estas funcionalidades».",
       "show": "Mostrar"
+    },
+    "beta": {
+      "howToJoin": "Como participar",
+      "title": "Sokuji no telemóvel (beta)",
+      "line": "Leia o código com o telemóvel para abrir a página de adesão. Apenas no serviço alojado da Kizuna AI; inicie sessão com a mesma conta.",
+      "qr": "Código QR da página de adesão",
+      "iosSteps": "1. Instale o TestFlight a partir da App Store. 2. Abra a ligação do convite e siga as indicações.",
+      "androidSteps": "1. Junte-se ao grupo Google dos testadores. 2. Abra a ligação de teste, siga a página para se tornar testador e depois instale a partir do Google Play.",
+      "androidNeeds": "Requer uma conta Google",
+      "copy": "Copiar ligação",
+      "copied": "Copiado"
+    },
+    "betaHint": "O Sokuji para {{platforms}} está aberto a testes (apenas no serviço alojado da Kizuna AI).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone e Android"
     }
   }
 }

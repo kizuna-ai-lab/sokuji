@@ -2483,12 +2483,30 @@
       "liveNotes": "Live-Notizen. Während Ihres Meetings hält die rechte Seite die wichtigsten Punkte, Entscheidungen und Aufgaben fest; danach werden sie im Verlauf gespeichert.",
       "setUpLiveNotes": "Live-Notizen einrichten",
       "import": "Eine Aufnahme importieren. Machen Sie aus einer vorhandenen Aufnahme oder einem Video Text und schreiben Sie dann Notizen.",
-      "seeAll": "Alle Neuerungen ansehen"
+      "seeAll": "Alle Neuerungen ansehen",
+      "beta": "Sokuji auf Ihrem Smartphone (Beta). Verfügbar für {{platforms}}. Nur mit dem gehosteten Kizuna-AI-Dienst."
     },
     "reopen": {
       "name": "Funktionsvorstellungen",
       "line": "Die Karte „Probieren Sie diese Funktionen aus“ noch einmal ansehen.",
       "show": "Anzeigen"
+    },
+    "beta": {
+      "howToJoin": "So machen Sie mit",
+      "title": "Sokuji auf Ihrem Smartphone (Beta)",
+      "line": "Scannen Sie den Code mit Ihrem Smartphone, um die Beitrittsseite zu öffnen. Nur mit dem gehosteten Kizuna-AI-Dienst; melden Sie sich mit demselben Konto an.",
+      "qr": "QR-Code der Beitrittsseite",
+      "iosSteps": "1. Installieren Sie TestFlight aus dem App Store. 2. Öffnen Sie den Einladungslink und folgen Sie den Hinweisen.",
+      "androidSteps": "1. Treten Sie der Google-Gruppe der Tester bei. 2. Öffnen Sie den Testlink, werden Sie über die Seite zum Tester und installieren Sie die App dann über Google Play.",
+      "androidNeeds": "Google-Konto erforderlich",
+      "copy": "Link kopieren",
+      "copied": "Kopiert"
+    },
+    "betaHint": "Sokuji für {{platforms}} steht jetzt zum Testen bereit (nur mit dem gehosteten Kizuna-AI-Dienst).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone und Android"
     }
   }
 }

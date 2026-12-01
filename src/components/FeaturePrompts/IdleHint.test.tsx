@@ -28,6 +28,7 @@ vi.mock('../../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsS
 import '../../locales';
 import { appTrack } from '../../app/appTrack';
 import type { PromptFacts } from '../../lib/prompts/coordinator';
+import { FEATURE_BATCH } from '../../lib/prompts/batch';
 import { testEnv, testFacts } from '../../lib/prompts/testing';
 import { useFeaturePrompts } from '../../stores/featurePromptsStore';
 import useSettingsStore from '../../stores/settingsStore';
@@ -168,6 +169,60 @@ describe('the idle hint: live notes before a meeting', () => {
     const { container } = render(<IdleHint />);
     expect(container).toBeEmptyDOMElement();
     expect(appTrack).not.toHaveBeenCalled();
+  });
+});
+
+describe('the idle hint: the mobile beta', () => {
+  const hint = (over: Partial<PromptFacts> = {}, flags: Partial<PromptFacts['flags']> = {}) =>
+    act(() => useFeaturePrompts.setState({
+      slot: 'mobile_beta_hint',
+      facts: testFacts({ betaOffered: true, platforms: ['android', 'ios'], ...over }, { batchSeen: FEATURE_BATCH, betaPlatformsDismissed: ['ios'], ...flags }),
+    }));
+  const TEXT_6 = 'Sokuji for iPhone and Android is open for testing (Kizuna AI hosted service only).';
+
+  it('⑥ announces a newly opened platform once', () => {
+    hint();
+    render(<IdleHint />);
+    expect(screen.getByText(TEXT_6)).toBeTruthy();
+    expect(appTrack).toHaveBeenCalledWith('prompt_shown', { prompt: 'mobile_beta_hint' });
+    fireEvent.click(screen.getByRole('button', { name: 'How to join' }));
+    expect(calls('prompt_clicked')).toEqual([['prompt_clicked', { prompt: 'mobile_beta_hint', action: 'how_to_join' }]]);
+    expect(useFeaturePrompts.getState().betaDialog).toBe(true);
+    expect(settings.stored.get('prompts.betaPlatformsDismissed')).toEqual(['android', 'ios']);
+    expect(screen.queryByText(TEXT_6)).toBeNull();
+  });
+
+  it('names a single open platform', () => {
+    hint({ platforms: ['android'] }, { betaPlatformsDismissed: null });
+    render(<IdleHint />);
+    expect(screen.getByText('Sokuji for Android is open for testing (Kizuna AI hosted service only).')).toBeTruthy();
+  });
+
+  it('× stores the set and counts the dismissal', () => {
+    hint();
+    render(<IdleHint />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(settings.stored.get('prompts.betaPlatformsDismissed')).toEqual(['android', 'ios']);
+    expect(useFeaturePrompts.getState().betaDialog).toBe(false);
+    expect(calls('prompt_dismissed')).toEqual([['prompt_dismissed', { prompt: 'mobile_beta_hint' }]]);
+    expect(screen.queryByText(TEXT_6)).toBeNull();
+  });
+
+  it('hides during a session and returns at idle', () => {
+    hint({ idle: false });
+    render(<IdleHint />);
+    expect(screen.queryByText(TEXT_6)).toBeNull();
+    expect(calls('prompt_shown')).toHaveLength(0);
+    hint({ idle: true });
+    expect(screen.getByText(TEXT_6)).toBeTruthy();
+  });
+
+  it('waits for the card of this batch to be seen, and for a set not yet dismissed', () => {
+    hint({}, { batchSeen: null });
+    const { container } = render(<IdleHint />);
+    expect(container).toBeEmptyDOMElement();
+    hint({}, { betaPlatformsDismissed: ['android', 'ios'] });
+    expect(container).toBeEmptyDOMElement();
   });
 });
 

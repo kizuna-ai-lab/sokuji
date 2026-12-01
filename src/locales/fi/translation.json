@@ -2483,12 +2483,30 @@
       "liveNotes": "Reaaliaikaiset muistiinpanot. Kokouksen aikana oikea reuna kirjaa keskeiset asiat, päätökset ja tehtävät; ne tallennetaan jälkeenpäin Historiaan.",
       "setUpLiveNotes": "Määritä reaaliaikaiset muistiinpanot",
       "import": "Tuo äänite. Muuta jo olemassa oleva äänite tai video tekstiksi ja kirjoita sitten muistiinpanoja.",
-      "seeAll": "Näytä kaikki päivitykset"
+      "seeAll": "Näytä kaikki päivitykset",
+      "beta": "Sokuji puhelimessasi (beta). Avoinna: {{platforms}}. Vain Kizuna AI:n isännöidyllä palvelulla."
     },
     "reopen": {
       "name": "Ominaisuuksien esittely",
       "line": "Näytä kortti ”Kokeile näitä ominaisuuksia” uudelleen.",
       "show": "Näytä"
+    },
+    "beta": {
+      "howToJoin": "Näin liityt mukaan",
+      "title": "Sokuji puhelimessasi (beta)",
+      "line": "Skannaa puhelimella avataksesi liittymissivun. Vain Kizuna AI:n isännöidyllä palvelulla; kirjaudu sisään samalla tilillä.",
+      "qr": "Liittymissivun QR-koodi",
+      "iosSteps": "1. Asenna TestFlight App Storesta. 2. Avaa kutsulinkki ja noudata ohjeita.",
+      "androidSteps": "1. Liity testaajien Google-ryhmään. 2. Avaa testauslinkki, ryhdy testaajaksi sivun ohjeiden mukaan ja asenna sovellus sitten Google Playsta.",
+      "androidNeeds": "Vaatii Google-tilin",
+      "copy": "Kopioi linkki",
+      "copied": "Kopioitu"
+    },
+    "betaHint": "Sokuji-sovellus ({{platforms}}) on avoinna testaukseen (vain Kizuna AI:n isännöidyllä palvelulla).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone ja Android"
     }
   }
 }

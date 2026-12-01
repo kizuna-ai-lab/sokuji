@@ -1,7 +1,7 @@
 // src/components/FeaturePrompts/PromptHost.tsx
 //
 // The prompts' host (desktop): it gathers the app's state into the prompts' store, which chooses the launch's one
-// proactive prompt, and tells the store when History opens. The card renders here; the beta dialog will too.
+// proactive prompt, and tells the store when History opens. The card and the beta dialog render here.
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRunPhase } from '../../app/useRun';
 import { useAuth } from '../../lib/auth/hooks';
@@ -29,6 +29,7 @@ import {
 import { useUpdateDialogOpen } from '../../stores/updateStore';
 import { useVbCableStore } from '../../stores/vbCableStore';
 import { useTour } from '../Tour/TourProvider';
+import MobileBetaDialog from './MobileBetaDialog';
 import TryFeaturesCard from './TryFeaturesCard';
 
 const PromptHost: React.FC = () => {
@@ -109,7 +110,12 @@ const PromptHost: React.FC = () => {
     if (last) evaluate({ ...last, ready: false });
   }, [evaluate]);
 
-  return <TryFeaturesCard />;
+  return (
+    <>
+      <TryFeaturesCard />
+      <MobileBetaDialog />
+    </>
+  );
 };
 
 export default PromptHost;

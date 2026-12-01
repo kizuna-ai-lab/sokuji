@@ -2483,12 +2483,30 @@
       "liveNotes": "실시간 메모. 회의하는 동안 오른쪽에 핵심 내용, 결정 사항, 할 일이 기록되고, 회의가 끝나면 기록에 저장됩니다.",
       "setUpLiveNotes": "실시간 메모 설정",
       "import": "녹음 가져오기. 이미 가지고 있는 녹음이나 동영상을 텍스트로 바꾼 뒤 메모를 작성할 수 있습니다.",
-      "seeAll": "모든 업데이트 보기"
+      "seeAll": "모든 업데이트 보기",
+      "beta": "휴대폰에서 쓰는 Sokuji(베타). {{platforms}}에서 참여할 수 있습니다. Kizuna AI 호스팅 서비스 전용입니다."
     },
     "reopen": {
       "name": "기능 소개",
       "line": "“이 기능들을 사용해 보세요” 카드를 다시 봅니다.",
       "show": "보기"
+    },
+    "beta": {
+      "howToJoin": "참여 방법",
+      "title": "휴대폰에서 쓰는 Sokuji(베타)",
+      "line": "휴대폰으로 스캔해 참여 페이지를 여세요. Kizuna AI 호스팅 서비스 전용이며, 같은 계정으로 로그인해야 합니다.",
+      "qr": "참여 페이지 QR 코드",
+      "iosSteps": "1. App Store에서 TestFlight를 설치하세요. 2. 초대 링크를 열고 안내에 따르세요.",
+      "androidSteps": "1. 테스터의 Google 그룹에 가입하세요. 2. 테스트 링크를 열고 페이지 안내에 따라 테스터가 된 뒤 Google Play에서 설치하세요.",
+      "androidNeeds": "Google 계정이 필요합니다",
+      "copy": "링크 복사",
+      "copied": "복사됨"
+    },
+    "betaHint": "{{platforms}}용 Sokuji 테스트가 열렸습니다(Kizuna AI 호스팅 서비스 전용).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone 및 Android"
     }
   }
 }

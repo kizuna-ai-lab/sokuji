@@ -2483,12 +2483,30 @@
       "liveNotes": "Ghi chú trực tiếp. Trong lúc bạn họp, phía bên phải ghi lại các ý chính, quyết định và việc cần làm; sau đó chúng được lưu vào Lịch sử.",
       "setUpLiveNotes": "Thiết lập ghi chú trực tiếp",
       "import": "Nhập bản ghi âm. Chuyển bản ghi âm hoặc video bạn đã có thành văn bản, rồi viết ghi chú.",
-      "seeAll": "Xem tất cả cập nhật"
+      "seeAll": "Xem tất cả cập nhật",
+      "beta": "Sokuji trên điện thoại của bạn (beta). Đã mở cho {{platforms}}. Chỉ dành cho dịch vụ lưu trữ của Kizuna AI."
     },
     "reopen": {
       "name": "Giới thiệu tính năng",
       "line": "Xem lại thẻ “Thử các tính năng này”.",
       "show": "Xem"
+    },
+    "beta": {
+      "howToJoin": "Cách tham gia",
+      "title": "Sokuji trên điện thoại của bạn (beta)",
+      "line": "Quét bằng điện thoại để mở trang tham gia. Chỉ dành cho dịch vụ lưu trữ của Kizuna AI; hãy đăng nhập bằng cùng một tài khoản.",
+      "qr": "Mã QR của trang tham gia",
+      "iosSteps": "1. Cài TestFlight từ App Store. 2. Mở liên kết mời và làm theo hướng dẫn.",
+      "androidSteps": "1. Tham gia nhóm Google của người thử nghiệm. 2. Mở liên kết thử nghiệm, làm theo trang để trở thành người thử nghiệm, rồi cài đặt từ Google Play.",
+      "androidNeeds": "Cần có tài khoản Google",
+      "copy": "Sao chép liên kết",
+      "copied": "Đã sao chép"
+    },
+    "betaHint": "Sokuji cho {{platforms}} đã mở thử nghiệm (chỉ dành cho dịch vụ lưu trữ của Kizuna AI).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone và Android"
     }
   }
 }

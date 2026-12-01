@@ -204,6 +204,34 @@ describe('the Try these features card', () => {
     expect(calls('prompt_clicked')).toHaveLength(1);
   });
 
+  it('has a beta row only on the hosted service with a platform open', () => {
+    open({ betaOffered: true, platforms: ['android', 'ios'] });
+    render(<TryFeaturesCard />);
+    expect(screen.getByText('Sokuji on your phone (beta). Open on iPhone and Android. Kizuna AI hosted service only.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'How to join' }));
+    expect(calls('prompt_clicked')).toEqual([['prompt_clicked', { prompt: 'try_features', action: 'mobile_beta' }]]);
+    expect(useFeaturePrompts.getState()).toMatchObject({ card: null, betaDialog: true });
+    expect(stored('prompts.batchSeen')).toBe(FEATURE_BATCH);
+    expect(stored('prompts.betaPlatformsDismissed')).toEqual(['android', 'ios']);
+    expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull();
+
+    cleanup();
+    open({ betaOffered: false, platforms: ['ios'] });
+    render(<TryFeaturesCard />);
+    expect(screen.queryByText(/Sokuji on your phone/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'How to join' })).toBeNull();
+    cleanup();
+    open({ betaOffered: true, platforms: [] });
+    render(<TryFeaturesCard />);
+    expect(screen.queryByRole('button', { name: 'How to join' })).toBeNull();
+  });
+
+  it('lists only the open platform in the beta row', () => {
+    open({ betaOffered: true, platforms: ['ios'] });
+    render(<TryFeaturesCard />);
+    expect(screen.getByText('Sokuji on your phone (beta). Open on iPhone. Kizuna AI hosted service only.')).toBeTruthy();
+  });
+
   it('closes when a session starts', () => {
     open();
     const { rerender } = render(<TryFeaturesCard />);

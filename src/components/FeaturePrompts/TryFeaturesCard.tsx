@@ -8,12 +8,13 @@
 // dialog that opened by itself (the update dialog, the VB-CABLE introduction) it hides and waits, still open.
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ExternalLink, FileAudio, NotebookText, type LucideIcon } from 'lucide-react';
+import { ExternalLink, FileAudio, NotebookText, Smartphone, type LucideIcon } from 'lucide-react';
 import { appTrack } from '../../app/appTrack';
 import { useRunPhase } from '../../app/useRun';
 import { notesServiceOf } from '../../lib/notes/notesService';
 import { setNotesSwitch } from '../../lib/notes/notesSwitches';
 import { cardItems, type CardItem, type PromptFacts } from '../../lib/prompts/coordinator';
+import type { MobilePlatform } from '../../lib/prompts/mobileBeta';
 import type { PromptAction } from '../../lib/prompts/names';
 import { useFeaturePrompts } from '../../stores/featurePromptsStore';
 import { useLayoutStore } from '../../stores/layoutStore';
@@ -25,6 +26,7 @@ import { fileBlockWords } from '../History/FileJobs';
 import { NotesConsent } from '../History/NotesConsent';
 import { notesServiceLine } from '../History/notesExplain';
 import Modal from '../Modal/Modal';
+import { platformsText } from './platformsText';
 import './TryFeaturesCard.scss';
 
 /** The release notes of a version: where "See all updates" leads. */
@@ -148,6 +150,25 @@ function ImportBlock({ importAccess, card }: { importAccess: PromptFacts['import
   );
 }
 
+/** The mobile beta: where it is open, hosted service only; How to join closes the card and opens the join dialog. */
+function BetaBlock({ platforms, card }: { platforms: readonly MobilePlatform[]; card: CardActions }) {
+  const { t } = useTranslation();
+  const openBetaDialog = useFeaturePrompts((s) => s.openBetaDialog);
+  return (
+    <Block
+      icon={Smartphone}
+      text={t('prompts.card.beta', 'Sokuji on your phone (beta). Open on {{platforms}}. Kizuna AI hosted service only.', { platforms: platformsText(t, platforms) })}
+    >
+      <Action label={t('prompts.beta.howToJoin', 'How to join')} run={() => {
+        card.track('mobile_beta');
+        // Closing stores the platforms this row listed, so the idle hint does not announce them again.
+        card.close();
+        openBetaDialog();
+      }} />
+    </Block>
+  );
+}
+
 const TryFeaturesCard: React.FC = () => {
   const { t } = useTranslation();
   const card = useFeaturePrompts((s) => s.card);
@@ -182,8 +203,7 @@ const TryFeaturesCard: React.FC = () => {
       // Drawn again when its action changes, so an explanation opened for usable notes never outlives them.
       case 'live-notes': return <LiveNotesBlock key={`live-notes-${item.action}`} action={item.action} card={actions} />;
       case 'import': return <ImportBlock key="import" importAccess={facts.importAccess} card={actions} />;
-      // The mobile beta's row comes with its join dialog.
-      case 'beta': return null;
+      case 'beta': return <BetaBlock key="beta" platforms={item.platforms} card={actions} />;
     }
   };
 

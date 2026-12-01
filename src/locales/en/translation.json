@@ -2483,12 +2483,30 @@
       "liveNotes": "Live notes. While you meet, the right side notes the key points, decisions and to-dos; they're saved to History afterwards.",
       "setUpLiveNotes": "Set up live notes",
       "import": "Import a recording. Turn a recording or video you already have into text, then write notes.",
-      "seeAll": "See all updates"
+      "seeAll": "See all updates",
+      "beta": "Sokuji on your phone (beta). Open on {{platforms}}. Kizuna AI hosted service only."
     },
     "reopen": {
       "name": "Feature introductions",
       "line": "See the “Try these features” card again.",
       "show": "Show"
+    },
+    "beta": {
+      "howToJoin": "How to join",
+      "title": "Sokuji on your phone (beta)",
+      "line": "Scan with your phone to open the join page. Kizuna AI hosted service only; sign in with the same account.",
+      "qr": "QR code of the join page",
+      "iosSteps": "1. Install TestFlight from the App Store. 2. Open the invite link and follow the prompts.",
+      "androidSteps": "1. Join the testers' Google group. 2. Open the testing link, follow the page to become a tester, then install from Google Play.",
+      "androidNeeds": "Needs a Google account",
+      "copy": "Copy link",
+      "copied": "Copied"
+    },
+    "betaHint": "Sokuji for {{platforms}} is open for testing (Kizuna AI hosted service only).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone and Android"
     }
   }
 }
