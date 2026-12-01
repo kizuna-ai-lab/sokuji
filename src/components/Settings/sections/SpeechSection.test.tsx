@@ -92,7 +92,7 @@ describe('SpeechSection', () => {
     expect(section).toBeTruthy();
     expect(section?.className).toContain('config-section');
     expect(section?.querySelector('h3')?.textContent).toContain('settings.speechMode');
-    const buttons = section!.querySelectorAll('.option-button');
+    const buttons = section!.querySelectorAll('.settings-seg button');
     expect([...buttons].map((b) => b.textContent)).toEqual(['Auto', 'Push-to-Talk', 'Push-to-Translate']);
     expect(buttons[0]).toHaveClass('active');
     expect(section!.querySelector('[role="switch"]')).toBeNull();
@@ -146,7 +146,7 @@ describe('SpeechSection', () => {
   it("the Speech mode's tooltip names no mechanism: the provider's detection, for your voice and the other side's", () => {
     const { container } = render(<SpeechSection locked={false} />);
     // The explanation of the three modes is the mode choice's own title now (the mock's heading has no help mark).
-    const modesTitle = container.querySelector('.turn-detection-options')!.getAttribute('title')!;
+    const modesTitle = container.querySelector('.settings-seg')!.getAttribute('title')!;
     const texts = [modesTitle, ...tooltipContents.filter((c): c is string => typeof c === 'string')];
     const heading = texts.find((c) => c.includes('Push-to-Translate:'));
     expect(heading).toContain('Auto: the provider detects when you have finished speaking.');
@@ -187,7 +187,7 @@ describe("SpeechSection — the provider's turn-detection tuning", () => {
     expect(button).toBeTruthy();
     expect(button.textContent).toBe(SUMMARY);
     // Below the three turn-mode buttons.
-    const turnModes = section(container).querySelector('.turn-detection-options')!;
+    const turnModes = section(container).querySelector('.settings-seg')!;
     // eslint-disable-next-line no-bitwise
     expect(turnModes.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(section(container).querySelector('[aria-expanded]')).toBeNull();
@@ -298,9 +298,12 @@ describe('SpeechSection — as the mock draws it', () => {
     expect(tooltipContents.some((c) => typeof c === 'string' && c.includes('Push-to-Translate:'))).toBe(false);
   });
 
-  it('draws the three modes as a compact segmented choice', () => {
+  it('draws the three modes as a compact segmented choice without legacy turn-detection-options classes', () => {
     const { container } = render(<SpeechSection locked={false} />);
-    expect(container.querySelector('.turn-detection-options')).toHaveClass('settings-seg');
+    const seg = container.querySelector('.settings-seg');
+    expect(seg).not.toBeNull();
+    expect(seg).not.toHaveClass('turn-detection-options');
+    expect(container.querySelector('.option-button')).toBeNull();
   });
 });
 
@@ -314,7 +317,7 @@ describe('SpeechSection — the box under the modes, as the mock lists it', () =
     const { container } = render(<SpeechSection locked={false} />);
     const field = container.querySelector('.settings-field')!;
     expect(field.querySelector('.settings-field__label')?.textContent).toBe('settings.speechMode');
-    expect(field.querySelector('.turn-detection-options')).not.toBeNull();
+    expect(field.querySelector(':scope > .settings-seg')).not.toBeNull();
   });
 
   it("Auto: the turn end, with the provider's summary that opens its tuning", () => {

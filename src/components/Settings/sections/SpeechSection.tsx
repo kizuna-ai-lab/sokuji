@@ -29,29 +29,27 @@ export function TurnModeControl({ locked, title }: { locked: boolean; title?: st
   // The event names the provider that transcribes: turns are its unit's.
   const selected = useStageProviderId('transcription');
   return (
-    <div className="setting-item">
-      <div className="turn-detection-options settings-seg" role="group" aria-label={t('settings.speechMode')} title={title}>
-        {MODES.map(([mode, key, fallback]) => (
-          <button
-            key={mode}
-            type="button"
-            className={`option-button ${turnMode === mode ? 'active' : ''}`}
-            aria-pressed={turnMode === mode}
-            disabled={locked}
-            onClick={() => {
-              if (mode === turnMode) return;
-              // With who serves each stage, as every event that names the provider: the ids of the line-up that runs
-              // (the stored one, or the one shown where this device runs before one is stored).
-              const { lineUp, stored } = lineUpThatRuns();
-              trackEvent('speech_mode_changed', { provider: selected ?? '', ...(selected ? { stages: stageIdsFor(lineUp, stored, selected) } : {}), from_mode: LEGACY_NAME[turnMode], to_mode: LEGACY_NAME[mode] });
-              useTurnModeStore.getState().setTurnMode(mode);
-            }}
-          >
-            {t(key, fallback)}
-          </button>
-        ))}
-      </div>
-    </div>
+    <span className="settings-seg" role="group" aria-label={t('settings.speechMode')} title={title}>
+      {MODES.map(([mode, key, fallback]) => (
+        <button
+          key={mode}
+          type="button"
+          className={turnMode === mode ? 'active' : undefined}
+          aria-pressed={turnMode === mode}
+          disabled={locked}
+          onClick={() => {
+            if (mode === turnMode) return;
+            // With who serves each stage, as every event that names the provider: the ids of the line-up that runs
+            // (the stored one, or the one shown where this device runs before one is stored).
+            const { lineUp, stored } = lineUpThatRuns();
+            trackEvent('speech_mode_changed', { provider: selected ?? '', ...(selected ? { stages: stageIdsFor(lineUp, stored, selected) } : {}), from_mode: LEGACY_NAME[turnMode], to_mode: LEGACY_NAME[mode] });
+            useTurnModeStore.getState().setTurnMode(mode);
+          }}
+        >
+          {t(key, fallback)}
+        </button>
+      ))}
+    </span>
   );
 }
 
