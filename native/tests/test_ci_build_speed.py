@@ -31,6 +31,12 @@ def test_build_sh_compiles_through_ccache_when_it_is_there():
     assert BUILD_SH.count('${LAUNCHER[@]+"${LAUNCHER[@]}"}') >= 2
 
 
+def test_build_sh_clears_a_cached_launcher_when_ccache_is_gone():
+    # CMake keeps a -D launcher in a reused tree's cache: without ccache the script sets both to empty, or a tree first
+    # configured with ccache would keep calling the missing ccache.
+    assert '-DCMAKE_C_COMPILER_LAUNCHER= -DCMAKE_CXX_COMPILER_LAUNCHER=' in BUILD_SH
+
+
 def test_the_posix_lanes_keep_the_ccache_directory_in_the_github_cache():
     body = step('ccache (POSIX)')
     assert "runner.os != 'Windows'" in body

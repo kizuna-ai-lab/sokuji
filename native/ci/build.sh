@@ -13,8 +13,10 @@ PYTHON="${PYTHON:-python3}"
 BUILD="$ROOT/build/$( [ "$LANE" = none ] && echo cpu || echo "$LANE" )"
 JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
 # Compile through ccache when it is installed (CI installs it and keeps its directory in the GitHub cache, task #219):
-# a build whose engine pins did not move then reuses the last run's objects. Without ccache nothing changes.
-LAUNCHER=()
+# a build whose engine pins did not move then reuses the last run's objects. Without ccache both launchers are set to
+# empty: CMake keeps a -D launcher in a reused tree's cache, so a tree first configured with ccache would otherwise keep
+# calling a ccache that is gone.
+LAUNCHER=(-DCMAKE_C_COMPILER_LAUNCHER= -DCMAKE_CXX_COMPILER_LAUNCHER=)
 CCACHE=0
 if command -v ccache >/dev/null 2>&1; then
     CCACHE=1
