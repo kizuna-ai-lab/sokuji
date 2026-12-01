@@ -190,6 +190,9 @@ describe('PromptHost', () => {
     expect(env()).toMatchObject({ ready: true, imported: false });
     act(() => useLayoutStore.getState().setHistoryOpen(true));
     await settle();
+    // While History is open the facts stand, so the tip and the record hint (drawn inside History) can show.
+    expect(env()?.ready).toBe(true);
+    expect(prompts().facts).not.toBeNull();
     let answer!: (imported: boolean) => void;
     vi.mocked(hasImportedRecord).mockReturnValue(new Promise((r) => { answer = r; }));
     act(() => useLayoutStore.getState().setHistoryOpen(false));

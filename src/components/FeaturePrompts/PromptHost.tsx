@@ -71,12 +71,14 @@ const PromptHost: React.FC = () => {
   }, [lineUp, entries, authLoaded, isSignedIn, userId]);
 
   // Whether History holds an imported record: asked again each time History closes, where an import happens. The
-  // answer is kept with the visit it was asked after, so one from an earlier visit never counts as current.
+  // answer is kept with the visit it was asked after, so one from before the last close never counts as current.
   const [visit, setVisit] = useState(0);
   const [wasOpen, setWasOpen] = useState(historyOpen);
   if (historyOpen !== wasOpen) {
     setWasOpen(historyOpen);
-    if (historyOpen) setVisit((v) => v + 1);
+    // At the close: the answer from before the visit stays current while History is open (its tip and hint need the
+    // facts) and is out of date the moment it closes.
+    if (!historyOpen) setVisit((v) => v + 1);
   }
   const [importedAnswer, setImportedAnswer] = useState<{ visit: number; value: boolean } | null>(null);
   useEffect(() => {
