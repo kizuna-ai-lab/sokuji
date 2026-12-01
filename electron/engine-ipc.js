@@ -35,10 +35,12 @@ function readContractFile(nativeDir) {
 function registerEngineIpc({ ipcMain, app, detectSku, nativeVersion, repoRoot, enginePath, env = process.env, resourcesPath = process.resourcesPath, platform = process.platform, arch = process.arch, log = () => {}, fork, exists = fs.existsSync, readContract = readContractFile }) {
   const sku = detectSku(platform, { arch });
   const nativeDir = resolveNativeDir({ isPackaged: app.isPackaged, resourcesPath, env, repoRoot });
-  // The step that puts the right runtime in nativeDir: `npm run fetch:native` writes only resources/native, so a
-  // directory SOKUJI_NATIVE_DIR selects needs its own build staged there (or the variable unset).
+  // The step that puts the right runtime in nativeDir: `npm run fetch:native` writes only a checkout's
+  // resources/native, so a directory SOKUJI_NATIVE_DIR selects needs its own build staged there (or the variable
+  // unset, which brings back the checkout's or the packaged app's own runtime).
+  const ownRuntimeFix = app.isPackaged ? 'restart Sokuji' : 'run `npm run fetch:native`';
   const fix = env.SOKUJI_NATIVE_DIR
-    ? `SOKUJI_NATIVE_DIR selects it: stage a ${nativeVersion} build there, or unset SOKUJI_NATIVE_DIR and run \`npm run fetch:native\``
+    ? `SOKUJI_NATIVE_DIR selects it: stage a ${nativeVersion} build there, or unset SOKUJI_NATIVE_DIR and ${ownRuntimeFix}`
     : app.isPackaged ? 'reinstall Sokuji' : 'run `npm run fetch:native`';
 
   /**
