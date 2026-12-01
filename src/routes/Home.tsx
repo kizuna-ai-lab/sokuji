@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import MainLayout from '../components/MainLayout/MainLayout';
 import { UserProfileProvider } from '../contexts/UserProfileContext';
 import { TourProvider } from '../components/Tour/TourProvider';
@@ -16,6 +16,8 @@ import { requestForSync, startNativeOutputs } from '../lib/audio/nativeOutputs';
 import { bindReadings } from '../app/readings';
 import { isElectron } from '../utils/environment';
 import { startPromptSource } from '../lib/notes/promptSource';
+import { upgradedBefore } from '../lib/prompts/coordinator';
+import { useFeaturePrompts } from '../stores/featurePromptsStore';
 
 export function Home() {
   const loadSettings = useLoadSettings();
@@ -44,7 +46,13 @@ export function Home() {
       useSubtitleStore.getState().hydrate(),
       useConversationDisplayStore.getState().hydrate(),
       useSetupStore.getState().hydrate(),
-    ]).catch((err) => {
+    ]).then(() => {
+      // The feature prompts (desktop), told whether this user ran the app before: read right after hydration, before
+      // the first-run wizard can write a setup record.
+      if (!isElectron()) return;
+      const { setup, tour } = useSetupStore.getState();
+      void useFeaturePrompts.getState().load({ version: __APP_VERSION__, upgraded: upgradedBefore(setup, tour) });
+    }).catch((err) => {
       console.warn('[Home] Settings/subtitle/conversationDisplay/setup hydration error:', err);
     });
 

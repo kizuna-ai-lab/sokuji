@@ -719,7 +719,9 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
             // provider carries over one connection share one card (owner, 2026-11-17): the line saying so and the one
             // choice on top, then a part per stage, each with its name and state and its own options under them (the
             // options are not merged). Stages that merely use the same provider keep their own cards.
-            <div className={`lineup-stage${joint || partners.length > 0 ? ' is-joint' : ''}`} key={stages.join('+')}>
+            // The card holding the transcription is the `lineup-transcription` target: what importing a recording needs.
+            <div className={`lineup-stage${joint || partners.length > 0 ? ' is-joint' : ''}`} key={stages.join('+')}
+              id={stages.includes('transcription') ? 'lineup-transcription-section' : undefined}>
               {joint ? (
                 <>
                   <p className="lineup-stage__joint">

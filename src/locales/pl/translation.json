@@ -1686,7 +1686,9 @@
     "quota": "Na koncie usługi nie ma już środków: {{detail}}",
     "text_model_unset": "Wybierz model do tłumaczenia lub wpisz jego nazwę w „Języki i zestaw”.",
     "address_missing": "Przed rozpoczęciem wpisz adres zgodnej usługi w „Konta i klucze”.",
-    "address_invalid": "Nie można użyć adresu zgodnej usługi: {{detail}}"
+    "address_invalid": "Nie można użyć adresu zgodnej usługi: {{detail}}",
+    "saved_to_history": "Zapisano w Historii: możesz przejrzeć transkrypcję i napisać notatki.",
+    "saved_to_history_audio": "Zapisano w Historii: możesz go odtworzyć, przejrzeć transkrypcję i napisać notatki."
   },
   "viewer": {
     "title": "Napisy Sokuji",
@@ -2462,5 +2464,49 @@
     "showAlone": "Pokaż tylko notatki na żywo",
     "show": "Pokaż notatki na żywo",
     "showWriting": "Pokaż notatki na żywo (nadal są pisane)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Otwórz ten zapis"
+    },
+    "historyDot": "Historia — otwórz ją, aby pisać notatki lub zaimportować nagranie",
+    "historyTip": "Otwórz zapis, aby napisać notatki, albo zaimportuj nagranie, które już masz.",
+    "recordHint": "Źle usłyszane słowo? Zaznacz je, aby poprawić je wszędzie i dodać do listy słów; mówców można połączyć w panelu bocznym.",
+    "importNeeds": "Czego wymaga import",
+    "liveNotesIdle": {
+      "text": "Zaraz spotkanie? Włącz notatki na żywo, a najważniejsze punkty, decyzje i zadania do zrobienia będą zapisywane, gdy mówisz.",
+      "turnOn": "Włącz notatki na żywo"
+    },
+    "card": {
+      "title": "Wypróbuj te funkcje",
+      "subtitle": "Możesz ją ponownie otworzyć w dowolnej chwili w Ustawienia → Ogólne · Sokuji {{version}}",
+      "liveNotes": "Notatki na żywo. Podczas spotkania po prawej stronie zapisywane są najważniejsze punkty, decyzje i zadania do zrobienia.",
+      "setUpLiveNotes": "Skonfiguruj notatki na żywo",
+      "import": "Zaimportuj nagranie. Zamień nagranie lub wideo, które już masz, na tekst, a potem napisz notatki.",
+      "seeAll": "Zobacz wszystkie nowości",
+      "beta": "Sokuji na Twoim telefonie (beta). Dostępne na {{platforms}}. Tylko z hostowaną usługą Kizuna AI."
+    },
+    "reopen": {
+      "name": "Przedstawienie funkcji",
+      "line": "Zobacz ponownie kartę „Wypróbuj te funkcje”.",
+      "show": "Pokaż"
+    },
+    "beta": {
+      "howToJoin": "Jak dołączyć",
+      "title": "Sokuji na Twoim telefonie (beta)",
+      "line": "Zeskanuj kod telefonem, aby otworzyć stronę dołączania. Tylko z hostowaną usługą Kizuna AI; zaloguj się na to samo konto.",
+      "qr": "Kod QR strony dołączania",
+      "iosSteps": "1. Zainstaluj TestFlight z App Store. 2. Otwórz link z zaproszeniem i postępuj zgodnie z instrukcjami.",
+      "androidSteps": "1. Dołącz do grupy Google testerów. 2. Otwórz link do testów, postępuj zgodnie ze stroną, aby zostać testerem, a następnie zainstaluj aplikację z Google Play.",
+      "androidNeeds": "Wymaga konta Google",
+      "copy": "Kopiuj link",
+      "copied": "Skopiowano"
+    },
+    "betaHint": "Sokuji na {{platforms}} jest otwarte do testów (tylko z hostowaną usługą Kizuna AI).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone i Android"
+    }
   }
 }

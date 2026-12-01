@@ -21,8 +21,15 @@ vi.mock('../../utils/conversationExport', async (importOriginal) => ({
   copyToClipboard: vi.fn(async () => true),
   copyRichToClipboard: vi.fn(async () => true),
 }));
+vi.mock('../../app/appTrack', () => ({ appTrack: vi.fn() }));
+vi.mock('../../services/persistSetting', () => ({ persistSetting: vi.fn(async () => true) }));
 
 import i18n from '../../locales';
+import { appTrack } from '../../app/appTrack';
+import { persistSetting } from '../../services/persistSetting';
+import { useFeaturePrompts } from '../../stores/featurePromptsStore';
+import { DEFAULT_FLAGS } from '../../lib/prompts/coordinator';
+import { testFacts } from '../../lib/prompts/testing';
 import { copyRichToClipboard, copyToClipboard, downloadFile } from '../../utils/conversationExport';
 import { HistoryPageContext } from './historyContext';
 import RecordPage from './RecordPage';
@@ -118,6 +125,9 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   vi.mocked(downloadFile).mockClear();
   vi.mocked(copyToClipboard).mockClear();
+  useFeaturePrompts.setState({ facts: null, slot: null, flags: DEFAULT_FLAGS, shown: new Set() });
+  vi.mocked(appTrack).mockClear();
+  vi.mocked(persistSetting).mockClear();
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -1288,5 +1298,55 @@ describe("the side panel's column", () => {
     await act(async () => {});
     expect(side()).toBeNull();
     expect(screen.getByRole('tab', { name: 'Transcript' })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+// Spec 2026-12-01 ⑦: a one-line hint on a record that can be edited, until its × or an edit.
+describe("the record page's hint", () => {
+  const HINT = 'Misheard a word? Select it to fix it everywhere and add it to the word list; speakers can be merged from the side panel.';
+
+  it('hints at fixing words and merging speakers until × or an edit', async () => {
+    useFeaturePrompts.setState({ facts: testFacts() });
+    await renderRecord();
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+    expect(appTrack).toHaveBeenCalledWith('prompt_shown', { prompt: 'record_hint' });
+    // An edit ends it: one sentence moved to a new speaker.
+    const second = document.querySelector('[data-n="2"]') as HTMLElement;
+    fireEvent.click(within(second).getByRole('button', { name: 'Change speaker' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New speaker' }));
+    await settle();
+    expect(store.getState().canUndo).toBe(true);
+    expect(useFeaturePrompts.getState().flags.recordHintDismissed).toBe(true);
+    expect(persistSetting).toHaveBeenCalledWith('prompts.recordHintDismissed', true);
+    expect(appTrack).not.toHaveBeenCalledWith('prompt_dismissed', expect.anything());
+    expect(screen.queryByText(HINT)).toBeNull();
+  });
+
+  it('its × ends it, and it has no other button', async () => {
+    useFeaturePrompts.setState({ facts: testFacts() });
+    await renderRecord();
+    const hint = screen.getByText(HINT).closest('.history-notice') as HTMLElement;
+    expect(within(hint).getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(within(hint).getByRole('button', { name: 'Dismiss' }));
+    expect(useFeaturePrompts.getState().flags.recordHintDismissed).toBe(true);
+    expect(persistSetting).toHaveBeenCalledWith('prompts.recordHintDismissed', true);
+    expect(appTrack).toHaveBeenCalledWith('prompt_dismissed', { prompt: 'record_hint' });
+    expect(screen.queryByText(HINT)).toBeNull();
+  });
+
+  it('shows on a record that can be edited only, and not once ended', async () => {
+    // A record still being written cannot be edited.
+    record = { ...record, state: 'open', endedAt: null };
+    useFeaturePrompts.setState({ facts: testFacts() });
+    await renderRecord();
+    expect(screen.getByText('Can you ship by Wednesday?')).toBeInTheDocument();
+    expect(screen.queryByText(HINT)).toBeNull();
+    cleanup();
+    record = { ...record, state: 'closed', endedAt: START + 65_000 };
+    useFeaturePrompts.setState({ facts: testFacts({}, { recordHintDismissed: true }) });
+    await renderRecord();
+    expect(screen.getByText('Can you ship by Wednesday?')).toBeInTheDocument();
+    expect(screen.queryByText(HINT)).toBeNull();
+    expect(appTrack).not.toHaveBeenCalledWith('prompt_shown', { prompt: 'record_hint' });
   });
 });

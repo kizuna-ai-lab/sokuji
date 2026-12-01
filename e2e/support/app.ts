@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { FEATURE_BATCH } from '../../src/lib/prompts/batch';
 
 export const REPO = path.resolve(__dirname, '../..');
 
@@ -31,8 +32,26 @@ export interface Seed {
 
 const now = () => new Date().toISOString();
 
-export function baseStorage(provider = 'fake'): Record<string, string> {
+/**
+ * Every feature prompt as ended, the way the app stores it: the card's batch seen, each prompt dismissed, the saved row
+ * shown five times, History visited, the beta dismissed for both platforms. A spec about the prompts seeds without it.
+ */
+export const PROMPTS_SEEN: Record<string, string> = {
+  'prompts.firstSeenVersion': '0.0.0',
+  'prompts.batchSeen': FEATURE_BATCH,
+  'prompts.liveNotesIdleDismissed': 'true',
+  'prompts.savedRowCount': '5',
+  'prompts.savedRowDismissed': 'true',
+  'prompts.historyVisited': 'true',
+  'prompts.historyTipDismissed': 'true',
+  'prompts.betaPlatformsDismissed': '["android","ios"]',
+  'prompts.recordHintDismissed': 'true',
+};
+
+/** `prompts: 'new'` leaves the feature prompts as a user who never saw one has them; by default they are all seen. */
+export function baseStorage(provider = 'fake', o: { prompts?: 'seen' | 'new' } = {}): Record<string, string> {
   return {
+    ...(o.prompts === 'new' ? {} : PROMPTS_SEEN),
     'settings.setup': JSON.stringify({ version: 1, scenario: 'subtitle-myself', providerPath: 'own-key', provider, completedAt: now() }),
     'settings.tour': JSON.stringify({ version: 1, completedChapters: ['basics'], completedAt: now(), method: 'skipped' }),
     'settings.common.provider': provider,

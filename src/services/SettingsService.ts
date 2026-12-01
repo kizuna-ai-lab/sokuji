@@ -1,4 +1,4 @@
-import { ISettingsService, SettingsOperationResult } from './interfaces/ISettingsService';
+import { GetSettingOptions, ISettingsService, SettingsOperationResult } from './interfaces/ISettingsService';
 import i18n from '../locales';
 import { reportWarning, describeCause } from '../lib/diagnostics/report';
 
@@ -30,9 +30,10 @@ export class SettingsService implements ISettingsService {
   }
   
   /**
-   * Load a specific setting by key
+   * Load a specific setting by key. A read that fails is reported and answers the default; asked `strict`, it rejects
+   * instead and reports nothing (the caller does).
    */
-  async getSetting<T>(key: string, defaultValue: T): Promise<T> {
+  async getSetting<T>(key: string, defaultValue: T, options?: GetSettingOptions): Promise<T> {
     try {
       if (this.usesChromeStorage) {
         // Browser Extension: Use Chrome Storage API.
@@ -42,15 +43,20 @@ export class SettingsService implements ISettingsService {
         // synchronous throw in the executor would skip both the defaultValue
         // fallback and the report, and surface as an unhandled rejection in a
         // caller that reasonably assumed a getter with a default cannot fail.
-        return await new Promise<T>((resolve) => {
+        return await new Promise<T>((resolve, reject) => {
           // @ts-ignore - Chrome API is defined in global scope for extensions
           chromeArea(key).get(key, (result: Record<string, any>) => {
             // @ts-ignore - Chrome API is defined in global scope for extensions
             if (chrome.runtime.lastError) {
               // @ts-ignore - Chrome API is defined in global scope for extensions
+              const reason: string = chrome.runtime.lastError?.message ?? 'unknown error';
+              if (options?.strict) {
+                reject(new Error(reason));
+                return;
+              }
               // One key shares the dedupe key with the rest: a storage backend
               // that is down fails for every key in the boot burst at once.
-              reportWarning('SettingsService', `Could not read ${key}: ${chrome.runtime.lastError?.message ?? 'unknown error'}`, { dedupeKey: 'settings.get' });
+              reportWarning('SettingsService', `Could not read ${key}: ${reason}`, { dedupeKey: 'settings.get' });
               resolve(defaultValue);
             } else {
               resolve(result[key] !== undefined ? result[key] : defaultValue);
@@ -77,6 +83,7 @@ export class SettingsService implements ISettingsService {
         return defaultValue;
       }
     } catch (error) {
+      if (options?.strict) throw error;
       reportWarning('SettingsService', `Could not read ${key}: ${describeCause(error)}`, { cause: error, dedupeKey: 'settings.get' });
       return defaultValue;
     }

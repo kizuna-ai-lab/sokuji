@@ -3,8 +3,9 @@
 // "History and notes" (desktop only), as the settings mock draws it: the History folder with the space it takes and
 // a button that opens it, and a line saying records stay on this computer. The desktop has no session-end auto-save:
 // History keeps every session (owner 2026-11-16). Then the notes after the session: the switch, which needs a notes
-// service chosen in the line-up and explains once, the first time, what is sent where (ruling 37), and the model:
-// Kizuna AI's one, or, with the user's own key, the one chosen on the line-up's Notes card (text models, part C).
+// service chosen in the line-up and explains once, the first time, what is sent where (ruling 37, `NotesConsent`), and
+// the model: Kizuna AI's one, or, with the user's own key, the one chosen on the line-up's Notes card (text models,
+// part C). Each switch row is a navigation target (`notesAfterSession`, `liveNotes`).
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FolderOpen } from 'lucide-react';
@@ -12,20 +13,21 @@ import { historyPort } from '../../lib/history/port';
 import type { HistoryStatus, HistoryUsage } from '../../lib/history/types';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import {
-  useLiveNotesExplained, useLiveNotesSetting, useNavigateToSettings, useNotesAfterSession, useNotesExplained, useSetLiveNotes,
-  useSetLiveNotesExplained, useSetNotesAfterSession, useSetNotesExplained,
+  useLiveNotesExplained, useLiveNotesSetting, useNavigateToSettings, useNotesAfterSession, useNotesExplained,
 } from '../../stores/settingsStore';
 import { isElectron } from '../../utils/environment';
 import ToggleSwitch from '../Settings/shared/ToggleSwitch';
 import { formatBytes } from '../History/format';
 import type { CategoryBodyProps } from './SettingsPage';
-import { NOTES_SERVICE_NAMES, notesExplanation, notesServiceName } from '../History/notesExplain';
+import { NOTES_SERVICE_NAMES, notesServiceName } from '../History/notesExplain';
+import { NotesConsent } from '../History/NotesConsent';
 import { KIZUNA_NOTES, notesServiceOf } from '../../lib/notes/notesService';
+import { setNotesSwitch } from '../../lib/notes/notesSwitches';
 import { RELAY_NOTES_MODEL } from '../../lib/notes/relayChat';
 
-function Row({ name, line, children }: { name: string; line?: ReactNode; children: ReactNode }) {
+function Row({ id, name, line, children }: { id?: string; name: string; line?: ReactNode; children: ReactNode }) {
   return (
-    <div className="general-row">
+    <div className="general-row" id={id}>
       <div className="general-row__text">
         <span className="general-row__name">{name}</span>
         {line && <small className="general-row__line">{line}</small>}
@@ -45,43 +47,30 @@ export function HistoryCategory(_props: CategoryBodyProps) {
   const serviceName = notesServiceName(t, service);
   const notesOn = useNotesAfterSession();
   const explained = useNotesExplained();
-  const setNotesOn = useSetNotesAfterSession();
-  const setExplained = useSetNotesExplained();
   const navigateToSettings = useNavigateToSettings();
   const liveOn = useLiveNotesSetting();
   const liveExplained = useLiveNotesExplained();
-  const setLiveOn = useSetLiveNotes();
-  const setLiveExplained = useSetLiveNotesExplained();
   /** Which switch's once-only explanation is shown. */
   const [explaining, setExplaining] = useState<'after' | 'live' | null>(null);
   const notesName = t('history.notesAfterSession', 'Write notes after each session');
   const modelName = t('history.notesModel', 'Notes model');
   const liveName = t('history.liveNotes', 'Live notes during a session');
-  const explainTitle = explaining === 'live'
-    ? t('history.liveExplainTitle', 'Before live notes are written')
-    : t('history.notesExplainTitle', 'Before notes are written');
 
   // The first time on, the explanation comes first; after that the switch switches.
   const flipNotes = () => {
     if (!notesOn && !explained) { setExplaining('after'); return; }
-    void setNotesOn(!notesOn);
+    void setNotesSwitch('after', !notesOn, 'settings');
   };
   // Turned on during a session, live notes start with the next sentence; turned off, they stop at once; turned on
   // again in the same session, they go on from the notes on screen.
   const flipLive = () => {
     if (!liveOn && !liveExplained) { setExplaining('live'); return; }
-    void setLiveOn(!liveOn);
+    void setNotesSwitch('live', !liveOn, 'settings');
   };
-  const turnOn = async () => {
+  const turnOn = () => {
     const which = explaining;
     setExplaining(null);
-    if (which === 'live') {
-      await setLiveExplained(true);
-      await setLiveOn(true);
-    } else {
-      await setExplained(true);
-      await setNotesOn(true);
-    }
+    if (which) void setNotesSwitch(which, true, 'settings');
   };
   const [status, setStatus] = useState<HistoryStatus | null>(null);
   const [usage, setUsage] = useState<HistoryUsage | null>(null);
@@ -123,16 +112,7 @@ export function HistoryCategory(_props: CategoryBodyProps) {
   }
 
   // The first-time explanation, right under the switch that asked for it.
-  const explanation = explaining && (
-    <div className="history-category__explain" role="group" aria-label={explainTitle}>
-      <strong>{explainTitle}</strong>
-      <p>{notesExplanation(t, service, explaining)}</p>
-      <div className="history-category__explain-actions">
-        <button type="button" className="model-row__btn" onClick={() => setExplaining(null)}>{t('history.cancel', 'Cancel')}</button>
-        <button type="button" className="model-row__btn model-row__btn--primary" onClick={() => void turnOn()}>{t('history.notesTurnOn', 'Turn on')}</button>
-      </div>
-    </div>
-  );
+  const explanation = explaining && <NotesConsent which={explaining} onCancel={() => setExplaining(null)} onConfirm={turnOn} />;
 
   return (
     <div className="general-category history-category">
@@ -147,11 +127,11 @@ export function HistoryCategory(_props: CategoryBodyProps) {
           {t('history.keptHere', 'History keeps each session’s transcript and recording on this computer only. During a session, your speech still goes to the services in your line-up.')}
           {notesOn && <> {t('history.keptHereNotes', 'While notes are on, each session’s transcript text is also sent to {{service}} to write them.', { service: serviceName })}</>}
         </p>
-        <Row name={notesName} line={t('history.notesLine', 'When a session ends, {{service}} writes its notes from the transcript.', { service: serviceName })}>
+        <Row id="notes-after-session-section" name={notesName} line={t('history.notesLine', 'When a session ends, {{service}} writes its notes from the transcript.', { service: serviceName })}>
           <ToggleSwitch checked={notesOn} onChange={flipNotes} label="" ariaLabel={notesName} />
         </Row>
         {explaining === 'after' && explanation}
-        <Row name={liveName} line={t('history.liveLine', 'During a session, {{service}} keeps short notes every 20 seconds beside the conversation. They are not kept.', { service: serviceName })}>
+        <Row id="live-notes-section" name={liveName} line={t('history.liveLine', 'During a session, {{service}} keeps short notes every 20 seconds beside the conversation. They are not kept.', { service: serviceName })}>
           <ToggleSwitch checked={liveOn} onChange={flipLive} label="" ariaLabel={liveName} />
         </Row>
         {explaining === 'live' && explanation}

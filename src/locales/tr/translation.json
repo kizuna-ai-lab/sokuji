@@ -1686,7 +1686,9 @@
     "quota": "Hizmetteki hesabın kredisi kalmadı: {{detail}}",
     "text_model_unset": "“Diller ve düzen” bölümünde çeviri için bir model seçin veya adını yazın.",
     "address_missing": "Başlamadan önce “Hesaplar ve anahtarlar” bölümünde uyumlu hizmetin adresini girin.",
-    "address_invalid": "Uyumlu hizmetin adresi kullanılamıyor: {{detail}}"
+    "address_invalid": "Uyumlu hizmetin adresi kullanılamıyor: {{detail}}",
+    "saved_to_history": "Geçmiş’e kaydedildi: dökümü görüntüleyebilir ve not yazabilirsiniz.",
+    "saved_to_history_audio": "Geçmiş’e kaydedildi: yeniden oynatabilir, dökümü görüntüleyebilir ve not yazabilirsiniz."
   },
   "viewer": {
     "title": "Sokuji altyazıları",
@@ -2462,5 +2464,49 @@
     "showAlone": "Yalnızca canlı notları göster",
     "show": "Canlı notları göster",
     "showWriting": "Canlı notları göster (hâlâ yazılıyor)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Bu kaydı aç"
+    },
+    "historyDot": "Geçmiş — not yazmak veya bir ses kaydı içe aktarmak için açın",
+    "historyTip": "Not yazmak için bir kaydı açın veya elinizdeki bir ses kaydını içe aktarın.",
+    "recordHint": "Bir kelime yanlış mı duyuldu? Her yerde düzeltmek ve kelime listesine eklemek için onu seçin; konuşmacılar yan panelden birleştirilebilir.",
+    "importNeeds": "İçe aktarma için gerekenler",
+    "liveNotesIdle": {
+      "text": "Toplantıya mı gireceksiniz? Canlı notları açın; siz konuşurken önemli noktalar, kararlar ve yapılacaklar not alınsın.",
+      "turnOn": "Canlı notları aç"
+    },
+    "card": {
+      "title": "Bu özellikleri deneyin",
+      "subtitle": "İstediğiniz zaman Ayarlar → Genel bölümünden yeniden açabilirsiniz · Sokuji {{version}}",
+      "liveNotes": "Canlı notlar. Toplantı sırasında sağ taraf önemli noktaları, kararları ve yapılacakları not alır.",
+      "setUpLiveNotes": "Canlı notları ayarla",
+      "import": "Bir kaydı içe aktarın. Elinizdeki bir ses kaydını veya videoyu metne dönüştürün, ardından not yazın.",
+      "seeAll": "Tüm güncellemeleri gör",
+      "beta": "Telefonunuzda Sokuji (beta). {{platforms}} için açık. Yalnızca Kizuna AI barındırılan hizmetiyle."
+    },
+    "reopen": {
+      "name": "Özellik tanıtımları",
+      "line": "“Bu özellikleri deneyin” kartını yeniden görün.",
+      "show": "Göster"
+    },
+    "beta": {
+      "howToJoin": "Nasıl katılırsınız",
+      "title": "Telefonunuzda Sokuji (beta)",
+      "line": "Katılım sayfasını açmak için telefonunuzla tarayın. Yalnızca Kizuna AI barındırılan hizmetiyle; aynı hesapla oturum açın.",
+      "qr": "Katılım sayfasının QR kodu",
+      "iosSteps": "1. App Store’dan TestFlight’ı yükleyin. 2. Davet bağlantısını açın ve yönergeleri izleyin.",
+      "androidSteps": "1. Test kullanıcılarının Google grubuna katılın. 2. Test bağlantısını açın, sayfadaki adımlarla test kullanıcısı olun, ardından Google Play’den yükleyin.",
+      "androidNeeds": "Google hesabı gerekir",
+      "copy": "Bağlantıyı kopyala",
+      "copied": "Kopyalandı"
+    },
+    "betaHint": "{{platforms}} için Sokuji test için açıldı (yalnızca Kizuna AI barındırılan hizmetiyle).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone ve Android"
+    }
   }
 }

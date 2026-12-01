@@ -1686,7 +1686,9 @@
     "quota": "该服务的账号已没有余额：{{detail}}",
     "text_model_unset": "请在“语言与会话组成”中为翻译选择模型，或输入模型名称。",
     "address_missing": "开始前请在“账号与密钥”中填写兼容服务的地址。",
-    "address_invalid": "兼容服务的地址无法使用：{{detail}}"
+    "address_invalid": "兼容服务的地址无法使用：{{detail}}",
+    "saved_to_history": "已保存到历史：可查看转写并写纪要。",
+    "saved_to_history_audio": "已保存到历史：可回放、查看转写并写纪要。"
   },
   "viewer": {
     "title": "Sokuji 字幕",
@@ -2462,5 +2464,49 @@
     "showAlone": "只看实时纪要",
     "show": "展开实时纪要",
     "showWriting": "展开实时纪要（仍在生成）"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "打开这条记录"
+    },
+    "historyDot": "历史 — 打开即可写纪要或导入录音",
+    "historyTip": "打开一条记录即可写纪要，也可以导入已有的录音。",
+    "recordHint": "听错了某个词？选中它即可全局修正，并加入词表；说话人可以在侧边栏合并。",
+    "importNeeds": "导入需要什么",
+    "liveNotesIdle": {
+      "text": "马上要开会？打开实时纪要，你说话时就会自动记下要点、决定和待办事项。",
+      "turnOn": "打开实时纪要"
+    },
+    "card": {
+      "title": "试试这些功能",
+      "subtitle": "随时可在 设置 → 通用 中重新打开 · Sokuji {{version}}",
+      "liveNotes": "实时纪要。开会时右边会边听边整理要点、决定和待办。",
+      "setUpLiveNotes": "设置实时纪要",
+      "import": "导入录音。把你已有的录音或视频转成文字，再写纪要。",
+      "seeAll": "查看全部更新",
+      "beta": "手机上的 Sokuji（测试版）。已开放：{{platforms}}。仅限 Kizuna AI 托管服务。"
+    },
+    "reopen": {
+      "name": "功能介绍",
+      "line": "再看一次“试试这些功能”卡片。",
+      "show": "查看"
+    },
+    "beta": {
+      "howToJoin": "如何加入",
+      "title": "手机上的 Sokuji（测试版）",
+      "line": "用手机扫码打开加入页面。仅限 Kizuna AI 托管服务；请使用同一个账号登录。",
+      "qr": "加入页面的二维码",
+      "iosSteps": "1. 在 App Store 安装 TestFlight。2. 打开邀请链接，按提示操作。",
+      "androidSteps": "1. 加入测试人员的 Google 群组。2. 打开测试链接，按页面提示成为测试者，然后从 Google Play 安装。",
+      "androidNeeds": "需要 Google 账号",
+      "copy": "复制链接",
+      "copied": "已复制"
+    },
+    "betaHint": "Sokuji 的 {{platforms}} 版已开放测试（仅限 Kizuna AI 托管服务）。",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone 和 Android"
+    }
   }
 }

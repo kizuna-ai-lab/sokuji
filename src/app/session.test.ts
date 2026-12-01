@@ -140,6 +140,8 @@ import { settleReports } from '../lib/diagnostics/report';
 import { autoSaveConversation } from '../lib/export/appAutoSave';
 import { DEFAULT_CLOSE_TIMEOUT_MS } from '../lib/session/runner';
 import { usePanelNotesStore } from '../stores/panelNotesStore';
+import { useFeaturePrompts } from '../stores/featurePromptsStore';
+import { DEFAULT_FLAGS } from '../lib/prompts/coordinator';
 import { fakeLeasedProvider } from '../providers/fake/leased';
 import { FAKE_WHOLE, fakeProvider } from '../providers/fake/provider';
 import { FAKE_LEASED_DEFAULTS } from '../providers/fake/settings';
@@ -1908,6 +1910,27 @@ describe('history', () => {
     expect(port.calls[0][1]).toEqual(expect.objectContaining({ id: 'run1', mode: 'speaker' }));
     expect(names).toContain('appendSentences');
     expect(names[names.length - 1]).toBe('closeRecord');
+  });
+
+  it('ends the conversation of a kept record of a minute or more with the saved row (③)', async () => {
+    const port = recordingPort();
+    (port.port as unknown as Record<string, unknown>).getRecord = async (id: string) => ({ id, startedAt: 0, endedAt: 61_000, hasRecording: true });
+    useFeaturePrompts.setState({ loaded: true, flags: DEFAULT_FLAGS, shown: new Set() });
+    usePanelNotesStore.setState({ notes: [] });
+    try {
+      const { session, clock } = await setup({ history: port.port, ipc: null });
+      await session.runner.start();
+      clock.advance(8000);
+      await session.runner.stop();
+      await session.runner.settled();
+      await flush();
+      const rows = usePanelNotesStore.getState().notes.filter((n) => n.prompt === 'saved_to_history');
+      expect(rows.map((n) => [n.code, n.action])).toEqual([['saved_to_history_audio', { kind: 'open-history', recordId: 'run1' }]]);
+      expect(useFeaturePrompts.getState().flags.savedRowCount).toBe(1);
+    } finally {
+      useFeaturePrompts.setState(useFeaturePrompts.getInitialState(), true);
+      usePanelNotesStore.setState({ notes: [] });
+    }
   });
 
   it('starts the notes of a closed record when notes after the session are on and a notes service is chosen', async () => {

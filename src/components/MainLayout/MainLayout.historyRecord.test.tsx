@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 vi.mock('../MainPanel/MainPanel', () => ({ default: (p: { liveNotes?: ReactNode }) => <div data-testid="main-panel">{p.liveNotes}</div> }));
 vi.mock('../Tour/TourOverlay', () => ({ default: () => null }));
 vi.mock('../VbCable/VbCableIntro', () => ({ default: () => null }));
+vi.mock('../FeaturePrompts/PromptHost', () => ({ default: () => null }));
 vi.mock('../Region/RegionRecommendation', () => ({ default: () => null }));
 vi.mock('../Subtitle/SubtitleTakeover', () => ({ SubtitleTakeover: () => null }));
 vi.mock('./PanelResizer', () => ({ default: () => <div data-testid="panel-resizer" /> }));
@@ -40,7 +41,10 @@ vi.mock('../LiveNotes/LiveNotesPanel', () => ({
   default: (p: { onOpenHistory(id: string): void }) => <button type="button" onClick={() => p.onOpenHistory('rec1')}>Open History</button>,
 }));
 
+vi.mock('../../app/appTrack', () => ({ appTrack: vi.fn() }));
+
 import MainLayout from './MainLayout';
+import { appTrack } from '../../app/appTrack';
 import { useLayoutStore } from '../../stores/layoutStore';
 
 beforeEach(() => { logs.on = false; sessionStorage.clear(); useLayoutStore.setState({ historyOpen: false, showSettings: false }); });
@@ -63,5 +67,13 @@ describe('History opened from the live notes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Logs' }));
     act(() => { useLayoutStore.getState().setHistoryOpen(true); });
     expect(screen.getByTestId('history-page').textContent).toBe('list');
+  });
+
+  it('counts the opening as from the live notes', () => {
+    vi.mocked(appTrack).mockClear();
+    render(<MainLayout />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open History' }));
+    expect(appTrack).toHaveBeenCalledWith('history_opened', { source: 'live_notes_panel' });
+    expect(appTrack).toHaveBeenCalledTimes(1);
   });
 });

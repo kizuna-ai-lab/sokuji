@@ -1686,7 +1686,9 @@
     "quota": "Wala nang credit ang account sa serbisyo: {{detail}}",
     "text_model_unset": "Pumili ng modelo para sa pagsasalin, o i-type ang pangalan nito, sa “Mga wika at line-up”.",
     "address_missing": "Ilagay ang address ng compatible na serbisyo sa “Mga account at key” bago magsimula.",
-    "address_invalid": "Hindi magagamit ang address ng compatible na serbisyo: {{detail}}"
+    "address_invalid": "Hindi magagamit ang address ng compatible na serbisyo: {{detail}}",
+    "saved_to_history": "Na-save sa Kasaysayan: puwede mong tingnan ang transcript at magsulat ng mga tala.",
+    "saved_to_history_audio": "Na-save sa Kasaysayan: puwede mo itong i-play muli, tingnan ang transcript at magsulat ng mga tala."
   },
   "viewer": {
     "title": "Mga subtitle ng Sokuji",
@@ -2462,5 +2464,49 @@
     "showAlone": "Ang live na tala lang ang ipakita",
     "show": "Ipakita ang live na tala",
     "showWriting": "Ipakita ang live na tala (isinusulat pa)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Buksan ang rekord na ito"
+    },
+    "historyDot": "Kasaysayan — buksan ito para magsulat ng mga tala o mag-import ng recording",
+    "historyTip": "Magbukas ng rekord para magsulat ng mga tala, o mag-import ng recording na mayroon ka na.",
+    "recordHint": "May salitang mali ang pagkakarinig? Piliin ito para ayusin saanman at idagdag sa listahan ng salita; puwedeng pagsamahin ang mga nagsasalita mula sa side panel.",
+    "importNeeds": "Ano ang kailangan ng pag-import",
+    "liveNotesIdle": {
+      "text": "Malapit nang mag-meeting? I-on ang live na tala at maitatala ang mahahalagang punto, mga desisyon at mga gagawin habang nagsasalita ka.",
+      "turnOn": "I-on ang live na tala"
+    },
+    "card": {
+      "title": "Subukan ang mga feature na ito",
+      "subtitle": "Mabubuksan muli anumang oras sa Mga Setting → Pangkalahatan · Sokuji {{version}}",
+      "liveNotes": "Live na tala. Habang nagmi-meeting ka, itinatala ng kanang bahagi ang mahahalagang punto, mga desisyon at mga gagawin.",
+      "setUpLiveNotes": "I-set up ang live na tala",
+      "import": "Mag-import ng recording. Gawing teksto ang recording o video na mayroon ka na, saka magsulat ng mga tala.",
+      "seeAll": "Tingnan ang lahat ng update",
+      "beta": "Sokuji sa iyong telepono (beta). Bukas para sa {{platforms}}. Para lang sa hosted na serbisyo ng Kizuna AI."
+    },
+    "reopen": {
+      "name": "Mga pagpapakilala sa feature",
+      "line": "Tingnan muli ang card na “Subukan ang mga feature na ito”.",
+      "show": "Ipakita"
+    },
+    "beta": {
+      "howToJoin": "Paano sumali",
+      "title": "Sokuji sa iyong telepono (beta)",
+      "line": "I-scan gamit ang iyong telepono para buksan ang pahina ng pagsali. Para lang sa hosted na serbisyo ng Kizuna AI; mag-sign in gamit ang parehong account.",
+      "qr": "QR code ng pahina ng pagsali",
+      "iosSteps": "1. I-install ang TestFlight mula sa App Store. 2. Buksan ang link ng imbitasyon at sundin ang mga tagubilin.",
+      "androidSteps": "1. Sumali sa Google group ng mga tester. 2. Buksan ang link ng pagsubok, sundin ang pahina para maging tester, saka mag-install mula sa Google Play.",
+      "androidNeeds": "Kailangan ng Google account",
+      "copy": "Kopyahin ang link",
+      "copied": "Nakopya"
+    },
+    "betaHint": "Bukas na para sa pagsubok ang Sokuji para sa {{platforms}} (para lang sa hosted na serbisyo ng Kizuna AI).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone at Android"
+    }
   }
 }

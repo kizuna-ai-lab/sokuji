@@ -53,6 +53,52 @@ describe('SettingsService.getSetting', () => {
   });
 });
 
+// A caller that must tell "nothing stored" from "could not read" (the feature prompts, which fail closed) asks strictly.
+describe('SettingsService.getSetting, strict', () => {
+  afterEach(() => {
+    localStorage.clear();
+    delete (globalThis as Record<string, unknown>).chrome;
+    vi.restoreAllMocks();
+  });
+
+  it('rejects when localStorage cannot be read (Electron path), where a plain read falls back to the default', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError: storage is disabled');
+    });
+    const service = new SettingsService();
+
+    await expect(service.getSetting('prompts.historyVisited', false, { strict: true })).rejects.toThrow('storage is disabled');
+    expect(warn).not.toHaveBeenCalled();
+    await expect(service.getSetting('prompts.historyVisited', false)).resolves.toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects when chrome.storage throws or reports an error', async () => {
+    (globalThis as Record<string, unknown>).chrome = {
+      storage: { sync: { get: () => { throw new Error('Extension context invalidated.'); }, set: (_k: unknown, cb: () => void) => cb() } },
+      runtime: { lastError: undefined },
+    };
+    await expect(new SettingsService().getSetting('prompts.historyVisited', false, { strict: true })).rejects.toThrow('Extension context invalidated');
+
+    (globalThis as Record<string, unknown>).chrome = {
+      storage: { sync: { get: (_k: unknown, cb: (r: unknown) => void) => {
+        (globalThis as unknown as { chrome: { runtime: { lastError?: { message: string } } } }).chrome.runtime.lastError = { message: 'read quota exceeded' };
+        cb({});
+      }, set: (_k: unknown, cb: () => void) => cb() } },
+      runtime: { lastError: undefined },
+    };
+    await expect(new SettingsService().getSetting('prompts.historyVisited', false, { strict: true })).rejects.toThrow('read quota exceeded');
+  });
+
+  it('answers the default for a key never stored, and the stored value otherwise', async () => {
+    const service = new SettingsService();
+    await expect(service.getSetting('prompts.batchSeen', '', { strict: true })).resolves.toBe('');
+    await service.setSetting('prompts.batchSeen', 'try-features-1');
+    await expect(service.getSetting('prompts.batchSeen', '', { strict: true })).resolves.toBe('try-features-1');
+  });
+});
+
 describe('SettingsService localStorage round trips', () => {
   afterEach(() => {
     localStorage.clear();

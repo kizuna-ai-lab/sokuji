@@ -16,6 +16,8 @@ export const PANEL_NOTE_CODES = {
   autoSaveFailed: 'autosave_failed',
   historyRecordingStopped: 'history_recording_stopped',
   historyTranscriptStopped: 'history_transcript_stopped',
+  savedToHistory: 'saved_to_history',
+  savedToHistoryAudio: 'saved_to_history_audio',
 } as const;
 
 export interface PanelNote {
@@ -29,6 +31,8 @@ export interface PanelNote {
   params?: Record<string, string | number>;
   lifetime?: 'transient';
   action?: NoticeActionSpec;
+  /** A prompt's row (spec 2026-12-01 ③): it draws a × that takes it away and ends the prompt. */
+  prompt?: 'saved_to_history';
 }
 
 export type PanelNoteInput = Omit<PanelNote, 'id' | 'at'>;
@@ -39,6 +43,8 @@ interface PanelNotesState {
   epoch: number;
   /** `at` is for tests; the app stamps `Date.now()`, the clock `useVisibleEntries` reads. */
   add(input: PanelNoteInput, at?: number): void;
+  /** Takes one note away (its ×); the conversation stays the same one. */
+  remove(id: string): void;
   clear(): void;
 }
 
@@ -52,6 +58,7 @@ export const usePanelNotesStore = create<PanelNotesState>()(
       seq += 1;
       set((state) => ({ notes: [...state.notes, { ...input, id: `${at}-${seq}`, at }] }));
     },
+    remove: (id) => set((state) => (state.notes.some((n) => n.id === id) ? { notes: state.notes.filter((n) => n.id !== id) } : state)),
     // Every clear is a new epoch, also one that removes nothing: a start with
     // no notes still ends the conversation a pending result was about.
     clear: () => set((state) => ({ notes: [], epoch: state.epoch + 1 })),
@@ -60,6 +67,12 @@ export const usePanelNotesStore = create<PanelNotesState>()(
 
 export const usePanelNotes = () => usePanelNotesStore((s) => s.notes);
 
+export interface PanelNoteWriter {
+  (input: PanelNoteInput): void;
+  /** No Clear and no start since it was taken: what it is handed now is written. */
+  current(): boolean;
+}
+
 /**
  * A writer bound to the conversation on screen now, for a result that arrives
  * later than the action that asked for it (the clipboard's answer, a
@@ -67,10 +80,10 @@ export const usePanelNotes = () => usePanelNotesStore((s) => s.notes);
  * what it is handed after a Clear or the next start is dropped, because by
  * then it would be drawn after another conversation.
  */
-export function panelNoteWriter(): (input: PanelNoteInput) => void {
+export function panelNoteWriter(): PanelNoteWriter {
   const { epoch } = usePanelNotesStore.getState();
-  return (input) => {
-    const store = usePanelNotesStore.getState();
-    if (store.epoch === epoch) store.add(input);
-  };
+  const current = () => usePanelNotesStore.getState().epoch === epoch;
+  return Object.assign((input: PanelNoteInput) => {
+    if (current()) usePanelNotesStore.getState().add(input);
+  }, { current });
 }

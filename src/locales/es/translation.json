@@ -1686,7 +1686,9 @@
     "quota": "La cuenta del servicio no tiene saldo: {{detail}}",
     "text_model_unset": "Elige un modelo para la traducción, o escribe su nombre, en «Idiomas y combinación».",
     "address_missing": "Introduce la dirección del servicio compatible en «Cuentas y claves» antes de empezar.",
-    "address_invalid": "No se puede usar la dirección del servicio compatible: {{detail}}"
+    "address_invalid": "No se puede usar la dirección del servicio compatible: {{detail}}",
+    "saved_to_history": "Guardado en el Historial: puedes ver la transcripción y escribir notas.",
+    "saved_to_history_audio": "Guardado en el Historial: puedes reproducirlo, ver la transcripción y escribir notas."
   },
   "viewer": {
     "title": "Subtítulos de Sokuji",
@@ -2462,5 +2464,49 @@
     "showAlone": "Mostrar solo las notas en directo",
     "show": "Mostrar las notas en directo",
     "showWriting": "Mostrar las notas en directo (se siguen escribiendo)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Abrir este registro"
+    },
+    "historyDot": "Historial — ábrelo para escribir notas o importar una grabación",
+    "historyTip": "Abre un registro para escribir notas, o importa una grabación que ya tengas.",
+    "recordHint": "¿Se oyó mal una palabra? Selecciónala para corregirla en todas partes y añadirla a la lista de palabras; los hablantes se pueden unir desde el panel lateral.",
+    "importNeeds": "Qué necesita la importación",
+    "liveNotesIdle": {
+      "text": "¿Vas a tener una reunión? Activa las notas en directo y los puntos clave, las decisiones y las tareas se anotan mientras hablas.",
+      "turnOn": "Activar notas en directo"
+    },
+    "card": {
+      "title": "Prueba estas funciones",
+      "subtitle": "Vuelve a abrirla cuando quieras en Configuración → General · Sokuji {{version}}",
+      "liveNotes": "Notas en directo. Mientras te reúnes, el lado derecho anota los puntos clave, las decisiones y las tareas.",
+      "setUpLiveNotes": "Configurar notas en directo",
+      "import": "Importa una grabación. Convierte en texto una grabación o un vídeo que ya tengas y luego escribe notas.",
+      "seeAll": "Ver todas las novedades",
+      "beta": "Sokuji en tu teléfono (beta). Disponible en {{platforms}}. Solo con el servicio alojado de Kizuna AI."
+    },
+    "reopen": {
+      "name": "Presentación de funciones",
+      "line": "Vuelve a ver la tarjeta «Prueba estas funciones».",
+      "show": "Mostrar"
+    },
+    "beta": {
+      "howToJoin": "Cómo unirte",
+      "title": "Sokuji en tu teléfono (beta)",
+      "line": "Escanea el código con tu teléfono para abrir la página de registro. Solo con el servicio alojado de Kizuna AI; inicia sesión con la misma cuenta.",
+      "qr": "Código QR de la página de registro",
+      "iosSteps": "1. Instala TestFlight desde la App Store. 2. Abre el enlace de invitación y sigue las indicaciones.",
+      "androidSteps": "1. Únete al grupo de Google de los probadores. 2. Abre el enlace de pruebas, sigue la página para convertirte en probador y luego instala la app desde Google Play.",
+      "androidNeeds": "Requiere una cuenta de Google",
+      "copy": "Copiar enlace",
+      "copied": "Copiado"
+    },
+    "betaHint": "Sokuji para {{platforms}} ya está abierto a pruebas (solo con el servicio alojado de Kizuna AI).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone y Android"
+    }
   }
 }

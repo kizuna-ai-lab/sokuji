@@ -24,6 +24,8 @@ import { TranscribePanel, TranscriptAsked, TranscriptChooser } from './FileJobs'
 import { notesLanguagesOf } from './notesLanguages';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { useNotesExplained, useSetNotesExplained } from '../../stores/settingsStore';
+import { useFeaturePrompts } from '../../stores/featurePromptsStore';
+import { PromptNotice } from './PromptNotice';
 import { audible, playable, rowAt, startFor } from '../../lib/history/playback';
 import { notesServiceOf } from '../../lib/notes/notesService';
 import { RecordSidePanel } from './RecordSidePanel';
@@ -273,6 +275,14 @@ export const RecordPage: React.FC = () => {
   const canFix = useStore(store, (s) => s.canEdit());
   // The notes edit only when complete and no version is being written for the record (design P1 §1).
   const canEditNotes = useStore(store, (s) => s.canEditNotes());
+  // The hint (spec 2026-12-01 ⑦): on a record that can be edited, until its × or the first edit made (a step to undo).
+  const promptFacts = useFeaturePrompts((s) => s.facts);
+  const dismissRecordHint = useFeaturePrompts((s) => s.dismissRecordHint);
+  const hintOpen = promptFacts !== null && !promptFacts.flags.recordHintDismissed;
+  const canUndo = useStore(store, (s) => s.canUndo);
+  useEffect(() => {
+    if (canUndo && hintOpen) dismissRecordHint();
+  }, [canUndo, hintOpen, dismissRecordHint]);
   const [selectedWord, setSelectedWord] = useState<{ text: string; n: number; top: number; left: number } | null>(null);
   // The sentence being rewritten in place, and the one whose original is shown (design draft P0 §3.4–3.5).
   const [editingSentence, setEditingSentence] = useState<number | null>(null);
@@ -926,6 +936,14 @@ export const RecordPage: React.FC = () => {
         </div>
       )}
       {transcribing && <TranscribePanel onClose={() => setTranscribing(false)} />}
+      {hintOpen && canFix && editable && (
+        <PromptNotice
+          prompt="record_hint"
+          className="record-page__hint"
+          text={t('prompts.recordHint', 'Misheard a word? Select it to fix it everywhere and add it to the word list; speakers can be merged from the side panel.')}
+          onDismiss={dismissRecordHint}
+        />
+      )}
       {!columned && (
         <div className="record-page__panes" role="tablist">
           <button type="button" role="tab" aria-selected={shownPane === 'notes'} onClick={() => void choosePane('notes')}>{t('history.notes', 'Notes')}</button>

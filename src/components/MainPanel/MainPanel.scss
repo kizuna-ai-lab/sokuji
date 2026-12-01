@@ -212,6 +212,20 @@
     &:hover { opacity: 0.8; }
     &:focus-visible { @include vars.focus-ring; }
   }
+
+  // A prompt's row (the saved row) can be taken away: a small ×, dim until hovered, as the status line's.
+  &__dismiss {
+    background: none;
+    border: none;
+    padding: 1px;
+    margin-left: 6px;
+    color: vars.$text-tertiary;
+    display: inline-flex;
+    vertical-align: -2px;
+    cursor: pointer;
+    &:hover { color: vars.$text-primary; }
+    &:focus-visible { @include vars.focus-ring; }
+  }
 }
 
 // ─── Karaoke Highlighting ──────────────────────────

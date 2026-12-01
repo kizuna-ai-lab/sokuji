@@ -34,6 +34,10 @@ const TARGETS: [string, string][] = [
   ['.models-stage.highlight', page],
   ['.settings-page .setting-row.highlight', page],
   ['.settings-page .accounts-row.highlight', page],
+  // The notes switches in History and notes (`liveNotes`, `notesAfterSession`) and the line-up's transcription card
+  // (`lineup-transcription`), where the feature prompts lead.
+  ['.settings-page .general-row.highlight', page],
+  ['.settings-page .lineup-stage.highlight', page],
 ];
 
 describe('the settings page\'s jump locator', () => {

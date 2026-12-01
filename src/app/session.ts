@@ -44,6 +44,7 @@ import type { SubtitleSession } from '../lib/subtitle/session';
 import type { AutoSaveNotifier } from '../lib/transcript/autoSave';
 import { PANEL_NOTE_CODES, panelNoteWriter, usePanelNotesStore } from '../stores/panelNotesStore';
 import { historyNote, shownRecordOf } from './historyNotes';
+import { savedRowWriter } from './savedRow';
 import { appProjectionSettings } from '../lib/view/appViewSettings';
 import { createConversationView, type ConversationViewState, type Readable } from '../lib/view/conversationView';
 import { createKaraoke, type KaraokeState } from '../lib/view/karaoke';
@@ -263,6 +264,8 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
   }
   /** Records whose run the app's own closing ended: no notes are written for them (spec §5.1). */
   const closedByApp = new Set<string>();
+  /** ③ Saved to History: the row that ends the record's conversation once History kept it (spec 2026-12-01). */
+  const savedRow = historyPortOrNull ? savedRowWriter({ port: historyPortOrNull, shownRecord }) : null;
 
   // Live notes (stage 4): a loop per record while its session runs, fed the sentences as the record numbers them.
   const liveFactory = options.liveNotes === undefined ? (isElectron() ? createLiveNotes : null) : options.liveNotes;
@@ -494,6 +497,8 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
           && useSettingsStore.getState().notesAfterSession;
         if (writing) notes!.start(recordId);
         useLiveNotes.getState().closed(recordId, { kept: true, fullNotes: writing });
+        // A record the app's closing ended has no conversation left to tell.
+        if (!closedByApp.has(recordId)) void savedRow?.(recordId);
       },
     })
     : null;

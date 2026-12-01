@@ -2,6 +2,7 @@ import { usePostHog } from '../contexts/PostHogContext';
 import { isDevelopment, getPlatform } from '../config/analytics';
 import type { DeviceProfile } from '../utils/deviceProfile';
 import type { LegName } from './conversation/types';
+import type { HistoryOpenSource, NotesToggleSource, PromptAction, PromptName } from './prompts/names';
 import { reportWarning } from './diagnostics/report';
 import { describeCause } from './diagnostics/describeCause';
 import type { ReconnectAnalyticsEvents } from './session/reconnectEvents';
@@ -398,10 +399,11 @@ export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
   /**
    * Notes written for a meeting (after a session, from History, again from a newer transcript): counted by service,
    * outcome and time; never the text, the service's answer or a record id. `service`: the line-up's notes service,
-   * `own` when it did not name one, `none` when none is set up.
+   * `own` when it did not name one, `none` when none is set up. A `sign_in` failure: Kizuna AI writes the notes and the
+   * user is signed out (`no_service`: nothing else is missing but a service).
    */
   'notes_started': { service: string };
-  'notes_finished': { outcome: 'complete' | 'failed' | 'cancelled'; failure?: 'no_service' | 'service' | 'error'; service: string; duration_ms: number };
+  'notes_finished': { outcome: 'complete' | 'failed' | 'cancelled'; failure?: 'no_service' | 'sign_in' | 'service' | 'error'; service: string; duration_ms: number };
   /**
    * A file turned into a transcript: imported as a new record, or a record's recording transcribed again. Counted by
    * kind, who paid (`hosted`: Kizuna AI), how it ended, a failure's code and the time taken; never the file or its text.
@@ -418,6 +420,16 @@ export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
    */
   'start_blocked': { reason: string };
   'subscription_management_clicked': Record<string, never>;
+
+  // Feature prompts (spec 2026-12-01): which prompt, which action, and where History or a notes switch was used from;
+  // never text, a record id or a link.
+  /** A prompt came on screen: once per launch per prompt. */
+  'prompt_shown': { prompt: PromptName };
+  'prompt_clicked': { prompt: PromptName; action: PromptAction };
+  'prompt_dismissed': { prompt: PromptName };
+  'history_opened': { source: HistoryOpenSource };
+  'live_notes_toggled': { on: boolean; source: NotesToggleSource };
+  'notes_after_session_toggled': { on: boolean; source: NotesToggleSource };
 
   // Navigation events
   'forgot_password_link_clicked': Record<string, never>;

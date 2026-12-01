@@ -1686,7 +1686,9 @@
     "quota": "A conta do serviço está sem créditos: {{detail}}",
     "text_model_unset": "Escolha um modelo para a tradução, ou digite o nome dele, em “Idiomas e composição”.",
     "address_missing": "Insira o endereço do serviço compatível em “Contas e chaves” antes de iniciar.",
-    "address_invalid": "O endereço do serviço compatível não pode ser usado: {{detail}}"
+    "address_invalid": "O endereço do serviço compatível não pode ser usado: {{detail}}",
+    "saved_to_history": "Salvo no Histórico: você pode ver a transcrição e escrever notas.",
+    "saved_to_history_audio": "Salvo no Histórico: você pode reproduzi-lo, ver a transcrição e escrever notas."
   },
   "viewer": {
     "title": "Legendas do Sokuji",
@@ -2462,5 +2464,49 @@
     "showAlone": "Mostrar só as notas ao vivo",
     "show": "Mostrar as notas ao vivo",
     "showWriting": "Mostrar as notas ao vivo (ainda sendo escritas)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Abrir este registro"
+    },
+    "historyDot": "Histórico — abra para escrever notas ou importar uma gravação",
+    "historyTip": "Abra um registro para escrever notas, ou importe uma gravação que você já tem.",
+    "recordHint": "Alguma palavra foi mal ouvida? Selecione-a para corrigi-la em todo lugar e adicioná-la à lista de palavras; os falantes podem ser juntados pelo painel lateral.",
+    "importNeeds": "O que a importação precisa",
+    "liveNotesIdle": {
+      "text": "Vai ter uma reunião? Ative as notas ao vivo e os pontos principais, as decisões e as tarefas são anotados enquanto você fala.",
+      "turnOn": "Ativar notas ao vivo"
+    },
+    "card": {
+      "title": "Experimente estes recursos",
+      "subtitle": "Reabra quando quiser em Configurações → Geral · Sokuji {{version}}",
+      "liveNotes": "Notas ao vivo. Durante a reunião, o lado direito anota os pontos principais, as decisões e as tarefas.",
+      "setUpLiveNotes": "Configurar notas ao vivo",
+      "import": "Importar uma gravação. Transforme em texto uma gravação ou um vídeo que você já tem e depois escreva notas.",
+      "seeAll": "Ver todas as novidades",
+      "beta": "Sokuji no seu celular (beta). Disponível para {{platforms}}. Somente no serviço hospedado da Kizuna AI."
+    },
+    "reopen": {
+      "name": "Apresentação de recursos",
+      "line": "Veja de novo o cartão “Experimente estes recursos”.",
+      "show": "Mostrar"
+    },
+    "beta": {
+      "howToJoin": "Como participar",
+      "title": "Sokuji no seu celular (beta)",
+      "line": "Escaneie com o celular para abrir a página de adesão. Somente no serviço hospedado da Kizuna AI; entre com a mesma conta.",
+      "qr": "QR code da página de adesão",
+      "iosSteps": "1. Instale o TestFlight pela App Store. 2. Abra o link do convite e siga as instruções.",
+      "androidSteps": "1. Entre no grupo do Google dos testadores. 2. Abra o link de teste, siga a página para se tornar testador e depois instale pelo Google Play.",
+      "androidNeeds": "Requer uma conta Google",
+      "copy": "Copiar link",
+      "copied": "Copiado"
+    },
+    "betaHint": "O Sokuji para {{platforms}} está aberto para testes (somente no serviço hospedado da Kizuna AI).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone e Android"
+    }
   }
 }

@@ -1686,7 +1686,9 @@
     "quota": "此服務的帳號已沒有餘額：{{detail}}",
     "text_model_unset": "請在「語言與工作階段組成」中為翻譯選擇模型，或輸入模型名稱。",
     "address_missing": "開始前請在「帳號與金鑰」中填寫相容服務的位址。",
-    "address_invalid": "相容服務的位址無法使用：{{detail}}"
+    "address_invalid": "相容服務的位址無法使用：{{detail}}",
+    "saved_to_history": "已儲存到歷史：可查看轉寫並寫紀要。",
+    "saved_to_history_audio": "已儲存到歷史：可回放、查看轉寫並寫紀要。"
   },
   "viewer": {
     "title": "Sokuji 字幕",
@@ -2462,5 +2464,49 @@
     "showAlone": "只看即時紀要",
     "show": "展開即時紀要",
     "showWriting": "展開即時紀要（仍在生成）"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "打開這筆紀錄"
+    },
+    "historyDot": "歷史 — 打開即可寫紀要或匯入錄音",
+    "historyTip": "打開一筆紀錄即可寫紀要，也可以匯入已有的錄音。",
+    "recordHint": "聽錯了某個詞？選取它即可全面修正，並加入詞表；說話者可以在側邊欄合併。",
+    "importNeeds": "匯入需要什麼",
+    "liveNotesIdle": {
+      "text": "馬上要開會？開啟即時紀要，你說話時就會自動記下要點、決定和待辦事項。",
+      "turnOn": "開啟即時紀要"
+    },
+    "card": {
+      "title": "試試這些功能",
+      "subtitle": "隨時可在 設定 → 一般 中重新開啟 · Sokuji {{version}}",
+      "liveNotes": "即時紀要。開會時你右邊會邊聽邊整理要點、決定和待辦。",
+      "setUpLiveNotes": "設定即時紀要",
+      "import": "匯入錄音。把你已有的錄音或影片轉成文字，再寫紀要。",
+      "seeAll": "查看全部更新",
+      "beta": "手機上的 Sokuji（測試版）。已開放：{{platforms}}。僅限 Kizuna AI 託管服務。"
+    },
+    "reopen": {
+      "name": "功能介紹",
+      "line": "再看一次「試試這些功能」卡片。",
+      "show": "查看"
+    },
+    "beta": {
+      "howToJoin": "如何加入",
+      "title": "手機上的 Sokuji（測試版）",
+      "line": "用手機掃碼開啟加入頁面。僅限 Kizuna AI 託管服務；請使用同一個帳號登入。",
+      "qr": "加入頁面的 QR 碼",
+      "iosSteps": "1. 在 App Store 安裝 TestFlight。2. 開啟邀請連結，依提示操作。",
+      "androidSteps": "1. 加入測試人員的 Google 群組。2. 開啟測試連結，依頁面提示成為測試者，然後從 Google Play 安裝。",
+      "androidNeeds": "需要 Google 帳號",
+      "copy": "複製連結",
+      "copied": "已複製"
+    },
+    "betaHint": "Sokuji 的 {{platforms}} 版已開放測試（僅限 Kizuna AI 託管服務）。",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone 和 Android"
+    }
   }
 }

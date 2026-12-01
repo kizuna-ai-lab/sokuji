@@ -93,6 +93,12 @@ const TARGETS: Record<string, { category: CategoryId; anchor: string | null }> =
   'speech-me-too': { category: 'audio', anchor: 'speech-me-too' },
   'speech-passthrough': { category: 'audio', anchor: 'speech-passthrough' },
   'speech-i-hear': { category: 'audio', anchor: 'speech-i-hear' },
+  // History and notes, and each notes switch: where the feature prompts lead (feature prompts design, 2026-12-01).
+  history: { category: 'history', anchor: null },
+  liveNotes: { category: 'history', anchor: 'live-notes' },
+  notesAfterSession: { category: 'history', anchor: 'notes-after-session' },
+  // The card that holds the transcription stage: what importing a recording needs.
+  'lineup-transcription': { category: 'lineup', anchor: 'lineup-transcription' },
 };
 
 /**

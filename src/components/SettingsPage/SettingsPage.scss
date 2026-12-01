@@ -1049,9 +1049,12 @@
 }
 .settings-page--narrow .sound-flow { display: none; }
 // A row the page went to (B-27: from the drawing above), or the row a link named (an account's row): the sections'
-// jump locator, on that row alone.
+// jump locator, on that row alone. So too a notes switch in History and notes, and the line-up card holding the
+// transcription (where the feature prompts lead: `liveNotes`, `notesAfterSession`, `lineup-transcription`).
 .settings-page .setting-row.highlight,
-.settings-page .accounts-row.highlight { @include vars.jump-hint; }
+.settings-page .accounts-row.highlight,
+.settings-page .general-row.highlight,
+.settings-page .lineup-stage.highlight { @include vars.jump-hint; }
 
 // The jump locator's run (vars.jump-hint), for this stylesheet's targets.
 @include vars.jump-hint-keyframes;

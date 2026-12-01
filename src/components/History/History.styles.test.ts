@@ -93,3 +93,11 @@ describe("the notes' pencils", () => {
     expect(ruleBody('.record-notes__tail::before') ?? '').toMatch(/content:\s*"\u2060"/);
   });
 });
+
+describe('the notices', () => {
+  it('size and centre their close button like the actions row icon buttons', () => {
+    const body = ruleBody('.history-notice .history-button--icon') ?? '';
+    expect(body).toMatch(/min-width:\s*30px/);
+    expect(body).toMatch(/justify-content:\s*center/);
+  });
+});
