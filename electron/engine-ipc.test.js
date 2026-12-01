@@ -77,6 +77,15 @@ describe('engine IPC', () => {
     }
   });
 
+  it('a runtime SOKUJI_NATIVE_DIR selects is not one fetch:native updates, so the fix names the variable', async () => {
+    const { handlers, fork } = setup({ env: { SOKUJI_NATIVE_DIR: '/mine' }, stagedVersion: '1.1.0' });
+    const r = await handlers['native-host:start']();
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/\/mine is version 1\.1\.0/) });
+    expect(r.error).toMatch(/SOKUJI_NATIVE_DIR/);
+    expect(r.error).toMatch(/unset SOKUJI_NATIVE_DIR/);
+    expect(fork).not.toHaveBeenCalled();
+  });
+
   it('a packaged app whose runtime does not match says to reinstall, not to run a script', async () => {
     const { handlers } = setup({ packaged: true, stagedVersion: '1.1.0' });
     const r = await handlers['native-host:start']();
