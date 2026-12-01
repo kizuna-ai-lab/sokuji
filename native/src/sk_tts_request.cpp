@@ -360,7 +360,7 @@ namespace {
 namespace fs = std::filesystem;
 
 // The rows whose session builds an EspeakPhonemizer from <engine_family>.espeak_data_path (batch3-facts-a, cross-family).
-bool takes_espeak_option(const FamilyInfo &f) { return is(f, "kitten_tts") || is(f, "inflect_v2") || is(f, "piper_tts") || is_sanotts(f); }
+bool takes_espeak_option(const FamilyInfo &f) { return is(f, "kitten_tts") || is(f, "inflect_v2") || is(f, "piper_tts") || is_sanotts(f) || is(f, "zipvoice"); }
 
 // sanoTTS's voice languages (sanotts.json:14-29; A§4.3).
 constexpr const char *kSanoLanguages[] = {"en", "vi", "id", "cs", "de", "es", "fr", "it", "pt", "ro", "ru", "tr", "ne", "hi"};
@@ -1117,6 +1117,9 @@ SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const Esp
         s.note = espeak_note(f.name, r);
     }
     if (is(f, "sopro_tts")) s.options["sopro_tts.voice_cache_slots"] = "1";
+    // audio.cpp's auto is already on for CPU and Vulkan and off only on Metal; upstream says the f32 path mispronounces and
+    // repeats, so on changes Metal alone (B4, breeze_tts/generator.cpp:51-68).
+    if (is(f, "breeze_tts")) s.options["breeze_tts.bf16_activations"] = "on";
     return s;
 }
 

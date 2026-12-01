@@ -1301,7 +1301,8 @@ static void expect_option_reaches(const EspeakReach &r, const std::string &value
 struct EspeakRow { const char *name; const char *key; };
 static const EspeakRow kEspeakRows[] = {{"kitten_tts", "kitten_tts.espeak_data_path"}, {"inflect_v2", "inflect_v2.espeak_data_path"},
                                         {"piper_tts", "piper_tts.espeak_data_path"}, {"sanotts_nano", "sanotts.espeak_data_path"},
-                                        {"sanotts_piperlite", "sanotts.espeak_data_path"}};
+                                        {"sanotts_piperlite", "sanotts.espeak_data_path"},
+                                        {"zipvoice", "zipvoice.espeak_data_path"}};   // batch 4: lazy phonemizer, so refused at load
 // What sk_tts_load hands plan_session for a library in `lib`, with a voice language every row takes (sanotts needs one).
 static SessionPlan plan_espeak(const EspeakRow &row, const fs::path &lib, const EspeakPlatform *platform = nullptr) {
     return plan_session(fam(row.name), session(lib / "m.gguf", lib, "de"), platform);
@@ -1499,6 +1500,19 @@ static void batch3_session_plans() {
     for (const char *l : {"en", "vi", "id", "cs", "de", "es", "fr", "it", "pt", "ro", "ru", "tr", "ne", "hi"})
         EXPECT(plan_session(fam("sanotts_piperlite"), session(model, lib, l), &machine).error.empty(), "every sanotts voice language plans");
     EXPECT(plan_session(fam("kitten_tts"), session(model, lib, ""), &machine).error.empty(), "only sanotts reads the load language");
+
+    // Batch 4: Breeze runs its bf16 activations on every device, Metal included (B4: the f32 path mispronounces); the
+    // other new rows add nothing and look for no eSpeak data.
+    {
+        const EspeakPlatform no_hooks4{};
+        const SessionPlan b = plan_session(fam("breeze_tts"), session(model, none), &no_hooks4);
+        EXPECT(b.error.empty() && b.options == (std::map<std::string, std::string>{{"breeze_tts.bf16_activations", "on"}}),
+               "breeze_tts loads with bf16_activations on");
+        for (const char *name : {"outetts", "voxtral_tts", "fish_audio"}) {
+            const SessionPlan s4 = plan_session(fam(name), session(model, none), &no_hooks4);
+            EXPECT(s4.error.empty() && s4.options.empty() && s4.note.empty(), "outetts, voxtral_tts and fish_audio have an empty session plan");
+        }
+    }
 
     // Sopro encodes a session's clip once instead of on every synth (A§6.7); the other batch-3 rows add nothing. None of them
     // looks for eSpeak-ng data: a platform with no hooks at all would throw std::bad_function_call if one did.
@@ -1711,7 +1725,7 @@ static void espeak_memo() {
         s = plan_espeak(row, dir, &first.platform);
         EXPECT(s.error.empty() && sopt(s, row.key) == first.copy.u8string() && s.note.empty(), "every later load gets that folder and notes nothing");
     }
-    EXPECT(n->lookup() == asked && n->distrust == distrusted + 2 * 5,
+    EXPECT(n->lookup() == asked && n->distrust == distrusted + 2 * std::size(kEspeakRows),
            "a later load for the same library folder looks nothing up: it only checks the copy's two folders again");
     // Kokoro after them: the same folder, through AUDIOCPP_ESPEAK_DATA, remembered, so its warning is not logged again.
     EspeakReach k = ensure_espeak_data(dir, first.platform);

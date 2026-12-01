@@ -322,6 +322,11 @@ SK_API sk_status sk_tts_set_voice(sk_tts *t, const float *ref_pcm, size_t n, int
         return SK_ERR_INVALID_ARGUMENT;
     }
 
+    if (const std::string why = sk::tts::transcript_problem(*t->info, ref_text ? ref_text : ""); !why.empty()) {
+        sk::set_error("sk_tts_set_voice: " + why);
+        return SK_ERR_INVALID_ARGUMENT;
+    }
+
     t->clone_audio.sample_rate = sample_rate;
     t->clone_audio.channels    = 1;
     t->clone_audio.samples.assign(ref_pcm, ref_pcm + n);
