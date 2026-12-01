@@ -1119,6 +1119,24 @@
     "stall_ms_if_immediate": 0.0,
     "ttfa_ms": 266.6,
     "wall_ms": 2526.1
+   },
+   "cpu": {
+    "audio_s": 9.28,
+    "chunk_ms": {
+     "max": 640.0,
+     "median": 640.0,
+     "min": 80.0
+    },
+    "k": 5,
+    "lang": "en",
+    "n_chunks": 17,
+    "offline_wall_ms": 26585.0,
+    "rtf_load": 6.661,
+    "slowdown": 2.322,
+    "stall_free_start_ms": 52533.0,
+    "stall_ms_if_immediate": 45910.7,
+    "ttfa_ms": 6328.6,
+    "wall_ms": 61733.2
    }
   },
   "performance": {
@@ -1458,7 +1476,22 @@
     "wall_ms": 4787.8
    },
    "cpu": {
-    "missing": "streaming: process died (signal 15)"
+    "audio_s": 11.36,
+    "chunk_ms": {
+     "max": 640.0,
+     "median": 640.0,
+     "min": 80.0
+    },
+    "k": 5,
+    "lang": "en",
+    "n_chunks": 21,
+    "offline_wall_ms": 60474.8,
+    "rtf_load": 9.137,
+    "slowdown": 1.692,
+    "stall_free_start_ms": 91063.9,
+    "stall_ms_if_immediate": 87850.9,
+    "ttfa_ms": 3093.1,
+    "wall_ms": 102344.1
    }
   },
   "performance": {
@@ -6584,6 +6617,24 @@
     "stall_ms_if_immediate": 0.0,
     "ttfa_ms": 42.2,
     "wall_ms": 1917.8
+   },
+   "cpu": {
+    "audio_s": 9.067,
+    "chunk_ms": {
+     "max": 133.3,
+     "median": 133.3,
+     "min": 133.3
+    },
+    "k": 5,
+    "lang": "en",
+    "n_chunks": 68,
+    "offline_wall_ms": 46661.9,
+    "rtf_load": 5.473,
+    "slowdown": 1.024,
+    "stall_free_start_ms": 38758.6,
+    "stall_ms_if_immediate": 37565.9,
+    "ttfa_ms": 1148.3,
+    "wall_ms": 47843.4
    }
   },
   "performance": {
@@ -7198,6 +7249,24 @@
     "stall_ms_if_immediate": 0.0,
     "ttfa_ms": 45.3,
     "wall_ms": 1356.1
+   },
+   "cpu": {
+    "audio_s": 6.88,
+    "chunk_ms": {
+     "max": 640.0,
+     "median": 640.0,
+     "min": 160.0
+    },
+    "k": 5,
+    "lang": "en",
+    "n_chunks": 12,
+    "offline_wall_ms": 16238.5,
+    "rtf_load": 3.423,
+    "slowdown": 1.405,
+    "stall_free_start_ms": 16411.8,
+    "stall_ms_if_immediate": 15357.7,
+    "ttfa_ms": 1061.8,
+    "wall_ms": 22654.9
    }
   },
   "performance": {
