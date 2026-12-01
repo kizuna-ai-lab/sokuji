@@ -12,9 +12,19 @@ PYTHON="${PYTHON:-python3}"
 # all three engines takes ~30 minutes. CI lane names stay as-is (build/vulkan, build/metal).
 BUILD="$ROOT/build/$( [ "$LANE" = none ] && echo cpu || echo "$LANE" )"
 JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
+# Compile through ccache when it is installed (CI installs it and keeps its directory in the GitHub cache, task #219):
+# a build whose engine pins did not move then reuses the last run's objects. Without ccache nothing changes.
+LAUNCHER=()
+CCACHE=0
+if command -v ccache >/dev/null 2>&1; then
+    CCACHE=1
+    LAUNCHER=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+    ccache --zero-stats >/dev/null 2>&1 || true
+fi
 
-cmake -S "$ROOT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DSOKUJI_GPU="$LANE"
+cmake -S "$ROOT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DSOKUJI_GPU="$LANE" ${LAUNCHER[@]+"${LAUNCHER[@]}"}
 cmake --build "$BUILD" -j"$JOBS"
+if [ "$CCACHE" = 1 ]; then ccache --show-stats || true; fi
 ctest --test-dir "$BUILD" --output-on-failure
 # Op recordings (spec A §3.2, README's "Bumping a pin" checklist): re-record every family
 # whose SK_TEST_* model is present and diff against the shipped src/ops/*.ops. Always its own
@@ -36,7 +46,7 @@ if [ -z "${SK_TEST_TTS_SUPERTONIC_DIR:-}" ]; then
 elif [ "${SOKUJI_BUILD_RECORD:-1}" = "0" ]; then
     echo "ci/build.sh: skipping the op-recording drift gate — SOKUJI_BUILD_RECORD=0."
 else
-    cmake -S "$ROOT" -B "$RECORD_BUILD" -DCMAKE_BUILD_TYPE=Release -DSOKUJI_GPU=none -DSOKUJI_RECORD_OPS=ON
+    cmake -S "$ROOT" -B "$RECORD_BUILD" -DCMAKE_BUILD_TYPE=Release -DSOKUJI_GPU=none -DSOKUJI_RECORD_OPS=ON ${LAUNCHER[@]+"${LAUNCHER[@]}"}
     cmake --build "$RECORD_BUILD" -j"$JOBS"
     ctest --test-dir "$RECORD_BUILD" -R test_ops_coverage --output-on-failure
 fi
