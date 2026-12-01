@@ -4,6 +4,7 @@
 // with a row that says so and opens the record. Only after a session of a minute or more, for the first five records,
 // and never once the row was used or dismissed.
 import { describeCause, reportWarning } from '../lib/diagnostics/report';
+import { appTrack } from './appTrack';
 import type { HistoryPort } from '../lib/history/port';
 import type { HistoryRecord } from '../lib/history/types';
 import { SAVED_ROW_LIMIT, SAVED_ROW_MIN_MS } from '../lib/prompts/coordinator';
@@ -34,8 +35,7 @@ export function savedRowWriter(d: { port: Pick<HistoryPort, 'getRecord'>; shownR
     }
     if (!record || record.endedAt === null || record.endedAt - record.startedAt < SAVED_ROW_MIN_MS) return;
     if (!write.current() || d.shownRecord() !== recordId) return;
-    const prompts = useFeaturePrompts.getState();
-    if (!prompts.takeSavedRow()) return;
+    if (!useFeaturePrompts.getState().takeSavedRow()) return;
     write({
       severity: 'info',
       // The words name playback only when the record kept its audio.
@@ -44,6 +44,7 @@ export function savedRowWriter(d: { port: Pick<HistoryPort, 'getRecord'>; shownR
       prompt: 'saved_to_history',
       action: { kind: 'open-history', recordId },
     });
-    prompts.markShown('saved_to_history');
+    // Every row is a showing, sent as it is counted: not once per launch, as the proactive prompts are.
+    appTrack('prompt_shown', { prompt: 'saved_to_history' });
   };
 }

@@ -39,8 +39,9 @@ describe('savedRowWriter', () => {
     await savedRowWriter({ port: { getRecord: async () => record({ hasRecording: true }) } as never, shownRecord: () => 'rec1' })('rec1');
     expect(last().code).toBe('saved_to_history_audio');
     expect(appTrack).toHaveBeenCalledWith('prompt_shown', { prompt: 'saved_to_history' });
-    // Each showing is counted, and the row stays: it is not transient.
+    // Each showing is counted, and sent: two rows in one launch are two showings. The row stays: it is not transient.
     expect(count()).toBe(2);
+    expect(vi.mocked(appTrack).mock.calls.filter(([e]) => e === 'prompt_shown')).toHaveLength(2);
     expect(notes().every((n) => n.lifetime === undefined)).toBe(true);
   });
 
