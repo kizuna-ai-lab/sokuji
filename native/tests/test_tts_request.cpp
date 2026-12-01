@@ -82,11 +82,25 @@ static bool has(const RequestPlan &p, const char *k) { return p.options.count(k)
 static std::string opt(const RequestPlan &p, const char *k) { auto it = p.options.find(k); return it == p.options.end() ? "<unset>" : it->second; }
 
 static void existing_families() {
-    // qwen3_tts: any language becomes "auto"; it samples as audio.cpp does (greedy decoding ran on past the text:
-    // 141 characters became 19.8 s of audio instead of 9.9 s on the official CLI), with a seed of its own (seeds()); its
-    // length is bounded by its text (qwen3_bound).
+    // qwen3_tts: the target language reaches the talker as its base ISO code when audio.cpp v0.9.6 maps that code to one of
+    // the talker's names (qwen3_tts/talker.cpp:558-574: zh en ja ko de fr ru pt es it), else "auto" (the talker throws for
+    // any other name). With "auto", a clone speaking another language than its clip's took the clip's accent (task #215:
+    // mean CER 21 % with "auto", 6 % with the target language). It samples as audio.cpp does (greedy decoding ran on past
+    // the text: 141 characters became 19.8 s of audio instead of 9.9 s on the official CLI), with a seed of its own
+    // (seeds()); its length is bounded by its text (qwen3_bound).
     RequestPlan p = plan_request(fam("qwen3_tts"), in("en"));
-    EXPECT(p.error.empty() && p.text_language == "auto", "qwen3 language auto");
+    EXPECT(p.error.empty() && p.text_language == "en", "qwen3 language en");
+    const std::pair<const char *, const char *> qwen3_languages[] = {
+        {"zh", "zh"}, {"zh-TW", "zh"}, {"zh_CN", "zh"}, {"ZH-Hant", "zh"}, {"ja", "ja"}, {"ko", "ko"}, {"de", "de"},
+        {"fr", "fr"}, {"ru", "ru"}, {"pt", "pt"}, {"pt-BR", "pt"}, {"es", "es"}, {"es-419", "es"}, {"it", "it"},
+        {"en-GB", "en"}, {"th", "auto"}, {"", "auto"}, {"auto", "auto"}, {"yue", "auto"}, {"chinese", "auto"}, {"z", "auto"}};
+    for (const auto &[language, want] : qwen3_languages) {
+        const RequestPlan q = plan_request(fam("qwen3_tts"), with_clip(language, "ref"));
+        if (!q.error.empty() || q.text_language != want) {
+            std::printf("FAIL qwen3 language '%s': '%s' (%s), want '%s'\n", language, q.text_language.c_str(), q.error.c_str(), want);
+            ++failures;
+        }
+    }
     EXPECT(p.options.size() == 1 && has(p, "max_tokens"), "qwen3 samples by its own default: its length bound only");
     EXPECT(!has(plan_request(fam("index_tts2"), in("en")), "do_sample"), "index_tts2 samples by its own default");
     p = plan_request(fam("qwen3_tts"), with_clip("ja", "hello"));

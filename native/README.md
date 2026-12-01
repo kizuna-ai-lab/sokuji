@@ -268,7 +268,10 @@ cannot be interrupted mid-run. `speed` only affects `supertonic`
 `.unload()`).
 
 `language` reaches each family by whichever route that family actually reads. Most take it
-on `text_input.language`; `qwen3_tts` is forced to its own `"auto"` sentinel (Ruling R14(s4));
+on `text_input.language`; `qwen3_tts` gets the language's base code (`zh-TW` → `zh`) when it is one
+of the ten audio.cpp maps to the talker's own names (zh, en, ja, ko, de, fr, ru, pt, es, it), else its
+`"auto"` sentinel, since any other name throws (Ruling R14(s4), revised in native-v1.5.1; until then it
+was always `"auto"`, and a clone in another language than its clip's took the clip's accent);
 `voxcpm1` and `voxcpm2` read no language at all (both advertise `languages = {"Auto"}`), so
 theirs is a no-op; and `irodori_tts` / `index_tts2` read the `language` REQUEST OPTION
 instead, so `build_request` sets that one for them — fixed `"ja"` for irodori (any other

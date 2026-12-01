@@ -4,7 +4,8 @@
 // own embedded metadata, so nothing else needs to live alongside it — see native/README.md):
 // SK_TEST_TTS_SUPERTONIC_DIR, SK_TEST_TTS_MOSS_DIR. Without both the test SKIPS (exit 77,
 // see tests/CMakeLists.txt) — the models are not vendored; CI downloads them
-// (native-build.yml), developers export the variables.
+// (native-build.yml), developers export the variables. SK_TEST_TTS_QWEN3_DIR (optional) adds qwen3_tts: a zh clone
+// that reaches the talker as zh.
 #undef NDEBUG
 #include <cmath>
 #include <cstdio>
@@ -248,6 +249,13 @@ int main(int argc, char **argv) {
         return 1;
     }
     std::fprintf(stderr, "supertonic mode=offline: 1 callback, %zu samples\n", st_off_out.samples.size());
+    // A short English clip with its transcript, for the Qwen3 section below (Qwen3-TTS Base clones only).
+    const char *kClipText = "The train leaves in ten minutes.";
+    Collected clip;
+    if (sk_tts_synth(st_off, kClipText, "en", 1.0f, collect, &clip) != SK_OK || clip.samples.empty() || clip.channels != 1) {
+        std::fprintf(stderr, "supertonic reference clip failed: %s\n", sk_last_error());
+        return 1;
+    }
     // The pull path streams the same audio offline makes (streaming design §5.1; guards the rewrite).
     if (st_off_out.samples.size() != st_out.samples.size()) {
         std::fprintf(stderr, "supertonic streamed %zu samples, offline %zu\n", st_out.samples.size(), st_off_out.samples.size());
@@ -435,6 +443,56 @@ int main(int argc, char **argv) {
     }
 
     sk_tts_unload(moss);
+
+    // ---- qwen3_tts (when SK_TEST_TTS_QWEN3_DIR is set): the target language reaches the talker ----
+    // audio.cpp maps zh, en, ja, ko, de, fr, ru, pt, es and it to the talker's own language names and throws for any other
+    // name; sk_tts sends those codes and "auto" for every other language (sk_tts_request.cpp). A real zh synth loads and
+    // speaks, and differs from the same request in a language the talker does not know (th, sent as "auto"), which two
+    // identical requests do not (the seed is fixed above): until native 1.5.1 every language was sent as "auto".
+    if (const char *qwen3_dir = std::getenv("SK_TEST_TTS_QWEN3_DIR"); qwen3_dir && *qwen3_dir) {
+        sk_tts *q = nullptr;
+        sk_tts_options q_opts = {};
+        q_opts.family = "qwen3_tts";
+        q_opts.mode = SK_TTS_MODE_OFFLINE;
+        if (sk_tts_load(qwen3_dir, cpu, &q_opts, &q) != SK_OK) {
+            std::fprintf(stderr, "qwen3 load failed: %s\n", sk_last_error());
+            return 1;
+        }
+        if (sk_tts_set_voice(q, clip.samples.data(), clip.samples.size(), clip.rate, kClipText) != SK_OK) {
+            std::fprintf(stderr, "qwen3 set_voice failed: %s\n", sk_last_error());
+            return 1;
+        }
+        const char *kQwenText = "你好。";
+        // A longer request first, so the three compared below run on the same warmed state (the talker's cache keeps the
+        // largest size a request needed, which changes the numerics of a later one).
+        Collected warm, auto_a, auto_b, zh;
+        const struct { const char *text; const char *language; Collected *out; } runs[] = {
+            {"你好，今天的天气很好，我们一起去公园散步吧。", "zh", &warm},
+            {kQwenText, "th", &auto_a}, {kQwenText, "th", &auto_b}, {kQwenText, "zh", &zh}};
+        for (const auto &r : runs) {
+            const sk_status rc = sk_tts_synth(q, r.text, r.language, 1.0f, collect, r.out);
+            if (rc != SK_OK || r.out->calls != 1 || r.out->rate != 24000 || r.out->samples.empty()) {
+                std::fprintf(stderr, "qwen3 %s synth: status=%d calls=%d rate=%d samples=%zu %s\n", r.language, rc, r.out->calls,
+                             r.out->rate, r.out->samples.size(), sk_last_error());
+                return 1;
+            }
+        }
+        if (auto_a.samples != auto_b.samples) {
+            std::fprintf(stderr, "qwen3: two identical requests differ (%zu vs %zu samples), so the language cannot be compared\n",
+                         auto_a.samples.size(), auto_b.samples.size());
+            return 1;
+        }
+        if (zh.samples == auto_b.samples) {
+            std::fprintf(stderr, "qwen3: the zh request is the auto one (%zu samples): the language did not reach the talker\n",
+                         zh.samples.size());
+            return 1;
+        }
+        std::fprintf(stderr, "qwen3 zh: %zu samples (%.2fs); auto: %zu samples\n", zh.samples.size(),
+                     static_cast<double>(zh.samples.size()) / zh.rate, auto_b.samples.size());
+        sk_tts_unload(q);
+    } else {
+        std::fprintf(stderr, "test_tts: SK_TEST_TTS_QWEN3_DIR not set, the Qwen3 language section is skipped\n");
+    }
 
     std::puts("test_tts ok");
     return 0;

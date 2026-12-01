@@ -197,6 +197,11 @@ constexpr Pair kKitten[] = {
 // sopro_tts: text_language, exactly these four; its pt is European Portuguese (A§6.3).
 constexpr Pair kSopro[] = {{"en", "en"}, {"pt", "pt"}, {"fr", "fr"}, {"de", "de"}};
 
+// qwen3_tts: text_language. audio.cpp v0.9.6's talker maps exactly these ISO codes to the full names its GGUF keys its
+// language table by (qwen3_tts/talker.cpp:558-574) and throws for any other name but "auto".
+constexpr Pair kQwen3[] = {{"zh", "zh"}, {"en", "en"}, {"ja", "ja"}, {"ko", "ko"}, {"de", "de"},
+                           {"fr", "fr"}, {"ru", "ru"}, {"pt", "pt"}, {"es", "es"}, {"it", "it"}};
+
 #define TABLE(t) t, sizeof(t) / sizeof((t)[0])
 
 // The language part of a code: "pt-BR" → "pt".
@@ -1176,9 +1181,13 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
 
     // --- language ---
     if (is(f, "qwen3_tts")) {
-        // Ruling R14(s4): the talker keys its language table by full names baked into the GGUF; "auto"
-        // skips that lookup, and every ISO code the app sends would otherwise throw.
-        p.text_language = "auto";
+        // Ruling R14(s4), revised for native 1.5.1: the talker keys its language table by full names baked into the GGUF,
+        // and audio.cpp v0.9.6 now maps the ten ISO codes of kQwen3 to them, so the target language reaches it as its base
+        // code ("zh-TW" -> "zh"). Any other language stays "auto", which skips that lookup: another name would throw. With
+        // "auto", a clone speaking another language than its clip's took the clip's accent (task #215: mean CER 21 % with
+        // "auto", 6 % with the target language).
+        const std::string base = base_language(code);
+        p.text_language = lookup(TABLE(kQwen3), base) ? base : "auto";
     } else if (is(f, "irodori_tts")) {
         p.options["language"] = "ja";   // Japanese only; anything else throws in irodori itself
     } else if (is(f, "index_tts2")) {
