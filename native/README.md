@@ -153,7 +153,8 @@ The `--component sokuji` flag is mandatory: without it the upstreams' own instal
   over transcribe.cpp.
 - `src/sk_translate.cpp` — `sk_translate_load/chat/complete/unload` over llama.cpp.
 - `src/sk_tts.cpp` — `sk_tts_load/capabilities/presets/set_voice/set_preset/synth/unload`
-  over audio.cpp.
+  over audio.cpp; `src/sk_tts_synth.cpp` runs one request on a handle's session, offline or
+  streaming (tested on sessions of its own by `tests/test_tts_synth.cpp`).
 - `python/` — the `sokuji_native` package; `_ffi.py` mirrors the header.
 - `tests/` — CTest smoke and the parity comparator; `tests/wav.h` is the shared 16 kHz mono
   WAV reader (over transcribe.cpp's vendored `dr_wav.h`) used by `test_asr.cpp`.

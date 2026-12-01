@@ -295,6 +295,17 @@ describe('synthesis', () => {
     expect(n).toBe(1);
   });
 
+  it('a streamed sentence the library says produced no audio fails as that sentence; the next one is served (native 1.5.1)', async () => {
+    const { b } = await loaded('omnivoice', 'cpu', { caps: { streaming: true }, synthError: 'sk_tts_synth: no audio produced' });
+    await b.setVoice(new Float32Array(10), 24000, 'hi');
+    let n = 0;
+    await expect(b.generateStream('hello', 1, undefined, () => { n++; })).rejects.toThrow('sk_tts_synth: no audio produced');
+    expect([n, b.inFlight, b.isLoaded]).toEqual([0, 0, true]);
+    delete opts.synthError;
+    await b.generateStream('hello', 1, undefined, () => { n++; });
+    expect(n).toBe(1);
+  });
+
   it('a voice clip: its length, rate and reference text; an empty text is none', async () => {
     const { b, model } = await loaded('qwen3_tts');
     await b.setVoice(new Float32Array(2400), 24000, 'hello there');

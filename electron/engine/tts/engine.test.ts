@@ -288,6 +288,15 @@ describe('streaming output', () => {
     expect(sent.slice(0, 2).map(([, b]) => b!.length / 2)).toEqual([1000, 1000]);
   });
 
+  it('a sentence that produced no audio at all is a failed sentence: the error alone, no chunk, no tts_done (native 1.5.1)', async () => {
+    stub(stream({ generateStream: async () => { throw new Error('sk_tts_synth: no audio produced'); } }));
+    const eng = new TtsEngine();
+    await eng.init('moss-tts-nano');
+    const { sent, send } = collect();
+    await eng.generateStream('hi', 1, send, undefined, 'n');
+    expect(sent.map(([m]) => m)).toEqual([{ type: 'error', id: 'n', message: 'sk_tts_synth: no audio produced' }]);
+  });
+
   it('a synthesis failure sends an error, not tts_done', async () => {
     stub(stream({ generateStream: async (_t, _s, _sig, onChunk) => { onChunk(new Float32Array(8000).fill(1), 24000, 1); throw new Error('decoder blew up'); } }));
     const eng = new TtsEngine();
