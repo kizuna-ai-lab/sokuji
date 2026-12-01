@@ -342,6 +342,69 @@ describe('synthesis', () => {
   });
 });
 
+// Task #215: Qwen3-TTS cloning from a quiet clip (-62 dBFS) wrote silence instead of its end token and then babbled (24 %
+// of sentences; 1.2 % with the clip at -20 dBFS). Every clip reaches the library at -20 dBFS RMS, its peak at most -1 dBFS.
+describe('the reference clip reaches the library at a speaking level', () => {
+  const dbfs = (v: number) => 20 * Math.log10(v);
+  const rms = (x: Float32Array) => Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length);
+  const peak = (x: Float32Array) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  /** A sine whose RMS is `rmsDb` dBFS. */
+  const sine = (n: number, rmsDb: number, hz = 220) =>
+    Float32Array.from({ length: n }, (_, i) => Math.SQRT2 * 10 ** (rmsDb / 20) * Math.sin((2 * Math.PI * hz * i) / 24000));
+  const TRANSCRIPT = '滑雪路线通常比徒步路线更陡峭。';
+
+  it('a quiet clip (-62 dBFS) arrives at -20 dBFS RMS, its transcript and the caller\'s array as they were', async () => {
+    const { b, model } = await loaded('qwen3_tts');
+    const clip = sine(24000, -62);
+    const before = Float32Array.from(clip);
+    expect(dbfs(rms(clip))).toBeCloseTo(-62, 3);
+    await b.setVoice(clip, 24000, TRANSCRIPT);
+    expect(Math.abs(dbfs(rms(model.voicePcm!)) - -20)).toBeLessThanOrEqual(0.1);
+    expect(model.voice).toEqual([24000, 24000, TRANSCRIPT]);
+    expect(clip).toEqual(before);
+  });
+
+  it('a loud clip arrives at -20 dBFS RMS too', async () => {
+    const { b, model } = await loaded('qwen3_tts');
+    await b.setVoice(sine(24000, -4), 24000, TRANSCRIPT);
+    expect(Math.abs(dbfs(rms(model.voicePcm!)) - -20)).toBeLessThanOrEqual(0.1);
+    expect(dbfs(peak(model.voicePcm!))).toBeLessThan(-1);
+  });
+
+  it('a clip with a 0 dBFS peak that -20 dBFS RMS would push past -1 dBFS arrives with its peak at -1 dBFS', async () => {
+    const { b, model } = await loaded('qwen3_tts');
+    const clip = sine(24000, -30);                       // crest far above 19 dB once the clicks are in
+    for (const at of [3000, 9000, 15000]) { clip[at] = 1; clip[at + 1] = -1; }
+    expect(dbfs(peak(clip))).toBe(0);
+    await b.setVoice(clip, 24000, TRANSCRIPT);
+    expect(Math.abs(dbfs(peak(model.voicePcm!)) - -1)).toBeLessThanOrEqual(0.1);
+    expect(dbfs(rms(model.voicePcm!))).toBeLessThan(-20);
+    expect(model.voice![2]).toBe(TRANSCRIPT);
+  });
+
+  it('a silent clip, or one with a non-finite sample, arrives unchanged', async () => {
+    const { b, model } = await loaded('qwen3_tts');
+    await b.setVoice(new Float32Array(2400), 24000, TRANSCRIPT);
+    expect([...model.voicePcm!]).toEqual(new Array(2400).fill(0));
+    expect(model.voice).toEqual([2400, 24000, TRANSCRIPT]);
+    const broken = sine(2400, -62);
+    broken[100] = Number.NaN;
+    await b.setVoice(broken, 24000, TRANSCRIPT);
+    expect(model.voicePcm!.slice(0, 100)).toEqual(broken.slice(0, 100));
+    expect(Number.isNaN(model.voicePcm![100])).toBe(true);
+    const infinite = sine(2400, -62);
+    infinite[5] = Number.POSITIVE_INFINITY;
+    await b.setVoice(infinite, 24000, TRANSCRIPT);
+    expect(model.voicePcm).toEqual(infinite);
+  });
+
+  it.each(['qwen3_tts', 'omnivoice', 'index_tts2', 'moss_tts_nano', 'cosyvoice3', 'pocket_tts'])('every family that clones gets it: %s', async (family) => {
+    const { b, model } = await loaded(family);
+    await b.setVoice(sine(24000, -62), 24000, TRANSCRIPT);
+    expect(Math.abs(dbfs(rms(model.voicePcm!)) - -20)).toBeLessThanOrEqual(0.1);
+  });
+});
+
 describe('the voice-required families', () => {
   it.each([...VOICE_REQUIRED_FAMILIES].sort())('%s refuses a bare synth before the library, and synthesizes once a voice is set', async (family) => {
     const { b, model } = await loaded(family, 'cpu', { caps: { streaming: true } });

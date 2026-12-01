@@ -61,6 +61,8 @@ export class FakeTts {
   readonly signals: Array<AbortSignal | undefined> = [];
   readonly capabilities: { streaming: boolean; clones: boolean; transcriptRequired: boolean; sampleRate: number };
   voice: [number, number, string | null] | null = null;
+  /** The samples the last setVoice was handed. */
+  voicePcm: Float32Array | null = null;
   preset: string | null = null;
   unloaded = false;
   active = 0;
@@ -86,6 +88,7 @@ export class FakeTts {
   async setVoice(pcm: Float32Array, sampleRate: number, refText: string | null) {
     this.check('sk_tts_set_voice');
     this.voice = [pcm.length, sampleRate, refText];
+    this.voicePcm = Float32Array.from(pcm);
   }
   async setPreset(name: string) {
     this.check('sk_tts_set_preset');

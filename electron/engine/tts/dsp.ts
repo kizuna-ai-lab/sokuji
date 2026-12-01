@@ -50,6 +50,32 @@ export function toInt16_24kMono(pcm: Float32Array, channels: number, srcRate: nu
   return toInt16Bytes(x);
 }
 
+/** The level every voice clip reaches the library at (RMS, dBFS), and the peak it may not pass on the way (dBFS). */
+export const CLIP_RMS_DBFS = -20;
+export const CLIP_PEAK_DBFS = -1;
+
+/**
+ * A voice clip at a speaking level (task #215): scaled so its RMS is CLIP_RMS_DBFS, or, where that would put its peak above
+ * CLIP_PEAK_DBFS, so its peak is CLIP_PEAK_DBFS. Neither the app, the library nor audio.cpp levels a clip otherwise, and
+ * Qwen3-TTS cloning from a quiet one (-62 dBFS) wrote silence instead of its end token and then babbled: 24 % of sentences,
+ * 1.2 % with the same clip at -20 dBFS. A silent clip (RMS 0), or one whose RMS is not finite (a NaN or infinite sample),
+ * is returned as it is. The input is never changed.
+ */
+export function levelVoiceClip(pcm: Float32Array): Float32Array {
+  let sum = 0;
+  let max = 0;
+  for (const v of pcm) {
+    sum += v * v;
+    max = Math.max(max, Math.abs(v));
+  }
+  const rms = Math.sqrt(sum / pcm.length);                            // an empty clip: NaN
+  if (!(rms > 0) || !Number.isFinite(rms)) return pcm;
+  const gain = Math.min(10 ** (CLIP_RMS_DBFS / 20) / rms, 10 ** (CLIP_PEAK_DBFS / 20) / max);
+  const out = new Float32Array(pcm.length);
+  for (let i = 0; i < pcm.length; i++) out[i] = pcm[i] * gain;
+  return out;
+}
+
 function concat(parts: readonly Float32Array[]): Float32Array {
   if (parts.length === 1) return parts[0];
   const out = new Float32Array(parts.reduce((n, p) => n + p.length, 0));

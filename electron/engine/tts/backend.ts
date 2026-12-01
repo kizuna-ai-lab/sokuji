@@ -8,6 +8,7 @@
  *   so the first utterance does not pay the one-time pipeline compile.
  * - qwen3_tts, omnivoice and index_tts2 have no usable default voice: synthesizing before a voice is set is refused
  *   here with a clear, family-named error rather than a native one.
+ * - Every voice clip reaches the library at -20 dBFS RMS, its peak at most -1 dBFS (levelVoiceClip, dsp.ts).
  * - Every synth — one-shot or streaming, warm-up included — has its own AbortController joined to the caller's signal.
  *   cancel() aborts the newest; unload() aborts them all and waits for them (the library checks between chunks) before
  *   freeing the model, within one shared deadline.
@@ -22,6 +23,7 @@ import { extraRepoPath } from '../models/specs';
 import * as native from '../native';
 import type { PlanConfig } from '../planner';
 import { estimateSpeechSeconds } from '../../../src/lib/local-inference/native/speechTiming';
+import { levelVoiceClip } from './dsp';
 import { stageForNative } from './staging';
 
 type Tts = Awaited<ReturnType<native.NativeModule['ttsLoad']>>;
@@ -270,9 +272,10 @@ export class NativeTtsBackend {
     this.calls.at(-1)?.controller.abort();
   }
 
+  /** The one door every voice clip takes to the library: leveled first (levelVoiceClip), its transcript as it is. */
   async setVoice(audio: Float32Array, sampleRate: number, refText = ''): Promise<void> {
     if (this.model === null) throw new BackendLoadError('native_tts not loaded');
-    await this.model.setVoice(audio, Math.trunc(sampleRate), refText || null);
+    await this.model.setVoice(levelVoiceClip(audio), Math.trunc(sampleRate), refText || null);
     this.voiceSet = true;
   }
 
