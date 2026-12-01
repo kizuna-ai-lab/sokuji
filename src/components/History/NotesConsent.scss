@@ -1,0 +1,49 @@
+@use '../Settings/shared/variables' as vars;
+
+// The once-only explanation before notes are first turned on (ruling 37): shared by History settings,
+// the record notes view, the idle hint, and the feature card. Lives in its own stylesheet rather than
+// importing SettingsPage.scss, so callers loaded before SettingsPage (such as MainPanel → IdleHint)
+// never pull SettingsPage.scss ahead of Settings.scss.
+.history-category__explain {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  border: 1px solid vars.$border-subtle;
+  border-radius: 6px;
+  background: vars.$bg-control;
+  font-size: 12px;
+  color: vars.$text-primary;
+  p { margin: 0; line-height: 1.55; color: vars.$text-secondary; }
+}
+
+.history-category__explain-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.notes-consent__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: vars.$space-1;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid vars.$border-subtle;
+  border-radius: 6px;
+  background: vars.$bg-control;
+  color: vars.$text-primary;
+  font-size: 12px;
+  cursor: pointer;
+  &:hover:not(:disabled) { background: vars.$bg-hover; }
+  &:disabled { opacity: 0.5; cursor: default; }
+  &:focus-visible { @include vars.focus-ring; }
+  &--primary {
+    background: vars.$color-primary-fill;
+    border-color: vars.$color-primary-fill;
+    color: vars.$color-on-primary;
+    &:hover:not(:disabled) { background: vars.$color-primary-fill-hover; }
+  }
+}

@@ -22,6 +22,7 @@ import { playable } from '../../lib/history/playback';
 import { selectChrome, selectMinWidth } from './selectWidth';
 import type { NotesEdit, NotesField } from '../../lib/notes/editNotes';
 import { NotesFieldEditor } from './NotesFieldEditor';
+import './NotesConsent.scss';
 
 export interface RecordNotesProps {
   record: HistoryRecord;

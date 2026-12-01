@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { notesServiceOf } from '../../lib/notes/notesService';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { notesExplanation } from './notesExplain';
-import '../SettingsPage/SettingsPage.scss';
+import './NotesConsent.scss';
 
 export interface NotesConsentProps {
   /** The switch asked for: the notes after the session, or the live notes during it. */
@@ -28,8 +28,8 @@ export function NotesConsent({ which, onCancel, onConfirm }: NotesConsentProps) 
       <strong>{title}</strong>
       <p>{notesExplanation(t, service, which)}</p>
       <div className="history-category__explain-actions">
-        <button type="button" className="model-row__btn" onClick={onCancel}>{t('history.cancel', 'Cancel')}</button>
-        <button type="button" className="model-row__btn model-row__btn--primary" onClick={onConfirm}>{t('history.notesTurnOn', 'Turn on')}</button>
+        <button type="button" className="notes-consent__btn" onClick={onCancel}>{t('history.cancel', 'Cancel')}</button>
+        <button type="button" className="notes-consent__btn notes-consent__btn--primary" onClick={onConfirm}>{t('history.notesTurnOn', 'Turn on')}</button>
       </div>
     </div>
   );
