@@ -24,6 +24,11 @@ export interface NotesRunnerDeps {
   chatFor(recordId: string): Promise<{ chat: ChatPort; model: string; service?: string } | null>;
   /** The language notes are written in when none is asked for: the record's "my language", or the interface's. */
   language(record: HistoryRecord): NotesLanguage;
+  /**
+   * With no notes service: whether the step missing is a sign-in (Kizuna AI writes the notes and the user is signed
+   * out), so the version says so rather than that nothing is set up; null otherwise. Absent: never a sign-in.
+   */
+  missingService?(): Promise<'sign-in' | null>;
   /** The word list: spellings the notes are asked to prefer (stage 5); none when absent. */
   names?(): readonly WordEntry[];
   report?(message: string, cause: unknown): void;
@@ -46,6 +51,8 @@ export interface NotesRunner {
 
 /** The failure stored when no notes service is set up (worded by the page). */
 export const NO_NOTES_SERVICE = 'notes:no-service';
+/** The failure stored when Kizuna AI writes the notes and the user is signed out: the relay's own code, worded the same. */
+export const NOTES_SIGN_IN = 'notes:sign-in';
 
 /**
  * How the notes model hears the speakers: by the name the user gave, else by side, numbered when a side has several
@@ -103,7 +110,7 @@ export function createNotesRunner(d: NotesRunnerDeps): NotesRunner {
     track('notes_started', { service: serviceName });
     // Exactly once, so that started and finished balance whatever happens below.
     let counted = false;
-    const finished = (outcome: 'complete' | 'failed' | 'cancelled', failure?: 'no_service' | 'service' | 'error') => {
+    const finished = (outcome: 'complete' | 'failed' | 'cancelled', failure?: 'no_service' | 'sign_in' | 'service' | 'error') => {
       if (counted) return;
       counted = true;
       track('notes_finished', { outcome, ...(failure ? { failure } : {}), service: serviceName, duration_ms: Math.max(0, now() - startedAt) });
@@ -111,8 +118,16 @@ export function createNotesRunner(d: NotesRunnerDeps): NotesRunner {
     const save = (rest: Pick<HistoryNotesInput, 'state' | 'failure' | 'body'>) => d.port.saveNotes({ ...base, ...rest, requestIds: [...requestIds] });
     try {
       if (!service) {
-        await save({ state: 'failed', failure: NO_NOTES_SERVICE, body: null });
-        finished('failed', 'no_service');
+        // A lookup that fails says nothing is set up, as before, and is reported: the version is still saved.
+        let missing: 'sign-in' | null = null;
+        try {
+          missing = (await d.missingService?.()) ?? null;
+        } catch (error) {
+          report('Whether the notes need a sign-in could not be read', error);
+        }
+        const signIn = missing === 'sign-in';
+        await save({ state: 'failed', failure: signIn ? NOTES_SIGN_IN : NO_NOTES_SERVICE, body: null });
+        finished('failed', signIn ? 'sign_in' : 'no_service');
         return;
       }
       let result;

@@ -6,6 +6,7 @@ import type { HistoryNotes, HistoryRecord } from '../../lib/history/types';
 import RecordNotes, { type RecordNotesProps } from './RecordNotes';
 import { FINAL_CODES } from '../../lib/notes/relayChat';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { registerAuth } from '../../app/currentAuth';
 
 const A = 'run-000a-aaaa';
 const record = (notes: HistoryRecord['notes'] = []): HistoryRecord => ({
@@ -39,7 +40,8 @@ const props = (over: Partial<RecordNotesProps> = {}): RecordNotesProps => ({
   onWrite: vi.fn(), onCancel: vi.fn(), onShowVersion: vi.fn(), onJump: vi.fn(), onDismissName: vi.fn(), onFixName: vi.fn(),
   explainWith: null, onExplained: vi.fn(), latest: null, ...over,
 });
-afterEach(() => cleanup());
+const signedIn = (yes: boolean) => registerAuth(() => ({ signedIn: yes, loaded: true, userId: yes ? 'u1' : null, getToken: async () => null }) as never);
+afterEach(() => { cleanup(); registerAuth(() => undefined); });
 
 describe("a record's notes", () => {
   it('shows the title, the overview, and each topic with its points, kinds, owner and date', () => {
@@ -385,6 +387,8 @@ describe("a record's notes", () => {
   });
 
   it('leads to the account for a reason the user can change there, and nowhere for the others', () => {
+    // Signed in: a sign-in that failed all the same leads to the account too.
+    signedIn(true);
     const failed = (failure: string): HistoryNotes => ({ ...complete, state: 'failed', failure, body: null });
     for (const code of ['sign-in', 'no-balance', 'wallet-frozen', 'not-member']) {
       useSettingsStore.setState({ settingsNavigationTarget: null });
@@ -405,6 +409,35 @@ describe("a record's notes", () => {
       expect(screen.queryByRole('button', { name: /^Open / }), code).toBeNull();
       cleanup();
     }
+  });
+
+  // Kizuna AI writes the notes and the user is signed out: the way on is the sign-in itself, as the title bar's.
+  it('offers Sign In under a sign-in failure while signed out', () => {
+    const failed: HistoryNotes = { ...complete, state: 'failed', failure: 'notes:sign-in', body: null };
+    useSettingsStore.setState({ authOverlay: null, settingsNavigationTarget: null });
+    signedIn(false);
+    render(<RecordNotes {...props({ notes: failed })} />);
+    expect(screen.getByText('The notes could not be written: Sign in to Kizuna AI to write notes with it.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open Accounts and keys' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
+    expect(useSettingsStore.getState().authOverlay).toBe('sign-in');
+    expect(useSettingsStore.getState().settingsNavigationTarget).toBeNull();
+    cleanup();
+    // The newest attempt failed so, above notes kept: the same.
+    useSettingsStore.setState({ authOverlay: null });
+    render(<RecordNotes {...props({ latest: { ...failed, id: 9 } })} />);
+    expect(screen.getByText('The latest attempt could not be written: Sign in to Kizuna AI to write notes with it.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
+    expect(useSettingsStore.getState().authOverlay).toBe('sign-in');
+    cleanup();
+    // Signed in: the account, as before.
+    useSettingsStore.setState({ authOverlay: null });
+    signedIn(true);
+    render(<RecordNotes {...props({ notes: failed })} />);
+    expect(screen.queryByRole('button', { name: 'Sign In' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Accounts and keys' }));
+    expect(useSettingsStore.getState().settingsNavigationTarget).toBe('user-account');
+    expect(useSettingsStore.getState().authOverlay).toBeNull();
   });
 
   it('shows an owner and a date only on a point that is still a to-do', () => {

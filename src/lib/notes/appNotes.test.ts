@@ -21,7 +21,7 @@ import { useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { forgetTextModelLists } from '../textModel/modelList';
 import { TEXT_MODEL_DEFAULTS, type TextModelSettings } from '../textModel/unit';
-import { notesAccess, notesChatFromStores, notesLanguageOf } from './appNotes';
+import { missingNotesService, notesAccess, notesChatFromStores, notesLanguageOf } from './appNotes';
 import type { ChatRequest } from './chat';
 import { registerAuth } from '../../app/currentAuth';
 import { useAccountStore } from '../../stores/accountStore';
@@ -231,6 +231,17 @@ describe('the access to the notes', () => {
     useLineUpStore.setState({ lineUp: { ...soniox, summarisation: 'kizunaai_openai' }, stored: true });
     expect(await notesAccess()).toEqual({ service: 'kizunaai_openai', ready: false, missing: 'sign-in' });
     expect(await notesChatFromStores()).toBeNull();
+  });
+
+  // What the runner records when there is no service to write with: a sign-in to Kizuna AI, or nothing more to say.
+  it('tells the runner when the missing step is a sign-in, and only then', async () => {
+    expect(await missingNotesService()).toBeNull();
+    useProviderStore.setState({ entries: { openai_text: textEntry({ apiKey: '' }) } } as never);
+    expect(await missingNotesService()).toBeNull();
+    desktop.hosted = true;
+    registerAuth(() => ({ signedIn: false, loaded: true, userId: null, getToken: async () => null }) as never);
+    useLineUpStore.setState({ lineUp: { ...soniox, summarisation: 'kizunaai_openai' }, stored: true });
+    expect(await missingNotesService()).toBe('sign-in');
   });
 });
 

@@ -41,7 +41,10 @@ function fakePort(o: { sentences?: HistorySentence[] } = {}) {
 
 const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
-function setup(o: { chat?: ChatPort | null; sentences?: HistorySentence[]; track?: (event: string, properties: unknown) => void; now?: () => number; service?: string } = {}) {
+function setup(o: {
+  chat?: ChatPort | null; sentences?: HistorySentence[]; track?: (event: string, properties: unknown) => void; now?: () => number; service?: string;
+  missingService?: () => Promise<'sign-in' | null>; report?: (message: string, cause: unknown) => void;
+} = {}) {
   const { port, raw, saved } = fakePort(o);
   const calls: ChatRequest[] = [];
   const chat: ChatPort = o.chat ?? (async (r) => { calls.push(r); return ANSWER; });
@@ -51,6 +54,8 @@ function setup(o: { chat?: ChatPort | null; sentences?: HistorySentence[]; track
     language: () => JA,
     ...(o.track ? { track: o.track as never } : {}),
     ...(o.now ? { now: o.now } : {}),
+    ...(o.missingService ? { missingService: o.missingService } : {}),
+    ...(o.report ? { report: o.report } : {}),
   });
   return { runner, raw, saved, calls };
 }
@@ -280,6 +285,31 @@ describe('the notes runner', () => {
         ['notes_started', { service: 'none' }],
         ['notes_finished', { outcome: 'failed', failure: 'no_service', service: 'none', duration_ms: expect.any(Number) }],
       ]);
+    });
+
+    // Kizuna AI writes the notes and the user is signed out: the version says to sign in, not that nothing is set up.
+    it('records a sign-in, not "no service", when Kizuna AI writes the notes and the user is signed out', async () => {
+      const ev = events();
+      const { runner, saved } = setup({ chat: null, missingService: async () => 'sign-in', track: ev.track, now: ev.now });
+      runner.start(ID);
+      await vi.waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0]).toMatchObject({ state: 'failed', failure: 'notes:sign-in', body: null });
+      expect(ev.seen[1]).toEqual(['notes_finished', expect.objectContaining({ failure: 'sign_in' })]);
+    });
+
+    it('records "no service" when nothing is missing but a service, or the lookup fails (and says so)', async () => {
+      const ev = events();
+      const { runner, saved } = setup({ chat: null, missingService: async () => null, track: ev.track, now: ev.now });
+      runner.start(ID);
+      await vi.waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0]).toMatchObject({ state: 'failed', failure: 'notes:no-service' });
+      expect(ev.seen[1]).toEqual(['notes_finished', expect.objectContaining({ failure: 'no_service' })]);
+      const report = vi.fn();
+      const broken = setup({ chat: null, missingService: async () => { throw new Error('settings unreadable'); }, report });
+      broken.runner.start(ID);
+      await vi.waitFor(() => expect(broken.saved).toHaveLength(1));
+      expect(broken.saved[0]).toMatchObject({ state: 'failed', failure: 'notes:no-service' });
+      expect(report).toHaveBeenCalledWith(expect.stringContaining('sign-in'), expect.any(Error));
     });
 
     it('says a version was cancelled', async () => {

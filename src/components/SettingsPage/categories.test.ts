@@ -71,6 +71,14 @@ describe('the settings categories', () => {
     expect(targetToCategory('provider:kizunaai_soniox')).toEqual({ category: 'accounts', anchor: 'user-account' });
   });
 
+  // The feature prompts lead to History and its notes switches, and import's needs to the transcription card.
+  it('jumps to the notes switches and to the transcription card', () => {
+    expect(targetToCategory('history')).toEqual({ category: 'history', anchor: null });
+    expect(targetToCategory('liveNotes')).toEqual({ category: 'history', anchor: 'live-notes' });
+    expect(targetToCategory('notesAfterSession')).toEqual({ category: 'history', anchor: 'notes-after-session' });
+    expect(targetToCategory('lineup-transcription')).toEqual({ category: 'lineup', anchor: 'lineup-transcription' });
+  });
+
   it('filters categories by title and search words', () => {
     expect(filterCategories('key', t).map((c) => c.id)).toEqual(['accounts']);
     expect(filterCategories('麦克风', zh).map((c) => c.id)).toEqual(['audio']);

@@ -399,10 +399,11 @@ export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
   /**
    * Notes written for a meeting (after a session, from History, again from a newer transcript): counted by service,
    * outcome and time; never the text, the service's answer or a record id. `service`: the line-up's notes service,
-   * `own` when it did not name one, `none` when none is set up.
+   * `own` when it did not name one, `none` when none is set up. A `sign_in` failure: Kizuna AI writes the notes and the
+   * user is signed out (`no_service`: nothing else is missing but a service).
    */
   'notes_started': { service: string };
-  'notes_finished': { outcome: 'complete' | 'failed' | 'cancelled'; failure?: 'no_service' | 'service' | 'error'; service: string; duration_ms: number };
+  'notes_finished': { outcome: 'complete' | 'failed' | 'cancelled'; failure?: 'no_service' | 'sign_in' | 'service' | 'error'; service: string; duration_ms: number };
   /**
    * A file turned into a transcript: imported as a new record, or a record's recording transcribed again. Counted by
    * kind, who paid (`hosted`: Kizuna AI), how it ended, a failure's code and the time taken; never the file or its text.

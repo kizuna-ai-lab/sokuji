@@ -125,6 +125,12 @@ export async function notesAccess(): Promise<NotesAccess> {
   return r.kind === 'missing' ? { service: r.service, ready: false, missing: r.missing } : { service: r.service, ready: true };
 }
 
+/** With no notes service to write with: 'sign-in' when Kizuna AI writes them and the user is signed out, else null. */
+export async function missingNotesService(): Promise<'sign-in' | null> {
+  const access = await notesAccess();
+  return !access.ready && access.missing === 'sign-in' ? 'sign-in' : null;
+}
+
 /**
  * The notes service the line-up chose, for the meeting `sessionRef` (a record id); null when it chose none, its key
  * (or a compatible service's address) is missing, or Kizuna AI was chosen while signed out.
@@ -168,6 +174,7 @@ export function appNotesRunner(): NotesRunner {
   runner ??= createNotesRunner({
     port: historyPort(),
     chatFor: notesChatFromStores,
+    missingService: missingNotesService,
     language: notesLanguageOf,
     names: () => useWordList.getState().entries,
     report: (message, cause) => reportError('Notes', message, { cause }),
