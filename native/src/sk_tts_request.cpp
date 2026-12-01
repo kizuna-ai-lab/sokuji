@@ -118,6 +118,18 @@ constexpr FamilyInfo kFamilies[] = {
     {"gradium_phonon",       "gradium_phonon", Task::Tts,         true,  false, false,  24000, false, false, false, false},
     {"pocket_tts_small",     "pocket_tts_small", Task::Tts,       true,  true,  false,  24000, false, false, false, false},
     {"chatterbox_turbo",     "chatterbox_turbo", Task::Tts,       false, false, false,  24000, false, false, false, false},
+    // batch 4 (work/native-ggml1/batch4-facts.md, "Fills" of B4§2, §3, §4, §6 and §10; plan 2026-12-02-tts-batch4.md Task 1;
+    // vieneu_v3_turbo deferred, kizuna-ai-lab/sokuji#911). None samples. Four stream (push: breeze_tts, fish_audio,
+    // voxtral_tts; pull: zipvoice, one whole text chunk per event); outetts is offline-only. Breeze, Fish and OuteTTS speak a
+    // new random voice on every request without a clip, a different voice every sentence in Sokuji, so like dots.tts they
+    // need a clip and its transcript (voice_required, the plan's voice model ruling); ZipVoice needs both by itself
+    // (B4§10.3). voxtral_tts speaks its 20 presets and throws on a clip (B4§6.3). fish_audio speaks at its codec's default
+    // 44.1 kHz (B4§4.1).
+    {"outetts",              "outetts",       Task::Tts,          false, true,  true,   24000, false, false, true,  true},
+    {"voxtral_tts",          "voxtral_tts",   Task::Tts,          true,  false, false,  24000, false, false, false, false},
+    {"zipvoice",             "zipvoice",      Task::Tts,          true,  true,  true,   24000, false, false, true,  true},
+    {"breeze_tts",           "breeze_tts",    Task::Tts,          true,  true,  true,   24000, false, false, true,  true},
+    {"fish_audio",           "fish_audio",    Task::Tts,          true,  true,  true,   44100, false, false, true,  true},
 };
 
 std::string lower(std::string_view s) {
@@ -203,7 +215,35 @@ constexpr Pair kSopro[] = {{"en", "en"}, {"pt", "pt"}, {"fr", "fr"}, {"de", "de"
 constexpr Pair kQwen3[] = {{"zh", "zh"}, {"en", "en"}, {"ja", "ja"}, {"ko", "ko"}, {"de", "de"},
                            {"fr", "fr"}, {"ru", "ru"}, {"pt", "pt"}, {"es", "es"}, {"it", "it"}};
 
+// batch 4: the languages each family speaks, on base codes. A code outside its set is refused: none of the five reads the
+// target language for itself (B4 cross-family, "Planner and catalog gaps" point 1).
+// outetts: the spec's 23 (B4§2.1).
+constexpr const char *kOuteTts[] = {"ar", "be", "bn", "de", "en", "es", "fa", "fr", "hu", "it", "ja", "ka",
+                                    "ko", "lt", "lv", "nl", "pl", "pt", "ru", "sw", "ta", "uk", "zh"};
+// fish_audio: the spec says only "80+ languages" (B4§4.1); these are the 83 of fishaudio/s2-pro's `language:` front matter
+// at 1de9996b, written as the app's codes (Intl.getCanonicalLocales: jw -> jv, tl -> fil).
+constexpr const char *kFish[] = {
+    "zh", "en", "ja", "ko", "es", "pt", "ar", "ru", "fr", "de", "sv", "it", "tr", "no", "nl", "cy", "eu", "ca", "da", "gl", "ta",
+    "hu", "fi", "pl", "et", "hi", "la", "ur", "th", "vi", "jv", "bn", "yo", "sl", "cs", "sw", "nn", "he", "ms", "uk", "id", "kk",
+    "bg", "lv", "my", "fil", "sk", "ne", "fa", "af", "el", "bo", "hr", "ro", "sn", "mi", "yi", "am", "be", "km", "is", "az", "sd",
+    "br", "sq", "ps", "mn", "ht", "ml", "sr", "sa", "te", "ka", "bs", "pa", "lt", "kn", "si", "hy", "mr", "as", "gu", "fo"};
+// voxtral_tts: the spec's nine (B4§6.1), each with the voice it speaks when the user has chosen none. The voice carries no
+// language, but upstream pairs the language-named presets with those languages; English has the five general ones only
+// (B4§6.3). The male one of each, as the default casual_male is (plan Task 1 ruling; cost if wrong: this table).
+constexpr Pair kVoxtral[] = {{"en", "casual_male"}, {"fr", "fr_male"}, {"es", "es_male"}, {"de", "de_male"}, {"it", "it_male"},
+                             {"pt", "pt_male"},     {"nl", "nl_male"}, {"ar", "ar_male"}, {"hi", "hi_male"}};
+
 #define TABLE(t) t, sizeof(t) / sizeof((t)[0])
+
+bool listed(const char *const *list, size_t n, const std::string &code) {
+    return std::any_of(list, list + n, [&](const char *l) { return code == l; });
+}
+
+std::string spoken(const char *const *list, size_t n) {
+    std::string out;
+    for (size_t i = 0; i < n; ++i) { if (!out.empty()) out += ", "; out += list[i]; }
+    return out;
+}
 
 // The language part of a code: "pt-BR" → "pt".
 std::string base_language(const std::string &code) { return code.substr(0, code.find_first_of("-_")); }
@@ -256,6 +296,10 @@ std::vector<std::string> static_presets(const FamilyInfo &f) {
     if (is(f, "plapre")) return {"tor", "ida", "liv", "ask", "kaj"};                       // plapre.json:230-237
     if (is(f, "lfm2_audio_en")) return {"us_male", "us_female", "uk_male", "uk_female"};    // lfm2_audio.json:359-364
     if (is(f, "neutts")) return {"emily", "dave", "greta", "jo", "juliette", "mateo", "paul", "sophie", "steven"};   // neutts.json:34-50
+    if (is(f, "voxtral_tts"))   // voxtral_tts.json:43-66, its voice_id enum, the default (casual_male) moved to the front (B4§6.3)
+        return {"casual_male", "casual_female", "cheerful_female", "neutral_female", "neutral_male", "pt_male", "pt_female",
+                "nl_male", "nl_female", "it_male", "it_female", "fr_male", "fr_female", "es_male", "es_female", "de_male",
+                "de_female", "ar_male", "hi_male", "hi_female"};
     if (is(f, "kitten_tts2")) {
         // kitten_tts2.json's voice_id enum (= the 20261021 GGUF's voices.json), the default (Bruno) moved to the front.
         static const char *names[] = {
@@ -1125,7 +1169,85 @@ bool cjk_like(uint32_t c) {
 // ASCII 0-9 and full-width ０-９ (U+FF10-U+FF19).
 bool digit(uint32_t c) { return (c >= '0' && c <= '9') || (c >= 0xFF10 && c <= 0xFF19); }
 
+// The code point that starts at text[at] and its length in bytes. An invalid byte (a stray continuation byte, a lead
+// byte without its continuation bytes) is not valid and one byte long, so a reader steps past it.
+struct CodePoint { uint32_t c = 0; size_t n = 1; bool valid = false; };
+CodePoint code_point_at(std::string_view text, size_t at) {
+    const auto b = static_cast<unsigned char>(text[at]);
+    const size_t n = b < 0x80 ? 1 : (b >> 5) == 0x6 ? 2 : (b >> 4) == 0xE ? 3 : (b >> 3) == 0x1E ? 4 : 0;
+    CodePoint out;
+    if (n == 0 || at + n > text.size()) return out;
+    uint32_t c = n == 1 ? b : n == 2 ? (b & 0x1F) : n == 3 ? (b & 0x0F) : (b & 0x07);
+    for (size_t k = 1; k < n; ++k) {
+        const auto cont = static_cast<unsigned char>(text[at + k]);
+        if ((cont >> 6) != 0x2) return out;
+        c = (c << 6) | (cont & 0x3F);
+    }
+    return {c, n, true};
+}
+
+// A CJK ideograph as Qwen3-ForcedAligner tells one (its is_cjk, qwen3_forced_aligner/processor.cpp:58-66).
+bool aligner_ideograph(uint32_t c) {
+    return (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF) || (c >= 0x20000 && c <= 0x2A6DF) ||
+           (c >= 0x2A700 && c <= 0x2B73F) || (c >= 0x2B740 && c <= 0x2B81F) || (c >= 0x2B820 && c <= 0x2CEAF) ||
+           (c >= 0xF900 && c <= 0xFAFF);
+}
+
+// Kana: Hiragana, Katakana (but its middle dot U+30FB, which Chinese text uses too), the phonetic extensions, halfwidth
+// katakana, and the kana supplement and extensions.
+bool kana(uint32_t c) {
+    return (c >= 0x3041 && c <= 0x309F) || (c >= 0x30A0 && c <= 0x30FF && c != 0x30FB) || (c >= 0x31F0 && c <= 0x31FF) ||
+           (c >= 0xFF66 && c <= 0xFF9F) || (c >= 0x1B000 && c <= 0x1B16F);
+}
+
+// A non-ASCII character that is not a letter: from the blocks a transcript's punctuation, symbols, spaces and digits come
+// from (Latin-1's but ª µ º; General Punctuation through Miscellaneous Symbols and Arrows; Supplemental Punctuation; CJK
+// Symbols and Punctuation but its letters 々 〆 〱-〵 〻 〼; the variation selectors; the vertical, compatibility and small
+// forms; the full-width forms but their letters; the byte order mark; emoji and the other pictographs). ZipVoice's front
+// end never reads one as a letter, so none of them makes a transcript unusable. Any other non-ASCII character counts as a
+// letter, of a script ZipVoice does not read.
+bool not_a_letter(uint32_t c) {
+    return (c >= 0x80 && c <= 0xBF && c != 0xAA && c != 0xB5 && c != 0xBA) || c == 0xD7 || c == 0xF7 ||
+           (c >= 0x2000 && c <= 0x2BFF) || (c >= 0x2E00 && c <= 0x2E7F) ||
+           (c >= 0x3000 && c <= 0x303F && c != 0x3005 && c != 0x3006 && !(c >= 0x3031 && c <= 0x3035) && c != 0x303B && c != 0x303C) ||
+           (c >= 0xFE00 && c <= 0xFE1F) || (c >= 0xFE30 && c <= 0xFE6F) || (c >= 0xFF01 && c <= 0xFF20) ||
+           (c >= 0xFF3B && c <= 0xFF40) || (c >= 0xFF5B && c <= 0xFF65) || (c >= 0xFFE0 && c <= 0xFFEE) || c == 0xFEFF ||
+           (c >= 0x1F000 && c <= 0x1FAFF);
+}
+
 }  // namespace
+
+std::string outetts_reference_language(std::string_view transcript) {
+    bool ideograph = false;
+    for (size_t i = 0; i < transcript.size();) {
+        const CodePoint cp = code_point_at(transcript, i);
+        i += cp.n;
+        if (!cp.valid) continue;
+        if (kana(cp.c)) return "en";   // Japanese: its kanji are ideographs too
+        ideograph = ideograph || aligner_ideograph(cp.c);
+    }
+    return ideograph ? "chinese" : "en";
+}
+
+std::string transcript_problem(const FamilyInfo &f, std::string_view transcript) {
+    if (!is(f, "zipvoice")) return "";
+    for (size_t i = 0; i < transcript.size();) {
+        const CodePoint cp = code_point_at(transcript, i);
+        const size_t at = i;
+        i += cp.n;
+        const char *const reads = " in the reference clip's transcript: it reads Chinese characters and ASCII letters only";
+        if (!cp.valid) {
+            char byte[8];
+            std::snprintf(byte, sizeof byte, "0x%02X", static_cast<unsigned>(static_cast<unsigned char>(transcript[at])));
+            return std::string(f.name) + " cannot read the invalid UTF-8 byte " + byte + reads;
+        }
+        if (cp.c < 0x80 || (cp.c >= 0x4E00 && cp.c <= 0x9FA5) || not_a_letter(cp.c)) continue;   // emilia_tokenizer.cpp:49-56
+        char code[16];
+        std::snprintf(code, sizeof code, "U+%04X", static_cast<unsigned>(cp.c));
+        return std::string(f.name) + " cannot read '" + std::string(transcript.substr(at, cp.n)) + "' (" + code + ")" + reads;
+    }
+    return "";
+}
 
 SeedSetting seed_setting(const char *value) {
     SeedSetting out;
@@ -1214,6 +1336,10 @@ bool draws_own_seed(const FamilyInfo &f) {
         "kitten_tts",        // community kitten_tts/session.cpp:267, random_u64_seed()
         "soprano_tts",       // community soprano_tts/session.cpp:68-74, random_u64_seed()
         "sopro_tts",         // community sopro_tts/session.cpp:257-263, random_u64_seed()
+        "fish_audio",        // fish_audio/session.cpp:165, random_u32_seed() (B4 cross-family table)
+        "voxtral_tts",       // voxtral_tts/session.cpp:113, random_u64_seed()
+        // outetts (4099 or 42 with a clip, community outetts/session.cpp:221-224), breeze_tts (0, its spec default) and
+        // zipvoice (666) would use a fixed seed: they get the caller's draw.
     };
     for (const char *own : kOwnSeed)
         if (f.engine_family == std::string_view(own)) return true;
@@ -1234,18 +1360,9 @@ int32_t qwen3_max_tokens(std::string_view text) {
     // 12/31/2025": 13.3 s).
     int64_t hundredths = 500;
     for (size_t i = 0; i < text.size();) {
-        const auto b = static_cast<unsigned char>(text[i]);
-        const size_t n = b < 0x80 ? 1 : (b >> 5) == 0x6 ? 2 : (b >> 4) == 0xE ? 3 : (b >> 3) == 0x1E ? 4 : 0;
-        bool valid = n > 0 && i + n <= text.size();
-        uint32_t c = n == 1 ? b : n == 2 ? (b & 0x1F) : n == 3 ? (b & 0x0F) : (b & 0x07);
-        for (size_t k = 1; valid && k < n; ++k) {
-            const auto cont = static_cast<unsigned char>(text[i + k]);
-            valid = (cont >> 6) == 0x2;
-            c = (c << 6) | (cont & 0x3F);
-        }
-        if (!valid) { hundredths += 15; i += 1; continue; }
-        hundredths += cjk_like(c) || digit(c) ? 60 : 15;
-        i += n;
+        const CodePoint cp = code_point_at(text, i);
+        i += cp.n;   // an invalid byte: one byte, 15
+        hundredths += cp.valid && (cjk_like(cp.c) || digit(cp.c)) ? 60 : 15;
     }
     const int64_t frames = (hundredths + 7) / 8;   // ceil(hundredths / 100 s x 12.5 frames/s)
     return static_cast<int32_t>(std::min<int64_t>(frames, 2048));
@@ -1338,6 +1455,31 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
         if (code.empty() || code == "auto") p.text_language = "auto";
         else if (base_language(code) == own) p.text_language = own;
         else { p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + own; return p; }
+    } else if (is(f, "outetts") || is(f, "fish_audio")) {
+        // outetts reads text_input.language only as its forced aligner's fallback, which a clip never reaches here (it
+        // always brings reference_language, below; B4§2.1, §2.3). fish_audio never reads one (B4§4.1).
+        const bool oute = is(f, "outetts");
+        const std::string base = base_language(code);
+        if (oute ? !listed(TABLE(kOuteTts), base) : !listed(TABLE(kFish), base)) {
+            p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + (oute ? spoken(TABLE(kOuteTts)) : spoken(TABLE(kFish)));
+            return p;
+        }
+        if (oute) p.text_language = base;
+    } else if (is(f, "voxtral_tts")) {
+        // Never read (B4 cross-family point 1); the language picks the voice when the user has chosen none (below).
+        if (!lookup(TABLE(kVoxtral), base_language(code))) {
+            p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(TABLE(kVoxtral));
+            return p;
+        }
+        p.text_language = base_language(code);
+    } else if (is(f, "zipvoice") || is(f, "breeze_tts")) {
+        // Neither reads the target language (B4§3.1, §10.1). zipvoice's `language` option is an eSpeak voice, not sent: its
+        // default en-us serves every English segment, and it finds Chinese from the text itself (B4§10.4, §10.6).
+        const bool zip = is(f, "zipvoice");
+        if (!lookup(zip ? kEnZh : kZhEn, 2, base_language(code))) {
+            p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(zip ? kEnZh : kZhEn, 2);
+            return p;
+        }
     }
 
     // --- voice ---
@@ -1347,12 +1489,19 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
             p.error = std::string(f.name) + " needs the reference clip's transcript";
             return p;
         }
+        if (std::string why = transcript_problem(f, in.ref_text); !why.empty()) {   // zipvoice (B4§10.6)
+            p.error = std::move(why);
+            return p;
+        }
         if (is(f, "cosyvoice3")) {
             // zero_shot aligns the transcript with the clip's speech tokens; without one, cross_lingual
             // uses the clip's speaker only (session.cpp:318-338; facts §3.6).
             p.options["template_name"] = in.ref_text.empty() ? "cross_lingual" : "zero_shot";
         }
         if (!in.ref_text.empty() && f.accepts_reference_text) p.options["reference_text"] = std::string(in.ref_text);
+        // OuteTTS's forced aligner splits the transcript by the transcript's own script, never the target language's: a
+        // Japanese recording may well voice an English target (B4§2.3; outetts/session.cpp:728-733).
+        if (is(f, "outetts")) p.options["reference_language"] = outetts_reference_language(in.ref_text);
     } else if (in.has_preset) {
         if (is(f, "ming3_tts")) {
             // Ming selects a built-in voice by template + voice id and never reads cached_voice_id (facts §1.6).
@@ -1363,17 +1512,20 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
         } else if (is(f, "kitten_tts") || is(f, "tiny_voca")) {
             p.cached_voice_id = std::string(in.preset);   // their voices are names in the model (A§1.6, B§1.6)
         } else if (is(f, "gradium_phonon") || is(f, "pocket_tts_small") || is(f, "inflect_v2") || is(f, "piper_tts") ||
-                   is_sanotts(f) || is(f, "soprano_tts") || is(f, "sopro_tts") || is(f, "chatterbox_turbo")) {
+                   is_sanotts(f) || is(f, "soprano_tts") || is(f, "sopro_tts") || is(f, "chatterbox_turbo") || is(f, "outetts") ||
+                   is(f, "zipvoice") || is(f, "breeze_tts") || is(f, "fish_audio")) {
             // Dropped: gradium and pocket_tts_small would look for embeddings/<name>.safetensors and throw (B§2.6, §3.6);
-            // the rest have one fixed voice or take only a clip.
+            // the rest have one fixed voice or take only a clip (batch 4's four clip families have no presets).
         } else {
-            p.cached_voice_id = std::string(in.preset);
+            p.cached_voice_id = std::string(in.preset);   // voxtral_tts: whatever the language (its voice carries none)
         }
     }
     if (is(f, "kitten_tts2") && !p.send_clip && p.cached_voice_id.empty()) {
         // No chosen voice: the session's language picks one (a clip, when there is one, takes precedence in Kitten).
         p.cached_voice_id = lookup(TABLE(kKitten), base_language(code));
     }
+    // voxtral_tts with no chosen voice: its language's (kVoxtral). A clip never reaches it: it throws on one (B4§6.3).
+    if (is(f, "voxtral_tts") && p.cached_voice_id.empty()) p.cached_voice_id = lookup(TABLE(kVoxtral), base_language(code));
     if (is(f, "kokoro_tts")) {
         // A preset of another language would make Kokoro read this text in that language, or throw: the session's
         // language wins and brings its own default voice (plan Review Focus 2).
@@ -1398,6 +1550,9 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
         if (is(f, "kitten_tts")) p.options["speed"] = std::to_string(in.speed);
         else if (is(f, "inflect_v2") || is(f, "piper_tts") || is_sanotts(f)) p.options["speed"] = clamped(in.speed, 0.5f, 2.0f);
         else if (is(f, "tiny_voca")) p.options["speed"] = clamped(in.speed, 0.25f, 4.0f);
+        // batch 4: zipvoice declares any finite positive speed (B4§10.4; sk_tts_synth refuses <= 0 and NaN). breeze_tts and
+        // voxtral_tts are strict and would throw on it; outetts and fish_audio declare none.
+        else if (is(f, "zipvoice")) p.options["speed"] = std::to_string(in.speed);
     }
     // MeanFlow is a few-step checkpoint (its card: NFE = 4); the spec's default of 10 applies to every checkpoint (A§5.1).
     if (is(f, "dots_tts_mf")) p.options["num_inference_steps"] = "4";

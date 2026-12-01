@@ -291,8 +291,9 @@ typedef struct sk_tts_options {
                             * differently (m5_tts_voiceclone, dots_tts_mf, lfm2_audio_ja, ...), or one graph of
                             * it (sanotts_nano, sanotts_piperlite); batch 3 adds kitten_tts, inflect_v2, piper_tts,
                             * sanotts_nano, sanotts_piperlite, soprano_tts, sopro_tts, tiny_voca, gradium_phonon,
-                            * pocket_tts_small and chatterbox_turbo. The full list is sk_tts_request.cpp's
-                            * kFamilies, and an unknown name's error lists it */
+                            * pocket_tts_small and chatterbox_turbo; batch 4 adds outetts, voxtral_tts, zipvoice,
+                            * breeze_tts and fish_audio. The full list is sk_tts_request.cpp's kFamilies, and an
+                            * unknown name's error lists it */
     const char *language;  /* pocket_tts load-time language package ("english", ...; NULL or "" = english);
                             * sanotts_* the voice's language, required: en vi id cs de es fr it pt ro ru tr ne hi, any
                             * case (sk_tts_load refuses anything else, and sk_tts_synth speaks only that language);
