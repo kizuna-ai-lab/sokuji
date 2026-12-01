@@ -1,6 +1,7 @@
 """The measurement harness's model-free parts: sentence sampling, language coverage, the Handy-format writer and how a
 dead cell is recorded. Run: <bench venv>/bin/python -m pytest native/tests/bench -q (see README.md)."""
 import json
+import pytest
 import pathlib
 import subprocess
 import sys
@@ -596,7 +597,8 @@ def test_measurements_never_reach_the_rendered_catalog(tmp_path, monkeypatch):
 
 def test_a_side_run_merges_its_new_sections_only(tmp_path, monkeypatch):
     """BigBlack measures latency into a side file; `merge --from` brings its latency, cancel and streaming-accuracy
-    sections and their traces into the main files, and nothing else (the grades and speeds stay the main file's)."""
+    sections and their traces into the main files, and nothing else (the grades stay the main file's; speeds come
+    only from a side run on the same machine, tier by tier)."""
     assert tts_bench.TRACES == HERE / 'latency-traces.json'
     assert tts_bench.traces_for(tmp_path / 'side.json') == tmp_path / 'side.latency-traces.json'
     main = {'_machine': 'reference', 'a@q8_0': {
@@ -604,7 +606,7 @@ def test_a_side_run_merges_its_new_sections_only(tmp_path, monkeypatch):
         'latency': {'cpu': {'slowdown': 1.0}}, 'accuracy_streaming': {'en': {'error': 1.5, 'mode': 'streaming'}}}}
     main_traces = {'a@q8_0/cpu': {'family': 'f', 'sentences': [{'text': 'old'}]},
                    'a@q8_0/accuracy-en': {'family': 'f', 'sentences': [{'text': 'old'}]}}
-    side = {'_machine': 'bigblack', 'a@q8_0': {
+    side = {'_machine': 'reference', 'a@q8_0': {
         'languages': ['en'], 'accuracy': {'en': {'error': 9.0}}, 'performance': {'cpu': 9.0, 'accelerated': 9.0},
         'latency': {'accelerated': {'slowdown': 1.2}}, 'cancel': {'cpu': {'same': True}},
         'accuracy_streaming': {'en': {'missing': 'exit 1: boom'}}},
@@ -623,7 +625,7 @@ def test_a_side_run_merges_its_new_sections_only(tmp_path, monkeypatch):
     got, traces = tts_bench.load_results(), tts_bench.load_traces()
     a = got['a@q8_0']
     assert got['_machine'] == 'reference'
-    assert a['accuracy'] == {'en': {'error': 1.0}} and a['performance'] == {'cpu': 1.0}
+    assert a['accuracy'] == {'en': {'error': 1.0}} and a['performance'] == {'cpu': 9.0, 'accelerated': 9.0}
     assert a['latency'] == {'cpu': {'slowdown': 1.0}, 'accelerated': {'slowdown': 1.2}}
     assert a['cancel'] == {'cpu': {'same': True}}
     assert a['accuracy_streaming'] == {'en': {'missing': 'exit 1: boom'}}
@@ -631,6 +633,73 @@ def test_a_side_run_merges_its_new_sections_only(tmp_path, monkeypatch):
     assert traces == {'a@q8_0/cpu': main_traces['a@q8_0/cpu'],                       # untouched tier kept
                       'a@q8_0/accelerated': side_traces['a@q8_0/accelerated'],
                       'b@f16/cpu': side_traces['b@f16/cpu']}                          # the died cell's old trace dropped
+
+
+def _side_merge_setup(tmp_path, monkeypatch, main, side):
+    monkeypatch.setattr(tts_bench, 'RESULTS', tmp_path / 'results.json')
+    monkeypatch.setattr(tts_bench, 'RENDERED', tmp_path / 'rendered.json')
+    monkeypatch.setattr(tts_bench, 'TRACES', tmp_path / 'latency-traces.json')
+    (tmp_path / 'results.json').write_text(json.dumps(main))
+    (tmp_path / 'side.json').write_text(json.dumps(side))
+    return tmp_path / 'side.json'
+
+
+def test_a_side_run_on_the_same_machine_brings_its_speeds_tier_by_tier(tmp_path, monkeypatch):
+    main = {'_machine': 'M', 'x@q8_0': {'languages': ['en'], 'accuracy': {'en': {'error': 1.0}}, 'performance': {'cpu': 1.0, 'accelerated': 1.0}},
+            'y@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 2.0}}}
+    side = {'_machine': 'M', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'accelerated': 3.2}}}
+    path = _side_merge_setup(tmp_path, monkeypatch, main, side)
+    tts_bench.merge(path)
+    got = tts_bench.load_results()
+    assert got['x@q8_0']['performance'] == {'cpu': 1.0, 'accelerated': 3.2}   # the side wins its tier, the main keeps the other
+    assert got['x@q8_0']['accuracy'] == {'en': {'error': 1.0}}
+    assert got['y@q8_0'] == main['y@q8_0'] and got['_machine'] == 'M'
+
+
+def test_a_main_without_a_machine_takes_a_side_runs_speeds(tmp_path, monkeypatch):
+    side = {'_machine': 'M', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 3.2}}}
+    path = _side_merge_setup(tmp_path, monkeypatch, {}, side)
+    tts_bench.merge(path)
+    assert tts_bench.load_results()['x@q8_0']['performance'] == {'cpu': 3.2}
+    assert tts_bench.load_results()['_machine'] == 'M'   # the speeds say whose they are
+
+
+def test_a_side_run_from_another_machine_fails_the_merge_and_writes_nothing(tmp_path, monkeypatch):
+    main = {'_machine': 'M1', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 1.0}}}
+    side = {'_machine': 'M2', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 9.0},
+                                         'latency': {'cpu': {'slowdown': 1.0}}}}
+    path = _side_merge_setup(tmp_path, monkeypatch, main, side)
+    tts_bench.traces_for(path).write_text(json.dumps({'x@q8_0/cpu': {'family': 'f', 'sentences': []}}))
+    before = (tmp_path / 'results.json').read_text()
+    with pytest.raises(RuntimeError, match=r'M1.*M2|M2.*M1'):
+        tts_bench.merge(path)
+    assert (tmp_path / 'results.json').read_text() == before
+    assert not (tmp_path / 'latency-traces.json').exists() and not (tmp_path / 'rendered.json').exists()
+
+
+def test_merge_refuses_its_own_results_file(tmp_path, monkeypatch):
+    main = {'_machine': 'M', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 1.0}}}
+    _side_merge_setup(tmp_path, monkeypatch, main, main)
+    before = (tmp_path / 'results.json').read_text()
+    with pytest.raises(RuntimeError, match='own results'):
+        tts_bench.merge(tmp_path / 'sub' / '..' / 'results.json')
+    assert (tmp_path / 'results.json').read_text() == before
+
+
+def test_a_speed_run_on_an_empty_results_file_times_each_default_quant():
+    cards = [{'id': 'a', 'defaultQuant': 'bf16', 'rungs': [{'quant': 'bf16'}, {'quant': 'q8_0'}]},
+             {'id': 'b', 'defaultQuant': 'q4_k', 'rungs': [{'quant': 'q4_k'}]}]
+    assert [tts_bench.speed_quants(c, {}) for c in cards] == [['bf16'], ['q4_k']]
+
+
+def test_filipino_reaches_soniox_as_tagalog():
+    import numpy as np
+    assert tts_bench.choose_recognizer('soniox', 'fil', {}) == 'soniox'
+    api = FakeSoniox()
+    tts_bench.soniox_run(np.zeros(1600, dtype=np.float32), 'fil', api, sleep=lambda s: None)
+    create = next(j for m, p, j in api.calls if (m, p) == ('POST', '/v1/transcriptions'))
+    assert create['language_hints'] == ['tl']
+    assert tts_bench.SONIOX_CODE == {'fil': 'tl'}
 
 
 def test_a_speed_cell_times_the_offline_synthesis(tmp_path, monkeypatch):

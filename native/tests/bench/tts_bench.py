@@ -133,9 +133,17 @@ SONIOX_LANGS = frozenset('af ar az be bg bn bs ca cs cy da de el en es et eu fa 
                          'lt lv mk ml mr ms nl no pa pl pt ro ru sk sl sq sr sv sw ta te th tl tr uk ur vi zh'.split())
 
 
+# The app's code for a language where Soniox's differs (a card lists Filipino as `fil`; Soniox takes `tl`).
+SONIOX_CODE = {'fil': 'tl'}
+
+
+def soniox_code(lang: str) -> str:
+    return SONIOX_CODE.get(lang, lang)
+
+
 def choose_recognizer(requested: str, lang: str, handy_table: dict):
     """'soniox' or 'handy' for `lang` when `requested` ('soniox'/'handy') is asked for, or None (unmeasured)."""
-    if requested.startswith('soniox') and lang in SONIOX_LANGS:
+    if requested.startswith('soniox') and soniox_code(lang) in SONIOX_LANGS:
         return 'soniox'
     return 'handy' if lang in handy_table else None
 
@@ -200,7 +208,7 @@ def soniox_run(pcm16k, lang: str, api, sleep=time.sleep, key: str = '', timeout_
     try:
         file_id = check(*api('POST', '/v1/files', form=('clip.wav', _wav16k(pcm16k), 'audio/wav')), 'upload')['id']
         transcription_id = check(*api('POST', '/v1/transcriptions', json_body={
-            'model': SONIOX_MODEL, 'file_id': file_id, 'language_hints': [lang]}), 'transcribe')['id']
+            'model': SONIOX_MODEL, 'file_id': file_id, 'language_hints': [soniox_code(lang)]}), 'transcribe')['id']
         waited = 0.0
         while True:
             state = check(*api('GET', f'/v1/transcriptions/{transcription_id}'), 'poll')
@@ -755,13 +763,14 @@ def save_traces(traces: dict, path=None) -> None:
     (path or TRACES).write_text('{\n' + body + '\n}\n', encoding='utf-8')
 
 
-# What a side run (another machine, SK_BENCH_RESULTS) brings back: its grades and speeds stay its own.
-MERGED_SECTIONS = ('latency', 'cancel', 'accuracy_streaming')
+# What a side run (another machine, SK_BENCH_RESULTS) brings back: its grades stay its own. Its speeds (`performance`)
+# come back too, tier by tier, but only from the same machine (merge checks).
+MERGED_SECTIONS = ('latency', 'cancel', 'accuracy_streaming', 'performance')
 
 
 def merge_side(results: dict, traces: dict, side: dict, side_traces: dict) -> None:
-    """A side run's MERGED_SECTIONS into `results`, cell by cell (the side wins a tier or language both have), and the
-    trace of every cell it brings (a cell it brings without one drops the main file's)."""
+    """A side run's MERGED_SECTIONS into `results`, cell by cell (the side wins a tier or language both have; the
+    main's other tiers and every other section stay), and the trace of every cell it brings (a cell it brings without one drops the main file's)."""
     for key, s in side.items():
         if key.startswith('_'):
             continue
@@ -782,8 +791,19 @@ def merge_side(results: dict, traces: dict, side: dict, side_traces: dict) -> No
 def merge(side_path) -> None:
     """`merge --from <side results.json>`: the side run (and its traces beside it) into this run's files."""
     side_path = pathlib.Path(side_path)
+    if side_path.resolve() == pathlib.Path(RESULTS).resolve():
+        raise RuntimeError(f'merge: {side_path} is this run\'s own results file; --from takes a side run\'s')
     results, traces = load_results(), load_traces()
-    merge_side(results, traces, json.loads(side_path.read_text()), load_traces(traces_for(side_path)))
+    side = json.loads(side_path.read_text())
+    brings_speeds = any(s.get('performance') for k, s in side.items() if not k.startswith('_'))
+    if brings_speeds:
+        main_machine, side_machine = results.get('_machine'), side.get('_machine')
+        if main_machine is not None and side_machine != main_machine:   # a speed means a machine: never mix two
+            raise RuntimeError(f"merge: this results file's machine is {main_machine!r} but the side run's is "
+                             f"{side_machine!r}; nothing merged")
+    merge_side(results, traces, side, load_traces(traces_for(side_path)))
+    if brings_speeds and '_machine' not in results and side.get('_machine'):
+        results['_machine'] = side['_machine']   # the speeds just merged are that machine's
     save_and_render(results)
     save_traces(traces)
 
