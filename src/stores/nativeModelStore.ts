@@ -548,6 +548,8 @@ export const useNativeModelStore = create<NativeModelStore>((set, get) => ({
   },
 
   retrySidecar: async () => {
+    // After three crashes in a minute the main process refuses to start the engine; the person's Retry lifts that.
+    try { await bundleInvoke('native-host:retry'); } catch { /* not in Electron: nothing to clear */ }
     set({ sidecarStatus: 'idle', engineInfo: null, deviceProfiles: null, profileGeneration: null });
     // The provider's readiness watch sees the lifecycle move and re-checks (#578 ruling 6).
     await get().ensureCatalog();

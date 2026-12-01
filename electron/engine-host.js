@@ -5,7 +5,8 @@
  *           ready within 120 s rejects. A running engine answers again with the same port.
  * watchdog  pings every 5 s; no pong for 15 s, or a `stuck` message (a native call missed its deadline), kills it. The
  *           renderer's next connect() calls start() and gets a fresh one.
- * crashes   three unexpected exits within 60 s and start() refuses until the app restarts.
+ * crashes   three unexpected exits within 60 s and start() refuses until the person presses Retry (clearCrashLimit) or
+ *           the app restarts: the renderer's automatic reconnects must not relaunch an engine that keeps crashing.
  * stop()    asks it to stop, kills it after 2 s.
  * The IPC reply shapes are the ones the Python host had: { ok: true, port } / { ok: false, error }.
  */
@@ -35,7 +36,7 @@ class EngineHost {
     this.port = null;
     this.starting = null;
     this.crashes = [];
-    this.tripped = false;   // the crash limit was hit: stays until the app restarts
+    this.tripped = false;   // the crash limit was hit: stays until clearCrashLimit() or the app restarts
     this.dying = null;      // a child that was told to die and may not have exited yet
     this.epoch = 0;         // bumped by stop()/kill(): a start that began before it is cancelled
   }
@@ -48,7 +49,7 @@ class EngineHost {
     if (this.child && this.port !== null) return Promise.resolve({ port: this.port });
     if (this.starting) return this.starting;
     if (this.tripped) {
-      return Promise.reject(new Error('The local engine stopped unexpectedly three times in a minute. Restart Sokuji to try again.'));
+      return Promise.reject(new Error('The local engine stopped unexpectedly three times in a minute. Press Retry in the engine settings to start it again.'));
     }
     this.starting = this.launch().finally(() => { this.starting = null; });
     return this.starting;
@@ -60,6 +61,12 @@ class EngineHost {
     this.crashes.push(t);
     this.crashes = this.crashes.filter((c) => t - c < CRASH_WINDOW_MS);
     if (this.crashes.length >= CRASH_LIMIT) this.tripped = true;
+  }
+
+  /** A person asked to try again (Retry): forget the crashes, so the next start launches a fresh engine. */
+  clearCrashLimit() {
+    this.crashes = [];
+    this.tripped = false;
   }
 
   /** Tells a child to die and remembers it, so the next start does not fork beside a process that is still dying. */

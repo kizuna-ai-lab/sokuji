@@ -74,6 +74,8 @@ function registerEngineIpc({ ipcMain, app, detectSku, nativeVersion, repoRoot, e
     try { return { ok: true, ...(await host.start()) }; }
     catch (e) { return { ok: false, error: e.message }; }
   });
+  // Only the person's Retry clears the crash limit; the renderer's own reconnects go through start() and stay refused.
+  ipcMain.handle('native-host:retry', () => { host.clearCrashLimit(); return { ok: true }; });
   ipcMain.handle('native-host:stop', async () => { await host.stop(); return { ok: true }; });
   ipcMain.handle('native-host:status', () => ({ ok: true, ...host.status() }));
 
