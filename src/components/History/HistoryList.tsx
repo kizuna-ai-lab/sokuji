@@ -10,11 +10,12 @@ import { useTranslation } from 'react-i18next';
 import { useStore } from 'zustand';
 import { ChevronLeft, FileUp, FolderOpen, ListChecks, Search } from 'lucide-react';
 import { languageDirection } from './languageDirection';
-import type { HitTarget } from '../../lib/history/historyPageStore';
+import type { FileJobBlock, HitTarget } from '../../lib/history/historyPageStore';
 import type { HistoryRecordRow, HistorySearchHit, HistorySearchResult } from '../../lib/history/types';
 import { isElectron } from '../../utils/environment';
 import { useHistoryPageContext } from './historyContext';
-import { ImportPanel, myLanguageNow } from './FileJobs';
+import { ImportBlocked, ImportPanel, myLanguageNow } from './FileJobs';
+import { useLayoutStore } from '../../stores/layoutStore';
 import { dayLabel, formatBytes, formatDateTime, formatLength, formatTime, isComposing } from './format';
 import { useWideForm } from '../SettingsPage/useWideForm';
 import { LanguagePairText } from '../LanguagePairText/LanguagePairText';
@@ -76,6 +77,8 @@ export const HistoryList: React.FC<HistoryListProps> = ({ hidden = false }) => {
   const filesOffered = useStore(store, (s) => s.filesOffered);
   /** A file chosen to import, asked about before anything starts. */
   const [importing, setImporting] = useState<File | null>(null);
+  /** Why no file can be imported now, said instead of opening the file chooser. */
+  const [importBlocked, setImportBlocked] = useState<FileJobBlock | null>(null);
   const chooserRef = useRef<HTMLInputElement>(null);
   const [spaceDismissed, setSpaceDismissed] = useState(readSpaceDismissed);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -84,6 +87,22 @@ export const HistoryList: React.FC<HistoryListProps> = ({ hidden = false }) => {
   const scrolledTo = useRef(0);
   const wide = useWideForm(root);
   const language = i18n.language;
+
+  /**
+   * "Import a file": what stands in the way is said first; else the file chooser opens. The check reads only what the
+   * app holds, so the click that asked still counts as the user's when the chooser opens.
+   */
+  const startImport = async () => {
+    const blocked = await actions.importPreCheck();
+    setImportBlocked(blocked);
+    if (!blocked) chooserRef.current?.click();
+  };
+  // History opened to import a file (from outside it): the import starts once the list can offer one.
+  const available = status?.available === true;
+  const importAsked = useLayoutStore((s) => s.historyImport);
+  useEffect(() => {
+    if (importAsked && available && filesOffered && useLayoutStore.getState().takeHistoryImport()) void startImport();
+  }, [importAsked, available, filesOffered]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (confirm) cancelRef.current?.focus(); }, [confirm]);
   useEffect(() => { setConfirm(null); setSelecting(false); }, [tab]);
@@ -341,7 +360,7 @@ export const HistoryList: React.FC<HistoryListProps> = ({ hidden = false }) => {
       )}
       {status && filesOffered && (
         <>
-          <button type="button" className="history-button history-nav__import" onClick={() => chooserRef.current?.click()}>
+          <button type="button" className="history-button history-nav__import" onClick={() => void startImport()}>
             <FileUp size={14} aria-hidden="true" />
             {t('history.file.import', 'Import a file')}
           </button>
@@ -378,6 +397,7 @@ export const HistoryList: React.FC<HistoryListProps> = ({ hidden = false }) => {
         {!searching && tab === 'bin' && <p className="settings-page__intro">{t('history.binNote', 'Records in the bin are deleted for good after 30 days.')}</p>}
       </header>
       <div className="settings-page__body">
+        {importBlocked && <ImportBlocked blocked={importBlocked} onClose={() => setImportBlocked(null)} />}
         {importing && <ImportPanel file={importing} myLanguage={myLanguageNow(language)} onClose={() => setImporting(null)} />}
         {usage && !spaceDismissed && usage.dbBytes + usage.audioBytes >= SPACE_NOTICE_BYTES && (
           <div className="history-notice" role="status">

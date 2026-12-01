@@ -21,6 +21,8 @@ import { HistoryPageContext } from './historyContext';
 import { dayLabel, formatDateTime, formatTime } from './format';
 import HistoryList from './HistoryList';
 import HistoryPage from './HistoryPage';
+import { useSettingsStore } from '../../stores/settingsStore';
+import { useLayoutStore } from '../../stores/layoutStore';
 
 const A = 'run-000a-aaaa';
 const B = 'run-000b-bbbb';
@@ -369,6 +371,11 @@ describe('importing from the list', () => {
     transcribe: vi.fn(() => new Promise<never>(() => {})),
     notesAfterImport: vi.fn(),
   });
+  beforeEach(() => {
+    useLayoutStore.setState({ historyImport: false });
+    useSettingsStore.setState({ settingsNavigationTarget: null });
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it('offers an import when files can be imported: the chosen file is asked about first', async () => {
     store = createHistoryPageStore(port, clock, () => 'That did not work.', null, jobs() as never);
@@ -379,6 +386,7 @@ describe('importing from the list', () => {
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const chooser = vi.spyOn(input, 'click');
     fireEvent.click(button);
+    await settle();
     expect(chooser).toHaveBeenCalled();
     expect(input.accept).toBe('audio/*,video/*');
     const file = new File([new Uint8Array(1)], 'Interview.m4a', { type: 'audio/mp4' });
@@ -390,6 +398,79 @@ describe('importing from the list', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Import “Interview.m4a”' })).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('explains, instead of opening the picker, when the line-up cannot import', async () => {
+    store = createHistoryPageStore(port, clock, () => 'x', null, { ...jobs(), service: async () => ({ missing: 'no-file-service' }) } as never);
+    await renderList();
+    const chooser = vi.spyOn(document.querySelector('input[type="file"]') as HTMLInputElement, 'click');
+    fireEvent.click(screen.getByRole('button', { name: 'Import a file' }));
+    await settle();
+    expect(chooser).not.toHaveBeenCalled();
+    expect(screen.getByText('Files are transcribed only by Soniox. Choose it for transcription in the line-up.')).toBeTruthy();
+    // It takes the focus, and closes with its button (Escape too, not History).
+    const panel = screen.getByRole('dialog', { name: 'Import a file' });
+    expect(panel.contains(document.activeElement)).toBe(true);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Import a file' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Import a file' }));
+    await settle();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Import a file' })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    // The fix leads to the line-up, and the explanation goes.
+    fireEvent.click(screen.getByRole('button', { name: 'Import a file' }));
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Languages and line-up' }));
+    expect(useSettingsStore.getState().settingsNavigationTarget).toBe('lineup');
+    expect(screen.queryByRole('dialog', { name: 'Import a file' })).toBeNull();
+    expect(chooser).not.toHaveBeenCalled();
+  });
+
+  it('says a session is running, rather than opening the picker', async () => {
+    store = createHistoryPageStore(port, clock, () => 'x', null, { ...jobs(), sessionRunning: () => true } as never);
+    await renderList();
+    const chooser = vi.spyOn(document.querySelector('input[type="file"]') as HTMLInputElement, 'click');
+    fireEvent.click(screen.getByRole('button', { name: 'Import a file' }));
+    await settle();
+    expect(chooser).not.toHaveBeenCalled();
+    expect(screen.getByText('Available when no session is running.')).toBeTruthy();
+  });
+
+  it('runs an import asked for from outside History', async () => {
+    useLayoutStore.getState().openHistory('try_features', { importFile: true });
+    store = createHistoryPageStore(port, clock, () => 'x', null, jobs() as never);
+    const chooser = vi.spyOn(HTMLInputElement.prototype, 'click');
+    await renderList();
+    await settle();
+    expect(chooser).toHaveBeenCalledTimes(1);
+    expect(chooser.mock.contexts[0]).toBe(document.querySelector('input[type="file"]'));
+    // Asked for once: the list read again does not open the picker again.
+    await act(() => store.getState().load());
+    await settle();
+    expect(chooser).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs an import asked for while History is already shown', async () => {
+    store = createHistoryPageStore(port, clock, () => 'x', null, jobs() as never);
+    const chooser = vi.spyOn(HTMLInputElement.prototype, 'click');
+    await renderList();
+    await settle();
+    expect(chooser).not.toHaveBeenCalled();
+    act(() => { useLayoutStore.getState().openHistory('try_features', { importFile: true }); });
+    await settle();
+    expect(chooser).toHaveBeenCalledTimes(1);
+    expect(useLayoutStore.getState().historyImport).toBe(false);
+  });
+
+  it('explains an import asked for from outside History that cannot run', async () => {
+    useLayoutStore.getState().openHistory('try_features', { importFile: true });
+    store = createHistoryPageStore(port, clock, () => 'x', null, { ...jobs(), service: async () => ({ missing: 'no-key' }) } as never);
+    const chooser = vi.spyOn(HTMLInputElement.prototype, 'click');
+    await renderList();
+    await settle();
+    expect(chooser).not.toHaveBeenCalled();
+    expect(screen.getByText('Your Soniox key is not filled in yet.')).toBeTruthy();
   });
 
   it('offers no import where files cannot be imported', async () => {

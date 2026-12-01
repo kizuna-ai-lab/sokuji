@@ -18,7 +18,7 @@ import { useSettingsNavigationTarget, useSubtitleModeActive, useDiagnosticLogs }
 import { isElectron, isExtension } from '../../utils/environment';
 import NotesQuitDialog from '../Notes/NotesQuitDialog';
 import LiveNotesPanel from '../LiveNotes/LiveNotesPanel';
-import { useShowSettings, useSetShowSettings, useSetupWizardOpen, useSetSetupWizardOpen, useHistoryOpen, useSetHistoryOpen } from '../../stores/layoutStore';
+import { useShowSettings, useSetShowSettings, useSetupWizardOpen, useSetSetupWizardOpen, useHistoryOpen, useSetHistoryOpen, useHistoryRecord, useOpenHistory } from '../../stores/layoutStore';
 import { SubtitleTakeover } from '../Subtitle/SubtitleTakeover';
 import { useSetupLoaded, useSetupComplete } from '../../stores/setupStore';
 
@@ -40,10 +40,9 @@ const MainLayout: React.FC = () => {
   const showSettings = useShowSettings();
   const historyOpen = useHistoryOpen();
   const setHistoryOpen = useSetHistoryOpen();
-  /** The record History opens at, when the live notes led there: for that opening only. */
-  const [historyRecord, setHistoryRecord] = useState<string | null>(null);
-  // History left any way (its own close, the title bar, the logs, the settings) opens at its list next time.
-  useEffect(() => { if (!historyOpen) setHistoryRecord(null); }, [historyOpen]);
+  /** The record History opens at, when it was opened at one: for that opening only (the store drops it on close). */
+  const historyRecord = useHistoryRecord();
+  const openHistory = useOpenHistory();
   const setShowSettings = useSetShowSettings();
   const [panelWidth, setPanelWidth] = useState(() => clampPanelWidth(readPanelWidth(), window.innerWidth));
 
@@ -205,7 +204,7 @@ const MainLayout: React.FC = () => {
       >
         {/* The conversation, with the live notes in its area (owner, 2026-11-18; MainPanel). */}
         <div className="main-panel-container">
-          <MainPanel liveNotes={<LiveNotesPanel onOpenHistory={(id) => { setHistoryRecord(id); setHistoryOpen(true); }} />} />
+          <MainPanel liveNotes={<LiveNotesPanel onOpenHistory={(recordId) => openHistory('live_notes_panel', { recordId })} />} />
         </div>
       </div>
       {/* Kept mounted behind an <Activity> boundary, like the side panels, so its open category and scroll survive a close. */}

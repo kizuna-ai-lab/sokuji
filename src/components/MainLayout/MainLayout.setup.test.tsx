@@ -38,7 +38,7 @@ let loaded = true; let complete = true; let wizardOpen = false;
 vi.mock('../../stores/setupStore', () => ({ useSetupLoaded: () => loaded, useSetupComplete: () => complete }));
 vi.mock('../../stores/layoutStore', () => ({
   useShowSettings: () => false, useSetShowSettings: () => vi.fn(),
-  useSetupWizardOpen: () => wizardOpen, useHistoryOpen: () => false, useSetHistoryOpen: () => vi.fn(), useSetSetupWizardOpen: () => vi.fn(),
+  useSetupWizardOpen: () => wizardOpen, useHistoryOpen: () => false, useSetHistoryOpen: () => vi.fn(), useHistoryRecord: () => null, useOpenHistory: () => vi.fn(), useSetSetupWizardOpen: () => vi.fn(),
 }));
 
 beforeEach(() => {
