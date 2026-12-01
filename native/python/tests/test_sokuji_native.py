@@ -387,6 +387,35 @@ needs_tts_moss = pytest.mark.skipif(not (HAVE_TREE and TTS_MOSS_DIR), reason="ne
 needs_tts_index = pytest.mark.skipif(not (HAVE_TREE and TTS_INDEX_DIR), reason="needs a built tree and SK_TEST_TTS_INDEX_DIR")
 
 
+@pytest.mark.skipif(not HAVE_TREE, reason="needs a built tree")
+def test_tts_mode_is_checked_before_the_model_loads():
+    # ABI 3 (streaming design §5.3): mode 2 on a family without streaming is a caller error, before any file access.
+    sokuji_native.init()
+    with pytest.raises(sokuji_native.NativeError) as e:
+        sokuji_native.tts_load("/nonexistent", "cosyvoice3", mode=sokuji_native.TTS_MODE_STREAMING)
+    assert e.value.status == -1 and "has no streaming mode" in str(e.value)
+
+
+@needs_tts_supertonic
+def test_tts_supertonic_offline_mode():
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    t = sokuji_native.tts_load(TTS_SUPERTONIC_DIR, "supertonic", cpu, mode=sokuji_native.TTS_MODE_OFFLINE)
+    try:
+        assert not t.capabilities.streaming
+        t.set_preset("M1")
+        chunks = []
+        samples, rate = t.synth(
+            "Hello from the parity gate. This sentence is intentionally long enough to span more than "
+            "one streaming chunk, so the cancel-and-resume test can exercise a genuine multi-chunk pull "
+            "loop end to end, matching the exact chunk boundaries audio.cpp itself produces for an "
+            "ordinary paragraph of prose sent through this interface.",
+            language="en", on_chunk=lambda pcm, sr: chunks.append((len(pcm), sr)))
+        assert rate == 44100 and len(samples) > 0 and len(chunks) == 1
+    finally:
+        t.unload()
+
+
 @needs_tts_supertonic
 def test_tts_supertonic_streams_presets_and_cancel():
     sokuji_native.init()
@@ -443,7 +472,7 @@ def test_tts_moss_offline_and_clone():
     # test_tts_synthesises_on_a_gpu_device below), so it pins cpu explicitly,
     # like the CTest (native/tests/test_tts.cpp) does.
     cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
-    t = sokuji_native.tts_load(TTS_MOSS_DIR, "moss_tts_nano", cpu)
+    t = sokuji_native.tts_load(TTS_MOSS_DIR, "moss_tts_nano", cpu, mode=sokuji_native.TTS_MODE_OFFLINE)
     assert not t.capabilities.streaming and t.capabilities.clones
     assert t.presets() == []
     samples, rate = t.synth("Hello from MOSS.")
@@ -574,11 +603,48 @@ BATCH2_TTS = [
 ]
 
 
+# Streaming design §5.2: every family whose audio.cpp spec lists streaming opens a streaming session, OmniVoice aside.
+STREAMING_FAMILIES = {
+    "moss_tts_nano", "supertonic", "voxcpm1", "voxcpm2", "qwen3_tts", "pocket_tts", "irodori_tts", "index_tts2",
+    "ming3_tts", "m5_tts_voiceclone", "m5_tts_customvoice", "zonos3", "audio8_tts", "lfm3_audio", "kokoro_tts",
+    "dots_tts_soar", "dots_tts_mf", "vibevoice", "vibevoice_7b", "plapre", "lfm2_audio_en", "lfm2_audio_ja", "neutts",
+    # batch 3: the four whose spec streams; kitten_tts, inflect_v2, piper_tts, sanoTTS, tiny_voca, chatterbox_turbo do not.
+    "gradium_phonon", "pocket_tts_small", "soprano_tts", "sopro_tts",
+}
+
+# Batch 3 (work/native-ggml1/batch3-facts-a.md and batch3-facts-b.md), same columns. Each directory holds exactly the
+# default rung's files at the card's pinned revision. KittenTTS Mini 0.8's eight voices, Leo (its default) first.
+KITTEN08_VOICES = ["Leo", "Bella", "Jasper", "Luna", "Bruno", "Rosie", "Hugo", "Kiki"]
+
+BATCH3_TTS = [
+    # Kitten, Inflect, Piper and sanoTTS reach the eSpeak-ng data beside the library through their session option.
+    ("kitten_tts", "SK_TEST_TTS_KITTEN08_DIR", "Hello from Kitten.", "en", 24000, False, False, KITTEN08_VOICES, "preset"),
+    ("inflect_v2", "SK_TEST_TTS_INFLECT_DIR", "Hello from Inflect.", "en", 24000, False, False, [], None),
+    ("piper_tts", "SK_TEST_TTS_PIPER_DIR", "Hello from Piper.", "en", 22050, False, False, [], None),
+    # One voice per file, loaded with its language (LOAD_LANGUAGE): heart-nano is English, the piperlite voice German.
+    ("sanotts_nano", "SK_TEST_TTS_SANOTTS_NANO_DIR", "Hello from sano.", "en", 24000, False, False, [], None),
+    ("sanotts_piperlite", "SK_TEST_TTS_SANOTTS_DE_DIR", "Hallo von sano.", "de", 22050, False, False, [], None),
+    ("soprano_tts", "SK_TEST_TTS_SOPRANO_DIR", "Hello from Soprano.", "en", 32000, False, False, [], None),
+    # Sopro and Pocket TTS Small are strict and take no transcript: the clip rows send one, as the app does, and the
+    # planner must drop it (plan Review Focus 1).
+    ("sopro_tts", "SK_TEST_TTS_SOPRO_DIR", "Hello from Sopro.", "en", 24000, True, False, [], "clip"),
+    ("tiny_voca", "SK_TEST_TTS_TINYVOCA_DIR", "Hello from tiny voca.", "en", 24000, False, False, ["M2", "F2"], "preset"),
+    # Gradium speaks its default-voice.safetensors, Pocket TTS Small its embeddings/alba.safetensors, when no voice is set.
+    ("gradium_phonon", "SK_TEST_TTS_GRADIUM_DIR", "Hello from Gradium.", "en", 24000, False, False, [], None),
+    ("pocket_tts_small", "SK_TEST_TTS_POCKET_SMALL_DIR", "Hello from Pocket.", "en", 24000, True, False, [], None),
+    ("pocket_tts_small", "SK_TEST_TTS_POCKET_SMALL_DIR", "Hello from Pocket.", "en", 24000, True, False, [], "clip"),
+    ("chatterbox_turbo", "SK_TEST_TTS_CHATTERBOX_TURBO_DIR", "Hello from Chatterbox.", "en", 24000, False, False, [], None),
+]
+
+# sk_tts_options.language per model directory: a sanoTTS voice is loaded with its own language (sk_tts_request.cpp).
+LOAD_LANGUAGE = {"SK_TEST_TTS_SANOTTS_NANO_DIR": "en", "SK_TEST_TTS_SANOTTS_DE_DIR": "de"}
+
+
 @pytest.mark.parametrize(
     "family,env_name,text,language,rate,clones,transcript,presets,voice",
-    BATCH1_TTS + BATCH2_TTS,
+    BATCH1_TTS + BATCH2_TTS + BATCH3_TTS,
     ids=[f"{row[1].removeprefix('SK_TEST_TTS_').removesuffix('_DIR').removesuffix('_GGUF').lower()}-{row[8] or 'bare'}"
-         for row in BATCH1_TTS + BATCH2_TTS],
+         for row in BATCH1_TTS + BATCH2_TTS + BATCH3_TTS],
 )
 def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate, clones, transcript, presets, voice):
     model_dir = os.environ.get(env_name)
@@ -591,10 +657,11 @@ def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate,
     sokuji_native.init()
     cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
     clip = _cpu_reference_clip() if voice == "clip" else None
-    t = sokuji_native.tts_load(model_dir, family, cpu)
+    t = sokuji_native.tts_load(model_dir, family, cpu, language=LOAD_LANGUAGE.get(env_name))
     try:
         caps = t.capabilities
         assert (caps.clones, caps.transcript_required, caps.sample_rate) == (clones, transcript, rate)
+        assert caps.streaming == (family in STREAMING_FAMILIES)
         assert t.presets() == presets
         if voice == "preset":
             t.set_preset(presets[0])
@@ -607,6 +674,151 @@ def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate,
     seconds = samples.shape[0] / out_rate
     assert 0.3 < seconds < 15.0
     assert float(np.max(np.abs(samples))) > 0.05
+
+
+# Streaming design §5.1: every streaming family delivers its audio as it is made. One row per streaming family
+# string: (family, env var, voice, language); voice None = bare, "clip" = the CPU reference clip, else a preset.
+# The families that stream in frames (more than one chunk per sentence); the others stream one text chunk per sentence.
+FRAME_FAMILIES = {
+    "moss_tts_nano", "qwen3_tts", "pocket_tts", "m5_tts_voiceclone", "m5_tts_customvoice", "ming3_tts", "zonos3",
+    "lfm3_audio", "lfm2_audio_en", "lfm2_audio_ja", "neutts", "voxcpm1", "voxcpm2", "dots_tts_soar", "dots_tts_mf",
+    "vibevoice",
+    # batch 3: Gradium and Pocket TTS Small an 80 ms frame each, Sopro about 0.68 s (soprano: one text chunk).
+    "gradium_phonon", "pocket_tts_small", "sopro_tts",
+}
+STREAM_TEXT = {
+    "en": "The train to the airport leaves in ten minutes. Please take your bags and follow me to platform four.",
+    "zh": "去机场的火车十分钟后出发。请带好您的行李，跟我到四号站台。",
+    "ja": "空港行きの電車は十分後に出発します。荷物を持って、四番線までついてきてください。",
+    "da": "Toget til lufthavnen kører om ti minutter. Tag venligst jeres tasker og følg med mig til spor fire.",
+}
+
+
+def _streaming_rows():
+    # The families outside the batch tables; pocket_tts speaks its "alba" voice; qwen3_tts and index_tts2 need a clip.
+    rows = [("moss_tts_nano", "SK_TEST_TTS_MOSS_DIR", None, "en"), ("supertonic", "SK_TEST_TTS_SUPERTONIC_DIR", "M1", "en"),
+            ("qwen3_tts", "SK_TEST_TTS_QWEN3_DIR", "clip", "en"), ("pocket_tts", "SK_TEST_TTS_POCKET_DIR", "alba", "en"),
+            ("voxcpm1", "SK_TEST_TTS_VOXCPM1_DIR", None, "en"), ("voxcpm2", "SK_TEST_TTS_VOXCPM2_DIR", None, "zh"),
+            ("irodori_tts", "SK_TEST_TTS_IRODORI_DIR", None, "ja"), ("index_tts2", "SK_TEST_TTS_INDEX_DIR", "clip", "en")]
+    seen = {r[0] for r in rows}
+    for family, env_name, _text, language, _rate, _clones, _transcript, presets, voice in BATCH1_TTS + BATCH2_TTS + BATCH3_TTS:
+        if family in STREAMING_FAMILIES and family not in seen:
+            seen.add(family)
+            rows.append((family, env_name, presets[0] if voice == "preset" else voice, language))
+    return rows
+
+
+@pytest.mark.parametrize("family,env_name,voice,language", _streaming_rows(), ids=[r[0] for r in _streaming_rows()])
+def test_tts_streaming_family_delivers_chunks(family, env_name, voice, language):
+    model_dir = os.environ.get(env_name)
+    if not HAVE_TREE:
+        pytest.skip("needs a built tree")
+    if not model_dir:
+        pytest.skip(f"needs {env_name}")
+    if voice == "clip" and not TTS_SUPERTONIC_DIR:
+        pytest.skip(f"{family} needs SK_TEST_TTS_SUPERTONIC_DIR for a reference clip")
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    clip = _cpu_reference_clip() if voice == "clip" else None
+    t = sokuji_native.tts_load(model_dir, family, cpu)
+    try:
+        assert t.capabilities.streaming
+        if clip is not None:
+            t.set_voice(clip[0], clip[1], ref_text=clip[2])
+        elif voice:
+            t.set_preset(voice)
+        chunks = []
+        samples, rate = t.synth(STREAM_TEXT[language], language=language,
+                                on_chunk=lambda pcm, sr: chunks.append(pcm.size))
+        print(f"STREAM_CHUNKS {family} {len(chunks)} chunks {samples.shape[0] / rate:.2f} s")
+        assert len(chunks) >= (2 if family in FRAME_FAMILIES else 1)
+        assert sum(chunks) == samples.size
+    finally:
+        t.unload()
+
+
+@needs_tts_moss
+def test_tts_moss_streams_cancels_and_resumes(monkeypatch):
+    # The runs are compared for equality, so the seed every synthesis would otherwise draw at random is fixed.
+    monkeypatch.setenv("SOKUJI_TTS_SEED", "0")
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    t = sokuji_native.tts_load(TTS_MOSS_DIR, "moss_tts_nano", cpu)
+    try:
+        text = "Hello from MOSS. This sentence streams in frames."
+        chunks = []
+        t.synth(text, language="en", on_chunk=lambda pcm, sr: chunks.append(pcm.size))
+        assert len(chunks) >= 2
+        # A fresh handle's first run differs from every later one (offline too); runs 2, 3, ... are identical.
+        before, _ = t.synth(text, language="en")
+        with pytest.raises(sokuji_native.NativeError) as e:
+            t.synth(text, language="en", on_chunk=lambda pcm, sr: False)
+        assert e.value.status == sokuji_native._ffi.SK_ERR_CANCELLED
+        again, _ = t.synth(text, language="en")
+        assert np.array_equal(before, again)
+    finally:
+        t.unload()
+
+
+# Owner, 2026-12-01: every synthesis draws its own seed, and SOKUJI_TTS_SEED fixes one for measurements and tests.
+# supertonic gets a seed the library draws (its own default is a fixed 1234); moss_tts_nano and pocket_tts draw their own
+# (pocket_tts at each prepare), so no seed is sent to them.
+@pytest.mark.parametrize("family,env_name,voice", [
+    ("supertonic", "SK_TEST_TTS_SUPERTONIC_DIR", "M1"),
+    ("moss_tts_nano", "SK_TEST_TTS_MOSS_DIR", None),
+    ("pocket_tts", "SK_TEST_TTS_POCKET_DIR", "alba"),
+], ids=["supertonic", "moss", "pocket"])
+def test_tts_seed_is_random_unless_fixed(family, env_name, voice, monkeypatch):
+    model_dir = os.environ.get(env_name)
+    if not HAVE_TREE:
+        pytest.skip("needs a built tree")
+    if not model_dir:
+        pytest.skip(f"needs {env_name}")
+    monkeypatch.delenv("SOKUJI_TTS_SEED", raising=False)
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    t = sokuji_native.tts_load(model_dir, family, cpu, mode=sokuji_native.TTS_MODE_OFFLINE)
+    try:
+        if voice:
+            t.set_preset(voice)
+        text = "The seed decides how this sentence sounds."
+        t.synth(text, language="en")   # a fresh handle's first run differs from later ones (MOSS), whatever the seed
+        a, _ = t.synth(text, language="en")
+        b, _ = t.synth(text, language="en")
+        assert not np.array_equal(a, b), "two syntheses with no fixed seed are the same"
+        monkeypatch.setenv("SOKUJI_TTS_SEED", "0")
+        c, _ = t.synth(text, language="en")
+        d, _ = t.synth(text, language="en")
+        assert np.array_equal(c, d), "two syntheses with SOKUJI_TTS_SEED=0 differ"
+        monkeypatch.setenv("SOKUJI_TTS_SEED", "seven")
+        with pytest.raises(sokuji_native.NativeError) as e:
+            t.synth(text, language="en")
+        assert e.value.status == sokuji_native._ffi.SK_ERR_INVALID_ARGUMENT and "SOKUJI_TTS_SEED" in str(e.value)
+    finally:
+        t.unload()
+
+
+@pytest.mark.parametrize("text", [
+    "Hello from Soprano.",
+    "The weather today is lovely and warm, friend.",
+    "She walked down the long road toward the old village, thinking about all that had happened since the spring and wondering who would remember her.",
+], ids=["19-chars", "45-chars", "145-chars"])
+def test_soprano_stops_with_its_text(text):
+    """Soprano's EOS sampling can run to the 512-frame limit (about 33 s, batch-3 A§5.8): speech must end with its text."""
+    model_dir = os.environ.get("SK_TEST_TTS_SOPRANO_DIR")
+    if not HAVE_TREE:
+        pytest.skip("needs a built tree")
+    if not model_dir:
+        pytest.skip("needs SK_TEST_TTS_SOPRANO_DIR")
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    t = sokuji_native.tts_load(model_dir, "soprano_tts", cpu)
+    try:
+        samples, out_rate = t.synth(text, language="en")
+    finally:
+        t.unload()
+    seconds = samples.shape[0] / out_rate
+    assert seconds < len(text) / 6 + 1, f"{len(text)} characters ran for {seconds:.1f} s"
 
 
 def _cpu_reference_clip():

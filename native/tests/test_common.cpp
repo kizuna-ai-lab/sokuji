@@ -25,7 +25,7 @@ int main(int argc, char **argv) {
     int requested_threads = argc > 2 ? std::atoi(argv[2]) : 3;
 
     assert(sk_abi_version() == SK_ABI_VERSION);
-    assert(std::string(sk_version()) == "1.4.1");
+    assert(std::string(sk_version()) == "1.5.0");
     assert(std::strstr(sk_engine_versions(), "ggml=1.1.1") != nullptr);
     assert(std::strstr(sk_engine_versions(), "transcribe=0.5.1") != nullptr);
     assert(std::strstr(sk_engine_versions(), "llama=1.1.0;") != nullptr);   // normalised: no "v", no suffix
@@ -156,14 +156,20 @@ int main(int argc, char **argv) {
              * the CPU sweep tolerates exactly these spellings, each with the line that makes it:
              *   cosyvoice3: lm_head_input_type = F16 on Vulkan only (audiocpp 0.9.6
              *   src/models/cosyvoice3/ar.cpp:71); a CPU backend keeps the head's input f32.
-             *   neutts: the same, on Vulkan and Metal (src/models/neutts/backbone.cpp:153-154). */
+             *   neutts: the same, on Vulkan and Metal (src/models/neutts/backbone.cpp:153-154).
+             *   soprano_tts: the same, on Vulkan and Metal (src/community_models/soprano_tts/generator.cpp:136-138). */
             static const std::set<std::string> device_only = {
                 "tts/cosyvoice3 MUL_MAT[q8_0,f16,-,-,-]->f32",
                 "tts/neutts MUL_MAT[bf16,f16,-,-,-]->f32",
+                "tts/soprano_tts MUL_MAT[q8_0,f16,-,-,-]->f32",
             };
+            // A family's offline-graph recording ("<family>.offline", tests/record_common.h) is the same family's code in its
+            // other mode: the same device-only spellings apply (soprano_tts.offline).
+            std::string graph(family);
+            if (graph.size() > 8 && graph.compare(graph.size() - 8, 8, ".offline") == 0) graph.resize(graph.size() - 8);
             int refused = 0;
             for (int i = 0; i < c.n_ops; ++i) {
-                if (c.ops[i].supported || device_only.count(std::string(stage) + "/" + family + " " + c.ops[i].name)) continue;
+                if (c.ops[i].supported || device_only.count(std::string(stage) + "/" + graph + " " + c.ops[i].name)) continue;
                 std::fprintf(stderr, "%s/%s unsupported on cpu: %s\n", stage, family, c.ops[i].name);
                 ++refused;
             }
@@ -189,8 +195,8 @@ int main(int argc, char **argv) {
             }
             if (std::string(stage) == "tts") { ++n_tts; tts_recorded.insert(family); }
         }
-        // Every speech family this build compiles ships exactly one recording, and none else.
-        std::set<std::string> compiled; { std::istringstream ms(SK_TEST_AUDIOCPP_MODELS); for (std::string f; std::getline(ms, f, ',');) compiled.insert(f); }
+        // Every speech family this build records ships exactly one recording, and none else (tests/CMakeLists.txt).
+        std::set<std::string> compiled; { std::istringstream ms(SK_TEST_RECORDED_TTS); for (std::string f; std::getline(ms, f, ',');) compiled.insert(f); }
         for (const auto &f : compiled) if (!tts_recorded.count(f)) std::fprintf(stderr, "tts/%s is compiled but ships no recording\n", f.c_str());
         for (const auto &f : tts_recorded) if (!compiled.count(f)) std::fprintf(stderr, "tts/%s ships a recording but is not compiled\n", f.c_str());
         assert(tts_recorded == compiled && n_tts == static_cast<int>(compiled.size()));
@@ -348,7 +354,7 @@ int main(int argc, char **argv) {
                 if (!paravirtual) assert(c.all_supported == 1 || only_known);
                 ++n_swept;
             }
-            assert(n_swept == static_cast<int>(std::count(SK_TEST_AUDIOCPP_MODELS, SK_TEST_AUDIOCPP_MODELS + sizeof SK_TEST_AUDIOCPP_MODELS - 1, ',') + 1));
+            assert(n_swept == static_cast<int>(std::count(SK_TEST_RECORDED_TTS, SK_TEST_RECORDED_TTS + sizeof SK_TEST_RECORDED_TTS - 1, ',') + 1));
         }
     }
 
@@ -357,9 +363,12 @@ int main(int argc, char **argv) {
     sk_free(nullptr);                                                 // and null
 
     assert(std::strstr(sk_engine_versions(), "audiocpp=0.9.6") != nullptr);
-    const char *fams[32];
-    int nf = sk_audio_families(fams, 32);
-    assert(nf >= 10);                                                 // may include companion families too
+    // Sized by the library's own count: batch 3 took the registry past the 32 a fixed array held, which cut the list
+    // off alphabetically before supertonic and voxcpm*.
+    const int32_t n_families = sk_audio_families(nullptr, 0);
+    std::vector<const char *> fams(static_cast<size_t>(n_families));
+    int nf = sk_audio_families(fams.data(), n_families);
+    assert(nf == n_families && nf >= 10);                             // may include companion families too
     const char *want[] = {"index_tts2", "irodori_tts", "moss_tts_nano", "omnivoice", "pocket_tts",
                           "qwen3_tts", "silero_vad", "supertonic", "voxcpm1", "voxcpm2"};
     for (const char *w : want) {

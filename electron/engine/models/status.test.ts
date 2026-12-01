@@ -75,6 +75,30 @@ describe('model status', () => {
     expect(modelStatus('miotts-1.7b')).toBe('ready');
   });
 
+  it('Gradium Phonon is absent without default-voice.safetensors beside its GGUF (batch-3 Review Focus 5)', () => {
+    const commit = '2431a0781d54814ea1ddb067849a8c6f24f4aaae';
+    cacheFile('gradium/phonon-31m-en-audiocpp', 'phonon-31m-en-q8_0.gguf', 1, { commit });
+    expect(modelStatus('gradium-phonon-31m')).toBe('absent');
+    cacheFile('gradium/phonon-31m-en-audiocpp', 'default-voice.safetensors', 1, { commit });
+    expect(modelStatus('gradium-phonon-31m')).toBe('ready');
+  });
+
+  it('a sanoTTS voice is absent without its config.json beside the GGUF (batch-3 Review Focus 5)', () => {
+    const commit = '72ad9e997d03724e100aa0ca86200cd67ab5e8f2';
+    cacheFile('ampixa/sanoTTS', 'gguf/de/de-f32.gguf', 1, { commit });
+    expect(modelStatus('sanotts-de')).toBe('absent');
+    cacheFile('ampixa/sanoTTS', 'gguf/de/config.json', 1, { commit });
+    expect(modelStatus('sanotts-de')).toBe('ready');
+  });
+
+  it('Pocket TTS Small is absent without embeddings/alba.safetensors beside its GGUF (batch-3 Review Focus 5)', () => {
+    const commit = '260c7cdefe0c7508190235869deae079782dd5e4';
+    cacheFile('audio-cpp/audio.cpp-gguf', 'PocketTTS-Small-GGUF/english-18m-refl/english-18m-refl-f32.gguf', 1, { commit });
+    expect(modelStatus('pocket-tts-small-18m')).toBe('absent');
+    cacheFile('audio-cpp/audio.cpp-gguf', 'PocketTTS-Small-GGUF/english-18m-refl/embeddings/alba.safetensors', 1, { commit });
+    expect(modelStatus('pocket-tts-small-18m')).toBe('ready');
+  });
+
   it('a named TTS variant must itself be cached', () => {
     cacheArtifact(ttsArtifact('moss-tts-nano', 'bf16'));
     expect(modelStatus('moss-tts-nano', ttsArtifact('moss-tts-nano', 'q8_0'))).toBe('absent');

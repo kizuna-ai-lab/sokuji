@@ -18,6 +18,15 @@ export function deviceProfiles(): DeviceProfile[];
 export function deviceSupportsOps(index: number, stage: 'asr' | 'translate' | 'tts', family: string, weightDtypes: string[]): Promise<OpCoverage>;
 export function audioFamilies(): string[];
 export function resample(pcm: Float32Array, channels: number, fromRate: number, toRate: number): Float32Array;
+/** resample() for a stream that arrives in pieces: one speexdsp state (quality 10) for the whole stream, so the
+ *  pieces come out as the whole would. process() returns what the filter has ready (fewer frames than the ratio at
+ *  first: its delay); flush() returns the tail, making the total round(frames * to / from) per channel. After
+ *  flush() both throw "Resampler: flushed". At the same rate process() copies and flush() is empty. */
+export class Resampler {
+  constructor(channels: number, fromRate: number, toRate: number);
+  process(pcm: Float32Array): Float32Array;
+  flush(): Float32Array;
+}
 
 // Lifetimes, the same for AsrModel, Translator and Tts:
 //  - unload() resolves once the model is freed, on the handle's own thread. Calls still queued
@@ -63,4 +72,5 @@ export interface Tts {
         opts: RunOptions & { onAudio: (pcm: Float32Array, sampleRate: number, channels: number) => void }): Promise<void>;
   unload(): Promise<void>;
 }
-export function ttsLoad(path: string, deviceIndex: number | null, opts: { family: string; language?: string | null }): Promise<Tts>;
+/** opts.mode (ABI 3): 0 the family's default, 1 offline, 2 streaming (a family without streaming rejects 2). */
+export function ttsLoad(path: string, deviceIndex: number | null, opts: { family: string; language?: string | null; mode?: 0 | 1 | 2 }): Promise<Tts>;

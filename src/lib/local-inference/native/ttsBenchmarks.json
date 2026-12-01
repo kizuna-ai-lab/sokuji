@@ -250,6 +250,31 @@
    "files": {}
   },
   {
+   "id": "chatterbox-turbo@q8_0",
+   "name": "chatterbox-turbo",
+   "description": "chatterbox-turbo (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
    "id": "chatterbox@q8_0",
    "name": "chatterbox",
    "description": "chatterbox (q8_0)",
@@ -545,6 +570,31 @@
    "files": {}
   },
   {
+   "id": "gradium-phonon-31m@q8_0",
+   "name": "gradium-phonon-31m",
+   "description": "gradium-phonon-31m (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
    "id": "index-tts2.5@q8_0",
    "name": "index-tts2.5",
    "description": "index-tts2.5 (q8_0)",
@@ -568,6 +618,31 @@
     "timestamps": false
    },
    "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "inflect-micro-v2@orig",
+   "name": "inflect-micro-v2",
+   "description": "inflect-micro-v2 (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
    "role": "asr",
    "curated": true,
    "minEngine": "0.0.0",
@@ -633,6 +708,31 @@
     "timestamps": false
    },
    "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "kitten-tts-mini-0.8@orig",
+   "name": "kitten-tts-mini-0.8",
+   "description": "kitten-tts-mini-0.8 (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
    "role": "asr",
    "curated": true,
    "minEngine": "0.0.0",
@@ -1015,6 +1115,31 @@
    "files": {}
   },
   {
+   "id": "piper-lessac-medium@orig",
+   "name": "piper-lessac-medium",
+   "description": "piper-lessac-medium (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
    "id": "plapre-3@bf16",
    "name": "plapre-3",
    "description": "plapre-3 (bf16)",
@@ -1165,6 +1290,31 @@
    "files": {}
   },
   {
+   "id": "pocket-tts-small-18m@f32",
+   "name": "pocket-tts-small-18m",
+   "description": "pocket-tts-small-18m (f32)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "F32",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
    "id": "qwen3-tts-0.6b@q8_0",
    "name": "qwen3-tts-0.6b",
    "description": "qwen3-tts-0.6b (q8_0)",
@@ -1233,6 +1383,509 @@
    "files": {}
   },
   {
+   "id": "sanotts-amy@orig",
+   "name": "sanotts-amy",
+   "description": "sanotts-amy (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-cs@orig",
+   "name": "sanotts-cs",
+   "description": "sanotts-cs (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "cs"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-de@orig",
+   "name": "sanotts-de",
+   "description": "sanotts-de (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "de"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-es@orig",
+   "name": "sanotts-es",
+   "description": "sanotts-es (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "es"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-fr@orig",
+   "name": "sanotts-fr",
+   "description": "sanotts-fr (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "fr"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-heart-nano@orig",
+   "name": "sanotts-heart-nano",
+   "description": "sanotts-heart-nano (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-heart@orig",
+   "name": "sanotts-heart",
+   "description": "sanotts-heart (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-hfc@orig",
+   "name": "sanotts-hfc",
+   "description": "sanotts-hfc (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-hi@orig",
+   "name": "sanotts-hi",
+   "description": "sanotts-hi (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "hi"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-id@orig",
+   "name": "sanotts-id",
+   "description": "sanotts-id (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "id"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-it@orig",
+   "name": "sanotts-it",
+   "description": "sanotts-it (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "it"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-kristin@orig",
+   "name": "sanotts-kristin",
+   "description": "sanotts-kristin (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-ne@orig",
+   "name": "sanotts-ne",
+   "description": "sanotts-ne (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "ne"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-pt@orig",
+   "name": "sanotts-pt",
+   "description": "sanotts-pt (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "pt"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-ro@orig",
+   "name": "sanotts-ro",
+   "description": "sanotts-ro (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "ro"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-ru@orig",
+   "name": "sanotts-ru",
+   "description": "sanotts-ru (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "ru"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-tr@orig",
+   "name": "sanotts-tr",
+   "description": "sanotts-tr (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "tr"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sanotts-vi@orig",
+   "name": "sanotts-vi",
+   "description": "sanotts-vi (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "vi"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "soprano-1.1-80m@q8_0",
+   "name": "soprano-1.1-80m",
+   "description": "soprano-1.1-80m (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "sopro-v2-turbo@f16",
+   "name": "sopro-v2-turbo",
+   "description": "sopro-v2-turbo (f16)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en",
+    "pt",
+    "fr",
+    "de"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "F16",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
    "id": "supertonic-3@f16",
    "name": "supertonic-3",
    "description": "supertonic-3 (f16)",
@@ -1282,6 +1935,31 @@
     "timestamps": false
    },
    "quant": "F16",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "tiny-voca-4.5m@orig",
+   "name": "tiny-voca-4.5m",
+   "description": "tiny-voca-4.5m (orig)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "ORIG",
    "role": "asr",
    "curated": true,
    "minEngine": "0.0.0",
@@ -1576,6 +2254,18 @@
    "performance": {
     "accelerated": 5.236,
     "cpu": 0.633
+   }
+  },
+  "chatterbox-turbo@q8_0": {
+   "accuracy": {
+    "en": {
+     "error": 1.98,
+     "ciLower": 0.26
+    }
+   },
+   "performance": {
+    "accelerated": 7.163,
+    "cpu": 0.983
    }
   },
   "chatterbox@q8_0": {
@@ -2122,6 +2812,18 @@
     "cpu": 0.339
    }
   },
+  "gradium-phonon-31m@q8_0": {
+   "accuracy": {
+    "en": {
+     "error": 2.23,
+     "ciLower": 0.1
+    }
+   },
+   "performance": {
+    "accelerated": 53.988,
+    "cpu": 7.767
+   }
+  },
   "index-tts2.5@q8_0": {
    "accuracy": {
     "ar": {
@@ -2148,6 +2850,17 @@
    "performance": {
     "accelerated": 3.373,
     "cpu": 0.141
+   }
+  },
+  "inflect-micro-v2@orig": {
+   "accuracy": {
+    "en": {
+     "error": 2.48,
+     "ciLower": 0.48
+    }
+   },
+   "performance": {
+    "cpu": 7.326
    }
   },
   "irodori-tts-v4-small@q8_0": {
@@ -2232,6 +2945,18 @@
    "performance": {
     "accelerated": 4.664,
     "cpu": 0.673
+   }
+  },
+  "kitten-tts-mini-0.8@orig": {
+   "accuracy": {
+    "en": {
+     "error": 1.98,
+     "ciLower": 0.24
+    }
+   },
+   "performance": {
+    "accelerated": 42.528,
+    "cpu": 4.988
    }
   },
   "kokoro-82m@q8_0": {
@@ -2673,6 +3398,18 @@
     "cpu": 0.123
    }
   },
+  "piper-lessac-medium@orig": {
+   "accuracy": {
+    "en": {
+     "error": 3.47,
+     "ciLower": 0.96
+    }
+   },
+   "performance": {
+    "accelerated": 120.385,
+    "cpu": 13.794
+   }
+  },
   "plapre-3@bf16": {
    "accuracy": {
     "da": {
@@ -2743,6 +3480,18 @@
    "performance": {
     "accelerated": 39.225,
     "cpu": 5.279
+   }
+  },
+  "pocket-tts-small-18m@f32": {
+   "accuracy": {
+    "en": {
+     "error": 1.98,
+     "ciLower": 0.1
+    }
+   },
+   "performance": {
+    "accelerated": 66.707,
+    "cpu": 18.485
    }
   },
   "qwen3-tts-0.6b@q8_0": {
@@ -2839,6 +3588,253 @@
    "performance": {
     "accelerated": 5.066,
     "cpu": 0.774
+   }
+  },
+  "sanotts-amy@orig": {
+   "accuracy": {
+    "en": {
+     "error": 1.98,
+     "ciLower": 0.51
+    }
+   },
+   "performance": {
+    "accelerated": 470.581,
+    "cpu": 36.419
+   }
+  },
+  "sanotts-cs@orig": {
+   "accuracy": {
+    "cs": {
+     "error": 6.04,
+     "ciLower": 1.81
+    }
+   },
+   "performance": {
+    "accelerated": 555.236,
+    "cpu": 43.042
+   }
+  },
+  "sanotts-de@orig": {
+   "accuracy": {
+    "de": {
+     "error": 4.18,
+     "ciLower": 1.94
+    }
+   },
+   "performance": {
+    "accelerated": 529.147,
+    "cpu": 43.778
+   }
+  },
+  "sanotts-es@orig": {
+   "accuracy": {
+    "es": {
+     "error": 2.22,
+     "ciLower": 0.66
+    }
+   },
+   "performance": {
+    "accelerated": 560.273,
+    "cpu": 42.671
+   }
+  },
+  "sanotts-fr@orig": {
+   "accuracy": {
+    "fr": {
+     "error": 5.85,
+     "ciLower": 1.71
+    }
+   },
+   "performance": {
+    "accelerated": 530.663,
+    "cpu": 42.799
+   }
+  },
+  "sanotts-heart-nano@orig": {
+   "accuracy": {
+    "en": {
+     "error": 1.49,
+     "ciLower": 0.49
+    }
+   },
+   "performance": {
+    "accelerated": 811.037,
+    "cpu": 526.703
+   }
+  },
+  "sanotts-heart@orig": {
+   "accuracy": {
+    "en": {
+     "error": 1.49,
+     "ciLower": 0.1
+    }
+   },
+   "performance": {
+    "accelerated": 680.789,
+    "cpu": 287.034
+   }
+  },
+  "sanotts-hfc@orig": {
+   "accuracy": {
+    "en": {
+     "error": 2.48,
+     "ciLower": 0.26
+    }
+   },
+   "performance": {
+    "accelerated": 443.426,
+    "cpu": 34.359
+   }
+  },
+  "sanotts-hi@orig": {
+   "accuracy": {
+    "hi": {
+     "error": 9.99,
+     "ciLower": 6.64
+    }
+   },
+   "performance": {
+    "accelerated": 532.366,
+    "cpu": 46.167
+   }
+  },
+  "sanotts-id@orig": {
+   "accuracy": {
+    "id": {
+     "error": 7.0,
+     "ciLower": 2.34
+    }
+   },
+   "performance": {
+    "accelerated": 535.774,
+    "cpu": 43.13
+   }
+  },
+  "sanotts-it@orig": {
+   "accuracy": {
+    "it": {
+     "error": 2.72,
+     "ciLower": 0.61
+    }
+   },
+   "performance": {
+    "accelerated": 528.992,
+    "cpu": 42.669
+   }
+  },
+  "sanotts-kristin@orig": {
+   "accuracy": {
+    "en": {
+     "error": 13.12,
+     "ciLower": 7.69
+    }
+   },
+   "performance": {
+    "accelerated": 447.072,
+    "cpu": 33.758
+   }
+  },
+  "sanotts-ne@orig": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 539.155,
+    "cpu": 44.059
+   }
+  },
+  "sanotts-pt@orig": {
+   "accuracy": {
+    "pt": {
+     "error": 4.29,
+     "ciLower": 1.27
+    }
+   },
+   "performance": {
+    "accelerated": 565.446,
+    "cpu": 42.451
+   }
+  },
+  "sanotts-ro@orig": {
+   "accuracy": {
+    "ro": {
+     "error": 8.6,
+     "ciLower": 3.22
+    }
+   },
+   "performance": {
+    "accelerated": 502.117,
+    "cpu": 42.729
+   }
+  },
+  "sanotts-ru@orig": {
+   "accuracy": {
+    "ru": {
+     "error": 5.19,
+     "ciLower": 1.34
+    }
+   },
+   "performance": {
+    "accelerated": 398.375,
+    "cpu": 40.444
+   }
+  },
+  "sanotts-tr@orig": {
+   "accuracy": {
+    "tr": {
+     "error": 7.69,
+     "ciLower": 3.17
+    }
+   },
+   "performance": {
+    "accelerated": 521.121,
+    "cpu": 42.369
+   }
+  },
+  "sanotts-vi@orig": {
+   "accuracy": {
+    "vi": {
+     "error": 20.14,
+     "ciLower": 13.1
+    }
+   },
+   "performance": {
+    "accelerated": 504.07,
+    "cpu": 43.044
+   }
+  },
+  "soprano-1.1-80m@q8_0": {
+   "accuracy": {
+    "en": {
+     "error": 2.72,
+     "ciLower": 0.51
+    }
+   },
+   "performance": {
+    "accelerated": 31.347,
+    "cpu": 8.62
+   }
+  },
+  "sopro-v2-turbo@f16": {
+   "accuracy": {
+    "de": {
+     "error": 3.13,
+     "ciLower": 0.82
+    },
+    "en": {
+     "error": 2.97,
+     "ciLower": 0.76
+    },
+    "fr": {
+     "error": 7.1,
+     "ciLower": 3.27
+    },
+    "pt": {
+     "error": 9.29,
+     "ciLower": 5.94
+    }
+   },
+   "performance": {
+    "accelerated": 31.87,
+    "cpu": 4.912
    }
   },
   "supertonic-3@f16": {
@@ -2971,6 +3967,18 @@
    "performance": {
     "accelerated": 178.365,
     "cpu": 6.179
+   }
+  },
+  "tiny-voca-4.5m@orig": {
+   "accuracy": {
+    "en": {
+     "error": 1.73,
+     "ciLower": 0.1
+    }
+   },
+   "performance": {
+    "accelerated": 114.817,
+    "cpu": 75.892
    }
   },
   "vibevoice-1.5b@q8_0": {

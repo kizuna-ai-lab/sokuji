@@ -1,6 +1,7 @@
 libsokuji_native statically links eSpeak-ng 1.52.0 (GPL-3.0-or-later), built by audio.cpp's
 tools/cmake/espeak_static.cmake with the small build patch in its tools/cmake/espeak_patch.cmake,
-and ships its compiled data in espeak-ng-data/ beside the library.
+both as this repository patches them (native/patches/audio.cpp.json: the data-path buffer
+N_PATH_HOME is 1024 bytes), and ships its compiled data in espeak-ng-data/ beside the library.
 
 The corresponding source is published with every native release, on the release page of
 https://github.com/kizuna-ai-lab/sokuji/releases (tag native-v<version>):
@@ -8,6 +9,7 @@ https://github.com/kizuna-ai-lab/sokuji/releases (tag native-v<version>):
   espeak-ng-1.52.0.tar.gz   the upstream source, as fetched from
                             https://codeload.github.com/espeak-ng/espeak-ng/tar.gz/refs/tags/1.52.0
                             (SHA-256 bb4338102ff3b49a81423da8a1a158b420124b055b60fa76cfb4b18677130a23)
+  espeak_static.cmake       how it is configured and built (passes the data-path size on)
   espeak_patch.cmake        the patch applied to it before building
 
 The rest of libsokuji_native's source is this repository at that tag.

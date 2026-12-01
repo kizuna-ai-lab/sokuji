@@ -85,8 +85,12 @@ The `--component sokuji` flag is mandatory: without it the upstreams' own instal
     filter: that needs a ggml patch transcribe.cpp carries on its own copy
     (`patches/ggml/0002-backend-reg-filter.patch`), serves only its allowed-backend mask, which we never
     set, and in our shared registry it would filter llama.cpp's and audio.cpp's backends too
-  - `audio.cpp.json` — makes audio.cpp reuse our ggml target instead of building its own copy, and
-    keeps its trace-log formatter off `std::to_chars(double)` (macOS 13.3+; the libraries target 11.0)
+  - `audio.cpp.json` — makes audio.cpp reuse our ggml target instead of building its own copy,
+    keeps its trace-log formatter off `std::to_chars(double)` (macOS 13.3+; the libraries target 11.0),
+    and builds its static eSpeak-ng with a `SOKUJI_ESPEAK_PATH_HOME`-byte (1024) data path buffer instead of
+    eSpeak-ng's 160 (POSIX) or 230 (Windows): a longer library folder made eSpeak-ng cut the path short and
+    look for its data elsewhere. `sk_tts_request.cpp` gets the same number and refuses, or on Windows works
+    around, a folder that still would not fit (`espeak_path_fits`)
 - `src/audiocpp_compat.h` — the bridge between audio.cpp's forked ggml (base 0.12.0) and the
   pristine upstream ggml we build on (1.1.1 as of native-v1.4.0; 0.25.3 for native-v1.2.0/1.3.0).
   Two kinds of difference, and the second is the dangerous one; read the header comment before
@@ -215,9 +219,12 @@ families (`moss_tts_nano`, `qwen3_tts`, `omnivoice`, `pocket_tts`, `supertonic`,
 2026-09-03 `voxcpm1`, `voxcpm2`, `irodori_tts`, `index_tts2`):
 `sk_tts_load` opens a model with a REQUIRED `family` (audio.cpp's `family_hint` — always
 pass it explicitly, family auto-detection is fragile and order-dependent) and creates one
-long-lived session at load time, offline or streaming depending on the family
-(`sk_tts_capabilities().streaming`: `omnivoice`, `supertonic`, `voxcpm1` and `voxcpm2`
-stream, the other five are offline-only); `sk_tts_capabilities` reports
+long-lived session at load time, offline or streaming: `sk_tts_options.mode` (ABI 3) picks
+offline (1) or streaming (2), and 0 takes the family's default, which is streaming for every
+family whose audio.cpp `model_specs/<family>.json` lists the streaming mode except `omnivoice`
+(its streaming path skips its own trim, loudness scaling and fade) — `sk_tts_request.cpp`'s
+`kFamilies` is the list, `sk_tts_capabilities().streaming` reports the handle's mode;
+`sk_tts_capabilities` reports
 streaming/clones/transcript_required
 and the family's default sample rate (48000 moss+voxcpm2+irodori / 24000
 qwen3+omnivoice+pocket / 44100 supertonic / 22050 index_tts2 / 16000 voxcpm1 — always read
@@ -228,22 +235,33 @@ seven families have no enumerable presets and return zero names); `sk_tts_set_vo
 a reference clip (+ optional transcript, mandatory for `omnivoice` and `qwen3_tts` — ruling
 R15(s4): qwen3_tts's ICL clone mode requires it too) and `sk_tts_set_preset`
 stores a preset id — both apply to every subsequent `sk_tts_synth` call on the handle until
-the other is set (each clears the other); `sk_tts_synth` runs greedy/deterministic synthesis
-(`seed=0`, `do_sample=false`) for every family EXCEPT `irodori_tts` (which validates every
-request option against its own model spec and does not declare `do_sample`, so only `seed=0`
-is sent — see `sk_tts.cpp`'s `build_request`) and `moss_tts_nano`, which runs sampled
-decoding (`seed=0`, `do_sample=true` — Ruling R23, `.superpowers/moss-eoc-verdict.md`: greedy
-argmax decode never reaches this checkpoint's own end-of-content token for ordinary input,
-running to the 300-frame/24.000s `max_new_frames` cap instead; sampling reaches real EOC in
-2.6-3.7s). The fixed seed keeps output deterministic per build either way — sampling only
-changes argmax-vs-sample for the stop decision, not run-to-run reproducibility. Either way,
+the other is set (each clears the other); `sk_tts_synth` decodes as each family does by
+default (no family is forced to greedy; `moss_tts_nano` is asked for sampled decoding,
+`do_sample=true` — Ruling R23, `.superpowers/moss-eoc-verdict.md`: greedy argmax decode never
+reaches this checkpoint's own end-of-content token for ordinary input). **Every synthesis
+draws a random seed**: a family whose audio.cpp session picks its own when the request names
+none gets no `seed` option, and every other family (whose own default is a fixed number) gets
+one the library draws per request, 1 to 2^31-1 (`sk_tts_request.cpp`'s `draws_own_seed` lists
+which is which). **`SOKUJI_TTS_SEED`** fixes it instead, for measurements and tests only: set
+to a whole number from 0 to 4294967295, every family gets exactly that seed (0 included; the
+S3Gen families `chatterbox`, `kitten_tts2` and `chatterbox_turbo` read 0 as "pick a random
+one", so the bench gives them 1); any other value fails the synth with
+`SK_ERR_INVALID_ARGUMENT`. The library reads it on every `sk_tts_synth`, so set it before
+synthesizing; on Windows set it before the process starts unless the CRT's own `_putenv` sets
+it (Node's `process.env` does not reach the library there). The bench harness and the test
+fixtures that compare two syntheses set it. Either way,
 `sk_tts_synth` delivers f32 interleaved PCM through `sk_audio_cb`:
-offline families call it exactly once with the whole buffer, streaming families call it once
-per pulled chunk (audio.cpp's streaming is "pull text-chunks, not push audio-frames" — one
-event per ~300-codepoint text chunk, not low-latency frame streaming); the callback
-returning `false` cancels between chunks for streaming families (`SK_ERR_CANCELLED`, the
-session resets and is ready for the next request) or discards an already-complete result for
-offline families, which cannot be interrupted mid-run. `speed` only affects `supertonic`
+offline handles call it exactly once with the whole buffer, streaming handles once per chunk
+the family produces — one codec frame or a few (80 ms for qwen3_tts, moss_tts_nano, the lfm
+families, gradium_phonon, pocket_tts_small), a fixed window (neutts 500 ms, sopro_tts about
+0.68 s), or one text chunk (supertonic's ~300 codepoints, soprano_tts's 200, kokoro_tts,
+index_tts2, plapre, audio8_tts: a sentence comes in one piece). Push sessions
+(audio.cpp `StreamingOutputKind::FinalResult`) deliver through a sink installed before
+`start_stream`; pull sessions (`PullEvents`) through `next_stream_event`. The callback
+returning `false` cancels at the next chunk for a streaming handle (`SK_ERR_CANCELLED`, the
+session resets and is ready for the next request; a push session is stopped by an exception
+thrown from the sink) or discards an already-complete result for an offline one, which
+cannot be interrupted mid-run. `speed` only affects `supertonic`
 (mapped to its `speaking_rate` request option when != 1.0); every other family ignores it.
 `sk_tts_unload` frees the session and model. Python: `sokuji_native.tts_load()` returns a
 `TtsModel` (`.capabilities`, `.presets()`, `.set_voice()`, `.set_preset()`, `.synth()`,
@@ -441,7 +459,14 @@ non-emptiness, never a transcript.
    `build/record-vk` with `-DSOKUJI_GPU=vulkan -DSOKUJI_RECORD_OPS=ON` (or `metal` on macOS)
    and run the gate there; a CPU-only runner prints `SKIPPED (no device)` for every tts family
    and gates **asr/translate drift only**, which is what CI's CPU lanes do. A tts .ops file
-   whose `# recorded-on:` says `cpu` is rejected by the gate. The `# engine:` header line is
+   whose `# recorded-on:` says `cpu` is rejected by the gate. A speech family records the graph of
+   its default mode (`tts-<family>.ops`); a streaming family that some app card loads offline (the
+   catalog's per-card `streaming: false`) also ships its offline graph as `tts-<family>.offline.ops`
+   (`record_ops … <family> <model> <out> <supertonic-dir> 0 1`; `tests/record_common.h`,
+   `recording_key`), which the app reads for exactly those cards — never the union of both modes. The
+   gate's offline CASES and `tests/CMakeLists.txt`'s `SK_TEST_OFFLINE_RECORDED_TTS` list them. The
+   recorder fixes the seed the recordings were taken with (`SOKUJI_TTS_SEED`: 0, 1 for the S3Gen
+   families). The `# engine:` header line is
    provenance only — the gate never compares it — so a recording that did not drift keeps its
    original `# engine:` line across a pin bump; the asr/translate recordings in this tree still
    name the 0.22.0-era engines for exactly that reason.
@@ -503,4 +528,8 @@ ggml 1.1.1's CPU backend multiplies F16 weights by F32 activations without first
 F16 (the fork and 0.25.3 did, and accumulated in FP16 on aarch64): about 10^4 times closer to
 exact per op, which the TTS parity gate's reference build gets as a backport (tests/parity/README.md).
 `native-v1.4.1`: Kokoro reaches its eSpeak data from a non-ASCII folder on Windows.
-Current native version is 1.4.1 (ABI unchanged at 2).
+`native-v1.5.0`: speech streams — a TTS session opens offline or streaming (`sk_tts_options.mode`, ABI 3) and a
+streaming one hands each chunk to the caller as audio.cpp produces it; batch 3's ten speech families; Qwen3-TTS
+stops at a length its text allows; a synthesis draws a random seed unless `SOKUJI_TTS_SEED` fixes one; a streaming
+family the app loads offline ships its offline graph's op recording beside the streaming one (`.offline.ops`).
+Current native version is 1.5.0 (ABI 3).

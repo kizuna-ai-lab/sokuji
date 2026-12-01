@@ -130,6 +130,29 @@ const mockCatalog: Record<string, NativeModelInfo> = {
       attribution: 'Speech Vendor',
     },
   },
+  // Pocket TTS's shape: CC-BY-4.0, commercial use allowed, plus the author's prohibited-use notice the dialog must show.
+  'pocket-tts-en': {
+    id: 'pocket-tts-en',
+    name: 'Pocket TTS (English) · Kyutai',
+    languages: ['en'],
+    recommended: false,
+    tiers: [],
+    order: 5,
+    repo: 'audio-cpp/audio.cpp-gguf/PocketTTS-GGUF/english/pocket-tts-english-q8_0.gguf',
+    kind: 'tts',
+    sizeBytes: 127856704,
+    clones: true,
+    license: {
+      spdx: 'CC-BY-4.0',
+      name: 'CC BY 4.0 with Kyutai use restrictions',
+      url: 'https://huggingface.co/kyutai/pocket-tts',
+      nonCommercial: false,
+      requiresConsent: true,
+      sourceRepo: 'kyutai/pocket-tts',
+      attribution: 'Kyutai',
+      notice: 'Prohibited uses include, without limitation, voice impersonation or cloning without explicit and lawful consent. We disclaim all liability for any non-compliant use.',
+    },
+  },
 };
 
 const mockStatuses: Record<string, string> = {};
@@ -330,5 +353,24 @@ describe('NativeModelManagementSection — non-commercial license consent gate',
     expect(mockDownload).toHaveBeenCalledTimes(1);
     expect(mockDownload).toHaveBeenCalledWith('plain-asr', undefined);
     expect(acceptButtonQuery()).not.toBeInTheDocument();
+  });
+
+  it('a Pocket card shows the author\'s prohibited-use notice in the dialog before any download', () => {
+    render(<NativeModelManagementSection settings={mockSettings} update={mockUpdate} pair={{ source: mockSettings.sourceLanguage, target: mockSettings.targetLanguage }} />);
+    const card = screen.getByTestId('model-card-pocket-tts-en');
+
+    fireEvent.click(within(card).getByRole('button', { name: /download/i }));
+
+    expect(mockDownload).not.toHaveBeenCalled();
+    expect(screen.getByText(/voice impersonation or cloning without explicit and lawful consent/)).toBeInTheDocument();
+    expect(screen.getByText(/We disclaim all liability/).closest('blockquote')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /accept the license/i }));
+    expect(mockDownload).toHaveBeenCalledWith('pocket-tts-en', undefined);
+  });
+
+  it('a licence with no notice renders no quoted block', () => {
+    render(<NativeModelManagementSection settings={mockSettings} update={mockUpdate} pair={{ source: mockSettings.sourceLanguage, target: mockSettings.targetLanguage }} />);
+    fireEvent.click(within(screen.getByTestId('model-card-lic-tts')).getByRole('button', { name: /download/i }));
+    expect(document.querySelector('blockquote')).toBeNull();
   });
 });

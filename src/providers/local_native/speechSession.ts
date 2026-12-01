@@ -107,7 +107,7 @@ export function startNativeSpeech(
       tts,
       text,
       language,
-      { modelId: config.modelId, voice: voiceLabel, speed: config.speed, streaming: ready?.streaming ?? false },
+      { modelId: config.modelId, voice: voiceLabel, speed: config.speed, streaming: ready?.streaming ?? false, rtf: ready?.rtf ?? 0, family: ready?.family },
       {
         audio: (pcm, range) => {
           // The entry is counted before it is said: its place among the row's audio is the count before it.

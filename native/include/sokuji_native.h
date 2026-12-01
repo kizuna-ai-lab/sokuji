@@ -39,7 +39,7 @@
 extern "C" {
 #endif
 
-#define SK_ABI_VERSION 2
+#define SK_ABI_VERSION 3
 
 typedef int32_t sk_status;
 enum {
@@ -185,7 +185,7 @@ SK_API int32_t     sk_threads(void);   /* resolved n_threads after sk_init (see 
 SK_API int32_t     sk_devices(sk_device *out, int32_t capacity);        /* returns count written; 0 before sk_init */
 SK_API sk_status   sk_device_free_mem(int32_t index, uint64_t *bytes);  /* SK_ERR_NOT_INITIALISED before sk_init */
 SK_API int32_t     sk_abi_version(void);
-SK_API const char *sk_version(void);                                    /* "1.4.1" */
+SK_API const char *sk_version(void);                                    /* "1.5.0" */
 SK_API const char *sk_engine_versions(void);                            /* "ggml=0.25.3;transcribe=0.2.4;llama=0.5.0;audiocpp=0.8.2;lane=..." */
 SK_API const char *sk_last_error(void);                                 /* thread-local, "" when none */
 SK_API void        sk_free(void *p);
@@ -272,7 +272,7 @@ SK_API void      sk_translate_unload(sk_translate *);
 
 /* ---- TTS (audio.cpp) ----
  * One loaded model per handle; family is REQUIRED and passed as audio.cpp's family_hint
- * string. One long-lived session per handle (offline or streaming per the family);
+ * string. One long-lived session per handle (offline or streaming per the family or opts.mode);
  * all access is serialised per handle (audio.cpp sessions are not thread-safe).
  * Voice state (clone clip + reference text, or a preset id) is stored on the handle and
  * applied to every subsequent synth. sk_tts_synth delivers f32 PCM through sk_audio_cb:
@@ -288,12 +288,22 @@ SK_API void      sk_translate_unload(sk_translate *);
 typedef struct sk_tts sk_tts;
 typedef struct sk_tts_options {
     const char *family;    /* required: an audio.cpp speech family, or one checkpoint of it where they behave
-                            * differently (m5_tts_voiceclone, dots_tts_mf, lfm2_audio_ja, ...); the full list
-                            * is sk_tts_request.cpp's kFamilies, and an unknown name's error lists it */
-    const char *language;  /* pocket_tts load-time language package ("english", ...); ignored elsewhere; NULL ok */
+                            * differently (m5_tts_voiceclone, dots_tts_mf, lfm2_audio_ja, ...), or one graph of
+                            * it (sanotts_nano, sanotts_piperlite); batch 3 adds kitten_tts, inflect_v2, piper_tts,
+                            * sanotts_nano, sanotts_piperlite, soprano_tts, sopro_tts, tiny_voca, gradium_phonon,
+                            * pocket_tts_small and chatterbox_turbo. The full list is sk_tts_request.cpp's
+                            * kFamilies, and an unknown name's error lists it */
+    const char *language;  /* pocket_tts load-time language package ("english", ...; NULL or "" = english);
+                            * sanotts_* the voice's language, required: en vi id cs de es fr it pt ro ru tr ne hi, any
+                            * case (sk_tts_load refuses anything else, and sk_tts_synth speaks only that language);
+                            * ignored elsewhere; NULL ok there */
+    int32_t mode;          /* SK_TTS_MODE_*: 0 the family's default, 1 offline, 2 streaming (a family without
+                            * streaming refuses 2); any other value is SK_ERR_INVALID_ARGUMENT. ABI 3. */
 } sk_tts_options;
+enum { SK_TTS_MODE_DEFAULT = 0, SK_TTS_MODE_OFFLINE = 1, SK_TTS_MODE_STREAMING = 2 };
 typedef struct sk_tts_caps {
-    bool streaming;            /* omnivoice, supertonic, voxcpm1, voxcpm2 */
+    bool streaming;            /* the handle's mode: opts.mode, or the family's default when it is 0 (every family whose
+                                * audio.cpp spec lists streaming, except omnivoice) */
     bool clones;               /* everything except supertonic */
     bool transcript_required;  /* omnivoice, qwen3_tts: reference_text is mandatory with a ref clip */
     int32_t sample_rate;       /* family default: 48000 moss+voxcpm2+irodori / 24000 qwen3+omnivoice+pocket /

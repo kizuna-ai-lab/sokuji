@@ -43,7 +43,7 @@ struct ScratchFiles {
     ~ScratchFiles() { for (const auto &p : paths) { std::error_code ec; std::filesystem::remove(p, ec); } }
 };
 
-struct Case { const char *stage, *family, *env; };
+struct Case { const char *stage, *family, *env; int32_t mode = SK_TTS_MODE_DEFAULT; };   // mode: record_family's tts_mode
 static const Case CASES[] = {
     {"tts", "moss_tts_nano", "SK_TEST_TTS_MOSS_DIR"},     {"tts", "supertonic", "SK_TEST_TTS_SUPERTONIC_DIR"},
     {"tts", "qwen3_tts", "SK_TEST_TTS_QWEN3_DIR"},        {"tts", "omnivoice", "SK_TEST_TTS_OMNIVOICE_DIR"},
@@ -65,6 +65,26 @@ static const Case CASES[] = {
     {"tts", "lfm2_audio_en", "SK_TEST_TTS_LFM2_GGUF"},    {"tts", "lfm2_audio_ja", "SK_TEST_TTS_LFM2_JP_GGUF"},
     {"tts", "glm_tts", "SK_TEST_TTS_GLM_DIR"},            {"tts", "kitten_tts2", "SK_TEST_TTS_KITTEN_DIR"},
     {"tts", "neutts", "SK_TEST_TTS_NEUTTS_DIR"},
+    // batch 3: sanoTTS's two graphs ship as one tts-sanotts.ops (heart-nano and the German piperlite voice).
+    {"tts", "kitten_tts", "SK_TEST_TTS_KITTEN08_DIR"},    {"tts", "inflect_v2", "SK_TEST_TTS_INFLECT_DIR"},
+    {"tts", "piper_tts", "SK_TEST_TTS_PIPER_DIR"},        {"tts", "sanotts_nano", "SK_TEST_TTS_SANOTTS_NANO_DIR"},
+    {"tts", "sanotts_piperlite", "SK_TEST_TTS_SANOTTS_DE_DIR"}, {"tts", "soprano_tts", "SK_TEST_TTS_SOPRANO_DIR"},
+    {"tts", "sopro_tts", "SK_TEST_TTS_SOPRO_DIR"},        {"tts", "tiny_voca", "SK_TEST_TTS_TINYVOCA_DIR"},
+    {"tts", "gradium_phonon", "SK_TEST_TTS_GRADIUM_DIR"}, {"tts", "pocket_tts_small", "SK_TEST_TTS_POCKET_SMALL_DIR"},
+    {"tts", "chatterbox_turbo", "SK_TEST_TTS_CHATTERBOX_TURBO_DIR"},
+    // The offline graph of each streaming family some card loads offline (the app catalog's per-card `streaming: false`,
+    // owner card 7e164bd7): tts-<family>.offline.ops, read by exactly those cards (recordingFamily in the app). Only the
+    // checkpoints whose cards are offline: m5_tts's VoiceClone (CustomVoice streams) and VibeVoice 7B (1.5B streams).
+    {"tts", "supertonic", "SK_TEST_TTS_SUPERTONIC_DIR", SK_TTS_MODE_OFFLINE},
+    {"tts", "index_tts2", "SK_TEST_TTS_INDEX_DIR", SK_TTS_MODE_OFFLINE},
+    {"tts", "audio8_tts", "SK_TEST_TTS_AUDIO8_REALISTIC_DIR", SK_TTS_MODE_OFFLINE},
+    {"tts", "audio8_tts", "SK_TEST_TTS_AUDIO8_PREVIEW_DIR", SK_TTS_MODE_OFFLINE},
+    {"tts", "kokoro_tts", "SK_TEST_TTS_KOKORO_DIR", SK_TTS_MODE_OFFLINE},
+    {"tts", "plapre", "SK_TEST_TTS_PLAPRE_DIR", SK_TTS_MODE_OFFLINE},
+    {"tts", "m5_tts_voiceclone", "SK_TEST_TTS_M5_CLONE_DIR", SK_TTS_MODE_OFFLINE},
+    {"tts", "vibevoice_7b", "SK_TEST_TTS_VIBEVOICE7B_DIR", SK_TTS_MODE_OFFLINE},
+    // Soprano too: one chunk per sentence anyway (streaming ledger, Task 19).
+    {"tts", "soprano_tts", "SK_TEST_TTS_SOPRANO_DIR", SK_TTS_MODE_OFFLINE},
     {"asr", "whisper", "SK_TEST_ASR_GGUF"},               {"asr", "moonshine_streaming", "SK_TEST_ASR_STREAM_GGUF"},
     {"translate", "qwen3", "SK_TEST_TRANSLATE_GGUF"},
 };
@@ -111,14 +131,29 @@ int main(int argc, char **argv) {
      * key are compared as one: every present checkpoint is re-recorded and merged. With only some
      * of them present, a shipped node may belong to an absent one, so only the engine-now-uses
      * direction is asserted. */
-    auto key_of = [](const Case &c) {
-        const sk::tts::FamilyInfo *fi = std::string(c.stage) == "tts" ? sk::tts::find_family(c.family) : nullptr;
-        return fi ? fi->engine_family : std::string(c.family);
-    };
+    auto key_of = [](const Case &c) { return recording_key(c.stage, c.family, c.mode); };
+    /* An offline recording no case re-records would never be checked against the engine: every shipped one is a key. */
+    for (int b = 0; b < sk_ops_blob_count(); ++b) {
+        const char *stage = nullptr, *family = nullptr, *text = nullptr;
+        sk_ops_blob_at(b, &stage, &family, &text);
+        const std::string fam(family);
+        if (fam.size() <= std::strlen(OFFLINE_RECORDING) || fam.compare(fam.size() - std::strlen(OFFLINE_RECORDING), std::string::npos, OFFLINE_RECORDING) != 0) continue;
+        bool covered = false;
+        for (const Case &c : CASES) covered = covered || (std::string(c.stage) == stage && key_of(c) == fam);
+        if (!covered) { std::printf("FAIL: %s/%s ships but no case records it\n", stage, family); ++failures; }
+    }
+    /* A speech family that aborts on the recording device has no device graph to record and ships none; re-recording it
+     * would abort this whole test (tests/CMakeLists.txt lists them, with why). */
+    std::set<std::string> unrecorded;
+    { std::istringstream ms(SK_TEST_UNRECORDED_TTS); for (std::string f; std::getline(ms, f, ',');) if (!f.empty()) unrecorded.insert(f); }
     std::set<std::string> done;
     for (const Case &first : CASES) {
         const std::string key = key_of(first);
         if (!done.insert(std::string(first.stage) + "/" + key).second) continue;
+        if (std::string(first.stage) == "tts" && unrecorded.count(key)) {
+            std::printf("SKIPPED: tts/%s aborts on the recording device and ships no recording (tests/CMakeLists.txt)\n", key.c_str());
+            continue;
+        }
         std::vector<const Case *> members, present_members;
         for (const Case &c : CASES) if (std::string(c.stage) == first.stage && key_of(c) == key) members.push_back(&c);
         for (const Case *c : members) {
@@ -157,7 +192,7 @@ int main(int argc, char **argv) {
                 const std::string tmp = (sk_scratch_dir() / ("sk-live-" + std::to_string(sk_getpid()) + "-" + c->stage + "-" + c->family +
                                                              "-" + std::to_string(c - CASES) + "-fa" + std::to_string(fa) + ".ops")).string();
                 scratch.paths.push_back(tmp);
-                if (record_family(c->stage, c->family, std::getenv(c->env), dev, tmp, fa, supertonic) <= 0) {
+                if (record_family(c->stage, c->family, std::getenv(c->env), dev, tmp, fa, supertonic, c->mode) <= 0) {
                     std::printf("FAIL %s/%s: recorded nothing (flash_attn %d)\n", c->stage, c->family, fa); ++failures; ok = false; break;
                 }
                 std::string live_text; read_file(tmp, live_text);

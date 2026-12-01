@@ -15,12 +15,14 @@ import { describe, expect, it } from 'vitest';
 import golden from '../test/golden/catalog.json';
 import { GGML_TYPE_NAMES, readHeader } from '../ggufHeader';
 import {
-  ALL_PLATFORMS, GGUF_SOURCES, RUNG_FALLBACK_DTYPES, TRANSLATE_MODELS, TTS_TIERS, TTS_TIER_OVERRIDES,
+  ALL_PLATFORMS, GGUF_SOURCES, OFFLINE_RECORDING, RUNG_FALLBACK_DTYPES, STREAMING_FAMILIES, TRANSLATE_MODELS, TTS_TIERS,
+  TTS_TIER_OVERRIDES, recordingFamily,
   NEEDS_A_VOICE_FAMILIES, VOICE_REQUIRED_FAMILIES, WEIGHT_CAPABLE_DTYPES, asrModel, asrModels, deployment, licenseDict, resolveTtsCard,
   generatedCard, splitArtifact, tcRow, translateModel, translateModels, ttsGgufRow, ttsModel, ttsModels, voiceCapability,
   type ModelBase,
 } from './index';
-import type { GeneratedTtsRow } from './ttsOverrides';
+import { planConfig } from '../planner';
+import { cardOverride, type GeneratedTtsRow } from './ttsOverrides';
 import { TTS_GENERATED_ROWS } from './ttsGenerated';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -59,11 +61,43 @@ const POST_PORT_TTS = [
   'miotts-1.7b', 'dots-tts-soar', 'dots-tts-mf', 'vibevoice-1.5b', 'vibevoice-7b',
   // kept by the owner (card 71b1aa15)
   'glm-tts', 'kitten-tts-2', 'neutts-2e',
+  // batch 3 (docs/superpowers/plans/2026-11-30-tts-batch3.md), pinned in 'batch-3 speech cards' below
+  'kitten-tts-mini-0.8', 'inflect-micro-v2', 'piper-lessac-medium',
+  'soprano-1.1-80m', 'tiny-voca-4.5m', 'gradium-phonon-31m',
+  'sanotts-heart-nano', 'sanotts-heart', 'sanotts-amy', 'sanotts-hfc', 'sanotts-kristin', 'sanotts-vi', 'sanotts-id', 'sanotts-cs', 'sanotts-de', 'sanotts-es', 'sanotts-fr', 'sanotts-it', 'sanotts-pt', 'sanotts-ro', 'sanotts-ru', 'sanotts-tr', 'sanotts-ne', 'sanotts-hi',
+  'sopro-v2-turbo', 'pocket-tts-small-18m', 'chatterbox-turbo',
 ] as const;
-const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'));
+const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
+const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
+const BEFORE_BATCH2_TTS = POST_PORT_TTS.slice(0, POST_PORT_TTS.indexOf('kokoro-82m'));
 const POST_PORT = new Set<string>([...POST_PORT_ASR.map((id) => `asr:${id}`), ...POST_PORT_TTS.map((id) => `tts:${id}`)]);
 
+const POCKET_IDS = ['pocket-tts-en', 'pocket-tts-de', 'pocket-tts-es', 'pocket-tts-it', 'pocket-tts-pt'] as const;
+// Kyutai's prohibited-use notice, verbatim from the kyutai/pocket-tts model card.
+const KYUTAI_NOTICE =
+  'Use of our model must comply with all applicable laws and regulations and must not result in, involve, or facilitate any illegal, harmful, deceptive, fraudulent, or unauthorized activity. Prohibited uses include, without limitation, voice impersonation or cloning without explicit and lawful consent; misinformation, disinformation, or deception (including fake news, fraudulent calls, or presenting generated content as genuine recordings of real people or events); and the generation of unlawful, harmful, libelous, abusive, harassing, discriminatory, hateful, or privacy-invasive content. We disclaim all liability for any non-compliant use.';
+const KYUTAI_LICENSE = {
+  spdx: 'CC-BY-4.0', name: 'CC BY 4.0 with Kyutai use restrictions', url: 'https://huggingface.co/kyutai/pocket-tts',
+  nonCommercial: false, requiresConsent: true, sourceRepo: 'kyutai/pocket-tts', attribution: 'Kyutai', notice: KYUTAI_NOTICE,
+};
+
 const POCKET_NEEDS_A_CLIP = new Set(['pocket-tts-de', 'pocket-tts-es', 'pocket-tts-it', 'pocket-tts-pt']);
+// The owner's ruling on the streaming report (card 7e164bd7, "all as recommended"): these cards of streaming families
+// speak whole sentences (task #199, design §5.6a). Soprano joined them on its measurement (streaming ledger, Task 19):
+// one chunk per sentence, its first audio at the offline wall time.
+const OFFLINE_CARDS = [
+  'audio8-tts-preview', 'audio8-tts-realistic', 'index-tts2.5', 'kokoro-82m', 'm5-tts-voiceclone', 'plapre-3', 'soprano-1.1-80m',
+  'supertonic-3', 'vibevoice-7b',
+];
+// The second deliberate change since the port (task #199, streaming design §5.2): a speech card streams exactly when
+// its family's audio.cpp spec lists streaming, OmniVoice aside (its streaming path skips its own trim and fade).
+const STREAMS_SINCE_PORT: Readonly<Record<string, boolean>> = {
+  'moss-tts-nano': true, 'qwen3-tts-0.6b': true, 'qwen3-tts-1.7b': true, 'pocket-tts-en': true, 'pocket-tts-de': true,
+  'pocket-tts-es': true, 'pocket-tts-it': true, 'pocket-tts-pt': true, 'irodori-tts-v4-small': true,
+  'omnivoice-0.6b': false,
+  // The third (owner, card 7e164bd7): these whole-sentence cards are switched back to offline.
+  'index-tts2.5': false, 'supertonic-3': false,
+};
 
 describe('the catalog equals the Python catalog', () => {
   const byKind = { asr: asrModels(), translate: translateModels(), tts: ttsModels() } as const;
@@ -74,11 +108,14 @@ describe('the catalog equals the Python catalog', () => {
     // Python License field had too (TTS cases already list their licence, which this spread does not override).
     // It also predates pinned revisions and per-rung extra files on deployments, and the speech cards' default-rung
     // policy: every golden card has none of them.
-    const want = c.card as Record<string, unknown> & { deployments: Array<Record<string, unknown>> };
+    const golden = c.card as Record<string, unknown> & { deployments: Array<Record<string, unknown>> };
+    const want = c.kind === 'tts' && c.id in STREAMS_SINCE_PORT ? { ...golden, streaming: STREAMS_SINCE_PORT[c.id] } : golden;
     expect(snake(card)).toEqual({
       license: null,
       ...(c.kind === 'tts' ? { pick_default_quant: false } : {}),
       ...want,
+      // Owner decision 2026-11-30: Pocket TTS credits Kyutai in the name and asks for consent (the golden predates both).
+      ...((POCKET_IDS as readonly string[]).includes(c.id) ? { name: `${want.name} · Kyutai`, license: snake(KYUTAI_LICENSE) } : {}),
       deployments: want.deployments.map((d) => ({ revision: null, extra_files: [], ...d })),
     });
     expect(c.split_artifact.map((s) => ({ artifact: s.artifact, result: splitArtifact(s.artifact) }))).toEqual(c.split_artifact);
@@ -88,7 +125,7 @@ describe('the catalog equals the Python catalog', () => {
       // voice and cannot speak without one, so they require a clip; the Python catalog said they did not.
       const fixed = POCKET_NEEDS_A_CLIP.has(c.id) ? { ...c.voice_capability, required: true } : c.voice_capability;
       expect(voiceCapability(tts)).toEqual(fixed);
-      expect(licenseDict(tts)).toEqual(c.license_dict);
+      expect(licenseDict(tts)).toEqual((POCKET_IDS as readonly string[]).includes(c.id) ? KYUTAI_LICENSE : c.license_dict);
     }
   });
 
@@ -173,6 +210,12 @@ describe('a generated speech card (merge of the generator\'s data and its overri
     expect(m.sizeBytes).toBe(15);
   });
 
+  it('a sanoTTS voice loads with its language (the card passes it, the planner hands it to sk_tts_load)', () => {
+    const m = generatedCard(row('sanotts-de', 'sanotts', { orig: ['de-f32.gguf', 100, [['config.json', 5]]] }, { repo: 'ampixa/sanoTTS', dir: 'gguf/de', languages: ['de'] }));
+    expect(m.loadLanguage).toBe('de');
+    expect(planConfig(m).ttsLanguage).toBe('de');
+  });
+
   it('a row without an override is an error', () => {
     expect(() => generatedCard(row('nope', 'x', { q8_0: ['x.gguf', 1, []] }))).toThrow(/nope/);
   });
@@ -194,7 +237,7 @@ describe('batch-1 speech cards (audio.cpp 0.9.6)', () => {
     'fireredtts3-base': ['fireredtts3_base', 'fireredtts3', 'q8_0', 4180336192, ['q8_0', 'orig'], 24, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
   };
 
-  it.each(POST_PORT_TTS.filter((id) => !(BATCH2_TTS as readonly string[]).includes(id)).map((id) => [id] as const))('%s', (id) => {
+  it.each(BEFORE_BATCH2_TTS.map((id) => [id] as const))('%s', (id) => {
     const [family, graphFamily, defaultQuant, size, quants, nLangs, rate, tiers] = ROWS[id];
     const m = must(ttsModel(id));
     expect([m.family, m.graphFamily, m.sampleRate, m.pickDefaultQuant]).toEqual([family, graphFamily, rate, true]);
@@ -207,7 +250,7 @@ describe('batch-1 speech cards (audio.cpp 0.9.6)', () => {
   });
 
   it('only LFM3-Audio carries a licence, and it asks for consent', () => {
-    for (const id of POST_PORT_TTS.filter((x) => !(BATCH2_TTS as readonly string[]).includes(x))) {
+    for (const id of BEFORE_BATCH2_TTS) {
       const lic = licenseDict(must(ttsModel(id)));
       if (id === 'lfm3-audio-2b') expect(must(lic)).toMatchObject({ requiresConsent: true, nonCommercial: false, spdx: 'LicenseRef-LFM-Open-License-v1.0' });
       else expect(lic, id).toBeNull();
@@ -581,6 +624,156 @@ describe('batch-2 speech cards (audio.cpp 0.9.6)', () => {
   });
 });
 
+describe('batch-3 speech cards (audio.cpp 0.9.6)', () => {
+  // id → [family, graph family, default quant, the default rung's exact download (its files and the card's companions),
+  //       quants, language count, sample rate, tiers]. Sizes are the hub's at the pinned revisions. Tiers are the measured ones (Task 15).
+  const ROWS: Record<string, readonly [string, string, string, number, readonly string[], number, number, readonly string[]]> = {
+    'kitten-tts-mini-0.8': ['kitten_tts', 'kitten_tts', 'orig', 302167648, ['orig'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    // Upstream validated neither Vulkan nor Metal, and it aborts inside ggml-vulkan on every text: CPU only, no op recording (Metal spoke, but nothing lets the app check another Apple GPU).
+    'inflect-micro-v2': ['inflect_v2', 'inflect_v2', 'orig', 72082592, ['orig'], 1, 24000, ['cpu']],
+    'piper-lessac-medium': ['piper_tts', 'piper_tts', 'orig', 62662016, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    // The hub's tree sizes, not the README's.
+    'soprano-1.1-80m': ['soprano_tts', 'soprano_tts', 'q8_0', 123162336, ['q8_0', 'bf16'], 1, 32000, ['gpu-vulkan', 'cpu']],
+    'tiny-voca-4.5m': ['tiny_voca', 'tiny_voca', 'orig', 23568000, ['orig'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    // The GGUF plus default-voice.safetensors (256,136), both at the root of the repo.
+    'gradium-phonon-31m': ['gradium_phonon', 'gradium_phonon', 'q8_0', 85204768 + 256136, ['q8_0'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    // sanoTTS: one card per voice, each its f32 GGUF plus config.json (A§4); the voice's language is its load language.
+    // en, pt, fr, de at 24 kHz; the f16 GGUF at the root of the repo (its safetensors package is no rung).
+    'sopro-v2-turbo': ['sopro_tts', 'sopro_tts', 'f16', 317653216, ['f16'], 4, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    // The 18m-ReFL f32 GGUF (111,809,536) plus embeddings/alba.safetensors (4,163,992), a rung file.
+    'pocket-tts-small-18m': ['pocket_tts_small', 'pocket_tts_small', 'f32', 111809536 + 4163992, ['f32'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    // q8_0 only (the f16 package would 404). Upstream calls it "testing" and gives it no GPU coverage: tiers come from the measurement.
+    'chatterbox-turbo': ['chatterbox_turbo', 'chatterbox_turbo', 'q8_0', 699102368, ['q8_0'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-heart-nano': ['sanotts_nano', 'sanotts', 'orig', 1197865, ['orig'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-heart': ['sanotts_nano', 'sanotts', 'orig', 9110089, ['orig'], 1, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-amy': ['sanotts_piperlite', 'sanotts', 'orig', 5840484, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-hfc': ['sanotts_piperlite', 'sanotts', 'orig', 7360930, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-kristin': ['sanotts_piperlite', 'sanotts', 'orig', 5609996, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-vi': ['sanotts_piperlite', 'sanotts', 'orig', 6285413, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-id': ['sanotts_piperlite', 'sanotts', 'orig', 6272061, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-cs': ['sanotts_piperlite', 'sanotts', 'orig', 6299079, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-de': ['sanotts_piperlite', 'sanotts', 'orig', 6288110, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-es': ['sanotts_piperlite', 'sanotts', 'orig', 6278510, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-fr': ['sanotts_piperlite', 'sanotts', 'orig', 6288136, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-it': ['sanotts_piperlite', 'sanotts', 'orig', 6288814, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-pt': ['sanotts_piperlite', 'sanotts', 'orig', 6288229, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-ro': ['sanotts_piperlite', 'sanotts', 'orig', 6287496, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-ru': ['sanotts_piperlite', 'sanotts', 'orig', 6293857, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-tr': ['sanotts_piperlite', 'sanotts', 'orig', 6275976, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-ne': ['sanotts_piperlite', 'sanotts', 'orig', 5927394, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    'sanotts-hi': ['sanotts_piperlite', 'sanotts', 'orig', 6026880, ['orig'], 1, 22050, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+  };
+
+  // The batch-3 cards that stream: three of the four families whose spec streams (task #199). Soprano's family streams too,
+  // but its card speaks whole sentences (one chunk per sentence anyway; streaming ledger, Task 19).
+  const BATCH3_STREAMS = new Set(['sopro-v2-turbo', 'gradium-phonon-31m', 'pocket-tts-small-18m']);
+
+  it.each(BATCH3_TTS.map((id) => [id] as const))('%s', (id) => {
+    const [family, graphFamily, defaultQuant, size, quants, nLangs, rate, tiers] = ROWS[id];
+    const m = must(ttsModel(id));
+    expect([m.family, m.graphFamily, m.sampleRate, m.pickDefaultQuant, m.streaming])
+      .toEqual([family, graphFamily, rate, true, BATCH3_STREAMS.has(id)]);
+    expect(m.deployments.find((d) => d.rank === 2)?.computeType).toBe(defaultQuant);
+    expect(m.sizeBytes).toBe(size);
+    expect([...new Set(m.deployments.map((d) => d.computeType))]).toEqual(quants);
+    expect(m.languages.length).toBe(nLangs);
+    expect([...new Set(m.deployments.map((d) => d.tier))]).toEqual(tiers);
+  });
+
+  it('every rung is pinned to the commit its repo\'s main was at', () => {
+    const pin: Record<string, string> = {
+      'audio-cpp/audio.cpp-gguf': '260c7cdefe0c7508190235869deae079782dd5e4',
+      'ampixa/sanoTTS': '72ad9e997d03724e100aa0ca86200cd67ab5e8f2',
+      'WalkingCat/Soprano-1.1-80M-GGUF': '36c6f47cf91421b7f0cf3d862d28ae2e41aab3f2',
+      'samuel-vitorino/sopro-v2-turbo': 'c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312',
+      'n4ze3m/tiny-voca': '5fe06641d0afecb3c04bc9faca2cf64d9b2b1600',
+      'gradium/phonon-31m-en-audiocpp': '2431a0781d54814ea1ddb067849a8c6f24f4aaae',
+    };
+    for (const id of BATCH3_TTS) {
+      for (const d of must(ttsModel(id)).deployments) {
+        const repo = d.artifact.split('/').slice(0, 2).join('/');
+        expect(d.revision, `${id} ${d.computeType}`).toBe(pin[repo]);
+      }
+    }
+  });
+
+  it('Piper, sanoTTS and Pocket Small carry a licence that asks for consent; the rest none', () => {
+    // Piper's voice is trained on research-only data (spec §9: non-commercial); the owner's consent card keeps the card.
+    const spdx: Record<string, string> = { 'piper-lessac-medium': 'LicenseRef-Lessac-Blizzard2013-Research' };
+    // Each voice's non-commercial flag follows its Piper teacher (A§4.10); every voice sits behind the consent gate.
+    const sanoNonCommercial = new Set(['amy', 'hfc', 'id', 'ru', 'tr', 'hi']);
+    for (const id of BATCH3_TTS) {
+      const lic = licenseDict(must(ttsModel(id)));
+      if (id.startsWith('sanotts-')) {
+        expect(must(lic), id).toMatchObject({
+          spdx: 'GPL-3.0-only', name: 'GNU GPL v3.0', requiresConsent: true, nonCommercial: sanoNonCommercial.has(id.slice(8)),
+          url: 'https://huggingface.co/ampixa/sanoTTS/blob/72ad9e997d03724e100aa0ca86200cd67ab5e8f2/README.md',
+          sourceRepo: 'ampixa/sanoTTS', attribution: 'Ampixa',
+        });
+      } else if (id === 'pocket-tts-small-18m') expect(lic).toEqual(KYUTAI_LICENSE);
+      else if (spdx[id]) expect(must(lic), id).toMatchObject({ requiresConsent: true, nonCommercial: true, spdx: spdx[id] });
+      else expect(lic, id).toBeNull();
+    }
+    expect(must(licenseDict(must(ttsModel('piper-lessac-medium'))))).toMatchObject({
+      name: 'Piper (MIT), trained on the Lessac Blizzard 2013 research-only data',
+      url: 'https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html',
+      sourceRepo: 'rhasspy/piper-voices', attribution: 'Rhasspy Piper',
+    });
+  });
+
+  it('voices: who has named voices, who clones', () => {
+    const cap = (id: string) => voiceCapability(must(ttsModel(id)));
+    expect(cap('kitten-tts-mini-0.8')).toEqual({ builtin: 'named', custom: 'none', required: false });
+    expect(cap('inflect-micro-v2')).toEqual({ builtin: 'none', custom: 'none', required: false });
+    expect(cap('piper-lessac-medium')).toEqual({ builtin: 'none', custom: 'none', required: false });
+    expect(cap('soprano-1.1-80m')).toEqual({ builtin: 'none', custom: 'none', required: false });
+    expect(cap('tiny-voca-4.5m')).toEqual({ builtin: 'named', custom: 'none', required: false });
+    expect(cap('gradium-phonon-31m')).toEqual({ builtin: 'none', custom: 'none', required: false });
+    // A clip is required and never goes with a transcript.
+    expect(cap('sopro-v2-turbo')).toEqual({ builtin: 'none', custom: 'clip', required: true });
+    // A clip is optional and never goes with a transcript; bare synthesis speaks alba.
+    expect(cap('pocket-tts-small-18m')).toEqual({ builtin: 'none', custom: 'clip', required: false });
+    expect(cap('chatterbox-turbo')).toEqual({ builtin: 'none', custom: 'none', required: false });
+    for (const id of BATCH3_TTS.filter((x) => x.startsWith('sanotts-'))) expect(cap(id), id).toEqual({ builtin: 'none', custom: 'none', required: false });
+  });
+});
+
+describe('batch-3 Pocket TTS Small', () => {
+  it('the 18m-ReFL rung brings embeddings/alba.safetensors, and the card credits Kyutai', () => {
+    const m = must(ttsModel('pocket-tts-small-18m'));
+    expect(m.name).toBe('Pocket TTS Small 18M · Kyutai');
+    expect(m.deployments[0].artifact).toBe('audio-cpp/audio.cpp-gguf/PocketTTS-Small-GGUF/english-18m-refl/english-18m-refl-f32.gguf');
+    expect(m.deployments[0].extraFiles).toEqual([['embeddings/alba.safetensors', 4163992]]);
+    expect(licenseDict(m)).toEqual(KYUTAI_LICENSE);
+  });
+});
+
+describe('batch-3 sanoTTS cards', () => {
+  it('each voice loads with its own language, and its rung carries config.json', () => {
+    for (const id of BATCH3_TTS.filter((x) => x.startsWith('sanotts-'))) {
+      const m = must(ttsModel(id));
+      expect([m.loadLanguage, m.languages.length], id).toEqual([m.languages[0], 1]);
+      expect(m.deployments[0].extraFiles.map(([f]) => f), id).toEqual(['config.json']);
+    }
+  });
+});
+
+describe('batch-3 gradium rung', () => {
+  it('the rung brings default-voice.safetensors from the repo root', () => {
+    const d = must(ttsModel('gradium-phonon-31m')).deployments[0];
+    expect(d.artifact).toBe('gradium/phonon-31m-en-audiocpp/phonon-31m-en-q8_0.gguf');
+    expect(d.extraFiles).toEqual([['default-voice.safetensors', 256136]]);
+  });
+});
+
+describe('batch-3 soprano rungs', () => {
+  it('q8_0 and bf16 only, with their tree sizes', () => {
+    const m = must(ttsModel('soprano-1.1-80m'));
+    expect(m.deployments.map((d) => [d.computeType, d.artifact.split('/').pop(), d.estBytes]).filter((x, i, a) => a.findIndex((y) => y[0] === x[0]) === i))
+      .toEqual([['q8_0', 'soprano-1.1-80m-q8_0.gguf', 123162336], ['bf16', 'soprano-1.1-80m-bf16.gguf', 221809792]]);
+  });
+});
+
 describe('TTS cards', () => {
   it('are the fourteen shipped before batch 1, then the generated cards of every compiled family', () => {
     const ids = ttsModels().map((m) => m.id);
@@ -654,7 +847,7 @@ describe('TTS cards', () => {
     expect(m.clones).toBe(true);
     expect(m.transcriptRequired).toBe(true);
     expect(m.namedVoices).toBe(false);
-    expect(m.streaming).toBe(true);
+    expect(m.streaming).toBe(false);   // offline: its streaming path skips its trim and fade (task #199)
     expect(m.sampleRate).toBe(24000);
     expect(quantsOf(m)).toEqual(new Set(['q8_0', 'bf16']));
     const def = must(m.deployments.find((d) => d.rank === 2.0) ?? null);
@@ -715,11 +908,11 @@ describe('TTS cards', () => {
     expect(v2.sizeBytes).toBe(2_955_000_480);
   });
 
-  it('irodori is Japanese only and offline', () => {
+  it('irodori is Japanese only and streams', () => {
     const m = must(ttsModel('irodori-tts-v4-small'));
     expect(m.family).toBe('irodori_tts');
     expect(m.languages).toEqual(['ja']);
-    expect(m.streaming).toBe(false);
+    expect(m.streaming).toBe(true);
     expect(m.clones).toBe(true);
     expect(m.transcriptRequired).toBe(false);
     expect(m.namedVoices).toBe(false);
@@ -732,7 +925,7 @@ describe('TTS cards', () => {
     const m = must(ttsModel('index-tts2.5'));
     expect(m.family).toBe('index_tts2');
     expect(m.languages).toEqual(['zh', 'en', 'ja', 'es', 'ar']);
-    expect(m.streaming).toBe(false);
+    expect(m.streaming).toBe(false);   // one chunk per sentence anyway: switched to offline (owner, card 7e164bd7)
     expect(m.clones).toBe(true);
     expect(m.transcriptRequired).toBe(false);
     expect(m.namedVoices).toBe(false);
@@ -754,10 +947,10 @@ describe('TTS cards', () => {
     }
   });
 
-  it('MOSS-TTS-Nano is offline and clones', () => {
+  it('MOSS-TTS-Nano streams and clones', () => {
     const m = must(ttsModel('moss-tts-nano'));
     expect(m.family).toBe('moss_tts_nano');
-    expect(m.streaming).toBe(false);
+    expect(m.streaming).toBe(true);
     expect(m.clones).toBe(true);
     expect(m.namedVoices).toBe(false);
     expect(m.recommended).toBe(true);
@@ -784,7 +977,7 @@ describe('TTS cards', () => {
       expect(m.family).toBe('pocket_tts');
       expect(m.loadLanguage).toBe(loadLanguage);
       expect(m.clones).toBe(true);
-      expect(m.streaming).toBe(false);
+      expect(m.streaming).toBe(true);
       if (mid === 'pocket-tts-en') {
         expect(m.namedVoices).toBe(true);
         expect(m.extraFiles).toEqual([['embeddings/alba.safetensors', 6194424]]);
@@ -826,7 +1019,7 @@ describe('TTS cards', () => {
       'qwen3_tts', 'omnivoice', 'index_tts2',
       // generated checkpoints that cannot speak without a clip (ttsOverrides.ts)
       'm5_tts_voiceclone', 'cosyvoice3', 'fireredtts3_base', 'fireredtts3_instruct',
-      'chatterbox', 'miotts', 'dots_tts_soar', 'dots_tts_mf', 'glm_tts',
+      'chatterbox', 'miotts', 'dots_tts_soar', 'dots_tts_mf', 'glm_tts', 'sopro_tts',
     ]));
     // …and a family that needs a voice (pocket_tts) requires one on a card that ships no built-in voice.
     for (const m of ttsModels()) {
@@ -849,7 +1042,7 @@ describe('TTS cards', () => {
   it('the Qwen3 rows and their capability', () => {
     for (const mid of ['qwen3-tts-0.6b', 'qwen3-tts-1.7b']) {
       const m = must(ttsModel(mid));
-      expect(m.clones && !m.streaming && m.sampleRate === 24000, mid).toBe(true);
+      expect(m.clones && m.streaming && m.sampleRate === 24000, mid).toBe(true);
       expect(m.transcriptRequired).toBe(true);
       expect(m.recommended).toBe(false);
       expect(new Set(m.deployments.map((d) => d.backend))).toEqual(new Set(['native_tts']));
@@ -961,8 +1154,23 @@ describe('every card', () => {
     expect(must(ttsModel('m5-tts-voiceclone')).family).toBe('m5_tts_voiceclone');
   });
 
-  it('every TTS family has an op recording', () => {
-    for (const m of ttsModels()) expect(fs.existsSync(path.join(REPO_ROOT, 'native', 'src', 'ops', `tts-${m.graphFamily}.ops`)), m.id).toBe(true);
+  // inflect_v2 aborts inside ggml-vulkan on every text: no op recording, and its card is CPU-only (the planner test pins that).
+  const NO_RECORDING = new Set(['inflect_v2']);
+  it('a family without an op recording is CPU-only (the exemption cannot outlive its reason)', () => {
+    for (const m of ttsModels().filter((x) => NO_RECORDING.has(x.graphFamily))) expect([...new Set(m.deployments.map((d) => d.tier))], m.id).toEqual(['cpu']);
+  });
+
+  it('every TTS card has an op recording of the graph it runs', () => {
+    for (const m of ttsModels().filter((x) => !NO_RECORDING.has(x.graphFamily))) {
+      expect(fs.existsSync(path.join(REPO_ROOT, 'native', 'src', 'ops', `tts-${recordingFamily(m)}.ops`)), m.id).toBe(true);
+    }
+  });
+
+  it('every offline recording of a streaming family is read by a card that loads offline', () => {
+    const shipped = fs.readdirSync(path.join(REPO_ROOT, 'native', 'src', 'ops'))
+      .map((f) => /^tts-(.+)\.offline\.ops$/.exec(f)?.[1]).filter((g): g is string => g !== undefined);
+    const read = ttsModels().filter((m) => planConfig(m).ttsMode === 1).map((m) => m.graphFamily);
+    expect([...new Set(shipped)].sort()).toEqual([...new Set(read)].sort());
   });
 
   it.skipIf(!fs.existsSync(path.join(CACHE, 'Qwen3-0.6B-Q8_0.gguf')))('a translation card\'s graph family is its GGUF header\'s architecture', async () => {
@@ -1045,5 +1253,68 @@ describe('every card', () => {
     };
     expect(Object.fromEntries(Object.keys(expected).map((mid) => [mid, must(asrModel(mid)).graphFamily]))).toEqual(expected);
     expect(asrModels().filter((m) => ['cohere', 'granite', 'granite_nar'].includes(m.graphFamily)).map((m) => m.id)).toEqual([]);
+  });
+});
+
+describe('speech cards stream with their family (task #199)', () => {
+  it('STREAMING_FAMILIES is the native list', () => {
+    expect([...STREAMING_FAMILIES].sort()).toEqual([
+      'audio8_tts', 'dots_tts_mf', 'dots_tts_soar', 'gradium_phonon', 'index_tts2', 'irodori_tts', 'kokoro_tts', 'lfm2_audio_en',
+      'lfm2_audio_ja', 'lfm3_audio', 'm5_tts_customvoice', 'm5_tts_voiceclone', 'ming3_tts', 'moss_tts_nano', 'neutts', 'plapre',
+      'pocket_tts', 'pocket_tts_small', 'qwen3_tts', 'soprano_tts', 'sopro_tts', 'supertonic', 'vibevoice', 'vibevoice_7b', 'voxcpm1',
+      'voxcpm2', 'zonos3',
+    ]);
+  });
+
+  it('every speech card streams exactly when its family does, but the owner\'s whole-sentence cards', () => {
+    for (const m of ttsModels()) expect(m.streaming, m.id).toBe(STREAMING_FAMILIES.has(m.family) && !OFFLINE_CARDS.includes(m.id));
+  });
+
+  it("the owner's whole-sentence cards are exactly the streaming families' offline cards, and load offline", () => {
+    const offline = ttsModels().filter((m) => STREAMING_FAMILIES.has(m.family) && !m.streaming);
+    expect(offline.map((m) => m.id).sort()).toEqual(OFFLINE_CARDS);
+    for (const m of offline) expect(planConfig(m).ttsMode, m.id).toBe(1);
+    // Their graph families' other cards keep streaming.
+    for (const id of ['m5-tts-customvoice', 'vibevoice-1.5b']) expect(planConfig(must(ttsModel(id))).ttsMode, id).toBe(0);
+  });
+
+  it('a card is checked against the recording of the graph it runs: the offline one exactly when it loads offline', () => {
+    for (const m of ttsModels()) {
+      expect(recordingFamily(m), m.id).toBe(planConfig(m).ttsMode === 1 ? `${m.graphFamily}${OFFLINE_RECORDING}` : m.graphFamily);
+    }
+    expect(recordingFamily(must(ttsModel('m5-tts-voiceclone')))).toBe('m5_tts.offline');
+    expect(recordingFamily(must(ttsModel('m5-tts-customvoice')))).toBe('m5_tts');
+    expect(recordingFamily(must(ttsModel('vibevoice-7b')))).toBe('vibevoice.offline');
+    expect(recordingFamily(must(ttsModel('vibevoice-1.5b')))).toBe('vibevoice');
+    expect(recordingFamily(must(ttsModel('omnivoice-0.6b')))).toBe('omnivoice');   // offline by family: its one recording
+    for (const m of [...asrModels(), ...translateModels()]) expect(recordingFamily(m), m.id).toBe(m.graphFamily);
+    for (const m of ttsModels().filter((x) => x.streaming)) expect(recordingFamily(m).endsWith(OFFLINE_RECORDING), m.id).toBe(false);
+  });
+
+  it("a card's streaming: false switches it back to offline", () => {
+    const row = TTS_GENERATED_ROWS.find((r) => STREAMING_FAMILIES.has(cardOverride(r.id)?.family ?? '') && cardOverride(r.id)?.streaming !== false)!;
+    expect(generatedCard(row).streaming).toBe(true);
+    expect(generatedCard(row, { ...cardOverride(row.id)!, streaming: false }).streaming).toBe(false);
+  });
+});
+
+describe('Pocket TTS asks for consent and credits Kyutai', () => {
+  const NAMES: Record<string, string> = {
+    'pocket-tts-en': 'Pocket TTS (English) · Kyutai', 'pocket-tts-de': 'Pocket TTS (German) · Kyutai',
+    'pocket-tts-es': 'Pocket TTS (Spanish) · Kyutai', 'pocket-tts-it': 'Pocket TTS (Italian) · Kyutai',
+    'pocket-tts-pt': 'Pocket TTS (Portuguese) · Kyutai',
+  };
+  it.each([...POCKET_IDS, 'pocket-tts-small-18m'])('%s carries the Kyutai licence with the verbatim notice', (id) => {
+    const lic = must(licenseDict(must(ttsModel(id))));
+    expect(lic).toEqual(KYUTAI_LICENSE);
+    expect(lic.notice).toBe(KYUTAI_NOTICE);
+  });
+  it('the five hand-written cards end with "· Kyutai" and keep their ids', () => {
+    for (const [id, name] of Object.entries(NAMES)) expect(must(ttsModel(id)).name, id).toBe(name);
+    expect(ttsModels().filter((m) => m.family === 'pocket_tts').map((m) => m.id)).toEqual([...POCKET_IDS]);
+  });
+  it('both families share one licence object, and no other card gained a notice', () => {
+    expect(must(ttsModel('pocket-tts-en')).license).toBe(must(ttsModel('pocket-tts-small-18m')).license);
+    for (const m of ttsModels()) if (m.family !== 'pocket_tts' && m.family !== 'pocket_tts_small') expect(m.license?.notice, m.id).toBeUndefined();
   });
 });

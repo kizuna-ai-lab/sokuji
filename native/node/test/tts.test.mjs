@@ -103,8 +103,10 @@ test('onAudio never runs after the promise settles', { skip }, async () => {
   };
   const a = await run();
   assert.ok(a.length > 0);
-  // Synthesis is deterministic (seed 0), so a second run gives the same samples: the arrays the
-  // first run handed out are copies, not views the next run overwrote.
+  // With the seed fixed (SOKUJI_TTS_SEED=0, which ctest's test_node_addon starts node with; production draws a random
+  // one per synthesis) a second run gives the same samples: the arrays the first run handed out are copies, not views
+  // the next run overwrote.
+  assert.equal(process.env.SOKUJI_TTS_SEED, '0', 'run under ctest (test_node_addon), which fixes the seed');
   const b = await run();
   const flat = (chunks) => Float32Array.from(chunks.flatMap((c) => [...c]));
   assert.ok(flat(a).some((x) => Math.abs(x) > 0.01));   // speech, not silence
@@ -150,7 +152,7 @@ test('the library refuses a clone, a bad speed and a bad sample rate with its ow
 });
 
 test('moss_tts_nano: offline, one onAudio call per synth; a cloned voice', { skip: skipMoss }, async (t) => {
-  const moss = await sk.ttsLoad(env.SK_TEST_TTS_MOSS_DIR, CPU, { family: 'moss_tts_nano', language: null });
+  const moss = await sk.ttsLoad(env.SK_TEST_TTS_MOSS_DIR, CPU, { family: 'moss_tts_nano', language: null, mode: 1 });
   try {
     const caps = moss.capabilities;
     assert.equal(caps.streaming, false);
@@ -184,6 +186,24 @@ test('moss_tts_nano: offline, one onAudio call per synth; a cloned voice', { ski
   }
 });
 
+test('moss_tts_nano: its default load streams frame by frame; an abort stops it; the next synth still streams', { skip: skipMoss }, async () => {
+  const moss = await sk.ttsLoad(env.SK_TEST_TTS_MOSS_DIR, CPU, { family: 'moss_tts_nano' });
+  try {
+    assert.equal(moss.capabilities.streaming, true);
+    const text = 'Hello from MOSS. This sentence streams in frames.';
+    const first = await collect(moss, text, 'en');
+    assert.ok(first.chunks.length >= 2, `${first.chunks.length} onAudio calls`);
+    const ac = new AbortController();
+    await assert.rejects(
+      moss.synth(text, 'en', 1.0, { signal: ac.signal, onAudio: () => ac.abort() }),
+      (e) => e.name === 'NativeError' && e.status === -5);
+    const again = await collect(moss, text, 'en');
+    assert.ok(again.chunks.length >= 2, `${again.chunks.length} onAudio calls after an abort`);
+  } finally {
+    await moss.unload();
+  }
+});
+
 test('a missing directory rejects with a NativeError naming it', async () => {
   await assert.rejects(sk.ttsLoad('/nonexistent-tts-dir', null, { family: 'supertonic' }),
     (e) => e.name === 'NativeError' && e.status === -4 &&
@@ -194,6 +214,30 @@ test('an unknown family rejects with INVALID_ARGUMENT', async () => {
   await assert.rejects(sk.ttsLoad('/nonexistent-tts-dir', null, { family: 'nope' }),
     (e) => e.name === 'NativeError' && e.status === -1 &&
       /^sk_tts_load: .*unknown family 'nope'.* \(status -1\)$/.test(e.message));
+});
+
+// ABI 3 (streaming design §5.3): opts.mode picks offline (1) or streaming (2) at load; 0 is the family's default.
+test('mode 2 on a family without streaming rejects with INVALID_ARGUMENT before any file is read', async () => {
+  await assert.rejects(sk.ttsLoad('/nonexistent-tts-dir', null, { family: 'cosyvoice3', mode: 2 }),
+    (e) => e.name === 'NativeError' && e.status === -1 && /has no streaming mode/.test(e.message));
+});
+
+test('a mode other than 0, 1 or 2 throws TypeError synchronously', () => {
+  assert.throws(() => sk.ttsLoad('/x', null, { family: 'supertonic', mode: 3 }), TypeError);
+});
+
+test('supertonic with mode 1 is offline: one onAudio call for the long text', { skip }, async () => {
+  const off = await sk.ttsLoad(env.SK_TEST_TTS_SUPERTONIC_DIR, CPU, { family: 'supertonic', mode: 1 });
+  try {
+    assert.equal(off.capabilities.streaming, false);
+    await off.setPreset('M1');
+    const out = await collect(off, LONG, 'en');
+    assert.equal(out.chunks.length, 1);
+    assert.equal(out.chunks[0].rate, 44100);
+    assert.ok(out.samples > 0);
+  } finally {
+    await off.unload();
+  }
 });
 
 test('bad load arguments throw TypeError synchronously', () => {

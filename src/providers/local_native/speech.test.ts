@@ -13,16 +13,19 @@ function recorder(first = 0) {
   const ranges: Array<ReadonlyArray<{ index: number; range: TextRange }>> = [];
   const degraded: string[] = [];
   const frames: string[] = [];
+  const prebuffer: Array<Record<string, unknown>> = [];
   const emit: NativeSpeechEmit = {
     // The index each entry got among its row's audio: the emitter's own numbering, here from `first`.
     audio: (pcm, range) => { audio.push(range ? { samples: pcm.length, range } : { samples: pcm.length }); return first + audio.length - 1; },
     ranges: (entries) => ranges.push(entries),
     degraded: (message) => degraded.push(message),
-    frame: (_d, type) => frames.push(type),
+    frame: (_d, type, payload) => { frames.push(type); if (type === 'local.native.tts.prebuffer') prebuffer.push(payload); },
   };
-  return { emit, audio, ranges, degraded, frames };
+  return { emit, audio, ranges, degraded, frames, prebuffer };
 }
-const opts = (streaming: boolean) => ({ modelId: 'tts-a', voice: 'builtin:Bella', speed: 1, streaming });
+const opts = (streaming: boolean, rtf = 0.1) => ({ modelId: 'tts-a', voice: 'builtin:Bella', speed: 1, streaming, rtf });
+/** `seconds` of 24 kHz audio. */
+const pcm = (seconds: number) => new Float32Array(Math.round(seconds * 24000)).fill(0.1);
 const TEXT = 'Hello there. How are you?';
 
 describe('speakNative', () => {
@@ -83,6 +86,81 @@ describe('speakNative', () => {
     await speakNative(tts, TEXT, 'en', opts(false), r.emit, () => ended, createVirtualClock());
     expect(r.audio).toEqual([]);
     expect(r.frames).not.toContain('local.native.tts.end');
+  });
+
+  it('a fast card plays its first chunk on arrival', async () => {
+    const r = recorder();
+    const clock = createVirtualClock();
+    let beforeSecond = -1;
+    const tts = engine(async (_t, _s, onChunk) => {
+      onChunk?.(pcm(0.08));
+      beforeSecond = r.audio.length;
+      clock.advance(80);
+      onChunk?.(pcm(0.08));
+      return { samples: new Float32Array(0), sampleRate: 24000, generationTimeMs: 80 };
+    });
+    await speakNative(tts, 'The train to the airport leaves in ten minutes.', 'en', opts(true, 0.1), r.emit, () => false, clock);
+    expect(beforeSecond).toBe(1);
+  });
+
+  it('a slow card holds its chunks and plays them in order', async () => {
+    const r = recorder();
+    const clock = createVirtualClock();
+    const seen: number[] = [];
+    const tts = engine(async (_t, _s, onChunk) => {
+      for (const d of [0.08, 0.16, 0.32]) { onChunk?.(pcm(d)); seen.push(r.audio.length); clock.advance(300); }
+      return { samples: new Float32Array(0), sampleRate: 24000, generationTimeMs: 900 };
+    });
+    await speakNative(tts, 'The train to the airport leaves in ten minutes.', 'en', opts(true, 3), r.emit, () => false, clock);
+    expect(seen).toEqual([0, 0, 0]);                                   // held while generation runs this far behind
+    expect(r.audio.map((a) => a.samples)).toEqual([1920, 3840, 7680]); // then played in order at the sentence's end
+    expect(r.ranges).toHaveLength(1);
+    expect(r.ranges[0].map((e) => e.index)).toEqual([0, 1, 2]);
+  });
+
+  it('a session that ends while chunks are held emits none of them (Review Focus 1)', async () => {
+    const r = recorder();
+    let ended = false;
+    const tts = engine(async (_t, _s, onChunk) => {
+      onChunk?.(pcm(0.08));
+      ended = true;
+      onChunk?.(pcm(0.08));
+      return { samples: new Float32Array(0), sampleRate: 24000, generationTimeMs: 1 };
+    });
+    await speakNative(tts, 'The train to the airport leaves in ten minutes.', 'en', opts(true, 3), r.emit, () => ended, createVirtualClock());
+    expect(r.audio).toEqual([]);
+  });
+
+  it('the second sentence follows the first without waiting (Review Focus 2)', async () => {
+    const r = recorder();
+    const clock = createVirtualClock();
+    let call = 0;
+    let secondOnArrival = -1;
+    const tts = engine(async (_t, _s, onChunk) => {
+      if (call++ === 0) {
+        onChunk?.(pcm(1.0));                                           // sentence 1: one second, held to its end
+      } else {
+        const before = r.audio.length;
+        onChunk?.(pcm(0.08));
+        secondOnArrival = r.audio.length - before;
+      }
+      return { samples: new Float32Array(0), sampleRate: 24000, generationTimeMs: 1 };
+    });
+    await speakNative(tts, TEXT, 'en', opts(true, 0.97), r.emit, () => false, clock);
+    expect(secondOnArrival).toBe(1);
+  });
+
+  it('one prebuffer frame per sentence, with its wait, chunks and stalls', async () => {
+    const r = recorder();
+    const tts = engine(async (_t, _s, onChunk) => {
+      onChunk?.(pcm(0.08));
+      onChunk?.(pcm(0.08));
+      return { samples: new Float32Array(0), sampleRate: 24000, generationTimeMs: 1 };
+    });
+    await speakNative(tts, TEXT, 'en', opts(true, 0.1), r.emit, () => false, createVirtualClock());
+    expect(r.prebuffer).toHaveLength(2);
+    expect(r.prebuffer.map((p) => p.sentenceIndex)).toEqual([0, 1]);
+    for (const p of r.prebuffer) expect(p).toMatchObject({ waitMs: 0, chunks: 2, stalls: 0 });
   });
 
   it('locates a sentence from where the last one ended, and steps over a miss', () => {

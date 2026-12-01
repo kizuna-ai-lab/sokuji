@@ -2,18 +2,19 @@
  * Writes electron/engine/catalog/ttsGenerated.ts from audio.cpp's model specs and the hub's file sizes.
  *
  *   npx tsx scripts/tts-catalog/generate.ts --audiocpp native/build/<dir>/_deps/audiocpp-src \
- *     [--families ming3_tts,m5_tts,…] [--out electron/engine/catalog/ttsGenerated.ts]
+ *     [--families ming3_tts,m5_tts,…] [--pin <repo>=<40-hex sha> …] [--out electron/engine/catalog/ttsGenerated.ts]
  *
  * Families default to every family in TTS_FAMILY_OVERRIDES that the native library compiles (AUDIOCPP_MODELS in
  * native/cmake/upstreams.cmake): a card appears with the build that can run it. Within a batch, cards are ordered by their default rung's
  * download size, smallest first, after the cards shipped before batch 1 (spec §8 falls back to this order for cards
- * not measured yet). Read-only on the hub: one tree listing per (repo, revision, directory).
+ * not measured yet). A pinRevision repo's `main` is resolved to its current commit unless `--pin <repo>=<sha>` names
+ * it: pass the pins of the cards already shipped so a regeneration does not move them when the hub's main has. Read-only on the hub: one tree listing per (repo, revision, directory).
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { TTS_FAMILY_OVERRIDES } from '../../electron/engine/catalog/ttsOverrides';
-import { buildRows, mainRepos, parseGgufTable, renderTs, type ModelSpec, type SizeOf } from './lib';
+import { buildRows, mainRepos, parseGgufTable, parsePins, renderTs, resolvePins, type ModelSpec, type SizeOf } from './lib';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -64,14 +65,13 @@ async function main(): Promise<void> {
   const table = parseGgufTable(fs.readFileSync(path.join(src, 'docs', 'gguf.md'), 'utf8'));
 
   const trees = new Map<string, Map<string, number>>();
-  const pinned = new Map<string, string>();
+  const pinned = parsePins(process.argv);   // explicit --pin first: mainCommit runs only for a repo with none
   const rowsByBatch = new Map<number, Array<{ row: ReturnType<typeof buildRows>[number]; bytes: number }>>();
   for (const family of families) {
     const ov = TTS_FAMILY_OVERRIDES[family];
     if (!ov) throw new Error(`${family}: no entry in TTS_FAMILY_OVERRIDES`);
     const spec = JSON.parse(fs.readFileSync(path.join(src, 'model_specs', `${family}.json`), 'utf8')) as ModelSpec;
-    const pins = new Map<string, string>();
-    if (ov.pinRevision) for (const repo of mainRepos(spec)) pins.set(repo, pinned.get(repo) ?? await mainCommit(repo));
+    const pins = ov.pinRevision ? await resolvePins(mainRepos(spec), pinned, mainCommit) : new Map<string, string>();
     for (const [repo, sha] of pins) pinned.set(repo, sha);   // one commit per repo for the whole run
     // Sizes are looked up lazily per directory: the first file of a directory lists it.
     const pending: Array<[string, string | null, string]> = [];

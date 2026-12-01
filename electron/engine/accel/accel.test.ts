@@ -48,7 +48,7 @@ function probeWith({ kinds = [] as string[], gpus = [] as Array<[string, string,
 const testMachine = ({ apple = false, installed = new Set(['native_asr', 'native_asr_stream']), tc = [] as string[], gpus = [] as Array<[string, string, number]> } = {}): Machine =>
   machine({ os: 'Linux', arch: 'x86_64', cpuCores: 8, appleSilicon: apple, installed, fingerprint: 'test', tcKinds: tc, gpus });
 
-const INERT = { disableThinking: false, appendNoThink: false, promptFamily: '', ttsFamily: '', ttsLanguage: '', ttsExtraFiles: [], ttsRevision: '', revision: '' };
+const INERT = { disableThinking: false, appendNoThink: false, promptFamily: '', ttsFamily: '', ttsLanguage: '', ttsExtraFiles: [], ttsMode: 0 as const, ttsRevision: '', revision: '' };
 const plan = (device: string): Plan => ({ backend: 'ctranslate2', tier: device === 'cpu' ? 'cpu' : 'gpu-vulkan', device, computeType: 'int8', artifact: 'large-v3', rank: 1.0, config: INERT });
 const planOf = (backend: string, tier: string, device: string, computeType: string, artifact: string, rank: number): Plan => ({ backend, tier, device, computeType, artifact, rank, config: INERT });
 
@@ -1015,6 +1015,8 @@ describe('tiers, weights and dtypes', () => {
   it("before download, a card's own header set stands in for the rung's wide fallback (cosyvoice3's bf16 is vectors only)", async () => {
     seams.cachedFilePath = () => null;
     expect(await weightDtypes(ttsModel('cosyvoice3')!, 'q8_0')).toEqual(['bf16:vector', 'f16', 'f32', 'q8_0']);
+    // soprano's q8_0 file keeps bf16 in vectors only, so its pre-download verdict matches the file.
+    expect(await weightDtypes(ttsModel('soprano-1.1-80m')!, 'q8_0')).toEqual(['bf16:vector', 'f16', 'f32', 'q8_0']);
     // A card without one keeps the deliberately wide rung set.
     expect(new Set(await weightDtypes(ttsModel('ming3-tts-0.5b')!, 'q8_0'))).toEqual(RUNG_FALLBACK_DTYPES.q8_0);
   });
@@ -1106,6 +1108,26 @@ describe('op coverage', () => {
     await opCoverageFor({ ...m, devices: [m.devices[0], second, m.devices[1]], generation: 'G2' }, card, 'auto');
     expect(calls.length).toBeGreaterThan(0);
     expect(new Set(calls.map((c) => c[0]))).toEqual(new Set([0]));
+  });
+
+  it('an offline card is asked about its offline graph, a streaming one about its streaming graph', async () => {
+    const asked: string[] = [];
+    seams.deviceSupportsOps = async (_i, _s, f) => { asked.push(f); return { allSupported: true, unsupported: [], checked: [] }; };
+    const m = knownGpuMachine();
+    const clone = ttsModel('m5-tts-voiceclone')!;
+    const custom = ttsModel('m5-tts-customvoice')!;
+    const cbClone = await opCoverageFor(m, clone, 'auto');
+    expect(new Set(asked)).toEqual(new Set(['m5_tts.offline']));
+    expect(cbClone(0, 'tts', 'm5_tts.offline', clone.deployments[0].computeType)?.allSupported).toBe(true);
+    asked.length = 0;
+    await opCoverageFor(m, custom, 'auto');
+    expect(new Set(asked)).toEqual(new Set(['m5_tts']));
+    // The read-only twin reads the same keys.
+    benchSave({}, { generation: 'G1' });
+    const ct = clone.deployments[0].computeType;
+    benchSave({ [opsKey(m, 0, 'tts', 'm5_tts.offline', ct, await weightDtypes(clone, ct))]: { allSupported: false, unsupported: ['X'] } },
+      { generation: 'G1' });
+    expect((await cachedOpCoverage(m, [clone]))(0, 'tts', 'm5_tts.offline', ct)?.allSupported).toBe(false);
   });
 
   it('the lookup takes four arguments on every path', async () => {

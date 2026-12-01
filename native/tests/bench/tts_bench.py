@@ -1,11 +1,17 @@
 """Measures speech cards the way Handy measures recognizers (spec §8), into results.json next to this file, and renders
 src/lib/local-inference/native/ttsBenchmarks.json (Handy's catalog format) from it.
 
-  accuracy --cards <ids|all> [--precisions all|default|q8_0,…] [--n 20] [--device cpu|vulkan|metal] [--recognizer handy|soniox]
+  accuracy --cards <ids|all|streaming> [--precisions all|default|q8_0,…] [--n 20] [--device cpu|vulkan|metal]
+           [--recognizer handy|soniox] [--mode offline|streaming]   (streaming: its own slot, beside the offline grade)
   speed    --cards <ids|all> --machine <name> [--device …]       (every graded precision; GPU, then --device cpu)
+  latency  --cards <ids|streaming> --device cpu|vulkan [--k 20]  (first audio, chunk arrivals, offline wall; + traces)
+  cancel   --cards <ids|streaming> --device cpu                  (cancel mid-synth, then synth again: same audio as before?)
   render                                                          (results.json → ttsBenchmarks.json)
+  report-streaming                                                (streaming against offline; flagged lines say FLAG)
+  merge    --from <side results.json>                             (a side run's latency, cancel, streaming accuracy)
 
-SK_BENCH_RESULTS=<file> runs on its own results file and renders to <file stem>.handy.json beside it.
+SK_BENCH_RESULTS=<file> runs on its own results file and renders to <file stem>.handy.json beside it; its latency
+traces go to <file stem>.latency-traces.json (the main file's to latency-traces.json).
 
 Each (card, precision) runs in its own process: an abort loses that one cell, recorded as missing. Needs
 SOKUJI_NATIVE_DIR (a staged native build), the bench venv (README.md), and the network for model files and FLEURS text."""
@@ -13,6 +19,7 @@ import argparse
 import json
 import os
 import pathlib
+import statistics
 import subprocess
 import sys
 import time
@@ -32,9 +39,28 @@ CACHE = pathlib.Path.home() / '.cache' / 'sokuji-native-tests' / 'bench'
 _side = os.environ.get('SK_BENCH_RESULTS')
 RESULTS = pathlib.Path(_side) if _side else HERE / 'results.json'
 RENDERED = RESULTS.with_suffix('.handy.json') if _side else REPO / 'src' / 'lib' / 'local-inference' / 'native' / 'ttsBenchmarks.json'
+
+
+def traces_for(results: pathlib.Path) -> pathlib.Path:
+    """The latency traces beside a results file: latency-traces.json for the main one, <stem>.latency-traces.json for a
+    side run's (so a side file copied back beside the main one cannot overwrite the main traces)."""
+    if results == HERE / 'results.json':
+        return HERE / 'latency-traces.json'
+    return results.with_name(results.stem + '.latency-traces.json')
+
+
+TRACES = traces_for(RESULTS)
 JFK_TEXT = 'And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.'
 # A card listing ['multi'] is graded in these (the app's main languages).
 MULTI_LANGS = ['en', 'zh', 'ja', 'ko', 'es', 'fr', 'de']
+# The sample the shipped grades are taken on (accuracy --n 20): streaming accuracy scores a prefix of it.
+GRADED_N = 20
+# The sentence the app times a speech card with at load (electron/engine/accel/bench.ts, measureRtfTts).
+BENCH_TTS_TEXT = 'The weather is lovely today, so I will go for a walk in the park.'
+# The app's clip queue (src/lib/audio/clipQueue.ts): a clip continues at the tail while more than two render quanta
+# (128 samples at 24 kHz) of it are left, else starts one lead ahead of the clock.
+LEAD_MS = 50.0
+STARVED_MS = 2 * 128 / 24000 * 1000
 
 
 def parse_cell_output(returncode: int, stdout: str, stderr: str) -> dict:
@@ -215,8 +241,8 @@ def score(lang: str, refs: list, hyps: list) -> dict:
     pairs = [(r, h) for r, h in pairs if r.strip()]
     rs, hs = [p[0] for p in pairs], [p[1] for p in pairs]
     fn = jiwer.cer if metric == 'cer' else jiwer.wer
-    lo, _ = bootstrap_error_rate_ci(rs, hs, fn)
-    return {'error': 100 * fn(rs, hs), 'ciLower': 100 * lo, 'n': len(rs), 'metric': metric}
+    lo, hi = bootstrap_error_rate_ci(rs, hs, fn)
+    return {'error': 100 * fn(rs, hs), 'ciLower': 100 * lo, 'ciUpper': 100 * hi, 'n': len(rs), 'metric': metric}
 
 
 # ---------------------------------------------------------------------------------------------------------------- cells
@@ -280,6 +306,119 @@ def _to16k(np, pcm, rate):
     return np.interp(np.linspace(0, len(pcm) - 1, n), np.arange(len(pcm)), pcm).astype(np.float32)
 
 
+class Capture(list):
+    """The non-empty chunks of one streamed synth, and the sample rate they came at."""
+    rate = 0
+
+
+def stream_trace(model, text: str, lang: str, clock=time.perf_counter, capture=None):
+    """One streamed synth: ({text, wall_ms, chunks: [[t_ms, d_ms], …]}, pcm, rate). t_ms is when a non-empty chunk
+    arrived, from the synth start; d_ms its length (frames ÷ rate). `capture`, a list, keeps each non-empty chunk."""
+    chunks = []
+    t0 = clock()
+
+    def on_chunk(pcm, rate):
+        t = clock()
+        if len(pcm):
+            chunks.append([round((t - t0) * 1000, 1), round(len(pcm) / rate * 1000, 1)])
+            if capture is not None:
+                capture.append(pcm)
+                capture.rate = rate
+        return True
+
+    pcm, rate = model.synth(text, language=lang, on_chunk=on_chunk)
+    return {'text': text, 'wall_ms': round((clock() - t0) * 1000, 1), 'chunks': chunks}, pcm, rate
+
+
+def rtf_load(model, lang: str, clock=time.perf_counter):
+    """The rtf the app takes at load (measureRtfTts): wall ÷ audio of one synth of its sentence; None for no audio."""
+    t0 = clock()
+    pcm, rate = model.synth(BENCH_TTS_TEXT, language=lang)
+    spent, audio_s = clock() - t0, len(pcm) / rate
+    return round(spent / audio_s, 3) if audio_s > 0 else None
+
+
+def latency_run(model, lang: str, texts: list, streaming: bool, clock=time.perf_counter, capture=None) -> dict:
+    """A latency cell on a loaded, voiced handle, warmed with 'Hello.'. Streaming: the load-time rtf, then each text's
+    chunk arrivals (`capture`, a list, keeps the chunks of the first text only). Offline: each text's wall time and
+    audio length."""
+    model.synth('Hello.', language=lang)
+    if streaming:
+        return {'lang': lang, 'rtf_load': rtf_load(model, lang, clock),
+                'sentences': [stream_trace(model, text, lang, clock, capture if i == 0 else None)[0]
+                              for i, text in enumerate(texts)]}
+    sentences = []
+    for text in texts:
+        t0 = clock()
+        pcm, rate = model.synth(text, language=lang)
+        sentences.append({'wall_ms': round((clock() - t0) * 1000, 1), 'audio_s': round(len(pcm) / rate, 3)})
+    return {'lang': lang, 'sentences': sentences}
+
+
+SEAMS = pathlib.Path(os.environ.get('SK_BENCH_SEAMS') or pathlib.Path.home() / '.cache' / 'sokuji-native-tests' / 'bench' / 'seams')
+LONG_TEXT_CHARS = 330   # the text-chunk families split at about 300 characters: this is two chunks
+
+
+def long_text(lang: str) -> str:
+    """FLEURS sentences of `lang` (the latency command's source), joined with a space until at least LONG_TEXT_CHARS."""
+    text = ''
+    for sentence in latency_texts(lang, 20):
+        text = f'{text} {sentence}' if text else sentence
+        if len(text) >= LONG_TEXT_CHARS:
+            return text
+    raise RuntimeError(f'{lang}: FLEURS has too little text for {LONG_TEXT_CHARS} characters ({len(text)} found)')
+
+
+def cancel_verdict(a, b) -> dict:
+    """Whether two runs are the same audio, sample for sample."""
+    import numpy as np
+    n = min(len(a), len(b))
+    diff = float(np.max(np.abs(np.asarray(a[:n], dtype=np.float32) - np.asarray(b[:n], dtype=np.float32)))) if n else 0.0
+    return {'same': len(a) == len(b) and diff == 0.0, 'max_diff': diff, 'samples': [len(a), len(b)]}
+
+
+def cancel_run(model, text: str, lang: str, clock=time.perf_counter) -> dict:
+    """A discarded warm-up (a fresh handle's first run may differ: MOSS-TTS-Nano's does), runs A1 and A2, a synth
+    cancelled at its first chunk (it must raise status -5), run B. `repeatable`: A1 equals A2 (repeat_max_diff,
+    repeat_samples); `same`: B equals A2 (max_diff, samples), the steady state the cancel interrupted, or None when the
+    card does not repeat itself (equality cannot judge the cancel then). Plus cancel_ms (first chunk to the raise) and
+    chunks_before (chunks delivered before the raise)."""
+    model.synth(text, language=lang)
+    a1, _ = model.synth(text, language=lang)
+    a2, _ = model.synth(text, language=lang)
+    seen = []
+
+    def stop(pcm, rate):
+        seen.append(clock())
+        return False
+    try:
+        model.synth(text, language=lang, on_chunk=stop)
+    except Exception as e:   # NativeError (kept out of this module's imports: the binding loads lazily)
+        if getattr(e, 'status', None) != -5:
+            return {'missing': f'cancel raised {e!r}, not status -5'}
+        raised = clock()
+    else:
+        return {'missing': 'a cancelled synth did not raise'}
+    if not seen:
+        return {'missing': 'cancelled before its first chunk'}
+    b, _ = model.synth(text, language=lang)
+    repeat, after = cancel_verdict(a1, a2), cancel_verdict(a2, b)
+    return {'repeatable': repeat['same'], 'same': after['same'] if repeat['same'] else None,
+            'max_diff': after['max_diff'], 'samples': after['samples'],
+            'repeat_max_diff': repeat['max_diff'], 'repeat_samples': repeat['samples'],
+            'cancel_ms': round((raised - seen[0]) * 1000, 1), 'chunks_before': len(seen)}
+
+
+def save_seam(folder, name: str, chunks: list, rate: int) -> None:
+    """A streamed sentence's raw chunks (float32 interleaved, native rate) as <name>.f32 with <name>.json beside it."""
+    import numpy as np
+    folder = pathlib.Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    channels = chunks[0].shape[1] if chunks[0].ndim > 1 else 1
+    np.concatenate([np.ascontiguousarray(c, dtype=np.float32).reshape(-1) for c in chunks]).tofile(folder / f'{name}.f32')
+    (folder / f'{name}.json').write_text(json.dumps({'rate': rate, 'channels': channels, 'frames': [len(c) for c in chunks]}))
+
+
 def cell(args: dict) -> dict:
     import numpy as np
     sys.path.insert(0, str(REPO / 'native' / 'python'))
@@ -293,8 +432,25 @@ def cell(args: dict) -> dict:
     soniox = use == 'soniox'
     asr_path = recognizer(lang) if use == 'handy' else None
     dev = _device(sk, args['device'])
-    model = sk.tts_load(str(rung_files(card, quant)), card['family'], dev, **({'language': card['loadLanguage']} if card['loadLanguage'] else {}))
+    # Every cell names the way it synthesizes: offline unless it asks to stream. Offline keeps the shipped grades' and
+    # speeds' meaning (both measured before speech streamed); only latency and accuracy --mode streaming stream.
+    mode = args.get('mode', 'offline')
+    load_mode = sk.TTS_MODE_STREAMING if mode == 'streaming' else sk.TTS_MODE_OFFLINE
+    model = sk.tts_load(str(rung_files(card, quant)), card['family'], dev, mode=load_mode,
+                        **({'language': card['loadLanguage']} if card['loadLanguage'] else {}))
     _voice(model, card, np)
+    if args['kind'] == 'cancel':
+        got = cancel_run(model, long_text(lang), lang)
+        model.unload()
+        return got
+    if args['kind'] == 'latency':
+        kept = Capture() if mode == 'streaming' else None
+        got = latency_run(model, lang, latency_texts(lang, args['k']), streaming=mode == 'streaming', capture=kept)
+        if kept:   # the seam check reads the first sentence's chunks (seams.ts); only a streamed cell has seams
+            tier = 'cpu' if args['device'] == 'cpu' else 'accelerated'
+            save_seam(SEAMS, f"{card['id']}@{quant}.{tier}", kept, kept.rate)
+        model.unload()
+        return got
     if args['kind'] == 'speed':
         model.synth('Hello.', language=lang)   # warm
         text = ' '.join(fleurs.sample_sentences(lang, 6))
@@ -305,11 +461,19 @@ def cell(args: dict) -> dict:
         if runaway(len(pcm) / rate, text):
             return {'missing': f'runaway: {len(pcm) / rate:.0f} s of audio for {len(text)} characters'}
         return {'speech_s': len(pcm) / rate, 'compute_s': spent, 'performance': (len(pcm) / rate) / spent}
-    refs = fleurs.sample_sentences(lang, args['n'])
-    audio = []
-    for text in refs:
-        pcm, rate = model.synth(text, language=lang)
-        audio.append(_to16k(np, pcm, rate))
+    refs = accuracy_texts(lang, args['n'], mode)
+    audio, trace = [], None
+    if mode == 'streaming':
+        model.synth('Hello.', language=lang)   # warm, as a latency cell is: the trace times a warm handle
+        trace = {'family': card['family'], 'lang': lang, 'rtf_load': rtf_load(model, lang), 'sentences': []}
+        for text in refs:
+            sentence, pcm, rate = stream_trace(model, text, lang)
+            trace['sentences'].append({**sentence, 'chars': len(text), 'audio_s': round(len(pcm) / rate, 3)})
+            audio.append(_to16k(np, pcm, rate))
+    else:
+        for text in refs:
+            pcm, rate = model.synth(text, language=lang)
+            audio.append(_to16k(np, pcm, rate))
     model.unload()
     if soniox:
         key = soniox_key()
@@ -326,6 +490,8 @@ def cell(args: dict) -> dict:
     out['device'] = args['device']
     if refused:
         out['asrRefused'] = refused
+    if trace is not None:
+        out['trace'] = trace                   # the parent moves it to the traces file (record_accuracy)
     return out
 
 
@@ -350,15 +516,29 @@ def cell_minutes() -> float:
 
 def cell_threads(device: str, kind: str = 'accuracy') -> int:
     """Threads a cell gives the library (0 = its own choice): an accuracy cell on the CPU is capped so it leaves the
-    machine usable; a speed cell times what the app does, so it always gets the library's own count."""
-    return int(os.environ.get('SK_BENCH_THREADS', '8')) if device == 'cpu' and kind == 'accuracy' else 0
+    machine usable, and so is a cancel cell (a correctness check, not a timing); a speed or latency cell times what the
+    app does, so it always gets the library's own count."""
+    return int(os.environ.get('SK_BENCH_THREADS', '8')) if device == 'cpu' and kind in ('accuracy', 'cancel') else 0
+
+
+# The families whose S3Gen decoder reads seed 0 as "pick a random one" (audio.cpp s3gen_runtime.cpp choose_seed).
+S3GEN_FAMILIES = ('chatterbox', 'kitten_tts2', 'chatterbox_turbo')
+
+
+def cell_seed(family: str) -> str:
+    """The seed a cell fixes (SOKUJI_TTS_SEED; owner, 2026-12-01: production draws a random one per synthesis): the one
+    every measurement was taken with, 0, or 1 for the S3Gen families."""
+    return '1' if family in S3GEN_FAMILIES else '0'
 
 
 def run_cell(args: dict) -> dict:
     limit = cell_minutes()
+    # The cell's own process starts with the seed fixed, so the library reads it on every platform (a Windows CRT reads
+    # the environment its process started with).
+    env = {**os.environ, 'SOKUJI_TTS_SEED': cell_seed(args.get('card', {}).get('family', ''))}
     try:
         p = subprocess.run([sys.executable, __file__, '_cell', json.dumps(args)], capture_output=True, text=True,
-                           env=os.environ, timeout=limit * 60)
+                           env=env, timeout=limit * 60)
     except subprocess.TimeoutExpired:
         return {'missing': f'timed out after {limit:g} min'}
     return parse_cell_output(p.returncode, p.stdout, p.stderr)
@@ -366,16 +546,170 @@ def run_cell(args: dict) -> dict:
 
 # ---------------------------------------------------------------------------------------------------------- results
 
-def pending_langs(entry: dict, langs: list, n: int, device: str, recognizer: str = 'handy') -> list:
-    """The languages of `entry` still to measure at `n` sentences on `device` by `recognizer`: a cell already scored
-    that way is kept (a killed run restarts where it stopped); a missing cell, or one scored another way, is measured
-    again — results are keyed by card and precision only. A cell from before cells recorded their recognizer was
-    scored by Handy's."""
-    done = entry.get('accuracy', {})
+def accuracy_slot(mode: str) -> str:
+    """Where an accuracy cell of `mode` is kept: streaming has its own slot, so the offline grade stays the shipped one."""
+    return 'accuracy_streaming' if mode == 'streaming' else 'accuracy'
+
+
+def pending_langs(entry: dict, langs: list, n: int, device: str, recognizer: str = 'handy', mode: str = 'offline') -> list:
+    """The languages of `entry` still to measure at `n` sentences on `device` by `recognizer` in `mode`: a cell already
+    scored that way is kept (a killed run restarts where it stopped); a missing cell, or one scored another way, is
+    measured again — results are keyed by card and precision only. A cell from before cells recorded their recognizer
+    was scored by Handy's, and one from before they recorded their mode was offline."""
+    done = entry.get(accuracy_slot(mode), {})
     def same(c):
         return ('error' in c and c.get('nRequested') == n and c.get('device') == device
-                and c.get('recognizerRequested', c.get('recognizer', 'handy')) == recognizer)
+                and c.get('recognizerRequested', c.get('recognizer', 'handy')) == recognizer
+                and c.get('mode', 'offline') == mode)
     return [l for l in langs if not same(done.get(l, {}))]
+
+
+def accuracy_texts(lang: str, n: int, mode: str) -> list:
+    """An accuracy cell's sentences. Streaming takes the first `n` of the graded sample, so it compares with the
+    offline grade on sentences that grade was taken on."""
+    return fleurs.sample_sentences(lang, GRADED_N)[:n] if mode == 'streaming' else fleurs.sample_sentences(lang, n)
+
+
+def record_accuracy(results: dict, traces: dict, cell_args: dict, got: dict) -> None:
+    """A finished accuracy cell into its mode's slot (a scored one stamped with that mode); a streaming cell's trace,
+    with each sentence's characters and audio length, into the traces file as "<card>@<quant>/accuracy-<lang>"."""
+    key, lang = f"{cell_args['card']['id']}@{cell_args['quant']}", cell_args['lang']
+    mode = cell_args.get('mode', 'offline')
+    got = dict(got)
+    trace = got.pop('trace', None)
+    if 'error' in got:
+        got['mode'] = mode
+    results[key].setdefault(accuracy_slot(mode), {})[lang] = got
+    if mode == 'streaming':
+        if trace is not None:
+            traces[f'{key}/accuracy-{lang}'] = trace
+        else:
+            traces.pop(f'{key}/accuracy-{lang}', None)   # a dead cell leaves no earlier run's trace behind
+
+
+def stall_free_start_ms(chunks) -> float:
+    """The latest playback start (ms from the synth start) that never runs dry. Chunk i plays at start + Σ_{j<i} d_j,
+    and must have arrived by then: start = max_i (t_i − Σ_{j<i} d_j)."""
+    start, played = None, 0.0
+    for t, d in chunks:
+        start = t - played if start is None else max(start, t - played)
+        played += d
+    return 0.0 if start is None else start
+
+
+def stall_ms_if_immediate(chunks, lead_ms: float = LEAD_MS) -> float:
+    """The silence inside a sentence played as each chunk arrives, scheduled as the app's ClipQueue does: a chunk
+    continues at the tail while more than STARVED_MS of it is left, else starts `lead_ms` after it arrives, and that
+    fresh start (after the first chunk) leaves a gap."""
+    tail, stalled = None, 0.0
+    for t, d in chunks:
+        if tail is not None and tail > t + STARVED_MS:
+            at = tail
+        else:
+            at = t + lead_ms
+            if tail is not None:
+                stalled += max(0.0, at - tail)
+        tail = at + d
+    return stalled
+
+
+def latency_summary(stream: dict, offline: dict) -> dict:
+    """`results[card@quant].latency[tier]` from a latency cell pair: per-sentence medians, every chunk's length, and
+    the slowdown (median of streamed wall ÷ offline wall). Either cell dead: missing, which report-streaming flags."""
+    for name, got in (('streaming', stream), ('offline', offline)):
+        if 'missing' in got:
+            return {'missing': f"{name}: {got['missing']}"}
+    pairs = list(zip(stream['sentences'], offline['sentences']))
+    lengths = [d for s, _ in pairs for _, d in s['chunks']]
+    if not lengths:
+        return {'missing': 'no audio' if pairs else 'no sentences'}
+
+    def median(f, digits=1):
+        return round(statistics.median(f(s, o) for s, o in pairs), digits)
+
+    return {
+        'lang': stream['lang'], 'k': len(pairs), 'rtf_load': stream.get('rtf_load'),
+        'ttfa_ms': median(lambda s, o: s['chunks'][0][0] if s['chunks'] else s['wall_ms']),
+        'wall_ms': median(lambda s, o: s['wall_ms']),
+        'offline_wall_ms': median(lambda s, o: o['wall_ms']),
+        'audio_s': median(lambda s, o: o['audio_s'], 3),
+        'n_chunks': median(lambda s, o: len(s['chunks'])),
+        'stall_free_start_ms': median(lambda s, o: stall_free_start_ms(s['chunks'])),
+        'stall_ms_if_immediate': median(lambda s, o: stall_ms_if_immediate(s['chunks'])),
+        'chunk_ms': {'min': min(lengths), 'median': round(statistics.median(lengths), 1), 'max': max(lengths)},
+        'slowdown': median(lambda s, o: s['wall_ms'] / o['wall_ms'], 3),
+    }
+
+
+def record_latency(entry: dict, traces: dict, key: str, tier: str, card: dict, stream: dict, offline: dict) -> dict:
+    """A latency cell pair into `entry.latency[tier]`, and its trace into the traces file as "<key>/<tier>"; a dead
+    pair replaces an earlier figure and drops its trace."""
+    summary = latency_summary(stream, offline)
+    entry.setdefault('latency', {})[tier] = summary
+    if 'missing' in summary:
+        traces.pop(f'{key}/{tier}', None)
+    else:
+        traces[f'{key}/{tier}'] = {
+            'family': card['family'], 'lang': stream['lang'], 'rtf_load': stream.get('rtf_load'),
+            'sentences': [{**s, 'offline_wall_ms': o['wall_ms']} for s, o in zip(stream['sentences'], offline['sentences'])]}
+    return summary
+
+
+def streaming_verdict(offline_cell: dict, streaming_cell: dict) -> dict:
+    """Whether streaming speaks clearly worse than offline: its error above the offline grade's upper bound (ciUpper;
+    a grade from before cells kept it mirrors its lower bound about the error)."""
+    if 'ciUpper' in offline_cell:
+        upper, source = offline_cell['ciUpper'], 'ciUpper'
+    else:
+        upper, source = 2 * offline_cell['error'] - offline_cell.get('ciLower', offline_cell['error']), 'mirrored'
+    return {'worse': streaming_cell['error'] > upper, 'upper': upper, 'upper_source': source}
+
+
+def cancel_line(key: str, tier: str, c: dict) -> str:
+    """report-streaming's line for a cancel cell (cancel_run). ok only when the run after the cancel is the same audio
+    as before it; FLAG when it differs, when the card does not repeat itself so equality cannot judge the cancel (same
+    is None: not judged, never a pass), or when the cell died. A cell from before `repeatable` was kept (B compared
+    with the first run) reads the same way."""
+    if 'missing' in c:
+        return f"{key:40} {tier:11} cancel missing ({c['missing']})  FLAG"
+    took = f"cancel {c['cancel_ms']:.1f} ms" if 'cancel_ms' in c else 'cancel time not kept'
+    if c.get('same') is True:
+        return f"{key:40} {tier:11} cancel then resume: the same audio ({took})  ok"
+    if c.get('same') is False:
+        return f"{key:40} {tier:11} cancel then resume: differs by {c.get('max_diff', float('nan')):.3g} ({took})  FLAG"
+    return (f"{key:40} {tier:11} cancel then resume: not judged, the card does not repeat itself "
+            f"(two runs differ by {c.get('repeat_max_diff', float('nan')):.3g}; {took})  FLAG")
+
+
+def streaming_report(results: dict) -> list:
+    """report-streaming's lines: each card's latency and cancel cell per tier, and its streaming accuracy per language
+    against the offline grade, each with both sample sizes. A line that needs the owner's eye (worse, dead, nothing to
+    compare with, a cancel not shown to leave the card clean) ends in FLAG."""
+    size = lambda cell: cell.get('n', cell.get('nRequested', '?'))
+    lines = []
+    for key, r in sorted(results.items()):
+        if key.startswith('_'):
+            continue
+        for tier, s in sorted(r.get('latency', {}).items()):
+            if 'missing' in s:
+                lines.append(f"{key:40} {tier:11} latency missing ({s['missing']})  FLAG")
+            else:
+                lines.append(f"{key:40} {tier:11} first audio {s['ttfa_ms']:.0f} ms, stall-free start "
+                             f"{s['stall_free_start_ms']:.0f} ms against offline {s['offline_wall_ms']:.0f} ms, "
+                             f"{s['stall_ms_if_immediate']:.0f} ms of stalls if played at once, slowdown {s['slowdown']:.2f}")
+        for tier, c in sorted(r.get('cancel', {}).items()):
+            lines.append(cancel_line(key, tier, c))
+        for lang, st in sorted(r.get('accuracy_streaming', {}).items()):
+            off = r.get('accuracy', {}).get(lang, {})
+            if 'error' not in st:
+                lines.append(f"{key:40} {lang:4} streaming missing ({st.get('missing', 'no error')})  FLAG")
+            elif 'error' not in off:
+                lines.append(f"{key:40} {lang:4} streaming {st['error']:.1f}, no offline grade to compare with  FLAG")
+            else:
+                v = streaming_verdict(off, st)
+                lines.append(f"{key:40} {lang:4} streaming {st['error']:.1f} (n {size(st)}) against offline {off['error']:.1f} "
+                             f"(n {size(off)}), upper {v['upper']:.1f} ({v['upper_source']})  {'WORSE  FLAG' if v['worse'] else 'ok'}")
+    return lines
 
 
 def runaway(speech_s: float, text: str) -> bool:
@@ -404,6 +738,56 @@ def load_results() -> dict:
     return json.loads(RESULTS.read_text()) if RESULTS.exists() else {}
 
 
+def load_traces(path=None) -> dict:
+    path = path or TRACES
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def save_traces(traces: dict, path=None) -> None:
+    """The traces, one sentence per line: a chunk list laid out a value per line would run to hundreds of thousands."""
+    def entry(e):
+        fields = [f'  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}' for k, v in sorted(e.items()) if k != 'sentences']
+        if 'sentences' in e:
+            rows = ',\n'.join(f'   {json.dumps(s, ensure_ascii=False, sort_keys=True)}' for s in e['sentences'])
+            fields.append(f'  "sentences": [\n{rows}\n  ]')
+        return '{\n' + ',\n'.join(fields) + '\n }'
+    body = ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {entry(traces[k])}' for k in sorted(traces))
+    (path or TRACES).write_text('{\n' + body + '\n}\n', encoding='utf-8')
+
+
+# What a side run (another machine, SK_BENCH_RESULTS) brings back: its grades and speeds stay its own.
+MERGED_SECTIONS = ('latency', 'cancel', 'accuracy_streaming')
+
+
+def merge_side(results: dict, traces: dict, side: dict, side_traces: dict) -> None:
+    """A side run's MERGED_SECTIONS into `results`, cell by cell (the side wins a tier or language both have), and the
+    trace of every cell it brings (a cell it brings without one drops the main file's)."""
+    for key, s in side.items():
+        if key.startswith('_'):
+            continue
+        sections = {name: s[name] for name in MERGED_SECTIONS if s.get(name)}
+        if not sections:
+            continue
+        entry = results.setdefault(key, {'languages': s['languages'], 'accuracy': {}, 'performance': {}})
+        for name, cells in sections.items():
+            entry.setdefault(name, {}).update(cells)
+        for name in ([f'{key}/{tier}' for tier in sections.get('latency', {})]
+                     + [f'{key}/accuracy-{lang}' for lang in sections.get('accuracy_streaming', {})]):
+            if name in side_traces:
+                traces[name] = side_traces[name]
+            else:
+                traces.pop(name, None)
+
+
+def merge(side_path) -> None:
+    """`merge --from <side results.json>`: the side run (and its traces beside it) into this run's files."""
+    side_path = pathlib.Path(side_path)
+    results, traces = load_results(), load_traces()
+    merge_side(results, traces, json.loads(side_path.read_text()), load_traces(traces_for(side_path)))
+    save_and_render(results)
+    save_traces(traces)
+
+
 def save_and_render(results: dict) -> None:
     RESULTS.write_text(json.dumps(results, ensure_ascii=False, indent=1, sort_keys=True) + '\n')
     models, rows = [], {}
@@ -421,68 +805,148 @@ def card_langs(card: dict) -> list:
     return MULTI_LANGS if card['languages'] == ['multi'] else card['languages']
 
 
+def timing_lang(card: dict) -> str:
+    """The language speed and latency time a card in: English when it speaks it, else its first language."""
+    langs = card_langs(card)
+    return 'en' if 'en' in langs else langs[0]
+
+
+def latency_texts(lang: str, k: int) -> list:
+    """A latency cell's sentences: single FLEURS sentences of 60-150 characters (design §5.6)."""
+    return fleurs.sample_sentences(lang, k, min_chars=60, max_chars=150)
+
+
+def streaming_langs(card: dict, requested: list) -> list:
+    """Streaming accuracy's languages for `card`: the requested ones it speaks, else its first (every card asked for
+    is measured in something); all of its own when none are requested."""
+    langs = card_langs(card)
+    if not requested:
+        return list(langs)
+    return [l for l in requested if l in langs] or langs[:1]
+
+
+def choose_cards(allc: list, spec: str) -> list:
+    """--cards: 'all', 'streaming' (every card that streams), or ids, in catalog order."""
+    if spec == 'all':
+        return list(allc)
+    if spec == 'streaming':
+        return [c for c in allc if c['streaming']]
+    ids = set(spec.split(','))
+    return [c for c in allc if c['id'] in ids]
+
+
+def latency_cards(chosen: list, device: str) -> list:
+    """The cards a latency run times on `device`: on the CPU only those with a CPU deployment (dump-cards.ts cpuTier)."""
+    return [c for c in chosen if device != 'cpu' or c['cpuTier']]
+
+
 def main() -> None:
     if len(sys.argv) > 1 and sys.argv[1] == '_cell':
         print('CELL ' + json.dumps(cell(json.loads(sys.argv[2]))), flush=True)
         return
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['accuracy', 'speed', 'render'])
-    ap.add_argument('--cards', default='all')
+    ap.add_argument('command', choices=['accuracy', 'speed', 'latency', 'cancel', 'render', 'report-streaming', 'merge'])
+    ap.add_argument('--cards', default=None, help="ids, 'all' or 'streaming' (default: all; latency and cancel: streaming)")
     ap.add_argument('--precisions', default='all')
     ap.add_argument('--langs', default='')
-    ap.add_argument('--n', type=int, default=20)
+    ap.add_argument('--n', type=int, default=GRADED_N)
+    ap.add_argument('--k', type=int, default=20, help='latency: sentences per cell')
     ap.add_argument('--device', default='vulkan')
     ap.add_argument('--machine', default='')
     ap.add_argument('--jobs', type=int, default=1,
-                    help='accuracy cells at once (each its own process and model); speed always runs one at a time')
+                    help='accuracy cells at once (each its own process and model); speed and latency run one at a time')
     ap.add_argument('--recognizer', choices=['handy', 'soniox'], default='handy',
                     help="handy: the recognizer Handy grades best per language (recognizers.json); soniox: Soniox's async model")
+    ap.add_argument('--mode', choices=['offline', 'streaming'], default='offline',
+                    help="accuracy: offline (the shipped grades' meaning) or streaming (streaming cards, accuracy_streaming)")
+    ap.add_argument('--from', dest='side', default=None, help='merge: the side run\'s results file')
     a = ap.parse_args()
+    if a.command == 'merge':
+        if not a.side:
+            ap.error('merge needs --from <side results.json>')
+        merge(a.side)
+        return
     results = load_results()
-    if a.mode == 'render':
+    if a.command == 'render':
         save_and_render(results)
         return
+    if a.command == 'report-streaming':
+        print('\n'.join(streaming_report(results)) or 'nothing measured: no latency or accuracy_streaming sections')
+        return
     allc = cards()
-    chosen = allc if a.cards == 'all' else [c for c in allc if c['id'] in a.cards.split(',')]
-    if a.mode == 'accuracy':
+    chosen = choose_cards(allc, a.cards or ('streaming' if a.command in ('latency', 'cancel') else 'all'))
+    tier = 'cpu' if a.device == 'cpu' else 'accelerated'
+    if a.command == 'latency':
+        traces = load_traces()
+        timed = latency_cards(chosen, a.device)
+        for card in chosen:
+            if card not in timed:
+                print(f"{card['id']:40} {tier:11} skipped: no CPU deployment", flush=True)
+        for card in timed:
+            quant = card['defaultQuant']
+            key = f"{card['id']}@{quant}"
+            entry = results.setdefault(key, {'languages': card_langs(card), 'accuracy': {}, 'performance': {}})
+            base = {'kind': 'latency', 'card': card, 'quant': quant, 'lang': timing_lang(card), 'k': a.k, 'device': a.device}
+            stream = run_cell({**base, 'mode': 'streaming'})
+            # The offline half only beside a live streaming half: the pair is missing either way.
+            offline = run_cell({**base, 'mode': 'offline'}) if 'missing' not in stream else {'missing': 'not run'}
+            got = record_latency(entry, traces, key, tier, card, stream, offline)
+            print(f"{key:40} {tier:11} {got.get('missing') or {k: got[k] for k in ('ttfa_ms', 'stall_free_start_ms', 'offline_wall_ms', 'slowdown')}}",
+                  flush=True)
+            save_and_render(results)   # every card: a killed run loses only the card it was in
+            save_traces(traces)
+        return
+    if a.command == 'cancel':
+        for card in latency_cards(chosen, a.device):
+            quant = card['defaultQuant']
+            key = f"{card['id']}@{quant}"
+            entry = results.setdefault(key, {'languages': card_langs(card), 'accuracy': {}, 'performance': {}})
+            got = run_cell({'kind': 'cancel', 'card': card, 'quant': quant, 'lang': timing_lang(card), 'device': a.device,
+                            'mode': 'streaming'})
+            entry.setdefault('cancel', {})[tier] = got
+            print(f"{key:40} {tier:11} {got}", flush=True)
+            save_and_render(results)   # every card: a killed run loses only the card it was in
+        return
+    if a.command == 'accuracy':
         rec = f'soniox:{SONIOX_MODEL}' if a.recognizer == 'soniox' else 'handy'
+        streaming = a.mode == 'streaming'
+        if streaming:
+            chosen = [c for c in chosen if c['streaming']]   # a card that does not stream has no streaming handle
+        requested = a.langs.split(',') if a.langs else []
+        traces = load_traces() if streaming else {}
         cells = []
         for card in chosen:
-            langs = a.langs.split(',') if a.langs else card_langs(card)
+            langs = streaming_langs(card, requested) if streaming else (requested or card_langs(card))
             quants = [r['quant'] for r in card['rungs']] if a.precisions == 'all' else (
                 [card['defaultQuant']] if a.precisions == 'default' else a.precisions.split(','))
             for quant in quants:
                 entry = results.setdefault(f"{card['id']}@{quant}", {'languages': card_langs(card), 'accuracy': {}, 'performance': {}})
-                for lang in pending_langs(entry, langs, a.n, a.device, rec):
+                for lang in pending_langs(entry, langs, a.n, a.device, rec, a.mode):
                     cells.append({'kind': 'accuracy', 'card': card, 'quant': quant, 'lang': lang, 'n': a.n,
-                                  'device': a.device, 'recognizer': rec})
+                                  'device': a.device, 'recognizer': rec, 'mode': a.mode})
 
         def done(cell_args, got):
             key = f"{cell_args['card']['id']}@{cell_args['quant']}"
-            results[key]['accuracy'][cell_args['lang']] = got
+            record_accuracy(results, traces, cell_args, got)
             print(f"{key:40} {cell_args['lang']:4} {got.get('error', got.get('missing'))}", flush=True)
             save_and_render(results)   # every cell: a killed run loses only the cells it was in
+            if streaming:
+                save_traces(traces)
 
         run_cells(cells, run_cell, a.jobs, done)
         save_and_render(results)
         return
     for card in chosen:
-        langs = a.langs.split(',') if a.langs else card_langs(card)
-        quants = [r['quant'] for r in card['rungs']] if a.precisions == 'all' else (
-            [card['defaultQuant']] if a.precisions == 'default' else a.precisions.split(','))
-        if a.mode == 'speed':
-            quants = speed_quants(card, results)
-            if a.machine:
-                results['_machine'] = a.machine
+        quants = speed_quants(card, results)
+        if a.machine:
+            results['_machine'] = a.machine
         for quant in quants:
             key = f"{card['id']}@{quant}"
             entry = results.setdefault(key, {'languages': card_langs(card), 'accuracy': {}, 'performance': {}})
-            tier = 'cpu' if a.device == 'cpu' else 'accelerated'
-            got = run_cell({'kind': 'speed', 'card': card, 'quant': quant, 'lang': card_langs(card)[0] if 'en' not in card_langs(card) else 'en', 'device': a.device})
+            got = run_cell({'kind': 'speed', 'card': card, 'quant': quant, 'lang': timing_lang(card), 'device': a.device})
             record_speed(entry, tier, got)
             print(f"{key:40} {tier:11} {got}", flush=True)
             save_and_render(results)
-
 
 if __name__ == '__main__':
     main()

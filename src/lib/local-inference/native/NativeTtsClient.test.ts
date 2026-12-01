@@ -219,12 +219,19 @@ describe('NativeTtsClient synthesis budget', () => {
   it('scales the one-shot timeout with the text length and the model RTF', async () => {
     const conn = new FakeSidecarConnection();
     const c = await initWithRtf(conn, 7.87);
-    const text = 'x'.repeat(240);                    // ~20s of speech at 12 chars/s
+    const text = 'x'.repeat(260);                    // ~20s of speech at 13 chars/s
     void c.generate(text);
     // 20s x 7.87 x 2 safety = 314.8s, over the 300s ceiling.
     expect(budgetOf(conn)).toBe(300_000);
-    const shorter = 'y'.repeat(120);                 // ~10s of speech -> 157.4s
+    const shorter = 'y'.repeat(130);                 // ~10s of speech -> 157.4s
     void c.generate(shorter);
+    expect(budgetOf(conn)).toBe(157_400);
+  });
+
+  it('budgets CJK text by its own speech rate, not the Latin rate (task #199)', async () => {
+    const conn = new FakeSidecarConnection();
+    const c = await initWithRtf(conn, 7.87);
+    void c.generate('我'.repeat(33));                // ~10s of speech at 3.3 chars/s, not 2.5s
     expect(budgetOf(conn)).toBe(157_400);
   });
 
@@ -238,7 +245,7 @@ describe('NativeTtsClient synthesis budget', () => {
   it('budgets an unreported RTF like the slowest family measured, not like a fast one', async () => {
     const conn = new FakeSidecarConnection();
     const c = await initWithRtf(conn, undefined);
-    void c.generate('z'.repeat(120));                // ~10s x assumed 8 x 2 = 160s
+    void c.generate('z'.repeat(130));                // ~10s x assumed 8 x 2 = 160s
     expect(budgetOf(conn)).toBe(160_000);
   });
 

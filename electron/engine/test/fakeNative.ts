@@ -26,6 +26,8 @@ export interface FakeNativeOptions {
   tts?: FakeTtsOptions;
   /** resample(): what a test stands in for speexdsp. */
   resample?: (pcm: Float32Array, channels: number, fromRate: number, toRate: number) => Float32Array;
+  /** new Resampler(): the stateful stream resampler a test stands in for speexdsp. */
+  Resampler?: new (channels: number, fromRate: number, toRate: number) => { process(pcm: Float32Array): Float32Array; flush(): Float32Array };
 }
 
 export interface FakeTtsChunk { pcm: number[] | Float32Array; rate?: number; channels?: number }
@@ -44,6 +46,10 @@ export interface FakeTtsOptions {
   wedged?: boolean;
   /** Each synth fails with this after its first chunk. */
   failAfterFirst?: string;
+  /** Each chunk comes this long after the one before (the first, this long after the start), on setTimeout. */
+  chunkEveryMs?: number;
+  /** Each synth delivers this many chunks, then never delivers another, never ends and never looks at its signal. */
+  stallAfter?: number;
   /** Each synth fails with this before any chunk. */
   synthError?: string;
   loadError?: string;
@@ -64,7 +70,7 @@ export class FakeTts {
   started: Promise<void> = new Promise((r) => { this.markStarted = r; });
   private releaseGate!: () => void;
   private readonly gate: Promise<void> = new Promise((r) => { this.releaseGate = r; });
-  constructor(readonly path: string, readonly deviceIndex: number | null, readonly loadOptions: { family: string; language?: string | null }, private readonly o: FakeTtsOptions) {
+  constructor(readonly path: string, readonly deviceIndex: number | null, readonly loadOptions: { family: string; language?: string | null; mode?: number }, private readonly o: FakeTtsOptions) {
     this.capabilities = { streaming: false, clones: true, transcriptRequired: false, sampleRate: 24000, ...(o.caps ?? {}) };
   }
   release(): void {
@@ -102,11 +108,14 @@ export class FakeTts {
         if (this.o.needsVoice && this.preset === null && this.voice === null) throw nativeError('PocketTTS session prepare() requires a session voice via --voice-id or --voice-ref', -8);
         if (this.o.gateBefore) await this.gate;
         for (let i = 0; i < chunks.length; i++) {
+          if (i === this.o.stallAfter) await new Promise<never>(() => {});
+          if (this.o.chunkEveryMs) await new Promise((r) => setTimeout(r, this.o.chunkEveryMs));
           if (opts.signal?.aborted) throw cancelled();
           deliver(chunks[i]);
           if (i === 0 && this.o.failAfterFirst) throw new Error(this.o.failAfterFirst);
           if (i === 0 && this.o.gateAfterFirst) await this.gate;
         }
+        if (this.o.stallAfter === chunks.length) await new Promise<never>(() => {});   // silent after its last chunk, never ending
       } finally {
         this.active -= 1;
       }
@@ -298,6 +307,7 @@ export function makeFakeNative(opts: FakeNativeOptions = {}): FakeNative {
     },
     audioFamilies: () => [],
     resample: opts.resample ?? notScripted('resample'),
+    Resampler: opts.Resampler ?? class { constructor() { throw new Error('fake native: Resampler is not scripted in this test'); } },
     asrModels,
     asrLoad: opts.asr
       ? async (path: string, deviceIndex: number | null) => {
@@ -320,7 +330,7 @@ export function makeFakeNative(opts: FakeNativeOptions = {}): FakeNative {
       : notScripted('translateLoad'),
     ttsModels,
     ttsLoad: opts.tts
-      ? async (path: string, deviceIndex: number | null, o: { family: string; language?: string | null }) => {
+      ? async (path: string, deviceIndex: number | null, o: { family: string; language?: string | null; mode?: number }) => {
         calls.push('ttsLoad');
         if (opts.tts!.loadError) throw nativeError(opts.tts!.loadError, -3);
         const t = new FakeTts(path, deviceIndex, o, opts.tts!);

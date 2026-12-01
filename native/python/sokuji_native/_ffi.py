@@ -3,7 +3,7 @@ the header; SK_ABI_VERSION here is compared against contract.json and sk_abi_ver
 from ctypes import (CDLL, CFUNCTYPE, POINTER, Structure, c_bool, c_char, c_char_p, c_float, c_int32,
                      c_size_t, c_uint32, c_uint64, c_void_p)
 
-SK_ABI_VERSION = 2
+SK_ABI_VERSION = 3
 
 SK_OK = 0
 SK_ERR_INVALID_ARGUMENT = -1
@@ -82,7 +82,7 @@ AUDIO_CB = CFUNCTYPE(c_bool, POINTER(c_float), c_size_t, c_int32, c_int32, c_voi
 
 
 class sk_tts_options(Structure):
-    _fields_ = [("family", c_char_p), ("language", c_char_p)]
+    _fields_ = [("family", c_char_p), ("language", c_char_p), ("mode", c_int32)]
 
 
 class sk_tts_caps(Structure):

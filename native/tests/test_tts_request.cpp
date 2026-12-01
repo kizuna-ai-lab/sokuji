@@ -4,9 +4,12 @@
 #include "sk_tts_request.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <climits>   // PATH_MAX
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -51,10 +54,16 @@ static const FamilyInfo &fam(const char *name) {
     return *f;
 }
 
+// The caller's fresh seed draw in every plan below (sk_tts_synth draws one per request); no plan fixes a seed unless it
+// says so (seeds()).
+static constexpr uint32_t kDraw = 987654321u;
+static const char *const kDrawText = "987654321";
+
 static RequestInputs in(const char *language) {
     RequestInputs r{};
     r.language = language;
     r.speed = 1.0f;
+    r.random_seed = kDraw;
     return r;
 }
 static RequestInputs with_clip(const char *language, const char *ref_text) {
@@ -74,17 +83,18 @@ static std::string opt(const RequestPlan &p, const char *k) { auto it = p.option
 
 static void existing_families() {
     // qwen3_tts: any language becomes "auto"; it samples as audio.cpp does (greedy decoding ran on past the text:
-    // 141 characters became 19.8 s of audio instead of 9.9 s on the official CLI), seed 0 keeps it repeatable.
+    // 141 characters became 19.8 s of audio instead of 9.9 s on the official CLI), with a seed of its own (seeds()); its
+    // length is bounded by its text (qwen3_bound).
     RequestPlan p = plan_request(fam("qwen3_tts"), in("en"));
     EXPECT(p.error.empty() && p.text_language == "auto", "qwen3 language auto");
-    EXPECT(p.options.size() == 1 && opt(p, "seed") == "0", "qwen3 samples by its own default: seed only");
+    EXPECT(p.options.size() == 1 && has(p, "max_tokens"), "qwen3 samples by its own default: its length bound only");
     EXPECT(!has(plan_request(fam("index_tts2"), in("en")), "do_sample"), "index_tts2 samples by its own default");
     p = plan_request(fam("qwen3_tts"), with_clip("ja", "hello"));
     EXPECT(p.send_clip && opt(p, "reference_text") == "hello", "qwen3 clip + transcript");
 
-    // irodori_tts: strict — language option "ja", seed, nothing else, even with a transcript.
+    // irodori_tts: strict — language option "ja", nothing else, even with a transcript.
     p = plan_request(fam("irodori_tts"), with_clip("ja", "こんにちは"));
-    EXPECT(p.options.size() == 2 && opt(p, "language") == "ja" && opt(p, "seed") == "0", "irodori options");
+    EXPECT(p.options.size() == 1 && opt(p, "language") == "ja", "irodori options");
     EXPECT(p.send_clip && !has(p, "reference_text") && !has(p, "do_sample"), "irodori drops transcript and do_sample");
 
     // index_tts2: language goes to the options, lower-cased.
@@ -112,7 +122,7 @@ static void existing_families() {
 static void ming3() {
     const FamilyInfo &f = fam("ming3_tts");
     RequestPlan p = plan_request(f, in("en"));
-    EXPECT(p.error.empty() && !has(p, "do_sample") && opt(p, "seed") == "0", "ming3 options");
+    EXPECT(p.error.empty() && !has(p, "do_sample") && opt(p, "seed") == kDrawText, "ming3 options");
     for (const char *l : {"en", "ja", "zh", "ko", "de", "fr", "es"})
         EXPECT(plan_request(f, in(l)).text_language == l, "ming3 passes its languages");
     EXPECT(plan_request(f, in("it")).text_language.empty(), "ming3 blanks other languages");
@@ -157,7 +167,7 @@ static void zonos3() {
         EXPECT(opt(plan_request(f, in(l)), "language") == l, "zonos3 language option");
     EXPECT(!plan_request(f, in("ru")).error.empty(), "zonos3 refuses ru");
     RequestPlan p = plan_request(f, with_clip("en", "ref"));
-    EXPECT(p.send_clip && !has(p, "reference_text") && !has(p, "do_sample") && opt(p, "seed") == "0", "zonos3 never sends a transcript");
+    EXPECT(p.send_clip && !has(p, "reference_text") && !has(p, "do_sample") && !has(p, "seed"), "zonos3 never sends a transcript");
 }
 
 static void audio8() {
@@ -199,8 +209,8 @@ static void chatterbox() {
     RequestPlan p = plan_request(f, with_clip("pt-BR", "ref"));
     EXPECT(p.error.empty() && p.text_language == "pt", "chatterbox pt-BR is pt");
     EXPECT(p.send_clip && !has(p, "reference_text"), "chatterbox never sends the transcript");
-    // Chatterbox's S3Gen and T3 read seed 0 as "pick a random one" (choose_seed, s3gen_runtime.cpp:2377): it gets 1.
-    EXPECT(p.options.size() == 1 && opt(p, "seed") == "1", "chatterbox options: a nonzero seed only, it samples by its own default");
+    // Chatterbox draws its own seed at each prepare (session.cpp:65-66) and samples by its own default.
+    EXPECT(p.options.empty(), "chatterbox options: none");
     EXPECT(plan_request(f, with_clip("en", "")).text_language == "en", "chatterbox en");
     EXPECT(!plan_request(f, with_clip("ja", "")).error.empty(), "chatterbox refuses ja");
     EXPECT(!plan_request(f, in("en")).error.empty(), "chatterbox needs a clip");
@@ -214,7 +224,7 @@ static void magpie() {
     RequestPlan p = plan_request(f, with_preset("en", "Leo"));
     EXPECT(p.error.empty() && p.cached_voice_id == "Leo", "magpie preset");
     p = plan_request(f, with_clip("en", "ref"));
-    EXPECT(p.error.empty() && !p.send_clip && p.options.size() == 1 && opt(p, "seed") == "0", "magpie drops a clip; seed only");
+    EXPECT(p.error.empty() && !p.send_clip && p.options.size() == 1 && opt(p, "seed") == kDrawText, "magpie drops a clip; seed only");
     EXPECT(static_presets(f) == std::vector<std::string>({"Aria", "Jason", "John", "Leo", "Sofia"}), "magpie presets");
 }
 
@@ -243,7 +253,7 @@ static void miotts() {
     EXPECT(!plan_request(f, with_clip("zh", "")).error.empty(), "miotts refuses zh");
     EXPECT(!plan_request(f, in("en")).error.empty(), "miotts needs a clip");
     const RequestPlan p = plan_request(f, with_clip("en", "ref"));
-    EXPECT(p.options.size() == 1 && opt(p, "seed") == "0", "miotts options: seed only, it samples by its own default");
+    EXPECT(p.options.empty(), "miotts options: none, it samples with a seed of its own");
 }
 
 static void dots() {
@@ -285,7 +295,7 @@ static void voxmel() {
     RequestInputs bare = in("en");
     bare.ref_text = "ref";
     const RequestPlan p = plan_request(f, bare);
-    EXPECT(p.error.empty() && p.options.size() == 1 && opt(p, "seed") == "0", "voxmel bare: seed only");
+    EXPECT(p.error.empty() && p.options.empty(), "voxmel bare: no options");
     EXPECT(opt(plan_request(f, with_clip("zh", "ref")), "reference_text") == "ref", "voxmel clip + transcript");
     EXPECT(!plan_request(f, in("ja")).error.empty(), "voxmel refuses ja");
 }
@@ -318,7 +328,7 @@ static void glm() {
     EXPECT(!plan_request(f, in("zh")).error.empty(), "glm needs a clip");
     EXPECT(!plan_request(f, with_clip("zh", "")).error.empty(), "glm needs the clip's transcript");
     const RequestPlan p = plan_request(f, with_clip("zh", "ref"));
-    EXPECT(p.error.empty() && opt(p, "reference_text") == "ref" && opt(p, "seed") == "0" && !has(p, "do_sample"), "glm clip + transcript");
+    EXPECT(p.error.empty() && opt(p, "reference_text") == "ref" && opt(p, "seed") == kDrawText && !has(p, "do_sample"), "glm clip + transcript");
     EXPECT(!plan_request(f, with_clip("ja", "ref")).error.empty(), "glm refuses ja");
 }
 
@@ -335,8 +345,8 @@ static void kitten() {
     }
     EXPECT(plan_request(f, with_preset("de", "Luna")).cached_voice_id == "Luna", "kitten keeps a chosen preset");
     EXPECT(!plan_request(f, with_clip("en", "")).error.empty(), "kitten needs the clip's transcript");
-    // Its S3Gen decoder reads seed 0 as "pick a random one", as Chatterbox does.
-    EXPECT(opt(plan_request(f, in("en")), "seed") == "1" && !has(plan_request(f, in("en")), "do_sample"), "kitten seed 1, no do_sample");
+    // It draws its own seed (session.cpp:201-205); its S3Gen decoder would read 0 as "pick a random one" anyway.
+    EXPECT(!has(plan_request(f, in("en")), "seed") && !has(plan_request(f, in("en")), "do_sample"), "kitten no seed, no do_sample");
     EXPECT(!plan_request(f, in("sv")).error.empty(), "kitten refuses a language it has no voice for");
     const auto presets = static_presets(f);
     EXPECT(presets.size() == 124 && presets.front() == "Bruno", "kitten presets");
@@ -369,31 +379,36 @@ static void set_env(const char *k, const char *v) {
 #endif
 }
 
+// What sk_tts_load hands plan_session: the path it was given, the library's own folder, sk_tts_options.language.
+static SessionInputs session(const fs::path &model, const fs::path &lib = {}, const char *language = "") {
+    return SessionInputs{model, lib, language};
+}
+
 static void load_companions() {
     const FamilyInfo &mio = fam("miotts");
     fs::path root = scratch("mio_sibling");
     touch(root / "MioTTS-1.7B-GGUF" / "m.gguf");
     touch(root / "MioCodec-25Hz-44.1kHz-v2-GGUF" / "miocodec-25hz-44khz-v2-q8_0.gguf");
-    SessionPlan s = plan_session(mio, root / "MioTTS-1.7B-GGUF" / "m.gguf");
+    SessionPlan s = plan_session(mio, session(root / "MioTTS-1.7B-GGUF" / "m.gguf"));
     EXPECT(s.error.empty() && fs::path(s.options["miotts.codec_model_path"]) ==
            root / "MioCodec-25Hz-44.1kHz-v2-GGUF" / "miocodec-25hz-44khz-v2-q8_0.gguf", "miotts codec in the sibling folder");
     touch(root / "MioTTS-1.7B-GGUF" / "miocodec-25hz-44khz-v2-f16.gguf");
     touch(root / "MioTTS-1.7B-GGUF" / "miocodec-25hz-44khz-v2-q8_0.gguf");
-    s = plan_session(mio, root / "MioTTS-1.7B-GGUF" / "m.gguf");
+    s = plan_session(mio, session(root / "MioTTS-1.7B-GGUF" / "m.gguf"));
     EXPECT(fs::path(s.options["miotts.codec_model_path"]) == root / "MioTTS-1.7B-GGUF" / "miocodec-25hz-44khz-v2-q8_0.gguf",
            "miotts codec beside the model wins, q8_0 preferred");
     // A model directory (the C and Python tests pass one) is searched itself, not its parent.
     root = scratch("mio_dir");
     touch(root / "miotts-1.7b" / "miotts-1.7b-q8_0.gguf");
     touch(root / "miotts-1.7b" / "miocodec-25hz-44khz-v2-q8_0.gguf");
-    s = plan_session(mio, root / "miotts-1.7b");
+    s = plan_session(mio, session(root / "miotts-1.7b"));
     EXPECT(fs::path(s.options["miotts.codec_model_path"]) == root / "miotts-1.7b" / "miocodec-25hz-44khz-v2-q8_0.gguf",
            "miotts codec inside a model directory");
     root = scratch("mio_none");
     touch(root / "MioTTS-1.7B-GGUF" / "m.gguf");
-    s = plan_session(mio, root / "MioTTS-1.7B-GGUF" / "m.gguf");
+    s = plan_session(mio, session(root / "MioTTS-1.7B-GGUF" / "m.gguf"));
     EXPECT(s.error.find("MioCodec") != std::string::npos && s.options.empty(), "miotts without its codec is refused (Review Focus 4)");
-    EXPECT(plan_session(fam("kokoro_tts"), root / "x.gguf").options.empty() && plan_session(fam("kokoro_tts"), root / "x.gguf").error.empty(), "kokoro session plan is empty");
+    EXPECT(plan_session(fam("kokoro_tts"), session(root / "x.gguf")).options.empty() && plan_session(fam("kokoro_tts"), session(root / "x.gguf")).error.empty(), "kokoro session plan is empty");
     EXPECT(needs_espeak(fam("kokoro_tts")) && !needs_espeak(mio), "only kokoro needs eSpeak");
 }
 
@@ -1254,6 +1269,661 @@ static void espeak_windows_utf8_locale() {
 }
 #endif
 
+// Load-time plans for batch 3 (plan Task 2). kitten_tts, inflect_v2, piper_tts and sanotts never read AUDIOCPP_ESPEAK_DATA:
+// each builds its eSpeak path from the session option <engine_family>.espeak_data_path, with std::filesystem::path(std::string)
+// (kitten_tts/session.cpp:30-33; batch3-facts-a, cross-family eSpeak note). The option is the folder reach_espeak_data
+// chooses, the one Kokoro gets: as it is, by the library folder's 8.3 short name, or a private copy; or the load is refused.
+static std::string sopt(const SessionPlan &s, const std::string &k) { auto it = s.options.find(k); return it == s.options.end() ? "" : it->second; }
+// Every reader of an espeak_data_path value `value`, `r` being what reach_espeak_data chose for the same library folder: the
+// family's session makes std::filesystem::path(value), a narrow string that Windows reads in its code page, which must be
+// exactly that folder; then audio.cpp and eSpeak-ng's own readers, as for Kokoro (expect_reaches, which on Windows makes
+// eSpeak-ng's own stat and FindFirstFileA calls on the parent's UTF-8 spelling).
+static void expect_option_reaches(const EspeakReach &r, const std::string &value, const fs::path &data, const char *what) {
+    EXPECT(r.error.empty() && value == r.folder.u8string(), what);
+    expect_reaches(r, value, data, "the family's eSpeak data is reached by audio.cpp and eSpeak-ng");
+    EXPECT(fs::path(value).native() == r.folder.native(), "the family's std::filesystem::path(value) is exactly that folder");
+}
+struct EspeakRow { const char *name; const char *key; };
+static const EspeakRow kEspeakRows[] = {{"kitten_tts", "kitten_tts.espeak_data_path"}, {"inflect_v2", "inflect_v2.espeak_data_path"},
+                                        {"piper_tts", "piper_tts.espeak_data_path"}, {"sanotts_nano", "sanotts.espeak_data_path"},
+                                        {"sanotts_piperlite", "sanotts.espeak_data_path"}};
+// What sk_tts_load hands plan_session for a library in `lib`, with a voice language every row takes (sanotts needs one).
+static SessionPlan plan_espeak(const EspeakRow &row, const fs::path &lib, const EspeakPlatform *platform = nullptr) {
+    return plan_session(fam(row.name), session(lib / "m.gguf", lib, "de"), platform);
+}
+
+static void batch3_session_plans() {
+    set_env(kEspeakVar, nullptr);
+    const fs::path lib = scratch("b3_espeak_lib");
+    const fs::path data = make_espeak_data(lib);
+    const fs::path none = scratch("b3_espeak_none");
+    const fs::path model = lib / "m.gguf";   // never read by these rows
+#if defined(_WIN32)
+    // This machine's platform, except that a copy in the real %ProgramData% is checked but not held, so that the test can
+    // leave nothing there (as in espeak_beside_library; holding it is espeak_windows_pin's).
+    EspeakPlatform machine = this_platform();
+    machine.pin = [check = machine.distrust](const fs::path &d, const std::string &u) { return check(d, u, true); };
+#else
+    const EspeakPlatform machine = this_platform();
+#endif
+    const auto leave_nothing = [](const EspeakReach &r) {   // the real %ProgramData%\Sokuji-<SID>: no test data left there
+        if (r.way != EspeakWay::Copy || r.folder.empty()) return;
+        std::error_code ec;
+        fs::remove_all(r.folder.parent_path(), ec);              // espeak-<stamp>
+        fs::remove(r.folder.parent_path().parent_path(), ec);   // Sokuji-<SID>, only when nothing else is in it
+    };
+    // The user's AUDIOCPP_ESPEAK_DATA is Kokoro's alone: with it set, kitten_tts's option is still the folder
+    // reach_espeak_data chooses for the library folder `folder` on `platform` (the data as it is, its short name or a private
+    // copy), reaching `folder`'s data `d`. Returns that choice.
+    const auto keeps_own_data = [&model](const fs::path &folder, const fs::path &d, const EspeakPlatform &platform) {
+        set_env(kEspeakVar, "/elsewhere");
+        const std::string got = sopt(plan_session(fam("kitten_tts"), session(model, folder), &platform), "kitten_tts.espeak_data_path");
+        const EspeakReach r = reach_espeak_data("kitten_tts", folder, platform);
+        set_env(kEspeakVar, nullptr);
+        EXPECT(!got.empty() && got != "/elsewhere", "AUDIOCPP_ESPEAK_DATA does not move kitten_tts's eSpeak data");
+        expect_option_reaches(r, got, d, "with AUDIOCPP_ESPEAK_DATA set, kitten_tts's option is the folder reach_espeak_data chose");
+        return r;
+    };
+
+    // This machine, an ASCII library folder: the library's own data as it is, and no note.
+    for (const EspeakRow &row : kEspeakRows) {
+        SessionPlan s = plan_espeak(row, lib, &machine);
+        const EspeakReach r = reach_espeak_data(row.name, lib, machine);
+        EXPECT(s.error.empty() && s.options.size() == 1 && s.options.count(row.key) == 1, "an eSpeak family gets exactly its espeak_data_path");
+        expect_option_reaches(r, sopt(s, row.key), data, "espeak_data_path is the folder reach_espeak_data chose");
+        if (ascii(lib.u8string())) {
+            EXPECT(r.way == EspeakWay::BesideLibrary && sopt(s, row.key) == data.u8string() && s.note.empty(),
+                   "an ASCII library folder's data is used as it is, and nothing is noted");
+            const SessionPlan by_default = plan_espeak(row, lib);   // what sk_tts_load does: no platform given
+            EXPECT(by_default.error.empty() && sopt(by_default, row.key) == data.u8string(), "with no platform given, this machine's is used");
+        }
+        leave_nothing(r);
+        s = plan_espeak(row, none, &machine);
+        EXPECT(s.error == std::string(row.name) + " needs eSpeak-ng data: " + (none / "espeak-ng-data" / "phontab").u8string() + " is missing" &&
+                   s.options.empty() && s.note.empty(),
+               "missing eSpeak data is refused, naming the family, espeak-ng-data and phontab");
+    }
+
+    // This machine, a library folder outside the ASCII range (C:\Users\Jürgen\..., C:\Users\日本\...). POSIX: as it is.
+    // Windows: whichever way reach_espeak_data takes, the option is that folder and every reader reaches it, or the load is
+    // refused with reach_espeak_data's error, naming the folder; never a path that points elsewhere (Review Focus 2).
+    for (const char *folder : {"espeak_lib_J\xC3\xBCrgen", "espeak_lib_\xE6\x97\xA5\xE6\x9C\xAC"}) {
+        const fs::path dir = scratch_u8(folder);
+        const fs::path d = make_espeak_data(dir);
+        EspeakReach last;
+        for (const EspeakRow &row : kEspeakRows) {
+            const SessionPlan s = plan_espeak(row, dir, &machine);
+            const EspeakReach r = reach_espeak_data(row.name, dir, machine);
+            if (r.error.empty()) {
+                EXPECT(s.error.empty() && s.options.size() == 1, "a non-ASCII library folder that reach_espeak_data reaches loads");
+                expect_option_reaches(r, sopt(s, row.key), d, "a non-ASCII library folder: the option is reach_espeak_data's folder");
+                EXPECT(s.note == espeak_note(row.name, r), "the way taken is noted as for Kokoro");
+            } else {
+                EXPECT(s.error == r.error && s.error.find(row.name) != std::string::npos && s.error.find(folder) != std::string::npos &&
+                           s.options.empty(),
+                       "a folder Windows offers no spelling for is refused with reach_espeak_data's error, named in UTF-8");
+            }
+#if !defined(_WIN32)
+            EXPECT(s.error.empty() && r.way == EspeakWay::BesideLibrary && sopt(s, row.key) == d.string() && s.note.empty(),
+                   "POSIX passes the folder's own bytes");
+#endif
+            last = r;
+        }
+        std::printf("test_tts_request: batch 3, %s: %s\n", folder, last.error.empty() ? describe(last.way) : last.error.c_str());
+        leave_nothing(last);
+    }
+
+    // The ways reach_espeak_data takes on Windows, modelled on every platform (eSpeak-ng opens only an ASCII parent): each
+    // one, and a refusal, reaches every row's session option.
+    if (ascii_scratch("batch 3's eSpeak ways")) {
+        const fs::path dir = scratch_u8("b3_espeak_J\xC3\xBCrgen");
+        const fs::path d = make_espeak_data(dir);
+        // The library folder's 8.3 short name stands for that folder: a directory symlink where the platform lets this
+        // account make one, and a twin (a folder of its own holding the same data), which is what a Windows account that
+        // may not make links gets. The twin is checked on every platform, the link wherever it can be made.
+        struct Alias { fs::path folder; bool linked; };
+        std::vector<Alias> aliases;
+        {
+            const fs::path link = scratch("b3_espeak_alias") / "JURGEN~1";
+            std::error_code ec;
+            fs::create_directory_symlink(dir, link, ec);
+            if (!ec) aliases.push_back({link, true});
+            const fs::path twin = scratch("b3_espeak_twin") / "JURGEN~1";
+            make_espeak_data(twin);
+            aliases.push_back({twin, false});
+        }
+        // No short name: a copy in this user's own folder under an ASCII %ProgramData% (the scratch root).
+        const fs::path root = scratch("b3_espeak_root");
+        const auto trust = std::make_shared<Trust>();
+        const EspeakPlatform copy_way = modelled(unchanged, root, trust);
+        const fs::path copy = top(root, kUser) / ("espeak-" + espeak_data_stamp(d)) / "espeak-ng-data";
+        // Neither: refused. And a copy whose folders are all another account's: refused by the copy's own trust rules.
+        const EspeakPlatform no_way = modelled(unchanged, {});
+        const fs::path taken = scratch("b3_espeak_taken");
+        const auto squatted = std::make_shared<Trust>();
+        for (int k = 1; k <= 9; ++k) {
+            fs::create_directories(top(taken, kUser, k));
+            squatted->foreign.insert(top(taken, kUser, k));
+        }
+        const EspeakPlatform unsafe_way = modelled(unchanged, taken, squatted);
+
+        for (const EspeakRow &row : kEspeakRows) {
+            SessionPlan s;
+            EspeakReach r;
+            for (const Alias &alias : aliases) {
+                std::vector<fs::path> shortened;
+                const EspeakPlatform short_way =
+                    modelled([&](const fs::path &x) { shortened.push_back(x); return x == dir ? alias.folder : x; }, {});
+                s = plan_espeak(row, dir, &short_way);
+                EXPECT(s.error.empty() && s.options.size() == 1 && sopt(s, row.key) == (alias.folder / "espeak-ng-data").u8string() &&
+                           shortened == std::vector<fs::path>{dir},
+                       "the library folder's 8.3 short name reaches the family's option; only the library folder is shortened");
+                r = reach_espeak_data(row.name, dir, short_way);
+                EXPECT(r.way == EspeakWay::ShortName, "(reach_espeak_data takes the short name)");
+                // A link reaches the library folder itself; a twin is a folder of its own, which holds the same files.
+                const fs::path reached = alias.linked ? d : alias.folder / "espeak-ng-data";
+                EXPECT(alias.linked || same_tree(d, reached), "the twin standing for the short name holds the library's eSpeak data");
+                expect_option_reaches(r, sopt(s, row.key), reached, "the short name is the folder reach_espeak_data chose");
+                EXPECT(s.note == espeak_note(row.name, r) && s.note.rfind(std::string(row.name) + " reads its eSpeak-ng data as " + r.folder.u8string(), 0) == 0 &&
+                           s.note.find(describe(EspeakWay::ShortName)) != std::string::npos,
+                       "the short-name way is noted, naming the family, the folder and the way");
+            }
+
+            const size_t held_before = trust->held.size();
+            s = plan_espeak(row, dir, &copy_way);
+            EXPECT(s.error.empty() && s.options.size() == 1 && sopt(s, row.key) == copy.u8string(),
+                   "the private copy, %ProgramData%/Sokuji-<SID>/espeak-<stamp>/espeak-ng-data, reaches the family's option");
+            EXPECT(trust->held.size() > held_before && trust->held.back() == top(root, kUser),
+                   "the user's folder is held for the family's load, as for Kokoro's");
+            r = reach_espeak_data(row.name, dir, copy_way);
+            EXPECT(r.way == EspeakWay::Copy, "(reach_espeak_data takes the copy)");
+            expect_option_reaches(r, sopt(s, row.key), d, "the copy is the folder reach_espeak_data chose");
+            EXPECT(s.note == espeak_note(row.name, r) && s.note.find(describe(EspeakWay::Copy)) != std::string::npos,
+                   "the copy way is noted, naming the way");
+
+            s = plan_espeak(row, dir, &no_way);
+            EXPECT(s.options.empty() && s.note.empty() && s.error == reach_espeak_data(row.name, dir, no_way).error &&
+                       s.error.find(row.name) != std::string::npos && s.error.find(dir.u8string()) != std::string::npos &&
+                       s.error.find("code page") != std::string::npos,
+                   "no spelling eSpeak-ng opens and nowhere to copy to: the load is refused, naming the family and the folder");
+
+            s = plan_espeak(row, dir, &unsafe_way);
+            EXPECT(s.options.empty() && s.note.empty() && s.error.find(dir.u8string()) != std::string::npos &&
+                       s.error.find("this user's alone") != std::string::npos && entries(top(taken, kUser)) == 0,
+                   "a copy the trust rules refuse refuses the family's load, and nothing is written in another account's folder");
+        }
+        EXPECT(same_tree(d, copy) && entries(root) == 1 && entries(top(root, kUser)) == 1 &&
+                   trust->made == std::vector<fs::path>{top(root, kUser)},
+               "every eSpeak family shares the one whole copy, made once");
+        EXPECT(trust->was_asked(top(root, kUser)) && trust->was_asked(copy.parent_path()) && trust->was_asked(copy),
+               "the user's folder and every folder below it that is used are checked");
+        // Kokoro's own line, which ci/build.ps1 looks for, names the way the same way.
+        EXPECT(espeak_note("kokoro_tts", reach_espeak_data("kokoro_tts", dir, copy_way)) ==
+                   "kokoro_tts reads its eSpeak-ng data as " + copy.u8string() +
+                       " (a copy, as the library folder has no spelling eSpeak-ng opens): eSpeak-ng opens folders in this system's code page",
+               "Kokoro's note names its copy and the way");
+        EXPECT(espeak_note("kokoro_tts", reach_espeak_data("kokoro_tts", lib, machine)).empty(), "the data as it is is not noted");
+        // The private copy, in a copy root this test owns: a folder of its own, and still not the user's setting.
+        keeps_own_data(dir, d, copy_way);
+    }
+
+    // This machine: whichever way it takes to the library's data (on Windows, a %TEMP% with no spelling eSpeak-ng opens
+    // gets a private copy).
+    leave_nothing(keeps_own_data(lib, data, machine));
+
+    // Review Focus 4: a sanoTTS voice speaks the language it was loaded as, so the load needs it.
+    for (const char *name : {"sanotts_nano", "sanotts_piperlite"}) {
+        for (const char *bad : {"", "xx"}) {
+            const SessionPlan s = plan_session(fam(name), session(model, lib, bad), &machine);
+            EXPECT(s.error == std::string(name) + " needs its voice's language in sk_tts_options.language" && s.options.empty(),
+                   "sanotts without a voice language is refused (Review Focus 4)");
+        }
+        for (const char *good : {"de", "DE"})
+            EXPECT(plan_session(fam(name), session(model, lib, good), &machine).error.empty(), "sanotts de / DE plans");
+    }
+    for (const char *l : {"en", "vi", "id", "cs", "de", "es", "fr", "it", "pt", "ro", "ru", "tr", "ne", "hi"})
+        EXPECT(plan_session(fam("sanotts_piperlite"), session(model, lib, l), &machine).error.empty(), "every sanotts voice language plans");
+    EXPECT(plan_session(fam("kitten_tts"), session(model, lib, ""), &machine).error.empty(), "only sanotts reads the load language");
+
+    // Sopro encodes a session's clip once instead of on every synth (A§6.7); the other batch-3 rows add nothing. None of them
+    // looks for eSpeak-ng data: a platform with no hooks at all would throw std::bad_function_call if one did.
+    const EspeakPlatform no_hooks{};
+    const auto plan_without_espeak = [&](const char *name) {
+        try {
+            return plan_session(fam(name), session(model, none), &no_hooks);
+        } catch (const std::exception &) {
+            SessionPlan s;
+            s.error = "it looked for eSpeak-ng data";
+            return s;
+        }
+    };
+    const SessionPlan sopro = plan_without_espeak("sopro_tts");
+    EXPECT(sopro.error.empty() && sopro.options == (std::map<std::string, std::string>{{"sopro_tts.voice_cache_slots", "1"}}),
+           "sopro caches its voice");
+    for (const char *name : {"soprano_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo", "kokoro_tts"}) {
+        const SessionPlan s = plan_without_espeak(name);
+        EXPECT(s.error.empty() && s.options.empty() && s.note.empty(), "a family without an eSpeak option has an empty session plan");
+    }
+}
+
+// eSpeak-ng's data path buffer (sk_tts_request.h, espeak_path_fits): eSpeak-ng copies <parent>/espeak-ng-data into
+// char path_home[N_PATH_HOME] and cuts a longer path short, then looks elsewhere. `lib`'s, as eSpeak-ng gets it:
+static size_t espeak_bytes(const fs::path &lib) {
+    return fs::absolute(lib).lexically_normal().u8string().size() + std::strlen("/espeak-ng-data");
+}
+// A library folder under `base` whose <folder>/espeak-ng-data is `bytes` long as eSpeak-ng gets it, made of pieces no
+// longer than a file name may be.
+static fs::path folder_of_length(const fs::path &base, size_t bytes) {
+    fs::path lib = base;
+    for (size_t have = espeak_bytes(lib); have + 2 <= bytes; have = espeak_bytes(lib)) {
+        size_t take = std::min<size_t>(bytes - have, 201);   // a separator and up to 200 letters
+        if (bytes - have - take == 1) --take;                // never leave one byte: a piece takes two at least
+        lib /= std::string(take - 1, 'a');
+    }
+    return lib;
+}
+
+// The buffer's size, and this machine (POSIX: the folder as it is, or a refusal, as there is no other spelling or copy).
+static void espeak_path_buffer() {
+    EXPECT(kEspeakPathHome > 230, "the static eSpeak-ng's path buffer is larger than its own 160 (POSIX) and 230 (Windows) bytes");
+    EXPECT(espeak_path_home(4096) == kEspeakPathHome, "where paths may be 4096 bytes long (Linux), a folder may take the whole buffer");
+    for (size_t path_max : {size_t(260), size_t(1024)})
+        EXPECT(espeak_path_home(path_max) > 160 && espeak_path_home(path_max) + 32 <= path_max,
+               "under Windows' MAX_PATH or macOS's PATH_MAX, the folder leaves room for eSpeak-ng's files below it");
+    const EspeakPlatform machine = this_platform();
+#if defined(_WIN32)
+    EXPECT(machine.path_home == espeak_path_home(MAX_PATH), "this machine's eSpeak-ng buffer is the one MAX_PATH leaves");
+#elif defined(PATH_MAX)
+    EXPECT(machine.path_home == espeak_path_home(PATH_MAX), "this machine's eSpeak-ng buffer is the one PATH_MAX leaves");
+#endif
+    // The edge, without making a folder: one byte under the size fits (the NUL takes the last), the size itself does not.
+    const fs::path edge = fs::temp_directory_path() / "sk_tts_request_espeak_edge";
+    EXPECT(espeak_bytes(folder_of_length(edge, 299)) == 299 && espeak_bytes(folder_of_length(edge, 300)) == 300, "(the folders are as long as meant)");
+    EXPECT(espeak_path_fits(folder_of_length(edge, 299) / "espeak-ng-data", 300), "<parent>/espeak-ng-data one byte shorter than the buffer fits");
+    EXPECT(!espeak_path_fits(folder_of_length(edge, 300) / "espeak-ng-data", 300), "<parent>/espeak-ng-data as long as the buffer does not fit");
+    EXPECT(espeak_path_fits(folder_of_length(edge, 300) / "espeak-ng-data", 0), "a platform without a size takes any length");
+
+#if !defined(_WIN32)
+    // This machine: a library folder that just fits eSpeak-ng's buffer is used as it is; one byte more and every eSpeak
+    // family's load is refused, naming the folder as too long for eSpeak-ng, never handed to eSpeak-ng to cut short.
+    if (machine.path_home <= 160 || machine.path_home > kEspeakPathHome) {
+        std::printf("FAIL %s:%d this machine's eSpeak-ng buffer is %zu bytes: no folder made for it\n", __FILE__, __LINE__, machine.path_home);
+        ++failures;
+        return;
+    }
+    set_env(kEspeakVar, nullptr);
+    const fs::path fits = folder_of_length(scratch("espeak_long_fits"), machine.path_home - 1);
+    const fs::path fits_data = make_espeak_data(fits);
+    const fs::path over = folder_of_length(scratch("espeak_long_over"), machine.path_home);
+    make_espeak_data(over);
+    EXPECT(espeak_bytes(fits) == machine.path_home - 1 && espeak_bytes(over) == machine.path_home, "(the library folders are as long as meant)");
+    EspeakReach r = ensure_espeak_data(fits, machine);
+    EXPECT(r.error.empty() && r.way == EspeakWay::BesideLibrary && espeak_var() == fits_data.u8string(),
+           "Kokoro: a library folder that just fits eSpeak-ng's buffer is used as it is");
+    set_env(kEspeakVar, nullptr);
+    r = ensure_espeak_data(over, machine);
+    EXPECT(r.folder.empty() && r.error.find("kokoro_tts") != std::string::npos && r.error.find(over.u8string()) != std::string::npos &&
+               r.error.find("too long for eSpeak-ng") != std::string::npos && espeak_var().empty(),
+           "Kokoro: a library folder one byte too long for eSpeak-ng's buffer is refused, named, and nothing is set");
+    for (const EspeakRow &row : kEspeakRows) {
+        EXPECT(sopt(plan_espeak(row, fits, &machine), row.key) == fits_data.u8string(), "an eSpeak family loads from a library folder that just fits");
+        const SessionPlan s = plan_espeak(row, over, &machine);
+        EXPECT(s.options.empty() && s.note.empty() && s.error.find(row.name) != std::string::npos &&
+                   s.error.find(over.u8string()) != std::string::npos && s.error.find("too long for eSpeak-ng") != std::string::npos,
+               "an eSpeak family's load from a library folder too long for eSpeak-ng is refused, naming the family and the folder");
+    }
+    set_env(kEspeakVar, nullptr);
+#endif
+}
+
+// Windows, modelled on every platform: eSpeak-ng's buffer as MAX_PATH leaves it, and eSpeak-ng opening only an ASCII
+// parent. An ASCII library folder too long for that buffer is not used as it is: its 8.3 short name is, or else the private
+// copy. A short name or a %ProgramData% as long is passed over in turn, and with no way left the load is refused, naming the
+// folder as too long for eSpeak-ng.
+static void espeak_path_too_long_windows() {
+    if (!ascii_scratch("a library folder too long for eSpeak-ng on Windows")) return;
+    const size_t limit = espeak_path_home(260);
+    const fs::path base = scratch("espeak_wlong");
+    const fs::path fits = folder_of_length(base / "fits", limit - 1);
+    const fs::path fits_data = make_espeak_data(fits);
+    const fs::path dir = folder_of_length(base / "lib", limit);
+    const fs::path data = make_espeak_data(dir);
+    // Its 8.3 short name: a directory symlink standing for it, or a twin where links are not allowed. And one as long.
+    const fs::path alias = scratch("espeak_wlong_alias") / "LIB~1";
+    std::error_code ec;
+    fs::create_directory_symlink(dir, alias, ec);
+    if (ec) make_espeak_data(alias);
+    const fs::path long_alias = folder_of_length(base / "alias", limit);
+    make_espeak_data(long_alias);
+    EXPECT(espeak_bytes(fits) == limit - 1 && espeak_bytes(dir) == limit && espeak_bytes(long_alias) == limit, "(the library folders are as long as meant)");
+    const auto shortens_to = [&dir](const fs::path &to) {
+        return [&dir, to](const fs::path &x) { return x == dir ? to : x; };
+    };
+    const auto windows = [&](std::function<fs::path(const fs::path &)> short_name, fs::path root,
+                             std::shared_ptr<Trust> trust = std::make_shared<Trust>()) {
+        EspeakPlatform p = modelled(std::move(short_name), std::move(root), std::move(trust));
+        p.path_home = limit;
+        return p;
+    };
+
+    EspeakReach r = reach_espeak_data("kokoro_tts", fits, windows(unchanged, {}));
+    EXPECT(r.error.empty() && r.way == EspeakWay::BesideLibrary && r.folder == fits_data, "an ASCII library folder that just fits is used as it is");
+
+    const EspeakPlatform short_way = windows(shortens_to(alias), {});
+    r = reach_espeak_data("kokoro_tts", dir, short_way);
+    EXPECT(r.error.empty() && r.way == EspeakWay::ShortName && r.folder == alias / "espeak-ng-data",
+           "an ASCII library folder one byte too long is reached by its 8.3 short name");
+    for (const EspeakRow &row : kEspeakRows)
+        EXPECT(sopt(plan_espeak(row, dir, &short_way), row.key) == (alias / "espeak-ng-data").u8string(),
+               "every eSpeak family takes the short name of a library folder too long for eSpeak-ng");
+
+    const fs::path root = scratch("espeak_wlong_root");   // stands for %ProgramData%
+    const EspeakPlatform copy_way = windows(shortens_to(long_alias), root);
+    const fs::path copy = top(root, kUser) / ("espeak-" + espeak_data_stamp(data)) / "espeak-ng-data";
+    r = reach_espeak_data("kokoro_tts", dir, copy_way);
+    EXPECT(r.error.empty() && r.way == EspeakWay::Copy && r.folder == copy && same_tree(data, copy),
+           "a short name as long is passed over, and the private copy is used");
+    for (const EspeakRow &row : kEspeakRows)
+        EXPECT(sopt(plan_espeak(row, dir, &copy_way), row.key) == copy.u8string(), "every eSpeak family takes that copy");
+
+    const EspeakPlatform no_way = windows(shortens_to(long_alias), {});
+    r = reach_espeak_data("kokoro_tts", dir, no_way);
+    EXPECT(r.folder.empty() && r.error.find(dir.u8string()) != std::string::npos && r.error.find("too long for eSpeak-ng") != std::string::npos,
+           "no short name that fits and no copy: refused, naming the folder as too long for eSpeak-ng");
+    for (const EspeakRow &row : kEspeakRows) {
+        const SessionPlan s = plan_espeak(row, dir, &no_way);
+        EXPECT(s.options.empty() && s.error == reach_espeak_data(row.name, dir, no_way).error && s.error.find(row.name) != std::string::npos,
+               "an eSpeak family's load is refused with that error, naming the family");
+    }
+
+    // A %ProgramData% so long that the copy would not fit either: refused before anything is made in it.
+    const fs::path deep = folder_of_length(base / "programdata", limit - 40);
+    fs::create_directories(deep);
+    r = reach_espeak_data("kokoro_tts", dir, windows(unchanged, deep));
+    EXPECT(r.folder.empty() && r.error.find(dir.u8string()) != std::string::npos && r.error.find("too long for eSpeak-ng") != std::string::npos &&
+               r.error.find("a copy under " + deep.u8string() + " would be too long for eSpeak-ng") != std::string::npos && entries(deep) == 0,
+           "a %ProgramData% too long for the copy is refused, naming it, and nothing is made in it");
+}
+
+// The eSpeak-ng data folder is found once per process for every family (EspeakPlatform::memo; sk_tts_load uses
+// this_process()). How often a platform's hooks are asked:
+struct Asked {
+    std::atomic<int> opens{0}, short_name{0}, distrust{0}, make_private{0}, pin{0};
+    int total() const { return opens + short_name + distrust + make_private + pin; }
+};
+static EspeakPlatform counting(EspeakPlatform p, const std::shared_ptr<Asked> &n) {
+    p.opens = [n, f = p.opens](const fs::path &d) { ++n->opens; return f(d); };
+    p.short_name = [n, f = p.short_name](const fs::path &d) { ++n->short_name; return f(d); };
+    p.distrust = [n, f = p.distrust](const fs::path &d, const std::string &u, bool own) { ++n->distrust; return f(d, u, own); };
+    p.make_private = [n, f = p.make_private](const fs::path &d, const std::string &u, std::error_code &ec) {
+        ++n->make_private;
+        return f(d, u, ec);
+    };
+    p.pin = [n, f = p.pin](const fs::path &d, const std::string &u) { ++n->pin; return f(d, u); };
+    return p;
+}
+// Windows' Copy way, modelled (no 8.3 name), as it asks every hook, with a memo of its own: the platform, and the copy
+// <root>/Sokuji-<SID>/espeak-<stamp>/espeak-ng-data it makes of `data`.
+struct MemoWay {
+    EspeakPlatform platform;
+    fs::path       copy;
+};
+static MemoWay memo_copy_way(const char *root_name, const fs::path &data, const std::shared_ptr<Asked> &n) {
+    const fs::path root = scratch(root_name);   // stands for %ProgramData%
+    EspeakPlatform p = counting(modelled(unchanged, root), n);
+    p.memo = std::make_shared<EspeakMemo>();
+    return {p, top(root, kUser) / ("espeak-" + espeak_data_stamp(data)) / "espeak-ng-data"};
+}
+
+static void espeak_memo() {
+    if (!ascii_scratch("the eSpeak-ng data found once per process")) return;
+    set_env(kEspeakVar, nullptr);
+    const fs::path dir = scratch_u8("espeak_memo_J\xC3\xBCrgen");
+    const fs::path data = make_espeak_data(dir);
+
+    // An option family first: it finds the copy, asking the hooks, and notes the way. Every later load, of any eSpeak
+    // family, gets that folder without asking the platform anything, and notes nothing.
+    const auto n = std::make_shared<Asked>();
+    const MemoWay first = memo_copy_way("espeak_memo_root", data, n);
+    SessionPlan s = plan_espeak(kEspeakRows[0], dir, &first.platform);
+    EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == first.copy.u8string() && !s.note.empty() && n->pin == 1,
+           "the first load finds the private copy, holding the user's folder, and notes the way");
+    const int asked = n->total();
+    for (const EspeakRow &row : kEspeakRows) {
+        s = plan_espeak(row, dir, &first.platform);
+        EXPECT(s.error.empty() && sopt(s, row.key) == first.copy.u8string() && s.note.empty(), "every later load gets that folder and notes nothing");
+    }
+    EXPECT(n->total() == asked, "a later load for the same library folder asks the platform nothing");
+    // Kokoro after them: the same folder, through AUDIOCPP_ESPEAK_DATA, remembered, so its warning is not logged again.
+    EspeakReach k = ensure_espeak_data(dir, first.platform);
+    EXPECT(k.error.empty() && k.remembered && k.folder == first.copy && espeak_var() == first.copy.u8string() &&
+               espeak_note("kokoro_tts", k).empty() && n->total() == asked,
+           "Kokoro after them gets the same folder, asks nothing and notes nothing");
+    set_env(kEspeakVar, nullptr);
+
+    // Kokoro first: it finds the copy and notes the way; the option families then get its folder, asking and noting nothing.
+    const auto m = std::make_shared<Asked>();
+    const MemoWay kokoro_first = memo_copy_way("espeak_memo_root2", data, m);
+    k = ensure_espeak_data(dir, kokoro_first.platform);
+    EXPECT(k.error.empty() && !k.remembered && k.folder == kokoro_first.copy && espeak_var() == kokoro_first.copy.u8string() &&
+               !espeak_note("kokoro_tts", k).empty(),
+           "Kokoro first finds the copy and notes the way");
+    const int kokoro_asked = m->total();
+    for (const EspeakRow &row : kEspeakRows) {
+        s = plan_espeak(row, dir, &kokoro_first.platform);
+        EXPECT(s.error.empty() && sopt(s, row.key) == kokoro_first.copy.u8string() && s.note.empty(), "an option family after Kokoro gets its folder");
+    }
+    EXPECT(m->total() == kokoro_asked, "and asks the platform nothing");
+    set_env(kEspeakVar, nullptr);
+    // Another library folder is a lookup of its own.
+    const fs::path other = scratch("espeak_memo_other");
+    const fs::path other_data = make_espeak_data(other);
+    s = plan_espeak(kEspeakRows[0], other, &kokoro_first.platform);
+    EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == other_data.u8string() && m->total() > kokoro_asked,
+           "another library folder is looked up on its own");
+
+    // A refusal is not remembered: the next load asks again, and once eSpeak-ng can open the folder it loads, and that
+    // folder is remembered. An ASCII library folder of its own, with eSpeak-ng's reader modelled by a switch alone: the
+    // four families read their option back narrowly (reads_back_as, not modelled), so on Windows a non-ASCII folder that
+    // the model let through would still be refused there.
+    const fs::path retry = scratch("espeak_memo_retry");
+    const fs::path retry_data = make_espeak_data(retry);
+    const auto r = std::make_shared<Asked>();
+    const auto spelled = std::make_shared<std::atomic<bool>>(false);
+    EspeakPlatform no_way = modelled(unchanged, {});
+    no_way.opens = [spelled](const fs::path &) { return spelled->load(); };
+    no_way = counting(no_way, r);
+    no_way.memo = std::make_shared<EspeakMemo>();
+    s = plan_espeak(kEspeakRows[0], retry, &no_way);
+    EXPECT(!s.error.empty() && s.options.empty() && r->opens == 1, "(no spelling and no copy: refused)");
+    s = plan_espeak(kEspeakRows[0], retry, &no_way);
+    EXPECT(!s.error.empty() && r->opens == 2, "a refusal is not remembered: the next load asks the platform again");
+    spelled->store(true);
+    s = plan_espeak(kEspeakRows[0], retry, &no_way);
+    EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == retry_data.u8string() && r->opens == 3, "once the folder can be opened, the load goes ahead");
+    s = plan_espeak(kEspeakRows[1], retry, &no_way);
+    EXPECT(s.error.empty() && sopt(s, kEspeakRows[1].key) == retry_data.u8string() && r->opens == 3, "and that folder is remembered");
+    // The same for data that was missing and is put back.
+    const fs::path later = scratch("espeak_memo_later");
+    EspeakPlatform plain = modelled(unchanged, {});
+    plain.memo = std::make_shared<EspeakMemo>();
+    s = plan_espeak(kEspeakRows[0], later, &plain);
+    EXPECT(s.error.find("is missing") != std::string::npos, "(no data: refused)");
+    const fs::path later_data = make_espeak_data(later);
+    s = plan_espeak(kEspeakRows[0], later, &plain);
+    EXPECT(s.error.empty() && sopt(s, kEspeakRows[0].key) == later_data.u8string(), "data put back after a refusal is found by the next load");
+
+    // Loads racing each other on a fresh memo look the folder up once: one hold, one note, one folder.
+    const auto race = std::make_shared<Asked>();
+    const MemoWay racing = memo_copy_way("espeak_memo_race", data, race);
+    std::vector<SessionPlan> plans(8);
+    std::vector<std::thread> threads;
+    for (size_t i = 0; i < plans.size(); ++i)
+        threads.emplace_back([&, i] { plans[i] = plan_espeak(kEspeakRows[i % 5], dir, &racing.platform); });
+    for (std::thread &t : threads) t.join();
+    size_t reached = 0, noted = 0;
+    for (size_t i = 0; i < plans.size(); ++i) {
+        reached += plans[i].error.empty() && sopt(plans[i], kEspeakRows[i % 5].key) == racing.copy.u8string();
+        noted += !plans[i].note.empty();
+    }
+    EXPECT(reached == plans.size() && noted == 1 && race->make_private == 1 && race->pin == 1,
+           "8 loads at once look the folder up once: all get it, one holds the user's folder, one notes the way");
+
+    // sk_tts_load's own platform: one memo for the process, which a load with no platform given fills.
+    EXPECT(this_process().memo && this_process().memo == this_process().memo && !this_platform().memo,
+           "this_process() has the process's one memo; this_platform() has none");
+    const fs::path lib = scratch("espeak_memo_process");
+    const fs::path lib_data = make_espeak_data(lib);
+    s = plan_espeak(kEspeakRows[0], lib);
+    bool kept = false;
+    EspeakReach entry;
+    {
+        const std::shared_ptr<EspeakMemo> memo = this_process().memo;
+        std::lock_guard<std::mutex> lock(memo->mutex);
+        kept = memo->found.count(lib) == 1;
+        if (kept) entry = memo->found.at(lib);
+    }
+    // The folder the load chose, however it is spelled (on Windows a long %TEMP% may need its 8.3 name), is the one kept,
+    // and it reaches the library's data.
+    EXPECT(s.error.empty() && kept && entry.folder.u8string() == sopt(s, kEspeakRows[0].key),
+           "a load with no platform given keeps its folder in the process's memo");
+    expect_option_reaches(entry, sopt(s, kEspeakRows[0].key), lib_data, "the kept folder reaches the library's eSpeak data");
+}
+
+
+// ---- batch 3 (work/native-ggml1/batch3-facts-a.md, batch3-facts-b.md) ----
+static RequestInputs sano(const char *language, const char *load) {
+    RequestInputs r = in(language);
+    r.load_language = load;
+    return r;
+}
+static RequestInputs sped(const char *language, float speed) {
+    RequestInputs r = in(language);
+    r.speed = speed;
+    return r;
+}
+static bool is_sano(const char *name) { return std::string(name).rfind("sanotts_", 0) == 0; }
+static const char *const kBatch3[] = {"kitten_tts", "inflect_v2", "piper_tts", "sanotts_nano", "sanotts_piperlite", "soprano_tts",
+                                      "sopro_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo"};
+
+static void batch3_rows() {
+    // streams: the four whose spec lists streaming (pull events, read by sk_tts's loop) and whose streaming path applies
+    // what their offline path does (streaming Task 17); the other six are offline-only in audio.cpp.
+    struct Row { const char *name; const char *engine; bool clones; int rate; bool voice_required; bool streams; };
+    const Row rows[] = {
+        {"kitten_tts", "kitten_tts", false, 24000, false, false},     {"inflect_v2", "inflect_v2", false, 24000, false, false},
+        {"piper_tts", "piper_tts", false, 22050, false, false},       {"sanotts_nano", "sanotts", false, 24000, false, false},
+        {"sanotts_piperlite", "sanotts", false, 22050, false, false}, {"soprano_tts", "soprano_tts", false, 32000, false, true},
+        {"sopro_tts", "sopro_tts", true, 24000, true, true},          {"tiny_voca", "tiny_voca", false, 24000, false, false},
+        {"gradium_phonon", "gradium_phonon", false, 24000, false, true},
+        {"pocket_tts_small", "pocket_tts_small", true, 24000, false, true},
+        {"chatterbox_turbo", "chatterbox_turbo", false, 24000, false, false},
+    };
+    for (const Row &r : rows) {
+        const FamilyInfo &f = fam(r.name);
+        EXPECT(std::string(f.engine_family) == r.engine, "batch3 engine family");
+        if (f.streaming != r.streams) { std::printf("FAIL batch3_rows: %s streaming=%d, want %d\n", r.name, f.streaming, r.streams); ++failures; }
+        EXPECT(f.task == Task::Tts && !f.transcript_required && !f.sample_decode && !f.accepts_do_sample &&
+                   !f.accepts_reference_text, "batch3 row flags");
+        EXPECT(f.clones == r.clones && f.default_rate == r.rate && f.voice_required == r.voice_required, "batch3 row clones, rate, voice_required");
+    }
+}
+
+static void batch3_english_only() {
+    for (const char *name : {"kitten_tts", "inflect_v2", "piper_tts", "soprano_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo"}) {
+        for (const char *l : {"en", "en-GB", "en-US"}) {
+            const RequestPlan p = plan_request(fam(name), in(l));
+            EXPECT(p.error.empty() && p.text_language == "en", "english-only family sends en");
+        }
+        const RequestPlan de = plan_request(fam(name), in("de"));
+        EXPECT(de.error.find("en") != std::string::npos, "english-only family refuses de, naming en");
+        EXPECT(!plan_request(fam(name), in("")).error.empty(), "english-only family refuses an empty language");
+    }
+}
+
+static void batch3_kitten_tiny_voca() {
+    RequestPlan p = plan_request(fam("kitten_tts"), in("en"));
+    EXPECT(p.options.empty(), "kitten_tts speed 1: no options");
+    p = plan_request(fam("kitten_tts"), sped("en", 1.2f));
+    EXPECT(p.options.size() == 1 && opt(p, "speed") == "1.200000", "kitten_tts speed 1.2");
+    EXPECT(opt(plan_request(fam("kitten_tts"), sped("en", 9.0f)), "speed") == "9.000000", "kitten_tts speed is not clamped");
+    p = plan_request(fam("kitten_tts"), with_preset("en", "Bella"));
+    EXPECT(p.error.empty() && p.cached_voice_id == "Bella", "kitten_tts preset");
+    EXPECT(static_presets(fam("kitten_tts")) ==
+               std::vector<std::string>({"Leo", "Bella", "Jasper", "Luna", "Bruno", "Rosie", "Hugo", "Kiki"}), "kitten_tts presets, Leo first");
+
+    p = plan_request(fam("tiny_voca"), with_preset("en", "F2"));
+    EXPECT(p.error.empty() && p.cached_voice_id == "F2", "tiny_voca preset");
+    EXPECT(static_presets(fam("tiny_voca")) == std::vector<std::string>({"M2", "F2"}), "tiny_voca presets");
+}
+
+static void batch3_speed() {
+    EXPECT(opt(plan_request(fam("inflect_v2"), sped("en", 3.0f)), "speed") == "2.000000", "inflect clamps to 2.0");
+    EXPECT(opt(plan_request(fam("piper_tts"), sped("en", 0.3f)), "speed") == "0.500000", "piper clamps to 0.5");
+    EXPECT(opt(plan_request(fam("sanotts_piperlite"), [] { RequestInputs r = sano("de", "de"); r.speed = 2.5f; return r; }()), "speed") == "2.000000",
+           "sanotts clamps to 2.0");
+    EXPECT(opt(plan_request(fam("tiny_voca"), sped("en", 5.0f)), "speed") == "4.000000", "tiny_voca clamps to 4.0");
+    EXPECT(opt(plan_request(fam("tiny_voca"), sped("en", 0.2f)), "speed") == "0.250000", "tiny_voca clamps to 0.25");
+    EXPECT(!has(plan_request(fam("inflect_v2"), in("en")), "speed"), "no speed at 1.0");
+    for (const char *name : {"soprano_tts", "gradium_phonon", "chatterbox_turbo"})
+        EXPECT(!has(plan_request(fam(name), sped("en", 1.5f)), "speed"), "speed is never sent for the strict families");
+    RequestInputs c = with_clip("en", "");
+    c.speed = 1.5f;
+    for (const char *name : {"sopro_tts", "pocket_tts_small"})
+        EXPECT(!has(plan_request(fam(name), c), "speed"), "speed is never sent for the clone-only families");
+}
+
+static void batch3_voices() {
+    for (const char *name : {"sopro_tts", "pocket_tts_small"}) {
+        const RequestPlan p = plan_request(fam(name), with_clip("en", "hello"));
+        EXPECT(p.error.empty() && p.send_clip && !has(p, "reference_text"), "clip sent without reference_text");
+    }
+    for (const char *name : kBatch3) {
+        const FamilyInfo &f = fam(name);
+        if (f.clones) continue;
+        const RequestPlan p = plan_request(f, is_sano(name) ? [&] { RequestInputs r = with_clip("de", "hello"); r.load_language = "de"; return r; }()
+                                                            : with_clip("en", "hello"));
+        EXPECT(p.error.empty() && !p.send_clip, "a clip is dropped, not refused");
+    }
+    // sopro: languages and the clip it needs.
+    EXPECT(plan_request(fam("sopro_tts"), with_clip("pt-BR", "")).text_language == "pt", "sopro pt-BR -> pt");
+    EXPECT(plan_request(fam("sopro_tts"), with_clip("DE", "")).text_language == "de", "sopro DE -> de");
+    EXPECT(!plan_request(fam("sopro_tts"), with_clip("es", "")).error.empty(), "sopro refuses es");
+    EXPECT(!plan_request(fam("sopro_tts"), in("en")).error.empty(), "sopro without a clip is refused");
+    // The nine that drop a preset.
+    for (const char *name : {"gradium_phonon", "pocket_tts_small", "inflect_v2", "piper_tts", "sanotts_nano", "sanotts_piperlite", "soprano_tts",
+                             "chatterbox_turbo"}) {
+        RequestInputs r = with_preset(is_sano(name) ? "de" : "en", "anything");
+        r.load_language = "de";
+        const RequestPlan p = plan_request(fam(name), r);
+        EXPECT(p.error.empty() && p.cached_voice_id.empty(), "preset dropped");
+        EXPECT(static_presets(fam(name)).empty(), "no static presets");
+    }
+    EXPECT(static_presets(fam("sopro_tts")).empty(), "sopro has no static presets");
+}
+
+static void batch3_sanotts() {
+    EXPECT(plan_request(fam("sanotts_piperlite"), sano("de", "de")).text_language == "de", "sanotts de");
+    EXPECT(plan_request(fam("sanotts_piperlite"), sano("pt-BR", "pt")).text_language == "pt", "sanotts pt-BR on a pt voice");
+    EXPECT(plan_request(fam("sanotts_nano"), sano("en-US", "en")).text_language == "en", "sanotts en-US on an en voice");
+    RequestPlan p = plan_request(fam("sanotts_piperlite"), sano("fr", "de"));
+    EXPECT(p.error.find("'de'") != std::string::npos, "sanotts mismatch names the voice language");
+    EXPECT(!plan_request(fam("sanotts_piperlite"), sano("de", "")).error.empty(), "sanotts without a load language is refused");
+    EXPECT(!plan_request(fam("sanotts_piperlite"), sano("", "de")).error.empty(), "sanotts without a session language is refused");
+}
+
+static void batch3_seed_and_leaks() {
+    for (const char *name : kBatch3) {
+        const bool sano_row = is_sano(name);
+        RequestInputs r = fam(name).clones ? with_clip(sano_row ? "de" : "en", "x") : in(sano_row ? "de" : "en");
+        r.load_language = "de";
+        const RequestPlan p = plan_request(fam(name), r);
+        EXPECT(p.error.empty(), "batch3 plan has no error");
+        EXPECT(opt(p, "seed") == (draws_own_seed(fam(name)) ? "<unset>" : kDrawText), "batch3 seed");
+        EXPECT(!has(p, "do_sample") && !has(p, "reference_text") && !has(p, "language"), "batch3 plans carry no do_sample, reference_text or language");
+    }
+}
+
 // Every language each batch-1 card lists plans without an error (Review Focus 1).
 // Supertonic's text front end (audio.cpp supertonic/tokenizer_text.cpp) maps the curly quotes but not the low or
 // angle ones, and throws on any codepoint it lacks: German, Czech or Polish text quoted „so“ failed outright.
@@ -1267,7 +1937,7 @@ static void supertonic_quotes() {
 }
 
 static void every_card_language_maps() {
-    struct Card { const char *family; std::vector<const char *> langs; bool clip; };
+    struct Card { const char *family; std::vector<const char *> langs; bool clip; const char *load = ""; };
     const Card cards[] = {
         {"ming3_tts", {"zh", "en", "ja", "ko", "de", "fr", "es"}, false},
         {"m5_tts_voiceclone", {"zh", "yue", "en", "de", "fr", "ja", "ko"}, true},
@@ -1294,12 +1964,199 @@ static void every_card_language_maps() {
         {"glm_tts", {"zh", "en"}, true},
         {"kitten_tts2", {"en", "ar", "zh", "fr", "de", "hi", "it", "pt", "ru", "es", "nl", "id", "ja", "ko", "pl", "tr"}, false},
         {"neutts", {"en"}, false},
+        // batch 3: the languages each card lists (Tasks 5-14); sanoTTS cards pass their voice language as the load language
+        {"kitten_tts", {"en"}, false}, {"inflect_v2", {"en"}, false}, {"piper_tts", {"en"}, false}, {"soprano_tts", {"en"}, false},
+        {"tiny_voca", {"en"}, false}, {"gradium_phonon", {"en"}, false}, {"pocket_tts_small", {"en"}, true}, {"chatterbox_turbo", {"en"}, false},
+        {"sopro_tts", {"en", "pt", "fr", "de"}, true},
+        {"sanotts_nano", {"en"}, false, "en"},
+        {"sanotts_piperlite", {"en"}, false, "en"}, {"sanotts_piperlite", {"vi"}, false, "vi"}, {"sanotts_piperlite", {"id"}, false, "id"},
+        {"sanotts_piperlite", {"cs"}, false, "cs"}, {"sanotts_piperlite", {"de"}, false, "de"}, {"sanotts_piperlite", {"es"}, false, "es"},
+        {"sanotts_piperlite", {"fr"}, false, "fr"}, {"sanotts_piperlite", {"it"}, false, "it"}, {"sanotts_piperlite", {"pt"}, false, "pt"},
+        {"sanotts_piperlite", {"ro"}, false, "ro"}, {"sanotts_piperlite", {"ru"}, false, "ru"}, {"sanotts_piperlite", {"tr"}, false, "tr"},
+        {"sanotts_piperlite", {"ne"}, false, "ne"}, {"sanotts_piperlite", {"hi"}, false, "hi"},
     };
     for (const Card &c : cards)
         for (const char *l : c.langs) {
-            const RequestPlan p = plan_request(fam(c.family), c.clip ? with_clip(l, "ref") : in(l));
+            RequestInputs r = c.clip ? with_clip(l, "ref") : in(l);
+            r.load_language = c.load;
+            const RequestPlan p = plan_request(fam(c.family), r);
             if (!p.error.empty()) { std::printf("FAIL: %s cannot speak %s: %s\n", c.family, l, p.error.c_str()); ++failures; }
         }
+}
+
+// ABI 3 (streaming design §5.3): the load-time mode, checked before any file access.
+static void load_mode() {
+    const ModeChoice c0 = choose_mode(fam("cosyvoice3"), 0), c1 = choose_mode(fam("cosyvoice3"), 1),
+                     c2 = choose_mode(fam("cosyvoice3"), 2);
+    EXPECT(c0.error.empty() && !c0.streaming, "cosyvoice3 mode 0 is offline");
+    EXPECT(c1.error.empty() && !c1.streaming, "cosyvoice3 mode 1 is offline");
+    EXPECT(c2.error.find("cosyvoice3 has no streaming mode") != std::string::npos, "cosyvoice3 mode 2 is refused");
+    const ModeChoice s0 = choose_mode(fam("supertonic"), 0), s1 = choose_mode(fam("supertonic"), 1),
+                     s2 = choose_mode(fam("supertonic"), 2);
+    EXPECT(s0.error.empty() && s0.streaming, "supertonic mode 0 streams (its default)");
+    EXPECT(s1.error.empty() && !s1.streaming, "supertonic mode 1 is offline");
+    EXPECT(s2.error.empty() && s2.streaming, "supertonic mode 2 streams");
+    EXPECT(choose_mode(fam("supertonic"), 3).error.find("mode must be") != std::string::npos, "mode 3 is refused");
+    EXPECT(choose_mode(fam("supertonic"), -1).error.find("mode must be") != std::string::npos, "mode -1 is refused");
+}
+
+// Streaming design §5.2: every family whose audio.cpp spec lists streaming opens a streaming session, except
+// OmniVoice (its streaming path skips its own trim, loudness scaling and fade). Batch 3 adds four (Task 17).
+static void streaming_families() {
+    const std::set<std::string> want = {
+        "moss_tts_nano", "supertonic", "voxcpm1", "voxcpm2", "qwen3_tts", "pocket_tts", "irodori_tts", "index_tts2",
+        "ming3_tts", "m5_tts_voiceclone", "m5_tts_customvoice", "zonos3", "audio8_tts", "lfm3_audio", "kokoro_tts",
+        "dots_tts_soar", "dots_tts_mf", "vibevoice", "vibevoice_7b", "plapre", "lfm2_audio_en", "lfm2_audio_ja",
+        "neutts", "gradium_phonon", "pocket_tts_small", "soprano_tts", "sopro_tts"};
+    std::set<std::string> got;
+    const std::string names = valid_family_names();
+    for (size_t at = 0; at < names.size();) {
+        const size_t bar = names.find(" | ", at);
+        const std::string name = names.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
+        if (find_family(name)->streaming) got.insert(name);
+        at = bar == std::string::npos ? names.size() : bar + 3;
+    }
+    for (const auto &n : want) if (!got.count(n)) { std::printf("FAIL streaming_families: %s does not stream\n", n.c_str()); ++failures; }
+    for (const auto &n : got) if (!want.count(n)) { std::printf("FAIL streaming_families: %s streams\n", n.c_str()); ++failures; }
+    EXPECT(!fam("omnivoice").streaming, "omnivoice is offline");
+}
+
+// A language the family speaks, for a request it accepts (with load_language "de", which the sanoTTS voices are loaded as
+// here): Japanese, Danish or German where it speaks only that, else English.
+static const char *own_language(const std::string &name) {
+    return name == "irodori_tts" || name == "lfm2_audio_ja" ? "ja" : name == "plapre" ? "da" : name.rfind("sanotts_", 0) == 0 ? "de" : "en";
+}
+
+// Owner (2026-12-01): every synthesis draws its own seed; a fixed one only when the process asks for it (SOKUJI_TTS_SEED:
+// measurements and tests). A family whose audio.cpp session picks a random seed itself when a request names none gets
+// none (audio.cpp v0.9.6: random_u32_seed / random_u64_seed when the option is absent; omnivoice keeps its session RNG,
+// seeded from std::random_device; chatterbox and pocket_tts capture a fresh one at each prepare, which sk_tts_synth runs
+// per request). Every other family would use a fixed default (supertonic, voxcpm1, voxcpm2, vibevoice, fireredtts3 and
+// piper_tts 1234; ming3_tts 1895; m5_tts 2026; cosyvoice3 1986; dots_tts 42; magpie_tts, plapre, glm_tts, inflect_v2 and
+// tiny_voca 0; sanoTTS a hash of each chunk's text; chatterbox_turbo 0, which its T3 reads as a constant), so it gets the
+// caller's fresh draw.
+static void seeds() {
+    const std::set<std::string> own = {
+        "moss_tts_nano", "qwen3_tts", "omnivoice", "pocket_tts", "irodori_tts", "index_tts2", "zonos3", "audio8_tts",
+        "lfm3_audio", "chatterbox", "kokoro_tts", "miotts", "voxmel_tts", "lfm2_audio_en", "lfm2_audio_ja", "kitten_tts2",
+        "neutts", "kitten_tts", "soprano_tts", "sopro_tts", "gradium_phonon", "pocket_tts_small"};
+    for (const auto &n : own) EXPECT(find_family(n) != nullptr, "seeds: a family that draws its own seed exists");
+
+    // SOKUJI_TTS_SEED's value.
+    EXPECT(!seed_setting(nullptr).seed && seed_setting(nullptr).error.empty(), "seed setting: unset");
+    EXPECT(!seed_setting("").seed && seed_setting("").error.empty(), "seed setting: empty is unset");
+    EXPECT(seed_setting("0").seed == 0u && seed_setting("0").error.empty(), "seed setting: 0");
+    EXPECT(seed_setting("1").seed == 1u, "seed setting: 1");
+    EXPECT(seed_setting("4294967295").seed == 4294967295u, "seed setting: the largest u32");
+    for (const char *bad : {"4294967296", "-1", "abc", " 5", "5 ", "5x", "0x10", "+3", "99999999999999999999"}) {
+        const SeedSetting b = seed_setting(bad);
+        if (b.seed || b.error.find("SOKUJI_TTS_SEED") == std::string::npos) {
+            std::printf("FAIL seeds: SOKUJI_TTS_SEED=\"%s\" is not refused by name\n", bad);
+            ++failures;
+        }
+    }
+
+    const std::string names = valid_family_names();
+    int seen = 0;
+    for (size_t at = 0; at < names.size();) {
+        const size_t bar = names.find(" | ", at);
+        const std::string name = names.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
+        at = bar == std::string::npos ? names.size() : bar + 3;
+        const FamilyInfo &f = fam(name.c_str());
+        ++seen;
+        // A plan each family accepts: its own language, a clip with a transcript where it clones.
+        RequestInputs r = f.clones ? with_clip(own_language(name), "ref") : in(own_language(name));
+        r.load_language = "de";
+        RequestPlan p = plan_request(f, r);
+        if (!p.error.empty()) { std::printf("FAIL seeds: %s: %s\n", name.c_str(), p.error.c_str()); ++failures; continue; }
+        if (draws_own_seed(f) != (own.count(name) > 0)) { std::printf("FAIL seeds: %s draws_own_seed is wrong\n", name.c_str()); ++failures; }
+        const std::string want = own.count(name) ? "<unset>" : kDrawText;
+        if (opt(p, "seed") != want) {
+            std::printf("FAIL seeds: %s sends seed %s with no fixed seed, want %s\n", name.c_str(), opt(p, "seed").c_str(), want.c_str());
+            ++failures;
+        }
+        for (const uint32_t fixed : {0u, 1u, 7u, 4294967295u}) {
+            r.fixed_seed = fixed;
+            p = plan_request(f, r);
+            // A refused plan never reaches the decoder, whatever seed it holds: the plan must go ahead, with that seed.
+            if (!p.error.empty() || opt(p, "seed") != std::to_string(fixed)) {
+                std::printf("FAIL seeds: %s with SOKUJI_TTS_SEED=%u: %s, seed %s\n", name.c_str(), fixed,
+                            p.error.empty() ? "planned" : p.error.c_str(), opt(p, "seed").c_str());
+                ++failures;
+            }
+        }
+    }
+    EXPECT(seen == 44, "seeds: every family checked");
+    // Chatterbox Turbo's T3 maps seed 0 to a constant (t3_turbo_component.cpp:141): a draw is never 0, and is sent.
+    EXPECT(opt(plan_request(fam("chatterbox_turbo"), in("en")), "seed") == kDrawText, "chatterbox_turbo gets the draw");
+}
+
+// Task 16: Qwen3-TTS stops at a length its text allows. Unbounded, it generates up to its checkpoint's 8192 codec
+// frames (655 s); freshly loaded with the session's clip it ran away on this 17-character sentence (106-313 s of audio,
+// never ending, in both modes). Its bound, about twice the measured speaking rates: 5 s, plus 0.6 s per ideograph, kana
+// or hangul and 0.15 s per other code point, in 80 ms frames (12.5 a second), at most 2048.
+static void qwen3_bound() {
+    const char *runaway = "我进入大群中住着大量社交猫的生活。";   // 16 ideographs + 。 (normally 5-8 s of audio)
+    const int32_t r = qwen3_max_tokens(runaway);
+    EXPECT(r == 185, "qwen3 bound: 5 s + 16 x 0.6 s + 0.15 s = 14.75 s = 184.4 -> 185 frames");
+    EXPECT(r <= 2048 / 8 && r >= 1.8 * 100, "the runaway sentence: far below 2048, about twice its normal 8 s (100 frames)");
+    EXPECT(qwen3_max_tokens("") == 63, "empty text: the 5 s floor (62.5 -> 63 frames)");
+    EXPECT(qwen3_max_tokens("Hi.") == 69, "other code points: 0.15 s each (5.45 s = 68.1 -> 69)");
+    EXPECT(qwen3_max_tokens("こんにちは") == 100 && qwen3_max_tokens("カタカナ") == 93, "kana: 0.6 s each (8 s = 100; 7.4 s = 92.5 -> 93)");
+    EXPECT(qwen3_max_tokens("안녕하세요") == 100, "hangul: 0.6 s each (8 s = 100 frames)");
+    EXPECT(qwen3_max_tokens("𠀀") == 70, "an ideograph outside the BMP: 0.6 s (5.6 s = 70 frames)");
+    EXPECT(qwen3_max_tokens("\xff\xfe") == 67, "invalid UTF-8: 0.15 s a byte, never a crash (5.3 s = 66.25 -> 67)");
+
+    // A long English paragraph keeps room for a slow reading of it: at 10 characters a second (slower than the app's
+    // 13 a second, which covers 80 % of the measured English sentences). The 2048-frame cap (163.8 s) binds from 1059
+    // other characters.
+    const std::string para =
+        "The committee met on Tuesday morning to review the proposal for the new railway line, which would connect the "
+        "northern suburbs with the city centre in under twenty minutes. Several members raised concerns about the cost, "
+        "estimated at more than four hundred million euros, and about the noise the trains would bring to quiet "
+        "residential streets. The engineers replied that most of the route would run in a covered cutting, and that "
+        "the stations had been designed with local residents, who had been consulted twice, so that the work could "
+        "begin next spring if the regional government approves the funding before the end of the year.";
+    const int32_t p = qwen3_max_tokens(para);
+    const double slow_frames = static_cast<double>(para.size()) / 10.0 * 12.5;
+    EXPECT(para.size() == 630, "the paragraph is long");
+    EXPECT(p == 1244 && p >= 1.5 * slow_frames, "630 English characters: 5 s + 94.5 s = 99.5 s = 1244 frames, over 1.5x a slow reading (63 s)");
+    const std::string half = para.substr(0, 300);
+    EXPECT(qwen3_max_tokens(half) == 625 && 625 >= 1.6 * (300 / 10.0 * 12.5),
+           "300 English characters: 5 s + 45 s = 50 s = 625 frames, over 1.6x a slow reading (30 s)");
+    EXPECT(qwen3_max_tokens(std::string(1059, 'a')) == 2048 && qwen3_max_tokens(std::string(1058, 'a')) == 2047,
+           "1059 other characters reach the 2048-frame cap (1058: 2047)");
+    EXPECT(qwen3_max_tokens(std::string(10000, 'a')) == 2048, "never above 2048 frames");
+
+    // Every request of both qwen3 cards carries it, offline or streaming; an empty text is not refused, as before.
+    RequestInputs q = with_clip("zh", "ref");
+    q.text = runaway;
+    EXPECT(opt(plan_request(fam("qwen3_tts"), q), "max_tokens") == "185", "qwen3 offline request bound");
+    q.streaming_session = true;
+    EXPECT(opt(plan_request(fam("qwen3_tts"), q), "max_tokens") == "185", "qwen3 streaming request bound");
+    const RequestPlan e = plan_request(fam("qwen3_tts"), with_clip("zh", "ref"));
+    EXPECT(e.error.empty() && opt(e, "max_tokens") == "63", "qwen3 empty text: not refused, the floor");
+
+    // No other family gets it.
+    const std::string names = valid_family_names();
+    for (size_t at = 0; at < names.size();) {
+        const size_t bar = names.find(" | ", at);
+        const std::string name = names.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
+        at = bar == std::string::npos ? names.size() : bar + 3;
+        if (name == "qwen3_tts") continue;
+        const FamilyInfo &f = fam(name.c_str());
+        for (const bool clip : {false, true}) {
+            if (!clip && f.voice_required) continue;   // a request the family takes: a language it speaks, a clip where it needs one
+            RequestInputs o = clip ? with_clip(own_language(name), "ref") : in(own_language(name));
+            o.load_language = "de";
+            o.text = runaway;
+            const RequestPlan p = plan_request(f, o);
+            if (!p.error.empty() || has(p, "max_tokens")) {
+                std::printf("FAIL qwen3_bound: %s (clip %d): %s\n", name.c_str(), clip, p.error.empty() ? "gets max_tokens" : p.error.c_str());
+                ++failures;
+            }
+        }
+    }
 }
 
 int main() {
@@ -1323,7 +2180,18 @@ int main() {
     glm();
     kitten();
     neutts();
+    batch3_rows();
+    batch3_english_only();
+    batch3_kitten_tiny_voca();
+    batch3_speed();
+    batch3_voices();
+    batch3_sanotts();
+    batch3_seed_and_leaks();
     load_companions();
+    batch3_session_plans();
+    espeak_path_buffer();
+    espeak_path_too_long_windows();
+    espeak_memo();
     espeak_beside_library();
     espeak_short_name();
     espeak_copy();
@@ -1340,6 +2208,10 @@ int main() {
 #endif
     every_card_language_maps();
     supertonic_quotes();
+    load_mode();
+    streaming_families();
+    qwen3_bound();
+    seeds();
     if (failures) { std::printf("test_tts_request: %d failure(s)\n", failures); return 1; }
     std::printf("test_tts_request: ok\n");
     return 0;

@@ -20,6 +20,8 @@ export interface NativeModelLicense {
    *  `!== false`), which is also what the Python side's default True emits. */
   requiresConsent?: boolean;
   sourceRepo: string; attribution: string;
+  /** The author's own legal text, shown verbatim as a quoted block in the consent dialog. */
+  notice?: string;
 }
 export interface NativeModelInfo {
   id: string; name: string; languages: string[]; recommended: boolean; tiers: NativeTier[];

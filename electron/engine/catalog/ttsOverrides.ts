@@ -22,6 +22,8 @@ export interface TtsCardOverride {
   /** Languages the spec claims that the card does not list, each with its reason (spec §11). Not for a language the
    * card speaks badly: that one stays listed and shows its F grade (owner, 2026-11-28); only for one it cannot run. */
   readonly dropLanguages?: Readonly<Record<string, string>>;
+  /** The language sk_tts_load gets for this card (sanoTTS: a voice speaks only the language it was trained for). */
+  readonly loadLanguage?: string;
   readonly clones: boolean;
   readonly transcriptRequired?: boolean;
   /** Cannot speak without a reference clip (joins VOICE_REQUIRED_FAMILIES). */
@@ -37,6 +39,14 @@ export interface TtsCardOverride {
   /** Files the card needs from elsewhere in its repo, as repo-root paths (miotts: its MioCodec GGUF). The generator sizes
    * them at the card's revision; every rung downloads them, and sk_tts_load finds them by their place in the repo. */
   readonly companions?: readonly string[];
+  /** The owner's per-card switch back to offline (streaming design §5.6a): the card loads with sk_tts_options.mode 1
+   * though its family streams, and its device verdict is computed from its family's offline graph
+   * (native/src/ops/tts-<graphFamily>.offline.ops; recordingFamily in tts.ts), never from the streaming one its family's
+   * other cards run (streaming ledger, Task 5 ruling). Switching a card here needs that offline recording: add its
+   * checkpoint to native/tests/test_ops_coverage.cpp's offline CASES (and its family to tests/CMakeLists.txt's
+   * SK_TEST_OFFLINE_RECORDED_TTS), record it with `record_ops … <family> … 0 1`, and check its verdict; the catalog test
+   * fails while the recording is missing. */
+  readonly streaming?: false;
 }
 
 export interface TtsFamilyOverride {
@@ -127,6 +137,30 @@ const LFM_LICENSE = (repo: string, revision: string, source: string) => license(
   attribution: 'Liquid AI',
 });
 
+/** sanoTTS's licence; each voice sets nonCommercial from its Piper teacher (A§4.10). */
+const SANOTTS_LICENSE = (nonCommercial: boolean): License => license({
+  spdx: 'GPL-3.0-only',
+  name: 'GNU GPL v3.0',
+  url: 'https://huggingface.co/ampixa/sanoTTS/blob/72ad9e997d03724e100aa0ca86200cd67ab5e8f2/README.md',
+  nonCommercial,
+  sourceRepo: 'ampixa/sanoTTS',
+  attribution: 'Ampixa',
+});
+
+/** Both Pocket TTS families (Kyutai): CC-BY-4.0 weights whose model card gates on a prohibited-use notice (owner, 2026-11-30:
+ * show it and ask before the first download; credit Kyutai in the card names). Commercial use is allowed. */
+export const KYUTAI_POCKET_NOTICE =
+  'Use of our model must comply with all applicable laws and regulations and must not result in, involve, or facilitate any illegal, harmful, deceptive, fraudulent, or unauthorized activity. Prohibited uses include, without limitation, voice impersonation or cloning without explicit and lawful consent; misinformation, disinformation, or deception (including fake news, fraudulent calls, or presenting generated content as genuine recordings of real people or events); and the generation of unlawful, harmful, libelous, abusive, harassing, discriminatory, hateful, or privacy-invasive content. We disclaim all liability for any non-compliant use.';
+export const KYUTAI_POCKET_LICENSE: License = license({
+  spdx: 'CC-BY-4.0',
+  name: 'CC BY 4.0 with Kyutai use restrictions',
+  url: 'https://huggingface.co/kyutai/pocket-tts',
+  nonCommercial: false,
+  sourceRepo: 'kyutai/pocket-tts',
+  attribution: 'Kyutai',
+  notice: KYUTAI_POCKET_NOTICE,
+});
+
 export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> = {
   // facts §1: bare synth, clip optional (transcript optional), 4 voices by template + voice id; 44.1 kHz; MIT.
   ming3_tts: {
@@ -143,6 +177,8 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       {
         id: 'm5-tts-voiceclone', name: 'M5-TTS 50M (voice clone)', family: 'm5_tts_voiceclone', packages: /^m5_tts_50m_voiceclone_/,
         clones: true, transcriptRequired: true, voiceRequired: true, sampleRate: 24000,
+        // Whole sentences (owner, card 7e164bd7, task #199): it loads offline and is checked against its family's offline graph.
+        streaming: false,
       },
       {
         id: 'm5-tts-customvoice', name: 'M5-TTS 50M (built-in voice)', family: 'm5_tts_customvoice', packages: /^m5_tts_50m_customvoice_/,
@@ -175,10 +211,14 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       {
         id: 'audio8-tts-realistic', name: 'Audio8 TTS Realistic 0.6B', family: 'audio8_tts', packages: /^audio8_tts_realistic_0_6b_/,
         clones: true, transcriptRequired: true, sampleRate: 44100,
+        // Whole sentences (owner, card 7e164bd7, task #199): it loads offline and is checked against its family's offline graph.
+        streaming: false,
       },
       {
         id: 'audio8-tts-preview', name: 'Audio8 TTS Preview 0.6B', family: 'audio8_tts', packages: /^audio8_tts_preview_0_6b_/,
         clones: true, transcriptRequired: true, sampleRate: 44100,
+        // Whole sentences (owner, card 7e164bd7, task #199): it loads offline and is checked against its family's offline graph.
+        streaming: false,
       },
     ],
   },
@@ -235,6 +275,8 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
       languages: ['en', 'es', 'fr', 'hi', 'it', 'pt', 'zh', 'ja'],
       dropLanguages: { ja: 'needs MeCab and UniDic, which no spec package carries (batch2-facts A§3.3)' },
       clones: false, sampleRate: 24000, presets: KOKORO_VOICES,
+      // Whole sentences (owner, card 7e164bd7, task #199): it loads offline and is checked against its family's offline graph.
+      streaming: false,
     }],
   },
   // A§4: a clip always; MioCodec (MIT) from the same repo is its decoder; 44.1 kHz; Apache-2.0.
@@ -265,7 +307,11 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [
       { id: 'vibevoice-1.5b', name: 'VibeVoice 1.5B', family: 'vibevoice', packages: /^vibevoice_1_5b_/, clones: true, sampleRate: 24000 },
       // Its own family name so the catalog can keep it off the CPU (owner, card f2231f4c; sk_tts_request.cpp has the row).
-      { id: 'vibevoice-7b', name: 'VibeVoice 7B', family: 'vibevoice_7b', packages: /^vibevoice_7b_/, clones: true, sampleRate: 24000 },
+      // Whole sentences (owner, card 7e164bd7, task #199): it loads offline and is checked against vibevoice's offline graph.
+      {
+        id: 'vibevoice-7b', name: 'VibeVoice 7B', family: 'vibevoice_7b', packages: /^vibevoice_7b_/, clones: true, sampleRate: 24000,
+        streaming: false,
+      },
     ],
   },
   // B§1: bare synth; a clip needs its transcript; 24 kHz; Apache-2.0 (Vocos MIT).
@@ -282,6 +328,8 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'plapre-3', name: 'Plapre 3 · syv.ai', family: 'plapre', packages: /^plapre_3_/, clones: true, sampleRate: 24000,
       presets: ['tor', 'ida', 'liv', 'ask', 'kaj'],
+      // Whole sentences (owner, card 7e164bd7, task #199): it loads offline and is checked against its family's offline graph.
+      streaming: false,
     }],
   },
   // B§5: two checkpoints, four files a rung, at the spec's pinned revisions; EN 4 voices, JP 1; no cloning; LFM licence.
@@ -342,6 +390,127 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
         sourceRepo: 'neuphonic/neutts-2e',
         attribution: 'Neuphonic',
       }),
+    }],
+  },
+  // ---- batch 3 (work/native-ggml1/batch3-facts.md: A§n part A, B§n part B; every repo pinned) ----
+  // A§1: English; 8 built-in voices (Leo first), no cloning; 24 kHz; Apache-2.0. Its voice names repeat Kitten TTS 2's.
+  kitten_tts: {
+    batch: 3, pinRevision: true,
+    cards: [{
+      id: 'kitten-tts-mini-0.8', name: 'KittenTTS Mini 0.8', family: 'kitten_tts', packages: /^kitten_tts_mini_0_8_/, clones: false,
+      sampleRate: 24000, presets: ['Leo', 'Bella', 'Jasper', 'Luna', 'Bruno', 'Rosie', 'Hugo', 'Kiki'],
+    }],
+  },
+  // A§2: English; one fixed voice, no cloning; 24 kHz; Apache-2.0. Upstream validated neither Vulkan nor Metal and it aborts
+  // inside ggml-vulkan on every text, so the card stays CPU-only (no op recording).
+  inflect_v2: {
+    batch: 3, pinRevision: true,
+    cards: [{ id: 'inflect-micro-v2', name: 'Inflect Micro v2', family: 'inflect_v2', packages: /^inflect_micro_v2_/, clones: false, sampleRate: 24000 }],
+  },
+  // A§3: English; one voice, no cloning; 22.05 kHz. Piper is MIT but this voice is trained on the Lessac Blizzard 2013
+  // research-only data, so it is non-commercial and sits behind the consent gate (spec §9). Upstream reports non-finite
+  // durations on plain Vulkan (A§3.7): if a Vulkan cell fails the card keeps CPU only there (its tiers are CPU until measured).
+  piper_tts: {
+    batch: 3, pinRevision: true,
+    cards: [{
+      id: 'piper-lessac-medium', name: 'Piper Lessac Medium', family: 'piper_tts', packages: /^piper_lessac_medium_orig$/, clones: false,
+      sampleRate: 22050,
+      license: license({
+        spdx: 'LicenseRef-Lessac-Blizzard2013-Research',
+        name: 'Piper (MIT), trained on the Lessac Blizzard 2013 research-only data',
+        url: 'https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html',
+        nonCommercial: true,
+        sourceRepo: 'rhasspy/piper-voices',
+        attribution: 'Rhasspy Piper',
+      }),
+    }],
+  },
+  // A§5: English; one voice, no cloning; 32 kHz; Apache-2.0. Weight-type session options stay at audio.cpp's defaults. The
+  // test_soprano_stops_with_its_text pin passed without eos_bias, so no request option is set.
+  soprano_tts: {
+    batch: 3, pinRevision: true,
+    cards: [{ id: 'soprano-1.1-80m', name: 'Soprano 1.1 80M', family: 'soprano_tts', packages: /^soprano_1_1_80m_/, clones: false, sampleRate: 32000,
+      // soprano-1.1-80m-q8_0.gguf's header (2026-11-30): its bf16 sits in vectors only; the wide rung set would make Vulkan refuse it.
+      headerDtypes: { q8_0: ['bf16:vector', 'f16', 'f32', 'q8_0'] },
+      // Whole sentences (streaming ledger, Task 19: one chunk per sentence, first audio at the offline wall time on GPU and
+      // CPU — the owner's reason for the 8, card 7e164bd7): it loads offline and is checked against soprano's offline graph.
+      streaming: false,
+    }],
+  },
+  // B§1: English; two built-in voices (M2, F2), no cloning; 24 kHz; Apache-2.0. Its own phonemizer reads `{...}` in the text as
+  // CMUdict phonemes (B§1.7): reported, not changed.
+  tiny_voca: {
+    batch: 3, pinRevision: true,
+    cards: [{
+      id: 'tiny-voca-4.5m', name: 'tiny-voca 4.5M', family: 'tiny_voca', packages: /^tiny_voca_orig$/, clones: false,
+      sampleRate: 24000, presets: ['M2', 'F2'],
+    }],
+  },
+  // B§2: English; one voice (bare: default-voice.safetensors rides in the rung), no cloning; 24 kHz; Apache-2.0. Not in
+  // AUDIOCPP_MODELS, so the generator gets it through --families; the safetensors package is not a GGUF rung.
+  gradium_phonon: {
+    batch: 3, pinRevision: true,
+    cards: [{
+      id: 'gradium-phonon-31m', name: 'Gradium Phonon 31M', family: 'gradium_phonon', packages: /^gradium_phonon_31m_en_q8_0$/, clones: false,
+      sampleRate: 24000,
+    }],
+  },
+  // A§4: 18 cards, one per voice (a voice is its own file and speaks one language). The rung is the voice's f32 GGUF plus its
+  // config.json; the card loads the voice with its language (sk_tts_options.language: exact codes, so Portuguese is 'pt', and
+  // the Brazilian voice speaks it). GPL-3.0 behind the consent gate; nonCommercial follows each voice's Piper teacher
+  // (A§4.10): true where its data is CC-BY-NC-SA, research-only lessac lineage, or unverified. `ne` has no recognizer: listed, unmeasured.
+  sanotts: {
+    batch: 3, pinRevision: true,
+    cards: [
+      { id: 'sanotts-heart-nano', name: 'sanoTTS Heart Nano', family: 'sanotts_nano', packages: /^sanotts_heart_nano_orig$/, languages: ['en'], loadLanguage: 'en', clones: false, sampleRate: 24000, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-heart', name: 'sanoTTS Heart', family: 'sanotts_nano', packages: /^sanotts_heart_orig$/, languages: ['en'], loadLanguage: 'en', clones: false, sampleRate: 24000, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-amy', name: 'sanoTTS Amy', family: 'sanotts_piperlite', packages: /^sanotts_amy_orig$/, languages: ['en'], loadLanguage: 'en', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(true) },
+      { id: 'sanotts-hfc', name: 'sanoTTS HFC', family: 'sanotts_piperlite', packages: /^sanotts_hfc_orig$/, languages: ['en'], loadLanguage: 'en', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(true) },
+      { id: 'sanotts-kristin', name: 'sanoTTS Kristin', family: 'sanotts_piperlite', packages: /^sanotts_kristin_orig$/, languages: ['en'], loadLanguage: 'en', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-vi', name: 'sanoTTS (Vietnamese)', family: 'sanotts_piperlite', packages: /^sanotts_vi_orig$/, languages: ['vi'], loadLanguage: 'vi', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-id', name: 'sanoTTS (Indonesian)', family: 'sanotts_piperlite', packages: /^sanotts_id_orig$/, languages: ['id'], loadLanguage: 'id', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(true) },
+      { id: 'sanotts-cs', name: 'sanoTTS (Czech)', family: 'sanotts_piperlite', packages: /^sanotts_cs_orig$/, languages: ['cs'], loadLanguage: 'cs', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-de', name: 'sanoTTS (German)', family: 'sanotts_piperlite', packages: /^sanotts_de_orig$/, languages: ['de'], loadLanguage: 'de', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-es', name: 'sanoTTS (Spanish)', family: 'sanotts_piperlite', packages: /^sanotts_es_orig$/, languages: ['es'], loadLanguage: 'es', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-fr', name: 'sanoTTS (French)', family: 'sanotts_piperlite', packages: /^sanotts_fr_orig$/, languages: ['fr'], loadLanguage: 'fr', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-it', name: 'sanoTTS (Italian)', family: 'sanotts_piperlite', packages: /^sanotts_it_orig$/, languages: ['it'], loadLanguage: 'it', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-pt', name: 'sanoTTS (Portuguese)', family: 'sanotts_piperlite', packages: /^sanotts_pt_orig$/, languages: ['pt'], loadLanguage: 'pt', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-ro', name: 'sanoTTS (Romanian)', family: 'sanotts_piperlite', packages: /^sanotts_ro_orig$/, languages: ['ro'], loadLanguage: 'ro', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-ru', name: 'sanoTTS (Russian)', family: 'sanotts_piperlite', packages: /^sanotts_ru_orig$/, languages: ['ru'], loadLanguage: 'ru', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(true) },
+      { id: 'sanotts-tr', name: 'sanoTTS (Turkish)', family: 'sanotts_piperlite', packages: /^sanotts_tr_orig$/, languages: ['tr'], loadLanguage: 'tr', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(true) },
+      { id: 'sanotts-ne', name: 'sanoTTS (Nepali)', family: 'sanotts_piperlite', packages: /^sanotts_ne_orig$/, languages: ['ne'], loadLanguage: 'ne', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(false) },
+      { id: 'sanotts-hi', name: 'sanoTTS (Hindi)', family: 'sanotts_piperlite', packages: /^sanotts_hi_orig$/, languages: ['hi'], loadLanguage: 'hi', clones: false, sampleRate: 22050, license: SANOTTS_LICENSE(true) },
+    ],
+  },
+  // A§6: en, pt, fr, de (its pt is European Portuguese); 24 kHz; Apache-2.0. Cannot speak without a clip, and a transcript is
+  // never sent with it; the voice cache (voice_cache_slots=1) is a load-time session option, not a card fact. Only the f16
+  // GGUF is a rung (the safetensors package is not).
+  sopro_tts: {
+    batch: 3, pinRevision: true,
+    cards: [{
+      id: 'sopro-v2-turbo', name: 'Sopro V2 Turbo', family: 'sopro_tts', packages: /^sopro_v2_turbo_f16$/, clones: true,
+      voiceRequired: true, sampleRate: 24000,
+    }],
+  },
+  // B§3: English; no built-in voice list (bare synthesis speaks alba, whose embedding rides in the rung), a clip is optional and
+  // never sent with a transcript; 24 kHz; CC-BY-4.0 plus Kyutai's prohibited-use notice, so it gates on consent (KYUTAI_POCKET_LICENSE). Kyutai asks to be credited as the original model and
+  // implementation (the mirror's README, "Attribution"), so the name carries it, as "Plapre 3 · syv.ai" does. Only the f32
+  // 18m-ReFL checkpoint is a card.
+  pocket_tts_small: {
+    batch: 3, pinRevision: true,
+    cards: [{
+      id: 'pocket-tts-small-18m', name: 'Pocket TTS Small 18M · Kyutai', family: 'pocket_tts_small',
+      packages: /^pocket_tts_small_english_18m_refl_f32$/, clones: true, sampleRate: 24000, license: KYUTAI_POCKET_LICENSE,
+    }],
+  },
+  // B§4: English; one built-in voice, no cloning; 24 kHz; seed 1 (set in sk_tts_request.cpp); MIT. q8_0 only: the f16 package
+  // would 404. Upstream calls it "testing" and covers no GPU, so its tiers come from the measurement alone (owner card 4291b3d8).
+  // Its text front end turns `[laugh]` and similar into tags (B§4.7): reported, not changed.
+  chatterbox_turbo: {
+    batch: 3, pinRevision: true,
+    cards: [{
+      id: 'chatterbox-turbo', name: 'Chatterbox Turbo', family: 'chatterbox_turbo', packages: /^chatterbox_turbo_q8_0$/, clones: false,
+      sampleRate: 24000,
     }],
   },
 };

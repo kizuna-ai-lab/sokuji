@@ -5,13 +5,13 @@ cmake_minimum_required(VERSION 3.28)   # FetchContent_Declare(EXCLUDE_FROM_ALL)
 if(CMAKE_HOST_APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version" FORCE)
 endif()
-project(sokuji_native VERSION 1.4.1 LANGUAGES C CXX)
+project(sokuji_native VERSION 1.5.0 LANGUAGES C CXX)
 
 # The ABI number lives in three places nothing used to cross-check: SK_ABI_VERSION_NUM (stamped
 # into contract.json, set below), the header (what the library reports), and the binding's
 # _ffi.py (what the binding demands). The binding refuses a mismatch at import — after a full
 # five-SKU build. Catch the header/CMake drift here, before any upstream is fetched.
-set(SK_ABI_VERSION_NUM 2)
+set(SK_ABI_VERSION_NUM 3)
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/include/sokuji_native.h _sk_abi_line
      REGEX "^#define SK_ABI_VERSION [0-9]+")
 string(REGEX REPLACE "^#define SK_ABI_VERSION ([0-9]+).*$" "\\1" _sk_abi_header "${_sk_abi_line}")
@@ -51,6 +51,9 @@ endif()
 
 include(cmake/ggml_options.cmake)
 include(cmake/upstreams.cmake)
+# The size of the static eSpeak-ng's data path buffer (cmake/upstreams.cmake), for sk_tts_request.cpp in every target that
+# compiles it (the library, its tests, the op recorder). The upstreams above are already added, so they do not get it.
+add_compile_definitions(SK_ESPEAK_PATH_HOME=${SOKUJI_ESPEAK_PATH_HOME})
 
 configure_file(src/version.h.in ${CMAKE_BINARY_DIR}/generated/version.h @ONLY)
 

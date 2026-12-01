@@ -6,7 +6,7 @@
  * caller that did the I/O (accel). Every function here is table-testable with plain values.
  */
 import {
-  TC_CURATED_MIN_RANK, asrModel, resolveTtsCard, translateModel,
+  TC_CURATED_MIN_RANK, asrModel, recordingFamily, resolveTtsCard, runsOffline, translateModel,
   type Deployment, type ModelBase, type TranslateModel, type TtsModel,
 } from './catalog';
 import type { DeviceProfile, Machine, OpCoverage } from './accel/machine';
@@ -24,6 +24,8 @@ export interface PlanConfig {
   readonly ttsFamily: string;
   readonly ttsLanguage: string;
   readonly ttsExtraFiles: ReadonlyArray<readonly [string, number]>;
+  /** sk_tts_options.mode: 0 the family's default, 1 offline for a card switched off streaming (task #199). */
+  readonly ttsMode: 0 | 1;
   /** The commit the rung's files are pinned to (a speech card's deployment revision); '' = `main`. */
   readonly ttsRevision: string;
   /** The same commit for any stage's load (the ASR backend reads it); '' = `main`. `ttsRevision` is kept for the speech backend. */
@@ -70,6 +72,7 @@ export function planConfig(model: ModelBase, deployment?: Deployment): PlanConfi
     ttsFamily: m.family ?? '',
     ttsLanguage: m.loadLanguage ?? '',
     ttsExtraFiles: [...(deployment?.extraFiles ?? []), ...(m.extraFiles ?? [])],
+    ttsMode: runsOffline(model) ? 1 : 0,
     ttsRevision: deployment?.revision ?? '',
     revision: deployment?.revision ?? '',
   };
@@ -132,7 +135,7 @@ export function deploymentAvailable(model: ModelBase, d: Deployment, machine: Ma
   if (dev === null || !dev.known) return true;
   const stage = STAGE_OF_BACKEND[d.backend];
   if (stage === undefined) return true;
-  const cov = opCoverage(dev.index, stage, model.graphFamily ?? '', d.computeType);
+  const cov = opCoverage(dev.index, stage, recordingFamily(model) ?? '', d.computeType);
   if (cov === null) return true;
   if (ABORTS_ON_UNSUPPORTED.has(stage)) return cov.allSupported;
   return true;

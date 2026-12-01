@@ -1,0 +1,33 @@
+/**
+ * How long a sentence will take to say (streaming design §5.4), shared by NativeTtsClient's synthesis budget and the
+ * streamed-speech pre-buffer. A rate per writing system: Chinese and Japanese say far fewer characters a second than
+ * Latin text does, so the old single 12 chars/s understated them two to three times.
+ */
+
+/** Assumed RTF when the engine reported none (an older engine, or a plan with no measurement): the slowest family
+ *  measured on the reference box (index_tts2, 7.87 on GB10 CPU), so an unknown model is treated like the worst known
+ *  one rather than like a fast one. */
+export const TTS_ASSUMED_RTF = 8;
+
+/** Characters said per second, per script, from the sentences measured in the streaming runs (every card's FLEURS
+ *  sentences, characters vs audio seconds): each rate is the largest at which the estimate is at least the real length
+ *  for 80 % of that language's sentences (other: en; han: zh; kana: ja with han fixed). Hangul keeps its 5:4 ratio to han. */
+export const CHARS_PER_SECOND = { han: 3.3, kana: 5.5, hangul: 4.1, other: 13 } as const;
+
+const HAN = /\p{Script=Han}/u;
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const HANGUL = /\p{Script=Hangul}/u;
+
+function rateOf(ch: string): number {
+  if (HAN.test(ch)) return CHARS_PER_SECOND.han;
+  if (KANA.test(ch)) return CHARS_PER_SECOND.kana;
+  if (HANGUL.test(ch)) return CHARS_PER_SECOND.hangul;
+  return CHARS_PER_SECOND.other;
+}
+
+/** The sum, over the text's code points, of 1 / the rate of each one's script, in seconds. */
+export function estimateSpeechSeconds(text: string): number {
+  let s = 0;
+  for (const ch of text) s += 1 / rateOf(ch);
+  return s;
+}

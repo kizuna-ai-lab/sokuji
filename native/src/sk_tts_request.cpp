@@ -4,10 +4,12 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <climits>   // PATH_MAX
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -17,7 +19,7 @@
 #    define WIN32_LEAN_AND_MEAN
 #  endif
 #  ifndef NOMINMAX
-#    define NOMINMAX
+#    define NOMINMAX   // clamped() below calls std::min / std::max
 #  endif
 #  include <windows.h>
 #  include <aclapi.h>    // GetSecurityInfo
@@ -34,60 +36,87 @@
 #  include <unistd.h>    // getpid
 #endif
 
+// The N_PATH_HOME the static eSpeak-ng is built with (native/cmake/upstreams.cmake, SOKUJI_ESPEAK_PATH_HOME), which every
+// target that compiles this file gets from native/CMakeLists.txt.
+#ifndef SK_ESPEAK_PATH_HOME
+#  error "SK_ESPEAK_PATH_HOME is not defined: the size of the static eSpeak-ng's path buffer (native/cmake/upstreams.cmake)"
+#endif
+static_assert(SK_ESPEAK_PATH_HOME > 230, "eSpeak-ng's path buffer must outgrow its own sizes (160 POSIX, 230 Windows)");
+
 namespace sk::tts {
 namespace {
 
-// The nine families shipped before batch 1 keep the flags they always had (the history of each value is
-// in the comment block above this table's old home, git show 0e1509e58:native/src/sk_tts.cpp, lines 68-125):
-// streaming = omnivoice, supertonic, voxcpm1, voxcpm2; transcript_required = omnivoice, qwen3_tts;
-// sample_decode = moss_tts_nano (Ruling R23); irodori_tts is the one strict-options family.
-// The batch-1 rows come from work/native-ggml1/batch1-facts.md, "Fills" of each family's section. All of
-// them are offline: five publish audio through a push sink sk_tts does not install (facts §0.2).
+// The nine families shipped before batch 1 keep their other flags (the history of each value is in the comment
+// block above this table's old home, git show 0e1509e58:native/src/sk_tts.cpp, lines 68-125): transcript_required =
+// omnivoice, qwen3_tts; sample_decode = moss_tts_nano (Ruling R23); irodori_tts is the one strict-options family.
+// The batch-1 rows come from work/native-ggml1/batch1-facts.md, "Fills" of each family's section.
+// strm (streaming design §5.2): true for every family whose model_specs/<family>.json lists the streaming mode, so its
+// session is a streaming one and sk_tts delivers each chunk (push sink or pull, sk_tts.cpp synth_streaming), except
+// omnivoice, whose streaming path delivers the raw audio and skips its own trim, loudness scaling and fade, and makes
+// one chunk per sentence anyway. sk_tts_options.mode 1 still opens any family offline.
 constexpr FamilyInfo kFamilies[] = {
     // name                    engine_family   task               strm   clones transcr rate   sample do_smp ref_txt voice_req
-    {"moss_tts_nano",        "moss_tts_nano", Task::Tts,          false, true,  false,  48000, true,  true,  true,  false},
-    {"qwen3_tts",            "qwen3_tts",     Task::Tts,          false, true,  true,   24000, false, true,  true,  false},
-    {"omnivoice",            "omnivoice",     Task::Tts,          true,  true,  true,   24000, false, true,  true,  false},
-    {"pocket_tts",           "pocket_tts",    Task::Tts,          false, true,  false,  24000, false, true,  true,  false},
+    {"moss_tts_nano",        "moss_tts_nano", Task::Tts,          true,  true,  false,  48000, true,  true,  true,  false},
+    {"qwen3_tts",            "qwen3_tts",     Task::Tts,          true,  true,  true,   24000, false, true,  true,  false},
+    {"omnivoice",            "omnivoice",     Task::Tts,          false, true,  true,   24000, false, true,  true,  false},
+    {"pocket_tts",           "pocket_tts",    Task::Tts,          true,  true,  false,  24000, false, true,  true,  false},
     {"supertonic",           "supertonic",    Task::Tts,          true,  false, false,  44100, false, true,  true,  false},
     {"voxcpm1",              "voxcpm1",       Task::Tts,          true,  true,  false,  16000, false, true,  true,  false},
     {"voxcpm2",              "voxcpm2",       Task::Tts,          true,  true,  false,  48000, false, true,  true,  false},
-    {"irodori_tts",          "irodori_tts",   Task::Tts,          false, true,  false,  48000, false, false, false, false},
-    {"index_tts2",           "index_tts2",    Task::Tts,          false, true,  false,  22050, false, true,  true,  false},
+    {"irodori_tts",          "irodori_tts",   Task::Tts,          true,  true,  false,  48000, false, false, false, false},
+    {"index_tts2",           "index_tts2",    Task::Tts,          true,  true,  false,  22050, false, true,  true,  false},
     // batch 1 (facts §1-§7)
-    {"ming3_tts",            "ming3_tts",     Task::Tts,          false, true,  false,  44100, false, false, true,  false},
-    {"m5_tts_voiceclone",    "m5_tts",        Task::Tts,          false, true,  true,   24000, false, false, true,  true},
-    {"m5_tts_customvoice",   "m5_tts",        Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"ming3_tts",            "ming3_tts",     Task::Tts,          true,  true,  false,  44100, false, false, true,  false},
+    {"m5_tts_voiceclone",    "m5_tts",        Task::Tts,          true,  true,  true,   24000, false, false, true,  true},
+    {"m5_tts_customvoice",   "m5_tts",        Task::Tts,          true,  false, false,  24000, false, false, false, false},
     {"cosyvoice3",           "cosyvoice3",    Task::Tts,          false, true,  false,  24000, false, false, true,  true},
-    {"zonos3",               "zonos3",        Task::Tts,          false, true,  false,  44100, false, false, false, false},
-    {"audio8_tts",           "audio8_tts",    Task::Tts,          false, true,  true,   44100, false, false, true,  false},
+    {"zonos3",               "zonos3",        Task::Tts,          true,  true,  false,  44100, false, false, false, false},
+    {"audio8_tts",           "audio8_tts",    Task::Tts,          true,  true,  true,   44100, false, false, true,  false},
     {"fireredtts3_base",     "fireredtts3",   Task::VoiceCloning, false, true,  false,  24000, false, false, true,  true},
     {"fireredtts3_instruct", "fireredtts3",   Task::Tts,          false, true,  false,  24000, false, false, true,  true},
-    {"lfm3_audio",           "lfm3_audio",    Task::Tts,          false, false, false,  24000, false, false, false, false},
-    // batch 2 (work/native-ggml1/batch2-facts.md, "Fills" of A§1-§6 and B§1, §3, §5). All offline (A cross-family, B§0.2).
+    {"lfm3_audio",           "lfm3_audio",    Task::Tts,          true,  false, false,  24000, false, false, false, false},
+    // batch 2 (work/native-ggml1/batch2-facts.md, "Fills" of A§1-§6 and B§1, §3, §5).
     {"chatterbox",           "chatterbox",    Task::Tts,          false, true,  false,  24000, false, true,  false, true},
     {"magpie_tts",           "magpie_tts",    Task::Tts,          false, false, false,  22050, false, false, false, false},
-    {"kokoro_tts",           "kokoro_tts",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"kokoro_tts",           "kokoro_tts",    Task::Tts,          true,  false, false,  24000, false, false, false, false},
     {"miotts",               "miotts",        Task::Tts,          false, true,  false,  44100, false, true,  false, true},
     // dots.tts: bare synthesis is "random-voice sampling, only meaningful on a fine-tuned single-speaker checkpoint"
     // (studio-dots-ai/dots.tts README), so a clip is required.
     // SOAR with a clip and its transcript fails from a session's second utterance on ("Cannot allocate
     // dots_tts.flow.prefix persistent tensors": its DiT prefix cache, flow_soar.cpp:79-108; Vulkan on GB10 and an
     // RTX 4070), so it clones from the clip alone and never gets the transcript. MeanFlow takes it.
-    {"dots_tts_soar",        "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, false, true},
-    {"dots_tts_mf",          "dots_tts",      Task::Tts,          false, true,  false,  48000, false, false, true,  true},
-    {"vibevoice",            "vibevoice",     Task::Tts,          false, true,  false,  24000, false, true,  false, false},
+    {"dots_tts_soar",        "dots_tts",      Task::Tts,          true,  true,  false,  48000, false, false, false, true},
+    {"dots_tts_mf",          "dots_tts",      Task::Tts,          true,  true,  false,  48000, false, false, true,  true},
+    {"vibevoice",            "vibevoice",     Task::Tts,          true,  true,  false,  24000, false, true,  false, false},
     // The 7B checkpoint under its own name, so the catalog can keep it off the CPU (owner, card f2231f4c).
-    {"vibevoice_7b",         "vibevoice",     Task::Tts,          false, true,  false,  24000, false, true,  false, false},
+    {"vibevoice_7b",         "vibevoice",     Task::Tts,          true,  true,  false,  24000, false, true,  false, false},
     {"voxmel_tts",           "voxmel_tts",    Task::Tts,          false, true,  true,   24000, false, false, true,  false},
-    {"plapre",               "plapre",        Task::Tts,          false, true,  false,  24000, false, false, true,  false},
-    {"lfm2_audio_en",        "lfm2_audio",    Task::Tts,          false, false, false,  24000, false, false, false, false},
-    {"lfm2_audio_ja",        "lfm2_audio",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"plapre",               "plapre",        Task::Tts,          true,  true,  false,  24000, false, false, true,  false},
+    {"lfm2_audio_en",        "lfm2_audio",    Task::Tts,          true,  false, false,  24000, false, false, false, false},
+    {"lfm2_audio_ja",        "lfm2_audio",    Task::Tts,          true,  false, false,  24000, false, false, false, false},
     // batch 2, kept by the owner (card 71b1aa15; B§2, §4, §6): glm_tts needs a clip and its transcript, kitten_tts2 a
     // transcript with a clip; neutts never clones.
     {"glm_tts",              "glm_tts",       Task::Tts,          false, true,  true,   24000, false, false, true,  true},
     {"kitten_tts2",          "kitten_tts2",   Task::Tts,          false, true,  true,   24000, false, false, true,  false},
-    {"neutts",               "neutts",        Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"neutts",               "neutts",        Task::Tts,          true,  false, false,  24000, false, false, false, false},
+    // batch 3 (work/native-ggml1/batch3-facts-a.md A§1-§6 and batch3-facts-b.md B§1-§4, "Fills"). None samples or takes
+    // reference_text. sanoTTS has two names, one per graph, so caps.sample_rate is exact: the nano voices speak at 24 kHz, the
+    // piperlite ones at 22.05 kHz (A§4.1); tiers and the op recording key on engine_family `sanotts`. Four stream (pull
+    // events): soprano_tts one text chunk at a time through the offline path's own synthesize(); sopro_tts about 0.68 s at a
+    // time, with the gain, lead gate, trail trim, fades and limiter its offline path applies; gradium_phonon (the pocket_tts
+    // session) and pocket_tts_small an 80 ms frame each, pocket_tts_small with its decoder fade-in per text chunk as offline.
+    // The other six are offline-only in audio.cpp.
+    {"kitten_tts",           "kitten_tts",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"inflect_v2",           "inflect_v2",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"piper_tts",            "piper_tts",     Task::Tts,          false, false, false,  22050, false, false, false, false},
+    {"sanotts_nano",         "sanotts",       Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"sanotts_piperlite",    "sanotts",       Task::Tts,          false, false, false,  22050, false, false, false, false},
+    {"soprano_tts",          "soprano_tts",   Task::Tts,          true,  false, false,  32000, false, false, false, false},
+    {"sopro_tts",            "sopro_tts",     Task::Tts,          true,  true,  false,  24000, false, false, false, true},
+    {"tiny_voca",            "tiny_voca",     Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"gradium_phonon",       "gradium_phonon", Task::Tts,         true,  false, false,  24000, false, false, false, false},
+    {"pocket_tts_small",     "pocket_tts_small", Task::Tts,       true,  true,  false,  24000, false, false, false, false},
+    {"chatterbox_turbo",     "chatterbox_turbo", Task::Tts,       false, false, false,  24000, false, false, false, false},
 };
 
 std::string lower(std::string_view s) {
@@ -165,10 +194,23 @@ constexpr Pair kKitten[] = {
     {"id", "IndonesianNewsAnchor"}, {"ja", "JapaneseTrainConductor"}, {"ko", "KoreanNewsAnchor"},
     {"pl", "PolishNewsAnchor"}, {"tr", "TurkishNewsAnchor"}};
 
+// sopro_tts: text_language, exactly these four; its pt is European Portuguese (A§6.3).
+constexpr Pair kSopro[] = {{"en", "en"}, {"pt", "pt"}, {"fr", "fr"}, {"de", "de"}};
+
 #define TABLE(t) t, sizeof(t) / sizeof((t)[0])
 
 // The language part of a code: "pt-BR" → "pt".
 std::string base_language(const std::string &code) { return code.substr(0, code.find_first_of("-_")); }
+
+// The eight batch-3 families that take English only and send it as "en", the one spelling all eight accept
+// (A§1.3, §2.3, §3.3, §5.3; B§1.3, §2.3, §3.3, §4.3). The other four never read a language.
+bool english_only(const FamilyInfo &f) {
+    for (const char *n : {"kitten_tts", "inflect_v2", "piper_tts", "soprano_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo"})
+        if (is(f, n)) return true;
+    return false;
+}
+bool is_sanotts(const FamilyInfo &f) { return f.engine_family == std::string_view("sanotts"); }
+std::string clamped(float v, float lo, float hi) { return std::to_string(std::min(std::max(v, lo), hi)); }
 
 }  // namespace
 
@@ -178,6 +220,21 @@ const FamilyInfo *find_family(std::string_view name) {
     return nullptr;
 }
 
+ModeChoice choose_mode(const FamilyInfo &f, int32_t mode) {
+    ModeChoice c;
+    switch (mode) {
+    case 0: c.streaming = f.streaming; break;
+    case 1: c.streaming = false; break;
+    case 2:
+        if (!f.streaming) c.error = std::string(f.name) + " has no streaming mode";
+        else c.streaming = true;
+        break;
+    default:
+        c.error = "mode must be 0 (the family's default), 1 (offline) or 2 (streaming), got " + std::to_string(mode);
+    }
+    return c;
+}
+
 std::string valid_family_names() {
     std::string out;
     for (const auto &f : kFamilies) { if (!out.empty()) out += " | "; out += f.name; }
@@ -185,6 +242,8 @@ std::string valid_family_names() {
 }
 
 std::vector<std::string> static_presets(const FamilyInfo &f) {
+    if (is(f, "kitten_tts")) return {"Leo", "Bella", "Jasper", "Luna", "Bruno", "Rosie", "Hugo", "Kiki"};   // A§1.6
+    if (is(f, "tiny_voca")) return {"M2", "F2"};                                                            // B§1.6
     if (is(f, "ming3_tts")) return {"US_Emma", "US_James", "UK_George", "UK_Charlotte"};   // ming3_tts.json:138-148
     if (is(f, "m5_tts_customvoice")) return {"1"};                                        // m5_tts.json:137-146
     if (is(f, "magpie_tts")) return {"Aria", "Jason", "John", "Leo", "Sofia"};             // magpie_tts.json:49-61
@@ -246,10 +305,18 @@ std::vector<std::string> static_presets(const FamilyInfo &f) {
     return {};
 }
 
-SessionPlan plan_session(const FamilyInfo &f, const std::filesystem::path &model_file) {
+namespace {
+
+namespace fs = std::filesystem;
+
+// The rows whose session builds an EspeakPhonemizer from <engine_family>.espeak_data_path (batch3-facts-a, cross-family).
+bool takes_espeak_option(const FamilyInfo &f) { return is(f, "kitten_tts") || is(f, "inflect_v2") || is(f, "piper_tts") || is_sanotts(f); }
+
+// sanoTTS's voice languages (sanotts.json:14-29; A§4.3).
+constexpr const char *kSanoLanguages[] = {"en", "vi", "id", "cs", "de", "es", "fr", "it", "pt", "ro", "ru", "tr", "ne", "hi"};
+
+SessionPlan miotts_plan(const fs::path &model_file) {
     SessionPlan s;
-    if (!is(f, "miotts")) return s;
-    namespace fs = std::filesystem;
     std::error_code dir_ec;
     const fs::path dir = fs::is_directory(model_file, dir_ec) ? model_file : model_file.parent_path();
     for (const fs::path &where : {dir, dir.parent_path() / "MioCodec-25Hz-44.1kHz-v2-GGUF"}) {
@@ -272,6 +339,8 @@ SessionPlan plan_session(const FamilyInfo &f, const std::filesystem::path &model
     return s;
 }
 
+}  // namespace
+
 bool needs_espeak(const FamilyInfo &f) { return is(f, "kokoro_tts"); }
 
 namespace {
@@ -290,6 +359,10 @@ static_assert(kWriteData == FILE_WRITE_DATA && kAppendData == FILE_APPEND_DATA &
                   kWriteDac == WRITE_DAC && kWriteOwner == WRITE_OWNER && kGenericAll == GENERIC_ALL && kGenericWrite == GENERIC_WRITE,
               "access rights as winnt.h has them");
 #endif
+
+// What eSpeak-ng appends to path_home when it opens a file below it, at most (espeak_path_home): eSpeak-ng 1.52.0's data
+// has no longer relative path than /lang/sit/yue-Latn-jyutping, 27 bytes; 32 leave a little room.
+constexpr std::size_t kEspeakFileRoom = 32;
 
 // This user, or an account that controls the machine anyway: SYSTEM, Administrators, TrustedInstaller.
 bool trusted_sid(const std::string &sid, const std::string &user) {
@@ -481,9 +554,40 @@ bool windows_make_private(const fs::path &dir, const std::string &user, std::err
 }
 #endif
 
-std::string unreachable(std::string_view family, const fs::path &lib_dir) {
-    return std::string(family) + " cannot reach its eSpeak-ng data under " + lib_dir.u8string() +
-           ": eSpeak-ng opens folders in this system's code page and Windows offers no ASCII spelling for it";
+// <data's parent in UTF-8>/espeak-ng-data as eSpeak-ng gets it (sk_tts_request.h, espeak_path_fits): its length in
+// bytes, 0 when the path cannot be spelled.
+std::size_t espeak_path_bytes(const fs::path &data) {
+    try {
+        std::error_code ec;
+        const fs::path parent = fs::absolute(data, ec).lexically_normal().parent_path();   // as audio.cpp makes it
+        return ec ? 0 : parent.u8string().size() + std::strlen("/espeak-ng-data");
+    } catch (const std::exception &) {
+        return 0;
+    }
+}
+
+// eSpeak-ng opens the espeak-ng-data folder `data` on the platform `p`: its path fits eSpeak-ng's buffer, and eSpeak-ng's
+// readers decode its spelling as that folder. Every way asks this, so a folder too long for eSpeak-ng takes the next way.
+bool opens(const EspeakPlatform &p, const fs::path &data) { return espeak_path_fits(data, p.path_home) && p.opens(data); }
+
+// The refusal when no way reaches the library's data `data` under `lib_dir`: its path is too long for eSpeak-ng's buffer
+// (POSIX's only reason; on Windows its short name and the copy did not help either), or Windows cannot spell it.
+std::string unreachable(std::string_view family, const fs::path &lib_dir, const fs::path &data, std::size_t path_home) {
+    const std::string head = std::string(family) + " cannot reach its eSpeak-ng data under " + lib_dir.u8string() + ": ";
+    if (!espeak_path_fits(data, path_home))
+        return head + "the folder's path is too long for eSpeak-ng (" + std::to_string(espeak_path_bytes(data)) +
+               " bytes with /espeak-ng-data; eSpeak-ng takes at most " + std::to_string(path_home - 1) + ")";
+    return head + "eSpeak-ng opens folders in this system's code page and Windows offers no ASCII spelling for it";
+}
+
+// The narrow string `narrow` names exactly `folder` when read back as kitten_tts, inflect_v2, piper_tts and sanotts read their
+// espeak_data_path, with std::filesystem::path(std::string) (kitten_tts/session.cpp:30-33): in the code page on Windows.
+bool reads_back_as(const std::string &narrow, const fs::path &folder) {
+    try {
+        return fs::path(narrow).native() == folder.native();
+    } catch (const std::exception &) {
+        return false;   // bytes the code page cannot decode
+    }
 }
 
 // An error's text for a UTF-8 message. Windows words its own in the ANSI code page, so then only its number.
@@ -644,7 +748,7 @@ void remove_folder(const fs::path &dir) {
 EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, const fs::path &data, const EspeakPlatform &p) {
     const auto refuse = [&](const std::string &why) {
         EspeakReach no;
-        no.error = unreachable(family, lib_dir) + why;
+        no.error = unreachable(family, lib_dir, data, p.path_home) + why;
         return no;
     };
     if (p.copy_root.empty() || p.user.empty() || !p.distrust || !p.make_private || !p.pin) return refuse("");
@@ -652,8 +756,11 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
     const std::string stamp = content_stamp(data);
     if (stamp.empty()) return refuse(", and the files under " + data.u8string() + " cannot be read to copy them");
     // The names below the root are ASCII (Sokuji-<SID>, a hex stamp), so this decides for each of them: %ProgramData% itself
-    // must be spelled in the code page. Nothing is made before it.
-    if (!p.opens(root / ("Sokuji-" + p.user + "-9") / ("espeak-" + stamp) / "espeak-ng-data")) return refuse("");
+    // must be spelled in the code page, and the longest of them must fit eSpeak-ng's buffer. Nothing is made before it.
+    const fs::path longest = root / ("Sokuji-" + p.user + "-9") / ("espeak-" + stamp) / "espeak-ng-data";
+    if (!opens(p, longest))
+        return refuse(espeak_path_fits(longest, p.path_home) ? ""
+                                                             : ", and a copy under " + root.u8string() + " would be too long for eSpeak-ng");
     const auto failed = [&](const std::string &why) {
         return refuse(", and copying the data to " + root.u8string() + " failed: " + why);
     };
@@ -683,7 +790,7 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
 
     const fs::path dir = mine / ("espeak-" + stamp);
     const fs::path target = dir / "espeak-ng-data";
-    if (!p.opens(target)) return refuse("");
+    if (!opens(p, target)) return refuse("");
     const auto unreadable = [&] {
         return refuse(", and " + target.u8string() + " cannot be read to compare it with " + data.u8string());
     };
@@ -758,6 +865,13 @@ EspeakReach copy_espeak_data(std::string_view family, const fs::path &lib_dir, c
 EspeakPlatform this_platform() {
     EspeakPlatform p;
 #if defined(_WIN32)
+    p.path_home = espeak_path_home(MAX_PATH);   // eSpeak-ng's narrow file calls stop there, unless long paths are on
+#elif defined(PATH_MAX)
+    p.path_home = espeak_path_home(PATH_MAX);
+#else
+    p.path_home = kEspeakPathHome;
+#endif
+#if defined(_WIN32)
     p.opens = utf8_parent_reads_back;
     p.short_name = short_name;
     p.user = current_user_sid();
@@ -795,6 +909,24 @@ std::string acl_distrust(const std::string &owner, const std::vector<AccessEntry
     return "";
 }
 
+EspeakPlatform this_process() {
+    // Made once and never destroyed: a load on another thread may still be using it while the process exits.
+    static const std::shared_ptr<EspeakMemo> *const memo = new std::shared_ptr<EspeakMemo>(std::make_shared<EspeakMemo>());
+    EspeakPlatform p = this_platform();
+    p.memo = *memo;
+    return p;
+}
+
+const std::size_t kEspeakPathHome = SK_ESPEAK_PATH_HOME;
+std::size_t espeak_path_home(std::size_t path_max) {
+    return path_max > kEspeakFileRoom ? std::min(kEspeakPathHome, path_max - kEspeakFileRoom) : 1;   // 1: nothing fits
+}
+bool espeak_path_fits(const std::filesystem::path &data, std::size_t path_home) {
+    if (path_home == 0) return true;
+    const std::size_t bytes = espeak_path_bytes(data);
+    return bytes != 0 && bytes < path_home;   // snprintf keeps path_home - 1 bytes and the NUL
+}
+
 std::string espeak_data_stamp(const std::filesystem::path &data) { return content_stamp(data); }
 
 const char *describe(EspeakWay way) {
@@ -807,8 +939,15 @@ const char *describe(EspeakWay way) {
     return "";
 }
 
-EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir, const EspeakPlatform &p) {
-    namespace fs = std::filesystem;
+std::string espeak_note(std::string_view family, const EspeakReach &r) {
+    if (!r.error.empty() || r.remembered || (r.way != EspeakWay::ShortName && r.way != EspeakWay::Copy)) return "";
+    return std::string(family) + " reads its eSpeak-ng data as " + r.folder.u8string() + " (" + describe(r.way) +
+           "): eSpeak-ng opens folders in this system's code page";
+}
+
+namespace {
+// reach_espeak_data's lookup itself, asking the platform's hooks.
+EspeakReach find_espeak_data(std::string_view family, const fs::path &lib_dir, const EspeakPlatform &p) {
     EspeakReach r;
     const fs::path data = lib_dir / "espeak-ng-data";
     std::error_code ec;
@@ -816,19 +955,34 @@ EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::pa
         r.error = std::string(family) + " needs eSpeak-ng data: " + (data / "phontab").u8string() + " is missing";
         return r;
     }
-    if (p.opens(data)) {
+    if (opens(p, data)) {
         r.folder = data;
         return r;
     }
     // Only lib_dir is shortened: audio.cpp refuses a data folder not named espeak-ng-data.
     const fs::path shortened = p.short_name(lib_dir) / "espeak-ng-data";
-    if (shortened != data && fs::is_regular_file(shortened / "phontab", ec) && p.opens(shortened)) {
+    if (shortened != data && fs::is_regular_file(shortened / "phontab", ec) && opens(p, shortened)) {
         r.folder = shortened;
         r.way = EspeakWay::ShortName;
         return r;
     }
     if (!p.copy_root.empty()) return copy_espeak_data(family, lib_dir, data, p);
-    r.error = unreachable(family, lib_dir);
+    r.error = unreachable(family, lib_dir, data, p.path_home);
+    return r;
+}
+}  // namespace
+
+EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir, const EspeakPlatform &p) {
+    if (!p.memo) return find_espeak_data(family, lib_dir, p);
+    // Held through the lookup: a load racing this one waits for its folder instead of copying and checking the data again.
+    std::lock_guard<std::mutex> lock(p.memo->mutex);
+    if (const auto it = p.memo->found.find(lib_dir); it != p.memo->found.end()) {
+        EspeakReach r = it->second;
+        r.remembered = true;
+        return r;
+    }
+    EspeakReach r = find_espeak_data(family, lib_dir, p);
+    if (r.error.empty()) p.memo->found.emplace(lib_dir, r);   // never a refusal: the next load looks again
     return r;
 }
 
@@ -853,6 +1007,44 @@ EspeakReach ensure_espeak_data(const std::filesystem::path &lib_dir, const Espea
     return r;
 }
 
+SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const EspeakPlatform *espeak) {
+    if (is(f, "miotts")) return miotts_plan(in.model_file);
+    SessionPlan s;
+    if (is_sanotts(f)) {
+        const std::string own = lower(in.language);
+        if (std::none_of(std::begin(kSanoLanguages), std::end(kSanoLanguages), [&](const char *l) { return own == l; })) {
+            s.error = std::string(f.name) + " needs its voice's language in sk_tts_options.language";
+            return s;
+        }
+    }
+    if (takes_espeak_option(f)) {
+        // The folder Kokoro gets, found the same way (as it is, lib_dir's 8.3 short name, or this user's private copy), so
+        // the one eSpeak-ng runtime audio.cpp keeps is not re-opened between them; a refusal refuses this load the same way.
+        EspeakPlatform machine;
+        if (!espeak) {
+            machine = this_process();
+            espeak = &machine;
+        }
+        const EspeakReach r = reach_espeak_data(f.name, in.lib_dir, *espeak);
+        if (!r.error.empty()) {
+            s.error = r.error;
+            return s;
+        }
+        // Every folder reach_espeak_data chooses has a parent whose UTF-8 spelling reads back in the code page (in practice
+        // ASCII, or a UTF-8 code page), so the family's narrow path() reads the folder's UTF-8 spelling back as that folder.
+        // That reader is the one that would otherwise open another folder, so it is checked all the same.
+        const std::string value = r.folder.u8string();
+        if (!reads_back_as(value, r.folder)) {
+            s.error = unreachable(f.name, in.lib_dir, r.folder, espeak->path_home);   // it fits: the code page's wording
+            return s;
+        }
+        s.options[std::string(f.engine_family) + ".espeak_data_path"] = value;
+        s.note = espeak_note(f.name, r);
+    }
+    if (is(f, "sopro_tts")) s.options["sopro_tts.voice_cache_slots"] = "1";
+    return s;
+}
+
 std::string prepare_text(const FamilyInfo &f, std::string_view text) {
     std::string out(text);
     if (f.engine_family == std::string_view("vibevoice")) {
@@ -875,6 +1067,106 @@ std::string prepare_text(const FamilyInfo &f, std::string_view text) {
         for (size_t pos = 0; (pos = out.find(from, pos)) != std::string::npos; pos += std::strlen(to))
             out.replace(pos, std::strlen(from), to);
     return out;
+}
+
+namespace {
+
+// Ideographs, kana and hangul (and the marks that go with them): Qwen3-TTS says each in about a third of a second.
+bool cjk_like(uint32_t c) {
+    return (c >= 0x1100 && c <= 0x11FF) ||     // Hangul Jamo
+           (c >= 0x2E80 && c <= 0x2FDF) ||     // CJK and Kangxi radicals
+           (c >= 0x3005 && c <= 0x3007) ||     // 々 〆 〇
+           (c >= 0x3021 && c <= 0x3029) || (c >= 0x3038 && c <= 0x303B) ||
+           (c >= 0x3041 && c <= 0x30FF) ||     // Hiragana, Katakana
+           (c >= 0x3130 && c <= 0x318F) ||     // Hangul compatibility jamo
+           (c >= 0x31F0 && c <= 0x31FF) ||     // Katakana phonetic extensions
+           (c >= 0x3400 && c <= 0x4DBF) ||     // CJK extension A
+           (c >= 0x4E00 && c <= 0x9FFF) ||     // CJK unified ideographs
+           (c >= 0xA960 && c <= 0xA97F) ||     // Hangul Jamo extended A
+           (c >= 0xAC00 && c <= 0xD7FF) ||     // Hangul syllables, Jamo extended B
+           (c >= 0xF900 && c <= 0xFAFF) ||     // CJK compatibility ideographs
+           (c >= 0xFF66 && c <= 0xFF9F) ||     // halfwidth katakana
+           (c >= 0xFFA0 && c <= 0xFFDC) ||     // halfwidth hangul
+           (c >= 0x1B000 && c <= 0x1B16F) ||   // kana supplement and extensions
+           (c >= 0x20000 && c <= 0x3134F);     // CJK extensions B-H, compatibility supplement
+}
+
+}  // namespace
+
+SeedSetting seed_setting(const char *value) {
+    SeedSetting out;
+    if (!value || !*value) return out;
+    const std::string_view v(value);
+    // Plain decimal digits only: a sign, a space or a hex prefix would be read some other way by some other parser.
+    const bool digits = v.size() <= 10 && std::all_of(v.begin(), v.end(), [](unsigned char c) { return c >= '0' && c <= '9'; });
+    uint64_t n = 0;
+    if (digits) for (const char c : v) n = n * 10 + static_cast<uint64_t>(c - '0');
+    if (!digits || n > UINT32_MAX) {
+        out.error = std::string(kSeedVariable) + " must be a whole number from 0 to 4294967295, not '" + std::string(v) + "'";
+        return out;
+    }
+    out.seed = static_cast<uint32_t>(n);
+    return out;
+}
+
+// audio.cpp v0.9.6, where each session reads `seed` when the request names none (the rest use a fixed default; seeds() in
+// test_tts_request.cpp lists them).
+bool draws_own_seed(const FamilyInfo &f) {
+    static constexpr const char *kOwnSeed[] = {
+        "moss_tts_nano",     // moss/moss_tts_nano/session.cpp:94-95, random_u32_seed()
+        "qwen3_tts",         // qwen3_tts/session.cpp:118-119, random_u32_seed()
+        "omnivoice",         // session.cpp:118-119 leaves it unset: the session RNG goes on, seeded from std::random_device (generator.cpp:1898)
+        "pocket_tts",        // pocket_tts/session.cpp:164-165, random_u32_seed() at each prepare, which sk_tts_synth runs per request
+        "gradium_phonon",    // the pocket_tts session (gradium_phonon.cpp:279-292)
+        "pocket_tts_small",  // pocket_tts_small/session.cpp:156-157, random_u32_seed()
+        "irodori_tts",       // irodori_tts/session.cpp:221-225, random_u32_seed()
+        "index_tts2",        // index_tts2/request.cpp:183-186, random_u32_seed()
+        "zonos3",            // community zonos3/session.cpp:263, random_u32_seed()
+        "audio8_tts",        // community audio8_tts/session.cpp:142, random_u32_seed()
+        "lfm3_audio",        // community lfm3_audio/session.cpp:195, random_u64_seed()
+        "lfm2_audio",        // community lfm2_audio/session.cpp:626, 908, random_u64_seed()
+        "chatterbox",        // chatterbox/session.cpp:65-66, random_u32_seed() at each prepare (run reuses it, :538-540)
+        "kitten_tts2",       // community kitten_tts2/session.cpp:201-205, random_u64_seed() & 0x7fffffff
+        "kokoro_tts",        // kokoro_tts/session.cpp:656, random_u64_seed()
+        "miotts",            // miotts/session.cpp:193-194, random_u32_seed()
+        "voxmel_tts",        // voxmel_tts/session.cpp:57, random_u64_seed()
+        "neutts",            // neutts/session.cpp:95, random_u64_seed()
+        "kitten_tts",        // community kitten_tts/session.cpp:267, random_u64_seed()
+        "soprano_tts",       // community soprano_tts/session.cpp:68-74, random_u64_seed()
+        "sopro_tts",         // community sopro_tts/session.cpp:257-263, random_u64_seed()
+    };
+    for (const char *own : kOwnSeed)
+        if (f.engine_family == std::string_view(own)) return true;
+    return false;
+}
+
+// Task 16: unset, audio.cpp's `max_tokens` is the checkpoint's generation_config value (8192 frames = 655 s for the
+// Qwen3-TTS Base GGUFs; 2048 when absent: qwen3_tts/assets.cpp:115-117), and a freshly loaded 0.6B with the session's
+// clip ran away on a 17-character sentence (106-313 s of audio, never ending, offline and streaming alike). It bounds
+// the codec frames of one text chunk (session.cpp:63-68, talker.cpp:2006-2028; 12.5 frames a second, 1920 samples at
+// 24 kHz: rknn_speech_decoder.h:27), and the talker emits at most max_tokens - 1 frames. About twice a normal
+// reading (the app estimates 3.3 ideographs and 13 other characters a second), and below the engine's last-resort cap
+// (streamedAudioCapSeconds), so a runaway ends here as a short normal sentence.
+int32_t qwen3_max_tokens(std::string_view text) {
+    // In hundredths of a second: 5 s, 60 per ideograph / kana / hangul, 15 per other code point or invalid byte
+    // (about twice the measured speaking rates).
+    int64_t hundredths = 500;
+    for (size_t i = 0; i < text.size();) {
+        const auto b = static_cast<unsigned char>(text[i]);
+        const size_t n = b < 0x80 ? 1 : (b >> 5) == 0x6 ? 2 : (b >> 4) == 0xE ? 3 : (b >> 3) == 0x1E ? 4 : 0;
+        bool valid = n > 0 && i + n <= text.size();
+        uint32_t c = n == 1 ? b : n == 2 ? (b & 0x1F) : n == 3 ? (b & 0x0F) : (b & 0x07);
+        for (size_t k = 1; valid && k < n; ++k) {
+            const auto cont = static_cast<unsigned char>(text[i + k]);
+            valid = (cont >> 6) == 0x2;
+            c = (c << 6) | (cont & 0x3F);
+        }
+        if (!valid) { hundredths += 15; i += 1; continue; }
+        hundredths += cjk_like(c) ? 60 : 15;
+        i += n;
+    }
+    const int64_t frames = (hundredths + 7) / 8;   // ceil(hundredths / 100 s x 12.5 frames/s)
+    return static_cast<int32_t>(std::min<int64_t>(frames, 2048));
 }
 
 RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
@@ -939,6 +1231,21 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
             p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(TABLE(kKitten));
             return p;
         }
+    } else if (english_only(f)) {
+        if (base_language(code) != "en") { p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks en"; return p; }
+        p.text_language = "en";
+    } else if (is(f, "sopro_tts")) {
+        const char *v = lookup(TABLE(kSopro), base_language(code));
+        if (!v) { p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(TABLE(kSopro)); return p; }
+        p.text_language = v;
+    } else if (is_sanotts(f)) {
+        // A voice speaks the one language it was loaded as and throws for any other spelling, "pt-BR" included (A§4.3).
+        const std::string own = lower(in.load_language);
+        if (own.empty() || base_language(code) != own) {
+            p.error = std::string(f.name) + ": this voice speaks '" + own + "' only";
+            return p;
+        }
+        p.text_language = own;
     } else if (f.engine_family == std::string_view("lfm2_audio")) {
         // Empty, "auto" or exactly the checkpoint's code; anything else throws (session.cpp:592-599; B§5.3).
         const char *own = is(f, "lfm2_audio_ja") ? "ja" : "en";
@@ -967,6 +1274,12 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
             p.options["voice_id"] = std::string(in.preset);
         } else if (is(f, "lfm2_audio_ja")) {
             // The Japanese checkpoint has one voice and throws if any is named, "default" included (tts.cpp:104-107).
+        } else if (is(f, "kitten_tts") || is(f, "tiny_voca")) {
+            p.cached_voice_id = std::string(in.preset);   // their voices are names in the model (A§1.6, B§1.6)
+        } else if (is(f, "gradium_phonon") || is(f, "pocket_tts_small") || is(f, "inflect_v2") || is(f, "piper_tts") ||
+                   is_sanotts(f) || is(f, "soprano_tts") || is(f, "sopro_tts") || is(f, "chatterbox_turbo")) {
+            // Dropped: gradium and pocket_tts_small would look for embeddings/<name>.safetensors and throw (B§2.6, §3.6);
+            // the rest have one fixed voice or take only a clip.
         } else {
             p.cached_voice_id = std::string(in.preset);
         }
@@ -992,19 +1305,32 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     // --- family quirks ---
     if (is(f, "supertonic") && in.speed != 1.0f) p.options["speaking_rate"] = std::to_string(in.speed);
     if (is(f, "kokoro_tts") && in.speed != 1.0f) p.options["speed"] = std::to_string(in.speed);
+    // batch 3: `speed` only where a family declares it, and clamped to its range (kitten_tts has none: any positive value, A§1.7;
+    // inflect_v2 A§2.7, piper_tts A§3.7 and sanotts A§4.7 0.5-2.0; tiny_voca 0.25-4.0, B§1.7). soprano, sopro, gradium, pocket_tts_small
+    // and chatterbox_turbo never get it: three are strict and would throw.
+    if (in.speed != 1.0f) {
+        if (is(f, "kitten_tts")) p.options["speed"] = std::to_string(in.speed);
+        else if (is(f, "inflect_v2") || is(f, "piper_tts") || is_sanotts(f)) p.options["speed"] = clamped(in.speed, 0.5f, 2.0f);
+        else if (is(f, "tiny_voca")) p.options["speed"] = clamped(in.speed, 0.25f, 4.0f);
+    }
     // MeanFlow is a few-step checkpoint (its card: NFE = 4); the spec's default of 10 applies to every checkpoint (A§5.1).
     if (is(f, "dots_tts_mf")) p.options["num_inference_steps"] = "4";
     // VoxCPM2's streaming path rejects its own retry default (voxcpm2/generator.cpp).
     if (is(f, "voxcpm2") && in.streaming_session) p.options["retry_badcase"] = "false";
+    // Qwen3-TTS stops at a length its text allows (both cards, offline and streaming; qwen3_max_tokens).
+    if (is(f, "qwen3_tts")) p.options["max_tokens"] = std::to_string(qwen3_max_tokens(in.text));
 
-    // Ruling R7(s4), revised 2026-11-29: a fixed seed makes every family repeatable, sampled or not, so no family is
-    // forced to greedy decoding any more. Greedy made Qwen3-TTS run on past its text (the official audio.cpp CLI:
-    // 141 characters, 9.9 s sampled, 19.8 s greedy), and qwen3_tts, index_tts2, chatterbox and miotts all sample by
-    // default. moss_tts_nano still asks for sampling explicitly (Ruling R23), the value its spec defaults to anyway.
+    // Ruling R7(s4), revised 2026-11-29: no family is forced to greedy decoding. Greedy made Qwen3-TTS run on past its
+    // text (the official audio.cpp CLI: 141 characters, 9.9 s sampled, 19.8 s greedy), and qwen3_tts, index_tts2,
+    // chatterbox and miotts all sample by default. moss_tts_nano still asks for sampling explicitly (Ruling R23), the
+    // value its spec defaults to anyway.
     if (f.accepts_do_sample && f.sample_decode) p.options["do_sample"] = "true";
-    // The fixed seed is 0, except where a family reads 0 as "pick a random seed": Chatterbox's T3 and S3Gen
-    // (choose_seed, audio.cpp framework/codecs/s3gen_runtime.cpp:2377 and models/chatterbox/component_weights.cpp).
-    p.options["seed"] = (is(f, "chatterbox") || is(f, "kitten_tts2")) ? "1" : "0";   // kitten_tts2 decodes with S3Gen too
+    // The seed (owner, 2026-12-01): every synthesis draws its own; a fixed one is for measurements and tests, which ask
+    // for it (SOKUJI_TTS_SEED) and then get exactly that value, 0 included (the S3Gen families read 0 as "pick a random
+    // one": the bench passes them 1). A family that draws its own seed when the request names none gets none; any other
+    // would fall back to a fixed default, so it gets the caller's fresh draw.
+    if (in.fixed_seed) p.options["seed"] = std::to_string(*in.fixed_seed);
+    else if (!draws_own_seed(f)) p.options["seed"] = std::to_string(in.random_seed);
     return p;
 }
 

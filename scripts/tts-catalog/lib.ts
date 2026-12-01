@@ -97,6 +97,33 @@ export function defaultQuant(spec: ModelSpec, offered: SpecPackage[], size: Size
   return (bySize.find((p) => bytes(p) >= floor) ?? bySize[bySize.length - 1]).precision;
 }
 
+/** A package file's name under the GGUF's folder: `x.json`, or `embeddings/x.safetensors` when it sits below it; null when outside. */
+function underDir(file: string, dir: string): string | null {
+  if (!dir) return file;
+  return file.startsWith(`${dir}/`) ? file.slice(dir.length + 1) : null;
+}
+
+/** Every `--pin <repo>=<40-hex commit>` in argv: the commit a pinRevision repo's `main` stands for in this run. */
+export function parsePins(argv: readonly string[]): Map<string, string> {
+  const pins = new Map<string, string>();
+  argv.forEach((a, i) => {
+    if (a !== '--pin') return;
+    const m = /^([^=\s]+)=([0-9a-f]{40})$/.exec(argv[i + 1] ?? '');
+    if (!m) throw new Error(`--pin needs <repo>=<40-hex commit sha>, got ${JSON.stringify(argv[i + 1] ?? null)}`);
+    pins.set(m[1], m[2]);
+  });
+  return pins;
+}
+
+/** The commit each of `repos` is pinned to in this run: its explicit --pin, else `lookup(repo)` (the head of its main
+ *  branch), which is asked only for a repo with no pin. */
+export async function resolvePins(repos: readonly string[], pinned: ReadonlyMap<string, string>,
+                                  lookup: (repo: string) => Promise<string>): Promise<Map<string, string>> {
+  const pins = new Map<string, string>();
+  for (const repo of repos) pins.set(repo, pinned.get(repo) ?? await lookup(repo));
+  return pins;
+}
+
 /** App language codes only: the spec's "auto", "zh-Sichuan" or full names are not target languages. */
 const isAppCode = (l: string) => /^[a-z]{2,3}$/.test(l);
 
@@ -120,10 +147,10 @@ export function buildRows(spec: ModelSpec, ov: TtsFamilyOverride, row: GgufRow |
     for (const p of pkgs) {
       const d = where(p);
       if (d.repo !== repo || d.revision !== revision) throw new Error(`${card.id}: its packages come from more than one repo`);
-      if (p.files.some((f) => dirOf(f) !== dir)) throw new Error(`${card.id}: package ${p.id} spreads its files over directories`);
+      if (p.files.some((f) => underDir(f, dir) === null)) throw new Error(`${card.id}: package ${p.id} spreads its files over directories`);
       if (quants[p.precision]) throw new Error(`${card.id}: two packages with precision ${p.precision}`);
       const [main, ...rest] = p.files;
-      quants[p.precision] = [fileOf(main), size(repo, revision, main), rest.map((f): readonly [string, number] => [fileOf(f), size(repo, revision, f)])];
+      quants[p.precision] = [fileOf(main), size(repo, revision, main), rest.map((f): readonly [string, number] => [underDir(f, dir) as string, size(repo, revision, f)])];
     }
     const base = card.languages ?? (spec.languages ?? []).filter(isAppCode);
     const languages = base.filter((l) => !(card.dropLanguages && l in card.dropLanguages));

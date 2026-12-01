@@ -38,4 +38,16 @@ export SK_TEST_TTS_LFM2_JP_GGUF=$C/tts/lfm2.5-audio-1.5b-jp/LFM2.5-Audio-1.5B-JP
 export SK_TEST_TTS_GLM_DIR=$C/tts/glm-tts
 export SK_TEST_TTS_KITTEN_DIR=$C/tts/kitten-tts-2
 export SK_TEST_TTS_NEUTTS_DIR=$C/tts/neutts-2e
+# batch 3: each directory holds the default rung's files at the card's pinned revision (the card id is the directory).
+export SK_TEST_TTS_KITTEN08_DIR=$C/tts/kitten-tts-mini-0.8
+export SK_TEST_TTS_INFLECT_DIR=$C/tts/inflect-micro-v2
+export SK_TEST_TTS_PIPER_DIR=$C/tts/piper-lessac-medium
+export SK_TEST_TTS_SANOTTS_NANO_DIR=$C/tts/sanotts-heart-nano      # the GGUF with its config.json
+export SK_TEST_TTS_SANOTTS_DE_DIR=$C/tts/sanotts-de                # the GGUF with its config.json
+export SK_TEST_TTS_SOPRANO_DIR=$C/tts/soprano-1.1-80m
+export SK_TEST_TTS_SOPRO_DIR=$C/tts/sopro-v2-turbo
+export SK_TEST_TTS_TINYVOCA_DIR=$C/tts/tiny-voca-4.5m
+export SK_TEST_TTS_GRADIUM_DIR=$C/tts/gradium-phonon-31m          # the GGUF with default-voice.safetensors
+export SK_TEST_TTS_POCKET_SMALL_DIR=$C/tts/pocket-tts-small-18m   # the GGUF with embeddings/alba.safetensors
+export SK_TEST_TTS_CHATTERBOX_TURBO_DIR=$C/tts/chatterbox-turbo
 exec "$@"

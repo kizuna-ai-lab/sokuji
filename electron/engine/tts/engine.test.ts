@@ -4,7 +4,7 @@ import '../test/env';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Plan } from '../planner';
 import type { OnChunk } from './backend';
-import { dspSeams, restoreDspSeams } from './dsp';
+import { StreamConverter, dspSeams, restoreDspSeams, toInt16_24kMono } from './dsp';
 import { TtsEngine, engineSeams, restoreEngineSeams, type TtsBackendLike } from './engine';
 
 const linear = (pcm: Float32Array, _ch: number, from: number, to: number) => {
@@ -49,7 +49,25 @@ const collect = () => {
   return { sent, send: async (m: Record<string, any>, b?: Uint8Array | null) => { sent.push([m, b]); } };
 };
 
-beforeEach(() => { dspSeams.resample = linear; });
+/** A stream resampler built on `linear`: each chunk to its own length, no tail (enough for lengths and plumbing). */
+const linearResampler = (_ch: number, from: number, to: number) => ({
+  process: (pcm: Float32Array) => linear(pcm, 1, from, to),
+  flush: () => new Float32Array(0),
+});
+/** A 48 → 24 kHz stream resampler keeping every other frame across calls, with a fixed tail on flush. */
+const decimator = (tail = 0) => () => {
+  let index = 0;
+  return {
+    process: (pcm: Float32Array) => Float32Array.from([...pcm].filter(() => index++ % 2 === 0)),
+    flush: () => new Float32Array(tail).fill(0.5),
+  };
+};
+const int16 = (b: Uint8Array) => Array.from(new Int16Array(b.buffer, b.byteOffset, b.byteLength / 2));
+
+beforeEach(() => {
+  dspSeams.resample = linear;
+  dspSeams.resampler = linearResampler;
+});
 afterEach(() => {
   restoreEngineSeams();
   restoreDspSeams();
@@ -201,6 +219,66 @@ describe('streaming output', () => {
     await done;
     expect(sent.filter((t) => t === 'tts_chunk')).toHaveLength(1);
     expect(doneTotal).toBe(8000);                                          // only the chunk that was sent counts
+  });
+
+  it('ten 80 ms chunks reach the renderer as the first one, then 250 ms blocks', async () => {
+    stub(stream({ generateStream: async (_t, _s, _sig, onChunk) => { for (let i = 0; i < 10; i++) onChunk(new Float32Array(1920).fill(0.25), 24000, 1); } }));
+    const eng = new TtsEngine();
+    await eng.init('moss-tts-nano');
+    const { sent, send } = collect();
+    await eng.generateStream('hi', 1, send, undefined, 'c');
+    expect(sent.filter(([m]) => m.type === 'tts_chunk').map(([, b]) => b!.length / 2)).toEqual([1920, 7680, 7680, 1920]);
+    expect(sent.at(-1)![0]).toMatchObject({ type: 'tts_done', totalSamples: 19200 });
+  });
+
+  it('an abort drops what is held and the resampler tail (Review Focus 1)', async () => {
+    dspSeams.resampler = decimator(40);
+    const chunks = [0.1, 0.2, 0.3].map((v) => new Float32Array(8000).fill(v));
+    stub(stream({ generateStream: async (_t, _s, _sig, onChunk) => { for (const c of chunks) onChunk(c, 48000, 1); } }));
+    const eng = new TtsEngine();
+    await eng.init('moss-tts-nano');
+    const controller = new AbortController();
+    const sent: Array<[Record<string, any>, Uint8Array | null | undefined]> = [];
+    const send = async (m: Record<string, any>, b?: Uint8Array | null) => { sent.push([m, b]); if (m.type === 'tts_chunk') controller.abort(); };
+    await eng.generateStream('hi', 1, send, controller.signal, 'a1');
+    expect(sent.map(([m]) => m.type)).toEqual(['tts_chunk', 'tts_done']);
+    expect(sent[1][0].totalSamples).toBe(4000);
+    // The next sentence starts from its own first chunk: nothing of the cancelled one is carried over.
+    const next = collect();
+    await eng.generateStream('again', 1, next.send, undefined, 'a2');
+    expect(int16(next.sent[0][1]!)).toEqual(int16(new StreamConverter().push(chunks[0], 1, 48000)));
+  });
+
+  it('stereo 48 kHz chunks equal the one-shot conversion (Review Focus 3)', async () => {
+    dspSeams.resampler = decimator();
+    dspSeams.resample = (pcm) => Float32Array.from({ length: Math.ceil(pcm.length / 2) }, (_, i) => pcm[2 * i]);
+    const frames = [960, 1, 3001, 4800, 77];
+    const whole = new Float32Array(frames.reduce((a, b) => a + b, 0) * 2);
+    for (let i = 0; i < whole.length; i++) whole[i] = Math.sin(i / 29) * (i % 2 ? 0.2 : 0.8);
+    stub(stream({ generateStream: async (_t, _s, _sig, onChunk) => {
+      let at = 0;
+      for (const n of frames) { onChunk(whole.slice(at * 2, (at + n) * 2), 48000, 2); at += n; }
+    } }));
+    const eng = new TtsEngine();
+    await eng.init('moss-tts-nano');
+    const { sent, send } = collect();
+    await eng.generateStream('hi', 1, send, undefined, 's');
+    const got = sent.filter(([m]) => m.type === 'tts_chunk').flatMap(([, b]) => int16(b!));
+    expect(got).toEqual(int16(toInt16_24kMono(whole, 2, 48000)));
+  });
+
+  it('a failure sends what is held, then the error', async () => {
+    stub(stream({ generateStream: async (_t, _s, _sig, onChunk) => {
+      onChunk(new Float32Array(1000).fill(1), 24000, 1);
+      onChunk(new Float32Array(1000).fill(1), 24000, 1);
+      throw new Error('decoder blew up');
+    } }));
+    const eng = new TtsEngine();
+    await eng.init('moss-tts-nano');
+    const { sent, send } = collect();
+    await eng.generateStream('hi', 1, send, undefined, 'f');
+    expect(sent.map(([m]) => m.type)).toEqual(['tts_chunk', 'tts_chunk', 'error']);
+    expect(sent.slice(0, 2).map(([, b]) => b!.length / 2)).toEqual([1000, 1000]);
   });
 
   it('a synthesis failure sends an error, not tts_done', async () => {

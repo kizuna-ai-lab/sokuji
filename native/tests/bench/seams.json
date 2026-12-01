@@ -1,0 +1,828 @@
+{
+ "audio8-tts-preview@q8_0/accelerated": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "audio8-tts-preview@q8_0/cpu": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "audio8-tts-realistic@q8_0/accelerated": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "audio8-tts-realistic@q8_0/cpu": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "dots-tts-mf@q8_0/accelerated": {
+  "native": {
+   "max": 2.5057222596854616,
+   "median": 0.7009883689137304
+  },
+  "perChunk": {
+   "max": 2.5057222596854616,
+   "median": 0.7009883689137304
+  },
+  "stateful": {
+   "max": 2.5057222596854616,
+   "median": 0.7009883689137304
+  }
+ },
+ "dots-tts-soar@q8_0/accelerated": {
+  "native": {
+   "max": 3.737963605107476,
+   "median": 1.444906713391499
+  },
+  "perChunk": {
+   "max": 3.737963605107476,
+   "median": 1.444906713391499
+  },
+  "stateful": {
+   "max": 3.737963605107476,
+   "median": 1.444906713391499
+  }
+ },
+ "index-tts2.5@q8_0/accelerated": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "irodori-tts-v4-small@q8_0/accelerated": {
+  "native": {
+   "max": 3.7816901408450705,
+   "median": 1.2531986927326757
+  },
+  "perChunk": {
+   "max": 3.7816901408450705,
+   "median": 1.2531986927326757
+  },
+  "stateful": {
+   "max": 3.7816901408450705,
+   "median": 1.2531986927326757
+  }
+ },
+ "irodori-tts-v4-small@q8_0/cpu": {
+  "native": {
+   "max": 4.3266997244810055,
+   "median": 1.1262247800613001
+  },
+  "perChunk": {
+   "max": 4.3266997244810055,
+   "median": 1.1262247800613001
+  },
+  "stateful": {
+   "max": 4.3266997244810055,
+   "median": 1.1262247800613001
+  }
+ },
+ "kokoro-82m@q8_0/accelerated": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "kokoro-82m@q8_0/cpu": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "lfm2.5-audio-1.5b-jp@q8_0/accelerated": {
+  "native": {
+   "max": 7.516408151041341,
+   "median": 0.8697735082234264
+  },
+  "perChunk": {
+   "max": 40.78114309422973,
+   "median": 6.234567890978413
+  },
+  "stateful": {
+   "max": 7.320360505905697,
+   "median": 0.8153791363389575
+  }
+ },
+ "lfm2.5-audio-1.5b-jp@q8_0/cpu": {
+  "native": {
+   "max": 3.9609484971539493,
+   "median": 0.9108616722787224
+  },
+  "perChunk": {
+   "max": 49.04729381885575,
+   "median": 6.697751882644914
+  },
+  "stateful": {
+   "max": 4.003388006484508,
+   "median": 0.8516797431345885
+  }
+ },
+ "lfm2.5-audio-1.5b@q8_0/accelerated": {
+  "native": {
+   "max": 3.8135298682841636,
+   "median": 0.9729352626772706
+  },
+  "perChunk": {
+   "max": 48.63835898858349,
+   "median": 5.019539809554207
+  },
+  "stateful": {
+   "max": 3.715975799865502,
+   "median": 0.8549763573481005
+  }
+ },
+ "lfm2.5-audio-1.5b@q8_0/cpu": {
+  "native": {
+   "max": 8.278768648922945,
+   "median": 1.04195282669472
+  },
+  "perChunk": {
+   "max": 61.03554565653976,
+   "median": 6.0723565341335695
+  },
+  "stateful": {
+   "max": 7.7541121758875144,
+   "median": 0.9284327908720975
+  }
+ },
+ "lfm3-audio-2b@q8_0/accelerated": {
+  "native": {
+   "max": 7.708888110690909,
+   "median": 1.0168577212676024
+  },
+  "perChunk": {
+   "max": 55.60155657269052,
+   "median": 6.306330440056794
+  },
+  "stateful": {
+   "max": 9.209532049570775,
+   "median": 1.0567676824834522
+  }
+ },
+ "lfm3-audio-2b@q8_0/cpu": {
+  "native": {
+   "max": 4.427250996611459,
+   "median": 0.9384814672298347
+  },
+  "perChunk": {
+   "max": 339.575812478768,
+   "median": 7.648109395981226
+  },
+  "stateful": {
+   "max": 4.271236426123549,
+   "median": 0.9596574596352561
+  }
+ },
+ "m5-tts-customvoice@f16/accelerated": {
+  "native": {
+   "max": 12.064372977733097,
+   "median": 0.842960140658797
+  },
+  "perChunk": {
+   "max": 21.282949810272985,
+   "median": 12.339455507534442
+  },
+  "stateful": {
+   "max": 15.38657584064975,
+   "median": 0.6804619864060111
+  }
+ },
+ "m5-tts-customvoice@f16/cpu": {
+  "native": {
+   "max": 36.46682343332148,
+   "median": 0.8412330687296153
+  },
+  "perChunk": {
+   "max": 26.84606239392358,
+   "median": 6.352417304837708
+  },
+  "stateful": {
+   "max": 37.821464847277454,
+   "median": 0.40737478218389256
+  }
+ },
+ "m5-tts-voiceclone@f16/accelerated": {
+  "native": {
+   "max": 3.74261734761038,
+   "median": 0.7865159043127513
+  },
+  "perChunk": {
+   "max": 21.074664982225624,
+   "median": 6.388667732876984
+  },
+  "stateful": {
+   "max": 3.9695892698968946,
+   "median": 0.8928819027264268
+  }
+ },
+ "m5-tts-voiceclone@f16/cpu": {
+  "native": {
+   "max": 3.1549214464358672,
+   "median": 0.537647937909935
+  },
+  "perChunk": {
+   "max": 12.725029975761842,
+   "median": 4.827733991819558
+  },
+  "stateful": {
+   "max": 3.413374142459932,
+   "median": 0.5977709773131791
+  }
+ },
+ "ming3-tts-0.5b@bf16/accelerated": {
+  "native": {
+   "max": 3.363455321353663,
+   "median": 1.2564793962294498
+  },
+  "perChunk": {
+   "max": 4.874205738638924,
+   "median": 1.6850712278716677
+  },
+  "stateful": {
+   "max": 3.4099698304666104,
+   "median": 1.2271948270856319
+  }
+ },
+ "ming3-tts-0.5b@bf16/cpu": {
+  "native": {
+   "max": 2.00115464682135,
+   "median": 0.6591280489511127
+  },
+  "perChunk": {
+   "max": 2.6139528601337205,
+   "median": 0.5726312814854149
+  },
+  "stateful": {
+   "max": 2.014533050612362,
+   "median": 0.6290302296468402
+  }
+ },
+ "moss-tts-nano@q8_0/accelerated": {
+  "native": {
+   "max": 6.715686274509804,
+   "median": 0.6706454128638083
+  },
+  "perChunk": {
+   "max": 6.715686274509804,
+   "median": 0.6706454128638083
+  },
+  "stateful": {
+   "max": 6.715686274509804,
+   "median": 0.6706454128638083
+  }
+ },
+ "moss-tts-nano@q8_0/cpu": {
+  "native": {
+   "max": 5.5446869307909505,
+   "median": 0.5434369926121942
+  },
+  "perChunk": {
+   "max": 5.5446869307909505,
+   "median": 0.5434369926121942
+  },
+  "stateful": {
+   "max": 5.5446869307909505,
+   "median": 0.5434369926121942
+  }
+ },
+ "neutts-2e@orig/accelerated": {
+  "native": {
+   "max": 3.761458726781219,
+   "median": 1.2529871991146277
+  },
+  "perChunk": {
+   "max": 22.249445751630205,
+   "median": 6.426278055417421
+  },
+  "stateful": {
+   "max": 3.5894706018479123,
+   "median": 1.202343434676233
+  }
+ },
+ "neutts-2e@orig/cpu": {
+  "native": {
+   "max": 2.89597080426593,
+   "median": 1.2305272782327268
+  },
+  "perChunk": {
+   "max": 63.80306789840688,
+   "median": 12.977413806933182
+  },
+  "stateful": {
+   "max": 3.1371168048890583,
+   "median": 1.4889139755311571
+  }
+ },
+ "plapre-3@bf16/accelerated": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "plapre-3@bf16/cpu": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "pocket-tts-de@q8_0/accelerated": {
+  "native": {
+   "max": 3.1293011319197883,
+   "median": 0.6802304257345153
+  },
+  "perChunk": {
+   "max": 19.5880626098744,
+   "median": 4.448687722125255
+  },
+  "stateful": {
+   "max": 3.0022487888779623,
+   "median": 0.6973865072513927
+  }
+ },
+ "pocket-tts-de@q8_0/cpu": {
+  "native": {
+   "max": 3.172080560104168,
+   "median": 0.6575288094606107
+  },
+  "perChunk": {
+   "max": 24.373870448007608,
+   "median": 4.632792097594968
+  },
+  "stateful": {
+   "max": 3.1299709802666857,
+   "median": 0.7340993325844605
+  }
+ },
+ "pocket-tts-en@q8_0/accelerated": {
+  "native": {
+   "max": 4.56948550481054,
+   "median": 0.9907035179377872
+  },
+  "perChunk": {
+   "max": 63.747375611527964,
+   "median": 9.09588668650454
+  },
+  "stateful": {
+   "max": 5.5955278494452445,
+   "median": 0.9763915954590956
+  }
+ },
+ "pocket-tts-en@q8_0/cpu": {
+  "native": {
+   "max": 3.309588333686288,
+   "median": 0.9565167881246328
+  },
+  "perChunk": {
+   "max": 49.43896455037052,
+   "median": 4.432521814001561
+  },
+  "stateful": {
+   "max": 3.5663704039758315,
+   "median": 0.806668322882551
+  }
+ },
+ "pocket-tts-es@q8_0/accelerated": {
+  "native": {
+   "max": 2.8427365272977094,
+   "median": 0.7652810791020739
+  },
+  "perChunk": {
+   "max": 21.985825825015375,
+   "median": 5.884437670203451
+  },
+  "stateful": {
+   "max": 2.7659663661578286,
+   "median": 0.7191954417064118
+  }
+ },
+ "pocket-tts-es@q8_0/cpu": {
+  "native": {
+   "max": 4.833244150457834,
+   "median": 0.874571433263918
+  },
+  "perChunk": {
+   "max": 18.03331289937756,
+   "median": 4.831306961452886
+  },
+  "stateful": {
+   "max": 4.889825731419572,
+   "median": 0.7758210383164992
+  }
+ },
+ "pocket-tts-it@q8_0/accelerated": {
+  "native": {
+   "max": 3.457450242297039,
+   "median": 0.834638169153336
+  },
+  "perChunk": {
+   "max": 22.89804493331365,
+   "median": 4.964040810846578
+  },
+  "stateful": {
+   "max": 3.315632251973777,
+   "median": 0.6976923762400037
+  }
+ },
+ "pocket-tts-it@q8_0/cpu": {
+  "native": {
+   "max": 2.973140177806733,
+   "median": 0.9420424530562777
+  },
+  "perChunk": {
+   "max": 26.57889999336502,
+   "median": 5.026718758403067
+  },
+  "stateful": {
+   "max": 3.2912904568906036,
+   "median": 0.8832914775926172
+  }
+ },
+ "pocket-tts-pt@q8_0/accelerated": {
+  "native": {
+   "max": 3.6057651009090512,
+   "median": 0.9294861140281101
+  },
+  "perChunk": {
+   "max": 18.671810064774977,
+   "median": 3.918011532335715
+  },
+  "stateful": {
+   "max": 3.693344791970544,
+   "median": 0.9794947375452895
+  }
+ },
+ "pocket-tts-pt@q8_0/cpu": {
+  "native": {
+   "max": 3.121745938818979,
+   "median": 0.76947012318891
+  },
+  "perChunk": {
+   "max": 25.3778454104944,
+   "median": 3.334856911125853
+  },
+  "stateful": {
+   "max": 3.201116008516286,
+   "median": 0.7567993134840172
+  }
+ },
+ "qwen3-tts-0.6b@q8_0/accelerated": {
+  "native": {
+   "max": 2.4095180964832887,
+   "median": 0.7231019222435752
+  },
+  "perChunk": {
+   "max": 18.984048608778718,
+   "median": 4.487948659318494
+  },
+  "stateful": {
+   "max": 2.390407897294491,
+   "median": 0.7444240926794422
+  }
+ },
+ "qwen3-tts-0.6b@q8_0/cpu": {
+  "native": {
+   "max": 1.5253601470611473,
+   "median": 0.6376502732240437
+  },
+  "perChunk": {
+   "max": 14.23832460262265,
+   "median": 4.7854769553157634
+  },
+  "stateful": {
+   "max": 1.7265267164912752,
+   "median": 0.47749686807896896
+  }
+ },
+ "qwen3-tts-1.7b@q8_0/accelerated": {
+  "native": {
+   "max": 17.61672707546091,
+   "median": 0.682714784806767
+  },
+  "perChunk": {
+   "max": 27.06065050560932,
+   "median": 2.932217495637788
+  },
+  "stateful": {
+   "max": 16.21992761387928,
+   "median": 0.7329241122282399
+  }
+ },
+ "qwen3-tts-1.7b@q8_0/cpu": {
+  "native": {
+   "max": 3.1671894628119905,
+   "median": 1.1213928415088215
+  },
+  "perChunk": {
+   "max": 36.86596300701528,
+   "median": 3.707112342226522
+  },
+  "stateful": {
+   "max": 3.0101416604288267,
+   "median": 1.0663797513094488
+  }
+ },
+ "supertonic-3@f16/accelerated": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "supertonic-3@f16/cpu": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "vibevoice-1.5b@q8_0/accelerated": {
+  "native": {
+   "max": 12.141801397527011,
+   "median": 0.9526349580972292
+  },
+  "perChunk": {
+   "max": 43.66056975982648,
+   "median": 5.9956295162150575
+  },
+  "stateful": {
+   "max": 10.015061893607076,
+   "median": 1.0450332960053355
+  }
+ },
+ "voxcpm1-0.5b@q8_0/accelerated": {
+  "native": {
+   "max": 5.87356577988448,
+   "median": 0.7365095200143525
+  },
+  "perChunk": {
+   "max": 56.66046343220862,
+   "median": 5.664761311403931
+  },
+  "stateful": {
+   "max": 6.309607723460794,
+   "median": 0.8278196516466578
+  }
+ },
+ "voxcpm1-0.5b@q8_0/cpu": {
+  "native": {
+   "max": 10.190034617466777,
+   "median": 1.0582670580900442
+  },
+  "perChunk": {
+   "max": 53.704746063144235,
+   "median": 6.6279932041057394
+  },
+  "stateful": {
+   "max": 12.09240270662404,
+   "median": 1.1900610921031105
+  }
+ },
+ "voxcpm2@q8_0/accelerated": {
+  "native": {
+   "max": 1.620188830936923,
+   "median": 0.726339945591221
+  },
+  "perChunk": {
+   "max": 1.620188830936923,
+   "median": 0.726339945591221
+  },
+  "stateful": {
+   "max": 1.620188830936923,
+   "median": 0.726339945591221
+  }
+ },
+ "zonos3-mini@q4_0/accelerated": {
+  "native": {
+   "max": 3.5976285884913843,
+   "median": 0.6736458641524355
+  },
+  "perChunk": {
+   "max": 5.491029667005351,
+   "median": 2.7109866278298393
+  },
+  "stateful": {
+   "max": 3.648423212093141,
+   "median": 0.5341231132908555
+  }
+ },
+ "zonos3-mini@q4_0/cpu": {
+  "native": {
+   "max": 3.999831199209048,
+   "median": 0.9360570223168446
+  },
+  "perChunk": {
+   "max": 7.5179151625396745,
+   "median": 1.1909964880612904
+  },
+  "stateful": {
+   "max": 4.136807222160976,
+   "median": 0.8661149976873709
+  }
+ },
+ "gradium-phonon-31m@q8_0/accelerated": {
+  "native": {
+   "max": 5.458873386333582,
+   "median": 0.9418883829971444
+  },
+  "perChunk": {
+   "max": 30.114076318014433,
+   "median": 3.6371542726380386
+  },
+  "stateful": {
+   "max": 5.465703870719872,
+   "median": 0.9304432381686942
+  }
+ },
+ "gradium-phonon-31m@q8_0/cpu": {
+  "native": {
+   "max": 6.3549018608208,
+   "median": 0.8762990278243379
+  },
+  "perChunk": {
+   "max": 108.30540280891167,
+   "median": 5.145718895216602
+  },
+  "stateful": {
+   "max": 5.589801237966755,
+   "median": 0.8213567897120557
+  }
+ },
+ "pocket-tts-small-18m@f32/accelerated": {
+  "native": {
+   "max": 4.129965260575617,
+   "median": 0.6699615594736816
+  },
+  "perChunk": {
+   "max": 59.89698453453142,
+   "median": 7.189693890418771
+  },
+  "stateful": {
+   "max": 4.52774391728279,
+   "median": 0.725803949233611
+  }
+ },
+ "pocket-tts-small-18m@f32/cpu": {
+  "native": {
+   "max": 3.5502107289506317,
+   "median": 0.863013089301485
+  },
+  "perChunk": {
+   "max": 49.12420159213875,
+   "median": 4.498991082488041
+  },
+  "stateful": {
+   "max": 3.6901987633522366,
+   "median": 0.9709228655490595
+  }
+ },
+ "soprano-1.1-80m@q8_0/accelerated": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "soprano-1.1-80m@q8_0/cpu": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "sopro-v2-turbo@f16/accelerated": {
+  "native": {
+   "max": 2.1256103218830384,
+   "median": 0.6695981515846894
+  },
+  "perChunk": {
+   "max": 25.84129821278956,
+   "median": 3.8514715147126637
+  },
+  "stateful": {
+   "max": 2.0988939707650167,
+   "median": 0.5257900563735304
+  }
+ },
+ "sopro-v2-turbo@f16/cpu": {
+  "native": {
+   "max": 2.103472626388197,
+   "median": 0.6738089812072348
+  },
+  "perChunk": {
+   "max": 25.579012002337347,
+   "median": 3.6254586746492117
+  },
+  "stateful": {
+   "max": 2.096413182584037,
+   "median": 0.5307725447958735
+  }
+ }
+}

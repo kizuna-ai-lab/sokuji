@@ -224,9 +224,10 @@ private:
 // job.
 class LoadJob : public Job {
 public:
-    LoadJob(std::string path, std::optional<int32_t> device, std::string family, std::optional<std::string> language)
+    LoadJob(std::string path, std::optional<int32_t> device, std::string family, std::optional<std::string> language,
+            int32_t mode)
         : Job("sk_tts_load"), path_(std::move(path)), device_(device), family_(std::move(family)),
-          language_(std::move(language)) {}
+          language_(std::move(language)), mode_(mode) {}
 
     void execute() override {
         auto handle = std::make_shared<TtsHandle>();   // allocated first: a load is never leaked
@@ -235,6 +236,7 @@ public:
         sk_tts_options opts{};
         opts.family = family_.c_str();
         opts.language = language_ ? language_->c_str() : nullptr;
+        opts.mode = mode_;
         sk_tts *t = nullptr;
         sk_status st = sk_tts_load(path_.c_str(), device_ ? &dev : nullptr, &opts, &t);
         if (st != SK_OK) return Fail("sk_tts_load", st);
@@ -255,6 +257,7 @@ private:
     std::optional<int32_t> device_;
     std::string family_;
     std::optional<std::string> language_;
+    int32_t mode_;
     LoadedTts loaded_;
 };
 
@@ -347,9 +350,10 @@ Napi::Value Tts::Unload(const Napi::CallbackInfo &info) {
     return life_.Unload(info.Env(), Value(), "sk_tts_unload", handle_);
 }
 
-// ttsLoad(path, deviceIndex | null, { family, language? }) → Promise<Tts>. family is the
+// ttsLoad(path, deviceIndex | null, { family, language?, mode? }) → Promise<Tts>. family is the
 // audio.cpp family (sk_tts_options.family); language is pocket_tts's load-time language
-// package, ignored by the other families.
+// package, ignored by the other families; mode is sk_tts_options.mode (0 the family's
+// default, 1 offline, 2 streaming).
 Napi::Value TtsLoad(const Napi::CallbackInfo &info) {
     Napi::Env env = info.Env();
     std::string path = StringArg(info, 0, "ttsLoad: path");
@@ -358,8 +362,10 @@ Napi::Value TtsLoad(const Napi::CallbackInfo &info) {
     Napi::Value family = o.Get("family");
     if (!family.IsString()) throw Napi::TypeError::New(env, "ttsLoad: opts.family must be a string");
     std::optional<std::string> language = NullableStringOption(o, "language", "ttsLoad: opts.language");
+    const int32_t mode = Int32Option(o, "mode", 0, "ttsLoad: opts.mode");
+    if (mode < 0 || mode > 2) throw Napi::TypeError::New(env, "ttsLoad: opts.mode must be 0, 1 or 2");
     auto job = std::make_unique<LoadJob>(std::move(path), device, family.As<Napi::String>().Utf8Value(),
-                                         std::move(language));
+                                         std::move(language), mode);
     return Submit(env, MiscWorker(), std::move(job));
 }
 
