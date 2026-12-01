@@ -182,6 +182,27 @@ describe('PromptHost', () => {
     expect(env()?.imported).toBe(true);
   });
 
+  it('is not ready while the lookup for the History close just made is pending, so a stale answer takes no slot', async () => {
+    run.phase = 'running';
+    const { rerender } = render(<PromptHost />);
+    await settle();
+    expect(env()).toMatchObject({ ready: true, imported: false });
+    act(() => useLayoutStore.getState().setHistoryOpen(true));
+    await settle();
+    let answer!: (imported: boolean) => void;
+    vi.mocked(hasImportedRecord).mockReturnValue(new Promise((r) => { answer = r; }));
+    act(() => useLayoutStore.getState().setHistoryOpen(false));
+    run.phase = 'idle';
+    rerender(<PromptHost />);
+    await settle();
+    expect(env()?.ready).toBe(false);
+    expect(prompts().slot).toBeNull();
+    await act(async () => answer(true));
+    await settle();
+    expect(env()).toMatchObject({ ready: true, imported: true });
+    expect(prompts().slot).toBe('try_features');
+  });
+
   it('counts the tour, the wizard, the sign-in, the update dialog and the VB-CABLE intro as covering the screen', async () => {
     const covers: [string, (on: boolean) => void][] = [
       ['tour', (on) => { tour.active = on; }],

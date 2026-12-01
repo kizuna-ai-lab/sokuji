@@ -70,16 +70,24 @@ const PromptHost: React.FC = () => {
     return () => { current = false; };
   }, [lineUp, entries, authLoaded, isSignedIn, userId]);
 
-  // Whether History holds an imported record: asked again each time History closes, where an import happens.
-  const [imported, setImported] = useState<boolean | null>(null);
+  // Whether History holds an imported record: asked again each time History closes, where an import happens. The
+  // answer is kept with the visit it was asked after, so one from an earlier visit never counts as current.
+  const [visit, setVisit] = useState(0);
+  const [wasOpen, setWasOpen] = useState(historyOpen);
+  if (historyOpen !== wasOpen) {
+    setWasOpen(historyOpen);
+    if (historyOpen) setVisit((v) => v + 1);
+  }
+  const [importedAnswer, setImportedAnswer] = useState<{ visit: number; value: boolean } | null>(null);
   useEffect(() => {
     if (historyOpen) return;
     let current = true;
     void hasImportedRecord().then((answer) => {
-      if (current) setImported(answer);
+      if (current) setImportedAnswer({ visit, value: answer });
     });
     return () => { current = false; };
-  }, [historyOpen]);
+  }, [historyOpen, visit]);
+  const imported = importedAnswer !== null && importedAnswer.visit === visit ? importedAnswer.value : null;
 
   useEffect(() => {
     if (historyOpen) markHistoryVisited();

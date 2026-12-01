@@ -61,6 +61,23 @@ describe('the launch', () => {
     expect(settings.getSetting.mock.calls.every(([, , o]) => o?.strict === true)).toBe(true);
   });
 
+  it('keeps a History visit made while the flags were still being read', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    settings.getSetting.mockImplementation(async (key: string, def: unknown) => {
+      // The value as it was when asked, handed back only after the visit was made.
+      const value = settings.stored.has(key) ? settings.stored.get(key) : def;
+      await gate;
+      return value;
+    });
+    const loading = load({ version: '0.53.0', upgraded: true });
+    state().markHistoryVisited();
+    release();
+    await loading;
+    settings.getSetting.mockImplementation(async (key: string, def: unknown) => (settings.stored.has(key) ? settings.stored.get(key) : def));
+    expect(state().flags.historyVisited).toBe(true);
+  });
+
   it('a fresh install stores its version and keeps the card for the next launch', async () => {
     await load({ version: '0.53.0', upgraded: false });
     expect(state().cardLaunch).toBe(false);

@@ -90,6 +90,18 @@ function settled(s: FeaturePromptsState, patch: Partial<FeaturePromptsState>): P
   return { ...patch, facts, slot, card };
 }
 
+/**
+ * The flags as read, with what changed in memory while the reads were out kept: a flag already true stays true and the
+ * larger showing count stands, so a History visit during startup is not overwritten by the stored `false`.
+ */
+function merged(read: PromptFlags, memory: PromptFlags): PromptFlags {
+  const next: PromptFlags = { ...read, savedRowCount: Math.max(read.savedRowCount, memory.savedRowCount) };
+  for (const key of ['liveNotesIdleDismissed', 'savedRowDismissed', 'historyVisited', 'historyTipDismissed', 'recordHintDismissed'] as const) {
+    if (memory[key]) next[key] = true;
+  }
+  return next;
+}
+
 const isString = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
 export const useFeaturePrompts = create<FeaturePromptsState>()((set, get) => {
@@ -153,7 +165,7 @@ export const useFeaturePrompts = create<FeaturePromptsState>()((set, get) => {
       const firstLaunch = flags.firstSeenVersion === null;
       if (firstLaunch) flags = { ...flags, firstSeenVersion: version };
       const kizuna = isKizunaAIEnabled();
-      set((s) => settled(s, { loaded: true, version, cardLaunch: firstLaunch ? upgraded : true, flags, ...(kizuna ? {} : { platforms: [], platformsKnown: true }) }));
+      set((s) => settled(s, { loaded: true, version, cardLaunch: firstLaunch ? upgraded : true, flags: merged(flags, s.flags), ...(kizuna ? {} : { platforms: [], platformsKnown: true }) }));
       if (firstLaunch) void persistSetting(PROMPT_KEYS.firstSeenVersion, version);
       if (!kizuna) return;
       const platforms = await mobileBetaOnce();
