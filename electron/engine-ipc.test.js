@@ -86,6 +86,13 @@ describe('engine IPC', () => {
     expect(fork).not.toHaveBeenCalled();
   });
 
+  it('a packaged app whose SOKUJI_NATIVE_DIR runtime does not match says to unset it and restart, not to run a script', async () => {
+    const { handlers } = setup({ packaged: true, env: { SOKUJI_NATIVE_DIR: '/mine' }, stagedVersion: '1.1.0' });
+    const r = await handlers['native-host:start']();
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/unset SOKUJI_NATIVE_DIR and restart Sokuji/) });
+    expect(r.error).not.toMatch(/npm/);
+  });
+
   it('a packaged app whose runtime does not match says to reinstall, not to run a script', async () => {
     const { handlers } = setup({ packaged: true, stagedVersion: '1.1.0' });
     const r = await handlers['native-host:start']();
