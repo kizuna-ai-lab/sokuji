@@ -2476,6 +2476,19 @@
     "liveNotesIdle": {
       "text": "Toplantıya mı gireceksiniz? Canlı notları açın; siz konuşurken önemli noktalar, kararlar ve yapılacaklar not alınsın.",
       "turnOn": "Canlı notları aç"
+    },
+    "card": {
+      "title": "Bu özellikleri deneyin",
+      "subtitle": "İstediğiniz zaman Ayarlar → Genel bölümünden yeniden açabilirsiniz · Sokuji {{version}}",
+      "liveNotes": "Canlı notlar. Toplantı sırasında sağ taraf önemli noktaları, kararları ve yapılacakları not alır; ardından bunlar Geçmiş'e kaydedilir.",
+      "setUpLiveNotes": "Canlı notları ayarla",
+      "import": "Bir kaydı içe aktarın. Elinizdeki bir ses kaydını veya videoyu metne dönüştürün, ardından not yazın.",
+      "seeAll": "Tüm güncellemeleri gör"
+    },
+    "reopen": {
+      "name": "Özellik tanıtımları",
+      "line": "“Bu özellikleri deneyin” kartını yeniden görün.",
+      "show": "Göster"
     }
   }
 }

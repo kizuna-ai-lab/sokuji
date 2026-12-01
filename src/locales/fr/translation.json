@@ -2476,6 +2476,19 @@
     "liveNotesIdle": {
       "text": "Une réunion bientôt ? Activez les notes en direct : les points clés, les décisions et les choses à faire sont notés pendant que vous parlez.",
       "turnOn": "Activer les notes en direct"
+    },
+    "card": {
+      "title": "Essayez ces fonctionnalités",
+      "subtitle": "À rouvrir à tout moment dans Paramètres → Général · Sokuji {{version}}",
+      "liveNotes": "Notes en direct. Pendant votre réunion, le côté droit note les points clés, les décisions et les choses à faire ; elles sont ensuite enregistrées dans l’historique.",
+      "setUpLiveNotes": "Configurer les notes en direct",
+      "import": "Importer un enregistrement. Transformez en texte un enregistrement ou une vidéo que vous avez déjà, puis rédigez des notes.",
+      "seeAll": "Voir toutes les nouveautés"
+    },
+    "reopen": {
+      "name": "Présentation des fonctionnalités",
+      "line": "Revoir la carte « Essayez ces fonctionnalités ».",
+      "show": "Afficher"
     }
   }
 }

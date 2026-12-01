@@ -2476,6 +2476,19 @@
     "liveNotesIdle": {
       "text": "Akan rapat? Aktifkan catatan langsung, dan poin penting, keputusan, serta tugas akan dicatat saat Anda berbicara.",
       "turnOn": "Aktifkan catatan langsung"
+    },
+    "card": {
+      "title": "Coba fitur-fitur ini",
+      "subtitle": "Buka lagi kapan saja di Pengaturan → Umum · Sokuji {{version}}",
+      "liveNotes": "Catatan langsung. Selama rapat, sisi kanan mencatat poin penting, keputusan, dan tugas; setelahnya catatan disimpan ke Riwayat.",
+      "setUpLiveNotes": "Siapkan catatan langsung",
+      "import": "Impor rekaman. Ubah rekaman atau video yang sudah Anda miliki menjadi teks, lalu tulis catatan.",
+      "seeAll": "Lihat semua pembaruan"
+    },
+    "reopen": {
+      "name": "Pengenalan fitur",
+      "line": "Lihat lagi kartu “Coba fitur-fitur ini”.",
+      "show": "Tampilkan"
     }
   }
 }

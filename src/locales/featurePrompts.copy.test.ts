@@ -29,6 +29,21 @@ const COPY: Record<string, [string, string]> = {
     '马上要开会？打开实时纪要，你说话时就会自动记下要点、决定和待办事项。',
   ],
   'prompts.liveNotesIdle.turnOn': ['Turn on live notes', '打开实时纪要'],
+  'prompts.card.title': ['Try these features', '试试这些功能'],
+  'prompts.card.subtitle': ['Reopen any time in Settings → General · Sokuji {{version}}', '随时可在 设置 → 通用 中重新打开 · Sokuji {{version}}'],
+  'prompts.card.liveNotes': [
+    "Live notes. While you meet, the right side notes the key points, decisions and to-dos; they're saved to History afterwards.",
+    '实时纪要。开会时，右侧会记下要点、决定和待办事项；会后保存到历史。',
+  ],
+  'prompts.card.setUpLiveNotes': ['Set up live notes', '设置实时纪要'],
+  'prompts.card.import': [
+    'Import a recording. Turn a recording or video you already have into text, then write notes.',
+    '导入录音。把你已有的录音或视频转成文字，再写纪要。',
+  ],
+  'prompts.card.seeAll': ['See all updates', '查看全部更新'],
+  'prompts.reopen.name': ['Feature introductions', '功能介绍'],
+  'prompts.reopen.line': ['See the “Try these features” card again.', '再看一次“试试这些功能”卡片。'],
+  'prompts.reopen.show': ['Show', '查看'],
 };
 
 /** A platform's own name: the same word in every language. */

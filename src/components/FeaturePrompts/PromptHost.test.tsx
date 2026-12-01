@@ -1,6 +1,6 @@
 // The prompts' host: it hands the store the app's state and tells it when History opens.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 
 const settings = vi.hoisted(() => {
   const stored = new Map<string, unknown>();
@@ -17,6 +17,11 @@ const settings = vi.hoisted(() => {
 });
 vi.mock('../../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsService: () => settings.service } }));
 vi.mock('../../app/appTrack', () => ({ appTrack: vi.fn() }));
+// The desktop app, where the host is mounted.
+vi.mock('../../utils/environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/environment')>()),
+  isElectron: () => true,
+}));
 vi.mock('../../lib/prompts/mobileBeta', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/prompts/mobileBeta')>()),
   mobileBetaOnce: async () => [],
@@ -246,8 +251,15 @@ describe('PromptHost', () => {
     expect(prompts().facts).toBeNull();
   });
 
-  it('renders nothing of its own', () => {
+  it('renders nothing while no prompt of its own is open', () => {
     const { container } = render(<PromptHost />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('renders the card once it takes the slot', async () => {
+    render(<PromptHost />);
+    expect(screen.queryByRole('dialog', { name: 'Try these features' })).toBeNull();
+    await settle();
+    expect(screen.getByRole('dialog', { name: 'Try these features' })).toBeTruthy();
   });
 });

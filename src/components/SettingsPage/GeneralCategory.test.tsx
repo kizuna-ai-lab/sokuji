@@ -24,6 +24,8 @@ vi.mock('../Settings/sections/helpActions', () => ({
 vi.stubGlobal('__APP_VERSION__', '0.50.2');
 
 import { GeneralCategory } from './GeneralCategory';
+import { testFacts } from '../../lib/prompts/testing';
+import { useFeaturePrompts } from '../../stores/featurePromptsStore';
 import { useLayoutStore } from '../../stores/layoutStore';
 import useSettingsStore from '../../stores/settingsStore';
 
@@ -35,6 +37,8 @@ beforeEach(() => {
   for (const f of [tour.start, help.change, help.check, help.open]) f.mockClear();
   useLayoutStore.setState({ setupWizardOpen: false });
   useSettingsStore.setState({ theme: 'system', diagnosticLogs: false, shareUsageData: true } as never);
+  // The prompts know the app's state, and no card is open.
+  useFeaturePrompts.setState({ ...useFeaturePrompts.getInitialState(), loaded: true, facts: testFacts() }, true);
 });
 afterEach(() => cleanup());
 
@@ -109,6 +113,28 @@ describe('general', () => {
     render(<GeneralCategory locked={false} />);
     fireEvent.click(within(row('Guide')).getByRole('button'));
     expect(tour.start).toHaveBeenCalled();
+  });
+
+  it('reopens the card from Feature introductions, never during a session', () => {
+    const first = render(<GeneralCategory locked={false} />);
+    expect(within(row('Feature introductions')).getByText('See the “Try these features” card again.')).toBeInTheDocument();
+    fireEvent.click(within(row('Feature introductions')).getByRole('button', { name: 'Show' }));
+    expect(useFeaturePrompts.getState().card).toBe('reopened');
+    first.unmount();
+    useFeaturePrompts.setState({ card: null });
+    render(<GeneralCategory locked />);
+    expect(within(row('Feature introductions')).getByRole('button', { name: 'Show' })).toBeDisabled();
+  });
+
+  it('cannot reopen the card before the prompts know the app’s state, and has no row off the desktop', () => {
+    useFeaturePrompts.setState({ facts: null });
+    const first = render(<GeneralCategory locked={false} />);
+    expect(within(row('Feature introductions')).getByRole('button', { name: 'Show' })).toBeDisabled();
+    first.unmount();
+    env.electron = false;
+    env.extension = true;
+    render(<GeneralCategory locked={false} />);
+    expect(screen.queryByText('Feature introductions', { selector: '.general-row__name' })).toBeNull();
   });
 
   it('ends with the support address and the discussion board, as two quiet links', () => {

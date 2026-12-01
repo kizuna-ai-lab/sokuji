@@ -2476,6 +2476,19 @@
     "liveNotesIdle": {
       "text": "Stai per iniziare una riunione? Attiva le note in diretta: i punti chiave, le decisioni e le cose da fare vengono annotati mentre parli.",
       "turnOn": "Attiva le note in diretta"
+    },
+    "card": {
+      "title": "Prova queste funzioni",
+      "subtitle": "Puoi riaprirla quando vuoi da Impostazioni → Generali · Sokuji {{version}}",
+      "liveNotes": "Note in diretta. Durante la riunione, sul lato destro vengono annotati i punti chiave, le decisioni e le cose da fare; poi vengono salvati nella Cronologia.",
+      "setUpLiveNotes": "Configura le note in diretta",
+      "import": "Importa una registrazione. Trasforma in testo una registrazione o un video che hai già, poi scrivi le note.",
+      "seeAll": "Vedi tutte le novità"
+    },
+    "reopen": {
+      "name": "Presentazione delle funzioni",
+      "line": "Rivedi la scheda «Prova queste funzioni».",
+      "show": "Mostra"
     }
   }
 }

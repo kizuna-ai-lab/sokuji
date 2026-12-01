@@ -2,7 +2,8 @@
 //
 // The once-only explanation before notes are first written, as the line-up's notes service makes it true: with the
 // user's own key the text goes to that service; with Kizuna AI it goes through our server to OpenAI, and the balance
-// that pays for the sessions pays for it. And the notes services by name, wherever a sentence names who writes them.
+// that pays for the sessions pays for it. And the notes services by name, wherever a sentence names who writes them, and
+// each with the line the line-up's notes card gives it (how it writes the notes, who pays), wherever that is repeated.
 import type { TFunction } from 'i18next';
 import { COMPATIBLE_NOTES, GEMINI_NOTES, KIZUNA_NOTES, OPENAI_NOTES } from '../../lib/notes/notesService';
 
@@ -13,6 +14,17 @@ export const NOTES_SERVICE_NAMES: Readonly<Record<string, string>> = { [KIZUNA_N
 export function notesServiceName(t: TFunction, service: string): string {
   if (service === COMPATIBLE_NOTES) return t('providers.openai_compatible.name', 'OpenAI-Compatible Service');
   return NOTES_SERVICE_NAMES[service] ?? service;
+}
+
+/** How the notes service `service` writes the notes and who pays, as the line-up's notes card says it; '' for one it does not know. */
+export function notesServiceLine(t: TFunction, service: string): string {
+  switch (service) {
+    case KIZUNA_NOTES: return t('settingsPage.lineup.notesKizunaLine', 'OpenAI writes the notes through Kizuna AI, paid from your balance.');
+    case OPENAI_NOTES: return t('settingsPage.lineup.notesOpenAiLine', 'Writes the notes with your own OpenAI key.');
+    case GEMINI_NOTES: return t('settingsPage.lineup.notesGeminiLine', 'Writes the notes with your own Gemini key.');
+    case COMPATIBLE_NOTES: return t('settingsPage.lineup.notesCompatibleLine', 'Writes the notes with the service at the address you enter.');
+    default: return '';
+  }
 }
 
 /** What is sent where, after the session (`after`) or every 20 seconds during it (`live`), for the service `service`. */

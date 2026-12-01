@@ -2476,6 +2476,19 @@
     "liveNotesIdle": {
       "text": "Zaraz spotkanie? Włącz notatki na żywo, a najważniejsze punkty, decyzje i zadania do zrobienia będą zapisywane, gdy mówisz.",
       "turnOn": "Włącz notatki na żywo"
+    },
+    "card": {
+      "title": "Wypróbuj te funkcje",
+      "subtitle": "Możesz ją ponownie otworzyć w dowolnej chwili w Ustawienia → Ogólne · Sokuji {{version}}",
+      "liveNotes": "Notatki na żywo. Podczas spotkania po prawej stronie zapisywane są najważniejsze punkty, decyzje i zadania do zrobienia; potem trafiają do Historii.",
+      "setUpLiveNotes": "Skonfiguruj notatki na żywo",
+      "import": "Zaimportuj nagranie. Zamień nagranie lub wideo, które już masz, na tekst, a potem napisz notatki.",
+      "seeAll": "Zobacz wszystkie nowości"
+    },
+    "reopen": {
+      "name": "Przedstawienie funkcji",
+      "line": "Zobacz ponownie kartę „Wypróbuj te funkcje”.",
+      "show": "Pokaż"
     }
   }
 }

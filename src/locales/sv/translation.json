@@ -2476,6 +2476,19 @@
     "liveNotesIdle": {
       "text": "Ska du ha ett möte? Slå på liveanteckningar så antecknas viktiga punkter, beslut och att göra-punkter medan du pratar.",
       "turnOn": "Slå på liveanteckningar"
+    },
+    "card": {
+      "title": "Prova de här funktionerna",
+      "subtitle": "Öppna igen när som helst under Inställningar → Allmänt · Sokuji {{version}}",
+      "liveNotes": "Liveanteckningar. Medan du har möte antecknar högra sidan viktiga punkter, beslut och att göra-punkter; efteråt sparas de i Historik.",
+      "setUpLiveNotes": "Konfigurera liveanteckningar",
+      "import": "Importera en inspelning. Gör om en inspelning eller video du redan har till text och skriv sedan anteckningar.",
+      "seeAll": "Se alla uppdateringar"
+    },
+    "reopen": {
+      "name": "Funktionsintroduktioner",
+      "line": "Se kortet ”Prova de här funktionerna” igen.",
+      "show": "Visa"
     }
   }
 }

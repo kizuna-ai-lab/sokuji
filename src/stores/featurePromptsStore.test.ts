@@ -116,6 +116,26 @@ describe('the slot', () => {
     expect(settings.stored.has('prompts.betaPlatformsDismissed')).toBe(false);
   });
 
+  it('closing with no card open marks nothing seen', async () => {
+    await load({ version: '0.53.0', upgraded: false });
+    act(() => state().evaluate(testEnv()));
+    expect(state().card).toBeNull();
+    state().closeCard();
+    expect(state().flags.batchSeen).toBeNull();
+    expect(settings.stored.has('prompts.batchSeen')).toBe(false);
+  });
+
+  it('a card closed once the host is gone (the subtitle takeover) still stores its batch', async () => {
+    await load({ version: '0.53.0', upgraded: true });
+    act(() => state().evaluate(testEnv()));
+    act(() => state().evaluate(testEnv({ ready: false })));
+    expect(state()).toMatchObject({ card: 'proactive', facts: null });
+    state().closeCard();
+    expect(state().card).toBeNull();
+    expect(state().flags.batchSeen).toBe(FEATURE_BATCH);
+    expect(stored('prompts.batchSeen')).toBe(FEATURE_BATCH);
+  });
+
   it('takes nothing before it is loaded or before the host says ready', async () => {
     state().evaluate(testEnv());
     expect(state()).toMatchObject({ slot: null, facts: null });

@@ -1,0 +1,83 @@
+@use '../Settings/shared/variables' as vars;
+
+// ① Try these features (spec 2026-12-01): inside the app's `Modal`, in the VB-CABLE introduction's manner
+// (VbCable.scss): body text in the secondary colour, the icon in the accent, the same buttons. The version line is
+// secondary: the card is about the features, not the release. Logical sides, so it reads the same right to left.
+.try-features {
+  font-size: vars.$font-body;
+  line-height: 1.45;
+  color: vars.$text-secondary;
+
+  p { margin: 0; }
+
+  // Spelled out, not `&__subtitle`: nested it outranks `p` above.
+  .try-features__subtitle { font-size: vars.$font-caption; color: vars.$text-muted; }
+
+  &__items {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  &__item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+    background: color-mix(in srgb, vars.$color-primary 10%, transparent);
+    border: 1px solid color-mix(in srgb, vars.$color-primary 30%, transparent);
+    border-radius: 6px;
+
+    // The explanation in the action's place: its own frame, set in like the item's words.
+    .history-category__explain { margin: 10px 0 0; }
+  }
+
+  &__icon { flex-shrink: 0; margin-top: 2px; color: vars.$color-primary; }
+  &__content { flex: 1; min-width: 0; }
+  .try-features__line { margin-top: 4px; font-size: vars.$font-caption; color: vars.$text-muted; }
+
+  &__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+  // The link out at the start, Got it at the end.
+  &__footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    font: inherit;
+    border-radius: vars.$radius-sm;
+    border: 1px solid vars.$border-default;
+    background: vars.$bg-control;
+    color: vars.$text-primary;
+    cursor: pointer;
+
+    &:hover { background: vars.$bg-elevated; }
+    &:focus-visible { @include vars.focus-ring; }
+
+    &--primary {
+      background: vars.$color-primary-fill;
+      border-color: vars.$color-primary-fill;
+      color: vars.$color-on-primary;
+      font-weight: 500;
+      &:hover { background: vars.$color-primary-fill-hover; border-color: vars.$color-primary-fill-hover; }
+    }
+    // "See all updates": a link out, quieter than the item's actions.
+    &--quiet {
+      background: transparent;
+      border-color: transparent;
+      color: vars.$text-secondary;
+      &:hover { background: vars.$bg-control; color: vars.$text-primary; }
+    }
+  }
+}

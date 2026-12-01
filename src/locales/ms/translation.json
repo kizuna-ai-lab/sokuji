@@ -2476,6 +2476,19 @@
     "liveNotesIdle": {
       "text": "Akan bermesyuarat? Hidupkan nota langsung, dan perkara utama, keputusan serta tugasan akan dicatat semasa anda bercakap.",
       "turnOn": "Hidupkan nota langsung"
+    },
+    "card": {
+      "title": "Cuba ciri-ciri ini",
+      "subtitle": "Buka semula bila-bila masa di Tetapan → Umum · Sokuji {{version}}",
+      "liveNotes": "Nota langsung. Semasa anda bermesyuarat, bahagian kanan mencatat perkara utama, keputusan dan tugasan; selepas itu ia disimpan ke Sejarah.",
+      "setUpLiveNotes": "Sediakan nota langsung",
+      "import": "Import rakaman. Tukar rakaman atau video yang sudah anda miliki kepada teks, kemudian tulis nota.",
+      "seeAll": "Lihat semua kemas kini"
+    },
+    "reopen": {
+      "name": "Pengenalan ciri",
+      "line": "Lihat kad “Cuba ciri-ciri ini” sekali lagi.",
+      "show": "Tunjukkan"
     }
   }
 }

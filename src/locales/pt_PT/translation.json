@@ -2476,6 +2476,19 @@
     "liveNotesIdle": {
       "text": "Vai ter uma reunião? Ative as notas em direto e os pontos principais, as decisões e as tarefas são registados enquanto fala.",
       "turnOn": "Ativar notas em direto"
+    },
+    "card": {
+      "title": "Experimente estas funcionalidades",
+      "subtitle": "Pode reabrir a qualquer momento em Definições → Geral · Sokuji {{version}}",
+      "liveNotes": "Notas em direto. Durante a reunião, o lado direito regista os pontos principais, as decisões e as tarefas; depois, são guardadas no Histórico.",
+      "setUpLiveNotes": "Configurar notas em direto",
+      "import": "Importar uma gravação. Transforme em texto uma gravação ou um vídeo que já tenha e depois escreva notas.",
+      "seeAll": "Ver todas as novidades"
+    },
+    "reopen": {
+      "name": "Apresentação de funcionalidades",
+      "line": "Ver novamente o cartão «Experimente estas funcionalidades».",
+      "show": "Mostrar"
     }
   }
 }

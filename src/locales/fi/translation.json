@@ -2476,6 +2476,19 @@
     "liveNotesIdle": {
       "text": "Kokous alkamassa? Ota reaaliaikaiset muistiinpanot käyttöön, niin keskeiset asiat, päätökset ja tehtävät kirjataan puhuessasi.",
       "turnOn": "Ota reaaliaikaiset muistiinpanot käyttöön"
+    },
+    "card": {
+      "title": "Kokeile näitä ominaisuuksia",
+      "subtitle": "Avaa uudelleen milloin tahansa kohdasta Asetukset → Yleiset · Sokuji {{version}}",
+      "liveNotes": "Reaaliaikaiset muistiinpanot. Kokouksen aikana oikea reuna kirjaa keskeiset asiat, päätökset ja tehtävät; ne tallennetaan jälkeenpäin Historiaan.",
+      "setUpLiveNotes": "Määritä reaaliaikaiset muistiinpanot",
+      "import": "Tuo äänite. Muuta jo olemassa oleva äänite tai video tekstiksi ja kirjoita sitten muistiinpanoja.",
+      "seeAll": "Näytä kaikki päivitykset"
+    },
+    "reopen": {
+      "name": "Ominaisuuksien esittely",
+      "line": "Näytä kortti ”Kokeile näitä ominaisuuksia” uudelleen.",
+      "show": "Näytä"
     }
   }
 }

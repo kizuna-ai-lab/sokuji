@@ -164,8 +164,10 @@ export const useFeaturePrompts = create<FeaturePromptsState>()((set, get) => {
 
     closeCard: () => {
       const { card, facts, flags } = get();
+      // No card open: nothing was shown, so nothing is marked seen.
+      if (card === null) return;
       // The card stores its batch however it closes, and the platforms of a beta row it listed.
-      const beta = card !== null && facts !== null ? cardItems(facts, card === 'reopened').find((i) => i.kind === 'beta') : undefined;
+      const beta = facts !== null ? cardItems(facts, card === 'reopened').find((i) => i.kind === 'beta') : undefined;
       const betaPlatformsDismissed = beta ? sortedPlatforms(beta.platforms) : flags.betaPlatformsDismissed;
       set((s) => settled(s, { card: null, flags: { ...s.flags, batchSeen: FEATURE_BATCH, betaPlatformsDismissed } }));
       void persistSetting(PROMPT_KEYS.batchSeen, FEATURE_BATCH);

@@ -2476,6 +2476,19 @@
     "liveNotesIdle": {
       "text": "Gleich ein Meeting? Schalten Sie Live-Notizen ein, dann werden die wichtigsten Punkte, Entscheidungen und Aufgaben festgehalten, während Sie sprechen.",
       "turnOn": "Live-Notizen einschalten"
+    },
+    "card": {
+      "title": "Probieren Sie diese Funktionen aus",
+      "subtitle": "Jederzeit wieder zu öffnen unter Einstellungen → Allgemein · Sokuji {{version}}",
+      "liveNotes": "Live-Notizen. Während Ihres Meetings hält die rechte Seite die wichtigsten Punkte, Entscheidungen und Aufgaben fest; danach werden sie im Verlauf gespeichert.",
+      "setUpLiveNotes": "Live-Notizen einrichten",
+      "import": "Eine Aufnahme importieren. Machen Sie aus einer vorhandenen Aufnahme oder einem Video Text und schreiben Sie dann Notizen.",
+      "seeAll": "Alle Neuerungen ansehen"
+    },
+    "reopen": {
+      "name": "Funktionsvorstellungen",
+      "line": "Die Karte „Probieren Sie diese Funktionen aus“ noch einmal ansehen.",
+      "show": "Anzeigen"
     }
   }
 }
