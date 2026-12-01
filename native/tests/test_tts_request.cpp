@@ -2107,8 +2107,9 @@ static void seeds() {
 
 // Task 16: Qwen3-TTS stops at a length its text allows. Unbounded, it generates up to its checkpoint's 8192 codec
 // frames (655 s); freshly loaded with the session's clip it ran away on this 17-character sentence (106-313 s of audio,
-// never ending, in both modes). Its bound, about twice the measured speaking rates: 5 s, plus 0.6 s per ideograph, kana
-// or hangul and 0.15 s per other code point, in 80 ms frames (12.5 a second), at most 2048.
+// never ending, in both modes). Its bound, about twice the measured speaking rates: 5 s, plus 0.6 s per ideograph, kana,
+// hangul or digit (ASCII 0-9 and full-width U+FF10-U+FF19: a digit is read as a word or more) and 0.15 s per other
+// code point, in 80 ms frames (12.5 a second), at most 2048.
 static void qwen3_bound() {
     const char *runaway = "我进入大群中住着大量社交猫的生活。";   // 16 ideographs + 。 (normally 5-8 s of audio)
     const int32_t r = qwen3_max_tokens(runaway);
@@ -2120,6 +2121,17 @@ static void qwen3_bound() {
     EXPECT(qwen3_max_tokens("안녕하세요") == 100, "hangul: 0.6 s each (8 s = 100 frames)");
     EXPECT(qwen3_max_tokens("𠀀") == 70, "an ideograph outside the BMP: 0.6 s (5.6 s = 70 frames)");
     EXPECT(qwen3_max_tokens("\xff\xfe") == 67, "invalid UTF-8: 0.15 s a byte, never a crash (5.3 s = 66.25 -> 67)");
+    EXPECT(qwen3_max_tokens("0123456789") == 138, "ASCII digits: 0.6 s each, as an ideograph (11 s = 137.5 -> 138 frames)");
+    EXPECT(qwen3_max_tokens("\xEF\xBC\x90\xEF\xBC\x91\xEF\xBC\x92\xEF\xBC\x93\xEF\xBC\x94\xEF\xBC\x95\xEF\xBC\x96\xEF\xBC\x97\xEF\xBC\x98\xEF\xBC\x99") == 138,
+           "full-width digits U+FF10-U+FF19: 0.6 s each (11 s = 138 frames)");
+    EXPECT(qwen3_max_tokens("/") == 65 && qwen3_max_tokens(":") == 65 && qwen3_max_tokens("\xEF\xBC\x8F") == 65 &&
+               qwen3_max_tokens("\xEF\xBC\x9A") == 65,
+           "the code points either side of each digit range (/ : and full-width / :) are other code points (5.15 s = 65 frames)");
+    // A digit-dense sentence (30 digits, 25 other characters) is read far slower than its characters suggest: 0.15 s a
+    // digit allowed 13.3 s (166 frames) for it, less than twice its reading.
+    const char *phone = "Call 1-800-555-0199 or 1-888-555-0123 before 12/31/2025";
+    EXPECT(qwen3_max_tokens(phone) == 335 && qwen3_max_tokens(phone) >= 14 * 12.5,
+           "the digit-dense sentence: 5 s + 30 x 0.6 s + 25 x 0.15 s = 26.75 s = 335 frames, at least 14 s");
 
     // A long English paragraph keeps room for a slow reading of it: at 10 characters a second (slower than the app's
     // 13 a second, which covers 80 % of the measured English sentences). The 2048-frame cap (163.8 s) binds from 1059

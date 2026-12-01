@@ -1096,6 +1096,9 @@ bool cjk_like(uint32_t c) {
            (c >= 0x20000 && c <= 0x3134F);     // CJK extensions B-H, compatibility supplement
 }
 
+// ASCII 0-9 and full-width ０-９ (U+FF10-U+FF19).
+bool digit(uint32_t c) { return (c >= '0' && c <= '9') || (c >= 0xFF10 && c <= 0xFF19); }
+
 }  // namespace
 
 SeedSetting seed_setting(const char *value) {
@@ -1153,8 +1156,10 @@ bool draws_own_seed(const FamilyInfo &f) {
 // reading (the app estimates 3.3 ideographs and 13 other characters a second), and below the engine's last-resort cap
 // (streamedAudioCapSeconds), so a runaway ends here as a short normal sentence.
 int32_t qwen3_max_tokens(std::string_view text) {
-    // In hundredths of a second: 5 s, 60 per ideograph / kana / hangul, 15 per other code point or invalid byte
-    // (about twice the measured speaking rates).
+    // In hundredths of a second: 5 s, 60 per ideograph / kana / hangul / digit, 15 per other code point or invalid byte
+    // (about twice the measured speaking rates). A digit is read as a word or more ("1-800" is "one eight hundred"), so
+    // at 15 a digit-dense sentence got less than twice its reading ("Call 1-800-555-0199 or 1-888-555-0123 before
+    // 12/31/2025": 13.3 s).
     int64_t hundredths = 500;
     for (size_t i = 0; i < text.size();) {
         const auto b = static_cast<unsigned char>(text[i]);
@@ -1167,7 +1172,7 @@ int32_t qwen3_max_tokens(std::string_view text) {
             c = (c << 6) | (cont & 0x3F);
         }
         if (!valid) { hundredths += 15; i += 1; continue; }
-        hundredths += cjk_like(c) ? 60 : 15;
+        hundredths += cjk_like(c) || digit(c) ? 60 : 15;
         i += n;
     }
     const int64_t frames = (hundredths + 7) / 8;   // ceil(hundredths / 100 s x 12.5 frames/s)
