@@ -12,16 +12,20 @@ export const TTS_ASSUMED_RTF = 8;
 /** Characters said per second, per script, from the sentences measured in the streaming runs (every card's FLEURS
  *  sentences, characters vs audio seconds): each rate is the largest at which the estimate is at least the real length
  *  for 80 % of that language's sentences (other: en; han: zh; kana: ja with han fixed). Hangul keeps its 5:4 ratio to han. */
-export const CHARS_PER_SECOND = { han: 3.3, kana: 5.5, hangul: 4.1, other: 13 } as const;
+// digit: a digit is read out as a word ("seven", 七), so it takes about an ideograph's time; the native Qwen3-TTS length
+// bound counts it the same way (sk_tts_request.cpp qwen3_max_tokens), and the engine's runaway cap must stay above it.
+export const CHARS_PER_SECOND = { han: 3.3, kana: 5.5, hangul: 4.1, digit: 3.3, other: 13 } as const;
 
 const HAN = /\p{Script=Han}/u;
 const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const HANGUL = /\p{Script=Hangul}/u;
+const DIGIT = /[0-9\uFF10-\uFF19]/u;
 
 function rateOf(ch: string): number {
   if (HAN.test(ch)) return CHARS_PER_SECOND.han;
   if (KANA.test(ch)) return CHARS_PER_SECOND.kana;
   if (HANGUL.test(ch)) return CHARS_PER_SECOND.hangul;
+  if (DIGIT.test(ch)) return CHARS_PER_SECOND.digit;
   return CHARS_PER_SECOND.other;
 }
 

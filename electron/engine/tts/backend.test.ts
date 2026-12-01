@@ -650,6 +650,9 @@ describe('a streamed sentence that runs far past its text', () => {
       'hello', '', '안녕하세요', 'a'.repeat(1500),
       '\u{20BB7}野家で\u{29E3D}を食べた。\u{20000}\u{20001}\u{20002}',                                // ideographs outside the BMP
       'Call 1-800-555-0199 or 1-888-555-0123 before 12/31/2025', '０１２３４５６７８９', '2025年12月31日',    // digits
+      // Two phone sentences (110 characters): the native bound allows 48.5 s, above a cap that counted digits as letters.
+      'Call 1-800-555-0199 or 1-888-555-0123 before 12/31/2025. Fax 1-800-555-0100 or 1-888-555-0177 by 01/15/2026.',
+      '0'.repeat(60),
     ];
     for (const t of samples) {
       expect(streamedAudioCapSeconds(t), t).toBeGreaterThan(nativeBoundSeconds(t));

@@ -11,6 +11,13 @@ describe('estimateSpeechSeconds', () => {
     expect(estimateSpeechSeconds('Hi 世界')).toBeCloseTo(3 / 13 + 2 / 3.3, 10);
   });
 
+  it('a digit is read out as a word: it counts at the ideograph rate, ASCII and full-width alike', () => {
+    expect(estimateSpeechSeconds('1234567890')).toBeCloseTo(10 / CHARS_PER_SECOND.digit, 10);
+    expect(estimateSpeechSeconds('１２３')).toBeCloseTo(3 / CHARS_PER_SECOND.digit, 10);
+    expect(CHARS_PER_SECOND.digit).toBe(CHARS_PER_SECOND.han);
+    expect(estimateSpeechSeconds('Call 911')).toBeCloseTo(5 / 13 + 3 / 3.3, 10);
+  });
+
   it('a 30-character Chinese sentence is four times the Latin-rate guess', () => {
     expect(estimateSpeechSeconds('我'.repeat(30))).toBeCloseTo(30 / 3.3, 10);
     expect(estimateSpeechSeconds('我'.repeat(30))).toBeGreaterThan(3.9 * (30 / CHARS_PER_SECOND.other));
