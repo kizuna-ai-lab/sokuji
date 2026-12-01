@@ -603,6 +603,20 @@ describe('languages and line-up', () => {
       expect(document.querySelector('.lineup-stage.is-joint')).toBeNull();
     });
 
+    // The `lineup-transcription` target (what importing a recording needs) lands on the card that holds the
+    // transcription, alone or shared.
+    it('marks the card holding the transcription as the transcription target, and no other', () => {
+      load();
+      useLineUpStore.setState({ lineUp: { ...soniox, translation: 'bing' }, stored: true });
+      const { unmount } = render(<LineUpCategory locked={false} />);
+      expect(document.getElementById('lineup-transcription-section')).toBe(cardOf('Transcription'));
+      expect(document.querySelectorAll('#lineup-transcription-section')).toHaveLength(1);
+      unmount();
+      useLineUpStore.setState({ lineUp: { ...soniox, speech: 'edge' }, stored: true });
+      render(<LineUpCategory locked={false} />);
+      expect(document.getElementById('lineup-transcription-section')).toBe(cardOf('Transcription and translation'));
+    });
+
     it('Edge under Soniox text into a language Edge has no voice for: on the speech card', () => {
       load('eu');
       useLineUpStore.setState({ lineUp: { ...soniox, speech: 'edge' }, stored: true });

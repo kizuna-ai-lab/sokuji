@@ -1686,7 +1686,9 @@
     "quota": "Kontot hos tjänsten har inget saldo kvar: {{detail}}",
     "text_model_unset": "Välj en modell för översättningen, eller skriv dess namn, under ”Språk och uppsättning”.",
     "address_missing": "Ange den kompatibla tjänstens adress under ”Konton och nycklar” innan du startar.",
-    "address_invalid": "Den kompatibla tjänstens adress kan inte användas: {{detail}}"
+    "address_invalid": "Den kompatibla tjänstens adress kan inte användas: {{detail}}",
+    "saved_to_history": "Sparad i Historik: du kan visa transkriptionen och skriva anteckningar.",
+    "saved_to_history_audio": "Sparad i Historik: du kan spela upp den, visa transkriptionen och skriva anteckningar."
   },
   "viewer": {
     "title": "Sokuji-undertexter",
@@ -2462,5 +2464,49 @@
     "showAlone": "Visa bara liveanteckningarna",
     "show": "Visa liveanteckningarna",
     "showWriting": "Visa liveanteckningarna (skrivs fortfarande)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Öppna den här posten"
+    },
+    "historyDot": "Historik — öppna den för att skriva anteckningar eller importera en inspelning",
+    "historyTip": "Öppna en post för att skriva anteckningar, eller importera en inspelning du redan har.",
+    "recordHint": "Ett felhört ord? Markera det för att rätta det överallt och lägga till det i ordlistan; talare kan slås ihop från sidopanelen.",
+    "importNeeds": "Vad importen behöver",
+    "liveNotesIdle": {
+      "text": "Ska du ha ett möte? Slå på liveanteckningar så antecknas viktiga punkter, beslut och att göra-punkter medan du pratar.",
+      "turnOn": "Slå på liveanteckningar"
+    },
+    "card": {
+      "title": "Prova de här funktionerna",
+      "subtitle": "Öppna igen när som helst under Inställningar → Allmänt · Sokuji {{version}}",
+      "liveNotes": "Liveanteckningar. Medan du har möte antecknar högra sidan viktiga punkter, beslut och att göra-punkter.",
+      "setUpLiveNotes": "Konfigurera liveanteckningar",
+      "import": "Importera en inspelning. Gör om en inspelning eller video du redan har till text och skriv sedan anteckningar.",
+      "seeAll": "Se alla uppdateringar",
+      "beta": "Sokuji på din telefon (beta). Öppet för {{platforms}}. Endast med Kizuna AI:s värdbaserade tjänst."
+    },
+    "reopen": {
+      "name": "Funktionsintroduktioner",
+      "line": "Se kortet ”Prova de här funktionerna” igen.",
+      "show": "Visa"
+    },
+    "beta": {
+      "howToJoin": "Så går du med",
+      "title": "Sokuji på din telefon (beta)",
+      "line": "Skanna med telefonen för att öppna sidan för att gå med. Endast med Kizuna AI:s värdbaserade tjänst; logga in med samma konto.",
+      "qr": "QR-kod till sidan för att gå med",
+      "iosSteps": "1. Installera TestFlight från App Store. 2. Öppna inbjudningslänken och följ anvisningarna.",
+      "androidSteps": "1. Gå med i testarnas Google-grupp. 2. Öppna testlänken, följ sidan för att bli testare och installera sedan från Google Play.",
+      "androidNeeds": "Kräver ett Google-konto",
+      "copy": "Kopiera länk",
+      "copied": "Kopierad"
+    },
+    "betaHint": "Sokuji för {{platforms}} är öppet för testning (endast med Kizuna AI:s värdbaserade tjänst).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone och Android"
+    }
   }
 }

@@ -86,6 +86,24 @@
   }
 }
 
+// The History button's dot until History is first opened (spec 2026-12-01 ④): drawn like the account button's
+// (AccountButton.scss), in the accent: something new to see, not a warning.
+.title-bar__history {
+  position: relative;
+}
+
+.history-button__dot {
+  position: absolute;
+  right: 6px;
+  top: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: tk.$color-primary;
+  // The ring is the bar's own background, so the dot reads as a badge.
+  box-shadow: 0 0 0 1.5px vars.$bg-base;
+}
+
 .title-bar__action-label {
   font-size: 12px;
 

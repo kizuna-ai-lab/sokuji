@@ -1686,7 +1686,9 @@
     "quota": "Akun layanan sudah tidak punya saldo: {{detail}}",
     "text_model_unset": "Pilih model untuk terjemahan, atau ketik namanya, di “Bahasa dan susunan”.",
     "address_missing": "Masukkan alamat layanan yang kompatibel di “Akun dan kunci” sebelum memulai.",
-    "address_invalid": "Alamat layanan yang kompatibel tidak dapat digunakan: {{detail}}"
+    "address_invalid": "Alamat layanan yang kompatibel tidak dapat digunakan: {{detail}}",
+    "saved_to_history": "Disimpan di Riwayat: Anda dapat melihat transkrip dan menulis catatan.",
+    "saved_to_history_audio": "Disimpan di Riwayat: Anda dapat memutarnya kembali, melihat transkrip, dan menulis catatan."
   },
   "viewer": {
     "title": "Subtitle Sokuji",
@@ -2462,5 +2464,49 @@
     "showAlone": "Tampilkan catatan langsung saja",
     "show": "Tampilkan catatan langsung",
     "showWriting": "Tampilkan catatan langsung (masih ditulis)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Buka rekaman ini"
+    },
+    "historyDot": "Riwayat — buka untuk menulis catatan atau mengimpor rekaman suara",
+    "historyTip": "Buka sebuah rekaman untuk menulis catatan, atau impor rekaman suara yang sudah Anda miliki.",
+    "recordHint": "Ada kata yang salah dengar? Pilih kata itu untuk memperbaikinya di semua tempat dan menambahkannya ke daftar kata; pembicara bisa digabungkan dari panel samping.",
+    "importNeeds": "Yang dibutuhkan untuk impor",
+    "liveNotesIdle": {
+      "text": "Akan rapat? Aktifkan catatan langsung, dan poin penting, keputusan, serta tugas akan dicatat saat Anda berbicara.",
+      "turnOn": "Aktifkan catatan langsung"
+    },
+    "card": {
+      "title": "Coba fitur-fitur ini",
+      "subtitle": "Buka lagi kapan saja di Pengaturan → Umum · Sokuji {{version}}",
+      "liveNotes": "Catatan langsung. Selama rapat, sisi kanan mencatat poin penting, keputusan, dan tugas.",
+      "setUpLiveNotes": "Siapkan catatan langsung",
+      "import": "Impor rekaman. Ubah rekaman atau video yang sudah Anda miliki menjadi teks, lalu tulis catatan.",
+      "seeAll": "Lihat semua pembaruan",
+      "beta": "Sokuji di ponsel Anda (beta). Terbuka untuk {{platforms}}. Hanya dengan layanan hosting Kizuna AI."
+    },
+    "reopen": {
+      "name": "Pengenalan fitur",
+      "line": "Lihat lagi kartu “Coba fitur-fitur ini”.",
+      "show": "Tampilkan"
+    },
+    "beta": {
+      "howToJoin": "Cara bergabung",
+      "title": "Sokuji di ponsel Anda (beta)",
+      "line": "Pindai dengan ponsel Anda untuk membuka halaman bergabung. Hanya dengan layanan hosting Kizuna AI; masuk dengan akun yang sama.",
+      "qr": "Kode QR halaman bergabung",
+      "iosSteps": "1. Instal TestFlight dari App Store. 2. Buka tautan undangan dan ikuti petunjuknya.",
+      "androidSteps": "1. Bergabunglah dengan grup Google para penguji. 2. Buka tautan pengujian, ikuti halamannya untuk menjadi penguji, lalu instal dari Google Play.",
+      "androidNeeds": "Memerlukan akun Google",
+      "copy": "Salin tautan",
+      "copied": "Tersalin"
+    },
+    "betaHint": "Sokuji untuk {{platforms}} dibuka untuk pengujian (hanya dengan layanan hosting Kizuna AI).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone dan Android"
+    }
   }
 }

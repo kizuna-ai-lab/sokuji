@@ -15,12 +15,21 @@ vi.mock('../../lib/history/port', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/history/port')>()),
   historyPort: () => env.port,
 }));
+vi.mock('../../app/appTrack', () => ({ appTrack: vi.fn() }));
+vi.mock('../../services/persistSetting', () => ({ persistSetting: vi.fn(async () => true) }));
 
 import '../../locales';
+import { appTrack } from '../../app/appTrack';
+import { persistSetting } from '../../services/persistSetting';
+import { useFeaturePrompts } from '../../stores/featurePromptsStore';
+import { DEFAULT_FLAGS } from '../../lib/prompts/coordinator';
+import { testFacts } from '../../lib/prompts/testing';
 import { HistoryPageContext } from './historyContext';
 import { dayLabel, formatDateTime, formatTime } from './format';
 import HistoryList from './HistoryList';
 import HistoryPage from './HistoryPage';
+import { useSettingsStore } from '../../stores/settingsStore';
+import { useLayoutStore } from '../../stores/layoutStore';
 
 const A = 'run-000a-aaaa';
 const B = 'run-000b-bbbb';
@@ -100,6 +109,9 @@ beforeEach(() => {
   clock = createVirtualClock(0);
   store = createHistoryPageStore(port, clock, () => 'That did not work.');
   onClose = vi.fn<() => void>();
+  useFeaturePrompts.setState({ facts: null, slot: null, flags: DEFAULT_FLAGS, shown: new Set() });
+  vi.mocked(appTrack).mockClear();
+  vi.mocked(persistSetting).mockClear();
 });
 afterEach(() => cleanup());
 
@@ -369,6 +381,11 @@ describe('importing from the list', () => {
     transcribe: vi.fn(() => new Promise<never>(() => {})),
     notesAfterImport: vi.fn(),
   });
+  beforeEach(() => {
+    useLayoutStore.setState({ historyImport: false });
+    useSettingsStore.setState({ settingsNavigationTarget: null });
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it('offers an import when files can be imported: the chosen file is asked about first', async () => {
     store = createHistoryPageStore(port, clock, () => 'That did not work.', null, jobs() as never);
@@ -379,6 +396,7 @@ describe('importing from the list', () => {
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const chooser = vi.spyOn(input, 'click');
     fireEvent.click(button);
+    await settle();
     expect(chooser).toHaveBeenCalled();
     expect(input.accept).toBe('audio/*,video/*');
     const file = new File([new Uint8Array(1)], 'Interview.m4a', { type: 'audio/mp4' });
@@ -392,6 +410,79 @@ describe('importing from the list', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('explains, instead of opening the picker, when the line-up cannot import', async () => {
+    store = createHistoryPageStore(port, clock, () => 'x', null, { ...jobs(), service: async () => ({ missing: 'no-file-service' }) } as never);
+    await renderList();
+    const chooser = vi.spyOn(document.querySelector('input[type="file"]') as HTMLInputElement, 'click');
+    fireEvent.click(screen.getByRole('button', { name: 'Import a file' }));
+    await settle();
+    expect(chooser).not.toHaveBeenCalled();
+    expect(screen.getByText('Files are transcribed only by Soniox. Choose it for transcription in the line-up.')).toBeTruthy();
+    // It takes the focus, and closes with its button (Escape too, not History).
+    const panel = screen.getByRole('dialog', { name: 'Import a file' });
+    expect(panel.contains(document.activeElement)).toBe(true);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Import a file' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Import a file' }));
+    await settle();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Import a file' })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    // The fix leads to the line-up, and the explanation goes.
+    fireEvent.click(screen.getByRole('button', { name: 'Import a file' }));
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Languages and line-up' }));
+    expect(useSettingsStore.getState().settingsNavigationTarget).toBe('lineup');
+    expect(screen.queryByRole('dialog', { name: 'Import a file' })).toBeNull();
+    expect(chooser).not.toHaveBeenCalled();
+  });
+
+  it('says a session is running, rather than opening the picker', async () => {
+    store = createHistoryPageStore(port, clock, () => 'x', null, { ...jobs(), sessionRunning: () => true } as never);
+    await renderList();
+    const chooser = vi.spyOn(document.querySelector('input[type="file"]') as HTMLInputElement, 'click');
+    fireEvent.click(screen.getByRole('button', { name: 'Import a file' }));
+    await settle();
+    expect(chooser).not.toHaveBeenCalled();
+    expect(screen.getByText('Available when no session is running.')).toBeTruthy();
+  });
+
+  it('runs an import asked for from outside History', async () => {
+    useLayoutStore.getState().openHistory('try_features', { importFile: true });
+    store = createHistoryPageStore(port, clock, () => 'x', null, jobs() as never);
+    const chooser = vi.spyOn(HTMLInputElement.prototype, 'click');
+    await renderList();
+    await settle();
+    expect(chooser).toHaveBeenCalledTimes(1);
+    expect(chooser.mock.contexts[0]).toBe(document.querySelector('input[type="file"]'));
+    // Asked for once: the list read again does not open the picker again.
+    await act(() => store.getState().load());
+    await settle();
+    expect(chooser).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs an import asked for while History is already shown', async () => {
+    store = createHistoryPageStore(port, clock, () => 'x', null, jobs() as never);
+    const chooser = vi.spyOn(HTMLInputElement.prototype, 'click');
+    await renderList();
+    await settle();
+    expect(chooser).not.toHaveBeenCalled();
+    act(() => { useLayoutStore.getState().openHistory('try_features', { importFile: true }); });
+    await settle();
+    expect(chooser).toHaveBeenCalledTimes(1);
+    expect(useLayoutStore.getState().historyImport).toBe(false);
+  });
+
+  it('explains an import asked for from outside History that cannot run', async () => {
+    useLayoutStore.getState().openHistory('try_features', { importFile: true });
+    store = createHistoryPageStore(port, clock, () => 'x', null, { ...jobs(), service: async () => ({ missing: 'no-key' }) } as never);
+    const chooser = vi.spyOn(HTMLInputElement.prototype, 'click');
+    await renderList();
+    await settle();
+    expect(chooser).not.toHaveBeenCalled();
+    expect(screen.getByText('Your Soniox key is not filled in yet.')).toBeTruthy();
+  });
+
   it('offers no import where files cannot be imported', async () => {
     await renderList();
     expect(screen.queryByRole('button', { name: 'Import a file' })).toBeNull();
@@ -401,6 +492,129 @@ describe('importing from the list', () => {
     records = [rowOf(A, { title: 'Imported talk', sentences: 0, hasRecording: true, audioBytes: 2048 })];
     await renderList();
     expect(within(rowWith('Imported talk')).getByText('Not transcribed')).toBeTruthy();
+  });
+});
+
+// Spec 2026-12-01 ④: a one-line tip at the top of the list, until its × or an import.
+describe("the History list's tip", () => {
+  const TIP = 'Open a record to write notes, or import a recording you already have.';
+  const jobs = () => ({
+    service: async () => ({ service: 'soniox' as const, apiKey: 'k', region: 'us' as const, languages: ['en', 'zh'] }),
+    sessionRunning: () => false,
+    importFile: vi.fn(() => new Promise<never>(() => {})),
+    transcribe: vi.fn(() => new Promise<never>(() => {})),
+    notesAfterImport: vi.fn(),
+  });
+  const tip = () => screen.getByText(TIP).closest('.history-notice') as HTMLElement;
+  beforeEach(() => {
+    useLayoutStore.setState({ historyImport: false });
+    useSettingsStore.setState({ settingsNavigationTarget: null });
+    store = createHistoryPageStore(port, clock, () => 'x', null, jobs() as never);
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('shows the tip with Import a file for a user who can import, and ends it on use', async () => {
+    useFeaturePrompts.setState({ facts: testFacts() });
+    await renderList();
+    expect(tip()).toBeInTheDocument();
+    expect(appTrack).toHaveBeenCalledWith('prompt_shown', { prompt: 'history_tip' });
+    const chooser = vi.spyOn(document.querySelector('input[type="file"]') as HTMLInputElement, 'click');
+    fireEvent.click(within(tip()).getByRole('button', { name: 'Import a file' }));
+    await settle();
+    expect(chooser).toHaveBeenCalledTimes(1);
+    expect(useFeaturePrompts.getState().flags.historyTipDismissed).toBe(true);
+    expect(persistSetting).toHaveBeenCalledWith('prompts.historyTipDismissed', true);
+    expect(appTrack).toHaveBeenCalledWith('prompt_clicked', { prompt: 'history_tip', action: 'import' });
+    expect(screen.queryByText(TIP)).toBeNull();
+  });
+
+  it('offers What import needs instead, with no file picker, to a user who cannot import', async () => {
+    useFeaturePrompts.setState({ facts: testFacts({ importAccess: { ready: false, missing: 'no-key' } }) });
+    await renderList();
+    const chooser = vi.spyOn(document.querySelector('input[type="file"]') as HTMLInputElement, 'click');
+    expect(within(tip()).queryByRole('button', { name: 'Import a file' })).toBeNull();
+    fireEvent.click(within(tip()).getByRole('button', { name: 'What import needs' }));
+    await settle();
+    expect(useSettingsStore.getState().settingsNavigationTarget).toBe('lineup-transcription');
+    expect(chooser).not.toHaveBeenCalled();
+    expect(appTrack).toHaveBeenCalledWith('prompt_clicked', { prompt: 'history_tip', action: 'import_needs' });
+    expect(useFeaturePrompts.getState().flags.historyTipDismissed).toBe(true);
+  });
+
+  it('the tip’s × ends it', async () => {
+    useFeaturePrompts.setState({ facts: testFacts() });
+    await renderList();
+    fireEvent.click(within(tip()).getByRole('button', { name: 'Dismiss' }));
+    expect(useFeaturePrompts.getState().flags.historyTipDismissed).toBe(true);
+    expect(persistSetting).toHaveBeenCalledWith('prompts.historyTipDismissed', true);
+    expect(appTrack).toHaveBeenCalledWith('prompt_dismissed', { prompt: 'history_tip' });
+    expect(screen.queryByText(TIP)).toBeNull();
+  });
+
+  it("the list's own Import button ends the tip too", async () => {
+    useFeaturePrompts.setState({ facts: testFacts() });
+    await renderList();
+    const nav = screen.getAllByRole('button', { name: 'Import a file' }).find((b) => !tip().contains(b))!;
+    fireEvent.click(nav);
+    await settle();
+    expect(useFeaturePrompts.getState().flags.historyTipDismissed).toBe(true);
+    expect(appTrack).not.toHaveBeenCalledWith('prompt_clicked', expect.anything());
+  });
+
+  it('shows only on All records, not while searching or in the bin, and not once ended', async () => {
+    useFeaturePrompts.setState({ facts: testFacts() });
+    await renderList();
+    expect(screen.getByText(TIP)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search History' }), { target: { value: 'zzz' } });
+    expect(screen.queryByText(TIP)).toBeNull();
+    act(() => store.getState().setQuery(''));
+    fireEvent.click(screen.getByRole('button', { name: /^Bin/ }));
+    await settle();
+    expect(screen.queryByText(TIP)).toBeNull();
+    cleanup();
+    useFeaturePrompts.setState({ facts: testFacts({}, { historyTipDismissed: true }) });
+    await renderList();
+    expect(screen.queryByText(TIP)).toBeNull();
+  });
+
+  it('shows nothing before the prompts know the app’s state', async () => {
+    await renderList();
+    expect(screen.queryByText(TIP)).toBeNull();
+  });
+
+  // The saved row and the live notes open History at a record; the list kept hidden under it does
+  // not show the tip, nor count it as shown, not even for the moment before the record opens.
+  it('is neither shown nor counted in the list hidden under a record opened at once; going back to the list shows it', async () => {
+    const tipShown = () => vi.mocked(appTrack).mock.calls.filter(([e, p]) => e === 'prompt_shown' && (p as { prompt: string }).prompt === 'history_tip');
+    // The record is read only once let through: the list has loaded by then.
+    let release!: () => void;
+    const gate = new Promise<void>((done) => { release = done; });
+    const read = port.getRecord;
+    port.getRecord = async (arg) => { await gate; return read(arg); };
+    useFeaturePrompts.setState({ facts: testFacts() });
+    render(<HistoryPage onClose={onClose} recordId={A} />);
+    await settle();
+    expect(calls('usage')).toHaveLength(1);
+    expect(screen.queryByText(TIP)).toBeNull();
+    expect(tipShown()).toHaveLength(0);
+    release();
+    await settle();
+    expect(screen.getByRole('button', { name: 'Back to the list' })).toBeInTheDocument();
+    expect(screen.queryByText(TIP)).toBeNull();
+    expect(tipShown()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
+    expect(screen.getByText(TIP)).toBeVisible();
+    expect(tipShown()).toHaveLength(1);
+  });
+
+  it('is shown at once when History opens at a record that cannot be read', async () => {
+    port.getRecord = async () => { throw new Error('gone'); };
+    useFeaturePrompts.setState({ facts: testFacts() });
+    render(<HistoryPage onClose={onClose} recordId={A} />);
+    await settle();
+    expect(screen.queryByRole('button', { name: 'Back to the list' })).toBeNull();
+    expect(screen.getByText(TIP)).toBeVisible();
+    expect(appTrack).toHaveBeenCalledWith('prompt_shown', { prompt: 'history_tip' });
   });
 });
 

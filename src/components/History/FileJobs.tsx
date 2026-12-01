@@ -8,6 +8,7 @@
 // through Kizuna AI an estimate is shown, and the running job says when cancelling it is still charged (owner, 2026-11-18).
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { X } from 'lucide-react';
 import { useStore } from 'zustand';
 import type { FileJobBlock, FileJobCheck } from '../../lib/history/historyPageStore';
@@ -49,6 +50,19 @@ const hoursOf = (maxAudioMs: number | null) => (maxAudioMs === null ? HOSTED_HOU
 type Fix = { label: string; target: string } | { mail: string };
 
 /**
+ * Why a file cannot be transcribed now, in the words of the file panels, for the reasons the line-up and the sign-in
+ * give: no file service in the line-up, its key not filled in, Kizuna AI not signed in to, or the service not looked up.
+ */
+export function fileBlockWords(t: TFunction, block: 'no-file-service' | 'no-key' | 'sign-in' | 'unchecked'): string {
+  switch (block) {
+    case 'no-file-service': return t('history.file.blockedNotSoniox', 'Files are transcribed only by Soniox. Choose it for transcription in the line-up.');
+    case 'no-key': return t('history.file.blockedNoKey', 'Your Soniox key is not filled in yet.');
+    case 'sign-in': return t('history.file.blockedSignIn', 'Sign in to Kizuna AI to transcribe files with it.');
+    case 'unchecked': return t('history.file.blockedUnchecked', 'The transcription service could not be checked. Close this and try again.');
+  }
+}
+
+/**
  * The words of the file panels and the job's line. `hours` is the longest recording Kizuna AI transcribes at once,
  * said when one is longer (`hoursOf`).
  */
@@ -65,12 +79,12 @@ function useFileTexts(hours: number) {
     };
     const ownWalletFrozen = t('history.file.blockedFrozen', 'Your Kizuna AI wallet is frozen.');
     const blocks: Record<FileJobBlock | 'no-recording', string> = {
-      'no-file-service': t('history.file.blockedNotSoniox', 'Files are transcribed only by Soniox. Choose it for transcription in the line-up.'),
-      'no-key': t('history.file.blockedNoKey', 'Your Soniox key is not filled in yet.'),
-      'sign-in': t('history.file.blockedSignIn', 'Sign in to Kizuna AI to transcribe files with it.'),
+      'no-file-service': fileBlockWords(t, 'no-file-service'),
+      'no-key': fileBlockWords(t, 'no-key'),
+      'sign-in': fileBlockWords(t, 'sign-in'),
       session: t('history.file.blockedSession', 'Available when no session is running.'),
       busy: t('history.file.blockedBusy', 'Another import or transcription is running.'),
-      unchecked: t('history.file.blockedUnchecked', 'The transcription service could not be checked. Close this and try again.'),
+      unchecked: fileBlockWords(t, 'unchecked'),
       'no-balance': t('history.file.blockedNoBalance', 'Your Kizuna AI balance does not cover this transcription.'),
       'wallet-frozen': payer === 'organization' ? orgWords(ORG_WALLET_FROZEN) : ownWalletFrozen,
       // `count` too, so a catalog can give the hours their plural forms.
@@ -404,6 +418,27 @@ export const ImportPanel: React.FC<ImportPanelProps> = ({ file, myLanguage, onCl
       <div className="history-confirm__actions">
         <button type="button" className="history-button" disabled={!known || blocked !== null || offered.length === 0} onClick={start}>{t('history.file.start', 'Start')}</button>
         <button type="button" className="history-button history-button--quiet" onClick={onClose}>{t('history.cancel', 'Cancel')}</button>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Why a file cannot be imported now, said before the file chooser opens: the reason and what to do about it, as the
+ * import panel says them, and a way to close it.
+ */
+export const ImportBlocked: React.FC<{ blocked: FileJobBlock; onClose(): void }> = ({ blocked, onClose }) => {
+  const { t } = useTranslation();
+  const panel = usePanel(onClose);
+  // No recording's length is known before a file is chosen: the published limit, should the reason name it.
+  const texts = useFileTexts(HOSTED_HOURS);
+  const title = t('history.file.import', 'Import a file');
+  return (
+    <div className="history-confirm history-file" role="dialog" aria-label={title} {...panel}>
+      <p className="history-file__title">{title}</p>
+      <Blocked text={texts.block(blocked)} fix={texts.fix(blocked)} onClose={onClose} />
+      <div className="history-confirm__actions">
+        <button type="button" className="history-button history-button--quiet" onClick={onClose}>{t('common.close', 'Close')}</button>
       </div>
     </div>
   );

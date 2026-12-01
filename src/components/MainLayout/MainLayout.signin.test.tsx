@@ -6,6 +6,7 @@ import { stageProviderId, useLineUpStore } from '../../stores/lineUpStore';
 vi.mock('../MainPanel/MainPanel', () => ({ default: () => <div data-testid="main-panel" /> }));
 vi.mock('../Tour/TourOverlay', () => ({ default: () => null }));
 vi.mock('../VbCable/VbCableIntro', () => ({ default: () => null }));
+vi.mock('../FeaturePrompts/PromptHost', () => ({ default: () => null }));
 vi.mock('../Region/RegionRecommendation', () => ({ default: () => null }));
 vi.mock('../Subtitle/SubtitleTakeover', () => ({ SubtitleTakeover: () => null }));
 vi.mock('./PanelResizer', () => ({ default: () => null }));
@@ -29,7 +30,7 @@ vi.mock('../../stores/settingsStore', () => ({
 vi.mock('../../stores/setupStore', () => ({ useSetupLoaded: () => true, useSetupComplete: () => true }));
 vi.mock('../../stores/layoutStore', () => ({
   useShowSettings: () => false, useSetShowSettings: () => vi.fn(),
-  useSetupWizardOpen: () => false, useHistoryOpen: () => false, useSetHistoryOpen: () => vi.fn(), useSetSetupWizardOpen: () => vi.fn(),
+  useSetupWizardOpen: () => false, useHistoryOpen: () => false, useSetHistoryOpen: () => vi.fn(), useHistoryRecord: () => null, useOpenHistory: () => vi.fn(), useSetSetupWizardOpen: () => vi.fn(),
 }));
 
 const soniox = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null };

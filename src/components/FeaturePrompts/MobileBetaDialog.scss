@@ -1,0 +1,58 @@
+@use '../Settings/shared/variables' as vars;
+
+// ⑤ The mobile beta's join dialog (spec 2026-12-01): inside the app's `Modal`, in the Try these features card's manner.
+.mobile-beta {
+  font-size: vars.$font-body;
+  line-height: 1.45;
+  color: vars.$text-secondary;
+
+  p { margin: 0; }
+
+  &__join {
+    display: flex;
+    justify-content: center;
+    margin: 12px 0;
+  }
+
+  &__platforms {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  &__platform {
+    padding: 12px;
+    border: 1px solid vars.$border-default;
+    border-radius: 6px;
+  }
+
+  .mobile-beta__name { font-weight: 500; color: vars.$text-primary; }
+  .mobile-beta__needs { margin-top: 4px; font-size: vars.$font-caption; color: vars.$text-muted; }
+
+  &__footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    font: inherit;
+    border-radius: vars.$radius-sm;
+    border: 1px solid vars.$border-default;
+    background: vars.$bg-control;
+    color: vars.$text-primary;
+    cursor: pointer;
+
+    &:hover { background: vars.$bg-elevated; }
+    &:focus-visible { @include vars.focus-ring; }
+  }
+}

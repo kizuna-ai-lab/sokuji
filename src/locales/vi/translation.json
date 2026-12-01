@@ -1686,7 +1686,9 @@
     "quota": "Tài khoản dịch vụ đã hết tín dụng: {{detail}}",
     "text_model_unset": "Chọn mô hình cho bản dịch, hoặc nhập tên mô hình, trong “Ngôn ngữ và cách phối hợp”.",
     "address_missing": "Nhập địa chỉ của dịch vụ tương thích trong “Tài khoản và khóa” trước khi bắt đầu.",
-    "address_invalid": "Không thể dùng địa chỉ của dịch vụ tương thích: {{detail}}"
+    "address_invalid": "Không thể dùng địa chỉ của dịch vụ tương thích: {{detail}}",
+    "saved_to_history": "Đã lưu vào Lịch sử: bạn có thể xem bản ghi lời và viết ghi chú.",
+    "saved_to_history_audio": "Đã lưu vào Lịch sử: bạn có thể phát lại, xem bản ghi lời và viết ghi chú."
   },
   "viewer": {
     "title": "Phụ đề Sokuji",
@@ -2462,5 +2464,49 @@
     "showAlone": "Chỉ hiện ghi chú trực tiếp",
     "show": "Hiện ghi chú trực tiếp",
     "showWriting": "Hiện ghi chú trực tiếp (vẫn đang được viết)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Mở bản ghi này"
+    },
+    "historyDot": "Lịch sử — mở để viết ghi chú hoặc nhập bản ghi âm",
+    "historyTip": "Mở một bản ghi để viết ghi chú, hoặc nhập bản ghi âm bạn đã có.",
+    "recordHint": "Có từ bị nghe nhầm? Chọn từ đó để sửa ở mọi chỗ và thêm vào danh sách từ; người nói có thể được gộp từ bảng bên.",
+    "importNeeds": "Nhập cần những gì",
+    "liveNotesIdle": {
+      "text": "Sắp họp? Bật ghi chú trực tiếp để các ý chính, quyết định và việc cần làm được ghi lại trong lúc bạn nói.",
+      "turnOn": "Bật ghi chú trực tiếp"
+    },
+    "card": {
+      "title": "Thử các tính năng này",
+      "subtitle": "Mở lại bất cứ lúc nào trong Cài đặt → Chung · Sokuji {{version}}",
+      "liveNotes": "Ghi chú trực tiếp. Trong lúc bạn họp, phía bên phải ghi lại các ý chính, quyết định và việc cần làm.",
+      "setUpLiveNotes": "Thiết lập ghi chú trực tiếp",
+      "import": "Nhập bản ghi âm. Chuyển bản ghi âm hoặc video bạn đã có thành văn bản, rồi viết ghi chú.",
+      "seeAll": "Xem tất cả cập nhật",
+      "beta": "Sokuji trên điện thoại của bạn (beta). Đã mở cho {{platforms}}. Chỉ dành cho dịch vụ dịch thuật tích hợp của Kizuna AI."
+    },
+    "reopen": {
+      "name": "Giới thiệu tính năng",
+      "line": "Xem lại thẻ “Thử các tính năng này”.",
+      "show": "Xem"
+    },
+    "beta": {
+      "howToJoin": "Cách tham gia",
+      "title": "Sokuji trên điện thoại của bạn (beta)",
+      "line": "Quét bằng điện thoại để mở trang tham gia. Chỉ dành cho dịch vụ dịch thuật tích hợp của Kizuna AI; hãy đăng nhập bằng cùng một tài khoản.",
+      "qr": "Mã QR của trang tham gia",
+      "iosSteps": "1. Cài TestFlight từ App Store. 2. Mở liên kết mời và làm theo hướng dẫn.",
+      "androidSteps": "1. Tham gia nhóm Google của người thử nghiệm. 2. Mở liên kết thử nghiệm, làm theo trang để trở thành người thử nghiệm, rồi cài đặt từ Google Play.",
+      "androidNeeds": "Cần có tài khoản Google",
+      "copy": "Sao chép liên kết",
+      "copied": "Đã sao chép"
+    },
+    "betaHint": "Sokuji cho {{platforms}} đã mở thử nghiệm (chỉ dành cho dịch vụ dịch thuật tích hợp của Kizuna AI).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone và Android"
+    }
   }
 }

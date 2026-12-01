@@ -216,6 +216,12 @@ export interface HistoryPageActions {
    * read of the service (and, through Kizuna AI, of its terms). A read that fails answers `unchecked`.
    */
   fileJobCheck(kind: 'import' | 'transcribe'): Promise<FileJobCheck>;
+  /**
+   * Why an import cannot start now, from what the app holds and before a file is chosen: the line-up's service, its key
+   * or the sign-in, a job running, a session running; `unchecked` when the service could not be looked up; null when
+   * none of these. Asks nothing over the network: Kizuna AI's terms and the balance are the import panel's to check.
+   */
+  importPreCheck(): Promise<FileJobBlock | null>;
   /** The open record can be edited: it has ended and is not being transcribed again. */
   canEdit(): boolean;
   /** The shown notes can be edited: the record can be, they are complete, and no version is being written for it. */
@@ -317,6 +323,9 @@ function hostedBlock(
   return short ? 'no-balance' : null;
 }
 
+/** A file job's check: why it cannot start (null when it can), through Kizuna AI or not, and the longest track it takes. */
+const fileCheck = (blocked: FileJobBlock | null, hosted = false, maxAudioMs: number | null = null): FileJobCheck => ({ blocked, hosted, maxAudioMs });
+
 /** How long the account is waited for when it is read again before a refusal for money: past this, it is not. */
 export const ACCOUNT_REFRESH_MS = 3000;
 
@@ -410,6 +419,27 @@ export function createHistoryPageStore(
     const cancel = clock.setTimeout(resolve, ACCOUNT_REFRESH_MS);
     void from.refreshAccount().catch(() => {}).finally(() => { cancel(); resolve(); });
   });
+  /**
+   * The part of a file job's check the app answers from what it holds, asking nothing over the network: the line-up's
+   * service or what it is missing (`unchecked` when it could not be looked up), a job running, a session running (for an
+   * import). The check when that decides it; else whether the job would go through Kizuna AI.
+   */
+  const localFileCheck = async (kind: 'import' | 'transcribe'): Promise<{ decided: FileJobCheck } | { hosted: boolean }> => {
+    if (!files) return { decided: fileCheck('no-file-service') };
+    let service: Awaited<ReturnType<FileJobs['service']>>;
+    try {
+      service = await files.service();
+    } catch {
+      return { decided: fileCheck('unchecked') };
+    }
+    // What the line-up cannot do comes first: "busy" would let the panel name a service that cannot do the job.
+    if ('missing' in service) return { decided: fileCheck(service.missing) };
+    const hosted = 'hosted' in service;
+    // The service could do the job: the panel names it beside these.
+    if (jobs.getState().job) return { decided: fileCheck('busy', hosted) };
+    if (kind === 'import' && files.sessionRunning()) return { decided: fileCheck('session', hosted) };
+    return { hosted };
+  };
 
   const store = createStore<HistoryPageState & HistoryPageActions>()((set, get) => {
     /** One action: busy while it runs, a rejection shown and nothing else changed. */
@@ -1052,29 +1082,18 @@ export function createHistoryPageStore(
       }),
 
       async fileJobCheck(kind) {
-        const check = (blocked: FileJobBlock | null, hosted = false, maxAudioMs: number | null = null): FileJobCheck => ({ blocked, hosted, maxAudioMs });
-        if (!files) return check('no-file-service');
-        let service: Awaited<ReturnType<FileJobs['service']>>;
-        try {
-          service = await files.service();
-        } catch {
-          return check('unchecked');
-        }
-        // What the line-up cannot do comes first: "busy" would let the panel name a service that cannot do the job.
-        if ('missing' in service) return check(service.missing);
-        const hosted = 'hosted' in service;
-        // The service could do the job: the panel names it beside these.
-        if (jobs.getState().job) return check('busy', hosted);
-        if (kind === 'import' && files.sessionRunning()) return check('session', hosted);
-        if (!hosted) return check(null);
+        if (!files) return fileCheck('no-file-service');
+        const local = await localFileCheck(kind);
+        if ('decided' in local) return local.decided;
+        if (!local.hosted) return fileCheck(null);
         // Through Kizuna AI, nothing starts without its terms: they say how long a recording may be.
         let terms: HostedFileTerms | null;
         try {
           terms = await files.hostedTerms();
         } catch {
-          return check('unchecked');
+          return fileCheck('unchecked');
         }
-        if (!terms) return check('hosted-unavailable', true);
+        if (!terms) return fileCheck('hosted-unavailable', true);
         // A transcription sends the open record's kept tracks. An import's length is not known until the file is read
         // (it is checked then).
         const open = get().open;
@@ -1086,7 +1105,12 @@ export function createHistoryPageStore(
           await readAccountAgain(files);
           reason = hostedBlock(kind, files.account(), tracks, terms);
         }
-        return check(reason, true, terms.maxAudioMs);
+        return fileCheck(reason, true, terms.maxAudioMs);
+      },
+
+      async importPreCheck() {
+        const local = await localFileCheck('import');
+        return 'decided' in local ? local.decided.blocked : null;
       },
 
       async fileJobBlocked(kind) {

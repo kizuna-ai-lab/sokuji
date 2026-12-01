@@ -21,7 +21,9 @@ export type NoticeActionSpec =
   | { kind: 'show-in-folder'; dir: string }
   | { kind: 'engine-slot'; leg: LegName; stage: 'tts' }
   // Windows' own settings, opened directly (spec 2026-10-13 §3).
-  | { kind: 'windows-settings'; page: 'microphone-privacy' };
+  | { kind: 'windows-settings'; page: 'microphone-privacy' }
+  // The saved row's way into the record History kept (spec 2026-12-01 ③): a panel note's own, never a code's.
+  | { kind: 'open-history'; recordId: string };
 
 /** The managed provider's lease refused a start, or the gate did, on the balance: both are fixed by topping up. */
 const TOP_UP_CODES: ReadonlySet<string> = new Set([BALANCE_BELOW_FLOOR, 'insufficient_balance']);
@@ -83,5 +85,6 @@ export function actionLabel(action: NoticeActionSpec): { key: string; fallback: 
     case 'show-in-folder': return { key: 'mainPanel.export.autoSave.showInFolder', fallback: 'Show in folder' };
     case 'engine-slot': return { key: 'settings.title', fallback: 'Settings' };
     case 'windows-settings': return { key: 'audioPanel.openSystemSettings', fallback: 'Open System Settings' };
+    case 'open-history': return { key: 'prompts.savedRow.open', fallback: 'Open this record' };
   }
 }

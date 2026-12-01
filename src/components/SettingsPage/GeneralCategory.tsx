@@ -2,13 +2,14 @@
 //
 // "General" as mock v19 draws it (the owner approved it, 2026-11-15): two groups of plain rows —
 // the basics (interface language, appearance), then maintenance and help (diagnostic logs, updates, the setup
-// wizard, the guide) — each with its name and a line about it on the left and a real control on the right; the
-// support address and the discussion board last, as two quiet links. What each control does is today's help
-// section's, through the same helpers.
+// wizard, the guide, and on the desktop the feature introductions) — each with its name and a line about it on the
+// left and a real control on the right; the support address and the discussion board last, as two quiet links. What
+// each control does is today's help section's, through the same helpers.
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isElectron, isExtension } from '../../utils/environment';
 import { useStartBasicsTour } from '../Tour/useStartBasicsTour';
+import { useFeaturePrompts } from '../../stores/featurePromptsStore';
 import { useSetSetupWizardOpen } from '../../stores/layoutStore';
 import { useDiagnosticLogs, useSetDiagnosticLogs, useShareUsageData, useSetShareUsageData, useThemeSetting, useSetThemeSetting } from '../../stores/settingsStore';
 import { useAnalytics } from '../../lib/analytics';
@@ -46,6 +47,9 @@ export function GeneralCategory({ locked }: CategoryBodyProps) {
   const setShareUsage = useSetShareUsageData();
   const setWizardOpen = useSetSetupWizardOpen();
   const startTour = useStartBasicsTour();
+  const reopenCard = useFeaturePrompts((s) => s.reopenCard);
+  // The card lists what the user can use: not before the prompts know the app's state.
+  const promptsReady = useFeaturePrompts((s) => s.facts !== null);
   const version = `v${__APP_VERSION__}`;
   const logsName = t('settings.diagnosticLogs', 'Diagnostic logs');
   const shareName = t('settings.shareUsageData', 'Share usage data');
@@ -107,6 +111,15 @@ export function GeneralCategory({ locked }: CategoryBodyProps) {
         <Row name={t('settingsPage.general.guide', 'Guide')} line={t('settingsPage.general.guideLine', 'Step-by-step tips on the main screen.')}>
           <button type="button" className="model-row__btn" onClick={startTour}>{t('settingsPage.general.restart', 'Start again')}</button>
         </Row>
+        {/* The Try these features card again (desktop), every item the user can use; never during a session. */}
+        {isElectron() && (
+          <Row name={t('prompts.reopen.name', 'Feature introductions')} line={t('prompts.reopen.line', 'See the “Try these features” card again.')}>
+            <button type="button" className="model-row__btn" disabled={locked || !promptsReady} title={locked ? t('settings.sessionActiveNotice') : undefined}
+              onClick={reopenCard}>
+              {t('prompts.reopen.show', 'Show')}
+            </button>
+          </Row>
+        )}
       </div>
 
       <p className="general-links">

@@ -34,6 +34,12 @@ export function panelNoteEntries(notes: readonly PanelNote[]): NoticeEntry[] {
   return entries;
 }
 
+/** The panel note a drawn row came from; none for an L1 notice, or a note taken away since. */
+export function panelNoteOf(notice: NoticeEntry, notes: readonly PanelNote[]): PanelNote | undefined {
+  if (!isPanelNoteId(notice.id)) return undefined;
+  return notes.find((n) => `${PANEL_NOTE_ID_PREFIX}${n.id}` === notice.id);
+}
+
 /**
  * What a drawn notice offers (spec 2026-10-05 §6): a panel note carries its
  * own action, an L1 notice's follows its code. Each surface decides which
@@ -41,5 +47,5 @@ export function panelNoteEntries(notes: readonly PanelNote[]): NoticeEntry[] {
  */
 export function noticeActionSpec(notice: NoticeEntry, notes: readonly PanelNote[]): NoticeActionSpec | null {
   if (!isPanelNoteId(notice.id)) return actionForCode(notice.code, notice.params);
-  return notes.find((n) => `${PANEL_NOTE_ID_PREFIX}${n.id}` === notice.id)?.action ?? null;
+  return panelNoteOf(notice, notes)?.action ?? null;
 }

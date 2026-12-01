@@ -1686,7 +1686,9 @@
     "quota": "Het account bij de dienst heeft geen tegoed meer: {{detail}}",
     "text_model_unset": "Kies een model voor de vertaling, of typ de naam ervan, bij ‘Talen en opstelling’.",
     "address_missing": "Voer het adres van de compatibele dienst in bij ‘Accounts en sleutels’ voordat je begint.",
-    "address_invalid": "Het adres van de compatibele dienst is niet bruikbaar: {{detail}}"
+    "address_invalid": "Het adres van de compatibele dienst is niet bruikbaar: {{detail}}",
+    "saved_to_history": "Opgeslagen in Geschiedenis: je kunt de transcriptie bekijken en notities schrijven.",
+    "saved_to_history_audio": "Opgeslagen in Geschiedenis: je kunt het terugluisteren, de transcriptie bekijken en notities schrijven."
   },
   "viewer": {
     "title": "Sokuji-ondertiteling",
@@ -2462,5 +2464,49 @@
     "showAlone": "Alleen de live notities tonen",
     "show": "Live notities tonen",
     "showWriting": "Live notities tonen (worden nog geschreven)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Deze opname openen"
+    },
+    "historyDot": "Geschiedenis — open die om notities te schrijven of een geluidsopname te importeren",
+    "historyTip": "Open een opname om notities te schrijven, of importeer een geluidsopname die je al hebt.",
+    "recordHint": "Een woord verkeerd verstaan? Selecteer het om het overal te verbeteren en aan de woordenlijst toe te voegen; sprekers kun je samenvoegen in het zijpaneel.",
+    "importNeeds": "Wat importeren nodig heeft",
+    "liveNotesIdle": {
+      "text": "Zo een vergadering? Schakel live notities in, dan worden de belangrijkste punten, besluiten en taken genoteerd terwijl je praat.",
+      "turnOn": "Live notities inschakelen"
+    },
+    "card": {
+      "title": "Probeer deze functies",
+      "subtitle": "Altijd opnieuw te openen via Instellingen → Algemeen · Sokuji {{version}}",
+      "liveNotes": "Live notities. Tijdens je vergadering noteert de rechterkant de belangrijkste punten, besluiten en taken.",
+      "setUpLiveNotes": "Live notities instellen",
+      "import": "Een opname importeren. Zet een opname of video die je al hebt om in tekst en schrijf daarna notities.",
+      "seeAll": "Alle updates bekijken",
+      "beta": "Sokuji op je telefoon (bèta). Open voor {{platforms}}. Alleen met de gehoste Kizuna AI-dienst."
+    },
+    "reopen": {
+      "name": "Functie-introducties",
+      "line": "Bekijk de kaart ‘Probeer deze functies’ opnieuw.",
+      "show": "Tonen"
+    },
+    "beta": {
+      "howToJoin": "Zo doe je mee",
+      "title": "Sokuji op je telefoon (bèta)",
+      "line": "Scan met je telefoon om de deelnamepagina te openen. Alleen met de gehoste Kizuna AI-dienst; log in met hetzelfde account.",
+      "qr": "QR-code van de deelnamepagina",
+      "iosSteps": "1. Installeer TestFlight vanuit de App Store. 2. Open de uitnodigingslink en volg de aanwijzingen.",
+      "androidSteps": "1. Word lid van de Google-groep van de testers. 2. Open de testlink, volg de pagina om tester te worden en installeer de app daarna via Google Play.",
+      "androidNeeds": "Een Google-account is vereist",
+      "copy": "Link kopiëren",
+      "copied": "Gekopieerd"
+    },
+    "betaHint": "Sokuji voor {{platforms}} staat open voor testen (alleen met de gehoste Kizuna AI-dienst).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone en Android"
+    }
   }
 }

@@ -12,7 +12,9 @@ import { useSettingsStore } from '../../stores/settingsStore';
 import { notesExplanation, notesServiceName } from './notesExplain';
 import type { HistoryNotes, HistoryRecord } from '../../lib/history/types';
 import { englishLanguageName, languageLabel } from '../../lib/language/label';
-import type { NotesLanguage } from '../../lib/notes/runner';
+import { NOTES_SIGN_IN, type NotesLanguage } from '../../lib/notes/runner';
+import { currentAuth } from '../../app/currentAuth';
+import { isKizunaAIEnabled } from '../../utils/environment';
 import { readNotesBody, type NoteKind, type NotesPoint } from '../../lib/notes/write';
 import { ownerWord } from '../../lib/notes/exportNotes';
 import { formatDateTime } from './format';
@@ -72,8 +74,11 @@ const FAILURE_WORDS: Record<string, string> = {
   'too-large': 'This record is too long for Kizuna AI to write notes from.',
   'update-required': 'Update Sokuji to write notes with Kizuna AI.',
 };
-/** The reasons the account can change: the failure leads there (the Kizuna AI row of Accounts and keys). */
-const ACCOUNT_REASONS = new Set(['notes:sign-in', 'notes:no-balance', 'notes:wallet-frozen', 'notes:not-member']);
+/**
+ * The reasons the account can change: the failure leads there (the Kizuna AI row of Accounts and keys). A sign-in
+ * while signed out leads to the sign-in itself.
+ */
+const ACCOUNT_REASONS = new Set([NOTES_SIGN_IN, 'notes:no-balance', 'notes:wallet-frozen', 'notes:not-member']);
 /** The reasons the line-up's Notes card can change (the notes model): the failure leads there. */
 const LINEUP_REASONS = new Set(['notes:no-model']);
 
@@ -100,8 +105,16 @@ export function RecordNotes(p: RecordNotesProps) {
     return t(`history.notesFailure.${code}`, FAILURE_WORDS[code]);
   };
   // A reason the account can change leads there, under a version that failed and under a newer attempt that did; one
-  // the line-up's Notes card can change, there.
+  // the line-up's Notes card can change, there. Signed out, a sign-in is the sign-in itself, as the title bar's.
   const accountLink = (failure: string | null) => {
+    if (failure === NOTES_SIGN_IN && isKizunaAIEnabled() && currentAuth()?.signedIn !== true) {
+      const signIn = () => {
+        // Signed in since the line was drawn (a sign-in does not redraw it): the account, where it leads when signed in.
+        if (currentAuth()?.signedIn === true) useSettingsStore.getState().navigateToSettings('user-account');
+        else useSettingsStore.getState().setAuthOverlay('sign-in');
+      };
+      return <button type="button" className="history-link" onClick={signIn}>{t('common.signIn', 'Sign In')}</button>;
+    }
     if (failure && ACCOUNT_REASONS.has(failure)) {
       return (
         <button type="button" className="history-link" onClick={() => useSettingsStore.getState().navigateToSettings('user-account')}>

@@ -613,6 +613,39 @@ describe('transcripts and file jobs', () => {
     second.getState().dispose();
   });
 
+  // Before the file chooser opens: from what the app holds, never asking Kizuna AI (its terms are asked by the panel).
+  it('pre-checks an import without asking Kizuna AI for its terms', async () => {
+    const make = (o: Parameters<typeof fakeJobs>[0], state = createFileJobState()) => {
+      const f = fakeJobs(o);
+      store = createHistoryPageStore(port, clock, (e) => `failed: ${(e as Error).message}`, null, { ...f.jobs, state } as never);
+      return f;
+    };
+    for (const missing of ['no-file-service', 'no-key', 'sign-in'] as const) {
+      make({ missing });
+      expect(await store.getState().importPreCheck()).toBe(missing);
+    }
+    const state = createFileJobState();
+    state.setState({ job: { kind: 'transcribe', recordId: B, name: null, phase: 'processing', hosted: true } });
+    make({ hosted: true, session: true }, state);
+    expect(await store.getState().importPreCheck()).toBe('busy');
+    state.setState({ job: null });
+    expect(await store.getState().importPreCheck()).toBe('session');
+    const f = make({ hosted: true });
+    f.jobs.service.mockRejectedValueOnce(new Error('The key store could not be read'));
+    expect(await store.getState().importPreCheck()).toBe('unchecked');
+    // Kizuna AI's service with nothing else in the way: the terms, the balance and the wallet are the panel's to check.
+    const g = make({ hosted: true, terms: new Error('offline'), account: { status: 'known', balanceMicroUsd: 0, frozen: true } });
+    expect(await store.getState().importPreCheck()).toBeNull();
+    expect(g.jobs.hostedTerms).not.toHaveBeenCalled();
+    expect(g.jobs.account).not.toHaveBeenCalled();
+    expect(g.jobs.refreshAccount).not.toHaveBeenCalled();
+    make({});
+    expect(await store.getState().importPreCheck()).toBeNull();
+    // Without file jobs there is no service to import with.
+    store = createHistoryPageStore(port, clock, (e) => `failed: ${(e as Error).message}`);
+    expect(await store.getState().importPreCheck()).toBe('no-file-service');
+  });
+
   it('a file job outlives the page: the next page shows it, can cancel it, and cannot start a second', async () => {
     const f = fakeJobs();
     const jobs = { ...f.jobs, state: createFileJobState() };

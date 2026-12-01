@@ -5,16 +5,22 @@
 // search's results or the bin. Checkboxes appear only after "Select records", and the heading row then holds the count and
 // the actions, kept at the top while the list scrolls (owner, 2026-11-17). A record still being written is listed as
 // "In progress" and cannot be selected; nothing is deleted for good before the user answers a confirmation on the page.
+// Until it ends, a tip at the top of "All records" says what History is for (spec 2026-12-01 ④).
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from 'zustand';
 import { ChevronLeft, FileUp, FolderOpen, ListChecks, Search } from 'lucide-react';
 import { languageDirection } from './languageDirection';
-import type { HitTarget } from '../../lib/history/historyPageStore';
+import type { FileJobBlock, HitTarget } from '../../lib/history/historyPageStore';
 import type { HistoryRecordRow, HistorySearchHit, HistorySearchResult } from '../../lib/history/types';
 import { isElectron } from '../../utils/environment';
+import { appTrack } from '../../app/appTrack';
 import { useHistoryPageContext } from './historyContext';
-import { ImportPanel, myLanguageNow } from './FileJobs';
+import { ImportBlocked, ImportPanel, myLanguageNow } from './FileJobs';
+import { PromptNotice } from './PromptNotice';
+import { useLayoutStore } from '../../stores/layoutStore';
+import { useFeaturePrompts } from '../../stores/featurePromptsStore';
+import { useSettingsStore } from '../../stores/settingsStore';
 import { dayLabel, formatBytes, formatDateTime, formatLength, formatTime, isComposing } from './format';
 import { useWideForm } from '../SettingsPage/useWideForm';
 import { LanguagePairText } from '../LanguagePairText/LanguagePairText';
@@ -76,6 +82,8 @@ export const HistoryList: React.FC<HistoryListProps> = ({ hidden = false }) => {
   const filesOffered = useStore(store, (s) => s.filesOffered);
   /** A file chosen to import, asked about before anything starts. */
   const [importing, setImporting] = useState<File | null>(null);
+  /** Why no file can be imported now, said instead of opening the file chooser. */
+  const [importBlocked, setImportBlocked] = useState<FileJobBlock | null>(null);
   const chooserRef = useRef<HTMLInputElement>(null);
   const [spaceDismissed, setSpaceDismissed] = useState(readSpaceDismissed);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -84,6 +92,27 @@ export const HistoryList: React.FC<HistoryListProps> = ({ hidden = false }) => {
   const scrolledTo = useRef(0);
   const wide = useWideForm(root);
   const language = i18n.language;
+  const promptFacts = useFeaturePrompts((s) => s.facts);
+  const dismissHistoryTip = useFeaturePrompts((s) => s.dismissHistoryTip);
+
+  /**
+   * "Import a file": what stands in the way is said first; else the file chooser opens. The check reads only what the
+   * app holds, so the click that asked still counts as the user's when the chooser opens. An import begun, from
+   * anywhere, ends the tip.
+   */
+  const startImport = async () => {
+    const { facts } = useFeaturePrompts.getState();
+    if (facts && !facts.flags.historyTipDismissed) dismissHistoryTip();
+    const blocked = await actions.importPreCheck();
+    setImportBlocked(blocked);
+    if (!blocked) chooserRef.current?.click();
+  };
+  // History opened to import a file (from outside it): the import starts once the list can offer one.
+  const available = status?.available === true;
+  const importAsked = useLayoutStore((s) => s.historyImport);
+  useEffect(() => {
+    if (importAsked && available && filesOffered && useLayoutStore.getState().takeHistoryImport()) void startImport();
+  }, [importAsked, available, filesOffered]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (confirm) cancelRef.current?.focus(); }, [confirm]);
   useEffect(() => { setConfirm(null); setSelecting(false); }, [tab]);
@@ -268,6 +297,35 @@ export const HistoryList: React.FC<HistoryListProps> = ({ hidden = false }) => {
     );
   }
 
+  // The tip: on "All records" while not searching, until its × or an import; not in the list kept hidden under a record,
+  // where it would be counted as shown unseen. Its button imports for a user who can, and for one who cannot says what
+  // import needs in the settings, never a file chooser that would fail.
+  const tipFacts = promptFacts && !promptFacts.flags.historyTipDismissed && !hidden && status && !searching && tab === 'records'
+    ? promptFacts : null;
+  const tip = tipFacts && (
+    <PromptNotice
+      prompt="history_tip"
+      text={t('prompts.historyTip', 'Open a record to write notes, or import a recording you already have.')}
+      action={tipFacts.importAccess.ready
+        ? {
+          label: t('history.file.import', 'Import a file'),
+          run: () => {
+            appTrack('prompt_clicked', { prompt: 'history_tip', action: 'import' });
+            void startImport();
+          },
+        }
+        : {
+          label: t('prompts.importNeeds', 'What import needs'),
+          run: () => {
+            appTrack('prompt_clicked', { prompt: 'history_tip', action: 'import_needs' });
+            dismissHistoryTip();
+            useSettingsStore.getState().navigateToSettings('lineup-transcription');
+          },
+        }}
+      onDismiss={dismissHistoryTip}
+    />
+  );
+
   const heading = searching ? t('history.results', 'Search results') : tab === 'records' ? t('history.allRecords', 'All records') : t('history.binTitle', 'Bin');
   let headAction: React.ReactNode = null;
   const selectingNow = selecting && !searching && tab === 'records';
@@ -341,7 +399,7 @@ export const HistoryList: React.FC<HistoryListProps> = ({ hidden = false }) => {
       )}
       {status && filesOffered && (
         <>
-          <button type="button" className="history-button history-nav__import" onClick={() => chooserRef.current?.click()}>
+          <button type="button" className="history-button history-nav__import" onClick={() => void startImport()}>
             <FileUp size={14} aria-hidden="true" />
             {t('history.file.import', 'Import a file')}
           </button>
@@ -378,7 +436,9 @@ export const HistoryList: React.FC<HistoryListProps> = ({ hidden = false }) => {
         {!searching && tab === 'bin' && <p className="settings-page__intro">{t('history.binNote', 'Records in the bin are deleted for good after 30 days.')}</p>}
       </header>
       <div className="settings-page__body">
+        {importBlocked && <ImportBlocked blocked={importBlocked} onClose={() => setImportBlocked(null)} />}
         {importing && <ImportPanel file={importing} myLanguage={myLanguageNow(language)} onClose={() => setImporting(null)} />}
+        {tip}
         {usage && !spaceDismissed && usage.dbBytes + usage.audioBytes >= SPACE_NOTICE_BYTES && (
           <div className="history-notice" role="status">
             <p>{t('history.spaceNotice', 'History now takes {{size}}. Records can be deleted for good in the bin, or a record’s recording alone under “More”.', { size: formatBytes(usage.dbBytes + usage.audioBytes) })}</p>

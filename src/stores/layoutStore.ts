@@ -6,6 +6,8 @@
 // clicking that button. Persistence stays where it was: sessionStorage, so a
 // reload within the same window keeps the panel as the user left it.
 import { create } from 'zustand';
+import { appTrack } from '../app/appTrack';
+import type { HistoryOpenSource } from '../lib/prompts/names';
 
 export const SHOW_SETTINGS_SESSION_KEY = 'panelState.showSettings';
 
@@ -38,21 +40,45 @@ export interface LayoutStore {
   /** Desktop: the History page in place of the conversation. Never persisted; opening it closes Settings, opening
    *  Settings closes it. */
   historyOpen: boolean;
+  /** Closing History (`false`) drops the record and the import it was opened for. Open it with `openHistory`. */
   setHistoryOpen: (value: boolean) => void;
+  /** The record History was opened at: for that opening only (History left any way opens at its list next time). */
+  historyRecord: string | null;
+  /** History was opened to import a file: the list takes the request once (`takeHistoryImport`). */
+  historyImport: boolean;
+  /** Opens History (closing Settings), at a record or to import a file, and counts where it was opened from. */
+  openHistory: (source: HistoryOpenSource, at?: { recordId?: string; importFile?: boolean }) => void;
+  /** True once for each opening that asked for an import; false after, and when none was asked for. */
+  takeHistoryImport: () => boolean;
 }
 
-export const useLayoutStore = create<LayoutStore>()((set) => ({
+/** History closed: what it was opened for goes with it. */
+const HISTORY_CLOSED = { historyOpen: false, historyRecord: null, historyImport: false } as const;
+
+export const useLayoutStore = create<LayoutStore>()((set, get) => ({
   showSettings: readShowSettingsFromSession(),
   setShowSettings: (value) => {
     writeSession(value);
-    set(value ? { showSettings: true, historyOpen: false } : { showSettings: false });
+    set(value ? { showSettings: true, ...HISTORY_CLOSED } : { showSettings: false });
   },
   setupWizardOpen: false,
   setSetupWizardOpen: (value) => set({ setupWizardOpen: value }),
   historyOpen: false,
   setHistoryOpen: (value) => {
     if (value) writeSession(false);
-    set(value ? { historyOpen: true, showSettings: false } : { historyOpen: false });
+    set(value ? { historyOpen: true, showSettings: false } : HISTORY_CLOSED);
+  },
+  historyRecord: null,
+  historyImport: false,
+  openHistory: (source, at) => {
+    writeSession(false);
+    set({ historyOpen: true, showSettings: false, historyRecord: at?.recordId ?? null, historyImport: at?.importFile === true });
+    appTrack('history_opened', { source });
+  },
+  takeHistoryImport: () => {
+    if (!get().historyImport) return false;
+    set({ historyImport: false });
+    return true;
   },
 }));
 
@@ -62,3 +88,5 @@ export const useSetupWizardOpen = () => useLayoutStore((s) => s.setupWizardOpen)
 export const useSetSetupWizardOpen = () => useLayoutStore((s) => s.setSetupWizardOpen);
 export const useHistoryOpen = () => useLayoutStore((s) => s.historyOpen);
 export const useSetHistoryOpen = () => useLayoutStore((s) => s.setHistoryOpen);
+export const useHistoryRecord = () => useLayoutStore((s) => s.historyRecord);
+export const useOpenHistory = () => useLayoutStore((s) => s.openHistory);

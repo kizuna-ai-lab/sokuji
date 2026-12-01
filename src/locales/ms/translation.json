@@ -1686,7 +1686,9 @@
     "quota": "Akaun perkhidmatan tiada baki kredit: {{detail}}",
     "text_model_unset": "Pilih model untuk terjemahan, atau taip namanya, dalam “Bahasa dan susunan”.",
     "address_missing": "Masukkan alamat perkhidmatan serasi dalam “Akaun dan kunci” sebelum bermula.",
-    "address_invalid": "Alamat perkhidmatan serasi tidak boleh digunakan: {{detail}}"
+    "address_invalid": "Alamat perkhidmatan serasi tidak boleh digunakan: {{detail}}",
+    "saved_to_history": "Disimpan dalam Sejarah: anda boleh melihat transkrip dan menulis nota.",
+    "saved_to_history_audio": "Disimpan dalam Sejarah: anda boleh memainkannya semula, melihat transkrip dan menulis nota."
   },
   "viewer": {
     "title": "Sari kata Sokuji",
@@ -2462,5 +2464,49 @@
     "showAlone": "Tunjukkan nota langsung sahaja",
     "show": "Tunjukkan nota langsung",
     "showWriting": "Tunjukkan nota langsung (masih ditulis)"
+  },
+  "prompts": {
+    "savedRow": {
+      "open": "Buka rekod ini"
+    },
+    "historyDot": "Sejarah — bukanya untuk menulis nota atau mengimport rakaman",
+    "historyTip": "Buka rekod untuk menulis nota, atau import rakaman yang sudah anda miliki.",
+    "recordHint": "Ada perkataan yang salah dengar? Pilihnya untuk membetulkannya di semua tempat dan menambahkannya ke senarai perkataan; penutur boleh digabungkan dari panel sisi.",
+    "importNeeds": "Apa yang diperlukan untuk import",
+    "liveNotesIdle": {
+      "text": "Akan bermesyuarat? Hidupkan nota langsung, dan perkara utama, keputusan serta tugasan akan dicatat semasa anda bercakap.",
+      "turnOn": "Hidupkan nota langsung"
+    },
+    "card": {
+      "title": "Cuba ciri-ciri ini",
+      "subtitle": "Buka semula bila-bila masa di Tetapan → Umum · Sokuji {{version}}",
+      "liveNotes": "Nota langsung. Semasa anda bermesyuarat, bahagian kanan mencatat perkara utama, keputusan dan tugasan.",
+      "setUpLiveNotes": "Sediakan nota langsung",
+      "import": "Import rakaman. Tukar rakaman atau video yang sudah anda miliki kepada teks, kemudian tulis nota.",
+      "seeAll": "Lihat semua kemas kini",
+      "beta": "Sokuji pada telefon anda (beta). Dibuka untuk {{platforms}}. Hanya dengan perkhidmatan terhos Kizuna AI."
+    },
+    "reopen": {
+      "name": "Pengenalan ciri",
+      "line": "Lihat kad “Cuba ciri-ciri ini” sekali lagi.",
+      "show": "Tunjukkan"
+    },
+    "beta": {
+      "howToJoin": "Cara menyertai",
+      "title": "Sokuji pada telefon anda (beta)",
+      "line": "Imbas dengan telefon anda untuk membuka halaman penyertaan. Hanya dengan perkhidmatan terhos Kizuna AI; log masuk dengan akaun yang sama.",
+      "qr": "Kod QR halaman penyertaan",
+      "iosSteps": "1. Pasang TestFlight daripada App Store. 2. Buka pautan jemputan dan ikut arahan.",
+      "androidSteps": "1. Sertai kumpulan Google penguji. 2. Buka pautan ujian, ikut halaman itu untuk menjadi penguji, kemudian pasang daripada Google Play.",
+      "androidNeeds": "Memerlukan akaun Google",
+      "copy": "Salin pautan",
+      "copied": "Disalin"
+    },
+    "betaHint": "Sokuji untuk {{platforms}} dibuka untuk ujian (hanya dengan perkhidmatan terhos Kizuna AI).",
+    "platforms": {
+      "ios": "iPhone",
+      "android": "Android",
+      "both": "iPhone dan Android"
+    }
   }
 }

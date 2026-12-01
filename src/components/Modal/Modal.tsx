@@ -1,6 +1,7 @@
 import React from 'react';
 import './Modal.scss';
 import { X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 interface ModalProps {
   isOpen: boolean;
@@ -12,6 +13,7 @@ interface ModalProps {
 }
 
 const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, dismissOnBackdrop = true }) => {
+  const { t } = useTranslation();
   if (!isOpen) return null;
 
   return (
@@ -19,7 +21,7 @@ const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, dismiss
       <div className="modal-content" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           <h3>{title}</h3>
-          <button className="close-button" onClick={onClose}>
+          <button className="close-button" onClick={onClose} aria-label={t('common.close', 'Close')}>
             <X size={18} />
           </button>
         </div>
