@@ -18,7 +18,7 @@ import { planConfig } from '../planner';
 import { makeFakeNative, type FakeNative, type FakeTts, type FakeTtsOptions } from '../test/fakeNative';
 import { cacheFile, freshHfHome } from '../test/hfFixture';
 import { estimateSpeechSeconds } from '../../../src/lib/local-inference/native/speechTiming';
-import { NativeTtsBackend, streamedAudioCapSeconds, ttsTimings, type TtsConfig } from './backend';
+import { NativeTtsBackend, oneShotMs, streamedAudioCapSeconds, ttsTimings, type TtsConfig } from './backend';
 import { restoreStagingSeams, stagingSeams } from './staging';
 
 const REPO = 'acme/pocket-tts-en-gguf';
@@ -495,6 +495,23 @@ describe('the synth deadline', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(await run).toBe('tts_synth did not finish within 600 s');
     expect(stuck).toEqual(['tts_synth']);
+  });
+
+  it('a one-shot synth on a card measured slow gets the time its speed needs (task #213: CPU cards load offline)', async () => {
+    // dots.tts SOAR on an i7-14700F took 69.9 s offline for this sentence; ttsMs(76) allows 68 s.
+    const text = 'The Schengen zone, however, works somewhat like one country in this respect.';
+    const { b } = await streamingWithVoice({ chunks: many(1), chunkEveryMs: 69_900 });
+    b.setRtf(10);
+    const run = b.generate(text).then(() => 'ended', (e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(69_900);
+    expect([await run, stuck]).toEqual(['ended', []]);
+    expect(oneShotMs(text, 10)).toBeGreaterThan(69_900);
+  });
+
+  it('the one-shot budget: the old total deadline for a fast or unmeasured card, never more than the load cap', () => {
+    expect(oneShotMs('hello', null)).toBe(ttsMs(5));
+    expect(oneShotMs('hello', 0.1)).toBe(ttsMs(5));
+    expect(oneShotMs('a'.repeat(5000), 50)).toBe(LOAD_MS);
   });
 
   it('a one-shot synth keeps its total deadline, chunks or not', async () => {

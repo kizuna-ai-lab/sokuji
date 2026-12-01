@@ -50,6 +50,19 @@ export function streamedAudioCapSeconds(text: string): number {
   return Math.max(4 * estimate, estimate + 30);
 }
 
+/**
+ * A one-shot synth's deadline: the old total budget (ttsMs: 30 s + 0.5 s per character), widened for a card measured
+ * slow at load so it can finish — 30 s plus three times its text's spoken length at the measured rtf — and never past
+ * the load cap. Without this a card that loads offline on a CPU (task #213; dots.tts SOAR there took 69.9 s for a
+ * 76-character sentence that the old budget gave 68 s) is reported stuck and the engine process killed. An unmeasured
+ * card keeps the old budget.
+ */
+export function oneShotMs(text: string, rtf: number | null): number {
+  const old = ttsMs(text.length);
+  if (rtf === null || !(rtf > 0)) return old;
+  return Math.min(LOAD_MS, Math.max(old, 30_000 + 3 * estimateSpeechSeconds(text) * rtf * 1000));
+}
+
 async function within(p: Promise<unknown>, ms: number): Promise<void> {
   let timer: NodeJS.Timeout | undefined;
   await Promise.race([p.then(() => {}, () => {}), new Promise<void>((r) => { timer = setTimeout(r, ms); })]);
@@ -135,6 +148,12 @@ export class NativeTtsBackend {
 
   /** True during the warm-up synth, which absorbs the first GPU pipeline compile and gets the load deadline. */
   private warming = false;
+  /** The rtf measured at load (TtsEngine), for the one-shot deadline; null until then. */
+  private rtf: number | null = null;
+
+  setRtf(rtf: number | null): void {
+    this.rtf = rtf;
+  }
 
   private async warmUp(): Promise<void> {
     const t0 = performance.now();
@@ -184,7 +203,7 @@ export class NativeTtsBackend {
       await guarded(model.synth(text, this.language, speed, {
         signal: controller.signal,
         onAudio: (pcm, sr, ch) => { parts.push(pcm); rate = sr; channels = ch; },
-      }), this.warming ? LOAD_MS : ttsMs(text.length), 'tts_synth');
+      }), this.warming ? LOAD_MS : oneShotMs(text, this.rtf), 'tts_synth');
       const samples = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
       let at = 0;
       for (const p of parts) {

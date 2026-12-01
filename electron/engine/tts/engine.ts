@@ -24,6 +24,8 @@ export interface TtsBackendLike {
   setVoice?(audio: Float32Array, sampleRate: number, refText?: string): Promise<void> | void;
   setBuiltinVoice?(name: string): Promise<void> | void;
   setLanguage?(lang: string): void;
+  /** The rtf measured at load, so a one-shot synth's deadline fits the card's speed. */
+  setRtf?(rtf: number | null): void;
   listBuiltinVoices?(): Promise<string[]> | string[];
   cancel?(): void;
   unload?(): Promise<void> | void;
@@ -88,6 +90,7 @@ export class TtsEngine {
     if (plan.config?.ttsFamily) this.resolved.family = plan.config.ttsFamily;
     const rtf = await engineSeams.measureRtfTts(this.backend, plan, mid);
     if (rtf !== null) this.resolved.rtf = Math.round(rtf * 1000) / 1000;
+    this.backend.setRtf?.(rtf);
     if (mem !== null) this.resolved.memoryBytes = mem;
     if (notice) this.resolved.fallbackReason = notice;
     return Math.trunc(engineSeams.now() - t0);
