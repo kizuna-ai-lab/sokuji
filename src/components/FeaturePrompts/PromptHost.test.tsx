@@ -113,6 +113,26 @@ describe('PromptHost', () => {
     expect(prompts().slot).toBe('try_features');
   });
 
+  it('asks nothing before the line-up has loaded, and is ready only with the answer for the loaded line-up', async () => {
+    useLineUpStore.setState({ lineUp: null, stored: false } as never);
+    render(<PromptHost />);
+    await settle();
+    expect(liveNotesAccess).not.toHaveBeenCalled();
+    expect(importAccess).not.toHaveBeenCalled();
+    expect(env()?.ready).toBe(false);
+    let answer!: (a: 'ready') => void;
+    vi.mocked(liveNotesAccess).mockReturnValue(new Promise((r) => { answer = r; }));
+    act(() => useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null }, stored: true } as never));
+    await settle();
+    expect(liveNotesAccess).toHaveBeenCalledTimes(1);
+    expect(env()?.ready).toBe(false);
+    expect(prompts().slot).toBeNull();
+    await act(async () => answer('ready'));
+    await settle();
+    expect(env()).toMatchObject({ ready: true, liveNotes: { access: 'ready' } });
+    expect(prompts().slot).toBe('try_features');
+  });
+
   it('waits for the settings and the sign-in', async () => {
     useSettingsStore.setState({ settingsLoaded: false } as never);
     auth.isLoaded = false;

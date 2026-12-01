@@ -54,6 +54,8 @@ const PromptHost: React.FC = () => {
   // The last answer stands while the next is asked, so a prompt on screen does not blink.
   const [access, setAccess] = useState<{ liveNotes: LiveNotesAccess; importAccess: ImportAccess } | null>(null);
   useEffect(() => {
+    // Not before the line-up has loaded: an answer for no line-up at all would stand until the next one arrived.
+    if (lineUp === null) return;
     let current = true;
     // Fail closed: live notes nobody can tell are usable are offered to no one.
     const liveNotes = liveNotesAccess().catch((error: unknown): LiveNotesAccess => {
@@ -82,7 +84,7 @@ const PromptHost: React.FC = () => {
   }, [historyOpen, markHistoryVisited]);
 
   const env = useMemo<PromptEnv>(() => ({
-    // A line-up still loading would answer the rules for no line-up at all.
+    // The access answers are only ever asked for a loaded line-up (above).
     ready: settingsLoaded && authLoaded && lineUp !== null && access !== null && imported !== null,
     idle: phase === 'idle',
     mainScreen: !showSettings && !historyOpen && !subtitleActive,

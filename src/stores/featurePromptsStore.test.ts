@@ -6,7 +6,9 @@ const settings = vi.hoisted(() => {
   const stored = new Map<string, unknown>();
   return {
     stored,
-    getSetting: vi.fn(async (key: string, def: unknown) => (stored.has(key) ? stored.get(key) : def)),
+    /** A service to answer instead of the Map's: the real one, for a test of what storage itself does. */
+    real: null as unknown,
+    getSetting: vi.fn(async (key: string, def: unknown, _o?: { strict?: boolean }) => (stored.has(key) ? stored.get(key) : def)),
     setSetting: vi.fn(async (key: string, value: unknown) => {
       stored.set(key, value);
       return { success: true } as { success: boolean; error?: string };
@@ -14,7 +16,7 @@ const settings = vi.hoisted(() => {
   };
 });
 vi.mock('../services/ServiceFactory', () => ({
-  ServiceFactory: { getSettingsService: () => ({ getSetting: settings.getSetting, setSetting: settings.setSetting }) },
+  ServiceFactory: { getSettingsService: () => settings.real ?? { getSetting: settings.getSetting, setSetting: settings.setSetting } },
 }));
 vi.mock('../app/appTrack', () => ({ appTrack: vi.fn() }));
 vi.mock('../utils/environment', async (importOriginal) => ({
@@ -32,6 +34,7 @@ import { SEEN_FLAGS, wants } from '../lib/prompts/coordinator';
 import { testEnv } from '../lib/prompts/testing';
 import { settleReports } from '../lib/diagnostics/report';
 import useLogStore from './logStore';
+import { SettingsService } from '../services/SettingsService';
 import { PROMPT_KEYS, useFeaturePrompts } from './featurePromptsStore';
 
 const initial = useFeaturePrompts.getState();
@@ -41,6 +44,7 @@ const reset = () => useFeaturePrompts.setState(initial, true);
 const load = (o: { version: string; upgraded: boolean }) => state().load(o);
 
 beforeEach(() => {
+  settings.real = null;
   settings.stored.clear();
   settings.getSetting.mockClear();
   settings.setSetting.mockClear();
@@ -53,6 +57,8 @@ describe('the launch', () => {
     await load({ version: '0.53.0', upgraded: true });
     expect(Object.values(PROMPT_KEYS)).toHaveLength(9);
     expect(settings.getSetting.mock.calls.map(([key]) => key).sort()).toEqual(Object.values(PROMPT_KEYS).sort());
+    // Strictly: a read that fails must not pass for "nothing seen".
+    expect(settings.getSetting.mock.calls.every(([, , o]) => o?.strict === true)).toBe(true);
   });
 
   it('a fresh install stores its version and keeps the card for the next launch', async () => {
@@ -223,5 +229,27 @@ describe('failing closed', () => {
     expect(useLogStore.getState().allLogs.some((l) => l.type === 'warning' && l.message.includes('storage gone'))).toBe(true);
     useLogStore.getState().setEnabled(false);
     warn.mockRestore();
+  });
+
+  it('shows nothing when the desktop’s storage cannot be read (the real settings service)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    localStorage.clear();
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError: storage is disabled');
+    });
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    settings.real = new SettingsService();
+    try {
+      await load({ version: '0.53.0', upgraded: true });
+    } finally {
+      getItem.mockRestore();
+    }
+    expect(state()).toMatchObject({ loaded: true, flags: SEEN_FLAGS, cardLaunch: false });
+    act(() => state().evaluate(testEnv({ betaOffered: true })));
+    expect(state()).toMatchObject({ slot: null, card: null });
+    expect(setItem).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('storage is disabled'), expect.any(Error));
+    for (const spy of [warn, info, setItem]) spy.mockRestore();
   });
 });

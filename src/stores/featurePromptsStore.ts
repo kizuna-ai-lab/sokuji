@@ -115,7 +115,8 @@ export const useFeaturePrompts = create<FeaturePromptsState>()((set, get) => {
 
     load: async ({ version, upgraded }) => {
       const service = ServiceFactory.getSettingsService();
-      const read = (key: keyof PromptFlags, fallback: unknown) => service.getSetting<unknown>(PROMPT_KEYS[key], fallback);
+      // Strict: storage that cannot be read rejects rather than passing for "nothing seen".
+      const read = (key: keyof PromptFlags, fallback: unknown) => service.getSetting<unknown>(PROMPT_KEYS[key], fallback, { strict: true });
       let flags: PromptFlags;
       try {
         // Strings read with a string default, so the service hands them back as stored.

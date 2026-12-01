@@ -12,13 +12,22 @@ export interface ApiKeyValidationResult {
   hasRealtimeModel?: boolean;
 }
 
+export interface GetSettingOptions {
+  /**
+   * Reject when the storage cannot be read, instead of reporting it and answering the default. For a caller that
+   * must tell "nothing stored" from "could not read", and reports the failure itself. A key never stored still
+   * answers the default.
+   */
+  strict?: boolean;
+}
+
 export interface ISettingsService {
   /**
    * Load a specific setting by key
    * @param key The setting key to retrieve
-   * @param defaultValue Default value if the setting doesn't exist
+   * @param defaultValue Default value if the setting doesn't exist, or (unless strict) can't be read
    */
-  getSetting<T>(key: string, defaultValue: T): Promise<T>;
+  getSetting<T>(key: string, defaultValue: T, options?: GetSettingOptions): Promise<T>;
   
   /**
    * Save a specific setting by key
