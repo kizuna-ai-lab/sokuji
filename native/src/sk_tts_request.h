@@ -91,8 +91,8 @@ SeedSetting seed_setting(const char *value);
 // Whether the family's audio.cpp session picks a random seed of its own when a request names none (v0.9.6).
 bool draws_own_seed(const FamilyInfo &f);
 
-// Qwen3-TTS's length bound for a text, in codec frames (audio.cpp's `max_tokens`, 80 ms each): 10 s, plus 1 s per CJK
-// ideograph, kana or hangul and 0.25 s per other code point (an invalid UTF-8 byte counts as one), at most 2048.
+// Qwen3-TTS's length bound for a text, in codec frames (audio.cpp's `max_tokens`, 80 ms each): 5 s, plus 0.6 s per CJK
+// ideograph, kana or hangul and 0.15 s per other code point (an invalid UTF-8 byte counts as one), at most 2048.
 int32_t qwen3_max_tokens(std::string_view text);
 
 // The text as the family can take it. supertonic: the low and angle quotation marks its front end lacks („ ‚ « » ‹ ›;
