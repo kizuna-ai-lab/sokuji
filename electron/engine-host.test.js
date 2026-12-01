@@ -85,6 +85,32 @@ describe('EngineHost', () => {
     expect(children).toHaveLength(3);
   });
 
+  it('the crash-limit refusal points to Retry, not to restarting Sokuji', async () => {
+    const { host } = setup();
+    for (let i = 0; i < 3; i++) host.recordCrash();
+    const msg = await host.start().catch((e) => e.message);
+    expect(msg).toMatch(/stopped unexpectedly three times/);
+    expect(msg).toMatch(/Retry/);
+    expect(msg).not.toMatch(/Restart Sokuji/);
+  });
+
+  it('clearCrashLimit lets the next start fork a fresh engine after the limit was hit', async () => {
+    const { host, children, fork } = setup();
+    for (let i = 0; i < 3; i++) {
+      await ready(host, children, 4000 + i);
+      children[i].emit('exit', 134);
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+    await expect(host.start()).rejects.toThrow(/three times/);
+    host.clearCrashLimit();
+    await expect(ready(host, children, 4100)).resolves.toEqual({ port: 4100 });
+    expect(fork).toHaveBeenCalledTimes(4);
+    // the count starts over: one more crash does not trip it again
+    children[3].emit('exit', 134);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(ready(host, children, 4101)).resolves.toEqual({ port: 4101 });
+  });
+
   it('crashes older than 60 s do not count', async () => {
     const { host, children } = setup();
     for (let i = 0; i < 3; i++) {

@@ -534,6 +534,16 @@ describe('nativeModelStore sidecar lifecycle', () => {
     expect(modelsCatalogCallCount()).toBe(calls);
   });
 
+  it('retrySidecar first asks the main process to clear the engine crash limit', async () => {
+    mockModelsCatalogResolve();
+    const invoke = vi.fn((_channel: string) => Promise.resolve({ ok: true }));
+    (globalThis as any).window.electron = { invoke };
+    useNativeModelStore.setState({ sidecarStatus: 'unavailable' });
+    await useNativeModelStore.getState().retrySidecar();
+    expect(invoke.mock.calls[0][0]).toBe('native-host:retry');
+    delete (globalThis as any).window.electron;
+  });
+
   it("retrySidecar boots the sidecar and leaves the old store's validation alone (#578 ruling 6)", async () => {
     mockModelsCatalogResolve();
     useNativeModelStore.setState({ sidecarStatus: 'unavailable' });

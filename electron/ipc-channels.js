@@ -76,6 +76,7 @@ export const INVOKE_CHANNELS = [
   'ws-headers-clear',
   // Native local-inference sidecar lifecycle
   'native-host:start',
+  'native-host:retry',
   'native-host:stop',
   'native-host:status',
   // Self-contained sidecar bundle install/status

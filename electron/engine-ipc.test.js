@@ -16,7 +16,7 @@ function setup({ sku = 'linux-x64', env = {}, packaged = false, runtimePresent =
   const handlers = {};
   const children = [];
   const fork = vi.fn((_p, _a, opts) => { const c = new FakeChild(); c.opts = opts; children.push(c); return c; });
-  registerEngineIpc({
+  const host = registerEngineIpc({
     ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; } },
     app: { isPackaged: packaged, getPath: () => '/userData' },
     detectSku: () => sku,
@@ -29,7 +29,7 @@ function setup({ sku = 'linux-x64', env = {}, packaged = false, runtimePresent =
     env,
     fork,
   });
-  return { handlers, fork, children };
+  return { handlers, fork, children, host };
 }
 
 describe('engine IPC', () => {
@@ -112,6 +112,17 @@ describe('engine IPC', () => {
     const { handlers, fork } = setup({ sku: null });
     expect(await handlers['native-host:start']()).toMatchObject({ ok: false, error: expect.stringMatching(/not available/) });
     expect(fork).not.toHaveBeenCalled();
+  });
+
+  it('native-host:retry clears the crash limit, so the next start forks again', async () => {
+    const { handlers, fork, children, host } = setup();
+    for (let i = 0; i < 3; i++) host.recordCrash();
+    expect(await handlers['native-host:start']()).toMatchObject({ ok: false, error: expect.stringMatching(/three times/) });
+    expect(fork).not.toHaveBeenCalled();
+    expect(await handlers['native-host:retry']()).toEqual({ ok: true });
+    const p = handlers['native-host:start']();
+    children[0].emit('message', { type: 'ready', port: 4243 });
+    expect(await p).toEqual({ ok: true, port: 4243 });
   });
 
   it('native-host:start forks the engine and answers its port', async () => {
