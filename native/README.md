@@ -538,4 +538,8 @@ exact per op, which the TTS parity gate's reference build gets as a backport (te
 streaming one hands each chunk to the caller as audio.cpp produces it; batch 3's ten speech families; Qwen3-TTS
 stops at a length its text allows; a synthesis draws a random seed unless `SOKUJI_TTS_SEED` fixes one; a streaming
 family the app loads offline ships its offline graph's op recording beside the streaming one (`.offline.ops`).
-Current native version is 1.5.0 (ABI 3).
+`native-v1.5.1`: Qwen3-TTS speaks the target language (its base code when it is one of the ten audio.cpp maps, else
+`"auto"`) and allows a digit as long as an ideograph; a seed draw that throws no longer ends the process, and a fixed seed
+is never drawn; a streamed sentence that produces no audio fails as an offline one does; a remembered private copy of the
+eSpeak-ng data is checked again before each reuse, and its one-time warning is not lost to a refused load.
+Current native version is 1.5.1 (ABI 3).
