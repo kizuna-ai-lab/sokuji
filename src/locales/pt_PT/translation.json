@@ -2468,6 +2468,10 @@
   "prompts": {
     "savedRow": {
       "open": "Abrir este registo"
-    }
+    },
+    "historyDot": "Histórico — abra-o para escrever notas ou importar uma gravação",
+    "historyTip": "Abra um registo para escrever notas, ou importe uma gravação que já tenha.",
+    "recordHint": "Alguma palavra foi mal ouvida? Selecione-a para a corrigir em todo o lado e a adicionar à lista de palavras; os oradores podem ser juntados no painel lateral.",
+    "importNeeds": "O que a importação precisa"
   }
 }

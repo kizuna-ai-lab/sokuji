@@ -2468,6 +2468,10 @@
   "prompts": {
     "savedRow": {
       "open": "Mở bản ghi này"
-    }
+    },
+    "historyDot": "Lịch sử — mở để viết ghi chú hoặc nhập bản ghi âm",
+    "historyTip": "Mở một bản ghi để viết ghi chú, hoặc nhập bản ghi âm bạn đã có.",
+    "recordHint": "Có từ bị nghe nhầm? Chọn từ đó để sửa ở mọi chỗ và thêm vào danh sách từ; người nói có thể được gộp từ bảng bên.",
+    "importNeeds": "Nhập cần những gì"
   }
 }

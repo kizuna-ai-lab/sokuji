@@ -2468,6 +2468,10 @@
   "prompts": {
     "savedRow": {
       "open": "Open this record"
-    }
+    },
+    "historyDot": "History — open it to write notes or import a recording",
+    "historyTip": "Open a record to write notes, or import a recording you already have.",
+    "recordHint": "Misheard a word? Select it to fix it everywhere and add it to the word list; speakers can be merged from the side panel.",
+    "importNeeds": "What import needs"
   }
 }

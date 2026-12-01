@@ -2468,6 +2468,10 @@
   "prompts": {
     "savedRow": {
       "open": "Bu kaydı aç"
-    }
+    },
+    "historyDot": "Geçmiş — not yazmak veya bir ses kaydı içe aktarmak için açın",
+    "historyTip": "Not yazmak için bir kaydı açın veya elinizdeki bir ses kaydını içe aktarın.",
+    "recordHint": "Bir kelime yanlış mı duyuldu? Her yerde düzeltmek ve kelime listesine eklemek için onu seçin; konuşmacılar yan panelden birleştirilebilir.",
+    "importNeeds": "İçe aktarma için gerekenler"
   }
 }

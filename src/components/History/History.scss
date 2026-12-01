@@ -817,7 +817,7 @@
   &.is-playing { background: color-mix(in srgb, #{tk.$color-primary} 10%, transparent); }
 }
 
-// A line the list says once (the space History takes), above the records.
+// A line History says once (the space it takes, a prompt's tip or hint), above the records or the record.
 .history-notice {
   display: flex;
   align-items: center;
@@ -832,6 +832,8 @@
 }
 
 .record-page__confirm { margin: vars.$space-2 vars.$space-4 0; }
+// The record page's one-line hint (spec 2026-12-01 ⑦), in the notice frame, set in like the confirmation.
+.record-page__hint { margin: vars.$space-2 vars.$space-4 0; }
 
 // A record's notes (stage 3): title and overview, a filter, then topics with their points.
 .record-notes {

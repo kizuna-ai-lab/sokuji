@@ -2468,6 +2468,10 @@
   "prompts": {
     "savedRow": {
       "open": "Deze opname openen"
-    }
+    },
+    "historyDot": "Geschiedenis — open die om notities te schrijven of een geluidsopname te importeren",
+    "historyTip": "Open een opname om notities te schrijven, of importeer een geluidsopname die je al hebt.",
+    "recordHint": "Een woord verkeerd verstaan? Selecteer het om het overal te verbeteren en aan de woordenlijst toe te voegen; sprekers kun je samenvoegen in het zijpaneel.",
+    "importNeeds": "Wat importeren nodig heeft"
   }
 }

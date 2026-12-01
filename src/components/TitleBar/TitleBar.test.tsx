@@ -8,6 +8,10 @@ vi.mock('react-i18next', () => ({
 vi.mock('../../utils/environment', () => ({ isElectron: () => true, isMacOS: () => false }));
 vi.mock('../Subtitle/SubtitleEnterButton', () => ({ default: () => <button>subtitle</button> }));
 vi.mock('./AccountButton', () => ({ default: () => <button className="account-button" /> }));
+// The prompts' store reads the settings service; the History button here wears no dot (HistoryButton.test.tsx).
+vi.mock('../../stores/featurePromptsStore', () => ({
+  useFeaturePrompts: <T,>(pick: (s: { facts: null; slot: null; markShown(): void }) => T) => pick({ facts: null, slot: null, markShown: () => {} }),
+}));
 
 const props = {
   showSettings: false, showLogs: false,

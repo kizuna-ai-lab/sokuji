@@ -17,6 +17,13 @@ const COPY: Record<string, [string, string]> = {
   'notices.saved_to_history': ['Saved to History: you can view the transcript and write notes.', '已保存到历史：可查看转写并写纪要。'],
   'notices.saved_to_history_audio': ['Saved to History: you can play it back, view the transcript and write notes.', '已保存到历史：可回放、查看转写并写纪要。'],
   'prompts.savedRow.open': ['Open this record', '打开这条记录'],
+  'prompts.historyDot': ['History — open it to write notes or import a recording', '历史 — 打开即可写纪要或导入录音'],
+  'prompts.historyTip': ['Open a record to write notes, or import a recording you already have.', '打开一条记录即可写纪要，也可以导入已有的录音。'],
+  'prompts.recordHint': [
+    'Misheard a word? Select it to fix it everywhere and add it to the word list; speakers can be merged from the side panel.',
+    '听错了某个词？选中它即可全局修正，并加入词表；说话人可以在侧边栏合并。',
+  ],
+  'prompts.importNeeds': ['What import needs', '导入需要什么'],
 };
 
 /** A platform's own name: the same word in every language. */

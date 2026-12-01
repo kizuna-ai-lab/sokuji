@@ -2468,6 +2468,10 @@
   "prompts": {
     "savedRow": {
       "open": "Apri questa registrazione"
-    }
+    },
+    "historyDot": "Cronologia — aprila per scrivere note o importare una registrazione audio",
+    "historyTip": "Apri una registrazione per scrivere le note, oppure importa una registrazione audio che hai già.",
+    "recordHint": "Una parola sentita male? Selezionala per correggerla ovunque e aggiungerla all’elenco di parole; gli interlocutori si possono unire dal pannello laterale.",
+    "importNeeds": "Cosa serve per importare"
   }
 }

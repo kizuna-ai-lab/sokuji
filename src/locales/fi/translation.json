@@ -2468,6 +2468,10 @@
   "prompts": {
     "savedRow": {
       "open": "Avaa tämä tallenne"
-    }
+    },
+    "historyDot": "Historia — avaa se kirjoittaaksesi muistiinpanoja tai tuodaksesi äänitteen",
+    "historyTip": "Avaa tallenne kirjoittaaksesi muistiinpanoja tai tuo äänite, joka sinulla jo on.",
+    "recordHint": "Kuultiinko sana väärin? Valitse se, niin voit korjata sen kaikkialta ja lisätä sanalistaan; puhujat voi yhdistää sivupaneelissa.",
+    "importNeeds": "Mitä tuonti vaatii"
   }
 }

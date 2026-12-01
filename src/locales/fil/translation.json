@@ -2468,6 +2468,10 @@
   "prompts": {
     "savedRow": {
       "open": "Buksan ang rekord na ito"
-    }
+    },
+    "historyDot": "Kasaysayan — buksan ito para magsulat ng mga tala o mag-import ng recording",
+    "historyTip": "Magbukas ng rekord para magsulat ng mga tala, o mag-import ng recording na mayroon ka na.",
+    "recordHint": "May salitang mali ang pagkakarinig? Piliin ito para ayusin saanman at idagdag sa listahan ng salita; puwedeng pagsamahin ang mga nagsasalita mula sa side panel.",
+    "importNeeds": "Ano ang kailangan ng pag-import"
   }
 }

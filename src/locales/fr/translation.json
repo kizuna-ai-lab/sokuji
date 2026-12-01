@@ -2468,6 +2468,10 @@
   "prompts": {
     "savedRow": {
       "open": "Ouvrir cet enregistrement"
-    }
+    },
+    "historyDot": "Historique — ouvrez-le pour rédiger des notes ou importer un audio",
+    "historyTip": "Ouvrez un enregistrement pour rédiger des notes, ou importez un audio que vous avez déjà.",
+    "recordHint": "Un mot mal entendu ? Sélectionnez-le pour le corriger partout et l’ajouter à la liste de mots ; les intervenants peuvent être fusionnés depuis le panneau latéral.",
+    "importNeeds": "Ce qu’il faut pour importer"
   }
 }

@@ -15,8 +15,15 @@ vi.mock('../../lib/history/port', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/history/port')>()),
   historyPort: () => env.port,
 }));
+vi.mock('../../app/appTrack', () => ({ appTrack: vi.fn() }));
+vi.mock('../../services/persistSetting', () => ({ persistSetting: vi.fn(async () => true) }));
 
 import '../../locales';
+import { appTrack } from '../../app/appTrack';
+import { persistSetting } from '../../services/persistSetting';
+import { useFeaturePrompts } from '../../stores/featurePromptsStore';
+import { DEFAULT_FLAGS } from '../../lib/prompts/coordinator';
+import { testFacts } from '../../lib/prompts/testing';
 import { HistoryPageContext } from './historyContext';
 import { dayLabel, formatDateTime, formatTime } from './format';
 import HistoryList from './HistoryList';
@@ -102,6 +109,9 @@ beforeEach(() => {
   clock = createVirtualClock(0);
   store = createHistoryPageStore(port, clock, () => 'That did not work.');
   onClose = vi.fn<() => void>();
+  useFeaturePrompts.setState({ facts: null, slot: null, flags: DEFAULT_FLAGS, shown: new Set() });
+  vi.mocked(appTrack).mockClear();
+  vi.mocked(persistSetting).mockClear();
 });
 afterEach(() => cleanup());
 
@@ -482,6 +492,94 @@ describe('importing from the list', () => {
     records = [rowOf(A, { title: 'Imported talk', sentences: 0, hasRecording: true, audioBytes: 2048 })];
     await renderList();
     expect(within(rowWith('Imported talk')).getByText('Not transcribed')).toBeTruthy();
+  });
+});
+
+// Spec 2026-12-01 ④: a one-line tip at the top of the list, until its × or an import.
+describe("the History list's tip", () => {
+  const TIP = 'Open a record to write notes, or import a recording you already have.';
+  const jobs = () => ({
+    service: async () => ({ service: 'soniox' as const, apiKey: 'k', region: 'us' as const, languages: ['en', 'zh'] }),
+    sessionRunning: () => false,
+    importFile: vi.fn(() => new Promise<never>(() => {})),
+    transcribe: vi.fn(() => new Promise<never>(() => {})),
+    notesAfterImport: vi.fn(),
+  });
+  const tip = () => screen.getByText(TIP).closest('.history-notice') as HTMLElement;
+  beforeEach(() => {
+    useLayoutStore.setState({ historyImport: false });
+    useSettingsStore.setState({ settingsNavigationTarget: null });
+    store = createHistoryPageStore(port, clock, () => 'x', null, jobs() as never);
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('shows the tip with Import a file for a user who can import, and ends it on use', async () => {
+    useFeaturePrompts.setState({ facts: testFacts() });
+    await renderList();
+    expect(tip()).toBeInTheDocument();
+    expect(appTrack).toHaveBeenCalledWith('prompt_shown', { prompt: 'history_tip' });
+    const chooser = vi.spyOn(document.querySelector('input[type="file"]') as HTMLInputElement, 'click');
+    fireEvent.click(within(tip()).getByRole('button', { name: 'Import a file' }));
+    await settle();
+    expect(chooser).toHaveBeenCalledTimes(1);
+    expect(useFeaturePrompts.getState().flags.historyTipDismissed).toBe(true);
+    expect(persistSetting).toHaveBeenCalledWith('prompts.historyTipDismissed', true);
+    expect(appTrack).toHaveBeenCalledWith('prompt_clicked', { prompt: 'history_tip', action: 'import' });
+    expect(screen.queryByText(TIP)).toBeNull();
+  });
+
+  it('offers What import needs instead, with no file picker, to a user who cannot import', async () => {
+    useFeaturePrompts.setState({ facts: testFacts({ importAccess: { ready: false, missing: 'no-key' } }) });
+    await renderList();
+    const chooser = vi.spyOn(document.querySelector('input[type="file"]') as HTMLInputElement, 'click');
+    expect(within(tip()).queryByRole('button', { name: 'Import a file' })).toBeNull();
+    fireEvent.click(within(tip()).getByRole('button', { name: 'What import needs' }));
+    await settle();
+    expect(useSettingsStore.getState().settingsNavigationTarget).toBe('lineup-transcription');
+    expect(chooser).not.toHaveBeenCalled();
+    expect(appTrack).toHaveBeenCalledWith('prompt_clicked', { prompt: 'history_tip', action: 'import_needs' });
+    expect(useFeaturePrompts.getState().flags.historyTipDismissed).toBe(true);
+  });
+
+  it('the tip’s × ends it', async () => {
+    useFeaturePrompts.setState({ facts: testFacts() });
+    await renderList();
+    fireEvent.click(within(tip()).getByRole('button', { name: 'Dismiss' }));
+    expect(useFeaturePrompts.getState().flags.historyTipDismissed).toBe(true);
+    expect(persistSetting).toHaveBeenCalledWith('prompts.historyTipDismissed', true);
+    expect(appTrack).toHaveBeenCalledWith('prompt_dismissed', { prompt: 'history_tip' });
+    expect(screen.queryByText(TIP)).toBeNull();
+  });
+
+  it("the list's own Import button ends the tip too", async () => {
+    useFeaturePrompts.setState({ facts: testFacts() });
+    await renderList();
+    const nav = screen.getAllByRole('button', { name: 'Import a file' }).find((b) => !tip().contains(b))!;
+    fireEvent.click(nav);
+    await settle();
+    expect(useFeaturePrompts.getState().flags.historyTipDismissed).toBe(true);
+    expect(appTrack).not.toHaveBeenCalledWith('prompt_clicked', expect.anything());
+  });
+
+  it('shows only on All records, not while searching or in the bin, and not once ended', async () => {
+    useFeaturePrompts.setState({ facts: testFacts() });
+    await renderList();
+    expect(screen.getByText(TIP)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search History' }), { target: { value: 'zzz' } });
+    expect(screen.queryByText(TIP)).toBeNull();
+    act(() => store.getState().setQuery(''));
+    fireEvent.click(screen.getByRole('button', { name: /^Bin/ }));
+    await settle();
+    expect(screen.queryByText(TIP)).toBeNull();
+    cleanup();
+    useFeaturePrompts.setState({ facts: testFacts({}, { historyTipDismissed: true }) });
+    await renderList();
+    expect(screen.queryByText(TIP)).toBeNull();
+  });
+
+  it('shows nothing before the prompts know the app’s state', async () => {
+    await renderList();
+    expect(screen.queryByText(TIP)).toBeNull();
   });
 });
 

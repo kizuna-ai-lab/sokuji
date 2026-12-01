@@ -2468,6 +2468,10 @@
   "prompts": {
     "savedRow": {
       "open": "Abrir este registro"
-    }
+    },
+    "historyDot": "Histórico — abra para escrever notas ou importar uma gravação",
+    "historyTip": "Abra um registro para escrever notas, ou importe uma gravação que você já tem.",
+    "recordHint": "Alguma palavra foi mal ouvida? Selecione-a para corrigi-la em todo lugar e adicioná-la à lista de palavras; os falantes podem ser juntados pelo painel lateral.",
+    "importNeeds": "O que a importação precisa"
   }
 }
