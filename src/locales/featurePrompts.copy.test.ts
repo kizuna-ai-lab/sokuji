@@ -24,6 +24,11 @@ const COPY: Record<string, [string, string]> = {
     '听错了某个词？选中它即可全局修正，并加入词表；说话人可以在侧边栏合并。',
   ],
   'prompts.importNeeds': ['What import needs', '导入需要什么'],
+  'prompts.liveNotesIdle.text': [
+    'About to meet? Turn on live notes and the key points, decisions and to-dos are noted as you talk.',
+    '马上要开会？打开实时纪要，你说话时就会自动记下要点、决定和待办事项。',
+  ],
+  'prompts.liveNotesIdle.turnOn': ['Turn on live notes', '打开实时纪要'],
 };
 
 /** A platform's own name: the same word in every language. */

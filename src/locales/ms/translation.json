@@ -2472,6 +2472,10 @@
     "historyDot": "Sejarah — bukanya untuk menulis nota atau mengimport rakaman",
     "historyTip": "Buka rekod untuk menulis nota, atau import rakaman yang sudah anda miliki.",
     "recordHint": "Ada perkataan yang salah dengar? Pilihnya untuk membetulkannya di semua tempat dan menambahkannya ke senarai perkataan; penutur boleh digabungkan dari panel sisi.",
-    "importNeeds": "Apa yang diperlukan untuk import"
+    "importNeeds": "Apa yang diperlukan untuk import",
+    "liveNotesIdle": {
+      "text": "Akan bermesyuarat? Hidupkan nota langsung, dan perkara utama, keputusan serta tugasan akan dicatat semasa anda bercakap.",
+      "turnOn": "Hidupkan nota langsung"
+    }
   }
 }

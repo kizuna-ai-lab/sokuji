@@ -2472,6 +2472,10 @@
     "historyDot": "History — open it to write notes or import a recording",
     "historyTip": "Open a record to write notes, or import a recording you already have.",
     "recordHint": "Misheard a word? Select it to fix it everywhere and add it to the word list; speakers can be merged from the side panel.",
-    "importNeeds": "What import needs"
+    "importNeeds": "What import needs",
+    "liveNotesIdle": {
+      "text": "About to meet? Turn on live notes and the key points, decisions and to-dos are noted as you talk.",
+      "turnOn": "Turn on live notes"
+    }
   }
 }

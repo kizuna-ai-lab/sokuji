@@ -2472,6 +2472,10 @@
     "historyDot": "Historial — ábrelo para escribir notas o importar una grabación",
     "historyTip": "Abre un registro para escribir notas, o importa una grabación que ya tengas.",
     "recordHint": "¿Se oyó mal una palabra? Selecciónala para corregirla en todas partes y añadirla a la lista de palabras; los hablantes se pueden unir desde el panel lateral.",
-    "importNeeds": "Qué necesita la importación"
+    "importNeeds": "Qué necesita la importación",
+    "liveNotesIdle": {
+      "text": "¿Vas a tener una reunión? Activa las notas en directo y los puntos clave, las decisiones y las tareas se anotan mientras hablas.",
+      "turnOn": "Activar notas en directo"
+    }
   }
 }

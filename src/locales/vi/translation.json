@@ -2472,6 +2472,10 @@
     "historyDot": "Lịch sử — mở để viết ghi chú hoặc nhập bản ghi âm",
     "historyTip": "Mở một bản ghi để viết ghi chú, hoặc nhập bản ghi âm bạn đã có.",
     "recordHint": "Có từ bị nghe nhầm? Chọn từ đó để sửa ở mọi chỗ và thêm vào danh sách từ; người nói có thể được gộp từ bảng bên.",
-    "importNeeds": "Nhập cần những gì"
+    "importNeeds": "Nhập cần những gì",
+    "liveNotesIdle": {
+      "text": "Sắp họp? Bật ghi chú trực tiếp để các ý chính, quyết định và việc cần làm được ghi lại trong lúc bạn nói.",
+      "turnOn": "Bật ghi chú trực tiếp"
+    }
   }
 }

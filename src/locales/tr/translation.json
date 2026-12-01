@@ -2472,6 +2472,10 @@
     "historyDot": "Geçmiş — not yazmak veya bir ses kaydı içe aktarmak için açın",
     "historyTip": "Not yazmak için bir kaydı açın veya elinizdeki bir ses kaydını içe aktarın.",
     "recordHint": "Bir kelime yanlış mı duyuldu? Her yerde düzeltmek ve kelime listesine eklemek için onu seçin; konuşmacılar yan panelden birleştirilebilir.",
-    "importNeeds": "İçe aktarma için gerekenler"
+    "importNeeds": "İçe aktarma için gerekenler",
+    "liveNotesIdle": {
+      "text": "Toplantıya mı gireceksiniz? Canlı notları açın; siz konuşurken önemli noktalar, kararlar ve yapılacaklar not alınsın.",
+      "turnOn": "Canlı notları aç"
+    }
   }
 }

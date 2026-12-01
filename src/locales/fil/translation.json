@@ -2472,6 +2472,10 @@
     "historyDot": "Kasaysayan — buksan ito para magsulat ng mga tala o mag-import ng recording",
     "historyTip": "Magbukas ng rekord para magsulat ng mga tala, o mag-import ng recording na mayroon ka na.",
     "recordHint": "May salitang mali ang pagkakarinig? Piliin ito para ayusin saanman at idagdag sa listahan ng salita; puwedeng pagsamahin ang mga nagsasalita mula sa side panel.",
-    "importNeeds": "Ano ang kailangan ng pag-import"
+    "importNeeds": "Ano ang kailangan ng pag-import",
+    "liveNotesIdle": {
+      "text": "Malapit nang mag-meeting? I-on ang live na tala at maitatala ang mahahalagang punto, mga desisyon at mga gagawin habang nagsasalita ka.",
+      "turnOn": "I-on ang live na tala"
+    }
   }
 }

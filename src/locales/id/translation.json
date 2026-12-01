@@ -2472,6 +2472,10 @@
     "historyDot": "Riwayat — buka untuk menulis catatan atau mengimpor rekaman suara",
     "historyTip": "Buka sebuah rekaman untuk menulis catatan, atau impor rekaman suara yang sudah Anda miliki.",
     "recordHint": "Ada kata yang salah dengar? Pilih kata itu untuk memperbaikinya di semua tempat dan menambahkannya ke daftar kata; pembicara bisa digabungkan dari panel samping.",
-    "importNeeds": "Yang dibutuhkan untuk impor"
+    "importNeeds": "Yang dibutuhkan untuk impor",
+    "liveNotesIdle": {
+      "text": "Akan rapat? Aktifkan catatan langsung, dan poin penting, keputusan, serta tugas akan dicatat saat Anda berbicara.",
+      "turnOn": "Aktifkan catatan langsung"
+    }
   }
 }

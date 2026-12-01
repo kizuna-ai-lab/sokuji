@@ -60,6 +60,7 @@ import { echoSource, useEchoNotice } from '../EchoNotice/useEchoNotice';
 import WarningModal from '../Settings/shared/WarningModal';
 import { openTtsSlot } from '../providers/openTtsSlot';
 import { Banners } from '../Banner/useBanners';
+import IdleHint from '../FeaturePrompts/IdleHint';
 import UpdateDialog from '../UpdateDialog/UpdateDialog';
 import ModeDevicePopover from './ModeDevicePopover';
 import { PanelFooter } from './panel/PanelFooter';
@@ -445,6 +446,8 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
           {liveNotes}
         </div>
         {canSendText && <TypedText onSend={(text) => runner.sendText(text)} />}
+        {/* The idle screen's one-line hint (desktop): in the footer's flow, above the status line, never over the list. */}
+        <IdleHint />
         {status && <StatusLine entry={status} onAction={onStatusAction} onDismiss={onDismissStatus} />}
         {/* One settings page, no Quick or Advanced layout: everyone gets the full footer (settings page plan, ruling 4). */}
         {footer('advanced')}

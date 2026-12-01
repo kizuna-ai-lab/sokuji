@@ -2472,6 +2472,10 @@
     "historyDot": "Historik — öppna den för att skriva anteckningar eller importera en inspelning",
     "historyTip": "Öppna en post för att skriva anteckningar, eller importera en inspelning du redan har.",
     "recordHint": "Ett felhört ord? Markera det för att rätta det överallt och lägga till det i ordlistan; talare kan slås ihop från sidopanelen.",
-    "importNeeds": "Vad importen behöver"
+    "importNeeds": "Vad importen behöver",
+    "liveNotesIdle": {
+      "text": "Ska du ha ett möte? Slå på liveanteckningar så antecknas viktiga punkter, beslut och att göra-punkter medan du pratar.",
+      "turnOn": "Slå på liveanteckningar"
+    }
   }
 }

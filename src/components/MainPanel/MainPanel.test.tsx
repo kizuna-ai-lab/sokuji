@@ -165,6 +165,7 @@ import { usePanelNotesStore } from '../../stores/panelNotesStore';
 import { useFeaturePrompts } from '../../stores/featurePromptsStore';
 import { useLayoutStore } from '../../stores/layoutStore';
 import { DEFAULT_FLAGS } from '../../lib/prompts/coordinator';
+import { testFacts } from '../../lib/prompts/testing';
 import { appTrack } from '../../app/appTrack';
 import { useScreenContextStore } from '../../stores/screenContextStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
@@ -891,6 +892,29 @@ describe('the saved row (③ Saved to History)', () => {
     const { container } = await renderPanel();
     const row = container.querySelector<HTMLElement>('.sys-row')!;
     expect(within(row).getAllByRole('button')).toHaveLength(1);
+  });
+});
+
+describe('the idle hint (② live notes, before a meeting)', () => {
+  beforeEach(() => {
+    env.electron = true;
+    useFeaturePrompts.setState({ slot: 'live_notes_idle', facts: testFacts() });
+  });
+  afterEach(() => {
+    useFeaturePrompts.setState(useFeaturePrompts.getInitialState(), true);
+  });
+
+  it('sits in the footer’s flow above the status line, never in the conversation’s area', async () => {
+    act(() => { useProviderStore.getState().updateSettings(fakeProvider, { checkFails: true }); });
+    const { container } = await renderPanel();
+    // A refused start leaves the status line at idle.
+    await click(container, () => expect(runner().state.getState()).toMatchObject({ phase: 'idle', lastEnd: { reason: 'refused' } }));
+    const hint = container.querySelector('.main-panel > .prompt-hint');
+    expect(hint).toHaveTextContent('prompts.liveNotesIdle.text');
+    expect(container.querySelector('.conversation-area .prompt-hint')).toBeNull();
+    expect(hint?.previousElementSibling).toHaveClass('conversation-area');
+    expect(hint?.nextElementSibling).toHaveClass('status-line');
+    expect(container.querySelector('.main-panel > .prompt-hint ~ .control-footer')).not.toBeNull();
   });
 });
 

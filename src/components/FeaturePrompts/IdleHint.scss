@@ -1,0 +1,57 @@
+@use '../../styles/tokens' as tk;
+@use '../Settings/shared/variables' as vars;
+
+// The idle hint (spec 2026-12-01 ②): a row in the footer's flow, above the status line, with the status line's
+// geometry (MainPanel.scss). It has no position of its own: it never floats over the conversation, whose list gives
+// up the row's height while it shows. Its icon is in the accent: something to try, not a warning.
+.prompt-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: vars.$bg-surface;
+  border-top: 1px solid vars.$border-subtle;
+  font-size: 12px;
+  line-height: 1.4;
+  color: vars.$text-primary;
+  flex-shrink: 0;
+
+  > svg { flex-shrink: 0; color: tk.$color-primary; }
+
+  &__text { flex: 1; min-width: 0; @include vars.cap-centred; }
+
+  &__action {
+    flex-shrink: 0;
+    font: inherit;
+    background: color-mix(in srgb, vars.$overlay-fg 10%, transparent);
+    border: none;
+    color: vars.$text-primary;
+    padding: 3px 8px;
+    border-radius: 3px;
+    cursor: pointer;
+    @include vars.cap-centred(3px);
+    &:hover { background: color-mix(in srgb, vars.$overlay-fg 18%, transparent); }
+    &:focus-visible { @include vars.focus-ring; }
+  }
+
+  &__dismiss {
+    flex-shrink: 0;
+    background: none;
+    border: none;
+    color: vars.$text-tertiary;
+    padding: 1px;
+    margin: 0 -2px 0 0;
+    display: inline-flex;
+    cursor: pointer;
+    &:hover { color: vars.$text-primary; }
+    &:focus-visible { @include vars.focus-ring; }
+  }
+
+  // The once-only explanation in the row's place: its own frame, set in like the row's words.
+  &--consent {
+    display: block;
+    padding: 8px 12px;
+
+    .history-category__explain { margin: 0; }
+  }
+}

@@ -2472,6 +2472,10 @@
     "historyDot": "Verlauf — öffnen Sie ihn, um Notizen zu schreiben oder eine Aufnahme zu importieren",
     "historyTip": "Öffnen Sie eine Aufzeichnung, um Notizen zu schreiben, oder importieren Sie eine vorhandene Aufnahme.",
     "recordHint": "Ein Wort falsch verstanden? Markieren Sie es, um es überall zu korrigieren und zur Wortliste hinzuzufügen; Sprecher lassen sich in der Seitenleiste zusammenführen.",
-    "importNeeds": "Was der Import braucht"
+    "importNeeds": "Was der Import braucht",
+    "liveNotesIdle": {
+      "text": "Gleich ein Meeting? Schalten Sie Live-Notizen ein, dann werden die wichtigsten Punkte, Entscheidungen und Aufgaben festgehalten, während Sie sprechen.",
+      "turnOn": "Live-Notizen einschalten"
+    }
   }
 }

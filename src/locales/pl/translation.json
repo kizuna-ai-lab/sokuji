@@ -2472,6 +2472,10 @@
     "historyDot": "Historia — otwórz ją, aby pisać notatki lub zaimportować nagranie",
     "historyTip": "Otwórz zapis, aby napisać notatki, albo zaimportuj nagranie, które już masz.",
     "recordHint": "Źle usłyszane słowo? Zaznacz je, aby poprawić je wszędzie i dodać do listy słów; mówców można połączyć w panelu bocznym.",
-    "importNeeds": "Czego wymaga import"
+    "importNeeds": "Czego wymaga import",
+    "liveNotesIdle": {
+      "text": "Zaraz spotkanie? Włącz notatki na żywo, a najważniejsze punkty, decyzje i zadania do zrobienia będą zapisywane, gdy mówisz.",
+      "turnOn": "Włącz notatki na żywo"
+    }
   }
 }
