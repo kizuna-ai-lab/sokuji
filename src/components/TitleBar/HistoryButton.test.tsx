@@ -80,6 +80,21 @@ describe("the History button's dot", () => {
     expect(vi.mocked(appTrack).mock.calls.filter(([e]) => e === 'prompt_shown')).toHaveLength(1);
   });
 
+  it('counts a press on the dotted button as the dot’s click, and a press on the plain one as none', () => {
+    useFeaturePrompts.setState({ slot: 'history_dot', facts: testFacts() });
+    render(<HistoryButton />);
+    fireEvent.click(screen.getByRole('button', { name: reason }));
+    expect(appTrack).toHaveBeenCalledWith('prompt_clicked', { prompt: 'history_dot', action: 'open_history' });
+    expect(appTrack).toHaveBeenCalledWith('history_opened', { source: 'title_bar' });
+    cleanup();
+    vi.mocked(appTrack).mockClear();
+    useLayoutStore.setState({ historyOpen: false });
+    useFeaturePrompts.setState({ slot: null, facts: testFacts() });
+    render(<HistoryButton />);
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    expect(appTrack).not.toHaveBeenCalledWith('prompt_clicked', expect.anything());
+  });
+
   it('has no dot when another prompt holds the launch', () => {
     useFeaturePrompts.setState({ slot: 'try_features', facts: testFacts() });
     render(<HistoryButton />);

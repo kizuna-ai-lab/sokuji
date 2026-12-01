@@ -78,7 +78,7 @@ describe('the mobile beta dialog', () => {
     expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy();
     expect(calls('prompt_clicked')).toEqual([['prompt_clicked', { prompt: 'mobile_beta', action: 'copy_link' }]]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).find((b) => b.classList.contains('mobile-beta__btn'))!); // the footer's; the header × has the same name
     expect(useFeaturePrompts.getState().betaDialog).toBe(false);
     expect(calls('prompt_dismissed')).toEqual([['prompt_dismissed', { prompt: 'mobile_beta' }]]);
     expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull();

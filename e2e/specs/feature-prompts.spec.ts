@@ -14,6 +14,7 @@ test('the card once, then only the saved row', async ({ launchApp }) => {
   await expect(card).toHaveCount(0);
   await expect(mainAction(page)).toBeEnabled({ timeout: 30_000 });
   await mainAction(page).click();
+  await expect(mainAction(page)).toHaveText(/End Session/, { timeout: 30_000 });
   await page.waitForTimeout(62_000);
   await mainAction(page).click();
   await expect(mainAction(page)).toBeEnabled({ timeout: 30_000 });

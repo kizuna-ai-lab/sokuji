@@ -55,7 +55,7 @@ function HintRow({ prompt, icon: Icon, text, action, onDismiss }: HintRowProps) 
   const { t } = useTranslation();
   const dismiss = t('common.dismiss', 'Dismiss');
   return (
-    <div className="prompt-hint" role="status">
+    <div className="prompt-hint" role="region" aria-label={text}>
       <Icon size={14} aria-hidden="true" />
       <span className="prompt-hint__text">{text}</span>
       <button type="button" className="prompt-hint__action" onClick={action.run}>{action.label}</button>

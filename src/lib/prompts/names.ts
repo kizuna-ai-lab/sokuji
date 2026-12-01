@@ -26,7 +26,8 @@ export type PromptAction =
   | 'turn_on'
   | 'open_record'
   | 'how_to_join'
-  | 'copy_link';
+  | 'copy_link'
+  | 'open_history';
 
 /** Where History was opened from. */
 export type HistoryOpenSource = 'title_bar' | 'saved_row' | 'try_features' | 'live_notes_panel';

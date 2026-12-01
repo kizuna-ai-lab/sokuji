@@ -72,6 +72,14 @@ describe('the other proactive prompts', () => {
     expect(wants('mobile_beta_hint', testFacts({ betaOffered: true, platforms: [] }, { batchSeen: FEATURE_BATCH }))).toBe(false);
   });
 
+  it('⑥ is not wanted when the open platforms are all dismissed already, even if the sets differ (a platform withdrawn)', () => {
+    const f = (platforms: MobilePlatform[], dismissed: MobilePlatform[]) =>
+      testFacts({ betaOffered: true, platforms }, { batchSeen: FEATURE_BATCH, betaPlatformsDismissed: dismissed });
+    expect(wants('mobile_beta_hint', f(['ios'], ['android', 'ios']))).toBe(false);
+    expect(wants('mobile_beta_hint', f(['ios'], ['ios']))).toBe(false);
+    expect(wants('mobile_beta_hint', f(['android'], ['ios']))).toBe(true);
+  });
+
   it('shows ② and ⑥ only while idle, and the dot until History is visited', () => {
     expect(showing('live_notes_idle', 'live_notes_idle', testFacts())).toBe(true);
     expect(showing('live_notes_idle', 'live_notes_idle', testFacts({ idle: false }))).toBe(false);

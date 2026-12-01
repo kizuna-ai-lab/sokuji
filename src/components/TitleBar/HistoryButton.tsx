@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { History } from 'lucide-react';
 import { isElectron } from '../../utils/environment';
+import { appTrack } from '../../app/appTrack';
 import { showing } from '../../lib/prompts/coordinator';
 import { useFeaturePrompts } from '../../stores/featurePromptsStore';
 import { useHistoryOpen, useOpenHistory, useSetHistoryOpen } from '../../stores/layoutStore';
@@ -26,7 +27,10 @@ const HistoryButton: React.FC = () => {
     <button
       type="button"
       className={`title-bar__action title-bar__history ${open ? 'is-active' : ''}`}
-      onClick={() => (open ? setOpen(false) : openHistory('title_bar'))}
+      onClick={() => {
+        if (dot) appTrack('prompt_clicked', { prompt: 'history_dot', action: 'open_history' });
+        if (open) setOpen(false); else openHistory('title_bar');
+      }}
       title={name}
       aria-label={name}
     >

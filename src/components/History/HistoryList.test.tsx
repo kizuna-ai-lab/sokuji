@@ -582,7 +582,7 @@ describe("the History list's tip", () => {
     expect(screen.queryByText(TIP)).toBeNull();
   });
 
-  // Review (Task 6, I1): the saved row and the live notes open History at a record; the list kept hidden under it does
+  // The saved row and the live notes open History at a record; the list kept hidden under it does
   // not show the tip, nor count it as shown, not even for the moment before the record opens.
   it('is neither shown nor counted in the list hidden under a record opened at once; going back to the list shows it', async () => {
     const tipShown = () => vi.mocked(appTrack).mock.calls.filter(([e, p]) => e === 'prompt_shown' && (p as { prompt: string }).prompt === 'history_tip');

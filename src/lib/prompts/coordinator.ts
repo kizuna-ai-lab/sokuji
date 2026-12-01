@@ -122,7 +122,7 @@ export function wants(p: ProactivePrompt, f: PromptFacts): boolean {
     case 'mobile_beta_hint': {
       const dismissed = f.flags.betaPlatformsDismissed;
       return f.betaOffered && f.platforms.length > 0 && f.flags.batchSeen === FEATURE_BATCH
-        && (dismissed === null || sortedPlatforms(f.platforms).join() !== sortedPlatforms(dismissed).join());
+        && (dismissed === null || sortedPlatforms(f.platforms).some((p) => !sortedPlatforms(dismissed).includes(p)));
     }
     case 'history_dot':
       return !f.flags.historyVisited;
