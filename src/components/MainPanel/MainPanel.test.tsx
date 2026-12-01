@@ -871,6 +871,8 @@ describe('the saved row (③ Saved to History)', () => {
     fireEvent.click(container.querySelector('.sys-row__action')!);
     expect(useLayoutStore.getState()).toMatchObject({ historyOpen: true, historyRecord: 'rec1' });
     expect(useFeaturePrompts.getState().flags.savedRowDismissed).toBe(true);
+    expect(usePanelNotesStore.getState().notes).toEqual([]);
+    expect(container.querySelector('.sys-row')).toBeNull();
     expect(appTrack).toHaveBeenCalledWith('prompt_clicked', { prompt: 'saved_to_history', action: 'open_record' });
     expect(appTrack).toHaveBeenCalledWith('history_opened', { source: 'saved_row' });
   });

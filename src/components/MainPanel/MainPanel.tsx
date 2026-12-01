@@ -276,6 +276,12 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
         // The saved row's only action: History at its record, and the row ends (spec 2026-12-01 ③).
         appTrack('prompt_clicked', { prompt: 'saved_to_history', action: 'open_record' });
         openHistory('saved_row', { recordId: spec.recordId });
+        // The row goes as with its ×: the prompt's note for this record, not other notes that open History.
+        for (const note of usePanelNotesStore.getState().notes) {
+          if (note.prompt === 'saved_to_history' && note.action?.kind === 'open-history' && note.action.recordId === spec.recordId) {
+            usePanelNotesStore.getState().remove(note.id);
+          }
+        }
         useFeaturePrompts.getState().endSavedRow();
         return;
       default: { const _exhaustive: never = spec; return _exhaustive; }
