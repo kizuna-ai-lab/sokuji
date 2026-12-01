@@ -230,6 +230,13 @@ jobs:
         with:
           name: windows-native-unsigned
           path: native/build/to-sign/*
+      - name: Wait for the native files artifact to be published (Windows)
+        if: steps.upload-native-zip.outcome == 'success'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload-native-zip.outputs.artifact-id }}
+        run: node scripts/wait-for-artifact.mjs
       - name: Sign the native files (Windows)
         if: steps.upload-native-zip.outcome == 'success'
         # Pinned: this step hands it the SignPath API token.
