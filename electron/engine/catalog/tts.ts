@@ -530,7 +530,7 @@ export const STREAMING_FAMILIES: ReadonlySet<string> = new Set([
   'vibevoice', 'vibevoice_7b', 'plapre', 'lfm2_audio_en', 'lfm2_audio_ja', 'neutts',
   // batch 3: the four whose spec streams
   'gradium_phonon', 'pocket_tts_small', 'soprano_tts', 'sopro_tts',
-  // batch 4: the four whose spec streams (outetts does not)
+  // batch 4: the four whose spec streams 
   'breeze_tts', 'fish_audio', 'voxtral_tts', 'zipvoice',
 ]);
 

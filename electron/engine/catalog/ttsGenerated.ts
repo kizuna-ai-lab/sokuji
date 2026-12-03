@@ -458,15 +458,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'outetts-1.0-1b', graphFamily: 'outetts', order: 401,
-    languages: ['ar', 'be', 'bn', 'de', 'en', 'es', 'fa', 'fr', 'hu', 'it', 'ja', 'ka', 'ko', 'lt', 'lv', 'nl', 'pl', 'pt', 'ru', 'sw', 'ta', 'uk', 'zh'],
-    repo: 'mirek190/audio.cpp', revision: '94bbade143c5f62c0c842ef5b2119f7880fa9ee4', dir: 'Text to audio (TTS)', defaultQuant: 'q8_0',
-    quants: {
-      q8_0: ['Llama-OuteTTS-1.0-1B_Q8.gguf', 3029895456, []],
-    },
-  },
-  {
-    id: 'breeze-tts-2', graphFamily: 'breeze_tts', order: 402,
+    id: 'breeze-tts-2', graphFamily: 'breeze_tts', order: 401,
     languages: ['zh', 'en'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Breeze-TTS-2-GGUF', defaultQuant: 'q8_0',
     quants: {
@@ -476,7 +468,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'fish-audio-s2-pro', graphFamily: 'fish_audio', order: 403,
+    id: 'fish-audio-s2-pro', graphFamily: 'fish_audio', order: 402,
     languages: ['zh', 'en', 'ja', 'ko', 'es', 'pt', 'ar', 'ru', 'fr', 'de', 'sv', 'it', 'tr', 'no', 'nl', 'cy', 'eu', 'ca', 'da', 'gl', 'ta', 'hu', 'fi', 'pl', 'et', 'hi', 'la', 'ur', 'th', 'vi', 'jv', 'bn', 'yo', 'sl', 'cs', 'sw', 'nn', 'he', 'ms', 'uk', 'id', 'kk', 'bg', 'lv', 'my', 'fil', 'sk', 'ne', 'fa', 'af', 'el', 'bo', 'hr', 'ro', 'sn', 'mi', 'yi', 'am', 'be', 'km', 'is', 'az', 'sd', 'br', 'sq', 'ps', 'mn', 'ht', 'ml', 'sr', 'sa', 'te', 'ka', 'bs', 'pa', 'lt', 'kn', 'si', 'hy', 'mr', 'as', 'gu', 'fo'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Fish-Audio-S2-Pro-GGUF', defaultQuant: 'q8_0',
     quants: {
@@ -485,7 +477,7 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'voxtral-4b-tts-2603', graphFamily: 'voxtral_tts', order: 404,
+    id: 'voxtral-4b-tts-2603', graphFamily: 'voxtral_tts', order: 403,
     languages: ['en', 'fr', 'es', 'de', 'it', 'pt', 'nl', 'ar', 'hi'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Voxtral-4B-TTS-2603-GGUF', defaultQuant: 'bf16',
     quants: {
