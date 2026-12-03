@@ -22,7 +22,7 @@ import {
   type ModelBase,
 } from './index';
 import { planConfig } from '../planner';
-import { cardOverride, type GeneratedTtsRow } from './ttsOverrides';
+import { cardOverride, staticPresets, type GeneratedTtsRow } from './ttsOverrides';
 import { TTS_GENERATED_ROWS } from './ttsGenerated';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -69,6 +69,7 @@ const POST_PORT_TTS = [
   // batch 4 (docs/superpowers/plans/2026-12-02-tts-batch4.md), pinned in 'batch-4 speech cards' below
   'zipvoice-distill',
   'outetts-1.0-1b',
+  'voxtral-4b-tts-2603',
 ] as const;
 const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
 const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'), POST_PORT_TTS.indexOf('zipvoice-distill'));
@@ -785,6 +786,7 @@ describe('batch-3 soprano rungs', () => {
 });
 
 const OUTETTS_NOTICE = 'Initial Llama3.2 Components: Llama 3.2 Community License Agreement. Our Continued Pre-Training, Fine-Tuning, and Additional Components: CC-BY-NC-SA-4.0. This text-to-speech model is intended for legitimate applications that enhance accessibility, creativity, and communication; prohibited uses include impersonation without consent, creation of deliberately misleading content, generation of harmful or harassing material, distribution of synthetic audio without proper disclosure, voice cloning without permission, and any uses that violate applicable laws, regulations, or copyrights.';
+const VOXTRAL_NOTICE = 'The provided voice-references compatible with this model are licensed under CC BY-NC 4, e.g. from EARS, CML-TTS, IndicVoices-R and Arabic Natural Audio datasets. Thus, this model inherits the same license. You must not use this model in a manner that infringes, misappropriates, or otherwise violates any third party’s rights, including intellectual property rights.';
 const CLIP_WITH_TRANSCRIPT = { builtin: 'none', custom: 'clip', required: true, transcriptRequired: true } as const;
 // The notices, verbatim from docs/superpowers/sdd global constraints (the model cards' and licences' own passages).
 const ZIPVOICE_NOTICE = 'Our code is released under the Apache 2.0 License. The pre-trained model is licensed under the CC-BY-NC due to constraints from its training data (Emilia).';
@@ -801,10 +803,16 @@ const LICENSES: Record<string, ReturnType<typeof licenseDict>> = {
     nonCommercial: true, requiresConsent: true, sourceRepo: 'OuteAI/Llama-OuteTTS-1.0-1B', attribution: 'OuteAI; built on Meta Llama 3.2',
     notice: OUTETTS_NOTICE,
   },
+  'voxtral-4b-tts-2603': {
+    spdx: 'CC-BY-NC-4.0', name: 'Creative Commons Attribution-NonCommercial 4.0 International',
+    url: 'https://huggingface.co/audio-cpp/audio.cpp-gguf/blob/260c7cdefe0c7508190235869deae079782dd5e4/Voxtral-4B-TTS-2603-GGUF/LICENSE',
+    nonCommercial: true, requiresConsent: true, sourceRepo: 'mistralai/Voxtral-4B-TTS-2603', attribution: 'Mistral AI', notice: VOXTRAL_NOTICE,
+  },
 };
 const VOICES: Record<string, ReturnType<typeof voiceCapability>> = {
   'zipvoice-distill': CLIP_WITH_TRANSCRIPT,
   'outetts-1.0-1b': CLIP_WITH_TRANSCRIPT,
+  'voxtral-4b-tts-2603': { builtin: 'named', custom: 'none', required: false },
 };
 
 describe('batch-4 speech cards (audio.cpp 0.9.6)', () => {
@@ -815,10 +823,12 @@ describe('batch-4 speech cards (audio.cpp 0.9.6)', () => {
     'zipvoice-distill': ['zipvoice', 'zipvoice', 'orig', 552696704, ['orig', 'q8_0'], 2, 24000, ['cpu']],
     // The one Q8 GGUF embeds the DAC and the Qwen3 forced aligner; offline only (no streaming mode).
     'outetts-1.0-1b': ['outetts', 'outetts', 'q8_0', 3029895456, ['q8_0'], 23, 24000, ['cpu']],
+    // 20 presets, no cloning; streams. The spec's recommended package (bf16) is the default (open question 4).
+    'voxtral-4b-tts-2603': ['voxtral_tts', 'voxtral_tts', 'bf16', 8030847808, ['bf16', 'q8_0'], 9, 24000, ['cpu']],
   };
 
   // The batch-4 cards that stream: every card of the four streaming families (OuteTTS is offline-only).
-  const BATCH4_STREAMS = new Set(['zipvoice-distill']);
+  const BATCH4_STREAMS = new Set(['voxtral-4b-tts-2603', 'zipvoice-distill']);
 
   it.each(BATCH4_TTS.map((id) => [id] as const))('%s', (id) => {
     const [family, graphFamily, defaultQuant, size, quants, nLangs, rate, tiers] = ROWS[id];
@@ -853,6 +863,9 @@ describe('batch-4 speech cards (audio.cpp 0.9.6)', () => {
   it('voices: who has named voices, who needs a clip and its transcript', () => {
     const cap = (id: string) => voiceCapability(must(ttsModel(id)));
     for (const id of BATCH4_TTS) expect(cap(id), id).toEqual(VOICES[id]);
+    // Voxtral's 20 presets, casual_male first (sk_tts_request.cpp's static_presets).
+    expect(staticPresets('voxtral_tts')).toHaveLength(20);
+    expect(staticPresets('voxtral_tts')?.[0]).toBe('casual_male');
   });
 });
 

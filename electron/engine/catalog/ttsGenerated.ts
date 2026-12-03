@@ -465,4 +465,13 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
       q8_0: ['Llama-OuteTTS-1.0-1B_Q8.gguf', 3029895456, []],
     },
   },
+  {
+    id: 'voxtral-4b-tts-2603', graphFamily: 'voxtral_tts', order: 402,
+    languages: ['en', 'fr', 'es', 'de', 'it', 'pt', 'nl', 'ar', 'hi'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Voxtral-4B-TTS-2603-GGUF', defaultQuant: 'bf16',
+    quants: {
+      bf16: ['voxtral-4b-tts-2603-bf16.gguf', 8030847808, []],
+      q8_0: ['voxtral-4b-tts-2603-q8_0.gguf', 4722918208, []],
+    },
+  },
 ];

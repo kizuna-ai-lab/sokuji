@@ -189,6 +189,18 @@ export const OUTETTS_LICENSE: License = license({
   notice: OUTETTS_NOTICE,
 });
 
+export const VOXTRAL_NOTICE =
+  'The provided voice-references compatible with this model are licensed under CC BY-NC 4, e.g. from EARS, CML-TTS, IndicVoices-R and Arabic Natural Audio datasets. Thus, this model inherits the same license. You must not use this model in a manner that infringes, misappropriates, or otherwise violates any third party’s rights, including intellectual property rights.';
+export const VOXTRAL_LICENSE: License = license({
+  spdx: 'CC-BY-NC-4.0',
+  name: 'Creative Commons Attribution-NonCommercial 4.0 International',
+  url: 'https://huggingface.co/audio-cpp/audio.cpp-gguf/blob/260c7cdefe0c7508190235869deae079782dd5e4/Voxtral-4B-TTS-2603-GGUF/LICENSE',
+  nonCommercial: true,
+  sourceRepo: 'mistralai/Voxtral-4B-TTS-2603',
+  attribution: 'Mistral AI',
+  notice: VOXTRAL_NOTICE,
+});
+
 export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> = {
   // facts §1: bare synth, clip optional (transcript optional), 4 voices by template + voice id; 44.1 kHz; MIT.
   ming3_tts: {
@@ -564,6 +576,21 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'outetts-1.0-1b', name: 'Llama-OuteTTS 1.0 1B', family: 'outetts', packages: /^outetts_1_0_1b_q8_0$/, clones: true,
       voiceRequired: true, transcriptRequired: true, sampleRate: 24000, license: OUTETTS_LICENSE,
+    }],
+  },
+  // B4§6: nine languages; 20 built-in presets (casual_male first; the same list as sk_tts_request.cpp's static_presets) and no cloning
+  // (a clip makes it throw); 24 kHz; streams. bf16 is the spec's recommended package and the default until q8_0 is graded (open question 4).
+  // CC BY-NC 4.0 (its voice references are), so it gates on consent.
+  voxtral_tts: {
+    batch: 4, pinRevision: true,
+    cards: [{
+      id: 'voxtral-4b-tts-2603', name: 'Voxtral 4B TTS', family: 'voxtral_tts', packages: /^voxtral_4b_tts_2603_/, clones: false,
+      sampleRate: 24000, license: VOXTRAL_LICENSE,
+      presets: [
+        'casual_male', 'casual_female', 'cheerful_female', 'neutral_female', 'neutral_male', 'pt_male', 'pt_female', 'nl_male',
+        'nl_female', 'it_male', 'it_female', 'fr_male', 'fr_female', 'es_male', 'es_female', 'de_male', 'de_female', 'ar_male',
+        'hi_male', 'hi_female',
+      ],
     }],
   },
 };
