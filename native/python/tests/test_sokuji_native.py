@@ -704,8 +704,6 @@ def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate,
         t.unload()
     assert out_rate == rate
     seconds = samples.shape[0] / out_rate
-    print(f"SPEAKS {family} {voice or 'bare'} {language}: {seconds:.2f} s, peak {float(np.max(np.abs(samples))):.3f}, "
-          f"{out_rate} Hz")
     assert 0.3 < seconds < 15.0
     assert float(np.max(np.abs(samples))) > 0.05
 
@@ -1017,14 +1015,11 @@ def _cpu_long_reference_clip(seconds):
 @needs_tts_outetts
 def test_outetts_clones_a_20_second_clip(monkeypatch):
     """The longest clip the app records, with its transcript: OuteTTS aligns the transcript to it word by word with its
-    embedded forced aligner, which loads from the GGUF (outetts.forced_aligner_path unset, B4§2.2).
-
-    The seed is fixed: with a clip this long OuteTTS speaks slower, and when a text chunk overruns its token budget
-    (about 3.3 s of audio for a short sentence, community outetts/tokenizer.cpp estimate_text_generation_budget) it
-    retries the chunk in halves, so how long a sentence takes, and whether a single word that overruns fails it, depends
-    on the draw (GB10 CPU, 2026-12-02: "Hello from OuteTTS." failed on 4 of seeds 1-6 with this clip, on none of them with
-    the 3 s clip; "The weather is lovely today." spoke on all six)."""
-    monkeypatch.setenv("SOKUJI_TTS_SEED", "0")
+    embedded forced aligner, which loads from the GGUF (outetts.forced_aligner_path unset, B4§2.2). A short sentence speaks
+    on every seed, three random draws as production makes them: a clip this long slows the clone, and with audio.cpp's own
+    budget (about 3.3 s of audio for a short sentence) a word that overran failed the request on 4 of 6 seeds, so the
+    planner bounds it by the text (outetts_max_tokens, sk_tts_request.h)."""
+    monkeypatch.delenv("SOKUJI_TTS_SEED", raising=False)
     sokuji_native.init()
     cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
     pcm, ref_rate, ref_text = _cpu_long_reference_clip(MAX_CLIP_SECONDS)
@@ -1033,14 +1028,14 @@ def test_outetts_clones_a_20_second_clip(monkeypatch):
     t = sokuji_native.tts_load(TTS_OUTETTS_DIR, "outetts", cpu)
     try:
         t.set_voice(pcm, ref_rate, ref_text=ref_text)
-        samples, out_rate = t.synth("The weather is lovely today.", language="en")
+        for draw in range(3):
+            samples, out_rate = t.synth("Hello from OuteTTS.", language="en")
+            seconds, peak = samples.shape[0] / out_rate, float(np.max(np.abs(samples)))
+            assert out_rate == 24000
+            assert 0.3 < seconds < 15.0, f"draw {draw}: {seconds:.2f} s"
+            assert peak > 0.05, f"draw {draw}: peak {peak:.3f}"
     finally:
         t.unload()
-    print(f"OUTETTS_LONG_CLIP {samples.shape[0] / out_rate:.2f} s, peak {float(np.max(np.abs(samples))):.3f}")
-    assert out_rate == 24000
-    seconds = samples.shape[0] / out_rate
-    assert 0.3 < seconds < 15.0
-    assert float(np.max(np.abs(samples))) > 0.05
 
 
 @needs_tts_zipvoice
@@ -1062,8 +1057,7 @@ def test_zipvoice_speed(monkeypatch):
     finally:
         t.unload()
     assert rate == fast_rate == 24000
-    print(f"ZIPVOICE_SPEED 1.0: {normal.shape[0] / rate:.2f} s, 1.5: {fast.shape[0] / rate:.2f} s")
-    assert fast.shape[0] <= 0.8 * normal.shape[0]
+    assert fast.shape[0] <= 0.8 * normal.shape[0], f"1.0: {normal.shape[0] / rate:.2f} s, 1.5: {fast.shape[0] / rate:.2f} s"
     assert float(np.max(np.abs(fast))) > 0.05
 
 

@@ -2348,13 +2348,13 @@ static void qwen3_bound() {
     const RequestPlan e = plan_request(fam("qwen3_tts"), with_clip("zh", "ref"));
     EXPECT(e.error.empty() && opt(e, "max_tokens") == "63", "qwen3 empty text: not refused, the floor");
 
-    // No other family gets it.
+    // No other family gets it (outetts gets its own bound: outetts_bound).
     const std::string names = valid_family_names();
     for (size_t at = 0; at < names.size();) {
         const size_t bar = names.find(" | ", at);
         const std::string name = names.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
         at = bar == std::string::npos ? names.size() : bar + 3;
-        if (name == "qwen3_tts") continue;
+        if (name == "qwen3_tts" || name == "outetts") continue;
         const FamilyInfo &f = fam(name.c_str());
         for (const bool clip : {false, true}) {
             if (!clip && f.voice_required) continue;   // a request the family takes: a language it speaks, a clip where it needs one
@@ -2366,6 +2366,54 @@ static void qwen3_bound() {
                 std::printf("FAIL qwen3_bound: %s (clip %d): %s\n", name.c_str(), clip, p.error.empty() ? "gets max_tokens" : p.error.c_str());
                 ++failures;
             }
+        }
+    }
+}
+
+// Task 6 fix round 1: OuteTTS speaks a short sentence with the app's longest clip (20 s, MAX_CLIP_SECONDS) on every seed.
+// audio.cpp's own budget for a chunk is max(256, 72 a word, 12 a character) + 128 tokens, plus max(128, a quarter) of
+// headroom (community outetts/tokenizer.cpp:117-141, session.cpp:100-104): 512 for a short sentence, 3.4 s of audio at
+// 150 tokens a second (75 DAC frames, a c1 and a c2 token each: dac.cpp's strides 8 x 5 x 4 x 2 = 320 at 24 kHz). A long
+// clip slows the clone; a chunk that overran was retried in halves, and a word that still overran failed the request
+// ("Hello from OuteTTS." on 4 of 6 seeds). The planner sends its own `max_tokens`, a request option audio.cpp reads as
+// each chunk's generation limit (session.cpp:202-203, 787-789, 880-883): qwen3_tts's speech bound (5 s, 0.6 s per
+// ideograph, kana, hangul or digit, 0.15 s per other code point) at 150 tokens a second, plus 16 a word (each word's
+// text and its nine markers: word_start, features, t, energy, spectral_centroid, pitch, code, word_end and a newline;
+// an ideograph, kana or hangul is a word of its own), at most 4096, audio.cpp's own largest chunk budget.
+static void outetts_bound() {
+    RequestInputs r = with_clip("en", "ref");
+    r.text = "Hello from OuteTTS.";
+    EXPECT(opt(plan_request(fam("outetts"), r), "max_tokens") == "1226",
+           "outetts short sentence: 5 s + 19 x 0.15 s = 7.85 s x 150 = 1177.5 -> 1178, + 3 words x 16 = 1226");
+    r.text = "The train to the airport leaves in ten minutes. Please take your bags and follow me to platform four.";
+    EXPECT(opt(plan_request(fam("outetts"), r), "max_tokens") == "3327",
+           "outetts long sentence: 5 s + 101 x 0.15 s = 20.15 s x 150 = 3022.5 -> 3023, + 19 words x 16 = 3327");
+    RequestInputs z = with_clip("zh", "ref");
+    z.text = "我进入大群中住着大量社交猫的生活。";
+    EXPECT(opt(plan_request(fam("outetts"), z), "max_tokens") == "2485",
+           "outetts Chinese: 5 s + 16 x 0.6 s + 0.15 s = 14.75 s x 150 = 2212.5 -> 2213, + 17 words x 16 = 2485");
+    r.text = "The committee met on Tuesday morning to review the proposal for the new railway line, which would connect the "
+             "northern suburbs with the city centre in under twenty minutes.";
+    EXPECT(opt(plan_request(fam("outetts"), r), "max_tokens") == "4096",
+           "outetts: never above 4096 (172 characters: 4620 + 29 words x 16)");
+    r.text = "";
+    EXPECT(opt(plan_request(fam("outetts"), r), "max_tokens") == "750", "outetts empty text: the 5 s floor, 750");
+
+    // No other family gets one but qwen3_tts (qwen3_bound).
+    const std::string names = valid_family_names();
+    for (size_t at = 0; at < names.size();) {
+        const size_t bar = names.find(" | ", at);
+        const std::string name = names.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
+        at = bar == std::string::npos ? names.size() : bar + 3;
+        if (name == "outetts" || name == "qwen3_tts") continue;
+        const FamilyInfo &f = fam(name.c_str());
+        RequestInputs o = f.voice_required ? with_clip(own_language(name), "ref") : in(own_language(name));
+        o.load_language = "de";
+        o.text = "Hello from OuteTTS.";
+        const RequestPlan p = plan_request(f, o);
+        if (!p.error.empty() || has(p, "max_tokens")) {
+            std::printf("FAIL outetts_bound: %s: %s\n", name.c_str(), p.error.empty() ? "gets max_tokens" : p.error.c_str());
+            ++failures;
         }
     }
 }
@@ -2643,6 +2691,7 @@ int main() {
     load_mode();
     streaming_families();
     qwen3_bound();
+    outetts_bound();
     seeds();
     seed_draws();
     batch4_rows();

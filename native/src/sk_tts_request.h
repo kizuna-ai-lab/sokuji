@@ -121,6 +121,11 @@ RequestSeed request_seed(const char *setting, const std::function<uint32_t()> &d
 // ideograph, kana, hangul or digit (ASCII 0-9, full-width U+FF10-U+FF19) and 0.15 s per other code point (an invalid
 // UTF-8 byte counts as one), at most 2048.
 int32_t qwen3_max_tokens(std::string_view text);
+// OuteTTS's generation limit for a text, in tokens (audio.cpp's `max_tokens`, each chunk's limit): the same speech bound
+// as qwen3_max_tokens's at 150 tokens a second (75 DAC frames of two codebook tokens), plus 16 a word for its text and
+// markers (whitespace-separated, an ideograph, kana or hangul a word of its own), at most 4096, audio.cpp's largest
+// chunk budget. With the app's longest clip (20 s) audio.cpp's own 512 for a short sentence failed it on most seeds.
+int32_t outetts_max_tokens(std::string_view text);
 
 // The text as the family can take it. supertonic: the low and angle quotation marks its front end lacks („ ‚ « » ‹ ›;
 // it maps the curly ones itself) become ASCII quotes, because it throws on any codepoint it has no entry for.

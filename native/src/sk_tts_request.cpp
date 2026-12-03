@@ -1349,6 +1349,22 @@ bool draws_own_seed(const FamilyInfo &f) {
     return false;
 }
 
+namespace {
+// How long a text may take to say, in hundredths of a second: 5 s, 60 per ideograph / kana / hangul / digit, 15 per other
+// code point or invalid byte (about twice the measured speaking rates). A digit is read as a word or more ("1-800" is "one
+// eight hundred"), so at 15 a digit-dense sentence got less than twice its reading ("Call 1-800-555-0199 or 1-888-555-0123
+// before 12/31/2025": 13.3 s).
+int64_t speech_bound_hundredths(std::string_view text) {
+    int64_t hundredths = 500;
+    for (size_t i = 0; i < text.size();) {
+        const CodePoint cp = code_point_at(text, i);
+        i += cp.n;   // an invalid byte: one byte, 15
+        hundredths += cp.valid && (cjk_like(cp.c) || digit(cp.c)) ? 60 : 15;
+    }
+    return hundredths;
+}
+}  // namespace
+
 // Task 16: unset, audio.cpp's `max_tokens` is the checkpoint's generation_config value (8192 frames = 655 s for the
 // Qwen3-TTS Base GGUFs; 2048 when absent: qwen3_tts/assets.cpp:115-117), and a freshly loaded 0.6B with the session's
 // clip ran away on a 17-character sentence (106-313 s of audio, never ending, offline and streaming alike). It bounds
@@ -1357,18 +1373,38 @@ bool draws_own_seed(const FamilyInfo &f) {
 // reading (the app estimates 3.3 ideographs and 13 other characters a second), and below the engine's last-resort cap
 // (streamedAudioCapSeconds), so a runaway ends here as a short normal sentence.
 int32_t qwen3_max_tokens(std::string_view text) {
-    // In hundredths of a second: 5 s, 60 per ideograph / kana / hangul / digit, 15 per other code point or invalid byte
-    // (about twice the measured speaking rates). A digit is read as a word or more ("1-800" is "one eight hundred"), so
-    // at 15 a digit-dense sentence got less than twice its reading ("Call 1-800-555-0199 or 1-888-555-0123 before
-    // 12/31/2025": 13.3 s).
-    int64_t hundredths = 500;
+    const int64_t frames = (speech_bound_hundredths(text) + 7) / 8;   // ceil(hundredths / 100 s x 12.5 frames/s)
+    return static_cast<int32_t>(std::min<int64_t>(frames, 2048));
+}
+
+// Task 6 fix round 1: with the app's longest clip (20 s) OuteTTS speaks slower than audio.cpp's own chunk budget allows
+// (max(256, 72 a word, 12 a character) + 128 tokens, plus max(128, a quarter): 512 for a short sentence, 3.4 s of audio;
+// community outetts/tokenizer.cpp:117-141, session.cpp:100-104). A chunk that overruns is retried in halves, and a word
+// that still overruns fails the request: "Hello from OuteTTS." failed on 4 of 6 seeds with a 20 s clip, on none with a
+// 3 s one. `max_tokens` is each chunk's generation limit (session.cpp:202-203, 880-883) and its chunking budget, capped by
+// audio.cpp at 4096 (session.cpp:787-789). This bound is above audio.cpp's own estimate of a text (unless it runs to more
+// than 54 one-letter words), so audio.cpp splits no chunk it would otherwise keep.
+int32_t outetts_max_tokens(std::string_view text) {
+    int64_t words = 0;
+    bool in_word = false;
     for (size_t i = 0; i < text.size();) {
         const CodePoint cp = code_point_at(text, i);
-        i += cp.n;   // an invalid byte: one byte, 15
-        hundredths += cp.valid && (cjk_like(cp.c) || digit(cp.c)) ? 60 : 15;
+        i += cp.n;
+        if (cp.valid && (cp.c == ' ' || (cp.c >= '\t' && cp.c <= '\r'))) {
+            in_word = false;   // the ASCII whitespace audio.cpp splits words on (std::isspace)
+        } else if (cp.valid && cjk_like(cp.c)) {
+            ++words;           // an ideograph, kana or hangul is a word of its own
+            in_word = false;
+        } else if (!in_word) {
+            ++words;
+            in_word = true;
+        }
     }
-    const int64_t frames = (hundredths + 7) / 8;   // ceil(hundredths / 100 s x 12.5 frames/s)
-    return static_cast<int32_t>(std::min<int64_t>(frames, 2048));
+    // 75 DAC frames a second (strides 8 x 5 x 4 x 2 = 320 at 24 kHz, dac.cpp), a c1 and a c2 token each: 150 tokens a
+    // second; and each word's text and its nine markers (word_start, features, t, energy, spectral_centroid, pitch, code,
+    // word_end, a newline), 16 a word.
+    const int64_t tokens = (speech_bound_hundredths(text) * 3 + 1) / 2 + 16 * words;   // ceil(hundredths / 100 s x 150)
+    return static_cast<int32_t>(std::min<int64_t>(tokens, 4096));
 }
 
 RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
@@ -1563,6 +1599,8 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     if (is(f, "voxcpm2") && in.streaming_session) p.options["retry_badcase"] = "false";
     // Qwen3-TTS stops at a length its text allows (both cards, offline and streaming; qwen3_max_tokens).
     if (is(f, "qwen3_tts")) p.options["max_tokens"] = std::to_string(qwen3_max_tokens(in.text));
+    // OuteTTS speaks a sentence whole with a long clip, on every seed (outetts_max_tokens).
+    if (is(f, "outetts")) p.options["max_tokens"] = std::to_string(outetts_max_tokens(in.text));
 
     // Ruling R7(s4), revised 2026-11-29: no family is forced to greedy decoding. Greedy made Qwen3-TTS run on past its
     // text (the official audio.cpp CLI: 141 characters, 9.9 s sampled, 19.8 s greedy), and qwen3_tts, index_tts2,
