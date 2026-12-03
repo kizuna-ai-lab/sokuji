@@ -436,6 +436,42 @@
    "cpu": 0.633
   }
  },
+ "breeze-tts-2@q8_0": {
+  "accuracy": {
+   "en": {
+    "ciLower": 0.2583979328165375,
+    "ciUpper": 5.2109181141439205,
+    "device": "vulkan",
+    "error": 2.4752475247524752,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "zh": {
+    "ciLower": 3.0573248407643314,
+    "ciUpper": 15.716096324461343,
+    "device": "vulkan",
+    "error": 8.363201911589007,
+    "metric": "cer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   }
+  },
+  "languages": [
+   "zh",
+   "en"
+  ],
+  "performance": {
+   "accelerated": 2.495,
+   "cpu": 0.431
+  }
+ },
  "chatterbox-turbo@q8_0": {
   "accuracy": {
    "en": {
@@ -2031,6 +2067,879 @@
   "performance": {
    "accelerated": 1.339,
    "cpu": 0.327
+  }
+ },
+ "fish-audio-s2-pro@q8_0": {
+  "accuracy": {
+   "af": {
+    "ciLower": 19.03614457831325,
+    "ciUpper": 45.3416149068323,
+    "device": "vulkan",
+    "error": 29.92125984251969,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "am": {
+    "missing": "no recognizer for am"
+   },
+   "ar": {
+    "ciLower": 9.510869565217392,
+    "ciUpper": 51.63934426229508,
+    "device": "vulkan",
+    "error": 26.525198938992045,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "as": {
+    "missing": "no recognizer for as"
+   },
+   "az": {
+    "ciLower": 14.48087431693989,
+    "ciUpper": 25.263157894736842,
+    "device": "vulkan",
+    "error": 20.05420054200542,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "be": {
+    "ciLower": 14.320388349514563,
+    "ciUpper": 28.940568475452196,
+    "device": "vulkan",
+    "error": 20.822622107969153,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "bg": {
+    "ciLower": 10.16949152542373,
+    "ciUpper": 20.16348773841962,
+    "device": "vulkan",
+    "error": 14.473684210526317,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "bn": {
+    "ciLower": 13.230769230769232,
+    "ciUpper": 27.157894736842103,
+    "device": "vulkan",
+    "error": 19.45031712473573,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "bo": {
+    "missing": "no recognizer for bo"
+   },
+   "br": {
+    "missing": "no recognizer for br"
+   },
+   "bs": {
+    "ciLower": 9.33734939759036,
+    "ciUpper": 26.96629213483146,
+    "device": "vulkan",
+    "error": 17.183098591549296,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "ca": {
+    "ciLower": 3.75,
+    "ciUpper": 12.065439672801636,
+    "device": "vulkan",
+    "error": 7.708779443254818,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "cs": {
+    "ciLower": 10.382513661202186,
+    "ciUpper": 23.006134969325153,
+    "device": "vulkan",
+    "error": 16.012084592145015,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "cy": {
+    "ciLower": 46.22823984526112,
+    "ciUpper": 68.22429906542055,
+    "device": "vulkan",
+    "error": 56.461232604373755,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "da": {
+    "ciLower": 17.67676767676768,
+    "ciUpper": 33.05555555555556,
+    "device": "vulkan",
+    "error": 25.14450867052023,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "de": {
+    "ciLower": 1.3020833333333335,
+    "ciUpper": 6.565656565656567,
+    "device": "vulkan",
+    "error": 3.6553524804177546,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "el": {
+    "ciLower": 9.703504043126685,
+    "ciUpper": 24.087591240875913,
+    "device": "vulkan",
+    "error": 16.019417475728158,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "en": {
+    "ciLower": 0.5050505050505051,
+    "ciUpper": 4.854368932038835,
+    "device": "vulkan",
+    "error": 2.4752475247524752,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "es": {
+    "ciLower": 0.9389671361502347,
+    "ciUpper": 4.770992366412214,
+    "device": "vulkan",
+    "error": 2.6607538802660753,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "et": {
+    "ciLower": 12.7208480565371,
+    "ciUpper": 27.626459143968873,
+    "device": "vulkan",
+    "error": 19.795221843003414,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "eu": {
+    "missing": "exit 1: KeyError: 'eu'"
+   },
+   "fa": {
+    "ciLower": 15.419501133786847,
+    "ciUpper": 32.779097387173394,
+    "device": "vulkan",
+    "error": 23.076923076923077,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "fi": {
+    "ciLower": 10.491803278688524,
+    "ciUpper": 20.909090909090907,
+    "device": "vulkan",
+    "error": 15.286624203821656,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "fil": {
+    "ciLower": 5.59610705596107,
+    "ciUpper": 14.320987654320987,
+    "device": "vulkan",
+    "error": 9.669811320754718,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "fo": {
+    "missing": "no recognizer for fo"
+   },
+   "fr": {
+    "ciLower": 3.023758099352052,
+    "ciUpper": 9.072164948453608,
+    "device": "vulkan",
+    "error": 5.845511482254697,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "gl": {
+    "ciLower": 3.189066059225513,
+    "ciUpper": 15.88089330024814,
+    "device": "vulkan",
+    "error": 8.653846153846153,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "gu": {
+    "ciLower": 10.121951219512196,
+    "ciUpper": 21.69076751946607,
+    "device": "vulkan",
+    "error": 15.19434628975265,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "he": {
+    "ciLower": 40.22038567493113,
+    "ciUpper": 59.226190476190474,
+    "device": "vulkan",
+    "error": 49.249249249249246,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "hi": {
+    "ciLower": 3.755364806866953,
+    "ciUpper": 29.045643153526974,
+    "device": "vulkan",
+    "error": 12.88936627282492,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "hr": {
+    "ciLower": 7.4074074074074066,
+    "ciUpper": 17.079889807162534,
+    "device": "vulkan",
+    "error": 11.560693641618498,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "ht": {
+    "missing": "no recognizer for ht"
+   },
+   "hu": {
+    "ciLower": 5.866666666666666,
+    "ciUpper": 16.5266106442577,
+    "device": "vulkan",
+    "error": 10.732984293193718,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "hy": {
+    "missing": "no recognizer for hy"
+   },
+   "id": {
+    "ciLower": 3.6553524804177546,
+    "ciUpper": 16.012084592145015,
+    "device": "vulkan",
+    "error": 8.403361344537815,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "is": {
+    "missing": "no recognizer for is"
+   },
+   "it": {
+    "ciLower": 0.8639308855291578,
+    "ciUpper": 5.411255411255411,
+    "device": "vulkan",
+    "error": 2.7210884353741496,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "ja": {
+    "ciLower": 2.0118343195266273,
+    "ciUpper": 5.88235294117647,
+    "device": "vulkan",
+    "error": 3.7122969837587005,
+    "metric": "cer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "jv": {
+    "missing": "no recognizer for jv"
+   },
+   "ka": {
+    "missing": "no recognizer for ka"
+   },
+   "kk": {
+    "ciLower": 35.294117647058826,
+    "ciUpper": 66.91449814126395,
+    "device": "vulkan",
+    "error": 50.85324232081911,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "km": {
+    "ciLower": 91.91637630662021,
+    "ciUpper": 100.07272727272726,
+    "device": "vulkan",
+    "error": 95.77762139338493,
+    "metric": "cer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "handy",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "kn": {
+    "ciLower": 11.06145251396648,
+    "ciUpper": 26.204465334900117,
+    "device": "vulkan",
+    "error": 17.28922091782284,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "ko": {
+    "ciLower": 1.4705882352941175,
+    "ciUpper": 8.46063454759107,
+    "device": "vulkan",
+    "error": 4.381161007667032,
+    "metric": "cer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "la": {
+    "missing": "no recognizer for la"
+   },
+   "lt": {
+    "ciLower": 18.452380952380953,
+    "ciUpper": 33.23076923076923,
+    "device": "vulkan",
+    "error": 25.31645569620253,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "lv": {
+    "ciLower": 10.289389067524116,
+    "ciUpper": 20.408163265306122,
+    "device": "vulkan",
+    "error": 15.542521994134898,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "mi": {
+    "missing": "no recognizer for mi"
+   },
+   "ml": {
+    "ciLower": 12.886597938144329,
+    "ciUpper": 27.0873786407767,
+    "device": "vulkan",
+    "error": 19.526627218934912,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "mn": {
+    "missing": "no recognizer for mn"
+   },
+   "mr": {
+    "ciLower": 7.4821852731591445,
+    "ciUpper": 14.150943396226415,
+    "device": "vulkan",
+    "error": 10.515021459227468,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "ms": {
+    "ciLower": 7.560975609756097,
+    "ciUpper": 18.51851851851852,
+    "device": "vulkan",
+    "error": 12.594458438287154,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "my": {
+    "ciLower": 102.33333333333334,
+    "ciUpper": 123.78892733564012,
+    "device": "vulkan",
+    "error": 110.98901098901099,
+    "metric": "cer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "handy",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "ne": {
+    "missing": "no recognizer for ne"
+   },
+   "nl": {
+    "ciLower": 8.278867102396514,
+    "ciUpper": 19.951338199513383,
+    "device": "vulkan",
+    "error": 13.539192399049881,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "nn": {
+    "missing": "no recognizer for nn"
+   },
+   "no": {
+    "ciLower": 11.799410029498524,
+    "ciUpper": 23.380281690140844,
+    "device": "vulkan",
+    "error": 17.63085399449036,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "pa": {
+    "ciLower": 16.10738255033557,
+    "ciUpper": 29.772727272727273,
+    "device": "vulkan",
+    "error": 21.922246220302377,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "pl": {
+    "ciLower": 5.2109181141439205,
+    "ciUpper": 15.8311345646438,
+    "device": "vulkan",
+    "error": 9.635416666666668,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "ps": {
+    "missing": "no recognizer for ps"
+   },
+   "pt": {
+    "ciLower": 2.102803738317757,
+    "ciUpper": 8.095238095238095,
+    "device": "vulkan",
+    "error": 4.761904761904762,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "ro": {
+    "ciLower": 10.392609699769054,
+    "ciUpper": 26.811594202898554,
+    "device": "vulkan",
+    "error": 16.97674418604651,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "ru": {
+    "ciLower": 2.813299232736573,
+    "ciUpper": 12.020460358056265,
+    "device": "vulkan",
+    "error": 6.830601092896176,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "sa": {
+    "missing": "no recognizer for sa"
+   },
+   "sd": {
+    "missing": "no recognizer for sd"
+   },
+   "si": {
+    "missing": "no recognizer for si"
+   },
+   "sk": {
+    "ciLower": 8.051948051948052,
+    "ciUpper": 22.641509433962266,
+    "device": "vulkan",
+    "error": 14.697406340057636,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "sl": {
+    "ciLower": 10.76923076923077,
+    "ciUpper": 25.159235668789808,
+    "device": "vulkan",
+    "error": 17.159763313609467,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "sn": {
+    "missing": "no recognizer for sn"
+   },
+   "sq": {
+    "missing": "exit 1: KeyError: 'sq'"
+   },
+   "sr": {
+    "ciLower": 11.235955056179774,
+    "ciUpper": 31.594202898550726,
+    "device": "vulkan",
+    "error": 19.714285714285715,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "sv": {
+    "ciLower": 5.7894736842105265,
+    "ciUpper": 10.882352941176471,
+    "device": "vulkan",
+    "error": 8.201058201058201,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "sw": {
+    "ciLower": 13.086419753086421,
+    "ciUpper": 23.78223495702006,
+    "device": "vulkan",
+    "error": 18.133333333333333,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "ta": {
+    "ciLower": 6.800766283524904,
+    "ciUpper": 12.417685794920038,
+    "device": "vulkan",
+    "error": 9.306569343065693,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "te": {
+    "ciLower": 8.240081383519836,
+    "ciUpper": 20.741482965931866,
+    "device": "vulkan",
+    "error": 13.465553235908143,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "th": {
+    "ciLower": 7.09476954945624,
+    "ciUpper": 22.730042656916513,
+    "device": "vulkan",
+    "error": 12.76595744680851,
+    "metric": "cer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "tr": {
+    "ciLower": 8.231707317073171,
+    "ciUpper": 20.11661807580175,
+    "device": "vulkan",
+    "error": 13.675213675213676,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "uk": {
+    "ciLower": 6.852791878172589,
+    "ciUpper": 17.86743515850144,
+    "device": "vulkan",
+    "error": 11.830985915492958,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "ur": {
+    "ciLower": 12.078152753108348,
+    "ciUpper": 21.8436873747495,
+    "device": "vulkan",
+    "error": 16.051660516605164,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "vi": {
+    "ciLower": 21.114864864864867,
+    "ciUpper": 32.44781783681214,
+    "device": "vulkan",
+    "error": 26.506024096385545,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "yi": {
+    "missing": "no recognizer for yi"
+   },
+   "yo": {
+    "missing": "no recognizer for yo"
+   },
+   "zh": {
+    "ciLower": 1.1848341232227488,
+    "ciUpper": 3.91644908616188,
+    "device": "vulkan",
+    "error": 2.3894862604540026,
+    "metric": "cer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   }
+  },
+  "languages": [
+   "zh",
+   "en",
+   "ja",
+   "ko",
+   "es",
+   "pt",
+   "ar",
+   "ru",
+   "fr",
+   "de",
+   "sv",
+   "it",
+   "tr",
+   "no",
+   "nl",
+   "cy",
+   "eu",
+   "ca",
+   "da",
+   "gl",
+   "ta",
+   "hu",
+   "fi",
+   "pl",
+   "et",
+   "hi",
+   "la",
+   "ur",
+   "th",
+   "vi",
+   "jv",
+   "bn",
+   "yo",
+   "sl",
+   "cs",
+   "sw",
+   "nn",
+   "he",
+   "ms",
+   "uk",
+   "id",
+   "kk",
+   "bg",
+   "lv",
+   "my",
+   "fil",
+   "sk",
+   "ne",
+   "fa",
+   "af",
+   "el",
+   "bo",
+   "hr",
+   "ro",
+   "sn",
+   "mi",
+   "yi",
+   "am",
+   "be",
+   "km",
+   "is",
+   "az",
+   "sd",
+   "br",
+   "sq",
+   "ps",
+   "mn",
+   "ht",
+   "ml",
+   "sr",
+   "sa",
+   "te",
+   "ka",
+   "bs",
+   "pa",
+   "lt",
+   "kn",
+   "si",
+   "hy",
+   "mr",
+   "as",
+   "gu",
+   "fo"
+  ],
+  "performance": {
+   "accelerated": 1.677,
+   "cpu": 0.164
   }
  },
  "glm-tts@q8_0": {
@@ -7304,6 +8213,169 @@
   "performance": {
    "accelerated": 1.886,
    "cpu": 0.518
+  }
+ },
+ "voxtral-4b-tts-2603@bf16": {
+  "accuracy": {
+   "ar": {
+    "ciLower": 9.18918918918919,
+    "ciUpper": 28.98936170212766,
+    "device": "vulkan",
+    "error": 17.24137931034483,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "de": {
+    "ciLower": 1.2722646310432568,
+    "ciUpper": 5.141388174807198,
+    "device": "vulkan",
+    "error": 3.1331592689295036,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "en": {
+    "ciLower": 0.0,
+    "ciUpper": 2.6128266033254155,
+    "device": "vulkan",
+    "error": 1.2376237623762376,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "es": {
+    "ciLower": 0.4273504273504274,
+    "ciUpper": 2.4498886414253898,
+    "device": "vulkan",
+    "error": 1.3303769401330376,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "fr": {
+    "ciLower": 0.9671179883945842,
+    "ciUpper": 5.6640625,
+    "device": "vulkan",
+    "error": 3.1315240083507305,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "hi": {
+    "ciLower": 2.0431328036322363,
+    "ciUpper": 4.904306220095694,
+    "device": "vulkan",
+    "error": 3.329752953813104,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "it": {
+    "ciLower": 0.6172839506172839,
+    "ciUpper": 4.751131221719457,
+    "device": "vulkan",
+    "error": 2.2675736961451247,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "nl": {
+    "ciLower": 1.9867549668874174,
+    "ciUpper": 6.976744186046512,
+    "device": "vulkan",
+    "error": 4.275534441805226,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "pt": {
+    "ciLower": 1.804123711340206,
+    "ciUpper": 8.053691275167784,
+    "device": "vulkan",
+    "error": 4.761904761904762,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   }
+  },
+  "languages": [
+   "en",
+   "fr",
+   "es",
+   "de",
+   "it",
+   "pt",
+   "nl",
+   "ar",
+   "hi"
+  ],
+  "performance": {
+   "accelerated": 2.814,
+   "cpu": 0.389
+  }
+ },
+ "zipvoice-distill@orig": {
+  "accuracy": {
+   "en": {
+    "ciLower": 0.2564102564102564,
+    "ciUpper": 3.45679012345679,
+    "device": "vulkan",
+    "error": 1.7326732673267329,
+    "metric": "wer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "zh": {
+    "ciLower": 0.7900677200902935,
+    "ciUpper": 7.004830917874397,
+    "device": "vulkan",
+    "error": 3.464755077658303,
+    "metric": "cer",
+    "mode": "offline",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   }
+  },
+  "languages": [
+   "en",
+   "zh"
+  ],
+  "performance": {
+   "accelerated": 20.487,
+   "cpu": 0.811
   }
  },
  "zonos3-mini@q4_0": {
