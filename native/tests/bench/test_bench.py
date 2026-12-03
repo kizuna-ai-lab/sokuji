@@ -42,9 +42,8 @@ def test_sample_sentences_skips_very_long_sentences(tmp_path):
 def test_fleurs_codes_cover_every_card_language():
     missing = sorted(BATCH1_LANGS - set(fleurs.FLEURS_CODE))
     assert missing == []
-    # Every language a speech card lists, read from the catalog itself (voxcpm2's `tl` was missing).
-    listed = {l for c in tts_bench.cards() for l in c['languages'] if l != 'multi'}
-    assert sorted(listed - set(fleurs.FLEURS_CODE)) == []
+    # A card language with no FLEURS sample (eu, sq, and Fish's long tail) is a clean `missing` cell, not an error
+    # (test_a_language_without_a_fleurs_sample_is_missing_not_an_error), so the catalog need not be covered.
     assert fleurs.FLEURS_CODE['ja'] == 'ja_jp' and fleurs.FLEURS_CODE['zh'] == 'cmn_hans_cn' and fleurs.FLEURS_CODE['yue'] == 'yue_hant_hk'
 
 
@@ -888,3 +887,19 @@ def test_a_cancel_cpu_cell_runs_on_the_capped_thread_count(monkeypatch):
     monkeypatch.setenv('SK_BENCH_THREADS', '4')
     assert tts_bench.cell_threads('cpu', 'cancel') == 4
     assert tts_bench.cell_threads('cpu', 'latency') == 0 and tts_bench.cell_threads('cpu', 'speed') == 0
+
+
+def test_serbian_is_scored_in_one_script():
+    """FLEURS sr_rs is Cyrillic and Soniox answers in Latin: both sides go to Latin before scoring."""
+    ref = 'У архипелазима и језерима Вам није неопходна јахта.'
+    hyp = 'U arhipelazima i jezerima vam nije neophodna jahta.'
+    assert tts_bench.score('sr', [ref], [hyp])['error'] == 0
+    assert tts_bench.score('sr', [ref], [hyp.replace('jahta', 'auto')])['error'] > 0
+
+
+def test_a_language_without_a_fleurs_sample_is_missing_not_an_error():
+    """eu and sq have a Soniox recognizer but no FLEURS sample: a clean missing, before any model loads."""
+    for lang in ('eu', 'sq'):
+        assert lang not in fleurs.FLEURS_CODE
+        out = tts_bench.cell({'kind': 'accuracy', 'card': {}, 'quant': 'q', 'lang': lang, 'device': 'cpu', 'recognizer': 'soniox'})
+        assert out == {'missing': f'no FLEURS sample for {lang}'}

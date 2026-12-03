@@ -235,6 +235,16 @@ def soniox_run(pcm16k, lang: str, api, sleep=time.sleep, key: str = '', timeout_
 
 # ------------------------------------------------------------------------------------------------------------- scoring
 
+_SR = dict(zip('абвгдђежзијклљмнњопрстћуфхцчџш', ['a', 'b', 'v', 'g', 'd', 'đ', 'e', 'ž', 'z', 'i', 'j', 'k', 'l', 'lj', 'm', 'n', 'nj',
+                                                       'o', 'p', 'r', 's', 't', 'ć', 'u', 'f', 'h', 'c', 'č', 'dž', 'š']))
+_SR.update({k.upper(): v.capitalize() for k, v in list(_SR.items())})
+
+
+def sr_latin(text: str) -> str:
+    """Serbian Cyrillic to Latin (the standard 1:1 mapping); text already in Latin passes through."""
+    return ''.join(_SR.get(c, c) for c in text)
+
+
 def score(lang: str, refs: list, hyps: list) -> dict:
     """transcribe.cpp's scoring (scripts/wer/score.py): its normaliser, WER or CER by language, bootstrap CI; percent."""
     import jiwer
@@ -243,6 +253,8 @@ def score(lang: str, refs: list, hyps: list) -> dict:
     from score import bootstrap_error_rate_ci, resolve_metric, resolve_normalizer
     metric = resolve_metric(lang, 'auto')
     norm = resolve_normalizer(lang)
+    if lang == 'sr':   # FLEURS is Cyrillic, Soniox answers in Latin: compare in one script
+        refs, hyps = [sr_latin(t) for t in refs], [sr_latin(t) for t in hyps]
     pairs = [(norm(r), norm(h)) for r, h in zip(refs, hyps)]
     if metric == 'cer':
         pairs = [(''.join(r.split()), ''.join(h.split())) for r, h in pairs]
@@ -428,15 +440,17 @@ def save_seam(folder, name: str, chunks: list, rate: int) -> None:
 
 
 def cell(args: dict) -> dict:
-    import numpy as np
-    sys.path.insert(0, str(REPO / 'native' / 'python'))
-    import sokuji_native as sk
-    sk.init(n_threads=cell_threads(args.get('device', 'cpu'), args.get('kind', 'accuracy')))
     card, quant, lang = args['card'], args['quant'], args.get('lang')
     requested = args.get('recognizer', 'handy')
     use = choose_recognizer(requested, lang, json.loads((HERE / 'recognizers.json').read_text())) if args['kind'] == 'accuracy' else None
     if args['kind'] == 'accuracy' and use is None:
         return {'missing': f'no recognizer for {lang}'}   # before loading the speech model, not after
+    if args['kind'] == 'accuracy' and lang not in fleurs.FLEURS_CODE:
+        return {'missing': f'no FLEURS sample for {lang}'}   # eu, sq: a recognizer but no reference sentences
+    import numpy as np
+    sys.path.insert(0, str(REPO / 'native' / 'python'))
+    import sokuji_native as sk
+    sk.init(n_threads=cell_threads(args.get('device', 'cpu'), args.get('kind', 'accuracy')))
     soniox = use == 'soniox'
     asr_path = recognizer(lang) if use == 'handy' else None
     dev = _device(sk, args['device'])
