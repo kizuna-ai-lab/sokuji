@@ -201,6 +201,19 @@ export const VOXTRAL_LICENSE: License = license({
   notice: VOXTRAL_NOTICE,
 });
 
+export const BREEZE_NOTICE =
+  'This Agreement permits research and non-commercial use of the Model Materials free of charge. It does not grant any commercial rights and is not an open source license. Commercial use requires a separate written license from BreezeBlue. … "Commercial Purpose" means any use primarily intended for or directed toward commercial advantage, business benefit, or monetary compensation, whether direct or indirect. Commercial Purpose includes, without limitation: (a) production use or use in a product, service, or business operation; (b) hosting or making the Model Materials, a Derivative Model, or their functionality available through an API, SaaS offering, application, plug-in, website, or other service; (c) creating or providing content, products, or services for a fee, for a client, in connection with advertising, sponsorship, subscription revenue, or any other monetized activity; … You will not, and will not permit any third party to: … (c) use the Model Materials, a Derivative Model, or any Output to clone, simulate, imitate, or impersonate a real person\'s voice, identity, likeness, or persona without that person\'s explicit and legally sufficient consent; (d) submit or use reference audio, speaker embeddings, voice prompts, recordings, performances, or other materials unless You have all rights, licenses, permissions, and consents necessary for that use; … Breeze TTS 2 is licensed under the BreezeBlue Research and Non-Commercial License Agreement. Copyright (c) 2026 RESONIA, INC. All Rights Reserved.';
+export const BREEZE_LICENSE: License = license({
+  spdx: 'LicenseRef-BreezeBlue-Research-NonCommercial-1.1',
+  name: 'BreezeBlue Research and Non-Commercial License Agreement, Version 1.1',
+  url: 'https://huggingface.co/audio-cpp/audio.cpp-gguf/blob/260c7cdefe0c7508190235869deae079782dd5e4/Breeze-TTS-2-GGUF/LICENSE',
+  nonCommercial: true,
+  sourceRepo: 'BreezeBlue/Breeze-TTS-2',
+  // Its NOTICE file's text; the licence forbids "Breeze TTS 2" only as the primary name of a derivative, so the descriptive card name stands (§4).
+  attribution: 'Breeze TTS 2 is licensed under the BreezeBlue Research and Non-Commercial License Agreement. Copyright (c) 2026 RESONIA, INC. All Rights Reserved.',
+  notice: BREEZE_NOTICE,
+});
+
 export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> = {
   // facts §1: bare synth, clip optional (transcript optional), 4 voices by template + voice id; 44.1 kHz; MIT.
   ming3_tts: {
@@ -591,6 +604,17 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
         'nl_female', 'it_male', 'it_female', 'fr_male', 'fr_female', 'es_male', 'es_female', 'de_male', 'de_female', 'ar_male',
         'hi_male', 'hi_female',
       ],
+    }],
+  },
+  // B4§3: zh and en; q8_0 (default), q4_0 and bf16 (breeze-tts-2-q4_k.gguf is in the repo but in no spec package). Without a clip it speaks
+  // a new random voice per request, so a clip and its transcript are required (voice design is the owner's later feature); 24 kHz;
+  // streams; bf16_activations=on is set by sk_tts_request.cpp. BreezeBlue non-commercial licence: consent gate.
+  // English text in parentheses can be read as a vocal event ("(laugh)"), and Chinese text in square brackets likewise (B4§3.1): reported, not changed.
+  breeze_tts: {
+    batch: 4, pinRevision: true,
+    cards: [{
+      id: 'breeze-tts-2', name: 'Breeze TTS 2', family: 'breeze_tts', packages: /^breeze_tts_2_(q8_0|q4_0|bf16)$/, clones: true,
+      voiceRequired: true, transcriptRequired: true, sampleRate: 24000, license: BREEZE_LICENSE,
     }],
   },
 };

@@ -466,7 +466,17 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
     },
   },
   {
-    id: 'voxtral-4b-tts-2603', graphFamily: 'voxtral_tts', order: 402,
+    id: 'breeze-tts-2', graphFamily: 'breeze_tts', order: 402,
+    languages: ['zh', 'en'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Breeze-TTS-2-GGUF', defaultQuant: 'q8_0',
+    quants: {
+      q4_0: ['breeze-tts-2-q4_0.gguf', 3794800192, []],
+      q8_0: ['breeze-tts-2-q8_0.gguf', 5079670336, []],
+      bf16: ['breeze-tts-2-bf16.gguf', 7342918784, []],
+    },
+  },
+  {
+    id: 'voxtral-4b-tts-2603', graphFamily: 'voxtral_tts', order: 403,
     languages: ['en', 'fr', 'es', 'de', 'it', 'pt', 'nl', 'ar', 'hi'],
     repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Voxtral-4B-TTS-2603-GGUF', defaultQuant: 'bf16',
     quants: {

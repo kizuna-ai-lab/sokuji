@@ -70,6 +70,7 @@ const POST_PORT_TTS = [
   'zipvoice-distill',
   'outetts-1.0-1b',
   'voxtral-4b-tts-2603',
+  'breeze-tts-2',
 ] as const;
 const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
 const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'), POST_PORT_TTS.indexOf('zipvoice-distill'));
@@ -787,6 +788,7 @@ describe('batch-3 soprano rungs', () => {
 
 const OUTETTS_NOTICE = 'Initial Llama3.2 Components: Llama 3.2 Community License Agreement. Our Continued Pre-Training, Fine-Tuning, and Additional Components: CC-BY-NC-SA-4.0. This text-to-speech model is intended for legitimate applications that enhance accessibility, creativity, and communication; prohibited uses include impersonation without consent, creation of deliberately misleading content, generation of harmful or harassing material, distribution of synthetic audio without proper disclosure, voice cloning without permission, and any uses that violate applicable laws, regulations, or copyrights.';
 const VOXTRAL_NOTICE = 'The provided voice-references compatible with this model are licensed under CC BY-NC 4, e.g. from EARS, CML-TTS, IndicVoices-R and Arabic Natural Audio datasets. Thus, this model inherits the same license. You must not use this model in a manner that infringes, misappropriates, or otherwise violates any third party’s rights, including intellectual property rights.';
+const BREEZE_NOTICE = 'This Agreement permits research and non-commercial use of the Model Materials free of charge. It does not grant any commercial rights and is not an open source license. Commercial use requires a separate written license from BreezeBlue. … "Commercial Purpose" means any use primarily intended for or directed toward commercial advantage, business benefit, or monetary compensation, whether direct or indirect. Commercial Purpose includes, without limitation: (a) production use or use in a product, service, or business operation; (b) hosting or making the Model Materials, a Derivative Model, or their functionality available through an API, SaaS offering, application, plug-in, website, or other service; (c) creating or providing content, products, or services for a fee, for a client, in connection with advertising, sponsorship, subscription revenue, or any other monetized activity; … You will not, and will not permit any third party to: … (c) use the Model Materials, a Derivative Model, or any Output to clone, simulate, imitate, or impersonate a real person\'s voice, identity, likeness, or persona without that person\'s explicit and legally sufficient consent; (d) submit or use reference audio, speaker embeddings, voice prompts, recordings, performances, or other materials unless You have all rights, licenses, permissions, and consents necessary for that use; … Breeze TTS 2 is licensed under the BreezeBlue Research and Non-Commercial License Agreement. Copyright (c) 2026 RESONIA, INC. All Rights Reserved.';
 const CLIP_WITH_TRANSCRIPT = { builtin: 'none', custom: 'clip', required: true, transcriptRequired: true } as const;
 // The notices, verbatim from docs/superpowers/sdd global constraints (the model cards' and licences' own passages).
 const ZIPVOICE_NOTICE = 'Our code is released under the Apache 2.0 License. The pre-trained model is licensed under the CC-BY-NC due to constraints from its training data (Emilia).';
@@ -808,11 +810,19 @@ const LICENSES: Record<string, ReturnType<typeof licenseDict>> = {
     url: 'https://huggingface.co/audio-cpp/audio.cpp-gguf/blob/260c7cdefe0c7508190235869deae079782dd5e4/Voxtral-4B-TTS-2603-GGUF/LICENSE',
     nonCommercial: true, requiresConsent: true, sourceRepo: 'mistralai/Voxtral-4B-TTS-2603', attribution: 'Mistral AI', notice: VOXTRAL_NOTICE,
   },
+  'breeze-tts-2': {
+    spdx: 'LicenseRef-BreezeBlue-Research-NonCommercial-1.1', name: 'BreezeBlue Research and Non-Commercial License Agreement, Version 1.1',
+    url: 'https://huggingface.co/audio-cpp/audio.cpp-gguf/blob/260c7cdefe0c7508190235869deae079782dd5e4/Breeze-TTS-2-GGUF/LICENSE',
+    nonCommercial: true, requiresConsent: true, sourceRepo: 'BreezeBlue/Breeze-TTS-2',
+    attribution: 'Breeze TTS 2 is licensed under the BreezeBlue Research and Non-Commercial License Agreement. Copyright (c) 2026 RESONIA, INC. All Rights Reserved.',
+    notice: BREEZE_NOTICE,
+  },
 };
 const VOICES: Record<string, ReturnType<typeof voiceCapability>> = {
   'zipvoice-distill': CLIP_WITH_TRANSCRIPT,
   'outetts-1.0-1b': CLIP_WITH_TRANSCRIPT,
   'voxtral-4b-tts-2603': { builtin: 'named', custom: 'none', required: false },
+  'breeze-tts-2': CLIP_WITH_TRANSCRIPT,
 };
 
 describe('batch-4 speech cards (audio.cpp 0.9.6)', () => {
@@ -825,10 +835,12 @@ describe('batch-4 speech cards (audio.cpp 0.9.6)', () => {
     'outetts-1.0-1b': ['outetts', 'outetts', 'q8_0', 3029895456, ['q8_0'], 23, 24000, ['cpu']],
     // 20 presets, no cloning; streams. The spec's recommended package (bf16) is the default (open question 4).
     'voxtral-4b-tts-2603': ['voxtral_tts', 'voxtral_tts', 'bf16', 8030847808, ['bf16', 'q8_0'], 9, 24000, ['cpu']],
+    // q8_0 default; q4_k is in the repo but in no spec package, so it is not offered. Streams.
+    'breeze-tts-2': ['breeze_tts', 'breeze_tts', 'q8_0', 5079670336, ['q8_0', 'q4_0', 'bf16'], 2, 24000, ['cpu']],
   };
 
   // The batch-4 cards that stream: every card of the four streaming families (OuteTTS is offline-only).
-  const BATCH4_STREAMS = new Set(['voxtral-4b-tts-2603', 'zipvoice-distill']);
+  const BATCH4_STREAMS = new Set(['breeze-tts-2', 'voxtral-4b-tts-2603', 'zipvoice-distill']);
 
   it.each(BATCH4_TTS.map((id) => [id] as const))('%s', (id) => {
     const [family, graphFamily, defaultQuant, size, quants, nLangs, rate, tiers] = ROWS[id];
@@ -1116,7 +1128,7 @@ describe('TTS cards', () => {
       'm5_tts_voiceclone', 'cosyvoice3', 'fireredtts3_base', 'fireredtts3_instruct',
       'chatterbox', 'miotts', 'dots_tts_soar', 'dots_tts_mf', 'glm_tts', 'sopro_tts',
       // batch 4
-      'zipvoice', 'outetts',
+      'zipvoice', 'outetts', 'breeze_tts',
     ]));
     // …and a family that needs a voice (pocket_tts) requires one on a card that ships no built-in voice.
     for (const m of ttsModels()) {
