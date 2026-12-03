@@ -71,6 +71,7 @@ const POST_PORT_TTS = [
   'outetts-1.0-1b',
   'voxtral-4b-tts-2603',
   'breeze-tts-2',
+  'fish-audio-s2-pro',
 ] as const;
 const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
 const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'), POST_PORT_TTS.indexOf('zipvoice-distill'));
@@ -789,6 +790,7 @@ describe('batch-3 soprano rungs', () => {
 const OUTETTS_NOTICE = 'Initial Llama3.2 Components: Llama 3.2 Community License Agreement. Our Continued Pre-Training, Fine-Tuning, and Additional Components: CC-BY-NC-SA-4.0. This text-to-speech model is intended for legitimate applications that enhance accessibility, creativity, and communication; prohibited uses include impersonation without consent, creation of deliberately misleading content, generation of harmful or harassing material, distribution of synthetic audio without proper disclosure, voice cloning without permission, and any uses that violate applicable laws, regulations, or copyrights.';
 const VOXTRAL_NOTICE = 'The provided voice-references compatible with this model are licensed under CC BY-NC 4, e.g. from EARS, CML-TTS, IndicVoices-R and Arabic Natural Audio datasets. Thus, this model inherits the same license. You must not use this model in a manner that infringes, misappropriates, or otherwise violates any third party’s rights, including intellectual property rights.';
 const BREEZE_NOTICE = 'This Agreement permits research and non-commercial use of the Model Materials free of charge. It does not grant any commercial rights and is not an open source license. Commercial use requires a separate written license from BreezeBlue. … "Commercial Purpose" means any use primarily intended for or directed toward commercial advantage, business benefit, or monetary compensation, whether direct or indirect. Commercial Purpose includes, without limitation: (a) production use or use in a product, service, or business operation; (b) hosting or making the Model Materials, a Derivative Model, or their functionality available through an API, SaaS offering, application, plug-in, website, or other service; (c) creating or providing content, products, or services for a fee, for a client, in connection with advertising, sponsorship, subscription revenue, or any other monetized activity; … You will not, and will not permit any third party to: … (c) use the Model Materials, a Derivative Model, or any Output to clone, simulate, imitate, or impersonate a real person\'s voice, identity, likeness, or persona without that person\'s explicit and legally sufficient consent; (d) submit or use reference audio, speaker embeddings, voice prompts, recordings, performances, or other materials unless You have all rights, licenses, permissions, and consents necessary for that use; … Breeze TTS 2 is licensed under the BreezeBlue Research and Non-Commercial License Agreement. Copyright (c) 2026 RESONIA, INC. All Rights Reserved.';
+const FISH_NOTICE = 'Any use of the Fish Audio Materials or Derivative Works for a Commercial Purpose requires a separate written license agreement from Fish Audio. No commercial rights are granted under this Agreement. "Commercial Purpose" means any purpose other than a Research Purpose or Non-Commercial Purpose that is primarily intended for or directed toward commercial advantage or monetary compensation to You or others, including but not limited to: (i) creating, modifying, or distributing Your product or service, including via a hosted service or application programming interface, (ii) Your business\'s or organization\'s internal operations, and (iii) any use in connection with a product or service for which You charge a fee or generate revenue, whether directly or indirectly. … Your use of the Fish Audio Materials and Derivative Works, including any output or results of the Fish Audio Materials or Derivative Works, must comply with applicable laws and regulations (including Trade Control Laws and equivalent regulations) and adhere to Fish Audio\'s Acceptable Use Policy, which is hereby incorporated by reference. Furthermore, You will not use the Fish Audio Materials or Derivative Works, or any output or results of the Fish Audio Materials or Derivative Works, to create or improve any foundational generative AI model (excluding the Models or Derivative Works). … This model is licensed under the Fish Audio Research License, Copyright © 39 AI, INC. All Rights Reserved.';
 const CLIP_WITH_TRANSCRIPT = { builtin: 'none', custom: 'clip', required: true, transcriptRequired: true } as const;
 // The notices, verbatim from docs/superpowers/sdd global constraints (the model cards' and licences' own passages).
 const ZIPVOICE_NOTICE = 'Our code is released under the Apache 2.0 License. The pre-trained model is licensed under the CC-BY-NC due to constraints from its training data (Emilia).';
@@ -817,12 +819,18 @@ const LICENSES: Record<string, ReturnType<typeof licenseDict>> = {
     attribution: 'Breeze TTS 2 is licensed under the BreezeBlue Research and Non-Commercial License Agreement. Copyright (c) 2026 RESONIA, INC. All Rights Reserved.',
     notice: BREEZE_NOTICE,
   },
+  'fish-audio-s2-pro': {
+    spdx: 'LicenseRef-Fish-Audio-Research-License', name: 'Fish Audio Research License Agreement (March 7, 2026)',
+    url: 'https://huggingface.co/fishaudio/s2-pro/blob/1de9996b6be38b745688de084d87a5633f714e4e/LICENSE.md',
+    nonCommercial: true, requiresConsent: true, sourceRepo: 'fishaudio/s2-pro', attribution: 'Built with Fish Audio', notice: FISH_NOTICE,
+  },
 };
 const VOICES: Record<string, ReturnType<typeof voiceCapability>> = {
   'zipvoice-distill': CLIP_WITH_TRANSCRIPT,
   'outetts-1.0-1b': CLIP_WITH_TRANSCRIPT,
   'voxtral-4b-tts-2603': { builtin: 'named', custom: 'none', required: false },
   'breeze-tts-2': CLIP_WITH_TRANSCRIPT,
+  'fish-audio-s2-pro': CLIP_WITH_TRANSCRIPT,
 };
 
 describe('batch-4 speech cards (audio.cpp 0.9.6)', () => {
@@ -837,10 +845,12 @@ describe('batch-4 speech cards (audio.cpp 0.9.6)', () => {
     'voxtral-4b-tts-2603': ['voxtral_tts', 'voxtral_tts', 'bf16', 8030847808, ['bf16', 'q8_0'], 9, 24000, ['cpu']],
     // q8_0 default; q4_k is in the repo but in no spec package, so it is not offered. Streams.
     'breeze-tts-2': ['breeze_tts', 'breeze_tts', 'q8_0', 5079670336, ['q8_0', 'q4_0', 'bf16'], 2, 24000, ['cpu']],
+    // q8_0 default and bf16; the Q6_K/Q4_K recipe has no package. 83 languages (the HF card's enumeration; the spec says only "80+"); 44.1 kHz; streams.
+    'fish-audio-s2-pro': ['fish_audio', 'fish_audio', 'q8_0', 6317915552, ['q8_0', 'bf16'], 83, 44100, ['cpu']],
   };
 
   // The batch-4 cards that stream: every card of the four streaming families (OuteTTS is offline-only).
-  const BATCH4_STREAMS = new Set(['breeze-tts-2', 'voxtral-4b-tts-2603', 'zipvoice-distill']);
+  const BATCH4_STREAMS = new Set(['fish-audio-s2-pro', 'breeze-tts-2', 'voxtral-4b-tts-2603', 'zipvoice-distill']);
 
   it.each(BATCH4_TTS.map((id) => [id] as const))('%s', (id) => {
     const [family, graphFamily, defaultQuant, size, quants, nLangs, rate, tiers] = ROWS[id];
@@ -870,6 +880,10 @@ describe('batch-4 speech cards (audio.cpp 0.9.6)', () => {
 
   it('every card asks for consent under its own non-commercial licence, with the verbatim notice', () => {
     for (const id of BATCH4_TTS) expect(licenseDict(must(ttsModel(id))), id).toEqual(LICENSES[id]);
+  });
+
+  it('Fish Audio\'s licence requires the name "Built with Fish Audio"', () => {
+    expect(must(ttsModel('fish-audio-s2-pro')).name).toBe('S2 Pro · Built with Fish Audio');
   });
 
   it('voices: who has named voices, who needs a clip and its transcript', () => {
@@ -1128,7 +1142,7 @@ describe('TTS cards', () => {
       'm5_tts_voiceclone', 'cosyvoice3', 'fireredtts3_base', 'fireredtts3_instruct',
       'chatterbox', 'miotts', 'dots_tts_soar', 'dots_tts_mf', 'glm_tts', 'sopro_tts',
       // batch 4
-      'zipvoice', 'outetts', 'breeze_tts',
+      'zipvoice', 'outetts', 'breeze_tts', 'fish_audio',
     ]));
     // …and a family that needs a voice (pocket_tts) requires one on a card that ships no built-in voice.
     for (const m of ttsModels()) {

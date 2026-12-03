@@ -214,6 +214,28 @@ export const BREEZE_LICENSE: License = license({
   notice: BREEZE_NOTICE,
 });
 
+export const FISH_NOTICE =
+  'Any use of the Fish Audio Materials or Derivative Works for a Commercial Purpose requires a separate written license agreement from Fish Audio. No commercial rights are granted under this Agreement. "Commercial Purpose" means any purpose other than a Research Purpose or Non-Commercial Purpose that is primarily intended for or directed toward commercial advantage or monetary compensation to You or others, including but not limited to: (i) creating, modifying, or distributing Your product or service, including via a hosted service or application programming interface, (ii) Your business\'s or organization\'s internal operations, and (iii) any use in connection with a product or service for which You charge a fee or generate revenue, whether directly or indirectly. … Your use of the Fish Audio Materials and Derivative Works, including any output or results of the Fish Audio Materials or Derivative Works, must comply with applicable laws and regulations (including Trade Control Laws and equivalent regulations) and adhere to Fish Audio\'s Acceptable Use Policy, which is hereby incorporated by reference. Furthermore, You will not use the Fish Audio Materials or Derivative Works, or any output or results of the Fish Audio Materials or Derivative Works, to create or improve any foundational generative AI model (excluding the Models or Derivative Works). … This model is licensed under the Fish Audio Research License, Copyright © 39 AI, INC. All Rights Reserved.';
+export const FISH_LICENSE: License = license({
+  spdx: 'LicenseRef-Fish-Audio-Research-License',
+  name: 'Fish Audio Research License Agreement (March 7, 2026)',
+  url: 'https://huggingface.co/fishaudio/s2-pro/blob/1de9996b6be38b745688de084d87a5633f714e4e/LICENSE.md',
+  nonCommercial: true,
+  sourceRepo: 'fishaudio/s2-pro',
+  attribution: 'Built with Fish Audio',
+  notice: FISH_NOTICE,
+});
+/** The 83 languages of fishaudio/s2-pro's `language:` front matter at 1de9996b (the spec says only "80+"), as the app's codes
+ * (jw -> jv, tl -> fil); the same list as sk_tts_request.cpp's kFish. About 24 have no recognizer or no FLEURS sample: listed, unmeasured. */
+const FISH_LANGS = [
+  'zh', 'en', 'ja', 'ko', 'es', 'pt', 'ar', 'ru', 'fr', 'de', 'sv', 'it', 'tr', 'no',
+  'nl', 'cy', 'eu', 'ca', 'da', 'gl', 'ta', 'hu', 'fi', 'pl', 'et', 'hi', 'la', 'ur',
+  'th', 'vi', 'jv', 'bn', 'yo', 'sl', 'cs', 'sw', 'nn', 'he', 'ms', 'uk', 'id', 'kk',
+  'bg', 'lv', 'my', 'fil', 'sk', 'ne', 'fa', 'af', 'el', 'bo', 'hr', 'ro', 'sn', 'mi',
+  'yi', 'am', 'be', 'km', 'is', 'az', 'sd', 'br', 'sq', 'ps', 'mn', 'ht', 'ml', 'sr',
+  'sa', 'te', 'ka', 'bs', 'pa', 'lt', 'kn', 'si', 'hy', 'mr', 'as', 'gu', 'fo',
+];
+
 export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> = {
   // facts §1: bare synth, clip optional (transcript optional), 4 voices by template + voice id; 44.1 kHz; MIT.
   ming3_tts: {
@@ -615,6 +637,16 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'breeze-tts-2', name: 'Breeze TTS 2', family: 'breeze_tts', packages: /^breeze_tts_2_(q8_0|q4_0|bf16)$/, clones: true,
       voiceRequired: true, transcriptRequired: true, sampleRate: 24000, license: BREEZE_LICENSE,
+    }],
+  },
+  // B4§4: 83 languages; q8_0 (default) and bf16 (the Q6_K/Q4_K recipe has no package); 44.1 kHz; streams. Without a clip it speaks a new
+  // random voice per request, so a clip and its transcript are required. Its licence (§IV(a)(iii)) requires "Built with Fish Audio",
+  // so the name carries it as "Pocket TTS ... · Kyutai" carries Kyutai. Bracketed text in a translation can be read as an inline prosody tag (B4§4.3).
+  fish_audio: {
+    batch: 4, pinRevision: true,
+    cards: [{
+      id: 'fish-audio-s2-pro', name: 'S2 Pro · Built with Fish Audio', family: 'fish_audio', packages: /^fish_audio_s2_pro_/,
+      languages: FISH_LANGS, clones: true, voiceRequired: true, transcriptRequired: true, sampleRate: 44100, license: FISH_LICENSE,
     }],
   },
 };
