@@ -68,6 +68,7 @@ const POST_PORT_TTS = [
   'sopro-v2-turbo', 'pocket-tts-small-18m', 'chatterbox-turbo',
   // batch 4 (docs/superpowers/plans/2026-12-02-tts-batch4.md), pinned in 'batch-4 speech cards' below
   'zipvoice-distill',
+  'outetts-1.0-1b',
 ] as const;
 const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
 const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'), POST_PORT_TTS.indexOf('zipvoice-distill'));
@@ -783,6 +784,7 @@ describe('batch-3 soprano rungs', () => {
   });
 });
 
+const OUTETTS_NOTICE = 'Initial Llama3.2 Components: Llama 3.2 Community License Agreement. Our Continued Pre-Training, Fine-Tuning, and Additional Components: CC-BY-NC-SA-4.0. This text-to-speech model is intended for legitimate applications that enhance accessibility, creativity, and communication; prohibited uses include impersonation without consent, creation of deliberately misleading content, generation of harmful or harassing material, distribution of synthetic audio without proper disclosure, voice cloning without permission, and any uses that violate applicable laws, regulations, or copyrights.';
 const CLIP_WITH_TRANSCRIPT = { builtin: 'none', custom: 'clip', required: true, transcriptRequired: true } as const;
 // The notices, verbatim from docs/superpowers/sdd global constraints (the model cards' and licences' own passages).
 const ZIPVOICE_NOTICE = 'Our code is released under the Apache 2.0 License. The pre-trained model is licensed under the CC-BY-NC due to constraints from its training data (Emilia).';
@@ -792,9 +794,17 @@ const LICENSES: Record<string, ReturnType<typeof licenseDict>> = {
     url: 'https://huggingface.co/k2-fsa/ZipVoice/blob/889dd609a42f0de9cf9aac335eae42677becb1b9/README.md',
     nonCommercial: true, requiresConsent: true, sourceRepo: 'k2-fsa/ZipVoice', attribution: 'k2-fsa', notice: ZIPVOICE_NOTICE,
   },
+  'outetts-1.0-1b': {
+    spdx: 'CC-BY-NC-SA-4.0 AND LicenseRef-Llama-3.2-Community-License',
+    name: 'CC BY-NC-SA 4.0 (OuteTTS) and the Llama 3.2 Community License (its base model)',
+    url: 'https://huggingface.co/OuteAI/Llama-OuteTTS-1.0-1B/blob/f445d0d301c7fc9e47fd545eb9f9d2912afe7a77/README.md',
+    nonCommercial: true, requiresConsent: true, sourceRepo: 'OuteAI/Llama-OuteTTS-1.0-1B', attribution: 'OuteAI; built on Meta Llama 3.2',
+    notice: OUTETTS_NOTICE,
+  },
 };
 const VOICES: Record<string, ReturnType<typeof voiceCapability>> = {
   'zipvoice-distill': CLIP_WITH_TRANSCRIPT,
+  'outetts-1.0-1b': CLIP_WITH_TRANSCRIPT,
 };
 
 describe('batch-4 speech cards (audio.cpp 0.9.6)', () => {
@@ -803,6 +813,8 @@ describe('batch-4 speech cards (audio.cpp 0.9.6)', () => {
   const ROWS: Record<string, readonly [string, string, string, number, readonly string[], number, number, readonly string[]]> = {
     // The spec's recommended package is the default; the author's README recommends q8_0 (open question 4).
     'zipvoice-distill': ['zipvoice', 'zipvoice', 'orig', 552696704, ['orig', 'q8_0'], 2, 24000, ['cpu']],
+    // The one Q8 GGUF embeds the DAC and the Qwen3 forced aligner; offline only (no streaming mode).
+    'outetts-1.0-1b': ['outetts', 'outetts', 'q8_0', 3029895456, ['q8_0'], 23, 24000, ['cpu']],
   };
 
   // The batch-4 cards that stream: every card of the four streaming families (OuteTTS is offline-only).
@@ -1091,7 +1103,7 @@ describe('TTS cards', () => {
       'm5_tts_voiceclone', 'cosyvoice3', 'fireredtts3_base', 'fireredtts3_instruct',
       'chatterbox', 'miotts', 'dots_tts_soar', 'dots_tts_mf', 'glm_tts', 'sopro_tts',
       // batch 4
-      'zipvoice',
+      'zipvoice', 'outetts',
     ]));
     // …and a family that needs a voice (pocket_tts) requires one on a card that ships no built-in voice.
     for (const m of ttsModels()) {

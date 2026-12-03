@@ -177,6 +177,18 @@ export const ZIPVOICE_LICENSE: License = license({
   notice: ZIPVOICE_NOTICE,
 });
 
+export const OUTETTS_NOTICE =
+  'Initial Llama3.2 Components: Llama 3.2 Community License Agreement. Our Continued Pre-Training, Fine-Tuning, and Additional Components: CC-BY-NC-SA-4.0. This text-to-speech model is intended for legitimate applications that enhance accessibility, creativity, and communication; prohibited uses include impersonation without consent, creation of deliberately misleading content, generation of harmful or harassing material, distribution of synthetic audio without proper disclosure, voice cloning without permission, and any uses that violate applicable laws, regulations, or copyrights.';
+export const OUTETTS_LICENSE: License = license({
+  spdx: 'CC-BY-NC-SA-4.0 AND LicenseRef-Llama-3.2-Community-License',
+  name: 'CC BY-NC-SA 4.0 (OuteTTS) and the Llama 3.2 Community License (its base model)',
+  url: 'https://huggingface.co/OuteAI/Llama-OuteTTS-1.0-1B/blob/f445d0d301c7fc9e47fd545eb9f9d2912afe7a77/README.md',
+  nonCommercial: true,
+  sourceRepo: 'OuteAI/Llama-OuteTTS-1.0-1B',
+  attribution: 'OuteAI; built on Meta Llama 3.2',
+  notice: OUTETTS_NOTICE,
+});
+
 export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> = {
   // facts §1: bare synth, clip optional (transcript optional), 4 voices by template + voice id; 44.1 kHz; MIT.
   ming3_tts: {
@@ -541,6 +553,17 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'zipvoice-distill', name: 'ZipVoice Distill', family: 'zipvoice', packages: /^zipvoice_distill_/, clones: true,
       voiceRequired: true, transcriptRequired: true, sampleRate: 24000, license: ZIPVOICE_LICENSE,
+    }],
+  },
+  // B4§2: the spec's 23 languages; q8_0 only; the one GGUF embeds the DAC and the Qwen3 forced aligner (nothing else is downloaded).
+  // Without a clip it speaks a new random voice per request, so it needs a clip and its transcript (reference_text); offline only;
+  // 24 kHz. CC BY-NC-SA 4.0 on top of the Llama 3.2 Community License: consent gate (the mirror's apache-2.0 tag is wrong for
+  // these weights). The 20 s clip the app allows works without a per-model limit.
+  outetts: {
+    batch: 4, pinRevision: true,
+    cards: [{
+      id: 'outetts-1.0-1b', name: 'Llama-OuteTTS 1.0 1B', family: 'outetts', packages: /^outetts_1_0_1b_q8_0$/, clones: true,
+      voiceRequired: true, transcriptRequired: true, sampleRate: 24000, license: OUTETTS_LICENSE,
     }],
   },
 };

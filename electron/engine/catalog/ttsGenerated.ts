@@ -457,4 +457,12 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
       q8_0: ['zipvoice-distill-q8_0.gguf', 158356128, []],
     },
   },
+  {
+    id: 'outetts-1.0-1b', graphFamily: 'outetts', order: 401,
+    languages: ['ar', 'be', 'bn', 'de', 'en', 'es', 'fa', 'fr', 'hu', 'it', 'ja', 'ka', 'ko', 'lt', 'lv', 'nl', 'pl', 'pt', 'ru', 'sw', 'ta', 'uk', 'zh'],
+    repo: 'mirek190/audio.cpp', revision: '94bbade143c5f62c0c842ef5b2119f7880fa9ee4', dir: 'Text to audio (TTS)', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['Llama-OuteTTS-1.0-1B_Q8.gguf', 3029895456, []],
+    },
+  },
 ];
