@@ -164,6 +164,19 @@ export const KYUTAI_POCKET_LICENSE: License = license({
   notice: KYUTAI_POCKET_NOTICE,
 });
 
+// Batch 4's non-commercial notices: the passage of each family's licence the owner has the consent dialog quote, verbatim (global constraints).
+export const ZIPVOICE_NOTICE =
+  'Our code is released under the Apache 2.0 License. The pre-trained model is licensed under the CC-BY-NC due to constraints from its training data (Emilia).';
+export const ZIPVOICE_LICENSE: License = license({
+  spdx: 'LicenseRef-ZipVoice-CC-BY-NC',
+  name: 'ZipVoice pre-trained model: CC BY-NC (k2-fsa model card)',
+  url: 'https://huggingface.co/k2-fsa/ZipVoice/blob/889dd609a42f0de9cf9aac335eae42677becb1b9/README.md',
+  nonCommercial: true,
+  sourceRepo: 'k2-fsa/ZipVoice',
+  attribution: 'k2-fsa',
+  notice: ZIPVOICE_NOTICE,
+});
+
 export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> = {
   // facts §1: bare synth, clip optional (transcript optional), 4 voices by template + voice id; 44.1 kHz; MIT.
   ming3_tts: {
@@ -518,6 +531,16 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'chatterbox-turbo', name: 'Chatterbox Turbo', family: 'chatterbox_turbo', packages: /^chatterbox_turbo_q8_0$/, clones: false,
       sampleRate: 24000,
+    }],
+  },
+  // B4§10: en and zh; a clip and its transcript are required (it speaks nothing without them); eSpeak through its session option;
+  // 24 kHz; CC BY-NC (the k2-fsa model card; the GGUF repo's apache-2.0 tag misses it). The spec's recommended package is the default
+  // until the q8_0 rung is graded (open question 4). Streams one whole text chunk per event.
+  zipvoice: {
+    batch: 4, pinRevision: true,
+    cards: [{
+      id: 'zipvoice-distill', name: 'ZipVoice Distill', family: 'zipvoice', packages: /^zipvoice_distill_/, clones: true,
+      voiceRequired: true, transcriptRequired: true, sampleRate: 24000, license: ZIPVOICE_LICENSE,
     }],
   },
 };

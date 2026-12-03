@@ -448,4 +448,13 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
       q8_0: ['chatterbox-turbo-q8_0.gguf', 699102368, []],
     },
   },
+  {
+    id: 'zipvoice-distill', graphFamily: 'zipvoice', order: 400,
+    languages: ['en', 'zh'],
+    repo: 'davidxifeng/zipvoice-gguf', revision: 'cf07ad4c9f87cf4b5cd99e140d6935b157c41347', dir: '', defaultQuant: 'orig',
+    quants: {
+      orig: ['zipvoice-distill-orig.gguf', 552696704, []],
+      q8_0: ['zipvoice-distill-q8_0.gguf', 158356128, []],
+    },
+  },
 ];

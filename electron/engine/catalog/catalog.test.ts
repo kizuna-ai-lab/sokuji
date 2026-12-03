@@ -66,9 +66,12 @@ const POST_PORT_TTS = [
   'soprano-1.1-80m', 'tiny-voca-4.5m', 'gradium-phonon-31m',
   'sanotts-heart-nano', 'sanotts-heart', 'sanotts-amy', 'sanotts-hfc', 'sanotts-kristin', 'sanotts-vi', 'sanotts-id', 'sanotts-cs', 'sanotts-de', 'sanotts-es', 'sanotts-fr', 'sanotts-it', 'sanotts-pt', 'sanotts-ro', 'sanotts-ru', 'sanotts-tr', 'sanotts-ne', 'sanotts-hi',
   'sopro-v2-turbo', 'pocket-tts-small-18m', 'chatterbox-turbo',
+  // batch 4 (docs/superpowers/plans/2026-12-02-tts-batch4.md), pinned in 'batch-4 speech cards' below
+  'zipvoice-distill',
 ] as const;
 const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
-const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
+const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'), POST_PORT_TTS.indexOf('zipvoice-distill'));
+const BATCH4_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('zipvoice-distill'));
 const BEFORE_BATCH2_TTS = POST_PORT_TTS.slice(0, POST_PORT_TTS.indexOf('kokoro-82m'));
 const POST_PORT = new Set<string>([...POST_PORT_ASR.map((id) => `asr:${id}`), ...POST_PORT_TTS.map((id) => `tts:${id}`)]);
 
@@ -780,6 +783,67 @@ describe('batch-3 soprano rungs', () => {
   });
 });
 
+const CLIP_WITH_TRANSCRIPT = { builtin: 'none', custom: 'clip', required: true, transcriptRequired: true } as const;
+// The notices, verbatim from docs/superpowers/sdd global constraints (the model cards' and licences' own passages).
+const ZIPVOICE_NOTICE = 'Our code is released under the Apache 2.0 License. The pre-trained model is licensed under the CC-BY-NC due to constraints from its training data (Emilia).';
+const LICENSES: Record<string, ReturnType<typeof licenseDict>> = {
+  'zipvoice-distill': {
+    spdx: 'LicenseRef-ZipVoice-CC-BY-NC', name: 'ZipVoice pre-trained model: CC BY-NC (k2-fsa model card)',
+    url: 'https://huggingface.co/k2-fsa/ZipVoice/blob/889dd609a42f0de9cf9aac335eae42677becb1b9/README.md',
+    nonCommercial: true, requiresConsent: true, sourceRepo: 'k2-fsa/ZipVoice', attribution: 'k2-fsa', notice: ZIPVOICE_NOTICE,
+  },
+};
+const VOICES: Record<string, ReturnType<typeof voiceCapability>> = {
+  'zipvoice-distill': CLIP_WITH_TRANSCRIPT,
+};
+
+describe('batch-4 speech cards (audio.cpp 0.9.6)', () => {
+  // id → [family, graph family, default quant, the default rung's exact download (its files and the card's companions),
+  //       quants, language count, sample rate, tiers]. Sizes are the hub's at the pinned revisions. Tiers stay CPU-only until the measurement task (spec §10.4).
+  const ROWS: Record<string, readonly [string, string, string, number, readonly string[], number, number, readonly string[]]> = {
+    // The spec's recommended package is the default; the author's README recommends q8_0 (open question 4).
+    'zipvoice-distill': ['zipvoice', 'zipvoice', 'orig', 552696704, ['orig', 'q8_0'], 2, 24000, ['cpu']],
+  };
+
+  // The batch-4 cards that stream: every card of the four streaming families (OuteTTS is offline-only).
+  const BATCH4_STREAMS = new Set(['zipvoice-distill']);
+
+  it.each(BATCH4_TTS.map((id) => [id] as const))('%s', (id) => {
+    const [family, graphFamily, defaultQuant, size, quants, nLangs, rate, tiers] = ROWS[id];
+    const m = must(ttsModel(id));
+    expect([m.family, m.graphFamily, m.sampleRate, m.pickDefaultQuant, m.streaming])
+      .toEqual([family, graphFamily, rate, true, BATCH4_STREAMS.has(id)]);
+    expect(m.deployments.find((d) => d.rank === 2)?.computeType).toBe(defaultQuant);
+    expect(m.sizeBytes).toBe(size);
+    expect([...new Set(m.deployments.map((d) => d.computeType))]).toEqual(quants);
+    expect(m.languages.length).toBe(nLangs);
+    expect([...new Set(m.deployments.map((d) => d.tier))]).toEqual(tiers);
+  });
+
+  it('every rung is pinned to the commit its repo\'s main was at', () => {
+    const pin: Record<string, string> = {
+      'audio-cpp/audio.cpp-gguf': '260c7cdefe0c7508190235869deae079782dd5e4',
+      'mirek190/audio.cpp': '94bbade143c5f62c0c842ef5b2119f7880fa9ee4',
+      'davidxifeng/zipvoice-gguf': 'cf07ad4c9f87cf4b5cd99e140d6935b157c41347',
+    };
+    for (const id of BATCH4_TTS) {
+      for (const d of must(ttsModel(id)).deployments) {
+        const repo = d.artifact.split('/').slice(0, 2).join('/');
+        expect(d.revision, `${id} ${d.computeType}`).toBe(pin[repo]);
+      }
+    }
+  });
+
+  it('every card asks for consent under its own non-commercial licence, with the verbatim notice', () => {
+    for (const id of BATCH4_TTS) expect(licenseDict(must(ttsModel(id))), id).toEqual(LICENSES[id]);
+  });
+
+  it('voices: who has named voices, who needs a clip and its transcript', () => {
+    const cap = (id: string) => voiceCapability(must(ttsModel(id)));
+    for (const id of BATCH4_TTS) expect(cap(id), id).toEqual(VOICES[id]);
+  });
+});
+
 describe('TTS cards', () => {
   it('are the fourteen shipped before batch 1, then the generated cards of every compiled family', () => {
     const ids = ttsModels().map((m) => m.id);
@@ -1026,6 +1090,8 @@ describe('TTS cards', () => {
       // generated checkpoints that cannot speak without a clip (ttsOverrides.ts)
       'm5_tts_voiceclone', 'cosyvoice3', 'fireredtts3_base', 'fireredtts3_instruct',
       'chatterbox', 'miotts', 'dots_tts_soar', 'dots_tts_mf', 'glm_tts', 'sopro_tts',
+      // batch 4
+      'zipvoice',
     ]));
     // …and a family that needs a voice (pocket_tts) requires one on a card that ships no built-in voice.
     for (const m of ttsModels()) {
@@ -1269,7 +1335,8 @@ describe('speech cards stream with their family (task #199)', () => {
       'lfm2_audio_ja', 'lfm3_audio', 'm5_tts_customvoice', 'm5_tts_voiceclone', 'ming3_tts', 'moss_tts_nano', 'neutts', 'plapre',
       'pocket_tts', 'pocket_tts_small', 'qwen3_tts', 'soprano_tts', 'sopro_tts', 'supertonic', 'vibevoice', 'vibevoice_7b', 'voxcpm1',
       'voxcpm2', 'zonos3',
-    ]);
+      'breeze_tts', 'fish_audio', 'voxtral_tts', 'zipvoice',
+    ].sort());
   });
 
   it('every speech card streams exactly when its family does, but the owner\'s whole-sentence cards', () => {
@@ -1296,8 +1363,8 @@ describe('speech cards stream with their family (task #199)', () => {
       const cpu = m.deployments.find((d) => d.tier === 'cpu');
       if (cpu) expect(planConfig(m, cpu).ttsMode, m.id).toBe(row[1].pass ? 0 : 1);
     }
-    // Every streaming card with a CPU tier has a CPU row to be judged by.
-    const cpuStreaming = ttsModels().filter((x) => x.streaming && x.deployments.some((d) => d.tier === 'cpu')).map((x) => x.id);
+    // Every streaming card with a CPU tier has a CPU row to be judged by: batch 4's get theirs in the measurement task (Task 14).
+    const cpuStreaming = ttsModels().filter((x) => !BATCH4_TTS.includes(x.id as never) && x.streaming && x.deployments.some((d) => d.tier === 'cpu')).map((x) => x.id);
     expect(judged.sort()).toEqual(cpuStreaming.sort());
   });
 
@@ -1338,6 +1405,6 @@ describe('Pocket TTS asks for consent and credits Kyutai', () => {
   });
   it('both families share one licence object, and no other card gained a notice', () => {
     expect(must(ttsModel('pocket-tts-en')).license).toBe(must(ttsModel('pocket-tts-small-18m')).license);
-    for (const m of ttsModels()) if (m.family !== 'pocket_tts' && m.family !== 'pocket_tts_small') expect(m.license?.notice, m.id).toBeUndefined();
+    for (const m of ttsModels()) if (m.family !== 'pocket_tts' && m.family !== 'pocket_tts_small' && !BATCH4_TTS.includes(m.id as never)) expect(m.license?.notice, m.id).toBeUndefined();
   });
 });

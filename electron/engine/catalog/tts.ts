@@ -522,6 +522,8 @@ export const STREAMING_FAMILIES: ReadonlySet<string> = new Set([
   'vibevoice', 'vibevoice_7b', 'plapre', 'lfm2_audio_en', 'lfm2_audio_ja', 'neutts',
   // batch 3: the four whose spec streams
   'gradium_phonon', 'pocket_tts_small', 'soprano_tts', 'sopro_tts',
+  // batch 4: the four whose spec streams (outetts does not)
+  'breeze_tts', 'fish_audio', 'voxtral_tts', 'zipvoice',
 ]);
 
 /** The suffix of a streaming family's offline-graph op recording (native/src/ops/tts-<graphFamily>.offline.ops). */
