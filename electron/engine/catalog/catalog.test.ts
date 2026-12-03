@@ -835,18 +835,18 @@ const VOICES: Record<string, ReturnType<typeof voiceCapability>> = {
 
 describe('batch-4 speech cards (audio.cpp 0.9.6)', () => {
   // id → [family, graph family, default quant, the default rung's exact download (its files and the card's companions),
-  //       quants, language count, sample rate, tiers]. Sizes are the hub's at the pinned revisions. Tiers stay CPU-only until the measurement task (spec §10.4).
+  //       quants, language count, sample rate, tiers]. Sizes are the hub's at the pinned revisions. Tiers are the measured ones (OuteTTS stays CPU-only: an owner decision is pending).
   const ROWS: Record<string, readonly [string, string, string, number, readonly string[], number, number, readonly string[]]> = {
     // The spec's recommended package is the default; the author's README recommends q8_0 (open question 4).
-    'zipvoice-distill': ['zipvoice', 'zipvoice', 'orig', 552696704, ['orig', 'q8_0'], 2, 24000, ['cpu']],
+    'zipvoice-distill': ['zipvoice', 'zipvoice', 'orig', 552696704, ['orig', 'q8_0'], 2, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     // The one Q8 GGUF embeds the DAC and the Qwen3 forced aligner; offline only (no streaming mode).
     'outetts-1.0-1b': ['outetts', 'outetts', 'q8_0', 3029895456, ['q8_0'], 23, 24000, ['cpu']],
     // 20 presets, no cloning; streams. The spec's recommended package (bf16) is the default (open question 4).
-    'voxtral-4b-tts-2603': ['voxtral_tts', 'voxtral_tts', 'bf16', 8030847808, ['bf16', 'q8_0'], 9, 24000, ['cpu']],
+    'voxtral-4b-tts-2603': ['voxtral_tts', 'voxtral_tts', 'bf16', 8030847808, ['bf16', 'q8_0'], 9, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     // q8_0 default; q4_k is in the repo but in no spec package, so it is not offered. Streams.
-    'breeze-tts-2': ['breeze_tts', 'breeze_tts', 'q8_0', 5079670336, ['q8_0', 'q4_0', 'bf16'], 2, 24000, ['cpu']],
+    'breeze-tts-2': ['breeze_tts', 'breeze_tts', 'q8_0', 5079670336, ['q8_0', 'q4_0', 'bf16'], 2, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     // q8_0 default and bf16; the Q6_K/Q4_K recipe has no package. 83 languages (the HF card's enumeration; the spec says only "80+"); 44.1 kHz; streams.
-    'fish-audio-s2-pro': ['fish_audio', 'fish_audio', 'q8_0', 6317915552, ['q8_0', 'bf16'], 83, 44100, ['cpu']],
+    'fish-audio-s2-pro': ['fish_audio', 'fish_audio', 'q8_0', 6317915552, ['q8_0', 'bf16'], 83, 44100, ['gpu-vulkan', 'gpu-metal']],
   };
 
   // The batch-4 cards that stream: every card of the four streaming families (OuteTTS is offline-only).
@@ -931,7 +931,7 @@ describe('TTS cards', () => {
     expect(new Set(ids).size).toBe(ids.length);
     // GPU-only by the owner's decision (card f2231f4c: slower than 5x real time on a CPU, spec §10.4): greyed out on a
     // machine without a GPU tier (hardwareGated), like the 24B Voxtral recognition card.
-    const GPU_ONLY = new Set(['vibevoice-7b']);
+    const GPU_ONLY = new Set(['vibevoice-7b', 'fish-audio-s2-pro']);
     for (const m of ttsModels()) expect(m.deployments.some((d) => d.tier === 'cpu'), m.id).toBe(!GPU_ONLY.has(m.id));
   });
 
