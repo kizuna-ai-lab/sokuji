@@ -42,8 +42,13 @@ def test_sample_sentences_skips_very_long_sentences(tmp_path):
 def test_fleurs_codes_cover_every_card_language():
     missing = sorted(BATCH1_LANGS - set(fleurs.FLEURS_CODE))
     assert missing == []
-    # A card language with no FLEURS sample (eu, sq, and Fish's long tail) is a clean `missing` cell, not an error
-    # (test_a_language_without_a_fleurs_sample_is_missing_not_an_error), so the catalog need not be covered.
+    # Every language a speech card lists, read from the catalog itself (voxcpm2's `tl` was missing), has a FLEURS code,
+    # except these: no FLEURS sample exists for them (Fish's long tail, eu and sq). Their accuracy cell is a clean
+    # `missing` (test_a_language_without_a_fleurs_sample_is_missing_not_an_error). A new gap must be named here on purpose.
+    no_sample = {'as', 'bo', 'br', 'eu', 'fo', 'ht', 'la', 'mi', 'nn', 'ps', 'sa', 'sd', 'si', 'sn', 'sq', 'yi', 'yo'}
+    assert not no_sample & set(fleurs.FLEURS_CODE)
+    listed = {l for c in tts_bench.cards() for l in c['languages'] if l != 'multi'}
+    assert sorted(listed - set(fleurs.FLEURS_CODE) - no_sample) == []
     assert fleurs.FLEURS_CODE['ja'] == 'ja_jp' and fleurs.FLEURS_CODE['zh'] == 'cmn_hans_cn' and fleurs.FLEURS_CODE['yue'] == 'yue_hant_hk'
 
 
