@@ -211,6 +211,17 @@ jobs:
           name: windows-audio-host-unsigned
           path: resources/bin/win32-x64/sokuji-audio-host.exe
 
+      # Wait for GitHub's REST API artifact index to catch up with upload-artifact@v6
+      # before submitting to SignPath (its connector returns non-retryable HTTP 400
+      # when the freshly finalized artifact ID is not yet visible).
+      - name: Wait for the helper artifact to be published (Windows)
+        if: steps.upload-audio-host.outcome == 'success'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload-audio-host.outputs.artifact-id }}
+        run: node scripts/wait-for-artifact.mjs
+
       - name: Sign the helper (Windows)
         if: steps.upload-audio-host.outcome == 'success'
         # Pinned: this step hands it the SignPath API token.
@@ -778,6 +789,12 @@ jobs:
           name: windows-to-sign
           path: unsigned/
           overwrite: true
+
+      - name: Wait for the installer artifact to be published
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload-for-signing.outputs.artifact-id }}
+        run: node scripts/wait-for-artifact.mjs
 
       - name: Submit signing request
         id: sign

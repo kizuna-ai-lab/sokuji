@@ -150,9 +150,30 @@ jobs:
           Start-Process -Wait -FilePath .\vulkansdk-windows-X64.exe -ArgumentList '--accept-licenses','--default-answer','--confirm-command','install'
           "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_SDK_VERSION" | Out-File -FilePath $env:GITHUB_ENV -Append
           "C:\VulkanSDK\$env:VULKAN_SDK_VERSION\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      # ccache's directory, kept per platform (task #219). The key changes every run so each run saves what it compiled;
+      # restore-keys brings back the newest earlier one, from this branch or main. With the engine pins unchanged, most
+      # of ggml, llama.cpp, transcribe.cpp and audio.cpp comes from it. Windows builds with the Visual Studio
+      # generator, which has no compiler launcher, so it is not cached.
+      - name: ccache (POSIX)
+        if: runner.os != 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-${{ matrix.sku }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-${{ matrix.sku }}-
+      - name: Install ccache (POSIX)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then brew install ccache; else sudo apt-get install -y --no-install-recommends ccache; fi
+          { echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache"; echo "CCACHE_MAXSIZE=1500M"; echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE";
+            echo "CCACHE_COMPILERCHECK=content"; echo "CCACHE_NOHASHDIR=true"; } >> "$GITHUB_ENV"
       - name: Build, test, app archive (POSIX)
         if: runner.os != 'Windows'
         env:
+          # The op-recording drift gate (a second full build, CPU-only) runs on linux-x64 alone: what it checks in CI —
+          # the ASR and translation recordings — is the same on every platform (task #219).
+          SOKUJI_BUILD_RECORD: ${{ matrix.sku == 'linux-x64' && '1' || '0' }}
           # Set => build.sh also packs native/build/archive/sokuji-native-<sku>-v<version>.tar.zst.
           SOKUJI_SKU: ${{ matrix.sku }}
           # Opt-in gate for test_tts_synthesises_on_a_gpu_device: place each TTS family whose
@@ -182,6 +203,7 @@ jobs:
         shell: pwsh
         env:
           SOKUJI_SKU: ${{ matrix.sku }}
+          SOKUJI_BUILD_RECORD: ${{ matrix.sku == 'linux-x64' && '1' || '0' }}
         run: native\ci\build.ps1 -Lane ${{ matrix.lane }} -Plat ${{ matrix.plat }}
       # Windows native files: signed through SignPath on a native-v* tag, then the archive is made
       # again from the signed stage (build.ps1 left native/build/vulkan/app-stage in place). The
@@ -208,6 +230,13 @@ jobs:
         with:
           name: windows-native-unsigned
           path: native/build/to-sign/*
+      - name: Wait for the native files artifact to be published (Windows)
+        if: steps.upload-native-zip.outcome == 'success'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload-native-zip.outputs.artifact-id }}
+        run: node scripts/wait-for-artifact.mjs
       - name: Sign the native files (Windows)
         if: steps.upload-native-zip.outcome == 'success'
         # Pinned: this step hands it the SignPath API token.

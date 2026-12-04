@@ -100,6 +100,7 @@ interface HarnessOptions {
   infer?: TurnDetectorCoreOptions['infer'];
   seed?: number;
   capAtPause?: boolean;
+  resetModel?: () => void;
 }
 
 /** A core and its assembler, as the worker wires them; `infer` answers `probs[i]` for the i-th frame it is asked about. */
@@ -132,6 +133,7 @@ function harness(probs: number[], o: HarnessOptions = {}) {
       return probs[inferred.length - 1] ?? SILENCE;
     }),
     smart: o.smart,
+    resetModel: o.resetModel,
     trace: (e) => {
       trace.push(e);
       events.push(e);
@@ -731,6 +733,34 @@ function manual(o: { limit?: SegmentLimit; maxSpeech?: number; capAtPause?: bool
     },
   };
 }
+
+describe('TurnDetectorCore — the VAD model starts each turn fresh (task #214)', () => {
+  // Silero's recurrent state after a loud speaker kept near-silent speech that followed below the threshold for up to
+  // ~100 s (work: 15 of 48 session utterances missed); vad-web resets the model only on pause, not on a silence end.
+  it('a turn that ends in silence resets the model once, after its last frame', async () => {
+    const probs = [...run(10, SILENCE), ...run(20, 0.9), ...run(40, SILENCE)];
+    let resets = 0;
+    const resetAt: number[] = [];
+    const seen: { inferred?: Float32Array[] } = {};
+    const h = harness(probs, { resetModel: () => { resets++; resetAt.push(seen.inferred?.length ?? 0); } });
+    seen.inferred = h.inferred;
+    const before = resets;                                 // the FrameProcessor resets once as it is built
+    await h.feed(probs.length);
+    expect(h.segments().map((s) => s.endedBy)).toEqual(['silence']);
+    expect(resets - before).toBe(1);
+    expect(resetAt.at(-1)!).toBeGreaterThan(30);           // after the speech, at the silence that ended it
+  });
+
+  it('a misfire (too short to be a turn) resets the model too', async () => {
+    const probs = [...run(10, SILENCE), ...run(1, 0.9), ...run(40, SILENCE)];
+    let resets = 0;
+    const h = harness(probs, { resetModel: () => { resets++; } });
+    const before = resets;
+    await h.feed(probs.length);
+    expect(h.segments()).toEqual([]);
+    expect(resets - before).toBe(1);
+  });
+});
 
 describe('TurnDetectorCore — presses', () => {
   afterEach(() => {

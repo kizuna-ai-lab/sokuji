@@ -12,11 +12,11 @@ class FakeChild extends EventEmitter {
   kill() { queueMicrotask(() => this.emit('exit', 137)); }
 }
 
-function setup({ sku = 'linux-x64', env = {}, packaged = false, runtimePresent = true } = {}) {
+function setup({ sku = 'linux-x64', env = {}, packaged = false, runtimePresent = true, stagedVersion = '1.2.0' } = {}) {
   const handlers = {};
   const children = [];
   const fork = vi.fn((_p, _a, opts) => { const c = new FakeChild(); c.opts = opts; children.push(c); return c; });
-  registerEngineIpc({
+  const host = registerEngineIpc({
     ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; } },
     app: { isPackaged: packaged, getPath: () => '/userData' },
     detectSku: () => sku,
@@ -25,10 +25,11 @@ function setup({ sku = 'linux-x64', env = {}, packaged = false, runtimePresent =
     enginePath: '/repo/dist-electron/engine.js',
     resourcesPath: '/app/resources',
     exists: () => runtimePresent,
+    readContract: () => { if (stagedVersion === null) throw new Error('ENOENT'); return { abi: 3, version: stagedVersion }; },
     env,
     fork,
   });
-  return { handlers, fork, children };
+  return { handlers, fork, children, host };
 }
 
 describe('engine IPC', () => {
@@ -42,6 +43,61 @@ describe('engine IPC', () => {
   it('sidecar-bundle:status does not call a missing runtime ready, and says how to get it', async () => {
     const { handlers } = setup({ runtimePresent: false });
     expect(await handlers['sidecar-bundle:status']()).toMatchObject({ ok: true, state: 'absent', installed: false, hint: expect.stringMatching(/npm run fetch:native/) });
+  });
+
+  it('sidecar-bundle:status calls a runtime of another version a mismatch, naming both versions and the fix', async () => {
+    const { handlers } = setup({ stagedVersion: '1.1.0' });
+    expect(await handlers['sidecar-bundle:status']()).toMatchObject({
+      ok: true, state: 'mismatch', installed: false, installedVersion: '1.1.0', requiredVersion: '1.2.0',
+      hint: expect.stringMatching(/1\.1\.0.*1\.2\.0.*npm run fetch:native/),
+    });
+  });
+
+  it('sidecar-bundle:status calls a runtime without a readable contract.json a mismatch', async () => {
+    const { handlers } = setup({ stagedVersion: null });
+    expect(await handlers['sidecar-bundle:status']()).toMatchObject({ ok: true, state: 'mismatch', installed: false, installedVersion: null });
+  });
+
+  it('native-host:start refuses a runtime of another version without forking, and says how to fix it', async () => {
+    const { handlers, fork } = setup({ stagedVersion: '1.1.0' });
+    expect(await handlers['native-host:start']()).toMatchObject({ ok: false, error: expect.stringMatching(/1\.1\.0.*1\.2\.0.*npm run fetch:native/) });
+    expect(fork).not.toHaveBeenCalled();
+  });
+
+  it('native-host:start refuses a missing runtime without forking', async () => {
+    const { handlers, fork } = setup({ runtimePresent: false });
+    expect(await handlers['native-host:start']()).toMatchObject({ ok: false, error: expect.stringMatching(/npm run fetch:native/) });
+    expect(fork).not.toHaveBeenCalled();
+  });
+
+  it('sidecar-bundle:install cannot fix a missing or mismatched runtime, so it answers the fix instead of ready', async () => {
+    for (const opts of [{ stagedVersion: '1.1.0' }, { runtimePresent: false }]) {
+      const { handlers } = setup(opts);
+      expect(await handlers['sidecar-bundle:install']()).toMatchObject({ ok: false, error: expect.stringMatching(/npm run fetch:native/) });
+    }
+  });
+
+  it('a runtime SOKUJI_NATIVE_DIR selects is not one fetch:native updates, so the fix names the variable', async () => {
+    const { handlers, fork } = setup({ env: { SOKUJI_NATIVE_DIR: '/mine' }, stagedVersion: '1.1.0' });
+    const r = await handlers['native-host:start']();
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/\/mine is version 1\.1\.0/) });
+    expect(r.error).toMatch(/SOKUJI_NATIVE_DIR/);
+    expect(r.error).toMatch(/unset SOKUJI_NATIVE_DIR/);
+    expect(fork).not.toHaveBeenCalled();
+  });
+
+  it('a packaged app whose SOKUJI_NATIVE_DIR runtime does not match says to unset it and restart, not to run a script', async () => {
+    const { handlers } = setup({ packaged: true, env: { SOKUJI_NATIVE_DIR: '/mine' }, stagedVersion: '1.1.0' });
+    const r = await handlers['native-host:start']();
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/unset SOKUJI_NATIVE_DIR and restart Sokuji/) });
+    expect(r.error).not.toMatch(/npm/);
+  });
+
+  it('a packaged app whose runtime does not match says to reinstall, not to run a script', async () => {
+    const { handlers } = setup({ packaged: true, stagedVersion: '1.1.0' });
+    const r = await handlers['native-host:start']();
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/reinstall Sokuji/) });
+    expect(r.error).not.toMatch(/npm/);
   });
 
   it('sidecar-bundle:status answers unsupported where detectSku is null', async () => {
@@ -63,6 +119,17 @@ describe('engine IPC', () => {
     const { handlers, fork } = setup({ sku: null });
     expect(await handlers['native-host:start']()).toMatchObject({ ok: false, error: expect.stringMatching(/not available/) });
     expect(fork).not.toHaveBeenCalled();
+  });
+
+  it('native-host:retry clears the crash limit, so the next start forks again', async () => {
+    const { handlers, fork, children, host } = setup();
+    for (let i = 0; i < 3; i++) host.recordCrash();
+    expect(await handlers['native-host:start']()).toMatchObject({ ok: false, error: expect.stringMatching(/three times/) });
+    expect(fork).not.toHaveBeenCalled();
+    expect(await handlers['native-host:retry']()).toEqual({ ok: true });
+    const p = handlers['native-host:start']();
+    children[0].emit('message', { type: 'ready', port: 4243 });
+    expect(await p).toEqual({ ok: true, port: 4243 });
   });
 
   it('native-host:start forks the engine and answers its port', async () => {

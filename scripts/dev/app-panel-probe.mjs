@@ -231,8 +231,8 @@ async function checkGeneralStatic(send, failures, prefix) {
   }
 
   const turn = await evaluate(send, `({
-    count: document.querySelectorAll('#turn-detection-section .option-button').length,
-    active: document.querySelectorAll('#turn-detection-section .option-button.active').length,
+    count: document.querySelectorAll('#turn-detection-section .settings-seg button').length,
+    active: document.querySelectorAll('#turn-detection-section .settings-seg button.active').length,
   })`);
   if (!turn || turn.count !== 3 || turn.active !== 1) {
     failures.push(`${prefix}: #turn-detection-section had ${turn?.count ?? 0} buttons (${turn?.active ?? 0} active), expected 3 (1 active)`);
@@ -325,9 +325,9 @@ async function checkOneWriter(send, failures, prefix) {
  * downloaded): there the row is hidden by design, and this check would say so.
  */
 async function checkSpeechTuning(send, failures, prefix, { follow = true, tabs = false } = {}) {
-  const autoActive = `document.querySelector('#turn-detection-section .option-button.active')?.textContent === 'Auto'`;
+  const autoActive = `document.querySelector('#turn-detection-section .settings-seg button.active')?.textContent === 'Auto'`;
   if (!(await evaluate(send, autoActive))) {
-    await click(send, byText('#turn-detection-section .option-button', 'Auto'));
+    await click(send, byText('#turn-detection-section .settings-seg button', 'Auto'));
     if (!(await pollUntil(2000, 200, async () => evaluate(send, autoActive)))) {
       failures.push(`${prefix}: never got Auto active in #turn-detection-section`);
       return;
