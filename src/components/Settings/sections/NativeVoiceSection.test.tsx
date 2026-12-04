@@ -431,6 +431,23 @@ describe('NativeVoiceSection', () => {
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
+    it('clears the refusal when another voice is selected', async () => {
+      stubWebAudio();
+      const reason = 'zipvoice cannot read this transcript';
+      const synthesize = vi.fn().mockRejectedValue(new Error(`sk_tts_set_voice: ${reason} (status -1)`));
+      vi.mocked(createPreviewTts).mockReturnValue({ synthesize, close: vi.fn() });
+      const store = storeWithClip();
+
+      render(<NativeVoiceSection {...baseProps} store={store} />);
+      openPicker();
+      await inGrid().findByRole('button', { name: 'MyClone' });
+      fireEvent.click(within(rowFor('MyClone')).getByRole('button', { name: /play/i }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+
+      fireEvent.click(inGrid().getByRole('button', { name: 'Bella' }));
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    });
+
     it('clears the refusal when the selected model changes', async () => {
       stubWebAudio();
       const reason = 'zipvoice cannot read this transcript';

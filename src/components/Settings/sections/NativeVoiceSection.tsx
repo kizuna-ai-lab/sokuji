@@ -110,7 +110,12 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
   // A preview's own refusal/failure: it lives only until the next preview starts
   // or the selected model changes, unlike capture (import/record) errors.
   const [previewError, setPreviewError] = useState<string | null>(null);
-  useEffect(() => { setPreviewError(null); }, [ttsModelId]);
+  // The refusal does not name its voice, so it must not outlive the voice it was about.
+  useEffect(() => { setPreviewError(null); }, [ttsModelId, selected]);
+  const handleSelect = useCallback((id: string) => {
+    setPreviewError(null);
+    onSelect(id);
+  }, [onSelect]);
   const [customVoices, setCustomVoices] = useState<NativeCustomVoice[]>([]);
 
   // Dedicated sidecar connection for the preview audition, owned by this
@@ -503,7 +508,7 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
         voices={voices}
         selectedId={selectedId}
         noneLabel={noneLabel}
-        onSelect={onSelect}
+        onSelect={handleSelect}
         onImport={handleImport}
         onRecord={store?.onRecord ? handleRecord : undefined}
         onRename={handleRename}

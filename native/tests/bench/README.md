@@ -86,8 +86,9 @@ below, which are evidence for the release report.
   card that does not repeat itself).
 - **`merge --from <side results.json>`** brings a side run's `latency`, `cancel`, `accuracy_streaming` and speed
   (`performance`) cells (the side wins a tier or language both have; tiers only this file has stay) and their traces
-  into this run's files; its grades stay its own. Speeds merge only when the side's `_machine` equals this file's (or
-  this file has none, and then takes the side's); otherwise the merge fails, naming both machines, and writes nothing.
+  into this run's files; its grades stay its own. A side run that brings speeds must carry a `_machine`. When this file
+  already holds speeds (for cards the catalog still lists), the two `_machine` labels must match, otherwise the merge
+  fails, naming both machines, and writes nothing. A file with no such speeds takes the side's label.
   `--from` may not be this run's own results file.
 - **A side run starts from an empty results file** (`SK_BENCH_RESULTS` pointing at a new path), never a copy of the main
   one: a side run once started from a copy, and merging it back overwrote newer main cells and traces with stale ones.
