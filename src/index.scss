@@ -1,4 +1,5 @@
 @use './styles/theme';
+@use './styles/selectable';
 
 // The UI font. The Latin stack ends at `sans-serif`; the CJK fonts after it
 // are reached only for glyphs nothing before them has. Without them a glyph
@@ -34,11 +35,29 @@
     'Noto Sans CJK SC';
 }
 
+// Interface text (buttons, labels, headings, help text, menus) is not
+// selectable, as in a native desktop app: a double-click on a button doesn't
+// highlight its label and Ctrl+A doesn't paint the whole window. Content a
+// user may copy (transcripts, notes, history, logs, error messages, the
+// version) opts back in: the list is src/styles/_selectable.scss.
 body {
   margin: 0;
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+}
+
+// What the user types stays selectable.
+input,
+textarea,
+[contenteditable]:not([contenteditable='false']) {
+  user-select: text;
+}
+
+// A button's label never is, even inside content that is (styles/_selectable.scss).
+button {
+  user-select: none;
 }
 
 code {
