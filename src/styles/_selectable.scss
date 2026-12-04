@@ -1,0 +1,84 @@
+// Content the user may copy. `body` makes interface text unselectable
+// (src/index.scss); everything here opts back in. Buttons inside any of these
+// stay unselectable (also index.scss), so a copied sentence doesn't carry
+// "Undo" or "Fix…" along with it.
+//
+// Adding a place that shows something worth copying (a transcript, an error
+// message, an identifier a support email asks for)? List its class here.
+
+// The conversation: what was said, its translation, and system rows such as
+// a connection error.
+.row-text,
+.sys-row__text {
+  user-select: text;
+}
+
+// Live notes while a session runs, and the notes saved with a record.
+.live-notes__title,
+.live-notes__topic,
+.live-notes__line,
+.record-notes__title,
+.record-notes__by,
+.record-notes__overview,
+.record-notes__summary,
+.record-notes__point,
+.record-notes__who,
+.record-notes__latest,
+.record-notes__state p {
+  user-select: text;
+}
+
+// A record in History: its sentences (selecting a word there offers "Fix…",
+// RecordPage.tsx), their translations, what the record is, and what went
+// wrong with it or with a file being imported.
+.record-row__speaker,
+.record-row__text,
+.record-row__translation,
+.record-sentence__original,
+.history-row__meta,
+.record-page__asked,
+.record-page__result,
+.record-edit-toast > span,
+.record-player__error,
+.history-page__error,
+.history-file__line,
+.history-file__blocked {
+  user-select: text;
+}
+
+// The logs panel.
+.log-entry,
+.event-details {
+  user-select: text;
+}
+
+// Error messages, wherever they show.
+.banner__text,
+.status-line__text,
+.subtitle-idle__error,
+.error-message,
+.validation-message,
+.quota-error,
+.soniox-key__note,
+.lineup-stage__refusal,
+.model-card__error-message,
+.engine-section__row--error,
+.sentence-segmentation__pack-error,
+.voice-capture-error,
+.local-voices__note--error,
+.end-of-turn__error,
+.readings-download--failed .readings-download__text {
+  user-select: text;
+}
+
+// What a support email asks for: the account, the version, a model's name,
+// the caption-share address, and the release notes.
+.user-email,
+.version-label,
+.general-row__value,
+.version-info,
+.changelog,
+.model-card__name,
+.caption-share-panel__address code {
+  user-select: text;
+}
