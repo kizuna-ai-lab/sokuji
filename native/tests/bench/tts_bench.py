@@ -826,6 +826,8 @@ def merge(side_path) -> None:
     def has_speeds(r):
         return any(s.get('performance') for k, s in r.items() if not k.startswith('_'))
     brings_speeds = has_speeds(side)
+    # The main's removed cards go too (save_and_render would drop them anyway): their speeds are not data.
+    results = {k: v for k, v in results.items() if k.startswith('_') or k.split('@')[0] in known}
     main_has_speeds = has_speeds(results)
     if brings_speeds:   # a speed means a machine: never mix two, never guess one
         main_machine, side_machine = results.get('_machine'), side.get('_machine')

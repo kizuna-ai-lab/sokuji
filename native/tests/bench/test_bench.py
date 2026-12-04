@@ -54,12 +54,14 @@ def test_fleurs_codes_cover_every_card_language():
     missing = sorted(BATCH1_LANGS - set(fleurs.FLEURS_CODE))
     assert missing == []
     # Every language a speech card lists, read from the catalog itself (voxcpm2's `tl` was missing), has a FLEURS code,
-    # except these: no FLEURS sample exists for them (Fish's long tail, eu and sq). Their accuracy cell is a clean
+    # except these: FLEURS (google/fleurs README config list) has no sample for them (Fish's long tail, eu and sq). Their accuracy cell is a clean
     # `missing` (test_a_language_without_a_fleurs_sample_is_missing_not_an_error). A new gap must be named here on purpose.
-    no_sample = {'as', 'bo', 'br', 'eu', 'fo', 'ht', 'la', 'mi', 'nn', 'ps', 'sa', 'sd', 'si', 'sn', 'sq', 'yi', 'yo'}
+    no_sample = {'bo', 'br', 'eu', 'fo', 'ht', 'la', 'nn', 'sa', 'si', 'sq', 'yi'}
     assert not no_sample & set(fleurs.FLEURS_CODE)
     listed = {l for c in tts_bench.cards() for l in c['languages'] if l != 'multi'}
     assert sorted(listed - set(fleurs.FLEURS_CODE) - no_sample) == []
+    assert {l: fleurs.FLEURS_CODE[l] for l in ('as', 'mi', 'ps', 'sd', 'sn', 'yo')} == {
+        'as': 'as_in', 'mi': 'mi_nz', 'ps': 'ps_af', 'sd': 'sd_in', 'sn': 'sn_zw', 'yo': 'yo_ng'}
     assert fleurs.FLEURS_CODE['ja'] == 'ja_jp' and fleurs.FLEURS_CODE['zh'] == 'cmn_hans_cn' and fleurs.FLEURS_CODE['yue'] == 'yue_hant_hk'
 
 
@@ -977,3 +979,12 @@ def test_a_main_without_speeds_adopts_the_side_label_but_a_speedless_side_does_n
     (tmp_path / 'results.json').write_text(json.dumps({'x@q8_0': {'languages': ['en'], 'accuracy': {}}}))
     tts_bench.merge(tmp_path / 'side.json')
     assert '_machine' not in tts_bench.load_results()
+
+
+def test_speeds_of_a_removed_main_card_do_not_block_a_side_run_from_another_machine(tmp_path, monkeypatch):
+    monkeypatch.setattr(tts_bench, 'catalog_ids', lambda: {'x'})
+    main = {'_machine': 'M1', 'dropped@q8_0': SPEED_CELL, 'x@q8_0': {'languages': ['en'], 'accuracy': {}}}
+    side = {'_machine': 'M2', 'x@q8_0': SPEED_CELL}
+    tts_bench.merge(_side_merge_setup(tmp_path, monkeypatch, main, side))
+    got = tts_bench.load_results()
+    assert got['_machine'] == 'M2' and got['x@q8_0']['performance'] == {'cpu': 1.0} and 'dropped@q8_0' not in got
