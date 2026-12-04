@@ -55,6 +55,14 @@ describe('text selection', () => {
     }
   });
 
+  it('a model download command is, for when the clipboard refuses Copy', () => {
+    expect(selectable).toContain('.import-cmd__term pre');
+  });
+
+  it('captions in the caption window\'s expanded list are not: that window moves by dragging', () => {
+    expect(bodyOf('.subtitle-stream.expanded .row-text')).toMatch(/user-select:\s*none/);
+  });
+
   it('every class it lets select is one a component renders', () => {
     const tsx = components(SRC).map((p) => readFileSync(p, 'utf8')).join('\n');
     const classes = new Set(selectable.flatMap((sel) => [...sel.matchAll(/\.([\w-]+)/g)].map((m) => m[1])));

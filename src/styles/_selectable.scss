@@ -13,6 +13,13 @@
   user-select: text;
 }
 
+// Except in the caption window's expanded list: that window moves by dragging,
+// and selecting a caption would fight the drag. The same rows are selectable
+// in the main window's conversation.
+.subtitle-stream.expanded .row-text {
+  user-select: none;
+}
+
 // Live notes while a session runs, and the notes saved with a record.
 .live-notes__title,
 .live-notes__topic,
@@ -68,6 +75,12 @@
 .local-voices__note--error,
 .end-of-turn__error,
 .readings-download--failed .readings-download__text {
+  user-select: text;
+}
+
+// A command to paste into a terminal: when the clipboard refuses the Copy
+// button, selecting it by hand is the way left (ModelImportModal.tsx).
+.import-cmd__term pre {
   user-select: text;
 }
 
