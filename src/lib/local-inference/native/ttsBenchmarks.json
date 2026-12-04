@@ -1248,53 +1248,6 @@
    "files": {}
   },
   {
-   "id": "outetts-1.0-1b@q8_0",
-   "name": "outetts-1.0-1b",
-   "description": "outetts-1.0-1b (q8_0)",
-   "repository": "",
-   "revision": "",
-   "previousRevisions": [],
-   "license": "",
-   "family": "",
-   "parameters": "",
-   "languages": [
-    "ar",
-    "be",
-    "bn",
-    "de",
-    "en",
-    "es",
-    "fa",
-    "fr",
-    "hu",
-    "it",
-    "ja",
-    "ka",
-    "ko",
-    "lt",
-    "lv",
-    "nl",
-    "pl",
-    "pt",
-    "ru",
-    "sw",
-    "ta",
-    "uk",
-    "zh"
-   ],
-   "capabilities": {
-    "streaming": false,
-    "translate": false,
-    "languageDetection": true,
-    "timestamps": false
-   },
-   "quant": "Q8_0",
-   "role": "asr",
-   "curated": true,
-   "minEngine": "0.0.0",
-   "files": {}
-  },
-  {
    "id": "piper-lessac-medium@orig",
    "name": "piper-lessac-medium",
    "description": "piper-lessac-medium (orig)",
@@ -3895,13 +3848,6 @@
    "performance": {
     "accelerated": 9.762,
     "cpu": 0.123
-   }
-  },
-  "outetts-1.0-1b@q8_0": {
-   "accuracy": {},
-   "performance": {
-    "accelerated": 1.036,
-    "cpu": 0.12
    }
   },
   "piper-lessac-medium@orig": {

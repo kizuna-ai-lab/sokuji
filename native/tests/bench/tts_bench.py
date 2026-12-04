@@ -85,6 +85,17 @@ def cards() -> list:
     return json.loads(out.stdout)
 
 
+_CATALOG_IDS = None
+
+
+def catalog_ids():
+    """The ids of the cards that exist, read once (`cards()` starts Node)."""
+    global _CATALOG_IDS
+    if _CATALOG_IDS is None:
+        _CATALOG_IDS = {c['id'] for c in cards()}
+    return _CATALOG_IDS
+
+
 def resolve_url(repo: str, path: str, revision) -> str:
     """The hub's download URL; each path segment quoted (GLM-TTS's folder is 'Text to audio (TTS)')."""
     import urllib.parse
@@ -823,6 +834,11 @@ def merge(side_path) -> None:
 
 
 def save_and_render(results: dict) -> None:
+    """Writes the results and the catalog rendered from them. A key for a card `cards()` no longer lists (one the
+    catalog dropped, back in a side file that still held it) is left out of both."""
+    known = catalog_ids()
+    for key in [k for k in results if not k.startswith('_') and k.split('@')[0] not in known]:
+        del results[key]
     RESULTS.write_text(json.dumps(results, ensure_ascii=False, indent=1, sort_keys=True) + '\n')
     models, rows = [], {}
     for key, r in sorted(results.items()):

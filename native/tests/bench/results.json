@@ -5463,38 +5463,6 @@
    "cpu": 0.123
   }
  },
- "outetts-1.0-1b@q8_0": {
-  "accuracy": {},
-  "languages": [
-   "ar",
-   "be",
-   "bn",
-   "de",
-   "en",
-   "es",
-   "fa",
-   "fr",
-   "hu",
-   "it",
-   "ja",
-   "ka",
-   "ko",
-   "lt",
-   "lv",
-   "nl",
-   "pl",
-   "pt",
-   "ru",
-   "sw",
-   "ta",
-   "uk",
-   "zh"
-  ],
-  "performance": {
-   "accelerated": 1.036,
-   "cpu": 0.12
-  }
- },
  "piper-lessac-medium@orig": {
   "accuracy": {
    "en": {

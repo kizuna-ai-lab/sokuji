@@ -20,6 +20,17 @@ BATCH1_LANGS = {'zh', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'yue', 'it', 'ru', 'pt
                 'th', 'ro', 'el', 'cs', 'fi', 'hi', 'da', 'he', 'sv'}
 
 
+class _EveryCard:
+    """The catalog of a test that is not about which cards exist: every id is a card."""
+    def __contains__(self, _card_id):
+        return True
+
+
+@pytest.fixture(autouse=True)
+def every_id_is_a_card(monkeypatch):
+    monkeypatch.setattr(tts_bench, 'catalog_ids', lambda: _EveryCard())
+
+
 def write_tsv(path, rows):
     path.write_text(''.join(f'{i}\t{i}.wav\t{text}\t{text.lower()}\t_\t1\tFEMALE\n' for i, text in rows), encoding='utf-8')
 
@@ -637,6 +648,21 @@ def test_a_side_run_merges_its_new_sections_only(tmp_path, monkeypatch):
     assert traces == {'a@q8_0/cpu': main_traces['a@q8_0/cpu'],                       # untouched tier kept
                       'a@q8_0/accelerated': side_traces['a@q8_0/accelerated'],
                       'b@f16/cpu': side_traces['b@f16/cpu']}                          # the died cell's old trace dropped
+
+
+def test_a_card_the_catalog_no_longer_has_is_neither_rendered_nor_merged_back(tmp_path, monkeypatch):
+    """Task 13 dropped OuteTTS; a side file written before that still held its speeds, and the next merge put them back
+    into the shipped data. Results for a card `cards()` does not list are not written, not rendered, not merged."""
+    monkeypatch.setattr(tts_bench, 'catalog_ids', lambda: {'x', 'y'})
+    cell = {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 1.0}}
+    main = {'_machine': 'M', 'x@q8_0': cell}
+    side = {'_machine': 'M', 'x@q8_0': cell, 'dropped@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 0.12}}}
+    path = _side_merge_setup(tmp_path, monkeypatch, main, side)
+    tts_bench.merge(path)
+    assert list(tts_bench.load_results()) == ['_machine', 'x@q8_0']
+    assert 'dropped' not in (tmp_path / 'rendered.json').read_text() and 'dropped' not in (tmp_path / 'results.json').read_text()
+    # The format the file already uses.
+    assert (tmp_path / 'results.json').read_text() == json.dumps(tts_bench.load_results(), ensure_ascii=False, indent=1, sort_keys=True) + '\n'
 
 
 def _side_merge_setup(tmp_path, monkeypatch, main, side):
