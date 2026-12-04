@@ -23,6 +23,22 @@ const fakeEncoder: OpusEncoderFactory = (onPacket, onHead, onError) => {
     close() {},
   };
 };
+/** The same stand-in at 16 kHz: one packet per 320 samples (20 ms at 16 kHz). */
+const fakeEncoder16k: OpusEncoderFactory = (onPacket, onHead, onError) => {
+  let headSent = false;
+  let held = 0;
+  return {
+    encode(p) {
+      if (failNext) { onError(new Error('encoder broke')); return; }
+      calls.push([p.length, p.every((v) => v === 0)]);
+      if (!headSent) { headSent = true; onHead(HEAD); }
+      held += p.length;
+      while (held >= 320) { held -= 320; onPacket(new Uint8Array([1, 2, 3]), 960); }
+    },
+    async flush() { if (held > 0) { held = 0; onPacket(new Uint8Array([4, 5, 6]), 960); } },
+    close() {},
+  };
+};
 const track = (startedAt: number) => createTrack({ startedAt, encoder: fakeEncoder, serial: 1 });
 const lastPageType = (bytes: Uint8Array) => {
   let at = -1;
@@ -123,5 +139,19 @@ describe('a recording track', () => {
     t.pcm(pcm(24_000), 3000);
     expect(calls).toHaveLength(1);
     expect(t.take()).toBeNull();
+  });
+
+  it('keeps a 16 kHz track on the record clock', () => {
+    const t = createTrack({ startedAt: 10_000, encoder: fakeEncoder16k, serial: 1, sampleRate: 16_000 });
+    t.pcm(pcm(1600), 10_600);
+    expect(t.offsetMs).toBe(500);
+  });
+
+  it('fills a pause in a 16 kHz track with 16 kHz silence', () => {
+    const t = createTrack({ startedAt: 0, encoder: fakeEncoder16k, serial: 1, sampleRate: 16_000 });
+    t.pcm(pcm(16_000), 1000);
+    t.pcm(pcm(16_000), 6000);
+    t.take();
+    expect(calls).toEqual([[16_000, false], [16_000, true], [16_000, true], [16_000, true], [16_000, true], [16_000, false]]);
   });
 });

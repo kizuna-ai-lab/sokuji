@@ -46,17 +46,18 @@ export interface Track {
   readonly failed: boolean;
 }
 
-const SAMPLES_PER_MS = SAMPLE_RATE / 1000;
-/** Silence goes to the encoder in slices of this many samples (one second), from one buffer. */
-const SILENCE_SLICE = SAMPLE_RATE;
-/** At most this much silence is written per take (a minute); the rest at the next. */
-const SILENCE_PER_TAKE = 60 * SAMPLE_RATE;
-const ZEROS = new Int16Array(SILENCE_SLICE);
-
 type Work = { silence: number } | { pcm: Int16Array };
 const EMPTY: TrackPiece = { bytes: new Uint8Array(0), durationMs: 0 };
 
-export function createTrack(o: { startedAt: number; encoder: OpusEncoderFactory; serial: number }): Track {
+/** `sampleRate` is the rate of the audio given to `pcm`; it defaults to the desktop's. */
+export function createTrack(o: { startedAt: number; encoder: OpusEncoderFactory; serial: number; sampleRate?: number }): Track {
+  const sampleRate = o.sampleRate ?? SAMPLE_RATE;
+  const SAMPLES_PER_MS = sampleRate / 1000;
+  /** Silence goes to the encoder in slices of this many samples (one second), from one buffer. */
+  const SILENCE_SLICE = sampleRate;
+  /** At most this much silence is written per take (a minute); the rest at the next. */
+  const SILENCE_PER_TAKE = 60 * sampleRate;
+  const ZEROS = new Int16Array(SILENCE_SLICE);
   let encoder: OpusEncoderPort | null = null;
   let writer: OggOpusWriter | null = null;
   let begun = false;
