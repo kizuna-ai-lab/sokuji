@@ -13,9 +13,10 @@
   user-select: text;
 }
 
-// Except in the caption window's expanded list: that window moves by dragging,
-// and selecting a caption would fight the drag. The same rows are selectable
-// in the main window's conversation.
+// Except in a caption bar's expanded list, both the desktop caption window and
+// the extension's overlay on a page: a bar moves by dragging anywhere on it
+// (useOverlayDragResize.ts), and selecting a caption would fight the drag. The
+// same rows are selectable in the main window and the side panel.
 .subtitle-stream.expanded .row-text {
   user-select: none;
 }

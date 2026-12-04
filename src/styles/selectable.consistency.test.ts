@@ -59,7 +59,7 @@ describe('text selection', () => {
     expect(selectable).toContain('.import-cmd__term pre');
   });
 
-  it('captions in the caption window\'s expanded list are not: that window moves by dragging', () => {
+  it('captions in a caption bar\'s expanded list are not: the bar moves by dragging', () => {
     expect(bodyOf('.subtitle-stream.expanded .row-text')).toMatch(/user-select:\s*none/);
   });
 
