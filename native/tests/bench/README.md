@@ -84,9 +84,16 @@ below, which are evidence for the release report.
   `--n 20`. A cancel line is `ok` only when the run after the cancel is the same audio. Lines that need the owner's eye
   end in `FLAG`: worse, missing, no offline grade to compare with, or a cancel that differs or could not be judged (a
   card that does not repeat itself).
-- **`merge --from <side results.json>`** brings a side run's `latency`, `cancel` and `accuracy_streaming` cells (the
-  side wins a tier or language both have) and their traces into this run's files; its grades, speeds and machine stay
-  its own.
+- **`merge --from <side results.json>`** brings a side run's `latency`, `cancel`, `accuracy_streaming` and speed
+  (`performance`) cells (the side wins a tier or language both have; tiers only this file has stay) and their traces
+  into this run's files; its grades stay its own. A side run that brings speeds must carry a `_machine`. When this file
+  already holds speeds (for cards the catalog still lists), the two `_machine` labels must match, otherwise the merge
+  fails, naming both machines, and writes nothing. A file with no such speeds takes the side's label.
+  `--from` may not be this run's own results file.
+- **A side run starts from an empty results file** (`SK_BENCH_RESULTS` pointing at a new path), never a copy of the main
+  one: a side run once started from a copy, and merging it back overwrote newer main cells and traces with stale ones.
+  Run on another machine, it times each card's default precision (`speed_quants` falls back to it when nothing is graded).
+- **Soniox's codes:** a card lists Filipino as `fil`; Soniox takes `tl`, so the harness sends `tl` (`SONIOX_CODE`).
 
 ## Running
 

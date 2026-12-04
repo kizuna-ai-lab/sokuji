@@ -83,6 +83,18 @@ struct RequestPlan {
 
 RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in);
 
+// The language OuteTTS's forced aligner splits a clip's transcript by (batch4-facts B4§2.3): "chinese" when the transcript
+// holds a CJK ideograph (the aligner's own ranges, qwen3_forced_aligner/processor.cpp:58-66) and no kana, else "en". Never
+// the target language: a clip is often in the user's language, not the listener's. "en" splits on spaces and already
+// splits ideographs out one by one (processor.cpp:96-140), so it serves Japanese and Korean as the aligner's own fallback
+// does for this GGUF (it has no nagisa or Korean assets), without its warning; "chinese" is its Chinese path.
+std::string outetts_reference_language(std::string_view transcript);
+// Why a clip's transcript cannot serve the family, "" when it can. zipvoice: its Emilia front end reads Han characters
+// (U+4E00-U+9FA5) and ASCII letters and drops any other letter (B4§10.6; emilia_tokenizer.cpp:49-56, 173-189, 272), so a
+// transcript with one is refused, naming its first such character. Every other family: "" (an empty transcript is
+// transcript_required's check, not this one).
+std::string transcript_problem(const FamilyInfo &f, std::string_view transcript);
+
 // The environment variable that fixes every synthesis's seed, for measurements and tests only (native/README.md).
 inline constexpr const char *kSeedVariable = "SOKUJI_TTS_SEED";
 // Its value: NULL or empty is unset (every synthesis draws its own seed); a plain decimal 0 to 4294967295 is that seed;
@@ -109,6 +121,11 @@ RequestSeed request_seed(const char *setting, const std::function<uint32_t()> &d
 // ideograph, kana, hangul or digit (ASCII 0-9, full-width U+FF10-U+FF19) and 0.15 s per other code point (an invalid
 // UTF-8 byte counts as one), at most 2048.
 int32_t qwen3_max_tokens(std::string_view text);
+// OuteTTS's generation limit for a text, in tokens (audio.cpp's `max_tokens`, each chunk's limit): the same speech bound
+// as qwen3_max_tokens's at 150 tokens a second (75 DAC frames of two codebook tokens), plus 16 a word for its text and
+// markers (whitespace-separated, an ideograph, kana or hangul a word of its own), at most 4096, audio.cpp's largest
+// chunk budget. With the app's longest clip (20 s) audio.cpp's own 512 for a short sentence failed it on most seeds.
+int32_t outetts_max_tokens(std::string_view text);
 
 // The text as the family can take it. supertonic: the low and angle quotation marks its front end lacks („ ‚ « » ‹ ›;
 // it maps the curly ones itself) become ASCII quotes, because it throws on any codepoint it has no entry for.

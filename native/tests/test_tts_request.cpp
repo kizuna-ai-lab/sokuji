@@ -1301,7 +1301,8 @@ static void expect_option_reaches(const EspeakReach &r, const std::string &value
 struct EspeakRow { const char *name; const char *key; };
 static const EspeakRow kEspeakRows[] = {{"kitten_tts", "kitten_tts.espeak_data_path"}, {"inflect_v2", "inflect_v2.espeak_data_path"},
                                         {"piper_tts", "piper_tts.espeak_data_path"}, {"sanotts_nano", "sanotts.espeak_data_path"},
-                                        {"sanotts_piperlite", "sanotts.espeak_data_path"}};
+                                        {"sanotts_piperlite", "sanotts.espeak_data_path"},
+                                        {"zipvoice", "zipvoice.espeak_data_path"}};   // batch 4: lazy phonemizer, so refused at load
 // What sk_tts_load hands plan_session for a library in `lib`, with a voice language every row takes (sanotts needs one).
 static SessionPlan plan_espeak(const EspeakRow &row, const fs::path &lib, const EspeakPlatform *platform = nullptr) {
     return plan_session(fam(row.name), session(lib / "m.gguf", lib, "de"), platform);
@@ -1499,6 +1500,19 @@ static void batch3_session_plans() {
     for (const char *l : {"en", "vi", "id", "cs", "de", "es", "fr", "it", "pt", "ro", "ru", "tr", "ne", "hi"})
         EXPECT(plan_session(fam("sanotts_piperlite"), session(model, lib, l), &machine).error.empty(), "every sanotts voice language plans");
     EXPECT(plan_session(fam("kitten_tts"), session(model, lib, ""), &machine).error.empty(), "only sanotts reads the load language");
+
+    // Batch 4: Breeze runs its bf16 activations on every device, Metal included (B4: the f32 path mispronounces); the
+    // other new rows add nothing and look for no eSpeak data.
+    {
+        const EspeakPlatform no_hooks4{};
+        const SessionPlan b = plan_session(fam("breeze_tts"), session(model, none), &no_hooks4);
+        EXPECT(b.error.empty() && b.options == (std::map<std::string, std::string>{{"breeze_tts.bf16_activations", "on"}}),
+               "breeze_tts loads with bf16_activations on");
+        for (const char *name : {"outetts", "voxtral_tts", "fish_audio"}) {
+            const SessionPlan s4 = plan_session(fam(name), session(model, none), &no_hooks4);
+            EXPECT(s4.error.empty() && s4.options.empty() && s4.note.empty(), "outetts, voxtral_tts and fish_audio have an empty session plan");
+        }
+    }
 
     // Sopro encodes a session's clip once instead of on every synth (A§6.7); the other batch-3 rows add nothing. None of them
     // looks for eSpeak-ng data: a platform with no hooks at all would throw std::bad_function_call if one did.
@@ -1711,7 +1725,7 @@ static void espeak_memo() {
         s = plan_espeak(row, dir, &first.platform);
         EXPECT(s.error.empty() && sopt(s, row.key) == first.copy.u8string() && s.note.empty(), "every later load gets that folder and notes nothing");
     }
-    EXPECT(n->lookup() == asked && n->distrust == distrusted + 2 * 5,
+    EXPECT(n->lookup() == asked && n->distrust == distrusted + 2 * std::size(kEspeakRows),
            "a later load for the same library folder looks nothing up: it only checks the copy's two folders again");
     // Kokoro after them: the same folder, through AUDIOCPP_ESPEAK_DATA, remembered, so its warning is not logged again.
     EspeakReach k = ensure_espeak_data(dir, first.platform);
@@ -2085,6 +2099,15 @@ static void every_card_language_maps() {
         {"sanotts_piperlite", {"fr"}, false, "fr"}, {"sanotts_piperlite", {"it"}, false, "it"}, {"sanotts_piperlite", {"pt"}, false, "pt"},
         {"sanotts_piperlite", {"ro"}, false, "ro"}, {"sanotts_piperlite", {"ru"}, false, "ru"}, {"sanotts_piperlite", {"tr"}, false, "tr"},
         {"sanotts_piperlite", {"ne"}, false, "ne"}, {"sanotts_piperlite", {"hi"}, false, "hi"},
+        // batch 4: the languages each card lists (Tasks 8-12); the four clip cards need a clip and its transcript
+        {"zipvoice", {"en", "zh"}, true},
+        {"outetts", {"ar", "be", "bn", "de", "en", "es", "fa", "fr", "hu", "it", "ja", "ka", "ko", "lt", "lv", "nl", "pl", "pt", "ru", "sw", "ta", "uk", "zh"}, true},
+        {"voxtral_tts", {"en", "fr", "es", "de", "it", "pt", "nl", "ar", "hi"}, false},
+        {"breeze_tts", {"zh", "en"}, true},
+        {"fish_audio", {"zh", "en", "ja", "ko", "es", "pt", "ar", "ru", "fr", "de", "sv", "it", "tr", "no", "nl", "cy", "eu", "ca", "da", "gl", "ta",
+                        "hu", "fi", "pl", "et", "hi", "la", "ur", "th", "vi", "jv", "bn", "yo", "sl", "cs", "sw", "nn", "he", "ms", "uk", "id", "kk",
+                        "bg", "lv", "my", "fil", "sk", "ne", "fa", "af", "el", "bo", "hr", "ro", "sn", "mi", "yi", "am", "be", "km", "is", "az", "sd",
+                        "br", "sq", "ps", "mn", "ht", "ml", "sr", "sa", "te", "ka", "bs", "pa", "lt", "kn", "si", "hy", "mr", "as", "gu", "fo"}, true},
     };
     for (const Card &c : cards)
         for (const char *l : c.langs) {
@@ -2112,13 +2135,14 @@ static void load_mode() {
 }
 
 // Streaming design §5.2: every family whose audio.cpp spec lists streaming opens a streaming session, except
-// OmniVoice (its streaming path skips its own trim, loudness scaling and fade). Batch 3 adds four (Task 17).
+// OmniVoice (its streaming path skips its own trim, loudness scaling and fade). Batch 3 adds four (Task 17), batch 4 the
+// four whose spec lists the mode (breeze_tts, fish_audio, voxtral_tts, zipvoice; plan 2026-12-02 Global Constraints).
 static void streaming_families() {
     const std::set<std::string> want = {
         "moss_tts_nano", "supertonic", "voxcpm1", "voxcpm2", "qwen3_tts", "pocket_tts", "irodori_tts", "index_tts2",
         "ming3_tts", "m5_tts_voiceclone", "m5_tts_customvoice", "zonos3", "audio8_tts", "lfm3_audio", "kokoro_tts",
         "dots_tts_soar", "dots_tts_mf", "vibevoice", "vibevoice_7b", "plapre", "lfm2_audio_en", "lfm2_audio_ja",
-        "neutts", "gradium_phonon", "pocket_tts_small", "soprano_tts", "sopro_tts"};
+        "neutts", "gradium_phonon", "pocket_tts_small", "soprano_tts", "sopro_tts", "breeze_tts", "fish_audio", "voxtral_tts", "zipvoice"};
     std::set<std::string> got;
     const std::string names = valid_family_names();
     for (size_t at = 0; at < names.size();) {
@@ -2144,13 +2168,13 @@ static const char *own_language(const std::string &name) {
 // seeded from std::random_device; chatterbox and pocket_tts capture a fresh one at each prepare, which sk_tts_synth runs
 // per request). Every other family would use a fixed default (supertonic, voxcpm1, voxcpm2, vibevoice, fireredtts3 and
 // piper_tts 1234; ming3_tts 1895; m5_tts 2026; cosyvoice3 1986; dots_tts 42; magpie_tts, plapre, glm_tts, inflect_v2 and
-// tiny_voca 0; sanoTTS a hash of each chunk's text; chatterbox_turbo 0, which its T3 reads as a constant), so it gets the
-// caller's fresh draw.
+// tiny_voca 0; sanoTTS a hash of each chunk's text; chatterbox_turbo 0, which its T3 reads as a constant; outetts 4099 or 42
+// with a clip; breeze_tts 0; zipvoice 666), so it gets the caller's fresh draw.
 static void seeds() {
     const std::set<std::string> own = {
         "moss_tts_nano", "qwen3_tts", "omnivoice", "pocket_tts", "irodori_tts", "index_tts2", "zonos3", "audio8_tts",
         "lfm3_audio", "chatterbox", "kokoro_tts", "miotts", "voxmel_tts", "lfm2_audio_en", "lfm2_audio_ja", "kitten_tts2",
-        "neutts", "kitten_tts", "soprano_tts", "sopro_tts", "gradium_phonon", "pocket_tts_small"};
+        "neutts", "kitten_tts", "soprano_tts", "sopro_tts", "gradium_phonon", "pocket_tts_small", "fish_audio", "voxtral_tts"};
     for (const auto &n : own) EXPECT(find_family(n) != nullptr, "seeds: a family that draws its own seed exists");
 
     // SOKUJI_TTS_SEED's value.
@@ -2197,7 +2221,7 @@ static void seeds() {
             }
         }
     }
-    EXPECT(seen == 44, "seeds: every family checked");
+    EXPECT(seen == 49, "seeds: every family checked");
     // Chatterbox Turbo's T3 maps seed 0 to a constant (t3_turbo_component.cpp:141): a draw is never 0, and is sent.
     EXPECT(opt(plan_request(fam("chatterbox_turbo"), in("en")), "seed") == kDrawText, "chatterbox_turbo gets the draw");
 }
@@ -2324,13 +2348,13 @@ static void qwen3_bound() {
     const RequestPlan e = plan_request(fam("qwen3_tts"), with_clip("zh", "ref"));
     EXPECT(e.error.empty() && opt(e, "max_tokens") == "63", "qwen3 empty text: not refused, the floor");
 
-    // No other family gets it.
+    // No other family gets it (outetts gets its own bound: outetts_bound).
     const std::string names = valid_family_names();
     for (size_t at = 0; at < names.size();) {
         const size_t bar = names.find(" | ", at);
         const std::string name = names.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
         at = bar == std::string::npos ? names.size() : bar + 3;
-        if (name == "qwen3_tts") continue;
+        if (name == "qwen3_tts" || name == "outetts") continue;
         const FamilyInfo &f = fam(name.c_str());
         for (const bool clip : {false, true}) {
             if (!clip && f.voice_required) continue;   // a request the family takes: a language it speaks, a clip where it needs one
@@ -2344,6 +2368,273 @@ static void qwen3_bound() {
             }
         }
     }
+}
+
+// Task 6 fix round 1: OuteTTS speaks a short sentence with the app's longest clip (20 s, MAX_CLIP_SECONDS) on every seed.
+// audio.cpp's own budget for a chunk is max(256, 72 a word, 12 a character) + 128 tokens, plus max(128, a quarter) of
+// headroom (community outetts/tokenizer.cpp:117-141, session.cpp:100-104): 512 for a short sentence, 3.4 s of audio at
+// 150 tokens a second (75 DAC frames, a c1 and a c2 token each: dac.cpp's strides 8 x 5 x 4 x 2 = 320 at 24 kHz). A long
+// clip slows the clone; a chunk that overran was retried in halves, and a word that still overran failed the request
+// ("Hello from OuteTTS." on 4 of 6 seeds). The planner sends its own `max_tokens`, a request option audio.cpp reads as
+// each chunk's generation limit (session.cpp:202-203, 787-789, 880-883): qwen3_tts's speech bound (5 s, 0.6 s per
+// ideograph, kana, hangul or digit, 0.15 s per other code point) at 150 tokens a second, plus 16 a word (each word's
+// text and its nine markers: word_start, features, t, energy, spectral_centroid, pitch, code, word_end and a newline;
+// an ideograph, kana or hangul is a word of its own), at most 4096, audio.cpp's own largest chunk budget.
+static void outetts_bound() {
+    RequestInputs r = with_clip("en", "ref");
+    r.text = "Hello from OuteTTS.";
+    EXPECT(opt(plan_request(fam("outetts"), r), "max_tokens") == "1226",
+           "outetts short sentence: 5 s + 19 x 0.15 s = 7.85 s x 150 = 1177.5 -> 1178, + 3 words x 16 = 1226");
+    r.text = "The train to the airport leaves in ten minutes. Please take your bags and follow me to platform four.";
+    EXPECT(opt(plan_request(fam("outetts"), r), "max_tokens") == "3327",
+           "outetts long sentence: 5 s + 101 x 0.15 s = 20.15 s x 150 = 3022.5 -> 3023, + 19 words x 16 = 3327");
+    RequestInputs z = with_clip("zh", "ref");
+    z.text = "我进入大群中住着大量社交猫的生活。";
+    EXPECT(opt(plan_request(fam("outetts"), z), "max_tokens") == "2485",
+           "outetts Chinese: 5 s + 16 x 0.6 s + 0.15 s = 14.75 s x 150 = 2212.5 -> 2213, + 17 words x 16 = 2485");
+    r.text = "The committee met on Tuesday morning to review the proposal for the new railway line, which would connect the "
+             "northern suburbs with the city centre in under twenty minutes.";
+    EXPECT(opt(plan_request(fam("outetts"), r), "max_tokens") == "4096",
+           "outetts: never above 4096 (172 characters: 4620 + 29 words x 16)");
+    r.text = "";
+    EXPECT(opt(plan_request(fam("outetts"), r), "max_tokens") == "750", "outetts empty text: the 5 s floor, 750");
+
+    // No other family gets one but qwen3_tts (qwen3_bound).
+    const std::string names = valid_family_names();
+    for (size_t at = 0; at < names.size();) {
+        const size_t bar = names.find(" | ", at);
+        const std::string name = names.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
+        at = bar == std::string::npos ? names.size() : bar + 3;
+        if (name == "outetts" || name == "qwen3_tts") continue;
+        const FamilyInfo &f = fam(name.c_str());
+        RequestInputs o = f.voice_required ? with_clip(own_language(name), "ref") : in(own_language(name));
+        o.load_language = "de";
+        o.text = "Hello from OuteTTS.";
+        const RequestPlan p = plan_request(f, o);
+        if (!p.error.empty() || has(p, "max_tokens")) {
+            std::printf("FAIL outetts_bound: %s: %s\n", name.c_str(), p.error.empty() ? "gets max_tokens" : p.error.c_str());
+            ++failures;
+        }
+    }
+}
+
+// ---- batch 4 (work/native-ggml1/batch4-facts.md, cited B4§n; plan 2026-12-02-tts-batch4.md Task 1) ----
+// Five families (VieNeu deferred, kizuna-ai-lab/sokuji#911). Four clone from a clip and its transcript and need one
+// (outetts, zipvoice, breeze_tts, fish_audio); voxtral_tts speaks its 20 presets and drops a clip.
+static const char *const kBatch4[] = {"outetts", "voxtral_tts", "zipvoice", "breeze_tts", "fish_audio"};
+static const char *const kBatch4Clip[] = {"outetts", "zipvoice", "breeze_tts", "fish_audio"};
+// outetts: the spec's 23 (B4§2.1).
+static const std::vector<const char *> kOuteTtsLanguages = {"ar", "be", "bn", "de", "en", "es", "fa", "fr", "hu", "it", "ja", "ka",
+                                                            "ko", "lt", "lv", "nl", "pl", "pt", "ru", "sw", "ta", "uk", "zh"};
+// fish_audio: the 83 of fishaudio/s2-pro's `language:` front matter, in the app's codes (jw -> jv, tl -> fil).
+static const std::vector<const char *> kFishLanguages = {
+    "zh", "en", "ja", "ko", "es", "pt", "ar", "ru", "fr", "de", "sv", "it", "tr", "no", "nl", "cy", "eu", "ca", "da", "gl", "ta",
+    "hu", "fi", "pl", "et", "hi", "la", "ur", "th", "vi", "jv", "bn", "yo", "sl", "cs", "sw", "nn", "he", "ms", "uk", "id", "kk",
+    "bg", "lv", "my", "fil", "sk", "ne", "fa", "af", "el", "bo", "hr", "ro", "sn", "mi", "yi", "am", "be", "km", "is", "az", "sd",
+    "br", "sq", "ps", "mn", "ht", "ml", "sr", "sa", "te", "ka", "bs", "pa", "lt", "kn", "si", "hy", "mr", "as", "gu", "fo"};
+// voxtral_tts: the spec's nine (B4§6.1).
+static const std::vector<const char *> kVoxtralLanguages = {"en", "fr", "es", "de", "it", "pt", "nl", "ar", "hi"};
+static bool contains(const std::string &s, const std::string &part) { return s.find(part) != std::string::npos; }
+
+static void batch4_rows() {
+    struct Row { const char *name; bool streams; bool clones; bool transcript; int rate; bool ref_text; bool voice_required; };
+    const Row rows[] = {
+        {"outetts", false, true, true, 24000, true, true},     {"voxtral_tts", true, false, false, 24000, false, false},
+        {"zipvoice", true, true, true, 24000, true, true},     {"breeze_tts", true, true, true, 24000, true, true},
+        {"fish_audio", true, true, true, 44100, true, true},
+    };
+    for (const Row &r : rows) {
+        const FamilyInfo &f = fam(r.name);
+        if (std::string(f.engine_family) != r.name || f.task != Task::Tts || f.streaming != r.streams || f.clones != r.clones ||
+            f.transcript_required != r.transcript || f.default_rate != r.rate || f.sample_decode || f.accepts_do_sample ||
+            f.accepts_reference_text != r.ref_text || f.voice_required != r.voice_required) {
+            std::printf("FAIL batch4_rows: %s's row is not the plan's\n", r.name);
+            ++failures;
+        }
+    }
+    EXPECT(static_presets(fam("voxtral_tts")) ==
+               std::vector<std::string>({"casual_male", "casual_female", "cheerful_female", "neutral_female", "neutral_male",
+                                         "pt_male", "pt_female", "nl_male", "nl_female", "it_male", "it_female", "fr_male",
+                                         "fr_female", "es_male", "es_female", "de_male", "de_female", "ar_male", "hi_male",
+                                         "hi_female"}),
+           "voxtral_tts presets: the spec's voice_id enum, casual_male first");
+    for (const char *name : kBatch4Clip) {
+        EXPECT(static_presets(fam(name)).empty(), "a batch-4 clip family has no static presets");
+        const RequestPlan p = plan_request(fam(name), in("en"));
+        if (!contains(p.error, name) || p.send_clip) { std::printf("FAIL batch4_rows: %s speaks without a clip\n", name); ++failures; }
+        const RequestPlan q = plan_request(fam(name), with_preset("en", "anything"));
+        if (q.error.empty()) { std::printf("FAIL batch4_rows: %s speaks a preset without a clip\n", name); ++failures; }
+    }
+}
+
+// Review Focus 1: a saved custom voice with each batch-4 card.
+static void batch4_clips() {
+    for (const char *name : kBatch4Clip) {
+        RequestPlan p = plan_request(fam(name), with_clip("en", "hello"));
+        if (!p.error.empty() || !p.send_clip || opt(p, "reference_text") != "hello") {
+            std::printf("FAIL batch4_clips: %s with a clip and 'hello': %s, reference_text %s\n", name, p.error.c_str(), opt(p, "reference_text").c_str());
+            ++failures;
+        }
+        EXPECT(contains(plan_request(fam(name), with_clip("en", "")).error, "transcript"), "a batch-4 clip without its transcript is refused");
+        EXPECT(std::string(name) == "outetts" || !has(p, "reference_language"), "only outetts gets reference_language");
+        // A clip and a preset: the clip speaks and the preset is dropped (these families have none).
+        RequestInputs both = with_clip("en", "hello");
+        both.has_preset = true;
+        both.preset = "anything";
+        p = plan_request(fam(name), both);
+        EXPECT(p.error.empty() && p.send_clip && p.cached_voice_id.empty(), "a batch-4 clip family drops a preset");
+    }
+
+    // outetts: the forced aligner's language follows the transcript's script, never the target (B4§2.3; plan Task 1).
+    EXPECT(outetts_reference_language("你好，世界") == "chinese", "outetts: ideographs, no kana -> chinese");
+    EXPECT(outetts_reference_language("こんにちは、世界") == "en", "outetts: kana with kanji -> en");
+    EXPECT(outetts_reference_language("カタカナ") == "en", "outetts: katakana -> en");
+    EXPECT(outetts_reference_language("hello") == "en", "outetts: Latin -> en");
+    EXPECT(outetts_reference_language("안녕하세요") == "en", "outetts: hangul -> en");
+    EXPECT(outetts_reference_language("") == "en", "outetts: empty -> en");
+    EXPECT(outetts_reference_language("我叫李·明") == "chinese", "outetts: Chinese with a middle dot -> chinese");
+    EXPECT(outetts_reference_language("𠀀") == "chinese", "outetts: an ideograph outside the BMP -> chinese");
+    EXPECT(outetts_reference_language("\xff\xfe") == "en", "outetts: invalid UTF-8 -> en, never a crash");
+    const struct { const char *target; const char *transcript; const char *want; } oute[] = {
+        {"en", "你好，世界", "chinese"}, {"zh", "こんにちは、世界", "en"}, {"ja", "hello", "en"}};
+    for (const auto &o : oute) {
+        const RequestPlan p = plan_request(fam("outetts"), with_clip(o.target, o.transcript));
+        if (!p.error.empty() || opt(p, "reference_language") != o.want || opt(p, "reference_text") != o.transcript) {
+            std::printf("FAIL batch4_clips: outetts target %s, transcript %s: reference_language %s (%s), want %s\n", o.target,
+                        o.transcript, opt(p, "reference_language").c_str(), p.error.c_str(), o.want);
+            ++failures;
+        }
+    }
+
+    // zipvoice reads a transcript's Han characters (U+4E00-U+9FA5) and ASCII letters only and drops any other letter
+    // (B4§10.6, emilia_tokenizer.cpp:49-56, 173-189, 272): a transcript with one is refused, naming it.
+    const FamilyInfo &zip = fam("zipvoice");
+    for (const char *ok : {"hello world", "你好", "你好，世界！", "“你好”——《世界》……、。", "Hello — it’s “fine”, 100%.", "二〇二六年", ""})
+        if (!transcript_problem(zip, ok).empty()) { std::printf("FAIL batch4_clips: zipvoice refuses '%s': %s\n", ok, transcript_problem(zip, ok).c_str()); ++failures; }
+    const std::pair<const char *, const char *> refused[] = {
+        {"こんにちは", "こ"}, {"안녕", "안"}, {"café", "é"}, {"привет", "п"}, {"hello こんにちは", "こ"}, {"你好の世界", "の"}};
+    for (const auto &[text, ch] : refused) {
+        const std::string why = transcript_problem(zip, text);
+        if (!contains(why, "zipvoice") || !contains(why, std::string("'") + ch + "'")) {
+            std::printf("FAIL batch4_clips: zipvoice transcript '%s': '%s', want it named '%s'\n", text, why.c_str(), ch);
+            ++failures;
+        }
+    }
+    EXPECT(contains(transcript_problem(zip, "ab\xff"), "zipvoice") && !contains(transcript_problem(zip, "ab\xff"), "\xff"),
+           "zipvoice: an invalid UTF-8 byte is refused, and not copied into the error");
+    const std::string names = valid_family_names();
+    for (size_t at = 0; at < names.size();) {
+        const size_t bar = names.find(" | ", at);
+        const std::string name = names.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
+        at = bar == std::string::npos ? names.size() : bar + 3;
+        if (name != "zipvoice" && !transcript_problem(fam(name.c_str()), "こんにちは café привет").empty()) {
+            std::printf("FAIL batch4_clips: %s has a transcript problem\n", name.c_str());
+            ++failures;
+        }
+    }
+    const RequestPlan z = plan_request(zip, with_clip("en", "こんにちは"));
+    EXPECT(contains(z.error, "zipvoice") && contains(z.error, "こ"), "a zipvoice clip with a kana transcript is refused, naming it");
+
+    // voxtral_tts drops a clip (it throws on one, B4§6.3) and speaks a preset.
+    const RequestPlan v = plan_request(fam("voxtral_tts"), with_clip("en", "hello"));
+    EXPECT(v.error.empty() && !v.send_clip && !has(v, "reference_text") && v.cached_voice_id == "casual_male",
+           "voxtral_tts drops a clip and its transcript, and speaks its default");
+}
+
+// Review Focus 4: a target language with a region, or outside the card's set.
+static void batch4_voxtral() {
+    const FamilyInfo &f = fam("voxtral_tts");
+    const std::pair<const char *, const char *> by_lang[] = {
+        {"pt-BR", "pt_male"}, {"fr-CA", "fr_male"}, {"en", "casual_male"}, {"en-GB", "casual_male"}, {"fr", "fr_male"},
+        {"es", "es_male"},    {"de", "de_male"},    {"it", "it_male"},      {"pt", "pt_male"},       {"nl", "nl_male"},
+        {"ar", "ar_male"},    {"hi", "hi_male"},    {"DE", "de_male"}};
+    for (const auto &[lang, voice] : by_lang) {
+        const RequestPlan p = plan_request(f, in(lang));
+        if (!p.error.empty() || p.cached_voice_id != voice) {
+            std::printf("FAIL batch4_voxtral: %s gives '%s' (%s), want %s\n", lang, p.cached_voice_id.c_str(), p.error.c_str(), voice);
+            ++failures;
+        }
+    }
+    EXPECT(plan_request(f, in("pt-BR")).text_language == "pt", "voxtral_tts text_language is the base code");
+    EXPECT(plan_request(f, with_preset("de", "neutral_female")).cached_voice_id == "neutral_female", "voxtral_tts keeps a chosen preset");
+    EXPECT(plan_request(f, with_preset("en", "hi_female")).cached_voice_id == "hi_female", "voxtral_tts keeps a preset of another language");
+    for (const char *l : {"zh", "ja", "ko", "zh-tw", ""}) {
+        const RequestPlan p = plan_request(f, in(l));
+        if (!contains(p.error, std::string("voxtral_tts cannot speak '") + l + "'; it speaks en, fr, es, de, it, pt, nl, ar, hi")) { std::printf("FAIL batch4_voxtral: '%s' is not refused listing the nine: %s\n", l, p.error.c_str()); ++failures; }
+    }
+    EXPECT(!has(plan_request(f, sped("en", 1.5f)), "speed"), "voxtral_tts never gets speed (strict)");
+}
+
+static void batch4_zipvoice() {
+    const FamilyInfo &f = fam("zipvoice");
+    const auto clip_at = [](float speed) { RequestInputs r = with_clip("en", "hello"); r.speed = speed; return r; };
+    EXPECT(!has(plan_request(f, clip_at(1.0f)), "speed"), "zipvoice: no speed at 1");
+    EXPECT(opt(plan_request(f, clip_at(1.5f)), "speed") == "1.500000", "zipvoice: speed 1.5");
+    EXPECT(opt(plan_request(f, clip_at(0.4f)), "speed") == "0.400000", "zipvoice: speed 0.4, not clamped");
+    for (const char *l : {"en", "en-GB", "zh", "zh-TW", "ZH"})
+        if (!plan_request(f, with_clip(l, "hello")).error.empty()) { std::printf("FAIL batch4_zipvoice: %s is refused\n", l); ++failures; }
+    const RequestPlan ja = plan_request(f, with_clip("ja", "hello"));
+    EXPECT(contains(ja.error, "zipvoice cannot speak 'ja'") && contains(ja.error, "en") && contains(ja.error, "zh"), "zipvoice refuses ja");
+    // breeze_tts: zh and en (B4§3.1).
+    for (const char *l : {"zh", "zh-TW", "en", "en-US"})
+        if (!plan_request(fam("breeze_tts"), with_clip(l, "hello")).error.empty()) { std::printf("FAIL batch4_zipvoice: breeze %s is refused\n", l); ++failures; }
+    EXPECT(contains(plan_request(fam("breeze_tts"), with_clip("ja", "hello")).error, "breeze_tts cannot speak 'ja'"), "breeze_tts refuses ja");
+    // The other four never get speed: breeze_tts and voxtral_tts are strict and would throw, outetts and fish_audio declare none.
+    for (const char *name : {"outetts", "breeze_tts", "fish_audio"}) {
+        RequestInputs r = with_clip("en", "hello");
+        r.speed = 1.5f;
+        EXPECT(!has(plan_request(fam(name), r), "speed"), "speed is sent to zipvoice alone in batch 4");
+    }
+}
+
+static void batch4_languages() {
+    const struct { const char *name; const std::vector<const char *> *langs; } sets[] = {
+        {"fish_audio", &kFishLanguages}, {"outetts", &kOuteTtsLanguages}, {"voxtral_tts", &kVoxtralLanguages}};
+    EXPECT(kFishLanguages.size() == 83 && kOuteTtsLanguages.size() == 23, "the fish and outetts sets");
+    for (const auto &s : sets) {
+        const FamilyInfo &f = fam(s.name);
+        for (const char *l : *s.langs) {
+            const RequestPlan p = plan_request(f, f.clones ? with_clip(l, "hello") : in(l));
+            if (!p.error.empty()) { std::printf("FAIL batch4_languages: %s cannot speak %s: %s\n", s.name, l, p.error.c_str()); ++failures; }
+        }
+        const RequestPlan x = plan_request(f, f.clones ? with_clip("xx", "hello") : in("xx"));
+        if (!contains(x.error, std::string(s.name) + " cannot speak 'xx'; it speaks ")) {
+            std::printf("FAIL batch4_languages: %s does not refuse xx: %s\n", s.name, x.error.c_str());
+            ++failures;
+        }
+    }
+    for (const char *l : {"fil", "jv", "FIL", "pt-BR", "zh-Hant-TW"})
+        EXPECT(plan_request(fam("fish_audio"), with_clip(l, "hello")).error.empty(), "fish_audio speaks the app's codes, any case, with a region");
+    for (const char *l : {"tl", "jw"})
+        EXPECT(!plan_request(fam("fish_audio"), with_clip(l, "hello")).error.empty(), "fish_audio takes the app's codes, not the model card's");
+    // outetts: the base code, read only as the aligner's fallback (B4§2.1).
+    EXPECT(plan_request(fam("outetts"), with_clip("pt-BR", "olá")).text_language == "pt", "outetts text_language is the base code");
+    EXPECT(plan_request(fam("outetts"), with_clip("ZH-tw", "你好")).text_language == "zh", "outetts text_language is lowercased");
+}
+
+// No plan of the five holds do_sample or language; voxtral_tts never holds reference_text. outetts, breeze_tts and zipvoice get
+// the caller's draw (they would fall back to 4099/42 with a clip, 0 and 666: B4 cross-family table); fish_audio and
+// voxtral_tts draw their own.
+static void batch4_seed_and_leaks() {
+    for (const char *name : kBatch4) {
+        const FamilyInfo &f = fam(name);
+        const bool own = std::string(name) == "fish_audio" || std::string(name) == "voxtral_tts";
+        RequestInputs r = f.clones ? with_clip("en", "hello") : in("en");
+        RequestPlan p = plan_request(f, r);
+        if (!p.error.empty() || opt(p, "seed") != (own ? "<unset>" : kDrawText) || draws_own_seed(f) != own) {
+            std::printf("FAIL batch4_seed_and_leaks: %s seed %s (%s)\n", name, opt(p, "seed").c_str(), p.error.c_str());
+            ++failures;
+        }
+        EXPECT(!has(p, "do_sample") && !has(p, "language"), "batch-4 plans carry no do_sample or language");
+        r.fixed_seed = 7u;
+        EXPECT(opt(plan_request(f, r), "seed") == "7", "batch-4 plans take a fixed seed");
+    }
+    RequestInputs v = with_clip("en", "hello");
+    v.has_preset = true;
+    v.preset = "de_female";
+    const RequestPlan p = plan_request(fam("voxtral_tts"), v);
+    EXPECT(p.error.empty() && !has(p, "reference_text") && p.options.empty() && p.cached_voice_id == "de_female",
+           "voxtral_tts: a clip with a preset sends the preset alone, no options");
 }
 
 int main() {
@@ -2400,8 +2691,15 @@ int main() {
     load_mode();
     streaming_families();
     qwen3_bound();
+    outetts_bound();
     seeds();
     seed_draws();
+    batch4_rows();
+    batch4_clips();
+    batch4_voxtral();
+    batch4_zipvoice();
+    batch4_languages();
+    batch4_seed_and_leaks();
     if (failures) { std::printf("test_tts_request: %d failure(s)\n", failures); return 1; }
     std::printf("test_tts_request: ok\n");
     return 0;

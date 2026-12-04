@@ -22,7 +22,7 @@ import {
   type ModelBase,
 } from './index';
 import { planConfig } from '../planner';
-import { cardOverride, type GeneratedTtsRow } from './ttsOverrides';
+import { cardOverride, staticPresets, type GeneratedTtsRow } from './ttsOverrides';
 import { TTS_GENERATED_ROWS } from './ttsGenerated';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -66,9 +66,15 @@ const POST_PORT_TTS = [
   'soprano-1.1-80m', 'tiny-voca-4.5m', 'gradium-phonon-31m',
   'sanotts-heart-nano', 'sanotts-heart', 'sanotts-amy', 'sanotts-hfc', 'sanotts-kristin', 'sanotts-vi', 'sanotts-id', 'sanotts-cs', 'sanotts-de', 'sanotts-es', 'sanotts-fr', 'sanotts-it', 'sanotts-pt', 'sanotts-ro', 'sanotts-ru', 'sanotts-tr', 'sanotts-ne', 'sanotts-hi',
   'sopro-v2-turbo', 'pocket-tts-small-18m', 'chatterbox-turbo',
+  // batch 4 (docs/superpowers/plans/2026-12-02-tts-batch4.md), pinned in 'batch-4 speech cards' below
+  'zipvoice-distill',
+  'voxtral-4b-tts-2603',
+  'breeze-tts-2',
+  'fish-audio-s2-pro',
 ] as const;
 const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
-const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'));
+const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'), POST_PORT_TTS.indexOf('zipvoice-distill'));
+const BATCH4_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('zipvoice-distill'));
 const BEFORE_BATCH2_TTS = POST_PORT_TTS.slice(0, POST_PORT_TTS.indexOf('kokoro-82m'));
 const POST_PORT = new Set<string>([...POST_PORT_ASR.map((id) => `asr:${id}`), ...POST_PORT_TTS.map((id) => `tts:${id}`)]);
 
@@ -780,6 +786,103 @@ describe('batch-3 soprano rungs', () => {
   });
 });
 
+const VOXTRAL_NOTICE = 'The provided voice-references compatible with this model are licensed under CC BY-NC 4, e.g. from EARS, CML-TTS, IndicVoices-R and Arabic Natural Audio datasets. Thus, this model inherits the same license. You must not use this model in a manner that infringes, misappropriates, or otherwise violates any third party’s rights, including intellectual property rights.';
+const BREEZE_NOTICE = 'This Agreement permits research and non-commercial use of the Model Materials free of charge. It does not grant any commercial rights and is not an open source license. Commercial use requires a separate written license from BreezeBlue. … "Commercial Purpose" means any use primarily intended for or directed toward commercial advantage, business benefit, or monetary compensation, whether direct or indirect. Commercial Purpose includes, without limitation: (a) production use or use in a product, service, or business operation; (b) hosting or making the Model Materials, a Derivative Model, or their functionality available through an API, SaaS offering, application, plug-in, website, or other service; (c) creating or providing content, products, or services for a fee, for a client, in connection with advertising, sponsorship, subscription revenue, or any other monetized activity; … You will not, and will not permit any third party to: … (c) use the Model Materials, a Derivative Model, or any Output to clone, simulate, imitate, or impersonate a real person\'s voice, identity, likeness, or persona without that person\'s explicit and legally sufficient consent; (d) submit or use reference audio, speaker embeddings, voice prompts, recordings, performances, or other materials unless You have all rights, licenses, permissions, and consents necessary for that use; … Breeze TTS 2 is licensed under the BreezeBlue Research and Non-Commercial License Agreement. Copyright (c) 2026 RESONIA, INC. All Rights Reserved.';
+const FISH_NOTICE = 'Any use of the Fish Audio Materials or Derivative Works for a Commercial Purpose requires a separate written license agreement from Fish Audio. No commercial rights are granted under this Agreement. "Commercial Purpose" means any purpose other than a Research Purpose or Non-Commercial Purpose that is primarily intended for or directed toward commercial advantage or monetary compensation to You or others, including but not limited to: (i) creating, modifying, or distributing Your product or service, including via a hosted service or application programming interface, (ii) Your business\'s or organization\'s internal operations, and (iii) any use in connection with a product or service for which You charge a fee or generate revenue, whether directly or indirectly. … Your use of the Fish Audio Materials and Derivative Works, including any output or results of the Fish Audio Materials or Derivative Works, must comply with applicable laws and regulations (including Trade Control Laws and equivalent regulations) and adhere to Fish Audio\'s Acceptable Use Policy, which is hereby incorporated by reference. Furthermore, You will not use the Fish Audio Materials or Derivative Works, or any output or results of the Fish Audio Materials or Derivative Works, to create or improve any foundational generative AI model (excluding the Models or Derivative Works). … This model is licensed under the Fish Audio Research License, Copyright © 39 AI, INC. All Rights Reserved.';
+const CLIP_WITH_TRANSCRIPT = { builtin: 'none', custom: 'clip', required: true, transcriptRequired: true } as const;
+// The notices, verbatim from the plan's Global Constraints (docs/superpowers/plans/2026-12-02-tts-batch4.md) and the pinned Hugging Face sources (the model cards' and licences' own passages).
+const ZIPVOICE_NOTICE = 'Our code is released under the Apache 2.0 License. The pre-trained model is licensed under the CC-BY-NC due to constraints from its training data (Emilia).';
+const LICENSES: Record<string, ReturnType<typeof licenseDict>> = {
+  'zipvoice-distill': {
+    spdx: 'LicenseRef-ZipVoice-CC-BY-NC', name: 'ZipVoice pre-trained model: CC BY-NC (k2-fsa model card)',
+    url: 'https://huggingface.co/k2-fsa/ZipVoice/blob/889dd609a42f0de9cf9aac335eae42677becb1b9/README.md',
+    nonCommercial: true, requiresConsent: true, sourceRepo: 'k2-fsa/ZipVoice', attribution: 'k2-fsa', notice: ZIPVOICE_NOTICE,
+  },
+  'voxtral-4b-tts-2603': {
+    spdx: 'CC-BY-NC-4.0', name: 'Creative Commons Attribution-NonCommercial 4.0 International',
+    url: 'https://huggingface.co/audio-cpp/audio.cpp-gguf/blob/260c7cdefe0c7508190235869deae079782dd5e4/Voxtral-4B-TTS-2603-GGUF/LICENSE',
+    nonCommercial: true, requiresConsent: true, sourceRepo: 'mistralai/Voxtral-4B-TTS-2603', attribution: 'Mistral AI', notice: VOXTRAL_NOTICE,
+  },
+  'breeze-tts-2': {
+    spdx: 'LicenseRef-BreezeBlue-Research-NonCommercial-1.1', name: 'BreezeBlue Research and Non-Commercial License Agreement, Version 1.1',
+    url: 'https://huggingface.co/audio-cpp/audio.cpp-gguf/blob/260c7cdefe0c7508190235869deae079782dd5e4/Breeze-TTS-2-GGUF/LICENSE',
+    nonCommercial: true, requiresConsent: true, sourceRepo: 'BreezeBlue/Breeze-TTS-2',
+    attribution: 'Breeze TTS 2 is licensed under the BreezeBlue Research and Non-Commercial License Agreement. Copyright (c) 2026 RESONIA, INC. All Rights Reserved.',
+    notice: BREEZE_NOTICE,
+  },
+  'fish-audio-s2-pro': {
+    spdx: 'LicenseRef-Fish-Audio-Research-License', name: 'Fish Audio Research License Agreement (March 7, 2026)',
+    url: 'https://huggingface.co/fishaudio/s2-pro/blob/1de9996b6be38b745688de084d87a5633f714e4e/LICENSE.md',
+    nonCommercial: true, requiresConsent: true, sourceRepo: 'fishaudio/s2-pro', attribution: 'Built with Fish Audio', notice: FISH_NOTICE,
+  },
+};
+const VOICES: Record<string, ReturnType<typeof voiceCapability>> = {
+  'zipvoice-distill': CLIP_WITH_TRANSCRIPT,
+  'voxtral-4b-tts-2603': { builtin: 'named', custom: 'none', required: false },
+  'breeze-tts-2': CLIP_WITH_TRANSCRIPT,
+  'fish-audio-s2-pro': CLIP_WITH_TRANSCRIPT,
+};
+
+describe('batch-4 speech cards (audio.cpp 0.9.6)', () => {
+  // id → [family, graph family, default quant, the default rung's exact download (its files and the card's companions),
+  //       quants, language count, sample rate, tiers]. Sizes are the hub's at the pinned revisions. Tiers are the measured ones.
+  const ROWS: Record<string, readonly [string, string, string, number, readonly string[], number, number, readonly string[]]> = {
+    // The spec's recommended package is the default; the author's README recommends q8_0 (open question 4).
+    'zipvoice-distill': ['zipvoice', 'zipvoice', 'orig', 552696704, ['orig', 'q8_0'], 2, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    // 20 presets, no cloning; streams. The spec's recommended package (bf16) is the default (open question 4).
+    'voxtral-4b-tts-2603': ['voxtral_tts', 'voxtral_tts', 'bf16', 8030847808, ['bf16', 'q8_0'], 9, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    // q8_0 default; q4_k is in the repo but in no spec package, so it is not offered. Streams.
+    'breeze-tts-2': ['breeze_tts', 'breeze_tts', 'q8_0', 5079670336, ['q8_0', 'q4_0', 'bf16'], 2, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
+    // q8_0 default and bf16; the Q6_K/Q4_K recipe has no package. 83 languages (the HF card's enumeration; the spec says only "80+"); 44.1 kHz; streams.
+    'fish-audio-s2-pro': ['fish_audio', 'fish_audio', 'q8_0', 6317915552, ['q8_0', 'bf16'], 83, 44100, ['gpu-vulkan', 'gpu-metal']],
+  };
+
+  // The batch-4 cards that stream: every card of the four streaming families.
+  const BATCH4_STREAMS = new Set(['fish-audio-s2-pro', 'breeze-tts-2', 'voxtral-4b-tts-2603', 'zipvoice-distill']);
+
+  it.each(BATCH4_TTS.map((id) => [id] as const))('%s', (id) => {
+    const [family, graphFamily, defaultQuant, size, quants, nLangs, rate, tiers] = ROWS[id];
+    const m = must(ttsModel(id));
+    expect([m.family, m.graphFamily, m.sampleRate, m.pickDefaultQuant, m.streaming])
+      .toEqual([family, graphFamily, rate, true, BATCH4_STREAMS.has(id)]);
+    expect(m.deployments.find((d) => d.rank === 2)?.computeType).toBe(defaultQuant);
+    expect(m.sizeBytes).toBe(size);
+    expect([...new Set(m.deployments.map((d) => d.computeType))]).toEqual(quants);
+    expect(m.languages.length).toBe(nLangs);
+    expect([...new Set(m.deployments.map((d) => d.tier))]).toEqual(tiers);
+  });
+
+  it('every rung is pinned to the commit its repo\'s main was at', () => {
+    const pin: Record<string, string> = {
+      'audio-cpp/audio.cpp-gguf': '260c7cdefe0c7508190235869deae079782dd5e4',
+      'mirek190/audio.cpp': '94bbade143c5f62c0c842ef5b2119f7880fa9ee4',
+      'davidxifeng/zipvoice-gguf': 'cf07ad4c9f87cf4b5cd99e140d6935b157c41347',
+    };
+    for (const id of BATCH4_TTS) {
+      for (const d of must(ttsModel(id)).deployments) {
+        const repo = d.artifact.split('/').slice(0, 2).join('/');
+        expect(d.revision, `${id} ${d.computeType}`).toBe(pin[repo]);
+      }
+    }
+  });
+
+  it('every card asks for consent under its own non-commercial licence, with the verbatim notice', () => {
+    for (const id of BATCH4_TTS) expect(licenseDict(must(ttsModel(id))), id).toEqual(LICENSES[id]);
+  });
+
+  it('Fish Audio\'s licence requires the name "Built with Fish Audio"', () => {
+    expect(must(ttsModel('fish-audio-s2-pro')).name).toBe('S2 Pro · Built with Fish Audio');
+  });
+
+  it('voices: who has named voices, who needs a clip and its transcript', () => {
+    const cap = (id: string) => voiceCapability(must(ttsModel(id)));
+    for (const id of BATCH4_TTS) expect(cap(id), id).toEqual(VOICES[id]);
+    // Voxtral's 20 presets, casual_male first (sk_tts_request.cpp's static_presets).
+    expect(staticPresets('voxtral_tts')).toHaveLength(20);
+    expect(staticPresets('voxtral_tts')?.[0]).toBe('casual_male');
+  });
+});
+
 describe('TTS cards', () => {
   it('are the fourteen shipped before batch 1, then the generated cards of every compiled family', () => {
     const ids = ttsModels().map((m) => m.id);
@@ -816,7 +919,7 @@ describe('TTS cards', () => {
     expect(new Set(ids).size).toBe(ids.length);
     // GPU-only by the owner's decision (card f2231f4c: slower than 5x real time on a CPU, spec §10.4): greyed out on a
     // machine without a GPU tier (hardwareGated), like the 24B Voxtral recognition card.
-    const GPU_ONLY = new Set(['vibevoice-7b']);
+    const GPU_ONLY = new Set(['vibevoice-7b', 'fish-audio-s2-pro']);
     for (const m of ttsModels()) expect(m.deployments.some((d) => d.tier === 'cpu'), m.id).toBe(!GPU_ONLY.has(m.id));
   });
 
@@ -1026,6 +1129,8 @@ describe('TTS cards', () => {
       // generated checkpoints that cannot speak without a clip (ttsOverrides.ts)
       'm5_tts_voiceclone', 'cosyvoice3', 'fireredtts3_base', 'fireredtts3_instruct',
       'chatterbox', 'miotts', 'dots_tts_soar', 'dots_tts_mf', 'glm_tts', 'sopro_tts',
+      // batch 4
+      'zipvoice', 'breeze_tts', 'fish_audio',
     ]));
     // …and a family that needs a voice (pocket_tts) requires one on a card that ships no built-in voice.
     for (const m of ttsModels()) {
@@ -1269,7 +1374,8 @@ describe('speech cards stream with their family (task #199)', () => {
       'lfm2_audio_ja', 'lfm3_audio', 'm5_tts_customvoice', 'm5_tts_voiceclone', 'ming3_tts', 'moss_tts_nano', 'neutts', 'plapre',
       'pocket_tts', 'pocket_tts_small', 'qwen3_tts', 'soprano_tts', 'sopro_tts', 'supertonic', 'vibevoice', 'vibevoice_7b', 'voxcpm1',
       'voxcpm2', 'zonos3',
-    ]);
+      'breeze_tts', 'fish_audio', 'voxtral_tts', 'zipvoice',
+    ].sort());
   });
 
   it('every speech card streams exactly when its family does, but the owner\'s whole-sentence cards', () => {
@@ -1338,6 +1444,6 @@ describe('Pocket TTS asks for consent and credits Kyutai', () => {
   });
   it('both families share one licence object, and no other card gained a notice', () => {
     expect(must(ttsModel('pocket-tts-en')).license).toBe(must(ttsModel('pocket-tts-small-18m')).license);
-    for (const m of ttsModels()) if (m.family !== 'pocket_tts' && m.family !== 'pocket_tts_small') expect(m.license?.notice, m.id).toBeUndefined();
+    for (const m of ttsModels()) if (m.family !== 'pocket_tts' && m.family !== 'pocket_tts_small' && !BATCH4_TTS.includes(m.id as never)) expect(m.license?.notice, m.id).toBeUndefined();
   });
 });

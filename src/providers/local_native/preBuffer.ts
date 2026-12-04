@@ -31,6 +31,8 @@ export const EXPECTED_CHUNK_BY_FAMILY: Readonly<Record<string, number>> = {
   voxcpm1: 0.32, lfm2_audio_en: 0.32, lfm2_audio_ja: 0.32, lfm3_audio: 0.32, vibevoice: 0.27,
   // batch 3 (BigBlack round 5, same method)
   sopro_tts: 1.07, gradium_phonon: 0.32, pocket_tts_small: 0.32,
+  // batch 4 (BigBlack, same method; zipvoice has none: its later blocks are whole 128-character text chunks)
+  breeze_tts: 1.28, fish_audio: 0.28, voxtral_tts: 2.0,
 };
 
 export function expectedChunkS(family: string | undefined): number {

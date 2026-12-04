@@ -1639,6 +1639,7 @@
     "app_capture_monitor_missing": "La cattura dell'app non è partita, quindi ora viene tradotto tutto l'audio di sistema.",
     "parse_error": "Un messaggio del fornitore non è stato leggibile; la sessione continua.",
     "tts_degraded": "La riproduzione vocale è degradata; il testo tradotto continua ad arrivare.",
+    "tts_degraded_voice": "Questa voce non può essere usata con questo modello vocale ({{reason}}), quindi la sua voce è disattivata. Scegli un'altra voce nelle Impostazioni.",
     "resume_attempt_failed": "La riconnessione non è riuscita; nuovo tentativo in corso.",
     "voice_fallback": "La voce scelta non era disponibile, quindi viene usata un'altra voce.",
     "auth": "Il fornitore non ha accettato le credenziali: {{detail}}",

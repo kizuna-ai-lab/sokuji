@@ -1639,6 +1639,7 @@
     "app_capture_monitor_missing": "La capture de l'application n'a pas démarré ; tout l'audio du système est donc traduit à la place.",
     "parse_error": "Un message du fournisseur n'a pas pu être lu ; la session continue.",
     "tts_degraded": "La lecture vocale est dégradée ; le texte traduit continue d'arriver.",
+    "tts_degraded_voice": "Cette voix ne peut pas être utilisée avec ce modèle vocal ({{reason}}), sa voix est donc désactivée. Choisissez une autre voix dans les Paramètres.",
     "resume_attempt_failed": "La reconnexion a échoué ; nouvelle tentative en cours.",
     "voice_fallback": "La voix choisie n'était pas disponible, une autre voix est donc utilisée.",
     "auth": "Le fournisseur n'a pas accepté les identifiants : {{detail}}",

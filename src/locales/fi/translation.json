@@ -1639,6 +1639,7 @@
     "app_capture_monitor_missing": "Sovelluksen kaappaus ei käynnistynyt, joten nyt käännetään kaikki järjestelmän ääni.",
     "parse_error": "Tarjoajan viestiä ei voitu lukea; istunto jatkuu.",
     "tts_degraded": "Puheen toisto on heikentynyt; käännetty teksti saapuu edelleen.",
+    "tts_degraded_voice": "Tätä ääntä ei voi käyttää tämän puhemallin kanssa ({{reason}}), joten sen puhe on pois päältä. Valitse toinen ääni asetuksista.",
     "resume_attempt_failed": "Uudelleenyhdistäminen epäonnistui; yritetään uudelleen.",
     "voice_fallback": "Valittu ääni ei ollut käytettävissä, joten käytetään toista ääntä.",
     "auth": "Tarjoaja ei hyväksynyt tunnistetietoja: {{detail}}",

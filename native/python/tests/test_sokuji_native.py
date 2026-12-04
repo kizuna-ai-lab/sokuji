@@ -610,6 +610,8 @@ STREAMING_FAMILIES = {
     "dots_tts_soar", "dots_tts_mf", "vibevoice", "vibevoice_7b", "plapre", "lfm2_audio_en", "lfm2_audio_ja", "neutts",
     # batch 3: the four whose spec streams; kitten_tts, inflect_v2, piper_tts, sanoTTS, tiny_voca, chatterbox_turbo do not.
     "gradium_phonon", "pocket_tts_small", "soprano_tts", "sopro_tts",
+    # batch 4: the four whose spec streams; outetts does not.
+    "breeze_tts", "fish_audio", "voxtral_tts", "zipvoice",
 }
 
 # Batch 3 (work/native-ggml1/batch3-facts-a.md and batch3-facts-b.md), same columns. Each directory holds exactly the
@@ -639,12 +641,42 @@ BATCH3_TTS = [
 # sk_tts_options.language per model directory: a sanoTTS voice is loaded with its own language (sk_tts_request.cpp).
 LOAD_LANGUAGE = {"SK_TEST_TTS_SANOTTS_NANO_DIR": "en", "SK_TEST_TTS_SANOTTS_DE_DIR": "de"}
 
+# Batch 4 (work/native-ggml1/batch4-facts.md, cited B4§n; VieNeu deferred, kizuna-ai-lab/sokuji#911), same columns. Each
+# directory holds exactly the default rung's files at the card's pinned revision. voxtral_tts.json's voice_id enum,
+# casual_male (its default) first.
+VOXTRAL_VOICES = ["casual_male", "casual_female", "cheerful_female", "neutral_female", "neutral_male", "pt_male",
+                  "pt_female", "nl_male", "nl_female", "it_male", "it_female", "fr_male", "fr_female", "es_male",
+                  "es_female", "de_male", "de_female", "ar_male", "hi_male", "hi_female"]
+
+BATCH4_TTS = [
+    # OuteTTS, ZipVoice, Breeze and Fish need a clip and its transcript, the helper's (plan Review Focus 1).
+    ("outetts", "SK_TEST_TTS_OUTETTS_DIR", "Hello from OuteTTS.", "en", 24000, True, True, [], "clip"),
+    ("zipvoice", "SK_TEST_TTS_ZIPVOICE_DIR", "Hello from ZipVoice.", "en", 24000, True, True, [], "clip"),
+    # The English clip voices Chinese text: ZipVoice finds Chinese from the text itself (B4§10.6).
+    ("zipvoice", "SK_TEST_TTS_ZIPVOICE_DIR", "你好，世界。今天天气很好。", "zh", 24000, True, True, [], "clip"),
+    # Voxtral drops a clip and speaks a preset: the one chosen, or with none its language's (French: fr_male).
+    ("voxtral_tts", "SK_TEST_TTS_VOXTRAL_DIR", "Hello from Voxtral.", "en", 24000, False, False, VOXTRAL_VOICES, "preset"),
+    ("voxtral_tts", "SK_TEST_TTS_VOXTRAL_DIR", "Bonjour de la part de Voxtral.", "fr", 24000, False, False,
+     VOXTRAL_VOICES, None),
+    ("breeze_tts", "SK_TEST_TTS_BREEZE_DIR", "Hello from Breeze.", "en", 24000, True, True, [], "clip"),
+    # Fish speaks at its codec's default 44.1 kHz (B4§4.1).
+    ("fish_audio", "SK_TEST_TTS_FISH_DIR", "Hello from Fish.", "en", 44100, True, True, [], "clip"),
+]
+
+TTS_ROWS = BATCH1_TTS + BATCH2_TTS + BATCH3_TTS + BATCH4_TTS
+
+
+def _row_ids(rows):
+    """<model dir>-<voice>, and -<language> on a row whose first two parts another row shares (zipvoice in en and zh)."""
+    base = [f"{r[1].removeprefix('SK_TEST_TTS_').removesuffix('_DIR').removesuffix('_GGUF').lower()}-{r[8] or 'bare'}"
+            for r in rows]
+    return [f"{b}-{r[3]}" if base.count(b) > 1 else b for b, r in zip(base, rows)]
+
 
 @pytest.mark.parametrize(
     "family,env_name,text,language,rate,clones,transcript,presets,voice",
-    BATCH1_TTS + BATCH2_TTS + BATCH3_TTS,
-    ids=[f"{row[1].removeprefix('SK_TEST_TTS_').removesuffix('_DIR').removesuffix('_GGUF').lower()}-{row[8] or 'bare'}"
-         for row in BATCH1_TTS + BATCH2_TTS + BATCH3_TTS],
+    TTS_ROWS,
+    ids=_row_ids(TTS_ROWS),
 )
 def test_tts_batch1_family_speaks_on_cpu(family, env_name, text, language, rate, clones, transcript, presets, voice):
     model_dir = os.environ.get(env_name)
@@ -685,6 +717,9 @@ FRAME_FAMILIES = {
     "vibevoice",
     # batch 3: Gradium and Pocket TTS Small an 80 ms frame each, Sopro about 0.68 s (soprano: one text chunk).
     "gradium_phonon", "pocket_tts_small", "sopro_tts",
+    # batch 4: Breeze 1, 2, 4 ... up to 16 frames an event, Fish one decoded segment, Voxtral one codec flush (B4 cross-family,
+    # Streaming); ZipVoice one 128-character text chunk.
+    "breeze_tts", "fish_audio", "voxtral_tts",
 }
 STREAM_TEXT = {
     "en": "The train to the airport leaves in ten minutes. Please take your bags and follow me to platform four.",
@@ -701,7 +736,7 @@ def _streaming_rows():
             ("voxcpm1", "SK_TEST_TTS_VOXCPM1_DIR", None, "en"), ("voxcpm2", "SK_TEST_TTS_VOXCPM2_DIR", None, "zh"),
             ("irodori_tts", "SK_TEST_TTS_IRODORI_DIR", None, "ja"), ("index_tts2", "SK_TEST_TTS_INDEX_DIR", "clip", "en")]
     seen = {r[0] for r in rows}
-    for family, env_name, _text, language, _rate, _clones, _transcript, presets, voice in BATCH1_TTS + BATCH2_TTS + BATCH3_TTS:
+    for family, env_name, _text, language, _rate, _clones, _transcript, presets, voice in TTS_ROWS:
         if family in STREAMING_FAMILIES and family not in seen:
             seen.add(family)
             rows.append((family, env_name, presets[0] if voice == "preset" else voice, language))
@@ -927,6 +962,154 @@ def test_tts_index_tts2_without_a_voice_fails_cleanly():
     try:
         with pytest.raises(sokuji_native.NativeError, match="voice-ref|speaker"):
             t.synth("Hello from IndexTTS.", language="en")
+    finally:
+        t.unload()
+
+
+# Batch 4 beside its rows (plan 2026-12-02-tts-batch4.md Task 6): what a saved voice and the speed control come to.
+TTS_OUTETTS_DIR = os.environ.get("SK_TEST_TTS_OUTETTS_DIR")
+TTS_ZIPVOICE_DIR = os.environ.get("SK_TEST_TTS_ZIPVOICE_DIR")
+needs_tts_outetts = pytest.mark.skipif(not (HAVE_TREE and TTS_OUTETTS_DIR and TTS_SUPERTONIC_DIR),
+                                       reason="needs a built tree, SK_TEST_TTS_OUTETTS_DIR and SK_TEST_TTS_SUPERTONIC_DIR")
+needs_tts_zipvoice = pytest.mark.skipif(not (HAVE_TREE and TTS_ZIPVOICE_DIR),
+                                        reason="needs a built tree and SK_TEST_TTS_ZIPVOICE_DIR")
+
+# The app's longest voice clip: MAX_CLIP_SECONDS in src/lib/local-inference/native/nativeVoiceStores.ts. OuteTTS's own
+# limit is twenty seconds too (AC/docs/models/outetts.md: "recommended about 10 s, maximum is twenty seconds").
+MAX_CLIP_SECONDS = 20
+LONG_CLIP_SENTENCES = [
+    "The quick brown fox jumps over the lazy dog.",
+    "We will meet at the station a little after nine tomorrow morning.",
+    "Please bring the blue folder and the notes from last week.",
+    "The weather should be clear, so we can walk to the museum.",
+    "After lunch there is time to visit the old market by the river.",
+    "If anything changes, send me a message before you leave home.",
+    "I hope the trip is as good as the one we had in the spring.",
+    "Thank you again for helping me plan all of this.",
+]
+
+
+def _cpu_long_reference_clip(seconds):
+    """Supertonic M1 on the CPU reading LONG_CLIP_SENTENCES one by one, as many as fit in `seconds`, then silence up to
+    exactly `seconds`: a clip of the app's full length and the transcript of what it says. Returns (pcm, rate, text)."""
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    ref = sokuji_native.tts_load(TTS_SUPERTONIC_DIR, "supertonic", cpu, mode=sokuji_native.TTS_MODE_OFFLINE)
+    pieces, said, rate = [], [], 0
+    try:
+        ref.set_preset("M1")
+        for sentence in LONG_CLIP_SENTENCES:
+            pcm, rate = ref.synth(sentence, language="en")
+            if pcm.ndim > 1:
+                pcm = pcm.mean(axis=1)
+            if sum(p.shape[0] for p in pieces) + pcm.shape[0] > seconds * rate:
+                break
+            pieces.append(pcm)
+            said.append(sentence)
+    finally:
+        ref.unload()
+    clip = np.concatenate(pieces)
+    clip = np.concatenate([clip, np.zeros(seconds * rate - clip.shape[0], dtype=clip.dtype)])
+    return np.ascontiguousarray(clip, dtype=np.float32), int(rate), " ".join(said)
+
+
+@needs_tts_outetts
+def test_outetts_clones_a_20_second_clip(monkeypatch):
+    """The longest clip the app records, with its transcript: OuteTTS aligns the transcript to it word by word with its
+    embedded forced aligner, which loads from the GGUF (outetts.forced_aligner_path unset, B4§2.2). A short sentence speaks
+    on every seed, three random draws as production makes them: a clip this long slows the clone, and with audio.cpp's own
+    budget (about 3.3 s of audio for a short sentence) a word that overran failed the request on 4 of 6 seeds, so the
+    planner bounds it by the text (outetts_max_tokens, sk_tts_request.h)."""
+    monkeypatch.delenv("SOKUJI_TTS_SEED", raising=False)
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    pcm, ref_rate, ref_text = _cpu_long_reference_clip(MAX_CLIP_SECONDS)
+    assert pcm.shape[0] == MAX_CLIP_SECONDS * ref_rate
+    assert len(ref_text.split()) > 40, f"the clip says too little to stand for a full one: {ref_text!r}"
+    t = sokuji_native.tts_load(TTS_OUTETTS_DIR, "outetts", cpu)
+    try:
+        t.set_voice(pcm, ref_rate, ref_text=ref_text)
+        for draw in range(3):
+            samples, out_rate = t.synth("Hello from OuteTTS.", language="en")
+            seconds, peak = samples.shape[0] / out_rate, float(np.max(np.abs(samples)))
+            assert out_rate == 24000
+            assert 0.3 < seconds < 15.0, f"draw {draw}: {seconds:.2f} s"
+            assert peak > 0.05, f"draw {draw}: peak {peak:.3f}"
+    finally:
+        t.unload()
+
+
+# The cards the app ships that clone from a clip: each speaks with the longest clip the app records (the OuteTTS round
+# showed that a clip's length changes what a card does: a 3 s clip passed where a 20 s one failed 4 of 6 seeds).
+LONG_CLIP_CARDS = [
+    ("zipvoice", "SK_TEST_TTS_ZIPVOICE_DIR", "Hello from ZipVoice.", 24000),
+    ("breeze_tts", "SK_TEST_TTS_BREEZE_DIR", "Hello from Breeze.", 24000),
+    ("fish_audio", "SK_TEST_TTS_FISH_DIR", "Hello from Fish.", 44100),
+]
+
+
+@pytest.mark.parametrize("family,env_name,text,rate", LONG_CLIP_CARDS, ids=[row[0] for row in LONG_CLIP_CARDS])
+def test_a_shipped_clip_card_clones_a_20_second_clip(monkeypatch, family, env_name, text, rate):
+    """The longest clip the app records, with its transcript, then a short sentence on three random draws as production
+    makes them (SOKUJI_TTS_SEED unset): each must speak, 0.3 to 15 s with a real peak."""
+    model_dir = os.environ.get(env_name)
+    if not (HAVE_TREE and model_dir and TTS_SUPERTONIC_DIR):
+        pytest.skip(f"needs a built tree, {env_name} and SK_TEST_TTS_SUPERTONIC_DIR")
+    monkeypatch.delenv("SOKUJI_TTS_SEED", raising=False)
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    pcm, ref_rate, ref_text = _cpu_long_reference_clip(MAX_CLIP_SECONDS)
+    assert pcm.shape[0] == MAX_CLIP_SECONDS * ref_rate
+    assert len(ref_text.split()) > 40, f"the clip says too little to stand for a full one: {ref_text!r}"
+    t = sokuji_native.tts_load(model_dir, family, cpu)
+    try:
+        t.set_voice(pcm, ref_rate, ref_text=ref_text)
+        for draw in range(3):
+            samples, out_rate = t.synth(text, language="en")
+            seconds, peak = samples.shape[0] / out_rate, float(np.max(np.abs(samples)))
+            assert out_rate == rate
+            assert 0.3 < seconds < 15.0, f"draw {draw}: {seconds:.2f} s"
+            assert peak > 0.05, f"draw {draw}: peak {peak:.3f}"
+    finally:
+        t.unload()
+
+
+@needs_tts_zipvoice
+def test_zipvoice_speed(monkeypatch):
+    """ZipVoice is the one batch-4 family that reads speed (B4§10.4): 1.5 speaks the same text, from the same seed, at
+    least a fifth shorter than 1.0."""
+    if not TTS_SUPERTONIC_DIR:
+        pytest.skip("needs SK_TEST_TTS_SUPERTONIC_DIR for a reference clip")
+    monkeypatch.setenv("SOKUJI_TTS_SEED", "0")
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    pcm, ref_rate, ref_text = _cpu_reference_clip()
+    t = sokuji_native.tts_load(TTS_ZIPVOICE_DIR, "zipvoice", cpu)
+    try:
+        t.set_voice(pcm, ref_rate, ref_text=ref_text)
+        text = "The train to the airport leaves in ten minutes."
+        normal, rate = t.synth(text, language="en", speed=1.0)
+        fast, fast_rate = t.synth(text, language="en", speed=1.5)
+    finally:
+        t.unload()
+    assert rate == fast_rate == 24000
+    assert fast.shape[0] <= 0.8 * normal.shape[0], f"1.0: {normal.shape[0] / rate:.2f} s, 1.5: {fast.shape[0] / rate:.2f} s"
+    assert float(np.max(np.abs(fast))) > 0.05
+
+
+@needs_tts_zipvoice
+def test_zipvoice_refuses_a_kana_transcript():
+    """ZipVoice reads Chinese characters and ASCII letters only and drops any other letter (B4§10.6), so a clip whose
+    transcript has kana would be cloned from half its words: sk_tts_set_voice refuses it, naming the character."""
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    clip = (0.1 * np.sin(2 * np.pi * 220 * np.arange(24000) / 24000)).astype(np.float32)
+    t = sokuji_native.tts_load(TTS_ZIPVOICE_DIR, "zipvoice", cpu)
+    try:
+        with pytest.raises(sokuji_native.NativeError) as e:
+            t.set_voice(clip, 24000, ref_text="こんにちは、世界")
+        assert e.value.status == sokuji_native._ffi.SK_ERR_INVALID_ARGUMENT
+        assert "zipvoice" in str(e.value) and "'こ' (U+3053)" in str(e.value), str(e.value)
+        t.set_voice(clip, 24000, ref_text="你好 hello")   # Han characters and ASCII letters are what it reads
     finally:
         t.unload()
 

@@ -1639,6 +1639,7 @@
     "app_capture_monitor_missing": "Hindi nagsimula ang capture ng app, kaya isinasalin na ngayon ang buong system audio.",
     "parse_error": "Hindi mabasa ang isang mensahe mula sa provider; magpapatuloy ang session.",
     "tts_degraded": "Naantala ang pag-playback ng boses; patuloy pa ring dumarating ang isinaling teksto.",
+    "tts_degraded_voice": "Hindi magagamit ang boses na ito sa speech model na ito ({{reason}}), kaya naka-off ang pagsasalita nito. Pumili ng ibang boses sa Mga Setting.",
     "resume_attempt_failed": "Nabigo ang muling pagkonekta; sinusubukan ulit.",
     "voice_fallback": "Hindi available ang napiling boses, kaya ibang boses ang ginagamit.",
     "auth": "Hindi tinanggap ng provider ang mga kredensyal: {{detail}}",

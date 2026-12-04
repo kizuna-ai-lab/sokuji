@@ -1,6 +1,7 @@
 """The measurement harness's model-free parts: sentence sampling, language coverage, the Handy-format writer and how a
 dead cell is recorded. Run: <bench venv>/bin/python -m pytest native/tests/bench -q (see README.md)."""
 import json
+import pytest
 import pathlib
 import subprocess
 import sys
@@ -17,6 +18,17 @@ REPO = HERE.parents[2]
 # Every language a batch-1 card lists (electron/engine/catalog/ttsOverrides.ts + the specs), and the existing cards'.
 BATCH1_LANGS = {'zh', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'yue', 'it', 'ru', 'pt', 'nl', 'pl', 'ar', 'tr', 'id', 'vi', 'uk',
                 'th', 'ro', 'el', 'cs', 'fi', 'hi', 'da', 'he', 'sv'}
+
+
+class _EveryCard:
+    """The catalog of a test that is not about which cards exist: every id is a card."""
+    def __contains__(self, _card_id):
+        return True
+
+
+@pytest.fixture(autouse=True)
+def every_id_is_a_card(monkeypatch):
+    monkeypatch.setattr(tts_bench, 'catalog_ids', _EveryCard)
 
 
 def write_tsv(path, rows):
@@ -41,9 +53,15 @@ def test_sample_sentences_skips_very_long_sentences(tmp_path):
 def test_fleurs_codes_cover_every_card_language():
     missing = sorted(BATCH1_LANGS - set(fleurs.FLEURS_CODE))
     assert missing == []
-    # Every language a speech card lists, read from the catalog itself (voxcpm2's `tl` was missing).
+    # Every language a speech card lists, read from the catalog itself (voxcpm2's `tl` was missing), has a FLEURS code,
+    # except these: FLEURS (google/fleurs README config list) has no sample for them (Fish's long tail, eu and sq). Their accuracy cell is a clean
+    # `missing` (test_a_language_without_a_fleurs_sample_is_missing_not_an_error). A new gap must be named here on purpose.
+    no_sample = {'bo', 'br', 'eu', 'fo', 'ht', 'la', 'nn', 'sa', 'si', 'sq', 'yi'}
+    assert not no_sample & set(fleurs.FLEURS_CODE)
     listed = {l for c in tts_bench.cards() for l in c['languages'] if l != 'multi'}
-    assert sorted(listed - set(fleurs.FLEURS_CODE)) == []
+    assert sorted(listed - set(fleurs.FLEURS_CODE) - no_sample) == []
+    assert {l: fleurs.FLEURS_CODE[l] for l in ('as', 'mi', 'ps', 'sd', 'sn', 'yo')} == {
+        'as': 'as_in', 'mi': 'mi_nz', 'ps': 'ps_af', 'sd': 'sd_in', 'sn': 'sn_zw', 'yo': 'yo_ng'}
     assert fleurs.FLEURS_CODE['ja'] == 'ja_jp' and fleurs.FLEURS_CODE['zh'] == 'cmn_hans_cn' and fleurs.FLEURS_CODE['yue'] == 'yue_hant_hk'
 
 
@@ -596,7 +614,8 @@ def test_measurements_never_reach_the_rendered_catalog(tmp_path, monkeypatch):
 
 def test_a_side_run_merges_its_new_sections_only(tmp_path, monkeypatch):
     """BigBlack measures latency into a side file; `merge --from` brings its latency, cancel and streaming-accuracy
-    sections and their traces into the main files, and nothing else (the grades and speeds stay the main file's)."""
+    sections and their traces into the main files, and nothing else (the grades stay the main file's; speeds come
+    only from a side run on the same machine, tier by tier)."""
     assert tts_bench.TRACES == HERE / 'latency-traces.json'
     assert tts_bench.traces_for(tmp_path / 'side.json') == tmp_path / 'side.latency-traces.json'
     main = {'_machine': 'reference', 'a@q8_0': {
@@ -604,7 +623,7 @@ def test_a_side_run_merges_its_new_sections_only(tmp_path, monkeypatch):
         'latency': {'cpu': {'slowdown': 1.0}}, 'accuracy_streaming': {'en': {'error': 1.5, 'mode': 'streaming'}}}}
     main_traces = {'a@q8_0/cpu': {'family': 'f', 'sentences': [{'text': 'old'}]},
                    'a@q8_0/accuracy-en': {'family': 'f', 'sentences': [{'text': 'old'}]}}
-    side = {'_machine': 'bigblack', 'a@q8_0': {
+    side = {'_machine': 'reference', 'a@q8_0': {
         'languages': ['en'], 'accuracy': {'en': {'error': 9.0}}, 'performance': {'cpu': 9.0, 'accelerated': 9.0},
         'latency': {'accelerated': {'slowdown': 1.2}}, 'cancel': {'cpu': {'same': True}},
         'accuracy_streaming': {'en': {'missing': 'exit 1: boom'}}},
@@ -623,7 +642,7 @@ def test_a_side_run_merges_its_new_sections_only(tmp_path, monkeypatch):
     got, traces = tts_bench.load_results(), tts_bench.load_traces()
     a = got['a@q8_0']
     assert got['_machine'] == 'reference'
-    assert a['accuracy'] == {'en': {'error': 1.0}} and a['performance'] == {'cpu': 1.0}
+    assert a['accuracy'] == {'en': {'error': 1.0}} and a['performance'] == {'cpu': 9.0, 'accelerated': 9.0}
     assert a['latency'] == {'cpu': {'slowdown': 1.0}, 'accelerated': {'slowdown': 1.2}}
     assert a['cancel'] == {'cpu': {'same': True}}
     assert a['accuracy_streaming'] == {'en': {'missing': 'exit 1: boom'}}
@@ -631,6 +650,88 @@ def test_a_side_run_merges_its_new_sections_only(tmp_path, monkeypatch):
     assert traces == {'a@q8_0/cpu': main_traces['a@q8_0/cpu'],                       # untouched tier kept
                       'a@q8_0/accelerated': side_traces['a@q8_0/accelerated'],
                       'b@f16/cpu': side_traces['b@f16/cpu']}                          # the died cell's old trace dropped
+
+
+def test_a_card_the_catalog_no_longer_has_is_neither_rendered_nor_merged_back(tmp_path, monkeypatch):
+    """Task 13 dropped OuteTTS; a side file written before that still held its speeds, and the next merge put them back
+    into the shipped data. Results for a card `cards()` does not list are not written, not rendered, not merged."""
+    monkeypatch.setattr(tts_bench, 'catalog_ids', lambda: {'x', 'y'})
+    cell = {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 1.0}}
+    main = {'_machine': 'M', 'x@q8_0': cell}
+    side = {'_machine': 'M', 'x@q8_0': cell, 'dropped@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 0.12}}}
+    path = _side_merge_setup(tmp_path, monkeypatch, main, side)
+    tts_bench.merge(path)
+    assert list(tts_bench.load_results()) == ['_machine', 'x@q8_0']
+    assert 'dropped' not in (tmp_path / 'rendered.json').read_text() and 'dropped' not in (tmp_path / 'results.json').read_text()
+    # The format the file already uses.
+    assert (tmp_path / 'results.json').read_text() == json.dumps(tts_bench.load_results(), ensure_ascii=False, indent=1, sort_keys=True) + '\n'
+
+
+def _side_merge_setup(tmp_path, monkeypatch, main, side):
+    monkeypatch.setattr(tts_bench, 'RESULTS', tmp_path / 'results.json')
+    monkeypatch.setattr(tts_bench, 'RENDERED', tmp_path / 'rendered.json')
+    monkeypatch.setattr(tts_bench, 'TRACES', tmp_path / 'latency-traces.json')
+    (tmp_path / 'results.json').write_text(json.dumps(main))
+    (tmp_path / 'side.json').write_text(json.dumps(side))
+    return tmp_path / 'side.json'
+
+
+def test_a_side_run_on_the_same_machine_brings_its_speeds_tier_by_tier(tmp_path, monkeypatch):
+    main = {'_machine': 'M', 'x@q8_0': {'languages': ['en'], 'accuracy': {'en': {'error': 1.0}}, 'performance': {'cpu': 1.0, 'accelerated': 1.0}},
+            'y@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 2.0}}}
+    side = {'_machine': 'M', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'accelerated': 3.2}}}
+    path = _side_merge_setup(tmp_path, monkeypatch, main, side)
+    tts_bench.merge(path)
+    got = tts_bench.load_results()
+    assert got['x@q8_0']['performance'] == {'cpu': 1.0, 'accelerated': 3.2}   # the side wins its tier, the main keeps the other
+    assert got['x@q8_0']['accuracy'] == {'en': {'error': 1.0}}
+    assert got['y@q8_0'] == main['y@q8_0'] and got['_machine'] == 'M'
+
+
+def test_a_main_without_a_machine_takes_a_side_runs_speeds(tmp_path, monkeypatch):
+    side = {'_machine': 'M', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 3.2}}}
+    path = _side_merge_setup(tmp_path, monkeypatch, {}, side)
+    tts_bench.merge(path)
+    assert tts_bench.load_results()['x@q8_0']['performance'] == {'cpu': 3.2}
+    assert tts_bench.load_results()['_machine'] == 'M'   # the speeds say whose they are
+
+
+def test_a_side_run_from_another_machine_fails_the_merge_and_writes_nothing(tmp_path, monkeypatch):
+    main = {'_machine': 'M1', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 1.0}}}
+    side = {'_machine': 'M2', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 9.0},
+                                         'latency': {'cpu': {'slowdown': 1.0}}}}
+    path = _side_merge_setup(tmp_path, monkeypatch, main, side)
+    tts_bench.traces_for(path).write_text(json.dumps({'x@q8_0/cpu': {'family': 'f', 'sentences': []}}))
+    before = (tmp_path / 'results.json').read_text()
+    with pytest.raises(RuntimeError, match=r'M1.*M2|M2.*M1'):
+        tts_bench.merge(path)
+    assert (tmp_path / 'results.json').read_text() == before
+    assert not (tmp_path / 'latency-traces.json').exists() and not (tmp_path / 'rendered.json').exists()
+
+
+def test_merge_refuses_its_own_results_file(tmp_path, monkeypatch):
+    main = {'_machine': 'M', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 1.0}}}
+    _side_merge_setup(tmp_path, monkeypatch, main, main)
+    before = (tmp_path / 'results.json').read_text()
+    with pytest.raises(RuntimeError, match='own results'):
+        tts_bench.merge(tmp_path / 'sub' / '..' / 'results.json')
+    assert (tmp_path / 'results.json').read_text() == before
+
+
+def test_a_speed_run_on_an_empty_results_file_times_each_default_quant():
+    cards = [{'id': 'a', 'defaultQuant': 'bf16', 'rungs': [{'quant': 'bf16'}, {'quant': 'q8_0'}]},
+             {'id': 'b', 'defaultQuant': 'q4_k', 'rungs': [{'quant': 'q4_k'}]}]
+    assert [tts_bench.speed_quants(c, {}) for c in cards] == [['bf16'], ['q4_k']]
+
+
+def test_filipino_reaches_soniox_as_tagalog():
+    import numpy as np
+    assert tts_bench.choose_recognizer('soniox', 'fil', {}) == 'soniox'
+    api = FakeSoniox()
+    tts_bench.soniox_run(np.zeros(1600, dtype=np.float32), 'fil', api, sleep=lambda s: None)
+    create = next(j for m, p, j in api.calls if (m, p) == ('POST', '/v1/transcriptions'))
+    assert create['language_hints'] == ['tl']
+    assert tts_bench.SONIOX_CODE == {'fil': 'tl'}
 
 
 def test_a_speed_cell_times_the_offline_synthesis(tmp_path, monkeypatch):
@@ -819,3 +920,71 @@ def test_a_cancel_cpu_cell_runs_on_the_capped_thread_count(monkeypatch):
     monkeypatch.setenv('SK_BENCH_THREADS', '4')
     assert tts_bench.cell_threads('cpu', 'cancel') == 4
     assert tts_bench.cell_threads('cpu', 'latency') == 0 and tts_bench.cell_threads('cpu', 'speed') == 0
+
+
+def test_serbian_is_scored_in_one_script():
+    """FLEURS sr_rs is Cyrillic and Soniox answers in Latin: both sides go to Latin before scoring."""
+    ref = 'У архипелазима и језерима Вам није неопходна јахта.'
+    hyp = 'U arhipelazima i jezerima vam nije neophodna jahta.'
+    assert tts_bench.score('sr', [ref], [hyp])['error'] == 0
+    assert tts_bench.score('sr', [ref], [hyp.replace('jahta', 'auto')])['error'] > 0
+
+
+def test_a_language_without_a_fleurs_sample_is_missing_not_an_error():
+    """eu and sq have a Soniox recognizer but no FLEURS sample: a clean missing, before any model loads."""
+    for lang in ('eu', 'sq'):
+        assert lang not in fleurs.FLEURS_CODE
+        out = tts_bench.cell({'kind': 'accuracy', 'card': {}, 'quant': 'q', 'lang': lang, 'device': 'cpu', 'recognizer': 'soniox'})
+        assert out == {'missing': f'no FLEURS sample for {lang}'}
+
+
+SPEED_CELL = {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 1.0}}
+
+
+def test_speeds_for_a_removed_card_do_not_count_against_a_side_files_machine(tmp_path, monkeypatch):
+    monkeypatch.setattr(tts_bench, 'catalog_ids', lambda: {'x'})
+    main = {'_machine': 'M1', 'x@q8_0': SPEED_CELL}
+    side = {'_machine': 'M2', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'latency': {'cpu': {'ttfa': 1}}},
+            'dropped@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 9.0}}}
+    tts_bench.merge(_side_merge_setup(tmp_path, monkeypatch, main, side))
+    got = tts_bench.load_results()
+    assert got['_machine'] == 'M1' and got['x@q8_0']['performance'] == {'cpu': 1.0} and 'dropped@q8_0' not in got
+
+
+def test_a_side_run_with_speeds_and_no_machine_is_refused(tmp_path, monkeypatch):
+    main = {'x@q8_0': {'languages': ['en'], 'accuracy': {}}}
+    side = {'x@q8_0': SPEED_CELL}
+    path = _side_merge_setup(tmp_path, monkeypatch, main, side)
+    with pytest.raises(RuntimeError, match='machine'):
+        tts_bench.merge(path)
+    assert json.loads((tmp_path / 'results.json').read_text()) == main
+
+
+def test_main_speeds_without_a_machine_refuse_a_labelled_side_run(tmp_path, monkeypatch):
+    main = {'x@q8_0': SPEED_CELL}
+    side = {'_machine': 'M', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'accelerated': 2.0}}}
+    path = _side_merge_setup(tmp_path, monkeypatch, main, side)
+    with pytest.raises(RuntimeError, match='machine'):
+        tts_bench.merge(path)
+    assert json.loads((tmp_path / 'results.json').read_text()) == main
+
+
+def test_a_main_without_speeds_adopts_the_side_label_but_a_speedless_side_does_not_label(tmp_path, monkeypatch):
+    main = {'x@q8_0': {'languages': ['en'], 'accuracy': {}}}
+    side = {'_machine': 'M', 'x@q8_0': SPEED_CELL}
+    tts_bench.merge(_side_merge_setup(tmp_path, monkeypatch, main, side))
+    assert tts_bench.load_results()['_machine'] == 'M'
+    side2 = {'_machine': 'Z', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'latency': {'cpu': {'ttfa': 1}}}}
+    (tmp_path / 'side.json').write_text(json.dumps(side2))
+    (tmp_path / 'results.json').write_text(json.dumps({'x@q8_0': {'languages': ['en'], 'accuracy': {}}}))
+    tts_bench.merge(tmp_path / 'side.json')
+    assert '_machine' not in tts_bench.load_results()
+
+
+def test_speeds_of_a_removed_main_card_do_not_block_a_side_run_from_another_machine(tmp_path, monkeypatch):
+    monkeypatch.setattr(tts_bench, 'catalog_ids', lambda: {'x'})
+    main = {'_machine': 'M1', 'dropped@q8_0': SPEED_CELL, 'x@q8_0': {'languages': ['en'], 'accuracy': {}}}
+    side = {'_machine': 'M2', 'x@q8_0': SPEED_CELL}
+    tts_bench.merge(_side_merge_setup(tmp_path, monkeypatch, main, side))
+    got = tts_bench.load_results()
+    assert got['_machine'] == 'M2' and got['x@q8_0']['performance'] == {'cpu': 1.0} and 'dropped@q8_0' not in got

@@ -9,17 +9,17 @@ CACHE = pathlib.Path.home() / '.cache' / 'sokuji-native-tests' / 'fleurs'
 
 # ISO 639-1 (or -3 where the app uses it) → the FLEURS configuration of that language.
 FLEURS_CODE = {
-    'af': 'af_za', 'am': 'am_et', 'ar': 'ar_eg', 'az': 'az_az', 'be': 'be_by', 'bg': 'bg_bg', 'bn': 'bn_in',
+    'af': 'af_za', 'am': 'am_et', 'ar': 'ar_eg', 'as': 'as_in', 'az': 'az_az', 'be': 'be_by', 'bg': 'bg_bg', 'bn': 'bn_in',
     'bs': 'bs_ba', 'ca': 'ca_es', 'cs': 'cs_cz', 'cy': 'cy_gb', 'da': 'da_dk', 'de': 'de_de', 'el': 'el_gr',
     'en': 'en_us', 'es': 'es_419', 'et': 'et_ee', 'fa': 'fa_ir', 'fi': 'fi_fi', 'fil': 'fil_ph', 'tl': 'fil_ph', 'fr': 'fr_fr',
     'ga': 'ga_ie', 'gl': 'gl_es', 'gu': 'gu_in', 'he': 'he_il', 'hi': 'hi_in', 'hr': 'hr_hr', 'hu': 'hu_hu',
     'hy': 'hy_am', 'id': 'id_id', 'is': 'is_is', 'it': 'it_it', 'ja': 'ja_jp', 'jv': 'jv_id', 'ka': 'ka_ge',
     'kk': 'kk_kz', 'km': 'km_kh', 'kn': 'kn_in', 'ko': 'ko_kr', 'lb': 'lb_lu', 'lo': 'lo_la', 'lt': 'lt_lt',
-    'lv': 'lv_lv', 'mk': 'mk_mk', 'ml': 'ml_in', 'mn': 'mn_mn', 'mr': 'mr_in', 'ms': 'ms_my', 'mt': 'mt_mt',
+    'lv': 'lv_lv', 'mi': 'mi_nz', 'mk': 'mk_mk', 'ml': 'ml_in', 'mn': 'mn_mn', 'mr': 'mr_in', 'ms': 'ms_my', 'mt': 'mt_mt',
     'my': 'my_mm', 'nb': 'nb_no', 'no': 'nb_no', 'ne': 'ne_np', 'nl': 'nl_nl', 'pa': 'pa_in', 'pl': 'pl_pl',
-    'pt': 'pt_br', 'ro': 'ro_ro', 'ru': 'ru_ru', 'sk': 'sk_sk', 'sl': 'sl_si', 'sr': 'sr_rs', 'sv': 'sv_se',
+    'ps': 'ps_af', 'pt': 'pt_br', 'ro': 'ro_ro', 'ru': 'ru_ru', 'sd': 'sd_in', 'sk': 'sk_sk', 'sl': 'sl_si', 'sn': 'sn_zw', 'sr': 'sr_rs', 'sv': 'sv_se',
     'sw': 'sw_ke', 'ta': 'ta_in', 'te': 'te_in', 'th': 'th_th', 'tr': 'tr_tr', 'uk': 'uk_ua', 'ur': 'ur_pk',
-    'uz': 'uz_uz', 'vi': 'vi_vn', 'yue': 'yue_hant_hk', 'zh': 'cmn_hans_cn',
+    'uz': 'uz_uz', 'vi': 'vi_vn', 'yo': 'yo_ng', 'yue': 'yue_hant_hk', 'zh': 'cmn_hans_cn',
 }
 
 

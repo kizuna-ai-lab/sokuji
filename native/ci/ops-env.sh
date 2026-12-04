@@ -50,4 +50,10 @@ export SK_TEST_TTS_TINYVOCA_DIR=$C/tts/tiny-voca-4.5m
 export SK_TEST_TTS_GRADIUM_DIR=$C/tts/gradium-phonon-31m          # the GGUF with default-voice.safetensors
 export SK_TEST_TTS_POCKET_SMALL_DIR=$C/tts/pocket-tts-small-18m   # the GGUF with embeddings/alba.safetensors
 export SK_TEST_TTS_CHATTERBOX_TURBO_DIR=$C/tts/chatterbox-turbo
+# batch 4 (VieNeu deferred, kizuna-ai-lab/sokuji#911): the same, one directory per card id.
+export SK_TEST_TTS_OUTETTS_DIR=$C/tts/outetts-1.0-1b             # its DAC and forced aligner are inside the GGUF
+export SK_TEST_TTS_VOXTRAL_DIR=$C/tts/voxtral-4b-tts-2603
+export SK_TEST_TTS_ZIPVOICE_DIR=$C/tts/zipvoice-distill
+export SK_TEST_TTS_BREEZE_DIR=$C/tts/breeze-tts-2
+export SK_TEST_TTS_FISH_DIR=$C/tts/fish-audio-s2-pro
 exec "$@"

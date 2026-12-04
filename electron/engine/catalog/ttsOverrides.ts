@@ -164,6 +164,66 @@ export const KYUTAI_POCKET_LICENSE: License = license({
   notice: KYUTAI_POCKET_NOTICE,
 });
 
+// Batch 4's non-commercial notices: the passage of each family's licence the owner has the consent dialog quote, verbatim (global constraints).
+export const ZIPVOICE_NOTICE =
+  'Our code is released under the Apache 2.0 License. The pre-trained model is licensed under the CC-BY-NC due to constraints from its training data (Emilia).';
+export const ZIPVOICE_LICENSE: License = license({
+  spdx: 'LicenseRef-ZipVoice-CC-BY-NC',
+  name: 'ZipVoice pre-trained model: CC BY-NC (k2-fsa model card)',
+  url: 'https://huggingface.co/k2-fsa/ZipVoice/blob/889dd609a42f0de9cf9aac335eae42677becb1b9/README.md',
+  nonCommercial: true,
+  sourceRepo: 'k2-fsa/ZipVoice',
+  attribution: 'k2-fsa',
+  notice: ZIPVOICE_NOTICE,
+});
+
+export const VOXTRAL_NOTICE =
+  'The provided voice-references compatible with this model are licensed under CC BY-NC 4, e.g. from EARS, CML-TTS, IndicVoices-R and Arabic Natural Audio datasets. Thus, this model inherits the same license. You must not use this model in a manner that infringes, misappropriates, or otherwise violates any third party’s rights, including intellectual property rights.';
+export const VOXTRAL_LICENSE: License = license({
+  spdx: 'CC-BY-NC-4.0',
+  name: 'Creative Commons Attribution-NonCommercial 4.0 International',
+  url: 'https://huggingface.co/audio-cpp/audio.cpp-gguf/blob/260c7cdefe0c7508190235869deae079782dd5e4/Voxtral-4B-TTS-2603-GGUF/LICENSE',
+  nonCommercial: true,
+  sourceRepo: 'mistralai/Voxtral-4B-TTS-2603',
+  attribution: 'Mistral AI',
+  notice: VOXTRAL_NOTICE,
+});
+
+export const BREEZE_NOTICE =
+  'This Agreement permits research and non-commercial use of the Model Materials free of charge. It does not grant any commercial rights and is not an open source license. Commercial use requires a separate written license from BreezeBlue. … "Commercial Purpose" means any use primarily intended for or directed toward commercial advantage, business benefit, or monetary compensation, whether direct or indirect. Commercial Purpose includes, without limitation: (a) production use or use in a product, service, or business operation; (b) hosting or making the Model Materials, a Derivative Model, or their functionality available through an API, SaaS offering, application, plug-in, website, or other service; (c) creating or providing content, products, or services for a fee, for a client, in connection with advertising, sponsorship, subscription revenue, or any other monetized activity; … You will not, and will not permit any third party to: … (c) use the Model Materials, a Derivative Model, or any Output to clone, simulate, imitate, or impersonate a real person\'s voice, identity, likeness, or persona without that person\'s explicit and legally sufficient consent; (d) submit or use reference audio, speaker embeddings, voice prompts, recordings, performances, or other materials unless You have all rights, licenses, permissions, and consents necessary for that use; … Breeze TTS 2 is licensed under the BreezeBlue Research and Non-Commercial License Agreement. Copyright (c) 2026 RESONIA, INC. All Rights Reserved.';
+export const BREEZE_LICENSE: License = license({
+  spdx: 'LicenseRef-BreezeBlue-Research-NonCommercial-1.1',
+  name: 'BreezeBlue Research and Non-Commercial License Agreement, Version 1.1',
+  url: 'https://huggingface.co/audio-cpp/audio.cpp-gguf/blob/260c7cdefe0c7508190235869deae079782dd5e4/Breeze-TTS-2-GGUF/LICENSE',
+  nonCommercial: true,
+  sourceRepo: 'BreezeBlue/Breeze-TTS-2',
+  // Its NOTICE file's text; the licence forbids "Breeze TTS 2" only as the primary name of a derivative, so the descriptive card name stands (§4).
+  attribution: 'Breeze TTS 2 is licensed under the BreezeBlue Research and Non-Commercial License Agreement. Copyright (c) 2026 RESONIA, INC. All Rights Reserved.',
+  notice: BREEZE_NOTICE,
+});
+
+export const FISH_NOTICE =
+  'Any use of the Fish Audio Materials or Derivative Works for a Commercial Purpose requires a separate written license agreement from Fish Audio. No commercial rights are granted under this Agreement. "Commercial Purpose" means any purpose other than a Research Purpose or Non-Commercial Purpose that is primarily intended for or directed toward commercial advantage or monetary compensation to You or others, including but not limited to: (i) creating, modifying, or distributing Your product or service, including via a hosted service or application programming interface, (ii) Your business\'s or organization\'s internal operations, and (iii) any use in connection with a product or service for which You charge a fee or generate revenue, whether directly or indirectly. … Your use of the Fish Audio Materials and Derivative Works, including any output or results of the Fish Audio Materials or Derivative Works, must comply with applicable laws and regulations (including Trade Control Laws and equivalent regulations) and adhere to Fish Audio\'s Acceptable Use Policy, which is hereby incorporated by reference. Furthermore, You will not use the Fish Audio Materials or Derivative Works, or any output or results of the Fish Audio Materials or Derivative Works, to create or improve any foundational generative AI model (excluding the Models or Derivative Works). … This model is licensed under the Fish Audio Research License, Copyright © 39 AI, INC. All Rights Reserved.';
+export const FISH_LICENSE: License = license({
+  spdx: 'LicenseRef-Fish-Audio-Research-License',
+  name: 'Fish Audio Research License Agreement (March 7, 2026)',
+  url: 'https://huggingface.co/fishaudio/s2-pro/blob/1de9996b6be38b745688de084d87a5633f714e4e/LICENSE.md',
+  nonCommercial: true,
+  sourceRepo: 'fishaudio/s2-pro',
+  attribution: 'Built with Fish Audio',
+  notice: FISH_NOTICE,
+});
+/** The 83 languages of fishaudio/s2-pro's `language:` front matter at 1de9996b (the spec says only "80+"), as the app's codes
+ * (jw -> jv, tl -> fil); the same list as sk_tts_request.cpp's kFish. About 24 have no recognizer or no FLEURS sample: listed, unmeasured. */
+const FISH_LANGS = [
+  'zh', 'en', 'ja', 'ko', 'es', 'pt', 'ar', 'ru', 'fr', 'de', 'sv', 'it', 'tr', 'no',
+  'nl', 'cy', 'eu', 'ca', 'da', 'gl', 'ta', 'hu', 'fi', 'pl', 'et', 'hi', 'la', 'ur',
+  'th', 'vi', 'jv', 'bn', 'yo', 'sl', 'cs', 'sw', 'nn', 'he', 'ms', 'uk', 'id', 'kk',
+  'bg', 'lv', 'my', 'fil', 'sk', 'ne', 'fa', 'af', 'el', 'bo', 'hr', 'ro', 'sn', 'mi',
+  'yi', 'am', 'be', 'km', 'is', 'az', 'sd', 'br', 'sq', 'ps', 'mn', 'ht', 'ml', 'sr',
+  'sa', 'te', 'ka', 'bs', 'pa', 'lt', 'kn', 'si', 'hy', 'mr', 'as', 'gu', 'fo',
+];
+
 export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> = {
   // facts §1: bare synth, clip optional (transcript optional), 4 voices by template + voice id; 44.1 kHz; MIT.
   ming3_tts: {
@@ -518,6 +578,55 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'chatterbox-turbo', name: 'Chatterbox Turbo', family: 'chatterbox_turbo', packages: /^chatterbox_turbo_q8_0$/, clones: false,
       sampleRate: 24000,
+    }],
+  },
+  // B4§10: en and zh; a clip and its transcript are required (it speaks nothing without them); eSpeak through its session option;
+  // 24 kHz; CC BY-NC (the k2-fsa model card; the GGUF repo's apache-2.0 tag misses it). The spec's recommended package is the default
+  // until the q8_0 rung is graded (open question 4). Streams one whole text chunk per event.
+  zipvoice: {
+    batch: 4, pinRevision: true,
+    cards: [{
+      id: 'zipvoice-distill', name: 'ZipVoice Distill', family: 'zipvoice', packages: /^zipvoice_distill_/, clones: true,
+      voiceRequired: true, transcriptRequired: true, sampleRate: 24000, license: ZIPVOICE_LICENSE,
+      cpuStreams: false,   // CPU: replayed start 14.6 s vs 14.3 s offline, worst sentence 900 ms over (batch 4 Task 14 replay, stutter.json; the rule is #213's)
+    }],
+  },
+  // B4§6: nine languages; 20 built-in presets (casual_male first; the same list as sk_tts_request.cpp's static_presets) and no cloning
+  // (a clip makes it throw); 24 kHz; streams. bf16 is the spec's recommended package and the default until q8_0 is graded (open question 4).
+  // CC BY-NC 4.0 (its voice references are), so it gates on consent.
+  voxtral_tts: {
+    batch: 4, pinRevision: true,
+    cards: [{
+      id: 'voxtral-4b-tts-2603', name: 'Voxtral 4B TTS', family: 'voxtral_tts', packages: /^voxtral_4b_tts_2603_/, clones: false,
+      sampleRate: 24000, license: VOXTRAL_LICENSE,
+      cpuStreams: false,   // CPU: replayed start 20.1 s vs 21.9 s offline, but its worst sentence starts 122 ms after its offline one (batch 4 Task 14 replay, stutter.json; the rule is #213's)
+      presets: [
+        'casual_male', 'casual_female', 'cheerful_female', 'neutral_female', 'neutral_male', 'pt_male', 'pt_female', 'nl_male',
+        'nl_female', 'it_male', 'it_female', 'fr_male', 'fr_female', 'es_male', 'es_female', 'de_male', 'de_female', 'ar_male',
+        'hi_male', 'hi_female',
+      ],
+    }],
+  },
+  // B4§3: zh and en; q8_0 (default), q4_0 and bf16 (breeze-tts-2-q4_k.gguf is in the repo but in no spec package). Without a clip it speaks
+  // a new random voice per request, so a clip and its transcript are required (voice design is the owner's later feature); 24 kHz;
+  // streams; bf16_activations=on is set by sk_tts_request.cpp. BreezeBlue non-commercial licence: consent gate.
+  // English text in parentheses can be read as a vocal event ("(laugh)"), and Chinese text in square brackets likewise (B4§3.1): reported, not changed.
+  breeze_tts: {
+    batch: 4, pinRevision: true,
+    cards: [{
+      id: 'breeze-tts-2', name: 'Breeze TTS 2', family: 'breeze_tts', packages: /^breeze_tts_2_(q8_0|q4_0|bf16)$/, clones: true,
+      voiceRequired: true, transcriptRequired: true, sampleRate: 24000, license: BREEZE_LICENSE,
+      cpuStreams: false,   // CPU: replayed start 25.9 s vs 20.2 s offline, 19 of 20 sentences without a stall (batch 4 Task 14 replay, stutter.json; the rule is #213's)
+    }],
+  },
+  // B4§4: 83 languages; q8_0 (default) and bf16 (the Q6_K/Q4_K recipe has no package); 44.1 kHz; streams. Without a clip it speaks a new
+  // random voice per request, so a clip and its transcript are required. Its licence (§IV(a)(iii)) requires "Built with Fish Audio",
+  // so the name carries it as "Pocket TTS ... · Kyutai" carries Kyutai. Bracketed text in a translation can be read as an inline prosody tag (B4§4.3).
+  fish_audio: {
+    batch: 4, pinRevision: true,
+    cards: [{
+      id: 'fish-audio-s2-pro', name: 'S2 Pro · Built with Fish Audio', family: 'fish_audio', packages: /^fish_audio_s2_pro_/,
+      languages: FISH_LANGS, clones: true, voiceRequired: true, transcriptRequired: true, sampleRate: 44100, license: FISH_LICENSE,
     }],
   },
 };

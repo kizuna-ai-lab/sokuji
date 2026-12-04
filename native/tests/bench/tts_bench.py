@@ -85,6 +85,17 @@ def cards() -> list:
     return json.loads(out.stdout)
 
 
+_CATALOG_IDS = None
+
+
+def catalog_ids():
+    """The ids of the cards that exist, read once (`cards()` starts Node)."""
+    global _CATALOG_IDS
+    if _CATALOG_IDS is None:
+        _CATALOG_IDS = {c['id'] for c in cards()}
+    return _CATALOG_IDS
+
+
 def resolve_url(repo: str, path: str, revision) -> str:
     """The hub's download URL; each path segment quoted (GLM-TTS's folder is 'Text to audio (TTS)')."""
     import urllib.parse
@@ -133,9 +144,17 @@ SONIOX_LANGS = frozenset('af ar az be bg bn bs ca cs cy da de el en es et eu fa 
                          'lt lv mk ml mr ms nl no pa pl pt ro ru sk sl sq sr sv sw ta te th tl tr uk ur vi zh'.split())
 
 
+# The app's code for a language where Soniox's differs (a card lists Filipino as `fil`; Soniox takes `tl`).
+SONIOX_CODE = {'fil': 'tl'}
+
+
+def soniox_code(lang: str) -> str:
+    return SONIOX_CODE.get(lang, lang)
+
+
 def choose_recognizer(requested: str, lang: str, handy_table: dict):
     """'soniox' or 'handy' for `lang` when `requested` ('soniox'/'handy') is asked for, or None (unmeasured)."""
-    if requested.startswith('soniox') and lang in SONIOX_LANGS:
+    if requested.startswith('soniox') and soniox_code(lang) in SONIOX_LANGS:
         return 'soniox'
     return 'handy' if lang in handy_table else None
 
@@ -200,7 +219,7 @@ def soniox_run(pcm16k, lang: str, api, sleep=time.sleep, key: str = '', timeout_
     try:
         file_id = check(*api('POST', '/v1/files', form=('clip.wav', _wav16k(pcm16k), 'audio/wav')), 'upload')['id']
         transcription_id = check(*api('POST', '/v1/transcriptions', json_body={
-            'model': SONIOX_MODEL, 'file_id': file_id, 'language_hints': [lang]}), 'transcribe')['id']
+            'model': SONIOX_MODEL, 'file_id': file_id, 'language_hints': [soniox_code(lang)]}), 'transcribe')['id']
         waited = 0.0
         while True:
             state = check(*api('GET', f'/v1/transcriptions/{transcription_id}'), 'poll')
@@ -227,6 +246,16 @@ def soniox_run(pcm16k, lang: str, api, sleep=time.sleep, key: str = '', timeout_
 
 # ------------------------------------------------------------------------------------------------------------- scoring
 
+_SR = dict(zip('абвгдђежзијклљмнњопрстћуфхцчџш', ['a', 'b', 'v', 'g', 'd', 'đ', 'e', 'ž', 'z', 'i', 'j', 'k', 'l', 'lj', 'm', 'n', 'nj',
+                                                       'o', 'p', 'r', 's', 't', 'ć', 'u', 'f', 'h', 'c', 'č', 'dž', 'š']))
+_SR.update({k.upper(): v.capitalize() for k, v in list(_SR.items())})
+
+
+def sr_latin(text: str) -> str:
+    """Serbian Cyrillic to Latin (the standard 1:1 mapping); text already in Latin passes through."""
+    return ''.join(_SR.get(c, c) for c in text)
+
+
 def score(lang: str, refs: list, hyps: list) -> dict:
     """transcribe.cpp's scoring (scripts/wer/score.py): its normaliser, WER or CER by language, bootstrap CI; percent."""
     import jiwer
@@ -235,6 +264,8 @@ def score(lang: str, refs: list, hyps: list) -> dict:
     from score import bootstrap_error_rate_ci, resolve_metric, resolve_normalizer
     metric = resolve_metric(lang, 'auto')
     norm = resolve_normalizer(lang)
+    if lang == 'sr':   # FLEURS is Cyrillic, Soniox answers in Latin: compare in one script
+        refs, hyps = [sr_latin(t) for t in refs], [sr_latin(t) for t in hyps]
     pairs = [(norm(r), norm(h)) for r, h in zip(refs, hyps)]
     if metric == 'cer':
         pairs = [(''.join(r.split()), ''.join(h.split())) for r, h in pairs]
@@ -420,15 +451,17 @@ def save_seam(folder, name: str, chunks: list, rate: int) -> None:
 
 
 def cell(args: dict) -> dict:
-    import numpy as np
-    sys.path.insert(0, str(REPO / 'native' / 'python'))
-    import sokuji_native as sk
-    sk.init(n_threads=cell_threads(args.get('device', 'cpu'), args.get('kind', 'accuracy')))
     card, quant, lang = args['card'], args['quant'], args.get('lang')
     requested = args.get('recognizer', 'handy')
     use = choose_recognizer(requested, lang, json.loads((HERE / 'recognizers.json').read_text())) if args['kind'] == 'accuracy' else None
     if args['kind'] == 'accuracy' and use is None:
         return {'missing': f'no recognizer for {lang}'}   # before loading the speech model, not after
+    if args['kind'] == 'accuracy' and lang not in fleurs.FLEURS_CODE:
+        return {'missing': f'no FLEURS sample for {lang}'}   # eu, sq: a recognizer but no reference sentences
+    import numpy as np
+    sys.path.insert(0, str(REPO / 'native' / 'python'))
+    import sokuji_native as sk
+    sk.init(n_threads=cell_threads(args.get('device', 'cpu'), args.get('kind', 'accuracy')))
     soniox = use == 'soniox'
     asr_path = recognizer(lang) if use == 'handy' else None
     dev = _device(sk, args['device'])
@@ -755,13 +788,14 @@ def save_traces(traces: dict, path=None) -> None:
     (path or TRACES).write_text('{\n' + body + '\n}\n', encoding='utf-8')
 
 
-# What a side run (another machine, SK_BENCH_RESULTS) brings back: its grades and speeds stay its own.
-MERGED_SECTIONS = ('latency', 'cancel', 'accuracy_streaming')
+# What a side run (another machine, SK_BENCH_RESULTS) brings back: its grades stay its own. Its speeds (`performance`)
+# come back too, tier by tier, but only from the same machine (merge checks).
+MERGED_SECTIONS = ('latency', 'cancel', 'accuracy_streaming', 'performance')
 
 
 def merge_side(results: dict, traces: dict, side: dict, side_traces: dict) -> None:
-    """A side run's MERGED_SECTIONS into `results`, cell by cell (the side wins a tier or language both have), and the
-    trace of every cell it brings (a cell it brings without one drops the main file's)."""
+    """A side run's MERGED_SECTIONS into `results`, cell by cell (the side wins a tier or language both have; the
+    main's other tiers and every other section stay), and the trace of every cell it brings (a cell it brings without one drops the main file's)."""
     for key, s in side.items():
         if key.startswith('_'):
             continue
@@ -782,13 +816,39 @@ def merge_side(results: dict, traces: dict, side: dict, side_traces: dict) -> No
 def merge(side_path) -> None:
     """`merge --from <side results.json>`: the side run (and its traces beside it) into this run's files."""
     side_path = pathlib.Path(side_path)
+    if side_path.resolve() == pathlib.Path(RESULTS).resolve():
+        raise RuntimeError(f'merge: {side_path} is this run\'s own results file; --from takes a side run\'s')
     results, traces = load_results(), load_traces()
-    merge_side(results, traces, json.loads(side_path.read_text()), load_traces(traces_for(side_path)))
+    side = json.loads(side_path.read_text())
+    known = catalog_ids()
+    # A card the catalog dropped is left out first: its cells are not merged, so its speeds must not decide anything.
+    side = {k: v for k, v in side.items() if k.startswith('_') or k.split('@')[0] in known}
+    def has_speeds(r):
+        return any(s.get('performance') for k, s in r.items() if not k.startswith('_'))
+    brings_speeds = has_speeds(side)
+    # The main's removed cards go too (save_and_render would drop them anyway): their speeds are not data.
+    results = {k: v for k, v in results.items() if k.startswith('_') or k.split('@')[0] in known}
+    main_has_speeds = has_speeds(results)
+    if brings_speeds:   # a speed means a machine: never mix two, never guess one
+        main_machine, side_machine = results.get('_machine'), side.get('_machine')
+        if not side_machine:
+            raise RuntimeError("merge: the side run brings speeds but carries no `_machine`; nothing merged")
+        if main_has_speeds and main_machine != side_machine:
+            raise RuntimeError(f"merge: this results file's machine is {main_machine!r} but the side run's is "
+                             f"{side_machine!r}; nothing merged")
+    merge_side(results, traces, side, load_traces(traces_for(side_path)))
+    if brings_speeds and not main_has_speeds:
+        results['_machine'] = side['_machine']   # the speeds just merged are that machine's
     save_and_render(results)
     save_traces(traces)
 
 
 def save_and_render(results: dict) -> None:
+    """Writes the results and the catalog rendered from them. A key for a card `cards()` no longer lists (one the
+    catalog dropped, back in a side file that still held it) is left out of both."""
+    known = catalog_ids()
+    for key in [k for k in results if not k.startswith('_') and k.split('@')[0] not in known]:
+        del results[key]
     RESULTS.write_text(json.dumps(results, ensure_ascii=False, indent=1, sort_keys=True) + '\n')
     models, rows = [], {}
     for key, r in sorted(results.items()):

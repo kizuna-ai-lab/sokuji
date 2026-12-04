@@ -448,4 +448,41 @@ export const TTS_GENERATED_ROWS: readonly GeneratedTtsRow[] = [
       q8_0: ['chatterbox-turbo-q8_0.gguf', 699102368, []],
     },
   },
+  {
+    id: 'zipvoice-distill', graphFamily: 'zipvoice', order: 400,
+    languages: ['en', 'zh'],
+    repo: 'davidxifeng/zipvoice-gguf', revision: 'cf07ad4c9f87cf4b5cd99e140d6935b157c41347', dir: '', defaultQuant: 'orig',
+    quants: {
+      orig: ['zipvoice-distill-orig.gguf', 552696704, []],
+      q8_0: ['zipvoice-distill-q8_0.gguf', 158356128, []],
+    },
+  },
+  {
+    id: 'breeze-tts-2', graphFamily: 'breeze_tts', order: 401,
+    languages: ['zh', 'en'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Breeze-TTS-2-GGUF', defaultQuant: 'q8_0',
+    quants: {
+      q4_0: ['breeze-tts-2-q4_0.gguf', 3794800192, []],
+      q8_0: ['breeze-tts-2-q8_0.gguf', 5079670336, []],
+      bf16: ['breeze-tts-2-bf16.gguf', 7342918784, []],
+    },
+  },
+  {
+    id: 'fish-audio-s2-pro', graphFamily: 'fish_audio', order: 402,
+    languages: ['zh', 'en', 'ja', 'ko', 'es', 'pt', 'ar', 'ru', 'fr', 'de', 'sv', 'it', 'tr', 'no', 'nl', 'cy', 'eu', 'ca', 'da', 'gl', 'ta', 'hu', 'fi', 'pl', 'et', 'hi', 'la', 'ur', 'th', 'vi', 'jv', 'bn', 'yo', 'sl', 'cs', 'sw', 'nn', 'he', 'ms', 'uk', 'id', 'kk', 'bg', 'lv', 'my', 'fil', 'sk', 'ne', 'fa', 'af', 'el', 'bo', 'hr', 'ro', 'sn', 'mi', 'yi', 'am', 'be', 'km', 'is', 'az', 'sd', 'br', 'sq', 'ps', 'mn', 'ht', 'ml', 'sr', 'sa', 'te', 'ka', 'bs', 'pa', 'lt', 'kn', 'si', 'hy', 'mr', 'as', 'gu', 'fo'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Fish-Audio-S2-Pro-GGUF', defaultQuant: 'q8_0',
+    quants: {
+      q8_0: ['fish-audio-s2-pro-q8_0.gguf', 6317915552, []],
+      bf16: ['fish-audio-s2-pro-bf16.gguf', 10229282400, []],
+    },
+  },
+  {
+    id: 'voxtral-4b-tts-2603', graphFamily: 'voxtral_tts', order: 403,
+    languages: ['en', 'fr', 'es', 'de', 'it', 'pt', 'nl', 'ar', 'hi'],
+    repo: 'audio-cpp/audio.cpp-gguf', revision: '260c7cdefe0c7508190235869deae079782dd5e4', dir: 'Voxtral-4B-TTS-2603-GGUF', defaultQuant: 'bf16',
+    quants: {
+      bf16: ['voxtral-4b-tts-2603-bf16.gguf', 8030847808, []],
+      q8_0: ['voxtral-4b-tts-2603-q8_0.gguf', 4722918208, []],
+    },
+  },
 ];
