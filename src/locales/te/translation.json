@@ -1639,6 +1639,7 @@
     "app_capture_monitor_missing": "యాప్ క్యాప్చర్ ప్రారంభం కాలేదు, కాబట్టి ఇప్పుడు మొత్తం సిస్టమ్ ఆడియో అనువదించబడుతోంది.",
     "parse_error": "ప్రదాత నుండి వచ్చిన సందేశాన్ని చదవలేకపోయాము; సెషన్ కొనసాగుతుంది.",
     "tts_degraded": "వాయిస్ ప్లేబ్యాక్ నాణ్యత తగ్గింది; అనువదించిన వచనం రావడం కొనసాగుతోంది.",
+    "tts_degraded_voice": "Speech is off for this session: the chosen voice can't be used with this speech model ({{reason}}). Choose another voice in Settings.",
     "resume_attempt_failed": "మళ్లీ కనెక్ట్ చేయడం విఫలమైంది; మళ్లీ ప్రయత్నిస్తోంది.",
     "voice_fallback": "ఎంచుకున్న వాయిస్ అందుబాటులో లేదు, కాబట్టి మరొక వాయిస్ ఉపయోగించబడుతోంది.",
     "auth": "ప్రదాత ఆధారాలను ఆమోదించలేదు: {{detail}}",

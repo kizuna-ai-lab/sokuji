@@ -19,7 +19,7 @@ import type { NativeHost, NativeInitReport, NativeStage } from '../../lib/local-
 import { nativeEngines, type LocalNativeEngines, type NativeAsrLike, type NativeTranslationLike, type NativeTtsLike, type NativeTtsReady, type NativeTurnsLike } from './engines';
 import { speakNative } from './speech';
 import { ttsMissing } from '../../lib/local-inference/sessions/speech';
-import { applyVoice, voiceClipMissing } from './voice';
+import { applyVoiceOrExplain, refusalParams, voiceClipMissing } from './voice';
 import type { TurnConnection } from '../../lib/turn/TurnRuntime';
 
 /**
@@ -264,7 +264,7 @@ class NativeSession implements AdapterSession {
         };
         tts.onClosed = (message) => this.ttsDied(tts, message);
         this.loadedStage('tts', ttsConfig.modelId, ready, this.request.clock.now() - startedAt);
-        const applied = await applyVoice(tts, ttsConfig, target, ready, this.host);
+        const applied = await applyVoiceOrExplain(tts, ttsConfig, target, ready, this.host);
         if (this.ended) return;
         // It died while the voice was applied: `ttsDied` has said so.
         if (this.tts !== tts) {
@@ -289,7 +289,7 @@ class NativeSession implements AdapterSession {
       }
       this.frame('in', 'local.native.init.tts.error', { model: ttsConfig.modelId, error: describeCause(error) });
       this.dropTts(tts);
-      this.notices.push({ code: 'tts_degraded', message: `TTS unavailable, continuing without it: ${describeCause(error)}`, cause: error });
+      this.notices.push({ code: 'tts_degraded', message: `TTS unavailable, continuing without it: ${describeCause(error)}`, ...refusalParams(error), cause: error });
     }
     loaded('tts');
   }

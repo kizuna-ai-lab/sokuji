@@ -1,5 +1,6 @@
 import { eligibleCustomVoices, requiresVoiceClip, voiceCapability, type VoiceCapability } from '../../lib/local-inference/native/nativeCatalog';
 import type { NativeModelInfo } from '../../lib/local-inference/native/nativeProtocol';
+import { voiceRefusalReason } from '../../lib/local-inference/native/voiceRefusal';
 import { reconcileTtsVoice } from '../../lib/local-inference/native/nativeTtsVoiceReconciliation';
 import type { LocalNativeConfig } from './config';
 import type { NativeTtsLike, NativeTtsReady } from './engines';
@@ -66,4 +67,19 @@ export async function applyVoice(
     if (payload?.kind === 'clip') await tts.setReferenceVoice(payload.audio, payload.sampleRate, payload.transcript);
   }
   return applied;
+}
+
+/** `applyVoice`, a rejection of which carries the reason the voice was refused (for the session's notice). */
+export async function applyVoiceOrExplain(...args: Parameters<typeof applyVoice>): Promise<Awaited<ReturnType<typeof applyVoice>>> {
+  try {
+    return await applyVoice(...args);
+  } catch (error) {
+    throw Object.assign(error instanceof Error ? error : new Error(String(error)), { voiceRefusal: voiceRefusalReason(error) });
+  }
+}
+
+/** The notice params a rejection of `applyVoiceOrExplain` brings: the reason, when it is a voice that was refused. */
+export function refusalParams(error: unknown): { params: { reason: string } } | Record<string, never> {
+  const reason = (error as { voiceRefusal?: unknown } | null)?.voiceRefusal;
+  return typeof reason === 'string' ? { params: { reason } } : {};
 }

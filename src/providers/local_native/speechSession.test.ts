@@ -104,6 +104,17 @@ describe("Local Native's speech session", () => {
     expect(h.of('degraded')).toEqual([expect.objectContaining({ code: 'tts_degraded', message: expect.stringMatching(/needs a voice clip/) })]);
   });
 
+  it("a voice the card refuses keeps tts_degraded and carries the engine's reason, without its prefix and status", async () => {
+    const clips: NativeHost['voiceStore'] = () => ({ list: async () => [{ id: 3, name: 'clip 3' }], resolveApply: async () => ({ kind: 'clip', audio: new Float32Array([1]), sampleRate: 24000, transcript: 'こんにちは' }) });
+    const reason = "zipvoice cannot read 'こ' (U+3053) in the reference clip's transcript: it reads Chinese characters and ASCII letters only";
+    const h = create(voice({ voice: 'custom:3', capability: cloneOnly, host: createFakeNativeHost({ voiceStore: clips }) }));
+    h.tts.refuseReference = new Error(`sk_tts_set_voice: ${reason} (status -1)`);
+    const opening = h.session.open();
+    h.tts.ready();
+    await expect(opening).resolves.toBeUndefined();
+    expect(h.of('degraded')).toEqual([expect.objectContaining({ code: 'tts_degraded', params: { reason } })]);
+  });
+
   it('applies the stored built-in voice before the first sentence; a substituted clip says voice_fallback', async () => {
     const voices = [{ name: 'Bella', language: 'en', curated: true, unstable: false, default: false }];
     const named = await opened(voice({ voice: 'builtin:Bella', host: createFakeNativeHost({ listVoices: async () => voices as never }) }));

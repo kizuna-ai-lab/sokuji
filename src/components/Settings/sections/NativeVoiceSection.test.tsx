@@ -389,6 +389,25 @@ describe('NativeVoiceSection', () => {
       await waitFor(() => expect(playedAudio()).toEqual(clipAudio));
     });
 
+    it("says why the engine refused the voice, and still replays the clip", async () => {
+      const { playedAudio } = stubWebAudio();
+      const reason = "zipvoice cannot read 'こ' (U+3053) in the reference clip's transcript: it reads Chinese characters and ASCII letters only";
+      const synthesize = vi.fn().mockRejectedValue(new Error(`sk_tts_set_voice: ${reason} (status -1)`));
+      vi.mocked(createPreviewTts).mockReturnValue({ synthesize, close: vi.fn() });
+      const clipAudio = new Float32Array([0.7, 0.8]);
+      const store = storeWithClip({
+        resolveApply: vi.fn().mockResolvedValue({ kind: 'clip', audio: clipAudio, sampleRate: 16000, transcript: 'こんにちは' }),
+      });
+
+      render(<NativeVoiceSection {...baseProps} store={store} />);
+      openPicker();
+      await inGrid().findByRole('button', { name: 'MyClone' });
+      fireEvent.click(within(rowFor('MyClone')).getByRole('button', { name: /play/i }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+      await waitFor(() => expect(playedAudio()).toEqual(clipAudio));
+    });
+
     it('disables preview with a reason while a session is active, and never dials out', async () => {
       // The sidecar's TTS engine is a process singleton guarded by `_owner_conn`;
       // a panel-issued tts_generate during a session returns _not_owner_error. So

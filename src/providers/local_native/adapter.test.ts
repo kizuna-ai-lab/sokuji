@@ -175,6 +175,21 @@ describe('opening', () => {
     conformant(t.log, speaking);
   });
 
+  it("a voice the card refuses keeps tts_degraded and carries the engine's reason, without its prefix and status", async () => {
+    const clips: NativeHost['voiceStore'] = () => ({ list: async () => [{ id: 3, name: 'clip 3' }], resolveApply: async () => ({ kind: 'clip', audio: new Float32Array([1]), sampleRate: 24000, transcript: 'こんにちは' }) });
+    const reason = "zipvoice cannot read 'こ' (U+3053) in the reference clip's transcript: it reads Chinese characters and ASCII letters only";
+    const t = begin(config({ tts: { ...TTS, voice: 'custom:3', capability: { builtin: 'none', custom: 'clip', required: true } } }), speaking, createFakeNativeHost({ voiceStore: clips }));
+    t.tts.refuseReference = new Error(`sk_tts_set_voice: ${reason} (status -1)`);
+    t.asr.ready();
+    t.translation.ready();
+    t.tts.ready();
+    t.turns.ready();
+    await t.starting;
+    await settle();
+    expect(ofKind(t.log, 'degraded')).toEqual([expect.objectContaining({ code: 'tts_degraded', params: { reason } })]);
+    conformant(t.log, speaking);
+  });
+
   it('a voice-clip lookup that throws leaves the session without speech, and the text goes on (#578 ruling 10)', async () => {
     const host = createFakeNativeHost({ voiceStore: () => { throw new Error('lookup broke'); } });
     const t = await open(config({ tts: { ...TTS, capability: { builtin: 'none', custom: 'clip', required: true } } }), speaking, host);

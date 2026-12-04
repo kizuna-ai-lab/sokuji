@@ -22,6 +22,7 @@ import { VoiceImportError } from '../../../lib/local-inference/voiceStorage';
 import { createPreviewTts, type PreviewTtsHandle } from '../../../lib/local-inference/native/nativePreviewTts';
 import { resolvePreviewSample } from '../../../lib/tts/previewSample';
 import { previewCacheKey, getCachedPreview, setCachedPreview } from '../../../lib/tts/previewCache';
+import { voiceRefusalReason } from '../../../lib/local-inference/native/voiceRefusal';
 import { reportError, describeCause } from '../../../lib/diagnostics/report';
 
 // The preview audition has no speed control of its own (unlike the session's
@@ -393,8 +394,10 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
       setCachedPreview(cacheKey, result);
       if (signal?.aborted) return null;
       return result;
-    } catch {
+    } catch (error) {
       if (signal?.aborted) return null;
+      // The clip is replayed, and the engine's reason (a voice it refuses) is said beside it.
+      setCaptureError(voiceRefusalReason(error));
       return clip;
     } finally {
       synthInFlightRef.current = false;

@@ -80,6 +80,8 @@ export class FakeNativeTts implements NativeTtsLike {
   inits: Array<Parameters<NativeTtsLike['init']>[0]> = [];
   voices: string[] = [];
   references: Array<{ sampleRate: number; transcript?: string }> = [];
+  /** When set, the engine refuses the clip (what `sk_tts_set_voice` does for a transcript the card cannot read). */
+  refuseReference: Error | null = null;
   spoken: string[] = [];
   disposes = 0;
   private loading = deferred<NativeTtsReady>();
@@ -89,7 +91,7 @@ export class FakeNativeTts implements NativeTtsLike {
   ready(over: Partial<NativeTtsReady> = {}) { this.loading.resolve({ sampleRate: 24000, streaming: false, clones: false, ...REPORT, ...over }); }
   failInit(message: string) { this.loading.reject(new Error(message)); }
   setVoice(name: string) { this.voices.push(name); return Promise.resolve(); }
-  setReferenceVoice(_audio: Float32Array, sampleRate: number, transcript?: string) { this.references.push({ sampleRate, transcript }); return Promise.resolve(); }
+  setReferenceVoice(_audio: Float32Array, sampleRate: number, transcript?: string) { if (this.refuseReference) return Promise.reject(this.refuseReference); this.references.push({ sampleRate, transcript }); return Promise.resolve(); }
   generate(text: string, _speed: number, onChunk?: (pcm: Float32Array) => void) {
     this.spoken.push(text);
     const d = deferred<{ samples: Float32Array; sampleRate: number; generationTimeMs: number }>();

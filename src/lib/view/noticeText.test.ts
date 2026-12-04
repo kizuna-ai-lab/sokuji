@@ -35,6 +35,13 @@ describe('noticeText', () => {
     expect(words).toBe('notices.source_ended:3');
   });
 
+  it("words a refused voice with the engine's own sentence, and any other speech degradation as before", () => {
+    const reason = "zipvoice cannot read 'こ' (U+3053) in the reference clip's transcript: it reads Chinese characters and ASCII letters only";
+    expect(noticeText(plainT, { code: 'tts_degraded', message: 'x', params: { reason } })).toContain(reason);
+    expect(noticeText(t, { code: 'tts_degraded', message: 'x', params: { reason } })).toMatch(/^notices\.tts_degraded_voice\|/);
+    expect(noticeText(t, { code: 'tts_degraded', message: 'out of memory' })).toBe('notices.tts_degraded|Speech playback is degraded; the translated text still arrives.');
+  });
+
   it('shows the message itself for a code it has no words for, or no code', () => {
     expect(noticeText(t, { code: 'fake_build_refused', message: 'The fake refuses to build (fault knob).' })).toBe('The fake refuses to build (fault knob).');
     expect(noticeText(t, { message: 'plain' })).toBe('plain');

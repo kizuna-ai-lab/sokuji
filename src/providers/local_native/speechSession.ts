@@ -19,7 +19,7 @@ import { ttsMissing, type TtsUnavailableCode } from '../../lib/local-inference/s
 import type { LocalNativeConfig } from './config';
 import type { NativeTtsLike, NativeTtsReady } from './engines';
 import { speakNative } from './speech';
-import { applyVoice, voiceClipMissing } from './voice';
+import { applyVoiceOrExplain, refusalParams, voiceClipMissing } from './voice';
 
 /** The leg's voice: the whole session's TTS config, with the host its session asks. */
 export type NativeVoiceConfig = NonNullable<LocalNativeConfig['tts']> & { host: NativeHost };
@@ -92,7 +92,7 @@ export function startNativeSpeech(
     queue = [];
     settleOver();
     dispose();
-    events.degraded({ code: 'tts_degraded', message, ...(cause === undefined ? {} : { cause }) });
+    events.degraded({ code: 'tts_degraded', message, ...(cause === undefined ? {} : { ...refusalParams(cause), cause }) });
   };
 
   /** Reads one stretch. Resolves when its last sentence has settled, or at once when the session is over. */
@@ -175,7 +175,7 @@ export function startNativeSpeech(
     tts.onClosed = (message) => lost(`Speech synthesis stopped: ${message}`);
     frame('in', 'local.native.init.tts.ready', { model: config.modelId, loadTimeMs: loaded.loadTimeMs ?? clock.now() - startedAt, device: loaded.device });
     config.host.plan('tts', { ...loaded, model: config.modelId, device: loaded.device ?? 'cpu' });
-    const applied = await applyVoice(tts, config, target, loaded, config.host);
+    const applied = await applyVoiceOrExplain(tts, config, target, loaded, config.host);
     if (closed || gone) return;
     voiceLabel = applied.voice;
     if (applied.substituted) {

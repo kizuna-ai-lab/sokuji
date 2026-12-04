@@ -118,6 +118,8 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   // The adapters' degradations (CLIENT_DIAGNOSTICS).
   parse_error: "A message from the provider couldn't be read; the session continues.",
   tts_degraded: 'Speech playback is degraded; the translated text still arrives.',
+  // A voice the speech model refused (the engine's sentence rides in `params.reason`).
+  tts_degraded_voice: "Speech is off for this session: the chosen voice can't be used with this speech model ({{reason}}). Choose another voice in Settings.",
   resume_attempt_failed: 'Reconnecting failed; trying again.',
   voice_fallback: 'The chosen voice was unavailable, so another voice is used.',
   // The screen the Qwen engine was reading is gone (spec 2026-10-22): the sentence names no window and no button (the
@@ -238,6 +240,8 @@ function wordsKey(code: string, params: Record<string, string | number> | undefi
     if (named && `${key}_owner` in NOTICE_WORDS) key = `${key}_owner`;
     else if (!named && `${key}_owner_unnamed` in NOTICE_WORDS) key = `${key}_owner_unnamed`;
   }
+  // A refused voice says why.
+  if (params?.reason && `${key}_voice` in NOTICE_WORDS) key = `${key}_voice`;
   if (!named && !key.endsWith('_unnamed') && `${key}_unnamed` in NOTICE_WORDS) key = `${key}_unnamed`;
   return key;
 }
