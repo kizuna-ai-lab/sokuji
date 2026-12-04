@@ -546,4 +546,7 @@ family the app loads offline ships its offline graph's op recording beside the s
 `"auto"`) and allows a digit as long as an ideograph; a seed draw that throws no longer ends the process, and a fixed seed
 is never drawn; a streamed sentence that produces no audio fails as an offline one does; a remembered private copy of the
 eSpeak-ng data is checked again before each reuse, and its one-time warning is not lost to a refused load.
-Current native version is 1.5.1 (ABI 3).
+`native-v1.6.0`: batch 4's speech families — ZipVoice, Voxtral TTS, Breeze TTS 2, Fish Audio S2 Pro and OuteTTS (OuteTTS
+has no app card yet: kizuna-ai-lab/sokuji#918); Sokuji sets OuteTTS's token budget from the text, so a long voice clip no
+longer cuts a short sentence off; Qwen3-TTS's op recording is re-recorded for its target-language prompt.
+Current native version is 1.6.0 (ABI 3).
