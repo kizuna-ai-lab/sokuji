@@ -59,8 +59,9 @@ describe('text selection', () => {
     expect(selectable).toContain('.import-cmd__term pre');
   });
 
-  it('captions in a caption bar\'s expanded list are not: the bar moves by dragging', () => {
-    expect(bodyOf('.subtitle-stream.expanded .row-text')).toMatch(/user-select:\s*none/);
+  it('so are captions in a caption bar, compact or expanded: only its toolbar drags', () => {
+    expect(selectable).toContain('.subtitle-stream__line');
+    expect(rules.some(([sel, body]) => sel.includes('.subtitle-stream') && sel.includes('.row-text') && /user-select:\s*none/.test(body))).toBe(false);
   });
 
   it('every class it lets select is one a component renders', () => {

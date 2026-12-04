@@ -7,18 +7,14 @@
 // message, an identifier a support email asks for)? List its class here.
 
 // The conversation: what was said, its translation, and system rows such as
-// a connection error.
+// a connection error. Captions in a caption bar (the desktop caption window,
+// the extension's overlay on a page) are the same content: compact lines
+// here, the expanded list through `.row-text`. Only the bar's toolbar moves
+// the window (SubtitleBar), so selecting a caption doesn't fight a drag.
 .row-text,
-.sys-row__text {
+.sys-row__text,
+.subtitle-stream__line {
   user-select: text;
-}
-
-// Except in a caption bar's expanded list, both the desktop caption window and
-// the extension's overlay on a page: a bar moves by dragging anywhere on it
-// (useOverlayDragResize.ts), and selecting a caption would fight the drag. The
-// same rows are selectable in the main window and the side panel.
-.subtitle-stream.expanded .row-text {
-  user-select: none;
 }
 
 // Live notes while a session runs, and the notes saved with a record.
