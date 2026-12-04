@@ -396,8 +396,9 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
       return result;
     } catch (error) {
       if (signal?.aborted) return null;
-      // The clip is replayed, and the engine's reason (a voice it refuses) is said beside it.
-      setCaptureError(voiceRefusalReason(error));
+      // The clip is replayed; when the engine refused the voice, its reason is said beside it.
+      const reason = voiceRefusalReason(error);
+      if (reason !== null) setCaptureError(reason);
       return clip;
     } finally {
       synthInFlightRef.current = false;

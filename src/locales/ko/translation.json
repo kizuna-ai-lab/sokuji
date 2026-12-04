@@ -1639,7 +1639,7 @@
     "app_capture_monitor_missing": "앱 캡처가 시작되지 않아 지금은 시스템 오디오 전체가 대신 번역되고 있습니다.",
     "parse_error": "제공자로부터 온 메시지를 읽을 수 없습니다. 세션은 계속됩니다.",
     "tts_degraded": "음성 재생 품질이 저하되었지만 번역된 텍스트는 계속 도착합니다.",
-    "tts_degraded_voice": "Speech is off for this session: the chosen voice can't be used with this speech model ({{reason}}). Choose another voice in Settings.",
+    "tts_degraded_voice": "이 세션에서는 음성이 꺼졌습니다. 선택한 음성은 이 음성 모델에서 사용할 수 없습니다({{reason}}). 설정에서 다른 음성을 선택하세요.",
     "resume_attempt_failed": "재연결에 실패했습니다. 다시 시도합니다.",
     "voice_fallback": "선택한 음성을 사용할 수 없어 다른 음성을 사용합니다.",
     "auth": "제공자가 자격 증명을 수락하지 않았습니다: {{detail}}",

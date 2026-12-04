@@ -190,6 +190,21 @@ describe('opening', () => {
     conformant(t.log, speaking);
   });
 
+  it('a voice that fails for any other reason than a refusal keeps tts_degraded with no reason', async () => {
+    const clips: NativeHost['voiceStore'] = () => ({ list: async () => [{ id: 3, name: 'clip 3' }], resolveApply: async () => ({ kind: 'clip', audio: new Float32Array([1]), sampleRate: 24000, transcript: 'hello' }) });
+    const t = begin(config({ tts: { ...TTS, voice: 'custom:3', capability: { builtin: 'none', custom: 'clip', required: true } } }), speaking, createFakeNativeHost({ voiceStore: clips }));
+    t.tts.refuseReference = new Error('sk_tts_set_voice: model is unloaded (status -2)');
+    t.asr.ready();
+    t.translation.ready();
+    t.tts.ready();
+    t.turns.ready();
+    await t.starting;
+    await settle();
+    const [notice] = ofKind(t.log, 'degraded');
+    expect(notice).toEqual(expect.objectContaining({ code: 'tts_degraded' }));
+    expect(notice).not.toHaveProperty('params');
+  });
+
   it('a voice-clip lookup that throws leaves the session without speech, and the text goes on (#578 ruling 10)', async () => {
     const host = createFakeNativeHost({ voiceStore: () => { throw new Error('lookup broke'); } });
     const t = await open(config({ tts: { ...TTS, capability: { builtin: 'none', custom: 'clip', required: true } } }), speaking, host);

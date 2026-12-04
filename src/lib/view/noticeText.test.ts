@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { TFunction } from 'i18next';
 import i18next from 'i18next';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import en from '../../locales/en/translation.json';
 import { APP_CAPTURE_LOST, APP_MONITOR_MISSING, LOOPBACK_DENIED, SILENT_NO_PERMISSION } from '../audio/capture/systemAudio';
 import { MIC_LOST_USING_OTHER, MIC_LOST_WAITING, MIC_NOW_USING } from '../audio/capture/mic';
@@ -40,6 +42,15 @@ describe('noticeText', () => {
     expect(noticeText(plainT, { code: 'tts_degraded', message: 'x', params: { reason } })).toContain(reason);
     expect(noticeText(t, { code: 'tts_degraded', message: 'x', params: { reason } })).toMatch(/^notices\.tts_degraded_voice\|/);
     expect(noticeText(t, { code: 'tts_degraded', message: 'out of memory' })).toBe('notices.tts_degraded|Speech playback is degraded; the translated text still arrives.');
+  });
+
+  it('has the refused-voice sentence in every locale, in its own language, with its reason', () => {
+    const dir = join(process.cwd(), 'src/locales');
+    const sentence = (lang: string) => (JSON.parse(readFileSync(join(dir, lang, 'translation.json'), 'utf8')) as { notices: Record<string, string> }).notices.tts_degraded_voice;
+    for (const lang of readdirSync(dir).filter((d) => existsSync(join(dir, d, 'translation.json')) && d !== 'en')) {
+      expect(sentence(lang), lang).toContain('{{reason}}');
+      expect(sentence(lang), lang).not.toBe(en.notices.tts_degraded_voice);
+    }
   });
 
   it('shows the message itself for a code it has no words for, or no code', () => {

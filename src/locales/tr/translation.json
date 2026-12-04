@@ -1639,7 +1639,7 @@
     "app_capture_monitor_missing": "Uygulama yakalaması başlamadı, bu yüzden artık tüm sistem sesi çevriliyor.",
     "parse_error": "Sağlayıcıdan gelen bir mesaj okunamadı; oturum devam ediyor.",
     "tts_degraded": "Konuşma oynatma düşük kalitede; çevrilen metin gelmeye devam ediyor.",
-    "tts_degraded_voice": "Speech is off for this session: the chosen voice can't be used with this speech model ({{reason}}). Choose another voice in Settings.",
+    "tts_degraded_voice": "Bu oturumda konuşma kapalı: seçilen ses bu konuşma modeliyle kullanılamıyor ({{reason}}). Ayarlar'dan başka bir ses seçin.",
     "resume_attempt_failed": "Yeniden bağlanma başarısız oldu; tekrar deneniyor.",
     "voice_fallback": "Seçilen ses kullanılamadı, bu yüzden başka bir ses kullanılıyor.",
     "auth": "Sağlayıcı kimlik bilgilerini kabul etmedi: {{detail}}",

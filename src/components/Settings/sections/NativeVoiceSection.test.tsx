@@ -408,6 +408,25 @@ describe('NativeVoiceSection', () => {
       await waitFor(() => expect(playedAudio()).toEqual(clipAudio));
     });
 
+    it('keeps today\'s silent clip replay for a failure that is not a refusal: no raw engine text', async () => {
+      const { playedAudio } = stubWebAudio();
+      const synthesize = vi.fn().mockRejectedValue(new Error('sk_tts_set_voice: model is unloaded (status -2)'));
+      vi.mocked(createPreviewTts).mockReturnValue({ synthesize, close: vi.fn() });
+      const clipAudio = new Float32Array([0.7, 0.8]);
+      const store = storeWithClip({
+        resolveApply: vi.fn().mockResolvedValue({ kind: 'clip', audio: clipAudio, sampleRate: 16000, transcript: 'hi' }),
+      });
+
+      render(<NativeVoiceSection {...baseProps} store={store} />);
+      openPicker();
+      await inGrid().findByRole('button', { name: 'MyClone' });
+      fireEvent.click(within(rowFor('MyClone')).getByRole('button', { name: /play/i }));
+
+      await waitFor(() => expect(playedAudio()).toEqual(clipAudio));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByText(/unloaded/)).toBeNull();
+    });
+
     it('disables preview with a reason while a session is active, and never dials out', async () => {
       // The sidecar's TTS engine is a process singleton guarded by `_owner_conn`;
       // a panel-issued tts_generate during a session returns _not_owner_error. So

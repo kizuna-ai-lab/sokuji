@@ -69,16 +69,18 @@ export async function applyVoice(
   return applied;
 }
 
-/** `applyVoice`, a rejection of which carries the reason the voice was refused (for the session's notice). */
+/** `applyVoice`, a rejection of which by the engine's refusal of the voice carries the reason (for the session's notice). */
 export async function applyVoiceOrExplain(...args: Parameters<typeof applyVoice>): Promise<Awaited<ReturnType<typeof applyVoice>>> {
   try {
     return await applyVoice(...args);
   } catch (error) {
-    throw Object.assign(error instanceof Error ? error : new Error(String(error)), { voiceRefusal: voiceRefusalReason(error) });
+    const reason = voiceRefusalReason(error);
+    if (reason === null) throw error;
+    throw Object.assign(error as Error, { voiceRefusal: reason });
   }
 }
 
-/** The notice params a rejection of `applyVoiceOrExplain` brings: the reason, when it is a voice that was refused. */
+/** The notice params a rejection of `applyVoiceOrExplain` brings: the reason, when the engine refused the voice. */
 export function refusalParams(error: unknown): { params: { reason: string } } | Record<string, never> {
   const reason = (error as { voiceRefusal?: unknown } | null)?.voiceRefusal;
   return typeof reason === 'string' ? { params: { reason } } : {};
