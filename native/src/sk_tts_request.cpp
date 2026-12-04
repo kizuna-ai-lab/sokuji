@@ -1515,8 +1515,8 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
         // Neither reads the target language (B4§3.1, §10.1). zipvoice's `language` option is an eSpeak voice, not sent: its
         // default en-us serves every English segment, and it finds Chinese from the text itself (B4§10.4, §10.6).
         const bool zip = is(f, "zipvoice");
-        if (!lookup(zip ? kEnZh : kZhEn, 2, base_language(code))) {
-            p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(zip ? kEnZh : kZhEn, 2);
+        if (!(zip ? lookup(TABLE(kEnZh), base_language(code)) : lookup(TABLE(kZhEn), base_language(code)))) {
+            p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + (zip ? spoken(TABLE(kEnZh)) : spoken(TABLE(kZhEn)));
             return p;
         }
     }

@@ -588,7 +588,7 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'zipvoice-distill', name: 'ZipVoice Distill', family: 'zipvoice', packages: /^zipvoice_distill_/, clones: true,
       voiceRequired: true, transcriptRequired: true, sampleRate: 24000, license: ZIPVOICE_LICENSE,
-      cpuStreams: false,   // CPU: replayed start 14.6 s vs 14.3 s offline, worst sentence 900 ms over (task #213, stutter.json)
+      cpuStreams: false,   // CPU: replayed start 14.6 s vs 14.3 s offline, worst sentence 900 ms over (batch 4 Task 14 replay, stutter.json; the rule is #213's)
     }],
   },
   // B4§6: nine languages; 20 built-in presets (casual_male first; the same list as sk_tts_request.cpp's static_presets) and no cloning
@@ -599,7 +599,7 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'voxtral-4b-tts-2603', name: 'Voxtral 4B TTS', family: 'voxtral_tts', packages: /^voxtral_4b_tts_2603_/, clones: false,
       sampleRate: 24000, license: VOXTRAL_LICENSE,
-      cpuStreams: false,   // CPU: replayed start 20.1 s vs 21.9 s offline, but its worst sentence starts 122 ms after its offline one (task #213, stutter.json)
+      cpuStreams: false,   // CPU: replayed start 20.1 s vs 21.9 s offline, but its worst sentence starts 122 ms after its offline one (batch 4 Task 14 replay, stutter.json; the rule is #213's)
       presets: [
         'casual_male', 'casual_female', 'cheerful_female', 'neutral_female', 'neutral_male', 'pt_male', 'pt_female', 'nl_male',
         'nl_female', 'it_male', 'it_female', 'fr_male', 'fr_female', 'es_male', 'es_female', 'de_male', 'de_female', 'ar_male',
@@ -616,7 +616,7 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'breeze-tts-2', name: 'Breeze TTS 2', family: 'breeze_tts', packages: /^breeze_tts_2_(q8_0|q4_0|bf16)$/, clones: true,
       voiceRequired: true, transcriptRequired: true, sampleRate: 24000, license: BREEZE_LICENSE,
-      cpuStreams: false,   // CPU: replayed start 25.9 s vs 20.2 s offline, 19 of 20 sentences without a stall (task #213, stutter.json)
+      cpuStreams: false,   // CPU: replayed start 25.9 s vs 20.2 s offline, 19 of 20 sentences without a stall (batch 4 Task 14 replay, stutter.json; the rule is #213's)
     }],
   },
   // B4§4: 83 languages; q8_0 (default) and bf16 (the Q6_K/Q4_K recipe has no package); 44.1 kHz; streams. Without a clip it speaks a new
