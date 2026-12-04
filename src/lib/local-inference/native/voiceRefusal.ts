@@ -9,6 +9,6 @@ import { redact } from '../../diagnostics/redact';
  */
 export function voiceRefusalReason(error: unknown): string | null {
   if (!(error instanceof Error)) return null;
-  const match = /^sk_tts_set_voice:\s*([\s\S]*?)\s*\(status -1\)$/.exec(error.message);
+  const match = /^(?:sk_tts_set_voice:\s*)+([\s\S]*?)\s*\(status -1\)$/.exec(error.message);
   return match ? redact(match[1]) : null;
 }
