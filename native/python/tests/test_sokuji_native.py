@@ -1038,6 +1038,41 @@ def test_outetts_clones_a_20_second_clip(monkeypatch):
         t.unload()
 
 
+# The cards the app ships that clone from a clip: each speaks with the longest clip the app records (the OuteTTS round
+# showed that a clip's length changes what a card does: a 3 s clip passed where a 20 s one failed 4 of 6 seeds).
+LONG_CLIP_CARDS = [
+    ("zipvoice", "SK_TEST_TTS_ZIPVOICE_DIR", "Hello from ZipVoice.", 24000),
+    ("breeze_tts", "SK_TEST_TTS_BREEZE_DIR", "Hello from Breeze.", 24000),
+    ("fish_audio", "SK_TEST_TTS_FISH_DIR", "Hello from Fish.", 44100),
+]
+
+
+@pytest.mark.parametrize("family,env_name,text,rate", LONG_CLIP_CARDS, ids=[row[0] for row in LONG_CLIP_CARDS])
+def test_a_shipped_clip_card_clones_a_20_second_clip(monkeypatch, family, env_name, text, rate):
+    """The longest clip the app records, with its transcript, then a short sentence on three random draws as production
+    makes them (SOKUJI_TTS_SEED unset): each must speak, 0.3 to 15 s with a real peak."""
+    model_dir = os.environ.get(env_name)
+    if not (HAVE_TREE and model_dir and TTS_SUPERTONIC_DIR):
+        pytest.skip(f"needs a built tree, {env_name} and SK_TEST_TTS_SUPERTONIC_DIR")
+    monkeypatch.delenv("SOKUJI_TTS_SEED", raising=False)
+    sokuji_native.init()
+    cpu = next(d for d in sokuji_native.devices() if d.kind == "cpu")
+    pcm, ref_rate, ref_text = _cpu_long_reference_clip(MAX_CLIP_SECONDS)
+    assert pcm.shape[0] == MAX_CLIP_SECONDS * ref_rate
+    assert len(ref_text.split()) > 40, f"the clip says too little to stand for a full one: {ref_text!r}"
+    t = sokuji_native.tts_load(model_dir, family, cpu)
+    try:
+        t.set_voice(pcm, ref_rate, ref_text=ref_text)
+        for draw in range(3):
+            samples, out_rate = t.synth(text, language="en")
+            seconds, peak = samples.shape[0] / out_rate, float(np.max(np.abs(samples)))
+            assert out_rate == rate
+            assert 0.3 < seconds < 15.0, f"draw {draw}: {seconds:.2f} s"
+            assert peak > 0.05, f"draw {draw}: peak {peak:.3f}"
+    finally:
+        t.unload()
+
+
 @needs_tts_zipvoice
 def test_zipvoice_speed(monkeypatch):
     """ZipVoice is the one batch-4 family that reads speed (B4§10.4): 1.5 speaks the same text, from the same seed, at
