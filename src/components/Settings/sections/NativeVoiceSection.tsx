@@ -107,6 +107,10 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
 }) => {
   const { t } = useTranslation();
   const [captureError, setCaptureError] = useState<string | null>(null);
+  // A preview's own refusal/failure: it lives only until the next preview starts
+  // or the selected model changes, unlike capture (import/record) errors.
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  useEffect(() => { setPreviewError(null); }, [ttsModelId]);
   const [customVoices, setCustomVoices] = useState<NativeCustomVoice[]>([]);
 
   // Dedicated sidecar connection for the preview audition, owned by this
@@ -298,6 +302,7 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
   // cancelled (PreviewTtsHandle.synthesize takes no signal), so this only
   // ever short-circuits around it, never stops it.
   const handlePreview = useCallback(async (id: string, signal?: AbortSignal) => {
+    setPreviewError(null);
     if (id.startsWith('builtin:')) {
       // Mirrors the clone branch's own early check below (after its await):
       // a superseded/unmounted request should never reach the network, even
@@ -341,7 +346,7 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
         // can produce must not read as a failure. The clone branch below has
         // always made this distinction; this branch did not.
         if (signal?.aborted) return null;
-        setCaptureError(t('voiceLibrary.previewFailed', 'Could not synthesize a preview for this voice.'));
+        setPreviewError(t('voiceLibrary.previewFailed', 'Could not synthesize a preview for this voice.'));
         return null;
       } finally {
         synthInFlightRef.current = false;
@@ -398,7 +403,7 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
       if (signal?.aborted) return null;
       // The clip is replayed; when the engine refused the voice, its reason is said beside it.
       const reason = voiceRefusalReason(error);
-      if (reason !== null) setCaptureError(reason);
+      if (reason !== null) setPreviewError(reason);
       return clip;
     } finally {
       synthInFlightRef.current = false;
@@ -515,6 +520,9 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
       )}
       {captureError && (
         <div className="voice-capture-error" role="alert">{captureError}</div>
+      )}
+      {previewError && (
+        <div className="voice-capture-error" role="alert">{previewError}</div>
       )}
     </>
   );

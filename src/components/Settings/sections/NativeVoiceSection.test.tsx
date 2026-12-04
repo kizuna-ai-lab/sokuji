@@ -408,6 +408,46 @@ describe('NativeVoiceSection', () => {
       await waitFor(() => expect(playedAudio()).toEqual(clipAudio));
     });
 
+    it('clears the previous refusal when a later preview starts', async () => {
+      const { playedAudio } = stubWebAudio();
+      const reason = "zipvoice cannot read 'こ' (U+3053) in the reference clip's transcript: it reads Chinese characters and ASCII letters only";
+      const synthesize = vi.fn()
+        .mockRejectedValueOnce(new Error(`sk_tts_set_voice: ${reason} (status -1)`))
+        .mockResolvedValue({ audio: new Float32Array([0.25]), sampleRate: 24000 });
+      vi.mocked(createPreviewTts).mockReturnValue({ synthesize, close: vi.fn() });
+      const store = storeWithClip({
+        resolveApply: vi.fn().mockResolvedValue({ kind: 'clip', audio: new Float32Array([0.7, 0.8]), sampleRate: 16000, transcript: 'こんにちは' }),
+      });
+
+      render(<NativeVoiceSection {...baseProps} store={store} />);
+      openPicker();
+      await inGrid().findByRole('button', { name: 'MyClone' });
+      fireEvent.click(within(rowFor('MyClone')).getByRole('button', { name: /play/i }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+
+      fireEvent.click(within(rowFor('Ava')).getByRole('button', { name: /play/i }));
+      await waitFor(() => expect(synthesize).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(playedAudio()).toEqual(new Float32Array([0.25])));
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('clears the refusal when the selected model changes', async () => {
+      stubWebAudio();
+      const reason = 'zipvoice cannot read this transcript';
+      const synthesize = vi.fn().mockRejectedValue(new Error(`sk_tts_set_voice: ${reason} (status -1)`));
+      vi.mocked(createPreviewTts).mockReturnValue({ synthesize, close: vi.fn() });
+      const store = storeWithClip();
+
+      const { rerender } = render(<NativeVoiceSection {...baseProps} store={store} />);
+      openPicker();
+      await inGrid().findByRole('button', { name: 'MyClone' });
+      fireEvent.click(within(rowFor('MyClone')).getByRole('button', { name: /play/i }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+
+      rerender(<NativeVoiceSection {...baseProps} store={store} ttsModelId="other_model" />);
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    });
+
     it('keeps today\'s silent clip replay for a failure that is not a refusal: no raw engine text', async () => {
       const { playedAudio } = stubWebAudio();
       const synthesize = vi.fn().mockRejectedValue(new Error('sk_tts_set_voice: model is unloaded (status -2)'));
