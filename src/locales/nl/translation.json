@@ -1639,7 +1639,7 @@
     "app_capture_monitor_missing": "Het vastleggen van de app is niet gestart, dus wordt nu alle systeemaudio vertaald.",
     "parse_error": "Een bericht van de provider kon niet worden gelezen; de sessie gaat door.",
     "tts_degraded": "Spraakweergave is verslechterd; de vertaalde tekst blijft aankomen.",
-    "tts_degraded_voice": "Spraak staat uit voor deze sessie: de gekozen stem kan niet met dit spraakmodel worden gebruikt ({{reason}}). Kies een andere stem in Instellingen.",
+    "tts_degraded_voice": "Deze stem kan niet met dit spraakmodel worden gebruikt ({{reason}}), dus de spraak ervan staat uit. Kies een andere stem in Instellingen.",
     "resume_attempt_failed": "Opnieuw verbinden is mislukt; nieuwe poging.",
     "voice_fallback": "De gekozen stem was niet beschikbaar, dus wordt een andere stem gebruikt.",
     "auth": "De provider heeft de inloggegevens niet geaccepteerd: {{detail}}",

@@ -1639,7 +1639,7 @@
     "app_capture_monitor_missing": "La captura de la aplicación no se inició, por lo que ahora se traduce todo el audio del sistema.",
     "parse_error": "No se pudo leer un mensaje del proveedor; la sesión continúa.",
     "tts_degraded": "La reproducción de voz está degradada; el texto traducido sigue llegando.",
-    "tts_degraded_voice": "La voz está desactivada en esta sesión: la voz elegida no se puede usar con este modelo de voz ({{reason}}). Elige otra voz en Ajustes.",
+    "tts_degraded_voice": "Esta voz no se puede usar con este modelo de voz ({{reason}}), así que su voz está desactivada. Elige otra voz en Ajustes.",
     "resume_attempt_failed": "La reconexión falló; reintentando.",
     "voice_fallback": "La voz elegida no estaba disponible, así que se usa otra voz.",
     "auth": "El proveedor no aceptó las credenciales: {{detail}}",

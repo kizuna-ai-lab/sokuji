@@ -119,7 +119,7 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   parse_error: "A message from the provider couldn't be read; the session continues.",
   tts_degraded: 'Speech playback is degraded; the translated text still arrives.',
   // A voice the speech model refused (the engine's sentence rides in `params.reason`).
-  tts_degraded_voice: "Speech is off for this session: the chosen voice can't be used with this speech model ({{reason}}). Choose another voice in Settings.",
+  tts_degraded_voice: "This voice can't be used with this speech model ({{reason}}), so its speech is off. Choose another voice in Settings.",
   resume_attempt_failed: 'Reconnecting failed; trying again.',
   voice_fallback: 'The chosen voice was unavailable, so another voice is used.',
   // The screen the Qwen engine was reading is gone (spec 2026-10-22): the sentence names no window and no button (the

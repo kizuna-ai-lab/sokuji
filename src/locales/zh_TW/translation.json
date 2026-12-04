@@ -1639,7 +1639,7 @@
     "app_capture_monitor_missing": "應用程式擷取未能啟動，現在改為翻譯整個系統的聲音。",
     "parse_error": "無法讀取來自提供商的訊息；工作階段將繼續。",
     "tts_degraded": "語音播放已降級；翻譯文字仍會正常送達。",
-    "tts_degraded_voice": "本次工作階段已關閉語音：所選聲音無法用於此語音模型（{{reason}}）。請在設定中選擇其他聲音。",
+    "tts_degraded_voice": "此聲音無法用於此語音模型（{{reason}}），因此該聲音的語音已關閉。請在設定中選擇其他聲音。",
     "resume_attempt_failed": "重新連線失敗，正在重試。",
     "voice_fallback": "所選語音不可用，已改用另一個語音。",
     "auth": "提供商未接受憑證：{{detail}}",
