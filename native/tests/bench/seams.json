@@ -55,6 +55,34 @@
    "median": 0
   }
  },
+ "breeze-tts-2@q8_0/accelerated": {
+  "native": {
+   "max": 5.5228924613090955,
+   "median": 0.9583819747919885
+  },
+  "perChunk": {
+   "max": 9.103081745410918,
+   "median": 5.7050498803095095
+  },
+  "stateful": {
+   "max": 5.4520871176796,
+   "median": 1.00669015929537
+  }
+ },
+ "breeze-tts-2@q8_0/cpu": {
+  "native": {
+   "max": 3.195509937164819,
+   "median": 1.4591437679112806
+  },
+  "perChunk": {
+   "max": 11.695007726538451,
+   "median": 1.7561049572092657
+  },
+  "stateful": {
+   "max": 2.778551835988058,
+   "median": 1.558709493925383
+  }
+ },
  "dots-tts-mf@q8_0/accelerated": {
   "native": {
    "max": 2.5057222596854616,
@@ -69,6 +97,20 @@
    "median": 0.7009883689137304
   }
  },
+ "dots-tts-mf@q8_0/cpu": {
+  "native": {
+   "max": 2.204805213559591,
+   "median": 0.8081757190720941
+  },
+  "perChunk": {
+   "max": 2.204805213559591,
+   "median": 0.8081757190720941
+  },
+  "stateful": {
+   "max": 2.204805213559591,
+   "median": 0.8081757190720941
+  }
+ },
  "dots-tts-soar@q8_0/accelerated": {
   "native": {
    "max": 3.737963605107476,
@@ -81,6 +123,62 @@
   "stateful": {
    "max": 3.737963605107476,
    "median": 1.444906713391499
+  }
+ },
+ "dots-tts-soar@q8_0/cpu": {
+  "native": {
+   "max": 3.8335288349934378,
+   "median": 1.3900404664097121
+  },
+  "perChunk": {
+   "max": 3.8335288349934378,
+   "median": 1.3900404664097121
+  },
+  "stateful": {
+   "max": 3.8335288349934378,
+   "median": 1.3900404664097121
+  }
+ },
+ "fish-audio-s2-pro@q8_0/accelerated": {
+  "native": {
+   "max": 4.473175452997317,
+   "median": 0.97059083121999
+  },
+  "perChunk": {
+   "max": 5.465365653382824,
+   "median": 1.1496483938116968
+  },
+  "stateful": {
+   "max": 5.168358174283151,
+   "median": 0.9708573940567551
+  }
+ },
+ "gradium-phonon-31m@q8_0/accelerated": {
+  "native": {
+   "max": 5.458873386333582,
+   "median": 0.9418883829971444
+  },
+  "perChunk": {
+   "max": 30.114076318014433,
+   "median": 3.6371542726380386
+  },
+  "stateful": {
+   "max": 5.465703870719872,
+   "median": 0.9304432381686942
+  }
+ },
+ "gradium-phonon-31m@q8_0/cpu": {
+  "native": {
+   "max": 6.3549018608208,
+   "median": 0.8762990278243379
+  },
+  "perChunk": {
+   "max": 108.30540280891167,
+   "median": 5.145718895216602
+  },
+  "stateful": {
+   "max": 5.589801237966755,
+   "median": 0.8213567897120557
   }
  },
  "index-tts2.5@q8_0/accelerated": {
@@ -545,6 +643,34 @@
    "median": 0.7567993134840172
   }
  },
+ "pocket-tts-small-18m@f32/accelerated": {
+  "native": {
+   "max": 4.129965260575617,
+   "median": 0.6699615594736816
+  },
+  "perChunk": {
+   "max": 59.89698453453142,
+   "median": 7.189693890418771
+  },
+  "stateful": {
+   "max": 4.52774391728279,
+   "median": 0.725803949233611
+  }
+ },
+ "pocket-tts-small-18m@f32/cpu": {
+  "native": {
+   "max": 3.5502107289506317,
+   "median": 0.863013089301485
+  },
+  "perChunk": {
+   "max": 49.12420159213875,
+   "median": 4.498991082488041
+  },
+  "stateful": {
+   "max": 3.6901987633522366,
+   "median": 0.9709228655490595
+  }
+ },
  "qwen3-tts-0.6b@q8_0/accelerated": {
   "native": {
    "max": 2.4095180964832887,
@@ -601,174 +727,6 @@
    "median": 1.0663797513094488
   }
  },
- "supertonic-3@f16/accelerated": {
-  "native": {
-   "max": 0,
-   "median": 0
-  },
-  "perChunk": {
-   "max": 0,
-   "median": 0
-  },
-  "stateful": {
-   "max": 0,
-   "median": 0
-  }
- },
- "supertonic-3@f16/cpu": {
-  "native": {
-   "max": 0,
-   "median": 0
-  },
-  "perChunk": {
-   "max": 0,
-   "median": 0
-  },
-  "stateful": {
-   "max": 0,
-   "median": 0
-  }
- },
- "vibevoice-1.5b@q8_0/accelerated": {
-  "native": {
-   "max": 12.141801397527011,
-   "median": 0.9526349580972292
-  },
-  "perChunk": {
-   "max": 43.66056975982648,
-   "median": 5.9956295162150575
-  },
-  "stateful": {
-   "max": 10.015061893607076,
-   "median": 1.0450332960053355
-  }
- },
- "voxcpm1-0.5b@q8_0/accelerated": {
-  "native": {
-   "max": 5.87356577988448,
-   "median": 0.7365095200143525
-  },
-  "perChunk": {
-   "max": 56.66046343220862,
-   "median": 5.664761311403931
-  },
-  "stateful": {
-   "max": 6.309607723460794,
-   "median": 0.8278196516466578
-  }
- },
- "voxcpm1-0.5b@q8_0/cpu": {
-  "native": {
-   "max": 10.190034617466777,
-   "median": 1.0582670580900442
-  },
-  "perChunk": {
-   "max": 53.704746063144235,
-   "median": 6.6279932041057394
-  },
-  "stateful": {
-   "max": 12.09240270662404,
-   "median": 1.1900610921031105
-  }
- },
- "voxcpm2@q8_0/accelerated": {
-  "native": {
-   "max": 1.620188830936923,
-   "median": 0.726339945591221
-  },
-  "perChunk": {
-   "max": 1.620188830936923,
-   "median": 0.726339945591221
-  },
-  "stateful": {
-   "max": 1.620188830936923,
-   "median": 0.726339945591221
-  }
- },
- "zonos3-mini@q4_0/accelerated": {
-  "native": {
-   "max": 3.5976285884913843,
-   "median": 0.6736458641524355
-  },
-  "perChunk": {
-   "max": 5.491029667005351,
-   "median": 2.7109866278298393
-  },
-  "stateful": {
-   "max": 3.648423212093141,
-   "median": 0.5341231132908555
-  }
- },
- "zonos3-mini@q4_0/cpu": {
-  "native": {
-   "max": 3.999831199209048,
-   "median": 0.9360570223168446
-  },
-  "perChunk": {
-   "max": 7.5179151625396745,
-   "median": 1.1909964880612904
-  },
-  "stateful": {
-   "max": 4.136807222160976,
-   "median": 0.8661149976873709
-  }
- },
- "gradium-phonon-31m@q8_0/accelerated": {
-  "native": {
-   "max": 5.458873386333582,
-   "median": 0.9418883829971444
-  },
-  "perChunk": {
-   "max": 30.114076318014433,
-   "median": 3.6371542726380386
-  },
-  "stateful": {
-   "max": 5.465703870719872,
-   "median": 0.9304432381686942
-  }
- },
- "gradium-phonon-31m@q8_0/cpu": {
-  "native": {
-   "max": 6.3549018608208,
-   "median": 0.8762990278243379
-  },
-  "perChunk": {
-   "max": 108.30540280891167,
-   "median": 5.145718895216602
-  },
-  "stateful": {
-   "max": 5.589801237966755,
-   "median": 0.8213567897120557
-  }
- },
- "pocket-tts-small-18m@f32/accelerated": {
-  "native": {
-   "max": 4.129965260575617,
-   "median": 0.6699615594736816
-  },
-  "perChunk": {
-   "max": 59.89698453453142,
-   "median": 7.189693890418771
-  },
-  "stateful": {
-   "max": 4.52774391728279,
-   "median": 0.725803949233611
-  }
- },
- "pocket-tts-small-18m@f32/cpu": {
-  "native": {
-   "max": 3.5502107289506317,
-   "median": 0.863013089301485
-  },
-  "perChunk": {
-   "max": 49.12420159213875,
-   "median": 4.498991082488041
-  },
-  "stateful": {
-   "max": 3.6901987633522366,
-   "median": 0.9709228655490595
-  }
- },
  "soprano-1.1-80m@q8_0/accelerated": {
   "native": {
    "max": 0,
@@ -823,6 +781,202 @@
   "stateful": {
    "max": 2.096413182584037,
    "median": 0.5307725447958735
+  }
+ },
+ "supertonic-3@f16/accelerated": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "supertonic-3@f16/cpu": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "vibevoice-1.5b@q8_0/accelerated": {
+  "native": {
+   "max": 12.141801397527011,
+   "median": 0.9526349580972292
+  },
+  "perChunk": {
+   "max": 43.66056975982648,
+   "median": 5.9956295162150575
+  },
+  "stateful": {
+   "max": 10.015061893607076,
+   "median": 1.0450332960053355
+  }
+ },
+ "vibevoice-1.5b@q8_0/cpu": {
+  "native": {
+   "max": 2.813167900292115,
+   "median": 0.6788010606978847
+  },
+  "perChunk": {
+   "max": 49.71088223475266,
+   "median": 4.1675204503975385
+  },
+  "stateful": {
+   "max": 3.2046088841125964,
+   "median": 0.7458224218395682
+  }
+ },
+ "voxcpm1-0.5b@q8_0/accelerated": {
+  "native": {
+   "max": 5.87356577988448,
+   "median": 0.7365095200143525
+  },
+  "perChunk": {
+   "max": 56.66046343220862,
+   "median": 5.664761311403931
+  },
+  "stateful": {
+   "max": 6.309607723460794,
+   "median": 0.8278196516466578
+  }
+ },
+ "voxcpm1-0.5b@q8_0/cpu": {
+  "native": {
+   "max": 10.190034617466777,
+   "median": 1.0582670580900442
+  },
+  "perChunk": {
+   "max": 53.704746063144235,
+   "median": 6.6279932041057394
+  },
+  "stateful": {
+   "max": 12.09240270662404,
+   "median": 1.1900610921031105
+  }
+ },
+ "voxcpm2@q8_0/accelerated": {
+  "native": {
+   "max": 1.620188830936923,
+   "median": 0.726339945591221
+  },
+  "perChunk": {
+   "max": 1.620188830936923,
+   "median": 0.726339945591221
+  },
+  "stateful": {
+   "max": 1.620188830936923,
+   "median": 0.726339945591221
+  }
+ },
+ "voxcpm2@q8_0/cpu": {
+  "native": {
+   "max": 4.707191006671016,
+   "median": 1.326710997352297
+  },
+  "perChunk": {
+   "max": 4.707191006671016,
+   "median": 1.326710997352297
+  },
+  "stateful": {
+   "max": 4.707191006671016,
+   "median": 1.326710997352297
+  }
+ },
+ "voxtral-4b-tts-2603@bf16/accelerated": {
+  "native": {
+   "max": 1.4624043223773076,
+   "median": 1.4195402298850575
+  },
+  "perChunk": {
+   "max": 62.69611874466755,
+   "median": 21.54734681575261
+  },
+  "stateful": {
+   "max": 1.4187745292721923,
+   "median": 1.2204869078396179
+  }
+ },
+ "voxtral-4b-tts-2603@bf16/cpu": {
+  "native": {
+   "max": 1.344141211002557,
+   "median": 0.9035576768811167
+  },
+  "perChunk": {
+   "max": 43.93139832167479,
+   "median": 18.00709802649989
+  },
+  "stateful": {
+   "max": 0.8870505605964938,
+   "median": 0.6939127150626786
+  }
+ },
+ "zipvoice-distill@orig/accelerated": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "zipvoice-distill@orig/cpu": {
+  "native": {
+   "max": 0,
+   "median": 0
+  },
+  "perChunk": {
+   "max": 0,
+   "median": 0
+  },
+  "stateful": {
+   "max": 0,
+   "median": 0
+  }
+ },
+ "zonos3-mini@q4_0/accelerated": {
+  "native": {
+   "max": 3.5976285884913843,
+   "median": 0.6736458641524355
+  },
+  "perChunk": {
+   "max": 5.491029667005351,
+   "median": 2.7109866278298393
+  },
+  "stateful": {
+   "max": 3.648423212093141,
+   "median": 0.5341231132908555
+  }
+ },
+ "zonos3-mini@q4_0/cpu": {
+  "native": {
+   "max": 3.999831199209048,
+   "median": 0.9360570223168446
+  },
+  "perChunk": {
+   "max": 7.5179151625396745,
+   "median": 1.1909964880612904
+  },
+  "stateful": {
+   "max": 4.136807222160976,
+   "median": 0.8661149976873709
   }
  }
 }

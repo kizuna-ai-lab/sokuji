@@ -31,6 +31,22 @@
     "medianOfflineMs": 10773.35,
     "worstStartOverOfflineMs": 1328.6000000000004
   },
+  "breeze-tts-2@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 620.1,
+    "medianOfflineMs": 3579.55,
+    "worstStartOverOfflineMs": -1211.5
+  },
+  "breeze-tts-2@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 19,
+    "pass": false,
+    "medianStartMs": 25898.7,
+    "medianOfflineMs": 20182.949999999997,
+    "worstStartOverOfflineMs": 11981.800000000001
+  },
   "dots-tts-mf@q8_0/accelerated": {
     "sentences": 20,
     "clean": 20,
@@ -62,6 +78,14 @@
     "medianStartMs": 64954.4,
     "medianOfflineMs": 60474.8,
     "worstStartOverOfflineMs": 33807.09999999999
+  },
+  "fish-audio-s2-pro@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 948.4000000000001,
+    "medianOfflineMs": 5295.9,
+    "worstStartOverOfflineMs": -2265.7
   },
   "gradium-phonon-31m@q8_0/accelerated": {
     "sentences": 20,
@@ -486,6 +510,38 @@
     "medianStartMs": 22564.7,
     "medianOfflineMs": 16238.5,
     "worstStartOverOfflineMs": 7357.799999999999
+  },
+  "voxtral-4b-tts-2603@bf16/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 894.45,
+    "medianOfflineMs": 2811.5,
+    "worstStartOverOfflineMs": -1089.6
+  },
+  "voxtral-4b-tts-2603@bf16/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": false,
+    "medianStartMs": 20143.35,
+    "medianOfflineMs": 21917.449999999997,
+    "worstStartOverOfflineMs": 122.20000000000073
+  },
+  "zipvoice-distill@orig/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 506.85,
+    "medianOfflineMs": 567.05,
+    "worstStartOverOfflineMs": 3.1000000000000227
+  },
+  "zipvoice-distill@orig/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": false,
+    "medianStartMs": 14635,
+    "medianOfflineMs": 14321.65,
+    "worstStartOverOfflineMs": 899.6000000000004
   },
   "zonos3-mini@q4_0/accelerated": {
     "sentences": 20,

@@ -463,10 +463,92 @@
     "recognizerRequested": "soniox:stt-async-v6"
    }
   },
+  "accuracy_streaming": {
+   "en": {
+    "ciLower": 0.7109004739336493,
+    "ciUpper": 5.822784810126582,
+    "device": "vulkan",
+    "error": 2.9702970297029703,
+    "metric": "wer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "zh": {
+    "ciLower": 2.7603513174404015,
+    "ciUpper": 15.096774193548388,
+    "device": "vulkan",
+    "error": 7.765830346475508,
+    "metric": "cer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   }
+  },
+  "cancel": {
+   "cpu": {
+    "cancel_ms": 0.6,
+    "chunks_before": 1,
+    "max_diff": 0.0,
+    "repeat_max_diff": 0.0,
+    "repeat_samples": [
+     679680,
+     679680
+    ],
+    "repeatable": true,
+    "same": true,
+    "samples": [
+     679680,
+     679680
+    ]
+   }
+  },
   "languages": [
    "zh",
    "en"
   ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 8.4,
+    "chunk_ms": {
+     "max": 1280.0,
+     "median": 1280.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 10.5,
+    "offline_wall_ms": 3579.6,
+    "rtf_load": 0.475,
+    "slowdown": 1.05,
+    "stall_free_start_ms": 92.0,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 74.8,
+    "wall_ms": 3685.6
+   },
+   "cpu": {
+    "audio_s": 8.0,
+    "chunk_ms": {
+     "max": 1280.0,
+     "median": 1280.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 10.0,
+    "offline_wall_ms": 20182.9,
+    "rtf_load": 3.897,
+    "slowdown": 1.351,
+    "stall_free_start_ms": 20051.9,
+    "stall_ms_if_immediate": 17695.3,
+    "ttfa_ms": 2299.8,
+    "wall_ms": 27233.5
+   }
+  },
   "performance": {
    "accelerated": 2.495,
    "cpu": 0.431
@@ -2852,6 +2934,62 @@
     "recognizerRequested": "soniox:stt-async-v6"
    }
   },
+  "accuracy_streaming": {
+   "en": {
+    "ciLower": 0.5050505050505051,
+    "ciUpper": 4.854368932038835,
+    "device": "vulkan",
+    "error": 2.4752475247524752,
+    "metric": "wer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "ja": {
+    "ciLower": 2.0118343195266273,
+    "ciUpper": 5.88235294117647,
+    "device": "vulkan",
+    "error": 3.7122969837587005,
+    "metric": "cer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "zh": {
+    "ciLower": 1.040582726326743,
+    "ciUpper": 3.6553524804177546,
+    "device": "vulkan",
+    "error": 2.1505376344086025,
+    "metric": "cer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   }
+  },
+  "cancel": {
+   "accelerated": {
+    "cancel_ms": 0.2,
+    "chunks_before": 1,
+    "max_diff": 0.0,
+    "repeat_max_diff": 0.0,
+    "repeat_samples": [
+     1265664,
+     1265664
+    ],
+    "repeatable": true,
+    "same": true,
+    "samples": [
+     1265664,
+     1265664
+    ]
+   }
+  },
   "languages": [
    "zh",
    "en",
@@ -2937,6 +3075,26 @@
    "gu",
    "fo"
   ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 8.754,
+    "chunk_ms": {
+     "max": 46.4,
+     "median": 46.4,
+     "min": 46.4
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 188.5,
+    "offline_wall_ms": 5295.9,
+    "rtf_load": 0.796,
+    "slowdown": 1.212,
+    "stall_free_start_ms": 767.8,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 767.8,
+    "wall_ms": 6433.4
+   }
+  },
   "performance": {
    "accelerated": 1.677,
    "cpu": 0.164
@@ -5303,6 +5461,38 @@
   "performance": {
    "accelerated": 9.762,
    "cpu": 0.123
+  }
+ },
+ "outetts-1.0-1b@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "ar",
+   "be",
+   "bn",
+   "de",
+   "en",
+   "es",
+   "fa",
+   "fr",
+   "hu",
+   "it",
+   "ja",
+   "ka",
+   "ko",
+   "lt",
+   "lv",
+   "nl",
+   "pl",
+   "pt",
+   "ru",
+   "sw",
+   "ta",
+   "uk",
+   "zh"
+  ],
+  "performance": {
+   "accelerated": 1.036,
+   "cpu": 0.12
   }
  },
  "piper-lessac-medium@orig": {
@@ -8326,6 +8516,38 @@
     "recognizerRequested": "soniox:stt-async-v6"
    }
   },
+  "accuracy_streaming": {
+   "en": {
+    "ciLower": 0.0,
+    "ciUpper": 2.6128266033254155,
+    "device": "vulkan",
+    "error": 1.2376237623762376,
+    "metric": "wer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   }
+  },
+  "cancel": {
+   "cpu": {
+    "cancel_ms": 0.1,
+    "chunks_before": 1,
+    "max_diff": 0.0,
+    "repeat_max_diff": 0.0,
+    "repeat_samples": [
+     560640,
+     560640
+    ],
+    "repeatable": true,
+    "same": true,
+    "samples": [
+     560640,
+     560640
+    ]
+   }
+  },
   "languages": [
    "en",
    "fr",
@@ -8337,6 +8559,44 @@
    "ar",
    "hi"
   ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 7.6,
+    "chunk_ms": {
+     "max": 2000.0,
+     "median": 2000.0,
+     "min": 160.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 5.0,
+    "offline_wall_ms": 2811.5,
+    "rtf_load": 0.379,
+    "slowdown": 1.0,
+    "stall_free_start_ms": 494.4,
+    "stall_ms_if_immediate": 324.8,
+    "ttfa_ms": 169.8,
+    "wall_ms": 2810.9
+   },
+   "cpu": {
+    "audio_s": 7.2,
+    "chunk_ms": {
+     "max": 2000.0,
+     "median": 2000.0,
+     "min": 160.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 5.0,
+    "offline_wall_ms": 21917.4,
+    "rtf_load": 2.968,
+    "slowdown": 0.99,
+    "stall_free_start_ms": 14808.4,
+    "stall_ms_if_immediate": 11048.8,
+    "ttfa_ms": 3495.2,
+    "wall_ms": 21208.6
+   }
+  },
   "performance": {
    "accelerated": 2.814,
    "cpu": 0.389
@@ -8369,10 +8629,92 @@
     "recognizerRequested": "soniox:stt-async-v6"
    }
   },
+  "accuracy_streaming": {
+   "en": {
+    "ciLower": 0.24752475247524752,
+    "ciUpper": 2.9702970297029703,
+    "device": "vulkan",
+    "error": 1.4851485148514851,
+    "metric": "wer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   },
+   "zh": {
+    "ciLower": 0.7900677200902935,
+    "ciUpper": 4.586241276171486,
+    "device": "vulkan",
+    "error": 2.6284348864994027,
+    "metric": "cer",
+    "mode": "streaming",
+    "n": 20,
+    "nRequested": 20,
+    "recognizer": "soniox:stt-async-v6",
+    "recognizerRequested": "soniox:stt-async-v6"
+   }
+  },
+  "cancel": {
+   "cpu": {
+    "cancel_ms": 0.3,
+    "chunks_before": 1,
+    "max_diff": 0.0,
+    "repeat_max_diff": 0.0,
+    "repeat_samples": [
+     963328,
+     963328
+    ],
+    "repeatable": true,
+    "same": true,
+    "samples": [
+     963328,
+     963328
+    ]
+   }
+  },
   "languages": [
    "en",
    "zh"
   ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 12.235,
+    "chunk_ms": {
+     "max": 14816.0,
+     "median": 9365.3,
+     "min": 2197.3
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 1.0,
+    "offline_wall_ms": 567.0,
+    "rtf_load": 0.059,
+    "slowdown": 0.978,
+    "stall_free_start_ms": 506.9,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 506.9,
+    "wall_ms": 561.1
+   },
+   "cpu": {
+    "audio_s": 12.235,
+    "chunk_ms": {
+     "max": 14816.0,
+     "median": 9365.3,
+     "min": 2197.3
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 1.0,
+    "offline_wall_ms": 14321.6,
+    "rtf_load": 1.308,
+    "slowdown": 0.998,
+    "stall_free_start_ms": 14041.7,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 13090.1,
+    "wall_ms": 14635.0
+   }
+  },
   "performance": {
    "accelerated": 20.487,
    "cpu": 0.811

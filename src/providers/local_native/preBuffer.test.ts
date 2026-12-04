@@ -78,6 +78,11 @@ describe('expectedChunkS', () => {
     expect(expectedChunkS('gradium_phonon')).toBe(0.32);
     expect(expectedChunkS('pocket_tts_small')).toBe(0.32);
     expect(expectedChunkS('sopro_tts')).toBe(1.07);
+    // The batch-4 families that stream (BigBlack, same method). ZipVoice has no entry: its later blocks are whole text chunks.
+    expect(expectedChunkS('breeze_tts')).toBe(1.28);
+    expect(expectedChunkS('fish_audio')).toBe(0.28);
+    expect(expectedChunkS('voxtral_tts')).toBe(2.0);
+    expect(expectedChunkS('zipvoice')).toBe(DEFAULT_EXPECTED_CHUNK_S);
     expect(expectedChunkS(undefined)).toBe(DEFAULT_EXPECTED_CHUNK_S);
     expect(DEFAULT_EXPECTED_CHUNK_S).toBe(0.25);
   });

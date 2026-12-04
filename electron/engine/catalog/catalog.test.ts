@@ -1402,8 +1402,8 @@ describe('speech cards stream with their family (task #199)', () => {
       const cpu = m.deployments.find((d) => d.tier === 'cpu');
       if (cpu) expect(planConfig(m, cpu).ttsMode, m.id).toBe(row[1].pass ? 0 : 1);
     }
-    // Every streaming card with a CPU tier has a CPU row to be judged by: batch 4's get theirs in the measurement task (Task 14).
-    const cpuStreaming = ttsModels().filter((x) => !BATCH4_TTS.includes(x.id as never) && x.streaming && x.deployments.some((d) => d.tier === 'cpu')).map((x) => x.id);
+    // Every streaming card with a CPU tier has a CPU row to be judged by.
+    const cpuStreaming = ttsModels().filter((x) => x.streaming && x.deployments.some((d) => d.tier === 'cpu')).map((x) => x.id);
     expect(judged.sort()).toEqual(cpuStreaming.sort());
   });
 
