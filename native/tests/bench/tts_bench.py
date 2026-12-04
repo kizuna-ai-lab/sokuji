@@ -820,14 +820,22 @@ def merge(side_path) -> None:
         raise RuntimeError(f'merge: {side_path} is this run\'s own results file; --from takes a side run\'s')
     results, traces = load_results(), load_traces()
     side = json.loads(side_path.read_text())
-    brings_speeds = any(s.get('performance') for k, s in side.items() if not k.startswith('_'))
-    if brings_speeds:
+    known = catalog_ids()
+    # A card the catalog dropped is left out first: its cells are not merged, so its speeds must not decide anything.
+    side = {k: v for k, v in side.items() if k.startswith('_') or k.split('@')[0] in known}
+    def has_speeds(r):
+        return any(s.get('performance') for k, s in r.items() if not k.startswith('_'))
+    brings_speeds = has_speeds(side)
+    main_has_speeds = has_speeds(results)
+    if brings_speeds:   # a speed means a machine: never mix two, never guess one
         main_machine, side_machine = results.get('_machine'), side.get('_machine')
-        if main_machine is not None and side_machine != main_machine:   # a speed means a machine: never mix two
+        if not side_machine:
+            raise RuntimeError("merge: the side run brings speeds but carries no `_machine`; nothing merged")
+        if main_has_speeds and main_machine != side_machine:
             raise RuntimeError(f"merge: this results file's machine is {main_machine!r} but the side run's is "
                              f"{side_machine!r}; nothing merged")
     merge_side(results, traces, side, load_traces(traces_for(side_path)))
-    if brings_speeds and '_machine' not in results and side.get('_machine'):
+    if brings_speeds and not main_has_speeds:
         results['_machine'] = side['_machine']   # the speeds just merged are that machine's
     save_and_render(results)
     save_traces(traces)

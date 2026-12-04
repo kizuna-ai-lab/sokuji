@@ -28,7 +28,7 @@ class _EveryCard:
 
 @pytest.fixture(autouse=True)
 def every_id_is_a_card(monkeypatch):
-    monkeypatch.setattr(tts_bench, 'catalog_ids', lambda: _EveryCard())
+    monkeypatch.setattr(tts_bench, 'catalog_ids', _EveryCard)
 
 
 def write_tsv(path, rows):
@@ -934,3 +934,46 @@ def test_a_language_without_a_fleurs_sample_is_missing_not_an_error():
         assert lang not in fleurs.FLEURS_CODE
         out = tts_bench.cell({'kind': 'accuracy', 'card': {}, 'quant': 'q', 'lang': lang, 'device': 'cpu', 'recognizer': 'soniox'})
         assert out == {'missing': f'no FLEURS sample for {lang}'}
+
+
+SPEED_CELL = {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 1.0}}
+
+
+def test_speeds_for_a_removed_card_do_not_count_against_a_side_files_machine(tmp_path, monkeypatch):
+    monkeypatch.setattr(tts_bench, 'catalog_ids', lambda: {'x'})
+    main = {'_machine': 'M1', 'x@q8_0': SPEED_CELL}
+    side = {'_machine': 'M2', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'latency': {'cpu': {'ttfa': 1}}},
+            'dropped@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'cpu': 9.0}}}
+    tts_bench.merge(_side_merge_setup(tmp_path, monkeypatch, main, side))
+    got = tts_bench.load_results()
+    assert got['_machine'] == 'M1' and got['x@q8_0']['performance'] == {'cpu': 1.0} and 'dropped@q8_0' not in got
+
+
+def test_a_side_run_with_speeds_and_no_machine_is_refused(tmp_path, monkeypatch):
+    main = {'x@q8_0': {'languages': ['en'], 'accuracy': {}}}
+    side = {'x@q8_0': SPEED_CELL}
+    path = _side_merge_setup(tmp_path, monkeypatch, main, side)
+    with pytest.raises(RuntimeError, match='machine'):
+        tts_bench.merge(path)
+    assert json.loads((tmp_path / 'results.json').read_text()) == main
+
+
+def test_main_speeds_without_a_machine_refuse_a_labelled_side_run(tmp_path, monkeypatch):
+    main = {'x@q8_0': SPEED_CELL}
+    side = {'_machine': 'M', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'performance': {'accelerated': 2.0}}}
+    path = _side_merge_setup(tmp_path, monkeypatch, main, side)
+    with pytest.raises(RuntimeError, match='machine'):
+        tts_bench.merge(path)
+    assert json.loads((tmp_path / 'results.json').read_text()) == main
+
+
+def test_a_main_without_speeds_adopts_the_side_label_but_a_speedless_side_does_not_label(tmp_path, monkeypatch):
+    main = {'x@q8_0': {'languages': ['en'], 'accuracy': {}}}
+    side = {'_machine': 'M', 'x@q8_0': SPEED_CELL}
+    tts_bench.merge(_side_merge_setup(tmp_path, monkeypatch, main, side))
+    assert tts_bench.load_results()['_machine'] == 'M'
+    side2 = {'_machine': 'Z', 'x@q8_0': {'languages': ['en'], 'accuracy': {}, 'latency': {'cpu': {'ttfa': 1}}}}
+    (tmp_path / 'side.json').write_text(json.dumps(side2))
+    (tmp_path / 'results.json').write_text(json.dumps({'x@q8_0': {'languages': ['en'], 'accuracy': {}}}))
+    tts_bench.merge(tmp_path / 'side.json')
+    assert '_machine' not in tts_bench.load_results()
