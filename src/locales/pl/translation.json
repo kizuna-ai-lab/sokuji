@@ -441,6 +441,10 @@
     "captionMine": "Co mówię, jako mowa",
     "captionTheirs": "Co mówi druga strona, jako mowa",
     "defaultPlaybackAid": "Dźwięki po mojej stronie grają tutaj, chyba że wiersz wskazuje własne urządzenie; dźwięk, którego urządzenie odłączono, też gra tutaj.",
+    "captionCatchUp": "Dotrzymywanie kroku",
+    "catchUp": "Doganiaj, gdy tłumaczenie się opóźnia",
+    "catchUpTip": "Skraca długie pauzy w przetłumaczonej mowie i, gdy opóźnienie przekracza 2 sekundy, przyspiesza ją najwyżej do 1,5× (ta sama wysokość dźwięku). Nic nie jest pomijane.",
+    "catchUpNothingSpoken": "Nic nie jest odczytywane, więc nie ma czego doganiać. Twoje ustawienie zostaje zachowane.",
     "captionReplay": "Ponowne odtwarzanie"
   },
   "auth": {

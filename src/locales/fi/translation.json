@@ -441,6 +441,10 @@
     "captionMine": "Mitä sanon, puheena",
     "captionTheirs": "Mitä toinen osapuoli sanoo, puheena",
     "defaultPlaybackAid": "Oman puoleni äänet soivat täällä, ellei rivi nimeä omaa laitettaan; ääni, jonka oma laite on irrotettu, soi myös täällä.",
+    "captionCatchUp": "Pysyminen mukana",
+    "catchUp": "Kurota kiinni, kun käännös jää jälkeen",
+    "catchUpTip": "Lyhentää käännetyn puheen pitkiä taukoja ja nopeuttaa sitä enintään 1,5-kertaiseksi (sama äänenkorkeus), kun se on yli 2 sekuntia jäljessä. Mitään ei ohiteta.",
+    "catchUpNothingSpoken": "Mitään ei lueta ääneen, joten kiinni kurottavaa ei ole. Asetuksesi säilyy.",
     "captionReplay": "Uudelleentoisto"
   },
   "auth": {

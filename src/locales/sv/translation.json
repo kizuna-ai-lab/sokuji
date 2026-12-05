@@ -441,6 +441,10 @@
     "captionMine": "Det jag säger, som tal",
     "captionTheirs": "Det den andra sidan säger, som tal",
     "defaultPlaybackAid": "Ljud på min sida spelas här om inte en rad anger en egen enhet; ett ljud vars egen enhet kopplats ur spelas också här.",
+    "captionCatchUp": "Hänga med",
+    "catchUp": "Hinn ikapp när översättningen hamnar efter",
+    "catchUpTip": "Förkortar långa pauser i det översatta talet och, så länge det ligger mer än 2 sekunder efter, snabbar upp det till högst 1,5× (samma tonhöjd). Inget hoppas över.",
+    "catchUpNothingSpoken": "Inget uttalas, så det finns inget att hinna ikapp. Din inställning behålls.",
     "captionReplay": "Uppspelning"
   },
   "auth": {

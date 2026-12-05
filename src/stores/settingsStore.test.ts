@@ -220,6 +220,37 @@ describe('settingsStore', () => {
     });
   });
 
+  describe('playbackCatchUp', () => {
+    it('defaults to true when storage has no stored value', async () => {
+      useSettingsStore.setState({ playbackCatchUp: false });
+      mockGetSetting.mockImplementation(async (_key: string, fallback: unknown) => fallback);
+      await useSettingsStore.getState().loadSettings();
+      expect(useSettingsStore.getState().playbackCatchUp).toBe(true);
+    });
+
+    it('loads a stored false as false', async () => {
+      useSettingsStore.setState({ playbackCatchUp: true });
+      mockGetSetting.mockImplementation(async (key: string, fallback: unknown) =>
+        key === 'settings.common.playbackCatchUp' ? false : fallback);
+      await useSettingsStore.getState().loadSettings();
+      expect(useSettingsStore.getState().playbackCatchUp).toBe(false);
+    });
+
+    it('setPlaybackCatchUp updates state and persists', async () => {
+      mockSetSetting.mockResolvedValueOnce(undefined);
+      await useSettingsStore.getState().setPlaybackCatchUp(false);
+      expect(useSettingsStore.getState().playbackCatchUp).toBe(false);
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.playbackCatchUp', false);
+    });
+
+    it('restores the previous value when persistence fails', async () => {
+      useSettingsStore.setState({ playbackCatchUp: true });
+      mockSetSetting.mockRejectedValueOnce(new Error('disk full'));
+      await useSettingsStore.getState().setPlaybackCatchUp(false);
+      expect(useSettingsStore.getState().playbackCatchUp).toBe(true);
+    });
+  });
+
   describe('clampChunkSentences', () => {
     it.each([
       // 0 is Auto, and is now a value in its own right (Amendment A2).

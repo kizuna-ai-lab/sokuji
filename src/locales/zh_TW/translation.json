@@ -441,6 +441,10 @@
     "captionMine": "我說的話，翻譯成語音",
     "captionTheirs": "對方說的話，翻譯成語音",
     "defaultPlaybackAid": "我這邊的聲音都從這裡播放，除非某一行單獨指定了裝置；單獨指定的裝置拔掉時，也回到這裡。",
+    "captionCatchUp": "跟上進度",
+    "catchUp": "譯音落後時自動追趕",
+    "catchUpTip": "縮短譯音中過長的停頓；譯音落後超過 2 秒時加快播放，最高 1.5 倍，音調不變。不會跳過任何內容。",
+    "catchUpNothingSpoken": "沒有朗讀，所以無需追趕。你的設定會保留。",
     "captionReplay": "回放"
   },
   "auth": {

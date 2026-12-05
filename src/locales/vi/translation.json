@@ -441,6 +441,10 @@
     "captionMine": "Điều tôi nói, thành tiếng",
     "captionTheirs": "Điều phía bên kia nói, thành tiếng",
     "defaultPlaybackAid": "Âm thanh phía tôi phát ở đây, trừ khi một hàng chọn thiết bị riêng; âm thanh có thiết bị riêng bị rút ra cũng phát ở đây.",
+    "captionCatchUp": "Bắt kịp",
+    "catchUp": "Bắt kịp khi bản dịch bị chậm",
+    "catchUpTip": "Rút ngắn các quãng nghỉ dài trong giọng dịch và, khi chậm hơn 2 giây, tăng tốc phát tối đa 1,5× (giữ nguyên cao độ). Không bỏ qua nội dung nào.",
+    "catchUpNothingSpoken": "Không có gì được đọc to nên không cần bắt kịp. Cài đặt của bạn vẫn được giữ.",
     "captionReplay": "Phát lại"
   },
   "auth": {

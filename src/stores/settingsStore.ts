@@ -70,6 +70,7 @@ export interface CommonSettings {
   theme: ThemeSetting;
   textOnly: boolean;
   keepReplayAudio: boolean;
+  playbackCatchUp: boolean;
   autoSaveOnStop: boolean;
   diagnosticLogs: boolean;
   /** Share usage data: which pages and features are used, never content (General). On by default. */
@@ -177,6 +178,7 @@ const defaultCommonSettings: CommonSettings = {
   theme: 'dark',
   textOnly: false,
   keepReplayAudio: false,
+  playbackCatchUp: true,
   autoSaveOnStop: false,
   diagnosticLogs: false,
   shareUsageData: true,
@@ -245,6 +247,10 @@ export interface SettingsStore {
   // on the next session.
   keepReplayAudio: boolean;
 
+  // Catch up when the spoken translation falls behind: shorten long pauses and
+  // speed playback up (bounded). On by default; later playback code reads it.
+  playbackCatchUp: boolean;
+
   // Auto-save the whole conversation — both sides, originals and
   // translations — as a .txt file whenever a session ends, whatever the
   // Export menu's scope boxes say (those govern only the manual export). Off
@@ -297,6 +303,7 @@ export interface SettingsStore {
   setUILanguage: (lang: string) => Promise<void>;
   setTextOnly: (textOnly: boolean) => void;
   setKeepReplayAudio: (keepReplayAudio: boolean) => Promise<void>;
+  setPlaybackCatchUp: (playbackCatchUp: boolean) => Promise<void>;
   setAutoSaveOnStop: (autoSaveOnStop: boolean) => Promise<void>;
   setNotesAfterSession: (on: boolean) => Promise<void>;
   setNotesExplained: (explained: boolean) => Promise<void>;
@@ -479,6 +486,14 @@ const useSettingsStore = create<SettingsStore>()(
       set({keepReplayAudio});
       if (!await persistSetting('settings.common.keepReplayAudio', keepReplayAudio)) {
         set({keepReplayAudio: previous});
+      }
+    },
+
+    setPlaybackCatchUp: async (playbackCatchUp) => {
+      const previous = get().playbackCatchUp;
+      set({playbackCatchUp});
+      if (!await persistSetting('settings.common.playbackCatchUp', playbackCatchUp)) {
+        set({playbackCatchUp: previous});
       }
     },
 
@@ -753,6 +768,7 @@ const useSettingsStore = create<SettingsStore>()(
         const theme = isThemeSetting(storedTheme) ? storedTheme : defaultCommonSettings.theme;
         const textOnly = await service.getSetting('settings.common.textOnly', defaultCommonSettings.textOnly);
         const keepReplayAudio = await service.getSetting('settings.common.keepReplayAudio', defaultCommonSettings.keepReplayAudio);
+        const playbackCatchUp = await service.getSetting('settings.common.playbackCatchUp', defaultCommonSettings.playbackCatchUp);
         const autoSaveOnStop = await service.getSetting('settings.common.autoSaveOnStop', defaultCommonSettings.autoSaveOnStop);
         const notesAfterSession = await service.getSetting('settings.notes.afterSession', defaultCommonSettings.notesAfterSession) === true;
         const notesExplained = await service.getSetting('settings.notes.explained', defaultCommonSettings.notesExplained) === true;
@@ -802,6 +818,7 @@ const useSettingsStore = create<SettingsStore>()(
           theme,
           textOnly,
           keepReplayAudio,
+          playbackCatchUp,
           autoSaveOnStop,
           notesAfterSession,
           notesExplained,
@@ -935,6 +952,7 @@ export const useSettingsLoaded = () => useSettingsStore((state) => state.setting
 // Actions
 export const useTextOnly = () => useSettingsStore((state) => state.textOnly);
 export const useKeepReplayAudio = () => useSettingsStore((state) => state.keepReplayAudio);
+export const usePlaybackCatchUp = () => useSettingsStore((state) => state.playbackCatchUp);
 export const useAutoSaveOnStop = () => useSettingsStore((state) => state.autoSaveOnStop);
 export const useDiagnosticLogs = () => useSettingsStore((state) => state.diagnosticLogs);
 export const useSetDiagnosticLogs = () => useSettingsStore((state) => state.setDiagnosticLogs);
@@ -955,6 +973,7 @@ export const useSetProvider = () => useSettingsStore((state) => state.setProvide
 export const useSetUILanguage = () => useSettingsStore((state) => state.setUILanguage);
 export const useSetTextOnly = () => useSettingsStore((state) => state.setTextOnly);
 export const useSetKeepReplayAudio = () => useSettingsStore((state) => state.setKeepReplayAudio);
+export const useSetPlaybackCatchUp = () => useSettingsStore((state) => state.setPlaybackCatchUp);
 export const useSetAutoSaveOnStop = () => useSettingsStore((state) => state.setAutoSaveOnStop);
 export const useNotesAfterSession = () => useSettingsStore((state) => state.notesAfterSession);
 export const useNotesExplained = () => useSettingsStore((state) => state.notesExplained);

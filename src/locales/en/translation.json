@@ -441,6 +441,10 @@
     "captionMine": "What I say, as speech",
     "captionTheirs": "What the other side says, as speech",
     "defaultPlaybackAid": "Sounds on my side play here unless a row names its own device; a sound whose own device is unplugged plays here too.",
+    "captionCatchUp": "Keeping up",
+    "catchUp": "Catch up when the translation falls behind",
+    "catchUpTip": "Shortens long pauses in the translated speech and, while it is more than 2 seconds behind, speeds it up to at most 1.5× (same pitch). Nothing is skipped.",
+    "catchUpNothingSpoken": "Nothing is spoken, so there is nothing to catch up. Your setting is kept.",
     "captionReplay": "Replay"
   },
   "auth": {

@@ -441,6 +441,10 @@
     "captionMine": "Yang saya ucapkan, sebagai suara",
     "captionTheirs": "Yang diucapkan pihak lain, sebagai suara",
     "defaultPlaybackAid": "Suara di sisi saya diputar di sini kecuali sebuah baris menyebut perangkatnya sendiri; suara yang perangkatnya dicabut juga diputar di sini.",
+    "captionCatchUp": "Tetap terkini",
+    "catchUp": "Kejar ketertinggalan saat terjemahan tertinggal",
+    "catchUpTip": "Memperpendek jeda panjang pada ucapan terjemahan dan, selama tertinggal lebih dari 2 detik, mempercepatnya hingga maksimal 1,5× (nada sama). Tidak ada yang dilewati.",
+    "catchUpNothingSpoken": "Tidak ada yang diucapkan, jadi tidak ada yang perlu dikejar. Pengaturan Anda tetap tersimpan.",
     "captionReplay": "Putar ulang"
   },
   "auth": {

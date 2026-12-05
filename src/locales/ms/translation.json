@@ -441,6 +441,10 @@
     "captionMine": "Apa yang saya cakap, sebagai suara",
     "captionTheirs": "Apa yang dicakap pihak lain, sebagai suara",
     "defaultPlaybackAid": "Bunyi di pihak saya dimainkan di sini melainkan satu baris menamakan perantinya sendiri; bunyi yang perantinya dicabut juga dimainkan di sini.",
+    "captionCatchUp": "Mengikuti rentak",
+    "catchUp": "Mengejar apabila terjemahan ketinggalan",
+    "catchUpTip": "Memendekkan jeda panjang dalam ucapan terjemahan dan, selagi ketinggalan lebih 2 saat, mempercepatkannya sehingga maksimum 1.5× (nada sama). Tiada apa yang dilangkau.",
+    "catchUpNothingSpoken": "Tiada apa yang dituturkan, jadi tiada apa untuk dikejar. Tetapan anda dikekalkan.",
     "captionReplay": "Main semula"
   },
   "auth": {

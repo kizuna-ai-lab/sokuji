@@ -441,6 +441,10 @@
     "captionMine": "Wat ik zeg, als spraak",
     "captionTheirs": "Wat de andere kant zegt, als spraak",
     "defaultPlaybackAid": "Geluiden aan mijn kant spelen hier af, tenzij een rij een eigen apparaat noemt; een geluid waarvan het eigen apparaat is losgekoppeld, speelt ook hier.",
+    "captionCatchUp": "Bijblijven",
+    "catchUp": "Inhalen als de vertaling achterloopt",
+    "catchUpTip": "Verkort lange pauzes in de vertaalde spraak en versnelt die, zolang ze meer dan 2 seconden achterloopt, tot maximaal 1,5× (zelfde toonhoogte). Er wordt niets overgeslagen.",
+    "catchUpNothingSpoken": "Er wordt niets uitgesproken, dus er valt niets in te halen. Je instelling blijft behouden.",
     "captionReplay": "Opnieuw afspelen"
   },
   "auth": {

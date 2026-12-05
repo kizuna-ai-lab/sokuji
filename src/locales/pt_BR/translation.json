@@ -441,6 +441,10 @@
     "captionMine": "O que eu digo, em voz",
     "captionTheirs": "O que o outro lado diz, em voz",
     "defaultPlaybackAid": "Os sons do meu lado tocam aqui, a não ser que uma linha indique um dispositivo próprio; um som cujo dispositivo foi desconectado também toca aqui.",
+    "captionCatchUp": "Acompanhar",
+    "catchUp": "Alcançar quando a tradução ficar para trás",
+    "catchUpTip": "Reduz as pausas longas da fala traduzida e, enquanto ela estiver mais de 2 segundos atrasada, acelera até no máximo 1,5× (mesmo tom). Nada é pulado.",
+    "catchUpNothingSpoken": "Nada é falado, então não há o que alcançar. Sua configuração é mantida.",
     "captionReplay": "Repetição"
   },
   "auth": {

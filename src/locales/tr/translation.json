@@ -441,6 +441,10 @@
     "captionMine": "Söylediklerim, sesli",
     "captionTheirs": "Karşı tarafın söyledikleri, sesli",
     "defaultPlaybackAid": "Bir satır kendi cihazını belirtmedikçe benim tarafımdaki sesler burada çalar; kendi cihazı çıkarılmış bir ses de burada çalar.",
+    "captionCatchUp": "Geri kalmamak",
+    "catchUp": "Çeviri geride kaldığında yetiş",
+    "catchUpTip": "Çevrilmiş konuşmadaki uzun duraklamaları kısaltır ve 2 saniyeden fazla geride kaldığı sürece en çok 1,5× hızla oynatır (ses perdesi aynı kalır). Hiçbir şey atlanmaz.",
+    "catchUpNothingSpoken": "Hiçbir şey seslendirilmediği için yetişilecek bir şey yok. Ayarınız korunur.",
     "captionReplay": "Tekrar dinleme"
   },
   "auth": {

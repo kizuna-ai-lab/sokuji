@@ -441,6 +441,10 @@
     "captionMine": "Ce que je dis, en voix",
     "captionTheirs": "Ce que dit l’autre partie, en voix",
     "defaultPlaybackAid": "Les sons de mon côté sont joués ici, sauf si une ligne indique son propre appareil ; un son dont l’appareil est débranché est aussi joué ici.",
+    "captionCatchUp": "Rester à jour",
+    "catchUp": "Rattraper le retard quand la traduction prend du retard",
+    "catchUpTip": "Raccourcit les longues pauses de la parole traduite et, tant qu'elle a plus de 2 secondes de retard, l'accélère jusqu'à 1,5× au maximum (même hauteur). Rien n'est sauté.",
+    "catchUpNothingSpoken": "Rien n'est prononcé, il n'y a donc rien à rattraper. Votre réglage est conservé.",
     "captionReplay": "Réécoute"
   },
   "auth": {

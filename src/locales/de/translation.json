@@ -441,6 +441,10 @@
     "captionMine": "Was ich sage, als Sprache",
     "captionTheirs": "Was die Gegenseite sagt, als Sprache",
     "defaultPlaybackAid": "Töne auf meiner Seite laufen hier, sofern eine Zeile kein eigenes Gerät nennt; ein Ton, dessen eigenes Gerät abgesteckt ist, läuft ebenfalls hier.",
+    "captionCatchUp": "Aufholen",
+    "catchUp": "Aufholen, wenn die Übersetzung zurückfällt",
+    "catchUpTip": "Kürzt lange Pausen in der übersetzten Sprache und spielt sie, solange sie mehr als 2 Sekunden zurückliegt, höchstens 1,5-fach schneller ab (gleiche Tonhöhe). Es wird nichts übersprungen.",
+    "catchUpNothingSpoken": "Es wird nichts gesprochen, also gibt es nichts aufzuholen. Deine Einstellung bleibt erhalten.",
     "captionReplay": "Wiedergabe"
   },
   "auth": {

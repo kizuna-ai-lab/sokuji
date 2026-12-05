@@ -441,6 +441,10 @@
     "captionMine": "Ang sinasabi ko, bilang boses",
     "captionTheirs": "Ang sinasabi ng kabilang panig, bilang boses",
     "defaultPlaybackAid": "Dito tumutunog ang mga tunog sa panig ko maliban kung may sariling device ang isang row; dito rin tumutunog ang tunog na natanggal ang sariling device.",
+    "captionCatchUp": "Pagsabay",
+    "catchUp": "Humabol kapag nahuhuli ang pagsasalin",
+    "catchUpTip": "Pinaiikli ang mahahabang paghinto sa isinaling pagsasalita at, habang mahigit 2 segundo itong nahuhuli, pinabibilis ito hanggang 1.5× lamang (parehong pitch). Walang nilalaktawan.",
+    "catchUpNothingSpoken": "Walang binabasa nang malakas, kaya wala ring hahabulin. Pananatilihin ang iyong setting.",
     "captionReplay": "Replay"
   },
   "auth": {
