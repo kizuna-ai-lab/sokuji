@@ -193,9 +193,9 @@ async function qwen(): Promise<void> {
 
 async function palabra(autoTempo: boolean): Promise<void> {
   const key = keyOf('palabra-key');
-  const cfg = { source: palabraLanguages.wire.toWire(SL), target: palabraLanguages.wire.toWire(DL), speech: true, voiceId: PALABRA_DEFAULTS.voiceId, silenceThreshold: PALABRA_DEFAULTS.segmentConfirmationSilenceThreshold, sentenceSplitter: PALABRA_DEFAULTS.sentenceSplitterEnabled, translatePartials: PALABRA_DEFAULTS.translatePartialTranscriptions, queue: { desiredMs: Number(process.env.CU_DESIRED_MS ?? PALABRA_DEFAULTS.desiredQueueLevelMs), maxMs: PALABRA_DEFAULTS.maxQueueLevelMs, autoTempo } };
+  const cfg = { source: palabraLanguages.wire.toWire(SL), target: palabraLanguages.wire.toWire(DL), speech: true, voiceId: PALABRA_DEFAULTS.voiceId, silenceThreshold: PALABRA_DEFAULTS.segmentConfirmationSilenceThreshold, sentenceSplitter: PALABRA_DEFAULTS.sentenceSplitterEnabled, translatePartials: PALABRA_DEFAULTS.translatePartialTranscriptions, queue: { desiredMs: Number(process.env.CU_DESIRED_MS ?? PALABRA_DEFAULTS.desiredQueueLevelMs), maxMs: Number(process.env.CU_MAX_QUEUE_MS ?? PALABRA_DEFAULTS.maxQueueLevelMs), autoTempo } };
   const task: any = setTask(cfg as never);
-  if (autoTempo) Object.assign(task.data.pipeline.translation_queue_configs.global, { auto_tempo: true, min_tempo: 1.0, max_tempo: MAX_CATCH_UP });
+  if (autoTempo) Object.assign(task.data.pipeline.translation_queue_configs.global, { auto_tempo: true, min_tempo: 1.0, max_tempo: Number(process.env.CU_MAX_TEMPO ?? MAX_CATCH_UP) });
   log({ type: 'task_queue', q: task.data.pipeline.translation_queue_configs.global });
   const { ws, closed } = open(directUrl('catchup', { kind: 'apiKey', apiKey: key } as never));
   let running = false;
