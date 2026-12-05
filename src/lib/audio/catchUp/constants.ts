@@ -1,0 +1,40 @@
+/** Target queued speech per voice, seconds. */
+export const TARGET_BACKLOG_S = 2;
+/** Highest total catch-up speed of every path (client stretch, hint, engine factor, server tempo), ratio. */
+export const MAX_CATCH_UP = 1.5;
+/** Catch-up factor gained per second of backlog above the target, ratio per second. */
+export const GAIN_PER_S = 0.5;
+/** Largest change of the applied rate per second of output audio, ratio per second. */
+export const RATE_SLEW_PER_S = 0.03;
+/** Length of one stretcher output block, milliseconds. */
+export const BLOCK_MS = 10;
+/** Backlog a voice must have ahead of playback before the stretcher is entered, seconds. */
+export const ENTER_MIN_AHEAD_S = 0.5;
+/** Queued audio kept in reserve so the stretcher never starves playback, seconds. */
+export const STARVE_MARGIN_S = 0.3;
+/** Time a stretch request may take before it counts as a failure, milliseconds. */
+export const STRETCH_TIMEOUT_MS = 1000;
+/** Consecutive stretch failures after which stretching is switched off, count. */
+export const STRETCH_FAILURES_OFF = 3;
+/** Tolerance on a speed hint relative to the applied rate, ratio. */
+export const HINT_SLACK = 1.2;
+/** Shortest source duration a hint is derived from, seconds. */
+export const HINT_MIN_SOURCE_S = 1.0;
+/** Fewest reference clips needed before a hint is trusted, count. */
+export const HINT_MIN_REFS = 3;
+/** Smoothing weight of each new observation in the hint estimate, 0 to 1. */
+export const KAPPA_ALPHA = 0.3;
+/** Lag at which a provider speed factor is asked for, seconds. */
+export const ENGINE_TARGET_LAG_S = 3;
+/** Provider speed factor gained per second of lag above the target, ratio per second. */
+export const ENGINE_GAIN_PER_S = 0.1;
+/** Length of one silence-detection frame, milliseconds. */
+export const FRAME_MS = 10;
+/** RMS below which a frame is silent, fraction of full scale (-40 dBFS). */
+export const SILENCE_RMS = 0.01;
+/** Most silence kept at the start of an idle clip or at the end of a clip, milliseconds. */
+export const EDGE_KEEP_MS = 150;
+/** Most silence kept in one pause, wherever it falls in the stream, milliseconds. */
+export const PAUSE_KEEP_MS = 350;
+/** Length of the crossfade that joins a cut, milliseconds. */
+export const FADE_MS = 5;
