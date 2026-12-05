@@ -251,6 +251,18 @@ describe('settingsStore', () => {
       expect(mockGetSetting.mock.calls.map(([key]) => key)).not.toContain(`settings.common.playback${'Catch'}Up`);
     });
 
+    it('the setters store a normalized value: out of range clamps, a non-finite value is the default', async () => {
+      mockSetSetting.mockResolvedValue(undefined);
+      await useSettingsStore.getState().setAutoMaxSpeed(9);
+      await useSettingsStore.getState().setFixedSpeed(0.1);
+      expect([useSettingsStore.getState().autoMaxSpeed, useSettingsStore.getState().fixedSpeed]).toEqual([2, 0.5]);
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.autoMaxSpeed', 2);
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.fixedSpeed', 0.5);
+      await useSettingsStore.getState().setAutoMaxSpeed(Number.NaN);
+      await useSettingsStore.getState().setFixedSpeed(Number.POSITIVE_INFINITY);
+      expect([useSettingsStore.getState().autoMaxSpeed, useSettingsStore.getState().fixedSpeed]).toEqual([1.5, 1]);
+    });
+
     it('the setters update state and persist', async () => {
       mockSetSetting.mockResolvedValue(undefined);
       await useSettingsStore.getState().setPlaybackSpeedMode('fixed');

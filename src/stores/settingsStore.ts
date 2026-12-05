@@ -508,7 +508,8 @@ const useSettingsStore = create<SettingsStore>()(
       }
     },
 
-    setAutoMaxSpeed: async (autoMaxSpeed) => {
+    setAutoMaxSpeed: async (raw) => {
+      const autoMaxSpeed = normalizeSpeed({ max: raw }).max;
       const previous = get().autoMaxSpeed;
       set({autoMaxSpeed});
       if (!await persistSetting('settings.common.autoMaxSpeed', autoMaxSpeed)) {
@@ -516,7 +517,8 @@ const useSettingsStore = create<SettingsStore>()(
       }
     },
 
-    setFixedSpeed: async (fixedSpeed) => {
+    setFixedSpeed: async (raw) => {
+      const fixedSpeed = normalizeSpeed({ fixed: raw }).fixed;
       const previous = get().fixedSpeed;
       set({fixedSpeed});
       if (!await persistSetting('settings.common.fixedSpeed', fixedSpeed)) {

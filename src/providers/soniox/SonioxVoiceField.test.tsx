@@ -36,7 +36,7 @@ describe('SonioxVoiceField', () => {
       />
     );
     const last = seen[seen.length - 1];
-    expect(last.settings).toEqual({ voice: 'Clone-1', apiKey: 'k-jp', targetLanguage: 'fr', ttsSpeed: 1, region: 'jp' });
+    expect(last.settings).toEqual({ voice: 'Clone-1', apiKey: 'k-jp', targetLanguage: 'fr', region: 'jp' });
     expect(last.managed).toBe(false);
     expect(last.isSessionActive).toBe(false);
     last.onUpdate({ voice: 'Other' });

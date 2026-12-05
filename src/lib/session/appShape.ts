@@ -13,7 +13,7 @@ import { refusalNotice } from '../plan/checks';
 import { planFromStores, subscribePlan } from '../plan/fromStores';
 import { accountOf, capabilitiesOf, checkStagesOf, providersIn, servesSpeech, transcriptionAccount, transcriptionProvider } from '../plan/read';
 import type { PlanRefusal } from '../plan/types';
-import type { PlaybackSpeed } from '../audio/speed/setting';
+import { normalizeSpeed, type PlaybackSpeed } from '../audio/speed/setting';
 import type { AuthContext, UnitCapabilities } from '../run/types';
 import { reversedPair } from '../provider/languages';
 import type { AnyProvider, Platform, Readiness } from '../provider/types';
@@ -346,7 +346,7 @@ export const appMicMuted: { get(): boolean } = {
 export const appSpeed: { read(): PlaybackSpeed } = {
   read: () => {
     const st = useSettingsStore.getState();
-    return { mode: st.playbackSpeedMode, max: st.autoMaxSpeed, fixed: st.fixedSpeed };
+    return normalizeSpeed({ mode: st.playbackSpeedMode, max: st.autoMaxSpeed, fixed: st.fixedSpeed });
   },
 };
 

@@ -14,9 +14,11 @@ import { describeCause, reportError } from '../../../lib/diagnostics/report';
 import { useAnalytics } from '../../../lib/analytics';
 import { useStageUnit } from '../../../lib/plan/fromStores';
 import { useAudioContext, useMode } from '../../../stores/audioStore';
+import { providerNameKey } from '../../../providers/nameKey';
+import { FIXED_SPEED_RANGE, MAX_SPEED_RANGE, RATE_EPSILON } from '../../../lib/audio/speed/setting';
 import { edgeProvider } from '../../../providers/edge/provider';
 import { presentProviders } from '../../../providers/registry';
-import { useKeepReplayAudio, useNavigateToSettings, usePlaybackSpeed, useSetKeepReplayAudio, useSetPlaybackSpeedMode, useSetTextOnly, useTextOnly } from '../../../stores/settingsStore';
+import { useKeepReplayAudio, useNavigateToSettings, usePlaybackSpeed, useSetAutoMaxSpeed, useSetFixedSpeed, useSetKeepReplayAudio, useSetPlaybackSpeedMode, useSetTextOnly, useTextOnly } from '../../../stores/settingsStore';
 import { useTurnModeStore } from '../../../stores/turnModeStore';
 import { getEnvironment } from '../../../utils/environment';
 import { useFaceToFace } from '../../MainPanel/useFaceToFace';
@@ -101,8 +103,18 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
   const setTextOnly = useSetTextOnly();
   const keepReplayAudio = useKeepReplayAudio();
   const setKeepReplayAudio = useSetKeepReplayAudio();
-  const playbackAuto = usePlaybackSpeed().mode === 'auto';
+  const playback = usePlaybackSpeed();
+  const playbackAuto = playback.mode === 'auto';
   const setPlaybackSpeedMode = useSetPlaybackSpeedMode();
+  const setAutoMaxSpeed = useSetAutoMaxSpeed();
+  const setFixedSpeed = useSetFixedSpeed();
+  const range = playbackAuto ? MAX_SPEED_RANGE : FIXED_SPEED_RANGE;
+  const sliderValue = playbackAuto ? playback.max : playback.fixed;
+  const sliderLabel = playbackAuto ? t('audioPanel.speedMax', 'Maximum speed') : t('audioPanel.speedFixedValue', 'Speed');
+  // A unit that gets its speech only so fast cannot play a fixed speed above that.
+  const speedLimit = speechUnit?.capabilities.speedLimit;
+  const limited = !playbackAuto && speedLimit !== undefined && playback.fixed > speedLimit + RATE_EPSILON;
+  const speechService = speechUnit ? t(providerNameKey(speechUnit.provider.id), speechUnit.provider.id) : '';
   const turnMode = useTurnModeStore((s) => s.turnMode);
   const {
     audioMonitorDevices, selectedMonitorDevice, selectMonitorDevice,
@@ -323,15 +335,65 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
         <p className="setting-description ears-hint">{t('faceToFace.speakersHint', 'Use headphones, one side each. Any speaker lets the microphone pick up the translation and translate it again.')}</p>
       )}
 
-      {/* Catch-up shapes spoken playback: with no leg spoken, there is nothing to catch up. Same condition as Replay. */}
-      <p className="speech-section__caption">{t('audioPanel.captionCatchUp', 'Keeping up')}</p>
+      {/* The playback speed shapes spoken playback: with no leg spoken, there is nothing to set. Same condition as Replay. */}
+      <p className="speech-section__caption">{t('audioPanel.captionSpeed', 'Playback speed')}</p>
       <SettingRow
         layout="inline"
-        label={t('audioPanel.catchUp', 'Catch up when the translation falls behind')}
-        tooltip={t('audioPanel.catchUpTip', 'Shortens long pauses in the translated speech and, while it is more than 2 seconds behind, speeds it up to at most 1.5× (same pitch). Nothing is skipped.')}
-        greyed={(myLegRuns && otherOn) || (theirLegRuns && themOn) ? undefined : t('audioPanel.catchUpNothingSpoken', 'Nothing is spoken, so there is nothing to catch up. Your setting is kept.')}
-        switch={{ checked: playbackAuto, onChange: () => setPlaybackSpeedMode(playbackAuto ? 'fixed' : 'auto') }}
-      />
+        label={t('audioPanel.speed', 'Speed of the translated speech')}
+        tooltip={t('audioPanel.speedTip', 'Auto speed: when the translation is more than 2 seconds behind, shortens pauses and speeds up, up to your maximum, at the same pitch, skipping nothing. Fixed speed: plays the whole session at one speed, at the same pitch.')}
+        greyed={(myLegRuns && otherOn) || (theirLegRuns && themOn) ? undefined : t('audioPanel.speedNothingSpoken', 'Nothing is spoken, so there is no speed to set. Your setting is kept.')}
+        footer={(
+          <>
+            <p className="setting-description">
+              {playbackAuto
+                ? t('audioPanel.speedAutoNote', 'Shortens pauses and speeds up while the translation is behind, up to this speed. Plays at normal speed otherwise.')
+                : t('audioPanel.speedFixedNote', 'The whole session plays at this speed; pauses are kept. 1.0× is normal speed.')}
+            </p>
+            {limited && (
+              <p className="setting-description">
+                {t('audioPanel.speedLimited', { service: speechService, max: (speedLimit ?? 1).toFixed(1), defaultValue: '{{service}} sends its translated speech only so fast: fixed speed plays at most {{max}}×.' })}
+              </p>
+            )}
+            {isSessionActive && <p className="setting-description">{lockedByRun}</p>}
+          </>
+        )}
+      >
+        <div className="speed-control">
+          <div className="speed-choices">
+            <button
+              type="button"
+              className={`option-button ${playbackAuto ? 'active' : ''}`}
+              aria-pressed={playbackAuto}
+              disabled={isSessionActive}
+              title={isSessionActive ? lockedByRun : undefined}
+              onClick={() => { if (!playbackAuto) setPlaybackSpeedMode('auto'); }}
+            >
+              {t('audioPanel.speedAuto', 'Auto speed')}
+            </button>
+            <button
+              type="button"
+              className={`option-button ${!playbackAuto ? 'active' : ''}`}
+              aria-pressed={!playbackAuto}
+              disabled={isSessionActive}
+              title={isSessionActive ? lockedByRun : undefined}
+              onClick={() => { if (playbackAuto) setPlaybackSpeedMode('fixed'); }}
+            >
+              {t('audioPanel.speedFixed', 'Fixed speed')}
+            </button>
+          </div>
+          <div className="setting-row__slider">
+            <input
+              type="range" min={range.min} max={range.max} step={range.step}
+              aria-label={sliderLabel}
+              title={isSessionActive ? lockedByRun : undefined}
+              disabled={isSessionActive}
+              value={sliderValue}
+              onChange={(e) => (playbackAuto ? setAutoMaxSpeed : setFixedSpeed)(parseFloat(e.target.value))}
+            />
+            <span className="setting-value">{sliderValue.toFixed(1)}×</span>
+          </div>
+        </div>
+      </SettingRow>
 
       {/* Replay keeps spoken clips: with no leg spoken, there is nothing to keep (owner, 2026-10-11). */}
       <p className="speech-section__caption">{t('audioPanel.captionReplay', 'Replay')}</p>
