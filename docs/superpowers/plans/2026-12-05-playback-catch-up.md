@@ -222,9 +222,9 @@ export class StreamingStretch {
 ```
 `build.sh` clones both repos at the pins into a temp dir, runs `em++` in Docker with upstream's flags (`-O3 -ffast-math -fno-exceptions -fno-rtti -sSTRICT=1 -sFILESYSTEM=0 -sALLOW_MEMORY_GROWTH=1 -sDYNAMIC_EXECUTION=0`) plus `-sSINGLE_FILE=1 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node`, writes the module with a header comment naming the pins and the MIT notices, and prints its size. The wrapper reads the heap views afresh after every call (memory may grow).
 
-- [ ] **Step 1: Failing tests** (`// @vitest-environment node`, the real module): at 24 kHz `inputLatency` and `outputLatency` are 1440, `outputSeekLength` 2880 at 1.0 and 3600 at 1.5; a 3 s 200 Hz tone through `outputSeek` + 10 ms `process` blocks at a constant 1.25 + `flush` keeps the dominant frequency within 2 % (autocorrelation peak) and RMS within 1.5 dB; two instances give identical output; a 30 s input in one `process` call (memory growth) still reads correctly; 10 s at 1.5 in 10 ms blocks takes < 500 ms (catches a debug build; the median of 5 runs goes in the ledger with the machine, against the 50 ms budget of design §7).
+- [ ] **Step 1: Failing tests** (`// @vitest-environment node`, the real module): at 24 kHz `inputLatency` and `outputLatency` are 1440, `outputSeekLength` 2880 at 1.0 and 3600 at 1.5; a 3 s 200 Hz tone through `outputSeek` + 10 ms `process` blocks at a constant 1.25 + `flush` keeps the dominant frequency within 2 % (autocorrelation peak) and RMS within 1.5 dB; two instances give identical output; a 300 s input (about 29 MB, past the initial heap) in one `process` call still reads correctly; 10 s at 1.5 in 10 ms blocks takes < 500 ms (catches a debug build; the median of 5 runs goes in the ledger with the machine, against the 50 ms budget of design §7).
 - [ ] **Step 2:** Write `main.cpp` and `build.sh`, run it (`nice -n 19`), commit the generated module; implement `streamingStretch.ts`. Tests pass.
-- [ ] **Step 3:** `THIRD_PARTY_NOTICES.md`: both libraries, licence, copyright lines, commits. Ledger: module size, emsdk tag and digest, timing.
+- [ ] **Step 3:** `THIRD_PARTY_NOTICES.md`: both libraries, licence, copyright lines, commits. Ledger: module size, emsdk tag and digest, timing; a median above design §7's 50 ms per 10 s needs a ledger ruling before Task 6.
 - [ ] **Step 4:** Commit `feat(playback): Signalsmith Stretch WASM module with its streaming calls`.
 
 ### Task 5: Control law, slew, entry rule, engine factor
@@ -257,7 +257,8 @@ export function engineSpeed(o: { userSpeed: number; lagS: number; min: number; m
 **Interfaces:**
 ```ts
 export class VoiceStretcher {
-  constructor(engine: StreamingStretch);
+  /** `slewPerS`: the applied rate's slew limit, default `RATE_SLEW_PER_S`; a test may raise it to fit a short fixture. */
+  constructor(engine: StreamingStretch, opts?: { slewPerS?: number });
   /** Feeds clips in order; `aheadS`: the voice's queued seconds when they were sent. Returns the clips completed so far. */
   push(clips: readonly StretchClip[], aheadS: number): StretchReply;
   /** Releases what is held and returns to pass at rate 1 (design §6.2, starvation flush). */
@@ -269,10 +270,10 @@ Behaviour (design §6.2): states pass / entering / stretch; 240-sample output bl
 
 - [ ] **Step 1: Failing tests:**
   - pass: `aheadS` 0 → output is the input, sample for sample, no latency;
-  - counts: over any sequence of pushes and flushes, the returned clips' lengths sum to the output produced, each clip comes back once, in order, and none is returned before its end has passed;
+  - counts: over any sequence of pushes and flushes, the returned clips' lengths sum to the output produced, each clip comes back once, in order; in the stretch state a clip pushed alone is absent from the reply, and appears once the next clip (at least 120 ms) is pushed or a flush is asked;
   - entry inside speech (the fixture split into 40 ms clips, `aheadS` 3): in the first 10 ms after entry the output differs from the input by an error ≥ 30 dB below the signal, and the largest step across the entry junction is no larger than the fixture's largest step within ±10 ms of it;
-  - stretch: the applied rate never changes by more than 0.0003 between blocks and never exceeds `MAX_CATCH_UP ÷ engine`; at a constant `aheadS` 10 the total output is within one block of the input ÷ the mean rate; pitch (dominant frequency of a tone fixture) within 2 %;
-  - exit (the stream takes its slew as an option, default `RATE_SLEW_PER_S`; this test passes 0.5 so the glide fits the short fixture, and a second case with the default checks that 1.5 → 1 takes about 16.7 s of output): with `aheadS` falling to 1, the rate glides to 1 and the stream exits in the fixture's pause, the junction step no larger than the fixture's there plus 0.01 FS, and later input passes 1:1;
+  - stretch: the applied rate never changes by more than 0.0003 between blocks and never exceeds `MAX_CATCH_UP ÷ engine`, run with engine 1.3 over the whole 9.7 s fixture so the cap (1.154, reached after about 5.1 s) binds, and the maximum applied rate equals it at the end; at a constant `aheadS` 10 the total output is within one block of the input ÷ the mean rate; pitch (dominant frequency of a tone fixture) within 2 %;
+  - exit (the stream's `slewPerS` option: this case passes a test-local `FAST_SLEW_FOR_SHORT_FIXTURE = 0.5` so the glide fits the 9.7 s fixture; a second case, the primary rate check, uses the default `RATE_SLEW_PER_S` on a synthetic input of at least 40 s, a tone with silent gaps, `aheadS` 10 for 17 s then 1, and checks that 1.5 → 1 takes about 16.7 s of output): with `aheadS` falling to 1, the rate glides to 1 and the stream exits in the fixture's pause, the junction step no larger than the fixture's there plus 0.01 FS, and later input passes 1:1;
   - flush: held pre-roll comes back 1:1; a flush while stretching returns everything held and counts `starved`; `entries`/`exits` count;
   - hint 1.4 at `aheadS` 1 with a 1 s clip enters; at `aheadS` 0.1 with a 40 ms clip it does not;
   - `reset()` forgets held input and returns to pass; two runs give identical output.
@@ -290,13 +291,13 @@ export function createStretchHandler(make?: () => Promise<StreamingStretch>): (m
 type ToWorker = { id: number; voice: LegName } & ({ type: 'push'; clips: StretchClip[]; aheadS: number } | { type: 'flush' } | { type: 'reset' });
 type FromWorker = { id: number } & ({ reply: StretchReply } | { error: string; unavailable?: true });
 /** Task 3's StretchPort over a module worker, created on the first push; buffers transferred both ways. */
-export function createStretchWorker(create?: () => Worker, timeoutMs?: number): StretchPort;
+export function createStretchWorker(create?: () => Worker, timeoutMs?: number, clock?: Pick<Clock, 'setTimeout'>): StretchPort;   // clock default realClock, timeoutMs default STRETCH_TIMEOUT_MS
 /** The same port in-process (Node, the replay script). */
 export function createInlineStretch(): StretchPort;
 ```
 A worker that fails to construct, or whose module fails to load, rejects every pending and later call with `unavailable`.
 
-- [ ] **Step 1: Failing tests:** the handler keeps voices apart and `reset` touches one voice only; `createStretchWorker` with a fake worker resolves by id, rejects on `error`, on the worker's `error` event (`unavailable`), and after `timeoutMs` (fake clock), and ignores a late reply after a timeout; Int16 ↔ Float32 conversion round-trips; `createInlineStretch` gives the same replies as the handler.
+- [ ] **Step 1: Failing tests:** the handler keeps voices apart and `reset` touches one voice only; `createStretchWorker` with a fake worker resolves by id, rejects on `error`, on the worker's `error` event (`unavailable`), and after `timeoutMs` (a virtual clock passed as `clock`), and ignores a late reply after a timeout; `createInlineStretch` gives the same replies as the handler.
 - [ ] **Step 2:** Implement. The check script fails unless `build/` and `extension/dist` each contain a worker chunk holding the base64 WASM magic `AGFzbQ`; its test covers a fixture tree.
 - [ ] **Step 3:** `nice -n 19 npm run build && nice -n 19 npm run extension:build && npm run check:stretch-wasm` → passes; ledger the chunk names and sizes.
 - [ ] **Step 4:** Commit `feat(playback): stretch worker, with a fallback to normal speed`.
@@ -310,9 +311,9 @@ A worker that fails to construct, or whose module fails to load, rejects every p
 export interface ClipReport {
   voice: LegName; key: ClipKey;
   /** Run clock ms. */ arrivedAt: number;
-  inS: number; trimmedS: number; outS: number; rateMean: number; rateMax: number; engine: number;
+  /** Seconds received (before trimming); `outS`: seconds enqueued; `stretchedS`: trimmed seconds that went through the worker. */ inS: number; trimmedS: number; outS: number; stretchedS: number; rateMean: number; rateMax: number; engine: number;
   /** Backlog when the clip arrived (design §6.1). */ backlogS: number;
-  /** Scheduled end on the run clock: clock.now() + (end − timeline.now()) · 1000. */ endAt: number;
+  /** Scheduled end on the run clock: clock.now() + queue.ahead() · 1000, read right after the enqueue (the tail is then the clip's end). */ endAt: number;
   /** The voice's cumulative stream counts. */ entries: number; exits: number; starved: number;
   fallback?: true;
 }
@@ -325,6 +326,7 @@ audio(leg: LegName, ref: number | undefined, pcm: Int16Array, voice?: LegName, f
 onClipReport?(listener: (r: ClipReport) => void): () => void;
 backlogS?(voice: LegName): number;
 ```
+The stage owns the Int16 ↔ Float32 conversion (`toFloat32`: ÷ 32768; `toInt16`: × 32768, rounded, clamped; both exported from `stage.ts`): it sends `StretchClip.samples` as Float32 and enqueues the replies' samples as Int16.
 Behaviour (design §6.2-6.3): per voice, a clip goes direct when enabled, nothing of the voice waits or is in the worker, the last reply said neither `holding` nor `stretching`, and `mayEnter` is false for its target at arrival (or stretching is off, or there is no port); otherwise it waits for the voice's single in-flight message and goes in the next `push` with the queue's `ahead()` at sending. Replies are enqueued in order, each clip whole under its key. While the worker holds input and nothing is in flight, a timer at `ahead() − STARVE_MARGIN_S` asks for `flush`. `clear(voice)` bumps the voice's generation, drops waiting and in-flight clips, calls `reset`; replies of an older generation are ignored. A rejected or timed-out call enqueues the voice's in-flight and waiting clips trimmed at 1×, reports `fallback`, resets the voice; `unavailable`, or `STRETCH_FAILURES_OFF` failures in a row, turns stretching off for the page with one `reportWarning` (`dedupeKey: 'catchUp:stretch'`).
 
 - [ ] **Step 1: Failing tests** (fake timeline, fake clock, `createInlineStretch` and a scripted fake port):
@@ -334,18 +336,20 @@ Behaviour (design §6.2-6.3): per voice, a clip goes direct when enabled, nothin
   - disabled, or no port → never stretched; `unavailable` → one warning, trimming only from then on;
   - port rejection → the clips play trimmed at 1× in order, `fallback` reported; three in a row → no more calls, one warning;
   - `clear()` with a message in flight → its late reply is dropped, the voice's stretcher reset; voice-idle fires once, and not while a clip waits or is in the worker with the queue empty;
-  - reports carry `backlogS`, `rateMean`, `outS`, `endAt`, the counts; `backlogS(voice)` counts what is in the worker.
+  - reports carry `backlogS`, `rateMean`, `outS`, `stretchedS`, `endAt`, the counts; `backlogS(voice)` counts what is in the worker;
+  - `toFloat32` then `toInt16` returns every Int16 value unchanged, including −32768 and 32767.
 - [ ] **Step 2:** Implement; `createPlayback` exposes `onClipReport` and `backlogS`.
 - [ ] **Step 3:** `VT src/lib/audio src/lib/session src/app` → pass; `TC`. Commit `feat(playback): speed up a lagging voice continuously`.
 
 ### Task 9: Clip facts from the runner — the per-sentence hint and Local Native timing
 
-**Files:** create `src/lib/session/catchUpFacts.ts`, `catchUpFacts.test.ts`; modify `src/lib/session/run.ts` (`:757-759` passes facts; one `CatchUpFacts` per run), `src/providers/local_native/adapter.ts:515` (one heard piece per final; test in `src/providers/local_native/*.test.ts`); `src/lib/local-inference/native/speechTiming.ts` is only read.
+**Files:** create `src/lib/session/catchUpFacts.ts`, `catchUpFacts.test.ts`; modify `src/lib/session/run.ts` (`:757-759` passes facts; one `CatchUpFacts` per run; a run dep `catchUp: { enabled(): boolean }` is its `enabled`, live, read at each clip and each new Soniox stream), `src/app/session.ts` (wires that dep to `() => useSettingsStore.getState().playbackCatchUp`), `src/providers/local_native/adapter.ts` (`:515` one heard piece per final; the cut path, `cut.final` / `seal`, states heard pieces too, as Local Inference does with `heardIn`; tests in `src/providers/local_native/*.test.ts`), `src/providers/localInference/adapter.ts` (only if `HeardSpan`/`heardIn`/`weightOfText` are file-private: move them, unchanged, to a module both adapters import, so they are not copied); `src/lib/local-inference/native/speechTiming.ts` is only read.
 
 **Interfaces:**
 ```ts
 export class CatchUpFacts {
-  constructor(o: { conversation(leg: LegName): Conversation | undefined; enabled(): boolean; backlogS(voice: LegName): number; clock: Pick<Clock, 'now'> });
+  constructor(o: { conversation(leg: LegName): Conversation | undefined; enabled(): boolean; backlogS(voice: LegName): number; clock: Pick<Clock, 'now'>;
+    /** True when the voice's provider paces its own speech and the run started with the switch on (Task 12, branch A); absent: never. */ serverPaced?(voice: LegName): boolean });
   /** Facts for one clip: at a ref's first clip on a leg, its hint (design §6.4), kept for the ref; `engine` from Task 10. */
   facts(leg: LegName, ref: number | undefined, pcm: Int16Array, voice: LegName): ClipFacts;
   /** The latest heard `endAt` of the source segment the ref translates; shared by the hint, the lag and the engine factor. */
@@ -354,9 +358,9 @@ export class CatchUpFacts {
 ```
 Hint: the source segment on `leg` whose `origin` equals the translation ref's; S = last heard `endAt` − first `startAt` (seconds); none when S < `HINT_MIN_SOURCE_S`, no heard pieces, or fewer than `HINT_MIN_REFS` finished refs; `T̂ = estimateSpeechSeconds(text) × κ`; `hint = clamp(T̂ / (HINT_SLACK · S), 1, MAX_CATCH_UP)`. κ: per leg, EMA (`KAPPA_ALPHA`) of (the ref's pcm seconds × its engine factor ÷ its text's estimate), updated when a later ref's first clip arrives. The lookup runs once per ref, never per clip.
 
-Local Native heard piece: `{ pieces: [{ at: 0, len: text.length, startAt: endAt − durationMs, endAt: now − recognitionTimeMs }], stableLen: text.length }` when `durationMs > 0`, else today's value (design §6.4, Local Inference's rule at `localInference/adapter.ts:676-679`).
+Local Native heard piece: `{ pieces: [{ at: 0, len: text.length, startAt: endAt − durationMs, endAt: now − recognitionTimeMs }], stableLen: text.length }` when `durationMs > 0`, else today's value (design §6.4, Local Inference's rule at `localInference/adapter.ts:676-679`). On the cut path (`jobSentences` 1-5 with punctuation: `adapter.ts:126,504-507`) the final's span is kept the same way (`startAt = endAt − durationMs`, `endAt = now − recognitionTimeMs`) and each sealed chunk states `heardIn(chunk, span)` with the span's `taken` advanced by the chunks before it, as `localInference/adapter.ts:696-697,766` does; a pending tail states none.
 
-- [ ] **Step 1: Failing tests:** no hint before three finished refs; a 6 s-estimate translation of a 3 s source with κ 1 → `clamp(6/3.6)` = 1.67 → the cap 1.5, of a 5 s source → 1; a source without heard pieces or a ref without origin → no hint; the lookup runs once per ref (spy); κ moves by the EMA and divides out the engine factor; `run.ts` hands the facts to `playback.audio`; a Local Native final states the piece with those times, and its History sentence times come out given (`src/lib/history/capture/cut.ts:25`).
+- [ ] **Step 1: Failing tests:** no hint before three finished refs; a 6 s-estimate translation of a 3 s source with κ 1 → `clamp(6/3.6)` = 1.67 → the cap 1.5, of a 5 s source → 1; a source without heard pieces or a ref without origin → no hint; the lookup runs once per ref (spy); κ moves by the EMA and divides out the engine factor; `run.ts` hands the facts to `playback.audio`; a Local Native final states the piece with those times, and its History sentence times come out given (`src/lib/history/capture/cut.ts:25`); on the cut path (two sentences in one final, `jobSentences` 2) each sealed chunk states pieces whose times lie inside the final's span and follow the chunk order, the second chunk starting where the first ended, and a pending tail states none; `durationMs` 0 states none.
 - [ ] **Step 2:** Implement. `VT src/lib/session src/providers/local_native src/lib/history` → pass; `TC`.
 - [ ] **Step 3:** Commit `feat(session): per-sentence catch-up hint; Local Native states when it heard a sentence`.
 
@@ -386,14 +390,14 @@ speedFor?: (ref: number | undefined) => number;
 
 ### Task 11: Before/after on recorded provider audio, tuning, and 1.5× samples
 
-**Files:** create `scripts/dev/catch-up-probe/replay.mts`. Data (not committed): round 1 in `.superpowers/wire-probes/catch-up/`, round 2 in `.superpowers/wire-probes/catch-up2/` (`<provider>-<run>.jsonl` + `.wav`, Doubao `ast2-*-s<N>.ogg`, `source-*.wav` + `.vad.json`).
+**Files:** create `scripts/dev/catch-up-probe/replay.mts` and, for its pure parts, `scripts/dev/catch-up-probe/replayLib.mts` + `replayLib.test.ts` (the script runs on import, so nothing testable lives in it). Paths come from arguments or environment (`CU_DIR`, `CU_SAMPLES_DIR`), never written into the files. Data (not committed): round 1 in `.superpowers/wire-probes/catch-up/`, round 2 in `.superpowers/wire-probes/catch-up2/` (`<provider>-<run>.jsonl` + `.wav`, Doubao `ast2-*-s<N>.ogg`, `source-*.wav` + `.vad.json`).
 
 The script feeds each recording's chunks at their arrival times through `CatchUpStage` with a virtual timeline and clock and `createInlineStretch` (real WASM), once off and once on, and prints per provider: end lag (last playback end − last source speech end), peak backlog, seconds trimmed and stretched, max rate, entries, exits and starvation flushes, and the largest step at each entry and exit junction against the source's step there. Chunks below RMS 0.002 are skipped, as the adapters skip them (`analyze.py`'s rule); Doubao sentences are read as the app emits them (one clip per sentence). Palabra is stretched here (no server tempo in a replay). The recordings were made at fixed engine speeds, so the Soniox engine factor is not replayed (Task 14 covers it).
 
-- [ ] **Step 1:** A small test for its pure parts (chunking a recording from its jsonl durations; lag and backlog from a schedule) — `VT scripts/dev/catch-up-probe`.
-- [ ] **Step 2:** Run it over both rounds (`nice -n 19`). Ledger the table. Expected: "off" reproduces `measurements.md`'s 1× end lag and peak backlog within 0.5 s; "on" is never worse than "off" and within 10 % of the 1.5-cap, 0.03/s-slew simulation (en→ja Qwen 20.0 s, Palabra 9.3 s, Doubao 6.3 s; ja→en Qwen 6.3 s, Palabra 7.1 s), and its summed rate change per minute within 25 % of that simulation's (Doubao en→ja 1.6, ja→en 1.4); no junction step above the source's own step there plus 0.01 FS. A larger difference gets a ruling naming the rule that causes it (entry rule, slew, starvation flush).
-- [ ] **Step 3: Samples for the owner.** For Qwen, Doubao and Palabra en→ja and Qwen ja→en, a 30 s excerpt where the stage runs at or near 1.5×, before and after, mono Ogg Opus, written to `/home/jiangzhuo/.raft/agents/559dd317-4ac9-4dfe-b263-6c5cb413d39a/work/playback-speed/samples-catchup/` (not committed); ledger the file list. The controller publishes them; tuning goes on unless the owner objects.
-- [ ] **Step 4:** Tuning ruling: keep or change `GAIN_PER_S`, `RATE_SLEW_PER_S`, `PAUSE_KEEP_MS`, `EDGE_KEEP_MS`, `SILENCE_RMS`, as a ledger ruling with the replay numbers; listen to five entries and five exits per provider and to Doubao's trimmed sentence edges before any change. A changed constant is its own commit with the replay table in the message body.
+- [ ] **Step 1:** A small test for `replayLib` (chunking a recording from its jsonl durations; lag and backlog from a schedule) — `VT scripts/dev/catch-up-probe`.
+- [ ] **Step 2:** Run it over both rounds (`nice -n 19`). Ledger the table. Expected: "off" reproduces `measurements.md`'s 1× end lag and peak backlog within 0.5 s; "on" is never worse than "off" and within max(10 %, 1.5 s) of the 1.5-cap, 0.03/s-slew simulation (en→ja Qwen 20.0 s, Palabra 9.3 s, Doubao 6.3 s; ja→en Qwen 6.3 s, Palabra 7.1 s; design §1's 18.7 / 8.9 / 6.0 / 5.9 / 7.2 are the same runs before the slew was slowed, so the ledger reconciles the two), and its summed rate change per minute within 25 % of that simulation's (Doubao en→ja 1.6, ja→en 1.4); no junction step above the source's own step there plus 0.01 FS. A larger difference gets a ruling naming the rule that causes it (entry rule, slew, starvation flush).
+- [ ] **Step 3: Samples for the owner.** For Qwen, Doubao and Palabra en→ja and Qwen ja→en, a 30 s excerpt where the stage runs at or near 1.5×, before and after, mono Ogg Opus, written to `$CU_SAMPLES_DIR`, set to `/home/jiangzhuo/.raft/agents/559dd317-4ac9-4dfe-b263-6c5cb413d39a/work/playback-speed/samples-catchup/` in the shell (not committed); ledger the file list. The controller publishes them; tuning goes on unless the owner objects.
+- [ ] **Step 4:** Tuning ruling: keep or change `GAIN_PER_S`, `RATE_SLEW_PER_S`, `PAUSE_KEEP_MS`, `EDGE_KEEP_MS`, `SILENCE_RMS`, as a ledger ruling with the replay numbers. `RATE_SLEW_PER_S` (the owner's 0.03) moves only toward equal-or-smoother (not above 0.03), with the replay numbers and a listening check, and the controller reports any change to the owner; listen to five entries and five exits per provider and to Doubao's trimmed sentence edges before any change. A changed constant is its own commit with the replay table in the message body.
 - [ ] **Step 5:** Commit `chore(dev): replay recorded provider audio through the catch-up stage`.
 
 ---
@@ -402,9 +406,9 @@ The script feeds each recording's chunks at their arrival times through `CatchUp
 
 ### Task 12: Palabra's tempo under the global switch, measured first
 
-**Files:** `src/providers/palabraai/settings.ts:39,57,111` (drop `autoTempo`), `src/providers/palabraai/PalabraSettings.tsx:43,102` (drop the row), `src/providers/palabraai/config.ts:23,39`, `src/providers/palabraai/wire.ts:127`, `src/lib/run/types.ts:42` (`SharedSettings.catchUp`), the run's shared settings (set from `playbackCatchUp` at start), `src/locales/*/translation.json` (drop `settings.autoTempo`); tests beside them. Branch A also: `src/lib/provider/types.ts` (`pacesItsSpeech?: true`), `src/providers/palabraai/provider.ts`, `ClipFacts.serverPaced` in the stage and `CatchUpFacts`.
+**Files:** `src/providers/palabraai/settings.ts:39,57,111` (drop `autoTempo`), `src/providers/palabraai/PalabraSettings.tsx:43,102` (drop the row), `src/providers/palabraai/config.ts:23,39`, `src/providers/palabraai/wire.ts:127`, `src/lib/run/types.ts:42` (`SharedSettings.catchUp`), `src/lib/session/shared.ts` (`buildSharedSettings`, called at `appShape.ts:226`; `catchUp` set from the run's `catchUp.enabled()` at start only), `src/locales/*/translation.json` (drop `settings.autoTempo`); tests beside them. Branch A also: `src/lib/provider/types.ts` (`pacesItsSpeech?: true`), `src/providers/palabraai/provider.ts`, `ClipFacts.serverPaced` in the stage and `CatchUpFacts` (its `serverPaced(voice)` option, built in `run.ts` from `pacesItsSpeech` and the start-time switch), `stage.test.ts`.
 
-- [ ] **Step 0: Measure first** (design §8). Unless the measurement work has already done it, run the probe's Palabra auto-tempo case (`scripts/dev/catch-up-probe/probe.mts`: the app's `set_task` plus `auto_tempo: true, min_tempo: 1.0, max_tempo: 1.5`) with `CU_DIR=catch-up2` on round 2's sources, en→ja (`CU_SRC=en CU_DST=ja`) and ja→en, at `desired_queue_level_ms` 8000 and 5000; key from `~/.config/eval-keys/palabra-key`, never written anywhere. Transcribe the received audio back (Soniox STT) and align it with Palabra's `translated_transcription` text: a translated sentence with no matching speech is a drop. Ledger, per run: translated audio seconds, sentences dropped, end lag, against the auto-tempo-off rows of `measurements.md` (227.6 s / 81.2 s en→ja; 156.2 s / 28.0 s ja→en). Ruling: **A** (no drops at the chosen level) or **B** (drops at both).
+- [ ] **Step 0: Measure first** (design §8). First edit `scripts/dev/catch-up-probe/probe.mts` (add it to this task's files; stage only that path): its auto-tempo case hard-codes `max_tempo: 1.35` (line 197) and fixes the desired level at `PALABRA_DEFAULTS`; make it `max_tempo: MAX_CATCH_UP` and read `desired_queue_level_ms` from `CU_DESIRED_MS`. Unless the measurement work has already done it, run the probe's Palabra auto-tempo case (the app's `set_task` plus `auto_tempo: true, min_tempo: 1.0, max_tempo: 1.5`) with `CU_DIR=catch-up2` on round 2's sources, en→ja (`CU_SRC=en CU_DST=ja`) and ja→en, at `desired_queue_level_ms` 8000 and 5000; key from `~/.config/eval-keys/palabra-key`, never written anywhere. Transcribe the received audio back (Soniox STT) and align it with Palabra's `translated_transcription` text: a translated sentence with no matching speech is a drop. Ledger, per run: translated audio seconds, sentences dropped, end lag, against the auto-tempo-off rows of `measurements.md` (227.6 s / 81.2 s en→ja; 156.2 s / 28.0 s ja→en). Ruling: **A** (no drops at the chosen level) or **B** (drops at both).
 - [ ] **Step 1: Failing tests, both branches:** Palabra's settings no longer carry `autoTempo` and its view shows no "Adaptive Speech Speed" row (a stored value is ignored); `SharedSettings.catchUp` follows the switch at start. **A:** with the switch on, `set_task` carries `auto_tempo: true, min_tempo: 1.0, max_tempo: MAX_CATCH_UP` and the measured desired level; off, `auto_tempo: false` and no bounds; Palabra's clips are `serverPaced` (only in a run that started with the switch on, so the server was asked to pace), trimmed and never stretched. **B:** `auto_tempo: false` always, no bounds; Palabra's clips go through the stretcher.
 - [ ] **Step 2:** Implement the ruled branch; update the `settings.ts:46` comment. `VT src/providers/palabraai src/lib/run src/lib/session src/lib/audio src/locales` → pass; `TC`.
 - [ ] **Step 3:** Commit `feat(palabra): speech tempo follows the catch-up switch` (A) or `feat(palabra): catch up on the client; server tempo stays off` (B).
@@ -421,7 +425,8 @@ The script feeds each recording's chunks at their arrival times through `CatchUp
 ```ts
 // CatchUpFacts, added
 report(r: ClipReport): void;                       // groups by voice and ref; a ref is finished when a later ref's report arrives, or at run end
-summaries(enabled: boolean): PlaybackCatchUpSummary[];   // one per voice that played; also emits the summary frames
+summaries(enabled: boolean): PlaybackCatchUpSummary[];   // one per voice that played; pure
+emitSummaryFrames(): void;                         // the `playback.catch_up.summary` frames, called once at run end
 // analytics.ts
 'playback_catch_up': {
   session_id: string; provider: string; stages?: SessionStages; channel: LegName;
@@ -444,9 +449,9 @@ Frames (`direction: 'in'`): `playback.catch_up` per finished ref `{ voice, ref, 
 
 **Files:** `src/providers/fake/scripts.ts` (+ `generate.ts`): a `flood` script — for 120 s, an exchange every 2 s whose translated audio is 2.6 s (tone, a 600 ms silence inside it), so it arrives at 1.3× real time: within reach of trimming plus 1.5×, beyond reach of 1×; stated origins and heard source timing; `e2e/specs/catch-up.spec.ts`; `e2e/specs/real-catch-up.spec.ts` (`@real`).
 
-- [ ] **Step 1:** Fake script test (`src/providers/fake/scripts.test.ts`): `flood` is listed and outpaces real time. Runner integration test `src/lib/session/run.catchUp.test.ts`: the runner with the fake provider's `flood`, `createPlayback` on a fake graph and `createInlineStretch`, on a virtual clock: with catch-up on, the backlog's p95 stays under 3 s and the reports show rate > 1 and trimmed seconds; with it off, the backlog ends above 10 s; the summary frames and one `playback_catch_up` event per voice come out.
+- [ ] **Step 1:** Fake script test (`src/providers/fake/scripts.test.ts`): `flood` is listed and outpaces real time. Runner integration test `src/lib/session/run.catchUp.test.ts`: the runner with the fake provider's `flood`, `createPlayback` on a fake graph and `createInlineStretch`, on a virtual clock: with catch-up on, the backlog's p95 stays under a bound set from the virtual-clock run's measured peak plus 1 s (about 4 s: at the 0.03/s slew the backlog at arrival peaks near 3 s before the rate catches up) and the reports show rate > 1 and trimmed seconds; with it off, the backlog ends above 10 s; the summary frames and one `playback_catch_up` event per voice come out.
 - [ ] **Step 2:** `catch-up.spec.ts` on the e2e build with the fake provider and diagnostic logs seeded on: after 40 s the Logs panel lists `playback.catch_up` lines with `rate_max` > 1 and trimmed seconds > 0, and no `playback.catch_up.unavailable`; the same run with the setting off shows no stretch. `nice -n 19 npm run e2e:build && npm run e2e -- catch-up` → pass.
-- [ ] **Step 3:** `real-catch-up.spec.ts`: Soniox (key from `~/.config/eval-keys/soniox-key`, never written to a file or log), en→ja on round 2's continuous English source (`.superpowers/wire-probes/catch-up2/source-en.wav`, made by `scripts/dev/catch-up-probe/make-source2.py`) through the fake microphone, once with catch-up on and once off; it records the two `playback.catch_up.summary` frames and the per-ref `engine` values. Run it; ledger both summaries (lag p50/p95/max, backlog p95/max, arrival rate, engine mean/max). Expected: end lag well under round 3's client-only 49.4 s and near its fixed-1.3 estimate of about 21 s, and the engine factor rising without flipping between neighbouring segments; otherwise a ruling that tunes `ENGINE_TARGET_LAG_S` / `ENGINE_GAIN_PER_S` and a rerun.
+- [ ] **Step 3:** `real-catch-up.spec.ts`: Soniox (key from `E2E_SONIOX_KEY`, the repo convention of `real-soniox.spec.ts`; the shell fills it from the key file; never written to a file or log), en→ja on round 2's continuous English source (path from `E2E_CATCHUP_SOURCE`, skipped when unset; the file is `source-en.wav`, made by `scripts/dev/catch-up-probe/make-source2.py`) through the fake microphone, once with catch-up on and once off; it records the two `playback.catch_up.summary` frames and the per-ref `engine` values. Run it; ledger both summaries (lag p50/p95/max, backlog p95/max, arrival rate, engine mean/max). Expected: end lag well under round 3's client-only 49.4 s and near its fixed-1.3 estimate of about 21 s, and the engine factor rising without flipping between neighbouring segments; otherwise a ruling that tunes `ENGINE_TARGET_LAG_S` / `ENGINE_GAIN_PER_S` and a rerun.
 - [ ] **Step 4:** One Local Native session with a streaming card on CPU (Qwen3-TTS 0.6B), catch-up on: ledger the `local.native.tts.prebuffer` frames' `stalls` against an off run (design §14 risk 1).
 - [ ] **Step 5:** Commit `test(e2e): playback catch-up in the built app, and a real Soniox check`.
 
@@ -460,7 +465,7 @@ Frames (`direction: 'in'`): `playback.catch_up` per finished ref `{ voice, ref, 
 
 **Interfaces:** `SPEED_FAMILIES: ReadonlySet<string> = new Set(['supertonic','kokoro_tts','kitten_tts','inflect_v2','piper_tts','sanotts','tiny_voca','zipvoice'])`; `appliedSpeed(family: string | undefined, speed: number): number` (the speed for a family in the set, else 1; used in Task 16); the slider shows when the leg's resolved speech card has `speed !== false` (absent from an older engine: shown, as today).
 
-- [ ] **Step 1: Failing tests:** `SPEED_FAMILIES` equals the families `native/src/sk_tts_request.cpp` passes `speed`/`speaking_rate` to (the test reads the C++ block and extracts them, so the lists cannot drift); every TTS card's `speed` follows its family; the model info carries it; the settings view hides the slider for a Qwen3-TTS card and shows it for Supertonic and for a card with no `speed` field.
+- [ ] **Step 1: Failing tests:** `SPEED_FAMILIES` equals the families `native/src/sk_tts_request.cpp` passes `speed`/`speaking_rate` to (the test reads the C++ block and extracts them, so the lists cannot drift; the extractor reads `is(f, "name")` literals, including the `speaking_rate` supertonic line, and maps the `is_sanotts(f)` helper to `sanotts`); every TTS card's `speed` follows its family; the model info carries it; the settings view hides the slider for a Qwen3-TTS card and shows it for Supertonic and for a card with no `speed` field.
 - [ ] **Step 2:** Implement. `VT electron/engine/catalog src/providers/local_native src/lib/local-inference` → pass; `npm run -s typecheck:engine`.
 - [ ] **Step 3:** Commit `fix(local-native): show the speed slider only for voices that honour it`.
 
@@ -468,7 +473,7 @@ Frames (`direction: 'in'`): `playback.catch_up` per finished ref `{ voice, ref, 
 
 **Files:** `src/lib/local-inference/native/speechTiming.ts:33`, its callers `src/lib/local-inference/native/NativeTtsClient.ts:145`, `src/providers/local_native/preBuffer.ts:156` (+ `speech.ts` passes the speed), `electron/engine/tts/backend.ts:51,65,266`. Tests beside each.
 
-**Interfaces:** `estimateSpeechSeconds(text: string, speed = 1): number` = the per-script sum ÷ `speed` (a non-finite or non-positive speed counts as 1). Callers pass `appliedSpeed(family, speed)` (Task 15): `NativeTtsClient` from the family its `ready` reported, `SpeechPacer` from `speakNative`'s `opts.family`/`opts.speed`, the engine from the loaded card's family.
+**Interfaces:** `estimateSpeechSeconds(text: string, speed = 1): number` = the per-script sum ÷ `speed` (a non-finite or non-positive speed counts as 1); `streamedAudioCapSeconds(text, speed = 1)` and `oneShotMs(text, rtf, speed = 1)` in `backend.ts` gain the same trailing parameter. Callers pass `appliedSpeed(family, speed)` (Task 15): `NativeTtsClient` from the family its `ready` reported, `SpeechPacer` from `speakNative`'s `opts.family`/`opts.speed`, the engine from the loaded card's family.
 
 - [ ] **Step 1: Failing tests:** speed 2 halves and 0.5 doubles the estimate; 0 and NaN count as 1; the native client's budget, the pacer's estimate and the engine's cap and deadline scale for Supertonic at 0.5 and do not for Qwen3-TTS.
 - [ ] **Step 2:** Implement. `VT src/lib/local-inference src/providers/local_native electron/engine/tts` → pass; `npm run -s typecheck:engine`.
@@ -480,4 +485,5 @@ Frames (`direction: 'in'`): `playback.catch_up` per finished ref `{ voice, ref, 
 
 - [ ] **Step 1:** `VT src electron scripts` → pass; `TC` (no new error against the baseline); `npm run -s typecheck:engine`; `nice -n 19 npm run build && nice -n 19 npm run extension:build && npm run check:stretch-wasm && npm run check:lindera-wasm`.
 - [ ] **Step 2:** Ledger: the replay table and the samples list (Task 11), the Palabra ruling and its numbers (Task 12), the real-session summaries (Task 14), the module size and timing (Task 4), the junction measurements (Task 6), every ruling, and what is left for further measurement.
-- [ ] **Step 3: Ask the owner** for the push of `feat/playback-catch-up` to `kizuna-ai-lab/sokuji`, and separately for a PR from it to `main` on `kizuna-ai-lab/sokuji`, with the ledger summary. Stop until each is answered.
+- [ ] **Step 3: Sanitize** `docs/superpowers/specs` and `docs/superpowers/plans` for this feature: remove chat message ids, card ids, thread ids, agent/workspace paths and machine names, before asking the owner to push. Files the tasks add (code, scripts, e2e) already carry none of them: paths come from environment variables or arguments.
+- [ ] **Step 4: Ask the owner** for the push of `feat/playback-catch-up` to `kizuna-ai-lab/sokuji`, and separately for a PR from it to `main` on `kizuna-ai-lab/sokuji`, with the ledger summary. Stop until each is answered.

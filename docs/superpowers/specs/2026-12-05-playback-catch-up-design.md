@@ -22,7 +22,7 @@ arrives late rather than queued, also gets a faster engine speed per stream. Eve
 
 **Evidence.** Round 1 (short utterances with pauses) built almost no backlog. Round 2 (2.5 min of continuous speech)
 does: Qwen, Soniox, Palabra and Doubao queue 19-30 s of unplayed audio on ja→en and 48-101 s on en→ja, where the
-Japanese output arrives at 1.24-1.66× real time. Simulating trimming plus the §6.1 law (k 0.5, cap 1.5) on round 2 cuts
+Japanese output arrives at 1.24-1.66× real time. Simulating trimming plus the §6.1 law (k 0.5, cap 1.5, slew 0.5/s as simulated then; at the chosen 0.03/s en→ja Qwen is about 20.0 s, Palabra 9.3, Doubao 6.3, ja→en Qwen 6.3, Palabra 7.1) on round 2 cuts
 the end lag on en→ja for Qwen 103.7 → 18.7 s, Palabra (client-stretched, auto-tempo off) 81.2 → 8.9 s, Doubao
 54.8 → 6.0 s, and on ja→en for Qwen 31.8 → 5.9 s, Palabra 28.0 → 7.2 s (Soniox ja→en 22.7 → 6.3 s at the earlier
 1.35 cap). Trimming alone saves 0-17 s.
@@ -42,7 +42,7 @@ and Gemini deliver at about real time, so they build no playback backlog to act 
 | On by default; the user can turn it off. One switch covers trimming, speed-up, the Soniox engine factor and Palabra's server tempo; off is exactly today's playback | plan brief; msg 5e9dde46; controller's call |
 | The user's own speed u stays the base; the cap applies to the catch-up part, not to u | composition message (after 320a6c74); msg 5e9dde46 |
 | Continuous speed changes: one streaming stretcher per voice, target rate recomputed every 10 ms block; the speed may change anywhere, mid-word included | msg fdfc2961 (after the step vs glide samples) |
-| Smooth speed: the applied rate moves by at most 0.03 per second (1.0 → 1.5 in about 17 s), so it does not swing with each arriving sentence | msg 1dde39ea (after the smoothing comparison) |
+| Smooth speed: the applied rate moves by at most 0.03 per second (1.0 → 1.5 in about 17 s), so it does not swing with each arriving sentence. 0.03 is the owner's choice; replay may fine-tune it, only toward equal-or-smoother and only with replay numbers and a listening check, and any change goes to the owner | msg 1dde39ea (after the smoothing comparison) |
 | No prompt-based pacing for any provider (for example asking a Gemini model to speak faster): prompts are not controllable | msg 1dde39ea |
 | A bounded per-sentence hint for providers with source timing: translation much longer than its source → speed up within [1.0, 1.5], never slower | msgs 9310bff9, 09f1cc70 |
 | Local Native states source timing: one heard piece per final; its History sentence times change from estimated to given | card `native_timing` |
@@ -419,7 +419,8 @@ text, and records end lag.
 2. **Stream entry, exit and slew.** Entry and exit are measured clean on two speech samples (§6.2); a voice or noise
    floor that never gives a silent block keeps the stretcher entered at rate 1 (harmless: its latency is inside the
    queue) until a starvation flush. The replay measures the junction steps on every provider's recordings, and the
-   slew and gain are tuned there.
+   gain is tuned there; the slew is the owner's 0.03/s, fine-tuned there only toward equal-or-smoother, with a listening
+   check, and any change is reported to the owner.
 3. **Intelligibility at 1.5×.** The cap rose from 1.35. The replay produces 1.5× samples from the real recordings for
    the owner to hear; tuning goes on unless the owner objects.
 4. **Two levers on Soniox.** The engine factor and the client stretch both react to a lagging Soniox leg; the cap
