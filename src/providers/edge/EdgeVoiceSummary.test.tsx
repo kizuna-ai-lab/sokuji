@@ -3,7 +3,7 @@ import { render } from '@testing-library/react';
 import { EdgeVoiceSummary } from './EdgeVoiceSummary';
 
 const named = (leg: 'speaker' | 'participant', voices: Record<string, string>) =>
-  render(<EdgeVoiceSummary settings={{ voices, speed: 1 }} update={vi.fn()} pair={{ source: 'ja', target: 'en' }} leg={leg} />).container.textContent;
+  render(<EdgeVoiceSummary settings={{ voices }} update={vi.fn()} pair={{ source: 'ja', target: 'en' }} leg={leg} />).container.textContent;
 
 describe('EdgeVoiceSummary', () => {
   it("names each leg's voice by its own name, from its direction", () => {

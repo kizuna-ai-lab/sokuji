@@ -7,10 +7,11 @@
  *   rate      = audio seconds per wall second: from the second arrival on, the audio after the first over the time since
  *               it; before that the last sentence's rate, else 1/rtf, else 1/TTS_ASSUMED_RTF
  *   remaining = the estimated sentence length minus the audio received (never below 0)
- *   deficit   = remaining / rate − remaining: generation still to come beyond the audio still to come
+ *   deficit   = remaining / rate − remaining / playbackRate: generation still to come beyond the audio still to come,
+ *               which the client plays at `playbackRate` (the unified speed's client share; 1 when it plays as made)
  *   gap       = max(largest chunk seen, the family's expected chunk) / rate: how long the next chunk can take to arrive
- *   start when held + ahead ≥ SAFETY · deficit + gap + LEAD_S, `ahead` being what this pacer already released that has
- *   not played yet (the sentence before, still sounding).
+ *   start when held / playbackRate + ahead ≥ SAFETY · deficit + gap + LEAD_S, `ahead` being the wall time of what this
+ *   pacer already released that has not played yet (the sentence before, still sounding).
  */
 import { LEAD_S, STARVED_S } from '../../lib/audio/clipQueue';
 import { SAMPLE_RATE } from '../../lib/contract/adapter';
@@ -60,6 +61,8 @@ export interface HoldInputs {
   heldS: number;
   /** Audio already released that has not played yet, seconds. */
   aheadS: number;
+  /** The rate the client plays this audio at, ratio. Absent: 1. */
+  playbackRate?: number;
 }
 
 /** The shortest span between a sentence's first and last arrival that counts as a measured rate. Shorter (two blocks
@@ -88,16 +91,19 @@ export function shouldStart(i: HoldInputs): boolean {
   let largest = 0;
   for (const a of i.arrivals) { received += a.durS; largest = Math.max(largest, a.durS); }
   const remaining = Math.max(0, i.estimateS - received);
-  const deficit = Number.isFinite(rate) ? Math.max(0, remaining / rate - remaining) : 0;
+  const play = i.playbackRate !== undefined && Number.isFinite(i.playbackRate) && i.playbackRate > 0 ? i.playbackRate : 1;
+  const deficit = Number.isFinite(rate) ? Math.max(0, remaining / rate - remaining / play) : 0;
   const gap = Number.isFinite(rate) ? Math.max(largest, i.expectedChunkS) / rate : 0;
-  return i.heldS + i.aheadS >= SAFETY * deficit + gap + LEAD_S;
+  // What is held plays for heldS / play of wall time; `aheadS` is already wall time (the tail advances at the client's rate).
+  return i.heldS / play + i.aheadS >= SAFETY * deficit + gap + LEAD_S;
 }
 
 /**
  * Where released audio plays, as ClipQueue.enqueue schedules it: a release continues at the tail while more than
  * STARVED_S of it is ahead of the clock, else starts one lead ahead; a restart after the first release is a stall.
+ * The client plays at `playbackRate`, so each release takes its length divided by it.
  */
-export function projectPlayback(releases: readonly Arrival[], tailMs = 0, leadS = LEAD_S): { stalls: number; stallMs: number; tailMs: number } {
+export function projectPlayback(releases: readonly Arrival[], tailMs = 0, leadS = LEAD_S, playbackRate = 1): { stalls: number; stallMs: number; tailMs: number } {
   let tail = tailMs;
   let stalls = 0;
   let stallMs = 0;
@@ -105,7 +111,7 @@ export function projectPlayback(releases: readonly Arrival[], tailMs = 0, leadS 
     const continues = tail > r.atMs + STARVED_S * 1000;
     const at = continues ? tail : r.atMs + leadS * 1000;
     if (!continues && k > 0) { stalls++; stallMs += at - tail; }
-    tail = at + r.durS * 1000;
+    tail = at + (r.durS / playbackRate) * 1000;
   });
   return { stalls, stallMs, tailMs: tail };
 }
@@ -128,6 +134,8 @@ export class SpeechPacer {
   private readonly rtf: number;
   /** The speed the family speaks at (the setting for one that honours it, else 1). */
   private readonly speed: number;
+  /** The rate the client plays the clips at, ratio. */
+  private readonly playbackRate: number;
   private readonly now: () => number;
   private readonly releaseFn: (pcm: Int16Array) => void;
   /** Where everything this pacer released ends, projected as ClipQueue plays it. */
@@ -146,10 +154,11 @@ export class SpeechPacer {
   /** The current sentence was cancelled: none of it plays, not even a chunk that arrives after drop(). */
   private droppedSentence = false;
 
-  constructor(o: { rtf: number; family?: string; speed?: number; now: () => number; release: (pcm: Int16Array) => void }) {
+  constructor(o: { rtf: number; family?: string; speed?: number; playbackRate?: number; now: () => number; release: (pcm: Int16Array) => void }) {
     this.rtf = o.rtf;
     this.family = o.family;
     this.speed = appliedSpeed(o.family, o.speed ?? 1);
+    this.playbackRate = o.playbackRate !== undefined && Number.isFinite(o.playbackRate) && o.playbackRate > 0 ? o.playbackRate : 1;
     this.now = o.now;
     this.releaseFn = o.release;
   }
@@ -177,7 +186,7 @@ export class SpeechPacer {
     this.heldS += durS;
     const start = shouldStart({
       estimateS: this.estimateS, rtf: this.rtf, previousRate: this.previousRate, expectedChunkS: expectedChunkS(this.family),
-      arrivals: this.arrivals, heldS: this.heldS, aheadS: Math.max(0, (this.tailMs - t) / 1000),
+      arrivals: this.arrivals, heldS: this.heldS, aheadS: Math.max(0, (this.tailMs - t) / 1000), playbackRate: this.playbackRate,
     });
     if (start) this.releaseHeld(t);
   }
@@ -187,7 +196,7 @@ export class SpeechPacer {
     if (!this.started && this.held.length > 0) this.releaseHeld(this.now());
     const rate = this.arrivals.length >= 2 ? generationRate({ rtf: this.rtf, previousRate: null, arrivals: this.arrivals }) : NaN;
     if (Number.isFinite(rate) && rate > 0) this.previousRate = rate;
-    const { stalls, stallMs } = projectPlayback(this.releases, this.tailAtBegin);
+    const { stalls, stallMs } = projectPlayback(this.releases, this.tailAtBegin, LEAD_S, this.playbackRate);
     return {
       waitMs: this.waitMs,
       firstChunkMs: this.arrivals.length > 0 ? this.arrivals[0].atMs - this.beginMs : null,
@@ -221,7 +230,7 @@ export class SpeechPacer {
     if (this.droppedSentence) return;
     const durS = pcm.length / SAMPLE_RATE;
     const at = this.tailMs > t + STARVED_S * 1000 ? this.tailMs : t + LEAD_S * 1000;
-    this.tailMs = at + durS * 1000;
+    this.tailMs = at + (durS / this.playbackRate) * 1000;
     this.releases.push({ atMs: t, durS });
     this.releaseFn(pcm);
   }

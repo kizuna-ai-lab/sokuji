@@ -3,9 +3,9 @@ import { useModelStore, useModelStatuses } from '../../stores/modelStore';
 import { useStoredLocalStages } from '../../stores/lineUpStore';
 import { getManifestEntry } from '../../lib/local-inference/modelManifest';
 import { buildDefaultLocalPrompt } from '../../lib/local-inference/prompts';
-import { TtsSpeedControl, TranslationPromptControl } from '../../components/Settings/sections/LocalSettingsControls';
+import { TranslationPromptControl } from '../../components/Settings/sections/LocalSettingsControls';
 import type { SettingsProps } from '../../lib/provider/types';
-import { SP, TL } from '../../lib/lineup/types';
+import { TL } from '../../lib/lineup/types';
 import { StagePart } from '../../components/providers/stageParts';
 import type { LocalInferenceSettings as S } from './settings';
 
@@ -27,8 +27,8 @@ function translationWorkerType(modelId: string | null | undefined): string {
 }
 
 /**
- * LocalInference's `Settings` (ruling 9): TTS speed and the translation
- * prompt, both from `LocalSettingsControls.tsx`. Its own model management
+ * LocalInference's `Settings` (ruling 9): the translation prompt, from
+ * `LocalSettingsControls.tsx`. Its own model management
  * lives in `Engine`; the turn-mode control is no longer a provider setting
  * (the global turn mode; plan 1e-3 places it), and the VAD knobs are its
  * `TurnDetection` (`LocalInferenceTurnDetection.tsx`): the Provider tab
@@ -68,14 +68,6 @@ export function LocalInferenceSettingsView({ settings, update, disabled = false,
 
   return (
     <>
-      <StagePart stages={SP}>
-        <TtsSpeedControl
-          value={settings.ttsSpeed}
-          onChange={(ttsSpeed) => update({ ttsSpeed })}
-          disabled={disabled}
-        />
-      </StagePart>
-
       <StagePart stages={TL}>
       <TranslationPromptControl
         useTemplateMode={settings.useTemplateMode}

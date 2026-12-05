@@ -147,9 +147,9 @@ describe('SpinePreview', () => {
     try {
       render(<SpinePreview />);
       // This page's i18n mock returns the raw key (no fallback), unlike
-      // LocalInferenceSettings.test.tsx's own mock — `TtsSpeedControl`'s
-      // `aria-label` is `t('settings.ttsSpeed', 'Speech Speed')`.
-      expect(await screen.findByLabelText('settings.ttsSpeed')).toBeInTheDocument();
+      // LocalInferenceSettings.test.tsx's own mock — the translation prompt
+      // control's heading is `t('settings.localTranslationPrompt', 'Translation Prompt')`.
+      expect(await screen.findByText('settings.localTranslationPrompt')).toBeInTheDocument();
       expect(screen.queryByLabelText('Script')).not.toBeInTheDocument();
     } finally {
       window.history.replaceState(null, '', before);

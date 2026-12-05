@@ -71,6 +71,21 @@ describe('shouldStart', () => {
   });
 });
 
+describe('playbackRate', () => {
+  it('a faster client rate shrinks the audio still to come, so a card at 1.2x real time must hold longer', () => {
+    const arrivals = [{ atMs: 0, durS: 0.08 }, { atMs: 100, durS: 0.12 }];   // 1.2 s of audio per wall second
+    const input = base({ estimateS: 6, arrivals, heldS: 0.2, expectedChunkS: 0.25 });
+    // Rate 1.2, 5.8 s to come: at the client's 1x the audio outlasts generation; at 1.5x it is played faster than made.
+    const heldS = (rate: number) => {
+      let held = 0;
+      while (!shouldStart({ ...input, heldS: held, playbackRate: rate }) && held < 60) held += 0.01;
+      return held;
+    };
+    expect(heldS(1.5)).toBeGreaterThan(heldS(1));
+    expect(shouldStart({ ...input, heldS: 0, playbackRate: 1 })).toBe(shouldStart({ ...input, heldS: 0 }));
+  });
+});
+
 describe('expectedChunkS', () => {
   it('a family that grows its chunks has its own size; others the coalescing block', () => {
     expect(expectedChunkS('qwen3_tts')).toBe(0.96);
@@ -117,6 +132,43 @@ describe('SpeechPacer', () => {
     for (const x of [scaled, plain, one]) x.p.begin('The train to the airport leaves in ten minutes.');
     expect(estimateOf(plain)).toBeCloseTo(estimateOf(one), 10);
     expect(estimateOf(scaled)).toBeCloseTo(2 * estimateOf(one), 10);
+  });
+
+  describe('with a client that plays faster than the engine speaks', () => {
+    /** Generation at `speedOfGeneration` x real time: a 0.1 s chunk every 0.1 / x s, for a sentence of `totalS`. Returns each release (wall ms) and when the last chunk arrived. */
+    const run = (playbackRate: number, speedOfGeneration: number, totalS: number) => {
+      let t = 0;
+      const released: Array<{ atMs: number; durS: number }> = [];
+      const p = new SpeechPacer({ rtf: 1 / speedOfGeneration, playbackRate, now: () => t, release: (pcm) => released.push({ atMs: t, durS: pcm.length / RATE }) });
+      p.begin('x'.repeat(Math.round(totalS * 13)));    // estimate: totalS seconds at 13 chars per second
+      const step = 0.1;
+      let lastArrival = 0;
+      for (let made = 0; made < totalS - 1e-9; made += step) {
+        t += (step / speedOfGeneration) * 1000;
+        lastArrival = t;
+        p.push(chunk(step));
+      }
+      p.end();
+      return { released, lastArrival };
+    };
+
+    it('holds the sentence longer than a client at 1x would', () => {
+      const first = (playbackRate: number) => run(playbackRate, 1.2, 6).released[0].atMs;
+      expect(first(1.5)).toBeGreaterThan(first(1));
+    });
+
+    it('never lets playback at that rate run dry before the sentence is all in', () => {
+      const rate = 1.5;
+      const { released, lastArrival } = run(rate, 1.2, 6);
+      // The client plays what was released, each clip after the one before it, at `rate`x.
+      let playedUntil = 0;
+      for (const r of released) {
+        if (r.atMs > lastArrival) break;
+        if (playedUntil === 0) playedUntil = r.atMs + LEAD_S * 1000;          // the first clip starts one lead after its release
+        expect(r.atMs, `ran dry at ${r.atMs} ms (played until ${playedUntil})`).toBeLessThanOrEqual(playedUntil + 1);   // 1 ms: float noise at a just-in-time boundary
+        playedUntil += (r.durS / rate) * 1000;
+      }
+    });
   });
 
   it('a fast card releases its first chunk at once', () => {
