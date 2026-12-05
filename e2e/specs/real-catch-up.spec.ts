@@ -10,8 +10,8 @@ const KEY = process.env.E2E_SONIOX_KEY ?? '';
 const SOURCE = process.env.E2E_CATCHUP_SOURCE ?? '';
 /** After the recording ends, how long the session runs on for the translations still to come out of the speech queue. */
 const DRAIN_MS = 75_000;
-/** The code holds engine x rate to MAX_CATCH_UP x (1 + 1/480); the frames round it to 0.01, which for this bound is 1.5. */
-const CAP_MAX_REPORTED = Math.round(MAX_CATCH_UP * (1 + 1 / 480) * 100) / 100;
+/** The code holds engine x rate to MAX_CATCH_UP x (1 + 1/480); the frames give `cap_max` to four decimals, so half a unit of the last is added. */
+const CAP_MAX_REPORTED = MAX_CATCH_UP * (1 + 1 / 480) + 0.00005;
 
 // The key is typed into the app: a trace would keep it.
 test.use({ trace: 'off' });
@@ -62,7 +62,7 @@ for (const catchUp of [true, false]) {
       await mainAction(page).click();
       await expect(mainAction(page)).toBeEnabled({ timeout: 60_000 });
 
-      const frames = await catchUpFrames(sokuji);
+      const frames = await catchUpFrames(sokuji, 'playback.catch_up.summary');
       const [summary] = frames.filter((f) => f.type === 'playback.catch_up.summary');
       const refs = frames.filter((f) => f.type === 'playback.catch_up');
       expect(summary, 'the run framed its summary').toBeDefined();
@@ -81,9 +81,9 @@ for (const catchUp of [true, false]) {
         // The cap holds per ref. A ref's own engine x rate_max does not show it: the ref's first clips are made before the
         // factor is set and may run faster, so `cap_max` is taken per clip, over the clips that carried an engine factor.
         for (const [i, e] of engine.entries()) {
-          if (e === null || e <= 1) continue;
-          expect(capMax[i], `ref ${i} (engine ${e}) carries its cap_max`).not.toBeNull();
-          expect(capMax[i] as number, `ref ${i}: engine ${e}, rate_max ${rateMax[i]}`).toBeLessThanOrEqual(CAP_MAX_REPORTED);
+          // `engine` is framed to two decimals: a factor a hair over 1 shows as 1, yet its clips carry `cap_max`. Every one reported is checked.
+          if (e !== null && e > 1) expect(capMax[i], `ref ${i} (engine ${e}) carries its cap_max`).not.toBeNull();
+          if (capMax[i] !== null) expect(capMax[i] as number, `ref ${i}: engine ${e}, rate_max ${rateMax[i]}`).toBeLessThanOrEqual(CAP_MAX_REPORTED);
         }
       } else {
         expect(Number(summary.data.rate_max)).toBe(1);
@@ -91,9 +91,12 @@ for (const catchUp of [true, false]) {
       }
     } finally {
       // The app keeps the key in its settings: whatever happened, it does not stay on disk.
-      await sokuji.kill();
-      forgetSecrets(userData);
-      fs.rmSync(`${userData}/Local Storage`, { recursive: true, force: true });
+      try {
+        await sokuji.kill();
+      } finally {
+        forgetSecrets(userData);
+        fs.rmSync(`${userData}/Local Storage`, { recursive: true, force: true });
+      }
     }
   });
 }

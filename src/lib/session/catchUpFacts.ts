@@ -280,7 +280,7 @@ export class CatchUpFacts implements EnginePacing {
         voice, ref: r.ref, clips: r.clips, in_s: s2(r.inS), out_s: s2(r.outS), trimmed_s: s2(r.inS - r.trimmedS),
         rate_mean: s2(r.trimmedS > 0 ? r.rateWeighted / r.trimmedS : 1), rate_max: s2(r.rateMax),
         ...(r.engine !== undefined ? { engine: s2(r.engine) } : {}),
-        ...(r.capMax !== undefined ? { cap_max: s2(r.capMax) } : {}),
+        ...(r.capMax !== undefined ? { cap_max: s4(r.capMax) } : {}),
         backlog_s: s2(r.backlogS),
         ...(hint !== undefined ? { hint: s2(hint) } : {}),
         ...(lag !== undefined ? { lag_s: s2(lag / 1000) } : {}),
@@ -328,6 +328,10 @@ const VOICE_ORDER: readonly LegName[] = ['speaker', 'participant'];
 /** Rounded to 0.01. */
 function s2(x: number): number {
   return Math.round(x * 100) / 100;
+}
+
+function s4(x: number): number {
+  return Math.round(x * 10_000) / 10_000;
 }
 
 /** The value at nearest rank `p` of an ascending, non-empty series. */

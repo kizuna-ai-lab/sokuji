@@ -534,7 +534,8 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     h.facts.report(clip('speaker', 'speaker', b, 0, { rateMax: 1.2 }));
     h.facts.report(clip('speaker', 'speaker', b + 100, 0));
     const [[, first], [, second]] = refFrames(h);
-    expect(first.payload).toMatchObject({ rate_max: 1.24, engine: 1.3, cap_max: 1.5 });
+    // The product is framed to four decimals: a clip a hair over the cap shows, which two decimals would round away.
+    expect(first.payload).toMatchObject({ rate_max: 1.24, engine: 1.3, cap_max: 1.495 });
     expect(second.payload).not.toHaveProperty('cap_max');
   });
 

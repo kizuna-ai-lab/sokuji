@@ -34,7 +34,7 @@ test('speech that arrives faster than real time is trimmed and stretched in the 
 
   await mainAction(page).click();
   await expect(mainAction(page)).toBeEnabled({ timeout: 60_000 });
-  const ended = await catchUpFrames(sokuji);
+  const ended = await catchUpFrames(sokuji, 'playback.catch_up.summary');
   const [summary] = ended.filter((f) => f.type === 'playback.catch_up.summary');
   expect(summary?.data.enabled).toBe(true);
   expect(Number(summary.data.rate_max)).toBeGreaterThan(1);
@@ -53,7 +53,7 @@ test('with the setting off, the same flood is neither trimmed nor stretched', as
   await mainAction(page).click();
   await expect(mainAction(page)).toBeEnabled({ timeout: 60_000 });
 
-  const frames = await catchUpFrames(sokuji);
+  const frames = await catchUpFrames(sokuji, 'playback.catch_up.summary');
   const refs = frames.filter((f) => f.type === 'playback.catch_up');
   expect(refs.length).toBeGreaterThan(5);
   expect(frames.some((f) => f.type === 'playback.catch_up.unavailable')).toBe(false);
