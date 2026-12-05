@@ -1,12 +1,11 @@
 # Playback catch-up: design
 
 **Status:** revised after the owner's decisions of 2026-12-05 (01:23-02:14Z)
-**Task:** #258 (thread #sokuji:1b84f786), repo kizuna-ai-lab/sokuji
 **Branch:** `feat/playback-catch-up`, from main `aae18dc78` (plus the measurement-probe commits 3309e21a3, fbca9f2ec,
 1853560a2)
 **Inputs:** the approved research report, the code survey, the external research, the provider speed details, the
 round-1 and round-2 measurements, the round-3 speed-capability probe (`api-speed-capabilities.md`) and the owner-facing
-review page, in `~/.raft/agents/559dd317-4ac9-4dfe-b263-6c5cb413d39a/work/playback-speed/`.
+review page (kept outside the repository).
 Code references below are `file:line` at `aae18dc78`, re-read for this spec.
 
 ## 1. Intent
@@ -38,18 +37,18 @@ and Gemini deliver at about real time, so they build no playback backlog to act 
 
 | Decision | Source |
 |---|---|
-| Target backlog 2 s. One global maximum catch-up speed, 1.5×, defined once and read by every path (client stretch, Soniox engine factor, Palabra `max_tempo`, the hint's upper bound); not per provider. Beyond it keep lagging; never drop a sentence | msg 5e9dde46; plan brief "Decided" |
-| On by default; the user can turn it off. One switch covers trimming, speed-up, the Soniox engine factor and Palabra's server tempo; off is exactly today's playback | plan brief; msg 5e9dde46; controller's call |
-| The user's own speed u stays the base; the cap applies to the catch-up part, not to u | composition message (after 320a6c74); msg 5e9dde46 |
-| Continuous speed changes: one streaming stretcher per voice, target rate recomputed every 10 ms block; the speed may change anywhere, mid-word included | msg fdfc2961 (after the step vs glide samples) |
-| Smooth speed: the applied rate moves by at most 0.03 per second (1.0 → 1.5 in about 17 s), so it does not swing with each arriving sentence. 0.03 is the owner's choice; replay may fine-tune it, only toward equal-or-smoother and only with replay numbers and a listening check, and any change goes to the owner | msg 1dde39ea (after the smoothing comparison) |
-| No prompt-based pacing for any provider (for example asking a Gemini model to speak faster): prompts are not controllable | msg 1dde39ea |
-| A bounded per-sentence hint for providers with source timing: translation much longer than its source → speed up within [1.0, 1.5], never slower | msgs 9310bff9, 09f1cc70 |
+| Target backlog 2 s. One global maximum catch-up speed, 1.5×, defined once and read by every path (client stretch, Soniox engine factor, Palabra `max_tempo`, the hint's upper bound); not per provider. Beyond it keep lagging; never drop a sentence | owner decision; plan brief "Decided" |
+| On by default; the user can turn it off. One switch covers trimming, speed-up, the Soniox engine factor and Palabra's server tempo; off is exactly today's playback | plan brief; owner decision; controller's call |
+| The user's own speed u stays the base; the cap applies to the catch-up part, not to u | owner decision on how the user's speed composes with the cap |
+| Continuous speed changes: one streaming stretcher per voice, target rate recomputed every 10 ms block; the speed may change anywhere, mid-word included | owner decision (after the step vs glide samples) |
+| Smooth speed: the applied rate moves by at most 0.03 per second (1.0 → 1.5 in about 17 s), so it does not swing with each arriving sentence. 0.03 is the owner's choice; replay may fine-tune it, only toward equal-or-smoother and only with replay numbers and a listening check, and any change goes to the owner | owner decision (after the smoothing comparison) |
+| No prompt-based pacing for any provider (for example asking a Gemini model to speak faster): prompts are not controllable | owner decision |
+| A bounded per-sentence hint for providers with source timing: translation much longer than its source → speed up within [1.0, 1.5], never slower | owner decision |
 | Local Native states source timing: one heard piece per final; its History sentence times change from estimated to given | card `native_timing` |
-| Soniox feed-forward is in: each new stream's speed carries an engine factor from the leg's lag, and the client stretches only the rest, so engine × client ≤ 1.5 | card 4676579b (`ff_cap150`) |
-| No feed-forward for OpenAI Realtime (no gain; turn detection dominates), Edge, or the local engines (client-side only) | round 3; msg 73356ebf |
-| Palabra: `auto_tempo` follows the global switch, `min_tempo` 1.0, `max_tempo` 1.5; its own "Adaptive Speech Speed" switch goes. Measure first: if the server drops speech, do not use server tempo and stretch Palabra on the client like the others. Measure `desired_queue_level_ms` 5000 vs 8000 in the same step | msg 5e9dde46; owner rule "never drop" |
-| Per-provider speed settings (Soniox, Edge, local sliders) stay as they are; removing them is a later task | msg 5e9dde46 |
+| Soniox feed-forward is in: each new stream's speed carries an engine factor from the leg's lag, and the client stretches only the rest, so engine × client ≤ 1.5 | measured case `ff_cap150` |
+| No feed-forward for OpenAI Realtime (no gain; turn detection dominates), Edge, or the local engines (client-side only) | round 3; owner decision |
+| Palabra: `auto_tempo` follows the global switch, `min_tempo` 1.0, `max_tempo` 1.5; its own "Adaptive Speech Speed" switch goes. Measure first: if the server drops speech, do not use server tempo and stretch Palabra on the client like the others. Measure `desired_queue_level_ms` 5000 vs 8000 in the same step | owner decision; owner rule "never drop" |
+| Per-provider speed settings (Soniox, Edge, local sliders) stay as they are; removing them is a later task | owner decision |
 | No user-visible "falling behind" notice in this work. Qwen and Doubao `speech_rate` are not used. OpenAI Realtime's turn detection is a possible follow-up task | controller's calls, told to the owner |
 | Phases, in order: trimming → speed-up (with the hint and the Soniox engine factor) → Palabra → telemetry → two small fixes | FINAL scope, as amended |
 | Measurements tune the constants; they do not decide whether the feature ships | FINAL scope |
@@ -69,7 +68,7 @@ and Gemini deliver at about real time, so they build no playback backlog to act 
   local engines' speed, Qwen `speech_rate` and Doubao `speech_rate` (both fixed per session, round 3).
 - Removing or merging the per-provider speed settings (later task). Making the cap a user setting (later, maybe).
 - Dropping or skipping audio; a user-visible "falling behind" notice.
-- Prompt-based pacing for any provider, Gemini included (owner msg 1dde39ea: not controllable). Gemini, OpenAI Live
+- Prompt-based pacing for any provider, Gemini included (owner decision: not controllable). Gemini, OpenAI Live
   and OpenAI Translate get the playback stage only.
 - OpenAI Realtime turn detection on continuous speech (§14; possible follow-up task).
 - Shortening translations at the source (isochrony-aware translation).
@@ -150,7 +149,7 @@ named and exported; round-2 data and a listening check tune them.
   0.03/s cut the summed speed change per minute 4-11× (for example Doubao en→ja 11.6 → 1.6), changed the end lag by
   at most ±1 s and raised the median backlog by 0-2 s. Basing the target on the recent arrival rate (a 30 s average)
   added no smoothness at the same slew, so it is not used. The owner chose this after hearing Doubao renders of both
-  (msg 1dde39ea); the step vs 0.5/s glide comparison before it showed that rate changes themselves are inaudible.
+  (owner decision); the step vs 0.5/s glide comparison before it showed that rate changes themselves are inaudible.
 - **Beyond the cap** nothing else happens: the backlog grows, nothing is dropped.
 - **Rate 1 always** while the setting is off, for a clip with `serverPaced`, and when no stretcher is available.
 
