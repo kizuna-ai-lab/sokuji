@@ -31,5 +31,5 @@ for a, b in segs:
     if m and a - m[-1][1] < 0.2: m[-1][1] = b
     else: m.append([a, b])
 gaps = [m[i+1][0] - m[i][1] for i in range(len(m) - 1)]
-json.dump({'duration': len(pcm) / 24000, 'vad': [[round(a, 2), round(b, 2)] for a, b in m]}, open(out.replace('.wav', '.vad.json'), 'w'))
-print(len(pcm) / 24000, len(m), 'max gap', round(max(gaps), 2), 'median gap', round(float(np.median(gaps)), 2))
+with open(out.replace('.wav', '.vad.json'), 'w') as fh: json.dump({'duration': len(pcm) / 24000, 'vad': [[round(a, 2), round(b, 2)] for a, b in m]}, fh)
+print(len(pcm) / 24000, len(m), 'max gap', round(max(gaps), 2), 'median gap', round(float(np.median(gaps)), 2)) if gaps else print(len(pcm) / 24000, len(m), 'no gaps (a single utterance)')

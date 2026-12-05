@@ -8,7 +8,7 @@ import json, sys, glob, os, statistics as st
 def cls(m):
     return 'burst' if m >= 3 else 'faster than real time' if m >= 1.15 else 'paced at real time'
 def load(f):
-    return [json.loads(l) for l in open(f)]
+    with open(f) as fh: return [json.loads(l) for l in fh]
 rows = []
 for D in sys.argv[1:]:
     for jf in sorted(glob.glob(os.path.join(D, '*.jsonl'))):
@@ -17,7 +17,8 @@ for D in sys.argv[1:]:
         suf = name.rsplit('-', 1)[-1]
         vf = os.path.join(D, f'source-{suf}.vad.json' if suf in ('ja', 'en') else 'source-ja.vad.json')
         if not os.path.exists(vf): continue
-        ends = [b for a, b in json.load(open(vf))['vad']]
+        with open(vf) as fh: vad = json.load(fh)['vad']
+        ends = [b for a, b in vad]
         recs = load(jf); groups = []
         if name.startswith('ast2'):
             for r in recs:
@@ -44,6 +45,8 @@ for D in sys.argv[1:]:
         ratios = [x[1] / max(x[2], 0.02) for x in g]
         lat = []
         for t, d, sp, n in g:
+            # A response that starts inside a source utterance streamed during it: it has no latency after an utterance's end.
+            if any(a < t < b for a, b in vad): continue
             prev = [e for e in ends if e <= t]
             if prev: lat.append(t - prev[-1])
         rows.append((os.path.basename(D), name, len(groups), len(g), st.median(ratios), max(ratios), st.median([x[1] for x in g]), st.median(lat) if lat else None, max(lat) if lat else None))

@@ -11,11 +11,13 @@ LEAD = 0.05
 def load_vad(name):
     suf = name.rsplit('-', 1)[-1]
     f = os.path.join(D, f'source-{suf}.vad.json' if suf in ('ja', 'en') else 'source-ja.vad.json')
-    v = json.load(open(f)); return v, v['vad'][-1][1], [b for a, b in v['vad']]
+    with open(f) as fh: v = json.load(fh)
+    return v, v['vad'][-1][1], [b for a, b in v['vad']]
 THR, FR = 0.01, 0.01
 
 def read_wav(f):
-    w = wave.open(f); x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float64) / 32768; return x, w.getframerate()
+    with wave.open(f) as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float64) / 32768; return x, w.getframerate()
 
 def silence_runs(x, sr):
     n = int(sr * FR); k = len(x) // n
@@ -89,26 +91,30 @@ for jf in sorted(glob.glob(os.path.join(D, '*.jsonl'))):
     name = os.path.basename(jf)[:-6]
     if name.startswith('source'): continue
     vad, src_end, utt_ends = load_vad(name)
-    recs = [json.loads(l) for l in open(jf)]
+    with open(jf) as fh: recs = [json.loads(l) for l in fh]
     aud = [r for r in recs if r['type'] == 'audio']
     if not aud: notes.append(f'{name}: no audio'); continue
     ast = name.startswith('ast2')
     clips = []
     if ast:
-        k = 0
+        k = 0; missing = []
         for r in aud:
             k += 1; f = os.path.join(D, f'{name}-s{k}.ogg')
             import soundfile as sf
             try: pcm, sr = sf.read(f)
             except Exception: pcm, sr = np.zeros(0), 24000
             if pcm.ndim > 1: pcm = pcm.mean(1)
-            if len(pcm) < 24: continue
+            if len(pcm) < 24: missing.append(k); continue
             clips.append((r['t'] / 1000, len(pcm) / sr, pcm, sr))
+        if missing:
+            # A sentence the log names but whose audio is missing or undecodable: the row would understate the run, so it has none.
+            notes.append(f'{name}: sentence audio missing or undecodable for s{missing}; run left out'); continue
     else:
         pcmall, sr = read_wav(os.path.join(D, name + '.wav')); off = 0
         for r in aud:
             n = r['bytes'] // 2; seg = pcmall[off:off + n]; off += n
             if r['rms'] >= 0.002: clips.append((r['t'] / 1000, r['dur'], seg, r['rate']))
+    if not clips: notes.append(f'{name}: no playable clips'); continue
     arr = [c[0] for c in clips]; dur = [c[1] for c in clips]
     order = np.argsort(arr, kind='stable'); arr = [arr[i] for i in order]; dur = [dur[i] for i in order]; clips = [clips[i] for i in order]
     tot = sum(dur); span = arr[-1] - arr[0]

@@ -25,5 +25,5 @@ m=[]
 for a,b in segs:
     if m and a-m[-1][1]<0.4: m[-1][1]=b
     else: m.append([a,b])
-json.dump({'duration':len(pcm)/24000,'vad':[[round(a,2),round(b,2)] for a,b in m],'clips':marks},open(out.replace('.wav','.vad.json'),'w'))
+with open(out.replace('.wav','.vad.json'),'w') as fh: json.dump({'duration':len(pcm)/24000,'vad':[[round(a,2),round(b,2)] for a,b in m],'clips':marks},fh)
 print(len(pcm)/24000,len(m))

@@ -18,7 +18,7 @@ for tag, nm in (('default', 'normal'), ('100', 'speech_rate-100'), ('-50', 'spee
     parts = [rd(f) for f in sorted(glob.glob(os.path.join(D, f'ast2-sample-{tag}-s?.ogg')))]
     if parts: wr(f'ast2_{nm}', np.concatenate([p[0] for p in parts]), parts[0][1])
 # palabra: split by pass
-lines = [json.loads(l) for l in open(os.path.join(D, 'palabra.jsonl'))]
+with open(os.path.join(D, 'palabra.jsonl')) as fh: lines = [json.loads(l) for l in fh]
 x, sr = rd(os.path.join(D, 'palabra-palabra-set_task-updates.wav'))
 au = [r for r in lines if r.get('type') == 'audio']; edges = [(int(r['l'].split()[1]), r['t']) for r in lines if r.get('type') == 'reply' and r['l'].startswith('pass ') and ('starts' in r['l'])]
 cum = 0; pos = []
