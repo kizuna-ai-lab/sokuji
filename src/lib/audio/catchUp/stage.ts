@@ -284,20 +284,25 @@ export class CatchUpStage {
     v.starve = null;
   }
 
-  /** A rejected or timed-out call: the voice's clips play at 1×; `unavailable`, or too many in a row, turn stretching off. */
+  /**
+   * A rejected or timed-out call: the voice's clips play at 1×; `unavailable`, or too many in a row, turn stretching
+   * off. A disposed port is not the stretcher failing: its clips play too, but count nothing and are no fallback.
+   */
   private onFailure(voice: LegName, error: unknown): void {
     const why = error instanceof Error ? error.message : String(error);
-    this.drain(voice, true);
-    // The port was disposed: not the stretcher failing.
-    if (why === 'disposed') return;
+    const disposed = why === 'disposed';
+    this.drain(voice, !disposed);
+    if (disposed) return;
     this.failures += 1;
-    if (why === 'unavailable' || this.failures >= STRETCH_FAILURES_OFF) this.turnOff(error);
+    if (why === 'unavailable') this.turnOff('the stretch worker could not start', error);
+    else if (this.failures >= STRETCH_FAILURES_OFF) this.turnOff(`${this.failures} stretch requests in a row failed or timed out (the last: ${describeCause(error)})`, error);
   }
 
-  private turnOff(error: unknown): void {
+  /** The page's one catch-up warning (the port only rejects): the outcome, and its cause. */
+  private turnOff(cause: string, error: unknown): void {
     if (this.off) return;
     this.off = true;
-    reportWarning('CatchUp', `Catch-up speed-up is off for this page (${describeCause(error)}); translated speech plays at normal speed, with long pauses still shortened`, { cause: error, dedupeKey: 'catchUp:stretch' });
+    reportWarning('CatchUp', `Catch-up speed-up is off for this page: ${cause}. Translated speech plays at normal speed; long pauses are still shortened`, { cause: error, dedupeKey: 'catchUp:stretch' });
     for (const voice of VOICES) if (this.holding(voice) > 0) this.drain(voice, true);
   }
 

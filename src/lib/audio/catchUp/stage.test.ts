@@ -11,6 +11,7 @@ import {
 } from './stage';
 import { SilenceTrimmer } from './silence';
 import { createInlineStretch } from './stretch/inlineStretch';
+import { createStretchWorker } from './stretch/stretchWorker';
 
 const reportWarningSpy = vi.hoisted(() => vi.fn());
 vi.mock('../../diagnostics/report', async (importOriginal) => {
@@ -171,6 +172,16 @@ function back(clips: StretchClip[], o: Partial<StretchReply> = {}): StretchReply
     clips: clips.map((c) => ({ id: c.id, samples: c.samples.slice(0, Math.round(c.samples.length / 1.25)), rateMean: 1.25, rateMax: 1.3 })),
     holding: false, stretching: false, entries: 1, exits: 0, starved: 0, ...o,
   };
+}
+
+/** A module worker that never answers unless told to; `emit` fires its events. */
+class FakeWorker {
+  sent: Array<{ msg: unknown }> = [];
+  private listeners: Record<string, Array<(e: unknown) => void>> = {};
+  postMessage(msg: unknown) { this.sent.push({ msg }); }
+  addEventListener(type: string, fn: (e: unknown) => void) { (this.listeners[type] ??= []).push(fn); }
+  terminate() {}
+  emit(type: string, e: unknown) { for (const fn of this.listeners[type] ?? []) fn(e); }
 }
 
 /** The in-process stretcher (real WASM), and a wait until no call to it is outstanding. */
@@ -441,6 +452,20 @@ describe('CatchUpStage — worker path', () => {
     expect(r.keys('speaker')).toHaveLength(STRETCH_FAILURES_OFF + 2);
   });
 
+  it("marks clips played at 1× after a timeout as fallback, not after a 'disposed' rejection", async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port });
+    r.behind('speaker');
+    r.stage.push('speaker', 'speaker:1:1', tone(300));
+    last(s.pushes()).reject(new Error('disposed'));
+    await settle();
+    r.stage.push('speaker', 'speaker:1:2', tone(300));
+    last(s.pushes()).reject(new Error('timeout'));
+    await settle();
+    expect(r.reports.slice(1).map((x) => [x.key, x.fallback])).toEqual([['speaker:1:1', undefined], ['speaker:1:2', true]]);
+    expect('fallback' in r.reports[1]).toBe(false);
+  });
+
   it("falls back to the stage's own trimmed copy when the call detached the buffers it was sent", async () => {
     let reject!: (e: Error) => void;
     const sent: StretchClip[][] = [];
@@ -468,6 +493,44 @@ describe('CatchUpStage — worker path', () => {
     expect(Array.from(r.played[1].pcm)).toEqual(Array.from(expected));
     // The caller's pcm is untouched.
     expect(clip.length).toBe(ms(1000));
+  });
+
+  it('one warning in all when the real worker port cannot start: the stage says speed-up is off, the port only rejects', async () => {
+    const worker = new FakeWorker();
+    const r = rig({ stretcher: createStretchWorker(() => worker as unknown as Worker) });
+    r.behind('speaker');
+    r.behind('participant');
+    r.stage.push('speaker', 'speaker:1:1', tone(500));
+    r.stage.push('participant', 'participant:1:1', tone(500));
+    worker.emit('error', { message: 'the module failed to load' });
+    await settle();
+    expect(reportWarningSpy).toHaveBeenCalledTimes(1);
+    const [, message, opts] = reportWarningSpy.mock.calls[0];
+    expect(opts).toMatchObject({ dedupeKey: 'catchUp:stretch' });
+    expect(message).toMatch(/off for this page/);
+    expect(message).toMatch(/could not start/);
+    expect(r.keys('speaker')).toEqual(['speaker:0:0', 'speaker:1:1']);
+    expect(r.keys('participant')).toEqual(['participant:0:0', 'participant:1:1']);
+  });
+
+  it(`one warning in all after ${STRETCH_FAILURES_OFF} timeouts of the real worker port, none for a single one`, async () => {
+    const worker = new FakeWorker();
+    let clock!: ReturnType<typeof createVirtualClock>;
+    const r = rig({ stretcher: createStretchWorker(() => worker as unknown as Worker, 1000, { setTimeout: (fn, ms) => clock.setTimeout(fn, ms) }) });
+    clock = r.clock;
+    r.behind('speaker');
+    for (let i = 1; i <= STRETCH_FAILURES_OFF; i++) {
+      r.stage.push('speaker', `speaker:1:${i}`, tone(1000));
+      expect(worker.sent.filter((m) => (m.msg as { type: string }).type === 'push')).toHaveLength(i);
+      r.advance(1);
+      await settle();
+      expect(reportWarningSpy).toHaveBeenCalledTimes(i < STRETCH_FAILURES_OFF ? 0 : 1);
+    }
+    const [, message, opts] = reportWarningSpy.mock.calls[0];
+    expect(opts).toMatchObject({ dedupeKey: 'catchUp:stretch' });
+    expect(message).toMatch(/off for this page/);
+    expect(message).toMatch(/failed or timed out/);
+    expect(r.reports.slice(1).every((x) => x.fallback === true)).toBe(true);
   });
 
   it('clear() drops what waits or is in the worker, resets the voice, and drops the reply sent before it', async () => {

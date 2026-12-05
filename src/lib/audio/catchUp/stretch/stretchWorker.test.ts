@@ -167,6 +167,17 @@ describe('createStretchWorker', () => {
     await expect(port.push('speaker', [tone(0.1)], 0)).rejects.toThrow('unavailable');
   });
 
+  it('keeps why the worker could not start on its unavailable rejections, for the warning the stage gives', async () => {
+    const csp = new Error('CSP');
+    const port = createStretchWorker(() => { throw csp; }, 1000, virtualClock());
+    await expect(port.push('speaker', [tone(0.1)], 0)).rejects.toMatchObject({ message: 'unavailable', cause: csp });
+    const { worker, port: other } = setup();
+    const p = other.push('speaker', [tone(0.1)], 0);
+    worker.reply({ id: worker.sent[0].msg.id, error: 'no wasm', unavailable: true });
+    await expect(p).rejects.toMatchObject({ message: 'unavailable', cause: 'no wasm' });
+    await expect(other.flush('speaker')).rejects.toMatchObject({ message: 'unavailable', cause: 'no wasm' });
+  });
+
   it('rejects with unavailable, without throwing, when the worker cannot be constructed', async () => {
     const create = vi.fn((): Worker => { throw new Error('CSP'); });
     const port = createStretchWorker(create, 1000, virtualClock());
