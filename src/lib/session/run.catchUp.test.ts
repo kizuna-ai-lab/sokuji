@@ -2,6 +2,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SAMPLE_RATE, type AdapterEvents, type AdapterSession, type StartRequest } from '../contract/adapter';
 import type { ClipFacts } from '../audio/catchUp/stage';
+import { createPlayback } from '../audio/playback';
+import type { AudioGraph } from '../audio/graph';
+import { createPcmTap } from '../audio/pcmTap';
+import type { RoutingSettings } from '../audio/routes';
+import { createInlineStretch } from '../audio/catchUp/stretch/inlineStretch';
 import { createVirtualClock } from '../contract/clock';
 import type { LegName } from '../conversation/types';
 import { shapeWith, withWhole } from '../plan/testing';
@@ -150,3 +155,156 @@ describe('run — catch-up facts with each clip (design §6.4)', () => {
     expect(reports).toHaveLength(1);
   });
 });
+
+// The whole path on a virtual clock (design §6): the fake's `flood` through the runner, the real playback on a fake
+// graph, and the in-process stretcher (the worker's own handler, real WASM). Speech arrives at 1.3 times real time.
+describe('run — the flood script through the runner, playback and the stretcher', () => {
+  /** A graph whose one timeline the test moves with the virtual clock; it keeps what was played, and tells playback when it ended. */
+  function movingGraph() {
+    let now = 0;
+    const plays: Array<{ feed: string; pcm: Int16Array; at: number; onEnded: () => void; done: boolean }> = [];
+    const graph: AudioGraph = {
+      timeline: (feed) => ({
+        now: () => now,
+        play(pcm, at, onEnded) {
+          const play = { feed, pcm, at, onEnded, done: false };
+          plays.push(play);
+          return () => { if (!play.done) { play.done = true; onEnded(); } };
+        },
+      }),
+      playOnce: () => ({ ended: Promise.resolve(), stop: () => {} }),
+      route: () => {},
+      setSinks: async () => {},
+      ttsTap: createPcmTap(),
+      meter: () => null,
+      resume: async () => {},
+      suspend: async () => {},
+      close: async () => {},
+      onReset: () => () => {},
+    };
+    return {
+      graph,
+      plays,
+      advance(seconds: number) {
+        now += seconds;
+        for (const play of plays) {
+          if (!play.done && play.at + play.pcm.length / SAMPLE_RATE <= now) { play.done = true; play.onEnded(); }
+        }
+      },
+    };
+  }
+
+  const ROUTING: RoutingSettings = {
+    meeting: false, faceToFace: false,
+    speak: { other: true, me: true, them: true },
+    passthrough: { on: false, ratio: 0 },
+    sinks: { other: {}, me: {}, them: {} },
+  };
+
+  /** The flood to its end and past it, with catch-up on or off; what the run framed and tracked, and the backlog as it was sampled. */
+  async function flood(on: boolean) {
+    const clock = createVirtualClock(0);
+    const { graph, advance } = movingGraph();
+    const stretcher = createInlineStretch();
+    // The run's calls to the stretcher in flight: a step waits for them, as the real worker's replies would arrive in time.
+    const outstanding = new Set<Promise<unknown>>();
+    const track = <T>(p: Promise<T>): Promise<T> => { outstanding.add(p); const done = () => { outstanding.delete(p); }; p.then(done, done); return p; };
+    const playback = createPlayback(graph, { get: () => ROUTING, subscribe: () => () => {} }, clock, {
+      enabled: () => on,
+      stretcher: {
+        push: (voice, clips, aheadS, atS) => track(stretcher.push(voice, clips, aheadS, atS)),
+        flush: (voice, atS) => track(stretcher.flush(voice, atS)),
+        reset: (voice) => stretcher.reset(voice),
+        dispose: () => stretcher.dispose(),
+      },
+    });
+    const frames: Array<{ leg: LegName; type: string; payload: Record<string, number | boolean | string> }> = [];
+    const tracked: Array<{ event: string; properties: Record<string, unknown> }> = [];
+    const shape: RunShape = shapeWith(fakeProvider, {
+      settings: { ...FAKE_DEFAULTS, script: 'flood' },
+      credentials: { apiKey: '' },
+      pair: { source: 'en', target: 'ja' },
+      legs: ['speaker'],
+      turnMode: 'auto',
+      textOnly: false,
+      participantSpeech: false,
+      keepReplayAudio: true,
+      shared: { pauses: { sourceSeconds: 1, translationSeconds: 1 }, reversed: () => false, segmentation: { mode: 'off', sentencesPerRow: 0 } },
+      auth: { signedIn: false, getToken: async () => null },
+    });
+    const runner = createRunner({
+      clock,
+      platform: 'electron',
+      readShape: () => shape,
+      ensureReady: async () => ({ state: 'ready', models: [] }),
+      persistIfUnchanged: () => {},
+      openSource: async () => createFakeSource(clock),
+      playback,
+      frames: { frame: (leg, frame) => { frames.push({ leg, type: frame.type, payload: frame.payload as Record<string, number | boolean | string> }); } },
+      analytics: { track: (event, properties) => { tracked.push({ event, properties: properties as Record<string, unknown> }); } },
+      catchUp: { enabled: () => on },
+      newSessionId: () => 'flood',
+      timeoutMs: 1000,
+    });
+    await runner.start();
+    const backlog: Array<{ at: number; s: number }> = [];
+    const STEP_MS = 50;
+    for (let t = 0; t < 165_000; t += STEP_MS) {
+      clock.advance(STEP_MS);
+      advance(STEP_MS / 1000);
+      while (outstanding.size > 0) { await Promise.allSettled([...outstanding]); await new Promise((r) => setTimeout(r, 0)); }
+      if (t % 500 === 0) backlog.push({ at: t, s: playback.backlogS('speaker') });
+    }
+    await runner.stop();
+    return { frames, tracked, backlog };
+  }
+
+  it('with catch-up on, the voice stays within seconds of the speaker: trimmed, stretched, and summarised once', async () => {
+    const r = await flood(true);
+    const summaries = r.frames.filter((f) => f.type === 'playback.catch_up.summary');
+    expect(summaries).toHaveLength(1);
+    const [summary] = summaries;
+    expect(r.frames.some((f) => f.type === 'playback.catch_up.unavailable')).toBe(false);
+    // 60 clips of 2.6 s arrive over two minutes.
+    expect(summary.payload.clips).toBe(60);
+    expect(summary.payload.received_s).toBeCloseTo(156, 0);
+    expect(summary.payload.arrival_rate).toBeGreaterThan(1.2);
+    expect(summary.payload.rate_max).toBeGreaterThan(1);
+    expect(summary.payload.trimmed_s).toBeGreaterThan(0);
+    expect(summary.payload.stretched_s).toBeGreaterThan(0);
+    expect(summary.payload.stretch_fallbacks).toBe(0);
+    // The backlog at an arrival peaks (1.84 s measured) while the rate climbs at its 0.03/s slew toward the flood's needs, then falls; bounded with a second to spare. The lag over the heard source (3.9 s at most) likewise.
+    expect(summary.payload.backlog_p95_ms).toBeLessThan(BACKLOG_BOUND_MS);
+    expect(summary.payload.backlog_max_ms).toBeLessThan(BACKLOG_BOUND_MS);
+    expect(summary.payload.lag_max_ms).toBeLessThan(LAG_BOUND_MS);
+    // The lag over the heard source: a per-ref frame each, whose lag stays inside the same sort of bound.
+    const refs = r.frames.filter((f) => f.type === 'playback.catch_up');
+    expect(refs).toHaveLength(60);
+    expect(refs.some((f) => Number(f.payload.rate_max) > 1)).toBe(true);
+    expect(refs.some((f) => Number(f.payload.trimmed_s) > 0)).toBe(true);
+    // One `playback_catch_up` per voice, carrying the same figures.
+    const events = r.tracked.filter((t) => t.event === 'playback_catch_up');
+    expect(events).toHaveLength(1);
+    expect(events[0].properties).toMatchObject({ session_id: 'flood', channel: 'speaker', enabled: true, clips: 60 });
+    expect(events[0].properties.backlog_p95_ms).toBe(summary.payload.backlog_p95_ms);
+  });
+
+  it('with catch-up off, nothing is trimmed or stretched, and the backlog only grows', async () => {
+    const r = await flood(false);
+    const [summary] = r.frames.filter((f) => f.type === 'playback.catch_up.summary');
+    expect(summary).toBeDefined();
+    expect(summary.payload.enabled).toBe(false);
+    expect(summary.payload.rate_max).toBe(1);
+    expect(summary.payload.trimmed_s).toBe(0);
+    expect(summary.payload.stretched_s).toBe(0);
+    expect(r.frames.filter((f) => f.type === 'playback.catch_up').every((f) => f.payload.rate_max === 1)).toBe(true);
+    // 0.6 s more arrives than plays in every 2 s: after two minutes the voice is far behind.
+    const atEnd = r.backlog.find((b) => b.at >= 120_000)!;
+    expect(atEnd.s).toBeGreaterThan(10);
+    expect(Number(summary.payload.backlog_max_ms)).toBeGreaterThan(10_000);
+  });
+});
+
+/** The virtual-clock run's measured peaks (backlog at an arrival 1842 ms, lag 3892 ms), plus one second each. */
+const BACKLOG_BOUND_MS = 2850;
+const LAG_BOUND_MS = 4900;

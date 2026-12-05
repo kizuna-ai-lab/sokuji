@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { AdapterEvents, SessionContext, StartRequest } from '../../lib/contract/adapter';
+import { SAMPLE_RATE, type AdapterEvents, type SessionContext, type StartRequest } from '../../lib/contract/adapter';
 import { createVirtualClock } from '../../lib/contract/clock';
 import { driveAdapter } from '../../lib/contract/testing/drive';
 import { eventsFrom, type AdapterEvent } from '../../lib/contract/events';
@@ -17,8 +17,8 @@ const auto: SessionContext = { direction: { source: 'ja', target: 'en' }, speech
 const play = (name: FakeScriptName) => driveAdapter(createFakeAdapter(), { context: auto, config: { script: fakeScript(name) }, credentials: {}, steps: [{ advance: 40_000 }] });
 
 describe('the fake\'s scripts', () => {
-  it("offers the eleven scripts, and every one plays conformant through the kit's driver", async () => {
-    const ALL = ['exchange', 'cjk', 'rewrite', 'long', 'notices', 'refless-stream', 'framed', 'rangeless', 'reconnect', 'late-ranges', 'proximity'] as const;
+  it("offers the twelve scripts, and every one plays conformant through the kit's driver", async () => {
+    const ALL = ['exchange', 'cjk', 'rewrite', 'long', 'notices', 'refless-stream', 'framed', 'rangeless', 'reconnect', 'late-ranges', 'proximity', 'flood'] as const;
     expect(FAKE_SCRIPT_NAMES).toEqual(ALL);
     for (const name of ALL) {
       const result = await play(name);
@@ -215,5 +215,54 @@ describe('the fake\'s scripts', () => {
       .filter((e): e is Extract<AdapterEvent, { kind: 'segmentOpened' }> => e.kind === 'segmentOpened')
       .map((e) => e.payload.ref);
     expect(new Set(refs).size).toBe(refs.length);
+  });
+
+  it('flood: for two minutes an exchange every two seconds whose 2.6 s of speech holds a 0.6 s silence, so speech arrives at 1.3 times real time', async () => {
+    const result = await driveAdapter(createFakeAdapter(), { context: auto, config: { script: fakeScript('flood') }, credentials: {}, steps: [{ advance: 125_000 }] });
+    expect(result.violations).toEqual([]);
+    const audio = result.log.filter((e): e is Extract<AdapterEvent, { kind: 'audio' }> => e.kind === 'audio');
+    expect(audio).toHaveLength(60);
+    const seconds = audio.reduce((sum, e) => sum + e.payload.pcm.length / SAMPLE_RATE, 0);
+    expect(seconds).toBeCloseTo(60 * 2.6, 6);
+    // Faster than it is spoken: more than the 120 s the exchanges span, at 1.3 times.
+    expect(seconds / 120).toBeCloseTo(1.3, 6);
+    for (const e of audio) {
+      expect(e.payload.ref).toBeDefined();
+      // A silence inside the tone: 600 ms of exact zeros, with tone on both sides.
+      const pcm = e.payload.pcm;
+      let longest = 0;
+      let run = 0;
+      for (const x of pcm) { run = x === 0 ? run + 1 : 0; longest = Math.max(longest, run); }
+      expect(longest / SAMPLE_RATE).toBeGreaterThanOrEqual(0.6);
+      expect(longest / SAMPLE_RATE).toBeLessThan(0.62);
+      expect(pcm[0] === 0 && pcm[1] === 0).toBe(false);
+      expect(Math.max(...pcm.subarray(pcm.length - 100))).toBeGreaterThan(0);
+    }
+  });
+
+  it('flood: stated origins, and a heard source timing on each source that ends before its speech arrives', async () => {
+    const clock = createVirtualClock();
+    const conv = new Conversation({ leg: 'speaker', session: 'flood', languages: auto.direction, clock });
+    const log: AdapterEvent[] = [];
+    const events = eventsFrom((e) => { log.push(e); conv.apply(e); });
+    await createFakeAdapter().start(
+      { context: auto, config: { script: fakeScript('flood') }, credentials: {}, clock, signal: new AbortController().signal },
+      events,
+    );
+    clock.advance(125_000);
+    for (const e of log) if (e.kind === 'segmentOpened') expect(e.payload.origin).toBeDefined();
+    const segments = conv.snapshot().segments;
+    const sources = segments.filter((s) => s.side === 'source');
+    const translations = segments.filter((s) => s.side === 'translation');
+    expect(sources).toHaveLength(60);
+    expect(translations).toHaveLength(60);
+    sources.forEach((source, i) => {
+      const pieces = source.heard?.pieces ?? [];
+      expect(pieces.length).toBeGreaterThan(0);
+      // Heard on the run's clock, in step with the exchange's place in the script, over 1.5 s.
+      expect(pieces[0].startAt).toBe(500 + i * 2000);
+      expect(pieces[pieces.length - 1].endAt - pieces[0].startAt).toBe(1500);
+    });
+    for (const [i, t] of translations.entries()) expect(t.origin).toBe(sources[i].origin);
   });
 });

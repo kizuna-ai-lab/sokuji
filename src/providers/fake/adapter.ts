@@ -150,7 +150,7 @@ class FakeSession implements AdapterSession {
     else if ('close' in step) this.emit('segmentClosed', step.close);
     else if ('audio' in step) {
       if (!this.context.speech) return;
-      this.emit('audio', { ref: step.audio.ref, range: step.audio.range, pcm: synthPcm(step.audio.ms, undefined, undefined, step.audio.from) });
+      this.emit('audio', { ref: step.audio.ref, range: step.audio.range, pcm: synthPcm(step.audio.ms, undefined, undefined, step.audio.from, step.audio.silence) });
     } else if ('ranges' in step) {
       if (this.context.speech) this.emit('speechRanges', step.ranges);
     } else if ('degraded' in step) this.emit('degraded', step.degraded);

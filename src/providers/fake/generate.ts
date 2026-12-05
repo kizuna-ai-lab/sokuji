@@ -99,3 +99,35 @@ export function framedScript(): FakeScript {
     }),
   };
 }
+
+/**
+ * A flood (catch-up's check, design §6): for `ms`, one exchange every `everyMs`, each translated into `audioMs` of
+ * speech that holds a `silenceMs` pause — so the speech arrives at `audioMs / everyMs` = 1.3 times real time. That is
+ * within reach of trimming the pauses plus 1.5 times, and beyond reach of 1 times. Origins are stated, and each source
+ * is heard over `sourceMs` from the exchange's start (on the run's clock, which the script's start is taken to be),
+ * so the lag of every translation is known.
+ */
+export const FLOOD = { startAt: 500, ms: 120_000, everyMs: 2000, sourceMs: 1500, audioMs: 2600, silenceFromMs: 1000, silenceMs: 600 } as const;
+
+export function floodScript(): FakeScript {
+  const blocks: ScriptBlock[] = [];
+  const text = 'The weather is nice today, friend.'; // about 2.6 s at the estimate's 13 letters a second
+  for (let i = 0; i < FLOOD.ms / FLOOD.everyMs; i++) {
+    const startAt = FLOOD.startAt + i * FLOOD.everyMs;
+    const source = `Sentence number ${i + 1}.`;
+    const origin = `f${i}`;
+    const ref = 1 + i * 2;
+    const heard = { pieces: [{ at: 0, len: source.length, startAt, endAt: startAt + FLOOD.sourceMs }], stableLen: source.length };
+    const at = FLOOD.sourceMs + 100;
+    blocks.push({ startAt, steps: [
+      { at: 0, open: { ref, side: 'source', origin } },
+      { at: 0, text: { ref, text: source, heard } },
+      { at: FLOOD.sourceMs, close: { ref, origin } },
+      { at, open: { ref: ref + 1, side: 'translation', origin } },
+      { at, text: { ref: ref + 1, text } },
+      { at, audio: { ref: ref + 1, ms: FLOOD.audioMs, silence: [FLOOD.silenceFromMs, FLOOD.silenceFromMs + FLOOD.silenceMs] } },
+      { at, close: { ref: ref + 1, origin } },
+    ] });
+  }
+  return { blocks };
+}

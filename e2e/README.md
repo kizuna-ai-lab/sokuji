@@ -77,6 +77,16 @@ fakes. It needs `E2E_LOCAL_PROFILE` (the models, about 3.5 GB, are downloaded in
 a hardware WebGPU adapter for the WebGPU recognizers, and for Local Native the native engine in `resources/native`
 (`npm run fetch:native`). `E2E_LOCAL_ASR` picks some of the recognizers.
 
+`catch-up.spec.ts` plays the fake service's `flood` script (an exchange every two seconds, each with 2.6 s of speech holding a 0.6 s
+pause: speech arriving at 1.3 times real time) with diagnostic logs on, once with playback catch-up on and once off. With it on, the Logs
+panel (read through its Copy button) must show `playback.catch_up` frames whose rate went above 1 and whose pauses were trimmed, and no
+`playback.catch_up.unavailable`: the stretch worker started in the built, `file://` page. With it off, nothing is trimmed or stretched.
+
+`real-catch-up.spec.ts` (`@real`) is the same check against Soniox, English to Japanese, on a continuous English recording
+(`E2E_CATCHUP_SOURCE`, a 16-bit mono PCM WAV; `E2E_SONIOX_KEY`), once with catch-up on and once off. Each run prints its
+`playback.catch_up.summary` and the per-ref engine factors as a `CATCHUP_RESULT` line and attaches them to the report; about four
+minutes of Soniox usage a run. The key is typed into Settings and deleted from the profile afterwards, as in `real-soniox.spec.ts`.
+
 `real-native-session.spec.ts` runs whole sessions on the native engine with small real models (Whisper base, Qwen 2.5 0.5B,
 Pocket TTS (English), MOSS-TTS-Nano; about 1.3 GB): all three stages native, Japanese to English, with the engine kept off the
 network (`HF_HUB_OFFLINE=1`), and the fake transcriber's English translated and read aloud in Japanese by the native engine.
