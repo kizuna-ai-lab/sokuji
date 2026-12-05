@@ -606,7 +606,7 @@ describe('when an utterance was heard (design §6.4)', () => {
     return [Math.round(pieces[0].startAt), Math.round(pieces[pieces.length - 1].endAt)];
   });
 
-  it('a final states one heard piece over its whole text: it ended when recognition began, and began its length before', async () => {
+  it('a final states when it was heard, shared out by its characters: it ended when recognition began, and began its length before', async () => {
     const t = await open();
     t.clock.advance(5000);
     t.asr.partial('こんにちは');
@@ -614,20 +614,43 @@ describe('when an utterance was heard (design §6.4)', () => {
     t.asr.onResult?.({ text: 'こんにちは', durationMs: 1000, recognitionTimeMs: 300 });
     expect(sourceTexts(t.log).map((e) => e.heard)).toEqual([
       undefined,
-      { pieces: [{ at: 0, len: 5, startAt: 3700, endAt: 4700 }], stableLen: 5 },
+      {
+        pieces: [
+          { at: 0, len: 1, startAt: 3700, endAt: 3900 },
+          { at: 1, len: 1, startAt: 3900, endAt: 4100 },
+          { at: 2, len: 1, startAt: 4100, endAt: 4300 },
+          { at: 3, len: 1, startAt: 4300, endAt: 4500 },
+          { at: 4, len: 1, startAt: 4500, endAt: 4700 },
+        ],
+        stableLen: 5,
+      },
     ]);
     conformant(t.log, silent);
   });
 
-  it('so History gives its sentences the time they were heard, not the time the text arrived', async () => {
+  it('the source catch-up reads is as long as before: from the first piece’s start to the last one’s end', async () => {
+    const t = await open();
+    t.clock.advance(5000);
+    t.asr.onResult?.({ text: '今日は。晴れ。', durationMs: 1000, recognitionTimeMs: 300 });
+    const pieces = lastOf(sourceTexts(t.log))!.heard!.pieces;
+    expect([pieces[0].startAt, pieces[pieces.length - 1].endAt]).toEqual([3700, 4700]);
+  });
+
+  it('so History gives each sentence of a final its own part of the time it was heard, not the time the text arrived', async () => {
     const t = await open();
     t.clock.advance(5000);
     const text = '今日は。晴れ。';
     t.asr.onResult?.({ text, durationMs: 1000, recognitionTimeMs: 300 });
     const heard = lastOf(sourceTexts(t.log))!.heard;
-    // The text arrived at once, at 5000: without the heard piece both sentences would be estimated there.
+    // The text arrived at once, at 5000: without the heard pieces both sentences would be estimated there.
     const { added } = createSegmentCut().update({ text, final: true, openedAt: 5000, marks: [{ len: text.length, at: 5000 }], heard, now: 5000 });
-    expect(added.map((s) => [s.startAt, s.endAt, s.timeKind])).toEqual([[3700, 4700, 'given'], [3700, 4700, 'given']]);
+    expect(added.map((s) => s.timeKind)).toEqual(['given', 'given']);
+    const [first, second] = added;
+    // In order, not overlapping, together the final's span: 今日は takes three of its five characters' time.
+    expect(first.startAt).toBe(3700);
+    expect(first.endAt).toBe(second.startAt);
+    expect(second.endAt).toBe(4700);
+    expect(first.endAt).toBe(4300);
   });
 
   it('a final without a length states none, as before', async () => {

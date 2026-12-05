@@ -90,6 +90,16 @@ describe('CatchUpFacts — the per-sentence hint (design §6.4)', () => {
     expect(hintFor(20)).toBe(1);
   });
 
+  it('S runs from the source’s first heard start to its last heard end, however its pieces split it', () => {
+    const h = setup();
+    h.spoken('speaker', 3, 6, 6);
+    const ref = h.row('speaker', { text: textOf(6), heard: null });
+    const pieces: HeardPiece[] = [{ at: 0, len: 6, startAt: 0, endAt: 1000 }, { at: 6, len: 1, startAt: 1000, endAt: 1500 }, { at: 7, len: 5, startAt: 1500, endAt: 4000 }];
+    h.events('speaker').segmentText({ ref: ref - 1, text: 'source words', heard: { pieces, stableLen: 12 } });
+    // 6 ÷ (1.2 × 4), as for one piece over the same 4 s.
+    expect(h.facts.facts('speaker', ref, pcm(6), 'speaker').hint).toBeCloseTo(1.25, 6);
+  });
+
   it('gives none for a source without heard pieces, one shorter than 1 s, or a translation without an origin', () => {
     const h = setup();
     h.spoken('speaker', 3, 6, 6);
