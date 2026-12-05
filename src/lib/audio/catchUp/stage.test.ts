@@ -425,6 +425,10 @@ describe('CatchUpStage — worker path', () => {
     expect(last(r.played).pcm.length).toBe(ms(850));
     expect(s.pushes()).toHaveLength(2);
     expect(r.reports.filter((x) => x.fallback).map((x) => x.key)).toEqual(['speaker:1:1', 'participant:1:1']);
+    // Reports from the turn-off on say so, so a run can observe it; the ones before do not.
+    expect(r.reports.filter((x) => x.fallback).every((x) => x.stretchOff === true)).toBe(true);
+    expect(r.reports.filter((x) => x.key.endsWith(':0:0')).some((x) => x.stretchOff)).toBe(false);
+    expect(last(r.reports).stretchOff).toBe(true);
   });
 
   it('plays the clips of a failed call trimmed at 1×, in order, reported as fallback, and resets the voice', async () => {

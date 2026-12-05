@@ -7,6 +7,8 @@ import { Conversation } from '../conversation/Conversation';
 import type { LegName } from '../conversation/types';
 import { MAX_CATCH_UP } from '../audio/catchUp/constants';
 import * as report from '../diagnostics/report';
+import type { ClipReport } from '../audio/catchUp/stage';
+import type { AdapterFrame } from '../contract/adapter';
 import { CatchUpFacts } from './catchUpFacts';
 
 /** `s` seconds of the contract's pcm. */
@@ -24,6 +26,7 @@ interface Row {
 }
 
 function setup(o: { enabled?: () => boolean; serverPaced?: (voice: LegName) => boolean; backlogS?: (voice: LegName) => number } = {}) {
+  const frames: Array<[LegName, AdapterFrame]> = [];
   const clock = createVirtualClock(0);
   const conversations = new Map<LegName, Conversation>(
     (['speaker', 'participant'] as const).map((leg) => [leg, new Conversation({ leg, session: 's1', languages: { source: 'en', target: 'ja' }, clock })]),
@@ -34,6 +37,7 @@ function setup(o: { enabled?: () => boolean; serverPaced?: (voice: LegName) => b
     enabled: o.enabled ?? (() => true),
     backlogS: o.backlogS ?? (() => 0),
     clock,
+    frame: (leg, frame) => frames.push([leg, frame]),
     ...(o.serverPaced ? { serverPaced: o.serverPaced } : {}),
   });
   const events = (leg: LegName) => eventsFrom((e) => conversations.get(leg)!.apply(e));
@@ -61,7 +65,7 @@ function setup(o: { enabled?: () => boolean; serverPaced?: (voice: LegName) => b
       facts.facts(leg, ref, pcm(spokenS), voice);
     }
   };
-  return { clock, conversations, conversation, facts, events, row, spoken };
+  return { clock, conversations, conversation, facts, events, row, spoken, frames };
 }
 
 describe('CatchUpFacts — the per-sentence hint (design §6.4)', () => {
@@ -378,5 +382,174 @@ describe('CatchUpFacts.speedFor — the engine factor for a stream opened now (d
     // What the reading voice made it at is what its clips carry.
     expect(engineOf(h, ref, 'speaker', 'participant')).toBe(1);
     expect(engineOf(h, ref, 'participant', 'participant')).toBe(1.3);
+  });
+});
+
+/** A clip report as the stage makes one: 1 s in, 1 s out at 1×, unless `o` says otherwise. */
+function clip(voice: LegName, leg: LegName, ref: number, index: number, o: Partial<ClipReport> = {}): ClipReport {
+  return {
+    voice, key: `${leg}:${ref}:${index}`, arrivedAt: 0, inS: 1, trimmedS: 1, outS: 1, stretchedS: 0, rateMean: 1, rateMax: 1, engine: 1,
+    backlogS: 0, endAt: 1000, entries: 0, exits: 0, starved: 0, ...o,
+  };
+}
+
+const summaryFrames = (h: ReturnType<typeof setup>) => h.frames.filter(([, f]) => f.type === 'playback.catch_up.summary');
+const refFrames = (h: ReturnType<typeof setup>) => h.frames.filter(([, f]) => f.type === 'playback.catch_up');
+
+describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
+  it('frames a ref when a later ref’s report arrives: its clips, seconds, rates, first backlog, and lag against the source’s heard end', () => {
+    const h = setup();
+    const a = h.row('speaker', { text: textOf(6), heard: [0, 3000] });
+    const b = h.row('speaker', { text: textOf(6), heard: [3000, 6000] });
+    h.facts.report(clip('speaker', 'speaker', a, 0, { inS: 4, trimmedS: 3.5, outS: 3.5, stretchedS: 3.5, rateMean: 1.2, rateMax: 1.4, backlogS: 2, endAt: 9000 }));
+    h.facts.report(clip('speaker', 'speaker', a, 1, { inS: 2, trimmedS: 2, outS: 2, backlogS: 1, endAt: 11_000 }));
+    expect(refFrames(h)).toEqual([]);
+    h.facts.report(clip('speaker', 'speaker', b, 0));
+    expect(refFrames(h)).toEqual([['speaker', {
+      direction: 'in', type: 'playback.catch_up',
+      payload: { voice: 'speaker', ref: a, clips: 2, in_s: 6, out_s: 5.5, trimmed_s: 0.5, rate_mean: 1.13, rate_max: 1.4, backlog_s: 2, lag_s: 8 },
+    }]]);
+  });
+
+  it('carries the ref’s hint and engine factor when it had them, and no lag when its source has no heard pieces', () => {
+    const h = setup();
+    h.spoken('speaker', 3, 6, 6);
+    const a = h.row('speaker', { text: textOf(6), heard: [0, 3000] });
+    h.facts.recordEngine('speaker', 'speaker', a, 1.3);
+    h.facts.facts('speaker', a, pcm(6), 'speaker');
+    const b = h.row('speaker', { text: textOf(6), heard: null });
+    h.facts.report(clip('speaker', 'speaker', a, 0, { engine: 1.3 }));
+    h.facts.report(clip('speaker', 'speaker', b, 0));
+    h.facts.report(clip('speaker', 'speaker', a + 100, 0));
+    const [, frame] = refFrames(h)[0];
+    expect(frame.payload).toMatchObject({ ref: a, hint: 1.5, engine: 1.3, lag_s: expect.any(Number) });
+    h.facts.report(clip('speaker', 'speaker', b + 100, 0));
+    const second = refFrames(h)[1][1].payload as Record<string, unknown>;
+    expect(second.ref).toBe(b);
+    expect(second).not.toHaveProperty('lag_s');
+    expect(second).not.toHaveProperty('hint');
+    expect(second).not.toHaveProperty('engine');
+  });
+
+  it('reports backlog percentiles (nearest rank) over the voice’s clips, in ms', () => {
+    const h = setup();
+    const a = h.row('speaker', { text: textOf(6) });
+    for (let i = 1; i <= 10; i++) h.facts.report(clip('speaker', 'speaker', a, i, { backlogS: i }));
+    const [s] = h.facts.summaries(true);
+    expect(s).toMatchObject({ backlog_p50_ms: 5000, backlog_p95_ms: 10_000, backlog_max_ms: 10_000 });
+  });
+
+  it('reports lag percentiles over refs that have a heard source, and counts them', () => {
+    const h = setup();
+    const lags = [1, 2, 3, 4];
+    const refs = lags.map(() => h.row('speaker', { text: textOf(6), heard: [0, 3000] }));
+    const bare = h.row('speaker', { text: textOf(6), heard: null });
+    refs.forEach((ref, i) => h.facts.report(clip('speaker', 'speaker', ref, 0, { endAt: 3000 + lags[i] * 1000 })));
+    h.facts.report(clip('speaker', 'speaker', bare, 0));
+    const [s] = h.facts.summaries(true);
+    expect(s).toMatchObject({ lag_refs: 4, lag_p50_ms: 2000, lag_p95_ms: 4000, lag_max_ms: 4000 });
+  });
+
+  it('has no lag fields for a voice whose refs have no heard source', () => {
+    const h = setup();
+    const a = h.row('speaker', { text: textOf(6), heard: null });
+    h.facts.report(clip('speaker', 'speaker', a, 0));
+    const [s] = h.facts.summaries(true);
+    expect(s.lag_refs).toBe(0);
+    expect(s).not.toHaveProperty('lag_p50_ms');
+  });
+
+  it('measures arrival: received seconds over the span of arrivals, and the busiest 5 s window', () => {
+    const h = setup();
+    const a = h.row('speaker', { text: textOf(6) });
+    [0, 1000, 2000, 10_000].forEach((at, i) => h.facts.report(clip('speaker', 'speaker', a, i, { arrivedAt: at, inS: 2 })));
+    const [s] = h.facts.summaries(true);
+    // 8 s over 10 s; the window ending at 2 s holds 6 s over 5 s.
+    expect(s).toMatchObject({ received_s: 8, arrival_rate: 0.8, arrival_rate_max_5s: 1.2 });
+  });
+
+  it('weights the rates by the seconds each clip was, and rounds seconds to 0.01', () => {
+    const h = setup();
+    const a = h.row('speaker', { text: textOf(6) });
+    h.facts.report(clip('speaker', 'speaker', a, 0, { inS: 3.333, trimmedS: 3, outS: 2.4, stretchedS: 3, rateMean: 1.25, rateMax: 1.5 }));
+    h.facts.report(clip('speaker', 'speaker', a, 1, { inS: 1, trimmedS: 1, outS: 1 }));
+    const [s] = h.facts.summaries(true);
+    expect(s).toMatchObject({ clips: 2, received_s: 4.33, played_s: 3.4, trimmed_s: 0.33, stretched_s: 3, rate_mean: 1.19, rate_max: 1.5 });
+  });
+
+  it('gives engine rates only to a voice that carried an engine factor', () => {
+    const h = setup();
+    const a = h.row('speaker', { text: textOf(6) });
+    const b = h.row('participant', { text: textOf(6) });
+    h.facts.recordEngine('speaker', 'speaker', a, 1.3);
+    h.facts.report(clip('speaker', 'speaker', a, 0, { engine: 1.3 }));
+    h.facts.report(clip('speaker', 'speaker', a, 1, { engine: 1.1 }));
+    h.facts.report(clip('participant', 'participant', b, 0));
+    const [speaker, participant] = h.facts.summaries(true);
+    expect(speaker).toMatchObject({ voice: 'speaker', engine_rate_mean: 1.2, engine_rate_max: 1.3 });
+    expect(participant.voice).toBe('participant');
+    expect(participant).not.toHaveProperty('engine_rate_mean');
+    expect(participant).not.toHaveProperty('engine_rate_max');
+  });
+
+  it('counts hinted refs, the stream counts from the last report, and fallbacks', () => {
+    const h = setup();
+    h.spoken('speaker', 3, 6, 6);
+    const a = h.row('speaker', { text: textOf(6) });
+    h.facts.facts('speaker', a, pcm(6), 'speaker');
+    const b = h.row('speaker', { text: textOf(6) });
+    h.facts.report(clip('speaker', 'speaker', a, 0, { entries: 1, exits: 0, starved: 0 }));
+    h.facts.report(clip('speaker', 'speaker', b, 0, { entries: 3, exits: 2, starved: 1, fallback: true }));
+    const [s] = h.facts.summaries(true);
+    expect(s).toMatchObject({ hinted_refs: 1, stretch_entries: 3, stretch_exits: 2, starved_flushes: 1, stretch_fallbacks: 1 });
+  });
+
+  it('gives one summary per voice that played, none for a voice that played nothing; enabled and server_paced as asked', () => {
+    const h = setup({ serverPaced: (voice) => voice === 'participant' });
+    const a = h.row('speaker', { text: textOf(6) });
+    const b = h.row('participant', { text: textOf(6) });
+    expect(h.facts.summaries(true)).toEqual([]);
+    h.facts.report(clip('participant', 'participant', b, 0));
+    expect(h.facts.summaries(false).map((s) => [s.voice, s.enabled, s.server_paced])).toEqual([['participant', false, true]]);
+    h.facts.report(clip('speaker', 'speaker', a, 0));
+    expect(h.facts.summaries(true).map((s) => [s.voice, s.enabled, s.server_paced])).toEqual([['speaker', true, false], ['participant', true, true]]);
+  });
+
+  it('is pure: asking twice gives the same summaries and frames nothing', () => {
+    const h = setup();
+    const a = h.row('speaker', { text: textOf(6) });
+    h.facts.report(clip('speaker', 'speaker', a, 0));
+    expect(h.facts.summaries(true)).toEqual(h.facts.summaries(true));
+    expect(h.frames).toEqual([]);
+  });
+
+  it('at the run’s end frames the ref still open, then one summary per voice, once', () => {
+    const h = setup();
+    const a = h.row('speaker', { text: textOf(6) });
+    h.facts.report(clip('speaker', 'speaker', a, 0, { endAt: 5000 }));
+    h.facts.emitSummaryFrames();
+    expect(h.frames.map(([leg, f]) => [leg, f.type])).toEqual([['speaker', 'playback.catch_up'], ['speaker', 'playback.catch_up.summary']]);
+    expect(summaryFrames(h)[0][1].payload).toMatchObject({ voice: 'speaker', enabled: true, clips: 1, lag_p50_ms: 2000 });
+    expect(summaryFrames(h)[0][1].direction).toBe('in');
+    h.facts.emitSummaryFrames();
+    expect(h.frames).toHaveLength(2);
+  });
+
+  it('frames the page’s stretch turning off once, on the first report that says so', () => {
+    const h = setup();
+    const a = h.row('speaker', { text: textOf(6) });
+    h.facts.report(clip('speaker', 'speaker', a, 0));
+    expect(h.frames).toEqual([]);
+    h.facts.report(clip('speaker', 'speaker', a, 1, { stretchOff: true }));
+    h.facts.report(clip('speaker', 'speaker', a, 2, { stretchOff: true }));
+    expect(h.frames.filter(([, f]) => f.type === 'playback.catch_up.unavailable')).toEqual([['speaker', { direction: 'in', type: 'playback.catch_up.unavailable', payload: { voice: 'speaker' } }]]);
+  });
+
+  it('reports with the switch off too: enabled false, and a clip with no ref counts toward the voice only', () => {
+    const h = setup({ enabled: () => false });
+    h.facts.report({ ...clip('speaker', 'speaker', 1, 0), key: 'speaker:none:0' });
+    h.facts.emitSummaryFrames();
+    expect(refFrames(h)).toEqual([]);
+    expect(summaryFrames(h)[0][1].payload).toMatchObject({ enabled: false, clips: 1, rate_mean: 1, rate_max: 1 });
   });
 });

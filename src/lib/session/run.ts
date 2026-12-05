@@ -22,7 +22,7 @@ import { isMissing, readCredentials } from '../provider/credentials';
 import type { AnyProvider } from '../provider/types';
 import type { Budget, ModelOption, PlanAccount, Prepared, Resources, RunNotice, SharedSettings } from '../run/types';
 import { AgentTextFeed } from './agentText';
-import { CatchUpFacts } from './catchUpFacts';
+import { CatchUpFacts, type PlaybackCatchUpSummary } from './catchUpFacts';
 import { namingProvider, type RunNoticeCode } from './codes';
 import type { ConversationInfo } from './conversationSet';
 import type { AnalyticsPort, RunnerDeps } from './ports';
@@ -146,6 +146,8 @@ export class Run {
   private readonly agentTextFeed: AgentTextFeed;
   /** What playback is told of each clip for catch-up: its sentence's hint (design §6.4). */
   private readonly catchUp: CatchUpFacts;
+  /** The catch-up switch as the run reads it: a port that throws reads as off. */
+  private readonly catchUpEnabled: () => boolean;
   /** Each leg reconnecting, from its drop until it is live again, fails, or the run ends. */
   private readonly drops = new Map<LegName, Drop>();
   /** When each leg's connection last came back: a later drop's `since_last_reconnect_ms`. */
@@ -204,21 +206,23 @@ export class Run {
     });
     // The catch-up switch, live, read at each clip; absent, off. A port that throws reads as off, reported once.
     let catchUpFailed = false;
+    this.catchUpEnabled = () => {
+      try {
+        return deps.catchUp?.enabled() ?? false;
+      } catch (error) {
+        if (!catchUpFailed) {
+          catchUpFailed = true;
+          reportError('SessionRunner', `The catchUp port threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'port:catchUp' });
+        }
+        return false;
+      }
+    };
     this.catchUp = new CatchUpFacts({
       conversation: (leg) => this.conversations.get(leg),
-      enabled: () => {
-        try {
-          return deps.catchUp?.enabled() ?? false;
-        } catch (error) {
-          if (!catchUpFailed) {
-            catchUpFailed = true;
-            reportError('SessionRunner', `The catchUp port threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'port:catchUp' });
-          }
-          return false;
-        }
-      },
+      enabled: this.catchUpEnabled,
       backlogS: (voice) => deps.playback.backlogS?.(voice) ?? 0,
       clock: deps.clock,
+      frame: (leg, frame) => deps.frames?.frame(leg, frame),
     });
   }
 
@@ -354,6 +358,15 @@ export class Run {
     // `close()`, so a stop still closes an open segment while the sessions are open.
     const offVoiceIdle = deps.playback.onVoiceIdle?.((voice) => this.agentTextFeed.voiceIdle(voice));
     if (offVoiceIdle) this.stack.defer('agent text', offVoiceIdle);
+    // Each clip playback enqueues is reported to the run's catch-up record (frames and the end-of-run summaries).
+    const offClipReport = deps.playback.onClipReport?.((r) => {
+      try {
+        this.catchUp.report(r);
+      } catch (error) {
+        reportWarning('SessionRunner', `A catch-up report could not be recorded: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:record' });
+      }
+    });
+    if (offClipReport) this.stack.defer('catch-up reports', offClipReport);
     const punctuate = this.punctuatorForRun();
     for (const leg of shape.legs) {
       this.conversations.set(leg, new Conversation({
@@ -513,6 +526,7 @@ export class Run {
     await this.awaitOpening();
     await this.stack.unwind();
     for (const conversation of this.conversations.values()) conversation.finalizeAll();
+    this.frameCatchUp();
     this.frameStopped(result, endedAt);
     // Fill-in lands through `Conversation`'s own jobs, not `onEvent`; nothing
     // legitimate depends on the run still accepting events past this point.
@@ -602,6 +616,25 @@ export class Run {
     const progress: Partial<Record<LegName, ReconnectProgress>> = {};
     for (const [leg, drop] of this.drops) if (drop.attempt !== undefined) progress[leg] = { attempt: drop.attempt, since: drop.since };
     return progress;
+  }
+
+  /** The `playback_catch_up` events the run owes at its end: one per voice that played. Pure; the runner sends them. */
+  catchUpSummaries(): PlaybackCatchUpSummary[] {
+    try {
+      return this.catchUp.summaries(this.catchUpEnabled());
+    } catch (error) {
+      reportWarning('SessionRunner', `The catch-up summaries could not be made: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:summaries' });
+      return [];
+    }
+  }
+
+  /** The ref still open and each voice's summary, into the session log, once the unwind is done. */
+  private frameCatchUp(): void {
+    try {
+      this.catchUp.emitSummaryFrames();
+    } catch (error) {
+      reportWarning('SessionRunner', `The catch-up summary could not be logged: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:frames' });
+    }
   }
 
   /** For `translation_session_end`: the reconnects that came back, the time down across them, and whether the run ended because one gave up. */

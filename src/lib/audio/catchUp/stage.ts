@@ -62,6 +62,8 @@ export interface ClipReport {
   /** Scheduled end on the run clock: clock.now() + queue.ahead() · 1000, read right after the enqueue (the tail is then the clip's end). */ endAt: number;
   /** The voice's cumulative stream counts. */ entries: number; exits: number; starved: number;
   fallback?: true;
+  /** Stretching is off for the page (its worker failed): on every report from the turn-off on, so a run can observe it. */
+  stretchOff?: true;
 }
 
 /** Int16 pcm as Float32 samples (÷ 32768), in a fresh buffer. */
@@ -124,6 +126,8 @@ export class CatchUpStage {
   private failures = 0;
   /** Stretching is off for the page (or the stage is disposed): trimming only. */
   private off = false;
+  /** The worker failed and stretching is (being) turned off for the page; a disposed stage is `off` too, but that is no failure a run is told of. */
+  private stretchOff = false;
 
   constructor(
     private readonly queues: Readonly<Record<LegName, ClipQueue<ClipKey>>>,
@@ -293,17 +297,23 @@ export class CatchUpStage {
   private onFailure(voice: LegName, error: unknown): void {
     const why = error instanceof Error ? error.message : String(error);
     const disposed = why === 'disposed';
+    const failures = disposed ? this.failures : this.failures + 1;
+    const cause = disposed ? undefined
+      : why === 'unavailable' ? 'the stretch worker could not start'
+        : failures >= STRETCH_FAILURES_OFF ? `${failures} stretch requests in a row failed or timed out (the last: ${describeCause(error)})` : undefined;
+    // The turn-off is decided: the clips this failure drains already say so.
+    if (cause && !this.off) this.stretchOff = true;
     this.drain(voice, !disposed);
     if (disposed) return;
-    this.failures += 1;
-    if (why === 'unavailable') this.turnOff('the stretch worker could not start', error);
-    else if (this.failures >= STRETCH_FAILURES_OFF) this.turnOff(`${this.failures} stretch requests in a row failed or timed out (the last: ${describeCause(error)})`, error);
+    this.failures = failures;
+    if (cause) this.turnOff(cause, error);
   }
 
   /** The page's one catch-up warning (the port only rejects): the outcome, and its cause. */
   private turnOff(cause: string, error: unknown): void {
     if (this.off) return;
     this.off = true;
+    this.stretchOff = true;
     reportWarning('CatchUp', `Catch-up speed-up is off for this page: ${cause}. Translated speech plays at normal speed; long pauses are still shortened`, { cause: error, dedupeKey: 'catchUp:stretch' });
     for (const voice of VOICES) if (this.holding(voice) > 0) this.drain(voice, true);
   }
@@ -341,6 +351,7 @@ export class CatchUpStage {
       voice, key: clip.key, arrivedAt: clip.arrivedAt, inS: clip.inS, trimmedS: seconds(clip.pcm), outS: seconds(pcm),
       engine: clip.engine, backlogS: clip.backlogS, endAt: this.clock.now() + queue.ahead() * 1000, entries, exits, starved,
       ...outcome,
+      ...(this.stretchOff ? { stretchOff: true as const } : {}),
     });
   }
 

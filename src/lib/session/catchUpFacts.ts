@@ -6,7 +6,9 @@
 import { engineSpeed } from '../audio/catchUp/control';
 import { HINT_MIN_REFS, HINT_MIN_SOURCE_S, HINT_SLACK, KAPPA_ALPHA, MAX_CATCH_UP } from '../audio/catchUp/constants';
 import type { ClipFacts } from '../audio/catchUp/stage';
-import { SAMPLE_RATE, type EnginePacing } from '../contract/adapter';
+import type { AnalyticsEvents } from '../analytics';
+import type { ClipReport } from '../audio/catchUp/stage';
+import { SAMPLE_RATE, type AdapterFrame, type EnginePacing } from '../contract/adapter';
 import type { Clock } from '../contract/clock';
 import type { Conversation } from '../conversation/Conversation';
 import type { LegName, Segment } from '../conversation/types';
@@ -22,6 +24,44 @@ export interface CatchUpFactsOptions {
   clock: Pick<Clock, 'now'>;
   /** True when the voice's provider paces its own speech and the run started with the switch on (Task 12, branch A); absent: never. */
   serverPaced?(voice: LegName): boolean;
+  /** The session log, on `leg`'s row. Absent: nothing is framed. */
+  frame?(leg: LegName, frame: AdapterFrame): void;
+}
+
+/** One voice's `playback_catch_up` event, without the run's identity (`session_id`, `provider`, `stages`) and with `voice` for `channel`. */
+export type PlaybackCatchUpSummary = { voice: LegName } & Omit<AnalyticsEvents['playback_catch_up'], 'session_id' | 'provider' | 'stages' | 'channel'>;
+
+/** One ref as one voice played it, from its clips' reports. */
+interface RefReport {
+  leg: LegName;
+  ref: number;
+  clips: number;
+  inS: number; trimmedS: number; outS: number;
+  /** Σ rateMean × the clip's trimmed seconds. */
+  rateWeighted: number; rateMax: number;
+  /** The backlog when its first clip arrived. */
+  backlogS: number;
+  /** The last clip's scheduled end, run clock ms. */
+  endAt: number;
+  engine?: number;
+}
+
+/** One voice's reports. */
+interface VoiceReport {
+  clips: number;
+  inS: number; trimmedS: number; outS: number; stretchedS: number;
+  /** Σ rateMean × trimmed seconds, and the same for the engine factor; Σ trimmed seconds. */
+  rateWeighted: number; engineWeighted: number; weightS: number;
+  rateMax: number; engineMax: number; carriedEngine: boolean;
+  hintedRefs: number; fallbacks: number;
+  entries: number; exits: number; starved: number;
+  /** Each clip's backlog (ms) and arrival (run ms, received s), in order. */
+  backlogMs: number[];
+  arrivals: Array<{ at: number; inS: number }>;
+  /** Lag (ms) of each finished ref whose source has heard pieces. */
+  lagMs: number[];
+  /** The ref whose clips are arriving: finished when a later ref's report arrives, or at the run's end. */
+  open?: RefReport;
 }
 
 /** One ref of a leg, from its first clip. */
@@ -46,6 +86,11 @@ export class CatchUpFacts implements EnginePacing {
   private readonly legs = new Map<LegName, LegFacts>();
   /** The engine factor a ref's speech is made at, by voice, leg and ref: absent, none (1). */
   private readonly engines = new Map<string, number>();
+  private readonly voices = new Map<LegName, VoiceReport>();
+  /** The page's stretch turned off and the log was told. */
+  private unavailable = false;
+  /** The run's end was framed. */
+  private emitted = false;
 
   constructor(private readonly o: CatchUpFactsOptions) {}
 
@@ -119,6 +164,124 @@ export class CatchUpFacts implements EnginePacing {
     return heardBounds(sourceOf(segments, translationOf(segments, ref)))?.endAt;
   }
 
+  /**
+   * One clip as playback enqueued it (the stage's report). Grouped by voice, then by the row (leg and ref) its key names;
+   * a ref is finished, and framed, when a later ref's report arrives on its voice, or at the run's end (`emitSummaryFrames`).
+   * A clip naming no ref counts toward the voice only.
+   */
+  report(r: ClipReport): void {
+    const v = this.voice(r.voice);
+    const { leg, ref } = parseKey(r.key);
+    if (r.stretchOff && !this.unavailable) {
+      this.unavailable = true;
+      this.o.frame?.(r.voice, { direction: 'in', type: 'playback.catch_up.unavailable', payload: { voice: r.voice } });
+    }
+    if (ref !== undefined && (v.open?.leg !== leg || v.open.ref !== ref)) {
+      this.finish(r.voice, v);
+      v.open = { leg, ref, clips: 0, inS: 0, trimmedS: 0, outS: 0, rateWeighted: 0, rateMax: 1, backlogS: r.backlogS, endAt: r.endAt };
+      const hint = this.legs.get(leg)?.refs.get(ref)?.hint;
+      if (hint !== undefined) v.hintedRefs++;
+      if (this.engines.has(engineKey(r.voice, leg, ref))) v.carriedEngine = true;
+    }
+    if (ref !== undefined && v.open) {
+      const o = v.open;
+      o.clips++; o.inS += r.inS; o.trimmedS += r.trimmedS; o.outS += r.outS;
+      o.rateWeighted += r.rateMean * r.trimmedS; o.rateMax = Math.max(o.rateMax, r.rateMax); o.endAt = r.endAt;
+      const engine = this.engines.get(engineKey(r.voice, leg, ref));
+      if (engine !== undefined) o.engine = engine;
+    }
+    v.clips++;
+    v.inS += r.inS; v.trimmedS += r.trimmedS; v.outS += r.outS; v.stretchedS += r.stretchedS;
+    v.rateWeighted += r.rateMean * r.trimmedS; v.engineWeighted += r.engine * r.trimmedS; v.weightS += r.trimmedS;
+    v.rateMax = Math.max(v.rateMax, r.rateMax); v.engineMax = Math.max(v.engineMax, r.engine);
+    if (r.fallback) v.fallbacks++;
+    v.entries = r.entries; v.exits = r.exits; v.starved = r.starved;
+    v.backlogMs.push(r.backlogS * 1000);
+    v.arrivals.push({ at: r.arrivedAt, inS: r.inS });
+  }
+
+  /** One summary per voice that played, in voice order. Pure: asks for no frame, finishes no ref. */
+  summaries(enabled: boolean): PlaybackCatchUpSummary[] {
+    const out: PlaybackCatchUpSummary[] = [];
+    for (const voice of VOICE_ORDER) {
+      const v = this.voices.get(voice);
+      if (!v || v.clips === 0) continue;
+      const lags = [...v.lagMs];
+      const open = v.open && this.lagOf(v.open);
+      if (open !== undefined) lags.push(open);
+      const sortedBacklog = [...v.backlogMs].sort((a, b) => a - b);
+      const sortedLag = lags.sort((a, b) => a - b);
+      const rate = (x: number, fallback = 1) => (v.weightS > 0 ? x / v.weightS : fallback);
+      out.push({
+        voice,
+        enabled, server_paced: this.o.serverPaced?.(voice) === true, clips: v.clips,
+        received_s: s2(v.inS), played_s: s2(v.outS), trimmed_s: s2(v.inS - v.trimmedS), stretched_s: s2(v.stretchedS),
+        rate_mean: s2(rate(v.rateWeighted)), rate_max: s2(v.rateMax),
+        ...(v.carriedEngine ? { engine_rate_mean: s2(rate(v.engineWeighted)), engine_rate_max: s2(v.engineMax) } : {}),
+        hinted_refs: v.hintedRefs,
+        stretch_entries: v.entries, stretch_exits: v.exits, starved_flushes: v.starved,
+        backlog_p50_ms: Math.round(rank(sortedBacklog, 0.5)), backlog_p95_ms: Math.round(rank(sortedBacklog, 0.95)), backlog_max_ms: Math.round(sortedBacklog[sortedBacklog.length - 1]),
+        ...(sortedLag.length > 0 ? {
+          lag_p50_ms: Math.round(rank(sortedLag, 0.5)), lag_p95_ms: Math.round(rank(sortedLag, 0.95)), lag_max_ms: Math.round(sortedLag[sortedLag.length - 1]),
+        } : {}),
+        lag_refs: sortedLag.length,
+        ...arrival(v.arrivals, v.inS),
+        stretch_fallbacks: v.fallbacks,
+      });
+    }
+    return out;
+  }
+
+  /** The run's end: the ref still open is framed, then each voice's summary, once. */
+  emitSummaryFrames(): void {
+    if (this.emitted) return;
+    this.emitted = true;
+    for (const [voice, v] of this.voices) this.finish(voice, v);
+    for (const summary of this.summaries(this.o.enabled())) {
+      this.o.frame?.(summary.voice, { direction: 'in', type: 'playback.catch_up.summary', payload: summary });
+    }
+  }
+
+  private voice(voice: LegName): VoiceReport {
+    let v = this.voices.get(voice);
+    if (!v) {
+      v = {
+        clips: 0, inS: 0, trimmedS: 0, outS: 0, stretchedS: 0, rateWeighted: 0, engineWeighted: 0, weightS: 0,
+        rateMax: 1, engineMax: 1, carriedEngine: false, hintedRefs: 0, fallbacks: 0, entries: 0, exits: 0, starved: 0,
+        backlogMs: [], arrivals: [], lagMs: [],
+      };
+      this.voices.set(voice, v);
+    }
+    return v;
+  }
+
+  /** The ref's lag in ms: its last clip's scheduled end over where its source's heard speech ended; none without heard pieces. */
+  private lagOf(r: RefReport): number | undefined {
+    const sourceEnd = this.sourceEndAt(r.leg, r.ref);
+    return sourceEnd === undefined ? undefined : r.endAt - sourceEnd;
+  }
+
+  /** The voice's open ref is finished: its lag looked up once, its frame sent. */
+  private finish(voice: LegName, v: VoiceReport): void {
+    const r = v.open;
+    if (!r) return;
+    v.open = undefined;
+    const lag = this.lagOf(r);
+    if (lag !== undefined) v.lagMs.push(lag);
+    const hint = this.legs.get(r.leg)?.refs.get(r.ref)?.hint;
+    this.o.frame?.(r.leg, {
+      direction: 'in', type: 'playback.catch_up',
+      payload: {
+        voice, ref: r.ref, clips: r.clips, in_s: s2(r.inS), out_s: s2(r.outS), trimmed_s: s2(r.inS - r.trimmedS),
+        rate_mean: s2(r.trimmedS > 0 ? r.rateWeighted / r.trimmedS : 1), rate_max: s2(r.rateMax),
+        ...(r.engine !== undefined ? { engine: s2(r.engine) } : {}),
+        backlog_s: s2(r.backlogS),
+        ...(hint !== undefined ? { hint: s2(hint) } : {}),
+        ...(lag !== undefined ? { lag_s: s2(lag / 1000) } : {}),
+      },
+    });
+  }
+
   private leg(leg: LegName): LegFacts {
     let row = this.legs.get(leg);
     if (!row) {
@@ -152,6 +315,39 @@ export class CatchUpFacts implements EnginePacing {
     const speechS = estimateSpeechSeconds(translation.text) * row.kappa;
     return Math.min(MAX_CATCH_UP, Math.max(1, speechS / (HINT_SLACK * sourceS)));
   }
+}
+
+const VOICE_ORDER: readonly LegName[] = ['speaker', 'participant'];
+
+/** Rounded to 0.01. */
+function s2(x: number): number {
+  return Math.round(x * 100) / 100;
+}
+
+/** The value at nearest rank `p` of an ascending, non-empty series. */
+function rank(sorted: readonly number[], p: number): number {
+  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))];
+}
+
+/** A report's leg and ref, from its `leg:ref:index` key. */
+function parseKey(key: string): { leg: LegName; ref: number | undefined } {
+  const [leg, ref] = key.split(':');
+  return { leg: leg as LegName, ref: ref === 'none' ? undefined : Number(ref) };
+}
+
+/** Received seconds per second of arrival span, and the most any 5 s window ending at an arrival held, per second. */
+function arrival(arrivals: ReadonlyArray<{ at: number; inS: number }>, totalS: number): { arrival_rate: number; arrival_rate_max_5s: number } {
+  const WINDOW_MS = 5000;
+  const spanMs = arrivals.length > 1 ? arrivals[arrivals.length - 1].at - arrivals[0].at : 0;
+  let max = 0;
+  let sum = 0;
+  let from = 0;
+  for (let i = 0; i < arrivals.length; i++) {
+    sum += arrivals[i].inS;
+    while (arrivals[from].at <= arrivals[i].at - WINDOW_MS) sum -= arrivals[from++].inS;
+    max = Math.max(max, sum / (WINDOW_MS / 1000));
+  }
+  return { arrival_rate: spanMs > 0 ? s2(totalS / (spanMs / 1000)) : 0, arrival_rate_max_5s: s2(max) };
 }
 
 function engineKey(voice: LegName, leg: LegName, ref: number): string {
