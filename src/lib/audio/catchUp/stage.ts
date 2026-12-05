@@ -31,6 +31,8 @@ export interface StretchReply {
   holding: boolean;
   /** The voice's stream is entered. */
   stretching: boolean;
+  /** A starvation flush left a rate above 1 that the next entry would start at: clips keep going to the worker, which passes or enters them. */
+  carrying?: boolean;
   /** Cumulative per voice. */
   entries: number; exits: number; starved: number;
 }
@@ -108,7 +110,7 @@ interface Voice {
   /** Sent to the worker since its last reset. */
   touched: boolean;
   /** The last reply's stream state and counts. */
-  last: Pick<StretchReply, 'holding' | 'stretching' | 'entries' | 'exits' | 'starved'>;
+  last: Pick<StretchReply, 'holding' | 'stretching' | 'carrying' | 'entries' | 'exits' | 'starved'>;
   /** Cancels the starvation timer. */
   starve: (() => void) | null;
 }
@@ -200,7 +202,7 @@ export class CatchUpStage {
   private direct(voice: LegName, clip: Clip): boolean {
     if (this.off || !this.options.stretcher) return true;
     const v = this.voices[voice];
-    if (this.holding(voice) > 0 || v.last.holding || v.last.stretching) return false;
+    if (this.holding(voice) > 0 || v.last.holding || v.last.stretching || v.last.carrying) return false;
     const aheadS = this.queues[voice].ahead();
     const target = blockTarget({ backlogS: aheadS, hint: clip.hint, engine: clip.engine });
     return !mayEnter({ target, aheadS, clipS: seconds(clip.pcm) });
@@ -253,7 +255,7 @@ export class CatchUpStage {
     const v = this.voices[voice];
     v.busy = false;
     this.failures = 0;
-    v.last = { holding: reply.holding, stretching: reply.stretching, entries: reply.entries, exits: reply.exits, starved: reply.starved };
+    v.last = { holding: reply.holding, stretching: reply.stretching, carrying: reply.carrying === true, entries: reply.entries, exits: reply.exits, starved: reply.starved };
     for (const out of reply.clips) {
       const i = v.sent.findIndex((c) => c.id === out.id);
       if (i < 0) continue;
@@ -324,7 +326,7 @@ export class CatchUpStage {
     v.busy = false;
     v.waiting = [];
     v.sent = [];
-    v.last = { ...v.last, holding: false, stretching: false };
+    v.last = { ...v.last, holding: false, stretching: false, carrying: false };
     if (v.touched) {
       v.touched = false;
       this.options.stretcher?.reset(voice);
@@ -361,7 +363,7 @@ function newVoice(): Voice {
   return {
     trimmer: new SilenceTrimmer(),
     waiting: [], sent: [], busy: false, generation: 0, touched: false,
-    last: { holding: false, stretching: false, entries: 0, exits: 0, starved: 0 },
+    last: { holding: false, stretching: false, carrying: false, entries: 0, exits: 0, starved: 0 },
     starve: null,
   };
 }

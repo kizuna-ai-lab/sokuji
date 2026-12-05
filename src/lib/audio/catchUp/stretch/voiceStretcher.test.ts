@@ -150,6 +150,17 @@ class Voice {
   }
 }
 
+  /** Stretches a tone at the default slew until it holds MAX_CATCH_UP, then flushes at run time `at`. */
+  async function flushedAtCap(at: number) {
+    const v = await Voice.create();
+    v.pushEach(clipsOf(tone(25)), 10, 0);
+    expect(v.rates[v.rates.length - 1]).toBe(MAX_CATCH_UP);
+    v.flush(at);
+    expect([v.last.exits, v.last.starved]).toEqual([1, 1]);
+    v.rates.length = 0;
+    return v;
+  }
+
 describe('VoiceStretcher (real Signalsmith module)', () => {
   it('passes the input through sample for sample, with no latency, at aheadS 0', async () => {
     const v = await Voice.create();
@@ -364,16 +375,6 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
   });
 
   describe('carry across a starvation flush', () => {
-    /** Stretches a tone at the default slew until it holds MAX_CATCH_UP, then flushes at run time `at`. */
-    async function flushedAtCap(at: number) {
-      const v = await Voice.create();
-      v.pushEach(clipsOf(tone(25)), 10, 0);
-      expect(v.rates[v.rates.length - 1]).toBe(MAX_CATCH_UP);
-      v.flush(at);
-      expect([v.last.exits, v.last.starved]).toEqual([1, 1]);
-      v.rates.length = 0;
-      return v;
-    }
     const SECOND = () => clipsOf(tone(3));
 
     it('(a) a clip pushed 2 s later enters at the carried rate less the glide, 1.5 - 0.06', async () => {
@@ -434,18 +435,117 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
     });
   });
 
-  describe('join of an entry above rate 1', () => {
-    it.each([1.6, 2.0, 2.4, 2.8, 3.2])('steps no more than the source plus 0.01 FS where speech resumes at %s s', async (at) => {
-      const a = Math.round(at * SR);
-      const v = await Voice.create(FAST_SLEW_FOR_SHORT_FIXTURE);
-      v.pushEach(clipsOf(FIXTURE.subarray(0, a)), 10, 0);
-      expect(v.rates[v.rates.length - 1]).toBe(MAX_CATCH_UP);
-      v.flush(0);
-      const e = v.output().length;
-      v.pushEach(clipsOf(FIXTURE.subarray(a, a + Math.round(0.4 * SR))), 10, 0.1);
-      v.flush(0.1);
+  describe("carry under the stage's conditions (a small queue right after a flush, chunked delivery)", () => {
+    const W = 48;
+    /** Every emitted rate (pass included) from now on. */
+    function recordEmits(v: Voice): number[] {
+      const emits: number[] = [];
+      const host = v.vs as unknown as { emitTo: (...a: unknown[]) => unknown };
+      const orig = host.emitTo.bind(v.vs);
+      host.emitTo = (...a: unknown[]) => { emits.push(a[2] as number); return orig(...a); };
+      return emits;
+    }
+    const one = (samples: Float32Array) => clipsOf(samples, samples.length);
+    /** Seconds of the rate-1 prefix, and the first emitted rate above 1 after it (NaN when there is none). */
+    function afterPass(emits: readonly number[]) {
+      const i = emits.findIndex((r) => r > 1);
+      return { before: i < 0 ? emits.length : i, first: i < 0 ? NaN : emits[i], prev: i > 0 ? emits[i - 1] : NaN };
+    }
+
+    it('a whole sentence pushed with a small queue enters at its start at the carried rate: nothing passes at 1 first', async () => {
+      const v = await flushedAtCap(100);
+      const emits = recordEmits(v);
+      v.push(one(FIXTURE.subarray(0, Math.round(3.7 * SR))), 0.2, 100.5);
+      const a = afterPass(emits);
+      expect(a.before).toBe(0);
       expect(v.last.entries).toBe(2);
-      expect(maxStep(v.output(), e - BLOCK, e + BLOCK)).toBeLessThanOrEqual(maxStep(FIXTURE, a - BLOCK, a + BLOCK) + 0.01);
+      expect(Math.abs(v.rates[0] - (MAX_CATCH_UP - 0.5 * RATE_SLEW_PER_S))).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+    });
+
+    it('chunked delivery at 4x: speech passes at 1 before the queue reaches the entry rule, so the carry is gone and the entry starts at 1', async () => {
+      const v = await flushedAtCap(100);
+      const emits = recordEmits(v);
+      let t = 100.5;
+      let ahead = 0;
+      for (const c of clipsOf(FIXTURE.subarray(0, Math.round(3.7 * SR)), Math.round(0.04 * SR))) {
+        v.push([c], ahead, t);
+        ahead += c.samples.length / SR - 0.01;
+        t += 0.01;
+      }
+      const a = afterPass(emits);
+      expect(a.before).toBeGreaterThan(0);
+      expect(v.last.entries).toBe(2);
+      expect(a.first - a.prev).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+      expect(a.first).toBeLessThan(1 + 2 * SLEW_PER_BLOCK);
+    });
+
+    it('silent blocks passing at 1 keep the carry', async () => {
+      const v = await flushedAtCap(100);
+      const emits = recordEmits(v);
+      v.push(one(new Float32Array(Math.round(0.3 * SR))), 0.2, 100.1);
+      expect(emits.every((r) => r === 1)).toBe(true);
+      v.push(one(tone(3)), 0.2, 100.5);
+      expect(Math.abs(v.rates[0] - (MAX_CATCH_UP - 0.5 * RATE_SLEW_PER_S))).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+    });
+
+    it('a speech block passing at 1 drops the carry', async () => {
+      const v = await flushedAtCap(100);
+      v.push(one(tone(0.2)), 0.2, 100.1);
+      v.push(one(tone(3)), 0.2, 100.5);
+      expect(v.last.entries).toBe(2);
+      expect(v.rates[0] - 1).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+    });
+
+    it.each([0.3, 0.6, 0.9, 6.0, 6.4])('the entry join keeps the step within the source step + 0.01 FS (speech from %s s)', async (from) => {
+      const v = await flushedAtCap(100);
+      const e = v.output().length;
+      const sent = FIXTURE.slice(Math.round(from * SR), Math.round((from + 3) * SR));
+      v.push(one(sent), 0.2, 100.5);
+      v.flush(104);
+      expect(v.last.entries).toBe(2);
+      expect(maxStep(v.output(), e - W, e + W) - maxStep(sent, 0, W)).toBeLessThanOrEqual(0.01);
+    });
+
+    it('after a real gap (aheadS 0) the join fades from the input and does not step toward the last flushed sample', async () => {
+      const first = async (ahead: number) => {
+        const v = await flushedAtCap(100);
+        const e = v.output().length;
+        const sent = FIXTURE.slice(Math.round(0.9 * SR), Math.round(3.9 * SR));
+        v.push(one(sent), ahead, 100.5);
+        v.flush(104);
+        return { out0: v.output()[e], in0: sent[0], last: v.output()[e - 1] };
+      };
+      const gap = await first(0);
+      const live = await first(0.2);
+      expect(Math.abs(gap.out0 - gap.in0)).toBeLessThan(Math.abs(live.out0 - live.in0));
+      expect(Math.abs(live.out0 - live.last)).toBeLessThan(Math.abs(gap.out0 - gap.last));
+    });
+
+    it('a flush before the first stretched block still joins the entry', async () => {
+      const v = await flushedAtCap(100);
+      const e = v.output().length;
+      const sent = FIXTURE.slice(Math.round(0.3 * SR), Math.round(0.8 * SR));
+      const preRoll = (v.vs as unknown as { stretch: StreamingStretch }).stretch.outputSeekLength(MAX_CATCH_UP - 0.015);
+      v.push(one(sent.subarray(0, preRoll + 100)), 0.6, 100.5);
+      expect(v.rates).toEqual([]);
+      v.flush(100.6);
+      expect(v.last.entries).toBe(2);
+      expect(maxStep(v.output(), e - W, e + W) - maxStep(sent, 0, W)).toBeLessThanOrEqual(0.01);
+    });
+
+    it('a non-finite atS means no carry: the voice neither stalls nor drops clips', async () => {
+      for (const bad of ['flush', 'push'] as const) {
+        const v = await Voice.create();
+        v.pushEach(clipsOf(tone(25)), 10, 0);
+        v.flush(bad === 'flush' ? NaN : 100);
+        v.rates.length = 0;
+        const sent = clipsOf(tone(3));
+        v.pushEach(sent, 10, bad === 'push' ? NaN : 101);
+        v.flush(102);
+        expect(v.rates.length).toBeGreaterThan(100);
+        expect(v.rates[0] - 1).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+        expect(v.got.map((c) => c.id).slice(-sent.length)).toEqual(sent.map((c) => c.id));
+      }
     });
   });
 

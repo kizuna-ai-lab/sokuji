@@ -25,7 +25,8 @@ import {
 
 const STEP_MS = 10;
 const CAP_S = 900;
-/** Samples either side of a junction compared with the source's own step. */
+/** Samples either side of a junction compared with the source's own step: the seam itself, and a wider window that also takes in the first stretched audio. */
+const SEAM_W = 8;
 const JUNCTION_W = 48;
 const EXCERPT_S = 30;
 /** Runs whose excerpts are written: run name -> sample name. */
@@ -43,6 +44,9 @@ function freshTrace(): Trace { return { input: [], output: [], outLen: 0, inLen:
 type Internals = { state: string; pNext: number };
 {
   const proto = VoiceStretcher.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
+  for (const name of ['push', 'emitTo', 'step', 'flush']) {
+    if (typeof proto[name] !== 'function') throw new Error(`VoiceStretcher.${name} is gone: the junction instrumentation needs updating`);
+  }
   const { push, emitTo, step, flush } = proto;
   proto.push = function (this: unknown, ...args: unknown[]) {
     for (const c of args[0] as Array<{ samples: Float32Array }>) { trace.input.push(c.samples.slice()); trace.inLen += c.samples.length; }
@@ -54,6 +58,7 @@ type Internals = { state: string; pNext: number };
     return emitTo.call(this, out, pTo, rate);
   };
   const track = (fn: (...a: unknown[]) => unknown) => function (this: Internals, ...a: unknown[]) {
+    if (typeof this.state !== 'string' || typeof this.pNext !== 'number') throw new Error('VoiceStretcher.state or pNext is gone: the junction instrumentation needs updating');
     const before = this.state;
     const r = fn.apply(this, a);
     if (before === 'entering' && this.state === 'stretch') trace.junctions.push({ kind: 'entry', out: trace.outLen, src: this.pNext });
@@ -74,7 +79,7 @@ const joined = (parts: Float32Array[], n: number) => {
 interface Played { at: number; end: number; pcm: Int16Array }
 interface Run {
   reports: ClipReport[]; played: Map<number, Played>; spans: Array<{ arrival: number; end: number }>;
-  excess: number[]; rateChangePerMin: number; excessWorst: number; junctions: number;
+  excess: number[]; rateChangePerMin: number; excessWorst: number; excessSeam: number; junctions: number;
 }
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 const indexOf = (key: string) => Number(key.slice(key.lastIndexOf(':') + 1));
@@ -123,11 +128,13 @@ async function replay(clips: RecordedClip[], on: boolean): Promise<Run> {
   const out = joined(trace.output, trace.outLen);
   const src = joined(trace.input, trace.inLen);
   const excess = trace.junctions.map((j) => junctionExcess(out, j.out, src, j.src, JUNCTION_W));
+  const seam = trace.junctions.map((j) => junctionExcess(out, j.out, src, j.src, SEAM_W));
   const first = Math.min(...[...played.values()].map((p) => p.at));
   const last = Math.max(...spans.map((s) => s.end));
   return {
     reports, played, spans, excess, junctions: excess.length,
     excessWorst: excess.length ? Math.max(...excess) : 0,
+    excessSeam: seam.length ? Math.max(...seam) : 0,
     rateChangePerMin: on && last > first ? rateVariation(trace.rates) / ((last - first) / 60) : 0,
   };
 }
@@ -206,8 +213,8 @@ const jobs: SampleJob[] = [];
 const notes: string[] = [];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'replay-'));
 
-console.log('| run | dir | clips | off end lag s | on end lag s | off peak s | on peak s | trimmed s | stretched s | max rate | entries | exits | starved | rate change /min | worst junction excess FS | junctions |');
-console.log('|' + '---|'.repeat(16));
+console.log('| run | dir | clips | off end lag s | on end lag s | off peak s | on peak s | trimmed s | stretched s | max rate | entries | exits | starved | rate change /min | worst seam excess (+-8 samples) FS | worst excess (+-48) FS | junctions |');
+console.log('|' + '---|'.repeat(17));
 for (const dir of dirs) {
   const runs = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => f.slice(0, -6)).sort();
   for (const name of runs) {
@@ -222,10 +229,11 @@ for (const dir of dirs) {
     const a = lagStats(off.spans, srcEnd);
     const b = lagStats(on.spans, srcEnd);
     const last = on.reports[on.reports.length - 1];
+    if (on.junctions !== last.entries + last.exits) throw new Error(`${name}: ${on.junctions} junctions seen but the stage reports ${last.entries} entries + ${last.exits} exits`);
     const trimmed = on.reports.reduce((s, r) => s + (r.inS - r.trimmedS), 0);
     const stretched = on.reports.reduce((s, r) => s + r.stretchedS, 0);
     const maxRate = on.reports.reduce((m, r) => Math.max(m, r.rateMax), 1);
-    console.log(`| ${name} | ${lang === 'en' ? 'en→ja' : 'ja→en'} | ${clips.length} | ${a.endLag.toFixed(1)} | ${b.endLag.toFixed(1)} | ${a.peakBacklog.toFixed(1)} | ${b.peakBacklog.toFixed(1)} | ${trimmed.toFixed(1)} | ${stretched.toFixed(1)} | ${maxRate.toFixed(2)} | ${last.entries} | ${last.exits} | ${last.starved} | ${on.rateChangePerMin.toFixed(2)} | ${on.excessWorst.toFixed(5)} | ${on.junctions} |`);
+    console.log(`| ${name} | ${lang === 'en' ? 'en→ja' : 'ja→en'} | ${clips.length} | ${a.endLag.toFixed(1)} | ${b.endLag.toFixed(1)} | ${a.peakBacklog.toFixed(1)} | ${b.peakBacklog.toFixed(1)} | ${trimmed.toFixed(1)} | ${stretched.toFixed(1)} | ${maxRate.toFixed(2)} | ${last.entries} | ${last.exits} | ${last.starved} | ${on.rateChangePerMin.toFixed(2)} | ${on.excessSeam.toFixed(5)} | ${on.excessWorst.toFixed(5)} | ${on.junctions} |`);
     if (samplesDir && SAMPLES[name]) notes.push(excerpts(name, off, on, dir, jobs, tmp));
   }
 }

@@ -145,17 +145,17 @@ function rig(options: Partial<CatchUpOptions> = {}) {
   return { stage, queues, clock, played, reports, advance, behind, keys };
 }
 
-interface Call { type: 'push' | 'flush'; voice: LegName; clips: StretchClip[]; aheadS: number; resolve(r: StretchReply): void; reject(e: Error): void }
+interface Call { type: 'push' | 'flush'; voice: LegName; clips: StretchClip[]; aheadS: number; atS: number; resolve(r: StretchReply): void; reject(e: Error): void }
 
 /** A port the test answers by hand. */
 function scripted() {
   const calls: Call[] = [];
   const resets: LegName[] = [];
-  const call = (type: Call['type'], voice: LegName, clips: StretchClip[], aheadS: number) =>
-    new Promise<StretchReply>((resolve, reject) => { calls.push({ type, voice, clips, aheadS, resolve, reject }); });
+  const call = (type: Call['type'], voice: LegName, clips: StretchClip[], aheadS: number, atS: number) =>
+    new Promise<StretchReply>((resolve, reject) => { calls.push({ type, voice, clips, aheadS, atS, resolve, reject }); });
   const port = {
-    push: (voice: LegName, clips: StretchClip[], aheadS: number) => call('push', voice, clips, aheadS),
-    flush: (voice: LegName) => call('flush', voice, [], NaN),
+    push: (voice: LegName, clips: StretchClip[], aheadS: number, atS: number) => call('push', voice, clips, aheadS, atS),
+    flush: (voice: LegName, atS: number) => call('flush', voice, [], NaN, atS),
     reset: (voice: LegName) => { resets.push(voice); },
     dispose: vi.fn(),
   } satisfies StretchPort;
@@ -295,6 +295,49 @@ describe('CatchUpStage — worker path', () => {
     expect(r.played[1].at).toBeCloseTo(3 + LEAD_S, 9);
     expect(r.stage.holding('speaker')).toBe(0);
     expect(s.calls).toHaveLength(2);
+  });
+
+  it('keeps sending clips to the worker while it reports a live carried rate, so speech cannot pass at 1 without it', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port });
+    r.behind('speaker');
+    r.stage.push('speaker', 'speaker:1:1', tone(500));
+    s.pushes()[0].resolve(back([], { holding: true, stretching: true }));
+    await settle();
+    r.advance(3);
+    s.flushes()[0].resolve(back(s.pushes()[0].clips, { carrying: true, stretching: false, holding: false }));
+    await settle();
+    r.advance(3);
+    r.stage.push('speaker', 'speaker:1:2', tone(300));
+    expect(s.pushes()).toHaveLength(2);
+    // Without a carry the same clip goes straight to the queue.
+    const t = scripted();
+    const q = rig({ stretcher: t.port });
+    q.behind('speaker');
+    q.stage.push('speaker', 'speaker:1:1', tone(500));
+    t.pushes()[0].resolve(back([], { holding: true, stretching: true }));
+    await settle();
+    q.advance(3);
+    t.flushes()[0].resolve(back(t.pushes()[0].clips, { stretching: false, holding: false }));
+    await settle();
+    q.advance(3);
+    q.stage.push('speaker', 'speaker:1:2', tone(300));
+    expect(t.pushes()).toHaveLength(1);
+  });
+
+  it('stamps every push and flush with the run clock in seconds, not milliseconds', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port });
+    r.advance(1.25);
+    r.behind('speaker');
+    r.stage.push('speaker', 'speaker:1:1', tone(500));
+    expect(s.pushes()[0].atS).toBe(1.25);
+    s.pushes()[0].resolve(back([], { holding: true, stretching: true }));
+    await settle();
+    r.advance(2.8);
+    expect(s.flushes()).toHaveLength(1);
+    expect(s.flushes()[0].atS).toBeGreaterThan(3);
+    expect(s.flushes()[0].atS).toBeLessThan(5);
   });
 
   it('a clip arriving while the worker holds input goes in a push, and the flush is not asked meanwhile', async () => {
