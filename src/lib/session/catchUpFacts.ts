@@ -139,6 +139,8 @@ export class CatchUpFacts implements EnginePacing {
    * the engine factor is computed from that clamped speed too, so it is ≤ MAX_CATCH_UP.
    */
   speedFor(o: { voice: LegName; leg: LegName; ref: number; speed: number; min: number; max: number }): number {
+    // Each stream says its own factor: one that falls back to the user's speed leaves none from an earlier stream of the ref.
+    this.engines.delete(engineKey(o.voice, o.leg, o.ref));
     try {
       return this.engineSpeedFor(o);
     } catch (error) {

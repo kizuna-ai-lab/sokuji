@@ -350,6 +350,21 @@ describe('CatchUpFacts.speedFor — the engine factor for a stream opened now (d
     expect(engineOf(h, ref)).toBeCloseTo(1.1, 9);
   });
 
+  it('a later segment of the ref that falls back to the user’s speed forgets the factor an earlier one recorded', () => {
+    const warn = vi.spyOn(report, 'reportWarning').mockImplementation(() => {});
+    let broken = false;
+    const h = setup({ backlogS: () => { if (broken) throw new Error('port gone'); return 0; } });
+    const ref = h.row('speaker', { text: textOf(2), heard: [0, 3000] });
+    h.clock.advance(53_000);
+    expect(ask(h, ref)).toBe(1.3);
+    expect(engineOf(h, ref)).toBe(1.3);
+    // The stream that follows opens at the user's speed: its clips are not counted at the old factor.
+    broken = true;
+    expect(ask(h, ref, { speed: 1.1 })).toBe(1.1);
+    expect(engineOf(h, ref)).toBeUndefined();
+    warn.mockRestore();
+  });
+
   it('a failure inside it costs only the catch-up: the user’s speed, reported with a dedupeKey, never thrown', () => {
     const warn = vi.spyOn(report, 'reportWarning').mockImplementation(() => {});
     const h = setup({ backlogS: () => { throw new Error('port gone'); } });

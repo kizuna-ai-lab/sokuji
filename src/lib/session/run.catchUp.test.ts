@@ -1,7 +1,8 @@
 // The run hands playback each clip's catch-up facts (design §6.4), switched by the `catchUp` port, read at each clip.
 import { describe, expect, it, vi } from 'vitest';
 import { SAMPLE_RATE, type AdapterEvents, type AdapterSession, type StartRequest } from '../contract/adapter';
-import type { ClipFacts } from '../audio/catchUp/stage';
+import type { ClipFacts, ClipReport } from '../audio/catchUp/stage';
+import { MAX_CATCH_UP } from '../audio/catchUp/constants';
 import { createPlayback } from '../audio/playback';
 import type { AudioGraph } from '../audio/graph';
 import { createPcmTap } from '../audio/pcmTap';
@@ -52,6 +53,7 @@ function setup(o: { legs?: RunShape['legs']; catchUp?: RunnerDeps['catchUp'] } =
     auth: { signedIn: false, getToken: async () => null },
   });
   const played: Array<{ leg: LegName; ref: number | undefined; voice?: LegName; facts?: ClipFacts }> = [];
+  const reportListeners = new Set<(r: ClipReport) => void>();
   const runner = createRunner({
     clock,
     platform: 'electron',
@@ -64,13 +66,18 @@ function setup(o: { legs?: RunShape['legs']; catchUp?: RunnerDeps['catchUp'] } =
       held: () => {},
       clear: () => {},
       live: () => {},
+      onClipReport: (listener) => { reportListeners.add(listener); return () => { reportListeners.delete(listener); }; },
     },
     analytics: { track: () => {} },
     ...(o.catchUp ? { catchUp: o.catchUp } : {}),
     newSessionId: () => 'run1',
     timeoutMs: 1000,
   });
-  return { runner, clock, requests, events: (leg: LegName = 'speaker') => kept[leg]!, played };
+  const clipReport = (): ClipReport => ({
+    voice: 'speaker', key: 'speaker:1:0', arrivedAt: 0, inS: 1, trimmedS: 1, outS: 1, stretchedS: 0, rateMean: 1, rateMax: 1,
+    engine: 1, backlogS: 0, endAt: 1000, entries: 0, exits: 0, starved: 0,
+  });
+  return { runner, clock, requests, events: (leg: LegName = 'speaker') => kept[leg]!, played, report: () => { for (const l of [...reportListeners]) l(clipReport()); } };
 }
 
 /**
@@ -157,17 +164,46 @@ describe('run — catch-up facts with each clip (design §6.4)', () => {
     expect(reports).toHaveLength(1);
   });
 
-  it('facts that cannot be made lose the catch-up, not the speech: the clip still plays, with none, and each failure is reported under one dedupe key', async () => {
+  it('facts that cannot be made lose the catch-up, not the speech: the clip still plays, with no stretch added on top, and a streak of failures is reported once', async () => {
     reportWarningSpy.mockClear();
     const spy = vi.spyOn(CatchUpFacts.prototype, 'facts').mockImplementation(() => { throw new Error('facts broke'); });
     try {
       const h = setup({ catchUp: { enabled: () => true } });
       await h.runner.start();
       for (let n = 1; n <= 3; n++) exchange(h.events(), n);
-      expect(h.played.map((p) => [p.ref, p.facts])).toEqual([[2, {}], [4, {}], [6, {}]]);
-      const reports = reportWarningSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'catchUp:facts');
-      expect(reports).toHaveLength(3);
-      expect(reports[0][1]).toContain('facts broke');
+      // Its engine factor is unknown, so it is taken at the cap: no stretch on top of it, and the 1.5 limit holds.
+      expect(h.played.map((p) => [p.ref, p.facts])).toEqual([[2, { engine: MAX_CATCH_UP }], [4, { engine: MAX_CATCH_UP }], [6, { engine: MAX_CATCH_UP }]]);
+      const reports = () => reportWarningSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'catchUp:facts');
+      expect(reports()).toHaveLength(1);
+      expect(reports()[0][1]).toContain('facts broke');
+      // It works again, then breaks again: the next streak is reported, once.
+      spy.mockImplementation(() => ({}));
+      exchange(h.events(), 4);
+      spy.mockImplementation(() => { throw new Error('facts broke again'); });
+      exchange(h.events(), 5);
+      exchange(h.events(), 6);
+      expect(reports()).toHaveLength(2);
+      expect(reports()[1][1]).toContain('facts broke again');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('a clip report that cannot be recorded does not lose the speech, and a streak of them is reported once', async () => {
+    reportWarningSpy.mockClear();
+    const spy = vi.spyOn(CatchUpFacts.prototype, 'report').mockImplementation(() => { throw new Error('record broke'); });
+    try {
+      const h = setup({ catchUp: { enabled: () => true } });
+      await h.runner.start();
+      for (let n = 1; n <= 3; n++) h.report();
+      const reports = () => reportWarningSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'catchUp:record');
+      expect(reports()).toHaveLength(1);
+      spy.mockImplementation(() => {});
+      h.report();
+      spy.mockImplementation(() => { throw new Error('record broke again'); });
+      h.report();
+      h.report();
+      expect(reports()).toHaveLength(2);
     } finally {
       spy.mockRestore();
     }

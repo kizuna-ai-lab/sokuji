@@ -24,6 +24,7 @@ import type { Budget, ModelOption, PlanAccount, Prepared, Resources, RunNotice, 
 import { AgentTextFeed } from './agentText';
 import { CatchUpFacts, type PlaybackCatchUpSummary } from './catchUpFacts';
 import type { ClipFacts } from '../audio/catchUp/stage';
+import { MAX_CATCH_UP } from '../audio/catchUp/constants';
 import { namingProvider, type RunNoticeCode } from './codes';
 import type { ConversationInfo } from './conversationSet';
 import type { AnalyticsPort, RunnerDeps } from './ports';
@@ -147,6 +148,9 @@ export class Run {
   private readonly agentTextFeed: AgentTextFeed;
   /** What playback is told of each clip for catch-up: its sentence's hint (design §6.4). */
   private readonly catchUp: CatchUpFacts;
+  /** The last clip's catch-up report, or its facts, failed: a streak says so once. */
+  private recordFailing = false;
+  private factsFailing = false;
   /** The catch-up switch as the run reads it: a port that throws reads as off. */
   private readonly catchUpEnabled: () => boolean;
   /** Each leg reconnecting, from its drop until it is live again, fails, or the run ends. */
@@ -363,8 +367,13 @@ export class Run {
     const offClipReport = deps.playback.onClipReport?.((r) => {
       try {
         this.catchUp.report(r);
+        this.recordFailing = false;
       } catch (error) {
-        reportWarning('SessionRunner', `A catch-up report could not be recorded: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:record' });
+        // A hot path: the ok → failing transition is reported, not every clip of the streak.
+        if (!this.recordFailing) {
+          this.recordFailing = true;
+          reportWarning('SessionRunner', `A catch-up report could not be recorded: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:record' });
+        }
       }
     });
     if (offClipReport) this.stack.defer('catch-up reports', offClipReport);
@@ -791,10 +800,18 @@ export class Run {
   /** A clip's catch-up facts. The catch-up may be lost, the speech may not: a failure plays the clip with none. */
   private clipFacts(leg: LegName, ref: number | undefined, pcm: Int16Array, voice: LegName): ClipFacts {
     try {
-      return this.catchUp.facts(leg, ref, pcm, voice);
+      const facts = this.catchUp.facts(leg, ref, pcm, voice);
+      this.factsFailing = false;
+      return facts;
     } catch (error) {
-      reportWarning('SessionRunner', `The catch-up facts of a clip could not be made; it plays without them: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:facts' });
-      return {};
+      // A hot path: the ok → failing transition is reported, not every clip of the streak.
+      if (!this.factsFailing) {
+        this.factsFailing = true;
+        reportWarning('SessionRunner', `The catch-up facts of a clip could not be made; it plays without them: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:facts' });
+      }
+      // Without its engine factor the clip may already be sped up by the provider: taking it at the cap adds no stretch on
+      // top of it, so the shared limit holds. Trimming still applies.
+      return { engine: MAX_CATCH_UP };
     }
   }
 
