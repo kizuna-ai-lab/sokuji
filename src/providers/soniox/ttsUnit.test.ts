@@ -368,7 +368,7 @@ describe("the languages Soniox's voice speaks", () => {
   });
 });
 
-describe('the speech unit’s catch-up pacing (design §6.5)', () => {
+describe('the speech unit’s auto-speed pacing (design §6.5)', () => {
   it('hands the request’s pacing to its streams: a row of the other leg is asked on its home leg, and the answer is the stream’s speed', async () => {
     const asked: Array<[string, string, number, number]> = [];
     const { session, tts } = await setup({ leg: 'participant', config: { voice: 'Adrian', speed: 1.1 }, pacing: { speedFor: (o) => { asked.push([o.voice, o.leg, o.ref, o.speed]); return 1.3; } } });

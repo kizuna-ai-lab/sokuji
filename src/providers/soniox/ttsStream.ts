@@ -60,7 +60,7 @@ export interface SonioxTtsOptions {
   sampleRate: number;
   /** Speaking rate 0.7..1.3; undefined or 1.0 (the server default) is omitted from the wire. */
   speed?: number;
-  /** Asked at each new segment, with its ref: the speed it opens at, fixed for its life (catch-up, design §6.5). Absent: `speed`. */
+  /** Asked at each new segment, with its ref: the speed it opens at, fixed for its life (auto speed, design §6.5). Absent: `speed`. */
   speedFor?: (ref: number | undefined) => number;
   // Managed-mode only: must match the STT stream's clientReferenceId, or the
   // TTS half of the session cannot be attributed to the billing lease.

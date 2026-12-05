@@ -77,20 +77,20 @@ fakes. It needs `E2E_LOCAL_PROFILE` (the models, about 3.5 GB, are downloaded in
 a hardware WebGPU adapter for the WebGPU recognizers, and for Local Native the native engine in `resources/native`
 (`npm run fetch:native`). `E2E_LOCAL_ASR` picks some of the recognizers.
 
-`catch-up.spec.ts` plays the fake service's `flood` script (an exchange every two seconds, each with 2.6 s of speech holding a 0.6 s
+`playback-speed.spec.ts` plays the fake service's `flood` script (an exchange every two seconds, each with 2.6 s of speech holding a 0.6 s
 pause: speech arriving at 1.3 times real time) with diagnostic logs on, once with playback catch-up on and once off. With it on, the Logs
-panel (read through its Copy button) must show `playback.catch_up` frames whose rate went above 1 and whose pauses were trimmed, and no
-`playback.catch_up.unavailable`: the stretch worker started in the built, `file://` page. With it off, nothing is trimmed or stretched.
+panel (read through its Copy button) must show `playback.speed` frames whose rate went above 1 and whose pauses were trimmed, and no
+`playback.speed.unavailable`: the stretch worker started in the built, `file://` page. With it off, nothing is trimmed or stretched.
 
-`real-catch-up.spec.ts` (`@real`) is the same check against Soniox, English to Japanese, on a continuous English recording
-(`E2E_CATCHUP_SOURCE`, a 16-bit mono PCM WAV; `E2E_SONIOX_KEY`), once with catch-up on and once off. Each run prints its
-`playback.catch_up.summary` and the per-ref engine factors as a `CATCHUP_RESULT` line and attaches them to the report; about four
+`real-playback-speed.spec.ts` (`@real`) is the same check against Soniox, English to Japanese, on a continuous English recording
+(`E2E_SPEED_SOURCE`, a 16-bit mono PCM WAV; `E2E_SONIOX_KEY`), once with catch-up on and once off. Each run prints its
+`playback.speed.summary` and the per-ref engine factors as a `SPEED_RESULT` line and attaches them to the report; about four
 minutes of Soniox usage a run. The key is typed into Settings and deleted from the profile afterwards, as in `real-soniox.spec.ts`.
-With catch-up on it asserts per ref that the per-clip engine factor times the client rate (the frame's `cap_max`) stays within `MAX_CATCH_UP`; it does not
+With catch-up on it asserts per ref that the per-clip engine factor times the client rate (the frame's `cap_max`) stays within `DEFAULT_MAX_SPEED`; it does not
 compare lag between the runs, since they receive different amounts of speech.
 
 The same stretch worker inside a browser extension page, under the extension's CSP, is checked by
-`scripts/dev/catch-up-probe/extension-csp-check.mts` (headed Chromium on the built `extension/dist`; the header says how to run it).
+`scripts/dev/speed-probe/extension-csp-check.mts` (headed Chromium on the built `extension/dist`; the header says how to run it).
 
 `real-native-session.spec.ts` runs whole sessions on the native engine with small real models (Whisper base, Qwen 2.5 0.5B,
 Pocket TTS (English), MOSS-TTS-Nano; about 1.3 GB): all three stages native, Japanese to English, with the engine kept off the

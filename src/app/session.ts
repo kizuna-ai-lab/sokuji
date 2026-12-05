@@ -8,7 +8,7 @@
 import { useWordList } from '../lib/words/list';
 import { getAppAudio, type AppAudio } from '../lib/audio/appAudio';
 import { createAppCapture, type AppCapture } from '../lib/audio/appCapture';
-import type { ClipReport } from '../lib/audio/catchUp/stage';
+import type { ClipReport } from '../lib/audio/speed/stage';
 import type { Playback } from '../lib/audio/playback';
 import { realClock, type Clock } from '../lib/contract/clock';
 import { redact } from '../lib/diagnostics/redact';

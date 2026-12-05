@@ -1,4 +1,4 @@
-"""Catch-up analysis over the probe logs. usage: analyze.py <dir> -> prints a markdown table + per-run notes.
+"""Auto-speed analysis over the probe logs. usage: analyze.py <dir> -> prints a markdown table + per-run notes.
 Clip = one audio chunk the provider sent, except chunks with RMS < 0.002 (the app's own noise-floor rule), which are not played.
 AST2 clips are whole TTS sentences (the app decodes one Ogg Opus clip per sentence, emitted at TTSSentenceEnd).
 Silence for trimming: 10 ms frames with RMS < 0.01 (full scale). Rule (a): within the voiced-chunk stream, a silence run
