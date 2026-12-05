@@ -332,14 +332,14 @@ Behaviour, per the spec §4.3:
 The block, as the owner approved it in the UI round (2026-12-05):
 
 - Caption `audioPanel.captionSpeed`: "Playback speed".
-- A `SettingRow` labelled `audioPanel.speed` ("Speed of the translated speech"). Its tooltip `audioPanel.speedTip`: "Auto speed: when the translation is more than 2 seconds behind, shortens pauses and speeds up, up to your maximum, at the same pitch, skipping nothing. Fixed speed: plays the whole session at one speed, at the same pitch."
+- A `SettingRow` labelled `audioPanel.speed` ("Speed of the translated speech"). Its tooltip `audioPanel.speedTip`: "Auto speed: always shortens long pauses; when the translation is more than 2 seconds behind, also speeds up, up to your maximum, at the same pitch, skipping nothing. Fixed speed: plays the whole session at one speed, at the same pitch, with pauses kept."
 - Two `option-button`s with `aria-pressed`: `audioPanel.speedAuto` ("Auto speed") and `audioPanel.speedFixed` ("Fixed speed").
 - One slider for the selected mode:
   - auto: `audioPanel.speedMax` ("Maximum speed"), `MAX_SPEED_RANGE`;
   - fixed: `audioPanel.speedFixedValue` ("Speed"), `FIXED_SPEED_RANGE`.
   - The value is shown as `1.5×`.
 - A description:
-  - auto: `audioPanel.speedAutoNote` ("Shortens pauses and speeds up while the translation is behind, up to this speed. Plays at normal speed otherwise.");
+  - auto: `audioPanel.speedAutoNote` ("Always shortens long pauses; speeds up while the translation is behind, up to this speed.");
   - fixed: `audioPanel.speedFixedNote` ("The whole session plays at this speed; pauses are kept. 1.0× is normal speed.").
 - In fixed mode, when `speedLimit` is set and `fixed > speedLimit + RATE_EPSILON`: `audioPanel.speedLimited` with `{{service}}` and `{{max}}` ("{{service}} sends its translated speech only so fast: fixed speed plays at most {{max}}×."). `service` is the speech unit's provider display name.
 - `isSessionActive`: buttons and slider disabled, `title` = `audioPanel.rowLockedByRun`, and that text shown as a description line.
