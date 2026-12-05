@@ -17,7 +17,7 @@ import { estimateSpeechSeconds } from '../local-inference/native/speechTiming';
 
 export interface SpeedFactsOptions {
   conversation(leg: LegName): Conversation | undefined;
-  /** The catch-up switch, read at each clip. */
+  /** Whether auto speed is on, read at each clip. */
   enabled(): boolean;
   /** A voice's queued seconds, what the stretch worker holds included. */
   backlogS(voice: LegName): number;

@@ -185,7 +185,7 @@ async function build(): Promise<AppAudio> {
     throw error;
   }
   const playback = createPlayback(graph, createAppRouting(platform), realClock, {
-    enabled: () => useSettingsStore.getState().playbackCatchUp,
+    enabled: () => useSettingsStore.getState().playbackSpeedMode === 'auto',
     // Starts its worker on the first push, so a session that never falls behind never loads it.
     stretcher: createStretchWorker(),
   });

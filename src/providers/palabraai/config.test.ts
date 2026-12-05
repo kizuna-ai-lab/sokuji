@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { SPEED_DEFAULTS, SPEED_OFF } from '../../lib/audio/speed/setting';
 import type { SessionContext } from '../../lib/contract/adapter';
 import type { SharedSettings } from '../../lib/run/types';
 import { buildPalabra, describePalabra } from './config';
@@ -23,8 +24,8 @@ describe("Palabra AI's builder", () => {
   });
 
   it('never asks the server for tempo, auto speed on or off: the client speeds up (a stored autoTempo is ignored)', () => {
-    for (const catchUp of [true, false]) {
-      const config = buildPalabra(ctx('ja', 'en'), { ...PALABRA_DEFAULTS, autoTempo: true } as typeof PALABRA_DEFAULTS, { ...SHARED, catchUp }) as { queue: Record<string, unknown> };
+    for (const speed of [SPEED_DEFAULTS, SPEED_OFF]) {
+      const config = buildPalabra(ctx('ja', 'en'), { ...PALABRA_DEFAULTS, autoTempo: true } as typeof PALABRA_DEFAULTS, { ...SHARED, speed }) as { queue: Record<string, unknown> };
       expect(config.queue).toEqual({ desiredMs: 8_000, maxMs: 24_000 });
     }
   });

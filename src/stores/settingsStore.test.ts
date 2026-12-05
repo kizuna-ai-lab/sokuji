@@ -220,34 +220,58 @@ describe('settingsStore', () => {
     });
   });
 
-  describe('playbackCatchUp', () => {
-    it('defaults to true when storage has no stored value', async () => {
-      useSettingsStore.setState({ playbackCatchUp: false });
+  describe('playback speed', () => {
+    const stored = (values: Record<string, unknown>) =>
+      mockGetSetting.mockImplementation(async (key: string, fallback: unknown) => (key in values ? values[key] : fallback));
+
+    it('starts at auto, 1.5, 1.0 when storage has no stored value', async () => {
+      useSettingsStore.setState({ playbackSpeedMode: 'fixed', autoMaxSpeed: 2, fixedSpeed: 0.6 });
       mockGetSetting.mockImplementation(async (_key: string, fallback: unknown) => fallback);
       await useSettingsStore.getState().loadSettings();
-      expect(useSettingsStore.getState().playbackCatchUp).toBe(true);
+      const s = useSettingsStore.getState();
+      expect([s.playbackSpeedMode, s.autoMaxSpeed, s.fixedSpeed]).toEqual(['auto', 1.5, 1]);
     });
 
-    it('loads a stored false as false', async () => {
-      useSettingsStore.setState({ playbackCatchUp: true });
-      mockGetSetting.mockImplementation(async (key: string, fallback: unknown) =>
-        key === 'settings.common.playbackCatchUp' ? false : fallback);
+    it('loads stored values as stored', async () => {
+      stored({ 'settings.common.playbackSpeedMode': 'fixed', 'settings.common.autoMaxSpeed': 1.7, 'settings.common.fixedSpeed': 0.6 });
       await useSettingsStore.getState().loadSettings();
-      expect(useSettingsStore.getState().playbackCatchUp).toBe(false);
+      const s = useSettingsStore.getState();
+      expect([s.playbackSpeedMode, s.autoMaxSpeed, s.fixedSpeed]).toEqual(['fixed', 1.7, 0.6]);
     });
 
-    it('setPlaybackCatchUp updates state and persists', async () => {
-      mockSetSetting.mockResolvedValueOnce(undefined);
-      await useSettingsStore.getState().setPlaybackCatchUp(false);
-      expect(useSettingsStore.getState().playbackCatchUp).toBe(false);
-      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.playbackCatchUp', false);
+    it('clamps a stored value out of range', async () => {
+      stored({ 'settings.common.autoMaxSpeed': 5, 'settings.common.fixedSpeed': 0.1 });
+      await useSettingsStore.getState().loadSettings();
+      expect([useSettingsStore.getState().autoMaxSpeed, useSettingsStore.getState().fixedSpeed]).toEqual([2, 0.5]);
+    });
+
+    it('never reads the old switch', async () => {
+      mockGetSetting.mockImplementation(async (_key: string, fallback: unknown) => fallback);
+      await useSettingsStore.getState().loadSettings();
+      expect(mockGetSetting.mock.calls.map(([key]) => key)).not.toContain(`settings.common.playback${'Catch'}Up`);
+    });
+
+    it('the setters update state and persist', async () => {
+      mockSetSetting.mockResolvedValue(undefined);
+      await useSettingsStore.getState().setPlaybackSpeedMode('fixed');
+      await useSettingsStore.getState().setAutoMaxSpeed(1.8);
+      await useSettingsStore.getState().setFixedSpeed(1.2);
+      const s = useSettingsStore.getState();
+      expect([s.playbackSpeedMode, s.autoMaxSpeed, s.fixedSpeed]).toEqual(['fixed', 1.8, 1.2]);
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.playbackSpeedMode', 'fixed');
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.autoMaxSpeed', 1.8);
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.fixedSpeed', 1.2);
     });
 
     it('restores the previous value when persistence fails', async () => {
-      useSettingsStore.setState({ playbackCatchUp: true });
-      mockSetSetting.mockRejectedValueOnce(new Error('disk full'));
-      await useSettingsStore.getState().setPlaybackCatchUp(false);
-      expect(useSettingsStore.getState().playbackCatchUp).toBe(true);
+      useSettingsStore.setState({ playbackSpeedMode: 'auto', autoMaxSpeed: 1.5, fixedSpeed: 1 });
+      mockSetSetting.mockRejectedValue(new Error('disk full'));
+      await useSettingsStore.getState().setPlaybackSpeedMode('fixed');
+      await useSettingsStore.getState().setAutoMaxSpeed(1.8);
+      await useSettingsStore.getState().setFixedSpeed(1.2);
+      const s = useSettingsStore.getState();
+      expect([s.playbackSpeedMode, s.autoMaxSpeed, s.fixedSpeed]).toEqual(['auto', 1.5, 1]);
+      mockSetSetting.mockResolvedValue(undefined);
     });
   });
 

@@ -93,7 +93,7 @@ beforeEach(() => {
     outlets: { other: { device: null, channel: 'auto' }, me: { device: null, channel: 'auto' }, them: { device: null, channel: 'auto' } },
   });
   useRoutingStore.setState({ participantSpeech: null });
-  useSettingsStore.setState({ textOnly: false, keepReplayAudio: false, playbackCatchUp: true });
+  useSettingsStore.setState({ textOnly: false, keepReplayAudio: false, playbackSpeedMode: 'auto' });
   useTurnModeStore.setState({ turnMode: 'auto' });
 });
 
@@ -239,7 +239,7 @@ describe('SpeechOutputSection — the rows', () => {
     expect(row(label)).toBeInTheDocument();
     expect(sw(label)).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(sw(label));
-    expect(useSettingsStore.getState().playbackCatchUp).toBe(false);
+    expect(useSettingsStore.getState().playbackSpeedMode).toBe('fixed');
   });
 
   it('greys Catch up with its reason when no leg is spoken, keeping its value; live when one is', () => {
@@ -248,7 +248,7 @@ describe('SpeechOutputSection — the rows', () => {
     const { unmount } = mount();
     expect(greyed(label)).toBe(true);
     expect(row(label).getAttribute('title')).toBe('Nothing is spoken, so there is nothing to catch up. Your setting is kept.');
-    expect(useSettingsStore.getState().playbackCatchUp).toBe(true);
+    expect(useSettingsStore.getState().playbackSpeedMode).toBe('auto');
     unmount();
     useSettingsStore.setState({ textOnly: false });
     mount();

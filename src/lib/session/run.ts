@@ -20,6 +20,7 @@ import { accountOf, capabilitiesOf, providersIn, transcriptionProvider, unitFor 
 import type { PlanConfigs, PlannedUnit } from '../plan/types';
 import { isMissing, readCredentials } from '../provider/credentials';
 import type { AnyProvider } from '../provider/types';
+import { SPEED_OFF, type PlaybackSpeed } from '../audio/speed/setting';
 import type { Budget, ModelOption, PlanAccount, Prepared, Resources, RunNotice, SharedSettings } from '../run/types';
 import { AgentTextFeed } from './agentText';
 import { SpeedFacts, type PlaybackSpeedSummary } from './speedFacts';
@@ -151,8 +152,8 @@ export class Run {
   /** The last clip's speed report, or its facts, failed: a streak says so once. */
   private recordFailing = false;
   private factsFailing = false;
-  /** The catch-up switch as the run reads it: a port that throws reads as off. */
-  private readonly catchUpEnabled: () => boolean;
+  /** The playback speed setting as the run read it at its start, for the whole run: a port that throws, or none, reads as `SPEED_OFF`. */
+  private readonly speed: PlaybackSpeed;
   /** Each leg reconnecting, from its drop until it is live again, fails, or the run ends. */
   private readonly drops = new Map<LegName, Drop>();
   /** When each leg's connection last came back: a later drop's `since_last_reconnect_ms`. */
@@ -209,22 +210,18 @@ export class Run {
       session: (leg) => this.sessions.get(leg),
       report: (error) => reportError('SessionRunner', `A session did not take agent text: ${describeCause(error)}`, { cause: error, dedupeKey: 'agentText' }),
     });
-    // The catch-up switch, live, read at each clip; absent, off. A port that throws reads as off, reported once.
-    let catchUpFailed = false;
-    this.catchUpEnabled = () => {
+    // The speed setting, read once here and used for the whole run; absent, off. A port that throws reads as off, reported once.
+    this.speed = (() => {
       try {
-        return deps.catchUp?.enabled() ?? false;
+        return deps.speed?.read() ?? SPEED_OFF;
       } catch (error) {
-        if (!catchUpFailed) {
-          catchUpFailed = true;
-          reportError('SessionRunner', `The catchUp port threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'port:catchUp' });
-        }
-        return false;
+        reportError('SessionRunner', `The speed port threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'port:speed' });
+        return SPEED_OFF;
       }
-    };
+    })();
     this.speedFacts = new SpeedFacts({
       conversation: (leg) => this.conversations.get(leg),
-      enabled: this.catchUpEnabled,
+      enabled: () => this.speed.mode === 'auto',
       backlogS: (voice) => deps.playback.backlogS?.(voice) ?? 0,
       clock: deps.clock,
       frame: (leg, frame) => deps.frames?.frame(leg, frame),
@@ -311,6 +308,7 @@ export class Run {
     const { reversed: _byDirection, ...common } = shape.shared;
     const sharedOf = (unit: PlannedUnit): Omit<SharedSettings, 'reversed'> => ({
       ...common,
+      speed: this.speed,
       models: models.get(unit.provider.id)!,
       speaks,
       ...(shape.legs.length === 2 ? { bothLegs: true } : {}),
@@ -631,7 +629,7 @@ export class Run {
   /** The `playback_speed` events the run owes at its end: one per voice that played. Pure; the runner sends them. */
   speedSummaries(): PlaybackSpeedSummary[] {
     try {
-      return this.speedFacts.summaries(this.catchUpEnabled());
+      return this.speedFacts.summaries(this.speed.mode === 'auto');
     } catch (error) {
       reportWarning('SessionRunner', `The speed summaries could not be made: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:summaries' });
       return [];
