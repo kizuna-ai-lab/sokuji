@@ -635,20 +635,25 @@ describe('createPlayback — catch-up trimming (direct path)', () => {
     expect(seconds(plays[2].pcm)).toBeCloseTo(0.45, 2);
   });
 
-  it('does not wedge the voice-idle signal on a clip that trims to nothing', () => {
+  it('does not wedge the voice-idle signal on clips that trim to empty', () => {
     const { playback, plays, advance } = trimming();
     const idle: string[] = [];
     playback.onVoiceIdle((v) => idle.push(v));
     playback.audio('speaker', 1, tone(100));
-    playback.audio('speaker', 1, pcm(800));
-    advance(1);
+    // Not idle: five silent 100 ms clips grow the carried run to its cap; the last one keeps nothing.
+    for (let i = 0; i < 5; i++) playback.audio('speaker', 1, pcm(100));
+    expect(plays).toHaveLength(5);
+    expect(playback.queues.speaker.pending).toBe(5);
+    // The carried run advanced through the clip that kept nothing: the next clip's leading silence keeps none.
+    playback.audio('speaker', 1, lead());
+    expect(seconds(plays[5].pcm)).toBeCloseTo(0.1, 2);
+    expect(idle).toEqual([]);
+    advance(2);
     expect(idle).toEqual(['speaker']);
-    expect(plays.length).toBeGreaterThanOrEqual(1);
-    // A clip the queue takes nothing of (empty pcm) neither plays nor leaves the voice pending.
-    const before = plays.length;
-    playback.audio('speaker', 2, new Int16Array(0));
-    expect(plays.length).toBe(before);
     expect(playback.queues.speaker.pending).toBe(0);
+    // An empty pcm neither plays nor leaves the voice pending.
+    playback.audio('speaker', 2, new Int16Array(0));
+    expect(plays).toHaveLength(6);
     expect(idle).toEqual(['speaker']);
   });
 

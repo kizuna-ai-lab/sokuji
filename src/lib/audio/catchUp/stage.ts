@@ -46,6 +46,9 @@ export class CatchUpStage {
     participant: new SilenceTrimmer(),
   };
 
+  /** Per voice, clips that wait for the queue (always 0 on the direct path; the stretch path counts them in and out). */
+  private readonly held: Record<LegName, number> = { speaker: 0, participant: 0 };
+
   constructor(
     private readonly queues: Readonly<Record<LegName, ClipQueue<ClipKey>>>,
     private readonly options: CatchUpOptions,
@@ -63,13 +66,16 @@ export class CatchUpStage {
     queue.enqueue(key, this.trimmers[voice].trim(pcm, idle).pcm);
   }
 
-  /** Clips of this voice waiting or in the worker: none on the direct path. */
-  holding(_voice: LegName): number {
-    return 0;
+  /** Clips of this voice waiting or in the worker. */
+  holding(voice: LegName): number {
+    return this.held[voice];
   }
 
   clear(voice?: LegName): void {
-    for (const v of voice ? [voice] : (['speaker', 'participant'] as const)) this.trimmers[v].reset();
+    for (const v of voice ? [voice] : (['speaker', 'participant'] as const)) {
+      this.trimmers[v].reset();
+      this.held[v] = 0;
+    }
   }
 
   dispose(): void {

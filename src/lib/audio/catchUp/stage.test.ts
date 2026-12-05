@@ -43,11 +43,24 @@ describe('CatchUpStage — direct path', () => {
     expect(queues.participant.pending).toBe(1);
   });
 
-  it('enqueues nothing for a clip trimmed to empty and reports nothing held', () => {
+  it('enqueues nothing for an empty pcm and reports nothing held', () => {
     const { stage, played } = setup();
     stage.push('speaker', 'speaker:1:0', new Int16Array(0));
     expect(played).toHaveLength(0);
     expect(stage.holding('speaker')).toBe(0);
+  });
+
+  it('enqueues nothing for a non-empty clip that trims to empty, yet the carried run advances', () => {
+    const { stage, queues, played } = setup();
+    stage.push('speaker', 'speaker:1:0', tone(100));
+    // Not idle: the run grows 100, 200, 300, 350 ms; clips 4 (half) and 5 (nothing) are cut short.
+    for (let i = 1; i <= 5; i++) stage.push('speaker', `speaker:1:${i}`, new Int16Array(ms(100)));
+    expect(played.map((p) => p.pcm.length)).toEqual([ms(100), ms(100), ms(100), ms(100), ms(50)]);
+    expect(queues.speaker.pending).toBe(5);
+    expect(stage.holding('speaker')).toBe(0);
+    // 350 ms are carried, so the next clip's leading silence keeps nothing.
+    stage.push('speaker', 'speaker:1:6', cat(new Int16Array(ms(500)), tone(100)));
+    expect(played[5].pcm.length).toBe(ms(100));
   });
 
   it('clear() resets the trimmer so the next run starts fresh', () => {
