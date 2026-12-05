@@ -12,13 +12,21 @@ export const SPEED_FAMILIES: ReadonlySet<string> = new Set([
   'supertonic', 'kokoro_tts', 'kitten_tts', 'inflect_v2', 'piper_tts', 'sanotts', 'tiny_voca', 'zipvoice',
 ]);
 
+/** Load families that resolve to an engine family of SPEED_FAMILIES under another name (sk_tts_request.cpp's table: sanoTTS has one name per graph). */
+const SPEED_ALIASES: Readonly<Record<string, string>> = { sanotts_nano: 'sanotts', sanotts_piperlite: 'sanotts' };
+
+/** The engine passes the speed setting to a card of this load family. */
+export function honoursSpeed(family: string | undefined): boolean {
+  return family !== undefined && SPEED_FAMILIES.has(SPEED_ALIASES[family] ?? family);
+}
+
 /**
  * The speed a family actually speaks at: the setting for a family that honours it, else 1. It does not clamp: the
  * settings slider (0.5-2.0) lies inside every family's own clamp in the engine (0.5-2.0 for inflect_v2, piper_tts and
  * sanotts; 0.25-4.0 for tiny_voca).
  */
 export function appliedSpeed(family: string | undefined, speed: number): number {
-  return family !== undefined && SPEED_FAMILIES.has(family) ? speed : 1;
+  return honoursSpeed(family) ? speed : 1;
 }
 
 /** Assumed RTF when the engine reported none (an older engine, or a plan with no measurement): the slowest family

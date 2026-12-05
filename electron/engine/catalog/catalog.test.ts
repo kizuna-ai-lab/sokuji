@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import golden from '../test/golden/catalog.json';
-import { SPEED_FAMILIES, appliedSpeed } from '../../../src/lib/local-inference/native/speechTiming';
+import { SPEED_FAMILIES, appliedSpeed, honoursSpeed } from '../../../src/lib/local-inference/native/speechTiming';
 import { GGML_TYPE_NAMES, readHeader } from '../ggufHeader';
 import {
   ALL_PLATFORMS, GGUF_SOURCES, OFFLINE_RECORDING, RUNG_FALLBACK_DTYPES, STREAMING_FAMILIES, TRANSLATE_MODELS, TTS_TIERS,
@@ -125,7 +125,7 @@ describe('the catalog equals the Python catalog', () => {
     const want = c.kind === 'tts' && c.id in STREAMS_SINCE_PORT ? { ...golden, streaming: STREAMS_SINCE_PORT[c.id] } : golden;
     expect(snake(card)).toEqual({
       license: null,
-      ...(c.kind === 'tts' ? { pick_default_quant: false, cpu_streams: !CPU_OFFLINE_SINCE_PORT.has(c.id), speed: SPEED_FAMILIES.has((golden.family as string) ?? '') } : {}),
+      ...(c.kind === 'tts' ? { pick_default_quant: false, cpu_streams: !CPU_OFFLINE_SINCE_PORT.has(c.id), speed: honoursSpeed((golden.family as string) ?? '') } : {}),
       ...want,
       // Owner decision 2026-11-30: Pocket TTS credits Kyutai in the name and asks for consent (the golden predates both).
       ...((POCKET_IDS as readonly string[]).includes(c.id) ? { name: `${want.name} · Kyutai`, license: snake(KYUTAI_LICENSE) } : {}),
@@ -1474,8 +1474,30 @@ describe('which speech families honour speed', () => {
     expect(appliedSpeed('qwen3_tts', 1.5)).toBe(1);
     expect(appliedSpeed(undefined, 1.5)).toBe(1);
   });
+  // The names a card loads by (the table's first column) and the engine family each resolves to (its second): sanoTTS has
+  // two names, one per graph, both of the engine family `sanotts`.
+  const cppLoadFamilies = (): Map<string, string> => {
+    const src = fs.readFileSync(path.join(__dirname, '../../../native/src/sk_tts_request.cpp'), 'utf8');
+    const out = new Map<string, string>();
+    for (const m of src.matchAll(/^\s*\{"([a-z0-9_]+)",\s*"([a-z0-9_]+)",\s*Task::Tts,/gm)) out.set(m[1], m[2]);
+    return out;
+  };
+  it('every load family resolves to an engine family that honours speed exactly when the engine passes it', () => {
+    const loads = cppLoadFamilies();
+    const cpp = cppSpeedFamilies();
+    expect(loads.get('sanotts_nano')).toBe('sanotts');
+    expect(loads.get('sanotts_piperlite')).toBe('sanotts');
+    for (const [load, engine] of loads) expect(honoursSpeed(load), load).toBe(cpp.has(engine));
+  });
+  it('a sanoTTS card carries speed under either of its load names', () => {
+    const sano = ttsModels().filter((m) => m.id.startsWith('sanotts-'));
+    expect(new Set(sano.map((m) => m.family))).toEqual(new Set(['sanotts_nano', 'sanotts_piperlite']));
+    for (const m of sano) expect(m.speed, m.id).toBe(true);
+    expect(appliedSpeed('sanotts_nano', 1.5)).toBe(1.5);
+    expect(appliedSpeed('sanotts_piperlite', 1.5)).toBe(1.5);
+  });
   it('every speech card carries speed by its family', () => {
-    for (const m of ttsModels()) expect(m.speed, m.id).toBe(SPEED_FAMILIES.has(m.family));
+    for (const m of ttsModels()) expect(m.speed, m.id).toBe(honoursSpeed(m.family));
     expect(ttsModels().some((m) => m.speed)).toBe(true);
     expect(ttsModels().some((m) => !m.speed)).toBe(true);
   });
