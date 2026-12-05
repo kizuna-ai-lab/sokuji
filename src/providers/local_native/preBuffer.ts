@@ -10,10 +10,14 @@
  *   deficit   = remaining / rate − remaining / playbackRate: generation still to come beyond the audio still to come,
  *               which the client plays at `playbackRate` (the unified speed's client share; 1 when it plays as made)
  *   gap       = max(largest chunk seen, the family's expected chunk) / rate: how long the next chunk can take to arrive
- *   start when held / playbackRate + ahead ≥ SAFETY · deficit + gap + LEAD_S, `ahead` being the wall time of what this
- *   pacer already released that has not played yet (the sentence before, still sounding).
+ *   stage     = with playbackRate ≠ 1, what the speed stage keeps out of the queue: max(that chunk, STRETCH_PRE_ROLL_S) /
+ *               playbackRate + FIXED_STARVE_MARGIN_S (stageLeadS); 0 at 1
+ *   start when held / playbackRate + ahead ≥ SAFETY · deficit + gap + LEAD_S + stage, `ahead` being the wall time of what
+ *   this pacer already released that has not played yet (the sentence before, still sounding).
  */
 import { LEAD_S, STARVED_S } from '../../lib/audio/clipQueue';
+import { FIXED_STARVE_MARGIN_S, STRETCH_PRE_ROLL_S } from '../../lib/audio/speed/constants';
+import { RATE_EPSILON } from '../../lib/audio/speed/setting';
 import { SAMPLE_RATE } from '../../lib/contract/adapter';
 import { TTS_ASSUMED_RTF, appliedSpeed, estimateSpeechSeconds } from '../../lib/local-inference/native/speechTiming';
 
@@ -93,9 +97,20 @@ export function shouldStart(i: HoldInputs): boolean {
   const remaining = Math.max(0, i.estimateS - received);
   const play = i.playbackRate !== undefined && Number.isFinite(i.playbackRate) && i.playbackRate > 0 ? i.playbackRate : 1;
   const deficit = Number.isFinite(rate) ? Math.max(0, remaining / rate - remaining / play) : 0;
-  const gap = Number.isFinite(rate) ? Math.max(largest, i.expectedChunkS) / rate : 0;
+  const chunkS = Math.max(largest, i.expectedChunkS);
+  const gap = Number.isFinite(rate) ? chunkS / rate : 0;
   // What is held plays for heldS / play of wall time; `aheadS` is already wall time (the tail advances at the client's rate).
-  return i.heldS / play + i.aheadS >= SAFETY * deficit + gap + LEAD_S;
+  return i.heldS / play + i.aheadS >= SAFETY * deficit + gap + LEAD_S + stageLeadS(play, chunkS);
+}
+
+/**
+ * Wall seconds of released audio that a client stretching it (`play` ≠ 1) does not have queued: the speed stage keeps
+ * the stretcher's pre-roll out of the queue, and returns a clip only once the stretcher's output has passed its end, so
+ * the last chunk released stays out whole until the next one comes; and it flushes when FIXED_STARVE_MARGIN_S is left.
+ */
+export function stageLeadS(play: number, chunkS: number): number {
+  if (Math.abs(play - 1) < RATE_EPSILON) return 0;
+  return Math.max(chunkS, STRETCH_PRE_ROLL_S) / play + FIXED_STARVE_MARGIN_S;
 }
 
 /**

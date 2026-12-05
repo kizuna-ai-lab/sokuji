@@ -1,8 +1,14 @@
+// @vitest-environment node
 /** The pre-buffer rule for streamed speech (streaming design §5.4): hold a sentence only as long as generation needs. */
 import { describe, expect, it } from 'vitest';
-import { LEAD_S } from '../../lib/audio/clipQueue';
+import { ClipQueue, LEAD_S, type AudioTimeline } from '../../lib/audio/clipQueue';
+import type { ClipKey } from '../../lib/audio/clipKey';
+import { FIXED_STARVE_MARGIN_S, STRETCH_PRE_ROLL_S } from '../../lib/audio/speed/constants';
+import { SpeedStage, type ClipReport, type StretchPort, type StretchReply } from '../../lib/audio/speed/stage';
+import { createInlineStretch } from '../../lib/audio/speed/stretch/inlineStretch';
+import { createVirtualClock } from '../../lib/contract/clock';
 import {
-  DEFAULT_EXPECTED_CHUNK_S, MIN_RATE_SPAN_MS, SpeechPacer, expectedChunkS, generationRate, projectPlayback, shouldStart, type HoldInputs,
+  DEFAULT_EXPECTED_CHUNK_S, MIN_RATE_SPAN_MS, SpeechPacer, expectedChunkS, generationRate, projectPlayback, shouldStart, stageLeadS, type HoldInputs,
 } from './preBuffer';
 
 const RATE = 24000;
@@ -63,26 +69,28 @@ describe('shouldStart', () => {
     expect(shouldStart(base({ rtf: 2, arrivals: first, heldS: 0.08, aheadS: 4.5 }))).toBe(true);
   });
 
+  it('a client that stretches also needs what the speed stage keeps out of its queue: the last chunk or the pre-roll, and the flush margin', () => {
+    // One chunk of `chunkS` that is the whole estimate (no deficit), at rtf 0.5 (rate 2); `aheadS` is what decides.
+    const need = (play: number, chunkS: number) => {
+      const input = base({ estimateS: chunkS, rtf: 0.5, arrivals: [{ atMs: 0, durS: chunkS }], heldS: chunkS, expectedChunkS: 0.1, playbackRate: play });
+      const at = (aheadS: number) => shouldStart({ ...input, aheadS });
+      const threshold = chunkS / 2 + LEAD_S + (Math.abs(play - 1) < 0.001 ? 0 : Math.max(chunkS, STRETCH_PRE_ROLL_S) / play + FIXED_STARVE_MARGIN_S) - chunkS / play;
+      return { below: at(threshold - 1e-9), at: at(threshold + 1e-9) };
+    };
+    // The last chunk, longer than the pre-roll; then a chunk shorter than it; sped up and slowed down.
+    for (const [play, chunkS] of [[1.5, 0.5], [1.5, 0.1], [0.8, 0.5], [2, 0.96]] as const) expect(need(play, chunkS)).toEqual({ below: false, at: true });
+    // At 1, and within RATE_EPSILON of it, the stage passes the audio straight to the queue: nothing more is needed.
+    for (const play of [1, 1.0004]) expect(need(play, 0.5)).toEqual({ below: false, at: true });
+    expect(stageLeadS(1.0004, 0.5)).toBe(0);
+    expect(stageLeadS(1.5, 0.5)).toBeCloseTo(0.5 / 1.5 + FIXED_STARVE_MARGIN_S, 12);
+    expect(stageLeadS(1.5, 0.1)).toBeCloseTo(STRETCH_PRE_ROLL_S / 1.5 + FIXED_STARVE_MARGIN_S, 12);
+  });
+
   it('audio past the estimate leaves nothing to wait for but the next chunk (Review Focus 5)', () => {
     const arrivals = [{ atMs: 0, durS: 3 }, { atMs: 3000, durS: 3 }];
     const gap = 3 / (3 / 3);
     expect(shouldStart(base({ arrivals, heldS: 0.5 }))).toBe(false);
     expect(shouldStart(base({ arrivals, heldS: gap + LEAD_S + 1e-9 }))).toBe(true);
-  });
-});
-
-describe('playbackRate', () => {
-  it('a faster client rate shrinks the audio still to come, so a card at 1.2x real time must hold longer', () => {
-    const arrivals = [{ atMs: 0, durS: 0.08 }, { atMs: 100, durS: 0.12 }];   // 1.2 s of audio per wall second
-    const input = base({ estimateS: 6, arrivals, heldS: 0.2, expectedChunkS: 0.25 });
-    // Rate 1.2, 5.8 s to come: at the client's 1x the audio outlasts generation; at 1.5x it is played faster than made.
-    const heldS = (rate: number) => {
-      let held = 0;
-      while (!shouldStart({ ...input, heldS: held, playbackRate: rate }) && held < 60) held += 0.01;
-      return held;
-    };
-    expect(heldS(1.5)).toBeGreaterThan(heldS(1));
-    expect(shouldStart({ ...input, heldS: 0, playbackRate: 1 })).toBe(shouldStart({ ...input, heldS: 0 }));
   });
 });
 
@@ -156,19 +164,97 @@ describe('SpeechPacer', () => {
       const first = (playbackRate: number) => run(playbackRate, 1.2, 6).released[0].atMs;
       expect(first(1.5)).toBeGreaterThan(first(1));
     });
+  });
 
-    it('never lets playback at that rate run dry before the sentence is all in', () => {
-      const rate = 1.5;
-      const { released, lastArrival } = run(rate, 1.2, 6);
-      // The client plays what was released, each clip after the one before it, at `rate`x.
-      let playedUntil = 0;
-      for (const r of released) {
-        if (r.atMs > lastArrival) break;
-        if (playedUntil === 0) playedUntil = r.atMs + LEAD_S * 1000;          // the first clip starts one lead after its release
-        expect(r.atMs, `ran dry at ${r.atMs} ms (played until ${playedUntil})`).toBeLessThanOrEqual(playedUntil + 1);   // 1 ms: float noise at a just-in-time boundary
-        playedUntil += (r.durS / rate) * 1000;
+  describe('through the speed stage, at a fixed speed the voice ignores (Review Focus 5)', () => {
+    /**
+     * One sentence of `totalS`, generated at `generation` × real time in chunks of `chunkS`, through a pacer whose client
+     * plays at `q`, into the real speed stage in fixed mode with the real stretcher, on a virtual clock (5 ms steps).
+     * Returns the starvation flushes before the last chunk arrived, the silence between clips while it played, and the
+     * clips' rates.
+     */
+    const throughStage = async (o: { q: number; generation: number; chunkS: number; totalS: number }) => {
+      let now = 0;
+      const clock = createVirtualClock(0);
+      const sounding: Array<{ end: number; onEnded: () => void; done: boolean }> = [];
+      const played: Array<{ at: number; end: number }> = [];
+      const timeline: AudioTimeline = {
+        now: () => now,
+        play(pcm, at, onEnded) {
+          const clip = { end: at + pcm.length / RATE, onEnded, done: false };
+          sounding.push(clip);
+          played.push({ at, end: clip.end });
+          return () => { if (!clip.done) { clip.done = true; onEnded(); } };
+        },
+      };
+      const inline = createInlineStretch();
+      const out = new Set<Promise<StretchReply>>();
+      const track = (p: Promise<StretchReply>) => { out.add(p); const done = () => { out.delete(p); }; p.then(done, done); return p; };
+      const port: StretchPort = { ...inline, push: (...a) => track(inline.push(...a)), flush: (...a) => track(inline.flush(...a)) };
+      const settled = async () => {
+        while (out.size > 0) {
+          await Promise.allSettled([...out]);
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        }
+      };
+      const queues = { speaker: new ClipQueue<ClipKey>(timeline), participant: new ClipQueue<ClipKey>(timeline) };
+      const stage = new SpeedStage(queues, { speed: () => ({ mode: 'fixed', max: 1.5, fixed: o.q }), stretcher: port }, clock);
+      const reports: ClipReport[] = [];
+      stage.onReport((r) => reports.push(r));
+      const step = async (seconds: number) => {
+        now += seconds;
+        clock.advance(seconds * 1000);
+        for (const c of sounding) if (!c.done && c.end <= now + 1e-9) { c.done = true; c.onEnded(); }
+        await settled();
+      };
+      const until = async (ms: number) => { while (clock.now() < ms - 1e-6) await step(Math.min(0.005, (ms - clock.now()) / 1000)); };
+
+      let k = 0;
+      const voiced = (seconds: number) => {
+        const x = new Int16Array(Math.round(seconds * RATE));
+        for (let i = 0; i < x.length; i++) x[i] = Math.round(6000 * Math.sin((2 * Math.PI * 220 * k++) / RATE));
+        return x;
+      };
+      let n = 0;
+      let firstReleaseMs: number | undefined;
+      const pacer = new SpeechPacer({
+        rtf: 1 / o.generation, playbackRate: o.q, now: () => clock.now(),
+        release: (pcm) => { firstReleaseMs ??= clock.now(); stage.push('speaker', `speaker:1:${n++}`, pcm, { rate: o.q }); },
+      });
+      pacer.begin('x'.repeat(Math.round(o.totalS * 13)));                // estimate: totalS seconds at 13 chars per second
+      const count = Math.round(o.totalS / o.chunkS);
+      for (let i = 1; i <= count; i++) {
+        await until(((i * o.chunkS) / o.generation) * 1000);
+        pacer.push(voiced(o.chunkS));
+        await settled();
       }
-    });
+      const starvedBeforeLast = reports.reduce((sum, r) => sum + r.starved, 0);
+      pacer.end();
+      await until(clock.now() + (o.totalS / o.q) * 1000 + 3000);
+      let gapS = 0;
+      for (let i = 1; i < played.length; i++) gapS += Math.max(0, played[i].at - played[i - 1].end);
+      const seconds = reports.reduce((sum, r) => sum + r.trimmedS, 0);
+      return {
+        starvedBeforeLast, gapS, clips: reports.length, firstReleaseMs,
+        at1xS: reports.filter((r) => r.rateMax === 1).reduce((sum, r) => sum + r.trimmedS, 0),
+        rateMean: reports.reduce((sum, r) => sum + r.rateMean * r.trimmedS, 0) / seconds,
+      };
+    };
+
+    // Generation comfortably faster than the client plays (1.2 and 2 times q), sped up and slowed down, in the chunk sizes
+    // of the families that ignore speed: the coalescing block (0.25 s) and below, neutts (0.5 s), qwen3_tts (0.96 s).
+    for (const q of [1.5, 0.8]) for (const ahead of [1.2, 2]) for (const chunkS of [0.1, 0.25, 0.5, 0.96]) {
+      const generation = ahead * q;
+      it(`client at ${q}x, generation at ${ahead} times that, ${chunkS * 1000} ms chunks: the stretch never starves or stops before the sentence is all in`, async () => {
+        const m = await throughStage({ q, generation, chunkS, totalS: 6 });
+        const said = `starved before the last chunk ${m.starvedBeforeLast}, gaps ${m.gapS.toFixed(3)} s, at 1x ${m.at1xS.toFixed(2)} s, rate ${m.rateMean.toFixed(3)}, first release ${m.firstReleaseMs} ms`;
+        expect(m.clips).toBe(Math.round(6 / chunkS));
+        expect(m.starvedBeforeLast, said).toBe(0);
+        expect(m.gapS, said).toBeLessThan(0.001);
+        expect(m.at1xS, said).toBe(0);
+        expect(m.rateMean, said).toBeCloseTo(q, 2);
+      }, 120_000);
+    }
   });
 
   it('a fast card releases its first chunk at once', () => {

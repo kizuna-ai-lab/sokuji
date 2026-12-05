@@ -18,6 +18,8 @@ export const STARVE_MARGIN_S = 0.3;
  * that arrives about as fast as it plays starts its first clip one lead ahead and keeps about that much queued.
  */
 export const FIXED_STARVE_MARGIN_S = 0.04;
+/** The most input the stretcher gathers before its output starts (its pre-roll), over the fixed speeds 0.5–2.0×: 90 ms at 0.5×, 180 ms at 2.0×, seconds. */
+export const STRETCH_PRE_ROLL_S = 0.18;
 /** Time a stretch request may take before it counts as a failure, milliseconds. */
 export const STRETCH_TIMEOUT_MS = 1000;
 /** Consecutive stretch failures after which stretching is switched off, count. */
