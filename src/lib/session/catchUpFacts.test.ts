@@ -530,7 +530,7 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     h.facts.facts('speaker', a, pcm(6), 'speaker');
     const b = h.row('speaker', { text: textOf(6) });
     h.facts.report(clip('speaker', 'speaker', a, 0, { entries: 1, exits: 0, starved: 0 }));
-    h.facts.report(clip('speaker', 'speaker', b, 0, { entries: 3, exits: 2, starved: 1, fallback: true }));
+    h.facts.report(clip('speaker', 'speaker', b, 0, { entries: 2, exits: 2, starved: 1, fallback: true }));
     const [s] = h.facts.summaries(true);
     expect(s).toMatchObject({ hinted_refs: 1, stretch_entries: 3, stretch_exits: 2, starved_flushes: 1, stretch_fallbacks: 1 });
   });

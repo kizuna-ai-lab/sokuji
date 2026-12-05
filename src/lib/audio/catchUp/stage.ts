@@ -60,7 +60,7 @@ export interface ClipReport {
   /** Seconds received (before trimming); `outS`: seconds enqueued; `stretchedS`: trimmed seconds that went through the worker. */ inS: number; trimmedS: number; outS: number; stretchedS: number; rateMean: number; rateMax: number; engine: number;
   /** Backlog when the clip arrived (design §6.1). */ backlogS: number;
   /** Scheduled end on the run clock: clock.now() + queue.ahead() · 1000, read right after the enqueue (the tail is then the clip's end). */ endAt: number;
-  /** The voice's cumulative stream counts. */ entries: number; exits: number; starved: number;
+  /** What the voice's stream did since its previous report (the worker counts for the page; a run sums these): never below 0. */ entries: number; exits: number; starved: number;
   fallback?: true;
   /** Stretching is off for the page (its worker failed): on every report from the turn-off on, so a run can observe it. */
   stretchOff?: true;
@@ -113,6 +113,8 @@ interface Voice {
   touched: boolean;
   /** The last reply's stream state and counts. */
   last: Pick<StretchReply, 'holding' | 'stretching' | 'carrying' | 'entries' | 'exits' | 'starved'>;
+  /** The worker's cumulative counts as of the voice's previous report. */
+  counted: Pick<StretchReply, 'entries' | 'exits' | 'starved'>;
   /** Cancels the starvation timer. */
   starve: (() => void) | null;
 }
@@ -144,6 +146,9 @@ export class CatchUpStage {
     if (!this.options.enabled()) {
       // Switched off mid-stretch: what the worker has plays first, at 1×, so the voice keeps its order.
       if (this.holding(voice) > 0) this.drain(voice);
+      // Nothing of the run's state outlives the setting: a carried silence run or rate would meet the next clip when it is turned on again.
+      v.trimmer.reset();
+      if (v.last.carrying) this.forget(voice);
       this.enqueue(voice, { ...arrival, pcm }, pcm, AT_1X);
       return;
     }
@@ -260,13 +265,16 @@ export class CatchUpStage {
     v.busy = false;
     this.failures = 0;
     v.last = { holding: reply.holding, stretching: reply.stretching, carrying: reply.carrying === true, entries: reply.entries, exits: reply.exits, starved: reply.starved };
-    for (const out of reply.clips) {
-      const i = v.sent.findIndex((c) => c.id === out.id);
-      if (i < 0) continue;
-      const [clip] = v.sent.splice(i, 1);
-      this.enqueue(voice, clip, toInt16(out.samples), { stretchedS: seconds(clip.pcm), rateMean: out.rateMean, rateMax: out.rateMax });
+    try {
+      for (const out of reply.clips) {
+        const i = v.sent.findIndex((c) => c.id === out.id);
+        if (i < 0) continue;
+        const [clip] = v.sent.splice(i, 1);
+        this.enqueue(voice, clip, toInt16(out.samples), { stretchedS: seconds(clip.pcm), rateMean: out.rateMean, rateMax: out.rateMax });
+      }
+    } finally {
+      this.changed(voice);
     }
-    this.changed(voice);
     if (v.waiting.length > 0) this.send(voice);
     else if (reply.holding && v.sent.length > 0) this.armStarve(voice);
   }
@@ -345,14 +353,29 @@ export class CatchUpStage {
 
   private enqueue(voice: LegName, clip: Clip, pcm: Int16Array, outcome: Outcome): void {
     const queue = this.queues[voice];
-    queue.enqueue(clip.key, pcm);
-    const { entries, exits, starved } = this.voices[voice].last;
+    try {
+      queue.enqueue(clip.key, pcm);
+    } catch (error) {
+      // This clip is lost, not the ones behind it, nor the voice's way back to idle.
+      reportWarning('CatchUp', `A clip could not be queued: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:enqueue' });
+      return;
+    }
+    const { entries, exits, starved } = this.newCounts(this.voices[voice]);
     this.report({
       voice, key: clip.key, arrivedAt: clip.arrivedAt, inS: clip.inS, trimmedS: seconds(clip.pcm), outS: seconds(pcm),
       engine: clip.engine, backlogS: clip.backlogS, endAt: this.clock.now() + queue.ahead() * 1000, entries, exits, starved,
       ...outcome,
       ...(this.stretchOff ? { stretchOff: true as const } : {}),
     });
+  }
+
+  /** The stream's counts since the previous report. A count below the previous one is a stretcher that started over: its counts are all new. */
+  private newCounts(v: Voice): Pick<StretchReply, 'entries' | 'exits' | 'starved'> {
+    const { last, counted } = v;
+    const restarted = last.entries < counted.entries || last.exits < counted.exits || last.starved < counted.starved;
+    const base = restarted ? { entries: 0, exits: 0, starved: 0 } : counted;
+    v.counted = { entries: last.entries, exits: last.exits, starved: last.starved };
+    return { entries: last.entries - base.entries, exits: last.exits - base.exits, starved: last.starved - base.starved };
   }
 
   private report(r: ClipReport): void {
@@ -375,6 +398,7 @@ function newVoice(): Voice {
     trimmer: new SilenceTrimmer(),
     waiting: [], sent: [], busy: false, generation: 0, touched: false,
     last: { holding: false, stretching: false, carrying: false, entries: 0, exits: 0, starved: 0 },
+    counted: { entries: 0, exits: 0, starved: 0 },
     starve: null,
   };
 }

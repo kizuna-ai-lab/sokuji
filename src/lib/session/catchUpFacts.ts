@@ -198,7 +198,7 @@ export class CatchUpFacts implements EnginePacing {
     v.rateWeighted += r.rateMean * r.trimmedS; v.engineWeighted += r.engine * r.trimmedS; v.weightS += r.trimmedS;
     v.rateMax = Math.max(v.rateMax, r.rateMax); v.engineMax = Math.max(v.engineMax, r.engine);
     if (r.fallback) v.fallbacks++;
-    v.entries = r.entries; v.exits = r.exits; v.starved = r.starved;
+    v.entries += r.entries; v.exits += r.exits; v.starved += r.starved;
     v.backlogMs.push(r.backlogS * 1000);
     v.arrivals.push({ at: r.arrivedAt, inS: r.inS });
   }

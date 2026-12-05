@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { StretchClip, StretchReply } from '../stage';
 import { STRETCH_SAMPLE_RATE, StreamingStretch } from './streamingStretch';
 import { createStretchHandler, createStretchWorker } from './stretchWorker';
+import { serveStretch, type FromWorker, type ToWorker } from './stretchHandler';
 import { createInlineStretch } from './inlineStretch';
 
 const SR = STRETCH_SAMPLE_RATE;
@@ -63,6 +64,65 @@ describe('createStretchHandler', () => {
     expect(r).toMatchObject({ id: 1, error: expect.any(String) });
     expect('unavailable' in r).toBe(false);
     expect(await h({ id: 2, voice: 'speaker', type: 'push', clips: [tone(0.1)], aheadS: 0, atS: 0 })).toMatchObject({ id: 2, reply: expect.any(Object) });
+  });
+
+  it('disposes the stretcher a failed request drops, and the counts go on from where they were instead of back to 0', async () => {
+    const made: StreamingStretch[] = [];
+    const h = createStretchHandler(async () => {
+      const s = await StreamingStretch.create();
+      vi.spyOn(s, 'dispose');
+      made.push(s);
+      return s;
+    });
+    const before = await pushUntilStretching(h, 'speaker', 1);
+    expect(before.entries).toBeGreaterThanOrEqual(1);
+    const bad = { id: 1, samples: undefined as unknown as Float32Array, hint: 0, engine: 1 };
+    expect(await h({ id: 50, voice: 'speaker', type: 'push', clips: [bad], aheadS: 0, atS: 0 })).toMatchObject({ error: expect.any(String) });
+    expect(made).toHaveLength(1);
+    expect(made[0].dispose).toHaveBeenCalledTimes(1);
+    const after = await h({ id: 51, voice: 'speaker', type: 'push', clips: [tone(0.1)], aheadS: 0, atS: 0 });
+    expect(made).toHaveLength(2);
+    expect(after).toMatchObject({ reply: { entries: before.entries, exits: before.exits, starved: before.starved } });
+  });
+
+  it('still answers the error when disposing the dropped stretcher throws', async () => {
+    const h = createStretchHandler(async () => {
+      const s = await StreamingStretch.create();
+      vi.spyOn(s, 'dispose').mockImplementation(() => { throw new Error('dispose failed'); });
+      return s;
+    });
+    const bad = { id: 1, samples: undefined as unknown as Float32Array, hint: 0, engine: 1 };
+    expect(await h({ id: 1, voice: 'speaker', type: 'push', clips: [bad], aheadS: 0, atS: 0 })).toMatchObject({ id: 1, error: expect.any(String) });
+  });
+});
+
+describe('serveStretch', () => {
+  const msg: ToWorker = { id: 7, voice: 'speaker', type: 'reset' };
+
+  it('posts the handler\'s reply with its buffers', async () => {
+    const posts: Array<[FromWorker, ArrayBuffer[]]> = [];
+    const reply: FromWorker = { id: 7, reply: { ...{ clips: [], holding: false, stretching: false, entries: 0, exits: 0, starved: 0 } } };
+    await serveStretch(async () => reply, (out, transfer) => { posts.push([out, transfer]); })(msg);
+    expect(posts).toEqual([[reply, []]]);
+  });
+
+  it('answers a rejected handler, or a reply that cannot be posted, with an error reply for that message', async () => {
+    const posts: FromWorker[] = [];
+    const post = (out: FromWorker) => { posts.push(out); };
+    await serveStretch(async () => { throw new Error('boom'); }, post)(msg);
+    expect(posts).toEqual([{ id: 7, error: 'boom' }]);
+
+    posts.length = 0;
+    let first = true;
+    await serveStretch(async () => ({ id: 7, reply: { clips: [], holding: false, stretching: false, entries: 0, exits: 0, starved: 0 } }), (out) => {
+      if (first) { first = false; throw new Error('cannot clone'); }
+      posts.push(out);
+    })(msg);
+    expect(posts).toEqual([{ id: 7, error: 'cannot clone' }]);
+  });
+
+  it('leaves nothing unhandled when even the error reply cannot be posted', async () => {
+    await expect(serveStretch(async () => { throw new Error('boom'); }, () => { throw new Error('closed'); })(msg)).resolves.toBeUndefined();
   });
 });
 

@@ -243,7 +243,8 @@ for (const dir of dirs) {
     const on = await replay(clips, true);
     const a = lagStats(off.spans, srcEnd);
     const b = lagStats(on.spans, srcEnd);
-    const last = on.reports[on.reports.length - 1];
+    // Each report counts what happened since the previous one: the run's totals are their sums.
+    const last = on.reports.reduce((t, r) => ({ entries: t.entries + r.entries, exits: t.exits + r.exits, starved: t.starved + r.starved }), { entries: 0, exits: 0, starved: 0 });
     if (on.junctions !== last.entries + last.exits) throw new Error(`${name}: ${on.junctions} junctions seen but the stage reports ${last.entries} entries + ${last.exits} exits`);
     // No audio lost: every clip played once, each clip's output x rate is its trimmed input, the run adds up to the off-run.
     const keys = on.reports.map((r) => indexOf(r.key));

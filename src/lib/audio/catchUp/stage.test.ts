@@ -10,6 +10,7 @@ import {
   type CatchUpOptions, type ClipFacts, type ClipReport, type StretchClip, type StretchPort, type StretchReply,
 } from './stage';
 import { SilenceTrimmer } from './silence';
+import { CatchUpFacts } from '../../session/catchUpFacts';
 import { createInlineStretch } from './stretch/inlineStretch';
 import { createStretchWorker } from './stretch/stretchWorker';
 
@@ -696,11 +697,108 @@ describe('CatchUpStage — worker path', () => {
     expect(stretched.endAt).toBeCloseTo(1600 + (2.4 + LEAD_S + 0.6) * 1000, 6);
     expect(r.stage.backlogS('speaker')).toBe(r.queues.speaker.ahead());
 
-    // A direct clip later carries the voice's latest counts.
+    // A direct clip later carries nothing new: the counts were reported with the clip that brought them.
     r.advance(2);
     r.stage.push('speaker', 'speaker:1:2', tone(100));
-    expect(r.reports[2]).toMatchObject({ key: 'speaker:1:2', stretchedS: 0, rateMean: 1, entries: 1, starved: 2 });
+    expect(r.reports[2]).toMatchObject({ key: 'speaker:1:2', stretchedS: 0, rateMean: 1, entries: 0, starved: 0 });
     expect(s.pushes()).toHaveLength(1);
+  });
+
+  it('reports the stream counts as what happened since the voice\'s previous report, never below 0, also when a stretcher restarts at 0', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port });
+    r.behind('speaker');
+    const sendReply = async (key: ClipKey, o: Partial<StretchReply>) => {
+      r.stage.push('speaker', key, tone(500));
+      const push = s.pushes()[s.pushes().length - 1];
+      push.resolve(back(push.clips, o));
+      await settle();
+      return last(r.reports);
+    };
+    expect(await sendReply('speaker:1:1', { entries: 2, exits: 1, starved: 1 })).toMatchObject({ entries: 2, exits: 1, starved: 1 });
+    expect(await sendReply('speaker:1:2', { entries: 3, exits: 3, starved: 1 })).toMatchObject({ entries: 1, exits: 2, starved: 0 });
+    // A replaced stretcher counts from 0 again: its counts are new events, not a step back.
+    expect(await sendReply('speaker:1:3', { entries: 1, exits: 0, starved: 0 })).toMatchObject({ entries: 1, exits: 0, starved: 0 });
+    // A clip on the direct path carries no event.
+    r.advance(10);
+    r.stage.push('speaker', 'speaker:1:4', tone(100));
+    expect(last(r.reports)).toMatchObject({ entries: 0, exits: 0, starved: 0 });
+  });
+
+  it('two runs on one stage: the second run, which never stretches, counts no entries, exits or starved flushes of the first', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port });
+    const run = () => {
+      const facts = new CatchUpFacts({ conversation: () => undefined, enabled: () => true, backlogS: () => 0, clock: createVirtualClock(0) });
+      const off = r.stage.onReport((rep) => facts.report(rep));
+      return { facts, off };
+    };
+    const a = run();
+    r.behind('speaker');
+    r.stage.push('speaker', 'speaker:1:1', tone(500));
+    const push = s.pushes()[0];
+    push.resolve(back(push.clips, { entries: 2, exits: 2, starved: 1 }));
+    await settle();
+    expect(a.facts.summaries(true)[0]).toMatchObject({ stretch_entries: 2, stretch_exits: 2, starved_flushes: 1 });
+    a.off();
+    r.stage.clear();
+    r.queues.speaker.clear();
+
+    const b = run();
+    r.stage.push('speaker', 'speaker:2:1', tone(500));
+    r.stage.push('speaker', 'speaker:2:2', tone(500));
+    expect(b.facts.summaries(true)[0]).toMatchObject({ clips: 2, stretch_entries: 0, stretch_exits: 0, starved_flushes: 0 });
+  });
+
+  it('a clip the queue refuses does not hold back the clips after it: they are enqueued, the clip leaves the worker list, and the voice goes idle', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port });
+    r.behind('speaker');
+    const changes: LegName[] = [];
+    r.stage.onChange((v) => changes.push(v));
+    for (const k of ['speaker:1:1', 'speaker:1:2', 'speaker:1:3'] as const) r.stage.push('speaker', k, tone(300));
+    const real = r.queues.speaker.enqueue.bind(r.queues.speaker);
+    r.queues.speaker.enqueue = (key, pcm) => {
+      if (key === 'speaker:1:2') throw new Error('refused');
+      return real(key, pcm);
+    };
+    const [first] = s.pushes();
+    first.resolve(back(first.clips));
+    await settle();
+    // The first push carried clip 1 alone; the rest went together in the next one.
+    const second = s.pushes()[1];
+    changes.length = 0;
+    second.resolve(back(second.clips));
+    await settle();
+    expect(r.keys('speaker')).toEqual(['speaker:0:0', 'speaker:1:1', 'speaker:1:3']);
+    expect(r.stage.holding('speaker')).toBe(0);
+    expect(changes).toContain('speaker');
+    expect(reportWarningSpy).toHaveBeenCalledWith('CatchUp', expect.stringContaining('refused'), expect.objectContaining({ dedupeKey: 'catchUp:enqueue' }));
+  });
+
+  it('turning the setting off resets the voice\'s trimmer and, when its last reply carried a rate, its stretcher: back on, it starts from 1× with nothing carried', async () => {
+    let on = true;
+    const s = scripted();
+    const r = rig({ enabled: () => on, stretcher: s.port });
+    r.behind('speaker');
+    r.stage.push('speaker', 'speaker:1:1', tone(500));
+    const push = s.pushes()[0];
+    push.resolve(back(push.clips, { carrying: true }));
+    await settle();
+    // A trailing run of silence the trimmer carries into the next clip.
+    r.stage.push('speaker', 'speaker:1:2', cat(tone(100), silence(1500)));
+    const carried = s.pushes().length;
+    s.pushes()[carried - 1].resolve(back(s.pushes()[carried - 1].clips, { carrying: true }));
+    await settle();
+    on = false;
+    r.stage.push('speaker', 'speaker:1:3', tone(100));
+    expect(s.resets).toEqual(['speaker']);
+    on = true;
+    const before = s.pushes().length;
+    // Back on, the voice still has audio queued: a carried silence run would shorten this clip's leading silence to 200 ms; fresh, it keeps 350.
+    r.stage.push('speaker', 'speaker:2:0', cat(silence(1500), tone(100)));
+    expect(s.pushes()).toHaveLength(before + 1);
+    expect(s.pushes()[before].clips[0].samples.length).toBe(ms(450));
   });
 
   it('sends every clip with a finite hint and engine factor of at least 1', async () => {
@@ -764,8 +862,8 @@ describe('CatchUpStage — worker path', () => {
     expect(r.stage.holding('speaker')).toBe(0);
     expect(Math.max(...r.reports.map((x) => x.rateMax))).toBeGreaterThan(1);
     const final = last(r.reports);
-    expect(final.entries).toBeGreaterThanOrEqual(1);
-    expect(final.exits).toBeGreaterThanOrEqual(1);
+    expect(r.reports.reduce((n, x) => n + x.entries, 0)).toBeGreaterThanOrEqual(1);
+    expect(r.reports.reduce((n, x) => n + x.exits, 0)).toBeGreaterThanOrEqual(1);
     // Back below the line, the voice's clips go straight to the queue again.
     expect(final).toMatchObject({ stretchedS: 0, rateMean: 1 });
   });

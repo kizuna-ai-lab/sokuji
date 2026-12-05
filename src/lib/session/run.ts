@@ -23,6 +23,7 @@ import type { AnyProvider } from '../provider/types';
 import type { Budget, ModelOption, PlanAccount, Prepared, Resources, RunNotice, SharedSettings } from '../run/types';
 import { AgentTextFeed } from './agentText';
 import { CatchUpFacts, type PlaybackCatchUpSummary } from './catchUpFacts';
+import type { ClipFacts } from '../audio/catchUp/stage';
 import { namingProvider, type RunNoticeCode } from './codes';
 import type { ConversationInfo } from './conversationSet';
 import type { AnalyticsPort, RunnerDeps } from './ports';
@@ -787,6 +788,16 @@ export class Run {
     return stage === undefined ? this.providerId : unitFor(this.shape.plan, stage).provider.id;
   }
 
+  /** A clip's catch-up facts. The catch-up may be lost, the speech may not: a failure plays the clip with none. */
+  private clipFacts(leg: LegName, ref: number | undefined, pcm: Int16Array, voice: LegName): ClipFacts {
+    try {
+      return this.catchUp.facts(leg, ref, pcm, voice);
+    } catch (error) {
+      reportWarning('SessionRunner', `The catch-up facts of a clip could not be made; it plays without them: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:facts' });
+      return {};
+    }
+  }
+
   private eventsFor(leg: LegName): AdapterEvents {
     return eventsFrom((event) => this.onEvent(leg, event));
   }
@@ -813,7 +824,7 @@ export class Run {
       case 'audio': {
         const { ref, pcm, voice } = event.payload;
         // Its catch-up facts come from its own row, on this leg, whichever voice reads it.
-        const facts = this.catchUp.facts(leg, ref, pcm, voice ?? leg);
+        const facts = this.clipFacts(leg, ref, pcm, voice ?? leg);
         // The outlets the clip plays on decide whether, and where, its text goes (spec 2026-11-05 §4.1).
         this.agentTextFeed.audio(leg, event.payload, playback.audio(leg, ref, pcm, voice, facts));
         return;

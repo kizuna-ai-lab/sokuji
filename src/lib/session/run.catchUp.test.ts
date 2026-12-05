@@ -8,6 +8,7 @@ import { createPcmTap } from '../audio/pcmTap';
 import type { RoutingSettings } from '../audio/routes';
 import { createInlineStretch } from '../audio/catchUp/stretch/inlineStretch';
 import { createVirtualClock } from '../contract/clock';
+import { CatchUpFacts } from './catchUpFacts';
 import type { LegName } from '../conversation/types';
 import { shapeWith, withWhole } from '../plan/testing';
 import { FAKE_WHOLE, fakeProvider } from '../../providers/fake/provider';
@@ -18,9 +19,10 @@ import { createRunner } from './runner';
 import type { RunShape } from './types';
 
 const reportErrorSpy = vi.hoisted(() => vi.fn());
+const reportWarningSpy = vi.hoisted(() => vi.fn());
 vi.mock('../diagnostics/report', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../diagnostics/report')>();
-  return { ...actual, reportError: reportErrorSpy };
+  return { ...actual, reportError: reportErrorSpy, reportWarning: reportWarningSpy };
 });
 
 /** A run over sessions that only keep their events: the test speaks for each leg by hand. */
@@ -153,6 +155,22 @@ describe('run — catch-up facts with each clip (design §6.4)', () => {
     expect(h.played.map((p) => p.facts)).toEqual([{}, {}, {}, {}]);
     const reports = reportErrorSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'port:catchUp');
     expect(reports).toHaveLength(1);
+  });
+
+  it('facts that cannot be made lose the catch-up, not the speech: the clip still plays, with none, and each failure is reported under one dedupe key', async () => {
+    reportWarningSpy.mockClear();
+    const spy = vi.spyOn(CatchUpFacts.prototype, 'facts').mockImplementation(() => { throw new Error('facts broke'); });
+    try {
+      const h = setup({ catchUp: { enabled: () => true } });
+      await h.runner.start();
+      for (let n = 1; n <= 3; n++) exchange(h.events(), n);
+      expect(h.played.map((p) => [p.ref, p.facts])).toEqual([[2, {}], [4, {}], [6, {}]]);
+      const reports = reportWarningSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'catchUp:facts');
+      expect(reports).toHaveLength(3);
+      expect(reports[0][1]).toContain('facts broke');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

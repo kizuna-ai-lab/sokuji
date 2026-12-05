@@ -1,10 +1,8 @@
 /** Module worker: one VoiceStretcher per voice, off the main thread. */
-import { createStretchHandler, replyBuffers, type ToWorker } from './stretchHandler';
+import { createStretchHandler, serveStretch, type ToWorker } from './stretchHandler';
 
-const handler = createStretchHandler();
+const serve = serveStretch(createStretchHandler(), (out, transfer) => (self as unknown as Worker).postMessage(out, transfer));
 
 self.addEventListener('message', (e: MessageEvent<ToWorker>) => {
-  void handler(e.data).then((out) => {
-    (self as unknown as Worker).postMessage(out, replyBuffers(out));
-  });
+  void serve(e.data);
 });
