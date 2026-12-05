@@ -351,7 +351,7 @@ async function palabra(): Promise<void> {
   const key = keyOf('palabra-key');
   const mkTask = (min: number, max: number) => {
     const cfg: any = { source: palabraLanguages.wire.toWire('ja'), target: palabraLanguages.wire.toWire('en'), speech: true, voiceId: PALABRA_DEFAULTS.voiceId, silenceThreshold: PALABRA_DEFAULTS.segmentConfirmationSilenceThreshold, sentenceSplitter: true, translatePartials: false, queue: { desiredMs: 3000, maxMs: 12000, autoTempo: true } };
-    const t: any = setTask(cfg); Object.assign(t.data.pipeline.translation_queue_configs.global, { min_tempo: min, max_tempo: max }); return t;
+    const t: any = setTask(cfg); Object.assign(t.data.pipeline.translation_queue_configs.global, { auto_tempo: true, min_tempo: min, max_tempo: max }); return t;
   };
   const c = new Case('palabra-set_task-updates'); const ws = new WebSocket(directUrl('capab', { kind: 'apiKey', apiKey: key } as never)); let dead = false; let running = false;
   const passAt: number[] = [];

@@ -56,7 +56,7 @@ export interface SharedSettings {
    * for no agent text then, as its split Both does not). Set by the run; absent: false.
    */
   bothLegs?: boolean;
-  /** The playback catch-up switch (`playbackCatchUp`) as it stood at start, fixed for the run: a builder that asks its server to pace speech reads it here. Set by the run; absent: false. */
+  /** The playback catch-up switch (`playbackCatchUp`) as it stood at start, fixed for the run: a builder that asks its server to pace speech would read it here. No builder reads it yet: Palabra's server tempo stays off (it dropped sentences, measured), so the client alone catches up. Set by the run; absent: false. */
   catchUp?: boolean;
   /** The models this run's own readiness check found (F2): the list its settings component was shown, for the same effective-model function. */
   models: readonly ModelOption[];
