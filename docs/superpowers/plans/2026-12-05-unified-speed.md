@@ -80,7 +80,7 @@ Left on purpose for the tasks that replace them: the on/off switch and its names
 - Modify: every test that seeds `playbackCatchUp`, `catchUp` or `appCatchUp` (grep them)
 
 **Interfaces:**
-- Produces, in `speed.ts`:
+- Produces, in `setting.ts`:
   - `type SpeedMode = 'auto' | 'fixed'`
   - `interface PlaybackSpeed { mode: SpeedMode; max: number; fixed: number }`
   - `SPEED_DEFAULTS: PlaybackSpeed` = `{ mode: 'auto', max: 1.5, fixed: 1 }`: what the store starts with
@@ -98,7 +98,7 @@ Left on purpose for the tasks that replace them: the on/off switch and its names
 - `SpeedOptions` keeps `enabled()` in this task, wired as `() => speed.read().mode === 'auto'` in `appAudio.ts`. Task 4 replaces it.
 
 - [ ] **Step 1: Write the failing tests**
-  - `speed.test.ts`:
+  - `setting.test.ts`:
     - `normalizeSpeed({})` equals `SPEED_DEFAULTS`.
     - `normalizeSpeed({ mode: 'fixed', max: 9, fixed: 0.1 })` equals `{ mode: 'fixed', max: 2, fixed: 0.5 }`.
     - `normalizeSpeed({ mode: 'x', max: NaN, fixed: 'a' })` equals `SPEED_DEFAULTS`.
@@ -112,7 +112,7 @@ Left on purpose for the tasks that replace them: the on/off switch and its names
     - A setter whose persist fails rolls back.
     - `settings.common.playbackCatchUp` is never read.
   - A run test (in `run.speed.test.ts`): the runner's `speed` port value reaches `SharedSettings.speed` for the builders. This is Review Focus 1, in part: the run reads the port at its own start, not a value cached from an earlier run.
-- [ ] **Step 2: Run them, expect FAIL** (`speed.ts` missing; store fields missing).
+- [ ] **Step 2: Run them, expect FAIL** (`setting.ts` missing; store fields missing).
 - [ ] **Step 3: Implement** `setting.ts`, the store fields and the ports/shared/appShape/session/run/appAudio wiring. Remove `playbackCatchUp`, its setter and its hook. Keep `SpeechOutputSection` compiling by switching it to `usePlaybackSpeed().mode === 'auto'` for the old switch. Task 8 replaces the row. Rename the rest of the switch's names as you replace them (`Run.catchUpEnabled`, the `port:catchUp` dedupe key and its message, tests' `catchUp` options and their "catch-up switch/port" wording, Palabra's `{ ...SHARED, catchUp }`): after this task, `git grep -n -i -E "catch.?up" -- src/lib src/app src/providers src/stores ':!src/lib/contract/clock*' ':!src/lib/contract/testing/lifecycle*' ':!src/lib/history'` finds nothing.
 - [ ] **Step 4: Run** `npx vitest run src/lib/audio/speed/setting.test.ts src/stores src/lib/session` **and** `npx tsc --noEmit -p tsconfig.json`. Expect PASS, no new type errors.
 - [ ] **Step 5: Commit** `feat(speed): one playback-speed setting, read at run start`
@@ -234,6 +234,7 @@ Behaviour, per the spec §4.3:
 - Consumes: `engineSpeedFor`, `fixedClientRate` (Task 1); `ClipFacts.rate` (Task 4).
 - Produces:
   - `audio(e: { …; speed?: number })` on both event contracts: the speed the engine spoke this audio at; absent, 1.
+  - `SpeedFacts` options: `speed(): PlaybackSpeed` replaces `enabled()` and `cap()`, as the stage's did in Task 4 (auto: `cap = max`).
   - `SpeedFacts.facts(leg, ref, pcm, voice, speed?)`:
     - fixed mode, every clip (ref or not): returns `{ rate: fixedClientRate(u, speed, limit) }`;
     - auto mode: unchanged.
