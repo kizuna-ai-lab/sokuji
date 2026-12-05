@@ -22,7 +22,8 @@ import { SilenceTrimmer } from './silence';
 export interface ClipFacts { hint?: number; engine?: number }
 
 /** The main thread's view of the stretch worker. */
-export interface StretchClip { id: number; samples: Float32Array; hint: number; engine: number }
+export interface StretchClip { id: number; samples: Float32Array; hint: number; engine: number;
+  /** The user's maximum speed: engine × rate stays within it. Missing or not finite, the worker reads DEFAULT_MAX_SPEED. */ cap: number }
 export interface StretchedClip { id: number; samples: Float32Array; rateMean: number; rateMax: number }
 export interface StretchReply {
   /** Clips whose output is complete, in input order. */
@@ -50,6 +51,8 @@ export interface StretchPort {
 export interface SpeedOptions {
   /** Read at each clip. */
   enabled(): boolean;
+  /** The user's maximum speed, read at each clip. */
+  cap(): number;
   /** Absent: trimming only (phase 1, and a page whose worker cannot start). The stage owns it: `dispose()` disposes it. */
   stretcher?: StretchPort;
 }
@@ -90,7 +93,7 @@ interface Clip {
   id: number; key: ClipKey;
   /** Trimmed: what the queue would take at 1×. */
   pcm: Int16Array;
-  hint: number; engine: number;
+  hint: number; engine: number; cap: number;
   arrivedAt: number; inS: number; backlogS: number;
 }
 
@@ -141,7 +144,7 @@ export class SpeedStage {
   push(voice: LegName, key: ClipKey, pcm: Int16Array, facts?: ClipFacts): boolean {
     const v = this.voices[voice];
     const arrival = {
-      id: this.nextId++, key, hint: factor(facts?.hint), engine: factor(facts?.engine),
+      id: this.nextId++, key, hint: factor(facts?.hint), engine: factor(facts?.engine), cap: this.options.cap(),
       arrivedAt: this.clock.now(), inS: seconds(pcm), backlogS: this.backlogS(voice),
     };
     if (!this.options.enabled()) {
@@ -215,7 +218,7 @@ export class SpeedStage {
     const v = this.voices[voice];
     if (this.holding(voice) > 0 || v.last.holding || v.last.stretching || v.last.carrying) return false;
     const aheadS = this.queues[voice].ahead();
-    const target = blockTarget({ backlogS: aheadS, hint: clip.hint, engine: clip.engine });
+    const target = blockTarget({ backlogS: aheadS, hint: clip.hint, engine: clip.engine, cap: clip.cap });
     return !mayEnter({ target, aheadS, clipS: seconds(clip.pcm) });
   }
 
@@ -229,7 +232,7 @@ export class SpeedStage {
     v.sent.push(...clips);
     v.touched = true;
     // Fresh Float32 copies: the port may transfer them, and the stage keeps the Int16 pcm for a fallback.
-    const batch: StretchClip[] = clips.map((c) => ({ id: c.id, samples: toFloat32(c.pcm), hint: c.hint, engine: c.engine }));
+    const batch: StretchClip[] = clips.map((c) => ({ id: c.id, samples: toFloat32(c.pcm), hint: c.hint, engine: c.engine, cap: c.cap }));
     this.call(voice, () => port.push(voice, batch, this.queues[voice].ahead(), this.clock.now() / 1000));
   }
 

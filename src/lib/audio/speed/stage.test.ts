@@ -37,7 +37,7 @@ function setup(enabled = () => true) {
     return new ClipQueue<ClipKey>(timeline);
   };
   const queues = { speaker: mk('speaker'), participant: mk('participant') };
-  const stage = new SpeedStage(queues, { enabled }, createVirtualClock(0));
+  const stage = new SpeedStage(queues, { enabled, cap: () => 1.5 }, createVirtualClock(0));
   return { stage, queues, played };
 }
 
@@ -140,7 +140,7 @@ function rig(options: Partial<SpeedOptions> = {}) {
     return queue;
   };
   const queues = { speaker: mk('speaker'), participant: mk('participant') };
-  const stage = new SpeedStage(queues, { enabled: () => true, ...options }, clock);
+  const stage = new SpeedStage(queues, { enabled: () => true, cap: () => 1.5, ...options }, clock);
   const reports: ClipReport[] = [];
   stage.onReport((r) => reports.push(r));
   const advance = (seconds: number) => {
@@ -230,6 +230,15 @@ describe('SpeedStage — worker path', () => {
     expect(r.keys('speaker')).toEqual(['speaker:1:0', 'speaker:1:1', 'speaker:1:2']);
     expect(s.calls).toEqual([]);
     expect(s.resets).toEqual([]);
+  });
+
+  it("sends each clip with the user's maximum speed, read at that clip", () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port, cap: () => 1.8 });
+    r.behind('speaker');
+    r.stage.push('speaker', 'speaker:1:1', sine(1000));
+    expect(s.pushes()).toHaveLength(1);
+    expect(s.pushes()[0].clips!.map((c) => c.cap)).toEqual([1.8]);
   });
 
   it('sends a clip of a voice 3 s behind to the worker and enqueues it whole, under its key, when it comes back', async () => {
@@ -840,7 +849,7 @@ describe('SpeedStage — worker path', () => {
     const s = scripted();
     const r = rig({ stretcher: s.port });
     const run = () => {
-      const facts = new SpeedFacts({ conversation: () => undefined, enabled: () => true, backlogS: () => 0, clock: createVirtualClock(0) });
+      const facts = new SpeedFacts({ conversation: () => undefined, enabled: () => true, cap: () => 1.5, backlogS: () => 0, clock: createVirtualClock(0) });
       const off = r.stage.onReport((rep) => facts.report(rep));
       return { facts, off };
     };

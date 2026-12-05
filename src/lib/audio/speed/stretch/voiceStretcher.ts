@@ -89,6 +89,7 @@ export class VoiceStretcher {
   /** Hint and engine factor of the clip at the input position (the target's); the cap reads the whole pipeline. */
   private hint = 0;
   private engineFactor = 1;
+  private cap = DEFAULT_MAX_SPEED;
   private aheadS = 0;
   /** Output produced and not yet returned in a reply. */
   private unreturned = 0;
@@ -168,6 +169,7 @@ export class VoiceStretcher {
     this.carry = null;
     this.hint = 0;
     this.engineFactor = 1;
+    this.cap = DEFAULT_MAX_SPEED;
     this.done = [];
   }
 
@@ -286,20 +288,20 @@ export class VoiceStretcher {
 
   /** The block's target; never below 1. */
   private target(): number {
-    return Math.max(1, blockTarget({ backlogS: this.backlogS(), hint: this.hint, engine: this.engineFactor }));
+    return Math.max(1, blockTarget({ backlogS: this.backlogS(), hint: this.hint, engine: this.engineFactor, cap: this.cap }));
   }
 
   /**
-   * DEFAULT_MAX_SPEED ÷ the largest engine factor of the clips with input in [from, to), never below 1. It binds at once
-   * when a higher factor enters the pipeline and holds until the output has passed the last such clip, so every
-   * clip's engine × rate stays within DEFAULT_MAX_SPEED.
+   * The smallest of clip.cap ÷ clip.engine over the clips with input in [from, to), never below 1. It binds at once
+   * when a clip with a higher factor or a lower cap enters the pipeline and holds until the output has passed it, so every
+   * clip's engine × rate stays within its own cap.
    */
   private capOver(from: number, to: number): number {
-    let engine = 1;
+    let room = Infinity;
     for (const c of this.held) {
-      if (c.start < to && c.end > from && c.end > c.start && c.clip.engine > engine) engine = c.clip.engine;
+      if (c.start < to && c.end > from && c.end > c.start) room = Math.min(room, capOf(c.clip) / c.clip.engine);
     }
-    return Math.max(1, DEFAULT_MAX_SPEED / engine);
+    return Math.max(1, room === Infinity ? DEFAULT_MAX_SPEED : room);
   }
 
   /** The clip holding input position `pos`; its hint and engine become the stream's. None: the last ones stay. */
@@ -308,6 +310,7 @@ export class VoiceStretcher {
     if (h) {
       this.hint = h.clip.hint;
       this.engineFactor = h.clip.engine;
+      this.cap = capOf(h.clip);
     }
     return h?.clip;
   }
@@ -392,6 +395,11 @@ export class VoiceStretcher {
       starved: this.starved,
     };
   }
+}
+
+/** A clip's cap; missing, not finite or below 1 reads as DEFAULT_MAX_SPEED. */
+function capOf(clip: StretchClip): number {
+  return typeof clip.cap === 'number' && Number.isFinite(clip.cap) && clip.cap >= 1 ? clip.cap : DEFAULT_MAX_SPEED;
 }
 
 function rms(x: Float32Array): number {

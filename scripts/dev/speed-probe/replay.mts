@@ -123,7 +123,7 @@ async function replay(clips: RecordedClip[], on: boolean): Promise<Run> {
   const stretch = on ? trackedStretch() : undefined;
   /** Lets every continuation run, and waits for the stretcher's replies: the clock does not move while one is outstanding. */
   const settle = async () => { do await tick(); while ((stretch?.outstanding() ?? 0) > 0); };
-  const stage = new SpeedStage(queues, { enabled: () => on, stretcher: stretch?.port }, clock);
+  const stage = new SpeedStage(queues, { enabled: () => on, cap: () => DEFAULT_MAX_SPEED, stretcher: stretch?.port }, clock);
   const reports: ClipReport[] = [];
   const played = new Map<number, Played>();
   let seen = 0;

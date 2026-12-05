@@ -578,7 +578,7 @@ describe('createPlayback — speed trimming (direct path)', () => {
   function trimming(enabled: () => boolean = () => true) {
     const { graph, plays, advance, reset } = fakeGraph();
     const clock = createVirtualClock(0);
-    const playback = createPlayback(graph, routing().source, clock, { enabled });
+    const playback = createPlayback(graph, routing().source, clock, { enabled, cap: () => 1.5 });
     return { playback, plays, advance, reset, clock };
   }
 
@@ -640,7 +640,7 @@ describe('createPlayback — speed trimming (direct path)', () => {
     const { graph, plays } = fakeGraph();
     const r = routing();
     r.set({ speak: { other: true, me: true, them: true } });
-    const playback = createPlayback(graph, r.source, createVirtualClock(0), { enabled: () => true });
+    const playback = createPlayback(graph, r.source, createVirtualClock(0), { enabled: () => true, cap: () => 1.5 });
     expect(playback.audio('speaker', 1, tone(100))).toEqual(['me']);
     for (let i = 0; i < 4; i++) playback.audio('speaker', 1, pcm(100));
     // The carried silent run is at its cap: this clip keeps nothing.
@@ -707,7 +707,7 @@ describe('createPlayback — speed worker path', () => {
     const r = routing();
     const s = scriptedPort();
     const clock = createVirtualClock(0);
-    const playback = createPlayback(graph, r.source, clock, { enabled, stretcher: s.port });
+    const playback = createPlayback(graph, r.source, clock, { enabled, cap: () => 1.5, stretcher: s.port });
     const idle: LegName[] = [];
     playback.onVoiceIdle((v) => idle.push(v));
     return { playback, graph, clock, plays, advance, reset, routing: r, ...s, idle };

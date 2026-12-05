@@ -25,7 +25,7 @@ interface Row {
   origin?: string | null;
 }
 
-function setup(o: { enabled?: () => boolean; serverPaced?: (voice: LegName) => boolean; backlogS?: (voice: LegName) => number } = {}) {
+function setup(o: { enabled?: () => boolean; cap?: () => number; serverPaced?: (voice: LegName) => boolean; backlogS?: (voice: LegName) => number } = {}) {
   const frames: Array<[LegName, AdapterFrame]> = [];
   const clock = createVirtualClock(0);
   const conversations = new Map<LegName, Conversation>(
@@ -35,6 +35,7 @@ function setup(o: { enabled?: () => boolean; serverPaced?: (voice: LegName) => b
   const facts = new SpeedFacts({
     conversation,
     enabled: o.enabled ?? (() => true),
+    cap: o.cap ?? (() => DEFAULT_MAX_SPEED),
     backlogS: o.backlogS ?? (() => 0),
     clock,
     frame: (leg, frame) => frames.push([leg, frame]),
@@ -69,6 +70,16 @@ function setup(o: { enabled?: () => boolean; serverPaced?: (voice: LegName) => b
 }
 
 describe('SpeedFacts — the per-sentence hint (design §6.4)', () => {
+  it("never exceeds the user's maximum", () => {
+    const h = setup({ cap: () => 1.2 });
+    const hints: Array<number | undefined> = [];
+    for (let i = 0; i < 4; i++) {
+      const ref = h.row('speaker', { text: textOf(6), heard: [0, 3000] });
+      hints.push(h.facts.facts('speaker', ref, pcm(6), 'speaker').hint);
+    }
+    expect(hints[3]).toBe(1.2);
+  });
+
   it('gives no hint before three refs of the leg have finished: a ref finishes when the next one’s first clip arrives', () => {
     const h = setup();
     const hints: Array<number | undefined> = [];
@@ -291,6 +302,14 @@ describe('SpeedFacts.speedFor — the engine factor for a stream opened now (des
     on = true;
     expect(ask(h, ref, { speed: 1.1, voice: 'participant' })).toBe(1.1);
     expect(engineOf(h, ref)).toBeUndefined();
+  });
+
+  it("a lower maximum bounds the engine factor: cap 1.2 at a 100 s lag gives clamp(1 × 1.2, 0.7, 1.3)", () => {
+    const h = setup({ cap: () => 1.2 });
+    const ref = h.row('speaker', { text: textOf(2), heard: [0, 3000] });
+    h.clock.advance(103_000);
+    expect(ask(h, ref)).toBeCloseTo(1.2, 9);
+    expect(engineOf(h, ref)).toBeCloseTo(1.2, 9);
   });
 
   it('a lag of 2 s: the user’s speed, an applied factor of 1', () => {

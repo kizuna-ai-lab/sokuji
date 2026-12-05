@@ -40,7 +40,7 @@ try {
   const source = `(async (url) => {
     const RATE = 24_000;
     const clips = Array.from({ length: 10 }, (_, i) => ({
-      id: i + 1, hint: 1, engine: 1,
+      id: i + 1, hint: 1, engine: 1, cap: 1.5,
       samples: Float32Array.from({ length: RATE }, (_, n) => 0.3 * Math.sin((2 * Math.PI * 220 * n) / RATE)),
     }));
     const inSamples = clips.reduce((n, c) => n + c.samples.length, 0);

@@ -16,7 +16,11 @@ describe('autoFactor', () => {
     [3, 1.5],
     [10, 1.5],
   ])('backlog %s s -> %s', (b, want) => {
-    expect(autoFactor(b)).toBeCloseTo(want, 6);
+    expect(autoFactor(b, DEFAULT_MAX_SPEED)).toBeCloseTo(want, 6);
+  });
+  it("is bounded by the user's maximum", () => {
+    expect(autoFactor(10, 2)).toBe(2);
+    expect(autoFactor(10, 1.2)).toBe(1.2);
   });
 });
 
@@ -33,7 +37,11 @@ describe('blockTarget', () => {
     [{ backlogS: 10, engine: 0.5 }, DEFAULT_MAX_SPEED],
     [{ backlogS: 10, engine: 1 }, DEFAULT_MAX_SPEED],
   ])('%j -> %s', (o, want) => {
-    expect(blockTarget(o)).toBeCloseTo(want, 6);
+    expect(blockTarget({ ...o, cap: DEFAULT_MAX_SPEED })).toBeCloseTo(want, 6);
+  });
+
+  it("reads the user's maximum: engine 1.3 under a cap of 2 targets 2 ÷ 1.3", () => {
+    expect(blockTarget({ backlogS: 10, engine: 1.3, cap: 2 })).toBeCloseTo(1.538, 3);
   });
 
   it('never lets engine x target exceed the cap, for any inputs on a grid', () => {
@@ -44,7 +52,7 @@ describe('blockTarget', () => {
       for (const hint of hints)
         for (const engine of engines) {
           const e = engine === undefined || Number.isNaN(engine) || engine < 1 ? 1 : engine;
-          const t = blockTarget({ backlogS, hint, engine });
+          const t = blockTarget({ backlogS, hint, engine, cap: DEFAULT_MAX_SPEED });
           expect(Number.isFinite(t)).toBe(true);
           expect(e * t).toBeLessThanOrEqual(DEFAULT_MAX_SPEED + 1e-9);
         }
@@ -103,10 +111,13 @@ describe('engineFactor', () => {
     [6, 1.3],
     [50, 1.5],
   ])('lag %s s -> %s', (lag, want) => {
-    expect(engineFactor(lag)).toBeCloseTo(want, 6);
+    expect(engineFactor(lag, DEFAULT_MAX_SPEED)).toBeCloseTo(want, 6);
+  });
+  it("is bounded by the user's maximum", () => {
+    expect(engineFactor(100, 1.2)).toBe(1.2);
   });
   it('uses the named constants', () => {
-    expect(engineFactor(ENGINE_TARGET_LAG_S + 1)).toBeCloseTo(1 + ENGINE_GAIN_PER_S, 9);
+    expect(engineFactor(ENGINE_TARGET_LAG_S + 1, DEFAULT_MAX_SPEED)).toBeCloseTo(1 + ENGINE_GAIN_PER_S, 9);
   });
 });
 
@@ -121,7 +132,7 @@ describe('engineSpeed', () => {
     // user above the engine max: the clamp pulls the speed down, so the factor applied is below 1 (kept honest).
     [{ userSpeed: 1.5, lagS: 50 }, 1.3, 1.3 / 1.5],
   ])('%j -> speed %s, applied %s', (o, speed, applied) => {
-    const r = engineSpeed({ ...o, min: 0.7, max: 1.3 });
+    const r = engineSpeed({ ...o, min: 0.7, max: 1.3, cap: DEFAULT_MAX_SPEED });
     expect(r.speed).toBeCloseTo(speed, 6);
     expect(r.applied).toBeCloseTo(applied, 6);
   });
@@ -130,8 +141,8 @@ describe('engineSpeed', () => {
     for (const userSpeed of [0.7, 0.8, 1, 1.2, 1.3])
       for (let lagS = 0; lagS <= 60; lagS += 1.5)
         for (const backlogS of [0, 2.5, 20]) {
-          const { applied } = engineSpeed({ userSpeed, lagS, min: 0.7, max: 1.3 });
-          const t = blockTarget({ backlogS, hint: 2, engine: applied });
+          const { applied } = engineSpeed({ userSpeed, lagS, min: 0.7, max: 1.3, cap: DEFAULT_MAX_SPEED });
+          const t = blockTarget({ backlogS, hint: 2, engine: applied, cap: DEFAULT_MAX_SPEED });
           expect(applied * t).toBeLessThanOrEqual(DEFAULT_MAX_SPEED + 1e-9);
         }
   });
