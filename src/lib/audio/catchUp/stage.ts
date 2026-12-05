@@ -7,7 +7,7 @@
  * queue. Worker path: otherwise it goes to the voice's streaming stretcher,
  * one message in flight per voice; clips that arrive meanwhile go together in
  * the next push. The stage keeps each clip's trimmed pcm until it comes back,
- * so a failed call plays them at 1×.
+ * so a failed call plays them at 1×, and so does a call still in flight when the voice's queue would run dry.
  */
 import type { Clock } from '../../contract/clock';
 import { SAMPLE_RATE } from '../../contract/adapter';
@@ -137,7 +137,8 @@ export class CatchUpStage {
     private readonly clock: Pick<Clock, 'now' | 'setTimeout'>,
   ) {}
 
-  push(voice: LegName, key: ClipKey, pcm: Int16Array, facts?: ClipFacts): void {
+  /** Takes the clip; false when none of it will play: it had no pcm, or trimming left none. */
+  push(voice: LegName, key: ClipKey, pcm: Int16Array, facts?: ClipFacts): boolean {
     const v = this.voices[voice];
     const arrival = {
       id: this.nextId++, key, hint: factor(facts?.hint), engine: factor(facts?.engine),
@@ -150,17 +151,18 @@ export class CatchUpStage {
       v.trimmer.reset();
       if (v.last.carrying) this.forget(voice);
       this.enqueue(voice, { ...arrival, pcm }, pcm, AT_1X);
-      return;
+      return pcm.length > 0;
     }
     const idle = this.queues[voice].pending === 0 && this.holding(voice) === 0;
     const clip: Clip = { ...arrival, pcm: v.trimmer.trim(pcm, idle).pcm };
     if (this.direct(voice, clip)) {
       this.enqueue(voice, clip, clip.pcm, AT_1X);
-      return;
+      return clip.pcm.length > 0;
     }
     v.waiting.push(clip);
     this.changed(voice);
     this.send(voice);
+    return clip.pcm.length > 0;
   }
 
   /** Clips of this voice waiting or in the worker. */
@@ -244,6 +246,11 @@ export class CatchUpStage {
     this.cancelStarve(v);
     v.busy = true;
     const generation = v.generation;
+    // The queue may run dry before the worker answers (its timeout is far longer): the deadline is when it would.
+    v.starve = this.clock.setTimeout(() => {
+      v.starve = null;
+      if (v.busy && v.generation === generation) this.drain(voice);
+    }, Math.max(this.queues[voice].ahead(), STARVE_MARGIN_S) * 1000);
     let pending: Promise<StretchReply>;
     try {
       pending = make();
@@ -263,6 +270,7 @@ export class CatchUpStage {
   private onReply(voice: LegName, reply: StretchReply): void {
     const v = this.voices[voice];
     v.busy = false;
+    this.cancelStarve(v);
     this.failures = 0;
     v.last = { holding: reply.holding, stretching: reply.stretching, carrying: reply.carrying === true, entries: reply.entries, exits: reply.exits, starved: reply.starved };
     try {
@@ -389,7 +397,13 @@ export class CatchUpStage {
   }
 
   private changed(voice: LegName): void {
-    for (const listener of [...this.changeListeners]) listener(voice);
+    for (const listener of [...this.changeListeners]) {
+      try {
+        listener(voice);
+      } catch (error) {
+        reportError('CatchUp', `A change listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:change' });
+      }
+    }
   }
 }
 

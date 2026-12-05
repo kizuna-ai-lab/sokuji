@@ -42,6 +42,14 @@ function setup(enabled = () => true) {
 }
 
 describe('CatchUpStage — direct path', () => {
+  it('says whether it took the clip: not for an empty one, nor for one that trims to nothing', () => {
+    const { stage } = setup();
+    expect(stage.push('speaker', 'speaker:1:0', tone(100))).toBe(true);
+    for (let i = 1; i <= 4; i++) stage.push('speaker', `speaker:1:${i}`, new Int16Array(ms(100)));
+    expect(stage.push('speaker', 'speaker:1:5', new Int16Array(ms(100)))).toBe(false);
+    expect(stage.push('speaker', 'speaker:1:6', new Int16Array(0))).toBe(false);
+  });
+
   it('enqueues the very same pcm when disabled', () => {
     const { stage, played } = setup(() => false);
     const clip = cat(new Int16Array(ms(600)), tone(100));
@@ -296,6 +304,71 @@ describe('CatchUpStage — worker path', () => {
     expect(r.played[1].at).toBeCloseTo(3 + LEAD_S, 9);
     expect(r.stage.holding('speaker')).toBe(0);
     expect(s.calls).toHaveLength(2);
+  });
+
+  it('plays what is in flight at 1× when the queue is about to run dry before the worker answers, and ignores the late answer', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port });
+    r.behind('speaker');
+    r.stage.push('speaker', 'speaker:1:1', tone(500));
+    s.pushes()[0].resolve(back([], { holding: true, stretching: true }));
+    await settle();
+    // Down to 0.31 s queued: the next clip goes to the worker, which is slow to answer.
+    r.advance(r.queues.speaker.ahead() - 0.31);
+    r.stage.push('speaker', 'speaker:1:2', tone(400));
+    const late = s.pushes()[1];
+    expect(r.keys('speaker')).toEqual(['speaker:0:0']);
+    r.advance(0.2);
+    expect(r.keys('speaker')).toEqual(['speaker:0:0']);
+    r.advance(0.12);
+    // The queue would be dry now: both clips the stage kept play at 1×, in order.
+    expect(r.keys('speaker')).toEqual(['speaker:0:0', 'speaker:1:1', 'speaker:1:2']);
+    expect(r.played[1].pcm.length).toBe(tone(500).length);
+    expect(r.played[2].pcm.length).toBe(tone(400).length);
+    expect(r.stage.holding('speaker')).toBe(0);
+    expect(s.resets).toEqual(['speaker']);
+    late.resolve(back(late.clips));
+    await settle();
+    expect(r.keys('speaker')).toHaveLength(3);
+    // Not a failure: no fallback flag, no warning.
+    expect(r.reports.slice(1).every((x) => !x.fallback)).toBe(true);
+    expect(reportWarningSpy).not.toHaveBeenCalled();
+  });
+
+  it('still uses the stretched output of a worker that answers before the queue would run dry', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port });
+    r.behind('speaker');
+    r.stage.push('speaker', 'speaker:1:1', tone(500));
+    s.pushes()[0].resolve(back([], { holding: true, stretching: true }));
+    await settle();
+    r.advance(r.queues.speaker.ahead() - 0.31);
+    r.stage.push('speaker', 'speaker:1:2', tone(400));
+    r.advance(0.2);
+    const push = s.pushes()[1];
+    push.resolve(back([...s.pushes()[0].clips, ...push.clips]));
+    await settle();
+    r.advance(1);
+    expect(r.keys('speaker')).toEqual(['speaker:0:0', 'speaker:1:1', 'speaker:1:2']);
+    expect(r.played[2].pcm.length).toBeLessThan(tone(400).length);
+  });
+
+  it('a change listener that throws neither strands the clip nor stops the others', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port });
+    const seen: LegName[] = [];
+    r.stage.onChange(() => { throw new Error('listener broke'); });
+    r.stage.onChange((voice) => { seen.push(voice); });
+    r.behind('speaker');
+    r.stage.push('speaker', 'speaker:1:1', tone(500));
+    // The clip still goes to the worker, and the second listener still hears of it.
+    expect(s.pushes()).toHaveLength(1);
+    expect(seen).toContain('speaker');
+    s.pushes()[0].resolve(back([], { holding: true, stretching: true }));
+    await settle();
+    // The reply's own change did not stop the stage arming its flush either.
+    r.advance(r.queues.speaker.ahead() - STARVE_MARGIN_S + 0.01);
+    expect(s.flushes()).toHaveLength(1);
   });
 
   it('keeps sending clips to the worker while it reports a live carried rate, so speech cannot pass at 1 without it', async () => {

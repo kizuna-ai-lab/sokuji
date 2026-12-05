@@ -636,6 +636,19 @@ describe('createPlayback — catch-up trimming (direct path)', () => {
     expect(seconds(plays[2].pcm)).toBeCloseTo(0.45, 2);
   });
 
+  it('returns no outlets for a clip that trims to nothing, as for an empty one: nothing of it is queued', () => {
+    const { graph, plays } = fakeGraph();
+    const r = routing();
+    r.set({ speak: { other: true, me: true, them: true } });
+    const playback = createPlayback(graph, r.source, createVirtualClock(0), { enabled: () => true });
+    expect(playback.audio('speaker', 1, tone(100))).toEqual(['me']);
+    for (let i = 0; i < 4; i++) playback.audio('speaker', 1, pcm(100));
+    // The carried silent run is at its cap: this clip keeps nothing.
+    expect(playback.audio('speaker', 1, pcm(100))).toEqual([]);
+    expect(plays).toHaveLength(5);
+    expect(playback.audio('speaker', 1, new Int16Array(0))).toEqual([]);
+  });
+
   it('does not wedge the voice-idle signal on clips that trim to empty', () => {
     const { playback, plays, advance } = trimming();
     const idle: string[] = [];
@@ -741,10 +754,21 @@ describe('createPlayback — catch-up worker path', () => {
   it('rests once the worker lets its last clip go, never while it holds one', async () => {
     const t = stretching();
     t.playback.audio('speaker', 1, tone(600), 'speaker', { hint: 1.5 });
-    t.clock.advance(QUIET_MS);
+    t.clock.advance(100);
     expect(t.graph.suspended).toBe(0);
     t.pushes[0].resolve(emptied(t.pushes[0].clips));
     await settle();
+    t.clock.advance(QUIET_MS);
+    expect(t.graph.suspended).toBe(1);
+  });
+
+  it('a worker that does not answer from an empty queue does not hold the voice for ever: its clip plays at 1×, then the graph rests', async () => {
+    const t = stretching();
+    t.playback.audio('speaker', 1, tone(600), 'speaker', { hint: 1.5 });
+    t.clock.advance(QUIET_MS);
+    expect(t.graph.suspended).toBe(0);
+    expect(t.plays).toHaveLength(1);
+    t.advance(5);
     t.clock.advance(QUIET_MS);
     expect(t.graph.suspended).toBe(1);
   });

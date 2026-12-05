@@ -203,9 +203,8 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
         return [];
       }
       void graph.resume();
-      stage.push(voice, clipKey(leg, ref, index), pcm, facts);
-      // A clip with no pcm keeps its index, but the queue takes nothing: it plays on no outlet.
-      return pcm.length === 0 ? [] : outletsOf(voice);
+      // A clip with no pcm, or one trimming leaves none of, keeps its index, but the queue takes nothing: it plays on no outlet.
+      return stage.push(voice, clipKey(leg, ref, index), pcm, facts) ? outletsOf(voice) : [];
     },
 
     onVoiceIdle(listener) {
