@@ -1,0 +1,240 @@
+/**
+ * Replays recorded provider audio through the catch-up stage on a virtual timeline, once with catch-up off and once on.
+ *   CU_SAMPLES_DIR=<out dir> npx tsx scripts/dev/catch-up-probe/replay.mts <recording dir>...
+ * A recording dir holds `<provider>-<run>.jsonl` + `.wav` (Doubao: `ast2-<run>-s<N>.ogg`), `source-<lang>.vad.json`
+ * (the probes' output); `CU_DIR` (path-delimited) is read when no argument is given. `CU_ONLY` (a substring of the run
+ * name) limits the runs. Prints a markdown table. With `CU_SAMPLES_DIR`, writes 30 s before/after excerpts as Ogg Opus
+ * (needs python3 with `soundfile`) for the runs in SAMPLES.
+ * The recordings were made at fixed engine speeds, so the engine factor is not replayed. Palabra is stretched here.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { createVirtualClock } from '../../../src/lib/contract/clock';
+import { SAMPLE_RATE } from '../../../src/lib/contract/adapter';
+import { ClipQueue, type AudioTimeline } from '../../../src/lib/audio/clipQueue';
+import type { ClipKey } from '../../../src/lib/audio/clipKey';
+import { CatchUpStage, type ClipReport } from '../../../src/lib/audio/catchUp/stage';
+import { createInlineStretch } from '../../../src/lib/audio/catchUp/stretch/inlineStretch';
+import { VoiceStretcher } from '../../../src/lib/audio/catchUp/stretch/voiceStretcher';
+import {
+  bestWindow, chunkRecording, junctionExcess, lagStats, rateVariation, readWav, wavBytes,
+  type RateSpan, type RecordedClip, type WireRecord,
+} from './replayLib.mts';
+
+const STEP_MS = 10;
+const CAP_S = 900;
+/** Samples either side of a junction compared with the source's own step. */
+const JUNCTION_W = 48;
+const EXCERPT_S = 30;
+/** Runs whose excerpts are written: run name -> sample name. */
+const SAMPLES: Record<string, string> = {
+  'qwen-en': 'qwen-en2ja', 'ast2-en': 'doubao-en2ja', 'palabra-en': 'palabra-en2ja', 'qwen-ja': 'qwen-ja2en',
+};
+
+// --- instrumentation of the stretcher (private members read on purpose; this is a measuring tool) -------------------
+interface Trace {
+  input: Float32Array[]; output: Float32Array[]; outLen: number; inLen: number;
+  rates: number[]; junctions: Array<{ kind: 'entry' | 'exit'; out: number; src: number }>;
+}
+let trace: Trace = freshTrace();
+function freshTrace(): Trace { return { input: [], output: [], outLen: 0, inLen: 0, rates: [], junctions: [] }; }
+type Internals = { state: string; pNext: number };
+{
+  const proto = VoiceStretcher.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
+  const { push, emitTo, step, flush } = proto;
+  proto.push = function (this: unknown, clips: unknown, ahead: unknown) {
+    for (const c of clips as Array<{ samples: Float32Array }>) { trace.input.push(c.samples.slice()); trace.inLen += c.samples.length; }
+    return push.call(this, clips, ahead);
+  };
+  proto.emitTo = function (this: unknown, out: unknown, pTo: unknown, rate: unknown) {
+    const o = out as Float32Array;
+    trace.output.push(o.slice()); trace.outLen += o.length; trace.rates.push(rate as number);
+    return emitTo.call(this, out, pTo, rate);
+  };
+  const track = (fn: (...a: unknown[]) => unknown) => function (this: Internals, ...a: unknown[]) {
+    const before = this.state;
+    const r = fn.apply(this, a);
+    if (before === 'entering' && this.state === 'stretch') trace.junctions.push({ kind: 'entry', out: trace.outLen, src: this.pNext });
+    if (before === 'stretch' && this.state === 'pass') trace.junctions.push({ kind: 'exit', out: trace.outLen, src: this.pNext });
+    return r;
+  };
+  proto.step = track(step);
+  proto.flush = track(flush);
+}
+const joined = (parts: Float32Array[], n: number) => {
+  const x = new Float32Array(n);
+  let o = 0;
+  for (const p of parts) { x.set(p, o); o += p.length; }
+  return x;
+};
+
+// --- one replay -------------------------------------------------------------------------------------------------
+interface Played { at: number; end: number; pcm: Int16Array }
+interface Run {
+  reports: ClipReport[]; played: Map<number, Played>; spans: Array<{ arrival: number; end: number }>;
+  excess: number[]; rateChangePerMin: number; excessWorst: number; junctions: number;
+}
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+const indexOf = (key: string) => Number(key.slice(key.lastIndexOf(':') + 1));
+
+async function replay(clips: RecordedClip[], on: boolean): Promise<Run> {
+  trace = freshTrace();
+  const clock = createVirtualClock(0);
+  const plays: Array<Played & { onEnded: () => void; done: boolean }> = [];
+  const timeline: AudioTimeline = {
+    now: () => clock.now() / 1000,
+    play(pcm, at, onEnded) {
+      const p = { at, end: at + pcm.length / SAMPLE_RATE, pcm, onEnded, done: false };
+      plays.push(p);
+      return () => { p.done = true; };
+    },
+  };
+  const queues = { speaker: new ClipQueue<ClipKey>(timeline), participant: new ClipQueue<ClipKey>(timeline) };
+  const stage = new CatchUpStage(queues, { enabled: () => on, stretcher: on ? createInlineStretch() : undefined }, clock);
+  const reports: ClipReport[] = [];
+  const played = new Map<number, Played>();
+  let seen = 0;
+  stage.onReport((r) => {
+    reports.push(r);
+    if (plays.length > seen) played.set(indexOf(r.key), plays[plays.length - 1]);
+    seen = plays.length;
+  });
+
+  const arrivalMs = clips.map((c) => Math.round(c.at * 1000));
+  let next = 0;
+  for (;;) {
+    while (next < clips.length && arrivalMs[next] <= clock.now()) {
+      stage.push('speaker', `speaker:1:${next}` as ClipKey, clips[next].pcm);
+      next++;
+    }
+    await settle();
+    if (next >= clips.length && stage.holding('speaker') === 0 && queues.speaker.ahead() === 0) break;
+    if (clock.now() / 1000 > CAP_S) throw new Error('replay did not finish');
+    const target = next < clips.length ? Math.min(clock.now() + STEP_MS, arrivalMs[next]) : clock.now() + STEP_MS;
+    clock.advance(Math.max(target - clock.now(), 1));
+    for (const p of plays) if (!p.done && p.end <= clock.now() / 1000 + 1e-9) { p.done = true; p.onEnded(); }
+  }
+  await settle();
+  stage.dispose();
+
+  const spans = [...played.entries()].map(([i, p]) => ({ arrival: clips[i].at, end: p.end }));
+  const out = joined(trace.output, trace.outLen);
+  const src = joined(trace.input, trace.inLen);
+  const excess = trace.junctions.map((j) => junctionExcess(out, j.out, src, j.src, JUNCTION_W));
+  const first = Math.min(...[...played.values()].map((p) => p.at));
+  const last = Math.max(...spans.map((s) => s.end));
+  return {
+    reports, played, spans, excess, junctions: excess.length,
+    excessWorst: excess.length ? Math.max(...excess) : 0,
+    rateChangePerMin: on && last > first ? rateVariation(trace.rates) / ((last - first) / 60) : 0,
+  };
+}
+
+// --- recordings --------------------------------------------------------------------------------------------------
+function decodeOgg(file: string): Int16Array {
+  const code = 'import sys,soundfile as sf\nx,sr=sf.read(sys.argv[1],dtype="int16")\nif sr!=24000: sys.exit(3)\nif x.ndim>1: x=x[:,0]\nsys.stdout.buffer.write(x.tobytes())';
+  const r = spawnSync('python3', ['-c', code, file], { maxBuffer: 1 << 28 });
+  if (r.status !== 0) throw new Error(`cannot decode ${file}: ${r.stderr}`);
+  const b = r.stdout;
+  return new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+}
+
+function loadClips(dir: string, name: string): RecordedClip[] {
+  const records = fs.readFileSync(path.join(dir, `${name}.jsonl`), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as WireRecord);
+  if (name.startsWith('ast2')) {
+    // One clip per TTS sentence, as the app emits them.
+    const clips: RecordedClip[] = [];
+    let k = 0;
+    for (const r of records) {
+      if (r.type !== 'audio') continue;
+      k++;
+      const pcm = decodeOgg(path.join(dir, `${name}-s${k}.ogg`));
+      if (pcm.length >= 24) clips.push({ at: r.t / 1000, pcm });
+    }
+    return clips.sort((a, b) => a.at - b.at);
+  }
+  return chunkRecording(records, readWav(fs.readFileSync(path.join(dir, `${name}.wav`))).pcm);
+}
+
+const sourceLang = (name: string) => { const s = name.slice(name.lastIndexOf('-') + 1); return s === 'en' || s === 'ja' ? s : 'ja'; };
+
+// --- samples -------------------------------------------------------------------------------------------------------
+function render(plays: Played[], from: number, to: number): Int16Array {
+  const out = new Int16Array(Math.round((to - from) * SAMPLE_RATE));
+  for (const p of plays) {
+    if (p.end <= from || p.at >= to) continue;
+    const o = Math.round((p.at - from) * SAMPLE_RATE);
+    for (let i = 0; i < p.pcm.length; i++) { const j = o + i; if (j >= 0 && j < out.length) out[j] = p.pcm[i]; }
+  }
+  return out;
+}
+
+interface SampleJob { wav: string; ogg: string }
+function excerpts(name: string, off: Run, on: Run, dir: string, jobs: SampleJob[], tmp: string): string {
+  const spans: RateSpan[] = on.reports.filter((r) => on.played.has(indexOf(r.key))).map((r) => {
+    const p = on.played.get(indexOf(r.key))!;
+    return { at: p.at, end: p.end, rate: r.stretchedS > 0 ? r.rateMean : 1 };
+  });
+  const w = bestWindow(spans, EXCERPT_S, 1);
+  const inWindow = [...on.played.entries()].filter(([, p]) => p.end > w.start && p.at < w.start + EXCERPT_S).map(([i]) => i);
+  const [lo, hi] = [Math.min(...inWindow), Math.max(...inWindow)];
+  const before = [...off.played.entries()].filter(([i]) => i >= lo && i <= hi).map(([, p]) => p);
+  const b0 = Math.min(...before.map((p) => p.at));
+  const b1 = Math.max(...before.map((p) => p.end));
+  const sample = SAMPLES[name];
+  const parts: Array<[string, Int16Array]> = [
+    ['before', render(before, b0, b1)],
+    ['after', render([...on.played.values()], w.start, w.start + EXCERPT_S)],
+  ];
+  for (const [which, pcm] of parts) {
+    const wav = path.join(tmp, `${sample}-${which}.wav`);
+    fs.writeFileSync(wav, wavBytes(pcm, SAMPLE_RATE));
+    jobs.push({ wav, ogg: `${sample}-${which}.ogg` });
+  }
+  void dir;
+  return `${sample}: ${name}, playback ${w.start.toFixed(0)}-${(w.start + EXCERPT_S).toFixed(0)} s (after), mean rate ${w.meanRate.toFixed(2)}; before = the same clips ${lo}-${hi} at 1x, ${(b1 - b0).toFixed(1)} s`;
+}
+
+// --- main ----------------------------------------------------------------------------------------------------------
+const dirs = process.argv.length > 2 ? process.argv.slice(2) : (process.env.CU_DIR ?? '').split(path.delimiter).filter(Boolean);
+if (dirs.length === 0) { console.error('usage: replay.mts <recording dir>...  (or CU_DIR)'); process.exit(2); }
+const samplesDir = process.env.CU_SAMPLES_DIR;
+const only = process.env.CU_ONLY;
+const jobs: SampleJob[] = [];
+const notes: string[] = [];
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'replay-'));
+
+console.log('| run | dir | clips | off end lag s | on end lag s | off peak s | on peak s | trimmed s | stretched s | max rate | entries | exits | starved | rate change /min | worst junction excess FS | junctions |');
+console.log('|' + '---|'.repeat(16));
+for (const dir of dirs) {
+  const runs = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => f.slice(0, -6)).sort();
+  for (const name of runs) {
+    if (only && !name.includes(only)) continue;
+    const lang = sourceLang(name);
+    const vadFile = path.join(dir, `source-${lang}.vad.json`);
+    const srcEnd = (JSON.parse(fs.readFileSync(vadFile, 'utf8')) as { vad: number[][] }).vad.at(-1)![1];
+    const clips = loadClips(dir, name);
+    if (clips.length === 0) { console.log(`| ${name} | | no audio |`); continue; }
+    const off = await replay(clips, false);
+    const on = await replay(clips, true);
+    const a = lagStats(off.spans, srcEnd);
+    const b = lagStats(on.spans, srcEnd);
+    const last = on.reports[on.reports.length - 1];
+    const trimmed = on.reports.reduce((s, r) => s + (r.inS - r.trimmedS), 0);
+    const stretched = on.reports.reduce((s, r) => s + r.stretchedS, 0);
+    const maxRate = on.reports.reduce((m, r) => Math.max(m, r.rateMax), 1);
+    console.log(`| ${name} | ${lang === 'en' ? 'en→ja' : 'ja→en'} | ${clips.length} | ${a.endLag.toFixed(1)} | ${b.endLag.toFixed(1)} | ${a.peakBacklog.toFixed(1)} | ${b.peakBacklog.toFixed(1)} | ${trimmed.toFixed(1)} | ${stretched.toFixed(1)} | ${maxRate.toFixed(2)} | ${last.entries} | ${last.exits} | ${last.starved} | ${on.rateChangePerMin.toFixed(2)} | ${on.excessWorst.toFixed(5)} | ${on.junctions} |`);
+    if (samplesDir && SAMPLES[name]) notes.push(excerpts(name, off, on, dir, jobs, tmp));
+  }
+}
+
+if (samplesDir && jobs.length > 0) {
+  fs.mkdirSync(samplesDir, { recursive: true });
+  const code = 'import sys,soundfile as sf\nfor w,o in zip(sys.argv[1::2],sys.argv[2::2]):\n    x,sr=sf.read(w)\n    sf.write(o,x,sr,format="OGG",subtype="OPUS")';
+  const r = spawnSync('python3', ['-c', code, ...jobs.flatMap((j) => [j.wav, path.join(samplesDir, j.ogg)])]);
+  if (r.status !== 0) throw new Error(`encoding failed: ${r.stderr}`);
+  console.log('\nSamples:\n' + notes.map((n) => `- ${n}`).join('\n'));
+}
+fs.rmSync(tmp, { recursive: true, force: true });
