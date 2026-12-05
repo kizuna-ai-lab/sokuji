@@ -13,6 +13,8 @@ const CLIP = (SR * 40) / 1000;
 const SLEW_PER_BLOCK = (RATE_SLEW_PER_S * BLOCK_MS) / 1000;
 /** The fixture is 9.7 s; at the default slew a glide 1.5 -> 1 alone takes 16.7 s of output. */
 const FAST_SLEW_FOR_SHORT_FIXTURE = 0.5;
+/** More blocks than any test here produces (the 48 s tone needs about 3500). */
+const RUNAWAY_BLOCKS = 20000;
 /** `outputLatency` and the pipeline's whole latency (`inputLatency` + `outputLatency`) at 24 kHz, pinned by streamingStretch.test.ts. */
 const OUTPUT_LATENCY = 1440;
 const LATENCY = 2880;
@@ -106,7 +108,14 @@ class Voice {
   last!: StretchReply;
 
   constructor(engine: StreamingStretch, slewPerS?: number) {
-    this.vs = new VoiceStretcher(engine, { slewPerS, onBlock: (r) => this.rates.push(r) });
+    this.vs = new VoiceStretcher(engine, {
+      slewPerS,
+      onBlock: (r) => {
+        this.rates.push(r);
+        // A stream that stops consuming input would spin inside one push; fail instead of hanging the run.
+        if (this.rates.length > RUNAWAY_BLOCKS) throw new Error(`runaway stream: ${this.rates.length} blocks, rate ${r}`);
+      },
+    });
   }
 
   static async create(slewPerS?: number): Promise<Voice> {
@@ -311,6 +320,40 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       expect(after.slice(1).every((r) => r === MAX_CATCH_UP / 1.3)).toBe(true);
     });
 
+    it('holds MAX_CATCH_UP / engine for a clip still in the pipeline when the next clips carry a lower engine factor', async () => {
+      const v = await Voice.create();
+      const sent = [...clipsOf(tone(7), CLIP, { engine: 1.3 }), ...clipsOf(tone(4), CLIP, { engine: 1 })];
+      v.pushEach(sent, 10);
+      v.flush();
+      const engineOf = new Map(sent.map((c) => [c.id, c.engine]));
+      expect(v.got.map((c) => c.id)).toEqual(sent.map((c) => c.id));
+      const worst = Math.max(...v.got.map((c) => (engineOf.get(c.id) ?? 1) * c.rateMax));
+      expect(worst).toBeLessThanOrEqual(MAX_CATCH_UP + 1e-9);
+      // Engine 1.3 reached its cap; once the pipeline holds engine-1 input only, the rate rises past it at the slew.
+      const cap = MAX_CATCH_UP / 1.3;
+      expect(v.rates).toContain(cap);
+      expect(v.rates[v.rates.length - 1]).toBeGreaterThan(cap + 0.05);
+      expect(maxAdjacentChange(v.rates)).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-12);
+
+      // A higher-engine clip left short of a block is released by the flush under its own cap.
+      const w = await Voice.create(FAST_SLEW_FOR_SHORT_FIXTURE);
+      w.pushEach(clipsOf(tone(3)), 10);
+      expect(w.rates[w.rates.length - 1]).toBe(MAX_CATCH_UP);
+      const blockIn = MAX_CATCH_UP * BLOCK;
+      const held = 3 * SR - (LATENCY + w.rates.reduce((n, r) => n + Math.round(r * BLOCK), 0));
+      w.push(clipsOf(tone(1).subarray(0, blockIn - held), blockIn), 10); // one more block at 1.5: nothing held after it
+      expect(w.rates[w.rates.length - 1]).toBe(MAX_CATCH_UP);
+      const [last] = clipsOf(tone(1).subarray(0, 200), 200, { engine: 1.3 }); // short of a block even at the 1.3 cap
+      const blocks = w.rates.length;
+      w.push([last], 10);
+      expect(w.rates.length).toBe(blocks);
+      w.flush();
+      const back = w.got[w.got.length - 1];
+      expect(back.id).toBe(last.id);
+      expect(back.samples.length).toBeGreaterThan(100);
+      expect(1.3 * back.rateMax).toBeLessThanOrEqual(MAX_CATCH_UP + 1e-9);
+    });
+
     it('keeps the pitch of a tone', async () => {
       const v = await Voice.create(FAST_SLEW_FOR_SHORT_FIXTURE);
       v.pushEach(clipsOf(tone(4)), 10);
@@ -365,6 +408,35 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       expect(maxStep(out, x - BLOCK, x + BLOCK)).toBeLessThanOrEqual(maxStep(gapped, resume - BLOCK, resume + BLOCK) + 0.01);
       expect(same(out.subarray(x), gapped.subarray(resume))).toBe(true);
       expect(out.length - x).toBeGreaterThan(SR); // the stream exited well before its end
+    });
+  });
+
+  describe('non-finite inputs', () => {
+    /** Enters on 1 s of speech at aheadS 10, then pushes 1 s more at `later` and flushes. */
+    async function stretchThen(later: number, slewPerS?: number) {
+      const v = await Voice.create(slewPerS);
+      const sent = clipsOf(FIXTURE.subarray(0, SR));
+      v.pushEach(sent, 10);
+      expect(v.last.stretching).toBe(true);
+      const more = clipsOf(FIXTURE.subarray(SR, 2 * SR));
+      v.pushEach(more, later);
+      v.flush();
+      expect(v.got.map((c) => c.id)).toEqual([...sent, ...more].map((c) => c.id));
+      return v;
+    }
+
+    it.each([NaN, Infinity])('an aheadS of %s while stretching counts as 0 and returns promptly', async (bad) => {
+      const v = await stretchThen(bad);
+      const zero = await stretchThen(0);
+      expect(v.rates).toEqual(zero.rates);
+      expect(same(v.output(), zero.output())).toBe(true);
+    });
+
+    it('a NaN slewPerS behaves as the default', async () => {
+      const v = await stretchThen(3, NaN);
+      const dflt = await stretchThen(3);
+      expect(v.rates).toEqual(dflt.rates);
+      expect(same(v.output(), dflt.output())).toBe(true);
     });
   });
 

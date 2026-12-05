@@ -60,7 +60,7 @@ export class VoiceStretcher {
   /** Input position the next output sample stands for (the entry point while entering). */
   private pNext = 0;
   private applied = 1;
-  /** Hint and engine factor of the clip at the input position. */
+  /** Hint and engine factor of the clip at the input position (the target's); the cap reads the whole pipeline. */
   private hint = 0;
   private engineFactor = 1;
   private aheadS = 0;
@@ -78,12 +78,13 @@ export class VoiceStretcher {
     this.inputLatency = stretch.inputLatency;
     this.outputLatency = stretch.outputLatency;
     this.preRoll = stretch.outputSeekLength(1);
-    this.slewSeconds = (BLOCK_S * (opts.slewPerS ?? RATE_SLEW_PER_S)) / RATE_SLEW_PER_S;
+    const slewPerS = opts.slewPerS !== undefined && Number.isFinite(opts.slewPerS) ? opts.slewPerS : RATE_SLEW_PER_S;
+    this.slewSeconds = (BLOCK_S * slewPerS) / RATE_SLEW_PER_S;
   }
 
   /** Feeds clips in order; `aheadS`: the voice's queued seconds when they were sent. Returns the clips completed so far. */
   push(clips: readonly StretchClip[], aheadS: number): StretchReply {
-    this.aheadS = aheadS;
+    this.aheadS = Number.isFinite(aheadS) ? aheadS : 0;
     for (const clip of clips) {
       const start = this.inputEnd;
       this.inputEnd += clip.samples.length;
@@ -102,7 +103,8 @@ export class VoiceStretcher {
       this.toPass();
       this.starved++;
     } else if (this.state === 'stretch') {
-      const r = this.applied;
+      // Everything held comes out now: the cap covers every clip still in the pipeline.
+      const r = Math.min(this.applied, this.capOver(this.pNext, this.inputEnd));
       const rest = this.inputEnd - this.consumed;
       if (rest > 0) {
         const out = this.stretch.process(this.read(this.consumed, rest), Math.round(rest / r));
@@ -157,9 +159,11 @@ export class VoiceStretcher {
 
     this.clipAt(this.consumed);
     const target = this.target();
-    const rate = Math.min(this.cap(), slew(this.applied, target, this.slewSeconds));
+    const slewed = slew(this.applied, target, this.slewSeconds);
+    // The block's output stands for input from pNext on, its input runs to consumed + n: both are under the cap.
+    const rate = Math.min(this.capOver(this.pNext, this.consumed + Math.round(slewed * BLOCK)), slewed);
     const n = Math.round(rate * BLOCK);
-    if (this.inputEnd - this.consumed < n) return false;
+    if (!(n >= 1) || this.inputEnd - this.consumed < n) return false;
     const input = this.read(this.consumed, n);
     this.applied = rate;
     this.consumed += n;
@@ -190,9 +194,17 @@ export class VoiceStretcher {
     return Math.max(1, blockTarget({ backlogS: this.backlogS(), hint: this.hint, engine: this.engineFactor }));
   }
 
-  /** MAX_CATCH_UP ÷ engine, never below 1: it binds at once when a clip's engine factor rises. */
-  private cap(): number {
-    return Math.max(1, MAX_CATCH_UP / (this.engineFactor >= 1 ? this.engineFactor : 1));
+  /**
+   * MAX_CATCH_UP ÷ the largest engine factor of the clips with input in [from, to), never below 1. It binds at once
+   * when a higher factor enters the pipeline and holds until the output has passed the last such clip, so every
+   * clip's engine × rate stays within MAX_CATCH_UP.
+   */
+  private capOver(from: number, to: number): number {
+    let engine = 1;
+    for (const c of this.held) {
+      if (c.start < to && c.end > from && c.end > c.start && c.clip.engine > engine) engine = c.clip.engine;
+    }
+    return Math.max(1, MAX_CATCH_UP / engine);
   }
 
   /** The clip holding input position `pos`; its hint and engine become the stream's. None: the last ones stay. */
