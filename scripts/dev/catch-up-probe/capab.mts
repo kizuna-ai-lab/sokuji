@@ -26,8 +26,9 @@ fs.mkdirSync(OUT, { recursive: true });
 const RATE = 24_000;
 const keyOf = (f: string) => secret(fs.readFileSync(path.join(os.homedir(), '.config/eval-keys', f), 'utf8'));
 const which = process.argv[2] ?? '';
+// The name is a file name below: a probe name, never a path.
+if (!/^[a-z0-9-]+$/.test(which)) { console.error('usage: capab.mts <probe name>'); process.exit(2); }
 const logFile = path.join(OUT, `${which}.jsonl`);
-fs.writeFileSync(logFile, '');
 const T0 = Date.now();
 const log = (o: Record<string, unknown>) => fs.appendFileSync(logFile, `${redact(JSON.stringify({ t: Date.now() - T0, ...o }))}\n`);
 const b64 = (p: Int16Array) => Buffer.from(p.buffer, p.byteOffset, p.byteLength).toString('base64');
@@ -35,8 +36,12 @@ const parse = (d: WebSocket.RawData) => { try { return JSON.parse(String(d)) as 
 const waitFor = async (pred: () => boolean, ms: number) => { const e = Date.now() + ms; while (!pred() && Date.now() < e) await sleep(40); return pred(); };
 const short = (x: unknown) => redact(JSON.stringify(x) ?? '').slice(0, 260);
 
-/** The first 25 s of the round-1 Japanese source: three short utterances, the same content in every case. */
-const SRC_JA = readWav(path.join(OUT, '../catch-up/source-ja.wav'), RATE).subarray(0, 25 * RATE);
+/**
+ * The first 25 s of the round-1 Japanese source: three short utterances, the same content in every case. That recording is not
+ * committed (probe.mts makes it), and only the cases that send speech read it, when they do.
+ */
+let srcJa: Int16Array | undefined;
+const SRC_JA = (): Int16Array => (srcJa ??= readWav(path.join(OUT, '../catch-up/source-ja.wav'), RATE).subarray(0, 25 * RATE));
 
 class Case {
   chunks: Array<{ t: number; dur: number; rms: number }> = [];
@@ -104,7 +109,14 @@ async function openaiRealtime(model: string): Promise<void> {
     if (o.midSpeed !== undefined) {
       onDelta = () => { if (deltas === (o.midAfter ?? 10)) { onDelta = null; c.reply(`sent session.update speed=${o.midSpeed} after ${deltas} audio deltas (${((Date.now() - t) / 1000).toFixed(1)} s into the response)`); update(o.midSpeed); } };
     }
-    await waitFor(() => done, 90_000); await sleep(400);
+    onDelta = null;
+    if (!(await waitFor(() => done, 90_000))) {
+      // Still streaming: ended here, so none of its audio or its response.done reaches the next case.
+      ws.send(JSON.stringify({ type: 'response.cancel' }));
+      c.reply('response.cancel sent after 90 s');
+      await waitFor(() => done, 10_000);
+    }
+    await sleep(400);
     c.reply(`wall ${((Date.now() - t) / 1000).toFixed(1)} s`);
     return c;
   }
@@ -146,7 +158,7 @@ async function openaiLive(): Promise<void> {
       else if (e.type !== 'session.input_transcript.delta' && e.type !== 'session.output_transcript.delta' && e.type !== 'session.usage.updated') c.reply(String(e.type), e.type === 'session.closed' ? e : undefined);
     });
     if (!(await waitFor(() => started || dead, 20_000)) || !started) return c;
-    await feed((ch) => ws.send(JSON.stringify({ type: 'session.input_audio.append', audio: b64(ch) })), SRC_JA, () => dead, 9000,
+    await feed((ch) => ws.send(JSON.stringify({ type: 'session.input_audio.append', audio: b64(ch) })), SRC_JA(), () => dead, 9000,
       v.mid ? [{ ms: 10_000, fn: () => { ws.send(JSON.stringify(v.mid)); c.reply('sent mid-session ' + short(v.mid)); } }] : undefined);
     ws.close();
     return c;
@@ -167,6 +179,7 @@ async function openaiTranslate(): Promise<void> {
   const cases = await Promise.all(variants.map(async (v) => {
     const c = new Case(v.name.replace(/[^a-z0-9.=-]+/gi, '_'));
     const ws = new WebSocket('wss://api.openai.com/v1/realtime/translations?model=gpt-realtime-translate', ['realtime', `openai-insecure-api-key.${key}`]);
+    ws.on('error', (e) => log({ type: 'ws_error', m: String(e).slice(0, 100) }));
     let ready = false; let dead = false;
     ws.on('close', (code, r) => { dead = true; c.reply('ws_close', { code, reason: String(r).slice(0, 100) }); });
     ws.on('message', (d) => {
@@ -178,7 +191,7 @@ async function openaiTranslate(): Promise<void> {
     });
     if (!(await waitFor(() => ready || dead || c.replies.some((r) => r.startsWith('error')), 20_000))) return c;
     if (!ready) return c;
-    await feed((ch) => ws.send(JSON.stringify({ type: 'session.input_audio_buffer.append', audio: b64(ch) })), SRC_JA, () => dead, 9000,
+    await feed((ch) => ws.send(JSON.stringify({ type: 'session.input_audio_buffer.append', audio: b64(ch) })), SRC_JA(), () => dead, 9000,
       v.mid ? [{ ms: 10_000, fn: () => { ws.send(JSON.stringify(v.mid)); c.reply('sent mid-session update'); } }] : undefined);
     ws.close();
     return c;
@@ -227,6 +240,7 @@ async function gemini(): Promise<void> {
   // Live Translate model, audio input: instruction and speechConfig variants.
   async function translate(name: string, instr: string, mut?: (s: any) => void): Promise<Case> {
     const c = new Case(name); const ws = new WebSocket(liveUrl(key)); let ok = false; let dead = false;
+    ws.on('error', (e) => log({ type: 'ws_error', m: String(e).slice(0, 100) }));
     ws.on('close', (code, r) => { dead = true; c.reply('ws_close', { code, reason: String(r).slice(0, 200) }); });
     ws.on('open', () => ws.send(JSON.stringify(mk('gemini-4-live-translate', 'translate', instr, mut))));
     ws.on('message', (d, bin) => {
@@ -235,7 +249,7 @@ async function gemini(): Promise<void> {
       for (const p of m.serverContent?.modelTurn?.parts ?? []) { const i = p.inlineData; if (i?.data && i.mimeType?.startsWith('audio/')) { const pcm = base64ToPcm(i.data); c.audio(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength), pcmRate(i.mimeType)); } }
     });
     await waitFor(() => ok || dead, 15_000); if (!ok) { c.reply('no setupComplete'); return c; }
-    await feed((ch) => ws.send(geminiAudio(ch)), SRC_JA, () => dead, 9000);
+    await feed((ch) => ws.send(geminiAudio(ch)), SRC_JA(), () => dead, 9000);
     ws.close(); return c;
   }
   const base = 'Translate Japanese speech into English speech.';
@@ -271,6 +285,7 @@ async function qwen(): Promise<void> {
     await sleep(i * 7500); // QwenCloud: 10 dials a minute
     const c = new Case(v.name.replace(/[^a-z0-9.=-]+/gi, '_')); cases.push(c);
     const ws = new WebSocket('wss://maas.qwencloudapi.com/api-ws/v1/realtime?model=qwen3.8-livetranslate-flash-realtime', { headers: { Authorization: `Bearer ${key}` } });
+    ws.on('error', (e) => log({ type: 'ws_error', m: String(e).slice(0, 100) }));
     let ready = false; let dead = false;
     ws.on('close', (code, r) => { dead = true; c.reply('ws_close', { code, reason: String(r).slice(0, 100) }); });
     ws.on('message', (d) => {
@@ -282,7 +297,7 @@ async function qwen(): Promise<void> {
     });
     await waitFor(() => ready || dead || c.replies.some((r) => r.startsWith('error')), 15_000);
     if (!ready) return;
-    await feed((ch) => ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: b64(ch) })), SRC_JA, () => dead, 9000,
+    await feed((ch) => ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: b64(ch) })), SRC_JA(), () => dead, 9000,
       v.mid ? [{ ms: 10_000, fn: () => { ws.send(JSON.stringify(v.mid)); c.reply('sent second session.update'); } }] : undefined);
     ws.send(JSON.stringify({ type: 'session.finish' })); await sleep(300); ws.close();
   }));
@@ -316,6 +331,7 @@ async function ast2(): Promise<void> {
     const c = new Case(v.name.replace(/[^a-z0-9.=_-]+/gi, '_'));
     const ids = { session: randomUUID(), connection: randomUUID() }; let seq = 0; let started = false; let dead = false; let chunks: Buffer[] = []; let sentences = 0; let total = 0;
     const ws = new WebSocket(ast2Url({ kind: 'apiKey', apiKey } as never)); ws.binaryType = 'arraybuffer';
+    ws.on('error', (e) => log({ type: 'ws_error', m: String(e).slice(0, 100) }));
     ws.on('close', (code, r) => { dead = true; c.reply('ws_close', { code, reason: String(r).slice(0, 100) }); });
     ws.on('message', (d) => {
       let r: any; try { r = decodeResponse(d as ArrayBuffer); } catch { return; }
@@ -354,6 +370,7 @@ async function palabra(): Promise<void> {
     const t: any = setTask(cfg); Object.assign(t.data.pipeline.translation_queue_configs.global, { auto_tempo: true, min_tempo: min, max_tempo: max }); return t;
   };
   const c = new Case('palabra-set_task-updates'); const ws = new WebSocket(directUrl('capab', { kind: 'apiKey', apiKey: key } as never)); let dead = false; let running = false;
+  ws.on('error', (e) => log({ type: 'ws_error', m: String(e).slice(0, 100) }));
   const passAt: number[] = [];
   ws.on('close', (code, r) => { dead = true; c.reply('ws_close', { code, reason: String(r).slice(0, 100) }); });
   ws.on('message', (d) => {
@@ -366,14 +383,14 @@ async function palabra(): Promise<void> {
   ws.send(JSON.stringify(mkTask(1.0, 1.0))); c.reply('set_task #1 auto_tempo min=max=1.0');
   for (let i = 0; i < 20 && !running; i++) { await sleep(300); ws.send(JSON.stringify(GET_TASK)); }
   const send = (ch: Int16Array) => { if (ws.readyState === WebSocket.OPEN) ws.send(inputAudio(ch)); };
-  const pass = async (label: string) => { passAt.push(Date.now()); c.reply(`pass ${label} starts`); await feed(send, SRC_JA, () => dead, 14_000); };
+  const pass = async (label: string) => { passAt.push(Date.now()); c.reply(`pass ${label} starts`); await feed(send, SRC_JA(), () => dead, 14_000); };
   await pass('1 (tempo 1.0)');
   ws.send(JSON.stringify(mkTask(1.35, 1.35))); c.reply('sent set_task min=max=1.35 (between passes)'); await sleep(1500);
   await pass('2 (tempo 1.35)');
   ws.send(JSON.stringify(mkTask(1.0, 1.0))); c.reply('sent set_task min=max=1.0 (between passes)'); await sleep(1500);
   await pass('3 (tempo 1.0)');
   passAt.push(Date.now()); c.reply('pass 4 starts (tempo 1.0; set_task min=max=1.35 sent 8 s into it)');
-  await feed(send, SRC_JA, () => dead, 14_000, [{ ms: 8000, fn: () => { ws.send(JSON.stringify(mkTask(1.35, 1.35))); c.reply('sent set_task min=max=1.35 mid-pass'); } }]);
+  await feed(send, SRC_JA(), () => dead, 14_000, [{ ms: 8000, fn: () => { ws.send(JSON.stringify(mkTask(1.35, 1.35))); c.reply('sent set_task min=max=1.35 mid-pass'); } }]);
   await pass('5 (tempo 1.35 still)');
   try { ws.send(JSON.stringify(END_TASK)); } catch { /* */ }
   ws.close();
@@ -421,5 +438,11 @@ const TESTS: Record<string, () => Promise<void>> = {
   gemini, qwen, ast2, palabra, 'soniox-tts': sonioxTts,
 };
 const extra = (globalThis as any).__capab as Record<string, () => Promise<void>> | undefined;
-try { await (TESTS[which] ?? extra?.[which] ?? (() => { throw new Error('unknown test'); }))(); } catch (e) { log({ type: 'fatal', m: redact(String(e)).slice(0, 300) }); console.error('fatal', redact(String(e)).slice(0, 200)); }
-process.exit(0);
+let failed = false;
+try {
+  const run = TESTS[which] ?? extra?.[which];
+  if (!run) throw new Error('unknown test');
+  fs.writeFileSync(logFile, '');
+  await run();
+} catch (e) { failed = true; log({ type: 'fatal', m: redact(String(e)).slice(0, 300) }); console.error('fatal', redact(String(e)).slice(0, 200)); }
+process.exit(failed ? 1 : 0);

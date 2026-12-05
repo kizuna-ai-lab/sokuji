@@ -307,13 +307,15 @@ async function soniox(): Promise<void> {
 const PROVIDERS: Record<string, () => Promise<void>> = { gemini, qwen, 'palabra': () => palabra(false), 'palabra-autotempo': () => palabra(true), ast2, soniox, 'openai-translate': openaiTranslate, 'openai-live': openaiLive, 'openai-realtime': openaiRealtime };
 void mono;
 const extra = (globalThis as any).__extra as Record<string, () => Promise<void>> | undefined;
+let failed = false;
 try {
   const fn = PROVIDERS[provider] ?? extra?.[provider];
   if (!fn) throw new Error(`unknown provider ${provider}`);
   await fn();
-} catch (e) { log({ type: 'fatal', message: redact(String(e)).slice(0, 300) }); console.error('fatal:', redact(String(e)).slice(0, 200)); }
+} catch (e) { failed = true; log({ type: 'fatal', message: redact(String(e)).slice(0, 300) }); console.error('fatal:', redact(String(e)).slice(0, 200)); }
 const all = Buffer.concat(got);
 if (all.length) writeWav(`${file}.wav`, new Int16Array(all.buffer.slice(all.byteOffset, all.byteOffset + all.length - (all.length % 2))), RATE);
 console.log(`${provider}-${runName}: ${got.length} chunks, ${(all.length / 2 / RATE).toFixed(1)} s audio`);
-process.exit(0);
+// The partial audio is saved either way; a probe that failed says so to its caller.
+process.exit(failed ? 1 : 0);
 void flag;

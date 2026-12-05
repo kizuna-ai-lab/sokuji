@@ -16,7 +16,7 @@ import { SAMPLE_RATE } from '../../../src/lib/contract/adapter';
 import { MAX_CATCH_UP } from '../../../src/lib/audio/catchUp/constants';
 import { ClipQueue, type AudioTimeline } from '../../../src/lib/audio/clipQueue';
 import type { ClipKey } from '../../../src/lib/audio/clipKey';
-import { CatchUpStage, type ClipReport } from '../../../src/lib/audio/catchUp/stage';
+import { CatchUpStage, type ClipReport, type StretchPort, type StretchReply } from '../../../src/lib/audio/catchUp/stage';
 import { createInlineStretch } from '../../../src/lib/audio/catchUp/stretch/inlineStretch';
 import { VoiceStretcher } from '../../../src/lib/audio/catchUp/stretch/voiceStretcher';
 import {
@@ -89,7 +89,22 @@ interface Run {
   reports: ClipReport[]; played: Map<number, Played>; spans: Array<{ arrival: number; end: number }>;
   excess: number[]; rateChangePerMin: number; excessWorst: number; excessSeam: number; junctions: number;
 }
-const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+/** The in-process stretcher, counting the calls it has not answered yet: the first one waits for the WASM to start. */
+function trackedStretch(): { port: StretchPort; outstanding: () => number } {
+  const inner = createInlineStretch();
+  let n = 0;
+  const track = (p: Promise<StretchReply>): Promise<StretchReply> => {
+    n++;
+    const done = () => { n--; };
+    p.then(done, done);
+    return p;
+  };
+  return {
+    port: { push: (...a) => track(inner.push(...a)), flush: (...a) => track(inner.flush(...a)), reset: (v) => inner.reset(v), dispose: () => inner.dispose() },
+    outstanding: () => n,
+  };
+}
 const indexOf = (key: string) => Number(key.slice(key.lastIndexOf(':') + 1));
 
 async function replay(clips: RecordedClip[], on: boolean): Promise<Run> {
@@ -105,7 +120,10 @@ async function replay(clips: RecordedClip[], on: boolean): Promise<Run> {
     },
   };
   const queues = { speaker: new ClipQueue<ClipKey>(timeline), participant: new ClipQueue<ClipKey>(timeline) };
-  const stage = new CatchUpStage(queues, { enabled: () => on, stretcher: on ? createInlineStretch() : undefined }, clock);
+  const stretch = on ? trackedStretch() : undefined;
+  /** Lets every continuation run, and waits for the stretcher's replies: the clock does not move while one is outstanding. */
+  const settle = async () => { do await tick(); while ((stretch?.outstanding() ?? 0) > 0); };
+  const stage = new CatchUpStage(queues, { enabled: () => on, stretcher: stretch?.port }, clock);
   const reports: ClipReport[] = [];
   const played = new Map<number, Played>();
   let seen = 0;
