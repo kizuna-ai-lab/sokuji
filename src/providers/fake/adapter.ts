@@ -1,4 +1,4 @@
-import type { Adapter, AdapterEventKind, AdapterEvents, AdapterSession, SessionContext } from '../../lib/contract/adapter';
+import type { Adapter, AdapterEventKind, AdapterEvents, AdapterSession, Heard, SessionContext } from '../../lib/contract/adapter';
 import type { Clock } from '../../lib/contract/clock';
 import type { FakeScript, ScriptBlock, ScriptStep } from './script';
 import { msForText, synthPcm } from './synth';
@@ -138,15 +138,17 @@ class FakeSession implements AdapterSession {
   }
 
   private schedule(block: ScriptBlock, delay: number): void {
+    // A script states when a source was heard from the start of its block (its `startAt`); the run's clock puts the block at now + delay.
+    const shift = this.clock.now() + delay - block.startAt;
     for (const step of block.steps) {
-      this.cancels.push(this.clock.setTimeout(() => this.play(step), delay + step.at));
+      this.cancels.push(this.clock.setTimeout(() => this.play(step, shift), delay + step.at));
     }
   }
 
-  private play(step: ScriptStep): void {
+  private play(step: ScriptStep, shift = 0): void {
     if (this.ended) return;
     if ('open' in step) this.emit('segmentOpened', step.open);
-    else if ('text' in step) this.emit('segmentText', step.text);
+    else if ('text' in step) this.emit('segmentText', shift !== 0 && step.text.heard ? { ...step.text, heard: shifted(step.text.heard, shift) } : step.text);
     else if ('close' in step) this.emit('segmentClosed', step.close);
     else if ('audio' in step) {
       if (!this.context.speech) return;
@@ -167,4 +169,9 @@ class FakeSession implements AdapterSession {
     if (this.ended) return;
     (this.events[kind] as (p: typeof payload) => void)(payload);
   }
+}
+
+/** The heard pieces moved from the script's clock onto the run's by `shift` ms. */
+function shifted(heard: Heard, shift: number): Heard {
+  return { ...heard, pieces: heard.pieces.map((p) => ({ ...p, startAt: p.startAt + shift, endAt: p.endAt + shift })) };
 }

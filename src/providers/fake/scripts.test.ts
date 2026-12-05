@@ -265,4 +265,22 @@ describe('the fake\'s scripts', () => {
     });
     for (const [i, t] of translations.entries()) expect(t.origin).toBe(sources[i].origin);
   });
+
+  it('flood: a run that starts late on the clock hears its sources late too — the heard times are on the run’s clock, not the script’s', async () => {
+    const clock = createVirtualClock(10_000);
+    const conv = new Conversation({ leg: 'speaker', session: 'flood', languages: auto.direction, clock });
+    const events = eventsFrom((e) => { conv.apply(e); });
+    await createFakeAdapter().start(
+      { context: auto, config: { script: fakeScript('flood') }, credentials: {}, clock, signal: new AbortController().signal },
+      events,
+    );
+    clock.advance(10_000);
+    const sources = conv.snapshot().segments.filter((s) => s.side === 'source');
+    expect(sources.length).toBeGreaterThan(3);
+    sources.forEach((source, i) => {
+      const pieces = source.heard?.pieces ?? [];
+      expect(pieces[0].startAt).toBe(10_000 + 500 + i * 2000);
+      expect(pieces[pieces.length - 1].endAt - pieces[0].startAt).toBe(1500);
+    });
+  });
 });
