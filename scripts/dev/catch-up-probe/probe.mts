@@ -135,7 +135,7 @@ async function openaiRealtime(): Promise<void> {
     const e = parse(d);
     if (e.type === 'session.created') ws.send(JSON.stringify({ type: 'session.update', session: {
       type: 'realtime', output_modalities: ['audio'], instructions, max_output_tokens: 'inf', tool_choice: 'none', tools: [],
-      audio: { input: { turn_detection: { type: 'server_vad', create_response: true, interrupt_response: false, threshold: 0.49, prefix_padding_ms: 500, silence_duration_ms: 500 }, transcription: { model: 'gpt-4o-mini-transcribe' }, noise_reduction: null }, output: { voice: 'alloy' } },
+      audio: { input: { turn_detection: { type: 'server_vad', create_response: true, interrupt_response: false, threshold: 0.49, prefix_padding_ms: 500, silence_duration_ms: 500 }, transcription: { model: 'gpt-4o-mini-transcribe' }, noise_reduction: null }, output: { voice: 'alloy', ...(process.env.CU_RT_SPEED ? { speed: Number(process.env.CU_RT_SPEED) } : {}) } },
       reasoning: { effort: 'low' } } }));
     else if (e.type === 'session.updated') ready = true;
     else if ((e.type === 'response.output_audio.delta' || e.type === 'response.audio.delta') && typeof e.delta === 'string') audio(Buffer.from(e.delta, 'base64'));
@@ -285,7 +285,7 @@ async function soniox(): Promise<void> {
   const provider = { id: 'soniox', settings: { key: 'soniox', defaults: SONIOX_DEFAULTS }, units: [sonioxSttUnitFor({ start: adapter.start }), createSonioxTtsUnit({})], session: { startBoth: adapter.startBoth } } as never;
   const plan = wholePlan(provider);
   const context = { direction: { source: SL, target: DL }, speech: true, turns: 'auto' as const };
-  const configs = buildPlan(plan, context, { accounts: { [plan.units[0].provider.id]: { settings: SONIOX_DEFAULTS, credentials: {} } } } as never, SHARED);
+  const configs = buildPlan(plan, context, { accounts: { [plan.units[0].provider.id]: { settings: { ...SONIOX_DEFAULTS, ...(process.env.CU_TTS_SPEED ? { ttsSpeed: Number(process.env.CU_TTS_SPEED) } : {}) }, credentials: {} } } } as never, SHARED);
   if ('refused' in configs) throw new Error(`plan refused: ${String(configs.refused)}`);
   const session = await startComposite(plan, { context, config: configs, credentials: () => ({ region, stt: key, tts: key }), clock: realClock, signal: new AbortController().signal } as never, events, 'speaker');
   t0 = Date.now(); log({ type: 'start', srcSec: src.length / RATE });

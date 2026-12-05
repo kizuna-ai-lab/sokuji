@@ -122,11 +122,11 @@ for jf in sorted(glob.glob(os.path.join(D, '*.jsonl'))):
     tdur = [max(0.01, d - r) for d, r in zip(dur, rem)]
     e1, s1, _, p1 = sim(arr, dur); eA, sA, _, pA = sim(arr, tdur); eB, sB, rB, pB = sim(arr, tdur, True)
     ub = [backlog_at(t, arr, e1) for t in utt_ends]
-    c1 = curve(arr, e1, src_end); cB = curve(arr, eB, src_end)
-    rows.append((name, len(clips), tot, span, tot / span if span else 0, best, e1[-1] - src_end, p1, eA[-1] - src_end, pA, eB[-1] - src_end, pB, float(np.median(ub)), max(ub), sum(rem), max(rB), arr[0], c1[0], c1[1], cB[1], eA[-1] - src_end))
-print('| run | clips | audio s | arrival span s | arrival rate (x) | max 5 s rate (x) | 1x end lag s | 1x peak backlog s | (a) end lag s | (a) peak s | (a)+(b) end lag s | (a)+(b) peak s | backlog at utt ends med/max (1x) s | trimmed s | max rate | first arrival s | backlog curve max in speech s (1x) | s above 2 s (1x) | s above 2 s ((a)+(b)) |')
-print('|' + '---|' * 19)
+    c1 = curve(arr, e1, src_end); cB = curve(arr, eB, src_end); cA = curve(arr, eA, src_end)
+    rows.append((name, len(clips), tot, span, tot / span if span else 0, best, e1[-1] - src_end, p1, eA[-1] - src_end, pA, eB[-1] - src_end, pB, float(np.median(ub)), max(ub), sum(rem), max(rB), arr[0], c1[0], c1[1], cB[1], eA[-1] - src_end, cA[1]))
+print('| run | clips | audio s | arrival span s | arrival rate (x) | max 5 s rate (x) | 1x end lag s | 1x peak backlog s | (a) end lag s | (a) peak s | (a)+(b) end lag s | (a)+(b) peak s | backlog at utt ends med/max (1x) s | trimmed s | max rate | first arrival s | backlog curve max in speech s (1x) | s above 2 s (1x) | s above 2 s ((a)+(b)) | s above 2 s ((a) only) |')
+print('|' + '---|' * 21)
 for r in rows:
-    print(f'| {r[0]} | {r[1]} | {r[2]:.1f} | {r[3]:.1f} | {r[4]:.2f} | {r[5]:.2f} | {r[6]:.1f} | {r[7]:.1f} | {r[8]:.1f} | {r[9]:.1f} | {r[10]:.1f} | {r[11]:.1f} | {r[12]:.1f} / {r[13]:.1f} | {r[14]:.1f} | {r[15]:.2f} | {r[16]:.1f} | {r[17]:.1f} | {r[18]:.1f} | {r[19]:.1f} |')
+    print(f'| {r[0]} | {r[1]} | {r[2]:.1f} | {r[3]:.1f} | {r[4]:.2f} | {r[5]:.2f} | {r[6]:.1f} | {r[7]:.1f} | {r[8]:.1f} | {r[9]:.1f} | {r[10]:.1f} | {r[11]:.1f} | {r[12]:.1f} / {r[13]:.1f} | {r[14]:.1f} | {r[15]:.2f} | {r[16]:.1f} | {r[17]:.1f} | {r[18]:.1f} | {r[19]:.1f} | {r[21]:.1f} |')
 for n in notes: print(n)
 
