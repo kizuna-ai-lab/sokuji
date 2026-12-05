@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { resolve } from 'node:path';
 import { compile } from 'sass';
 import type { VoiceLibrarySource } from './voiceLibrarySource';
@@ -9,6 +9,7 @@ import type { ManagedVoicesClient } from '../../../providers/soniox/managedVoice
 import { SONIOX_TTS_MODEL, SONIOX_DEFAULT_VOICE } from '../../../lib/soniox/ttsCatalog';
 import { synthesizeOnce } from '../../../providers/soniox/ttsRest';
 import { useAccountStore } from '../../../stores/accountStore';
+import { useSettingsStore } from '../../../stores/settingsStore';
 import { clearPreviewCache } from '../../../lib/tts/previewCache';
 
 vi.mock('react-i18next', async (importOriginal) => {
@@ -180,7 +181,7 @@ function mount(over: object = {}) {
   const onUpdate = vi.fn();
   const utils = render(
     <SonioxVoiceSection
-      settings={{ voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.0 }}
+      settings={{ voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'ja' }}
       onUpdate={onUpdate}
       source={fakeSource()}
       managed={false}
@@ -285,6 +286,7 @@ describe('SonioxVoiceSection', () => {
     // change (see the remount test below), tests no longer get isolation for
     // free from a clear-on-every-mount side effect.
     clearPreviewCache();
+    useSettingsStore.setState({ playbackSpeedMode: 'auto', fixedSpeed: 1 });
     listMock.mockReset().mockResolvedValue([]);
     createMock.mockReset();
     deleteMock.mockReset().mockResolvedValue(undefined);
@@ -377,7 +379,7 @@ describe('SonioxVoiceSection', () => {
       expect(note()).toBeInTheDocument();
       rerender(
         <SonioxVoiceSection
-          settings={{ voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.0 }}
+          settings={{ voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'ja' }}
           onUpdate={vi.fn()}
           source={fakeSource()}
           managed={false}
@@ -401,7 +403,7 @@ describe('SonioxVoiceSection', () => {
 
   it('resets a stale id to the default once the list has loaded, and never shows "(deleted voice)"', async () => {
     listMock.mockResolvedValue([]);
-    const { onUpdate } = mount({ settings: { voice: 'gone-uuid', apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.0 } });
+    const { onUpdate } = mount({ settings: { voice: 'gone-uuid', apiKey: 'k', targetLanguage: 'ja' } });
     await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ voice: SONIOX_DEFAULT_VOICE }));
     openPicker();
     expect(screen.queryByText(/deleted voice/i)).toBeNull();
@@ -411,14 +413,14 @@ describe('SonioxVoiceSection', () => {
     // 'Maya' was the shipped default under tts-rt-v1 and is absent from v2's
     // roster, so it is neither a built-in nor a clone.
     listMock.mockResolvedValue([]);
-    const { onUpdate } = mount({ settings: { voice: 'Maya', apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.0 } });
+    const { onUpdate } = mount({ settings: { voice: 'Maya', apiKey: 'k', targetLanguage: 'ja' } });
     await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ voice: SONIOX_DEFAULT_VOICE }));
     expect(screen.queryByText(/deleted voice/i)).toBeNull();
   });
 
   it('own key leaves a stored id this project owns, and fires once only', async () => {
     listMock.mockResolvedValue([cloned({ id: 'uuid-1' })]);
-    const { onUpdate } = mount({ settings: { voice: 'uuid-1', apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.0 } });
+    const { onUpdate } = mount({ settings: { voice: 'uuid-1', apiKey: 'k', targetLanguage: 'ja' } });
     await waitFor(() => expect(listMock).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 20));
     expect(onUpdate).not.toHaveBeenCalled();
@@ -429,7 +431,7 @@ describe('SonioxVoiceSection', () => {
     const { onUpdate } = mount({
       managed: true,
       source: fakeSource({ canPreview: false }),
-      settings: { voice: 'other', apiKey: '', targetLanguage: 'ja', ttsSpeed: 1.0 },
+      settings: { voice: 'other', apiKey: '', targetLanguage: 'ja' },
     });
     await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ voice: 'mine' }));
   });
@@ -440,7 +442,7 @@ describe('SonioxVoiceSection', () => {
     const { onUpdate } = mount({
       managed: true,
       source: fakeSource({ canPreview: false, hasDeviceClip }),
-      settings: { voice: 'evicted-uuid', apiKey: '', targetLanguage: 'ja', ttsSpeed: 1.0 },
+      settings: { voice: 'evicted-uuid', apiKey: '', targetLanguage: 'ja' },
     });
     await waitFor(() => expect(hasDeviceClip).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 20));
@@ -458,7 +460,7 @@ describe('SonioxVoiceSection', () => {
     const { onUpdate } = mount({
       managed: true,
       source: fakeSource({ canPreview: false, hasDeviceClip }),
-      settings: { voice: 'evicted-uuid', apiKey: '', targetLanguage: 'ja', ttsSpeed: 1.0 },
+      settings: { voice: 'evicted-uuid', apiKey: '', targetLanguage: 'ja' },
     });
     await waitFor(() => expect(hasDeviceClip).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 20));
@@ -467,7 +469,7 @@ describe('SonioxVoiceSection', () => {
 
   it('a failed list changes nothing and labels the id neutrally', async () => {
     listMock.mockRejectedValue(new Error('offline'));
-    const { onUpdate } = mount({ settings: { voice: 'gone-uuid', apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.0 } });
+    const { onUpdate } = mount({ settings: { voice: 'gone-uuid', apiKey: 'k', targetLanguage: 'ja' } });
     await waitFor(() => expect(screen.queryByText(/could not load cloned voices/i)).not.toBeNull());
     openPicker();
     expect(inGrid().getByRole('button', { name: 'Custom voice' })).toBeInTheDocument();
@@ -477,7 +479,7 @@ describe('SonioxVoiceSection', () => {
 
   it('a loading list labels the id neutrally and changes nothing', async () => {
     listMock.mockReturnValue(new Promise(() => {}));
-    const { onUpdate } = mount({ settings: { voice: 'gone-uuid', apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.0 } });
+    const { onUpdate } = mount({ settings: { voice: 'gone-uuid', apiKey: 'k', targetLanguage: 'ja' } });
     openPicker();
     expect(inGrid().getByRole('button', { name: 'Custom voice' })).toBeInTheDocument();
     expect(onUpdate).not.toHaveBeenCalled();
@@ -491,14 +493,14 @@ describe('SonioxVoiceSection', () => {
       managed: true,
       source: fakeSource({ canPreview: false, hasDeviceClip }),
     };
-    const { onUpdate, rerender } = mount({ ...props, settings: { voice: 'evicted-uuid', apiKey: '', targetLanguage: 'ja', ttsSpeed: 1.0 } });
+    const { onUpdate, rerender } = mount({ ...props, settings: { voice: 'evicted-uuid', apiKey: '', targetLanguage: 'ja' } });
     await waitFor(() => expect(hasDeviceClip).toHaveBeenCalled());
     rerender(
       <SonioxVoiceSection
         {...props}
         onUpdate={onUpdate}
         isSessionActive={false}
-        settings={{ voice: 'Grace', apiKey: '', targetLanguage: 'ja', ttsSpeed: 1.0 }}
+        settings={{ voice: 'Grace', apiKey: '', targetLanguage: 'ja' }}
       />
     );
     // 'No clip' would reset the stale id; the user's pick must survive it.
@@ -516,7 +518,7 @@ describe('SonioxVoiceSection', () => {
     const { onUpdate } = mount({
       managed: true,
       source: fakeSource({ canPreview: false, hasDeviceClip }),
-      settings: { voice: 'v1', apiKey: '', targetLanguage: 'ja', ttsSpeed: 1.0 },
+      settings: { voice: 'v1', apiKey: '', targetLanguage: 'ja' },
     });
     await waitFor(() => expect(hasDeviceClip).toHaveBeenCalled());
     openPicker();
@@ -536,7 +538,7 @@ describe('SonioxVoiceSection', () => {
     const { onUpdate } = mount({
       managed: true,
       source: fakeSource({ canPreview: false, hasDeviceClip: async () => false }),
-      settings: { voice: 'evicted-uuid', apiKey: '', targetLanguage: 'ja', ttsSpeed: 1.0 },
+      settings: { voice: 'evicted-uuid', apiKey: '', targetLanguage: 'ja' },
     });
     await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ voice: SONIOX_DEFAULT_VOICE }));
   });
@@ -546,7 +548,7 @@ describe('SonioxVoiceSection', () => {
     const a = fakeSource({ list: vi.fn(async () => [cloned({ id: 'uuid-A' })] as any) });
     const view = (source: VoiceLibrarySource | null, voice: string) => (
       <SonioxVoiceSection
-        settings={{ voice, apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.0 }}
+        settings={{ voice, apiKey: 'k', targetLanguage: 'ja' }}
         onUpdate={onUpdate} source={source} managed={false} isSessionActive={false}
       />
     );
@@ -563,7 +565,7 @@ describe('SonioxVoiceSection', () => {
     const onUpdate = vi.fn();
     const view = (source: VoiceLibrarySource | null) => (
       <SonioxVoiceSection
-        settings={{ voice: 'uuid-1', apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.0 }}
+        settings={{ voice: 'uuid-1', apiKey: 'k', targetLanguage: 'ja' }}
         onUpdate={onUpdate} source={source} managed={false} isSessionActive={false}
       />
     );
@@ -1005,7 +1007,7 @@ describe('SonioxVoiceSection', () => {
 
   it('refuses to delete the selected voice while a session is active (reported in the dialog, no API call)', async () => {
     listMock.mockResolvedValue([cloned()]);
-    mount({ settings: { voice: 'uuid-1', apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.0 }, isSessionActive: true });
+    mount({ settings: { voice: 'uuid-1', apiKey: 'k', targetLanguage: 'ja' }, isSessionActive: true });
     await waitFor(() => expect(listMock).toHaveBeenCalled());
     openPicker();
     await waitFor(() => expect(inGrid().getByRole('button', { name: 'Me' })).toBeInTheDocument());
@@ -1204,7 +1206,7 @@ describe('SonioxVoiceSection', () => {
     const { onUpdate } = mount({
       managed: true,
       source,
-      settings: { voice: 'evicted-uuid', apiKey: '', targetLanguage: 'ja', ttsSpeed: 1.0 },
+      settings: { voice: 'evicted-uuid', apiKey: '', targetLanguage: 'ja' },
     });
     await waitFor(() => expect(listMock).toHaveBeenCalled());
     openPicker();
@@ -1217,7 +1219,7 @@ describe('SonioxVoiceSection', () => {
 
   it('BYOK still refuses to delete an unknown id — there it belongs to another project', async () => {
     listMock.mockResolvedValue([]);
-    mount({ settings: { voice: 'someone-elses-uuid', apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.0 } });
+    mount({ settings: { voice: 'someone-elses-uuid', apiKey: 'k', targetLanguage: 'ja' } });
     await waitFor(() => expect(listMock).toHaveBeenCalled());
     openPicker();
     await waitFor(() => expect(inGrid().getByRole('button', { name: 'Custom voice' })).toBeInTheDocument());
@@ -1251,7 +1253,7 @@ describe('SonioxVoiceSection', () => {
     const { onUpdate } = mount({
       managed: true,
       source: fakeSource({ canPreview: false }),
-      settings: { voice: 'uuid-1', apiKey: '', targetLanguage: 'ja', ttsSpeed: 1.0 },
+      settings: { voice: 'uuid-1', apiKey: '', targetLanguage: 'ja' },
     });
     await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
     openPicker();
@@ -1277,7 +1279,7 @@ describe('SonioxVoiceSection', () => {
     mount({
       managed: true,
       source: fakeSource({ canPreview: false }),
-      settings: { voice: 'real-uuid', apiKey: '', targetLanguage: 'ja', ttsSpeed: 1.0 },
+      settings: { voice: 'real-uuid', apiKey: '', targetLanguage: 'ja' },
     });
     await waitFor(() => expect(screen.queryByText(/could not load your voice/i)).not.toBeNull());
     openPicker();
@@ -1419,9 +1421,9 @@ describe('SonioxVoiceSection', () => {
     }
   });
 
-  it('previews a ready clone with the target language pair and the configured speed', async () => {
+  it('previews a ready clone with the target language pair, at speed 1.0 in auto mode', async () => {
     listMock.mockResolvedValue([cloned()]);
-    mount({ settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.2 } });
+    mount({ settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'ja' } });
     openPicker();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Me' })).toBeInTheDocument());
     fireEvent.click(within(rowFor('Me')).getByRole('button', { name: /^play$/i }));
@@ -1431,13 +1433,24 @@ describe('SonioxVoiceSection', () => {
       voice: 'uuid-1',
       language: 'ja',
       text: 'こんにちは。これはこの声の短い試聴です。',
-      speed: 1.2,
+      speed: 1,
     });
+  });
+
+  it('previews at the fixed speed, clamped to the voice\'s 0.7-1.3 range', async () => {
+    useSettingsStore.setState({ playbackSpeedMode: 'fixed', fixedSpeed: 1.8 });
+    listMock.mockResolvedValue([cloned()]);
+    mount({ settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'ja' } });
+    openPicker();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Me' })).toBeInTheDocument());
+    fireEvent.click(within(rowFor('Me')).getByRole('button', { name: /^play$/i }));
+    await waitFor(() => expect(synthesizeMock).toHaveBeenCalledTimes(1));
+    expect(synthesizeMock.mock.calls[0][0]).toMatchObject({ speed: 1.3 });
   });
 
   it('falls back to the English pair for a target language with no seeded sentence', async () => {
     listMock.mockResolvedValue([cloned()]);
-    mount({ settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'cy', ttsSpeed: 1.0 } });
+    mount({ settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'cy' } });
     openPicker();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Me' })).toBeInTheDocument());
     fireEvent.click(within(rowFor('Me')).getByRole('button', { name: /^play$/i }));
@@ -1498,7 +1511,7 @@ describe('SonioxVoiceSection', () => {
     listMock.mockResolvedValue([cloned()]);
     const onUpdate = vi.fn();
     const props = {
-      settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.0 },
+      settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'ja' },
       onUpdate,
       source: fakeSource(),
       managed: false,
@@ -1528,7 +1541,7 @@ describe('SonioxVoiceSection', () => {
     let release: (v: { audio: Float32Array; sampleRate: number }) => void = () => {};
     synthesizeMock.mockImplementationOnce(() => new Promise((res) => { release = res; }));
     const props = {
-      settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.0 },
+      settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'ja' },
       onUpdate: vi.fn(),
       source: fakeSource(),
       managed: false,
@@ -1666,7 +1679,7 @@ describe('SonioxVoiceSection', () => {
   });
 
   it('offers no preview affordance and no cost hint without an API key', async () => {
-    mount({ settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: '', targetLanguage: 'ja', ttsSpeed: 1.0 }, source: null });
+    mount({ settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: '', targetLanguage: 'ja' }, source: null });
     openPicker();
     // Grid-scoped so a broken openPicker() fails loudly instead of passing
     // vacuously (see the comment on "managed mode renders built-ins only").
@@ -1715,7 +1728,7 @@ describe('SonioxVoiceSection', () => {
     mount({
       managed: true,
       source,
-      settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: '', targetLanguage: 'ja', ttsSpeed: 1.0 },
+      settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: '', targetLanguage: 'ja' },
     });
     await waitFor(() => expect(client.mine).toHaveBeenCalled());
     openPicker();
@@ -1737,7 +1750,7 @@ describe('SonioxVoiceSection', () => {
     listMock.mockResolvedValue([]);
     const source = fakeSource();
     const props = {
-      settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'ja', ttsSpeed: 1.0 },
+      settings: { voice: SONIOX_DEFAULT_VOICE, apiKey: 'k', targetLanguage: 'ja' },
       onUpdate: vi.fn(),
       source,
       managed: false,
@@ -1757,7 +1770,8 @@ describe('SonioxVoiceSection', () => {
     fireEvent.click(within(row).getByRole('button', { name: /^stop$/i }));
 
     // Now change ONLY the speed. A real cache miss, not a repeat.
-    rerender(<SonioxVoiceSection {...props} settings={{ ...props.settings, ttsSpeed: 1.2 }} />);
+    act(() => { useSettingsStore.setState({ playbackSpeedMode: 'fixed', fixedSpeed: 1.2 }); });
+    rerender(<SonioxVoiceSection {...props} />);
     fireEvent.click(within(rowFor('Grace')).getByRole('button', { name: /^play$/i }));
     await waitFor(() => expect(synthesizeMock).toHaveBeenCalledTimes(2));
   });

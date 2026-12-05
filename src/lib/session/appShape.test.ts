@@ -828,3 +828,8 @@ it('appSpeed reads the speed setting as it stands', () => {
   useSettingsStore.setState({ playbackSpeedMode: 'auto' });
   expect(appSpeed.read().mode).toBe('auto');
 });
+
+it('appSpeed.read returns a valid setting even when the store holds a stray value', () => {
+  useSettingsStore.setState({ playbackSpeedMode: 'fixed', autoMaxSpeed: 7, fixedSpeed: Number.NaN });
+  expect(appSpeed.read()).toEqual({ mode: 'fixed', max: 2, fixed: 1 });
+});

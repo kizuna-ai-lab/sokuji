@@ -23,7 +23,7 @@ vi.mock('../../../services/ServiceFactory', () => ({
 }));
 const runSpeech = vi.hoisted(() => ({ value: null as boolean | null }));
 vi.mock('../../../app/useRun', () => ({ useRunParticipantSpeech: () => runSpeech.value }));
-const shapeOverride = vi.hoisted(() => ({ provider: null as null | { id: string; speech: 'always' | 'optional' | 'never'; participantSpeech?: boolean } }));
+const shapeOverride = vi.hoisted(() => ({ provider: null as null | { id: string; speech: 'always' | 'optional' | 'never'; participantSpeech?: boolean; speedLimit?: number } }));
 // A stand-in for the speech flags of the plan's provider: the speech unit reads them, its provider stays the plan's.
 vi.mock('../../../lib/plan/fromStores', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../lib/plan/fromStores')>();
@@ -32,7 +32,7 @@ vi.mock('../../../lib/plan/fromStores', async (importOriginal) => {
     useStageUnit: (stage: Parameters<typeof actual.useStageUnit>[0]) => {
       const unit = actual.useStageUnit(stage);
       const p = shapeOverride.provider;
-      return p && unit ? { ...unit, capabilities: { speech: p.speech, participantSpeech: p.participantSpeech !== false } as never } : unit;
+      return p && unit ? { ...unit, capabilities: { speech: p.speech, participantSpeech: p.participantSpeech !== false, ...(p.speedLimit !== undefined ? { speedLimit: p.speedLimit } : {}) } as never } : unit;
     },
   };
 });
@@ -93,7 +93,7 @@ beforeEach(() => {
     outlets: { other: { device: null, channel: 'auto' }, me: { device: null, channel: 'auto' }, them: { device: null, channel: 'auto' } },
   });
   useRoutingStore.setState({ participantSpeech: null });
-  useSettingsStore.setState({ textOnly: false, keepReplayAudio: false, playbackSpeedMode: 'auto' });
+  useSettingsStore.setState({ textOnly: false, keepReplayAudio: false, playbackSpeedMode: 'auto', autoMaxSpeed: 1.5, fixedSpeed: 1 });
   useTurnModeStore.setState({ turnMode: 'auto' });
 });
 
@@ -109,7 +109,7 @@ describe('SpeechOutputSection — the rows', () => {
     expect(document.getElementById('speech-section')).not.toBeNull();
     expect(screen.getByRole('heading', { name: /Speech/ })).toBeInTheDocument();
     const labels = Array.from(document.querySelectorAll('.setting-row__label')).map((el) => el.textContent);
-    expect(labels).toEqual(['Default playback device', 'Translation the other side hears', 'I hear it too', 'Passthrough', 'Translation I hear', 'Catch up when the translation falls behind', 'Keep spoken translations for replay']);
+    expect(labels).toEqual(['Default playback device', 'Translation the other side hears', 'I hear it too', 'Passthrough', 'Translation I hear', 'Speed of the translated speech', 'Keep spoken translations for replay']);
     expect(document.querySelectorAll('.setting-row--inline .setting-row__desc')).toHaveLength(7);
     expect(document.querySelectorAll('.tooltip-trigger')).toHaveLength(0);
   });
@@ -232,27 +232,99 @@ describe('SpeechOutputSection — the rows', () => {
     expect(row('Translation I hear').getAttribute('title')).toBe('Not in "Me" mode. Your setting is kept.');
   });
 
-  it('Catch up toggles the setting, is never locked, and carries the Copy strings', () => {
-    mount(true);
-    expect(screen.getByText('Keeping up', { selector: '.speech-section__caption' })).toBeInTheDocument();
-    const label = 'Catch up when the translation falls behind';
-    expect(row(label)).toBeInTheDocument();
-    expect(sw(label)).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(sw(label));
-    expect(useSettingsStore.getState().playbackSpeedMode).toBe('fixed');
-  });
+  describe('the Playback speed block', () => {
+    const SPEED = 'Speed of the translated speech';
+    const auto = () => screen.getByRole('button', { name: 'Auto speed' });
+    const fixed = () => screen.getByRole('button', { name: 'Fixed speed' });
 
-  it('greys Catch up with its reason when no leg is spoken, keeping its value; live when one is', () => {
-    const label = 'Catch up when the translation falls behind';
-    useSettingsStore.setState({ textOnly: true });
-    const { unmount } = mount();
-    expect(greyed(label)).toBe(true);
-    expect(row(label).getAttribute('title')).toBe('Nothing is spoken, so there is nothing to catch up. Your setting is kept.');
-    expect(useSettingsStore.getState().playbackSpeedMode).toBe('auto');
-    unmount();
-    useSettingsStore.setState({ textOnly: false });
-    mount();
-    expect(greyed(label)).toBe(false);
+    it('shows Auto speed pressed and a Maximum speed slider at 1.5 by default, under its own caption', () => {
+      mount();
+      expect(screen.getByText('Playback speed', { selector: '.speech-section__caption' })).toBeInTheDocument();
+      expect(row(SPEED)).toBeInTheDocument();
+      expect(auto()).toHaveAttribute('aria-pressed', 'true');
+      expect(fixed()).toHaveAttribute('aria-pressed', 'false');
+      const slider = screen.getByRole('slider', { name: 'Maximum speed' }) as HTMLInputElement;
+      expect(slider.value).toBe('1.5');
+      expect([slider.min, slider.max, slider.step]).toEqual(['1.1', '2', '0.1']);
+      expect(within(row(SPEED)).getByText('1.5×')).toBeInTheDocument();
+      expect(screen.getByText(/Shortens pauses and speeds up while the translation is behind, up to this speed/)).toBeInTheDocument();
+      expect(tooltips()).toContain('Auto speed: when the translation is more than 2 seconds behind, shortens pauses and speeds up, up to your maximum, at the same pitch, skipping nothing. Fixed speed: plays the whole session at one speed, at the same pitch.');
+    });
+
+    it('Fixed speed sets the mode and shows the Speed slider over 0.5 to 2.0', () => {
+      mount();
+      fireEvent.click(fixed());
+      expect(useSettingsStore.getState().playbackSpeedMode).toBe('fixed');
+      expect(fixed()).toHaveAttribute('aria-pressed', 'true');
+      const slider = screen.getByRole('slider', { name: 'Speed' }) as HTMLInputElement;
+      expect([slider.value, slider.min, slider.max, slider.step]).toEqual(['1', '0.5', '2', '0.1']);
+      expect(screen.queryByRole('slider', { name: 'Maximum speed' })).toBeNull();
+      expect(screen.getByText('The whole session plays at this speed; pauses are kept. 1.0× is normal speed.')).toBeInTheDocument();
+      fireEvent.click(auto());
+      expect(useSettingsStore.getState().playbackSpeedMode).toBe('auto');
+    });
+
+    it('the slider writes the setting of its own mode', () => {
+      mount();
+      fireEvent.change(screen.getByRole('slider', { name: 'Maximum speed' }), { target: { value: '1.8' } });
+      expect(useSettingsStore.getState().autoMaxSpeed).toBe(1.8);
+      expect(useSettingsStore.getState().fixedSpeed).toBe(1);
+      fireEvent.click(fixed());
+      fireEvent.change(screen.getByRole('slider', { name: 'Speed' }), { target: { value: '0.8' } });
+      expect(useSettingsStore.getState().fixedSpeed).toBe(0.8);
+      expect(useSettingsStore.getState().autoMaxSpeed).toBe(1.8);
+    });
+
+    it('in fixed mode over a unit that sends speech only so fast, says so; not under the limit', () => {
+      shapeOverride.provider = { id: 'soniox', speech: 'optional', speedLimit: 1 };
+      useSettingsStore.setState({ playbackSpeedMode: 'fixed', fixedSpeed: 1.5 });
+      const { unmount } = mount();
+      expect(screen.getByText('soniox sends its translated speech only so fast: fixed speed plays at most 1.0×.')).toBeInTheDocument();
+      unmount();
+      useSettingsStore.setState({ fixedSpeed: 0.8 });
+      mount();
+      expect(screen.queryByText(/sends its translated speech only so fast/)).toBeNull();
+    });
+
+    it('does not say it in auto mode, nor without a limit', () => {
+      shapeOverride.provider = { id: 'soniox', speech: 'optional', speedLimit: 1 };
+      useSettingsStore.setState({ fixedSpeed: 1.5 });
+      const { unmount } = mount();
+      expect(screen.queryByText(/sends its translated speech only so fast/)).toBeNull();
+      unmount();
+      shapeOverride.provider = { id: 'soniox', speech: 'optional' };
+      useSettingsStore.setState({ playbackSpeedMode: 'fixed' });
+      mount();
+      expect(screen.queryByText(/sends its translated speech only so fast/)).toBeNull();
+    });
+
+    it('is frozen during a run: both buttons and the slider disabled, titled and noted', () => {
+      mount(true);
+      const lock = 'Fixed for this session; stop it to change.';
+      for (const control of [auto(), fixed(), screen.getByRole('slider', { name: 'Maximum speed' })]) {
+        expect(control).toBeDisabled();
+        expect(control).toHaveAttribute('title', lock);
+      }
+      expect(within(row(SPEED)).getByText(lock, { selector: '.setting-description' })).toBeInTheDocument();
+    });
+
+    it('is live when idle', () => {
+      mount();
+      expect(auto()).not.toBeDisabled();
+      expect(screen.queryByText('Fixed for this session; stop it to change.', { selector: '.setting-description' })).toBeNull();
+    });
+
+    it('greys with its reason when no leg is spoken, keeping its value; live when one is', () => {
+      useSettingsStore.setState({ textOnly: true });
+      const { unmount } = mount();
+      expect(greyed(SPEED)).toBe(true);
+      expect(row(SPEED).getAttribute('title')).toBe('Nothing is spoken, so there is no speed to set. Your setting is kept.');
+      expect(useSettingsStore.getState().playbackSpeedMode).toBe('auto');
+      unmount();
+      useSettingsStore.setState({ textOnly: false });
+      mount();
+      expect(greyed(SPEED)).toBe(false);
+    });
   });
 
   it('Keep spoken translations for replay toggles the setting and is never locked', () => {
@@ -621,7 +693,7 @@ describe('SpeechOutputSection — as the mock draws it', () => {
     const card = document.querySelector('.speech-card')!;
     expect(card.querySelectorAll('.setting-row')).toHaveLength(7);
     expect(Array.from(card.querySelectorAll('.speech-section__caption')).map((c) => c.textContent))
-      .toEqual(['What I say, as speech', 'What the other side says, as speech', 'Keeping up', 'Replay']);
+      .toEqual(['What I say, as speech', 'What the other side says, as speech', 'Playback speed', 'Replay']);
   });
 
   it('says what the default playback device is for under its name', () => {
