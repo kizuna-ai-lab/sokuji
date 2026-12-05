@@ -18,6 +18,7 @@ import { DEFAULT_CHUNK_SENTENCES } from '../../lib/segmentation/segmentationMode
 import type { LocalNativeConfig } from './config';
 import type { NativeHost, NativeInitReport, NativeStage } from '../../lib/local-inference/native/nativeModels';
 import { nativeEngines, type LocalNativeEngines, type NativeAsrLike, type NativeTranslationLike, type NativeTtsLike, type NativeTtsReady, type NativeTurnsLike } from './engines';
+import { appliedSpeed } from '../../lib/local-inference/native/speechTiming';
 import { speakNative } from './speech';
 import { ttsMissing } from '../../lib/local-inference/sessions/speech';
 import { heardIn, weightOfLetters, weightOfText, type HeardSpan } from '../../lib/local-inference/sessions/heardSpan';
@@ -662,7 +663,7 @@ class NativeSession implements AdapterSession {
         audio: (pcm, range) => {
           const index = this.audioCounts.get(ref) ?? 0;
           this.audioCounts.set(ref, index + 1);
-          this.emit('audio', { ref, pcm, range });
+          this.emit('audio', { ref, pcm, range, speed: appliedSpeed(ttsReady.family, ttsConfig.speed) });
           return index;
         },
         ranges: (entries) => this.emit('speechRanges', { ref, ranges: entries }),
