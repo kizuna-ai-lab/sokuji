@@ -1,0 +1,287 @@
+/**
+ * One voice's stream through its streaming stretcher (design §6.2). Clips go in, in order; whole clips come out,
+ * each once, in order, under its own id. While the voice is not behind the input is copied through (pass). When a
+ * block's target rate exceeds 1 and the entry rule holds, the stream enters the stretcher with an `outputSeek` at
+ * rate 1, so the next output sample is the next input sample; the applied rate then glides at the slew. It leaves at
+ * rate 1 on a silent input block (the pipeline flushed at rate 1, then pass), or by `flush()` when input stopped.
+ *
+ * Output sample o stands for input position p(o) = consumed − inputLatency − r·outputLatency (the header's latency
+ * model), interpolated across each block; pass maps 1:1 and a flush tail linearly onto the input it releases. A
+ * clip's output is the run of output samples whose p falls in its input range, and it is complete once p passes its
+ * end, so every output sample belongs to exactly one clip.
+ *
+ * The reply's `stretching` is true from the entry decision on, pre-roll included. The counters are cumulative for the
+ * voice, across `reset()`: `entries` counts `outputSeek`s, `exits` every return from the stretcher to pass (at
+ * silence or by `flush()`), `starved` every `flush()` that released held input.
+ */
+import { BLOCK_MS, MAX_CATCH_UP, RATE_SLEW_PER_S, SILENCE_RMS } from '../constants';
+import { blockTarget, mayEnter, slew } from '../control';
+import type { StretchClip, StretchedClip, StretchReply } from '../stage';
+import { STRETCH_SAMPLE_RATE, type StreamingStretch } from './streamingStretch';
+
+const SR = STRETCH_SAMPLE_RATE;
+const BLOCK_S = BLOCK_MS / 1000;
+/** Output samples per block. */
+const BLOCK = Math.round(SR * BLOCK_S);
+
+export interface VoiceStretcherOptions {
+  /** The applied rate's slew limit, per second of output; default `RATE_SLEW_PER_S`. */
+  slewPerS?: number;
+  /** Called with the applied rate of every stretched block (diagnostics). */
+  onBlock?: (rate: number) => void;
+}
+
+interface HeldClip {
+  readonly clip: StretchClip;
+  /** Input positions of its first sample and one past its last, in the voice's input stream. */
+  readonly start: number;
+  readonly end: number;
+  readonly out: Float32Array[];
+  outLen: number;
+  rateSum: number;
+  rateMax: number;
+}
+
+export class VoiceStretcher {
+  private readonly inputLatency: number;
+  private readonly outputLatency: number;
+  /** Input the stretcher needs for an entry at rate 1. */
+  private readonly preRoll: number;
+  /** Seconds handed to `slew` per block, so the default slew moves the rate RATE_SLEW_PER_S per second of output. */
+  private readonly slewSeconds: number;
+
+  private state: 'pass' | 'entering' | 'stretch' = 'pass';
+  /** Clips not yet returned, in input order; together they hold every input sample not yet consumed. */
+  private held: HeldClip[] = [];
+  /** Input position one past the last sample pushed. */
+  private inputEnd = 0;
+  /** Input position of the next sample to pass through or feed the stretcher. */
+  private consumed = 0;
+  /** Input position the next output sample stands for (the entry point while entering). */
+  private pNext = 0;
+  private applied = 1;
+  /** Hint and engine factor of the clip at the input position. */
+  private hint = 0;
+  private engineFactor = 1;
+  private aheadS = 0;
+  /** Output produced and not yet returned in a reply. */
+  private unreturned = 0;
+  private done: StretchedClip[] = [];
+  private entries = 0;
+  private exits = 0;
+  private starved = 0;
+
+  constructor(
+    private readonly stretch: StreamingStretch,
+    private readonly opts: VoiceStretcherOptions = {},
+  ) {
+    this.inputLatency = stretch.inputLatency;
+    this.outputLatency = stretch.outputLatency;
+    this.preRoll = stretch.outputSeekLength(1);
+    this.slewSeconds = (BLOCK_S * (opts.slewPerS ?? RATE_SLEW_PER_S)) / RATE_SLEW_PER_S;
+  }
+
+  /** Feeds clips in order; `aheadS`: the voice's queued seconds when they were sent. Returns the clips completed so far. */
+  push(clips: readonly StretchClip[], aheadS: number): StretchReply {
+    this.aheadS = aheadS;
+    for (const clip of clips) {
+      const start = this.inputEnd;
+      this.inputEnd += clip.samples.length;
+      this.held.push({ clip, start, end: this.inputEnd, out: [], outLen: 0, rateSum: 0, rateMax: 0 });
+    }
+    while (this.step()) this.complete();
+    this.complete();
+    return this.reply();
+  }
+
+  /** Releases what is held and returns to pass at rate 1 (design §6.2, starvation flush). */
+  flush(): StretchReply {
+    if (this.state === 'entering') {
+      // The pre-roll never reached the stretcher: it comes back as it is.
+      this.emitTo(this.read(this.pNext, this.inputEnd - this.pNext), this.inputEnd, 1);
+      this.toPass();
+      this.starved++;
+    } else if (this.state === 'stretch') {
+      const r = this.applied;
+      const rest = this.inputEnd - this.consumed;
+      if (rest > 0) {
+        const out = this.stretch.process(this.read(this.consumed, rest), Math.round(rest / r));
+        this.consumed = this.inputEnd;
+        this.emitTo(out, this.consumed - this.inputLatency - r * this.outputLatency, r);
+      }
+      this.emitTo(this.stretch.flush(Math.round(this.inputLatency / r + this.outputLatency), r), this.consumed, r);
+      this.toPass();
+      this.exits++;
+      this.starved++;
+    }
+    this.complete();
+    return this.reply();
+  }
+
+  /** Forgets held input and returns to pass. The counters are the voice's and carry on. */
+  reset(): void {
+    this.stretch.reset();
+    this.state = 'pass';
+    this.held = [];
+    this.inputEnd = this.consumed = this.pNext = this.unreturned = 0;
+    this.applied = 1;
+    this.hint = 0;
+    this.engineFactor = 1;
+    this.done = [];
+  }
+
+  /** One block of the current state; false when it waits for input. */
+  private step(): boolean {
+    if (this.state === 'pass') {
+      const clip = this.clipAt(this.consumed);
+      if (!clip) return false;
+      if (mayEnter({ target: this.target(), aheadS: this.backlogS(), clipS: clip.samples.length / SR })) {
+        this.state = 'entering';
+        return true;
+      }
+      const n = Math.min(BLOCK, this.inputEnd - this.consumed);
+      this.consumed += n;
+      this.emitTo(this.read(this.pNext, n), this.consumed, 1);
+      return true;
+    }
+
+    if (this.state === 'entering') {
+      if (this.inputEnd - this.pNext < this.preRoll) return false;
+      this.stretch.outputSeek(this.read(this.pNext, this.preRoll));
+      this.consumed = this.pNext + this.preRoll;
+      this.applied = 1;
+      this.state = 'stretch';
+      this.entries++;
+      return true;
+    }
+
+    this.clipAt(this.consumed);
+    const target = this.target();
+    const rate = Math.min(this.cap(), slew(this.applied, target, this.slewSeconds));
+    const n = Math.round(rate * BLOCK);
+    if (this.inputEnd - this.consumed < n) return false;
+    const input = this.read(this.consumed, n);
+    this.applied = rate;
+    this.consumed += n;
+    this.emitTo(this.stretch.process(input, BLOCK), this.consumed - this.inputLatency - rate * this.outputLatency, rate);
+    this.opts.onBlock?.(rate);
+    if (rate === 1 && target === 1 && rms(input) < SILENCE_RMS) {
+      this.emitTo(this.stretch.flush(this.inputLatency + this.outputLatency, 1), this.consumed, 1);
+      this.toPass();
+      this.exits++;
+    }
+    return true;
+  }
+
+  /** After the output has caught up with the input (pNext = what was released), the rest passes 1:1. */
+  private toPass(): void {
+    this.state = 'pass';
+    this.applied = 1;
+    this.consumed = this.pNext;
+  }
+
+  /** B: the queue's seconds at sending plus every output sample not returned before this call. */
+  private backlogS(): number {
+    return this.aheadS + this.unreturned / SR;
+  }
+
+  /** The block's target; never below 1. */
+  private target(): number {
+    return Math.max(1, blockTarget({ backlogS: this.backlogS(), hint: this.hint, engine: this.engineFactor }));
+  }
+
+  /** MAX_CATCH_UP ÷ engine, never below 1: it binds at once when a clip's engine factor rises. */
+  private cap(): number {
+    return Math.max(1, MAX_CATCH_UP / (this.engineFactor >= 1 ? this.engineFactor : 1));
+  }
+
+  /** The clip holding input position `pos`; its hint and engine become the stream's. None: the last ones stay. */
+  private clipAt(pos: number): StretchClip | undefined {
+    const h = this.held.find((c) => c.start <= pos && pos < c.end);
+    if (h) {
+      this.hint = h.clip.hint;
+      this.engineFactor = h.clip.engine;
+    }
+    return h?.clip;
+  }
+
+  /** Input samples [from, from + n), all within held clips. */
+  private read(from: number, n: number): Float32Array {
+    const to = from + n;
+    const parts = this.held.filter((c) => c.end > from && c.start < to);
+    if (parts.length === 1) return parts[0].clip.samples.subarray(from - parts[0].start, to - parts[0].start);
+    const x = new Float32Array(n);
+    for (const c of parts) {
+      const a = Math.max(from, c.start);
+      x.set(c.clip.samples.subarray(a - c.start, Math.min(to, c.end) - c.start), a - from);
+    }
+    return x;
+  }
+
+  /** Attributes `out` to clips, its samples standing for input positions from pNext up to (not including) `pTo`. */
+  private emitTo(out: Float32Array, pTo: number, rate: number): void {
+    const pFrom = this.pNext;
+    this.pNext = pTo;
+    const n = out.length;
+    if (n === 0) return;
+    this.unreturned += n;
+    const slope = (pTo - pFrom) / n;
+    const last = this.held.length - 1;
+    let k = 0;
+    let runFrom = 0;
+    for (let o = 0; o < n; o++) {
+      const p = pFrom + slope * o;
+      let next = k;
+      while (next < last && this.held[next].end <= p) next++;
+      if (next !== k) {
+        this.give(this.held[k], out.subarray(runFrom, o), rate);
+        runFrom = o;
+        k = next;
+      }
+    }
+    this.give(this.held[k], out.subarray(runFrom, n), rate);
+  }
+
+  private give(h: HeldClip, samples: Float32Array, rate: number): void {
+    if (samples.length === 0) return;
+    h.out.push(samples);
+    h.outLen += samples.length;
+    h.rateSum += rate * samples.length;
+    h.rateMax = Math.max(h.rateMax, rate);
+  }
+
+  /** Moves the clips whose input the output has passed to this call's reply. */
+  private complete(): void {
+    while (this.held.length > 0 && this.held[0].end <= this.pNext) {
+      const h = this.held.shift()!;
+      const samples = new Float32Array(h.outLen);
+      let o = 0;
+      for (const part of h.out) {
+        samples.set(part, o);
+        o += part.length;
+      }
+      const rateMean = h.outLen > 0 ? h.rateSum / h.outLen : 1;
+      this.done.push({ id: h.clip.id, samples, rateMean, rateMax: h.outLen > 0 ? h.rateMax : 1 });
+    }
+  }
+
+  private reply(): StretchReply {
+    const clips = this.done;
+    this.done = [];
+    for (const c of clips) this.unreturned -= c.samples.length;
+    return {
+      clips,
+      holding: this.held.length > 0,
+      stretching: this.state !== 'pass',
+      entries: this.entries,
+      exits: this.exits,
+      starved: this.starved,
+    };
+  }
+}
+
+function rms(x: Float32Array): number {
+  let s = 0;
+  for (let i = 0; i < x.length; i++) s += x[i] * x[i];
+  return Math.sqrt(s / x.length);
+}
