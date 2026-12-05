@@ -395,7 +395,7 @@ describe('run — the flood script through the runner, playback and the stretche
     // One `playback_speed` per voice, carrying the same figures.
     const events = r.tracked.filter((t) => t.event === 'playback_speed');
     expect(events).toHaveLength(1);
-    expect(events[0].properties).toMatchObject({ session_id: 'flood', channel: 'speaker', enabled: true, clips: 60 });
+    expect(events[0].properties).toMatchObject({ session_id: 'flood', channel: 'speaker', speed_mode: 'auto', clips: 60 });
     expect(events[0].properties.backlog_p95_ms).toBe(summary.payload.backlog_p95_ms);
   });
 
@@ -403,7 +403,8 @@ describe('run — the flood script through the runner, playback and the stretche
     const r = await flood(false);
     const [summary] = r.frames.filter((f) => f.type === 'playback.speed.summary');
     expect(summary).toBeDefined();
-    expect(summary.payload.enabled).toBe(false);
+    expect(summary.payload.speed_mode).toBe('fixed');
+    expect(summary.payload).not.toHaveProperty('enabled');
     expect(summary.payload.rate_max).toBe(1);
     expect(summary.payload.trimmed_s).toBe(0);
     expect(summary.payload.stretched_s).toBe(0);

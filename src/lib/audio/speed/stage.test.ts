@@ -11,7 +11,7 @@ import {
 } from './stage';
 import { SilenceTrimmer } from './silence';
 import { SpeedFacts } from '../../session/speedFacts';
-import { SPEED_OFF, type PlaybackSpeed } from './setting';
+import { SPEED_DEFAULTS, SPEED_OFF, type PlaybackSpeed } from './setting';
 import { createInlineStretch } from './stretch/inlineStretch';
 import { createStretchWorker } from './stretch/stretchWorker';
 
@@ -915,7 +915,7 @@ describe('SpeedStage — worker path', () => {
     const push = s.pushes()[0];
     push.resolve(back(push.clips, { entries: 2, exits: 2, starved: 1 }));
     await settle();
-    expect(a.facts.summaries(true)[0]).toMatchObject({ stretch_entries: 2, stretch_exits: 2, starved_flushes: 1 });
+    expect(a.facts.summaries(SPEED_DEFAULTS)[0]).toMatchObject({ stretch_entries: 2, stretch_exits: 2, starved_flushes: 1 });
     a.off();
     r.stage.clear();
     r.queues.speaker.clear();
@@ -923,7 +923,7 @@ describe('SpeedStage — worker path', () => {
     const b = run();
     r.stage.push('speaker', 'speaker:2:1', tone(500));
     r.stage.push('speaker', 'speaker:2:2', tone(500));
-    expect(b.facts.summaries(true)[0]).toMatchObject({ clips: 2, stretch_entries: 0, stretch_exits: 0, starved_flushes: 0 });
+    expect(b.facts.summaries(SPEED_DEFAULTS)[0]).toMatchObject({ clips: 2, stretch_entries: 0, stretch_exits: 0, starved_flushes: 0 });
   });
 
   it('a clip the queue refuses does not hold back the clips after it: they are enqueued, the clip leaves the worker list, and the voice goes idle', async () => {

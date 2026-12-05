@@ -640,7 +640,7 @@ export class Run {
   /** The `playback_speed` events the run owes at its end: one per voice that played. Pure; the runner sends them. */
   speedSummaries(): PlaybackSpeedSummary[] {
     try {
-      return this.speedFacts.summaries(this.speed.mode === 'auto');
+      return this.speedFacts.summaries(this.speed);
     } catch (error) {
       reportWarning('SessionRunner', `The speed summaries could not be made: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:summaries' });
       return [];

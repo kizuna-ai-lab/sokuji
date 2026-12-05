@@ -10,6 +10,9 @@ import * as report from '../diagnostics/report';
 import type { ClipReport } from '../audio/speed/stage';
 import type { AdapterFrame } from '../contract/adapter';
 import type { PlaybackSpeed } from '../audio/speed/setting';
+
+const AUTO_15: PlaybackSpeed = { mode: 'auto', max: 1.5, fixed: 1 };
+const FIXED_10: PlaybackSpeed = { mode: 'fixed', max: 1.5, fixed: 1 };
 import { SpeedFacts } from './speedFacts';
 
 /** `s` seconds of the contract's pcm. */
@@ -481,7 +484,7 @@ describe('SpeedFacts — reports, frames and summaries (design §9)', () => {
     const h = setup();
     const a = h.row('speaker', { text: textOf(6) });
     for (let i = 1; i <= 10; i++) h.facts.report(clip('speaker', 'speaker', a, i, { backlogS: i }));
-    const [s] = h.facts.summaries(true);
+    const [s] = h.facts.summaries(AUTO_15);
     expect(s).toMatchObject({ backlog_p50_ms: 5000, backlog_p95_ms: 10_000, backlog_max_ms: 10_000 });
   });
 
@@ -492,7 +495,7 @@ describe('SpeedFacts — reports, frames and summaries (design §9)', () => {
     const bare = h.row('speaker', { text: textOf(6), heard: null });
     refs.forEach((ref, i) => h.facts.report(clip('speaker', 'speaker', ref, 0, { endAt: 3000 + lags[i] * 1000 })));
     h.facts.report(clip('speaker', 'speaker', bare, 0));
-    const [s] = h.facts.summaries(true);
+    const [s] = h.facts.summaries(AUTO_15);
     expect(s).toMatchObject({ lag_refs: 4, lag_p50_ms: 2000, lag_p95_ms: 4000, lag_max_ms: 4000 });
   });
 
@@ -500,7 +503,7 @@ describe('SpeedFacts — reports, frames and summaries (design §9)', () => {
     const h = setup();
     const a = h.row('speaker', { text: textOf(6), heard: null });
     h.facts.report(clip('speaker', 'speaker', a, 0));
-    const [s] = h.facts.summaries(true);
+    const [s] = h.facts.summaries(AUTO_15);
     expect(s.lag_refs).toBe(0);
     expect(s).not.toHaveProperty('lag_p50_ms');
   });
@@ -509,7 +512,7 @@ describe('SpeedFacts — reports, frames and summaries (design §9)', () => {
     const h = setup();
     const a = h.row('speaker', { text: textOf(6) });
     [0, 1000, 2000, 10_000].forEach((at, i) => h.facts.report(clip('speaker', 'speaker', a, i, { arrivedAt: at, inS: 2 })));
-    const [s] = h.facts.summaries(true);
+    const [s] = h.facts.summaries(AUTO_15);
     // 8 s over 10 s; the window ending at 2 s holds 6 s over 5 s.
     expect(s).toMatchObject({ received_s: 8, arrival_rate: 0.8, arrival_rate_max_5s: 1.2 });
   });
@@ -519,7 +522,7 @@ describe('SpeedFacts — reports, frames and summaries (design §9)', () => {
     const a = h.row('speaker', { text: textOf(6) });
     h.facts.report(clip('speaker', 'speaker', a, 0, { inS: 3.333, trimmedS: 3, outS: 2.4, stretchedS: 3, rateMean: 1.25, rateMax: 1.5 }));
     h.facts.report(clip('speaker', 'speaker', a, 1, { inS: 1, trimmedS: 1, outS: 1 }));
-    const [s] = h.facts.summaries(true);
+    const [s] = h.facts.summaries(AUTO_15);
     expect(s).toMatchObject({ clips: 2, received_s: 4.33, played_s: 3.4, trimmed_s: 0.33, stretched_s: 3, rate_mean: 1.19, rate_max: 1.5 });
   });
 
@@ -531,7 +534,7 @@ describe('SpeedFacts — reports, frames and summaries (design §9)', () => {
     h.facts.report(clip('speaker', 'speaker', a, 0, { engine: 1.3 }));
     h.facts.report(clip('speaker', 'speaker', a, 1, { engine: 1.1 }));
     h.facts.report(clip('participant', 'participant', b, 0));
-    const [speaker, participant] = h.facts.summaries(true);
+    const [speaker, participant] = h.facts.summaries(AUTO_15);
     expect(speaker).toMatchObject({ voice: 'speaker', engine_rate_mean: 1.2, engine_rate_max: 1.3 });
     expect(participant.voice).toBe('participant');
     expect(participant).not.toHaveProperty('engine_rate_mean');
@@ -561,26 +564,26 @@ describe('SpeedFacts — reports, frames and summaries (design §9)', () => {
     const b = h.row('speaker', { text: textOf(6) });
     h.facts.report(clip('speaker', 'speaker', a, 0, { entries: 1, exits: 0, starved: 0 }));
     h.facts.report(clip('speaker', 'speaker', b, 0, { entries: 2, exits: 2, starved: 1, fallback: true }));
-    const [s] = h.facts.summaries(true);
+    const [s] = h.facts.summaries(AUTO_15);
     expect(s).toMatchObject({ hinted_refs: 1, stretch_entries: 3, stretch_exits: 2, starved_flushes: 1, stretch_fallbacks: 1 });
   });
 
-  it('gives one summary per voice that played, none for a voice that played nothing; enabled and server_paced as asked', () => {
+  it('gives one summary per voice that played, none for a voice that played nothing; speed_mode, speed_setting and server_paced as asked', () => {
     const h = setup({ serverPaced: (voice) => voice === 'participant' });
     const a = h.row('speaker', { text: textOf(6) });
     const b = h.row('participant', { text: textOf(6) });
-    expect(h.facts.summaries(true)).toEqual([]);
+    expect(h.facts.summaries(AUTO_15)).toEqual([]);
     h.facts.report(clip('participant', 'participant', b, 0));
-    expect(h.facts.summaries(false).map((s) => [s.voice, s.enabled, s.server_paced])).toEqual([['participant', false, true]]);
+    expect(h.facts.summaries(FIXED_10).map((s) => [s.voice, s.speed_mode, s.speed_setting, s.server_paced])).toEqual([['participant', 'fixed', 1, true]]);
     h.facts.report(clip('speaker', 'speaker', a, 0));
-    expect(h.facts.summaries(true).map((s) => [s.voice, s.enabled, s.server_paced])).toEqual([['speaker', true, false], ['participant', true, true]]);
+    expect(h.facts.summaries(AUTO_15).map((s) => [s.voice, s.speed_mode, s.speed_setting, s.server_paced])).toEqual([['speaker', 'auto', 1.5, false], ['participant', 'auto', 1.5, true]]);
   });
 
   it('is pure: asking twice gives the same summaries and frames nothing', () => {
     const h = setup();
     const a = h.row('speaker', { text: textOf(6) });
     h.facts.report(clip('speaker', 'speaker', a, 0));
-    expect(h.facts.summaries(true)).toEqual(h.facts.summaries(true));
+    expect(h.facts.summaries(AUTO_15)).toEqual(h.facts.summaries(AUTO_15));
     expect(h.frames).toEqual([]);
   });
 
@@ -590,7 +593,7 @@ describe('SpeedFacts — reports, frames and summaries (design §9)', () => {
     h.facts.report(clip('speaker', 'speaker', a, 0, { endAt: 5000 }));
     h.facts.emitSummaryFrames();
     expect(h.frames.map(([leg, f]) => [leg, f.type])).toEqual([['speaker', 'playback.speed'], ['speaker', 'playback.speed.summary']]);
-    expect(summaryFrames(h)[0][1].payload).toMatchObject({ voice: 'speaker', enabled: true, clips: 1, lag_p50_ms: 2000 });
+    expect(summaryFrames(h)[0][1].payload).toMatchObject({ voice: 'speaker', speed_mode: 'auto', speed_setting: 1.5, clips: 1, lag_p50_ms: 2000 });
     expect(summaryFrames(h)[0][1].direction).toBe('in');
     h.facts.emitSummaryFrames();
     expect(h.frames).toHaveLength(2);
@@ -622,12 +625,35 @@ describe('SpeedFacts — reports, frames and summaries (design §9)', () => {
     expect(unavailable(second)).toHaveLength(1);
   });
 
-  it('reports with the switch off too: enabled false, and a clip with no ref counts toward the voice only', () => {
+  it('reports in fixed speed too: speed_mode fixed, and a clip with no ref counts toward the voice only', () => {
     const h = setup({ enabled: () => false });
     h.facts.report({ ...clip('speaker', 'speaker', 1, 0), key: 'speaker:none:0' });
     h.facts.emitSummaryFrames();
     expect(refFrames(h)).toEqual([]);
-    expect(summaryFrames(h)[0][1].payload).toMatchObject({ enabled: false, clips: 1, rate_mean: 1, rate_max: 1 });
+    expect(summaryFrames(h)[0][1].payload).toMatchObject({ speed_mode: 'fixed', speed_setting: 1, clips: 1, rate_mean: 1, rate_max: 1 });
+  });
+});
+
+describe('SpeedFacts — the summary says which speed mode ran', () => {
+  it('has no enabled field, in the summary or its frame', () => {
+    const h = setup();
+    const a = h.row('speaker', { text: textOf(6) });
+    h.facts.report(clip('speaker', 'speaker', a, 0));
+    h.facts.emitSummaryFrames();
+    expect(h.facts.summaries(AUTO_15)[0]).not.toHaveProperty('enabled');
+    expect(summaryFrames(h)[0][1].payload).not.toHaveProperty('enabled');
+    expect(summaryFrames(h)[0][1].payload).toMatchObject({ speed_mode: 'auto', speed_setting: 1.5 });
+  });
+
+  it('a fixed 0.8 run: speed_mode fixed, speed_setting 0.8, rate_mean about 0.8 over stretched clips', () => {
+    const h = setup({ speed: () => ({ mode: 'fixed', max: 1.5, fixed: 0.8 }) });
+    const a = h.row('speaker', { text: textOf(6) });
+    h.facts.report(clip('speaker', 'speaker', a, 0, { inS: 2, trimmedS: 2, outS: 2.5, stretchedS: 2, rateMean: 0.8, rateMax: 0.8 }));
+    h.facts.emitSummaryFrames();
+    const payload = summaryFrames(h)[0][1].payload as Record<string, unknown>;
+    expect(payload).toMatchObject({ speed_mode: 'fixed', speed_setting: 0.8 });
+    expect(payload).not.toHaveProperty('enabled');
+    expect(payload.rate_mean as number).toBeCloseTo(0.8, 2);
   });
 });
 

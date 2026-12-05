@@ -218,7 +218,7 @@ export class SpeedFacts implements EnginePacing {
   }
 
   /** One summary per voice that played, in voice order. Pure: asks for no frame, finishes no ref. */
-  summaries(enabled: boolean): PlaybackSpeedSummary[] {
+  summaries(speed: PlaybackSpeed): PlaybackSpeedSummary[] {
     const out: PlaybackSpeedSummary[] = [];
     for (const voice of VOICE_ORDER) {
       const v = this.voices.get(voice);
@@ -231,7 +231,8 @@ export class SpeedFacts implements EnginePacing {
       const rate = (x: number, fallback = 1) => (v.weightS > 0 ? x / v.weightS : fallback);
       out.push({
         voice,
-        enabled, server_paced: this.o.serverPaced?.(voice) === true, clips: v.clips,
+        speed_mode: speed.mode, speed_setting: speed.mode === 'auto' ? speed.max : speed.fixed,
+        server_paced: this.o.serverPaced?.(voice) === true, clips: v.clips,
         received_s: s2(v.inS), played_s: s2(v.outS), trimmed_s: s2(v.inS - v.trimmedS), stretched_s: s2(v.stretchedS),
         rate_mean: s2(rate(v.rateWeighted)), rate_max: s2(v.rateMax),
         ...(v.carriedEngine ? { engine_rate_mean: s2(rate(v.engineWeighted)), engine_rate_max: s2(v.engineMax) } : {}),
@@ -254,7 +255,7 @@ export class SpeedFacts implements EnginePacing {
     if (this.emitted) return;
     this.emitted = true;
     for (const [voice, v] of this.voices) this.finish(voice, v);
-    for (const summary of this.summaries(this.o.speed().mode === 'auto')) {
+    for (const summary of this.summaries(this.o.speed())) {
       this.o.frame?.(summary.voice, { direction: 'in', type: 'playback.speed.summary', payload: summary });
     }
   }

@@ -96,7 +96,8 @@ export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
   /** One per voice that played, at the run's end, just before `translation_session_end` (docs/ANALYTICS_EVENTS.md). Numbers and booleans only. */
   'playback_speed': {
     session_id: string; provider: string; stages?: SessionStages; channel: LegName;
-    enabled: boolean; server_paced: boolean; clips: number;
+    /** The run's playback speed mode, and its number: `max` in auto, `fixed` in fixed. */
+    speed_mode: 'auto' | 'fixed'; speed_setting: number; server_paced: boolean; clips: number;
     received_s: number; played_s: number; trimmed_s: number; stretched_s: number;
     rate_mean: number; rate_max: number; engine_rate_mean?: number; engine_rate_max?: number; hinted_refs: number;
     stretch_entries: number; stretch_exits: number; starved_flushes: number;
