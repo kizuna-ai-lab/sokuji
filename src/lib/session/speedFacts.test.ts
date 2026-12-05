@@ -9,6 +9,7 @@ import { DEFAULT_MAX_SPEED } from '../audio/speed/constants';
 import * as report from '../diagnostics/report';
 import type { ClipReport } from '../audio/speed/stage';
 import type { AdapterFrame } from '../contract/adapter';
+import type { PlaybackSpeed } from '../audio/speed/setting';
 import { SpeedFacts } from './speedFacts';
 
 /** `s` seconds of the contract's pcm. */
@@ -25,7 +26,7 @@ interface Row {
   origin?: string | null;
 }
 
-function setup(o: { enabled?: () => boolean; cap?: () => number; serverPaced?: (voice: LegName) => boolean; backlogS?: (voice: LegName) => number } = {}) {
+function setup(o: { enabled?: () => boolean; cap?: () => number; speed?: () => PlaybackSpeed; speedLimit?: number; serverPaced?: (voice: LegName) => boolean; backlogS?: (voice: LegName) => number } = {}) {
   const frames: Array<[LegName, AdapterFrame]> = [];
   const clock = createVirtualClock(0);
   const conversations = new Map<LegName, Conversation>(
@@ -34,8 +35,8 @@ function setup(o: { enabled?: () => boolean; cap?: () => number; serverPaced?: (
   const conversation = vi.fn((leg: LegName) => conversations.get(leg));
   const facts = new SpeedFacts({
     conversation,
-    enabled: o.enabled ?? (() => true),
-    cap: o.cap ?? (() => DEFAULT_MAX_SPEED),
+    speed: o.speed ?? (() => ({ mode: (o.enabled ?? (() => true))() ? 'auto' : 'fixed', max: (o.cap ?? (() => DEFAULT_MAX_SPEED))(), fixed: 1 })),
+    ...(o.speedLimit !== undefined ? { speedLimit: o.speedLimit } : {}),
     backlogS: o.backlogS ?? (() => 0),
     clock,
     frame: (leg, frame) => frames.push([leg, frame]),
@@ -207,29 +208,23 @@ describe('SpeedFacts — the per-sentence hint (design §6.4)', () => {
 });
 
 describe('SpeedFacts — off, and a voice that paces itself', () => {
-  it('switched off: every clip’s facts are empty and nothing is looked up; read live, at each clip', () => {
-    let on = false;
-    const h = setup({ enabled: () => on });
+  it('fixed speed: a clip’s facts are its rate alone, and nothing is looked up', () => {
+    const h = setup({ enabled: () => false });
     h.spoken('speaker', 4, 6, 6);
     const ref = h.row('speaker', { text: textOf(6) });
-    expect(h.facts.facts('speaker', ref, pcm(6), 'speaker')).toEqual({});
+    expect(h.facts.facts('speaker', ref, pcm(6), 'speaker')).toEqual({ rate: 1 });
     expect(h.conversation).not.toHaveBeenCalled();
-    // On again: nothing was measured while off, so no hint until three refs finish with it on.
-    on = true;
-    h.spoken('speaker', 3, 6, 6);
-    const next = h.row('speaker', { text: textOf(6) });
-    expect(h.facts.facts('speaker', next, pcm(6), 'speaker').hint).toBe(1.5);
   });
 
-  it('a ref whose clips were partly heard while off is never measured: its κ would be short', () => {
-    let on = true;
-    const h = setup({ enabled: () => on });
+  it('a ref whose clips were partly heard while its voice was paced by its server is never measured: its κ would be short', () => {
+    let paced = false;
+    const h = setup({ serverPaced: () => paced });
     h.spoken('speaker', 2, 6, 6);
     const ref = h.row('speaker', { text: textOf(6) });
     h.facts.facts('speaker', ref, pcm(3), 'speaker');
-    on = false;
+    paced = true;
     h.facts.facts('speaker', ref, pcm(3), 'speaker');
-    on = true;
+    paced = false;
     // Two refs finished: the one cut by the switch is not the third.
     const fourth = h.row('speaker', { text: textOf(6) });
     expect(h.facts.facts('speaker', fourth, pcm(6), 'speaker').hint).toBeUndefined();
@@ -633,5 +628,40 @@ describe('SpeedFacts — reports, frames and summaries (design §9)', () => {
     h.facts.emitSummaryFrames();
     expect(refFrames(h)).toEqual([]);
     expect(summaryFrames(h)[0][1].payload).toMatchObject({ enabled: false, clips: 1, rate_mean: 1, rate_max: 1 });
+  });
+});
+
+describe('SpeedFacts — fixed speed: the client rate of every clip (design §4.3)', () => {
+  const fixed = (u: number, speedLimit?: number) => setup({ speed: () => ({ mode: 'fixed', max: 1.5, fixed: u }), ...(speedLimit !== undefined ? { speedLimit } : {}) });
+
+  it('is the fixed speed over the clip’s stated speed, with or without a ref', () => {
+    const h = fixed(1.5);
+    const ref = h.row('speaker', { text: textOf(4) });
+    expect(h.facts.facts('speaker', ref, pcm(1), 'speaker', 1)).toEqual({ rate: 1.5 });
+    expect(h.facts.facts('speaker', undefined, pcm(1), 'speaker')).toEqual({ rate: 1.5 });
+  });
+
+  it('divides by the speed the engine spoke it at, within the unit’s limit', () => {
+    const h = fixed(2, 1.6);
+    expect(h.facts.facts('speaker', undefined, pcm(1), 'speaker', 1.3)).toEqual({ rate: expect.closeTo(1.2308, 4) });
+  });
+
+  it('plays at the limit above it, and slows down below it, whatever the limit', () => {
+    expect(fixed(1.5, 1).facts.facts('speaker', undefined, pcm(1), 'speaker')).toEqual({ rate: 1 });
+    expect(fixed(0.7, 1).facts.facts('speaker', undefined, pcm(1), 'speaker')).toEqual({ rate: 0.7 });
+  });
+
+  it('makes no hint, no engine factor and no κ: nothing of auto’s state', () => {
+    const h = fixed(1.5);
+    h.spoken('speaker', 5, 6, 6);
+    const ref = h.row('speaker', { text: textOf(6) });
+    h.facts.recordEngine('speaker', 'speaker', ref, 1.3);
+    expect(h.facts.facts('speaker', ref, pcm(6), 'speaker')).toEqual({ rate: 1.5 });
+  });
+
+  it('auto: no rate key', () => {
+    const h = setup();
+    const ref = h.row('speaker', { text: textOf(4) });
+    expect(h.facts.facts('speaker', ref, pcm(1), 'speaker', 1.3)).not.toHaveProperty('rate');
   });
 });

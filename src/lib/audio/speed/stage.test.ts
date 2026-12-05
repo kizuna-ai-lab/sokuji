@@ -905,7 +905,7 @@ describe('SpeedStage — worker path', () => {
     const s = scripted();
     const r = rig({ stretcher: s.port });
     const run = () => {
-      const facts = new SpeedFacts({ conversation: () => undefined, enabled: () => true, cap: () => 1.5, backlogS: () => 0, clock: createVirtualClock(0) });
+      const facts = new SpeedFacts({ conversation: () => undefined, speed: () => ({ mode: 'auto', max: 1.5, fixed: 1 }), backlogS: () => 0, clock: createVirtualClock(0) });
       const off = r.stage.onReport((rep) => facts.report(rep));
       return { facts, off };
     };

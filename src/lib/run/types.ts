@@ -112,6 +112,11 @@ export interface UnitCapabilities {
   /** False: the participant leg never speaks, whatever its switch says. */
   participantSpeech: boolean;
   /**
+   * The fastest fixed speed (engine × client) the unit's speech keeps up with, ratio. Above it, fixed speed plays at
+   * this. Absent: no limit. Slowing down is never limited.
+   */
+  speedLimit?: number;
+  /**
    * A unit that speaks: whether it has a voice for `language` (an app code). Absent: the unit speaks whatever its
    * provider translates into (a whole unit).
    */

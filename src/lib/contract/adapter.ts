@@ -152,8 +152,9 @@ export interface AdapterEvents {
    *  `range` absent: this segment's audio, which characters unknown.
    *  `voice`: the leg whose voice reads this audio and whose ear plays it, when it is not this leg's — a
    *  translation into the other leg's language, read by that leg (Soniox face-to-face). The segment, its
-   *  ranges and its replay stay on this leg. Absent: this leg's own voice. */
-  audio(e: { pcm: Int16Array; ref?: Ref; range?: TextRange; voice?: LegName }): void;
+   *  ranges and its replay stay on this leg. Absent: this leg's own voice.
+   *  `speed`: the speed the engine spoke this audio at, ratio. Absent: 1. */
+  audio(e: { pcm: Int16Array; ref?: Ref; range?: TextRange; voice?: LegName; speed?: number }): void;
   /**
    * Sets the ranges of speech this adapter already emitted for `ref`
    * (Stage 2 Soniox, ruling 2): `index` is the entry's place among this

@@ -146,15 +146,9 @@ describe('createSonioxSettingsView', () => {
     });
   });
 
-  it('the TTS speed runs 0.7–1.3 in 0.05 steps and writes a number', () => {
-    const update = vi.fn();
-    render(<BYOK {...props({ update })} />);
-    const slider = screen.getByLabelText('Speech Speed') as HTMLInputElement;
-    expect(slider.min).toBe('0.7');
-    expect(slider.max).toBe('1.3');
-    expect(slider.step).toBe('0.05');
-    fireEvent.change(slider, { target: { value: '0.85' } });
-    expect(update).toHaveBeenCalledWith({ ttsSpeed: 0.85 });
+  it('has no speech speed slider of its own: the speed is the app\'s playback speed', () => {
+    render(<BYOK {...props()} />);
+    expect(screen.queryByLabelText('Speech Speed')).toBeNull();
   });
 
   it('has no vocabulary or background of its own: they are the app\'s word list now', () => {

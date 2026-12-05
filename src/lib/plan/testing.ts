@@ -27,7 +27,7 @@ const STUB_WHOLE: WholeUnitParts = {
   start: (() => undefined) as unknown as WholeUnitParts['start'],
 };
 
-const PARTS: ReadonlySet<string> = new Set(['speech', 'textInput', 'boundaries', 'turns', 'participantSpeech', 'faceToFace', 'build', 'describe', 'start']);
+const PARTS: ReadonlySet<string> = new Set(['speech', 'textInput', 'boundaries', 'turns', 'participantSpeech', 'speedLimit', 'faceToFace', 'build', 'describe', 'start']);
 
 /**
  * `p` with its run changed: the members of `over` that are parts of a whole unit go to one whole unit, made of

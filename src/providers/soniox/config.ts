@@ -6,6 +6,7 @@
  * vocabulary settings.
  */
 import type { SessionContext } from '../../lib/contract/adapter';
+import { SPEED_DEFAULTS, engineSpeedFor } from '../../lib/audio/speed/setting';
 import { reportWarning } from '../../lib/diagnostics/report';
 import { wordsFor } from '../../lib/words/forService';
 import type { SessionWords, SharedSettings } from '../../lib/run/types';
@@ -78,7 +79,7 @@ export function sonioxTts(context: SessionContext, s: SonioxSettings, shared: Sh
   const speakerVoice = sonioxSpeakerVoice(s);
   // Chosen here, by leg: a lone leg's adapter session cannot tell which leg it serves.
   const voice = shared.reversed(context.direction) ? participantVoiceFor(s, speakerVoice) : speakerVoice;
-  return { voice, speed: clampNumber(s.ttsSpeed, 0.7, 1.3, 1.0) };
+  return { voice, speed: engineSpeedFor(shared.speed ?? SPEED_DEFAULTS, { min: 0.7, max: 1.3 }) };
 }
 
 /** The model a leg's speech names. */

@@ -36,6 +36,7 @@ describe('kizunaSonioxProvider', () => {
     });
     expect(capabilitiesAlone(kizunaSonioxProvider, 'speech').participantSpeech).toBe(true);
     expect(capabilitiesAlone(kizunaSonioxProvider, 'transcription').faceToFace).toBe(true);
+    expect(capabilitiesAlone(kizunaSonioxProvider, 'speech').speedLimit).toBe(1.6);
     expect(kizunaSonioxProvider.guideUrl).toBe('https://sokuji.kizuna.ai/docs/kizuna-ai/quick-start');
     expect(kizunaSonioxProvider.flagged).toBeUndefined();
     expect(kizunaSonioxProvider.settings).toEqual({ key: 'kizunaSoniox', defaults: SONIOX_DEFAULTS, migrate: migrateSonioxSettings });

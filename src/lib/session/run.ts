@@ -218,10 +218,12 @@ export class Run {
         return SPEED_OFF;
       }
     })();
+    // The speech unit's own ceiling for fixed speed, read once with the speed (the shape is frozen at start).
+    const { speedLimit } = capabilitiesOf(shape, 'speech');
     this.speedFacts = new SpeedFacts({
       conversation: (leg) => this.conversations.get(leg),
-      enabled: () => this.speed.mode === 'auto',
-      cap: () => this.speed.max,
+      speed: () => this.speed,
+      ...(speedLimit !== undefined ? { speedLimit } : {}),
       backlogS: (voice) => deps.playback.backlogS?.(voice) ?? 0,
       clock: deps.clock,
       frame: (leg, frame) => deps.frames?.frame(leg, frame),
@@ -805,9 +807,9 @@ export class Run {
   }
 
   /** A clip's speed facts. The speed-up may be lost, the speech may not: a failure plays the clip with none. */
-  private clipFacts(leg: LegName, ref: number | undefined, pcm: Int16Array, voice: LegName): ClipFacts {
+  private clipFacts(leg: LegName, ref: number | undefined, pcm: Int16Array, voice: LegName, speed?: number): ClipFacts {
     try {
-      const facts = this.speedFacts.facts(leg, ref, pcm, voice);
+      const facts = this.speedFacts.facts(leg, ref, pcm, voice, speed);
       this.factsFailing = false;
       return facts;
     } catch (error) {
@@ -816,9 +818,9 @@ export class Run {
         this.factsFailing = true;
         reportWarning('SessionRunner', `The speed facts of a clip could not be made; it plays without them: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:facts' });
       }
-      // Without its engine factor the clip may already be sped up by the provider: taking it at the cap adds no stretch on
-      // top of it, so the shared limit holds. Trimming still applies.
-      return { engine: this.speed.max };
+      // Fixed speed: the clip plays at its own speed, with no rate. Auto: without its engine factor the clip may already
+      // be sped up by the provider: taking it at the cap adds no stretch on top of it, so the shared limit holds. Trimming still applies.
+      return this.speed.mode === 'fixed' ? {} : { engine: this.speed.max };
     }
   }
 
@@ -846,9 +848,9 @@ export class Run {
         this.agentTextFeed.rowText(leg, event.payload.ref, event.payload.text);
         return;
       case 'audio': {
-        const { ref, pcm, voice } = event.payload;
+        const { ref, pcm, voice, speed } = event.payload;
         // Its speed facts come from its own row, on this leg, whichever voice reads it.
-        const facts = this.clipFacts(leg, ref, pcm, voice ?? leg);
+        const facts = this.clipFacts(leg, ref, pcm, voice ?? leg, speed);
         // The outlets the clip plays on decide whether, and where, its text goes (spec 2026-11-05 §4.1).
         this.agentTextFeed.audio(leg, event.payload, playback.audio(leg, ref, pcm, voice, facts));
         return;
