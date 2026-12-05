@@ -44,9 +44,9 @@ type Internals = { state: string; pNext: number };
 {
   const proto = VoiceStretcher.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
   const { push, emitTo, step, flush } = proto;
-  proto.push = function (this: unknown, clips: unknown, ahead: unknown) {
-    for (const c of clips as Array<{ samples: Float32Array }>) { trace.input.push(c.samples.slice()); trace.inLen += c.samples.length; }
-    return push.call(this, clips, ahead);
+  proto.push = function (this: unknown, ...args: unknown[]) {
+    for (const c of args[0] as Array<{ samples: Float32Array }>) { trace.input.push(c.samples.slice()); trace.inLen += c.samples.length; }
+    return push.apply(this, args);
   };
   proto.emitTo = function (this: unknown, out: unknown, pTo: unknown, rate: unknown) {
     const o = out as Float32Array;

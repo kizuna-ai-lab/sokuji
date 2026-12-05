@@ -122,21 +122,21 @@ class Voice {
     return new Voice(await StreamingStretch.create(), slewPerS);
   }
 
-  push(clips: readonly StretchClip[], aheadS: number): StretchReply {
-    return this.take(this.vs.push(clips, aheadS));
+  push(clips: readonly StretchClip[], aheadS: number, atS?: number): StretchReply {
+    return this.take(this.vs.push(clips, aheadS, atS));
   }
 
   /** One clip per push, as chunked audio arrives. */
-  pushEach(clips: readonly StretchClip[], aheadS: number | ((inputPos: number) => number)): void {
+  pushEach(clips: readonly StretchClip[], aheadS: number | ((inputPos: number) => number), atS?: number): void {
     let pos = 0;
     for (const c of clips) {
-      this.push([c], typeof aheadS === 'number' ? aheadS : aheadS(pos));
+      this.push([c], typeof aheadS === 'number' ? aheadS : aheadS(pos), atS);
       pos += c.samples.length;
     }
   }
 
-  flush(): StretchReply {
-    return this.take(this.vs.flush());
+  flush(atS?: number): StretchReply {
+    return this.take(this.vs.flush(atS));
   }
 
   output(): Float32Array {
@@ -360,6 +360,92 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       v.flush();
       expect(Math.max(...v.rates)).toBe(MAX_CATCH_UP);
       expect(Math.abs(dominantHz(v.output()) - 200) / 200).toBeLessThan(0.02);
+    });
+  });
+
+  describe('carry across a starvation flush', () => {
+    /** Stretches a tone at the default slew until it holds MAX_CATCH_UP, then flushes at run time `at`. */
+    async function flushedAtCap(at: number) {
+      const v = await Voice.create();
+      v.pushEach(clipsOf(tone(25)), 10, 0);
+      expect(v.rates[v.rates.length - 1]).toBe(MAX_CATCH_UP);
+      v.flush(at);
+      expect([v.last.exits, v.last.starved]).toEqual([1, 1]);
+      v.rates.length = 0;
+      return v;
+    }
+    const SECOND = () => clipsOf(tone(3));
+
+    it('(a) a clip pushed 2 s later enters at the carried rate less the glide, 1.5 - 0.06', async () => {
+      const v = await flushedAtCap(100);
+      v.push(SECOND(), 10, 102);
+      expect(v.last.entries).toBe(2);
+      expect(Math.abs(v.rates[0] - (MAX_CATCH_UP - 2 * RATE_SLEW_PER_S))).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+    });
+
+    it('(b) 30 s later it enters at 1', async () => {
+      const v = await flushedAtCap(100);
+      v.push(SECOND(), 10, 130);
+      expect(v.rates[0] - 1).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+    });
+
+    it('(c) after reset() it enters at 1; with no time given there is no carry either', async () => {
+      const v = await flushedAtCap(100);
+      v.vs.reset();
+      v.push(SECOND(), 10, 101);
+      expect(v.rates[0] - 1).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+      const w = await flushedAtCap(100);
+      w.push(SECOND(), 10);
+      expect(w.rates[0] - 1).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+    });
+
+    it('does not enter on a carried rate alone: with the target at 1 the next clip passes', async () => {
+      const v = await flushedAtCap(100);
+      const [c] = SECOND();
+      const r = v.push([c], 0, 101);
+      expect([r.stretching, r.entries]).toEqual([false, 1]);
+      expect(same(r.clips[0].samples, c.samples)).toBe(true);
+    });
+
+    it('(d) an entry at 1.44 keeps every output sample with exactly one clip and joins without a click', async () => {
+      const long = concat([FIXTURE, FIXTURE, FIXTURE, FIXTURE]);
+      const a = Math.round(26 * SR);
+      const v = await Voice.create();
+      const first = clipsOf(long.subarray(0, a));
+      v.pushEach(first, 10, 0);
+      expect(v.rates[v.rates.length - 1]).toBe(MAX_CATCH_UP);
+      v.flush(0);
+      const e = v.output().length;
+      v.rates.length = 0;
+      const second = clipsOf(long.subarray(a, Math.round(33 * SR)));
+      v.pushEach(second, 10, 2);
+      v.flush(2);
+      expect(v.last.entries).toBe(2);
+      expect(Math.abs(v.rates[0] - (MAX_CATCH_UP - 2 * RATE_SLEW_PER_S))).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+
+      const sent = [...first, ...second];
+      expect(v.got.map((c) => c.id)).toEqual(sent.map((c) => c.id));
+      const worst = Math.max(
+        ...v.got.map((c, i) => Math.abs(c.samples.length * c.rateMean - sent[i].samples.length) - 0.004 * c.samples.length),
+      );
+      expect(worst).toBeLessThanOrEqual(4);
+      const out = v.output();
+      expect(maxStep(out, e - BLOCK, e + BLOCK)).toBeLessThanOrEqual(maxStep(long, a - BLOCK, a + BLOCK) + 0.01);
+    });
+  });
+
+  describe('join of an entry above rate 1', () => {
+    it.each([1.6, 2.0, 2.4, 2.8, 3.2])('steps no more than the source plus 0.01 FS where speech resumes at %s s', async (at) => {
+      const a = Math.round(at * SR);
+      const v = await Voice.create(FAST_SLEW_FOR_SHORT_FIXTURE);
+      v.pushEach(clipsOf(FIXTURE.subarray(0, a)), 10, 0);
+      expect(v.rates[v.rates.length - 1]).toBe(MAX_CATCH_UP);
+      v.flush(0);
+      const e = v.output().length;
+      v.pushEach(clipsOf(FIXTURE.subarray(a, a + Math.round(0.4 * SR))), 10, 0.1);
+      v.flush(0.1);
+      expect(v.last.entries).toBe(2);
+      expect(maxStep(v.output(), e - BLOCK, e + BLOCK)).toBeLessThanOrEqual(maxStep(FIXTURE, a - BLOCK, a + BLOCK) + 0.01);
     });
   });
 

@@ -37,11 +37,11 @@ export interface StretchReply {
 export interface StretchPort {
   /**
    * `aheadS`: the voice's queued seconds when sent. Transfers (detaches) the clips' sample buffers: the caller keeps
-   * its own copy. Rejects on any failure, a timeout included; `'unavailable'` when the worker or its WASM cannot start.
+   * its own copy. `atS`: the run clock (seconds) when sent, the time base of the rate a flush carries. Rejects on any failure, a timeout included; `'unavailable'` when the worker or its WASM cannot start.
    */
-  push(voice: LegName, clips: StretchClip[], aheadS: number): Promise<StretchReply>;
+  push(voice: LegName, clips: StretchClip[], aheadS: number, atS: number): Promise<StretchReply>;
   /** Release what the voice's stream holds and return it to pass. */
-  flush(voice: LegName): Promise<StretchReply>;
+  flush(voice: LegName, atS: number): Promise<StretchReply>;
   reset(voice: LegName): void;
   dispose(): void;
 }
@@ -217,7 +217,7 @@ export class CatchUpStage {
     v.touched = true;
     // Fresh Float32 copies: the port may transfer them, and the stage keeps the Int16 pcm for a fallback.
     const batch: StretchClip[] = clips.map((c) => ({ id: c.id, samples: toFloat32(c.pcm), hint: c.hint, engine: c.engine }));
-    this.call(voice, () => port.push(voice, batch, this.queues[voice].ahead()));
+    this.call(voice, () => port.push(voice, batch, this.queues[voice].ahead(), this.clock.now() / 1000));
   }
 
   /** Asks the worker to release what it holds: the queue is about to run dry. */
@@ -225,7 +225,7 @@ export class CatchUpStage {
     const v = this.voices[voice];
     const port = this.options.stretcher;
     if (!port || v.busy || v.sent.length === 0) return;
-    this.call(voice, () => port.flush(voice));
+    this.call(voice, () => port.flush(voice, this.clock.now() / 1000));
   }
 
   private call(voice: LegName, make: () => Promise<StretchReply>): void {

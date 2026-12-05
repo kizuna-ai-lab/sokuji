@@ -10,6 +10,12 @@
  * clip's output is the run of output samples whose p falls in its input range, and it is complete once p passes its
  * end, so every output sample belongs to exactly one clip.
  *
+ * A starvation flush from `stretch` leaves the applied rate r behind, with its run-clock time: the next entry starts
+ * at max(1, r − slew·elapsed) (never above the cap over the entry window), so the rate is continuous in time and
+ * glides toward 1 while the voice idles. A flush from `entering` leaves the rate it was entering at; an exit at
+ * silence (rate 1) and `reset()` leave nothing. Without a time (`atS`) there is no carry. Entry itself is still
+ * gated by the target.
+ *
  * The reply's `stretching` is true from the entry decision on, pre-roll included. The counters are cumulative for the
  * voice, across `reset()`: `entries` counts `outputSeek`s, `exits` every return from the stretcher to pass (at
  * silence or by `flush()`), `starved` every `flush()` that released held input.
@@ -23,6 +29,8 @@ const SR = STRETCH_SAMPLE_RATE;
 const BLOCK_S = BLOCK_MS / 1000;
 /** Output samples per block. */
 const BLOCK = Math.round(SR * BLOCK_S);
+/** Length of the fade that joins an entry above rate 1, milliseconds. */
+const JOIN_MS = 5;
 
 export interface VoiceStretcherOptions {
   /** The applied rate's slew limit, per second of output; default `RATE_SLEW_PER_S`. */
@@ -45,8 +53,20 @@ interface HeldClip {
 export class VoiceStretcher {
   private readonly inputLatency: number;
   private readonly outputLatency: number;
-  /** Input the stretcher needs for an entry at rate 1. */
-  private readonly preRoll: number;
+  private readonly slewPerS: number;
+  /** Input the stretcher needs for the entry in progress (at `entryRate`). */
+  private preRoll = 0;
+  private entryRate = 1;
+  /** The last sample emitted. */
+  private lastSample = 0;
+  /** The next stretched block is the first after an entry above rate 1: its start is joined to the input and the last sample out. */
+  private joinPending = false;
+  /** Run-clock seconds of the entry decision. */
+  private entryAt: number | undefined;
+  /** The run-clock time of the call being handled. */
+  private atS: number | undefined;
+  /** The rate a starvation flush left, and when. */
+  private carry: { rate: number; at: number } | null = null;
   /** Seconds handed to `slew` per block, so the default slew moves the rate RATE_SLEW_PER_S per second of output. */
   private readonly slewSeconds: number;
 
@@ -77,13 +97,17 @@ export class VoiceStretcher {
   ) {
     this.inputLatency = stretch.inputLatency;
     this.outputLatency = stretch.outputLatency;
-    this.preRoll = stretch.outputSeekLength(1);
     const slewPerS = opts.slewPerS !== undefined && Number.isFinite(opts.slewPerS) ? opts.slewPerS : RATE_SLEW_PER_S;
+    this.slewPerS = slewPerS;
     this.slewSeconds = (BLOCK_S * slewPerS) / RATE_SLEW_PER_S;
   }
 
-  /** Feeds clips in order; `aheadS`: the voice's queued seconds when they were sent. Returns the clips completed so far. */
-  push(clips: readonly StretchClip[], aheadS: number): StretchReply {
+  /**
+   * Feeds clips in order; `aheadS`: the voice's queued seconds when they were sent; `atS`: the run clock then, in
+   * seconds (the carried rate's time base; none, no carry). Returns the clips completed so far.
+   */
+  push(clips: readonly StretchClip[], aheadS: number, atS?: number): StretchReply {
+    this.atS = atS;
     this.aheadS = Number.isFinite(aheadS) ? aheadS : 0;
     for (const clip of clips) {
       const start = this.inputEnd;
@@ -96,12 +120,14 @@ export class VoiceStretcher {
   }
 
   /** Releases what is held and returns to pass at rate 1 (design §6.2, starvation flush). */
-  flush(): StretchReply {
+  flush(atS?: number): StretchReply {
+    this.atS = atS;
     if (this.state === 'entering') {
       // The pre-roll never reached the stretcher: it comes back as it is.
       this.emitTo(this.read(this.pNext, this.inputEnd - this.pNext), this.inputEnd, 1);
       this.toPass();
       this.starved++;
+      this.carry = this.entryAt === undefined ? null : { rate: this.entryRate, at: this.entryAt };
     } else if (this.state === 'stretch') {
       // Everything held comes out now: the cap covers every clip still in the pipeline.
       const r = Math.min(this.applied, this.capOver(this.pNext, this.inputEnd));
@@ -115,6 +141,7 @@ export class VoiceStretcher {
       this.toPass();
       this.exits++;
       this.starved++;
+      this.carry = atS === undefined ? null : { rate: r, at: atS };
     }
     this.complete();
     return this.reply();
@@ -127,6 +154,7 @@ export class VoiceStretcher {
     this.held = [];
     this.inputEnd = this.consumed = this.pNext = this.unreturned = 0;
     this.applied = 1;
+    this.carry = null;
     this.hint = 0;
     this.engineFactor = 1;
     this.done = [];
@@ -139,6 +167,7 @@ export class VoiceStretcher {
       if (!clip) return false;
       if (mayEnter({ target: this.target(), aheadS: this.backlogS(), clipS: clip.samples.length / SR })) {
         this.state = 'entering';
+        this.beginEntry();
         return true;
       }
       const n = Math.min(BLOCK, this.inputEnd - this.consumed);
@@ -151,7 +180,8 @@ export class VoiceStretcher {
       if (this.inputEnd - this.pNext < this.preRoll) return false;
       this.stretch.outputSeek(this.read(this.pNext, this.preRoll));
       this.consumed = this.pNext + this.preRoll;
-      this.applied = 1;
+      this.applied = this.entryRate;
+      this.joinPending = this.entryRate > 1;
       this.state = 'stretch';
       this.entries++;
       return true;
@@ -167,14 +197,50 @@ export class VoiceStretcher {
     const input = this.read(this.consumed, n);
     this.applied = rate;
     this.consumed += n;
-    this.emitTo(this.stretch.process(input, BLOCK), this.consumed - this.inputLatency - rate * this.outputLatency, rate);
+    const stretched = this.stretch.process(input, BLOCK);
+    if (this.joinPending) this.join(stretched);
+    this.emitTo(stretched, this.consumed - this.inputLatency - rate * this.outputLatency, rate);
     this.opts.onBlock?.(rate);
     if (rate === 1 && target === 1 && rms(input) < SILENCE_RMS) {
       this.emitTo(this.stretch.flush(this.inputLatency + this.outputLatency, 1), this.consumed, 1);
       this.toPass();
+      this.carry = null;
       this.exits++;
     }
     return true;
+  }
+
+  /**
+   * An entry above rate 1 starts the stretcher's phase afresh: its first milliseconds are not the signal, and its
+   * first sample can step against the last one released before it (a rate-1 entry copies the input and cannot). The
+   * first JOIN_MS fade in from the input at rate 1, then the remaining step to the last sample out is taken out over
+   * the same span.
+   */
+  private join(out: Float32Array): void {
+    this.joinPending = false;
+    const n = Math.min(out.length, Math.round((SR * JOIN_MS) / 1000), this.inputEnd - this.pNext);
+    if (n < 1) return;
+    const pass = this.read(this.pNext, n);
+    for (let i = 0; i < n; i++) {
+      const w = (i + 1) / (n + 1);
+      out[i] = (1 - w) * pass[i] + w * out[i];
+    }
+    const offset = this.lastSample - out[0];
+    for (let i = 0; i < n; i++) out[i] += offset * (1 - (i + 1) / (n + 1));
+  }
+
+  /** The entry's start rate: the carried rate less the glide since the flush, within the cap; 1 without a carry. */
+  private beginEntry(): void {
+    const carry = this.carry;
+    this.carry = null;
+    let rate = 1;
+    if (carry && this.atS !== undefined) {
+      rate = Math.max(1, carry.rate - this.slewPerS * Math.max(0, this.atS - carry.at));
+      rate = Math.max(1, Math.min(rate, this.capOver(this.pNext, this.pNext + this.stretch.outputSeekLength(rate))));
+    }
+    this.entryRate = rate;
+    this.entryAt = this.atS;
+    this.preRoll = this.stretch.outputSeekLength(rate);
   }
 
   /** After the output has caught up with the input (pNext = what was released), the rest passes 1:1. */
@@ -236,6 +302,7 @@ export class VoiceStretcher {
     this.pNext = pTo;
     const n = out.length;
     if (n === 0) return;
+    this.lastSample = out[n - 1];
     this.unreturned += n;
     const slope = (pTo - pFrom) / n;
     const last = this.held.length - 1;

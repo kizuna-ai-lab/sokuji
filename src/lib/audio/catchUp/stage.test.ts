@@ -197,8 +197,8 @@ function inline() {
   };
   return {
     port: {
-      push: (voice: LegName, clips: StretchClip[], aheadS: number) => { calls.push(`push:${voice}`); return track(port.push(voice, clips, aheadS)); },
-      flush: (voice: LegName) => { calls.push(`flush:${voice}`); return track(port.flush(voice)); },
+      push: (voice: LegName, clips: StretchClip[], aheadS: number, atS: number) => { calls.push(`push:${voice}`); return track(port.push(voice, clips, aheadS, atS)); },
+      flush: (voice: LegName, atS: number) => { calls.push(`flush:${voice}`); return track(port.flush(voice, atS)); },
       reset: (voice: LegName) => { calls.push(`reset:${voice}`); port.reset(voice); },
       dispose: () => port.dispose(),
     } satisfies StretchPort,

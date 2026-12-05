@@ -105,14 +105,14 @@ export function createStretchWorker(
   }
 
   return {
-    push(voice: LegName, clips, aheadS) {
+    push(voice: LegName, clips, aheadS, atS) {
       const transfer = [...new Set(clips.map((c) => c.samples.buffer as ArrayBuffer))];
-      return send({ voice, type: 'push', clips, aheadS }, transfer);
+      return send({ voice, type: 'push', clips, aheadS, atS }, transfer);
     },
-    flush(voice: LegName) {
+    flush(voice: LegName, atS) {
       // Nothing to release in a worker that was never started.
       if (state === 'idle') return Promise.resolve({ ...EMPTY_REPLY });
-      return send({ voice, type: 'flush' });
+      return send({ voice, type: 'flush', atS });
     },
     reset(voice: LegName) {
       if (state !== 'running') return;

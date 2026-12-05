@@ -13,8 +13,8 @@ export function createInlineStretch(): StretchPort {
     throw new Error(out.unavailable ? 'unavailable' : out.error);
   }
   return {
-    push: (voice, clips, aheadS) => call({ voice, type: 'push', clips, aheadS }),
-    flush: (voice) => call({ voice, type: 'flush' }),
+    push: (voice, clips, aheadS, atS) => call({ voice, type: 'push', clips, aheadS, atS }),
+    flush: (voice, atS) => call({ voice, type: 'flush', atS }),
     reset(voice) {
       if (!disposed) void handler({ id: id++, voice, type: 'reset' });
     },

@@ -9,8 +9,8 @@ import { StreamingStretch } from './streamingStretch';
 import { VoiceStretcher } from './voiceStretcher';
 
 export type ToWorker = { id: number; voice: LegName } & (
-  | { type: 'push'; clips: StretchClip[]; aheadS: number }
-  | { type: 'flush' }
+  | { type: 'push'; clips: StretchClip[]; aheadS: number; atS: number }
+  | { type: 'flush'; atS: number }
   | { type: 'reset' }
 );
 export type FromWorker = { id: number } & ({ reply: StretchReply } | { error: string; unavailable?: true });
@@ -38,8 +38,8 @@ export function createStretchHandler(make: () => Promise<StreamingStretch> = () 
     }
     try {
       switch (msg.type) {
-        case 'push': return { id: msg.id, reply: stretcher.push(msg.clips, msg.aheadS) };
-        case 'flush': return { id: msg.id, reply: stretcher.flush() };
+        case 'push': return { id: msg.id, reply: stretcher.push(msg.clips, msg.aheadS, msg.atS) };
+        case 'flush': return { id: msg.id, reply: stretcher.flush(msg.atS) };
         case 'reset':
           stretcher.reset();
           return { id: msg.id, reply: { ...EMPTY_REPLY } };
