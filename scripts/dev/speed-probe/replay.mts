@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { createVirtualClock } from '../../../src/lib/contract/clock';
 import { SAMPLE_RATE } from '../../../src/lib/contract/adapter';
 import { DEFAULT_MAX_SPEED } from '../../../src/lib/audio/speed/constants';
+import { SPEED_OFF } from '../../../src/lib/audio/speed/setting';
 import { ClipQueue, type AudioTimeline } from '../../../src/lib/audio/clipQueue';
 import type { ClipKey } from '../../../src/lib/audio/clipKey';
 import { SpeedStage, type ClipReport, type StretchPort, type StretchReply } from '../../../src/lib/audio/speed/stage';
@@ -123,7 +124,7 @@ async function replay(clips: RecordedClip[], on: boolean): Promise<Run> {
   const stretch = on ? trackedStretch() : undefined;
   /** Lets every continuation run, and waits for the stretcher's replies: the clock does not move while one is outstanding. */
   const settle = async () => { do await tick(); while ((stretch?.outstanding() ?? 0) > 0); };
-  const stage = new SpeedStage(queues, { enabled: () => on, cap: () => DEFAULT_MAX_SPEED, stretcher: stretch?.port }, clock);
+  const stage = new SpeedStage(queues, { speed: () => (on ? { mode: 'auto', max: DEFAULT_MAX_SPEED, fixed: 1 } : SPEED_OFF), stretcher: stretch?.port }, clock);
   const reports: ClipReport[] = [];
   const played = new Map<number, Played>();
   let seen = 0;

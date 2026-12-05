@@ -300,8 +300,7 @@ describe('run — the flood script through the runner, playback and the stretche
     const outstanding = new Set<Promise<unknown>>();
     const track = <T>(p: Promise<T>): Promise<T> => { outstanding.add(p); const done = () => { outstanding.delete(p); }; p.then(done, done); return p; };
     const playback = createPlayback(graph, { get: () => ROUTING, subscribe: () => () => {} }, clock, {
-      enabled: () => on,
-      cap: () => 1.5,
+      speed: () => (on ? { mode: 'auto', max: 1.5, fixed: 1 } as const : SPEED_OFF),
       stretcher: {
         push: (voice, clips, aheadS, atS) => track(stretcher.push(voice, clips, aheadS, atS)),
         flush: (voice, atS) => track(stretcher.flush(voice, atS)),
