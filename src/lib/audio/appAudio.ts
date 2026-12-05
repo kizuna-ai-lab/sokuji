@@ -22,6 +22,7 @@ import { createContextSink } from './contextSink';
 import { createAudioGraph, type SinkElement, type VirtualOutput } from './graph';
 import { OUTLET_NAMES, resolveOutlet, type OutletContext, type OutletName, type OutletSink, type Speak } from './outlets';
 import { createPlayback, type Playback, type RoutingSource } from './playback';
+import { createStretchWorker } from './catchUp/stretch/stretchWorker';
 import type { PreviewClip } from './previewClip';
 import type { RoutingSettings } from './routes';
 import { sendToTabs, targetTabIdFromSearch, toPcmDataMessage, type TabsApi } from './tabMicrophone';
@@ -183,7 +184,11 @@ async function build(): Promise<AppAudio> {
     void context.close();
     throw error;
   }
-  const playback = createPlayback(graph, createAppRouting(platform), realClock, { enabled: () => useSettingsStore.getState().playbackCatchUp });
+  const playback = createPlayback(graph, createAppRouting(platform), realClock, {
+    enabled: () => useSettingsStore.getState().playbackCatchUp,
+    // Starts its worker on the first push, so a session that never falls behind never loads it.
+    stretcher: createStretchWorker(),
+  });
   let tone: Promise<PreviewClip> | null = null;
   return {
     playback,
