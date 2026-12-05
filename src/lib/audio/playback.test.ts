@@ -699,7 +699,7 @@ describe('createPlayback — speed worker path', () => {
   }
   const returned = (clips: StretchClip[]): StretchReply => ({
     clips: clips.map((c) => ({ id: c.id, samples: c.samples, rateMean: 1.2, rateMax: 1.2 })),
-    holding: false, stretching: false, entries: 1, exits: 0, starved: 0,
+    holding: false, stretching: false, entering: false, entries: 1, exits: 0, starved: 0,
   });
 
   function stretching(enabled: () => boolean = () => true) {

@@ -45,7 +45,7 @@ describe('createStretchHandler', () => {
     const h = createStretchHandler();
     expect(await h({ id: 1, voice: 'speaker', type: 'reset' })).toEqual({
       id: 1,
-      reply: { clips: [], holding: false, stretching: false, entries: 0, exits: 0, starved: 0 },
+      reply: { clips: [], holding: false, stretching: false, entering: false, entries: 0, exits: 0, starved: 0 },
     });
   });
 
@@ -101,7 +101,7 @@ describe('serveStretch', () => {
 
   it('posts the handler\'s reply with its buffers', async () => {
     const posts: Array<[FromWorker, ArrayBuffer[]]> = [];
-    const reply: FromWorker = { id: 7, reply: { ...{ clips: [], holding: false, stretching: false, entries: 0, exits: 0, starved: 0 } } };
+    const reply: FromWorker = { id: 7, reply: { ...{ clips: [], holding: false, stretching: false, entering: false, entries: 0, exits: 0, starved: 0 } } };
     await serveStretch(async () => reply, (out, transfer) => { posts.push([out, transfer]); })(msg);
     expect(posts).toEqual([[reply, []]]);
   });
@@ -114,7 +114,7 @@ describe('serveStretch', () => {
 
     posts.length = 0;
     let first = true;
-    await serveStretch(async () => ({ id: 7, reply: { clips: [], holding: false, stretching: false, entries: 0, exits: 0, starved: 0 } }), (out) => {
+    await serveStretch(async () => ({ id: 7, reply: { clips: [], holding: false, stretching: false, entering: false, entries: 0, exits: 0, starved: 0 } }), (out) => {
       if (first) { first = false; throw new Error('cannot clone'); }
       posts.push(out);
     })(msg);
@@ -151,7 +151,7 @@ function virtualClock() {
     },
   };
 }
-const EMPTY: StretchReply = { clips: [], holding: false, stretching: false, entries: 0, exits: 0, starved: 0 };
+const EMPTY: StretchReply = { clips: [], holding: false, stretching: false, entering: false, entries: 0, exits: 0, starved: 0 };
 function setup(timeoutMs = 1000) {
   const worker = new FakeWorker();
   const create = vi.fn(() => worker as unknown as Worker);

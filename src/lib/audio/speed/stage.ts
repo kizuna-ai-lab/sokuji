@@ -22,8 +22,16 @@ import { SilenceTrimmer } from './silence';
 export interface ClipFacts { hint?: number; engine?: number }
 
 /** The main thread's view of the stretch worker. */
-export interface StretchClip { id: number; samples: Float32Array; hint: number; engine: number;
-  /** The user's maximum speed: engine × rate stays within it. Missing or not finite, the worker reads DEFAULT_MAX_SPEED. */ cap: number }
+export interface StretchClip {
+  id: number; samples: Float32Array; hint: number; engine: number;
+  /** The user's maximum speed: engine × rate stays within it. Missing or not finite, the worker reads DEFAULT_MAX_SPEED. */
+  cap: number;
+  /**
+   * A fixed client rate: present, the clip plays at exactly this rate (below 1 too), whatever the backlog, hint, engine
+   * factor or cap. Not a finite number above 0, the worker reads it as absent.
+   */
+  rate?: number;
+}
 export interface StretchedClip { id: number; samples: Float32Array; rateMean: number; rateMax: number }
 export interface StretchReply {
   /** Clips whose output is complete, in input order. */
@@ -32,6 +40,8 @@ export interface StretchReply {
   holding: boolean;
   /** The voice's stream is entered. */
   stretching: boolean;
+  /** The stream is gathering its pre-roll: what it holds has not reached the stretcher yet, and a flush releases it at 1. */
+  entering: boolean;
   /** A starvation flush left a rate above 1 that the next entry would start at: clips keep going to the worker, which passes or enters them. */
   carrying?: boolean;
   /** Cumulative per voice. */
