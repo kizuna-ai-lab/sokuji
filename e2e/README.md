@@ -78,15 +78,16 @@ a hardware WebGPU adapter for the WebGPU recognizers, and for Local Native the n
 (`npm run fetch:native`). `E2E_LOCAL_ASR` picks some of the recognizers.
 
 `playback-speed.spec.ts` plays the fake service's `flood` script (an exchange every two seconds, each with 2.6 s of speech holding a 0.6 s
-pause: speech arriving at 1.3 times real time) with diagnostic logs on, once with playback catch-up on and once off. With it on, the Logs
+pause: speech arriving at 1.3 times real time) with diagnostic logs on, three times: in auto speed, at a fixed 1.0 and at a fixed 1.5 (the settings are seeded). In auto speed the Logs
 panel (read through its Copy button) must show `playback.speed` frames whose rate went above 1 and whose pauses were trimmed, and no
-`playback.speed.unavailable`: the stretch worker started in the built, `file://` page. With it off, nothing is trimmed or stretched.
+`playback.speed.unavailable`: the stretch worker started in the built, `file://` page. At a fixed 1.0 nothing is trimmed or stretched; at a fixed 1.5 the summary says
+`speed_mode: 'fixed'` and the mean rate is 1.5.
 
 `real-playback-speed.spec.ts` (`@real`) is the same check against Soniox, English to Japanese, on a continuous English recording
-(`E2E_SPEED_SOURCE`, a 16-bit mono PCM WAV; `E2E_SONIOX_KEY`), once with catch-up on and once off. Each run prints its
+(`E2E_SPEED_SOURCE`, a 16-bit mono PCM WAV; `E2E_SONIOX_KEY`), once in auto speed and once at a fixed 1.0. Each run prints its
 `playback.speed.summary` and the per-ref engine factors as a `SPEED_RESULT` line and attaches them to the report; about four
 minutes of Soniox usage a run. The key is typed into Settings and deleted from the profile afterwards, as in `real-soniox.spec.ts`.
-With catch-up on it asserts per ref that the per-clip engine factor times the client rate (the frame's `cap_max`) stays within `DEFAULT_MAX_SPEED`; it does not
+In auto speed it asserts per ref that the per-clip engine factor times the client rate (the frame's `cap_max`) stays within the seeded maximum (the summary's `speed_setting`); it does not
 compare lag between the runs, since they receive different amounts of speech.
 
 The same stretch worker inside a browser extension page, under the extension's CSP, is checked by

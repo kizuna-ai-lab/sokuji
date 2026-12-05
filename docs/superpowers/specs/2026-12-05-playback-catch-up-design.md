@@ -1,3 +1,5 @@
+> Superseded in part: the on/off switch, `MAX_CATCH_UP` as a fixed cap, and the `catchUp` code names are replaced by the unified-speed design (the code now says `speed`; Task 0 of that plan lists the renames).
+
 # Playback catch-up: design
 
 **Status:** revised after the owner's decisions of 2026-12-05 (01:23-02:14Z)
