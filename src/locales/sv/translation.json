@@ -39,7 +39,6 @@
     "queueConfiguration": "Ljudbuffertkonfiguration",
     "desiredQueueLevel": "Målljudbuffert",
     "maxQueueLevel": "Maximal ljudbuffert",
-    "autoTempo": "Adaptiv Talhastighet",
     "pushToTalk": "Push-to-Talk",
     "pushToTranslate": "Push-to-Translate",
     "systemInstructions": "Systeminstruktioner",

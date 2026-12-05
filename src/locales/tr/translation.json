@@ -39,7 +39,6 @@
     "queueConfiguration": "Ses Tamponu Yapılandırması",
     "desiredQueueLevel": "Hedef Ses Tamponu",
     "maxQueueLevel": "Maksimum Ses Tamponu",
-    "autoTempo": "Uyarlanabilir Konuşma Hızı",
     "pushToTalk": "Bas-Konuş",
     "pushToTranslate": "Bas-Çevir",
     "systemInstructions": "Sistem talimatları",

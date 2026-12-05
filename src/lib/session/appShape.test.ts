@@ -135,6 +135,18 @@ describe('readShapeFromStores', () => {
     expect(shape.shared).not.toHaveProperty('instructions');
   });
 
+  it("freezes the catch-up switch at Start: the shared settings carry it as it stood, and a later flip does not move them", () => {
+    runsOn('fake');
+    useProviderStore.setState({ entries: { fake: { settings: FAKE_DEFAULTS, credentials: { apiKey: 'k' }, pair: { source: 'en', target: 'ja' } } } });
+    useSettingsStore.setState({ playbackCatchUp: true });
+    const on = readShapeFromStores(auth)!;
+    useSettingsStore.setState({ playbackCatchUp: false });
+    const off = readShapeFromStores(auth)!;
+    expect([on.shared.catchUp, off.shared.catchUp]).toEqual([true, false]);
+    useSettingsStore.setState({ playbackCatchUp: true });
+    expect(off.shared.catchUp).toBe(false);
+  });
+
   it('freezes who pays at Start: a member\'s choice, nothing for a non-member', () => {
     runsOn('fake');
     useProviderStore.setState({

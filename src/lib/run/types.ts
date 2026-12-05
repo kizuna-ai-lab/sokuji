@@ -56,6 +56,8 @@ export interface SharedSettings {
    * for no agent text then, as its split Both does not). Set by the run; absent: false.
    */
   bothLegs?: boolean;
+  /** The playback catch-up switch (`playbackCatchUp`) as it stood at start, fixed for the run: a builder that asks its server to pace speech reads it here. Set by the run; absent: false. */
+  catchUp?: boolean;
   /** The models this run's own readiness check found (F2): the list its settings component was shown, for the same effective-model function. */
   models: readonly ModelOption[];
   /** Turn detection as stored, read at start; absent: the defaults. */

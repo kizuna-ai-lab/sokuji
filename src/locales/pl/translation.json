@@ -39,7 +39,6 @@
     "queueConfiguration": "Konfiguracja Bufora Audio",
     "desiredQueueLevel": "Docelowy Bufor Audio",
     "maxQueueLevel": "Maksymalny Bufor Audio",
-    "autoTempo": "Adaptacyjna Szybkość Mowy",
     "pushToTalk": "Naciśnij i mów",
     "pushToTranslate": "Naciśnij i tłumacz",
     "systemInstructions": "Instrukcje systemowe",

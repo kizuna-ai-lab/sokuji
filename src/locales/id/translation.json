@@ -39,7 +39,6 @@
     "queueConfiguration": "Konfigurasi Buffer Audio",
     "desiredQueueLevel": "Buffer Audio Target",
     "maxQueueLevel": "Buffer Audio Maksimum",
-    "autoTempo": "Kecepatan Bicara Adaptif",
     "pushToTalk": "Tekan untuk Bicara",
     "pushToTranslate": "Tekan untuk Terjemahkan",
     "systemInstructions": "Instruksi sistem",

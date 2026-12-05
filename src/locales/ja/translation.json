@@ -39,7 +39,6 @@
     "queueConfiguration": "音声バッファ設定",
     "desiredQueueLevel": "目標音声バッファ",
     "maxQueueLevel": "最大音声バッファ",
-    "autoTempo": "適応的な話速",
     "pushToTalk": "プッシュトゥトーク",
     "pushToTranslate": "プッシュトゥトランスレート",
     "systemInstructions": "システム指示",

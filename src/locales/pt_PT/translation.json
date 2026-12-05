@@ -39,7 +39,6 @@
     "queueConfiguration": "Configuração da Fila de Áudio",
     "desiredQueueLevel": "Nível de Fila Desejado",
     "maxQueueLevel": "Nível Máximo da Fila",
-    "autoTempo": "Velocidade de Fala Adaptativa",
     "pushToTalk": "Premir para falar",
     "pushToTranslate": "Premir para traduzir",
     "systemInstructions": "Instruções do sistema",

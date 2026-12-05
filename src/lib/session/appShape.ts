@@ -230,6 +230,7 @@ export function readShapeFromStores(auth: AuthContext): RunShape | null {
       faceToFace,
       { entries: useWordList.getState().entries, background: useWordList.getState().background },
       useTurnDetectionStore.getState().settings,
+      appCatchUp.enabled(),
     ),
     auth,
     account,

@@ -39,7 +39,6 @@
     "queueConfiguration": "Audiobufferconfiguratie",
     "desiredQueueLevel": "Doel-audiobuffer",
     "maxQueueLevel": "Maximale audiobuffer",
-    "autoTempo": "Adaptieve Spraaksnelheid",
     "pushToTalk": "Push-to-Talk",
     "pushToTranslate": "Push-to-Translate",
     "systemInstructions": "Systeeminstructies",

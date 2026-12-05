@@ -39,7 +39,6 @@
     "queueConfiguration": "Configuration du Tampon Audio",
     "desiredQueueLevel": "Tampon Audio Cible",
     "maxQueueLevel": "Tampon Audio Maximum",
-    "autoTempo": "Vitesse de Parole Adaptative",
     "pushToTalk": "Appuyer pour parler",
     "pushToTranslate": "Appuyer pour traduire",
     "systemInstructions": "Instructions système",

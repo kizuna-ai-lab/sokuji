@@ -39,7 +39,6 @@
     "queueConfiguration": "오디오 버퍼 구성",
     "desiredQueueLevel": "목표 오디오 버퍼",
     "maxQueueLevel": "최대 오디오 버퍼",
-    "autoTempo": "적응형 말하기 속도",
     "pushToTalk": "푸시 투 토크",
     "pushToTranslate": "푸시 투 트랜슬레이트",
     "systemInstructions": "시스템 지시사항",

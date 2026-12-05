@@ -87,7 +87,7 @@ export interface SetTaskMessage {
           voice_timbre_detection: { enabled: false; high_timbre_voices: string[]; low_timbre_voices: string[] };
         };
       }>;
-      translation_queue_configs: { global: { desired_queue_level_ms: number; max_queue_level_ms: number; auto_tempo: boolean } };
+      translation_queue_configs: { global: { desired_queue_level_ms: number; max_queue_level_ms: number; auto_tempo: false } };
       allowed_message_types: string[];
     };
   };
@@ -124,7 +124,7 @@ export function setTask(c: PalabraConfig): SetTaskMessage {
             voice_timbre_detection: { enabled: false, high_timbre_voices: ['default_high'], low_timbre_voices: ['default_low'] },
           },
         }],
-        translation_queue_configs: { global: { desired_queue_level_ms: c.queue.desiredMs, max_queue_level_ms: c.queue.maxMs, auto_tempo: c.queue.autoTempo } },
+        translation_queue_configs: { global: { desired_queue_level_ms: c.queue.desiredMs, max_queue_level_ms: c.queue.maxMs, auto_tempo: false as const } },
         allowed_message_types: ['translated_transcription', 'partial_transcription', 'partial_translated_transcription', 'validated_transcription'],
       },
     },

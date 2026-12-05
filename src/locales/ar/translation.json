@@ -39,7 +39,6 @@
     "queueConfiguration": "تكوين مخزن الصوت المؤقت",
     "desiredQueueLevel": "مستوى المخزن المؤقت المستهدف",
     "maxQueueLevel": "أقصى مستوى للمخزن المؤقت",
-    "autoTempo": "سرعة الكلام التكيفية",
     "pushToTalk": "اضغط للتحدث",
     "pushToTranslate": "اضغط للترجمة",
     "systemInstructions": "تعليمات النظام",

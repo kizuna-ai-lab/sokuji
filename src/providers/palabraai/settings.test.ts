@@ -41,10 +41,10 @@ const API_TARGET_LANGUAGES = new Set([
 ]);
 
 describe("Palabra AI's settings", () => {
-  it('defaults to the platform key, the low voice, a 0.7 s threshold, the splitter on, no partial translations, and our buffer: 8 s, 24 s, no adaptive speed (ruling 10)', () => {
+  it('defaults to the platform key, the low voice, a 0.7 s threshold, the splitter on, no partial translations, and our buffer: 8 s, 24 s, and no tempo setting: the catch-up switch owns the speed (ruling 10)', () => {
     expect(PALABRA_DEFAULTS).toEqual({
       authMode: 'platform', voiceId: 'default_low', participantVoiceId: 'default_high', segmentConfirmationSilenceThreshold: 0.7, sentenceSplitterEnabled: true, translatePartialTranscriptions: false,
-      desiredQueueLevelMs: 8_000, maxQueueLevelMs: 24_000, autoTempo: false, voiceName: '', participantVoiceName: '',
+      desiredQueueLevelMs: 8_000, maxQueueLevelMs: 24_000, voiceName: '', participantVoiceName: '',
     });
     expect(PALABRA_VOICES).toEqual([{ value: 'default_low', name: 'Default Low' }, { value: 'default_high', name: 'Default High' }]);
   });
@@ -56,11 +56,11 @@ describe("Palabra AI's settings", () => {
     })).toEqual({
       // Out-of-range numbers are kept as stored: `build` clamps them where they are used.
       authMode: 'app', voiceId: 'default_high', participantVoiceId: 'default_low', segmentConfirmationSilenceThreshold: 0.1, sentenceSplitterEnabled: false, translatePartialTranscriptions: true,
-      desiredQueueLevelMs: 15_000, maxQueueLevelMs: 12_000, autoTempo: true, voiceName: '', participantVoiceName: '',
+      desiredQueueLevelMs: 15_000, maxQueueLevelMs: 12_000, voiceName: '', participantVoiceName: '',
     });
     expect(migratePalabraSettings({
       authMode: 'clientCredentials', voiceId: 'Default Low', participantVoiceId: 'Default High', segmentConfirmationSilenceThreshold: 'x', sentenceSplitterEnabled: 'yes',
-      translatePartialTranscriptions: 1, desiredQueueLevelMs: Number.NaN, maxQueueLevelMs: null, autoTempo: undefined,
+      translatePartialTranscriptions: 1, desiredQueueLevelMs: Number.NaN, maxQueueLevelMs: null,
       // Any non-empty string is a voice id now (the voice library): these are kept, not reset.
     })).toEqual({ ...PALABRA_DEFAULTS, voiceId: 'Default Low', participantVoiceId: 'Default High' });
   });

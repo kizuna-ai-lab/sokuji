@@ -20,9 +20,10 @@ import { eventsFrom } from '../../../src/lib/contract/events';
 import { realClock } from '../../../src/lib/contract/clock';
 import { GEMINI_DEFAULTS } from '../../../src/providers/gemini/settings';
 import { audioFrame as geminiAudio, base64ToPcm, decodeServerMessage, liveUrl, pcmRate, setupFrame } from '../../../src/providers/gemini/wire';
+import { MAX_CATCH_UP } from '../../../src/lib/audio/catchUp/constants';
 import { palabraLanguages } from '../../../src/providers/palabraai/languages';
 import { PALABRA_DEFAULTS } from '../../../src/providers/palabraai/settings';
-import { GET_TASK, END_TASK, decodeMessage as palabraDecode, directUrl, inputAudio, outputAudioOf, setTask } from '../../../src/providers/palabraai/wire';
+import { GET_TASK, END_TASK, decodeMessage as palabraDecode, transcriptionOf, directUrl, inputAudio, outputAudioOf, setTask } from '../../../src/providers/palabraai/wire';
 import { buildAst2 } from '../../../src/providers/volcengine_ast2/config';
 import { AST2_DEFAULTS } from '../../../src/providers/volcengine_ast2/settings';
 import { EventType, ast2Url, audioFrame as ast2Audio, decodeResponse, finishSessionFrame, startSessionFrame } from '../../../src/providers/volcengine_ast2/wire';
@@ -192,15 +193,16 @@ async function qwen(): Promise<void> {
 
 async function palabra(autoTempo: boolean): Promise<void> {
   const key = keyOf('palabra-key');
-  const cfg = { source: palabraLanguages.wire.toWire(SL), target: palabraLanguages.wire.toWire(DL), speech: true, voiceId: PALABRA_DEFAULTS.voiceId, silenceThreshold: PALABRA_DEFAULTS.segmentConfirmationSilenceThreshold, sentenceSplitter: PALABRA_DEFAULTS.sentenceSplitterEnabled, translatePartials: PALABRA_DEFAULTS.translatePartialTranscriptions, queue: { desiredMs: PALABRA_DEFAULTS.desiredQueueLevelMs, maxMs: PALABRA_DEFAULTS.maxQueueLevelMs, autoTempo } };
+  const cfg = { source: palabraLanguages.wire.toWire(SL), target: palabraLanguages.wire.toWire(DL), speech: true, voiceId: PALABRA_DEFAULTS.voiceId, silenceThreshold: PALABRA_DEFAULTS.segmentConfirmationSilenceThreshold, sentenceSplitter: PALABRA_DEFAULTS.sentenceSplitterEnabled, translatePartials: PALABRA_DEFAULTS.translatePartialTranscriptions, queue: { desiredMs: Number(process.env.CU_DESIRED_MS ?? PALABRA_DEFAULTS.desiredQueueLevelMs), maxMs: PALABRA_DEFAULTS.maxQueueLevelMs, autoTempo } };
   const task: any = setTask(cfg as never);
-  if (autoTempo) Object.assign(task.data.pipeline.translation_queue_configs.global, { min_tempo: 1.0, max_tempo: 1.35 });
+  if (autoTempo) Object.assign(task.data.pipeline.translation_queue_configs.global, { min_tempo: 1.0, max_tempo: MAX_CATCH_UP });
   log({ type: 'task_queue', q: task.data.pipeline.translation_queue_configs.global });
   const { ws, closed } = open(directUrl('catchup', { kind: 'apiKey', apiKey: key } as never));
   let running = false;
   ws.on('message', (d) => {
     let m; try { m = palabraDecode(typeof d === 'string' ? d : Array.isArray(d) ? Buffer.concat(d).toString() : d instanceof ArrayBuffer ? d : (d as Buffer).toString()); } catch { return; }
     if (m.type === 'output_audio_data') { const o = outputAudioOf(m.data); if (typeof o.audio === 'string') audio(Buffer.from(o.audio, 'base64')); }
+    else if (m.type === 'translated_transcription') { const tr = transcriptionOf(m.data as Record<string, unknown>); log({ type: 'translated_text', id: tr.id, part: tr.part, text: tr.text }); }
     else if (m.type === 'current_task') running = true;
     else if (m.type === 'error' || m.type === 'warning') log({ type: m.type, e: JSON.stringify(m.data).slice(0, 300) });
   });

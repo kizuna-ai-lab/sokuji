@@ -186,7 +186,7 @@ describe('usePalabraVoiceSource', () => {
       initialProps: { creds: { apiKey: 'plbr_a' } as Record<string, string>, s: settings() },
     });
     const first = result.current;
-    rerender({ creds: { apiKey: 'plbr_a' }, s: settings({ autoTempo: true }) });
+    rerender({ creds: { apiKey: 'plbr_a' }, s: settings({ desiredQueueLevelMs: 9_000 }) });
     expect(result.current).toBe(first);
     rerender({ creds: { apiKey: 'plbr_b' }, s: settings() });
     expect(result.current).not.toBe(first);

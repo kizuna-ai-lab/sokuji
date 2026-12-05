@@ -39,7 +39,6 @@
     "queueConfiguration": "Audio-Puffer-Konfiguration",
     "desiredQueueLevel": "Ziel-Audio-Puffer",
     "maxQueueLevel": "Maximaler Audio-Puffer",
-    "autoTempo": "Adaptive Sprechgeschwindigkeit",
     "pushToTalk": "Push-to-Talk",
     "pushToTranslate": "Push-to-Translate",
     "systemInstructions": "Systemanweisungen",

@@ -39,7 +39,6 @@
     "queueConfiguration": "Configuration ng Audio Buffer",
     "desiredQueueLevel": "Target na Audio Buffer",
     "maxQueueLevel": "Pinakamataas na Audio Buffer",
-    "autoTempo": "Nakikibagay na Bilis ng Pagsasalita",
     "pushToTalk": "Push-to-Talk",
     "pushToTranslate": "Push-to-Translate",
     "systemInstructions": "Mga tagubilin ng sistema",

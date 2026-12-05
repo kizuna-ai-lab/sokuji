@@ -39,7 +39,6 @@
     "queueConfiguration": "Äänipuskurin asetukset",
     "desiredQueueLevel": "Tavoiteltu äänipuskuri",
     "maxQueueLevel": "Suurin äänipuskuri",
-    "autoTempo": "Mukautuva puhenopeus",
     "pushToTalk": "Paina ja puhu",
     "pushToTranslate": "Paina ja käännä",
     "systemInstructions": "Järjestelmäohjeet",

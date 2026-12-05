@@ -39,7 +39,6 @@
     "queueConfiguration": "ఆడియో బఫర్ కాన్ఫిగరేషన్",
     "desiredQueueLevel": "లక్ష్య ఆడియో బఫర్",
     "maxQueueLevel": "గరిష్ట ఆడియో బఫర్",
-    "autoTempo": "అనుకూల ప్రసంగ వేగం",
     "pushToTalk": "పుష్-టు-టాక్",
     "pushToTranslate": "పుష్-టు-ట్రాన్స్‌లేట్",
     "systemInstructions": "వ్యవస్థ సూచనలు",

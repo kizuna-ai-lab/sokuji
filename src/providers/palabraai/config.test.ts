@@ -16,10 +16,17 @@ describe("Palabra AI's builder", () => {
   it('builds one leg from its direction and the settings, clamped as the API takes them (ruling 10)', () => {
     expect(buildPalabra(ctx('ja', 'en-US'), PALABRA_DEFAULTS, SHARED)).toEqual({
       source: 'ja', target: 'en-us', speech: true, voiceId: 'default_low', silenceThreshold: 0.7, sentenceSplitter: true, translatePartials: false,
-      queue: { desiredMs: 8_000, maxMs: 24_000, autoTempo: false },
+      queue: { desiredMs: 8_000, maxMs: 24_000 },
     });
-    const stored = { ...PALABRA_DEFAULTS, voiceId: 'default_high' as const, segmentConfirmationSilenceThreshold: 0.1, desiredQueueLevelMs: 15_000, maxQueueLevelMs: 12_000, autoTempo: true };
-    expect(buildPalabra(ctx('ja', 'en'), stored, SHARED)).toMatchObject({ voiceId: 'default_high', silenceThreshold: 0.3, queue: { desiredMs: 15_000, maxMs: 18_000, autoTempo: true } });
+    const stored = { ...PALABRA_DEFAULTS, voiceId: 'default_high' as const, segmentConfirmationSilenceThreshold: 0.1, desiredQueueLevelMs: 15_000, maxQueueLevelMs: 12_000, autoTempo: true } as typeof PALABRA_DEFAULTS;
+    expect(buildPalabra(ctx('ja', 'en'), stored, SHARED)).toMatchObject({ voiceId: 'default_high', silenceThreshold: 0.3, queue: { desiredMs: 15_000, maxMs: 18_000 } });
+  });
+
+  it('never asks the server for tempo, the catch-up switch on or off: the client catches up (a stored autoTempo is ignored)', () => {
+    for (const catchUp of [true, false]) {
+      const config = buildPalabra(ctx('ja', 'en'), { ...PALABRA_DEFAULTS, autoTempo: true } as typeof PALABRA_DEFAULTS, { ...SHARED, catchUp }) as { queue: Record<string, unknown> };
+      expect(config.queue).toEqual({ desiredMs: 8_000, maxMs: 24_000 });
+    }
   });
 
   it('passes a custom voice id through unchanged (voice library spec §6)', () => {

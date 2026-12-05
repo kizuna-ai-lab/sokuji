@@ -39,7 +39,6 @@
     "queueConfiguration": "Configurazione Buffer Audio",
     "desiredQueueLevel": "Buffer Audio di Destinazione",
     "maxQueueLevel": "Buffer Audio Massimo",
-    "autoTempo": "Velocità di Discorso Adattiva",
     "pushToTalk": "Premi per parlare",
     "pushToTranslate": "Premi per tradurre",
     "systemInstructions": "Istruzioni di sistema",

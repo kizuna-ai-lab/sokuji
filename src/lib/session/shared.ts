@@ -17,11 +17,13 @@ export function buildSharedSettings(
   faceToFace = false,
   words?: SessionWords,
   turnDetection?: TurnDetectionSettings,
+  catchUp = false,
 ): Omit<SharedSettings, 'models'> {
   const hasWords = !!words && (words.entries.length > 0 || words.background.trim() !== '');
   return {
     pauses,
     segmentation,
+    catchUp,
     reversed: (direction) => participant !== null && direction.source === participant.source && direction.target === participant.target,
     ...(faceToFace ? { faceToFace: true } : {}),
     ...(hasWords ? { words } : {}),

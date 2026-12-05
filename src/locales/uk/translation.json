@@ -39,7 +39,6 @@
     "queueConfiguration": "Конфігурація аудіобуфера",
     "desiredQueueLevel": "Цільовий аудіобуфер",
     "maxQueueLevel": "Максимальний аудіобуфер",
-    "autoTempo": "Адаптивна швидкість мовлення",
     "pushToTalk": "Натисни і говори",
     "pushToTranslate": "Натисни і переклади",
     "systemInstructions": "Системні інструкції",

@@ -39,7 +39,6 @@
     "queueConfiguration": "การกำหนดค่าบัฟเฟอร์เสียง",
     "desiredQueueLevel": "บัฟเฟอร์เสียงเป้าหมาย",
     "maxQueueLevel": "บัฟเฟอร์เสียงสูงสุด",
-    "autoTempo": "ความเร็วในการพูดแบบปรับได้",
     "pushToTalk": "กดเพื่อพูด",
     "pushToTranslate": "กดเพื่อแปล",
     "systemInstructions": "คำสั่งระบบ",

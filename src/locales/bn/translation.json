@@ -39,7 +39,6 @@
     "queueConfiguration": "অডিও বাফার কনফিগারেশন",
     "desiredQueueLevel": "লক্ষ্য অডিও বাফার",
     "maxQueueLevel": "সর্বোচ্চ অডিও বাফার",
-    "autoTempo": "অভিযোজিত বক্তৃতার গতি",
     "pushToTalk": "পুশ-টু-টক",
     "pushToTranslate": "পুশ-টু-ট্রান্সলেট",
     "systemInstructions": "সিস্টেম নির্দেশনা",

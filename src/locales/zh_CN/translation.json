@@ -39,7 +39,6 @@
     "queueConfiguration": "音频缓冲区配置",
     "desiredQueueLevel": "目标音频缓冲区",
     "maxQueueLevel": "最大音频缓冲区",
-    "autoTempo": "自适应语速",
     "pushToTalk": "按住说话",
     "pushToTranslate": "按住翻译",
     "systemInstructions": "系统指令",
