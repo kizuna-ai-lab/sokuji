@@ -21,13 +21,22 @@
  * `reset()` and a missing or non-finite time (`atS`) leave no carry: the rate never changes inside speech except at
  * the slew.
  *
- * The reply's `stretching` is true from the entry decision on, pre-roll included; `carrying` while a carry above 1 is
- * live (the stage then keeps sending clips here instead of straight to the queue). The counters are cumulative for the
- * voice, across `reset()`: `entries` counts `outputSeek`s, `exits` every return from the stretcher to pass (at
- * silence or by `flush()`), `starved` every `flush()` that released held input.
+ * Fixed speed (unified-speed design §4.3): a clip that states its `rate` plays at exactly that rate, below 1 too. From
+ * pass it enters at once at its rate, whatever the backlog or carry, with the pre-roll taken at that rate (a rate within
+ * RATE_EPSILON of 1 passes). While the clip at the input position states a rate, every block runs at it: no target, no
+ * slew, no cap, and no exit at silence. A starvation flush releases what is held at the applied rate and leaves no
+ * carry (from `entering`, the pre-roll comes back at 1, as for any entry). A clip without a rate after fixed clips takes
+ * the auto rules from the applied rate on: it glides at the slew and may exit at silence once back at 1.
+ *
+ * The reply's `stretching` is true from the entry decision on, pre-roll included; `entering` while the pre-roll is
+ * gathered; `carrying` while a carry above 1 is live (the stage then keeps sending clips here instead of straight to
+ * the queue). The counters are cumulative for the voice, across `reset()`: `entries` counts `outputSeek`s, `exits`
+ * every return from the stretcher to pass (at silence or by `flush()`), `starved` every `flush()` that released held
+ * input.
  */
 import { BLOCK_MS, FADE_MS, DEFAULT_MAX_SPEED, RATE_SLEW_PER_S, SILENCE_RMS } from '../constants';
 import { blockTarget, mayEnter, slew } from '../control';
+import { RATE_EPSILON } from '../setting';
 import type { StretchClip, StretchedClip, StretchReply } from '../stage';
 import { STRETCH_SAMPLE_RATE, type StreamingStretch } from './streamingStretch';
 
@@ -61,9 +70,11 @@ export class VoiceStretcher {
   /** Input the stretcher needs for the entry in progress (at `entryRate`). */
   private preRoll = 0;
   private entryRate = 1;
+  /** The entry in progress is a fixed clip's: its rate is the clip's, not re-planned under the cap, and a flush carries nothing. */
+  private entryFixed = false;
   /** The last sample emitted. */
   private lastSample = 0;
-  /** The next stretched block is the first after an entry above rate 1: its start is joined to the input and the last sample out. */
+  /** The next stretched block is the first after an entry at a rate other than 1: its start is joined to the input and the last sample out. */
   private joinPending = false;
   /** The entry's push found the queue empty (a real gap played): its join keeps no step toward the last sample out. */
   private entryGap = false;
@@ -90,6 +101,8 @@ export class VoiceStretcher {
   private hint = 0;
   private engineFactor = 1;
   private cap = DEFAULT_MAX_SPEED;
+  /** The rate the clip at the input position states (fixed speed); undefined: the auto rules hold. */
+  private fixed: number | undefined;
   private aheadS = 0;
   /** Output produced and not yet returned in a reply. */
   private unreturned = 0;
@@ -135,11 +148,15 @@ export class VoiceStretcher {
       this.emitTo(released, this.inputEnd, 1);
       this.toPass();
       this.starved++;
-      // Speech released at 1 has been heard at 1: the rate it was entering at is not carried past it, as in pass.
-      this.carry = this.entryAt === undefined || rms(released) >= SILENCE_RMS ? null : { rate: this.entryRate, at: this.entryAt };
+      // Speech released at 1 has been heard at 1: the rate it was entering at is not carried past it, as in pass. A
+      // fixed entry's rate is its clip's, not a pace to glide back from: it is never carried.
+      this.carry =
+        this.entryFixed || this.entryAt === undefined || rms(released) >= SILENCE_RMS ? null : { rate: this.entryRate, at: this.entryAt };
     } else if (this.state === 'stretch') {
-      // Everything held comes out now: the cap covers every clip still in the pipeline.
-      const r = Math.min(this.applied, this.capOver(this.pNext, this.inputEnd));
+      // Everything held comes out now: in a fixed stretch at the applied rate, else under the cap of every clip still
+      // in the pipeline.
+      const fixed = this.fixed !== undefined;
+      const r = fixed ? this.applied : Math.min(this.applied, this.capOver(this.pNext, this.inputEnd));
       const rest = this.inputEnd - this.consumed;
       if (rest > 0) {
         const out = this.stretch.process(this.read(this.consumed, rest), Math.round(rest / r));
@@ -153,7 +170,7 @@ export class VoiceStretcher {
       this.toPass();
       this.exits++;
       this.starved++;
-      this.carry = this.atS === undefined ? null : { rate: r, at: this.atS };
+      this.carry = fixed || this.atS === undefined ? null : { rate: r, at: this.atS };
     }
     this.complete();
     return this.reply();
@@ -170,6 +187,7 @@ export class VoiceStretcher {
     this.hint = 0;
     this.engineFactor = 1;
     this.cap = DEFAULT_MAX_SPEED;
+    this.fixed = undefined;
     this.done = [];
   }
 
@@ -178,10 +196,15 @@ export class VoiceStretcher {
     if (this.state === 'pass') {
       const clip = this.clipAt(this.consumed);
       if (!clip) return false;
-      const target = Math.max(this.target(), this.carriedNow());
-      if (mayEnter({ target, aheadS: this.backlogS(), clipS: clip.samples.length / SR })) {
+      // A clip that states a rate other than 1 enters at once; one at rate 1 passes. Neither reads the entry rule.
+      const fixed = this.fixed;
+      const enter =
+        fixed !== undefined
+          ? Math.abs(fixed - 1) >= RATE_EPSILON
+          : mayEnter({ target: Math.max(this.target(), this.carriedNow()), aheadS: this.backlogS(), clipS: clip.samples.length / SR });
+      if (enter) {
         this.state = 'entering';
-        this.beginEntry();
+        this.beginEntry(fixed);
         return true;
       }
       const n = Math.min(BLOCK, this.inputEnd - this.consumed);
@@ -193,9 +216,9 @@ export class VoiceStretcher {
     }
 
     if (this.state === 'entering') {
-      // A clip with a higher engine factor may have arrived since the entry began: the cap over the pre-roll window is
-      // read again, and an entry rate it lowers shortens the pre-roll with it.
-      if (this.entryRate > 1) {
+      // A clip with a higher engine factor may have arrived since an auto entry began: the cap over the pre-roll window
+      // is read again, and an entry rate it lowers shortens the pre-roll with it. A fixed entry keeps its clip's rate.
+      if (!this.entryFixed && this.entryRate > 1) {
         const rate = Math.max(1, Math.min(this.entryRate, this.capOver(this.pNext, this.pNext + this.preRoll)));
         if (rate < this.entryRate) {
           this.entryRate = rate;
@@ -206,17 +229,17 @@ export class VoiceStretcher {
       this.stretch.outputSeek(this.read(this.pNext, this.preRoll));
       this.consumed = this.pNext + this.preRoll;
       this.applied = this.entryRate;
-      this.joinPending = this.entryRate > 1;
+      this.joinPending = this.entryRate !== 1;
       this.state = 'stretch';
       this.entries++;
       return true;
     }
 
     this.clipAt(this.consumed);
-    const target = this.target();
-    const slewed = slew(this.applied, target, this.slewSeconds);
-    // The block's output stands for input from pNext on, its input runs to consumed + n: both are under the cap.
-    const rate = Math.min(this.capOver(this.pNext, this.consumed + Math.round(slewed * BLOCK)), slewed);
+    // A clip that states its rate plays at exactly that rate: no target, slew or cap, and (below) no exit at silence.
+    const fixed = this.fixed;
+    const target = fixed ?? this.target();
+    const rate = fixed ?? this.slewedRate(target);
     const n = Math.round(rate * BLOCK);
     if (!(n >= 1) || this.inputEnd - this.consumed < n) return false;
     const input = this.read(this.consumed, n);
@@ -226,7 +249,7 @@ export class VoiceStretcher {
     if (this.joinPending) this.join(stretched);
     this.emitTo(stretched, this.consumed - this.inputLatency - rate * this.outputLatency, rate);
     this.opts.onBlock?.(rate);
-    if (rate === 1 && target === 1 && rms(input) < SILENCE_RMS) {
+    if (fixed === undefined && rate === 1 && target === 1 && rms(input) < SILENCE_RMS) {
       this.emitTo(this.stretch.flush(this.inputLatency + this.outputLatency, 1), this.consumed, 1);
       this.toPass();
       this.carry = null;
@@ -236,8 +259,8 @@ export class VoiceStretcher {
   }
 
   /**
-   * An entry above rate 1 starts the stretcher's phase afresh: its first milliseconds are not the signal, and its
-   * first sample can step against the last one released before it (a rate-1 entry copies the input and cannot). The
+   * An entry at a rate other than 1 starts the stretcher's phase afresh: its first milliseconds are not the signal, and
+   * its first sample can step against the last one released before it (a rate-1 entry copies the input and cannot). The
    * first FADE_MS fade in from the input at rate 1, then the remaining step to the last sample out is taken out over
    * the same span.
    */
@@ -263,11 +286,17 @@ export class VoiceStretcher {
     return Math.max(1, carry.rate - this.slewPerS * Math.max(0, this.atS - carry.at));
   }
 
-  /** The entry's start rate: the carried rate less the glide since the flush, within the cap; 1 without a carry. */
-  private beginEntry(): void {
-    let rate = this.carriedNow();
+  /**
+   * The entry's start rate: a fixed clip's own rate (`fixed`); else the carried rate less the glide since the flush,
+   * within the cap, or 1 without a carry. Either way the entry uses up the carry.
+   */
+  private beginEntry(fixed: number | undefined): void {
+    let rate = fixed ?? this.carriedNow();
     this.carry = null;
-    if (rate > 1) rate = Math.max(1, Math.min(rate, this.capOver(this.pNext, this.pNext + this.stretch.outputSeekLength(rate))));
+    if (fixed === undefined && rate > 1) {
+      rate = Math.max(1, Math.min(rate, this.capOver(this.pNext, this.pNext + this.stretch.outputSeekLength(rate))));
+    }
+    this.entryFixed = fixed !== undefined;
     this.entryGap = this.aheadS === 0;
     this.entryRate = rate;
     this.entryAt = this.atS;
@@ -291,6 +320,13 @@ export class VoiceStretcher {
     return Math.max(1, blockTarget({ backlogS: this.backlogS(), hint: this.hint, engine: this.engineFactor, cap: this.cap }));
   }
 
+  /** The auto rules' block rate: the applied rate moved toward `target` at the slew, within the cap. */
+  private slewedRate(target: number): number {
+    const slewed = slew(this.applied, target, this.slewSeconds);
+    // The block's output stands for input from pNext on, its input runs to consumed + n: both are under the cap.
+    return Math.min(this.capOver(this.pNext, this.consumed + Math.round(slewed * BLOCK)), slewed);
+  }
+
   /**
    * The smallest of clip.cap ÷ clip.engine over the clips with input in [from, to), never below 1. It binds at once
    * when a clip with a higher factor or a lower cap enters the pipeline and holds until the output has passed it, so every
@@ -304,13 +340,14 @@ export class VoiceStretcher {
     return Math.max(1, room === Infinity ? DEFAULT_MAX_SPEED : room);
   }
 
-  /** The clip holding input position `pos`; its hint and engine become the stream's. None: the last ones stay. */
+  /** The clip holding input position `pos`; its hint, engine, cap and fixed rate become the stream's. None: the last ones stay. */
   private clipAt(pos: number): StretchClip | undefined {
     const h = this.held.find((c) => c.start <= pos && pos < c.end);
     if (h) {
       this.hint = h.clip.hint;
       this.engineFactor = h.clip.engine;
       this.cap = capOf(h.clip);
+      this.fixed = fixedOf(h.clip);
     }
     return h?.clip;
   }
@@ -389,6 +426,7 @@ export class VoiceStretcher {
       clips,
       holding: this.held.length > 0,
       stretching: this.state !== 'pass',
+      entering: this.state === 'entering',
       carrying: this.carriedNow() > 1,
       entries: this.entries,
       exits: this.exits,
@@ -400,6 +438,11 @@ export class VoiceStretcher {
 /** A clip's cap; missing, not finite or below 1 reads as DEFAULT_MAX_SPEED. */
 function capOf(clip: StretchClip): number {
   return typeof clip.cap === 'number' && Number.isFinite(clip.cap) && clip.cap >= 1 ? clip.cap : DEFAULT_MAX_SPEED;
+}
+
+/** A clip's fixed rate; none when it is absent, not finite or not above 0. */
+function fixedOf(clip: StretchClip): number | undefined {
+  return typeof clip.rate === 'number' && Number.isFinite(clip.rate) && clip.rate > 0 ? clip.rate : undefined;
 }
 
 function rms(x: Float32Array): number {

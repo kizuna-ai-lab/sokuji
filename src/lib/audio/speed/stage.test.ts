@@ -179,7 +179,7 @@ function scripted() {
 function back(clips: StretchClip[], o: Partial<StretchReply> = {}): StretchReply {
   return {
     clips: clips.map((c) => ({ id: c.id, samples: c.samples.slice(0, Math.round(c.samples.length / 1.25)), rateMean: 1.25, rateMax: 1.3 })),
-    holding: false, stretching: false, entries: 1, exits: 0, starved: 0, ...o,
+    holding: false, stretching: false, entering: false, entries: 1, exits: 0, starved: 0, ...o,
   };
 }
 
