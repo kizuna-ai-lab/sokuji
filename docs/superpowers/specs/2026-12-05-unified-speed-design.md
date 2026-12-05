@@ -108,7 +108,8 @@ Local Native voices that ignore speed depend on the machine. Their pre-buffer ta
   - While stretching, each block's rate is the rate of the clip at the input position, applied without slew. A change can only happen between clips, and in practice never within a run.
   - It never leaves at silence. It leaves only by a starvation flush, or when a clip with `r = 1` reaches the input position.
   - A starvation flush leaves no carry.
-- **Entry wait.** The pre-roll at an entry from an idle voice can be longer than the first chunk to arrive. A stretcher that is entering, holding input, with its voice's queue empty, waits up to `FIXED_ENTRY_WAIT_MS` = 200 ms for more input before the flush releases it at 1×. Without this, the first chunk of every utterance would play at 1× and the next chunks at `r`.
+- **Starvation margin.** A fixed stream is flushed when its voice's queue falls to `FIXED_STARVE_MARGIN_S` = 0.04 s, not at auto mode's `STARVE_MARGIN_S` = 0.3 s. A flush from entering releases the pre-roll at 1×, and one from a stretch makes the next clip enter again. Speech that arrives about as fast as it plays keeps only about the queue's lead (0.05 s) queued: with 0.3 s it was flushed after every clip, and most of it played at 1× (final review, C1).
+- **Entry wait.** The pre-roll at an entry can be longer than the chunk that arrived, and a stream that has entered holds its latest clip until the next one comes. A fixed stream, entering or stretching, whose voice's queue is at or below `FIXED_STARVE_MARGIN_S` (empty, or a few milliseconds left), waits up to `FIXED_ENTRY_WAIT_MS` = 200 ms for more input before the flush. Without this, the first chunk of every utterance would play at 1× and the next chunks at `r`.
 - The audio panel shows the limit when the fixed speed exceeds it for the selected speech service: "{{service}} sends its translated speech only so fast: fixed speed plays at most {{max}}×." Here `max` is its `speedLimit`.
 
 ### 4.4 Locked while a session runs
@@ -131,7 +132,8 @@ One warning either way. Its text depends on the mode: "Playback speed is off for
 `SpeechPacer` (`local_native/preBuffer.ts`) holds a streamed sentence until generation will stay ahead of playback, assuming playback at 1×. It now takes the playback rate `q`, the client rate its clips will play at (1 in auto mode):
 
 - `deficit = remaining ÷ rate − remaining ÷ q`;
-- the projected tail of released audio advances at `q`.
+- the projected tail of released audio advances at `q`;
+- with `q ≠ 1`, it also holds what the stage keeps out of the queue: `max(chunk, STRETCH_PRE_ROLL_S) ÷ q + FIXED_STARVE_MARGIN_S`. The stage returns a clip only once the stretcher's output has passed its end, so the last chunk released stays out of the queue until the next one comes; `STRETCH_PRE_ROLL_S` = 0.18 s is the stretcher's longest pre-roll over the fixed speeds.
 
 ### 4.7 Telemetry
 

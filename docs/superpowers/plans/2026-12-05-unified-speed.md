@@ -39,7 +39,7 @@
   - Soniox: `clamp(u, 0.7, 1.3)`;
   - Local Native: `appliedSpeed(family, u)`.
   - In auto mode every one of them gets 1.
-- `FIXED_ENTRY_WAIT_MS = 200`, in `src/lib/audio/speed/constants.ts`.
+- `FIXED_ENTRY_WAIT_MS = 200` and `FIXED_STARVE_MARGIN_S = 0.04`, in `src/lib/audio/speed/constants.ts`. A fixed stream is flushed when its queue falls to `FIXED_STARVE_MARGIN_S`; at or below it, it waits `FIXED_ENTRY_WAIT_MS` (spec §4.3, after the final review's C1).
 - The speed block is disabled while a session is active, with `audioPanel.rowLockedByRun` as its title and note.
 - Copy: no internal names, people, machines or links. Every new string goes into all 30 locales (`src/locales/*/translation.json`, checked by `locales.consistency.test.ts` and `locales.coverage.test.ts`). Removed keys are deleted from all locales.
 - Never `git stash`. Commit only this task's files. Run heavy commands with `nice -n 19`, one at a time.

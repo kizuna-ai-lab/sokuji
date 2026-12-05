@@ -72,7 +72,7 @@ test('at a fixed 1.0, the same flood is neither trimmed nor stretched', async ({
   expect(sokuji.errors).toEqual([]);
 });
 
-test('at a fixed 1.5, every clip plays at 1.5 times: the summary says fixed and the mean rate is 1.5', async ({ launchApp }) => {
+test('at a fixed 1.5, the summary says fixed, the mean rate is 1.5 within 0.05, and no stretch failed', async ({ launchApp }) => {
   test.setTimeout(150_000);
   const sokuji = await launchApp({ seed: seed({ mode: 'fixed', fixed: 1.5 }) });
   const { page } = sokuji;

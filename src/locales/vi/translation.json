@@ -158,7 +158,6 @@
     "localInferenceTurnDetectionTooltip": "Tự động: phát hiện hoạt động giọng nói cục bộ tự động nhận diện giọng nói. \nNhấn để nói: giữ phím Space hoặc nút micro để gửi âm thanh thủ công. \nNhấn để dịch: giống như Nhấn để nói, nhưng định tuyến micro gốc của bạn đến micro ảo khi không hoạt động để bạn có thể nói trực tiếp mà không cần dịch.",
     "noTtsModel": "Không có mô hình Tổng hợp giọng nói (TTS) cho {{language}}",
     "ttsNone": "Không (chỉ văn bản)",
-    "ttsSettings": "Cài đặt Tổng hợp giọng nói (TTS)",
     "ttsSpeakerId": "ID người nói",
     "vadSettings": "Cài đặt VAD",
     "vadSettingsTooltip": "Cấu hình phát hiện hoạt động giọng nói. Điều chỉnh các cài đặt này để tối ưu hóa phát hiện giọng nói cho môi trường của bạn.",

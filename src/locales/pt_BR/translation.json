@@ -158,7 +158,6 @@
     "localInferenceTurnDetectionTooltip": "Auto: a detecção local de atividade de voz detecta a fala automaticamente. \nPressionar para falar: mantenha pressionada a barra de espaço ou o botão do microfone para enviar áudio manualmente. \nPressionar para traduzir: como Pressionar para falar, mas roteia seu microfone original para o microfone virtual quando ocioso, para que você possa falar diretamente sem tradução.",
     "noTtsModel": "Nenhum modelo Síntese de fala (TTS) para {{language}}",
     "ttsNone": "Nenhum (apenas texto)",
-    "ttsSettings": "Configurações Síntese de fala (TTS)",
     "ttsSpeakerId": "ID do locutor",
     "vadSettings": "Configurações VAD",
     "vadSettingsTooltip": "Configuração de detecção de atividade vocal. Ajuste essas configurações para otimizar a detecção de voz no seu ambiente.",

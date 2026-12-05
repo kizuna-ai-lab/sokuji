@@ -158,7 +158,6 @@
     "localInferenceTurnDetectionTooltip": "Auto: lokalne wykrywanie aktywności głosowej automatycznie rozpoznaje mowę. \nNaciśnij i mów: przytrzymaj spację lub przycisk mikrofonu, aby ręcznie wysłać dźwięk. \nNaciśnij i tłumacz: jak Naciśnij i mów, ale w stanie bezczynności kieruje surowy mikrofon do wirtualnego mikrofonu, dzięki czemu możesz mówić bezpośrednio bez tłumaczenia.",
     "noTtsModel": "Brak modelu Synteza mowy (TTS) dla {{language}}",
     "ttsNone": "Brak (tylko tekst)",
-    "ttsSettings": "Ustawienia Synteza mowy (TTS)",
     "ttsSpeakerId": "ID mówcy",
     "vadSettings": "Ustawienia VAD",
     "vadSettingsTooltip": "Konfiguracja wykrywania aktywności głosowej. Dostosuj te ustawienia, aby zoptymalizować wykrywanie mowy w swoim środowisku.",

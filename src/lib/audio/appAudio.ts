@@ -186,7 +186,7 @@ async function build(): Promise<AppAudio> {
     throw error;
   }
   const playback = createPlayback(graph, createAppRouting(platform), realClock, {
-    // The store's setters do not clamp yet: normalize here.
+    // The store normalizes at load and in its setters; normalized here too, so a value written any other way still plays in range.
     speed: () => {
       const s = useSettingsStore.getState();
       return normalizeSpeed({ mode: s.playbackSpeedMode, max: s.autoMaxSpeed, fixed: s.fixedSpeed });
