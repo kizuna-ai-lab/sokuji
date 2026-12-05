@@ -29,6 +29,7 @@ import { sendToTabs, targetTabIdFromSearch, toPcmDataMessage, type TabsApi } fro
 import { earTone } from './earTone';
 import { loadTestTone } from './testTone';
 import { findVirtualSpeaker } from './virtualSpeaker';
+import { normalizeSpeed } from './speed/setting';
 
 type AudioState = ReturnType<typeof useAudioStore.getState>;
 
@@ -186,6 +187,8 @@ async function build(): Promise<AppAudio> {
   }
   const playback = createPlayback(graph, createAppRouting(platform), realClock, {
     enabled: () => useSettingsStore.getState().playbackSpeedMode === 'auto',
+    // The store's setters do not clamp yet: normalize here.
+    cap: () => normalizeSpeed({ max: useSettingsStore.getState().autoMaxSpeed }).max,
     // Starts its worker on the first push, so a session that never falls behind never loads it.
     stretcher: createStretchWorker(),
   });

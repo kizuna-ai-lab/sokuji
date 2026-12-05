@@ -4,7 +4,7 @@
  * run. Everything is keyed by the row's own leg — the leg the translation belongs to — whichever voice reads it.
  */
 import { engineSpeed } from '../audio/speed/control';
-import { HINT_MIN_REFS, HINT_MIN_SOURCE_S, HINT_SLACK, KAPPA_ALPHA, DEFAULT_MAX_SPEED } from '../audio/speed/constants';
+import { HINT_MIN_REFS, HINT_MIN_SOURCE_S, HINT_SLACK, KAPPA_ALPHA } from '../audio/speed/constants';
 import type { ClipFacts } from '../audio/speed/stage';
 import type { AnalyticsEvents } from '../analytics';
 import type { ClipReport } from '../audio/speed/stage';
@@ -19,6 +19,8 @@ export interface SpeedFactsOptions {
   conversation(leg: LegName): Conversation | undefined;
   /** Whether auto speed is on, read at each clip. */
   enabled(): boolean;
+  /** The user's maximum speed: the hint and the engine factor stay within it. */
+  cap(): number;
   /** A voice's queued seconds, what the stretch worker holds included. */
   backlogS(voice: LegName): number;
   clock: Pick<Clock, 'now'>;
@@ -44,7 +46,7 @@ interface RefReport {
   /** The last clip's scheduled end, run clock ms. */
   endAt: number;
   engine?: number;
-  /** The largest engine factor × client rate over its clips that carried an engine factor (design: ≤ DEFAULT_MAX_SPEED); absent when none did. */
+  /** The largest engine factor × client rate over its clips that carried an engine factor (≤ the run's maximum); absent when none did. */
   capMax?: number;
 }
 
@@ -136,7 +138,7 @@ export class SpeedFacts implements EnginePacing {
    * read on its home `leg`, the backlog on the reading `voice`. Off, or no heard source: `speed`, nothing recorded.
    * The factor recorded for the ref's clips is `stream speed ÷ the user's speed clamped into [min, max]`, so a user
    * speed the provider's range already moved (today's behaviour, not auto speed) never counts toward the shared cap;
-   * the engine factor is computed from that clamped speed too, so it is ≤ DEFAULT_MAX_SPEED.
+   * the engine factor is computed from that clamped speed too, so it is ≤ the run's maximum.
    */
   speedFor(o: { voice: LegName; leg: LegName; ref: number; speed: number; min: number; max: number }): number {
     // Each stream says its own factor: one that falls back to the user's speed leaves none from an earlier stream of the ref.
@@ -156,7 +158,7 @@ export class SpeedFacts implements EnginePacing {
     if (endAt === undefined) return o.speed;
     const lagS = (this.o.clock.now() + this.o.backlogS(o.voice) * 1000 - endAt) / 1000;
     const base = Math.min(o.max, Math.max(o.min, o.speed));
-    const { speed, applied } = engineSpeed({ userSpeed: base, lagS, min: o.min, max: o.max });
+    const { speed, applied } = engineSpeed({ userSpeed: base, lagS, min: o.min, max: o.max, cap: this.o.cap() });
     if (!Number.isFinite(speed) || !Number.isFinite(applied)) return o.speed;
     this.recordEngine(o.voice, o.leg, o.ref, applied);
     return speed;
@@ -313,7 +315,7 @@ export class SpeedFacts implements EnginePacing {
     row.finished++;
   }
 
-  /** `clamp(T̂ ÷ (HINT_SLACK · S), 1, DEFAULT_MAX_SPEED)`, T̂ the translation's estimate × κ, S its source's heard span; none before κ has `HINT_MIN_REFS` refs. */
+  /** `clamp(T̂ ÷ (HINT_SLACK · S), 1, cap)`, T̂ the translation's estimate × κ, S its source's heard span; none before κ has `HINT_MIN_REFS` refs. */
   private hint(row: LegFacts, segments: readonly Segment[], ref: number): number | undefined {
     if (row.finished < HINT_MIN_REFS) return undefined;
     const translation = translationOf(segments, ref);
@@ -323,7 +325,7 @@ export class SpeedFacts implements EnginePacing {
     const sourceS = (span.endAt - span.startAt) / 1000;
     if (!(sourceS >= HINT_MIN_SOURCE_S)) return undefined;
     const speechS = estimateSpeechSeconds(translation.text) * row.kappa;
-    return Math.min(DEFAULT_MAX_SPEED, Math.max(1, speechS / (HINT_SLACK * sourceS)));
+    return Math.min(this.o.cap(), Math.max(1, speechS / (HINT_SLACK * sourceS)));
   }
 }
 

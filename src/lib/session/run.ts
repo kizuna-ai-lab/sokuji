@@ -25,7 +25,6 @@ import type { Budget, ModelOption, PlanAccount, Prepared, Resources, RunNotice, 
 import { AgentTextFeed } from './agentText';
 import { SpeedFacts, type PlaybackSpeedSummary } from './speedFacts';
 import type { ClipFacts } from '../audio/speed/stage';
-import { DEFAULT_MAX_SPEED } from '../audio/speed/constants';
 import { namingProvider, type RunNoticeCode } from './codes';
 import type { ConversationInfo } from './conversationSet';
 import type { AnalyticsPort, RunnerDeps } from './ports';
@@ -222,6 +221,7 @@ export class Run {
     this.speedFacts = new SpeedFacts({
       conversation: (leg) => this.conversations.get(leg),
       enabled: () => this.speed.mode === 'auto',
+      cap: () => this.speed.max,
       backlogS: (voice) => deps.playback.backlogS?.(voice) ?? 0,
       clock: deps.clock,
       frame: (leg, frame) => deps.frames?.frame(leg, frame),
@@ -818,7 +818,7 @@ export class Run {
       }
       // Without its engine factor the clip may already be sped up by the provider: taking it at the cap adds no stretch on
       // top of it, so the shared limit holds. Trimming still applies.
-      return { engine: DEFAULT_MAX_SPEED };
+      return { engine: this.speed.max };
     }
   }
 

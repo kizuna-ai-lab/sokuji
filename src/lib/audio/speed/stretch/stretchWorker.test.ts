@@ -11,7 +11,7 @@ let nextClip = 1;
 function tone(seconds: number): StretchClip {
   const samples = new Float32Array(Math.round(SR * seconds));
   for (let i = 0; i < samples.length; i++) samples[i] = 0.3 * Math.sin((2 * Math.PI * 220 * i) / SR);
-  return { id: nextClip++, samples, hint: 0, engine: 1 };
+  return { id: nextClip++, samples, hint: 0, engine: 1, cap: 1.5 };
 }
 /** Pushes until the voice's stream is entered or `max` pushes have gone. */
 async function pushUntilStretching(h: ReturnType<typeof createStretchHandler>, voice: 'speaker' | 'participant', id0: number): Promise<StretchReply> {
@@ -59,7 +59,7 @@ describe('createStretchHandler', () => {
 
   it('answers an error, not unavailable, when one request fails, and starts that voice afresh', async () => {
     const h = createStretchHandler();
-    const bad = { id: 1, samples: undefined as unknown as Float32Array, hint: 0, engine: 1 };
+    const bad = { id: 1, samples: undefined as unknown as Float32Array, hint: 0, engine: 1, cap: 1.5 };
     const r = await h({ id: 1, voice: 'speaker', type: 'push', clips: [bad], aheadS: 0, atS: 0 });
     expect(r).toMatchObject({ id: 1, error: expect.any(String) });
     expect('unavailable' in r).toBe(false);
@@ -76,7 +76,7 @@ describe('createStretchHandler', () => {
     });
     const before = await pushUntilStretching(h, 'speaker', 1);
     expect(before.entries).toBeGreaterThanOrEqual(1);
-    const bad = { id: 1, samples: undefined as unknown as Float32Array, hint: 0, engine: 1 };
+    const bad = { id: 1, samples: undefined as unknown as Float32Array, hint: 0, engine: 1, cap: 1.5 };
     expect(await h({ id: 50, voice: 'speaker', type: 'push', clips: [bad], aheadS: 0, atS: 0 })).toMatchObject({ error: expect.any(String) });
     expect(made).toHaveLength(1);
     expect(made[0].dispose).toHaveBeenCalledTimes(1);
@@ -91,7 +91,7 @@ describe('createStretchHandler', () => {
       vi.spyOn(s, 'dispose').mockImplementation(() => { throw new Error('dispose failed'); });
       return s;
     });
-    const bad = { id: 1, samples: undefined as unknown as Float32Array, hint: 0, engine: 1 };
+    const bad = { id: 1, samples: undefined as unknown as Float32Array, hint: 0, engine: 1, cap: 1.5 };
     expect(await h({ id: 1, voice: 'speaker', type: 'push', clips: [bad], aheadS: 0, atS: 0 })).toMatchObject({ id: 1, error: expect.any(String) });
   });
 });
