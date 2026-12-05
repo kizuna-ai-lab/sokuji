@@ -278,7 +278,11 @@ async function ast2(): Promise<void> {
 async function soniox(): Promise<void> {
   const key = keyOf('soniox-key');
   const region = (process.env.SONIOX_REGION ?? 'us') as never;
-  const SHARED = { pauses: { sourceSeconds: 1, translationSeconds: 1 }, reversed: () => false, segmentation: { mode: 'off', sentencesPerRow: 0 }, models: [], speaks: true } as never;
+  // The playback speed setting the run starts with: auto up to CU_MAX_SPEED (default 1.5), or, with CU_FIXED_SPEED, fixed at that speed.
+  const speed = process.env.CU_FIXED_SPEED
+    ? { mode: 'fixed' as const, max: DEFAULT_MAX_SPEED, fixed: Number(process.env.CU_FIXED_SPEED) }
+    : { mode: 'auto' as const, max: Number(process.env.CU_MAX_SPEED ?? DEFAULT_MAX_SPEED), fixed: 1 };
+  const SHARED = { speed, pauses: { sourceSeconds: 1, translationSeconds: 1 }, reversed: () => false, segmentation: { mode: 'off', sentencesPerRow: 0 }, models: [], speaks: true } as never;
   const events = eventsFrom((e: any) => {
     if (e.kind === 'audio') { const pcm: Int16Array = e.payload.pcm; audio(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength)); }
     else if (e.kind === 'failed' || e.kind === 'degraded' || e.kind === 'closed') log({ type: e.kind, e: JSON.stringify(e.payload, (_k, v) => (v instanceof Error ? String(v) : v))?.slice(0, 300) });
@@ -287,7 +291,7 @@ async function soniox(): Promise<void> {
   const provider = { id: 'soniox', settings: { key: 'soniox', defaults: SONIOX_DEFAULTS }, units: [sonioxSttUnitFor({ start: adapter.start }), createSonioxTtsUnit({})], session: { startBoth: adapter.startBoth } } as never;
   const plan = wholePlan(provider);
   const context = { direction: { source: SL, target: DL }, speech: true, turns: 'auto' as const };
-  const configs = buildPlan(plan, context, { accounts: { [plan.units[0].provider.id]: { settings: { ...SONIOX_DEFAULTS, ...(process.env.CU_TTS_SPEED ? { ttsSpeed: Number(process.env.CU_TTS_SPEED) } : {}) }, credentials: {} } } } as never, SHARED);
+  const configs = buildPlan(plan, context, { accounts: { [plan.units[0].provider.id]: { settings: { ...SONIOX_DEFAULTS }, credentials: {} } } } as never, SHARED);
   if ('refused' in configs) throw new Error(`plan refused: ${String(configs.refused)}`);
   const session = await startComposite(plan, { context, config: configs, credentials: () => ({ region, stt: key, tts: key }), clock: realClock, signal: new AbortController().signal } as never, events, 'speaker');
   t0 = Date.now(); log({ type: 'start', srcSec: src.length / RATE });
