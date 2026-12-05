@@ -431,6 +431,23 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     expect(second).not.toHaveProperty('engine');
   });
 
+  it('one voice reading both legs’ refs with the same number frames each apart, each lag from its own leg’s source', () => {
+    const h = setup();
+    const both: Array<[LegName, number]> = [['speaker', 3000], ['participant', 4000]];
+    for (const [leg, endAt] of both) {
+      const ev = h.events(leg);
+      ev.segmentOpened({ ref: 4, side: 'source', origin: 'u' });
+      ev.segmentText({ ref: 4, text: 'source words', heard: { pieces: [{ at: 0, len: 12, startAt: 0, endAt }], stableLen: 12 } });
+      ev.segmentOpened({ ref: 5, side: 'translation', origin: 'u' });
+      ev.segmentText({ ref: 5, text: textOf(6) });
+    }
+    h.facts.report(clip('participant', 'speaker', 5, 0, { endAt: 10_000 }));
+    h.facts.report(clip('participant', 'participant', 5, 0, { endAt: 10_000 }));
+    h.facts.emitSummaryFrames();
+    expect(refFrames(h).map(([leg, f]) => [leg, (f.payload as { ref: number; lag_s: number }).ref, (f.payload as { lag_s: number }).lag_s])).toEqual([['speaker', 5, 7], ['participant', 5, 6]]);
+    expect(summaryFrames(h)[0][1].payload).toMatchObject({ voice: 'participant', clips: 2, lag_refs: 2, lag_p50_ms: 6000, lag_max_ms: 7000 });
+  });
+
   it('reports backlog percentiles (nearest rank) over the voice’s clips, in ms', () => {
     const h = setup();
     const a = h.row('speaker', { text: textOf(6) });

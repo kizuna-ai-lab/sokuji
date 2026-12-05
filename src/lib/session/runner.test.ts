@@ -15,7 +15,7 @@ import { createFakeSource, type FakeSource } from '../../providers/fake/source';
 import { FAKE_DEFAULTS, type FakeSettings } from '../../providers/fake/settings';
 import { RUN_NOTICE_CODES } from './codes';
 import { SourceOpenError, type OpenSource, type Source } from './source';
-import type { FramePort, PlaybackPort, RunnerDeps } from './ports';
+import { guardPorts, type FramePort, type PlaybackPort, type RunnerDeps } from './ports';
 import { createRunner } from './runner';
 import { buildSharedSettings } from './shared';
 import type { RunEnd, RunShape } from './types';
@@ -810,7 +810,31 @@ describe('runner — stopping', () => {
     const sent = events('playback_catch_up') as Array<Record<string, unknown>>;
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ session_id: 'run1', provider: 'fake', stages: STAGES, channel: 'speaker', enabled: false, server_paced: false, clips: 1, received_s: 2, rate_mean: 1, backlog_max_ms: 500 });
-    expect(Object.values(sent[0]).every((v) => typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string' || (typeof v === 'object' && v !== null))).toBe(true);
+    const event = sent[0];
+    const STRINGS = ['session_id', 'provider', 'channel'];
+    const BOOLEANS = ['enabled', 'server_paced'];
+    const OBJECTS = ['stages'];
+    const NUMBERS = [
+      'clips', 'received_s', 'played_s', 'trimmed_s', 'stretched_s', 'rate_mean', 'rate_max', 'hinted_refs',
+      'stretch_entries', 'stretch_exits', 'starved_flushes', 'backlog_p50_ms', 'backlog_p95_ms', 'backlog_max_ms',
+      'lag_refs', 'arrival_rate', 'arrival_rate_max_5s', 'stretch_fallbacks',
+    ];
+    const OPTIONAL_NUMBERS = ['engine_rate_mean', 'engine_rate_max', 'lag_p50_ms', 'lag_p95_ms', 'lag_max_ms'];
+    for (const [key, value] of Object.entries(event)) {
+      if (STRINGS.includes(key)) expect(typeof value, key).toBe('string');
+      else if (BOOLEANS.includes(key)) expect(typeof value, key).toBe('boolean');
+      else if (OBJECTS.includes(key)) expect(value, key).toEqual(STAGES);
+      else if (NUMBERS.includes(key) || OPTIONAL_NUMBERS.includes(key)) {
+        expect(typeof value, key).toBe('number');
+        expect(Number.isFinite(value), key).toBe(true);
+      } else expect.fail(`unexpected property ${key}`);
+    }
+    for (const key of [...STRINGS, ...BOOLEANS, ...OBJECTS, ...NUMBERS]) expect(event, key).toHaveProperty(key);
+    // The real guard's redaction leaves it as it is.
+    const passed: unknown[] = [];
+    guardPorts({ playback: { audio() {}, held() {}, clear() {}, live() {} }, analytics: { track: (_e: string, p: unknown) => passed.push(p) } } as unknown as RunnerDeps)
+      .analytics.track('playback_catch_up', event as never);
+    expect(passed).toEqual([event]);
     expect(order.indexOf('playback_catch_up')).toBeGreaterThan(-1);
     expect(order.indexOf('playback_catch_up')).toBeLessThan(order.indexOf('translation_session_end'));
   });

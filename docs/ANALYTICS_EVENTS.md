@@ -107,7 +107,7 @@ This document provides a comprehensive overview of all analytics events tracked 
 - `stretched_s` (number): Seconds of speech that went through the speed-up
 - `rate_mean` (number): Playback rate over the clips' trimmed seconds, 1 when nothing was sped up
 - `rate_max` (number): The highest playback rate reached
-- `engine_rate_mean` (number, optional): The speed factor the provider's engine made the speech at, over trimmed seconds. Only for a voice whose provider carried one (Soniox)
+- `engine_rate_mean` (number, optional): The speed factor the provider's engine made the speech at, over trimmed seconds. Averaged over all of the voice's clips, counting a clip without an engine factor as 1. Only for a voice whose provider carried one (Soniox)
 - `engine_rate_max` (number, optional): The highest such factor
 - `hinted_refs` (number): Sentences that got a per-sentence speed-up hint
 - `stretch_entries` (number): Times the speed-up started on the voice
