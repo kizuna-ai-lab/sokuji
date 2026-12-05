@@ -3,6 +3,7 @@ import {
   type AdapterEventKind,
   type AdapterEvents,
   type AdapterSession,
+  type Heard,
   type Ref,
   type StartRequest,
 } from '../../lib/contract/adapter';
@@ -19,6 +20,7 @@ import type { NativeHost, NativeInitReport, NativeStage } from '../../lib/local-
 import { nativeEngines, type LocalNativeEngines, type NativeAsrLike, type NativeTranslationLike, type NativeTtsLike, type NativeTtsReady, type NativeTurnsLike } from './engines';
 import { speakNative } from './speech';
 import { ttsMissing } from '../../lib/local-inference/sessions/speech';
+import { heardIn, weightOfLetters, weightOfText, type HeardSpan } from '../../lib/local-inference/sessions/heardSpan';
 import { applyVoiceOrExplain, refusalParams, voiceClipMissing } from './voice';
 import type { TurnConnection } from '../../lib/turn/TurnRuntime';
 
@@ -103,6 +105,8 @@ class NativeSession implements AdapterSession {
   /** The running job's translation segment: its partials fill it (one job runs at a time). */
   private answer: Answer | null = null;
   private readonly cut: SentenceCut | null;
+  /** The stream shape: the utterance whose final is being sealed, so each chunk it seals is given its part of the span. */
+  private sealing: HeardSpan | null = null;
   private readonly host: NativeHost;
   /** Audio entries each segment has had: the index the next one gets among its row's audio (#578 ruling 24). */
   private readonly audioCounts = new Map<Ref, number>();
@@ -461,25 +465,28 @@ class NativeSession implements AdapterSession {
     else this.show(raw);
   }
 
-  /** LocalInference's rule: the open source segment opens at the first text holding a letter or digit. */
-  private show(raw: string): void {
+  /** LocalInference's rule: the open source segment opens at the first text holding a letter or digit. `heard`: when it was heard, sent even for an unchanged text. */
+  private show(raw: string, heard?: Heard): void {
     const text = raw.trim();
     if (countSkeleton(text) === 0) return;
     if (!this.utterance) {
       this.utterance = { ref: this.nextRef++, origin: this.nextOrigin(), text: '' };
       this.emit('segmentOpened', { ref: this.utterance.ref, side: 'source', origin: this.utterance.origin });
     }
-    if (text === this.utterance.text) return;
+    if (text === this.utterance.text && !heard) return;
     this.utterance.text = text;
-    this.emit('segmentText', { ref: this.utterance.ref, text });
+    this.emit('segmentText', { ref: this.utterance.ref, text, ...(heard ? { heard } : {}) });
   }
 
-  /** A chunk the cut sealed: its segment closes and its job is queued; never filled in. */
+  /**
+   * A chunk the cut sealed: its segment closes and its job is queued; never filled in. A chunk the final seals is
+   * given its part of when the utterance was heard; one sealed from a partial keeps the times its text arrived at.
+   */
   private seal({ text, reason }: SealedChunk): void {
     this.frame('out', 'local.native.segmentation.seal', { reason, text });
     const sealed = text.trim();
     if (countSkeleton(sealed) === 0) return;
-    this.show(sealed);
+    this.show(sealed, this.sealing ? heardIn(sealed, this.sealing) : undefined);
     const segment = this.utterance!;
     this.utterance = null;
     this.emit('segmentClosed', { ref: segment.ref, origin: segment.origin });
@@ -501,8 +508,15 @@ class NativeSession implements AdapterSession {
       recognitionTimeMs: result.recognitionTimeMs,
       ...(result.durationMs > 0 ? { rtf: Math.round((result.recognitionTimeMs / result.durationMs) * 1000) / 1000 } : {}),
     });
+    const span = this.heardSpan(result, text);
     if (this.cut) {
-      this.cut.final(text);
+      // The end seal is synchronous: the chunks it seals share the span in order, after what partials already sealed.
+      this.sealing = span ? { ...span, taken: weightOfLetters(text, this.cut.sealedBefore(text)) } : null;
+      try {
+        this.cut.final(text);
+      } finally {
+        this.sealing = null;
+      }
       this.abandonUtterance();
       return;
     }
@@ -510,12 +524,26 @@ class NativeSession implements AdapterSession {
     this.utterance = null;
     const segment = current ?? { ref: this.nextRef++, origin: this.nextOrigin(), text: '' };
     if (!current) this.emit('segmentOpened', { ref: segment.ref, side: 'source', origin: segment.origin });
-    // Transcribing alone, a final always says that all of it is stable: the unit that translates reads how much of a
-    // source is stable from it.
-    const heard = this.config.transcribesAlone ? { pieces: [], stableLen: text.length } : undefined;
+    // When it was heard, once known, even for a text the partials already showed: History times its sentences by it,
+    // and catch-up its lag. Transcribing alone, a final always says that all of it is stable, placed in time or not:
+    // the unit that translates reads how much of a source is stable from it.
+    const timed: Heard | undefined = span ? { pieces: [{ at: 0, len: text.length, startAt: span.startAt, endAt: span.endAt }], stableLen: text.length } : undefined;
+    const heard = timed ?? (this.config.transcribesAlone ? { pieces: [], stableLen: text.length } : undefined);
     if (text !== segment.text || heard) this.emit('segmentText', { ref: segment.ref, text, ...(heard ? { heard } : {}) });
     this.emit('segmentClosed', { ref: segment.ref, origin: segment.origin });
     if (this.config.translation) this.enqueue({ text, origin: segment.origin, fill: this.config.jobSentences !== undefined });
+  }
+
+  /**
+   * When the utterance a final ends was heard, on the run's clock: LocalInference's offline rule — the result comes
+   * after recognition, so its span ends when recognition began and starts its length before. None without a length.
+   */
+  private heardSpan(result: { durationMs: number; recognitionTimeMs: number }, text: string): HeardSpan | null {
+    const duration = result.durationMs;
+    if (!(Number.isFinite(duration) && duration > 0)) return null;
+    const recognition = Number.isFinite(result.recognitionTimeMs) ? Math.max(0, result.recognitionTimeMs) : 0;
+    const endAt = this.request.clock.now() - recognition;
+    return { startAt: endAt - duration, endAt, total: weightOfText(text), taken: 0 };
   }
 
   private abandonUtterance(): void {

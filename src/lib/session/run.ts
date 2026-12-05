@@ -22,6 +22,7 @@ import { isMissing, readCredentials } from '../provider/credentials';
 import type { AnyProvider } from '../provider/types';
 import type { Budget, ModelOption, PlanAccount, Prepared, Resources, RunNotice, SharedSettings } from '../run/types';
 import { AgentTextFeed } from './agentText';
+import { CatchUpFacts } from './catchUpFacts';
 import { namingProvider, type RunNoticeCode } from './codes';
 import type { ConversationInfo } from './conversationSet';
 import type { AnalyticsPort, RunnerDeps } from './ports';
@@ -143,6 +144,8 @@ export class Run {
   private readonly legOpens: Promise<unknown>[] = [];
   /** The text of the speech this run queues on the user's outlets, to the session that hears the microphone (spec 2026-11-05 §4.1, §4.2). */
   private readonly agentTextFeed: AgentTextFeed;
+  /** What playback is told of each clip for catch-up: its sentence's hint (design §6.4). */
+  private readonly catchUp: CatchUpFacts;
   /** Each leg reconnecting, from its drop until it is live again, fails, or the run ends. */
   private readonly drops = new Map<LegName, Drop>();
   /** When each leg's connection last came back: a later drop's `since_last_reconnect_ms`. */
@@ -198,6 +201,24 @@ export class Run {
       micOpen: () => !muted() && (shape.turnMode === 'auto' || this.turn?.isOpen === true),
       session: (leg) => this.sessions.get(leg),
       report: (error) => reportError('SessionRunner', `A session did not take agent text: ${describeCause(error)}`, { cause: error, dedupeKey: 'agentText' }),
+    });
+    // The catch-up switch, live, read at each clip; absent, off. A port that throws reads as off, reported once.
+    let catchUpFailed = false;
+    this.catchUp = new CatchUpFacts({
+      conversation: (leg) => this.conversations.get(leg),
+      enabled: () => {
+        try {
+          return deps.catchUp?.enabled() ?? false;
+        } catch (error) {
+          if (!catchUpFailed) {
+            catchUpFailed = true;
+            reportError('SessionRunner', `The catchUp port threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'port:catchUp' });
+          }
+          return false;
+        }
+      },
+      backlogS: (voice) => deps.playback.backlogS?.(voice) ?? 0,
+      clock: deps.clock,
     });
   }
 
@@ -754,10 +775,14 @@ export class Run {
       case 'segmentText':
         this.agentTextFeed.rowText(leg, event.payload.ref, event.payload.text);
         return;
-      case 'audio':
+      case 'audio': {
+        const { ref, pcm, voice } = event.payload;
+        // Its catch-up facts come from its own row, on this leg, whichever voice reads it.
+        const facts = this.catchUp.facts(leg, ref, pcm, voice ?? leg);
         // The outlets the clip plays on decide whether, and where, its text goes (spec 2026-11-05 §4.1).
-        this.agentTextFeed.audio(leg, event.payload, playback.audio(leg, event.payload.ref, event.payload.pcm, event.payload.voice));
+        this.agentTextFeed.audio(leg, event.payload, playback.audio(leg, ref, pcm, voice, facts));
         return;
+      }
       case 'speechRanges':
         this.agentTextFeed.ranges(leg, event.payload);
         return;

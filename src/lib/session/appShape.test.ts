@@ -43,7 +43,7 @@ import { useSettingsStore } from '../../stores/settingsStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import { useRoutingStore } from '../../stores/routingStore';
 import { presentProviders } from '../../providers/registry';
-import { appMicMuted, appParticipantSpeech, ensureReadyFromStores, faceToFaceFromStores, legsFor, lineUpNoticeFromStores, liveGate, persistIfUnchanged, planRefusalFromStores, readShapeFromStores, runPlanFromStores, screenContextWanted, speechFromStores, speechInputsFromStores, watchLegsFromStores, watchSpeechFromStores } from './appShape';
+import { appCatchUp, appMicMuted, appParticipantSpeech, ensureReadyFromStores, faceToFaceFromStores, legsFor, lineUpNoticeFromStores, liveGate, persistIfUnchanged, planRefusalFromStores, readShapeFromStores, runPlanFromStores, screenContextWanted, speechFromStores, speechInputsFromStores, watchLegsFromStores, watchSpeechFromStores } from './appShape';
 import { setUseOwnBalance } from './payerChoice';
 import { gate } from './shape';
 import type { RunShape } from './types';
@@ -808,4 +808,11 @@ it('appMicMuted reads the microphone mute as it stands', () => {
   expect(appMicMuted.get()).toBe(true);
   useAudioStore.setState({ isMicMuted: false });
   expect(appMicMuted.get()).toBe(false);
+});
+
+it('appCatchUp reads the catch-up setting as it stands', () => {
+  useSettingsStore.setState({ playbackCatchUp: false });
+  expect(appCatchUp.enabled()).toBe(false);
+  useSettingsStore.setState({ playbackCatchUp: true });
+  expect(appCatchUp.enabled()).toBe(true);
 });

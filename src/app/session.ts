@@ -33,7 +33,7 @@ import type { RunPlan } from '../lib/plan/types';
 import type { AuthContext } from '../lib/run/types';
 import { openDesktopCapture } from '../lib/screen/desktopFrames';
 import { openTabCapture } from '../lib/screen/tabFrames';
-import { appMicMuted, appParticipantSpeech, appReplayAudio, ensureReadyFromStores, faceToFaceFromStores, persistIfUnchanged, planRefusalFromStores, readShapeFromStores, turnScreenContextOff, watchLegsFromStores, watchSpeechFromStores } from '../lib/session/appShape';
+import { appCatchUp, appMicMuted, appParticipantSpeech, appReplayAudio, ensureReadyFromStores, faceToFaceFromStores, persistIfUnchanged, planRefusalFromStores, readShapeFromStores, turnScreenContextOff, watchLegsFromStores, watchSpeechFromStores } from '../lib/session/appShape';
 import type { LegName } from '../lib/conversation/types';
 import { createLiveTally, type LiveTally } from '../lib/notes/live/tally';
 import { setAppTrack } from './appTrack';
@@ -203,6 +203,7 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
     replayAudio: appReplayAudio,
     micMuted: appMicMuted,
     participantSpeech: appParticipantSpeech,
+    catchUp: appCatchUp,
     openSource: async (leg, signal) => {
       await audio();
       return openLeg!(leg, signal);

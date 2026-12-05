@@ -340,6 +340,11 @@ export const appMicMuted: { get(): boolean } = {
   get: () => useAudioStore.getState().isMicMuted,
 };
 
+/** Playback catch-up, as it stands when the run asks (at each clip): the runner's `catchUp`. */
+export const appCatchUp: { enabled(): boolean } = {
+  enabled: () => useSettingsStore.getState().playbackCatchUp,
+};
+
 /** `keepReplayAudio`, live from the settings store: the runner's `replayAudio`. */
 export const appReplayAudio = {
   get: () => useSettingsStore.getState().keepReplayAudio,

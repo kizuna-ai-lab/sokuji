@@ -117,8 +117,16 @@ describe('a session of the Local Native transcription unit', () => {
     await settle();
     expect(ofKind(t.log, 'degraded').filter((d) => d.code === 'translation_unavailable')).toEqual([]);
     const texts = ofKind(t.log, 'segmentText');
-    expect(texts[texts.length - 1]).toMatchObject({ text: 'こんにちは', heard: { pieces: [], stableLen: 5 } });
+    expect(texts[texts.length - 1]).toMatchObject({ text: 'こんにちは', heard: { stableLen: 5 } });
     expect(ofKind(t.log, 'segmentOpened').map((o) => o.side)).toEqual(['source']);
+    expect(checkConformance(t.log, context)).toEqual([]);
+  });
+
+  it('a final without a length still states all of it stable, placed nowhere', async () => {
+    const t = await open();
+    t.asr.onResult?.({ text: 'こんにちは', durationMs: 0, recognitionTimeMs: 100 });
+    const texts = ofKind(t.log, 'segmentText');
+    expect(texts[texts.length - 1]).toEqual({ ref: 1, text: 'こんにちは', heard: { pieces: [], stableLen: 5 } });
     expect(checkConformance(t.log, context)).toEqual([]);
   });
 

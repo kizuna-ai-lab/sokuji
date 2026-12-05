@@ -127,6 +127,8 @@ export interface RunnerDeps {
   participantSpeech?: { get(): boolean; subscribe(listener: () => void): () => void };
   /** The microphone's mute, live (spec 2026-11-05 §4.2: agent text only while the microphone's audio reaches its socket): read at each chunk. Absent: never muted. */
   micMuted?: { get(): boolean };
+  /** Playback catch-up, live (`playbackCatchUp`): read at each clip, whether its facts are worked out. Absent: off. */
+  catchUp?: { enabled(): boolean };
   /** Each leg's audio where it goes to the adapter, after the push-to-talk gate (History's recording). Absent: nothing taps it. */
   audioTap?: { pcm(leg: LegName, pcm: Int16Array): void };
 }
