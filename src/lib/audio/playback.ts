@@ -43,6 +43,8 @@ export interface Playback extends PlaybackPort {
   onVoiceIdle(listener: (voice: LegName) => void): () => void;
   /** As the port's, always present: one report per clip of a voice, as it is enqueued. */
   onClipReport(listener: (r: ClipReport) => void): () => void;
+  /** Called once if the stretch worker fails and stretching is switched off for the page, with the voice of the failing call. */
+  onStretchOff?(listener: (voice: LegName) => void): () => void;
   /** As the port's, always present: the voice's queued seconds plus what the stretch worker will still return. */
   backlogS(voice: LegName): number;
   readonly queues: Readonly<Record<'speaker' | 'participant' | 'replay', QueueView<ClipKey>>>;
@@ -213,6 +215,8 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
     },
 
     onClipReport: (listener) => stage.onReport(listener),
+
+    onStretchOff: (listener) => stage.onStretchOff(listener),
 
     backlogS: (voice) => stage.backlogS(voice),
 

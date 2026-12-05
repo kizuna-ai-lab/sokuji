@@ -125,6 +125,7 @@ export class CatchUpStage {
   private readonly voices: Record<LegName, Voice> = { speaker: newVoice(), participant: newVoice() };
   private readonly reportListeners = new Set<(r: ClipReport) => void>();
   private readonly changeListeners = new Set<(voice: LegName) => void>();
+  private readonly stretchOffListeners = new Set<(voice: LegName) => void>();
   private nextId = 1;
   /** Consecutive failed calls, across voices; a reply resets it. */
   private failures = 0;
@@ -188,6 +189,12 @@ export class CatchUpStage {
   onReport(listener: (r: ClipReport) => void): () => void {
     this.reportListeners.add(listener);
     return () => { this.reportListeners.delete(listener); };
+  }
+
+  /** Called once, when stretching is turned off for the page (not on dispose), with the voice of the failing call. */
+  onStretchOff(listener: (voice: LegName) => void): () => void {
+    this.stretchOffListeners.add(listener);
+    return () => { this.stretchOffListeners.delete(listener); };
   }
 
   /** Called when `holding(voice)` may have changed without the voice's queue saying so. */
@@ -274,7 +281,7 @@ export class CatchUpStage {
         },
         (error: unknown) => {
           if (v.generation === generation) this.onFailure(voice, error);
-          else if (overtaken && v.clears === clearsAtCall) this.onLateFailure(error);
+          else if (overtaken && v.clears === clearsAtCall) this.onLateFailure(voice, error);
         },
       )
       .catch((error: unknown) => {
@@ -335,7 +342,7 @@ export class CatchUpStage {
     this.drain(voice, !disposed);
     if (disposed) return;
     this.failures = failures;
-    if (cause) this.turnOff(cause, error);
+    if (cause) this.turnOff(voice, cause, error);
   }
 
   /**
@@ -343,21 +350,22 @@ export class CatchUpStage {
    * turning stretching off, so a worker that never answers in time is still found out. A call a clear or dispose
    * dropped never gets here.
    */
-  private onLateFailure(error: unknown): void {
+  private onLateFailure(voice: LegName, error: unknown): void {
     const why = error instanceof Error ? error.message : String(error);
     if (why === 'disposed') return;
     this.failures += 1;
     const cause = offCause(why, this.failures, error);
-    if (cause) this.turnOff(cause, error);
+    if (cause) this.turnOff(voice, cause, error);
   }
 
   /** The page's one catch-up warning (the port only rejects): the outcome, and its cause. */
-  private turnOff(cause: string, error: unknown): void {
+  private turnOff(voice: LegName, cause: string, error: unknown): void {
     if (this.off) return;
     this.off = true;
     this.stretchOff = true;
     reportWarning('CatchUp', `Catch-up speed-up is off for this page: ${cause}. Translated speech plays at normal speed; long pauses are still shortened`, { cause: error, dedupeKey: 'catchUp:stretch' });
-    for (const voice of VOICES) if (this.holding(voice) > 0) this.drain(voice, true);
+    for (const name of VOICES) if (this.holding(name) > 0) this.drain(name, true);
+    this.stretchOffNotice(voice);
   }
 
   /** Enqueues what waits or is in the worker as the stage kept it (trimmed, at 1×), in order, and resets the voice. */
@@ -418,6 +426,16 @@ export class CatchUpStage {
         listener(r);
       } catch (error) {
         reportError('CatchUp', `A clip-report listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:report' });
+      }
+    }
+  }
+
+  private stretchOffNotice(voice: LegName): void {
+    for (const listener of [...this.stretchOffListeners]) {
+      try {
+        listener(voice);
+      } catch (error) {
+        reportError('CatchUp', `A stretch-off listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:stretchOff' });
       }
     }
   }

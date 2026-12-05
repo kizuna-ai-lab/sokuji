@@ -592,6 +592,22 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     expect(h.frames.filter(([, f]) => f.type === 'playback.catch_up.unavailable')).toEqual([['speaker', { direction: 'in', type: 'playback.catch_up.unavailable', payload: { voice: 'speaker' } }]]);
   });
 
+  it('stretchOff(voice) frames the turn-off once, whichever it or a report saying so comes first', () => {
+    const unavailable = (h: ReturnType<typeof setup>) => h.frames.filter(([, f]) => f.type === 'playback.catch_up.unavailable');
+    const first = setup();
+    first.facts.stretchOff('speaker');
+    expect(unavailable(first)).toEqual([['speaker', { direction: 'in', type: 'playback.catch_up.unavailable', payload: { voice: 'speaker' } }]]);
+    const a = first.row('speaker', { text: textOf(6) });
+    first.facts.report(clip('speaker', 'speaker', a, 0, { stretchOff: true }));
+    first.facts.stretchOff('speaker');
+    expect(unavailable(first)).toHaveLength(1);
+    const second = setup();
+    const b = second.row('speaker', { text: textOf(6) });
+    second.facts.report(clip('speaker', 'speaker', b, 0, { stretchOff: true }));
+    second.facts.stretchOff('speaker');
+    expect(unavailable(second)).toHaveLength(1);
+  });
+
   it('reports with the switch off too: enabled false, and a clip with no ref counts toward the voice only', () => {
     const h = setup({ enabled: () => false });
     h.facts.report({ ...clip('speaker', 'speaker', 1, 0), key: 'speaker:none:0' });

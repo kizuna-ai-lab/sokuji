@@ -377,6 +377,15 @@ export class Run {
       }
     });
     if (offClipReport) this.stack.defer('catch-up reports', offClipReport);
+    // Stretching may be switched off after every clip has drained: no report follows, so playback says so itself.
+    const offStretchOff = deps.playback.onStretchOff?.((voice) => {
+      try {
+        this.catchUp.stretchOff(voice);
+      } catch (error) {
+        reportWarning('SessionRunner', `A catch-up stretch-off could not be recorded: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:record' });
+      }
+    });
+    if (offStretchOff) this.stack.defer('catch-up stretch-off', offStretchOff);
     const punctuate = this.punctuatorForRun();
     for (const leg of shape.legs) {
       this.conversations.set(leg, new Conversation({

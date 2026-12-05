@@ -712,6 +712,40 @@ describe('CatchUpStage — worker path', () => {
     expect(pushes()).toHaveLength(STRETCH_FAILURES_OFF + 1);
   });
 
+  it('onStretchOff: called once with the voice when the cutoff comes after every clip drained; not on dispose; a throwing listener breaks nothing', async () => {
+    const worker = new FakeWorker();
+    let clock!: ReturnType<typeof createVirtualClock>;
+    const r = rig({ stretcher: createStretchWorker(() => worker as unknown as Worker, 1000, { setTimeout: (fn, ms) => clock.setTimeout(fn, ms) }) });
+    clock = r.clock;
+    const throwing = vi.fn(() => { throw new Error('listener broke'); });
+    const heard = vi.fn();
+    r.stage.onStretchOff(throwing);
+    r.stage.onStretchOff(heard);
+    for (let i = 1; i <= STRETCH_FAILURES_OFF; i++) {
+      expect(heard).not.toHaveBeenCalled();
+      r.stage.push('speaker', `speaker:1:${i}`, tone(600), { hint: 1.5 });
+      r.advance(0.3);
+      r.advance(0.7);
+      await settle();
+      r.advance(1);
+      await settle();
+    }
+    expect(r.keys('speaker')).toHaveLength(STRETCH_FAILURES_OFF);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveBeenCalledWith('speaker');
+    expect(throwing).toHaveBeenCalledTimes(1);
+    r.stage.dispose();
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it('onStretchOff is not called by a dispose', () => {
+    const r = rig({ stretcher: createInlineStretch() });
+    const heard = vi.fn();
+    r.stage.onStretchOff(heard);
+    r.stage.dispose();
+    expect(heard).not.toHaveBeenCalled();
+  });
+
   it('clear() drops what waits or is in the worker, resets the voice, and drops the reply sent before it', async () => {
     const s = scripted();
     const r = rig({ stretcher: s.port });

@@ -168,6 +168,13 @@ export class CatchUpFacts implements EnginePacing {
     return heardBounds(sourceOf(segments, translationOf(segments, ref)))?.endAt;
   }
 
+  /** Stretching was switched off: the run's one `unavailable` frame, whichever of this and a clip report saying so comes first. */
+  stretchOff(voice: LegName): void {
+    if (this.unavailable) return;
+    this.unavailable = true;
+    this.o.frame?.(voice, { direction: 'in', type: 'playback.catch_up.unavailable', payload: { voice } });
+  }
+
   /**
    * One clip as playback enqueued it (the stage's report). Grouped by voice, then by the row (leg and ref) its key names;
    * a ref is finished, and framed, when a later ref's report arrives on its voice, or at the run's end (`emitSummaryFrames`).
@@ -176,10 +183,7 @@ export class CatchUpFacts implements EnginePacing {
   report(r: ClipReport): void {
     const v = this.voice(r.voice);
     const { leg, ref } = parseKey(r.key);
-    if (r.stretchOff && !this.unavailable) {
-      this.unavailable = true;
-      this.o.frame?.(r.voice, { direction: 'in', type: 'playback.catch_up.unavailable', payload: { voice: r.voice } });
-    }
+    if (r.stretchOff) this.stretchOff(r.voice);
     if (ref !== undefined && (v.open?.leg !== leg || v.open.ref !== ref)) {
       this.finish(r.voice, v);
       v.open = { leg, ref, clips: 0, inS: 0, trimmedS: 0, outS: 0, rateWeighted: 0, rateMax: 1, backlogS: r.backlogS, endAt: r.endAt };
