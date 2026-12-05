@@ -3,6 +3,8 @@
  * backends and hardware tiers run it and what artifact each needs. Fields are the dataclasses', camelCased; every
  * card is plain data, made by the factories below with the same defaults.
  */
+import { SPEED_FAMILIES } from '../../../src/lib/local-inference/native/speechTiming';
+
 
 export const ALL_PLATFORMS: readonly string[] = ['linux', 'windows', 'macos'];
 
@@ -142,6 +144,8 @@ export interface TtsModel extends ModelBase {
   readonly namedVoices: boolean;
   /** sk_tts_set_voice's ref_text is mandatory. */
   readonly transcriptRequired: boolean;
+  /** The native engine honours the speed setting for this family (SPEED_FAMILIES). */
+  readonly speed: boolean;
   /** (filename relative to the artifact's directory, bytes): assets sk_tts_presets finds next to the GGUF. */
   readonly extraFiles: ReadonlyArray<readonly [string, number]>;
   /** Recommend audio.cpp's default rung (spec §7), not the largest that fits; every generated card sets it. */
@@ -164,6 +168,7 @@ export function ttsModelCard(id: string, name: string, languages: readonly strin
     transcriptRequired: opts.transcriptRequired ?? false,
     extraFiles: opts.extraFiles ?? [],
     pickDefaultQuant: opts.pickDefaultQuant ?? false,
+    speed: SPEED_FAMILIES.has(opts.family ?? ''),
   };
 }
 

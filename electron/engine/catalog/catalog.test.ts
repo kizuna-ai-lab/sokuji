@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import golden from '../test/golden/catalog.json';
+import { SPEED_FAMILIES, appliedSpeed } from '../../../src/lib/local-inference/native/speechTiming';
 import { GGML_TYPE_NAMES, readHeader } from '../ggufHeader';
 import {
   ALL_PLATFORMS, GGUF_SOURCES, OFFLINE_RECORDING, RUNG_FALLBACK_DTYPES, STREAMING_FAMILIES, TRANSLATE_MODELS, TTS_TIERS,
@@ -124,7 +125,7 @@ describe('the catalog equals the Python catalog', () => {
     const want = c.kind === 'tts' && c.id in STREAMS_SINCE_PORT ? { ...golden, streaming: STREAMS_SINCE_PORT[c.id] } : golden;
     expect(snake(card)).toEqual({
       license: null,
-      ...(c.kind === 'tts' ? { pick_default_quant: false, cpu_streams: !CPU_OFFLINE_SINCE_PORT.has(c.id) } : {}),
+      ...(c.kind === 'tts' ? { pick_default_quant: false, cpu_streams: !CPU_OFFLINE_SINCE_PORT.has(c.id), speed: SPEED_FAMILIES.has((golden.family as string) ?? '') } : {}),
       ...want,
       // Owner decision 2026-11-30: Pocket TTS credits Kyutai in the name and asks for consent (the golden predates both).
       ...((POCKET_IDS as readonly string[]).includes(c.id) ? { name: `${want.name} · Kyutai`, license: snake(KYUTAI_LICENSE) } : {}),
@@ -1445,5 +1446,37 @@ describe('Pocket TTS asks for consent and credits Kyutai', () => {
   it('both families share one licence object, and no other card gained a notice', () => {
     expect(must(ttsModel('pocket-tts-en')).license).toBe(must(ttsModel('pocket-tts-small-18m')).license);
     for (const m of ttsModels()) if (m.family !== 'pocket_tts' && m.family !== 'pocket_tts_small' && !BATCH4_TTS.includes(m.id as never)) expect(m.license?.notice, m.id).toBeUndefined();
+  });
+});
+
+
+describe('which speech families honour speed', () => {
+  // The native engine passes speed / speaking_rate to some families only; the renderer hides its slider for the rest.
+  // Read the real block, so the two lists cannot drift.
+  const cppSpeedFamilies = (): Set<string> => {
+    const src = fs.readFileSync(path.join(__dirname, '../../../native/src/sk_tts_request.cpp'), 'utf8');
+    const out = new Set<string>();
+    for (const raw of src.split('\n')) {
+      const line = raw.replace(/\/\/.*$/, '');
+      if (!/p\.options\["(speed|speaking_rate)"\]/.test(line)) continue;
+      for (const m of line.matchAll(/\bis\(f, "([a-z0-9_]+)"\)/g)) out.add(m[1]);
+      if (/\bis_sanotts\(f\)/.test(line)) out.add('sanotts');
+    }
+    return out;
+  };
+  it('SPEED_FAMILIES equals the families sk_tts_request.cpp passes speed to', () => {
+    const cpp = cppSpeedFamilies();
+    expect(cpp.size).toBeGreaterThan(0);
+    expect([...SPEED_FAMILIES].sort()).toEqual([...cpp].sort());
+  });
+  it('appliedSpeed returns the speed for those families and 1 for the rest', () => {
+    expect(appliedSpeed('kokoro_tts', 1.5)).toBe(1.5);
+    expect(appliedSpeed('qwen3_tts', 1.5)).toBe(1);
+    expect(appliedSpeed(undefined, 1.5)).toBe(1);
+  });
+  it('every speech card carries speed by its family', () => {
+    for (const m of ttsModels()) expect(m.speed, m.id).toBe(SPEED_FAMILIES.has(m.family));
+    expect(ttsModels().some((m) => m.speed)).toBe(true);
+    expect(ttsModels().some((m) => !m.speed)).toBe(true);
   });
 });

@@ -4,6 +4,23 @@
  * Latin text does, so the old single 12 chars/s understated them two to three times.
  */
 
+/**
+ * The speech families the native engine passes the speed setting to (sk_tts_request.cpp's `speed` / `speaking_rate`
+ * options); every other family ignores it. A test reads that block and compares, so the two cannot drift.
+ */
+export const SPEED_FAMILIES: ReadonlySet<string> = new Set([
+  'supertonic', 'kokoro_tts', 'kitten_tts', 'inflect_v2', 'piper_tts', 'sanotts', 'tiny_voca', 'zipvoice',
+]);
+
+/**
+ * The speed a family actually speaks at: the setting for a family that honours it, else 1. It does not clamp: the
+ * settings slider (0.5-2.0) lies inside every family's own clamp in the engine (0.5-2.0 for inflect_v2, piper_tts and
+ * sanotts; 0.25-4.0 for tiny_voca).
+ */
+export function appliedSpeed(family: string | undefined, speed: number): number {
+  return family !== undefined && SPEED_FAMILIES.has(family) ? speed : 1;
+}
+
 /** Assumed RTF when the engine reported none (an older engine, or a plan with no measurement): the slowest family
  *  measured on the reference box (index_tts2, 7.87 on GB10 CPU), so an unknown model is treated like the worst known
  *  one rather than like a fast one. */

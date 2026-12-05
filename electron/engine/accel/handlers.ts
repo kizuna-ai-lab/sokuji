@@ -185,6 +185,7 @@ export const modelsCatalog: Handler = async (_state, msg) => {
       const tts = mdl as TtsModel;
       entry.clones = tts.clones;
       entry.streaming = tts.streaming;
+      entry.speed = tts.speed;
       entry.voice = voiceCapability(tts);
     }
     // Any kind of card can carry licence terms (OmniVoice, a CC-BY-NC ASR card); the renderer's download gate reads them.
