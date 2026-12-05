@@ -8,8 +8,10 @@ import json, sys, glob, os, wave
 import numpy as np
 D = sys.argv[1]
 LEAD = 0.05
-vad = json.load(open(os.path.join(D, 'source-ja.vad.json')))
-src_end = vad['vad'][-1][1]; utt_ends = [b for a, b in vad['vad']]
+def load_vad(name):
+    suf = name.rsplit('-', 1)[-1]
+    f = os.path.join(D, f'source-{suf}.vad.json' if suf in ('ja', 'en') else 'source-ja.vad.json')
+    v = json.load(open(f)); return v, v['vad'][-1][1], [b for a, b in v['vad']]
 THR, FR = 0.01, 0.01
 
 def read_wav(f):
@@ -62,6 +64,19 @@ def sim(arr, dur, catch=False):
         prev = e; ends.append(e); starts.append(s); rates.append(r); peak = max(peak, e - a)
     return ends, starts, rates, peak
 
+def curve(arr, ends, src_end):
+    """Backlog(t) = unplayed audio at time t (playhead end of everything enqueued by t, minus t), sampled every 50 ms.
+    Returns (max during the speech i.e. t <= src_end, seconds above 2 s over the whole run)."""
+    import bisect
+    mx = 0.0; above = 0.0; t = 0.0; T = ends[-1]
+    while t < T:
+        i = bisect.bisect_right(arr, t) - 1
+        b = max(0.0, ends[i] - t) if i >= 0 else 0.0
+        if t <= src_end: mx = max(mx, b)
+        if b > 2: above += 0.05
+        t += 0.05
+    return mx, above
+
 def backlog_at(t, arr, ends):
     # playhead-end after everything enqueued by t, minus t
     e = 0.0
@@ -73,6 +88,7 @@ rows = []; notes = []
 for jf in sorted(glob.glob(os.path.join(D, '*.jsonl'))):
     name = os.path.basename(jf)[:-6]
     if name.startswith('source'): continue
+    vad, src_end, utt_ends = load_vad(name)
     recs = [json.loads(l) for l in open(jf)]
     aud = [r for r in recs if r['type'] == 'audio']
     if not aud: notes.append(f'{name}: no audio'); continue
@@ -106,10 +122,11 @@ for jf in sorted(glob.glob(os.path.join(D, '*.jsonl'))):
     tdur = [max(0.01, d - r) for d, r in zip(dur, rem)]
     e1, s1, _, p1 = sim(arr, dur); eA, sA, _, pA = sim(arr, tdur); eB, sB, rB, pB = sim(arr, tdur, True)
     ub = [backlog_at(t, arr, e1) for t in utt_ends]
-    rows.append((name, len(clips), tot, span, tot / span if span else 0, best, e1[-1] - src_end, p1, eA[-1] - src_end, pA, eB[-1] - src_end, pB, float(np.median(ub)), max(ub), sum(rem), max(rB), arr[0]))
-print('| run | clips | audio s | arrival span s | arrival rate (x) | max 5 s rate (x) | 1x end lag s | 1x peak backlog s | (a) end lag s | (a) peak s | (a)+(b) end lag s | (a)+(b) peak s | backlog at utt ends med/max (1x) s | trimmed s | max rate | first arrival s |')
-print('|' + '---|' * 16)
+    c1 = curve(arr, e1, src_end); cB = curve(arr, eB, src_end)
+    rows.append((name, len(clips), tot, span, tot / span if span else 0, best, e1[-1] - src_end, p1, eA[-1] - src_end, pA, eB[-1] - src_end, pB, float(np.median(ub)), max(ub), sum(rem), max(rB), arr[0], c1[0], c1[1], cB[1], eA[-1] - src_end))
+print('| run | clips | audio s | arrival span s | arrival rate (x) | max 5 s rate (x) | 1x end lag s | 1x peak backlog s | (a) end lag s | (a) peak s | (a)+(b) end lag s | (a)+(b) peak s | backlog at utt ends med/max (1x) s | trimmed s | max rate | first arrival s | backlog curve max in speech s (1x) | s above 2 s (1x) | s above 2 s ((a)+(b)) |')
+print('|' + '---|' * 19)
 for r in rows:
-    print(f'| {r[0]} | {r[1]} | {r[2]:.1f} | {r[3]:.1f} | {r[4]:.2f} | {r[5]:.2f} | {r[6]:.1f} | {r[7]:.1f} | {r[8]:.1f} | {r[9]:.1f} | {r[10]:.1f} | {r[11]:.1f} | {r[12]:.1f} / {r[13]:.1f} | {r[14]:.1f} | {r[15]:.2f} | {r[16]:.1f} |')
+    print(f'| {r[0]} | {r[1]} | {r[2]:.1f} | {r[3]:.1f} | {r[4]:.2f} | {r[5]:.2f} | {r[6]:.1f} | {r[7]:.1f} | {r[8]:.1f} | {r[9]:.1f} | {r[10]:.1f} | {r[11]:.1f} | {r[12]:.1f} / {r[13]:.1f} | {r[14]:.1f} | {r[15]:.2f} | {r[16]:.1f} | {r[17]:.1f} | {r[18]:.1f} | {r[19]:.1f} |')
 for n in notes: print(n)
-print(f'\nsource speech end (VAD) {src_end:.2f} s; source length {vad["duration"]:.2f} s; {len(utt_ends)} VAD utterances')
+

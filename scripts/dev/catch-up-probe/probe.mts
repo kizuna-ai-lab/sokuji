@@ -29,14 +29,18 @@ import { EventType, ast2Url, audioFrame as ast2Audio, decodeResponse, finishSess
 import { randomUUID } from 'node:crypto';
 import { REPO, readWav, redact, secret, sleep, writeWav } from '../wire-probe/common.mts';
 
-const OUT = path.join(REPO, '.superpowers/wire-probes/catch-up');
+const OUT = path.join(REPO, '.superpowers/wire-probes', process.env.CU_DIR ?? 'catch-up');
+/** Source and target language codes (round 2: CU_SRC=en CU_DST=ja); default ja -> en. */
+const SL = process.env.CU_SRC ?? 'ja';
+const DL = process.env.CU_DST ?? 'en';
+const NAMES: Record<string, string> = { ja: 'Japanese', en: 'English' };
 const RATE = 24_000;
 const provider = process.argv[2] ?? '';
 const runName = process.argv.includes('--run') ? process.argv[process.argv.indexOf('--run') + 1] : '1';
 const flag = (f: string) => process.argv.includes(f);
 const keyOf = (f: string) => secret(fs.readFileSync(path.join(os.homedir(), '.config/eval-keys', f), 'utf8'));
-const src = readWav(path.join(OUT, 'source-ja.wav'), RATE);
-const instructions = resolveInstructions(INSTRUCTIONS_DEFAULTS, { participant: false, source: 'Japanese', target: 'English' });
+const src = readWav(path.join(OUT, `source-${SL}.wav`), RATE);
+const instructions = resolveInstructions(INSTRUCTIONS_DEFAULTS, { participant: false, source: NAMES[SL], target: NAMES[DL] });
 
 const file = path.join(OUT, `${provider}-${runName}`);
 fs.writeFileSync(`${file}.jsonl`, '');
@@ -95,7 +99,7 @@ async function openaiTranslate(): Promise<void> {
   let ready = false;
   ws.on('message', (d) => {
     const e = parse(d);
-    if (e.type === 'session.created') ws.send(JSON.stringify({ type: 'session.update', session: { audio: { output: { language: 'en' }, input: { transcription: { model: 'gpt-live-transcribe' }, noise_reduction: null } } } }));
+    if (e.type === 'session.created') ws.send(JSON.stringify({ type: 'session.update', session: { audio: { output: { language: DL }, input: { transcription: { model: 'gpt-live-transcribe' }, noise_reduction: null } } } }));
     else if (e.type === 'session.updated') ready = true;
     else if (e.type === 'session.output_audio.delta' && typeof e.delta === 'string') audio(Buffer.from(e.delta, 'base64'));
     else if (e.type === 'error') log({ type: 'error', e: e.error });
@@ -148,7 +152,7 @@ async function openaiRealtime(): Promise<void> {
 async function gemini(): Promise<void> {
   const key = keyOf('gemini-key');
   const model = 'gemini-4-live-translate';
-  const config = { model, kind: 'translate' as const, instructions, translationTargetCode: 'en', activity: { manual: false as const, start: GEMINI_DEFAULTS.vadStartSensitivity, end: GEMINI_DEFAULTS.vadEndSensitivity, silenceMs: GEMINI_DEFAULTS.vadSilenceDurationMs, prefixMs: GEMINI_DEFAULTS.vadPrefixPaddingMs }, activityHandling: 'NO_INTERRUPTION' as const };
+  const config = { model, kind: 'translate' as const, instructions, translationTargetCode: DL, activity: { manual: false as const, start: GEMINI_DEFAULTS.vadStartSensitivity, end: GEMINI_DEFAULTS.vadEndSensitivity, silenceMs: GEMINI_DEFAULTS.vadSilenceDurationMs, prefixMs: GEMINI_DEFAULTS.vadPrefixPaddingMs }, activityHandling: 'NO_INTERRUPTION' as const };
   const { ws, closed } = open(liveUrl(key));
   let ready = false;
   ws.on('open', () => ws.send(JSON.stringify(setupFrame(config as never, null))));
@@ -174,7 +178,7 @@ async function qwen(): Promise<void> {
   let ready = false;
   ws.on('message', (d) => {
     const e = parse(d);
-    if (e.type === 'session.created') ws.send(JSON.stringify({ type: 'session.update', session: { output_modalities: ['text', 'audio'], translation: { language: 'en' }, audio: { input: { format: { type: 'pcm', sample_rate: RATE } }, output: { voice: 'Tina' } } } }));
+    if (e.type === 'session.created') ws.send(JSON.stringify({ type: 'session.update', session: { output_modalities: ['text', 'audio'], translation: { language: DL }, audio: { input: { format: { type: 'pcm', sample_rate: RATE } }, output: { voice: 'Tina' } } } }));
     else if (e.type === 'session.updated') ready = true;
     else if (e.type === 'response.audio.delta' && typeof e.delta === 'string') audio(Buffer.from(e.delta, 'base64'));
     else if (e.type === 'error') log({ type: 'error', e: JSON.stringify(e.error).slice(0, 300) });
@@ -188,7 +192,7 @@ async function qwen(): Promise<void> {
 
 async function palabra(autoTempo: boolean): Promise<void> {
   const key = keyOf('palabra-key');
-  const cfg = { source: palabraLanguages.wire.toWire('ja'), target: palabraLanguages.wire.toWire('en'), speech: true, voiceId: PALABRA_DEFAULTS.voiceId, silenceThreshold: PALABRA_DEFAULTS.segmentConfirmationSilenceThreshold, sentenceSplitter: PALABRA_DEFAULTS.sentenceSplitterEnabled, translatePartials: PALABRA_DEFAULTS.translatePartialTranscriptions, queue: { desiredMs: PALABRA_DEFAULTS.desiredQueueLevelMs, maxMs: PALABRA_DEFAULTS.maxQueueLevelMs, autoTempo } };
+  const cfg = { source: palabraLanguages.wire.toWire(SL), target: palabraLanguages.wire.toWire(DL), speech: true, voiceId: PALABRA_DEFAULTS.voiceId, silenceThreshold: PALABRA_DEFAULTS.segmentConfirmationSilenceThreshold, sentenceSplitter: PALABRA_DEFAULTS.sentenceSplitterEnabled, translatePartials: PALABRA_DEFAULTS.translatePartialTranscriptions, queue: { desiredMs: PALABRA_DEFAULTS.desiredQueueLevelMs, maxMs: PALABRA_DEFAULTS.maxQueueLevelMs, autoTempo } };
   const task: any = setTask(cfg as never);
   if (autoTempo) Object.assign(task.data.pipeline.translation_queue_configs.global, { min_tempo: 1.0, max_tempo: 1.35 });
   log({ type: 'task_queue', q: task.data.pipeline.translation_queue_configs.global });
@@ -226,7 +230,7 @@ async function ast2(): Promise<void> {
   const apiKey = keyOf('volc-app-key');
   const cred = { kind: 'apiKey' as const, apiKey };
   const shared = { pauses: { sourceSeconds: 1, translationSeconds: 1 }, reversed: () => false, segmentation: { mode: 'off', sentencesPerRow: 0 }, models: [] } as never;
-  const config: any = buildAst2({ direction: { source: 'ja', target: 'en' }, speech: true, turns: 'auto' }, AST2_DEFAULTS, shared);
+  const config: any = buildAst2({ direction: { source: SL, target: DL }, speech: true, turns: 'auto' }, AST2_DEFAULTS, shared);
   if ('refused' in config) throw new Error(config.refused);
   const ids = { session: randomUUID(), connection: randomUUID() };
   let seq = 0; let started = false;
@@ -248,7 +252,7 @@ async function ast2(): Promise<void> {
   if (!(await waitFor(() => ws.readyState === WebSocket.OPEN, 15_000))) throw new Error('not open');
   ws.send(startSessionFrame({ ids, sequence: seq++, mode: config.mode, source: config.sourceLanguage, target: config.targetLanguage, ...(config.voice ? { voice: config.voice } : {}) }));
   if (!(await waitFor(() => started, 15_000))) throw new Error('no SessionStarted');
-  const r16 = readWav(path.join(OUT, 'source-ja.wav'), 16_000);
+  const r16 = readWav(path.join(OUT, `source-${SL}.wav`), 16_000);
   const P = 1280; // 80 ms at 16 kHz
   t0 = Date.now(); log({ type: 'start', srcSec: r16.length / 16000 });
   let n = 0;
@@ -280,7 +284,7 @@ async function soniox(): Promise<void> {
   const adapter = createSonioxAdapter({});
   const provider = { id: 'soniox', settings: { key: 'soniox', defaults: SONIOX_DEFAULTS }, units: [sonioxSttUnitFor({ start: adapter.start }), createSonioxTtsUnit({})], session: { startBoth: adapter.startBoth } } as never;
   const plan = wholePlan(provider);
-  const context = { direction: { source: 'ja', target: 'en' }, speech: true, turns: 'auto' as const };
+  const context = { direction: { source: SL, target: DL }, speech: true, turns: 'auto' as const };
   const configs = buildPlan(plan, context, { accounts: { [plan.units[0].provider.id]: { settings: SONIOX_DEFAULTS, credentials: {} } } } as never, SHARED);
   if ('refused' in configs) throw new Error(`plan refused: ${String(configs.refused)}`);
   const session = await startComposite(plan, { context, config: configs, credentials: () => ({ region, stt: key, tts: key }), clock: realClock, signal: new AbortController().signal } as never, events, 'speaker');
