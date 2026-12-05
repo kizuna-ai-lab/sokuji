@@ -13,7 +13,8 @@
  *
  * A starvation flush from `stretch` leaves the applied rate r behind, with its run-clock time: the entry that follows
  * starts at max(1, r − slew·elapsed) (within the cap over the entry window), so the rate is continuous in time and
- * glides toward 1 while the voice idles. A flush from `entering` leaves the rate it was entering at. While a carry
+ * glides toward 1 while the voice idles. A flush from `entering` leaves the rate it was entering at, unless the input
+ * it releases at rate 1 is audible (the same rule as a pass block, below). While a carry
  * above 1 is live the entry rule counts it as a target above 1 (the usual queue or clip-length condition still
  * applies), so a sentence enters at its start. Any non-silent block that passes at rate 1 drops the carry (the
  * listener has heard rate 1, so a later entry starts from 1); silent pass blocks keep it. An exit at silence (rate 1),
@@ -129,10 +130,12 @@ export class VoiceStretcher {
     this.atS = Number.isFinite(atS) ? atS : undefined;
     if (this.state === 'entering') {
       // The pre-roll never reached the stretcher: it comes back as it is.
-      this.emitTo(this.read(this.pNext, this.inputEnd - this.pNext), this.inputEnd, 1);
+      const released = this.read(this.pNext, this.inputEnd - this.pNext);
+      this.emitTo(released, this.inputEnd, 1);
       this.toPass();
       this.starved++;
-      this.carry = this.entryAt === undefined ? null : { rate: this.entryRate, at: this.entryAt };
+      // Speech released at 1 has been heard at 1: the rate it was entering at is not carried past it, as in pass.
+      this.carry = this.entryAt === undefined || rms(released) >= SILENCE_RMS ? null : { rate: this.entryRate, at: this.entryAt };
     } else if (this.state === 'stretch') {
       // Everything held comes out now: the cap covers every clip still in the pipeline.
       const r = Math.min(this.applied, this.capOver(this.pNext, this.inputEnd));
@@ -188,6 +191,15 @@ export class VoiceStretcher {
     }
 
     if (this.state === 'entering') {
+      // A clip with a higher engine factor may have arrived since the entry began: the cap over the pre-roll window is
+      // read again, and an entry rate it lowers shortens the pre-roll with it.
+      if (this.entryRate > 1) {
+        const rate = Math.max(1, Math.min(this.entryRate, this.capOver(this.pNext, this.pNext + this.preRoll)));
+        if (rate < this.entryRate) {
+          this.entryRate = rate;
+          this.preRoll = this.stretch.outputSeekLength(rate);
+        }
+      }
       if (this.inputEnd - this.pNext < this.preRoll) return false;
       this.stretch.outputSeek(this.read(this.pNext, this.preRoll));
       this.consumed = this.pNext + this.preRoll;
@@ -303,10 +315,15 @@ export class VoiceStretcher {
   /** Input samples [from, from + n), all within held clips. */
   private read(from: number, n: number): Float32Array {
     const to = from + n;
-    const parts = this.held.filter((c) => c.end > from && c.start < to);
-    if (parts.length === 1) return parts[0].clip.samples.subarray(from - parts[0].start, to - parts[0].start);
+    const held = this.held;
+    let i = 0;
+    while (i < held.length && held[i].end <= from) i++;
+    const first = held[i];
+    // The common read lies inside one clip: a view of it, no copy and no list.
+    if (first && first.start < to && first.end >= to) return first.clip.samples.subarray(from - first.start, to - first.start);
     const x = new Float32Array(n);
-    for (const c of parts) {
+    for (; i < held.length && held[i].start < to; i++) {
+      const c = held[i];
       const a = Math.max(from, c.start);
       x.set(c.clip.samples.subarray(a - c.start, Math.min(to, c.end) - c.start), a - from);
     }

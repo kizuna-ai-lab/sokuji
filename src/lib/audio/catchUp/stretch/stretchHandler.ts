@@ -21,7 +21,9 @@ const ZERO: Counts = { entries: 0, exits: 0, starved: 0 };
 export const EMPTY_REPLY: StretchReply = { clips: [], holding: false, stretching: false, entries: 0, exits: 0, starved: 0 };
 
 /** One VoiceStretcher per voice, made on first use. Messages are handled one at a time, in arrival order. */
-export function createStretchHandler(make: () => Promise<StreamingStretch> = () => StreamingStretch.create()): (msg: ToWorker) => Promise<FromWorker> {
+export function createStretchHandler(
+  make: () => Promise<StreamingStretch> = () => StreamingStretch.create(),
+): ((msg: ToWorker) => Promise<FromWorker>) & { dispose(): Promise<void> } {
   const stretchers = new Map<LegName, { voiceStretcher: VoiceStretcher; stretch: StreamingStretch }>();
   /** Counts the voice's dropped stretchers had reached, and the counts last sent: a replacement goes on from there, so the totals never go back. */
   const offsets = new Map<LegName, Counts>();
@@ -73,11 +75,24 @@ export function createStretchHandler(make: () => Promise<StreamingStretch> = () 
     return out;
   }
 
-  return (msg) => {
+  const handler = (msg: ToWorker) => {
     const run = tail.then(() => handle(msg));
     tail = run.catch(() => undefined);
     return run;
   };
+  /** Releases every retained WASM instance, once the calls already queued are done, so those that make one are covered. */
+  const dispose = async () => {
+    await tail;
+    for (const { stretch } of stretchers.values()) {
+      try {
+        stretch.dispose();
+      } catch {
+        // Nothing more to release.
+      }
+    }
+    stretchers.clear();
+  };
+  return Object.assign(handler, { dispose });
 }
 
 /** The buffers of a reply, for the transfer list. */

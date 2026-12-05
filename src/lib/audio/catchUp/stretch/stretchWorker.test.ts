@@ -298,4 +298,21 @@ describe('createInlineStretch', () => {
     port.reset('speaker');
     port.dispose();
   });
+
+  it('releases every stretcher it made when it is disposed, those a pending call makes included', async () => {
+    const made: StreamingStretch[] = [];
+    const port = createInlineStretch(async () => {
+      const s = await StreamingStretch.create();
+      vi.spyOn(s, 'dispose');
+      made.push(s);
+      return s;
+    });
+    await port.push('speaker', [tone(0.1)], 0, 0);
+    const pending = port.push('participant', [tone(0.1)], 0, 0).catch(() => undefined);
+    port.dispose();
+    await pending;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(made).toHaveLength(2);
+    for (const s of made) expect(s.dispose).toHaveBeenCalledTimes(1);
+  });
 });

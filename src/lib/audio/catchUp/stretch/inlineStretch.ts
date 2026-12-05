@@ -2,8 +2,8 @@ import type { StretchPort } from '../stage';
 import { createStretchHandler, type ToWorker } from './stretchHandler';
 
 /** The stretch port in this realm (Node, the replay script): the worker's handler, awaited directly. */
-export function createInlineStretch(): StretchPort {
-  const handler = createStretchHandler();
+export function createInlineStretch(make?: Parameters<typeof createStretchHandler>[0]): StretchPort {
+  const handler = createStretchHandler(make);
   let id = 0;
   let disposed = false;
   async function call(msg: DistributiveOmit<ToWorker, 'id'>) {
@@ -18,7 +18,10 @@ export function createInlineStretch(): StretchPort {
     reset(voice) {
       if (!disposed) void handler({ id: id++, voice, type: 'reset' });
     },
-    dispose() { disposed = true; },
+    dispose() {
+      disposed = true;
+      void handler.dispose();
+    },
   };
 }
 

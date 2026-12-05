@@ -435,6 +435,51 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
     });
   });
 
+  describe('an entry waiting for its pre-roll', () => {
+    it('is re-planned under the cap of a clip with a higher engine factor that arrives while it waits', async () => {
+      const v = await flushedAtCap(100);
+      const e = v.output().length;
+      const first = clipsOf(tone(0.04), CLIP, { engine: 1 });
+      // The carry (1.5) starts the entry; a 40 ms clip cannot fill its pre-roll yet.
+      v.push(first, 10, 100);
+      expect(v.last.stretching).toBe(true);
+      const second = clipsOf(tone(2), SR, { engine: 1.5 });
+      v.pushEach(second, 10, 100);
+      v.flush(100);
+      const sent = [...first, ...second];
+      const got = v.got.slice(-sent.length);
+      expect(got.map((c) => c.id)).toEqual(sent.map((c) => c.id));
+      // Every clip's output, at its mean rate, is its input: the first one is not cut to a part of itself.
+      sent.forEach((c, i) => {
+        const g = got[i];
+        expect(Math.abs(g.samples.length * g.rateMean - c.samples.length) - 0.004 * g.samples.length).toBeLessThanOrEqual(4);
+      });
+      expect(v.output().length).toBeGreaterThan(e);
+      // And nothing runs above the cap over the engine factor.
+      for (const g of got.slice(1)) expect(g.rateMax * 1.5).toBeLessThanOrEqual(MAX_CATCH_UP + 0.05);
+    });
+  });
+
+  describe('a flush of an entry still waiting for its pre-roll', () => {
+    it('drops the carried rate when it releases speech at 1, so the next sentence does not start above 1 on the old rate', async () => {
+      const v = await flushedAtCap(100);
+      v.push(clipsOf(tone(0.04)), 10, 100);
+      expect(v.last.stretching).toBe(true);
+      v.flush(100.1);
+      expect(v.last.carrying).toBe(false);
+      v.rates.length = 0;
+      v.push(clipsOf(tone(3)), 10, 100.2);
+      expect(v.rates[0] - 1).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+    });
+
+    it('keeps the carry when the pre-roll it releases is silent', async () => {
+      const v = await flushedAtCap(100);
+      v.push(clipsOf(new Float32Array(Math.round(0.04 * SR))), 10, 100);
+      v.flush(100.1);
+      expect(v.last.carrying).toBe(true);
+    });
+  });
+
   describe("carry under the stage's conditions (a small queue right after a flush, chunked delivery)", () => {
     const W = 48;
     /** Every emitted rate (pass included) from now on. */
