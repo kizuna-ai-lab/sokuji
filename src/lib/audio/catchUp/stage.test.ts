@@ -692,6 +692,26 @@ describe('CatchUpStage — worker path', () => {
     expect(worker.sent.filter((m) => (m.msg as { type: string }).type === 'push')).toHaveLength(STRETCH_FAILURES_OFF + 1);
   });
 
+  it('a clear() after a deadline drain drops the late timeout too: it counts as no failure', async () => {
+    const worker = new FakeWorker();
+    let clock!: ReturnType<typeof createVirtualClock>;
+    const r = rig({ stretcher: createStretchWorker(() => worker as unknown as Worker, 1000, { setTimeout: (fn, ms) => clock.setTimeout(fn, ms) }) });
+    clock = r.clock;
+    const pushes = () => worker.sent.filter((m) => (m.msg as { type: string }).type === 'push');
+    for (let i = 1; i <= STRETCH_FAILURES_OFF; i++) {
+      r.stage.push('speaker', `speaker:1:${i}`, tone(600), { hint: 1.5 });
+      r.advance(0.3);
+      r.stage.clear('speaker');
+      r.advance(0.7);
+      await settle();
+      r.advance(1);
+      await settle();
+    }
+    expect(reportWarningSpy).not.toHaveBeenCalled();
+    r.stage.push('speaker', 'speaker:2:1', tone(600), { hint: 1.5 });
+    expect(pushes()).toHaveLength(STRETCH_FAILURES_OFF + 1);
+  });
+
   it('clear() drops what waits or is in the worker, resets the voice, and drops the reply sent before it', async () => {
     const s = scripted();
     const r = rig({ stretcher: s.port });

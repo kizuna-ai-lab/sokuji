@@ -109,6 +109,8 @@ interface Voice {
   busy: boolean;
   /** Bumped by every clear and fallback: an answer to a call made before it is dropped. */
   generation: number;
+  /** Bumped by every explicit clear (dispose included), not by a fallback: a late result of a call made before one counts nothing. */
+  clears: number;
   /** Sent to the worker since its last reset. */
   touched: boolean;
   /** The last reply's stream state and counts. */
@@ -198,6 +200,7 @@ export class CatchUpStage {
   clear(voice?: LegName): void {
     for (const name of voice ? [voice] : VOICES) {
       this.voices[name].trimmer.reset();
+      this.voices[name].clears += 1;
       this.forget(name);
       this.changed(name);
     }
@@ -246,6 +249,7 @@ export class CatchUpStage {
     this.cancelStarve(v);
     v.busy = true;
     const generation = v.generation;
+    const clearsAtCall = v.clears;
     // Drained by its deadline: its clips played without it, but how it ends still tells whether the worker works.
     let overtaken = false;
     // The queue may run dry before the worker answers (its timeout is far longer): the deadline is when it would.
@@ -266,11 +270,11 @@ export class CatchUpStage {
       .then(
         (reply) => {
           if (v.generation === generation) this.onReply(voice, reply);
-          else if (overtaken) this.failures = 0;
+          else if (overtaken && v.clears === clearsAtCall) this.failures = 0;
         },
         (error: unknown) => {
           if (v.generation === generation) this.onFailure(voice, error);
-          else if (overtaken) this.onLateFailure(error);
+          else if (overtaken && v.clears === clearsAtCall) this.onLateFailure(error);
         },
       )
       .catch((error: unknown) => {
@@ -438,7 +442,7 @@ function offCause(why: string, failures: number, error: unknown): string | undef
 function newVoice(): Voice {
   return {
     trimmer: new SilenceTrimmer(),
-    waiting: [], sent: [], busy: false, generation: 0, touched: false,
+    waiting: [], sent: [], busy: false, generation: 0, clears: 0, touched: false,
     last: { holding: false, stretching: false, carrying: false, entries: 0, exits: 0, starved: 0 },
     counted: { entries: 0, exits: 0, starved: 0 },
     starve: null,
