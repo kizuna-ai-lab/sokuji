@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** One playback-speed choice in the audio panel: auto catch-up up to a user maximum, or one fixed speed. It replaces the catch-up switch and the four per-provider speed sliders.
+**Goal:** One playback-speed choice in the audio panel: auto speed up to a user maximum, or one fixed speed. It replaces the catch-up switch and the four per-provider speed sliders.
 
-**Architecture:** A `PlaybackSpeed` setting `{ mode, max, fixed }` is read at run start. Builders get it through `SharedSettings.speed` and the stage gets it through `CatchUpOptions.speed()`.
+**Architecture:** A `PlaybackSpeed` setting `{ mode, max, fixed }` is read at run start. Builders get it through `SharedSettings.speed` and the stage gets it through `SpeedOptions.speed()`.
 
-- **Auto:** the existing catch-up, with the user's maximum in place of `MAX_CATCH_UP`; engines speak at speed 1.
+- **Auto:** the existing automatic speed-up, with the user's maximum in place of `DEFAULT_MAX_SPEED`; engines speak at speed 1.
 - **Fixed:** engines with a speed speak at it. Every audio event states the speed it was spoken at. The run gives each clip a client rate `min(u, speedLimit) ÷ stated speed`, and the stage plays clips at rate ≠ 1 through a new fixed path of the per-voice stretcher.
 
 **Tech Stack:** TypeScript, React, Zustand, Vitest, Playwright (e2e), Signalsmith Stretch (WASM, already on the branch).
@@ -15,14 +15,15 @@
 
 ## Global Constraints
 
+- Naming (owner, 2026-12-05): nothing says "catch up", in the interface or in the code. The mode is **Auto speed** / 自动调速; the code says `speed` (Task 0 did the rename). The only exceptions are code that has nothing to do with this feature (`electron/output-form-factor*`, `native/audio-host`, `src/lib/contract/clock*`, `src/lib/contract/testing/lifecycle*`, `src/lib/history`, `.github`) and the historical documents under `docs/superpowers/`.
 - Settings keys, types, defaults and ranges are exact:
   - `settings.common.playbackSpeedMode`: `'auto' | 'fixed'`, default `'auto'`.
-  - `settings.common.catchUpMaxSpeed`: 1.1–2.0, step 0.1, default 1.5.
+  - `settings.common.autoMaxSpeed`: 1.1–2.0, step 0.1, default 1.5.
   - `settings.common.fixedSpeed`: 0.5–2.0, step 0.1, default 1.0.
   - Out-of-range values clamp; non-finite values read as the default.
 - `settings.common.playbackCatchUp` and the four provider speed fields (Soniox `ttsSpeed`, Edge `speed`, Local Inference `ttsSpeed`, Local Native `ttsSpeed`) are removed. There is no migration, and old stored values are never read.
 - The two modes never stack:
-  - Auto: every engine speaks at 1 (Soniox's catch-up factor aside).
+  - Auto: every engine speaks at 1 (Soniox's engine factor aside).
   - Fixed: no trimming, no hint, no engine factor, no Soniox pacing.
 - Fixed at 1.0× is today's "catch-up off" exactly: each clip goes to the queue as the same PCM object, untrimmed, and no engine speed is requested. Soniox receives 1.0, which `ttsRest` already omits.
 - Client rate in fixed mode: `r = min(u, L) ÷ s`.
@@ -38,7 +39,7 @@
   - Soniox: `clamp(u, 0.7, 1.3)`;
   - Local Native: `appliedSpeed(family, u)`.
   - In auto mode every one of them gets 1.
-- `FIXED_ENTRY_WAIT_MS = 200`, in `src/lib/audio/catchUp/constants.ts`.
+- `FIXED_ENTRY_WAIT_MS = 200`, in `src/lib/audio/speed/constants.ts`.
 - The speed block is disabled while a session is active, with `audioPanel.rowLockedByRun` as its title and note.
 - Copy: no internal names, people, machines or links. Every new string goes into all 30 locales (`src/locales/*/translation.json`, checked by `locales.consistency.test.ts` and `locales.coverage.test.ts`). Removed keys are deleted from all locales.
 - Never `git stash`. Commit only this task's files. Run heavy commands with `nice -n 19`, one at a time.
@@ -59,10 +60,21 @@ Each line has its test in the owning task (Tasks 1, 4, 4, 4 and 6).
 
 ---
 
+### Task 0: Rename the catch-up code to playback speed (done, `53346748f`)
+
+Done by the controller before Task 1, as one mechanical commit with no behaviour change:
+
+- `src/lib/audio/catchUp/` → `src/lib/audio/speed/`; `CatchUpStage`, `CatchUpOptions`, `CatchUpFacts` (`src/lib/session/catchUpFacts.ts`) → `SpeedStage`, `SpeedOptions`, `SpeedFacts` (`speedFacts.ts`); `run.catchUp.test.ts` → `run.speed.test.ts`.
+- `MAX_CATCH_UP` → `DEFAULT_MAX_SPEED`; `catchUpFactor` → `autoFactor`; `PlaybackCatchUpSummary` → `PlaybackSpeedSummary`; `Run.catchUpSummaries()` → `speedSummaries()`.
+- The `playback_catch_up` event → `playback_speed`; log frames `playback.catch_up*` → `playback.speed*`; report source `'CatchUp'` → `'PlaybackSpeed'`; dedupe keys `catchUp:*` → `speed:*`.
+- `scripts/dev/catch-up-probe/` → `scripts/dev/speed-probe/`; `e2e/specs/catch-up.spec.ts`, `real-catch-up.spec.ts`, `e2e/support/catchUp.ts` → `playback-speed.spec.ts`, `real-playback-speed.spec.ts`, `playbackSpeed.ts`.
+
+Left on purpose for the tasks that replace them: the on/off switch and its names (`playbackCatchUp` and its hooks, `appCatchUp`, the runner's `catchUp` port, `SharedSettings.catchUp`, `Run.catchUpEnabled`, tests' `catchUp` options and "catch-up switch" wording: Task 1), the `enabled` row of `docs/ANALYTICS_EVENTS.md` (Task 7), the row and its `audioPanel.catchUp*` strings (Task 8), and the e2e/probe on/off cases and `e2e/README.md` (Task 9). Each of those tasks leaves no "catch up" behind in what it touches.
+
 ### Task 1: The PlaybackSpeed setting, end to end
 
 **Files:**
-- Create: `src/lib/audio/catchUp/speed.ts`, `src/lib/audio/catchUp/speed.test.ts`
+- Create: `src/lib/audio/speed/setting.ts`, `src/lib/audio/speed/setting.test.ts`
 - Modify: `src/stores/settingsStore.ts` (field, defaults, load, setters, hooks), `src/stores/settingsStore.test.ts`
 - Modify: `src/lib/run/types.ts` (`SharedSettings.speed` replaces `catchUp`), `src/lib/session/shared.ts`, `src/lib/session/appShape.ts` (`appSpeed` replaces `appCatchUp`), `src/lib/session/ports.ts` (`speed` port replaces `catchUp`), `src/app/session.ts`, `src/lib/session/run.ts` (reads the port), `src/lib/audio/appAudio.ts` (stage options)
 - Modify: every test that seeds `playbackCatchUp`, `catchUp` or `appCatchUp` (grep them)
@@ -78,12 +90,12 @@ Each line has its test in the owning task (Tasks 1, 4, 4, 4 and 6).
   - `engineSpeedFor(speed: PlaybackSpeed, range: { min: number; max: number }): number`: fixed → `clamp(fixed, range)`; auto → `clamp(1, range)`
   - `RATE_EPSILON = 0.001`
   - `fixedClientRate(u: number, stated: number | undefined, limit: number | undefined): number`
-- Produces, in the store: `playbackSpeedMode`, `catchUpMaxSpeed`, `fixedSpeed`, and `setPlaybackSpeedMode`, `setCatchUpMaxSpeed`, `setFixedSpeed` (persist with rollback, as `setPlaybackCatchUp` did). Hooks: `usePlaybackSpeed(): PlaybackSpeed`, plus the three setter hooks.
+- Produces, in the store: `playbackSpeedMode`, `autoMaxSpeed`, `fixedSpeed`, and `setPlaybackSpeedMode`, `setAutoMaxSpeed`, `setFixedSpeed` (persist with rollback, as `setPlaybackCatchUp` did). Hooks: `usePlaybackSpeed(): PlaybackSpeed`, plus the three setter hooks.
 - Produces elsewhere:
   - `SharedSettings.speed?: PlaybackSpeed` (absent: `SPEED_OFF`, as an absent `catchUp` meant off);
   - the runner port `speed?: { read(): PlaybackSpeed }` in `ports.ts` (absent: `SPEED_OFF`, as an absent `catchUp` port meant off), so tests that wire neither keep today's behaviour;
   - `appSpeed: { read(): PlaybackSpeed }` in `appShape.ts`.
-- `CatchUpOptions` keeps `enabled()` in this task, wired as `() => speed.read().mode === 'auto'` in `appAudio.ts`. Task 4 replaces it.
+- `SpeedOptions` keeps `enabled()` in this task, wired as `() => speed.read().mode === 'auto'` in `appAudio.ts`. Task 4 replaces it.
 
 - [ ] **Step 1: Write the failing tests**
   - `speed.test.ts`:
@@ -99,54 +111,54 @@ Each line has its test in the owning task (Tasks 1, 4, 4, 4 and 6).
     - Stored `max = 5` loads as 2.
     - A setter whose persist fails rolls back.
     - `settings.common.playbackCatchUp` is never read.
-  - A run test (in `run.catchUp.test.ts`): the runner's `speed` port value reaches `SharedSettings.speed` for the builders. This is Review Focus 1, in part: the run reads the port at its own start, not a value cached from an earlier run.
+  - A run test (in `run.speed.test.ts`): the runner's `speed` port value reaches `SharedSettings.speed` for the builders. This is Review Focus 1, in part: the run reads the port at its own start, not a value cached from an earlier run.
 - [ ] **Step 2: Run them, expect FAIL** (`speed.ts` missing; store fields missing).
-- [ ] **Step 3: Implement** `speed.ts`, the store fields and the ports/shared/appShape/session/run/appAudio wiring. Remove `playbackCatchUp`, its setter and its hook. Keep `SpeechOutputSection` compiling by switching it to `usePlaybackSpeed().mode === 'auto'` for the old switch. Task 8 replaces the row.
-- [ ] **Step 4: Run** `npx vitest run src/lib/audio/catchUp/speed.test.ts src/stores src/lib/session` **and** `npx tsc --noEmit -p tsconfig.json`. Expect PASS, no new type errors.
+- [ ] **Step 3: Implement** `setting.ts`, the store fields and the ports/shared/appShape/session/run/appAudio wiring. Remove `playbackCatchUp`, its setter and its hook. Keep `SpeechOutputSection` compiling by switching it to `usePlaybackSpeed().mode === 'auto'` for the old switch. Task 8 replaces the row. Rename the rest of the switch's names as you replace them (`Run.catchUpEnabled`, the `port:catchUp` dedupe key and its message, tests' `catchUp` options and their "catch-up switch/port" wording, Palabra's `{ ...SHARED, catchUp }`): after this task, `git grep -n -i -E "catch.?up" -- src/lib src/app src/providers src/stores ':!src/lib/contract/clock*' ':!src/lib/contract/testing/lifecycle*' ':!src/lib/history'` finds nothing.
+- [ ] **Step 4: Run** `npx vitest run src/lib/audio/speed/setting.test.ts src/stores src/lib/session` **and** `npx tsc --noEmit -p tsconfig.json`. Expect PASS, no new type errors.
 - [ ] **Step 5: Commit** `feat(speed): one playback-speed setting, read at run start`
 
-### Task 2: Auto catch-up's cap is the user's maximum
+### Task 2: auto speed's cap is the user's maximum
 
 **Files:**
-- Modify: `src/lib/audio/catchUp/control.ts`, `control.test.ts`
-- Modify: `src/lib/audio/catchUp/stage.ts` (each clip carries `cap`), `stage.test.ts`
-- Modify: `src/lib/audio/catchUp/stretch/voiceStretcher.ts` (`capOver` reads each clip's `cap`), `voiceStretcher.test.ts`
-- Modify: `src/lib/session/catchUpFacts.ts` (hint clamp, `speedFor`, `cap_max`), `catchUpFacts.test.ts`, `src/lib/session/run.ts` (facts-failure fallback)
-- Modify: `scripts/dev/catch-up-probe/replay.mts` (passes `cap: MAX_CATCH_UP`)
+- Modify: `src/lib/audio/speed/control.ts`, `control.test.ts`
+- Modify: `src/lib/audio/speed/stage.ts` (each clip carries `cap`), `stage.test.ts`
+- Modify: `src/lib/audio/speed/stretch/voiceStretcher.ts` (`capOver` reads each clip's `cap`), `voiceStretcher.test.ts`
+- Modify: `src/lib/session/speedFacts.ts` (hint clamp, `speedFor`, `cap_max`), `speedFacts.test.ts`, `src/lib/session/run.ts` (facts-failure fallback)
+- Modify: `scripts/dev/speed-probe/replay.mts` (passes `cap: DEFAULT_MAX_SPEED`)
 
 **Interfaces:**
 - Consumes: `PlaybackSpeed` (Task 1).
 - Produces, in `control.ts`:
-  - `catchUpFactor(backlogS: number, cap: number): number`
+  - `autoFactor(backlogS: number, cap: number): number`
   - `blockTarget(o: { backlogS; hint?; engine?; cap: number }): number`
   - `engineFactor(lagS: number, cap: number): number`
   - `engineSpeed(o: { userSpeed; lagS; min; max; cap: number })`
-  - Every bound that read `MAX_CATCH_UP` reads `cap`. `MAX_CATCH_UP` stays exported as the default.
-- Produces in the stretch messages: `StretchClip.cap: number` (`stage.ts`). A missing or non-finite cap reads as `MAX_CATCH_UP`.
-- Produces in the stage: `CatchUpOptions` gains `cap(): number`, read at each clip; `appAudio.ts` passes `() => speed.read().max`.
-- Produces in `CatchUpFacts`: options gain `cap(): number`. The hint clamps to `[1, cap]`. `speedFor` passes `cap` to `engineSpeed`, and the run's facts failure returns `{ engine: cap }`.
-- The `cap_max` telemetry comment changes from "≤ MAX_CATCH_UP" to "≤ the run's maximum".
+  - Every bound that read `DEFAULT_MAX_SPEED` reads `cap`. `DEFAULT_MAX_SPEED` stays exported as the default.
+- Produces in the stretch messages: `StretchClip.cap: number` (`stage.ts`). A missing or non-finite cap reads as `DEFAULT_MAX_SPEED`.
+- Produces in the stage: `SpeedOptions` gains `cap(): number`, read at each clip; `appAudio.ts` passes `() => speed.read().max`.
+- Produces in `SpeedFacts`: options gain `cap(): number`. The hint clamps to `[1, cap]`. `speedFor` passes `cap` to `engineSpeed`, and the run's facts failure returns `{ engine: cap }`.
+- The `cap_max` telemetry comment changes from "≤ DEFAULT_MAX_SPEED" to "≤ the run's maximum".
 
 - [ ] **Step 1: Write the failing tests**
   - `control.test.ts`:
-    - `catchUpFactor(10, 2)` is 2, and `catchUpFactor(10, 1.2)` is 1.2.
+    - `autoFactor(10, 2)` is 2, and `autoFactor(10, 1.2)` is 1.2.
     - `blockTarget({ backlogS: 10, engine: 1.3, cap: 2 })` ≈ 1.538.
     - `engineFactor(100, 1.2)` is 1.2.
   - `voiceStretcher.test.ts` (real WASM): with `cap: 2` and a 20 s backlog, the applied rate passes 1.5 and never exceeds 2. With clips of `engine: 1.3, cap: 1.5`, engine × rate never exceeds 1.5 (the existing cap test, now driven by the clip's cap).
   - `stage.test.ts`: with `cap()` returning 1.8, the clips sent to the port carry `cap: 1.8`.
-  - `catchUpFacts.test.ts`:
+  - `speedFacts.test.ts`:
     - With `cap()` = 1.2, `speedFor` at a 100 s lag returns `clamp(1 × 1.2, 0.7, 1.3)` = 1.2.
     - A hint never exceeds 1.2.
 - [ ] **Step 2: Run them, expect FAIL.**
 - [ ] **Step 3: Implement.** Thread `cap` from the stage and the run's facts through to the stretcher. In `capOver`, use `min over the window's clips of (clip.cap ÷ clip.engine)`, never below 1. The cap holds for engine × rate per clip, as before.
-- [ ] **Step 4: Run** `npx vitest run src/lib/audio/catchUp src/lib/session` and `npx tsc --noEmit -p tsconfig.json`. Expect PASS.
-- [ ] **Step 5: Commit** `feat(catch-up): the user's maximum speed bounds every catch-up path`
+- [ ] **Step 4: Run** `npx vitest run src/lib/audio/speed src/lib/session` and `npx tsc --noEmit -p tsconfig.json`. Expect PASS.
+- [ ] **Step 5: Commit** `feat(speed): the user's maximum speed bounds every auto-speed path`
 
 ### Task 3: The stretcher's fixed path
 
 **Files:**
-- Modify: `src/lib/audio/catchUp/stretch/voiceStretcher.ts`, `voiceStretcher.test.ts`
-- Modify: `src/lib/audio/catchUp/stage.ts` (types only: `StretchClip.rate?`, `StretchReply.entering`)
+- Modify: `src/lib/audio/speed/stretch/voiceStretcher.ts`, `voiceStretcher.test.ts`
+- Modify: `src/lib/audio/speed/stage.ts` (types only: `StretchClip.rate?`, `StretchReply.entering`)
 
 **Interfaces:**
 - Consumes: `StretchClip.cap` (Task 2).
@@ -171,23 +183,23 @@ Behaviour, per the spec §4.3:
   - `flush()` from a fixed stretch, then a 1 s tone clip without `rate` pushed with `aheadS: 0`: no carry; the reply has `carrying: false`.
   - A 50 ms clip with `rate: 1.5` (shorter than the pre-roll): the reply has `holding: true`, `entering: true`, `stretching: true`. A second 500 ms fixed clip completes the entry, and both clips come out whole and in order.
   - Every clip comes out exactly once, in order, across a mixed sequence: fixed 1.5, fixed 1.5, auto, fixed 1.5.
-- [ ] **Step 2: Run** `npx vitest run src/lib/audio/catchUp/stretch/voiceStretcher.test.ts`. Expect FAIL.
+- [ ] **Step 2: Run** `npx vitest run src/lib/audio/speed/stretch/voiceStretcher.test.ts`. Expect FAIL.
 - [ ] **Step 3: Implement** the fixed path in `VoiceStretcher`.
-- [ ] **Step 4: Run** the stretcher's tests and `npx vitest run src/lib/audio/catchUp`. Expect PASS. The existing tests pass unchanged.
+- [ ] **Step 4: Run** the stretcher's tests and `npx vitest run src/lib/audio/speed`. Expect PASS. The existing tests pass unchanged.
 - [ ] **Step 5: Commit** `feat(stretch): a fixed-rate path for clips that state their rate`
 
 ### Task 4: The stage plays fixed mode
 
 **Files:**
-- Modify: `src/lib/audio/catchUp/stage.ts`, `stage.test.ts`, `src/lib/audio/catchUp/constants.ts` (`FIXED_ENTRY_WAIT_MS = 200`)
+- Modify: `src/lib/audio/speed/stage.ts`, `stage.test.ts`, `src/lib/audio/speed/constants.ts` (`FIXED_ENTRY_WAIT_MS = 200`)
 - Modify: `src/lib/audio/appAudio.ts`, `src/lib/audio/playback.ts` (options type)
-- Modify: `scripts/dev/catch-up-probe/replay.mts` (`speed()` option)
+- Modify: `scripts/dev/speed-probe/replay.mts` (`speed()` option)
 
 **Interfaces:**
 - Consumes: `PlaybackSpeed` (Task 1); `StretchClip.rate`, `StretchReply.entering` (Task 3).
 - Produces:
   - `ClipFacts.rate?: number`.
-  - `CatchUpOptions.speed(): PlaybackSpeed`, read at each clip, replaces `enabled()` and `cap()`. Auto: `cap = speed.max`.
+  - `SpeedOptions.speed(): PlaybackSpeed`, read at each clip, replaces `enabled()` and `cap()`. Auto: `cap = speed.max`.
 - Fixed mode, per clip:
   - Its rate is `facts.rate`, or 1 when absent.
   - Rate 1: the clip goes to the queue untrimmed, as the same PCM object (after draining anything the voice holds, in order).
@@ -203,37 +215,37 @@ Behaviour, per the spec §4.3:
   - Review Focus 2: in fixed mode, three failures in a row turn stretching off. One warning is reported, matching `/^Playback speed is off for this page/`. Every held clip is enqueued once, in order, at 1×.
   - Review Focus 3: fixed `rate: 0.5` with 30 s queued (`ahead()` = 30). The starvation timer is armed for 29.7 s, not 0. No clip is lost or repeated across 50 clips.
   - Review Focus 4: during a fixed stretch, `clear()`; then `speed()` returns auto and a 1 s clip arrives on an idle queue below the entry rule. It goes the direct path, and the port's `reset` was called once.
-- [ ] **Step 2: Run** `npx vitest run src/lib/audio/catchUp/stage.test.ts`. Expect FAIL.
+- [ ] **Step 2: Run** `npx vitest run src/lib/audio/speed/stage.test.ts`. Expect FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `npx vitest run src/lib/audio src/lib/session` and `npx tsc --noEmit -p tsconfig.json`. Expect PASS.
-- [ ] **Step 5: Commit** `feat(catch-up): the stage plays fixed speed through the stretcher`
+- [ ] **Step 5: Commit** `feat(speed): the stage plays fixed speed through the stretcher`
 
 ### Task 5: Audio states its speed; Soniox speaks at the unified speed
 
 **Files:**
 - Modify: `src/lib/contract/adapter.ts` (`AdapterEvents.audio` gains `speed?`), `src/lib/contract/speech.ts` (`SpeechEvents.audio` gains `speed?`), and the code that forwards speech events to adapter events (grep `audio(` in `src/lib/contract` and `src/lib/session`)
-- Modify: `src/lib/session/run.ts` (the `audio` case passes `speed` into the facts), `src/lib/session/catchUpFacts.ts` (fixed-mode `rate`)
+- Modify: `src/lib/session/run.ts` (the `audio` case passes `speed` into the facts), `src/lib/session/speedFacts.ts` (fixed-mode `rate`)
 - Modify: `src/lib/run/types.ts` (`UnitCapabilities.speedLimit?`)
 - Modify: `src/providers/soniox/config.ts` (`sonioxTts` speed from `shared.speed`), `src/providers/soniox/speech.ts` and `ttsStream.ts` (audio states the stream's speed), `src/providers/soniox/settings.ts` (remove `ttsSpeed`), and the Soniox units' capabilities (`units.ts`, `kizuna.ts`, `ttsUnit.ts`: `speedLimit: 1.6`)
 - Modify: `src/providers/openai_live/`, `src/providers/openai_translate/`, `src/providers/gemini/` unit capabilities (`speedLimit: 1`)
-- Tests: `catchUpFacts.test.ts`, `run.catchUp.test.ts`, `src/providers/soniox/config.test.ts`, `settings.test.ts`, `ttsUnit.test.ts`, the Soniox speech tests that assert emitted audio, and one capability test per provider family changed.
+- Tests: `speedFacts.test.ts`, `run.speed.test.ts`, `src/providers/soniox/config.test.ts`, `settings.test.ts`, `ttsUnit.test.ts`, the Soniox speech tests that assert emitted audio, and one capability test per provider family changed.
 
 **Interfaces:**
 - Consumes: `engineSpeedFor`, `fixedClientRate` (Task 1); `ClipFacts.rate` (Task 4).
 - Produces:
   - `audio(e: { …; speed?: number })` on both event contracts: the speed the engine spoke this audio at; absent, 1.
-  - `CatchUpFacts.facts(leg, ref, pcm, voice, speed?)`:
+  - `SpeedFacts.facts(leg, ref, pcm, voice, speed?)`:
     - fixed mode, every clip (ref or not): returns `{ rate: fixedClientRate(u, speed, limit) }`;
     - auto mode: unchanged.
     - `limit` is `capabilitiesOf(shape, 'speech').speedLimit`, which the run passes in as an option `speedLimit?: number`.
   - `UnitCapabilities.speedLimit?: number`, with the doc comment from the spec.
 - Soniox:
   - The stream speed is `engineSpeedFor(shared.speed ?? SPEED_DEFAULTS, { min: 0.7, max: 1.3 })`.
-  - Pacing (`speedFor`) acts in auto mode only. It already returns `o.speed` when catch-up is off; "off" now means fixed mode.
+  - Pacing (`speedFor`) acts in auto mode only. It already returns `o.speed` when auto speed is off; "off" now means fixed mode.
   - Each audio event carries `speed` = the speed its stream was opened at.
 
 - [ ] **Step 1: Write the failing tests**
-  - `catchUpFacts.test.ts`:
+  - `speedFacts.test.ts`:
     - Fixed 1.5, stated speed 1, no limit: `{ rate: 1.5 }`, also for `ref` undefined.
     - Fixed 2, stated 1.3, limit 1.6: rate ≈ 1.2308.
     - Fixed 1.5, limit 1: `{ rate: 1 }`.
@@ -244,7 +256,7 @@ Behaviour, per the spec §4.3:
     - Auto with `max` 2 gives 1.
     - `ttsSpeed` in stored settings is ignored.
   - A Soniox speech test: audio emitted from a stream opened at 1.3 carries `speed: 1.3`.
-  - `run.catchUp.test.ts` (Review Focus 1): with a fake speech unit declaring `speedLimit: 1` and fixed 1.5, clips reach `playback.audio` with `rate: 1`. The next run, with a unit without a limit, gets `rate: 1.5`.
+  - `run.speed.test.ts` (Review Focus 1): with a fake speech unit declaring `speedLimit: 1` and fixed 1.5, clips reach `playback.audio` with `rate: 1`. The next run, with a unit without a limit, gets `rate: 1.5`.
 - [ ] **Step 2: Run, expect FAIL.**
 - [ ] **Step 3: Implement.** Remove Soniox `ttsSpeed` from the settings type, its defaults and its parsing (`num('ttsSpeed')`). `SonioxSettings.tsx` keeps compiling: delete the slider line now. Task 8 handles the rest of the UI.
 - [ ] **Step 4: Run** `npx vitest run src/lib src/providers/soniox src/providers/openai_live src/providers/openai_translate src/providers/gemini` and tsc. Expect PASS.
@@ -286,14 +298,14 @@ Behaviour, per the spec §4.3:
 ### Task 7: Telemetry follows the mode
 
 **Files:**
-- Modify: `src/lib/analytics.ts` (`playback_catch_up`), `src/lib/session/catchUpFacts.ts` (`summaries`, the summary frame), `src/lib/session/runner.ts` if it reads `enabled`, `docs/ANALYTICS_EVENTS.md`
-- Tests: `catchUpFacts.test.ts`, `runner.test.ts` (whichever asserts the event)
+- Modify: `src/lib/analytics.ts` (`playback_speed`), `src/lib/session/speedFacts.ts` (`summaries`, the summary frame), `src/lib/session/runner.ts` if it reads `enabled`, `docs/ANALYTICS_EVENTS.md`
+- Tests: `speedFacts.test.ts`, `runner.test.ts` (whichever asserts the event)
 
 **Interfaces:**
 - Consumes: `PlaybackSpeed` (Task 1).
 - Produces:
-  - `playback_catch_up` without `enabled`, with `speed_mode: 'auto' | 'fixed'` and `speed_setting: number` (`max` or `fixed`).
-  - The `playback.catch_up.summary` log frame carries the same two fields in place of `enabled`.
+  - `playback_speed` without `enabled`, with `speed_mode: 'auto' | 'fixed'` and `speed_setting: number` (`max` or `fixed`).
+  - The `playback.speed.summary` log frame carries the same two fields in place of `enabled`.
   - The per-ref `cap_max` check reads `max`.
 
 - [ ] **Step 1: Write the failing tests:**
@@ -302,7 +314,7 @@ Behaviour, per the spec §4.3:
 - [ ] **Step 2: Run, expect FAIL.**
 - [ ] **Step 3: Implement**, and update `docs/ANALYTICS_EVENTS.md`'s row for the event (numbers and enums only, as the doc requires).
 - [ ] **Step 4: Run** `npx vitest run src/lib/session src/lib/analytics*` and tsc. Expect PASS.
-- [ ] **Step 5: Commit** `feat(telemetry): the catch-up event says which speed mode ran`
+- [ ] **Step 5: Commit** `feat(telemetry): the playback-speed event says which speed mode ran`
 
 ### Task 8: The Playback speed block, and the old sliders gone
 
@@ -319,8 +331,8 @@ Behaviour, per the spec §4.3:
 The block, as the owner approved it in the UI round (2026-12-05):
 
 - Caption `audioPanel.captionSpeed`: "Playback speed".
-- A `SettingRow` labelled `audioPanel.speed` ("Speed of the translated speech"). Its tooltip `audioPanel.speedTip`: "Auto catch-up: when the translation is more than 2 seconds behind, shortens pauses and speeds up, up to your maximum, at the same pitch, skipping nothing. Fixed speed: plays the whole session at one speed, at the same pitch."
-- Two `option-button`s with `aria-pressed`: `audioPanel.speedAuto` ("Auto catch-up") and `audioPanel.speedFixed` ("Fixed speed").
+- A `SettingRow` labelled `audioPanel.speed` ("Speed of the translated speech"). Its tooltip `audioPanel.speedTip`: "Auto speed: when the translation is more than 2 seconds behind, shortens pauses and speeds up, up to your maximum, at the same pitch, skipping nothing. Fixed speed: plays the whole session at one speed, at the same pitch."
+- Two `option-button`s with `aria-pressed`: `audioPanel.speedAuto` ("Auto speed") and `audioPanel.speedFixed` ("Fixed speed").
 - One slider for the selected mode:
   - auto: `audioPanel.speedMax` ("Maximum speed"), `MAX_SPEED_RANGE`;
   - fixed: `audioPanel.speedFixedValue` ("Speed"), `FIXED_SPEED_RANGE`.
@@ -331,10 +343,11 @@ The block, as the owner approved it in the UI round (2026-12-05):
 - In fixed mode, when `speedLimit` is set and `fixed > speedLimit + RATE_EPSILON`: `audioPanel.speedLimited` with `{{service}}` and `{{max}}` ("{{service}} sends its translated speech only so fast: fixed speed plays at most {{max}}×."). `service` is the speech unit's provider display name.
 - `isSessionActive`: buttons and slider disabled, `title` = `audioPanel.rowLockedByRun`, and that text shown as a description line.
 - `greyed` as the old row: nothing is spoken.
+- No string says "catch up" (Global Constraints, Naming): the mode is "Auto speed" / 自动调速.
 - Delete the keys `audioPanel.captionCatchUp`, `catchUp`, `catchUpTip` and `catchUpNothingSpoken`, and `settings.ttsSpeed` if nothing else uses it. Add `audioPanel.speedNothingSpoken` with the old row's meaning.
 
 - [ ] **Step 1: Write the failing tests** (`SpeechOutputSection.test.tsx`):
-  - The default renders "Auto catch-up" pressed and a "Maximum speed" slider at 1.5.
+  - The default renders "Auto speed" pressed and a "Maximum speed" slider at 1.5.
   - Clicking "Fixed speed" calls `setPlaybackSpeedMode('fixed')`.
   - The slider calls the setter of its mode.
   - Fixed 1.5 with a speech unit of `speedLimit: 1` shows the limited note naming the service and `1.0×`; fixed 0.8 does not.
@@ -349,18 +362,20 @@ The block, as the owner approved it in the UI round (2026-12-05):
 ### Task 9: End-to-end, probes, docs; full verification
 
 **Files:**
-- Modify: `e2e/specs/catch-up.spec.ts`:
-  - seed `settings.common.playbackSpeedMode` / `catchUpMaxSpeed` / `fixedSpeed`;
+- Modify: `e2e/specs/playback-speed.spec.ts`:
+  - seed `settings.common.playbackSpeedMode` / `autoMaxSpeed` / `fixedSpeed`;
   - keep the auto case;
   - add a fixed 1.5 case: the summary frame has `speed_mode: 'fixed'` and `rate_mean` ≈ 1.5.
-- Modify: `e2e/specs/real-catch-up.spec.ts`: auto vs fixed 1.0, in place of on/off; the cap assertions read the seeded maximum.
-- Modify: `scripts/dev/catch-up-probe/probe.mts`, `replay.mts`: seed or pass the new setting; `replay` takes `--max` (default 1.5).
-- Modify: `docs/superpowers/specs/2026-12-05-playback-catch-up-design.md`. Add one line at the top: the switch and `MAX_CATCH_UP` as a fixed cap are superseded by the unified-speed design.
+- Modify: `e2e/specs/real-playback-speed.spec.ts`: auto vs fixed 1.0, in place of on/off; the cap assertions read the seeded maximum.
+- Modify: `scripts/dev/speed-probe/probe.mts`, `replay.mts`: seed or pass the new setting; `replay` takes `--max` (default 1.5).
+- Modify: `docs/superpowers/specs/2026-12-05-playback-catch-up-design.md`. Add one line at the top: the switch, `MAX_CATCH_UP` as a fixed cap, and the `catchUp` code names are superseded by the unified-speed design (the code now says `speed`; Task 0 lists the renames).
+- Modify: `e2e/README.md`: the two specs' new names and modes.
 
-- [ ] **Step 1:** Update the specs and scripts. Run `npx vitest run scripts`, and build the e2e bundle as the e2e README says. Run `npx playwright test e2e/specs/catch-up.spec.ts`. Expect 3/3 PASS.
+- [ ] **Step 1:** Update the specs and scripts. Run `npx vitest run scripts`, and build the e2e bundle as the e2e README says. Run `npx playwright test e2e/specs/playback-speed.spec.ts`. Expect 3/3 PASS.
 - [ ] **Step 2:** Full verification, one at a time, `nice -n 19`:
   - `npx vitest run src electron scripts`: all pass;
   - `npx tsc --noEmit -p tsconfig.json`: no new errors;
   - `npm run typecheck:engine`;
-  - the app build, the extension build, `npm run check:stretch-wasm`.
-- [ ] **Step 3: Commit** `test(e2e): catch-up specs cover both speed modes; docs point to the unified design`
+  - the app build, the extension build, `npm run check:stretch-wasm`;
+  - `git grep -n -i -E "catch.?up" -- . ':!docs/superpowers' ':!.github' ':!native' ':!electron/output-form-factor*' ':!src/lib/contract/clock*' ':!src/lib/contract/testing/lifecycle*' ':!src/lib/history'` prints nothing.
+- [ ] **Step 3: Commit** `test(e2e): the playback-speed specs cover both modes; docs point to the unified design`
