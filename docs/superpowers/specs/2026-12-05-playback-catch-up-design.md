@@ -38,18 +38,18 @@ and Gemini deliver at about real time, so they build no playback backlog to act 
 | Decision | Source |
 |---|---|
 | Target backlog 2 s. One global maximum catch-up speed, 1.5×, defined once and read by every path (client stretch, Soniox engine factor, Palabra `max_tempo`, the hint's upper bound); not per provider. Beyond it keep lagging; never drop a sentence | owner decision; plan brief "Decided" |
-| On by default; the user can turn it off. One switch covers trimming, speed-up, the Soniox engine factor and Palabra's server tempo; off is exactly today's playback | plan brief; owner decision; controller's call |
+| On by default; the user can turn it off. One switch covers trimming, speed-up, the Soniox engine factor and Palabra's server tempo; off is exactly today's playback | plan brief; owner decision; implementation choice |
 | The user's own speed u stays the base; the cap applies to the catch-up part, not to u | owner decision on how the user's speed composes with the cap |
 | Continuous speed changes: one streaming stretcher per voice, target rate recomputed every 10 ms block; the speed may change anywhere, mid-word included | owner decision (after the step vs glide samples) |
 | Smooth speed: the applied rate moves by at most 0.03 per second (1.0 → 1.5 in about 17 s), so it does not swing with each arriving sentence. 0.03 is the owner's choice; replay may fine-tune it, only toward equal-or-smoother and only with replay numbers and a listening check, and any change goes to the owner | owner decision (after the smoothing comparison) |
 | No prompt-based pacing for any provider (for example asking a Gemini model to speak faster): prompts are not controllable | owner decision |
 | A bounded per-sentence hint for providers with source timing: translation much longer than its source → speed up within [1.0, 1.5], never slower | owner decision |
-| Local Native states source timing: one heard piece per final; its History sentence times change from estimated to given | card `native_timing` |
-| Soniox feed-forward is in: each new stream's speed carries an engine factor from the leg's lag, and the client stretches only the rest, so engine × client ≤ 1.5 | measured case `ff_cap150` |
+| Local Native states source timing: one heard piece per final; its History sentence times change from estimated to given | owner decision |
+| Soniox feed-forward is in: each new stream's speed carries an engine factor from the leg's lag, and the client stretches only the rest, so engine × client ≤ 1.5 | measured |
 | No feed-forward for OpenAI Realtime (no gain; turn detection dominates), Edge, or the local engines (client-side only) | round 3; owner decision |
 | Palabra: `auto_tempo` follows the global switch, `min_tempo` 1.0, `max_tempo` 1.5; its own "Adaptive Speech Speed" switch goes. Measure first: if the server drops speech, do not use server tempo and stretch Palabra on the client like the others. Measure `desired_queue_level_ms` 5000 vs 8000 in the same step | owner decision; owner rule "never drop" |
 | Per-provider speed settings (Soniox, Edge, local sliders) stay as they are; removing them is a later task | owner decision |
-| No user-visible "falling behind" notice in this work. Qwen and Doubao `speech_rate` are not used. OpenAI Realtime's turn detection is a possible follow-up task | controller's calls, told to the owner |
+| No user-visible "falling behind" notice in this work. Qwen and Doubao `speech_rate` are not used. OpenAI Realtime's turn detection is a possible follow-up task | implementation choices, told to the owner |
 | Phases, in order: trimming → speed-up (with the hint and the Soniox engine factor) → Palabra → telemetry → two small fixes | FINAL scope, as amended |
 | Measurements tune the constants; they do not decide whether the feature ships | FINAL scope |
 
@@ -191,6 +191,13 @@ clips skip it and its latency.
   passed its end. ClipQueue's contract and karaoke's proportional sweep stay per clip; speech indices and voice-idle
   are unchanged. The cost: a clip waits for its last 120-150 ms of input to come out, that is for the next clip or a
   flush, which the entry rule and the starvation flush keep inside the queued audio.
+
+  **As built** (`voiceStretcher.ts` is the reference), the entry and the starvation flush do a little more than the
+  rule above:
+  - a starvation flush keeps the voice's applied rate as a carry, which decays at the slew rate (0.03 per second);
+  - the next entry may start from that carried rate, provided no non-silent audio has played at 1× since;
+  - that entry uses a short fade joined to the 1× input;
+  - a non-silent pass block drops the carry.
 
 **Measured** on the pinned header (presetDefault, 24 kHz: `inputLatency` 1440, `outputLatency` 1440,
 `outputSeekLength` 2880 at 1.0 and 3600 at 1.5):
@@ -438,7 +445,7 @@ end lag ja→en). A turn-detection issue, not a playback one; a possible follow-
 
 The first round's questions are settled:
 
-1. Local Native source timing: yes (card `native_timing`), §6.4.
+1. Local Native source timing: yes, §6.4.
 2. Palabra's switch: folded under the global switch, §8.
 3. One switch for trimming and speed-up: yes, off = today.
 4. A visible "falling behind" notice: not in this work.

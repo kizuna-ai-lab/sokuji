@@ -248,7 +248,7 @@ export interface SettingsStore {
   keepReplayAudio: boolean;
 
   // Catch up when the spoken translation falls behind: shorten long pauses and
-  // speed playback up (bounded). On by default; later playback code reads it.
+  // speed playback up (bounded). On by default; the app's playback reads it at each clip (`appAudio.ts`) and the session run reads it for each clip's catch-up facts.
   playbackCatchUp: boolean;
 
   // Auto-save the whole conversation — both sides, originals and

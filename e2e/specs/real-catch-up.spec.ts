@@ -10,6 +10,8 @@ const KEY = process.env.E2E_SONIOX_KEY ?? '';
 const SOURCE = process.env.E2E_CATCHUP_SOURCE ?? '';
 /** After the recording ends, how long the session runs on for the translations still to come out of the speech queue. */
 const DRAIN_MS = 75_000;
+/** The code holds engine x rate to MAX_CATCH_UP x (1 + 1/480); the frames round it to 0.01, which for this bound is 1.5. */
+const CAP_MAX_REPORTED = Math.round(MAX_CATCH_UP * (1 + 1 / 480) * 100) / 100;
 
 // The key is typed into the app: a trace would keep it.
 test.use({ trace: 'off' });
@@ -81,7 +83,7 @@ for (const catchUp of [true, false]) {
         for (const [i, e] of engine.entries()) {
           if (e === null || e <= 1) continue;
           expect(capMax[i], `ref ${i} (engine ${e}) carries its cap_max`).not.toBeNull();
-          expect(capMax[i] as number, `ref ${i}: engine ${e}, rate_max ${rateMax[i]}`).toBeLessThanOrEqual(MAX_CATCH_UP + 0.02);
+          expect(capMax[i] as number, `ref ${i}: engine ${e}, rate_max ${rateMax[i]}`).toBeLessThanOrEqual(CAP_MAX_REPORTED);
         }
       } else {
         expect(Number(summary.data.rate_max)).toBe(1);

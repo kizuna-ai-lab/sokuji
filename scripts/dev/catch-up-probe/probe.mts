@@ -1,5 +1,5 @@
 /**
- * Catch-up measurement probe (task #258): plays the one Japanese source clip at real-time pace into a provider
+ * Catch-up measurement probe: plays the one Japanese source clip at real-time pace into a provider
  * and logs every translated audio chunk's arrival (ms since the first source sample was sent) and duration.
  *   npx tsx scripts/dev/catch-up-probe/probe.mts <provider> [--run n] [--extra]
  * Output: .superpowers/wire-probes/catch-up/<provider>-<run>.jsonl (+ .wav of the received audio).

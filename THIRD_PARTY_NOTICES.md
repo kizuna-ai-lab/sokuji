@@ -110,12 +110,14 @@ Used via [@ricky0123/vad-web](https://github.com/ricky0123/vad-web).
 
 ## Audio processing
 
-Playback catch-up time-stretching runs a WebAssembly build of the libraries below (built by `scripts/stretch-wasm/build.sh`, output in `src/lib/audio/catchUp/stretch/signalsmithStretch.mjs`).
+Playback catch-up time-stretching runs a WebAssembly build of the libraries below (built by `scripts/stretch-wasm/build.sh`, output in `src/lib/audio/catchUp/stretch/signalsmithStretch.mjs`). The generated file also contains Emscripten's JavaScript runtime and, in the WebAssembly, its musl-based libc and libm.
 
 | Library | License | Copyright | Pinned commit | Source |
 |---------|---------|-----------|---------------|--------|
 | Signalsmith Stretch | MIT | Copyright (c) 2022 Geraint Luff / Signalsmith Audio Ltd. | `88061fd4eda56a2353c5d65c74aa3f4ccf76f9da` | [Signalsmith-Audio/signalsmith-stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) |
 | Signalsmith Linear (0.6.6) | MIT | Copyright (c) 2025 Signalsmith Audio | `7bb1c8f36794d6980080ce817c91f8da8fe56a66` | [Signalsmith-Audio/linear](https://github.com/Signalsmith-Audio/linear) |
+| Emscripten (emsdk 7.0.3) | MIT / University of Illinois/NCSA Open Source License | Copyright (c) 2010-2014 Emscripten authors, see AUTHORS | `emscripten/emsdk:7.0.3` image (digest in `scripts/stretch-wasm/build.sh`) | [emscripten-core/emscripten](https://github.com/emscripten-core/emscripten) |
+| musl libc (the libc and libm that Emscripten links into the WebAssembly) | MIT | Copyright © 2005-2020 Rich Felker, et al. | the copy shipped with emsdk 7.0.3 | [musl.libc.org](https://musl.libc.org/) |
 
 ## Readings (Pronunciation Ruby)
 
