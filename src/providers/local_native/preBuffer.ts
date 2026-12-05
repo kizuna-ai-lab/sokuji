@@ -14,7 +14,7 @@
  */
 import { LEAD_S, STARVED_S } from '../../lib/audio/clipQueue';
 import { SAMPLE_RATE } from '../../lib/contract/adapter';
-import { TTS_ASSUMED_RTF, estimateSpeechSeconds } from '../../lib/local-inference/native/speechTiming';
+import { TTS_ASSUMED_RTF, appliedSpeed, estimateSpeechSeconds } from '../../lib/local-inference/native/speechTiming';
 
 /** The engine's coalescing block (electron/engine/tts/coalesce.ts COALESCE_S): the chunk size of a family with no
  *  entry below. */
@@ -126,6 +126,8 @@ export interface SentenceReport {
 export class SpeechPacer {
   private readonly family: string | undefined;
   private readonly rtf: number;
+  /** The speed the family speaks at (the setting for one that honours it, else 1). */
+  private readonly speed: number;
   private readonly now: () => number;
   private readonly releaseFn: (pcm: Int16Array) => void;
   /** Where everything this pacer released ends, projected as ClipQueue plays it. */
@@ -144,16 +146,17 @@ export class SpeechPacer {
   /** The current sentence was cancelled: none of it plays, not even a chunk that arrives after drop(). */
   private droppedSentence = false;
 
-  constructor(o: { rtf: number; family?: string; now: () => number; release: (pcm: Int16Array) => void }) {
+  constructor(o: { rtf: number; family?: string; speed?: number; now: () => number; release: (pcm: Int16Array) => void }) {
     this.rtf = o.rtf;
     this.family = o.family;
+    this.speed = appliedSpeed(o.family, o.speed ?? 1);
     this.now = o.now;
     this.releaseFn = o.release;
   }
 
   begin(sentence: string): void {
     this.beginMs = this.now();
-    this.estimateS = estimateSpeechSeconds(sentence);
+    this.estimateS = estimateSpeechSeconds(sentence, this.speed);
     this.arrivals = [];
     this.held = [];
     this.heldS = 0;

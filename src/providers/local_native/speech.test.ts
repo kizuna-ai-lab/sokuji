@@ -4,6 +4,13 @@ import type { TextRange } from '../../lib/contract/adapter';
 import type { NativeTtsLike } from './engines';
 import { locateSentence, speakNative, type NativeSpeechEmit } from './speech';
 
+// Records what speakNative hands its SpeechPacer, which is otherwise private.
+const pacerOptions = vi.hoisted(() => [] as Array<{ family?: string; speed?: number }>);
+vi.mock('./preBuffer', async (orig) => {
+  const m = await orig<typeof import('./preBuffer')>();
+  return { ...m, SpeechPacer: class extends m.SpeechPacer { constructor(o: ConstructorParameters<typeof m.SpeechPacer>[0]) { super(o); pacerOptions.push(o); } } };
+});
+
 type Chunked = (text: string, speed: number, onChunk?: (pcm: Float32Array) => void) => Promise<{ samples: Float32Array; sampleRate: number; generationTimeMs: number }>;
 function engine(generate: Chunked): NativeTtsLike {
   return { init: vi.fn(), setVoice: vi.fn(), setReferenceVoice: vi.fn(), generate: vi.fn(generate), dispose: vi.fn(), onError: null, onClosed: null };
@@ -166,5 +173,18 @@ describe('speakNative', () => {
   it('locates a sentence from where the last one ended, and steps over a miss', () => {
     expect(locateSentence('ab. ab.', 'ab.', 3)).toEqual({ range: [4, 7], nextSearchFrom: 7 });
     expect(locateSentence('ab.', 'zz', 0)).toEqual({ range: undefined, nextSearchFrom: 2 });
+  });
+});
+
+describe('speakNative hands the pacer the speed and family', () => {
+  it('passes opts.speed and opts.family to the SpeechPacer', async () => {
+    pacerOptions.length = 0;
+    const tts = engine(async (_t, _s, onChunk) => {
+      onChunk?.(new Float32Array(1000));
+      return { samples: new Float32Array(0), sampleRate: 24000, generationTimeMs: 6 };
+    });
+    await speakNative(tts, TEXT, 'en', { ...opts(true), speed: 0.5, family: 'supertonic' }, recorder().emit, () => false, createVirtualClock());
+    expect(pacerOptions).toHaveLength(1);
+    expect(pacerOptions[0]).toMatchObject({ speed: 0.5, family: 'supertonic' });
   });
 });

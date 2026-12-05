@@ -52,7 +52,7 @@ export async function speakNative(
   let chunks: Array<{ index: number; samples: number }> = [];
   const pacer = opts.streaming
     ? new SpeechPacer({
-        rtf: opts.rtf, family: opts.family, now: () => clock.now(),
+        rtf: opts.rtf, family: opts.family, speed: opts.speed, now: () => clock.now(),
         release: (int16) => { chunks.push({ index: emit.audio(int16), samples: int16.length }); },
       })
     : null;

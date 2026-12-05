@@ -46,9 +46,10 @@ function rateOf(ch: string): number {
   return CHARS_PER_SECOND.other;
 }
 
-/** The sum, over the text's code points, of 1 / the rate of each one's script, in seconds. */
-export function estimateSpeechSeconds(text: string): number {
+/** The sum, over the text's code points, of 1 / the rate of each one's script, divided by the speed it is said at, in
+ *  seconds. Callers pass appliedSpeed(family, setting); a non-finite or non-positive speed counts as 1. */
+export function estimateSpeechSeconds(text: string, speed = 1): number {
   let s = 0;
   for (const ch of text) s += 1 / rateOf(ch);
-  return s;
+  return s / (Number.isFinite(speed) && speed > 0 ? speed : 1);
 }
