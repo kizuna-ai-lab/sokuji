@@ -13,13 +13,14 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createVirtualClock } from '../../../src/lib/contract/clock';
 import { SAMPLE_RATE } from '../../../src/lib/contract/adapter';
+import { MAX_CATCH_UP } from '../../../src/lib/audio/catchUp/constants';
 import { ClipQueue, type AudioTimeline } from '../../../src/lib/audio/clipQueue';
 import type { ClipKey } from '../../../src/lib/audio/clipKey';
 import { CatchUpStage, type ClipReport } from '../../../src/lib/audio/catchUp/stage';
 import { createInlineStretch } from '../../../src/lib/audio/catchUp/stretch/inlineStretch';
 import { VoiceStretcher } from '../../../src/lib/audio/catchUp/stretch/voiceStretcher';
 import {
-  bestWindow, chunkRecording, junctionExcess, lagStats, rateVariation, readWav, wavBytes,
+  bestWindow, chunkRecording, conservation, junctionExcess, lagStats, rateVariation, readWav, wavBytes,
   type RateSpan, type RecordedClip, type WireRecord,
 } from './replayLib.mts';
 
@@ -29,6 +30,13 @@ const CAP_S = 900;
 const SEAM_W = 8;
 const JUNCTION_W = 48;
 const EXCERPT_S = 30;
+/**
+ * Conservation tolerances. Per clip: 20 ms (the latency mapping's rounding while the rate glides). Over the run: a
+ * session that ends at rate r owes (r - 1) x the stretcher's output latency (1440 samples, pinned by
+ * voiceStretcher.test.ts) of input it accounts for in its pipeline, so at most (MAX_CATCH_UP - 1) x 60 ms per session.
+ */
+const CLIP_TOL_S = 0.02;
+const SESSION_TOL_S = (MAX_CATCH_UP - 1) * (1440 / SAMPLE_RATE);
 /** Runs whose excerpts are written: run name -> sample name. */
 const SAMPLES: Record<string, string> = {
   'qwen-en': 'qwen-en2ja', 'ast2-en': 'doubao-en2ja', 'palabra-en': 'palabra-en2ja', 'qwen-ja': 'qwen-ja2en',
@@ -187,13 +195,20 @@ function excerpts(name: string, off: Run, on: Run, dir: string, jobs: SampleJob[
   const w = bestWindow(spans, EXCERPT_S, 1);
   const inWindow = [...on.played.entries()].filter(([, p]) => p.end > w.start && p.at < w.start + EXCERPT_S).map(([i]) => i);
   const [lo, hi] = [Math.min(...inWindow), Math.max(...inWindow)];
-  const before = [...off.played.entries()].filter(([i]) => i >= lo && i <= hi).map(([, p]) => p);
+  // The same whole clips lo..hi on both sides: no cut inside a clip.
+  const range = <T extends Played>(m: Map<number, T>) => [...m.entries()].filter(([i]) => i >= lo && i <= hi).map(([, p]) => p);
+  const before = range(off.played);
+  const after = range(on.played);
   const b0 = Math.min(...before.map((p) => p.at));
   const b1 = Math.max(...before.map((p) => p.end));
+  const a0 = Math.min(...after.map((p) => p.at));
+  const a1 = Math.max(...after.map((p) => p.end));
+  const rows = on.reports.filter((r) => indexOf(r.key) >= lo && indexOf(r.key) <= hi);
+  const meanRate = rows.reduce((s, r) => s + r.outS * r.rateMean, 0) / rows.reduce((s, r) => s + r.outS, 0);
   const sample = SAMPLES[name];
   const parts: Array<[string, Int16Array]> = [
     ['before', render(before, b0, b1)],
-    ['after', render([...on.played.values()], w.start, w.start + EXCERPT_S)],
+    ['after', render(after, a0, a1)],
   ];
   for (const [which, pcm] of parts) {
     const wav = path.join(tmp, `${sample}-${which}.wav`);
@@ -201,7 +216,7 @@ function excerpts(name: string, off: Run, on: Run, dir: string, jobs: SampleJob[
     jobs.push({ wav, ogg: `${sample}-${which}.ogg` });
   }
   void dir;
-  return `${sample}: ${name}, playback ${w.start.toFixed(0)}-${(w.start + EXCERPT_S).toFixed(0)} s (after), mean rate ${w.meanRate.toFixed(2)}; before = the same clips ${lo}-${hi} at 1x, ${(b1 - b0).toFixed(1)} s`;
+  return `${sample}: ${name}, clips ${lo}-${hi} in both files (window chosen at ${w.start.toFixed(0)}-${(w.start + EXCERPT_S).toFixed(0)} s, mean rate ${w.meanRate.toFixed(2)}); after = playback ${a0.toFixed(1)}-${a1.toFixed(1)} s (${(a1 - a0).toFixed(1)} s, mean rate ${meanRate.toFixed(2)}); before = ${(b1 - b0).toFixed(1)} s at 1x`;
 }
 
 // --- main ----------------------------------------------------------------------------------------------------------
@@ -213,8 +228,8 @@ const jobs: SampleJob[] = [];
 const notes: string[] = [];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'replay-'));
 
-console.log('| run | dir | clips | off end lag s | on end lag s | off peak s | on peak s | trimmed s | stretched s | max rate | entries | exits | starved | rate change /min | worst seam excess (+-8 samples) FS | worst excess (+-48) FS | junctions |');
-console.log('|' + '---|'.repeat(17));
+console.log('| run | dir | clips | off end lag s | on end lag s | off peak s | on peak s | trimmed s | stretched s | max rate | entries | exits | starved | rate change /min | worst seam excess (+-8 samples) FS | worst excess (+-48) FS | junctions | conservation worst clip / run total s |');
+console.log('|' + '---|'.repeat(18));
 for (const dir of dirs) {
   const runs = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => f.slice(0, -6)).sort();
   for (const name of runs) {
@@ -230,10 +245,18 @@ for (const dir of dirs) {
     const b = lagStats(on.spans, srcEnd);
     const last = on.reports[on.reports.length - 1];
     if (on.junctions !== last.entries + last.exits) throw new Error(`${name}: ${on.junctions} junctions seen but the stage reports ${last.entries} entries + ${last.exits} exits`);
+    // No audio lost: every clip played once, each clip's output x rate is its trimmed input, the run adds up to the off-run.
+    const keys = on.reports.map((r) => indexOf(r.key));
+    if (new Set(keys).size !== keys.length || keys.length !== clips.length) throw new Error(`${name}: ${keys.length} reports for ${clips.length} clips (duplicates or missing)`);
+    const sounding = on.reports.filter((r) => r.outS > 0).length;
+    if (on.played.size !== sounding || off.played.size !== clips.length) throw new Error(`${name}: ${on.played.size} clips played on (${sounding} non-empty), ${off.played.size} off of ${clips.length}`);
+    const offPlayedS = [...off.played.values()].reduce((s, p) => s + (p.end - p.at), 0);
+    const cons = conservation(on.reports, offPlayedS);
+    if (cons.worstClip > CLIP_TOL_S || cons.total > SESSION_TOL_S * Math.max(1, last.entries) + 0.005) throw new Error(`${name}: audio not conserved (worst clip ${cons.worstClip.toFixed(4)} s, run total ${cons.total.toFixed(4)} s)`);
     const trimmed = on.reports.reduce((s, r) => s + (r.inS - r.trimmedS), 0);
     const stretched = on.reports.reduce((s, r) => s + r.stretchedS, 0);
     const maxRate = on.reports.reduce((m, r) => Math.max(m, r.rateMax), 1);
-    console.log(`| ${name} | ${lang === 'en' ? 'en→ja' : 'ja→en'} | ${clips.length} | ${a.endLag.toFixed(1)} | ${b.endLag.toFixed(1)} | ${a.peakBacklog.toFixed(1)} | ${b.peakBacklog.toFixed(1)} | ${trimmed.toFixed(1)} | ${stretched.toFixed(1)} | ${maxRate.toFixed(2)} | ${last.entries} | ${last.exits} | ${last.starved} | ${on.rateChangePerMin.toFixed(2)} | ${on.excessSeam.toFixed(5)} | ${on.excessWorst.toFixed(5)} | ${on.junctions} |`);
+    console.log(`| ${name} | ${lang === 'en' ? 'en→ja' : 'ja→en'} | ${clips.length} | ${a.endLag.toFixed(1)} | ${b.endLag.toFixed(1)} | ${a.peakBacklog.toFixed(1)} | ${b.peakBacklog.toFixed(1)} | ${trimmed.toFixed(1)} | ${stretched.toFixed(1)} | ${maxRate.toFixed(2)} | ${last.entries} | ${last.exits} | ${last.starved} | ${on.rateChangePerMin.toFixed(2)} | ${on.excessSeam.toFixed(5)} | ${on.excessWorst.toFixed(5)} | ${on.junctions} | ${cons.worstClip.toFixed(4)} / ${cons.total.toFixed(4)} |`);
     if (samplesDir && SAMPLES[name]) notes.push(excerpts(name, off, on, dir, jobs, tmp));
   }
 }

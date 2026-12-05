@@ -103,3 +103,23 @@ export function readWav(bytes: Uint8Array): { pcm: Int16Array; rate: number } {
   }
   throw new Error('no data chunk');
 }
+
+/**
+ * Conservation of audio in an on-run: per clip, output seconds times its mean rate against its trimmed input seconds
+ * (worst absolute difference); over the run, the same sum against what the off-run played (`offPlayedS`) minus the
+ * silence the stage trimmed.
+ */
+export function conservation(
+  rows: ReadonlyArray<{ inS: number; trimmedS: number; outS: number; rateMean: number }>,
+  offPlayedS: number,
+): { worstClip: number; total: number } {
+  let worstClip = 0;
+  let played = 0;
+  let trimmed = 0;
+  for (const r of rows) {
+    worstClip = Math.max(worstClip, Math.abs(r.outS * r.rateMean - r.trimmedS));
+    played += r.outS * r.rateMean;
+    trimmed += r.inS - r.trimmedS;
+  }
+  return { worstClip, total: Math.abs(played - (offPlayedS - trimmed)) };
+}

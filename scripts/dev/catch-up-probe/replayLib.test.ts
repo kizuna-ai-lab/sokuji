@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { bestWindow, chunkRecording, junctionExcess, lagStats, rateVariation, wavBytes, readWav } from './replayLib.mts';
+import { bestWindow, chunkRecording, conservation, junctionExcess, lagStats, rateVariation, wavBytes, readWav } from './replayLib.mts';
 
 describe('chunkRecording', () => {
   const pcm = Int16Array.from({ length: 12 }, (_, i) => i + 1);
@@ -83,5 +83,25 @@ describe('wav', () => {
     const { pcm, rate } = readWav(wavBytes(x, 24000));
     expect(rate).toBe(24000);
     expect([...pcm]).toEqual([...x]);
+  });
+});
+
+describe('conservation', () => {
+  const rows = [
+    { inS: 2, trimmedS: 1.8, outS: 1.2, rateMean: 1.5 },
+    { inS: 1, trimmedS: 1, outS: 1, rateMean: 1 },
+  ];
+  it('is exact when output times rate is the trimmed input and the run total matches the off-run', () => {
+    const c = conservation(rows, 3);
+    expect(c.worstClip).toBeCloseTo(0, 9);
+    expect(c.total).toBeCloseTo(0, 9);
+  });
+  it('reports the worst per-clip error and the run total error', () => {
+    const c = conservation([{ ...rows[0], outS: 1.0 }, rows[1]], 3);
+    expect(c.worstClip).toBeCloseTo(0.3, 9);
+    expect(c.total).toBeCloseTo(0.3, 9);
+  });
+  it('counts audio the on-run lost against the off-run total', () => {
+    expect(conservation([rows[0]], 3).total).toBeCloseTo(1, 9);
   });
 });
