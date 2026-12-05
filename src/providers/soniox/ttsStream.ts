@@ -60,7 +60,7 @@ export interface SonioxTtsOptions {
   sampleRate: number;
   /** Speaking rate 0.7..1.3; undefined or 1.0 (the server default) is omitted from the wire. */
   speed?: number;
-  /** Asked at each new segment, with its ref: the speed it opens at, fixed for its life (catch-up, design §6.5). Absent: `speed`. */
+  /** Asked at each new segment, with its ref: the speed it opens at, fixed for its life (auto speed, design §6.5). Absent: `speed`. */
   speedFor?: (ref: number | undefined) => number;
   // Managed-mode only: must match the STT stream's clientReferenceId, or the
   // TTS half of the session cannot be attributed to the billing lease.
@@ -89,6 +89,8 @@ export interface SonioxTtsAudioInfo {
   ref?: number;
   /** The union of the spans of the tagged text sent to this stream so far; absent when its text was never tagged. */
   span?: TextRange;
+  /** The speed this stream was opened at, ratio; absent: the request carried none (1). */
+  speed?: number;
 }
 
 /** How a TTS segment ended: its ref and the union of its chunks' spans
@@ -192,7 +194,7 @@ export class SonioxTtsStream {
   private readonly dropped = new Set<string>();
   /** Per stream this component opened: the ref its text carries and the
    *  union of its chunks' spans. Deleted at the stream's end. */
-  private readonly segments = new Map<string, { ref?: number; span?: TextRange }>();
+  private readonly segments = new Map<string, { ref?: number; span?: TextRange; speed?: number }>();
   private queue: QueuedItem[] = [];
   private utteranceCounter = 0;
   private segmentCounter = 0;
@@ -266,7 +268,7 @@ export class SonioxTtsStream {
         } else if (data.audio && isLive && !wasDropped) {
           if (id === this.activeStreamId) this.activeHasAudio = true;
           const record = this.segments.get(id!);
-          this.handlers.onAudio?.(this.base64ToInt16(data.audio), { streamId: id!, ref: record?.ref, ...(record?.span ? { span: [record.span[0], record.span[1]] as TextRange } : {}) });
+          this.handlers.onAudio?.(this.base64ToInt16(data.audio), { streamId: id!, ref: record?.ref, ...(record?.speed !== undefined ? { speed: record.speed } : {}), ...(record?.span ? { span: [record.span[0], record.span[1]] as TextRange } : {}) });
         }
         // terminated must always be processed, even when the same message also
         // carried an error — otherwise a combined error+terminated frame would
@@ -448,7 +450,7 @@ export class SonioxTtsStream {
     this.activeLanguage = language;
     this.activeHasAudio = false;
     this.activeRef = ref;
-    this.segments.set(streamId, { ref });
+    this.segments.set(streamId, { ref, ...(speed != null ? { speed } : {}) });
     // Rule 4. Counted from ARRIVAL: text that waited behind a draining segment
     // has already spent part of its budget.
     const left = Math.max(0, firstTextAt + TTS_SEGMENT_TIMING.maxAgeMs - this.clock.now());

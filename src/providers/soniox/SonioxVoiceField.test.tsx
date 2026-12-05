@@ -22,11 +22,11 @@ const account = (credentials: Record<string, string>): ProviderAccount => ({
 });
 
 describe('SonioxVoiceField', () => {
-  it("hands the section the region's voice, key and speed, the pair's target, and writes the region's voice field", () => {
+  it("hands the section the region's voice, key, the pair's target, and writes the region's voice field", () => {
     const update = vi.fn();
     render(
       <SonioxVoiceField
-        settings={{ ...SONIOX_DEFAULTS, region: 'jp', voiceJp: 'Clone-1', ttsSpeed: 1.1 }}
+        settings={{ ...SONIOX_DEFAULTS, region: 'jp', voiceJp: 'Clone-1' }}
         update={update}
         disabled={false}
         target="fr"
@@ -36,7 +36,7 @@ describe('SonioxVoiceField', () => {
       />
     );
     const last = seen[seen.length - 1];
-    expect(last.settings).toEqual({ voice: 'Clone-1', apiKey: 'k-jp', targetLanguage: 'fr', ttsSpeed: 1.1, region: 'jp' });
+    expect(last.settings).toEqual({ voice: 'Clone-1', apiKey: 'k-jp', targetLanguage: 'fr', region: 'jp' });
     expect(last.managed).toBe(false);
     expect(last.isSessionActive).toBe(false);
     last.onUpdate({ voice: 'Other' });

@@ -2,12 +2,14 @@ import { describe, it, expect, vi } from 'vitest';
 import { SAMPLE_RATE } from '../contract/adapter';
 import { createVirtualClock } from '../contract/clock';
 import { EMPTY_PCM, type LegName, type Segment } from '../conversation/types';
-import type { ClipReport, StretchClip, StretchPort, StretchReply } from './catchUp/stage';
+import type { ClipReport, StretchClip, StretchPort, StretchReply } from './speed/stage';
 import { LEAD_S } from './clipQueue';
 import type { AudioGraph } from './graph';
 import { createPcmTap } from './pcmTap';
 import { clipKey, createPlayback, parseClipKey, QUIET_MS, type RoutingSource } from './playback';
 import { routesFor, type Edge, type RoutingSettings } from './routes';
+import { SPEED_OFF, type PlaybackSpeed } from './speed/setting';
+const AUTO: PlaybackSpeed = { mode: 'auto', max: 1.5, fixed: 1 };
 
 /** A graph whose timelines the test moves by hand, and which records routes, sinks, one-shots, and how often it was suspended or closed. */
 function fakeGraph() {
@@ -563,7 +565,7 @@ describe('createPlayback — where clips play, and when a voice is done (agent t
   });
 });
 
-describe('createPlayback — catch-up trimming (direct path)', () => {
+describe('createPlayback — speed trimming (direct path)', () => {
   const tone = (ms: number) => new Int16Array(Math.round((SAMPLE_RATE * ms) / 1000)).fill(6000);
   const cat = (...parts: Int16Array[]) => {
     const out = new Int16Array(parts.reduce((n, p) => n + p.length, 0));
@@ -578,7 +580,7 @@ describe('createPlayback — catch-up trimming (direct path)', () => {
   function trimming(enabled: () => boolean = () => true) {
     const { graph, plays, advance, reset } = fakeGraph();
     const clock = createVirtualClock(0);
-    const playback = createPlayback(graph, routing().source, clock, { enabled });
+    const playback = createPlayback(graph, routing().source, clock, { speed: () => (enabled() ? AUTO : SPEED_OFF) });
     return { playback, plays, advance, reset, clock };
   }
 
@@ -640,7 +642,7 @@ describe('createPlayback — catch-up trimming (direct path)', () => {
     const { graph, plays } = fakeGraph();
     const r = routing();
     r.set({ speak: { other: true, me: true, them: true } });
-    const playback = createPlayback(graph, r.source, createVirtualClock(0), { enabled: () => true });
+    const playback = createPlayback(graph, r.source, createVirtualClock(0), { speed: () => AUTO });
     expect(playback.audio('speaker', 1, tone(100))).toEqual(['me']);
     for (let i = 0; i < 4; i++) playback.audio('speaker', 1, pcm(100));
     // The carried silent run is at its cap: this clip keeps nothing.
@@ -679,7 +681,7 @@ describe('createPlayback — catch-up trimming (direct path)', () => {
   });
 });
 
-describe('createPlayback — catch-up worker path', () => {
+describe('createPlayback — speed worker path', () => {
   const tone = (ms: number) => new Int16Array(Math.round((SAMPLE_RATE * ms) / 1000)).fill(6000);
   const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
   type Call = { voice: LegName; clips: StretchClip[]; resolve(r: StretchReply): void; reject(e: Error): void };
@@ -699,7 +701,7 @@ describe('createPlayback — catch-up worker path', () => {
   }
   const returned = (clips: StretchClip[]): StretchReply => ({
     clips: clips.map((c) => ({ id: c.id, samples: c.samples, rateMean: 1.2, rateMax: 1.2 })),
-    holding: false, stretching: false, entries: 1, exits: 0, starved: 0,
+    holding: false, stretching: false, entering: false, entries: 1, exits: 0, starved: 0,
   });
 
   function stretching(enabled: () => boolean = () => true) {
@@ -707,7 +709,7 @@ describe('createPlayback — catch-up worker path', () => {
     const r = routing();
     const s = scriptedPort();
     const clock = createVirtualClock(0);
-    const playback = createPlayback(graph, r.source, clock, { enabled, stretcher: s.port });
+    const playback = createPlayback(graph, r.source, clock, { speed: () => (enabled() ? AUTO : SPEED_OFF), stretcher: s.port });
     const idle: LegName[] = [];
     playback.onVoiceIdle((v) => idle.push(v));
     return { playback, graph, clock, plays, advance, reset, routing: r, ...s, idle };

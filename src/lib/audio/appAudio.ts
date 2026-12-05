@@ -22,13 +22,14 @@ import { createContextSink } from './contextSink';
 import { createAudioGraph, type SinkElement, type VirtualOutput } from './graph';
 import { OUTLET_NAMES, resolveOutlet, type OutletContext, type OutletName, type OutletSink, type Speak } from './outlets';
 import { createPlayback, type Playback, type RoutingSource } from './playback';
-import { createStretchWorker } from './catchUp/stretch/stretchWorker';
+import { createStretchWorker } from './speed/stretch/stretchWorker';
 import type { PreviewClip } from './previewClip';
 import type { RoutingSettings } from './routes';
 import { sendToTabs, targetTabIdFromSearch, toPcmDataMessage, type TabsApi } from './tabMicrophone';
 import { earTone } from './earTone';
 import { loadTestTone } from './testTone';
 import { findVirtualSpeaker } from './virtualSpeaker';
+import { normalizeSpeed } from './speed/setting';
 
 type AudioState = ReturnType<typeof useAudioStore.getState>;
 
@@ -185,7 +186,11 @@ async function build(): Promise<AppAudio> {
     throw error;
   }
   const playback = createPlayback(graph, createAppRouting(platform), realClock, {
-    enabled: () => useSettingsStore.getState().playbackCatchUp,
+    // The store normalizes at load and in its setters; normalized here too, so a value written any other way still plays in range.
+    speed: () => {
+      const s = useSettingsStore.getState();
+      return normalizeSpeed({ mode: s.playbackSpeedMode, max: s.autoMaxSpeed, fixed: s.fixedSpeed });
+    },
     // Starts its worker on the first push, so a session that never falls behind never loads it.
     stretcher: createStretchWorker(),
   });

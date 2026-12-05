@@ -41,9 +41,18 @@ describe('the config it builds', () => {
     expect(nativeSpeechUnit.build(reverse, LOCAL_NATIVE_DEFAULTS, shared({ nativeModels: facts(null) }))).toEqual({ off: true, unavailable: 'participant_tts_missing' });
   });
 
+  it('asks for the unified fixed speed, 1 in auto mode, and ignores a stored ttsSpeed', () => {
+    const speedOf = (speed: SharedSettings['speed'], settings = LOCAL_NATIVE_DEFAULTS) =>
+      (nativeSpeechUnit.build(JA_EN, settings, shared({ speed })) as NativeVoiceConfig).speed;
+    expect(speedOf({ mode: 'fixed', max: 1.5, fixed: 1.5 })).toBe(1.5);
+    expect(speedOf({ mode: 'auto', max: 1.5, fixed: 1.5 })).toBe(1);
+    expect(speedOf(undefined)).toBe(1);
+    expect(speedOf({ mode: 'auto', max: 1.5, fixed: 1.5 }, { ...LOCAL_NATIVE_DEFAULTS, ttsSpeed: 0.6 } as never)).toBe(1);
+  });
+
   it("resolves the voice with its device, speed, voice and the catalog's capability", () => {
-    const s = shared();
-    const c = nativeSpeechUnit.build(JA_EN, { ...LOCAL_NATIVE_DEFAULTS, ttsDevice: 'gpu', ttsSpeed: 1.2, ttsVoice: 'builtin:Bella' }, s) as NativeVoiceConfig;
+    const s = shared({ speed: { mode: 'fixed', max: 1.5, fixed: 1.2 } });
+    const c = nativeSpeechUnit.build(JA_EN, { ...LOCAL_NATIVE_DEFAULTS, ttsDevice: 'gpu', ttsVoice: 'builtin:Bella' }, s) as NativeVoiceConfig;
     expect(c).toEqual({ modelId: 'tts-en', variant: 'q8_0', device: 'gpu', speed: 1.2, voice: 'builtin:Bella', capability: expect.objectContaining({ builtin: 'named', custom: 'clip' }), host: s.nativeModels });
     expect(nativeSpeechUnit.describe(c)).toEqual({ ttsModel: 'tts-en' });
     expect(nativeSpeechUnit.describe({ off: true })).toEqual({});

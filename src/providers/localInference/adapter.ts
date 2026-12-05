@@ -886,7 +886,7 @@ class LocalSession implements AdapterSession {
       this.request.context.direction.target,
       ttsConfig,
       {
-        audio: (pcm, range) => this.emit('audio', { ref, pcm, range }),
+        audio: (pcm, range) => this.emit('audio', { ref, pcm, range, speed: ttsConfig.speed }),
         degraded: (message, cause) => this.emit('degraded', { code: 'tts_degraded', message, cause }),
         frame: (direction, type, payload) => this.frame(direction, type, payload),
       },

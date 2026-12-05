@@ -54,6 +54,8 @@ export const openaiTranslateProvider: Provider<TranslateSettings, TranslateCrede
   units: [wholeUnitOf<TranslateSettings, TranslateCredentials, TranslateConfig>({
     // Text only is offered (ruling 4): the API still speaks, and a leg that does not speak drops the audio.
     speech: 'optional',
+    // Fixed speed plays this service's speech at most 1×: its engine takes no speed.
+    speedLimit: 1,
     // The endpoint takes audio only.
     textInput: () => false,
     // Our own silence timers end segments (the old offer: pause, no auto, sizes).

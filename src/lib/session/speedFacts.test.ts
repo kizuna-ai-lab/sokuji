@@ -5,11 +5,15 @@ import { createVirtualClock } from '../contract/clock';
 import { eventsFrom } from '../contract/events';
 import { Conversation } from '../conversation/Conversation';
 import type { LegName } from '../conversation/types';
-import { MAX_CATCH_UP } from '../audio/catchUp/constants';
+import { DEFAULT_MAX_SPEED } from '../audio/speed/constants';
 import * as report from '../diagnostics/report';
-import type { ClipReport } from '../audio/catchUp/stage';
+import type { ClipReport } from '../audio/speed/stage';
 import type { AdapterFrame } from '../contract/adapter';
-import { CatchUpFacts } from './catchUpFacts';
+import type { PlaybackSpeed } from '../audio/speed/setting';
+
+const AUTO_15: PlaybackSpeed = { mode: 'auto', max: 1.5, fixed: 1 };
+const FIXED_10: PlaybackSpeed = { mode: 'fixed', max: 1.5, fixed: 1 };
+import { SpeedFacts } from './speedFacts';
 
 /** `s` seconds of the contract's pcm. */
 const pcm = (s: number) => new Int16Array(Math.round(s * SAMPLE_RATE));
@@ -25,16 +29,17 @@ interface Row {
   origin?: string | null;
 }
 
-function setup(o: { enabled?: () => boolean; serverPaced?: (voice: LegName) => boolean; backlogS?: (voice: LegName) => number } = {}) {
+function setup(o: { enabled?: () => boolean; cap?: () => number; speed?: () => PlaybackSpeed; speedLimit?: number; serverPaced?: (voice: LegName) => boolean; backlogS?: (voice: LegName) => number } = {}) {
   const frames: Array<[LegName, AdapterFrame]> = [];
   const clock = createVirtualClock(0);
   const conversations = new Map<LegName, Conversation>(
     (['speaker', 'participant'] as const).map((leg) => [leg, new Conversation({ leg, session: 's1', languages: { source: 'en', target: 'ja' }, clock })]),
   );
   const conversation = vi.fn((leg: LegName) => conversations.get(leg));
-  const facts = new CatchUpFacts({
+  const facts = new SpeedFacts({
     conversation,
-    enabled: o.enabled ?? (() => true),
+    speed: o.speed ?? (() => ({ mode: (o.enabled ?? (() => true))() ? 'auto' : 'fixed', max: (o.cap ?? (() => DEFAULT_MAX_SPEED))(), fixed: 1 })),
+    ...(o.speedLimit !== undefined ? { speedLimit: o.speedLimit } : {}),
     backlogS: o.backlogS ?? (() => 0),
     clock,
     frame: (leg, frame) => frames.push([leg, frame]),
@@ -68,7 +73,17 @@ function setup(o: { enabled?: () => boolean; serverPaced?: (voice: LegName) => b
   return { clock, conversations, conversation, facts, events, row, spoken, frames };
 }
 
-describe('CatchUpFacts — the per-sentence hint (design §6.4)', () => {
+describe('SpeedFacts — the per-sentence hint (design §6.4)', () => {
+  it("never exceeds the user's maximum", () => {
+    const h = setup({ cap: () => 1.2 });
+    const hints: Array<number | undefined> = [];
+    for (let i = 0; i < 4; i++) {
+      const ref = h.row('speaker', { text: textOf(6), heard: [0, 3000] });
+      hints.push(h.facts.facts('speaker', ref, pcm(6), 'speaker').hint);
+    }
+    expect(hints[3]).toBe(1.2);
+  });
+
   it('gives no hint before three refs of the leg have finished: a ref finishes when the next one’s first clip arrives', () => {
     const h = setup();
     const hints: Array<number | undefined> = [];
@@ -78,7 +93,7 @@ describe('CatchUpFacts — the per-sentence hint (design §6.4)', () => {
     }
     // The fourth ref's first clip finishes the third: three finished, so it gets one.
     expect(hints.slice(0, 3)).toEqual([undefined, undefined, undefined]);
-    expect(hints[3]).toBe(MAX_CATCH_UP);
+    expect(hints[3]).toBe(DEFAULT_MAX_SPEED);
   });
 
   it('a 6 s translation of a 3 s source with κ 1 → 6 ÷ 3.6, capped at 1.5; of a 4 s source → 1.25; of a 5 s source → 1', () => {
@@ -195,30 +210,24 @@ describe('CatchUpFacts — the per-sentence hint (design §6.4)', () => {
   });
 });
 
-describe('CatchUpFacts — off, and a voice that paces itself', () => {
-  it('switched off: every clip’s facts are empty and nothing is looked up; read live, at each clip', () => {
-    let on = false;
-    const h = setup({ enabled: () => on });
+describe('SpeedFacts — off, and a voice that paces itself', () => {
+  it('fixed speed: a clip’s facts are its rate alone, and nothing is looked up', () => {
+    const h = setup({ enabled: () => false });
     h.spoken('speaker', 4, 6, 6);
     const ref = h.row('speaker', { text: textOf(6) });
-    expect(h.facts.facts('speaker', ref, pcm(6), 'speaker')).toEqual({});
+    expect(h.facts.facts('speaker', ref, pcm(6), 'speaker')).toEqual({ rate: 1 });
     expect(h.conversation).not.toHaveBeenCalled();
-    // On again: nothing was measured while off, so no hint until three refs finish with it on.
-    on = true;
-    h.spoken('speaker', 3, 6, 6);
-    const next = h.row('speaker', { text: textOf(6) });
-    expect(h.facts.facts('speaker', next, pcm(6), 'speaker').hint).toBe(1.5);
   });
 
-  it('a ref whose clips were partly heard while off is never measured: its κ would be short', () => {
-    let on = true;
-    const h = setup({ enabled: () => on });
+  it('a ref whose clips were partly heard while its voice was paced by its server is never measured: its κ would be short', () => {
+    let paced = false;
+    const h = setup({ serverPaced: () => paced });
     h.spoken('speaker', 2, 6, 6);
     const ref = h.row('speaker', { text: textOf(6) });
     h.facts.facts('speaker', ref, pcm(3), 'speaker');
-    on = false;
+    paced = true;
     h.facts.facts('speaker', ref, pcm(3), 'speaker');
-    on = true;
+    paced = false;
     // Two refs finished: the one cut by the switch is not the third.
     const fourth = h.row('speaker', { text: textOf(6) });
     expect(h.facts.facts('speaker', fourth, pcm(6), 'speaker').hint).toBeUndefined();
@@ -237,7 +246,7 @@ describe('CatchUpFacts — off, and a voice that paces itself', () => {
   });
 });
 
-describe('CatchUpFacts — two voices', () => {
+describe('SpeedFacts — two voices', () => {
   it('a row read in the other leg’s voice takes its hint and its κ from its own leg', () => {
     const h = setup();
     // The speaker's rows, read by the participant's voice (face-to-face).
@@ -254,7 +263,7 @@ describe('CatchUpFacts — two voices', () => {
   });
 });
 
-describe('CatchUpFacts.sourceEndAt', () => {
+describe('SpeedFacts.sourceEndAt', () => {
   it('is the latest heard end of the source the ref translates, as it grows', () => {
     const h = setup();
     const ref = h.row('speaker', { text: textOf(2), heard: [1000, 2500] });
@@ -276,7 +285,7 @@ describe('CatchUpFacts.sourceEndAt', () => {
   });
 });
 
-describe('CatchUpFacts.speedFor — the engine factor for a stream opened now (design §6.5)', () => {
+describe('SpeedFacts.speedFor — the engine factor for a stream opened now (design §6.5)', () => {
   const ask = (h: ReturnType<typeof setup>, ref: number, o: { speed?: number; voice?: LegName; leg?: LegName } = {}) =>
     h.facts.speedFor({ voice: o.voice ?? 'speaker', leg: o.leg ?? 'speaker', ref, speed: o.speed ?? 1, min: 0.7, max: 1.3 });
   /** The clip facts of the ref's next clip. */
@@ -291,6 +300,14 @@ describe('CatchUpFacts.speedFor — the engine factor for a stream opened now (d
     on = true;
     expect(ask(h, ref, { speed: 1.1, voice: 'participant' })).toBe(1.1);
     expect(engineOf(h, ref)).toBeUndefined();
+  });
+
+  it("a lower maximum bounds the engine factor: cap 1.2 at a 100 s lag gives clamp(1 × 1.2, 0.7, 1.3)", () => {
+    const h = setup({ cap: () => 1.2 });
+    const ref = h.row('speaker', { text: textOf(2), heard: [0, 3000] });
+    h.clock.advance(103_000);
+    expect(ask(h, ref)).toBeCloseTo(1.2, 9);
+    expect(engineOf(h, ref)).toBeCloseTo(1.2, 9);
   });
 
   it('a lag of 2 s: the user’s speed, an applied factor of 1', () => {
@@ -327,7 +344,7 @@ describe('CatchUpFacts.speedFor — the engine factor for a stream opened now (d
     const speed = ask(h, ref, { speed: 0.4 });
     expect(speed).toBeCloseTo(0.7 * 1.5, 9);
     expect(engineOf(h, ref)).toBeCloseTo(1.5, 9);
-    expect(engineOf(h, ref)!).toBeLessThanOrEqual(MAX_CATCH_UP);
+    expect(engineOf(h, ref)!).toBeLessThanOrEqual(DEFAULT_MAX_SPEED);
   });
 
   it('a user speed above the maximum is clamped as today: 1.3, applied 1', () => {
@@ -365,13 +382,13 @@ describe('CatchUpFacts.speedFor — the engine factor for a stream opened now (d
     warn.mockRestore();
   });
 
-  it('a failure inside it costs only the catch-up: the user’s speed, reported with a dedupeKey, never thrown', () => {
+  it('a failure inside it costs only the speed-up: the user’s speed, reported with a dedupeKey, never thrown', () => {
     const warn = vi.spyOn(report, 'reportWarning').mockImplementation(() => {});
     const h = setup({ backlogS: () => { throw new Error('port gone'); } });
     const ref = h.row('speaker', { text: textOf(2), heard: [0, 3000] });
     h.clock.advance(53_000);
     expect(ask(h, ref, { speed: 1.1 })).toBe(1.1);
-    expect(warn).toHaveBeenCalledWith('CatchUpFacts', expect.stringContaining('port gone'), expect.objectContaining({ dedupeKey: 'catchUp:speedFor' }));
+    expect(warn).toHaveBeenCalledWith('SpeedFacts', expect.stringContaining('port gone'), expect.objectContaining({ dedupeKey: 'speed:speedFor' }));
     expect(engineOf(h, ref)).toBeUndefined();
     warn.mockRestore();
   });
@@ -408,10 +425,10 @@ function clip(voice: LegName, leg: LegName, ref: number, index: number, o: Parti
   };
 }
 
-const summaryFrames = (h: ReturnType<typeof setup>) => h.frames.filter(([, f]) => f.type === 'playback.catch_up.summary');
-const refFrames = (h: ReturnType<typeof setup>) => h.frames.filter(([, f]) => f.type === 'playback.catch_up');
+const summaryFrames = (h: ReturnType<typeof setup>) => h.frames.filter(([, f]) => f.type === 'playback.speed.summary');
+const refFrames = (h: ReturnType<typeof setup>) => h.frames.filter(([, f]) => f.type === 'playback.speed');
 
-describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
+describe('SpeedFacts — reports, frames and summaries (design §9)', () => {
   it('frames a ref when a later ref’s report arrives: its clips, seconds, rates, first backlog, and lag against the source’s heard end', () => {
     const h = setup();
     const a = h.row('speaker', { text: textOf(6), heard: [0, 3000] });
@@ -421,7 +438,7 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     expect(refFrames(h)).toEqual([]);
     h.facts.report(clip('speaker', 'speaker', b, 0));
     expect(refFrames(h)).toEqual([['speaker', {
-      direction: 'in', type: 'playback.catch_up',
+      direction: 'in', type: 'playback.speed',
       payload: { voice: 'speaker', ref: a, clips: 2, in_s: 6, out_s: 5.5, trimmed_s: 0.5, rate_mean: 1.13, rate_max: 1.4, backlog_s: 2, lag_s: 8 },
     }]]);
   });
@@ -467,7 +484,7 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     const h = setup();
     const a = h.row('speaker', { text: textOf(6) });
     for (let i = 1; i <= 10; i++) h.facts.report(clip('speaker', 'speaker', a, i, { backlogS: i }));
-    const [s] = h.facts.summaries(true);
+    const [s] = h.facts.summaries(AUTO_15);
     expect(s).toMatchObject({ backlog_p50_ms: 5000, backlog_p95_ms: 10_000, backlog_max_ms: 10_000 });
   });
 
@@ -478,7 +495,7 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     const bare = h.row('speaker', { text: textOf(6), heard: null });
     refs.forEach((ref, i) => h.facts.report(clip('speaker', 'speaker', ref, 0, { endAt: 3000 + lags[i] * 1000 })));
     h.facts.report(clip('speaker', 'speaker', bare, 0));
-    const [s] = h.facts.summaries(true);
+    const [s] = h.facts.summaries(AUTO_15);
     expect(s).toMatchObject({ lag_refs: 4, lag_p50_ms: 2000, lag_p95_ms: 4000, lag_max_ms: 4000 });
   });
 
@@ -486,7 +503,7 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     const h = setup();
     const a = h.row('speaker', { text: textOf(6), heard: null });
     h.facts.report(clip('speaker', 'speaker', a, 0));
-    const [s] = h.facts.summaries(true);
+    const [s] = h.facts.summaries(AUTO_15);
     expect(s.lag_refs).toBe(0);
     expect(s).not.toHaveProperty('lag_p50_ms');
   });
@@ -495,7 +512,7 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     const h = setup();
     const a = h.row('speaker', { text: textOf(6) });
     [0, 1000, 2000, 10_000].forEach((at, i) => h.facts.report(clip('speaker', 'speaker', a, i, { arrivedAt: at, inS: 2 })));
-    const [s] = h.facts.summaries(true);
+    const [s] = h.facts.summaries(AUTO_15);
     // 8 s over 10 s; the window ending at 2 s holds 6 s over 5 s.
     expect(s).toMatchObject({ received_s: 8, arrival_rate: 0.8, arrival_rate_max_5s: 1.2 });
   });
@@ -505,7 +522,7 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     const a = h.row('speaker', { text: textOf(6) });
     h.facts.report(clip('speaker', 'speaker', a, 0, { inS: 3.333, trimmedS: 3, outS: 2.4, stretchedS: 3, rateMean: 1.25, rateMax: 1.5 }));
     h.facts.report(clip('speaker', 'speaker', a, 1, { inS: 1, trimmedS: 1, outS: 1 }));
-    const [s] = h.facts.summaries(true);
+    const [s] = h.facts.summaries(AUTO_15);
     expect(s).toMatchObject({ clips: 2, received_s: 4.33, played_s: 3.4, trimmed_s: 0.33, stretched_s: 3, rate_mean: 1.19, rate_max: 1.5 });
   });
 
@@ -517,7 +534,7 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     h.facts.report(clip('speaker', 'speaker', a, 0, { engine: 1.3 }));
     h.facts.report(clip('speaker', 'speaker', a, 1, { engine: 1.1 }));
     h.facts.report(clip('participant', 'participant', b, 0));
-    const [speaker, participant] = h.facts.summaries(true);
+    const [speaker, participant] = h.facts.summaries(AUTO_15);
     expect(speaker).toMatchObject({ voice: 'speaker', engine_rate_mean: 1.2, engine_rate_max: 1.3 });
     expect(participant.voice).toBe('participant');
     expect(participant).not.toHaveProperty('engine_rate_mean');
@@ -547,26 +564,26 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     const b = h.row('speaker', { text: textOf(6) });
     h.facts.report(clip('speaker', 'speaker', a, 0, { entries: 1, exits: 0, starved: 0 }));
     h.facts.report(clip('speaker', 'speaker', b, 0, { entries: 2, exits: 2, starved: 1, fallback: true }));
-    const [s] = h.facts.summaries(true);
+    const [s] = h.facts.summaries(AUTO_15);
     expect(s).toMatchObject({ hinted_refs: 1, stretch_entries: 3, stretch_exits: 2, starved_flushes: 1, stretch_fallbacks: 1 });
   });
 
-  it('gives one summary per voice that played, none for a voice that played nothing; enabled and server_paced as asked', () => {
+  it('gives one summary per voice that played, none for a voice that played nothing; speed_mode, speed_setting and server_paced as asked', () => {
     const h = setup({ serverPaced: (voice) => voice === 'participant' });
     const a = h.row('speaker', { text: textOf(6) });
     const b = h.row('participant', { text: textOf(6) });
-    expect(h.facts.summaries(true)).toEqual([]);
+    expect(h.facts.summaries(AUTO_15)).toEqual([]);
     h.facts.report(clip('participant', 'participant', b, 0));
-    expect(h.facts.summaries(false).map((s) => [s.voice, s.enabled, s.server_paced])).toEqual([['participant', false, true]]);
+    expect(h.facts.summaries(FIXED_10).map((s) => [s.voice, s.speed_mode, s.speed_setting, s.server_paced])).toEqual([['participant', 'fixed', 1, true]]);
     h.facts.report(clip('speaker', 'speaker', a, 0));
-    expect(h.facts.summaries(true).map((s) => [s.voice, s.enabled, s.server_paced])).toEqual([['speaker', true, false], ['participant', true, true]]);
+    expect(h.facts.summaries(AUTO_15).map((s) => [s.voice, s.speed_mode, s.speed_setting, s.server_paced])).toEqual([['speaker', 'auto', 1.5, false], ['participant', 'auto', 1.5, true]]);
   });
 
   it('is pure: asking twice gives the same summaries and frames nothing', () => {
     const h = setup();
     const a = h.row('speaker', { text: textOf(6) });
     h.facts.report(clip('speaker', 'speaker', a, 0));
-    expect(h.facts.summaries(true)).toEqual(h.facts.summaries(true));
+    expect(h.facts.summaries(AUTO_15)).toEqual(h.facts.summaries(AUTO_15));
     expect(h.frames).toEqual([]);
   });
 
@@ -575,8 +592,8 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     const a = h.row('speaker', { text: textOf(6) });
     h.facts.report(clip('speaker', 'speaker', a, 0, { endAt: 5000 }));
     h.facts.emitSummaryFrames();
-    expect(h.frames.map(([leg, f]) => [leg, f.type])).toEqual([['speaker', 'playback.catch_up'], ['speaker', 'playback.catch_up.summary']]);
-    expect(summaryFrames(h)[0][1].payload).toMatchObject({ voice: 'speaker', enabled: true, clips: 1, lag_p50_ms: 2000 });
+    expect(h.frames.map(([leg, f]) => [leg, f.type])).toEqual([['speaker', 'playback.speed'], ['speaker', 'playback.speed.summary']]);
+    expect(summaryFrames(h)[0][1].payload).toMatchObject({ voice: 'speaker', speed_mode: 'auto', speed_setting: 1.5, clips: 1, lag_p50_ms: 2000 });
     expect(summaryFrames(h)[0][1].direction).toBe('in');
     h.facts.emitSummaryFrames();
     expect(h.frames).toHaveLength(2);
@@ -589,14 +606,14 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     expect(h.frames).toEqual([]);
     h.facts.report(clip('speaker', 'speaker', a, 1, { stretchOff: true }));
     h.facts.report(clip('speaker', 'speaker', a, 2, { stretchOff: true }));
-    expect(h.frames.filter(([, f]) => f.type === 'playback.catch_up.unavailable')).toEqual([['speaker', { direction: 'in', type: 'playback.catch_up.unavailable', payload: { voice: 'speaker' } }]]);
+    expect(h.frames.filter(([, f]) => f.type === 'playback.speed.unavailable')).toEqual([['speaker', { direction: 'in', type: 'playback.speed.unavailable', payload: { voice: 'speaker' } }]]);
   });
 
   it('stretchOff(voice) frames the turn-off once, whichever it or a report saying so comes first', () => {
-    const unavailable = (h: ReturnType<typeof setup>) => h.frames.filter(([, f]) => f.type === 'playback.catch_up.unavailable');
+    const unavailable = (h: ReturnType<typeof setup>) => h.frames.filter(([, f]) => f.type === 'playback.speed.unavailable');
     const first = setup();
     first.facts.stretchOff('speaker');
-    expect(unavailable(first)).toEqual([['speaker', { direction: 'in', type: 'playback.catch_up.unavailable', payload: { voice: 'speaker' } }]]);
+    expect(unavailable(first)).toEqual([['speaker', { direction: 'in', type: 'playback.speed.unavailable', payload: { voice: 'speaker' } }]]);
     const a = first.row('speaker', { text: textOf(6) });
     first.facts.report(clip('speaker', 'speaker', a, 0, { stretchOff: true }));
     first.facts.stretchOff('speaker');
@@ -608,11 +625,69 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     expect(unavailable(second)).toHaveLength(1);
   });
 
-  it('reports with the switch off too: enabled false, and a clip with no ref counts toward the voice only', () => {
+  it('reports in fixed speed too: speed_mode fixed, and a clip with no ref counts toward the voice only', () => {
     const h = setup({ enabled: () => false });
     h.facts.report({ ...clip('speaker', 'speaker', 1, 0), key: 'speaker:none:0' });
     h.facts.emitSummaryFrames();
     expect(refFrames(h)).toEqual([]);
-    expect(summaryFrames(h)[0][1].payload).toMatchObject({ enabled: false, clips: 1, rate_mean: 1, rate_max: 1 });
+    expect(summaryFrames(h)[0][1].payload).toMatchObject({ speed_mode: 'fixed', speed_setting: 1, clips: 1, rate_mean: 1, rate_max: 1 });
+  });
+});
+
+describe('SpeedFacts — the summary says which speed mode ran', () => {
+  it('has no enabled field, in the summary or its frame', () => {
+    const h = setup();
+    const a = h.row('speaker', { text: textOf(6) });
+    h.facts.report(clip('speaker', 'speaker', a, 0));
+    h.facts.emitSummaryFrames();
+    expect(h.facts.summaries(AUTO_15)[0]).not.toHaveProperty('enabled');
+    expect(summaryFrames(h)[0][1].payload).not.toHaveProperty('enabled');
+    expect(summaryFrames(h)[0][1].payload).toMatchObject({ speed_mode: 'auto', speed_setting: 1.5 });
+  });
+
+  it('a fixed 0.8 run: speed_mode fixed, speed_setting 0.8, rate_mean about 0.8 over stretched clips', () => {
+    const h = setup({ speed: () => ({ mode: 'fixed', max: 1.5, fixed: 0.8 }) });
+    const a = h.row('speaker', { text: textOf(6) });
+    h.facts.report(clip('speaker', 'speaker', a, 0, { inS: 2, trimmedS: 2, outS: 2.5, stretchedS: 2, rateMean: 0.8, rateMax: 0.8 }));
+    h.facts.emitSummaryFrames();
+    const payload = summaryFrames(h)[0][1].payload as Record<string, unknown>;
+    expect(payload).toMatchObject({ speed_mode: 'fixed', speed_setting: 0.8 });
+    expect(payload).not.toHaveProperty('enabled');
+    expect(payload.rate_mean as number).toBeCloseTo(0.8, 2);
+  });
+});
+
+describe('SpeedFacts — fixed speed: the client rate of every clip (design §4.3)', () => {
+  const fixed = (u: number, speedLimit?: number) => setup({ speed: () => ({ mode: 'fixed', max: 1.5, fixed: u }), ...(speedLimit !== undefined ? { speedLimit } : {}) });
+
+  it('is the fixed speed over the clip’s stated speed, with or without a ref', () => {
+    const h = fixed(1.5);
+    const ref = h.row('speaker', { text: textOf(4) });
+    expect(h.facts.facts('speaker', ref, pcm(1), 'speaker', 1)).toEqual({ rate: 1.5 });
+    expect(h.facts.facts('speaker', undefined, pcm(1), 'speaker')).toEqual({ rate: 1.5 });
+  });
+
+  it('divides by the speed the engine spoke it at, within the unit’s limit', () => {
+    const h = fixed(2, 1.6);
+    expect(h.facts.facts('speaker', undefined, pcm(1), 'speaker', 1.3)).toEqual({ rate: expect.closeTo(1.2308, 4) });
+  });
+
+  it('plays at the limit above it, and slows down below it, whatever the limit', () => {
+    expect(fixed(1.5, 1).facts.facts('speaker', undefined, pcm(1), 'speaker')).toEqual({ rate: 1 });
+    expect(fixed(0.7, 1).facts.facts('speaker', undefined, pcm(1), 'speaker')).toEqual({ rate: 0.7 });
+  });
+
+  it('makes no hint, no engine factor and no κ: nothing of auto’s state', () => {
+    const h = fixed(1.5);
+    h.spoken('speaker', 5, 6, 6);
+    const ref = h.row('speaker', { text: textOf(6) });
+    h.facts.recordEngine('speaker', 'speaker', ref, 1.3);
+    expect(h.facts.facts('speaker', ref, pcm(6), 'speaker')).toEqual({ rate: 1.5 });
+  });
+
+  it('auto: no rate key', () => {
+    const h = setup();
+    const ref = h.row('speaker', { text: textOf(4) });
+    expect(h.facts.facts('speaker', ref, pcm(1), 'speaker', 1.3)).not.toHaveProperty('rate');
   });
 });

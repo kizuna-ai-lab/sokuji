@@ -29,7 +29,7 @@ export const localNativeProvider: Provider<LocalNativeSettings, LocalNativeCrede
 
   settings: { key: 'localNative', defaults: LOCAL_NATIVE_DEFAULTS, migrate: migrateLocalNativeSettings },
   Settings: LocalNativeSettingsView,
-  // The engine's three slots, the speech speed and the translation prompt; the VAD is its turn detection.
+  // The engine's three slots and the translation prompt; the VAD is its turn detection.
   settingsStages: [TR, TL, SP],
   Engine: LocalNativeEngine,
   TurnDetection: { Summary: LocalNativeTurnDetectionSummary, Controls: LocalNativeTurnDetectionControls, Help: LocalNativeTurnDetectionHelp },

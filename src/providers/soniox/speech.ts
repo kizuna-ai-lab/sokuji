@@ -40,7 +40,7 @@ export interface LegSpeechOptions {
   clientReferenceId?: string;
   voice: string;
   speed: number;
-  /** Engine-side catch-up: asked at each new stream for the speed to open it at (design §6.5). Absent: the user's `speed`. */
+  /** Engine-side speed-up: asked at each new stream for the speed to open it at (design §6.5). Absent: the user's `speed`. */
   pacing?: EnginePacing;
   events: AdapterEvents;
   clock: Clock;
@@ -235,7 +235,7 @@ export class LegSpeech {
     opening?.close();
   }
 
-  /** The speed a new stream for `ref` opens at: pacing's, within Soniox's 0.7..1.3; the user's own when there is none, or it fails (the catch-up is lost, not the speech). */
+  /** The speed a new stream for `ref` opens at: pacing's, within Soniox's 0.7..1.3; the user's own when there is none, or it fails (the speed-up is lost, not the speech). */
   private speedFor(ref: Ref | undefined): number {
     const { pacing, speed } = this.o;
     if (!pacing || ref === undefined) return speed;
@@ -259,7 +259,7 @@ export class LegSpeech {
       { clock: this.o.clock, openSocket: this.o.openSocket },
     );
     stream.setHandlers({
-      onAudio: (pcm, info) => { if (stream === this.stream) this.onAudio(pcm, info.streamId, info.ref, info.span); },
+      onAudio: (pcm, info) => { if (stream === this.stream) this.onAudio(pcm, info.streamId, info.ref, info.span, info.speed); },
       onSegmentEnd: (end) => { if (stream === this.stream) this.onSegmentEnd(end); },
       onError: (code, message, hadActiveStream, scope) => { if (stream === this.stream) this.failure(code, message, hadActiveStream, scope); },
       onUnreadable: (error) => { if (stream === this.stream) this.unreadable(error); },
@@ -337,7 +337,7 @@ export class LegSpeech {
     if (retry) void this.ensure();
   }
 
-  private onAudio(pcm: Int16Array, streamId: string, ref: Ref | undefined, span: TextRange | undefined): void {
+  private onAudio(pcm: Int16Array, streamId: string, ref: Ref | undefined, span: TextRange | undefined, speed: number | undefined): void {
     if (this.closed || ref === undefined || pcm.length === 0) return;
     this.frame('in', 'tts.audio', { bytes: pcm.byteLength });
     // Counted after the Logs line, right before the audio is said: a reader of a shared counter sees it move with the audio and at no other time.
@@ -351,7 +351,7 @@ export class LegSpeech {
     this.readable = true;
     const range = span ? this.provisional(streamId, ref, span, pcm.length) : undefined;
     const home = this.homes.get(ref);
-    (home ?? this.o.events).audio({ ref, pcm, ...(range ? { range } : {}), ...(home ? { voice: this.o.leg } : {}) });
+    (home ?? this.o.events).audio({ ref, pcm, ...(range ? { range } : {}), ...(speed !== undefined ? { speed } : {}), ...(home ? { voice: this.o.leg } : {}) });
   }
 
   /** Where this chunk reaches in the span sent to its segment so far, at the leg's rate; none while the span has no letters. */

@@ -1,8 +1,8 @@
 /** Target queued speech per voice, seconds. */
 export const TARGET_BACKLOG_S = 2;
-/** Highest total catch-up speed of every path (client stretch, hint, engine factor, server tempo), ratio. */
-export const MAX_CATCH_UP = 1.5;
-/** Catch-up factor gained per second of backlog above the target, ratio per second. */
+/** Highest total auto speed of every path (client stretch, hint, engine factor, server tempo), ratio. */
+export const DEFAULT_MAX_SPEED = 1.5;
+/** Auto-speed factor gained per second of backlog above the target, ratio per second. */
 export const GAIN_PER_S = 0.5;
 /** Largest change of the applied rate per second of output audio, ratio per second. */
 export const RATE_SLEW_PER_S = 0.03;
@@ -12,6 +12,14 @@ export const BLOCK_MS = 10;
 export const ENTER_MIN_AHEAD_S = 0.5;
 /** Queued audio kept in reserve so the stretcher never starves playback, seconds. */
 export const STARVE_MARGIN_S = 0.3;
+/**
+ * The same reserve for a fixed-speed stream, seconds. Enough for a flush to come back from the worker while the queue
+ * can still continue at its tail (STARVED_S, plus a round trip and a late timer), and below the queue's LEAD_S: a stream
+ * that arrives about as fast as it plays starts its first clip one lead ahead and keeps about that much queued.
+ */
+export const FIXED_STARVE_MARGIN_S = 0.04;
+/** The most input the stretcher gathers before its output starts (its pre-roll), over the fixed speeds 0.5–2.0×: 90 ms at 0.5×, 180 ms at 2.0×, seconds. */
+export const STRETCH_PRE_ROLL_S = 0.18;
 /** Time a stretch request may take before it counts as a failure, milliseconds. */
 export const STRETCH_TIMEOUT_MS = 1000;
 /** Consecutive stretch failures after which stretching is switched off, count. */
@@ -38,3 +46,5 @@ export const EDGE_KEEP_MS = 150;
 export const PAUSE_KEEP_MS = 350;
 /** Length of the crossfade that joins a cut, milliseconds. */
 export const FADE_MS = 5;
+/** How long a fixed stream holding input waits for the next clip when its voice's queue is at or below FIXED_STARVE_MARGIN_S, before it is flushed, milliseconds. */
+export const FIXED_ENTRY_WAIT_MS = 200;

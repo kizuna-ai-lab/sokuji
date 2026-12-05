@@ -1,6 +1,6 @@
 /**
- * The catch-up stage (design §4, §6.2-6.3): between `playback.audio()` and the
- * per-voice `ClipQueue`. Each clip is trimmed (when enabled) and enqueued
+ * The speed stage (design §4, §6.2-6.3): between `playback.audio()` and the
+ * per-voice `ClipQueue`. Each clip is trimmed (in auto mode) and enqueued
  * whole, once, under its own key, in arrival order.
  *
  * Direct path: a clip of a voice that is not behind goes straight to the
@@ -15,14 +15,31 @@ import type { LegName } from '../../conversation/types';
 import { describeCause, reportError, reportWarning } from '../../diagnostics/report';
 import type { ClipQueue } from '../clipQueue';
 import type { ClipKey } from '../clipKey';
-import { STARVE_MARGIN_S, STRETCH_FAILURES_OFF } from './constants';
+import { FIXED_ENTRY_WAIT_MS, FIXED_STARVE_MARGIN_S, STARVE_MARGIN_S, STRETCH_FAILURES_OFF } from './constants';
 import { blockTarget, mayEnter } from './control';
+import { RATE_EPSILON, type PlaybackSpeed } from './setting';
 import { SilenceTrimmer } from './silence';
 
-export interface ClipFacts { hint?: number; engine?: number }
+export interface ClipFacts {
+  hint?: number; engine?: number;
+  /** Fixed mode: the client rate of this clip (design §4.3). Absent (the facts failed), not finite or not above 0: 1. */
+  rate?: number;
+}
 
 /** The main thread's view of the stretch worker. */
-export interface StretchClip { id: number; samples: Float32Array; hint: number; engine: number }
+export interface StretchClip {
+  id: number; samples: Float32Array; hint: number; engine: number;
+  /** The user's maximum speed: engine × rate stays within it. Missing or not finite, the worker reads DEFAULT_MAX_SPEED. */
+  cap: number;
+  /**
+   * A fixed client rate: present, the clip plays at exactly this rate (below 1 too), whatever the backlog, hint, engine
+   * factor or cap. Not a finite number above 0, the worker reads it as absent.
+   * The stage NEVER sends a rate of 1 (within RATE_EPSILON): such a clip goes straight to the queue, after what the
+   * voice holds. The worker takes a near-1 rate for 1 only in pass, so one sent while the stream stretches would keep
+   * it stretching at about 1 with no exit.
+   */
+  rate?: number;
+}
 export interface StretchedClip { id: number; samples: Float32Array; rateMean: number; rateMax: number }
 export interface StretchReply {
   /** Clips whose output is complete, in input order. */
@@ -31,6 +48,8 @@ export interface StretchReply {
   holding: boolean;
   /** The voice's stream is entered. */
   stretching: boolean;
+  /** The stream is gathering its pre-roll: what it holds has not reached the stretcher yet, and a flush releases it at 1. */
+  entering: boolean;
   /** A starvation flush left a rate above 1 that the next entry would start at: clips keep going to the worker, which passes or enters them. */
   carrying?: boolean;
   /** Cumulative per voice. */
@@ -47,9 +66,9 @@ export interface StretchPort {
   reset(voice: LegName): void;
   dispose(): void;
 }
-export interface CatchUpOptions {
-  /** Read at each clip. */
-  enabled(): boolean;
+export interface SpeedOptions {
+  /** The playback speed setting, read at each clip. Auto: `max` is the user's maximum speed. Fixed: every clip plays at its `facts.rate`. */
+  speed(): PlaybackSpeed;
   /** Absent: trimming only (phase 1, and a page whose worker cannot start). The stage owns it: `dispose()` disposes it. */
   stretcher?: StretchPort;
 }
@@ -90,7 +109,9 @@ interface Clip {
   id: number; key: ClipKey;
   /** Trimmed: what the queue would take at 1×. */
   pcm: Int16Array;
-  hint: number; engine: number;
+  hint: number; engine: number; cap: number;
+  /** Fixed mode: the rate to send, never 1. */
+  rate?: number;
   arrivedAt: number; inS: number; backlogS: number;
 }
 
@@ -121,7 +142,7 @@ interface Voice {
   starve: (() => void) | null;
 }
 
-export class CatchUpStage {
+export class SpeedStage {
   private readonly voices: Record<LegName, Voice> = { speaker: newVoice(), participant: newVoice() };
   private readonly reportListeners = new Set<(r: ClipReport) => void>();
   private readonly changeListeners = new Set<(voice: LegName) => void>();
@@ -136,24 +157,33 @@ export class CatchUpStage {
 
   constructor(
     private readonly queues: Readonly<Record<LegName, ClipQueue<ClipKey>>>,
-    private readonly options: CatchUpOptions,
+    private readonly options: SpeedOptions,
     private readonly clock: Pick<Clock, 'now' | 'setTimeout'>,
   ) {}
 
   /** Takes the clip; false when none of it will play: it had no pcm, or trimming left none. */
   push(voice: LegName, key: ClipKey, pcm: Int16Array, facts?: ClipFacts): boolean {
     const v = this.voices[voice];
+    const speed = this.options.speed();
+    const fixed = speed.mode === 'fixed';
+    const rate = fixed ? clientRate(facts?.rate) : 1;
     const arrival = {
-      id: this.nextId++, key, hint: factor(facts?.hint), engine: factor(facts?.engine),
+      id: this.nextId++, key, hint: fixed ? 1 : factor(facts?.hint), engine: fixed ? 1 : factor(facts?.engine), cap: speed.max,
       arrivedAt: this.clock.now(), inS: seconds(pcm), backlogS: this.backlogS(voice),
     };
-    if (!this.options.enabled()) {
-      // Switched off mid-stretch: what the worker has plays first, at 1×, so the voice keeps its order.
-      if (this.holding(voice) > 0) this.drain(voice);
-      // Nothing of the run's state outlives the setting: a carried silence run or rate would meet the next clip when it is turned on again.
+    if (fixed) {
+      // Fixed: no trimming, no hint, no engine factor. Nothing of auto's run state outlives the mode.
       v.trimmer.reset();
-      if (v.last.carrying) this.forget(voice);
-      this.enqueue(voice, { ...arrival, pcm }, pcm, AT_1X);
+      if (rate === 1 || this.off || !this.options.stretcher) {
+        // At 1×: what the worker has plays first, at 1×, so the voice keeps its order; then the clip as it came.
+        if (this.holding(voice) > 0) this.drain(voice);
+        if (v.last.stretching || v.last.carrying) this.forget(voice);
+        this.enqueue(voice, { ...arrival, pcm }, pcm, AT_1X);
+        return pcm.length > 0;
+      }
+      v.waiting.push({ ...arrival, pcm, rate });
+      this.changed(voice);
+      this.send(voice);
       return pcm.length > 0;
     }
     const idle = this.queues[voice].pending === 0 && this.holding(voice) === 0;
@@ -225,7 +255,7 @@ export class CatchUpStage {
     const v = this.voices[voice];
     if (this.holding(voice) > 0 || v.last.holding || v.last.stretching || v.last.carrying) return false;
     const aheadS = this.queues[voice].ahead();
-    const target = blockTarget({ backlogS: aheadS, hint: clip.hint, engine: clip.engine });
+    const target = blockTarget({ backlogS: aheadS, hint: clip.hint, engine: clip.engine, cap: clip.cap });
     return !mayEnter({ target, aheadS, clipS: seconds(clip.pcm) });
   }
 
@@ -239,7 +269,7 @@ export class CatchUpStage {
     v.sent.push(...clips);
     v.touched = true;
     // Fresh Float32 copies: the port may transfer them, and the stage keeps the Int16 pcm for a fallback.
-    const batch: StretchClip[] = clips.map((c) => ({ id: c.id, samples: toFloat32(c.pcm), hint: c.hint, engine: c.engine }));
+    const batch: StretchClip[] = clips.map((c) => ({ id: c.id, samples: toFloat32(c.pcm), hint: c.hint, engine: c.engine, cap: c.cap, ...(c.rate !== undefined ? { rate: c.rate } : {}) }));
     this.call(voice, () => port.push(voice, batch, this.queues[voice].ahead(), this.clock.now() / 1000));
   }
 
@@ -285,7 +315,7 @@ export class CatchUpStage {
         },
       )
       .catch((error: unknown) => {
-        reportError('CatchUp', `Handling a stretch reply failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:reply' });
+        reportError('PlaybackSpeed', `Handling a stretch reply failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:reply' });
       });
   }
 
@@ -309,10 +339,18 @@ export class CatchUpStage {
     else if (reply.holding && v.sent.length > 0) this.armStarve(voice);
   }
 
-  /** While the worker holds input and nothing is in flight: flush when the queue falls to STARVE_MARGIN_S. */
+  /**
+   * While the worker holds input and nothing is in flight: flush when the queue falls to its margin, STARVE_MARGIN_S.
+   * A fixed stream (unified-speed design §4.3) keeps only FIXED_STARVE_MARGIN_S: its flush plays the held pre-roll at 1×,
+   * or ends a stretch the next clip must enter again, so it waits for input as long as the queue plays. With the queue at
+   * or below that margin, the voice is (nearly) silent: it waits FIXED_ENTRY_WAIT_MS for the next clip instead of
+   * flushing at once.
+   */
   private armStarve(voice: LegName): void {
     const v = this.voices[voice];
-    const delayMs = (this.queues[voice].ahead() - STARVE_MARGIN_S) * 1000;
+    const fixed = v.sent[0]?.rate !== undefined;
+    let delayMs = (this.queues[voice].ahead() - (fixed ? FIXED_STARVE_MARGIN_S : STARVE_MARGIN_S)) * 1000;
+    if (fixed && !(delayMs > 0)) delayMs = FIXED_ENTRY_WAIT_MS;
     if (!(delayMs > 0)) {
       this.flush(voice);
       return;
@@ -358,12 +396,15 @@ export class CatchUpStage {
     if (cause) this.turnOff(voice, cause, error);
   }
 
-  /** The page's one catch-up warning (the port only rejects): the outcome, and its cause. */
+  /** The page's one speed warning (the port only rejects): the outcome, and its cause. */
   private turnOff(voice: LegName, cause: string, error: unknown): void {
     if (this.off) return;
     this.off = true;
     this.stretchOff = true;
-    reportWarning('CatchUp', `Catch-up speed-up is off for this page: ${cause}. Translated speech plays at normal speed; long pauses are still shortened`, { cause: error, dedupeKey: 'catchUp:stretch' });
+    const text = this.options.speed().mode === 'fixed'
+      ? `Playback speed is off for this page: ${cause}. Translated speech plays at normal speed`
+      : `Auto speed is off for this page: ${cause}. Translated speech plays at normal speed; long pauses are still shortened`;
+    reportWarning('PlaybackSpeed', text, { cause: error, dedupeKey: 'speed:stretch' });
     for (const name of VOICES) if (this.holding(name) > 0) this.drain(name, true);
     this.stretchOffNotice(voice);
   }
@@ -399,7 +440,7 @@ export class CatchUpStage {
       queue.enqueue(clip.key, pcm);
     } catch (error) {
       // This clip is lost, not the ones behind it, nor the voice's way back to idle.
-      reportWarning('CatchUp', `A clip could not be queued: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:enqueue' });
+      reportWarning('PlaybackSpeed', `A clip could not be queued: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:enqueue' });
       return;
     }
     const { entries, exits, starved } = this.newCounts(this.voices[voice]);
@@ -425,7 +466,7 @@ export class CatchUpStage {
       try {
         listener(r);
       } catch (error) {
-        reportError('CatchUp', `A clip-report listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:report' });
+        reportError('PlaybackSpeed', `A clip-report listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:report' });
       }
     }
   }
@@ -435,7 +476,7 @@ export class CatchUpStage {
       try {
         listener(voice);
       } catch (error) {
-        reportError('CatchUp', `A stretch-off listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:stretchOff' });
+        reportError('PlaybackSpeed', `A stretch-off listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:stretchOff' });
       }
     }
   }
@@ -445,10 +486,15 @@ export class CatchUpStage {
       try {
         listener(voice);
       } catch (error) {
-        reportError('CatchUp', `A change listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:change' });
+        reportError('PlaybackSpeed', `A change listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:change' });
       }
     }
   }
+}
+
+/** A fixed clip's client rate: 1 when absent, not finite, not above 0 or within RATE_EPSILON of 1. */
+function clientRate(rate: number | undefined): number {
+  return rate !== undefined && Number.isFinite(rate) && rate > 0 && Math.abs(rate - 1) >= RATE_EPSILON ? rate : 1;
 }
 
 /** Why a failed call turns stretching off for the page, if it does. */

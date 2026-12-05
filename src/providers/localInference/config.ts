@@ -1,3 +1,4 @@
+import { SPEED_DEFAULTS, engineSpeedFor } from '../../lib/audio/speed/setting';
 import { wordsFor } from '../../lib/words/forService';
 import type { SessionContext } from '../../lib/contract/adapter';
 import type { LegName } from '../../lib/conversation/types';
@@ -144,9 +145,9 @@ export function localModelsOf(shared: Pick<SharedSettings, 'localModels'>): Loca
 }
 
 /** The voice a direction speaks in on `modelId`: each direction has its own (#619). */
-export function localTts(direction: SessionContext['direction'], s: LocalInferenceSettings, modelId: string): LocalTtsConfig {
+export function localTts(direction: SessionContext['direction'], s: LocalInferenceSettings, modelId: string, shared: Pick<SharedSettings, 'speed'>): LocalTtsConfig {
   const voice = directionVoice(s.voices, directionKey(direction.source, direction.target));
-  return { modelId, speakerId: speakerIdFor(voice, modelId), speed: s.ttsSpeed };
+  return { modelId, speakerId: speakerIdFor(voice, modelId), speed: engineSpeedFor(shared.speed ?? SPEED_DEFAULTS, { min: 0.5, max: 2 }) };
 }
 
 /** Why a leg that should speak has no speech model. Which leg this is, the runner tells outright (`shared.reversed`). */
@@ -210,7 +211,7 @@ export function buildLocalInference(
 
   const config: LocalInferenceConfig = { asr, vad, translation, ...(limit ? { limit } : {}) };
   if (shared.segmentation.mode === 'sentences') config.jobSentences = shared.segmentation.sentencesPerRow;
-  if (context.speech && resolved.tts) config.tts = localTts(context.direction, s, resolved.tts.modelId);
+  if (context.speech && resolved.tts) config.tts = localTts(context.direction, s, resolved.tts.modelId, shared);
   else if (context.speech) config.ttsUnavailable = ttsMissingCode(context.direction, shared);
   return config;
 }

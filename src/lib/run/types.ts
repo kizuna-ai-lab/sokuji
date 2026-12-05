@@ -5,6 +5,7 @@
 // provider, plan or session module: they import it. The plan and the shape name the providers they hold by a type
 // parameter, `P`, which the provider definition (`src/lib/provider/types.ts`) and the modules above it bind.
 import type { Adapter, AdapterEvents, AdapterFrame, AdapterSession, FrameSource, SessionContext, StartRequest } from '../contract/adapter';
+import type { PlaybackSpeed } from '../audio/speed/setting';
 import type { Clock } from '../contract/clock';
 import type { SpeechEvents, SpeechSession, SpeechStartRequest } from '../contract/speech';
 import type { TranslationEvents, TranslationSession, TranslationStartRequest } from '../contract/translation';
@@ -56,8 +57,8 @@ export interface SharedSettings {
    * for no agent text then, as its split Both does not). Set by the run; absent: false.
    */
   bothLegs?: boolean;
-  /** The playback catch-up switch (`playbackCatchUp`) as it stood at start, fixed for the run: a builder that asks its server to pace speech would read it here. No builder reads it yet: Palabra's server tempo stays off (it dropped sentences, measured), so the client alone catches up. Set by the run; absent: false. */
-  catchUp?: boolean;
+  /** The playback speed setting as it stood at start, fixed for the run. The builders whose engine has a speed read it (Soniox, Edge, Local Inference, Local Native): in fixed mode the engine speaks at the fixed speed within its own range, in auto mode at 1. No server paces speech: Palabra's server tempo stays off (it dropped sentences, measured). Set by the run; absent: `SPEED_OFF`. */
+  speed?: PlaybackSpeed;
   /** The models this run's own readiness check found (F2): the list its settings component was shown, for the same effective-model function. */
   models: readonly ModelOption[];
   /** Turn detection as stored, read at start; absent: the defaults. */
@@ -110,6 +111,11 @@ export interface UnitCapabilities {
   faceToFace: boolean;
   /** False: the participant leg never speaks, whatever its switch says. */
   participantSpeech: boolean;
+  /**
+   * The fastest fixed speed (engine × client) the unit's speech keeps up with, ratio. Above it, fixed speed plays at
+   * this. Absent: no limit. Slowing down is never limited.
+   */
+  speedLimit?: number;
   /**
    * A unit that speaks: whether it has a voice for `language` (an app code). Absent: the unit speaks whatever its
    * provider translates into (a whole unit).

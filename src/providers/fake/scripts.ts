@@ -124,7 +124,7 @@ export function fakeScript(name: FakeScriptName): FakeScript {
         ],
       };
     case 'flood':
-      // Speech that arrives at 1.3 times real time for two minutes (catch-up's check): see `FLOOD`.
+      // Speech that arrives at 1.3 times real time for two minutes (auto speed's check): see `FLOOD`.
       return floodScript();
   }
 }

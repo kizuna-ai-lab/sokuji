@@ -237,6 +237,19 @@ describe('startComposite over a text unit and a speech unit: speech', () => {
     expect(voice.request.counts.get(2)).toBe(2);
   });
 
+  it("passes the speed a speech session spoke its audio at on", async () => {
+    const h = leg({ voice: { answers: true } });
+    await h.starting;
+    translate(h.emit(), 2, 'こんにちは。');
+    const [voice] = h.voice.voices;
+    voice.events.audio({ pcm: new Int16Array(4), ref: 2, speed: 1.3 });
+    voice.events.audio({ pcm: new Int16Array(4), ref: 2 });
+    const audio = h.rec.log.filter((e) => e.kind === 'audio').map((e) => e.payload).filter((p) => p.pcm.length === 4);
+    expect(audio).toHaveLength(2);
+    expect(audio[0]).toMatchObject({ ref: 2, speed: 1.3 });
+    expect(audio[1]).not.toHaveProperty('speed');
+  });
+
   it("passes the speech session's frames on", async () => {
     const h = leg();
     await h.starting;

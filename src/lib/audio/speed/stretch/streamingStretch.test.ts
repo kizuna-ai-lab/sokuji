@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
+import { STRETCH_PRE_ROLL_S } from '../constants';
+import { FIXED_SPEED_RANGE } from '../setting';
 import { StreamingStretch, STRETCH_SAMPLE_RATE } from './streamingStretch';
 
 const SR = STRETCH_SAMPLE_RATE;
@@ -66,6 +68,14 @@ describe('StreamingStretch (real Signalsmith module)', () => {
     expect(s.outputLatency).toBe(1440);
     expect(s.outputSeekLength(1.0)).toBe(2880);
     expect(s.outputSeekLength(1.5)).toBe(3600);
+    s.dispose();
+  });
+
+  it('gathers at most STRETCH_PRE_ROLL_S of input before its output starts, over the fixed speeds, and that much at the fastest', async () => {
+    const s = await StreamingStretch.create();
+    const preRollS = (rate: number) => s.outputSeekLength(rate) / SR;
+    for (let rate = FIXED_SPEED_RANGE.min; rate <= FIXED_SPEED_RANGE.max + 1e-9; rate += 0.05) expect(preRollS(rate)).toBeLessThanOrEqual(STRETCH_PRE_ROLL_S + 1e-9);
+    expect(preRollS(FIXED_SPEED_RANGE.max)).toBeCloseTo(STRETCH_PRE_ROLL_S, 6);
     s.dispose();
   });
 

@@ -9,6 +9,7 @@ import { EDGE_TTS_LANGUAGES } from '../../lib/local-inference/languageSupport';
 import { TtsEngine } from '../../lib/local-inference/engine/TtsEngine';
 import { directionKey } from '../../lib/local-inference/selection/types';
 import { isOff, startLocalSpeech, type LocalSpeechConfig } from '../../lib/local-inference/sessions/speechSession';
+import { SPEED_DEFAULTS, engineSpeedFor } from '../../lib/audio/speed/setting';
 import { sameStages } from '../../lib/plan/types';
 import type { UnitDefinition } from '../../lib/run/types';
 import type { EdgeSettings } from './settings';
@@ -41,11 +42,11 @@ export const edgeSpeechUnit: UnitDefinition<EdgeSettings, EdgeCredentials, Local
     participantSpeech: true,
     speaks: edgeSpeaks,
   }),
-  build: (context, s) => {
+  build: (context, s, shared) => {
     if (!context.speech) return { off: true };
     const { source, target } = context.direction;
     const edgeVoice = s.voices[directionKey(source, target)];
-    return { modelId: EDGE_MODEL_ID, speakerId: 0, speed: s.speed, ...(edgeVoice ? { edgeVoice } : {}) };
+    return { modelId: EDGE_MODEL_ID, speakerId: 0, speed: engineSpeedFor(shared.speed ?? SPEED_DEFAULTS, { min: 0.5, max: 2 }), ...(edgeVoice ? { edgeVoice } : {}) };
   },
   describe: (c) => (isOff(c) ? {} : { ttsModel: EDGE_MODEL_ID }),
   startSpeech: (request, events) => startLocalSpeech(() => new TtsEngine(), request, events),

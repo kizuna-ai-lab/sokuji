@@ -10,31 +10,44 @@ import type { EdgeSettings } from './settings';
 import { edgeSpeaks, edgeSpeechUnit } from './unit';
 
 const shared: SharedSettings = { pauses: { sourceSeconds: 0, translationSeconds: 0 }, reversed: () => false, segmentation: { mode: 'off', sentencesPerRow: 0 }, models: [] };
-const build = (s: EdgeSettings, direction: SessionContext['direction'], o: { speech?: boolean } = {}) =>
-  edgeSpeechUnit.build({ direction, speech: o.speech ?? true, turns: 'auto' }, s, shared);
+const build = (s: EdgeSettings, direction: SessionContext['direction'], o: { speech?: boolean; speed?: SharedSettings['speed'] } = {}) =>
+  edgeSpeechUnit.build({ direction, speech: o.speech ?? true, turns: 'auto' }, s, o.speed ? { ...shared, speed: o.speed } : shared);
 
 describe("Edge's speech unit", () => {
   it('occupies speech alone', () => {
     expect(edgeSpeechUnit.id).toBe('speech');
-    expect(edgeSpeechUnit.occupies({ voices: {}, speed: 1 }, new Set(['speech']))).toEqual(['speech']);
-    expect(edgeSpeechUnit.occupies({ voices: {}, speed: 1 }, new Set(['translation', 'speech']))).toBeNull();
+    expect(edgeSpeechUnit.occupies({ voices: {} }, new Set(['speech']))).toEqual(['speech']);
+    expect(edgeSpeechUnit.occupies({ voices: {} }, new Set(['translation', 'speech']))).toBeNull();
   });
 
   it('declares what the local speech unit does', () => {
-    const c = edgeSpeechUnit.capabilities({ voices: {}, speed: 1 });
+    const c = edgeSpeechUnit.capabilities({ voices: {} });
     expect(c).toMatchObject({ speech: 'optional', boundaries: 'silence', faceToFace: true, participantSpeech: true });
     expect(c.speaks).toBe(edgeSpeaks);
   });
 
   it("builds each leg with its own direction's voice", () => {
-    const s = { voices: { [directionKey('en', 'ja')]: 'ja-JP-NanamiNeural', [directionKey('ja', 'en')]: 'en-US-JennyNeural' }, speed: 1 };
+    const s = { voices: { [directionKey('en', 'ja')]: 'ja-JP-NanamiNeural', [directionKey('ja', 'en')]: 'en-US-JennyNeural' } };
     expect(build(s, { source: 'en', target: 'ja' })).toMatchObject({ modelId: 'edge-tts', speakerId: 0, speed: 1, edgeVoice: 'ja-JP-NanamiNeural' });
     expect(build(s, { source: 'ja', target: 'en' })).toMatchObject({ edgeVoice: 'en-US-JennyNeural' });
     expect(build(s, { source: 'en', target: 'ja' }, { speech: false })).toEqual({ off: true });
   });
 
   it('leaves the voice out while the direction has none', () => {
-    expect(build({ voices: {}, speed: 1.3 }, { source: 'en', target: 'ja' })).toEqual({ modelId: 'edge-tts', speakerId: 0, speed: 1.3 });
+    expect(build({ voices: {} }, { source: 'en', target: 'ja' })).toEqual({ modelId: 'edge-tts', speakerId: 0, speed: 1 });
+  });
+
+  it('speaks at the unified fixed speed, and at 1 in auto mode', () => {
+    const dir = { source: 'en', target: 'ja' };
+    expect(build({ voices: {} }, dir, { speed: { mode: 'fixed', max: 1.5, fixed: 1.7 } })).toMatchObject({ speed: 1.7 });
+    expect(build({ voices: {} }, dir, { speed: { mode: 'auto', max: 1.5, fixed: 1.7 } })).toMatchObject({ speed: 1 });
+    expect(build({ voices: {} }, dir, { speed: { mode: 'fixed', max: 1.5, fixed: 3 } })).toMatchObject({ speed: 2 });
+  });
+
+  it('ignores a stored `speed` of its own', () => {
+    const stored = { voices: {}, speed: 0.6 } as unknown as EdgeSettings;
+    expect(build(stored, { source: 'en', target: 'ja' })).toMatchObject({ speed: 1 });
+    expect(build(stored, { source: 'en', target: 'ja' }, { speed: { mode: 'fixed', max: 1.5, fixed: 1.7 } })).toMatchObject({ speed: 1.7 });
   });
 
   it('names the Edge model', () => {

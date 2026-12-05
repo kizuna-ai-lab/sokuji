@@ -1,21 +1,26 @@
-// The run hands playback each clip's catch-up facts (design §6.4), switched by the `catchUp` port, read at each clip.
+// The run hands playback each clip's speed facts (design §6.4), switched by the `speed` port, read once at the run's start.
 import { describe, expect, it, vi } from 'vitest';
 import { SAMPLE_RATE, type AdapterEvents, type AdapterSession, type StartRequest } from '../contract/adapter';
-import type { ClipFacts, ClipReport } from '../audio/catchUp/stage';
-import { MAX_CATCH_UP } from '../audio/catchUp/constants';
+import type { ClipFacts, ClipReport } from '../audio/speed/stage';
+import { DEFAULT_MAX_SPEED } from '../audio/speed/constants';
 import { createPlayback } from '../audio/playback';
 import type { AudioGraph } from '../audio/graph';
 import { createPcmTap } from '../audio/pcmTap';
 import type { RoutingSettings } from '../audio/routes';
-import { createInlineStretch } from '../audio/catchUp/stretch/inlineStretch';
+import { createInlineStretch } from '../audio/speed/stretch/inlineStretch';
 import { createVirtualClock } from '../contract/clock';
-import { CatchUpFacts } from './catchUpFacts';
+import { SpeedFacts } from './speedFacts';
 import type { LegName } from '../conversation/types';
 import { shapeWith, withWhole } from '../plan/testing';
 import { FAKE_WHOLE, fakeProvider } from '../../providers/fake/provider';
 import { createFakeSource } from '../../providers/fake/source';
 import { FAKE_DEFAULTS } from '../../providers/fake/settings';
 import type { RunnerDeps } from './ports';
+import { SPEED_OFF, type PlaybackSpeed } from '../audio/speed/setting';
+import { buildFake } from '../../providers/fake/provider';
+import type { FakeSettings } from '../../providers/fake/settings';
+import type { SessionContext } from '../contract/adapter';
+import type { SharedSettings } from '../run/types';
 import { createRunner } from './runner';
 import type { RunShape } from './types';
 
@@ -27,7 +32,9 @@ vi.mock('../diagnostics/report', async (importOriginal) => {
 });
 
 /** A run over sessions that only keep their events: the test speaks for each leg by hand. */
-function setup(o: { legs?: RunShape['legs']; catchUp?: RunnerDeps['catchUp'] } = {}) {
+const speedOf = (mode: PlaybackSpeed['mode'], max = 1.5, fixed = 1): NonNullable<RunnerDeps['speed']> => ({ read: () => ({ mode, max, fixed }) });
+
+function setup(o: { legs?: RunShape['legs']; speed?: RunnerDeps['speed']; built?: Array<SharedSettings['speed']>; speedLimit?: number } = {}) {
   const clock = createVirtualClock(0);
   const kept: Partial<Record<LegName, AdapterEvents>> = {};
   const requests: Array<StartRequest<unknown, unknown>> = [];
@@ -36,7 +43,7 @@ function setup(o: { legs?: RunShape['legs']; catchUp?: RunnerDeps['catchUp'] } =
     kept[request.context.direction.source === 'en' ? 'speaker' : 'participant'] = events;
     return { info: { transport: 'fake' }, appendAudio: () => {}, appendText: () => {}, beginTurn: () => {}, endTurn: () => {}, cancelTurn: () => {}, stop: async () => {} };
   };
-  const shape: RunShape = shapeWith(withWhole(fakeProvider, FAKE_WHOLE, { start }), {
+  const shape: RunShape = shapeWith(withWhole(fakeProvider, FAKE_WHOLE, { ...(o.speedLimit !== undefined ? { speedLimit: o.speedLimit } : {}), start, build: (context: SessionContext, settings: FakeSettings, shared: SharedSettings) => { o.built?.push(shared.speed); return buildFake(context, settings, shared); } }), {
     settings: FAKE_DEFAULTS,
     credentials: { apiKey: '' },
     pair: { source: 'en', target: 'ja' },
@@ -73,7 +80,7 @@ function setup(o: { legs?: RunShape['legs']; catchUp?: RunnerDeps['catchUp'] } =
     },
     frames: { frame: (leg, frame) => { frames.push({ leg, type: frame.type }); } },
     analytics: { track: () => {} },
-    ...(o.catchUp ? { catchUp: o.catchUp } : {}),
+    ...(o.speed ? { speed: o.speed } : {}),
     newSessionId: () => 'run1',
     timeoutMs: 1000,
   });
@@ -100,9 +107,9 @@ function exchange(events: AdapterEvents, n: number, voice?: LegName) {
   events.audio({ ref, pcm: new Int16Array(6 * SAMPLE_RATE), ...(voice ? { voice } : {}) });
 }
 
-describe('run — catch-up facts with each clip (design §6.4)', () => {
+describe('run — speed facts with each clip (design §6.4)', () => {
   it('hands playback each clip’s facts: from the fourth sentence of a lagging leg, its hint', async () => {
-    const h = setup({ catchUp: { enabled: () => true } });
+    const h = setup({ speed: speedOf('auto') });
     await h.runner.start();
     for (let n = 1; n <= 4; n++) exchange(h.events(), n);
     expect(h.played.map((p) => [p.leg, p.ref, p.facts])).toEqual([
@@ -110,25 +117,62 @@ describe('run — catch-up facts with each clip (design §6.4)', () => {
     ]);
   });
 
-  it('switched off, or with no catch-up port, every clip’s facts are empty; the switch is read at each clip', async () => {
-    const off = setup({ catchUp: { enabled: () => false } });
+  it('with fixed speed, or with no speed port, every clip’s facts are its rate alone: no hint, no engine factor', async () => {
+    const off = setup({ speed: speedOf('fixed') });
     const none = setup();
     for (const h of [off, none]) {
       await h.runner.start();
       for (let n = 1; n <= 4; n++) exchange(h.events(), n);
-      expect(h.played.map((p) => p.facts)).toEqual([{}, {}, {}, {}]);
+      expect(h.played.map((p) => p.facts)).toEqual([{ rate: 1 }, { rate: 1 }, { rate: 1 }, { rate: 1 }]);
     }
-    let on = true;
-    const live = setup({ catchUp: { enabled: () => on } });
+  });
+
+  it('fixed speed: a unit declaring a speed limit of 1 plays every clip at rate 1; the next run, on a unit without a limit, at the fixed speed', async () => {
+    const limited = setup({ speed: speedOf('fixed', 1.5, 1.5), speedLimit: 1 });
+    await limited.runner.start();
+    for (let n = 1; n <= 2; n++) exchange(limited.events(), n);
+    expect(limited.played.map((p) => p.facts)).toEqual([{ rate: 1 }, { rate: 1 }]);
+    await limited.runner.stop();
+    const open = setup({ speed: speedOf('fixed', 1.5, 1.5) });
+    await open.runner.start();
+    for (let n = 1; n <= 2; n++) exchange(open.events(), n);
+    expect(open.played.map((p) => p.facts)).toEqual([{ rate: 1.5 }, { rate: 1.5 }]);
+  });
+
+  it('fixed speed: a clip’s rate is the fixed speed over the speed its audio states; a clip with no ref has one too', async () => {
+    const h = setup({ speed: speedOf('fixed', 1.5, 1.8), speedLimit: 1.6 });
+    await h.runner.start();
+    h.events().audio({ pcm: new Int16Array(SAMPLE_RATE), speed: 1.3 });
+    h.events().audio({ ref: 2, pcm: new Int16Array(SAMPLE_RATE) });
+    expect(h.played.map((p) => p.facts)).toEqual([{ rate: expect.closeTo(1.6 / 1.3, 6) }, { rate: 1.6 }]);
+  });
+
+  it('reads the speed port once, at its own start: a flip mid-run does not move it, and the next run reads it afresh', async () => {
+    let mode: PlaybackSpeed['mode'] = 'auto';
+    const built: Array<SharedSettings['speed']> = [];
+    const live = setup({ speed: { read: () => ({ mode, max: 1.5, fixed: 1 }) }, built });
     await live.runner.start();
     for (let n = 1; n <= 4; n++) exchange(live.events(), n);
-    on = false;
+    mode = 'fixed';
     exchange(live.events(), 5);
-    expect(live.played.map((p) => p.facts)).toEqual([{}, {}, {}, { hint: 1.5 }, {}]);
+    expect(live.played.map((p) => p.facts)).toEqual([{}, {}, {}, { hint: 1.5 }, { hint: 1.5 }]);
+    expect(built).toEqual([{ mode: 'auto', max: 1.5, fixed: 1 }]);
+    await live.runner.stop();
+    const next = setup({ speed: { read: () => ({ mode, max: 1.5, fixed: 1 }) }, built });
+    await next.runner.start();
+    expect(built[1]).toEqual({ mode: 'fixed', max: 1.5, fixed: 1 });
+  });
+
+  it('hands the builders the speed the port read, whatever the shape carried; with no port, SPEED_OFF', async () => {
+    const built: Array<SharedSettings['speed']> = [];
+    const set = { mode: 'fixed' as const, max: 1.8, fixed: 1.2 };
+    await setup({ speed: { read: () => set }, built }).runner.start();
+    await setup({ built }).runner.start();
+    expect(built).toEqual([set, SPEED_OFF]);
   });
 
   it('a row read in the other leg’s voice: playback hears that voice, and the hint is the row’s own leg’s', async () => {
-    const h = setup({ legs: ['speaker', 'participant'], catchUp: { enabled: () => true } });
+    const h = setup({ legs: ['speaker', 'participant'], speed: speedOf('auto') });
     await h.runner.start();
     for (let n = 1; n <= 4; n++) exchange(h.events('speaker'), n, 'participant');
     expect(h.played.map((p) => [p.leg, p.voice, p.facts])).toEqual([
@@ -137,7 +181,7 @@ describe('run — catch-up facts with each clip (design §6.4)', () => {
   });
 
   it('hands each adapter the run’s pacing: a stream opened for a lagging ref is faster, and that ref’s next clips carry the factor', async () => {
-    const h = setup({ catchUp: { enabled: () => true } });
+    const h = setup({ speed: speedOf('auto') });
     await h.runner.start();
     const events = h.events();
     exchange(events, 1);
@@ -148,36 +192,36 @@ describe('run — catch-up facts with each clip (design §6.4)', () => {
     expect(h.played[h.played.length - 1]?.facts).toEqual({ engine: 1.3 });
   });
 
-  it('with the switch off the pacing answers the user’s speed and records nothing', async () => {
-    const h = setup({ catchUp: { enabled: () => false } });
+  it('with fixed speed the pacing answers the user’s speed and records nothing', async () => {
+    const h = setup({ speed: speedOf('fixed') });
     await h.runner.start();
     exchange(h.events(), 1);
     h.clock.advance(53_000);
     expect(h.requests[0].pacing!.speedFor({ voice: 'speaker', leg: 'speaker', ref: 2, speed: 1.1, min: 0.7, max: 1.3 })).toBe(1.1);
     h.events().audio({ ref: 2, pcm: new Int16Array(SAMPLE_RATE) });
-    expect(h.played[h.played.length - 1]?.facts).toEqual({});
+    expect(h.played[h.played.length - 1]?.facts).toEqual({ rate: 1 });
   });
 
-  it('a catch-up port that throws reads as off: the clip still plays, and it is reported once', async () => {
+  it('a speed port that throws reads as off: the clip still plays, and it is reported once', async () => {
     reportErrorSpy.mockClear();
-    const h = setup({ catchUp: { enabled: () => { throw new Error('store gone'); } } });
+    const h = setup({ speed: { read: () => { throw new Error('store gone'); } } });
     await h.runner.start();
     for (let n = 1; n <= 4; n++) exchange(h.events(), n);
-    expect(h.played.map((p) => p.facts)).toEqual([{}, {}, {}, {}]);
-    const reports = reportErrorSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'port:catchUp');
+    expect(h.played.map((p) => p.facts)).toEqual([{ rate: 1 }, { rate: 1 }, { rate: 1 }, { rate: 1 }]);
+    const reports = reportErrorSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'port:speed');
     expect(reports).toHaveLength(1);
   });
 
-  it('facts that cannot be made lose the catch-up, not the speech: the clip still plays, with no stretch added on top, and a streak of failures is reported once', async () => {
+  it('facts that cannot be made lose the speed-up, not the speech: the clip still plays, with no stretch added on top, and a streak of failures is reported once', async () => {
     reportWarningSpy.mockClear();
-    const spy = vi.spyOn(CatchUpFacts.prototype, 'facts').mockImplementation(() => { throw new Error('facts broke'); });
+    const spy = vi.spyOn(SpeedFacts.prototype, 'facts').mockImplementation(() => { throw new Error('facts broke'); });
     try {
-      const h = setup({ catchUp: { enabled: () => true } });
+      const h = setup({ speed: speedOf('auto') });
       await h.runner.start();
       for (let n = 1; n <= 3; n++) exchange(h.events(), n);
       // Its engine factor is unknown, so it is taken at the cap: no stretch on top of it, and the 1.5 limit holds.
-      expect(h.played.map((p) => [p.ref, p.facts])).toEqual([[2, { engine: MAX_CATCH_UP }], [4, { engine: MAX_CATCH_UP }], [6, { engine: MAX_CATCH_UP }]]);
-      const reports = () => reportWarningSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'catchUp:facts');
+      expect(h.played.map((p) => [p.ref, p.facts])).toEqual([[2, { engine: DEFAULT_MAX_SPEED }], [4, { engine: DEFAULT_MAX_SPEED }], [6, { engine: DEFAULT_MAX_SPEED }]]);
+      const reports = () => reportWarningSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'speed:facts');
       expect(reports()).toHaveLength(1);
       expect(reports()[0][1]).toContain('facts broke');
       // It works again, then breaks again: the next streak is reported, once.
@@ -194,21 +238,21 @@ describe('run — catch-up facts with each clip (design §6.4)', () => {
   });
 
   it('a playback that says stretching is off leads to one unavailable frame, with no clip report', async () => {
-    const h = setup({ catchUp: { enabled: () => true } });
+    const h = setup({ speed: speedOf('auto') });
     await h.runner.start();
     h.stretchOff('speaker');
     h.stretchOff('speaker');
-    expect(h.frames.filter((f) => f.type === 'playback.catch_up.unavailable')).toEqual([{ leg: 'speaker', type: 'playback.catch_up.unavailable' }]);
+    expect(h.frames.filter((f) => f.type === 'playback.speed.unavailable')).toEqual([{ leg: 'speaker', type: 'playback.speed.unavailable' }]);
   });
 
   it('a clip report that cannot be recorded does not lose the speech, and a streak of them is reported once', async () => {
     reportWarningSpy.mockClear();
-    const spy = vi.spyOn(CatchUpFacts.prototype, 'report').mockImplementation(() => { throw new Error('record broke'); });
+    const spy = vi.spyOn(SpeedFacts.prototype, 'report').mockImplementation(() => { throw new Error('record broke'); });
     try {
-      const h = setup({ catchUp: { enabled: () => true } });
+      const h = setup({ speed: speedOf('auto') });
       await h.runner.start();
       for (let n = 1; n <= 3; n++) h.report();
-      const reports = () => reportWarningSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'catchUp:record');
+      const reports = () => reportWarningSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'speed:record');
       expect(reports()).toHaveLength(1);
       spy.mockImplementation(() => {});
       h.report();
@@ -267,7 +311,7 @@ describe('run — the flood script through the runner, playback and the stretche
     sinks: { other: {}, me: {}, them: {} },
   };
 
-  /** The flood to its end and past it, with catch-up on or off; what the run framed and tracked, and the backlog as it was sampled. */
+  /** The flood to its end and past it, with auto speed on or off; what the run framed and tracked, and the backlog as it was sampled. */
   async function flood(on: boolean) {
     const clock = createVirtualClock(0);
     const { graph, advance } = movingGraph();
@@ -276,7 +320,7 @@ describe('run — the flood script through the runner, playback and the stretche
     const outstanding = new Set<Promise<unknown>>();
     const track = <T>(p: Promise<T>): Promise<T> => { outstanding.add(p); const done = () => { outstanding.delete(p); }; p.then(done, done); return p; };
     const playback = createPlayback(graph, { get: () => ROUTING, subscribe: () => () => {} }, clock, {
-      enabled: () => on,
+      speed: () => (on ? { mode: 'auto', max: 1.5, fixed: 1 } as const : SPEED_OFF),
       stretcher: {
         push: (voice, clips, aheadS, atS) => track(stretcher.push(voice, clips, aheadS, atS)),
         flush: (voice, atS) => track(stretcher.flush(voice, atS)),
@@ -308,7 +352,7 @@ describe('run — the flood script through the runner, playback and the stretche
       playback,
       frames: { frame: (leg, frame) => { frames.push({ leg, type: frame.type, payload: frame.payload as Record<string, number | boolean | string> }); } },
       analytics: { track: (event, properties) => { tracked.push({ event, properties: properties as Record<string, unknown> }); } },
-      catchUp: { enabled: () => on },
+      speed: speedOf(on ? 'auto' : 'fixed'),
       newSessionId: () => 'flood',
       timeoutMs: 1000,
     });
@@ -325,12 +369,12 @@ describe('run — the flood script through the runner, playback and the stretche
     return { frames, tracked, backlog };
   }
 
-  it('with catch-up on, the voice stays within seconds of the speaker: trimmed, stretched, and summarised once', async () => {
+  it('with auto speed on, the voice stays within seconds of the speaker: trimmed, stretched, and summarised once', async () => {
     const r = await flood(true);
-    const summaries = r.frames.filter((f) => f.type === 'playback.catch_up.summary');
+    const summaries = r.frames.filter((f) => f.type === 'playback.speed.summary');
     expect(summaries).toHaveLength(1);
     const [summary] = summaries;
-    expect(r.frames.some((f) => f.type === 'playback.catch_up.unavailable')).toBe(false);
+    expect(r.frames.some((f) => f.type === 'playback.speed.unavailable')).toBe(false);
     // 60 clips of 2.6 s arrive over two minutes.
     expect(summary.payload.clips).toBe(60);
     expect(summary.payload.received_s).toBeCloseTo(156, 0);
@@ -344,26 +388,27 @@ describe('run — the flood script through the runner, playback and the stretche
     expect(summary.payload.backlog_max_ms).toBeLessThan(BACKLOG_BOUND_MS);
     expect(summary.payload.lag_max_ms).toBeLessThan(LAG_BOUND_MS);
     // The lag over the heard source: a per-ref frame each, whose lag stays inside the same sort of bound.
-    const refs = r.frames.filter((f) => f.type === 'playback.catch_up');
+    const refs = r.frames.filter((f) => f.type === 'playback.speed');
     expect(refs).toHaveLength(60);
     expect(refs.some((f) => Number(f.payload.rate_max) > 1)).toBe(true);
     expect(refs.some((f) => Number(f.payload.trimmed_s) > 0)).toBe(true);
-    // One `playback_catch_up` per voice, carrying the same figures.
-    const events = r.tracked.filter((t) => t.event === 'playback_catch_up');
+    // One `playback_speed` per voice, carrying the same figures.
+    const events = r.tracked.filter((t) => t.event === 'playback_speed');
     expect(events).toHaveLength(1);
-    expect(events[0].properties).toMatchObject({ session_id: 'flood', channel: 'speaker', enabled: true, clips: 60 });
+    expect(events[0].properties).toMatchObject({ session_id: 'flood', channel: 'speaker', speed_mode: 'auto', clips: 60 });
     expect(events[0].properties.backlog_p95_ms).toBe(summary.payload.backlog_p95_ms);
   });
 
-  it('with catch-up off, nothing is trimmed or stretched, and the backlog only grows', async () => {
+  it('with fixed speed, nothing is trimmed or stretched, and the backlog only grows', async () => {
     const r = await flood(false);
-    const [summary] = r.frames.filter((f) => f.type === 'playback.catch_up.summary');
+    const [summary] = r.frames.filter((f) => f.type === 'playback.speed.summary');
     expect(summary).toBeDefined();
-    expect(summary.payload.enabled).toBe(false);
+    expect(summary.payload.speed_mode).toBe('fixed');
+    expect(summary.payload).not.toHaveProperty('enabled');
     expect(summary.payload.rate_max).toBe(1);
     expect(summary.payload.trimmed_s).toBe(0);
     expect(summary.payload.stretched_s).toBe(0);
-    expect(r.frames.filter((f) => f.type === 'playback.catch_up').every((f) => f.payload.rate_max === 1)).toBe(true);
+    expect(r.frames.filter((f) => f.type === 'playback.speed').every((f) => f.payload.rate_max === 1)).toBe(true);
     // 0.6 s more arrives than plays in every 2 s: after two minutes the voice is far behind.
     const atEnd = r.backlog.find((b) => b.at >= 120_000)!;
     expect(atEnd.s).toBeGreaterThan(10);

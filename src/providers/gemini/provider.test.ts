@@ -71,6 +71,10 @@ describe('the Gemini definition', () => {
     expect(geminiProvider.session).toBeUndefined();
   });
 
+  it('declares a speed limit of 1: fixed speed plays its speech at most as fast as it arrives', () => {
+    expect(whole.capabilities(GEMINI_DEFAULTS).speedLimit).toBe(1);
+  });
+
   it('takes typed text on a dialogue model, and none on Live Translate, which ignores it — no model chosen reads as Live Translate', () => {
     expect(whole.capabilities({ ...GEMINI_DEFAULTS, model: DIALOGUE }).textInput).toBe(true);
     expect(whole.capabilities({ ...GEMINI_DEFAULTS, model: TRANSLATE }).textInput).toBe(false);

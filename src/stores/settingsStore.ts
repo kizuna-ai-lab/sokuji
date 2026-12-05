@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {create} from 'zustand';
 import {subscribeWithSelector} from 'zustand/middleware';
 import {ServiceFactory} from '../services/ServiceFactory';
@@ -20,6 +21,7 @@ import {
 import { useNativeModelStore } from './nativeModelStore';
 import useAudioStore, { speakerChannelInScope } from './audioStore';
 import useLogStore from './logStore';
+import { normalizeSpeed, SPEED_DEFAULTS, type PlaybackSpeed, type SpeedMode } from '../lib/audio/speed/setting';
 import { effectiveTextOnly } from '../utils/effectiveTextOnly';
 import { getSubtitleSurface } from '../components/Subtitle/surfaces';
 import { canEnterSubtitleMode } from '../components/Subtitle/subtitleEnterGate';
@@ -70,7 +72,9 @@ export interface CommonSettings {
   theme: ThemeSetting;
   textOnly: boolean;
   keepReplayAudio: boolean;
-  playbackCatchUp: boolean;
+  playbackSpeedMode: SpeedMode;
+  autoMaxSpeed: number;
+  fixedSpeed: number;
   autoSaveOnStop: boolean;
   diagnosticLogs: boolean;
   /** Share usage data: which pages and features are used, never content (General). On by default. */
@@ -178,7 +182,9 @@ const defaultCommonSettings: CommonSettings = {
   theme: 'dark',
   textOnly: false,
   keepReplayAudio: false,
-  playbackCatchUp: true,
+  playbackSpeedMode: SPEED_DEFAULTS.mode,
+  autoMaxSpeed: SPEED_DEFAULTS.max,
+  fixedSpeed: SPEED_DEFAULTS.fixed,
   autoSaveOnStop: false,
   diagnosticLogs: false,
   shareUsageData: true,
@@ -247,9 +253,12 @@ export interface SettingsStore {
   // on the next session.
   keepReplayAudio: boolean;
 
-  // Catch up when the spoken translation falls behind: shorten long pauses and
-  // speed playback up (bounded). On by default; the app's playback reads it at each clip (`appAudio.ts`) and the session run reads it for each clip's catch-up facts.
-  playbackCatchUp: boolean;
+  // Playback speed: auto paces spoken translation up to `autoMaxSpeed` when it falls behind;
+  // fixed plays every clip at `fixedSpeed`. The app's playback reads all three at each clip
+  // (`appAudio.ts`); the session run reads all three once, at its start.
+  playbackSpeedMode: SpeedMode;
+  autoMaxSpeed: number;
+  fixedSpeed: number;
 
   // Auto-save the whole conversation — both sides, originals and
   // translations — as a .txt file whenever a session ends, whatever the
@@ -303,7 +312,9 @@ export interface SettingsStore {
   setUILanguage: (lang: string) => Promise<void>;
   setTextOnly: (textOnly: boolean) => void;
   setKeepReplayAudio: (keepReplayAudio: boolean) => Promise<void>;
-  setPlaybackCatchUp: (playbackCatchUp: boolean) => Promise<void>;
+  setPlaybackSpeedMode: (mode: SpeedMode) => Promise<void>;
+  setAutoMaxSpeed: (max: number) => Promise<void>;
+  setFixedSpeed: (fixed: number) => Promise<void>;
   setAutoSaveOnStop: (autoSaveOnStop: boolean) => Promise<void>;
   setNotesAfterSession: (on: boolean) => Promise<void>;
   setNotesExplained: (explained: boolean) => Promise<void>;
@@ -489,11 +500,29 @@ const useSettingsStore = create<SettingsStore>()(
       }
     },
 
-    setPlaybackCatchUp: async (playbackCatchUp) => {
-      const previous = get().playbackCatchUp;
-      set({playbackCatchUp});
-      if (!await persistSetting('settings.common.playbackCatchUp', playbackCatchUp)) {
-        set({playbackCatchUp: previous});
+    setPlaybackSpeedMode: async (playbackSpeedMode) => {
+      const previous = get().playbackSpeedMode;
+      set({playbackSpeedMode});
+      if (!await persistSetting('settings.common.playbackSpeedMode', playbackSpeedMode)) {
+        set({playbackSpeedMode: previous});
+      }
+    },
+
+    setAutoMaxSpeed: async (raw) => {
+      const autoMaxSpeed = normalizeSpeed({ max: raw }).max;
+      const previous = get().autoMaxSpeed;
+      set({autoMaxSpeed});
+      if (!await persistSetting('settings.common.autoMaxSpeed', autoMaxSpeed)) {
+        set({autoMaxSpeed: previous});
+      }
+    },
+
+    setFixedSpeed: async (raw) => {
+      const fixedSpeed = normalizeSpeed({ fixed: raw }).fixed;
+      const previous = get().fixedSpeed;
+      set({fixedSpeed});
+      if (!await persistSetting('settings.common.fixedSpeed', fixedSpeed)) {
+        set({fixedSpeed: previous});
       }
     },
 
@@ -768,7 +797,11 @@ const useSettingsStore = create<SettingsStore>()(
         const theme = isThemeSetting(storedTheme) ? storedTheme : defaultCommonSettings.theme;
         const textOnly = await service.getSetting('settings.common.textOnly', defaultCommonSettings.textOnly);
         const keepReplayAudio = await service.getSetting('settings.common.keepReplayAudio', defaultCommonSettings.keepReplayAudio);
-        const playbackCatchUp = await service.getSetting('settings.common.playbackCatchUp', defaultCommonSettings.playbackCatchUp);
+        const speed = normalizeSpeed({
+          mode: await service.getSetting<unknown>('settings.common.playbackSpeedMode', defaultCommonSettings.playbackSpeedMode),
+          max: await service.getSetting<unknown>('settings.common.autoMaxSpeed', defaultCommonSettings.autoMaxSpeed),
+          fixed: await service.getSetting<unknown>('settings.common.fixedSpeed', defaultCommonSettings.fixedSpeed),
+        });
         const autoSaveOnStop = await service.getSetting('settings.common.autoSaveOnStop', defaultCommonSettings.autoSaveOnStop);
         const notesAfterSession = await service.getSetting('settings.notes.afterSession', defaultCommonSettings.notesAfterSession) === true;
         const notesExplained = await service.getSetting('settings.notes.explained', defaultCommonSettings.notesExplained) === true;
@@ -818,7 +851,9 @@ const useSettingsStore = create<SettingsStore>()(
           theme,
           textOnly,
           keepReplayAudio,
-          playbackCatchUp,
+          playbackSpeedMode: speed.mode,
+          autoMaxSpeed: speed.max,
+          fixedSpeed: speed.fixed,
           autoSaveOnStop,
           notesAfterSession,
           notesExplained,
@@ -952,7 +987,12 @@ export const useSettingsLoaded = () => useSettingsStore((state) => state.setting
 // Actions
 export const useTextOnly = () => useSettingsStore((state) => state.textOnly);
 export const useKeepReplayAudio = () => useSettingsStore((state) => state.keepReplayAudio);
-export const usePlaybackCatchUp = () => useSettingsStore((state) => state.playbackCatchUp);
+export const usePlaybackSpeed = (): PlaybackSpeed => {
+  const mode = useSettingsStore((state) => state.playbackSpeedMode);
+  const max = useSettingsStore((state) => state.autoMaxSpeed);
+  const fixed = useSettingsStore((state) => state.fixedSpeed);
+  return useMemo(() => ({ mode, max, fixed }), [mode, max, fixed]);
+};
 export const useAutoSaveOnStop = () => useSettingsStore((state) => state.autoSaveOnStop);
 export const useDiagnosticLogs = () => useSettingsStore((state) => state.diagnosticLogs);
 export const useSetDiagnosticLogs = () => useSettingsStore((state) => state.setDiagnosticLogs);
@@ -973,7 +1013,9 @@ export const useSetProvider = () => useSettingsStore((state) => state.setProvide
 export const useSetUILanguage = () => useSettingsStore((state) => state.setUILanguage);
 export const useSetTextOnly = () => useSettingsStore((state) => state.setTextOnly);
 export const useSetKeepReplayAudio = () => useSettingsStore((state) => state.setKeepReplayAudio);
-export const useSetPlaybackCatchUp = () => useSettingsStore((state) => state.setPlaybackCatchUp);
+export const useSetPlaybackSpeedMode = () => useSettingsStore((state) => state.setPlaybackSpeedMode);
+export const useSetAutoMaxSpeed = () => useSettingsStore((state) => state.setAutoMaxSpeed);
+export const useSetFixedSpeed = () => useSettingsStore((state) => state.setFixedSpeed);
 export const useSetAutoSaveOnStop = () => useSettingsStore((state) => state.setAutoSaveOnStop);
 export const useNotesAfterSession = () => useSettingsStore((state) => state.notesAfterSession);
 export const useNotesExplained = () => useSettingsStore((state) => state.notesExplained);

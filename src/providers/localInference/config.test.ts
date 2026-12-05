@@ -72,13 +72,14 @@ function settings(overrides: Partial<LocalInferenceSettings> = {}): LocalInferen
   return { ...LOCAL_INFERENCE_DEFAULTS, ...overrides };
 }
 
-function shared(overrides: { reversed?: boolean; segmentation?: SharedSettings['segmentation']; words?: SharedSettings['words']; lineUp?: SharedSettings['lineUp']; turnDetection?: Partial<TurnDetectionSettings> } = {}): SharedSettings {
+function shared(overrides: { speed?: SharedSettings['speed']; reversed?: boolean; segmentation?: SharedSettings['segmentation']; words?: SharedSettings['words']; lineUp?: SharedSettings['lineUp']; turnDetection?: Partial<TurnDetectionSettings> } = {}): SharedSettings {
   return {
     pauses: { sourceSeconds: 0, translationSeconds: 0 },
     reversed: () => overrides.reversed ?? false,
     segmentation: overrides.segmentation ?? { mode: 'off', sentencesPerRow: 0 },
     models: [],
     localModels: models,
+    ...(overrides.speed ? { speed: overrides.speed } : {}),
     ...(overrides.words ? { words: overrides.words } : {}),
     ...(overrides.lineUp ? { lineUp: overrides.lineUp } : {}),
     ...(overrides.turnDetection ? { turnDetection: { ...TURN_DETECTION_DEFAULTS, ...overrides.turnDetection } } : {}),
@@ -267,6 +268,17 @@ describe('buildLocalInference', () => {
     const theirs = buildLocalInference(ctx({ source: 'en', target: 'ja' }, { speech: true }), s, shared({ reversed: true })) as LocalInferenceConfig;
     expect(mine.tts).toEqual({ modelId: 'piper-en', speakerId: 3, speed: 1 });
     expect(theirs.tts).toEqual({ modelId: 'piper-ja', speakerId: 5, speed: 1 });
+  });
+
+  it('speaks at the unified fixed speed, at 1 in auto mode, and ignores a stored ttsSpeed', () => {
+    resolved({ 'ja>en': { asr: 'a', translation: 't', tts: 'piper-en' } });
+    const speakAt = (speed: SharedSettings['speed'], s = settings()) =>
+      (buildLocalInference(ctx({ source: 'ja', target: 'en' }, { speech: true }), s, shared({ speed })) as LocalInferenceConfig).tts?.speed;
+    expect(speakAt({ mode: 'fixed', max: 1.5, fixed: 1.7 })).toBe(1.7);
+    expect(speakAt({ mode: 'auto', max: 1.5, fixed: 1.7 })).toBe(1);
+    expect(speakAt(undefined)).toBe(1);
+    expect(speakAt({ mode: 'fixed', max: 1.5, fixed: 3 })).toBe(2);
+    expect(speakAt({ mode: 'auto', max: 1.5, fixed: 1 }, { ...settings(), ttsSpeed: 0.6 } as unknown as LocalInferenceSettings)).toBe(1);
   });
 
   it("speaks in the model's default speaker when the direction has none", () => {

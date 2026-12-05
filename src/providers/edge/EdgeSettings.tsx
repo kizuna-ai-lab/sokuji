@@ -1,12 +1,11 @@
 // Edge's voices, in the line-up's speech card when Edge speaks (mock v18 ②): one voice per direction that speaks,
-// from the voices of the language it speaks, each with a preview, and the speed they are read at. The voice is this
+// from the voices of the language it speaks, each with a preview. The voice is this
 // device's setting for that direction (`voices[dir]` of Edge's own settings), the one a session reads.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Play } from 'lucide-react';
 import { StagePart } from '../../components/providers/stageParts';
 import { useRunPair } from '../../components/providers/useProviderEntry';
-import { TtsSpeedControl } from '../../components/Settings/sections/LocalSettingsControls';
 import { languageNameFor } from '../../components/Settings/engine/languageName';
 import type { Voice } from '../../lib/edge-tts/edgeTts';
 import { previewEdgeVoice } from '../../lib/edge-tts/preview';
@@ -128,7 +127,6 @@ export function EdgeSettingsView({ settings, update, disabled = false, pair: own
           })}
         </div>
       )}
-      <TtsSpeedControl value={settings.speed} onChange={(speed) => update({ speed })} disabled={disabled} />
     </StagePart>
   );
 }

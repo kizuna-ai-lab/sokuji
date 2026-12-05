@@ -69,11 +69,11 @@ export interface StartRequest<C, K> {
   punctuate?: Punctuator;
   /** The chosen capture area, for the Qwen adapter; absent: no screen context, and no adapter declares video. */
   frames?: FrameSource;
-  /** Engine-side catch-up, for a voice whose stream speed is fixed for its life (Soniox). Absent: every stream opens at the user's speed. */
+  /** Engine-side speed-up, for a voice whose stream speed is fixed for its life (Soniox). Absent: every stream opens at the user's speed. */
   pacing?: EnginePacing;
 }
 
-/** Engine-side catch-up, asked when a voice opens a stream whose speed is fixed for its life (Soniox, design §6.5). */
+/** Engine-side speed-up, asked when a voice opens a stream whose speed is fixed for its life (Soniox, design §6.5). */
 export interface EnginePacing {
   /** The speed to open with: `speed` (the user's) × the engine factor for this ref, within [min, max]; the applied factor is recorded for the ref's clips. */
   speedFor(o: { voice: LegName; leg: LegName; ref: Ref; speed: number; min: number; max: number }): number;
@@ -152,8 +152,9 @@ export interface AdapterEvents {
    *  `range` absent: this segment's audio, which characters unknown.
    *  `voice`: the leg whose voice reads this audio and whose ear plays it, when it is not this leg's — a
    *  translation into the other leg's language, read by that leg (Soniox face-to-face). The segment, its
-   *  ranges and its replay stay on this leg. Absent: this leg's own voice. */
-  audio(e: { pcm: Int16Array; ref?: Ref; range?: TextRange; voice?: LegName }): void;
+   *  ranges and its replay stay on this leg. Absent: this leg's own voice.
+   *  `speed`: the speed the engine spoke this audio at, ratio. Absent: 1. */
+  audio(e: { pcm: Int16Array; ref?: Ref; range?: TextRange; voice?: LegName; speed?: number }): void;
   /**
    * Sets the ranges of speech this adapter already emitted for `ref`
    * (Stage 2 Soniox, ruling 2): `index` is the entry's place among this

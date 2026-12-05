@@ -33,7 +33,6 @@ describe('SONIOX_DEFAULTS', () => {
       endpointSensitivity: 0,
       endpointLatencyAdjustmentLevel: 0,
       endpointMaxDelayMs: 2000,
-      ttsSpeed: 1,
     });
   });
 });

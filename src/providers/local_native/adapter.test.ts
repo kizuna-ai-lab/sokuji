@@ -447,6 +447,18 @@ describe('speech out', () => {
     conformant(t.log, speaking);
   });
 
+  it.each([['qwen3_tts', 1], ['supertonic', 1.5]])('its audio states the speed the engine spoke at: %s at a requested 1.5 is %s', async (family, stated) => {
+    const t = begin(config({ tts: { ...TTS, speed: 1.5 } }), speaking);
+    t.asr.ready(); t.translation.ready(); t.tts.ready({ family }); t.turns.ready();
+    await t.starting;
+    t.asr.final('こんにちは');
+    t.translation.answer('Hello.');
+    await settle();
+    t.tts.say();
+    await settle();
+    expect(ofKind(t.log, 'audio').map((a) => a.speed)).toEqual([stated]);
+  });
+
   it('a streaming sentence arrives chunk by chunk, and its range is filled in afterwards (#578 ruling 9)', async () => {
     const t = begin(config({ tts: TTS }), speaking);
     t.asr.ready(); t.translation.ready(); t.tts.ready({ streaming: true }); t.turns.ready();
@@ -628,7 +640,7 @@ describe('when an utterance was heard (design §6.4)', () => {
     conformant(t.log, silent);
   });
 
-  it('the source catch-up reads is as long as before: from the first piece’s start to the last one’s end', async () => {
+  it('the source auto speed reads is as long as before: from the first piece’s start to the last one’s end', async () => {
     const t = await open();
     t.clock.advance(5000);
     t.asr.onResult?.({ text: '今日は。晴れ。', durationMs: 1000, recognitionTimeMs: 300 });

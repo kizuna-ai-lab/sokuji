@@ -39,6 +39,7 @@ import { useTranslation } from 'react-i18next';
 import { ORG_REFUSAL_CODES, orgNoticeParams } from '../../../lib/session/orgNotice';
 import { noticeText } from '../../../lib/view/noticeText';
 import { useAccountStore } from '../../../stores/accountStore';
+import { usePlaybackSpeed } from '../../../stores/settingsStore';
 import VoiceLibrarySection, { type VoiceEntry } from './VoiceLibrarySection';
 import {
   SonioxVoicesError,
@@ -60,8 +61,8 @@ import {
 import type { VoiceLibrarySource } from './voiceLibrarySource';
 
 export interface SonioxVoiceSectionProps {
-  /** `targetLanguage` and `ttsSpeed` drive the preview audition so it matches
-   *  what the session would actually speak. `apiKey`/`region` are NOT read
+  /** `targetLanguage` drives the preview audition so it matches what the
+   *  session would actually speak (its speed comes from the playback speed setting). `apiKey`/`region` are NOT read
    *  by this component: preview synthesizes through `source.preview`, which
    *  already carries the credential it was constructed with (see
    *  `byokVoiceSource` in `voiceLibrarySource.ts`) — the preview path is
@@ -72,7 +73,6 @@ export interface SonioxVoiceSectionProps {
     voice: string;
     apiKey: string;
     targetLanguage: string;
-    ttsSpeed: number;
     region?: string;
   };
   onUpdate: (patch: { voice: string }) => void;
@@ -207,6 +207,9 @@ const SonioxVoiceSection: React.FC<SonioxVoiceSectionProps> = ({
   participant,
 }) => {
   const { t } = useTranslation();
+  // The audition speaks as a run would: the fixed speed (clamped to the voice's range below), 1.0 in auto mode.
+  const playback = usePlaybackSpeed();
+  const previewSpeed = playback.mode === 'fixed' ? playback.fixed : 1;
   // Latest-value ref so an in-flight `refresh()` can tell, at resolution
   // time, whether the source it was issued against is still current — an
   // explicit guard alongside the generation counter below rather than
@@ -476,7 +479,7 @@ const SonioxVoiceSection: React.FC<SonioxVoiceSectionProps> = ({
     // `sonioxTts`): the slider already constrains this in practice, so
     // clamping here is defensive, but the two paths reading the same setting
     // should agree on its bounds rather than one trusting the raw value.
-    const speed = clampNumber(settings.ttsSpeed, 0.7, 1.3, 1.0);
+    const speed = clampNumber(previewSpeed, 0.7, 1.3, 1.0);
     const cacheKey = previewCacheKey(requestSource.cacheNamespace ?? '', id, sample.language, speed);
     setCaptureError(null);
     const cached = getCachedPreview(cacheKey);
@@ -505,7 +508,7 @@ const SonioxVoiceSection: React.FC<SonioxVoiceSectionProps> = ({
       setCaptureError(mapTtsError(e).message);
       return null;
     }
-  }, [source, settings.targetLanguage, settings.ttsSpeed, t]);
+  }, [source, settings.targetLanguage, previewSpeed, t]);
 
   // Latest selection, read at auto-select time: the ready-wait below runs for
   // up to a minute in the background, and a choice the user made meanwhile

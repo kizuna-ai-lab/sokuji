@@ -18,7 +18,7 @@ export type FromWorker = { id: number } & ({ reply: StretchReply } | { error: st
 type Counts = Pick<StretchReply, 'entries' | 'exits' | 'starved'>;
 const ZERO: Counts = { entries: 0, exits: 0, starved: 0 };
 
-export const EMPTY_REPLY: StretchReply = { clips: [], holding: false, stretching: false, entries: 0, exits: 0, starved: 0 };
+export const EMPTY_REPLY: StretchReply = { clips: [], holding: false, stretching: false, entering: false, entries: 0, exits: 0, starved: 0 };
 
 /** One VoiceStretcher per voice, made on first use. Messages are handled one at a time, in arrival order. */
 export function createStretchHandler(
