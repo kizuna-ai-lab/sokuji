@@ -42,7 +42,8 @@ export interface NativeStageConfig {
  * (#578 ruling 18).
  */
 export interface LocalNativeConfig {
-  asr: NativeStageConfig;
+  /** `streaming`: the card runs on the streaming backend, whose result durations count from the stream's start. */
+  asr: NativeStageConfig & { streaming?: true };
   /** The app's turn detection (`settings.turnDetection.*`), as the detector reads it. */
   vad: VadWebConfig;
   /** The longest speech one segment runs: {@link NATIVE_LIMIT}. */
@@ -136,7 +137,7 @@ export function buildLocalNative(
     translation = { ...stage(resolved.translation, s.translationDevice), instructions, wrapTranscript };
   }
 
-  const asr = stage(resolved.asr, s.asrDevice);
+  const asr = { ...stage(resolved.asr, s.asrDevice), ...(facts.catalog()[resolved.asr.modelId]?.streaming ? { streaming: true as const } : {}) };
   const config: LocalNativeConfig = {
     asr,
     vad: vadConfigOf(shared.turnDetection ?? TURN_DETECTION_DEFAULTS, true),

@@ -536,9 +536,12 @@ class NativeSession implements AdapterSession {
 
   /**
    * When the utterance a final ends was heard, on the run's clock: LocalInference's offline rule — the result comes
-   * after recognition, so its span ends when recognition began and starts its length before. None without a length.
+   * after recognition, so its span ends when recognition began and starts its length before. None without a length,
+   * and none from a streaming recognizer: the engine reports the audio fed to its stream so far, not this utterance's
+   * length, so a later final would be spread back toward the session's start.
    */
   private heardSpan(result: { durationMs: number; recognitionTimeMs: number }, text: string): HeardSpan | null {
+    if (this.config.asr.streaming) return null;
     const duration = result.durationMs;
     if (!(Number.isFinite(duration) && duration > 0)) return null;
     const recognition = Number.isFinite(result.recognitionTimeMs) ? Math.max(0, result.recognitionTimeMs) : 0;

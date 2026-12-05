@@ -653,6 +653,15 @@ describe('when an utterance was heard (design §6.4)', () => {
     expect(first.endAt).toBe(4300);
   });
 
+  it('a streaming recognizer’s final states no heard span: its duration counts from the stream’s start, not from the utterance', async () => {
+    const t = await open(config({ asr: { modelId: 'asr-a', device: 'auto', streaming: true } }));
+    t.clock.advance(65_000);
+    // The engine reports the cumulative audio fed to the stream: 60 s of it, for a short final.
+    t.asr.onResult?.({ text: 'こんにちは', durationMs: 60_000, recognitionTimeMs: 0 });
+    expect(sourceTexts(t.log).map((e) => e.heard)).toEqual([undefined]);
+    conformant(t.log, silent);
+  });
+
   it('a final without a length states none, as before', async () => {
     const t = await open();
     t.asr.onResult?.({ text: 'こんにちは', durationMs: 0, recognitionTimeMs: 100 });
