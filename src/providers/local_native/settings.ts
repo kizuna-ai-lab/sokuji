@@ -14,7 +14,6 @@ import { getLocalInferenceLanguages, getLocalInferenceTargetLanguages } from '..
 export interface LocalNativeSettings {
   /** Per-direction model choices, keyed `src→tgt`. '' in any stage means auto; `variant` pins a quant. */
   selections: Selections;
-  ttsSpeed: number;
   /** `builtin:<name>`, `custom:<id>`, or '' for the per-language default. One value for every TTS model. */
   ttsVoice: string;
   asrDevice: NativeDevice;
@@ -30,7 +29,6 @@ export interface LocalNativeSettings {
 
 export const LOCAL_NATIVE_DEFAULTS: LocalNativeSettings = {
   selections: {},
-  ttsSpeed: 1.0,
   ttsVoice: '',
   asrDevice: 'auto',
   translationDevice: 'auto',

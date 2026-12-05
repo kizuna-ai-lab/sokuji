@@ -10,6 +10,7 @@ import { voiceCapability } from '../../lib/local-inference/native/nativeCatalog'
 import { SP } from '../../lib/lineup/types';
 import { sameStages } from '../../lib/plan/types';
 import type { ProviderRefusal, UnitDefinition } from '../../lib/run/types';
+import { SPEED_DEFAULTS, engineSpeedFor } from '../../lib/audio/speed/setting';
 import type { LocalNativeCredentials } from './adapter';
 import { nativeModelsOf, oneSideAtATime } from './config';
 import { nativeEngines, type LocalNativeEngines } from './engines';
@@ -43,7 +44,7 @@ export function createNativeSpeechUnit(deps: { engines?: Pick<LocalNativeEngines
         modelId: tts.modelId,
         ...(tts.variant ? { variant: tts.variant } : {}),
         device: s.ttsDevice,
-        speed: s.ttsSpeed,
+        speed: engineSpeedFor(shared.speed ?? SPEED_DEFAULTS, { min: 0.5, max: 2 }),
         voice: s.ttsVoice,
         capability: info ? voiceCapability(info) : null,
         host: facts,

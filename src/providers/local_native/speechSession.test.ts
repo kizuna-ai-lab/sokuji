@@ -73,6 +73,32 @@ describe("Local Native's speech session", () => {
     expect(checkSpeech(h.log)).toEqual([]);
   });
 
+  describe('the speed its audio states', () => {
+    const speeds = (log: SpeechLog) => log.flatMap((r) => (r.kind === 'audio' ? [(r.payload as { speed?: number }).speed] : []));
+    const speakWith = async (family: string, streaming: boolean) => {
+      const h = create(voice({ speed: 1.5 }));
+      const opening = h.session.open();
+      h.tts.ready({ streaming, rtf: 0.1, family });
+      await opening;
+      await flush();
+      h.session.speak(1, 'Good night.', [0, 11], 'en');
+      await flush();
+      if (streaming) { h.tts.chunk(new Float32Array(4800).fill(0.1)); h.tts.finish(); } else h.tts.say();
+      await flush();
+      return h;
+    };
+
+    it('is 1 for a family that ignores the speed, and the speed asked for one that honours it', async () => {
+      expect(speeds((await speakWith('qwen3_tts', false)).log)).toEqual([1]);
+      expect(speeds((await speakWith('supertonic', false)).log)).toEqual([1.5]);
+    });
+
+    it('says the same of streamed chunks', async () => {
+      expect(speeds((await speakWith('qwen3_tts', true)).log)).toEqual([1]);
+      expect(speeds((await speakWith('supertonic', true)).log)).toEqual([1.5]);
+    });
+  });
+
   it('a leg built silent with no voice for its target says so once when it opens', async () => {
     const h = create({ off: true, unavailable: 'speaker_tts_missing' });
     await h.session.open();

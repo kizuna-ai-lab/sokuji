@@ -68,7 +68,7 @@ export function createLocalSpeechUnit(deps: LocalSpeechUnitDeps = {}): LocalSpee
       if (!context.speech) return { off: true };
       const { tts } = resolveLocal(context.direction, s, localSpeechStagesOf(shared.lineUp ?? null), localModelsOf(shared));
       if (!tts) return { off: true, unavailable: ttsMissingCode(context.direction, shared) };
-      return localTts(context.direction, s, tts.modelId);
+      return localTts(context.direction, s, tts.modelId, shared);
     },
     describe: (c) => (isOff(c) ? {} : { ttsModel: c.modelId }),
     startSpeech: (request, events) => startLocalSpeech(makeTts, request, events),

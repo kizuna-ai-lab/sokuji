@@ -52,13 +52,22 @@ beforeEach(() => {
 
 describe('buildLocalNative', () => {
   it('resolves the three stages for the leg, with the devices the settings pin', () => {
-    const c = built(buildLocalNative(forward, s({ asrDevice: 'gpu', translationDevice: 'cpu', ttsDevice: 'auto', ttsSpeed: 1.2, ttsVoice: 'builtin:Bella' }), shared()));
+    const c = built(buildLocalNative(forward, s({ asrDevice: 'gpu', translationDevice: 'cpu', ttsDevice: 'auto', ttsVoice: 'builtin:Bella' }), shared({ speed: { mode: 'fixed', max: 1.5, fixed: 1.2 } })));
     expect(c.asr).toEqual({ modelId: 'asr-a', device: 'gpu' });
     expect(c.translation).toMatchObject({ modelId: 'mt-a', device: 'cpu' });
     expect(c.tts).toEqual({ modelId: 'tts-a', device: 'auto', speed: 1.2, voice: 'builtin:Bella', capability: { builtin: 'named', custom: 'clip' } });
     // The app's turn detection (`settings.turnDetection.*`), as the detector reads it, and the sidecar's cap below its backstops.
     expect(c.vad).toEqual({ threshold: 0.3, minSilenceDuration: 1.4, minSpeechDuration: 0.4, maxSpeechDuration: 30, preSpeechPadDuration: 0.8 });
     expect(c.limit).toEqual({ maxSpeechSeconds: 19 });
+  });
+
+  it('asks the engine for the unified fixed speed, 1 in auto mode, and ignores a stored ttsSpeed', () => {
+    const speedOf = (speed: SharedSettings['speed'], settings = s()) => built(buildLocalNative(forward, settings, shared({ speed }))).tts?.speed;
+    expect(speedOf({ mode: 'fixed', max: 1.5, fixed: 1.7 })).toBe(1.7);
+    expect(speedOf({ mode: 'auto', max: 1.5, fixed: 1.7 })).toBe(1);
+    expect(speedOf(undefined)).toBe(1);
+    expect(speedOf({ mode: 'fixed', max: 1.5, fixed: 0.2 })).toBe(0.5);
+    expect(speedOf({ mode: 'auto', max: 1.5, fixed: 1 }, { ...s(), ttsSpeed: 0.6 } as never)).toBe(1);
   });
 
   it('resolves through the native models the run hands it, and hands its session their host', () => {

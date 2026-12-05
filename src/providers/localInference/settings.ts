@@ -31,7 +31,6 @@ export interface LocalInferenceSettings {
    * (no one-time migration code).
    */
   voices: Record<string, DirectionVoice>;
-  ttsSpeed: number;
   /** true = Simple (default), false = Advanced. */
   useTemplateMode: boolean;
   /** Advanced-mode speaker prompt (default ''). */
@@ -43,7 +42,6 @@ export interface LocalInferenceSettings {
 export const LOCAL_INFERENCE_DEFAULTS: LocalInferenceSettings = {
   selections: {},
   voices: {},
-  ttsSpeed: 1.0,
   useTemplateMode: true,
   systemPrompt: '',
   participantSystemPrompt: '',

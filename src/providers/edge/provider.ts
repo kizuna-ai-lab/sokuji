@@ -10,7 +10,7 @@ import type { LocalSpeechConfig } from '../../lib/local-inference/sessions/speec
 import type { CredentialsMissing, Provider } from '../../lib/provider/types';
 import { EdgeSettingsView } from './EdgeSettings';
 import { EdgeVoiceSummary } from './EdgeVoiceSummary';
-import { EDGE_DEFAULTS, migrateEdgeSettings, LOCAL_SPEED_KEY, LOCAL_VOICES_KEY, type EdgeSettings } from './settings';
+import { EDGE_DEFAULTS, migrateEdgeSettings, LOCAL_VOICES_KEY, type EdgeSettings } from './settings';
 import { edgeSpeechUnit, type EdgeCredentials } from './unit';
 
 export type { EdgeCredentials, EdgeSettings };
@@ -26,8 +26,8 @@ export const edgeProvider: Provider<EdgeSettings, EdgeCredentials, LocalSpeechCo
   settings: {
     key: 'edge',
     defaults: EDGE_DEFAULTS,
-    // Edge's own `voices` and `speed` (told from their defaults by being read with none), then the local provider's.
-    legacyKeys: ['voices', 'speed', LOCAL_VOICES_KEY, LOCAL_SPEED_KEY],
+    // Edge's own `voices` (told from the default by being read with none), then the local provider's.
+    legacyKeys: ['voices', LOCAL_VOICES_KEY],
     migrate: migrateEdgeSettings,
   },
   Settings: EdgeSettingsView,

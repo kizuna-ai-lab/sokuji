@@ -52,6 +52,7 @@ const ctx = (direction: SessionContext['direction'], speech = true): SessionCont
 /** This device's models as a run hands them: resolved by `resolve`, with no GPU feature. */
 const models = fakeLocalModels({ resolve, deviceFeatures: () => [] });
 const shared = (over: { reversed?: boolean; lineUp?: StageIds } = {}): SharedSettings => ({
+  speed: { mode: 'fixed', max: 1.5, fixed: 1.25 },
   pauses: { sourceSeconds: 0, translationSeconds: 0 },
   reversed: () => over.reversed ?? false,
   segmentation: { mode: 'off', sentencesPerRow: 0 },
@@ -61,7 +62,6 @@ const shared = (over: { reversed?: boolean; lineUp?: StageIds } = {}): SharedSet
 });
 const SETTINGS: LocalInferenceSettings = {
   ...LOCAL_INFERENCE_DEFAULTS,
-  ttsSpeed: 1.25,
   voices: { 'ja→en': { edge: 'en-US-AvaNeural', speaker: 3 }, 'en→ja': { edge: 'ja-JP-NanamiNeural', speaker: 5 } } as never,
 };
 const LOCAL_VOICE: LocalTtsConfig = { modelId: 'fake-tts-model', speakerId: 2, speed: 1 };
@@ -258,6 +258,18 @@ describe("the local provider's speech unit", () => {
       expect(framesOf(t.log, 'local.tts.start')).toHaveLength(1);
       expect(framesOf(t.log, 'local.tts.end')).toHaveLength(1);
       expect(checkSpeech(t.log)).toEqual([]);
+    });
+
+    it('states the speed it asked the engine for on each clip, a local model and Edge alike', async () => {
+      const t = await setup({ config: { modelId: 'fake-tts-model', speakerId: 7, speed: 1.5 } });
+      t.session.speak(1, 'こんにちは。', [0, 6], 'ja');
+      await flush();
+      expect(audioOf(t.log).map((a) => (a as { speed?: number }).speed)).toEqual([1.5]);
+      const tts = new FakeTts();
+      const e = await setup({ config: { ...EDGE_VOICE, speed: 1.7 }, tts });
+      e.session.speak(1, 'One.', [0, 4], 'en');
+      await flush();
+      expect(audioOf(e.log).map((a) => (a as { speed?: number }).speed)).toEqual([1.7]);
     });
 
     it("speaks through Edge in the direction's voice, a sentence's chunks gathered into one clip", async () => {

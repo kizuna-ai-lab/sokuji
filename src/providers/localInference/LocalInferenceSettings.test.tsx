@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 
 // The stored line-up: none here, so local models resolve as today.
 vi.mock('../../stores/lineUpStore', () => ({ useStoredLocalStages: () => null, storedLocalStages: () => null }));
@@ -34,9 +34,9 @@ beforeEach(() => {
 });
 
 describe('LocalInferenceSettingsView', () => {
-  it('renders the speed and prompt controls', () => {
+  it('renders the prompt control and no speed slider', () => {
     render(<LocalInferenceSettingsView settings={LOCAL_INFERENCE_DEFAULTS} update={() => {}} pair={pair} />);
-    expect(screen.getByLabelText('Speech Speed')).toBeTruthy();
+    expect(screen.queryByLabelText('Speech Speed')).toBeNull();
     expect(screen.getByText('Translation Prompt')).toBeTruthy();
   });
 
@@ -47,19 +47,8 @@ describe('LocalInferenceSettingsView', () => {
     const { container } = render(<LocalInferenceSettingsView settings={LOCAL_INFERENCE_DEFAULTS} update={() => {}} pair={pair} />);
     expect(screen.queryByText('VAD Settings')).toBeNull();
     expect(screen.queryByText('Min Silence Duration')).toBeNull();
-    // The one slider left is the speech speed.
-    expect([...container.querySelectorAll('input[type="range"]')].map((el) => el.getAttribute('aria-label'))).toEqual(['Speech Speed']);
+    // The speech speed is the shared playback speed: no slider is left.
+    expect(container.querySelectorAll('input[type="range"]')).toHaveLength(0);
   });
 
-  it('changing the speed calls update({ ttsSpeed })', () => {
-    const update = vi.fn();
-    render(<LocalInferenceSettingsView settings={LOCAL_INFERENCE_DEFAULTS} update={update} pair={pair} />);
-    fireEvent.change(screen.getByLabelText('Speech Speed'), { target: { value: '1.5' } });
-    expect(update).toHaveBeenCalledWith({ ttsSpeed: 1.5 });
-  });
-
-  it('disables every control', () => {
-    render(<LocalInferenceSettingsView settings={LOCAL_INFERENCE_DEFAULTS} update={() => {}} disabled pair={pair} />);
-    expect(screen.getByLabelText('Speech Speed')).toBeDisabled();
-  });
 });
