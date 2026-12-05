@@ -30,6 +30,8 @@ const which = process.argv[2] ?? '';
 if (!/^[a-z0-9-]+$/.test(which)) { console.error('usage: capab.mts <probe name>'); process.exit(2); }
 const logFile = path.join(OUT, `${which}.jsonl`);
 const T0 = Date.now();
+/** A connection failed (a transport error, not an API refusal of a value): the probe exits 1, its partial reports kept. */
+let transportFailed = false;
 const log = (o: Record<string, unknown>) => fs.appendFileSync(logFile, `${redact(JSON.stringify({ t: Date.now() - T0, ...o }))}\n`);
 const b64 = (p: Int16Array) => Buffer.from(p.buffer, p.byteOffset, p.byteLength).toString('base64');
 const parse = (d: WebSocket.RawData) => { try { return JSON.parse(String(d)) as Record<string, any>; } catch { return {}; } };
@@ -83,7 +85,7 @@ async function openaiRealtime(model: string): Promise<void> {
   const key = keyOf('openai-key');
   const ws = new WebSocket(`wss://api.openai.com/v1/realtime?model=${model}`, { headers: { Authorization: `Bearer ${key}` } });
   let cur: Case | null = null; let done = false; let deltas = 0; let onDelta: (() => void) | null = null; let ready = false; let updated = 0;
-  ws.on('error', (e) => log({ type: 'ws_error', m: String(e).slice(0, 160) }));
+  ws.on('error', (e) => { transportFailed = true; log({ type: 'ws_error', m: String(e).slice(0, 160) }); });
   ws.on('close', (c) => log({ type: 'ws_close', c }));
   ws.on('message', (d) => {
     const e = parse(d);
@@ -99,7 +101,7 @@ async function openaiRealtime(model: string): Promise<void> {
   await waitFor(() => updated >= 1, 10_000);
   const cases: Case[] = [];
   async function turn(name: string, o: { speed?: number; perResponse?: number; midSpeed?: number; midAfter?: number } = {}): Promise<Case> {
-    const c = new Case(name); cases.push(c); cur = c; done = false; deltas = 0;
+    const c = new Case(name); cases.push(c); cur = c; done = false; deltas = 0; onDelta = null;
     if (o.speed !== undefined) { const u = updated; update(o.speed); c.reply(`sent session.update speed=${o.speed}`); await waitFor(() => updated > u || c.replies.some((r) => r.startsWith('error')), 8000); }
     ws.send(JSON.stringify({ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: `Read this aloud: ${READ_TEXT}` }] } }));
     await sleep(300);
@@ -109,13 +111,13 @@ async function openaiRealtime(model: string): Promise<void> {
     if (o.midSpeed !== undefined) {
       onDelta = () => { if (deltas === (o.midAfter ?? 10)) { onDelta = null; c.reply(`sent session.update speed=${o.midSpeed} after ${deltas} audio deltas (${((Date.now() - t) / 1000).toFixed(1)} s into the response)`); update(o.midSpeed); } };
     }
-    onDelta = null;
     if (!(await waitFor(() => done, 90_000))) {
       // Still streaming: ended here, so none of its audio or its response.done reaches the next case.
       ws.send(JSON.stringify({ type: 'response.cancel' }));
       c.reply('response.cancel sent after 90 s');
       await waitFor(() => done, 10_000);
     }
+    onDelta = null;
     await sleep(400);
     c.reply(`wall ${((Date.now() - t) / 1000).toFixed(1)} s`);
     return c;
@@ -148,7 +150,7 @@ async function openaiLive(): Promise<void> {
     const ws = new WebSocket('wss://api.openai.com/v1/live/sessions', { headers: { Authorization: `Bearer ${key}` } });
     let started = false; let dead = false;
     ws.on('close', (code, r) => { dead = true; c.closed = { code, reason: String(r) }; c.reply('ws_close', { code, reason: String(r).slice(0, 100) }); });
-    ws.on('error', (e) => c.reply('ws_error', String(e).slice(0, 100)));
+    ws.on('error', (e) => { transportFailed = true; c.reply('ws_error', String(e).slice(0, 100)); });
     ws.on('open', () => ws.send(JSON.stringify({ type: 'session.start', event_id: 's1', session: { model: 'gpt-live-1', instructions: 'Translate Japanese speech into English speech.', audio: { format: { type: 'audio/pcm', rate: RATE }, output: { voice: 'marin' }, ...(v.audio ?? {}) }, delegation: { type: 'client' }, ...(v.session ?? {}) } })));
     ws.on('message', (d) => {
       const e = parse(d);
@@ -179,7 +181,7 @@ async function openaiTranslate(): Promise<void> {
   const cases = await Promise.all(variants.map(async (v) => {
     const c = new Case(v.name.replace(/[^a-z0-9.=-]+/gi, '_'));
     const ws = new WebSocket('wss://api.openai.com/v1/realtime/translations?model=gpt-realtime-translate', ['realtime', `openai-insecure-api-key.${key}`]);
-    ws.on('error', (e) => log({ type: 'ws_error', m: String(e).slice(0, 100) }));
+    ws.on('error', (e) => { transportFailed = true; log({ type: 'ws_error', m: String(e).slice(0, 100) }); });
     let ready = false; let dead = false;
     ws.on('close', (code, r) => { dead = true; c.reply('ws_close', { code, reason: String(r).slice(0, 100) }); });
     ws.on('message', (d) => {
@@ -213,7 +215,7 @@ async function gemini(): Promise<void> {
   async function dialogue(name: string, instr: string, mut?: (s: any) => void, secondSetup?: any): Promise<Case> {
     const c = new Case(name); const ws = new WebSocket(liveUrl(key)); let ok = false; let dead = false; let complete = false;
     ws.on('close', (code, r) => { dead = true; c.reply('ws_close', { code, reason: String(r).slice(0, 200) }); });
-    ws.on('error', (e) => c.reply('ws_error', String(e).slice(0, 100)));
+    ws.on('error', (e) => { transportFailed = true; c.reply('ws_error', String(e).slice(0, 100)); });
     ws.on('open', () => ws.send(JSON.stringify(mk(dlg, 'dialogue', instr, mut))));
     ws.on('message', (d, bin) => {
       let m: any; try { m = decodeServerMessage(bin ? new Uint8Array(d as Buffer).buffer.slice(0) : (d as Buffer).toString()); } catch { return; }
@@ -240,7 +242,7 @@ async function gemini(): Promise<void> {
   // Live Translate model, audio input: instruction and speechConfig variants.
   async function translate(name: string, instr: string, mut?: (s: any) => void): Promise<Case> {
     const c = new Case(name); const ws = new WebSocket(liveUrl(key)); let ok = false; let dead = false;
-    ws.on('error', (e) => log({ type: 'ws_error', m: String(e).slice(0, 100) }));
+    ws.on('error', (e) => { transportFailed = true; log({ type: 'ws_error', m: String(e).slice(0, 100) }); });
     ws.on('close', (code, r) => { dead = true; c.reply('ws_close', { code, reason: String(r).slice(0, 200) }); });
     ws.on('open', () => ws.send(JSON.stringify(mk('gemini-4-live-translate', 'translate', instr, mut))));
     ws.on('message', (d, bin) => {
@@ -285,7 +287,7 @@ async function qwen(): Promise<void> {
     await sleep(i * 7500); // QwenCloud: 10 dials a minute
     const c = new Case(v.name.replace(/[^a-z0-9.=-]+/gi, '_')); cases.push(c);
     const ws = new WebSocket('wss://maas.qwencloudapi.com/api-ws/v1/realtime?model=qwen3.8-livetranslate-flash-realtime', { headers: { Authorization: `Bearer ${key}` } });
-    ws.on('error', (e) => log({ type: 'ws_error', m: String(e).slice(0, 100) }));
+    ws.on('error', (e) => { transportFailed = true; log({ type: 'ws_error', m: String(e).slice(0, 100) }); });
     let ready = false; let dead = false;
     ws.on('close', (code, r) => { dead = true; c.reply('ws_close', { code, reason: String(r).slice(0, 100) }); });
     ws.on('message', (d) => {
@@ -331,7 +333,7 @@ async function ast2(): Promise<void> {
     const c = new Case(v.name.replace(/[^a-z0-9.=_-]+/gi, '_'));
     const ids = { session: randomUUID(), connection: randomUUID() }; let seq = 0; let started = false; let dead = false; let chunks: Buffer[] = []; let sentences = 0; let total = 0;
     const ws = new WebSocket(ast2Url({ kind: 'apiKey', apiKey } as never)); ws.binaryType = 'arraybuffer';
-    ws.on('error', (e) => log({ type: 'ws_error', m: String(e).slice(0, 100) }));
+    ws.on('error', (e) => { transportFailed = true; log({ type: 'ws_error', m: String(e).slice(0, 100) }); });
     ws.on('close', (code, r) => { dead = true; c.reply('ws_close', { code, reason: String(r).slice(0, 100) }); });
     ws.on('message', (d) => {
       let r: any; try { r = decodeResponse(d as ArrayBuffer); } catch { return; }
@@ -370,7 +372,7 @@ async function palabra(): Promise<void> {
     const t: any = setTask(cfg); Object.assign(t.data.pipeline.translation_queue_configs.global, { auto_tempo: true, min_tempo: min, max_tempo: max }); return t;
   };
   const c = new Case('palabra-set_task-updates'); const ws = new WebSocket(directUrl('capab', { kind: 'apiKey', apiKey: key } as never)); let dead = false; let running = false;
-  ws.on('error', (e) => log({ type: 'ws_error', m: String(e).slice(0, 100) }));
+  ws.on('error', (e) => { transportFailed = true; log({ type: 'ws_error', m: String(e).slice(0, 100) }); });
   const passAt: number[] = [];
   ws.on('close', (code, r) => { dead = true; c.reply('ws_close', { code, reason: String(r).slice(0, 100) }); });
   ws.on('message', (d) => {
@@ -407,7 +409,7 @@ async function sonioxTts(): Promise<void> {
   const ws = new WebSocket('wss://tts-rt.soniox.com/tts-websocket', ['soniox-api-key', key]);
   const cases = new Map<string, Case>(); let dead = false; const ended = new Set<string>();
   ws.on('close', (code, r) => { dead = true; log({ type: 'ws_close', code, reason: String(r).slice(0, 100) }); });
-  ws.on('error', (e) => log({ type: 'ws_error', m: String(e).slice(0, 100) }));
+  ws.on('error', (e) => { transportFailed = true; log({ type: 'ws_error', m: String(e).slice(0, 100) }); });
   ws.on('message', (d) => {
     const e = parse(d); const id = String(e.stream_id ?? ''); const c = cases.get(id); if (!c) { log({ type: 'unrouted', e: short(e) }); return; }
     if (typeof e.audio === 'string' && e.audio) c.audio(Buffer.from(e.audio, 'base64'));
@@ -445,4 +447,5 @@ try {
   fs.writeFileSync(logFile, '');
   await run();
 } catch (e) { failed = true; log({ type: 'fatal', m: redact(String(e)).slice(0, 300) }); console.error('fatal', redact(String(e)).slice(0, 200)); }
-process.exit(failed ? 1 : 0);
+if (transportFailed) console.error('a connection failed: see ws_error in the log');
+process.exit(failed || transportFailed ? 1 : 0);
