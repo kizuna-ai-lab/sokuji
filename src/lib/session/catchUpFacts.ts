@@ -44,6 +44,8 @@ interface RefReport {
   /** The last clip's scheduled end, run clock ms. */
   endAt: number;
   engine?: number;
+  /** The largest engine factor × client rate over its clips that carried an engine factor (design: ≤ MAX_CATCH_UP); absent when none did. */
+  capMax?: number;
 }
 
 /** One voice's reports. */
@@ -189,6 +191,7 @@ export class CatchUpFacts implements EnginePacing {
       o.rateWeighted += r.rateMean * r.trimmedS; o.rateMax = Math.max(o.rateMax, r.rateMax); o.endAt = r.endAt;
       const engine = this.engines.get(engineKey(r.voice, leg, ref));
       if (engine !== undefined) o.engine = engine;
+      if (r.engine > 1) o.capMax = Math.max(o.capMax ?? 0, r.engine * r.rateMax);
     }
     v.clips++;
     v.inS += r.inS; v.trimmedS += r.trimmedS; v.outS += r.outS; v.stretchedS += r.stretchedS;
@@ -275,6 +278,7 @@ export class CatchUpFacts implements EnginePacing {
         voice, ref: r.ref, clips: r.clips, in_s: s2(r.inS), out_s: s2(r.outS), trimmed_s: s2(r.inS - r.trimmedS),
         rate_mean: s2(r.trimmedS > 0 ? r.rateWeighted / r.trimmedS : 1), rate_max: s2(r.rateMax),
         ...(r.engine !== undefined ? { engine: s2(r.engine) } : {}),
+        ...(r.capMax !== undefined ? { cap_max: s2(r.capMax) } : {}),
         backlog_s: s2(r.backlogS),
         ...(hint !== undefined ? { hint: s2(hint) } : {}),
         ...(lag !== undefined ? { lag_s: s2(lag / 1000) } : {}),

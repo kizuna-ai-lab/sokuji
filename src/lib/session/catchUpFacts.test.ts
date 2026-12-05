@@ -509,6 +509,20 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     expect(participant).not.toHaveProperty('engine_rate_max');
   });
 
+  it('frames cap_max per ref from its clips that carried an engine factor, not from the ref-wide rate_max', () => {
+    const h = setup();
+    const a = h.row('speaker', { text: textOf(6) });
+    const b = h.row('speaker', { text: textOf(6) });
+    h.facts.recordEngine('speaker', 'speaker', a, 1.3);
+    h.facts.report(clip('speaker', 'speaker', a, 0, { rateMax: 1.24 })); // made before the factor: engine 1
+    h.facts.report(clip('speaker', 'speaker', a, 1, { engine: 1.3, rateMax: 1.15 }));
+    h.facts.report(clip('speaker', 'speaker', b, 0, { rateMax: 1.2 }));
+    h.facts.report(clip('speaker', 'speaker', b + 100, 0));
+    const [[, first], [, second]] = refFrames(h);
+    expect(first.payload).toMatchObject({ rate_max: 1.24, engine: 1.3, cap_max: 1.5 });
+    expect(second.payload).not.toHaveProperty('cap_max');
+  });
+
   it('counts hinted refs, the stream counts from the last report, and fallbacks', () => {
     const h = setup();
     h.spoken('speaker', 3, 6, 6);

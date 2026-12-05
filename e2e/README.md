@@ -86,6 +86,11 @@ panel (read through its Copy button) must show `playback.catch_up` frames whose 
 (`E2E_CATCHUP_SOURCE`, a 16-bit mono PCM WAV; `E2E_SONIOX_KEY`), once with catch-up on and once off. Each run prints its
 `playback.catch_up.summary` and the per-ref engine factors as a `CATCHUP_RESULT` line and attaches them to the report; about four
 minutes of Soniox usage a run. The key is typed into Settings and deleted from the profile afterwards, as in `real-soniox.spec.ts`.
+With catch-up on it asserts per ref that the per-clip engine factor times the client rate (the frame's `cap_max`) stays within `MAX_CATCH_UP`; it does not
+compare lag between the runs, since they receive different amounts of speech.
+
+The same stretch worker inside a browser extension page, under the extension's CSP, is checked by
+`scripts/dev/catch-up-probe/extension-csp-check.mts` (headed Chromium on the built `extension/dist`; the header says how to run it).
 
 `real-native-session.spec.ts` runs whole sessions on the native engine with small real models (Whisper base, Qwen 2.5 0.5B,
 Pocket TTS (English), MOSS-TTS-Nano; about 1.3 GB): all three stages native, Japanese to English, with the engine kept off the
