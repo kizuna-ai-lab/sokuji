@@ -247,8 +247,8 @@ describe('SpeechOutputSection — the rows', () => {
       expect(slider.value).toBe('1.5');
       expect([slider.min, slider.max, slider.step]).toEqual(['1.1', '2', '0.1']);
       expect(within(row(SPEED)).getByText('1.5×')).toBeInTheDocument();
-      expect(screen.getByText(/Shortens pauses and speeds up while the translation is behind, up to this speed/)).toBeInTheDocument();
-      expect(tooltips()).toContain('Auto speed: when the translation is more than 2 seconds behind, shortens pauses and speeds up, up to your maximum, at the same pitch, skipping nothing. Fixed speed: plays the whole session at one speed, at the same pitch.');
+      expect(screen.getByText(/Always shortens long pauses; speeds up while the translation is behind, up to this speed/)).toBeInTheDocument();
+      expect(tooltips()).toContain('Auto speed: always shortens long pauses; when the translation is more than 2 seconds behind, also speeds up, up to your maximum, at the same pitch, skipping nothing. Fixed speed: plays the whole session at one speed, at the same pitch, with pauses kept.');
     });
 
     it('Fixed speed sets the mode and shows the Speed slider over 0.5 to 2.0', () => {
