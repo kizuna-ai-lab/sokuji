@@ -264,8 +264,10 @@ describe('a provider session side', () => {
     expect(sessionSide(REPO_ROOT, 'src/providers/localInference')).not.toContain('src/providers/localInference/speechUnit.ts');
     // Local Native (#578): its whole session's adapter and what it drives, and its translation's and voice's sessions;
     // its voice's session words a missing voice as the shared speech session does, and the walk follows it there; its
-    // speech paces streamed audio through the pre-buffer (#199).
+    // speech paces streamed audio through the pre-buffer (#199); its finals share out when they were heard as Local
+    // Inference's do.
     expect(sessionSide(REPO_ROOT, 'src/providers/local_native')).toEqual([
+      'src/lib/local-inference/sessions/heardSpan.ts',
       'src/lib/local-inference/sessions/speech.ts',
       ...['adapter.ts', 'engines.ts', 'preBuffer.ts', 'speech.ts', 'speechSession.ts', 'translationSession.ts', 'voice.ts'].map((f) => `src/providers/local_native/${f}`),
     ]);

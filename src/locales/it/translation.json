@@ -39,7 +39,6 @@
     "queueConfiguration": "Configurazione Buffer Audio",
     "desiredQueueLevel": "Buffer Audio di Destinazione",
     "maxQueueLevel": "Buffer Audio Massimo",
-    "autoTempo": "Velocità di Discorso Adattiva",
     "pushToTalk": "Premi per parlare",
     "pushToTranslate": "Premi per tradurre",
     "systemInstructions": "Istruzioni di sistema",
@@ -441,6 +440,10 @@
     "captionMine": "Quello che dico, a voce",
     "captionTheirs": "Quello che dice l’altra parte, a voce",
     "defaultPlaybackAid": "I suoni dal mio lato vengono riprodotti qui, a meno che una riga indichi un dispositivo proprio; anche un suono il cui dispositivo è scollegato viene riprodotto qui.",
+    "captionCatchUp": "Stare al passo",
+    "catchUp": "Recupera quando la traduzione resta indietro",
+    "catchUpTip": "Accorcia le pause lunghe del parlato tradotto e, finché è in ritardo di oltre 2 secondi, lo accelera fino a un massimo di 1,5× (stessa intonazione). Nulla viene saltato.",
+    "catchUpNothingSpoken": "Non viene pronunciato nulla, quindi non c'è nulla da recuperare. La tua impostazione viene mantenuta.",
     "captionReplay": "Riascolto"
   },
   "auth": {

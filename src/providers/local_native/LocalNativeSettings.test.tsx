@@ -74,4 +74,27 @@ describe('LocalNativeSettingsView', () => {
     rerender(view(swapped, ['speaker']));
     expect(supported(container)).toBe(true);
   });
+
+  describe('the speed slider follows the speech card that runs', () => {
+    const view = () => <LocalNativeSettingsView settings={LOCAL_NATIVE_DEFAULTS} update={vi.fn()} pair={{ source: 'ja', target: 'en' }} />;
+    const withTts = (extra: Partial<NativeModelInfo> | undefined) => useNativeModelStore.setState({
+      catalog: { 'mt-a': M('mt-a', 'translate', ['multi']), 'tts-a': { ...M('tts-a', 'tts', ['en']), ...extra } as NativeModelInfo },
+      statuses: { 'mt-a': 'ready', 'tts-a': 'ready' },
+    });
+    it('hides it for a card that ignores speed', () => {
+      withTts({ speed: false });
+      render(view());
+      expect(screen.queryByLabelText('Speech Speed')).toBeNull();
+    });
+    it('shows it for a card that honours speed', () => {
+      withTts({ speed: true });
+      render(view());
+      expect(screen.getByLabelText('Speech Speed')).toBeTruthy();
+    });
+    it('shows it for a card with no speed field (an older engine)', () => {
+      withTts(undefined);
+      render(view());
+      expect(screen.getByLabelText('Speech Speed')).toBeTruthy();
+    });
+  });
 });

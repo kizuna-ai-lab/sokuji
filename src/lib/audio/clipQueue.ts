@@ -73,8 +73,14 @@ export class ClipQueue<K extends string = string> implements QueueView<K> {
 
   constructor(private readonly timeline: AudioTimeline, private readonly leadS = LEAD_S) {}
 
-  enqueue(key: K, pcm: Int16Array): void {
-    if (pcm.length === 0) return;
+  /** Seconds of scheduled audio beyond the clock (0 when nothing is scheduled). */
+  ahead(): number {
+    return Math.max(0, this.tail - this.timeline.now());
+  }
+
+  /** The clip's scheduled span; null when nothing was scheduled (empty pcm, or it ended inside `play()`). */
+  enqueue(key: K, pcm: Int16Array): { at: number; end: number } | null {
+    if (pcm.length === 0) return null;
     const now = this.timeline.now();
     // Continue at the tail while at least two render quanta of it are still
     // ahead of the clock; otherwise start fresh, one lead ahead. Streaming
@@ -87,10 +93,11 @@ export class ClipQueue<K extends string = string> implements QueueView<K> {
     // behind (no stuck `pending`); if `onEnded` already fired inside `play`
     // (`clip.done`), there is nothing to keep either.
     clip.stop = this.timeline.play(pcm, at, () => this.finish(clip));
-    if (clip.done) return;
+    if (clip.done) return null;
     this.tail = clip.end;
     this.clips.push(clip);
     this.notify();
+    return { at: clip.at, end: clip.end };
   }
 
   /** Stops what plays and drops what is queued. Counted every time, whether or not it held clips: a live queue's held karaoke ends here. */

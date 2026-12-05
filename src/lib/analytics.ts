@@ -93,6 +93,17 @@ export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
     reconnect_down_ms?: number;
     reconnect_failed?: boolean;
   };
+  /** One per voice that played, at the run's end, just before `translation_session_end` (docs/ANALYTICS_EVENTS.md). Numbers and booleans only. */
+  'playback_catch_up': {
+    session_id: string; provider: string; stages?: SessionStages; channel: LegName;
+    enabled: boolean; server_paced: boolean; clips: number;
+    received_s: number; played_s: number; trimmed_s: number; stretched_s: number;
+    rate_mean: number; rate_max: number; engine_rate_mean?: number; engine_rate_max?: number; hinted_refs: number;
+    stretch_entries: number; stretch_exits: number; starved_flushes: number;
+    backlog_p50_ms: number; backlog_p95_ms: number; backlog_max_ms: number;
+    lag_p50_ms?: number; lag_p95_ms?: number; lag_max_ms?: number; lag_refs: number;
+    arrival_rate: number; arrival_rate_max_5s: number; stretch_fallbacks: number;
+  };
   'translation_completed': {
     session_id: string;
     source_language: string;

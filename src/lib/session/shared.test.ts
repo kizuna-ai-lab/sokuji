@@ -39,6 +39,12 @@ describe('buildSharedSettings', () => {
     expect(buildSharedSettings(participant, pauses, segmentation)).not.toHaveProperty('words');
   });
 
+  it('carries the catch-up switch as it stood at start, off when not given', () => {
+    expect(buildSharedSettings(participant, pauses, segmentation, false, undefined, undefined, true).catchUp).toBe(true);
+    expect(buildSharedSettings(participant, pauses, segmentation, false, undefined, undefined, false).catchUp).toBe(false);
+    expect(buildSharedSettings(participant, pauses, segmentation).catchUp).toBe(false);
+  });
+
   it('copies turn detection when given, and leaves it out otherwise', () => {
     const td = { ...TURN_DETECTION_DEFAULTS, threshold: 0.45 };
     expect(buildSharedSettings(participant, pauses, segmentation, false, undefined, td).turnDetection).toEqual(td);

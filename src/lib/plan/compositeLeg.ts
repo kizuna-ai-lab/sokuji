@@ -141,6 +141,7 @@ export class CompositeLeg {
         clock: request.clock,
         signal: request.signal,
         counts,
+        ...(request.pacing ? { pacing: request.pacing } : {}),
       }, this.voiceEvents());
       this.voiceState = 'live';
       // An open never rejects by the contract; one that does is speech lost, not a failed leg: the voice is

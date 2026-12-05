@@ -22,7 +22,7 @@ const REVERSED: SharedSettings = { ...SHARED, reversed: () => true };
 const BACK = { ...AUTO_CTX, direction: { source: 'ja', target: 'en' } };
 
 /** A recorded session of the unit, its socket not opened yet: `opening` is its `open()`. */
-function create(over: { leg?: LegName; credentials?: SonioxCredentials | SonioxVoiceCredentials; config?: SonioxTtsConfig; counts?: Map<Ref, number> } = {}) {
+function create(over: { pacing?: SpeechStartRequest<unknown, unknown>['pacing']; leg?: LegName; credentials?: SonioxCredentials | SonioxVoiceCredentials; config?: SonioxTtsConfig; counts?: Map<Ref, number> } = {}) {
   const clock = createVirtualClock(0);
   const sockets = fakeSockets();
   const unit = createSonioxTtsUnit({ openSocket: sockets.create });
@@ -35,6 +35,7 @@ function create(over: { leg?: LegName; credentials?: SonioxCredentials | SonioxV
     clock,
     signal: new AbortController().signal,
     counts,
+    ...(over.pacing ? { pacing: over.pacing } : {}),
   };
   const { session, log } = recordSpeech(unit.startSpeech!, request);
   const opening = session.open();
@@ -364,5 +365,17 @@ describe("the languages Soniox's voice speaks", () => {
   });
   it('is the same on both definitions', () => {
     expect(sonioxTtsUnitFor({ participantSpeech: false }).capabilities(SONIOX_DEFAULTS).speaks!('eu')).toBe(true);
+  });
+});
+
+describe('the speech unit’s catch-up pacing (design §6.5)', () => {
+  it('hands the request’s pacing to its streams: a row of the other leg is asked on its home leg, and the answer is the stream’s speed', async () => {
+    const asked: Array<[string, string, number, number]> = [];
+    const { session, tts } = await setup({ leg: 'participant', config: { voice: 'Adrian', speed: 1.1 }, pacing: { speedFor: (o) => { asked.push([o.voice, o.leg, o.ref, o.speed]); return 1.3; } } });
+    session.speak(7, 'Hola.', [0, 5], 'es', 'speaker');
+    tts().receive(terminated('utt-1-1'));
+    session.speak(8, 'Adiós.', [0, 6], 'es');
+    expect(asked).toEqual([['participant', 'speaker', 7, 1.1], ['participant', 'participant', 8, 1.1]]);
+    expect(tts().sentJson<Json>().filter((m) => m.model).map((m) => m.speed)).toEqual([1.3, 1.3]);
   });
 });

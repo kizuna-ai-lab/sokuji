@@ -1,11 +1,11 @@
-import { framedScript, longScript, reflessStreamScript } from './generate';
+import { floodScript, framedScript, longScript, reflessStreamScript } from './generate';
 import { exchange, type FakeScript } from './script';
 import { msForText } from './synth';
 
-export type FakeScriptName = 'exchange' | 'cjk' | 'rewrite' | 'long' | 'notices' | 'refless-stream' | 'framed' | 'rangeless' | 'reconnect' | 'late-ranges' | 'proximity';
+export type FakeScriptName = 'exchange' | 'cjk' | 'rewrite' | 'long' | 'notices' | 'refless-stream' | 'framed' | 'rangeless' | 'reconnect' | 'late-ranges' | 'proximity' | 'flood';
 
 /** In the order the fake's settings list them. */
-export const FAKE_SCRIPT_NAMES: readonly FakeScriptName[] = ['exchange', 'cjk', 'rewrite', 'long', 'notices', 'refless-stream', 'framed', 'rangeless', 'reconnect', 'late-ranges', 'proximity'];
+export const FAKE_SCRIPT_NAMES: readonly FakeScriptName[] = ['exchange', 'cjk', 'rewrite', 'long', 'notices', 'refless-stream', 'framed', 'rangeless', 'reconnect', 'late-ranges', 'proximity', 'flood'];
 
 /** The scripts the fake can play (spec: "Testing" — script playback and the shape knobs). */
 export function fakeScript(name: FakeScriptName): FakeScript {
@@ -123,5 +123,8 @@ export function fakeScript(name: FakeScriptName): FakeScript {
           },
         ],
       };
+    case 'flood':
+      // Speech that arrives at 1.3 times real time for two minutes (catch-up's check): see `FLOOD`.
+      return floodScript();
   }
 }

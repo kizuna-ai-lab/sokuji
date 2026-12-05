@@ -1,4 +1,5 @@
 import type { AnalyticsEvents } from '../analytics';
+import type { ClipFacts, ClipReport } from '../audio/catchUp/stage';
 import type { OutletName } from '../audio/outlets';
 import type { AdapterFrame } from '../contract/adapter';
 import type { Clock } from '../contract/clock';
@@ -21,9 +22,10 @@ export interface PlaybackPort {
    * of the segment `ref` names (absent: it names none). `voice`: the leg whose
    * voice read it and whose outlet plays it, when not `leg`'s own. Returns
    * the user's outlets (me, them, other) this clip plays on now; empty when
-   * it plays only into the meeting or was dropped.
+   * it plays only into the meeting or was dropped. `facts`: what the run
+   * knows of the clip for catch-up (its hint, its engine factor).
    */
-  audio(leg: LegName, ref: number | undefined, pcm: Int16Array, voice?: LegName): readonly OutletName[];
+  audio(leg: LegName, ref: number | undefined, pcm: Int16Array, voice?: LegName, facts?: ClipFacts): readonly OutletName[];
   /** Push-to-translate only: the original-voice route is closed while the key is held. */
   held(held: boolean): void;
   /** The run ended or the conversation was cleared: stop, and drop what is queued. */
@@ -36,6 +38,12 @@ export interface PlaybackPort {
    * off, a rebuilt context). Returns the unsubscribe. Absent: never heard.
    */
   onVoiceIdle?(listener: (voice: LegName) => void): () => void;
+  /** One report per clip of a voice, as it is enqueued (catch-up). Returns the unsubscribe. Absent: never heard. */
+  onClipReport?(listener: (r: ClipReport) => void): () => void;
+  /** Called once if stretching is switched off for the page, with the voice of the failing call. Returns the unsubscribe. Absent: never heard. */
+  onStretchOff?(listener: (voice: LegName) => void): () => void;
+  /** A voice's queued seconds plus what the stretch worker will still return (catch-up's lag). Absent: unknown. */
+  backlogS?(voice: LegName): number;
 }
 
 /** The session events the runner owns (spec: "Analytics"). */
@@ -121,6 +129,8 @@ export interface RunnerDeps {
   participantSpeech?: { get(): boolean; subscribe(listener: () => void): () => void };
   /** The microphone's mute, live (spec 2026-11-05 §4.2: agent text only while the microphone's audio reaches its socket): read at each chunk. Absent: never muted. */
   micMuted?: { get(): boolean };
+  /** Playback catch-up, live (`playbackCatchUp`): read at each clip, whether its facts are worked out. Absent: off. */
+  catchUp?: { enabled(): boolean };
   /** Each leg's audio where it goes to the adapter, after the push-to-talk gate (History's recording). Absent: nothing taps it. */
   audioTap?: { pcm(leg: LegName, pcm: Int16Array): void };
 }
@@ -143,6 +153,7 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
   // Audio arrives per chunk: report when the port starts failing, not on every
   // chunk after, so a dead sink costs one console line per failing streak.
   let audioFailing = false;
+  let backlogFailing = false;
   let framesFailing = false;
   let tapFailing = false;
   return {
@@ -161,9 +172,9 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
       },
     } : {}),
     playback: {
-      audio: (leg: LegName, ref: number | undefined, pcm: Int16Array, voice?: LegName): readonly OutletName[] => {
+      audio: (leg: LegName, ref: number | undefined, pcm: Int16Array, voice?: LegName, facts?: ClipFacts): readonly OutletName[] => {
         try {
-          const outlets = playback.audio(leg, ref, pcm, voice) ?? [];
+          const outlets = playback.audio(leg, ref, pcm, voice, facts) ?? [];
           audioFailing = false;
           return outlets;
         } catch (error) {
@@ -182,6 +193,40 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
           } catch (error) {
             report('playback.onVoiceIdle', error);
             return () => {};
+          }
+        },
+      } : {}),
+      ...(playback.onClipReport ? {
+        onClipReport: (listener: (r: ClipReport) => void): (() => void) => {
+          try {
+            return playback.onClipReport!(listener);
+          } catch (error) {
+            report('playback.onClipReport', error);
+            return () => {};
+          }
+        },
+      } : {}),
+      ...(playback.onStretchOff ? {
+        onStretchOff: (listener: (voice: LegName) => void): (() => void) => {
+          try {
+            return playback.onStretchOff!(listener);
+          } catch (error) {
+            report('playback.onStretchOff', error);
+            return () => {};
+          }
+        },
+      } : {}),
+      // Asked as streams open: reported when it starts failing, not on every call after.
+      ...(playback.backlogS ? {
+        backlogS: (voice: LegName): number => {
+          try {
+            const s = playback.backlogS!(voice);
+            backlogFailing = false;
+            return s;
+          } catch (error) {
+            if (!backlogFailing) report('playback.backlogS', error);
+            backlogFailing = true;
+            return 0;
           }
         },
       } : {}),

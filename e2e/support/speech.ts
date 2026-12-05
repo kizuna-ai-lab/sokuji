@@ -34,7 +34,7 @@ export function clip(name: string): Clip {
 }
 
 /** The samples and the sample rate of a 16-bit mono PCM WAV; `file` names it in what is thrown. */
-function pcm16Mono(wav: Buffer, file: string): Clip {
+export function pcm16Mono(wav: Buffer, file: string): Clip {
   const refuse = (why: string): never => { throw new Error(`${file}: ${why}`); };
   const tag = (at: number) => wav.toString('latin1', at, at + 4);
   if (wav.length < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') refuse('not a WAV file');

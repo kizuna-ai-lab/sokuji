@@ -4,6 +4,31 @@
  * Latin text does, so the old single 12 chars/s understated them two to three times.
  */
 
+/**
+ * The speech families the native engine passes the speed setting to (sk_tts_request.cpp's `speed` / `speaking_rate`
+ * options); every other family ignores it. A test reads that block and compares, so the two cannot drift.
+ */
+export const SPEED_FAMILIES: ReadonlySet<string> = new Set([
+  'supertonic', 'kokoro_tts', 'kitten_tts', 'inflect_v2', 'piper_tts', 'sanotts', 'tiny_voca', 'zipvoice',
+]);
+
+/** Load families that resolve to an engine family of SPEED_FAMILIES under another name (sk_tts_request.cpp's table: sanoTTS has one name per graph). */
+const SPEED_ALIASES: Readonly<Record<string, string>> = { sanotts_nano: 'sanotts', sanotts_piperlite: 'sanotts' };
+
+/** The engine passes the speed setting to a card of this load family. */
+export function honoursSpeed(family: string | undefined): boolean {
+  return family !== undefined && SPEED_FAMILIES.has(SPEED_ALIASES[family] ?? family);
+}
+
+/**
+ * The speed a family actually speaks at: the setting for a family that honours it, else 1. It does not clamp: the
+ * settings slider (0.5-2.0) lies inside every family's own clamp in the engine (0.5-2.0 for inflect_v2, piper_tts and
+ * sanotts; 0.25-4.0 for tiny_voca).
+ */
+export function appliedSpeed(family: string | undefined, speed: number): number {
+  return honoursSpeed(family) ? speed : 1;
+}
+
 /** Assumed RTF when the engine reported none (an older engine, or a plan with no measurement): the slowest family
  *  measured on the reference box (index_tts2, 7.87 on GB10 CPU), so an unknown model is treated like the worst known
  *  one rather than like a fast one. */
@@ -29,9 +54,10 @@ function rateOf(ch: string): number {
   return CHARS_PER_SECOND.other;
 }
 
-/** The sum, over the text's code points, of 1 / the rate of each one's script, in seconds. */
-export function estimateSpeechSeconds(text: string): number {
+/** The sum, over the text's code points, of 1 / the rate of each one's script, divided by the speed it is said at, in
+ *  seconds. Callers pass appliedSpeed(family, setting); a non-finite or non-positive speed counts as 1. */
+export function estimateSpeechSeconds(text: string, speed = 1): number {
   let s = 0;
   for (const ch of text) s += 1 / rateOf(ch);
-  return s;
+  return s / (Number.isFinite(speed) && speed > 0 ? speed : 1);
 }

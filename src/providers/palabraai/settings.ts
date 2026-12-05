@@ -36,14 +36,13 @@ export interface PalabraSettings {
   desiredQueueLevelMs: number;
   /** The buffer's ceiling, in ms; `build` keeps it above the target (`effectiveQueue`). */
   maxQueueLevelMs: number;
-  autoTempo: boolean;
   /** The name `voiceId` was picked under, for the Speech rows: only the voice list knows names (spec §1). */
   voiceName: string;
   /** The name `participantVoiceId` was picked under. */
   participantVoiceName: string;
 }
 
-/** The old defaults (`PalabraAIProviderConfig.ts:26-42`), ours rather than Palabra's recommended 5 000 / 20 000 with adaptive speed on (ruling 10). */
+/** The old defaults (`PalabraAIProviderConfig.ts:26-42`), ours rather than Palabra's recommended 5 000 / 20 000 (ruling 10). The server's own tempo (`auto_tempo`) is never asked for: the client catches up the speech (it dropped sentences when asked; measured, 2026-12), so there is no setting for it. */
 export const PALABRA_DEFAULTS: PalabraSettings = {
   authMode: 'platform',
   voiceId: 'default_low',
@@ -54,7 +53,6 @@ export const PALABRA_DEFAULTS: PalabraSettings = {
   translatePartialTranscriptions: false,
   desiredQueueLevelMs: 8_000,
   maxQueueLevelMs: 24_000,
-  autoTempo: false,
   voiceName: '',
   participantVoiceName: '',
 };
@@ -108,7 +106,6 @@ export function migratePalabraSettings(stored: Readonly<Record<string, unknown>>
     translatePartialTranscriptions: flag(stored.translatePartialTranscriptions, d.translatePartialTranscriptions),
     desiredQueueLevelMs: finite(stored.desiredQueueLevelMs, d.desiredQueueLevelMs),
     maxQueueLevelMs: finite(stored.maxQueueLevelMs, d.maxQueueLevelMs),
-    autoTempo: flag(stored.autoTempo, d.autoTempo),
     voiceName: label(stored.voiceName),
     participantVoiceName: label(stored.participantVoiceName),
   };

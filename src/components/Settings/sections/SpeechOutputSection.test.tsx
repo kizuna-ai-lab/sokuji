@@ -93,7 +93,7 @@ beforeEach(() => {
     outlets: { other: { device: null, channel: 'auto' }, me: { device: null, channel: 'auto' }, them: { device: null, channel: 'auto' } },
   });
   useRoutingStore.setState({ participantSpeech: null });
-  useSettingsStore.setState({ textOnly: false, keepReplayAudio: false });
+  useSettingsStore.setState({ textOnly: false, keepReplayAudio: false, playbackCatchUp: true });
   useTurnModeStore.setState({ turnMode: 'auto' });
 });
 
@@ -104,13 +104,13 @@ const sw = (label: string) => screen.getByRole('switch', { name: label });
 const greyed = (label: string) => row(label).classList.contains('setting-row--greyed');
 
 describe('SpeechOutputSection — the rows', () => {
-  it('is the speech section, with the six rows in order, under the Speech heading', () => {
+  it('is the speech section, with the seven rows in order, under the Speech heading', () => {
     mount();
     expect(document.getElementById('speech-section')).not.toBeNull();
     expect(screen.getByRole('heading', { name: /Speech/ })).toBeInTheDocument();
     const labels = Array.from(document.querySelectorAll('.setting-row__label')).map((el) => el.textContent);
-    expect(labels).toEqual(['Default playback device', 'Translation the other side hears', 'I hear it too', 'Passthrough', 'Translation I hear', 'Keep spoken translations for replay']);
-    expect(document.querySelectorAll('.setting-row--inline .setting-row__desc')).toHaveLength(6);
+    expect(labels).toEqual(['Default playback device', 'Translation the other side hears', 'I hear it too', 'Passthrough', 'Translation I hear', 'Catch up when the translation falls behind', 'Keep spoken translations for replay']);
+    expect(document.querySelectorAll('.setting-row--inline .setting-row__desc')).toHaveLength(7);
     expect(document.querySelectorAll('.tooltip-trigger')).toHaveLength(0);
   });
 
@@ -230,6 +230,29 @@ describe('SpeechOutputSection — the rows', () => {
     mount();
     expect(greyed('Translation I hear')).toBe(true);
     expect(row('Translation I hear').getAttribute('title')).toBe('Not in "Me" mode. Your setting is kept.');
+  });
+
+  it('Catch up toggles the setting, is never locked, and carries the Copy strings', () => {
+    mount(true);
+    expect(screen.getByText('Keeping up', { selector: '.speech-section__caption' })).toBeInTheDocument();
+    const label = 'Catch up when the translation falls behind';
+    expect(row(label)).toBeInTheDocument();
+    expect(sw(label)).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(sw(label));
+    expect(useSettingsStore.getState().playbackCatchUp).toBe(false);
+  });
+
+  it('greys Catch up with its reason when no leg is spoken, keeping its value; live when one is', () => {
+    const label = 'Catch up when the translation falls behind';
+    useSettingsStore.setState({ textOnly: true });
+    const { unmount } = mount();
+    expect(greyed(label)).toBe(true);
+    expect(row(label).getAttribute('title')).toBe('Nothing is spoken, so there is nothing to catch up. Your setting is kept.');
+    expect(useSettingsStore.getState().playbackCatchUp).toBe(true);
+    unmount();
+    useSettingsStore.setState({ textOnly: false });
+    mount();
+    expect(greyed(label)).toBe(false);
   });
 
   it('Keep spoken translations for replay toggles the setting and is never locked', () => {
@@ -596,9 +619,9 @@ describe('SpeechOutputSection — as the mock draws it', () => {
   it('puts the rows in one card, under the captions for my speech, the other side\'s and replay', () => {
     mount();
     const card = document.querySelector('.speech-card')!;
-    expect(card.querySelectorAll('.setting-row')).toHaveLength(6);
+    expect(card.querySelectorAll('.setting-row')).toHaveLength(7);
     expect(Array.from(card.querySelectorAll('.speech-section__caption')).map((c) => c.textContent))
-      .toEqual(['What I say, as speech', 'What the other side says, as speech', 'Replay']);
+      .toEqual(['What I say, as speech', 'What the other side says, as speech', 'Keeping up', 'Replay']);
   });
 
   it('says what the default playback device is for under its name', () => {

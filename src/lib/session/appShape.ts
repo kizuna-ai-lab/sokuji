@@ -230,6 +230,7 @@ export function readShapeFromStores(auth: AuthContext): RunShape | null {
       faceToFace,
       { entries: useWordList.getState().entries, background: useWordList.getState().background },
       useTurnDetectionStore.getState().settings,
+      appCatchUp.enabled(),
     ),
     auth,
     account,
@@ -338,6 +339,11 @@ export function watchLegsFromStores(): () => void {
 /** The microphone's mute, as it stands when the run asks: the runner's `micMuted`. */
 export const appMicMuted: { get(): boolean } = {
   get: () => useAudioStore.getState().isMicMuted,
+};
+
+/** Playback catch-up, as it stands when the run asks (at each clip): the runner's `catchUp`. */
+export const appCatchUp: { enabled(): boolean } = {
+  enabled: () => useSettingsStore.getState().playbackCatchUp,
 };
 
 /** `keepReplayAudio`, live from the settings store: the runner's `replayAudio`. */

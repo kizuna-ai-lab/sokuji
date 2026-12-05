@@ -40,7 +40,6 @@ export function PalabraSettingsView({ settings, update, disabled = false, partic
   const partials = t('settings.translatePartialTranscriptions', 'Translate Partial Transcriptions');
   const desired = t('settings.desiredQueueLevel', 'Target Audio Buffer');
   const max = t('settings.maxQueueLevel', 'Max Audio Buffer');
-  const tempo = t('settings.autoTempo', 'Adaptive Speech Speed');
   return (
     <>
       <StagePart stages={SP}>
@@ -94,12 +93,6 @@ export function PalabraSettingsView({ settings, update, disabled = false, partic
             onChange={(e) => update({ maxQueueLevelMs: parseInt(e.target.value, 10) })}
             className="slider" disabled={disabled}
           />
-        </div>
-        <div className="setting-item">
-          <div className="setting-label">
-            <span>{tempo}</span>
-          </div>
-          <OnOff label={tempo} value={settings.autoTempo} onChange={(autoTempo) => update({ autoTempo })} disabled={disabled} />
         </div>
       </div>
       </StagePart>

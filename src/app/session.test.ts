@@ -24,6 +24,7 @@ const { playback, getAppAudio } = vi.hoisted(() => {
   const playback = {
     queues: { speaker: queue(), participant: queue(), replay: queue() },
     audio: vi.fn(), held: vi.fn(), clear: vi.fn(), live: vi.fn(), passthrough: vi.fn(), onVoiceIdle: vi.fn(() => () => {}),
+    onClipReport: vi.fn(() => () => {}), backlogS: vi.fn(() => 0),
     ttsTap: { read: () => new Float32Array(0) },
     meter: vi.fn(() => null),
   };
@@ -251,6 +252,13 @@ describe('createAppSession', () => {
     expect(playback.onVoiceIdle).not.toHaveBeenCalled();
     await session.audio(); await session.audio();
     expect(playback.onVoiceIdle).toHaveBeenCalledTimes(1);
+  });
+
+  it("subscribes to the playback's clip reports once, when it loads", async () => {
+    const { session } = await setup();
+    expect(playback.onClipReport).not.toHaveBeenCalled();
+    await session.audio(); await session.audio();
+    expect(playback.onClipReport).toHaveBeenCalledTimes(1);
   });
 
   it('opens a leg only once the playback has loaded, and plays the run through it', async () => {

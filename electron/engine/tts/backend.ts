@@ -22,7 +22,7 @@ import { cachedFilePath } from '../models/hfCache';
 import { extraRepoPath } from '../models/specs';
 import * as native from '../native';
 import type { PlanConfig } from '../planner';
-import { estimateSpeechSeconds } from '../../../src/lib/local-inference/native/speechTiming';
+import { appliedSpeed, estimateSpeechSeconds } from '../../../src/lib/local-inference/native/speechTiming';
 import { levelVoiceClip } from './dsp';
 import { stageForNative } from './staging';
 
@@ -47,8 +47,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * (Qwen3-TTS: 106-313 s for 17 characters), and while it delivers it is not stuck. Qwen3 is bounded below this by the
  * native max_tokens (about 2x its text; sk_tts_request.cpp), so its runaway ends as a normal short sentence.
  */
-export function streamedAudioCapSeconds(text: string): number {
-  const estimate = estimateSpeechSeconds(text);
+export function streamedAudioCapSeconds(text: string, speed = 1): number {
+  const estimate = estimateSpeechSeconds(text, speed);
   return Math.max(4 * estimate, estimate + 30);
 }
 
@@ -59,10 +59,10 @@ export function streamedAudioCapSeconds(text: string): number {
  * 76-character sentence that the old budget gave 68 s) is reported stuck and the engine process killed. An unmeasured
  * card keeps the old budget.
  */
-export function oneShotMs(text: string, rtf: number | null): number {
+export function oneShotMs(text: string, rtf: number | null, speed = 1): number {
   const old = ttsMs(text.length);
   if (rtf === null || !(rtf > 0)) return old;
-  return Math.min(LOAD_MS, Math.max(old, 30_000 + 3 * estimateSpeechSeconds(text) * rtf * 1000));
+  return Math.min(LOAD_MS, Math.max(old, 30_000 + 3 * estimateSpeechSeconds(text, speed) * rtf * 1000));
 }
 
 async function within(p: Promise<unknown>, ms: number): Promise<void> {
@@ -205,7 +205,7 @@ export class NativeTtsBackend {
       await guarded(model.synth(text, this.language, speed, {
         signal: controller.signal,
         onAudio: (pcm, sr, ch) => { parts.push(pcm); rate = sr; channels = ch; },
-      }), this.warming ? LOAD_MS : oneShotMs(text, this.rtf), 'tts_synth');
+      }), this.warming ? LOAD_MS : oneShotMs(text, this.rtf, appliedSpeed(this.family ?? undefined, speed)), 'tts_synth');
       const samples = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
       let at = 0;
       for (const p of parts) {
@@ -231,7 +231,8 @@ export class NativeTtsBackend {
     this.ensureVoiceReady();
     const { controller, finish } = this.begin(signal);
     let progress = () => {};      // the watchdog's touch once it exists; it starts its own idle clock, so earlier is moot
-    const capS = streamedAudioCapSeconds(text);
+    const spoken = appliedSpeed(this.family ?? undefined, speed);
+    const capS = streamedAudioCapSeconds(text, spoken);
     let deliveredS = 0;
     let ranAway = false;
     try {
@@ -263,7 +264,7 @@ export class NativeTtsBackend {
     }
     if (ranAway) {
       throw new Error(`tts_synth ran far past its text: cut at ${deliveredS.toFixed(1)} s of audio (its text reads in about `
-        + `${estimateSpeechSeconds(text).toFixed(1)} s; cap ${capS.toFixed(1)} s)`);
+        + `${estimateSpeechSeconds(text, spoken).toFixed(1)} s; cap ${capS.toFixed(1)} s)`);
     }
   }
 

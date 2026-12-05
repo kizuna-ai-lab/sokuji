@@ -36,3 +36,17 @@ describe('estimateSpeechSeconds', () => {
     expect(TTS_ASSUMED_RTF).toBe(8);
   });
 });
+
+describe('estimateSpeechSeconds with a speed', () => {
+  it('divides by the speed: 2 halves it, 0.5 doubles it', () => {
+    const one = estimateSpeechSeconds('Hello world');
+    expect(estimateSpeechSeconds('Hello world', 2)).toBeCloseTo(one / 2, 10);
+    expect(estimateSpeechSeconds('Hello world', 0.5)).toBeCloseTo(one * 2, 10);
+  });
+
+  it('counts a non-finite or non-positive speed as 1', () => {
+    const one = estimateSpeechSeconds('Hello world');
+    for (const v of [0, -1, NaN, Infinity]) expect(estimateSpeechSeconds('Hello world', v)).toBe(one);
+  });
+});
+

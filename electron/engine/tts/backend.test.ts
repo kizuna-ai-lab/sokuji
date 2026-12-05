@@ -826,3 +826,58 @@ describe('cancellation and unload', () => {
     expect([model.log.at(-1), b.isLoaded]).toEqual([['unload'], false]);
   });
 });
+
+describe('speech length estimates follow the applied speed', () => {
+  const HELLO = 5 / 13;      // 'hello' at 1x, in seconds
+  it('the cap and the deadline divide by the speed, a bad speed counting as 1', () => {
+    expect(streamedAudioCapSeconds('hello', 0.5)).toBeCloseTo(2 * HELLO + 30, 9);
+    expect(streamedAudioCapSeconds('hello', 0)).toBeCloseTo(HELLO + 30, 9);
+    const text = 'a'.repeat(130);                                    // 10 s at 1x
+    expect(oneShotMs(text, 5, 0.5)).toBeCloseTo(30_000 + 3 * 20 * 5 * 1000, 6);
+    expect(oneShotMs(text, 5, NaN)).toBeCloseTo(30_000 + 3 * 10 * 5 * 1000, 6);
+    expect(oneShotMs(text, 5)).toBeCloseTo(30_000 + 3 * 10 * 5 * 1000, 6);
+  });
+
+  describe('through the loaded card', () => {
+    const half = { pcm: new Float32Array(12000) };                    // 0.5 s at 24 kHz
+    const halves = (n: number) => Array.from({ length: n }, () => half);
+    let stuck: string[];
+    beforeEach(() => { stuck = []; setStuckHandler((j) => stuck.push(j)); });
+    afterEach(() => { vi.useRealTimers(); setStuckHandler(() => {}); });
+    const ready = async (family: string, o: FakeTtsOptions) => {
+      const r = await loaded(family, 'cpu', { caps: { streaming: true }, ...o });
+      await r.b.setVoice(new Float32Array(10), 24000, 'hi');
+      return r;
+    };
+
+    it('the streamed cap grows at 0.5 for Supertonic and does not for Qwen3-TTS', async () => {
+      // 'hello' at 1x caps at 30.38 s (60 half-second chunks); at 0.5 it reads 0.77 s and caps at 30.77 s (61 chunks).
+      const counts: Record<string, number> = {};
+      for (const family of ['supertonic', 'qwen3_tts']) {
+        const { b } = await ready(family, { chunks: halves(100) });
+        let n = 0;
+        await b.generateStream('hello', 0.5, undefined, () => { n++; }).catch(() => {});
+        counts[family] = n;
+      }
+      expect(counts).toEqual({ supertonic: 61, qwen3_tts: 60 });
+    });
+
+    it('the one-shot deadline grows at 0.5 for Supertonic and does not for Qwen3-TTS', async () => {
+      // 76 characters at rtf 10: 1x allows about 205 s, 0.5 about 381 s; the one chunk lands at 300 s.
+      const text = 'The Schengen zone, however, works somewhat like one country in this respect.';
+      const outcomes: Record<string, string> = {};
+      for (const family of ['supertonic', 'qwen3_tts']) {
+        const { b } = await ready(family, { chunks: [{ pcm: ones(10) }], chunkEveryMs: 300_000 });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        b.setRtf(10);
+        const run = b.generate(text, 0.5).then(() => 'ended', (e: Error) => e.message);
+        await vi.advanceTimersByTimeAsync(300_000);
+        outcomes[family] = await run;
+        vi.useRealTimers();
+      }
+      expect(outcomes.supertonic).toBe('ended');
+      expect(outcomes.qwen3_tts).toMatch(/^tts_synth did not finish within/);
+    });
+  });
+});
+

@@ -1,7 +1,7 @@
 import type { ServerMsg } from './nativeProtocol';
 import { SidecarConnection, INIT_REQUEST_TIMEOUT_MS, SidecarTimeoutError, type ISidecarConnection } from './SidecarConnection';
 import { realClock, type Clock } from '../../contract/clock';
-import { TTS_ASSUMED_RTF, estimateSpeechSeconds } from './speechTiming';
+import { TTS_ASSUMED_RTF, appliedSpeed, estimateSpeechSeconds } from './speechTiming';
 
 /** A finished native synthesis. Shape-compatible with the WASM lane's TtsResult
  *  by construction, NOT by import — the two providers are peers and the native
@@ -57,6 +57,7 @@ export class NativeTtsClient {
   private streamDone = new Map<number, StreamDone>();
   private streaming = false;          // cached from the last init()
   private sampleRate = 24000;         // cached from the last init() (sidecar's PCM rate)
+  private family: string | undefined;   // cached from the last init(): which speed the synthesis honours
   private rtf = 0;                    // cached from the last init(); 0 = the sidecar reported none
   private inFlightId = 0;             // id of the current generate (for cancel())
 
@@ -116,6 +117,7 @@ export class NativeTtsClient {
     const r = msg as Extract<ServerMsg, { type: 'ready' }>;
     this.streaming = !!r.streaming;
     this.sampleRate = r.sampleRate ?? 24000;
+    this.family = r.family;
     this.rtf = typeof r.rtf === 'number' && r.rtf > 0 ? r.rtf : 0;
     return {
       sampleRate: this.sampleRate, loadTimeMs: r.loadTimeMs,
@@ -141,8 +143,8 @@ export class NativeTtsClient {
    *  2026-09-03 do not, and the renderer timing out does not stop the work --
    *  offline synthesis in the sidecar runs to completion regardless, so the
    *  next request simply queues behind it. */
-  private budgetMs(text: string): number {
-    const estimatedAudioS = Math.max(1, estimateSpeechSeconds(text));
+  private budgetMs(text: string, speed = 1): number {
+    const estimatedAudioS = Math.max(1, estimateSpeechSeconds(text, appliedSpeed(this.family, speed)));
     const rtf = this.rtf > 0 ? this.rtf : TTS_ASSUMED_RTF;
     const budget = estimatedAudioS * rtf * TTS_BUDGET_SAFETY * 1000;
     return Math.min(TTS_MAX_BUDGET_MS, Math.max(TTS_MIN_BUDGET_MS, Math.round(budget)));
@@ -153,7 +155,7 @@ export class NativeTtsClient {
       const id = this.conn.nextId();
       this.inFlightId = id;
       this.streamHandlers.set(id, onChunk);
-      const firstChunkMs = this.budgetMs(text);
+      const firstChunkMs = this.budgetMs(text, speed);
       const done = await new Promise<ServerMsg>((resolve, reject) => {
         // Inactivity timeout: reset on each chunk (bump), so a long-but-progressing
         // stream isn't killed but a silent hang is bounded. Arrow fns keep `this`.
@@ -182,7 +184,7 @@ export class NativeTtsClient {
     const id = this.conn.nextId();
     this.inFlightId = id;
     this.lastBinary = null;
-    const msg = await this.conn.request({ type: 'tts_generate', text, speed }, { id, timeoutMs: this.budgetMs(text) });
+    const msg = await this.conn.request({ type: 'tts_generate', text, speed }, { id, timeoutMs: this.budgetMs(text, speed) });
     const binary = this.lastBinary; this.lastBinary = null;
     // Verified, not cast. The SIDECAR picks the protocol from the loaded
     // engine's own `streaming` flag, so this request can be resolved by the

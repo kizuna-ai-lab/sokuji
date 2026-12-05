@@ -20,7 +20,7 @@ export interface PalabraConfig {
   sentenceSplitter: boolean;
   translatePartials: boolean;
   /** The max always above the target (ruling 10). */
-  queue: { desiredMs: number; maxMs: number; autoTempo: boolean };
+  queue: { desiredMs: number; maxMs: number };
 }
 
 export function buildPalabra(context: SessionContext, s: PalabraSettings, shared: SharedSettings): PalabraConfig | ProviderRefusal {
@@ -36,7 +36,7 @@ export function buildPalabra(context: SessionContext, s: PalabraSettings, shared
     silenceThreshold: effectiveThreshold(s),
     sentenceSplitter: s.sentenceSplitterEnabled,
     translatePartials: s.translatePartialTranscriptions,
-    queue: { ...effectiveQueue(s), autoTempo: s.autoTempo },
+    queue: effectiveQueue(s),
   };
 }
 

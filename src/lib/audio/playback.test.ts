@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { SAMPLE_RATE } from '../contract/adapter';
 import { createVirtualClock } from '../contract/clock';
 import { EMPTY_PCM, type LegName, type Segment } from '../conversation/types';
+import type { ClipReport, StretchClip, StretchPort, StretchReply } from './catchUp/stage';
 import { LEAD_S } from './clipQueue';
 import type { AudioGraph } from './graph';
 import { createPcmTap } from './pcmTap';
@@ -559,5 +560,259 @@ describe('createPlayback — where clips play, and when a voice is done (agent t
     playback.audio('speaker', 1, pcm(100)); playback.audio('participant', 2, pcm(100));
     playback.clear();
     expect(idle).toEqual([]);
+  });
+});
+
+describe('createPlayback — catch-up trimming (direct path)', () => {
+  const tone = (ms: number) => new Int16Array(Math.round((SAMPLE_RATE * ms) / 1000)).fill(6000);
+  const cat = (...parts: Int16Array[]) => {
+    const out = new Int16Array(parts.reduce((n, p) => n + p.length, 0));
+    let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  };
+  const seconds = (p: Int16Array) => p.length / SAMPLE_RATE;
+  /** 600 ms of leading silence, then 100 ms of speech. */
+  const lead = () => cat(pcm(600), tone(100));
+
+  function trimming(enabled: () => boolean = () => true) {
+    const { graph, plays, advance, reset } = fakeGraph();
+    const clock = createVirtualClock(0);
+    const playback = createPlayback(graph, routing().source, clock, { enabled });
+    return { playback, plays, advance, reset, clock };
+  }
+
+  it('plays 150 ms of a clip\'s 600 ms leading silence when enabled', () => {
+    const { playback, plays } = trimming();
+    playback.audio('speaker', 1, lead());
+    expect(seconds(plays[0].pcm)).toBeCloseTo(0.25, 2);
+  });
+
+  it('hands the queue the very same pcm when disabled, and when no options are given', () => {
+    const off = trimming(() => false);
+    const clip = lead();
+    off.playback.audio('speaker', 1, clip);
+    expect(off.plays[0].pcm).toBe(clip);
+    const { graph, plays } = fakeGraph();
+    const plain = createPlayback(graph, routing().source);
+    plain.audio('speaker', 1, clip);
+    expect(plays[0].pcm).toBe(clip);
+  });
+
+  it('reads enabled() at each clip', () => {
+    let on = false;
+    const { playback, plays } = trimming(() => on);
+    const clip = lead();
+    playback.audio('speaker', 1, clip);
+    on = true;
+    playback.audio('speaker', 2, lead());
+    on = false;
+    const third = lead();
+    playback.audio('speaker', 3, third);
+    expect(plays[0].pcm).toBe(clip);
+    // The queue still holds the first clip, so the leading run keeps the pause cap (350 ms) plus 100 ms of speech.
+    expect(seconds(plays[1].pcm)).toBeCloseTo(0.45, 2);
+    expect(plays[2].pcm).toBe(third);
+  });
+
+  it('carries a silent run across back-to-back clips, and clear() starts the next run fresh', () => {
+    const { playback, plays } = trimming();
+    playback.audio('speaker', 1, cat(tone(100), pcm(300)));
+    // The queue is not idle: the 150 ms already kept count against this clip's leading silence (350 - 150 = 200 kept).
+    playback.audio('speaker', 1, lead());
+    expect(seconds(plays[1].pcm)).toBeCloseTo(0.3, 2);
+    playback.clear();
+    playback.audio('speaker', 2, lead());
+    // Fresh run: the leading run keeps only the edge.
+    expect(seconds(plays[2].pcm)).toBeCloseTo(0.25, 2);
+  });
+
+  it("keeps trimmer state per voice: the other voice's tail is not carried in", () => {
+    const { playback, plays } = trimming();
+    playback.audio('speaker', 1, cat(tone(100), pcm(300)));
+    playback.audio('participant', 1, tone(100));
+    playback.audio('participant', 1, lead());
+    // The participant's run carries nothing, so its leading silence keeps the pause cap (350 ms) + 100 ms of speech.
+    expect(seconds(plays[2].pcm)).toBeCloseTo(0.45, 2);
+  });
+
+  it('returns no outlets for a clip that trims to nothing, as for an empty one: nothing of it is queued', () => {
+    const { graph, plays } = fakeGraph();
+    const r = routing();
+    r.set({ speak: { other: true, me: true, them: true } });
+    const playback = createPlayback(graph, r.source, createVirtualClock(0), { enabled: () => true });
+    expect(playback.audio('speaker', 1, tone(100))).toEqual(['me']);
+    for (let i = 0; i < 4; i++) playback.audio('speaker', 1, pcm(100));
+    // The carried silent run is at its cap: this clip keeps nothing.
+    expect(playback.audio('speaker', 1, pcm(100))).toEqual([]);
+    expect(plays).toHaveLength(5);
+    expect(playback.audio('speaker', 1, new Int16Array(0))).toEqual([]);
+  });
+
+  it('does not wedge the voice-idle signal on clips that trim to empty', () => {
+    const { playback, plays, advance } = trimming();
+    const idle: string[] = [];
+    playback.onVoiceIdle((v) => idle.push(v));
+    playback.audio('speaker', 1, tone(100));
+    // Not idle: five silent 100 ms clips grow the carried run to its cap; the last one keeps nothing.
+    for (let i = 0; i < 5; i++) playback.audio('speaker', 1, pcm(100));
+    expect(plays).toHaveLength(5);
+    expect(playback.queues.speaker.pending).toBe(5);
+    // The carried run advanced through the clip that kept nothing: the next clip's leading silence keeps none.
+    playback.audio('speaker', 1, lead());
+    expect(seconds(plays[5].pcm)).toBeCloseTo(0.1, 2);
+    expect(idle).toEqual([]);
+    advance(2);
+    expect(idle).toEqual(['speaker']);
+    expect(playback.queues.speaker.pending).toBe(0);
+    // An empty pcm neither plays nor leaves the voice pending.
+    playback.audio('speaker', 2, new Int16Array(0));
+    expect(plays).toHaveLength(6);
+    expect(idle).toEqual(['speaker']);
+  });
+
+  it('leaves the return value of audio() as the outlets of the voice', () => {
+    const on = trimming();
+    const { graph } = fakeGraph();
+    const off = createPlayback(graph, routing().source);
+    expect(on.playback.audio('speaker', 1, lead())).toEqual(off.audio('speaker', 1, lead()));
+  });
+});
+
+describe('createPlayback — catch-up worker path', () => {
+  const tone = (ms: number) => new Int16Array(Math.round((SAMPLE_RATE * ms) / 1000)).fill(6000);
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  type Call = { voice: LegName; clips: StretchClip[]; resolve(r: StretchReply): void; reject(e: Error): void };
+
+  /** A stretch port the test answers by hand. */
+  function scriptedPort() {
+    const pushes: Call[] = [];
+    const flushes: LegName[] = [];
+    const resets: LegName[] = [];
+    const port = {
+      push: (voice: LegName, clips: StretchClip[]) => new Promise<StretchReply>((resolve, reject) => { pushes.push({ voice, clips, resolve, reject }); }),
+      flush: (voice: LegName) => { flushes.push(voice); return new Promise<StretchReply>(() => {}); },
+      reset: (voice: LegName) => { resets.push(voice); },
+      dispose: vi.fn(),
+    } satisfies StretchPort;
+    return { port, pushes, flushes, resets };
+  }
+  const returned = (clips: StretchClip[]): StretchReply => ({
+    clips: clips.map((c) => ({ id: c.id, samples: c.samples, rateMean: 1.2, rateMax: 1.2 })),
+    holding: false, stretching: false, entries: 1, exits: 0, starved: 0,
+  });
+
+  function stretching(enabled: () => boolean = () => true) {
+    const { graph, plays, advance, reset } = fakeGraph();
+    const r = routing();
+    const s = scriptedPort();
+    const clock = createVirtualClock(0);
+    const playback = createPlayback(graph, r.source, clock, { enabled, stretcher: s.port });
+    const idle: LegName[] = [];
+    playback.onVoiceIdle((v) => idle.push(v));
+    return { playback, graph, clock, plays, advance, reset, routing: r, ...s, idle };
+  }
+  /** The worker's reply bringing the clip back with no audio (a clip trimmed to nothing). */
+  const emptied = (clips: StretchClip[]): StretchReply => ({
+    ...returned([]),
+    clips: clips.map((c) => ({ id: c.id, samples: new Float32Array(0), rateMean: 1, rateMax: 1 })),
+  });
+
+  it.each(['clear', 'a rebuilt context'] as const)('voice-idle waits for a clip in the worker, and %s ends it once; nothing of it plays afterwards', async (how) => {
+    const t = stretching();
+    t.playback.audio('speaker', 1, tone(3000));
+    t.playback.audio('speaker', 2, tone(500));
+    expect(t.pushes).toHaveLength(1);
+    // The queue ran dry; the clip is still in the worker.
+    t.advance(3.1);
+    expect(t.playback.queues.speaker.pending).toBe(0);
+    expect(t.idle).toEqual([]);
+    if (how === 'clear') t.playback.clear(); else t.reset();
+    expect(t.idle).toEqual(['speaker']);
+    expect(t.resets).toEqual(['speaker']);
+    t.pushes[0].resolve(returned(t.pushes[0].clips));
+    await settle();
+    expect(t.plays).toHaveLength(1);
+    expect(t.idle).toEqual(['speaker']);
+  });
+
+  it('voice-idle: a clip sent to the worker from an empty queue holds the voice; a clear ends it once, and so does a reply that brings back no audio', async () => {
+    const t = stretching();
+    // Hinted and long enough to enter: it goes to the worker though nothing is queued.
+    t.playback.audio('speaker', 1, tone(600), 'speaker', { hint: 1.5 });
+    expect(t.pushes).toHaveLength(1);
+    t.playback.clear();
+    expect(t.idle).toEqual(['speaker']);
+    t.playback.audio('speaker', 2, tone(600), 'speaker', { hint: 1.5 });
+    expect(t.idle).toEqual(['speaker']);
+    t.pushes[1].resolve(emptied(t.pushes[1].clips));
+    await settle();
+    expect(t.idle).toEqual(['speaker', 'speaker']);
+    expect(t.plays).toHaveLength(0);
+  });
+
+  it('rests once the worker lets its last clip go, never while it holds one', async () => {
+    const t = stretching();
+    t.playback.audio('speaker', 1, tone(600), 'speaker', { hint: 1.5 });
+    t.clock.advance(100);
+    expect(t.graph.suspended).toBe(0);
+    t.pushes[0].resolve(emptied(t.pushes[0].clips));
+    await settle();
+    t.clock.advance(QUIET_MS);
+    expect(t.graph.suspended).toBe(1);
+  });
+
+  it('a worker that does not answer from an empty queue does not hold the voice for ever: its clip plays at 1×, then the graph rests', async () => {
+    const t = stretching();
+    t.playback.audio('speaker', 1, tone(600), 'speaker', { hint: 1.5 });
+    t.clock.advance(QUIET_MS);
+    expect(t.graph.suspended).toBe(0);
+    expect(t.plays).toHaveLength(1);
+    t.advance(5);
+    t.clock.advance(QUIET_MS);
+    expect(t.graph.suspended).toBe(1);
+  });
+
+  it('Translation I hear off while a participant clip is in the worker: idle once, its stretcher reset, its late reply dropped', async () => {
+    const t = stretching();
+    t.playback.audio('participant', 1, tone(3000));
+    t.playback.audio('participant', 2, tone(500));
+    expect(t.pushes.map((c) => c.voice)).toEqual(['participant']);
+    t.routing.set({ speak: { other: true, me: false, them: false } });
+    expect(t.idle).toEqual(['participant']);
+    expect(t.resets).toEqual(['participant']);
+    t.pushes[0].resolve(returned(t.pushes[0].clips));
+    await settle();
+    expect(t.plays.filter((p) => p.feed === 'participant')).toHaveLength(1);
+    expect(t.idle).toEqual(['participant']);
+  });
+
+  it('setting off: the queue gets the very same pcm objects and the port is never called', () => {
+    const t = stretching(() => false);
+    const clips = [tone(3000), tone(500), pcm(700)];
+    clips.forEach((clip, i) => t.playback.audio('speaker', i, clip));
+    t.playback.clear();
+    t.plays.forEach((p, i) => expect(p.pcm).toBe(clips[i]));
+    expect([t.pushes, t.flushes, t.resets]).toEqual([[], [], []]);
+  });
+
+  it("passes the clip's facts to the stage, and exposes its clip reports and backlog", async () => {
+    const t = stretching();
+    const reports: ClipReport[] = [];
+    t.playback.onClipReport((r) => reports.push(r));
+    // A hinted clip at an empty queue goes to the worker: it is long enough to enter.
+    expect(t.playback.audio('speaker', 1, tone(600), 'speaker', { hint: 1.5 })).toEqual([]);
+    expect(t.pushes[0].clips[0].hint).toBe(1.5);
+    expect(t.playback.backlogS('speaker')).toBeCloseTo(0.6, 6);
+    t.pushes[0].resolve(returned(t.pushes[0].clips));
+    await settle();
+    expect(reports.map((r) => [r.key, r.rateMean])).toEqual([['speaker:1:0', 1.2]]);
+    expect(t.playback.backlogS('speaker')).toBeCloseTo(0.6 + LEAD_S, 6);
+  });
+
+  it('dispose() disposes the stretcher', async () => {
+    const t = stretching();
+    await t.playback.dispose();
+    expect(t.port.dispose).toHaveBeenCalledTimes(1);
   });
 });

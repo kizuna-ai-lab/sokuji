@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createVirtualClock } from '../../lib/contract/clock';
-import type { AdapterSession, SessionContext } from '../../lib/contract/adapter';
+import type { AdapterSession, Punctuator, SessionContext } from '../../lib/contract/adapter';
 import { checkConformance, recordConformance, type ConformanceLog } from '../../lib/contract/conformance';
 import type { AdapterEvent } from '../../lib/contract/events';
+import { createSegmentCut } from '../../lib/history/capture/cut';
 import { createLocalNativeAdapter, VAD_INIT_TIMEOUT_MS } from './adapter';
 import type { LocalNativeConfig } from './config';
 import { createFakeNativeEngines, createFakeNativeHost } from './fakeEngines';
@@ -28,19 +29,19 @@ function config(over: Partial<LocalNativeConfig> = {}): LocalNativeConfig {
 /** Lets every pending promise continuation run. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** `host`, when given, replaces the config's: the session reads its host from its config (#578 ruling 18). */
-function begin(c = config(), context = silent, host?: NativeHost, signal = new AbortController().signal) {
+/** `host`, when given, replaces the config's: the session reads its host from its config (#578 ruling 18). `punctuate`: the runner's punctuator. */
+function begin(c = config(), context = silent, host?: NativeHost, signal = new AbortController().signal, punctuate?: Punctuator) {
   const fakes = createFakeNativeEngines();
   const recorder = recordConformance();
   const clock = createVirtualClock();
   const withHost = host ? { ...c, host } : c;
-  const starting = createLocalNativeAdapter(fakes.engines).start({ context, config: withHost, credentials: {}, clock, signal }, recorder.events);
+  const starting = createLocalNativeAdapter(fakes.engines).start({ context, config: withHost, credentials: {}, clock, signal, ...(punctuate ? { punctuate } : {}) }, recorder.events);
   return { ...fakes, ...recorder, starting, context, clock, host: withHost.host };
 }
 
 /** Starts a session with every seam ready to answer. */
-async function open(c = config(), context = silent, host?: NativeHost) {
-  const t = begin(c, context, host);
+async function open(c = config(), context = silent, host?: NativeHost, punctuate?: Punctuator) {
+  const t = begin(c, context, host, undefined, punctuate);
   t.asr.ready();
   t.translation.ready();
   t.tts.ready();
@@ -588,5 +589,122 @@ describe('failing and ending', () => {
     await settle();
     expect(t.log.length).toBe(before);
     conformant(t.log, speaking);
+  });
+});
+
+describe('when an utterance was heard (design §6.4)', () => {
+  const enSilent: SessionContext = { ...silent, direction: { source: 'en', target: 'ja' } };
+  /** The source segments' texts, in order. */
+  const sourceTexts = (log: ConformanceLog) => {
+    const refs = new Set(ofKind(log, 'segmentOpened').filter((o) => o.side === 'source').map((o) => o.ref));
+    return ofKind(log, 'segmentText').filter((e) => refs.has(e.ref));
+  };
+  const lastOf = <T>(list: readonly T[]): T | undefined => list[list.length - 1];
+  /** Each heard text's first start and last end, rounded. */
+  const spansOf = (texts: ReturnType<typeof sourceTexts>) => texts.map((e) => {
+    const pieces = e.heard!.pieces;
+    return [Math.round(pieces[0].startAt), Math.round(pieces[pieces.length - 1].endAt)];
+  });
+
+  it('a final states when it was heard, shared out by its characters: it ended when recognition began, and began its length before', async () => {
+    const t = await open();
+    t.clock.advance(5000);
+    t.asr.partial('こんにちは');
+    // The final repeats the last partial: it is sent again, for when it was heard.
+    t.asr.onResult?.({ text: 'こんにちは', durationMs: 1000, recognitionTimeMs: 300 });
+    expect(sourceTexts(t.log).map((e) => e.heard)).toEqual([
+      undefined,
+      {
+        pieces: [
+          { at: 0, len: 1, startAt: 3700, endAt: 3900 },
+          { at: 1, len: 1, startAt: 3900, endAt: 4100 },
+          { at: 2, len: 1, startAt: 4100, endAt: 4300 },
+          { at: 3, len: 1, startAt: 4300, endAt: 4500 },
+          { at: 4, len: 1, startAt: 4500, endAt: 4700 },
+        ],
+        stableLen: 5,
+      },
+    ]);
+    conformant(t.log, silent);
+  });
+
+  it('the source catch-up reads is as long as before: from the first piece’s start to the last one’s end', async () => {
+    const t = await open();
+    t.clock.advance(5000);
+    t.asr.onResult?.({ text: '今日は。晴れ。', durationMs: 1000, recognitionTimeMs: 300 });
+    const pieces = lastOf(sourceTexts(t.log))!.heard!.pieces;
+    expect([pieces[0].startAt, pieces[pieces.length - 1].endAt]).toEqual([3700, 4700]);
+  });
+
+  it('so History gives each sentence of a final its own part of the time it was heard, not the time the text arrived', async () => {
+    const t = await open();
+    t.clock.advance(5000);
+    const text = '今日は。晴れ。';
+    t.asr.onResult?.({ text, durationMs: 1000, recognitionTimeMs: 300 });
+    const heard = lastOf(sourceTexts(t.log))!.heard;
+    // The text arrived at once, at 5000: without the heard pieces both sentences would be estimated there.
+    const { added } = createSegmentCut().update({ text, final: true, openedAt: 5000, marks: [{ len: text.length, at: 5000 }], heard, now: 5000 });
+    expect(added.map((s) => s.timeKind)).toEqual(['given', 'given']);
+    const [first, second] = added;
+    // In order, not overlapping, together the final's span: 今日は takes three of its five characters' time.
+    expect(first.startAt).toBe(3700);
+    expect(first.endAt).toBe(second.startAt);
+    expect(second.endAt).toBe(4700);
+    expect(first.endAt).toBe(4300);
+  });
+
+  it('a streaming recognizer’s final states no heard span: its duration counts from the stream’s start, not from the utterance', async () => {
+    const t = await open(config({ asr: { modelId: 'asr-a', device: 'auto', streaming: true } }));
+    t.clock.advance(65_000);
+    // The engine reports the cumulative audio fed to the stream: 60 s of it, for a short final.
+    t.asr.onResult?.({ text: 'こんにちは', durationMs: 60_000, recognitionTimeMs: 0 });
+    expect(sourceTexts(t.log).map((e) => e.heard)).toEqual([undefined]);
+    conformant(t.log, silent);
+  });
+
+  it('a final without a length states none, as before', async () => {
+    const t = await open();
+    t.asr.onResult?.({ text: 'こんにちは', durationMs: 0, recognitionTimeMs: 100 });
+    expect(sourceTexts(t.log).map((e) => e.heard)).toEqual([undefined]);
+    conformant(t.log, silent);
+  });
+
+  it('in the stream shape, each chunk the final seals states its part of the final’s span, in order; a pending tail states none', async () => {
+    const t = await open(config({ jobSentences: 2 }), enSilent, undefined, async () => null);
+    t.clock.advance(10_000);
+    // 39 letters over 3.9 s: 100 ms a letter, the first chunk's 18 from 6100.
+    t.asr.onResult?.({ text: 'One is done. Two is done. Three is here. Four is over.', durationMs: 3900, recognitionTimeMs: 0 });
+    const texts = sourceTexts(t.log);
+    const heard = texts.filter((e) => e.heard);
+    expect(heard.map((e) => e.text)).toEqual(['One is done. Two is done.', 'Three is here. Four is over.']);
+    expect(spansOf(heard)).toEqual([[6100, 7900], [7900, 10000]]);
+    const pieces = heard.flatMap((e) => e.heard!.pieces);
+    pieces.forEach((p, i) => {
+      expect(p.startAt).toBeGreaterThanOrEqual(6100 - 1e-6);
+      expect(p.endAt).toBeLessThanOrEqual(10000 + 1e-6);
+      if (i > 0) expect(p.startAt).toBeCloseTo(pieces[i - 1].endAt, 6);
+    });
+    expect(texts.filter((e) => !e.heard).map((e) => e.text)).toEqual(['One is done. Two is done. Three is here. Four is over.', 'Three is here. Four is over.']);
+    conformant(t.log, enSilent);
+  });
+
+  it('in the stream shape, a chunk a partial sealed keeps the times its text arrived at; the final gives the rest after it', async () => {
+    const t = await open(config({ jobSentences: 2 }), enSilent, undefined, async () => null);
+    t.clock.advance(10_000);
+    t.asr.partial('One is done. Two is done. Three is here');
+    expect(sourceTexts(t.log).filter((e) => e.text === 'One is done. Two is done.').every((e) => !e.heard)).toBe(true);
+    t.asr.onResult?.({ text: 'One is done. Two is done. Three is here. Four is over.', durationMs: 3900, recognitionTimeMs: 0 });
+    const heard = sourceTexts(t.log).filter((e) => e.heard);
+    expect(heard.map((e) => e.text)).toEqual(['Three is here. Four is over.']);
+    // What the partial sealed took its 18 letters' share: the rest starts after it.
+    expect(spansOf(heard)).toEqual([[7900, 10000]]);
+    conformant(t.log, enSilent);
+  });
+
+  it('in the stream shape, a final without a length states none', async () => {
+    const t = await open(config({ jobSentences: 2 }), enSilent, undefined, async () => null);
+    t.asr.onResult?.({ text: 'One is done. Two is done. Three is here. Four is over.', durationMs: 0, recognitionTimeMs: 0 });
+    expect(sourceTexts(t.log).length).toBeGreaterThan(0);
+    expect(sourceTexts(t.log).every((e) => !e.heard)).toBe(true);
   });
 });

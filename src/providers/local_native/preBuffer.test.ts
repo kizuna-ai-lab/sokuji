@@ -102,12 +102,22 @@ describe('projectPlayback', () => {
 
 describe('SpeechPacer', () => {
   /** A pacer on a virtual clock; `released` records each release with the clock time. */
-  const pacer = (rtf: number, family?: string) => {
+  const pacer = (rtf: number, family?: string, speed?: number) => {
     let t = 0;
     const released: Array<{ at: number; n: number }> = [];
-    const p = new SpeechPacer({ rtf, family, now: () => t, release: (pcm) => released.push({ at: t, n: pcm.length }) });
+    const p = new SpeechPacer({ rtf, family, speed, now: () => t, release: (pcm) => released.push({ at: t, n: pcm.length }) });
     return { p, released, advance: (ms: number) => { t += ms; } };
   };
+
+  it('estimates the sentence at the speed a family honours, and at 1x for one that ignores it', () => {
+    const scaled = pacer(1.0, 'supertonic', 0.5);
+    const plain = pacer(1.0, 'qwen3_tts', 0.5);
+    const one = pacer(1.0, 'supertonic', 1);
+    const estimateOf = (x: { p: SpeechPacer }) => (x.p as unknown as { estimateS: number }).estimateS;
+    for (const x of [scaled, plain, one]) x.p.begin('The train to the airport leaves in ten minutes.');
+    expect(estimateOf(plain)).toBeCloseTo(estimateOf(one), 10);
+    expect(estimateOf(scaled)).toBeCloseTo(2 * estimateOf(one), 10);
+  });
 
   it('a fast card releases its first chunk at once', () => {
     const { p, released } = pacer(0.1);
