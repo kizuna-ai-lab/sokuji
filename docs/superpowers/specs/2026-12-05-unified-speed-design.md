@@ -13,7 +13,7 @@ This change replaces all of them with one choice in the audio panel. Speech eith
 **Goals**
 
 - One **Playback speed** block in Settings → Audio, in place of the catch-up switch. It offers two modes, one or the other:
-  - **Auto catch-up** (default): the catch-up of the catch-up design. Its highest speed is the user's **maximum speed**: 1.1–2.0×, step 0.1, default 1.5×.
+  - **Auto speed** (default; 自动调速): the catch-up of the catch-up design. Nothing calls it "catch-up" any more, in the interface or in the code (owner, 2026-12-05): the translation is not always behind. §7 lists the renames. Its highest speed is the user's **maximum speed**: 1.1–2.0×, step 0.1, default 1.5×.
   - **Fixed speed**: every translated clip plays at **one speed**: 0.5–2.0×, step 0.1, default 1.0×. Pauses are not shortened. Fixed 1.0× plays exactly as the catch-up switch's "off" does today.
 - In fixed mode, a service whose engine can speak faster or slower does so. The client stretcher makes up the rest, at the same pitch.
 - The per-provider speed sliders and their settings are removed: Soniox `ttsSpeed`, Edge `speed`, Local Inference `ttsSpeed`, Local Native `ttsSpeed`.
@@ -57,14 +57,14 @@ The settings live in `settingsStore` as common settings, persisted like `playbac
 | key | type | default | range |
 |---|---|---|---|
 | `settings.common.playbackSpeedMode` | `'auto' \| 'fixed'` | `'auto'` | |
-| `settings.common.catchUpMaxSpeed` | number | 1.5 | 1.1–2.0, step 0.1 |
+| `settings.common.autoMaxSpeed` | number | 1.5 | 1.1–2.0, step 0.1 |
 | `settings.common.fixedSpeed` | number | 1.0 | 0.5–2.0, step 0.1 |
 
 A stored value outside its range is clamped when read; one that is not finite reads as the default. `playbackCatchUp` (never released) is removed.
 
-### 4.2 Auto catch-up
+### 4.2 auto speed
 
-This is the catch-up design, with one change: every place `MAX_CATCH_UP` (1.5) bounds a speed now reads the user's maximum `m`. That covers:
+This is the catch-up design, with one change: every place `DEFAULT_MAX_SPEED` (1.5; `MAX_CATCH_UP` in the catch-up design) bounds a speed now reads the user's maximum `m`. That covers:
 
 - the client rate;
 - the hint;
@@ -72,7 +72,7 @@ This is the catch-up design, with one change: every place `MAX_CATCH_UP` (1.5) b
 - engine × client, together per clip;
 - the facts-failure fallback (a clip without facts is taken at engine factor `m`, so it is not stretched).
 
-`MAX_CATCH_UP` remains as the default of `m`.
+`DEFAULT_MAX_SPEED` remains as the default of `m`.
 
 Every engine speaks at speed 1 in auto mode. Soniox's catch-up opens a stream at `clamp(1 × e, 0.7, 1.3)`, with `e = engineFactor(lag)` clamped to `[1, m]`. The trimmer, the control law (`c(B)`, slew 0.03/s, 2 s target), the entry rule and the carry are unchanged.
 
@@ -124,7 +124,7 @@ The worker or its WASM fails to start, or three calls fail in a row (catch-up de
 - **Fixed:** engines keep speaking at their speed, and clips that would be stretched play at 1×.
 - **Auto:** as today, trimming only.
 
-One warning either way. Its text depends on the mode: "Playback speed is off for this page: … Translated speech plays at normal speed" in fixed mode, and the existing text in auto mode.
+One warning either way. Its text depends on the mode: "Playback speed is off for this page: … Translated speech plays at normal speed" in fixed mode, and "Auto speed is off for this page: … long pauses are still shortened" in auto mode.
 
 ### 4.6 Local Native pre-buffer
 
@@ -135,7 +135,7 @@ One warning either way. Its text depends on the mode: "Playback speed is off for
 
 ### 4.7 Telemetry
 
-`playback_catch_up` replaces `enabled: boolean` with:
+`playback_speed` replaces `enabled: boolean` with:
 
 - `speed_mode: 'auto' | 'fixed'`;
 - `speed_setting: number`: `m` in auto mode, `u` in fixed mode.
@@ -159,13 +159,30 @@ Everything else is unchanged; in fixed mode, the stretch fields describe the fix
   - `ClipFacts` gains `rate?: number`: the fixed client rate, set by the run in fixed mode only.
   - `StretchClip` gains `rate?: number` (fixed) and `cap: number` (`m` in auto mode).
   - `StretchReply` gains `entering: boolean`.
-- `CatchUpOptions.enabled()` becomes `speed(): PlaybackSpeed`. The runner's `catchUp` port becomes `speed` too.
+- `SpeedOptions.enabled()` becomes `speed(): PlaybackSpeed`. The runner's `catchUp` port becomes `speed` too.
   - The stage reads the setting at each clip. Auto mode trims, and attaches `cap = max` to each clip.
   - Fixed mode does not trim. It plays each clip at `facts.rate`, or at 1 when the facts carry none (a facts failure).
-  - The run's `CatchUpFacts` makes hints and engine factors only in auto mode. In fixed mode it makes `rate` for every clip, with or without a ref, from the clip's stated `speed` and the speech unit's `speedLimit`.
+  - The run's `SpeedFacts` makes hints and engine factors only in auto mode. In fixed mode it makes `rate` for every clip, with or without a ref, from the clip's stated `speed` and the speech unit's `speedLimit`.
 
 ## 6. What is left to the builder
 
 - Copy for the new strings in all 30 locales, following the screens the owner approved (UI round 2026-12-05).
 - The exact markup of the block, reusing `option-button`, `slider` and `SettingRow`.
 - Test layout and names.
+
+## 7. Names
+
+The catch-up design's code is renamed before anything else changes (owner, 2026-12-05: "代码里的catchup也要改掉"):
+
+| catch-up design | now |
+|---|---|
+| `src/lib/audio/catchUp/` | `src/lib/audio/speed/` |
+| `CatchUpStage`, `CatchUpOptions` | `SpeedStage`, `SpeedOptions` |
+| `CatchUpFacts` (`session/catchUpFacts.ts`) | `SpeedFacts` (`session/speedFacts.ts`) |
+| `MAX_CATCH_UP` | `DEFAULT_MAX_SPEED` |
+| `catchUpFactor` | `autoFactor` |
+| event `playback_catch_up` | `playback_speed` |
+| log frames `playback.catch_up*` | `playback.speed*` |
+| `scripts/dev/catch-up-probe/`, `e2e/specs/catch-up.spec.ts`, `real-catch-up.spec.ts` | `scripts/dev/speed-probe/`, `playback-speed.spec.ts`, `real-playback-speed.spec.ts` |
+
+The event and the frames never shipped, so the rename needs no compatibility. The switch's own names (`playbackCatchUp`, the `catchUp` port, `SharedSettings.catchUp`, the `audioPanel.catchUp*` strings) go when the switch goes. Code comments that cite "design §N" for the playback path still mean the catch-up design, which stays as written, as history. Unrelated code that happens to say "catch up" (window pushes in `electron/output-form-factor.js`, the macOS audio host, the contract clock) keeps its words.
