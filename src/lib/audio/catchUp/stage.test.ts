@@ -654,6 +654,44 @@ describe('CatchUpStage — worker path', () => {
     expect(r.reports.slice(1).every((x) => x.fallback === true)).toBe(true);
   });
 
+  it(`a worker that never answers before the queue runs dry is still found out: ${STRETCH_FAILURES_OFF} timeouts after deadline drains turn stretching off once`, async () => {
+    const worker = new FakeWorker();
+    let clock!: ReturnType<typeof createVirtualClock>;
+    const r = rig({ stretcher: createStretchWorker(() => worker as unknown as Worker, 1000, { setTimeout: (fn, ms) => clock.setTimeout(fn, ms) }) });
+    clock = r.clock;
+    const pushes = () => worker.sent.filter((m) => (m.msg as { type: string }).type === 'push');
+    for (let i = 1; i <= STRETCH_FAILURES_OFF; i++) {
+      // An idle voice, a 0.6 s clip with a hint: it goes to the worker, and its deadline (0.3 s) comes before the timeout (1 s).
+      r.stage.push('speaker', `speaker:1:${i}`, tone(600), { hint: 1.5 });
+      expect(pushes()).toHaveLength(i);
+      r.advance(0.3);
+      expect(r.keys('speaker')).toHaveLength(i);
+      r.advance(0.7);
+      await settle();
+      r.advance(1);
+      expect(reportWarningSpy).toHaveBeenCalledTimes(i < STRETCH_FAILURES_OFF ? 0 : 1);
+    }
+    expect(reportWarningSpy.mock.calls[0][1]).toMatch(/failed or timed out/);
+    r.stage.push('speaker', 'speaker:2:1', tone(600), { hint: 1.5 });
+    expect(pushes()).toHaveLength(STRETCH_FAILURES_OFF);
+    expect(r.keys('speaker')).toHaveLength(STRETCH_FAILURES_OFF + 1);
+  });
+
+  it('a call a clear() dropped is no failure, even when it times out later', async () => {
+    const worker = new FakeWorker();
+    let clock!: ReturnType<typeof createVirtualClock>;
+    const r = rig({ stretcher: createStretchWorker(() => worker as unknown as Worker, 1000, { setTimeout: (fn, ms) => clock.setTimeout(fn, ms) }) });
+    clock = r.clock;
+    for (let i = 1; i <= STRETCH_FAILURES_OFF + 1; i++) {
+      r.stage.push('speaker', `speaker:1:${i}`, tone(600), { hint: 1.5 });
+      r.stage.clear('speaker');
+      r.advance(1);
+      await settle();
+    }
+    expect(reportWarningSpy).not.toHaveBeenCalled();
+    expect(worker.sent.filter((m) => (m.msg as { type: string }).type === 'push')).toHaveLength(STRETCH_FAILURES_OFF + 1);
+  });
+
   it('clear() drops what waits or is in the worker, resets the voice, and drops the reply sent before it', async () => {
     const s = scripted();
     const r = rig({ stretcher: s.port });

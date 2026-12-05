@@ -246,10 +246,15 @@ export class CatchUpStage {
     this.cancelStarve(v);
     v.busy = true;
     const generation = v.generation;
+    // Drained by its deadline: its clips played without it, but how it ends still tells whether the worker works.
+    let overtaken = false;
     // The queue may run dry before the worker answers (its timeout is far longer): the deadline is when it would.
     v.starve = this.clock.setTimeout(() => {
       v.starve = null;
-      if (v.busy && v.generation === generation) this.drain(voice);
+      if (v.busy && v.generation === generation) {
+        overtaken = true;
+        this.drain(voice);
+      }
     }, Math.max(this.queues[voice].ahead(), STARVE_MARGIN_S) * 1000);
     let pending: Promise<StretchReply>;
     try {
@@ -259,8 +264,14 @@ export class CatchUpStage {
     }
     pending
       .then(
-        (reply) => { if (v.generation === generation) this.onReply(voice, reply); },
-        (error: unknown) => { if (v.generation === generation) this.onFailure(voice, error); },
+        (reply) => {
+          if (v.generation === generation) this.onReply(voice, reply);
+          else if (overtaken) this.failures = 0;
+        },
+        (error: unknown) => {
+          if (v.generation === generation) this.onFailure(voice, error);
+          else if (overtaken) this.onLateFailure(error);
+        },
       )
       .catch((error: unknown) => {
         reportError('CatchUp', `Handling a stretch reply failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:reply' });
@@ -314,14 +325,25 @@ export class CatchUpStage {
     const why = error instanceof Error ? error.message : String(error);
     const disposed = why === 'disposed';
     const failures = disposed ? this.failures : this.failures + 1;
-    const cause = disposed ? undefined
-      : why === 'unavailable' ? 'the stretch worker could not start'
-        : failures >= STRETCH_FAILURES_OFF ? `${failures} stretch requests in a row failed or timed out (the last: ${describeCause(error)})` : undefined;
+    const cause = disposed ? undefined : offCause(why, failures, error);
     // The turn-off is decided: the clips this failure drains already say so.
     if (cause && !this.off) this.stretchOff = true;
     this.drain(voice, !disposed);
     if (disposed) return;
     this.failures = failures;
+    if (cause) this.turnOff(cause, error);
+  }
+
+  /**
+   * A call its deadline drained failed after all: its clips already played at 1×, but the failure counts toward
+   * turning stretching off, so a worker that never answers in time is still found out. A call a clear or dispose
+   * dropped never gets here.
+   */
+  private onLateFailure(error: unknown): void {
+    const why = error instanceof Error ? error.message : String(error);
+    if (why === 'disposed') return;
+    this.failures += 1;
+    const cause = offCause(why, this.failures, error);
     if (cause) this.turnOff(cause, error);
   }
 
@@ -405,6 +427,12 @@ export class CatchUpStage {
       }
     }
   }
+}
+
+/** Why a failed call turns stretching off for the page, if it does. */
+function offCause(why: string, failures: number, error: unknown): string | undefined {
+  if (why === 'unavailable') return 'the stretch worker could not start';
+  return failures >= STRETCH_FAILURES_OFF ? `${failures} stretch requests in a row failed or timed out (the last: ${describeCause(error)})` : undefined;
 }
 
 function newVoice(): Voice {
