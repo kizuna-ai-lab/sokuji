@@ -16,7 +16,7 @@ import { useStageUnit } from '../../../lib/plan/fromStores';
 import { useAudioContext, useMode } from '../../../stores/audioStore';
 import { edgeProvider } from '../../../providers/edge/provider';
 import { presentProviders } from '../../../providers/registry';
-import { useKeepReplayAudio, useNavigateToSettings, usePlaybackCatchUp, useSetKeepReplayAudio, useSetPlaybackCatchUp, useSetTextOnly, useTextOnly } from '../../../stores/settingsStore';
+import { useKeepReplayAudio, useNavigateToSettings, usePlaybackSpeed, useSetKeepReplayAudio, useSetPlaybackSpeedMode, useSetTextOnly, useTextOnly } from '../../../stores/settingsStore';
 import { useTurnModeStore } from '../../../stores/turnModeStore';
 import { getEnvironment } from '../../../utils/environment';
 import { useFaceToFace } from '../../MainPanel/useFaceToFace';
@@ -101,8 +101,8 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
   const setTextOnly = useSetTextOnly();
   const keepReplayAudio = useKeepReplayAudio();
   const setKeepReplayAudio = useSetKeepReplayAudio();
-  const playbackCatchUp = usePlaybackCatchUp();
-  const setPlaybackCatchUp = useSetPlaybackCatchUp();
+  const playbackAuto = usePlaybackSpeed().mode === 'auto';
+  const setPlaybackSpeedMode = useSetPlaybackSpeedMode();
   const turnMode = useTurnModeStore((s) => s.turnMode);
   const {
     audioMonitorDevices, selectedMonitorDevice, selectMonitorDevice,
@@ -330,7 +330,7 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
         label={t('audioPanel.catchUp', 'Catch up when the translation falls behind')}
         tooltip={t('audioPanel.catchUpTip', 'Shortens long pauses in the translated speech and, while it is more than 2 seconds behind, speeds it up to at most 1.5× (same pitch). Nothing is skipped.')}
         greyed={(myLegRuns && otherOn) || (theirLegRuns && themOn) ? undefined : t('audioPanel.catchUpNothingSpoken', 'Nothing is spoken, so there is nothing to catch up. Your setting is kept.')}
-        switch={{ checked: playbackCatchUp, onChange: () => setPlaybackCatchUp(!playbackCatchUp) }}
+        switch={{ checked: playbackAuto, onChange: () => setPlaybackSpeedMode(playbackAuto ? 'fixed' : 'auto') }}
       />
 
       {/* Replay keeps spoken clips: with no leg spoken, there is nothing to keep (owner, 2026-10-11). */}

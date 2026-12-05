@@ -43,7 +43,7 @@ import { useSettingsStore } from '../../stores/settingsStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import { useRoutingStore } from '../../stores/routingStore';
 import { presentProviders } from '../../providers/registry';
-import { appCatchUp, appMicMuted, appParticipantSpeech, ensureReadyFromStores, faceToFaceFromStores, legsFor, lineUpNoticeFromStores, liveGate, persistIfUnchanged, planRefusalFromStores, readShapeFromStores, runPlanFromStores, screenContextWanted, speechFromStores, speechInputsFromStores, watchLegsFromStores, watchSpeechFromStores } from './appShape';
+import { appSpeed, appMicMuted, appParticipantSpeech, ensureReadyFromStores, faceToFaceFromStores, legsFor, lineUpNoticeFromStores, liveGate, persistIfUnchanged, planRefusalFromStores, readShapeFromStores, runPlanFromStores, screenContextWanted, speechFromStores, speechInputsFromStores, watchLegsFromStores, watchSpeechFromStores } from './appShape';
 import { setUseOwnBalance } from './payerChoice';
 import { gate } from './shape';
 import type { RunShape } from './types';
@@ -135,16 +135,16 @@ describe('readShapeFromStores', () => {
     expect(shape.shared).not.toHaveProperty('instructions');
   });
 
-  it("freezes the catch-up switch at Start: the shared settings carry it as it stood, and a later flip does not move them", () => {
+  it("freezes the speed setting at Start: the shared settings carry it as it stood, and a later change does not move them", () => {
     runsOn('fake');
     useProviderStore.setState({ entries: { fake: { settings: FAKE_DEFAULTS, credentials: { apiKey: 'k' }, pair: { source: 'en', target: 'ja' } } } });
-    useSettingsStore.setState({ playbackCatchUp: true });
-    const on = readShapeFromStores(auth)!;
-    useSettingsStore.setState({ playbackCatchUp: false });
-    const off = readShapeFromStores(auth)!;
-    expect([on.shared.catchUp, off.shared.catchUp]).toEqual([true, false]);
-    useSettingsStore.setState({ playbackCatchUp: true });
-    expect(off.shared.catchUp).toBe(false);
+    useSettingsStore.setState({ playbackSpeedMode: 'auto', autoMaxSpeed: 1.5, fixedSpeed: 1 });
+    const auto = readShapeFromStores(auth)!;
+    useSettingsStore.setState({ playbackSpeedMode: 'fixed', autoMaxSpeed: 1.8, fixedSpeed: 1.2 });
+    const fixed = readShapeFromStores(auth)!;
+    expect([auto.shared.speed, fixed.shared.speed]).toEqual([{ mode: 'auto', max: 1.5, fixed: 1 }, { mode: 'fixed', max: 1.8, fixed: 1.2 }]);
+    useSettingsStore.setState({ playbackSpeedMode: 'auto' });
+    expect(fixed.shared.speed).toEqual({ mode: 'fixed', max: 1.8, fixed: 1.2 });
   });
 
   it('freezes who pays at Start: a member\'s choice, nothing for a non-member', () => {
@@ -822,9 +822,9 @@ it('appMicMuted reads the microphone mute as it stands', () => {
   expect(appMicMuted.get()).toBe(false);
 });
 
-it('appCatchUp reads the catch-up setting as it stands', () => {
-  useSettingsStore.setState({ playbackCatchUp: false });
-  expect(appCatchUp.enabled()).toBe(false);
-  useSettingsStore.setState({ playbackCatchUp: true });
-  expect(appCatchUp.enabled()).toBe(true);
+it('appSpeed reads the speed setting as it stands', () => {
+  useSettingsStore.setState({ playbackSpeedMode: 'fixed', autoMaxSpeed: 1.8, fixedSpeed: 0.7 });
+  expect(appSpeed.read()).toEqual({ mode: 'fixed', max: 1.8, fixed: 0.7 });
+  useSettingsStore.setState({ playbackSpeedMode: 'auto' });
+  expect(appSpeed.read().mode).toBe('auto');
 });
