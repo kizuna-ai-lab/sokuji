@@ -3,24 +3,24 @@ import {
   ENGINE_TARGET_LAG_S,
   ENTER_MIN_AHEAD_S,
   GAIN_PER_S,
-  MAX_CATCH_UP,
+  DEFAULT_MAX_SPEED,
   RATE_SLEW_PER_S,
   TARGET_BACKLOG_S,
 } from './constants';
 
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
 
-/** c(B) = clamp(1 + GAIN_PER_S·(B − TARGET_BACKLOG_S), 1, MAX_CATCH_UP). */
-export function catchUpFactor(backlogS: number): number {
-  return clamp(1 + GAIN_PER_S * (backlogS - TARGET_BACKLOG_S), 1, MAX_CATCH_UP);
+/** c(B) = clamp(1 + GAIN_PER_S·(B − TARGET_BACKLOG_S), 1, DEFAULT_MAX_SPEED). */
+export function autoFactor(backlogS: number): number {
+  return clamp(1 + GAIN_PER_S * (backlogS - TARGET_BACKLOG_S), 1, DEFAULT_MAX_SPEED);
 }
 
-/** A block's target: clamp(max(c(B), hint ÷ engine), 1, MAX_CATCH_UP ÷ engine); NaN or missing inputs count as none. */
+/** A block's target: clamp(max(c(B), hint ÷ engine), 1, DEFAULT_MAX_SPEED ÷ engine); NaN or missing inputs count as none. */
 export function blockTarget(o: { backlogS: number; hint?: number; engine?: number }): number {
   const engine = o.engine === undefined || Number.isNaN(o.engine) || o.engine < 1 ? 1 : o.engine;
   const hint = o.hint === undefined || Number.isNaN(o.hint) ? 0 : o.hint;
   // The upper bound wins, so engine × target never passes the cap even for an engine factor above it.
-  return Math.min(MAX_CATCH_UP / engine, Math.max(1, catchUpFactor(o.backlogS), hint / engine));
+  return Math.min(DEFAULT_MAX_SPEED / engine, Math.max(1, autoFactor(o.backlogS), hint / engine));
 }
 
 /** `applied` moved toward `target` by at most RATE_SLEW_PER_S × `seconds` of output. */
@@ -35,9 +35,9 @@ export function mayEnter(o: { target: number; aheadS: number; clipS: number }): 
   return o.target > 1 && (o.aheadS >= ENTER_MIN_AHEAD_S || o.clipS >= ENTER_MIN_AHEAD_S);
 }
 
-/** e = clamp(1 + ENGINE_GAIN_PER_S·(lagS − ENGINE_TARGET_LAG_S), 1, MAX_CATCH_UP). */
+/** e = clamp(1 + ENGINE_GAIN_PER_S·(lagS − ENGINE_TARGET_LAG_S), 1, DEFAULT_MAX_SPEED). */
 export function engineFactor(lagS: number): number {
-  return clamp(1 + ENGINE_GAIN_PER_S * (lagS - ENGINE_TARGET_LAG_S), 1, MAX_CATCH_UP);
+  return clamp(1 + ENGINE_GAIN_PER_S * (lagS - ENGINE_TARGET_LAG_S), 1, DEFAULT_MAX_SPEED);
 }
 
 /** The stream speed clamp(userSpeed × e, min, max) and the factor it applies beyond the user's speed. */

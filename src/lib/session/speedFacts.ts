@@ -1,13 +1,13 @@
 /**
- * What a run knows of each translated clip for catch-up (design §6.4): the per-sentence hint, decided at a ref's
+ * What a run knows of each translated clip for auto speed (design §6.4): the per-sentence hint, decided at a ref's
  * first clip on its leg and kept for the ref's later clips, and the engine factor its speech was made at. One per
  * run. Everything is keyed by the row's own leg — the leg the translation belongs to — whichever voice reads it.
  */
-import { engineSpeed } from '../audio/catchUp/control';
-import { HINT_MIN_REFS, HINT_MIN_SOURCE_S, HINT_SLACK, KAPPA_ALPHA, MAX_CATCH_UP } from '../audio/catchUp/constants';
-import type { ClipFacts } from '../audio/catchUp/stage';
+import { engineSpeed } from '../audio/speed/control';
+import { HINT_MIN_REFS, HINT_MIN_SOURCE_S, HINT_SLACK, KAPPA_ALPHA, DEFAULT_MAX_SPEED } from '../audio/speed/constants';
+import type { ClipFacts } from '../audio/speed/stage';
 import type { AnalyticsEvents } from '../analytics';
-import type { ClipReport } from '../audio/catchUp/stage';
+import type { ClipReport } from '../audio/speed/stage';
 import { SAMPLE_RATE, type AdapterFrame, type EnginePacing } from '../contract/adapter';
 import type { Clock } from '../contract/clock';
 import type { Conversation } from '../conversation/Conversation';
@@ -15,7 +15,7 @@ import type { LegName, Segment } from '../conversation/types';
 import { describeCause, reportWarning } from '../diagnostics/report';
 import { estimateSpeechSeconds } from '../local-inference/native/speechTiming';
 
-export interface CatchUpFactsOptions {
+export interface SpeedFactsOptions {
   conversation(leg: LegName): Conversation | undefined;
   /** The catch-up switch, read at each clip. */
   enabled(): boolean;
@@ -28,8 +28,8 @@ export interface CatchUpFactsOptions {
   frame?(leg: LegName, frame: AdapterFrame): void;
 }
 
-/** One voice's `playback_catch_up` event, without the run's identity (`session_id`, `provider`, `stages`) and with `voice` for `channel`. */
-export type PlaybackCatchUpSummary = { voice: LegName } & Omit<AnalyticsEvents['playback_catch_up'], 'session_id' | 'provider' | 'stages' | 'channel'>;
+/** One voice's `playback_speed` event, without the run's identity (`session_id`, `provider`, `stages`) and with `voice` for `channel`. */
+export type PlaybackSpeedSummary = { voice: LegName } & Omit<AnalyticsEvents['playback_speed'], 'session_id' | 'provider' | 'stages' | 'channel'>;
 
 /** One ref as one voice played it, from its clips' reports. */
 interface RefReport {
@@ -44,7 +44,7 @@ interface RefReport {
   /** The last clip's scheduled end, run clock ms. */
   endAt: number;
   engine?: number;
-  /** The largest engine factor × client rate over its clips that carried an engine factor (design: ≤ MAX_CATCH_UP); absent when none did. */
+  /** The largest engine factor × client rate over its clips that carried an engine factor (design: ≤ DEFAULT_MAX_SPEED); absent when none did. */
   capMax?: number;
 }
 
@@ -84,7 +84,7 @@ interface LegFacts {
   refs: Map<number, RefFacts>;
 }
 
-export class CatchUpFacts implements EnginePacing {
+export class SpeedFacts implements EnginePacing {
   private readonly legs = new Map<LegName, LegFacts>();
   /** The engine factor a ref's speech is made at, by voice, leg and ref: absent, none (1). */
   private readonly engines = new Map<string, number>();
@@ -94,7 +94,7 @@ export class CatchUpFacts implements EnginePacing {
   /** The run's end was framed. */
   private emitted = false;
 
-  constructor(private readonly o: CatchUpFactsOptions) {}
+  constructor(private readonly o: SpeedFactsOptions) {}
 
   /** Facts for one clip: at a ref's first clip on a leg, its hint (design §6.4), kept for the ref; `engine` as recorded for it. */
   facts(leg: LegName, ref: number | undefined, pcm: Int16Array, voice: LegName): ClipFacts {
@@ -135,8 +135,8 @@ export class CatchUpFacts implements EnginePacing {
    * [min, max]. Lag is where `voice`'s queued audio ends (now, when empty) over where the ref's source ended, the source
    * read on its home `leg`, the backlog on the reading `voice`. Off, or no heard source: `speed`, nothing recorded.
    * The factor recorded for the ref's clips is `stream speed ÷ the user's speed clamped into [min, max]`, so a user
-   * speed the provider's range already moved (today's behaviour, not catch-up) never counts toward the shared cap;
-   * the engine factor is computed from that clamped speed too, so it is ≤ MAX_CATCH_UP.
+   * speed the provider's range already moved (today's behaviour, not auto speed) never counts toward the shared cap;
+   * the engine factor is computed from that clamped speed too, so it is ≤ DEFAULT_MAX_SPEED.
    */
   speedFor(o: { voice: LegName; leg: LegName; ref: number; speed: number; min: number; max: number }): number {
     // Each stream says its own factor: one that falls back to the user's speed leaves none from an earlier stream of the ref.
@@ -144,8 +144,8 @@ export class CatchUpFacts implements EnginePacing {
     try {
       return this.engineSpeedFor(o);
     } catch (error) {
-      // The catch-up is lost, not the speech: the stream opens at the user's speed.
-      reportWarning('CatchUpFacts', `The engine factor could not be set; the stream opens at the user's speed: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:speedFor' });
+      // The speed-up is lost, not the speech: the stream opens at the user's speed.
+      reportWarning('SpeedFacts', `The engine factor could not be set; the stream opens at the user's speed: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:speedFor' });
       return o.speed;
     }
   }
@@ -178,7 +178,7 @@ export class CatchUpFacts implements EnginePacing {
     const { leg, ref } = parseKey(r.key);
     if (r.stretchOff && !this.unavailable) {
       this.unavailable = true;
-      this.o.frame?.(r.voice, { direction: 'in', type: 'playback.catch_up.unavailable', payload: { voice: r.voice } });
+      this.o.frame?.(r.voice, { direction: 'in', type: 'playback.speed.unavailable', payload: { voice: r.voice } });
     }
     if (ref !== undefined && (v.open?.leg !== leg || v.open.ref !== ref)) {
       this.finish(r.voice, v);
@@ -206,8 +206,8 @@ export class CatchUpFacts implements EnginePacing {
   }
 
   /** One summary per voice that played, in voice order. Pure: asks for no frame, finishes no ref. */
-  summaries(enabled: boolean): PlaybackCatchUpSummary[] {
-    const out: PlaybackCatchUpSummary[] = [];
+  summaries(enabled: boolean): PlaybackSpeedSummary[] {
+    const out: PlaybackSpeedSummary[] = [];
     for (const voice of VOICE_ORDER) {
       const v = this.voices.get(voice);
       if (!v || v.clips === 0) continue;
@@ -243,7 +243,7 @@ export class CatchUpFacts implements EnginePacing {
     this.emitted = true;
     for (const [voice, v] of this.voices) this.finish(voice, v);
     for (const summary of this.summaries(this.o.enabled())) {
-      this.o.frame?.(summary.voice, { direction: 'in', type: 'playback.catch_up.summary', payload: summary });
+      this.o.frame?.(summary.voice, { direction: 'in', type: 'playback.speed.summary', payload: summary });
     }
   }
 
@@ -275,7 +275,7 @@ export class CatchUpFacts implements EnginePacing {
     if (lag !== undefined) v.lagMs.push(lag);
     const hint = this.legs.get(r.leg)?.refs.get(r.ref)?.hint;
     this.o.frame?.(r.leg, {
-      direction: 'in', type: 'playback.catch_up',
+      direction: 'in', type: 'playback.speed',
       payload: {
         voice, ref: r.ref, clips: r.clips, in_s: s2(r.inS), out_s: s2(r.outS), trimmed_s: s2(r.inS - r.trimmedS),
         rate_mean: s2(r.trimmedS > 0 ? r.rateWeighted / r.trimmedS : 1), rate_max: s2(r.rateMax),
@@ -309,7 +309,7 @@ export class CatchUpFacts implements EnginePacing {
     row.finished++;
   }
 
-  /** `clamp(T̂ ÷ (HINT_SLACK · S), 1, MAX_CATCH_UP)`, T̂ the translation's estimate × κ, S its source's heard span; none before κ has `HINT_MIN_REFS` refs. */
+  /** `clamp(T̂ ÷ (HINT_SLACK · S), 1, DEFAULT_MAX_SPEED)`, T̂ the translation's estimate × κ, S its source's heard span; none before κ has `HINT_MIN_REFS` refs. */
   private hint(row: LegFacts, segments: readonly Segment[], ref: number): number | undefined {
     if (row.finished < HINT_MIN_REFS) return undefined;
     const translation = translationOf(segments, ref);
@@ -319,7 +319,7 @@ export class CatchUpFacts implements EnginePacing {
     const sourceS = (span.endAt - span.startAt) / 1000;
     if (!(sourceS >= HINT_MIN_SOURCE_S)) return undefined;
     const speechS = estimateSpeechSeconds(translation.text) * row.kappa;
-    return Math.min(MAX_CATCH_UP, Math.max(1, speechS / (HINT_SLACK * sourceS)));
+    return Math.min(DEFAULT_MAX_SPEED, Math.max(1, speechS / (HINT_SLACK * sourceS)));
   }
 }
 

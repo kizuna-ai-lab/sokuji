@@ -854,7 +854,7 @@ describe("LegSpeech says when its connection first opens (a voice-only lease's s
   });
 });
 
-describe('LegSpeech — each stream opens at the speed pacing gives (catch-up, design §6.5)', () => {
+describe('LegSpeech — each stream opens at the speed pacing gives (auto speed, design §6.5)', () => {
   const opened = (tts: { sentJson<T>(): T[] }) => tts.sentJson<Json>().filter((m) => m.model);
   type Ask = Parameters<NonNullable<LegSpeechOptions['pacing']>['speedFor']>[0];
 
@@ -901,7 +901,7 @@ describe('LegSpeech — each stream opens at the speed pacing gives (catch-up, d
     expect(opened(sockets.last())[0].speed).toBe(1.3);
   });
 
-  it('a pacing that throws, or answers a non-number, costs only the catch-up: the stream opens at the user’s speed, and the Logs say so once', async () => {
+  it('a pacing that throws, or answers a non-number, costs only the speed-up: the stream opens at the user’s speed, and the Logs say so once', async () => {
     let mode: 'throw' | 'nan' = 'throw';
     const { speech, tts, frames } = await setup({ speed: 1.2, pacing: { speedFor: () => { if (mode === 'throw') throw new Error('boom'); return Number.NaN; } } });
     speech.speak(1, 'One. ', [0, 5], 'en');

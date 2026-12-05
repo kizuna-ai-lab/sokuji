@@ -6,11 +6,11 @@ import { ClipQueue, LEAD_S, type AudioTimeline } from '../clipQueue';
 import type { ClipKey } from '../clipKey';
 import { STARVE_MARGIN_S, STRETCH_FAILURES_OFF } from './constants';
 import {
-  CatchUpStage, toFloat32, toInt16,
-  type CatchUpOptions, type ClipFacts, type ClipReport, type StretchClip, type StretchPort, type StretchReply,
+  SpeedStage, toFloat32, toInt16,
+  type SpeedOptions, type ClipFacts, type ClipReport, type StretchClip, type StretchPort, type StretchReply,
 } from './stage';
 import { SilenceTrimmer } from './silence';
-import { CatchUpFacts } from '../../session/catchUpFacts';
+import { SpeedFacts } from '../../session/speedFacts';
 import { createInlineStretch } from './stretch/inlineStretch';
 import { createStretchWorker } from './stretch/stretchWorker';
 
@@ -37,11 +37,11 @@ function setup(enabled = () => true) {
     return new ClipQueue<ClipKey>(timeline);
   };
   const queues = { speaker: mk('speaker'), participant: mk('participant') };
-  const stage = new CatchUpStage(queues, { enabled }, createVirtualClock(0));
+  const stage = new SpeedStage(queues, { enabled }, createVirtualClock(0));
   return { stage, queues, played };
 }
 
-describe('CatchUpStage — direct path', () => {
+describe('SpeedStage — direct path', () => {
   it('says whether it took the clip: not for an empty one, nor for one that trims to nothing', () => {
     const { stage } = setup();
     expect(stage.push('speaker', 'speaker:1:0', tone(100))).toBe(true);
@@ -116,7 +116,7 @@ beforeEach(() => { reportWarningSpy.mockClear(); });
 interface Played { voice: LegName; key: ClipKey; pcm: Int16Array; at: number }
 
 /** Both voices' queues on one fake audio timeline and the run clock beside it; `advance` moves both and ends what has played. */
-function rig(options: Partial<CatchUpOptions> = {}) {
+function rig(options: Partial<SpeedOptions> = {}) {
   let now = 0;
   const clock = createVirtualClock(0);
   const played: Played[] = [];
@@ -140,7 +140,7 @@ function rig(options: Partial<CatchUpOptions> = {}) {
     return queue;
   };
   const queues = { speaker: mk('speaker'), participant: mk('participant') };
-  const stage = new CatchUpStage(queues, { enabled: () => true, ...options }, clock);
+  const stage = new SpeedStage(queues, { enabled: () => true, ...options }, clock);
   const reports: ClipReport[] = [];
   stage.onReport((r) => reports.push(r));
   const advance = (seconds: number) => {
@@ -221,7 +221,7 @@ function inline() {
   };
 }
 
-describe('CatchUpStage — worker path', () => {
+describe('SpeedStage — worker path', () => {
   it('sends nothing to the worker while the voice is not behind: every clip goes straight to the queue', () => {
     const s = scripted();
     const r = rig({ stretcher: s.port });
@@ -485,7 +485,7 @@ describe('CatchUpStage — worker path', () => {
     sp.reject(new Error('unavailable'));
     await settle();
     expect(reportWarningSpy).toHaveBeenCalledTimes(1);
-    expect(reportWarningSpy.mock.calls[0][2]).toMatchObject({ dedupeKey: 'catchUp:stretch' });
+    expect(reportWarningSpy.mock.calls[0][2]).toMatchObject({ dedupeKey: 'speed:stretch' });
     // Both voices play what they had sent, at 1×: the other voice's answer is not waited for.
     expect(r.keys('speaker')).toEqual(['speaker:0:0', 'speaker:1:1']);
     expect(r.keys('participant')).toEqual(['participant:0:0', 'participant:1:1']);
@@ -627,7 +627,7 @@ describe('CatchUpStage — worker path', () => {
     await settle();
     expect(reportWarningSpy).toHaveBeenCalledTimes(1);
     const [, message, opts] = reportWarningSpy.mock.calls[0];
-    expect(opts).toMatchObject({ dedupeKey: 'catchUp:stretch' });
+    expect(opts).toMatchObject({ dedupeKey: 'speed:stretch' });
     expect(message).toMatch(/off for this page/);
     expect(message).toMatch(/could not start/);
     expect(r.keys('speaker')).toEqual(['speaker:0:0', 'speaker:1:1']);
@@ -648,7 +648,7 @@ describe('CatchUpStage — worker path', () => {
       expect(reportWarningSpy).toHaveBeenCalledTimes(i < STRETCH_FAILURES_OFF ? 0 : 1);
     }
     const [, message, opts] = reportWarningSpy.mock.calls[0];
-    expect(opts).toMatchObject({ dedupeKey: 'catchUp:stretch' });
+    expect(opts).toMatchObject({ dedupeKey: 'speed:stretch' });
     expect(message).toMatch(/off for this page/);
     expect(message).toMatch(/failed or timed out/);
     expect(r.reports.slice(1).every((x) => x.fallback === true)).toBe(true);
@@ -802,7 +802,7 @@ describe('CatchUpStage — worker path', () => {
     const s = scripted();
     const r = rig({ stretcher: s.port });
     const run = () => {
-      const facts = new CatchUpFacts({ conversation: () => undefined, enabled: () => true, backlogS: () => 0, clock: createVirtualClock(0) });
+      const facts = new SpeedFacts({ conversation: () => undefined, enabled: () => true, backlogS: () => 0, clock: createVirtualClock(0) });
       const off = r.stage.onReport((rep) => facts.report(rep));
       return { facts, off };
     };
@@ -846,7 +846,7 @@ describe('CatchUpStage — worker path', () => {
     expect(r.keys('speaker')).toEqual(['speaker:0:0', 'speaker:1:1', 'speaker:1:3']);
     expect(r.stage.holding('speaker')).toBe(0);
     expect(changes).toContain('speaker');
-    expect(reportWarningSpy).toHaveBeenCalledWith('CatchUp', expect.stringContaining('refused'), expect.objectContaining({ dedupeKey: 'catchUp:enqueue' }));
+    expect(reportWarningSpy).toHaveBeenCalledWith('PlaybackSpeed', expect.stringContaining('refused'), expect.objectContaining({ dedupeKey: 'speed:enqueue' }));
   });
 
   it('turning the setting off resets the voice\'s trimmer and, when its last reply carried a rate, its stretcher: back on, it starts from 1× with nothing carried', async () => {

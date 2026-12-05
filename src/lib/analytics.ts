@@ -94,7 +94,7 @@ export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
     reconnect_failed?: boolean;
   };
   /** One per voice that played, at the run's end, just before `translation_session_end` (docs/ANALYTICS_EVENTS.md). Numbers and booleans only. */
-  'playback_catch_up': {
+  'playback_speed': {
     session_id: string; provider: string; stages?: SessionStages; channel: LegName;
     enabled: boolean; server_paced: boolean; clips: number;
     received_s: number; played_s: number; trimmed_s: number; stretched_s: number;

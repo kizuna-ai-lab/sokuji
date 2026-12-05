@@ -1,15 +1,15 @@
-// The run hands playback each clip's catch-up facts (design §6.4), switched by the `catchUp` port, read at each clip.
+// The run hands playback each clip's speed facts (design §6.4), switched by the `catchUp` port, read at each clip.
 import { describe, expect, it, vi } from 'vitest';
 import { SAMPLE_RATE, type AdapterEvents, type AdapterSession, type StartRequest } from '../contract/adapter';
-import type { ClipFacts, ClipReport } from '../audio/catchUp/stage';
-import { MAX_CATCH_UP } from '../audio/catchUp/constants';
+import type { ClipFacts, ClipReport } from '../audio/speed/stage';
+import { DEFAULT_MAX_SPEED } from '../audio/speed/constants';
 import { createPlayback } from '../audio/playback';
 import type { AudioGraph } from '../audio/graph';
 import { createPcmTap } from '../audio/pcmTap';
 import type { RoutingSettings } from '../audio/routes';
-import { createInlineStretch } from '../audio/catchUp/stretch/inlineStretch';
+import { createInlineStretch } from '../audio/speed/stretch/inlineStretch';
 import { createVirtualClock } from '../contract/clock';
-import { CatchUpFacts } from './catchUpFacts';
+import { SpeedFacts } from './speedFacts';
 import type { LegName } from '../conversation/types';
 import { shapeWith, withWhole } from '../plan/testing';
 import { FAKE_WHOLE, fakeProvider } from '../../providers/fake/provider';
@@ -96,7 +96,7 @@ function exchange(events: AdapterEvents, n: number, voice?: LegName) {
   events.audio({ ref, pcm: new Int16Array(6 * SAMPLE_RATE), ...(voice ? { voice } : {}) });
 }
 
-describe('run — catch-up facts with each clip (design §6.4)', () => {
+describe('run — speed facts with each clip (design §6.4)', () => {
   it('hands playback each clip’s facts: from the fourth sentence of a lagging leg, its hint', async () => {
     const h = setup({ catchUp: { enabled: () => true } });
     await h.runner.start();
@@ -164,16 +164,16 @@ describe('run — catch-up facts with each clip (design §6.4)', () => {
     expect(reports).toHaveLength(1);
   });
 
-  it('facts that cannot be made lose the catch-up, not the speech: the clip still plays, with no stretch added on top, and a streak of failures is reported once', async () => {
+  it('facts that cannot be made lose the speed-up, not the speech: the clip still plays, with no stretch added on top, and a streak of failures is reported once', async () => {
     reportWarningSpy.mockClear();
-    const spy = vi.spyOn(CatchUpFacts.prototype, 'facts').mockImplementation(() => { throw new Error('facts broke'); });
+    const spy = vi.spyOn(SpeedFacts.prototype, 'facts').mockImplementation(() => { throw new Error('facts broke'); });
     try {
       const h = setup({ catchUp: { enabled: () => true } });
       await h.runner.start();
       for (let n = 1; n <= 3; n++) exchange(h.events(), n);
       // Its engine factor is unknown, so it is taken at the cap: no stretch on top of it, and the 1.5 limit holds.
-      expect(h.played.map((p) => [p.ref, p.facts])).toEqual([[2, { engine: MAX_CATCH_UP }], [4, { engine: MAX_CATCH_UP }], [6, { engine: MAX_CATCH_UP }]]);
-      const reports = () => reportWarningSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'catchUp:facts');
+      expect(h.played.map((p) => [p.ref, p.facts])).toEqual([[2, { engine: DEFAULT_MAX_SPEED }], [4, { engine: DEFAULT_MAX_SPEED }], [6, { engine: DEFAULT_MAX_SPEED }]]);
+      const reports = () => reportWarningSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'speed:facts');
       expect(reports()).toHaveLength(1);
       expect(reports()[0][1]).toContain('facts broke');
       // It works again, then breaks again: the next streak is reported, once.
@@ -191,12 +191,12 @@ describe('run — catch-up facts with each clip (design §6.4)', () => {
 
   it('a clip report that cannot be recorded does not lose the speech, and a streak of them is reported once', async () => {
     reportWarningSpy.mockClear();
-    const spy = vi.spyOn(CatchUpFacts.prototype, 'report').mockImplementation(() => { throw new Error('record broke'); });
+    const spy = vi.spyOn(SpeedFacts.prototype, 'report').mockImplementation(() => { throw new Error('record broke'); });
     try {
       const h = setup({ catchUp: { enabled: () => true } });
       await h.runner.start();
       for (let n = 1; n <= 3; n++) h.report();
-      const reports = () => reportWarningSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'catchUp:record');
+      const reports = () => reportWarningSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'speed:record');
       expect(reports()).toHaveLength(1);
       spy.mockImplementation(() => {});
       h.report();
@@ -315,10 +315,10 @@ describe('run — the flood script through the runner, playback and the stretche
 
   it('with catch-up on, the voice stays within seconds of the speaker: trimmed, stretched, and summarised once', async () => {
     const r = await flood(true);
-    const summaries = r.frames.filter((f) => f.type === 'playback.catch_up.summary');
+    const summaries = r.frames.filter((f) => f.type === 'playback.speed.summary');
     expect(summaries).toHaveLength(1);
     const [summary] = summaries;
-    expect(r.frames.some((f) => f.type === 'playback.catch_up.unavailable')).toBe(false);
+    expect(r.frames.some((f) => f.type === 'playback.speed.unavailable')).toBe(false);
     // 60 clips of 2.6 s arrive over two minutes.
     expect(summary.payload.clips).toBe(60);
     expect(summary.payload.received_s).toBeCloseTo(156, 0);
@@ -332,12 +332,12 @@ describe('run — the flood script through the runner, playback and the stretche
     expect(summary.payload.backlog_max_ms).toBeLessThan(BACKLOG_BOUND_MS);
     expect(summary.payload.lag_max_ms).toBeLessThan(LAG_BOUND_MS);
     // The lag over the heard source: a per-ref frame each, whose lag stays inside the same sort of bound.
-    const refs = r.frames.filter((f) => f.type === 'playback.catch_up');
+    const refs = r.frames.filter((f) => f.type === 'playback.speed');
     expect(refs).toHaveLength(60);
     expect(refs.some((f) => Number(f.payload.rate_max) > 1)).toBe(true);
     expect(refs.some((f) => Number(f.payload.trimmed_s) > 0)).toBe(true);
-    // One `playback_catch_up` per voice, carrying the same figures.
-    const events = r.tracked.filter((t) => t.event === 'playback_catch_up');
+    // One `playback_speed` per voice, carrying the same figures.
+    const events = r.tracked.filter((t) => t.event === 'playback_speed');
     expect(events).toHaveLength(1);
     expect(events[0].properties).toMatchObject({ session_id: 'flood', channel: 'speaker', enabled: true, clips: 60 });
     expect(events[0].properties.backlog_p95_ms).toBe(summary.payload.backlog_p95_ms);
@@ -345,13 +345,13 @@ describe('run — the flood script through the runner, playback and the stretche
 
   it('with catch-up off, nothing is trimmed or stretched, and the backlog only grows', async () => {
     const r = await flood(false);
-    const [summary] = r.frames.filter((f) => f.type === 'playback.catch_up.summary');
+    const [summary] = r.frames.filter((f) => f.type === 'playback.speed.summary');
     expect(summary).toBeDefined();
     expect(summary.payload.enabled).toBe(false);
     expect(summary.payload.rate_max).toBe(1);
     expect(summary.payload.trimmed_s).toBe(0);
     expect(summary.payload.stretched_s).toBe(0);
-    expect(r.frames.filter((f) => f.type === 'playback.catch_up').every((f) => f.payload.rate_max === 1)).toBe(true);
+    expect(r.frames.filter((f) => f.type === 'playback.speed').every((f) => f.payload.rate_max === 1)).toBe(true);
     // 0.6 s more arrives than plays in every 2 s: after two minutes the voice is far behind.
     const atEnd = r.backlog.find((b) => b.at >= 120_000)!;
     expect(atEnd.s).toBeGreaterThan(10);

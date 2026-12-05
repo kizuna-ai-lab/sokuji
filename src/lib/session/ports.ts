@@ -1,5 +1,5 @@
 import type { AnalyticsEvents } from '../analytics';
-import type { ClipFacts, ClipReport } from '../audio/catchUp/stage';
+import type { ClipFacts, ClipReport } from '../audio/speed/stage';
 import type { OutletName } from '../audio/outlets';
 import type { AdapterFrame } from '../contract/adapter';
 import type { Clock } from '../contract/clock';
@@ -23,7 +23,7 @@ export interface PlaybackPort {
    * voice read it and whose outlet plays it, when not `leg`'s own. Returns
    * the user's outlets (me, them, other) this clip plays on now; empty when
    * it plays only into the meeting or was dropped. `facts`: what the run
-   * knows of the clip for catch-up (its hint, its engine factor).
+   * knows of the clip for auto speed (its hint, its engine factor).
    */
   audio(leg: LegName, ref: number | undefined, pcm: Int16Array, voice?: LegName, facts?: ClipFacts): readonly OutletName[];
   /** Push-to-translate only: the original-voice route is closed while the key is held. */

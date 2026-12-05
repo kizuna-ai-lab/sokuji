@@ -26,7 +26,7 @@
  * voice, across `reset()`: `entries` counts `outputSeek`s, `exits` every return from the stretcher to pass (at
  * silence or by `flush()`), `starved` every `flush()` that released held input.
  */
-import { BLOCK_MS, FADE_MS, MAX_CATCH_UP, RATE_SLEW_PER_S, SILENCE_RMS } from '../constants';
+import { BLOCK_MS, FADE_MS, DEFAULT_MAX_SPEED, RATE_SLEW_PER_S, SILENCE_RMS } from '../constants';
 import { blockTarget, mayEnter, slew } from '../control';
 import type { StretchClip, StretchedClip, StretchReply } from '../stage';
 import { STRETCH_SAMPLE_RATE, type StreamingStretch } from './streamingStretch';
@@ -290,16 +290,16 @@ export class VoiceStretcher {
   }
 
   /**
-   * MAX_CATCH_UP ÷ the largest engine factor of the clips with input in [from, to), never below 1. It binds at once
+   * DEFAULT_MAX_SPEED ÷ the largest engine factor of the clips with input in [from, to), never below 1. It binds at once
    * when a higher factor enters the pipeline and holds until the output has passed the last such clip, so every
-   * clip's engine × rate stays within MAX_CATCH_UP.
+   * clip's engine × rate stays within DEFAULT_MAX_SPEED.
    */
   private capOver(from: number, to: number): number {
     let engine = 1;
     for (const c of this.held) {
       if (c.start < to && c.end > from && c.end > c.start && c.clip.engine > engine) engine = c.clip.engine;
     }
-    return Math.max(1, MAX_CATCH_UP / engine);
+    return Math.max(1, DEFAULT_MAX_SPEED / engine);
   }
 
   /** The clip holding input position `pos`; its hint and engine become the stream's. None: the last ones stay. */

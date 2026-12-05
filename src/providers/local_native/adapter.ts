@@ -525,7 +525,7 @@ class NativeSession implements AdapterSession {
     const segment = current ?? { ref: this.nextRef++, origin: this.nextOrigin(), text: '' };
     if (!current) this.emit('segmentOpened', { ref: segment.ref, side: 'source', origin: segment.origin });
     // When it was heard, once known, even for a text the partials already showed, its span shared out by its
-    // characters: History times each sentence by it, and catch-up its lag. Transcribing alone, a final always says that
+    // characters: History times each sentence by it, and auto speed its lag. Transcribing alone, a final always says that
     // all of it is stable, placed in time or not: the unit that translates reads how much of a source is stable from it.
     const timed = span ? heardIn(text, span) : undefined;
     const heard = timed ?? (this.config.transcribesAlone ? { pieces: [], stableLen: text.length } : undefined);

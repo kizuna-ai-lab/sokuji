@@ -7,7 +7,7 @@ import { realClock, type Clock } from '../contract/clock';
 import type { LegName, Segment } from '../conversation/types';
 import { describeCause, reportError } from '../diagnostics/report';
 import type { PlaybackPort } from '../session/ports';
-import { CatchUpStage, type CatchUpOptions, type ClipReport } from './catchUp/stage';
+import { SpeedStage, type SpeedOptions, type ClipReport } from './speed/stage';
 import type { ClipKey } from './clipKey';
 import { ClipQueue, type QueueView } from './clipQueue';
 import type { AudioGraph, BusMeter, OneShot } from './graph';
@@ -61,13 +61,13 @@ export interface Playback extends PlaybackPort {
   dispose(): Promise<void>;
 }
 
-export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock: Pick<Clock, 'setTimeout' | 'now'> = realClock, catchUp?: CatchUpOptions): Playback {
+export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock: Pick<Clock, 'setTimeout' | 'now'> = realClock, speed?: SpeedOptions): Playback {
   const queues: Record<LegName, ClipQueue<ClipKey>> = {
     speaker: new ClipQueue<ClipKey>(graph.timeline('speaker')),
     participant: new ClipQueue<ClipKey>(graph.timeline('participant')),
   };
   const replayQueue = new ClipQueue<ClipKey>(graph.timeline('replay'));
-  const stage = new CatchUpStage(queues, catchUp ?? { enabled: () => false }, clock);
+  const stage = new SpeedStage(queues, speed ?? { enabled: () => false }, clock);
   const passthroughStream = new LiveStream(graph.timeline('passthrough'));
   /**
    * Per `${leg}:${ref}`, how many clips have arrived: the next one's speech

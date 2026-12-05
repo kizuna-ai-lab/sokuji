@@ -628,7 +628,7 @@ describe('when an utterance was heard (design §6.4)', () => {
     conformant(t.log, silent);
   });
 
-  it('the source catch-up reads is as long as before: from the first piece’s start to the last one’s end', async () => {
+  it('the source auto speed reads is as long as before: from the first piece’s start to the last one’s end', async () => {
     const t = await open();
     t.clock.advance(5000);
     t.asr.onResult?.({ text: '今日は。晴れ。', durationMs: 1000, recognitionTimeMs: 300 });

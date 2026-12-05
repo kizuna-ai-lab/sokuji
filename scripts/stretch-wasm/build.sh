@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds src/lib/audio/catchUp/stretch/signalsmithStretch.mjs (WASM inlined) from the pinned upstream C++.
+# Builds src/lib/audio/speed/stretch/signalsmithStretch.mjs (WASM inlined) from the pinned upstream C++.
 #
 # Pins
 #   Signalsmith-Audio/signalsmith-stretch  88061fd4eda56a2353c5d65c74aa3f4ccf76f9da  (MIT)
@@ -15,7 +15,7 @@ LINEAR_COMMIT=7bb1c8f36794d6980080ce817c91f8da8fe56a66
 EMSDK_IMAGE=emscripten/emsdk:7.0.3@sha256:703408bd4840c3e2be1a774b7887bd2f70371e4be59c797a3de04e5e09144a11
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-OUT="$HERE/../../src/lib/audio/catchUp/stretch/signalsmithStretch.mjs"
+OUT="$HERE/../../src/lib/audio/speed/stretch/signalsmithStretch.mjs"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 

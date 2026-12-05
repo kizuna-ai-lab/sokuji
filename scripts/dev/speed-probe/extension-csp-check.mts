@@ -1,12 +1,12 @@
 /**
- * Extension check for the playback catch-up stretch worker: does it start, and stretch, in an extension page under the
+ * Extension check for the playback-speed stretch worker: does it start, and stretch, in an extension page under the
  * extension's own CSP (script-src 'self' 'wasm-unsafe-eval'; worker-src 'self')?
  *
  * Run (needs a display; opens a headed Chromium):
  *   (cd extension && npm install)   # vite-plugin-static-copy, which the extension build needs, is declared in
  *                                    # extension/package.json only, not in the root one
  *   npm run extension:build          # builds extension/dist
- *   npx tsx scripts/dev/catch-up-probe/extension-csp-check.mts [path/to/extension/dist]
+ *   npx tsx scripts/dev/speed-probe/extension-csp-check.mts [path/to/extension/dist]
  *
  * It loads the unpacked extension, opens chrome-extension://<id>/fullpage.html, starts the built stretch worker as a
  * module Worker, pushes ten 1 s tone clips (6 s of queued speech ahead), flushes, and prints the samples in and out,
@@ -23,7 +23,7 @@ const dist = path.resolve(process.argv[2] ?? 'extension/dist');
 const worker = fs.readdirSync(path.join(dist, 'assets')).find((f) => /^stretch\.worker-.*\.js$/.test(f));
 if (!worker) throw new Error(`no assets/stretch.worker-*.js in ${dist}: build the extension first`);
 
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'catchup-ext-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'speed-ext-'));
 const context = await chromium.launchPersistentContext(profile, {
   headless: false,
   executablePath: process.env.CHROMIUM || undefined, // a Chromium build that Playwright's own version does not know

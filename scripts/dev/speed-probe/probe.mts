@@ -1,8 +1,8 @@
 /**
- * Catch-up measurement probe: plays the one Japanese source clip at real-time pace into a provider
+ * Playback-speed measurement probe: plays the one Japanese source clip at real-time pace into a provider
  * and logs every translated audio chunk's arrival (ms since the first source sample was sent) and duration.
- *   npx tsx scripts/dev/catch-up-probe/probe.mts <provider> [--run n] [--extra]
- * Output: .superpowers/wire-probes/catch-up/<provider>-<run>.jsonl (+ .wav of the received audio).
+ *   npx tsx scripts/dev/speed-probe/probe.mts <provider> [--run n] [--extra]
+ * Output: .superpowers/wire-probes/playback-speed/<provider>-<run>.jsonl (+ .wav of the received audio).
  * Credentials: files under ~/.config/eval-keys, read here only; never printed or written.
  */
 import fs from 'node:fs';
@@ -20,7 +20,7 @@ import { eventsFrom } from '../../../src/lib/contract/events';
 import { realClock } from '../../../src/lib/contract/clock';
 import { GEMINI_DEFAULTS } from '../../../src/providers/gemini/settings';
 import { audioFrame as geminiAudio, base64ToPcm, decodeServerMessage, liveUrl, pcmRate, setupFrame } from '../../../src/providers/gemini/wire';
-import { MAX_CATCH_UP } from '../../../src/lib/audio/catchUp/constants';
+import { DEFAULT_MAX_SPEED } from '../../../src/lib/audio/speed/constants';
 import { palabraLanguages } from '../../../src/providers/palabraai/languages';
 import { PALABRA_DEFAULTS } from '../../../src/providers/palabraai/settings';
 import { GET_TASK, END_TASK, decodeMessage as palabraDecode, transcriptionOf, directUrl, inputAudio, outputAudioOf, setTask } from '../../../src/providers/palabraai/wire';
@@ -30,7 +30,7 @@ import { EventType, ast2Url, audioFrame as ast2Audio, decodeResponse, finishSess
 import { randomUUID } from 'node:crypto';
 import { REPO, readWav, redact, secret, sleep, writeWav } from '../wire-probe/common.mts';
 
-const OUT = path.join(REPO, '.superpowers/wire-probes', process.env.CU_DIR ?? 'catch-up');
+const OUT = path.join(REPO, '.superpowers/wire-probes', process.env.CU_DIR ?? 'playback-speed');
 /** Source and target language codes (round 2: CU_SRC=en CU_DST=ja); default ja -> en. */
 const SL = process.env.CU_SRC ?? 'ja';
 const DL = process.env.CU_DST ?? 'en';
@@ -195,9 +195,9 @@ async function palabra(autoTempo: boolean): Promise<void> {
   const key = keyOf('palabra-key');
   const cfg = { source: palabraLanguages.wire.toWire(SL), target: palabraLanguages.wire.toWire(DL), speech: true, voiceId: PALABRA_DEFAULTS.voiceId, silenceThreshold: PALABRA_DEFAULTS.segmentConfirmationSilenceThreshold, sentenceSplitter: PALABRA_DEFAULTS.sentenceSplitterEnabled, translatePartials: PALABRA_DEFAULTS.translatePartialTranscriptions, queue: { desiredMs: Number(process.env.CU_DESIRED_MS ?? PALABRA_DEFAULTS.desiredQueueLevelMs), maxMs: Number(process.env.CU_MAX_QUEUE_MS ?? PALABRA_DEFAULTS.maxQueueLevelMs), autoTempo } };
   const task: any = setTask(cfg as never);
-  if (autoTempo) Object.assign(task.data.pipeline.translation_queue_configs.global, { auto_tempo: true, min_tempo: 1.0, max_tempo: Number(process.env.CU_MAX_TEMPO ?? MAX_CATCH_UP) });
+  if (autoTempo) Object.assign(task.data.pipeline.translation_queue_configs.global, { auto_tempo: true, min_tempo: 1.0, max_tempo: Number(process.env.CU_MAX_TEMPO ?? DEFAULT_MAX_SPEED) });
   log({ type: 'task_queue', q: task.data.pipeline.translation_queue_configs.global });
-  const { ws, closed } = open(directUrl('catchup', { kind: 'apiKey', apiKey: key } as never));
+  const { ws, closed } = open(directUrl('speed', { kind: 'apiKey', apiKey: key } as never));
   let running = false;
   ws.on('message', (d) => {
     let m; try { m = palabraDecode(typeof d === 'string' ? d : Array.isArray(d) ? Buffer.concat(d).toString() : d instanceof ArrayBuffer ? d : (d as Buffer).toString()); } catch { return; }

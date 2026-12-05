@@ -1,8 +1,8 @@
 /** Target queued speech per voice, seconds. */
 export const TARGET_BACKLOG_S = 2;
-/** Highest total catch-up speed of every path (client stretch, hint, engine factor, server tempo), ratio. */
-export const MAX_CATCH_UP = 1.5;
-/** Catch-up factor gained per second of backlog above the target, ratio per second. */
+/** Highest total auto speed of every path (client stretch, hint, engine factor, server tempo), ratio. */
+export const DEFAULT_MAX_SPEED = 1.5;
+/** Auto-speed factor gained per second of backlog above the target, ratio per second. */
 export const GAIN_PER_S = 0.5;
 /** Largest change of the applied rate per second of output audio, ratio per second. */
 export const RATE_SLEW_PER_S = 0.03;

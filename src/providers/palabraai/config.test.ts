@@ -22,7 +22,7 @@ describe("Palabra AI's builder", () => {
     expect(buildPalabra(ctx('ja', 'en'), stored, SHARED)).toMatchObject({ voiceId: 'default_high', silenceThreshold: 0.3, queue: { desiredMs: 15_000, maxMs: 18_000 } });
   });
 
-  it('never asks the server for tempo, the catch-up switch on or off: the client catches up (a stored autoTempo is ignored)', () => {
+  it('never asks the server for tempo, auto speed on or off: the client speeds up (a stored autoTempo is ignored)', () => {
     for (const catchUp of [true, false]) {
       const config = buildPalabra(ctx('ja', 'en'), { ...PALABRA_DEFAULTS, autoTempo: true } as typeof PALABRA_DEFAULTS, { ...SHARED, catchUp }) as { queue: Record<string, unknown> };
       expect(config.queue).toEqual({ desiredMs: 8_000, maxMs: 24_000 });

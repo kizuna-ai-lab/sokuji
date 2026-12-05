@@ -110,7 +110,7 @@ Used via [@ricky0123/vad-web](https://github.com/ricky0123/vad-web).
 
 ## Audio processing
 
-Playback catch-up time-stretching runs a WebAssembly build of the libraries below (built by `scripts/stretch-wasm/build.sh`, output in `src/lib/audio/catchUp/stretch/signalsmithStretch.mjs`). The generated file also contains Emscripten's JavaScript runtime and, in the WebAssembly, its musl-based libc and libm.
+Playback-speed time-stretching runs a WebAssembly build of the libraries below (built by `scripts/stretch-wasm/build.sh`, output in `src/lib/audio/speed/stretch/signalsmithStretch.mjs`). The generated file also contains Emscripten's JavaScript runtime and, in the WebAssembly, its musl-based libc and libm.
 
 | Library | License | Copyright | Pinned commit | Source |
 |---------|---------|-----------|---------------|--------|

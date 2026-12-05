@@ -137,7 +137,7 @@ describe('SonioxTtsStream — span tags and segment ends', () => {
   });
 });
 
-describe('SonioxTtsStream — the speed each segment opens at (catch-up, design §6.5)', () => {
+describe('SonioxTtsStream — the speed each segment opens at (auto speed, design §6.5)', () => {
   async function open(options: Partial<SonioxTtsOptions>) {
     const sockets = fakeSockets();
     const t = new SonioxTtsStream({ ...TTS, ...options }, { clock: createVirtualClock(0), openSocket: sockets.create });

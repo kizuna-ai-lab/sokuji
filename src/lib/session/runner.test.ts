@@ -4,7 +4,7 @@ import type { Leg } from '../conversation/types';
 import type { Punctuator } from '../conversation/fillIn';
 import type { AnyProvider, Readiness } from '../provider/types';
 import type { LeaseContext, RunNotice, SharedSettings } from '../run/types';
-import type { ClipReport } from '../audio/catchUp/stage';
+import type { ClipReport } from '../audio/speed/stage';
 import { createVirtualClock } from '../contract/clock';
 import { fakeFrameSource } from '../contract/testing/fakeFrames';
 import { transcriptionProvider } from '../plan/read';
@@ -797,7 +797,7 @@ describe('runner — stopping', () => {
     ]);
   });
 
-  it('sends one playback_catch_up event per voice that played, before translation_session_end, as numbers, booleans and ids', async () => {
+  it('sends one playback_speed event per voice that played, before translation_session_end, as numbers, booleans and ids', async () => {
     let listener: ((r: ClipReport) => void) | undefined;
     const order: string[] = [];
     const { runner, events } = setup({
@@ -807,7 +807,7 @@ describe('runner — stopping', () => {
     await runner.start();
     listener!({ voice: 'speaker', key: 'speaker:2:0', arrivedAt: 0, inS: 2, trimmedS: 2, outS: 2, stretchedS: 0, rateMean: 1, rateMax: 1, engine: 1, backlogS: 0.5, endAt: 3000, entries: 0, exits: 0, starved: 0 });
     await runner.stop();
-    const sent = events('playback_catch_up') as Array<Record<string, unknown>>;
+    const sent = events('playback_speed') as Array<Record<string, unknown>>;
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ session_id: 'run1', provider: 'fake', stages: STAGES, channel: 'speaker', enabled: false, server_paced: false, clips: 1, received_s: 2, rate_mean: 1, backlog_max_ms: 500 });
     const event = sent[0];
@@ -833,10 +833,10 @@ describe('runner — stopping', () => {
     // The real guard's redaction leaves it as it is.
     const passed: unknown[] = [];
     guardPorts({ playback: { audio() {}, held() {}, clear() {}, live() {} }, analytics: { track: (_e: string, p: unknown) => passed.push(p) } } as unknown as RunnerDeps)
-      .analytics.track('playback_catch_up', event as never);
+      .analytics.track('playback_speed', event as never);
     expect(passed).toEqual([event]);
-    expect(order.indexOf('playback_catch_up')).toBeGreaterThan(-1);
-    expect(order.indexOf('playback_catch_up')).toBeLessThan(order.indexOf('translation_session_end'));
+    expect(order.indexOf('playback_speed')).toBeGreaterThan(-1);
+    expect(order.indexOf('playback_speed')).toBeLessThan(order.indexOf('translation_session_end'));
   });
 
   it('sends none when nothing played, and logs the summary frame of a voice that did', async () => {
@@ -844,7 +844,7 @@ describe('runner — stopping', () => {
     const quiet = setup({ playback: { onClipReport: () => () => {} } });
     await quiet.runner.start();
     await quiet.runner.stop();
-    expect(quiet.events('playback_catch_up')).toEqual([]);
+    expect(quiet.events('playback_speed')).toEqual([]);
     let listener: ((r: ClipReport) => void) | undefined;
     const { runner } = setup({
       playback: { onClipReport: (l: (r: ClipReport) => void) => { listener = l; return () => {}; } },
@@ -853,7 +853,7 @@ describe('runner — stopping', () => {
     await runner.start();
     listener!({ voice: 'speaker', key: 'speaker:2:0', arrivedAt: 0, inS: 2, trimmedS: 2, outS: 2, stretchedS: 0, rateMean: 1, rateMax: 1, engine: 1, backlogS: 0, endAt: 3000, entries: 0, exits: 0, starved: 0 });
     await runner.stop();
-    expect(frames.filter(([, f]) => f.type.startsWith('playback.catch_up')).map(([leg, f]) => [leg, f.type])).toEqual([['speaker', 'playback.catch_up'], ['speaker', 'playback.catch_up.summary']]);
+    expect(frames.filter(([, f]) => f.type.startsWith('playback.speed')).map(([leg, f]) => [leg, f.type])).toEqual([['speaker', 'playback.speed'], ['speaker', 'playback.speed.summary']]);
   });
 
   it('reports connected and disconnected once per leg, each with its channel and the session length', async () => {

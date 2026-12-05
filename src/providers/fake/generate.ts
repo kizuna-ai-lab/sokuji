@@ -101,7 +101,7 @@ export function framedScript(): FakeScript {
 }
 
 /**
- * A flood (catch-up's check, design §6): for `ms`, one exchange every `everyMs`, each translated into `audioMs` of
+ * A flood (auto speed's check, design §6): for `ms`, one exchange every `everyMs`, each translated into `audioMs` of
  * speech that holds a `silenceMs` pause — so the speech arrives at `audioMs / everyMs` = 1.3 times real time. That is
  * within reach of trimming the pauses plus 1.5 times, and beyond reach of 1 times. Origins are stated, and each source
  * is heard over `sourceMs` from the exchange's start (on the run's clock, which the script's start is taken to be),

@@ -1,35 +1,35 @@
 import fs from 'node:fs';
-import { MAX_CATCH_UP } from '../../src/lib/audio/catchUp/constants';
+import { DEFAULT_MAX_SPEED } from '../../src/lib/audio/speed/constants';
 import { baseStorage, forgetSecrets, mainAction } from '../support/app';
-import { catchUpFrames, type CatchUpFrame } from '../support/catchUp';
+import { speedFrames, type SpeedFrame } from '../support/playbackSpeed';
 import { pcm16Mono, say } from '../support/speech';
 import { expect, test } from '../support/test';
 
 const KEY = process.env.E2E_SONIOX_KEY ?? '';
 /** A continuous English recording (16-bit mono PCM WAV), a minute or two of it: what the run says into the microphone. */
-const SOURCE = process.env.E2E_CATCHUP_SOURCE ?? '';
+const SOURCE = process.env.E2E_SPEED_SOURCE ?? '';
 /** After the recording ends, how long the session runs on for the translations still to come out of the speech queue. */
 const DRAIN_MS = 75_000;
-/** The code holds engine x rate to MAX_CATCH_UP x (1 + 1/480); the frames give `cap_max` to four decimals, so half a unit of the last is added. */
-const CAP_MAX_REPORTED = MAX_CATCH_UP * (1 + 1 / 480) + 0.00005;
+/** The code holds engine x rate to DEFAULT_MAX_SPEED x (1 + 1/480); the frames give `cap_max` to four decimals, so half a unit of the last is added. */
+const CAP_MAX_REPORTED = DEFAULT_MAX_SPEED * (1 + 1 / 480) + 0.00005;
 
 // The key is typed into the app: a trace would keep it.
 test.use({ trace: 'off' });
 
 // Tagged @real: talks to Soniox itself (E2E_SONIOX_KEY), so it is left out of `npm run e2e` and run with
 // `npm run e2e:real`. English to Japanese on a continuous source, through the fake microphone, once with playback
-// catch-up on and once with it off; each run's `playback.catch_up.summary` frame and each ref's engine factor are
+// catch-up on and once with it off; each run's `playback.speed.summary` frame and each ref's engine factor are
 // recorded (attached to the report, and printed as JSON lines). What it asserts: no frame says the stretch worker was
 // unavailable; with catch-up on the client stretched (rate_max > 1), the engine factor reached the run's frames, and
-// for every ref that carried an engine factor, the largest per-clip engine x client rate (`cap_max`) stays within MAX_CATCH_UP; with it off nothing was
+// for every ref that carried an engine factor, the largest per-clip engine x client rate (`cap_max`) stays within DEFAULT_MAX_SPEED; with it off nothing was
 // sped up. It does not compare lag between the two runs: they received different amounts of speech, so the numbers
 // are what the run is for.
 for (const catchUp of [true, false]) {
   test(`@real Soniox en to ja on a continuous source, catch-up ${catchUp ? 'on' : 'off'}`, async ({ launchApp }, testInfo) => {
     test.skip(!KEY, 'E2E_SONIOX_KEY is not set');
-    test.skip(!SOURCE, 'E2E_CATCHUP_SOURCE is not set');
+    test.skip(!SOURCE, 'E2E_SPEED_SOURCE is not set');
     test.setTimeout(10 * 60_000);
-    const clip = pcm16Mono(fs.readFileSync(SOURCE), 'E2E_CATCHUP_SOURCE');
+    const clip = pcm16Mono(fs.readFileSync(SOURCE), 'E2E_SPEED_SOURCE');
     const sokuji = await launchApp({
       seed: {
         storage: {
@@ -62,9 +62,9 @@ for (const catchUp of [true, false]) {
       await mainAction(page).click();
       await expect(mainAction(page)).toBeEnabled({ timeout: 60_000 });
 
-      const frames = await catchUpFrames(sokuji, 'playback.catch_up.summary');
-      const [summary] = frames.filter((f) => f.type === 'playback.catch_up.summary');
-      const refs = frames.filter((f) => f.type === 'playback.catch_up');
+      const frames = await speedFrames(sokuji, 'playback.speed.summary');
+      const [summary] = frames.filter((f) => f.type === 'playback.speed.summary');
+      const refs = frames.filter((f) => f.type === 'playback.speed');
       expect(summary, 'the run framed its summary').toBeDefined();
       expect(summary.data.enabled).toBe(catchUp);
       const engine = refs.map((f) => (f.data.engine === undefined ? null : Number(f.data.engine)));
@@ -72,8 +72,8 @@ for (const catchUp of [true, false]) {
       const capMax = refs.map((f) => (f.data.cap_max === undefined ? null : Number(f.data.cap_max)));
       const result = { catchUp, summary: summary.data, engine, rate_max: rateMax, cap_max: capMax, lag_s: refs.map((f) => (f.data.lag_s === undefined ? null : Number(f.data.lag_s))) };
       await testInfo.attach(`catch-up-${catchUp ? 'on' : 'off'}.json`, { body: JSON.stringify(result, null, 1), contentType: 'application/json' });
-      console.log(`CATCHUP_RESULT ${JSON.stringify(result)}`);
-      expect(frames.some((f: CatchUpFrame) => f.type === 'playback.catch_up.unavailable')).toBe(false);
+      console.log(`SPEED_RESULT ${JSON.stringify(result)}`);
+      expect(frames.some((f: SpeedFrame) => f.type === 'playback.speed.unavailable')).toBe(false);
       if (catchUp) {
         expect(Number(summary.data.rate_max)).toBeGreaterThan(1);
         // Soniox's streams opened faster: the engine factor reached the run's frames.

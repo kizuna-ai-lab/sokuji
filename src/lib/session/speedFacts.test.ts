@@ -5,11 +5,11 @@ import { createVirtualClock } from '../contract/clock';
 import { eventsFrom } from '../contract/events';
 import { Conversation } from '../conversation/Conversation';
 import type { LegName } from '../conversation/types';
-import { MAX_CATCH_UP } from '../audio/catchUp/constants';
+import { DEFAULT_MAX_SPEED } from '../audio/speed/constants';
 import * as report from '../diagnostics/report';
-import type { ClipReport } from '../audio/catchUp/stage';
+import type { ClipReport } from '../audio/speed/stage';
 import type { AdapterFrame } from '../contract/adapter';
-import { CatchUpFacts } from './catchUpFacts';
+import { SpeedFacts } from './speedFacts';
 
 /** `s` seconds of the contract's pcm. */
 const pcm = (s: number) => new Int16Array(Math.round(s * SAMPLE_RATE));
@@ -32,7 +32,7 @@ function setup(o: { enabled?: () => boolean; serverPaced?: (voice: LegName) => b
     (['speaker', 'participant'] as const).map((leg) => [leg, new Conversation({ leg, session: 's1', languages: { source: 'en', target: 'ja' }, clock })]),
   );
   const conversation = vi.fn((leg: LegName) => conversations.get(leg));
-  const facts = new CatchUpFacts({
+  const facts = new SpeedFacts({
     conversation,
     enabled: o.enabled ?? (() => true),
     backlogS: o.backlogS ?? (() => 0),
@@ -68,7 +68,7 @@ function setup(o: { enabled?: () => boolean; serverPaced?: (voice: LegName) => b
   return { clock, conversations, conversation, facts, events, row, spoken, frames };
 }
 
-describe('CatchUpFacts — the per-sentence hint (design §6.4)', () => {
+describe('SpeedFacts — the per-sentence hint (design §6.4)', () => {
   it('gives no hint before three refs of the leg have finished: a ref finishes when the next one’s first clip arrives', () => {
     const h = setup();
     const hints: Array<number | undefined> = [];
@@ -78,7 +78,7 @@ describe('CatchUpFacts — the per-sentence hint (design §6.4)', () => {
     }
     // The fourth ref's first clip finishes the third: three finished, so it gets one.
     expect(hints.slice(0, 3)).toEqual([undefined, undefined, undefined]);
-    expect(hints[3]).toBe(MAX_CATCH_UP);
+    expect(hints[3]).toBe(DEFAULT_MAX_SPEED);
   });
 
   it('a 6 s translation of a 3 s source with κ 1 → 6 ÷ 3.6, capped at 1.5; of a 4 s source → 1.25; of a 5 s source → 1', () => {
@@ -195,7 +195,7 @@ describe('CatchUpFacts — the per-sentence hint (design §6.4)', () => {
   });
 });
 
-describe('CatchUpFacts — off, and a voice that paces itself', () => {
+describe('SpeedFacts — off, and a voice that paces itself', () => {
   it('switched off: every clip’s facts are empty and nothing is looked up; read live, at each clip', () => {
     let on = false;
     const h = setup({ enabled: () => on });
@@ -237,7 +237,7 @@ describe('CatchUpFacts — off, and a voice that paces itself', () => {
   });
 });
 
-describe('CatchUpFacts — two voices', () => {
+describe('SpeedFacts — two voices', () => {
   it('a row read in the other leg’s voice takes its hint and its κ from its own leg', () => {
     const h = setup();
     // The speaker's rows, read by the participant's voice (face-to-face).
@@ -254,7 +254,7 @@ describe('CatchUpFacts — two voices', () => {
   });
 });
 
-describe('CatchUpFacts.sourceEndAt', () => {
+describe('SpeedFacts.sourceEndAt', () => {
   it('is the latest heard end of the source the ref translates, as it grows', () => {
     const h = setup();
     const ref = h.row('speaker', { text: textOf(2), heard: [1000, 2500] });
@@ -276,7 +276,7 @@ describe('CatchUpFacts.sourceEndAt', () => {
   });
 });
 
-describe('CatchUpFacts.speedFor — the engine factor for a stream opened now (design §6.5)', () => {
+describe('SpeedFacts.speedFor — the engine factor for a stream opened now (design §6.5)', () => {
   const ask = (h: ReturnType<typeof setup>, ref: number, o: { speed?: number; voice?: LegName; leg?: LegName } = {}) =>
     h.facts.speedFor({ voice: o.voice ?? 'speaker', leg: o.leg ?? 'speaker', ref, speed: o.speed ?? 1, min: 0.7, max: 1.3 });
   /** The clip facts of the ref's next clip. */
@@ -327,7 +327,7 @@ describe('CatchUpFacts.speedFor — the engine factor for a stream opened now (d
     const speed = ask(h, ref, { speed: 0.4 });
     expect(speed).toBeCloseTo(0.7 * 1.5, 9);
     expect(engineOf(h, ref)).toBeCloseTo(1.5, 9);
-    expect(engineOf(h, ref)!).toBeLessThanOrEqual(MAX_CATCH_UP);
+    expect(engineOf(h, ref)!).toBeLessThanOrEqual(DEFAULT_MAX_SPEED);
   });
 
   it('a user speed above the maximum is clamped as today: 1.3, applied 1', () => {
@@ -365,13 +365,13 @@ describe('CatchUpFacts.speedFor — the engine factor for a stream opened now (d
     warn.mockRestore();
   });
 
-  it('a failure inside it costs only the catch-up: the user’s speed, reported with a dedupeKey, never thrown', () => {
+  it('a failure inside it costs only the speed-up: the user’s speed, reported with a dedupeKey, never thrown', () => {
     const warn = vi.spyOn(report, 'reportWarning').mockImplementation(() => {});
     const h = setup({ backlogS: () => { throw new Error('port gone'); } });
     const ref = h.row('speaker', { text: textOf(2), heard: [0, 3000] });
     h.clock.advance(53_000);
     expect(ask(h, ref, { speed: 1.1 })).toBe(1.1);
-    expect(warn).toHaveBeenCalledWith('CatchUpFacts', expect.stringContaining('port gone'), expect.objectContaining({ dedupeKey: 'catchUp:speedFor' }));
+    expect(warn).toHaveBeenCalledWith('SpeedFacts', expect.stringContaining('port gone'), expect.objectContaining({ dedupeKey: 'speed:speedFor' }));
     expect(engineOf(h, ref)).toBeUndefined();
     warn.mockRestore();
   });
@@ -408,10 +408,10 @@ function clip(voice: LegName, leg: LegName, ref: number, index: number, o: Parti
   };
 }
 
-const summaryFrames = (h: ReturnType<typeof setup>) => h.frames.filter(([, f]) => f.type === 'playback.catch_up.summary');
-const refFrames = (h: ReturnType<typeof setup>) => h.frames.filter(([, f]) => f.type === 'playback.catch_up');
+const summaryFrames = (h: ReturnType<typeof setup>) => h.frames.filter(([, f]) => f.type === 'playback.speed.summary');
+const refFrames = (h: ReturnType<typeof setup>) => h.frames.filter(([, f]) => f.type === 'playback.speed');
 
-describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
+describe('SpeedFacts — reports, frames and summaries (design §9)', () => {
   it('frames a ref when a later ref’s report arrives: its clips, seconds, rates, first backlog, and lag against the source’s heard end', () => {
     const h = setup();
     const a = h.row('speaker', { text: textOf(6), heard: [0, 3000] });
@@ -421,7 +421,7 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     expect(refFrames(h)).toEqual([]);
     h.facts.report(clip('speaker', 'speaker', b, 0));
     expect(refFrames(h)).toEqual([['speaker', {
-      direction: 'in', type: 'playback.catch_up',
+      direction: 'in', type: 'playback.speed',
       payload: { voice: 'speaker', ref: a, clips: 2, in_s: 6, out_s: 5.5, trimmed_s: 0.5, rate_mean: 1.13, rate_max: 1.4, backlog_s: 2, lag_s: 8 },
     }]]);
   });
@@ -575,7 +575,7 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     const a = h.row('speaker', { text: textOf(6) });
     h.facts.report(clip('speaker', 'speaker', a, 0, { endAt: 5000 }));
     h.facts.emitSummaryFrames();
-    expect(h.frames.map(([leg, f]) => [leg, f.type])).toEqual([['speaker', 'playback.catch_up'], ['speaker', 'playback.catch_up.summary']]);
+    expect(h.frames.map(([leg, f]) => [leg, f.type])).toEqual([['speaker', 'playback.speed'], ['speaker', 'playback.speed.summary']]);
     expect(summaryFrames(h)[0][1].payload).toMatchObject({ voice: 'speaker', enabled: true, clips: 1, lag_p50_ms: 2000 });
     expect(summaryFrames(h)[0][1].direction).toBe('in');
     h.facts.emitSummaryFrames();
@@ -589,7 +589,7 @@ describe('CatchUpFacts — reports, frames and summaries (design §9)', () => {
     expect(h.frames).toEqual([]);
     h.facts.report(clip('speaker', 'speaker', a, 1, { stretchOff: true }));
     h.facts.report(clip('speaker', 'speaker', a, 2, { stretchOff: true }));
-    expect(h.frames.filter(([, f]) => f.type === 'playback.catch_up.unavailable')).toEqual([['speaker', { direction: 'in', type: 'playback.catch_up.unavailable', payload: { voice: 'speaker' } }]]);
+    expect(h.frames.filter(([, f]) => f.type === 'playback.speed.unavailable')).toEqual([['speaker', { direction: 'in', type: 'playback.speed.unavailable', payload: { voice: 'speaker' } }]]);
   });
 
   it('reports with the switch off too: enabled false, and a clip with no ref counts toward the voice only', () => {

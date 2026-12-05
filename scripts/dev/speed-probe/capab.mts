@@ -1,6 +1,6 @@
 /**
  * Round 3: speech-rate capability tests with real calls (keys from ~/.config/eval-keys only, never printed).
- *   npx tsx scripts/dev/catch-up-probe/capab.mts <openai-realtime|openai-live|openai-translate|gemini|qwen|ast2|palabra|soniox-tts>
+ *   npx tsx scripts/dev/speed-probe/capab.mts <openai-realtime|openai-live|openai-translate|gemini|qwen|ast2|palabra|soniox-tts>
  * Logs: .superpowers/wire-probes/capab/<test>.jsonl (every non-audio reply and every audio chunk's arrival and duration);
  * audio of each case: .superpowers/wire-probes/capab/<test>-<case>.wav (24 kHz mono).
  */
@@ -41,7 +41,7 @@ const short = (x: unknown) => redact(JSON.stringify(x) ?? '').slice(0, 260);
  * committed (probe.mts makes it), and only the cases that send speech read it, when they do.
  */
 let srcJa: Int16Array | undefined;
-const SRC_JA = (): Int16Array => (srcJa ??= readWav(path.join(OUT, '../catch-up/source-ja.wav'), RATE).subarray(0, 25 * RATE));
+const SRC_JA = (): Int16Array => (srcJa ??= readWav(path.join(OUT, '../playback-speed/source-ja.wav'), RATE).subarray(0, 25 * RATE));
 
 class Case {
   chunks: Array<{ t: number; dur: number; rms: number }> = [];
@@ -319,7 +319,7 @@ async function ast2(): Promise<void> {
   const shared = { pauses: { sourceSeconds: 1, translationSeconds: 1 }, reversed: () => false, segmentation: { mode: 'off', sentencesPerRow: 0 }, models: [] } as never;
   const config: any = buildAst2({ direction: { source: 'ja', target: 'en' }, speech: true, turns: 'auto' }, AST2_DEFAULTS, shared);
   const { TranslateRequest } = (astProto as any).speech.ast;
-  const src16 = readWav(path.join(OUT, '../catch-up/source-ja.wav'), 16_000).subarray(0, 25 * 16_000);
+  const src16 = readWav(path.join(OUT, '../playback-speed/source-ja.wav'), 16_000).subarray(0, 25 * 16_000);
   const variants: Array<{ name: string; rate?: number; midRate?: number; midVariant?: 'speechRate' }> = [
     { name: 'speech_rate=0(default)' }, { name: 'speech_rate=-50', rate: -50 }, { name: 'speech_rate=50', rate: 50 }, { name: 'speech_rate=100', rate: 100 },
     { name: 'speech_rate=150', rate: 150 }, { name: 'speech_rate=-100', rate: -100 },

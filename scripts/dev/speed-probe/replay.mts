@@ -1,6 +1,6 @@
 /**
- * Replays recorded provider audio through the catch-up stage on a virtual timeline, once with catch-up off and once on.
- *   CU_SAMPLES_DIR=<out dir> npx tsx scripts/dev/catch-up-probe/replay.mts <recording dir>...
+ * Replays recorded provider audio through the speed stage on a virtual timeline, once with catch-up off and once on.
+ *   CU_SAMPLES_DIR=<out dir> npx tsx scripts/dev/speed-probe/replay.mts <recording dir>...
  * A recording dir holds `<provider>-<run>.jsonl` + `.wav` (Doubao: `ast2-<run>-s<N>.ogg`), `source-<lang>.vad.json`
  * (the probes' output); `CU_DIR` (path-delimited) is read when no argument is given. `CU_ONLY` (a substring of the run
  * name) limits the runs. Prints a markdown table. With `CU_SAMPLES_DIR`, writes 30 s before/after excerpts as Ogg Opus
@@ -13,12 +13,12 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createVirtualClock } from '../../../src/lib/contract/clock';
 import { SAMPLE_RATE } from '../../../src/lib/contract/adapter';
-import { MAX_CATCH_UP } from '../../../src/lib/audio/catchUp/constants';
+import { DEFAULT_MAX_SPEED } from '../../../src/lib/audio/speed/constants';
 import { ClipQueue, type AudioTimeline } from '../../../src/lib/audio/clipQueue';
 import type { ClipKey } from '../../../src/lib/audio/clipKey';
-import { CatchUpStage, type ClipReport, type StretchPort, type StretchReply } from '../../../src/lib/audio/catchUp/stage';
-import { createInlineStretch } from '../../../src/lib/audio/catchUp/stretch/inlineStretch';
-import { VoiceStretcher } from '../../../src/lib/audio/catchUp/stretch/voiceStretcher';
+import { SpeedStage, type ClipReport, type StretchPort, type StretchReply } from '../../../src/lib/audio/speed/stage';
+import { createInlineStretch } from '../../../src/lib/audio/speed/stretch/inlineStretch';
+import { VoiceStretcher } from '../../../src/lib/audio/speed/stretch/voiceStretcher';
 import {
   bestWindow, chunkRecording, conservation, junctionExcess, lagStats, rateVariation, readWav, wavBytes,
   type RateSpan, type RecordedClip, type WireRecord,
@@ -33,10 +33,10 @@ const EXCERPT_S = 30;
 /**
  * Conservation tolerances. Per clip: 20 ms (the latency mapping's rounding while the rate glides). Over the run: a
  * session that ends at rate r owes (r - 1) x the stretcher's output latency (1440 samples, pinned by
- * voiceStretcher.test.ts) of input it accounts for in its pipeline, so at most (MAX_CATCH_UP - 1) x 60 ms per session.
+ * voiceStretcher.test.ts) of input it accounts for in its pipeline, so at most (DEFAULT_MAX_SPEED - 1) x 60 ms per session.
  */
 const CLIP_TOL_S = 0.02;
-const SESSION_TOL_S = (MAX_CATCH_UP - 1) * (1440 / SAMPLE_RATE);
+const SESSION_TOL_S = (DEFAULT_MAX_SPEED - 1) * (1440 / SAMPLE_RATE);
 /** Runs whose excerpts are written: run name -> sample name. */
 const SAMPLES: Record<string, string> = {
   'qwen-en': 'qwen-en2ja', 'ast2-en': 'doubao-en2ja', 'palabra-en': 'palabra-en2ja', 'qwen-ja': 'qwen-ja2en',
@@ -123,7 +123,7 @@ async function replay(clips: RecordedClip[], on: boolean): Promise<Run> {
   const stretch = on ? trackedStretch() : undefined;
   /** Lets every continuation run, and waits for the stretcher's replies: the clock does not move while one is outstanding. */
   const settle = async () => { do await tick(); while ((stretch?.outstanding() ?? 0) > 0); };
-  const stage = new CatchUpStage(queues, { enabled: () => on, stretcher: stretch?.port }, clock);
+  const stage = new SpeedStage(queues, { enabled: () => on, stretcher: stretch?.port }, clock);
   const reports: ClipReport[] = [];
   const played = new Map<number, Played>();
   let seen = 0;

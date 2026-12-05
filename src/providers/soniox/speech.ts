@@ -40,7 +40,7 @@ export interface LegSpeechOptions {
   clientReferenceId?: string;
   voice: string;
   speed: number;
-  /** Engine-side catch-up: asked at each new stream for the speed to open it at (design §6.5). Absent: the user's `speed`. */
+  /** Engine-side speed-up: asked at each new stream for the speed to open it at (design §6.5). Absent: the user's `speed`. */
   pacing?: EnginePacing;
   events: AdapterEvents;
   clock: Clock;
@@ -235,7 +235,7 @@ export class LegSpeech {
     opening?.close();
   }
 
-  /** The speed a new stream for `ref` opens at: pacing's, within Soniox's 0.7..1.3; the user's own when there is none, or it fails (the catch-up is lost, not the speech). */
+  /** The speed a new stream for `ref` opens at: pacing's, within Soniox's 0.7..1.3; the user's own when there is none, or it fails (the speed-up is lost, not the speech). */
   private speedFor(ref: Ref | undefined): number {
     const { pacing, speed } = this.o;
     if (!pacing || ref === undefined) return speed;
