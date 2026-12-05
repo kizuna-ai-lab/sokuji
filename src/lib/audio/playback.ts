@@ -7,6 +7,7 @@ import { realClock, type Clock } from '../contract/clock';
 import type { LegName, Segment } from '../conversation/types';
 import { describeCause, reportError } from '../diagnostics/report';
 import type { PlaybackPort } from '../session/ports';
+import { CatchUpStage, type CatchUpOptions } from './catchUp/stage';
 import { ClipQueue, type QueueView } from './clipQueue';
 import type { AudioGraph, BusMeter, OneShot } from './graph';
 import { LiveStream } from './liveStream';
@@ -56,12 +57,13 @@ export interface Playback extends PlaybackPort {
   dispose(): Promise<void>;
 }
 
-export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock: Pick<Clock, 'setTimeout'> = realClock): Playback {
+export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock: Pick<Clock, 'setTimeout' | 'now'> = realClock, catchUp?: CatchUpOptions): Playback {
   const queues: Record<LegName, ClipQueue<ClipKey>> = {
     speaker: new ClipQueue<ClipKey>(graph.timeline('speaker')),
     participant: new ClipQueue<ClipKey>(graph.timeline('participant')),
   };
   const replayQueue = new ClipQueue<ClipKey>(graph.timeline('replay'));
+  const stage = new CatchUpStage(queues, catchUp ?? { enabled: () => false }, clock);
   const passthroughStream = new LiveStream(graph.timeline('passthrough'));
   /**
    * Per `${leg}:${ref}`, how many clips have arrived: the next one's speech
@@ -86,7 +88,8 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
   let disposing: Promise<void> | null = null;
 
   const quiet = () => !live && current === null
-    && queues.speaker.pending === 0 && queues.participant.pending === 0 && replayQueue.pending === 0;
+    && queues.speaker.pending === 0 && queues.participant.pending === 0 && replayQueue.pending === 0
+    && stage.holding('speaker') === 0 && stage.holding('participant') === 0;
 
   /** Rests the graph once it has stayed quiet for QUIET_MS; anything that plays resumes it. */
   const restLater = () => {
@@ -111,7 +114,10 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
 
   const apply = () => {
     const settings = routing.get();
-    if (themOn && !settings.speak.them) queues.participant.clear();
+    if (themOn && !settings.speak.them) {
+      stage.clear('participant');
+      queues.participant.clear();
+    }
     themOn = settings.speak.them;
     edges = [
       ...routesFor(settings, held),
@@ -140,10 +146,10 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
   const idleListeners = new Set<(voice: LegName) => void>();
   const unsubscribeIdle = (['speaker', 'participant'] as const).map((voice) => {
     const queue = queues[voice];
-    let pending = queue.pending;
+    let pending = queue.pending + stage.holding(voice);
     return queue.subscribe(() => {
       const was = pending;
-      pending = queue.pending;
+      pending = queue.pending + stage.holding(voice);
       if (was === 0 || pending > 0) return;
       for (const listener of [...idleListeners]) {
         try {
@@ -167,6 +173,7 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
   // The clips were scheduled on a context that is gone. The indices (`counts`)
   // stay: L1's speech entries go on, so the next clip keeps its place.
   const unsubscribeReset = graph.onReset(() => {
+    stage.clear();
     queues.speaker.clear();
     queues.participant.clear();
     replayQueue.clear();
@@ -187,7 +194,7 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
         return [];
       }
       void graph.resume();
-      queues[voice].enqueue(clipKey(leg, ref, index), pcm);
+      stage.push(voice, clipKey(leg, ref, index), pcm);
       // A clip with no pcm keeps its index, but the queue takes nothing: it plays on no outlet.
       return pcm.length === 0 ? [] : outletsOf(voice);
     },
@@ -214,6 +221,7 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
     },
 
     clear() {
+      stage.clear();
       queues.speaker.clear();
       queues.participant.clear();
       replayQueue.clear();
@@ -285,6 +293,7 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
         for (const off of unsubscribeQueues) off();
         for (const off of unsubscribeIdle) off();
         idleListeners.clear();
+        stage.dispose();
         queues.speaker.clear();
         queues.participant.clear();
         replayQueue.clear();

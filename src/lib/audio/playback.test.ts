@@ -561,3 +561,101 @@ describe('createPlayback — where clips play, and when a voice is done (agent t
     expect(idle).toEqual([]);
   });
 });
+
+describe('createPlayback — catch-up trimming (direct path)', () => {
+  const tone = (ms: number) => new Int16Array(Math.round((SAMPLE_RATE * ms) / 1000)).fill(6000);
+  const cat = (...parts: Int16Array[]) => {
+    const out = new Int16Array(parts.reduce((n, p) => n + p.length, 0));
+    let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  };
+  const seconds = (p: Int16Array) => p.length / SAMPLE_RATE;
+  /** 600 ms of leading silence, then 100 ms of speech. */
+  const lead = () => cat(pcm(600), tone(100));
+
+  function trimming(enabled: () => boolean = () => true) {
+    const { graph, plays, advance, reset } = fakeGraph();
+    const clock = createVirtualClock(0);
+    const playback = createPlayback(graph, routing().source, clock, { enabled });
+    return { playback, plays, advance, reset, clock };
+  }
+
+  it('plays 150 ms of a clip\'s 600 ms leading silence when enabled', () => {
+    const { playback, plays } = trimming();
+    playback.audio('speaker', 1, lead());
+    expect(seconds(plays[0].pcm)).toBeCloseTo(0.25, 2);
+  });
+
+  it('hands the queue the very same pcm when disabled, and when no options are given', () => {
+    const off = trimming(() => false);
+    const clip = lead();
+    off.playback.audio('speaker', 1, clip);
+    expect(off.plays[0].pcm).toBe(clip);
+    const { graph, plays } = fakeGraph();
+    const plain = createPlayback(graph, routing().source);
+    plain.audio('speaker', 1, clip);
+    expect(plays[0].pcm).toBe(clip);
+  });
+
+  it('reads enabled() at each clip', () => {
+    let on = false;
+    const { playback, plays } = trimming(() => on);
+    const clip = lead();
+    playback.audio('speaker', 1, clip);
+    on = true;
+    playback.audio('speaker', 2, lead());
+    on = false;
+    const third = lead();
+    playback.audio('speaker', 3, third);
+    expect(plays[0].pcm).toBe(clip);
+    // The queue still holds the first clip, so the leading run keeps the pause cap (350 ms) plus 100 ms of speech.
+    expect(seconds(plays[1].pcm)).toBeCloseTo(0.45, 2);
+    expect(plays[2].pcm).toBe(third);
+  });
+
+  it('carries a silent run across back-to-back clips, and clear() starts the next run fresh', () => {
+    const { playback, plays } = trimming();
+    playback.audio('speaker', 1, cat(tone(100), pcm(300)));
+    // The queue is not idle: the 150 ms already kept count against this clip's leading silence (350 - 150 = 200 kept).
+    playback.audio('speaker', 1, lead());
+    expect(seconds(plays[1].pcm)).toBeCloseTo(0.3, 2);
+    playback.clear();
+    playback.audio('speaker', 2, lead());
+    // Fresh run: the leading run keeps only the edge.
+    expect(seconds(plays[2].pcm)).toBeCloseTo(0.25, 2);
+  });
+
+  it("keeps trimmer state per voice: the other voice's tail is not carried in", () => {
+    const { playback, plays } = trimming();
+    playback.audio('speaker', 1, cat(tone(100), pcm(300)));
+    playback.audio('participant', 1, tone(100));
+    playback.audio('participant', 1, lead());
+    // The participant's run carries nothing, so its leading silence keeps the pause cap (350 ms) + 100 ms of speech.
+    expect(seconds(plays[2].pcm)).toBeCloseTo(0.45, 2);
+  });
+
+  it('does not wedge the voice-idle signal on a clip that trims to nothing', () => {
+    const { playback, plays, advance } = trimming();
+    const idle: string[] = [];
+    playback.onVoiceIdle((v) => idle.push(v));
+    playback.audio('speaker', 1, tone(100));
+    playback.audio('speaker', 1, pcm(800));
+    advance(1);
+    expect(idle).toEqual(['speaker']);
+    expect(plays.length).toBeGreaterThanOrEqual(1);
+    // A clip the queue takes nothing of (empty pcm) neither plays nor leaves the voice pending.
+    const before = plays.length;
+    playback.audio('speaker', 2, new Int16Array(0));
+    expect(plays.length).toBe(before);
+    expect(playback.queues.speaker.pending).toBe(0);
+    expect(idle).toEqual(['speaker']);
+  });
+
+  it('leaves the return value of audio() as the outlets of the voice', () => {
+    const on = trimming();
+    const { graph } = fakeGraph();
+    const off = createPlayback(graph, routing().source);
+    expect(on.playback.audio('speaker', 1, lead())).toEqual(off.audio('speaker', 1, lead()));
+  });
+});

@@ -14,6 +14,7 @@ import { faceToFaceFromStores, speechFromStores } from '../session/appShape';
 import type { TurnMode } from '../run/types';
 import useAudioStore from '../../stores/audioStore';
 import { useRoutingStore } from '../../stores/routingStore';
+import { realClock } from '../contract/clock';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import { getEnvironment } from '../../utils/environment';
@@ -182,7 +183,7 @@ async function build(): Promise<AppAudio> {
     void context.close();
     throw error;
   }
-  const playback = createPlayback(graph, createAppRouting(platform));
+  const playback = createPlayback(graph, createAppRouting(platform), realClock, { enabled: () => useSettingsStore.getState().playbackCatchUp });
   let tone: Promise<PreviewClip> | null = null;
   return {
     playback,
