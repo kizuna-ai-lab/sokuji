@@ -7,7 +7,8 @@ import { realClock, type Clock } from '../contract/clock';
 import type { LegName, Segment } from '../conversation/types';
 import { describeCause, reportError } from '../diagnostics/report';
 import type { PlaybackPort } from '../session/ports';
-import { CatchUpStage, type CatchUpOptions } from './catchUp/stage';
+import { CatchUpStage, type CatchUpOptions, type ClipReport } from './catchUp/stage';
+import type { ClipKey } from './clipKey';
 import { ClipQueue, type QueueView } from './clipQueue';
 import type { AudioGraph, BusMeter, OneShot } from './graph';
 import { LiveStream } from './liveStream';
@@ -19,8 +20,7 @@ import { routesFor, type Edge, type Outlet, type RoutingSettings } from './route
 /** How long playback must be quiet — no run live, nothing queued, no preview — before its context rests. */
 export const QUIET_MS = 5_000;
 
-/** One clip: a leg, the segment its `ref` names ('none' when it names none), and which of the segment's speech entries. */
-export type ClipKey = `${LegName}:${number | 'none'}:${number}`;
+export type { ClipKey } from './clipKey';
 
 export function clipKey(leg: LegName, ref: number | undefined, index: number): ClipKey {
   return `${leg}:${ref ?? 'none'}:${index}`;
@@ -41,6 +41,10 @@ export interface RoutingSource {
 export interface Playback extends PlaybackPort {
   /** As the port's, always present: covers the speaker and participant queues, never replay. */
   onVoiceIdle(listener: (voice: LegName) => void): () => void;
+  /** As the port's, always present: one report per clip of a voice, as it is enqueued. */
+  onClipReport(listener: (r: ClipReport) => void): () => void;
+  /** As the port's, always present: the voice's queued seconds plus what the stretch worker will still return. */
+  backlogS(voice: LegName): number;
   readonly queues: Readonly<Record<'speaker' | 'participant' | 'replay', QueueView<ClipKey>>>;
   /** Plays a segment's kept speech on the outlet of its row — mine on me (the other person's in face-to-face), the other's on them — replacing any replay in progress. */
   replay(leg: LegName, segment: Segment): void;
@@ -133,21 +137,25 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
   apply();
   const unsubscribeRouting = routing.subscribe(apply);
   // Any clip starting or ending, on any queue, may turn playback quiet (or
-  // end a quiet stretch): re-arm the rest timer whenever it does.
-  const unsubscribeQueues = [queues.speaker, queues.participant, replayQueue].map((q) =>
-    q.subscribe(() => { if (quiet()) restLater(); }));
+  // end a quiet stretch): re-arm the rest timer whenever it does. The stage's
+  // worker holding clips, or letting them go, counts the same.
+  const unsubscribeQueues = [
+    ...[queues.speaker, queues.participant, replayQueue].map((q) => q.subscribe(() => { if (quiet()) restLater(); })),
+    stage.onChange(() => { if (quiet()) restLater(); }),
+  ];
   restLater();
 
   /**
-   * A voice goes idle when its queue's `pending` falls from above 0 to 0: its
-   * last clip played out, or a clear dropped what was queued. A clear of an
-   * empty queue changes nothing, so it says nothing. Replay is not a voice.
+   * A voice goes idle when what it has pending — its queue's clips and the
+   * stage's clips waiting or in the stretch worker — falls from above 0 to 0:
+   * its last clip played out, or a clear dropped what was queued. A clear of
+   * an empty voice changes nothing, so it says nothing. Replay is not a voice.
    */
   const idleListeners = new Set<(voice: LegName) => void>();
-  const unsubscribeIdle = (['speaker', 'participant'] as const).map((voice) => {
+  const unsubscribeIdle = (['speaker', 'participant'] as const).flatMap((voice) => {
     const queue = queues[voice];
     let pending = queue.pending + stage.holding(voice);
-    return queue.subscribe(() => {
+    const check = () => {
       const was = pending;
       pending = queue.pending + stage.holding(voice);
       if (was === 0 || pending > 0) return;
@@ -158,7 +166,8 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
           reportError('Playback', `A voice-idle listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'playback:voiceIdle' });
         }
       }
-    });
+    };
+    return [queue.subscribe(check), stage.onChange((changed) => { if (changed === voice) check(); })];
   });
 
   /** The user's outlets a voice's clips play on under the last routing: never the meeting's virtual microphone. */
@@ -184,7 +193,7 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
   return {
     queues: { speaker: queues.speaker, participant: queues.participant, replay: replayQueue },
 
-    audio(leg, ref, pcm, voice = leg) {
+    audio(leg, ref, pcm, voice = leg, facts) {
       const id = `${leg}:${ref ?? 'none'}`;
       const index = counts.get(id) ?? 0;
       counts.set(id, index + 1);
@@ -194,7 +203,7 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
         return [];
       }
       void graph.resume();
-      stage.push(voice, clipKey(leg, ref, index), pcm);
+      stage.push(voice, clipKey(leg, ref, index), pcm, facts);
       // A clip with no pcm keeps its index, but the queue takes nothing: it plays on no outlet.
       return pcm.length === 0 ? [] : outletsOf(voice);
     },
@@ -203,6 +212,10 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
       idleListeners.add(listener);
       return () => { idleListeners.delete(listener); };
     },
+
+    onClipReport: (listener) => stage.onReport(listener),
+
+    backlogS: (voice) => stage.backlogS(voice),
 
     held(next) {
       if (next === held) return;

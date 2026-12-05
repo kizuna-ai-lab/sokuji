@@ -1,13 +1,22 @@
 /**
- * The catch-up stage (design §4): between `playback.audio()` and the per-voice
- * `ClipQueue`. Each clip is trimmed (when enabled) and enqueued whole, once,
- * under its own key. The stretch port types are declared here for the worker
- * path; the direct path below never uses them.
+ * The catch-up stage (design §4, §6.2-6.3): between `playback.audio()` and the
+ * per-voice `ClipQueue`. Each clip is trimmed (when enabled) and enqueued
+ * whole, once, under its own key, in arrival order.
+ *
+ * Direct path: a clip of a voice that is not behind goes straight to the
+ * queue. Worker path: otherwise it goes to the voice's streaming stretcher,
+ * one message in flight per voice; clips that arrive meanwhile go together in
+ * the next push. The stage keeps each clip's trimmed pcm until it comes back,
+ * so a failed call plays them at 1×.
  */
 import type { Clock } from '../../contract/clock';
+import { SAMPLE_RATE } from '../../contract/adapter';
 import type { LegName } from '../../conversation/types';
+import { describeCause, reportError, reportWarning } from '../../diagnostics/report';
 import type { ClipQueue } from '../clipQueue';
-import type { ClipKey } from '../playback';
+import type { ClipKey } from '../clipKey';
+import { STARVE_MARGIN_S, STRETCH_FAILURES_OFF } from './constants';
+import { blockTarget, mayEnter } from './control';
 import { SilenceTrimmer } from './silence';
 
 export interface ClipFacts { hint?: number; engine?: number }
@@ -26,7 +35,10 @@ export interface StretchReply {
   entries: number; exits: number; starved: number;
 }
 export interface StretchPort {
-  /** `aheadS`: the voice's queued seconds when sent. Rejects on any failure, a timeout included; `'unavailable'` when the worker or its WASM cannot start. */
+  /**
+   * `aheadS`: the voice's queued seconds when sent. Transfers (detaches) the clips' sample buffers: the caller keeps
+   * its own copy. Rejects on any failure, a timeout included; `'unavailable'` when the worker or its WASM cannot start.
+   */
   push(voice: LegName, clips: StretchClip[], aheadS: number): Promise<StretchReply>;
   /** Release what the voice's stream holds and return it to pass. */
   flush(voice: LegName): Promise<StretchReply>;
@@ -36,49 +48,315 @@ export interface StretchPort {
 export interface CatchUpOptions {
   /** Read at each clip. */
   enabled(): boolean;
-  /** Absent: trimming only (phase 1, and a page whose worker cannot start). */
+  /** Absent: trimming only (phase 1, and a page whose worker cannot start). The stage owns it: `dispose()` disposes it. */
   stretcher?: StretchPort;
 }
 
-export class CatchUpStage {
-  private readonly trimmers: Record<LegName, SilenceTrimmer> = {
-    speaker: new SilenceTrimmer(),
-    participant: new SilenceTrimmer(),
-  };
+export interface ClipReport {
+  voice: LegName; key: ClipKey;
+  /** Run clock ms. */ arrivedAt: number;
+  /** Seconds received (before trimming); `outS`: seconds enqueued; `stretchedS`: trimmed seconds that went through the worker. */ inS: number; trimmedS: number; outS: number; stretchedS: number; rateMean: number; rateMax: number; engine: number;
+  /** Backlog when the clip arrived (design §6.1). */ backlogS: number;
+  /** Scheduled end on the run clock: clock.now() + queue.ahead() · 1000, read right after the enqueue (the tail is then the clip's end). */ endAt: number;
+  /** The voice's cumulative stream counts. */ entries: number; exits: number; starved: number;
+  fallback?: true;
+}
 
-  /** Per voice, clips that wait for the queue (always 0 on the direct path; the stretch path counts them in and out). */
-  private readonly held: Record<LegName, number> = { speaker: 0, participant: 0 };
+/** Int16 pcm as Float32 samples (÷ 32768), in a fresh buffer. */
+export function toFloat32(pcm: Int16Array): Float32Array {
+  const out = new Float32Array(pcm.length);
+  for (let i = 0; i < pcm.length; i++) out[i] = pcm[i] / 32768;
+  return out;
+}
+
+/** Float32 samples as Int16 pcm (× 32768, rounded, clamped). */
+export function toInt16(samples: Float32Array): Int16Array {
+  const out = new Int16Array(samples.length);
+  for (let i = 0; i < samples.length; i++) out[i] = Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32768)));
+  return out;
+}
+
+const VOICES = ['speaker', 'participant'] as const;
+const seconds = (pcm: { length: number }) => pcm.length / SAMPLE_RATE;
+/** A hint or engine factor as the worker takes it: finite and at least 1, else 1 (none). */
+const factor = (x: number | undefined) => (x !== undefined && Number.isFinite(x) && x >= 1 ? x : 1);
+
+/** A clip as it arrived and was trimmed; the worker path keeps it until it is enqueued. */
+interface Clip {
+  id: number; key: ClipKey;
+  /** Trimmed: what the queue would take at 1×. */
+  pcm: Int16Array;
+  hint: number; engine: number;
+  arrivedAt: number; inS: number; backlogS: number;
+}
+
+/** What happened to a clip on its way to the queue, for its report. */
+type Outcome = Pick<ClipReport, 'stretchedS' | 'rateMean' | 'rateMax'> & { fallback?: true };
+const AT_1X: Outcome = { stretchedS: 0, rateMean: 1, rateMax: 1 };
+
+/** One voice's state on the worker path. */
+interface Voice {
+  readonly trimmer: SilenceTrimmer;
+  /** Arrived, not yet sent. */
+  waiting: Clip[];
+  /** Sent, not yet returned (in flight, or held in the worker). */
+  sent: Clip[];
+  /** A push or flush is in flight. */
+  busy: boolean;
+  /** Bumped by every clear and fallback: an answer to a call made before it is dropped. */
+  generation: number;
+  /** Sent to the worker since its last reset. */
+  touched: boolean;
+  /** The last reply's stream state and counts. */
+  last: Pick<StretchReply, 'holding' | 'stretching' | 'entries' | 'exits' | 'starved'>;
+  /** Cancels the starvation timer. */
+  starve: (() => void) | null;
+}
+
+export class CatchUpStage {
+  private readonly voices: Record<LegName, Voice> = { speaker: newVoice(), participant: newVoice() };
+  private readonly reportListeners = new Set<(r: ClipReport) => void>();
+  private readonly changeListeners = new Set<(voice: LegName) => void>();
+  private nextId = 1;
+  /** Consecutive failed calls, across voices; a reply resets it. */
+  private failures = 0;
+  /** Stretching is off for the page (or the stage is disposed): trimming only. */
+  private off = false;
 
   constructor(
     private readonly queues: Readonly<Record<LegName, ClipQueue<ClipKey>>>,
     private readonly options: CatchUpOptions,
-    // Kept for the stretch path (reply deadlines); the direct path does not read it.
-    _clock: Pick<Clock, 'now' | 'setTimeout'>,
+    private readonly clock: Pick<Clock, 'now' | 'setTimeout'>,
   ) {}
 
-  push(voice: LegName, key: ClipKey, pcm: Int16Array, _facts?: ClipFacts): void {
-    const queue = this.queues[voice];
+  push(voice: LegName, key: ClipKey, pcm: Int16Array, facts?: ClipFacts): void {
+    const v = this.voices[voice];
+    const arrival = {
+      id: this.nextId++, key, hint: factor(facts?.hint), engine: factor(facts?.engine),
+      arrivedAt: this.clock.now(), inS: seconds(pcm), backlogS: this.backlogS(voice),
+    };
     if (!this.options.enabled()) {
-      queue.enqueue(key, pcm);
+      // Switched off mid-stretch: what the worker has plays first, at 1×, so the voice keeps its order.
+      if (this.holding(voice) > 0) this.drain(voice);
+      this.enqueue(voice, { ...arrival, pcm }, pcm, AT_1X);
       return;
     }
-    const idle = queue.pending === 0 && this.holding(voice) === 0;
-    queue.enqueue(key, this.trimmers[voice].trim(pcm, idle).pcm);
+    const idle = this.queues[voice].pending === 0 && this.holding(voice) === 0;
+    const clip: Clip = { ...arrival, pcm: v.trimmer.trim(pcm, idle).pcm };
+    if (this.direct(voice, clip)) {
+      this.enqueue(voice, clip, clip.pcm, AT_1X);
+      return;
+    }
+    v.waiting.push(clip);
+    this.changed(voice);
+    this.send(voice);
   }
 
   /** Clips of this voice waiting or in the worker. */
   holding(voice: LegName): number {
-    return this.held[voice];
+    const v = this.voices[voice];
+    return v.waiting.length + v.sent.length;
   }
 
+  /**
+   * Queued seconds plus what the worker will still return, for the engine factor's lag (design §6.5). Clips waiting
+   * or in the worker count at 1× (their trimmed seconds): the rate they will come out at is not known yet.
+   */
+  backlogS(voice: LegName): number {
+    const v = this.voices[voice];
+    let s = this.queues[voice].ahead();
+    for (const c of v.waiting) s += seconds(c.pcm);
+    for (const c of v.sent) s += seconds(c.pcm);
+    return s;
+  }
+
+  onReport(listener: (r: ClipReport) => void): () => void {
+    this.reportListeners.add(listener);
+    return () => { this.reportListeners.delete(listener); };
+  }
+
+  /** Called when `holding(voice)` may have changed without the voice's queue saying so. */
+  onChange(listener: (voice: LegName) => void): () => void {
+    this.changeListeners.add(listener);
+    return () => { this.changeListeners.delete(listener); };
+  }
+
+  /** Drops what waits or is in the worker (nothing of it plays), resets the voice's stretcher and trimmer. */
   clear(voice?: LegName): void {
-    for (const v of voice ? [voice] : (['speaker', 'participant'] as const)) {
-      this.trimmers[v].reset();
-      this.held[v] = 0;
+    for (const name of voice ? [voice] : VOICES) {
+      this.voices[name].trimmer.reset();
+      this.forget(name);
+      this.changed(name);
     }
   }
 
   dispose(): void {
     this.clear();
+    this.off = true;
+    this.options.stretcher?.dispose();
   }
+
+  /** Straight to the queue: no worker, or the voice has nothing in it, its stream is in pass, and the clip would not enter. */
+  private direct(voice: LegName, clip: Clip): boolean {
+    if (this.off || !this.options.stretcher) return true;
+    const v = this.voices[voice];
+    if (this.holding(voice) > 0 || v.last.holding || v.last.stretching) return false;
+    const aheadS = this.queues[voice].ahead();
+    const target = blockTarget({ backlogS: aheadS, hint: clip.hint, engine: clip.engine });
+    return !mayEnter({ target, aheadS, clipS: seconds(clip.pcm) });
+  }
+
+  /** Sends what waits, unless a message is in flight: its reply sends the rest. */
+  private send(voice: LegName): void {
+    const v = this.voices[voice];
+    const port = this.options.stretcher;
+    if (!port || v.busy || v.waiting.length === 0) return;
+    const clips = v.waiting;
+    v.waiting = [];
+    v.sent.push(...clips);
+    v.touched = true;
+    // Fresh Float32 copies: the port may transfer them, and the stage keeps the Int16 pcm for a fallback.
+    const batch: StretchClip[] = clips.map((c) => ({ id: c.id, samples: toFloat32(c.pcm), hint: c.hint, engine: c.engine }));
+    this.call(voice, () => port.push(voice, batch, this.queues[voice].ahead()));
+  }
+
+  /** Asks the worker to release what it holds: the queue is about to run dry. */
+  private flush(voice: LegName): void {
+    const v = this.voices[voice];
+    const port = this.options.stretcher;
+    if (!port || v.busy || v.sent.length === 0) return;
+    this.call(voice, () => port.flush(voice));
+  }
+
+  private call(voice: LegName, make: () => Promise<StretchReply>): void {
+    const v = this.voices[voice];
+    this.cancelStarve(v);
+    v.busy = true;
+    const generation = v.generation;
+    let pending: Promise<StretchReply>;
+    try {
+      pending = make();
+    } catch (error) {
+      pending = Promise.reject(error);
+    }
+    pending
+      .then(
+        (reply) => { if (v.generation === generation) this.onReply(voice, reply); },
+        (error: unknown) => { if (v.generation === generation) this.onFailure(voice, error); },
+      )
+      .catch((error: unknown) => {
+        reportError('CatchUp', `Handling a stretch reply failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:reply' });
+      });
+  }
+
+  private onReply(voice: LegName, reply: StretchReply): void {
+    const v = this.voices[voice];
+    v.busy = false;
+    this.failures = 0;
+    v.last = { holding: reply.holding, stretching: reply.stretching, entries: reply.entries, exits: reply.exits, starved: reply.starved };
+    for (const out of reply.clips) {
+      const i = v.sent.findIndex((c) => c.id === out.id);
+      if (i < 0) continue;
+      const [clip] = v.sent.splice(i, 1);
+      this.enqueue(voice, clip, toInt16(out.samples), { stretchedS: seconds(clip.pcm), rateMean: out.rateMean, rateMax: out.rateMax });
+    }
+    this.changed(voice);
+    if (v.waiting.length > 0) this.send(voice);
+    else if (reply.holding && v.sent.length > 0) this.armStarve(voice);
+  }
+
+  /** While the worker holds input and nothing is in flight: flush when the queue falls to STARVE_MARGIN_S. */
+  private armStarve(voice: LegName): void {
+    const v = this.voices[voice];
+    const delayMs = (this.queues[voice].ahead() - STARVE_MARGIN_S) * 1000;
+    if (!(delayMs > 0)) {
+      this.flush(voice);
+      return;
+    }
+    v.starve = this.clock.setTimeout(() => {
+      v.starve = null;
+      this.flush(voice);
+    }, delayMs);
+  }
+
+  private cancelStarve(v: Voice): void {
+    v.starve?.();
+    v.starve = null;
+  }
+
+  /** A rejected or timed-out call: the voice's clips play at 1×; `unavailable`, or too many in a row, turn stretching off. */
+  private onFailure(voice: LegName, error: unknown): void {
+    const why = error instanceof Error ? error.message : String(error);
+    this.drain(voice, true);
+    // The port was disposed: not the stretcher failing.
+    if (why === 'disposed') return;
+    this.failures += 1;
+    if (why === 'unavailable' || this.failures >= STRETCH_FAILURES_OFF) this.turnOff(error);
+  }
+
+  private turnOff(error: unknown): void {
+    if (this.off) return;
+    this.off = true;
+    reportWarning('CatchUp', `Catch-up speed-up is off for this page (${describeCause(error)}); translated speech plays at normal speed, with long pauses still shortened`, { cause: error, dedupeKey: 'catchUp:stretch' });
+    for (const voice of VOICES) if (this.holding(voice) > 0) this.drain(voice, true);
+  }
+
+  /** Enqueues what waits or is in the worker as the stage kept it (trimmed, at 1×), in order, and resets the voice. */
+  private drain(voice: LegName, fallback = false): void {
+    const v = this.voices[voice];
+    const clips = [...v.sent, ...v.waiting];
+    this.forget(voice);
+    const outcome: Outcome = fallback ? { ...AT_1X, fallback: true } : AT_1X;
+    for (const clip of clips) this.enqueue(voice, clip, clip.pcm, outcome);
+    this.changed(voice);
+  }
+
+  /** Drops the voice's worker state: a later answer to an earlier call is ignored, and its stretcher is reset. */
+  private forget(voice: LegName): void {
+    const v = this.voices[voice];
+    v.generation += 1;
+    this.cancelStarve(v);
+    v.busy = false;
+    v.waiting = [];
+    v.sent = [];
+    v.last = { ...v.last, holding: false, stretching: false };
+    if (v.touched) {
+      v.touched = false;
+      this.options.stretcher?.reset(voice);
+    }
+  }
+
+  private enqueue(voice: LegName, clip: Clip, pcm: Int16Array, outcome: Outcome): void {
+    const queue = this.queues[voice];
+    queue.enqueue(clip.key, pcm);
+    const { entries, exits, starved } = this.voices[voice].last;
+    this.report({
+      voice, key: clip.key, arrivedAt: clip.arrivedAt, inS: clip.inS, trimmedS: seconds(clip.pcm), outS: seconds(pcm),
+      engine: clip.engine, backlogS: clip.backlogS, endAt: this.clock.now() + queue.ahead() * 1000, entries, exits, starved,
+      ...outcome,
+    });
+  }
+
+  private report(r: ClipReport): void {
+    for (const listener of [...this.reportListeners]) {
+      try {
+        listener(r);
+      } catch (error) {
+        reportError('CatchUp', `A clip-report listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:report' });
+      }
+    }
+  }
+
+  private changed(voice: LegName): void {
+    for (const listener of [...this.changeListeners]) listener(voice);
+  }
+}
+
+function newVoice(): Voice {
+  return {
+    trimmer: new SilenceTrimmer(),
+    waiting: [], sent: [], busy: false, generation: 0, touched: false,
+    last: { holding: false, stretching: false, entries: 0, exits: 0, starved: 0 },
+    starve: null,
+  };
 }

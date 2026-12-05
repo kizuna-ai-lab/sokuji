@@ -55,3 +55,41 @@ describe('guardPorts — playback (agent text)', () => {
     expect(reportsOf('playback.onVoiceIdle')).toHaveLength(1);
   });
 });
+
+describe('guardPorts — playback (catch-up)', () => {
+  it("passes a clip's facts on to audio", () => {
+    const audio = vi.fn(() => ['me'] as const);
+    expect(guarded({ audio }).audio('speaker', 1, pcm, 'participant', { hint: 1.2, engine: 1.1 })).toEqual(['me']);
+    expect(audio).toHaveBeenCalledWith('speaker', 1, pcm, 'participant', { hint: 1.2, engine: 1.1 });
+  });
+
+  it('passes onClipReport and backlogS through when the port has them, and only then', () => {
+    const bare = guarded({});
+    expect(bare.onClipReport).toBeUndefined();
+    expect(bare.backlogS).toBeUndefined();
+
+    const off = vi.fn();
+    const onClipReport = vi.fn(() => off);
+    const backlogS = vi.fn(() => 2.5);
+    const port = guarded({ onClipReport, backlogS });
+    const listener = vi.fn();
+    port.onClipReport!(listener)();
+    expect(onClipReport).toHaveBeenCalledWith(listener);
+    expect(off).toHaveBeenCalledTimes(1);
+    expect(port.backlogS!('participant')).toBe(2.5);
+    expect(backlogS).toHaveBeenCalledWith('participant');
+  });
+
+  it('a throwing onClipReport or backlogS is reported once, and answers a no-op or 0', () => {
+    reportErrorSpy.mockClear();
+    const port = guarded({
+      onClipReport: () => { throw new Error('no playback'); },
+      backlogS: () => { throw new Error('no playback'); },
+    });
+    expect(() => port.onClipReport!(vi.fn())()).not.toThrow();
+    expect(port.backlogS!('speaker')).toBe(0);
+    expect(port.backlogS!('speaker')).toBe(0);
+    expect(reportsOf('playback.onClipReport')).toHaveLength(1);
+    expect(reportsOf('playback.backlogS')).toHaveLength(1);
+  });
+});
