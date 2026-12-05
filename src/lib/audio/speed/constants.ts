@@ -38,3 +38,5 @@ export const EDGE_KEEP_MS = 150;
 export const PAUSE_KEEP_MS = 350;
 /** Length of the crossfade that joins a cut, milliseconds. */
 export const FADE_MS = 5;
+/** How long a fixed stream that is gathering its pre-roll on a silent voice waits for the next clip before it is flushed, milliseconds. */
+export const FIXED_ENTRY_WAIT_MS = 200;

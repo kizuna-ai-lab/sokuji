@@ -8,6 +8,8 @@ import type { AudioGraph } from './graph';
 import { createPcmTap } from './pcmTap';
 import { clipKey, createPlayback, parseClipKey, QUIET_MS, type RoutingSource } from './playback';
 import { routesFor, type Edge, type RoutingSettings } from './routes';
+import { SPEED_OFF, type PlaybackSpeed } from './speed/setting';
+const AUTO: PlaybackSpeed = { mode: 'auto', max: 1.5, fixed: 1 };
 
 /** A graph whose timelines the test moves by hand, and which records routes, sinks, one-shots, and how often it was suspended or closed. */
 function fakeGraph() {
@@ -578,7 +580,7 @@ describe('createPlayback — speed trimming (direct path)', () => {
   function trimming(enabled: () => boolean = () => true) {
     const { graph, plays, advance, reset } = fakeGraph();
     const clock = createVirtualClock(0);
-    const playback = createPlayback(graph, routing().source, clock, { enabled, cap: () => 1.5 });
+    const playback = createPlayback(graph, routing().source, clock, { speed: () => (enabled() ? AUTO : SPEED_OFF) });
     return { playback, plays, advance, reset, clock };
   }
 
@@ -640,7 +642,7 @@ describe('createPlayback — speed trimming (direct path)', () => {
     const { graph, plays } = fakeGraph();
     const r = routing();
     r.set({ speak: { other: true, me: true, them: true } });
-    const playback = createPlayback(graph, r.source, createVirtualClock(0), { enabled: () => true, cap: () => 1.5 });
+    const playback = createPlayback(graph, r.source, createVirtualClock(0), { speed: () => AUTO });
     expect(playback.audio('speaker', 1, tone(100))).toEqual(['me']);
     for (let i = 0; i < 4; i++) playback.audio('speaker', 1, pcm(100));
     // The carried silent run is at its cap: this clip keeps nothing.
@@ -707,7 +709,7 @@ describe('createPlayback — speed worker path', () => {
     const r = routing();
     const s = scriptedPort();
     const clock = createVirtualClock(0);
-    const playback = createPlayback(graph, r.source, clock, { enabled, cap: () => 1.5, stretcher: s.port });
+    const playback = createPlayback(graph, r.source, clock, { speed: () => (enabled() ? AUTO : SPEED_OFF), stretcher: s.port });
     const idle: LegName[] = [];
     playback.onVoiceIdle((v) => idle.push(v));
     return { playback, graph, clock, plays, advance, reset, routing: r, ...s, idle };

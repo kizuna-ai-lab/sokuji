@@ -186,9 +186,11 @@ async function build(): Promise<AppAudio> {
     throw error;
   }
   const playback = createPlayback(graph, createAppRouting(platform), realClock, {
-    enabled: () => useSettingsStore.getState().playbackSpeedMode === 'auto',
     // The store's setters do not clamp yet: normalize here.
-    cap: () => normalizeSpeed({ max: useSettingsStore.getState().autoMaxSpeed }).max,
+    speed: () => {
+      const s = useSettingsStore.getState();
+      return normalizeSpeed({ mode: s.playbackSpeedMode, max: s.autoMaxSpeed, fixed: s.fixedSpeed });
+    },
     // Starts its worker on the first push, so a session that never falls behind never loads it.
     stretcher: createStretchWorker(),
   });

@@ -15,11 +15,16 @@ import type { LegName } from '../../conversation/types';
 import { describeCause, reportError, reportWarning } from '../../diagnostics/report';
 import type { ClipQueue } from '../clipQueue';
 import type { ClipKey } from '../clipKey';
-import { STARVE_MARGIN_S, STRETCH_FAILURES_OFF } from './constants';
+import { FIXED_ENTRY_WAIT_MS, STARVE_MARGIN_S, STRETCH_FAILURES_OFF } from './constants';
 import { blockTarget, mayEnter } from './control';
+import { RATE_EPSILON, type PlaybackSpeed } from './setting';
 import { SilenceTrimmer } from './silence';
 
-export interface ClipFacts { hint?: number; engine?: number }
+export interface ClipFacts {
+  hint?: number; engine?: number;
+  /** Fixed mode: the client rate of this clip (design §4.3). Absent (the facts failed), not finite or not above 0: 1. */
+  rate?: number;
+}
 
 /** The main thread's view of the stretch worker. */
 export interface StretchClip {
@@ -29,6 +34,9 @@ export interface StretchClip {
   /**
    * A fixed client rate: present, the clip plays at exactly this rate (below 1 too), whatever the backlog, hint, engine
    * factor or cap. Not a finite number above 0, the worker reads it as absent.
+   * The stage NEVER sends a rate of 1 (within RATE_EPSILON): such a clip goes straight to the queue, after what the
+   * voice holds. The worker takes a near-1 rate for 1 only in pass, so one sent while the stream stretches would keep
+   * it stretching at about 1 with no exit.
    */
   rate?: number;
 }
@@ -59,10 +67,8 @@ export interface StretchPort {
   dispose(): void;
 }
 export interface SpeedOptions {
-  /** Read at each clip. */
-  enabled(): boolean;
-  /** The user's maximum speed, read at each clip. */
-  cap(): number;
+  /** The playback speed setting, read at each clip. Auto: `max` is the user's maximum speed. Fixed: every clip plays at its `facts.rate`. */
+  speed(): PlaybackSpeed;
   /** Absent: trimming only (phase 1, and a page whose worker cannot start). The stage owns it: `dispose()` disposes it. */
   stretcher?: StretchPort;
 }
@@ -104,6 +110,8 @@ interface Clip {
   /** Trimmed: what the queue would take at 1×. */
   pcm: Int16Array;
   hint: number; engine: number; cap: number;
+  /** Fixed mode: the rate to send, never 1. */
+  rate?: number;
   arrivedAt: number; inS: number; backlogS: number;
 }
 
@@ -153,17 +161,26 @@ export class SpeedStage {
   /** Takes the clip; false when none of it will play: it had no pcm, or trimming left none. */
   push(voice: LegName, key: ClipKey, pcm: Int16Array, facts?: ClipFacts): boolean {
     const v = this.voices[voice];
+    const speed = this.options.speed();
+    const fixed = speed.mode === 'fixed';
+    const rate = fixed ? clientRate(facts?.rate) : 1;
     const arrival = {
-      id: this.nextId++, key, hint: factor(facts?.hint), engine: factor(facts?.engine), cap: this.options.cap(),
+      id: this.nextId++, key, hint: fixed ? 1 : factor(facts?.hint), engine: fixed ? 1 : factor(facts?.engine), cap: speed.max,
       arrivedAt: this.clock.now(), inS: seconds(pcm), backlogS: this.backlogS(voice),
     };
-    if (!this.options.enabled()) {
-      // Switched off mid-stretch: what the worker has plays first, at 1×, so the voice keeps its order.
-      if (this.holding(voice) > 0) this.drain(voice);
-      // Nothing of the run's state outlives the setting: a carried silence run or rate would meet the next clip when it is turned on again.
+    if (fixed) {
+      // Fixed: no trimming, no hint, no engine factor. Nothing of auto's run state outlives the mode.
       v.trimmer.reset();
-      if (v.last.carrying) this.forget(voice);
-      this.enqueue(voice, { ...arrival, pcm }, pcm, AT_1X);
+      if (rate === 1 || this.off || !this.options.stretcher) {
+        // At 1×: what the worker has plays first, at 1×, so the voice keeps its order; then the clip as it came.
+        if (this.holding(voice) > 0) this.drain(voice);
+        if (v.last.stretching || v.last.carrying) this.forget(voice);
+        this.enqueue(voice, { ...arrival, pcm }, pcm, AT_1X);
+        return pcm.length > 0;
+      }
+      v.waiting.push({ ...arrival, pcm, rate });
+      this.changed(voice);
+      this.send(voice);
       return pcm.length > 0;
     }
     const idle = this.queues[voice].pending === 0 && this.holding(voice) === 0;
@@ -242,7 +259,7 @@ export class SpeedStage {
     v.sent.push(...clips);
     v.touched = true;
     // Fresh Float32 copies: the port may transfer them, and the stage keeps the Int16 pcm for a fallback.
-    const batch: StretchClip[] = clips.map((c) => ({ id: c.id, samples: toFloat32(c.pcm), hint: c.hint, engine: c.engine, cap: c.cap }));
+    const batch: StretchClip[] = clips.map((c) => ({ id: c.id, samples: toFloat32(c.pcm), hint: c.hint, engine: c.engine, cap: c.cap, ...(c.rate !== undefined ? { rate: c.rate } : {}) }));
     this.call(voice, () => port.push(voice, batch, this.queues[voice].ahead(), this.clock.now() / 1000));
   }
 
@@ -308,13 +325,16 @@ export class SpeedStage {
       this.changed(voice);
     }
     if (v.waiting.length > 0) this.send(voice);
-    else if (reply.holding && v.sent.length > 0) this.armStarve(voice);
+    else if (reply.holding && v.sent.length > 0) this.armStarve(voice, reply.entering);
   }
 
   /** While the worker holds input and nothing is in flight: flush when the queue falls to STARVE_MARGIN_S. */
-  private armStarve(voice: LegName): void {
+  private armStarve(voice: LegName, entering: boolean): void {
     const v = this.voices[voice];
-    const delayMs = (this.queues[voice].ahead() - STARVE_MARGIN_S) * 1000;
+    const ahead = this.queues[voice].ahead();
+    let delayMs = (ahead - STARVE_MARGIN_S) * 1000;
+    // A fixed stream gathering its pre-roll on a silent voice: a flush would release it at 1×, so give the next clip a moment to arrive.
+    if (!(delayMs > 0) && entering && ahead === 0 && v.sent[0]?.rate !== undefined) delayMs = FIXED_ENTRY_WAIT_MS;
     if (!(delayMs > 0)) {
       this.flush(voice);
       return;
@@ -365,7 +385,10 @@ export class SpeedStage {
     if (this.off) return;
     this.off = true;
     this.stretchOff = true;
-    reportWarning('PlaybackSpeed', `Auto speed is off for this page: ${cause}. Translated speech plays at normal speed; long pauses are still shortened`, { cause: error, dedupeKey: 'speed:stretch' });
+    const text = this.options.speed().mode === 'fixed'
+      ? `Playback speed is off for this page: ${cause}. Translated speech plays at normal speed`
+      : `Auto speed is off for this page: ${cause}. Translated speech plays at normal speed; long pauses are still shortened`;
+    reportWarning('PlaybackSpeed', text, { cause: error, dedupeKey: 'speed:stretch' });
     for (const voice of VOICES) if (this.holding(voice) > 0) this.drain(voice, true);
   }
 
@@ -440,6 +463,11 @@ export class SpeedStage {
       }
     }
   }
+}
+
+/** A fixed clip's client rate: 1 when absent, not finite, not above 0 or within RATE_EPSILON of 1. */
+function clientRate(rate: number | undefined): number {
+  return rate !== undefined && Number.isFinite(rate) && rate > 0 && Math.abs(rate - 1) >= RATE_EPSILON ? rate : 1;
 }
 
 /** Why a failed call turns stretching off for the page, if it does. */
