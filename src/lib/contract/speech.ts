@@ -9,7 +9,7 @@
  */
 import type { LegName } from '../conversation/types';
 import type { ClientDiagnosticCode } from '../diagnostics/clientDiagnostics';
-import type { AdapterFrame, Ref, SessionContext, TextRange } from './adapter';
+import type { AdapterFrame, EnginePacing, Ref, SessionContext, TextRange } from './adapter';
 import type { Clock } from './clock';
 
 export interface SpeechStartRequest<C, K> {
@@ -22,6 +22,8 @@ export interface SpeechStartRequest<C, K> {
   signal: AbortSignal;
   /** One counter of audio entries per row, shared by every voice that reads the row (spec §7.2). */
   counts: Map<Ref, number>;
+  /** Engine-side catch-up, for a voice whose stream speed is fixed for its life; absent: the user's speed. */
+  pacing?: EnginePacing;
 }
 
 export interface SpeechEvents {

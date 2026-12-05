@@ -69,6 +69,14 @@ export interface StartRequest<C, K> {
   punctuate?: Punctuator;
   /** The chosen capture area, for the Qwen adapter; absent: no screen context, and no adapter declares video. */
   frames?: FrameSource;
+  /** Engine-side catch-up, for a voice whose stream speed is fixed for its life (Soniox). Absent: every stream opens at the user's speed. */
+  pacing?: EnginePacing;
+}
+
+/** Engine-side catch-up, asked when a voice opens a stream whose speed is fixed for its life (Soniox, design §6.5). */
+export interface EnginePacing {
+  /** The speed to open with: `speed` (the user's) × the engine factor for this ref, within [min, max]; the applied factor is recorded for the ref's clips. */
+  speedFor(o: { voice: LegName; leg: LegName; ref: Ref; speed: number; min: number; max: number }): number;
 }
 
 export interface AdapterSession {

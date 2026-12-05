@@ -462,6 +462,8 @@ export class Run {
       clock: deps.clock,
       signal: this.signal,
       punctuate,
+      // The run's catch-up facts: a voice whose streams fix their speed asks them (design §6.5).
+      pacing: this.catchUp,
       // One source for both legs: in Both either side may refer to the screen (spec 2026-10-22 §3.1).
       ...(shape.frames ? { frames: shape.frames } : {}),
     });

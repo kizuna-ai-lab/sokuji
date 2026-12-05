@@ -14,7 +14,7 @@
  * "speech stopped" even after one; an idle drop is silent, and the next
  * text reconnects, flushing what waited in order (`ensureTts`, `:1059-1094`).
  */
-import { SAMPLE_RATE, type AdapterEvents, type Ref, type TextRange } from '../../lib/contract/adapter';
+import { SAMPLE_RATE, type AdapterEvents, type EnginePacing, type Ref, type TextRange } from '../../lib/contract/adapter';
 import type { Clock } from '../../lib/contract/clock';
 import type { LegName } from '../../lib/conversation/types';
 import { framePayload } from '../../lib/contract/framePayload';
@@ -40,6 +40,8 @@ export interface LegSpeechOptions {
   clientReferenceId?: string;
   voice: string;
   speed: number;
+  /** Engine-side catch-up: asked at each new stream for the speed to open it at (design §6.5). Absent: the user's `speed`. */
+  pacing?: EnginePacing;
   events: AdapterEvents;
   clock: Clock;
   openSocket: OpenSocket;
@@ -50,6 +52,10 @@ export interface LegSpeechOptions {
    */
   opened?: () => void;
 }
+
+/** Soniox's accepted `speed` range. */
+const SONIOX_SPEED_MIN = 0.7;
+const SONIOX_SPEED_MAX = 1.3;
 
 /** Said when a leg is asked to speak and holds no TTS key (a managed lease that issued none). */
 export const NO_TTS_KEY_MESSAGE = 'No TTS key was issued for this leg: it runs text-only.';
@@ -88,6 +94,8 @@ export class LegSpeech {
   private spoken = '';
   /** Per ref read for another leg's row: that leg's events, where the audio and its ranges go (the row is there). */
   private readonly homes = new Map<Ref, AdapterEvents>();
+  /** The leg of each ref in `homes`: where its source is heard, for the engine factor. */
+  private readonly homeLegs = new Map<Ref, LegName>();
   /** Translation I hear, live (#595): while off, nothing is sent to synthesis. */
   private on = true;
   /** The ref whose last chunk left a sentence open; null after a sentence or an utterance ended. */
@@ -97,6 +105,8 @@ export class LegSpeech {
   /** The failure episode already reported: cleared when audio flows again or a reconnect succeeds. */
   private reported: SonioxTtsErrorScope | null = null;
   private readable = true;
+  /** Whether a failed pacing has been said in the Logs. */
+  private saidPacing = false;
   /** Whether `opened` has been said. */
   private saidOpened = false;
 
@@ -118,9 +128,12 @@ export class LegSpeech {
    * spoken as any chunk, but its audio and its ranges go to that leg's events, named with this leg as the
    * `voice`, so the row keeps its karaoke and its replay and the sound reaches this leg's ear.
    */
-  speak(ref: Ref, text: string, span: TextRange, language: string, home?: AdapterEvents): void {
+  speak(ref: Ref, text: string, span: TextRange, language: string, home?: AdapterEvents, homeLeg?: LegName): void {
     if (this.closed) return;
-    if (home) this.homes.set(ref, home);
+    if (home) {
+      this.homes.set(ref, home);
+      if (homeLeg) this.homeLegs.set(ref, homeLeg);
+    }
     const continues = this.openSentence === ref;
     this.openSentence = classifyChunkEnd(text) === 'sentence' ? null : ref;
     if (!this.on) return;
@@ -188,6 +201,7 @@ export class LegSpeech {
     this.sweeps.clear();
     this.texts.clear();
     this.homes.clear();
+    this.homeLegs.clear();
     // A close while CONNECTING rejects its connect(); ensure()'s catch sees `closed` and says nothing.
     this.opening?.close();
     this.opening = null;
@@ -221,9 +235,27 @@ export class LegSpeech {
     opening?.close();
   }
 
+  /** The speed a new stream for `ref` opens at: pacing's, within Soniox's 0.7..1.3; the user's own when there is none, or it fails (the catch-up is lost, not the speech). */
+  private speedFor(ref: Ref | undefined): number {
+    const { pacing, speed } = this.o;
+    if (!pacing || ref === undefined) return speed;
+    try {
+      const asked = pacing.speedFor({ voice: this.o.leg, leg: this.homeLegs.get(ref) ?? this.o.leg, ref, speed, min: SONIOX_SPEED_MIN, max: SONIOX_SPEED_MAX });
+      if (Number.isFinite(asked)) return asked;
+      throw new Error(`answered ${String(asked)}`);
+    } catch (error) {
+      // A session side reports through its frames (the Logs), once: the pacing's own side reports the cause.
+      if (!this.saidPacing) {
+        this.saidPacing = true;
+        this.frame('out', 'tts.pacing_failed', { message: describeCause(error) });
+      }
+      return speed;
+    }
+  }
+
   private newStream(): SonioxTtsStream {
     const stream = new SonioxTtsStream(
-      { apiKey: this.o.key, region: this.o.region, voice: this.o.voice, model: SONIOX_TTS_MODEL, sampleRate: SAMPLE_RATE, speed: this.o.speed, clientReferenceId: this.o.clientReferenceId },
+      { apiKey: this.o.key, region: this.o.region, voice: this.o.voice, model: SONIOX_TTS_MODEL, sampleRate: SAMPLE_RATE, speed: this.o.speed, ...(this.o.pacing ? { speedFor: (ref) => this.speedFor(ref) } : {}), clientReferenceId: this.o.clientReferenceId },
       { clock: this.o.clock, openSocket: this.o.openSocket },
     );
     stream.setHandlers({
@@ -345,7 +377,10 @@ export class LegSpeech {
     const held = end.ref !== undefined && end.span ? this.release(end.ref, end.span) : '';
     // The home of a ref whose chunks are all spoken is let go with them; a late chunk names it again (`speak`).
     const home = end.ref !== undefined ? this.homes.get(end.ref) : undefined;
-    if (end.ref !== undefined && !this.texts.has(end.ref)) this.homes.delete(end.ref);
+    if (end.ref !== undefined && !this.texts.has(end.ref)) {
+      this.homes.delete(end.ref);
+      this.homeLegs.delete(end.ref);
+    }
     const text = held.length > 0 ? held : sweep?.text ?? '';
     if (this.closed || !end.span || end.ref === undefined || !entries || entries.length === 0) return;
     // Clean or not, the chunks that arrived take the span: an unclean end (a kill, a lost socket,

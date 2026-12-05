@@ -1,7 +1,7 @@
 // src/lib/plan/compositeLeg.test.ts
 import { describe, expect, it, vi } from 'vitest';
 import { AdapterStartError } from '../contract/adapter';
-import type { AdapterEvents, AdapterSession, SessionContext, StartRequest } from '../contract/adapter';
+import type { AdapterEvents, AdapterSession, EnginePacing, SessionContext, StartRequest } from '../contract/adapter';
 import { createVirtualClock } from '../contract/clock';
 import { recordEvents } from '../contract/events';
 import { runScenario, scenarioNames, type AdapterHarness } from '../contract/testing/scenarios';
@@ -24,6 +24,7 @@ interface Options {
   text?: Parameters<typeof stubTextUnit>[1];
   voice?: Parameters<typeof stubSpeechUnit>[1];
   leg?: LegName;
+  pacing?: EnginePacing;
 }
 
 /** A leg over a stub text unit and a stub speech unit, started; the text unit's events and the voice are at hand. */
@@ -35,7 +36,7 @@ function leg(o: Options = {}) {
   const configs: PlanConfigs = new Map<PlannedUnit, unknown>([[text.planned, { unit: 'text' }], [voice.planned, { unit: 'voice' }]]);
   const controller = new AbortController();
   const credentials = (unit: PlannedUnit) => (unit === text.planned ? { key: 'text' } : { key: 'voice' });
-  const request: StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown> = { context: o.context ?? SPEAKS, config: configs, credentials, clock: createVirtualClock(0), signal: controller.signal };
+  const request: StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown> = { context: o.context ?? SPEAKS, config: configs, credentials, clock: createVirtualClock(0), signal: controller.signal, ...(o.pacing ? { pacing: o.pacing } : {}) };
   const rec = recordEvents();
   const starting = o.leg ? startComposite(plan, request, rec.events, o.leg) : startComposite(plan, request, rec.events);
   return { calls, text, voice, plan, request, controller, rec, starting, emit: () => text.starts[0].events, said: () => rec.log.map((e) => e.kind) };
@@ -429,6 +430,17 @@ describe('startComposite over a text unit and a speech unit: speech', () => {
     await session.stop();
     expect(named(h.calls)).toEqual(['text.start', 'text.stop']);
     expect(h.said()).toEqual(['segmentOpened', 'segmentText', 'segmentClosed']);
+  });
+});
+
+describe('startComposite over a text unit and a speech unit: pacing', () => {
+  it('hands the request’s pacing to the voice, and none when the request has none', async () => {
+    const pacing = { speedFor: () => 1 };
+    const withPacing = leg({ pacing });
+    const plain = leg();
+    await Promise.all([withPacing.starting, plain.starting]);
+    expect(withPacing.voice.voices[0].request.pacing).toBe(pacing);
+    expect(plain.voice.voices[0].request).not.toHaveProperty('pacing');
   });
 });
 

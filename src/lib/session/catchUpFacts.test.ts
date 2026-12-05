@@ -6,6 +6,7 @@ import { eventsFrom } from '../contract/events';
 import { Conversation } from '../conversation/Conversation';
 import type { LegName } from '../conversation/types';
 import { MAX_CATCH_UP } from '../audio/catchUp/constants';
+import * as report from '../diagnostics/report';
 import { CatchUpFacts } from './catchUpFacts';
 
 /** `s` seconds of the contract's pcm. */
@@ -22,7 +23,7 @@ interface Row {
   origin?: string | null;
 }
 
-function setup(o: { enabled?: () => boolean; serverPaced?: (voice: LegName) => boolean } = {}) {
+function setup(o: { enabled?: () => boolean; serverPaced?: (voice: LegName) => boolean; backlogS?: (voice: LegName) => number } = {}) {
   const clock = createVirtualClock(0);
   const conversations = new Map<LegName, Conversation>(
     (['speaker', 'participant'] as const).map((leg) => [leg, new Conversation({ leg, session: 's1', languages: { source: 'en', target: 'ja' }, clock })]),
@@ -31,7 +32,7 @@ function setup(o: { enabled?: () => boolean; serverPaced?: (voice: LegName) => b
   const facts = new CatchUpFacts({
     conversation,
     enabled: o.enabled ?? (() => true),
-    backlogS: () => 0,
+    backlogS: o.backlogS ?? (() => 0),
     clock,
     ...(o.serverPaced ? { serverPaced: o.serverPaced } : {}),
   });
@@ -268,5 +269,114 @@ describe('CatchUpFacts.sourceEndAt', () => {
     expect(h.facts.sourceEndAt('speaker', orphan)).toBeUndefined();
     expect(h.facts.sourceEndAt('participant', heard)).toBeUndefined();
     expect(h.facts.sourceEndAt('speaker', 999)).toBeUndefined();
+  });
+});
+
+describe('CatchUpFacts.speedFor — the engine factor for a stream opened now (design §6.5)', () => {
+  const ask = (h: ReturnType<typeof setup>, ref: number, o: { speed?: number; voice?: LegName; leg?: LegName } = {}) =>
+    h.facts.speedFor({ voice: o.voice ?? 'speaker', leg: o.leg ?? 'speaker', ref, speed: o.speed ?? 1, min: 0.7, max: 1.3 });
+  /** The clip facts of the ref's next clip. */
+  const engineOf = (h: ReturnType<typeof setup>, ref: number, voice: LegName = 'speaker', leg: LegName = 'speaker') => h.facts.facts(leg, ref, pcm(1), voice).engine;
+
+  it('the switch off, or a voice that paces itself: the user’s speed, nothing recorded', () => {
+    let on = false;
+    const h = setup({ enabled: () => on, serverPaced: (v) => v === 'participant' });
+    const ref = h.row('speaker', { text: textOf(2), heard: [0, 3000] });
+    h.clock.advance(53_000);
+    expect(ask(h, ref, { speed: 1.1 })).toBe(1.1);
+    on = true;
+    expect(ask(h, ref, { speed: 1.1, voice: 'participant' })).toBe(1.1);
+    expect(engineOf(h, ref)).toBeUndefined();
+  });
+
+  it('a lag of 2 s: the user’s speed, an applied factor of 1', () => {
+    const h = setup();
+    const ref = h.row('speaker', { text: textOf(2), heard: [0, 3000] });
+    h.clock.advance(5000);
+    expect(ask(h, ref, { speed: 1 })).toBe(1);
+    expect(engineOf(h, ref)).toBe(1);
+  });
+
+  it('a lag of 50 s at speed 1.0: 1.3, recorded as engine 1.3 on the ref’s next clips', () => {
+    const h = setup();
+    const ref = h.row('speaker', { text: textOf(2), heard: [0, 3000] });
+    h.clock.advance(53_000);
+    expect(ask(h, ref)).toBe(1.3);
+    expect(engineOf(h, ref)).toBe(1.3);
+  });
+
+  it('at speed 1.2 the stream reaches 1.3 and the applied factor is 1.3 ÷ 1.2', () => {
+    const h = setup();
+    const ref = h.row('speaker', { text: textOf(2), heard: [0, 3000] });
+    h.clock.advance(53_000);
+    expect(ask(h, ref, { speed: 1.2 })).toBe(1.3);
+    expect(engineOf(h, ref)).toBeCloseTo(1.3 / 1.2, 9);
+  });
+
+  it('a user speed below the provider’s minimum is raised as today: applied stays 1 at a low lag, and never passes the cap at a high one', () => {
+    const h = setup();
+    const ref = h.row('speaker', { text: textOf(2), heard: [0, 3000] });
+    h.clock.advance(5000);
+    expect(ask(h, ref, { speed: 0.4 })).toBe(0.7);
+    expect(engineOf(h, ref)).toBe(1);
+    h.clock.advance(50_000);
+    const speed = ask(h, ref, { speed: 0.4 });
+    expect(speed).toBeCloseTo(0.7 * 1.5, 9);
+    expect(engineOf(h, ref)).toBeCloseTo(1.5, 9);
+    expect(engineOf(h, ref)!).toBeLessThanOrEqual(MAX_CATCH_UP);
+  });
+
+  it('a user speed above the maximum is clamped as today: 1.3, applied 1', () => {
+    const h = setup();
+    const ref = h.row('speaker', { text: textOf(2), heard: [0, 3000] });
+    h.clock.advance(53_000);
+    expect(ask(h, ref, { speed: 1.6 })).toBe(1.3);
+    expect(engineOf(h, ref)).toBe(1);
+  });
+
+  it('a later segment of the ref at a lower lag records the new factor', () => {
+    const h = setup();
+    const ref = h.row('speaker', { text: textOf(2), heard: [0, 3000] });
+    h.clock.advance(53_000);
+    ask(h, ref);
+    expect(engineOf(h, ref)).toBe(1.3);
+    // 3 s of heard source left unspoken, 1 more second of lag than the 3 s target: 1.1.
+    h.events('speaker').segmentText({ ref: ref - 1, text: 'source words', heard: { pieces: [{ at: 0, len: 12, startAt: 0, endAt: 49_000 }], stableLen: 12 } });
+    expect(ask(h, ref)).toBeCloseTo(1.1, 9);
+    expect(engineOf(h, ref)).toBeCloseTo(1.1, 9);
+  });
+
+  it('a failure inside it costs only the catch-up: the user’s speed, reported with a dedupeKey, never thrown', () => {
+    const warn = vi.spyOn(report, 'reportWarning').mockImplementation(() => {});
+    const h = setup({ backlogS: () => { throw new Error('port gone'); } });
+    const ref = h.row('speaker', { text: textOf(2), heard: [0, 3000] });
+    h.clock.advance(53_000);
+    expect(ask(h, ref, { speed: 1.1 })).toBe(1.1);
+    expect(warn).toHaveBeenCalledWith('CatchUpFacts', expect.stringContaining('port gone'), expect.objectContaining({ dedupeKey: 'catchUp:speedFor' }));
+    expect(engineOf(h, ref)).toBeUndefined();
+    warn.mockRestore();
+  });
+
+  it('no heard source: the user’s speed, nothing recorded', () => {
+    const h = setup();
+    const silent = h.row('speaker', { text: textOf(2), heard: null });
+    h.clock.advance(53_000);
+    expect(ask(h, silent, { speed: 1.1 })).toBe(1.1);
+    expect(engineOf(h, silent)).toBeUndefined();
+  });
+
+  it('the voice’s own backlog adds to the lag; a row of the other leg resolves its source at home, its backlog on the reading voice', () => {
+    const backlog: Record<LegName, number> = { speaker: 0, participant: 10 };
+    const h = setup({ backlogS: (v) => backlog[v] });
+    const ref = h.row('participant', { text: textOf(2), heard: [0, 3000] });
+    h.clock.advance(3000);
+    // Read by the speaker's voice (empty): lag 0 → 1. Read by the participant's own voice (10 s queued): lag 10 → 1.7 → 1.3.
+    expect(ask(h, ref, { voice: 'speaker', leg: 'participant' })).toBe(1);
+    expect(ask(h, ref, { voice: 'participant', leg: 'participant' })).toBe(1.3);
+    // The speaker's leg has no such ref: nothing heard.
+    expect(ask(h, ref, { voice: 'speaker', leg: 'speaker', speed: 1.1 })).toBe(1.1);
+    // What the reading voice made it at is what its clips carry.
+    expect(engineOf(h, ref, 'speaker', 'participant')).toBe(1);
+    expect(engineOf(h, ref, 'participant', 'participant')).toBe(1.3);
   });
 });

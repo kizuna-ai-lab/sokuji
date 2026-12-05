@@ -136,3 +136,42 @@ describe('SonioxTtsStream — span tags and segment ends', () => {
     expect(ends).toEqual([{ streamId: 'utt-1-1', ref: undefined, span: undefined, clean: true }]);
   });
 });
+
+describe('SonioxTtsStream — the speed each segment opens at (catch-up, design §6.5)', () => {
+  async function open(options: Partial<SonioxTtsOptions>) {
+    const sockets = fakeSockets();
+    const t = new SonioxTtsStream({ ...TTS, ...options }, { clock: createVirtualClock(0), openSocket: sockets.create });
+    const p = t.connect();
+    sockets.last().open();
+    await p;
+    return { t, sockets };
+  }
+  const opened = (sockets: FakeSockets) => sockets.last().sentJson<{ stream_id?: string; model?: string; speed?: number }>().filter((m) => m.model);
+
+  it('asks speedFor at each new segment, with its ref, and sends what it returns; 1.0 is left out as today', async () => {
+    const speeds = [1.25, 1.0, 0.9];
+    const asked: Array<number | undefined> = [];
+    const { t, sockets } = await open({ speed: 1.1, speedFor: (ref) => { asked.push(ref); return speeds.shift()!; } });
+    // A sentence ends its segment; the next text waits for its end, then opens the next.
+    t.sendText('One. ', 'en', { ref: 2, span: [0, 5] });
+    receive(sockets, { stream_id: 'utt-1-1', terminated: true });
+    t.sendText('Two. ', 'en', { ref: 4, span: [0, 5] });
+    receive(sockets, { stream_id: 'utt-1-2', terminated: true });
+    t.sendText('Three. ', 'en', { ref: 6, span: [0, 7] });
+    expect(asked).toEqual([2, 4, 6]);
+    const sent = opened(sockets);
+    expect(sent[0].speed).toBe(1.25);
+    expect(sent[1]).not.toHaveProperty('speed');
+    expect(sent[2].speed).toBe(0.9);
+  });
+
+  it('asks about a segment with no ref as undefined, and without speedFor opens at `speed`, as today', async () => {
+    const asked: Array<number | undefined> = [];
+    const a = await open({ speed: 1.1, speedFor: (ref) => { asked.push(ref); return 1.2; } });
+    a.t.sendText('Hi. ', 'en');
+    expect(asked).toEqual([undefined]);
+    const b = await open({ speed: 1.1 });
+    b.t.sendText('Hi. ', 'en');
+    expect(opened(b.sockets)[0].speed).toBe(1.1);
+  });
+});

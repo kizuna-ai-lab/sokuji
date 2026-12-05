@@ -22,7 +22,9 @@ vi.mock('../diagnostics/report', async (importOriginal) => {
 function setup(o: { legs?: RunShape['legs']; catchUp?: RunnerDeps['catchUp'] } = {}) {
   const clock = createVirtualClock(0);
   const kept: Partial<Record<LegName, AdapterEvents>> = {};
+  const requests: Array<StartRequest<unknown, unknown>> = [];
   const start = async (request: StartRequest<unknown, unknown>, events: AdapterEvents): Promise<AdapterSession> => {
+    requests.push(request);
     kept[request.context.direction.source === 'en' ? 'speaker' : 'participant'] = events;
     return { info: { transport: 'fake' }, appendAudio: () => {}, appendText: () => {}, beginTurn: () => {}, endTurn: () => {}, cancelTurn: () => {}, stop: async () => {} };
   };
@@ -61,7 +63,7 @@ function setup(o: { legs?: RunShape['legs']; catchUp?: RunnerDeps['catchUp'] } =
     newSessionId: () => 'run1',
     timeoutMs: 1000,
   });
-  return { runner, events: (leg: LegName = 'speaker') => kept[leg]!, played };
+  return { runner, clock, requests, events: (leg: LegName = 'speaker') => kept[leg]!, played };
 }
 
 /**
@@ -114,6 +116,28 @@ describe('run — catch-up facts with each clip (design §6.4)', () => {
     expect(h.played.map((p) => [p.leg, p.voice, p.facts])).toEqual([
       ['speaker', 'participant', {}], ['speaker', 'participant', {}], ['speaker', 'participant', {}], ['speaker', 'participant', { hint: 1.5 }],
     ]);
+  });
+
+  it('hands each adapter the run’s pacing: a stream opened for a lagging ref is faster, and that ref’s next clips carry the factor', async () => {
+    const h = setup({ catchUp: { enabled: () => true } });
+    await h.runner.start();
+    const events = h.events();
+    exchange(events, 1);
+    h.clock.advance(53_000);
+    const pacing = h.requests[0].pacing!;
+    expect(pacing.speedFor({ voice: 'speaker', leg: 'speaker', ref: 2, speed: 1, min: 0.7, max: 1.3 })).toBe(1.3);
+    events.audio({ ref: 2, pcm: new Int16Array(SAMPLE_RATE) });
+    expect(h.played[h.played.length - 1]?.facts).toEqual({ engine: 1.3 });
+  });
+
+  it('with the switch off the pacing answers the user’s speed and records nothing', async () => {
+    const h = setup({ catchUp: { enabled: () => false } });
+    await h.runner.start();
+    exchange(h.events(), 1);
+    h.clock.advance(53_000);
+    expect(h.requests[0].pacing!.speedFor({ voice: 'speaker', leg: 'speaker', ref: 2, speed: 1.1, min: 0.7, max: 1.3 })).toBe(1.1);
+    h.events().audio({ ref: 2, pcm: new Int16Array(SAMPLE_RATE) });
+    expect(h.played[h.played.length - 1]?.facts).toEqual({});
   });
 
   it('a catch-up port that throws reads as off: the clip still plays, and it is reported once', async () => {

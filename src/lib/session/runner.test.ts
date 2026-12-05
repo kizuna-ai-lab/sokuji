@@ -1344,7 +1344,7 @@ describe('runner — capture carry-over', () => {
     });
     await runner.start();
     expect(requests).toHaveLength(1);
-    expect(Object.keys(requests[0]).sort()).toEqual(['clock', 'config', 'context', 'credentials', 'punctuate', 'signal']);
+    expect(Object.keys(requests[0]).sort()).toEqual(['clock', 'config', 'context', 'credentials', 'pacing', 'punctuate', 'signal']);
   });
 
   it('keeps capturing when the adapter throws on audio, and reports it once per failing streak', async () => {

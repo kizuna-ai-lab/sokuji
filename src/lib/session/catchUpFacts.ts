@@ -3,12 +3,14 @@
  * first clip on its leg and kept for the ref's later clips, and the engine factor its speech was made at. One per
  * run. Everything is keyed by the row's own leg — the leg the translation belongs to — whichever voice reads it.
  */
+import { engineSpeed } from '../audio/catchUp/control';
 import { HINT_MIN_REFS, HINT_MIN_SOURCE_S, HINT_SLACK, KAPPA_ALPHA, MAX_CATCH_UP } from '../audio/catchUp/constants';
 import type { ClipFacts } from '../audio/catchUp/stage';
-import { SAMPLE_RATE } from '../contract/adapter';
+import { SAMPLE_RATE, type EnginePacing } from '../contract/adapter';
 import type { Clock } from '../contract/clock';
 import type { Conversation } from '../conversation/Conversation';
 import type { LegName, Segment } from '../conversation/types';
+import { describeCause, reportWarning } from '../diagnostics/report';
 import { estimateSpeechSeconds } from '../local-inference/native/speechTiming';
 
 export interface CatchUpFactsOptions {
@@ -40,7 +42,7 @@ interface LegFacts {
   refs: Map<number, RefFacts>;
 }
 
-export class CatchUpFacts {
+export class CatchUpFacts implements EnginePacing {
   private readonly legs = new Map<LegName, LegFacts>();
   /** The engine factor a ref's speech is made at, by voice, leg and ref: absent, none (1). */
   private readonly engines = new Map<string, number>();
@@ -79,6 +81,36 @@ export class CatchUpFacts {
   /** The engine factor `voice` makes `leg`'s ref `ref` at: its later clips carry it, and κ measures them at speed 1 (design §6.5). */
   recordEngine(voice: LegName, leg: LegName, ref: number, factor: number): void {
     this.engines.set(engineKey(voice, leg, ref), factor);
+  }
+
+  /**
+   * The speed a Soniox stream opens at (design §6.5): the user's speed × the engine factor for the ref's lag, within
+   * [min, max]. Lag is where `voice`'s queued audio ends (now, when empty) over where the ref's source ended, the source
+   * read on its home `leg`, the backlog on the reading `voice`. Off, or no heard source: `speed`, nothing recorded.
+   * The factor recorded for the ref's clips is `stream speed ÷ the user's speed clamped into [min, max]`, so a user
+   * speed the provider's range already moved (today's behaviour, not catch-up) never counts toward the shared cap;
+   * the engine factor is computed from that clamped speed too, so it is ≤ MAX_CATCH_UP.
+   */
+  speedFor(o: { voice: LegName; leg: LegName; ref: number; speed: number; min: number; max: number }): number {
+    try {
+      return this.engineSpeedFor(o);
+    } catch (error) {
+      // The catch-up is lost, not the speech: the stream opens at the user's speed.
+      reportWarning('CatchUpFacts', `The engine factor could not be set; the stream opens at the user's speed: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:speedFor' });
+      return o.speed;
+    }
+  }
+
+  private engineSpeedFor(o: { voice: LegName; leg: LegName; ref: number; speed: number; min: number; max: number }): number {
+    if (!this.o.enabled() || this.o.serverPaced?.(o.voice) === true) return o.speed;
+    const endAt = this.sourceEndAt(o.leg, o.ref);
+    if (endAt === undefined) return o.speed;
+    const lagS = (this.o.clock.now() + this.o.backlogS(o.voice) * 1000 - endAt) / 1000;
+    const base = Math.min(o.max, Math.max(o.min, o.speed));
+    const { speed, applied } = engineSpeed({ userSpeed: base, lagS, min: o.min, max: o.max });
+    if (!Number.isFinite(speed) || !Number.isFinite(applied)) return o.speed;
+    this.recordEngine(o.voice, o.leg, o.ref, applied);
+    return speed;
   }
 
   /** The latest heard `endAt` of the source segment the ref translates; shared by the hint, the lag and the engine factor. */
