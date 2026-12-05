@@ -254,7 +254,7 @@ export interface SettingsStore {
   keepReplayAudio: boolean;
 
   // Playback speed: auto paces spoken translation up to `autoMaxSpeed` when it falls behind;
-  // fixed plays every clip at `fixedSpeed`. The app's playback reads the mode at each clip
+  // fixed plays every clip at `fixedSpeed`. The app's playback reads all three at each clip
   // (`appAudio.ts`); the session run reads all three once, at its start.
   playbackSpeedMode: SpeedMode;
   autoMaxSpeed: number;

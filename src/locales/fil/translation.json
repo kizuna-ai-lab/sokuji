@@ -158,7 +158,6 @@
     "localInferenceTurnDetectionTooltip": "Auto: awtomatikong nakakatukoy ang local Voice Activity Detection ng pagsasalita. \nPush-to-Talk: pindutin nang matagal ang Space o ang microphone button para magpadala ng audio nang manual. \nPush-to-Translate: tulad ng Push-to-Talk, ngunit ipinapadala ang iyong raw mic sa virtual mic kapag idle para makapagsalita ka nang direkta nang walang pagsasalin.",
     "noTtsModel": "Walang Sintesis ng pagsasalita (TTS) model para sa {{language}}",
     "ttsNone": "Wala (teksto lang)",
-    "ttsSettings": "Mga Setting ng Sintesis ng pagsasalita (TTS)",
     "ttsSpeakerId": "Speaker ID",
     "vadSettings": "Mga Setting ng VAD",
     "vadSettingsTooltip": "Voice Activity Detection configuration. Ayusin ang mga setting na ito para ma-optimize ang speech detection para sa iyong kapaligiran.",

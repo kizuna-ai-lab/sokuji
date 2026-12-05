@@ -158,7 +158,6 @@
     "localInferenceTurnDetectionTooltip": "자동: 로컬 음성 활동 감지가 자동으로 음성을 감지합니다. \n푸시 투 토크: 스페이스 또는 마이크 버튼을 눌러 오디오를 수동으로 전송합니다. \n푸시 투 트랜슬레이트: 푸시 투 토크와 비슷하지만, 유휴 상태일 때 원본 마이크 오디오를 가상 마이크로 패스스루하여 번역 없이 직접 말할 수 있습니다.",
     "noTtsModel": "{{language}}용 음성 합성(TTS) 모델 없음",
     "ttsNone": "없음 (텍스트만)",
-    "ttsSettings": "음성 합성(TTS) 설정",
     "ttsSpeakerId": "화자 ID",
     "vadSettings": "VAD 설정",
     "vadSettingsTooltip": "음성 활동 감지 설정. 환경에 맞게 음성 감지를 최적화하려면 이 설정을 조정하세요.",

@@ -158,7 +158,6 @@
     "localInferenceTurnDetectionTooltip": "Auto: lokale spraakactiviteitsdetectie detecteert spraak automatisch. \nPush-to-Talk: houd Spatie of de microfoonknop ingedrukt om audio handmatig te verzenden. \nPush-to-Translate: zoals Push-to-Talk, maar leidt uw onbewerkte microfoon door naar de virtuele microfoon wanneer inactief, zodat u direct kunt spreken zonder vertaling.",
     "noTtsModel": "Geen Spraaksynthese (TTS)-model voor {{language}}",
     "ttsNone": "Geen (alleen tekst)",
-    "ttsSettings": "Spraaksynthese (TTS)-instellingen",
     "ttsSpeakerId": "Spreker-ID",
     "vadSettings": "VAD-instellingen",
     "vadSettingsTooltip": "Configuratie van spraakactiviteitsdetectie. Pas deze instellingen aan om spraakdetectie te optimaliseren voor uw omgeving.",

@@ -158,7 +158,6 @@
     "localInferenceTurnDetectionTooltip": "Auto: il rilevamento locale dell'attività vocale rileva automaticamente il parlato. \nPremi per parlare: tieni premuto Spazio o il pulsante del microfono per inviare audio manualmente. \nPremi per tradurre: come Premi per parlare, ma instrada il microfono originale al microfono virtuale quando inattivo, così puoi parlare direttamente senza traduzione.",
     "noTtsModel": "Nessun modello Sintesi vocale (TTS) per {{language}}",
     "ttsNone": "Nessuno (solo testo)",
-    "ttsSettings": "Impostazioni Sintesi vocale (TTS)",
     "ttsSpeakerId": "ID parlante",
     "vadSettings": "Impostazioni VAD",
     "vadSettingsTooltip": "Configurazione del rilevamento dell'attività vocale. Regola queste impostazioni per ottimizzare il rilevamento vocale nel tuo ambiente.",

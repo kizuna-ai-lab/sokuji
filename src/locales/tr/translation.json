@@ -158,7 +158,6 @@
     "localInferenceTurnDetectionTooltip": "Otomatik: yerel ses etkinliği algılama, konuşmayı otomatik olarak algılar. \nBas-Konuş: ses göndermek için boşluk tuşunu veya mikrofon düğmesini basılı tutun. \nBas-Çevir: Bas-Konuş gibi ancak boştayken ham mikrofonunuzu sanal mikrofona yönlendirir, böylece çeviri olmadan doğrudan konuşabilirsiniz.",
     "noTtsModel": "{{language}} için Konuşma sentezi (TTS) modeli yok",
     "ttsNone": "Yok (yalnızca metin)",
-    "ttsSettings": "Konuşma sentezi (TTS) Ayarları",
     "ttsSpeakerId": "Konuşmacı Kimliği",
     "vadSettings": "VAD Ayarları",
     "vadSettingsTooltip": "Ses etkinliği algılama yapılandırması. Ortamınız için ses algılamayı optimize etmek üzere bu ayarları düzenleyin.",

@@ -158,7 +158,6 @@
     "localInferenceTurnDetectionTooltip": "Otomatis: Deteksi Aktivitas Suara lokal mendeteksi ucapan secara otomatis. \nTekan untuk Bicara: tahan tombol Spasi atau tombol mikrofon untuk mengirim audio secara manual. \nTekan untuk Terjemahkan: seperti Tekan untuk Bicara, tetapi merutekan mikrofon mentah Anda ke mikrofon virtual saat tidak aktif sehingga Anda dapat berbicara langsung tanpa terjemahan.",
     "noTtsModel": "Tidak ada model Sintesis ucapan (TTS) untuk {{language}}",
     "ttsNone": "Tidak ada (hanya teks)",
-    "ttsSettings": "Pengaturan Sintesis ucapan (TTS)",
     "ttsSpeakerId": "ID Pembicara",
     "vadSettings": "Pengaturan VAD",
     "vadSettingsTooltip": "Konfigurasi Deteksi Aktivitas Suara. Sesuaikan pengaturan ini untuk mengoptimalkan deteksi ucapan di lingkungan Anda.",

@@ -158,7 +158,6 @@
     "localInferenceTurnDetectionTooltip": "Auto: local Voice Activity Detection automatically detects speech. \nPush-to-Talk: hold Space or the mic button to send audio manually. \nPush-to-Translate: like Push-to-Talk, but routes your raw mic to the virtual mic when idle so you can speak directly without translation.",
     "noTtsModel": "No Speech Synthesis (TTS) model for {{language}}",
     "ttsNone": "None (text only)",
-    "ttsSettings": "Speech Synthesis (TTS) Settings",
     "ttsSpeakerId": "Speaker ID",
     "vadSettings": "VAD Settings",
     "vadSettingsTooltip": "Voice Activity Detection configuration. Adjust these settings to optimize speech detection for your environment.",

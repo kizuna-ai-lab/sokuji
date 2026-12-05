@@ -57,7 +57,7 @@ export interface SharedSettings {
    * for no agent text then, as its split Both does not). Set by the run; absent: false.
    */
   bothLegs?: boolean;
-  /** The playback speed setting as it stood at start, fixed for the run: a builder that asks its server to pace speech would read it here. No builder reads it yet: Palabra's server tempo stays off (it dropped sentences, measured), so the client alone paces. Set by the run; absent: `SPEED_OFF`. */
+  /** The playback speed setting as it stood at start, fixed for the run. The builders whose engine has a speed read it (Soniox, Edge, Local Inference, Local Native): in fixed mode the engine speaks at the fixed speed within its own range, in auto mode at 1. No server paces speech: Palabra's server tempo stays off (it dropped sentences, measured). Set by the run; absent: `SPEED_OFF`. */
   speed?: PlaybackSpeed;
   /** The models this run's own readiness check found (F2): the list its settings component was shown, for the same effective-model function. */
   models: readonly ModelOption[];

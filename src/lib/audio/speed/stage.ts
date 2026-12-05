@@ -1,6 +1,6 @@
 /**
  * The speed stage (design §4, §6.2-6.3): between `playback.audio()` and the
- * per-voice `ClipQueue`. Each clip is trimmed (when enabled) and enqueued
+ * per-voice `ClipQueue`. Each clip is trimmed (in auto mode) and enqueued
  * whole, once, under its own key, in arrival order.
  *
  * Direct path: a clip of a voice that is not behind goes straight to the

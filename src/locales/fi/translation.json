@@ -158,7 +158,6 @@
     "localInferenceTurnDetectionTooltip": "Auto: paikallinen ääniaktiivisuuden tunnistus havaitsee puheen automaattisesti. \nPaina ja puhu: pidä välilyöntiä tai mikrofonipainiketta painettuna lähettääksesi ääntä manuaalisesti. \nPaina ja käännä: kuten Paina ja puhu, mutta ohjaa raakamikrofonisi virtuaalimikrofoniin tyhjäkäynnillä, jotta voit puhua suoraan ilman käännöstä.",
     "noTtsModel": "Ei Puhesynteesi (TTS)-mallia kielelle {{language}}",
     "ttsNone": "Ei mitään (vain teksti)",
-    "ttsSettings": "Puhesynteesi (TTS)-asetukset",
     "ttsSpeakerId": "Puhujan ID",
     "vadSettings": "VAD-asetukset",
     "vadSettingsTooltip": "Ääniaktiivisuuden tunnistuksen asetukset. Säädä näitä asetuksia optimoidaksesi puheentunnistuksen ympäristöllesi.",
