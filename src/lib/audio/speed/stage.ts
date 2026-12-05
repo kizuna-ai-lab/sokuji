@@ -15,7 +15,7 @@ import type { LegName } from '../../conversation/types';
 import { describeCause, reportError, reportWarning } from '../../diagnostics/report';
 import type { ClipQueue } from '../clipQueue';
 import type { ClipKey } from '../clipKey';
-import { FIXED_ENTRY_WAIT_MS, STARVE_MARGIN_S, STRETCH_FAILURES_OFF } from './constants';
+import { FIXED_ENTRY_WAIT_MS, FIXED_STARVE_MARGIN_S, STARVE_MARGIN_S, STRETCH_FAILURES_OFF } from './constants';
 import { blockTarget, mayEnter } from './control';
 import { RATE_EPSILON, type PlaybackSpeed } from './setting';
 import { SilenceTrimmer } from './silence';
@@ -336,16 +336,21 @@ export class SpeedStage {
       this.changed(voice);
     }
     if (v.waiting.length > 0) this.send(voice);
-    else if (reply.holding && v.sent.length > 0) this.armStarve(voice, reply.entering);
+    else if (reply.holding && v.sent.length > 0) this.armStarve(voice);
   }
 
-  /** While the worker holds input and nothing is in flight: flush when the queue falls to STARVE_MARGIN_S. */
-  private armStarve(voice: LegName, entering: boolean): void {
+  /**
+   * While the worker holds input and nothing is in flight: flush when the queue falls to its margin, STARVE_MARGIN_S.
+   * A fixed stream (unified-speed design §4.3) keeps only FIXED_STARVE_MARGIN_S: its flush plays the held pre-roll at 1×,
+   * or ends a stretch the next clip must enter again, so it waits for input as long as the queue plays. With the queue at
+   * or below that margin, the voice is (nearly) silent: it waits FIXED_ENTRY_WAIT_MS for the next clip instead of
+   * flushing at once.
+   */
+  private armStarve(voice: LegName): void {
     const v = this.voices[voice];
-    const ahead = this.queues[voice].ahead();
-    let delayMs = (ahead - STARVE_MARGIN_S) * 1000;
-    // A fixed stream gathering its pre-roll on a silent voice: a flush would release it at 1×, so give the next clip a moment to arrive.
-    if (!(delayMs > 0) && entering && ahead === 0 && v.sent[0]?.rate !== undefined) delayMs = FIXED_ENTRY_WAIT_MS;
+    const fixed = v.sent[0]?.rate !== undefined;
+    let delayMs = (this.queues[voice].ahead() - (fixed ? FIXED_STARVE_MARGIN_S : STARVE_MARGIN_S)) * 1000;
+    if (fixed && !(delayMs > 0)) delayMs = FIXED_ENTRY_WAIT_MS;
     if (!(delayMs > 0)) {
       this.flush(voice);
       return;
