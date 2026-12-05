@@ -41,8 +41,6 @@ export interface SonioxSettings {
   endpointLatencyAdjustmentLevel: number;
   /** max_endpoint_delay_ms, 500..3000; 2000 = the server default. */
   endpointMaxDelayMs: number;
-  /** TTS speaking rate, 0.7..1.3. */
-  ttsSpeed: number;
 }
 
 export const SONIOX_DEFAULTS: SonioxSettings = {
@@ -58,11 +56,10 @@ export const SONIOX_DEFAULTS: SonioxSettings = {
   endpointSensitivity: 0,
   endpointLatencyAdjustmentLevel: 0,
   endpointMaxDelayMs: 2000,
-  ttsSpeed: 1.0,
 };
 
 type StringField = 'voice' | 'voiceEu' | 'voiceJp' | 'voiceIn';
-type NumberField = 'endpointSensitivity' | 'endpointLatencyAdjustmentLevel' | 'endpointMaxDelayMs' | 'ttsSpeed';
+type NumberField = 'endpointSensitivity' | 'endpointLatencyAdjustmentLevel' | 'endpointMaxDelayMs';
 
 /** What was stored, made valid field by field; clamping stays in `build`, as the old descriptor did. Nothing is written back. */
 export function migrateSonioxSettings(stored: Readonly<Record<string, unknown>>): SonioxSettings {
@@ -87,7 +84,6 @@ export function migrateSonioxSettings(stored: Readonly<Record<string, unknown>>)
     endpointSensitivity: num('endpointSensitivity'),
     endpointLatencyAdjustmentLevel: num('endpointLatencyAdjustmentLevel'),
     endpointMaxDelayMs: num('endpointMaxDelayMs'),
-    ttsSpeed: num('ttsSpeed'),
   };
 }
 

@@ -77,6 +77,10 @@ describe('the OpenAI Live definition', () => {
     expect(whole.capabilities(LIVE_DEFAULTS).turns).toEqual(['auto', 'manual']);
   });
 
+  it('declares a speed limit of 1: fixed speed plays its speech at most as fast as it arrives', () => {
+    expect(whole.capabilities(LIVE_DEFAULTS).speedLimit).toBe(1);
+  });
+
   it('sits after OpenAI Translate, before Soniox (ruling 9), and is offered on the desktop app and the extension, never on the web', () => {
     const ids = PROVIDERS.map((p) => p.id);
     expect(ids.indexOf('openai_live')).toBe(ids.indexOf('openai_translate') + 1);

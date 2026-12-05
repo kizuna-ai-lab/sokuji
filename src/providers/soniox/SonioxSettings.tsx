@@ -1,7 +1,6 @@
 import type { ComponentType } from 'react';
 import { CircleHelp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { TtsSpeedControl } from '../../components/Settings/sections/LocalSettingsControls';
 import { VoicePreviewContext } from '../../components/providers/VoicePreviewContext';
 import Tooltip from '../../components/Tooltip/Tooltip';
 import { useAnalytics } from '../../lib/analytics';
@@ -92,7 +91,6 @@ export function createSonioxSettingsView({ providerId, managed, useVoiceSource }
         <StagePart stages={SP}>
         <SonioxVoiceField settings={settings} update={update} disabled={disabled} target={pair?.target ?? 'en'} pairSource={pair?.source} participantSpeaks={participantSpeaks} account={account} managed={managed} useVoiceSource={useVoiceSource} />
 
-        <TtsSpeedControl value={settings.ttsSpeed} onChange={(ttsSpeed) => update({ ttsSpeed })} disabled={disabled} min={0.7} max={1.3} step={0.05} />
         </StagePart>
 
         <StagePart stages={TR_TL}>

@@ -34,7 +34,7 @@ vi.mock('../diagnostics/report', async (importOriginal) => {
 /** A run over sessions that only keep their events: the test speaks for each leg by hand. */
 const speedOf = (mode: PlaybackSpeed['mode'], max = 1.5, fixed = 1): NonNullable<RunnerDeps['speed']> => ({ read: () => ({ mode, max, fixed }) });
 
-function setup(o: { legs?: RunShape['legs']; speed?: RunnerDeps['speed']; built?: Array<SharedSettings['speed']> } = {}) {
+function setup(o: { legs?: RunShape['legs']; speed?: RunnerDeps['speed']; built?: Array<SharedSettings['speed']>; speedLimit?: number } = {}) {
   const clock = createVirtualClock(0);
   const kept: Partial<Record<LegName, AdapterEvents>> = {};
   const requests: Array<StartRequest<unknown, unknown>> = [];
@@ -43,7 +43,7 @@ function setup(o: { legs?: RunShape['legs']; speed?: RunnerDeps['speed']; built?
     kept[request.context.direction.source === 'en' ? 'speaker' : 'participant'] = events;
     return { info: { transport: 'fake' }, appendAudio: () => {}, appendText: () => {}, beginTurn: () => {}, endTurn: () => {}, cancelTurn: () => {}, stop: async () => {} };
   };
-  const shape: RunShape = shapeWith(withWhole(fakeProvider, FAKE_WHOLE, { start, build: (context: SessionContext, settings: FakeSettings, shared: SharedSettings) => { o.built?.push(shared.speed); return buildFake(context, settings, shared); } }), {
+  const shape: RunShape = shapeWith(withWhole(fakeProvider, FAKE_WHOLE, { ...(o.speedLimit !== undefined ? { speedLimit: o.speedLimit } : {}), start, build: (context: SessionContext, settings: FakeSettings, shared: SharedSettings) => { o.built?.push(shared.speed); return buildFake(context, settings, shared); } }), {
     settings: FAKE_DEFAULTS,
     credentials: { apiKey: '' },
     pair: { source: 'en', target: 'ja' },
@@ -113,14 +113,34 @@ describe('run — speed facts with each clip (design §6.4)', () => {
     ]);
   });
 
-  it('with fixed speed, or with no speed port, every clip’s facts are empty', async () => {
+  it('with fixed speed, or with no speed port, every clip’s facts are its rate alone: no hint, no engine factor', async () => {
     const off = setup({ speed: speedOf('fixed') });
     const none = setup();
     for (const h of [off, none]) {
       await h.runner.start();
       for (let n = 1; n <= 4; n++) exchange(h.events(), n);
-      expect(h.played.map((p) => p.facts)).toEqual([{}, {}, {}, {}]);
+      expect(h.played.map((p) => p.facts)).toEqual([{ rate: 1 }, { rate: 1 }, { rate: 1 }, { rate: 1 }]);
     }
+  });
+
+  it('fixed speed: a unit declaring a speed limit of 1 plays every clip at rate 1; the next run, on a unit without a limit, at the fixed speed', async () => {
+    const limited = setup({ speed: speedOf('fixed', 1.5, 1.5), speedLimit: 1 });
+    await limited.runner.start();
+    for (let n = 1; n <= 2; n++) exchange(limited.events(), n);
+    expect(limited.played.map((p) => p.facts)).toEqual([{ rate: 1 }, { rate: 1 }]);
+    await limited.runner.stop();
+    const open = setup({ speed: speedOf('fixed', 1.5, 1.5) });
+    await open.runner.start();
+    for (let n = 1; n <= 2; n++) exchange(open.events(), n);
+    expect(open.played.map((p) => p.facts)).toEqual([{ rate: 1.5 }, { rate: 1.5 }]);
+  });
+
+  it('fixed speed: a clip’s rate is the fixed speed over the speed its audio states; a clip with no ref has one too', async () => {
+    const h = setup({ speed: speedOf('fixed', 1.5, 1.8), speedLimit: 1.6 });
+    await h.runner.start();
+    h.events().audio({ pcm: new Int16Array(SAMPLE_RATE), speed: 1.3 });
+    h.events().audio({ ref: 2, pcm: new Int16Array(SAMPLE_RATE) });
+    expect(h.played.map((p) => p.facts)).toEqual([{ rate: expect.closeTo(1.6 / 1.3, 6) }, { rate: 1.6 }]);
   });
 
   it('reads the speed port once, at its own start: a flip mid-run does not move it, and the next run reads it afresh', async () => {
@@ -175,7 +195,7 @@ describe('run — speed facts with each clip (design §6.4)', () => {
     h.clock.advance(53_000);
     expect(h.requests[0].pacing!.speedFor({ voice: 'speaker', leg: 'speaker', ref: 2, speed: 1.1, min: 0.7, max: 1.3 })).toBe(1.1);
     h.events().audio({ ref: 2, pcm: new Int16Array(SAMPLE_RATE) });
-    expect(h.played[h.played.length - 1]?.facts).toEqual({});
+    expect(h.played[h.played.length - 1]?.facts).toEqual({ rate: 1 });
   });
 
   it('a speed port that throws reads as off: the clip still plays, and it is reported once', async () => {
@@ -183,7 +203,7 @@ describe('run — speed facts with each clip (design §6.4)', () => {
     const h = setup({ speed: { read: () => { throw new Error('store gone'); } } });
     await h.runner.start();
     for (let n = 1; n <= 4; n++) exchange(h.events(), n);
-    expect(h.played.map((p) => p.facts)).toEqual([{}, {}, {}, {}]);
+    expect(h.played.map((p) => p.facts)).toEqual([{ rate: 1 }, { rate: 1 }, { rate: 1 }, { rate: 1 }]);
     const reports = reportErrorSpy.mock.calls.filter(([, , options]) => (options as { dedupeKey?: string } | undefined)?.dedupeKey === 'port:speed');
     expect(reports).toHaveLength(1);
   });

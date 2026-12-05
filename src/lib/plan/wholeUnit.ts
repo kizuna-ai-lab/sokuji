@@ -29,6 +29,8 @@ export interface WholeUnitParts<S = any, K = any, C = any> {
    * when its switch is on.
    */
   participantSpeech?: boolean;
+  /** The fastest fixed speed its speech keeps up with, ratio (`UnitCapabilities.speedLimit`). Absent: no limit. */
+  speedLimit?: number;
   /**
    * Whether Both may run face-to-face (spec 2026-10-08, slice 3): two people
    * at one microphone, attributed by speaker label and language on one
@@ -63,6 +65,7 @@ export function wholeUnitOf<S, K, C>(parts: WholeUnitParts<S, K, C>): UnitDefini
       get textInput() { return parts.textInput(s); },
       faceToFace: parts.faceToFace === true,
       participantSpeech: parts.participantSpeech !== false,
+      ...(parts.speedLimit !== undefined ? { speedLimit: parts.speedLimit } : {}),
     }),
     build: (context, s, shared) => parts.build(context, s, shared),
     get describe() { return parts.describe; },

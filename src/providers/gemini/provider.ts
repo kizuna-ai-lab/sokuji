@@ -58,6 +58,8 @@ export const geminiProvider: Provider<GeminiSettings, GeminiCredentials, GeminiC
   endToEnd: true,
   units: [wholeUnitOf<GeminiSettings, GeminiCredentials, GeminiConfig>({
     speech: 'optional',
+    // Fixed speed plays this service's speech at most 1×: its engine takes no speed.
+    speedLimit: 1,
     // The dialogue models answer typed text; Live Translate ignores it (the owner's live test, 2026-09-30), so it offers
     // none, the box hidden as on every other continuous interpreter. No model chosen reads as Live Translate, as the offer does.
     textInput: (s) => !offersTranslate(s),

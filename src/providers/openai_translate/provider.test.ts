@@ -73,6 +73,10 @@ describe('the OpenAI Translate definition', () => {
     expect(whole.capabilities(TRANSLATE_DEFAULTS).turns).toEqual(['auto', 'manual']);
   });
 
+  it('declares a speed limit of 1: fixed speed plays its speech at most as fast as it arrives', () => {
+    expect(whole.capabilities(TRANSLATE_DEFAULTS).speedLimit).toBe(1);
+  });
+
   it('sits before Soniox (ruling 11), OpenAI Live between them (Stage 2 OpenAI Live, ruling 9)', () => {
     const ids = PROVIDERS.map((p) => p.id);
     expect(ids.indexOf('openai_translate')).toBe(ids.indexOf('openai_live') - 1);
