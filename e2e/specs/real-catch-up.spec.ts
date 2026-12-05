@@ -10,8 +10,8 @@ const KEY = process.env.E2E_SONIOX_KEY ?? '';
 const SOURCE = process.env.E2E_CATCHUP_SOURCE ?? '';
 /** After the recording ends, how long the session runs on for the translations still to come out of the speech queue. */
 const DRAIN_MS = 75_000;
-/** The code holds engine x rate to MAX_CATCH_UP x (1 + 1/480); the frames give `cap_max` to four decimals, so half a unit of the last is added. */
-const CAP_MAX_REPORTED = MAX_CATCH_UP * (1 + 1 / 480) + 0.00005;
+/** The stretcher reports each block at the rate it set, which it holds to MAX_CATCH_UP ÷ engine; the frames give `cap_max` to four decimals, so half a unit of the last is added. */
+const CAP_MAX_REPORTED = MAX_CATCH_UP + 0.00005;
 
 // The key is typed into the app: a trace would keep it.
 test.use({ trace: 'off' });
