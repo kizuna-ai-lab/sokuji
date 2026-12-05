@@ -61,7 +61,6 @@ describe('SilenceTrimmer', () => {
     const out = t.trim(cat(silence(600), voiced), false);
     expect(out.pcm.length).toBe(voiced.length);
     expect(Array.from(out.pcm.subarray(FADE))).toEqual(Array.from(voiced.subarray(FADE)));
-    expect(out.pcm[0]).toBe(0); // fade-in from sample 0
   });
 
   it('caps an inner pause at 350 ms and leaves a 300 ms pause alone', () => {
@@ -123,9 +122,77 @@ describe('SilenceTrimmer', () => {
     expect(out.removedS).toBe(0);
   });
 
-  it('judges a last partial frame on its own samples', () => {
-    const clip = cat(silence(600), tone(200), new Int16Array(3).fill(20000));
+
+  it('fades in a clip whose leading silence is removed entirely', () => {
+    const t = new SilenceTrimmer();
+    t.trim(cat(tone(100), silence(400)), true);
+    t.trim(silence(100), false);
+    t.trim(silence(100), false); // carry fills the pause
+    // 25 Hz cosine: non-zero at sample 0 and positive for the whole fade window
+    const voiced = new Int16Array(ms(200));
+    for (let i = 0; i < voiced.length; i++) voiced[i] = Math.round(0.2 * 32767 * Math.cos((2 * Math.PI * 25 * i) / RATE));
+    const out = t.trim(cat(silence(600), voiced), false).pcm;
+    expect(out.length).toBe(voiced.length);
+    let prev = 0;
+    for (let i = 0; i < FADE; i++) {
+      const ratio = out[i] / voiced[i];
+      expect(ratio).toBeGreaterThan(prev); // rising ramp
+      expect(ratio).toBeLessThan(1);
+      prev = ratio;
+    }
+    expect(Array.from(out.subarray(FADE))).toEqual(Array.from(voiced.subarray(FADE)));
+  });
+
+  describe('crossfade at an inner cut', () => {
+    // 130 Hz at 0.0099 FS is silent (RMS < 0.01) with tiny steps, but the removed
+    // half-cycle offset makes a hard cut jump by more than the voiced tone's own step.
+    const quiet = new Int16Array(ms(900));
+    for (let i = 0; i < quiet.length; i++) quiet[i] = Math.round(0.0099 * 32767 * Math.sin((2 * Math.PI * 130 * i) / RATE));
+    const clip = cat(tone(200), quiet, tone(200));
+
+    it('is a hard-cut jump larger than the fixture max step, absent from the output', () => {
+      const a = ms(200);
+      const head = ms(350) / 2;
+      const hardCut = Math.abs(clip[a + head] - clip[a + ms(900) - head]);
+      expect(hardCut).toBeGreaterThan(maxStep(clip));
+      const out = new SilenceTrimmer().trim(clip, true).pcm;
+      expect(out.length).toBe(clip.length - ms(550));
+      expect(maxStep(out)).toBeLessThanOrEqual(maxStep(clip));
+      // across the join the crossfade keeps steps tiny, far below the hard-cut jump
+      let join = 0;
+      for (let i = a + head - FADE - 2; i < a + head + 2; i++) join = Math.max(join, Math.abs(out[i + 1] - out[i]));
+      expect(join).toBeLessThan(hardCut / 10);
+    });
+  });
+
+  it('removes from the middle of a run and keeps its edges', () => {
+    const a = tone(200);
+    const run = noise(900);
+    const clip = cat(a, run, a);
     const out = new SilenceTrimmer().trim(clip, true).pcm;
-    expect(out.subarray(out.length - 3)).toEqual(new Int16Array(3).fill(20000));
+    const start = a.length;
+    const end = start + run.length;
+    const head = ms(350) / 2;
+    // kept head, except the crossfade window at its end
+    expect(Array.from(out.subarray(start, start + head - FADE))).toEqual(Array.from(clip.subarray(start, start + head - FADE)));
+    // kept tail is the run's last samples
+    expect(Array.from(out.subarray(start + head, start + 2 * head))).toEqual(Array.from(clip.subarray(end - head, end)));
+  });
+
+  it('judges the last partial frame on its own samples', () => {
+    // three samples of 500: voiced alone (rms 500 > 328), silent if averaged over a full frame
+    const quietVoiced = new Int16Array(3).fill(500);
+    const t = new SilenceTrimmer();
+    const out = t.trim(cat(tone(200), silence(600), quietVoiced), true).pcm;
+    expect(out.length).toBe(ms(200) + ms(350) + 3); // 600 ms is an inner pause, not a trailing run
+    expect(out.subarray(out.length - 3)).toEqual(quietVoiced);
+    expect(lenMs(t.trim(cat(silence(600), tone(100)), false).pcm)).toBe(350 + 100); // nothing carried
+  });
+
+  it('counts a silent partial frame toward the trailing run and the carry', () => {
+    const t = new SilenceTrimmer();
+    const out = t.trim(cat(tone(200), silence(400), new Int16Array(3)), true).pcm;
+    expect(out.length).toBe(ms(200) + ms(150)); // 400 ms + 3 samples is one trailing run
+    expect(lenMs(t.trim(cat(silence(600), tone(100)), false).pcm)).toBe(200 + 100); // 150 carried
   });
 });
