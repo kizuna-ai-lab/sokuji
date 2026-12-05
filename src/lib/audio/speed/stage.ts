@@ -130,6 +130,8 @@ interface Voice {
   busy: boolean;
   /** Bumped by every clear and fallback: an answer to a call made before it is dropped. */
   generation: number;
+  /** Bumped by every explicit clear (dispose included), not by a fallback: a late result of a call made before one counts nothing. */
+  clears: number;
   /** Sent to the worker since its last reset. */
   touched: boolean;
   /** The last reply's stream state and counts. */
@@ -144,6 +146,7 @@ export class SpeedStage {
   private readonly voices: Record<LegName, Voice> = { speaker: newVoice(), participant: newVoice() };
   private readonly reportListeners = new Set<(r: ClipReport) => void>();
   private readonly changeListeners = new Set<(voice: LegName) => void>();
+  private readonly stretchOffListeners = new Set<(voice: LegName) => void>();
   private nextId = 1;
   /** Consecutive failed calls, across voices; a reply resets it. */
   private failures = 0;
@@ -218,6 +221,12 @@ export class SpeedStage {
     return () => { this.reportListeners.delete(listener); };
   }
 
+  /** Called once, when stretching is turned off for the page (not on dispose), with the voice of the failing call. */
+  onStretchOff(listener: (voice: LegName) => void): () => void {
+    this.stretchOffListeners.add(listener);
+    return () => { this.stretchOffListeners.delete(listener); };
+  }
+
   /** Called when `holding(voice)` may have changed without the voice's queue saying so. */
   onChange(listener: (voice: LegName) => void): () => void {
     this.changeListeners.add(listener);
@@ -228,6 +237,7 @@ export class SpeedStage {
   clear(voice?: LegName): void {
     for (const name of voice ? [voice] : VOICES) {
       this.voices[name].trimmer.reset();
+      this.voices[name].clears += 1;
       this.forget(name);
       this.changed(name);
     }
@@ -276,6 +286,7 @@ export class SpeedStage {
     this.cancelStarve(v);
     v.busy = true;
     const generation = v.generation;
+    const clearsAtCall = v.clears;
     // Drained by its deadline: its clips played without it, but how it ends still tells whether the worker works.
     let overtaken = false;
     // The queue may run dry before the worker answers (its timeout is far longer): the deadline is when it would.
@@ -296,11 +307,11 @@ export class SpeedStage {
       .then(
         (reply) => {
           if (v.generation === generation) this.onReply(voice, reply);
-          else if (overtaken) this.failures = 0;
+          else if (overtaken && v.clears === clearsAtCall) this.failures = 0;
         },
         (error: unknown) => {
           if (v.generation === generation) this.onFailure(voice, error);
-          else if (overtaken) this.onLateFailure(error);
+          else if (overtaken && v.clears === clearsAtCall) this.onLateFailure(voice, error);
         },
       )
       .catch((error: unknown) => {
@@ -364,7 +375,7 @@ export class SpeedStage {
     this.drain(voice, !disposed);
     if (disposed) return;
     this.failures = failures;
-    if (cause) this.turnOff(cause, error);
+    if (cause) this.turnOff(voice, cause, error);
   }
 
   /**
@@ -372,16 +383,16 @@ export class SpeedStage {
    * turning stretching off, so a worker that never answers in time is still found out. A call a clear or dispose
    * dropped never gets here.
    */
-  private onLateFailure(error: unknown): void {
+  private onLateFailure(voice: LegName, error: unknown): void {
     const why = error instanceof Error ? error.message : String(error);
     if (why === 'disposed') return;
     this.failures += 1;
     const cause = offCause(why, this.failures, error);
-    if (cause) this.turnOff(cause, error);
+    if (cause) this.turnOff(voice, cause, error);
   }
 
   /** The page's one speed warning (the port only rejects): the outcome, and its cause. */
-  private turnOff(cause: string, error: unknown): void {
+  private turnOff(voice: LegName, cause: string, error: unknown): void {
     if (this.off) return;
     this.off = true;
     this.stretchOff = true;
@@ -389,7 +400,8 @@ export class SpeedStage {
       ? `Playback speed is off for this page: ${cause}. Translated speech plays at normal speed`
       : `Auto speed is off for this page: ${cause}. Translated speech plays at normal speed; long pauses are still shortened`;
     reportWarning('PlaybackSpeed', text, { cause: error, dedupeKey: 'speed:stretch' });
-    for (const voice of VOICES) if (this.holding(voice) > 0) this.drain(voice, true);
+    for (const name of VOICES) if (this.holding(name) > 0) this.drain(name, true);
+    this.stretchOffNotice(voice);
   }
 
   /** Enqueues what waits or is in the worker as the stage kept it (trimmed, at 1×), in order, and resets the voice. */
@@ -454,6 +466,16 @@ export class SpeedStage {
     }
   }
 
+  private stretchOffNotice(voice: LegName): void {
+    for (const listener of [...this.stretchOffListeners]) {
+      try {
+        listener(voice);
+      } catch (error) {
+        reportError('PlaybackSpeed', `A stretch-off listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:stretchOff' });
+      }
+    }
+  }
+
   private changed(voice: LegName): void {
     for (const listener of [...this.changeListeners]) {
       try {
@@ -479,7 +501,7 @@ function offCause(why: string, failures: number, error: unknown): string | undef
 function newVoice(): Voice {
   return {
     trimmer: new SilenceTrimmer(),
-    waiting: [], sent: [], busy: false, generation: 0, touched: false,
+    waiting: [], sent: [], busy: false, generation: 0, clears: 0, touched: false,
     last: { holding: false, stretching: false, carrying: false, entries: 0, exits: 0, starved: 0 },
     counted: { entries: 0, exits: 0, starved: 0 },
     starve: null,

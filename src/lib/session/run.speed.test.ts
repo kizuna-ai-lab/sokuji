@@ -61,6 +61,8 @@ function setup(o: { legs?: RunShape['legs']; speed?: RunnerDeps['speed']; built?
   });
   const played: Array<{ leg: LegName; ref: number | undefined; voice?: LegName; facts?: ClipFacts }> = [];
   const reportListeners = new Set<(r: ClipReport) => void>();
+  const offListeners = new Set<(voice: LegName) => void>();
+  const frames: Array<{ leg: LegName; type: string }> = [];
   const runner = createRunner({
     clock,
     platform: 'electron',
@@ -74,7 +76,9 @@ function setup(o: { legs?: RunShape['legs']; speed?: RunnerDeps['speed']; built?
       clear: () => {},
       live: () => {},
       onClipReport: (listener) => { reportListeners.add(listener); return () => { reportListeners.delete(listener); }; },
+      onStretchOff: (listener) => { offListeners.add(listener); return () => { offListeners.delete(listener); }; },
     },
+    frames: { frame: (leg, frame) => { frames.push({ leg, type: frame.type }); } },
     analytics: { track: () => {} },
     ...(o.speed ? { speed: o.speed } : {}),
     newSessionId: () => 'run1',
@@ -84,7 +88,7 @@ function setup(o: { legs?: RunShape['legs']; speed?: RunnerDeps['speed']; built?
     voice: 'speaker', key: 'speaker:1:0', arrivedAt: 0, inS: 1, trimmedS: 1, outS: 1, stretchedS: 0, rateMean: 1, rateMax: 1,
     engine: 1, backlogS: 0, endAt: 1000, entries: 0, exits: 0, starved: 0,
   });
-  return { runner, clock, requests, events: (leg: LegName = 'speaker') => kept[leg]!, played, report: () => { for (const l of [...reportListeners]) l(clipReport()); } };
+  return { runner, clock, requests, events: (leg: LegName = 'speaker') => kept[leg]!, played, frames, stretchOff: (voice: LegName = 'speaker') => { for (const l of [...offListeners]) l(voice); }, report: () => { for (const l of [...reportListeners]) l(clipReport()); } };
 }
 
 /**
@@ -231,6 +235,14 @@ describe('run — speed facts with each clip (design §6.4)', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('a playback that says stretching is off leads to one unavailable frame, with no clip report', async () => {
+    const h = setup({ speed: speedOf('auto') });
+    await h.runner.start();
+    h.stretchOff('speaker');
+    h.stretchOff('speaker');
+    expect(h.frames.filter((f) => f.type === 'playback.speed.unavailable')).toEqual([{ leg: 'speaker', type: 'playback.speed.unavailable' }]);
   });
 
   it('a clip report that cannot be recorded does not lose the speech, and a streak of them is reported once', async () => {

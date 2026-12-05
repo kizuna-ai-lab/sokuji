@@ -41,6 +41,8 @@ export interface PlaybackPort {
   onVoiceIdle?(listener: (voice: LegName) => void): () => void;
   /** One report per clip of a voice, as it is enqueued (auto speed). Returns the unsubscribe. Absent: never heard. */
   onClipReport?(listener: (r: ClipReport) => void): () => void;
+  /** Called once if stretching is switched off for the page, with the voice of the failing call. Returns the unsubscribe. Absent: never heard. */
+  onStretchOff?(listener: (voice: LegName) => void): () => void;
   /** A voice's queued seconds plus what the stretch worker will still return (auto speed's lag). Absent: unknown. */
   backlogS?(voice: LegName): number;
 }
@@ -201,6 +203,16 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
             return playback.onClipReport!(listener);
           } catch (error) {
             report('playback.onClipReport', error);
+            return () => {};
+          }
+        },
+      } : {}),
+      ...(playback.onStretchOff ? {
+        onStretchOff: (listener: (voice: LegName) => void): (() => void) => {
+          try {
+            return playback.onStretchOff!(listener);
+          } catch (error) {
+            report('playback.onStretchOff', error);
             return () => {};
           }
         },

@@ -178,6 +178,8 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
   const voiceIdleListeners = new Set<(voice: LegName) => void>();
   /** The runs' clip-report listeners, forwarded the same way. */
   const clipReportListeners = new Set<(r: ClipReport) => void>();
+  /** The runs' stretch-off listeners, forwarded the same way. */
+  const stretchOffListeners = new Set<(voice: LegName) => void>();
   /** One live `attach()` at a time. */
   let attached = false;
 
@@ -220,6 +222,10 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
       onClipReport: (listener) => {
         clipReportListeners.add(listener);
         return () => { clipReportListeners.delete(listener); };
+      },
+      onStretchOff: (listener) => {
+        stretchOffListeners.add(listener);
+        return () => { stretchOffListeners.delete(listener); };
       },
       backlogS: (voice) => playback?.backlogS?.(voice) ?? 0,
     },
@@ -579,6 +585,7 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
         playback.onVoiceIdle((voice) => { for (const listener of [...voiceIdleListeners]) listener(voice); });
         // Optional chaining: a stand-in playback (tests, previews) may not report clips.
         playback.onClipReport?.((r) => { for (const listener of [...clipReportListeners]) listener(r); });
+        playback.onStretchOff?.((voice) => { for (const listener of [...stretchOffListeners]) listener(voice); });
         openLeg = options.capture ? options.capture(capture.openSource) : capture.openSource;
         if (!karaokeReal) {
           const real = createKaraoke(app.playback.queues, view, clock);
