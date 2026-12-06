@@ -148,8 +148,8 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
             // Read once the run has closed: a reconnect its end cut short is in.
             const totals = run.reconnectTotals();
             // One per voice that played, before the session's own end: the app's decorator reads the end last.
-            for (const { voice, ...summary } of run.catchUpSummaries()) {
-              run.analytics.track('playback_catch_up', { session_id: run.id, provider, channel: voice, ...summary });
+            for (const { voice, ...summary } of run.speedSummaries()) {
+              run.analytics.track('playback_speed', { session_id: run.id, provider, channel: voice, ...summary });
             }
             run.analytics.track('translation_session_end', {
               session_id: run.id, duration, provider,

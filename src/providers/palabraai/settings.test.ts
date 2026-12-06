@@ -41,7 +41,7 @@ const API_TARGET_LANGUAGES = new Set([
 ]);
 
 describe("Palabra AI's settings", () => {
-  it('defaults to the platform key, the low voice, a 0.7 s threshold, the splitter on, no partial translations, and our buffer: 8 s, 24 s, and no tempo setting: the catch-up switch owns the speed (ruling 10)', () => {
+  it('defaults to the platform key, the low voice, a 0.7 s threshold, the splitter on, no partial translations, and our buffer: 8 s, 24 s, and no tempo setting: the playback speed setting owns the speed (ruling 10)', () => {
     expect(PALABRA_DEFAULTS).toEqual({
       authMode: 'platform', voiceId: 'default_low', participantVoiceId: 'default_high', segmentConfirmationSilenceThreshold: 0.7, sentenceSplitterEnabled: true, translatePartialTranscriptions: false,
       desiredQueueLevelMs: 8_000, maxQueueLevelMs: 24_000, voiceName: '', participantVoiceName: '',

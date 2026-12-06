@@ -1,5 +1,5 @@
 /**
- * The catch-up stage (design §4, §6.2-6.3): between `playback.audio()` and the
+ * The speed stage (design §4, §6.2-6.3): between `playback.audio()` and the
  * per-voice `ClipQueue`. Each clip is trimmed (when enabled) and enqueued
  * whole, once, under its own key, in arrival order.
  *
@@ -47,7 +47,7 @@ export interface StretchPort {
   reset(voice: LegName): void;
   dispose(): void;
 }
-export interface CatchUpOptions {
+export interface SpeedOptions {
   /** Read at each clip. */
   enabled(): boolean;
   /** Absent: trimming only (phase 1, and a page whose worker cannot start). The stage owns it: `dispose()` disposes it. */
@@ -121,7 +121,7 @@ interface Voice {
   starve: (() => void) | null;
 }
 
-export class CatchUpStage {
+export class SpeedStage {
   private readonly voices: Record<LegName, Voice> = { speaker: newVoice(), participant: newVoice() };
   private readonly reportListeners = new Set<(r: ClipReport) => void>();
   private readonly changeListeners = new Set<(voice: LegName) => void>();
@@ -136,7 +136,7 @@ export class CatchUpStage {
 
   constructor(
     private readonly queues: Readonly<Record<LegName, ClipQueue<ClipKey>>>,
-    private readonly options: CatchUpOptions,
+    private readonly options: SpeedOptions,
     private readonly clock: Pick<Clock, 'now' | 'setTimeout'>,
   ) {}
 
@@ -285,7 +285,7 @@ export class CatchUpStage {
         },
       )
       .catch((error: unknown) => {
-        reportError('CatchUp', `Handling a stretch reply failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:reply' });
+        reportError('PlaybackSpeed', `Handling a stretch reply failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:reply' });
       });
   }
 
@@ -358,12 +358,12 @@ export class CatchUpStage {
     if (cause) this.turnOff(voice, cause, error);
   }
 
-  /** The page's one catch-up warning (the port only rejects): the outcome, and its cause. */
+  /** The page's one speed warning (the port only rejects): the outcome, and its cause. */
   private turnOff(voice: LegName, cause: string, error: unknown): void {
     if (this.off) return;
     this.off = true;
     this.stretchOff = true;
-    reportWarning('CatchUp', `Catch-up speed-up is off for this page: ${cause}. Translated speech plays at normal speed; long pauses are still shortened`, { cause: error, dedupeKey: 'catchUp:stretch' });
+    reportWarning('PlaybackSpeed', `Auto speed is off for this page: ${cause}. Translated speech plays at normal speed; long pauses are still shortened`, { cause: error, dedupeKey: 'speed:stretch' });
     for (const name of VOICES) if (this.holding(name) > 0) this.drain(name, true);
     this.stretchOffNotice(voice);
   }
@@ -399,7 +399,7 @@ export class CatchUpStage {
       queue.enqueue(clip.key, pcm);
     } catch (error) {
       // This clip is lost, not the ones behind it, nor the voice's way back to idle.
-      reportWarning('CatchUp', `A clip could not be queued: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:enqueue' });
+      reportWarning('PlaybackSpeed', `A clip could not be queued: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:enqueue' });
       return;
     }
     const { entries, exits, starved } = this.newCounts(this.voices[voice]);
@@ -425,7 +425,7 @@ export class CatchUpStage {
       try {
         listener(r);
       } catch (error) {
-        reportError('CatchUp', `A clip-report listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:report' });
+        reportError('PlaybackSpeed', `A clip-report listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:report' });
       }
     }
   }
@@ -435,7 +435,7 @@ export class CatchUpStage {
       try {
         listener(voice);
       } catch (error) {
-        reportError('CatchUp', `A stretch-off listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:stretchOff' });
+        reportError('PlaybackSpeed', `A stretch-off listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:stretchOff' });
       }
     }
   }
@@ -445,7 +445,7 @@ export class CatchUpStage {
       try {
         listener(voice);
       } catch (error) {
-        reportError('CatchUp', `A change listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:change' });
+        reportError('PlaybackSpeed', `A change listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:change' });
       }
     }
   }

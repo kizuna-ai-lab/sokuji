@@ -47,7 +47,7 @@ describe("Palabra AI's settings view (D18)", () => {
     ]);
   });
 
-  it('shows no Adaptive Speech Speed row: the catch-up switch owns the speed, and a stored value is not read', () => {
+  it('shows no Adaptive Speech Speed row: the playback speed setting owns the speed, and a stored value is not read', () => {
     render(<PalabraSettingsView settings={{ ...PALABRA_DEFAULTS, autoTempo: true } as typeof PALABRA_DEFAULTS} update={vi.fn()} />);
     expect(screen.queryByText('settings.autoTempo')).toBeNull();
   });

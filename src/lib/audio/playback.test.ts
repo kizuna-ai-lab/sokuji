@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { SAMPLE_RATE } from '../contract/adapter';
 import { createVirtualClock } from '../contract/clock';
 import { EMPTY_PCM, type LegName, type Segment } from '../conversation/types';
-import type { ClipReport, StretchClip, StretchPort, StretchReply } from './catchUp/stage';
+import type { ClipReport, StretchClip, StretchPort, StretchReply } from './speed/stage';
 import { LEAD_S } from './clipQueue';
 import type { AudioGraph } from './graph';
 import { createPcmTap } from './pcmTap';
@@ -563,7 +563,7 @@ describe('createPlayback — where clips play, and when a voice is done (agent t
   });
 });
 
-describe('createPlayback — catch-up trimming (direct path)', () => {
+describe('createPlayback — speed trimming (direct path)', () => {
   const tone = (ms: number) => new Int16Array(Math.round((SAMPLE_RATE * ms) / 1000)).fill(6000);
   const cat = (...parts: Int16Array[]) => {
     const out = new Int16Array(parts.reduce((n, p) => n + p.length, 0));
@@ -679,7 +679,7 @@ describe('createPlayback — catch-up trimming (direct path)', () => {
   });
 });
 
-describe('createPlayback — catch-up worker path', () => {
+describe('createPlayback — speed worker path', () => {
   const tone = (ms: number) => new Int16Array(Math.round((SAMPLE_RATE * ms) / 1000)).fill(6000);
   const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
   type Call = { voice: LegName; clips: StretchClip[]; resolve(r: StretchReply): void; reject(e: Error): void };

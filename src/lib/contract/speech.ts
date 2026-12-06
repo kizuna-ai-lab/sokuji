@@ -22,7 +22,7 @@ export interface SpeechStartRequest<C, K> {
   signal: AbortSignal;
   /** One counter of audio entries per row, shared by every voice that reads the row (spec §7.2). */
   counts: Map<Ref, number>;
-  /** Engine-side catch-up, for a voice whose stream speed is fixed for its life; absent: the user's speed. */
+  /** Engine-side speed-up, for a voice whose stream speed is fixed for its life; absent: the user's speed. */
   pacing?: EnginePacing;
 }
 

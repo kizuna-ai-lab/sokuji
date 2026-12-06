@@ -91,8 +91,8 @@ This document provides a comprehensive overview of all analytics events tracked 
 - `segmentation_model_calls` (object, optional): Punctuation model calls, keyed by leg, e.g. `{ speaker: 40 }`
 - `segmentation_terminals_per_100` (object, optional): Sentence terminals per 100 raw characters, keyed `<leg>_<asr model>_<language>` — the measure of where punctuation is actually absent. Measured on the ASR's own text, before the stage inserts anything. The ASR model is `unknown` for a provider that names no model of its own; `provider` above is what tells those apart. Only sessions where the stage was active report this at all, so read it against `sentence_segmentation_active` on the matching `translation_session_start`.
 
-### `playback_catch_up`
-**Description**: Sent at the end of a session, just before `translation_session_end`, once per voice that played translated speech (none for a voice that played nothing). It says how far playback fell behind and what catch-up (trimming long pauses, speeding playback up to 1.5x) did about it. Reported with the switch off too (`enabled: false`, rates 1). Numbers, booleans and ids only; never text. Seconds are rounded to 0.01, milliseconds to integers.  
+### `playback_speed`
+**Description**: Sent at the end of a session, just before `translation_session_end`, once per voice that played translated speech (none for a voice that played nothing). It says how far playback fell behind and what auto speed (trimming long pauses, speeding playback up to 1.5x) did about it. Reported with the switch off too (`enabled: false`, rates 1). Numbers, booleans and ids only; never text. Seconds are rounded to 0.01, milliseconds to integers.  
 **Properties**:
 - `session_id` (string): Unique session identifier
 - `provider` (string): The provider that transcribes

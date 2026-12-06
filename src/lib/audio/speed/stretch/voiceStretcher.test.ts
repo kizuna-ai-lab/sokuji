@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
-import { BLOCK_MS, MAX_CATCH_UP, RATE_SLEW_PER_S } from '../constants';
+import { BLOCK_MS, DEFAULT_MAX_SPEED, RATE_SLEW_PER_S } from '../constants';
 import type { StretchClip, StretchedClip, StretchReply } from '../stage';
 import { StreamingStretch, STRETCH_SAMPLE_RATE } from './streamingStretch';
 import { VoiceStretcher } from './voiceStretcher';
@@ -150,11 +150,11 @@ class Voice {
   }
 }
 
-  /** Stretches a tone at the default slew until it holds MAX_CATCH_UP, then flushes at run time `at`. */
+  /** Stretches a tone at the default slew until it holds DEFAULT_MAX_SPEED, then flushes at run time `at`. */
   async function flushedAtCap(at: number) {
     const v = await Voice.create();
     v.pushEach(clipsOf(tone(25)), 10, 0);
-    expect(v.rates[v.rates.length - 1]).toBe(MAX_CATCH_UP);
+    expect(v.rates[v.rates.length - 1]).toBe(DEFAULT_MAX_SPEED);
     v.flush(at);
     expect([v.last.exits, v.last.starved]).toEqual([1, 1]);
     v.rates.length = 0;
@@ -290,11 +290,11 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
   });
 
   describe('stretch', () => {
-    it('glides at the slew to MAX_CATCH_UP / engine and holds it there (engine 1.3, the whole fixture)', async () => {
+    it('glides at the slew to DEFAULT_MAX_SPEED / engine and holds it there (engine 1.3, the whole fixture)', async () => {
       const v = await Voice.create();
       v.pushEach(clipsOf(FIXTURE, CLIP, { engine: 1.3 }), 10);
       v.flush();
-      const cap = MAX_CATCH_UP / 1.3;
+      const cap = DEFAULT_MAX_SPEED / 1.3;
       expect(v.rates[0] - 1).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-12);
       expect(maxAdjacentChange(v.rates)).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-12);
       expect(Math.max(...v.rates)).toBe(cap);
@@ -320,18 +320,18 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       expect(Math.abs(out.length - input / meanRate)).toBeLessThanOrEqual(BLOCK);
     });
 
-    it('drops to MAX_CATCH_UP / engine at once when the clip at the input position carries a higher engine factor', async () => {
+    it('drops to DEFAULT_MAX_SPEED / engine at once when the clip at the input position carries a higher engine factor', async () => {
       const v = await Voice.create(FAST_SLEW_FOR_SHORT_FIXTURE);
       v.pushEach(clipsOf(FIXTURE.subarray(0, 2 * SR)), 10);
-      expect(v.rates[v.rates.length - 1]).toBe(MAX_CATCH_UP);
+      expect(v.rates[v.rates.length - 1]).toBe(DEFAULT_MAX_SPEED);
       const before = v.rates.length;
       v.pushEach(clipsOf(FIXTURE.subarray(2 * SR, 3 * SR), CLIP, { engine: 1.3 }), 10);
       const after = v.rates.slice(before);
       // The first block may still start in the last engine-1 clip; every later one is capped.
-      expect(after.slice(1).every((r) => r === MAX_CATCH_UP / 1.3)).toBe(true);
+      expect(after.slice(1).every((r) => r === DEFAULT_MAX_SPEED / 1.3)).toBe(true);
     });
 
-    it('holds MAX_CATCH_UP / engine for a clip still in the pipeline when the next clips carry a lower engine factor', async () => {
+    it('holds DEFAULT_MAX_SPEED / engine for a clip still in the pipeline when the next clips carry a lower engine factor', async () => {
       const v = await Voice.create();
       const sent = [...clipsOf(tone(7), CLIP, { engine: 1.3 }), ...clipsOf(tone(4), CLIP, { engine: 1 })];
       v.pushEach(sent, 10);
@@ -339,9 +339,9 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       const engineOf = new Map(sent.map((c) => [c.id, c.engine]));
       expect(v.got.map((c) => c.id)).toEqual(sent.map((c) => c.id));
       const worst = Math.max(...v.got.map((c) => (engineOf.get(c.id) ?? 1) * c.rateMax));
-      expect(worst).toBeLessThanOrEqual(MAX_CATCH_UP + 1e-9);
+      expect(worst).toBeLessThanOrEqual(DEFAULT_MAX_SPEED + 1e-9);
       // Engine 1.3 reached its cap; once the pipeline holds engine-1 input only, the rate rises past it at the slew.
-      const cap = MAX_CATCH_UP / 1.3;
+      const cap = DEFAULT_MAX_SPEED / 1.3;
       expect(v.rates).toContain(cap);
       expect(v.rates[v.rates.length - 1]).toBeGreaterThan(cap + 0.05);
       expect(maxAdjacentChange(v.rates)).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-12);
@@ -349,11 +349,11 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       // A higher-engine clip left short of a block is released by the flush under its own cap.
       const w = await Voice.create(FAST_SLEW_FOR_SHORT_FIXTURE);
       w.pushEach(clipsOf(tone(3)), 10);
-      expect(w.rates[w.rates.length - 1]).toBe(MAX_CATCH_UP);
-      const blockIn = MAX_CATCH_UP * BLOCK;
+      expect(w.rates[w.rates.length - 1]).toBe(DEFAULT_MAX_SPEED);
+      const blockIn = DEFAULT_MAX_SPEED * BLOCK;
       const held = 3 * SR - (LATENCY + w.rates.reduce((n, r) => n + Math.round(r * BLOCK), 0));
       w.push(clipsOf(tone(1).subarray(0, blockIn - held), blockIn), 10); // one more block at 1.5: nothing held after it
-      expect(w.rates[w.rates.length - 1]).toBe(MAX_CATCH_UP);
+      expect(w.rates[w.rates.length - 1]).toBe(DEFAULT_MAX_SPEED);
       const [last] = clipsOf(tone(1).subarray(0, 200), 200, { engine: 1.3 }); // short of a block even at the 1.3 cap
       const blocks = w.rates.length;
       w.push([last], 10);
@@ -362,14 +362,14 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       const back = w.got[w.got.length - 1];
       expect(back.id).toBe(last.id);
       expect(back.samples.length).toBeGreaterThan(100);
-      expect(1.3 * back.rateMax).toBeLessThanOrEqual(MAX_CATCH_UP + 1e-9);
+      expect(1.3 * back.rateMax).toBeLessThanOrEqual(DEFAULT_MAX_SPEED + 1e-9);
     });
 
     it('keeps the pitch of a tone', async () => {
       const v = await Voice.create(FAST_SLEW_FOR_SHORT_FIXTURE);
       v.pushEach(clipsOf(tone(4)), 10);
       v.flush();
-      expect(Math.max(...v.rates)).toBe(MAX_CATCH_UP);
+      expect(Math.max(...v.rates)).toBe(DEFAULT_MAX_SPEED);
       expect(Math.abs(dominantHz(v.output()) - 200) / 200).toBeLessThan(0.02);
     });
   });
@@ -381,7 +381,7 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       const v = await flushedAtCap(100);
       v.push(SECOND(), 10, 102);
       expect(v.last.entries).toBe(2);
-      expect(Math.abs(v.rates[0] - (MAX_CATCH_UP - 2 * RATE_SLEW_PER_S))).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+      expect(Math.abs(v.rates[0] - (DEFAULT_MAX_SPEED - 2 * RATE_SLEW_PER_S))).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
     });
 
     it('(b) 30 s later it enters at 1', async () => {
@@ -414,7 +414,7 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       const v = await Voice.create();
       const first = clipsOf(long.subarray(0, a));
       v.pushEach(first, 10, 0);
-      expect(v.rates[v.rates.length - 1]).toBe(MAX_CATCH_UP);
+      expect(v.rates[v.rates.length - 1]).toBe(DEFAULT_MAX_SPEED);
       v.flush(0);
       const e = v.output().length;
       v.rates.length = 0;
@@ -422,7 +422,7 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       v.pushEach(second, 10, 2);
       v.flush(2);
       expect(v.last.entries).toBe(2);
-      expect(Math.abs(v.rates[0] - (MAX_CATCH_UP - 2 * RATE_SLEW_PER_S))).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+      expect(Math.abs(v.rates[0] - (DEFAULT_MAX_SPEED - 2 * RATE_SLEW_PER_S))).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
 
       const sent = [...first, ...second];
       expect(v.got.map((c) => c.id)).toEqual(sent.map((c) => c.id));
@@ -456,7 +456,7 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       });
       expect(v.output().length).toBeGreaterThan(e);
       // And nothing runs above the cap over the engine factor.
-      for (const g of got.slice(1)) expect(g.rateMax * 1.5).toBeLessThanOrEqual(MAX_CATCH_UP + 0.05);
+      for (const g of got.slice(1)) expect(g.rateMax * 1.5).toBeLessThanOrEqual(DEFAULT_MAX_SPEED + 0.05);
     });
   });
 
@@ -504,7 +504,7 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       const a = afterPass(emits);
       expect(a.before).toBe(0);
       expect(v.last.entries).toBe(2);
-      expect(Math.abs(v.rates[0] - (MAX_CATCH_UP - 0.5 * RATE_SLEW_PER_S))).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+      expect(Math.abs(v.rates[0] - (DEFAULT_MAX_SPEED - 0.5 * RATE_SLEW_PER_S))).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
     });
 
     it('chunked delivery at 4x: speech passes at 1 before the queue reaches the entry rule, so the carry is gone and the entry starts at 1', async () => {
@@ -530,7 +530,7 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       v.push(one(new Float32Array(Math.round(0.3 * SR))), 0.2, 100.1);
       expect(emits.every((r) => r === 1)).toBe(true);
       v.push(one(tone(3)), 0.2, 100.5);
-      expect(Math.abs(v.rates[0] - (MAX_CATCH_UP - 0.5 * RATE_SLEW_PER_S))).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
+      expect(Math.abs(v.rates[0] - (DEFAULT_MAX_SPEED - 0.5 * RATE_SLEW_PER_S))).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-9);
     });
 
     it('a speech block passing at 1 drops the carry', async () => {
@@ -570,7 +570,7 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       const v = await flushedAtCap(100);
       const e = v.output().length;
       const sent = FIXTURE.slice(Math.round(0.3 * SR), Math.round(0.8 * SR));
-      const preRoll = (v.vs as unknown as { stretch: StreamingStretch }).stretch.outputSeekLength(MAX_CATCH_UP - 0.015);
+      const preRoll = (v.vs as unknown as { stretch: StreamingStretch }).stretch.outputSeekLength(DEFAULT_MAX_SPEED - 0.015);
       v.push(one(sent.subarray(0, preRoll + 100)), 0.6, 100.5);
       expect(v.rates).toEqual([]);
       v.flush(100.6);
@@ -601,7 +601,7 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       v.pushEach(clipsOf(FIXTURE), (pos) => (pos < fall ? 10 : 1));
       v.flush();
       expect([v.last.entries, v.last.exits, v.last.starved]).toEqual([1, 1, 0]);
-      expect(Math.max(...v.rates)).toBe(MAX_CATCH_UP);
+      expect(Math.max(...v.rates)).toBe(DEFAULT_MAX_SPEED);
       expect(v.rates[v.rates.length - 1]).toBe(1);
       expect(maxAdjacentChange(v.rates)).toBeLessThanOrEqual((FAST_SLEW_FOR_SHORT_FIXTURE * BLOCK_MS) / 1000 + 1e-12);
 
@@ -623,8 +623,8 @@ describe('VoiceStretcher (real Signalsmith module)', () => {
       v.flush();
       expect([v.last.entries, v.last.exits, v.last.starved]).toEqual([1, 1, 0]);
       expect(maxAdjacentChange(v.rates)).toBeLessThanOrEqual(SLEW_PER_BLOCK + 1e-12);
-      const top = v.rates.indexOf(MAX_CATCH_UP);
-      const lastTop = v.rates.lastIndexOf(MAX_CATCH_UP);
+      const top = v.rates.indexOf(DEFAULT_MAX_SPEED);
+      const lastTop = v.rates.lastIndexOf(DEFAULT_MAX_SPEED);
       const down = v.rates.indexOf(1, lastTop);
       const glideS = (n: number) => (n * BLOCK_MS) / 1000;
       expect(Math.abs(glideS(top + 1) - 0.5 / RATE_SLEW_PER_S)).toBeLessThan(0.02);
