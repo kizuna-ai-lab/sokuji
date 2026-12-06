@@ -6,6 +6,7 @@ import type { HistoryOpenSource, NotesToggleSource, PromptAction, PromptName } f
 import { reportWarning } from './diagnostics/report';
 import { describeCause } from './diagnostics/describeCause';
 import type { ReconnectAnalyticsEvents } from './session/reconnectEvents';
+import type { PlaybackSpeedProperties } from './session/speedEvents';
 
 // Analytics event types - Comprehensive product metrics for Sokuji
 /**
@@ -94,17 +95,7 @@ export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
     reconnect_failed?: boolean;
   };
   /** One per voice that played, at the run's end, just before `translation_session_end` (docs/ANALYTICS_EVENTS.md). Numbers and booleans only. */
-  'playback_speed': {
-    session_id: string; provider: string; stages?: SessionStages; channel: LegName;
-    /** The run's playback speed mode, and its number: `max` in auto, `fixed` in fixed. */
-    speed_mode: 'auto' | 'fixed'; speed_setting: number; server_paced: boolean; clips: number;
-    received_s: number; played_s: number; trimmed_s: number; stretched_s: number;
-    rate_mean: number; rate_max: number; engine_rate_mean?: number; engine_rate_max?: number; hinted_refs: number;
-    stretch_entries: number; stretch_exits: number; starved_flushes: number;
-    backlog_p50_ms: number; backlog_p95_ms: number; backlog_max_ms: number;
-    lag_p50_ms?: number; lag_p95_ms?: number; lag_max_ms?: number; lag_refs: number;
-    arrival_rate: number; arrival_rate_max_5s: number; stretch_fallbacks: number;
-  };
+  'playback_speed': { session_id: string; provider: string; stages?: SessionStages; channel: LegName } & PlaybackSpeedProperties;
   'translation_completed': {
     session_id: string;
     source_language: string;
