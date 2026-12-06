@@ -447,7 +447,7 @@
     "speedMax": "Velocidad máxima",
     "speedAutoNote": "Acorta siempre las pausas largas; acelera mientras la traducción va con retraso, hasta esta velocidad.",
     "speedFixedNote": "Toda la sesión se reproduce a esta velocidad; se conservan las pausas. 1,0× es la velocidad normal.",
-    "speedLimited": "{{service}} envía su voz traducida solo a cierta velocidad: la velocidad fija reproduce como máximo a {{max}}×.",
+    "speedLimited": "{{service}} envía su voz traducida solo hasta cierta velocidad: la velocidad fija reproduce como máximo a {{max}}×.",
     "speedNothingSpoken": "No se habla nada, así que no hay velocidad que ajustar. Se conserva tu ajuste.",
     "captionReplay": "Repetición"
   },

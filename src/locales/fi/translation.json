@@ -447,7 +447,7 @@
     "speedMax": "Huippunopeus",
     "speedAutoNote": "Lyhentää pitkät tauot aina; nopeuttaa, kun käännös on jäljessä, enintään tähän nopeuteen.",
     "speedFixedNote": "Koko istunto toistetaan tällä nopeudella; tauot säilyvät. 1,0× on normaalinopeus.",
-    "speedLimited": "{{service}} lähettää käännetyn puheensa vain tiettyä vauhtia: kiinteällä nopeudella toisto on enintään {{max}}×.",
+    "speedLimited": "{{service}} lähettää käännetyn puheensa vain tiettyyn nopeuteen asti: kiinteällä nopeudella toisto on enintään {{max}}×.",
     "speedNothingSpoken": "Mitään ei puhuta, joten säädettävää nopeutta ei ole. Asetuksesi säilyy.",
     "captionReplay": "Uudelleentoisto"
   },

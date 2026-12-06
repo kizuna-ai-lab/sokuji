@@ -447,7 +447,7 @@
     "speedMax": "Tốc độ tối đa",
     "speedAutoNote": "Luôn rút ngắn các quãng nghỉ dài; phát nhanh hơn khi bản dịch đang trễ, tối đa đến tốc độ này.",
     "speedFixedNote": "Cả phiên được phát ở tốc độ này; các quãng nghỉ được giữ nguyên. 1,0× là tốc độ bình thường.",
-    "speedLimited": "{{service}} chỉ gửi giọng dịch với một tốc độ nhất định: ở tốc độ cố định, phát tối đa {{max}}×.",
+    "speedLimited": "{{service}} gửi giọng dịch với tốc độ có giới hạn: ở tốc độ cố định, phát tối đa {{max}}×.",
     "speedNothingSpoken": "Không có gì được đọc to nên không có tốc độ nào để chỉnh. Cài đặt của bạn vẫn được giữ.",
     "captionReplay": "Phát lại"
   },
