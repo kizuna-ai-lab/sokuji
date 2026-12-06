@@ -285,6 +285,41 @@ describe('settingsStore', () => {
       expect([s.playbackSpeedMode, s.autoMaxSpeed, s.fixedSpeed]).toEqual(['auto', 1.5, 1]);
       mockSetSetting.mockResolvedValue(undefined);
     });
+
+    describe('overlapping writes (a slider drag writes on every step)', () => {
+      type Field = 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed';
+      const cases: Array<{ field: Field; set: (v: never) => Promise<void>; start: unknown; a: unknown; b: unknown }> = [
+        { field: 'playbackSpeedMode', set: (v) => useSettingsStore.getState().setPlaybackSpeedMode(v), start: 'auto', a: 'fixed', b: 'fixed' },
+        { field: 'autoMaxSpeed', set: (v) => useSettingsStore.getState().setAutoMaxSpeed(v), start: 1.5, a: 1.6, b: 1.8 },
+        { field: 'fixedSpeed', set: (v) => useSettingsStore.getState().setFixedSpeed(v), start: 1, a: 1.2, b: 1.4 },
+      ];
+      /** Two writes in flight at once, settled in order with the given outcomes; the field's value after both. */
+      const overlap = async (c: (typeof cases)[number], first: 'ok' | 'fail', second: 'ok' | 'fail') => {
+        useSettingsStore.setState({ [c.field]: c.start } as never);
+        const writes: Array<{ resolve: () => void; reject: (e: Error) => void }> = [];
+        mockSetSetting.mockImplementation(() => new Promise<void>((resolve, reject) => { writes.push({ resolve, reject }); }));
+        const settled = [c.set(c.a as never), c.set(c.b as never)];
+        await vi.waitFor(() => expect(writes).toHaveLength(2));
+        for (const [i, outcome] of [first, second].entries()) {
+          if (outcome === 'ok') writes[i].resolve(); else writes[i].reject(new Error('disk full'));
+        }
+        await Promise.all(settled);
+        mockSetSetting.mockReset().mockResolvedValue(undefined);
+        return useSettingsStore.getState()[c.field];
+      };
+
+      it.each(cases)('$field: an older write that fails does not undo the newer one that was saved', async (c) => {
+        expect(await overlap(c, 'fail', 'ok')).toBe(c.b);
+      });
+
+      it.each(cases)('$field: when both fail, the value storage still holds comes back', async (c) => {
+        expect(await overlap(c, 'fail', 'fail')).toBe(c.start);
+      });
+
+      it.each(cases)('$field: when only the newer fails, the older saved value comes back', async (c) => {
+        expect(await overlap(c, 'ok', 'fail')).toBe(c.a);
+      });
+    });
   });
 
   describe('clampChunkSentences', () => {

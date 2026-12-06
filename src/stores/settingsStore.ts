@@ -438,6 +438,32 @@ async function updateProviderSlice(
   }
 }
 
+type SpeedField = 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed';
+/**
+ * Per speed field: the newest write's number, the writes in flight, and the value storage last confirmed. Writes overlap
+ * (a slider drag writes at every step), so a failed one restores what storage holds, and only if no newer write followed
+ * it: a stale failure never undoes a newer value.
+ */
+const speedWrites: Record<SpeedField, { latest: number; pending: number; stored: unknown }> = {
+  playbackSpeedMode: { latest: 0, pending: 0, stored: undefined },
+  autoMaxSpeed: { latest: 0, pending: 0, stored: undefined },
+  fixedSpeed: { latest: 0, pending: 0, stored: undefined },
+};
+
+/** Sets a speed field and saves it; a failed save restores what storage holds unless a newer write followed (`speedWrites`). */
+async function writeSpeed<F extends SpeedField>(field: F, value: SettingsStore[F]): Promise<void> {
+  const w = speedWrites[field];
+  // With no write in flight, the store holds what storage holds.
+  if (w.pending === 0) w.stored = useSettingsStore.getState()[field];
+  const mine = ++w.latest;
+  w.pending += 1;
+  useSettingsStore.setState({ [field]: value } as Pick<SettingsStore, F>);
+  const saved = await persistSetting(`settings.common.${field}`, value);
+  w.pending -= 1;
+  if (saved) w.stored = value;
+  else if (mine === w.latest) useSettingsStore.setState({ [field]: w.stored } as Pick<SettingsStore, F>);
+}
+
 const useSettingsStore = create<SettingsStore>()(
   subscribeWithSelector((set, get) => ({
     // === Initial State ===
@@ -500,31 +526,11 @@ const useSettingsStore = create<SettingsStore>()(
       }
     },
 
-    setPlaybackSpeedMode: async (playbackSpeedMode) => {
-      const previous = get().playbackSpeedMode;
-      set({playbackSpeedMode});
-      if (!await persistSetting('settings.common.playbackSpeedMode', playbackSpeedMode)) {
-        set({playbackSpeedMode: previous});
-      }
-    },
+    setPlaybackSpeedMode: (playbackSpeedMode) => writeSpeed('playbackSpeedMode', playbackSpeedMode),
 
-    setAutoMaxSpeed: async (raw) => {
-      const autoMaxSpeed = normalizeSpeed({ max: raw }).max;
-      const previous = get().autoMaxSpeed;
-      set({autoMaxSpeed});
-      if (!await persistSetting('settings.common.autoMaxSpeed', autoMaxSpeed)) {
-        set({autoMaxSpeed: previous});
-      }
-    },
+    setAutoMaxSpeed: (raw) => writeSpeed('autoMaxSpeed', normalizeSpeed({ max: raw }).max),
 
-    setFixedSpeed: async (raw) => {
-      const fixedSpeed = normalizeSpeed({ fixed: raw }).fixed;
-      const previous = get().fixedSpeed;
-      set({fixedSpeed});
-      if (!await persistSetting('settings.common.fixedSpeed', fixedSpeed)) {
-        set({fixedSpeed: previous});
-      }
-    },
+    setFixedSpeed: (raw) => writeSpeed('fixedSpeed', normalizeSpeed({ fixed: raw }).fixed),
 
     setAutoSaveOnStop: async (autoSaveOnStop) => {
       const previous = get().autoSaveOnStop;
