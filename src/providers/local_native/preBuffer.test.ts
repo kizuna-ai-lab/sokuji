@@ -170,8 +170,8 @@ describe('SpeechPacer', () => {
     /**
      * One sentence of `totalS`, generated at `generation` × real time in chunks of `chunkS`, through a pacer whose client
      * plays at `q`, into the real speed stage in fixed mode with the real stretcher, on a virtual clock (5 ms steps).
-     * Returns the starvation flushes before the last chunk arrived, the silence between clips while it played, and the
-     * clips' rates.
+     * Returns the starvation flushes before the last chunk arrived, the silence between clips while it played, the
+     * clips' rates, and how many clips were reported and how many the timeline was given to play.
      */
     const throughStage = async (o: { q: number; generation: number; chunkS: number; totalS: number }) => {
       let now = 0;
@@ -237,7 +237,7 @@ describe('SpeechPacer', () => {
         for (let i = 1; i < played.length; i++) gapS += Math.max(0, played[i].at - played[i - 1].end);
         const seconds = reports.reduce((sum, r) => sum + r.trimmedS, 0);
         return {
-          starvedBeforeLast, gapS, clips: reports.length, firstReleaseMs,
+          starvedBeforeLast, gapS, clips: reports.length, scheduled: played.length, firstReleaseMs,
           at1xS: reports.filter((r) => r.rateMax === 1).reduce((sum, r) => sum + r.trimmedS, 0),
           rateMean: reports.reduce((sum, r) => sum + r.rateMean * r.trimmedS, 0) / seconds,
         };
@@ -254,6 +254,8 @@ describe('SpeechPacer', () => {
         const m = await throughStage({ q, generation, chunkS, totalS: 6 });
         const said = `starved before the last chunk ${m.starvedBeforeLast}, gaps ${m.gapS.toFixed(3)} s, at 1x ${m.at1xS.toFixed(2)} s, rate ${m.rateMean.toFixed(3)}, first release ${m.firstReleaseMs} ms`;
         expect(m.clips).toBe(Math.round(6 / chunkS));
+        // Reports are made even for a clip the queue refused: count what the timeline was given to play.
+        expect(m.scheduled).toBe(Math.round(6 / chunkS));
         expect(m.starvedBeforeLast, said).toBe(0);
         expect(m.gapS, said).toBeLessThan(0.001);
         expect(m.at1xS, said).toBe(0);

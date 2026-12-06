@@ -234,13 +234,22 @@ describe('SpeedStage — worker path', () => {
     expect(s.resets).toEqual([]);
   });
 
-  it("sends each clip with the user's maximum speed, read at that clip", () => {
+  it("sends each clip with the user's maximum speed, read at that clip", async () => {
     const s = scripted();
-    const r = rig({ stretcher: s.port, speed: () => ({ ...AUTO, max: 1.8 }) });
+    let max = 1.8;
+    const r = rig({ stretcher: s.port, speed: () => ({ ...AUTO, max }) });
     r.behind('speaker');
     r.stage.push('speaker', 'speaker:1:1', sine(1000));
     expect(s.pushes()).toHaveLength(1);
     expect(s.pushes()[0].clips!.map((c) => c.cap)).toEqual([1.8]);
+    // A maximum cached at the stage's creation or at its first clip would send 1.8 again.
+    max = 1.2;
+    r.stage.push('speaker', 'speaker:1:2', sine(1000));
+    const first = s.pushes()[0];
+    first.resolve(back(first.clips));
+    await settle();
+    expect(s.pushes()).toHaveLength(2);
+    expect(s.pushes()[1].clips!.map((c) => c.cap)).toEqual([1.2]);
   });
 
   it('sends a clip of a voice 3 s behind to the worker and enqueues it whole, under its key, when it comes back', async () => {
