@@ -21,6 +21,7 @@ import { realClock } from '../../../src/lib/contract/clock';
 import { GEMINI_DEFAULTS } from '../../../src/providers/gemini/settings';
 import { audioFrame as geminiAudio, base64ToPcm, decodeServerMessage, liveUrl, pcmRate, setupFrame } from '../../../src/providers/gemini/wire';
 import { DEFAULT_MAX_SPEED } from '../../../src/lib/audio/speed/constants';
+import { normalizeSpeed } from '../../../src/lib/audio/speed/setting';
 import { palabraLanguages } from '../../../src/providers/palabraai/languages';
 import { PALABRA_DEFAULTS } from '../../../src/providers/palabraai/settings';
 import { GET_TASK, END_TASK, decodeMessage as palabraDecode, transcriptionOf, directUrl, inputAudio, outputAudioOf, setTask } from '../../../src/providers/palabraai/wire';
@@ -275,13 +276,22 @@ async function ast2(): Promise<void> {
   await sleep(1500); ws.close(1000);
 }
 
+/** A speed from the environment: absent when unset or empty; a value that is not a number stops the probe rather than run at a default. */
+function envSpeed(name: string): number | undefined {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return undefined;
+  const value = Number(raw);
+  if (!Number.isFinite(value)) throw new Error(`${name} must be a number, not ${JSON.stringify(raw)}`);
+  return value;
+}
+
 async function soniox(): Promise<void> {
   const key = keyOf('soniox-key');
   const region = (process.env.SONIOX_REGION ?? 'us') as never;
   // The playback speed setting the run starts with: auto up to CU_MAX_SPEED (default 1.5), or, with CU_FIXED_SPEED, fixed at that speed.
-  const speed = process.env.CU_FIXED_SPEED
-    ? { mode: 'fixed' as const, max: DEFAULT_MAX_SPEED, fixed: Number(process.env.CU_FIXED_SPEED) }
-    : { mode: 'auto' as const, max: Number(process.env.CU_MAX_SPEED ?? DEFAULT_MAX_SPEED), fixed: 1 };
+  // Normalized as the app's store normalizes it, so the probe asks the engine only for what the app could.
+  const fixed = envSpeed('CU_FIXED_SPEED');
+  const speed = normalizeSpeed(fixed !== undefined ? { mode: 'fixed', fixed } : { mode: 'auto', max: envSpeed('CU_MAX_SPEED') ?? DEFAULT_MAX_SPEED });
   const SHARED = { speed, pauses: { sourceSeconds: 1, translationSeconds: 1 }, reversed: () => false, segmentation: { mode: 'off', sentencesPerRow: 0 }, models: [], speaks: true } as never;
   const events = eventsFrom((e: any) => {
     if (e.kind === 'audio') { const pcm: Int16Array = e.payload.pcm; audio(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength)); }
