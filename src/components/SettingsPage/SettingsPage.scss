@@ -664,15 +664,30 @@
       input[type='range'] { flex: none; width: 110px; accent-color: vars.$color-primary; }
       .setting-value { min-width: 3em; text-align: right; font-size: 12px; color: vars.$text-muted; font-variant-numeric: tabular-nums; }
     }
-    // The playback speed: its two choices over the slider, at the right.
-    .speed-control { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+    // The playback speed: its two choices over the slider, as wide as the dropdowns above (owner, 2026-12-06: the
+    // 110px slider was too short for a row with no switch). Wider only when a language's two labels need more.
+    .speed-control {
+      flex: 0 1 250px;
+      max-width: 250px;
+      min-width: min-content;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      .setting-row__slider {
+        display: flex;
+        input[type='range'] { flex: 1 1 auto; width: auto; min-width: 0; }
+      }
+    }
     .speed-choices {
-      display: inline-flex;
+      display: flex;
       border: 1px solid vars.$border-subtle;
       border-radius: 6px;
       overflow: hidden;
+      // Equal halves; a label longer than its half takes the room it needs instead of wrapping out of sight.
       .option-button {
-        flex: none;
+        flex: 1 1 0;
+        min-width: max-content;
+        white-space: nowrap;
         height: 24px;
         padding: 0 12px;
         border: none;
@@ -683,6 +698,17 @@
         & + .option-button { border-left: 1px solid vars.$border-subtle; }
         &.active { background: vars.$color-primary-fill; color: vars.$color-on-primary; }
         &:disabled { opacity: 0.5; cursor: not-allowed; }
+      }
+    }
+    // The speed row's control is never narrower than its two choices: the text beside it wraps instead of the
+    // choices running over it (a narrow window, the extension's side panel, a language with long labels).
+    &.setting-row--speed {
+      grid-template-columns: minmax(0, 1.35fr) minmax(min-content, 1fr) auto;
+      // Too narrow to sit beside the text at all (the extension's side panel): the control goes under it, at the left.
+      @container (max-width: 520px) {
+        grid-template-columns: minmax(0, 1fr);
+        .setting-row__control { justify-content: flex-start; }
+        .setting-row__switch-gap { display: none; }
       }
     }
     .setting-row__switch { margin: 0; }
