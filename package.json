@@ -1,7 +1,7 @@
 {
   "name": "sokuji",
   "productName": "Sokuji",
-  "version": "0.53.1",
+  "version": "0.54.0",
   "nativeVersion": "1.6.0",
   "private": true,
   "main": "dist-electron/main.js",
