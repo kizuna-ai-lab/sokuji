@@ -6,6 +6,7 @@ import type { ClipKey } from '../../lib/audio/clipKey';
 import { FIXED_STARVE_MARGIN_S, STRETCH_PRE_ROLL_S } from '../../lib/audio/speed/constants';
 import { SpeedStage, type ClipReport, type StretchPort, type StretchReply } from '../../lib/audio/speed/stage';
 import { createInlineStretch } from '../../lib/audio/speed/stretch/inlineStretch';
+import { StreamingStretch } from '../../lib/audio/speed/stretch/streamingStretch';
 import { createVirtualClock } from '../../lib/contract/clock';
 import {
   DEFAULT_EXPECTED_CHUNK_S, MIN_RATE_SPAN_MS, SpeechPacer, expectedChunkS, generationRate, projectPlayback, shouldStart, stageLeadS, type HoldInputs,
@@ -187,7 +188,7 @@ describe('SpeechPacer', () => {
           return () => { if (!clip.done) { clip.done = true; onEnded(); } };
         },
       };
-      const inline = createInlineStretch();
+      const inline = createInlineStretch(() => StreamingStretch.create());
       const out = new Set<Promise<StretchReply>>();
       const track = (p: Promise<StretchReply>) => { out.add(p); const done = () => { out.delete(p); }; p.then(done, done); return p; };
       const port: StretchPort = { ...inline, push: (...a) => track(inline.push(...a)), flush: (...a) => track(inline.flush(...a)) };

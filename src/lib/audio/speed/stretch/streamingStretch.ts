@@ -1,6 +1,7 @@
 import createModule, { type SignalsmithStretchModule } from './signalsmithStretch.mjs';
+import { STRETCH_SAMPLE_RATE, type Stretch } from './stretch';
 
-export const STRETCH_SAMPLE_RATE = 24000;
+export { STRETCH_SAMPLE_RATE };
 
 let modulePromise: Promise<SignalsmithStretchModule> | null = null;
 
@@ -16,7 +17,7 @@ function loadModule(): Promise<SignalsmithStretchModule> {
 }
 
 /** One Signalsmith Stretch instance (mono, 24 kHz, default preset) for one voice. */
-export class StreamingStretch {
+export class StreamingStretch implements Stretch {
   readonly inputLatency: number;
   readonly outputLatency: number;
   private handle: number;

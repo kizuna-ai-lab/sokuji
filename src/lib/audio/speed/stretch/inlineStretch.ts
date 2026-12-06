@@ -1,8 +1,8 @@
 import type { StretchPort } from '../stage';
 import { createStretchHandler, type ToWorker } from './stretchHandler';
 
-/** The stretch port in this realm (Node, the replay script): the worker's handler, awaited directly. */
-export function createInlineStretch(make?: Parameters<typeof createStretchHandler>[0]): StretchPort {
+/** The stretch port in this realm (Node, the replay script, a platform without workers): the worker's handler, awaited directly, over the stretchers `make` builds. */
+export function createInlineStretch(make: Parameters<typeof createStretchHandler>[0]): StretchPort {
   const handler = createStretchHandler(make);
   let id = 0;
   let disposed = false;

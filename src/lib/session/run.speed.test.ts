@@ -8,6 +8,7 @@ import type { AudioGraph } from '../audio/graph';
 import { createPcmTap } from '../audio/pcmTap';
 import type { RoutingSettings } from '../audio/routes';
 import { createInlineStretch } from '../audio/speed/stretch/inlineStretch';
+import { StreamingStretch } from '../audio/speed/stretch/streamingStretch';
 import { createVirtualClock } from '../contract/clock';
 import { SpeedFacts } from './speedFacts';
 import type { LegName } from '../conversation/types';
@@ -315,7 +316,7 @@ describe('run — the flood script through the runner, playback and the stretche
   async function flood(on: boolean) {
     const clock = createVirtualClock(0);
     const { graph, advance } = movingGraph();
-    const stretcher = createInlineStretch();
+    const stretcher = createInlineStretch(() => StreamingStretch.create());
     // The run's calls to the stretcher in flight: a step waits for them, as the real worker's replies would arrive in time.
     const outstanding = new Set<Promise<unknown>>();
     const track = <T>(p: Promise<T>): Promise<T> => { outstanding.add(p); const done = () => { outstanding.delete(p); }; p.then(done, done); return p; };

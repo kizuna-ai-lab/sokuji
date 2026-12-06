@@ -19,6 +19,7 @@ import { ClipQueue, type AudioTimeline } from '../../../src/lib/audio/clipQueue'
 import type { ClipKey } from '../../../src/lib/audio/clipKey';
 import { SpeedStage, type ClipReport, type StretchPort, type StretchReply } from '../../../src/lib/audio/speed/stage';
 import { createInlineStretch } from '../../../src/lib/audio/speed/stretch/inlineStretch';
+import { StreamingStretch } from '../../../src/lib/audio/speed/stretch/streamingStretch';
 import { VoiceStretcher } from '../../../src/lib/audio/speed/stretch/voiceStretcher';
 import {
   bestWindow, chunkRecording, conservation, junctionExcess, lagStats, rateVariation, readWav, wavBytes,
@@ -98,7 +99,7 @@ interface Run {
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 /** The in-process stretcher, counting the calls it has not answered yet: the first one waits for the WASM to start. */
 function trackedStretch(): { port: StretchPort; outstanding: () => number } {
-  const inner = createInlineStretch();
+  const inner = createInlineStretch(() => StreamingStretch.create());
   let n = 0;
   const track = (p: Promise<StretchReply>): Promise<StretchReply> => {
     n++;

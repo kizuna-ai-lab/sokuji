@@ -38,7 +38,7 @@ import { BLOCK_MS, FADE_MS, DEFAULT_MAX_SPEED, RATE_SLEW_PER_S, SILENCE_RMS } fr
 import { blockTarget, mayEnter, slew } from '../control';
 import { RATE_EPSILON } from '../setting';
 import type { StretchClip, StretchedClip, StretchReply } from '../stage';
-import { STRETCH_SAMPLE_RATE, type StreamingStretch } from './streamingStretch';
+import { STRETCH_SAMPLE_RATE, type Stretch } from './stretch';
 
 const SR = STRETCH_SAMPLE_RATE;
 const BLOCK_S = BLOCK_MS / 1000;
@@ -112,7 +112,7 @@ export class VoiceStretcher {
   private starved = 0;
 
   constructor(
-    private readonly stretch: StreamingStretch,
+    private readonly stretch: Stretch,
     private readonly opts: VoiceStretcherOptions = {},
   ) {
     this.inputLatency = stretch.inputLatency;

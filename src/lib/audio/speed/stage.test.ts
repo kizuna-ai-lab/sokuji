@@ -13,6 +13,7 @@ import { SilenceTrimmer } from './silence';
 import { SpeedFacts } from '../../session/speedFacts';
 import { SPEED_DEFAULTS, SPEED_OFF, type PlaybackSpeed } from './setting';
 import { createInlineStretch } from './stretch/inlineStretch';
+import { StreamingStretch } from './stretch/streamingStretch';
 import { createStretchWorker } from './stretch/stretchWorker';
 
 const reportWarningSpy = vi.hoisted(() => vi.fn());
@@ -197,7 +198,7 @@ class FakeWorker {
 
 /** The in-process stretcher (real WASM), and a wait until no call to it is outstanding. */
 function inline() {
-  const port = createInlineStretch();
+  const port = createInlineStretch(() => StreamingStretch.create());
   const out = new Set<Promise<StretchReply>>();
   const calls: string[] = [];
   const track = (p: Promise<StretchReply>) => {
@@ -759,7 +760,7 @@ describe('SpeedStage — worker path', () => {
   });
 
   it('onStretchOff is not called by a dispose', () => {
-    const r = rig({ stretcher: createInlineStretch() });
+    const r = rig({ stretcher: createInlineStretch(() => StreamingStretch.create()) });
     const heard = vi.fn();
     r.stage.onStretchOff(heard);
     r.stage.dispose();
