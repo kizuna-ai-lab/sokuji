@@ -288,10 +288,12 @@ function envSpeed(name: string): number | undefined {
 async function soniox(): Promise<void> {
   const key = keyOf('soniox-key');
   const region = (process.env.SONIOX_REGION ?? 'us') as never;
-  // The playback speed setting the run starts with: auto up to CU_MAX_SPEED (default 1.5), or, with CU_FIXED_SPEED, fixed at that speed.
-  // Normalized as the app's store normalizes it, so the probe asks the engine only for what the app could.
+  // The playback speed setting the run starts with: auto, or, with CU_FIXED_SPEED, fixed at that speed. Auto's maximum
+  // changes nothing here: the engine speaks at 1x in auto and this probe records the raw audio, with no playback stage;
+  // compare maximums with replay's --max on a capture. Normalized as the app's store normalizes it, so the probe asks
+  // the engine only for what the app could.
   const fixed = envSpeed('CU_FIXED_SPEED');
-  const speed = normalizeSpeed(fixed !== undefined ? { mode: 'fixed', fixed } : { mode: 'auto', max: envSpeed('CU_MAX_SPEED') ?? DEFAULT_MAX_SPEED });
+  const speed = normalizeSpeed(fixed !== undefined ? { mode: 'fixed', fixed } : { mode: 'auto' });
   const SHARED = { speed, pauses: { sourceSeconds: 1, translationSeconds: 1 }, reversed: () => false, segmentation: { mode: 'off', sentencesPerRow: 0 }, models: [], speaks: true } as never;
   const events = eventsFrom((e: any) => {
     if (e.kind === 'audio') { const pcm: Int16Array = e.payload.pcm; audio(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength)); }

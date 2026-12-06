@@ -92,7 +92,7 @@ This document provides a comprehensive overview of all analytics events tracked 
 - `segmentation_terminals_per_100` (object, optional): Sentence terminals per 100 raw characters, keyed `<leg>_<asr model>_<language>` — the measure of where punctuation is actually absent. Measured on the ASR's own text, before the stage inserts anything. The ASR model is `unknown` for a provider that names no model of its own; `provider` above is what tells those apart. Only sessions where the stage was active report this at all, so read it against `sentence_segmentation_active` on the matching `translation_session_start`.
 
 ### `playback_speed`
-**Description**: Sent at the end of a session, just before `translation_session_end`, once per voice that played translated speech (none for a voice that played nothing). It says how far playback fell behind and what auto speed (trimming long pauses, speeding playback up to the chosen maximum) did about it. Reported in fixed mode too (`speed_mode: fixed`). There the rates are the client's stretch only: the fixed speed, capped at the service's speed limit when it has one, over the speed the engine already spoke at. A voice that spoke at the fixed speed itself (Edge, Local Inference, a Local Native voice that honours speed) reports 1, and Soniox at fixed 1.5 (engine 1.3) about 1.15. Numbers, booleans and ids only; never text. Seconds are rounded to 0.01, milliseconds to integers.  
+**Description**: Sent at the end of a session, just before `translation_session_end`, once per voice that played translated speech (none for a voice that played nothing). It says how far playback fell behind and what auto speed (trimming long pauses, speeding playback up to the chosen maximum) did about it. Reported in fixed mode too (`speed_mode: fixed`). There the rates are the client's stretch only, as actually played. Its target is the fixed speed, capped at the service's speed limit when it has one, over the speed the engine already spoke at. A clip the stage could not stretch in time (for example a short clip still in the stretcher's start-up when the wait for more audio ran out) plays at 1 and counts as 1. A voice that spoke at the fixed speed itself (Edge, Local Inference, a Local Native voice that honours speed) reports 1, and Soniox at fixed 1.5 (engine 1.3) about 1.15. Numbers, booleans and ids only; never text. Seconds are rounded to 0.01, milliseconds to integers.  
 **Properties**:
 - `session_id` (string): Unique session identifier
 - `provider` (string): The provider that transcribes
@@ -106,9 +106,9 @@ This document provides a comprehensive overview of all analytics events tracked 
 - `played_s` (number): Seconds of speech enqueued after trimming and stretching
 - `trimmed_s` (number): Seconds removed by trimming long pauses
 - `stretched_s` (number): Seconds of speech that went through the speed-up
-- `rate_mean` (number): Playback rate over the clips' trimmed seconds, 1 when nothing was sped up
+- `rate_mean` (number): The client playback rate, weighting each clip by its seconds left after trimming (all of a clip's seconds when nothing was trimmed); 1 when every clip played at the speed it was received, below 1 when the client slowed the received speech down (a fixed speed under 1× from a service that did not speak at it)
 - `rate_max` (number): The highest playback rate reached
-- `engine_rate_mean` (number, optional): The speed factor the provider's engine made the speech at, over trimmed seconds. Averaged over all of the voice's clips, counting a clip without an engine factor as 1. Only for a voice whose provider carried one (Soniox)
+- `engine_rate_mean` (number, optional): The speed factor the provider's engine made the speech at, weighted the same way as `rate_mean`. Averaged over all of the voice's clips, counting a clip without an engine factor as 1. Only for a voice whose provider carried one (Soniox)
 - `engine_rate_max` (number, optional): The highest such factor
 - `hinted_refs` (number): Sentences that got a per-sentence speed-up hint
 - `stretch_entries` (number): Times the speed-up started on the voice
