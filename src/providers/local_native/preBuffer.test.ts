@@ -199,46 +199,51 @@ describe('SpeechPacer', () => {
       };
       const queues = { speaker: new ClipQueue<ClipKey>(timeline), participant: new ClipQueue<ClipKey>(timeline) };
       const stage = new SpeedStage(queues, { speed: () => ({ mode: 'fixed', max: 1.5, fixed: o.q }), stretcher: port }, clock);
-      const reports: ClipReport[] = [];
-      stage.onReport((r) => reports.push(r));
-      const step = async (seconds: number) => {
-        now += seconds;
-        clock.advance(seconds * 1000);
-        for (const c of sounding) if (!c.done && c.end <= now + 1e-9) { c.done = true; c.onEnded(); }
-        await settled();
-      };
-      const until = async (ms: number) => { while (clock.now() < ms - 1e-6) await step(Math.min(0.005, (ms - clock.now()) / 1000)); };
+      // The stage owns the stretcher: disposing it frees the stretcher's WASM memory, whatever the case's outcome.
+      try {
+        const reports: ClipReport[] = [];
+        stage.onReport((r) => reports.push(r));
+        const step = async (seconds: number) => {
+          now += seconds;
+          clock.advance(seconds * 1000);
+          for (const c of sounding) if (!c.done && c.end <= now + 1e-9) { c.done = true; c.onEnded(); }
+          await settled();
+        };
+        const until = async (ms: number) => { while (clock.now() < ms - 1e-6) await step(Math.min(0.005, (ms - clock.now()) / 1000)); };
 
-      let k = 0;
-      const voiced = (seconds: number) => {
-        const x = new Int16Array(Math.round(seconds * RATE));
-        for (let i = 0; i < x.length; i++) x[i] = Math.round(6000 * Math.sin((2 * Math.PI * 220 * k++) / RATE));
-        return x;
-      };
-      let n = 0;
-      let firstReleaseMs: number | undefined;
-      const pacer = new SpeechPacer({
-        rtf: 1 / o.generation, playbackRate: o.q, now: () => clock.now(),
-        release: (pcm) => { firstReleaseMs ??= clock.now(); stage.push('speaker', `speaker:1:${n++}`, pcm, { rate: o.q }); },
-      });
-      pacer.begin('x'.repeat(Math.round(o.totalS * 13)));                // estimate: totalS seconds at 13 chars per second
-      const count = Math.round(o.totalS / o.chunkS);
-      for (let i = 1; i <= count; i++) {
-        await until(((i * o.chunkS) / o.generation) * 1000);
-        pacer.push(voiced(o.chunkS));
-        await settled();
+        let k = 0;
+        const voiced = (seconds: number) => {
+          const x = new Int16Array(Math.round(seconds * RATE));
+          for (let i = 0; i < x.length; i++) x[i] = Math.round(6000 * Math.sin((2 * Math.PI * 220 * k++) / RATE));
+          return x;
+        };
+        let n = 0;
+        let firstReleaseMs: number | undefined;
+        const pacer = new SpeechPacer({
+          rtf: 1 / o.generation, playbackRate: o.q, now: () => clock.now(),
+          release: (pcm) => { firstReleaseMs ??= clock.now(); stage.push('speaker', `speaker:1:${n++}`, pcm, { rate: o.q }); },
+        });
+        pacer.begin('x'.repeat(Math.round(o.totalS * 13)));                // estimate: totalS seconds at 13 chars per second
+        const count = Math.round(o.totalS / o.chunkS);
+        for (let i = 1; i <= count; i++) {
+          await until(((i * o.chunkS) / o.generation) * 1000);
+          pacer.push(voiced(o.chunkS));
+          await settled();
+        }
+        const starvedBeforeLast = reports.reduce((sum, r) => sum + r.starved, 0);
+        pacer.end();
+        await until(clock.now() + (o.totalS / o.q) * 1000 + 3000);
+        let gapS = 0;
+        for (let i = 1; i < played.length; i++) gapS += Math.max(0, played[i].at - played[i - 1].end);
+        const seconds = reports.reduce((sum, r) => sum + r.trimmedS, 0);
+        return {
+          starvedBeforeLast, gapS, clips: reports.length, firstReleaseMs,
+          at1xS: reports.filter((r) => r.rateMax === 1).reduce((sum, r) => sum + r.trimmedS, 0),
+          rateMean: reports.reduce((sum, r) => sum + r.rateMean * r.trimmedS, 0) / seconds,
+        };
+      } finally {
+        stage.dispose();
       }
-      const starvedBeforeLast = reports.reduce((sum, r) => sum + r.starved, 0);
-      pacer.end();
-      await until(clock.now() + (o.totalS / o.q) * 1000 + 3000);
-      let gapS = 0;
-      for (let i = 1; i < played.length; i++) gapS += Math.max(0, played[i].at - played[i - 1].end);
-      const seconds = reports.reduce((sum, r) => sum + r.trimmedS, 0);
-      return {
-        starvedBeforeLast, gapS, clips: reports.length, firstReleaseMs,
-        at1xS: reports.filter((r) => r.rateMax === 1).reduce((sum, r) => sum + r.trimmedS, 0),
-        rateMean: reports.reduce((sum, r) => sum + r.rateMean * r.trimmedS, 0) / seconds,
-      };
     };
 
     // Generation comfortably faster than the client plays (1.2 and 2 times q), sped up and slowed down, in the chunk sizes

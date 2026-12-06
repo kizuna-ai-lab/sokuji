@@ -1280,34 +1280,40 @@ describe('SpeedStage — fixed speed, streamed arrival (real stretcher)', () => 
       flush: (voice, atS) => w.port.flush(voice, atS).then(seen(atS)),
     };
     const r = rig({ stretcher: port, speed: () => ({ mode: 'fixed', max: 1.5, fixed: o.rate }) });
-    const next = toneStream();
-    const count = Math.round((o.totalS ?? 10) / o.chunkS);
-    const until = async (ms: number) => {
-      while (r.clock.now() < ms - 1e-6) {
-        r.advance(Math.min(STEP_S, (ms - r.clock.now()) / 1000));
+    // The stage owns the stretcher: disposing it frees the stretcher's WASM memory, whatever the case's outcome.
+    try {
+      const next = toneStream();
+      const count = Math.round((o.totalS ?? 10) / o.chunkS);
+      const until = async (ms: number) => {
+        while (r.clock.now() < ms - 1e-6) {
+          r.advance(Math.min(STEP_S, (ms - r.clock.now()) / 1000));
+          await w.settled();
+        }
+      };
+      for (let i = 0; i < count; i++) {
+        await until(((i * o.chunkS) / o.arrival) * 1000);
+        r.stage.push('speaker', `speaker:1:${i}`, next(o.chunkS), { rate: o.rate });
         await w.settled();
       }
-    };
-    for (let i = 0; i < count; i++) {
-      await until(((i * o.chunkS) / o.arrival) * 1000);
-      r.stage.push('speaker', `speaker:1:${i}`, next(o.chunkS), { rate: o.rate });
-      await w.settled();
+      const starvedBeforeLast = r.reports.reduce((n, x) => n + x.starved, 0);
+      await until(r.clock.now() + 3000);
+      expect(r.reports).toHaveLength(count);
+      expect(r.stage.holding('speaker')).toBe(0);
+      const sum = (xs: readonly ClipReport[], f: (x: ClipReport) => number) => xs.reduce((n, x) => n + f(x), 0);
+      const after = r.reports.filter((x) => firstEntryMs !== undefined && x.arrivedAt > firstEntryMs);
+      let gapS = 0;
+      for (let i = 1; i < r.played.length; i++) gapS += Math.max(0, r.played[i].at - (r.played[i - 1].at + r.played[i - 1].pcm.length / RATE));
+      return {
+        at1xS: sum(after.filter((x) => x.rateMax === 1), (x) => x.trimmedS),
+        rateMean: sum(r.reports, (x) => x.rateMean * x.trimmedS) / sum(r.reports, (x) => x.trimmedS),
+        starvedBeforeLast,
+        gapS,
+        keys: r.keys('speaker'),
+        count,
+      };
+    } finally {
+      r.stage.dispose();
     }
-    const starvedBeforeLast = r.reports.reduce((n, x) => n + x.starved, 0);
-    await until(r.clock.now() + 3000);
-    expect(r.reports).toHaveLength(count);
-    expect(r.stage.holding('speaker')).toBe(0);
-    const sum = (xs: readonly ClipReport[], f: (x: ClipReport) => number) => xs.reduce((n, x) => n + f(x), 0);
-    const after = r.reports.filter((x) => firstEntryMs !== undefined && x.arrivedAt > firstEntryMs);
-    let gapS = 0;
-    for (let i = 1; i < r.played.length; i++) gapS += Math.max(0, r.played[i].at - (r.played[i - 1].at + r.played[i - 1].pcm.length / RATE));
-    return {
-      at1xS: sum(after.filter((x) => x.rateMax === 1), (x) => x.trimmedS),
-      rateMean: sum(r.reports, (x) => x.rateMean * x.trimmedS) / sum(r.reports, (x) => x.trimmedS),
-      starvedBeforeLast,
-      gapS,
-      keys: r.keys('speaker'),
-    };
   }
 
   it("keeps FIXED_STARVE_MARGIN_S above the queue's STARVED_S, so a flush has time to come back, and below its LEAD_S, which a stream arriving as fast as it plays keeps queued", () => {
@@ -1331,7 +1337,7 @@ describe('SpeedStage — fixed speed, streamed arrival (real stretcher)', () => 
       expect(Math.abs(m.rateMean - row.rate) / row.rate, said).toBeLessThan(0.02);
       expect(m.starvedBeforeLast, said).toBe(0);
       expect(m.gapS, said).toBeLessThan(0.001);
-      expect(m.keys).toEqual(Array.from({ length: m.keys.length }, (_, i) => `speaker:1:${i}`));
+      expect(m.keys).toEqual(Array.from({ length: m.count }, (_, i) => `speaker:1:${i}`));
     }, 120_000);
   }
 });
