@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
-import { shallow } from 'zustand/shallow';
 import { useMemo } from 'react';
 import { sanitizeEvent } from './sanitizeEvent';
 import { redact } from '../lib/diagnostics/redact';
@@ -259,8 +258,8 @@ function severityForEventType(eventType: string): LogEntry['type'] {
   return 'info';
 }
 
-// Create the Zustand store
-const useLogStore = create<LogStore>(
+// Create the Zustand store (zustand 5: curried, so the middleware's mutators are typed)
+const useLogStore = create<LogStore>()(
   subscribeWithSelector((set, get) => ({
     logs: [],
     pendingLogs: [],
@@ -574,7 +573,8 @@ export const useAddLog = () => useLogStore(state => state.addLog);
 export const useAddRealtimeEvent = () => useLogStore(state => state.addRealtimeEvent);
 export const useClearLogs = () => useLogStore(state => state.clearLogs);
 // Use pre-computed allLogs to prevent creating new arrays on every render
-export const useLogData = () => useLogStore(state => state.allLogs, shallow);
+// zustand 5's hook takes no equality function (the `shallow` this passed was ignored): allLogs is replaced, never mutated, so the reference is the change.
+export const useLogData = () => useLogStore(state => state.allLogs);
 
 // For backwards compatibility, provide a combined hook
 export const useLogActions = () => {
