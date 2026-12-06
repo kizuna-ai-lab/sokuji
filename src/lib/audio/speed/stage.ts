@@ -233,12 +233,17 @@ export class SpeedStage {
     return () => { this.changeListeners.delete(listener); };
   }
 
-  /** Drops what waits or is in the worker (nothing of it plays), resets the voice's stretcher and trimmer. */
+  /**
+   * Drops what waits or is in the worker (nothing of it plays), resets the voice's stretcher and trimmer. The stream
+   * events of that audio are dropped with it: the next run on the stage reports none of them.
+   */
   clear(voice?: LegName): void {
     for (const name of voice ? [voice] : VOICES) {
-      this.voices[name].trimmer.reset();
-      this.voices[name].clears += 1;
+      const v = this.voices[name];
+      v.trimmer.reset();
+      v.clears += 1;
       this.forget(name);
+      v.counted = { entries: v.last.entries, exits: v.last.exits, starved: v.last.starved };
       this.changed(name);
     }
   }
@@ -308,6 +313,13 @@ export class SpeedStage {
         (reply) => {
           if (v.generation === generation) this.onReply(voice, reply);
           else if (overtaken && v.clears === clearsAtCall) this.failures = 0;
+          // Asked before a clear: its events belong to dropped audio. The worker's counts are cumulative, so they are
+          // taken as counted here, or the next reply would report them.
+          if (v.generation !== generation && v.clears !== clearsAtCall) {
+            const counts = { entries: reply.entries, exits: reply.exits, starved: reply.starved };
+            v.last = { ...v.last, ...counts };
+            v.counted = counts;
+          }
         },
         (error: unknown) => {
           if (v.generation === generation) this.onFailure(voice, error);

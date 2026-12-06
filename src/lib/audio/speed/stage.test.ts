@@ -935,6 +935,57 @@ describe('SpeedStage — worker path', () => {
     expect(b.facts.summaries(SPEED_DEFAULTS)[0]).toMatchObject({ clips: 2, stretch_entries: 0, stretch_exits: 0, starved_flushes: 0 });
   });
 
+  describe('a run stopped while behind: the next run on the stage counts none of its stream events', () => {
+    const runOn = (r: ReturnType<typeof rig>) => {
+      const facts = new SpeedFacts({ conversation: () => undefined, speed: () => ({ mode: 'auto', max: 1.5, fixed: 1 }), backlogS: () => 0, clock: createVirtualClock(0) });
+      const off = r.stage.onReport((rep) => facts.report(rep));
+      return { facts, off };
+    };
+    const stop = (r: ReturnType<typeof rig>, run: ReturnType<typeof runOn>) => {
+      run.off();
+      r.stage.clear();
+      r.queues.speaker.clear();
+    };
+
+    it('the events of audio the worker still held, which never played', async () => {
+      const s = scripted();
+      const r = rig({ stretcher: s.port });
+      const a = runOn(r);
+      r.behind('speaker');
+      r.stage.push('speaker', 'speaker:1:1', tone(500));
+      const push = s.pushes()[0];
+      // The worker keeps the clip: the reply carries the stream's events but no audio.
+      push.resolve(back([], { holding: true, stretching: true, entries: 1, exits: 0, starved: 1 }));
+      await settle();
+      stop(r, a);
+
+      const b = runOn(r);
+      r.stage.push('speaker', 'speaker:2:1', tone(500));
+      expect(b.facts.summaries(SPEED_DEFAULTS)[0]).toMatchObject({ clips: 1, stretch_entries: 0, stretch_exits: 0, starved_flushes: 0 });
+    });
+
+    it('the events of a call the stop overtook, answered after it', async () => {
+      const s = scripted();
+      const r = rig({ stretcher: s.port });
+      const a = runOn(r);
+      r.behind('speaker');
+      r.stage.push('speaker', 'speaker:1:1', tone(500));
+      const overtaken = s.pushes()[0];
+      stop(r, a);
+      // The worker's counts are cumulative: this late answer's events are in every later answer too.
+      overtaken.resolve(back(overtaken.clips, { entries: 2, exits: 1, starved: 1 }));
+      await settle();
+
+      const b = runOn(r);
+      r.behind('speaker');
+      r.stage.push('speaker', 'speaker:2:1', tone(500));
+      const next = s.pushes()[1];
+      next.resolve(back(next.clips, { entries: 3, exits: 1, starved: 1 }));
+      await settle();
+      expect(b.facts.summaries(SPEED_DEFAULTS)[0]).toMatchObject({ stretch_entries: 1, stretch_exits: 0, starved_flushes: 0 });
+    });
+  });
+
   it('a clip the queue refuses does not hold back the clips after it: they are enqueued, the clip leaves the worker list, and the voice goes idle', async () => {
     const s = scripted();
     const r = rig({ stretcher: s.port });
