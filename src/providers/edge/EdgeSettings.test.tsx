@@ -173,13 +173,9 @@ describe("Edge's settings", () => {
     expect(screen.queryAllByRole('combobox')).toHaveLength(0);
   });
 
-  it('shows the speed, and keeps a change in Edge\'s own settings', () => {
+  it('has no speed slider of its own: the speed is the shared playback speed', () => {
     render(<EdgeCard />);
-    const speed = screen.getByRole('slider', { name: 'Speech Speed' });
-    expect(speed).toHaveValue('1');
-    fireEvent.change(speed, { target: { value: '1.4' } });
-    expect(saved().speed).toBe(1.4);
-    expect(screen.getByText('1.4x')).toBeInTheDocument();
+    expect(screen.queryByRole('slider', { name: 'Speech Speed' })).toBeNull();
   });
 
   it("writes Edge's entry and leaves the local provider's alone", async () => {

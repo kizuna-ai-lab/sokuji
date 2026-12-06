@@ -809,13 +809,14 @@ describe('runner — stopping', () => {
     await runner.stop();
     const sent = events('playback_speed') as Array<Record<string, unknown>>;
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ session_id: 'run1', provider: 'fake', stages: STAGES, channel: 'speaker', enabled: false, server_paced: false, clips: 1, received_s: 2, rate_mean: 1, backlog_max_ms: 500 });
+    expect(sent[0]).toMatchObject({ session_id: 'run1', provider: 'fake', stages: STAGES, channel: 'speaker', speed_setting: 1, server_paced: false, clips: 1, received_s: 2, rate_mean: 1, backlog_max_ms: 500 });
     const event = sent[0];
     const STRINGS = ['session_id', 'provider', 'channel'];
-    const BOOLEANS = ['enabled', 'server_paced'];
+    const BOOLEANS = ['server_paced'];
+    const ENUMS = ['speed_mode'];
     const OBJECTS = ['stages'];
     const NUMBERS = [
-      'clips', 'received_s', 'played_s', 'trimmed_s', 'stretched_s', 'rate_mean', 'rate_max', 'hinted_refs',
+      'speed_setting', 'clips', 'received_s', 'played_s', 'trimmed_s', 'stretched_s', 'rate_mean', 'rate_max', 'hinted_refs',
       'stretch_entries', 'stretch_exits', 'starved_flushes', 'backlog_p50_ms', 'backlog_p95_ms', 'backlog_max_ms',
       'lag_refs', 'arrival_rate', 'arrival_rate_max_5s', 'stretch_fallbacks',
     ];
@@ -823,6 +824,7 @@ describe('runner — stopping', () => {
     for (const [key, value] of Object.entries(event)) {
       if (STRINGS.includes(key)) expect(typeof value, key).toBe('string');
       else if (BOOLEANS.includes(key)) expect(typeof value, key).toBe('boolean');
+      else if (ENUMS.includes(key)) expect(['auto', 'fixed'], key).toContain(value);
       else if (OBJECTS.includes(key)) expect(value, key).toEqual(STAGES);
       else if (NUMBERS.includes(key) || OPTIONAL_NUMBERS.includes(key)) {
         expect(typeof value, key).toBe('number');

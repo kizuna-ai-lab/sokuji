@@ -57,6 +57,8 @@ export const openaiLiveProvider: Provider<LiveSettings, LiveCredentials, LiveCon
   units: [wholeUnitOf<LiveSettings, LiveCredentials, LiveConfig>({
     // Text only is offered (ruling 1): the API always speaks — and bills the audio — and a leg that does not speak drops it; the participant speaks on its switch.
     speech: 'optional',
+    // Fixed speed plays this service's speech at most 1×: its engine takes no speed.
+    speedLimit: 1,
     // An interpreter takes no typed text (ruling 9).
     textInput: () => false,
     // Our own silence timers end segments (the old offer: pause, no auto, sizes).

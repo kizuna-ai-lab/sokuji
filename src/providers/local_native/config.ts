@@ -1,3 +1,4 @@
+import { SPEED_DEFAULTS, engineSpeedFor } from '../../lib/audio/speed/setting';
 import type { SessionContext } from '../../lib/contract/adapter';
 import type { LegName } from '../../lib/conversation/types';
 import { voiceCapability, type VoiceCapability } from '../../lib/local-inference/native/nativeCatalog';
@@ -151,7 +152,7 @@ export function buildLocalNative(
     const catalog = facts.catalog();
     config.tts = {
       ...stage(resolved.tts, s.ttsDevice),
-      speed: s.ttsSpeed,
+      speed: engineSpeedFor(shared.speed ?? SPEED_DEFAULTS, { min: 0.5, max: 2 }),
       voice: s.ttsVoice,
       capability: catalog[resolved.tts.modelId] ? voiceCapability(catalog[resolved.tts.modelId]) : null,
     };

@@ -7,7 +7,7 @@ describe('Local Native settings', () => {
   // less the ones the global pair, the turn mode and the app's turn detection own: each stored value is read under
   // the same `settings.localNative.<field>` key, as it is (#578 ruling 7).
   const OLD_SLICE_FIELDS = [
-    'selections', 'ttsSpeed',
+    'selections',
     'useTemplateMode', 'systemPrompt', 'asrDevice', 'translationDevice', 'ttsDevice', 'ttsVoice',
   ];
 
@@ -17,7 +17,7 @@ describe('Local Native settings', () => {
 
   it("keeps the old slice's defaults", () => {
     expect(LOCAL_NATIVE_DEFAULTS).toEqual({
-      selections: {}, ttsSpeed: 1.0, ttsVoice: '',
+      selections: {}, ttsVoice: '',
       asrDevice: 'auto', translationDevice: 'auto', ttsDevice: 'auto',
       useTemplateMode: true, systemPrompt: '', participantSystemPrompt: '',
     });

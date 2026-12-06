@@ -2,15 +2,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createVirtualClock } from '../../contract/clock';
 import type { LegName } from '../../conversation/types';
-import { ClipQueue, LEAD_S, type AudioTimeline } from '../clipQueue';
+import { ClipQueue, LEAD_S, STARVED_S, type AudioTimeline } from '../clipQueue';
 import type { ClipKey } from '../clipKey';
-import { STARVE_MARGIN_S, STRETCH_FAILURES_OFF } from './constants';
+import { FIXED_ENTRY_WAIT_MS, FIXED_STARVE_MARGIN_S, STARVE_MARGIN_S, STRETCH_FAILURES_OFF } from './constants';
 import {
   SpeedStage, toFloat32, toInt16,
   type SpeedOptions, type ClipFacts, type ClipReport, type StretchClip, type StretchPort, type StretchReply,
 } from './stage';
 import { SilenceTrimmer } from './silence';
 import { SpeedFacts } from '../../session/speedFacts';
+import { SPEED_DEFAULTS, SPEED_OFF, type PlaybackSpeed } from './setting';
 import { createInlineStretch } from './stretch/inlineStretch';
 import { createStretchWorker } from './stretch/stretchWorker';
 
@@ -20,6 +21,7 @@ vi.mock('../../diagnostics/report', async (importOriginal) => {
   return { ...actual, reportWarning: reportWarningSpy };
 });
 
+const AUTO: PlaybackSpeed = { mode: 'auto', max: 1.5, fixed: 1 };
 const RATE = 24000;
 const ms = (n: number) => Math.round((n * RATE) / 1000);
 const tone = (n: number) => new Int16Array(ms(n)).fill(6000);
@@ -37,7 +39,7 @@ function setup(enabled = () => true) {
     return new ClipQueue<ClipKey>(timeline);
   };
   const queues = { speaker: mk('speaker'), participant: mk('participant') };
-  const stage = new SpeedStage(queues, { enabled }, createVirtualClock(0));
+  const stage = new SpeedStage(queues, { speed: () => (enabled() ? AUTO : SPEED_OFF) }, createVirtualClock(0));
   return { stage, queues, played };
 }
 
@@ -140,7 +142,7 @@ function rig(options: Partial<SpeedOptions> = {}) {
     return queue;
   };
   const queues = { speaker: mk('speaker'), participant: mk('participant') };
-  const stage = new SpeedStage(queues, { enabled: () => true, ...options }, clock);
+  const stage = new SpeedStage(queues, { speed: () => AUTO, ...options }, clock);
   const reports: ClipReport[] = [];
   stage.onReport((r) => reports.push(r));
   const advance = (seconds: number) => {
@@ -179,7 +181,7 @@ function scripted() {
 function back(clips: StretchClip[], o: Partial<StretchReply> = {}): StretchReply {
   return {
     clips: clips.map((c) => ({ id: c.id, samples: c.samples.slice(0, Math.round(c.samples.length / 1.25)), rateMean: 1.25, rateMax: 1.3 })),
-    holding: false, stretching: false, entries: 1, exits: 0, starved: 0, ...o,
+    holding: false, stretching: false, entering: false, entries: 1, exits: 0, starved: 0, ...o,
   };
 }
 
@@ -230,6 +232,15 @@ describe('SpeedStage — worker path', () => {
     expect(r.keys('speaker')).toEqual(['speaker:1:0', 'speaker:1:1', 'speaker:1:2']);
     expect(s.calls).toEqual([]);
     expect(s.resets).toEqual([]);
+  });
+
+  it("sends each clip with the user's maximum speed, read at that clip", () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port, speed: () => ({ ...AUTO, max: 1.8 }) });
+    r.behind('speaker');
+    r.stage.push('speaker', 'speaker:1:1', sine(1000));
+    expect(s.pushes()).toHaveLength(1);
+    expect(s.pushes()[0].clips!.map((c) => c.cap)).toEqual([1.8]);
   });
 
   it('sends a clip of a voice 3 s behind to the worker and enqueues it whole, under its key, when it comes back', async () => {
@@ -440,7 +451,7 @@ describe('SpeedStage — worker path', () => {
 
   it('never stretches when disabled, nor without a port', () => {
     const s = scripted();
-    const off = rig({ enabled: () => false, stretcher: s.port });
+    const off = rig({ speed: () => SPEED_OFF, stretcher: s.port });
     off.behind('speaker');
     const clip = cat(silence(600), tone(500));
     off.stage.push('speaker', 'speaker:1:1', clip);
@@ -457,7 +468,7 @@ describe('SpeedStage — worker path', () => {
   it('switched off while clips are in the worker: they play first, at 1×, then the new clip as it came; the late reply is dropped', async () => {
     let on = true;
     const s = scripted();
-    const r = rig({ enabled: () => on, stretcher: s.port });
+    const r = rig({ speed: () => (on ? AUTO : SPEED_OFF), stretcher: s.port });
     r.behind('speaker');
     r.stage.push('speaker', 'speaker:1:1', tone(500));
     r.stage.push('speaker', 'speaker:1:2', tone(400));
@@ -894,7 +905,7 @@ describe('SpeedStage — worker path', () => {
     const s = scripted();
     const r = rig({ stretcher: s.port });
     const run = () => {
-      const facts = new SpeedFacts({ conversation: () => undefined, enabled: () => true, backlogS: () => 0, clock: createVirtualClock(0) });
+      const facts = new SpeedFacts({ conversation: () => undefined, speed: () => ({ mode: 'auto', max: 1.5, fixed: 1 }), backlogS: () => 0, clock: createVirtualClock(0) });
       const off = r.stage.onReport((rep) => facts.report(rep));
       return { facts, off };
     };
@@ -904,7 +915,7 @@ describe('SpeedStage — worker path', () => {
     const push = s.pushes()[0];
     push.resolve(back(push.clips, { entries: 2, exits: 2, starved: 1 }));
     await settle();
-    expect(a.facts.summaries(true)[0]).toMatchObject({ stretch_entries: 2, stretch_exits: 2, starved_flushes: 1 });
+    expect(a.facts.summaries(SPEED_DEFAULTS)[0]).toMatchObject({ stretch_entries: 2, stretch_exits: 2, starved_flushes: 1 });
     a.off();
     r.stage.clear();
     r.queues.speaker.clear();
@@ -912,7 +923,7 @@ describe('SpeedStage — worker path', () => {
     const b = run();
     r.stage.push('speaker', 'speaker:2:1', tone(500));
     r.stage.push('speaker', 'speaker:2:2', tone(500));
-    expect(b.facts.summaries(true)[0]).toMatchObject({ clips: 2, stretch_entries: 0, stretch_exits: 0, starved_flushes: 0 });
+    expect(b.facts.summaries(SPEED_DEFAULTS)[0]).toMatchObject({ clips: 2, stretch_entries: 0, stretch_exits: 0, starved_flushes: 0 });
   });
 
   it('a clip the queue refuses does not hold back the clips after it: they are enqueued, the clip leaves the worker list, and the voice goes idle', async () => {
@@ -944,7 +955,7 @@ describe('SpeedStage — worker path', () => {
   it('turning the setting off resets the voice\'s trimmer and, when its last reply carried a rate, its stretcher: back on, it starts from 1× with nothing carried', async () => {
     let on = true;
     const s = scripted();
-    const r = rig({ enabled: () => on, stretcher: s.port });
+    const r = rig({ speed: () => (on ? AUTO : SPEED_OFF), stretcher: s.port });
     r.behind('speaker');
     r.stage.push('speaker', 'speaker:1:1', tone(500));
     const push = s.pushes()[0];
@@ -1032,6 +1043,303 @@ describe('SpeedStage — worker path', () => {
     // Back below the line, the voice's clips go straight to the queue again.
     expect(final).toMatchObject({ stretchedS: 0, rateMean: 1 });
   });
+});
+
+describe('SpeedStage — fixed speed', () => {
+  const FIXED = (fixed: number): PlaybackSpeed => ({ mode: 'fixed', max: 1.5, fixed });
+
+  it('at 1.0 with no facts, enqueues the very same untrimmed pcm and never calls the port', () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port, speed: () => FIXED(1) });
+    const clip = cat(silence(1000), tone(500));
+    r.stage.push('speaker', 'speaker:1:0', clip);
+    expect(r.played[0].pcm).toBe(clip);
+    expect(s.calls).toEqual([]);
+    expect(r.stage.holding('speaker')).toBe(0);
+  });
+
+  it('sends a clip of rate 1.5 untrimmed, with its rate, even on an idle voice', () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port, speed: () => FIXED(1.5) });
+    const clip = cat(silence(1000), tone(500));
+    r.stage.push('speaker', 'speaker:1:0', clip, { rate: 1.5 });
+    expect(s.pushes()).toHaveLength(1);
+    expect(s.pushes()[0].clips).toHaveLength(1);
+    expect(s.pushes()[0].clips[0]).toMatchObject({ rate: 1.5 });
+    expect(s.pushes()[0].clips[0].samples.length).toBe(clip.length);
+    expect(r.played).toHaveLength(0);
+  });
+
+  it('never sends a rate for a clip of rate 1: it goes straight to the queue, after what the voice holds, in order', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port, speed: () => FIXED(1.5) });
+    r.stage.push('speaker', 'speaker:1:0', tone(500), { rate: 1.5 });
+    r.stage.push('speaker', 'speaker:1:1', tone(400), { rate: 1.5 });
+    const plain = cat(silence(600), tone(300));
+    r.stage.push('speaker', 'speaker:1:2', plain, { rate: 1.0004 });
+    const pushedRates = s.pushes().flatMap((c) => c.clips.map((x) => x.rate));
+    expect(pushedRates).toEqual([1.5]);
+    expect(r.keys('speaker')).toEqual(['speaker:1:0', 'speaker:1:1', 'speaker:1:2']);
+    expect(r.played[2].pcm).toBe(plain);
+    expect(s.resets).toEqual(['speaker']);
+    // A clip with no rate (facts failed) plays at 1 too.
+    r.stage.push('speaker', 'speaker:1:3', tone(100));
+    expect(r.keys('speaker')).toHaveLength(4);
+    expect(s.pushes()).toHaveLength(1);
+    // The late reply to the dropped call is ignored.
+    s.pushes()[0].resolve(back(s.pushes()[0].clips));
+    await settle();
+    expect(r.keys('speaker')).toHaveLength(4);
+  });
+
+  it('waits FIXED_ENTRY_WAIT_MS before the starvation flush of a stream that is entering on an empty queue; a new push cancels the wait', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port, speed: () => FIXED(1.5) });
+    r.stage.push('speaker', 'speaker:1:0', tone(50), { rate: 1.5 });
+    s.pushes()[0].resolve(back([], { holding: true, entering: true }));
+    await settle();
+    r.advance((FIXED_ENTRY_WAIT_MS - 1) / 1000);
+    expect(s.flushes()).toHaveLength(0);
+    r.advance(0.002);
+    expect(s.flushes()).toHaveLength(1);
+    s.flushes()[0].resolve(back(s.pushes()[0].clips, { holding: false }));
+    await settle();
+    expect(r.keys('speaker')).toEqual(['speaker:1:0']);
+
+    // A second clip at 100 ms cancels the wait, and is sent.
+    const t = rig({ stretcher: s.port, speed: () => FIXED(1.5) });
+    const before = s.pushes().length;
+    t.stage.push('speaker', 'speaker:2:0', tone(50), { rate: 1.5 });
+    s.pushes()[before].resolve(back([], { holding: true, entering: true }));
+    await settle();
+    t.advance(0.1);
+    t.stage.push('speaker', 'speaker:2:1', tone(50), { rate: 1.5 });
+    expect(s.pushes()).toHaveLength(before + 2);
+    t.advance(0.15);
+    expect(s.flushes()).toHaveLength(1);
+  });
+
+  it('an entering stream behind audio still queued is flushed only when the queue falls to FIXED_STARVE_MARGIN_S, not at once', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port, speed: () => FIXED(1.5) });
+    // The end of the utterance before, 0.2 s at 1×, still to play.
+    r.stage.push('speaker', 'speaker:0:0', tone(200));
+    const ahead = r.queues.speaker.ahead();
+    expect(ahead).toBeGreaterThan(FIXED_STARVE_MARGIN_S);
+    expect(ahead).toBeLessThan(STARVE_MARGIN_S);
+    r.stage.push('speaker', 'speaker:1:0', tone(50), { rate: 1.5 });
+    s.pushes()[0].resolve(back([], { holding: true, entering: true, stretching: true }));
+    await settle();
+    expect(s.flushes()).toHaveLength(0);
+    r.advance(ahead - FIXED_STARVE_MARGIN_S - 0.001);
+    expect(s.flushes()).toHaveLength(0);
+    r.advance(0.002);
+    expect(s.flushes()).toHaveLength(1);
+  });
+
+  it('a queue with a few milliseconds left counts as empty: the entering stream still waits FIXED_ENTRY_WAIT_MS', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port, speed: () => FIXED(1.5) });
+    r.stage.push('speaker', 'speaker:0:0', tone(100));
+    r.advance(r.queues.speaker.ahead() - 0.005);
+    expect(r.queues.speaker.ahead()).toBeGreaterThan(0);
+    r.stage.push('speaker', 'speaker:1:0', tone(50), { rate: 1.5 });
+    s.pushes()[0].resolve(back([], { holding: true, entering: true, stretching: true }));
+    await settle();
+    r.advance((FIXED_ENTRY_WAIT_MS - 1) / 1000);
+    expect(s.flushes()).toHaveLength(0);
+    r.advance(0.002);
+    expect(s.flushes()).toHaveLength(1);
+  });
+
+  it('a stream that has entered but put nothing in the empty queue yet waits FIXED_ENTRY_WAIT_MS for more input too', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port, speed: () => FIXED(1.5) });
+    r.stage.push('speaker', 'speaker:1:0', tone(200), { rate: 1.5 });
+    s.pushes()[0].resolve(back([], { holding: true, stretching: true }));
+    await settle();
+    r.advance((FIXED_ENTRY_WAIT_MS - 1) / 1000);
+    expect(s.flushes()).toHaveLength(0);
+    r.advance(0.002);
+    expect(s.flushes()).toHaveLength(1);
+  });
+
+  it('a stretching stream is flushed when its queue falls to FIXED_STARVE_MARGIN_S, not STARVE_MARGIN_S', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port, speed: () => FIXED(0.8) });
+    r.stage.push('speaker', 'speaker:1:0', tone(500), { rate: 0.8 });
+    s.pushes()[0].resolve(back([s.pushes()[0].clips[0]], { holding: true, stretching: true }));
+    r.stage.push('speaker', 'speaker:1:1', tone(500), { rate: 0.8 });
+    await settle();
+    const push = s.pushes()[1];
+    push.resolve(back([], { holding: true, stretching: true }));
+    await settle();
+    const ahead = r.queues.speaker.ahead();
+    expect(ahead).toBeGreaterThan(STARVE_MARGIN_S);
+    r.advance(ahead - STARVE_MARGIN_S + 0.01);
+    expect(s.flushes()).toHaveLength(0);
+    r.advance(STARVE_MARGIN_S - FIXED_STARVE_MARGIN_S - 0.02);
+    expect(s.flushes()).toHaveLength(0);
+    r.advance(0.02);
+    expect(s.flushes()).toHaveLength(1);
+  });
+
+  it('turns stretching off after three failures in a row: one fixed-mode warning, every clip once, in order, at 1×', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port, speed: () => FIXED(1.5) });
+    const clips = [tone(100), tone(110), tone(120)];
+    for (let i = 0; i < STRETCH_FAILURES_OFF; i++) {
+      r.stage.push('speaker', `speaker:1:${i}`, clips[i], { rate: 1.5 });
+      s.pushes()[i].reject(new Error('boom'));
+      await settle();
+    }
+    expect(reportWarningSpy).toHaveBeenCalledTimes(1);
+    expect(reportWarningSpy.mock.calls[0][1]).toMatch(/^Playback speed is off for this page/);
+    expect(r.keys('speaker')).toEqual(['speaker:1:0', 'speaker:1:1', 'speaker:1:2']);
+    expect(r.played.map((p) => p.pcm)).toEqual(clips);
+    // From then on, a clip of any rate plays at 1×, untrimmed.
+    const more = cat(silence(600), tone(100));
+    r.stage.push('speaker', 'speaker:1:3', more, { rate: 1.5 });
+    expect(r.played[3].pcm).toBe(more);
+    expect(s.pushes()).toHaveLength(STRETCH_FAILURES_OFF);
+  });
+
+  it('arms the starvation timer for ahead() − FIXED_STARVE_MARGIN_S behind a deep queue at rate 0.5, and loses or repeats no clip across 50', async () => {
+    const s = scripted();
+    const r = rig({ stretcher: s.port, speed: () => FIXED(0.5) });
+    r.stage.push('speaker', 'speaker:0:0', tone(30000));
+    expect(s.calls).toEqual([]);
+    const ahead = r.queues.speaker.ahead();
+    expect(ahead).toBeGreaterThan(30);
+    r.stage.push('speaker', 'speaker:1:0', tone(100), { rate: 0.5 });
+    s.pushes()[0].resolve(back([], { holding: true, stretching: true }));
+    await settle();
+    r.advance(ahead - FIXED_STARVE_MARGIN_S - 0.01);
+    expect(s.flushes()).toHaveLength(0);
+    r.advance(0.02);
+    expect(s.flushes()).toHaveLength(1);
+    s.flushes()[0].resolve(back(s.pushes()[0].clips));
+    await settle();
+    for (let i = 1; i < 50; i++) {
+      r.stage.push('speaker', `speaker:1:${i}`, tone(100), { rate: 0.5 });
+      const call = s.calls[s.calls.length - 1];
+      call.resolve(back(call.clips));
+      await settle();
+    }
+    const keys = r.keys('speaker');
+    expect(keys).toEqual(['speaker:0:0', ...Array.from({ length: 50 }, (_, i) => `speaker:1:${i}`)]);
+    expect(r.stage.holding('speaker')).toBe(0);
+  });
+
+  it('after a clear during a fixed stretch, an auto clip below the entry rule goes the direct path; the stretcher was reset once', async () => {
+    let speed: PlaybackSpeed = FIXED(1.5);
+    const s = scripted();
+    const r = rig({ stretcher: s.port, speed: () => speed });
+    r.stage.push('speaker', 'speaker:1:0', tone(500), { rate: 1.5 });
+    s.pushes()[0].resolve(back([], { holding: true, stretching: true }));
+    await settle();
+    r.stage.clear('speaker');
+    speed = AUTO;
+    r.stage.push('speaker', 'speaker:2:0', tone(1000));
+    expect(r.keys('speaker')).toEqual(['speaker:2:0']);
+    expect(s.pushes()).toHaveLength(1);
+    expect(s.resets).toEqual(['speaker']);
+  });
+});
+
+describe('SpeedStage — fixed speed, streamed arrival (real stretcher)', () => {
+  const STEP_S = 0.005;
+  /** A tone whose phase runs on across chunks, as one stream cut into pieces. */
+  const toneStream = () => {
+    let k = 0;
+    return (seconds: number) => {
+      const x = new Int16Array(Math.round(seconds * RATE));
+      for (let i = 0; i < x.length; i++) x[i] = Math.round(6000 * Math.sin((2 * Math.PI * 220 * k++) / RATE));
+      return x;
+    };
+  };
+
+  /**
+   * `totalS` of speech in chunks of `chunkS`, arriving at `arrival` × real time, every chunk at the fixed client rate
+   * `rate`, through the real stretcher on a virtual clock (5 ms steps); then played out. What it measures:
+   * - `at1xS`: seconds of the clips that arrived after the first entry and played at 1× (rateMax 1);
+   * - `rateMean`: the clips' rates, weighted by their seconds;
+   * - `starvedBeforeLast`: starvation flushes before the last chunk arrived;
+   * - `gapS`: silence between clips once the first has started.
+   */
+  async function stream(o: { arrival: number; rate: number; chunkS: number; totalS?: number }) {
+    const w = inline();
+    let firstEntryMs: number | undefined;
+    const seen = (atS: number) => (reply: StretchReply) => {
+      if (firstEntryMs === undefined && reply.entries > 0) firstEntryMs = atS * 1000;
+      return reply;
+    };
+    const port: StretchPort = {
+      ...w.port,
+      push: (voice, clips, aheadS, atS) => w.port.push(voice, clips, aheadS, atS).then(seen(atS)),
+      flush: (voice, atS) => w.port.flush(voice, atS).then(seen(atS)),
+    };
+    const r = rig({ stretcher: port, speed: () => ({ mode: 'fixed', max: 1.5, fixed: o.rate }) });
+    // The stage owns the stretcher: disposing it frees the stretcher's WASM memory, whatever the case's outcome.
+    try {
+      const next = toneStream();
+      const count = Math.round((o.totalS ?? 10) / o.chunkS);
+      const until = async (ms: number) => {
+        while (r.clock.now() < ms - 1e-6) {
+          r.advance(Math.min(STEP_S, (ms - r.clock.now()) / 1000));
+          await w.settled();
+        }
+      };
+      for (let i = 0; i < count; i++) {
+        await until(((i * o.chunkS) / o.arrival) * 1000);
+        r.stage.push('speaker', `speaker:1:${i}`, next(o.chunkS), { rate: o.rate });
+        await w.settled();
+      }
+      const starvedBeforeLast = r.reports.reduce((n, x) => n + x.starved, 0);
+      await until(r.clock.now() + 3000);
+      expect(r.reports).toHaveLength(count);
+      expect(r.stage.holding('speaker')).toBe(0);
+      const sum = (xs: readonly ClipReport[], f: (x: ClipReport) => number) => xs.reduce((n, x) => n + f(x), 0);
+      const after = r.reports.filter((x) => firstEntryMs !== undefined && x.arrivedAt > firstEntryMs);
+      let gapS = 0;
+      for (let i = 1; i < r.played.length; i++) gapS += Math.max(0, r.played[i].at - (r.played[i - 1].at + r.played[i - 1].pcm.length / RATE));
+      return {
+        at1xS: sum(after.filter((x) => x.rateMax === 1), (x) => x.trimmedS),
+        rateMean: sum(r.reports, (x) => x.rateMean * x.trimmedS) / sum(r.reports, (x) => x.trimmedS),
+        starvedBeforeLast,
+        gapS,
+        keys: r.keys('speaker'),
+        count,
+      };
+    } finally {
+      r.stage.dispose();
+    }
+  }
+
+  it("keeps FIXED_STARVE_MARGIN_S above the queue's STARVED_S, so a flush has time to come back, and below its LEAD_S, which a stream arriving as fast as it plays keeps queued", () => {
+    expect(FIXED_STARVE_MARGIN_S).toBeGreaterThan(STARVED_S);
+    expect(FIXED_STARVE_MARGIN_S).toBeLessThan(LEAD_S);
+  });
+
+  // The rows of the final review's C1 table: speech that arrives at about the speed it plays at, in small pieces.
+  const rows: Array<{ arrival: number; rate: number; chunkS: number; what: string }> = [
+    { arrival: 1.0, rate: 0.8, chunkS: 0.04, what: 'a speech-to-speech service slowed to 0.8, 40 ms deltas' },
+    { arrival: 1.0, rate: 0.8, chunkS: 0.1, what: 'a speech-to-speech service slowed to 0.8, 100 ms deltas' },
+    { arrival: 1.25, rate: 1.6 / 1.3, chunkS: 0.1, what: 'Soniox at fixed 1.6 and above (engine 1.3)' },
+    { arrival: 1.25, rate: 1.5 / 1.3, chunkS: 0.1, what: 'Soniox at fixed 1.5 (engine 1.3)' },
+    { arrival: 1.6, rate: 1.5, chunkS: 0.1, what: 'a voice that ignores speed, generated at 1.6× real time, at fixed 1.5' },
+  ];
+  for (const row of rows) {
+    it(`${row.what}: arriving at ${row.arrival}× real time in ${row.chunkS * 1000} ms chunks, nothing after the first entry plays at 1×, the rate is ${row.rate.toFixed(3)}, and the stream neither restarts nor stops`, async () => {
+      const m = await stream(row);
+      const said = `at1xS ${m.at1xS.toFixed(2)}, rateMean ${m.rateMean.toFixed(3)}, starved before the last chunk ${m.starvedBeforeLast}, gaps ${m.gapS.toFixed(3)} s`;
+      expect(m.at1xS, said).toBeLessThan(0.02);
+      expect(Math.abs(m.rateMean - row.rate) / row.rate, said).toBeLessThan(0.02);
+      expect(m.starvedBeforeLast, said).toBe(0);
+      expect(m.gapS, said).toBeLessThan(0.001);
+      expect(m.keys).toEqual(Array.from({ length: m.count }, (_, i) => `speaker:1:${i}`));
+    }, 120_000);
+  }
 });
 
 describe('toFloat32 / toInt16', () => {

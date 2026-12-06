@@ -26,6 +26,6 @@ describe('the Edge provider', () => {
   });
 
   it("migrates from the local provider's keys", () => {
-    expect(edgeProvider.settings.legacyKeys).toEqual(['voices', 'speed', 'settings.localInference.voices', 'settings.localInference.ttsSpeed']);
+    expect(edgeProvider.settings.legacyKeys).toEqual(['voices', 'settings.localInference.voices']);
   });
 });

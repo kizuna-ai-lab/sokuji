@@ -4,7 +4,8 @@
  * run. Everything is keyed by the row's own leg — the leg the translation belongs to — whichever voice reads it.
  */
 import { engineSpeed } from '../audio/speed/control';
-import { HINT_MIN_REFS, HINT_MIN_SOURCE_S, HINT_SLACK, KAPPA_ALPHA, DEFAULT_MAX_SPEED } from '../audio/speed/constants';
+import { fixedClientRate, type PlaybackSpeed } from '../audio/speed/setting';
+import { HINT_MIN_REFS, HINT_MIN_SOURCE_S, HINT_SLACK, KAPPA_ALPHA } from '../audio/speed/constants';
 import type { ClipFacts } from '../audio/speed/stage';
 import type { AnalyticsEvents } from '../analytics';
 import type { ClipReport } from '../audio/speed/stage';
@@ -17,8 +18,10 @@ import { estimateSpeechSeconds } from '../local-inference/native/speechTiming';
 
 export interface SpeedFactsOptions {
   conversation(leg: LegName): Conversation | undefined;
-  /** The catch-up switch, read at each clip. */
-  enabled(): boolean;
+  /** The playback speed setting, read at each clip: auto (cap = its `max`) or fixed. */
+  speed(): PlaybackSpeed;
+  /** The speech unit's `speedLimit`: the fastest fixed speed it keeps up with. Absent: none. */
+  speedLimit?: number;
   /** A voice's queued seconds, what the stretch worker holds included. */
   backlogS(voice: LegName): number;
   clock: Pick<Clock, 'now'>;
@@ -44,7 +47,7 @@ interface RefReport {
   /** The last clip's scheduled end, run clock ms. */
   endAt: number;
   engine?: number;
-  /** The largest engine factor × client rate over its clips that carried an engine factor (design: ≤ DEFAULT_MAX_SPEED); absent when none did. */
+  /** The largest engine factor × client rate over its clips that carried an engine factor (≤ the run's maximum); absent when none did. */
   capMax?: number;
 }
 
@@ -96,12 +99,17 @@ export class SpeedFacts implements EnginePacing {
 
   constructor(private readonly o: SpeedFactsOptions) {}
 
-  /** Facts for one clip: at a ref's first clip on a leg, its hint (design §6.4), kept for the ref; `engine` as recorded for it. */
-  facts(leg: LegName, ref: number | undefined, pcm: Int16Array, voice: LegName): ClipFacts {
+  /**
+   * Facts for one clip. Fixed speed: its client `rate`, for every clip, from the `speed` its engine spoke it at and the
+   * unit's limit. Auto speed: at a ref's first clip on a leg, its hint (design §6.4), kept for the ref; `engine` as recorded for it.
+   */
+  facts(leg: LegName, ref: number | undefined, pcm: Int16Array, voice: LegName, speed?: number): ClipFacts {
+    const setting = this.o.speed();
+    if (setting.mode === 'fixed') return { rate: fixedClientRate(setting.fixed, speed, this.o.speedLimit) };
     if (ref === undefined) return {};
     const row = this.leg(leg);
     let facts = row.refs.get(ref);
-    if (!this.o.enabled() || this.o.serverPaced?.(voice) === true) {
+    if (this.o.serverPaced?.(voice) === true) {
       // Unmeasured: a ref that misses a clip is never folded into κ, and one first seen here gets no hint later.
       if (row.current === ref) row.current = undefined;
       else if (!facts) row.refs.set(ref, { spokenS: 0 });
@@ -136,7 +144,7 @@ export class SpeedFacts implements EnginePacing {
    * read on its home `leg`, the backlog on the reading `voice`. Off, or no heard source: `speed`, nothing recorded.
    * The factor recorded for the ref's clips is `stream speed ÷ the user's speed clamped into [min, max]`, so a user
    * speed the provider's range already moved (today's behaviour, not auto speed) never counts toward the shared cap;
-   * the engine factor is computed from that clamped speed too, so it is ≤ DEFAULT_MAX_SPEED.
+   * the engine factor is computed from that clamped speed too, so it is ≤ the run's maximum.
    */
   speedFor(o: { voice: LegName; leg: LegName; ref: number; speed: number; min: number; max: number }): number {
     // Each stream says its own factor: one that falls back to the user's speed leaves none from an earlier stream of the ref.
@@ -151,12 +159,12 @@ export class SpeedFacts implements EnginePacing {
   }
 
   private engineSpeedFor(o: { voice: LegName; leg: LegName; ref: number; speed: number; min: number; max: number }): number {
-    if (!this.o.enabled() || this.o.serverPaced?.(o.voice) === true) return o.speed;
+    if (this.o.speed().mode !== 'auto' || this.o.serverPaced?.(o.voice) === true) return o.speed;
     const endAt = this.sourceEndAt(o.leg, o.ref);
     if (endAt === undefined) return o.speed;
     const lagS = (this.o.clock.now() + this.o.backlogS(o.voice) * 1000 - endAt) / 1000;
     const base = Math.min(o.max, Math.max(o.min, o.speed));
-    const { speed, applied } = engineSpeed({ userSpeed: base, lagS, min: o.min, max: o.max });
+    const { speed, applied } = engineSpeed({ userSpeed: base, lagS, min: o.min, max: o.max, cap: this.o.speed().max });
     if (!Number.isFinite(speed) || !Number.isFinite(applied)) return o.speed;
     this.recordEngine(o.voice, o.leg, o.ref, applied);
     return speed;
@@ -186,7 +194,7 @@ export class SpeedFacts implements EnginePacing {
     if (r.stretchOff) this.stretchOff(r.voice);
     if (ref !== undefined && (v.open?.leg !== leg || v.open.ref !== ref)) {
       this.finish(r.voice, v);
-      v.open = { leg, ref, clips: 0, inS: 0, trimmedS: 0, outS: 0, rateWeighted: 0, rateMax: 1, backlogS: r.backlogS, endAt: r.endAt };
+      v.open = { leg, ref, clips: 0, inS: 0, trimmedS: 0, outS: 0, rateWeighted: 0, rateMax: 0, backlogS: r.backlogS, endAt: r.endAt };
       const hint = this.legs.get(leg)?.refs.get(ref)?.hint;
       if (hint !== undefined) v.hintedRefs++;
       if (this.engines.has(engineKey(r.voice, leg, ref))) v.carriedEngine = true;
@@ -210,7 +218,7 @@ export class SpeedFacts implements EnginePacing {
   }
 
   /** One summary per voice that played, in voice order. Pure: asks for no frame, finishes no ref. */
-  summaries(enabled: boolean): PlaybackSpeedSummary[] {
+  summaries(speed: PlaybackSpeed): PlaybackSpeedSummary[] {
     const out: PlaybackSpeedSummary[] = [];
     for (const voice of VOICE_ORDER) {
       const v = this.voices.get(voice);
@@ -223,7 +231,8 @@ export class SpeedFacts implements EnginePacing {
       const rate = (x: number, fallback = 1) => (v.weightS > 0 ? x / v.weightS : fallback);
       out.push({
         voice,
-        enabled, server_paced: this.o.serverPaced?.(voice) === true, clips: v.clips,
+        speed_mode: speed.mode, speed_setting: speed.mode === 'auto' ? speed.max : speed.fixed,
+        server_paced: this.o.serverPaced?.(voice) === true, clips: v.clips,
         received_s: s2(v.inS), played_s: s2(v.outS), trimmed_s: s2(v.inS - v.trimmedS), stretched_s: s2(v.stretchedS),
         rate_mean: s2(rate(v.rateWeighted)), rate_max: s2(v.rateMax),
         ...(v.carriedEngine ? { engine_rate_mean: s2(rate(v.engineWeighted)), engine_rate_max: s2(v.engineMax) } : {}),
@@ -246,7 +255,7 @@ export class SpeedFacts implements EnginePacing {
     if (this.emitted) return;
     this.emitted = true;
     for (const [voice, v] of this.voices) this.finish(voice, v);
-    for (const summary of this.summaries(this.o.enabled())) {
+    for (const summary of this.summaries(this.o.speed())) {
       this.o.frame?.(summary.voice, { direction: 'in', type: 'playback.speed.summary', payload: summary });
     }
   }
@@ -256,7 +265,7 @@ export class SpeedFacts implements EnginePacing {
     if (!v) {
       v = {
         clips: 0, inS: 0, trimmedS: 0, outS: 0, stretchedS: 0, rateWeighted: 0, engineWeighted: 0, weightS: 0,
-        rateMax: 1, engineMax: 1, carriedEngine: false, hintedRefs: 0, fallbacks: 0, entries: 0, exits: 0, starved: 0,
+        rateMax: 0, engineMax: 1, carriedEngine: false, hintedRefs: 0, fallbacks: 0, entries: 0, exits: 0, starved: 0,
         backlogMs: [], arrivals: [], lagMs: [],
       };
       this.voices.set(voice, v);
@@ -313,7 +322,7 @@ export class SpeedFacts implements EnginePacing {
     row.finished++;
   }
 
-  /** `clamp(T̂ ÷ (HINT_SLACK · S), 1, DEFAULT_MAX_SPEED)`, T̂ the translation's estimate × κ, S its source's heard span; none before κ has `HINT_MIN_REFS` refs. */
+  /** `clamp(T̂ ÷ (HINT_SLACK · S), 1, cap)`, T̂ the translation's estimate × κ, S its source's heard span; none before κ has `HINT_MIN_REFS` refs. */
   private hint(row: LegFacts, segments: readonly Segment[], ref: number): number | undefined {
     if (row.finished < HINT_MIN_REFS) return undefined;
     const translation = translationOf(segments, ref);
@@ -323,7 +332,7 @@ export class SpeedFacts implements EnginePacing {
     const sourceS = (span.endAt - span.startAt) / 1000;
     if (!(sourceS >= HINT_MIN_SOURCE_S)) return undefined;
     const speechS = estimateSpeechSeconds(translation.text) * row.kappa;
-    return Math.min(DEFAULT_MAX_SPEED, Math.max(1, speechS / (HINT_SLACK * sourceS)));
+    return Math.min(this.o.speed().max, Math.max(1, speechS / (HINT_SLACK * sourceS)));
   }
 }
 

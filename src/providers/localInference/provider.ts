@@ -40,7 +40,7 @@ export const localInferenceProvider: Provider<LocalInferenceSettings, LocalCrede
 
   settings: { key: 'localInference', defaults: LOCAL_INFERENCE_DEFAULTS },
   Settings: LocalInferenceSettingsView,
-  // The engine's three slots, the speech speed and the translation prompt (mock v19); the VAD is its turn detection.
+  // The engine's three slots and the translation prompt (mock v19); the VAD is its turn detection.
   settingsStages: [TR, TL, SP],
   Engine: LocalInferenceEngine,
   EngineSummary: LocalInferenceEngineSummary,

@@ -4,6 +4,7 @@ import { tileSpan } from '../../lib/contract/ranges';
 import { describeCause } from '../../lib/diagnostics/describeCause';
 import { float32ToInt16, resampleFloat32 } from '../../utils/audio-conversion';
 import { splitSentences } from '../../utils/splitSentences';
+import { appliedSpeed } from '../../lib/local-inference/native/speechTiming';
 import type { NativeTtsLike } from './engines';
 import { SpeechPacer } from './preBuffer';
 
@@ -52,7 +53,7 @@ export async function speakNative(
   let chunks: Array<{ index: number; samples: number }> = [];
   const pacer = opts.streaming
     ? new SpeechPacer({
-        rtf: opts.rtf, family: opts.family, speed: opts.speed, now: () => clock.now(),
+        rtf: opts.rtf, family: opts.family, speed: opts.speed, playbackRate: opts.speed / appliedSpeed(opts.family, opts.speed), now: () => clock.now(),
         release: (int16) => { chunks.push({ index: emit.audio(int16), samples: int16.length }); },
       })
     : null;

@@ -320,7 +320,8 @@ describe("the entries of the line-up's providers", () => {
       await loadLineUpProviders(offered);
       // Edge is a provider of its own: it is the one loaded when it reads, this device when its own voice does.
       expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual([speech === 'edge' ? 'edge' : 'local_inference', 'soniox']);
-      if (speech === 'local_inference') expect(useProviderStore.getState().entries.local_inference.settings).toMatchObject({ voices: {}, ttsSpeed: 1 });
+      if (speech === 'local_inference') expect(useProviderStore.getState().entries.local_inference.settings).toMatchObject({ voices: {} });
+      if (speech === 'local_inference') expect(useProviderStore.getState().entries.local_inference.settings).not.toHaveProperty('ttsSpeed');
     }
   });
 

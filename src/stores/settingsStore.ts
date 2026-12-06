@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {create} from 'zustand';
 import {subscribeWithSelector} from 'zustand/middleware';
 import {ServiceFactory} from '../services/ServiceFactory';
@@ -20,6 +21,7 @@ import {
 import { useNativeModelStore } from './nativeModelStore';
 import useAudioStore, { speakerChannelInScope } from './audioStore';
 import useLogStore from './logStore';
+import { normalizeSpeed, SPEED_DEFAULTS, type PlaybackSpeed, type SpeedMode } from '../lib/audio/speed/setting';
 import { effectiveTextOnly } from '../utils/effectiveTextOnly';
 import { getSubtitleSurface } from '../components/Subtitle/surfaces';
 import { canEnterSubtitleMode } from '../components/Subtitle/subtitleEnterGate';
@@ -70,7 +72,9 @@ export interface CommonSettings {
   theme: ThemeSetting;
   textOnly: boolean;
   keepReplayAudio: boolean;
-  playbackCatchUp: boolean;
+  playbackSpeedMode: SpeedMode;
+  autoMaxSpeed: number;
+  fixedSpeed: number;
   autoSaveOnStop: boolean;
   diagnosticLogs: boolean;
   /** Share usage data: which pages and features are used, never content (General). On by default. */
@@ -178,7 +182,9 @@ const defaultCommonSettings: CommonSettings = {
   theme: 'dark',
   textOnly: false,
   keepReplayAudio: false,
-  playbackCatchUp: true,
+  playbackSpeedMode: SPEED_DEFAULTS.mode,
+  autoMaxSpeed: SPEED_DEFAULTS.max,
+  fixedSpeed: SPEED_DEFAULTS.fixed,
   autoSaveOnStop: false,
   diagnosticLogs: false,
   shareUsageData: true,
@@ -247,9 +253,12 @@ export interface SettingsStore {
   // on the next session.
   keepReplayAudio: boolean;
 
-  // Catch up when the spoken translation falls behind: shorten long pauses and
-  // speed playback up (bounded). On by default; the app's playback reads it at each clip (`appAudio.ts`) and the session run reads it for each clip's speed facts.
-  playbackCatchUp: boolean;
+  // Playback speed: auto paces spoken translation up to `autoMaxSpeed` when it falls behind;
+  // fixed plays every clip at `fixedSpeed`. The app's playback reads all three at each clip
+  // (`appAudio.ts`); the session run reads all three once, at its start.
+  playbackSpeedMode: SpeedMode;
+  autoMaxSpeed: number;
+  fixedSpeed: number;
 
   // Auto-save the whole conversation — both sides, originals and
   // translations — as a .txt file whenever a session ends, whatever the
@@ -303,7 +312,9 @@ export interface SettingsStore {
   setUILanguage: (lang: string) => Promise<void>;
   setTextOnly: (textOnly: boolean) => void;
   setKeepReplayAudio: (keepReplayAudio: boolean) => Promise<void>;
-  setPlaybackCatchUp: (playbackCatchUp: boolean) => Promise<void>;
+  setPlaybackSpeedMode: (mode: SpeedMode) => Promise<void>;
+  setAutoMaxSpeed: (max: number) => Promise<void>;
+  setFixedSpeed: (fixed: number) => Promise<void>;
   setAutoSaveOnStop: (autoSaveOnStop: boolean) => Promise<void>;
   setNotesAfterSession: (on: boolean) => Promise<void>;
   setNotesExplained: (explained: boolean) => Promise<void>;
@@ -427,6 +438,36 @@ async function updateProviderSlice(
   }
 }
 
+type SpeedField = 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed';
+/**
+ * Per speed field: the newest write's number, the writes in flight, the value storage last confirmed, and the last write
+ * queued. Writes overlap (a slider drag writes at every step), so they reach storage one at a time, in the order they
+ * were made, and a failed one restores what storage holds, only if no newer write followed it: a stale failure never
+ * undoes a newer value.
+ */
+const speedWrites: Record<SpeedField, { latest: number; pending: number; stored: unknown; tail: Promise<unknown> }> = {
+  playbackSpeedMode: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
+  autoMaxSpeed: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
+  fixedSpeed: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
+};
+
+/** Sets a speed field and saves it; a failed save restores what storage holds unless a newer write followed (`speedWrites`). */
+async function writeSpeed<F extends SpeedField>(field: F, value: SettingsStore[F]): Promise<void> {
+  const w = speedWrites[field];
+  // With no write in flight, the store holds what storage holds.
+  if (w.pending === 0) w.stored = useSettingsStore.getState()[field];
+  const mine = ++w.latest;
+  w.pending += 1;
+  useSettingsStore.setState({ [field]: value } as Pick<SettingsStore, F>);
+  // After the field's previous write has settled (`persistSetting` never rejects), so storage settles them in order.
+  const write = w.tail.then(() => persistSetting(`settings.common.${field}`, value));
+  w.tail = write;
+  const saved = await write;
+  w.pending -= 1;
+  if (saved) w.stored = value;
+  else if (mine === w.latest) useSettingsStore.setState({ [field]: w.stored } as Pick<SettingsStore, F>);
+}
+
 const useSettingsStore = create<SettingsStore>()(
   subscribeWithSelector((set, get) => ({
     // === Initial State ===
@@ -489,13 +530,11 @@ const useSettingsStore = create<SettingsStore>()(
       }
     },
 
-    setPlaybackCatchUp: async (playbackCatchUp) => {
-      const previous = get().playbackCatchUp;
-      set({playbackCatchUp});
-      if (!await persistSetting('settings.common.playbackCatchUp', playbackCatchUp)) {
-        set({playbackCatchUp: previous});
-      }
-    },
+    setPlaybackSpeedMode: (playbackSpeedMode) => writeSpeed('playbackSpeedMode', playbackSpeedMode),
+
+    setAutoMaxSpeed: (raw) => writeSpeed('autoMaxSpeed', normalizeSpeed({ max: raw }).max),
+
+    setFixedSpeed: (raw) => writeSpeed('fixedSpeed', normalizeSpeed({ fixed: raw }).fixed),
 
     setAutoSaveOnStop: async (autoSaveOnStop) => {
       const previous = get().autoSaveOnStop;
@@ -768,7 +807,11 @@ const useSettingsStore = create<SettingsStore>()(
         const theme = isThemeSetting(storedTheme) ? storedTheme : defaultCommonSettings.theme;
         const textOnly = await service.getSetting('settings.common.textOnly', defaultCommonSettings.textOnly);
         const keepReplayAudio = await service.getSetting('settings.common.keepReplayAudio', defaultCommonSettings.keepReplayAudio);
-        const playbackCatchUp = await service.getSetting('settings.common.playbackCatchUp', defaultCommonSettings.playbackCatchUp);
+        const speed = normalizeSpeed({
+          mode: await service.getSetting<unknown>('settings.common.playbackSpeedMode', defaultCommonSettings.playbackSpeedMode),
+          max: await service.getSetting<unknown>('settings.common.autoMaxSpeed', defaultCommonSettings.autoMaxSpeed),
+          fixed: await service.getSetting<unknown>('settings.common.fixedSpeed', defaultCommonSettings.fixedSpeed),
+        });
         const autoSaveOnStop = await service.getSetting('settings.common.autoSaveOnStop', defaultCommonSettings.autoSaveOnStop);
         const notesAfterSession = await service.getSetting('settings.notes.afterSession', defaultCommonSettings.notesAfterSession) === true;
         const notesExplained = await service.getSetting('settings.notes.explained', defaultCommonSettings.notesExplained) === true;
@@ -818,7 +861,9 @@ const useSettingsStore = create<SettingsStore>()(
           theme,
           textOnly,
           keepReplayAudio,
-          playbackCatchUp,
+          playbackSpeedMode: speed.mode,
+          autoMaxSpeed: speed.max,
+          fixedSpeed: speed.fixed,
           autoSaveOnStop,
           notesAfterSession,
           notesExplained,
@@ -952,7 +997,12 @@ export const useSettingsLoaded = () => useSettingsStore((state) => state.setting
 // Actions
 export const useTextOnly = () => useSettingsStore((state) => state.textOnly);
 export const useKeepReplayAudio = () => useSettingsStore((state) => state.keepReplayAudio);
-export const usePlaybackCatchUp = () => useSettingsStore((state) => state.playbackCatchUp);
+export const usePlaybackSpeed = (): PlaybackSpeed => {
+  const mode = useSettingsStore((state) => state.playbackSpeedMode);
+  const max = useSettingsStore((state) => state.autoMaxSpeed);
+  const fixed = useSettingsStore((state) => state.fixedSpeed);
+  return useMemo(() => ({ mode, max, fixed }), [mode, max, fixed]);
+};
 export const useAutoSaveOnStop = () => useSettingsStore((state) => state.autoSaveOnStop);
 export const useDiagnosticLogs = () => useSettingsStore((state) => state.diagnosticLogs);
 export const useSetDiagnosticLogs = () => useSettingsStore((state) => state.setDiagnosticLogs);
@@ -973,7 +1023,9 @@ export const useSetProvider = () => useSettingsStore((state) => state.setProvide
 export const useSetUILanguage = () => useSettingsStore((state) => state.setUILanguage);
 export const useSetTextOnly = () => useSettingsStore((state) => state.setTextOnly);
 export const useSetKeepReplayAudio = () => useSettingsStore((state) => state.setKeepReplayAudio);
-export const useSetPlaybackCatchUp = () => useSettingsStore((state) => state.setPlaybackCatchUp);
+export const useSetPlaybackSpeedMode = () => useSettingsStore((state) => state.setPlaybackSpeedMode);
+export const useSetAutoMaxSpeed = () => useSettingsStore((state) => state.setAutoMaxSpeed);
+export const useSetFixedSpeed = () => useSettingsStore((state) => state.setFixedSpeed);
 export const useSetAutoSaveOnStop = () => useSettingsStore((state) => state.setAutoSaveOnStop);
 export const useNotesAfterSession = () => useSettingsStore((state) => state.notesAfterSession);
 export const useNotesExplained = () => useSettingsStore((state) => state.notesExplained);

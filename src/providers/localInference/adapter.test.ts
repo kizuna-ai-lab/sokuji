@@ -1294,6 +1294,14 @@ describe('the LocalInference adapter — loading', () => {
     expectConformant(t.log, t.context);
   });
 
+  it('its audio states the speed it asked the engine for', async () => {
+    const t = await open(makeConfig({ tts: { ...TTS, speed: 1.5 } }), { ...auto, speech: true });
+    t.asr.final('一');
+    t.translation.answer('One.');
+    await settle();
+    expect(ofKind(t.log, 'audio').map((a) => a.speed)).toEqual([1.5]);
+  });
+
   it('a speaker id the TTS model did not load says voice_fallback', async () => {
     const t = begin(makeConfig({ tts: { ...TTS, speakerId: 7 } }), { ...auto, speech: true });
     t.asr.ready();

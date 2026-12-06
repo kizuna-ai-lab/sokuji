@@ -15,6 +15,7 @@ import type { SpeechEvents, SpeechSession, SpeechStartRequest } from '../../lib/
 import type { LegName } from '../../lib/conversation/types';
 import { describeCause } from '../../lib/diagnostics/describeCause';
 import type { NativeHost } from '../../lib/local-inference/native/nativeModels';
+import { appliedSpeed } from '../../lib/local-inference/native/speechTiming';
 import { ttsMissing, type TtsUnavailableCode } from '../../lib/local-inference/sessions/speech';
 import type { LocalNativeConfig } from './config';
 import type { NativeTtsLike, NativeTtsReady } from './engines';
@@ -114,7 +115,7 @@ export function startNativeSpeech(
           const index = counts.get(ref) ?? 0;
           if (stale()) return index;
           counts.set(ref, index + 1);
-          events.audio({ pcm, ref, ...(range ? { range: shift(range, span[0]) } : {}), ...(home ? { home } : {}) });
+          events.audio({ pcm, ref, ...(range ? { range: shift(range, span[0]) } : {}), ...(home ? { home } : {}), speed: appliedSpeed(ready?.family, config.speed) });
           return index;
         },
         ranges: (entries) => {

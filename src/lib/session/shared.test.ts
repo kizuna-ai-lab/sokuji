@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { SPEED_OFF } from '../audio/speed/setting';
 import { buildSharedSettings } from './shared';
 import { TURN_DETECTION_DEFAULTS } from '../turn/turnDetectionSettings';
 
@@ -39,10 +40,10 @@ describe('buildSharedSettings', () => {
     expect(buildSharedSettings(participant, pauses, segmentation)).not.toHaveProperty('words');
   });
 
-  it('carries the catch-up switch as it stood at start, off when not given', () => {
-    expect(buildSharedSettings(participant, pauses, segmentation, false, undefined, undefined, true).catchUp).toBe(true);
-    expect(buildSharedSettings(participant, pauses, segmentation, false, undefined, undefined, false).catchUp).toBe(false);
-    expect(buildSharedSettings(participant, pauses, segmentation).catchUp).toBe(false);
+  it('carries the speed setting as it stood at start, off when not given', () => {
+    const fixed = { mode: 'fixed' as const, max: 1.8, fixed: 1.2 };
+    expect(buildSharedSettings(participant, pauses, segmentation, false, undefined, undefined, fixed).speed).toEqual(fixed);
+    expect(buildSharedSettings(participant, pauses, segmentation).speed).toEqual(SPEED_OFF);
   });
 
   it('copies turn detection when given, and leaves it out otherwise', () => {

@@ -8,6 +8,7 @@ import type { LegName, Segment } from '../conversation/types';
 import { describeCause, reportError } from '../diagnostics/report';
 import type { PlaybackPort } from '../session/ports';
 import { SpeedStage, type SpeedOptions, type ClipReport } from './speed/stage';
+import { SPEED_OFF } from './speed/setting';
 import type { ClipKey } from './clipKey';
 import { ClipQueue, type QueueView } from './clipQueue';
 import type { AudioGraph, BusMeter, OneShot } from './graph';
@@ -69,7 +70,7 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
     participant: new ClipQueue<ClipKey>(graph.timeline('participant')),
   };
   const replayQueue = new ClipQueue<ClipKey>(graph.timeline('replay'));
-  const stage = new SpeedStage(queues, speed ?? { enabled: () => false }, clock);
+  const stage = new SpeedStage(queues, speed ?? { speed: () => SPEED_OFF }, clock);
   const passthroughStream = new LiveStream(graph.timeline('passthrough'));
   /**
    * Per `${leg}:${ref}`, how many clips have arrived: the next one's speech

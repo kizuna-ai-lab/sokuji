@@ -107,7 +107,7 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
           // The entry is counted before it is said: its place among the row's audio is the count before it.
           counts.set(ref, (counts.get(ref) ?? 0) + 1);
           // A sentence's range is counted in the stretch; the row's whole translation starts `span[0]` earlier.
-          events.audio({ pcm, ref, ...(range ? { range: [range[0] + span[0], range[1] + span[0]] as TextRange } : {}), ...(home ? { home } : {}) });
+          events.audio({ pcm, ref, ...(range ? { range: [range[0] + span[0], range[1] + span[0]] as TextRange } : {}), ...(home ? { home } : {}), speed: config.speed });
         },
         degraded: (message, cause) => {
           if (!stale()) events.degraded({ code: 'tts_degraded', message, ...(cause === undefined ? {} : { cause }) });

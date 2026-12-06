@@ -1,3 +1,4 @@
+import type { PlaybackSpeed } from '../../lib/audio/speed/setting';
 import { describe, it, expect } from 'vitest';
 import type { SessionContext } from '../../lib/contract/adapter';
 import type { SharedSettings } from '../../lib/run/types';
@@ -17,8 +18,8 @@ const SHARED: SharedSettings = {
 const build = (patch: Partial<SonioxSettings> = {}, context: SessionContext = AUTO_CTX) =>
   buildSoniox(context, { ...SONIOX_DEFAULTS, ...patch }, SHARED);
 /** The voice and speed a leg's speech unit is built with. */
-const voice = (patch: Partial<SonioxSettings> = {}, context: SessionContext = AUTO_CTX) =>
-  sonioxTts(context, { ...SONIOX_DEFAULTS, ...patch }, SHARED);
+const voice = (patch: Partial<SonioxSettings> = {}, context: SessionContext = AUTO_CTX, speed?: PlaybackSpeed) =>
+  sonioxTts(context, { ...SONIOX_DEFAULTS, ...patch }, speed ? { ...SHARED, speed } : SHARED);
 
 describe('buildSoniox — stt', () => {
   it('builds stt-rt-v6 with no context and the server-default knobs at defaults', () => {
@@ -78,10 +79,17 @@ describe('sonioxTts: the voice and speed of a leg\'s speech', () => {
     expect(voice({ voice: 'Grace' }).voice).toBe('Adrian');
   });
 
-  it('clamps the speed, and falls back on non-finite input', () => {
-    expect(voice({ ttsSpeed: 9 }).speed).toBe(1.3);
-    expect(voice({ ttsSpeed: 0.1 }).speed).toBe(0.7);
-    expect(voice({ ttsSpeed: Number.POSITIVE_INFINITY }).speed).toBe(1);
+  it('speaks at the fixed speed within its 0.7–1.3 range; in auto, at 1', () => {
+    const fixed = (f: number): PlaybackSpeed => ({ mode: 'fixed', max: 1.5, fixed: f });
+    expect(voice({}, AUTO_CTX, fixed(1.8)).speed).toBe(1.3);
+    expect(voice({}, AUTO_CTX, fixed(0.5)).speed).toBe(0.7);
+    expect(voice({}, AUTO_CTX, fixed(1.1)).speed).toBe(1.1);
+    expect(voice({}, AUTO_CTX, { mode: 'auto', max: 2, fixed: 1.8 }).speed).toBe(1);
+  });
+
+  it('with no speed in the run, speaks at the default (auto: 1), and ignores a stored ttsSpeed', () => {
+    expect(voice().speed).toBe(1);
+    expect(voice({ ttsSpeed: 1.2 } as Partial<SonioxSettings>).speed).toBe(1);
   });
 });
 

@@ -220,34 +220,126 @@ describe('settingsStore', () => {
     });
   });
 
-  describe('playbackCatchUp', () => {
-    it('defaults to true when storage has no stored value', async () => {
-      useSettingsStore.setState({ playbackCatchUp: false });
+  describe('playback speed', () => {
+    const stored = (values: Record<string, unknown>) =>
+      mockGetSetting.mockImplementation(async (key: string, fallback: unknown) => (key in values ? values[key] : fallback));
+
+    it('starts at auto, 1.5, 1.0 when storage has no stored value', async () => {
+      useSettingsStore.setState({ playbackSpeedMode: 'fixed', autoMaxSpeed: 2, fixedSpeed: 0.6 });
       mockGetSetting.mockImplementation(async (_key: string, fallback: unknown) => fallback);
       await useSettingsStore.getState().loadSettings();
-      expect(useSettingsStore.getState().playbackCatchUp).toBe(true);
+      const s = useSettingsStore.getState();
+      expect([s.playbackSpeedMode, s.autoMaxSpeed, s.fixedSpeed]).toEqual(['auto', 1.5, 1]);
     });
 
-    it('loads a stored false as false', async () => {
-      useSettingsStore.setState({ playbackCatchUp: true });
-      mockGetSetting.mockImplementation(async (key: string, fallback: unknown) =>
-        key === 'settings.common.playbackCatchUp' ? false : fallback);
+    it('loads stored values as stored', async () => {
+      stored({ 'settings.common.playbackSpeedMode': 'fixed', 'settings.common.autoMaxSpeed': 1.7, 'settings.common.fixedSpeed': 0.6 });
       await useSettingsStore.getState().loadSettings();
-      expect(useSettingsStore.getState().playbackCatchUp).toBe(false);
+      const s = useSettingsStore.getState();
+      expect([s.playbackSpeedMode, s.autoMaxSpeed, s.fixedSpeed]).toEqual(['fixed', 1.7, 0.6]);
     });
 
-    it('setPlaybackCatchUp updates state and persists', async () => {
-      mockSetSetting.mockResolvedValueOnce(undefined);
-      await useSettingsStore.getState().setPlaybackCatchUp(false);
-      expect(useSettingsStore.getState().playbackCatchUp).toBe(false);
-      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.playbackCatchUp', false);
+    it('clamps a stored value out of range', async () => {
+      stored({ 'settings.common.autoMaxSpeed': 5, 'settings.common.fixedSpeed': 0.1 });
+      await useSettingsStore.getState().loadSettings();
+      expect([useSettingsStore.getState().autoMaxSpeed, useSettingsStore.getState().fixedSpeed]).toEqual([2, 0.5]);
+    });
+
+    it('never reads the old switch', async () => {
+      mockGetSetting.mockImplementation(async (_key: string, fallback: unknown) => fallback);
+      await useSettingsStore.getState().loadSettings();
+      expect(mockGetSetting.mock.calls.map(([key]) => key)).not.toContain(`settings.common.playback${'Catch'}Up`);
+    });
+
+    it('the setters store a normalized value: out of range clamps, a non-finite value is the default', async () => {
+      mockSetSetting.mockResolvedValue(undefined);
+      await useSettingsStore.getState().setAutoMaxSpeed(9);
+      await useSettingsStore.getState().setFixedSpeed(0.1);
+      expect([useSettingsStore.getState().autoMaxSpeed, useSettingsStore.getState().fixedSpeed]).toEqual([2, 0.5]);
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.autoMaxSpeed', 2);
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.fixedSpeed', 0.5);
+      await useSettingsStore.getState().setAutoMaxSpeed(Number.NaN);
+      await useSettingsStore.getState().setFixedSpeed(Number.POSITIVE_INFINITY);
+      expect([useSettingsStore.getState().autoMaxSpeed, useSettingsStore.getState().fixedSpeed]).toEqual([1.5, 1]);
+    });
+
+    it('the setters update state and persist', async () => {
+      mockSetSetting.mockResolvedValue(undefined);
+      await useSettingsStore.getState().setPlaybackSpeedMode('fixed');
+      await useSettingsStore.getState().setAutoMaxSpeed(1.8);
+      await useSettingsStore.getState().setFixedSpeed(1.2);
+      const s = useSettingsStore.getState();
+      expect([s.playbackSpeedMode, s.autoMaxSpeed, s.fixedSpeed]).toEqual(['fixed', 1.8, 1.2]);
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.playbackSpeedMode', 'fixed');
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.autoMaxSpeed', 1.8);
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.fixedSpeed', 1.2);
     });
 
     it('restores the previous value when persistence fails', async () => {
-      useSettingsStore.setState({ playbackCatchUp: true });
-      mockSetSetting.mockRejectedValueOnce(new Error('disk full'));
-      await useSettingsStore.getState().setPlaybackCatchUp(false);
-      expect(useSettingsStore.getState().playbackCatchUp).toBe(true);
+      useSettingsStore.setState({ playbackSpeedMode: 'auto', autoMaxSpeed: 1.5, fixedSpeed: 1 });
+      mockSetSetting.mockRejectedValue(new Error('disk full'));
+      await useSettingsStore.getState().setPlaybackSpeedMode('fixed');
+      await useSettingsStore.getState().setAutoMaxSpeed(1.8);
+      await useSettingsStore.getState().setFixedSpeed(1.2);
+      const s = useSettingsStore.getState();
+      expect([s.playbackSpeedMode, s.autoMaxSpeed, s.fixedSpeed]).toEqual(['auto', 1.5, 1]);
+      mockSetSetting.mockResolvedValue(undefined);
+    });
+
+    describe('overlapping writes (a slider drag writes on every step)', () => {
+      type Field = 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed';
+      const cases: Array<{ field: Field; set: (v: never) => Promise<void>; start: unknown; a: unknown; b: unknown }> = [
+        { field: 'playbackSpeedMode', set: (v) => useSettingsStore.getState().setPlaybackSpeedMode(v), start: 'auto', a: 'fixed', b: 'fixed' },
+        { field: 'autoMaxSpeed', set: (v) => useSettingsStore.getState().setAutoMaxSpeed(v), start: 1.5, a: 1.6, b: 1.8 },
+        { field: 'fixedSpeed', set: (v) => useSettingsStore.getState().setFixedSpeed(v), start: 1, a: 1.2, b: 1.4 },
+      ];
+      type Write = { resolve: () => void; reject: (e: Error) => void };
+      /** Storage whose writes settle only when the test says. */
+      const heldStorage = () => {
+        const writes: Write[] = [];
+        mockSetSetting.mockImplementation(() => new Promise<void>((resolve, reject) => { writes.push({ resolve, reject }); }));
+        return writes;
+      };
+      /** Two writes made at once, each settled with its outcome as storage receives it; the field's value after both. */
+      const overlap = async (c: (typeof cases)[number], first: 'ok' | 'fail', second: 'ok' | 'fail') => {
+        useSettingsStore.setState({ [c.field]: c.start } as never);
+        const writes = heldStorage();
+        const settled = [c.set(c.a as never), c.set(c.b as never)];
+        for (const [i, outcome] of [first, second].entries()) {
+          await vi.waitFor(() => expect(writes.length).toBeGreaterThan(i));
+          if (outcome === 'ok') writes[i].resolve(); else writes[i].reject(new Error('disk full'));
+        }
+        await Promise.all(settled);
+        mockSetSetting.mockReset().mockResolvedValue(undefined);
+        return useSettingsStore.getState()[c.field];
+      };
+
+      it.each(cases)('$field: storage gets the newer write only once the older has settled, so a newer failure never lands before an older success', async (c) => {
+        useSettingsStore.setState({ [c.field]: c.start } as never);
+        const writes = heldStorage();
+        const settled = [c.set(c.a as never), c.set(c.b as never)];
+        await vi.waitFor(() => expect(writes).toHaveLength(1));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(writes).toHaveLength(1);
+        writes[0].resolve();
+        await vi.waitFor(() => expect(writes).toHaveLength(2));
+        writes[1].reject(new Error('disk full'));
+        await Promise.all(settled);
+        mockSetSetting.mockReset().mockResolvedValue(undefined);
+        expect(useSettingsStore.getState()[c.field]).toBe(c.a);
+      });
+
+      it.each(cases)('$field: an older write that fails does not undo the newer one that was saved', async (c) => {
+        expect(await overlap(c, 'fail', 'ok')).toBe(c.b);
+      });
+
+      it.each(cases)('$field: when both fail, the value storage still holds comes back', async (c) => {
+        expect(await overlap(c, 'fail', 'fail')).toBe(c.start);
+      });
+
+      it.each(cases)('$field: when only the newer fails, the older saved value comes back', async (c) => {
+        expect(await overlap(c, 'ok', 'fail')).toBe(c.a);
+      });
     });
   });
 

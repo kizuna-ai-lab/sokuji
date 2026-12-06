@@ -77,6 +77,11 @@ describe('sonioxProvider', () => {
     expect(stt.capabilities(SONIOX_DEFAULTS).turns).toEqual(['auto', 'manual']);
   });
 
+  it('declares a speed limit of 1.6 on its speech unit, and none on its text units', () => {
+    expect(tts.capabilities(SONIOX_DEFAULTS).speedLimit).toBe(1.6);
+    expect(stt.capabilities(SONIOX_DEFAULTS).speedLimit).toBeUndefined();
+  });
+
   it("its components, check, builder and adapter are Soniox's own", async () => {
     const answer = { ok: false as const, reason: 'The key was refused.', code: 'auth' };
     checkSpy.mockResolvedValueOnce(answer);

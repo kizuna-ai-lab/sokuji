@@ -56,7 +56,7 @@ describe('guardPorts — playback (agent text)', () => {
   });
 });
 
-describe('guardPorts — playback (catch-up)', () => {
+describe('guardPorts — playback (speed)', () => {
   it("passes a clip's facts on to audio", () => {
     const audio = vi.fn(() => ['me'] as const);
     expect(guarded({ audio }).audio('speaker', 1, pcm, 'participant', { hint: 1.2, engine: 1.1 })).toEqual(['me']);

@@ -45,7 +45,7 @@ export function SonioxVoiceField({ settings, update, disabled, target, pairSourc
   const source = useVoiceSource(account, region);
   return (
     <SonioxVoiceSection
-      settings={{ voice: settings[field], apiKey: account?.credentials[sonioxKeyField(region)] ?? '', targetLanguage: target, ttsSpeed: settings.ttsSpeed, region }}
+      settings={{ voice: settings[field], apiKey: account?.credentials[sonioxKeyField(region)] ?? '', targetLanguage: target, region }}
       onUpdate={({ voice }) => update({ [field]: voice } as Partial<SonioxSettings>)}
       source={source}
       managed={managed}
