@@ -339,6 +339,7 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
       <p className="speech-section__caption">{t('audioPanel.captionSpeed', 'Playback speed')}</p>
       <SettingRow
         layout="inline"
+        className="setting-row--speed"
         label={t('audioPanel.speed', 'Speed of the translated speech')}
         tooltip={t('audioPanel.speedTip', 'Auto speed: always shortens long pauses; when the translation is more than 2 seconds behind, also speeds up, up to your maximum, at the same pitch, skipping nothing. Fixed speed: plays the whole session at one speed, at the same pitch, with pauses kept.')}
         greyed={(myLegRuns && otherOn) || (theirLegRuns && themOn) ? undefined : t('audioPanel.speedNothingSpoken', 'Nothing is spoken, so there is no speed to set. Your setting is kept.')}
