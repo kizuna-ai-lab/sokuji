@@ -440,14 +440,15 @@ async function updateProviderSlice(
 
 type SpeedField = 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed';
 /**
- * Per speed field: the newest write's number, the writes in flight, and the value storage last confirmed. Writes overlap
- * (a slider drag writes at every step), so a failed one restores what storage holds, and only if no newer write followed
- * it: a stale failure never undoes a newer value.
+ * Per speed field: the newest write's number, the writes in flight, the value storage last confirmed, and the last write
+ * queued. Writes overlap (a slider drag writes at every step), so they reach storage one at a time, in the order they
+ * were made, and a failed one restores what storage holds, only if no newer write followed it: a stale failure never
+ * undoes a newer value.
  */
-const speedWrites: Record<SpeedField, { latest: number; pending: number; stored: unknown }> = {
-  playbackSpeedMode: { latest: 0, pending: 0, stored: undefined },
-  autoMaxSpeed: { latest: 0, pending: 0, stored: undefined },
-  fixedSpeed: { latest: 0, pending: 0, stored: undefined },
+const speedWrites: Record<SpeedField, { latest: number; pending: number; stored: unknown; tail: Promise<unknown> }> = {
+  playbackSpeedMode: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
+  autoMaxSpeed: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
+  fixedSpeed: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
 };
 
 /** Sets a speed field and saves it; a failed save restores what storage holds unless a newer write followed (`speedWrites`). */
@@ -458,7 +459,10 @@ async function writeSpeed<F extends SpeedField>(field: F, value: SettingsStore[F
   const mine = ++w.latest;
   w.pending += 1;
   useSettingsStore.setState({ [field]: value } as Pick<SettingsStore, F>);
-  const saved = await persistSetting(`settings.common.${field}`, value);
+  // After the field's previous write has settled (`persistSetting` never rejects), so storage settles them in order.
+  const write = w.tail.then(() => persistSetting(`settings.common.${field}`, value));
+  w.tail = write;
+  const saved = await write;
   w.pending -= 1;
   if (saved) w.stored = value;
   else if (mine === w.latest) useSettingsStore.setState({ [field]: w.stored } as Pick<SettingsStore, F>);

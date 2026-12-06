@@ -293,20 +293,41 @@ describe('settingsStore', () => {
         { field: 'autoMaxSpeed', set: (v) => useSettingsStore.getState().setAutoMaxSpeed(v), start: 1.5, a: 1.6, b: 1.8 },
         { field: 'fixedSpeed', set: (v) => useSettingsStore.getState().setFixedSpeed(v), start: 1, a: 1.2, b: 1.4 },
       ];
-      /** Two writes in flight at once, settled in order with the given outcomes; the field's value after both. */
+      type Write = { resolve: () => void; reject: (e: Error) => void };
+      /** Storage whose writes settle only when the test says. */
+      const heldStorage = () => {
+        const writes: Write[] = [];
+        mockSetSetting.mockImplementation(() => new Promise<void>((resolve, reject) => { writes.push({ resolve, reject }); }));
+        return writes;
+      };
+      /** Two writes made at once, each settled with its outcome as storage receives it; the field's value after both. */
       const overlap = async (c: (typeof cases)[number], first: 'ok' | 'fail', second: 'ok' | 'fail') => {
         useSettingsStore.setState({ [c.field]: c.start } as never);
-        const writes: Array<{ resolve: () => void; reject: (e: Error) => void }> = [];
-        mockSetSetting.mockImplementation(() => new Promise<void>((resolve, reject) => { writes.push({ resolve, reject }); }));
+        const writes = heldStorage();
         const settled = [c.set(c.a as never), c.set(c.b as never)];
-        await vi.waitFor(() => expect(writes).toHaveLength(2));
         for (const [i, outcome] of [first, second].entries()) {
+          await vi.waitFor(() => expect(writes.length).toBeGreaterThan(i));
           if (outcome === 'ok') writes[i].resolve(); else writes[i].reject(new Error('disk full'));
         }
         await Promise.all(settled);
         mockSetSetting.mockReset().mockResolvedValue(undefined);
         return useSettingsStore.getState()[c.field];
       };
+
+      it.each(cases)('$field: storage gets the newer write only once the older has settled, so a newer failure never lands before an older success', async (c) => {
+        useSettingsStore.setState({ [c.field]: c.start } as never);
+        const writes = heldStorage();
+        const settled = [c.set(c.a as never), c.set(c.b as never)];
+        await vi.waitFor(() => expect(writes).toHaveLength(1));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(writes).toHaveLength(1);
+        writes[0].resolve();
+        await vi.waitFor(() => expect(writes).toHaveLength(2));
+        writes[1].reject(new Error('disk full'));
+        await Promise.all(settled);
+        mockSetSetting.mockReset().mockResolvedValue(undefined);
+        expect(useSettingsStore.getState()[c.field]).toBe(c.a);
+      });
 
       it.each(cases)('$field: an older write that fails does not undo the newer one that was saved', async (c) => {
         expect(await overlap(c, 'fail', 'ok')).toBe(c.b);
