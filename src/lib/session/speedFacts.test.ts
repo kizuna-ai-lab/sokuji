@@ -655,6 +655,32 @@ describe('SpeedFacts — the summary says which speed mode ran', () => {
     expect(payload).not.toHaveProperty('enabled');
     expect(payload.rate_mean as number).toBeCloseTo(0.8, 2);
   });
+
+  it('a run slowed to 0.8 reports rate_max 0.8, in the ref frame and in the summary: nothing floors it at 1', () => {
+    const h = setup({ speed: () => ({ mode: 'fixed', max: 1.5, fixed: 0.8 }) });
+    const a = h.row('speaker', { text: textOf(6) });
+    h.facts.report(clip('speaker', 'speaker', a, 0, { inS: 2, trimmedS: 2, outS: 2.5, stretchedS: 2, rateMean: 0.8, rateMax: 0.8 }));
+    h.facts.report(clip('speaker', 'speaker', a, 1, { inS: 1, trimmedS: 1, outS: 1.25, stretchedS: 1, rateMean: 0.8, rateMax: 0.8 }));
+    h.facts.emitSummaryFrames();
+    expect((refFrames(h)[0][1].payload as Record<string, unknown>).rate_max).toBe(0.8);
+    expect((summaryFrames(h)[0][1].payload as Record<string, unknown>).rate_max).toBe(0.8);
+  });
+
+  it('a run that sped up still reports its fastest clip as rate_max, and a run at 1x reports 1', () => {
+    const fast = setup({ speed: () => ({ mode: 'fixed', max: 1.5, fixed: 1.5 }) });
+    const a = fast.row('speaker', { text: textOf(6) });
+    fast.facts.report(clip('speaker', 'speaker', a, 0, { rateMean: 1, rateMax: 1 }));
+    fast.facts.report(clip('speaker', 'speaker', a, 1, { rateMean: 1.4, rateMax: 1.5 }));
+    fast.facts.emitSummaryFrames();
+    expect((refFrames(fast)[0][1].payload as Record<string, unknown>).rate_max).toBe(1.5);
+    expect((summaryFrames(fast)[0][1].payload as Record<string, unknown>).rate_max).toBe(1.5);
+    const plain = setup({ speed: () => ({ mode: 'fixed', max: 1.5, fixed: 1 }) });
+    const b = plain.row('speaker', { text: textOf(6) });
+    plain.facts.report(clip('speaker', 'speaker', b, 0));
+    plain.facts.emitSummaryFrames();
+    expect((refFrames(plain)[0][1].payload as Record<string, unknown>).rate_max).toBe(1);
+    expect((summaryFrames(plain)[0][1].payload as Record<string, unknown>).rate_max).toBe(1);
+  });
 });
 
 describe('SpeedFacts — fixed speed: the client rate of every clip (design §4.3)', () => {

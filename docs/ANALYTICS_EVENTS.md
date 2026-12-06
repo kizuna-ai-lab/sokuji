@@ -92,14 +92,14 @@ This document provides a comprehensive overview of all analytics events tracked 
 - `segmentation_terminals_per_100` (object, optional): Sentence terminals per 100 raw characters, keyed `<leg>_<asr model>_<language>` — the measure of where punctuation is actually absent. Measured on the ASR's own text, before the stage inserts anything. The ASR model is `unknown` for a provider that names no model of its own; `provider` above is what tells those apart. Only sessions where the stage was active report this at all, so read it against `sentence_segmentation_active` on the matching `translation_session_start`.
 
 ### `playback_speed`
-**Description**: Sent at the end of a session, just before `translation_session_end`, once per voice that played translated speech (none for a voice that played nothing). It says how far playback fell behind and what auto speed (trimming long pauses, speeding playback up to the chosen maximum) did about it. Reported in fixed mode too (`speed_mode: fixed`). There the rates are the client's stretch only: the fixed speed over the speed the engine already spoke at. A voice that spoke at the fixed speed itself (Edge, Local Inference, a Local Native voice that honours speed) reports 1, and Soniox at fixed 1.5 (engine 1.3) about 1.15. Numbers, booleans and ids only; never text. Seconds are rounded to 0.01, milliseconds to integers.  
+**Description**: Sent at the end of a session, just before `translation_session_end`, once per voice that played translated speech (none for a voice that played nothing). It says how far playback fell behind and what auto speed (trimming long pauses, speeding playback up to the chosen maximum) did about it. Reported in fixed mode too (`speed_mode: fixed`). There the rates are the client's stretch only: the fixed speed, capped at the service's speed limit when it has one, over the speed the engine already spoke at. A voice that spoke at the fixed speed itself (Edge, Local Inference, a Local Native voice that honours speed) reports 1, and Soniox at fixed 1.5 (engine 1.3) about 1.15. Numbers, booleans and ids only; never text. Seconds are rounded to 0.01, milliseconds to integers.  
 **Properties**:
 - `session_id` (string): Unique session identifier
 - `provider` (string): The provider that transcribes
 - `stages` (object, optional): Who serves each stage (`transcription`, `translation`, `speech`)
 - `channel` (string): The voice, `speaker` or `participant`
 - `speed_mode` (string): The playback speed mode the run used, `auto` or `fixed`
-- `speed_setting` (number): The mode's number: the highest total speed (1.1 to 2.0) in `auto`, the speed of every clip (0.5 to 2.0) in `fixed`
+- `speed_setting` (number): The mode's number: the highest total speed (1.1 to 2.0) in `auto`, the requested fixed speed (0.5 to 2.0) in `fixed`; a service with a speed limit plays at most that limit
 - `server_paced` (boolean): The voice's provider paces its own speech (false today: no provider supplies this)
 - `clips` (number): Clips the voice played
 - `received_s` (number): Seconds of speech received

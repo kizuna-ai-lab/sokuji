@@ -194,7 +194,7 @@ export class SpeedFacts implements EnginePacing {
     if (r.stretchOff) this.stretchOff(r.voice);
     if (ref !== undefined && (v.open?.leg !== leg || v.open.ref !== ref)) {
       this.finish(r.voice, v);
-      v.open = { leg, ref, clips: 0, inS: 0, trimmedS: 0, outS: 0, rateWeighted: 0, rateMax: 1, backlogS: r.backlogS, endAt: r.endAt };
+      v.open = { leg, ref, clips: 0, inS: 0, trimmedS: 0, outS: 0, rateWeighted: 0, rateMax: 0, backlogS: r.backlogS, endAt: r.endAt };
       const hint = this.legs.get(leg)?.refs.get(ref)?.hint;
       if (hint !== undefined) v.hintedRefs++;
       if (this.engines.has(engineKey(r.voice, leg, ref))) v.carriedEngine = true;
@@ -265,7 +265,7 @@ export class SpeedFacts implements EnginePacing {
     if (!v) {
       v = {
         clips: 0, inS: 0, trimmedS: 0, outS: 0, stretchedS: 0, rateWeighted: 0, engineWeighted: 0, weightS: 0,
-        rateMax: 1, engineMax: 1, carriedEngine: false, hintedRefs: 0, fallbacks: 0, entries: 0, exits: 0, starved: 0,
+        rateMax: 0, engineMax: 1, carriedEngine: false, hintedRefs: 0, fallbacks: 0, entries: 0, exits: 0, starved: 0,
         backlogMs: [], arrivals: [], lagMs: [],
       };
       this.voices.set(voice, v);
