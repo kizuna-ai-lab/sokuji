@@ -37,6 +37,7 @@ async function setup(options: Partial<LegSpeechOptions> = {}) {
   return { ...made, tts };
 }
 
+const terminated = (streamId: string) => JSON.stringify({ stream_id: streamId, terminated: true });
 const payloadOf = (frame: AdapterFrame) => frame.payload as Json;
 
 describe('tileSpan', () => {
@@ -850,5 +851,65 @@ describe("LegSpeech says when its connection first opens (a voice-only lease's s
     await opening;
     await flush();
     expect(opened).not.toHaveBeenCalled();
+  });
+});
+
+describe('LegSpeech — each stream opens at the speed pacing gives (catch-up, design §6.5)', () => {
+  const opened = (tts: { sentJson<T>(): T[] }) => tts.sentJson<Json>().filter((m) => m.model);
+  type Ask = Parameters<NonNullable<LegSpeechOptions['pacing']>['speedFor']>[0];
+
+  it('without pacing every stream opens at the user’s speed', async () => {
+    const { speech, tts } = await setup({ speed: 1.2 });
+    speech.speak(1, 'One. ', [0, 5], 'en');
+    expect(opened(tts())[0].speed).toBe(1.2);
+  });
+
+  it('asks pacing at each new stream for its ref, voice and the user’s speed within 0.7..1.3, and sends the answer', async () => {
+    const asked: Ask[] = [];
+    const answers = [1.3, 1];
+    const { speech, tts } = await setup({ speed: 1.2, pacing: { speedFor: (o) => { asked.push(o); return answers.shift()!; } } });
+    speech.speak(3, 'One. ', [0, 5], 'en');
+    tts().receive(terminated('utt-1-1'));
+    speech.speak(5, 'Two. ', [0, 5], 'en');
+    expect(asked).toEqual([
+      { voice: 'speaker', leg: 'speaker', ref: 3, speed: 1.2, min: 0.7, max: 1.3 },
+      { voice: 'speaker', leg: 'speaker', ref: 5, speed: 1.2, min: 0.7, max: 1.3 },
+    ]);
+    const sent = opened(tts());
+    expect(sent[0].speed).toBe(1.3);
+    expect(sent[1]).not.toHaveProperty('speed');
+  });
+
+  it('a row read for another leg is asked on its home leg, the reading voice named as the voice', async () => {
+    const asked: Ask[] = [];
+    const { speech, tts } = await setup({ leg: 'participant', pacing: { speedFor: (o) => { asked.push(o); return o.speed; } } });
+    speech.speak(7, 'Hola. ', [0, 6], 'es', recordEvents().events, 'speaker');
+    tts().receive(terminated('utt-1-1'));
+    speech.speak(8, 'Adiós. ', [0, 7], 'es');
+    expect(asked.map((o) => [o.voice, o.leg, o.ref])).toEqual([['participant', 'speaker', 7], ['participant', 'participant', 8]]);
+  });
+
+  it('a recycled socket keeps asking: the next stream, on the fresh socket, opens at the new answer', async () => {
+    let answer = 1.1;
+    const { speech, sockets } = await setup({ speed: 1, pacing: { speedFor: () => answer } });
+    speech.speak(1, 'Hello. ', [0, 7], 'en');
+    speech.recycle();
+    answer = 1.3;
+    speech.speak(2, 'Again. ', [0, 7], 'en');
+    sockets.last().open();
+    await flush();
+    expect(opened(sockets.last())[0].speed).toBe(1.3);
+  });
+
+  it('a pacing that throws, or answers a non-number, costs only the catch-up: the stream opens at the user’s speed, and the Logs say so once', async () => {
+    let mode: 'throw' | 'nan' = 'throw';
+    const { speech, tts, frames } = await setup({ speed: 1.2, pacing: { speedFor: () => { if (mode === 'throw') throw new Error('boom'); return Number.NaN; } } });
+    speech.speak(1, 'One. ', [0, 5], 'en');
+    tts().receive(terminated('utt-1-1'));
+    mode = 'nan';
+    speech.speak(2, 'Two. ', [0, 5], 'en');
+    expect(opened(tts()).map((m) => m.speed)).toEqual([1.2, 1.2]);
+    // Said once in the Logs, whatever the cause: the first.
+    expect(frames('tts.pacing_failed').map((f) => payloadOf(f).message)).toEqual([expect.stringContaining('boom')]);
   });
 });

@@ -123,11 +123,11 @@ describe("Palabra AI's wire: the task", () => {
 
   it('asks for text alone on a leg that does not speak (ruling 7), and sends the settings as built', () => {
     expect(setTask(configFor({ ...AUTO_CTX, speech: false })).data.output_stream).toBeNull();
-    const c = configFor(AUTO_CTX, { voiceId: 'default_high', segmentConfirmationSilenceThreshold: 1.2, sentenceSplitterEnabled: false, translatePartialTranscriptions: true, desiredQueueLevelMs: 15_000, maxQueueLevelMs: 12_000, autoTempo: true });
+    const c = configFor(AUTO_CTX, { voiceId: 'default_high', segmentConfirmationSilenceThreshold: 1.2, sentenceSplitterEnabled: false, translatePartialTranscriptions: true, desiredQueueLevelMs: 15_000, maxQueueLevelMs: 12_000 });
     const { pipeline } = setTask(c).data;
     expect(pipeline.transcription).toMatchObject({ segment_confirmation_silence_threshold: 1.2, sentence_splitter: { enabled: false } });
     expect(pipeline.translations[0]).toMatchObject({ translate_partial_transcriptions: true, speech_generation: { voice_id: 'default_high', voice_timbre_detection: { enabled: false } } });
-    expect(pipeline.translation_queue_configs.global).toEqual({ desired_queue_level_ms: 15_000, max_queue_level_ms: 18_000, auto_tempo: true });
+    expect(pipeline.translation_queue_configs.global).toEqual({ desired_queue_level_ms: 15_000, max_queue_level_ms: 18_000, auto_tempo: false });
   });
 
   it('asks for the task as the probe did, and sends a chunk as base64 pcm', () => {

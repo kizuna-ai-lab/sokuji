@@ -28,11 +28,14 @@ export function LocalNativeSettingsView({ settings, update, disabled = false, pa
       : useNativeModelStore.getState().resolve(source, target, settings.selections)),
     [mode, source, target, settings.selections, catalog, statuses],
   );
+  // The speed slider shows unless the speech card that runs says it ignores speed (absent from an older engine: shown).
+  const speaks = running.tts ? catalog[running.tts.modelId] : undefined;
+  const speedHonoured = speaks?.speed !== false;
   const promptSupported = supportsCustomPrompt(running.translation?.modelId ?? '');
   return (
     <>
       {/* The side that runs speaks its own target: the participant side speaks the pair's source. */}
-      {hasNativeTts(mode === 'participant' ? source : target, catalog) && (
+      {hasNativeTts(mode === 'participant' ? source : target, catalog) && speedHonoured && (
         <StagePart stages={SP}>
           <TtsSpeedControl value={settings.ttsSpeed} onChange={(ttsSpeed) => update({ ttsSpeed })} disabled={disabled} />
         </StagePart>

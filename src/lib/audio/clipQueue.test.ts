@@ -244,4 +244,38 @@ describe('ClipQueue', () => {
     expect(queue.clears).toBe(2);
     expect(heard).toHaveBeenCalledTimes(3);
   });
+
+  describe('ahead() and the scheduled span', () => {
+    it('is 0 idle, tail minus now while scheduled, and 0 after clear()', () => {
+      const { timeline, advance } = fakeTimeline();
+      const queue = new ClipQueue(timeline);
+      expect(queue.ahead()).toBe(0);
+      queue.enqueue('a', pcm(200));
+      expect(queue.ahead()).toBeCloseTo(LEAD_S + 0.2, 6);
+      advance(0.1);
+      expect(queue.ahead()).toBeCloseTo(LEAD_S + 0.1, 6);
+      queue.clear();
+      expect(queue.ahead()).toBe(0);
+    });
+
+    it('is 0 once everything has played out', () => {
+      const { timeline, advance } = fakeTimeline();
+      const queue = new ClipQueue(timeline);
+      queue.enqueue('a', pcm(100));
+      advance(1);
+      expect(queue.ahead()).toBe(0);
+    });
+
+    it('returns the scheduled span from enqueue, and null for empty pcm or a clip that ended inside play()', () => {
+      const { timeline } = fakeTimeline();
+      const queue = new ClipQueue(timeline);
+      const first = queue.enqueue('a', pcm(200));
+      expect(first?.at).toBeCloseTo(LEAD_S, 6);
+      expect(first?.end).toBeCloseTo(LEAD_S + 0.2, 6);
+      expect(queue.enqueue('b', pcm(100))?.at).toBeCloseTo(LEAD_S + 0.2, 6);
+      expect(queue.enqueue('c', new Int16Array(0))).toBeNull();
+      const instant = new ClipQueue({ now: () => 0, play: (_pcm, _at, onEnded) => { onEnded(); return () => {}; } });
+      expect(instant.enqueue('x', pcm(100))).toBeNull();
+    });
+  });
 });

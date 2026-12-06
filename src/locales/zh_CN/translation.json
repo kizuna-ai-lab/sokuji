@@ -39,7 +39,6 @@
     "queueConfiguration": "音频缓冲区配置",
     "desiredQueueLevel": "目标音频缓冲区",
     "maxQueueLevel": "最大音频缓冲区",
-    "autoTempo": "自适应语速",
     "pushToTalk": "按住说话",
     "pushToTranslate": "按住翻译",
     "systemInstructions": "系统指令",
@@ -441,6 +440,10 @@
     "captionMine": "我说的话，翻译成语音",
     "captionTheirs": "对方说的话，翻译成语音",
     "defaultPlaybackAid": "我这边的声音都从这里播放，除非某一行单独指定了设备；单独指定的设备拔掉时，也回到这里。",
+    "captionCatchUp": "跟上进度",
+    "catchUp": "译音落后时自动追赶",
+    "catchUpTip": "缩短译音中过长的停顿；译音落后超过 2 秒时加快播放，最高 1.5 倍，音调不变。不会跳过任何内容。",
+    "catchUpNothingSpoken": "没有朗读，所以无需追赶。你的设置会保留。",
     "captionReplay": "回放"
   },
   "auth": {

@@ -22,6 +22,9 @@ import { isMissing, readCredentials } from '../provider/credentials';
 import type { AnyProvider } from '../provider/types';
 import type { Budget, ModelOption, PlanAccount, Prepared, Resources, RunNotice, SharedSettings } from '../run/types';
 import { AgentTextFeed } from './agentText';
+import { CatchUpFacts, type PlaybackCatchUpSummary } from './catchUpFacts';
+import type { ClipFacts } from '../audio/catchUp/stage';
+import { MAX_CATCH_UP } from '../audio/catchUp/constants';
 import { namingProvider, type RunNoticeCode } from './codes';
 import type { ConversationInfo } from './conversationSet';
 import type { AnalyticsPort, RunnerDeps } from './ports';
@@ -143,6 +146,13 @@ export class Run {
   private readonly legOpens: Promise<unknown>[] = [];
   /** The text of the speech this run queues on the user's outlets, to the session that hears the microphone (spec 2026-11-05 §4.1, §4.2). */
   private readonly agentTextFeed: AgentTextFeed;
+  /** What playback is told of each clip for catch-up: its sentence's hint (design §6.4). */
+  private readonly catchUp: CatchUpFacts;
+  /** The last clip's catch-up report, or its facts, failed: a streak says so once. */
+  private recordFailing = false;
+  private factsFailing = false;
+  /** The catch-up switch as the run reads it: a port that throws reads as off. */
+  private readonly catchUpEnabled: () => boolean;
   /** Each leg reconnecting, from its drop until it is live again, fails, or the run ends. */
   private readonly drops = new Map<LegName, Drop>();
   /** When each leg's connection last came back: a later drop's `since_last_reconnect_ms`. */
@@ -198,6 +208,26 @@ export class Run {
       micOpen: () => !muted() && (shape.turnMode === 'auto' || this.turn?.isOpen === true),
       session: (leg) => this.sessions.get(leg),
       report: (error) => reportError('SessionRunner', `A session did not take agent text: ${describeCause(error)}`, { cause: error, dedupeKey: 'agentText' }),
+    });
+    // The catch-up switch, live, read at each clip; absent, off. A port that throws reads as off, reported once.
+    let catchUpFailed = false;
+    this.catchUpEnabled = () => {
+      try {
+        return deps.catchUp?.enabled() ?? false;
+      } catch (error) {
+        if (!catchUpFailed) {
+          catchUpFailed = true;
+          reportError('SessionRunner', `The catchUp port threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'port:catchUp' });
+        }
+        return false;
+      }
+    };
+    this.catchUp = new CatchUpFacts({
+      conversation: (leg) => this.conversations.get(leg),
+      enabled: this.catchUpEnabled,
+      backlogS: (voice) => deps.playback.backlogS?.(voice) ?? 0,
+      clock: deps.clock,
+      frame: (leg, frame) => deps.frames?.frame(leg, frame),
     });
   }
 
@@ -333,6 +363,29 @@ export class Run {
     // `close()`, so a stop still closes an open segment while the sessions are open.
     const offVoiceIdle = deps.playback.onVoiceIdle?.((voice) => this.agentTextFeed.voiceIdle(voice));
     if (offVoiceIdle) this.stack.defer('agent text', offVoiceIdle);
+    // Each clip playback enqueues is reported to the run's catch-up record (frames and the end-of-run summaries).
+    const offClipReport = deps.playback.onClipReport?.((r) => {
+      try {
+        this.catchUp.report(r);
+        this.recordFailing = false;
+      } catch (error) {
+        // A hot path: the ok → failing transition is reported, not every clip of the streak.
+        if (!this.recordFailing) {
+          this.recordFailing = true;
+          reportWarning('SessionRunner', `A catch-up report could not be recorded: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:record' });
+        }
+      }
+    });
+    if (offClipReport) this.stack.defer('catch-up reports', offClipReport);
+    // Stretching may be switched off after every clip has drained: no report follows, so playback says so itself.
+    const offStretchOff = deps.playback.onStretchOff?.((voice) => {
+      try {
+        this.catchUp.stretchOff(voice);
+      } catch (error) {
+        reportWarning('SessionRunner', `A catch-up stretch-off could not be recorded: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:record' });
+      }
+    });
+    if (offStretchOff) this.stack.defer('catch-up stretch-off', offStretchOff);
     const punctuate = this.punctuatorForRun();
     for (const leg of shape.legs) {
       this.conversations.set(leg, new Conversation({
@@ -441,6 +494,8 @@ export class Run {
       clock: deps.clock,
       signal: this.signal,
       punctuate,
+      // The run's catch-up facts: a voice whose streams fix their speed asks them (design §6.5).
+      pacing: this.catchUp,
       // One source for both legs: in Both either side may refer to the screen (spec 2026-10-22 §3.1).
       ...(shape.frames ? { frames: shape.frames } : {}),
     });
@@ -490,6 +545,7 @@ export class Run {
     await this.awaitOpening();
     await this.stack.unwind();
     for (const conversation of this.conversations.values()) conversation.finalizeAll();
+    this.frameCatchUp();
     this.frameStopped(result, endedAt);
     // Fill-in lands through `Conversation`'s own jobs, not `onEvent`; nothing
     // legitimate depends on the run still accepting events past this point.
@@ -579,6 +635,25 @@ export class Run {
     const progress: Partial<Record<LegName, ReconnectProgress>> = {};
     for (const [leg, drop] of this.drops) if (drop.attempt !== undefined) progress[leg] = { attempt: drop.attempt, since: drop.since };
     return progress;
+  }
+
+  /** The `playback_catch_up` events the run owes at its end: one per voice that played. Pure; the runner sends them. */
+  catchUpSummaries(): PlaybackCatchUpSummary[] {
+    try {
+      return this.catchUp.summaries(this.catchUpEnabled());
+    } catch (error) {
+      reportWarning('SessionRunner', `The catch-up summaries could not be made: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:summaries' });
+      return [];
+    }
+  }
+
+  /** The ref still open and each voice's summary, into the session log, once the unwind is done. */
+  private frameCatchUp(): void {
+    try {
+      this.catchUp.emitSummaryFrames();
+    } catch (error) {
+      reportWarning('SessionRunner', `The catch-up summary could not be logged: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:frames' });
+    }
   }
 
   /** For `translation_session_end`: the reconnects that came back, the time down across them, and whether the run ended because one gave up. */
@@ -731,6 +806,24 @@ export class Run {
     return stage === undefined ? this.providerId : unitFor(this.shape.plan, stage).provider.id;
   }
 
+  /** A clip's catch-up facts. The catch-up may be lost, the speech may not: a failure plays the clip with none. */
+  private clipFacts(leg: LegName, ref: number | undefined, pcm: Int16Array, voice: LegName): ClipFacts {
+    try {
+      const facts = this.catchUp.facts(leg, ref, pcm, voice);
+      this.factsFailing = false;
+      return facts;
+    } catch (error) {
+      // A hot path: the ok → failing transition is reported, not every clip of the streak.
+      if (!this.factsFailing) {
+        this.factsFailing = true;
+        reportWarning('SessionRunner', `The catch-up facts of a clip could not be made; it plays without them: ${describeCause(error)}`, { cause: error, dedupeKey: 'catchUp:facts' });
+      }
+      // Without its engine factor the clip may already be sped up by the provider: taking it at the cap adds no stretch on
+      // top of it, so the shared limit holds. Trimming still applies.
+      return { engine: MAX_CATCH_UP };
+    }
+  }
+
   private eventsFor(leg: LegName): AdapterEvents {
     return eventsFrom((event) => this.onEvent(leg, event));
   }
@@ -754,10 +847,14 @@ export class Run {
       case 'segmentText':
         this.agentTextFeed.rowText(leg, event.payload.ref, event.payload.text);
         return;
-      case 'audio':
+      case 'audio': {
+        const { ref, pcm, voice } = event.payload;
+        // Its catch-up facts come from its own row, on this leg, whichever voice reads it.
+        const facts = this.clipFacts(leg, ref, pcm, voice ?? leg);
         // The outlets the clip plays on decide whether, and where, its text goes (spec 2026-11-05 §4.1).
-        this.agentTextFeed.audio(leg, event.payload, playback.audio(leg, event.payload.ref, event.payload.pcm, event.payload.voice));
+        this.agentTextFeed.audio(leg, event.payload, playback.audio(leg, ref, pcm, voice, facts));
         return;
+      }
       case 'speechRanges':
         this.agentTextFeed.ranges(leg, event.payload);
         return;

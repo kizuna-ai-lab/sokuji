@@ -4,6 +4,7 @@ import type { Leg } from '../conversation/types';
 import type { Punctuator } from '../conversation/fillIn';
 import type { AnyProvider, Readiness } from '../provider/types';
 import type { LeaseContext, RunNotice, SharedSettings } from '../run/types';
+import type { ClipReport } from '../audio/catchUp/stage';
 import { createVirtualClock } from '../contract/clock';
 import { fakeFrameSource } from '../contract/testing/fakeFrames';
 import { transcriptionProvider } from '../plan/read';
@@ -14,7 +15,7 @@ import { createFakeSource, type FakeSource } from '../../providers/fake/source';
 import { FAKE_DEFAULTS, type FakeSettings } from '../../providers/fake/settings';
 import { RUN_NOTICE_CODES } from './codes';
 import { SourceOpenError, type OpenSource, type Source } from './source';
-import type { FramePort, PlaybackPort, RunnerDeps } from './ports';
+import { guardPorts, type FramePort, type PlaybackPort, type RunnerDeps } from './ports';
 import { createRunner } from './runner';
 import { buildSharedSettings } from './shared';
 import type { RunEnd, RunShape } from './types';
@@ -796,6 +797,65 @@ describe('runner — stopping', () => {
     ]);
   });
 
+  it('sends one playback_catch_up event per voice that played, before translation_session_end, as numbers, booleans and ids', async () => {
+    let listener: ((r: ClipReport) => void) | undefined;
+    const order: string[] = [];
+    const { runner, events } = setup({
+      playback: { onClipReport: (l: (r: ClipReport) => void) => { listener = l; return () => { listener = undefined; }; } },
+      track: (event) => order.push(event),
+    });
+    await runner.start();
+    listener!({ voice: 'speaker', key: 'speaker:2:0', arrivedAt: 0, inS: 2, trimmedS: 2, outS: 2, stretchedS: 0, rateMean: 1, rateMax: 1, engine: 1, backlogS: 0.5, endAt: 3000, entries: 0, exits: 0, starved: 0 });
+    await runner.stop();
+    const sent = events('playback_catch_up') as Array<Record<string, unknown>>;
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ session_id: 'run1', provider: 'fake', stages: STAGES, channel: 'speaker', enabled: false, server_paced: false, clips: 1, received_s: 2, rate_mean: 1, backlog_max_ms: 500 });
+    const event = sent[0];
+    const STRINGS = ['session_id', 'provider', 'channel'];
+    const BOOLEANS = ['enabled', 'server_paced'];
+    const OBJECTS = ['stages'];
+    const NUMBERS = [
+      'clips', 'received_s', 'played_s', 'trimmed_s', 'stretched_s', 'rate_mean', 'rate_max', 'hinted_refs',
+      'stretch_entries', 'stretch_exits', 'starved_flushes', 'backlog_p50_ms', 'backlog_p95_ms', 'backlog_max_ms',
+      'lag_refs', 'arrival_rate', 'arrival_rate_max_5s', 'stretch_fallbacks',
+    ];
+    const OPTIONAL_NUMBERS = ['engine_rate_mean', 'engine_rate_max', 'lag_p50_ms', 'lag_p95_ms', 'lag_max_ms'];
+    for (const [key, value] of Object.entries(event)) {
+      if (STRINGS.includes(key)) expect(typeof value, key).toBe('string');
+      else if (BOOLEANS.includes(key)) expect(typeof value, key).toBe('boolean');
+      else if (OBJECTS.includes(key)) expect(value, key).toEqual(STAGES);
+      else if (NUMBERS.includes(key) || OPTIONAL_NUMBERS.includes(key)) {
+        expect(typeof value, key).toBe('number');
+        expect(Number.isFinite(value), key).toBe(true);
+      } else expect.fail(`unexpected property ${key}`);
+    }
+    for (const key of [...STRINGS, ...BOOLEANS, ...OBJECTS, ...NUMBERS]) expect(event, key).toHaveProperty(key);
+    // The real guard's redaction leaves it as it is.
+    const passed: unknown[] = [];
+    guardPorts({ playback: { audio() {}, held() {}, clear() {}, live() {} }, analytics: { track: (_e: string, p: unknown) => passed.push(p) } } as unknown as RunnerDeps)
+      .analytics.track('playback_catch_up', event as never);
+    expect(passed).toEqual([event]);
+    expect(order.indexOf('playback_catch_up')).toBeGreaterThan(-1);
+    expect(order.indexOf('playback_catch_up')).toBeLessThan(order.indexOf('translation_session_end'));
+  });
+
+  it('sends none when nothing played, and logs the summary frame of a voice that did', async () => {
+    const frames: Array<[string, { type: string }]> = [];
+    const quiet = setup({ playback: { onClipReport: () => () => {} } });
+    await quiet.runner.start();
+    await quiet.runner.stop();
+    expect(quiet.events('playback_catch_up')).toEqual([]);
+    let listener: ((r: ClipReport) => void) | undefined;
+    const { runner } = setup({
+      playback: { onClipReport: (l: (r: ClipReport) => void) => { listener = l; return () => {}; } },
+      frames: { frame: (leg, frame) => frames.push([leg, frame]) },
+    });
+    await runner.start();
+    listener!({ voice: 'speaker', key: 'speaker:2:0', arrivedAt: 0, inS: 2, trimmedS: 2, outS: 2, stretchedS: 0, rateMean: 1, rateMax: 1, engine: 1, backlogS: 0, endAt: 3000, entries: 0, exits: 0, starved: 0 });
+    await runner.stop();
+    expect(frames.filter(([, f]) => f.type.startsWith('playback.catch_up')).map(([leg, f]) => [leg, f.type])).toEqual([['speaker', 'playback.catch_up'], ['speaker', 'playback.catch_up.summary']]);
+  });
+
   it('reports connected and disconnected once per leg, each with its channel and the session length', async () => {
     const { runner, clock, events } = setup({ shape: { legs: ['speaker', 'participant'] } });
     await runner.start();
@@ -1344,7 +1404,7 @@ describe('runner — capture carry-over', () => {
     });
     await runner.start();
     expect(requests).toHaveLength(1);
-    expect(Object.keys(requests[0]).sort()).toEqual(['clock', 'config', 'context', 'credentials', 'punctuate', 'signal']);
+    expect(Object.keys(requests[0]).sort()).toEqual(['clock', 'config', 'context', 'credentials', 'pacing', 'punctuate', 'signal']);
   });
 
   it('keeps capturing when the adapter throws on audio, and reports it once per failing streak', async () => {

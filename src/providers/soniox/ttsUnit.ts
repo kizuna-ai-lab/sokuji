@@ -96,6 +96,7 @@ function startSonioxSpeech(openSocket: OpenSocket, request: SpeechStartRequest<S
     clientReferenceId: credentials.clientReferenceId,
     voice: config.voice,
     speed: config.speed,
+    ...(request.pacing ? { pacing: request.pacing } : {}),
     events: own,
     clock: request.clock,
     openSocket,
@@ -127,7 +128,7 @@ function startSonioxSpeech(openSocket: OpenSocket, request: SpeechStartRequest<S
         own.frame({ direction: 'out', type: 'tts.language_unsupported', payload: { language } });
         return;
       }
-      speech.speak(ref, text, span, wire, home === undefined ? undefined : homeEvents(home));
+      speech.speak(ref, text, span, wire, home === undefined ? undefined : homeEvents(home), home);
     },
     // One utterance is open at a time on a leg's voice: the row it belongs to needs no naming.
     endUtterance: () => speech.endUtterance(),

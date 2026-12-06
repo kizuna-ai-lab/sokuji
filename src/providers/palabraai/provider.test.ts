@@ -166,7 +166,7 @@ describe('the Palabra AI definition', () => {
     await store.refreshReadiness(palabraProvider, noAuth);
     expect(useProviderStore.getState().readiness.palabraai).toEqual({ state: 'ready', models: [] });
     store.updateSettings(palabraProvider, { segmentConfirmationSilenceThreshold: 1.1 });
-    store.updateSettings(palabraProvider, { autoTempo: true });
+    store.updateSettings(palabraProvider, { desiredQueueLevelMs: 9_000 });
     expect(useProviderStore.getState().readiness.palabraai).toEqual({ state: 'ready', models: [] });
     expect(fetch).toHaveBeenCalledTimes(1);
     store.updateSettings(palabraProvider, { authMode: 'app' });

@@ -200,10 +200,10 @@ describe('NativeTtsClient ready.family', () => {
 /** Same as initClient but with the model's measured RTF chosen by the caller:
  *  the synthesis budget is derived from it. `rtf: undefined` = a sidecar that
  *  reported none. */
-async function initWithRtf(conn: FakeSidecarConnection, rtf: number | undefined, streaming = false) {
+async function initWithRtf(conn: FakeSidecarConnection, rtf: number | undefined, streaming = false, family?: string) {
   const c = new NativeTtsClient(conn);
   const p = c.init('slow-family', 'cpu');
-  conn.emit({ type: 'ready', id: conn.sent[0].id, sampleRate: 24000, loadTimeMs: 5, device: 'cpu', backend: 'native_tts', rtf, streaming, clones: false });
+  conn.emit({ type: 'ready', id: conn.sent[0].id, sampleRate: 24000, loadTimeMs: 5, device: 'cpu', backend: 'native_tts', rtf, streaming, clones: false, family });
   await p;
   return c;
 }
@@ -226,6 +226,20 @@ describe('NativeTtsClient synthesis budget', () => {
     const shorter = 'y'.repeat(130);                 // ~10s of speech -> 157.4s
     void c.generate(shorter);
     expect(budgetOf(conn)).toBe(157_400);
+  });
+
+  it('a family that honours speed gets a budget for the slowed speech; one that ignores it does not', async () => {
+    const text = 'x'.repeat(130);                    // ~10s of speech at 1x
+    const sup = new FakeSidecarConnection();
+    const supertonic = await initWithRtf(sup, 7.87, false, 'supertonic');
+    void supertonic.generate(text, 0.5);             // 20s of speech x 7.87 x 2 = 314.8s, over the ceiling
+    expect(budgetOf(sup)).toBe(300_000);
+    void supertonic.generate(text, 1);
+    expect(budgetOf(sup)).toBe(157_400);
+    const qwen = new FakeSidecarConnection();
+    const qwen3 = await initWithRtf(qwen, 7.87, false, 'qwen3_tts');
+    void qwen3.generate(text, 0.5);
+    expect(budgetOf(qwen)).toBe(157_400);
   });
 
   it('budgets CJK text by its own speech rate, not the Latin rate (task #199)', async () => {

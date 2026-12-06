@@ -39,13 +39,17 @@ describe("Palabra AI's settings view (D18)", () => {
     fireEvent.click(inGrid().getByRole('button', { name: 'Default High' }));
     fireEvent.click(buttons('settings.sentenceSplitter')[1]);
     fireEvent.click(buttons('settings.translatePartialTranscriptions')[0]);
-    fireEvent.click(buttons('settings.autoTempo')[0]);
     expect(update.mock.calls).toEqual([
-      [{ voiceId: 'default_high', voiceName: 'Default High' }], [{ sentenceSplitterEnabled: false }], [{ translatePartialTranscriptions: true }], [{ autoTempo: true }],
+      [{ voiceId: 'default_high', voiceName: 'Default High' }], [{ sentenceSplitterEnabled: false }], [{ translatePartialTranscriptions: true }],
     ]);
     expect(buttons('settings.sentenceSplitter').map((b) => [b.textContent, b.className])).toEqual([
       ['settings.enabled', 'option-button active'], ['settings.disabled', 'option-button '],
     ]);
+  });
+
+  it('shows no Adaptive Speech Speed row: the catch-up switch owns the speed, and a stored value is not read', () => {
+    render(<PalabraSettingsView settings={{ ...PALABRA_DEFAULTS, autoTempo: true } as typeof PALABRA_DEFAULTS} update={vi.fn()} />);
+    expect(screen.queryByText('settings.autoTempo')).toBeNull();
   });
 
   it('draws the buffer on the old sliders, the max slider\'s floor following the target (ruling 10)', () => {
@@ -76,7 +80,7 @@ describe("Palabra AI's settings view (D18)", () => {
     fireEvent.click(trigger());
     expect(slider('settings.desiredQueueLevel')).toBeDisabled();
     expect(slider('settings.maxQueueLevel')).toBeDisabled();
-    for (const label of ['settings.sentenceSplitter', 'settings.translatePartialTranscriptions', 'settings.autoTempo']) {
+    for (const label of ['settings.sentenceSplitter', 'settings.translatePartialTranscriptions']) {
       for (const b of buttons(label)) expect(b).toBeDisabled();
     }
   });

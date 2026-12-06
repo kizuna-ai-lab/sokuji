@@ -77,6 +77,18 @@ describe('buildLocalNative', () => {
     expect(built(buildLocalNative(forward, s({ selections }), shared())).asr).toEqual({ modelId: 'asr-a', variant: 'q8_0', device: 'auto' });
   });
 
+  it('says when the recognition card streams, from the catalog, and says nothing for an offline one', () => {
+    expect(built(buildLocalNative(forward, s(), shared())).asr.streaming).toBeUndefined();
+    const streaming = { ...CATALOG, 'asr-a': { ...CATALOG['asr-a'], streaming: true } } as Record<string, NativeModelInfo>;
+    useNativeModelStore.setState({ catalog: streaming });
+    facts = fakeNativeModels({
+      resolve: (source, target, selections) => useNativeModelStore.getState().resolve(source, target, selections),
+      catalog: () => streaming,
+      sizes: () => SIZES,
+    });
+    expect(built(buildLocalNative(forward, s(), shared())).asr.streaming).toBe(true);
+  });
+
   it('a leg that speaks with no voice for its target is built silent, and says which side has none', () => {
     useNativeModelStore.setState({ statuses: { ...READY, 'tts-a': 'absent' } });
     const speaker = built(buildLocalNative(forward, s(), shared()));
