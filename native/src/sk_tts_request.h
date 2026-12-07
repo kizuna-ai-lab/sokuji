@@ -91,8 +91,10 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in);
 std::string outetts_reference_language(std::string_view transcript);
 // Why a clip's transcript cannot serve the family, "" when it can. zipvoice: its Emilia front end reads Han characters
 // (U+4E00-U+9FA5) and ASCII letters and drops any other letter (B4§10.6; emilia_tokenizer.cpp:49-56, 173-189, 272), so a
-// transcript with one is refused, naming its first such character. Every other family: "" (an empty transcript is
-// transcript_required's check, not this one).
+// transcript with one (a letter by its Unicode category, the letterlike symbols' Ω and Å among them) is refused, naming
+// its first such character; so is one that is not UTF-8, naming its first invalid byte, and one with neither a Han
+// character nor an ASCII letter (digits, punctuation, symbols), which the front end drops whole. Every other family: ""
+// (an empty transcript is transcript_required's check, not this one).
 std::string transcript_problem(const FamilyInfo &f, std::string_view transcript);
 
 // The environment variable that fixes every synthesis's seed, for measurements and tests only (native/README.md).
@@ -282,6 +284,7 @@ struct EspeakMemo {
     std::mutex mutex;   // held while a folder is looked up, so loads racing each other look it up once
     std::map<std::filesystem::path, EspeakReach> found;   // by library folder; only folders reached
     std::set<std::filesystem::path> noted;                // by library folder: those whose warning a load gave
+    std::string variable;   // the AUDIOCPP_ESPEAK_DATA value ensure_espeak_data last set; "" before it set one
 };
 EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::path &lib_dir,
                               const EspeakPlatform &platform = this_platform());
@@ -298,8 +301,11 @@ std::string espeak_data_stamp(const std::filesystem::path &data);
 // Kokoro phonemizes through eSpeak-ng and has no option for its data: it reads AUDIOCPP_ESPEAK_DATA on every call, as
 // UTF-8 (u8path, g2p_multilingual.cpp:88-100). ensure_espeak_data sets it to reach_espeak_data's folder in UTF-8
 // (platform.set_variable; the load is refused if that fails) unless the user already set it (way UserSetting, nothing
-// checked). The four other eSpeak families get their data through plan_session; this_process()'s memo gives Kokoro the
-// folder they found, and them the one Kokoro found.
+// checked). The variable stays set for the rest of the process, so a value an earlier load set (the memo's `variable`) is
+// not the user's: that load's folder is reached again as any later load reaches it (remembered; a copy checked, and
+// repaired). The variable is written only when its value changes: audio.cpp reads it on every Kokoro synthesis, and
+// Windows frees the old string when it is set. The four other eSpeak families get their data through plan_session;
+// this_process()'s memo gives Kokoro the folder they found, and them the one Kokoro found.
 bool needs_espeak(const FamilyInfo &f);
 EspeakReach ensure_espeak_data(const std::filesystem::path &lib_dir, const EspeakPlatform &platform = this_process());
 
