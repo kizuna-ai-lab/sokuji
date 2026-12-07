@@ -31,4 +31,19 @@ describe('the settings page on a wide window', () => {
       expect(rule(page, selector)).toMatch(/max-width:\s*760px/);
     }
   });
+
+  it('groups of settings sit in a box like the speech card', () => {
+    for (const selector of ['.general-list', '.display-category__rows']) {
+      const box = rule(page, selector);
+      expect(box).toMatch(/padding:\s*0 12px/);
+      expect(box).toMatch(/border:\s*1px solid var\(--sk-line-subtle\)/);
+      expect(box).toMatch(/border-radius:\s*8px/);
+      expect(box).toMatch(/background:\s*var\(--sk-bg-surface\)/);
+    }
+  });
+
+  it('the box edge closes the list', () => {
+    expect(rule(page, '.general-list > :last-child')).toMatch(/border-bottom:\s*none/);
+    expect(rule(page, '.display-category__rows > :first-child')).toMatch(/border-top:\s*none/);
+  });
 });

@@ -919,11 +919,21 @@ $settings-readable: 760px;
   .models-card > .model-row__confirm { margin-top: 6px; }
 }
 
-// General, as mock v19 draws it: two groups of plain rows, thin lines between, no cards; two quiet links last.
+// General: two groups of rows with thin lines between, each group in a box (below); two quiet links last.
 .general-category {
   .settings-subhead:first-child { margin-top: 4px; }
 }
-.general-list { border-top: 1px solid vars.$border-subtle; }
+// Each group of settings in a box (owner, 2026-12-07, after Magpie), drawn as the speech card and the models' lists are.
+// The box's edge closes the list, so a list's own first rule (Display) or last (General, History) goes.
+.general-list,
+.display-category__rows {
+  padding: 0 12px;
+  border: 1px solid vars.$border-subtle;
+  border-radius: 8px;
+  background: vars.$bg-surface;
+}
+.general-list > :last-child { border-bottom: none; }
+.display-category__rows > :first-child { border-top: none; }
 .general-row {
   display: flex;
   align-items: center;
