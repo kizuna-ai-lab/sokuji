@@ -5,7 +5,7 @@
  */
 import type { LegName } from '../../../conversation/types';
 import type { StretchClip, StretchReply } from '../stage';
-import { StreamingStretch } from './streamingStretch';
+import type { Stretch } from './stretch';
 import { VoiceStretcher } from './voiceStretcher';
 
 export type ToWorker = { id: number; voice: LegName } & (
@@ -20,11 +20,14 @@ const ZERO: Counts = { entries: 0, exits: 0, starved: 0 };
 
 export const EMPTY_REPLY: StretchReply = { clips: [], holding: false, stretching: false, entering: false, entries: 0, exits: 0, starved: 0 };
 
-/** One VoiceStretcher per voice, made on first use. Messages are handled one at a time, in arrival order. */
+/**
+ * One VoiceStretcher per voice, made on first use with `make` (the desktop's worker passes the WASM's
+ * `StreamingStretch.create`). Messages are handled one at a time, in arrival order.
+ */
 export function createStretchHandler(
-  make: () => Promise<StreamingStretch> = () => StreamingStretch.create(),
+  make: () => Promise<Stretch>,
 ): ((msg: ToWorker) => Promise<FromWorker>) & { dispose(): Promise<void> } {
-  const stretchers = new Map<LegName, { voiceStretcher: VoiceStretcher; stretch: StreamingStretch }>();
+  const stretchers = new Map<LegName, { voiceStretcher: VoiceStretcher; stretch: Stretch }>();
   /** Counts the voice's dropped stretchers had reached, and the counts last sent: a replacement goes on from there, so the totals never go back. */
   const offsets = new Map<LegName, Counts>();
   const shown = new Map<LegName, Counts>();
@@ -55,7 +58,7 @@ export function createStretchHandler(
           return { id: msg.id, reply: { ...EMPTY_REPLY } };
       }
     } catch (e) {
-      // Its state is unknown: the voice starts afresh on its next message. Its WASM instance is released, its counts kept.
+      // Its state is unknown: the voice starts afresh on its next message. Its stretcher instance is released, its counts kept.
       stretchers.delete(msg.voice);
       offsets.set(msg.voice, shown.get(msg.voice) ?? ZERO);
       try {
@@ -80,7 +83,7 @@ export function createStretchHandler(
     tail = run.catch(() => undefined);
     return run;
   };
-  /** Releases every retained WASM instance, once the calls already queued are done, so those that make one are covered. */
+  /** Releases every retained stretcher instance, once the calls already queued are done, so those that make one are covered. */
   const dispose = async () => {
     await tail;
     for (const { stretch } of stretchers.values()) {

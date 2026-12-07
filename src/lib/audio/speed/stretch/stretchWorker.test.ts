@@ -27,7 +27,7 @@ async function pushUntilStretching(h: ReturnType<typeof createStretchHandler>, v
 
 describe('createStretchHandler', () => {
   it('keeps one stretcher per voice, and a reset touches one voice only', async () => {
-    const h = createStretchHandler();
+    const h = createStretchHandler(() => StreamingStretch.create());
     const a = await pushUntilStretching(h, 'speaker', 1);
     const b = await pushUntilStretching(h, 'participant', 100);
     expect(a.stretching).toBe(true);
@@ -42,7 +42,7 @@ describe('createStretchHandler', () => {
   });
 
   it('answers a reset of a voice never used with an empty reply', async () => {
-    const h = createStretchHandler();
+    const h = createStretchHandler(() => StreamingStretch.create());
     expect(await h({ id: 1, voice: 'speaker', type: 'reset' })).toEqual({
       id: 1,
       reply: { clips: [], holding: false, stretching: false, entering: false, entries: 0, exits: 0, starved: 0 },
@@ -58,7 +58,7 @@ describe('createStretchHandler', () => {
   });
 
   it('answers an error, not unavailable, when one request fails, and starts that voice afresh', async () => {
-    const h = createStretchHandler();
+    const h = createStretchHandler(() => StreamingStretch.create());
     const bad = { id: 1, samples: undefined as unknown as Float32Array, hint: 0, engine: 1, cap: 1.5 };
     const r = await h({ id: 1, voice: 'speaker', type: 'push', clips: [bad], aheadS: 0, atS: 0 });
     expect(r).toMatchObject({ id: 1, error: expect.any(String) });
@@ -284,8 +284,8 @@ describe('createStretchWorker', () => {
 
 describe('createInlineStretch', () => {
   it('gives the replies the handler gives', async () => {
-    const port = createInlineStretch();
-    const handler = createStretchHandler();
+    const port = createInlineStretch(() => StreamingStretch.create());
+    const handler = createStretchHandler(() => StreamingStretch.create());
     const clips = () => [tone(0.5)];
     for (let i = 0; i < 4; i++) {
       const a = clips();
