@@ -1454,7 +1454,7 @@
       "setsBeside": "設定内容：{{mode}}モード、相手は隣 · {{output}}",
       "face-to-face-voice": {
         "title": "対面で会話",
-        "desc": "2 人が 1 台のパソコンでそれぞれの言語で話し、各自が片耳のイヤホンで自分の言語の翻訳だけを聞きます。"
+        "desc": "2 人が 1 台のパソコンでそれぞれの言語で話し、各自が片耳のイヤホンで自分の言語の翻訳だけを聞きます。ビデオ通話では「オンラインで双方向に会話」を選んでください。"
       },
       "face-to-face-text": {
         "title": "対面で会話（字幕のみ）",
@@ -1572,8 +1572,8 @@
         "title": "相手にはどう聞こえるか",
         "content": "翻訳音声は仮想マイクに送られます。会議アプリでそれをマイクとして選んでください。",
         "content_extension": "Google Meet、Zoom、Teams で「Sokuji Virtual Microphone」をマイクに選んでください。対応する会議サイトには Sokuji が自動で追加します。",
-        "content_electronLinux": "Sokuji がこのシステムに仮想マイクを作成しました。会議アプリでそれをマイクに選んでください。",
-        "content_electronOther": "仮想オーディオケーブル（例：VB-Cable）が必要です。Sokuji の出力をそこへ送り、会議アプリでそれをマイクに選んでください。"
+        "content_electronLinux": "Sokuji がこのシステムに仮想マイク Sokuji_Virtual_Mic を作成しました。Teams、Zoom、Google Meet などの会議アプリで、それをマイクに選んでください。",
+        "content_electronOther": "Sokuji は翻訳を仮想マイクに送ります（Windows では CABLE Output (VB-Audio Virtual Cable)、macOS では SokujiVirtualAudio）。Teams、Zoom、Google Meet などの会議アプリで、それをマイクに選んでください。"
       },
       "participant-source": {
         "title": "相手の声",

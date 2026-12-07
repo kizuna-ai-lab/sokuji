@@ -1454,7 +1454,7 @@
       "setsBeside": "Stelt in: {{mode}}-modus, de ander naast mij · {{output}}",
       "face-to-face-voice": {
         "title": "Face-to-facegesprek",
-        "desc": "Twee personen bij één computer, ieder in de eigen taal; ieder draagt één oordopje en hoort alleen de vertaling in de eigen taal."
+        "desc": "Twee personen bij één computer, ieder in de eigen taal; ieder draagt één oordopje en hoort alleen de vertaling in de eigen taal. Kies voor videogesprekken in plaats daarvan \"Online gesprek in twee richtingen\"."
       },
       "face-to-face-text": {
         "title": "Face-to-facegesprek, alleen ondertiteling",
@@ -1572,8 +1572,8 @@
         "title": "Hoe de ander u hoort",
         "content": "Uw vertaalde stem gaat naar een virtuele microfoon; kies deze als microfoon in uw vergader-app.",
         "content_extension": "Kies in Google Meet, Zoom of Teams \"Sokuji Virtual Microphone\" als uw microfoon. Sokuji voegt dit automatisch toe aan ondersteunde vergadersites.",
-        "content_electronLinux": "Sokuji heeft een virtuele microfoon aangemaakt op dit systeem. Kies deze als microfoon in uw vergader-app.",
-        "content_electronOther": "U heeft een virtuele audiokabel nodig (bijvoorbeeld VB-Cable). Stuur Sokuji's uitvoer hiernaartoe en kies deze als microfoon in uw vergader-app."
+        "content_electronLinux": "Sokuji heeft een virtuele microfoon aangemaakt op dit systeem: Sokuji_Virtual_Mic. Kies deze in uw vergader-app, zoals Teams, Zoom of Google Meet, als microfoon.",
+        "content_electronOther": "Sokuji spreekt uw vertaling uit in zijn virtuele microfoon: CABLE Output (VB-Audio Virtual Cable) op Windows, SokujiVirtualAudio op macOS. Kies deze in uw vergader-app, zoals Teams, Zoom of Google Meet, als microfoon."
       },
       "participant-source": {
         "title": "De stem van de ander",

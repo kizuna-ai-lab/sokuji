@@ -1454,7 +1454,7 @@
       "setsBeside": "Define: modo {{mode}}, o outro ao meu lado · {{output}}",
       "face-to-face-voice": {
         "title": "Conversa cara a cara",
-        "desc": "Duas pessoas num mesmo computador, cada uma a falar o seu idioma; cada uma usa um auricular e ouve só a tradução no seu idioma."
+        "desc": "Duas pessoas num mesmo computador, cada uma a falar o seu idioma; cada uma usa um auricular e ouve só a tradução no seu idioma. Para videochamadas, escolha \"Conversa online bidirecional\"."
       },
       "face-to-face-text": {
         "title": "Conversa cara a cara, apenas legendas",
@@ -1572,8 +1572,8 @@
         "title": "Como o outro lado o ouve",
         "content": "A sua voz traduzida vai para um microfone virtual; escolha-o como microfone na sua aplicação de reunião.",
         "content_extension": "No Google Meet, Zoom ou Teams, escolha \"Sokuji Virtual Microphone\" como o seu microfone. O Sokuji adiciona-o automaticamente aos sites de reuniões suportados.",
-        "content_electronLinux": "O Sokuji criou um microfone virtual neste sistema. Escolha-o como microfone na sua aplicação de reunião.",
-        "content_electronOther": "Precisa de um cabo de áudio virtual (por exemplo, VB-Cable). Envie a saída do Sokuji para ele e escolha-o como microfone na sua aplicação de reunião."
+        "content_electronLinux": "O Sokuji criou um microfone virtual neste sistema: Sokuji_Virtual_Mic. Na sua aplicação de reunião, como Teams, Zoom ou Google Meet, escolha-o como microfone.",
+        "content_electronOther": "O Sokuji diz a sua tradução no microfone virtual dele: CABLE Output (VB-Audio Virtual Cable) no Windows, SokujiVirtualAudio no macOS. Na sua aplicação de reunião, como Teams, Zoom ou Google Meet, escolha-o como microfone."
       },
       "participant-source": {
         "title": "A voz do outro lado",

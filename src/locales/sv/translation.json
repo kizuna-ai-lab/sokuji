@@ -1454,7 +1454,7 @@
       "setsBeside": "Anger: {{mode}}-läge, den andra bredvid mig · {{output}}",
       "face-to-face-voice": {
         "title": "Samtal ansikte mot ansikte",
-        "desc": "Två personer vid en dator, var och en talar sitt eget språk; var och en bär en hörsnäcka och hör bara översättningen till sitt språk."
+        "desc": "Två personer vid en dator, var och en talar sitt eget språk; var och en bär en hörsnäcka och hör bara översättningen till sitt språk. För videosamtal väljer du i stället \"Tvåvägs onlinesamtal\"."
       },
       "face-to-face-text": {
         "title": "Samtal ansikte mot ansikte, endast undertexter",
@@ -1572,8 +1572,8 @@
         "title": "Hur den andra sidan hör dig",
         "content": "Din översatta röst går till en virtuell mikrofon; välj den som mikrofon i din mötesapplikation.",
         "content_extension": "I Google Meet, Zoom eller Teams, välj \"Sokuji Virtual Microphone\" som din mikrofon. Sokuji lägger till den automatiskt på webbplatser för möten som stöds.",
-        "content_electronLinux": "Sokuji skapade en virtuell mikrofon på det här systemet. Välj den som mikrofon i din mötesapplikation.",
-        "content_electronOther": "Du behöver en virtuell ljudkabel (till exempel VB-Cable). Skicka Sokujis utmatning till den, och välj den som mikrofon i din mötesapplikation."
+        "content_electronLinux": "Sokuji skapade en virtuell mikrofon på det här systemet: Sokuji_Virtual_Mic. Välj den som mikrofon i din mötesapplikation, till exempel Teams, Zoom eller Google Meet.",
+        "content_electronOther": "Sokuji läser upp din översättning i sin virtuella mikrofon: CABLE Output (VB-Audio Virtual Cable) i Windows, SokujiVirtualAudio i macOS. Välj den som mikrofon i din mötesapplikation, till exempel Teams, Zoom eller Google Meet."
       },
       "participant-source": {
         "title": "Den andra sidans röst",

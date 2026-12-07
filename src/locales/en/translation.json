@@ -903,7 +903,7 @@
       },
       "face-to-face-voice": {
         "title": "Face-to-face conversation",
-        "desc": "Two people at one computer, each speaking their own language; each wears one earbud and hears only the translation into their language."
+        "desc": "Two people at one computer, each speaking their own language; each wears one earbud and hears only the translation into their language. For video calls, choose \"Two-way online conversation\" instead."
       },
       "face-to-face-text": {
         "title": "Face-to-face conversation, subtitles only",
@@ -1021,8 +1021,8 @@
         "title": "How the other side hears you",
         "content": "Your translated voice goes to a virtual microphone; pick it as the mic in your meeting app.",
         "content_extension": "In Google Meet, Zoom or Teams, choose \"Sokuji Virtual Microphone\" as your microphone. Sokuji adds it to supported meeting sites automatically.",
-        "content_electronLinux": "Sokuji created a virtual microphone on this system. Choose it as the microphone in your meeting app.",
-        "content_electronOther": "You need a virtual audio cable (for example VB-Cable). Send Sokuji's output to it, and choose it as the microphone in your meeting app."
+        "content_electronLinux": "Sokuji created a virtual microphone on this system: Sokuji_Virtual_Mic. In your meeting app, such as Teams, Zoom or Google Meet, choose it as the microphone.",
+        "content_electronOther": "Sokuji speaks your translation into its virtual microphone: CABLE Output (VB-Audio Virtual Cable) on Windows, SokujiVirtualAudio on macOS. In your meeting app, such as Teams, Zoom or Google Meet, choose it as the microphone."
       },
       "participant-source": {
         "title": "The other side's voice",

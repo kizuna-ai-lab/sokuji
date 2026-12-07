@@ -1454,7 +1454,7 @@
       "setsBeside": "Ayar: {{mode}} modu, karşı taraf yanımda · {{output}}",
       "face-to-face-voice": {
         "title": "Yüz yüze konuşma",
-        "desc": "Aynı bilgisayarda iki kişi, her biri kendi dilinde konuşur; her biri tek kulaklık takar ve yalnızca kendi diline çeviriyi duyar."
+        "desc": "Aynı bilgisayarda iki kişi, her biri kendi dilinde konuşur; her biri tek kulaklık takar ve yalnızca kendi diline çeviriyi duyar. Görüntülü görüşmeler için bunun yerine \"Çevrimiçi karşılıklı konuşma\" seçeneğini seçin."
       },
       "face-to-face-text": {
         "title": "Yüz yüze konuşma, yalnızca altyazı",
@@ -1572,8 +1572,8 @@
         "title": "Karşı taraf sizi nasıl duyar",
         "content": "Çevrilmiş sesiniz bir sanal mikrofona gider; toplantı uygulamanızda mikrofon olarak onu seçin.",
         "content_extension": "Google Meet, Zoom veya Teams'te mikrofon olarak \"Sokuji Virtual Microphone\" öğesini seçin. Sokuji bunu desteklenen toplantı sitelerine otomatik olarak ekler.",
-        "content_electronLinux": "Sokuji bu sistemde bir sanal mikrofon oluşturdu. Toplantı uygulamanızda mikrofon olarak onu seçin.",
-        "content_electronOther": "Bir sanal ses kablosuna ihtiyacınız var (örneğin VB-Cable). Sokuji'nin çıkışını buna gönderin ve toplantı uygulamanızda mikrofon olarak onu seçin."
+        "content_electronLinux": "Sokuji bu sistemde Sokuji_Virtual_Mic adlı bir sanal mikrofon oluşturdu. Teams, Zoom veya Google Meet gibi toplantı uygulamanızda onu mikrofon olarak seçin.",
+        "content_electronOther": "Sokuji çevirinizi kendi sanal mikrofonuna seslendirir: Windows'ta CABLE Output (VB-Audio Virtual Cable), macOS'ta SokujiVirtualAudio. Teams, Zoom veya Google Meet gibi toplantı uygulamanızda onu mikrofon olarak seçin."
       },
       "participant-source": {
         "title": "Karşı tarafın sesi",
