@@ -56,4 +56,11 @@ describe('audio', () => {
     expect(getAllByTestId(/mode-switch|microphone|speech|their-audio/).map((e) => e.dataset.testid)).toEqual(['mode-switch', 'microphone', 'speech', 'their-audio']);
     expect(getByTestId('mode-switch').dataset.locked).toBe('true');
   });
+
+  it('holds its sections in one root the page can size', () => {
+    const { container } = render(<AudioCategory locked={false} />);
+    const root = container.querySelector('.audio-category');
+    expect(root).not.toBeNull();
+    expect([...root!.querySelectorAll('[data-testid]')].map((e) => (e as HTMLElement).dataset.testid)).toEqual(['mode-switch', 'microphone', 'speech', 'their-audio']);
+  });
 });

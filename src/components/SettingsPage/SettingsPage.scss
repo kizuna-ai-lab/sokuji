@@ -3,6 +3,10 @@
 // A wide window (owner, 2026-12-07, after Magpie): every category's content is one column this wide, centred in the
 // space right of the navigation, so a full-screen window no longer leaves half of itself empty.
 $settings-column: 1200px;
+// The most a category of settings that are each a name and a control takes of that column, so a name and its control
+// stay as close as they were (the owner's pick, C2b). It includes a block's border and padding: a box, the preview and
+// a plain list inside such a category all end on one line.
+$settings-readable: 760px;
 
 // The settings page: on a wide desktop window the navigation beside the content; otherwise one at a time.
 .settings-page {
@@ -445,6 +449,12 @@ $settings-column: 1200px;
     &:disabled { opacity: 0.55; cursor: default; }
   }
 }
+
+// The categories whose settings are each a name and a control (General, History, Display, Audio) keep the readable
+// width inside the column; the others (the line-up, words, accounts, models) use all of it.
+.general-category,
+.display-category,
+.audio-category { max-width: $settings-readable; }
 
 // Display: the surface switch, a preview that stays in view, then the surface's rows.
 .display-category {

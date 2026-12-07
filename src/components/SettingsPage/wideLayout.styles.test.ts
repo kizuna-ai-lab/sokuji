@@ -24,4 +24,11 @@ describe('the settings page on a wide window', () => {
   it('the scroll area keeps room for its scrollbar, so the column does not shift', () => {
     expect(rule(page, '.settings-page__content')).toMatch(/scrollbar-gutter:\s*stable/);
   });
+
+  it('settings of a name and a control stay within 760px', () => {
+    // History's root is `general-category history-category`, so it is covered by the first.
+    for (const selector of ['.general-category', '.display-category', '.audio-category']) {
+      expect(rule(page, selector)).toMatch(/max-width:\s*760px/);
+    }
+  });
 });
