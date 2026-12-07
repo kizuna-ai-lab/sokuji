@@ -1870,6 +1870,47 @@ static void espeak_memo_copy_checked() {
     EXPECT(n->pin >= held && n->make_private == made, "the user's folder was never made again: only what is below it");
 }
 
+// AUDIOCPP_ESPEAK_DATA as Kokoro's first load left it. In the app the variable stays set for the rest of the process, so
+// every later Kokoro load finds it set: one this process set itself is not the user's setting. That load gets the folder
+// as any later load does (remembered, a copy checked again and repaired); only a value the user set is left alone,
+// unchecked. The variable is written only when its value changes: audio.cpp reads it on every Kokoro synthesis
+// (g2p_multilingual.cpp:90-94), and Windows' _putenv_s frees the string an earlier getenv returned, so rewriting it while
+// another Kokoro handle speaks could hand that reader freed memory.
+static void espeak_memo_variable_ours() {
+    if (!ascii_scratch("the variable this process set")) return;
+    set_env(kEspeakVar, nullptr);
+    const fs::path dir = scratch_u8("espeak_memo_ours_J\xC3\xBCrgen");
+    const fs::path data = make_espeak_data(dir);
+    const auto n = std::make_shared<Asked>();
+    MemoWay way = memo_copy_way("espeak_memo_ours_root", data, n);
+    const auto writes = std::make_shared<int>(0);
+    way.platform.set_variable = [writes, set = way.platform.set_variable](const std::string &v) { return ++*writes, set(v); };
+    EspeakReach k = ensure_espeak_data(dir, way.platform);
+    EXPECT(k.error.empty() && k.way == EspeakWay::Copy && espeak_var() == way.copy.u8string() && !espeak_note("kokoro_tts", k).empty() &&
+               *writes == 1,
+           "(the first Kokoro load makes the copy, sets the variable and gives the warning)");
+
+    // The variable is still set, as the first load left it.
+    k = ensure_espeak_data(dir, way.platform);
+    EXPECT(k.error.empty() && k.way == EspeakWay::Copy && k.remembered && k.folder == way.copy &&
+               espeak_var() == way.copy.u8string() && espeak_note("kokoro_tts", k).empty(),
+           "a later Kokoro load takes the variable it set as its own: the folder remembered, no warning again");
+    EXPECT(*writes == 1, "a later Kokoro load that reaches the same folder leaves the variable unwritten");
+    std::error_code ec;
+    fs::remove_all(way.copy.parent_path(), ec);
+    k = ensure_espeak_data(dir, way.platform);
+    EXPECT(k.error.empty() && k.way == EspeakWay::Copy && k.folder == way.copy && espeak_var() == way.copy.u8string() &&
+               same_tree(data, way.copy) && *writes == 1,
+           "a copy removed while the variable is still set is made again by the next Kokoro load, in the same place");
+
+    // A value the user set (here after the first load; in life, before the process starts) is still theirs.
+    set_env(kEspeakVar, "/elsewhere/espeak-ng-data");
+    k = ensure_espeak_data(dir, way.platform);
+    EXPECT(k.error.empty() && k.way == EspeakWay::UserSetting && k.folder.empty() && espeak_var() == "/elsewhere/espeak-ng-data",
+           "a value the user set is left alone");
+    set_env(kEspeakVar, nullptr);
+}
+
 // The one-time warning (espeak_note) is tracked apart from the lookup (native 1.5.1). A Kokoro load that found the folder
 // but was refused after (setting AUDIOCPP_ESPEAK_DATA failed) gave no warning; the folder stays found, and the next load
 // that uses it gives the warning, once.
@@ -2522,6 +2563,57 @@ static void batch4_clips() {
     }
     EXPECT(contains(transcript_problem(zip, "ab\xff"), "zipvoice") && !contains(transcript_problem(zip, "ab\xff"), "\xff"),
            "zipvoice: an invalid UTF-8 byte is refused, and not copied into the error");
+    // Byte sequences that decode to a code point only when read laxly are invalid too: overlong forms (C0 AF, E0 80 AF and
+    // F0 80 80 AF all read '/'), UTF-16 surrogates (ED A0 80, U+D800) and anything past U+10FFFF (F4 90 80 80, a lead
+    // byte F5). Each is refused as the invalid byte it starts with, and no byte of it is copied into the error.
+    const std::pair<const char *, const char *> malformed[] = {
+        {"ab\xC0\xAF", "0xC0"}, {"ab\xE0\x80\xAF", "0xE0"}, {"ab\xF0\x80\x80\xAF", "0xF0"},
+        {"ab\xED\xA0\x80", "0xED"}, {"ab\xF4\x90\x80\x80", "0xF4"}, {"ab\xF5\x80\x80\x80", "0xF5"}};
+    for (const auto &[text, byte] : malformed) {
+        const std::string why = transcript_problem(zip, text);
+        if (!contains(why, std::string("invalid UTF-8 byte ") + byte) || contains(why, std::string(text + 2, 1))) {
+            std::printf("FAIL batch4_clips: zipvoice transcript with %s...: '%s', want it refused as invalid UTF-8\n", byte, why.c_str());
+            ++failures;
+        }
+    }
+    // The shortest form of each length still decodes: U+0080 is a sign, U+0800 and U+10000 letters ZipVoice cannot read
+    // (named by code point, not as invalid bytes), U+1F600 an emoji.
+    EXPECT(transcript_problem(zip, "ab\xC2\x80").empty(), "zipvoice: U+0080 decodes and is not a letter");
+    EXPECT(contains(transcript_problem(zip, "ab\xE0\xA0\x80"), "U+0800"), "zipvoice: U+0800 decodes, a letter named by code point");
+    EXPECT(contains(transcript_problem(zip, "ab\xF0\x90\x80\x80"), "U+10000"), "zipvoice: U+10000 decodes, a letter named by code point");
+    EXPECT(transcript_problem(zip, "ab\xF0\x9F\x98\x80").empty(), "zipvoice: an emoji decodes and is not a letter");
+
+    // The symbol blocks hold letters too (Unicode category L: Ω U+2126 OHM SIGN, Å U+212B, ℓ U+2113, ⁿ U+207F, ₐ U+2090,
+    // Ↄ U+2183, ⸯ U+2E2F), which ZipVoice drops like any letter it cannot read: refused, named, as the others are. The
+    // blocks' symbols and numbers (℃, ™, №, Ⅻ, ①, →, 〇) are not letters and pass beside text it reads.
+    const std::pair<const char *, const char *> letterlike[] = {
+        {"10\xE2\x84\xA6", "\xE2\x84\xA6"}, {"\xE4\xBD\xA0\xE5\xA5\xBD\xE2\x84\xA6", "\xE2\x84\xA6"},
+        {"1 \xE2\x84\xAB", "\xE2\x84\xAB"}, {"5 \xE2\x84\x93", "\xE2\x84\x93"}, {"x\xE2\x81\xBF", "\xE2\x81\xBF"},
+        {"x\xE2\x82\x90", "\xE2\x82\x90"}, {"\xE2\x86\x83", "\xE2\x86\x83"}, {"ab\xE2\xB8\xAF", "\xE2\xB8\xAF"}};
+    for (const auto &[text, ch] : letterlike) {
+        const std::string why = transcript_problem(zip, text);
+        if (!contains(why, "zipvoice") || !contains(why, std::string("'") + ch + "'")) {
+            std::printf("FAIL batch4_clips: zipvoice transcript '%s': '%s', want the letter '%s' named\n", text, why.c_str(), ch);
+            ++failures;
+        }
+    }
+    for (const char *ok : {"今天30℃", "TM™ №5", "Ⅻ点", "第①条 → 完", "二〇二六年"})
+        if (!transcript_problem(zip, ok).empty()) { std::printf("FAIL batch4_clips: zipvoice refuses '%s': %s\n", ok, transcript_problem(zip, ok).c_str()); ++failures; }
+
+    // A transcript with no Han character (U+4E00-U+9FA5) and no ASCII letter is dropped whole by ZipVoice's front end (an
+    // "other"-only run, emilia_tokenizer.cpp:166-192, 272), so it would read nothing: refused, saying so. "" is not one of
+    // them: an empty transcript is the required-transcript check's to refuse.
+    for (const char *nothing : {"12345", "１２３", "!!!", "……", "   ", "Ⅻ", "℃", "〇", "\xE2\x84\xA6\xE2\x84\xA6"}) {
+        const std::string why = transcript_problem(zip, nothing);
+        const bool named_letter = contains(nothing, "\xE2\x84\xA6");   // Ω is a letter: named as one, which also refuses it
+        if (!contains(why, "zipvoice") ||
+            !(named_letter ? contains(why, "'\xE2\x84\xA6'") : contains(why, "no Chinese characters or ASCII letters"))) {
+            std::printf("FAIL batch4_clips: zipvoice transcript '%s': '%s', want it refused as unreadable\n", nothing, why.c_str());
+            ++failures;
+        }
+    }
+    const RequestPlan digits = plan_request(zip, with_clip("en", "12345"));
+    EXPECT(contains(digits.error, "no Chinese characters or ASCII letters"), "a zipvoice clip with a digits-only transcript is refused");
     const std::string names = valid_family_names();
     for (size_t at = 0; at < names.size();) {
         const size_t bar = names.find(" | ", at);
@@ -2672,6 +2764,7 @@ int main() {
     espeak_memo();
     espeak_memo_copy_checked();
     espeak_memo_warning();
+    espeak_memo_variable_ours();
     espeak_beside_library();
     espeak_short_name();
     espeak_copy();

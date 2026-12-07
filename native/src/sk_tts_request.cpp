@@ -1061,8 +1061,15 @@ EspeakReach reach_espeak_data(std::string_view family, const std::filesystem::pa
 
 EspeakReach ensure_espeak_data(const std::filesystem::path &lib_dir, const EspeakPlatform &platform) {
     EspeakReach r;
-    const char *set = std::getenv("AUDIOCPP_ESPEAK_DATA");
-    if (set && *set) {   // the user's own choice stands
+    // Copied at once: on Windows, setting the variable (another load's, below) frees the string getenv returned.
+    const char *got = std::getenv("AUDIOCPP_ESPEAK_DATA");
+    const std::string set = got ? got : "";
+    const auto set_here = [&] {   // by an earlier load of this process, not by the user
+        if (!platform.memo) return false;
+        std::lock_guard<std::mutex> lock(platform.memo->mutex);
+        return !platform.memo->variable.empty() && platform.memo->variable == set;
+    };
+    if (!set.empty() && !set_here()) {   // the user's own choice stands
         r.way = EspeakWay::UserSetting;
         return r;
     }
@@ -1071,11 +1078,17 @@ EspeakReach ensure_espeak_data(const std::filesystem::path &lib_dir, const Espea
     // audio.cpp reads it back with u8path(getenv(...)) (g2p_multilingual.cpp:88-93), so it gets the UTF-8 spelling;
     // path::string() would be the ANSI code page on Windows.
     const std::string value = r.folder.u8string();
+    // Written only when it changes: audio.cpp reads it on every Kokoro synthesis (g2p_multilingual.cpp:90-94), and
+    // Windows' _putenv_s frees the string an earlier getenv returned, which another Kokoro handle may be reading.
     // Unset, Kokoro would fall back to audio.cpp's own lookup, which this was all to avoid: refused instead.
-    if (!platform.set_variable || !platform.set_variable(value)) {
+    if (value != set && (!platform.set_variable || !platform.set_variable(value))) {
         EspeakReach no;
         no.error = "kokoro_tts cannot hand audio.cpp its eSpeak-ng data " + value + ": setting AUDIOCPP_ESPEAK_DATA failed";
         return no;
+    }
+    if (platform.memo) {
+        std::lock_guard<std::mutex> lock(platform.memo->mutex);
+        platform.memo->variable = value;
     }
     r.noted = noted_before(r, "kokoro_tts", lib_dir, platform);   // the load uses the folder now: its warning is due
     return r;
@@ -1173,7 +1186,8 @@ bool cjk_like(uint32_t c) {
 bool digit(uint32_t c) { return (c >= '0' && c <= '9') || (c >= 0xFF10 && c <= 0xFF19); }
 
 // The code point that starts at text[at] and its length in bytes. An invalid byte (a stray continuation byte, a lead
-// byte without its continuation bytes) is not valid and one byte long, so a reader steps past it.
+// byte without its continuation bytes, the lead byte of a sequence that is not UTF-8: an overlong form, a UTF-16
+// surrogate, a code point past U+10FFFF) is not valid and one byte long, so a reader steps past it.
 struct CodePoint { uint32_t c = 0; size_t n = 1; bool valid = false; };
 CodePoint code_point_at(std::string_view text, size_t at) {
     const auto b = static_cast<unsigned char>(text[at]);
@@ -1186,6 +1200,8 @@ CodePoint code_point_at(std::string_view text, size_t at) {
         if ((cont >> 6) != 0x2) return out;
         c = (c << 6) | (cont & 0x3F);
     }
+    static constexpr uint32_t kShortest[] = {0, 0, 0x80, 0x800, 0x10000};   // the least code point each length spells
+    if (c < kShortest[n] || (c >= 0xD800 && c <= 0xDFFF) || c > 0x10FFFF) return out;
     return {c, n, true};
 }
 
@@ -1203,13 +1219,24 @@ bool kana(uint32_t c) {
            (c >= 0xFF66 && c <= 0xFF9F) || (c >= 0x1B000 && c <= 0x1B16F);
 }
 
+// The letters (Unicode category L, as of Unicode 15.0) among General Punctuation through Miscellaneous Symbols and Arrows
+// and Supplemental Punctuation: superscript and subscript letters, the Letterlike Symbols' letters (ℂ, ℓ, Ω OHM SIGN,
+// K KELVIN SIGN, Å ANGSTROM SIGN, ℹ, ...), the reversed Roman numeral's Ↄ ↄ, and the vertical tilde.
+bool symbol_block_letter(uint32_t c) {
+    return c == 0x2071 || c == 0x207F || (c >= 0x2090 && c <= 0x209C) || c == 0x2102 || c == 0x2107 ||
+           (c >= 0x210A && c <= 0x2113) || c == 0x2115 || (c >= 0x2119 && c <= 0x211D) || c == 0x2124 || c == 0x2126 ||
+           c == 0x2128 || (c >= 0x212A && c <= 0x212D) || (c >= 0x212F && c <= 0x2139) || (c >= 0x213C && c <= 0x213F) ||
+           (c >= 0x2145 && c <= 0x2149) || c == 0x214E || c == 0x2183 || c == 0x2184 || c == 0x2E2F;
+}
+
 // A non-ASCII character that is not a letter: from the blocks a transcript's punctuation, symbols, spaces and digits come
-// from (Latin-1's but ª µ º; General Punctuation through Miscellaneous Symbols and Arrows; Supplemental Punctuation; CJK
-// Symbols and Punctuation but its letters 々 〆 〱-〵 〻 〼; the variation selectors; the vertical, compatibility and small
-// forms; the full-width forms but their letters; the byte order mark; emoji and the other pictographs). ZipVoice's front
-// end never reads one as a letter, so none of them makes a transcript unusable. Any other non-ASCII character counts as a
-// letter, of a script ZipVoice does not read.
+// from (Latin-1's but ª µ º; General Punctuation through Miscellaneous Symbols and Arrows and Supplemental Punctuation but
+// their letters, symbol_block_letter; CJK Symbols and Punctuation but its letters 々 〆 〱-〵 〻 〼; the variation
+// selectors; the vertical, compatibility and small forms; the full-width forms but their letters; the byte order mark;
+// emoji and the other pictographs). ZipVoice's front end never reads one as a letter, so none of them makes a transcript
+// unusable. Any other non-ASCII character counts as a letter, of a script ZipVoice does not read.
 bool not_a_letter(uint32_t c) {
+    if (symbol_block_letter(c)) return false;
     return (c >= 0x80 && c <= 0xBF && c != 0xAA && c != 0xB5 && c != 0xBA) || c == 0xD7 || c == 0xF7 ||
            (c >= 0x2000 && c <= 0x2BFF) || (c >= 0x2E00 && c <= 0x2E7F) ||
            (c >= 0x3000 && c <= 0x303F && c != 0x3005 && c != 0x3006 && !(c >= 0x3031 && c <= 0x3035) && c != 0x303B && c != 0x303C) ||
@@ -1234,21 +1261,29 @@ std::string outetts_reference_language(std::string_view transcript) {
 
 std::string transcript_problem(const FamilyInfo &f, std::string_view transcript) {
     if (!is(f, "zipvoice")) return "";
+    const char *const reads = " in the reference clip's transcript: it reads Chinese characters and ASCII letters only";
+    bool readable = false;   // a Han character or an ASCII letter: what emilia_tokenizer.cpp:49-56 reads
     for (size_t i = 0; i < transcript.size();) {
         const CodePoint cp = code_point_at(transcript, i);
         const size_t at = i;
         i += cp.n;
-        const char *const reads = " in the reference clip's transcript: it reads Chinese characters and ASCII letters only";
         if (!cp.valid) {
             char byte[8];
             std::snprintf(byte, sizeof byte, "0x%02X", static_cast<unsigned>(static_cast<unsigned char>(transcript[at])));
             return std::string(f.name) + " cannot read the invalid UTF-8 byte " + byte + reads;
         }
-        if (cp.c < 0x80 || (cp.c >= 0x4E00 && cp.c <= 0x9FA5) || not_a_letter(cp.c)) continue;   // emilia_tokenizer.cpp:49-56
+        const bool han = cp.c >= 0x4E00 && cp.c <= 0x9FA5;
+        readable = readable || han || (cp.c >= 'A' && cp.c <= 'Z') || (cp.c >= 'a' && cp.c <= 'z');
+        if (cp.c < 0x80 || han || not_a_letter(cp.c)) continue;
         char code[16];
         std::snprintf(code, sizeof code, "U+%04X", static_cast<unsigned>(cp.c));
         return std::string(f.name) + " cannot read '" + std::string(transcript.substr(at, cp.n)) + "' (" + code + ")" + reads;
     }
+    // Text with neither is one "other" run, which the front end drops whole (emilia_tokenizer.cpp:166-192, 272): synthesis
+    // would fail on an empty token stream. "" is left to the required-transcript check.
+    if (!transcript.empty() && !readable)
+        return std::string(f.name) + " cannot read the reference clip's transcript: it has no Chinese characters or ASCII "
+                                     "letters, the only text it reads";
     return "";
 }
 
