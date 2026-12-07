@@ -1,5 +1,9 @@
 @use '../Settings/shared/variables' as vars;
 
+// A wide window (owner, 2026-12-07, after Magpie): every category's content is one column this wide, centred in the
+// space right of the navigation, so a full-screen window no longer leaves half of itself empty.
+$settings-column: 1200px;
+
 // The settings page: on a wide desktop window the navigation beside the content; otherwise one at a time.
 .settings-page {
   display: flex;
@@ -107,14 +111,17 @@
     flex-direction: column;
     min-height: 0;
     overflow-y: auto;
+    // Room for the scrollbar either way, so the centred column does not shift when a category starts to scroll.
+    scrollbar-gutter: stable;
     header {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
       gap: 6px;
       width: 100%;
-      // The mock caps the content at 720px and keeps the padding outside it.
-      max-width: 720px + 2 * 28px;
+      // The column, centred, its padding outside it.
+      max-width: $settings-column + 2 * 28px;
+      margin-inline: auto;
       box-sizing: border-box;
       padding: 20px 28px 8px;
       h2 { margin: 0; font-size: 18px; font-weight: vars.$weight-semibold; line-height: 1.35; &:focus { outline: none; } }
@@ -128,7 +135,8 @@
   &__body {
     flex: none;
     width: 100%;
-    max-width: 720px + 2 * 28px;
+    max-width: $settings-column + 2 * 28px;
+    margin-inline: auto;
     box-sizing: border-box;
     padding: 12px 28px 32px;
     container-type: inline-size;
