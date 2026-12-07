@@ -1454,7 +1454,7 @@
       "setsBeside": "Legt fest: {{mode}}-Modus, Gegenüber neben mir · {{output}}",
       "face-to-face-voice": {
         "title": "Gespräch von Angesicht zu Angesicht",
-        "desc": "Zwei Personen an einem Computer, jede spricht ihre eigene Sprache; jede trägt einen Ohrhörer und hört nur die Übersetzung in ihre Sprache."
+        "desc": "Zwei Personen an einem Computer, jede spricht ihre eigene Sprache; jede trägt einen Ohrhörer und hört nur die Übersetzung in ihre Sprache. Für Videoanrufe wählen Sie stattdessen „Zweiseitiges Online-Gespräch“."
       },
       "face-to-face-text": {
         "title": "Gespräch von Angesicht zu Angesicht, nur Untertitel",
@@ -1572,8 +1572,8 @@
         "title": "Wie Ihr Gegenüber Sie hört",
         "content": "Ihre übersetzte Stimme geht an ein virtuelles Mikrofon; wählen Sie es als Mikrofon in Ihrer Meeting-App aus.",
         "content_extension": "Wählen Sie in Google Meet, Zoom oder Teams \"Sokuji Virtual Microphone\" als Mikrofon aus. Sokuji fügt es unterstützten Meeting-Seiten automatisch hinzu.",
-        "content_electronLinux": "Sokuji hat auf diesem System ein virtuelles Mikrofon erstellt. Wählen Sie es als Mikrofon in Ihrer Meeting-App aus.",
-        "content_electronOther": "Sie benötigen ein virtuelles Audiokabel (zum Beispiel VB-Cable). Senden Sie die Ausgabe von Sokuji dorthin, und wählen Sie es als Mikrofon in Ihrer Meeting-App aus."
+        "content_electronLinux": "Sokuji hat auf diesem System ein virtuelles Mikrofon erstellt: Sokuji_Virtual_Mic. Wählen Sie es in Ihrer Meeting-App, etwa Teams, Zoom oder Google Meet, als Mikrofon aus.",
+        "content_electronOther": "Sokuji spricht Ihre Übersetzung in sein virtuelles Mikrofon: CABLE Output (VB-Audio Virtual Cable) unter Windows, SokujiVirtualAudio unter macOS. Wählen Sie es in Ihrer Meeting-App, etwa Teams, Zoom oder Google Meet, als Mikrofon aus."
       },
       "participant-source": {
         "title": "Die Stimme Ihres Gegenübers",

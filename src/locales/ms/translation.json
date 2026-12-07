@@ -1454,7 +1454,7 @@
       "setsBeside": "Menetapkan: mod {{mode}}, pihak lain di sebelah saya · {{output}}",
       "face-to-face-voice": {
         "title": "Perbualan bersemuka",
-        "desc": "Dua orang pada satu komputer, masing-masing bercakap dalam bahasa sendiri; setiap orang memakai satu fon telinga dan hanya mendengar terjemahan ke bahasanya."
+        "desc": "Dua orang pada satu komputer, masing-masing bercakap dalam bahasa sendiri; setiap orang memakai satu fon telinga dan hanya mendengar terjemahan ke bahasanya. Untuk panggilan video, pilih \"Perbualan dalam talian dua hala\" sebaliknya."
       },
       "face-to-face-text": {
         "title": "Perbualan bersemuka, sari kata sahaja",
@@ -1572,8 +1572,8 @@
         "title": "Bagaimana pihak lain mendengar anda",
         "content": "Suara terjemahan anda pergi ke mikrofon maya; pilih ia sebagai mikrofon dalam aplikasi mesyuarat anda.",
         "content_extension": "Dalam Google Meet, Zoom atau Teams, pilih \"Sokuji Virtual Microphone\" sebagai mikrofon anda. Sokuji menambahkannya secara automatik ke laman mesyuarat yang disokong.",
-        "content_electronLinux": "Sokuji telah mencipta mikrofon maya pada sistem ini. Pilih ia sebagai mikrofon dalam aplikasi mesyuarat anda.",
-        "content_electronOther": "Anda memerlukan kabel audio maya (contohnya VB-Cable). Hantar output Sokuji kepadanya, dan pilih ia sebagai mikrofon dalam aplikasi mesyuarat anda."
+        "content_electronLinux": "Sokuji telah mencipta mikrofon maya pada sistem ini: Sokuji_Virtual_Mic. Dalam aplikasi mesyuarat anda, seperti Teams, Zoom atau Google Meet, pilih ia sebagai mikrofon.",
+        "content_electronOther": "Sokuji menuturkan terjemahan anda ke mikrofon mayanya: CABLE Output (VB-Audio Virtual Cable) pada Windows, SokujiVirtualAudio pada macOS. Dalam aplikasi mesyuarat anda, seperti Teams, Zoom atau Google Meet, pilih ia sebagai mikrofon."
       },
       "participant-source": {
         "title": "Suara pihak lain",

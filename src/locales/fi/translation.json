@@ -1454,7 +1454,7 @@
       "setsBeside": "Asettaa: {{mode}}-tila, toinen vieressäni · {{output}}",
       "face-to-face-voice": {
         "title": "Keskustelu kasvokkain",
-        "desc": "Kaksi ihmistä yhdellä tietokoneella, kumpikin puhuu omaa kieltään; kummallakin on yksi nappikuuloke ja hän kuulee vain käännöksen omalle kielelleen."
+        "desc": "Kaksi ihmistä yhdellä tietokoneella, kumpikin puhuu omaa kieltään; kummallakin on yksi nappikuuloke ja hän kuulee vain käännöksen omalle kielelleen. Videopuheluihin valitse sen sijaan \"Kaksisuuntainen verkkokeskustelu\"."
       },
       "face-to-face-text": {
         "title": "Keskustelu kasvokkain, vain tekstitys",
@@ -1572,8 +1572,8 @@
         "title": "Miten toinen osapuoli kuulee sinut",
         "content": "Käännetty äänesi ohjautuu virtuaalimikrofoniin; valitse se mikrofoniksi kokoussovelluksessasi.",
         "content_extension": "Valitse Google Meetissä, Zoomissa tai Teamsissa mikrofoniksi \"Sokuji Virtual Microphone\". Sokuji lisää sen automaattisesti tuettuihin kokoussivustoihin.",
-        "content_electronLinux": "Sokuji loi virtuaalimikrofonin tähän järjestelmään. Valitse se mikrofoniksi kokoussovelluksessasi.",
-        "content_electronOther": "Tarvitset virtuaalisen äänikaapelin (esimerkiksi VB-Cable). Ohjaa Sokujin äänilähtö siihen ja valitse se mikrofoniksi kokoussovelluksessasi."
+        "content_electronLinux": "Sokuji loi tähän järjestelmään virtuaalimikrofonin Sokuji_Virtual_Mic. Valitse se mikrofoniksi kokoussovelluksessasi, esimerkiksi Teamsissa, Zoomissa tai Google Meetissä.",
+        "content_electronOther": "Sokuji puhuu käännöksesi virtuaalimikrofoniinsa: Windowsissa CABLE Output (VB-Audio Virtual Cable), macOS:ssä SokujiVirtualAudio. Valitse se mikrofoniksi kokoussovelluksessasi, esimerkiksi Teamsissa, Zoomissa tai Google Meetissä."
       },
       "participant-source": {
         "title": "Toisen osapuolen ääni",

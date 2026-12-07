@@ -1454,7 +1454,7 @@
       "setsBeside": "Itinatakda: {{mode}} mode, katabi ko ang kausap · {{output}}",
       "face-to-face-voice": {
         "title": "Magkaharap na usapan",
-        "desc": "Dalawang tao sa iisang computer, bawat isa ay nagsasalita sa sarili niyang wika; bawat isa ay may suot na isang earbud at ang salin lang sa sarili niyang wika ang naririnig."
+        "desc": "Dalawang tao sa iisang computer, bawat isa ay nagsasalita sa sarili niyang wika; bawat isa ay may suot na isang earbud at ang salin lang sa sarili niyang wika ang naririnig. Para sa video call, piliin na lang ang \"Two-way na online na usapan\"."
       },
       "face-to-face-text": {
         "title": "Magkaharap na usapan, subtitle lamang",
@@ -1572,8 +1572,8 @@
         "title": "Paano kayo naririnig ng kabilang panig",
         "content": "Napupunta ang inyong isinaling boses sa isang virtual na mikropono; piliin ito bilang mic sa inyong meeting app.",
         "content_extension": "Sa Google Meet, Zoom, o Teams, piliin ang \"Sokuji Virtual Microphone\" bilang inyong mikropono. Awtomatikong idinaragdag ito ng Sokuji sa mga suportadong meeting site.",
-        "content_electronLinux": "Gumawa ang Sokuji ng virtual na mikropono sa system na ito. Piliin ito bilang mikropono sa inyong meeting app.",
-        "content_electronOther": "Kailangan ninyo ng virtual audio cable (halimbawa, VB-Cable). Ipadala ang output ng Sokuji dito, at piliin ito bilang mikropono sa inyong meeting app."
+        "content_electronLinux": "Gumawa ang Sokuji ng virtual na mikropono sa system na ito: Sokuji_Virtual_Mic. Sa inyong meeting app, gaya ng Teams, Zoom o Google Meet, piliin ito bilang mikropono.",
+        "content_electronOther": "Ipinapasa ng Sokuji ang salin ninyo sa virtual na mikropono nito: CABLE Output (VB-Audio Virtual Cable) sa Windows, SokujiVirtualAudio sa macOS. Sa inyong meeting app, gaya ng Teams, Zoom o Google Meet, piliin ito bilang mikropono."
       },
       "participant-source": {
         "title": "Ang boses ng kabilang panig",

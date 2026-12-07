@@ -1454,7 +1454,7 @@
       "setsBeside": "Áp dụng: chế độ {{mode}}, người kia ngồi cạnh bạn · {{output}}",
       "face-to-face-voice": {
         "title": "Nói chuyện trực tiếp",
-        "desc": "Hai người ngồi chung một máy tính, mỗi người nói tiếng của mình; mỗi người đeo một bên tai nghe và chỉ nghe bản dịch sang tiếng của mình."
+        "desc": "Hai người ngồi chung một máy tính, mỗi người nói tiếng của mình; mỗi người đeo một bên tai nghe và chỉ nghe bản dịch sang tiếng của mình. Với cuộc gọi video, hãy chọn \"Trò chuyện online hai chiều\"."
       },
       "face-to-face-text": {
         "title": "Nói chuyện trực tiếp, chỉ phụ đề",
@@ -1572,8 +1572,8 @@
         "title": "Cách đối phương nghe bạn",
         "content": "Giọng nói đã dịch của bạn được gửi đến micro ảo; hãy chọn nó làm micro trong ứng dụng họp của bạn.",
         "content_extension": "Trong Google Meet, Zoom hoặc Teams, hãy chọn \"Sokuji Virtual Microphone\" làm micro của bạn. Sokuji tự động thêm nó vào các trang họp được hỗ trợ.",
-        "content_electronLinux": "Sokuji đã tạo một micro ảo trên hệ thống này. Hãy chọn nó làm micro trong ứng dụng họp của bạn.",
-        "content_electronOther": "Bạn cần một cáp âm thanh ảo (ví dụ VB-Cable). Gửi đầu ra của Sokuji đến đó, và chọn nó làm micro trong ứng dụng họp của bạn."
+        "content_electronLinux": "Sokuji đã tạo một micro ảo trên hệ thống này: Sokuji_Virtual_Mic. Trong ứng dụng họp của bạn, như Teams, Zoom hoặc Google Meet, hãy chọn nó làm micro.",
+        "content_electronOther": "Sokuji đọc bản dịch của bạn vào micro ảo của nó: CABLE Output (VB-Audio Virtual Cable) trên Windows, SokujiVirtualAudio trên macOS. Trong ứng dụng họp của bạn, như Teams, Zoom hoặc Google Meet, hãy chọn nó làm micro."
       },
       "participant-source": {
         "title": "Giọng nói của đối phương",

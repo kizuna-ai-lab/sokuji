@@ -1454,7 +1454,7 @@
       "setsBeside": "מגדיר: מצב {{mode}}, הצד השני לידי · {{output}}",
       "face-to-face-voice": {
         "title": "שיחה פנים אל פנים",
-        "desc": "שני אנשים ליד מחשב אחד, כל אחד מדבר בשפתו; כל אחד שם אוזנייה אחת ושומע רק את התרגום לשפתו."
+        "desc": "שני אנשים ליד מחשב אחד, כל אחד מדבר בשפתו; כל אחד שם אוזנייה אחת ושומע רק את התרגום לשפתו. לשיחות וידאו, בחר במקום זאת \"שיחה מקוונת דו-כיוונית\"."
       },
       "face-to-face-text": {
         "title": "שיחה פנים אל פנים, כתוביות בלבד",
@@ -1572,8 +1572,8 @@
         "title": "איך הצד השני שומע אותך",
         "content": "הקול המתורגם שלך עובר למיקרופון וירטואלי; בחר אותו כמיקרופון באפליקציית הפגישה שלך.",
         "content_extension": "ב-Google Meet, Zoom או Teams, בחר \"Sokuji Virtual Microphone\" כמיקרופון שלך. Sokuji מוסיף אותו אוטומטית לאתרי הפגישות הנתמכים.",
-        "content_electronLinux": "Sokuji יצר מיקרופון וירטואלי במערכת הזו. בחר אותו כמיקרופון באפליקציית הפגישה שלך.",
-        "content_electronOther": "אתה זקוק לכבל שמע וירטואלי (לדוגמה VB-Cable). שלח את הפלט של Sokuji אליו, ובחר אותו כמיקרופון באפליקציית הפגישה שלך."
+        "content_electronLinux": "Sokuji יצר מיקרופון וירטואלי במערכת הזו: Sokuji_Virtual_Mic. באפליקציית הפגישה שלך, כמו Teams, Zoom או Google Meet, בחר אותו כמיקרופון.",
+        "content_electronOther": "Sokuji משמיע את התרגום שלך במיקרופון הווירטואלי שלו: CABLE Output (VB-Audio Virtual Cable) ב-Windows, ו-SokujiVirtualAudio ב-macOS. באפליקציית הפגישה שלך, כמו Teams, Zoom או Google Meet, בחר אותו כמיקרופון."
       },
       "participant-source": {
         "title": "הקול של הצד השני",

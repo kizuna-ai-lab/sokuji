@@ -1454,7 +1454,7 @@
       "setsBeside": "將設定：{{mode}}模式，對方在身邊 · {{output}}",
       "face-to-face-voice": {
         "title": "面對面對話",
-        "desc": "兩個人在同一台電腦前，各說各的語言；每人戴一邊耳機，只聽到翻譯成自己語言的內容。"
+        "desc": "兩個人在同一台電腦前，各說各的語言；每人戴一邊耳機，只聽到翻譯成自己語言的內容。視訊通話請改選「線上雙向對話」。"
       },
       "face-to-face-text": {
         "title": "面對面對話，只有字幕",
@@ -1572,8 +1572,8 @@
         "title": "對方如何聽到你",
         "content": "你翻譯後的語音會送到一個虛擬麥克風；請在你的會議應用程式中選擇它作為麥克風。",
         "content_extension": "在 Google Meet、Zoom 或 Teams 中，將麥克風選為「Sokuji Virtual Microphone」。Sokuji 會自動將它加入支援的會議網站。",
-        "content_electronLinux": "Sokuji 已在此系統上建立虛擬麥克風。請在你的會議應用程式中選擇它作為麥克風。",
-        "content_electronOther": "你需要一個虛擬音訊纜線（例如 VB-Cable）。將 Sokuji 的輸出傳送到該裝置，再於你的會議應用程式中選擇它作為麥克風。"
+        "content_electronLinux": "Sokuji 已在此系統上建立虛擬麥克風 Sokuji_Virtual_Mic。請在 Teams、Zoom、Google Meet 等會議應用程式中選擇它作為麥克風。",
+        "content_electronOther": "Sokuji 會把翻譯語音送進它的虛擬麥克風：Windows 上是 CABLE Output (VB-Audio Virtual Cable)，macOS 上是 SokujiVirtualAudio。請在 Teams、Zoom、Google Meet 等會議應用程式中選擇它作為麥克風。"
       },
       "participant-source": {
         "title": "對方的聲音",

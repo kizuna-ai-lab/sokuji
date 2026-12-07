@@ -1454,7 +1454,7 @@
       "setsBeside": "Mengatur: mode {{mode}}, lawan bicara di samping saya · {{output}}",
       "face-to-face-voice": {
         "title": "Percakapan tatap muka",
-        "desc": "Dua orang di satu komputer, masing-masing berbicara dalam bahasanya sendiri; masing-masing memakai satu earbud dan hanya mendengar terjemahan ke bahasanya."
+        "desc": "Dua orang di satu komputer, masing-masing berbicara dalam bahasanya sendiri; masing-masing memakai satu earbud dan hanya mendengar terjemahan ke bahasanya. Untuk panggilan video, pilih \"Percakapan online dua arah\"."
       },
       "face-to-face-text": {
         "title": "Percakapan tatap muka, hanya subtitle",
@@ -1572,8 +1572,8 @@
         "title": "Bagaimana lawan bicara mendengar Anda",
         "content": "Suara terjemahan Anda dikirim ke mikrofon virtual; pilih itu sebagai mikrofon di aplikasi rapat Anda.",
         "content_extension": "Di Google Meet, Zoom, atau Teams, pilih \"Sokuji Virtual Microphone\" sebagai mikrofon Anda. Sokuji menambahkannya secara otomatis ke situs rapat yang didukung.",
-        "content_electronLinux": "Sokuji membuat mikrofon virtual di sistem ini. Pilih itu sebagai mikrofon di aplikasi rapat Anda.",
-        "content_electronOther": "Anda memerlukan kabel audio virtual (misalnya VB-Cable). Arahkan output Sokuji ke situ, lalu pilih itu sebagai mikrofon di aplikasi rapat Anda."
+        "content_electronLinux": "Sokuji membuat mikrofon virtual di sistem ini: Sokuji_Virtual_Mic. Di aplikasi rapat Anda, seperti Teams, Zoom, atau Google Meet, pilih itu sebagai mikrofon.",
+        "content_electronOther": "Sokuji mengucapkan terjemahan Anda ke mikrofon virtualnya: CABLE Output (VB-Audio Virtual Cable) di Windows, SokujiVirtualAudio di macOS. Di aplikasi rapat Anda, seperti Teams, Zoom, atau Google Meet, pilih itu sebagai mikrofon."
       },
       "participant-source": {
         "title": "Suara lawan bicara",
