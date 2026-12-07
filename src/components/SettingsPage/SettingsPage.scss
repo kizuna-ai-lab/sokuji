@@ -1099,6 +1099,9 @@ $settings-readable: 760px;
 .settings-page .accounts-row.highlight,
 .settings-page .general-row.highlight,
 .settings-page .lineup-stage.highlight { @include vars.jump-hint; }
+// In a box, a row's locator keeps to the row's height: the first and last rows sit on the box's edge, and the
+// locator's usual 6px around them would spill over it.
+.settings-page .general-list > .general-row.highlight::after { inset: 2px -6px; }
 
 // The jump locator's run (vars.jump-hint), for this stylesheet's targets.
 @include vars.jump-hint-keyframes;

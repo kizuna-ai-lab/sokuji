@@ -46,4 +46,8 @@ describe('the settings page on a wide window', () => {
     expect(rule(page, '.general-list > :last-child')).toMatch(/border-bottom:\s*none/);
     expect(rule(page, '.display-category__rows > :first-child')).toMatch(/border-top:\s*none/);
   });
+
+  it("a jump to a row inside a box marks the row without spilling over the box's edge", () => {
+    expect(rule(page, '.settings-page .general-list > .general-row.highlight::after')).toMatch(/inset:\s*2px -6px/);
+  });
 });
