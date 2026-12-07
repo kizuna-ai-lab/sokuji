@@ -7,7 +7,6 @@ import { engineSpeed } from '../audio/speed/control';
 import { fixedClientRate, type PlaybackSpeed } from '../audio/speed/setting';
 import { HINT_MIN_REFS, HINT_MIN_SOURCE_S, HINT_SLACK, KAPPA_ALPHA } from '../audio/speed/constants';
 import type { ClipFacts } from '../audio/speed/stage';
-import type { AnalyticsEvents } from '../analytics';
 import type { ClipReport } from '../audio/speed/stage';
 import { SAMPLE_RATE, type AdapterFrame, type EnginePacing } from '../contract/adapter';
 import type { Clock } from '../contract/clock';
@@ -15,6 +14,7 @@ import type { Conversation } from '../conversation/Conversation';
 import type { LegName, Segment } from '../conversation/types';
 import { describeCause, reportWarning } from '../diagnostics/report';
 import { estimateSpeechSeconds } from '../local-inference/native/speechTiming';
+import type { PlaybackSpeedProperties } from './speedEvents';
 
 export interface SpeedFactsOptions {
   conversation(leg: LegName): Conversation | undefined;
@@ -32,7 +32,7 @@ export interface SpeedFactsOptions {
 }
 
 /** One voice's `playback_speed` event, without the run's identity (`session_id`, `provider`, `stages`) and with `voice` for `channel`. */
-export type PlaybackSpeedSummary = { voice: LegName } & Omit<AnalyticsEvents['playback_speed'], 'session_id' | 'provider' | 'stages' | 'channel'>;
+export type PlaybackSpeedSummary = { voice: LegName } & PlaybackSpeedProperties;
 
 /** One ref as one voice played it, from its clips' reports. */
 interface RefReport {
