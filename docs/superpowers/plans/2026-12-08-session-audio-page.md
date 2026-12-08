@@ -331,7 +331,7 @@ Update `SettingsPage.navigation.test.tsx` and the device-category tests for the 
 Run: `nice -n 19 npx vitest run src/components/SettingsPage/SessionAudioCategory.test.tsx src/components/SettingsPage/SettingsPage.navigation.test.tsx`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement** — tab state `useState<SessionTab>(() => targetToCategory(navTarget ?? '').tab ?? 'lineup')` plus an effect on `useSettingsNavigationTarget()` that sets the target's tab when it names one (as `ModelsPage.tsx:122-128`); only the active panel is mounted.
+- [ ] **Step 3: Implement** — tab state `useState<SessionTab>(() => targetToCategory(navTarget ?? '').tab ?? 'lineup')` plus an effect on `useSettingsNavigationTarget()` that sets the target's tab when it names one (as `ModelsPage.tsx:122-128`); only the active panel is mounted. Tab names (spec §10): en "Line-up" · "Audio", zh_CN 「会话组成」 · 「音频」 (reuse an existing key whose text is exactly that in every locale, else add `settingsPage.tabs.lineup` / `settingsPage.tabs.audio` with real translations in all 30 locales).
 
 - [ ] **Step 4: Run the settings, tour, main-layout and sections suites**
 
