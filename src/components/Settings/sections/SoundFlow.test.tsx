@@ -160,13 +160,33 @@ describe('SoundFlow — parts on, off and needing a fix (colour scheme C)', () =
     expect(blocked.textContent).toContain('⚠');
   });
 
-  it('lights the virtual microphone for passthrough alone, and the playback device for "I hear it too" alone', () => {
-    const { container } = render(<SoundFlow {...ALL_ON} otherHears={false} iHear={false} meToo passthroughOn />);
-    expect(box(container, 'Virtual mic → the other side')).toHaveClass('is-on');
-    expect(box(container, 'My playback device')).toHaveClass('is-off');
+  it('lights the playback device for "I hear it too" alone', () => {
     const { container: hears } = render(<SoundFlow {...ALL_ON} iHear={false} passthroughOn={false} />);
     expect(box(hears, 'My playback device')).toHaveClass('is-on');
     expect(box(hears, 'Virtual mic → the other side')).toHaveClass('is-on');
+  });
+
+  // Review fix: the virtual microphone was lit by passthrough alone while no line into it ran. Passthrough plays only
+  // under the translation the other side hears (`routesFor`), so the box follows exactly the lines that run into it.
+  it('lights the virtual microphone only while a line into it runs', () => {
+    const mic = (c: HTMLElement) => box(c, 'Virtual mic → the other side');
+    // Transcription only: nothing is spoken, so nothing passes through either, whatever the stored choices.
+    const only = render(<SoundFlow {...ALL_ON} groups={[g(['transcription'])]} passthroughOn />).container;
+    expect(leg(only, 'otherHears')).toHaveClass('is-off');
+    expect(leg(only, 'passthrough')).toHaveClass('is-off');
+    expect(mic(only)).toHaveClass('is-off');
+    // Text only, with passthrough (or push-to-translate's managed one) on: the same.
+    const textOnly = render(<SoundFlow {...ALL_ON} otherHears={false} passthroughOn />).container;
+    expect(leg(textOnly, 'otherHears')).toHaveClass('is-off');
+    expect(leg(textOnly, 'passthrough')).toHaveClass('is-off');
+    expect(mic(textOnly)).toHaveClass('is-off');
+    // Translating, the other side hearing: on, passthrough or not.
+    for (const passthroughOn of [true, false]) {
+      const hears = render(<SoundFlow {...ALL_ON} passthroughOn={passthroughOn} />).container;
+      expect(leg(hears, 'otherHears')).toHaveClass('is-on');
+      expect(leg(hears, 'passthrough')).toHaveClass(passthroughOn ? 'is-on' : 'is-off');
+      expect(mic(hears)).toHaveClass('is-on');
+    }
   });
 
   it('draws a side the mode does not use off and dimmed, still clickable', () => {

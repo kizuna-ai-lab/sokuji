@@ -44,7 +44,7 @@ vi.mock('../../lib/audio/appAudio', () => ({ getAppAudio: async () => ({ earPrev
 vi.mock('../VbCable/VbCableNotice', () => ({ default: () => null }));
 
 import SpeechOutputSection from '../Settings/sections/SpeechOutputSection';
-import { useSessionSwitches, type SessionSwitch, type SwitchId } from './sessionSwitches';
+import { useSessionSwitches, type SessionSwitch } from './sessionSwitches';
 import useAudioStore from '../../stores/audioStore';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
@@ -91,10 +91,6 @@ beforeEach(() => {
   store();
 });
 afterEach(() => cleanup());
-
-const NAMES: Partial<Record<SwitchId, string>> = {
-  otherHears: 'Translation the other side hears', iHear: 'Translation I hear', meToo: 'I hear it too', passthrough: 'Passthrough',
-};
 
 const ROW_IDS = { otherHears: 'speech-other-hears-section', iHear: 'speech-i-hear-section', meToo: 'speech-me-too-section', passthrough: 'speech-passthrough-section' } as const;
 

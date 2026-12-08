@@ -222,7 +222,12 @@ export function SoundFlow({
     const sourceName = side === 'mine' ? myMic : theirVoice;
     const sourceTarget: SoundFlowTarget = side === 'mine' ? 'microphone' : warn ? 'participant-source' : 'participant';
     const sourceState: BoxState = warn ? 'warn' : isUsed && sourceOn ? 'on' : 'off';
+    // This side's translation is spoken: the line out of its speech, and for mine the virtual microphone's.
     const speechPart = isUsed && speechRuns && switchOn;
+    // What goes into the virtual microphone, as the routes play it (`routesFor`): my spoken translation, and
+    // passthrough under it, a sub-row of that one (nothing passes while it is off). The box is on exactly while one of
+    // these lines runs (spec §6.5), so all three read these two.
+    const intoMic = { speech: speechPart, passthrough: virtualBus && speechPart && passthroughOn };
     const outName = side === 'mine' ? otherHearsName : iHearName;
     const translateRuns = isUsed && runs('translation');
     return (
@@ -271,14 +276,14 @@ export function SoundFlow({
         {side === 'mine' && (
           <>
             <Go target="speech-other-hears" name={toThem} onGo={onGo}>
-              <Box x={OUT_X} y={y} w={OUT_W} label={toThem} state={isUsed && virtualBus && (otherHears || passthroughOn) ? 'on' : 'off'} id="virtual-mic" />
+              <Box x={OUT_X} y={y} w={OUT_W} label={toThem} state={virtualBus && (intoMic.speech || intoMic.passthrough) ? 'on' : 'off'} id="virtual-mic" />
             </Go>
             <Leg name="meToo" on={isUsed && speechRuns && otherHears && meToo} d={`M474 ${mid}V116H640V${ROW_Y.theirs}`} tip={tipDown(640, ROW_Y.theirs)}
               label={meTooName} lx={515} ly={110} max={80}
               go={{ target: 'speech-me-too', name: meTooName, onGo }} />
             {flowSwitch('meToo', 574, 116)}
             {virtualBus && (
-              <Leg name="passthrough" on={isUsed && otherHears && passthroughOn} d={`M54 ${y}V14H637V${y - 7}`} tip={tipDown(637, y)}
+              <Leg name="passthrough" on={intoMic.passthrough} d={`M54 ${y}V14H637V${y - 7}`} tip={tipDown(637, y)}
                 label={`${passthroughName} ${passthroughPercent}%`} lx={450} ly={27} max={230}
                 go={{ target: 'speech-passthrough', name: passthroughName, onGo }} />
             )}
