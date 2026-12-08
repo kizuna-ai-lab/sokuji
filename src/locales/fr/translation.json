@@ -403,6 +403,9 @@
     "virtualMicTabs": "Micro virtuel · l'onglet de la réunion",
     "lockedByMode": "Indisponible en mode « {{mode}} ». Votre réglage est conservé.",
     "rowLockedByRun": "Fixé pour cette session ; arrêtez-la pour modifier.",
+    "onlyTranscribes": "Cette session transcrit seulement.",
+    "translateNotFaceToFace": "Indisponible en face à face : aucun service qui transcrit seul ne le prend encore en charge.",
+    "translateNeedsTranscriber": "Ce service traduit dès qu’il est connecté, il ne peut donc pas se limiter à la transcription. Choisissez un service de transcription qui le peut.",
     "realVoiceVolume": "Volume Audio Original",
     "mutualExclusivityNotice": "Conflit Audio",
     "mutualExclusivityParticipantTitle": "Impossible d'activer l'Audio de l'autre",
@@ -1011,7 +1014,7 @@
       "summary": "{{count}} téléchargés, {{size}} au total",
       "import": "Importer un modèle depuis des fichiers",
       "sessionTitle": "Modèles pour la session (le service « Cet appareil »)",
-      "sessionHint": "Les étapes réglées sur « Cet appareil » dans « Langues et composition » utilisent les modèles téléchargés ici.",
+      "sessionHint": "Les étapes réglées sur « Cet appareil » dans « Session et audio » utilisent les modèles téléchargés ici.",
       "otherLanguages": "Modèles pour d’autres langues ({{count}})",
       "helpersTitle": "Modèles d’appoint",
       "helpersHint": "De petits modèles qui n’appartiennent à aucune étape.",
@@ -1036,10 +1039,10 @@
       "tabNone": "Aucun modèle téléchargé",
       "tabs": "Moteur",
       "toHelpers": "Modèles d’appoint",
-      "downloadedChoose": "Téléchargé. Choisissez-le dans « Langues et composition » pour l’utiliser pendant une session.",
+      "downloadedChoose": "Téléchargé. Choisissez-le dans « Session et audio » pour l’utiliser pendant une session.",
       "goChoose": "Choisir",
       "dismiss": "Ignorer",
-      "webgpuHintNamed": "S’exécute dans la fenêtre même de l’application et utilise le GPU s’il y en a un. Les étapes réglées sur « {{provider}} » dans « Langues et composition » utilisent les modèles téléchargés ici.",
+      "webgpuHintNamed": "S’exécute dans la fenêtre même de l’application et utilise le GPU s’il y en a un. Les étapes réglées sur « {{provider}} » dans « Session et audio » utilisent les modèles téléchargés ici.",
       "otherDirection": "Affichage des modèles pour {{from}} → {{to}}, la direction d’où vous venez.",
       "showDirection": "Afficher {{from}} → {{to}}"
     },
@@ -1540,7 +1543,7 @@
     },
     "lineup": {
       "title": "La composition mise en place",
-      "later": "Vous pourrez changer chaque étape plus tard dans Paramètres → Langues et composition."
+      "later": "Vous pourrez changer chaque étape plus tard dans Paramètres → Session et audio."
     }
   },
   "tour": {
@@ -1696,7 +1699,7 @@
     "org_wallet_frozen_owner_unnamed": "Le compte de l'organisation est suspendu. Contactez l'assistance Sokuji ou utilisez votre propre solde.",
     "model_missing": "Le service ne propose pas ce modèle : {{detail}}",
     "quota": "Le compte du service n'a plus de crédit : {{detail}}",
-    "text_model_unset": "Choisissez un modèle pour la traduction, ou saisissez son nom, dans « Langues et composition ».",
+    "text_model_unset": "Choisissez un modèle pour la traduction, ou saisissez son nom, dans « Session et audio ».",
     "address_missing": "Saisissez l'adresse du service compatible dans « Comptes et clés » avant de démarrer.",
     "address_invalid": "L'adresse du service compatible est inutilisable : {{detail}}",
     "saved_to_history": "Enregistré dans l’Historique : vous pouvez consulter la transcription et rédiger des notes.",
@@ -1891,7 +1894,7 @@
     "partlyLocked": "Partiellement verrouillé pendant une session",
     "lockedLine": "Une session est en cours. Les langues, la composition, la liste de mots, les modèles et les clés sont verrouillés ; le son, l’affichage et le reste restent modifiables.",
     "categories": {
-      "lineup": "Langues et composition",
+      "lineup": "Session et audio",
       "words": "Liste de mots et contexte",
       "accounts": "Comptes et clés",
       "models": "Modèles locaux et stockage",
@@ -1908,7 +1911,7 @@
       "app": "Application"
     },
     "words": {
-      "lineup": "langue, langues, mode de parole, appuyer pour parler, transcription, traduction, parole, voix, fournisseur, modèle, composition",
+      "lineup": "langue, langues, mode de parole, appuyer pour parler, transcription, traduction, parole, voix, fournisseur, modèle, composition, microphone, suppression du bruit, écho, haut-parleur, casque, retour, passthrough, micro virtuel, son du système",
       "words": "liste de mots, termes, glossaire, contexte",
       "accounts": "compte, se connecter, clé API, clés, identifiants, solde",
       "models": "modèles, télécharger, stockage, supprimer, disque",
@@ -1983,6 +1986,7 @@
         "keyNotVerified": "Clé non vérifiée",
         "checkingKey": "Vérification de la clé…",
         "notUsed": "Pas utilisé cette fois",
+        "notTranscribingAlone": "Ce service ne peut pas transcrire seul.",
         "languageNotSpoken": "Langue non prise en charge",
         "cannotCombine": "Combinaison impossible",
         "notAvailable": "Indisponible ici",
@@ -2030,7 +2034,9 @@
       "notesNeedSignInOrChoose": "Connectez-vous, ou choisissez OpenAI ici, pour que les notes soient rédigées.",
       "notesNeedSignInOrKeyAndChoose": "Connectez-vous, ou ajoutez une clé OpenAI dans « Comptes et clés » et choisissez OpenAI ici, pour que les notes soient rédigées.",
       "speechNotUsed": "Cette fois, rien n'est lu à voix haute : la traduction s'affiche seulement en texte.",
-      "speechHowToHear": "Pour la faire lire, choisissez « entendre » dans la phrase ci-dessus."
+      "speechHowToHear": "Pour la faire lire, choisissez « entendre » dans la phrase ci-dessus.",
+      "onlyTranscribes": "Cette session transcrit seulement. Réactivez « Traduire » ci-dessus pour traduire.",
+      "moreAfterSetup": "Les autres services apparaissent ici une fois configurés dans « Comptes et clés »."
     },
     "display": {
       "surface": "Quel affichage",
@@ -2053,10 +2059,13 @@
       "empty": "Rien ne s’affiche ici pour l’instant : les deux côtés sont réglés sur « Rien »."
     },
     "intro": {
-      "accounts": "Comptes et clés : chaque service se renseigne une seule fois. Ensuite, ce qu’il fait se choisit dans « Langues et composition ».",
+      "accounts": "Comptes et clés : chaque service se renseigne une seule fois. Ensuite, ce qu’il fait se choisit dans « Session et audio ».",
       "models": "Tous les modèles téléchargés sur cet ordinateur se gèrent ici : ceux des sessions, les modèles d’appoint et les voix importées.",
       "audio": "Micro, voix et son de l’autre partie. Tout se modifie pendant une session, sauf « Traduction entendue par l’autre partie ».",
       "display": "Les mêmes valeurs que les boutons au-dessus de la conversation et sur la barre de sous-titres : où qu’on les change, elles s’appliquent aussitôt. La fenêtre principale et le mode sous-titres ont chacun les leurs."
+    },
+    "flow": {
+      "changeTheirAudio": "Changer l’audio de l’autre côté"
     },
     "audio": {
       "micHint": "Par où arrive ma voix",
@@ -2071,8 +2080,25 @@
         "caption": "Où va le son. Les lignes allumées sont actives, les pointillées non ; elles suivent les interrupteurs ci-dessous.",
         "translate": "Traduire",
         "speech": "Synthèse vocale",
+        "transcribe": "Transcrire",
+        "transcribeTranslate": "Transcrire + traduire",
+        "transcribeTranslateSpeech": "Transcrire + traduire + synthèse vocale",
+        "joiner": " + ",
+        "notes": "Notes",
+        "notInEffect": "· pas encore actif",
         "ariaSteps": "Où va le son : ce que je dis est traduit, puis transformé en parole qui va dans le micro virtuel pour l’autre partie et joue aussi chez moi si je l’écoute ; ce que dit l’autre partie est traduit, puis transformé en parole qui joue sur mon appareil de lecture. Quand un interrupteur de parole est coupé, la traduction est faite mais pas prononcée.",
-        "goTo": "Aller au réglage « {{name}} »"
+        "goTo": "Aller au réglage « {{name}} »",
+        "translateTipOn": "Traduire · activé. Désactivé : transcription seulement ; les deux lignes changent ensemble.",
+        "translateTipOff": "Traduire · désactivé : cette session transcrit seulement.",
+        "switchOtherHears": "L’autre côté entend",
+        "switchIHear": "J’entends",
+        "switchLive": "En direct",
+        "switchAfter": "Après",
+        "groupBoth": "Les deux côtés",
+        "groupMine": "Ce que je dis",
+        "groupTheirs": "Ce que dit l’autre côté",
+        "groupNotes": "Notes",
+        "translateHint": "Désactivé = transcription seulement"
       }
     },
     "general": {
@@ -2252,13 +2278,13 @@
     "saveNotesTxt": "Enregistrer les notes (.txt)",
     "copyNotes": "Copier les notes",
     "notesFailure": {
-      "no-service": "Aucun service de notes n’est configuré. Choisissez-en un dans « Langues et composition » et ajoutez sa clé.",
+      "no-service": "Aucun service de notes n’est configuré. Choisissez-en un dans « Session et audio » et ajoutez sa clé.",
       "no-topics": "Le modèle n’a rédigé aucun sujet.",
       "not-json": "Le modèle n’a pas répondu sous la forme attendue.",
       "no-answer": "Le modèle n’a donné aucune réponse.",
       "network": "Le service de notes est injoignable.",
       "timeout": "Le service de notes n’a pas répondu à temps.",
-      "no-model": "Aucun modèle de notes n’est choisi. Choisissez-en un dans la carte « Notes » de « Langues et composition ».",
+      "no-model": "Aucun modèle de notes n’est choisi. Choisissez-en un dans la carte « Notes » de « Session et audio ».",
       "refused": "Le service a refusé la requête ({{status}}).",
       "sign-in": "Connectez-vous à Kizuna AI pour rédiger des notes avec.",
       "unavailable": "Les notes de Kizuna AI ne sont pas encore disponibles.",
@@ -2351,7 +2377,7 @@
     "notesExplainKizuna": "Pour chaque session, le texte de ses phrases, leurs numéros, le côté et l’intervenant qui les ont dites, ainsi que les graphies de votre liste de mots passent par le serveur de Kizuna AI jusqu’à OpenAI, qui rédige les notes. Kizuna AI n’en conserve rien. C’est payé sur le solde qui paie vos sessions. Jamais l’audio ni la traduction.",
     "liveExplainKizuna": "Pendant une session, toutes les 20 secondes, les nouvelles phrases (leur texte, leurs numéros, le côté et l’intervenant qui les ont dites), les notes déjà écrites et les graphies de votre liste de mots passent par le serveur de Kizuna AI jusqu’à OpenAI, qui rédige les notes. Kizuna AI n’en conserve rien. C’est payé sur le solde qui paie vos sessions. Jamais l’audio ni la traduction.",
     "notesModelKizuna": "Kizuna AI rédige les notes avec {{model}}.",
-    "notesModelLineUp": "Se choisit avec le service de notes, dans la carte « Notes » de « Langues et composition ».",
+    "notesModelLineUp": "Se choisit avec le service de notes, dans la carte « Notes » de « Session et audio ».",
     "copyConversation": "Copier la conversation",
     "saveConversationTxt": "Enregistrer la conversation (.txt)",
     "saveConversationJson": "Enregistrer la conversation (.json)",

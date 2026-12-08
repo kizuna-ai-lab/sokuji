@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { CATEGORIES, filterCategories, targetToCategory } from './categories';
 import { registerReleasedCatalog } from '../../lib/lineup/catalog.testing';
 
 registerReleasedCatalog();
 
 const EN: Record<string, string> = {
-  'settingsPage.categories.lineup': 'Languages and line-up',
+  'settingsPage.categories.lineup': 'Session and audio',
   'settingsPage.categories.accounts': 'Accounts and keys',
   'settingsPage.categories.models': 'Local models and storage',
-  'settingsPage.categories.audio': 'Audio',
   'settingsPage.categories.display': 'Display',
   'settingsPage.categories.general': 'General',
 };
 const ZH: Record<string, string> = {
-  'settingsPage.categories.audio': '音频',
-  'settingsPage.words.audio': '麦克风 噪声抑制 扬声器 耳机',
+  'settingsPage.words.lineup': '语言 转写 翻译 麦克风 噪声抑制 扬声器 耳机',
   'settingsPage.words.models': '模型 下载 存储',
 };
 const t = (k: string) => EN[k] ?? '';
@@ -24,11 +24,11 @@ describe('the settings categories', () => {
   it('maps every navigation target used today to a category', () => {
     for (const target of ['languages', 'provider', 'microphone', 'speech', 'participant', 'system-audio', 'turn-detection', 'turn-detection-tuning', 'voice-settings', 'model-management', 'model-asr', 'model-translation', 'model-tts', 'user-account', 'system-instructions'])
       expect(targetToCategory(target).category).not.toBeUndefined();
-    expect(targetToCategory('microphone')).toEqual({ category: 'audio', anchor: 'microphone' });
+    expect(targetToCategory('microphone')).toEqual({ category: 'lineup', anchor: 'microphone', tab: 'audio' });
     expect(targetToCategory('languages')).toEqual({ category: 'lineup', anchor: 'languages' });
     expect(targetToCategory('provider')).toEqual({ category: 'accounts', anchor: null });
-    expect(targetToCategory('system-audio')).toEqual({ category: 'audio', anchor: 'participant' });
-    expect(targetToCategory('model-asr')).toEqual({ category: 'lineup', anchor: 'model-asr' });
+    expect(targetToCategory('system-audio')).toEqual({ category: 'lineup', anchor: 'participant', tab: 'audio' });
+    expect(targetToCategory('model-asr')).toEqual({ category: 'lineup', anchor: 'model-asr', tab: 'lineup' });
   });
 
   // B-20: each stage's models open in Local models and storage; the local engine's voices are in the speech card.
@@ -52,14 +52,14 @@ describe('the settings categories', () => {
   });
 
   it("maps the local engine's voices to the line-up", () => {
-    expect(targetToCategory('local-voices')).toEqual({ category: 'lineup', anchor: 'local-voices' });
+    expect(targetToCategory('local-voices')).toEqual({ category: 'lineup', anchor: 'local-voices', tab: 'lineup' });
   });
 
   // B-27: the audio drawing goes to each speech row, not only to the speech section.
   it('maps the speech rows the audio drawing goes to', () => {
     for (const target of ['speech-other-hears', 'speech-me-too', 'speech-passthrough', 'speech-i-hear'])
-      expect(targetToCategory(target)).toEqual({ category: 'audio', anchor: target });
-    expect(targetToCategory('participant')).toEqual({ category: 'audio', anchor: 'participant' });
+      expect(targetToCategory(target)).toEqual({ category: 'lineup', anchor: target, tab: 'audio' });
+    expect(targetToCategory('participant')).toEqual({ category: 'lineup', anchor: 'participant', tab: 'audio' });
   });
 
   // Owner, 2026-11-17: a link about one provider's key lands on that provider's row in Accounts and keys (the OpenAI services share
@@ -76,16 +76,16 @@ describe('the settings categories', () => {
     expect(targetToCategory('history')).toEqual({ category: 'history', anchor: null });
     expect(targetToCategory('liveNotes')).toEqual({ category: 'history', anchor: 'live-notes' });
     expect(targetToCategory('notesAfterSession')).toEqual({ category: 'history', anchor: 'notes-after-session' });
-    expect(targetToCategory('lineup-transcription')).toEqual({ category: 'lineup', anchor: 'lineup-transcription' });
+    expect(targetToCategory('lineup-transcription')).toEqual({ category: 'lineup', anchor: 'lineup-transcription', tab: 'lineup' });
   });
 
   it('filters categories by title and search words', () => {
     expect(filterCategories('key', t).map((c) => c.id)).toEqual(['accounts']);
-    expect(filterCategories('麦克风', zh).map((c) => c.id)).toEqual(['audio']);
+    expect(filterCategories('麦克风', zh).map((c) => c.id)).toEqual(['lineup']);
   });
 
   it('lists the categories in the agreed order', () => {
-    expect(CATEGORIES.map((c) => c.id)).toEqual(['lineup', 'words', 'accounts', 'models', 'audio', 'display', 'history', 'general']);
+    expect(CATEGORIES.map((c) => c.id)).toEqual(['lineup', 'words', 'accounts', 'models', 'display', 'history', 'general']);
   });
 
   // The registry registers the catalog as it loads; this module may load before it, so it reads the catalog only when
@@ -101,8 +101,55 @@ describe('the settings categories', () => {
 
 describe('the targets that lead into the line-up', () => {
   it("opens the provider's own options for what a provider needs besides a key, and the stage rows for choosing one", () => {
-    expect(targetToCategory('provider-options')).toEqual({ category: 'lineup', anchor: 'provider-options' });
-    expect(targetToCategory('lineup')).toEqual({ category: 'lineup', anchor: 'lineup' });
+    expect(targetToCategory('provider-options')).toEqual({ category: 'lineup', anchor: 'provider-options', tab: 'lineup' });
+    expect(targetToCategory('lineup')).toEqual({ category: 'lineup', anchor: 'lineup', tab: 'lineup' });
     expect(targetToCategory('provider')).toEqual({ category: 'accounts', anchor: null });
+  });
+});
+
+// One category for the session and its audio (owner, 2026-12-08): each target names the tab it opens.
+describe('the session and audio category', () => {
+  it('has one category for the session and its audio, and none called audio', () => {
+    expect(CATEGORIES.map((c) => c.id)).not.toContain('audio');
+    expect(CATEGORIES[0]).toMatchObject({ id: 'lineup', group: 'session', lockedInSession: 'partly' });
+  });
+  it.each(['microphone', 'speech', 'participant', 'system-audio', 'speech-other-hears', 'speech-me-too', 'speech-passthrough', 'speech-i-hear', 'participant-source', 'speech-playback'])('%s opens the Audio tab', (target) => {
+    expect(targetToCategory(target)).toMatchObject({ category: 'lineup', tab: 'audio' });
+  });
+  it.each(['lineup', 'provider-options', 'turn-detection', 'lineup-transcription', 'lineup-translation', 'lineup-speech', 'lineup-notes', 'local-voices'])('%s opens the Line-up tab', (target) => {
+    expect(targetToCategory(target)).toMatchObject({ category: 'lineup', tab: 'lineup' });
+  });
+  it('the languages are on top, in no tab', () => {
+    expect(targetToCategory('languages').tab).toBeUndefined();
+  });
+  it('the participant source falls back to the participant section when its picker is absent', () => {
+    expect(targetToCategory('participant-source')).toEqual({ category: 'lineup', anchor: 'participant-source', tab: 'audio', fallback: 'participant' });
+  });
+  it('finds the category by the words of both old ones', () => {
+    expect(filterCategories('microphone', t).map((c) => c.id)).toEqual(['lineup']);
+    expect(filterCategories('transcription', t).map((c) => c.id)).toEqual(['lineup']);
+    expect(filterCategories('麦克风', zh).map((c) => c.id)).toEqual(['lineup']);
+    expect(filterCategories('转写', zh).map((c) => c.id)).toEqual(['lineup']);
+  });
+  // The old name began with the languages ("Languages and line-up"), so a search for that word found the category by
+  // its name; the new name has no such word, so the category's search words in each language carry it.
+  const LANGUAGE_IN_OLD_NAME: Record<string, string> = {
+    ar: 'لغات', bn: 'ভাষা', de: 'Sprachen', en: 'languages', es: 'idiomas', fa: 'زبان‌ها', fi: 'kielet', fil: 'wika',
+    fr: 'langues', he: 'שפות', hi: 'भाषाएँ', id: 'bahasa', it: 'lingue', ja: '言語', ko: '언어', ms: 'bahasa', nl: 'talen',
+    pl: 'języki', pt_BR: 'idiomas', pt_PT: 'idiomas', ru: 'языки', sv: 'språk', ta: 'மொழிகள்', te: 'భాషలు', th: 'ภาษา',
+    tr: 'diller', uk: 'мови', vi: 'ngôn ngữ', zh_CN: '语言', zh_TW: '語言',
+  };
+  const LOCALES = join(__dirname, '..', '..', 'locales');
+  const codes = readdirSync(LOCALES).filter((name) => statSync(join(LOCALES, name)).isDirectory()).sort();
+  it('knows the word for every interface language', () => {
+    expect(Object.keys(LANGUAGE_IN_OLD_NAME).sort()).toEqual(codes);
+  });
+  it.each(codes)('%s: still finds the category by the word for language that its old name used', (code) => {
+    const json = JSON.parse(readFileSync(join(LOCALES, code, 'translation.json'), 'utf8'));
+    const inLocale = (key: string) => {
+      const value = key.split('.').reduce((o: any, k) => o?.[k], json);
+      return typeof value === 'string' ? value : '';
+    };
+    expect(filterCategories(LANGUAGE_IN_OLD_NAME[code], inLocale).map((c) => c.id)).toContain('lineup');
   });
 });

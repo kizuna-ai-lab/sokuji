@@ -403,6 +403,9 @@
     "virtualMicTabs": "Virtuell mikrofon · mötesfliken",
     "lockedByMode": "Inte tillgängligt i läget \"{{mode}}\". Din inställning sparas.",
     "rowLockedByRun": "Låst för den här sessionen; stoppa den för att ändra.",
+    "onlyTranscribes": "Den här sessionen transkriberar bara.",
+    "translateNotFaceToFace": "Inte tillgängligt ansikte mot ansikte: ingen tjänst som transkriberar enbart stöder det ännu.",
+    "translateNeedsTranscriber": "Den här tjänsten översätter så fort den ansluter och kan därför inte bara transkribera. Välj en transkriberingstjänst som kan det.",
     "realVoiceVolume": "Original Audio Volym",
     "mutualExclusivityNotice": "Ljudkonflikt",
     "mutualExclusivityParticipantTitle": "Kan inte aktivera Den andras ljud",
@@ -1011,7 +1014,7 @@
       "summary": "{{count}} nedladdade, totalt {{size}}",
       "import": "Importera en modell från filer",
       "sessionTitle": "Modeller för sessionen (tjänsten ”Den här enheten”)",
-      "sessionHint": "Steg som har ”Den här enheten” under ”Språk och sammansättning” använder modellerna som laddats ned här.",
+      "sessionHint": "Steg som har ”Den här enheten” under ”Session och ljud” använder modellerna som laddats ned här.",
       "otherLanguages": "Modeller för andra språk ({{count}})",
       "helpersTitle": "Hjälpmodeller",
       "helpersHint": "Små modeller som inte hör till något enskilt steg.",
@@ -1036,10 +1039,10 @@
       "tabNone": "Inga modeller nedladdade",
       "tabs": "Motor",
       "toHelpers": "Hjälpmodeller",
-      "downloadedChoose": "Nedladdad. Välj den i ”Språk och uppsättning” för att använda den i en session.",
+      "downloadedChoose": "Nedladdad. Välj den i ”Session och ljud” för att använda den i en session.",
       "goChoose": "Välj",
       "dismiss": "Avfärda",
-      "webgpuHintNamed": "Körs i appens eget fönster och använder grafikprocessorn om det finns en. Steg som är inställda på ”{{provider}}” i ”Språk och uppsättning” använder modellerna som laddats ned här.",
+      "webgpuHintNamed": "Körs i appens eget fönster och använder grafikprocessorn om det finns en. Steg som är inställda på ”{{provider}}” i ”Session och ljud” använder modellerna som laddats ned här.",
       "otherDirection": "Visar modellerna för {{from}} → {{to}}, riktningen du kom från.",
       "showDirection": "Visa {{from}} → {{to}}"
     },
@@ -1540,7 +1543,7 @@
     },
     "lineup": {
       "title": "Uppsättningen som ställs in",
-      "later": "Du kan ändra varje steg senare under Inställningar → Språk och uppsättning."
+      "later": "Du kan ändra varje steg senare under Inställningar → Session och ljud."
     }
   },
   "tour": {
@@ -1696,7 +1699,7 @@
     "org_wallet_frozen_owner_unnamed": "Organisationens konto är pausat. Kontakta Sokujis support eller använd ditt eget saldo.",
     "model_missing": "Tjänsten erbjuder inte den här modellen: {{detail}}",
     "quota": "Kontot hos tjänsten har inget saldo kvar: {{detail}}",
-    "text_model_unset": "Välj en modell för översättningen, eller skriv dess namn, under ”Språk och uppsättning”.",
+    "text_model_unset": "Välj en modell för översättningen, eller skriv dess namn, under ”Session och ljud”.",
     "address_missing": "Ange den kompatibla tjänstens adress under ”Konton och nycklar” innan du startar.",
     "address_invalid": "Den kompatibla tjänstens adress kan inte användas: {{detail}}",
     "saved_to_history": "Sparad i Historik: du kan visa transkriptionen och skriva anteckningar.",
@@ -1891,7 +1894,7 @@
     "partlyLocked": "Delvis låst under en session",
     "lockedLine": "En session pågår. Språk, uppsättning, ordlista, modeller och nycklar är låsta; ljud, visning och resten kan ändras.",
     "categories": {
-      "lineup": "Språk och uppsättning",
+      "lineup": "Session och ljud",
       "words": "Ordlista och bakgrund",
       "accounts": "Konton och nycklar",
       "models": "Lokala modeller och lagring",
@@ -1908,7 +1911,7 @@
       "app": "App"
     },
     "words": {
-      "lineup": "språk, talläge, tryck för att prata, transkribering, översättning, tal, röst, leverantör, modell, uppsättning",
+      "lineup": "språk, talläge, tryck för att prata, transkribering, översättning, tal, röst, leverantör, modell, uppsättning, mikrofon, brusreducering, eko, högtalare, hörlurar, medhörning, genomkoppling, virtuell mikrofon, systemljud",
       "words": "ordlista, termer, glosslista, bakgrund",
       "accounts": "konto, logga in, API-nyckel, nycklar, inloggningsuppgifter, saldo",
       "models": "modeller, ladda ner, lagring, ta bort, disk",
@@ -1983,6 +1986,7 @@
         "keyNotVerified": "Nyckeln inte kontrollerad",
         "checkingKey": "Kontrollerar nyckeln…",
         "notUsed": "Används inte den här gången",
+        "notTranscribingAlone": "Den här tjänsten kan inte transkribera på egen hand.",
         "languageNotSpoken": "Språket stöds inte",
         "cannotCombine": "Kan inte kombineras",
         "notAvailable": "Inte tillgänglig här",
@@ -2030,7 +2034,9 @@
       "notesNeedSignInOrChoose": "Logga in, eller välj OpenAI här, så skrivs anteckningar.",
       "notesNeedSignInOrKeyAndChoose": "Logga in, eller lägg till en OpenAI-nyckel under ”Konton och nycklar” och välj OpenAI här, så skrivs anteckningar.",
       "speechNotUsed": "Den här gången läses inget upp: översättningen visas bara som text.",
-      "speechHowToHear": "Välj ”höra” i meningen ovan för att få den uppläst."
+      "speechHowToHear": "Välj ”höra” i meningen ovan för att få den uppläst.",
+      "onlyTranscribes": "Den här sessionen transkriberar bara. Slå på ”Översätt” igen ovan för att översätta.",
+      "moreAfterSetup": "Andra tjänster visas här när de har ställts in i ”Konton och nycklar”."
     },
     "display": {
       "surface": "Vilken visning",
@@ -2053,10 +2059,13 @@
       "empty": "Inget visas här just nu: båda sidorna är inställda på ”Inget”."
     },
     "intro": {
-      "accounts": "Konton och nycklar: varje tjänst fylls i en gång. Vad den gör väljer du sedan under ”Språk och uppsättning”.",
+      "accounts": "Konton och nycklar: varje tjänst fylls i en gång. Vad den gör väljer du sedan under ”Session och ljud”.",
       "models": "Alla modeller som laddats ner till den här datorn hanteras här: sessionernas, hjälpmodellerna och importerade röster.",
       "audio": "Mikrofon, tal och den andra sidans ljud. Allt utom ”Översättning som den andra sidan hör” kan ändras under en session.",
       "display": "Samma värden som knapparna ovanför samtalet och i textningsfältet: var du än ändrar gäller det direkt. Huvudfönstret och textningsläget har var sina."
+    },
+    "flow": {
+      "changeTheirAudio": "Ändra den andra sidans ljud"
     },
     "audio": {
       "micHint": "Var min röst kommer in",
@@ -2071,8 +2080,25 @@
         "caption": "Vart ljudet går. Ljusa linjer är på nu, streckade av; de följer reglagen nedanför.",
         "translate": "Översätt",
         "speech": "Talsyntes",
+        "transcribe": "Transkribera",
+        "transcribeTranslate": "Transkribera + översätt",
+        "transcribeTranslateSpeech": "Transkribera + översätt + talsyntes",
+        "joiner": " + ",
+        "notes": "Anteckningar",
+        "notInEffect": "· gäller inte ännu",
         "ariaSteps": "Vart ljudet går: det jag säger översätts och blir sedan tal som går till den virtuella mikrofonen för andra sidan och spelas också hos mig när jag lyssnar; det andra sidan säger översätts och blir sedan tal som spelas på min uppspelningsenhet. När en talströmbrytare är av översätts det men sägs inte.",
-        "goTo": "Gå till inställningen ”{{name}}”"
+        "goTo": "Gå till inställningen ”{{name}}”",
+        "translateTipOn": "Översätt · på. Av betyder bara transkribera; båda raderna ändras tillsammans.",
+        "translateTipOff": "Översätt · av: den här sessionen transkriberar bara.",
+        "switchOtherHears": "Andra sidan hör",
+        "switchIHear": "Jag hör",
+        "switchLive": "Live",
+        "switchAfter": "Efteråt",
+        "groupBoth": "Båda sidor",
+        "groupMine": "Vad jag säger",
+        "groupTheirs": "Vad andra sidan säger",
+        "groupNotes": "Anteckningar",
+        "translateHint": "Av = bara transkribera"
       }
     },
     "general": {
@@ -2252,13 +2278,13 @@
     "saveNotesTxt": "Spara anteckningar (.txt)",
     "copyNotes": "Kopiera anteckningar",
     "notesFailure": {
-      "no-service": "Ingen tjänst för anteckningar är vald. Välj en under ”Språk och uppsättning” och lägg till dess nyckel.",
+      "no-service": "Ingen tjänst för anteckningar är vald. Välj en under ”Session och ljud” och lägg till dess nyckel.",
       "no-topics": "Modellen skrev inga ämnen.",
       "not-json": "Modellen svarade inte i den väntade formen.",
       "no-answer": "Modellen gav inget svar.",
       "network": "Det gick inte att nå tjänsten för anteckningar.",
       "timeout": "Tjänsten för anteckningar svarade inte i tid.",
-      "no-model": "Ingen modell för anteckningar är vald. Välj en på kortet ”Anteckningar” under ”Språk och uppsättning”.",
+      "no-model": "Ingen modell för anteckningar är vald. Välj en på kortet ”Anteckningar” under ”Session och ljud”.",
       "refused": "Tjänsten avvisade begäran ({{status}}).",
       "sign-in": "Logga in på Kizuna AI för att skriva anteckningar med det.",
       "unavailable": "Anteckningar från Kizuna AI är inte tillgängliga än.",
@@ -2351,7 +2377,7 @@
     "notesExplainKizuna": "För varje session går meningarnas text, deras nummer, vilken sida och talare som sa dem samt stavningarna i din ordlista via Kizuna AI:s server till OpenAI, som skriver anteckningarna. Kizuna AI sparar inget av det. Det betalas från saldot som betalar dina sessioner. Aldrig ljudet eller översättningen.",
     "liveExplainKizuna": "Under en session går var 20:e sekund de nya meningarna (deras text, nummer och vilken sida och talare som sa dem), anteckningarna hittills och stavningarna i din ordlista via Kizuna AI:s server till OpenAI, som skriver anteckningarna. Kizuna AI sparar inget av det. Det betalas från saldot som betalar dina sessioner. Aldrig ljudet eller översättningen.",
     "notesModelKizuna": "Kizuna AI skriver anteckningarna med {{model}}.",
-    "notesModelLineUp": "Väljs med tjänsten för anteckningar, på kortet ”Anteckningar” under ”Språk och uppsättning”.",
+    "notesModelLineUp": "Väljs med tjänsten för anteckningar, på kortet ”Anteckningar” under ”Session och ljud”.",
     "copyConversation": "Kopiera samtalet",
     "saveConversationTxt": "Spara samtalet (.txt)",
     "saveConversationJson": "Spara samtalet (.json)",

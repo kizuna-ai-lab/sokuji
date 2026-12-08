@@ -57,14 +57,14 @@ export interface RecordNotesProps {
 
 /** The program's own reasons, by code (`notes:<code>`); a service's words are shown as they are. */
 const FAILURE_WORDS: Record<string, string> = {
-  'no-service': 'No notes service is set up. Choose one in Languages and line-up and add its key.',
+  'no-service': 'No notes service is set up. Choose one in Session and audio and add its key.',
   'no-topics': 'The notes model wrote no topics.',
   'not-json': 'The notes model did not answer in the expected form.',
   'no-answer': 'The notes model gave no answer.',
   network: 'The notes service could not be reached.',
   // A text model with the user's own key (text models, part C).
   timeout: 'The notes service did not answer in time.',
-  'no-model': 'No notes model is chosen. Choose one on the Notes card of Languages and line-up.',
+  'no-model': 'No notes model is chosen. Choose one on the Notes card of Session and audio.',
   // Kizuna AI's notes service (relayChat.ts): every reason it gives a code for has words of its own.
   'sign-in': 'Sign in to Kizuna AI to write notes with it.',
   unavailable: 'Notes by Kizuna AI are not available yet.',
@@ -126,7 +126,7 @@ export function RecordNotes(p: RecordNotesProps) {
     if (failure && LINEUP_REASONS.has(failure)) {
       return (
         <button type="button" className="history-link" onClick={() => useSettingsStore.getState().navigateToSettings('lineup')}>
-          {t('history.file.openSettings', 'Open {{place}}', { place: t('settingsPage.categories.lineup', 'Languages and line-up') })}
+          {t('history.file.openSettings', 'Open {{place}}', { place: t('settingsPage.categories.lineup', 'Session and audio') })}
         </button>
       );
     }

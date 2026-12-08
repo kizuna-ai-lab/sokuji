@@ -403,6 +403,9 @@
     "virtualMicTabs": "Micro ảo · tab cuộc họp",
     "lockedByMode": "Không dùng được ở chế độ \"{{mode}}\". Cài đặt của bạn được giữ nguyên.",
     "rowLockedByRun": "Đã cố định cho phiên này; hãy dừng phiên để đổi.",
+    "onlyTranscribes": "Phiên này chỉ chép lời.",
+    "translateNotFaceToFace": "Không dùng được khi nói chuyện trực tiếp: chưa có dịch vụ chép lời riêng nào hỗ trợ.",
+    "translateNeedsTranscriber": "Dịch vụ này dịch ngay khi kết nối nên không thể chỉ chép lời. Hãy chọn dịch vụ chép lời làm được việc đó.",
     "realVoiceVolume": "Âm lượng âm thanh gốc",
     "mutualExclusivityNotice": "Xung đột âm thanh",
     "mutualExclusivityParticipantTitle": "Không Thể Bật Âm thanh đối phương",
@@ -1011,7 +1014,7 @@
       "summary": "Đã tải {{count}} mục, tổng {{size}}",
       "import": "Nhập mô hình từ tệp",
       "sessionTitle": "Mô hình cho phiên (dịch vụ \"Thiết bị này\")",
-      "sessionHint": "Các khâu đặt \"Thiết bị này\" trong \"Ngôn ngữ và thành phần phiên\" dùng các mô hình đã tải ở đây.",
+      "sessionHint": "Các khâu đặt \"Thiết bị này\" trong \"Phiên và âm thanh\" dùng các mô hình đã tải ở đây.",
       "otherLanguages": "Mô hình cho ngôn ngữ khác ({{count}})",
       "helpersTitle": "Mô hình phụ trợ",
       "helpersHint": "Các mô hình nhỏ không thuộc khâu nào.",
@@ -1036,10 +1039,10 @@
       "tabNone": "Chưa tải xuống mô hình nào",
       "tabs": "Công cụ",
       "toHelpers": "Mô hình phụ trợ",
-      "downloadedChoose": "Đã tải xuống. Hãy chọn nó trong “Ngôn ngữ và cách phối hợp” để dùng trong một phiên.",
+      "downloadedChoose": "Đã tải xuống. Hãy chọn nó trong “Phiên và âm thanh” để dùng trong một phiên.",
       "goChoose": "Chọn",
       "dismiss": "Bỏ qua",
-      "webgpuHintNamed": "Chạy ngay trong cửa sổ của ứng dụng và dùng GPU nếu có. Các bước đặt là “{{provider}}” trong “Ngôn ngữ và cách phối hợp” sẽ dùng các mô hình đã tải xuống ở đây.",
+      "webgpuHintNamed": "Chạy ngay trong cửa sổ của ứng dụng và dùng GPU nếu có. Các bước đặt là “{{provider}}” trong “Phiên và âm thanh” sẽ dùng các mô hình đã tải xuống ở đây.",
       "otherDirection": "Đang hiển thị các mô hình cho {{from}} → {{to}}, hướng bạn vừa chuyển từ đó.",
       "showDirection": "Hiện {{from}} → {{to}}"
     },
@@ -1540,7 +1543,7 @@
     },
     "lineup": {
       "title": "Cách phối hợp sẽ được thiết lập",
-      "later": "Bạn có thể đổi từng bước sau trong Cài đặt → Ngôn ngữ và cách phối hợp."
+      "later": "Bạn có thể đổi từng bước sau trong Cài đặt → Phiên và âm thanh."
     }
   },
   "tour": {
@@ -1696,7 +1699,7 @@
     "org_wallet_frozen_owner_unnamed": "Tài khoản của tổ chức đã bị tạm dừng. Hãy liên hệ bộ phận hỗ trợ Sokuji, hoặc dùng số dư cá nhân của bạn.",
     "model_missing": "Dịch vụ không cung cấp mô hình này: {{detail}}",
     "quota": "Tài khoản dịch vụ đã hết tín dụng: {{detail}}",
-    "text_model_unset": "Chọn mô hình cho bản dịch, hoặc nhập tên mô hình, trong “Ngôn ngữ và cách phối hợp”.",
+    "text_model_unset": "Chọn mô hình cho bản dịch, hoặc nhập tên mô hình, trong “Phiên và âm thanh”.",
     "address_missing": "Nhập địa chỉ của dịch vụ tương thích trong “Tài khoản và khóa” trước khi bắt đầu.",
     "address_invalid": "Không thể dùng địa chỉ của dịch vụ tương thích: {{detail}}",
     "saved_to_history": "Đã lưu vào Lịch sử: bạn có thể xem bản ghi lời và viết ghi chú.",
@@ -1891,7 +1894,7 @@
     "partlyLocked": "Bị khóa một phần trong phiên",
     "lockedLine": "Đang có một phiên. Ngôn ngữ, cách phối hợp, danh sách từ, mô hình và khóa bị khóa; âm thanh, hiển thị và các mục khác vẫn đổi được.",
     "categories": {
-      "lineup": "Ngôn ngữ và cách phối hợp",
+      "lineup": "Phiên và âm thanh",
       "words": "Danh sách từ và bối cảnh",
       "accounts": "Tài khoản và khóa",
       "models": "Mô hình cục bộ và bộ nhớ",
@@ -1908,7 +1911,7 @@
       "app": "Ứng dụng"
     },
     "words": {
-      "lineup": "ngôn ngữ, chế độ nói, nhấn để nói, chép lời, dịch, giọng nói, giọng, nhà cung cấp, mô hình, cách phối hợp",
+      "lineup": "ngôn ngữ, chế độ nói, nhấn để nói, chép lời, dịch, giọng nói, giọng, nhà cung cấp, mô hình, cách phối hợp, micro, micrô, khử ồn, tiếng vang, loa, tai nghe, nghe lại, truyền thẳng, micro ảo, micrô ảo, âm thanh hệ thống",
       "words": "danh sách từ, thuật ngữ, bảng thuật ngữ, bối cảnh",
       "accounts": "tài khoản, đăng nhập, khóa API, khóa, thông tin xác thực, số dư",
       "models": "mô hình, tải xuống, bộ nhớ, xóa, ổ đĩa",
@@ -1983,6 +1986,7 @@
         "keyNotVerified": "Chưa xác minh khóa",
         "checkingKey": "Đang kiểm tra khóa…",
         "notUsed": "Lần này không dùng",
+        "notTranscribingAlone": "Dịch vụ này không thể tự chép lời riêng.",
         "languageNotSpoken": "Ngôn ngữ không được hỗ trợ",
         "cannotCombine": "Không thể kết hợp",
         "notAvailable": "Không có ở đây",
@@ -2030,7 +2034,9 @@
       "notesNeedSignInOrChoose": "Đăng nhập, hoặc chọn OpenAI ở đây, để ghi chú được viết.",
       "notesNeedSignInOrKeyAndChoose": "Đăng nhập, hoặc thêm khóa OpenAI trong “Tài khoản và khóa” rồi chọn OpenAI ở đây, để ghi chú được viết.",
       "speechNotUsed": "Lần này không có gì được đọc to: bản dịch chỉ hiện dạng chữ.",
-      "speechHowToHear": "Muốn được đọc to, hãy chọn “nghe” trong câu ở trên."
+      "speechHowToHear": "Muốn được đọc to, hãy chọn “nghe” trong câu ở trên.",
+      "onlyTranscribes": "Phiên này chỉ chép lời. Bật lại “Dịch” ở trên để dịch.",
+      "moreAfterSetup": "Các dịch vụ khác sẽ hiện ở đây sau khi được thiết lập trong “Tài khoản và khóa”."
     },
     "display": {
       "surface": "Hiển thị nào",
@@ -2053,10 +2059,13 @@
       "empty": "Hiện không có gì hiển thị ở đây: cả hai phía đều đang đặt là \"Không hiển thị\"."
     },
     "intro": {
-      "accounts": "Tài khoản và khóa: mỗi dịch vụ chỉ cần điền một lần. Sau đó, việc nó làm được chọn trong “Ngôn ngữ và cách phối hợp”.",
+      "accounts": "Tài khoản và khóa: mỗi dịch vụ chỉ cần điền một lần. Sau đó, việc nó làm được chọn trong “Phiên và âm thanh”.",
       "models": "Mọi mô hình đã tải về máy này đều được quản lý ở đây: mô hình cho phiên, mô hình phụ trợ và giọng đã nhập.",
       "audio": "Micro, giọng nói và âm thanh của phía bên kia. Mọi thứ đều đổi được trong phiên, trừ “Bản dịch phía bên kia nghe”.",
       "display": "Cùng giá trị với các nút phía trên cuộc hội thoại và trên thanh phụ đề: đổi ở đâu cũng vậy, có hiệu lực ngay. Cửa sổ chính và chế độ phụ đề có giá trị riêng."
+    },
+    "flow": {
+      "changeTheirAudio": "Đổi âm thanh của bên kia"
     },
     "audio": {
       "micHint": "Giọng tôi đi vào từ đâu",
@@ -2071,8 +2080,25 @@
         "caption": "Âm thanh đi đâu. Đường sáng là đang bật, đường nét đứt là tắt; thay đổi theo các công tắc bên dưới.",
         "translate": "Dịch",
         "speech": "Tạo giọng nói",
+        "transcribe": "Chép lời",
+        "transcribeTranslate": "Chép lời + dịch",
+        "transcribeTranslateSpeech": "Chép lời + dịch + tạo giọng nói",
+        "joiner": " + ",
+        "notes": "Ghi chú",
+        "notInEffect": "· chưa có hiệu lực",
         "ariaSteps": "Âm thanh đi đâu: điều tôi nói được dịch, rồi chuyển thành giọng nói đi vào micro ảo cho phía bên kia, và phát cả bên tôi khi tôi nghe; điều phía bên kia nói được dịch, rồi chuyển thành giọng nói phát trên thiết bị phát của tôi. Khi tắt công tắc giọng nói, bản dịch vẫn được tạo nhưng không được đọc.",
-        "goTo": "Đi tới cài đặt “{{name}}”"
+        "goTo": "Đi tới cài đặt “{{name}}”",
+        "translateTipOn": "Dịch · bật. Tắt nghĩa là chỉ chép lời; cả hai hàng đổi cùng nhau.",
+        "translateTipOff": "Dịch · tắt: phiên này chỉ chép lời.",
+        "switchOtherHears": "Bên kia nghe",
+        "switchIHear": "Tôi nghe",
+        "switchLive": "Trực tiếp",
+        "switchAfter": "Sau phiên",
+        "groupBoth": "Cả hai bên",
+        "groupMine": "Điều tôi nói",
+        "groupTheirs": "Điều bên kia nói",
+        "groupNotes": "Ghi chú",
+        "translateHint": "Tắt = chỉ chép lời"
       }
     },
     "general": {
@@ -2252,13 +2278,13 @@
     "saveNotesTxt": "Lưu ghi chú (.txt)",
     "copyNotes": "Sao chép ghi chú",
     "notesFailure": {
-      "no-service": "Chưa có dịch vụ ghi chú. Hãy chọn một dịch vụ trong “Ngôn ngữ và cách phối hợp” và thêm khóa.",
+      "no-service": "Chưa có dịch vụ ghi chú. Hãy chọn một dịch vụ trong “Phiên và âm thanh” và thêm khóa.",
       "no-topics": "Mô hình ghi chú không viết chủ đề nào.",
       "not-json": "Mô hình ghi chú không trả lời theo dạng mong đợi.",
       "no-answer": "Mô hình ghi chú không trả lời.",
       "network": "Không kết nối được tới dịch vụ ghi chú.",
       "timeout": "Dịch vụ ghi chú không trả lời kịp thời.",
-      "no-model": "Chưa chọn mô hình ghi chú. Hãy chọn một mô hình ở thẻ “Ghi chú” trong “Ngôn ngữ và cách phối hợp”.",
+      "no-model": "Chưa chọn mô hình ghi chú. Hãy chọn một mô hình ở thẻ “Ghi chú” trong “Phiên và âm thanh”.",
       "refused": "Dịch vụ đã từ chối yêu cầu ({{status}}).",
       "sign-in": "Hãy đăng nhập Kizuna AI để viết ghi chú bằng Kizuna AI.",
       "unavailable": "Ghi chú của Kizuna AI chưa khả dụng.",
@@ -2351,7 +2377,7 @@
     "notesExplainKizuna": "Với mỗi phiên, văn bản các câu, số thứ tự của chúng, phía nào và người nói nào đã nói, cùng cách viết trong danh sách từ của bạn đi qua máy chủ của Kizuna AI đến OpenAI, nơi viết ghi chú. Kizuna AI không lưu lại gì trong số đó. Chi phí được trả từ số dư dùng để trả cho các phiên của bạn. Không bao giờ gửi âm thanh hay bản dịch.",
     "liveExplainKizuna": "Trong phiên, cứ mỗi 20 giây các câu mới (văn bản, số thứ tự, và phía nào, người nói nào đã nói), ghi chú đến lúc đó và cách viết trong danh sách từ của bạn đi qua máy chủ của Kizuna AI đến OpenAI, nơi viết ghi chú. Kizuna AI không lưu lại gì trong số đó. Chi phí được trả từ số dư dùng để trả cho các phiên của bạn. Không bao giờ gửi âm thanh hay bản dịch.",
     "notesModelKizuna": "Kizuna AI viết ghi chú bằng {{model}}.",
-    "notesModelLineUp": "Được chọn cùng dịch vụ ghi chú, ở thẻ “Ghi chú” trong “Ngôn ngữ và cách phối hợp”.",
+    "notesModelLineUp": "Được chọn cùng dịch vụ ghi chú, ở thẻ “Ghi chú” trong “Phiên và âm thanh”.",
     "copyConversation": "Sao chép cuộc trò chuyện",
     "saveConversationTxt": "Lưu cuộc trò chuyện (.txt)",
     "saveConversationJson": "Lưu cuộc trò chuyện (.json)",

@@ -287,9 +287,9 @@ export function ModelsPage({ locked, settings, pair }: { locked: boolean; settin
         <Group title={nativeOffered ? t('models.page.webgpuTitle', 'WASM/WebGPU engine') : t('models.page.sessionTitle', 'Models for the session (the “This device” service)')}
           hint={nativeOffered
             // The service named as the line-up names it, now that two engines are on offer (review on #888).
-            ? t('models.page.webgpuHintNamed', 'Runs in the app’s own window and uses the GPU when there is one. Stages set to “{{provider}}” in “Languages and line-up” use the models downloaded here.',
+            ? t('models.page.webgpuHintNamed', 'Runs in the app’s own window and uses the GPU when there is one. Stages set to “{{provider}}” in “Session and audio” use the models downloaded here.',
               { provider: t(providerNameKey('local_inference'), 'This device (WASM/WebGPU)') })
-            : t('models.page.sessionHint', 'Stages set to “This device” in “Languages and line-up” use the models downloaded here.')}>
+            : t('models.page.sessionHint', 'Stages set to “This device” in “Session and audio” use the models downloaded here.')}>
           {stageGroups.map(({ stage, shown, rest, others }) => (
             // Anchored for an engine slot's "Browse library…" (B-20): the page scrolls here and lights the group.
             <ModelStageList key={stage} title={t(TAGS[stage][0], TAGS[stage][1])} id={`models-${stage}-section`}

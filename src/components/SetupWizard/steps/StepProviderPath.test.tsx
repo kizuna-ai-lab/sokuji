@@ -60,7 +60,7 @@ describe('the provider step', () => {
     expect(rows.getByText('This device')).toBeInTheDocument();
     expect(rows.getByText('Bing')).toBeInTheDocument();
     expect(rows.getByText('Edge')).toBeInTheDocument();
-    expect(rows.getByText('You can change each stage later in Settings → Languages and line-up.')).toBeInTheDocument();
+    expect(rows.getByText('You can change each stage later in Settings → Session and audio.')).toBeInTheDocument();
   });
 
   it('shows the line-up of the chosen own-key provider', () => {

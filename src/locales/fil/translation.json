@@ -403,6 +403,9 @@
     "virtualMicTabs": "Virtual na mikropono · ang tab ng meeting",
     "lockedByMode": "Hindi available sa mode na \"{{mode}}\". Mananatili ang iyong setting.",
     "rowLockedByRun": "Nakapirmi para sa session na ito; ihinto ito para magbago.",
+    "onlyTranscribes": "Nagta-transcribe lang ang session na ito.",
+    "translateNotFaceToFace": "Hindi available sa harapang usapan: wala pang serbisyong nagta-transcribe nang mag-isa na sumusuporta rito.",
+    "translateNeedsTranscriber": "Nagsasalin agad ang serbisyong ito pagkakonekta, kaya hindi ito puwedeng mag-transcribe lang. Pumili ng transcriber na kaya iyon.",
     "realVoiceVolume": "Original Audio Volume",
     "mutualExclusivityNotice": "Conflict sa Audio",
     "mutualExclusivityParticipantTitle": "Hindi Makapag-enable ng Audio ng kausap",
@@ -1011,7 +1014,7 @@
       "summary": "{{count}} ang na-download, {{size}} lahat",
       "import": "Mag-import ng model mula sa mga file",
       "sessionTitle": "Mga model para sa session (ang serbisyong \"Ang device na ito\")",
-      "sessionHint": "Ang mga yugtong naka-\"Ang device na ito\" sa \"Mga wika at bumubuo ng session\" ay gumagamit ng mga model na na-download dito.",
+      "sessionHint": "Ang mga yugtong naka-\"Ang device na ito\" sa \"Session at audio\" ay gumagamit ng mga model na na-download dito.",
       "otherLanguages": "Mga model para sa ibang wika ({{count}})",
       "helpersTitle": "Mga pantulong na model",
       "helpersHint": "Maliliit na model na hindi kabilang sa iisang yugto.",
@@ -1036,10 +1039,10 @@
       "tabNone": "Walang na-download na modelo",
       "tabs": "Engine",
       "toHelpers": "Mga pantulong na model",
-      "downloadedChoose": "Na-download. Piliin ito sa “Mga wika at line-up” para magamit sa isang session.",
+      "downloadedChoose": "Na-download. Piliin ito sa “Session at audio” para magamit sa isang session.",
       "goChoose": "Piliin",
       "dismiss": "I-dismiss",
-      "webgpuHintNamed": "Tumatakbo sa sariling window ng app at gumagamit ng GPU kung mayroon. Ang mga yugtong nakatakda sa “{{provider}}” sa “Mga wika at line-up” ay gumagamit ng mga model na na-download dito.",
+      "webgpuHintNamed": "Tumatakbo sa sariling window ng app at gumagamit ng GPU kung mayroon. Ang mga yugtong nakatakda sa “{{provider}}” sa “Session at audio” ay gumagamit ng mga model na na-download dito.",
       "otherDirection": "Ipinapakita ang mga model para sa {{from}} → {{to}}, ang direksyong pinanggalingan mo.",
       "showDirection": "Ipakita ang {{from}} → {{to}}"
     },
@@ -1540,7 +1543,7 @@
     },
     "lineup": {
       "title": "Ang line-up na ise-set up nito",
-      "later": "Mapapalitan mo ang bawat yugto sa ibang pagkakataon sa Mga Setting → Mga wika at line-up."
+      "later": "Mapapalitan mo ang bawat yugto sa ibang pagkakataon sa Mga Setting → Session at audio."
     }
   },
   "tour": {
@@ -1696,7 +1699,7 @@
     "org_wallet_frozen_owner_unnamed": "Naka-pause ang account ng organisasyon. Makipag-ugnayan sa suporta ng Sokuji, o gamitin ang sarili mong balanse.",
     "model_missing": "Hindi iniaalok ng serbisyo ang modelong ito: {{detail}}",
     "quota": "Wala nang credit ang account sa serbisyo: {{detail}}",
-    "text_model_unset": "Pumili ng modelo para sa pagsasalin, o i-type ang pangalan nito, sa “Mga wika at line-up”.",
+    "text_model_unset": "Pumili ng modelo para sa pagsasalin, o i-type ang pangalan nito, sa “Session at audio”.",
     "address_missing": "Ilagay ang address ng compatible na serbisyo sa “Mga account at key” bago magsimula.",
     "address_invalid": "Hindi magagamit ang address ng compatible na serbisyo: {{detail}}",
     "saved_to_history": "Na-save sa Kasaysayan: puwede mong tingnan ang transcript at magsulat ng mga tala.",
@@ -1891,7 +1894,7 @@
     "partlyLocked": "Bahagyang naka-lock habang may session",
     "lockedLine": "May tumatakbong session. Naka-lock ang mga wika, ang line-up, ang listahan ng salita, ang mga model at ang mga key; mababago ang audio, ang display at ang iba pa.",
     "categories": {
-      "lineup": "Mga wika at line-up",
+      "lineup": "Session at audio",
       "words": "Listahan ng salita at background",
       "accounts": "Mga account at key",
       "models": "Mga lokal na model at storage",
@@ -1908,7 +1911,7 @@
       "app": "App"
     },
     "words": {
-      "lineup": "wika, mga wika, speech mode, pindutin para magsalita, transkripsyon, salin, pagsasalita, boses, provider, model, line-up",
+      "lineup": "wika, mga wika, speech mode, pindutin para magsalita, transkripsyon, salin, pagsasalita, boses, provider, model, line-up, mikropono, pagpigil ng ingay, echo, speaker, headphones, monitor, passthrough, virtual na mikropono, audio ng system",
       "words": "listahan ng salita, mga termino, glosaryo, background",
       "accounts": "account, mag-sign in, API key, mga key, kredensyal, balanse",
       "models": "mga model, i-download, storage, burahin, disk",
@@ -1983,6 +1986,7 @@
         "keyNotVerified": "Hindi pa beripikado ang key",
         "checkingKey": "Sinusuri ang key…",
         "notUsed": "Hindi gagamitin ngayon",
+        "notTranscribingAlone": "Hindi kayang mag-transcribe nang mag-isa ng serbisyong ito.",
         "languageNotSpoken": "Hindi suportado ang wika",
         "cannotCombine": "Hindi mapagsasama",
         "notAvailable": "Hindi available dito",
@@ -2030,7 +2034,9 @@
       "notesNeedSignInOrChoose": "Mag-sign in, o piliin ang OpenAI dito, para maisulat ang mga tala.",
       "notesNeedSignInOrKeyAndChoose": "Mag-sign in, o magdagdag ng OpenAI key sa “Mga account at key” at piliin ang OpenAI dito, para maisulat ang mga tala.",
       "speechNotUsed": "Walang babasahin nang malakas ngayon: teksto lang ang salin.",
-      "speechHowToHear": "Para mabasa nang malakas, piliin ang “naririnig” sa pangungusap sa itaas."
+      "speechHowToHear": "Para mabasa nang malakas, piliin ang “naririnig” sa pangungusap sa itaas.",
+      "onlyTranscribes": "Nagta-transcribe lang ang session na ito. I-on muli ang “Isalin” sa itaas para magsalin.",
+      "moreAfterSetup": "Lalabas dito ang iba pang serbisyo kapag na-set up na sa “Mga account at key”."
     },
     "display": {
       "surface": "Aling display",
@@ -2053,10 +2059,13 @@
       "empty": "Walang lumalabas dito ngayon: parehong panig ay naka-set sa \"Wala\"."
     },
     "intro": {
-      "accounts": "Mga account at key: isang beses lang pinupunan ang bawat serbisyo. Pagkatapos, pinipili sa “Mga wika at line-up” ang gagawin nito.",
+      "accounts": "Mga account at key: isang beses lang pinupunan ang bawat serbisyo. Pagkatapos, pinipili sa “Session at audio” ang gagawin nito.",
       "models": "Dito pinamamahalaan ang lahat ng model na na-download sa computer na ito: ginagamit ng session, pantulong, at in-import na boses.",
       "audio": "Mikropono, pagsasalita, at audio ng kabilang panig. Mababago ang lahat habang may session maliban sa “Salin na naririnig ng kabilang panig”.",
       "display": "Pareho ng mga button sa itaas ng usapan at sa caption bar: saanman baguhin, agad itong gumagana. May kani-kaniyang setting ang pangunahing window at caption mode."
+    },
+    "flow": {
+      "changeTheirAudio": "Baguhin ang audio ng kabilang panig"
     },
     "audio": {
       "micHint": "Saan pumapasok ang boses ko",
@@ -2071,8 +2080,25 @@
         "caption": "Saan napupunta ang tunog. Naka-on ngayon ang maliliwanag na linya, naka-off ang putol-putol; sumusunod sila sa mga switch sa ibaba.",
         "translate": "Isalin",
         "speech": "Gawing boses",
+        "transcribe": "I-transcribe",
+        "transcribeTranslate": "I-transcribe + isalin",
+        "transcribeTranslateSpeech": "I-transcribe + isalin + gawing boses",
+        "joiner": " + ",
+        "notes": "Mga tala",
+        "notInEffect": "· wala pang bisa",
         "ariaSteps": "Saan napupunta ang tunog: ang sinasabi ko ay isinasalin, saka ginagawang boses na pumupunta sa virtual mic para sa kabilang panig, at tumutugtog din sa akin kapag nakikinig ako; ang sinasabi ng kabilang panig ay isinasalin, saka ginagawang boses na tumutugtog sa aking playback device. Kapag naka-off ang switch ng boses, may salin pero hindi ito binibigkas.",
-        "goTo": "Pumunta sa setting na “{{name}}”"
+        "goTo": "Pumunta sa setting na “{{name}}”",
+        "translateTipOn": "Isalin · naka-on. Ang naka-off ay transcribe lang; sabay na magbabago ang dalawang hilera.",
+        "translateTipOff": "Isalin · naka-off: nagta-transcribe lang ang session na ito.",
+        "switchOtherHears": "Naririnig ng kabilang panig",
+        "switchIHear": "Naririnig ko",
+        "switchLive": "Live",
+        "switchAfter": "Pagkatapos",
+        "groupBoth": "Dalawang panig",
+        "groupMine": "Ang sinasabi ko",
+        "groupTheirs": "Ang sinasabi ng kabilang panig",
+        "groupNotes": "Mga tala",
+        "translateHint": "Naka-off = transcribe lang"
       }
     },
     "general": {
@@ -2252,13 +2278,13 @@
     "saveNotesTxt": "I-save ang mga tala (.txt)",
     "copyNotes": "Kopyahin ang mga tala",
     "notesFailure": {
-      "no-service": "Walang serbisyo para sa mga tala. Pumili ng isa sa “Mga wika at line-up” at idagdag ang key nito.",
+      "no-service": "Walang serbisyo para sa mga tala. Pumili ng isa sa “Session at audio” at idagdag ang key nito.",
       "no-topics": "Walang paksang isinulat ang model ng mga tala.",
       "not-json": "Hindi sumagot sa inaasahang anyo ang model ng mga tala.",
       "no-answer": "Walang sagot ang model ng mga tala.",
       "network": "Hindi maabot ang serbisyo ng mga tala.",
       "timeout": "Hindi sumagot sa oras ang serbisyo ng mga tala.",
-      "no-model": "Walang napiling model ng mga tala. Pumili ng isa sa card na “Mga tala” sa “Mga wika at line-up”.",
+      "no-model": "Walang napiling model ng mga tala. Pumili ng isa sa card na “Mga tala” sa “Session at audio”.",
       "refused": "Tinanggihan ng serbisyo ang kahilingan ({{status}}).",
       "sign-in": "Mag-sign in sa Kizuna AI para makasulat ng mga tala gamit ito.",
       "unavailable": "Hindi pa available ang mga tala ng Kizuna AI.",
@@ -2351,7 +2377,7 @@
     "notesExplainKizuna": "Para sa bawat session, ang teksto ng mga pangungusap nito, ang mga numero nila, kung aling panig at aling tagapagsalita ang nagsabi, at ang mga baybay sa listahan ng salita mo ay dumadaan sa server ng Kizuna AI papunta sa OpenAI, na siyang sumusulat ng mga tala. Walang itinatago ang Kizuna AI rito. Binabayaran ito mula sa balanseng nagbabayad sa mga session mo. Hindi kailanman ang audio o ang salin.",
     "liveExplainKizuna": "Habang may session, bawat 20 segundo ang mga bagong pangungusap (ang teksto, numero, at kung aling panig at aling tagapagsalita ang nagsabi), ang mga tala sa ngayon at ang mga baybay sa listahan ng salita mo ay dumadaan sa server ng Kizuna AI papunta sa OpenAI, na siyang sumusulat ng mga tala. Walang itinatago ang Kizuna AI rito. Binabayaran ito mula sa balanseng nagbabayad sa mga session mo. Hindi kailanman ang audio o ang salin.",
     "notesModelKizuna": "Isinusulat ng Kizuna AI ang mga tala gamit ang {{model}}.",
-    "notesModelLineUp": "Pinipili kasama ng serbisyo ng mga tala, sa card na “Mga tala” sa “Mga wika at line-up”.",
+    "notesModelLineUp": "Pinipili kasama ng serbisyo ng mga tala, sa card na “Mga tala” sa “Session at audio”.",
     "copyConversation": "Kopyahin ang usapan",
     "saveConversationTxt": "I-save ang usapan (.txt)",
     "saveConversationJson": "I-save ang usapan (.json)",

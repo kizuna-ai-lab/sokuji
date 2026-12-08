@@ -192,7 +192,7 @@ describe('importing a file', () => {
 
   it('says why it cannot start and what to do, links to the setting, and cannot be started', async () => {
     for (const [o, text, link, target, serviceLine] of [
-      [{ missing: 'no-file-service' }, 'Files are transcribed only by Soniox. Choose it for transcription in the line-up.', 'Open Languages and line-up', 'lineup', false],
+      [{ missing: 'no-file-service' }, 'Files are transcribed only by Soniox. Choose it for transcription in the line-up.', 'Open Session and audio', 'lineup', false],
       // Kizuna AI's Soniox signed out: the link opens the Kizuna AI account's row.
       [{ missing: 'sign-in' }, 'Sign in to Kizuna AI to transcribe files with it.', 'Open Accounts and keys', 'user-account', false],
       // The key missing is Soniox's: the link opens Soniox's row, whatever provider the session runs on.

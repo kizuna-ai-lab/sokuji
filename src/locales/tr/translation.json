@@ -403,6 +403,9 @@
     "virtualMicTabs": "Sanal mikrofon · toplantı sekmesi",
     "lockedByMode": "\"{{mode}}\" modunda kullanılamaz. Ayarınız korunur.",
     "rowLockedByRun": "Bu oturum için sabitlendi; değiştirmek için durdurun.",
+    "onlyTranscribes": "Bu oturum yalnızca transkripsiyon yapar.",
+    "translateNotFaceToFace": "Yüz yüze modunda kullanılamaz: tek başına transkripsiyon yapan hiçbir hizmet henüz bunu desteklemiyor.",
+    "translateNeedsTranscriber": "Bu hizmet bağlanır bağlanmaz çeviri yaptığı için yalnızca transkripsiyon yapamaz. Bunu yapabilen bir transkripsiyon hizmeti seçin.",
     "realVoiceVolume": "Orijinal Ses Seviyesi",
     "mutualExclusivityNotice": "Ses Çakışması",
     "mutualExclusivityParticipantTitle": "Karşı tarafın sesi etkinleştirilemiyor",
@@ -1011,7 +1014,7 @@
       "summary": "{{count}} indirildi, toplam {{size}}",
       "import": "Dosyalardan model içe aktar",
       "sessionTitle": "Oturum modelleri (\"Bu cihaz\" hizmeti)",
-      "sessionHint": "\"Diller ve oturum düzeni\"nde \"Bu cihaz\" seçilen aşamalar burada indirilen modelleri kullanır.",
+      "sessionHint": "\"Oturum ve ses\"nde \"Bu cihaz\" seçilen aşamalar burada indirilen modelleri kullanır.",
       "otherLanguages": "Diğer diller için modeller ({{count}})",
       "helpersTitle": "Yardımcı modeller",
       "helpersHint": "Hiçbir aşamaya ait olmayan küçük modeller.",
@@ -1036,10 +1039,10 @@
       "tabNone": "İndirilen model yok",
       "tabs": "Motor",
       "toHelpers": "Yardımcı modeller",
-      "downloadedChoose": "İndirildi. Bir oturumda kullanmak için “Diller ve düzen” bölümünden seçin.",
+      "downloadedChoose": "İndirildi. Bir oturumda kullanmak için “Oturum ve ses” bölümünden seçin.",
       "goChoose": "Seç",
       "dismiss": "Kapat",
-      "webgpuHintNamed": "Uygulamanın kendi penceresinde çalışır ve varsa GPU’yu kullanır. “Diller ve düzen” bölümünde “{{provider}}” olarak ayarlanan aşamalar buraya indirilen modelleri kullanır.",
+      "webgpuHintNamed": "Uygulamanın kendi penceresinde çalışır ve varsa GPU’yu kullanır. “Oturum ve ses” bölümünde “{{provider}}” olarak ayarlanan aşamalar buraya indirilen modelleri kullanır.",
       "otherDirection": "{{from}} → {{to}} modelleri gösteriliyor; geldiğiniz yön bu.",
       "showDirection": "{{from}} → {{to}} yönünü göster"
     },
@@ -1540,7 +1543,7 @@
     },
     "lineup": {
       "title": "Bununla kurulacak düzen",
-      "later": "Her aşamayı daha sonra Ayarlar → Diller ve düzen bölümünden değiştirebilirsiniz."
+      "later": "Her aşamayı daha sonra Ayarlar → Oturum ve ses bölümünden değiştirebilirsiniz."
     }
   },
   "tour": {
@@ -1696,7 +1699,7 @@
     "org_wallet_frozen_owner_unnamed": "Kuruluşun hesabı duraklatıldı. Sokuji desteğiyle iletişime geçin veya kendi bakiyenizi kullanın.",
     "model_missing": "Hizmet bu modeli sunmuyor: {{detail}}",
     "quota": "Hizmetteki hesabın kredisi kalmadı: {{detail}}",
-    "text_model_unset": "“Diller ve düzen” bölümünde çeviri için bir model seçin veya adını yazın.",
+    "text_model_unset": "“Oturum ve ses” bölümünde çeviri için bir model seçin veya adını yazın.",
     "address_missing": "Başlamadan önce “Hesaplar ve anahtarlar” bölümünde uyumlu hizmetin adresini girin.",
     "address_invalid": "Uyumlu hizmetin adresi kullanılamıyor: {{detail}}",
     "saved_to_history": "Geçmiş’e kaydedildi: dökümü görüntüleyebilir ve not yazabilirsiniz.",
@@ -1891,7 +1894,7 @@
     "partlyLocked": "Oturum sırasında kısmen kilitli",
     "lockedLine": "Bir oturum sürüyor. Diller, düzen, kelime listesi, modeller ve anahtarlar kilitli; ses, görünüm ve diğerleri değiştirilebilir.",
     "categories": {
-      "lineup": "Diller ve düzen",
+      "lineup": "Oturum ve ses",
       "words": "Kelime listesi ve arka plan",
       "accounts": "Hesaplar ve anahtarlar",
       "models": "Yerel modeller ve depolama",
@@ -1908,7 +1911,7 @@
       "app": "Uygulama"
     },
     "words": {
-      "lineup": "dil, diller, konuşma modu, bas konuş, transkripsiyon, çeviri, konuşma, ses, sağlayıcı, model, düzen",
+      "lineup": "dil, diller, konuşma modu, bas konuş, transkripsiyon, çeviri, konuşma, ses, sağlayıcı, model, düzen, mikrofon, gürültü bastırma, yankı, hoparlör, kulaklık, izleme, doğrudan geçiş, sanal mikrofon, sistem sesi",
       "words": "kelime listesi, terimler, sözlük, arka plan",
       "accounts": "hesap, oturum aç, API anahtarı, anahtarlar, kimlik bilgileri, bakiye",
       "models": "modeller, indir, depolama, sil, disk",
@@ -1983,6 +1986,7 @@
         "keyNotVerified": "Anahtar doğrulanmadı",
         "checkingKey": "Anahtar kontrol ediliyor…",
         "notUsed": "Bu sefer kullanılmıyor",
+        "notTranscribingAlone": "Bu hizmet tek başına transkripsiyon yapamaz.",
         "languageNotSpoken": "Dil desteklenmiyor",
         "cannotCombine": "Birlikte kullanılamaz",
         "notAvailable": "Burada kullanılamıyor",
@@ -2030,7 +2034,9 @@
       "notesNeedSignInOrChoose": "Notların yazılması için oturum açın veya burada OpenAI'ı seçin.",
       "notesNeedSignInOrKeyAndChoose": "Notların yazılması için oturum açın veya “Hesaplar ve anahtarlar” bölümünde bir OpenAI anahtarı ekleyip burada OpenAI'ı seçin.",
       "speechNotUsed": "Bu sefer hiçbir şey sesli okunmuyor: çeviri yalnızca metin olarak görünür.",
-      "speechHowToHear": "Sesli okunması için yukarıdaki cümlede “duymak”ı seç."
+      "speechHowToHear": "Sesli okunması için yukarıdaki cümlede “duymak”ı seç.",
+      "onlyTranscribes": "Bu oturum yalnızca transkripsiyon yapar. Çevirmek için yukarıdan “Çeviri” seçeneğini yeniden açın.",
+      "moreAfterSetup": "Diğer hizmetler “Hesaplar ve anahtarlar” bölümünde kurulduktan sonra burada görünür."
     },
     "display": {
       "surface": "Hangi görünüm",
@@ -2053,10 +2059,13 @@
       "empty": "Şu anda burada hiçbir şey görünmüyor: iki taraf da \"Hiçbiri\" olarak ayarlı."
     },
     "intro": {
-      "accounts": "Hesaplar ve anahtarlar: her hizmet bir kez doldurulur. Ne yapacağı ardından “Diller ve düzen” bölümünde seçilir.",
+      "accounts": "Hesaplar ve anahtarlar: her hizmet bir kez doldurulur. Ne yapacağı ardından “Oturum ve ses” bölümünde seçilir.",
       "models": "Bu bilgisayara indirilen tüm modeller burada yönetilir: oturumların kullandıkları, yardımcı modeller ve içe aktarılan sesler.",
       "audio": "Mikrofon, konuşma ve karşı tarafın sesi. “Karşı tarafın duyduğu çeviri” dışında her şey oturum sırasında değiştirilebilir.",
       "display": "Konuşmanın üstündeki ve altyazı çubuğundaki düğmelerle aynı değerler: nerede değiştirirseniz değiştirin hemen uygulanır. Ana pencere ve altyazı modu ayrı değerler tutar."
+    },
+    "flow": {
+      "changeTheirAudio": "Karşı tarafın sesini değiştir"
     },
     "audio": {
       "micHint": "Sesimin nereden geldiği",
@@ -2071,8 +2080,25 @@
         "caption": "Sesin gittiği yer. Parlak çizgiler şu an açık, kesikli olanlar kapalı; aşağıdaki anahtarları izler.",
         "translate": "Çeviri",
         "speech": "Seslendirme",
+        "transcribe": "Yazıya dök",
+        "transcribeTranslate": "Yazıya dök + çeviri",
+        "transcribeTranslateSpeech": "Yazıya dök + çeviri + seslendirme",
+        "joiner": " + ",
+        "notes": "Notlar",
+        "notInEffect": "· henüz geçerli değil",
         "ariaSteps": "Sesin gittiği yer: söylediğim çevrilir, sonra konuşmaya dönüşüp karşı taraf için sanal mikrofona gider, ben de dinlersem bende de çalar; karşı tarafın söylediği çevrilir, sonra konuşmaya dönüşüp oynatma cihazımda çalar. Bir konuşma anahtarı kapalıyken çeviri yapılır ama seslendirilmez.",
-        "goTo": "“{{name}}” ayarına git"
+        "goTo": "“{{name}}” ayarına git",
+        "translateTipOn": "Çeviri · açık. Kapalı olması yalnızca transkripsiyon demektir; iki satır birlikte değişir.",
+        "translateTipOff": "Çeviri · kapalı: bu oturum yalnızca transkripsiyon yapar.",
+        "switchOtherHears": "Karşı taraf duyar",
+        "switchIHear": "Ben duyarım",
+        "switchLive": "Canlı",
+        "switchAfter": "Sonra",
+        "groupBoth": "Her iki taraf",
+        "groupMine": "Benim söylediklerim",
+        "groupTheirs": "Karşı tarafın söylediği",
+        "groupNotes": "Notlar",
+        "translateHint": "Kapalı = yalnızca transkripsiyon"
       }
     },
     "general": {
@@ -2252,13 +2278,13 @@
     "saveNotesTxt": "Notları kaydet (.txt)",
     "copyNotes": "Notları kopyala",
     "notesFailure": {
-      "no-service": "Not hizmeti ayarlanmadı. “Diller ve düzen” bölümünden birini seçip anahtarını ekleyin.",
+      "no-service": "Not hizmeti ayarlanmadı. “Oturum ve ses” bölümünden birini seçip anahtarını ekleyin.",
       "no-topics": "Not modeli hiç konu yazmadı.",
       "not-json": "Not modeli beklenen biçimde yanıt vermedi.",
       "no-answer": "Not modeli yanıt vermedi.",
       "network": "Not hizmetine ulaşılamadı.",
       "timeout": "Not hizmeti zamanında yanıt vermedi.",
-      "no-model": "Not modeli seçilmedi. “Diller ve düzen” bölümündeki “Notlar” kartından birini seçin.",
+      "no-model": "Not modeli seçilmedi. “Oturum ve ses” bölümündeki “Notlar” kartından birini seçin.",
       "refused": "Hizmet isteği reddetti ({{status}}).",
       "sign-in": "Kizuna AI ile not yazmak için Kizuna AI'da oturum açın.",
       "unavailable": "Kizuna AI notları henüz kullanılamıyor.",
@@ -2351,7 +2377,7 @@
     "notesExplainKizuna": "Her oturum için cümlelerinin metni, numaraları, hangi taraf ile hangi konuşmacının söylediği ve kelime listenizdeki yazımlar Kizuna AI sunucusu üzerinden notları yazan OpenAI’ye gider. Kizuna AI bunların hiçbirini saklamaz. Ücret, oturumlarınızı ödeyen bakiyeden ödenir. Ses veya çeviri asla gönderilmez.",
     "liveExplainKizuna": "Oturum sırasında her 20 saniyede yeni cümleler (metni, numaraları ve hangi taraf ile hangi konuşmacının söylediği), şimdiye kadarki notlar ve kelime listenizdeki yazımlar Kizuna AI sunucusu üzerinden notları yazan OpenAI’ye gider. Kizuna AI bunların hiçbirini saklamaz. Ücret, oturumlarınızı ödeyen bakiyeden ödenir. Ses veya çeviri asla gönderilmez.",
     "notesModelKizuna": "Kizuna AI notları {{model}} ile yazar.",
-    "notesModelLineUp": "Not hizmetiyle birlikte, “Diller ve düzen” bölümündeki “Notlar” kartında seçilir.",
+    "notesModelLineUp": "Not hizmetiyle birlikte, “Oturum ve ses” bölümündeki “Notlar” kartında seçilir.",
     "copyConversation": "Konuşmayı kopyala",
     "saveConversationTxt": "Konuşmayı kaydet (.txt)",
     "saveConversationJson": "Konuşmayı kaydet (.json)",

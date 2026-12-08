@@ -11,7 +11,6 @@ vi.mock('./ModelsPage', () => ({ ModelsPage: (props: { pair: unknown }) => { pag
 vi.mock('../Settings/sections/AudioDeviceSection', () => ({ default: () => <div data-testid="microphone" /> }));
 vi.mock('../Settings/sections/SpeechOutputSection', () => ({ default: () => <div data-testid="speech" /> }));
 vi.mock('../Settings/sections/SystemAudioSection', () => ({ default: () => <div data-testid="their-audio" /> }));
-vi.mock('./AudioModeSwitch', () => ({ AudioModeSwitch: ({ locked }: { locked: boolean }) => <div data-testid="mode-switch" data-locked={String(locked)} /> }));
 
 import { AudioCategory, ModelsCategory } from './DeviceCategories';
 
@@ -51,9 +50,11 @@ describe('models and storage', () => {
 });
 
 describe('audio', () => {
-  it('starts with the mode switch, locked with the session, above the microphone, speech and their audio', () => {
-    const { getAllByTestId, getByTestId } = render(<AudioCategory locked />);
-    expect(getAllByTestId(/mode-switch|microphone|speech|their-audio/).map((e) => e.dataset.testid)).toEqual(['mode-switch', 'microphone', 'speech', 'their-audio']);
-    expect(getByTestId('mode-switch').dataset.locked).toBe('true');
+  it('starts with its intro line, above the microphone, speech and their audio, and has no mode switch of its own', () => {
+    const { container, getAllByTestId, queryByRole } = render(<AudioCategory locked />);
+    expect(container.firstElementChild).toHaveClass('settings-page__intro');
+    expect(container.firstElementChild?.textContent).toMatch(/^Microphone, speech and the other side's audio/);
+    expect(getAllByTestId(/microphone|speech|their-audio/).map((e) => e.dataset.testid)).toEqual(['microphone', 'speech', 'their-audio']);
+    expect(queryByRole('group', { name: 'Translation mode' })).toBeNull();
   });
 });

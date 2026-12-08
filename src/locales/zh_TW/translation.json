@@ -403,6 +403,9 @@
     "virtualMicTabs": "虛擬麥克風 · 會議分頁",
     "lockedByMode": "「{{mode}}」模式下無法使用。你的設定會保留。",
     "rowLockedByRun": "本次會話已固定，停止後可改。",
+    "onlyTranscribes": "這次只轉寫。",
+    "translateNotFaceToFace": "面對面時無法使用：目前沒有能單獨轉寫的服務支援面對面。",
+    "translateNeedsTranscriber": "這個服務一連上就會翻譯，無法只轉寫。要只轉寫，請先把轉寫換成能單獨轉寫的服務。",
     "realVoiceVolume": "原聲音量",
     "mutualExclusivityNotice": "音訊衝突",
     "mutualExclusivityParticipantTitle": "無法啟用對方音訊",
@@ -1011,7 +1014,7 @@
       "summary": "已下載 {{count}} 項，共 {{size}}",
       "import": "從檔案匯入模型",
       "sessionTitle": "工作階段用的模型（「本機」服務商）",
-      "sessionHint": "在「語言與工作階段組成」裡選了「本機」的階段，用的就是這裡下載的模型。",
+      "sessionHint": "在「工作階段與音訊」裡選了「本機」的階段，用的就是這裡下載的模型。",
       "otherLanguages": "其他語言的模型（{{count}} 個）",
       "helpersTitle": "輔助模型",
       "helpersHint": "不屬於哪個階段的小模型。",
@@ -1036,10 +1039,10 @@
       "tabNone": "尚未下載模型",
       "tabs": "引擎",
       "toHelpers": "輔助模型",
-      "downloadedChoose": "已下載。請在「語言與工作階段組成」中選擇它，即可在工作階段中使用。",
+      "downloadedChoose": "已下載。請在「工作階段與音訊」中選擇它，即可在工作階段中使用。",
       "goChoose": "選擇",
       "dismiss": "關閉",
-      "webgpuHintNamed": "在應用程式自己的視窗中執行，有 GPU 時會使用。在「語言與工作階段組成」中設為「{{provider}}」的階段，會使用在此下載的模型。",
+      "webgpuHintNamed": "在應用程式自己的視窗中執行，有 GPU 時會使用。在「工作階段與音訊」中設為「{{provider}}」的階段，會使用在此下載的模型。",
       "otherDirection": "目前顯示 {{from}} → {{to}} 的模型，也就是你剛才所在的方向。",
       "showDirection": "顯示 {{from}} → {{to}}"
     },
@@ -1540,7 +1543,7 @@
     },
     "lineup": {
       "title": "會寫下的工作階段組成",
-      "later": "以後可以在「設定 → 語言與工作階段組成」裡一項一項換。"
+      "later": "以後可以在「設定 → 工作階段與音訊」裡一項一項換。"
     }
   },
   "tour": {
@@ -1696,7 +1699,7 @@
     "org_wallet_frozen_owner_unnamed": "該組織的帳戶已暫停。請聯絡 Sokuji 支援團隊，或使用你自己的餘額。",
     "model_missing": "此服務不提供這個模型：{{detail}}",
     "quota": "此服務的帳號已沒有餘額：{{detail}}",
-    "text_model_unset": "請在「語言與工作階段組成」中為翻譯選擇模型，或輸入模型名稱。",
+    "text_model_unset": "請在「工作階段與音訊」中為翻譯選擇模型，或輸入模型名稱。",
     "address_missing": "開始前請在「帳號與金鑰」中填寫相容服務的位址。",
     "address_invalid": "相容服務的位址無法使用：{{detail}}",
     "saved_to_history": "已儲存到歷史：可查看轉寫並寫紀要。",
@@ -1891,7 +1894,7 @@
     "partlyLocked": "工作階段中部分鎖定",
     "lockedLine": "工作階段進行中：語言、工作階段組成、詞表、模型和金鑰不能改；音訊、顯示和其餘設定可以改。",
     "categories": {
-      "lineup": "語言與工作階段組成",
+      "lineup": "工作階段與音訊",
       "words": "詞表與背景",
       "accounts": "帳號與金鑰",
       "models": "本機模型與儲存空間",
@@ -1908,7 +1911,7 @@
       "app": "應用程式"
     },
     "words": {
-      "lineup": "我說, 對方聽到, 語音模式, 按住說話, 按住翻譯, 斷句, 轉寫, 翻譯, 語音, 紀要, 服務, 模型, 音色, 區域, 工作階段組成",
+      "lineup": "語言, 我說, 對方聽到, 語音模式, 按住說話, 按住翻譯, 斷句, 轉寫, 翻譯, 語音, 紀要, 服務, 模型, 音色, 區域, 工作階段組成, 麥克風, 噪音抑制, 回音消除, 預設播放裝置, 喇叭, 耳機, 對方聽到的翻譯, 我聽到的翻譯, 我也聽, 原聲直通, 虛擬麥克風, 保留譯音, 重播, 對方音訊",
       "words": "詞表, 寫法, 譯法, 常被聽成, 熱詞, 術語, 指定譯法, 替換, 工作階段背景",
       "accounts": "登入, 金鑰, key, 帳號, 餘額, 驗證, 本機, 必應, Bing, Edge",
       "models": "模型, 下載, 刪除, 儲存, 空間, 辨識, 斷句, 標點, 注音, 詞典, 音色, 匯入, 引擎",
@@ -1983,6 +1986,7 @@
         "keyNotVerified": "金鑰未驗證",
         "checkingKey": "正在驗證金鑰…",
         "notUsed": "本次不使用",
+        "notTranscribingAlone": "這個服務不能單獨轉寫。",
         "languageNotSpoken": "不支援此語言",
         "cannotCombine": "無法組合",
         "notAvailable": "此處無法使用",
@@ -2030,7 +2034,9 @@
       "notesNeedSignInOrChoose": "登入，或在這裡選 OpenAI，才能寫紀要。",
       "notesNeedSignInOrKeyAndChoose": "登入，或在「帳號與金鑰」裡新增 OpenAI 的金鑰並在這裡選 OpenAI，才能寫紀要。",
       "speechNotUsed": "這次沒有譯文要讀出來，只顯示文字。",
-      "speechHowToHear": "要讀出來，在上面那句話裡選「聽到」。"
+      "speechHowToHear": "要讀出來，在上面那句話裡選「聽到」。",
+      "onlyTranscribes": "這次只轉寫。在上面打開「翻譯」就會再翻譯。",
+      "moreAfterSetup": "其他服務在「帳號與金鑰」設好後會出現在這裡。"
     },
     "display": {
       "surface": "哪個介面",
@@ -2053,10 +2059,13 @@
       "empty": "這裡現在什麼都不顯示：兩側都設成了「不顯示」。"
     },
     "intro": {
-      "accounts": "帳號和金鑰，每個服務只填一次。填好以後，它能做的事就可以在「語言與工作階段組成」裡選。",
+      "accounts": "帳號和金鑰，每個服務只填一次。填好以後，它能做的事就可以在「工作階段與音訊」裡選。",
       "models": "所有下載到這台電腦上的模型都在這一處管理：工作階段用的、輔助的、匯入的音色。",
       "audio": "麥克風、語音、對方音訊。除了「對方聽到的翻譯」，工作階段進行中都可以改。",
       "display": "和對話上方的工具列、字幕條上的按鈕是同一組值：在哪邊改都一樣，改了馬上生效。主視窗和字幕模式各一套，互不影響。"
+    },
+    "flow": {
+      "changeTheirAudio": "變更對方的聲音"
     },
     "audio": {
       "micHint": "我的聲音從哪裡進來",
@@ -2071,8 +2080,25 @@
         "caption": "聲音走向。亮著的線是現在開著的，虛線是關著的；隨下面的開關變。",
         "translate": "翻譯",
         "speech": "生成語音",
+        "transcribe": "轉寫",
+        "transcribeTranslate": "轉寫＋翻譯",
+        "transcribeTranslateSpeech": "轉寫＋翻譯＋生成語音",
+        "joiner": "＋",
+        "notes": "紀要",
+        "notInEffect": "· 尚未生效",
         "ariaSteps": "聲音走向：我說的話先翻譯，再生成語音，送進虛擬麥克風給對方，我也聽時在我這邊也放；對方說的話先翻譯，再生成語音，從我的播放裝置放出來。語音開關關著時，只翻譯，不生成語音。",
-        "goTo": "前往「{{name}}」設定"
+        "goTo": "前往「{{name}}」設定",
+        "translateTipOn": "翻譯 · 開。關掉就是只轉寫，兩行一起變。",
+        "translateTipOff": "翻譯 · 關：這次只轉寫。",
+        "switchOtherHears": "對方聽到",
+        "switchIHear": "我聽到",
+        "switchLive": "即時",
+        "switchAfter": "會後",
+        "groupBoth": "雙方",
+        "groupMine": "我說的",
+        "groupTheirs": "對方說的",
+        "groupNotes": "紀要",
+        "translateHint": "關掉＝只轉寫"
       }
     },
     "general": {
@@ -2252,13 +2278,13 @@
     "saveNotesTxt": "儲存紀要（.txt）",
     "copyNotes": "複製紀要",
     "notesFailure": {
-      "no-service": "還沒有設定寫紀要的服務。請在「語言與工作階段組成」裡選擇，並新增它的金鑰。",
+      "no-service": "還沒有設定寫紀要的服務。請在「工作階段與音訊」裡選擇，並新增它的金鑰。",
       "no-topics": "紀要模型沒有寫出任何話題。",
       "not-json": "紀要模型的回答格式不對。",
       "no-answer": "紀要模型沒有回答。",
       "network": "連不上寫紀要的服務。",
       "timeout": "寫紀要的服務沒有及時回應。",
-      "no-model": "還沒有選擇紀要模型。請在「語言與工作階段組成」的「紀要」卡片裡選擇。",
+      "no-model": "還沒有選擇紀要模型。請在「工作階段與音訊」的「紀要」卡片裡選擇。",
       "refused": "服務拒絕了請求（{{status}}）。",
       "sign-in": "要用 Kizuna AI 寫紀要，請先登入 Kizuna AI。",
       "unavailable": "Kizuna AI 的紀要服務還沒有開放。",
@@ -2351,7 +2377,7 @@
     "notesExplainKizuna": "每次工作階段的這些內容會經過 Kizuna AI 的伺服器傳給 OpenAI，由 OpenAI 寫紀要：各句的文字、句子編號、是哪一方哪位說話者說的，以及詞表裡的寫法。Kizuna AI 不保存其中任何內容。費用從支付工作階段費用的餘額中扣除。不會傳送聲音或譯文。",
     "liveExplainKizuna": "工作階段中每 20 秒，新的句子（文字、編號、是哪一方哪位說話者說的）、目前為止的紀要和詞表裡的寫法會經過 Kizuna AI 的伺服器傳給 OpenAI，由 OpenAI 寫紀要。Kizuna AI 不保存其中任何內容。費用從支付工作階段費用的餘額中扣除。不會傳送聲音或譯文。",
     "notesModelKizuna": "Kizuna AI 用 {{model}} 寫紀要。",
-    "notesModelLineUp": "與寫紀要的服務一起，在「語言與工作階段組成」的「紀要」卡片裡選擇。",
+    "notesModelLineUp": "與寫紀要的服務一起，在「工作階段與音訊」的「紀要」卡片裡選擇。",
     "copyConversation": "複製對話",
     "saveConversationTxt": "儲存對話（.txt）",
     "saveConversationJson": "儲存對話（.json）",

@@ -55,3 +55,41 @@ describe('the short reasons on a line-up option that cannot be chosen', () => {
     for (const key of REASONS) expect(lineUpIn(code)[key], key).not.toBe(lineUpIn('en')[key]);
   });
 });
+
+// One category holds the session and its audio (owner, 2026-12-08): no interface language still names the two old ones.
+describe('the old name of the line-up category', () => {
+  const OLD = { en: 'Languages and line-up', zh_CN: '语言与会话组成' } as const;
+  const textOf = (code: string): string => readFileSync(join(LOCALES, code, 'translation.json'), 'utf8');
+  it.each(Object.entries(OLD))('%s: no string names the old category', (code, old) => {
+    expect(textOf(code)).not.toContain(old);
+  });
+  it.each(codes)('%s: the category and the strings that name it say one name', (code) => {
+    const json = JSON.parse(textOf(code));
+    const name = json.settingsPage.categories.lineup as string;
+    for (const path of ['setup.lineup.later', 'models.page.sessionHint', 'models.page.webgpuHintNamed', 'models.page.downloadedChoose', 'notices.text_model_unset', 'settingsPage.intro.accounts', 'history.notesFailure.no-service', 'history.notesFailure.no-model', 'history.notesModelLineUp']) {
+      const value = path.split('.').reduce((o: any, k) => o[k], json) as string;
+      expect(value, path).toContain(name);
+    }
+  });
+  // A quote around the name holds the name and nothing more, so no word of the old name is left inside it ("Сеанс и
+  // звук сеанса"). A quote that holds a path to the category opens before it ("「设置 → 会话与音频」").
+  it.each(codes)('%s: a string that quotes the category quotes its name alone', (code) => {
+    const json = JSON.parse(textOf(code));
+    const name = json.settingsPage.categories.lineup as string;
+    const strings = (o: unknown, at: string): [string, string][] => (typeof o === 'string' ? [[at, o]]
+      : o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => strings(v, at ? `${at}.${k}` : k)) : []);
+    for (const [path, text] of strings(json, '')) {
+      for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
+        const before = text.slice(0, at).trimEnd();
+        const after = text.slice(at + name.length).trimStart();
+        const opens = /["“”„«»‘’「」']$/.test(before);
+        const closes = /^["“”„«»‘’「」']/.test(after);
+        if (opens) expect(closes, `${path}: ${text}`).toBe(true);
+        else if (closes) expect(before, `${path}: ${text}`).toMatch(/[→←]$/);
+      }
+    }
+  });
+  it.each(codes.filter((code) => code !== 'en'))('%s: the name is translated', (code) => {
+    expect(JSON.parse(textOf(code)).settingsPage.categories.lineup).not.toBe('Session and audio');
+  });
+});

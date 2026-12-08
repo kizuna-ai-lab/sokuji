@@ -84,6 +84,7 @@ beforeEach(() => {
   env.platform = 'electron';
   env.os = 'mac';
   preview.mockClear();
+  useLineUpStore.setState({ lineUp: null, stored: false });
   pick('soniox');
   useAudioStore.setState({
     mode: 'speaker', otherSide: 'meeting',
@@ -170,6 +171,23 @@ describe('SpeechOutputSection — the rows', () => {
     expect(useAudioStore.getState().outlets.me).toEqual({ device: 'mbp', channel: 'left' });
     fireEvent.change(select, { target: { value: '#auto' } });
     expect(useAudioStore.getState().outlets.me).toEqual({ device: null, channel: 'auto' });
+  });
+
+  // Spec §8.1 (owner, 2026-12-08): with Translate off nothing is spoken, so the three speech rows say so, and keep
+  // their choices for when it goes on again.
+  it('greys the three speech rows with "This session only transcribes." while transcription only is on, keeping their values', () => {
+    // One application's sound, not the whole system's: that has its own reason, said first.
+    useAudioStore.setState({ mode: 'both', selectedParticipantSource: ZOOM });
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, transcriptionOnly: true }, stored: true });
+    mount();
+    for (const label of ['Translation the other side hears', 'I hear it too', 'Translation I hear']) {
+      expect(greyed(label)).toBe(true);
+      expect(row(label).getAttribute('title')).toBe('This session only transcribes.');
+    }
+    expect(useSettingsStore.getState().textOnly).toBe(false);
+    expect(useAudioStore.getState().isMonitorMuted).toBe(true);
+    act(() => { useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null }, stored: true }); });
+    expect(greyed('Translation the other side hears')).toBe(false);
   });
 
   it('greys I hear it too and Passthrough when Translation the other side hears is off, keeping their values', () => {
@@ -702,50 +720,22 @@ describe('SpeechOutputSection — as the mock draws it', () => {
   });
 });
 
-// The owner chose the mock's "where the sound goes" drawing for wide windows (2026-11-15): above the rows, following them.
-describe('SpeechOutputSection — where the sound goes', () => {
-  it('draws it above the rows, its lines following the switches', () => {
-    mount();
-    const flow = document.querySelector('.sound-flow')!;
-    expect(flow).not.toBeNull();
-    expect(flow.compareDocumentPosition(document.querySelector('.speech-card')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(flow.querySelector('[data-leg="otherHears"]')).toHaveClass('is-on');
-    expect(flow.textContent).toContain('Passthrough 20%');
-  });
-
-  it('is not drawn face to face, where there is no virtual microphone', () => {
-    useAudioStore.setState({ mode: 'both', otherSide: 'beside' });
+// The drawing of where the sound goes is not in this section any more: it sits above the page's tabs (owner,
+// 2026-12-08). What stays here is the anchors its parts take you to.
+describe('SpeechOutputSection — anchors', () => {
+  it('draws no flow of its own', () => {
     mount();
     expect(document.querySelector('.sound-flow')).toBeNull();
   });
 
-  // B-28: the drawing names passthrough's volume while it is off, as its row's slider shows it.
-  it("names passthrough's volume while it is off", () => {
-    useAudioStore.setState({ isRealVoicePassthroughEnabled: false, realVoicePassthroughVolume: 0.35 });
-    mount();
-    const flow = document.querySelector('.sound-flow')!;
-    expect(flow.querySelector('[data-leg="passthrough"]')).toHaveClass('is-off');
-    expect(flow.textContent).toContain('Passthrough 35%');
-  });
-
-  // B-27: each part of the drawing with a row below takes you to that row; the page scrolls to `#<target>-section`.
-  it('takes each part to its setting: the microphone, the other side\'s voice, and the four rows by their own anchors', () => {
+  // B-27: the page scrolls to `#<target>-section`; the four rows and the default playback row carry their own.
+  it('gives the four rows and the default playback row their own anchors', () => {
     useAudioStore.setState({ mode: 'both' });
-    useSettingsStore.setState({ settingsNavigationTarget: null });
     mount();
-    const go = (name: string) => {
-      fireEvent.click(screen.getByRole('button', { name: `Go to the “${name}” setting` }));
-      return useSettingsStore.getState().settingsNavigationTarget;
-    };
-    expect(go('My microphone')).toBe('microphone');
-    expect(go("The other side's voice")).toBe('participant');
-    expect(go('Translation the other side hears')).toBe('speech-other-hears');
-    expect(go('I hear it too')).toBe('speech-me-too');
-    expect(go('Passthrough')).toBe('speech-passthrough');
-    expect(go('Translation I hear')).toBe('speech-i-hear');
     expect(document.getElementById('speech-other-hears-section')).toBe(row('Translation the other side hears'));
     expect(document.getElementById('speech-me-too-section')).toBe(row('I hear it too'));
     expect(document.getElementById('speech-passthrough-section')).toBe(row('Passthrough'));
     expect(document.getElementById('speech-i-hear-section')).toBe(row('Translation I hear'));
+    expect(document.getElementById('speech-playback-section')).toBe(row('Default playback device'));
   });
 });

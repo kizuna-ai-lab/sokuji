@@ -325,7 +325,7 @@ describe("a record's notes", () => {
     ]), latest: { ...complete, id: 9, state: 'failed', failure: 'notes:no-service', body: null } });
     render(<RecordNotes {...p} />);
     expect(screen.getByRole('heading', { name: 'Supplier sync' })).toBeInTheDocument();
-    expect(screen.getByText('The latest attempt could not be written: No notes service is set up. Choose one in Languages and line-up and add its key.')).toBeInTheDocument();
+    expect(screen.getByText('The latest attempt could not be written: No notes service is set up. Choose one in Session and audio and add its key.')).toBeInTheDocument();
   });
 
   // A newer attempt stopped (the app quit while writing, or Stop) is said above the notes kept, as a failed
@@ -396,8 +396,8 @@ describe("a record's notes", () => {
     cleanup();
     useSettingsStore.setState({ settingsNavigationTarget: null });
     render(<RecordNotes {...props({ notes: failed('notes:no-model') })} />);
-    expect(screen.getByText('The notes could not be written: No notes model is chosen. Choose one on the Notes card of Languages and line-up.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Open Languages and line-up' }));
+    expect(screen.getByText('The notes could not be written: No notes model is chosen. Choose one on the Notes card of Session and audio.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Session and audio' }));
     expect(useSettingsStore.getState().settingsNavigationTarget).toBe('lineup');
   });
 

@@ -5,13 +5,14 @@ import ToggleSwitch from '../shared/ToggleSwitch';
 import {
   useIsParticipantMuted, useSetParticipantMuted,
   useParticipantSources, useSelectedParticipantSource, useSelectParticipantSource,
-  useRefreshDevices, useIsAudioLoading, useMode,
+  useRefreshDevices, useReadParticipantSources, useIsAudioLoading, useMode,
   type AudioDevice,
 } from '../../../stores/audioStore';
 import DeviceSelect from '../shared/DeviceSelect';
 import { useAnalytics } from '../../../lib/analytics';
 import { isExtension, isElectron } from '../../../utils/environment';
 import { useFaceToFace } from '../../MainPanel/useFaceToFace';
+import { choiceShown } from '../../FaceToFace/choiceShown';
 import OtherSideChoice from '../../FaceToFace/OtherSideChoice';
 
 interface SystemAudioSectionProps {
@@ -47,6 +48,7 @@ const SystemAudioSection: React.FC<SystemAudioSectionProps> = ({
   const selectParticipantSource = useSelectParticipantSource();
   const { trackEvent } = useAnalytics();
   const refreshDevices = useRefreshDevices();
+  const readParticipantSources = useReadParticipantSources();
   const isLoading = useIsAudioLoading();
   const locked = isLocked ?? false;
   const mode = useMode();
@@ -109,11 +111,11 @@ const SystemAudioSection: React.FC<SystemAudioSectionProps> = ({
           </button>
         )}
       </h3>
-      {mode === 'both' && (faceToFace.offered || faceToFace.refused) && <OtherSideChoice locked={isSessionActive} />}
+      {choiceShown(mode, faceToFace) && <OtherSideChoice locked={isSessionActive} />}
       {besideMe ? (
         <p className="setting-description">{t('audioPanel.otherSideBesideNote', 'The other person shares your microphone; no system audio is captured.')}</p>
       ) : showSourcePicker ? (
-        <label className="settings-field">
+        <label className="settings-field" id="participant-source-section">
           <span className="settings-field__label">{t('settingsPage.audio.source', 'Source')}</span>
           <DeviceSelect
             label={t('settingsPage.audio.source', 'Source')}
@@ -124,6 +126,7 @@ const SystemAudioSection: React.FC<SystemAudioSectionProps> = ({
             onToggleOff={() => { if (!locked) setParticipantMuted(true); }}
             disabled={locked}
             showVirtualIndicators={false}
+            onOpenIntent={() => void readParticipantSources()}
           />
         </label>
       ) : (

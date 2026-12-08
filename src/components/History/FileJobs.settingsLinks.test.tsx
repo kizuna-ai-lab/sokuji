@@ -92,15 +92,15 @@ describe('from the History page red notices into Settings', () => {
   for (const [missing, text] of [
     ['no-file-service', 'Files are transcribed only by Soniox. Choose it for transcription in the line-up.'],
   ] as const) {
-    it(`"${missing}": closes the panel, then opens Languages and line-up, scrolled to the line-up and lit for 3 seconds`, async () => {
+    it(`"${missing}": closes the panel, then opens Session and audio, scrolled to the line-up and lit for 3 seconds`, async () => {
       const s = await scene(missing);
       vi.useFakeTimers();
       const scrolled = vi.fn();
       (HTMLElement.prototype as unknown as { scrollIntoView: unknown }).scrollIntoView = scrolled;
       expect(screen.getByText(text)).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Open Languages and line-up' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Open Session and audio' }));
       expect(s.events).toEqual(['close', 'navigate:lineup']);
-      expect(screen.getByRole('heading', { level: 2, name: 'Languages and line-up' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 2, name: 'Session and audio' })).toBeInTheDocument();
       const section = document.getElementById('lineup-section')!;
       // Below the window, as the line-up is on a real page: brought to the middle (reveal.ts; one already in view is left
       // where it is).

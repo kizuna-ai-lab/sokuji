@@ -16,13 +16,13 @@ import useSettingsStore from '../../stores/settingsStore';
 import type { CategoryId } from './categories';
 
 // Each category's body stands in as a marker, so the test sees which body is showing.
-const IDS: CategoryId[] = ['lineup', 'words', 'accounts', 'models', 'audio', 'display', 'history', 'general'];
+const IDS: CategoryId[] = ['lineup', 'words', 'accounts', 'models', 'display', 'history', 'general'];
 const bodies: CategoryBodies = Object.fromEntries(IDS.map((id) => [id, () => <div data-testid={`body-${id}`} />]));
 
 const EN_GROUPS = [
-  ['Session', ['Languages and line-up', 'Word list and background']],
+  ['Session', ['Session and audio', 'Word list and background']],
   ['Providers and models', ['Accounts and keys', 'Local models and storage']],
-  ['Devices and display', ['Audio', 'Display']],
+  ['Devices and display', ['Display']],
   ['Data', ['History and notes']],
   ['App', ['General']],
 ] as const;
@@ -50,30 +50,30 @@ afterAll(async () => { await i18n.changeLanguage('en'); });
 describe('settings categories and groups', () => {
   // categories.ts shows all eight on the desktop, History and notes and Word list included; History is desktop-only
   // (absent in the extension), the word list is in both.
-  it('lists 8 categories on the desktop in 5 groups, in the agreed order, under their group titles', () => {
+  it('lists 7 categories on the desktop in 5 groups, in the agreed order, under their group titles', () => {
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     expect(drawnGroups()).toEqual(EN_GROUPS.map(([g, cs]) => [g, [...cs]]));
-    expect(screen.getByRole('navigation').querySelectorAll('button[data-category]')).toHaveLength(8);
+    expect(screen.getByRole('navigation').querySelectorAll('button[data-category]')).toHaveLength(7);
   });
 
   it('names the groups in the interface language (Chinese)', async () => {
     await changeLanguageWithLoad('zh_CN');
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     expect(drawnGroups()).toEqual([
-      ['会话', ['语言与会话组成', '词表与背景']],
+      ['会话', ['会话与音频', '词表与背景']],
       ['服务商与模型', ['账号与密钥', '本地模型与存储']],
-      ['设备与显示', ['音频', '显示']],
+      ['设备与显示', ['显示']],
       ['数据', ['历史与纪要']],
       ['应用', ['通用']],
     ]);
   });
 
-  it('in the extension lists 7: no History and notes, and no empty Data group', () => {
+  it('in the extension lists 6: no History and notes, and no empty Data group', () => {
     env.extension = true;
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     const groups = drawnGroups();
     expect(groups.map(([g]) => g)).toEqual(['Session', 'Providers and models', 'Devices and display', 'App']);
-    expect(groups.flatMap(([, cs]) => cs)).toHaveLength(7);
+    expect(groups.flatMap(([, cs]) => cs)).toHaveLength(6);
     expect(groups.flatMap(([, cs]) => cs)).toContain('Word list and background');
   });
 
@@ -108,7 +108,7 @@ describe('search in the settings', () => {
     await changeLanguageWithLoad('zh_CN');
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     fireEvent.change(search(), { target: { value: '纪要' } });
-    expect(listed()).toEqual(['语言与会话组成', '历史与纪要']);
+    expect(listed()).toEqual(['会话与音频', '历史与纪要']);
     // Only the groups holding a hit are drawn: no empty group headings.
     expect(drawnGroups().map(([g]) => g)).toEqual(['会话', '数据']);
   });
@@ -152,7 +152,7 @@ describe('search in the settings', () => {
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     fireEvent.change(search(), { target: { value: 'font' } });
     fireEvent.change(search(), { target: { value: '' } });
-    expect(listed()).toHaveLength(8);
+    expect(listed()).toHaveLength(7);
   });
 });
 
@@ -162,11 +162,10 @@ describe('locked during a session (page level)', () => {
   it('labels every category: locked, partly locked, or changeable', () => {
     env.locked = true;
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
-    expect(note(/^Languages and line-up/)).toBe('Locked during a session');
+    expect(note(/^Session and audio/)).toBe('Partly locked during a session');
     expect(note(/^Word list and background/)).toBe('Locked during a session');
     expect(note(/^Local models and storage/)).toBe('Locked during a session');
     expect(note(/^Accounts and keys/)).toBe('Partly locked during a session');
-    expect(note(/^Audio/)).toBe('Partly locked during a session');
     expect(note(/^Display/)).toBe('Changeable during a session');
     expect(note(/^History and notes/)).toBe('Changeable during a session');
     expect(note(/^General/)).toBe('Partly locked during a session');
@@ -176,7 +175,7 @@ describe('locked during a session (page level)', () => {
     await changeLanguageWithLoad('zh_CN');
     env.locked = true;
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
-    expect(note(/^语言与会话组成/)).toBe('会话中锁定');
+    expect(note(/^会话与音频/)).toBe('会话中部分锁定');
     expect(note(/^账号与密钥/)).toBe('会话中部分锁定');
   });
 

@@ -95,6 +95,7 @@ const tracked = vi.hoisted(() => [] as Array<[string, unknown]>);
 vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: (name: string, props: unknown) => tracked.push([name, props]) }) }));
 
 import { LineUpCategory, stageInSentence } from './LineUpCategory';
+import { SessionSentence } from './SessionSentence';
 import type { ReceiveChoices } from '../providers/LanguagePairSection';
 import { useWordList } from '../../lib/words/list';
 import { RELEASED } from '../../providers/registry';
@@ -108,10 +109,13 @@ import { useRoutingStore } from '../../stores/routingStore';
 import { useModelStore } from '../../stores/modelStore';
 import { useNativeModelStore } from '../../stores/nativeModelStore';
 import { providerTarget } from './accountRows';
+import { FOOTER_VALUE } from '../providers/ProviderOption';
 
 const soniox = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null };
 /** What the composer answers for a voice that is not offered alone: no released line-up is refused so. */
 const NOT_ALONE = { code: 'lineup_voice_not_alone', message: '', params: { stage: 'speech', provider: 'kizunaai_soniox', vendor: 'Soniox' }, stage: 'speech' };
+/** The sentence above the tabs and the Line-up tab: the speech stage reads the sentence's choices. */
+const Page = ({ locked }: { locked: boolean }) => <><SessionSentence locked={locked} /><LineUpCategory locked={locked} /></>;
 const optionTexts = (name: string) => within(screen.getByRole('combobox', { name })).getAllByRole('option').map((o) => o.textContent ?? '');
 
 beforeEach(() => {
@@ -141,12 +145,6 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 describe('the translation mode and the speech stage', () => {
   const local = { transcription: 'local_inference', translation: 'bing', speech: 'local_inference', summarisation: null };
   const speechCard = () => screen.getByRole('combobox', { name: 'Speech' }).closest('.lineup-stage') as HTMLElement;
-
-  it('opens with the translation mode, above the languages', () => {
-    render(<LineUpCategory locked={false} />);
-    const modes = screen.getByRole('group', { name: 'Translation mode' });
-    expect(modes.compareDocumentPosition(document.getElementById('languages-section')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
 
   it("says speech is not used this time when nothing is read aloud: the Other mode, Translation I hear off", () => {
     useAudioStore.setState({ mode: 'participant' });
@@ -193,7 +191,7 @@ describe('the translation mode and the speech stage', () => {
 
   it("the sentence's words are the audio page's switches: reading turns Translation the other side hears off", async () => {
     useAudioStore.setState({ mode: 'speaker' });
-    render(<LineUpCategory locked={false} />);
+    render(<Page locked={false} />);
     const { theirs } = languagesProps.last!.receive!;
     expect(theirs).toMatchObject({ hears: true, blocked: null });
     await act(async () => { theirs!.onChange(false); });
@@ -202,42 +200,42 @@ describe('the translation mode and the speech stage', () => {
 
   it('a word that cannot change during a session says why, and the idle speech stage then says no way to hear', () => {
     useAudioStore.setState({ mode: 'participant' });
-    render(<LineUpCategory locked />);
+    render(<Page locked />);
     expect(languagesProps.last!.receive!.mine!.blocked).toBe('Fixed for this session; stop it to change.');
     expect(screen.getByText('Not used this time')).toBeTruthy();
     expect(screen.queryByText('To have it read aloud, choose “hear” in the sentence above.')).toBeNull();
     cleanup();
     useAudioStore.setState({ mode: 'both' });
-    render(<LineUpCategory locked />);
+    render(<Page locked />);
     expect(languagesProps.last!.receive!.theirs!.blocked).toBe('Fixed for this session; stop it to change.');
   });
 
   it('Both: speech is used while either running leg is read aloud', () => {
     useAudioStore.setState({ mode: 'both' });
     useSettingsStore.setState({ textOnly: true });
-    render(<LineUpCategory locked={false} />);
+    render(<Page locked={false} />);
     expect(screen.getByText('Not used this time')).toBeTruthy();
     cleanup();
     useSettingsStore.setState({ textOnly: false });
-    render(<LineUpCategory locked={false} />);
+    render(<Page locked={false} />);
     expect(screen.queryByText('Not used this time')).toBeNull();
     cleanup();
     // Only the other side's leg read aloud (to me): still in use.
     useSettingsStore.setState({ textOnly: true });
     useRoutingStore.setState({ participantSpeech: true });
-    render(<LineUpCategory locked={false} />);
+    render(<Page locked={false} />);
     expect(languagesProps.last!.receive!.mine!.hears).toBe(true);
     expect(screen.queryByText('Not used this time')).toBeNull();
     cleanup();
     // Both legs read aloud.
     useSettingsStore.setState({ textOnly: false });
-    render(<LineUpCategory locked={false} />);
+    render(<Page locked={false} />);
     expect(screen.queryByText('Not used this time')).toBeNull();
   });
 
   it("each side's audio-settings link opens that side's switch", () => {
     useAudioStore.setState({ mode: 'both' });
-    render(<LineUpCategory locked={false} />);
+    render(<Page locked={false} />);
     act(() => { languagesProps.last!.receive!.onOpenAudio!('theirs'); });
     expect(useSettingsStore.getState().settingsNavigationTarget).toBe('speech-other-hears');
     act(() => { languagesProps.last!.receive!.onOpenAudio!('mine'); });
@@ -250,10 +248,10 @@ describe('languages and line-up', () => {
     useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null }, stored: true });
     render(<LineUpCategory locked={false} />);
     const translation = optionTexts('Translation');
-    // Soniox is not chosen here, so it shows what it lacks.
-    expect(translation).toEqual(expect.arrayContaining(['KizunaAI (Soniox)', 'KizunaAI (Qwen)', 'Soniox (needs a key)', 'This device (WASM/WebGPU)', 'Bing']));
+    // A service with no key is not offered (owner, 2026-12-08): Soniox and OpenAI Realtime are chosen on no stage here.
+    expect(translation).toEqual(expect.arrayContaining(['KizunaAI (Soniox)', 'KizunaAI (Qwen)', 'This device (WASM/WebGPU)', 'Bing']));
     expect(translation.filter((t) => t.startsWith('KizunaAI (Soniox)'))).toHaveLength(1);
-    expect(translation.some((t) => t.startsWith('OpenAI Realtime') && t.includes('needs a key'))).toBe(true);
+    expect(translation.some((t) => t.startsWith('Soniox') || t.startsWith('OpenAI Realtime'))).toBe(false);
     const speech = optionTexts('Speech');
     expect(speech).toContain('Edge');
     expect(speech).not.toContain('Bing');
@@ -265,20 +263,128 @@ describe('languages and line-up', () => {
     expect(speech.slice(speech.indexOf('This device (WASM/WebGPU)'), speech.indexOf('This device (WASM/WebGPU)') + 3)).toEqual(['This device (WASM/WebGPU)', 'This device (Native)', 'Edge']);
   });
 
+  // Owner, 2026-12-08: a list offers what can be used. KizunaAI always, first; the current choice; the services that need
+  // nothing; an own-key service once its key is there, a compatible one once it has an address. The rest is said in a last line.
+  describe('what the lists offer', () => {
+    const MORE = 'Other services appear here once set up in Accounts and keys.';
+    const here = { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null };
+    const options = (name: string) => within(screen.getByRole('combobox', { name })).getAllByRole('option') as HTMLOptionElement[];
+    const option = (name: string, id: string) => options(name).find((o) => o.value === id);
+    const keyed = (id: string) => {
+      const p = RELEASED.find((x) => x.id === id)!;
+      const credentials: Record<string, string> = {};
+      if (p.kind === 'own-key') for (const f of p.credentials.fields(p.settings.defaults as never)) credentials[f.key] = f.key === 'baseUrl' ? 'http://localhost:11434/v1' : 'k';
+      return { settings: p.settings.defaults, credentials, pair: { source: 'en', target: 'ja' } };
+    };
+    const everyKeyed = () => useProviderStore.setState({
+      entries: Object.fromEntries(RELEASED.filter((p) => p.kind === 'own-key').map((p) => [p.id, keyed(p.id)])) as never,
+    });
+
+    it('lists KizunaAI first on every stage, signed out too, with its one-stop note', () => {
+      baseSelect.rich = true;
+      try {
+        authState.signedIn = false;
+        useLineUpStore.setState({ lineUp: here, stored: true });
+        render(<LineUpCategory locked={false} />);
+        for (const name of ['Transcription', 'Translation', 'Speech']) {
+          const first = options(name)[0];
+          expect([name, first.textContent]).toEqual([name, expect.stringMatching(/KizunaAI/)]);
+          expect(first.textContent).toMatch(/One-stop · no key/);
+        }
+      } finally {
+        baseSelect.rich = false;
+      }
+    });
+
+    it('keeps a current choice whose key was removed, with its note', () => {
+      render(<LineUpCategory locked={false} />);
+      expect(option('Transcription and translation', 'soniox')).toHaveTextContent(/needs a key/);
+    });
+
+    it('keeps a provider chosen on another stage on this stage too', () => {
+      useLineUpStore.setState({ lineUp: { ...here, transcription: 'soniox' }, stored: true });
+      render(<LineUpCategory locked={false} />);
+      expect(option('Translation', 'soniox')).toHaveTextContent(/needs a key/);
+      expect(option('Speech', 'soniox')).toBeDefined();
+    });
+
+    it('ends a list that left something out with where the rest come from, not selectable', () => {
+      useLineUpStore.setState({ lineUp: here, stored: true });
+      render(<LineUpCategory locked={false} />);
+      for (const name of ['Transcription', 'Translation', 'Speech']) {
+        const all = options(name);
+        const last = all[all.length - 1];
+        expect([name, last.textContent, last.disabled]).toEqual([name, MORE, true]);
+        expect(last.value).toBe(FOOTER_VALUE);
+      }
+    });
+
+    it('ends a list the same way where the select draws rich options: plain text, not selectable, not a card', () => {
+      baseSelect.rich = true;
+      try {
+        useLineUpStore.setState({ lineUp: here, stored: true });
+        render(<LineUpCategory locked={false} />);
+        for (const name of ['Transcription', 'Translation', 'Speech']) {
+          const all = options(name);
+          const last = all[all.length - 1];
+          expect([name, last.textContent, last.disabled, last.value]).toEqual([name, MORE, true, FOOTER_VALUE]);
+          expect(last.classList.contains('provider-select__more')).toBe(true);
+          expect(last.querySelector('.provider-select__text')).toBeNull();
+          // Only the last one is the line: every other option is a card.
+          expect(all.slice(0, -1).every((o) => o.querySelector('.provider-select__text') !== null)).toBe(true);
+        }
+      } finally {
+        baseSelect.rich = false;
+      }
+    });
+
+    it('has no such line when nothing was left out', () => {
+      everyKeyed();
+      useLineUpStore.setState({ lineUp: here, stored: true });
+      render(<LineUpCategory locked={false} />);
+      for (const name of ['Transcription', 'Translation', 'Speech']) expect(options(name).some((o) => o.textContent === MORE)).toBe(false);
+    });
+
+    it('never offers a keyed provider and then withdraws it while entries load', () => {
+      const load = useProviderStore.getState().load;
+      useProviderStore.setState({ load: async () => {} });
+      try {
+        useLineUpStore.setState({ lineUp: here, stored: true });
+        const seen: boolean[] = [];
+        render(<LineUpCategory locked={false} />);
+        seen.push(Boolean(option('Translation', 'gemini_text')));
+        expect(seen).toEqual([false]);
+        act(() => { useProviderStore.setState({ entries: { gemini_text: keyed('gemini_text') } as never }); });
+        seen.push(Boolean(option('Translation', 'gemini_text')));
+        expect(seen).toEqual([false, true]);
+      } finally {
+        useProviderStore.setState({ load });
+      }
+    });
+
+    it('offers This device, This device (Native), Bing and Edge with no key', () => {
+      useLineUpStore.setState({ lineUp: here, stored: true });
+      render(<LineUpCategory locked={false} />);
+      expect(optionTexts('Translation')).toEqual(expect.arrayContaining(['This device (WASM/WebGPU)', 'This device (Native)', 'Bing']));
+      expect(optionTexts('Speech')).toEqual(expect.arrayContaining(['This device (WASM/WebGPU)', 'This device (Native)', 'Edge']));
+    });
+  });
+
   describe("a text model for the translation (text models, part B)", () => {
     const textLineUp = { transcription: 'soniox', translation: 'openai_text', speech: 'soniox', summarisation: null };
     const entry = (id: string, credentials: Record<string, string>) => ({ settings: RELEASED.find((p) => p.id === id)!.settings.defaults, credentials, pair: { source: 'en', target: 'ja' } });
     const translationCard = () => screen.getByRole('combobox', { name: 'Translation' }).closest('.lineup-stage') as HTMLElement;
 
-    // Owner, 2026-11-22: a service not set up yet is still a choice, saying what it needs (a key, an address).
-    it('the Translation list offers the three on the desktop, each a choice before it is set up, saying what it needs', () => {
+    // Owner, 2026-12-08: a text model with no key, and a compatible service with no address, are not offered.
+    it('the Translation list offers a text model once it can be used: one with no key, or no address, is left out', () => {
       useLineUpStore.setState({ lineUp: soniox, stored: true });
       useProviderStore.setState({ entries: { soniox: entry('soniox', { apiKey: 'k' }), openai_text: entry('openai_text', { apiKey: 'test-key-0000' }), gemini_text: entry('gemini_text', { apiKey: '' }), openai_compatible: entry('openai_compatible', { baseUrl: '', apiKey: '' }) } as never });
       render(<LineUpCategory locked={false} />);
       const translation = optionTexts('Translation');
-      expect(translation).toEqual(expect.arrayContaining(['OpenAI Text Model', 'Gemini Text Model (needs a key)', 'OpenAI-Compatible Service (needs an address)']));
+      expect(translation).toContain('OpenAI Text Model');
+      expect(translation.some((t) => t.startsWith('Gemini Text Model') || t.startsWith('OpenAI-Compatible Service'))).toBe(false);
       const choice = (id: string) => (within(screen.getByRole('combobox', { name: 'Translation' })).getAllByRole('option') as HTMLOptionElement[]).find((o) => o.value === id)!;
-      for (const id of ['openai_text', 'gemini_text', 'openai_compatible']) expect([id, choice(id).disabled]).toEqual([id, false]);
+      expect(choice('openai_text').disabled).toBe(false);
       // Only for translation: never offered to transcribe or to speak.
       for (const name of ['OpenAI Text Model', 'Gemini Text Model', 'OpenAI-Compatible Service']) {
         expect(optionTexts('Transcription and translation').some((t) => t.startsWith(name))).toBe(false);
@@ -349,7 +455,7 @@ describe('languages and line-up', () => {
       });
       render(<LineUpCategory locked={false} />);
       expect(state()).toHaveTextContent('Not ready');
-      expect(within(translationCard()).getByRole('status')).toHaveTextContent('Choose a model for the translation, or type its name, in “Languages and line-up”.');
+      expect(within(translationCard()).getByRole('status')).toHaveTextContent('Choose a model for the translation, or type its name, in “Session and audio”.');
     });
   });
 
@@ -825,9 +931,10 @@ describe('languages and line-up', () => {
       useLineUpStore.setState({ lineUp: all('kizunaai_soniox'), stored: true });
       render(<LineUpCategory locked={false} />);
       for (const id of ['kizunaai_soniox', 'soniox', 'edge', 'local_inference', 'gemini', 'kizunaai_qwen']) expect([id, option('Speech', id).disabled]).toEqual([id, false]);
-      // None is held back: one with no key yet is a choice that says so (owner, 2026-11-22).
-      expect(options('Speech').filter((o) => o.disabled)).toEqual([]);
-      expect(options('Speech').some((o) => /needs a key/.test(o.textContent ?? ''))).toBe(true);
+      // None is held back, and a service with no key is not listed (owner, 2026-12-08); the list's last line is no choice.
+      expect(options('Speech').filter((o) => o.disabled && !o.classList.contains('provider-select__more'))).toEqual([]);
+      expect(options('Speech').some((o) => /needs a key/.test(o.textContent ?? ''))).toBe(false);
+      expect(options('Speech').some((o) => o.value === 'openai')).toBe(false);
       expect(options('Speech').some((o) => /choose another speech service/.test(o.textContent ?? ''))).toBe(false);
     });
 
@@ -838,8 +945,8 @@ describe('languages and line-up', () => {
       const text = 'Transcription and translation';
       for (const id of ['soniox', 'local_inference', 'gemini', 'kizunaai_soniox']) expect([id, option(text, id).disabled]).toEqual([id, false]);
       expect(option(text, 'soniox')).toHaveTextContent(/^Soniox$/);
-      // None is held back: one with no key yet is a choice that says so (owner, 2026-11-22).
-      expect(options(text).filter((o) => o.disabled)).toEqual([]);
+      // None is held back (owner, 2026-12-08); the list's last line is no choice.
+      expect(options(text).filter((o) => o.disabled && !o.classList.contains('provider-select__more'))).toEqual([]);
     });
 
     it("Soniox with an own key on every stage, signed in: Kizuna AI's Soniox can be chosen for speech alone, and choosing it moves nothing else", async () => {
@@ -848,7 +955,7 @@ describe('languages and line-up', () => {
       expect(option('Speech', 'kizunaai_soniox').disabled).toBe(false);
       expect(option('Speech', 'kizunaai_soniox').textContent).toBe('KizunaAI (Soniox)');
       // The other hosted service is still one that takes every stage with it; no option says it cannot be combined.
-      expect(options('Speech').filter((o) => o.disabled)).toEqual([]);
+      expect(options('Speech').filter((o) => o.disabled && !o.classList.contains('provider-select__more'))).toEqual([]);
       fireEvent.change(screen.getByRole('combobox', { name: 'Speech' }), { target: { value: 'kizunaai_soniox' } });
       await waitFor(() => expect(tracked).toHaveLength(1));
       expect(useLineUpStore.getState().lineUp).toEqual({ ...soniox, speech: 'kizunaai_soniox' });
@@ -899,20 +1006,20 @@ describe('languages and line-up', () => {
       expect(option('Speech', 'edge').disabled).toBe(true);
       expect(option('Speech', 'edge').textContent).toBe('Edge (uses only its own voice)');
       // Soniox's own voice, and a voice that brings its own text side, can be chosen.
-      for (const id of ['soniox', 'gemini', 'openai']) expect([id, option('Speech', id).disabled]).toEqual([id, false]);
+      for (const id of ['soniox', 'gemini']) expect([id, option('Speech', id).disabled]).toEqual([id, false]);
       // For the text, Kizuna AI's Soniox can be chosen: Soniox's voice reads it.
       expect(option('Transcription and translation', 'kizunaai_soniox').disabled).toBe(false);
     });
 
-    // Owner, 2026-11-22: what a service lacks does not hold it back; what cannot be combined does.
-    it('a missing key or sign-in is said in its own words, and the service can still be chosen', async () => {
+    // Owner, 2026-12-08: a sign-in a service lacks does not hold it back (KizunaAI is always offered); a service
+    // with no key is not offered.
+    it('a missing sign-in is said in its own words, and the service can still be chosen; a service with no key is not offered', async () => {
       load();
       authState.signedIn = false;
       render(<LineUpCategory locked={false} />);
       expect(option('Speech', 'kizunaai_soniox').disabled).toBe(false);
       expect(option('Speech', 'kizunaai_soniox')).toHaveTextContent('KizunaAI (Soniox) (needs a sign-in)');
-      expect(option('Speech', 'openai').disabled).toBe(false);
-      expect(option('Speech', 'openai')).toHaveTextContent(/needs a key/);
+      expect(options('Speech').some((o) => o.value === 'openai')).toBe(false);
       // Chosen, it is stored, and its card says what it needs, leading to where that is set up.
       fireEvent.change(screen.getByRole('combobox', { name: 'Speech' }), { target: { value: 'kizunaai_soniox' } });
       await waitFor(() => expect(useLineUpStore.getState().lineUp).toEqual({ ...soniox, speech: 'kizunaai_soniox' }));
@@ -1377,7 +1484,7 @@ describe('languages and line-up — the detailed turn detection', () => {
 // heading with its hint, one card per stage — its name and state on top, the choice under them.
 describe('languages and line-up — as the mock draws them', () => {
   it('asks the language pair to leave its heading out', () => {
-    render(<LineUpCategory locked={false} />);
+    render(<SessionSentence locked={false} />);
     expect(document.getElementById('languages-section')).toHaveAttribute('data-heading', 'false');
   });
 
@@ -1523,8 +1630,8 @@ describe('the notes card', () => {
   it('signed out with no OpenAI key: Kizuna AI by default, waiting for a sign-in, and the card says how to have notes written', () => {
     authState.signedIn = false;
     render(<LineUpCategory locked={false} />);
-    // Each service not set up yet is a choice too, saying what it needs (owner, 2026-11-22).
-    expect(optionTexts('Notes')).toEqual(['Kizuna AI (needs a sign-in)', 'OpenAI Text Model (needs a key)', 'Gemini Text Model (needs a key)', 'OpenAI-Compatible Service (needs an address)']);
+    // A service with no key, or no address, is not offered (owner, 2026-12-08); Kizuna AI always is, saying what it needs.
+    expect(optionTexts('Notes')).toEqual(['Kizuna AI (needs a sign-in)', 'Other services appear here once set up in Accounts and keys.']);
     expect(screen.getByRole('combobox', { name: 'Notes' })).toHaveValue('kizunaai_openai');
     const card = screen.getByRole('combobox', { name: 'Notes' }).closest('.lineup-stage') as HTMLElement;
     expect(within(card).getByText('Needs a sign-in')).toBeInTheDocument();
@@ -1562,7 +1669,7 @@ describe('the notes card', () => {
     useLineUpStore.setState({ lineUp: { ...soniox, summarisation: 'openai' }, stored: true });
     openAiKey();
     render(<LineUpCategory locked={false} />);
-    expect(optionTexts('Notes')).toEqual(['Kizuna AI', 'OpenAI Text Model', 'Gemini Text Model (needs a key)', 'OpenAI-Compatible Service (needs an address)']);
+    expect(optionTexts('Notes')).toEqual(['Kizuna AI', 'OpenAI Text Model', 'Other services appear here once set up in Accounts and keys.']);
     expect(screen.queryByText(/Add an OpenAI key/)).toBeNull();
     // The owner, 2026-11-17: Kizuna AI's prices only where Kizuna AI writes the notes; not under OpenAI's own key.
     const price = 'Kizuna AI estimates: live notes about $0.04 an hour, notes after a session about $0.012 an hour, paid from the balance that pays for your sessions.';
@@ -1593,7 +1700,7 @@ describe('the notes card', () => {
     authState.signedIn = false;
     useLineUpStore.setState({ lineUp: { ...soniox, summarisation: 'kizunaai_openai' }, stored: true });
     render(<LineUpCategory locked={false} />);
-    expect(optionTexts('Notes')).toEqual(['Kizuna AI (needs a sign-in)', 'OpenAI Text Model (needs a key)', 'Gemini Text Model (needs a key)', 'OpenAI-Compatible Service (needs an address)']);
+    expect(optionTexts('Notes')).toEqual(['Kizuna AI (needs a sign-in)', 'Other services appear here once set up in Accounts and keys.']);
     const card = screen.getByRole('combobox', { name: 'Notes' }).closest('.lineup-stage') as HTMLElement;
     expect(within(card).getByText('Needs a sign-in')).toBeInTheDocument();
   });
@@ -1601,7 +1708,8 @@ describe('the notes card', () => {
   it('without the hosted services, OpenAI by default, needing a key, and the card says where to add one', () => {
     noHosted.value = true;
     render(<LineUpCategory locked={false} />);
-    expect(optionTexts('Notes')).toEqual(['OpenAI Text Model (needs a key)', 'Gemini Text Model (needs a key)', 'OpenAI-Compatible Service (needs an address)']);
+    // The default notes service, with no key, is the current choice: it stays, with its note (owner, 2026-12-08).
+    expect(optionTexts('Notes')).toEqual(['OpenAI Text Model (needs a key)', 'Other services appear here once set up in Accounts and keys.']);
     const card = screen.getByRole('combobox', { name: 'Notes' }).closest('.lineup-stage') as HTMLElement;
     expect(within(card).getByText('Needs a key')).toBeInTheDocument();
     expect(screen.getByText('Add an OpenAI key in Accounts and keys to have notes written.')).toBeInTheDocument();
@@ -1610,7 +1718,7 @@ describe('the notes card', () => {
   it('offers OpenAI with its key, and a choice sets the notes stage alone', async () => {
     openAiKey();
     render(<LineUpCategory locked={false} />);
-    expect(optionTexts('Notes')).toEqual(['Kizuna AI', 'OpenAI Text Model', 'Gemini Text Model (needs a key)', 'OpenAI-Compatible Service (needs an address)']);
+    expect(optionTexts('Notes')).toEqual(['Kizuna AI', 'OpenAI Text Model', 'Other services appear here once set up in Accounts and keys.']);
     fireEvent.change(screen.getByRole('combobox', { name: 'Notes' }), { target: { value: 'openai' } });
     await waitFor(() => expect(useLineUpStore.getState().lineUp).toEqual({ ...soniox, summarisation: 'openai' }));
     expect(tracked).toContainEqual(['lineup_changed', { stage: 'summarisation', from: null, to: 'openai', moved: [], during_session: false }]);
@@ -1717,7 +1825,7 @@ describe('the notes card', () => {
     useLineUpStore.setState({ lineUp: { ...soniox, summarisation: 'openai' }, stored: true });
     render(<LineUpCategory locked={false} />);
     // The current choice says what it needs, as the others do; so does its card.
-    expect(optionTexts('Notes')).toEqual(['Kizuna AI', 'OpenAI Text Model (needs a key)', 'Gemini Text Model (needs a key)', 'OpenAI-Compatible Service (needs an address)']);
+    expect(optionTexts('Notes')).toEqual(['Kizuna AI', 'OpenAI Text Model (needs a key)', 'Other services appear here once set up in Accounts and keys.']);
     const card = screen.getByRole('combobox', { name: 'Notes' }).closest('.lineup-stage') as HTMLElement;
     expect(within(card).getByText('Needs a key')).toBeInTheDocument();
     expect(screen.getByText('Add an OpenAI key in Accounts and keys to have notes written.')).toBeInTheDocument();
@@ -1755,7 +1863,8 @@ describe('the notes card', () => {
     try {
       render(<LineUpCategory locked={false} />);
       const values = within(screen.getByRole('combobox', { name: 'Notes' })).getAllByRole('option').map((o) => (o as HTMLOptionElement).value);
-      expect(values).toEqual(['kizunaai_openai', 'openai', 'gemini_text', 'openai_compatible']);
+      // OpenAI has no key and the compatible service no address: left out, the list's last line (not a choice) says so (owner, 2026-12-08).
+      expect(values).toEqual(['kizunaai_openai', 'gemini_text', '__footer__']);
       const gemini = within(screen.getByRole('combobox', { name: 'Notes' })).getByRole('option', { name: /^Gemini Text Model/ });
       expect(gemini.querySelector('.provider-select__description')).toHaveTextContent('Writes the notes with your own Gemini key.');
     } finally {

@@ -118,7 +118,7 @@ test('choosing the fake translator for translation keeps the service that transc
   const storedStages = () => page.evaluate(() => (JSON.parse(localStorage.getItem('settings.lineup') ?? 'null') as { stages: Record<string, string | null> } | null)?.stages ?? null);
 
   await page.locator('[data-tour="settings-button"]').click();
-  await page.getByRole('navigation').getByRole('button', { name: /^Languages and line-up/ }).click();
+  await page.getByRole('navigation').getByRole('button', { name: /^Session and audio/ }).click();
   // Soniox's transcription and translation share a card; the translation has a choice of its own in it.
   const translation = page.getByRole('combobox', { name: 'Translation', exact: true });
   await expect(translation).toHaveValue('soniox');

@@ -4,7 +4,7 @@
 // provider: one Kizuna AI sign-in for both hosted providers, one OpenAI key
 // for the three OpenAI providers (Plan 4), one row each for the other
 // providers with a key, and the ones that need none. Which provider serves a
-// stage is chosen in "Languages and line-up", never here.
+// stage is chosen in "Session and audio", never here.
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { openExternalUrl } from '../../utils/openExternalUrl';

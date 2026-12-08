@@ -84,3 +84,31 @@ describe('DeviceSelect', () => {
     reason.remove();
   });
 });
+
+describe('DeviceSelect open intent', () => {
+  it.each(['pointerEnter', 'focus', 'mouseDown'] as const)('tells %s as an intent to open', (event) => {
+    const onOpenIntent = vi.fn();
+    const { select } = setup({ onOpenIntent });
+    fireEvent[event](select);
+    expect(onOpenIntent).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['Enter', ' ', 'ArrowDown', 'ArrowUp', 'F4'])('tells the %s key as an intent to open', (key) => {
+    const onOpenIntent = vi.fn();
+    const { select } = setup({ onOpenIntent });
+    fireEvent.keyDown(select, { key });
+    expect(onOpenIntent).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not tell other keys', () => {
+    const onOpenIntent = vi.fn();
+    const { select } = setup({ onOpenIntent });
+    fireEvent.keyDown(select, { key: 'a' });
+    expect(onOpenIntent).not.toHaveBeenCalled();
+  });
+
+  it('works without the prop', () => {
+    const { select } = setup();
+    expect(() => { fireEvent.focus(select); fireEvent.mouseDown(select); }).not.toThrow();
+  });
+});

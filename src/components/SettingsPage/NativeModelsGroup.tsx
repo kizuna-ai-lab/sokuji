@@ -80,7 +80,7 @@ export function NativeModelsGroup({ locked }: { locked: boolean }) {
       )}
       {finished && (
         <div className="models-page__notice" role="status">
-          <span>{t('models.page.downloadedChoose', 'Downloaded. Choose it in “Languages and line-up” to use it in a session.')}</span>
+          <span>{t('models.page.downloadedChoose', 'Downloaded. Choose it in “Session and audio” to use it in a session.')}</span>
           <button type="button" className="models-page__link" onClick={() => useSettingsStore.getState().navigateToSettings('lineup')}>
             {t('models.page.goChoose', 'Choose')}
           </button>

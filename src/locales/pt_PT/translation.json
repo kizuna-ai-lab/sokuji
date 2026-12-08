@@ -403,6 +403,9 @@
     "virtualMicTabs": "Microfone virtual · o separador da reunião",
     "lockedByMode": "Indisponível no modo \"{{mode}}\". A sua definição é mantida.",
     "rowLockedByRun": "Fixo nesta sessão; pare-a para alterar.",
+    "onlyTranscribes": "Esta sessão só transcreve.",
+    "translateNotFaceToFace": "Indisponível cara a cara: nenhum serviço que transcreva sozinho o suporta ainda.",
+    "translateNeedsTranscriber": "Este serviço traduz assim que se liga, por isso não pode apenas transcrever. Escolha um transcritor que possa.",
     "realVoiceVolume": "Volume do Áudio Original",
     "mutualExclusivityNotice": "Conflito de Áudio",
     "mutualExclusivityParticipantTitle": "Não é possível ativar o Áudio do outro",
@@ -1011,7 +1014,7 @@
       "summary": "{{count}} transferidos, {{size}} no total",
       "import": "Importar um modelo de ficheiros",
       "sessionTitle": "Modelos para a sessão (o serviço «Este dispositivo»)",
-      "sessionHint": "As etapas com «Este dispositivo» em «Idiomas e composição» usam os modelos transferidos aqui.",
+      "sessionHint": "As etapas com «Este dispositivo» em «Sessão e áudio» usam os modelos transferidos aqui.",
       "otherLanguages": "Modelos para outros idiomas ({{count}})",
       "helpersTitle": "Modelos auxiliares",
       "helpersHint": "Modelos pequenos que não pertencem a nenhuma etapa.",
@@ -1036,10 +1039,10 @@
       "tabNone": "Nenhum modelo transferido",
       "tabs": "Motor",
       "toHelpers": "Modelos auxiliares",
-      "downloadedChoose": "Transferido. Escolha-o em “Idiomas e composição” para o usar numa sessão.",
+      "downloadedChoose": "Transferido. Escolha-o em “Sessão e áudio” para o usar numa sessão.",
       "goChoose": "Escolher",
       "dismiss": "Ignorar",
-      "webgpuHintNamed": "Funciona na própria janela da aplicação e usa a GPU quando existe uma. As etapas definidas como “{{provider}}” em “Idiomas e composição” usam os modelos transferidos aqui.",
+      "webgpuHintNamed": "Funciona na própria janela da aplicação e usa a GPU quando existe uma. As etapas definidas como “{{provider}}” em “Sessão e áudio” usam os modelos transferidos aqui.",
       "otherDirection": "A mostrar os modelos de {{from}} → {{to}}, a direção de onde veio.",
       "showDirection": "Mostrar {{from}} → {{to}}"
     },
@@ -1540,7 +1543,7 @@
     },
     "lineup": {
       "title": "A composição que será configurada",
-      "later": "Pode mudar cada etapa mais tarde em Definições → Idiomas e composição."
+      "later": "Pode mudar cada etapa mais tarde em Definições → Sessão e áudio."
     }
   },
   "tour": {
@@ -1696,7 +1699,7 @@
     "org_wallet_frozen_owner_unnamed": "A conta da organização está em pausa. Contacte o suporte do Sokuji ou utilize o seu próprio saldo.",
     "model_missing": "O serviço não oferece este modelo: {{detail}}",
     "quota": "A conta do serviço já não tem crédito: {{detail}}",
-    "text_model_unset": "Escolha um modelo para a tradução, ou escreva o nome dele, em «Idiomas e composição».",
+    "text_model_unset": "Escolha um modelo para a tradução, ou escreva o nome dele, em «Sessão e áudio».",
     "address_missing": "Introduza o endereço do serviço compatível em «Contas e chaves» antes de iniciar.",
     "address_invalid": "Não é possível usar o endereço do serviço compatível: {{detail}}",
     "saved_to_history": "Guardado no Histórico: pode ver a transcrição e escrever notas.",
@@ -1891,7 +1894,7 @@
     "partlyLocked": "Parcialmente bloqueado durante uma sessão",
     "lockedLine": "Está a decorrer uma sessão. Idiomas, composição, lista de palavras, modelos e chaves estão bloqueados; áudio, apresentação e o resto podem ser alterados.",
     "categories": {
-      "lineup": "Idiomas e composição",
+      "lineup": "Sessão e áudio",
       "words": "Lista de palavras e contexto",
       "accounts": "Contas e chaves",
       "models": "Modelos locais e armazenamento",
@@ -1908,7 +1911,7 @@
       "app": "Aplicação"
     },
     "words": {
-      "lineup": "idioma, idiomas, modo de fala, premir para falar, transcrição, tradução, fala, voz, fornecedor, modelo, composição",
+      "lineup": "idioma, idiomas, modo de fala, premir para falar, transcrição, tradução, fala, voz, fornecedor, modelo, composição, microfone, supressão de ruído, eco, altifalante, auscultadores, monitor, passagem direta, microfone virtual, áudio do sistema",
       "words": "lista de palavras, termos, glossário, contexto",
       "accounts": "conta, iniciar sessão, chave de API, chaves, credencial, saldo",
       "models": "modelos, transferir, armazenamento, eliminar, disco",
@@ -1983,6 +1986,7 @@
         "keyNotVerified": "Chave não verificada",
         "checkingKey": "A verificar a chave…",
         "notUsed": "Não utilizado desta vez",
+        "notTranscribingAlone": "Este serviço não consegue transcrever sozinho.",
         "languageNotSpoken": "Idioma não suportado",
         "cannotCombine": "Não podem ser combinados",
         "notAvailable": "Indisponível aqui",
@@ -2030,7 +2034,9 @@
       "notesNeedSignInOrChoose": "Inicie sessão, ou escolha a OpenAI aqui, para que as notas sejam escritas.",
       "notesNeedSignInOrKeyAndChoose": "Inicie sessão, ou adicione uma chave da OpenAI em «Contas e chaves» e escolha a OpenAI aqui, para que as notas sejam escritas.",
       "speechNotUsed": "Desta vez nada é lido em voz alta: a tradução aparece apenas como texto.",
-      "speechHowToHear": "Para a ouvir, escolha “ouvir” na frase acima."
+      "speechHowToHear": "Para a ouvir, escolha “ouvir” na frase acima.",
+      "onlyTranscribes": "Esta sessão só transcreve. Volte a ativar «Traduzir» acima para traduzir.",
+      "moreAfterSetup": "Os outros serviços aparecem aqui depois de configurados em «Contas e chaves»."
     },
     "display": {
       "surface": "Qual apresentação",
@@ -2053,10 +2059,13 @@
       "empty": "Neste momento não aparece nada aqui: os dois lados estão em «Nada»."
     },
     "intro": {
-      "accounts": "Contas e chaves: cada serviço é preenchido uma única vez. Depois, o que faz escolhe-se em “Idiomas e composição”.",
+      "accounts": "Contas e chaves: cada serviço é preenchido uma única vez. Depois, o que faz escolhe-se em “Sessão e áudio”.",
       "models": "Todos os modelos transferidos para este computador são geridos aqui: os das sessões, os auxiliares e as vozes importadas.",
       "audio": "Microfone, fala e o áudio do outro lado. Tudo, exceto “Tradução que o outro lado ouve”, pode ser alterado durante uma sessão.",
       "display": "Os mesmos valores dos botões acima da conversa e da barra de legendas: onde quer que os altere, aplicam-se de imediato. A janela principal e o modo de legendas têm os seus."
+    },
+    "flow": {
+      "changeTheirAudio": "Alterar o áudio do outro lado"
     },
     "audio": {
       "micHint": "Por onde entra a minha voz",
@@ -2071,8 +2080,25 @@
         "caption": "Para onde vai o som. Linhas acesas estão ligadas agora, tracejadas desligadas; seguem os interruptores abaixo.",
         "translate": "Traduzir",
         "speech": "Gerar fala",
+        "transcribe": "Transcrever",
+        "transcribeTranslate": "Transcrever + traduzir",
+        "transcribeTranslateSpeech": "Transcrever + traduzir + gerar fala",
+        "joiner": " + ",
+        "notes": "Notas",
+        "notInEffect": "· ainda sem efeito",
         "ariaSteps": "Para onde vai o som: o que eu digo é traduzido e depois transformado em fala, que vai para o microfone virtual do outro lado e toca também do meu lado quando ouço; o que o outro lado diz é traduzido e depois transformado em fala, que toca no meu dispositivo de reprodução. Com um interruptor de fala desligado, a tradução é feita, mas não é dita.",
-        "goTo": "Ir para a definição “{{name}}”"
+        "goTo": "Ir para a definição “{{name}}”",
+        "translateTipOn": "Traduzir · ligado. Desligado significa só transcrever; as duas linhas mudam em conjunto.",
+        "translateTipOff": "Traduzir · desligado: esta sessão só transcreve.",
+        "switchOtherHears": "O outro lado ouve",
+        "switchIHear": "Eu ouço",
+        "switchLive": "Em direto",
+        "switchAfter": "Depois",
+        "groupBoth": "Os dois lados",
+        "groupMine": "O que eu digo",
+        "groupTheirs": "O que o outro lado diz",
+        "groupNotes": "Notas",
+        "translateHint": "Desligado = só transcrever"
       }
     },
     "general": {
@@ -2252,13 +2278,13 @@
     "saveNotesTxt": "Guardar notas (.txt)",
     "copyNotes": "Copiar notas",
     "notesFailure": {
-      "no-service": "Nenhum serviço de notas configurado. Escolha um em «Idiomas e composição» e adicione a respetiva chave.",
+      "no-service": "Nenhum serviço de notas configurado. Escolha um em «Sessão e áudio» e adicione a respetiva chave.",
       "no-topics": "O modelo de notas não escreveu nenhum tópico.",
       "not-json": "O modelo de notas não respondeu no formato esperado.",
       "no-answer": "O modelo de notas não deu resposta.",
       "network": "Não foi possível contactar o serviço de notas.",
       "timeout": "O serviço de notas não respondeu a tempo.",
-      "no-model": "Nenhum modelo de notas escolhido. Escolha um no cartão «Notas» de «Idiomas e composição».",
+      "no-model": "Nenhum modelo de notas escolhido. Escolha um no cartão «Notas» de «Sessão e áudio».",
       "refused": "O serviço recusou o pedido ({{status}}).",
       "sign-in": "Inicie sessão no Kizuna AI para escrever notas com ele.",
       "unavailable": "As notas do Kizuna AI ainda não estão disponíveis.",
@@ -2351,7 +2377,7 @@
     "notesExplainKizuna": "De cada sessão, o texto das frases, os respetivos números, que lado e que orador as disse e as grafias da sua lista de palavras passam pelo servidor da Kizuna AI até à OpenAI, que escreve as notas. A Kizuna AI não guarda nada disso. É pago com o saldo que paga as suas sessões. Nunca o áudio nem a tradução.",
     "liveExplainKizuna": "Durante uma sessão, a cada 20 segundos as frases novas (texto, números e que lado e que orador as disse), as notas até agora e as grafias da sua lista de palavras passam pelo servidor da Kizuna AI até à OpenAI, que escreve as notas. A Kizuna AI não guarda nada disso. É pago com o saldo que paga as suas sessões. Nunca o áudio nem a tradução.",
     "notesModelKizuna": "A Kizuna AI escreve as notas com {{model}}.",
-    "notesModelLineUp": "É escolhido com o serviço de notas, no cartão «Notas» de «Idiomas e composição».",
+    "notesModelLineUp": "É escolhido com o serviço de notas, no cartão «Notas» de «Sessão e áudio».",
     "copyConversation": "Copiar a conversa",
     "saveConversationTxt": "Guardar a conversa (.txt)",
     "saveConversationJson": "Guardar a conversa (.json)",

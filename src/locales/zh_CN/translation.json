@@ -403,6 +403,9 @@
     "virtualMicTabs": "虚拟麦克风 · 会议标签页",
     "lockedByMode": "「{{mode}}」模式下不可用。你的设置会保留。",
     "rowLockedByRun": "本次会话已固定，停止后可改。",
+    "onlyTranscribes": "这次只转写。",
+    "translateNotFaceToFace": "面对面时不能用：能单独转写的服务现在都不支持面对面。",
+    "translateNeedsTranscriber": "这个服务一连上就翻译，不能只转写。要只转写，先把转写换成能单独转写的服务。",
     "realVoiceVolume": "原声音量",
     "mutualExclusivityNotice": "音频冲突",
     "mutualExclusivityParticipantTitle": "无法启用对方音频",
@@ -1056,7 +1059,7 @@
       "summary": "已下载 {{count}} 项，共 {{size}}",
       "import": "从文件导入模型",
       "sessionTitle": "会话用的模型（“本机”服务商）",
-      "sessionHint": "在“语言与会话组成”里选了“本机”的阶段，用的就是这里下载的模型。",
+      "sessionHint": "在“会话与音频”里选了“本机”的阶段，用的就是这里下载的模型。",
       "otherLanguages": "其他语言的模型（{{count}} 个）",
       "helpersTitle": "辅助模型",
       "helpersHint": "不属于哪个阶段的小模型。",
@@ -1073,7 +1076,7 @@
       "webgpuTab": "WASM/WebGPU 引擎",
       "webgpuTitle": "WASM/WebGPU 引擎",
       "nativeHint": "随应用安装，在这台电脑上运行。",
-      "webgpuHintNamed": "在应用自己的窗口里运行，有 GPU 时自动加速。在“语言与会话组成”里选了“{{provider}}”的阶段，用的就是这里下载的模型。",
+      "webgpuHintNamed": "在应用自己的窗口里运行，有 GPU 时自动加速。在“会话与音频”里选了“{{provider}}”的阶段，用的就是这里下载的模型。",
       "otherDirection": "这里显示的是 {{from}} → {{to}} 方向的模型，也就是你刚才那个方向。",
       "showDirection": "显示 {{from}} → {{to}}",
       "engineHintNative": "原生模型运行所依赖的引擎。",
@@ -1081,7 +1084,7 @@
       "tabNone": "尚未下载模型",
       "tabs": "引擎",
       "toHelpers": "辅助模型",
-      "downloadedChoose": "已下载。要在会话里使用，请到“语言与会话组成”里选择它。",
+      "downloadedChoose": "已下载。要在会话里使用，请到“会话与音频”里选择它。",
       "goChoose": "去选择",
       "dismiss": "关闭",
       "remove": "移除",
@@ -1540,7 +1543,7 @@
     },
     "lineup": {
       "title": "会写下的会话组成",
-      "later": "以后可以在「设置 → 语言与会话组成」里一项一项换。"
+      "later": "以后可以在「设置 → 会话与音频」里一项一项换。"
     }
   },
   "tour": {
@@ -1696,7 +1699,7 @@
     "org_wallet_frozen_owner_unnamed": "该组织的账户已暂停。请联系 Sokuji 支持团队，或使用你自己的余额。",
     "model_missing": "该服务不提供此模型：{{detail}}",
     "quota": "该服务的账号已没有余额：{{detail}}",
-    "text_model_unset": "请在“语言与会话组成”中为翻译选择模型，或输入模型名称。",
+    "text_model_unset": "请在“会话与音频”中为翻译选择模型，或输入模型名称。",
     "address_missing": "开始前请在“账号与密钥”中填写兼容服务的地址。",
     "address_invalid": "兼容服务的地址无法使用：{{detail}}",
     "saved_to_history": "已保存到历史：可查看转写并写纪要。",
@@ -1891,7 +1894,7 @@
     "partlyLocked": "会话中部分锁定",
     "lockedLine": "会话进行中：语言、会话组成、词表、模型和密钥不能改；音频、显示和其余设置可以改。",
     "categories": {
-      "lineup": "语言与会话组成",
+      "lineup": "会话与音频",
       "words": "词表与背景",
       "accounts": "账号与密钥",
       "models": "本地模型与存储",
@@ -1908,7 +1911,7 @@
       "app": "应用"
     },
     "words": {
-      "lineup": "我说, 对方听到, 语音模式, 按住说话, 按住翻译, 断句, 转写, 翻译, 语音, 纪要, 服务, 模型, 音色, 区域, 会话组成",
+      "lineup": "语言, 我说, 对方听到, 语音模式, 按住说话, 按住翻译, 断句, 转写, 翻译, 语音, 纪要, 服务, 模型, 音色, 区域, 会话组成, 麦克风, 噪声抑制, 回声消除, 默认播放设备, 扬声器, 耳机, 对方听到的翻译, 我听到的翻译, 我也听, 原声直通, 虚拟麦克风, 保留译音, 回放, 对方音频",
       "words": "词表, 写法, 译法, 常被听成, 热词, 术语, 指定译法, 替换, 会话背景",
       "accounts": "登录, 密钥, key, 账号, 余额, 验证, 本机, 必应, Bing, Edge",
       "models": "模型, 下载, 删除, 存储, 空间, 识别, 断句, 标点, 注音, 词典, 音色, 导入, 引擎",
@@ -1983,6 +1986,7 @@
         "keyNotVerified": "密钥未验证",
         "checkingKey": "正在验证密钥…",
         "notUsed": "本次不使用",
+        "notTranscribingAlone": "这个服务不能单独转写。",
         "languageNotSpoken": "不支持该语言",
         "cannotCombine": "无法组合",
         "notAvailable": "此处不可用",
@@ -2030,7 +2034,9 @@
       "notesNeedSignInOrChoose": "登录，或在这里选 OpenAI，才能写纪要。",
       "notesNeedSignInOrKeyAndChoose": "登录，或在“账号与密钥”里添加 OpenAI 的 key 并在这里选 OpenAI，才能写纪要。",
       "speechNotUsed": "这次没有译文要读出来，只显示文字。",
-      "speechHowToHear": "要读出来，在上面那句话里选「听到」。"
+      "speechHowToHear": "要读出来，在上面那句话里选「听到」。",
+      "onlyTranscribes": "这次只转写。在上面打开「翻译」就会再翻译。",
+      "moreAfterSetup": "其他服务在「账号与密钥」设好后会出现在这里。"
     },
     "display": {
       "surface": "哪个界面",
@@ -2053,10 +2059,13 @@
       "empty": "这里现在什么都不显示：两侧都设成了“不显示”。"
     },
     "intro": {
-      "accounts": "账号和密钥，每个服务只填一次。填好以后，它能做的事就可以在“语言与会话组成”里选。",
+      "accounts": "账号和密钥，每个服务只填一次。填好以后，它能做的事就可以在“会话与音频”里选。",
       "models": "所有下载到这台电脑上的模型都在这一处管理：会话用的、辅助的、导入的音色。",
       "audio": "麦克风、语音、对方音频。除了“对方听到的翻译”，会话进行中都可以改。",
       "display": "和对话上方的工具栏、字幕条上的按钮是同一组值：在哪边改都一样，改了马上生效。主窗口和字幕模式各一套，互不影响。"
+    },
+    "flow": {
+      "changeTheirAudio": "改对方的声音"
     },
     "audio": {
       "micHint": "我的声音从哪里进来",
@@ -2071,8 +2080,25 @@
         "caption": "声音走向。亮着的线是现在开着的，虚线是关着的；随下面的开关变。",
         "translate": "翻译",
         "speech": "生成语音",
+        "transcribe": "转写",
+        "transcribeTranslate": "转写＋翻译",
+        "transcribeTranslateSpeech": "转写＋翻译＋生成语音",
+        "joiner": "＋",
+        "notes": "纪要",
+        "notInEffect": "· 还没生效",
         "ariaSteps": "声音走向：我说的话先翻译，再生成语音，送进虚拟麦克风给对方，我也听时在我这边也放；对方说的话先翻译，再生成语音，从我的播放设备放出来。语音开关关着时，只翻译，不生成语音。",
-        "goTo": "前往「{{name}}」设置"
+        "goTo": "前往「{{name}}」设置",
+        "translateTipOn": "翻译 · 开。关掉就是只转写，两行一起变。",
+        "translateTipOff": "翻译 · 关：这次只转写。",
+        "switchOtherHears": "对方听到",
+        "switchIHear": "我听到",
+        "switchLive": "实时",
+        "switchAfter": "会后",
+        "groupBoth": "两边",
+        "groupMine": "我说的",
+        "groupTheirs": "对方说的",
+        "groupNotes": "纪要",
+        "translateHint": "关掉＝只转写"
       }
     },
     "general": {
@@ -2252,13 +2278,13 @@
     "saveNotesTxt": "保存纪要（.txt）",
     "copyNotes": "复制纪要",
     "notesFailure": {
-      "no-service": "还没有设置写纪要的服务。请在“语言与会话组成”里选择，并添加它的 key。",
+      "no-service": "还没有设置写纪要的服务。请在“会话与音频”里选择，并添加它的 key。",
       "no-topics": "纪要模型没有写出任何话题。",
       "not-json": "纪要模型的回答格式不对。",
       "no-answer": "纪要模型没有回答。",
       "network": "连不上写纪要的服务。",
       "timeout": "写纪要的服务没有及时回应。",
-      "no-model": "还没有选择纪要模型。请在“语言与会话组成”的“纪要”卡片里选择。",
+      "no-model": "还没有选择纪要模型。请在“会话与音频”的“纪要”卡片里选择。",
       "refused": "服务拒绝了请求（{{status}}）。",
       "sign-in": "要用 Kizuna AI 写纪要，请先登录 Kizuna AI。",
       "unavailable": "Kizuna AI 的纪要服务还没有开放。",
@@ -2351,7 +2377,7 @@
     "notesExplainKizuna": "每次会话的这些内容会经过 Kizuna AI 的服务器发给 OpenAI，由 OpenAI 写纪要：各句的文字、句子编号、是哪一方哪位说话人说的，以及词表里的写法。Kizuna AI 不保存其中任何内容。费用从支付会话费用的余额中扣除。不会发送声音或译文。",
     "liveExplainKizuna": "会话中每 20 秒，新的句子（文字、编号、是哪一方哪位说话人说的）、目前为止的纪要和词表里的写法会经过 Kizuna AI 的服务器发给 OpenAI，由 OpenAI 写纪要。Kizuna AI 不保存其中任何内容。费用从支付会话费用的余额中扣除。不会发送声音或译文。",
     "notesModelKizuna": "Kizuna AI 用 {{model}} 写纪要。",
-    "notesModelLineUp": "与写纪要的服务一起，在“语言与会话组成”的“纪要”卡片里选择。",
+    "notesModelLineUp": "与写纪要的服务一起，在“会话与音频”的“纪要”卡片里选择。",
     "copyConversation": "复制对话",
     "saveConversationTxt": "保存对话（.txt）",
     "saveConversationJson": "保存对话（.json）",

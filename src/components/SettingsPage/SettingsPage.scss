@@ -155,13 +155,23 @@ $settings-column: 900px;
   }
 }
 
-// Languages and line-up, as the mock draws them (v18): the pair, the speech mode and its summary box, then one
-// card per stage — its name and state on one line, the choice under it; the stages one provider serves over one
-// connection outlined together. The provider's own options stay folded under the cards.
-.lineup-category {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+// Why a hear-or-read word cannot be changed now, and the way to fix it (the audio settings, or the other side's source).
+// Not under `.lineup-category`: the sentence sits above the session page's tabs (owner, 2026-12-08), and the flex row's
+// gap keeps the button off the text however the line wraps.
+.language-receive-reason {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0 0;
+  font-size: 11.5px; color: vars.$text-muted;
+}
+.language-receive-reason__link {
+  padding: 0; border: none; background: none; font: inherit; color: vars.$color-primary; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px;
+  &:focus-visible { @include vars.focus-ring; }
+}
+
+// The language sentence at the top of the session page, above the Line-up / Audio tabs (owner, 2026-12-08). It used to
+// sit inside `.lineup-category`, where these rules were written; scoped there they no longer reach it, so they live
+// with the box it is drawn in (`SessionSentence`). Its look is unchanged.
+.session-sentence {
   .config-section { margin: 0; padding: 0; border: none; }
   .language-pair-row {
     gap: 8px;
@@ -210,16 +220,19 @@ $settings-column: 900px;
       &::picker-icon { display: none; }
     }
   }
-  // Why a word cannot be changed now, and the way to the audio settings.
-  .language-receive-reason {
-    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0 0;
-    font-size: 11.5px; color: vars.$text-muted;
-  }
-  .language-receive-reason__link {
-    padding: 0; border: none; background: none; font: inherit; color: vars.$color-primary; cursor: pointer;
-    text-decoration: underline; text-underline-offset: 2px;
-    &:focus-visible { @include vars.focus-ring; }
-  }
+}
+
+// Session and audio, as the mock draws them (v18): the pair, the speech mode and its summary box, then one
+// card per stage — its name and state on one line, the choice under it; the stages one provider serves over one
+// connection outlined together. The provider's own options stay folded under the cards.
+.lineup-category {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  // The tab draws its own `.config-section` blocks (Speech Mode, the line-up cards); the base style would give them a
+  // bottom border and extra space, so today's sections keep their look here (owner, 2026-12-08). The sentence above
+  // the tabs resets its own in `.session-sentence`.
+  .config-section { margin: 0; padding: 0; border: none; }
   // The mock's box under the modes (`.uses`): what the mode does, one row each — the label on the left, the value on
   // the right. Under Auto the value is the provider's summary, which opens its tuning.
   .turn-mode-box {
@@ -329,6 +342,12 @@ $settings-column: 900px;
   color: vars.$text-muted;
 }
 
+// The list's last line (owner, 2026-12-08): no choice, muted like the descriptions.
+.provider-select__more {
+  font-size: vars.$font-caption;
+  color: vars.$text-muted;
+}
+
 .lineup-options {
   display: flex;
   flex-direction: column;
@@ -418,6 +437,8 @@ $settings-column: 900px;
 
 // The audio page's mode switch, above the microphone: the same room under it as between the page's sections.
 .audio-mode-switch { margin-bottom: vars.$space-4; }
+// The other-side choice under it (owner, 2026-12-08): the same room below it, so the sentence does not sit against the tiles.
+.session-other-side { margin-bottom: vars.$space-4; }
 
 // A compact segmented choice (the mock's `.seg`): a few options side by side, the chosen one filled.
 .settings-seg {
@@ -827,6 +848,9 @@ $settings-column: 900px;
   &__meta { font-size: 11.5px; color: vars.$text-muted; }
 }
 
+// The session page's two tabs sit between the sentence and their panel: room under them, as the Models page leaves.
+.session-tabs { margin-bottom: 16px; }
+
 .models-group {
   margin-top: 20px;
   &__title { margin: 0; font-size: 14px; font-weight: vars.$weight-semibold; }
@@ -1070,14 +1094,45 @@ $settings-column: 900px;
   background-color: vars.$color-primary-fill;
 }
 
-// Where the sound goes (mock v18, wide windows only): boxes in the secondary text colour, lit lines in the primary
-// colour, dashed and dim while off; a side the mode does not use greyed. Hidden in a narrow window.
+// Where the sound goes (mock v18), in colour scheme C (owner, 2026-12-08): a part that is on is
+// outlined in the primary colour over a faint fill of it; one that is off is grey and dashed with a dimmer name; one
+// that needs fixing is amber. Every name and line label is one soft colour; a reason beside a line stays readable.
+// Green means "configured on", not "running". A side the mode does not use is greyed. Where its place is under 640 px,
+// in the extension and face to face, the switch list stands in for it (SessionFlow).
 .sound-flow {
   margin: 6px 0 12px;
-  svg { display: block; width: 100%; height: auto; max-width: 660px; font-size: 11.5px; color: vars.$text-tertiary; }
-  &__box { color: vars.$text-secondary; }
-  &__leg.is-on { color: vars.$color-primary; }
-  &__leg.is-off { color: vars.$text-disabled; path { stroke-dasharray: 3 4; } }
+  svg { display: block; width: 100%; height: auto; max-width: 720px; font-size: 11.5px; color: vars.$text-tertiary; }
+  &__box {
+    rect { stroke-width: 1.2; }
+    &.is-on {
+      rect { stroke: vars.$color-primary; fill: color-mix(in srgb, vars.$color-primary 10%, transparent); }
+      text { fill: vars.$color-flow-label; }
+    }
+    &.is-off {
+      rect { stroke: vars.$text-disabled; stroke-dasharray: 3 4; fill: none; }
+      text { fill: vars.$text-muted; }
+    }
+    &.is-warn {
+      rect { stroke: vars.$color-needs-fixing; fill: color-mix(in srgb, vars.$color-needs-fixing 10%, transparent); }
+      text { fill: vars.$color-flow-label; }
+    }
+    // A merged box keeps one outline; each stage's part carries its own fill and its own name, a dashed divider
+    // between them.
+    &.is-merged rect { fill: none; }
+    .sound-flow__part-name.is-on { fill: vars.$color-flow-label; }
+    .sound-flow__part-name.is-off { fill: vars.$text-muted; }
+  }
+  &__part {
+    stroke: none;
+    &.is-on { fill: color-mix(in srgb, vars.$color-primary 10%, transparent); }
+    &.is-off { fill: none; }
+  }
+  &__divider { stroke: vars.$text-disabled; stroke-width: 1; stroke-dasharray: 3 3; }
+  // Its size is the drawing's (SoundFlow's WARN), smaller than the names, so the name beside it has room.
+  &__warn { fill: vars.$color-needs-fixing; }
+  &__leg.is-on { color: vars.$color-primary; text { fill: vars.$color-flow-label; } }
+  &__leg.is-off { color: vars.$text-disabled; path { stroke-dasharray: 3 4; } text { fill: vars.$text-muted; } }
+  &__leg text.sound-flow__reason { fill: vars.$color-flow-reason; }
   &__side.is-unused { opacity: 0.3; }
   figcaption { margin-top: 4px; font-size: 11.5px; color: vars.$text-muted; }
   // A part that takes you to its setting (B-27): the pointer over its whole box, not only its strokes, and on hover or
@@ -1089,12 +1144,49 @@ $settings-column: 900px;
     &:hover,
     &:focus-visible {
       color: vars.$color-primary;
-      .sound-flow__box { color: vars.$color-primary; }
-      text { text-decoration: underline; }
+      .sound-flow__box { color: vars.$color-primary; rect { stroke: vars.$color-primary; } }
+      text, .sound-flow__part-name { fill: vars.$color-primary; text-decoration: underline; }
     }
   }
 }
-.settings-page--narrow .sound-flow { display: none; }
+
+// The switches on the drawing's lines (owner, 2026-12-08): on = primary track with a light knob at the right; off = dark
+// track, grey outline, knob at the left. Dim (the choice kept, not in effect) and locked fade their pill to about 45 %;
+// a locked one draws its lock in place of its knob, on its own row (owner, 2026-12-08). The background rect breaks the
+// line under the pill (not inside a box, where none runs). It stays opaque, so the line stops at a dim switch as at any
+// other and never shows through the pill or its lock (owner, 2026-12-08).
+// Hovering one copy of Translate lights both.
+.sound-flow__switch {
+  cursor: pointer;
+  outline: none;
+  &-bg { fill: vars.$bg-page; stroke: none; }
+  // Inside a filled box no line runs under the pill: nothing painted, only a place for the pointer to land.
+  &-hit { fill: transparent; stroke: none; }
+  &-ring { fill: none; stroke: transparent; stroke-width: 1.5; }
+  &-track { fill: vars.$bg-surface; stroke: vars.$text-disabled; stroke-width: 1; }
+  &-knob { fill: vars.$text-disabled; }
+  &.is-on &-track { fill: vars.$color-primary; stroke: vars.$color-primary; }
+  &.is-on &-knob { fill: vars.$white; }
+  &.is-dim, &.is-locked { cursor: default; }
+  &.is-dim &-pill, &.is-locked &-pill { opacity: 0.45; }
+  &.is-hover &-ring, &:hover &-ring { stroke: vars.$text-muted; }
+  &:focus-visible &-ring { stroke: vars.$focus-ring-color; }
+  // The lock stands for the knob: the on knob's colour when on; off, the muted grey reads better than the off knob's.
+  .sound-flow__lock { stroke: vars.$text-muted; fill: vars.$text-muted; rect { stroke: none; } }
+  &.is-on .sound-flow__lock { stroke: vars.$white; fill: vars.$white; }
+  // A switch's name beside it (the notes box's Live and After), in the names' colour; it dims with its switch.
+  .sound-flow__switch-name { fill: vars.$color-flow-label; }
+}
+
+// The switch list where the drawing does not fit (spec §6.7): four short groups of the app's toggles.
+.session-switch-list {
+  margin: 6px 0 12px;
+  &__group { margin: 0 0 10px; }
+  &__title { margin: 0 0 4px; font-size: 12px; font-weight: 500; color: vars.$text-tertiary; }
+  &__item { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 3px 0; }
+  &__hint { font-size: 11.5px; color: vars.$text-muted; }
+  &__reason { flex-basis: 100%; margin: 0; font-size: 11.5px; line-height: 1.5; color: vars.$color-flow-reason; }
+}
 // A row the page went to (B-27: from the drawing above), or the row a link named (an account's row): the sections'
 // jump locator, on that row alone. So too a notes switch in History and notes, and the line-up card holding the
 // transcription (where the feature prompts lead: `liveNotes`, `notesAfterSession`, `lineup-transcription`).

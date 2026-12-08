@@ -12,10 +12,11 @@ vi.mock('../../app/useRun', () => ({ useSessionLocked: () => env.locked }));
 import { SettingsPage } from './SettingsPage';
 import useSettingsStore from '../../stores/settingsStore';
 
-const AudioBody = () => <div id="microphone-section">microphone</div>;
+// Stands for the merged session body, the page behind the Session and audio category: the audio tab's microphone row is its target.
+const SessionBody = () => <div id="microphone-section">microphone</div>;
 const opened: Array<string | null | undefined> = [];
 const AccountsBody = ({ openedBy }: { openedBy?: string | null }) => { opened.push(openedBy); return <div id="provider-section">accounts</div>; };
-const bodies = { audio: AudioBody, accounts: AccountsBody };
+const bodies = { lineup: SessionBody, accounts: AccountsBody };
 
 beforeEach(() => {
   env.extension = false; env.locked = false;
@@ -28,9 +29,9 @@ describe('the settings page', () => {
   it('shows the navigation and the content side by side on a wide desktop window', () => {
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     const nav = screen.getByRole('navigation');
-    expect(within(nav).getAllByRole('button', { name: /^(Languages and line-up|Accounts and keys|Local models and storage|Audio|Display|General)/ })).toHaveLength(6);
+    expect(within(nav).getAllByRole('button', { name: /^(Session and audio|Accounts and keys|Local models and storage|Display|General)/ })).toHaveLength(5);
     expect(within(nav).getByRole('button', { name: /Word list/ })).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 2, name: 'Languages and line-up' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Session and audio' })).toBeInTheDocument();
   });
 
   it('shows the list first, then one category, in the extension', () => {
@@ -38,18 +39,18 @@ describe('the settings page', () => {
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
     expect(screen.queryByRole('button', { name: /History/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Audio/ }));
-    expect(screen.getByRole('heading', { level: 2, name: 'Audio' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Session and audio/ }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Session and audio' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Audio/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Session and audio/ })).toBeInTheDocument();
   });
 
   it('opens at a navigation target and highlights its element', () => {
     vi.useFakeTimers();
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     act(() => { useSettingsStore.getState().navigateToSettings('microphone'); });
-    expect(screen.getByRole('heading', { level: 2, name: 'Audio' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Session and audio' })).toBeInTheDocument();
     act(() => { vi.advanceTimersByTime(200); });
     expect(document.getElementById('microphone-section')).toHaveClass('highlight');
     act(() => { vi.advanceTimersByTime(3000); });
@@ -65,7 +66,7 @@ describe('the settings page', () => {
     env.locked = true;
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     expect(screen.getByRole('status')).toHaveTextContent('A session is running');
-    expect(screen.getByRole('button', { name: /^Languages and line-up/ })).toHaveTextContent('Locked during a session');
+    expect(screen.getByRole('button', { name: /^Session and audio/ })).toHaveTextContent('Partly locked during a session');
     expect(screen.getByRole('button', { name: /^Display/ })).toHaveTextContent('Changeable during a session');
     // The owner, 2026-11-17: every download, delete and import there waits for the session to end.
     expect(screen.getByRole('button', { name: /^Local models and storage/ })).toHaveTextContent('Locked during a session');
@@ -77,7 +78,7 @@ describe('the settings page', () => {
     env.extension = true;
     const onClose = vi.fn();
     render(<SettingsPage onClose={onClose} bodies={bodies} />);
-    fireEvent.click(screen.getByRole('button', { name: /^Audio/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Session and audio/ }));
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
@@ -193,7 +194,7 @@ describe('the settings page — keys and how a category was opened', () => {
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     act(() => { useSettingsStore.getState().navigateToSettings('provider'); });
     expect(opened[opened.length - 1]).toBe('provider');
-    fireEvent.click(screen.getByRole('button', { name: /^Audio/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Session and audio/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Accounts and keys/ }));
     expect(opened[opened.length - 1]).toBeNull();
   });
@@ -204,10 +205,10 @@ describe('the settings page — focus in the narrow form', () => {
   it('moves focus to the opened category, and back to its entry in the list', () => {
     env.extension = true;
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
-    fireEvent.click(screen.getByRole('button', { name: /^Audio/ }));
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Audio' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Session and audio/ }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Session and audio' }));
     fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Audio/ }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Session and audio/ }));
   });
 });
 

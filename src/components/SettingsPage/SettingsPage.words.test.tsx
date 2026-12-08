@@ -26,12 +26,11 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('word list locked during a session', () => {
-  it('marks the word list locked like the languages and line-up, while audio is partly and display fully changeable', () => {
+  it('marks the word list locked like the session, whose audio is partly changeable, and display fully changeable', () => {
     env.locked = true;
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     expect(navItem(/^Word list/)).toHaveTextContent('Locked during a session');
-    expect(navItem(/^Languages and line-up/)).toHaveTextContent('Locked during a session');
-    expect(navItem(/^Audio/)).toHaveTextContent('Partly locked during a session');
+    expect(navItem(/^Session and audio/)).toHaveTextContent('Partly locked during a session');
     expect(navItem(/^Display/)).toHaveTextContent('Changeable during a session');
   });
 

@@ -341,22 +341,23 @@ Where the drawing is not drawn (§5.6), the same place shows the same switches a
 
 ### 7.4 Reading the source list again
 
-- The list is read again when the source picker is about to open: on pointer entering it, on focus, and on the
-  keys that open it. Reading starts before the popup opens, so the list it shows is current within one IPC call,
-  except within three seconds of a read that updated the list (`PARTICIPANT_SOURCES_FRESH_MS`,
-  `stores/audioStore.ts`): one opening fires several intents, so no new read is made then. An application started
-  within those seconds appears when a later read or refresh applies a list that holds it; the window holds back
-  reads only, so a refresh can apply such a list before it ends. A read is not applied when a refresh started or
-  applied a list meanwhile: the list stays as that refresh leaves it.
-  A read that fails keeps the list and the choice shown and does not count as a read, so the next intent reads
-  again.
+- The list is read again when the source picker is about to open: on pointer entering it, on focus, and on the keys
+  that open it. Reading starts before the popup opens, and the list changes when the read is applied: a popup that
+  opens while the read is still running shows the list of before. No read is made within three seconds of a read that
+  updated the list (`PARTICIPANT_SOURCES_FRESH_MS`, `stores/audioStore.ts`): one opening fires several intents. An
+  application started within those seconds appears when a later read or refresh applies a list that holds it; the
+  window holds back reads only, so a refresh can apply such a list before it ends. A read is not applied when a
+  refresh started or applied a list meanwhile: the list stays as that refresh leaves it. A read that fails keeps the
+  list and the choice shown and does not count as a read, so the next intent reads again.
 - Also when the Audio tab is shown and when a jump to `participant-source` lands.
 - Only the source list is read (`listSystemAudioSources`, `lib/audio/devices.ts:140-156`), not the heavy
   `refreshDevices`, and the refresh buttons do not spin for it. One read at a time; requests while one runs are
   folded into it.
 - **An automatic read never changes the choice.** If the chosen application is missing from the fresh list (it may
-  simply not be playing at that moment), it stays chosen and stays listed. `setParticipantSources`' reset to the
-  whole system (`audioStore.ts:288-289`) stays only for start-up and the refresh buttons.
+  simply not be playing at that moment), it stays chosen and stays listed. While the whole system stands in for a
+  saved application that was missing, a read that lists the application again keeps the whole system and the saved
+  key. `setParticipantSources`' reset to the whole system, and its return to the saved application, stay only for
+  start-up and the refresh buttons.
 - `DeviceSelect` (`Settings/shared/DeviceSelect.tsx:14-33, 60-67`) has no hook for any of this today; it gains one,
   used by the source picker only.
 

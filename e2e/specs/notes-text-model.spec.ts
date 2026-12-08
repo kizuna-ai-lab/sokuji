@@ -70,10 +70,10 @@ test('notes written by OpenAI\'s text model with the notes model and reasoning c
   expect(version).toMatchObject({ recordId: RECORD, state: 'complete', title: 'Fake notes title', writtenBy: { kind: 'sokuji', model: 'gpt-6-sol', service: 'openai' } });
 });
 
-/** Settings, Languages and line-up, and the Notes card's options unfolded. */
+/** Settings, Session and audio, and the Notes card's options unfolded. */
 async function notesOptions(page: Page) {
   await page.locator('[data-tour="settings-button"]').click();
-  await page.getByRole('navigation').getByRole('button', { name: /^Languages and line-up/ }).click();
+  await page.getByRole('navigation').getByRole('button', { name: /^Session and audio/ }).click();
   const card = page.locator('.lineup-stage').filter({ has: page.getByRole('combobox', { name: 'Notes', exact: true }) });
   await expect(page.getByRole('combobox', { name: 'Notes', exact: true })).toHaveValue('openai');
   await card.getByRole('button', { name: 'OpenAI Text Model options' }).click();

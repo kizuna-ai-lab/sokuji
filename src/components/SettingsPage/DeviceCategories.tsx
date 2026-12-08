@@ -1,8 +1,9 @@
 // src/components/SettingsPage/DeviceCategories.tsx
 //
-// "Local models and storage" and "Audio": today's sections, as they are (providers
+// "Local models and storage" and the Audio tab: today's sections, as they are (providers
 // and stages design, rulings 14 and 16).
 import { useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { presentProviders } from '../../providers/registry';
 import { useMode } from '../../stores/audioStore';
 import { useProviderStore } from '../../stores/providerStore';
@@ -14,7 +15,6 @@ import AudioDeviceSection from '../Settings/sections/AudioDeviceSection';
 import SpeechOutputSection from '../Settings/sections/SpeechOutputSection';
 import SystemAudioSection from '../Settings/sections/SystemAudioSection';
 import type { CategoryBodyProps } from './SettingsPage';
-import { AudioModeSwitch } from './AudioModeSwitch';
 
 /** Every downloaded model in one place: the local provider's storage page, the readings dictionary with it. */
 export function ModelsCategory({ locked }: CategoryBodyProps) {
@@ -36,15 +36,16 @@ export function ModelsCategory({ locked }: CategoryBodyProps) {
   return <ModelsPage locked={locked} settings={settings} pair={pair} />;
 }
 
-/** The mode, then microphone, speech, the other side's audio — today's hierarchy and locks. The mode switch is here so
- *  the drawing and the devices of each mode can be seen without the session's picker (owner, 2026-11-15). */
+/** The Audio tab: its intro, then microphone, speech, the other side's audio — today's hierarchy and locks. The mode
+ *  switch is above the tabs now, once for the page (owner, 2026-12-08). */
 export function AudioCategory({ locked }: CategoryBodyProps) {
+  const { t } = useTranslation();
   const mode = useMode();
   const lockMic = locked && mode === 'participant';
   const lockParticipant = mode === 'speaker';
   return (
     <>
-      <AudioModeSwitch locked={locked} />
+      <p className="settings-page__intro">{t('settingsPage.intro.audio', "Microphone, speech and the other side's audio. Everything except \"Translation the other side hears\" can be changed during a session.")}</p>
       <AudioDeviceSection isSessionActive={locked} isLocked={lockMic} />
       <SpeechOutputSection isSessionActive={locked} />
       <SystemAudioSection isSessionActive={locked} isLocked={lockParticipant} />

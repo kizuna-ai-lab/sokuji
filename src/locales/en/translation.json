@@ -407,6 +407,9 @@
     "virtualMicTabs": "Virtual microphone · the meeting tab",
     "lockedByMode": "Not in \"{{mode}}\" mode. Your setting is kept.",
     "rowLockedByRun": "Fixed for this session; stop it to change.",
+    "onlyTranscribes": "This session only transcribes.",
+    "translateNotFaceToFace": "Not available face to face: no service that transcribes alone supports it yet.",
+    "translateNeedsTranscriber": "This service translates as soon as it connects, so it cannot transcribe only. Choose a transcriber that can.",
     "realVoiceVolume": "Original Audio Volume",
     "mutualExclusivityNotice": "Audio Conflict",
     "mutualExclusivityParticipantTitle": "Cannot enable Other's audio",
@@ -989,7 +992,7 @@
     },
     "lineup": {
       "title": "The line-up this sets up",
-      "later": "You can change each stage later in Settings → Languages and line-up."
+      "later": "You can change each stage later in Settings → Session and audio."
     }
   },
   "tour": {
@@ -1288,7 +1291,7 @@
       "summary": "{{count}} downloaded, {{size}} in all",
       "import": "Import a model from files",
       "sessionTitle": "Models for the session (the “This device” service)",
-      "sessionHint": "Stages set to “This device” in “Languages and line-up” use the models downloaded here.",
+      "sessionHint": "Stages set to “This device” in “Session and audio” use the models downloaded here.",
       "otherLanguages": "Models for other languages ({{count}})",
       "helpersTitle": "Helper models",
       "helpersHint": "Small models that belong to no one stage.",
@@ -1305,7 +1308,7 @@
       "webgpuTab": "WASM/WebGPU engine",
       "webgpuTitle": "WASM/WebGPU engine",
       "nativeHint": "Ships with the app and runs on this computer.",
-      "webgpuHintNamed": "Runs in the app’s own window and uses the GPU when there is one. Stages set to “{{provider}}” in “Languages and line-up” use the models downloaded here.",
+      "webgpuHintNamed": "Runs in the app’s own window and uses the GPU when there is one. Stages set to “{{provider}}” in “Session and audio” use the models downloaded here.",
       "otherDirection": "Showing the models for {{from}} → {{to}}, the direction you came from.",
       "showDirection": "Show {{from}} → {{to}}",
       "engineHintNative": "The engine the native models run on.",
@@ -1313,7 +1316,7 @@
       "tabNone": "No models downloaded",
       "tabs": "Engine",
       "toHelpers": "Helper models",
-      "downloadedChoose": "Downloaded. Choose it in “Languages and line-up” to use it in a session.",
+      "downloadedChoose": "Downloaded. Choose it in “Session and audio” to use it in a session.",
       "goChoose": "Choose",
       "dismiss": "Dismiss",
       "remove": "Remove",
@@ -1708,7 +1711,7 @@
     "org_wallet_frozen_owner_unnamed": "The organization's account is paused. Contact Sokuji support, or use your own balance.",
     "model_missing": "The service does not offer this model: {{detail}}",
     "quota": "The service account has no credit left: {{detail}}",
-    "text_model_unset": "Choose a model for the translation, or type its name, in “Languages and line-up”.",
+    "text_model_unset": "Choose a model for the translation, or type its name, in “Session and audio”.",
     "address_missing": "Enter the compatible service's address in “Accounts and keys” before starting.",
     "address_invalid": "The compatible service's address cannot be used: {{detail}}",
     "saved_to_history": "Saved to History: you can view the transcript and write notes.",
@@ -1891,7 +1894,7 @@
     "partlyLocked": "Partly locked during a session",
     "lockedLine": "A session is running. Languages, the line-up, the word list, models and keys are locked; audio, display and the rest can be changed.",
     "categories": {
-      "lineup": "Languages and line-up",
+      "lineup": "Session and audio",
       "words": "Word list and background",
       "accounts": "Accounts and keys",
       "models": "Local models and storage",
@@ -1908,7 +1911,7 @@
       "app": "App"
     },
     "words": {
-      "lineup": "language, languages, speech mode, push to talk, transcription, translation, speech, voice, provider, model, line-up",
+      "lineup": "language, languages, speech mode, push to talk, transcription, translation, speech, voice, provider, model, line-up, microphone, noise suppression, echo, speaker, headphones, monitor, passthrough, virtual microphone, system audio",
       "words": "word list, terms, glossary, background",
       "accounts": "account, sign in, api key, keys, credential, balance",
       "models": "models, download, storage, delete, disk",
@@ -1983,6 +1986,7 @@
         "keyNotVerified": "Key not verified",
         "checkingKey": "Checking the key…",
         "notUsed": "Not used this time",
+        "notTranscribingAlone": "This service cannot transcribe on its own.",
         "languageNotSpoken": "Unsupported language",
         "cannotCombine": "Can't be combined",
         "notAvailable": "Not available here",
@@ -2030,7 +2034,9 @@
       "notesNeedSignInOrChoose": "Sign in, or choose OpenAI here, to have notes written.",
       "notesNeedSignInOrKeyAndChoose": "Sign in, or add an OpenAI key in Accounts and keys and choose OpenAI here, to have notes written.",
       "speechNotUsed": "Nothing is read aloud this time: the translation shows as text only.",
-      "speechHowToHear": "To have it read aloud, choose “hear” in the sentence above."
+      "speechHowToHear": "To have it read aloud, choose “hear” in the sentence above.",
+      "onlyTranscribes": "This session only transcribes. Turn Translate back on above to translate.",
+      "moreAfterSetup": "Other services appear here once set up in Accounts and keys."
     },
     "display": {
       "surface": "Which display",
@@ -2053,10 +2059,13 @@
       "empty": "Nothing shows here now: both sides are set to “Nothing”."
     },
     "intro": {
-      "accounts": "Accounts and keys: each service is filled in once. Once it is, what it can do is chosen in \"Languages and line-up\".",
+      "accounts": "Accounts and keys: each service is filled in once. Once it is, what it can do is chosen in \"Session and audio\".",
       "models": "Every model downloaded to this computer is managed here: the ones sessions use, the helpers, and imported voices.",
       "audio": "Microphone, speech and the other side's audio. Everything except \"Translation the other side hears\" can be changed during a session.",
       "display": "The same values as the buttons above the conversation and on the caption bar: change them on either side, and they apply at once. The main window and caption mode each keep their own."
+    },
+    "flow": {
+      "changeTheirAudio": "Change the other side's audio"
     },
     "audio": {
       "micHint": "Where my voice comes in",
@@ -2071,8 +2080,25 @@
         "caption": "Where the sound goes. Lit lines are on now, dashed ones off; they follow the switches below.",
         "translate": "Translate",
         "speech": "Speech",
+        "transcribe": "Transcribe",
+        "transcribeTranslate": "Transcribe + translate",
+        "transcribeTranslateSpeech": "Transcribe + translate + speech",
+        "joiner": " + ",
+        "notes": "Notes",
+        "notInEffect": "· not in effect yet",
         "ariaSteps": "Where the sound goes: what I say is translated, then made into speech that goes into the virtual microphone for the other side, and plays on my side too when I hear it; what the other side says is translated, then made into speech that plays on my playback device. With a speech switch off, the translation is made but not spoken.",
-        "goTo": "Go to the “{{name}}” setting"
+        "goTo": "Go to the “{{name}}” setting",
+        "translateTipOn": "Translate · on. Off means transcribe only; both rows change together.",
+        "translateTipOff": "Translate · off: this session only transcribes.",
+        "switchOtherHears": "The other side hears",
+        "switchIHear": "I hear",
+        "switchLive": "Live",
+        "switchAfter": "After",
+        "groupBoth": "Both sides",
+        "groupMine": "What I say",
+        "groupTheirs": "What the other side says",
+        "groupNotes": "Notes",
+        "translateHint": "Off = transcribe only"
       }
     },
     "general": {
@@ -2252,13 +2278,13 @@
     "saveNotesTxt": "Save notes (.txt)",
     "copyNotes": "Copy notes",
     "notesFailure": {
-      "no-service": "No notes service is set up. Choose one in Languages and line-up and add its key.",
+      "no-service": "No notes service is set up. Choose one in Session and audio and add its key.",
       "no-topics": "The notes model wrote no topics.",
       "not-json": "The notes model did not answer in the expected form.",
       "no-answer": "The notes model gave no answer.",
       "network": "The notes service could not be reached.",
       "timeout": "The notes service did not answer in time.",
-      "no-model": "No notes model is chosen. Choose one on the Notes card of Languages and line-up.",
+      "no-model": "No notes model is chosen. Choose one on the Notes card of Session and audio.",
       "refused": "The service refused the request ({{status}}).",
       "sign-in": "Sign in to Kizuna AI to write notes with it.",
       "unavailable": "Notes by Kizuna AI are not available yet.",
@@ -2351,7 +2377,7 @@
     "notesExplainKizuna": "For each session, the text of its sentences, their numbers, which side and speaker said them, and the spellings in your word list go through Kizuna AI’s server to OpenAI, which writes the notes. Kizuna AI keeps none of it. It is paid from the balance that pays for your sessions. Never the audio or the translation.",
     "liveExplainKizuna": "During a session, every 20 seconds the new sentences (their text, numbers, and which side and speaker said them), the notes so far and the spellings in your word list go through Kizuna AI’s server to OpenAI, which writes the notes. Kizuna AI keeps none of it. It is paid from the balance that pays for your sessions. Never the audio or the translation.",
     "notesModelKizuna": "Kizuna AI writes the notes with {{model}}.",
-    "notesModelLineUp": "Chosen with the notes service, on the Notes card of Languages and line-up.",
+    "notesModelLineUp": "Chosen with the notes service, on the Notes card of Session and audio.",
     "copyConversation": "Copy the conversation",
     "saveConversationTxt": "Save the conversation (.txt)",
     "saveConversationJson": "Save the conversation (.json)",

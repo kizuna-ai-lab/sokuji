@@ -98,7 +98,7 @@ describe('NativeModelsGroup', () => {
     act(() => { useNativeModelStore.setState({ statuses: { m: 'downloading' } } as never); });
     expect(screen.queryByRole('status')).toBeNull();
     act(() => { useNativeModelStore.setState({ statuses: { m: 'ready' } } as never); });
-    expect(screen.getByRole('status').textContent).toMatch(/Languages and line-up/);
+    expect(screen.getByRole('status').textContent).toMatch(/Session and audio/);
     fireEvent.click(screen.getByRole('button', { name: 'Choose' }));
     expect(navigate).toHaveBeenCalledWith('lineup');
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
