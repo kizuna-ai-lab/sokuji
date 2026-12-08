@@ -666,6 +666,13 @@ describe('LanguagePairSection — transcription only', () => {
     expect(onChange).toHaveBeenCalledWith({ source: 'ja', target: 'en' });
   });
 
+  // A pair whose old source is not the first-ordered option: normalizing would move the target to 'en', the swap keeps 'zh'.
+  it('Me: the swap keeps the old source as the hidden target, not whatever normalizing would pick', () => {
+    const onChange = draw({ source: 'zh', target: 'ja' }, vi.fn(), { sentence: only('speaker'), provider: alone });
+    fireEvent.change(screen.getByLabelText('settings.langSentence.iSpeak'), { target: { value: 'ja' } });
+    expect(onChange).toHaveBeenCalledWith({ source: 'ja', target: 'zh' });
+  });
+
   it('off: the target list still leaves out the source, as today', () => {
     draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: { mode: 'participant', textOnly: false }, provider: alone });
     expect(codesOf(screen.getByLabelText('settings.langSentence.theySpeak'))).toEqual(['ja', 'zh']);
