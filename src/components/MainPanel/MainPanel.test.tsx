@@ -1324,7 +1324,8 @@ describe('MainPanel under the translations-only display mode', () => {
   /**
    * One run, left stopped with its conversation on screen. The fake always speaks both sides, so a run that
    * "only transcribed" is told to the conversation as its stages say it (translation: null), the way a
-   * transcription-only run's shape freezes them.
+   * transcription-only run's shape freezes them: the real run does so (`app/session.transcriptionOnly.test.ts`), which
+   * the fake here cannot be made to do.
    */
   async function runOnce(container: HTMLElement, transcribedOnly: boolean): Promise<void> {
     await start(container);
