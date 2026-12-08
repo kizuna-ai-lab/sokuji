@@ -77,6 +77,9 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   lineup_source_not_fixed: '{{provider}} needs to know the spoken language. Choose it instead of “Auto Detect”, or choose another translation service.',
   lineup_pair_not_translated: '{{provider}} does not translate {{source}} into {{target}}. Choose other languages, or another translation service.',
   lineup_face_to_face_apart: 'Face-to-face needs one service to transcribe and translate. Choose {{provider}} for translation too, or set “Other side” to “In a meeting”.',
+  // Translate is off (transcribe only, owner 2026-12-08): Translate is the switch's own name.
+  lineup_not_transcribing_alone: 'Translate is off (transcribe only), and {{provider}} cannot transcribe on its own. Choose another service for transcription, or turn Translate back on.',
+  lineup_face_to_face_transcribing_only: 'Transcribe only is not available face to face. Turn Translate back on, or have the other side join from a meeting.',
   // A managed lease refused a start, by what blocks the account (its 409's `blocker`).
   session_in_use: 'Another window or device is using this account. Stop the session there, or if Sokuji just closed unexpectedly, try again in a minute.',
   previous_session_ending: 'Your previous session is still ending. Please try again in a minute.',

@@ -7,6 +7,8 @@ import type { LineUp, RunStage } from '../lineup/types';
 import { compose } from './compose';
 import type { ComposeInput } from './compose';
 import type { AnyProvider } from '../provider/types';
+import { RELEASED } from '../../providers/registry';
+import { transcribesOnly } from './read';
 import { planOf, stubHosts, stubProvider } from './testing';
 import { isRefusal } from './types';
 import type { PlanRefusal, PlanRefusalCode, RunPlan } from './types';
@@ -165,6 +167,45 @@ describe('compose', () => {
       const old = oldRunOf({ ...l, summarisation: null });
       expect(!isRefusal(got), JSON.stringify(l)).toBe(old.ok);
       if (old.ok && !isRefusal(got)) expect(got.units.map((u) => u.provider.id), JSON.stringify(l)).toEqual([old.provider]);
+    }
+  });
+});
+
+describe('compose with transcription only', () => {
+  // The released providers, as the app offers them: a unit that transcribes alone is a real unit's.
+  const real: ComposeInput = { providers: [...RELEASED], settings: (id) => RELEASED.find((p) => p.id === id)?.settings.defaults };
+
+  it('composes the transcriber alone and ignores the other stages', () => {
+    const plan = compose({ transcription: 'soniox', translation: 'bing', speech: 'edge', transcriptionOnly: true }, real);
+    expect(isRefusal(plan)).toBe(false);
+    expect((plan as RunPlan).units).toHaveLength(1);
+    expect((plan as RunPlan).units[0].stages).toEqual(['transcription']);
+    expect(transcribesOnly(plan as RunPlan)).toBe(true);
+  });
+
+  it('a translation or speech left out is no refusal', () => {
+    expect(isRefusal(compose({ transcription: 'soniox', translation: null, speech: null, transcriptionOnly: true }, real))).toBe(false);
+  });
+
+  it('a translation or speech this build does not offer is no refusal either', () => {
+    expect(isRefusal(compose({ transcription: 'soniox', translation: 'nope', speech: 'palabraai', transcriptionOnly: true }, { ...real, providers: real.providers.filter((p) => p.id !== 'palabraai') }))).toBe(false);
+  });
+
+  it('a transcriber that cannot transcribe alone is refused', () => {
+    expect(compose({ transcription: 'openai', translation: 'openai', speech: 'openai', transcriptionOnly: true }, real))
+      .toEqual({ refused: 'lineup_not_transcribing_alone', stage: 'transcription', provider: 'openai' });
+  });
+
+  it('a transcription left out or not offered is refused as it is without the flag', () => {
+    expect(compose({ transcription: null, translation: null, speech: null, transcriptionOnly: true }, real)).toEqual({ refused: 'lineup_incomplete', stage: 'transcription' });
+    expect(compose({ transcription: 'palabraai', translation: null, speech: null, transcriptionOnly: true }, { ...real, providers: real.providers.filter((p) => p.id !== 'palabraai') }))
+      .toEqual({ refused: 'lineup_not_offered', stage: 'transcription', provider: 'palabraai' });
+  });
+
+  it('with the flag off or false, the line-up composes as before', () => {
+    for (const transcriptionOnly of [undefined, false]) {
+      const plan = compose({ ...all('soniox'), transcriptionOnly }, real) as RunPlan;
+      expect(plan.byStage.translation).toBeDefined();
     }
   });
 });

@@ -226,6 +226,21 @@ describe('the plan of a stored line-up', () => {
     expect(planFromStores()).toBe(found);
   });
 
+  it('with transcription only, a translation naming a provider not offered here is still ready: only the transcriber is awaited', () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'palabraai', speech: 'nope', summarisation: null, transcriptionOnly: true }, stored: true, unstoredProvider: null });
+    useProviderStore.setState({ entries: { soniox: sonioxEntry } });
+    const found = planFromStores();
+    if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
+    expect(found.plan.units.map((u) => [u.provider.id, u.stages])).toEqual([['soniox', ['transcription']]]);
+    expect(Object.keys(found.accounts)).toEqual(['soniox']);
+  });
+
+  it('without transcription only, the same line-up is refused', () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'palabraai', speech: 'nope', summarisation: null }, stored: true, unstoredProvider: null });
+    useProviderStore.setState({ entries: { soniox: sonioxEntry } });
+    expect(planFromStores()).toMatchObject({ state: 'refused' });
+  });
+
   it('all on one provider, is the plan of that provider alone', () => {
     stored('soniox', 'soniox', 'soniox');
     useProviderStore.setState({ entries: { soniox: sonioxEntry } });

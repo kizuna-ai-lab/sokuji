@@ -310,3 +310,31 @@ describe('choosing a provider for a stage', () => {
     ].sort());
   });
 });
+
+describe('choosing with transcription only on', () => {
+  const only = (lineUp: LineUp): LineUp => ({ ...lineUp, transcriptionOnly: true });
+
+  it('keeps the flag on the line-up it returns, and moves what it moves without the flag', () => {
+    for (const [from, stage, id] of [
+      [kizuna, 'transcription', 'local_inference'], [local, 'translation', 'soniox'], [soniox, 'speech', 'edge'], [soniox, 'transcription', 'local_inference'],
+    ] as const) {
+      const off = choose(from, stage, id);
+      const on = choose(only(from), stage, id);
+      expect(on.lineUp.transcriptionOnly, `${stage} ${id}`).toBe(true);
+      expect({ ...on.lineUp, transcriptionOnly: undefined }, `${stage} ${id}`).toEqual({ ...off.lineUp, transcriptionOnly: undefined });
+      expect(on.moved).toEqual(off.moved);
+      expect(on.followed).toEqual(off.followed);
+    }
+  });
+
+  it('leaving Kizuna AI Soniox for this device gives the same translation with and without the flag', () => {
+    expect(choose(only(kizuna), 'transcription', 'local_inference').lineUp.translation).toBe(choose(kizuna, 'transcription', 'local_inference').lineUp.translation);
+  });
+
+  it('a voice that cannot stay beside the chosen text side follows it, as without the flag', () => {
+    const off = chooseNotAlone(kizuna, 'translation', 'bing');
+    const on = chooseNotAlone(only(kizuna), 'translation', 'bing');
+    expect(on.followed).toEqual(off.followed);
+    expect(on.lineUp.speech).toBe(off.lineUp.speech);
+  });
+});

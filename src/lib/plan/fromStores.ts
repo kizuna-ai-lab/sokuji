@@ -64,7 +64,8 @@ function storedPlan(lineUp: LineUp, providers: readonly AnyProvider[], entries: 
   // before any settings are read.
   const hosts: AnyProvider[] = [];
   let complete = true;
-  for (const stage of RUN_STAGES) {
+  // With Translate off only the transcriber is composed, so only its entry is awaited.
+  for (const stage of lineUp.transcriptionOnly ? (['transcription'] as const) : RUN_STAGES) {
     const host = optionFor(lineUp, stage)?.host;
     const provider = host === undefined ? undefined : providers.find((p) => p.id === host);
     if (!provider) complete = false;

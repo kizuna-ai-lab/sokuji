@@ -1641,6 +1641,8 @@
     "lineup_source_not_fixed": "Usługa {{provider}} musi znać język mówiony. Wybierz go zamiast opcji „Automatyczne Wykrywanie” albo wybierz inną usługę tłumaczenia.",
     "lineup_pair_not_translated": "Usługa {{provider}} nie tłumaczy w kierunku {{source}} → {{target}}. Wybierz inne języki albo inną usługę tłumaczenia.",
     "lineup_face_to_face_apart": "Tryb „Twarzą w twarz” wymaga jednej usługi do transkrypcji i tłumaczenia. Wybierz usługę {{provider}} także do tłumaczenia albo ustaw „Gdzie jest rozmówca” na „Na spotkaniu”.",
+    "lineup_not_transcribing_alone": "„Tłumaczenie” jest wyłączone (tylko transkrypcja), a usługa {{provider}} nie potrafi transkrybować samodzielnie. Wybierz inną usługę do transkrypcji albo włącz „Tłumaczenie” z powrotem.",
+    "lineup_face_to_face_transcribing_only": "Sama transkrypcja nie jest dostępna w trybie twarzą w twarz. Włącz „Tłumaczenie” z powrotem albo niech druga strona dołączy ze spotkania.",
     "session_in_use": "Inne okno lub urządzenie korzysta z tego konta. Zatrzymaj tam sesję, a jeśli Sokuji właśnie nieoczekiwanie się zamknął, spróbuj ponownie za minutę.",
     "previous_session_ending": "Twoja poprzednia sesja wciąż się kończy. Spróbuj ponownie za minutę.",
     "app_capture_lost_using_system_audio": "Przechwytywanie aplikacji zostało przerwane, więc tłumaczony jest teraz cały dźwięk systemowy.",

@@ -27,6 +27,11 @@ export interface LineUp {
   translation: string | null;
   speech: string | null;
   summarisation: string | null;
+  /**
+   * Translate is off (owner, 2026-12-08): the session only transcribes, with the transcriber alone. Absent: off the
+   * switch, a session translates as before. The translation and speech choices are kept while it is on.
+   */
+  transcriptionOnly?: boolean;
 }
 
 /**

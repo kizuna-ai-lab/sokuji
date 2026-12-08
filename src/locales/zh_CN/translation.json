@@ -1641,6 +1641,8 @@
     "lineup_source_not_fixed": "{{provider}} 需要知道所说的语言。请选择具体语言来代替“自动检测”，或选择其他翻译服务。",
     "lineup_pair_not_translated": "{{provider}} 不支持 {{source}} → {{target}} 的翻译。请选择其他语言，或选择其他翻译服务。",
     "lineup_face_to_face_apart": "“面对面”需要由同一个服务完成转写和翻译。请为翻译也选择 {{provider}}，或把“对方在哪里”设为“在线会议”。",
+    "lineup_not_transcribing_alone": "「翻译」已关掉（只转写），{{provider}} 不能单独转写。请为转写另选一个服务，或重新打开「翻译」。",
+    "lineup_face_to_face_transcribing_only": "面对面时不能只转写。请重新打开「翻译」，或把对方改为在会议里。",
     "session_in_use": "另一个窗口或设备正在使用此账户。请在那里停止会话；如果 Sokuji 刚刚意外关闭，请 1 分钟后重试。",
     "previous_session_ending": "你的上一个会话仍在结束中。请 1 分钟后重试。",
     "app_capture_lost_using_system_audio": "应用采集已停止，现在改为翻译整个系统的声音。",

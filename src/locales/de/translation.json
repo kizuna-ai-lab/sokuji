@@ -1641,6 +1641,8 @@
     "lineup_source_not_fixed": "{{provider}} muss die gesprochene Sprache kennen. Wählen Sie sie statt „Automatische Erkennung“ oder wählen Sie einen anderen Übersetzungsdienst.",
     "lineup_pair_not_translated": "{{provider}} übersetzt nicht {{source}} → {{target}}. Wählen Sie andere Sprachen oder einen anderen Übersetzungsdienst.",
     "lineup_face_to_face_apart": "„Vor Ort“ braucht einen Dienst, der transkribiert und übersetzt. Wählen Sie {{provider}} auch für die Übersetzung oder stellen Sie „Wo ist das Gegenüber?“ auf „In einem Meeting“.",
+    "lineup_not_transcribing_alone": "„Übersetzen“ ist aus (nur transkribieren), und {{provider}} kann nicht allein transkribieren. Wählen Sie einen anderen Dienst für die Transkription oder schalten Sie „Übersetzen“ wieder ein.",
+    "lineup_face_to_face_transcribing_only": "Nur transkribieren ist vor Ort nicht möglich. Schalten Sie „Übersetzen“ wieder ein oder lassen Sie das Gegenüber aus einem Meeting teilnehmen.",
     "session_in_use": "Ein anderes Fenster oder Gerät verwendet dieses Konto. Beenden Sie die Sitzung dort, oder versuchen Sie es in einer Minute erneut, falls Sokuji gerade unerwartet geschlossen wurde.",
     "previous_session_ending": "Ihre vorherige Sitzung wird noch beendet. Bitte versuchen Sie es in einer Minute erneut.",
     "app_capture_lost_using_system_audio": "Die App-Erfassung wurde beendet, daher wird stattdessen das gesamte Systemaudio übersetzt.",

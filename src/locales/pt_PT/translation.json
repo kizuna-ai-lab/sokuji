@@ -1641,6 +1641,8 @@
     "lineup_source_not_fixed": "{{provider}} precisa de saber que idioma é falado. Escolha-o em vez de «Detecção Automática» ou escolha outro serviço de tradução.",
     "lineup_pair_not_translated": "{{provider}} não traduz {{source}} → {{target}}. Escolha outros idiomas ou outro serviço de tradução.",
     "lineup_face_to_face_apart": "«Cara a cara» precisa de um único serviço para transcrever e traduzir. Escolha {{provider}} também para a tradução ou defina «Onde está o outro» como «Numa reunião».",
+    "lineup_not_transcribing_alone": "«Traduzir» está desativado (apenas transcrição) e {{provider}} não consegue transcrever sozinho. Escolha outro serviço para a transcrição ou volte a ativar «Traduzir».",
+    "lineup_face_to_face_transcribing_only": "Apenas transcrição não está disponível cara a cara. Volte a ativar «Traduzir» ou faça o outro participar a partir de uma reunião.",
     "session_in_use": "Outra janela ou outro dispositivo está a utilizar esta conta. Termine a sessão aí ou, se o Sokuji acabou de fechar inesperadamente, tente novamente dentro de um minuto.",
     "previous_session_ending": "A sua sessão anterior ainda está a ser terminada. Tente novamente dentro de um minuto.",
     "app_capture_lost_using_system_audio": "A captação da aplicação parou, pelo que todo o áudio do sistema está agora a ser traduzido.",

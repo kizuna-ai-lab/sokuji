@@ -1641,6 +1641,8 @@
     "lineup_source_not_fixed": "Kailangang malaman ng {{provider}} ang wikang sinasalita. Piliin ito sa halip na “Awtomatikong Detekta”, o pumili ng ibang serbisyo sa pagsasalin.",
     "lineup_pair_not_translated": "Hindi isinasalin ng {{provider}} ang {{source}} → {{target}}. Pumili ng ibang mga wika, o ibang serbisyo sa pagsasalin.",
     "lineup_face_to_face_apart": "Kailangan ng “Magkaharap” ng iisang serbisyo para sa transkripsyon at pagsasalin. Piliin din ang {{provider}} para sa pagsasalin, o itakda ang “Nasaan ang kausap” sa “Nasa meeting”.",
+    "lineup_not_transcribing_alone": "Naka-off ang “Isalin” (transkripsyon lang), at hindi kayang mag-transcribe nang mag-isa ng {{provider}}. Pumili ng ibang serbisyo para sa transkripsyon, o i-on muli ang “Isalin”.",
+    "lineup_face_to_face_transcribing_only": "Hindi available ang transkripsyon lang nang magkaharap. I-on muli ang “Isalin”, o ipasali ang kausap mula sa isang meeting.",
     "session_in_use": "May ibang window o device na gumagamit ng account na ito. Ihinto roon ang session, o kung biglang nagsara ang Sokuji, subukang muli pagkalipas ng isang minuto.",
     "previous_session_ending": "Tinatapos pa ang iyong nakaraang session. Pakisubukang muli pagkalipas ng isang minuto.",
     "app_capture_lost_using_system_audio": "Huminto ang capture ng app, kaya isinasalin na ngayon ang buong system audio.",

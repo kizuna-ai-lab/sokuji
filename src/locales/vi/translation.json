@@ -1641,6 +1641,8 @@
     "lineup_source_not_fixed": "{{provider}} cần biết ngôn ngữ được nói. Hãy chọn ngôn ngữ đó thay cho “Tự động phát hiện”, hoặc chọn một dịch vụ dịch khác.",
     "lineup_pair_not_translated": "{{provider}} không dịch {{source}} → {{target}}. Hãy chọn ngôn ngữ khác, hoặc một dịch vụ dịch khác.",
     "lineup_face_to_face_apart": "“Mặt đối mặt” cần một dịch vụ vừa chép lời vừa dịch. Hãy chọn {{provider}} cho cả khâu dịch, hoặc đặt “Phía bên kia” thành “Trong cuộc họp”.",
+    "lineup_not_transcribing_alone": "“Dịch” đang tắt (chỉ chép lời), và {{provider}} không thể tự chép lời một mình. Hãy chọn một dịch vụ khác để chép lời, hoặc bật lại “Dịch”.",
+    "lineup_face_to_face_transcribing_only": "Không thể chỉ chép lời khi gặp mặt trực tiếp. Hãy bật lại “Dịch”, hoặc để phía bên kia tham gia từ một cuộc họp.",
     "session_in_use": "Một cửa sổ hoặc thiết bị khác đang dùng tài khoản này. Hãy dừng phiên ở đó, hoặc nếu Sokuji vừa đóng đột ngột, hãy thử lại sau một phút.",
     "previous_session_ending": "Phiên trước của bạn vẫn đang kết thúc. Vui lòng thử lại sau một phút.",
     "app_capture_lost_using_system_audio": "Việc thu ứng dụng đã dừng, nên toàn bộ âm thanh hệ thống đang được dịch thay thế.",

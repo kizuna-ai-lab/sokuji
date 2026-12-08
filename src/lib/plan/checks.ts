@@ -174,6 +174,8 @@ export function refusalNotice(refusal: PlanRefusal, lineUp: Readonly<Pick<LineUp
     lineup_source_not_fixed: `${named} translates from one stated language, and the source is detected automatically.`,
     lineup_pair_not_translated: `${named} does not translate ${source ?? 'the source'} into ${target ?? 'the target'}.`,
     lineup_face_to_face_apart: `Face-to-face needs ${named} to translate what it transcribes, and another provider translates.`,
+    lineup_not_transcribing_alone: `Translate is off, and ${named} cannot transcribe on its own.`,
+    lineup_face_to_face_transcribing_only: 'Face-to-face needs Translate on.',
   };
   return {
     code: refused,

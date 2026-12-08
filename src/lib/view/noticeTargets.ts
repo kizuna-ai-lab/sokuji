@@ -29,6 +29,8 @@ export const NOTICE_TARGETS: Readonly<Record<string, string>> = {
   lineup_source_not_fixed: 'lineup',
   lineup_pair_not_translated: 'lineup',
   lineup_face_to_face_apart: 'lineup',
+  lineup_not_transcribing_alone: 'lineup',
+  lineup_face_to_face_transcribing_only: 'lineup',
   credentials_missing: 'provider',
   // A compatible service's address is entered beside its key (text models, part B).
   address_missing: 'provider',

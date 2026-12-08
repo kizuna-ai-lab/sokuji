@@ -1641,6 +1641,8 @@
     "lineup_source_not_fixed": "{{provider}} perlu tahu bahasa yang dituturkan. Pilih bahasa itu sebagai ganti “Kesan Automatik”, atau pilih perkhidmatan terjemahan lain.",
     "lineup_pair_not_translated": "{{provider}} tidak menterjemah {{source}} → {{target}}. Pilih bahasa lain, atau perkhidmatan terjemahan lain.",
     "lineup_face_to_face_apart": "“Bersemuka” memerlukan satu perkhidmatan untuk transkripsi dan terjemahan. Pilih {{provider}} untuk terjemahan juga, atau tetapkan “Kedudukan pihak lain” kepada “Dalam mesyuarat”.",
+    "lineup_not_transcribing_alone": "“Terjemah” dimatikan (transkripsi sahaja), dan {{provider}} tidak boleh mentranskrip sendirian. Pilih perkhidmatan lain untuk transkripsi, atau hidupkan semula “Terjemah”.",
+    "lineup_face_to_face_transcribing_only": "Transkripsi sahaja tidak tersedia secara bersemuka. Hidupkan semula “Terjemah”, atau minta pihak lain menyertai daripada mesyuarat.",
     "session_in_use": "Tetingkap atau peranti lain sedang menggunakan akaun ini. Hentikan sesi di sana, atau jika Sokuji baru sahaja tertutup tanpa dijangka, cuba lagi dalam seminit.",
     "previous_session_ending": "Sesi anda sebelum ini masih sedang ditamatkan. Sila cuba lagi dalam seminit.",
     "app_capture_lost_using_system_audio": "Tangkapan aplikasi terhenti, jadi semua audio sistem kini diterjemahkan.",
