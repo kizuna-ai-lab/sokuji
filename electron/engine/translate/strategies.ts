@@ -77,15 +77,39 @@ export const GEMMA_LANG_NAME: Readonly<Record<string, string>> = {
 /** 'en' → 'English'; an unknown code passes through unchanged. */
 const gemmaName = (code: string) => (Object.hasOwn(GEMMA_LANG_NAME, code) ? GEMMA_LANG_NAME[code] : code);
 
+// The kind comes from a constant: the wire-consistency test reads every `type: '…'` literal under electron/engine as an
+// outbound message type.
+const NAME_KIND: Intl.DisplayNamesType = 'language';
+const ENGLISH_NAMES = new Intl.DisplayNames(['en'], { type: NAME_KIND });
+
+/**
+ * A language's English name for a model's own instruction: Gemma's table, else ICU's ('fil' → 'Filipino'), else the
+ * input unchanged (ICU echoes a tag it has no name for, lower-cased: 'English' would come back 'english').
+ */
+function languageName(code: string): string {
+  if (Object.hasOwn(GEMMA_LANG_NAME, code)) return GEMMA_LANG_NAME[code];
+  let name: string | undefined;
+  try {
+    name = ENGLISH_NAMES.of(code);
+  } catch {
+    return code; // not a well-formed language tag
+  }
+  return name && name.toLowerCase() !== code.toLowerCase() ? name : code;
+}
+
 /** The HY-MT model cards' instruction, used when no prompt is given; the model detects the source language itself. */
 function hunyuanPrompt(tgt: string): string {
-  const t = tgt ? gemmaName(tgt) : 'the target language';
+  const t = tgt ? languageName(tgt) : 'the target language';
   return `Translate the following text into ${t}. Note that you should only output the translated result without any additional explanation:\n\n`;
 }
 
-/** The one user turn both Hunyuan shapes send. */
+/**
+ * The one user turn both Hunyuan shapes send. The prompt is tokenized with special tokens parsed, so a transcript that
+ * contains `<｜hy_…｜>` text would otherwise open a turn of its own; breaking the prefix keeps it plain text.
+ */
 function hunyuanContent(text: string, systemPrompt: string, tgt: string, wrap: boolean): string {
-  const body = wrap ? `<transcript>${text}</transcript>` : text;
+  const said = text.replaceAll('<｜hy_', '<｜hy ');
+  const body = wrap ? `<transcript>${said}</transcript>` : said;
   return `${systemPrompt || hunyuanPrompt(tgt)}${body}`;
 }
 
