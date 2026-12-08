@@ -123,6 +123,9 @@ const TARGETS: Record<string, Target> = {
   'lineup-transcription-part': { category: 'lineup', tab: 'lineup', anchor: 'lineup-transcription-part', fallback: 'lineup-transcription' },
   'lineup-translation-part': { category: 'lineup', tab: 'lineup', anchor: 'lineup-translation-part', fallback: 'lineup-translation' },
   'lineup-speech-part': { category: 'lineup', tab: 'lineup', anchor: 'lineup-speech-part', fallback: 'lineup-speech' },
+  // The notice that leads from the WASM/WebGPU engine to the native one (owner, 2026-12-09), where the launch reminder
+  // goes; with nothing left to move it is not drawn, and the transcription card is.
+  'lineup-local-engine': { category: 'lineup', tab: 'lineup', anchor: 'lineup-local-engine', fallback: 'lineup-transcription' },
 };
 
 /**

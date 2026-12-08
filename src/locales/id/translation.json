@@ -1996,6 +1996,10 @@
       },
       "speechModeHint": "Kapan potongan ucapan dikirim untuk diterjemahkan; tetap selama sesi",
       "hint": "Layanan mana yang mengerjakan tiap tahap",
+      "localEngine": {
+        "notice": "“{{old}}” tidak diperbarui lagi. “{{native}}” lebih cepat dan dapat memakai lebih banyak model pengenalan.",
+        "switch": "Beralih ke {{native}}"
+      },
       "uses": {
         "turn": "Akhir ucapan",
         "key": "Tombol",

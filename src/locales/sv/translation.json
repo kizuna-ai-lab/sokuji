@@ -1996,6 +1996,10 @@
       },
       "speechModeHint": "När ett stycke tal skickas för översättning; fast under en session",
       "hint": "Vilken tjänst som gör varje steg",
+      "localEngine": {
+        "notice": "”{{old}}” uppdateras inte längre. ”{{native}}” är snabbare och kan använda fler igenkänningsmodeller.",
+        "switch": "Byt till {{native}}"
+      },
       "uses": {
         "turn": "Turslut",
         "key": "Tangent",

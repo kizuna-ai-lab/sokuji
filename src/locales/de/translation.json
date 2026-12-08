@@ -1996,6 +1996,10 @@
       },
       "speechModeHint": "Wann ein Stück Rede zur Übersetzung geht; während einer Sitzung fest",
       "hint": "Welcher Dienst jede Stufe übernimmt",
+      "localEngine": {
+        "notice": "„{{old}}“ wird nicht mehr aktualisiert. „{{native}}“ ist schneller und kann mehr Erkennungsmodelle verwenden.",
+        "switch": "Zu {{native}} wechseln"
+      },
       "uses": {
         "turn": "Redeende",
         "key": "Taste",

@@ -1996,6 +1996,10 @@
       },
       "speechModeHint": "When a stretch of speech goes off to be translated; fixed during a session",
       "hint": "Which service does each stage",
+      "localEngine": {
+        "notice": "{{old}} is no longer updated. {{native}} is faster and can use more recognition models.",
+        "switch": "Switch to {{native}}"
+      },
       "uses": {
         "turn": "Turn end",
         "key": "Key",

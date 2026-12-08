@@ -28,6 +28,8 @@ import {
 import { perHour, useNotesPricing } from '../../lib/notes/notesPricing';
 import { RUN_STAGES, type LineUp, type RunStage, type StageName } from '../../lib/lineup/types';
 import { presentProviders } from '../../providers/registry';
+import { providerNameKey } from '../../providers/nameKey';
+import { useStagesToNative } from '../../lib/lineup/useStagesToNative';
 import { lineUpChangedEvent, useLineUpStore, useStoredLocalStages, useTranscriptionOnly } from '../../stores/lineUpStore';
 import { useModelStatuses, useModelStore } from '../../stores/modelStore';
 import { useNativeModelStatuses, useNativeModelStore } from '../../stores/nativeModelStore';
@@ -331,6 +333,37 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
     if (target) navigateToSettings(null);
   };
 
+  // Where the native engine is offered the WASM/WebGPU engine is no longer updated (owner, 2026-12-09): while a stage
+  // the switch can move is on it, one notice at the top of the line-up says so, and its button moves each such stage
+  // to the native engine as choosing it in that stage's card would, counted the same. Nothing is downloaded: the cards
+  // then say what the native engine still needs, and lead to it. During a session it waits, as the choices do.
+  const toNative = useStagesToNative();
+  const [switching, setSwitching] = useState(false);
+  const switchToNative = async () => {
+    setSwitching(true);
+    try {
+      // In the line-up's order; a stage an earlier choice already moved is not chosen again.
+      for (const stage of toNative) {
+        if (useLineUpStore.getState().lineUp?.[stage] === 'local_inference') await choose(stage, 'local_native');
+      }
+    } finally {
+      setSwitching(false);
+    }
+  };
+  const nativeName = t('providers.local_native.name', 'This device (Native)');
+  const localEngineNotice = toNative.length > 0 && (
+    <div className="lineup-local-engine" id="lineup-local-engine-section">
+      <p className="lineup-local-engine__text">
+        {t('settingsPage.lineup.localEngine.notice', '{{old}} is no longer updated. {{native}} is faster and can use more recognition models.', {
+          old: t(providerNameKey('local_inference'), 'This device (WASM/WebGPU)'), native: nativeName,
+        })}
+      </p>
+      <button type="button" className="lineup-local-engine__switch" disabled={locked || switching} onClick={() => void switchToNative()}>
+        {t('settingsPage.lineup.localEngine.switch', 'Switch to {{native}}', { native: nativeName })}
+      </button>
+    </div>
+  );
+
   // Each card's options (mock v19): the host serving the card's stage, and the stages that host serves. A provider
   // with no options (Bing) declares none (`settingsStages`), and its card has no fold.
   const hostOf = (id: string) => caps(id)?.host ?? id;
@@ -568,6 +601,7 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
           <span>{t('settingsPage.lineup.title', 'Line-up')}</span>
           <small>{t('settingsPage.lineup.hint', 'Which service does each stage')}</small>
         </h3>
+        {localEngineNotice}
         {cards.map((stages) => {
           const first = stages[0];
           const id = lineUp?.[first] ?? '';

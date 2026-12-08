@@ -335,6 +335,35 @@ $settings-column: 900px;
   &__refusal { color: vars.$color-warning; }
 }
 
+// The WASM/WebGPU engine no longer updated (owner, 2026-12-09): one notice at the top of the line-up, drawn as the cards
+// are, its words then the one button that moves the stages to the native engine.
+.lineup-local-engine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 8px 0 0;
+  padding: 10px;
+  border: 1px solid vars.$border-subtle;
+  border-radius: 8px;
+  background: vars.$bg-page;
+  &__text { flex: 1 1 240px; margin: 0; font-size: 12.5px; line-height: 1.5; color: vars.$text-secondary; }
+  &__switch {
+    flex: none;
+    height: 28px;
+    padding: 0 11px;
+    border: 1px solid vars.$color-primary-fill;
+    border-radius: 6px;
+    background: vars.$color-primary-fill;
+    color: vars.$color-on-primary;
+    font-size: 12px;
+    cursor: pointer;
+    &:hover:not(:disabled) { background: vars.$color-primary-fill-hover; }
+    &:disabled { opacity: 0.5; cursor: default; }
+    &:focus-visible { @include vars.focus-ring; }
+  }
+}
+
 // What an option lacks: why it cannot be combined (blocked), or what it needs before a session starts on it.
 .provider-blocked,
 .provider-needs {
@@ -1193,13 +1222,15 @@ $sound-flow-text: 11.5px;
   &__reason { flex-basis: 100%; margin: 0; font-size: 11.5px; line-height: 1.5; color: vars.$color-flow-reason; }
 }
 // A row the page went to (B-27: from the drawing above), or the row a link named (an account's row): the sections'
-// jump locator, on that row alone. So too a notes switch in History and notes, and the line-up card holding the
-// transcription (where the feature prompts lead: `liveNotes`, `notesAfterSession`, `lineup-transcription`).
+// jump locator, on that row alone. So too a notes switch in History and notes, the line-up card holding the
+// transcription, and the notice about the engine no longer updated (where the feature prompts lead: `liveNotes`,
+// `notesAfterSession`, `lineup-transcription`, `lineup-local-engine`).
 .settings-page .setting-row.highlight,
 .settings-page .accounts-row.highlight,
 .settings-page .general-row.highlight,
 .settings-page .lineup-stage.highlight,
-.settings-page .lineup-stage__part.highlight { @include vars.jump-hint; }
+.settings-page .lineup-stage__part.highlight,
+.settings-page .lineup-local-engine.highlight { @include vars.jump-hint; }
 
 // The jump locator's run (vars.jump-hint), for this stylesheet's targets.
 @include vars.jump-hint-keyframes;

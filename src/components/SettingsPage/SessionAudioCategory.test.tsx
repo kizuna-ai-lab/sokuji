@@ -72,6 +72,7 @@ import useAudioStore from '../../stores/audioStore';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
+import { useNativeModelStore } from '../../stores/nativeModelStore';
 
 const local = { transcription: 'local_inference', translation: 'bing', speech: 'local_inference', summarisation: null };
 const edge = { ...local, speech: 'edge' };
@@ -192,6 +193,30 @@ describe('the session and audio page', () => {
     settle();
     expect(tab('Line-up')).toHaveAttribute('aria-selected', 'true');
     expect(document.getElementById(id)).toHaveClass('highlight');
+  });
+
+  // The launch reminder about the WASM/WebGPU engine leads to the line-up's notice (owner, 2026-12-09); with nothing
+  // left to move there is no notice, and the transcription card is lit instead.
+  it('navigating to the notice about the engine no longer updated highlights it, else the transcription card', () => {
+    useNativeModelStore.setState({ bundleStatus: 'absent', catalog: {} });
+    try {
+      useLineUpStore.setState({ lineUp: edge, stored: true });
+      const { unmount } = render(<SettingsPage onClose={vi.fn()} />);
+      go('lineup-local-engine');
+      settle();
+      expect(tab('Line-up')).toHaveAttribute('aria-selected', 'true');
+      expect(document.getElementById('lineup-local-engine-section')).toHaveClass('highlight');
+      act(() => { vi.advanceTimersByTime(3100); });
+      unmount();
+      useLineUpStore.setState({ lineUp: { ...edge, transcription: 'local_native' }, stored: true });
+      render(<SettingsPage onClose={vi.fn()} />);
+      go('lineup-local-engine');
+      settle();
+      expect(document.getElementById('lineup-local-engine-section')).toBeNull();
+      expect(document.getElementById('lineup-transcription-section')).toHaveClass('highlight');
+    } finally {
+      useNativeModelStore.setState({ bundleStatus: 'unknown' });
+    }
   });
 
   it('the same target sent twice brings its tab both times, though the first is still pending', () => {

@@ -1996,6 +1996,10 @@
       },
       "speechModeHint": "Khi nào một đoạn lời nói được gửi đi dịch; cố định trong phiên",
       "hint": "Dịch vụ nào làm từng khâu",
+      "localEngine": {
+        "notice": "“{{old}}” không còn được cập nhật. “{{native}}” nhanh hơn và dùng được nhiều mô hình nhận dạng hơn.",
+        "switch": "Chuyển sang {{native}}"
+      },
       "uses": {
         "turn": "Kết thúc câu",
         "key": "Phím",

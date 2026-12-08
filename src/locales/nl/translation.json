@@ -1996,6 +1996,10 @@
       },
       "speechModeHint": "Wanneer een stuk spraak naar de vertaling gaat; vast tijdens een sessie",
       "hint": "Welke dienst elke stap doet",
+      "localEngine": {
+        "notice": "“{{old}}” wordt niet meer bijgewerkt. “{{native}}” is sneller en kan meer herkenningsmodellen gebruiken.",
+        "switch": "Overstappen op {{native}}"
+      },
       "uses": {
         "turn": "Einde beurt",
         "key": "Toets",

@@ -1996,6 +1996,10 @@
       },
       "speechModeHint": "Quand un passage de parole part en traduction ; fixe pendant une session",
       "hint": "Quel service assure chaque étape",
+      "localEngine": {
+        "notice": "« {{old}} » n’est plus mis à jour. « {{native}} » est plus rapide et peut utiliser davantage de modèles de reconnaissance.",
+        "switch": "Passer à {{native}}"
+      },
       "uses": {
         "turn": "Fin de prise de parole",
         "key": "Touche",

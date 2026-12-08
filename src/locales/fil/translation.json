@@ -1996,6 +1996,10 @@
       },
       "speechModeHint": "Kailan ipinapadala sa pagsasalin ang isang bahagi ng pananalita; hindi nababago habang may session",
       "hint": "Aling serbisyo ang gumagawa ng bawat yugto",
+      "localEngine": {
+        "notice": "Hindi na ina-update ang “{{old}}”. Mas mabilis ang “{{native}}” at mas maraming recognition model ang magagamit nito.",
+        "switch": "Lumipat sa {{native}}"
+      },
       "uses": {
         "turn": "Dulo ng sinasabi",
         "key": "Key",

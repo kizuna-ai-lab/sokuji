@@ -1996,6 +1996,10 @@
       },
       "speechModeHint": "Quando um trecho de fala segue para tradução; fixo durante a sessão",
       "hint": "Que serviço faz cada etapa",
+      "localEngine": {
+        "notice": "“{{old}}” já não é atualizado. “{{native}}” é mais rápido e pode usar mais modelos de reconhecimento.",
+        "switch": "Mudar para {{native}}"
+      },
       "uses": {
         "turn": "Fim da fala",
         "key": "Tecla",

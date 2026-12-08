@@ -16,6 +16,11 @@ const OTHER_28 = Object.entries(catalogs)
 /** Key → [English, 简体中文]. */
 const COPY: Record<string, [string, string]> = {
   'providers.local_inference.retiring': ['No longer updated', '不再更新'],
+  'settingsPage.lineup.localEngine.notice': [
+    '{{old}} is no longer updated. {{native}} is faster and can use more recognition models.',
+    '「{{old}}」不再更新。「{{native}}」更快，能用的识别模型也更多。',
+  ],
+  'settingsPage.lineup.localEngine.switch': ['Switch to {{native}}', '改用{{native}}'],
 };
 
 /** The engines' names, as their own keys give them: never retyped in a sentence. */

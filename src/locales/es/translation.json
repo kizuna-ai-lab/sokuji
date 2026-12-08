@@ -1996,6 +1996,10 @@
       },
       "speechModeHint": "Cuándo se envía un tramo de voz a traducir; fijo durante la sesión",
       "hint": "Qué servicio hace cada etapa",
+      "localEngine": {
+        "notice": "«{{old}}» ya no se actualiza. «{{native}}» es más rápido y puede usar más modelos de reconocimiento.",
+        "switch": "Cambiar a {{native}}"
+      },
       "uses": {
         "turn": "Fin del turno",
         "key": "Tecla",

@@ -1996,6 +1996,10 @@
       },
       "speechModeHint": "Bir konuşma parçasının ne zaman çeviriye gideceği; oturum boyunca sabit",
       "hint": "Her aşamayı hangi hizmetin yaptığı",
+      "localEngine": {
+        "notice": "“{{old}}” artık güncellenmiyor. “{{native}}” daha hızlı ve daha fazla tanıma modeli kullanabilir.",
+        "switch": "{{native}} seçeneğine geç"
+      },
       "uses": {
         "turn": "Konuşma sonu",
         "key": "Tuş",

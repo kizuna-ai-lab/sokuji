@@ -1996,6 +1996,10 @@
       },
       "speechModeHint": "一段話什麼時候送去翻譯，工作階段中不能換",
       "hint": "每個階段由哪個服務來做",
+      "localEngine": {
+        "notice": "「{{old}}」不再更新。「{{native}}」更快，可用的辨識模型也更多。",
+        "switch": "改用{{native}}"
+      },
       "uses": {
         "turn": "斷句",
         "key": "按鍵",

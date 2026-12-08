@@ -1996,6 +1996,10 @@
       },
       "speechModeHint": "Milloin puheen pätkä lähtee käännettäväksi; kiinteä istunnon aikana",
       "hint": "Mikä palvelu hoitaa kunkin vaiheen",
+      "localEngine": {
+        "notice": "”{{old}}” ei enää saa päivityksiä. ”{{native}}” on nopeampi ja voi käyttää useampia tunnistusmalleja.",
+        "switch": "Vaihda: {{native}}"
+      },
       "uses": {
         "turn": "Puheen loppu",
         "key": "Näppäin",

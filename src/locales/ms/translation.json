@@ -1996,6 +1996,10 @@
       },
       "speechModeHint": "Bila sepotong pertuturan dihantar untuk diterjemah; tetap semasa sesi",
       "hint": "Perkhidmatan mana yang membuat setiap peringkat",
+      "localEngine": {
+        "notice": "“{{old}}” tidak lagi dikemas kini. “{{native}}” lebih pantas dan boleh menggunakan lebih banyak model pengecaman.",
+        "switch": "Tukar kepada {{native}}"
+      },
       "uses": {
         "turn": "Akhir pertuturan",
         "key": "Kekunci",
