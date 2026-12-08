@@ -1,7 +1,7 @@
 // The session page's "where the sound goes" drawing (mock v18; the owner chose it for wide windows, 2026-11-15): who
 // hears what, one box per unit of the run plan, in colour scheme C (owner, 2026-12-08), every part a way in to its
 // setting. It draws from props only; SessionFlow gathers them.
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { render, cleanup, screen, fireEvent } from '@testing-library/react';
 import { SoundFlow, type FlowGroup, type SoundFlowProps } from './SoundFlow';
 import type { SessionSwitch, SwitchId } from '../../SettingsPage/sessionSwitches';
@@ -24,9 +24,12 @@ const ALL_ON: SoundFlowProps = {
 };
 const leg = (container: HTMLElement, name: string) => container.querySelector(`[data-leg="${name}"]`)!;
 const boxes = (container: HTMLElement, side: 'mine' | 'theirs') => [...container.querySelectorAll(`[data-side="${side}"] .sound-flow__box`)];
-const names = (container: HTMLElement, side: 'mine' | 'theirs') => boxes(container, side).map((b) => b.textContent!);
+/** Each box's names as drawn: one, or one per stage's part of a merged box. */
+const names = (container: HTMLElement, side: 'mine' | 'theirs') => boxes(container, side).map((b) => [...b.querySelectorAll('text')].map((t) => t.textContent).join(' | '));
 const box = (container: HTMLElement, text: string) => [...container.querySelectorAll('.sound-flow__box')].find((b) => b.textContent === text)!;
 const boxIn = (container: HTMLElement, side: 'mine' | 'theirs', text: string) => boxes(container, side).find((b) => b.textContent === text)!;
+/** The box of a side holding exactly these stages. */
+const stagesIn = (container: HTMLElement, side: 'mine' | 'theirs', stages: string) => container.querySelector(`[data-side="${side}"] [data-flow-stages="${stages}"]`)!;
 const x = (el: Element) => Number(el.querySelector('rect')!.getAttribute('x'));
 
 describe('SoundFlow', () => {
@@ -73,12 +76,12 @@ describe('SoundFlow', () => {
 describe('SoundFlow — the boxes follow the plan', () => {
   it('draws one box per group: Transcribe + translate, then Speech', () => {
     const { container } = render(<SoundFlow {...ALL_ON} groups={SPLIT} />);
-    for (const side of ['mine', 'theirs'] as const) expect(names(container, side).slice(1, 3), side).toEqual(['Transcribe + translate', 'Speech']);
+    for (const side of ['mine', 'theirs'] as const) expect(names(container, side).slice(1, 3), side).toEqual(['Transcribe | Translate', 'Speech']);
   });
 
   it('draws one box for a service that does all three', () => {
     const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} />);
-    for (const side of ['mine', 'theirs'] as const) expect(names(container, side).slice(1, 2), side).toEqual(['Transcribe + translate + speech']);
+    for (const side of ['mine', 'theirs'] as const) expect(names(container, side).slice(1, 2), side).toEqual(['Transcribe | Translate | Speech']);
     expect(boxes(container, 'mine')).toHaveLength(3);
   });
 
@@ -123,7 +126,7 @@ describe('SoundFlow — the boxes follow the plan', () => {
 
   it('draws a merged box with a divider per inner stage, each part on or off by itself', () => {
     const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} otherHears={false} />);
-    const merged = boxIn(container, 'mine', 'Transcribe + translate + speech');
+    const merged = stagesIn(container, 'mine', 'transcription translation speech');
     expect([...merged.querySelectorAll('.sound-flow__divider')].map((d) => d.getAttribute('x1'))).toEqual(['213', '323']);
     expect([...merged.querySelectorAll('.sound-flow__part')].map((p) => p.classList.contains('is-on'))).toEqual([true, true, false]);
     // The box as a whole is on while one of its parts is, and the line out of it follows the speech switch.
@@ -131,9 +134,24 @@ describe('SoundFlow — the boxes follow the plan', () => {
     expect(leg(container, 'otherHears')).toHaveClass('is-off');
     expect(merged.querySelector('rect')!.getAttribute('x')).toBe('128');
     expect(merged.querySelector('rect')!.getAttribute('width')).toBe('288');
-    const two = boxIn(render(<SoundFlow {...ALL_ON} groups={SPLIT} />).container, 'mine', 'Transcribe + translate');
+    const two = stagesIn(render(<SoundFlow {...ALL_ON} groups={SPLIT} />).container, 'mine', 'transcription translation');
     expect(two.querySelector('rect')!.getAttribute('width')).toBe('170');
     expect(two.querySelectorAll('.sound-flow__divider')).toHaveLength(1);
+  });
+
+  // Review fix: a merged box drew one name across its parts, cut by its switches and dividers. Spec §6.6: each stage's
+  // part is named by itself, where that stage's own box names it, on or off as the part is; positions never move.
+  it("names each stage's part of a merged box by itself, where its own box would, on or off as that part is", () => {
+    const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} otherHears={false} />);
+    const parts = [...stagesIn(container, 'mine', 'transcription translation speech').querySelectorAll('text')];
+    expect(parts.map((t) => t.textContent)).toEqual(['Transcribe', 'Translate', 'Speech']);
+    expect(parts.map((t) => t.classList.contains('is-on'))).toEqual([true, true, false]);
+    const apart = render(<SoundFlow {...ALL_ON} groups={APART} />).container;
+    const where = boxes(apart, 'mine').slice(1, 4).map((b) => b.querySelector('text')!.getAttribute('x'));
+    expect(where).toEqual(['158', '268', '382']);
+    expect(parts.map((t) => t.getAttribute('x'))).toEqual(where);
+    const two = [...stagesIn(render(<SoundFlow {...ALL_ON} groups={SPLIT} />).container, 'theirs', 'transcription translation').querySelectorAll('text')];
+    expect(two.map((t) => [t.textContent, t.getAttribute('x')])).toEqual([['Transcribe', '158'], ['Translate', '268']]);
   });
 });
 
@@ -204,8 +222,10 @@ describe('SoundFlow — parts on, off and needing a fix (colour scheme C)', () =
   it('says "not in effect yet" on the line of a translation that is wanted but blocked', () => {
     const { container } = render(<SoundFlow {...ALL_ON} iHear={false} conflict="blocked-wanted" />);
     expect(leg(container, 'iHear')).toHaveClass('is-off');
-    expect(leg(container, 'iHear').textContent).toMatch(/Translation I hear.*· not in effect yet/);
-    expect(leg(container, 'iHear').querySelector('.sound-flow__reason')?.textContent).toContain('not in effect yet');
+    // One label, in the reason grey: never broken over two lines (review fix).
+    const label = [...leg(container, 'iHear').querySelectorAll('text')];
+    expect(label.map((t) => t.textContent)).toEqual(['Translation I hear · not in effect yet']);
+    expect(label[0]).toHaveClass('sound-flow__reason');
     expect(render(<SoundFlow {...ALL_ON} iHear={false} conflict="blocked" />).container.textContent).not.toContain('not in effect yet');
   });
 });
@@ -357,7 +377,7 @@ describe('SoundFlow — the switches on the lines', () => {
 
   it.each([
     ['translate', [213, 51]], ['otherHears', [323, 51]], ['iHear', [323, 181]], ['meToo', [574, 116]],
-    ['passthrough', [260, 14]], ['liveNotes', [214, 116]], ['notesAfter', [274, 116]],
+    ['passthrough', [260, 14]], ['liveNotes', [215, 116]], ['notesAfter', [278, 116]],
   ] as const)('draws %s on its line', (id, [px, py]) => {
     const { container } = render(<SoundFlow {...ALL_ON} notes={{ on: true }} switches={ALL} />);
     expect(at(container, id)).toContain(`translate(${px} ${py})`);
@@ -434,7 +454,7 @@ describe('SoundFlow — the switches on the lines', () => {
 
   it('puts the switch on the divider inside a merged box', () => {
     const { container } = render(<SoundFlow {...ALL_ON} groups={[g(['transcription', 'translation']), g(['speech'])]} switches={{ translate: sw('translate'), otherHears: sw('otherHears') }} />);
-    const merged = boxIn(container, 'mine', 'Transcribe + translate');
+    const merged = stagesIn(container, 'mine', 'transcription translation');
     const rect = merged.querySelector('rect')!;
     const [tx] = at(container, 'translate')[0]!.match(/[\d.]+/)!.map(Number);
     expect(tx).toBe(213);
@@ -495,5 +515,129 @@ describe('SoundFlow — the "I hear it too" label clears its switch', () => {
     const switchX = Number(/translate\(([\d.]+)/.exec(sw.getAttribute('transform')!)![1]);
     expect(label.textContent).toBe('I hear it too');
     expect(Number(label.getAttribute('x')) + 40).toBeLessThanOrEqual(switchX - 16);
+  });
+});
+
+// Review fixes: names drawn under switches, a reason broken over two lines, the warning mark on its box's name, a
+// lock cut off at the drawing's top. jsdom measures no text, so every name is taken at its widest: the room the fit
+// rule squeezes it into. A name's height is taken as 9 units above its baseline and 3 below.
+describe('SoundFlow — nothing drawn over a switch or another name, nothing cut off', () => {
+  beforeEach(() => {
+    Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', { configurable: true, value: () => 10_000 });
+  });
+  afterEach(() => {
+    delete (SVGElement.prototype as { getComputedTextLength?: unknown }).getComputedTextLength;
+  });
+
+  interface Area { what: string; x0: number; x1: number; y0: number; y1: number }
+  const sw = (id: SwitchId, over: Partial<SessionSwitch> = {}): SessionSwitch => ({
+    id, on: true, disabled: false, dim: false, reason: null, blocked: null, row: { greyed: null, title: null }, flip: vi.fn(), ...over,
+  });
+  const IDS: SwitchId[] = ['translate', 'otherHears', 'iHear', 'meToo', 'passthrough', 'liveNotes', 'notesAfter'];
+  const all = (over: Partial<SessionSwitch> = {}) => Object.fromEntries(IDS.map((id) => [id, sw(id, over)])) as Record<SwitchId, SessionSwitch>;
+  /** Where an element sits: its own coordinates moved by every `translate` around it. */
+  const shift = (el: Element) => {
+    let dx = 0;
+    let dy = 0;
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(n.getAttribute('transform') ?? '');
+      if (m) { dx += Number(m[1]); dy += Number(m[2]); }
+    }
+    return [dx, dy];
+  };
+  const textArea = (el: Element): Area => {
+    const [dx, dy] = shift(el);
+    const x = Number(el.getAttribute('x')) + dx;
+    const y = Number(el.getAttribute('y')) + dy;
+    const w = Number(el.getAttribute('textLength') ?? el.getAttribute('font-size') ?? NaN);
+    const anchor = el.getAttribute('text-anchor') ?? 'start';
+    const x0 = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x;
+    return { what: el.textContent!, x0, x1: x0 + w, y0: y - 9, y1: y + 3 };
+  };
+  const rectArea = (what: string, el: Element): Area => {
+    const [dx, dy] = shift(el);
+    const x0 = Number(el.getAttribute('x')) + dx;
+    const y0 = Number(el.getAttribute('y')) + dy;
+    return { what, x0, x1: x0 + Number(el.getAttribute('width')), y0, y1: y0 + Number(el.getAttribute('height')) };
+  };
+  /** A lock glyph: its shackle rises 4 units over its body, 7 wide and 5 high. */
+  const lockArea = (what: string, el: Element): Area => {
+    const [dx, dy] = shift(el);
+    return { what, x0: dx - 3.5, x1: dx + 3.5, y0: dy - 4, y1: dy + 5 };
+  };
+  const meet = (a: Area, b: Area) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const show = (a: Area) => `${a.what} [${a.x0}, ${a.x1}] × [${a.y0}, ${a.y1}]`;
+  const areas = (container: HTMLElement) => {
+    const texts = [...container.querySelectorAll('svg text')].map(textArea);
+    const switches = [...container.querySelectorAll('[data-switch]')].map((g) => rectArea(`switch ${g.getAttribute('data-switch')}`, g.querySelector('.sound-flow__switch-bg')!));
+    const locks = [...container.querySelectorAll('[data-switch] .sound-flow__lock')].map((l) => lockArea(`lock of ${l.closest('[data-switch]')!.getAttribute('data-switch')}`, l));
+    return { texts, switches, locks };
+  };
+  const clashes = (container: HTMLElement) => {
+    const { texts, switches, locks } = areas(container);
+    const found: string[] = [];
+    for (const t of texts) if (!Number.isFinite(t.x1 - t.x0)) found.push(`${t.what}: no width`);
+    texts.forEach((a, i) => texts.slice(i + 1).forEach((b) => { if (meet(a, b)) found.push(`${show(a)} meets ${show(b)}`); }));
+    for (const t of texts) for (const s of [...switches, ...locks]) if (meet(t, s)) found.push(`${show(t)} meets ${show(s)}`);
+    for (const a of [...texts, ...switches, ...locks]) {
+      if (a.x0 < 0 || a.x1 > 720 || a.y0 < 0 || a.y1 > 206) found.push(`${show(a)} leaves the drawing`);
+    }
+    return found;
+  };
+
+  it.each([
+    ['one service for transcribing and translating', SPLIT],
+    ['one service for all three', ONE],
+    ['three services', APART],
+  ] as const)('%s, every switch on', (_name, groups) => {
+    const { container } = render(<SoundFlow {...ALL_ON} groups={groups} notes={{ on: true }} switches={all()} />);
+    expect(clashes(container)).toEqual([]);
+  });
+
+  it('every switch locked, the whole-system conflict with "hear" kept', () => {
+    const locked = all({ disabled: true, reason: 'r', blocked: 'r' });
+    const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} iHear={false} conflict="blocked-wanted" notes={{ on: false }} switches={locked} />);
+    expect(container.querySelectorAll('.sound-flow__lock')).toHaveLength(8);
+    expect(clashes(container)).toEqual([]);
+  });
+
+  it('keeps the conflict\'s one label on the output line, between the speech box and the playback device', () => {
+    const { container } = render(<SoundFlow {...ALL_ON} iHear={false} conflict="blocked-wanted" />);
+    const [label] = [...leg(container, 'iHear').querySelectorAll('text')].map(textArea);
+    expect(label.x0).toBeGreaterThanOrEqual(416);
+    expect(label.x1).toBeLessThanOrEqual(560);
+  });
+
+  it("gives the warning mark and the other side's name room inside the amber box", () => {
+    const { container } = render(<SoundFlow {...ALL_ON} conflict="blocked" />);
+    const mark = textArea(container.querySelector('.sound-flow__warn')!);
+    const name = textArea(box(container, "The other side's voice").querySelector('text')!);
+    // Smaller than the names, at a size the drawing states rather than the page's.
+    const size = Number(container.querySelector('.sound-flow__warn')!.getAttribute('font-size') ?? NaN);
+    expect(size).toBeGreaterThan(0);
+    expect(size).toBeLessThanOrEqual(10);
+    expect(name.x0 - mark.x1).toBeGreaterThanOrEqual(3);
+    expect(mark.x0).toBeGreaterThanOrEqual(6 + 3);
+    expect(name.x1).toBeLessThanOrEqual(102 - 3);
+  });
+
+  it('writes Live and After beside their switches inside the notes box', () => {
+    const { container } = render(<SoundFlow {...ALL_ON} notes={{ on: true }} switches={all()} />);
+    for (const [id, name] of [['liveNotes', 'Live'], ['notesAfter', 'After']] as const) {
+      const text = container.querySelector(`[data-switch="${id}"] text`)!;
+      expect(text.textContent).toBe(name);
+      expect(text).toHaveAttribute('aria-hidden', 'true');
+      const a = textArea(text);
+      expect(a.x0).toBeGreaterThanOrEqual(128);
+      expect(a.x1).toBeLessThanOrEqual(298);
+      const pill = rectArea(id, container.querySelector(`[data-switch="${id}"] .sound-flow__switch-track`)!);
+      expect(a.x1).toBeLessThanOrEqual(pill.x0);
+      expect(pill.x1).toBeLessThanOrEqual(298 - 3);
+    }
+    // Clicking a switch's name flips it, as a label does.
+    const live = sw('liveNotes');
+    render(<SoundFlow {...ALL_ON} notes={{ on: true }} switches={{ liveNotes: live }} />);
+    fireEvent.click(document.querySelectorAll('[data-switch="liveNotes"] text')[1]);
+    expect(live.flip).toHaveBeenCalledTimes(1);
   });
 });

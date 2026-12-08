@@ -1070,8 +1070,11 @@
       rect { stroke: vars.$color-needs-fixing; fill: color-mix(in srgb, vars.$color-needs-fixing 10%, transparent); }
       text { fill: vars.$color-flow-label; }
     }
-    // A merged box keeps one outline; each stage's part carries its own fill, a dashed divider between them.
+    // A merged box keeps one outline; each stage's part carries its own fill and its own name, a dashed divider
+    // between them.
     &.is-merged rect { fill: none; }
+    .sound-flow__part-name.is-on { fill: vars.$color-flow-label; }
+    .sound-flow__part-name.is-off { fill: vars.$text-muted; }
   }
   &__part {
     stroke: none;
@@ -1079,7 +1082,8 @@
     &.is-off { fill: none; }
   }
   &__divider { stroke: vars.$text-disabled; stroke-width: 1; stroke-dasharray: 3 3; }
-  &__warn { fill: vars.$color-needs-fixing; font-size: 13px; }
+  // Its size is the drawing's (SoundFlow's WARN), smaller than the names, so the name beside it has room.
+  &__warn { fill: vars.$color-needs-fixing; }
   &__leg.is-on { color: vars.$color-primary; text { fill: vars.$color-flow-label; } }
   &__leg.is-off { color: vars.$text-disabled; path { stroke-dasharray: 3 4; } text { fill: vars.$text-muted; } }
   &__leg text.sound-flow__reason { fill: vars.$color-flow-reason; }
@@ -1095,7 +1099,7 @@
     &:focus-visible {
       color: vars.$color-primary;
       .sound-flow__box { color: vars.$color-primary; rect { stroke: vars.$color-primary; } }
-      text { fill: vars.$color-primary; text-decoration: underline; }
+      text, .sound-flow__part-name { fill: vars.$color-primary; text-decoration: underline; }
     }
   }
 }
@@ -1116,6 +1120,8 @@
   &.is-hover &-ring, &:hover &-ring { stroke: vars.$text-muted; }
   &:focus-visible &-ring { stroke: vars.$color-primary; }
   .sound-flow__lock { stroke: vars.$text-muted; fill: vars.$text-muted; rect { stroke: none; } }
+  // A switch's name beside it (the notes box's Live and After), in the names' colour; it dims with its switch.
+  .sound-flow__switch-name { fill: vars.$color-flow-label; }
 }
 
 // The switch list where the drawing does not fit (spec §6.7): four short groups of the app's toggles.

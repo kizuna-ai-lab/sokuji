@@ -7,14 +7,15 @@
 // switch off the translation is still made, only no speech, so the line between the two is dashed.
 //
 // The boxes follow the run plan (owner, 2026-12-08): one box per unit, as the session will actually run, so a service
-// that does several stages is one box with a dashed divider per stage and each stage's part on or off by itself; a
-// stage no unit runs (transcription only) is an off box in its place. Colour scheme C: a part that is on is outlined
-// and faintly filled in the primary colour, one that is off is grey and dashed, one that needs fixing is amber; names
-// and line labels are one soft colour, a reason beside a line a readable quieter one. A side the mode does not use is
-// drawn off and dimmed. Drawn in SVG from props alone; SessionFlow gathers them. A label too long for its box is
-// squeezed to fit. Every part with a setting — boxes, lines' names — takes you to it when clicked or chosen with the
-// keyboard (B-27), whatever its state; it changes nothing itself. Every session switch sits on the line it controls
-// (owner, 2026-12-08), drawn by FlowSwitch from the same rule its row reads; Translate is on both rows, one copy focusable.
+// that does several stages is one box with a dashed divider per stage and each stage's part named, and on or off, by
+// itself, where that stage's own box would name it; a stage no unit runs (transcription only) is an off box in its
+// place. Colour scheme C: a part that is on is outlined and faintly filled in the primary colour, one that is off is
+// grey and dashed, one that needs fixing is amber; names and line labels are one soft colour, a reason beside a line
+// a readable quieter one. A side the mode does not use is drawn off and dimmed. Drawn in SVG from props alone;
+// SessionFlow gathers them. A label too long for its room is squeezed to fit, and no name is drawn under a switch.
+// Every part with a setting — boxes, lines' names — takes you to it when clicked or chosen with the keyboard (B-27),
+// whatever its state; it changes nothing itself. Every session switch sits on the line it controls (owner,
+// 2026-12-08), drawn by FlowSwitch from the same rule its row reads; Translate is on both rows, one copy focusable.
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RUN_STAGES, type RunStage } from '../../../lib/lineup/types';
@@ -89,6 +90,15 @@ const SLOT: Readonly<Record<RunStage, readonly [number, number]>> = { transcript
 const DIVIDER_X = [213, 323] as const;
 const OUT_X = 560;
 const OUT_W = 154;
+/**
+ * The amber box's warning mark: smaller than the names, at the box's left edge, and the name in the room right of it
+ * with a gap, so neither touches the other (review fix: the mark sat on the name's first letters).
+ */
+const WARN = { x: 10, size: 10, labelX: 61, labelMax: 74 } as const;
+/** The notes box (spec §6.6): its name, then each switch with its name written left of it. */
+const NOTES = { x: 128, y: 102, w: 170, h: 28, labelX: 148, labelMax: 32, live: 215, after: 278 } as const;
+/** A switch's name beside it: its end this far left of the pill's centre (clear of the line-breaking rect), its room. */
+const SWITCH_NAME = { dx: -18, max: { liveNotes: 30, notesAfter: 27 } } as const;
 
 type BoxState = 'on' | 'off' | 'warn';
 
@@ -102,8 +112,8 @@ function Box({ x, y, w, h = BOX_H, label, state, id, labelX, labelMax }: { x: nu
   );
 }
 
-/** Text centred at x, never wider than `max`. */
-function FitText({ x, y, max, className, children }: { x: number; y: number; max: number; className?: string; children: string }) {
+/** Text centred at x (or ending there), never wider than `max`. */
+function FitText({ x, y, max, className, anchor = 'middle', hidden, children }: { x: number; y: number; max: number; className?: string; anchor?: 'middle' | 'end'; hidden?: boolean; children: string }) {
   const ref = useRef<SVGTextElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -115,7 +125,7 @@ function FitText({ x, y, max, className, children }: { x: number; y: number; max
       el.setAttribute('lengthAdjust', 'spacingAndGlyphs');
     }
   }, [children, max]);
-  return <text ref={ref} className={className} x={x} y={y} textAnchor="middle" fill="currentColor">{children}</text>;
+  return <text ref={ref} className={className} x={x} y={y} textAnchor={anchor} fill="currentColor" aria-hidden={hidden || undefined}>{children}</text>;
 }
 
 const tipRight = (x: number, y: number) => `${x},${y} ${x - 7},${y - 4} ${x - 7},${y + 4}`;
@@ -124,13 +134,9 @@ const tipUp = (x: number, y: number) => `${x},${y} ${x - 4},${y + 7} ${x + 4},${
 
 interface LegGo { target: SoundFlowTarget; name: string; onGo?: (target: SoundFlowTarget) => void }
 
-function Leg({ name, on, d, tip, label, lx = 0, ly = 0, max = 0, reason, go }: { name?: string; on: boolean; d: string; tip: string; label?: string; lx?: number; ly?: number; max?: number; reason?: { text: string; y: number }; go?: LegGo }) {
-  const text = label !== undefined && (
-    <>
-      <FitText x={lx} y={ly} max={max}>{label}</FitText>
-      {reason && <FitText className="sound-flow__reason" x={lx} y={reason.y} max={max}>{reason.text}</FitText>}
-    </>
-  );
+/** A line, its arrow and its label; `why`: the label says why the line is off, in the readable reason grey. */
+function Leg({ name, on, d, tip, label, lx = 0, ly = 0, max = 0, why, go }: { name?: string; on: boolean; d: string; tip: string; label?: string; lx?: number; ly?: number; max?: number; why?: boolean; go?: LegGo }) {
+  const text = label !== undefined && <FitText className={why ? 'sound-flow__reason' : undefined} x={lx} y={ly} max={max}>{label}</FitText>;
   return (
     <g className={`sound-flow__leg ${on ? 'is-on' : 'is-off'}`} data-leg={name}>
       <path d={d} fill="none" stroke="currentColor" strokeWidth={1.6} />
@@ -182,7 +188,8 @@ export function SoundFlow({
   const otherHearsName = t('audioPanel.otherHears', 'Translation the other side hears');
   const meTooName = t('audioPanel.meToo', 'I hear it too');
   const iHearName = t('audioPanel.iHear', 'Translation I hear');
-  const notInEffect = t('settingsPage.audio.flow.notInEffect', '· not in effect yet');
+  // One label, never broken in two (spec §7.2): "Translation I hear · not in effect yet".
+  const notInEffect = `${iHearName} ${t('settingsPage.audio.flow.notInEffect', '· not in effect yet')}`;
   // Translate is drawn on both rows and moves as one: hovering either copy lights both.
   const [translateHover, setTranslateHover] = useState(false);
   const translateName = names.translation;
@@ -198,10 +205,15 @@ export function SoundFlow({
     liveNotes: t('settingsPage.audio.flow.switchLive', 'Live'),
     notesAfter: t('settingsPage.audio.flow.switchAfter', 'After'),
   };
-  /** A switch on its line at (x, y), when its row is offered. */
-  const flowSwitch = (id: SwitchId, x: number, y: number, extra?: { focusable?: boolean; tip?: string; hover?: boolean; onHover?: (on: boolean) => void }) => {
+  /** A switch on its line at (x, y), when its row is offered; `named`: its name written left of it, in this room. */
+  const flowSwitch = (id: SwitchId, x: number, y: number, extra?: { focusable?: boolean; tip?: string; hover?: boolean; onHover?: (on: boolean) => void; lockSide?: 'above' | 'right'; named?: number }) => {
     const sw = switches[id];
-    return sw && <FlowSwitch key={`${id}-${y}`} sw={sw} x={x} y={y} focusable={extra?.focusable ?? true} label={switchNames[id]} tip={extra?.tip} hover={extra?.hover} onHover={extra?.onHover} />;
+    return sw && (
+      <FlowSwitch key={`${id}-${y}`} sw={sw} x={x} y={y} focusable={extra?.focusable ?? true} label={switchNames[id]} tip={extra?.tip} hover={extra?.hover} onHover={extra?.onHover} lockSide={extra?.lockSide}>
+        {/* The switch's own name says it already: hidden from a screen reader. */}
+        {extra?.named !== undefined && <FitText className="sound-flow__switch-name" x={SWITCH_NAME.dx} y={4} max={extra.named} anchor="end" hidden>{switchNames[id]}</FitText>}
+      </FlowSwitch>
+    );
   };
   // Its keyboard copy is on the first row the mode uses.
   const translateRow = mine ? 'mine' : 'theirs';
@@ -233,8 +245,8 @@ export function SoundFlow({
     return (
       <g className={`sound-flow__side${isUsed ? '' : ' is-unused'}`} data-side={side}>
         <Go target={sourceTarget} name={sourceName} onGo={onGo}>
-          <Box x={6} y={y} w={96} label={sourceName} state={sourceState} id={side === 'mine' ? 'mic' : 'voice'} labelX={warn ? 60 : undefined} labelMax={warn ? 72 : undefined} />
-          {warn && <text className="sound-flow__warn" x={16} y={y + 21} aria-hidden="true">⚠</text>}
+          <Box x={6} y={y} w={96} label={sourceName} state={sourceState} id={side === 'mine' ? 'mic' : 'voice'} labelX={warn ? WARN.labelX : undefined} labelMax={warn ? WARN.labelMax : undefined} />
+          {warn && <text className="sound-flow__warn" x={WARN.x} y={y + BOX_H / 2 + 4} fontSize={WARN.size} aria-hidden="true">⚠</text>}
         </Go>
         {/* The voice goes into its transcription whatever the switches say. */}
         <Leg on={isUsed} d={`M102 ${mid}H121`} tip={tipRight(128, mid)} />
@@ -255,7 +267,7 @@ export function SoundFlow({
           return (
             <g key={piece.stages.join('+')}>
               <Go target={TARGET_OF[piece.stages[0]]} name={label} tip={service ? `${label} · ${service}` : undefined} onGo={onGo}>
-                <StageBox piece={piece} x0={x0} x1={x1} y={y} label={label} state={state} partOn={partOn} />
+                <StageBox piece={piece} x0={x0} x1={x1} y={y} label={label} names={names} state={state} partOn={partOn} />
               </Go>
               {/* In the order of the tab key, a switch follows the box it follows on the line. */}
               {piece.stages.includes('transcription') && flowSwitch('translate', DIVIDER_X[0], mid, {
@@ -266,8 +278,8 @@ export function SoundFlow({
           );
         })}
         <Leg name={side === 'mine' ? 'otherHears' : 'iHear'} on={speechPart} d={`M416 ${mid}H553`} tip={tipRight(OUT_X, mid)}
-          label={outName} lx={488} ly={mid - 7} max={136}
-          reason={side === 'theirs' && conflict === 'blocked-wanted' ? { text: notInEffect, y: mid + 14 } : undefined}
+          label={side === 'theirs' && conflict === 'blocked-wanted' ? notInEffect : outName} lx={488} ly={mid - 7} max={136}
+          why={side === 'theirs' && conflict === 'blocked-wanted'}
           go={{ target: side === 'mine' ? 'speech-other-hears' : 'speech-i-hear', name: outName, onGo }} />
         {notes && (
           <Leg name={side === 'mine' ? 'notesMine' : 'notesTheirs'} on={notes.on && isUsed}
@@ -287,7 +299,8 @@ export function SoundFlow({
                 label={`${passthroughName} ${passthroughPercent}%`} lx={450} ly={27} max={230}
                 go={{ target: 'speech-passthrough', name: passthroughName, onGo }} />
             )}
-            {virtualBus && flowSwitch('passthrough', 260, 14)}
+            {/* Its line runs along the drawing's top edge: a lock above the pill would be cut off. */}
+            {virtualBus && flowSwitch('passthrough', 260, 14, { lockSide: 'right' })}
           </>
         )}
       </g>
@@ -306,14 +319,14 @@ export function SoundFlow({
         </Go>
         {notes && (
           <Go target="lineup-notes" name={notesName} onGo={onGo}>
-            {/* Its two switches go inside, right of the name (they sit on the gaps at 214 and 274). */}
-            <Box x={128} y={102} w={170} h={28} label={notesName} state={notes.on ? 'on' : 'off'} id="notes" labelX={166} labelMax={56} />
+            {/* Its two switches go inside, right of the name, each with its own name left of it. */}
+            <Box x={NOTES.x} y={NOTES.y} w={NOTES.w} h={NOTES.h} label={notesName} state={notes.on ? 'on' : 'off'} id="notes" labelX={NOTES.labelX} labelMax={NOTES.labelMax} />
           </Go>
         )}
         {notes && (
           <>
-            {flowSwitch('liveNotes', 214, 116)}
-            {flowSwitch('notesAfter', 274, 116)}
+            {flowSwitch('liveNotes', NOTES.live, NOTES.y + NOTES.h / 2, { named: SWITCH_NAME.max.liveNotes })}
+            {flowSwitch('notesAfter', NOTES.after, NOTES.y + NOTES.h / 2, { named: SWITCH_NAME.max.notesAfter })}
           </>
         )}
       </svg>
@@ -322,8 +335,13 @@ export function SoundFlow({
   );
 }
 
-/** A box holding one or more stages: its outline, each stage's part filled on or off by itself, a divider between parts. */
-function StageBox({ piece, x0, x1, y, label, state, partOn }: { piece: Piece; x0: number; x1: number; y: number; label: string; state: BoxState; partOn: (stage: RunStage) => boolean }) {
+/**
+ * A box holding one or more stages: its outline, each stage's part filled on or off by itself, a divider between parts.
+ * A merged box names each part by its stage (`names`), where that stage's own box would (spec §6.6), clear of the
+ * switch on the divider; its whole name ("Transcribe + translate") names only its way in and its tip. A box of one
+ * stage shows `label`.
+ */
+function StageBox({ piece, x0, x1, y, label, names, state, partOn }: { piece: Piece; x0: number; x1: number; y: number; label: string; names: Record<RunStage, string>; state: BoxState; partOn: (stage: RunStage) => boolean }) {
   const clip = `sound-flow-clip-${useId().replace(/:/g, '')}`;
   const merged = piece.stages.length > 1;
   // A part runs from the previous divider (or the box's edge) to the next (or the box's other edge).
@@ -339,9 +357,17 @@ function StageBox({ piece, x0, x1, y, label, state, partOn }: { piece: Piece; x0
               d={`M${edges[i]} ${y}H${edges[i + 1]}V${y + BOX_H}H${edges[i]}Z`} />
           ))}
           {edges.slice(1, -1).map((edge) => <line key={edge} className="sound-flow__divider" x1={edge} x2={edge} y1={y} y2={y + BOX_H} />)}
+          {piece.stages.map((stage) => {
+            const [s0, s1] = SLOT[stage];
+            return (
+              <FitText key={`name-${stage}`} className={`sound-flow__part-name ${partOn(stage) ? 'is-on' : 'is-off'}`} x={(s0 + s1) / 2} y={y + BOX_H / 2 + 4} max={s1 - s0 - 8}>
+                {names[stage]}
+              </FitText>
+            );
+          })}
         </>
       )}
-      <FitText x={(x0 + x1) / 2} y={y + BOX_H / 2 + 4} max={x1 - x0 - 8}>{label}</FitText>
+      {!merged && <FitText x={(x0 + x1) / 2} y={y + BOX_H / 2 + 4} max={x1 - x0 - 8}>{label}</FitText>}
     </g>
   );
 }

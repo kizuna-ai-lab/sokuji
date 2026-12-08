@@ -49,7 +49,9 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-const boxNames = (side: 'mine' | 'theirs') => [...document.querySelectorAll(`.sound-flow [data-side="${side}"] .sound-flow__box`)].map((b) => b.textContent);
+/** Each box's names as drawn: one, or one per stage's part of a merged box. */
+const boxNames = (side: 'mine' | 'theirs') => [...document.querySelectorAll(`.sound-flow [data-side="${side}"] .sound-flow__box`)]
+  .map((b) => [...b.querySelectorAll('text')].map((t) => t.textContent).join(' | '));
 /** The hover tip of the first box with this name: its name, its service, where it goes. */
 const tip = (name: string) => [...document.querySelectorAll('.sound-flow__go')].find((g) => g.getAttribute('aria-label') === `Go to the “${name}” setting`)!.querySelector('title')!.textContent!;
 const stageBoxes = (side: 'mine' | 'theirs') => boxNames(side).slice(1, side === 'mine' ? -1 : undefined);
@@ -57,8 +59,8 @@ const stageBoxes = (side: 'mine' | 'theirs') => boxNames(side).slice(1, side ===
 describe('SessionFlow — the boxes follow the plan', () => {
   it('Soniox on all three: two groups, Transcribe + translate then Speech, named in the tips', () => {
     render(<SessionFlow locked={false} />);
-    expect(stageBoxes('mine')).toEqual(['Transcribe + translate', 'Speech']);
-    expect(stageBoxes('theirs')).toEqual(['Transcribe + translate', 'Speech']);
+    expect(stageBoxes('mine')).toEqual(['Transcribe | Translate', 'Speech']);
+    expect(stageBoxes('theirs')).toEqual(['Transcribe | Translate', 'Speech']);
     expect(tip('Transcribe + translate')).toContain('Transcribe + translate · Soniox');
     expect(tip('Speech')).toContain('Speech · Soniox');
   });
@@ -66,7 +68,7 @@ describe('SessionFlow — the boxes follow the plan', () => {
   it('a service that does all three at once: one box', () => {
     store({ transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference' });
     render(<SessionFlow locked={false} />);
-    expect(stageBoxes('mine')).toEqual(['Transcribe + translate + speech']);
+    expect(stageBoxes('mine')).toEqual(['Transcribe | Translate | Speech']);
   });
 
   it('three services: three boxes, the service named in each tip', () => {
