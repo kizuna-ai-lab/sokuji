@@ -16,7 +16,8 @@ runs about four times as fast on a CPU. Local Native pins transcribe.cpp 0.5.1, 
 | ar | 13.60% | 9.19% | 10.42% |
 | LibriSpeech test-clean, Q4_K_M | 1.24% | 1.38% | 1.59% |
 | Parameters | 2.0B | 2.1B | 0.46B |
-| Q4_K_M download | 1.56 GB | 1.40 GB | 0.33 GB |
+| Q4_K_M file | 1.56 GB | 1.40 GB | 0.33 GB |
+| Q8_0 file (what the Download button fetches, see section 2) | 2.41 GB | 2.35 GB | 0.53 GB |
 | CPU speed, 11 s clip, Ryzen 7 4750U, Q4_K_M | 4.5× real time | 6.4× | 23.3× |
 
 Source: transcribe.cpp's published catalog rows (`catalog/*.json` at v0.6.0), all measured with the same method.
@@ -37,7 +38,7 @@ Source: transcribe.cpp's published catalog rows (`catalog/*.json` at v0.6.0), al
    badge.
 
 Not in scope: the other models transcribe.cpp added since 0.5.1 (GigaAM v4, GigaAM Multilingual v2, Nemotron Unified
-ASR 0.6B), diarization and end-of-turn detection, and the transcript-style option (see Open questions).
+ASR 0.6B), diarization and end-of-turn detection, and the transcript-style option (see Decisions already made).
 
 ## 1. Native engine
 
@@ -72,30 +73,53 @@ dialog):
 | repo | `handy-computer/cohere-transcribe-2.0-gguf` | `handy-computer/cohere-transcribe-2.0-nano-gguf` |
 | arch (`general.architecture`) | `cohere_v2` | `cohere_v2` |
 | languages | en de fr it es pt el nl pl ar vi zh ja ko (same as today's card) | same |
-| default quant | Q4_K_M (1,404,711,296 B) | Q4_K_M (334,728,224 B) |
+| quant offered for download | Q8_0 (2,352,361,856 B) | Q8_0 (527,797,280 B) |
+| `default` (engine fallback) | Q4_K_M | Q4_K_M |
 | ladder | F16, Q8_0, Q6_K, Q5_K_M, Q4_K_M | same |
 | tiers | Vulkan, Metal, CPU | same |
 | recommended | **yes**, sort order 5 (above today's card) | no, sort order 15 |
 
-- Q4_K_M as default: every quant is within 0.03 points of BF16 on both models (the `_M` presets keep the FFN down
-  projections one step up), and it is the fastest on CPU. BF16 is not offered (not on our ladder; on CPU it is
-  promoted to F32 at about 13 GB).
+- The Download button fetches Q8_0, not the row's `default`. `offeredVariant` gives every recognition card the quant
+  its published accuracy was measured on, and `@handy-computer/models` 0.5.0 lists Q8_0 for both new models, as it
+  does for today's Cohere Transcribe and Cohere Transcribe Arabic. So today's users already download Q8_0 (2.41 GB),
+  and the new cards download 2.35 GB and 0.53 GB. The row's `default: 'Q4_K_M'` matches the two existing Cohere rows
+  and is used only by the engine's own pick when no measured quant applies. Every quant is within 0.03 points of
+  BF16 on both models, so a user who switches to Q4_K_M in the variant picker loses no measurable accuracy. BF16 is
+  not offered (not on our ladder; on CPU it is promoted to F32 at about 13 GB).
 - The large model takes over `recommended` from today's Cohere Transcribe, which stays in the list, unbadged, at sort
-  order 10. `recommended` decides the default model when a user picks a source language their current model does not
-  speak (`nativeAsrForLanguage`) and the order of the list; a user who already uses today's card keeps it.
+  order 10. `recommended` orders the list, and it decides which downloaded card the app falls back to when the
+  selected model cannot hear the new source language (`resolveStage` over `nativeCandidates`: recommended first, then
+  sort order, among cards already on disk). A user who already uses today's card keeps it, chosen or on Auto; the app
+  never switches to a model the user has not downloaded.
 - Byte counts are the exact Hub sizes; the `arch` string is checked against the real GGUF header by the existing
   `asr graph family matches native arch` test with the files cached locally.
 
 ## 3. `@handy-computer/models` 0.5.0
 
-The API we use (`catalog`, `languageIdentity`, `speedMeterLevel`, `SPEED_METER_STEPS`) is unchanged; 0.5.0 only adds
-exports. Two things change on screen:
+The exports we use (`catalog`, `createCatalog`, `languageIdentity`, `speedMeterLevel`, `SPEED_METER_STEPS`) keep their
+names, but the `Methodology` type behind `bestScore` changed: 0.5.0 reads `speedTradeErrorShare`, `errorOffsetPercent`,
+`instantWaitSeconds`, `worstLanguageWeight` and `streamingErrorDiscount`, which the speech-measurement file we ship
+(`ttsBenchmarks.json`, written for 0.2.3) does not carry. `ttsBench` therefore scores speech cards with the bundled
+package's methodology instead of the file's; without that every speech score is NaN and the speech Recommended badge
+goes to whichever card is listed first. Two things change on screen:
 
 - The new models are graded per language and can get badges.
 - The Best pick's formula changed (`bestScore`: a log blend of error, worst-language error and wait), so the
   Recommended badge moves for some languages even among models we already ship.
 
-Best / Fast picks before and after, over the whole catalog (a badge shows only on a card we ship):
+The speech (TTS) list's Recommended badge moves too, for three languages (Faster changes once):
+
+| Language | Recommended before → after | Faster |
+| --- | --- | --- |
+| ja | OmniVoice 0.6B → **Supertonic 3** | Supertonic 3 → none |
+| de | OmniVoice 0.6B → **Supertonic 3** | unchanged |
+| es | OmniVoice 0.6B → **Supertonic 3** | unchanged |
+
+Supertonic 3 makes slightly more errors (ja 2.55 vs 2.2, de 2.87 vs 2.61, es 2.0 vs 1.77) and runs far faster (178×
+vs 9.8× real time on a GPU; 6.2× vs 0.12× on a CPU, where OmniVoice is slower than real time). The new formula weighs
+that wait.
+
+Recognition Best / Fast picks before and after, over the whole catalog (a badge shows only on a card we ship):
 
 | Languages | 0.2.3 Best / Fast | 0.5.0 Best / Fast |
 | --- | --- | --- |
@@ -134,8 +158,8 @@ Best / Fast picks before and after, over the whole catalog (a badge shows only o
   archive, so both sides come from the same compiler.
 - `native-build.yml` on all five platforms (the `native-v1.7.0` tag run), then the app on the released archive: a whole
   Local Native session with Cohere Transcribe 2 (Japanese heard, translated, read aloud).
-- Unit: `catalog.test.ts` (two rows, roster count 76, recommended count stays 7), the asrBenchmarks tests against the
-  0.5.0 catalog, `npx vitest run electron/engine`, `typecheck:engine`.
+- Unit: `catalog.test.ts` (two rows, roster count 76, recommended count stays 7), the asrBenchmarks and ttsBenchmarks tests
+  against the 0.5.0 catalog, `npx vitest run electron/engine`, `typecheck:engine`.
 - macOS Metal on a real Mac and Windows on BigBlack: one session each before the app release.
 
 ## Release
