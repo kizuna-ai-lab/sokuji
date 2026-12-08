@@ -398,7 +398,8 @@ class SonioxCore {
       model: config.stt.model,
       sampleRate: SAMPLE_RATE,
       ...(alone ? {} : { translation }),
-      // D20 keeps an auto source out of Both: the gate refuses the participant leg.
+      // D20 keeps an auto source out of a Both that translates: the gate refuses the participant leg. Transcribing
+      // alone, each leg has a socket of its own, and the one on an auto source hints nothing.
       ...(hints.length ? { languageHints: hints } : {}),
       // The shared socket always labels its people, to tell the sides apart; the participant's own one-way socket does unless speaker labels are off.
       ...(this.o.shared || config.diarize ? { enableSpeakerDiarization: true } : {}),

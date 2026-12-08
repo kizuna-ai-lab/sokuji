@@ -32,14 +32,24 @@ export function reversedPair<S>(p: Languages<S>, s: S, pair: LanguagePair): Lang
 /**
  * Whether the provider supports the reversed pair: its source among the
  * provider's sources, and its target among that source's targets. It decides
- * both the swap button and whether the participant leg may open (D20). An
- * `AUTO` source never reverses (D20), whatever a provider's own `reverse`
- * hook would return for it.
+ * both the swap button and whether the participant leg of a run that
+ * translates may open (D20). An `AUTO` source never reverses (D20), whatever
+ * a provider's own `reverse` hook would return for it.
  */
 export function reverseSupported<S>(p: Languages<S>, s: S, pair: LanguagePair, context?: LanguageContext): boolean {
   if (pair.source === AUTO) return false;
   const reversed = reversedPair(p, s, pair);
   return reversed !== null && offers(p.languages.sources(s, context), reversed.source) && offers(p.languages.targets(reversed.source, s, context), reversed.target);
+}
+
+/**
+ * Whether the provider hears the reversed pair's source: what the participant leg of a run that only transcribes
+ * needs. Nothing is translated into the reversed target (my language), so it is not asked, and an `AUTO` source of
+ * the pair, which stops a leg that would translate into it (`reverseSupported`), does not stop this one.
+ */
+export function reverseHeard<S>(p: Languages<S>, s: S, pair: LanguagePair, context?: LanguageContext): boolean {
+  const reversed = reversedPair(p, s, pair);
+  return reversed !== null && offers(p.languages.sources(s, context), reversed.source);
 }
 
 /** The reversed pair; null when the provider does not support it, or when it is the same pair. */

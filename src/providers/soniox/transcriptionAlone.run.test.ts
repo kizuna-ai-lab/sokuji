@@ -18,8 +18,9 @@ import { describePlan, startComposite } from '../../lib/plan/composite';
 import { startCompositeBoth } from '../../lib/plan/compositeBoth';
 import { separateStages } from '../../lib/plan/compositeStages';
 import type { PlanConfigs, PlannedUnit, RunPlan } from '../../lib/plan/types';
+import { AUTO } from '../../lib/provider/languages';
 import type { AnyProvider } from '../../lib/provider/types';
-import type { SharedSettings } from '../../lib/run/types';
+import type { LanguagePair, SharedSettings } from '../../lib/run/types';
 import { E2E_CAPS, registerReleasedCatalog } from '../../lib/lineup/catalog.testing';
 import { createRunner } from '../../lib/session/runner';
 import type { RunShape } from '../../lib/session/types';
@@ -342,7 +343,10 @@ describe('Soniox transcribing alone in a leg of three units: the fake translator
 const API = 'https://api.test';
 
 /** A run on Kizuna AI's Soniox transcribing alone: the fake translator, and the fake voice or Kizuna AI's own. */
-function hostedRun(o: { voice: 'fake' | 'hosted'; only?: boolean; legs?: LegName[]; textOnly?: boolean; participantSpeech?: boolean; settings?: Partial<SonioxSettings> }) {
+function hostedRun(o: {
+  voice: 'fake' | 'hosted'; only?: boolean; legs?: LegName[]; textOnly?: boolean; participantSpeech?: boolean;
+  settings?: Partial<SonioxSettings>; pair?: LanguagePair;
+}) {
   const sockets = fakeSockets();
   const clock = createVirtualClock(0);
   const adapter = createSonioxAdapter({ openSocket: sockets.create });
@@ -364,7 +368,16 @@ function hostedRun(o: { voice: 'fake' | 'hosted'; only?: boolean; legs?: LegName
   const hosted = {
     ...kizunaSonioxProvider,
     units,
-    session: { ...kizunaSonioxProvider.session, acquire: createKizunaLease({ participantSpeech: true, fetch: service as unknown as typeof fetch, apiUrl: () => API }) },
+    session: {
+      ...kizunaSonioxProvider.session,
+      // A plan of this one unit starts both legs through the provider's own `startBoth`: it opens the fake sockets too.
+      startBoth: adapter.startBoth,
+      acquire: createKizunaLease({
+        participantSpeech: true,
+        fetch: service as unknown as typeof fetch,
+        apiUrl: () => API,
+      }),
+    },
   } as AnyProvider;
   const transcription: PlannedUnit = { provider: hosted, unit: units[1], stages: ['transcription'] };
   const translation: PlannedUnit = { provider: fakeTranslatorProvider, unit: fakeTranslatorProvider.units[0], stages: ['translation'] };
@@ -389,7 +402,7 @@ function hostedRun(o: { voice: 'fake' | 'hosted'; only?: boolean; legs?: LegName
     },
     lineUp,
     lineUpStored: false,
-    pair: { source: 'en', target: 'ja' },
+    pair: o.pair ?? { source: 'en', target: 'ja' },
     legs: o.legs ?? ['speaker'],
     turnMode: 'auto',
     textOnly: o.textOnly ?? false,
@@ -455,6 +468,32 @@ describe("Kizuna AI's Soniox transcribing alone, through the runner", () => {
     expect(h.sent('/soniox/session-started')).toHaveLength(1);
     await h.runner.stop();
     expect(h.runner.state.getState().phase).toBe('idle');
+  });
+
+  // My language detected (Soniox's default pair): nothing is translated into it, so the other side's leg runs on.
+  it('Translate off, the other side alone and my language detected: their socket hears their language', async () => {
+    const h = hostedRun({ voice: 'fake', only: true, legs: ['participant'], pair: { source: AUTO, target: 'ja' } });
+    await h.start();
+    expect(h.runner.state.getState()).toMatchObject({ phase: 'running', legs: { participant: 'live' } });
+    expect(h.stt().map(h.keyOf)).toEqual(['k-par_stt']);
+    expect(frameOf(h.stt()[0])).toMatchObject({ language_hints: ['ja'] });
+    expect(frameOf(h.stt()[0])).not.toHaveProperty('translation');
+    await h.runner.stop();
+    expect(h.runner.state.getState().phase).toBe('idle');
+  });
+
+  it('the same in Both: my socket detects, theirs is hinted their language, neither translates', async () => {
+    const legs: LegName[] = ['speaker', 'participant'];
+    const h = hostedRun({ voice: 'fake', only: true, legs, pair: { source: AUTO, target: 'ja' } });
+    await h.start();
+    expect(h.runner.state.getState()).toMatchObject({
+      phase: 'running',
+      legs: { speaker: 'live', participant: 'live' },
+    });
+    expect(h.stt().map(h.keyOf)).toEqual(['k-spk_stt', 'k-par_stt']);
+    expect(h.stt().map((s) => frameOf(s).language_hints)).toEqual([undefined, ['ja']]);
+    for (const s of h.stt()) expect(frameOf(s)).not.toHaveProperty('translation');
+    await h.runner.stop();
   });
 
   it("others translate and speak: the request is today's text-only one though the run speaks; the socket runs on the lease's key and names no translation; one start is reported", async () => {
