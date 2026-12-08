@@ -351,4 +351,33 @@ describe('appSubtitleSession — whether the run on screen only transcribed', ()
     setTranscriptionOnly(true);
     expect(setup({ view: viewOf(null) }).session.get().transcribesOnly).toBe(false);
   });
+
+  // A view that tells its subscribers when its conversation changes, as the app's does.
+  function notifying(first: ConversationViewState['info']) {
+    let info = first;
+    const subscribers = new Set<() => void>();
+    const view: Readable<ConversationViewState> = {
+      get: () => ({ legs: [], entries: [], info }),
+      subscribe: (listener) => { subscribers.add(listener); return () => { subscribers.delete(listener); }; },
+    };
+    return { view, put(next: ConversationViewState['info']) { info = next; for (const s of [...subscribers]) s(); } };
+  }
+
+  it('tells its listeners when a new run puts up a conversation that only transcribed, and again when one that translated replaces it', () => {
+    setTranscriptionOnly(false);
+    const conversation = notifying(info('fake'));
+    const { session } = setup({ view: conversation.view });
+    const listener = vi.fn();
+    session.subscribe(listener);
+    expect(session.get().transcribesOnly).toBe(false);
+    conversation.put(info(null));
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(session.get().transcribesOnly).toBe(true);
+    // Another run that only transcribed changes nothing it shows.
+    conversation.put({ ...info(null)!, startedAt: 1 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    conversation.put(info('fake'));
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(session.get().transcribesOnly).toBe(false);
+  });
 });
