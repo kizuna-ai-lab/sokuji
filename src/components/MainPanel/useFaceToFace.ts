@@ -17,10 +17,12 @@ export interface FaceToFaceView {
   /** Face-to-face is on: Both, beside me, under a provider that offers it (`faceToFaceFromStores`'s rule, live). */
   active: boolean;
   /**
-   * "Beside me" is chosen in Both and the plan is refused for it, as `checkPlan` refuses it: the session only
-   * transcribes (Translate off), or the unit that transcribes cannot run it and another service translates. Start is
-   * refused, so the choice stays on show for the user to put the other side back in a meeting (the other way out is
-   * the line-up). False or absent wherever it was never chosen, or the plan runs it.
+   * "Beside me" is chosen in Both and the plan cannot run it: the session only transcribes (Translate off), or the
+   * unit that transcribes does not offer it and another service translates. Broader than `checkPlan` on purpose: it
+   * leaves out the start check's "could the transcribing service run it at all", which lets such a session start as an
+   * ordinary meeting. Here the choice stays on show whenever it cannot run, the only visible way out of the "Not
+   * available face to face" lock on Translate (the other way out is the line-up). False or absent wherever it was
+   * never chosen, or the unit that transcribes offers it.
    */
   refused?: boolean;
   /** The ear each leg's translation plays in; absent when its outlet is centred. speaker → `other`, participant → `them`. */
@@ -56,8 +58,9 @@ export function useFaceToFace(): FaceToFaceView {
   useAudioStore((s) => s.participantCaptureWidened);
   const offered = transcription?.capabilities.faceToFace === true && pair !== null;
   const active = offered && mode === 'both' && otherSide === 'beside';
-  // The gate's rule (`checkPlan`), asked of the same plan: with nothing translating, asked for is refused (it is never
-  // run as ordinary Both, whatever the unit offers); otherwise a unit that cannot run it, with another unit translating.
+  // `checkPlan`'s face-to-face rule without its "could the transcribing service run it at all" condition, so the choice
+  // stays on show where the start check would let an ordinary meeting run: with nothing translating, asked for is
+  // refused whatever the unit offers; otherwise a unit that does not offer it, with another unit translating.
   const asked = mode === 'both' && otherSide === 'beside';
   const refused = transcription !== null && asked
     && (translation === null || (translation.unit !== transcription.unit && !transcription.capabilities.faceToFace));

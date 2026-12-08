@@ -29,6 +29,8 @@ vi.mock('../../lib/plan/fromStores', async (importOriginal) => {
     },
   };
 });
+import { checkPlan } from '../../lib/plan/checks';
+import { planFromStores } from '../../lib/plan/fromStores';
 import { useFaceToFace, earsLegend, voicedEars, type FaceToFaceView } from './useFaceToFace';
 
 describe('useFaceToFace', () => {
@@ -79,6 +81,22 @@ describe('useFaceToFace', () => {
     // Soniox translating too: offered again.
     act(() => { useAudioStore.setState({ otherSide: 'beside' }); useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'edge', summarisation: null }, stored: true }); });
     expect(result.current).toMatchObject({ offered: true, active: true, refused: false });
+  });
+
+  // `refused` is broader than the start check on purpose: it leaves out "could the transcribing service run face to
+  // face at all", so "Other side" stays on show, the only visible way out of the "Not available face to face" lock on
+  // Translate. Where the transcribing service cannot, the start check lets an ordinary meeting run, and `refused` holds.
+  it('is refused where the start check lets the session run as an ordinary meeting: a transcriber that cannot do it, another service translating', () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null }, stored: true });
+    const entry = { credentials: {}, pair: { source: 'en', target: 'ja' } };
+    useProviderStore.setState({ entries: { local_inference: { ...entry, settings: localInferenceProvider.settings.defaults }, bing: { ...entry, settings: bingProvider.settings.defaults }, edge: { ...entry, settings: edgeProvider.settings.defaults } } } as never);
+    const state = planFromStores();
+    expect(state.state).toBe('ready');
+    if (state.state !== 'ready') return;
+    const leg = (source: string, target: string) => ({ direction: { source, target }, speech: false });
+    expect(checkPlan(state.plan, { accounts: state.accounts, contexts: { speaker: leg('en', 'ja'), participant: leg('ja', 'en') }, faceToFaceAsked: true })).toBeNull();
+    const { result } = renderHook(() => useFaceToFace());
+    expect(result.current).toMatchObject({ offered: false, active: false, refused: true });
   });
 
   // Transcription only has no unit that translates, so today's rule (another unit translates) would not see it: the
