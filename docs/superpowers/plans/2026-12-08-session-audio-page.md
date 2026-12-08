@@ -391,12 +391,13 @@ Expected: PASS.
 
 **Files:**
 - Create: `src/components/SettingsPage/sessionSwitches.ts` (`useSessionSwitches`), `src/components/History/useNotesSwitches.tsx`
-- Modify: `src/components/Settings/sections/SpeechOutputSection.tsx:233-336` (the four rows take `checked`, `disabled`, `greyed` and `title` from the hook), `src/components/SettingsPage/HistoryCategory.tsx:44-76, 130-136` (uses `useNotesSwitches`), `src/components/SettingsPage/SessionSentence.tsx` (the receive choices' `hears` and `blocked` from the hook), locales (spec §10: the Translate greyed texts)
+- Modify: `src/stores/lineUpStore.ts` (`useTranscriptionOnly`), `src/components/Settings/sections/SpeechOutputSection.tsx:233-336` (the four rows take `checked`, `disabled`, `greyed` and `title` from the hook), `src/components/SettingsPage/HistoryCategory.tsx:44-76, 130-136` (uses `useNotesSwitches`), `src/components/SettingsPage/SessionSentence.tsx` (the receive choices' `hears` and `blocked` from the hook), locales (spec §10: the two Translate greyed texts and "This session only transcribes.")
 - Test: `src/components/SettingsPage/sessionSwitches.test.tsx` (new); the existing `SpeechOutputSection*.test.tsx`, `HistoryCategory*.test.tsx` and sentence tests stay green unchanged
 
 **Interfaces:**
-- Consumes: `useTranscriptionOnly` / `setTranscriptionOnly`, `transcribesAlone` (Task 2); `useHearingRows`.
+- Consumes: `setTranscriptionOnly`, `transcribesAlone` (Task 2); `useHearingRows`.
 - Produces:
+  - `useTranscriptionOnly(): boolean` in `src/stores/lineUpStore.ts` (`lineUp?.transcriptionOnly === true`) — made here, used by Tasks 9, 12 and 13.
   - `export type SwitchId = 'translate' | 'otherHears' | 'iHear' | 'meToo' | 'passthrough' | 'liveNotes' | 'notesAfter'`.
   - `export interface SessionSwitch { id: SwitchId; on: boolean; disabled: boolean; dim: boolean; reason: string | null; flip(): void }`.
   - `useSessionSwitches(locked: boolean): { switches: Partial<Record<SwitchId, SessionSwitch>>; consent: ReactNode | null }` — a switch is absent where its row is not offered (notes outside Electron; `meToo` and `passthrough` face to face; `passthrough` without a virtual microphone).
@@ -417,6 +418,7 @@ it('translate can always be turned back on outside a session', ...)            /
 it('translate flips the stored line-up flag', ...)                             // flip() → lineUp.transcriptionOnly true
 it('turning a notes switch on the first time asks first, then turns on', ...)   // flip() → consent rendered; accept → settings liveNotes true
 it('leaves out what is not offered', ...)                                      // web build: no liveNotes/notesAfter; face to face: no meToo/passthrough
+it('with transcription only on, the Audio tab\'s three speech rows are greyed with "This session only transcribes."', ...) // SpeechOutputSection: otherHears, meToo, iHear rows
 ```
 
 - [ ] **Step 2: Run them to see them fail**
@@ -571,12 +573,13 @@ Expected: PASS.
 ### Task 12: The switch, the cards, the sentence and the Audio rows
 
 **Files:**
-- Modify: `src/components/SettingsPage/LineUpCategory.tsx` (no switch here: it is the drawing's Translate, Task 9; `optionsFor('transcription')` filtered by `transcribesAlone` while on; translation and speech cards' state; `refusalTag`/`shortReason` ~:210, :500-507 for the new code), `src/components/SettingsPage/SessionSentence.tsx`, `src/components/providers/LanguagePairSection.tsx` (a `transcriptionOnly` sentence), `src/components/providers/receiveWords.ts`, `src/components/Settings/sections/SpeechOutputSection.tsx` (three rows greyed), `src/components/MainPanel/useFaceToFace.ts:53-57`, locales
+- Modify: `src/components/SettingsPage/LineUpCategory.tsx` (no switch here: it is the drawing's Translate, Task 9; `optionsFor('transcription')` filtered by `transcribesAlone` while on; translation and speech cards' state; `refusalTag`/`shortReason` ~:210, :500-507 for the new code), `src/components/SettingsPage/SessionSentence.tsx`, `src/components/providers/LanguagePairSection.tsx` (a `transcriptionOnly` sentence), `src/components/providers/receiveWords.ts`, `src/components/MainPanel/useFaceToFace.ts:53-57`, locales
 - Test: `src/components/SettingsPage/LineUpCategory.transcriptionOnly.test.tsx` (new), `src/components/providers/LanguagePairSection.test.tsx`, `src/components/Settings/sections/SpeechOutputSection.test.tsx`, `src/components/MainPanel/useFaceToFace.test.ts*`, `src/components/SetupWizard/*` (wizard turns it off)
 
 **Interfaces:**
 - Consumes: `setTranscriptionOnly`, `transcribesAlone`, `lineup_not_transcribing_alone` (Task 2), the page (Task 6), the Translate switch (Tasks 8-9).
-- Produces: `useTranscriptionOnly(): boolean` in `src/stores/lineUpStore.ts` (`lineUp?.transcriptionOnly === true`); `FaceToFaceView.refused` is also true when transcription only is on and face-to-face is asked.
+- Consumes also: `useTranscriptionOnly()` (Task 8).
+- Produces: `FaceToFaceView.refused` is also true when transcription only is on and face-to-face is asked.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -586,7 +589,6 @@ it('on: translation and speech cards say "Not used this time" and "This session 
 it('on: the transcription list offers only services that transcribe alone', ...)   // KizunaAI (Soniox), Soniox (keyed), This device, This device (Native); no KizunaAI (Qwen), no OpenAI
 it('on: a current transcriber that cannot transcribe alone stays chosen and says "This service cannot transcribe on its own."', ...)
 it('on: the sentence keeps who speaks what', ...)                                  // Me: 'I speak' + language only, no hear/read select; Both: also 'The other side speaks' with the transcriber's languages
-it('on: the Audio tab\'s three speech rows are greyed with "This session only transcribes."', ...)
 it('on, with face to face asked, the "beside me" choice shows so it can be changed', ...) // useFaceToFace().refused === true
 it('the setup wizard turns it off', ...)
 ```
@@ -612,7 +614,7 @@ Expected: PASS.
 - Test: `src/lib/view/filter.test.ts`, `e2e/specs/transcription-only.spec.ts` (new, with `fake_transcriber`)
 
 **Interfaces:**
-- Consumes: `useTranscriptionOnly()` (Task 12).
+- Consumes: `useTranscriptionOnly()` (Task 8).
 - Produces: `shownWhenTranscribing(mode: DisplayMode, transcribesOnly: boolean): DisplayMode` — `'translation'` becomes `'source'` when `transcribesOnly`; every other mode unchanged.
 
 - [ ] **Step 1: Write the failing tests**
