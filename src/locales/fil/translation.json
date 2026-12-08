@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 na wika, 3,600 pares · i-clone ang sarili mong boses"
+      "description": "60 na wika, 3,600 pares · i-clone ang sarili mong boses · natutukoy ang wikang sinasalita ko (kapag ang panig ko lang ang isinasalin) · walang modelong kailangang patakbuhin sa computer na ito"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 wika (29 may boses) · i-share ang screen mo para tumpak ang mga pangalan at termino"
+      "description": "60 wika (29 may boses) · i-share ang screen mo para tumpak ang mga pangalan at termino · pag-clone ng boses · walang modelong kailangang patakbuhin sa computer na ito"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "Serbisyong compatible sa OpenAI",
       "description": "OpenRouter, DeepSeek, Ollama at iba pa, sa address na ilalagay mo"
-    }
+    },
+    "oneStop": "Isang lugar para sa lahat · walang key"
   },
   "logsPanel": {
     "autoScrollOn": "Naka-on ang auto-scroll",
@@ -2029,7 +2030,8 @@
       "notesNeedSignInOrChoose": "Mag-sign in, o piliin ang OpenAI dito, para maisulat ang mga tala.",
       "notesNeedSignInOrKeyAndChoose": "Mag-sign in, o magdagdag ng OpenAI key sa “Mga account at key” at piliin ang OpenAI dito, para maisulat ang mga tala.",
       "speechNotUsed": "Walang babasahin nang malakas ngayon: teksto lang ang salin.",
-      "speechHowToHear": "Para mabasa nang malakas, piliin ang “naririnig” sa pangungusap sa itaas."
+      "speechHowToHear": "Para mabasa nang malakas, piliin ang “naririnig” sa pangungusap sa itaas.",
+      "moreAfterSetup": "Lalabas dito ang iba pang serbisyo kapag na-set up na sa “Mga account at key”."
     },
     "display": {
       "surface": "Aling display",

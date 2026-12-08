@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 języków, 3600 par językowych · sklonuj własny głos"
+      "description": "60 języków, 3600 par językowych · sklonuj własny głos · rozpoznaje język, którym mówię (gdy tłumaczona jest tylko moja strona) · bez modeli do uruchamiania na tym komputerze"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 języków (29 z głosem) · udostępnij ekran, by nazwy i terminy były dokładne"
+      "description": "60 języków (29 z głosem) · udostępnij ekran, by nazwy i terminy były dokładne · klonowanie głosu · bez modeli do uruchamiania na tym komputerze"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "Usługa zgodna z OpenAI",
       "description": "OpenRouter, DeepSeek, Ollama i inne, pod adresem, który podasz"
-    }
+    },
+    "oneStop": "Wszystko w jednym · bez klucza"
   },
   "logsPanel": {
     "autoScrollOn": "Auto-przewijanie włączone",
@@ -2029,7 +2030,8 @@
       "notesNeedSignInOrChoose": "Zaloguj się albo wybierz tutaj OpenAI, aby notatki były pisane.",
       "notesNeedSignInOrKeyAndChoose": "Zaloguj się albo dodaj klucz OpenAI w „Konta i klucze” i wybierz tutaj OpenAI, aby notatki były pisane.",
       "speechNotUsed": "Tym razem nic nie jest czytane na głos: tłumaczenie widać tylko jako tekst.",
-      "speechHowToHear": "Aby było czytane, wybierz „słyszeć” w zdaniu powyżej."
+      "speechHowToHear": "Aby było czytane, wybierz „słyszeć” w zdaniu powyżej.",
+      "moreAfterSetup": "Inne usługi pojawią się tutaj po skonfigurowaniu w „Konta i klucze”."
     },
     "display": {
       "surface": "Który widok",

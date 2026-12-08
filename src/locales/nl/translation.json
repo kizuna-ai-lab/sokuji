@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 talen, 3.600 taalparen · kloon je eigen stem"
+      "description": "60 talen, 3.600 taalparen · kloon je eigen stem · herkent de taal die ik spreek (als alleen mijn kant wordt vertaald) · geen modellen om op deze computer te draaien"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 talen (29 gesproken) · deel je scherm voor correcte namen en termen"
+      "description": "60 talen (29 gesproken) · deel je scherm voor correcte namen en termen · stemklonen · geen modellen om op deze computer te draaien"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "OpenAI-compatibele dienst",
       "description": "OpenRouter, DeepSeek, Ollama en andere, op het adres dat je invoert"
-    }
+    },
+    "oneStop": "Alles in één · geen sleutel"
   },
   "logsPanel": {
     "autoScrollOn": "Auto-scroll aan",
@@ -2029,7 +2030,8 @@
       "notesNeedSignInOrChoose": "Log in, of kies hier OpenAI, om notities te laten schrijven.",
       "notesNeedSignInOrKeyAndChoose": "Log in, of voeg een OpenAI-sleutel toe bij ‘Accounts en sleutels’ en kies hier OpenAI, om notities te laten schrijven.",
       "speechNotUsed": "Deze keer wordt niets voorgelezen: de vertaling verschijnt alleen als tekst.",
-      "speechHowToHear": "Wil je dat ze wordt voorgelezen, kies dan ‘horen’ in de zin hierboven."
+      "speechHowToHear": "Wil je dat ze wordt voorgelezen, kies dan ‘horen’ in de zin hierboven.",
+      "moreAfterSetup": "Andere diensten verschijnen hier zodra ze zijn ingesteld in ‘Accounts en sleutels’."
     },
     "display": {
       "surface": "Welke weergave",

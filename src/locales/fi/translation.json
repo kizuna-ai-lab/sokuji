@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 kieltä, 3600 kieliparia · kloonaa oma äänesi"
+      "description": "60 kieltä, 3600 kieliparia · kloonaa oma äänesi · tunnistaa puhumani kielen (kun vain minun puoleni käännetään) · ei malleja ajettavaksi tällä tietokoneella"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 kieltä (29 puhuttuna) · jaa näyttösi, niin nimet ja termit osuvat oikein"
+      "description": "60 kieltä (29 puhuttuna) · jaa näyttösi, niin nimet ja termit osuvat oikein · äänen kloonaus · ei malleja ajettavaksi tällä tietokoneella"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "OpenAI-yhteensopiva palvelu",
       "description": "OpenRouter, DeepSeek, Ollama ja muut, antamassasi osoitteessa"
-    }
+    },
+    "oneStop": "Kaikki yhdestä paikasta · ei avainta"
   },
   "logsPanel": {
     "autoScrollOn": "Automaattivieritys päällä",
@@ -2029,7 +2030,8 @@
       "notesNeedSignInOrChoose": "Kirjaudu sisään tai valitse tästä OpenAI, niin muistiinpanot kirjoitetaan.",
       "notesNeedSignInOrKeyAndChoose": "Kirjaudu sisään tai lisää OpenAI-avain kohdassa ”Tilit ja avaimet” ja valitse tästä OpenAI, niin muistiinpanot kirjoitetaan.",
       "speechNotUsed": "Tällä kertaa mitään ei lueta ääneen: käännös näkyy vain tekstinä.",
-      "speechHowToHear": "Jos haluat sen luettavan, valitse yllä olevasta lauseesta ”kuulla”."
+      "speechHowToHear": "Jos haluat sen luettavan, valitse yllä olevasta lauseesta ”kuulla”.",
+      "moreAfterSetup": "Muut palvelut näkyvät tässä, kun ne on otettu käyttöön kohdassa ”Tilit ja avaimet”."
     },
     "display": {
       "surface": "Mikä näkymä",

@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 种语言，3,600 个语言对 · 可克隆你自己的声音"
+      "description": "60 种语言，3,600 个语言对 · 可克隆你自己的声音 · 自动识别我说的语言（只翻译我这一边时）· 无需在本机运行模型"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 种语言（29 种可配音）· 共享画面，人名和术语更准"
+      "description": "60 种语言（29 种可配音）· 共享画面，人名和术语更准 · 声音复刻 · 无需在本机运行模型"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "OpenAI 兼容服务",
       "description": "OpenRouter、DeepSeek、Ollama 等，使用你填写的地址"
-    }
+    },
+    "oneStop": "一站式 · 不用 key"
   },
   "logsPanel": {
     "autoScrollOn": "自动滚动 开",
@@ -2029,7 +2030,8 @@
       "notesNeedSignInOrChoose": "登录，或在这里选 OpenAI，才能写纪要。",
       "notesNeedSignInOrKeyAndChoose": "登录，或在“账号与密钥”里添加 OpenAI 的 key 并在这里选 OpenAI，才能写纪要。",
       "speechNotUsed": "这次没有译文要读出来，只显示文字。",
-      "speechHowToHear": "要读出来，在上面那句话里选「听到」。"
+      "speechHowToHear": "要读出来，在上面那句话里选「听到」。",
+      "moreAfterSetup": "其他服务在「账号与密钥」设好后会出现在这里。"
     },
     "display": {
       "surface": "哪个界面",

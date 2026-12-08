@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60개 언어, 3,600개 언어 쌍 · 내 목소리 클론"
+      "description": "60개 언어, 3,600개 언어 쌍 · 내 목소리 클론 · 내가 말하는 언어를 자동 인식(내 쪽만 번역할 때) · 이 컴퓨터에서 모델을 실행할 필요 없음"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60개 언어(음성 29개) · 화면 공유로 이름과 용어를 정확하게"
+      "description": "60개 언어(음성 29개) · 화면 공유로 이름과 용어를 정확하게 · 음성 클론 · 이 컴퓨터에서 모델을 실행할 필요 없음"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "OpenAI 호환 서비스",
       "description": "OpenRouter, DeepSeek, Ollama 등, 입력한 주소로 연결"
-    }
+    },
+    "oneStop": "원스톱 · 키 불필요"
   },
   "logsPanel": {
     "autoScrollOn": "자동 스크롤 켜짐",
@@ -2029,7 +2030,8 @@
       "notesNeedSignInOrChoose": "메모를 작성하려면 로그인하거나 여기에서 OpenAI를 선택하세요.",
       "notesNeedSignInOrKeyAndChoose": "메모를 작성하려면 로그인하거나 ‘계정과 키’에서 OpenAI 키를 추가한 뒤 여기에서 OpenAI를 선택하세요.",
       "speechNotUsed": "이번에는 번역을 읽어 주지 않고 글자로만 보여 줍니다.",
-      "speechHowToHear": "읽어 주게 하려면 위 문장에서 ‘듣는’을 고르세요."
+      "speechHowToHear": "읽어 주게 하려면 위 문장에서 ‘듣는’을 고르세요.",
+      "moreAfterSetup": "다른 서비스는 '계정과 키'에서 설정하면 여기에 표시됩니다."
     },
     "display": {
       "surface": "어느 화면",

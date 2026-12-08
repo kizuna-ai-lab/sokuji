@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 bahasa, 3,600 pasangan · klon suara anda sendiri"
+      "description": "60 bahasa, 3,600 pasangan · klon suara anda sendiri · mengesan bahasa yang saya tuturkan (apabila hanya bahagian saya diterjemahkan) · tiada model untuk dijalankan pada komputer ini"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 bahasa (29 dengan suara) · kongsi skrin anda supaya nama dan istilah tepat"
+      "description": "60 bahasa (29 dengan suara) · kongsi skrin anda supaya nama dan istilah tepat · pengklonan suara · tiada model untuk dijalankan pada komputer ini"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "Perkhidmatan serasi OpenAI",
       "description": "OpenRouter, DeepSeek, Ollama dan lain-lain, di alamat yang anda masukkan"
-    }
+    },
+    "oneStop": "Semua dalam satu · tanpa kunci"
   },
   "logsPanel": {
     "autoScrollOn": "Auto-skrol hidup",
@@ -2029,7 +2030,8 @@
       "notesNeedSignInOrChoose": "Log masuk, atau pilih OpenAI di sini, supaya nota ditulis.",
       "notesNeedSignInOrKeyAndChoose": "Log masuk, atau tambah kunci OpenAI dalam “Akaun dan kunci” dan pilih OpenAI di sini, supaya nota ditulis.",
       "speechNotUsed": "Kali ini tiada apa-apa yang dibacakan: terjemahan hanya dipaparkan sebagai teks.",
-      "speechHowToHear": "Untuk dibacakan, pilih “dengar” dalam ayat di atas."
+      "speechHowToHear": "Untuk dibacakan, pilih “dengar” dalam ayat di atas.",
+      "moreAfterSetup": "Perkhidmatan lain akan muncul di sini selepas disediakan dalam “Akaun dan kunci”."
     },
     "display": {
       "surface": "Paparan mana",

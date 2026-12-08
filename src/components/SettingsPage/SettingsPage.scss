@@ -324,6 +324,12 @@
   color: vars.$text-muted;
 }
 
+// The list's last line (owner, 2026-12-08): no choice, muted like the descriptions.
+.provider-select__more {
+  font-size: vars.$font-caption;
+  color: vars.$text-muted;
+}
+
 .lineup-options {
   display: flex;
   flex-direction: column;

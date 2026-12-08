@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 lingue, 3.600 coppie · clona la tua voce"
+      "description": "60 lingue, 3.600 coppie · clona la tua voce · riconosce la lingua che parlo (quando si traduce solo la mia parte) · nessun modello da eseguire su questo computer"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 lingue (29 parlate) · condividi lo schermo per nomi e termini esatti"
+      "description": "60 lingue (29 parlate) · condividi lo schermo per nomi e termini esatti · clonazione vocale · nessun modello da eseguire su questo computer"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "Servizio compatibile con OpenAI",
       "description": "OpenRouter, DeepSeek, Ollama e altri, all'indirizzo che inserisci"
-    }
+    },
+    "oneStop": "Tutto in uno · senza chiave"
   },
   "logsPanel": {
     "autoScrollOn": "Scorrimento automatico attivo",
@@ -2029,7 +2030,8 @@
       "notesNeedSignInOrChoose": "Accedi, oppure scegli OpenAI qui, perché vengano scritte le note.",
       "notesNeedSignInOrKeyAndChoose": "Accedi, oppure aggiungi una chiave OpenAI in «Account e chiavi» e scegli OpenAI qui, perché vengano scritte le note.",
       "speechNotUsed": "Questa volta non viene letto nulla ad alta voce: la traduzione appare solo come testo.",
-      "speechHowToHear": "Per farla leggere, scegli «sentire» nella frase qui sopra."
+      "speechHowToHear": "Per farla leggere, scegli «sentire» nella frase qui sopra.",
+      "moreAfterSetup": "Gli altri servizi compaiono qui dopo la configurazione in «Account e chiavi»."
     },
     "display": {
       "surface": "Quale visualizzazione",

@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60言語、3,600の言語ペア · 自分の声をクローン"
+      "description": "60言語、3,600の言語ペア · 自分の声をクローン · 自分が話す言語を自動で判別（自分側だけを翻訳するとき） · このパソコンでモデルを動かす必要なし"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 言語（音声は 29 言語）· 画面を共有すると名前や用語がより正確に"
+      "description": "60 言語（音声は 29 言語）· 画面を共有すると名前や用語がより正確に · 音声クローン · このパソコンでモデルを動かす必要なし"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "OpenAI 互換サービス",
       "description": "OpenRouter、DeepSeek、Ollama など。入力したアドレスで接続"
-    }
+    },
+    "oneStop": "ワンストップ · キー不要"
   },
   "logsPanel": {
     "autoScrollOn": "自動スクロール オン",
@@ -2029,7 +2030,8 @@
       "notesNeedSignInOrChoose": "メモを書くには、サインインするか、ここで OpenAI を選んでください。",
       "notesNeedSignInOrKeyAndChoose": "メモを書くには、サインインするか、「アカウントとキー」で OpenAI のキーを追加して、ここで OpenAI を選んでください。",
       "speechNotUsed": "今回は訳を読み上げず、文字だけを表示します。",
-      "speechHowToHear": "読み上げるには、上の文で「聞く」を選んでください。"
+      "speechHowToHear": "読み上げるには、上の文で「聞く」を選んでください。",
+      "moreAfterSetup": "ほかのサービスは「アカウントとキー」で設定すると、ここに表示されます。"
     },
     "display": {
       "surface": "どの表示",

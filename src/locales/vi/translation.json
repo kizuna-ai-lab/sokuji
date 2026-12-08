@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 ngôn ngữ, 3.600 cặp · nhân bản giọng của bạn"
+      "description": "60 ngôn ngữ, 3.600 cặp · nhân bản giọng của bạn · nhận biết ngôn ngữ tôi nói (khi chỉ dịch phía tôi) · không có mô hình nào phải chạy trên máy tính này"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 ngôn ngữ (29 có giọng nói) · chia sẻ màn hình để tên và thuật ngữ chính xác"
+      "description": "60 ngôn ngữ (29 có giọng nói) · chia sẻ màn hình để tên và thuật ngữ chính xác · nhân bản giọng nói · không có mô hình nào phải chạy trên máy tính này"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "Dịch vụ tương thích OpenAI",
       "description": "OpenRouter, DeepSeek, Ollama và các dịch vụ khác, tại địa chỉ bạn nhập"
-    }
+    },
+    "oneStop": "Trọn gói · không cần khóa"
   },
   "logsPanel": {
     "autoScrollOn": "Tự động cuộn: Bật",
@@ -2029,7 +2030,8 @@
       "notesNeedSignInOrChoose": "Đăng nhập, hoặc chọn OpenAI ở đây, để ghi chú được viết.",
       "notesNeedSignInOrKeyAndChoose": "Đăng nhập, hoặc thêm khóa OpenAI trong “Tài khoản và khóa” rồi chọn OpenAI ở đây, để ghi chú được viết.",
       "speechNotUsed": "Lần này không có gì được đọc to: bản dịch chỉ hiện dạng chữ.",
-      "speechHowToHear": "Muốn được đọc to, hãy chọn “nghe” trong câu ở trên."
+      "speechHowToHear": "Muốn được đọc to, hãy chọn “nghe” trong câu ở trên.",
+      "moreAfterSetup": "Các dịch vụ khác sẽ hiện ở đây sau khi được thiết lập trong “Tài khoản và khóa”."
     },
     "display": {
       "surface": "Hiển thị nào",

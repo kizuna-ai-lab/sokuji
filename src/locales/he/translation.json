@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 שפות, 3,600 צמדים · שכפול הקול שלך"
+      "description": "60 שפות, 3,600 צמדים · שכפול הקול שלך · מזהה את השפה שאני מדבר (כשרק הצד שלי מתורגם) · בלי מודלים להרצה במחשב הזה"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 שפות (29 בקול) · שתפו את המסך לשמות ומונחים מדויקים"
+      "description": "60 שפות (29 בקול) · שתפו את המסך לשמות ומונחים מדויקים · שכפול קול · בלי מודלים להרצה במחשב הזה"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "שירות תואם OpenAI",
       "description": "OpenRouter, DeepSeek, Ollama ואחרים, בכתובת שתזינו"
-    }
+    },
+    "oneStop": "הכול במקום אחד · בלי מפתח"
   },
   "logsPanel": {
     "autoScrollOn": "גלילה אוטומטית פועלת",
@@ -2029,7 +2030,8 @@
       "notesNeedSignInOrChoose": "כדי שייכתבו הערות, היכנסו לחשבון או בחרו כאן ב-OpenAI.",
       "notesNeedSignInOrKeyAndChoose": "כדי שייכתבו הערות, היכנסו לחשבון או הוסיפו מפתח OpenAI ב„חשבונות ומפתחות” ובחרו כאן ב-OpenAI.",
       "speechNotUsed": "הפעם שום דבר לא מוקרא: התרגום מוצג כטקסט בלבד.",
-      "speechHowToHear": "כדי שיוקרא, בחר „לשמוע” במשפט שלמעלה."
+      "speechHowToHear": "כדי שיוקרא, בחר „לשמוע” במשפט שלמעלה.",
+      "moreAfterSetup": "שירותים אחרים יופיעו כאן לאחר שיוגדרו ב״חשבונות ומפתחות״."
     },
     "display": {
       "surface": "איזו תצוגה",

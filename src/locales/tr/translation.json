@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 dil, 3.600 dil çifti · kendi sesinizi klonlayın"
+      "description": "60 dil, 3.600 dil çifti · kendi sesinizi klonlayın · konuştuğum dili algılar (yalnızca benim tarafım çevrilirken) · bu bilgisayarda çalıştırılacak model yok"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 dil (29'u sesli) · adlar ve terimler doğru çıksın diye ekranınızı paylaşın"
+      "description": "60 dil (29'u sesli) · adlar ve terimler doğru çıksın diye ekranınızı paylaşın · ses klonlama · bu bilgisayarda çalıştırılacak model yok"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "OpenAI uyumlu hizmet",
       "description": "OpenRouter, DeepSeek, Ollama ve diğerleri, girdiğiniz adreste"
-    }
+    },
+    "oneStop": "Tek durak · anahtarsız"
   },
   "logsPanel": {
     "autoScrollOn": "Otomatik kaydırma açık",
@@ -2029,7 +2030,8 @@
       "notesNeedSignInOrChoose": "Notların yazılması için oturum açın veya burada OpenAI'ı seçin.",
       "notesNeedSignInOrKeyAndChoose": "Notların yazılması için oturum açın veya “Hesaplar ve anahtarlar” bölümünde bir OpenAI anahtarı ekleyip burada OpenAI'ı seçin.",
       "speechNotUsed": "Bu sefer hiçbir şey sesli okunmuyor: çeviri yalnızca metin olarak görünür.",
-      "speechHowToHear": "Sesli okunması için yukarıdaki cümlede “duymak”ı seç."
+      "speechHowToHear": "Sesli okunması için yukarıdaki cümlede “duymak”ı seç.",
+      "moreAfterSetup": "Diğer hizmetler “Hesaplar ve anahtarlar” bölümünde kurulduktan sonra burada görünür."
     },
     "display": {
       "surface": "Hangi görünüm",

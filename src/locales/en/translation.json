@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 languages, 3,600 pairs · clone your own voice"
+      "description": "60 languages, 3,600 pairs · clone your own voice · detects the language I speak (while only my side is translated) · no models to run on this computer"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 languages (29 spoken) · share your screen for accurate names and terms"
+      "description": "60 languages (29 spoken) · share your screen for accurate names and terms · voice cloning · no models to run on this computer"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "OpenAI-Compatible Service",
       "description": "OpenRouter, DeepSeek, Ollama and others, at the address you enter"
-    }
+    },
+    "oneStop": "One-stop · no key"
   },
   "logsPanel": {
     "autoScrollOn": "Auto-scroll on",
@@ -2029,7 +2030,8 @@
       "notesNeedSignInOrChoose": "Sign in, or choose OpenAI here, to have notes written.",
       "notesNeedSignInOrKeyAndChoose": "Sign in, or add an OpenAI key in Accounts and keys and choose OpenAI here, to have notes written.",
       "speechNotUsed": "Nothing is read aloud this time: the translation shows as text only.",
-      "speechHowToHear": "To have it read aloud, choose “hear” in the sentence above."
+      "speechHowToHear": "To have it read aloud, choose “hear” in the sentence above.",
+      "moreAfterSetup": "Other services appear here once set up in Accounts and keys."
     },
     "display": {
       "surface": "Which display",

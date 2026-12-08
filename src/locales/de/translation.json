@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 Sprachen, 3.600 Sprachpaare · eigene Stimme klonen"
+      "description": "60 Sprachen, 3.600 Sprachpaare · eigene Stimme klonen · erkennt die Sprache, die ich spreche (wenn nur meine Seite übersetzt wird) · keine Modelle auf diesem Computer nötig"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 Sprachen (29 gesprochen) · Bildschirm teilen für korrekte Namen und Begriffe"
+      "description": "60 Sprachen (29 gesprochen) · Bildschirm teilen für korrekte Namen und Begriffe · Stimmklonen · keine Modelle auf diesem Computer nötig"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "OpenAI-kompatibler Dienst",
       "description": "OpenRouter, DeepSeek, Ollama und andere, unter der Adresse, die Sie eingeben"
-    }
+    },
+    "oneStop": "Alles aus einer Hand · ohne Schlüssel"
   },
   "logsPanel": {
     "autoScrollOn": "Auto-Scroll ein",
@@ -2029,7 +2030,8 @@
       "notesNeedSignInOrChoose": "Melden Sie sich an oder wählen Sie hier OpenAI, damit Notizen geschrieben werden.",
       "notesNeedSignInOrKeyAndChoose": "Melden Sie sich an oder fügen Sie unter „Konten und Schlüssel“ einen OpenAI-Schlüssel hinzu und wählen Sie hier OpenAI, damit Notizen geschrieben werden.",
       "speechNotUsed": "Diesmal wird nichts vorgelesen: Die Übersetzung erscheint nur als Text.",
-      "speechHowToHear": "Damit sie vorgelesen wird, wähle oben im Satz „hören“."
+      "speechHowToHear": "Damit sie vorgelesen wird, wähle oben im Satz „hören“.",
+      "moreAfterSetup": "Weitere Dienste erscheinen hier, sobald sie unter „Konten und Schlüssel“ eingerichtet sind."
     },
     "display": {
       "surface": "Welche Anzeige",

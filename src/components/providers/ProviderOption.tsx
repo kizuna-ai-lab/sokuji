@@ -29,6 +29,8 @@ export interface ProviderOptionModel {
    */
   needs?: string;
   recommended?: boolean;
+  /** The list's last line (owner, 2026-12-08): no choice, it says where the services left out come from. */
+  footer?: boolean;
 }
 
 export function useOptionModel(): (id: string, provider?: AnyProvider) => ProviderOptionModel {
@@ -47,7 +49,8 @@ export function useOptionModel(): (id: string, provider?: AnyProvider) => Provid
       name: t(providerNameKey(id), id),
       vendor: provider?.vendor,
       vendorInText: provider?.kind === 'managed',
-      note: provider?.vendor ? undefined : note,
+      // KizunaAI is the one-stop service (owner, 2026-12-08): that is its note, beside the credit to its engine.
+      note: provider?.kind === 'managed' ? t('providers.oneStop', 'One-stop · no key') : provider?.vendor ? undefined : note,
       description: t(`providers.${id}.description`, '') || undefined,
       icon: provider?.icon,
     };
@@ -64,6 +67,7 @@ export function optionText(m: ProviderOptionModel, recommend: (name: string) => 
 
 export function ProviderOption({ model: m, rich, recommendedLabel }: { model: ProviderOptionModel; rich: boolean; recommendedLabel?: string }) {
   const { t } = useTranslation();
+  if (m.footer) return <option value="" disabled className="provider-select__more">{m.name}</option>;
   if (!rich) {
     const recommend = (name: string) => t('simpleSettings.recommendedOption', '{{name}} ({{label}})', { name, label: recommendedLabel });
     return <option value={m.id} disabled={Boolean(m.blocked)}>{optionText(m, recommend)}</option>;
@@ -83,7 +87,8 @@ export function ProviderOption({ model: m, rich, recommendedLabel }: { model: Pr
             <span className="powered-by">
               <Trans i18nKey="providers.poweredBy" values={{ name: m.vendor }} components={{ brand: <span className="powered-by-vendor" /> }} />
             </span>
-          ) : m.note ? <span className="powered-by">{m.note}</span> : null}
+          ) : null}
+          {m.note && <span className="powered-by">{m.note}</span>}
           {m.recommended && recommendedLabel && <em className="provider-recommended">{recommendedLabel}</em>}
           {m.blocked ? <em className="provider-blocked">{m.blocked}</em> : m.needs && <em className="provider-needs">{m.needs}</em>}
         </span>

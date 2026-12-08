@@ -54,6 +54,7 @@ import { LocalVoices } from './LocalVoices';
 import { providerTarget } from './accountRows';
 import { targetToCategory } from './categories';
 import type { AnyProvider } from '../../lib/provider/types';
+import { credentialsMissing, listedFor } from './listedFor';
 import type { CategoryBodyProps } from './SettingsPage';
 
 const STAGE_TITLES: Record<RunStage, string> = { transcription: 'Transcription', translation: 'Translation', speech: 'Speech' };
@@ -104,22 +105,6 @@ function stageNamed(code: string | undefined, params: Readonly<Record<string, st
   if (code === 'no_asr' || code === 'native_asr_missing') return 'asr';
   if (code === 'native_translation_missing') return 'translation';
   return null;
-}
-
-/**
- * Whether a provider's key or sign-in is in place, as far as this page can tell without a check. A field that may
- * be left empty (a compatible service's key) is not missing; a compatible service's address is said as such.
- */
-function credentialsMissing(p: AnyProvider | undefined, signedIn: boolean): 'key' | 'sign-in' | 'address' | null {
-  if (!p) return null;
-  if (p.kind === 'managed') return signedIn ? null : 'sign-in';
-  if (p.kind !== 'own-key') return null;
-  const entry = useProviderStore.getState().entries[p.id];
-  // Nothing stored yet: the fields of the provider's defaults, so a compatible service not yet set up needs an address.
-  const fields = p.credentials.fields((entry?.settings ?? p.settings.defaults) as never);
-  const missing = fields.find((f) => !f.optional && String(entry?.credentials[f.key] ?? '').trim() === '');
-  if (!missing) return null;
-  return missing.key === 'baseUrl' ? 'address' : 'key';
 }
 
 export function LineUpCategory({ locked }: CategoryBodyProps) {
@@ -222,15 +207,23 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
     return undefined;
   };
 
+  // A list offers what can be used (owner, 2026-12-08): a service that needs the user's own key and has none, and a
+  // compatible service with no address, are left out, and the list ends with where the others come from. KizunaAI is
+  // always offered, first. The current choice stays, with what it needs: the select shows the chosen option as it was
+  // when chosen, so an option that lost its note once chosen would still show it there. "Current" is a choice on any
+  // stage of the line-up: Soniox chosen to transcribe is still offered to translate.
+  const isCurrent = (id: string) => Boolean(lineUp) && RUN_STAGES.some((s) => lineUp![s] === id);
+  const listed = (p: AnyProvider) => listedFor(p, { signedIn: auth.signedIn, loaded: Boolean(entries[p.id]), current: isCurrent(p.id) });
+  /** The list's last line, where something was left out: no choice, it says where the rest come from. */
+  const moreAfterSetup: ProviderOptionModel = { id: '', name: t('settingsPage.lineup.moreAfterSetup', 'Other services appear here once set up in Accounts and keys.'), footer: true };
+
   const optionsFor = (stage: RunStage): ProviderOptionModel[] => {
-    return providers.filter((p) => caps(p.id)?.stages.includes(stage))
+    const serving = providers.filter((p) => caps(p.id)?.stages.includes(stage));
+    const offered = serving.filter(listed);
+    const options = offered
       .map((p) => {
         const id = p.id;
         const m = model(id, p);
-        // A service not set up yet stays a choice (owner, 2026-11-22): it says what it needs, its card leads to where
-        // that is set up, and Start waits for it. Hiding it would hide what the app offers from a user with no keys yet.
-        // The current choice says so too: the select shows the chosen option as it was when chosen, so an option that
-        // lost its note once chosen would still show it there.
         const needs = needsText(credentialsMissing(p, auth.signedIn));
         if (needs) m.needs = needs;
         // The current choice is never held back: it is shown, and can be left.
@@ -241,11 +234,12 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
         if (refused) m.blocked = shortReason(refused.refusal.refused) ?? noticeText(t, refusalNotice(refused.refusal, refused.lineUp, providers));
         return m;
       });
+    return offered.length < serving.length ? [...options, moreAfterSetup] : options;
   };
 
   // The notes card: Kizuna AI wherever the hosted services are; OpenAI; Gemini's text model and a compatible service
-  // where the desktop app offers them (text models, part C). One not set up yet is a choice too, saying what it needs
-  // (owner, 2026-11-22), as on the other stages. It always names one (owner, 2026-11-17: no "None"): with none
+  // where the desktop app offers them (text models, part C). As on the other stages, one that cannot be used yet (no
+  // key, no address) is left out unless it is the current choice, which says what it needs (owner, 2026-12-08). It always names one (owner, 2026-11-17: no "None"): with none
   // stored, the default; whether notes are written is the switches' call in History and notes.
   const openAi = providers.find((p) => p.id === 'openai');
   const keyedAmong = (ids: readonly string[]) => ids.some((id) => {
@@ -290,17 +284,20 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
     const needs = needsText(missing);
     return needs ? { needs } : {};
   };
+  // The current choice stays; so does a service with what it needs (its entries loaded: until then it lacks its key).
+  const listedNote = (o: (typeof ownKeyNotes)[number]) => notesService === o.id || (o.offered && o.missing === null);
   const notesOptions: ProviderOptionModel[] = [
     ...(kizunaOffered || kizunaChosen ? [{
       id: KIZUNA_NOTES, name: 'Kizuna AI', icon: KizunaOpenAIIcon,
       description: t('settingsPage.lineup.notesKizunaLine', 'OpenAI writes the notes through Kizuna AI, paid from your balance.'),
       ...notesNeeds(kizunaOffered && !auth.signedIn ? 'sign-in' : null),
     }] : []),
-    ...ownKeyNotes.filter((o) => o.offered || notesService === o.id).map((o) => ({
+    ...ownKeyNotes.filter((o) => listedNote(o)).map((o) => ({
       id: o.id, name: o.name, icon: providers.find((p) => p.id === notesProviderOf(o.id))?.icon ?? (o.id === OPENAI_NOTES ? openAi?.icon : undefined),
       description: o.line,
       ...notesNeeds(o.missing),
     })),
+    ...(ownKeyNotes.some((o) => o.offered && !listedNote(o)) ? [moreAfterSetup] : []),
   ];
   const notesName = ownKeyNotes.find((o) => o.id === notesService)?.name ?? notesService;
   const [notesOpen, setNotesOpen] = useState(false);
