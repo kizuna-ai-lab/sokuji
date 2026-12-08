@@ -7,7 +7,7 @@ import type { LineUp, RunStage } from '../lineup/types';
 import { compose } from './compose';
 import type { ComposeInput } from './compose';
 import type { AnyProvider } from '../provider/types';
-import { RELEASED } from '../../providers/registry';
+import { sonioxProvider } from '../../providers/soniox/provider';
 import { transcribesOnly } from './read';
 import { planOf, stubHosts, stubProvider } from './testing';
 import { isRefusal } from './types';
@@ -172,8 +172,10 @@ describe('compose', () => {
 });
 
 describe('compose with transcription only', () => {
-  // The released providers, as the app offers them: a unit that transcribes alone is a real unit's.
-  const real: ComposeInput = { providers: [...RELEASED], settings: (id) => RELEASED.find((p) => p.id === id)?.settings.defaults };
+  // Soniox is the real one, since only a real unit occupies the transcription alone; a stub stands for the provider that cannot.
+  // Palabra AI is not offered here.
+  const providers = [sonioxProvider, stubProvider('openai')];
+  const real: ComposeInput = { providers, settings: (id) => (id === 'soniox' ? sonioxProvider.settings.defaults : undefined) };
 
   it('composes the transcriber alone and ignores the other stages', () => {
     const plan = compose({ transcription: 'soniox', translation: 'bing', speech: 'edge', transcriptionOnly: true }, real);
@@ -188,7 +190,7 @@ describe('compose with transcription only', () => {
   });
 
   it('a translation or speech this build does not offer is no refusal either', () => {
-    expect(isRefusal(compose({ transcription: 'soniox', translation: 'nope', speech: 'palabraai', transcriptionOnly: true }, { ...real, providers: real.providers.filter((p) => p.id !== 'palabraai') }))).toBe(false);
+    expect(isRefusal(compose({ transcription: 'soniox', translation: 'nope', speech: 'palabraai', transcriptionOnly: true }, real))).toBe(false);
   });
 
   it('a transcriber that cannot transcribe alone is refused', () => {
@@ -198,7 +200,7 @@ describe('compose with transcription only', () => {
 
   it('a transcription left out or not offered is refused as it is without the flag', () => {
     expect(compose({ transcription: null, translation: null, speech: null, transcriptionOnly: true }, real)).toEqual({ refused: 'lineup_incomplete', stage: 'transcription' });
-    expect(compose({ transcription: 'palabraai', translation: null, speech: null, transcriptionOnly: true }, { ...real, providers: real.providers.filter((p) => p.id !== 'palabraai') }))
+    expect(compose({ transcription: 'palabraai', translation: null, speech: null, transcriptionOnly: true }, real))
       .toEqual({ refused: 'lineup_not_offered', stage: 'transcription', provider: 'palabraai' });
   });
 
