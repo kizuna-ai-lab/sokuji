@@ -22,6 +22,8 @@ export interface NativeModelLicense {
   sourceRepo: string; attribution: string;
   /** The author's own legal text, shown verbatim as a quoted block in the consent dialog. */
   notice?: string;
+  /** A line the licence requires in the user interface ("Built with PLaMo"), shown verbatim on the card. */
+  credit?: string;
 }
 export interface NativeModelInfo {
   id: string; name: string; languages: string[]; recommended: boolean; tiers: NativeTier[];

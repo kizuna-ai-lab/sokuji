@@ -121,6 +121,8 @@ export interface License {
   readonly requiresConsent: boolean;
   /** The author's own legal text the consent dialog quotes verbatim (Kyutai's prohibited-use notice); absent = none. */
   readonly notice?: string;
+  /** A line the licence requires in the user interface, shown verbatim on the model card ("Built with PLaMo"); absent = none. */
+  readonly credit?: string;
 }
 
 export function license(opts: Omit<License, 'requiresConsent'> & { requiresConsent?: boolean }): License {

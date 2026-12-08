@@ -66,7 +66,7 @@ export function voiceCapability(model: TtsModel): VoiceCapability {
   return out;
 }
 
-export interface LicenseWire { spdx: string; name: string; url: string; nonCommercial: boolean; requiresConsent: boolean; sourceRepo: string; attribution: string; notice?: string }
+export interface LicenseWire { spdx: string; name: string; url: string; nonCommercial: boolean; requiresConsent: boolean; sourceRepo: string; attribution: string; notice?: string; credit?: string }
 
 /** The wire (camelCase) form of a card's licence, or null when it carries no non-standard terms. */
 export function licenseDict(model: ModelBase): LicenseWire | null {
@@ -81,6 +81,7 @@ export function licenseDict(model: ModelBase): LicenseWire | null {
     sourceRepo: lic.sourceRepo,
     attribution: lic.attribution,
     ...(lic.notice !== undefined ? { notice: lic.notice } : {}),
+    ...(lic.credit !== undefined ? { credit: lic.credit } : {}),
   };
 }
 

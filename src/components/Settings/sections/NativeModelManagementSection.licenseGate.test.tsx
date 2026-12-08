@@ -130,6 +130,28 @@ const mockCatalog: Record<string, NativeModelInfo> = {
       attribution: 'Speech Vendor',
     },
   },
+  // PLaMo's shape: a licence that also requires a line on the card itself ("Built with PLaMo").
+  'credit-tts': {
+    id: 'credit-tts',
+    name: 'Credited Speech Model',
+    languages: ['en'],
+    recommended: false,
+    tiers: [],
+    order: 6,
+    repo: 'org/credit-tts-repo/model.gguf',
+    kind: 'tts',
+    sizeBytes: 300000000,
+    license: {
+      spdx: 'LicenseRef-vendor-Community-License',
+      name: 'Vendor Community License',
+      url: 'https://example.invalid/COMMUNITY-LICENSE',
+      nonCommercial: false,
+      requiresConsent: true,
+      sourceRepo: 'org/credit-tts-repo',
+      attribution: 'Built with Vendor',
+      credit: 'Built with Vendor',
+    },
+  },
   // Pocket TTS's shape: CC-BY-4.0, commercial use allowed, plus the author's prohibited-use notice the dialog must show.
   'pocket-tts-en': {
     id: 'pocket-tts-en',
@@ -366,6 +388,12 @@ describe('NativeModelManagementSection — non-commercial license consent gate',
     expect(screen.getByText(/We disclaim all liability/).closest('blockquote')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /accept the license/i }));
     expect(mockDownload).toHaveBeenCalledWith('pocket-tts-en', undefined);
+  });
+
+  it('a licence that requires a credit on the card shows it there, verbatim', () => {
+    render(<NativeModelManagementSection settings={mockSettings} update={mockUpdate} pair={{ source: mockSettings.sourceLanguage, target: mockSettings.targetLanguage }} />);
+    expect(within(screen.getByTestId('model-card-credit-tts')).getByTestId('credit-credit-tts')).toHaveTextContent('Built with Vendor');
+    expect(within(screen.getByTestId('model-card-lic-tts')).queryByTestId('credit-lic-tts')).toBeNull();
   });
 
   it('a licence with no notice renders no quoted block', () => {
