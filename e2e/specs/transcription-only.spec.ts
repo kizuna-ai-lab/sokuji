@@ -44,11 +44,14 @@ test('with Translate off the session transcribes alone, and a leg set to transla
   await mainAction(page).click();
   await expect(mainAction(page)).toBeEnabled({ timeout: 30_000 });
   // The stored display mode was never rewritten: the leg is still set to translations only.
-  const meMode = page.locator('.display-mode-btn[data-scope="speaker"]');
+  const meMode = page.getByRole('button', { name: /^Me: .* click to change$/ });
+  await expect(meMode).toHaveAccessibleName(/^Me: Trans /);
   await expect(meMode).toHaveAttribute('data-mode', 'translation');
-  // Show both lines (translations, original, off, both): no translation row exists, so the translator did not run.
-  for (let i = 0; i < 3; i++) await meMode.click();
+  // Show both lines: the button cycles through the modes, so it is pressed until it says it shows both, whatever
+  // the order of the cycle. No translation row exists, so the translator did not run.
+  for (let i = 0; i < 4 && (await meMode.getAttribute('data-mode')) !== 'both'; i++) await meMode.click();
   await expect(meMode).toHaveAttribute('data-mode', 'both');
+  await expect(meMode).toHaveAccessibleName(/^Me: Both /);
   await expect(page.getByText('Hello. How are you today?').first()).toBeVisible();
   await expect(page.getByText(/\[ja\]/)).toHaveCount(0);
   expect(sokuji.errors).toEqual([]);
