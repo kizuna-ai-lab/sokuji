@@ -12,10 +12,11 @@ vi.mock('../../app/useRun', () => ({ useSessionLocked: () => env.locked }));
 import { SettingsPage } from './SettingsPage';
 import useSettingsStore from '../../stores/settingsStore';
 
-const AudioBody = () => <div id="microphone-section">microphone</div>;
+// Stands for the merged session body, the page behind the Session and audio category: the audio tab's microphone row is its target.
+const SessionBody = () => <div id="microphone-section">microphone</div>;
 const opened: Array<string | null | undefined> = [];
 const AccountsBody = ({ openedBy }: { openedBy?: string | null }) => { opened.push(openedBy); return <div id="provider-section">accounts</div>; };
-const bodies = { lineup: AudioBody, accounts: AccountsBody };
+const bodies = { lineup: SessionBody, accounts: AccountsBody };
 
 beforeEach(() => {
   env.extension = false; env.locked = false;
