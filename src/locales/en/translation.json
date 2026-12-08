@@ -2081,7 +2081,18 @@
         "notes": "Notes",
         "notInEffect": "· not in effect yet",
         "ariaSteps": "Where the sound goes: what I say is translated, then made into speech that goes into the virtual microphone for the other side, and plays on my side too when I hear it; what the other side says is translated, then made into speech that plays on my playback device. With a speech switch off, the translation is made but not spoken.",
-        "goTo": "Go to the “{{name}}” setting"
+        "goTo": "Go to the “{{name}}” setting",
+        "translateTipOn": "Translate · on. Off means transcribe only; both rows change together.",
+        "translateTipOff": "Translate · off: this session only transcribes.",
+        "switchOtherHears": "The other side hears",
+        "switchIHear": "I hear",
+        "switchLive": "Live",
+        "switchAfter": "After",
+        "groupBoth": "Both sides",
+        "groupMine": "What I say",
+        "groupTheirs": "What the other side says",
+        "groupNotes": "Notes",
+        "translateHint": "Off = transcribe only"
       }
     },
     "general": {

@@ -2081,7 +2081,18 @@
         "notes": "纪要",
         "notInEffect": "· 还没生效",
         "ariaSteps": "声音走向：我说的话先翻译，再生成语音，送进虚拟麦克风给对方，我也听时在我这边也放；对方说的话先翻译，再生成语音，从我的播放设备放出来。语音开关关着时，只翻译，不生成语音。",
-        "goTo": "前往「{{name}}」设置"
+        "goTo": "前往「{{name}}」设置",
+        "translateTipOn": "翻译 · 开。关掉就是只转写，两行一起变。",
+        "translateTipOff": "翻译 · 关：这次只转写。",
+        "switchOtherHears": "对方听到",
+        "switchIHear": "我听到",
+        "switchLive": "实时",
+        "switchAfter": "会后",
+        "groupBoth": "两边",
+        "groupMine": "我说的",
+        "groupTheirs": "对方说的",
+        "groupNotes": "纪要",
+        "translateHint": "关掉＝只转写"
       }
     },
     "general": {

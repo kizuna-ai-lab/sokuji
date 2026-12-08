@@ -2081,7 +2081,18 @@
         "notes": "Muistiinpanot",
         "notInEffect": "· ei vielä voimassa",
         "ariaSteps": "Mihin ääni kulkee: sanomani käännetään ja muutetaan sitten puheeksi, joka menee virtuaalimikrofoniin toiselle osapuolelle ja soi myös minulle, kun kuuntelen; toisen osapuolen sanoma käännetään ja muutetaan sitten puheeksi, joka soi toistolaitteessani. Kun puheen kytkin on pois päältä, käännös tehdään mutta sitä ei puhuta.",
-        "goTo": "Siirry asetukseen ”{{name}}”"
+        "goTo": "Siirry asetukseen ”{{name}}”",
+        "translateTipOn": "Käännös · päällä. Pois päältä tarkoittaa vain litterointia; molemmat rivit vaihtuvat yhdessä.",
+        "translateTipOff": "Käännös · pois: tämä istunto vain litteroi.",
+        "switchOtherHears": "Toinen osapuoli kuulee",
+        "switchIHear": "Minä kuulen",
+        "switchLive": "Livenä",
+        "switchAfter": "Jälkeen",
+        "groupBoth": "Molemmat puolet",
+        "groupMine": "Mitä minä sanon",
+        "groupTheirs": "Mitä toinen osapuoli sanoo",
+        "groupNotes": "Muistiinpanot",
+        "translateHint": "Pois = vain litterointi"
       }
     },
     "general": {

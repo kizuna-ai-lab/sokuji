@@ -2081,7 +2081,18 @@
         "notes": "Anteckningar",
         "notInEffect": "· gäller inte ännu",
         "ariaSteps": "Vart ljudet går: det jag säger översätts och blir sedan tal som går till den virtuella mikrofonen för andra sidan och spelas också hos mig när jag lyssnar; det andra sidan säger översätts och blir sedan tal som spelas på min uppspelningsenhet. När en talströmbrytare är av översätts det men sägs inte.",
-        "goTo": "Gå till inställningen ”{{name}}”"
+        "goTo": "Gå till inställningen ”{{name}}”",
+        "translateTipOn": "Översätt · på. Av betyder bara transkribera; båda raderna ändras tillsammans.",
+        "translateTipOff": "Översätt · av: den här sessionen transkriberar bara.",
+        "switchOtherHears": "Andra sidan hör",
+        "switchIHear": "Jag hör",
+        "switchLive": "Live",
+        "switchAfter": "Efteråt",
+        "groupBoth": "Båda sidor",
+        "groupMine": "Vad jag säger",
+        "groupTheirs": "Vad andra sidan säger",
+        "groupNotes": "Anteckningar",
+        "translateHint": "Av = bara transkribera"
       }
     },
     "general": {

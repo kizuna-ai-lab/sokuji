@@ -2081,7 +2081,18 @@
         "notes": "Nota",
         "notInEffect": "· belum berkesan",
         "ariaSteps": "Ke mana bunyi pergi: apa yang saya cakap diterjemah, kemudian dijadikan suara yang masuk ke mikrofon maya untuk pihak lain, dan dimainkan juga pada saya jika saya mendengar; apa yang pihak lain cakap diterjemah, kemudian dijadikan suara yang dimainkan pada peranti main balik saya. Jika suis suara dimatikan, terjemahan dibuat tetapi tidak disebut.",
-        "goTo": "Pergi ke tetapan “{{name}}”"
+        "goTo": "Pergi ke tetapan “{{name}}”",
+        "translateTipOn": "Terjemah · hidup. Mati bermaksud hanya menyalin pertuturan; kedua-dua baris berubah bersama.",
+        "translateTipOff": "Terjemah · mati: sesi ini hanya menyalin pertuturan.",
+        "switchOtherHears": "Pihak lain mendengar",
+        "switchIHear": "Saya mendengar",
+        "switchLive": "Langsung",
+        "switchAfter": "Selepas",
+        "groupBoth": "Kedua-dua pihak",
+        "groupMine": "Apa yang saya katakan",
+        "groupTheirs": "Apa yang dikatakan pihak lain",
+        "groupNotes": "Nota",
+        "translateHint": "Mati = hanya salin pertuturan"
       }
     },
     "general": {

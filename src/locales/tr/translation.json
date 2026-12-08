@@ -2081,7 +2081,18 @@
         "notes": "Notlar",
         "notInEffect": "· henüz geçerli değil",
         "ariaSteps": "Sesin gittiği yer: söylediğim çevrilir, sonra konuşmaya dönüşüp karşı taraf için sanal mikrofona gider, ben de dinlersem bende de çalar; karşı tarafın söylediği çevrilir, sonra konuşmaya dönüşüp oynatma cihazımda çalar. Bir konuşma anahtarı kapalıyken çeviri yapılır ama seslendirilmez.",
-        "goTo": "“{{name}}” ayarına git"
+        "goTo": "“{{name}}” ayarına git",
+        "translateTipOn": "Çeviri · açık. Kapalı olması yalnızca yazıya dökmek demektir; iki satır birlikte değişir.",
+        "translateTipOff": "Çeviri · kapalı: bu oturum yalnızca yazıya döker.",
+        "switchOtherHears": "Karşı taraf duyar",
+        "switchIHear": "Ben duyarım",
+        "switchLive": "Canlı",
+        "switchAfter": "Sonra",
+        "groupBoth": "Her iki taraf",
+        "groupMine": "Benim söylediklerim",
+        "groupTheirs": "Karşı tarafın söylediği",
+        "groupNotes": "Notlar",
+        "translateHint": "Kapalı = yalnızca yazıya dök"
       }
     },
     "general": {

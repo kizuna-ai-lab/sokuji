@@ -2081,7 +2081,18 @@
         "notes": "Notas",
         "notInEffect": "· ainda sem efeito",
         "ariaSteps": "Para onde vai o som: o que eu digo é traduzido e depois transformado em fala, que vai para o microfone virtual do outro lado e toca também do meu lado quando ouço; o que o outro lado diz é traduzido e depois transformado em fala, que toca no meu dispositivo de reprodução. Com um interruptor de fala desligado, a tradução é feita, mas não é dita.",
-        "goTo": "Ir para a definição “{{name}}”"
+        "goTo": "Ir para a definição “{{name}}”",
+        "translateTipOn": "Traduzir · ligado. Desligado significa só transcrever; as duas linhas mudam em conjunto.",
+        "translateTipOff": "Traduzir · desligado: esta sessão só transcreve.",
+        "switchOtherHears": "O outro lado ouve",
+        "switchIHear": "Eu ouço",
+        "switchLive": "Em direto",
+        "switchAfter": "Depois",
+        "groupBoth": "Os dois lados",
+        "groupMine": "O que eu digo",
+        "groupTheirs": "O que o outro lado diz",
+        "groupNotes": "Notas",
+        "translateHint": "Desligado = só transcrever"
       }
     },
     "general": {

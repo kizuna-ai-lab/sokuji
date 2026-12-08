@@ -2081,7 +2081,18 @@
         "notes": "Notizen",
         "notInEffect": "· noch nicht wirksam",
         "ariaSteps": "Wohin der Ton geht: Was ich sage, wird übersetzt, dann zu Sprache, geht ins virtuelle Mikrofon für die Gegenseite und spielt auch bei mir, wenn ich mithöre; was die Gegenseite sagt, wird übersetzt, dann zu Sprache und spielt auf meinem Wiedergabegerät. Ist ein Sprachschalter aus, wird übersetzt, aber nicht gesprochen.",
-        "goTo": "Zur Einstellung „{{name}}“"
+        "goTo": "Zur Einstellung „{{name}}“",
+        "translateTipOn": "Übersetzen · an. Aus heißt nur transkribieren; beide Zeilen ändern sich zusammen.",
+        "translateTipOff": "Übersetzen · aus: Diese Sitzung transkribiert nur.",
+        "switchOtherHears": "Die Gegenseite hört",
+        "switchIHear": "Ich höre",
+        "switchLive": "Live",
+        "switchAfter": "Danach",
+        "groupBoth": "Beide Seiten",
+        "groupMine": "Was ich sage",
+        "groupTheirs": "Was die Gegenseite sagt",
+        "groupNotes": "Notizen",
+        "translateHint": "Aus = nur transkribieren"
       }
     },
     "general": {

@@ -2081,7 +2081,18 @@
         "notes": "Notatki",
         "notInEffect": "· jeszcze nie działa",
         "ariaSteps": "Dokąd idzie dźwięk: to, co mówię, jest tłumaczone, a potem zamieniane na mowę, która trafia do wirtualnego mikrofonu dla drugiej strony i gra też u mnie, gdy słucham; to, co mówi druga strona, jest tłumaczone, a potem zamieniane na mowę, która gra na moim urządzeniu odtwarzania. Gdy przełącznik mowy jest wyłączony, tłumaczenie powstaje, ale nie jest wypowiadane.",
-        "goTo": "Przejdź do ustawienia „{{name}}”"
+        "goTo": "Przejdź do ustawienia „{{name}}”",
+        "translateTipOn": "Tłumaczenie · włączone. Wyłączone oznacza tylko transkrypcję; oba wiersze zmieniają się razem.",
+        "translateTipOff": "Tłumaczenie · wyłączone: ta sesja tylko transkrybuje.",
+        "switchOtherHears": "Druga strona słyszy",
+        "switchIHear": "Ja słyszę",
+        "switchLive": "Na żywo",
+        "switchAfter": "Po sesji",
+        "groupBoth": "Obie strony",
+        "groupMine": "Co mówię",
+        "groupTheirs": "Co mówi druga strona",
+        "groupNotes": "Notatki",
+        "translateHint": "Wyłączone = tylko transkrypcja"
       }
     },
     "general": {

@@ -2081,7 +2081,18 @@
         "notes": "Notities",
         "notInEffect": "· nog niet van kracht",
         "ariaSteps": "Waar het geluid heen gaat: wat ik zeg wordt vertaald en dan spraak, die naar de virtuele microfoon voor de andere kant gaat en ook bij mij speelt als ik meeluister; wat de andere kant zegt wordt vertaald en dan spraak, die op mijn afspeelapparaat speelt. Staat een spraakschakelaar uit, dan wordt er vertaald maar niet gesproken.",
-        "goTo": "Ga naar de instelling ‘{{name}}’"
+        "goTo": "Ga naar de instelling ‘{{name}}’",
+        "translateTipOn": "Vertalen · aan. Uit betekent alleen transcriberen; beide rijen veranderen samen.",
+        "translateTipOff": "Vertalen · uit: deze sessie transcribeert alleen.",
+        "switchOtherHears": "De andere kant hoort",
+        "switchIHear": "Ik hoor",
+        "switchLive": "Live",
+        "switchAfter": "Achteraf",
+        "groupBoth": "Beide kanten",
+        "groupMine": "Wat ik zeg",
+        "groupTheirs": "Wat de andere kant zegt",
+        "groupNotes": "Notities",
+        "translateHint": "Uit = alleen transcriberen"
       }
     },
     "general": {

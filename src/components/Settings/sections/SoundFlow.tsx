@@ -13,10 +13,13 @@
 // and line labels are one soft colour, a reason beside a line a readable quieter one. A side the mode does not use is
 // drawn off and dimmed. Drawn in SVG from props alone; SessionFlow gathers them. A label too long for its box is
 // squeezed to fit. Every part with a setting — boxes, lines' names — takes you to it when clicked or chosen with the
-// keyboard (B-27), whatever its state; it changes nothing itself.
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+// keyboard (B-27), whatever its state; it changes nothing itself. Every session switch sits on the line it controls
+// (owner, 2026-12-08), drawn by FlowSwitch from the same rule its row reads; Translate is on both rows, one copy focusable.
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RUN_STAGES, type RunStage } from '../../../lib/lineup/types';
+import type { SessionSwitch, SwitchId } from '../../SettingsPage/sessionSwitches';
+import { FlowSwitch } from './FlowSwitch';
 
 /** Where a part of the drawing takes you: a `navigateToSettings` target (the page scrolls to `#<target>-section`). */
 export type SoundFlowTarget =
@@ -53,6 +56,8 @@ export interface SoundFlowProps {
   conflict: 'none' | 'blocked' | 'blocked-wanted';
   /** The notes box (absent: none): on while notes are switched on. */
   notes?: { on: boolean };
+  /** The switches on the lines, from the one rule each shares with its row (absent: a drawing with no switches). */
+  switches?: Partial<Record<SwitchId, SessionSwitch>>;
   /** Takes you to a part's setting; absent, the drawing is a picture only. */
   onGo?: (target: SoundFlowTarget) => void;
 }
@@ -154,7 +159,7 @@ const TARGET_OF: Record<RunStage, SoundFlowTarget> = { transcription: 'lineup-tr
 const slotX = (piece: Piece): [number, number] => [SLOT[piece.stages[0]][0], SLOT[piece.stages[piece.stages.length - 1]][1]];
 
 export function SoundFlow({
-  mine, theirs, micOn, theirInputOn, groups, otherHears, meToo, iHear, passthroughOn, passthroughPercent, virtualBus = true, conflict, notes, onGo,
+  mine, theirs, micOn, theirInputOn, groups, otherHears, meToo, iHear, passthroughOn, passthroughPercent, virtualBus = true, conflict, notes, switches = {}, onGo,
 }: SoundFlowProps) {
   const { t } = useTranslation();
   const names: Record<RunStage, string> = {
@@ -178,6 +183,28 @@ export function SoundFlow({
   const meTooName = t('audioPanel.meToo', 'I hear it too');
   const iHearName = t('audioPanel.iHear', 'Translation I hear');
   const notInEffect = t('settingsPage.audio.flow.notInEffect', '· not in effect yet');
+  // Translate is drawn on both rows and moves as one: hovering either copy lights both.
+  const [translateHover, setTranslateHover] = useState(false);
+  const translateName = names.translation;
+  const translateTip = switches.translate?.on
+    ? t('settingsPage.audio.flow.translateTipOn', 'Translate · on. Off means transcribe only; both rows change together.')
+    : t('settingsPage.audio.flow.translateTipOff', 'Translate · off: this session only transcribes.');
+  const switchNames: Record<SwitchId, string> = {
+    translate: translateName,
+    otherHears: t('settingsPage.audio.flow.switchOtherHears', 'The other side hears'),
+    iHear: t('settingsPage.audio.flow.switchIHear', 'I hear'),
+    meToo: meTooName,
+    passthrough: passthroughName,
+    liveNotes: t('settingsPage.audio.flow.switchLive', 'Live'),
+    notesAfter: t('settingsPage.audio.flow.switchAfter', 'After'),
+  };
+  /** A switch on its line at (x, y), when its row is offered. */
+  const flowSwitch = (id: SwitchId, x: number, y: number, extra?: { focusable?: boolean; tip?: string; hover?: boolean; onHover?: (on: boolean) => void }) => {
+    const sw = switches[id];
+    return sw && <FlowSwitch key={`${id}-${y}`} sw={sw} x={x} y={y} focusable={extra?.focusable ?? true} label={switchNames[id]} tip={extra?.tip} hover={extra?.hover} onHover={extra?.onHover} />;
+  };
+  // Its keyboard copy is on the first row the mode uses.
+  const translateRow = mine ? 'mine' : 'theirs';
 
   const pieces = piecesOf(groups);
   const runs = (stage: RunStage) => groups.some((g) => g.stages.includes(stage));
@@ -206,6 +233,14 @@ export function SoundFlow({
         </Go>
         {/* The voice goes into its transcription whatever the switches say. */}
         <Leg on={isUsed} d={`M102 ${mid}H121`} tip={tipRight(128, mid)} />
+        {/* The lines between boxes: none inside a box that holds both stages. */}
+        {pieces.slice(1).map((piece) => {
+          const stage = piece.stages[0];
+          if (stage === 'speech') {
+            return <Leg key="speech" name={`${prefix}Speech`} on={speechPart && translateRuns} d={`M298 ${mid}H341`} tip={tipRight(348, mid)} />;
+          }
+          return <Leg key="translate" name={`${prefix}Translate`} on={translateRuns} d={`M188 ${mid}H231`} tip={tipRight(238, mid)} />;
+        })}
         {pieces.map((piece) => {
           const [x0, x1] = slotX(piece);
           const partOn = (stage: RunStage) => isUsed && piece.group !== null && (stage !== 'speech' || switchOn);
@@ -217,16 +252,13 @@ export function SoundFlow({
               <Go target={TARGET_OF[piece.stages[0]]} name={label} tip={service ? `${label} · ${service}` : undefined} onGo={onGo}>
                 <StageBox piece={piece} x0={x0} x1={x1} y={y} label={label} state={state} partOn={partOn} />
               </Go>
+              {/* In the order of the tab key, a switch follows the box it follows on the line. */}
+              {piece.stages.includes('transcription') && flowSwitch('translate', DIVIDER_X[0], mid, {
+                focusable: side === translateRow, tip: translateTip, hover: translateHover, onHover: setTranslateHover,
+              })}
+              {piece.stages.includes('translation') && flowSwitch(side === 'mine' ? 'otherHears' : 'iHear', DIVIDER_X[1], mid)}
             </g>
           );
-        })}
-        {/* The lines between boxes: none inside a box that holds both stages. */}
-        {pieces.slice(1).map((piece) => {
-          const stage = piece.stages[0];
-          if (stage === 'speech') {
-            return <Leg key="speech" name={`${prefix}Speech`} on={speechPart && translateRuns} d={`M298 ${mid}H341`} tip={tipRight(348, mid)} />;
-          }
-          return <Leg key="translate" name={`${prefix}Translate`} on={translateRuns} d={`M188 ${mid}H231`} tip={tipRight(238, mid)} />;
         })}
         <Leg name={side === 'mine' ? 'otherHears' : 'iHear'} on={speechPart} d={`M416 ${mid}H553`} tip={tipRight(OUT_X, mid)}
           label={outName} lx={488} ly={mid - 7} max={136}
@@ -244,11 +276,13 @@ export function SoundFlow({
             <Leg name="meToo" on={isUsed && speechRuns && otherHears && meToo} d={`M474 ${mid}V116H640V${ROW_Y.theirs}`} tip={tipDown(640, ROW_Y.theirs)}
               label={meTooName} lx={557} ly={110} max={160}
               go={{ target: 'speech-me-too', name: meTooName, onGo }} />
+            {flowSwitch('meToo', 574, 116)}
             {virtualBus && (
               <Leg name="passthrough" on={isUsed && otherHears && passthroughOn} d={`M54 ${y}V14H637V${y - 7}`} tip={tipDown(637, y)}
                 label={`${passthroughName} ${passthroughPercent}%`} lx={450} ly={27} max={230}
                 go={{ target: 'speech-passthrough', name: passthroughName, onGo }} />
             )}
+            {virtualBus && flowSwitch('passthrough', 260, 14)}
           </>
         )}
       </g>
@@ -270,6 +304,12 @@ export function SoundFlow({
             {/* Its two switches go inside, right of the name (they sit on the gaps at 214 and 274). */}
             <Box x={128} y={102} w={170} h={28} label={notesName} state={notes.on ? 'on' : 'off'} id="notes" labelX={166} labelMax={56} />
           </Go>
+        )}
+        {notes && (
+          <>
+            {flowSwitch('liveNotes', 214, 116)}
+            {flowSwitch('notesAfter', 274, 116)}
+          </>
         )}
       </svg>
       <figcaption>{t('settingsPage.audio.flow.caption', 'Where the sound goes. Lit lines are on now, dashed ones off; they follow the switches below.')}</figcaption>

@@ -2081,7 +2081,18 @@
         "notes": "メモ",
         "notInEffect": "· まだ反映されません",
         "ariaSteps": "音の流れ：自分の発言は翻訳されてから音声になり、仮想マイクから相手へ届き、自分も聞く場合はこちらでも鳴ります。相手の発言は翻訳されてから音声になり、自分の再生デバイスで鳴ります。音声のスイッチがオフのときは、翻訳だけして音声にはしません。",
-        "goTo": "「{{name}}」の設定へ移動"
+        "goTo": "「{{name}}」の設定へ移動",
+        "translateTipOn": "翻訳 · オン。オフにすると文字起こしのみ。両方の行が一緒に切り替わります。",
+        "translateTipOff": "翻訳 · オフ：このセッションは文字起こしのみです。",
+        "switchOtherHears": "相手に聞こえる",
+        "switchIHear": "自分に聞こえる",
+        "switchLive": "リアルタイム",
+        "switchAfter": "終了後",
+        "groupBoth": "両方",
+        "groupMine": "自分の発言",
+        "groupTheirs": "相手の発言",
+        "groupNotes": "メモ",
+        "translateHint": "オフ＝文字起こしのみ"
       }
     },
     "general": {

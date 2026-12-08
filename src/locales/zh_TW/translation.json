@@ -2081,7 +2081,18 @@
         "notes": "紀要",
         "notInEffect": "· 尚未生效",
         "ariaSteps": "聲音走向：我說的話先翻譯，再生成語音，送進虛擬麥克風給對方，我也聽時在我這邊也放；對方說的話先翻譯，再生成語音，從我的播放裝置放出來。語音開關關著時，只翻譯，不生成語音。",
-        "goTo": "前往「{{name}}」設定"
+        "goTo": "前往「{{name}}」設定",
+        "translateTipOn": "翻譯 · 開。關掉就是只轉寫，兩行一起變。",
+        "translateTipOff": "翻譯 · 關：這次只轉寫。",
+        "switchOtherHears": "對方聽到",
+        "switchIHear": "我聽到",
+        "switchLive": "即時",
+        "switchAfter": "會後",
+        "groupBoth": "雙方",
+        "groupMine": "我說的",
+        "groupTheirs": "對方說的",
+        "groupNotes": "紀要",
+        "translateHint": "關掉＝只轉寫"
       }
     },
     "general": {

@@ -2081,7 +2081,18 @@
         "notes": "Note",
         "notInEffect": "· non ancora attivo",
         "ariaSteps": "Dove va il suono: quello che dico viene tradotto, poi trasformato in voce che va nel microfono virtuale per l’altra parte e suona anche da me se lo ascolto; quello che dice l’altra parte viene tradotto, poi trasformato in voce che suona sul mio dispositivo di riproduzione. Con un interruttore della voce spento, la traduzione viene fatta ma non pronunciata.",
-        "goTo": "Vai all'impostazione «{{name}}»"
+        "goTo": "Vai all'impostazione «{{name}}»",
+        "translateTipOn": "Tradurre · attivo. Disattivato significa solo trascrizione; le due righe cambiano insieme.",
+        "translateTipOff": "Tradurre · disattivato: questa sessione si limita a trascrivere.",
+        "switchOtherHears": "L'altra parte sente",
+        "switchIHear": "Io sento",
+        "switchLive": "In diretta",
+        "switchAfter": "Dopo",
+        "groupBoth": "Entrambi i lati",
+        "groupMine": "Quello che dico io",
+        "groupTheirs": "Quello che dice l'altra parte",
+        "groupNotes": "Note",
+        "translateHint": "Disattivato = solo trascrizione"
       }
     },
     "general": {

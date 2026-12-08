@@ -1,8 +1,8 @@
 // The drawing's data on the session page: the boxes follow the run plan's units (spec §6.2), the parts take their
-// state from the stores the Audio rows read (§6.1, §6.5), nothing is drawn face to face (the list of switches takes its
-// place later).
+// state from the stores the Audio rows read (§6.1, §6.5); where the drawing does not fit (under 640 px, the extension,
+// face to face) the switch list takes its place (§5.6, §6.7).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, screen, fireEvent, act } from '@testing-library/react';
 
 vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: vi.fn() }) }));
 vi.mock('../../app/useRun', () => ({ useRunParticipantSpeech: () => null }));
@@ -95,11 +95,6 @@ describe('SessionFlow — the boxes follow the plan', () => {
     expect(tip('Translate')).not.toContain('·');
   });
 
-  it('draws nothing face to face', () => {
-    useAudioStore.setState({ mode: 'both', otherSide: 'beside' });
-    const { container } = render(<SessionFlow locked={false} />);
-    expect(container.querySelector('.sound-flow')).toBeNull();
-  });
 });
 
 describe('SessionFlow — the parts take their state from the stores', () => {
@@ -134,7 +129,7 @@ describe('SessionFlow — the parts take their state from the stores', () => {
     expect(document.querySelector('[data-leg="notesMine"]')).not.toBeNull();
   });
 
-  it.each(['extension', 'web'] as const)('draws no notes box, feed lines or way in to the notes card in the %s build', (platform) => {
+  it.each(['web'] as const)('draws no notes box, feed lines or way in to the notes card in the %s build', (platform) => {
     env.platform = platform;
     render(<SessionFlow locked={false} />);
     expect(document.querySelector('.sound-flow')).not.toBeNull();
@@ -147,5 +142,86 @@ describe('SessionFlow — the parts take their state from the stores', () => {
     env.platform = 'web';
     render(<SessionFlow locked={false} />);
     expect(document.querySelector('[data-leg="passthrough"]')).toBeNull();
+  });
+});
+
+// Spec §5.6: the drawing is drawn where its place is at least 640 px wide and not in the extension, and not face to
+// face; otherwise the switch list takes its place.
+describe('SessionFlow — the drawing or the switch list', () => {
+  const placeWidth = { value: 800 };
+  let observers: Array<() => void> = [];
+  beforeEach(() => {
+    placeWidth.value = 800;
+    observers = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { observers.push(cb); } observe() {} disconnect() {} });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ width: placeWidth.value } as DOMRect));
+  });
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  const list = () => document.querySelector('.session-switch-list');
+
+  it('draws the drawing at 640 px and wider, the list below', () => {
+    placeWidth.value = 640;
+    const { unmount } = render(<SessionFlow locked={false} />);
+    expect(document.querySelector('.sound-flow')).not.toBeNull();
+    expect(list()).toBeNull();
+    unmount();
+    placeWidth.value = 639;
+    render(<SessionFlow locked={false} />);
+    expect(document.querySelector('.sound-flow')).toBeNull();
+    expect(list()).not.toBeNull();
+  });
+
+  it('follows the width as the place is resized', () => {
+    const { rerender } = render(<SessionFlow locked={false} />);
+    expect(document.querySelector('.sound-flow')).not.toBeNull();
+    placeWidth.value = 500;
+    act(() => observers.forEach((cb) => cb()));
+    rerender(<SessionFlow locked={false} />);
+    expect(list()).not.toBeNull();
+    expect(document.querySelector('.sound-flow')).toBeNull();
+  });
+
+  it('shows the list in the extension, however wide', () => {
+    env.platform = 'extension';
+    render(<SessionFlow locked={false} />);
+    expect(list()).not.toBeNull();
+    expect(document.querySelector('.sound-flow')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Notes' })).toBeNull();
+  });
+
+  it('shows the list face to face, without I hear it too and Passthrough', () => {
+    useAudioStore.setState({ mode: 'both', otherSide: 'beside' });
+    render(<SessionFlow locked={false} />);
+    expect(document.querySelector('.sound-flow')).toBeNull();
+    expect(list()).not.toBeNull();
+    expect(screen.queryByRole('switch', { name: /I hear it too|Passthrough/ })).toBeNull();
+  });
+
+  it('draws the same switches on the drawing as on the list, flipping the same settings', () => {
+    const { unmount } = render(<SessionFlow locked={false} />);
+    expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label')).sort())
+      .toEqual(['After', 'I hear', 'I hear it too', 'Live', 'Passthrough', 'The other side hears', 'Translate']);
+    fireEvent.click(screen.getByRole('switch', { name: 'Translate' }));
+    expect(useLineUpStore.getState().lineUp?.transcriptionOnly).toBe(true);
+    unmount();
+    placeWidth.value = 500;
+    render(<SessionFlow locked={false} />);
+    expect(screen.getAllByRole('switch')).toHaveLength(7);
+    expect(screen.getByRole('switch', { name: 'Translate' })).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('shows the notes explanation under the drawing the first time notes go on', () => {
+    render(<SessionFlow locked={false} />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Live' }));
+    expect(screen.getByRole('group', { name: 'Before live notes are written' })).toBeInTheDocument();
+    expect(useSettingsStore.getState().liveNotes).toBe(false);
+  });
+
+  // One hook call: the list and the explanation share it, so the explanation is not lost.
+  it('shows the notes explanation under the list too, from the same call', () => {
+    placeWidth.value = 500;
+    render(<SessionFlow locked={false} />);
+    fireEvent.click(screen.getByRole('switch', { name: 'After' }));
+    expect(screen.getByRole('group', { name: 'Before notes are written' })).toBeInTheDocument();
   });
 });
