@@ -54,13 +54,16 @@ export function SessionSentence({ locked }: { locked: boolean }) {
   // Translate off: the sentence keeps only who speaks what (owner, 2026-12-08).
   const transcriptionOnly = useTranscriptionOnly();
   const { theirs, mine, openAudio } = useReceiveChoices(locked);
+  // The box the sentence's styles are scoped to (SettingsPage.scss `.session-sentence`).
   return (
-    <ProviderLanguages
-      providers={providers}
-      disabled={locked}
-      sentence={{ mode, textOnly, transcriptionOnly }}
-      heading={false}
-      receive={{ theirs, mine, onOpenAudio: openAudio }}
-    />
+    <div className="session-sentence">
+      <ProviderLanguages
+        providers={providers}
+        disabled={locked}
+        sentence={{ mode, textOnly, transcriptionOnly }}
+        heading={false}
+        receive={{ theirs, mine, onOpenAudio: openAudio }}
+      />
+    </div>
   );
 }

@@ -53,6 +53,15 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
+describe('the sentence above the tabs', () => {
+  // Its styles are scoped to `.session-sentence` (SettingsPage.scss); a move out of it would drop the look silently.
+  it('is drawn inside the box its styles name, and the line-up does not hold it', () => {
+    render(<Page locked={false} />);
+    expect(document.querySelector('.session-sentence #languages-section')).not.toBeNull();
+    expect(document.querySelector('.lineup-category #languages-section')).toBeNull();
+  });
+});
+
 describe('the line-up during a session and after it', () => {
   it('locks the language pair, the speech mode and every card while the session runs; unlocks them with the same choices after', () => {
     const { rerender } = render(<Page locked />);
