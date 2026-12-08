@@ -23,7 +23,8 @@ export function useSwitchNames(): Record<SwitchId, string> {
 /**
  * Face to face, a row picks where one language's translation plays — the adapter routes by the translation's
  * language — so it is named by that language. An auto source names no language (Both refuses it at start anyway):
- * the generic name stays. `named` says whether a code is named so.
+ * the generic name stays. `named` says whether a code is named so. `languageName` is returned for a reader that
+ * must redraw when the language labels change.
  */
 export function usePlaysOn(faceToFace: boolean) {
   const { t } = useTranslation();
@@ -32,5 +33,5 @@ export function usePlaysOn(faceToFace: boolean) {
   const playsOn = (code: string | null, fallback: string) => (named(code)
     ? t('audioPanel.playsOn', '{{language}} translation plays on', { language: languageName(code) })
     : fallback);
-  return { named, playsOn };
+  return { named, playsOn, languageName };
 }

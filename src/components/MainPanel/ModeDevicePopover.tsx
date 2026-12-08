@@ -22,8 +22,7 @@ import {
   useOutlets, useSetOutletDevice, useSetOutletChannel, useSelectedMonitorDevice,
 } from '../../stores/audioStore';
 import { useFaceToFace } from './useFaceToFace';
-import { useLanguageLabel } from '../../lib/language/useLanguageLabel';
-import { AUTO } from '../../lib/provider/languages';
+import { usePlaysOn } from '../SettingsPage/switchNames';
 import { choiceShown } from '../FaceToFace/choiceShown';
 import OtherSideChoice from '../FaceToFace/OtherSideChoice';
 import { getAppAudio } from '../../lib/audio/appAudio';
@@ -101,10 +100,9 @@ const ModeDevicePopover: React.FC<ModeDevicePopoverProps> = ({ mode, open, ancho
 
   const f2f = useFaceToFace();
   const beside = mode === 'both' && f2f.active;
-  const languageName = useLanguageLabel();
-  // Beside me, each row picks where one language's translation plays — the adapter routes by the translation's language — so it is named by it.
-  // An auto source names no language (Both refuses it at start anyway): the generic name stays.
-  const playsOn = (code: string | null, fallback: string) => (code && code !== AUTO ? t('audioPanel.playsOn', '{{language}} translation plays on', { language: languageName(code) }) : fallback);
+  // Beside me, each row picks where one language's translation plays, so it is named by it (the shared rule, which
+  // leaves an auto source with the generic name).
+  const { playsOn, languageName } = usePlaysOn(beside);
 
   const outlets = useOutlets();
   const setOutletDevice = useSetOutletDevice();
