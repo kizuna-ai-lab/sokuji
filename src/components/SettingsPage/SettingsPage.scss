@@ -150,6 +150,19 @@
   }
 }
 
+// Why a hear-or-read word cannot be changed now, and the way to fix it (the audio settings, or the other side's source).
+// Not under `.lineup-category`: the sentence sits above the session page's tabs (owner, 2026-12-08), and the flex row's
+// gap keeps the button off the text however the line wraps.
+.language-receive-reason {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0 0;
+  font-size: 11.5px; color: vars.$text-muted;
+}
+.language-receive-reason__link {
+  padding: 0; border: none; background: none; font: inherit; color: vars.$color-primary; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px;
+  &:focus-visible { @include vars.focus-ring; }
+}
+
 // Session and audio, as the mock draws them (v18): the pair, the speech mode and its summary box, then one
 // card per stage — its name and state on one line, the choice under it; the stages one provider serves over one
 // connection outlined together. The provider's own options stay folded under the cards.
@@ -204,16 +217,6 @@
       &, &::picker(select) { appearance: base-select; }
       &::picker-icon { display: none; }
     }
-  }
-  // Why a word cannot be changed now, and the way to the audio settings.
-  .language-receive-reason {
-    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0 0;
-    font-size: 11.5px; color: vars.$text-muted;
-  }
-  .language-receive-reason__link {
-    padding: 0; border: none; background: none; font: inherit; color: vars.$color-primary; cursor: pointer;
-    text-decoration: underline; text-underline-offset: 2px;
-    &:focus-visible { @include vars.focus-ring; }
   }
   // The mock's box under the modes (`.uses`): what the mode does, one row each — the label on the left, the value on
   // the right. Under Auto the value is the provider's summary, which opens its tuning.

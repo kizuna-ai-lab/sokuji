@@ -53,3 +53,16 @@ describe('the hear-or-read word as a label', () => {
     expect(verb).not.toMatch(/font-size:/);
   });
 });
+
+// Review fix: the reason's rules were written under `.lineup-category`, which the sentence left when it moved above the
+// tabs (owner, 2026-12-08), so its button ("Change the other side's audio", or "Audio settings") ran into the text
+// wherever the line wrapped. They apply wherever the sentence is: the text and the button with a gap between them.
+describe('the reason under a greyed hear-or-read word', () => {
+  it('sets its text and its button apart, on one line or wrapped, wherever the sentence is', () => {
+    const reason = rule(page, '.language-receive-reason');
+    expect(reason).toMatch(/display:\s*flex/);
+    expect(reason).toMatch(/flex-wrap:\s*wrap/);
+    expect(reason).toMatch(/gap:\s*4px 8px/);
+    expect(rule(page, '.language-receive-reason__link')).toMatch(/border:\s*none/);
+  });
+});
