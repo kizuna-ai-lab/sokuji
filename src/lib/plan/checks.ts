@@ -98,7 +98,7 @@ function translationRefusal(plan: RunPlan, context: PlanCheckContext): PlanRefus
  * device) never offered face-to-face: "beside me" stays ordinary Both there, as before.
  */
 function faceToFaceRefusal(plan: RunPlan, context: PlanCheckContext): PlanRefusal | null {
-  if (!context.faceToFaceAsked || transcribesOnly(plan) || plan.byStage.transcription === plan.byStage.translation) return null;
+  if (!context.faceToFaceAsked || plan.byStage.transcription === plan.byStage.translation) return null;
   const hearing = capabilitiesIn(plan, 'transcription', context);
   if (!hearing || hearing.faceToFace) return null;
   const transcriber = plan.byStage.transcription.provider;
@@ -126,11 +126,16 @@ function speechRefusal(plan: RunPlan, context: PlanCheckContext): PlanRefusal | 
 
 /**
  * The checks of a plan that need the run: its pair, its legs, who is read aloud and whether face-to-face was
- * asked for. In stage order: face-to-face with the translation apart, a pair the translation unit does not
+ * asked for. A plan that only transcribes is refused face-to-face and nothing else. In stage order: face-to-face with the translation apart, a pair the translation unit does not
  * translate (or a source it cannot be given), then a leg read aloud in a language the voice does not speak. Null
  * when the plan can run this session.
  */
 export function checkPlan(plan: RunPlan, context: PlanCheckContext): PlanRefusal | null {
+  // Face-to-face translates each person to the other, and a plan that only transcribes translates nothing: a stored
+  // "beside me" is refused, never run as ordinary Both. Said first, since no other check applies to such a plan.
+  if (transcribesOnly(plan)) {
+    return context.faceToFaceAsked ? { refused: 'lineup_face_to_face_transcribing_only', stage: 'transcription' } : null;
+  }
   return faceToFaceRefusal(plan, context) ?? translationRefusal(plan, context) ?? speechRefusal(plan, context);
 }
 

@@ -1,8 +1,9 @@
 /**
  * Soniox transcribing alone, its translation another unit's and its words read by a voice: the adapter on its own,
  * then the leg of three units (Soniox with an own key, the fake translator, the fake voice), then a run on Kizuna
- * AI's Soniox with its lease. The plans are built by hand: no line-up reaches this unit yet. Sockets are fake and
- * the service is a stub `fetch`; nothing reaches a network.
+ * AI's Soniox with its lease. The first plans are built by hand; the last runs are of a line-up with Translate off
+ * (`transcriptionOnly`), composed as the transcriber alone. Sockets are fake and the service is a stub `fetch`;
+ * nothing reaches a network.
  */
 import { describe, it, expect, vi } from 'vitest';
 import type { SessionContext, StartRequest } from '../../lib/contract/adapter';
@@ -12,16 +13,19 @@ import { recordEvents, type AdapterEvent } from '../../lib/contract/events';
 import { FakeSocket, fakeSockets } from '../../lib/contract/testing/fakeSocket';
 import { flush } from '../../lib/contract/testing/drive';
 import type { LegName } from '../../lib/conversation/types';
+import { compose } from '../../lib/plan/compose';
 import { describePlan, startComposite } from '../../lib/plan/composite';
 import { startCompositeBoth } from '../../lib/plan/compositeBoth';
 import { separateStages } from '../../lib/plan/compositeStages';
 import type { PlanConfigs, PlannedUnit, RunPlan } from '../../lib/plan/types';
 import type { AnyProvider } from '../../lib/provider/types';
 import type { SharedSettings } from '../../lib/run/types';
+import { E2E_CAPS, registerReleasedCatalog } from '../../lib/lineup/catalog.testing';
 import { createRunner } from '../../lib/session/runner';
 import type { RunShape } from '../../lib/session/types';
 import { createFakeSource } from '../fake/source';
 import { FAKE_TRANSLATOR_DEFAULTS, fakeTranslatorProvider } from '../fake/translator';
+import { FAKE_TRANSCRIBER_DEFAULTS, fakeTranscriberProvider } from '../fake/transcriber';
 import { fakeVoiceProvider } from '../fake/voice';
 import { createSonioxAdapter } from './adapter';
 import { buildSonioxAlone, type SonioxConfig } from './config';
@@ -338,7 +342,7 @@ describe('Soniox transcribing alone in a leg of three units: the fake translator
 const API = 'https://api.test';
 
 /** A run on Kizuna AI's Soniox transcribing alone: the fake translator, and the fake voice or Kizuna AI's own. */
-function hostedRun(o: { voice: 'fake' | 'hosted'; legs?: LegName[]; textOnly?: boolean; participantSpeech?: boolean; settings?: Partial<SonioxSettings> }) {
+function hostedRun(o: { voice: 'fake' | 'hosted'; only?: boolean; legs?: LegName[]; textOnly?: boolean; participantSpeech?: boolean; settings?: Partial<SonioxSettings> }) {
   const sockets = fakeSockets();
   const clock = createVirtualClock(0);
   const adapter = createSonioxAdapter({ openSocket: sockets.create });
@@ -367,13 +371,19 @@ function hostedRun(o: { voice: 'fake' | 'hosted'; legs?: LegName[]; textOnly?: b
   const speech: PlannedUnit = o.voice === 'hosted'
     ? { provider: hosted, unit: units[2], stages: ['speech'] }
     : { provider: fakeVoiceProvider, unit: fakeVoiceProvider.units[0], stages: ['speech'] };
-  const plan: RunPlan = { units: [transcription, translation, speech], byStage: { transcription, translation, speech } };
-  const lineUp = { transcription: 'kizunaai_soniox', translation: 'fake_translator', speech: o.voice === 'hosted' ? 'kizunaai_soniox' : 'fake_voice' };
+  const settingsOf = { ...SONIOX_DEFAULTS, bothModeSharedSession: true, ...o.settings };
+  // A line-up with Translate off, composed as the transcriber alone: the line-up's other two stages are not read.
+  const composed = o.only ? compose({ transcription: 'kizunaai_soniox', translation: 'fake_translator', speech: 'fake_voice', transcriptionOnly: true }, { providers: [hosted], settings: () => settingsOf }) : null;
+  if (composed && 'refused' in composed) throw new Error(`composed a refusal: ${composed.refused}`);
+  const plan: RunPlan = composed ?? { units: [transcription, translation, speech], byStage: { transcription, translation, speech } };
+  const lineUp = o.only
+    ? { transcription: 'kizunaai_soniox', translation: null, speech: null }
+    : { transcription: 'kizunaai_soniox', translation: 'fake_translator', speech: o.voice === 'hosted' ? 'kizunaai_soniox' : 'fake_voice' };
   const shape: RunShape = {
     plan,
     accounts: {
       // The settings ask for the shared session in Both: a leg that transcribes alone never has it.
-      kizunaai_soniox: { settings: { ...SONIOX_DEFAULTS, bothModeSharedSession: true, ...o.settings }, credentials: {} },
+      kizunaai_soniox: { settings: settingsOf, credentials: {} },
       fake_translator: { settings: FAKE_TRANSLATOR_DEFAULTS, credentials: {} },
       fake_voice: { settings: {}, credentials: {} },
     },
@@ -426,6 +436,25 @@ function hostedRun(o: { voice: 'fake' | 'hosted'; legs?: LegName[]; textOnly?: b
 }
 
 describe("Kizuna AI's Soniox transcribing alone, through the runner", () => {
+  it('a line-up with Translate off runs the transcriber alone: the text-only lease request, one unit started, source segments and no translation', async () => {
+    registerReleasedCatalog();
+    // The participant switch is on and the run is not text-only: the plan still speaks nowhere.
+    const h = hostedRun({ voice: 'hosted', only: true, textOnly: false, participantSpeech: true });
+    await h.start();
+    expect(h.runner.state.getState()).toMatchObject({ phase: 'running', legs: { speaker: 'live' } });
+    expect(h.sent('/soniox/session-key')).toEqual([{ mode: 'speaker', textOnly: true, bothSplit: false, region: 'us', participantSpeech: false }]);
+    expect([h.stt().length, h.tts().length]).toEqual([1, 0]);
+    expect(frameOf(h.stt()[0])).not.toHaveProperty('translation');
+
+    h.stt()[0].receive(msg(heard('Hello.'), END));
+    await h.settle();
+    expect(h.runner.conversation.info).toMatchObject({ provider: 'kizunaai_soniox', stages: { transcription: 'kizunaai_soniox', translation: null, speech: null } });
+    expect(h.played).toEqual([]);
+    expect(h.sent('/soniox/session-started')).toHaveLength(1);
+    await h.runner.stop();
+    expect(h.runner.state.getState().phase).toBe('idle');
+  });
+
   it("others translate and speak: the request is today's text-only one though the run speaks; the socket runs on the lease's key and names no translation; one start is reported", async () => {
     const h = hostedRun({ voice: 'fake' });
     await h.start();
@@ -516,5 +545,29 @@ describe("Kizuna AI's Soniox transcribing alone, through the runner", () => {
     expect(h.sent('/soniox/session-started').map((b) => b.role).sort()).toEqual(['par_stt', 'spk_stt']);
     await h.runner.stop();
     expect(h.sent('/soniox/session-end')).toEqual([{ leaseId: 'lease-1' }]);
+  });
+});
+
+describe('a line-up with Translate off, on the fake transcriber', () => {
+  it('runs one unit that says source segments and no translation', async () => {
+    const plan = compose(
+      { transcription: 'fake_transcriber', translation: 'fake_translator', speech: 'fake_voice', transcriptionOnly: true },
+      { providers: [fakeTranscriberProvider as AnyProvider], settings: () => FAKE_TRANSCRIBER_DEFAULTS, catalog: E2E_CAPS },
+    );
+    if ('refused' in plan) throw new Error(`composed a refusal: ${plan.refused}`);
+    expect(plan.units).toHaveLength(1);
+    const clock = createVirtualClock(0);
+    const rec = recordConformance();
+    const [unit] = plan.units;
+    const config: PlanConfigs = new Map([[unit, unit.unit.build(SPEAKER, FAKE_TRANSCRIBER_DEFAULTS, SHARED)]]);
+    const session = await startComposite(plan, { context: SPEAKER, config, credentials: () => ({}), clock, signal: new AbortController().signal }, rec.events);
+    for (let at = 0; at < 8000; at += 100) {
+      clock.advance(100);
+      await flush();
+    }
+    await session.stop();
+    const opened = rec.log.filter((e) => e.kind === 'segmentOpened').map((e) => e.payload as { side: string });
+    expect(opened.length).toBeGreaterThan(0);
+    expect(opened.every((e) => e.side === 'source')).toBe(true);
   });
 });

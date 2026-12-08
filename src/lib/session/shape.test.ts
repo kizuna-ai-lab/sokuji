@@ -6,7 +6,10 @@ import { FAKE_DEFAULTS } from '../../providers/fake/settings';
 import { formatUsdFloor } from '../../utils/formatters';
 import type { LegName } from '../conversation/types';
 import type { RunStage } from '../lineup/types';
-import { planOf, shapeWith, stubProvider, withWhole } from '../plan/testing';
+import { planOf, shapeWith, stubProvider, transcribingPlan, withWhole } from '../plan/testing';
+import { unitsOf } from '../plan/wholeUnit';
+import { sonioxProvider } from '../../providers/soniox/provider';
+import { SONIOX_DEFAULTS } from '../../providers/soniox/settings';
 import { capabilitiesAlone } from '../plan/wholeUnit';
 import type { PlannedUnit } from '../plan/types';
 import type { AnyProvider, LanguageContext } from '../provider/types';
@@ -479,5 +482,29 @@ describe('a plan of several units: each question asked of the unit that answers 
   it("takes the highest floor among the plan's providers", () => {
     const below = balanceRefusal({ ...several(['en']), account: { status: 'known', balanceMicroUsd: 200, frozen: false } });
     expect(below).toMatchObject({ code: BALANCE_BELOW_FLOOR, message: "The balance (200 µUSD) is below this start's floor (300 µUSD)." });
+  });
+});
+
+describe('a plan that only transcribes', () => {
+  const alone: PlannedUnit = { provider: sonioxProvider as AnyProvider, unit: unitsOf(sonioxProvider)[0], stages: ['transcription'] };
+  const accounts = { soniox: { settings: SONIOX_DEFAULTS, credentials: {} } };
+  const only = (patch: Partial<RunShape> = {}): RunShape => ({ ...shape(), plan: transcribingPlan(alone), accounts, lineUp: { transcription: 'soniox', translation: null, speech: null }, ...patch });
+
+  it("offers the transcriber's languages on both sides, with no translation targets", () => {
+    const { languages } = planLanguages({ plan: transcribingPlan(alone), accounts });
+    const sources = languages.sources(SONIOX_DEFAULTS, undefined).map((o) => o.value);
+    expect(sources.length).toBeGreaterThan(2);
+    expect(languages.targets('ja', SONIOX_DEFAULTS, undefined).map((o) => o.value)).toEqual(sources.filter((v) => v !== AUTO && v !== 'ja'));
+  });
+
+  it('neither leg speaks, whatever textOnly and the participant switch say', () => {
+    const contexts = contextsFor(only({ legs: ['speaker', 'participant'], textOnly: false, participantSpeech: true }));
+    expect([contexts.speaker?.speech, contexts.participant?.speech]).toEqual([false, false]);
+  });
+
+  it('is refused at the gate when face-to-face was asked, with the face-to-face notice, never run as ordinary Both', () => {
+    expect(gate(only({ legs: ['speaker', 'participant'], faceToFaceAsked: true }), 'electron'))
+      .toMatchObject({ code: 'lineup_face_to_face_transcribing_only' });
+    expect(gate(only({ legs: ['speaker', 'participant'] }), 'electron')).toBeNull();
   });
 });

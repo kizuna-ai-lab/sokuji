@@ -159,6 +159,13 @@ describe('the ids that served a run', () => {
       .toEqual({ transcription: 'openai', translation: 'openai', speech: 'openai' });
   });
 
+  it("are the transcriber alone for a stored transcription-only line-up: no unit ran the other stages", () => {
+    expect(stageIdsFor({ transcription: 'soniox', translation: 'bing', speech: 'edge', transcriptionOnly: true }, true, 'soniox'))
+      .toEqual({ transcription: 'soniox', translation: null, speech: null });
+    // A run of one transcriber is a run on one service.
+    expect(severalHosts({ transcription: 'soniox', translation: null, speech: null })).toBe(false);
+  });
+
   it('are the running provider on every stage while no line-up is stored: one only shown is no guess about the run', () => {
     expect(stageIdsFor(L('local_inference', 'bing', 'edge'), false, 'local_inference')).toEqual(allStagesBy('local_inference'));
     expect(stageIdsFor(null, false, 'soniox')).toEqual(allStagesBy('soniox'));

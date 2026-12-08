@@ -5,7 +5,7 @@ import type { LineUp, RunStage } from '../lineup/types';
 import { checkPlan, refusalNotice, twoManaged, voiceRefusal } from './checks';
 import { compose } from './compose';
 import type { ComposeInput } from './compose';
-import { stubProvider, textAndSpeechPlan } from './testing';
+import { stubProvider, textAndSpeechPlan, transcribingPlan } from './testing';
 import { isRefusal, PLAN_REFUSAL_CODES } from './types';
 import type { PlannedUnit, RunPlan } from './types';
 import type { UnitCapabilities } from '../run/types';
@@ -274,6 +274,18 @@ describe('the checks that need the run, where another unit translates what one h
       expect(plan.byStage.transcription).not.toBe(plan.byStage.translation);
       expect(checkPlan(plan, { accounts, contexts: { speaker: leg('en', 'ja'), participant: leg('ja', 'en') }, faceToFaceAsked: true })).toBeNull();
     }
+  });
+
+  it('refuses face to face with transcription only, naming the reason, before anything else is looked at', () => {
+    const only = transcribingPlan(unitOf('soniox', ['transcription'], { faceToFace: true }));
+    expect(checkPlan(only, { accounts, contexts: { speaker: leg('ja', 'xx') }, faceToFaceAsked: true }))
+      .toEqual({ refused: 'lineup_face_to_face_transcribing_only', stage: 'transcription' });
+    expect(refusalNotice({ refused: 'lineup_face_to_face_transcribing_only', stage: 'transcription' })).toMatchObject({ code: 'lineup_face_to_face_transcribing_only' });
+  });
+
+  it('a transcription-only plan is not refused for languages no voice speaks or pairs nobody translates', () => {
+    const only = transcribingPlan(unitOf('soniox', ['transcription'], {}));
+    expect(checkPlan(only, { accounts, contexts: { speaker: leg('ja', 'xx', true), participant: leg('xx', 'ja', true) } })).toBeNull();
   });
 
   it('a pair Bing does not translate is refused on this device with Bing and Edge: the offer narrows to Bing\'s pairs, as with Soniox, and no local model runs in its place', () => {

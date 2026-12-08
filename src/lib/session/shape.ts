@@ -3,7 +3,7 @@ import type { Speak } from '../audio/outlets';
 import type { LegName } from '../conversation/types';
 import { checkPlan, refusalNotice } from '../plan/checks';
 import { accountOf, capabilitiesOf, providersIn, servesSpeech, transcriptionProvider, unitFor } from '../plan/read';
-import { reversedPair, reverseSupported } from '../provider/languages';
+import { AUTO, reversedPair, reverseSupported } from '../provider/languages';
 import type { AnyProvider, LanguageContext, Platform } from '../provider/types';
 import type { RunNotice, UnitCapabilities } from '../run/types';
 import { formatUsdFloor } from '../../utils/formatters';
@@ -112,13 +112,24 @@ export function contextFor(plan: RunPlan, provider: Pick<AnyProvider, 'id'>, con
  */
 export function planLanguages(shape: Pick<RunShape, 'plan' | 'accounts'>): Pick<AnyProvider, 'languages'> {
   const heard = transcriptionProvider(shape.plan);
-  // A plan that only transcribes has no translator: its transcriber's own language lists answer.
-  const translating = unitFor(shape.plan, 'translation') ?? unitFor(shape.plan, 'transcription');
-  const translated = translating.provider;
   const sHeard = accountOf(shape, heard).settings;
-  const sTranslated = accountOf(shape, translated).settings;
   const reverse = heard.languages.reverse;
   const sources = (context: LanguageContext | undefined) => heard.languages.sources(sHeard, contextFor(shape.plan, heard, context));
+  const translating = unitFor(shape.plan, 'translation');
+  // A plan that only transcribes translates nothing: the transcriber's own sources are offered on both sides, a
+  // target being any of them but the source and an automatic one (owner, 2026-12-08).
+  if (!translating) {
+    return {
+      languages: {
+        ...heard.languages,
+        sources: (_s, context) => sources(context),
+        targets: (source, _s, context) => sources(context).filter((o) => o.value !== AUTO && o.value !== source),
+        reverse: reverse && ((pair) => reverse(pair, sHeard)),
+      },
+    };
+  }
+  const translated = translating.provider;
+  const sTranslated = accountOf(shape, translated).settings;
   const apart = translating !== unitFor(shape.plan, 'transcription');
   // Asked on the capabilities themselves: a unit may read them through `this`.
   const capabilities = apart ? translating.unit.capabilities(sTranslated) : undefined;
