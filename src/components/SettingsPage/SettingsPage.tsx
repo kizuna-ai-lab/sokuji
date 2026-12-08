@@ -6,7 +6,7 @@
 // windows the category list first, then one category at a time.
 import React, { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, Lock, Search } from 'lucide-react';
+import { ALargeSmall, AudioLines, BookA, ChevronLeft, HardDrive, History, KeyRound, Lock, Search, Settings, type LucideIcon } from 'lucide-react';
 import { useSessionLocked } from '../../app/useRun';
 import useSettingsStore, { useNavigateToSettings, useSettingsNavigationTarget } from '../../stores/settingsStore';
 import { isExtension } from '../../utils/environment';
@@ -46,6 +46,15 @@ export const CATEGORY_BODIES: CategoryBodies = {
 const TITLES: Record<CategoryId, string> = {
   lineup: 'Session and audio', words: 'Word list and background', accounts: 'Accounts and keys', models: 'Local models and storage',
   display: 'Display', history: 'History and notes', general: 'General',
+};
+/** `$nav-icon` in SettingsPage.scss: the lock note under a title is indented past an icon this wide. */
+const NAV_ICON_SIZE = 16;
+/**
+ * Each category's icon in the list, one that tells the category apart on its own (a list of icons alone, folded, may use
+ * them later). History and General use the title bar's History and Settings icons; Display, the font size buttons' A.
+ */
+const ICONS: Record<CategoryId, LucideIcon> = {
+  lineup: AudioLines, words: BookA, accounts: KeyRound, models: HardDrive, display: ALargeSmall, history: History, general: Settings,
 };
 /** The line under a category's title (the mock's): what the category is for. Categories without one show none. */
 const INTROS: Partial<Record<CategoryId, string>> = {
@@ -184,13 +193,16 @@ export function SettingsPage({ onClose, bodies = CATEGORY_BODIES }: { onClose():
       {/* One level: the categories in their agreed order, no group headings (owner, 2026-12-09). */}
       {listed.length > 0 && (
         <div className="settings-page__group">
-          {listed.map((c) => (
-            <button key={c.id} type="button" data-category={c.id} className={`settings-page__item${c.id === current ? ' is-current' : ''}`}
-              aria-current={c.id === current ? 'page' : undefined} onClick={() => setOpen(c.id)}>
-              <span>{title(c)}</span>
-              {locked && <small>{c.lockedInSession !== 'open' && <Lock size={10} aria-hidden="true" />} {lockNote(c)}</small>}
-            </button>
-          ))}
+          {listed.map((c) => {
+            const Icon = ICONS[c.id];
+            return (
+              <button key={c.id} type="button" data-category={c.id} className={`settings-page__item${c.id === current ? ' is-current' : ''}`}
+                aria-current={c.id === current ? 'page' : undefined} onClick={() => setOpen(c.id)}>
+                <span className="settings-page__item-name"><Icon size={NAV_ICON_SIZE} aria-hidden="true" />{title(c)}</span>
+                {locked && <small>{c.lockedInSession !== 'open' && <Lock size={10} aria-hidden="true" />} {lockNote(c)}</small>}
+              </button>
+            );
+          })}
         </div>
       )}
     </>

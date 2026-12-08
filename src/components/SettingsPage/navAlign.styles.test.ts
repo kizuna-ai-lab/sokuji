@@ -23,6 +23,10 @@ describe('the settings and History navs line up', () => {
     expect(rule(page, '.settings-page__item')).toMatch(/padding:\s*6px 12px;/);
   });
 
+  it('a lock note starts under the category\'s title, past its 16px icon and 8px gap', () => {
+    expect(rule(page, '.settings-page__item-name + small')).toMatch(/padding-inline-start:\s*24px/);
+  });
+
   it('no group heading is styled: the list has one level', () => {
     expect(page).not.toMatch(/\.settings-page__group h3/);
   });

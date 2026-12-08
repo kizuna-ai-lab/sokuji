@@ -48,6 +48,17 @@ describe('settings categories', () => {
     expect(screen.getByRole('navigation').querySelectorAll('h3')).toHaveLength(0);
   });
 
+  it('puts a different icon before each category, hidden from screen readers', () => {
+    render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
+    const icons = [...screen.getByRole('navigation').querySelectorAll('button[data-category] svg:first-child')];
+    expect(icons).toHaveLength(7);
+    expect(icons.every((i) => i.getAttribute('aria-hidden') === 'true')).toBe(true);
+    // 16px wide: the lock note's indent ($nav-icon + 8px = 24px, navAlign.styles.test.ts) assumes it.
+    expect(icons.every((i) => i.getAttribute('width') === '16')).toBe(true);
+    // lucide names each icon in its class (lucide-<name>): seven icons, seven names.
+    expect(new Set(icons.map((i) => i.getAttribute('class')))).toHaveProperty('size', 7);
+  });
+
   it('names the categories in the interface language (Chinese)', async () => {
     await changeLanguageWithLoad('zh_CN');
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);

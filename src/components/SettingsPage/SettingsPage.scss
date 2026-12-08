@@ -4,6 +4,8 @@
 // right of the navigation, so a full-screen window no longer leaves half of itself empty. One width for every category
 // (owner, 2026-12-08), so switching categories never moves the column's edges; a narrower window narrows the column.
 $settings-column: 900px;
+// A category's icon in the navigation; NAV_ICON_SIZE in SettingsPage.tsx draws it at this size.
+$nav-icon: 16px;
 
 // The settings page: on a wide desktop window the navigation beside the content; otherwise one at a time.
 .settings-page {
@@ -103,6 +105,10 @@ $settings-column: 900px;
     &.is-current { background: color-mix(in srgb, vars.$color-primary 14%, transparent); color: vars.$text-primary; }
     &:focus-visible { @include vars.focus-ring; }
   }
+
+  // A category's icon, then its title; the session lock note below starts under the title, past the icon and the gap.
+  &__item-name { display: inline-flex; align-items: center; gap: vars.$space-2; }
+  &__item-name + small { padding-inline-start: $nav-icon + vars.$space-2; }
 
   &__content {
     flex: 1;
