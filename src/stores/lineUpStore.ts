@@ -337,52 +337,42 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
 /** The choices still being saved, settled: a new choice waits for them. */
 let pending: Promise<void> | null = null;
 
-async function chooseNow(stage: StageName, providerId: string | null): Promise<Choice | null> {
+/**
+ * Shows `next` before its save, as a choice is: a run starting while the line-up is being written runs the new one,
+ * and a line-up shown but not stored yet is stored by this. When the save fails the write is undone, so what is shown
+ * is what is kept (a run that started meanwhile freezes the new line-up until it ends). True when it was stored.
+ */
+async function showThenStore(before: Pick<LineUpStore, 'lineUp' | 'stored' | 'unstoredProvider'>, next: LineUp): Promise<boolean> {
   const { getState: get, setState: set } = useLineUpStore;
-  const { lineUp, stored, unstoredProvider } = get();
-  if (get().locked || !lineUp) return null;
-  const choice = chooseIn(lineUp, stage, providerId, choiceInput(presentHosts(), useProviderStore.getState().entries));
-  // Shown before the save: a run starting while the line-up is being written runs the new one. A line-up shown but
-  // not stored yet is stored by its first choice.
-  set({ lineUp: choice.lineUp, stored: true, unstoredProvider: null });
-  if (await write(choice.lineUp)) {
-    await writeProvider(choice.lineUp);
-    return choice;
-  }
-  // Not stored: the choice is undone, so what is shown is what is kept. A run that started meanwhile froze the new
-  // line-up and locks it: it stays what the run started with until the run ends.
-  const undo = () => {
-    if (get().lineUp !== choice.lineUp) return;
-    set({ lineUp, stored, unstoredProvider });
-  };
-  if (!get().locked) undo();
-  else {
-    const off = useLineUpStore.subscribe((s) => { if (!s.locked) { off(); undo(); } });
-  }
-  return null;
-}
-
-async function setTranscriptionOnlyNow(on: boolean): Promise<boolean> {
-  const { getState: get, setState: set } = useLineUpStore;
-  const { lineUp, stored, unstoredProvider } = get();
-  if (get().locked || !lineUp) return false;
-  const next: LineUp = { ...lineUp, transcriptionOnly: on };
-  // Shown before the save, as a choice is; a line-up shown but not stored yet is stored by this.
   set({ lineUp: next, stored: true, unstoredProvider: null });
   if (await write(next)) {
     await writeProvider(next);
     return true;
   }
-  // Not stored: undone, so what is shown is what is kept (a run that started meanwhile freezes it until it ends).
   const undo = () => {
     if (get().lineUp !== next) return;
-    set({ lineUp, stored, unstoredProvider });
+    set({ lineUp: before.lineUp, stored: before.stored, unstoredProvider: before.unstoredProvider });
   };
   if (!get().locked) undo();
   else {
     const off = useLineUpStore.subscribe((s) => { if (!s.locked) { off(); undo(); } });
   }
   return false;
+}
+
+async function chooseNow(stage: StageName, providerId: string | null): Promise<Choice | null> {
+  const { getState: get } = useLineUpStore;
+  const { lineUp, stored, unstoredProvider } = get();
+  if (get().locked || !lineUp) return null;
+  const choice = chooseIn(lineUp, stage, providerId, choiceInput(presentHosts(), useProviderStore.getState().entries));
+  return (await showThenStore({ lineUp, stored, unstoredProvider }, choice.lineUp)) ? choice : null;
+}
+
+async function setTranscriptionOnlyNow(on: boolean): Promise<boolean> {
+  const { getState: get } = useLineUpStore;
+  const { lineUp, stored, unstoredProvider } = get();
+  if (get().locked || !lineUp) return false;
+  return showThenStore({ lineUp, stored, unstoredProvider }, { ...lineUp, transcriptionOnly: on });
 }
 
 /**
