@@ -258,9 +258,21 @@ describe("useApplySetup's applyLineUp", () => {
   it('stores the line-up of the chosen path before the record', async () => {
     const { result } = renderHook(() => useApplySetup());
     await result.current(draft({}));
-    expect(stored.get('settings.lineup')).toEqual({ version: 2, stages: { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null } });
+    expect(stored.get('settings.lineup')).toEqual({ version: 2, stages: { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null, transcriptionOnly: false } });
     const keys = setSetting.mock.calls.map(([key]) => key);
     expect(keys.indexOf('settings.lineup')).toBeLessThan(keys.indexOf('settings.setup'));
+  });
+
+  // Spec §8.2 (owner, 2026-12-08): the wizard writes the Translate switch on whenever it writes a line-up, so a
+  // transcription-only line-up from before does not carry into a freshly set-up app.
+  it('turns transcription only off, as the line-up it stores', async () => {
+    const before = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, transcriptionOnly: true };
+    stored.set('settings.lineup', { version: 2, stages: before });
+    useLineUpStore.setState({ lineUp: before, stored: true, unstoredProvider: null, locked: false });
+    const { result } = renderHook(() => useApplySetup());
+    await result.current(draft({}));
+    expect(stored.get('settings.lineup')).toEqual({ version: 2, stages: expect.objectContaining({ transcription: 'local_inference', transcriptionOnly: false }) });
+    expect(useLineUpStore.getState().lineUp?.transcriptionOnly).toBe(false);
   });
 
   it('fails Finish with the setup-persist error, recording nothing, when the line-up does not land', async () => {

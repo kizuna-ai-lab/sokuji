@@ -33,7 +33,7 @@ describe("a whole-unit service whose text takes another voice (owner, 2026-11-23
       if (id === 'kizunaai_qwen' && voice === 'kizunaai_soniox') { expect(plan, voice).toMatchObject({ refused: 'lineup_two_managed' }); continue; }
       expect(isRefusal(plan), `${id}/${voice}`).toBe(false);
       if (isRefusal(plan)) continue;
-      expect(plan.units.map((u) => [u.provider.id, u.unit.id, u.stages]), `${id}/${voice}`).toEqual([[id, 'whole', ['transcription', 'translation']], [voice, plan.byStage.speech.unit.id, ['speech']]]);
+      expect(plan.units.map((u) => [u.provider.id, u.unit.id, u.stages]), `${id}/${voice}`).toEqual([[id, 'whole', ['transcription', 'translation']], [voice, plan.byStage.speech!.unit.id, ['speech']]]);
     }
   });
   it('an end-to-end service still takes no other voice', () => {

@@ -310,3 +310,38 @@ describe('choosing a provider for a stage', () => {
     ].sort());
   });
 });
+
+describe('choosing with transcription only on', () => {
+  const only = (lineUp: LineUp): LineUp => ({ ...lineUp, transcriptionOnly: true });
+
+  // `choose` spreads the line-up, so the flag survives without any handling of its own, and what moves is decided by
+  // the line-up's providers alone. This pins that, not a rule of `choose`.
+  it('carries the flag through and moves what it moves without it', () => {
+    for (const [from, stage, id] of [
+      [kizuna, 'transcription', 'local_inference'], [local, 'translation', 'soniox'], [soniox, 'speech', 'edge'], [soniox, 'transcription', 'local_inference'],
+    ] as const) {
+      const off = choose(from, stage, id);
+      const on = choose(only(from), stage, id);
+      expect(on.lineUp.transcriptionOnly, `${stage} ${id}`).toBe(true);
+      expect({ ...on.lineUp, transcriptionOnly: undefined }, `${stage} ${id}`).toEqual({ ...off.lineUp, transcriptionOnly: undefined });
+      expect(on.moved).toEqual(off.moved);
+      expect(on.followed).toEqual(off.followed);
+    }
+  });
+
+  // What `choose` must do with the flag: ask the composer about the whole line-up, not the transcriber alone, which
+  // refuses nothing. Without that a voice would never be moved off a text side that takes no other voice, and the
+  // line-up would be refused once Translate is turned back on. The choice here is the one that the voice follows
+  // through the composer's refusal (no earlier rule moves it).
+  it('a voice that the chosen text side takes no other of follows it, as without the flag', () => {
+    const noVoice = allCaps().map((c) => (c.id === 'soniox' ? { ...c, takesVoice: false } : c));
+    const withNoVoice = { ...input, catalog: noVoice };
+    const off = chooseWith(kizuna, 'transcription', 'soniox', withNoVoice);
+    const on = chooseWith(only(kizuna), 'transcription', 'soniox', withNoVoice);
+    expect(off.followed).toEqual({ stage: 'speech', from: 'kizunaai_soniox', to: 'soniox' });
+    expect(on.followed).toEqual(off.followed);
+    expect(on.lineUp.speech).toBe('soniox');
+    expect(on.lineUp.transcriptionOnly).toBe(true);
+    expect(isRefusal(compose({ ...on.lineUp, transcriptionOnly: false }, withNoVoice))).toBe(false);
+  });
+});

@@ -56,7 +56,7 @@ export interface TranscriptMeta {
    * Who served each stage, for a run on two services. Absent or null for a run on one: the file then says what
    * it always said, its provider alone.
    */
-  stages?: Readonly<Record<'transcription' | 'translation' | 'speech', string>> | null;
+  stages?: Readonly<Record<'transcription' | 'translation' | 'speech', string | null>> | null;
   models: Readonly<Record<string, string>>;
 }
 
@@ -95,7 +95,7 @@ export interface TranscriptJson {
   appVersion?: string | null;
   provider?: string | null;
   /** Present only for a run on two services: who served each stage. `provider` is still the one that transcribed. */
-  stages?: Readonly<Record<'transcription' | 'translation' | 'speech', string>>;
+  stages?: Readonly<Record<'transcription' | 'translation' | 'speech', string | null>>;
   models?: Readonly<Record<string, string>>;
   languages?: Languages | null;
   /** Present only when the scope left something out. */
@@ -137,7 +137,7 @@ function modelsLine(models: Readonly<Record<string, string>>): string {
 
 /** Who served each stage, written like the models: stage=id, in stage order. */
 function stagesLine(stages: NonNullable<TranscriptMeta['stages']>): string {
-  return (['transcription', 'translation', 'speech'] as const).map((stage) => `${stage}=${stages[stage]}`).join(', ');
+  return (['transcription', 'translation', 'speech'] as const).filter((stage) => stages[stage] !== null).map((stage) => `${stage}=${stages[stage]}`).join(', ');
 }
 
 const isoOrNull = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());

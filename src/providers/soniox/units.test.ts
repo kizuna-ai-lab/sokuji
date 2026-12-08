@@ -198,7 +198,7 @@ describe('the Soniox definitions declare their units', () => {
       if ('refused' in configs) throw new Error('refused');
       expect(configs.get(plan.byStage.transcription)).toEqual(buildSoniox(context, SONIOX_DEFAULTS, SHARED));
       // A leg that speaks: its voice and speed. One that does not: the same, marked off, and no speech model.
-      expect(configs.get(plan.byStage.speech)).toEqual({ voice: 'Adrian', speed: 1, ...(context.speech ? {} : { off: true }) });
+      expect(configs.get(plan.byStage.speech!)).toEqual({ voice: 'Adrian', speed: 1, ...(context.speech ? {} : { off: true }) });
       expect(describePlan(plan, configs)).toEqual({ asrModel: 'stt-rt-v6', ...(context.speech ? { ttsModel: 'tts-rt-v2' } : {}) });
     }
   });

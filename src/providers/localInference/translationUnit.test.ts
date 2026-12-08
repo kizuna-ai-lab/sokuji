@@ -549,7 +549,7 @@ describe('a leg of three units: another provider transcribes, this device transl
   }
 
   function requestFor(p: RunPlan, context: SessionContext, clock: ReturnType<typeof createVirtualClock>, lineUp: StageIds | null, signal = new AbortController().signal): StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown> {
-    const settings = new Map<PlannedUnit, unknown>([[p.byStage.transcription, FAKE_TRANSCRIBER_DEFAULTS], [p.byStage.translation, SETTINGS], [p.byStage.speech, {}]]);
+    const settings = new Map<PlannedUnit, unknown>([[p.byStage.transcription, FAKE_TRANSCRIBER_DEFAULTS], [p.byStage.translation!, SETTINGS], [p.byStage.speech!, {}]]);
     const config: PlanConfigs = new Map(p.units.map((u) => [u, u.unit.build({ ...context, speech: context.speech && u.stages.includes('speech') }, settings.get(u), shared({ lineUp: lineUp ?? undefined }))]));
     return { context, config, credentials: () => ({}), clock, signal };
   }

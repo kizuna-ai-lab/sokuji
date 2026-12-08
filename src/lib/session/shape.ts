@@ -2,8 +2,16 @@ import type { SessionContext } from '../contract/adapter';
 import type { Speak } from '../audio/outlets';
 import type { LegName } from '../conversation/types';
 import { checkPlan, refusalNotice } from '../plan/checks';
-import { accountOf, capabilitiesOf, providersIn, servesSpeech, transcriptionProvider, unitFor } from '../plan/read';
-import { reversedPair, reverseSupported } from '../provider/languages';
+import {
+  accountOf,
+  capabilitiesOf,
+  providersIn,
+  servesSpeech,
+  transcribesOnly,
+  transcriptionProvider,
+  unitFor,
+} from '../plan/read';
+import { AUTO, reverseHeard, reversedPair, reverseSupported } from '../provider/languages';
 import type { AnyProvider, LanguageContext, Platform } from '../provider/types';
 import type { RunNotice, UnitCapabilities } from '../run/types';
 import { formatUsdFloor } from '../../utils/formatters';
@@ -112,12 +120,24 @@ export function contextFor(plan: RunPlan, provider: Pick<AnyProvider, 'id'>, con
  */
 export function planLanguages(shape: Pick<RunShape, 'plan' | 'accounts'>): Pick<AnyProvider, 'languages'> {
   const heard = transcriptionProvider(shape.plan);
-  const translating = unitFor(shape.plan, 'translation');
-  const translated = translating.provider;
   const sHeard = accountOf(shape, heard).settings;
-  const sTranslated = accountOf(shape, translated).settings;
   const reverse = heard.languages.reverse;
   const sources = (context: LanguageContext | undefined) => heard.languages.sources(sHeard, contextFor(shape.plan, heard, context));
+  const translating = unitFor(shape.plan, 'translation');
+  // A plan that only transcribes translates nothing: the transcriber's own sources are offered on both sides, a
+  // target being any of them but the source and an automatic one (owner, 2026-12-08).
+  if (!translating) {
+    return {
+      languages: {
+        ...heard.languages,
+        sources: (_s, context) => sources(context),
+        targets: (source, _s, context) => sources(context).filter((o) => o.value !== AUTO && o.value !== source),
+        reverse: reverse && ((pair) => reverse(pair, sHeard)),
+      },
+    };
+  }
+  const translated = translating.provider;
+  const sTranslated = accountOf(shape, translated).settings;
   const apart = translating !== unitFor(shape.plan, 'transcription');
   // Asked on the capabilities themselves: a unit may read them through `this`.
   const capabilities = apart ? translating.unit.capabilities(sTranslated) : undefined;
@@ -244,7 +264,8 @@ export function balanceRefusal(input: Pick<GateInput, 'plan' | 'accounts' | 'leg
  * build and `admit` are refused by the run's later steps. After the legs
  * and the turns comes what the plan's translation unit refuses (a pair it
  * does not translate, an automatic source, face-to-face), then the reversed
- * pair, then a voice that does not speak a leg's target. The gate's own
+ * pair (of a plan that only transcribes, only that its source is heard),
+ * then a voice that does not speak a leg's target. The gate's own
  * last check is a managed provider's balance: the wallet loading or
  * unknown, frozen, or below the floor.
  */
@@ -270,15 +291,21 @@ export function gate(shape: GateInput, platform: Platform): Refusal | null {
     if (platform === 'web' && !shape.faceToFace) {
       return { code: 'participant_source_unavailable' satisfies RunNoticeCode, message: 'This build has no participant source.', leg: 'participant' };
     }
-    // D20: the participant leg runs the reversed pair, in the languages its own speech offers (Stage 2 Volcengine AST2, choice 1); an auto source never reverses.
+    // D20: the participant leg runs the reversed pair, in the languages its own speech offers (Stage 2 Volcengine
+    // AST2, choice 1); in a run that translates, an auto source never reverses.
     const participant = { speech: legSpeaks(capabilitiesOf(shape, 'speech'), 'participant', { textOnly: shape.textOnly ?? false, participantSpeech: shape.participantSpeech ?? false }) };
     const languages = planLanguages(shape);
-    if (!reverseSupported(languages, undefined, shape.pair, participant)) {
+    // A plan that only transcribes translates nothing into my language: the leg asks only that the transcriber hears
+    // the other side's, and an automatic language of mine does not stop it (`reverseHeard`).
+    const onlyTranscribes = transcribesOnly(shape.plan);
+    if (!(onlyTranscribes ? reverseHeard : reverseSupported)(languages, undefined, shape.pair, participant)) {
       // Worded from the pair actually checked (Stage 2 Palabra, ruling 9; choice 3): a hooked provider's reverse of `shape.pair`, not the plain swap.
       const reversed = reversedPair(languages, undefined, shape.pair);
       const message = reversed === null
         ? `${heard.id} has no reverse of ${shape.pair.source} → ${shape.pair.target}.`
-        : `${heard.id} does not offer ${reversed.source} → ${reversed.target}.`;
+        : onlyTranscribes
+          ? `${heard.id} does not hear ${reversed.source}.`
+          : `${heard.id} does not offer ${reversed.source} → ${reversed.target}.`;
       return { code: 'participant_unsupported' satisfies RunNoticeCode, message, leg: 'participant' };
     }
   }

@@ -50,6 +50,7 @@ import { fakeLeasedProvider } from '../../providers/fake/leased';
 import { FAKE_LEASED_DEFAULTS } from '../../providers/fake/settings';
 import { setUseOwnBalance } from '../session/payerChoice';
 import { useAccountStore } from '../../stores/accountStore';
+import { useLineUpStore } from '../../stores/lineUpStore';
 import useAudioStore from '../../stores/audioStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
@@ -323,5 +324,60 @@ describe('appSubtitleSession — every provider of the plan', () => {
     const { session } = setup();
     useProviderStore.setState({ readiness: { fake: { state: 'checking' }, fake_leased: signedOut } });
     expect(session.get()).toMatchObject({ canStart: false, idle: { kind: 'unready', message: 'Sign in first.' } });
+  });
+});
+
+// Whether the subtitle window shows originals under a translations-only leg follows the run whose conversation is
+// on screen, not the line-up's switch now (owner, 2026-12-08).
+describe('appSubtitleSession — whether the run on screen only transcribed', () => {
+  const stages = (translation: string | null) => ({ transcription: 'fake', translation, speech: translation });
+  const viewOf = (info: ConversationViewState['info']): Readable<ConversationViewState> => ({ get: () => ({ legs: [], entries: [], info }), subscribe: () => () => {} });
+  const info = (translation: string | null): ConversationViewState['info'] => ({ provider: 'fake', stages: stages(translation), models: {}, startedAt: 0 });
+  const setTranscriptionOnly = (on: boolean) => useLineUpStore.setState({ lineUp: { transcription: 'fake', translation: 'fake', speech: 'fake', summarisation: null, transcriptionOnly: on } });
+  const lineUpBefore = useLineUpStore.getState();
+  afterEach(() => useLineUpStore.setState(lineUpBefore, true));
+
+  it('stays true for the conversation of a run that only transcribed, once Translate is switched back on', () => {
+    setTranscriptionOnly(false);
+    expect(setup({ view: viewOf(info(null)) }).session.get().transcribesOnly).toBe(true);
+  });
+
+  it('stays false for the conversation of a run that translated, once Translate is switched off', () => {
+    setTranscriptionOnly(true);
+    expect(setup({ view: viewOf(info('fake')) }).session.get().transcribesOnly).toBe(false);
+  });
+
+  it('is false before any run has put a conversation on screen', () => {
+    setTranscriptionOnly(true);
+    expect(setup({ view: viewOf(null) }).session.get().transcribesOnly).toBe(false);
+  });
+
+  // A view that tells its subscribers when its conversation changes, as the app's does.
+  function notifying(first: ConversationViewState['info']) {
+    let info = first;
+    const subscribers = new Set<() => void>();
+    const view: Readable<ConversationViewState> = {
+      get: () => ({ legs: [], entries: [], info }),
+      subscribe: (listener) => { subscribers.add(listener); return () => { subscribers.delete(listener); }; },
+    };
+    return { view, put(next: ConversationViewState['info']) { info = next; for (const s of [...subscribers]) s(); } };
+  }
+
+  it('tells its listeners when a new run puts up a conversation that only transcribed, and again when one that translated replaces it', () => {
+    setTranscriptionOnly(false);
+    const conversation = notifying(info('fake'));
+    const { session } = setup({ view: conversation.view });
+    const listener = vi.fn();
+    session.subscribe(listener);
+    expect(session.get().transcribesOnly).toBe(false);
+    conversation.put(info(null));
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(session.get().transcribesOnly).toBe(true);
+    // Another run that only transcribed changes nothing it shows.
+    conversation.put({ ...info(null)!, startedAt: 1 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    conversation.put(info('fake'));
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(session.get().transcribesOnly).toBe(false);
   });
 });

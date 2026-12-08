@@ -3,6 +3,7 @@ import type { Leg, Segment } from '../conversation/types';
 import type { Entry } from '../projection/types';
 import { conversationExporter, exportWords, rowsExporter } from './exporter';
 import { FULL_SCOPE } from './transcript';
+import { recordStages } from '../history/services';
 import { registerReleasedCatalog } from '../lineup/catalog.testing';
 
 registerReleasedCatalog();
@@ -62,6 +63,19 @@ describe('conversationExporter', () => {
     expect(Object.keys(parsed).slice(0, 7)).toEqual(['format', 'sessionStartedAt', 'exportedAt', 'appVersion', 'provider', 'stages', 'models']);
     // Copied without a header, nothing of it.
     expect(mixed.text(FULL_SCOPE, false)).toBe(exporter().text(FULL_SCOPE, false));
+  });
+
+  it('a transcription-only record names only the transcriber, and its rows say "(no translation)"', () => {
+    const stages = { transcription: 'soniox', translation: null, speech: null };
+    const heardOnly: Entry[] = [{ ...entries[0], translation: [] } as Entry];
+    const only = exporter({ entries: heardOnly, info: { provider: 'soniox', stages, models: { asrModel: 'a' }, startedAt: started } });
+    const txt = only.text(FULL_SCOPE, true);
+    expect(txt).toContain('Provider: soniox\n');
+    expect(txt).not.toContain('translation=');
+    expect(txt).toContain('(no translation)');
+    expect(only.json(FULL_SCOPE)).not.toContain('"stages"');
+    // A record of it is read as it was stored.
+    expect(recordStages({ provider: 'soniox', stages })).toEqual(stages);
   });
 
   it('a run on one service is written as before: one provider on every stage; this device with Bing and Edge is three, and has a stages block', () => {

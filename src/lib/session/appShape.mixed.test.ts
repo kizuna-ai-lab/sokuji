@@ -51,7 +51,7 @@ describe('a stored line-up of two providers, through the stores', () => {
       ['fake', 'whole', ['transcription', 'translation']],
       ['fake_voice', 'voice', ['speech']],
     ]);
-    expect(found.plan.byStage.speech.unit.startSpeech).toBeDefined();
+    expect(found.plan.byStage.speech!.unit.startSpeech).toBeDefined();
     expect(Object.keys(found.accounts)).toEqual(['fake', 'fake_voice']);
     expect(b.planFromStores()).toBe(found);
 

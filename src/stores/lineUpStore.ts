@@ -70,6 +70,11 @@ export interface LineUpStore {
    * back, once the run ends when one started on the new line-up meanwhile.
    */
   replace(stages: Pick<LineUp, RunStage>): Promise<boolean>;
+  /**
+   * Turns Translate off (`true`: the session only transcribes) or back on. Refused (false, nothing written) during a
+   * run, or while no line-up is shown; otherwise the line-up is stored with the flag, as a choice stores it.
+   */
+  setTranscriptionOnly(on: boolean): Promise<boolean>;
 }
 
 const STAGE_NAMES: readonly StageName[] = ['transcription', 'translation', 'speech', 'summarisation'];
@@ -78,6 +83,7 @@ function isStoredLineUp(value: unknown): value is StoredLineUp {
   if (!value || typeof value !== 'object') return false;
   const v = value as { version?: unknown; stages?: Record<string, unknown> };
   if ((v.version !== 1 && v.version !== 2) || !v.stages || typeof v.stages !== 'object') return false;
+  if (v.stages.transcriptionOnly !== undefined && typeof v.stages.transcriptionOnly !== 'boolean') return false;
   // Every run stage names a provider this build knows (the notes stage is not in the catalog yet).
   return STAGE_NAMES.every((s) => v.stages![s] === null || (typeof v.stages![s] === 'string' && (s === 'summarisation' || caps(v.stages![s] as string) !== undefined)));
 }
@@ -282,7 +288,7 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
       // A run that started during the waits above froze the line-up as it stood: nothing is shown or written over it.
       if (get().locked) return false;
       const summarisation = isStoredLineUp(value) ? value.stages.summarisation : get().lineUp?.summarisation ?? null;
-      const lineUp: LineUp = { ...stages, summarisation };
+      const lineUp: LineUp = { ...stages, summarisation, transcriptionOnly: false };
       const before = { lineUp: get().lineUp, stored: get().stored, unstoredProvider: get().unstoredProvider };
       set({ lineUp, stored: true, unstoredProvider: null });
       if (await write(lineUp)) {
@@ -305,6 +311,16 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
     }
   },
 
+  setTranscriptionOnly(on) {
+    // Serialised with the choices: one write at a time, so each undo puts back what it replaced.
+    const now = () => setTranscriptionOnlyNow(on);
+    const next = pending ? pending.then(now) : now();
+    const settled = next.then(() => undefined, () => undefined);
+    pending = settled;
+    void settled.then(() => { if (pending === settled) pending = null; });
+    return next;
+  },
+
   choose(stage, providerId) {
     // One choice at a time: a second waits for the first's save, so each undo puts back what it replaced. With
     // none pending, a choice shows at once.
@@ -321,29 +337,42 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
 /** The choices still being saved, settled: a new choice waits for them. */
 let pending: Promise<void> | null = null;
 
-async function chooseNow(stage: StageName, providerId: string | null): Promise<Choice | null> {
+/**
+ * Shows `next` before its save, as a choice is: a run starting while the line-up is being written runs the new one,
+ * and a line-up shown but not stored yet is stored by this. When the save fails the write is undone, so what is shown
+ * is what is kept (a run that started meanwhile freezes the new line-up until it ends). True when it was stored.
+ */
+async function showThenStore(before: Pick<LineUpStore, 'lineUp' | 'stored' | 'unstoredProvider'>, next: LineUp): Promise<boolean> {
   const { getState: get, setState: set } = useLineUpStore;
-  const { lineUp, stored, unstoredProvider } = get();
-  if (get().locked || !lineUp) return null;
-  const choice = chooseIn(lineUp, stage, providerId, choiceInput(presentHosts(), useProviderStore.getState().entries));
-  // Shown before the save: a run starting while the line-up is being written runs the new one. A line-up shown but
-  // not stored yet is stored by its first choice.
-  set({ lineUp: choice.lineUp, stored: true, unstoredProvider: null });
-  if (await write(choice.lineUp)) {
-    await writeProvider(choice.lineUp);
-    return choice;
+  set({ lineUp: next, stored: true, unstoredProvider: null });
+  if (await write(next)) {
+    await writeProvider(next);
+    return true;
   }
-  // Not stored: the choice is undone, so what is shown is what is kept. A run that started meanwhile froze the new
-  // line-up and locks it: it stays what the run started with until the run ends.
   const undo = () => {
-    if (get().lineUp !== choice.lineUp) return;
-    set({ lineUp, stored, unstoredProvider });
+    if (get().lineUp !== next) return;
+    set({ lineUp: before.lineUp, stored: before.stored, unstoredProvider: before.unstoredProvider });
   };
   if (!get().locked) undo();
   else {
     const off = useLineUpStore.subscribe((s) => { if (!s.locked) { off(); undo(); } });
   }
-  return null;
+  return false;
+}
+
+async function chooseNow(stage: StageName, providerId: string | null): Promise<Choice | null> {
+  const { getState: get } = useLineUpStore;
+  const { lineUp, stored, unstoredProvider } = get();
+  if (get().locked || !lineUp) return null;
+  const choice = chooseIn(lineUp, stage, providerId, choiceInput(presentHosts(), useProviderStore.getState().entries));
+  return (await showThenStore({ lineUp, stored, unstoredProvider }, choice.lineUp)) ? choice : null;
+}
+
+async function setTranscriptionOnlyNow(on: boolean): Promise<boolean> {
+  const { getState: get } = useLineUpStore;
+  const { lineUp, stored, unstoredProvider } = get();
+  if (get().locked || !lineUp) return false;
+  return showThenStore({ lineUp, stored, unstoredProvider }, { ...lineUp, transcriptionOnly: on });
 }
 
 /**
@@ -389,6 +418,11 @@ function lineUpThatRunsIn(s: Pick<LineUpStore, 'lineUp' | 'stored' | 'unstoredPr
 /** `stageProviderIn` over the store as it stands. */
 export function stageProviderId(stage: RunStage): string | null {
   return stageProviderIn(useLineUpStore.getState(), stage);
+}
+
+/** The line-up asks for transcription only (owner, 2026-12-08): a component re-renders when it changes. */
+export function useTranscriptionOnly(): boolean {
+  return useLineUpStore((s) => s.lineUp?.transcriptionOnly === true);
 }
 
 /** `stageProviderId` for a component: it re-renders when the answer changes. */

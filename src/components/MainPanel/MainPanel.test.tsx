@@ -157,6 +157,7 @@ import { FAKE_WHOLE, fakeProvider } from '../../providers/fake/provider';
 import { createFakeSource } from '../../providers/fake/source';
 import useAudioStore from '../../stores/audioStore';
 import { useProviderStore } from '../../stores/providerStore';
+import { useLineUpStore } from '../../stores/lineUpStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { useRoutingStore } from '../../stores/routingStore';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -1300,5 +1301,66 @@ describe('MainPanel — the live notes in the conversation\'s area', () => {
     useLiveNotesLayout.setState({ layout: 'notes' });
     const { container } = await renderPanel();
     expect(container.querySelector('.conversation-column')).not.toHaveAttribute('hidden');
+  });
+});
+
+// A leg set to translations shows the original where its run only transcribed; which run it was is the run's own
+// fact, not the setting's now (owner, 2026-12-08).
+describe('MainPanel under the translations-only display mode', () => {
+  const ORIGINAL = 'Hello, how are you?';
+  const TRANSLATION = 'こんにちは、お元気ですか？';
+  const lineUp = (transcriptionOnly: boolean) => ({ transcription: 'fake', translation: 'fake', speech: 'fake', summarisation: null, transcriptionOnly });
+  let lineUpBefore = useLineUpStore.getState();
+
+  beforeEach(() => {
+    lineUpBefore = useLineUpStore.getState();
+    useSettingsStore.setState({ speakerDisplayMode: 'translation' });
+  });
+  afterEach(() => {
+    useLineUpStore.setState(lineUpBefore, true);
+    useSettingsStore.setState({ speakerDisplayMode: 'both' });
+  });
+
+  /**
+   * One run, left stopped with its conversation on screen. The fake always speaks both sides, so a run that
+   * "only transcribed" is told to the conversation as its stages say it (translation: null), the way a
+   * transcription-only run's shape freezes them: the real run does so (`app/session.transcriptionOnly.test.ts`), which
+   * the fake here cannot be made to do.
+   */
+  async function runOnce(container: HTMLElement, transcribedOnly: boolean): Promise<void> {
+    await start(container);
+    playFirstExchange();
+    await click(container, () => expect(runner().state.getState().phase).toBe('idle'));
+    await act(() => runner().settled());
+    const { conversation } = runner();
+    const info = conversation.info!;
+    const legs = new Map(conversation.snapshot().map((leg) => [leg.leg, conversation.get(leg.leg)!] as const));
+    act(() => {
+      conversation.replace(legs, { ...info, stages: transcribedOnly ? { ...info.stages, translation: null, speech: null } : info.stages });
+      clock.advance(VIEW_INTERVAL_MS);
+    });
+  }
+
+  it('keeps showing the original of a run that only transcribed, after Translate is switched back on', async () => {
+    const { container } = await renderPanel();
+    act(() => { useLineUpStore.setState({ lineUp: lineUp(true) }); });
+    await runOnce(container, true);
+    expect(rowTexts(container)).toContain(ORIGINAL);
+
+    act(() => { useLineUpStore.setState({ lineUp: lineUp(false) }); });
+    expect(rowTexts(container)).toContain(ORIGINAL);
+    expect(rowTexts(container)).not.toContain(TRANSLATION);
+  });
+
+  it('keeps showing only the translations of a run that translated, after Translate is switched off', async () => {
+    const { container } = await renderPanel();
+    act(() => { useLineUpStore.setState({ lineUp: lineUp(false) }); });
+    await runOnce(container, false);
+    expect(rowTexts(container)).toContain(TRANSLATION);
+    expect(rowTexts(container)).not.toContain(ORIGINAL);
+
+    act(() => { useLineUpStore.setState({ lineUp: lineUp(true) }); });
+    expect(rowTexts(container)).toContain(TRANSLATION);
+    expect(rowTexts(container)).not.toContain(ORIGINAL);
   });
 });

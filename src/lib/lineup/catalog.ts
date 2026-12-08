@@ -79,7 +79,8 @@ export function carriedTogether(option: Pick<ProviderCaps, 'joint' | 'translates
  * this device with Bing and Edge is a run on three; an id the catalog does not know is a host of its own.
  */
 export function severalHosts(stages: StageIds): boolean {
-  return new Set(RUN_STAGES.map((stage) => caps(stages[stage])?.host ?? stages[stage])).size > 1;
+  const ids = RUN_STAGES.map((stage) => stages[stage]).filter((id): id is string => id !== null);
+  return new Set(ids.map((id) => caps(id)?.host ?? id)).size > 1;
 }
 
 /**
@@ -96,7 +97,7 @@ export function belongsTo(stages: Pick<LineUp, RunStage>, provider: string): boo
 }
 
 /** One provider's id on every run stage. */
-export function allStagesBy(id: string): StageIds {
+export function allStagesBy(id: string): Record<RunStage, string> {
   return { transcription: id, translation: id, speech: id };
 }
 
@@ -106,9 +107,11 @@ export function allStagesBy(id: string): StageIds {
  * otherwise the id of the provider that runs meanwhile (`providerId`) on every stage: a line-up only shown beside
  * another provider names nothing about the run.
  */
-export function stageIdsFor(lineUp: Pick<LineUp, RunStage> | null, stored: boolean, providerId: string): StageIds {
+export function stageIdsFor(lineUp: Pick<LineUp, RunStage | 'transcriptionOnly'> | null, stored: boolean, providerId: string): StageIds {
   if (!stored || lineUp === null) return allStagesBy(providerId);
   const { transcription, translation, speech } = lineUp;
+  // Translate off: only the transcriber runs, whatever the other two stages were left at.
+  if (lineUp.transcriptionOnly && transcription !== null) return { transcription, translation: null, speech: null };
   // A stored line-up that runs names every stage; one that leaves a stage out does not start.
   if (transcription === null || translation === null || speech === null) return allStagesBy(providerId);
   return { transcription, translation, speech };

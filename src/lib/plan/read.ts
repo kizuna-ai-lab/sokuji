@@ -20,9 +20,19 @@ export function providersIn(plan: RunPlan): readonly AnyProvider[] {
   return providers;
 }
 
-/** The unit that serves this stage of the run. */
-export function unitFor(plan: RunPlan, stage: RunStage): PlannedUnit {
+/** The unit that serves this stage of the run; none for a stage a plan that only transcribes leaves out. */
+export function unitFor(plan: RunPlan, stage: 'transcription'): PlannedUnit;
+export function unitFor(plan: RunPlan, stage: RunStage): PlannedUnit | undefined;
+export function unitFor(plan: RunPlan, stage: RunStage): PlannedUnit | undefined {
   return plan.byStage[stage];
+}
+
+/**
+ * Whether the plan only transcribes: no unit translates, so none speaks (owner, 2026-12-08). Its one unit is the
+ * transcription unit; a reader of the other stages finds them absent, which means "not running".
+ */
+export function transcribesOnly(plan: RunPlan): boolean {
+  return plan.byStage.translation === undefined;
 }
 
 /**
@@ -30,7 +40,7 @@ export function unitFor(plan: RunPlan, stage: RunStage): PlannedUnit {
  * floor and voice claim read this, not whether the run speaks: with another provider's voice it is asked for text.
  */
 export function servesSpeech(plan: RunPlan, provider: Pick<AnyProvider, 'id'>): boolean {
-  return plan.byStage.speech.provider.id === provider.id;
+  return plan.byStage.speech?.provider.id === provider.id;
 }
 
 /**
@@ -44,7 +54,7 @@ export function servesTranscription(plan: RunPlan, provider: Pick<AnyProvider, '
 
 /** The stages a provider serves in a plan, in stage order; none for a provider that is not in it. */
 export function stagesOf(plan: RunPlan, provider: Pick<AnyProvider, 'id'>): readonly RunStage[] {
-  return RUN_STAGES.filter((stage) => plan.byStage[stage].provider.id === provider.id);
+  return RUN_STAGES.filter((stage) => plan.byStage[stage]?.provider.id === provider.id);
 }
 
 /**
@@ -80,8 +90,28 @@ export function accountOf(shape: Pick<RunShape, 'accounts'>, p: Pick<AnyProvider
   return account;
 }
 
-/** What the unit that serves `stage` can do, under its provider's settings in `accounts`. */
+/**
+ * What a stage can do where no unit serves it, because the plan only transcribes: it never speaks, and has no
+ * voice, speed or pair of its own. Turns, boundaries, text input and face-to-face are the transcriber's, read
+ * through when asked, since a unit may compute them from what it is asked.
+ */
+export function noSpeechCapabilities(of: UnitCapabilities): UnitCapabilities {
+  return {
+    speech: 'never',
+    participantSpeech: false,
+    get turns() { return of.turns; },
+    get boundaries() { return of.boundaries; },
+    get textInput() { return of.textInput; },
+    get faceToFace() { return of.faceToFace; },
+  };
+}
+
+/**
+ * What the unit that serves `stage` can do, under its provider's settings in `accounts`. A stage the plan lacks
+ * serves nothing: what a transcriber without translation or speech can do (`noSpeechCapabilities`).
+ */
 export function capabilitiesOf(shape: Pick<RunShape, 'plan' | 'accounts'>, stage: RunStage): UnitCapabilities {
-  const { provider, unit } = unitFor(shape.plan, stage);
-  return unit.capabilities(accountOf(shape, provider).settings);
+  const planned = unitFor(shape.plan, stage);
+  if (!planned) return noSpeechCapabilities(capabilitiesOf(shape, 'transcription'));
+  return planned.unit.capabilities(accountOf(shape, planned.provider).settings);
 }

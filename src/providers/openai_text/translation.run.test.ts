@@ -111,7 +111,7 @@ function planOver(engines: LocalEngines, transport: TextModelTransport): RunPlan
 }
 
 function configsFor(plan: RunPlan, leg: LegName): PlanConfigs {
-  const own = new Map<PlannedUnit, unknown>([[plan.byStage.transcription, LOCAL_INFERENCE_DEFAULTS], [plan.byStage.translation, TEXT_MODEL_DEFAULTS], [plan.byStage.speech, {}]]);
+  const own = new Map<PlannedUnit, unknown>([[plan.byStage.transcription, LOCAL_INFERENCE_DEFAULTS], [plan.byStage.translation!, TEXT_MODEL_DEFAULTS], [plan.byStage.speech!, {}]]);
   return new Map(plan.units.map((unit) => [unit, unit.unit.build({ ...SPEAKER, speech: SPEAKER.speech && unit.stages.includes('speech') }, own.get(unit), sharedFor(leg))]));
 }
 

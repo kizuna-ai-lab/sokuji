@@ -14,6 +14,7 @@ import { RUN_STAGES } from '../lineup/types';
 import type { LineUp, ProviderCaps, RunStage } from '../lineup/types';
 import type { AnyProvider } from '../provider/types';
 import type { PlanAccount, RunNotice, UnitCapabilities } from '../run/types';
+import { transcribesOnly } from './read';
 import type { PlannedUnit, PlanRefusal, RunPlan } from './types';
 import { unitsOf } from './wholeUnit';
 
@@ -57,7 +58,10 @@ export interface PlanCheckContext {
 
 /** A stage's capabilities under its provider's settings; undefined while that provider's account has not loaded. */
 function capabilitiesIn(plan: RunPlan, stage: RunStage, context: PlanCheckContext): UnitCapabilities | undefined {
-  const { provider, unit } = plan.byStage[stage];
+  const planned = plan.byStage[stage];
+  // A stage the plan lacks (it only transcribes) runs nothing: nothing to judge.
+  if (!planned) return undefined;
+  const { provider, unit } = planned;
   // An account that has not loaded: the unit is not asked without its provider's settings, and nothing is judged yet.
   const account: Pick<PlanAccount, 'settings'> | undefined = context.accounts[provider.id];
   // Asked on the capabilities themselves: a unit may read them through `this`.
@@ -73,8 +77,8 @@ const LEGS = ['speaker', 'participant'] as const;
  */
 function translationRefusal(plan: RunPlan, context: PlanCheckContext): PlanRefusal | null {
   const translating = capabilitiesIn(plan, 'translation', context);
-  if (!translating?.translates) return null;
-  const provider = context.lineUp?.translation ?? plan.byStage.translation.provider.id;
+  const provider = context.lineUp?.translation ?? plan.byStage.translation?.provider.id;
+  if (!translating?.translates || provider === undefined) return null;
   for (const leg of LEGS) {
     const told = context.contexts[leg];
     if (!told) continue;
@@ -107,13 +111,14 @@ function faceToFaceRefusal(plan: RunPlan, context: PlanCheckContext): PlanRefusa
 /** On a leg that speaks, the leg's target must be a language the speech unit has a voice for; a unit that does not say speaks whatever its provider translates into. */
 function speechRefusal(plan: RunPlan, context: PlanCheckContext): PlanRefusal | null {
   const speaking = capabilitiesIn(plan, 'speech', context);
-  if (!speaking?.speaks) return null;
+  const voice = plan.byStage.speech;
+  if (!speaking?.speaks || !voice) return null;
   for (const leg of LEGS) {
     const told = context.contexts[leg];
     if (!told?.speech) continue;
     const { target } = told.direction;
     if (!speaking.speaks(target)) {
-      return { refused: 'lineup_language_not_spoken', stage: 'speech', provider: context.lineUp?.speech ?? plan.byStage.speech.provider.id, language: target };
+      return { refused: 'lineup_language_not_spoken', stage: 'speech', provider: context.lineUp?.speech ?? voice.provider.id, language: target };
     }
   }
   return null;
@@ -122,10 +127,16 @@ function speechRefusal(plan: RunPlan, context: PlanCheckContext): PlanRefusal | 
 /**
  * The checks of a plan that need the run: its pair, its legs, who is read aloud and whether face-to-face was
  * asked for. In stage order: face-to-face with the translation apart, a pair the translation unit does not
- * translate (or a source it cannot be given), then a leg read aloud in a language the voice does not speak. Null
- * when the plan can run this session.
+ * translate (or a source it cannot be given), then a leg read aloud in a language the voice does not speak. A plan
+ * that only transcribes is the exception: it is refused face-to-face and nothing else is asked of it. Null when the
+ * plan can run this session.
  */
 export function checkPlan(plan: RunPlan, context: PlanCheckContext): PlanRefusal | null {
+  // Face-to-face translates each person to the other, and a plan that only transcribes translates nothing: a stored
+  // "beside me" is refused, never run as ordinary Both. Said first, since no other check applies to such a plan.
+  if (transcribesOnly(plan)) {
+    return context.faceToFaceAsked ? { refused: 'lineup_face_to_face_transcribing_only', stage: 'transcription' } : null;
+  }
   return faceToFaceRefusal(plan, context) ?? translationRefusal(plan, context) ?? speechRefusal(plan, context);
 }
 
@@ -169,6 +180,8 @@ export function refusalNotice(refusal: PlanRefusal, lineUp: Readonly<Pick<LineUp
     lineup_source_not_fixed: `${named} translates from one stated language, and the source is detected automatically.`,
     lineup_pair_not_translated: `${named} does not translate ${source ?? 'the source'} into ${target ?? 'the target'}.`,
     lineup_face_to_face_apart: `Face-to-face needs ${named} to translate what it transcribes, and another provider translates.`,
+    lineup_not_transcribing_alone: `Translate is off, and ${named} cannot transcribe on its own.`,
+    lineup_face_to_face_transcribing_only: 'Face-to-face needs Translate on.',
   };
   return {
     code: refused,

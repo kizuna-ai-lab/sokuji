@@ -80,7 +80,7 @@ describe('planFromStores', () => {
     if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
     expect(found.plan.units.map((u) => [u.provider.id, u.unit.id, u.stages])).toEqual([[id, 'stt', ['transcription', 'translation']], [id, 'tts', ['speech']]]);
     expect(found.plan.byStage.transcription).toBe(found.plan.byStage.translation);
-    expect(found.plan.byStage.speech.unit).toBe(unitsOf(provider).find((u) => u.id === 'tts'));
+    expect(found.plan.byStage.speech!.unit).toBe(unitsOf(provider).find((u) => u.id === 'tts'));
     expect(providersIn(found.plan)).toEqual([provider]);
   });
 
@@ -102,7 +102,7 @@ describe('planFromStores', () => {
     // The local provider is asked to serve transcription only: the stages the check context carries come from the plan.
     expect(checkStagesOf(found.plan, localInferenceProvider)).toEqual(['transcription']);
     // Edge's unit is built with the direction's migrated voice.
-    const edgeUnit = found.plan.byStage.speech;
+    const edgeUnit = found.plan.byStage.speech!;
     const shared: SharedSettings = { pauses: { sourceSeconds: 0, translationSeconds: 0 }, reversed: () => false, segmentation: { mode: 'off', sentencesPerRow: 0 }, models: [] };
     expect(edgeUnit.unit.build({ direction: { source: 'en', target: 'ja' }, speech: true, turns: 'auto' }, found.accounts.edge.settings, shared))
       .toMatchObject({ modelId: 'edge-tts', edgeVoice: 'ja-JP-NanamiNeural' });
@@ -173,6 +173,19 @@ describe('useStageUnit', () => {
   });
 });
 
+describe('useStageUnit over a plan that only transcribes', () => {
+  it('has no translation unit, and a speech unit that never speaks', () => {
+    // The plan comes from the real composer: a stored line-up with Translate off.
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, transcriptionOnly: true }, stored: true, unstoredProvider: null });
+    act(() => useProviderStore.setState({ entries: { soniox: sonioxEntry } }));
+    const { result } = renderHook(() => ({ translation: useStageUnit('translation'), speech: useStageUnit('speech') }));
+    expect(result.current.translation).toBeNull();
+    expect(result.current.speech).toMatchObject({ provider: sonioxProvider, settings: sonioxEntry.settings });
+    expect(result.current.speech!.capabilities.speech).toBe('never');
+    expect(result.current.speech!.capabilities.participantSpeech).toBe(false);
+  });
+});
+
 // The line-up store has not loaded: no reader falls back to the first offered provider, even once its entry has loaded.
 describe('the plan before the line-up store has loaded', () => {
   it('is loading, for the function and both hooks, then the plan of the provider that runs', () => {
@@ -204,6 +217,21 @@ describe('the plan of a stored line-up', () => {
     expect(providersIn(found.plan)).toEqual([sonioxProvider, edgeProvider]);
     expect(found.accounts).toEqual({ soniox: sonioxEntry, edge: edgeEntry });
     expect(planFromStores()).toBe(found);
+  });
+
+  it('with transcription only, a translation naming a provider not offered here is still ready: only the transcriber is awaited', () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'palabraai', speech: 'nope', summarisation: null, transcriptionOnly: true }, stored: true, unstoredProvider: null });
+    useProviderStore.setState({ entries: { soniox: sonioxEntry } });
+    const found = planFromStores();
+    if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
+    expect(found.plan.units.map((u) => [u.provider.id, u.stages])).toEqual([['soniox', ['transcription']]]);
+    expect(Object.keys(found.accounts)).toEqual(['soniox']);
+  });
+
+  it('without transcription only, the same line-up is refused', () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'palabraai', speech: 'nope', summarisation: null }, stored: true, unstoredProvider: null });
+    useProviderStore.setState({ entries: { soniox: sonioxEntry } });
+    expect(planFromStores()).toMatchObject({ state: 'refused' });
   });
 
   it('all on one provider, is the plan of that provider alone', () => {

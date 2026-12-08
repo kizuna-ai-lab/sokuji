@@ -79,7 +79,7 @@ describe('Kizuna Qwen start floor mirrors the backend', () => {
 describe("which legs Kizuna Qwen voices (the lease's request and the floor alike)", () => {
   const own = planOf(stubProvider('kizunaai_qwen'));
   // A plan whose speech stage another provider's voice serves: Qwen's unit runs text alone.
-  const read = { ...own, byStage: { ...own.byStage, speech: { ...own.byStage.speech, provider: { ...own.byStage.speech.provider, id: 'edge' } } } };
+  const read = { ...own, byStage: { ...own.byStage, speech: { ...own.byStage.speech!, provider: { ...own.byStage.speech!.provider, id: 'edge' } } } };
 
   it('voices the speaker unless text-only, and the participant with participant speech, on its own voice or with no plan', () => {
     for (const plan of [undefined, own]) {

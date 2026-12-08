@@ -56,6 +56,10 @@ describe('settingsTargetForCode', () => {
     expect(settingsTargetForCode('lineup_voice_not_alone', { provider: 'kizunaai_soniox', stage: 'speech' })).toBe('lineup');
   });
 
+  it('sends the two refusals of transcription only to the line-up', () => {
+    for (const code of ['lineup_not_transcribing_alone', 'lineup_face_to_face_transcribing_only']) expect(settingsTargetForCode(code), code).toBe('lineup');
+  });
+
   it('sends every refusal of the line-up to the line-up', () => {
     for (const code of PLAN_REFUSAL_CODES) expect(settingsTargetForCode(code), code).toBe('lineup');
   });

@@ -25,7 +25,7 @@ export function SettingsInitializer() {
   const plan = found.state === 'ready' ? found.plan : null;
   // The local models are scanned whenever a unit of the local provider runs.
   const inPlan = plan !== null && providersIn(plan).some((p) => p.id === localInferenceProvider.id);
-  const edgeSpeaks = plan !== null && unitFor(plan, 'speech').provider.id === edgeProvider.id;
+  const edgeSpeaks = plan !== null && unitFor(plan, 'speech')?.provider.id === edgeProvider.id;
   // The run's pair is its transcription provider's: Edge only reads what another provider translated.
   const pair = found.state === 'ready' ? transcriptionAccount(found).pair : undefined;
   const source = pair?.source;

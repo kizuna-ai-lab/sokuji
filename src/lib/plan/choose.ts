@@ -15,6 +15,8 @@
 // the chosen host's defaults. Nothing else moves. Any other
 // choice the composer refuses is kept as chosen: the line-up page shows the
 // refusal, and the user changes what they want (design section 8).
+// Transcription only rides along unchanged, and the checks below read the line-up as it would run with
+// Translate on: a bound translation and a following voice move as they do without it (owner, 2026-12-08).
 import { compose } from './compose';
 import type { ComposeInput } from './compose';
 import { isRefusal } from './types';
@@ -77,10 +79,10 @@ export function choose(lineUp: LineUp, stage: StageName, providerId: string | nu
   // made on the speech stage moves nothing this way, and any other refusal is kept as chosen.
   const voice = next.speech;
   if (stage !== 'speech' && voice !== null && defaults.speech !== null && defaults.speech !== voice) {
-    const plan = compose(next, input);
+    const plan = compose({ ...next, transcriptionOnly: false }, input);
     if (isRefusal(plan) && (plan.refused === 'lineup_voice_not_alone' || plan.refused === 'lineup_voice_not_taken')) {
       const withDefault: LineUp = { ...next, speech: defaults.speech };
-      if (!isRefusal(compose(withDefault, input))) {
+      if (!isRefusal(compose({ ...withDefault, transcriptionOnly: false }, input))) {
         next.speech = defaults.speech;
         followed = { stage: 'speech', from: voice, to: defaults.speech };
       }

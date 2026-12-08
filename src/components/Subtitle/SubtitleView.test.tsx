@@ -47,11 +47,11 @@ vi.mock('./SubtitleBar', () => ({
     }),
 }));
 // Compact unless a case says otherwise; reset before each.
-const view = vi.hoisted(() => ({ compactMode: true }));
+const view = vi.hoisted(() => ({ compactMode: true, mode: 'both' }));
 vi.mock('../../stores/subtitleStore', () => ({
   useSubtitleSettings: () => ({ fontSize: 24, compactMode: view.compactMode, sourceTextColor: '#fff', translationTextColor: '#9ad0ff' }),
-  useSubtitleSpeakerDisplayMode: () => 'both',
-  useSubtitleParticipantDisplayMode: () => 'both',
+  useSubtitleSpeakerDisplayMode: () => view.mode,
+  useSubtitleParticipantDisplayMode: () => view.mode,
   useSubtitleNewItemHighlightEnabled: () => false,
   useSubtitleShowReadings: () => false,
 }));
@@ -73,9 +73,19 @@ beforeEach(() => {
   cleanup();
   useSubtitleChromeMock.mockClear();
   view.compactMode = true;
+  view.mode = 'both';
 });
 
 describe('SubtitleView', () => {
+  it('shows the original of a translations-only leg while transcribing only, and the translations again when not (owner, 2026-12-08)', () => {
+    view.mode = 'translation';
+    const a = render(<SubtitleView surface="electron" model={{ entries: [entry], lit: new Map(), session: session({ transcribesOnly: true }) }} controls={controls()} />);
+    expect(a.container.querySelector('.subtitle-stream__line')?.textContent).toBe('Hello.');
+    a.unmount();
+    const b = render(<SubtitleView surface="electron" model={{ entries: [entry], lit: new Map(), session: session() }} controls={controls()} />);
+    expect(b.container.querySelector('.subtitle-stream__line')).toBeNull();
+  });
+
   it('draws the host\u2019s status line under the body while running, on the Electron surface\u2019s expanded view only', () => {
     view.compactMode = false;
     const line = <div data-testid="status-line-slot" />;

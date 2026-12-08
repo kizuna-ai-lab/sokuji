@@ -77,6 +77,9 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   lineup_source_not_fixed: '{{provider}} needs to know the spoken language. Choose it instead of “Auto Detect”, or choose another translation service.',
   lineup_pair_not_translated: '{{provider}} does not translate {{source}} into {{target}}. Choose other languages, or another translation service.',
   lineup_face_to_face_apart: 'Face-to-face needs one service to transcribe and translate. Choose {{provider}} for translation too, or set “Other side” to “In a meeting”.',
+  // Translate is off (transcribe only, owner 2026-12-08): Translate is the switch's own name.
+  lineup_not_transcribing_alone: 'Translate is off (transcribe only), and {{provider}} cannot transcribe on its own. Choose another service for transcription, or turn Translate back on.',
+  lineup_face_to_face_transcribing_only: 'Transcribe only is not available face to face. Turn Translate back on, or have the other side join from a meeting.',
   // A managed lease refused a start, by what blocks the account (its 409's `blocker`).
   session_in_use: 'Another window or device is using this account. Stop the session there, or if Sokuji just closed unexpectedly, try again in a minute.',
   previous_session_ending: 'Your previous session is still ending. Please try again in a minute.',
@@ -135,7 +138,7 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   // chosen, and a compatible service's address missing or unusable.
   model_missing: 'The service does not offer this model: {{detail}}',
   quota: 'The service account has no credit left: {{detail}}',
-  text_model_unset: 'Choose a model for the translation, or type its name, in “Languages and line-up”.',
+  text_model_unset: 'Choose a model for the translation, or type its name, in “Session and audio”.',
   address_missing: "Enter the compatible service's address in “Accounts and keys” before starting.",
   address_invalid: "The compatible service's address cannot be used: {{detail}}",
   // The key is good, its account has not enabled the model in the key's region (Qwen's AccessDenied.Unpurchased, probe 2026-10-23).

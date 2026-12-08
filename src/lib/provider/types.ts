@@ -385,8 +385,10 @@ export interface Provider<S, K extends { missing?: never } & object, C extends {
      * provider whose targets and sources are coded apart — Palabra's `en-us`
      * target is its `en` source — or null when this pair has no reverse.
      * Whether the provider offers the answer is still its two lists' to say.
-     * An `AUTO` source has none (D20) whatever this returns:
-     * `reverseSupported` refuses it before reading the answer.
+     * For a run that translates, an `AUTO` source has none (D20) whatever
+     * this returns: `reverseSupported` refuses it before reading the answer.
+     * A plan that only transcribes asks only that the answer's source is
+     * heard (`reverseHeard`), an `AUTO` source's answer included.
      */
     reverse?(pair: LanguagePair, s: S): LanguagePair | null;
     /** App codes ⇄ the vendor's: `toWire` for every code a build sends, `fromWire` for every language the vendor reports (spec "Unified language codes" §3). */

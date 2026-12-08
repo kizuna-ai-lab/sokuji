@@ -21,7 +21,7 @@ export type PlanRequest = StartRequest<PlanConfigs, (unit: PlannedUnit) => unkno
  */
 export function textAndSpeech(plan: RunPlan): { text: PlannedUnit; speech: PlannedUnit } | null {
   const { transcription: text, translation, speech } = plan.byStage;
-  if (plan.units.length !== 2 || translation !== text || speech === text) return null;
+  if (!speech || plan.units.length !== 2 || translation !== text || speech === text) return null;
   if (!plan.units.includes(text) || !plan.units.includes(speech)) return null;
   if (!text.unit.start || text.unit.startSpeech || !speech.unit.startSpeech) return null;
   return { text, speech };

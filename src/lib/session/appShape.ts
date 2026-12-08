@@ -302,8 +302,10 @@ export function planRefusalFromStores(): Refusal | null {
  * The start gate over the stores as they stand (F7): what a start would be
  * refused before anything is checked — a stored line-up the composer cannot
  * run, no leg, a turn mode the provider
- * does not offer, the participant leg on the web or for a pair that does
- * not reverse (D20), a voice that does not speak a leg's target, and a
+ * does not offer, the participant leg on the web or, in a run that
+ * translates, for a pair that does not reverse (D20; a run that only
+ * transcribes asks only that the other side's language is heard), a voice
+ * that does not speak a leg's target, and a
  * managed provider's wallet still loading,
  * unknown, frozen or below its floor. The surfaces keep Start off and show
  * why; the runner still gates the frozen shape at start. Null when nothing
