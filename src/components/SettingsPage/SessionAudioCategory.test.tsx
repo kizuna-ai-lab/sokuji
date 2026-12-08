@@ -191,6 +191,20 @@ describe('the session and audio page', () => {
     expect(document.getElementById(id)).toHaveClass('highlight');
   });
 
+  it('the same target sent twice brings its tab both times, though the first is still pending', () => {
+    render(<SettingsPage onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Session and audio/ }));
+    go('microphone');
+    settle();
+    expect(tab('Audio')).toHaveAttribute('aria-selected', 'true');
+    // The highlight of the first has not run out: the user goes back to the Line-up tab, then the same target is sent.
+    fireEvent.click(tab('Line-up'));
+    expect(tab('Line-up')).toHaveAttribute('aria-selected', 'true');
+    go('microphone');
+    settle();
+    expect(tab('Audio')).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('a target on top keeps the tab the user chose', () => {
     open();
     fireEvent.click(tab('Audio'));

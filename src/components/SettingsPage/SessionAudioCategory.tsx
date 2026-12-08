@@ -7,7 +7,7 @@ import { useMode, useReadParticipantSources } from '../../stores/audioStore';
 import { choiceShown } from '../FaceToFace/choiceShown';
 import OtherSideChoice from '../FaceToFace/OtherSideChoice';
 import { useFaceToFace } from '../MainPanel/useFaceToFace';
-import { useSettingsNavigationTarget } from '../../stores/settingsStore';
+import { useNavigateToSettings, useSettingsNavigationTarget } from '../../stores/settingsStore';
 import { AudioModeSwitch } from './AudioModeSwitch';
 import { AudioCategory } from './DeviceCategories';
 import { LineUpCategory } from './LineUpCategory';
@@ -27,6 +27,13 @@ export function SessionAudioCategory({ locked, openedBy }: CategoryBodyProps) {
     const named = targetToCategory(navTarget).tab;
     if (named) setTab(named);
   }, [navTarget]);
+  // The user's own pick ends a way in still under way, as the page's own category pick does: left set, the same target
+  // sent again before its highlight ran out would change nothing, and its tab would not come back.
+  const navigateToSettings = useNavigateToSettings();
+  const pickTab = (next: SessionTab) => {
+    setTab(next);
+    if (navTarget) navigateToSettings(null);
+  };
 
   // An application started after start-up is missing from the source picker, so the list is read again whenever the
   // Audio tab is shown: once per switch to it (a jump from the Line-up tab included), and once for a `participant-source`
@@ -51,7 +58,7 @@ export function SessionAudioCategory({ locked, openedBy }: CategoryBodyProps) {
       <SessionSentence locked={locked} />
       {/* Where the sound goes: it belongs to both tabs, so it sits above them. */}
       <SessionFlow locked={locked} />
-      <SessionTabs tab={tab} onTab={setTab} />
+      <SessionTabs tab={tab} onTab={pickTab} />
       <div role="tabpanel" id="session-panel" aria-labelledby={`session-tab-${tab}`}>
         {tab === 'lineup' ? <LineUpCategory locked={locked} /> : <AudioCategory locked={locked} />}
       </div>
