@@ -2083,6 +2083,7 @@
         "transcribe": "Transcriberen",
         "transcribeTranslate": "Transcriberen + vertalen",
         "transcribeTranslateSpeech": "Transcriberen + vertalen + spraak",
+        "joiner": " + ",
         "notes": "Notities",
         "notInEffect": "· nog niet van kracht",
         "ariaSteps": "Waar het geluid heen gaat: wat ik zeg wordt vertaald en dan spraak, die naar de virtuele microfoon voor de andere kant gaat en ook bij mij speelt als ik meeluister; wat de andere kant zegt wordt vertaald en dan spraak, die op mijn afspeelapparaat speelt. Staat een spraakschakelaar uit, dan wordt er vertaald maar niet gesproken.",

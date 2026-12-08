@@ -2083,6 +2083,7 @@
         "transcribe": "Transkrybuj",
         "transcribeTranslate": "Transkrybuj + tłumaczenie",
         "transcribeTranslateSpeech": "Transkrybuj + tłumaczenie + synteza mowy",
+        "joiner": " + ",
         "notes": "Notatki",
         "notInEffect": "· jeszcze nie działa",
         "ariaSteps": "Dokąd idzie dźwięk: to, co mówię, jest tłumaczone, a potem zamieniane na mowę, która trafia do wirtualnego mikrofonu dla drugiej strony i gra też u mnie, gdy słucham; to, co mówi druga strona, jest tłumaczone, a potem zamieniane na mowę, która gra na moim urządzeniu odtwarzania. Gdy przełącznik mowy jest wyłączony, tłumaczenie powstaje, ale nie jest wypowiadane.",

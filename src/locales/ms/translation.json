@@ -2083,6 +2083,7 @@
         "transcribe": "Transkrip",
         "transcribeTranslate": "Transkrip + terjemah",
         "transcribeTranslateSpeech": "Transkrip + terjemah + jana suara",
+        "joiner": " + ",
         "notes": "Nota",
         "notInEffect": "· belum berkesan",
         "ariaSteps": "Ke mana bunyi pergi: apa yang saya cakap diterjemah, kemudian dijadikan suara yang masuk ke mikrofon maya untuk pihak lain, dan dimainkan juga pada saya jika saya mendengar; apa yang pihak lain cakap diterjemah, kemudian dijadikan suara yang dimainkan pada peranti main balik saya. Jika suis suara dimatikan, terjemahan dibuat tetapi tidak disebut.",

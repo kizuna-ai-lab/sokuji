@@ -2083,6 +2083,7 @@
         "transcribe": "I-transcribe",
         "transcribeTranslate": "I-transcribe + isalin",
         "transcribeTranslateSpeech": "I-transcribe + isalin + gawing boses",
+        "joiner": " + ",
         "notes": "Mga tala",
         "notInEffect": "· wala pang bisa",
         "ariaSteps": "Saan napupunta ang tunog: ang sinasabi ko ay isinasalin, saka ginagawang boses na pumupunta sa virtual mic para sa kabilang panig, at tumutugtog din sa akin kapag nakikinig ako; ang sinasabi ng kabilang panig ay isinasalin, saka ginagawang boses na tumutugtog sa aking playback device. Kapag naka-off ang switch ng boses, may salin pero hindi ito binibigkas.",

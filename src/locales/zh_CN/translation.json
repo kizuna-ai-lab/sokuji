@@ -2083,6 +2083,7 @@
         "transcribe": "转写",
         "transcribeTranslate": "转写＋翻译",
         "transcribeTranslateSpeech": "转写＋翻译＋生成语音",
+        "joiner": "＋",
         "notes": "纪要",
         "notInEffect": "· 还没生效",
         "ariaSteps": "声音走向：我说的话先翻译，再生成语音，送进虚拟麦克风给对方，我也听时在我这边也放；对方说的话先翻译，再生成语音，从我的播放设备放出来。语音开关关着时，只翻译，不生成语音。",

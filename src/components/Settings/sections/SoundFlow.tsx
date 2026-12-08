@@ -182,7 +182,8 @@ export function SoundFlow({
     const key = stages.join('+');
     if (key === 'transcription+translation') return t('settingsPage.audio.flow.transcribeTranslate', 'Transcribe + translate');
     if (key === 'transcription+translation+speech') return t('settingsPage.audio.flow.transcribeTranslateSpeech', 'Transcribe + translate + speech');
-    return stages.map((s) => names[s]).join(' + ');
+    // The joiner is the language's own: Japanese and Chinese write a full-width plus, the rest a spaced one.
+    return stages.map((s) => names[s]).join(t('settingsPage.audio.flow.joiner', ' + '));
   };
   const passthroughName = t('audioPanel.realVoicePassthrough', 'Passthrough');
   const myMic = t('settingsPage.audio.flow.myMic', 'My microphone');

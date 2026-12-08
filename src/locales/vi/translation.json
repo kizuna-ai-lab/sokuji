@@ -2083,6 +2083,7 @@
         "transcribe": "Chép lời",
         "transcribeTranslate": "Chép lời + dịch",
         "transcribeTranslateSpeech": "Chép lời + dịch + tạo giọng nói",
+        "joiner": " + ",
         "notes": "Ghi chú",
         "notInEffect": "· chưa có hiệu lực",
         "ariaSteps": "Âm thanh đi đâu: điều tôi nói được dịch, rồi chuyển thành giọng nói đi vào micro ảo cho phía bên kia, và phát cả bên tôi khi tôi nghe; điều phía bên kia nói được dịch, rồi chuyển thành giọng nói phát trên thiết bị phát của tôi. Khi tắt công tắc giọng nói, bản dịch vẫn được tạo nhưng không được đọc.",
