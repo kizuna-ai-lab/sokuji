@@ -1,11 +1,21 @@
 /**
- * The three prompt shapes (port of translate_backend.py's strategies), chosen by the resolved card's prompt family:
+ * The prompt shapes (port of translate_backend.py's strategies, plus the families added since), chosen by the resolved
+ * card's prompt family:
  *
- * - Qwen 2.5 / 3 / 3.5: system + user chat; thinking is switched off with an empty <think> block as the assistant's
- *   prefill (disableThinking), and plain Qwen3 also gets "/no_think" on the system prompt (appendNoThink).
- * - HY-MT2 / HY-MT1.5: one user turn, no prefill.
- * - TranslateGemma: its chat template cannot be rendered by the library's formatter, so the prompt its template
+ * - qwen — Qwen 2.5 / 3 / 3.5, EuroLLM, Index-Translate: system + user chat; thinking is switched off with an empty
+ *   <think> block as the assistant's prefill (disableThinking), and plain Qwen3 also gets "/no_think" on the system
+ *   prompt (appendNoThink).
+ * - hunyuan — the 7B HY-MT models: one user turn, no prefill.
+ * - hunyuan-1.8b — the 1.8B HY-MT models: the same user turn, but rendered here and sent through complete(). Their chat
+ *   template carries the Hunyuan-VL markers too, and llama.cpp (v1.1.0) checks for Hunyuan-VL before Hunyuan-dense, so
+ *   its formatter renders `<｜hy_begin▁of▁sentence｜>{content}<｜hy_User｜>` with no assistant turn.
+ * - gemma — TranslateGemma: its chat template cannot be rendered by the library's formatter, so the prompt its template
  *   would produce is rendered here and sent through complete().
+ * - plamo — PLaMo 3 Translate: its own markup (PFML3), rendered here and sent through complete().
+ * - lfm2-enjp — LFM2-350M-ENJP-MT: the fixed system prompt the model was trained on, per direction.
+ *
+ * gemma, plamo and lfm2-enjp have no place for a prompt the speaker wrote; the renderer hides that control for their
+ * cards (`TEMPLATE_OWNS_PROMPT`, checked against `honoursCustomPrompt` by catalog.test.ts).
  */
 import type { PlanConfig } from '../planner';
 
@@ -17,6 +27,8 @@ export type Built =
 
 export interface Strategy {
   readonly maxTokens: number;
+  /** Whether a prompt the speaker wrote reaches the model; false for a fixed input format that has no place for one. */
+  readonly honoursCustomPrompt: boolean;
   build(text: string, systemPrompt: string, src: string, tgt: string, wrap: boolean, config: PromptConfig): Built;
 }
 
@@ -44,12 +56,6 @@ export function pyStrip(s: string): string {
   return s.replace(PY_STRIP, '');
 }
 
-function hunyuanPrompt(tgt: string): string {
-  const t = tgt || 'the target language';
-  // HY-MT2's documented English instruction; the model detects the source itself.
-  return `Translate the following text into ${t}. Note that you should only output the translated result without any additional explanation: `;
-}
-
 /**
  * BCP-47 code → the English name TranslateGemma's own template renders, for the 54 codes the language picker sends
  * (src/utils/languages.ts). The renderer sends codes ('ja', 'en'), never names.
@@ -71,8 +77,21 @@ export const GEMMA_LANG_NAME: Readonly<Record<string, string>> = {
 /** 'en' → 'English'; an unknown code passes through unchanged. */
 const gemmaName = (code: string) => (Object.hasOwn(GEMMA_LANG_NAME, code) ? GEMMA_LANG_NAME[code] : code);
 
+/** The HY-MT model cards' instruction, used when no prompt is given; the model detects the source language itself. */
+function hunyuanPrompt(tgt: string): string {
+  const t = tgt ? gemmaName(tgt) : 'the target language';
+  return `Translate the following text into ${t}. Note that you should only output the translated result without any additional explanation:\n\n`;
+}
+
+/** The one user turn both Hunyuan shapes send. */
+function hunyuanContent(text: string, systemPrompt: string, tgt: string, wrap: boolean): string {
+  const body = wrap ? `<transcript>${text}</transcript>` : text;
+  return `${systemPrompt || hunyuanPrompt(tgt)}${body}`;
+}
+
 export class QwenStrategy implements Strategy {
   readonly maxTokens = 512;
+  readonly honoursCustomPrompt = true;
   build(text: string, systemPrompt: string, src: string, tgt: string, wrap: boolean, config: PromptConfig): Built {
     let sys = systemPrompt || defaultPrompt(src, tgt);
     if (config.appendNoThink) sys = `${sys} /no_think`;
@@ -83,15 +102,24 @@ export class QwenStrategy implements Strategy {
 
 export class HunyuanStrategy implements Strategy {
   readonly maxTokens = 512;
+  readonly honoursCustomPrompt = true;
   build(text: string, systemPrompt: string, _src: string, tgt: string, wrap: boolean): Built {
-    const instr = systemPrompt || hunyuanPrompt(tgt);
-    const body = wrap ? `<transcript>${text}</transcript>` : text;
-    return { mode: 'chat', payload: [{ role: 'user', content: `${instr}${body}` }], prefill: null };
+    return { mode: 'chat', payload: [{ role: 'user', content: hunyuanContent(text, systemPrompt, tgt, wrap) }], prefill: null };
+  }
+}
+
+/** The 1.8B HY-MT models: their GGUF template rendered here (add_bos_token is false, so the begin token is written). */
+export class Hunyuan18bStrategy implements Strategy {
+  readonly maxTokens = 512;
+  readonly honoursCustomPrompt = true;
+  build(text: string, systemPrompt: string, _src: string, tgt: string, wrap: boolean): Built {
+    return { mode: 'complete', payload: `<｜hy_begin▁of▁sentence｜><｜hy_User｜>${hunyuanContent(text, systemPrompt, tgt, wrap)}<｜hy_Assistant｜>`, prefill: null };
   }
 }
 
 export class GemmaStrategy implements Strategy {
   readonly maxTokens = 256;
+  readonly honoursCustomPrompt = false;
   /**
    * `wrap` is deliberately ignored: the system prompt (the only text that explains <transcript> tags) is dropped
    * because the upstream template refuses one, and an unexplained tag gets translated as content. Upstream never wraps.
@@ -114,7 +142,12 @@ export class GemmaStrategy implements Strategy {
   }
 }
 
-export const STRATEGIES: Readonly<Record<string, Strategy>> = { qwen: new QwenStrategy(), hunyuan: new HunyuanStrategy(), gemma: new GemmaStrategy() };
+export const STRATEGIES: Readonly<Record<string, Strategy>> = {
+  qwen: new QwenStrategy(),
+  hunyuan: new HunyuanStrategy(),
+  'hunyuan-1.8b': new Hunyuan18bStrategy(),
+  gemma: new GemmaStrategy(),
+};
 
 /** A self-rendered chatml prompt for a GGUF whose chat template the library's formatter does not know. */
 export function chatmlFallback(messages: readonly ChatMessage[], prefill: string | null): string {

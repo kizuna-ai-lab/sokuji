@@ -83,6 +83,15 @@ describe('prompt dispatch', () => {
     expect(prefill).toBeNull();
   });
 
+  it('hunyuan-1.8b: complete() with the rendered template, 512 tokens', async () => {
+    const { b } = await loaded(cfg('hunyuan-1.8b'));
+    await b.translate('bonjour', 'P', 'fr', 'en', { wrap: true });
+    const [kind, prompt, maxTokens] = last() as [string, string, number];
+    expect(kind).toBe('complete');
+    expect(prompt).toBe('<｜hy_begin▁of▁sentence｜><｜hy_User｜>P<transcript>bonjour</transcript><｜hy_Assistant｜>');
+    expect(maxTokens).toBe(512);
+  });
+
   it('gemma: complete() with the rendered prompt, 256 tokens', async () => {
     const { b } = await loaded(cfg('gemma'));
     await b.translate('hello', 'ignored-system-prompt', 'en', 'ja');

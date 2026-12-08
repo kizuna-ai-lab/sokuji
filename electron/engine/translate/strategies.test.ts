@@ -6,7 +6,7 @@
 import '../test/env';
 import { describe, expect, it } from 'vitest';
 import golden from '../test/golden/prompts.json';
-import { GEMMA_LANG_NAME, GemmaStrategy, STRATEGIES, chatmlFallback, cleanOutput, defaultPrompt, pyStrip, type ChatMessage } from './strategies';
+import { GEMMA_LANG_NAME, GemmaStrategy, STRATEGIES, chatmlFallback, cleanOutput, defaultPrompt, pyStrip, type Built, type ChatMessage } from './strategies';
 
 const CONFIGS = { plain: { disableThinking: false, appendNoThink: false }, no_thinking: { disableThinking: true, appendNoThink: true } } as const;
 
@@ -17,6 +17,9 @@ describe('prompts.json', () => {
     for (const c of cases) {
       switch (c.fn) {
         case 'build': {
+          // The Python engine's Hunyuan fallback (no prompt) named the language by its code ("into ja"); it now uses
+          // the name, so those cases are pinned in describe('Hunyuan') instead.
+          if (c.strategy === 'hunyuan' && c.system_prompt === '') break;
           const built = STRATEGIES[c.strategy].build(c.text, c.system_prompt, c.src, c.tgt, c.wrap, CONFIGS[c.config as keyof typeof CONFIGS]);
           expect([c.strategy, c.config, c.text, c.wrap, built]).toEqual([c.strategy, c.config, c.text, c.wrap, c.result]);
           break;
@@ -105,5 +108,37 @@ describe('TranslateGemma', () => {
 
   it("an object's own keys only: 'constructor' is not a language", () => {
     expect(g.renderPrompt('hi', 'constructor', 'en')).toContain('professional constructor to English (en)');
+  });
+});
+
+describe('Hunyuan', () => {
+  const plain = CONFIGS.plain;
+  const HY = 'Translate the following text into Japanese. Note that you should only output the translated result without any additional explanation:\n\n';
+  const content = (b: Built) => (b.mode === 'chat' ? b.payload[0].content : b.payload);
+
+  it('the fallback (no prompt) names the language, in the model card\'s words', () => {
+    expect(content(STRATEGIES.hunyuan.build('Hello.', '', 'en', 'ja', false, plain))).toBe(`${HY}Hello.`);
+  });
+
+  it('with no target the fallback says so', () => {
+    expect(content(STRATEGIES.hunyuan.build('Hello.', '', 'en', '', false, plain))).toContain('into the target language.');
+  });
+
+  it('the speaker\'s prompt is sent as today, the text in tags when the default prompt is in effect', () => {
+    expect(STRATEGIES.hunyuan.build('Hello.', 'P', 'en', 'ja', true, plain)).toEqual({ mode: 'chat', payload: [{ role: 'user', content: 'P<transcript>Hello.</transcript>' }], prefill: null });
+    expect(content(STRATEGIES.hunyuan.build('Hello.', 'Be formal.', 'en', 'ja', false, plain))).toBe('Be formal.Hello.');
+  });
+
+  it('1.8B: the same content in the GGUF template, through complete()', () => {
+    expect(STRATEGIES['hunyuan-1.8b'].build('Hello.', 'P', 'en', 'ja', true, plain)).toEqual({
+      mode: 'complete', payload: '<\uFF5Chy_begin\u2581of\u2581sentence\uFF5C><\uFF5Chy_User\uFF5C>P<transcript>Hello.</transcript><\uFF5Chy_Assistant\uFF5C>', prefill: null,
+    });
+    expect(STRATEGIES['hunyuan-1.8b'].build('Hello.', '', 'en', 'ja', false, plain).payload).toBe(`<｜hy_begin▁of▁sentence｜><｜hy_User｜>${HY}Hello.<｜hy_Assistant｜>`);
+    expect(STRATEGIES['hunyuan-1.8b'].maxTokens).toBe(512);
+  });
+
+  it('which families honour a prompt the speaker wrote', () => {
+    expect(Object.fromEntries(['qwen', 'hunyuan', 'hunyuan-1.8b', 'gemma'].map((f) => [f, STRATEGIES[f].honoursCustomPrompt])))
+      .toEqual({ qwen: true, hunyuan: true, 'hunyuan-1.8b': true, gemma: false });
   });
 });
