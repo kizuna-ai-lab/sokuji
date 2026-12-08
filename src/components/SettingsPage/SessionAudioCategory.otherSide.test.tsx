@@ -8,10 +8,15 @@ vi.mock('../MainPanel/useFaceToFace', () => ({ useFaceToFace: () => ({ offered: 
 vi.mock('./SessionSentence', () => ({ SessionSentence: () => <div data-testid="sentence" /> }));
 vi.mock('./SessionFlow', () => ({ SessionFlow: () => <div data-testid="flow" /> }));
 vi.mock('./LineUpCategory', () => ({ LineUpCategory: () => <div data-testid="lineup" /> }));
-vi.mock('./DeviceCategories', () => ({ AudioCategory: () => <div data-testid="audio" /> }));
+// The Audio tab is the real section that holds the other copy of the choice, the "Other's audio" one.
+vi.mock('./DeviceCategories', async () => {
+  const { default: SystemAudioSection } = await import('../Settings/sections/SystemAudioSection');
+  return { AudioCategory: ({ locked }: { locked: boolean }) => <SystemAudioSection isSessionActive={locked} isLocked={false} /> };
+});
+vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: vi.fn() }) }));
+vi.mock('../../services/ServiceFactory', () => ({ ServiceFactory: { isElectron: () => false, getSettingsService: () => ({ getSetting: async (_k: string, d: unknown) => d, setSetting: async () => ({ success: true }) }) } }));
 
 import { SessionAudioCategory } from './SessionAudioCategory';
-import OtherSideChoice from '../FaceToFace/OtherSideChoice';
 import useAudioStore from '../../stores/audioStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 
@@ -59,11 +64,24 @@ describe('the Other side choice on the session page', () => {
     for (const r of within(choice()!).getAllByRole('radio')) expect(r).toBeDisabled();
   });
 
-  it("picking Beside me changes the setting the Audio tab's choice shows", () => {
-    render(<><div data-testid="page"><SessionAudioCategory locked={false} /></div><div data-testid="other-copy"><OtherSideChoice locked={false} /></div></>);
-    fireEvent.click(within(within(screen.getByTestId('page')).getByRole('radiogroup', { name: 'Other side' })).getByRole('radio', { name: /Beside me/ }));
+  const beside = (scope: HTMLElement) => within(within(scope).getByRole('radiogroup', { name: 'Other side' })).getByRole('radio', { name: /Beside me/ });
+  const meeting = (scope: HTMLElement) => within(within(scope).getByRole('radiogroup', { name: 'Other side' })).getByRole('radio', { name: /In a meeting|meeting/i });
+
+  // The page top and the Audio tab's section are the same setting: the choice at the top is not shown on the Audio
+  // tab at the same moment, so each is read after the other was used.
+  it("picking Beside me at the top is what the Audio tab's own choice shows, and the other way round", () => {
+    render(<SessionAudioCategory locked={false} />);
+    const top = () => document.querySelector<HTMLElement>('.session-other-side')!;
+    fireEvent.click(beside(top()));
     expect(useAudioStore.getState().otherSide).toBe('beside');
-    const copy = within(screen.getByTestId('other-copy')).getByRole('radio', { name: /Beside me/ });
-    expect(copy).toBeChecked();
+    fireEvent.click(screen.getByRole('tab', { name: 'Audio' }));
+    const panel = screen.getByRole('tabpanel');
+    // The Audio tab's copy, drawn by its own section, shows the choice made at the top.
+    expect(beside(panel)).toBeChecked();
+    // And a pick there is the page top's.
+    fireEvent.click(meeting(panel));
+    expect(useAudioStore.getState().otherSide).toBe('meeting');
+    expect(beside(top())).not.toBeChecked();
+    expect(meeting(top())).toBeChecked();
   });
 });
