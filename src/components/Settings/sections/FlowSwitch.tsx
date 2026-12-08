@@ -26,7 +26,7 @@ interface FlowSwitchProps {
    * drawing (Passthrough's line runs along its top edge); or right of it inside a box, where above would cross the
    * box's top stroke.
    */
-  lockSide?: 'above' | 'right';
+  lockSide?: 'above' | 'right' | 'inside';
   /**
    * The switch sits inside a filled box, where no line runs under it: it draws no page-coloured rect (that would show
    * as a patch on the box's tint), only an unpainted one for the pointer to land on.
@@ -37,7 +37,7 @@ interface FlowSwitchProps {
 }
 
 /** The lock's place from the pill's centre, and how far right the line breaks under it. */
-const LOCK = { above: { x: 9, y: -15, right: 16 }, right: { x: 22, y: -0.5, right: 28 } } as const;
+const LOCK = { above: { x: 9, y: -15, right: 16 }, right: { x: 22, y: -0.5, right: 28 }, inside: { x: 19, y: -0.5, right: 16 } } as const;
 
 export function FlowSwitch({ sw, x, y, focusable, label, tip, hover, onHover, lockSide = 'above', inBox = false, children }: FlowSwitchProps) {
   const reasonId = useId();

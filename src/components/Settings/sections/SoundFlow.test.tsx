@@ -657,6 +657,45 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
     });
   });
 
+  // The lock glyph rose 4 units above the pill's rect; inside a box of 28 or 34 units that crossed the box's top stroke.
+  describe('a locked switch inside a box', () => {
+    const locked = () => all({ disabled: true, reason: 'r', blocked: 'r' });
+    const lockOf = (container: HTMLElement, id: SwitchId) => [...container.querySelectorAll(`[data-switch="${id}"] .sound-flow__lock`)].map((l) => lockArea(id, l));
+
+    it('keeps its lock fully inside the merged box, clear of its top and bottom strokes', () => {
+      const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} switches={locked()} />);
+      const locks = (['translate', 'otherHears', 'iHear'] as const).flatMap((id) => lockOf(container, id));
+      expect(locks).toHaveLength(4);
+      for (const l of locks) {
+        const side = l.y0 < 100 ? 'mine' : 'theirs';
+        const rect = stagesIn(container, side, 'transcription translation speech').querySelector('rect')!;
+        const top = Number(rect.getAttribute('y'));
+        const left = Number(rect.getAttribute('x'));
+        expect(l.y0, `${l.what} ${side} top`).toBeGreaterThan(top);
+        expect(l.y1, `${l.what} ${side} bottom`).toBeLessThan(top + Number(rect.getAttribute('height')));
+        expect(l.x0).toBeGreaterThan(left);
+        expect(l.x1).toBeLessThan(left + Number(rect.getAttribute('width')));
+      }
+    });
+
+    it('keeps the notes box switches\' locks inside the box on every side', () => {
+      const { container } = render(<SoundFlow {...ALL_ON} notes={{ on: true }} switches={locked()} />);
+      for (const id of ['liveNotes', 'notesAfter'] as const) {
+        const [l] = lockOf(container, id);
+        expect(l.y0, `${id} top`).toBeGreaterThan(NOTES.y);
+        expect(l.y1, `${id} bottom`).toBeLessThan(NOTES.y + NOTES.h);
+        expect(l.x1, `${id} right`).toBeLessThan(NOTES.x + NOTES.w);
+      }
+    });
+
+    it('keeps the Passthrough lock right of its pill, inside the drawing', () => {
+      const { container } = render(<SoundFlow {...ALL_ON} switches={locked()} />);
+      const [l] = lockOf(container, 'passthrough');
+      expect(l.y0).toBeGreaterThanOrEqual(0);
+      expect(l.x0).toBeGreaterThan(260);
+    });
+  });
+
   it('writes Live and After beside their switches inside the notes box', () => {
     const { container } = render(<SoundFlow {...ALL_ON} notes={{ on: true }} switches={all()} />);
     for (const [id, name] of [['liveNotes', 'Live'], ['notesAfter', 'After']] as const) {
