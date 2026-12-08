@@ -1083,6 +1083,18 @@ describe('audioStore - readParticipantSources', () => {
     expect(ids()).toEqual(['app:pid:42']);
   });
 
+  it('keeps the whole system chosen when the saved application it stands in for is listed again: a refresh restores it', async () => {
+    useAudioStore.setState({ selectedParticipantSource: DEFAULT_PARTICIPANT_SOURCE, persistedParticipantAppKey: 'us.zoom.xos' });
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM_RESTARTED]);
+    await useAudioStore.getState().readParticipantSources();
+    expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('desktop-audio-loopback');
+    expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:77']);
+    expect(useAudioStore.getState().persistedParticipantAppKey).toBe('us.zoom.xos');
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM_RESTARTED]);
+    await useAudioStore.getState().refreshDevices();
+    expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('app:pid:77');
+  });
+
   it('reads once while a read is running, and again once the recent-read window has passed', async () => {
     let release!: (v: AudioDevice[]) => void;
     mockListSystemAudioSources.mockImplementationOnce(() => new Promise<AudioDevice[]>((r) => { release = r; }));

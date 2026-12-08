@@ -265,8 +265,10 @@ function participantListing(
   // by its stable key. Without this the selection silently reverted to
   // whole-system capture on every launch, which on macOS then demanded
   // Screen Recording for a feature that does not need it.
+  // The saved key is for start-up and the refresh buttons only: a read as the picker opens keeps the whole system
+  // when it stands in for a saved application, and the key stays for the next refresh (spec §7.4).
   const wantedKey = (hasRealSelection ? current!.appKey : null)
-    || state.persistedParticipantAppKey;
+    || (keepChoice ? null : state.persistedParticipantAppKey);
   if (wantedKey) {
     const byKey = sources.find((s) => s.appKey && s.appKey === wantedKey);
     if (byKey) {
