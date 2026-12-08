@@ -606,6 +606,7 @@
       "name": "Peranti ini",
       "nameWithNative": "Peranti ini (WASM/WebGPU)",
       "retiring": "Tidak lagi dikemas kini",
+      "retiringHint": "Tidak lagi dikemas kini. Tukar kepada {{native}} dalam “Sesi dan audio”.",
       "description": "Berfungsi selepas model dimuat turun ke komputer ini; kali pertama perlu memuat turun beberapa GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

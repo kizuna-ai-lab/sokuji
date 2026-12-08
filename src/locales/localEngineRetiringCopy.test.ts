@@ -16,6 +16,10 @@ const OTHER_28 = Object.entries(catalogs)
 /** Key → [English, 简体中文]. */
 const COPY: Record<string, [string, string]> = {
   'providers.local_inference.retiring': ['No longer updated', '不再更新'],
+  'providers.local_inference.retiringHint': [
+    'No longer updated. Switch to {{native}} in Session and audio.',
+    '不再更新，建议在「会话与音频」里改用{{native}}。',
+  ],
   'settingsPage.lineup.localEngine.notice': [
     '{{old}} is no longer updated. {{native}} is faster and can use more recognition models.',
     '「{{old}}」不再更新。「{{native}}」更快，能用的识别模型也更多。',

@@ -443,6 +443,8 @@ $settings-column: 900px;
     display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: vars.$text-muted;
     &.is-ok { color: vars.$color-primary; }
   }
+  // The WASM/WebGPU engine no longer updated (owner, 2026-12-09): a line of its own under its state.
+  &__retiring { font-size: 12px; color: vars.$text-secondary; }
   &__guide {
     display: inline-flex; align-items: center; gap: 3px; color: vars.$text-secondary; text-decoration: none;
     &:hover { color: vars.$color-primary; text-decoration: underline; }
@@ -885,6 +887,8 @@ $settings-column: 900px;
   margin-top: 20px;
   &__title { margin: 0; font-size: 14px; font-weight: vars.$weight-semibold; }
   &__hint { margin: 4px 0 8px; font-size: 12px; color: vars.$text-muted; }
+  // The WASM/WebGPU engine no longer updated (owner, 2026-12-09): a line of its own at the end of its hint.
+  &__retiring { display: block; margin-top: 2px; color: vars.$text-secondary; }
   &__list {
     padding: 0 12px;
     border: 1px solid vars.$border-subtle;

@@ -606,6 +606,7 @@
       "name": "Bu cihaz",
       "nameWithNative": "Bu cihaz (WASM/WebGPU)",
       "retiring": "Artık güncellenmiyor",
+      "retiringHint": "Artık güncellenmiyor. “Oturum ve ses” bölümünde {{native}} seçeneğine geçin.",
       "description": "Modeller bu bilgisayara indirildikten sonra çalışır; ilk seferde birkaç GB indirmek gerekir.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

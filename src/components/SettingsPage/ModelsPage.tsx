@@ -36,6 +36,7 @@ import { providerNameKey } from '../../providers/nameKey';
 import { ModelCard } from '../Settings/shared/ModelCard';
 import { ModelStageList } from '../Settings/shared/ModelStageList';
 import { NativeModelsGroup } from './NativeModelsGroup';
+import { nativeRunsHere } from '../../lib/lineup/toNative';
 import { EngineStatusLine } from '../Settings/sections/EngineStatusLine';
 import type { LocalInferenceSettings } from '../../providers/localInference/settings';
 import type { LanguagePair } from '../../lib/run/types';
@@ -283,12 +284,19 @@ export function ModelsPage({ locked, settings, pair }: { locked: boolean; settin
     setLooks((n) => n + 1);
   };
 
+  // The WASM/WebGPU engine is no longer updated where the native one is offered (owner, 2026-12-09): its library's hint
+  // says so, and where to switch, on a computer the native engine runs on.
+  const retiringHint = nativeOffered && nativeRunsHere(engineStatus) && (
+    <span className="models-group__retiring">
+      {t('providers.local_inference.retiringHint', 'No longer updated. Switch to {{native}} in Session and audio.', { native: t('providers.local_native.name', 'This device (Native)') })}
+    </span>
+  );
   const webgpuGroup = (
         <Group title={nativeOffered ? t('models.page.webgpuTitle', 'WASM/WebGPU engine') : t('models.page.sessionTitle', 'Models for the session (the “This device” service)')}
           hint={nativeOffered
             // The service named as the line-up names it, now that two engines are on offer (review on #888).
-            ? t('models.page.webgpuHintNamed', 'Runs in the app’s own window and uses the GPU when there is one. Stages set to “{{provider}}” in “Session and audio” use the models downloaded here.',
-              { provider: t(providerNameKey('local_inference'), 'This device (WASM/WebGPU)') })
+            ? <>{t('models.page.webgpuHintNamed', 'Runs in the app’s own window and uses the GPU when there is one. Stages set to “{{provider}}” in “Session and audio” use the models downloaded here.',
+              { provider: t(providerNameKey('local_inference'), 'This device (WASM/WebGPU)') })}{retiringHint}</>
             : t('models.page.sessionHint', 'Stages set to “This device” in “Session and audio” use the models downloaded here.')}>
           {stageGroups.map(({ stage, shown, rest, others }) => (
             // Anchored for an engine slot's "Browse library…" (B-20): the page scrolls here and lights the group.

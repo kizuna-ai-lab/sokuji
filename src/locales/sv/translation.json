@@ -606,6 +606,7 @@
       "name": "Den här enheten",
       "nameWithNative": "Den här enheten (WASM/WebGPU)",
       "retiring": "Uppdateras inte längre",
+      "retiringHint": "Uppdateras inte längre. Byt till {{native}} i ”Session och ljud”.",
       "description": "Fungerar när modellerna har laddats ned till den här datorn; första gången krävs en nedladdning på flera GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

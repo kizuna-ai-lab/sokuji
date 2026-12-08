@@ -606,6 +606,7 @@
       "name": "این دستگاه",
       "nameWithNative": "این دستگاه (WASM/WebGPU)",
       "retiring": "دیگر به‌روز نمی‌شود",
+      "retiringHint": "دیگر به‌روز نمی‌شود. در «جلسه و صدا» به {{native}} تغییر دهید.",
       "description": "پس از دانلود مدل‌ها روی این رایانه کار می‌کند؛ بار اول باید چند گیگابایت دانلود شود.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

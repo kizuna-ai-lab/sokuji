@@ -606,6 +606,7 @@
       "name": "Cet appareil",
       "nameWithNative": "Cet appareil (WASM/WebGPU)",
       "retiring": "N’est plus mis à jour",
+      "retiringHint": "N’est plus mis à jour. Passez à {{native}} dans « Session et audio ».",
       "description": "Fonctionne une fois les modèles téléchargés sur cet ordinateur ; la première fois, il faut télécharger plusieurs Go.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

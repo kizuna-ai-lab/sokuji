@@ -606,6 +606,7 @@
       "name": "Ang device na ito",
       "nameWithNative": "Ang device na ito (WASM/WebGPU)",
       "retiring": "Hindi na ina-update",
+      "retiringHint": "Hindi na ina-update. Lumipat sa {{native}} sa “Session at audio”.",
       "description": "Gumagana kapag na-download na ang mga model sa computer na ito; sa unang beses, kailangang mag-download ng ilang GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

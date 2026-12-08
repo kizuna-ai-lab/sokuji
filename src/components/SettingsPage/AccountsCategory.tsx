@@ -17,6 +17,7 @@ import { transcriptionProvider } from '../../lib/plan/read';
 import type { AnyProvider } from '../../lib/provider/types';
 import { presentProviders } from '../../providers/registry';
 import { providerNameKey } from '../../providers/nameKey';
+import { useNativeRunsHere } from '../../lib/lineup/useStagesToNative';
 import { stageProviderId } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { useModelStore, useModelStatuses, useStorageUsedMb } from '../../stores/modelStore';
@@ -83,6 +84,9 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
       reportWarning('AccountsCategory', `Scanning the downloaded models failed: ${describeCause(error)}`, { cause: error }));
   }, []);
   const localModels = MODEL_MANIFEST.filter((m) => !m.isCloudModel && m.type !== 'punctuation' && m.type !== 'turn' && statuses[m.id] === 'downloaded').length;
+  // The WASM/WebGPU engine is no longer updated where the native one is offered (owner, 2026-12-09): its row says so,
+  // and where to switch, on a machine the native engine runs on.
+  const nativeRunsHere = useNativeRunsHere();
 
   // Opened by a notice or the tour about a key or a sign-in: the account of the provider that transcribes is shown open.
   useEffect(() => {
@@ -231,6 +235,11 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
                     </a>
                   )}
                 </span>
+                {a.engine === 'webgpu' && nativeRunsHere && (
+                  <span className="accounts-row__retiring">
+                    {t('providers.local_inference.retiringHint', 'No longer updated. Switch to {{native}} in Session and audio.', { native: t('providers.local_native.name', 'This device (Native)') })}
+                  </span>
+                )}
               </div>
               {/* A row opens only where there is something to fill in (owner, 2026-11-22): a sign-in or a key. This
                   device's models are set up in Local models and storage, so its button goes there; Bing and Edge need

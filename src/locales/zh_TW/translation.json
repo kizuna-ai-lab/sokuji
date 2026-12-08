@@ -606,6 +606,7 @@
       "name": "本機",
       "nameWithNative": "本機 (WASM/WebGPU)",
       "retiring": "不再更新",
+      "retiringHint": "不再更新，建議在「工作階段與音訊」中改用{{native}}。",
       "description": "模型下載到這台電腦後就能用，第一次要連網下載（數 GB）。",
       "modelAsr": "ASR",
       "modelTranslation": "翻譯",

@@ -606,6 +606,7 @@
       "name": "To urządzenie",
       "nameWithNative": "To urządzenie (WASM/WebGPU)",
       "retiring": "Bez dalszych aktualizacji",
+      "retiringHint": "Bez dalszych aktualizacji. Przełącz na {{native}} w „Sesja i dźwięk”.",
       "description": "Działa po pobraniu modeli na ten komputer; za pierwszym razem trzeba pobrać kilka GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

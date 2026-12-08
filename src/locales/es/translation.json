@@ -606,6 +606,7 @@
       "name": "Este dispositivo",
       "nameWithNative": "Este dispositivo (WASM/WebGPU)",
       "retiring": "Ya no se actualiza",
+      "retiringHint": "Ya no se actualiza. Cambia a {{native}} en «Sesión y audio».",
       "description": "Funciona una vez descargados los modelos en este ordenador; la primera vez hay que descargar varios GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

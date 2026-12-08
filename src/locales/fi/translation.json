@@ -606,6 +606,7 @@
       "name": "Tämä laite",
       "nameWithNative": "Tämä laite (WASM/WebGPU)",
       "retiring": "Ei enää päivitetä",
+      "retiringHint": "Ei enää päivitetä. Vaihda kohdassa ”Istunto ja ääni” vaihtoehtoon ”{{native}}”.",
       "description": "Toimii, kun mallit on ladattu tälle tietokoneelle; ensimmäisellä kerralla on ladattava useita gigatavuja.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
