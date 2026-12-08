@@ -140,6 +140,7 @@ code surveys of the settings page and the line-up. Code references below are `fi
 
 Each part keeps today's locks:
 - mode switch and sentence: locked as today (the sentence's hear/read words keep their own rules);
+- the "Other side" choice under the mode switch: locked with the mode switch (§5.2);
 - Line-up tab: everything locked (the single `locked` prop, as today);
 - Audio tab: partly locked exactly as `AudioCategory` locks it today (microphone only in Other mode, source by mode
   only, playback speed and "Translation the other side hears" by the session);
@@ -155,7 +156,8 @@ The page-level line while a session runs (`settingsPage.lockedLine`) stays.
   place, measured, not the window's form: a narrow-form window wider than about 700 px can show it, and a wide-form
   window under about 920 px shows the list.
 - In face-to-face the drawing is not drawn, as today (`SpeechOutputSection.tsx:198`); the switch list takes its place.
-- Face to face is chosen under the mode switch at the top of the page (§5.2), and still in the Audio tab's "Other's audio" section; the order stays mode, other side, sentence, then the list (owner, 2026-12-08).
+- Face to face is chosen under the mode switch at the top of the page (§5.2), and still in the Audio tab's "Other's
+  audio" section; the order stays mode, other side, sentence, then the list (owner, 2026-12-08).
 - The reason and its button are in the sentence, so they show with the list too.
 - The notes box, and the list's notes group, appear only where the notes card does (Electron).
 
