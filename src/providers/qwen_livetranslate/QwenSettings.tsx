@@ -31,6 +31,7 @@ import { QWEN_REGION_LABELS, QWEN_REGIONS } from './regions';
 import { QWEN_VOICES, qwenParticipantVoice, qwenSpeakerVoice, SPEAKER_CLONE, SPEAKER_CLONE_ONCE, type QwenSettings as S } from './settings';
 import { ALL_STAGES, SP, TR, TR_TL } from '../../lib/lineup/types';
 import { StagePart } from '../../components/providers/stageParts';
+import { OnOffSwitch } from '../../components/providers/OnOffSwitch';
 
 /** The voice a spoken leg reads in, for the Speech rows, as its run resolves it: a preset's name, or whose own voice is cloned. */
 export function QwenVoiceSummary({ settings, leg }: VoiceSummaryProps<S>) {
@@ -64,6 +65,7 @@ export function QwenSettingsView({ settings, update, disabled = false, participa
     ...QWEN_VOICES.map((v) => presetVoice(v)),
   ];
   const endpoint = models[0]?.id;
+  const labelsName = t('providers.qwen_livetranslate.speakerLabels', 'Speaker labels');
   return (
     <>
       <StagePart stages={TR}>
@@ -90,7 +92,7 @@ export function QwenSettingsView({ settings, update, disabled = false, participa
       {legs?.includes('participant') === true && (
         <div className="settings-section" id="qwen-speaker-labels-section">
           <h2>
-            {t('providers.qwen_livetranslate.speakerLabels', 'Speaker labels')}
+            {labelsName}
             <Tooltip
               content={t('providers.qwen_livetranslate.speakerLabelsTooltip', "Numbers the other side's people — Speaker 1, Speaker 2… — once more than one voice is heard.\n\nIt can mistake one person for several. Disabled: no numbers are shown.\n\nApplies from the next session.")}
               position="top"
@@ -99,14 +101,8 @@ export function QwenSettingsView({ settings, update, disabled = false, participa
             </Tooltip>
           </h2>
           <div className="setting-item">
-            <div className="turn-detection-options">
-              <button type="button" className={`option-button ${settings.speakerLabels ? 'active' : ''}`} aria-pressed={settings.speakerLabels} onClick={() => update({ speakerLabels: true })} disabled={disabled}>
-                {t('settings.enabled', 'Enabled')}
-              </button>
-              <button type="button" className={`option-button ${!settings.speakerLabels ? 'active' : ''}`} aria-pressed={!settings.speakerLabels} onClick={() => update({ speakerLabels: false })} disabled={disabled}>
-                {t('settings.disabled', 'Disabled')}
-              </button>
-            </div>
+            {/* On/off as a switch, as on the General page (owner, 2026-12-09). */}
+            <OnOffSwitch label={labelsName} value={settings.speakerLabels} onChange={(speakerLabels) => update({ speakerLabels })} disabled={disabled} />
           </div>
         </div>
       )}

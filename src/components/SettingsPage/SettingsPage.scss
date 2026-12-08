@@ -7,6 +7,21 @@
 $settings-column: 900px;
 // A category's icon in the navigation; NAV_ICON_SIZE in SettingsPage.tsx draws it at this size.
 $nav-icon: 16px;
+// The line-up's control column (owner, 2026-12-09: the line-up drawn as the General page's rows): a stage's service and
+// every option's control sit in it, on the right; narrower than `$lineup-rows-min` the rows stack again.
+$lineup-control: 320px;
+$lineup-rows-min: 600px;
+
+// A row of the line-up (owner, 2026-12-09: the General page's rows): the name's column, then the control column; each
+// child takes the whole row unless it says which column it is in. Narrower than `$lineup-rows-min`, one column.
+@mixin lineup-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) $lineup-control;
+  column-gap: 12px;
+  align-items: center;
+  > * { grid-column: 1 / -1; }
+  @container lineup (max-width: #{$lineup-rows-min}) { display: block; }
+}
 
 // Controls take the page's type rather than the browser's, with no weight of their own: a control's own size (a
 // button's 12px) wins wherever its stylesheet loads. Scoped `.settings-page :where(…)`, this outweighed one-class rules
@@ -242,6 +257,8 @@ $nav-icon: 16px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  // Its rows answer to its own width: in the extension's panel or a narrow window they stack (owner, 2026-12-09).
+  container: lineup / inline-size;
   // The tab draws its own `.config-section` blocks (Speech Mode, the line-up cards); the base style would give them a
   // bottom border and extra space, so today's sections keep their look here (owner, 2026-12-08). The sentence above
   // the tabs resets its own in `.session-sentence`.
@@ -318,11 +335,19 @@ $nav-icon: 16px;
   background: vars.$bg-page;
   &.is-joint { border-color: vars.$color-primary; }
 
-  &__head { display: flex; align-items: center; gap: 8px; }
+  // A stage as one of the General page's rows (owner, 2026-12-09): its name and state on the left, then the service on
+  // the right in the control column. The name is a row's name (13px, not bold); its state follows it.
+  &__row { display: flex; align-items: center; gap: 12px; min-height: 30px; }
+  &__head { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; }
+  &__row > .provider-select { flex: none; width: $lineup-control; }
+  @container lineup (max-width: #{$lineup-rows-min}) {
+    &__row { flex-direction: column; align-items: stretch; gap: 6px; }
+    &__row > .provider-select { width: 100%; }
+  }
   // A card holding several bound stages: a part per stage (its name and state, its own options), split by a thin line.
   &__part { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid vars.$border-subtle; }
-  &__name { font-size: 13px; font-weight: vars.$weight-semibold; color: vars.$text-primary; }
-  &__state { margin-left: auto; white-space: nowrap; font-style: normal; font-size: 12px; color: vars.$color-warning; &.is-ready { color: vars.$color-primary; } &.is-unused { color: vars.$text-muted; } }
+  &__name { font-size: 13px; color: vars.$text-primary; }
+  &__state { white-space: nowrap; font-style: normal; font-size: 12px; color: vars.$color-warning; &.is-ready { color: vars.$color-primary; } &.is-unused { color: vars.$text-muted; } }
   // Speech not used this time (owner, 2026-11-18): why, readable — the choice above it stays as it was.
   &__unused { margin: 6px 0 0; font-size: 12px; color: vars.$text-muted; span + span { margin-inline-start: 0.25em; } }
   // A key it lacks or that does not work (B-11): the state is the way to the key.
@@ -374,6 +399,19 @@ $nav-icon: 16px;
     &:disabled { opacity: 0.5; cursor: default; }
     &:focus-visible { @include vars.focus-ring; }
   }
+}
+
+// The service chosen for a stage, drawn as the page's other dropdowns (owner, 2026-12-09): 30px, the 6px corner, the
+// subtle border, 13px, its icon at the navigation's size. The open list keeps its icons and descriptions: it is for choosing.
+.settings-page .lineup-stage .provider-select {
+  min-height: 30px;
+  padding: 5px 10px;
+  line-height: 18px;
+  border-radius: 6px;
+  border-color: vars.$border-subtle;
+  selectedcontent { gap: 8px; }
+  selectedcontent .provider-select__icon :is(svg, img) { width: $nav-icon; height: $nav-icon; }
+  selectedcontent .provider-select__name { font-size: 13px; font-weight: vars.$weight-normal; }
 }
 
 // What an option lacks: why it cannot be combined (blocked), or what it needs before a session starts on it.
@@ -1064,26 +1102,90 @@ $nav-icon: 16px;
   }
 }
 
-// Each stage card's options (mock v19): the fold under the choice, the options under a hairline when open; a setting
-// acting on several stages says which under it; a later card points back to the first.
+// Each stage card's options (mock v19): the fold under the choice; open, the options in a box of rows as on the General
+// page (owner, 2026-12-09). A setting's name on the left, what it acts on or a line about it under the name, its control
+// on the right in the control column; a setting made of several (the tuning, a model's settings) has its name as a small
+// heading over them. The providers draw these settings for other places too, so only this box lays them out so.
 .lineup-stage__options { margin-top: 2px; }
 .lineup-stage__options-body {
-  margin-top: 6px;
-  padding-top: 8px;
-  border-top: 1px solid vars.$border-subtle;
-  .config-section, .settings-section { margin: 0 0 8px; padding: 0; border: none; }
-}
-.lineup-stage__pointer { margin: 4px 0 0; font-size: 12px; color: vars.$text-muted; }
-.stage-part { display: flex; flex-direction: column; }
-.stage-part__acts { margin: -4px 0 8px; font-size: 12px; color: vars.$text-muted; }
-
-// The providers' own settings inside a stage card, at the page's compact scale: small headings, compact choices.
-.lineup-stage__options-body {
+  margin-top: 4px;
+  padding: 0 12px;
+  border: 1px solid vars.$border-subtle;
+  border-radius: 8px;
+  background: vars.$bg-surface;
   font-size: 13px;
-  h2, h3 { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; font-size: 13px; font-weight: vars.$weight-semibold; }
-  .setting-item { margin: 0 0 8px; }
-  .setting-label { font-size: 13px; }
+  // Every row draws the line above it; the first one's lies on the box's own top border.
+  > :first-child { margin-top: -1px; }
+  .config-section, .settings-section, .turn-detection-tuning-block { margin: 0; padding: 0; border: none; }
   textarea { font-size: 13px; }
+
+  // The rows: a section of the provider's (its title and the control under it), a part acting on several stages (the
+  // section and, under its name, what it acts on), a labelled setting, a voice per direction, and the lines between them.
+  .settings-section, .stage-part { @include lineup-rows; }
+  .stage-part > .settings-section { display: contents; }
+  .settings-section, .stage-part, .setting-item:has(> .setting-label),
+  .edge-voices__hint, .edge-voices__row, .local-voices__hint, .local-voices__row, .lineup-stage__pointer,
+  .engine-surface { border-top: 1px solid vars.$border-subtle; }
+  .stage-part > .settings-section, .settings-section > .setting-item:first-child { border-top: none; }
+
+  // A section's title: a small heading over its settings; followed straight by its control, the setting's own name.
+  .settings-section > h2 {
+    grid-column: 1 / -1;
+    display: flex; align-items: center; gap: 6px;
+    margin: 0; padding: 12px 0 2px;
+    font-size: 12px; font-weight: vars.$weight-normal; color: vars.$text-muted;
+  }
+  // (The control first in its item: an item that starts with its own label is a row of its own, not this title's control.)
+  .settings-section > h2:has(+ .setting-item > :is(select, input, .turn-detection-options, .toggle-switch-component, .voice-picker, .model-selection-container):first-child) {
+    grid-column: 1;
+    padding: 9px 0;
+    font-size: 13px; color: vars.$text-primary;
+  }
+  .settings-section > h2 + .setting-item:has(> :is(select, input, .turn-detection-options, .toggle-switch-component, .voice-picker, .model-selection-container):first-child) {
+    grid-column: 2;
+  }
+  h3 { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; font-size: 13px; font-weight: vars.$weight-semibold; }
+  .setting-item { margin: 0; }
+  .stage-part__acts { grid-column: 1; margin: 0; padding-bottom: 9px; font-size: 12px; color: vars.$text-muted; }
+  // Under a setting that is only its name and its control, the line sits close under the name, as a description does.
+  .stage-part > .settings-section:not(:has(> :nth-child(3))) + .stage-part__acts { margin-top: -8px; }
+
+  // A labelled setting: its name (and a slider's value) on the left, a line about it under the name, the control right.
+  .setting-item:has(> .setting-label) {
+    @include lineup-rows;
+    padding: 9px 0;
+    > .setting-label {
+      grid-column: 1; grid-row: 1;
+      display: flex; align-items: center; justify-content: flex-start; gap: 6px; margin: 0;
+      font-size: 13px; font-weight: vars.$weight-normal; color: vars.$text-primary;
+      span { font-weight: vars.$weight-normal; }
+      .setting-value { margin-left: auto; font-size: 12px; color: vars.$text-tertiary; }
+    }
+    // Lines about it: under its name; a provider's longer notice takes the whole row under it.
+    > :is(.setting-description, .turn-detection__limit-note, .voice-selected-description) {
+      grid-column: 1; grid-row: 2; margin: 2px 0 0; font-size: 12px; color: vars.$text-muted;
+    }
+    > .volcengine-info-notice { grid-column: 1 / -1; grid-row: auto; margin: 8px 0 0; }
+    > :not(.setting-label, .setting-description, .turn-detection__limit-note, .voice-selected-description, .volcengine-info-notice) {
+      grid-column: 2; grid-row: 1 / span 2; margin: 0;
+    }
+  }
+  // The local engine's slots (its models per speaking direction): the slot's name left, its model in the control column.
+  .engine-slot { gap: 12px; margin: 0; padding: 4px 0; }
+  .engine-slot__label { flex: 1 1 auto; color: vars.$text-primary; }
+  .engine-slot__control { flex: 0 0 $lineup-control; }
+  @container lineup (max-width: #{$lineup-rows-min}) { .engine-slot__control { flex: 1 1 auto; } }
+  .text-input { box-sizing: border-box; height: 30px; padding: 5px 10px; border-radius: 6px; font-size: 13px; }
+
+  // A choice of two or three, and a switch, sit at the row's right edge as on the General page; a dropdown, a field and
+  // a slider fill the column.
+  .setting-item:not(:has(> .setting-label)):has(> .turn-detection-options, > .toggle-switch-component) { display: flex; justify-content: flex-end; }
+  .setting-item:has(> .setting-label) > :is(.turn-detection-options, .toggle-switch-component) { justify-self: end; }
+  .toggle-switch-component:not(.setting-row__switch) { margin: 0; }
+  // A provider's own two-line row (its name and switch, a line under them): a row as the others.
+  .setting-row { margin: 0; padding: 9px 0; border-top: 1px solid vars.$border-subtle; }
+  .setting-row__label { font-size: 13px; color: vars.$text-primary; }
+  .settings-section > .setting-row:first-child { border-top: none; }
   // Also under `.settings-section .setting-item`, where Settings.scss's full-width rule is more specific: it padded a
   // 24px button by 6px top and bottom, which pushed the label to its bottom (owner, 2026-11-17).
   .turn-detection-options, .settings-section .setting-item .turn-detection-options {
@@ -1103,17 +1205,31 @@ $nav-icon: 16px;
       &.active { background: vars.$color-primary-fill; color: vars.$color-on-primary; }
     }
   }
+  .lineup-stage__pointer { margin: 0; padding: 9px 0; }
+  .engine-surface { padding: 9px 0; }
+
+  // Narrow, a switch or a short choice stays beside its name; only dropdowns, fields and sliders go under it.
+  @container lineup (max-width: #{$lineup-rows-min}) {
+    .settings-section:has(> h2 + .setting-item > :is(.toggle-switch-component, .turn-detection-options):first-child),
+    .stage-part:has(> .settings-section > h2 + .setting-item > :is(.toggle-switch-component, .turn-detection-options):first-child),
+    .setting-item:has(> .setting-label):has(> .toggle-switch-component, > .turn-detection-options) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+  }
 }
+.lineup-stage__pointer { margin: 4px 0 0; font-size: 12px; color: vars.$text-muted; }
 
 // Edge's voices in the speech card (mock v18 ②): a quiet line about them, then per speaking direction its name over
 // the voice and its preview key.
 .edge-voices {
   display: grid;
-  gap: 8px;
-  margin: 0 0 8px;
-  &__hint { margin: 0; font-size: 12px; line-height: 1.6; color: vars.$text-tertiary; }
-  &__row { display: grid; gap: 4px; }
-  &__row > label { font-size: 13px; color: vars.$text-tertiary; }
+  margin: 0;
+  &__hint { margin: 0; padding: 9px 0; font-size: 12px; line-height: 1.6; color: vars.$text-tertiary; }
+  // A direction's voice as a row (owner, 2026-12-09): its name on the left, the voice and its preview key on the right.
+  &__row { @include lineup-rows; padding: 9px 0; }
+  &__row > label { grid-column: 1; font-size: 13px; color: vars.$text-primary; }
+  &__row > &__pick { grid-column: 2; }
   &__pick {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1127,13 +1243,13 @@ $nav-icon: 16px;
 // name over its voices; Supertonic's notes under them.
 .local-voices {
   display: grid;
-  gap: 8px;
-  margin: 8px 0;
-  &__hint { margin: 0; font-size: 12px; line-height: 1.6; color: vars.$text-tertiary; }
-  &__row { display: grid; gap: 4px; }
-  &__label { font-size: 13px; color: vars.$text-tertiary; }
-  &__row .setting-item { margin: 0; }
-  &__note { margin: 0; font-size: 12px; line-height: 1.5; color: vars.$text-muted; }
+  margin: 0;
+  &__hint { margin: 0; padding: 9px 0; font-size: 12px; line-height: 1.6; color: vars.$text-tertiary; }
+  // A direction's voices as a row (owner, 2026-12-09), as Edge's.
+  &__row { @include lineup-rows; padding: 9px 0; }
+  &__label { grid-column: 1; font-size: 13px; color: vars.$text-primary; }
+  &__row .setting-item { grid-column: 2; margin: 0; }
+  &__note { margin: 0; padding-bottom: 9px; font-size: 12px; line-height: 1.5; color: vars.$text-muted; }
   &__note--error { color: vars.$color-error; }
 }
 

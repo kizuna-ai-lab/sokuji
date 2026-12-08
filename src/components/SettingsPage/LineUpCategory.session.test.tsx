@@ -105,6 +105,26 @@ describe('languages and line-up: the four cards', () => {
     expect(document.querySelectorAll('.lineup-section > .lineup-stage')).toHaveLength(4);
   });
 
+  // Owner, 2026-12-09: the line-up drawn as the General page's rows — a stage's name (and its state) on the left and
+  // the service chosen for it on the right, on one row; the notes too.
+  it("puts each stage's name and its service on one row", () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null }, stored: true });
+    render(<LineUpCategory locked={false} />);
+    for (const name of ['Transcription', 'Translation', 'Speech', 'Notes']) {
+      const row = screen.getByRole('combobox', { name }).closest('.lineup-stage__row');
+      expect(row, name).not.toBeNull();
+      expect(row!.querySelector('.lineup-stage__name')?.textContent, name).toBe(name);
+    }
+  });
+
+  it('in a shared card each choice is a row: the first named for its stage, the choice for the stages it holds', () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'kizunaai_soniox', translation: 'kizunaai_soniox', speech: 'kizunaai_soniox', summarisation: null }, stored: true });
+    render(<LineUpCategory locked={false} />);
+    const card = document.querySelector<HTMLElement>('.lineup-stage.is-joint')!;
+    const rows = [...card.querySelectorAll('.lineup-stage__row')].map((r) => [r.querySelector('.lineup-stage__name')?.textContent, r.querySelector('select')?.getAttribute('aria-label')]);
+    expect(rows).toEqual([['Transcription', 'Transcription and translation'], ['Translation', 'Translation']]);
+  });
+
   it('an explicit Kizuna AI choice while signed out says on its card that a sign-in is needed', () => {
     authState.signedIn = false;
     useLineUpStore.setState({ lineUp: { transcription: 'kizunaai_soniox', translation: 'kizunaai_soniox', speech: 'kizunaai_soniox', summarisation: 'kizunaai_openai' }, stored: true });

@@ -61,9 +61,10 @@ const props = (patch: Partial<SettingsProps<SonioxSettings>> = {}): SettingsProp
   ...patch,
 });
 
-/** A section's own controls: the shared-session and speaker-labels pills are both named Enabled / Disabled. */
+/** A section's own controls. */
 const section = (id: string) => within(document.getElementById(id)!);
-const sharedPills = () => section('soniox-settings-section');
+/** The shared-session switch, named for its setting. */
+const sharedSwitch = () => section('soniox-settings-section').getByRole('switch', { name: 'Shared session in Both mode' });
 const labelsSection = () => document.getElementById('soniox-speaker-labels-section');
 
 beforeEach(() => {
@@ -158,22 +159,27 @@ describe('createSonioxSettingsView', () => {
     expect(screen.queryByLabelText('Session Background')).toBeNull();
   });
 
-  it('the shared-session pills write the choice, and are locked outside Both mode or while a run is on', () => {
+  it('the shared-session switch writes the choice, and is locked outside Both mode or while a run is on', () => {
     const update = vi.fn();
     const { rerender } = render(<BYOK {...props({ update })} />);
-    fireEvent.click(sharedPills().getByRole('button', { name: 'Enabled' }));
+    expect(sharedSwitch()).toHaveAttribute('aria-checked', 'false');
+    expect(sharedSwitch()).toHaveAttribute('aria-disabled', 'false');
+    fireEvent.click(sharedSwitch());
     expect(update).toHaveBeenCalledWith({ bothModeSharedSession: true });
-    fireEvent.click(sharedPills().getByRole('button', { name: 'Disabled' }));
+    rerender(<BYOK {...props({ update, settings: { ...SONIOX_DEFAULTS, bothModeSharedSession: true } })} />);
+    expect(sharedSwitch()).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(sharedSwitch());
     expect(update).toHaveBeenCalledWith({ bothModeSharedSession: false });
-    expect(sharedPills().getByRole('button', { name: 'Enabled' })).not.toBeDisabled();
 
+    update.mockClear();
     rerender(<BYOK {...props({ update, legs: ['speaker'] })} />);
-    expect(sharedPills().getByRole('button', { name: 'Enabled' })).toBeDisabled();
-    expect(sharedPills().getByRole('button', { name: 'Disabled' })).toBeDisabled();
+    expect(sharedSwitch()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(sharedSwitch());
 
     rerender(<BYOK {...props({ update, disabled: true })} />);
-    expect(sharedPills().getByRole('button', { name: 'Enabled' })).toBeDisabled();
-    expect(sharedPills().getByRole('button', { name: 'Disabled' })).toBeDisabled();
+    expect(sharedSwitch()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(sharedSwitch());
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('transcribing for another service\'s translation, the shared-session choice is not drawn, and agent text reads as in split Both', () => {
@@ -184,9 +190,9 @@ describe('createSonioxSettingsView', () => {
       expect(document.getElementById('soniox-settings-section')).toBeNull();
       expect(screen.queryByText('Shared session in Both mode')).toBeNull();
       // Both, each direction on a session of its own: the setting shows off and locked, as in split Both.
-      const agent = within(document.getElementById('soniox-agent-text-section')!);
-      expect(agent.getByRole('button', { name: 'Enabled' })).toBeDisabled();
-      expect(agent.getByRole('button', { name: 'Disabled' })).toHaveAttribute('aria-pressed', 'true');
+      const agent = section('soniox-agent-text-section').getByRole('switch', { name: 'Use the read-aloud text to improve recognition' });
+      expect(agent).toHaveAttribute('aria-disabled', 'true');
+      expect(agent).toHaveAttribute('aria-checked', 'false');
       unmount();
       // The other Soniox is not the one this view is of: it draws the choice as before.
       useLineUpStore.setState({ lineUp: { ...stages, transcription: 'kizunaai_soniox' }, stored: true });
@@ -244,37 +250,37 @@ describe('SonioxSettings, face-to-face', () => {
     expect(container.querySelectorAll('select')).toHaveLength(1); // the region's
   });
 
-  it('locks the shared-session pills in face-to-face and says why', () => {
+  it('locks the shared-session switch in face-to-face and says why', () => {
     render(<BYOK {...props({ faceToFace: true, legs: ['speaker', 'participant'] })} />);
-    expect(sharedPills().getByRole('button', { name: 'Enabled' })).toBeDisabled();
-    expect(sharedPills().getByRole('button', { name: 'Disabled' })).toBeDisabled();
+    expect(sharedSwitch()).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText(/Face-to-face always uses one shared session/)).toBeInTheDocument();
   });
 
   it('shows the forced value in face-to-face, not the stored one', () => {
     render(<BYOK {...props({ faceToFace: true, settings: { ...SONIOX_DEFAULTS, bothModeSharedSession: false } })} />);
-    expect(sharedPills().getByRole('button', { name: 'Enabled' })).toHaveClass('active');
-    expect(sharedPills().getByRole('button', { name: 'Disabled' })).not.toHaveClass('active');
+    expect(sharedSwitch()).toHaveAttribute('aria-checked', 'true');
   });
 });
 
 describe('SonioxSettings, speaker labels', () => {
-  it('the speaker-labels pills show the stored choice, write it, and are locked while a run is on', () => {
+  it('the speaker-labels switch shows the stored choice, writes it, and is locked while a run is on', () => {
     const update = vi.fn();
+    const labels = () => section('soniox-speaker-labels-section').getByRole('switch', { name: 'Speaker labels' });
     const { rerender } = render(<BYOK {...props({ update })} />);
-    const pills = section('soniox-speaker-labels-section');
-    expect(pills.getByRole('button', { name: 'Enabled' })).toHaveClass('active');
-    expect(pills.getByRole('button', { name: 'Disabled' })).not.toHaveClass('active');
-    fireEvent.click(pills.getByRole('button', { name: 'Disabled' }));
+    expect(labels()).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(labels());
     expect(update).toHaveBeenCalledWith({ speakerLabels: false });
-    fireEvent.click(pills.getByRole('button', { name: 'Enabled' }));
+    rerender(<BYOK {...props({ update, settings: { ...SONIOX_DEFAULTS, speakerLabels: false } })} />);
+    expect(labels()).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(labels());
     expect(update).toHaveBeenCalledWith({ speakerLabels: true });
 
+    update.mockClear();
     rerender(<BYOK {...props({ update, settings: { ...SONIOX_DEFAULTS, speakerLabels: false }, disabled: true })} />);
-    const locked = section('soniox-speaker-labels-section');
-    expect(locked.getByRole('button', { name: 'Disabled' })).toHaveClass('active');
-    expect(locked.getByRole('button', { name: 'Enabled' })).toBeDisabled();
-    expect(locked.getByRole('button', { name: 'Disabled' })).toBeDisabled();
+    expect(labels()).toHaveAttribute('aria-checked', 'false');
+    expect(labels()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(labels());
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("is shown only where the other side's people are heard: Others and Both, never my leg alone or face-to-face", () => {
@@ -299,9 +305,9 @@ describe.each([
   const HELP = 'Tells the recognition service what is about to be read aloud, so it recognizes replies better and leaves the read-aloud out of the transcript if your speakers reach the microphone. When speech plays on this computer, this adds a small charge.';
   const SPLIT_BOTH = 'Off in two-way mode with separate sessions: there it did not keep the read-aloud out of recognition and made it harder to recognize someone talking over it. Your setting is kept.';
   const rowOf = () => section('soniox-agent-text-section');
-  const on = () => rowOf().getByRole('button', { name: 'Enabled' });
-  const off = () => rowOf().getByRole('button', { name: 'Disabled' });
-  const control = () => document.querySelector('#soniox-agent-text-section .turn-detection-options')!;
+  const agent = () => rowOf().getByRole('switch', { name: 'Use the read-aloud text to improve recognition' });
+  /** The switch's wrapper, which carries its title (ToggleSwitch). */
+  const control = () => document.querySelector('#soniox-agent-text-section .toggle-switch-component')!;
   const withSettings = (patch: Partial<SonioxSettings>) => ({ ...SONIOX_DEFAULTS, ...patch });
 
   it('sits directly below the shared-session choice, under its own heading', () => {
@@ -313,28 +319,26 @@ describe.each([
   it('in shared Both: shows the stored value, writes it, says what it is for and that it adds a small charge, with no reason', () => {
     const update = vi.fn();
     const { rerender } = render(<View {...props({ update, settings: withSettings({ bothModeSharedSession: true }) })} />);
-    expect(on()).toHaveClass('active');
-    expect(off()).not.toHaveClass('active');
-    expect(on()).not.toBeDisabled();
-    fireEvent.click(off());
+    expect(agent()).toHaveAttribute('aria-checked', 'true');
+    expect(agent()).toHaveAttribute('aria-disabled', 'false');
+    fireEvent.click(agent());
     expect(update).toHaveBeenCalledWith({ agentText: false });
-    fireEvent.click(on());
-    expect(update).toHaveBeenCalledWith({ agentText: true });
     expect(tooltipContents).toContain(HELP);
     expect(tooltipContents).not.toContain(`${HELP}\n${SPLIT_BOTH}`);
     expect(control().getAttribute('title')).toBeNull();
 
     rerender(<View {...props({ update, settings: withSettings({ bothModeSharedSession: true, agentText: false }) })} />);
-    expect(off()).toHaveClass('active');
-    expect(on()).not.toHaveClass('active');
+    expect(agent()).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(agent());
+    expect(update).toHaveBeenCalledWith({ agentText: true });
   });
 
   it('in face-to-face: live, whatever the shared-session choice says', () => {
     const update = vi.fn();
     render(<View {...props({ update, faceToFace: true, settings: withSettings({ bothModeSharedSession: false }) })} />);
-    expect(on()).toHaveClass('active');
-    expect(off()).not.toBeDisabled();
-    fireEvent.click(off());
+    expect(agent()).toHaveAttribute('aria-checked', 'true');
+    expect(agent()).toHaveAttribute('aria-disabled', 'false');
+    fireEvent.click(agent());
     expect(update).toHaveBeenCalledWith({ agentText: false });
     expect(control().getAttribute('title')).toBeNull();
   });
@@ -343,9 +347,9 @@ describe.each([
     for (const legs of [['speaker'], ['participant'], undefined] as const) {
       const update = vi.fn();
       const { unmount } = render(<View {...props({ update, legs, settings: withSettings({ bothModeSharedSession: false }) })} />);
-      expect(on(), String(legs)).toHaveClass('active');
-      expect(off(), String(legs)).not.toBeDisabled();
-      fireEvent.click(off());
+      expect(agent(), String(legs)).toHaveAttribute('aria-checked', 'true');
+      expect(agent(), String(legs)).toHaveAttribute('aria-disabled', 'false');
+      fireEvent.click(agent());
       expect(update, String(legs)).toHaveBeenCalledWith({ agentText: false });
       expect(control().getAttribute('title'), String(legs)).toBeNull();
       unmount();
@@ -355,12 +359,9 @@ describe.each([
   it('in split Both: shows off, greyed and not changeable, says why in its help and its title, and keeps the stored value', () => {
     const update = vi.fn();
     render(<View {...props({ update, settings: withSettings({ bothModeSharedSession: false, agentText: true }) })} />);
-    expect(off()).toHaveClass('active');
-    expect(on()).not.toHaveClass('active');
-    expect(on()).toBeDisabled();
-    expect(off()).toBeDisabled();
-    fireEvent.click(on());
-    fireEvent.click(off());
+    expect(agent()).toHaveAttribute('aria-checked', 'false');
+    expect(agent()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(agent());
     expect(update).not.toHaveBeenCalled();
     expect(control().getAttribute('title')).toBe(SPLIT_BOTH);
     expect(tooltipContents).toContain(`${HELP}\n${SPLIT_BOTH}`);
@@ -369,10 +370,9 @@ describe.each([
   it('is disabled while the other Soniox settings are, still showing the stored value', () => {
     const update = vi.fn();
     render(<View {...props({ update, disabled: true, settings: withSettings({ bothModeSharedSession: true, agentText: true }) })} />);
-    expect(on()).toHaveClass('active');
-    expect(on()).toBeDisabled();
-    expect(off()).toBeDisabled();
-    fireEvent.click(off());
+    expect(agent()).toHaveAttribute('aria-checked', 'true');
+    expect(agent()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(agent());
     expect(update).not.toHaveBeenCalled();
     expect(control().getAttribute('title')).toBeNull();
   });
