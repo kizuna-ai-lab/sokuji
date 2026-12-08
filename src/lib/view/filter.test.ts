@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Entry, Row } from '../projection/types';
 import type { People } from './people';
-import { displayItems, nextNoticeExpiry, TRANSIENT_NOTICE_MS, visibleEntries, type LegFilters } from './filter';
+import { displayItems, nextNoticeExpiry, shownWhenTranscribing, TRANSIENT_NOTICE_MS, visibleEntries, type LegFilters } from './filter';
 
 const row = (segmentId: string, side: 'source' | 'translation', k = 0, text = 'x'): Row =>
   ({ key: `${segmentId}:${k}`, segmentId, side, start: 0, end: text.length, text, final: true });
@@ -176,5 +176,15 @@ describe('transient notices (#481: a lifetime per kind, decided here)', () => {
     expect(nextNoticeExpiry(entries, 1000 + TRANSIENT_NOTICE_MS)).toBe(3000 + TRANSIENT_NOTICE_MS);
     expect(nextNoticeExpiry(entries, 3000 + TRANSIENT_NOTICE_MS)).toBeNull();
     expect(nextNoticeExpiry([notice('c', 0)], 0)).toBeNull();
+  });
+});
+
+describe('shownWhenTranscribing', () => {
+  it('shows the original where only translations would show, while transcribing only', () => {
+    expect(shownWhenTranscribing('translation', true)).toBe('source');
+    expect(shownWhenTranscribing('both', true)).toBe('both');
+    expect(shownWhenTranscribing('source', true)).toBe('source');
+    expect(shownWhenTranscribing('none', true)).toBe('none');
+    expect(shownWhenTranscribing('translation', false)).toBe('translation');
   });
 });

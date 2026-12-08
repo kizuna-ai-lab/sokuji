@@ -16,6 +16,7 @@ import type { ConversationViewState, Readable } from '../view/conversationView';
 import { subscribeUseOwnBalance } from '../session/payerChoice';
 import { useAccountStore } from '../../stores/accountStore';
 import useAudioStore from '../../stores/audioStore';
+import { useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { useRoutingStore } from '../../stores/routingStore';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -56,6 +57,7 @@ export function appSubtitleSession(
       microphoneMissing: (options.microphoneRequired?.() ?? false) && microphoneMissing(intent, audio.selectedInputDevice?.deviceId),
       providerLoaded: found.state === 'ready',
       refusal: liveGate(),
+      transcribesOnly: useLineUpStore.getState().lineUp?.transcriptionOnly === true,
     });
   };
   let state = read();

@@ -105,6 +105,12 @@ describe('subtitleSession', () => {
 });
 
 describe('sameSession', () => {
+  it('tells a session that transcribes only from one that does not, so the surfaces redraw (owner, 2026-12-08)', () => {
+    expect(subtitleSession(input).transcribesOnly).toBe(false);
+    expect(subtitleSession({ ...input, transcribesOnly: true }).transcribesOnly).toBe(true);
+    expect(sameSession(subtitleSession(input), subtitleSession({ ...input, transcribesOnly: true }))).toBe(false);
+  });
+
   it('compares by value', () => {
     expect(sameSession(subtitleSession(input), subtitleSession({ ...input, legs: ['speaker'], pair: { source: 'en', target: 'ja' } }))).toBe(true);
     expect(sameSession(subtitleSession(input), subtitleSession({ ...input, legs: ['speaker', 'participant'] }))).toBe(false);

@@ -7,6 +7,7 @@ import type { Entry } from '../../lib/projection/types';
 import { baseLang } from '../../lib/segmentation/sentenceEnd';
 import type { SubtitleIdleModel, SubtitleSession } from '../../lib/subtitle/session';
 import { settingsTargetForCode } from '../../lib/view/noticeTargets';
+import { shownWhenTranscribing } from '../../lib/view/filter';
 import { noticeText } from '../../lib/view/noticeText';
 import {
   useSubtitleNewItemHighlightEnabled,
@@ -95,8 +96,10 @@ export function SubtitleView({ surface, model, controls, statusLine, noticeActio
   const chrome = useSubtitleChrome({ surface, onExit: controls.exit, forceVisible: holdHeld });
   const subtitle = useSubtitleSettings();
   const showReadings = useSubtitleShowReadings();
-  const speaker = useSubtitleSpeakerDisplayMode();
-  const participant = useSubtitleParticipantDisplayMode();
+  // A transcription-only session has no translations: a leg set to translations shows the original (owner, 2026-12-08).
+  const transcribesOnly = model.session?.transcribesOnly === true;
+  const speaker = shownWhenTranscribing(useSubtitleSpeakerDisplayMode(), transcribesOnly);
+  const participant = shownWhenTranscribing(useSubtitleParticipantDisplayMode(), transcribesOnly);
   const newItemHighlightEnabled = useSubtitleNewItemHighlightEnabled();
   const filters = useMemo(() => ({ speaker, participant }), [speaker, participant]);
   const { entries, lit, session, notes } = model;
