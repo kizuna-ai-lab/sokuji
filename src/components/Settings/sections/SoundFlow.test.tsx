@@ -469,6 +469,19 @@ describe('SoundFlow — the switches on the lines', () => {
     expect(container.querySelector('[data-switch="translate"] title')!.textContent).toBe('Translate · off: this session only transcribes.');
   });
 
+  // Turning Translate off splits a merged box (the Soniox unit now transcribes alone): the switch a keyboard user just
+  // flipped stays the same node, so it keeps the focus.
+  it('keeps the focused Translate switch, and its focus, when its merged box splits', () => {
+    const focusable = (container: HTMLElement) => container.querySelector<SVGGElement>('[data-switch="translate"][role="switch"]')!;
+    const { container, rerender } = render(<SoundFlow {...ALL_ON} groups={SPLIT} switches={{ translate: sw('translate'), otherHears: sw('otherHears') }} />);
+    const before = focusable(container);
+    before.focus();
+    expect(document.activeElement).toBe(before);
+    rerender(<SoundFlow {...ALL_ON} groups={[g(['transcription'])]} switches={{ translate: sw('translate', { on: false }), otherHears: sw('otherHears') }} />);
+    expect(focusable(container)).toBe(before);
+    expect(document.activeElement).toBe(before);
+  });
+
   it('puts the switch on the divider inside a merged box', () => {
     const { container } = render(<SoundFlow {...ALL_ON} groups={[g(['transcription', 'translation']), g(['speech'])]} switches={{ translate: sw('translate'), otherHears: sw('otherHears') }} />);
     const merged = stagesIn(container, 'mine', 'transcription translation');

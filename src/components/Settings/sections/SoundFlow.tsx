@@ -237,8 +237,10 @@ export function SoundFlow({
           const state: BoxState = piece.stages.some(partOn) ? 'on' : 'off';
           const label = piece.stages.length === 1 ? names[piece.stages[0]] : merged(piece.stages);
           const service = piece.group?.service;
+          // Keyed by its first stage, which a piece keeps when Translate off splits a merged box or Translate on joins it
+          // back: the switch on it stays the same node, and keeps the keyboard's focus.
           return (
-            <g key={piece.stages.join('+')}>
+            <g key={piece.stages[0]}>
               <Go target={TARGET_OF[piece.stages[0]]} name={label} tip={service ? `${label} · ${service}` : undefined} onGo={onGo}>
                 <StageBox piece={piece} x0={x0} x1={x1} y={y} label={label} names={names} state={state} partOn={partOn}
                   switchAt={[switches.translate ? DIVIDER_X[0] : null, switches[side === 'mine' ? 'otherHears' : 'iHear'] ? DIVIDER_X[1] : null]} />
