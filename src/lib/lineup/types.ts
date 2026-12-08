@@ -8,8 +8,11 @@ export type StageName = 'transcription' | 'translation' | 'speech' | 'summarisat
 export type RunStage = Exclude<StageName, 'summarisation'>;
 export const RUN_STAGES: readonly RunStage[] = ['transcription', 'translation', 'speech'];
 
-/** The line-up id that served each run stage, e.g. { transcription: 'local_inference', translation: 'bing', speech: 'edge' }. */
-export type StageIds = Readonly<Record<RunStage, string>>;
+/**
+ * The line-up id that served each run stage, e.g. { transcription: 'local_inference', translation: 'bing', speech: 'edge' };
+ * null where no unit ran that stage (a session with Translate off only transcribes: owner, 2026-12-08).
+ */
+export type StageIds = Readonly<{ transcription: string; translation: string | null; speech: string | null }>;
 
 /**
  * The stage sets a provider's options act on (mock v19): each `StagePart` in its `Settings` names one of these, and
@@ -27,6 +30,11 @@ export interface LineUp {
   translation: string | null;
   speech: string | null;
   summarisation: string | null;
+  /**
+   * Translate is off (owner, 2026-12-08): the session only transcribes, with the transcriber alone. Absent: off the
+   * switch, a session translates as before. The translation and speech choices are kept while it is on.
+   */
+  transcriptionOnly?: boolean;
 }
 
 /**

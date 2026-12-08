@@ -7,6 +7,7 @@ import { RUN_STAGES } from '../lineup/types';
 import type { LineUp, ProviderCaps, RunStage } from '../lineup/types';
 import type { AnyProvider } from '../provider/types';
 import { twoManaged, voiceRefusal } from './checks';
+import { transcriptionAloneUnit } from './transcribesAlone';
 import { sameStages } from './types';
 import type { PlannedUnit, PlanRefusal, RunPlan } from './types';
 import { unitsOf } from './wholeUnit';
@@ -64,8 +65,24 @@ function sharings(asked: readonly RunStage[], options: Readonly<Record<RunStage,
   return cuts(asked).filter(kept).sort((x, y) => x.length - y.length || apart(x) - apart(y));
 }
 
+/**
+ * The plan of a line-up whose Translate is off: the transcriber's unit alone. The translation and speech choices
+ * are not read, so one left out or not offered here is no refusal (owner, 2026-12-08).
+ */
+function transcriberAlone(lineUp: Pick<LineUp, RunStage>, input: ComposeInput): RunPlan | PlanRefusal {
+  const option = optionFor(lineUp, 'transcription', input.catalog);
+  if (!option) return { refused: 'lineup_incomplete', stage: 'transcription' };
+  const provider = input.providers.find((p) => p.id === option.host);
+  if (!provider) return { refused: 'lineup_not_offered', stage: 'transcription', provider: option.id };
+  const unit = transcriptionAloneUnit(provider, input.settings(provider.id));
+  if (!unit) return { refused: 'lineup_not_transcribing_alone', stage: 'transcription', provider: option.id };
+  const planned: PlannedUnit = { provider, unit, stages: ['transcription'] };
+  return { units: [planned], byStage: { transcription: planned } };
+}
+
 /** The plan that runs this line-up on the providers offered here, or the first reason it cannot run. */
-export function compose(lineUp: Pick<LineUp, RunStage>, input: ComposeInput): RunPlan | PlanRefusal {
+export function compose(lineUp: Pick<LineUp, RunStage | 'transcriptionOnly'>, input: ComposeInput): RunPlan | PlanRefusal {
+  if (lineUp.transcriptionOnly) return transcriberAlone(lineUp, input);
   const options = {} as Record<RunStage, ProviderCaps>;
   for (const stage of RUN_STAGES) {
     const option = optionFor(lineUp, stage, input.catalog);

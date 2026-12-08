@@ -119,7 +119,7 @@ describe('Qwen lease: the session-key request', () => {
     const lease = createQwenLease({ fetch: net.fetch as unknown as typeof fetch, apiUrl: () => API });
     const shape = shapeFor(['speaker', 'participant'], { participantSpeech: true });
     // The plan's speech stage is Edge's: Qwen's unit runs text alone.
-    const plan = { ...shape.plan, byStage: { ...shape.plan.byStage, speech: { ...shape.plan.byStage.speech, provider: { ...shape.plan.byStage.speech.provider, id: 'edge' } } } };
+    const plan = { ...shape.plan, byStage: { ...shape.plan.byStage, speech: { ...shape.plan.byStage.speech!, provider: { ...shape.plan.byStage.speech!.provider, id: 'edge' } } } };
     lease({ ...shape, plan }, QWEN_DEFAULTS, ctx).catch(() => {});
     await flush();
     expect(JSON.parse(net.last().init.body as string)).toEqual({ legs: ['speaker', 'participant'], speech: { speaker: false, participant: false }, region: 'sg', screenContext: false });

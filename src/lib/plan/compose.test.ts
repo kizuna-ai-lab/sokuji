@@ -7,6 +7,8 @@ import type { LineUp, RunStage } from '../lineup/types';
 import { compose } from './compose';
 import type { ComposeInput } from './compose';
 import type { AnyProvider } from '../provider/types';
+import { sonioxProvider } from '../../providers/soniox/provider';
+import { transcribesOnly } from './read';
 import { planOf, stubHosts, stubProvider } from './testing';
 import { isRefusal } from './types';
 import type { PlanRefusal, PlanRefusalCode, RunPlan } from './types';
@@ -70,7 +72,7 @@ describe('compose', () => {
     const settings = { of: 'soniox' };
     const plan = compose(all('soniox'), { providers: [soniox], settings: (id) => (id === 'soniox' ? settings : undefined) }) as RunPlan;
     expect(part.occupies).toHaveBeenCalledWith(settings, new Set(RUN_STAGES));
-    expect(plan.byStage.speech.unit).toBe(whole);
+    expect(plan.byStage.speech!.unit).toBe(whole);
   });
 
   describe('a host whose stages no single unit serves', () => {
@@ -145,7 +147,7 @@ describe('compose', () => {
       const soniox = stubProvider('soniox', { units: [text, voice] });
       const plan = compose(all('soniox'), { providers: [soniox], settings: () => undefined }) as RunPlan;
       expect(plan).toEqual(planOf(soniox));
-      expect(RUN_STAGES.map((stage) => plan.byStage[stage].unit.id)).toEqual(['stt', 'stt', 'tts']);
+      expect(RUN_STAGES.map((stage) => plan.byStage[stage]!.unit.id)).toEqual(['stt', 'stt', 'tts']);
       expect(plan.byStage.transcription).toBe(plan.byStage.translation);
       expect(plan.units).toEqual([plan.byStage.transcription, plan.byStage.speech]);
     });
@@ -165,6 +167,47 @@ describe('compose', () => {
       const old = oldRunOf({ ...l, summarisation: null });
       expect(!isRefusal(got), JSON.stringify(l)).toBe(old.ok);
       if (old.ok && !isRefusal(got)) expect(got.units.map((u) => u.provider.id), JSON.stringify(l)).toEqual([old.provider]);
+    }
+  });
+});
+
+describe('compose with transcription only', () => {
+  // Soniox is the real one, since only a real unit occupies the transcription alone; a stub stands for the provider that cannot.
+  // Palabra AI is not offered here.
+  const providers = [sonioxProvider, stubProvider('openai')];
+  const real: ComposeInput = { providers, settings: (id) => (id === 'soniox' ? sonioxProvider.settings.defaults : undefined) };
+
+  it('composes the transcriber alone and ignores the other stages', () => {
+    const plan = compose({ transcription: 'soniox', translation: 'bing', speech: 'edge', transcriptionOnly: true }, real);
+    expect(isRefusal(plan)).toBe(false);
+    expect((plan as RunPlan).units).toHaveLength(1);
+    expect((plan as RunPlan).units[0].stages).toEqual(['transcription']);
+    expect(transcribesOnly(plan as RunPlan)).toBe(true);
+  });
+
+  it('a translation or speech left out is no refusal', () => {
+    expect(isRefusal(compose({ transcription: 'soniox', translation: null, speech: null, transcriptionOnly: true }, real))).toBe(false);
+  });
+
+  it('a translation or speech this build does not offer is no refusal either', () => {
+    expect(isRefusal(compose({ transcription: 'soniox', translation: 'nope', speech: 'palabraai', transcriptionOnly: true }, real))).toBe(false);
+  });
+
+  it('a transcriber that cannot transcribe alone is refused', () => {
+    expect(compose({ transcription: 'openai', translation: 'openai', speech: 'openai', transcriptionOnly: true }, real))
+      .toEqual({ refused: 'lineup_not_transcribing_alone', stage: 'transcription', provider: 'openai' });
+  });
+
+  it('a transcription left out or not offered is refused as it is without the flag', () => {
+    expect(compose({ transcription: null, translation: null, speech: null, transcriptionOnly: true }, real)).toEqual({ refused: 'lineup_incomplete', stage: 'transcription' });
+    expect(compose({ transcription: 'palabraai', translation: null, speech: null, transcriptionOnly: true }, real))
+      .toEqual({ refused: 'lineup_not_offered', stage: 'transcription', provider: 'palabraai' });
+  });
+
+  it('with the flag off or false, the line-up composes as before', () => {
+    for (const transcriptionOnly of [undefined, false]) {
+      const plan = compose({ ...all('soniox'), transcriptionOnly }, real) as RunPlan;
+      expect(plan.byStage.translation).toBeDefined();
     }
   });
 });

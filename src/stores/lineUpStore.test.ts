@@ -76,11 +76,13 @@ import { registerReleasedCatalog } from '../lib/lineup/catalog.testing';
 registerReleasedCatalog();
 
 // The registry stays out of these tests: every host is offered, as a stub, so a choice composes as it does in the app.
-// The two Soniox providers have a text unit and a voice, as in the app, so a line-up that mixes them composes.
+// The two Soniox providers have a text unit and a voice, as in the app, so a line-up that mixes them composes, and a
+// unit that transcribes alone, as in the app, so they can serve transcription only; the other stubs cannot.
 const textUnit = { id: 'stt', occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === 2 && want.has('transcription') && want.has('translation') ? ['transcription', 'translation'] : null), start: () => undefined };
 const voiceUnit = { id: 'tts', occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === 1 && want.has('speech') ? ['speech'] : null), startSpeech: () => undefined };
+const aloneUnit = { id: 'stt-alone', occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === 1 && want.has('transcription') ? ['transcription'] : null), start: () => undefined };
 const hosts = stubHosts({ settings: { defaults: undefined } }).providers
-  .map((p) => (p.id === 'soniox' || p.id === 'kizunaai_soniox' ? stubProvider(p.id, { settings: { defaults: undefined }, kind: p.id === 'soniox' ? 'own-key' : 'managed', units: [textUnit, voiceUnit] }) : p));
+  .map((p) => (p.id === 'soniox' || p.id === 'kizunaai_soniox' ? stubProvider(p.id, { settings: { defaults: undefined }, kind: p.id === 'soniox' ? 'own-key' : 'managed', units: [textUnit, voiceUnit, aloneUnit] }) : p));
 registerPresentProviders(() => hosts);
 
 const PROVIDER_KEY = 'settings.common.provider';
@@ -687,6 +689,100 @@ describe('the line-up store', () => {
 });
 
 // Plan 6, Task 4: the setup wizard stores a whole line-up at Finish.
+describe('transcription only', () => {
+  it('is stored with the line-up, and shown at once', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: true });
+    expect(await useLineUpStore.getState().setTranscriptionOnly(true)).toBe(true);
+    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: { ...soniox, transcriptionOnly: true } });
+    expect(useLineUpStore.getState().lineUp).toEqual({ ...soniox, transcriptionOnly: true });
+    expect(await useLineUpStore.getState().setTranscriptionOnly(false)).toBe(true);
+    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: { ...soniox, transcriptionOnly: false } });
+  });
+
+  it('stores a line-up that was shown but not stored yet', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: false, unstoredProvider: 'soniox' });
+    expect(await useLineUpStore.getState().setTranscriptionOnly(true)).toBe(true);
+    expect(useLineUpStore.getState()).toMatchObject({ stored: true, unstoredProvider: null });
+  });
+
+  it('is refused during a run: false, nothing written', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: true, locked: true });
+    expect(await useLineUpStore.getState().setTranscriptionOnly(true)).toBe(false);
+    expect(setSetting).not.toHaveBeenCalled();
+    expect(useLineUpStore.getState().lineUp).toEqual(soniox);
+  });
+
+  it('is refused while no line-up is shown', async () => {
+    expect(await useLineUpStore.getState().setTranscriptionOnly(true)).toBe(false);
+    expect(setSetting).not.toHaveBeenCalled();
+  });
+
+  it('is put back when the write does not land', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: true });
+    setSetting.mockResolvedValueOnce({ success: false });
+    expect(await useLineUpStore.getState().setTranscriptionOnly(true)).toBe(false);
+    expect(useLineUpStore.getState().lineUp).toEqual(soniox);
+  });
+
+  it('a stored line-up without the field loads with it off, and one with it loads on', async () => {
+    stored.set(LINEUP_KEY, { version: 2, stages: soniox });
+    await useLineUpStore.getState().load();
+    expect(useLineUpStore.getState().lineUp?.transcriptionOnly).toBeFalsy();
+    useLineUpStore.setState({ lineUp: null, stored: false, unstoredProvider: null });
+    stored.set(LINEUP_KEY, { version: 2, stages: { ...soniox, transcriptionOnly: true } });
+    await useLineUpStore.getState().load();
+    expect(useLineUpStore.getState().lineUp?.transcriptionOnly).toBe(true);
+  });
+
+  it('a stored flag that is not a boolean is not a line-up this build reads', async () => {
+    stored.set(PROVIDER_KEY, 'soniox');
+    stored.set(LINEUP_KEY, { version: 2, stages: { ...soniox, transcriptionOnly: 'yes' } });
+    await useLineUpStore.getState().load();
+    expect(useLineUpStore.getState().stored).toBe(false);
+  });
+
+  // The Translate switch checks the transcriber it shows; a choice still being saved, queued ahead, may change it.
+  describe('turning it on checks the transcriber as it runs, and turning it off never does', () => {
+    const palabra = { transcription: 'palabraai', translation: 'palabraai', speech: 'palabraai', summarisation: null };
+    const storedStages = () => (stored.get(LINEUP_KEY) as { stages: { transcriptionOnly?: boolean } } | undefined)?.stages;
+
+    it('is refused, and nothing written, for a transcriber that cannot transcribe alone', async () => {
+      useLineUpStore.setState({ lineUp: palabra, stored: true });
+      expect(await useLineUpStore.getState().setTranscriptionOnly(true)).toBe(false);
+      expect(setSetting).not.toHaveBeenCalled();
+      expect(useLineUpStore.getState().lineUp).toEqual(palabra);
+    });
+
+    it('is refused when a choice queued before it leaves a transcriber that cannot transcribe alone', async () => {
+      useLineUpStore.setState({ lineUp: soniox, stored: true });
+      let release!: () => void;
+      setSetting.mockImplementationOnce((key: string, value: unknown) => new Promise((resolve) => {
+        release = () => { stored.set(key, value); resolve({ success: true }); };
+      }));
+      const choosing = useLineUpStore.getState().choose('transcription', 'palabraai');
+      const translateOff = useLineUpStore.getState().setTranscriptionOnly(true);
+      release();
+      expect(await choosing).not.toBeNull();
+      expect(await translateOff).toBe(false);
+      expect(useLineUpStore.getState().lineUp?.transcription).toBe('palabraai');
+      expect(useLineUpStore.getState().lineUp?.transcriptionOnly).toBeFalsy();
+      expect(storedStages()?.transcriptionOnly).toBeFalsy();
+    });
+
+    it('is turned back off whatever the transcriber', async () => {
+      useLineUpStore.setState({ lineUp: { ...palabra, transcriptionOnly: true }, stored: true });
+      expect(await useLineUpStore.getState().setTranscriptionOnly(false)).toBe(true);
+      expect(storedStages()?.transcriptionOnly).toBe(false);
+    });
+  });
+
+  it('replace stores it off', async () => {
+    useLineUpStore.setState({ lineUp: { ...soniox, transcriptionOnly: true }, stored: true });
+    expect(await useLineUpStore.getState().replace({ transcription: 'soniox', translation: 'soniox', speech: 'soniox' })).toBe(true);
+    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: { ...soniox, transcriptionOnly: false } });
+  });
+});
+
 describe('replace (the setup wizard)', () => {
   const openaiLive = { transcription: 'openai_live', translation: 'openai_live', speech: 'openai_live' };
 
@@ -694,7 +790,7 @@ describe('replace (the setup wizard)', () => {
     stored.set(LINEUP_KEY, { version: 1, stages: { ...soniox, summarisation: 'notes-x' } });
     useLineUpStore.setState({ lineUp: null, stored: false });
     expect(await useLineUpStore.getState().replace(openaiLive)).toBe(true);
-    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: { ...openaiLive, summarisation: 'notes-x' } });
+    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: { ...openaiLive, summarisation: 'notes-x', transcriptionOnly: false } });
     expect(useLineUpStore.getState()).toMatchObject({ stored: true, lineUp: { ...openaiLive, summarisation: 'notes-x' } });
   });
 
@@ -783,8 +879,8 @@ describe('replace (the setup wizard)', () => {
     expect(await useLineUpStore.getState().replace({ transcription: 'soniox', translation: 'soniox', speech: 'soniox' })).toBe(true);
     finishScan();
     await new Promise((resolve) => { setTimeout(resolve, 0); });
-    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: soniox });
-    expect(useLineUpStore.getState().lineUp).toEqual(soniox);
+    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: { ...soniox, transcriptionOnly: false } });
+    expect(useLineUpStore.getState().lineUp).toEqual({ ...soniox, transcriptionOnly: false });
   });
 });
 
@@ -805,7 +901,7 @@ describe('replace while the local migration is writing', () => {
     releaseMigration();
     expect(await replacing).toBe(true);
     await new Promise((resolve) => { setTimeout(resolve, 0); });
-    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: soniox });
+    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: { ...soniox, transcriptionOnly: false } });
     expect(useLineUpStore.getState()).toMatchObject({ stored: true, lineUp: soniox });
   });
 });
@@ -827,7 +923,7 @@ describe('replace while the migration of a network provider is writing', () => {
     releaseMigration();
     await loading;
     expect(await replacing).toBe(true);
-    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: { ...local, summarisation: null } });
+    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: { ...local, summarisation: null, transcriptionOnly: false } });
     expect(useLineUpStore.getState()).toMatchObject({ stored: true, lineUp: { ...local, summarisation: null } });
   });
 });
@@ -846,7 +942,7 @@ describe("the start's read returning after the wizard's replace", () => {
     releaseRead();
     await loading;
     expect(useLineUpStore.getState()).toMatchObject({ stored: true, lineUp: { ...local, summarisation: null } });
-    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: { ...local, summarisation: null } });
+    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: { ...local, summarisation: null, transcriptionOnly: false } });
   });
 });
 
@@ -878,7 +974,7 @@ describe('a version-2 line-up read by version 0.51.0', () => {
     setSetting.mockClear();
     expect(await useLineUpStore.getState().replace(mixed)).toBe(true);
     const written = stored.get(LINEUP_KEY);
-    expect(written).toEqual({ version: 2, stages: mixed });
+    expect(written).toEqual({ version: 2, stages: { ...mixed, transcriptionOnly: false } });
     // And the provider that transcribes, which the old version opens.
     expect(stored.get(PROVIDER_KEY)).toBe('soniox');
 

@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 langues, 3600 paires · clonez votre voix"
+      "description": "60 langues, 3600 paires · clonez votre voix · détecte la langue que je parle (quand seul mon côté est traduit) · aucun modèle à exécuter sur cet ordinateur"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 langues (29 parlées) · partagez votre écran pour des noms et termes exacts"
+      "description": "60 langues (29 parlées) · partagez votre écran pour des noms et termes exacts · clonage de voix · aucun modèle à exécuter sur cet ordinateur"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "Service compatible OpenAI",
       "description": "OpenRouter, DeepSeek, Ollama et d'autres, à l'adresse que vous saisissez"
-    }
+    },
+    "oneStop": "Tout-en-un · sans clé"
   },
   "logsPanel": {
     "autoScrollOn": "Défilement automatique activé",
@@ -1641,6 +1642,8 @@
     "lineup_source_not_fixed": "{{provider}} doit connaître la langue parlée. Choisissez-la à la place de « Détection Automatique », ou choisissez un autre service de traduction.",
     "lineup_pair_not_translated": "{{provider}} ne traduit pas {{source}} → {{target}}. Choisissez d'autres langues, ou un autre service de traduction.",
     "lineup_face_to_face_apart": "« Face à face » demande un seul service pour transcrire et traduire. Choisissez {{provider}} aussi pour la traduction, ou réglez « Où est l'autre ? » sur « En réunion ».",
+    "lineup_not_transcribing_alone": "« Traduire » est désactivé (transcription seule), et {{provider}} ne peut pas transcrire seul. Choisissez un autre service pour la transcription, ou réactivez « Traduire ».",
+    "lineup_face_to_face_transcribing_only": "La transcription seule n’est pas disponible en face à face. Réactivez « Traduire », ou faites rejoindre l’autre personne depuis une réunion.",
     "session_in_use": "Une autre fenêtre ou un autre appareil utilise ce compte. Arrêtez-y la session, ou si Sokuji vient de se fermer de manière inattendue, réessayez dans une minute.",
     "previous_session_ending": "Votre session précédente est encore en train de se terminer. Veuillez réessayer dans une minute.",
     "app_capture_lost_using_system_audio": "La capture de l'application s'est arrêtée ; tout l'audio du système est donc traduit à la place.",

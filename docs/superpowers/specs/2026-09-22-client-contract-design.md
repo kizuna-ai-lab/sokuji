@@ -95,7 +95,7 @@ workload untouched does not count.
 | D17 | Participant leg | Nothing beyond the reversed direction and automatic turns. It is the same configuration builder called with the direction reversed; the concept of a participant configuration disappears. |
 | D18 | Provider settings UI | Each provider owns its settings component, composed from shared field components. The capability flags that drive today's generic panel leave the contract. |
 | D19 | Feature flags | One `VITE_ENABLED_PROVIDERS` list of provider ids replaces the per-provider `VITE_ENABLE_*` flags. The Kizuna umbrella flag stays. |
-| D20 | `auto` source and the participant leg | The participant leg opens only when the reversed direction is supported. `auto` is never a target, so an `auto` source refuses the participant leg for every provider. **Amended by the Stage 2 Palabra plan:** the reversed direction is the provider's own where it states one (`languages.reverse`), else the plain swap (ruling 9; choice 3); an `auto` source still never reverses, whatever a provider's own reverse would answer ("The participant rule (D20)"). |
+| D20 | `auto` source and the participant leg | The participant leg opens only when the reversed direction is supported. `auto` is never a target, so an `auto` source refuses the participant leg for every provider. **Amended by the Stage 2 Palabra plan:** the reversed direction is the provider's own where it states one (`languages.reverse`), else the plain swap (ruling 9; choice 3); an `auto` source still never reverses, whatever a provider's own reverse would answer ("The participant rule (D20)"). **Amended by the session-and-audio page design (§8.5, owner 2026-12-08):** a plan that only transcribes translates nothing into the speaker's language, so its participant leg asks only that the transcriber hears the reverse's source (`reverseHeard`), and an `auto` source does not refuse it. |
 | D21 | A leg ends | Any leg ending ends the session. There is no one-way running state. The legs stay technically independent (D2); this is a lifecycle rule, not a data one. |
 | D22 | A leg fails to start | Every requested leg must come up, or the start fails with the reason. A session never starts on a subset of the legs it was asked for. |
 | D23 | Soniox shared Both | Kept, as an optional `startBoth` on the provider definition that only Soniox implements. In the 90 days to 2026-09-23, 193 of 387 managed Soniox users and 44 of 70 BYOK Soniox users ran a two-leg session (PostHog `translation_session_start.channels`; shared and split are not told apart there, and shared is the default). One shared stream halves the transcription cost. |
@@ -1665,7 +1665,11 @@ this paragraph first named the plain swap alone). `auto` never reverses: it is
 never a target for the swap, and a provider's own reverse gives none —
 `reverseSupported` refuses an `auto` source before it reads the hook
 (`c0e57e5d`) — so an `auto` source refuses the participant leg for every
-provider. Today OpenAI Live,
+provider in a run that translates. A plan that only transcribes translates
+nothing into the speaker's language: its participant leg asks only that the
+transcriber hears the reverse's source (`reverseHeard`), and an `auto` source
+does not refuse it (session-and-audio page design §8.5, owner 2026-12-08).
+Today OpenAI Live,
 Gemini's translate model and Soniox refuse it at the start gate through
 `reversesDirectionViaSourceLanguage`. Every other provider starts the leg, and in
 template mode its prompt asks for a translation into the raw string `auto`,

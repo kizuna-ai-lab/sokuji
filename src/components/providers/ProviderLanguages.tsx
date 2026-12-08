@@ -16,7 +16,7 @@ interface ProviderLanguagesProps {
   /** A run is not idle: both selects and the swap are locked. */
   disabled?: boolean;
   /** The language pair's sentence (ruling 4); the app passes it, the preview does not. */
-  sentence?: { mode: AudioMode; textOnly: boolean };
+  sentence?: { mode: AudioMode; textOnly: boolean; transcriptionOnly?: boolean };
   /** False: the pair without its own heading (the settings page, where the page names it). */
   heading?: boolean;
   /** The sentence's "hear / read" words as choices (the line-up page); see `LanguagePairSection`. */

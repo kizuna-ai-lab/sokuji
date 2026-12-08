@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 種語言，3,600 個語言對 · 可複製你自己的聲音"
+      "description": "60 種語言，3,600 個語言對 · 可複製你自己的聲音 · 自動辨識我說的語言（只翻譯我這一邊時） · 無需在本機執行模型"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 種語言（29 種可配音）· 分享畫面，人名與術語更準確"
+      "description": "60 種語言（29 種可配音）· 分享畫面，人名與術語更準確 · 聲音複製 · 無需在本機執行模型"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "OpenAI 相容服務",
       "description": "OpenRouter、DeepSeek、Ollama 等，使用你填寫的位址"
-    }
+    },
+    "oneStop": "一站式 · 不用金鑰"
   },
   "logsPanel": {
     "autoScrollOn": "自動捲動 開",
@@ -1641,6 +1642,8 @@
     "lineup_source_not_fixed": "{{provider}} 需要知道所說的語言。請選擇具體語言來取代「自動辨識」，或選擇其他翻譯服務。",
     "lineup_pair_not_translated": "{{provider}} 不支援 {{source}} → {{target}} 的翻譯。請選擇其他語言，或選擇其他翻譯服務。",
     "lineup_face_to_face_apart": "「面對面」需要由同一個服務完成轉寫與翻譯。請為翻譯也選擇 {{provider}}，或把「對方在哪裡」設為「線上會議」。",
+    "lineup_not_transcribing_alone": "「翻譯」已關閉（只轉寫），{{provider}} 無法單獨轉寫。請為轉寫另選一個服務，或重新開啟「翻譯」。",
+    "lineup_face_to_face_transcribing_only": "面對面時無法只轉寫。請重新開啟「翻譯」，或把對方改為在會議中。",
     "session_in_use": "另一個視窗或裝置正在使用此帳戶。請在該處停止工作階段；如果 Sokuji 剛剛意外關閉，請 1 分鐘後再試一次。",
     "previous_session_ending": "你的上一個工作階段仍在結束中。請 1 分鐘後再試一次。",
     "app_capture_lost_using_system_audio": "應用程式擷取已停止，現在改為翻譯整個系統的聲音。",

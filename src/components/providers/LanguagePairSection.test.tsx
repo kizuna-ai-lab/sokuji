@@ -29,7 +29,7 @@ const draw = (
   pair: { source: string; target: string },
   onChange = vi.fn(),
   extra: {
-    sentence?: { mode: 'speaker' | 'participant' | 'both'; textOnly: boolean; participantSpeaks?: boolean };
+    sentence?: { mode: 'speaker' | 'participant' | 'both'; textOnly: boolean; participantSpeaks?: boolean; transcriptionOnly?: boolean };
     provider?: typeof fakeProvider;
     receive?: React.ComponentProps<typeof LanguagePairSection>['receive'];
     disabled?: boolean;
@@ -409,6 +409,27 @@ describe('LanguagePairSection — hearing or reading, chosen in the sentence', (
   });
 });
 
+describe('LanguagePairSection — a reason with its own way out', () => {
+  it("a choice's own button replaces \"Audio settings\" and runs its own way; the other side keeps today's", () => {
+    const openAudio = vi.fn();
+    const onGo = vi.fn();
+    draw({ source: 'ja', target: 'en' }, undefined, {
+      sentence: { mode: 'both', textOnly: false },
+      receive: {
+        theirs: choice(true, 'audioPanel.otherHearsAlwaysSpeaks'),
+        mine: { ...choice(false, 'audioPanel.blockedWholeSystem'), go: { label: "Change the other side's audio", onGo } },
+        onOpenAudio: openAudio,
+      },
+    });
+    expect(screen.getAllByRole('button', { name: 'mainPanel.audioSettings' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: "Change the other side's audio" }));
+    expect(onGo).toHaveBeenCalledTimes(1);
+    expect(openAudio).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'mainPanel.audioSettings' }));
+    expect(openAudio).toHaveBeenCalledWith('theirs');
+  });
+});
+
 describe('LanguagePairSection — a language context (Stage 2 Volcengine AST2, choice 1)', () => {
   const opt = (value: string) => ({ value, name: value, englishName: value });
   /** Speaking offers en and ja; text also ko — Doubao AST 2.0's shape. */
@@ -593,6 +614,87 @@ describe('LanguagePairSection — what the voice reads', () => {
     const silent = { ...fakeProvider, units: [wholeUnitOf({ ...FAKE_WHOLE, speech: 'never' })] };
     draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: { mode: 'speaker', textOnly: false }, provider: silent });
     expect(screen.getByText('settings.langSentence.theyRead')).toBeTruthy();
+  });
+});
+
+// Transcription only (owner, 2026-12-08): the sentence keeps who speaks what; the hear/read words and the target
+// language that a translation would have are folded away.
+describe('LanguagePairSection — transcription only', () => {
+  const only = (mode: 'speaker' | 'participant' | 'both') => ({ mode, textOnly: false, transcriptionOnly: true });
+  const receive = { theirs: choice(true), mine: choice(true) };
+
+  it('Me: "I speak" and its language, no hear/read word, no target, no swap, no mirror line', () => {
+    draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: only('speaker'), receive });
+    expect(screen.getByLabelText('settings.langSentence.iSpeak')).toBeTruthy();
+    expect(receiveSelects()).toHaveLength(0);
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
+    expect(screen.queryByTitle('simpleConfig.swapLanguages')).toBeNull();
+    expect(screen.queryByTestId('language-mirror-line')).toBeNull();
+    expect(screen.queryByText('settings.langSentence.theyHear')).toBeNull();
+  });
+
+  it('Other: "they speak" and the other side\'s language, which is the pair\'s target', () => {
+    const onChange = draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: only('participant'), receive });
+    const theirs = screen.getByLabelText('settings.langSentence.theySpeak') as HTMLSelectElement;
+    expect(theirs.value).toBe('ja');
+    expect(receiveSelects()).toHaveLength(0);
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
+    fireEvent.change(theirs, { target: { value: 'zh' } });
+    expect(onChange).toHaveBeenCalledWith({ source: 'en', target: 'zh' });
+  });
+
+  // What a plan that only transcribes offers (`planLanguages`): the transcriber's sources, a target being any but the source.
+  const alone = {
+    ...fakeProvider,
+    languages: {
+      ...fakeProvider.languages,
+      targets: (source: string) => fakeProvider.languages.sources(FAKE_DEFAULTS).filter((o) => o.value !== AUTO && o.value !== source),
+    },
+  } as typeof fakeProvider;
+
+  it('Other: the other side\'s list is not cut by the hidden "I speak": the same language is offered, and the pair swaps', () => {
+    const onChange = draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: only('participant'), provider: alone });
+    const theirs = screen.getByLabelText('settings.langSentence.theySpeak');
+    expect(codesOf(theirs)).toEqual(['en', 'ja', 'zh']);
+    fireEvent.change(theirs, { target: { value: 'en' } });
+    expect(onChange).toHaveBeenCalledWith({ source: 'ja', target: 'en' });
+  });
+
+  it('Me: choosing the language the hidden target holds swaps the pair instead of moving the target', () => {
+    const onChange = draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: only('speaker'), provider: alone });
+    fireEvent.change(screen.getByLabelText('settings.langSentence.iSpeak'), { target: { value: 'ja' } });
+    expect(onChange).toHaveBeenCalledWith({ source: 'ja', target: 'en' });
+  });
+
+  // A pair whose old source is not the first-ordered option: normalizing would move the target to 'en', the swap keeps 'zh'.
+  it('Me: the swap keeps the old source as the hidden target, not whatever normalizing would pick', () => {
+    const onChange = draw({ source: 'zh', target: 'ja' }, vi.fn(), { sentence: only('speaker'), provider: alone });
+    fireEvent.change(screen.getByLabelText('settings.langSentence.iSpeak'), { target: { value: 'ja' } });
+    expect(onChange).toHaveBeenCalledWith({ source: 'ja', target: 'zh' });
+  });
+
+  // An automatic source is no language to hand to the hidden target: the swap would leave "detect" as the other side's language.
+  it('Me: an automatic source is not swapped into the hidden target when the target\'s language is chosen', () => {
+    const onChange = draw({ source: AUTO, target: 'ja' }, vi.fn(), { sentence: only('speaker'), provider: alone });
+    fireEvent.change(screen.getByLabelText('settings.langSentence.iSpeak'), { target: { value: 'ja' } });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const [next] = onChange.mock.calls[0] as [{ source: string; target: string }];
+    expect(next.source).toBe('ja');
+    expect(next.target).not.toBe(AUTO);
+    expect(next.target).not.toBe('ja');
+  });
+
+  it('off: the target list still leaves out the source, as today', () => {
+    draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: { mode: 'participant', textOnly: false }, provider: alone });
+    expect(codesOf(screen.getByLabelText('settings.langSentence.theySpeak'))).toEqual(['ja', 'zh']);
+  });
+
+  it('Both: both sides speak, no hear/read word', () => {
+    draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: only('both'), receive });
+    expect((screen.getByLabelText('settings.langSentence.iSpeak') as HTMLSelectElement).value).toBe('en');
+    expect((screen.getByLabelText('settings.langSentence.theySpeak') as HTMLSelectElement).value).toBe('ja');
+    expect(receiveSelects()).toHaveLength(0);
+    expect(document.querySelector('.language-receive-reason')).toBeNull();
   });
 });
 

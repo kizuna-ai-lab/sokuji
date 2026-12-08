@@ -67,13 +67,14 @@ vi.mock('../../../utils/environment', async (importOriginal) => ({
   isElectron: () => env.electron,
 }));
 
-const renderToolbar = (legs: readonly LegName[], over: Partial<{ hasConversation: boolean; onClear(): void }> = {}) =>
+const renderToolbar = (legs: readonly LegName[], over: Partial<{ hasConversation: boolean; onClear(): void; transcribesOnly: boolean }> = {}) =>
   render(
     <PanelToolbar
       legs={legs}
       exporter={exporter}
       hasConversation={over.hasConversation ?? true}
       onClear={over.onClear ?? vi.fn()}
+      transcribesOnly={over.transcribesOnly}
     />,
   );
 
@@ -119,6 +120,44 @@ describe('PanelToolbar — export menu', () => {
     expect(last.exporter).toBe(exporter);
     expect(last.speakerMode).toBe('both');
     expect(last.participantMode).toBe('both');
+  });
+});
+
+// In a conversation whose run only transcribed, a leg set to translations shows the original (MainPanel): the buttons
+// and the export menu go by what the rows show, and only a click changes what is stored (owner, 2026-12-08).
+describe('PanelToolbar — a conversation whose run only transcribed', () => {
+  const shown = (container: HTMLElement, scope: LegName) =>
+    container.querySelector(`.display-mode-btn[data-scope="${scope}"]`)?.getAttribute('data-mode');
+
+  it('shows a leg set to translations as showing the original, and leaves the stored mode as it is', () => {
+    useSettingsStore.setState({ speakerDisplayMode: 'translation', participantDisplayMode: 'both' });
+    const { container } = renderToolbar(['speaker', 'participant'], { transcribesOnly: true });
+    expect(shown(container, 'speaker')).toBe('source');
+    expect(shown(container, 'participant')).toBe('both');
+    expect(useSettingsStore.getState().speakerDisplayMode).toBe('translation');
+  });
+
+  it('moves on from the shown mode when clicked, and stores that choice', () => {
+    useSettingsStore.setState({ speakerDisplayMode: 'translation' });
+    const { container } = renderToolbar(['speaker'], { transcribesOnly: true });
+    fireEvent.click(container.querySelector('.display-mode-btn[data-scope="speaker"]')!);
+    expect(useSettingsStore.getState().speakerDisplayMode).toBe('none');
+    expect(shown(container, 'speaker')).toBe('none');
+  });
+
+  it('seeds the export menu from the shown modes', () => {
+    useSettingsStore.setState({ speakerDisplayMode: 'translation', participantDisplayMode: 'translation' });
+    renderToolbar(['speaker', 'participant'], { transcribesOnly: true });
+    const last = exportCalls[exportCalls.length - 1];
+    expect(last.speakerMode).toBe('source');
+    expect(last.participantMode).toBe('source');
+  });
+
+  it('shows the stored mode where the run translated', () => {
+    useSettingsStore.setState({ speakerDisplayMode: 'translation', participantDisplayMode: 'translation' });
+    const { container } = renderToolbar(['speaker', 'participant']);
+    expect(shown(container, 'speaker')).toBe('translation');
+    expect(exportCalls[exportCalls.length - 1].participantMode).toBe('translation');
   });
 });
 

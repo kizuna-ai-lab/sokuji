@@ -6,9 +6,13 @@ import { FAKE_DEFAULTS } from '../../providers/fake/settings';
 import { formatUsdFloor } from '../../utils/formatters';
 import type { LegName } from '../conversation/types';
 import type { RunStage } from '../lineup/types';
-import { planOf, shapeWith, stubProvider, withWhole } from '../plan/testing';
-import { capabilitiesAlone } from '../plan/wholeUnit';
-import type { PlannedUnit } from '../plan/types';
+import { planOf, shapeWith, stubProvider, transcribingPlan, withWhole } from '../plan/testing';
+import { sonioxProvider } from '../../providers/soniox/provider';
+import { SONIOX_DEFAULTS } from '../../providers/soniox/settings';
+import { capabilitiesAlone, unitsOf } from '../plan/wholeUnit';
+import { compose } from '../plan/compose';
+import { transcribesOnly } from '../plan/read';
+import type { PlannedUnit, RunPlan } from '../plan/types';
 import type { AnyProvider, LanguageContext } from '../provider/types';
 import { balanceRefusal, BALANCE_BELOW_FLOOR, contextsFor, gate, languageContext, microphoneMissing, participantSpeechInput, planLanguages, QUOTA_PENDING, QUOTA_UNKNOWN, speakFor } from './shape';
 import type { BalanceShape, RunShape } from './types';
@@ -479,5 +483,69 @@ describe('a plan of several units: each question asked of the unit that answers 
   it("takes the highest floor among the plan's providers", () => {
     const below = balanceRefusal({ ...several(['en']), account: { status: 'known', balanceMicroUsd: 200, frozen: false } });
     expect(below).toMatchObject({ code: BALANCE_BELOW_FLOOR, message: "The balance (200 µUSD) is below this start's floor (300 µUSD)." });
+  });
+});
+
+describe('a plan that only transcribes', () => {
+  const alone: PlannedUnit = { provider: sonioxProvider as AnyProvider, unit: unitsOf(sonioxProvider)[0], stages: ['transcription'] };
+  const accounts = { soniox: { settings: SONIOX_DEFAULTS, credentials: {} } };
+  const only = (patch: Partial<RunShape> = {}): RunShape => ({ ...shape(), plan: transcribingPlan(alone), accounts, lineUp: { transcription: 'soniox', translation: null, speech: null }, ...patch });
+
+  it("offers the transcriber's languages on both sides, with no translation targets", () => {
+    const { languages } = planLanguages({ plan: transcribingPlan(alone), accounts });
+    const sources = languages.sources(SONIOX_DEFAULTS, undefined).map((o) => o.value);
+    expect(sources.length).toBeGreaterThan(2);
+    expect(languages.targets('ja', SONIOX_DEFAULTS, undefined).map((o) => o.value)).toEqual(sources.filter((v) => v !== AUTO && v !== 'ja'));
+  });
+
+  it('neither leg speaks, whatever textOnly and the participant switch say', () => {
+    const contexts = contextsFor(only({ legs: ['speaker', 'participant'], textOnly: false, participantSpeech: true }));
+    expect([contexts.speaker?.speech, contexts.participant?.speech]).toEqual([false, false]);
+  });
+
+  it('is refused at the gate when face-to-face was asked, with the face-to-face notice, never run as ordinary Both', () => {
+    expect(gate(only({ legs: ['speaker', 'participant'], faceToFaceAsked: true }), 'electron'))
+      .toMatchObject({ code: 'lineup_face_to_face_transcribing_only' });
+    expect(gate(only({ legs: ['speaker', 'participant'] }), 'electron')).toBeNull();
+  });
+
+  describe('composed from a line-up with Translate off, my language detected (Soniox\'s default)', () => {
+    const plan = compose({ transcription: 'soniox', translation: null, speech: null, transcriptionOnly: true }, {
+      providers: [sonioxProvider],
+      settings: () => SONIOX_DEFAULTS,
+    }) as RunPlan;
+    const detected = (patch: Partial<RunShape> = {}) => only({ plan, pair: { source: AUTO, target: 'en' }, ...patch });
+
+    it("lets the other side's leg start, alone or in Both: nothing is translated into my language", () => {
+      expect(transcribesOnly(plan)).toBe(true);
+      expect(gate(detected({ legs: ['participant'] }), 'electron')).toBeNull();
+      expect(gate(detected({ legs: ['speaker', 'participant'] }), 'electron')).toBeNull();
+      // My leg alone never asked for the reverse.
+      expect(gate(detected({ legs: ['speaker'] }), 'electron')).toBeNull();
+    });
+
+    it("the other side's leg runs in their language: what the transcriber is told to hear", () => {
+      expect(contextsFor(detected({ legs: ['participant'] })).participant?.direction.source).toBe('en');
+    });
+
+    it("still refuses the other side's leg in a language the transcriber does not hear", () => {
+      expect(gate(detected({ legs: ['participant'], pair: { source: AUTO, target: 'xx' } }), 'electron'))
+        .toMatchObject({ code: 'participant_unsupported', leg: 'participant', message: 'soniox does not hear xx.' });
+    });
+
+    it('face-to-face is still refused with its own notice', () => {
+      expect(gate(detected({ legs: ['speaker', 'participant'], faceToFaceAsked: true }), 'electron'))
+        .toMatchObject({ code: 'lineup_face_to_face_transcribing_only' });
+    });
+
+    it('with Translate on, the same pair is still refused: their words would go into no known language', () => {
+      const lineUp = { transcription: 'soniox', translation: 'soniox', speech: 'soniox' };
+      const translating = compose(lineUp, { providers: [sonioxProvider], settings: () => SONIOX_DEFAULTS }) as RunPlan;
+      expect(transcribesOnly(translating)).toBe(false);
+      for (const legs of [['participant'], ['speaker', 'participant']] as const) {
+        expect(gate(detected({ plan: translating, lineUp, legs }), 'electron'))
+          .toMatchObject({ code: 'participant_unsupported', leg: 'participant' });
+      }
+    });
   });
 });

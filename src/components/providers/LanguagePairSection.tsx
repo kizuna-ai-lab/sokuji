@@ -71,6 +71,8 @@ export interface ReceiveChoice {
   onChange(hears: boolean): void;
   /** Why it cannot be changed now, said beside it; null when it can. */
   blocked: string | null;
+  /** A way out of the reason that is not the audio settings (owner, 2026-12-08): the reason's button says this and goes there. */
+  go?: { label: string; onGo(): void };
 }
 
 /** The sentence's two words as choices: the other side's (my leg) and mine (theirs), and the way to the audio settings. */
@@ -92,8 +94,9 @@ interface LanguagePairSectionProps {
    * labels `pairSentence` returns, plus the "both" mirror line. Absent: the
    * plain `settings.sourceLanguage` / `settings.targetLanguage` labels.
    * `participantSpeaks`: the other side's translation is read aloud to me ("I hear"); absent, it is not.
+   * `transcriptionOnly`: nothing is translated, so the sentence keeps only who speaks what (owner, 2026-12-08).
    */
-  sentence?: { mode: AudioMode; textOnly: boolean; participantSpeaks?: boolean };
+  sentence?: { mode: AudioMode; textOnly: boolean; participantSpeaks?: boolean; transcriptionOnly?: boolean };
   /** Whether a run would speak (Stage 2 Volcengine AST2, choice 1): the lists are the offer for it. Absent: the provider's widest offer. */
   context?: LanguageContext;
   /**
@@ -204,6 +207,12 @@ export function LanguagePairSection({ provider, settings, pair, onChange, disabl
     () => ({ pinned: pinnedLanguages(targets, pair, ctx), ordered: orderLanguages(targets, ctx) }),
     [targets, pair, ctx],
   );
+  // Transcribing only with one side's row folded away: that side offers the transcriber's sources, whatever the hidden
+  // side speaks (owner, 2026-12-08); a pick equal to the hidden side's swaps the pair, which stays valid.
+  const foldedTargetOptions = useMemo(() => {
+    const list = everySource.filter((o) => o.value !== AUTO);
+    return { pinned: pinnedLanguages(list, pair, ctx), ordered: orderLanguages(list, ctx) };
+  }, [everySource, pair, ctx]);
   const options = ({ pinned, ordered }: OptionLists) => (
     <>
       {pinned.map((o) => <option key={`pin:${o.value}`} value={o.value}>{label(o.value)}</option>)}
@@ -275,12 +284,15 @@ export function LanguagePairSection({ provider, settings, pair, onChange, disabl
   };
   // Why a side's word cannot change, under the row it belongs to; its link opens that side's switch.
   const reasonFor = (side: 'theirs' | 'mine') => {
-    const text = (side === 'theirs' ? theirs : mine)?.blocked;
+    const choice = side === 'theirs' ? theirs : mine;
+    const text = choice?.blocked;
     if (!text) return null;
     return (
       <p className="language-receive-reason" id={`${id}-reason-${side}`} data-side={side}>
         <span>{text}</span>
-        {receive?.onOpenAudio && (
+        {choice?.go ? (
+          <button type="button" className="language-receive-reason__link" onClick={choice.go.onGo}>{choice.go.label}</button>
+        ) : receive?.onOpenAudio && (
           <button type="button" className="language-receive-reason__link" onClick={() => receive.onOpenAudio?.(side)}>
             {t('mainPanel.audioSettings', 'Audio settings')}
           </button>
@@ -380,19 +392,63 @@ export function LanguagePairSection({ provider, settings, pair, onChange, disabl
   // 2026-11-18): two legs of equal weight, each language shown where it comes from and where it goes.
   const theySpeakLabel = t('settings.langSentence.theySpeak', 'they speak');
 
+  const headingEl = heading && (
+    <h3>
+      <Languages size={18} />
+      <span>{t('simpleConfig.translationLanguages')}</span>
+      <Tooltip
+        content={t('simpleConfig.translationLanguagesDesc')}
+        position="top"
+        icon="help"
+      />
+    </h3>
+  );
+
+  // Nothing is translated, so nothing is heard or read: each side's language is the transcriber's own, and the words
+  // that say how a translation arrives, the target and the swap are folded away (owner, 2026-12-08). My language is
+  // the pair's source, the other side's its target.
+  if (sentence?.transcriptionOnly) {
+    const showMine = sentence.mode !== 'participant';
+    const showTheirs = sentence.mode !== 'speaker';
+    const alone = sentence.mode !== 'both';
+    // One side's row alone: the pick is that side's language, and a pick equal to the hidden side's swaps them.
+    const pickMine = (source: string) => (alone && pair.source !== AUTO && source === pair.target ? onChange({ source, target: pair.source }) : chooseSource(source));
+    const pickTheirs = (target: string) => onChange(target === pair.source ? { source: pair.target, target } : { source: pair.source, target });
+    const theirsSelect = (selectId: string) => (
+      <select id={selectId} className="language-select" value={pair.target} onChange={(e) => pickTheirs(e.target.value)} disabled={disabled}>
+        {!foldedTargetOptions.ordered.some((o) => o.value === pair.target) && <option value={pair.target} disabled>{label(pair.target)}</option>}
+        {options(foldedTargetOptions)}
+      </select>
+    );
+    return (
+      <div className="config-section" id="languages-section">
+        {headingEl}
+        {showMine && (
+          <div className="language-pair-row">
+            <div className="language-select-group">
+              <label htmlFor={`${id}-source`}>{t('settings.langSentence.iSpeak', 'I speak')}</label>
+              <select id={`${id}-source`} className="language-select" value={pair.source} onChange={(e) => pickMine(e.target.value)} disabled={disabled}>
+                {!sources.some((o) => o.value === pair.source) && <option value={pair.source} disabled>{label(pair.source)}</option>}
+                {options(sourceOptions)}
+              </select>
+            </div>
+          </div>
+        )}
+        {showTheirs && (
+          <div className="language-pair-row">
+            <div className="language-select-group">
+              <label htmlFor={`${id}-target`}>{theySpeakLabel}</label>
+              {alone ? theirsSelect(`${id}-target`) : targetSelect(`${id}-target`)}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="config-section" id="languages-section">
-      {heading && (
-        <h3>
-          <Languages size={18} />
-          <span>{t('simpleConfig.translationLanguages')}</span>
-          <Tooltip
-            content={t('simpleConfig.translationLanguagesDesc')}
-            position="top"
-            icon="help"
-          />
-        </h3>
-      )}
+      {headingEl}
       <div className="language-pair-row">
         <div className="language-select-group">
           {mineLeads && mine

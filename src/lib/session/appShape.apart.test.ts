@@ -230,7 +230,7 @@ describe("Kizuna AI's Soniox transcribing for another translator", () => {
         const plan = planOf(lineUp('kizunaai_soniox', translation, speech));
         expect('refused' in plan, `${translation}+${speech}`).toBe(false);
         expect(plan.byStage.transcription.unit.id).toBe('transcription');
-        expect(plan.byStage.translation.unit.id).toBe('translation');
+        expect(plan.byStage.translation!.unit.id).toBe('translation');
       }
     }
   });

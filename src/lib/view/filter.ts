@@ -33,6 +33,16 @@ export type DisplayItem =
   | { kind: 'notice'; notice: NoticeEntry };
 
 /**
+ * What a leg shows of a conversation whose run only transcribed (owner, 2026-12-08): a leg set to show
+ * only translations would be blank, so it shows the original instead. Which run that was is the run's own
+ * fact (`transcribedOnly`), not the Translate switch now. The stored mode is not
+ * changed; every other mode is shown as set.
+ */
+export function shownWhenTranscribing(mode: SideFilter, transcribesOnly: boolean): SideFilter {
+  return transcribesOnly && mode === 'translation' ? 'source' : mode;
+}
+
+/**
  * How long the surfaces show a transient notice (`Notice.lifetime`), from the
  * moment it was recorded. One number for every transient notice: #481 asks
  * that a notice's lifetime follow its kind, not its call site. The microphone's

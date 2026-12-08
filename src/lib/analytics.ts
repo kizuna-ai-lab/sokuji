@@ -12,9 +12,9 @@ import type { PlaybackSpeedProperties } from './session/speedEvents';
 /**
  * Who serves each stage of a session: the stored line-up's ids, or, while none is stored, the id of the provider
  * that runs on all three. Every event that names the session's provider carries it; `provider` stays the one
- * that transcribes.
+ * that transcribes. Null: no unit ran that stage (Translate off).
  */
-export interface SessionStages { transcription: string; translation: string; speech: string }
+export interface SessionStages { transcription: string; translation: string | null; speech: string | null }
 
 export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
   // Application lifecycle

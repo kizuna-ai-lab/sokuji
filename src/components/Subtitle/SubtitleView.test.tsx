@@ -25,9 +25,10 @@ vi.mock('./useSubtitleChrome', () => ({
 }));
 type HoldToTalkProp = { onPress: () => void; onRelease: () => void; onHeldChange?: (held: boolean) => void };
 vi.mock('./SubtitleBar', () => ({
-  default: (p: { sessionControl?: unknown; speakerActive: boolean; participantActive: boolean; sourceLanguageCode: string; onExit?: () => void; sessionElapsedMs: number; holdToTalk?: HoldToTalkProp }) =>
+  default: (p: { sessionControl?: unknown; speakerActive: boolean; participantActive: boolean; sourceLanguageCode: string; onExit?: () => void; sessionElapsedMs: number; holdToTalk?: HoldToTalkProp; transcribesOnly?: boolean }) =>
     require('react').createElement('div', {
       'data-testid': 'bar',
+      'data-transcribes-only': p.transcribesOnly ? 'yes' : 'no',
       'data-control': p.sessionControl ? 'yes' : 'no',
       'data-legs': `${p.speakerActive}/${p.participantActive}`,
       'data-pair': p.sourceLanguageCode,
@@ -47,11 +48,11 @@ vi.mock('./SubtitleBar', () => ({
     }),
 }));
 // Compact unless a case says otherwise; reset before each.
-const view = vi.hoisted(() => ({ compactMode: true }));
+const view = vi.hoisted(() => ({ compactMode: true, mode: 'both' }));
 vi.mock('../../stores/subtitleStore', () => ({
   useSubtitleSettings: () => ({ fontSize: 24, compactMode: view.compactMode, sourceTextColor: '#fff', translationTextColor: '#9ad0ff' }),
-  useSubtitleSpeakerDisplayMode: () => 'both',
-  useSubtitleParticipantDisplayMode: () => 'both',
+  useSubtitleSpeakerDisplayMode: () => view.mode,
+  useSubtitleParticipantDisplayMode: () => view.mode,
   useSubtitleNewItemHighlightEnabled: () => false,
   useSubtitleShowReadings: () => false,
 }));
@@ -73,9 +74,28 @@ beforeEach(() => {
   cleanup();
   useSubtitleChromeMock.mockClear();
   view.compactMode = true;
+  view.mode = 'both';
 });
 
 describe('SubtitleView', () => {
+  it('shows the original of a translations-only leg while transcribing only, and the translations again when not (owner, 2026-12-08)', () => {
+    view.mode = 'translation';
+    const a = render(<SubtitleView surface="electron" model={{ entries: [entry], lit: new Map(), session: session({ transcribesOnly: true }) }} controls={controls()} />);
+    expect(a.container.querySelector('.subtitle-stream__line')?.textContent).toBe('Hello.');
+    a.unmount();
+    const b = render(<SubtitleView surface="electron" model={{ entries: [entry], lit: new Map(), session: session() }} controls={controls()} />);
+    expect(b.container.querySelector('.subtitle-stream__line')).toBeNull();
+  });
+
+  // The bar's display-mode buttons say what the bands show, so it is told the same fact.
+  it('tells the bar whether the session only transcribes', () => {
+    const a = render(<SubtitleView surface="electron" model={{ entries: [entry], lit: new Map(), session: session({ transcribesOnly: true }) }} controls={controls()} />);
+    expect(a.getByTestId('bar').getAttribute('data-transcribes-only')).toBe('yes');
+    a.unmount();
+    const b = render(<SubtitleView surface="electron" model={{ entries: [entry], lit: new Map(), session: session() }} controls={controls()} />);
+    expect(b.getByTestId('bar').getAttribute('data-transcribes-only')).toBe('no');
+  });
+
   it('draws the host\u2019s status line under the body while running, on the Electron surface\u2019s expanded view only', () => {
     view.compactMode = false;
     const line = <div data-testid="status-line-slot" />;

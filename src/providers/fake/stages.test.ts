@@ -44,8 +44,8 @@ interface Knobs { transcriber?: Partial<FakeTranscriberSettings>; translator?: P
 function requestFor(p: RunPlan, context: SessionContext, clock: ReturnType<typeof createVirtualClock>, signal: AbortSignal, knobs: Knobs = {}): StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown> {
   const settings = new Map<PlannedUnit, unknown>([
     [p.byStage.transcription, { ...FAKE_TRANSCRIBER_DEFAULTS, ...knobs.transcriber }],
-    [p.byStage.translation, { ...FAKE_TRANSLATOR_DEFAULTS, ...knobs.translator }],
-    [p.byStage.speech, {}],
+    [p.byStage.translation!, { ...FAKE_TRANSLATOR_DEFAULTS, ...knobs.translator }],
+    [p.byStage.speech!, {}],
   ]);
   const config: PlanConfigs = new Map(p.units.map((unit) => [unit, unit.unit.build({ ...context, speech: context.speech && unit.stages.includes('speech') }, settings.get(unit), SHARED)]));
   return { context, config, credentials: () => ({}), clock, signal };

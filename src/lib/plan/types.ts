@@ -39,6 +39,8 @@ export const PLAN_REFUSAL_CODES = [
   'lineup_source_not_fixed',
   'lineup_pair_not_translated',
   'lineup_face_to_face_apart',
+  'lineup_not_transcribing_alone',
+  'lineup_face_to_face_transcribing_only',
 ] as const;
 
 export type PlanRefusalCode = (typeof PLAN_REFUSAL_CODES)[number];

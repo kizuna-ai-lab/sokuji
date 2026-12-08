@@ -682,6 +682,27 @@ describe('liveGate', () => {
     expect(liveGate()?.code).toBe('participant_unsupported');
   });
 
+  // Soniox's default pair detects my language: a run that translates the other side into it cannot start, and one
+  // that only transcribes (Translate off) translates nothing into it.
+  it('lets the other side through on my detected language when Translate is off, not when it is on', () => {
+    const translating = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null };
+    const transcribing = { ...translating, transcriptionOnly: true };
+    const pair = { source: 'auto', target: 'en' };
+    useProviderStore.setState({ entries: { soniox: { settings: SONIOX_DEFAULTS, credentials: {}, pair } } });
+    environment.value = 'electron';
+    try {
+      for (const mode of ['participant', 'both'] as const) {
+        useAudioStore.setState({ mode });
+        useLineUpStore.setState({ lineUp: transcribing, stored: true, unstoredProvider: null });
+        expect(liveGate(), mode).toBeNull();
+        useLineUpStore.setState({ lineUp: translating, stored: true, unstoredProvider: null });
+        expect(liveGate()?.code, mode).toBe('participant_unsupported');
+      }
+    } finally {
+      useLineUpStore.setState({ lineUp: null, stored: false });
+    }
+  });
+
   it('reads the speaker-only mode as nothing to refuse', () => {
     loadFake({ source: 'en', target: 'ja' });
     useAudioStore.setState({ mode: 'speaker' });

@@ -10,6 +10,7 @@ import { describeCause, reportError } from '../diagnostics/report';
 import { planFromStores, subscribePlan } from '../plan/fromStores';
 import { providersIn, transcriptionAccount, transcriptionProvider } from '../plan/read';
 import { legsFor, liveGate } from '../session/appShape';
+import { transcribedOnly } from '../session/conversationSet';
 import type { Runner } from '../session/runner';
 import { microphoneMissing } from '../session/shape';
 import type { ConversationViewState, Readable } from '../view/conversationView';
@@ -56,6 +57,8 @@ export function appSubtitleSession(
       microphoneMissing: (options.microphoneRequired?.() ?? false) && microphoneMissing(intent, audio.selectedInputDevice?.deviceId),
       providerLoaded: found.state === 'ready',
       refusal: liveGate(),
+      // The run whose conversation is on screen, not the switch now: a past run keeps its text (owner, 2026-12-08).
+      transcribesOnly: transcribedOnly(view.get().info),
     });
   };
   let state = read();

@@ -6,6 +6,7 @@ import { compile } from 'sass';
 import '../../locales';
 import { bingProvider } from '../../providers/bing/provider';
 import { edgeProvider } from '../../providers/edge/provider';
+import { RELEASED } from '../../providers/registry';
 import { optionText, ProviderOption, useOptionModel } from './ProviderOption';
 
 describe('a provider option', () => {
@@ -20,6 +21,24 @@ describe('a provider option', () => {
       expect(m.note).toBeUndefined();
       expect(m.description).toBe('Free · online, a Microsoft service');
     }
+  });
+
+  // Owner, 2026-12-08: KizunaAI's name line carries "One-stop · no key" beside "Powered by ..."; its description lists what that
+  // combination offers (spec 2026-12-08 §9.3).
+  it("draws a managed option's one-stop note on the name line, beside the credit, with its description", () => {
+    const { result } = renderHook(() => useOptionModel());
+    const p = RELEASED.find((x) => x.id === 'kizunaai_soniox')!;
+    const m = result.current(p.id, p);
+    expect(m.note).toBe('One-stop · no key');
+    expect(m.vendor).toBe('Soniox');
+    expect(m.description).toBe('60 languages, 3,600 pairs · clone your own voice · detects the language I speak (while only my side is translated) · no models to run on this computer');
+    const { container } = render(<select><ProviderOption model={m} rich /></select>);
+    const line = container.querySelector('.provider-name-line')!;
+    expect(line.querySelector('.powered-by-vendor')?.textContent).toBe('Soniox');
+    expect([...line.querySelectorAll('.powered-by')].map((e) => e.textContent)).toContain('One-stop · no key');
+    expect(container.querySelector('.provider-select__description')?.textContent).toBe(m.description);
+    const qwen = RELEASED.find((x) => x.id === 'kizunaai_qwen');
+    if (qwen) expect(result.current(qwen.id, qwen).description).toBe('60 languages (29 spoken) · share your screen for accurate names and terms · voice cloning · no models to run on this computer');
   });
 
   it('shows one line in the closed select: the description only in the list', () => {

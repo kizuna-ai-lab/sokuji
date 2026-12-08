@@ -24,7 +24,7 @@ export interface SeparateStages { transcription: PlannedUnit; translation: Plann
  */
 export function separateStages(plan: RunPlan): SeparateStages | null {
   const { transcription, translation, speech } = plan.byStage;
-  if (translation === transcription || speech === transcription) return null;
+  if (!translation || !speech || translation === transcription || speech === transcription) return null;
   const units = new Set([transcription, translation, speech]);
   if (plan.units.length !== units.size || plan.units.some((unit) => !units.has(unit))) return null;
   if (!transcription.unit.start || transcription.unit.startTranslation || transcription.unit.startSpeech) return null;

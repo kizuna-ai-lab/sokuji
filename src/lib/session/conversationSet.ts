@@ -16,6 +16,16 @@ export interface ConversationInfo {
   startedAt: number;
 }
 
+/**
+ * Whether the run that produced this conversation only transcribed: its frozen stages leave translation out. Fixed
+ * when the run started, so it holds after the run stops and whatever the Translate switch says now; false before any
+ * run has put a conversation up (owner, 2026-12-08). `stageIdsFor` is the only place a run's translation stage is
+ * null (a line-up with Translate off), so this reads that line-up's flag as the run froze it.
+ */
+export function transcribedOnly(info: Pick<ConversationInfo, 'stages'> | null): boolean {
+  return info !== null && info.stages.translation === null;
+}
+
 /** Why the conversation emptied: `clear()` was called, or a new run replaced it. */
 export type ConversationResetReason = 'clear' | 'restart';
 

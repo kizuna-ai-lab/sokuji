@@ -105,6 +105,23 @@ describe('subtitleSession', () => {
 });
 
 describe('sameSession', () => {
+  it('tells a session that transcribes only from one that does not, so the surfaces redraw (owner, 2026-12-08)', () => {
+    expect(subtitleSession(input).transcribesOnly).toBe(false);
+    expect(subtitleSession({ ...input, transcribesOnly: true }).transcribesOnly).toBe(true);
+    expect(sameSession(subtitleSession(input), subtitleSession({ ...input, transcribesOnly: true }))).toBe(false);
+  });
+
+  it('takes a missing transcribesOnly and false for the same, so a source that never sets it does not redraw', () => {
+    const shown = subtitleSession(input);
+    const missing: typeof shown = { ...shown };
+    delete missing.transcribesOnly;
+    expect(shown.transcribesOnly).toBe(false);
+    expect(sameSession(shown, missing)).toBe(true);
+    expect(sameSession(missing, shown)).toBe(true);
+    expect(sameSession({ ...shown, transcribesOnly: undefined }, shown)).toBe(true);
+    expect(sameSession(missing, { ...shown, transcribesOnly: true })).toBe(false);
+  });
+
   it('compares by value', () => {
     expect(sameSession(subtitleSession(input), subtitleSession({ ...input, legs: ['speaker'], pair: { source: 'en', target: 'ja' } }))).toBe(true);
     expect(sameSession(subtitleSession(input), subtitleSession({ ...input, legs: ['speaker', 'participant'] }))).toBe(false);

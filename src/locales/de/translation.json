@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 Sprachen, 3.600 Sprachpaare · eigene Stimme klonen"
+      "description": "60 Sprachen, 3.600 Sprachpaare · eigene Stimme klonen · erkennt die Sprache, die ich spreche (wenn nur meine Seite übersetzt wird) · keine Modelle auf diesem Computer nötig"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 Sprachen (29 gesprochen) · Bildschirm teilen für korrekte Namen und Begriffe"
+      "description": "60 Sprachen (29 gesprochen) · Bildschirm teilen für korrekte Namen und Begriffe · Stimmklonen · keine Modelle auf diesem Computer nötig"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "OpenAI-kompatibler Dienst",
       "description": "OpenRouter, DeepSeek, Ollama und andere, unter der Adresse, die Sie eingeben"
-    }
+    },
+    "oneStop": "Alles aus einer Hand · ohne Schlüssel"
   },
   "logsPanel": {
     "autoScrollOn": "Auto-Scroll ein",
@@ -1641,6 +1642,8 @@
     "lineup_source_not_fixed": "{{provider}} muss die gesprochene Sprache kennen. Wählen Sie sie statt „Automatische Erkennung“ oder wählen Sie einen anderen Übersetzungsdienst.",
     "lineup_pair_not_translated": "{{provider}} übersetzt nicht {{source}} → {{target}}. Wählen Sie andere Sprachen oder einen anderen Übersetzungsdienst.",
     "lineup_face_to_face_apart": "„Vor Ort“ braucht einen Dienst, der transkribiert und übersetzt. Wählen Sie {{provider}} auch für die Übersetzung oder stellen Sie „Wo ist das Gegenüber?“ auf „In einem Meeting“.",
+    "lineup_not_transcribing_alone": "„Übersetzen“ ist aus (nur transkribieren), und {{provider}} kann nicht allein transkribieren. Wählen Sie einen anderen Dienst für die Transkription oder schalten Sie „Übersetzen“ wieder ein.",
+    "lineup_face_to_face_transcribing_only": "Nur transkribieren ist vor Ort nicht möglich. Schalten Sie „Übersetzen“ wieder ein oder lassen Sie das Gegenüber aus einem Meeting teilnehmen.",
     "session_in_use": "Ein anderes Fenster oder Gerät verwendet dieses Konto. Beenden Sie die Sitzung dort, oder versuchen Sie es in einer Minute erneut, falls Sokuji gerade unerwartet geschlossen wurde.",
     "previous_session_ending": "Ihre vorherige Sitzung wird noch beendet. Bitte versuchen Sie es in einer Minute erneut.",
     "app_capture_lost_using_system_audio": "Die App-Erfassung wurde beendet, daher wird stattdessen das gesamte Systemaudio übersetzt.",

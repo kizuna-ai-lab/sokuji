@@ -98,7 +98,7 @@ describe('wholeUnitOf', () => {
     const tr = () => occupying('tr', 'transcription');
     const stagesOf = (units: unknown[]) => {
       const plan = wholePlan(provider(units));
-      return { units: plan.units.map((u) => [u.unit.id, u.stages]), byStage: RUN_STAGES.map((stage) => plan.byStage[stage].unit.id) };
+      return { units: plan.units.map((u) => [u.unit.id, u.stages]), byStage: RUN_STAGES.map((stage) => plan.byStage[stage]!.unit.id) };
     };
 
     it.each([

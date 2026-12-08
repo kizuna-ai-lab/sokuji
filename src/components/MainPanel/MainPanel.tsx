@@ -20,7 +20,8 @@ import { ORG_BALANCE_HELD, ORG_INSUFFICIENT_BALANCE } from '../../lib/session/or
 import { BILLING_ORG_PATH, BILLING_PATH, openSitePage } from '../../lib/auth/openSitePage';
 import { refreshSession } from '../../lib/auth/refreshSession';
 import type { RunEnd, RunState } from '../../lib/session/types';
-import { displayItems, type DisplayItem, type NoticeEntry } from '../../lib/view/filter';
+import { displayItems, shownWhenTranscribing, type DisplayItem, type NoticeEntry } from '../../lib/view/filter';
+import { transcribedOnly } from '../../lib/session/conversationSet';
 import { actionLabel, signedInTarget, type NoticeActionSpec } from '../../lib/view/noticeActions';
 import { currentAuth } from '../../app/currentAuth';
 import { isPanelNoteId, noticeActionSpec, panelNoteEntries, panelNoteOf } from '../../lib/view/panelNotes';
@@ -175,8 +176,11 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   const exporter = useConversationExporter(viewState);
   const audio = useLoadedAudio(session, run.phase);
 
-  const speakerMode = useSpeakerDisplayMode();
-  const participantMode = useParticipantDisplayMode();
+  // A run that only transcribed left no translations: a leg set to translations shows the original. It is the run
+  // on screen that says so, not the Translate switch now, so a past run keeps its text (owner, 2026-12-08).
+  const transcribesOnly = transcribedOnly(viewState.info);
+  const speakerMode = shownWhenTranscribing(useSpeakerDisplayMode(), transcribesOnly);
+  const participantMode = shownWhenTranscribing(useParticipantDisplayMode(), transcribesOnly);
   const keepReplayAudio = useKeepReplayAudio();
   const navigateToSettings = useNavigateToSettings();
   const setAuthOverlay = useSetAuthOverlay();
@@ -411,7 +415,10 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
       <UpdateDialog />
       <div className="main-panel">
         {(!takeover || run.phase !== 'idle' || hasConversation) && (
-          <PanelToolbar legs={subtitle.legs} exporter={exporter} hasConversation={hasConversation} onClear={onClear} />
+          <PanelToolbar
+            legs={subtitle.legs} exporter={exporter} hasConversation={hasConversation} onClear={onClear}
+            transcribesOnly={transcribesOnly}
+          />
         )}
         {/* The conversation and the live notes share the area between the toolbar and the footer (owner, 2026-11-18): side
             by side, or either alone, from the toolbar's switch. */}

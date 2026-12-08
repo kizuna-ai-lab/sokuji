@@ -14,6 +14,23 @@ const runSpeech = vi.hoisted(() => ({ value: null as boolean | null }));
 vi.mock('../../app/useRun', () => ({ useRunParticipantSpeech: () => runSpeech.value }));
 const environment = vi.hoisted(() => ({ value: 'web' as 'web' | 'electron' | 'extension' }));
 vi.mock('../../utils/environment', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../utils/environment')>()), getEnvironment: () => environment.value }));
+// A plan whose transcribing unit offers face to face while nothing translates (a session that only transcribes): no
+// shipped unit does both, so the test sets it up.
+const onlyTranscribes = vi.hoisted(() => ({ value: false }));
+vi.mock('../../lib/plan/fromStores', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/plan/fromStores')>();
+  return {
+    ...actual,
+    useStageUnit: (stage: Parameters<typeof actual.useStageUnit>[0]) => {
+      const found = actual.useStageUnit(stage);
+      if (!onlyTranscribes.value) return found;
+      if (stage === 'translation') return null;
+      return stage === 'transcription' && found ? { ...found, capabilities: { ...found.capabilities, faceToFace: true } } : found;
+    },
+  };
+});
+import { checkPlan } from '../../lib/plan/checks';
+import { planFromStores } from '../../lib/plan/fromStores';
 import { useFaceToFace, earsLegend, voicedEars, type FaceToFaceView } from './useFaceToFace';
 
 describe('useFaceToFace', () => {
@@ -30,6 +47,20 @@ describe('useFaceToFace', () => {
     environment.value = 'web';
     runSpeech.value = null;
     useAudioStore.setState({ participantCaptureWidened: false, selectedParticipantSource: null });
+  });
+
+  // The gate refuses a plan that translates nothing whenever face to face is asked, whatever its transcribing unit offers.
+  it('is refused where the unit offers face to face but the session only transcribes', () => {
+    pick('soniox');
+    onlyTranscribes.value = true;
+    try {
+      const { result } = renderHook(() => useFaceToFace());
+      expect(result.current).toMatchObject({ offered: true, refused: true });
+      act(() => useAudioStore.setState({ otherSide: 'meeting' }));
+      expect(result.current.refused).toBe(false);
+    } finally {
+      onlyTranscribes.value = false;
+    }
   });
 
   it('is offered and active under Soniox in Both, beside me, with my language and theirs', () => {
@@ -49,6 +80,38 @@ describe('useFaceToFace', () => {
     expect(result.current).toMatchObject({ offered: false, active: false, refused: false });
     // Soniox translating too: offered again.
     act(() => { useAudioStore.setState({ otherSide: 'beside' }); useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'edge', summarisation: null }, stored: true }); });
+    expect(result.current).toMatchObject({ offered: true, active: true, refused: false });
+  });
+
+  // `refused` is broader than the start check on purpose: it leaves out "could the transcribing service run face to
+  // face at all", so "Other side" stays on show, the only visible way out of the "Not available face to face" lock on
+  // Translate. Where the transcribing service cannot, the start check lets an ordinary meeting run, and `refused` holds.
+  it('is refused where the start check lets the session run as an ordinary meeting: a transcriber that cannot do it, another service translating', () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null }, stored: true });
+    const entry = { credentials: {}, pair: { source: 'en', target: 'ja' } };
+    useProviderStore.setState({ entries: { local_inference: { ...entry, settings: localInferenceProvider.settings.defaults }, bing: { ...entry, settings: bingProvider.settings.defaults }, edge: { ...entry, settings: edgeProvider.settings.defaults } } } as never);
+    const state = planFromStores();
+    expect(state.state).toBe('ready');
+    if (state.state !== 'ready') return;
+    const leg = (source: string, target: string) => ({ direction: { source, target }, speech: false });
+    expect(checkPlan(state.plan, { accounts: state.accounts, contexts: { speaker: leg('en', 'ja'), participant: leg('ja', 'en') }, faceToFaceAsked: true })).toBeNull();
+    const { result } = renderHook(() => useFaceToFace());
+    expect(result.current).toMatchObject({ offered: false, active: false, refused: true });
+  });
+
+  // Transcription only has no unit that translates, so today's rule (another unit translates) would not see it: the
+  // "beside me" choice would hide with no way to change it (owner, 2026-12-08).
+  it('is refused with transcription only on and face to face asked: "beside me" stays on show to be changed', () => {
+    pick('soniox');
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, transcriptionOnly: true }, stored: true });
+    const { result } = renderHook(() => useFaceToFace());
+    expect(result.current).toMatchObject({ offered: false, active: false, refused: true });
+    act(() => useAudioStore.setState({ otherSide: 'meeting' }));
+    expect(result.current.refused).toBe(false);
+    act(() => useAudioStore.setState({ otherSide: 'beside', mode: 'speaker' }));
+    expect(result.current.refused).toBe(false);
+    // Translate back on: Soniox offers it again.
+    act(() => { useAudioStore.setState({ mode: 'both' }); useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null }, stored: true }); });
     expect(result.current).toMatchObject({ offered: true, active: true, refused: false });
   });
 

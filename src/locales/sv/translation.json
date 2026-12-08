@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 språk, 3600 språkpar · klona din egen röst"
+      "description": "60 språk, 3600 språkpar · klona din egen röst · identifierar språket jag talar (när bara min sida översätts) · inga modeller att köra på den här datorn"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 språk (29 med röst) · dela din skärm för korrekta namn och termer"
+      "description": "60 språk (29 med röst) · dela din skärm för korrekta namn och termer · röstkloning · inga modeller att köra på den här datorn"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "OpenAI-kompatibel tjänst",
       "description": "OpenRouter, DeepSeek, Ollama med flera, på adressen du anger"
-    }
+    },
+    "oneStop": "Allt på ett ställe · ingen nyckel"
   },
   "logsPanel": {
     "autoScrollOn": "Autoscroll på",
@@ -1641,6 +1642,8 @@
     "lineup_source_not_fixed": "{{provider}} behöver veta vilket språk som talas. Välj det i stället för ”Automatisk Detektion”, eller välj en annan översättningstjänst.",
     "lineup_pair_not_translated": "{{provider}} översätter inte {{source}} → {{target}}. Välj andra språk, eller en annan översättningstjänst.",
     "lineup_face_to_face_apart": "”På plats” behöver en tjänst som både transkriberar och översätter. Välj {{provider}} även för översättningen, eller ställ in ”Var finns den andra” på ”På ett möte”.",
+    "lineup_not_transcribing_alone": "”Översätt” är av (endast transkribering) och {{provider}} kan inte transkribera ensam. Välj en annan tjänst för transkriberingen eller slå på ”Översätt” igen.",
+    "lineup_face_to_face_transcribing_only": "Endast transkribering går inte på plats. Slå på ”Översätt” igen eller låt den andra ansluta från ett möte.",
     "session_in_use": "Ett annat fönster eller en annan enhet använder det här kontot. Stoppa sessionen där, eller försök igen om en minut om Sokuji just stängdes oväntat.",
     "previous_session_ending": "Din föregående session håller fortfarande på att avslutas. Försök igen om en minut.",
     "app_capture_lost_using_system_audio": "Appinsamlingen stoppades, så nu översätts allt systemljud i stället.",

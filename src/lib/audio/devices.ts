@@ -133,29 +133,26 @@ export async function listAudioDevices({ warmUp = true }: { warmUp?: boolean } =
 
 /**
  * Per-application audio sources: Electron only, `[]` elsewhere and on a
- * platform without system-audio capture.
+ * platform without system-audio capture. A read that fails rejects, and the
+ * caller reports it: `[]` would say that nothing is listed, which a failure
+ * does not know, and the store would apply it over the list it has.
  */
 export async function listSystemAudioSources(): Promise<AudioDevice[]> {
   if (!ServiceFactory.isElectron() || !window.electron) {
     return [];
   }
 
-  try {
-    // Check if platform supports system audio capture
-    const supported = await window.electron.invoke('supports-system-audio-capture');
-    if (!supported) {
-      console.info('[Sokuji] [AudioDevices] System audio capture not supported on this platform');
-      return [];
-    }
-
-    // Get list of audio sinks from the main process
-    const sources = await window.electron.invoke('list-system-audio-sources');
-    console.info('[Sokuji] [AudioDevices] Found system audio sources:', sources?.length || 0);
-    return sources || [];
-  } catch (error) {
-    reportWarning('AudioDevices', `Error getting system audio sources: ${describeCause(error)}`, { cause: error });
+  // Check if platform supports system audio capture
+  const supported = await window.electron.invoke('supports-system-audio-capture');
+  if (!supported) {
+    console.debug('[Sokuji] [AudioDevices] System audio capture not supported on this platform');
     return [];
   }
+
+  // Get list of audio sinks from the main process
+  const sources = await window.electron.invoke('list-system-audio-sources');
+  console.debug('[Sokuji] [AudioDevices] Found system audio sources:', sources?.length || 0);
+  return sources || [];
 }
 
 /**

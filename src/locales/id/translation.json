@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 bahasa, 3.600 pasangan · klon suara Anda sendiri"
+      "description": "60 bahasa, 3.600 pasangan · klon suara Anda sendiri · mengenali bahasa yang saya ucapkan (saat hanya sisi saya yang diterjemahkan) · tanpa model yang perlu dijalankan di komputer ini"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 bahasa (29 dengan suara) · bagikan layar Anda agar nama dan istilah tepat"
+      "description": "60 bahasa (29 dengan suara) · bagikan layar Anda agar nama dan istilah tepat · kloning suara · tanpa model yang perlu dijalankan di komputer ini"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "Layanan yang kompatibel dengan OpenAI",
       "description": "OpenRouter, DeepSeek, Ollama, dan lainnya, di alamat yang Anda masukkan"
-    }
+    },
+    "oneStop": "Serba ada · tanpa kunci"
   },
   "logsPanel": {
     "autoScrollOn": "Gulir otomatis aktif",
@@ -1641,6 +1642,8 @@
     "lineup_source_not_fixed": "{{provider}} perlu mengetahui bahasa yang diucapkan. Pilih bahasa itu sebagai ganti “Deteksi Otomatis”, atau pilih layanan terjemahan lain.",
     "lineup_pair_not_translated": "{{provider}} tidak menerjemahkan {{source}} → {{target}}. Pilih bahasa lain, atau layanan terjemahan lain.",
     "lineup_face_to_face_apart": "“Tatap muka” memerlukan satu layanan untuk transkripsi dan terjemahan. Pilih {{provider}} juga untuk terjemahan, atau atur “Posisi lawan bicara” ke “Dalam rapat”.",
+    "lineup_not_transcribing_alone": "“Terjemahkan” sedang mati (hanya transkripsi), dan {{provider}} tidak dapat bertranskripsi sendiri. Pilih layanan lain untuk transkripsi, atau nyalakan kembali “Terjemahkan”.",
+    "lineup_face_to_face_transcribing_only": "Transkripsi saja tidak tersedia saat tatap muka. Nyalakan kembali “Terjemahkan”, atau minta lawan bicara bergabung dari rapat.",
     "session_in_use": "Jendela atau perangkat lain sedang menggunakan akun ini. Hentikan sesi di sana, atau jika Sokuji baru saja tertutup secara tiba-tiba, coba lagi dalam satu menit.",
     "previous_session_ending": "Sesi Anda sebelumnya masih dalam proses berakhir. Silakan coba lagi dalam satu menit.",
     "app_capture_lost_using_system_audio": "Penangkapan aplikasi berhenti, jadi seluruh audio sistem kini diterjemahkan.",

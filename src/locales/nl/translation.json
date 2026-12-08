@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 talen, 3.600 taalparen · kloon je eigen stem"
+      "description": "60 talen, 3.600 taalparen · kloon je eigen stem · herkent de taal die ik spreek (als alleen mijn kant wordt vertaald) · geen modellen om op deze computer te draaien"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 talen (29 gesproken) · deel je scherm voor correcte namen en termen"
+      "description": "60 talen (29 gesproken) · deel je scherm voor correcte namen en termen · stemklonen · geen modellen om op deze computer te draaien"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "OpenAI-compatibele dienst",
       "description": "OpenRouter, DeepSeek, Ollama en andere, op het adres dat je invoert"
-    }
+    },
+    "oneStop": "Alles in één · geen sleutel"
   },
   "logsPanel": {
     "autoScrollOn": "Auto-scroll aan",
@@ -1641,6 +1642,8 @@
     "lineup_source_not_fixed": "{{provider}} moet weten welke taal er gesproken wordt. Kies die in plaats van ‘Automatische Detectie’, of kies een andere vertaaldienst.",
     "lineup_pair_not_translated": "{{provider}} vertaalt niet {{source}} → {{target}}. Kies andere talen, of een andere vertaaldienst.",
     "lineup_face_to_face_apart": "‘Face-to-face’ heeft één dienst nodig die transcribeert en vertaalt. Kies {{provider}} ook voor de vertaling, of zet ‘Waar is de ander’ op ‘In een vergadering’.",
+    "lineup_not_transcribing_alone": "‘Vertalen’ staat uit (alleen transcriberen) en {{provider}} kan niet zelfstandig transcriberen. Kies een andere dienst voor de transcriptie of zet ‘Vertalen’ weer aan.",
+    "lineup_face_to_face_transcribing_only": "Alleen transcriberen is niet beschikbaar bij face-to-face. Zet ‘Vertalen’ weer aan of laat de ander deelnemen vanuit een vergadering.",
     "session_in_use": "Een ander venster of apparaat gebruikt dit account. Stop de sessie daar, of probeer het over een minuut opnieuw als Sokuji net onverwacht is afgesloten.",
     "previous_session_ending": "Uw vorige sessie wordt nog beëindigd. Probeer het over een minuut opnieuw.",
     "app_capture_lost_using_system_audio": "Het vastleggen van de app is gestopt, dus wordt nu alle systeemaudio vertaald.",

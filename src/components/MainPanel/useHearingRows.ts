@@ -33,12 +33,15 @@ export function useHearingRows(isSessionActive: boolean) {
   const otherOn = speech === 'always' ? true : speech === 'never' ? false : !textOnly;
   const runSpeech = useRunParticipantSpeech();
   const themLocked = isSessionActive && runSpeech !== true;
-  const themOn = runSpeech !== false && participantOffered && !recaptured && speech !== 'never' && (speech === 'always' || (participantSpeech ?? faceToFace));
+  // What "I hear" would be without the whole-system capture: the drawing says "not in effect yet" while the capture
+  // blocks it, because it takes effect once an application is the source (owner, 2026-12-08).
+  const wantsHear = runSpeech !== false && participantOffered && speech !== 'never' && (speech === 'always' || (participantSpeech ?? faceToFace));
+  const themOn = wantsHear && !recaptured;
   const meChecked = !isMonitorMuted && !(recaptured && mode === 'both');
   const meDisabled = recaptured && mode === 'both';
   return {
     mode, faceToFace, f2f, myLegRuns, theirLegRuns, recaptured, otherOn, speech, participantOffered,
-    themOn, themLocked, meChecked, meDisabled,
+    themOn, wantsHear, themLocked, meChecked, meDisabled,
     toggleThem: () => setParticipantSpeech(!(participantSpeech ?? faceToFace)),
     toggleMe: () => setMonitorMuted(!isMonitorMuted),
   };

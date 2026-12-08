@@ -18,7 +18,7 @@ import { presentProviders } from '../../providers/registry';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore, type ProviderEntry } from '../../stores/providerStore';
 import { compose } from './compose';
-import { providersIn, unitFor } from './read';
+import { noSpeechCapabilities, providersIn, unitFor } from './read';
 import { isRefusal } from './types';
 import type { PlanRefusal, RunPlan } from './types';
 import { wholePlan } from './wholeUnit';
@@ -64,7 +64,8 @@ function storedPlan(lineUp: LineUp, providers: readonly AnyProvider[], entries: 
   // before any settings are read.
   const hosts: AnyProvider[] = [];
   let complete = true;
-  for (const stage of RUN_STAGES) {
+  // With Translate off only the transcriber is composed, so only its entry is awaited.
+  for (const stage of lineUp.transcriptionOnly ? (['transcription'] as const) : RUN_STAGES) {
     const host = optionFor(lineUp, stage)?.host;
     const provider = host === undefined ? undefined : providers.find((p) => p.id === host);
     if (!provider) complete = false;
@@ -121,13 +122,20 @@ export function usePlan(): PlanState {
 /** The unit that serves a stage, with its provider, its provider's settings and what it can do under them. */
 export interface StageUnit { provider: AnyProvider; unit: UnitDefinition; settings: unknown; capabilities: UnitCapabilities }
 
-/** A stage's unit in a plan state, the same object while the state is. */
+/**
+ * A stage's unit in a plan state, the same object while the state is. A plan that only transcribes has no unit for
+ * translation (null), and for speech the transcriber's, which never speaks: a reader of what the run can do asks
+ * it and finds nothing to speak with.
+ */
 function useUnitIn(found: PlanState, stage: RunStage): StageUnit | null {
   return useMemo(() => {
     if (found.state !== 'ready') return null;
-    const { provider, unit } = unitFor(found.plan, stage);
+    const planned = unitFor(found.plan, stage);
+    if (!planned && stage !== 'speech') return null;
+    const { provider, unit } = planned ?? unitFor(found.plan, 'transcription');
     const { settings } = found.accounts[provider.id];
-    return { provider, unit, settings, capabilities: unit.capabilities(settings) };
+    const capabilities = unit.capabilities(settings);
+    return { provider, unit, settings, capabilities: planned ? capabilities : noSpeechCapabilities(capabilities) };
   }, [found, stage]);
 }
 
