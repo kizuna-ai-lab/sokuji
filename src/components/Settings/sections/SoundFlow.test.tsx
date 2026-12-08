@@ -697,6 +697,16 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
       }
     });
 
+    it('covers the lock with the switch\'s pointer area, so its hover tip reaches the lock', () => {
+      const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} notes={{ on: true }} switches={locked()} />);
+      for (const id of ['translate', 'otherHears', 'liveNotes', 'notesAfter'] as const) {
+        const g = container.querySelector(`[data-switch="${id}"]`)!;
+        const hit = rectArea(id, g.querySelector('.sound-flow__switch-hit')!);
+        const lock = lockArea(id, g.querySelector('.sound-flow__lock')!);
+        expect(hit.x1, id).toBeGreaterThanOrEqual(lock.x1);
+      }
+    });
+
     it('keeps the Passthrough lock right of its pill, inside the drawing', () => {
       const { container } = render(<SoundFlow {...ALL_ON} switches={locked()} />);
       const [l] = lockOf(container, 'passthrough');

@@ -37,7 +37,7 @@ interface FlowSwitchProps {
 }
 
 /** The lock's place from the pill's centre, and how far right the line breaks under it. */
-const LOCK = { above: { x: 9, y: -15, right: 16 }, right: { x: 22, y: -0.5, right: 28 }, inside: { x: 19, y: -0.5, right: 16 } } as const;
+const LOCK = { above: { x: 9, y: -15, right: 16 }, right: { x: 22, y: -0.5, right: 28 }, inside: { x: 19, y: -0.5, right: 22.5 } } as const;
 
 export function FlowSwitch({ sw, x, y, focusable, label, tip, hover, onHover, lockSide = 'above', inBox = false, children }: FlowSwitchProps) {
   const reasonId = useId();
