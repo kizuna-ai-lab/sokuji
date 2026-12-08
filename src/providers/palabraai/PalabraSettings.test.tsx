@@ -15,7 +15,8 @@ const slider = (label: string) => screen.getByLabelText(label) as HTMLInputEleme
 /** The voice picker's trigger inside a labelled row, by class (floating-ui's guards sit beside it while open). */
 const trigger = (root: HTMLElement = document.body) => root.querySelector('.voice-picker__trigger') as HTMLElement;
 const inGrid = () => within(screen.getByRole('grid'));
-const buttons = (label: string) => within(screen.getByRole('group', { name: label })).getAllByRole('button');
+/** A setting's on/off switch, by the setting's name. */
+const toggle = (label: string) => screen.getByRole('switch', { name: label });
 
 describe("Palabra AI's settings view (D18)", () => {
   it('draws, in the old order, the voice, speech processing and the audio buffer, and nothing in English of its own (ruling 10)', () => {
@@ -37,13 +38,13 @@ describe("Palabra AI's settings view (D18)", () => {
     render(<PalabraSettingsView settings={PALABRA_DEFAULTS} update={update} />);
     fireEvent.click(trigger());
     fireEvent.click(inGrid().getByRole('button', { name: 'Default High' }));
-    fireEvent.click(buttons('settings.sentenceSplitter')[1]);
-    fireEvent.click(buttons('settings.translatePartialTranscriptions')[0]);
+    // Each switch shows its stored value and writes the other one.
+    expect(toggle('settings.sentenceSplitter')).toHaveAttribute('aria-checked', 'true');
+    expect(toggle('settings.translatePartialTranscriptions')).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle('settings.sentenceSplitter'));
+    fireEvent.click(toggle('settings.translatePartialTranscriptions'));
     expect(update.mock.calls).toEqual([
       [{ voiceId: 'default_high', voiceName: 'Default High' }], [{ sentenceSplitterEnabled: false }], [{ translatePartialTranscriptions: true }],
-    ]);
-    expect(buttons('settings.sentenceSplitter').map((b) => [b.textContent, b.className])).toEqual([
-      ['settings.enabled', 'option-button active'], ['settings.disabled', 'option-button '],
     ]);
   });
 
@@ -74,15 +75,18 @@ describe("Palabra AI's settings view (D18)", () => {
   });
 
   it('locks every control while disabled', () => {
-    render(<PalabraSettingsView settings={PALABRA_DEFAULTS} update={vi.fn()} disabled />);
+    const update = vi.fn();
+    render(<PalabraSettingsView settings={PALABRA_DEFAULTS} update={update} disabled />);
     fireEvent.click(trigger());
     expect(inGrid().getByRole('button', { name: 'Default High' })).toBeDisabled();
     fireEvent.click(trigger());
     expect(slider('settings.desiredQueueLevel')).toBeDisabled();
     expect(slider('settings.maxQueueLevel')).toBeDisabled();
     for (const label of ['settings.sentenceSplitter', 'settings.translatePartialTranscriptions']) {
-      for (const b of buttons(label)) expect(b).toBeDisabled();
+      expect(toggle(label)).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(toggle(label));
     }
+    expect(update).not.toHaveBeenCalled();
   });
 });
 

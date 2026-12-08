@@ -53,9 +53,9 @@ beforeEach(() => {
 });
 
 describe('the launch', () => {
-  it('reads the nine keys', async () => {
+  it('reads the ten keys', async () => {
     await load({ version: '0.53.0', upgraded: true });
-    expect(Object.values(PROMPT_KEYS)).toHaveLength(9);
+    expect(Object.values(PROMPT_KEYS)).toHaveLength(10);
     expect(settings.getSetting.mock.calls.map(([key]) => key).sort()).toEqual(Object.values(PROMPT_KEYS).sort());
     // Strictly: a read that fails must not pass for "nothing seen".
     expect(settings.getSetting.mock.calls.every(([, , o]) => o?.strict === true)).toBe(true);
@@ -78,6 +78,22 @@ describe('the launch', () => {
     expect(state().flags.historyVisited).toBe(true);
   });
 
+  it('keeps the engine reminder closed while the flags were still being read', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    settings.getSetting.mockImplementation(async (key: string, def: unknown) => {
+      const value = settings.stored.has(key) ? settings.stored.get(key) : def;
+      await gate;
+      return value;
+    });
+    const loading = load({ version: '0.53.0', upgraded: true });
+    state().dismissLocalEngine();
+    release();
+    await loading;
+    settings.getSetting.mockImplementation(async (key: string, def: unknown) => (settings.stored.has(key) ? settings.stored.get(key) : def));
+    expect(state().flags.localEngineDismissed).toBe(true);
+  });
+
   it('a fresh install stores its version and keeps the card for the next launch', async () => {
     await load({ version: '0.53.0', upgraded: false });
     expect(state().cardLaunch).toBe(false);
@@ -97,12 +113,12 @@ describe('the launch', () => {
     for (const [key, value] of Object.entries({
       'prompts.firstSeenVersion': '0.52.0', 'prompts.batchSeen': FEATURE_BATCH, 'prompts.liveNotesIdleDismissed': true,
       'prompts.savedRowCount': 3, 'prompts.savedRowDismissed': false, 'prompts.historyVisited': true, 'prompts.historyTipDismissed': true,
-      'prompts.betaPlatformsDismissed': ['ios', 'windows'], 'prompts.recordHintDismissed': true,
+      'prompts.betaPlatformsDismissed': ['ios', 'windows'], 'prompts.recordHintDismissed': true, 'prompts.localEngineDismissed': true,
     })) settings.stored.set(key, value);
     await load({ version: '0.53.0', upgraded: false });
     expect(state().flags).toEqual({
       firstSeenVersion: '0.52.0', batchSeen: FEATURE_BATCH, liveNotesIdleDismissed: true, savedRowCount: 3, savedRowDismissed: false,
-      historyVisited: true, historyTipDismissed: true, betaPlatformsDismissed: ['ios'], recordHintDismissed: true,
+      historyVisited: true, historyTipDismissed: true, betaPlatformsDismissed: ['ios'], recordHintDismissed: true, localEngineDismissed: true,
     });
     expect(stored('prompts.firstSeenVersion')).toBe('0.52.0');
   });
@@ -225,9 +241,11 @@ describe('the slot', () => {
     state().markHistoryVisited();
     state().dismissHistoryTip();
     state().dismissBetaHint(['ios', 'android']);
-    expect(state().flags).toMatchObject({ liveNotesIdleDismissed: true, historyVisited: true, historyTipDismissed: true, betaPlatformsDismissed: ['android', 'ios'] });
+    state().dismissLocalEngine();
+    expect(state().flags).toMatchObject({ liveNotesIdleDismissed: true, historyVisited: true, historyTipDismissed: true, betaPlatformsDismissed: ['android', 'ios'], localEngineDismissed: true });
     expect([...settings.stored.entries()].filter(([key]) => key !== 'prompts.firstSeenVersion')).toEqual([
       ['prompts.liveNotesIdleDismissed', true], ['prompts.historyVisited', true], ['prompts.historyTipDismissed', true], ['prompts.betaPlatformsDismissed', ['android', 'ios']],
+      ['prompts.localEngineDismissed', true],
     ]);
   });
 

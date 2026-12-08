@@ -4,24 +4,10 @@ import { PalabraVoiceField } from './PalabraVoiceField';
 import { DESIRED_QUEUE_RANGE, effectiveQueue, MAX_QUEUE_RANGE, maxQueueFloor, type PalabraSettings as S } from './settings';
 import { SP, TR_TL } from '../../lib/lineup/types';
 import { StagePart } from '../../components/providers/stageParts';
+import { OnOffSwitch } from '../../components/providers/OnOffSwitch';
 
 /** Each leg's voice as its run speaks it (`config.ts`): moved beside the voice library. */
 export { PalabraVoiceSummary } from './PalabraVoiceSummary';
-
-/** An Enabled / Disabled pair, as the old block drew each of its three switches (`ProviderSpecificSettings.tsx:1341-1382, 1446-1461`). */
-function OnOff({ label, value, onChange, disabled }: { label: string; value: boolean; onChange(value: boolean): void; disabled: boolean }) {
-  const { t } = useTranslation();
-  return (
-    <div className="turn-detection-options" role="group" aria-label={label}>
-      <button type="button" className={`option-button ${value ? 'active' : ''}`} aria-pressed={value} onClick={() => onChange(true)} disabled={disabled}>
-        {t('settings.enabled', 'Enabled')}
-      </button>
-      <button type="button" className={`option-button ${!value ? 'active' : ''}`} aria-pressed={!value} onClick={() => onChange(false)} disabled={disabled}>
-        {t('settings.disabled', 'Disabled')}
-      </button>
-    </div>
-  );
-}
 
 /**
  * Palabra AI's own settings (D18): the old UI's Palabra sections
@@ -51,17 +37,18 @@ export function PalabraSettingsView({ settings, update, disabled = false, partic
       <StagePart stages={TR_TL}>
       <div className="settings-section">
         <h2>{t('settings.speechProcessing', 'Speech Processing')}</h2>
+        {/* On/off as a switch, as on the General page (owner, 2026-12-09). */}
         <div className="setting-item">
           <div className="setting-label">
             <span>{splitter}</span>
           </div>
-          <OnOff label={splitter} value={settings.sentenceSplitterEnabled} onChange={(sentenceSplitterEnabled) => update({ sentenceSplitterEnabled })} disabled={disabled} />
+          <OnOffSwitch label={splitter} value={settings.sentenceSplitterEnabled} onChange={(sentenceSplitterEnabled) => update({ sentenceSplitterEnabled })} disabled={disabled} />
         </div>
         <div className="setting-item">
           <div className="setting-label">
             <span>{partials}</span>
           </div>
-          <OnOff label={partials} value={settings.translatePartialTranscriptions} onChange={(translatePartialTranscriptions) => update({ translatePartialTranscriptions })} disabled={disabled} />
+          <OnOffSwitch label={partials} value={settings.translatePartialTranscriptions} onChange={(translatePartialTranscriptions) => update({ translatePartialTranscriptions })} disabled={disabled} />
         </div>
       </div>
       </StagePart>

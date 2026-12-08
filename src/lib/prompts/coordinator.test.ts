@@ -1,7 +1,7 @@
 // The one proactive prompt per launch: which prompt wants to show, which takes the slot, and the card's items.
 import { describe, it, expect } from 'vitest';
 import { FEATURE_BATCH } from './batch';
-import { cardItems, showing, takeSlot, upgradedBefore, wants } from './coordinator';
+import { DEFAULT_FLAGS, PROACTIVE_ORDER, SEEN_FLAGS, cardItems, showing, takeSlot, upgradedBefore, wants } from './coordinator';
 import type { MobilePlatform } from './mobileBeta';
 import { testFacts } from './testing';
 
@@ -92,6 +92,41 @@ describe('the other proactive prompts', () => {
     expect(showing('history_dot', 'history_dot', testFacts({ idle: false, covered: true }))).toBe(true);
     expect(showing('history_dot', 'history_dot', testFacts({ idle: false }))).toBe(true);
     expect(showing('history_dot', 'history_dot', testFacts({}, { historyVisited: true }))).toBe(false);
+  });
+});
+
+// The WASM/WebGPU engine is no longer updated where the native one is offered (owner, 2026-12-09): one reminder at
+// launch, while the line-up page's notice would show (the line-up has stages its switch would move).
+describe('the reminder that the WASM/WebGPU engine is no longer updated', () => {
+  it('wants to show while the switch would move a stage, until it is closed', () => {
+    expect(wants('local_engine', testFacts({ localEngine: true }))).toBe(true);
+    expect(wants('local_engine', testFacts({ localEngine: false }))).toBe(false);
+    expect(wants('local_engine', testFacts({ localEngine: true }, { localEngineDismissed: true }))).toBe(false);
+  });
+
+  it('comes first, before the card: it is about what the user runs today', () => {
+    expect(PROACTIVE_ORDER[0]).toBe('local_engine');
+    expect(takeSlot(null, testFacts({ localEngine: true }))).toBe('local_engine');
+    expect(takeSlot(null, testFacts({ localEngine: true }, { localEngineDismissed: true }))).toBe('try_features');
+    expect(takeSlot(null, testFacts({ localEngine: false }))).toBe('try_features');
+  });
+
+  it('waits for a quiet moment and gives nothing else the slot meanwhile', () => {
+    for (const busy of [{ idle: false }, { mainScreen: false }, { covered: true }]) expect(takeSlot(null, testFacts({ localEngine: true, ...busy }))).toBeNull();
+  });
+
+  it('shows while idle with nothing over the screen, and no longer once the stages have moved', () => {
+    expect(showing('local_engine', 'local_engine', testFacts({ localEngine: true }))).toBe(true);
+    expect(showing('local_engine', 'local_engine', testFacts({ localEngine: true, idle: false }))).toBe(false);
+    expect(showing('local_engine', 'local_engine', testFacts({ localEngine: true, covered: true }))).toBe(false);
+    expect(showing('local_engine', 'local_engine', testFacts({ localEngine: false }))).toBe(false);
+    expect(showing('local_engine', 'local_engine', testFacts({ localEngine: true }, { localEngineDismissed: true }))).toBe(false);
+    expect(showing('local_engine', 'try_features', testFacts({ localEngine: true }))).toBe(false);
+  });
+
+  it('is not seen before it is closed, and counts as ended when the flags cannot be read', () => {
+    expect(DEFAULT_FLAGS.localEngineDismissed).toBe(false);
+    expect(SEEN_FLAGS.localEngineDismissed).toBe(true);
   });
 });
 

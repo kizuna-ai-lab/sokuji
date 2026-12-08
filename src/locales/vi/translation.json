@@ -605,6 +605,8 @@
     "local_inference": {
       "name": "Thiết bị này",
       "nameWithNative": "Thiết bị này (WASM/WebGPU)",
+      "retiring": "Không còn được cập nhật",
+      "retiringHint": "Không còn được cập nhật. Hãy chuyển sang {{native}} trong “Phiên và âm thanh”.",
       "description": "Dùng được sau khi tải các mô hình về máy tính này; lần đầu cần tải vài GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
@@ -1903,13 +1905,6 @@
       "history": "Lịch sử và ghi chú",
       "general": "Chung"
     },
-    "groups": {
-      "session": "Phiên",
-      "providers": "Nhà cung cấp và mô hình",
-      "devices": "Thiết bị và hiển thị",
-      "data": "Dữ liệu",
-      "app": "Ứng dụng"
-    },
     "words": {
       "lineup": "ngôn ngữ, chế độ nói, nhấn để nói, chép lời, dịch, giọng nói, giọng, nhà cung cấp, mô hình, cách phối hợp, micro, micrô, khử ồn, tiếng vang, loa, tai nghe, nghe lại, truyền thẳng, micro ảo, micrô ảo, âm thanh hệ thống",
       "words": "danh sách từ, thuật ngữ, bảng thuật ngữ, bối cảnh",
@@ -1995,6 +1990,10 @@
       },
       "speechModeHint": "Khi nào một đoạn lời nói được gửi đi dịch; cố định trong phiên",
       "hint": "Dịch vụ nào làm từng khâu",
+      "localEngine": {
+        "notice": "“{{old}}” không còn được cập nhật. “{{native}}” nhanh hơn và dùng được nhiều mô hình nhận dạng hơn.",
+        "switch": "Chuyển sang {{native}}"
+      },
       "uses": {
         "turn": "Kết thúc câu",
         "key": "Phím",
@@ -2545,6 +2544,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone và Android"
+    },
+    "localEngine": {
+      "title": "“{{old}}” không còn được cập nhật",
+      "body": "Cách phối hợp của bạn đang dùng nó. “{{native}}” nhanh hơn và dùng được nhiều mô hình nhận dạng hơn.",
+      "showMe": "Xem ngay",
+      "notNow": "Để sau"
     }
   }
 }

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink } from 'lucide-react';
 import { AI_PROVIDERS_DOCS_URL } from '../../../services/providers/tutorialUrls';
@@ -8,6 +8,7 @@ import type { ProviderType } from '../../../types/Provider';
 import type { ProviderPath } from '../../../lib/setup/types';
 import { availablePaths, managedOptions, ownKeyOptions, offlineOptions, offlineFit, wizardProvider } from '../providerPaths';
 import { LineUpPreview } from '../LineUpPreview';
+import { useNativeRunsHere } from '../../../lib/lineup/useStagesToNative';
 import type { SetupAction, SetupDraft } from '../setupDraft';
 
 interface Props { draft: SetupDraft; dispatch: React.Dispatch<SetupAction> }
@@ -57,10 +58,19 @@ const StepProviderPath: React.FC<Props> = ({ draft, dispatch }) => {
   const managedFit = hosted.length === 0 || firstFitting ? { ok: true as const } : hosted[0].fit;
   const offline = offlineFit(scenario);
 
+  // The engine the no-key path sets up: the native one where it is offered and runs on this computer, since the
+  // WASM/WebGPU one is no longer updated there (owner, 2026-12-09). The desktop app is asked once whether it runs, and
+  // a path chosen before the answer came follows it.
+  useNativeRunsHere();
+  const offlineEngine = offlineOptions()[0];
+  useEffect(() => {
+    if (draft.providerPath === 'offline' && draft.provider !== offlineEngine) dispatch({ type: 'setProvider', provider: offlineEngine });
+  }, [draft.providerPath, draft.provider, offlineEngine, dispatch]);
+
   const choosePath = (path: ProviderPath) => {
     // Preselected with the first hosted service that fits: the recommended one unless the scenario rules it out.
     if (path === 'managed') dispatch({ type: 'setPath', path, provider: firstFitting });
-    else if (path === 'offline') dispatch({ type: 'setPath', path, provider: Provider.LOCAL_INFERENCE });
+    else if (path === 'offline') dispatch({ type: 'setPath', path, provider: offlineEngine });
     else dispatch({ type: 'setPath', path, provider: null });
   };
 

@@ -94,6 +94,15 @@ const COPY: Record<string, [string, string]> = {
     'iPhone and Android',
     'iPhone 和 Android',
   ],
+  // The reminder that the WASM/WebGPU engine is no longer updated, as the owner wrote it (2026-12-09): the engines'
+  // names come from their own keys.
+  'prompts.localEngine.title': ['{{old}} is no longer updated', '「{{old}}」不再更新'],
+  'prompts.localEngine.body': [
+    'Your line-up uses it. {{native}} is faster and can use more recognition models.',
+    '你的会话组成在用它。「{{native}}」更快，能用的识别模型也更多。',
+  ],
+  'prompts.localEngine.showMe': ['Show me', '去看看'],
+  'prompts.localEngine.notNow': ['Not now', '知道了'],
 };
 
 /** A platform's own name: the same word in every language. */

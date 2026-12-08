@@ -2,18 +2,21 @@
 // no-key path as it is, and shows the line-up each choice sets up.
 import { useReducer } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within, act } from '@testing-library/react';
 
 vi.mock('../../../utils/environment', async (orig) => ({
   ...(await orig<typeof import('../../../utils/environment')>()),
   isKizunaAIEnabled: () => true, isElectron: () => true, isExtension: () => false,
 }));
+// The desktop app's providers, or the extension's: everything released but the native engine.
+const native = vi.hoisted(() => ({ offered: true }));
 vi.mock('../../../providers/registry', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../providers/registry')>();
-  return { ...actual, presentProviders: () => actual.RELEASED };
+  return { ...actual, presentProviders: () => actual.RELEASED.filter((p) => native.offered || p.id !== 'local_native') };
 });
 
 import StepProviderPath from './StepProviderPath';
+import { useNativeModelStore } from '../../../stores/nativeModelStore';
 import { initialDraft, setupReducer, type SetupDraft } from '../setupDraft';
 import type { ScenarioId } from '../../../lib/setup/types';
 
@@ -69,5 +72,55 @@ describe('the provider step', () => {
     expect(screen.queryByRole('group', { name: 'The line-up this sets up' })).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: /^OpenAI Live/ }));
     expect(within(preview()).getAllByText('OpenAI Live')).toHaveLength(3);
+  });
+});
+
+// The WASM/WebGPU engine is no longer updated where the native one is offered (owner, 2026-12-09): there the no-key
+// path sets up the native engine, with Bing and Edge beside it as before.
+describe('the no-key path on the desktop app', () => {
+  const realRefresh = useNativeModelStore.getState().refreshBundle;
+  afterEach(() => {
+    native.offered = true;
+    useNativeModelStore.setState({ bundleStatus: 'unknown', refreshBundle: realRefresh });
+  });
+  const noKeyLineUp = () => {
+    fireEvent.click(screen.getByRole('radio', { name: /No key needed/ }));
+    return within(preview());
+  };
+
+  it('sets up the native engine on a computer it runs on, with Bing and Edge beside it', () => {
+    useNativeModelStore.setState({ bundleStatus: 'absent' });
+    render(<Harness scenario="two-way-voice" />);
+    const rows = noKeyLineUp();
+    expect(rows.getByText('This device (Native)')).toBeInTheDocument();
+    expect(rows.queryByText('This device')).toBeNull();
+    expect(rows.getByText('Bing')).toBeInTheDocument();
+    expect(rows.getByText('Edge')).toBeInTheDocument();
+  });
+
+  it('sets up the WASM/WebGPU engine on a computer the native engine cannot run on', () => {
+    useNativeModelStore.setState({ bundleStatus: 'unsupported' });
+    render(<Harness scenario="two-way-voice" />);
+    expect(noKeyLineUp().getByText('This device')).toBeInTheDocument();
+  });
+
+  it('asks the desktop app once whether the native engine runs on this computer, and follows the answer', () => {
+    const refreshBundle = vi.fn(async () => {});
+    useNativeModelStore.setState({ bundleStatus: 'unknown', refreshBundle });
+    render(<Harness scenario="two-way-voice" />);
+    expect(refreshBundle).toHaveBeenCalledTimes(1);
+    expect(noKeyLineUp().getByText('This device')).toBeInTheDocument();
+    // The answer comes after the path was chosen: the path sets up the engine it now says.
+    act(() => { useNativeModelStore.setState({ bundleStatus: 'ready' }); });
+    expect(within(preview()).getByText('This device (Native)')).toBeInTheDocument();
+  });
+
+  it('is unchanged in the extension and on the web, where the native engine is not offered', () => {
+    native.offered = false;
+    const refreshBundle = vi.fn(async () => {});
+    useNativeModelStore.setState({ bundleStatus: 'ready', refreshBundle });
+    render(<Harness scenario="two-way-voice" />);
+    expect(noKeyLineUp().getByText('This device')).toBeInTheDocument();
+    expect(refreshBundle).not.toHaveBeenCalled();
   });
 });

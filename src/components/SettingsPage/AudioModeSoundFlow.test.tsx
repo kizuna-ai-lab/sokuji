@@ -97,7 +97,7 @@ describe('session and audio: the mode and where the sound goes', () => {
     expect(leg('otherHears')).toHaveClass('is-off');
     // The voice still goes into its translation: that line stays lit.
     expect(side('mine').querySelector('.sound-flow__leg:not([data-leg])')).toHaveClass('is-on');
-    expect([...side('mine').querySelectorAll('.sound-flow__box')].map((b) => b.textContent)).toContain('Translate');
+    expect([...side('mine').querySelectorAll('.sound-flow__box')].map((b) => [...b.querySelectorAll('text')].map((t) => t.textContent).join(''))).toContain('Translate');
     expect(leg('mineTranslate')).toHaveClass('is-on');
   });
 
@@ -184,9 +184,9 @@ describe('session and audio — where the sound goes', () => {
       fireEvent.click(screen.getAllByRole('button', { name: `Go to the “${name}” setting` })[0]);
       return useSettingsStore.getState().settingsNavigationTarget;
     };
-    expect(go('Transcribe')).toBe('lineup-transcription');
-    expect(go('Translate')).toBe('lineup-translation');
-    expect(go('Speech')).toBe('lineup-speech');
+    expect(go('Transcribe')).toBe('lineup-transcription-part');
+    expect(go('Translate')).toBe('lineup-translation-part');
+    expect(go('Speech')).toBe('lineup-speech-part');
     expect(go('Notes')).toBe('lineup-notes');
   });
 });

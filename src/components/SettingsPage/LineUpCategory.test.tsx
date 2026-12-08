@@ -28,11 +28,12 @@ vi.mock('../providers/ProviderOwnSettings', async () => {
     ProviderTurnDetectionControls: () => <div id="turn-detection-tuning-section" />,
   };
 });
-// Every released provider offered, and signed in: the list shows what a signed-in user of a release sees.
+// Every released provider offered, and signed in: the list shows what a signed-in user of a release sees. The extension
+// offers no native engine.
 const noHosted = vi.hoisted(() => ({ value: false }));
 vi.mock('../../providers/registry', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../providers/registry')>();
-  return { ...actual, presentProviders: () => (noHosted.value ? actual.RELEASED.filter((p) => p.kind !== 'managed') : actual.RELEASED) };
+  return { ...actual, presentProviders: () => actual.RELEASED.filter((p) => (!noHosted.value || p.kind !== 'managed') && (env.electron || p.id !== 'local_native')) };
 });
 const authState = vi.hoisted(() => ({ signedIn: true }));
 vi.mock('../providers/useAuthContext', () => ({ useAuthContext: () => ({ signedIn: authState.signedIn, getToken: async () => null }) }));
@@ -249,18 +250,39 @@ describe('languages and line-up', () => {
     render(<LineUpCategory locked={false} />);
     const translation = optionTexts('Translation');
     // A service with no key is not offered (owner, 2026-12-08): Soniox and OpenAI Realtime are chosen on no stage here.
-    expect(translation).toEqual(expect.arrayContaining(['KizunaAI (Soniox)', 'KizunaAI (Qwen)', 'This device (WASM/WebGPU)', 'Bing']));
+    expect(translation).toEqual(expect.arrayContaining(['KizunaAI (Soniox)', 'KizunaAI (Qwen)', 'This device (WASM/WebGPU) (No longer updated)', 'Bing']));
     expect(translation.filter((t) => t.startsWith('KizunaAI (Soniox)'))).toHaveLength(1);
     expect(translation.some((t) => t.startsWith('Soniox') || t.startsWith('OpenAI Realtime'))).toBe(false);
     const speech = optionTexts('Speech');
     expect(speech).toContain('Edge');
     expect(speech).not.toContain('Bing');
-    // Bing and Edge are listed once each, right after the engines on this device (This device and, flagged, Local
-    // Native, #578 ruling 1), as before they were providers of their own.
+    // Bing and Edge are listed once each, right after the engines on this device (#578 ruling 1), as before they were
+    // providers of their own; the native engine first, the WASM/WebGPU one no longer being updated (owner, 2026-12-09).
     expect(translation.filter((t) => t === 'Bing')).toHaveLength(1);
     expect(speech.filter((t) => t === 'Edge')).toHaveLength(1);
-    expect(translation.slice(translation.indexOf('This device (WASM/WebGPU)'), translation.indexOf('This device (WASM/WebGPU)') + 3)).toEqual(['This device (WASM/WebGPU)', 'This device (Native)', 'Bing']);
-    expect(speech.slice(speech.indexOf('This device (WASM/WebGPU)'), speech.indexOf('This device (WASM/WebGPU)') + 3)).toEqual(['This device (WASM/WebGPU)', 'This device (Native)', 'Edge']);
+    expect(translation.slice(translation.indexOf('This device (Native)'), translation.indexOf('This device (Native)') + 3)).toEqual(['This device (Native)', 'This device (WASM/WebGPU) (No longer updated)', 'Bing']);
+    expect(speech.slice(speech.indexOf('This device (Native)'), speech.indexOf('This device (Native)') + 3)).toEqual(['This device (Native)', 'This device (WASM/WebGPU) (No longer updated)', 'Edge']);
+  });
+
+  // Owner, 2026-12-09: where the native engine is offered, the WASM/WebGPU engine is no longer updated; its option
+  // says so and stays a choice on every stage, the chosen one included. The extension, with no native engine, keeps
+  // it as it was.
+  it('tags the WASM/WebGPU engine "No longer updated" on the desktop, still a choice; the extension keeps it untagged', () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null }, stored: true });
+    const { unmount } = render(<LineUpCategory locked={false} />);
+    for (const stage of ['Transcription', 'Translation', 'Speech']) {
+      const options = within(screen.getByRole('combobox', { name: stage })).getAllByRole('option') as HTMLOptionElement[];
+      const wasm = options.find((o) => o.value === 'local_inference')!;
+      expect(wasm.textContent, stage).toBe('This device (WASM/WebGPU) (No longer updated)');
+      expect(wasm.disabled, stage).toBe(false);
+      expect(options.find((o) => o.value === 'local_native')?.textContent, stage).toBe('This device (Native)');
+    }
+    unmount();
+    env.electron = false;
+    render(<LineUpCategory locked={false} />);
+    const options = within(screen.getByRole('combobox', { name: 'Transcription' })).getAllByRole('option') as HTMLOptionElement[];
+    expect(options.find((o) => o.value === 'local_inference')?.textContent).toBe('This device');
+    expect(options.some((o) => o.value === 'local_native')).toBe(false);
   });
 
   // Owner, 2026-12-08: a list offers what can be used. KizunaAI always, first; the current choice; the services that need
@@ -365,8 +387,8 @@ describe('languages and line-up', () => {
     it('offers This device, This device (Native), Bing and Edge with no key', () => {
       useLineUpStore.setState({ lineUp: here, stored: true });
       render(<LineUpCategory locked={false} />);
-      expect(optionTexts('Translation')).toEqual(expect.arrayContaining(['This device (WASM/WebGPU)', 'This device (Native)', 'Bing']));
-      expect(optionTexts('Speech')).toEqual(expect.arrayContaining(['This device (WASM/WebGPU)', 'This device (Native)', 'Edge']));
+      expect(optionTexts('Translation')).toEqual(expect.arrayContaining(['This device (WASM/WebGPU) (No longer updated)', 'This device (Native)', 'Bing']));
+      expect(optionTexts('Speech')).toEqual(expect.arrayContaining(['This device (WASM/WebGPU) (No longer updated)', 'This device (Native)', 'Edge']));
     });
   });
 
@@ -1945,5 +1967,114 @@ describe('the notes card', () => {
     render(<LineUpCategory locked />);
     fireEvent.click(within(notesCard()).getByRole('button', { name: 'OpenAI Text Model options' }));
     expect(within(notesCard()).getByRole('combobox', { name: 'Reasoning effort' })).toBeDisabled();
+  });
+});
+
+// Owner, 2026-12-09: where the native engine is offered, the WASM/WebGPU engine is no longer updated. One notice at the
+// top of the line-up says so while a stage the switch can move is on it, and one press moves those stages to the native
+// engine, as choosing it in each card would; nothing is downloaded, the cards then say what the native engine needs.
+describe('the notice that leads from the WASM/WebGPU engine to the native one', () => {
+  const ALL_WASM = { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null };
+  const voice = (language: string) => ({ id: `tts-${language}`, name: `tts-${language}`, languages: [language], recommended: true, tiers: [], order: 0, repo: `org/tts-${language}`, kind: 'tts' as const });
+  const NOTICE = 'This device (WASM/WebGPU) is no longer updated. This device (Native) is faster and can use more recognition models.';
+  const SWITCH = 'Switch to This device (Native)';
+  const { installBundle, download } = useNativeModelStore.getState();
+  const notice = () => document.getElementById('lineup-local-engine-section');
+  beforeEach(() => {
+    // This machine has an engine built for it, not installed yet; its catalog is empty until it is.
+    useNativeModelStore.setState({ bundleStatus: 'absent', catalog: {}, installBundle: vi.fn(async () => {}), download: vi.fn(async () => {}) });
+    useProviderStore.setState({ intent: { source: 'ja', target: 'en' }, legs: ['speaker'] });
+    runsOn('local_inference');
+  });
+  afterEach(() => {
+    useNativeModelStore.setState({ bundleStatus: 'unknown', catalog: {}, installBundle, download });
+    useProviderStore.setState({ intent: undefined, legs: ['speaker'] });
+  });
+
+  it('says so once, at the top of the line-up, while stages are on it', () => {
+    useLineUpStore.setState({ lineUp: ALL_WASM, stored: true });
+    render(<LineUpCategory locked={false} />);
+    expect(screen.getAllByText(NOTICE)).toHaveLength(1);
+    const box = notice()!;
+    expect(box).toHaveTextContent(NOTICE);
+    expect(within(box).getByRole('button', { name: SWITCH })).toBeEnabled();
+    const list = document.getElementById('lineup-section')!;
+    expect(list.contains(box)).toBe(true);
+    const firstCard = list.querySelector('.lineup-stage')!;
+    expect(box.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('moves every stage it can to the native engine with one press, each a choice counted as one, and downloads nothing', async () => {
+    useNativeModelStore.setState({ catalog: { 'tts-en': voice('en') } });
+    useLineUpStore.setState({ lineUp: ALL_WASM, stored: true });
+    render(<LineUpCategory locked={false} />);
+    fireEvent.click(screen.getByRole('button', { name: SWITCH }));
+    await waitFor(() => expect(useLineUpStore.getState().lineUp).toMatchObject({ transcription: 'local_native', translation: 'local_native', speech: 'local_native' }));
+    await waitFor(() => expect(tracked).toHaveLength(3));
+    expect(tracked.map(([name, props]) => [name, (props as { stage: string; from: string; to: string }).stage, (props as { from: string }).from, (props as { to: string }).to])).toEqual([
+      ['lineup_changed', 'transcription', 'local_inference', 'local_native'],
+      ['lineup_changed', 'translation', 'local_inference', 'local_native'],
+      ['lineup_changed', 'speech', 'local_inference', 'local_native'],
+    ]);
+    expect(useNativeModelStore.getState().installBundle).not.toHaveBeenCalled();
+    expect(useNativeModelStore.getState().download).not.toHaveBeenCalled();
+    await waitFor(() => expect(notice()).toBeNull());
+  });
+
+  it('moves only the stages on that engine: Bing and Edge stay', async () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null }, stored: true });
+    render(<LineUpCategory locked={false} />);
+    fireEvent.click(screen.getByRole('button', { name: SWITCH }));
+    await waitFor(() => expect(useLineUpStore.getState().lineUp).toMatchObject({ transcription: 'local_native', translation: 'bing', speech: 'edge' }));
+    await waitFor(() => expect(notice()).toBeNull());
+    expect(tracked).toHaveLength(1);
+  });
+
+  it('leaves speech where no native voice is known for each language the session speaks into, and is gone once nothing else is left', async () => {
+    // Both sides are read aloud: English and Japanese; the native engine has an English voice only.
+    useNativeModelStore.setState({ catalog: { 'tts-en': voice('en') } });
+    useProviderStore.setState({ legs: ['speaker', 'participant'] });
+    useLineUpStore.setState({ lineUp: ALL_WASM, stored: true });
+    render(<LineUpCategory locked={false} />);
+    fireEvent.click(screen.getByRole('button', { name: SWITCH }));
+    await waitFor(() => expect(useLineUpStore.getState().lineUp).toMatchObject({ transcription: 'local_native', translation: 'local_native', speech: 'local_inference' }));
+    await waitFor(() => expect(notice()).toBeNull());
+  });
+
+  it('says nothing for speech alone while no native voice is known (the engine not installed yet)', () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'local_inference', summarisation: null }, stored: true });
+    render(<LineUpCategory locked={false} />);
+    expect(notice()).toBeNull();
+    expect(screen.queryByRole('button', { name: SWITCH })).toBeNull();
+  });
+
+  it('says nothing where this machine cannot run the native engine, nor before it is known whether it can', () => {
+    useLineUpStore.setState({ lineUp: ALL_WASM, stored: true });
+    for (const bundleStatus of ['unsupported', 'unknown'] as const) {
+      useNativeModelStore.setState({ bundleStatus });
+      const { unmount } = render(<LineUpCategory locked={false} />);
+      expect(notice(), bundleStatus).toBeNull();
+      unmount();
+    }
+  });
+
+  it('says nothing in the extension, which has no native engine', () => {
+    env.electron = false;
+    useLineUpStore.setState({ lineUp: ALL_WASM, stored: true });
+    render(<LineUpCategory locked={false} />);
+    expect(notice()).toBeNull();
+  });
+
+  it('says nothing when no stage is on the WASM/WebGPU engine', () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'local_native', translation: 'bing', speech: 'edge', summarisation: null }, stored: true });
+    render(<LineUpCategory locked={false} />);
+    expect(notice()).toBeNull();
+  });
+
+  it('during a session its button is disabled, as the line-up choices are', () => {
+    useLineUpStore.setState({ lineUp: ALL_WASM, stored: true });
+    render(<LineUpCategory locked />);
+    expect(notice()).toHaveTextContent(NOTICE);
+    expect(screen.getByRole('button', { name: SWITCH })).toBeDisabled();
   });
 });

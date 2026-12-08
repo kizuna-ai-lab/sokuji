@@ -16,6 +16,15 @@ describe('the line-up catalog', () => {
     expect(belongsTo({ transcription: 'local_inference', translation: 'soniox', speech: 'edge' }, 'local_inference')).toBe(false);
   });
 
+  it('the free line-up on the native engine belongs to it, as the no-key path of the desktop app sets it up', () => {
+    expect(belongsTo({ transcription: 'local_native', translation: 'bing', speech: 'edge' }, 'local_native')).toBe(true);
+    expect(belongsTo({ transcription: 'local_native', translation: 'local_native', speech: 'local_native' }, 'local_native')).toBe(true);
+    expect(belongsTo({ transcription: 'local_native', translation: 'soniox', speech: 'edge' }, 'local_native')).toBe(false);
+    expect(belongsTo({ transcription: 'local_native', translation: 'bing', speech: 'edge' }, 'local_inference')).toBe(false);
+    // Choosing the native engine on a stage keeps its own defaults: the free line-up is the wizard's.
+    expect(hostDefaults('local_native')).toEqual({ transcription: 'local_native', translation: 'local_native', speech: 'local_native' });
+  });
+
   it('a host runs Bing and Edge beside the local provider by default, and itself on every stage elsewhere', () => {
     expect(hostDefaults('local_inference')).toEqual({ transcription: 'local_inference', translation: 'bing', speech: 'edge' });
     expect(hostDefaults('soniox')).toEqual({ transcription: 'soniox', translation: 'soniox', speech: 'soniox' });

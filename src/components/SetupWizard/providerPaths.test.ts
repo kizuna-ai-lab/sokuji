@@ -58,7 +58,8 @@ describe('providerPaths', () => {
     expect(managedOption('subtitle-myself')).toEqual({ id: Provider.KIZUNA_AI_SONIOX, fit: { ok: true } });
   });
 
-  it('offline offers only the in-app engine, on Electron too — LocalNative is not on the branch', () => {
+  // The engine the no-key path sets up where the native one runs on this computer: providerPaths.native.test.ts.
+  it('offline offers only the WASM/WebGPU engine until the native engine is known to run on this computer', () => {
     expect(offlineOptions()).toEqual([Provider.LOCAL_INFERENCE]);
   });
 
@@ -76,7 +77,7 @@ describe('providerPaths', () => {
       expect(offersRecord({ scenario: 'be-heard', providerPath: 'offline', provider: Provider.LOCAL_INFERENCE })).toBe(true);
     });
 
-    it('refuses an offline record for local_native — not on the branch', () => {
+    it('refuses an offline record for local_native until the native engine is known to run on this computer', () => {
       expect(offersRecord({ scenario: 'be-heard', providerPath: 'offline', provider: Provider.LOCAL_NATIVE })).toBe(false);
     });
 

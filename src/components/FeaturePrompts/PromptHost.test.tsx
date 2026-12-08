@@ -39,6 +39,12 @@ const tour = vi.hoisted(() => ({ active: false }));
 vi.mock('../Tour/TourProvider', () => ({ useTour: () => ({ active: tour.active }) }));
 const auth = vi.hoisted(() => ({ isLoaded: true, isSignedIn: false, userId: undefined as string | undefined }));
 vi.mock('../../lib/auth/hooks', () => ({ useAuth: () => ({ ...auth }) }));
+// The providers of this file's platform, or the desktop app's with the native engine, for the engine reminder's tests.
+const native = vi.hoisted(() => ({ offered: false }));
+vi.mock('../../providers/registry', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../providers/registry')>();
+  return { ...actual, presentProviders: (...args: Parameters<typeof actual.presentProviders>) => (native.offered ? actual.RELEASED : actual.presentProviders(...args)) };
+});
 
 // The line-up's catalog, as the app registers it at start.
 import '../../providers/registry';
@@ -46,6 +52,7 @@ import { betaOffered, hasImportedRecord, importAccess, liveNotesAccess } from '.
 import { useFeaturePrompts } from '../../stores/featurePromptsStore';
 import { useLayoutStore } from '../../stores/layoutStore';
 import { useLineUpStore } from '../../stores/lineUpStore';
+import { useNativeModelStore } from '../../stores/nativeModelStore';
 import { useProviderStore } from '../../stores/providerStore';
 import useSettingsStore from '../../stores/settingsStore';
 import useUpdateStore from '../../stores/updateStore';
@@ -84,6 +91,7 @@ describe('PromptHost', () => {
     expect(env()).toEqual({
       ready: true, idle: false, mainScreen: true, covered: false,
       liveNotes: { on: false, explained: false, access: 'ready' }, importAccess: { ready: true }, imported: false, betaOffered: false,
+      localEngine: false,
     });
     expect(prompts().slot).toBeNull();
     run.phase = 'idle';
@@ -304,5 +312,83 @@ describe('PromptHost', () => {
     expect(screen.queryByRole('dialog', { name: 'Try these features' })).toBeNull();
     await settle();
     expect(screen.getByRole('dialog', { name: 'Try these features' })).toBeTruthy();
+  });
+});
+
+// The WASM/WebGPU engine is no longer updated where the native one is offered (owner, 2026-12-09): the host tells the
+// store whether the line-up page's notice would show, and the reminder takes the launch before every other prompt.
+describe('PromptHost — the reminder about the WASM/WebGPU engine', () => {
+  const realRefresh = useNativeModelStore.getState().refreshBundle;
+  const onWasm = { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null };
+  beforeEach(() => {
+    native.offered = true;
+    useNativeModelStore.setState({ bundleStatus: 'absent' });
+    useLineUpStore.setState({ lineUp: onWasm, stored: true } as never);
+  });
+  afterEach(() => {
+    native.offered = false;
+    useNativeModelStore.setState({ bundleStatus: 'unknown', refreshBundle: realRefresh });
+  });
+
+  it('says the switch would move a stage, and the reminder takes the launch before the card', async () => {
+    render(<PromptHost />);
+    await settle();
+    expect(env()).toMatchObject({ ready: true, localEngine: true });
+    expect(prompts()).toMatchObject({ slot: 'local_engine', card: null });
+    expect(screen.getByRole('dialog', { name: 'This device (WASM/WebGPU) is no longer updated' })).toBeTruthy();
+  });
+
+  it('is not ready until the desktop app has said whether the native engine runs on this computer', async () => {
+    let answer!: () => void;
+    const refreshBundle = vi.fn(() => new Promise<void>((resolve) => {
+      answer = () => { useNativeModelStore.setState({ bundleStatus: 'absent' }); resolve(); };
+    }));
+    useNativeModelStore.setState({ bundleStatus: 'unknown', refreshBundle });
+    render(<PromptHost />);
+    await settle();
+    expect(refreshBundle).toHaveBeenCalledTimes(1);
+    expect(env()).toMatchObject({ ready: false, localEngine: false });
+    expect(prompts().slot).toBeNull();
+    await act(async () => answer());
+    await settle();
+    expect(env()).toMatchObject({ ready: true, localEngine: true });
+    expect(prompts().slot).toBe('local_engine');
+  });
+
+  it('goes on without the reminder when the desktop app gives no answer', async () => {
+    useNativeModelStore.setState({ bundleStatus: 'unknown', refreshBundle: vi.fn(async () => {}) });
+    render(<PromptHost />);
+    await settle();
+    expect(env()).toMatchObject({ ready: true, localEngine: false });
+    expect(prompts().slot).toBe('try_features');
+  });
+
+  it('has nothing to move on a computer the native engine cannot run on', async () => {
+    useNativeModelStore.setState({ bundleStatus: 'unsupported' });
+    render(<PromptHost />);
+    await settle();
+    expect(env()).toMatchObject({ ready: true, localEngine: false });
+    expect(prompts().slot).toBe('try_features');
+  });
+
+  it('has nothing to move once the stages are on the native engine', async () => {
+    render(<PromptHost />);
+    await settle();
+    expect(env()?.localEngine).toBe(true);
+    act(() => useLineUpStore.setState({ lineUp: { ...onWasm, transcription: 'local_native' }, stored: true } as never));
+    await settle();
+    expect(env()?.localEngine).toBe(false);
+    expect(screen.queryByRole('dialog', { name: 'This device (WASM/WebGPU) is no longer updated' })).toBeNull();
+  });
+
+  it('has nothing to move where the native engine is not offered, and asks the desktop app nothing', async () => {
+    native.offered = false;
+    const refreshBundle = vi.fn(async () => {});
+    useNativeModelStore.setState({ bundleStatus: 'unknown', refreshBundle });
+    render(<PromptHost />);
+    await settle();
+    expect(env()).toMatchObject({ ready: true, localEngine: false });
+    expect(refreshBundle).not.toHaveBeenCalled();
+    expect(prompts().slot).toBe('try_features');
   });
 });

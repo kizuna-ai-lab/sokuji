@@ -4,7 +4,10 @@
 // otherwise.
 import { DEFAULT_FLAGS, type PromptEnv, type PromptFacts, type PromptFlags } from './coordinator';
 
-/** Ready, idle, on the main screen with nothing over it; live notes off and usable, import ready, nothing imported, no beta. */
+/**
+ * Ready, idle, on the main screen with nothing over it; live notes off and usable, import ready, nothing imported, no
+ * beta, nothing on the WASM/WebGPU engine to move.
+ */
 export function testEnv(over: Partial<PromptEnv> = {}): PromptEnv {
   return {
     ready: true,
@@ -15,6 +18,7 @@ export function testEnv(over: Partial<PromptEnv> = {}): PromptEnv {
     importAccess: { ready: true },
     imported: false,
     betaOffered: false,
+    localEngine: false,
     ...over,
   };
 }

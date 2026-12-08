@@ -25,6 +25,8 @@ export interface PromptFlags {
   /** The open platforms, sorted, when the beta was last dismissed. */
   betaPlatformsDismissed: MobilePlatform[] | null;
   recordHintDismissed: boolean;
+  /** The reminder that the WASM/WebGPU engine is no longer updated was closed, either way. */
+  localEngineDismissed: boolean;
 }
 
 /** Nothing stored yet. */
@@ -38,6 +40,7 @@ export const DEFAULT_FLAGS: PromptFlags = {
   historyTipDismissed: false,
   betaPlatformsDismissed: null,
   recordHintDismissed: false,
+  localEngineDismissed: false,
 };
 
 /**
@@ -54,6 +57,7 @@ export const SEEN_FLAGS: PromptFlags = {
   historyTipDismissed: true,
   betaPlatformsDismissed: ['android', 'ios'],
   recordHintDismissed: true,
+  localEngineDismissed: true,
 };
 
 /** The app's state as the prompt host reads it. */
@@ -72,6 +76,11 @@ export interface PromptEnv {
   imported: boolean;
   /** The line-up transcribes with Kizuna AI's hosted service, in a Kizuna AI build. */
   betaOffered: boolean;
+  /**
+   * The line-up has stages on the WASM/WebGPU engine that the switch to the native one would move (`stagesToNative`):
+   * the line-up page's notice shows. Never where the native engine is not offered or cannot run on this computer.
+   */
+  localEngine: boolean;
 }
 
 /** All the rules read: the app's state, this launch's card, the flags and the open beta platforms. */
@@ -83,10 +92,13 @@ export interface PromptFacts extends PromptEnv {
 }
 
 /** The prompts that take the launch's slot: ③ and ⑦ answer the user's own action and never do. */
-export type ProactivePrompt = 'try_features' | 'live_notes_idle' | 'mobile_beta_hint' | 'history_dot';
+export type ProactivePrompt = 'local_engine' | 'try_features' | 'live_notes_idle' | 'mobile_beta_hint' | 'history_dot';
 
-/** ① → ② → ⑥ → ④-dot. */
-export const PROACTIVE_ORDER: readonly ProactivePrompt[] = ['try_features', 'live_notes_idle', 'mobile_beta_hint', 'history_dot'];
+/**
+ * The engine reminder → ① → ② → ⑥ → ④-dot. The reminder that the WASM/WebGPU engine is no longer updated comes first:
+ * it is about what the user runs today (owner, 2026-12-09).
+ */
+export const PROACTIVE_ORDER: readonly ProactivePrompt[] = ['local_engine', 'try_features', 'live_notes_idle', 'mobile_beta_hint', 'history_dot'];
 
 export type CardItem =
   | { kind: 'live-notes'; action: 'set-up' | 'sign-in' }
@@ -115,6 +127,8 @@ export function cardItems(f: PromptFacts, reopened: boolean): CardItem[] {
 /** Whether a proactive prompt's own conditions hold; the slot and the screen are `takeSlot`'s and `showing`'s. */
 export function wants(p: ProactivePrompt, f: PromptFacts): boolean {
   switch (p) {
+    case 'local_engine':
+      return f.localEngine && !f.flags.localEngineDismissed;
     case 'try_features':
       return f.cardLaunch && f.flags.batchSeen !== FEATURE_BATCH && cardItems(f, false).length > 0;
     case 'live_notes_idle':

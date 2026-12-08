@@ -1,13 +1,22 @@
 // Owner, 2026-11-15: Bing's and Edge's line is their description, not a credit; the closed select shows one line.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, renderHook } from '@testing-library/react';
 import { resolve } from 'node:path';
 import { compile } from 'sass';
 import '../../locales';
+
+// Whether the native engine is offered: the desktop app offers it, the extension and the web never do.
+const native = vi.hoisted(() => ({ offered: false }));
+vi.mock('../../providers/registry', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../providers/registry')>();
+  return { ...actual, presentProviders: () => actual.RELEASED.filter((p) => native.offered || p.id !== 'local_native') };
+});
 import { bingProvider } from '../../providers/bing/provider';
 import { edgeProvider } from '../../providers/edge/provider';
 import { RELEASED } from '../../providers/registry';
 import { optionText, ProviderOption, useOptionModel } from './ProviderOption';
+
+beforeEach(() => { native.offered = false; });
 
 describe('a provider option', () => {
   // Bing and Edge are online providers of their own: their icon, their name and their one line (`providers.<id>.*`).
@@ -65,5 +74,47 @@ describe('a provider option', () => {
     expect(option.disabled).toBe(true);
     expect(option.querySelector('.provider-needs')).toBeNull();
     expect(option.querySelector('.provider-blocked')?.textContent).toBe('reads only its own translation');
+  });
+  // Owner, 2026-12-09: where the native engine is offered, the WASM/WebGPU engine is no longer updated. Its option says
+  // so after its name, in a small grey tag, and stays a choice: people still running on it keep their line-up.
+  it('tags the WASM/WebGPU engine "No longer updated" where the native engine is offered, and leaves it a choice', () => {
+    native.offered = true;
+    const { result } = renderHook(() => useOptionModel());
+    const local = RELEASED.find((p) => p.id === 'local_inference')!;
+    const m = result.current(local.id, local);
+    expect(m.retiring).toBe('No longer updated');
+    expect(m.blocked).toBeUndefined();
+    expect(m.name).toBe('This device (WASM/WebGPU)');
+    expect(optionText(m)).toBe('This device (WASM/WebGPU) (No longer updated)');
+    // What it needs or why it cannot be combined still follows.
+    expect(optionText({ ...m, blocked: 'reads only its own translation' })).toBe('This device (WASM/WebGPU) (No longer updated) (reads only its own translation)');
+    const nativeEngine = RELEASED.find((p) => p.id === 'local_native')!;
+    expect(result.current(nativeEngine.id, nativeEngine).retiring).toBeUndefined();
+    for (const rich of [false, true]) {
+      const { container, unmount } = render(<select><ProviderOption model={m} rich={rich} /></select>);
+      const option = container.querySelector('option')!;
+      expect(option.disabled).toBe(false);
+      expect(option.textContent).toContain('No longer updated');
+      if (rich) {
+        expect(option.querySelector('.provider-name-line .provider-retiring')?.textContent).toBe('No longer updated');
+        expect(option.querySelector('.provider-blocked, .provider-needs')).toBeNull();
+      }
+      unmount();
+    }
+  });
+
+  it('leaves the engine untagged where the native engine is not offered (the extension, the web)', () => {
+    const { result } = renderHook(() => useOptionModel());
+    const local = RELEASED.find((p) => p.id === 'local_inference')!;
+    const m = result.current(local.id, local);
+    expect(m.retiring).toBeUndefined();
+    expect(optionText(m)).toBe('This device');
+    const { container } = render(<select><ProviderOption model={m} rich /></select>);
+    expect(container.querySelector('.provider-retiring')).toBeNull();
+  });
+
+  it('draws the tag small and grey, like the recommended one in shape', () => {
+    const { css } = compile(resolve(__dirname, '../Settings/Settings.scss'));
+    expect(css).toMatch(/\.provider-retiring\s*\{[^}]*color:\s*var\(--sk-text-muted\)/);
   });
 });

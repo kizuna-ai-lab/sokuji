@@ -605,6 +605,8 @@
     "local_inference": {
       "name": "Bu cihaz",
       "nameWithNative": "Bu cihaz (WASM/WebGPU)",
+      "retiring": "Artık güncellenmiyor",
+      "retiringHint": "Artık güncellenmiyor. “Oturum ve ses” bölümünde {{native}} seçeneğine geçin.",
       "description": "Modeller bu bilgisayara indirildikten sonra çalışır; ilk seferde birkaç GB indirmek gerekir.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
@@ -1903,13 +1905,6 @@
       "history": "Geçmiş ve notlar",
       "general": "Genel"
     },
-    "groups": {
-      "session": "Oturum",
-      "providers": "Sağlayıcılar ve modeller",
-      "devices": "Cihazlar ve görünüm",
-      "data": "Veriler",
-      "app": "Uygulama"
-    },
     "words": {
       "lineup": "dil, diller, konuşma modu, bas konuş, transkripsiyon, çeviri, konuşma, ses, sağlayıcı, model, düzen, mikrofon, gürültü bastırma, yankı, hoparlör, kulaklık, izleme, doğrudan geçiş, sanal mikrofon, sistem sesi",
       "words": "kelime listesi, terimler, sözlük, arka plan",
@@ -1995,6 +1990,10 @@
       },
       "speechModeHint": "Bir konuşma parçasının ne zaman çeviriye gideceği; oturum boyunca sabit",
       "hint": "Her aşamayı hangi hizmetin yaptığı",
+      "localEngine": {
+        "notice": "“{{old}}” artık güncellenmiyor. “{{native}}” daha hızlı ve daha fazla tanıma modeli kullanabilir.",
+        "switch": "{{native}} seçeneğine geç"
+      },
       "uses": {
         "turn": "Konuşma sonu",
         "key": "Tuş",
@@ -2545,6 +2544,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone ve Android"
+    },
+    "localEngine": {
+      "title": "“{{old}}” artık güncellenmiyor",
+      "body": "Düzeniniz bunu kullanıyor. “{{native}}” daha hızlı ve daha fazla tanıma modeli kullanabilir.",
+      "showMe": "Göster",
+      "notNow": "Şimdi değil"
     }
   }
 }

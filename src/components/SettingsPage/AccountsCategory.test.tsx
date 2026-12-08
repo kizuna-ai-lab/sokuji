@@ -32,6 +32,7 @@ import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { useModelStore } from '../../stores/modelStore';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { useNativeModelStore } from '../../stores/nativeModelStore';
 
 const row = (name: string) => screen.getByRole('group', { name });
 
@@ -385,5 +386,39 @@ describe('accounts and keys — the two local engines', () => {
     expect(useSettingsStore.getState().settingsNavigationTarget).toBe('native-models-asr');
     fireEvent.click(within(row('This device (WASM/WebGPU)')).getByRole('button', { name: 'Manage models' }));
     expect(useSettingsStore.getState().settingsNavigationTarget).toBe('models-asr');
+  });
+});
+
+// Owner, 2026-12-09: the WASM/WebGPU engine is no longer updated where the native one is offered. Its row says so and
+// where to switch, on a machine the native engine runs on; elsewhere, and in the extension, it says nothing of it.
+describe('accounts and keys — the engine no longer updated', () => {
+  const LINE = 'No longer updated. Switch to This device (Native) in Session and audio.';
+  const retiring = (name: string) => row(name).querySelector('.accounts-row__retiring');
+  afterEach(() => { useNativeModelStore.setState({ bundleStatus: 'unknown' }); });
+
+  it("says so on the WASM/WebGPU engine's row, and on no other", () => {
+    offered.native = true;
+    useNativeModelStore.setState({ bundleStatus: 'absent' });
+    render(<AccountsCategory locked={false} />);
+    expect(retiring('This device (WASM/WebGPU)')).toHaveTextContent(LINE);
+    expect(retiring('This device (Native)')).toBeNull();
+    expect(screen.getAllByText(LINE)).toHaveLength(1);
+  });
+
+  it('says nothing of it where this machine cannot run the native engine, nor before that is known', () => {
+    offered.native = true;
+    for (const bundleStatus of ['unsupported', 'unknown'] as const) {
+      useNativeModelStore.setState({ bundleStatus });
+      const { unmount } = render(<AccountsCategory locked={false} />);
+      expect(retiring('This device (WASM/WebGPU)'), bundleStatus).toBeNull();
+      unmount();
+    }
+  });
+
+  it('says nothing of it where the native engine is not offered', () => {
+    useNativeModelStore.setState({ bundleStatus: 'absent' });
+    render(<AccountsCategory locked={false} />);
+    expect(retiring('This device')).toBeNull();
+    expect(screen.queryByText(LINE)).toBeNull();
   });
 });

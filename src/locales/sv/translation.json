@@ -605,6 +605,8 @@
     "local_inference": {
       "name": "Den här enheten",
       "nameWithNative": "Den här enheten (WASM/WebGPU)",
+      "retiring": "Uppdateras inte längre",
+      "retiringHint": "Uppdateras inte längre. Byt till {{native}} i ”Session och ljud”.",
       "description": "Fungerar när modellerna har laddats ned till den här datorn; första gången krävs en nedladdning på flera GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
@@ -1903,13 +1905,6 @@
       "history": "Historik och anteckningar",
       "general": "Allmänt"
     },
-    "groups": {
-      "session": "Session",
-      "providers": "Leverantörer och modeller",
-      "devices": "Enheter och visning",
-      "data": "Data",
-      "app": "App"
-    },
     "words": {
       "lineup": "språk, talläge, tryck för att prata, transkribering, översättning, tal, röst, leverantör, modell, uppsättning, mikrofon, brusreducering, eko, högtalare, hörlurar, medhörning, genomkoppling, virtuell mikrofon, systemljud",
       "words": "ordlista, termer, glosslista, bakgrund",
@@ -1995,6 +1990,10 @@
       },
       "speechModeHint": "När ett stycke tal skickas för översättning; fast under en session",
       "hint": "Vilken tjänst som gör varje steg",
+      "localEngine": {
+        "notice": "”{{old}}” uppdateras inte längre. ”{{native}}” är snabbare och kan använda fler igenkänningsmodeller.",
+        "switch": "Byt till {{native}}"
+      },
       "uses": {
         "turn": "Turslut",
         "key": "Tangent",
@@ -2545,6 +2544,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone och Android"
+    },
+    "localEngine": {
+      "title": "”{{old}}” uppdateras inte längre",
+      "body": "Din uppsättning använder den. ”{{native}}” är snabbare och kan använda fler igenkänningsmodeller.",
+      "showMe": "Visa mig",
+      "notNow": "Inte nu"
     }
   }
 }

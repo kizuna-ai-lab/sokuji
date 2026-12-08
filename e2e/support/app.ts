@@ -34,7 +34,8 @@ const now = () => new Date().toISOString();
 
 /**
  * Every feature prompt as ended, the way the app stores it: the card's batch seen, each prompt dismissed, the saved row
- * shown five times, History visited, the beta dismissed for both platforms. A spec about the prompts seeds without it.
+ * shown five times, History visited, the beta dismissed for both platforms, the engine reminder closed. A spec about the
+ * prompts seeds without it.
  */
 export const PROMPTS_SEEN: Record<string, string> = {
   'prompts.firstSeenVersion': '0.0.0',
@@ -46,6 +47,7 @@ export const PROMPTS_SEEN: Record<string, string> = {
   'prompts.historyTipDismissed': 'true',
   'prompts.betaPlatformsDismissed': '["android","ios"]',
   'prompts.recordHintDismissed': 'true',
+  'prompts.localEngineDismissed': 'true',
 };
 
 /** `prompts: 'new'` leaves the feature prompts as a user who never saw one has them; by default they are all seen. */

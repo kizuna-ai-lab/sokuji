@@ -605,6 +605,8 @@
     "local_inference": {
       "name": "This device",
       "nameWithNative": "This device (WASM/WebGPU)",
+      "retiring": "No longer updated",
+      "retiringHint": "No longer updated. Switch to {{native}} in Session and audio.",
       "description": "Works once its models are downloaded to this computer; the first time needs a download of several GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
@@ -1903,13 +1905,6 @@
       "history": "History and notes",
       "general": "General"
     },
-    "groups": {
-      "session": "Session",
-      "providers": "Providers and models",
-      "devices": "Devices and display",
-      "data": "Data",
-      "app": "App"
-    },
     "words": {
       "lineup": "language, languages, speech mode, push to talk, transcription, translation, speech, voice, provider, model, line-up, microphone, noise suppression, echo, speaker, headphones, monitor, passthrough, virtual microphone, system audio",
       "words": "word list, terms, glossary, background",
@@ -1995,6 +1990,10 @@
       },
       "speechModeHint": "When a stretch of speech goes off to be translated; fixed during a session",
       "hint": "Which service does each stage",
+      "localEngine": {
+        "notice": "{{old}} is no longer updated. {{native}} is faster and can use more recognition models.",
+        "switch": "Switch to {{native}}"
+      },
       "uses": {
         "turn": "Turn end",
         "key": "Key",
@@ -2545,6 +2544,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone and Android"
+    },
+    "localEngine": {
+      "title": "{{old}} is no longer updated",
+      "body": "Your line-up uses it. {{native}} is faster and can use more recognition models.",
+      "showMe": "Show me",
+      "notNow": "Not now"
     }
   }
 }

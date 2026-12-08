@@ -10,7 +10,7 @@
 import { useWordList } from '../../lib/words/list';
 import { modelTakesWords, wordServiceOf, wordsFor } from '../../lib/words/forService';
 import { effectiveGeminiModel } from '../../providers/gemini/settings';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AudioLines, ChevronDown, ChevronRight, Link2, ListX } from 'lucide-react';
 import { useAnalytics } from '../../lib/analytics';
@@ -28,6 +28,8 @@ import {
 import { perHour, useNotesPricing } from '../../lib/notes/notesPricing';
 import { RUN_STAGES, type LineUp, type RunStage, type StageName } from '../../lib/lineup/types';
 import { presentProviders } from '../../providers/registry';
+import { providerNameKey } from '../../providers/nameKey';
+import { useStagesToNative } from '../../lib/lineup/useStagesToNative';
 import { lineUpChangedEvent, useLineUpStore, useStoredLocalStages, useTranscriptionOnly } from '../../stores/lineUpStore';
 import { useModelStatuses, useModelStore } from '../../stores/modelStore';
 import { useNativeModelStatuses, useNativeModelStore } from '../../stores/nativeModelStore';
@@ -331,6 +333,37 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
     if (target) navigateToSettings(null);
   };
 
+  // Where the native engine is offered the WASM/WebGPU engine is no longer updated (owner, 2026-12-09): while a stage
+  // the switch can move is on it, one notice at the top of the line-up says so, and its button moves each such stage
+  // to the native engine as choosing it in that stage's card would, counted the same. Nothing is downloaded: the cards
+  // then say what the native engine still needs, and lead to it. During a session it waits, as the choices do.
+  const toNative = useStagesToNative();
+  const [switching, setSwitching] = useState(false);
+  const switchToNative = async () => {
+    setSwitching(true);
+    try {
+      // In the line-up's order; a stage an earlier choice already moved is not chosen again.
+      for (const stage of toNative) {
+        if (useLineUpStore.getState().lineUp?.[stage] === 'local_inference') await choose(stage, 'local_native');
+      }
+    } finally {
+      setSwitching(false);
+    }
+  };
+  const nativeName = t('providers.local_native.name', 'This device (Native)');
+  const localEngineNotice = toNative.length > 0 && (
+    <div className="lineup-local-engine" id="lineup-local-engine-section">
+      <p className="lineup-local-engine__text">
+        {t('settingsPage.lineup.localEngine.notice', '{{old}} is no longer updated. {{native}} is faster and can use more recognition models.', {
+          old: t(providerNameKey('local_inference'), 'This device (WASM/WebGPU)'), native: nativeName,
+        })}
+      </p>
+      <button type="button" className="lineup-local-engine__switch" disabled={locked || switching} onClick={() => void switchToNative()}>
+        {t('settingsPage.lineup.localEngine.switch', 'Switch to {{native}}', { native: nativeName })}
+      </button>
+    </div>
+  );
+
   // Each card's options (mock v19): the host serving the card's stage, and the stages that host serves. A provider
   // with no options (Bing) declares none (`settingsStages`), and its card has no fold.
   const hostOf = (id: string) => caps(id)?.host ?? id;
@@ -568,6 +601,7 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
           <span>{t('settingsPage.lineup.title', 'Line-up')}</span>
           <small>{t('settingsPage.lineup.hint', 'Which service does each stage')}</small>
         </h3>
+        {localEngineNotice}
         {cards.map((stages) => {
           const first = stages[0];
           const id = lineUp?.[first] ?? '';
@@ -595,6 +629,9 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
               {refusal?.stage === stage && <p className="lineup-stage__refusal" role="status">{noticeText(t, refusal)}</p>}
             </>
           );
+          // A stage is one row, as on the General page (owner, 2026-12-09): its name and state on the left, the service
+          // chosen for it on the right. Where the window is narrow the row falls back to one under the other (the stylesheet).
+          const row = (left: ReactNode, choice: ReactNode) => <div className="lineup-stage__row">{left}{choice}</div>;
           const head = (stage: RunStage) => (
             <div className="lineup-stage__head">
               <span className="lineup-stage__name">{titleOf(stage)}</span>
@@ -689,6 +726,7 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
             // options are not merged). Stages that merely use the same provider keep their own cards.
             // The card holding the transcription is the `lineup-transcription` target: what importing a recording needs.
             // `data-stages` lets a target name any stage of a shared card: `lineup-translation` finds the card holding it.
+            // Each stage's part of a shared card is `lineup-<stage>-part`, where the drawing's stage names go.
             <div className={`lineup-stage${joint || partners.length > 0 ? ' is-joint' : ''}`} key={stages.join('+')}
               id={`lineup-${first}-section`} data-stages={stages.join(' ')}>
               {joint ? (
@@ -699,21 +737,20 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
                       ? t('settingsPage.lineup.partableCard', '{{stages}} go over one connection. Another service can do the translation: choose it below.', { stages: title })
                       : t('settingsPage.lineup.jointCard', '{{stages}} go over one connection; they change together.', { stages: title })}
                   </p>
-                  {!partable && select}
+                  {/* The one choice of stages that change together, named for all of them. */}
+                  {!partable && row(<div className="lineup-stage__head"><span className="lineup-stage__name">{title}</span></div>, select)}
                   {partnersLine}
                   {stages.map((stage) => (
-                    <div className="lineup-stage__part" key={stage}>
-                      {head(stage)}
+                    <div className="lineup-stage__part" key={stage} id={`lineup-${stage}-part-section`}>
                       {/* A stage that can be given to another service keeps a choice of its own in the shared card. */}
-                      {partable && (stage === first ? select : selectFor(stage, titleOf(stage)))}
+                      {partable ? row(head(stage), stage === first ? select : selectFor(stage, titleOf(stage))) : head(stage)}
                       {stageBody(stage)}
                     </div>
                   ))}
                 </>
               ) : (
                 <>
-                  {head(first)}
-                  {select}
+                  {row(head(first), select)}
                   {partnersLine}
                   {stageBody(first)}
                 </>
@@ -723,20 +760,23 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
         })}
         {isElectron() && (
           <div className="lineup-stage" id="lineup-notes-section">
-            <div className="lineup-stage__head">
-              <span className="lineup-stage__name">{t('settingsPage.lineup.stages.summarisation', 'Notes')}</span>
-              {kizunaChosen
-                ? kizunaNotesState.ok
-                  ? <em className="lineup-stage__state is-ready">{kizunaNotesState.text}</em>
-                  : <button type="button" className="lineup-stage__state lineup-stage__state--link" onClick={() => navigateToSettings('user-account')}>{kizunaNotesState.text}</button>
-                : stateTag(notesProvider?.id ?? notesService, { readiness: notesReadiness, target: notesService })}
+            {/* One row, as the other stages (owner, 2026-12-09). */}
+            <div className="lineup-stage__row">
+              <div className="lineup-stage__head">
+                <span className="lineup-stage__name">{t('settingsPage.lineup.stages.summarisation', 'Notes')}</span>
+                {kizunaChosen
+                  ? kizunaNotesState.ok
+                    ? <em className="lineup-stage__state is-ready">{kizunaNotesState.text}</em>
+                    : <button type="button" className="lineup-stage__state lineup-stage__state--link" onClick={() => navigateToSettings('user-account')}>{kizunaNotesState.text}</button>
+                  : stateTag(notesProvider?.id ?? notesService, { readiness: notesReadiness, target: notesService })}
+              </div>
+              {/* Drawn like the other stages' choices (owner, 2026-11-17): an icon, the name, a line about writing notes. */}
+              <select key={`notes:${notesOptions.find((m) => m.id === notesService)?.needs ?? ''}`} className="select-dropdown provider-select" value={notesService} disabled={locked} aria-label={t('settingsPage.lineup.stages.summarisation', 'Notes')}
+                onChange={(e) => void chooseNotes(e.target.value)}>
+                {rich && <button type="button"><selectedcontent /></button>}
+                {notesOptions.map((m) => <ProviderOption key={m.id} model={m} rich={rich} />)}
+              </select>
             </div>
-            {/* Drawn like the other stages' choices (owner, 2026-11-17): an icon, the name, a line about writing notes. */}
-            <select key={`notes:${notesOptions.find((m) => m.id === notesService)?.needs ?? ''}`} className="select-dropdown provider-select" value={notesService} disabled={locked} aria-label={t('settingsPage.lineup.stages.summarisation', 'Notes')}
-              onChange={(e) => void chooseNotes(e.target.value)}>
-              {rich && <button type="button"><selectedcontent /></button>}
-              {notesOptions.map((m) => <ProviderOption key={m.id} model={m} rich={rich} />)}
-            </select>
             {/* Kizuna AI's prices where Kizuna AI writes the notes, not under OpenAI's own key (the owner, 2026-11-17). */}
             {kizunaChosen && auth.signedIn && notesPricing && (
               <p className="lineup-stage__joint">{t('settingsPage.lineup.notesKizunaPrice', 'Kizuna AI estimates: live notes about {{live}} an hour, notes after a session about {{after}} an hour, paid from the balance that pays for your sessions.', { live: perHour(notesPricing.liveUsdPerHour), after: perHour(notesPricing.afterSessionUsdPerHour) })}</p>

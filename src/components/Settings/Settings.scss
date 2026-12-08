@@ -1469,16 +1469,16 @@
 
 /* Engine status line (local_native only): one line under the provider
  * <select> — installed engine version, sokuji-native version, backend and
- * device once ready, or a compact actionable status otherwise. Sits a notch
- * below body text (muted, slightly smaller than .provider-select__description)
- * since it is a live status, not descriptive copy. */
+ * device once ready, or a compact actionable status otherwise. Below body
+ * text at the descriptions' 12px (one type scale on the settings pages, owner
+ * 2026-12-09), muted, since it is a live status, not descriptive copy. */
 .engine-status-line {
   display: flex;
   align-items: center;
   gap: 6px;
   margin-top: 6px;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: vars.$text-muted;
 
   // At the end of a sentence (the native engine's hint on Local models and storage): it flows with the text, takes
@@ -1567,7 +1567,7 @@
 .provider-recommended {
   font-style: normal;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.5;
   padding: 1px 6px;
   border-radius: 10px;
@@ -1575,11 +1575,24 @@
   color: vars.$color-primary;
 }
 
+// An engine no longer updated (owner, 2026-12-09: the WASM/WebGPU one, where the native one is offered): the
+// recommended tag's shape in grey, after the name. Kept in the closed control too: it is what the user runs today.
+.provider-retiring {
+  font-style: normal;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, vars.$text-muted 15%, transparent);
+  color: vars.$text-muted;
+}
+
 .powered-by {
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.09em;
   text-transform: uppercase;
   color: vars.$text-muted;
@@ -1639,7 +1652,7 @@
     color: vars.$color-on-primary;
     padding: 6px 14px;
     border-radius: vars.$radius-sm;
-    font-size: vars.$font-body;
+    font-size: vars.$font-caption;
     font-weight: 500;
     cursor: pointer;
     transition: all vars.$transition-fast;
@@ -1944,7 +1957,7 @@
   }
 
   .model-chip-label {
-    font-size: 10px;
+    font-size: 11px;
     color: vars.$text-muted;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -1980,7 +1993,7 @@
   }
 
   .model-inline-group__label {
-    font-size: 10px;
+    font-size: 11px;
     color: vars.$text-muted;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -1992,7 +2005,7 @@
     align-items: center;
     gap: 6px;
     margin-top: 4px;
-    font-size: 10px;
+    font-size: 12px;
     color: vars.$text-muted;
   }
 

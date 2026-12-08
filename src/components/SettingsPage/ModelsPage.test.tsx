@@ -509,6 +509,31 @@ describe('Local models and storage — the engines as tabs', () => {
     expect(hint.firstChild?.textContent).toContain('Ships with the app');
   });
 
+  // Owner, 2026-12-09: where the native engine is offered the WASM/WebGPU engine is no longer updated; its library's
+  // hint says so and where to switch, on a computer the native engine runs on.
+  it("says in the WASM/WebGPU library's hint that it is no longer updated, and where to switch", () => {
+    desktopWithNative();
+    mount();
+    fireEvent.click(tabs()[1]);
+    const hint = screen.getByRole('region', { name: 'WASM/WebGPU engine' }).querySelector('.models-group__hint')!;
+    expect(hint.querySelector('.models-group__retiring')).toHaveTextContent('No longer updated. Switch to This device (Native) in Session and audio.');
+    expect(hint.textContent).toMatch(/^Runs in the app’s own window/);
+  });
+
+  it('says nothing of it where this computer has no native engine, or where the native engine is not offered', () => {
+    desktopWithNative();
+    useNativeModelStore.setState({ bundleStatus: 'unsupported' } as never);
+    mount();
+    expect(screen.getByRole('region', { name: 'WASM/WebGPU engine' })).toBeTruthy();
+    expect(screen.queryByText(/No longer updated/)).toBeNull();
+    cleanup();
+    useNativeModelStore.setState({ bundleStatus: 'ready' } as never);
+    env.electron = true;
+    offered.native = false;
+    mount();
+    expect(screen.queryByText(/No longer updated/)).toBeNull();
+  });
+
   it('names the service that uses the WASM/WebGPU library by its full name', () => {
     desktopWithNative();
     mount();

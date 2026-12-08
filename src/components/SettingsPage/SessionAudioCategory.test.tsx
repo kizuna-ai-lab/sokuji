@@ -72,6 +72,7 @@ import useAudioStore from '../../stores/audioStore';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
+import { useNativeModelStore } from '../../stores/nativeModelStore';
 
 const local = { transcription: 'local_inference', translation: 'bing', speech: 'local_inference', summarisation: null };
 const edge = { ...local, speech: 'edge' };
@@ -95,6 +96,9 @@ const lineupTargets: Array<[string, string, typeof local?]> = [
   ['lineup', 'lineup-section'], ['provider-options', 'provider-options-section'],
   ['lineup-translation', 'lineup-translation-section'], ['lineup-speech', 'lineup-speech-section'],
   ['lineup-notes', 'lineup-notes-section'], ['lineup-transcription', 'lineup-transcription-section'],
+  // The drawing's ways in to one stage: a card of its own here, where the stage has no part in a shared card.
+  ['lineup-transcription-part', 'lineup-transcription-section'], ['lineup-translation-part', 'lineup-translation-section'],
+  ['lineup-speech-part', 'lineup-speech-section'],
 ];
 
 const tab = (name: string) => screen.getByRole('tab', { name });
@@ -189,6 +193,30 @@ describe('the session and audio page', () => {
     settle();
     expect(tab('Line-up')).toHaveAttribute('aria-selected', 'true');
     expect(document.getElementById(id)).toHaveClass('highlight');
+  });
+
+  // The launch reminder about the WASM/WebGPU engine leads to the line-up's notice (owner, 2026-12-09); with nothing
+  // left to move there is no notice, and the transcription card is lit instead.
+  it('navigating to the notice about the engine no longer updated highlights it, else the transcription card', () => {
+    useNativeModelStore.setState({ bundleStatus: 'absent', catalog: {} });
+    try {
+      useLineUpStore.setState({ lineUp: edge, stored: true });
+      const { unmount } = render(<SettingsPage onClose={vi.fn()} />);
+      go('lineup-local-engine');
+      settle();
+      expect(tab('Line-up')).toHaveAttribute('aria-selected', 'true');
+      expect(document.getElementById('lineup-local-engine-section')).toHaveClass('highlight');
+      act(() => { vi.advanceTimersByTime(3100); });
+      unmount();
+      useLineUpStore.setState({ lineUp: { ...edge, transcription: 'local_native' }, stored: true });
+      render(<SettingsPage onClose={vi.fn()} />);
+      go('lineup-local-engine');
+      settle();
+      expect(document.getElementById('lineup-local-engine-section')).toBeNull();
+      expect(document.getElementById('lineup-transcription-section')).toHaveClass('highlight');
+    } finally {
+      useNativeModelStore.setState({ bundleStatus: 'unknown' });
+    }
   });
 
   it('the same target sent twice brings its tab both times, though the first is still pending', () => {
@@ -315,6 +343,20 @@ describe('the session and audio page', () => {
     const card = document.getElementById('lineup-transcription-section')!;
     expect(card.dataset.stages).toBe('transcription translation');
     expect(card).toHaveClass('highlight');
+  });
+
+  // Owner, 2026-12-09: the drawing's "Translate" in a merged box goes to the translation, not to the card's top.
+  it.each(['transcription', 'translation'])("the drawing's %s lands on that stage's part of the shared card", (stage) => {
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null }, stored: true });
+    runsOn('soniox');
+    render(<SettingsPage onClose={vi.fn()} />);
+    go(`lineup-${stage}-part`);
+    settle();
+    const card = document.getElementById('lineup-transcription-section')!;
+    const part = document.getElementById(`lineup-${stage}-part-section`)!;
+    expect(card.contains(part)).toBe(true);
+    expect(part).toHaveClass('highlight');
+    expect(card).not.toHaveClass('highlight');
   });
 
   it('says "Partly locked during a session" in the sidebar, locks the Line-up tab and the mode, and leaves the Audio tab as partly locked as before', () => {

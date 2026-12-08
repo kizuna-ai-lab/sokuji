@@ -605,6 +605,8 @@
     "local_inference": {
       "name": "Peranti ini",
       "nameWithNative": "Peranti ini (WASM/WebGPU)",
+      "retiring": "Tidak lagi dikemas kini",
+      "retiringHint": "Tidak lagi dikemas kini. Tukar kepada {{native}} dalam “Sesi dan audio”.",
       "description": "Berfungsi selepas model dimuat turun ke komputer ini; kali pertama perlu memuat turun beberapa GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
@@ -1903,13 +1905,6 @@
       "history": "Sejarah dan nota",
       "general": "Umum"
     },
-    "groups": {
-      "session": "Sesi",
-      "providers": "Penyedia dan model",
-      "devices": "Peranti dan paparan",
-      "data": "Data",
-      "app": "Aplikasi"
-    },
     "words": {
       "lineup": "bahasa, mod pertuturan, tekan untuk bercakap, transkripsi, terjemahan, pertuturan, suara, penyedia, model, susunan, mikrofon, penindasan hingar, gema, pembesar suara, fon kepala, pantau, passthrough, mikrofon maya, audio sistem",
       "words": "senarai perkataan, istilah, glosari, latar",
@@ -1995,6 +1990,10 @@
       },
       "speechModeHint": "Bila sepotong pertuturan dihantar untuk diterjemah; tetap semasa sesi",
       "hint": "Perkhidmatan mana yang membuat setiap peringkat",
+      "localEngine": {
+        "notice": "“{{old}}” tidak lagi dikemas kini. “{{native}}” lebih pantas dan boleh menggunakan lebih banyak model pengecaman.",
+        "switch": "Tukar kepada {{native}}"
+      },
       "uses": {
         "turn": "Akhir pertuturan",
         "key": "Kekunci",
@@ -2545,6 +2544,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone dan Android"
+    },
+    "localEngine": {
+      "title": "“{{old}}” tidak lagi dikemas kini",
+      "body": "Susunan anda menggunakannya. “{{native}}” lebih pantas dan boleh menggunakan lebih banyak model pengecaman.",
+      "showMe": "Tunjukkan",
+      "notNow": "Bukan sekarang"
     }
   }
 }

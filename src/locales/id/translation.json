@@ -605,6 +605,8 @@
     "local_inference": {
       "name": "Perangkat ini",
       "nameWithNative": "Perangkat ini (WASM/WebGPU)",
+      "retiring": "Tidak diperbarui lagi",
+      "retiringHint": "Tidak diperbarui lagi. Beralihlah ke {{native}} di “Sesi dan audio”.",
       "description": "Berfungsi setelah model diunduh ke komputer ini; pertama kali perlu mengunduh beberapa GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
@@ -1903,13 +1905,6 @@
       "history": "Riwayat dan catatan",
       "general": "Umum"
     },
-    "groups": {
-      "session": "Sesi",
-      "providers": "Penyedia dan model",
-      "devices": "Perangkat dan tampilan",
-      "data": "Data",
-      "app": "Aplikasi"
-    },
     "words": {
       "lineup": "bahasa, mode bicara, tekan untuk bicara, transkripsi, terjemahan, ucapan, suara, penyedia, model, susunan, mikrofon, peredam bising, gema, speaker, headphone, monitor, passthrough, mikrofon virtual, audio sistem",
       "words": "daftar kata, istilah, glosarium, latar",
@@ -1995,6 +1990,10 @@
       },
       "speechModeHint": "Kapan potongan ucapan dikirim untuk diterjemahkan; tetap selama sesi",
       "hint": "Layanan mana yang mengerjakan tiap tahap",
+      "localEngine": {
+        "notice": "“{{old}}” tidak diperbarui lagi. “{{native}}” lebih cepat dan dapat memakai lebih banyak model pengenalan.",
+        "switch": "Beralih ke {{native}}"
+      },
       "uses": {
         "turn": "Akhir ucapan",
         "key": "Tombol",
@@ -2545,6 +2544,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone dan Android"
+    },
+    "localEngine": {
+      "title": "“{{old}}” tidak diperbarui lagi",
+      "body": "Susunan Anda memakainya. “{{native}}” lebih cepat dan dapat memakai lebih banyak model pengenalan.",
+      "showMe": "Tunjukkan",
+      "notNow": "Nanti saja"
     }
   }
 }

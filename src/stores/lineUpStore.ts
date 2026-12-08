@@ -109,7 +109,14 @@ async function writeProvider(lineUp: LineUp): Promise<void> {
 function providerFromToday(stored: unknown): string | null {
   // Only a provider that serves every stage by itself: the retired OpenAI Compatible's stored id is now a text model's.
   const offered = presentHosts().filter((p) => runsByItself(p.id));
-  return selectionFromStored(stored, offered.map((p) => p.id), offered.find((p) => p.kind === 'managed')?.id ?? null)?.id ?? null;
+  // The pickers list the native engine above the WASM/WebGPU one, but whether the native engine runs on this machine is
+  // answered later, over IPC: a fallback to it could store a line-up that never starts. The WASM/WebGPU engine runs
+  // wherever it is offered, so it takes the native engine's place in this list; the line-up notice offers the move later.
+  const ids = offered.map((p) => p.id);
+  const native = ids.indexOf('local_native');
+  const wasm = ids.indexOf('local_inference');
+  if (native !== -1 && wasm > native) [ids[native], ids[wasm]] = [ids[wasm], ids[native]];
+  return selectionFromStored(stored, ids, offered.find((p) => p.kind === 'managed')?.id ?? null)?.id ?? null;
 }
 
 /** What the settings show for a provider while no line-up is stored. */

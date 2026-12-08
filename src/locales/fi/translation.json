@@ -605,6 +605,8 @@
     "local_inference": {
       "name": "Tämä laite",
       "nameWithNative": "Tämä laite (WASM/WebGPU)",
+      "retiring": "Ei enää päivitetä",
+      "retiringHint": "Ei enää päivitetä. Vaihda kohdassa ”Istunto ja ääni” vaihtoehtoon ”{{native}}”.",
       "description": "Toimii, kun mallit on ladattu tälle tietokoneelle; ensimmäisellä kerralla on ladattava useita gigatavuja.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
@@ -1903,13 +1905,6 @@
       "history": "Historia ja muistiinpanot",
       "general": "Yleiset"
     },
-    "groups": {
-      "session": "Istunto",
-      "providers": "Palveluntarjoajat ja mallit",
-      "devices": "Laitteet ja näkymä",
-      "data": "Tiedot",
-      "app": "Sovellus"
-    },
     "words": {
       "lineup": "kieli, kielet, puhetila, paina ja puhu, litterointi, käännös, puhe, ääni, palveluntarjoaja, malli, kokoonpano, mikrofoni, kohinanvaimennus, kaiku, kaiutin, kuulokkeet, kuuntelu, läpivienti, virtuaalimikrofoni, järjestelmän ääni",
       "words": "sanalista, termit, sanasto, tausta",
@@ -1995,6 +1990,10 @@
       },
       "speechModeHint": "Milloin puheen pätkä lähtee käännettäväksi; kiinteä istunnon aikana",
       "hint": "Mikä palvelu hoitaa kunkin vaiheen",
+      "localEngine": {
+        "notice": "”{{old}}” ei enää saa päivityksiä. ”{{native}}” on nopeampi ja voi käyttää useampia tunnistusmalleja.",
+        "switch": "Vaihda: {{native}}"
+      },
       "uses": {
         "turn": "Puheen loppu",
         "key": "Näppäin",
@@ -2545,6 +2544,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone ja Android"
+    },
+    "localEngine": {
+      "title": "”{{old}}” ei enää saa päivityksiä",
+      "body": "Kokoonpanosi käyttää sitä. ”{{native}}” on nopeampi ja voi käyttää useampia tunnistusmalleja.",
+      "showMe": "Näytä",
+      "notNow": "Ei nyt"
     }
   }
 }

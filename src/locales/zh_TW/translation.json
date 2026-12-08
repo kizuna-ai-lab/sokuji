@@ -605,6 +605,8 @@
     "local_inference": {
       "name": "本機",
       "nameWithNative": "本機 (WASM/WebGPU)",
+      "retiring": "不再更新",
+      "retiringHint": "不再更新，建議在「工作階段與音訊」中改用{{native}}。",
       "description": "模型下載到這台電腦後就能用，第一次要連網下載（數 GB）。",
       "modelAsr": "ASR",
       "modelTranslation": "翻譯",
@@ -1903,13 +1905,6 @@
       "history": "歷史與紀要",
       "general": "一般"
     },
-    "groups": {
-      "session": "工作階段",
-      "providers": "服務商與模型",
-      "devices": "裝置與顯示",
-      "data": "資料",
-      "app": "應用程式"
-    },
     "words": {
       "lineup": "語言, 我說, 對方聽到, 語音模式, 按住說話, 按住翻譯, 斷句, 轉寫, 翻譯, 語音, 紀要, 服務, 模型, 音色, 區域, 工作階段組成, 麥克風, 噪音抑制, 回音消除, 預設播放裝置, 喇叭, 耳機, 對方聽到的翻譯, 我聽到的翻譯, 我也聽, 原聲直通, 虛擬麥克風, 保留譯音, 重播, 對方音訊",
       "words": "詞表, 寫法, 譯法, 常被聽成, 熱詞, 術語, 指定譯法, 替換, 工作階段背景",
@@ -1995,6 +1990,10 @@
       },
       "speechModeHint": "一段話什麼時候送去翻譯，工作階段中不能換",
       "hint": "每個階段由哪個服務來做",
+      "localEngine": {
+        "notice": "「{{old}}」不再更新。「{{native}}」更快，可用的辨識模型也更多。",
+        "switch": "改用{{native}}"
+      },
       "uses": {
         "turn": "斷句",
         "key": "按鍵",
@@ -2545,6 +2544,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone 和 Android"
+    },
+    "localEngine": {
+      "title": "「{{old}}」不再更新",
+      "body": "你的工作階段組成正在使用它。「{{native}}」更快，可用的辨識模型也更多。",
+      "showMe": "去看看",
+      "notNow": "知道了"
     }
   }
 }

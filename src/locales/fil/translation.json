@@ -605,6 +605,8 @@
     "local_inference": {
       "name": "Ang device na ito",
       "nameWithNative": "Ang device na ito (WASM/WebGPU)",
+      "retiring": "Hindi na ina-update",
+      "retiringHint": "Hindi na ina-update. Lumipat sa {{native}} sa “Session at audio”.",
       "description": "Gumagana kapag na-download na ang mga model sa computer na ito; sa unang beses, kailangang mag-download ng ilang GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
@@ -1903,13 +1905,6 @@
       "history": "Kasaysayan at mga tala",
       "general": "Pangkalahatan"
     },
-    "groups": {
-      "session": "Session",
-      "providers": "Mga provider at model",
-      "devices": "Mga device at display",
-      "data": "Data",
-      "app": "App"
-    },
     "words": {
       "lineup": "wika, mga wika, speech mode, pindutin para magsalita, transkripsyon, salin, pagsasalita, boses, provider, model, line-up, mikropono, pagpigil ng ingay, echo, speaker, headphones, monitor, passthrough, virtual na mikropono, audio ng system",
       "words": "listahan ng salita, mga termino, glosaryo, background",
@@ -1995,6 +1990,10 @@
       },
       "speechModeHint": "Kailan ipinapadala sa pagsasalin ang isang bahagi ng pananalita; hindi nababago habang may session",
       "hint": "Aling serbisyo ang gumagawa ng bawat yugto",
+      "localEngine": {
+        "notice": "Hindi na ina-update ang “{{old}}”. Mas mabilis ang “{{native}}” at mas maraming recognition model ang magagamit nito.",
+        "switch": "Lumipat sa {{native}}"
+      },
       "uses": {
         "turn": "Dulo ng sinasabi",
         "key": "Key",
@@ -2545,6 +2544,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone at Android"
+    },
+    "localEngine": {
+      "title": "Hindi na ina-update ang “{{old}}”",
+      "body": "Ginagamit ito ng iyong line-up. Mas mabilis ang “{{native}}” at mas maraming recognition model ang magagamit nito.",
+      "showMe": "Ipakita",
+      "notNow": "Hindi muna"
     }
   }
 }

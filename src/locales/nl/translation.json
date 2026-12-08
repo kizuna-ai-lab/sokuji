@@ -605,6 +605,8 @@
     "local_inference": {
       "name": "Dit apparaat",
       "nameWithNative": "Dit apparaat (WASM/WebGPU)",
+      "retiring": "Wordt niet meer bijgewerkt",
+      "retiringHint": "Wordt niet meer bijgewerkt. Stap over op {{native}} in “Sessie en audio”.",
       "description": "Werkt zodra de modellen op deze computer zijn gedownload; de eerste keer moet er enkele GB worden gedownload.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
@@ -1903,13 +1905,6 @@
       "history": "Geschiedenis en notities",
       "general": "Algemeen"
     },
-    "groups": {
-      "session": "Sessie",
-      "providers": "Aanbieders en modellen",
-      "devices": "Apparaten en weergave",
-      "data": "Gegevens",
-      "app": "App"
-    },
     "words": {
       "lineup": "taal, talen, spraakmodus, push-to-talk, transcriptie, vertaling, spraak, stem, aanbieder, model, opstelling, microfoon, ruisonderdrukking, echo, luidspreker, koptelefoon, meeluisteren, doorgifte, virtuele microfoon, systeemaudio",
       "words": "woordenlijst, termen, glossarium, achtergrond",
@@ -1995,6 +1990,10 @@
       },
       "speechModeHint": "Wanneer een stuk spraak naar de vertaling gaat; vast tijdens een sessie",
       "hint": "Welke dienst elke stap doet",
+      "localEngine": {
+        "notice": "“{{old}}” wordt niet meer bijgewerkt. “{{native}}” is sneller en kan meer herkenningsmodellen gebruiken.",
+        "switch": "Overstappen op {{native}}"
+      },
       "uses": {
         "turn": "Einde beurt",
         "key": "Toets",
@@ -2545,6 +2544,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone en Android"
+    },
+    "localEngine": {
+      "title": "“{{old}}” wordt niet meer bijgewerkt",
+      "body": "Je opstelling gebruikt het. “{{native}}” is sneller en kan meer herkenningsmodellen gebruiken.",
+      "showMe": "Laat zien",
+      "notNow": "Niet nu"
     }
   }
 }

@@ -7,6 +7,13 @@ vi.mock('../../utils/environment', async (orig) => ({
   isLocalNativeEnabled: () => true,
   isElectron: () => true, isExtension: () => false,
 }));
+// Every released provider, as the desktop app offers them, for the tests of the native engine; this file's own
+// platform's otherwise.
+const desktop = vi.hoisted(() => ({ on: false }));
+vi.mock('../../providers/registry', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../providers/registry')>();
+  return { ...actual, presentProviders: (...args: Parameters<typeof actual.presentProviders>) => (desktop.on ? actual.RELEASED : actual.presentProviders(...args)) };
+});
 // The detected interface language, as i18next reports it. Mutable so a test can
 // render the wizard "in Japanese" the way a first-run user in Japan gets it.
 let uiLanguage = 'en';
@@ -93,6 +100,7 @@ import { useProviderStore } from '../../stores/providerStore';
 import { sonioxProvider } from '../../providers/soniox/provider';
 import { SONIOX_DEFAULTS } from '../../providers/soniox/settings';
 import { useLineUpStore } from '../../stores/lineUpStore';
+import { useNativeModelStore } from '../../stores/nativeModelStore';
 
 beforeEach(() => {
   cleanup();
@@ -520,6 +528,65 @@ describe('SetupWizard — the line-up in use', () => {
     expect(trackSpy).toHaveBeenCalledWith('setup_completed', expect.objectContaining({
       stages: { transcription: 'local_inference', translation: 'bing', speech: 'edge' },
     }));
+  });
+});
+
+// The WASM/WebGPU engine is no longer updated where the native one is offered (owner, 2026-12-09): on a computer the
+// native engine runs on, the no-key path sets it up, and a re-run knows the line-up it set up.
+describe('SetupWizard — the no-key path on the native engine', () => {
+  beforeEach(() => { desktop.on = true; useNativeModelStore.setState({ bundleStatus: 'ready' }); });
+  afterEach(() => {
+    desktop.on = false;
+    useNativeModelStore.setState({ bundleStatus: 'unknown' });
+    useLineUpStore.setState({ lineUp: null, stored: false });
+  });
+
+  it('finishes the no-key path on the native engine, with Bing and Edge beside it', async () => {
+    render(<SetupWizard variant="first-run" />);
+    next();
+    fireEvent.click(screen.getByRole('radio', { name: /Subtitle my own speech/ }));
+    next();
+    fireEvent.click(screen.getByRole('radio', { name: /No key needed/ }));
+    next(); next(); next();
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    await waitFor(() => expect(applied).toHaveLength(1));
+    expect(applied[0]).toMatchObject({ providerPath: 'offline', provider: 'local_native' });
+    expect(trackSpy).toHaveBeenCalledWith('setup_completed', expect.objectContaining({
+      provider: 'local_native', stages: { transcription: 'local_native', translation: 'bing', speech: 'edge' },
+    }));
+  });
+
+  it('a re-run starts from a line-up on the native engine, on the no-key path', () => {
+    setupRecord = { version: 1, scenario: 'be-heard', providerPath: 'managed', provider: 'kizunaai_soniox', completedAt: 'x' };
+    useLineUpStore.setState({ lineUp: { transcription: 'local_native', translation: 'bing', speech: 'edge', summarisation: null }, stored: true });
+    render(<SetupWizard variant="rerun" onClose={vi.fn()} />);
+    next();
+    expect(screen.getByRole('radio', { name: /Be understood in a meeting/ })).toBeChecked();
+    next();
+    expect(screen.getByRole('radio', { name: /No key needed/ })).toBeChecked();
+  });
+
+  it('a re-run from a line-up on the WASM/WebGPU engine starts on the no-key path, which sets up the native engine', async () => {
+    setupRecord = { version: 1, scenario: 'be-heard', providerPath: 'offline', provider: 'local_inference', completedAt: 'x' };
+    useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null }, stored: true });
+    render(<SetupWizard variant="rerun" onClose={vi.fn()} />);
+    next();
+    expect(screen.getByRole('radio', { name: /Be understood in a meeting/ })).toBeChecked();
+    next();
+    expect(screen.getByRole('radio', { name: /No key needed/ })).toBeChecked();
+    next(); next(); next();
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    await waitFor(() => expect(applied).toHaveLength(1));
+    expect(applied[0]).toMatchObject({ scenario: 'be-heard', providerPath: 'offline', provider: 'local_native' });
+  });
+
+  it('a re-run from a record on the WASM/WebGPU engine, with no line-up stored, starts on the no-key path', () => {
+    setupRecord = { version: 1, scenario: 'be-heard', providerPath: 'offline', provider: 'local_inference', completedAt: 'x' };
+    render(<SetupWizard variant="rerun" onClose={vi.fn()} />);
+    next();
+    expect(screen.getByRole('radio', { name: /Be understood in a meeting/ })).toBeChecked();
+    next();
+    expect(screen.getByRole('radio', { name: /No key needed/ })).toBeChecked();
   });
 });
 

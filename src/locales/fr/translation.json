@@ -605,6 +605,8 @@
     "local_inference": {
       "name": "Cet appareil",
       "nameWithNative": "Cet appareil (WASM/WebGPU)",
+      "retiring": "N’est plus mis à jour",
+      "retiringHint": "N’est plus mis à jour. Passez à {{native}} dans « Session et audio ».",
       "description": "Fonctionne une fois les modèles téléchargés sur cet ordinateur ; la première fois, il faut télécharger plusieurs Go.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
@@ -1903,13 +1905,6 @@
       "history": "Historique et notes",
       "general": "Général"
     },
-    "groups": {
-      "session": "Session",
-      "providers": "Fournisseurs et modèles",
-      "devices": "Appareils et affichage",
-      "data": "Données",
-      "app": "Application"
-    },
     "words": {
       "lineup": "langue, langues, mode de parole, appuyer pour parler, transcription, traduction, parole, voix, fournisseur, modèle, composition, microphone, suppression du bruit, écho, haut-parleur, casque, retour, passthrough, micro virtuel, son du système",
       "words": "liste de mots, termes, glossaire, contexte",
@@ -1995,6 +1990,10 @@
       },
       "speechModeHint": "Quand un passage de parole part en traduction ; fixe pendant une session",
       "hint": "Quel service assure chaque étape",
+      "localEngine": {
+        "notice": "« {{old}} » n’est plus mis à jour. « {{native}} » est plus rapide et peut utiliser davantage de modèles de reconnaissance.",
+        "switch": "Passer à {{native}}"
+      },
       "uses": {
         "turn": "Fin de prise de parole",
         "key": "Touche",
@@ -2545,6 +2544,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone et Android"
+    },
+    "localEngine": {
+      "title": "« {{old}} » n’est plus mis à jour",
+      "body": "Votre composition l’utilise. « {{native}} » est plus rapide et peut utiliser davantage de modèles de reconnaissance.",
+      "showMe": "Me montrer",
+      "notNow": "Pas maintenant"
     }
   }
 }

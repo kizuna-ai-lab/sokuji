@@ -605,6 +605,8 @@
     "local_inference": {
       "name": "이 기기",
       "nameWithNative": "이 기기 (WASM/WebGPU)",
+      "retiring": "더 이상 업데이트되지 않음",
+      "retiringHint": "더 이상 업데이트되지 않습니다. “세션과 오디오”에서 {{native}}(으)로 전환하세요.",
       "description": "모델을 이 컴퓨터에 내려받으면 사용할 수 있습니다. 처음에는 수 GB를 내려받아야 합니다.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
@@ -1903,13 +1905,6 @@
       "history": "기록과 메모",
       "general": "일반"
     },
-    "groups": {
-      "session": "세션",
-      "providers": "제공업체와 모델",
-      "devices": "장치와 표시",
-      "data": "데이터",
-      "app": "앱"
-    },
     "words": {
       "lineup": "언어, 말하기 모드, 눌러서 말하기, 전사, 번역, 음성, 목소리, 제공업체, 모델, 구성, 마이크, 소음 억제, 에코, 스피커, 헤드폰, 모니터, 패스스루, 가상 마이크, 시스템 오디오",
       "words": "단어 목록, 용어, 용어집, 배경",
@@ -1995,6 +1990,10 @@
       },
       "speechModeHint": "말 한 토막을 언제 번역으로 보낼지; 세션 중에는 바꿀 수 없음",
       "hint": "각 단계를 어떤 서비스가 맡는지",
+      "localEngine": {
+        "notice": "“{{old}}”은(는) 더 이상 업데이트되지 않습니다. “{{native}}”이(가) 더 빠르고 더 많은 인식 모델을 사용할 수 있습니다.",
+        "switch": "{{native}}(으)로 전환"
+      },
       "uses": {
         "turn": "말 끝 판단",
         "key": "키",
@@ -2545,6 +2544,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone 및 Android"
+    },
+    "localEngine": {
+      "title": "“{{old}}”은(는) 더 이상 업데이트되지 않습니다",
+      "body": "현재 구성에서 사용 중입니다. “{{native}}”이(가) 더 빠르고 더 많은 인식 모델을 사용할 수 있습니다.",
+      "showMe": "보러 가기",
+      "notNow": "나중에"
     }
   }
 }

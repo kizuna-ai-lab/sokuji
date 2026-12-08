@@ -605,6 +605,8 @@
     "local_inference": {
       "name": "To urządzenie",
       "nameWithNative": "To urządzenie (WASM/WebGPU)",
+      "retiring": "Bez dalszych aktualizacji",
+      "retiringHint": "Bez dalszych aktualizacji. Przełącz na {{native}} w „Sesja i dźwięk”.",
       "description": "Działa po pobraniu modeli na ten komputer; za pierwszym razem trzeba pobrać kilka GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",
@@ -1903,13 +1905,6 @@
       "history": "Historia i notatki",
       "general": "Ogólne"
     },
-    "groups": {
-      "session": "Sesja",
-      "providers": "Dostawcy i modele",
-      "devices": "Urządzenia i wyświetlanie",
-      "data": "Dane",
-      "app": "Aplikacja"
-    },
     "words": {
       "lineup": "język, języki, tryb mowy, naciśnij i mów, transkrypcja, tłumaczenie, mowa, głos, dostawca, model, zestaw, mikrofon, tłumienie szumów, echo, głośnik, słuchawki, odsłuch, przekazywanie, wirtualny mikrofon, dźwięk systemowy",
       "words": "lista słów, terminy, słowniczek, kontekst",
@@ -1995,6 +1990,10 @@
       },
       "speechModeHint": "Kiedy fragment mowy idzie do tłumaczenia; stałe w trakcie sesji",
       "hint": "Która usługa wykonuje każdy etap",
+      "localEngine": {
+        "notice": "„{{old}}” nie jest już aktualizowane. „{{native}}” działa szybciej i obsługuje więcej modeli rozpoznawania.",
+        "switch": "Przełącz na {{native}}"
+      },
       "uses": {
         "turn": "Koniec wypowiedzi",
         "key": "Klawisz",
@@ -2545,6 +2544,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone i Android"
+    },
+    "localEngine": {
+      "title": "„{{old}}” nie jest już aktualizowane",
+      "body": "Twój zestaw z niego korzysta. „{{native}}” działa szybciej i obsługuje więcej modeli rozpoznawania.",
+      "showMe": "Pokaż",
+      "notNow": "Nie teraz"
     }
   }
 }

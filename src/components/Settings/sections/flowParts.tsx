@@ -2,7 +2,7 @@
 //
 // The sound drawing's pieces that stand on their own: the geometry its boxes share, text squeezed to its room, and the
 // box that holds one or more stages of the run plan (a unit that does several is one box with a divider per stage).
-import { Fragment, useId, useLayoutEffect, useRef } from 'react';
+import { Fragment, useId, useLayoutEffect, useRef, type ReactElement, type ReactNode } from 'react';
 import { RUN_STAGES, type RunStage } from '../../../lib/lineup/types';
 
 /** The stages one unit of the run plan serves, and the service that does it (its display name, for the hover tip). */
@@ -38,10 +38,10 @@ export function FitText({ x, y, max, className, anchor = 'middle', hidden, child
 /**
  * A box holding one or more stages: its outline, each stage's part filled on or off by itself, a divider between parts.
  * A merged box names each part by its stage (`names`), where that stage's own box would (spec §6.6), clear of the
- * switch on the divider; its whole name ("Transcribe + translate") names only its way in and its tip. A box of one
- * stage shows `label`.
+ * switch on the divider; its whole name ("Transcribe + translate") is only in its tips. A box of one stage shows
+ * `label`. `wrap` gives each stage's name its way in, so a name, not the box, is what a pointer finds.
  */
-export function StageBox({ piece, x0, x1, y, label, names, state, partOn, switchAt }: { piece: Piece; x0: number; x1: number; y: number; label: string; names: Record<RunStage, string>; state: BoxState; partOn: (stage: RunStage) => boolean; switchAt: ReadonlyArray<number | null> }) {
+export function StageBox({ piece, x0, x1, y, label, names, state, partOn, switchAt, wrap = (_stage, name) => name }: { piece: Piece; x0: number; x1: number; y: number; label: string; names: Record<RunStage, string>; state: BoxState; partOn: (stage: RunStage) => boolean; switchAt: ReadonlyArray<number | null>; wrap?: (stage: RunStage, name: ReactElement) => ReactNode }) {
   const clip = `sound-flow-clip-${useId().replace(/:/g, '')}`;
   const merged = piece.stages.length > 1;
   // A part runs from the previous divider (or the box's edge) to the next (or the box's other edge).
@@ -66,14 +66,18 @@ export function StageBox({ piece, x0, x1, y, label, names, state, partOn, switch
           {piece.stages.map((stage) => {
             const [s0, s1] = SLOT[stage];
             return (
-              <FitText key={`name-${stage}`} className={`sound-flow__part-name ${partOn(stage) ? 'is-on' : 'is-off'}`} x={(s0 + s1) / 2} y={y + BOX_H / 2 + 4} max={s1 - s0 - 8}>
-                {names[stage]}
-              </FitText>
+              <Fragment key={`name-${stage}`}>
+                {wrap(stage, (
+                  <FitText className={`sound-flow__part-name ${partOn(stage) ? 'is-on' : 'is-off'}`} x={(s0 + s1) / 2} y={y + BOX_H / 2 + 4} max={s1 - s0 - 8}>
+                    {names[stage]}
+                  </FitText>
+                ))}
+              </Fragment>
             );
           })}
         </>
       )}
-      {!merged && <FitText x={(x0 + x1) / 2} y={y + BOX_H / 2 + 4} max={x1 - x0 - 8}>{label}</FitText>}
+      {!merged && wrap(piece.stages[0], <FitText x={(x0 + x1) / 2} y={y + BOX_H / 2 + 4} max={x1 - x0 - 8}>{label}</FitText>)}
     </g>
   );
 }

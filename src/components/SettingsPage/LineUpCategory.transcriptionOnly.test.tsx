@@ -102,7 +102,7 @@ describe('transcription only on the Line-up tab', () => {
     on();
     render(<LineUpCategory locked={false} />);
     const list = texts('Transcription').filter((t) => !t.startsWith('Other services'));
-    expect([...list].sort()).toEqual(['KizunaAI (Soniox)', 'Soniox', 'This device (Native)', 'This device (WASM/WebGPU)']);
+    expect([...list].sort()).toEqual(['KizunaAI (Soniox)', 'Soniox', 'This device (Native)', 'This device (WASM/WebGPU) (No longer updated)']);
     expect(list.some((t) => t.includes('Qwen') || t.includes('OpenAI'))).toBe(false);
     // Off: the whole list again.
     act(() => useLineUpStore.setState({ lineUp: apart as never }));

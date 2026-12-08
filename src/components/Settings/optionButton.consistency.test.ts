@@ -53,7 +53,8 @@ describe('option buttons', () => {
   const buttons = sources(SRC).flatMap(optionButtons);
 
   it('are all found: every settings pill row', () => {
-    expect(buttons.length).toBeGreaterThanOrEqual(17);
+    // Ten since the providers' Enabled / Disabled pairs became switches (owner, 2026-12-09).
+    expect(buttons.length).toBeGreaterThanOrEqual(10);
   });
 
   it('each states aria-pressed, the same condition its active class reads', () => {

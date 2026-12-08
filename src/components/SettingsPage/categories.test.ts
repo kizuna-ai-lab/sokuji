@@ -100,6 +100,11 @@ describe('the settings categories', () => {
 });
 
 describe('the targets that lead into the line-up', () => {
+  // The notice that leads from the WASM/WebGPU engine to the native one (owner, 2026-12-09), where the launch reminder
+  // goes; with no notice on the page (nothing to move), the transcription card.
+  it('leads to the notice about the engine no longer updated, else to the transcription card', () => {
+    expect(targetToCategory('lineup-local-engine')).toEqual({ category: 'lineup', tab: 'lineup', anchor: 'lineup-local-engine', fallback: 'lineup-transcription' });
+  });
   it("opens the provider's own options for what a provider needs besides a key, and the stage rows for choosing one", () => {
     expect(targetToCategory('provider-options')).toEqual({ category: 'lineup', anchor: 'provider-options', tab: 'lineup' });
     expect(targetToCategory('lineup')).toEqual({ category: 'lineup', anchor: 'lineup', tab: 'lineup' });
@@ -111,7 +116,7 @@ describe('the targets that lead into the line-up', () => {
 describe('the session and audio category', () => {
   it('has one category for the session and its audio, and none called audio', () => {
     expect(CATEGORIES.map((c) => c.id)).not.toContain('audio');
-    expect(CATEGORIES[0]).toMatchObject({ id: 'lineup', group: 'session', lockedInSession: 'partly' });
+    expect(CATEGORIES[0]).toMatchObject({ id: 'lineup', lockedInSession: 'partly' });
   });
   it.each(['microphone', 'speech', 'participant', 'system-audio', 'speech-other-hears', 'speech-me-too', 'speech-passthrough', 'speech-i-hear', 'participant-source', 'speech-playback'])('%s opens the Audio tab', (target) => {
     expect(targetToCategory(target)).toMatchObject({ category: 'lineup', tab: 'audio' });

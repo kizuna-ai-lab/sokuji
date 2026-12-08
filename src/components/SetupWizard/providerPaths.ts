@@ -8,6 +8,9 @@ import type { ProviderType } from '../../types/Provider';
 import type { AnyProvider } from '../../lib/provider/types';
 import { providerIdFromStored } from '../../lib/session/storedSettings';
 import { presentProviders } from '../../providers/registry';
+import { localInferenceRetiring } from '../../providers/nameKey';
+import { nativeRunsHere } from '../../lib/lineup/toNative';
+import { useNativeModelStore } from '../../stores/nativeModelStore';
 import { capabilitiesAlone, runsAlone } from '../../lib/plan/wholeUnit';
 import type { UnitCapabilities } from '../../lib/run/types';
 import type { ProviderPath, ScenarioId } from '../../lib/setup/types';
@@ -91,9 +94,24 @@ export function pathOf(provider: string): ProviderPath | null {
   return offlineOptions().includes(p.id as ProviderType) ? 'offline' : null;
 }
 
-/** The in-app engine; LocalNative returns with Stage 2. */
-export function offlineOptions(): ProviderType[] {
-  return [Provider.LOCAL_INFERENCE];
+/**
+ * The engine the no-key path sets up. Where the native engine is offered (the desktop app) the WASM/WebGPU one is no
+ * longer updated (owner, 2026-12-09): the native engine, on a computer it runs on, as the native model store knows
+ * this machine (`bundleStatus`). The WASM/WebGPU engine on a computer it cannot run on, before the engine was asked,
+ * and wherever the native engine is not offered (the extension, the web).
+ */
+export function offlineOptions(bundleStatus: string = useNativeModelStore.getState().bundleStatus): ProviderType[] {
+  return [localInferenceRetiring() && nativeRunsHere(bundleStatus) ? Provider.LOCAL_NATIVE : Provider.LOCAL_INFERENCE];
+}
+
+/**
+ * The provider a Help re-run starts from for a stored one. Where the no-key path sets up the native engine in place of
+ * the WASM/WebGPU one (owner, 2026-12-09), a setup or line-up on the WASM/WebGPU engine re-runs as the no-key path:
+ * the people still on it are the ones the native engine is for, and a re-run that started blank would lose their
+ * scenario too. Every other provider is itself.
+ */
+export function rerunProvider(provider: string): string {
+  return provider === Provider.LOCAL_INFERENCE ? offlineOptions()[0] : provider;
 }
 
 /** The offline path's fit: its engine (`offlineOptions`) offers no face-to-face. */

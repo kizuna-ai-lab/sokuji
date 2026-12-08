@@ -60,12 +60,13 @@ describe('the hear-or-read word\'s sentence', () => {
 
 describe('the hear-or-read word as a label', () => {
   // Owner, 2026-11-19: the subject lost the label look once the verb alone became the choice; the whole word is one
-  // label, in its neighbours' size and colour (12px, the tertiary text), only the verb marked as the choice.
+  // label, in its neighbours' size and colour (the tertiary text), only the verb marked as the choice. The size is a
+  // setting's name's, 13px (owner, 2026-12-09: one type scale on the settings pages; was 12px).
   it('is set in the labels\' size and colour, the verb taking them from it', () => {
     const label = rule(page, '.session-sentence .language-receive-label');
-    expect(label).toMatch(/font-size:\s*12px/);
+    expect(label).toMatch(/font-size:\s*13px/);
     expect(label).toMatch(/color:\s*var\(--sk-text-tertiary\)/);
-    expect(rule(page, '.session-sentence .language-pair-row .language-select-group label')).toMatch(/font-size:\s*12px;\s*color:\s*var\(--sk-text-tertiary\)/);
+    expect(rule(page, '.session-sentence .language-pair-row .language-select-group label')).toMatch(/font-size:\s*13px;\s*color:\s*var\(--sk-text-tertiary\)/);
     const verb = rule(page, '.session-sentence .language-receive');
     expect(verb).toMatch(/color:\s*inherit/);
     expect(verb).toMatch(/font:\s*inherit/);
