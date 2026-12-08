@@ -1905,13 +1905,6 @@
       "history": "Historia ja muistiinpanot",
       "general": "Yleiset"
     },
-    "groups": {
-      "session": "Istunto",
-      "providers": "Palveluntarjoajat ja mallit",
-      "devices": "Laitteet ja näkymä",
-      "data": "Tiedot",
-      "app": "Sovellus"
-    },
     "words": {
       "lineup": "kieli, kielet, puhetila, paina ja puhu, litterointi, käännös, puhe, ääni, palveluntarjoaja, malli, kokoonpano, mikrofoni, kohinanvaimennus, kaiku, kaiutin, kuulokkeet, kuuntelu, läpivienti, virtuaalimikrofoni, järjestelmän ääni",
       "words": "sanalista, termit, sanasto, tausta",

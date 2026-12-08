@@ -2,18 +2,17 @@
 //
 // The categories of the settings page, in the agreed order (providers and
 // stages design, section 8.1), and where each of today's navigation targets
-// lands on the page.
+// lands on the page. They are one list, without group headings (owner,
+// 2026-12-09: seven categories need no second level).
 import { allCaps } from '../../lib/lineup/catalog';
 import { accountAnchor, accountKeyOf, providerOfTarget } from './accountRows';
 
 export type CategoryId = 'lineup' | 'words' | 'accounts' | 'models' | 'display' | 'history' | 'general';
 /** The two tabs under the session's languages (owner, 2026-12-08): the line-up of services, and the audio. */
 export type SessionTab = 'lineup' | 'audio';
-export type CategoryGroup = 'session' | 'providers' | 'devices' | 'data' | 'app';
 
 export interface Category {
   id: CategoryId;
-  group: CategoryGroup;
   /** `settingsPage.categories.<id>` */
   titleKey: string;
   /** `settingsPage.words.<id>`: the search words in the interface language, space-separated. */
@@ -35,21 +34,19 @@ const category = (c: Omit<Category, 'titleKey' | 'wordsKey'>): Category => ({
 
 export const CATEGORIES: readonly Category[] = [
   // One category for the session and its audio (owner, 2026-12-08): the line-up is locked during a session, the audio mostly not.
-  category({ id: 'lineup', group: 'session', words: ['language', 'languages', 'speech mode', 'push to talk', 'transcription', 'translation', 'speech', 'voice', 'provider', 'model', 'line-up', 'microphone', 'noise suppression', 'echo', 'speaker', 'headphones', 'monitor', 'passthrough', 'virtual microphone', 'system audio', 'audio'], lockedInSession: 'partly', shown: () => true }),
+  category({ id: 'lineup', words: ['language', 'languages', 'speech mode', 'push to talk', 'transcription', 'translation', 'speech', 'voice', 'provider', 'model', 'line-up', 'microphone', 'noise suppression', 'echo', 'speaker', 'headphones', 'monitor', 'passthrough', 'virtual microphone', 'system audio', 'audio'], lockedInSession: 'partly', shown: () => true }),
   // The app's one word list and the session background (spec §9); the extension has it too.
-  category({ id: 'words', group: 'session', words: ['word list', 'terms', 'glossary', 'background'], lockedInSession: 'locked', shown: () => true }),
+  category({ id: 'words', words: ['word list', 'terms', 'glossary', 'background'], lockedInSession: 'locked', shown: () => true }),
   // Every provider by the name the interface gives it: their keys and sign-ins are on this page.
-  category({ id: 'accounts', group: 'providers', words: ['account', 'sign in', 'api key', 'keys', 'credential', 'balance', 'volcengine' /* Doubao's maker, whose console issues its keys */], nameKeys: () => allCaps().map((c) => `providers.${c.id}.name`), lockedInSession: 'partly', shown: () => true }),
+  category({ id: 'accounts', words: ['account', 'sign in', 'api key', 'keys', 'credential', 'balance', 'volcengine' /* Doubao's maker, whose console issues its keys */], nameKeys: () => allCaps().map((c) => `providers.${c.id}.name`), lockedInSession: 'partly', shown: () => true }),
   // Every download, delete and import there waits for the session to end (the owner, 2026-11-17).
-  category({ id: 'models', group: 'providers', words: ['models', 'download', 'storage', 'delete', 'disk'], lockedInSession: 'locked', shown: () => true }),
-  category({ id: 'display', group: 'devices', words: ['font', 'size', 'colour', 'color', 'compact', 'subtitles', 'captions', 'preview'], lockedInSession: 'open', shown: () => true }),
+  category({ id: 'models', words: ['models', 'download', 'storage', 'delete', 'disk'], lockedInSession: 'locked', shown: () => true }),
+  category({ id: 'display', words: ['font', 'size', 'colour', 'color', 'compact', 'subtitles', 'captions', 'preview'], lockedInSession: 'open', shown: () => true }),
   // Desktop only: the extension has no History.
-  category({ id: 'history', group: 'data', words: ['history', 'notes', 'folder'], desktopOnly: true, lockedInSession: 'open', shown: () => true }),
+  category({ id: 'history', words: ['history', 'notes', 'folder'], desktopOnly: true, lockedInSession: 'open', shown: () => true }),
   // The interface language and the setup wizard wait for the session to end; the rest stays open.
-  category({ id: 'general', group: 'app', words: ['interface language', 'appearance', 'theme', 'updates', 'logs', 'setup', 'help', 'version'], lockedInSession: 'partly', shown: () => true }),
+  category({ id: 'general', words: ['interface language', 'appearance', 'theme', 'updates', 'logs', 'setup', 'help', 'version'], lockedInSession: 'partly', shown: () => true }),
 ];
-
-export const GROUPS: readonly CategoryGroup[] = ['session', 'providers', 'devices', 'data', 'app'];
 
 /** Today's `navigateToSettings` targets: the category that holds each, and the element to highlight (`#<anchor>-section`). */
 interface Target {

@@ -1905,13 +1905,6 @@
       "history": "Geçmiş ve notlar",
       "general": "Genel"
     },
-    "groups": {
-      "session": "Oturum",
-      "providers": "Sağlayıcılar ve modeller",
-      "devices": "Cihazlar ve görünüm",
-      "data": "Veriler",
-      "app": "Uygulama"
-    },
     "words": {
       "lineup": "dil, diller, konuşma modu, bas konuş, transkripsiyon, çeviri, konuşma, ses, sağlayıcı, model, düzen, mikrofon, gürültü bastırma, yankı, hoparlör, kulaklık, izleme, doğrudan geçiş, sanal mikrofon, sistem sesi",
       "words": "kelime listesi, terimler, sözlük, arka plan",

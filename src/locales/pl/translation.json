@@ -1905,13 +1905,6 @@
       "history": "Historia i notatki",
       "general": "Ogólne"
     },
-    "groups": {
-      "session": "Sesja",
-      "providers": "Dostawcy i modele",
-      "devices": "Urządzenia i wyświetlanie",
-      "data": "Dane",
-      "app": "Aplikacja"
-    },
     "words": {
       "lineup": "język, języki, tryb mowy, naciśnij i mów, transkrypcja, tłumaczenie, mowa, głos, dostawca, model, zestaw, mikrofon, tłumienie szumów, echo, głośnik, słuchawki, odsłuch, przekazywanie, wirtualny mikrofon, dźwięk systemowy",
       "words": "lista słów, terminy, słowniczek, kontekst",

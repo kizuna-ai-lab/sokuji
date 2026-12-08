@@ -17,7 +17,7 @@
 // with the keyboard (B-27), whatever its state; it changes nothing itself. Only the name is the way in, and only the
 // name changes under the pointer, not its box (owner, 2026-12-09). Every session switch sits on the line it controls (owner,
 // 2026-12-08), drawn by FlowSwitch from the same rule its row reads; Translate is on both rows, one copy focusable.
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RUN_STAGES, type RunStage } from '../../../lib/lineup/types';
 import type { SessionSwitch, SwitchId } from '../../SettingsPage/sessionSwitches';
@@ -92,40 +92,82 @@ const ROW_Y = { mine: 34, theirs: 164 } as const;
 const OUT_X = 560;
 const OUT_W = 154;
 /**
- * The amber box's warning mark: smaller than the names, at the box's left edge, and the name in the room right of it
- * with a gap, so neither touches the other.
+ * The amber box's warning mark: smaller than the names, just left of the name with a small gap, and the two centred in
+ * the box together (owner, 2026-12-09), so a short name does not leave the mark alone by the box's edge. The name's
+ * room is the box less the mark, the gap and 4 units at each edge; where nothing is measured it is taken at its widest.
  */
-const WARN = { x: 10, size: 10, labelX: 61, labelMax: 74 } as const;
+const WARN = { size: 10, gap: 4, nameMax: 74 } as const;
 const middle = ([s0, s1]: readonly [number, number]) => (s0 + s1) / 2;
 /**
  * The notes box (spec §6.6) lines up with the rows above and below it (owner, 2026-12-09): the stage boxes' left and
- * right edges, its name under "Transcribe", each switch where the rows' switches sit, and each switch's name right of
- * it under the stage name above, as on the rows. Rooms are for names at 11.5 px (CJK 1 em, other characters 0.55 em),
- * each 4 or more clear of the box's edges and of a switch's pointer area (x -16 .. +16): Live's 70 holds the longest,
- * "リアルタイム" (ja) 69; Notes' 52 and After's 58 squeeze a few long names, such as "Muistiinpanot" (fi) 82 and
- * "Sesudahnya" (id) 63.
+ * right edges, its name under "Transcribe", Live under "Translate" and After under "Speech". Each switch sits just left
+ * of its own name, not under the rows' switches, so each reads as one pair with its name (owner, 2026-12-09). Rooms are
+ * for names at 11.5 units (CJK 1 em, other characters 0.55 em), each 4 or more clear of the box's edges and of a
+ * switch's pointer area (x -16 .. +16) when every name is its widest: Live's 70 holds the longest, "リアルタイム" (ja)
+ * 69; Notes' 52 and After's 58 squeeze a few long names, such as "Muistiinpanot" (fi) 82 and "Sesudahnya" (id) 63.
  */
 export const NOTES = {
   x: SLOT.transcription[0], y: 102, w: SLOT.speech[1] - SLOT.transcription[0], h: 28,
-  labelX: middle(SLOT.transcription), labelMax: 52, live: DIVIDER_X[0], after: DIVIDER_X[1],
+  labelX: middle(SLOT.transcription), labelMax: 52,
 } as const;
-/** A notes switch's name: centred this far right of the pill's centre, under the stage name above it, in this room. */
+/** A notes switch's name: centred here, under the stage name above it, in this room. */
 export const SWITCH_NAME = {
-  live: { dx: middle(SLOT.translation) - DIVIDER_X[0], max: 70 },
-  after: { dx: middle(SLOT.speech) - DIVIDER_X[1], max: 58 },
+  live: { x: middle(SLOT.translation), max: 70 },
+  after: { x: middle(SLOT.speech), max: 58 },
 } as const;
+/** Between a notes switch's pill and its name, and the pill's half width (FlowSwitch's track, 26 wide). */
+export const NOTES_SWITCH = { gap: 5, pillHalf: 13 } as const;
+
+/**
+ * Where a notes switch goes: just left of its name, by the name's measured width (where nothing is measured, its room).
+ * `children` draws the switch at x with its name centred dx right of it.
+ */
+function NotesSwitch({ name, text, children }: { name: { x: number; max: number }; text: string; children: (x: number, dx: number) => ReactNode }) {
+  const ref = useRef<SVGGElement>(null);
+  const [width, setWidth] = useState<number>(name.max);
+  useLayoutEffect(() => {
+    // The name's own fit has run (a child's effect runs first): it is never wider than its room.
+    const el = ref.current?.querySelector<SVGTextElement>('.sound-flow__switch-name');
+    if (!el || typeof el.getComputedTextLength !== 'function') return;
+    setWidth(Math.min(el.getComputedTextLength(), name.max));
+  }, [text, name.max]);
+  const x = name.x - width / 2 - NOTES_SWITCH.gap - NOTES_SWITCH.pillHalf;
+  return <g ref={ref}>{children(x, name.x - x)}</g>;
+}
 
 /** Where a name in the drawing takes you, and its name for the way in. */
 interface NameGo { target: SoundFlowTarget; name: string; onGo?: (target: SoundFlowTarget) => void }
 
-/** A labelled box; its text is squeezed to the box when it would overflow. `go`: the name's way in to its setting. */
-function Box({ x, y, w, h = BOX_H, label, state, id, labelX, labelMax, go }: { x: number; y: number; w: number; h?: number; label: string; state: BoxState; id: string; labelX?: number; labelMax?: number; go?: NameGo }) {
-  const text = <FitText x={labelX ?? x + w / 2} y={y + h / 2 + 4} max={labelMax ?? w - 12}>{label}</FitText>;
+/**
+ * A labelled box; its text is squeezed to the box when it would overflow. `go`: the name's way in to its setting.
+ * `warn`: the warning mark beside the name, the two placed by their measured widths.
+ */
+function Box({ x, y, w, h = BOX_H, label, state, id, labelX, labelMax, go, warn }: { x: number; y: number; w: number; h?: number; label: string; state: BoxState; id: string; labelX?: number; labelMax?: number; go?: NameGo; warn?: boolean }) {
+  const boxRef = useRef<SVGGElement>(null);
+  const markRef = useRef<SVGTextElement>(null);
+  const [widths, setWidths] = useState({ mark: WARN.size, name: WARN.nameMax });
+  useLayoutEffect(() => {
+    if (!warn) return;
+    // The name's own fit has run (a child's effect runs first): it is never wider than its room.
+    const name = boxRef.current?.querySelector('text');
+    const mark = markRef.current;
+    if (!name || !mark || typeof name.getComputedTextLength !== 'function') return;
+    // The mark is one glyph at a size the drawing sets: a font that draws it wider still leaves it its size's room.
+    const next = { mark: Math.min(mark.getComputedTextLength(), WARN.size), name: Math.min(name.getComputedTextLength(), WARN.nameMax) };
+    setWidths((was) => (was.mark === next.mark && was.name === next.name ? was : next));
+  }, [warn, label]);
+  const baseline = y + h / 2 + 4;
+  const markX = x + w / 2 - (widths.mark + WARN.gap + widths.name) / 2;
+  const nameX = warn ? markX + widths.mark + WARN.gap + widths.name / 2 : labelX ?? x + w / 2;
+  const text = <FitText x={nameX} y={baseline} max={warn ? WARN.nameMax : labelMax ?? w - 12}>{label}</FitText>;
   return (
-    <g className={`sound-flow__box is-${state}`} data-box={id}>
-      <rect x={x} y={y} width={w} height={h} rx={6} fill="none" stroke="currentColor" />
-      {go ? <Go {...go}>{text}</Go> : text}
-    </g>
+    <>
+      <g ref={boxRef} className={`sound-flow__box is-${state}`} data-box={id}>
+        <rect x={x} y={y} width={w} height={h} rx={6} fill="none" stroke="currentColor" />
+        {go ? <Go {...go}>{text}</Go> : text}
+      </g>
+      {warn && <text ref={markRef} className="sound-flow__warn" x={markX} y={baseline} fontSize={WARN.size} aria-hidden="true">⚠</text>}
+    </>
   );
 }
 
@@ -233,9 +275,8 @@ export function SoundFlow({
     const translateRuns = isUsed && runs('translation');
     return (
       <g className={`sound-flow__side${isUsed ? '' : ' is-unused'}`} data-side={side}>
-        <Box x={6} y={y} w={96} label={sourceName} state={sourceState} id={side === 'mine' ? 'mic' : 'voice'} labelX={warn ? WARN.labelX : undefined} labelMax={warn ? WARN.labelMax : undefined}
+        <Box x={6} y={y} w={96} label={sourceName} state={sourceState} id={side === 'mine' ? 'mic' : 'voice'} warn={warn}
           go={{ target: sourceTarget, name: sourceName, onGo }} />
-        {warn && <text className="sound-flow__warn" x={WARN.x} y={y + BOX_H / 2 + 4} fontSize={WARN.size} aria-hidden="true">⚠</text>}
         {/* The voice goes into its transcription whatever the switches say. */}
         <Leg on={isUsed} d={`M102 ${mid}H121`} tip={tipRight(128, mid)} />
         {/* The lines between boxes: none inside a box that holds both stages. */}
@@ -309,14 +350,22 @@ export function SoundFlow({
         <Box x={OUT_X} y={ROW_Y.theirs} w={OUT_W} label={myDevice} state={playbackOn ? 'on' : 'off'} id="playback"
           go={{ target: 'speech-playback', name: myDevice, onGo }} />
         {notes && (
-          // Its two switches go inside, right of the name, each with its own name right of it.
+          // Its two switches go inside, right of the name, each just left of its own name.
           <Box x={NOTES.x} y={NOTES.y} w={NOTES.w} h={NOTES.h} label={notesName} state={notes.on ? 'on' : 'off'} id="notes" labelX={NOTES.labelX} labelMax={NOTES.labelMax}
             go={{ target: 'lineup-notes', name: notesName, onGo }} />
         )}
         {notes && (
           <>
-            {flowSwitch('liveNotes', NOTES.live, NOTES.y + NOTES.h / 2, { named: SWITCH_NAME.live, inBox: true })}
-            {flowSwitch('notesAfter', NOTES.after, NOTES.y + NOTES.h / 2, { named: SWITCH_NAME.after, inBox: true })}
+            {switches.liveNotes && (
+              <NotesSwitch name={SWITCH_NAME.live} text={switchNames.liveNotes}>
+                {(x, dx) => flowSwitch('liveNotes', x, NOTES.y + NOTES.h / 2, { named: { dx, max: SWITCH_NAME.live.max }, inBox: true })}
+              </NotesSwitch>
+            )}
+            {switches.notesAfter && (
+              <NotesSwitch name={SWITCH_NAME.after} text={switchNames.notesAfter}>
+                {(x, dx) => flowSwitch('notesAfter', x, NOTES.y + NOTES.h / 2, { named: { dx, max: SWITCH_NAME.after.max }, inBox: true })}
+              </NotesSwitch>
+            )}
           </>
         )}
       </svg>

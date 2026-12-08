@@ -1905,13 +1905,6 @@
       "history": "Riwayat dan catatan",
       "general": "Umum"
     },
-    "groups": {
-      "session": "Sesi",
-      "providers": "Penyedia dan model",
-      "devices": "Perangkat dan tampilan",
-      "data": "Data",
-      "app": "Aplikasi"
-    },
     "words": {
       "lineup": "bahasa, mode bicara, tekan untuk bicara, transkripsi, terjemahan, ucapan, suara, penyedia, model, susunan, mikrofon, peredam bising, gema, speaker, headphone, monitor, passthrough, mikrofon virtual, audio sistem",
       "words": "daftar kata, istilah, glosarium, latar",

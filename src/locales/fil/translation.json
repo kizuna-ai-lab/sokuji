@@ -1905,13 +1905,6 @@
       "history": "Kasaysayan at mga tala",
       "general": "Pangkalahatan"
     },
-    "groups": {
-      "session": "Session",
-      "providers": "Mga provider at model",
-      "devices": "Mga device at display",
-      "data": "Data",
-      "app": "App"
-    },
     "words": {
       "lineup": "wika, mga wika, speech mode, pindutin para magsalita, transkripsyon, salin, pagsasalita, boses, provider, model, line-up, mikropono, pagpigil ng ingay, echo, speaker, headphones, monitor, passthrough, virtual na mikropono, audio ng system",
       "words": "listahan ng salita, mga termino, glosaryo, background",

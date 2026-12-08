@@ -3,7 +3,7 @@
 // setting. It draws from props only; SessionFlow gathers them.
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { render, cleanup, screen, fireEvent } from '@testing-library/react';
-import { SoundFlow, NOTES, SWITCH_NAME, type FlowGroup, type SoundFlowProps } from './SoundFlow';
+import { SoundFlow, NOTES, SWITCH_NAME, NOTES_SWITCH, type FlowGroup, type SoundFlowProps } from './SoundFlow';
 import type { SessionSwitch, SwitchId } from '../../SettingsPage/sessionSwitches';
 
 vi.mock('react-i18next', () => ({
@@ -410,7 +410,7 @@ describe('SoundFlow — the switches on the lines', () => {
 
   it.each([
     ['translate', [213, 51]], ['otherHears', [323, 51]], ['iHear', [323, 181]], ['meToo', [574, 116]],
-    ['passthrough', [260, 14]], ['liveNotes', [NOTES.live, NOTES.y + NOTES.h / 2]], ['notesAfter', [NOTES.after, NOTES.y + NOTES.h / 2]],
+    ['passthrough', [260, 14]],
   ] as const)('draws %s on its line', (id, [px, py]) => {
     const { container } = render(<SoundFlow {...ALL_ON} notes={{ on: true }} switches={ALL} />);
     expect(at(container, id)).toContain(`translate(${px} ${py})`);
@@ -694,6 +694,26 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
     expect(name.x1).toBeLessThanOrEqual(102 - 3);
   });
 
+  // Owner, 2026-12-09: the mark stood by the box's edge, far from a short name centred in the room right of it.
+  it.each([
+    ['a short name', 40],
+    ['a name that fills its room', 74],
+  ])('keeps the warning mark beside %s, the two centred in the amber box', (_what, nameWidth) => {
+    Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', {
+      configurable: true,
+      value(this: SVGTextElement) { return this.classList.contains('sound-flow__warn') ? 10 : nameWidth; },
+    });
+    const { container } = render(<SoundFlow {...ALL_ON} conflict="blocked" />);
+    const markEl = container.querySelector('.sound-flow__warn')!;
+    const nameEl = box(container, "The other side's voice").querySelector('text:not(.sound-flow__warn)')!;
+    expect(markEl.getAttribute('text-anchor') ?? 'start').toBe('start');
+    expect(nameEl.getAttribute('text-anchor')).toBe('middle');
+    const mark = { x0: Number(markEl.getAttribute('x')), x1: Number(markEl.getAttribute('x')) + 10 };
+    const name = { x0: Number(nameEl.getAttribute('x')) - nameWidth / 2, x1: Number(nameEl.getAttribute('x')) + nameWidth / 2 };
+    expect(name.x0 - mark.x1).toBeCloseTo(4, 5);
+    expect(mark.x0 - 6).toBeCloseTo(102 - name.x1, 5);
+  });
+
   // A switch inside a filled box has no line under it to break, so a page-coloured rect there shows as a patch on the tint.
   describe('where a line runs under a switch, and where none does', () => {
     const paints = (container: HTMLElement, id: SwitchId) => [...container.querySelectorAll(`[data-switch="${id}"]`)].map((g) => g.querySelector('.sound-flow__switch-bg') !== null);
@@ -883,8 +903,9 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
 });
 
 // The notes box lines up with the rows above and below it (owner, 2026-12-09): the same left and right edges, its name
-// under "Transcribe", Live under "Translate" and After under "Speech", each switch where the rows' switches sit.
-// Widths are estimated at the drawing's 11.5 px: a CJK character is 1 em, any other 0.55 em (jsdom measures nothing).
+// under "Transcribe", Live under "Translate" and After under "Speech". Each switch sits just left of its own name, so
+// each reads as one pair with it (owner, 2026-12-09), placed by the name's measured width; where nothing is measured
+// (jsdom), by its room. Widths are estimated at the drawing's 11.5 units: a CJK character is 1 em, any other 0.55 em.
 // Longest in the locales: Notes "Muistiinpanot" (fi) 82.2; Live "リアルタイム" (ja) 69.0; After "Sesudahnya" (id) 63.2.
 describe('SoundFlow — the notes box lines up with the rows', () => {
   const sw = (id: SwitchId): SessionSwitch => ({ id, on: true, disabled: false, dim: false, reason: null, blocked: null, row: { greyed: null, title: null }, flip: vi.fn() });
@@ -892,6 +913,11 @@ describe('SoundFlow — the notes box lines up with the rows', () => {
   const centre = (el: Element) => Number(/translate\(([\d.]+)/.exec(el.getAttribute('transform')!)![1]);
   /** A text's x in the drawing's coordinates: a switch's name is drawn in its switch's. */
   const textX = (el: Element) => Number(el.getAttribute('x')) + (el.closest('[data-switch]') ? centre(el.closest('[data-switch]')!) : 0);
+  /** Where a switch's name is the widest its room allows, its switch: just left of that room. */
+  const widestAt = (name: { x: number; max: number }) => name.x - name.max / 2 - NOTES_SWITCH.gap - NOTES_SWITCH.pillHalf;
+  afterEach(() => {
+    delete (SVGElement.prototype as { getComputedTextLength?: unknown }).getComputedTextLength;
+  });
 
   it('has the left and right edges of the stage boxes above and below it, and keeps its top and height', () => {
     for (const groups of [SPLIT, APART, ONE]) {
@@ -909,30 +935,39 @@ describe('SoundFlow — the notes box lines up with the rows', () => {
     expect([NOTES.y, NOTES.h]).toEqual([102, 28]);
   });
 
-  it('writes each name under the stage name above it, and puts each switch under the switch above it', () => {
+  it.each([
+    ['short names', { Notes: 23, Live: 23, After: 23 }],
+    ['names that fill their rooms', { Notes: 52, Live: 70, After: 58 }],
+  ])('writes each name under the stage name above it, its switch just left of it, with %s', (_what, widths) => {
+    Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', {
+      configurable: true,
+      value(this: SVGTextElement) { return (widths as Record<string, number>)[this.textContent ?? ''] ?? 10_000; },
+    });
     const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} notes={{ on: true }} switches={ALL_SWITCHES} />);
     const rowName = (name: string) => textX([...container.querySelectorAll('[data-side="mine"] text')].find((t) => t.textContent === name)!);
     const notesText = (name: string) => textX([...container.querySelectorAll('text')].find((t) => t.textContent === name && t.closest('[data-side]') === null)!);
     expect(notesText('Notes')).toBe(rowName('Transcribe'));
     expect(notesText('Live')).toBe(rowName('Translate'));
     expect(notesText('After')).toBe(rowName('Speech'));
-    const at = (id: string) => centre(container.querySelector(`[data-switch="${id}"]`)!);
-    expect(at('liveNotes')).toBe(at('translate'));
-    expect(at('notesAfter')).toBe(at('otherHears'));
+    const pill = (id: string) => [centre(container.querySelector(`[data-switch="${id}"]`)!) - NOTES_SWITCH.pillHalf, centre(container.querySelector(`[data-switch="${id}"]`)!) + NOTES_SWITCH.pillHalf];
+    const name = (n: 'Notes' | 'Live' | 'After') => [notesText(n) - widths[n] / 2, notesText(n) + widths[n] / 2];
+    for (const [id, own, before] of [['liveNotes', 'Live', 'Notes'], ['notesAfter', 'After', 'Live']] as const) {
+      // Beside its own name; three times as far, at least, from the name before it.
+      expect(name(own)[0] - pill(id)[1], id).toBeCloseTo(NOTES_SWITCH.gap, 5);
+      expect(pill(id)[0] - name(before)[1], id).toBeGreaterThanOrEqual(3 * NOTES_SWITCH.gap);
+    }
   });
 
-  it("keeps each name's room inside the box and clear of the switches' pointer areas (x -16 .. +16)", () => {
-    const rooms = [
-      [NOTES.labelX - NOTES.labelMax / 2, NOTES.labelX + NOTES.labelMax / 2],
-      [NOTES.live + SWITCH_NAME.live.dx - SWITCH_NAME.live.max / 2, NOTES.live + SWITCH_NAME.live.dx + SWITCH_NAME.live.max / 2],
-      [NOTES.after + SWITCH_NAME.after.dx - SWITCH_NAME.after.max / 2, NOTES.after + SWITCH_NAME.after.dx + SWITCH_NAME.after.max / 2],
-    ];
-    expect(rooms[0][0]).toBeGreaterThanOrEqual(NOTES.x + 4);
-    expect(rooms[0][1]).toBeLessThanOrEqual(NOTES.live - 16 - 4);
-    expect(rooms[1][0]).toBeGreaterThanOrEqual(NOTES.live + 16 + 4);
-    expect(rooms[1][1]).toBeLessThanOrEqual(NOTES.after - 16 - 4);
-    expect(rooms[2][0]).toBeGreaterThanOrEqual(NOTES.after + 16 + 4);
-    expect(rooms[2][1]).toBeLessThanOrEqual(NOTES.x + NOTES.w - 4);
+  it("keeps each name's room inside the box and clear of the switches' pointer areas (x -16 .. +16), at its widest", () => {
+    const room = (name: { x: number; max: number }) => [name.x - name.max / 2, name.x + name.max / 2];
+    const notes = room({ x: NOTES.labelX, max: NOTES.labelMax });
+    const live = room(SWITCH_NAME.live);
+    const after = room(SWITCH_NAME.after);
+    expect(notes[0]).toBeGreaterThanOrEqual(NOTES.x + 4);
+    expect(widestAt(SWITCH_NAME.live) - 16).toBeGreaterThanOrEqual(notes[1] + 4);
+    expect(live[0]).toBeGreaterThanOrEqual(widestAt(SWITCH_NAME.live) + NOTES_SWITCH.pillHalf);
+    expect(widestAt(SWITCH_NAME.after) - 16).toBeGreaterThanOrEqual(live[1] + 4);
+    expect(after[1]).toBeLessThanOrEqual(NOTES.x + NOTES.w - 4);
   });
 
   // Lined up, the box is narrower than the 2026-12-08 one: Live keeps room for its longest name; Notes and After squeeze
@@ -943,9 +978,9 @@ describe('SoundFlow — the notes box lines up with the rows', () => {
     expect(NOTES.labelMax).toBeGreaterThanOrEqual(52);
   });
 
-  it('draws the switches at the constants, inside the box', () => {
+  it('puts each switch left of its name\'s widest room where nothing is measured, inside the box', () => {
     const { container } = render(<SoundFlow {...ALL_ON} notes={{ on: true }} switches={{ liveNotes: sw('liveNotes'), notesAfter: sw('notesAfter') }} />);
-    expect(container.querySelector('[data-switch="liveNotes"]')).toHaveAttribute('transform', `translate(${NOTES.live} ${NOTES.y + NOTES.h / 2})`);
-    expect(container.querySelector('[data-switch="notesAfter"]')).toHaveAttribute('transform', `translate(${NOTES.after} ${NOTES.y + NOTES.h / 2})`);
+    expect(container.querySelector('[data-switch="liveNotes"]')).toHaveAttribute('transform', `translate(${widestAt(SWITCH_NAME.live)} ${NOTES.y + NOTES.h / 2})`);
+    expect(container.querySelector('[data-switch="notesAfter"]')).toHaveAttribute('transform', `translate(${widestAt(SWITCH_NAME.after)} ${NOTES.y + NOTES.h / 2})`);
   });
 });
