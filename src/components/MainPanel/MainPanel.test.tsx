@@ -1341,15 +1341,22 @@ describe('MainPanel under the translations-only display mode', () => {
     });
   }
 
+  // The toolbar's button says what the rows show; the stored mode stays.
+  const speakerButtonMode = (container: HTMLElement) =>
+    container.querySelector('.display-mode-btn[data-scope="speaker"]')?.getAttribute('data-mode');
+
   it('keeps showing the original of a run that only transcribed, after Translate is switched back on', async () => {
     const { container } = await renderPanel();
     act(() => { useLineUpStore.setState({ lineUp: lineUp(true) }); });
     await runOnce(container, true);
     expect(rowTexts(container)).toContain(ORIGINAL);
+    expect(speakerButtonMode(container)).toBe('source');
 
     act(() => { useLineUpStore.setState({ lineUp: lineUp(false) }); });
     expect(rowTexts(container)).toContain(ORIGINAL);
     expect(rowTexts(container)).not.toContain(TRANSLATION);
+    expect(speakerButtonMode(container)).toBe('source');
+    expect(useSettingsStore.getState().speakerDisplayMode).toBe('translation');
   });
 
   it('keeps showing only the translations of a run that translated, after Translate is switched off', async () => {
@@ -1358,9 +1365,11 @@ describe('MainPanel under the translations-only display mode', () => {
     await runOnce(container, false);
     expect(rowTexts(container)).toContain(TRANSLATION);
     expect(rowTexts(container)).not.toContain(ORIGINAL);
+    expect(speakerButtonMode(container)).toBe('translation');
 
     act(() => { useLineUpStore.setState({ lineUp: lineUp(true) }); });
     expect(rowTexts(container)).toContain(TRANSLATION);
     expect(rowTexts(container)).not.toContain(ORIGINAL);
+    expect(speakerButtonMode(container)).toBe('translation');
   });
 });

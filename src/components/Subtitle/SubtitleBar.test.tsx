@@ -18,6 +18,7 @@ vi.mock('../../stores/settingsStore', () => ({
 }));
 
 // subtitleStore: provide the settings object + the action hooks SubtitleBar uses.
+const modes = vi.hoisted(() => ({ speaker: 'both', participant: 'both' }));
 vi.mock('../../stores/subtitleStore', () => ({
   useSubtitleSettings: () => ({
     fontSize: 24, compactMode: false, positionLocked: false, alwaysOnTop: false,
@@ -26,8 +27,8 @@ vi.mock('../../stores/subtitleStore', () => ({
   useSetSubtitleCompactMode: () => vi.fn(),
   useToggleSubtitleAlwaysOnTop: () => vi.fn(),
   useToggleSubtitlePositionLocked: () => vi.fn(),
-  useSubtitleSpeakerDisplayMode: () => 'both',
-  useSubtitleParticipantDisplayMode: () => 'both',
+  useSubtitleSpeakerDisplayMode: () => modes.speaker,
+  useSubtitleParticipantDisplayMode: () => modes.participant,
   useSetSubtitleSpeakerDisplayMode: () => vi.fn(),
   useSetSubtitleParticipantDisplayMode: () => vi.fn(),
   FONT_SIZE_MIN: 12,
@@ -41,7 +42,11 @@ vi.mock('./useOverlayDragResize', () => ({
 
 // Stub the child components so we only assert SubtitleBar's own controls and
 // don't pull conversationDisplayStore / ServiceFactory transitively.
-vi.mock('../MainPanel/DisplayModeButton', () => ({ default: () => null }));
+// The display-mode button is a marker of the mode it is handed: its own tests cover the click.
+vi.mock('../MainPanel/DisplayModeButton', () => ({
+  default: (p: { scope: string; value: string }) =>
+    require('react').createElement('div', { 'data-testid': `display-mode-${p.scope}`, 'data-mode': p.value }),
+}));
 vi.mock('../MainPanel/ExportButton', () => ({
   ExportMenuButton: (p: { popoverHost?: string }) =>
     require('react').createElement('div', { 'data-testid': 'export-menu-button', 'data-host': p.popoverHost }),
@@ -62,6 +67,25 @@ beforeEach(() => {
   cleanup();
   setSubtitleFullscreen.mockClear();
   fullscreenValue = false;
+  modes.speaker = 'both';
+  modes.participant = 'both';
+});
+
+// A session that only transcribes shows a leg set to translations as the original (SubtitleView): the bar's buttons
+// say what the bands show, and the stored mode stays (owner, 2026-12-08).
+describe('SubtitleBar display-mode buttons', () => {
+  it('show a leg set to translations as showing the original while the session only transcribes', () => {
+    modes.speaker = 'translation';
+    render(<SubtitleBar {...baseProps} speakerActive participantActive transcribesOnly />);
+    expect(screen.getByTestId('display-mode-speaker').getAttribute('data-mode')).toBe('source');
+    expect(screen.getByTestId('display-mode-participant').getAttribute('data-mode')).toBe('both');
+  });
+
+  it('show the stored mode while the session translates', () => {
+    modes.speaker = 'translation';
+    render(<SubtitleBar {...baseProps} speakerActive />);
+    expect(screen.getByTestId('display-mode-speaker').getAttribute('data-mode')).toBe('translation');
+  });
 });
 
 describe('SubtitleBar fullscreen button', () => {

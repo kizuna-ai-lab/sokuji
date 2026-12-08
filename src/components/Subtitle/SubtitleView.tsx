@@ -136,6 +136,7 @@ export function SubtitleView({ surface, model, controls, statusLine, noticeActio
         onClearConversation={controls.clear}
         speakerActive={speakerActive}
         participantActive={participantActive}
+        transcribesOnly={transcribesOnly}
         surface={surface}
         readingTargets={readingTargets}
         onExit={controls.exit}

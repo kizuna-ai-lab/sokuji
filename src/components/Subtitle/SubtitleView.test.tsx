@@ -25,9 +25,10 @@ vi.mock('./useSubtitleChrome', () => ({
 }));
 type HoldToTalkProp = { onPress: () => void; onRelease: () => void; onHeldChange?: (held: boolean) => void };
 vi.mock('./SubtitleBar', () => ({
-  default: (p: { sessionControl?: unknown; speakerActive: boolean; participantActive: boolean; sourceLanguageCode: string; onExit?: () => void; sessionElapsedMs: number; holdToTalk?: HoldToTalkProp }) =>
+  default: (p: { sessionControl?: unknown; speakerActive: boolean; participantActive: boolean; sourceLanguageCode: string; onExit?: () => void; sessionElapsedMs: number; holdToTalk?: HoldToTalkProp; transcribesOnly?: boolean }) =>
     require('react').createElement('div', {
       'data-testid': 'bar',
+      'data-transcribes-only': p.transcribesOnly ? 'yes' : 'no',
       'data-control': p.sessionControl ? 'yes' : 'no',
       'data-legs': `${p.speakerActive}/${p.participantActive}`,
       'data-pair': p.sourceLanguageCode,
@@ -84,6 +85,15 @@ describe('SubtitleView', () => {
     a.unmount();
     const b = render(<SubtitleView surface="electron" model={{ entries: [entry], lit: new Map(), session: session() }} controls={controls()} />);
     expect(b.container.querySelector('.subtitle-stream__line')).toBeNull();
+  });
+
+  // The bar's display-mode buttons say what the bands show, so it is told the same fact.
+  it('tells the bar whether the session only transcribes', () => {
+    const a = render(<SubtitleView surface="electron" model={{ entries: [entry], lit: new Map(), session: session({ transcribesOnly: true }) }} controls={controls()} />);
+    expect(a.getByTestId('bar').getAttribute('data-transcribes-only')).toBe('yes');
+    a.unmount();
+    const b = render(<SubtitleView surface="electron" model={{ entries: [entry], lit: new Map(), session: session() }} controls={controls()} />);
+    expect(b.getByTestId('bar').getAttribute('data-transcribes-only')).toBe('no');
   });
 
   it('draws the host\u2019s status line under the body while running, on the Electron surface\u2019s expanded view only', () => {
