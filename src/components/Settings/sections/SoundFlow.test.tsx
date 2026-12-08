@@ -514,7 +514,7 @@ describe('SoundFlow — the switches on the lines', () => {
     expect(dim.flip).not.toHaveBeenCalled();
   });
 
-  it('a switch drawn over a box that takes you to a setting flips without that setting being opened', () => {
+  it('a switch drawn over a box that takes you to a setting flips, and its click or key reaches nothing above the drawing', () => {
     const onGo = vi.fn();
     const outer = vi.fn();
     const translate = sw('translate');

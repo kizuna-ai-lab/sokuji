@@ -49,7 +49,13 @@ test('with Translate off the session transcribes alone, and a leg set to transla
   await expect(meMode).toHaveAttribute('data-mode', 'translation');
   // Show both lines: the button cycles through the modes, so it is pressed until it says it shows both, whatever
   // the order of the cycle. No translation row exists, so the translator did not run.
-  for (let i = 0; i < 4 && (await meMode.getAttribute('data-mode')) !== 'both'; i++) await meMode.click();
+  // Each press waits for the mode to change, so the next read is of the new mode and the loop cannot press past it.
+  for (let i = 0; i < 4; i++) {
+    const before = await meMode.getAttribute('data-mode');
+    if (before === 'both') break;
+    await meMode.click();
+    await expect(meMode).not.toHaveAttribute('data-mode', before!);
+  }
   await expect(meMode).toHaveAttribute('data-mode', 'both');
   await expect(meMode).toHaveAccessibleName(/^Me: Both /);
   await expect(page.getByText('Hello. How are you today?').first()).toBeVisible();

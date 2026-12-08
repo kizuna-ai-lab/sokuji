@@ -65,10 +65,10 @@ describe('the Other side choice on the session page', () => {
   });
 
   const beside = (scope: HTMLElement) => within(within(scope).getByRole('radiogroup', { name: 'Other side' })).getByRole('radio', { name: /Beside me/ });
-  const meeting = (scope: HTMLElement) => within(within(scope).getByRole('radiogroup', { name: 'Other side' })).getByRole('radio', { name: /In a meeting|meeting/i });
+  const meeting = (scope: HTMLElement) => within(within(scope).getByRole('radiogroup', { name: 'Other side' })).getByRole('radio', { name: /In a meeting/ });
 
-  // The page top and the Audio tab's section are the same setting: the choice at the top is not shown on the Audio
-  // tab at the same moment, so each is read after the other was used.
+  // The page top and the Audio tab's section are the same setting. The top copy stays rendered while the Audio tab
+  // is open, so a pick in the tab's copy is read back from the top copy.
   it("picking Beside me at the top is what the Audio tab's own choice shows, and the other way round", () => {
     render(<SessionAudioCategory locked={false} />);
     const top = () => document.querySelector<HTMLElement>('.session-other-side')!;

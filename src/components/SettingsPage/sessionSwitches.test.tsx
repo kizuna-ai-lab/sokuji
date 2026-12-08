@@ -134,6 +134,7 @@ describe('useSessionSwitches — every switch matches its row', () => {
     const found: Partial<Record<SwitchId, Shown>> = {};
     const items = [...document.querySelectorAll('.session-switch-list__item')];
     const ids = LIST_ORDER.filter((id) => present.includes(id));
+    // One item per switch the rule gives, each with its switch: face to face no item stands for a switch the rows leave out.
     expect(items.map((i) => i.querySelector('[role="switch"]') !== null)).toEqual(ids.map(() => true));
     ids.forEach((id, i) => {
       const el = items[i].querySelector('[role="switch"]')!;
@@ -141,12 +142,12 @@ describe('useSessionSwitches — every switch matches its row', () => {
     });
     return found;
   };
-  const inRow = (id: keyof typeof ROW_IDS): (Shown & { shown: string | null }) | null => {
+  const inRow = (id: keyof typeof ROW_IDS): (Omit<Shown, 'reason'> & { shown: string | null }) | null => {
     const el = document.querySelector(`#${ROW_IDS[id]} [role="switch"]`);
     if (!el) return null;
-    // What the row writes of its state: the greyed reason, or the lock's title.
+    // What the row writes of its state: the greyed reason on the row, or the lock's title on its switch's wrapper.
     const row = el.closest('.setting-row') as HTMLElement;
-    return { on: el.getAttribute('aria-checked'), disabled: el.getAttribute('aria-disabled'), reason: null, shown: row.getAttribute('title') };
+    return { on: el.getAttribute('aria-checked'), disabled: el.getAttribute('aria-disabled'), shown: row.getAttribute('title') ?? el.closest('.toggle-switch-component')?.getAttribute('title') ?? null };
   };
 
   it.each(STATES)('$name', ({ name, locked = false, set }) => {
@@ -175,13 +176,11 @@ describe('useSessionSwitches — every switch matches its row', () => {
         if (name === 'face to face' && (id === 'meToo' || id === 'passthrough')) expect(row, id).toBeNull();
         else {
           expect([row!.on, row!.disabled], `${id} in its row`).toEqual([expected.on, expected.disabled]);
-          // The row writes its greyed reason or the session's lock, never one the switch does not give.
-          if (row!.shown) expect(row!.shown, `${id} row's reason`).toBe(sw.reason);
+          // The row writes what the rule says it shows: its greyed reason, else the session's lock, else nothing.
+          expect(row!.shown, `${id} row's title`).toBe(sw.row.greyed ?? sw.row.title);
         }
       }
     }
-    // The face-to-face rule: no switch for what the rows leave out.
-    if (name === 'face to face') expect(Object.keys(list).sort()).toEqual(Object.keys(rule).sort());
   });
 
   it('with transcription only on, the Audio tab\'s three speech rows are greyed with "This session only transcribes."', () => {
@@ -243,6 +242,8 @@ describe('useSessionSwitches — the reason of a locked switch is complete', () 
     const notInMode = 'Not in "Other" mode. Your setting is kept.';
     expect(switches().otherHears).toMatchObject({ dim: true, disabled: true, reason: notInMode, blocked: 'This service always speaks.' });
     expect(switches().otherHears.row).toEqual({ greyed: notInMode, title: null });
+    const otherRow = screen.getByText('Translation the other side hears', { selector: '.setting-row__label' }).closest('.setting-row') as HTMLElement;
+    expect(otherRow.getAttribute('title')).toBe(notInMode);
     // Without the dim reason the lock is what is shown.
     useAudioStore.setState({ mode: 'both' } as never);
     cleanup();
@@ -359,7 +360,7 @@ describe('whole-system conflict ties to the "I hear" lock', () => {
     { name: 'idle, an application is the source', set: () => {}, lock: null, conflict: 'none' },
     { name: 'idle, whole system', ...wholeSystem(), lock: WHOLE_SYSTEM, conflict: 'blocked-wanted' },
     { name: 'whole system, hear not wanted', set: () => { wholeSystem().set(); useRoutingStore.setState({ participantSpeech: false }); }, lock: WHOLE_SYSTEM, conflict: 'blocked' },
-    { name: 'whole system, the service does not speak the other side', set: () => { wholeSystem().set(); shapeOverride.participantSpeech = false; }, lock: WHOLE_SYSTEM, conflict: 'blocked-wanted' },
+    { name: 'whole system, the service does not speak the other side', set: () => { wholeSystem().set(); shapeOverride.speech = 'optional'; shapeOverride.participantSpeech = false; }, lock: "This service does not speak the other side's translation.", conflict: 'none' },
     { name: 'whole system, a service that never speaks', set: () => { wholeSystem().set(); shapeOverride.speech = 'never'; }, lock: WHOLE_SYSTEM, conflict: 'blocked' },
     { name: 'whole system, mode Me', set: () => { wholeSystem().set(); useAudioStore.setState({ mode: 'speaker' } as never); }, lock: null, conflict: 'none' },
     { name: 'whole system, face to face', set: () => { wholeSystem().set(); useAudioStore.setState({ otherSide: 'beside' } as never); }, lock: null, conflict: 'none' },
