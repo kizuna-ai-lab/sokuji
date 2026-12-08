@@ -605,6 +605,7 @@
     "local_inference": {
       "name": "Questo dispositivo",
       "nameWithNative": "Questo dispositivo (WASM/WebGPU)",
+      "retiring": "Non più aggiornato",
       "description": "Funziona una volta scaricati i modelli su questo computer; la prima volta servono diversi GB di download.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

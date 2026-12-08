@@ -605,6 +605,7 @@
     "local_inference": {
       "name": "Это устройство",
       "nameWithNative": "Это устройство (WASM/WebGPU)",
+      "retiring": "Больше не обновляется",
       "description": "Работает после загрузки моделей на этот компьютер; в первый раз нужно скачать несколько ГБ.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

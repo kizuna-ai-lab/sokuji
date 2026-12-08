@@ -605,6 +605,7 @@
     "local_inference": {
       "name": "מכשיר זה",
       "nameWithNative": "מכשיר זה (WASM/WebGPU)",
+      "retiring": "לא מתעדכן עוד",
       "description": "פועל אחרי שהמודלים הורדו למחשב הזה; בפעם הראשונה צריך להוריד כמה ג׳יגה-בייט.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

@@ -605,6 +605,7 @@
     "local_inference": {
       "name": "ఈ పరికరం",
       "nameWithNative": "ఈ పరికరం (WASM/WebGPU)",
+      "retiring": "ఇకపై అప్‌డేట్ కాదు",
       "description": "మోడల్‌లు ఈ కంప్యూటర్‌కు డౌన్‌లోడ్ అయ్యాక పనిచేస్తుంది; మొదటిసారి అనేక GB డౌన్‌లోడ్ చేయాలి.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

@@ -605,6 +605,7 @@
     "local_inference": {
       "name": "Thiết bị này",
       "nameWithNative": "Thiết bị này (WASM/WebGPU)",
+      "retiring": "Không còn được cập nhật",
       "description": "Dùng được sau khi tải các mô hình về máy tính này; lần đầu cần tải vài GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

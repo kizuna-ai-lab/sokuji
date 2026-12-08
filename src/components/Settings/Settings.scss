@@ -1575,6 +1575,19 @@
   color: vars.$color-primary;
 }
 
+// An engine no longer updated (owner, 2026-12-09: the WASM/WebGPU one, where the native one is offered): the
+// recommended tag's shape in grey, after the name. Kept in the closed control too: it is what the user runs today.
+.provider-retiring {
+  font-style: normal;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 1.5;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, vars.$text-muted 15%, transparent);
+  color: vars.$text-muted;
+}
+
 .powered-by {
   display: inline-flex;
   align-items: baseline;

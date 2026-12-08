@@ -605,6 +605,7 @@
     "local_inference": {
       "name": "本機",
       "nameWithNative": "本機 (WASM/WebGPU)",
+      "retiring": "不再更新",
       "description": "模型下載到這台電腦後就能用，第一次要連網下載（數 GB）。",
       "modelAsr": "ASR",
       "modelTranslation": "翻譯",

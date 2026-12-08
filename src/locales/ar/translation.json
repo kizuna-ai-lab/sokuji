@@ -605,6 +605,7 @@
     "local_inference": {
       "name": "هذا الجهاز",
       "nameWithNative": "هذا الجهاز (WASM/WebGPU)",
+      "retiring": "لم يعد يُحدَّث",
       "description": "يعمل بعد تنزيل النماذج على هذا الحاسوب؛ في المرة الأولى يلزم تنزيل عدة غيغابايتات.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

@@ -605,6 +605,7 @@
     "local_inference": {
       "name": "이 기기",
       "nameWithNative": "이 기기 (WASM/WebGPU)",
+      "retiring": "더 이상 업데이트되지 않음",
       "description": "모델을 이 컴퓨터에 내려받으면 사용할 수 있습니다. 처음에는 수 GB를 내려받아야 합니다.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

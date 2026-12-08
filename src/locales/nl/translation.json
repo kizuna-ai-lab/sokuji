@@ -605,6 +605,7 @@
     "local_inference": {
       "name": "Dit apparaat",
       "nameWithNative": "Dit apparaat (WASM/WebGPU)",
+      "retiring": "Wordt niet meer bijgewerkt",
       "description": "Werkt zodra de modellen op deze computer zijn gedownload; de eerste keer moet er enkele GB worden gedownload.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

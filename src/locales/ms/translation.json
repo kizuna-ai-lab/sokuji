@@ -605,6 +605,7 @@
     "local_inference": {
       "name": "Peranti ini",
       "nameWithNative": "Peranti ini (WASM/WebGPU)",
+      "retiring": "Tidak lagi dikemas kini",
       "description": "Berfungsi selepas model dimuat turun ke komputer ini; kali pertama perlu memuat turun beberapa GB.",
       "modelAsr": "ASR",
       "modelTranslation": "MT",

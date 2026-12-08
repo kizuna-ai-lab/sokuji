@@ -7,7 +7,7 @@
 import type { ComponentType } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { AnyProvider } from '../../lib/provider/types';
-import { providerNameKey } from '../../providers/nameKey';
+import { localInferenceRetiring, providerNameKey } from '../../providers/nameKey';
 
 export interface ProviderOptionModel {
   id: string;
@@ -28,6 +28,11 @@ export interface ProviderOptionModel {
    * sign-in, an address), set up once it is chosen (owner, 2026-11-22). Not shown beside a `blocked` reason.
    */
   needs?: string;
+  /**
+   * Shown after the name, the option still a choice: the engine is no longer updated (owner, 2026-12-09: the
+   * WASM/WebGPU engine, wherever the native one is offered). People who run on it keep it until they switch.
+   */
+  retiring?: string;
   recommended?: boolean;
   /** The list's last line (owner, 2026-12-08): no choice, it says where the services left out come from. */
   footer?: boolean;
@@ -44,6 +49,7 @@ export function useOptionModel(): (id: string, provider?: AnyProvider) => Provid
     // Only the two local providers have a note of their own (the online services' line is their description, above):
     // what separates them from a service in the cloud, so both carry it.
     const note = id === 'local_inference' || id === 'local_native' ? t('providers.local_inference.note', 'Free · offline') : undefined;
+    const retiring = id === 'local_inference' && localInferenceRetiring() ? t('providers.local_inference.retiring', 'No longer updated') : undefined;
     return {
       id,
       name: t(providerNameKey(id), id),
@@ -53,16 +59,21 @@ export function useOptionModel(): (id: string, provider?: AnyProvider) => Provid
       note: provider?.kind === 'managed' ? t('providers.oneStop', 'One-stop · no key') : provider?.vendor ? undefined : note,
       description: t(`providers.${id}.description`, '') || undefined,
       icon: provider?.icon,
+      ...(retiring ? { retiring } : {}),
     };
   };
 }
 
-/** The option's text where only text can be drawn: the hosted providers carry their engine, since both are named "KizunaAI". */
+/**
+ * The option's text where only text can be drawn: the hosted providers carry their engine, since both are named
+ * "KizunaAI"; an engine no longer updated says so after its name, before what it needs or why it cannot be combined.
+ */
 export function optionText(m: ProviderOptionModel, recommend: (name: string) => string = (name) => name): string {
   const base = m.vendor && m.vendorInText ? `${m.name} (${m.vendor})` : m.name;
   const named = m.recommended ? recommend(base) : base;
+  const tagged = m.retiring ? `${named} (${m.retiring})` : named;
   const note = m.blocked || m.needs;
-  return note ? `${named} (${note})` : named;
+  return note ? `${tagged} (${note})` : tagged;
 }
 
 /** The value of a list's last line, which is no choice. */
@@ -94,6 +105,7 @@ export function ProviderOption({ model: m, rich, recommendedLabel }: { model: Pr
           ) : null}
           {m.note && <span className="powered-by">{m.note}</span>}
           {m.recommended && recommendedLabel && <em className="provider-recommended">{recommendedLabel}</em>}
+          {m.retiring && <em className="provider-retiring">{m.retiring}</em>}
           {m.blocked ? <em className="provider-blocked">{m.blocked}</em> : m.needs && <em className="provider-needs">{m.needs}</em>}
         </span>
         {m.description && <span className="provider-select__description">{m.description}</span>}
