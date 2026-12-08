@@ -3,7 +3,7 @@
  * on the native_translate backend (the addon's llama.cpp runtime), one or two quant variants, three tiers each.
  */
 import { LFM_LICENSE } from './ttsOverrides';
-import { deployment, translateModelCard, type Deployment, type License, type TranslateModel } from './types';
+import { deployment, license, translateModelCard, type Deployment, type License, type TranslateModel } from './types';
 
 /** "org/repo/path/to/file" → ["org/repo", "path/to/file"]; a plain repo → [repo, null]. */
 export function splitArtifact(artifact: string): [repo: string, file: string | null] {
@@ -55,6 +55,10 @@ export const GGUF_SOURCES: Readonly<Record<string, readonly [repo: string, file:
   'index-translate-9b|q8_0': ['IndexTeam/Index-Translate-9B-GGUF', 'Index-Translate-9B.Q8_0.gguf'],
   'lfm2-350m-enjp|q8_0': ['LiquidAI/LFM2-350M-ENJP-MT-GGUF', 'LFM2-350M-ENJP-MT-Q8_0.gguf'],
   'lfm2-350m-enjp|q4_k_m': ['LiquidAI/LFM2-350M-ENJP-MT-GGUF', 'LFM2-350M-ENJP-MT-Q4_K_M.gguf'],
+  // PLaMo publishes no Q8_0; Q4_K_M is its largest k-quant.
+  'plamo3-translate-0.8b|q4_k_m': ['pfnet/plamo-3-translate-0.8b-GGUF', 'plamo-3-translate-0.8b-Q4_K_M.gguf'],
+  'plamo3-translate-2b|q4_k_m': ['pfnet/plamo-3-translate-2b-GGUF', 'plamo-3-translate-2b-Q4_K_M.gguf'],
+  'plamo3-translate-8b|q4_k_m': ['pfnet/plamo-3-translate-8b-GGUF', 'plamo-3-translate-8b-Q4_K_M.gguf'],
 };
 
 // Sizes are the exact upstream GGUF file byte counts (HF API size fetch,
@@ -111,6 +115,45 @@ export const HY_MT3_LANGUAGES: readonly string[] = [
   'ne', 'si', 'pa', 'sd', 'as', 'or', 'kn', 'ml', 'sa', 'lo', 'jv', 'su', 'ceb', 'war', 'sw', 'am', 'so', 'mg', 'ht',
 ];
 
+/** PLaMo 3 Translate's languages (its model card) in the app's codes: Tagalog is fil, Simplified Chinese is zh. */
+export const PLAMO_LANGUAGES: readonly string[] = [
+  'ar', 'az', 'be', 'bg', 'bn', 'ca', 'ceb', 'de', 'en', 'es', 'et', 'eu', 'fa', 'fil', 'fr', 'gu', 'he', 'hi', 'hr',
+  'hu', 'hy', 'id', 'it', 'ja', 'jv', 'ka', 'kk', 'km', 'ko', 'lt', 'lv', 'ml', 'mr', 'ms', 'my', 'ne', 'nl', 'pa', 'pl',
+  'ru', 'si', 'sk', 'sl', 'sr', 'sw', 'ta', 'te', 'th', 'ur', 'uz', 'vi', 'zh',
+];
+
+/**
+ * The PLaMo Community License's terms for commercial use, verbatim from its English text (Article 1 (10) and Article 3
+ * (3)): the consent dialog quotes them because they bind whoever downloads the model.
+ */
+export const PLAMO_NOTICE =
+  'Article 1 (10): "COMMERCIAL PURPOSE" means any use beyond personal or academic use, namely use in business or for profit. '
+  + 'Notably, COMMERCIAL PURPOSE also includes usage for developing, modifying, or providing the USER\'s products, services, or '
+  + 'business (including through hosting services or APIs), and internal use within the USER\'s organization. '
+  + 'Article 3 (3): The USER may utilize the MODEL MATERIALS (including creating and using DERIVED MODEL based on the MODEL) '
+  + 'for COMMERCIAL PURPOSE only if the USER satisfies all of the following conditions. If the USER fails to meet any of these '
+  + 'conditions, the USER may no longer use the MODEL MATERIALS for COMMERCIAL PURPOSE at that time, and must obtain a new '
+  + 'commercial license from PFN if the USER wishes to use the MODEL MATERIALS for COMMERCIAL PURPOSE. '
+  + '(i) Prior registration on PFN\'s official registration page (https://forms.gle/mTL8tBLrMYXKNZD56). '
+  + '(ii) The revenue or sales of the USER or any of its affiliates for the most recent fiscal year must not exceed 1 billion '
+  + 'yen (converted to the local currency of the USER\'s jurisdiction).';
+
+/** The licence ships as LICENSE/en and LICENSE/ja; the URL points at the English text at the pinned revision. */
+const PLAMO_LICENSE = (size: string, revision: string): License => license({
+  spdx: 'LicenseRef-PLaMo-Community-License',
+  name: 'PLaMo Community License',
+  url: `https://huggingface.co/pfnet/plamo-3-translate-${size}-GGUF/blob/${revision}/LICENSE/en`,
+  nonCommercial: false,
+  sourceRepo: `pfnet/plamo-3-translate-${size}`,
+  // The licence requires "Built with PLaMo" in the user interface of anything built with the model: the consent dialog
+  // shows the attribution, the card the credit.
+  attribution: 'Built with PLaMo',
+  notice: PLAMO_NOTICE,
+  credit: 'Built with PLaMo',
+});
+
+// "Recommended" sits on Hunyuan-MT2 1.8B and PLaMo 3 Translate 0.8B (2026-12-09), the best quality for their size
+// on the bench; until then it was on the two Qwen cards below, the weakest translators in the list.
 export const TRANSLATE_MODELS: readonly TranslateModel[] = [
   llmTranslateRow(
     'qwen2.5-0.5b',
@@ -121,7 +164,7 @@ export const TRANSLATE_MODELS: readonly TranslateModel[] = [
     675_710_816,
     'q4_k_m',
     491_400_032,
-    { recommended: true, arch: 'qwen2' },
+    { arch: 'qwen2' },
   ),
   llmTranslateRow(
     'qwen3-0.6b',
@@ -132,7 +175,7 @@ export const TRANSLATE_MODELS: readonly TranslateModel[] = [
     639_446_688,
     'q4_k_m',
     396_705_472,
-    { recommended: true, disableThinking: true, appendNoThink: true, arch: 'qwen3' },
+    { disableThinking: true, appendNoThink: true, arch: 'qwen3' },
   ),
   llmTranslateRow(
     'qwen3.5-0.8b',
@@ -232,7 +275,7 @@ export const TRANSLATE_MODELS: readonly TranslateModel[] = [
     1_133_080_448,
     'q8_0',
     1_908_528_192,
-    { arch: 'hunyuan-dense' },
+    { recommended: true, arch: 'hunyuan-dense' },
   ),
   llmTranslateRow(
     'hy-mt2-7b',
@@ -307,6 +350,44 @@ export const TRANSLATE_MODELS: readonly TranslateModel[] = [
       languages: ['en', 'ja'],
       license: LFM_LICENSE('LiquidAI/LFM2-350M-ENJP-MT-GGUF', '889c88c3d3681b4f342ae210a1d2a1369aba0e10', 'LiquidAI/LFM2-350M-ENJP-MT'),
     },
+  ),
+  // PLaMo 3 Translate (Preferred Networks, PLaMo Community License; added 2026-12-09): fed in its own tag format, so it
+  // ignores the app's prompt; one quant (Q4_K_M) per size.
+  llmTranslateRow(
+    'plamo3-translate-0.8b',
+    'PLaMo 3 Translate 0.8B',
+    'plamo',
+    17,
+    'q4_k_m',
+    573_126_848,
+    null,
+    0,
+    {
+      recommended: true, arch: 'plamo3', languages: PLAMO_LANGUAGES,
+      license: PLAMO_LICENSE('0.8b', '7de4409f84a9d70e3a5e87b81e84883d49f77b58'),
+    },
+  ),
+  llmTranslateRow(
+    'plamo3-translate-2b',
+    'PLaMo 3 Translate 2B',
+    'plamo',
+    18,
+    'q4_k_m',
+    1_807_203_040,
+    null,
+    0,
+    { arch: 'plamo3', languages: PLAMO_LANGUAGES, license: PLAMO_LICENSE('2b', 'caf0267797e8a4ae418e7d8c480746be2ea6040c') },
+  ),
+  llmTranslateRow(
+    'plamo3-translate-8b',
+    'PLaMo 3 Translate 8B',
+    'plamo',
+    19,
+    'q4_k_m',
+    5_280_445_728,
+    null,
+    0,
+    { arch: 'plamo3', languages: PLAMO_LANGUAGES, license: PLAMO_LICENSE('8b', '724c63780fbdbd821c86d7b3378a630b10176246') },
   ),
 ];
 

@@ -86,16 +86,22 @@ const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.
 const BATCH4_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('zipvoice-distill'));
 const BEFORE_BATCH2_TTS = POST_PORT_TTS.slice(0, POST_PORT_TTS.indexOf('kokoro-82m'));
 // Translation cards added after the port, pinned in describe('translation cards').
-const POST_PORT_TRANSLATE = ['hy-mt3-1.8b', 'hy-mt3-7b', 'index-translate-2b', 'index-translate-9b', 'lfm2-350m-enjp'] as const;
+const POST_PORT_TRANSLATE = [
+  'hy-mt3-1.8b', 'hy-mt3-7b', 'index-translate-2b', 'index-translate-9b', 'lfm2-350m-enjp',
+  'plamo3-translate-0.8b', 'plamo3-translate-2b', 'plamo3-translate-8b',
+] as const;
 const POST_PORT = new Set<string>([
   ...POST_PORT_ASR.map((id) => `asr:${id}`), ...COHERE_2_ASR.map((id) => `asr:${id}`), ...POST_PORT_TTS.map((id) => `tts:${id}`),
   ...POST_PORT_TRANSLATE.map((id) => `translate:${id}`),
 ]);
-// Two changes to translation cards since the port: the 1.8B Hunyuan cards render their template themselves (llama.cpp
-// formats it as Hunyuan-VL, with no assistant turn), and Hunyuan-MT3 sits before Hunyuan-MT2, moving the shipped
-// Hunyuan cards two places down.
+// Changes to translation cards since the port: the 1.8B Hunyuan cards render their template themselves (llama.cpp
+// formats it as Hunyuan-VL, with no assistant turn); Hunyuan-MT3 sits before Hunyuan-MT2, moving the shipped Hunyuan
+// cards two places down; and "recommended" moved from the two small Qwen cards to Hunyuan-MT2 1.8B and PLaMo 3
+// Translate 0.8B (the owner's decision, 2026-12-09, on the bench in the 2026-12-09 design).
 const TRANSLATE_SINCE_PORT: Readonly<Record<string, Record<string, unknown>>> = {
-  'hy-mt2-1.8b': { prompt_family: 'hunyuan-1.8b', sort_order: 10 },
+  'qwen2.5-0.5b': { recommended: false },
+  'qwen3-0.6b': { recommended: false },
+  'hy-mt2-1.8b': { prompt_family: 'hunyuan-1.8b', sort_order: 10, recommended: true },
   'hy-mt2-7b': { sort_order: 11 },
   'hy-mt15-1.8b': { prompt_family: 'hunyuan-1.8b', sort_order: 12 },
   'hy-mt15-7b': { sort_order: 13 },
@@ -1334,6 +1340,53 @@ describe('translation cards', () => {
     for (const mid of ['hy-mt3-1.8b', 'hy-mt3-7b', 'index-translate-2b', 'index-translate-9b']) expect(must(translateModel(mid)).license, mid).toBeNull();
   });
 
+  it('PLaMo 3 Translate: one Q4_K_M variant, its own tag format, its own languages', () => {
+    const want = {
+      'plamo3-translate-0.8b': [573_126_848, 'pfnet/plamo-3-translate-0.8b-GGUF/plamo-3-translate-0.8b-Q4_K_M.gguf', 17],
+      'plamo3-translate-2b': [1_807_203_040, 'pfnet/plamo-3-translate-2b-GGUF/plamo-3-translate-2b-Q4_K_M.gguf', 18],
+      'plamo3-translate-8b': [5_280_445_728, 'pfnet/plamo-3-translate-8b-GGUF/plamo-3-translate-8b-Q4_K_M.gguf', 19],
+    } as const;
+    for (const [mid, [bytes, artifact, order]] of Object.entries(want)) {
+      const m = must(translateModel(mid));
+      expect([mid, m.promptFamily, m.graphFamily, m.sizeBytes, m.sortOrder]).toEqual([mid, 'plamo', 'plamo3', bytes, order]);
+      expect(m.deployments).toHaveLength(3);
+      expect(m.deployments.every((d) => d.computeType === 'q4_k_m' && d.artifact === artifact && d.estBytes === bytes)).toBe(true);
+      expect(tiersOf(m)).toEqual(new Set(['gpu-metal', 'gpu-vulkan', 'cpu']));
+      expect(m.languages).toHaveLength(52);
+      expect(new Set(m.languages).size).toBe(52);
+      for (const code of ['ja', 'en', 'zh', 'ko', 'fil', 'ceb']) expect(m.languages, code).toContain(code);
+      for (const code of ['fr', 'de']) expect(m.languages, code).toContain(code);
+      for (const code of ['pt', 'tr', 'uk', 'yue']) expect(m.languages, code).not.toContain(code);
+    }
+  });
+
+  it('PLaMo 3 Translate asks for consent to the PLaMo Community License, quoting its commercial-use terms', () => {
+    const revisions = {
+      'plamo3-translate-0.8b': ['0.8b', '7de4409f84a9d70e3a5e87b81e84883d49f77b58'],
+      'plamo3-translate-2b': ['2b', 'caf0267797e8a4ae418e7d8c480746be2ea6040c'],
+      'plamo3-translate-8b': ['8b', '724c63780fbdbd821c86d7b3378a630b10176246'],
+    } as const;
+    for (const [mid, [size, rev]] of Object.entries(revisions)) {
+      const lic = must(translateModel(mid)).license;
+      expect(lic, mid).toMatchObject({
+        spdx: 'LicenseRef-PLaMo-Community-License', name: 'PLaMo Community License', requiresConsent: true,
+        nonCommercial: false, attribution: 'Built with PLaMo', sourceRepo: `pfnet/plamo-3-translate-${size}`,
+        url: `https://huggingface.co/pfnet/plamo-3-translate-${size}-GGUF/blob/${rev}/LICENSE/en`,
+      });
+      expect(lic?.notice).toContain('(i) Prior registration on PFN\'s official registration page (https://forms.gle/mTL8tBLrMYXKNZD56).');
+      expect(lic?.notice).toContain('must not exceed 1 billion yen');
+      expect(lic?.notice).toContain('internal use within the USER\'s organization');
+      // The licence requires "Built with PLaMo" in the user interface: on the card itself, not only in the dialog.
+      expect(lic?.credit).toBe('Built with PLaMo');
+      expect(licenseDict(must(translateModel(mid)))?.credit).toBe('Built with PLaMo');
+    }
+    expect(licenseDict(must(translateModel('lfm2-350m-enjp')))).not.toHaveProperty('credit');
+  });
+
+  it('recommends Hunyuan-MT2 1.8B and PLaMo 3 Translate 0.8B, and nothing else', () => {
+    expect(translateModels().filter((m) => m.recommended).map((m) => m.id)).toEqual(['hy-mt2-1.8b', 'plamo3-translate-0.8b']);
+  });
+
   it('a row with no alternative quant has one variant', () => {
     const m = llmTranslateRow('qwen3.5-4b', 'X', 'qwen', 1, 'q4_k_m', 1, null, 0);
     expect(m.deployments).toHaveLength(3);
@@ -1345,6 +1398,7 @@ describe('translation cards', () => {
       ['qwen2.5-0.5b', 1], ['qwen3-0.6b', 2], ['qwen3.5-0.8b', 3], ['qwen3.5-2b', 4], ['qwen3.5-4b', 5], ['translategemma-4b', 6],
       ['eurollm-1.7b', 7], ['hy-mt3-1.8b', 8], ['hy-mt3-7b', 9], ['hy-mt2-1.8b', 10], ['hy-mt2-7b', 11], ['hy-mt15-1.8b', 12],
       ['hy-mt15-7b', 13], ['index-translate-2b', 14], ['index-translate-9b', 15], ['lfm2-350m-enjp', 16],
+      ['plamo3-translate-0.8b', 17], ['plamo3-translate-2b', 18], ['plamo3-translate-8b', 19],
     ]);
   });
 
@@ -1361,9 +1415,9 @@ describe('translation cards', () => {
     expect(splitArtifact('org/repo/onnx/model.onnx')).toEqual(['org/repo', 'onnx/model.onnx']);
   });
 
-  it('sixteen rows, all native_translate, no Opus-MT', () => {
+  it('nineteen rows, all native_translate, no Opus-MT', () => {
     const models = translateModels();
-    expect(models).toHaveLength(16);
+    expect(models).toHaveLength(19);
     expect(models.every((m) => m.deployments.every((d) => d.backend === 'native_translate'))).toBe(true);
     expect(translateModel('opus-mt-ja-en')).toBeNull();
   });

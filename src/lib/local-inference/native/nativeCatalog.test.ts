@@ -639,8 +639,9 @@ describe('supportsCustomPrompt', () => {
     expect(supportsCustomPrompt('translategemma-4b')).toBe(false);
   });
 
-  it('refuses LFM2 EN↔JA, which is prompted with its own one-line instruction', () => {
+  it('refuses LFM2 EN↔JA and PLaMo 3 Translate, which are prompted in their own fixed format', () => {
     expect(supportsCustomPrompt('lfm2-350m-enjp')).toBe(false);
+    for (const id of ['plamo3-translate-0.8b', 'plamo3-translate-2b', 'plamo3-translate-8b']) expect(supportsCustomPrompt(id), id).toBe(false);
   });
 
   it('allows the Qwen and Hunyuan families, which do honour a system prompt', () => {

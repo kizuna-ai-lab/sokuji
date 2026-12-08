@@ -204,7 +204,9 @@ export function resolveNativeTranslation(choice: string): string | undefined {
  * knows which cards ignore a custom prompt") fails if a card's strategy and this
  * set disagree.
  */
-const TEMPLATE_OWNS_PROMPT: ReadonlySet<string> = new Set(['translategemma-4b', 'lfm2-350m-enjp']);
+const TEMPLATE_OWNS_PROMPT: ReadonlySet<string> = new Set([
+  'translategemma-4b', 'lfm2-350m-enjp', 'plamo3-translate-0.8b', 'plamo3-translate-2b', 'plamo3-translate-8b',
+]);
 
 /**
  * Whether a translation model honours a user-supplied system prompt.
