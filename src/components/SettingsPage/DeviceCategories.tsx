@@ -42,13 +42,12 @@ export function AudioCategory({ locked }: CategoryBodyProps) {
   const mode = useMode();
   const lockMic = locked && mode === 'participant';
   const lockParticipant = mode === 'speaker';
-  // One root, so the page can keep Audio within the readable width.
   return (
-    <div className="audio-category">
+    <>
       <AudioModeSwitch locked={locked} />
       <AudioDeviceSection isSessionActive={locked} isLocked={lockMic} />
       <SpeechOutputSection isSessionActive={locked} />
       <SystemAudioSection isSessionActive={locked} isLocked={lockParticipant} />
-    </div>
+    </>
   );
 }

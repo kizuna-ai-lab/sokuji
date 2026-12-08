@@ -1,7 +1,8 @@
-// The settings page on a wide window (owner, 2026-12-07): every category's content is one 1200px column centred right of
-// the navigation, so a full-screen window no longer leaves its right half empty; settings that are each a name and a
-// control stay within 760px, in boxes. Only the wide settings page: the narrow form (the extension, windows under
-// 768px) and the history list, which shares the page's classes, keep their own rules.
+// The settings page on a wide window (owner, 2026-12-07): every category's content is one 900px column centred right of
+// the navigation, so a full-screen window no longer leaves its right half empty; every category uses that same width
+// (owner, 2026-12-08), with settings that are each a name and a control in boxes. Only the wide settings page: the
+// narrow form (the extension, windows under 768px) and the history list, which shares the page's classes, keep their
+// own rules.
 import { describe, expect, it } from 'vitest';
 import { compile } from 'sass';
 import { resolve } from 'node:path';
@@ -17,9 +18,9 @@ function rule(sheet: string, selector: string): string {
 const WIDE = '.settings-page--wide:not(.history-list)';
 
 describe('the settings page on a wide window', () => {
-  it('the content column is 1200px wide and centred', () => {
+  it('the content column is 900px wide and centred', () => {
     for (const selector of [`${WIDE} .settings-page__content header`, `${WIDE} .settings-page__body`]) {
-      expect(rule(page, selector)).toMatch(/max-width:\s*1256px/);
+      expect(rule(page, selector)).toMatch(/max-width:\s*956px/);
       expect(rule(page, selector)).toMatch(/margin-inline:\s*auto/);
     }
   });
@@ -28,11 +29,12 @@ describe('the settings page on a wide window', () => {
     expect(rule(page, `${WIDE} .settings-page__content`)).toMatch(/scrollbar-gutter:\s*stable/);
   });
 
-  it('settings of a name and a control stay within 760px', () => {
+  it('every category is as wide as the column: none has a width cap of its own', () => {
     // History's root is `general-category history-category`, so it is covered by the first.
     for (const selector of ['.general-category', '.display-category', '.audio-category']) {
-      expect(rule(page, `${WIDE} ${selector}`)).toMatch(/max-width:\s*760px/);
+      expect(rule(page, `${WIDE} ${selector}`)).not.toMatch(/max-width/);
     }
+    expect(page).not.toMatch(/max-width:\s*760px/);
   });
 
   it('groups of settings sit in a box like the speech card', () => {
@@ -75,7 +77,7 @@ describe('the narrow form and the history list keep their rules', () => {
   });
 
   it('every wide-form rule is scoped to the wide settings page', () => {
-    for (const decl of ['scrollbar-gutter', 'max-width:\\s*1256px', 'max-width:\\s*760px', 'background:\\s*var\\(--sk-bg-surface\\)']) {
+    for (const decl of ['scrollbar-gutter', 'max-width:\\s*956px', 'background:\\s*var\\(--sk-bg-surface\\)']) {
       const selectors = [...page.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => new RegExp(decl).test(m[2])).map((m) => m[1].trim());
       for (const s of selectors.filter((x) => /settings-page__(content|body)|general-|display-category|audio-category/.test(x))) {
         expect(s.split(',').every((part) => part.trim().startsWith(WIDE)), s).toBe(true);
