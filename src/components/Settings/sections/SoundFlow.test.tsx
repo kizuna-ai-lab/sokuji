@@ -694,6 +694,26 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
     expect(name.x1).toBeLessThanOrEqual(102 - 3);
   });
 
+  // Owner, 2026-12-09: the mark stood by the box's edge, far from a short name centred in the room right of it.
+  it.each([
+    ['a short name', 40],
+    ['a name that fills its room', 74],
+  ])('keeps the warning mark beside %s, the two centred in the amber box', (_what, nameWidth) => {
+    Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', {
+      configurable: true,
+      value(this: SVGTextElement) { return this.classList.contains('sound-flow__warn') ? 10 : nameWidth; },
+    });
+    const { container } = render(<SoundFlow {...ALL_ON} conflict="blocked" />);
+    const markEl = container.querySelector('.sound-flow__warn')!;
+    const nameEl = box(container, "The other side's voice").querySelector('text:not(.sound-flow__warn)')!;
+    expect(markEl.getAttribute('text-anchor') ?? 'start').toBe('start');
+    expect(nameEl.getAttribute('text-anchor')).toBe('middle');
+    const mark = { x0: Number(markEl.getAttribute('x')), x1: Number(markEl.getAttribute('x')) + 10 };
+    const name = { x0: Number(nameEl.getAttribute('x')) - nameWidth / 2, x1: Number(nameEl.getAttribute('x')) + nameWidth / 2 };
+    expect(name.x0 - mark.x1).toBeCloseTo(4, 5);
+    expect(mark.x0 - 6).toBeCloseTo(102 - name.x1, 5);
+  });
+
   // A switch inside a filled box has no line under it to break, so a page-coloured rect there shows as a patch on the tint.
   describe('where a line runs under a switch, and where none does', () => {
     const paints = (container: HTMLElement, id: SwitchId) => [...container.querySelectorAll(`[data-switch="${id}"]`)].map((g) => g.querySelector('.sound-flow__switch-bg') !== null);
