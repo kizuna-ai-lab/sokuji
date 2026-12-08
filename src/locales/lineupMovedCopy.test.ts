@@ -71,6 +71,24 @@ describe('the old name of the line-up category', () => {
       expect(value, path).toContain(name);
     }
   });
+  // A quote around the name holds the name and nothing more, so no word of the old name is left inside it ("Сеанс и
+  // звук сеанса"). A quote that holds a path to the category opens before it ("「设置 → 会话与音频」").
+  it.each(codes)('%s: a string that quotes the category quotes its name alone', (code) => {
+    const json = JSON.parse(textOf(code));
+    const name = json.settingsPage.categories.lineup as string;
+    const strings = (o: unknown, at: string): [string, string][] => (typeof o === 'string' ? [[at, o]]
+      : o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => strings(v, at ? `${at}.${k}` : k)) : []);
+    for (const [path, text] of strings(json, '')) {
+      for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
+        const before = text.slice(0, at).trimEnd();
+        const after = text.slice(at + name.length).trimStart();
+        const opens = /["“”„«»‘’「」']$/.test(before);
+        const closes = /^["“”„«»‘’「」']/.test(after);
+        if (opens) expect(closes, `${path}: ${text}`).toBe(true);
+        else if (closes) expect(before, `${path}: ${text}`).toMatch(/[→←]$/);
+      }
+    }
+  });
   it.each(codes.filter((code) => code !== 'en'))('%s: the name is translated', (code) => {
     expect(JSON.parse(textOf(code)).settingsPage.categories.lineup).not.toBe('Session and audio');
   });

@@ -1014,7 +1014,7 @@
       "summary": "{{count}} diunduh, total {{size}}",
       "import": "Impor model dari file",
       "sessionTitle": "Model untuk sesi (layanan \"Perangkat ini\")",
-      "sessionHint": "Tahap yang diatur ke \"Perangkat ini\" di \"Sesi dan audio sesi\" memakai model yang diunduh di sini.",
+      "sessionHint": "Tahap yang diatur ke \"Perangkat ini\" di \"Sesi dan audio\" memakai model yang diunduh di sini.",
       "otherLanguages": "Model untuk bahasa lain ({{count}})",
       "helpersTitle": "Model pembantu",
       "helpersHint": "Model kecil yang tidak termasuk satu tahap mana pun.",

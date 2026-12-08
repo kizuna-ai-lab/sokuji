@@ -1014,7 +1014,7 @@
       "summary": "{{count}} dimuat turun, jumlah {{size}}",
       "import": "Import model daripada fail",
       "sessionTitle": "Model untuk sesi (perkhidmatan \"Peranti ini\")",
-      "sessionHint": "Peringkat yang ditetapkan kepada \"Peranti ini\" dalam \"Sesi dan audio sesi\" menggunakan model yang dimuat turun di sini.",
+      "sessionHint": "Peringkat yang ditetapkan kepada \"Peranti ini\" dalam \"Sesi dan audio\" menggunakan model yang dimuat turun di sini.",
       "otherLanguages": "Model untuk bahasa lain ({{count}})",
       "helpersTitle": "Model pembantu",
       "helpersHint": "Model kecil yang bukan milik mana-mana satu peringkat.",
