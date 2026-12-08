@@ -139,7 +139,7 @@ describe('SoundFlow — the boxes follow the plan', () => {
     expect(two.querySelectorAll('.sound-flow__divider')).toHaveLength(1);
   });
 
-  // Review fix: a merged box drew one name across its parts, cut by its switches and dividers. Spec §6.6: each stage's
+  // A merged box drew one name across its parts, cut by its switches and dividers. Spec §6.6: each stage's
   // part is named by itself, where that stage's own box names it, on or off as the part is; positions never move.
   it("names each stage's part of a merged box by itself, where its own box would, on or off as that part is", () => {
     const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} otherHears={false} />);
@@ -184,7 +184,7 @@ describe('SoundFlow — parts on, off and needing a fix (colour scheme C)', () =
     expect(box(hears, 'Virtual mic → the other side')).toHaveClass('is-on');
   });
 
-  // Review fix: the virtual microphone was lit by passthrough alone while no line into it ran. Passthrough plays only
+  // The virtual microphone was lit by passthrough alone while no line into it ran. Passthrough plays only
   // under the translation the other side hears (`routesFor`), so the box follows exactly the lines that run into it.
   it('lights the virtual microphone only while a line into it runs', () => {
     const mic = (c: HTMLElement) => box(c, 'Virtual mic → the other side');
@@ -505,7 +505,7 @@ describe('SoundFlow — the switches on the lines', () => {
   });
 });
 
-// Review fix: the "I hear it too" name sat under its own switch's line-breaking rect (x 558-590 at y 106-126).
+// The "I hear it too" name sat under its own switch's line-breaking rect (x 558-590 at y 106-126).
 describe('SoundFlow — the "I hear it too" label clears its switch', () => {
   it("keeps the label's span (centre ± 40, its max width 80) left of the switch's rect", () => {
     const meToo: SessionSwitch = { id: 'meToo', on: true, disabled: true, dim: false, reason: 'r', blocked: 'r', row: { greyed: null, title: null }, flip: vi.fn() };
@@ -518,7 +518,7 @@ describe('SoundFlow — the "I hear it too" label clears its switch', () => {
   });
 });
 
-// Review fixes: names drawn under switches, a reason broken over two lines, the warning mark on its box's name, a
+// These guard against: names drawn under switches, a reason broken over two lines, the warning mark on its box's name, a
 // lock cut off at the drawing's top. jsdom measures no text, so every name is taken at its widest: the room the fit
 // rule squeezes it into. A name's height is taken as 9 units above its baseline and 3 below.
 describe('SoundFlow — nothing drawn over a switch or another name, nothing cut off', () => {

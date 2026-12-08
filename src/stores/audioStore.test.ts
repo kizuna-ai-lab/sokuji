@@ -1126,7 +1126,7 @@ describe('audioStore - readParticipantSources', () => {
     expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('desktop-audio-loopback');
   });
 
-  // Review fix: a running capture follows the whole store, so a choice that passed through the whole system on its
+  // A running capture follows the whole store, so a choice that passed through the whole system on its
   // way back to the application closed the capture, opened the whole system, then closed it and opened the
   // application again, and flipped "I hear" off and on. A read whose chosen application is missing must not move it
   // even for a moment.
