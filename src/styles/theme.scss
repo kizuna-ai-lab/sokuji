@@ -65,6 +65,11 @@ $dark: (
   'usage-hover': #f39c12,
   'usage-deep': #d35400,
   'info': #4285f4,
+  // the sound drawing (colour scheme C, owner, 2026-12-08): the name in a box or on a line, a reason beside it, and
+  // a part that needs fixing
+  'flow-label': #e0e0e0,
+  'flow-reason': #bdbdbd,
+  'needs-fixing': #C4A46B,
   'toolbar-icon': #8a8a8a,
   'waveform-speaker': #0099ff,
   'waveform-participant': #f59e0b,
@@ -127,6 +132,10 @@ $light: (
   'usage-hover': #93330a,
   'usage-deep': #7a2a0b,
   'info': #175dbe,
+  // the sound drawing (colour scheme C): near-black names, a quieter readable reason, a dark amber
+  'flow-label': #2f2f2f,
+  'flow-reason': #555555,
+  'needs-fixing': #8a5a00,
   'toolbar-icon': #6e6e6e,
   'waveform-speaker': #1a73e8,
   'waveform-participant': #b45309,

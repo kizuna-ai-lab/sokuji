@@ -2072,6 +2072,11 @@
         "caption": "Para onde vai o som. Linhas acesas estão ligadas agora, tracejadas desligadas; seguem os interruptores abaixo.",
         "translate": "Traduzir",
         "speech": "Gerar fala",
+        "transcribe": "Transcrever",
+        "transcribeTranslate": "Transcrever + traduzir",
+        "transcribeTranslateSpeech": "Transcrever + traduzir + gerar fala",
+        "notes": "Notas",
+        "notInEffect": "· ainda sem efeito",
         "ariaSteps": "Para onde vai o som: o que eu digo é traduzido e depois vira fala, que vai para o microfone virtual do outro lado e toca também do meu lado quando eu escuto; o que o outro lado diz é traduzido e depois vira fala, que toca no meu dispositivo de reprodução. Com um interruptor de fala desligado, a tradução é feita, mas não falada.",
         "goTo": "Ir para a configuração “{{name}}”"
       }

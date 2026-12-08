@@ -79,6 +79,7 @@ const DARK_PINNED: Record<string, string> = {
   'participant': '#f39c12', 'participant-person-2': '#f8c471', 'participant-person-3': '#ca6f1e',
   'success': '#10a37f', 'error': '#e74c3c', 'error-deep': '#c0392b', 'warning': '#ffc107', 'recommended': '#f59e0b',
   'degraded': '#f39c12', 'usage': '#e67e22', 'usage-hover': '#f39c12', 'usage-deep': '#d35400', 'info': '#4285f4',
+  'flow-label': '#e0e0e0', 'flow-reason': '#bdbdbd', 'needs-fixing': '#C4A46B',
   'toolbar-icon': '#8a8a8a',
   'waveform-speaker': '#0099ff', 'waveform-participant': '#f59e0b', 'waveform-output': '#ff9900',
   'window-edge': '#000000', 'window-edge-inner': 'rgba(255,255,255,0.15)',
@@ -90,6 +91,8 @@ const LIGHT_FLOORS: [string, string, number][] = [
   ...['text-primary', 'text-secondary', 'text-tertiary', 'text-muted', 'text-source'].flatMap((fg) => SURFACES.map((bg): [string, string, number] => [fg, bg, 4.5])),
   ...['text-dim', 'toolbar-icon'].flatMap((fg) => SURFACES.map((bg): [string, string, number] => [fg, bg, 3])),
   ...['primary-fill', 'error', 'usage'].map((bg): [string, string, number] => ['on-accent', bg, 4.5]),
+  // The sound drawing's names, its reasons and its amber, on the surfaces the drawing sits on.
+  ...['flow-label', 'flow-reason', 'needs-fixing'].flatMap((fg) => ['bg-page', 'bg-surface'].map((bg): [string, string, number] => [fg, bg, 4.5])),
   ...['primary', 'participant', 'success', 'error', 'warning', 'degraded', 'info'].flatMap((fg) => ['bg-page', 'bg-surface'].map((bg): [string, string, number] => [fg, bg, 4.5])),
 ];
 
@@ -125,7 +128,7 @@ describe('theme.scss', () => {
     expect(names(LIGHT)).toEqual(names(DARK));
     expect(names(TONE_DARK)).toEqual(names(DARK));
     expect(names(TONE_LIGHT)).toEqual(names(DARK));
-    expect(names(DARK)).toHaveLength(53);
+    expect(names(DARK)).toHaveLength(56);
   });
 
   it('sets color-scheme on the two root blocks only', () => {

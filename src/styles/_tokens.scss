@@ -57,6 +57,13 @@ $color-warning:     var(--sk-warning);
 $color-recommended: var(--sk-recommended);  // the Recommended badge, an attention chip
 $color-info:        var(--sk-info);
 
+// ── The sound drawing (colour scheme C, owner, 2026-12-08) ──
+// Names in its boxes and on its lines, the reason beside a line ("not in effect yet") and the amber of a part that
+// needs fixing. Its green is the primary; its grey dashes are the disabled text colour.
+$color-flow-label:   var(--sk-flow-label);
+$color-flow-reason:  var(--sk-flow-reason);
+$color-needs-fixing: var(--sk-needs-fixing);
+
 // ── Toolbar chrome ──
 // The conversation toolbar's icon buttons at rest — one value for the whole
 // row, so the two filter buttons never stand out from their neighbours.

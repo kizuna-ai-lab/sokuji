@@ -27,6 +27,11 @@ $color-error:   tk.$color-error;
 $color-info:    tk.$color-info;
 $color-recommended: tk.$color-recommended;
 
+// The sound drawing (colour scheme C)
+$color-flow-label:   tk.$color-flow-label;
+$color-flow-reason:  tk.$color-flow-reason;
+$color-needs-fixing: tk.$color-needs-fixing;
+
 // Status backgrounds (for StatusMessage-style containers)
 $color-success-bg:     color-mix(in srgb, $color-success 10%, transparent);
 $color-success-border: color-mix(in srgb, $color-success 30%, transparent);

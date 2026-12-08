@@ -2072,6 +2072,11 @@
         "caption": "Where the sound goes. Lit lines are on now, dashed ones off; they follow the switches below.",
         "translate": "Translate",
         "speech": "Speech",
+        "transcribe": "Transcribe",
+        "transcribeTranslate": "Transcribe + translate",
+        "transcribeTranslateSpeech": "Transcribe + translate + speech",
+        "notes": "Notes",
+        "notInEffect": "· not in effect yet",
         "ariaSteps": "Where the sound goes: what I say is translated, then made into speech that goes into the virtual microphone for the other side, and plays on my side too when I hear it; what the other side says is translated, then made into speech that plays on my playback device. With a speech switch off, the translation is made but not spoken.",
         "goTo": "Go to the “{{name}}” setting"
       }

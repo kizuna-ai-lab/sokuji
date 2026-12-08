@@ -2072,6 +2072,11 @@
         "caption": "聲音走向。亮著的線是現在開著的，虛線是關著的；隨下面的開關變。",
         "translate": "翻譯",
         "speech": "生成語音",
+        "transcribe": "轉寫",
+        "transcribeTranslate": "轉寫＋翻譯",
+        "transcribeTranslateSpeech": "轉寫＋翻譯＋生成語音",
+        "notes": "紀要",
+        "notInEffect": "· 尚未生效",
         "ariaSteps": "聲音走向：我說的話先翻譯，再生成語音，送進虛擬麥克風給對方，我也聽時在我這邊也放；對方說的話先翻譯，再生成語音，從我的播放裝置放出來。語音開關關著時，只翻譯，不生成語音。",
         "goTo": "前往「{{name}}」設定"
       }

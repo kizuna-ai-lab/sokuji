@@ -2072,6 +2072,11 @@
         "caption": "Ke mana suara pergi. Garis terang sedang aktif, garis putus-putus tidak; mengikuti sakelar di bawah.",
         "translate": "Terjemahkan",
         "speech": "Jadi suara",
+        "transcribe": "Transkripsikan",
+        "transcribeTranslate": "Transkripsikan + terjemahkan",
+        "transcribeTranslateSpeech": "Transkripsikan + terjemahkan + jadi suara",
+        "notes": "Catatan",
+        "notInEffect": "· belum berlaku",
         "ariaSteps": "Ke mana suara pergi: yang saya ucapkan diterjemahkan, lalu dijadikan suara yang masuk ke mikrofon virtual untuk pihak lain, dan diputar juga di sisi saya kalau saya ikut mendengar; yang diucapkan pihak lain diterjemahkan, lalu dijadikan suara yang diputar di perangkat pemutar saya. Jika sakelar suara mati, terjemahan tetap dibuat tetapi tidak diucapkan.",
         "goTo": "Buka pengaturan “{{name}}”"
       }

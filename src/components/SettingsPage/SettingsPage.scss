@@ -1048,14 +1048,40 @@
   background-color: vars.$color-primary-fill;
 }
 
-// Where the sound goes (mock v18, wide windows only): boxes in the secondary text colour, lit lines in the primary
-// colour, dashed and dim while off; a side the mode does not use greyed. Hidden in a narrow window.
+// Where the sound goes (mock v18, wide windows only), in colour scheme C (owner, 2026-12-08): a part that is on is
+// outlined in the primary colour over a faint fill of it; one that is off is grey and dashed with a dimmer name; one
+// that needs fixing is amber. Every name and line label is one soft colour; a reason beside a line stays readable.
+// Green means "configured on", not "running". A side the mode does not use is greyed. Hidden in a narrow window.
 .sound-flow {
   margin: 6px 0 12px;
-  svg { display: block; width: 100%; height: auto; max-width: 660px; font-size: 11.5px; color: vars.$text-tertiary; }
-  &__box { color: vars.$text-secondary; }
-  &__leg.is-on { color: vars.$color-primary; }
-  &__leg.is-off { color: vars.$text-disabled; path { stroke-dasharray: 3 4; } }
+  svg { display: block; width: 100%; height: auto; max-width: 720px; font-size: 11.5px; color: vars.$text-tertiary; }
+  &__box {
+    rect { stroke-width: 1.2; }
+    &.is-on {
+      rect { stroke: vars.$color-primary; fill: color-mix(in srgb, vars.$color-primary 10%, transparent); }
+      text { fill: vars.$color-flow-label; }
+    }
+    &.is-off {
+      rect { stroke: vars.$text-disabled; stroke-dasharray: 3 4; fill: none; }
+      text { fill: vars.$text-muted; }
+    }
+    &.is-warn {
+      rect { stroke: vars.$color-needs-fixing; fill: color-mix(in srgb, vars.$color-needs-fixing 10%, transparent); }
+      text { fill: vars.$color-flow-label; }
+    }
+    // A merged box keeps one outline; each stage's part carries its own fill, a dashed divider between them.
+    &.is-merged rect { fill: none; }
+  }
+  &__part {
+    stroke: none;
+    &.is-on { fill: color-mix(in srgb, vars.$color-primary 10%, transparent); }
+    &.is-off { fill: none; }
+  }
+  &__divider { stroke: vars.$text-disabled; stroke-width: 1; stroke-dasharray: 3 3; }
+  &__warn { fill: vars.$color-needs-fixing; font-size: 13px; }
+  &__leg.is-on { color: vars.$color-primary; text { fill: vars.$color-flow-label; } }
+  &__leg.is-off { color: vars.$text-disabled; path { stroke-dasharray: 3 4; } text { fill: vars.$text-muted; } }
+  &__leg text.sound-flow__reason { fill: vars.$color-flow-reason; }
   &__side.is-unused { opacity: 0.3; }
   figcaption { margin-top: 4px; font-size: 11.5px; color: vars.$text-muted; }
   // A part that takes you to its setting (B-27): the pointer over its whole box, not only its strokes, and on hover or
@@ -1067,8 +1093,8 @@
     &:hover,
     &:focus-visible {
       color: vars.$color-primary;
-      .sound-flow__box { color: vars.$color-primary; }
-      text { text-decoration: underline; }
+      .sound-flow__box { color: vars.$color-primary; rect { stroke: vars.$color-primary; } }
+      text { fill: vars.$color-primary; text-decoration: underline; }
     }
   }
 }

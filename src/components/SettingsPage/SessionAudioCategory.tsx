@@ -7,6 +7,7 @@ import { useSettingsNavigationTarget } from '../../stores/settingsStore';
 import { AudioModeSwitch } from './AudioModeSwitch';
 import { AudioCategory } from './DeviceCategories';
 import { LineUpCategory } from './LineUpCategory';
+import { SessionFlow } from './SessionFlow';
 import { SessionSentence } from './SessionSentence';
 import { SessionTabs } from './SessionTabs';
 import { targetToCategory, type SessionTab } from './categories';
@@ -27,7 +28,8 @@ export function SessionAudioCategory({ locked, openedBy }: CategoryBodyProps) {
     <>
       <AudioModeSwitch locked={locked} />
       <SessionSentence locked={locked} />
-      {/* The drawing of where the sound goes sits here (Task 7); the list of switches under it (Task 9). */}
+      {/* Where the sound goes: it belongs to both tabs, so it sits above them. */}
+      <SessionFlow locked={locked} />
       <SessionTabs tab={tab} onTab={setTab} />
       <div role="tabpanel" id="session-panel" aria-labelledby={`session-tab-${tab}`}>
         {tab === 'lineup' ? <LineUpCategory locked={locked} /> : <AudioCategory locked={locked} />}

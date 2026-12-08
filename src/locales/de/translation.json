@@ -2072,6 +2072,11 @@
         "caption": "Wohin der Ton geht. Helle Linien sind gerade an, gestrichelte aus; sie folgen den Schaltern darunter.",
         "translate": "Übersetzen",
         "speech": "Sprachausgabe",
+        "transcribe": "Transkribieren",
+        "transcribeTranslate": "Transkribieren + übersetzen",
+        "transcribeTranslateSpeech": "Transkribieren + übersetzen + Sprachausgabe",
+        "notes": "Notizen",
+        "notInEffect": "· noch nicht wirksam",
         "ariaSteps": "Wohin der Ton geht: Was ich sage, wird übersetzt, dann zu Sprache, geht ins virtuelle Mikrofon für die Gegenseite und spielt auch bei mir, wenn ich mithöre; was die Gegenseite sagt, wird übersetzt, dann zu Sprache und spielt auf meinem Wiedergabegerät. Ist ein Sprachschalter aus, wird übersetzt, aber nicht gesprochen.",
         "goTo": "Zur Einstellung „{{name}}“"
       }

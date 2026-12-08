@@ -1,0 +1,61 @@
+// src/components/SettingsPage/SessionFlow.tsx
+//
+// The sound drawing on the session page (owner, 2026-12-08), gathered from the stores: the boxes are the run plan's
+// units, as the session will actually run; the parts take their state from the same hooks the Audio rows read
+// (`useHearingRows`, the virtual microphone, passthrough), so the drawing and the rows always agree. `SoundFlow` only draws.
+import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { RUN_STAGES } from '../../lib/lineup/types';
+import { usePlan } from '../../lib/plan/fromStores';
+import { providerNameKey } from '../../providers/nameKey';
+import { useAudioContext } from '../../stores/audioStore';
+import { useNavigateToSettings, useSettingsStore } from '../../stores/settingsStore';
+import { useTurnModeStore } from '../../stores/turnModeStore';
+import { useVbCablePresence } from '../../stores/vbCableStore';
+import { getEnvironment } from '../../utils/environment';
+import { SoundFlow, type FlowGroup } from '../Settings/sections/SoundFlow';
+import { useHearingRows } from '../MainPanel/useHearingRows';
+
+export function SessionFlow({ locked }: { locked: boolean }) {
+  const { t } = useTranslation();
+  const found = usePlan();
+  const hearing = useHearingRows(locked);
+  const navigateToSettings = useNavigateToSettings();
+  const vbCable = useVbCablePresence();
+  const { isMicMuted, isParticipantMuted, isRealVoicePassthroughEnabled, realVoicePassthroughVolume } = useAudioContext();
+  const notesOn = useSettingsStore((s) => s.liveNotes || s.notesAfterSession);
+  const pushToTranslate = useTurnModeStore((s) => s.turnMode) === 'push-to-translate';
+
+  // One group per unit of the plan, its provider's name for the hover tip; with no plan (refused, or providers still
+  // loading) one per stage, no service named.
+  const groups = useMemo<readonly FlowGroup[]>(() => (
+    found.state === 'ready'
+      ? found.plan.units.map((unit) => ({ stages: unit.stages, service: t(providerNameKey(unit.provider.id), unit.provider.id) }))
+      : RUN_STAGES.map((stage) => ({ stages: [stage], service: null }))
+  ), [found, t]);
+
+  // Face to face the two sides share the room: no virtual microphone to draw.
+  if (hearing.faceToFace) return null;
+  // On Windows the virtual microphone is VB-CABLE, a driver the user installs: while it is missing there is no device
+  // to name and nothing for Passthrough to mix into (spec 2026-10-17 §4).
+  const virtualBus = getEnvironment() !== 'web' && vbCable !== 'missing';
+  return (
+    <SoundFlow
+      mine={hearing.myLegRuns}
+      theirs={hearing.theirLegRuns}
+      micOn={!isMicMuted}
+      theirInputOn={!isParticipantMuted}
+      groups={groups}
+      otherHears={hearing.otherOn}
+      meToo={hearing.meChecked}
+      iHear={hearing.themOn}
+      passthroughOn={virtualBus && (isRealVoicePassthroughEnabled || pushToTranslate)}
+      passthroughPercent={Math.round(realVoicePassthroughVolume * 100)}
+      virtualBus={virtualBus}
+      // The whole-system conflict's rule comes with the sentence's amber mark.
+      conflict="none"
+      notes={{ on: notesOn }}
+      onGo={navigateToSettings}
+    />
+  );
+}

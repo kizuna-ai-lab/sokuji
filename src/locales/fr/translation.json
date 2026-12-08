@@ -2072,6 +2072,11 @@
         "caption": "Où va le son. Les lignes allumées sont actives, les pointillées non ; elles suivent les interrupteurs ci-dessous.",
         "translate": "Traduire",
         "speech": "Synthèse vocale",
+        "transcribe": "Transcrire",
+        "transcribeTranslate": "Transcrire + traduire",
+        "transcribeTranslateSpeech": "Transcrire + traduire + synthèse vocale",
+        "notes": "Notes",
+        "notInEffect": "· pas encore actif",
         "ariaSteps": "Où va le son : ce que je dis est traduit, puis transformé en parole qui va dans le micro virtuel pour l’autre partie et joue aussi chez moi si je l’écoute ; ce que dit l’autre partie est traduit, puis transformé en parole qui joue sur mon appareil de lecture. Quand un interrupteur de parole est coupé, la traduction est faite mais pas prononcée.",
         "goTo": "Aller au réglage « {{name}} »"
       }
