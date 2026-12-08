@@ -2551,6 +2551,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone وAndroid"
+    },
+    "localEngine": {
+      "title": "«{{old}}» لم يعد يُحدَّث",
+      "body": "تشكيلتك تستخدمه. «{{native}}» أسرع ويمكنه استخدام نماذج تعرّف أكثر.",
+      "showMe": "اعرضه لي",
+      "notNow": "ليس الآن"
     }
   }
 }

@@ -2551,6 +2551,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone ja Android"
+    },
+    "localEngine": {
+      "title": "”{{old}}” ei enää saa päivityksiä",
+      "body": "Kokoonpanosi käyttää sitä. ”{{native}}” on nopeampi ja voi käyttää useampia tunnistusmalleja.",
+      "showMe": "Näytä",
+      "notNow": "Ei nyt"
     }
   }
 }

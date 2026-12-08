@@ -2551,6 +2551,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone と Android"
+    },
+    "localEngine": {
+      "title": "「{{old}}」は今後更新されません",
+      "body": "現在の構成で使われています。「{{native}}」のほうが速く、使える認識モデルも多くなります。",
+      "showMe": "見てみる",
+      "notNow": "後で"
     }
   }
 }

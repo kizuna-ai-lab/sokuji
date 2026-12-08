@@ -2551,6 +2551,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone dan Android"
+    },
+    "localEngine": {
+      "title": "“{{old}}” tidak diperbarui lagi",
+      "body": "Susunan Anda memakainya. “{{native}}” lebih cepat dan dapat memakai lebih banyak model pengenalan.",
+      "showMe": "Tunjukkan",
+      "notNow": "Nanti saja"
     }
   }
 }

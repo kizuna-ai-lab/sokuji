@@ -1,0 +1,43 @@
+@use '../Settings/shared/variables' as vars;
+
+// The reminder that the WASM/WebGPU engine is no longer updated (owner, 2026-12-09): inside the app's `Modal`, in the
+// Try these features card's manner. Not now first, Show me at the end as the primary button.
+.local-engine-prompt {
+  font-size: vars.$font-body;
+  line-height: 1.45;
+  color: vars.$text-secondary;
+
+  p { margin: 0; }
+
+  &__footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    font: inherit;
+    border-radius: vars.$radius-sm;
+    border: 1px solid vars.$border-default;
+    background: vars.$bg-control;
+    color: vars.$text-primary;
+    cursor: pointer;
+
+    &:hover { background: vars.$bg-elevated; }
+    &:focus-visible { @include vars.focus-ring; }
+
+    &--primary {
+      background: vars.$color-primary-fill;
+      border-color: vars.$color-primary-fill;
+      color: vars.$color-on-primary;
+      font-weight: 500;
+      &:hover { background: vars.$color-primary-fill-hover; border-color: vars.$color-primary-fill-hover; }
+    }
+  }
+}

@@ -2551,6 +2551,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone ও Android"
+    },
+    "localEngine": {
+      "title": "“{{old}}” আর আপডেট হয় না",
+      "body": "আপনার লাইন-আপ এটি ব্যবহার করছে। “{{native}}” আরও দ্রুত এবং আরও বেশি শনাক্তকরণ মডেল ব্যবহার করতে পারে।",
+      "showMe": "দেখান",
+      "notNow": "এখন নয়"
     }
   }
 }

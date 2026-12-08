@@ -2551,6 +2551,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone at Android"
+    },
+    "localEngine": {
+      "title": "Hindi na ina-update ang “{{old}}”",
+      "body": "Ginagamit ito ng iyong line-up. Mas mabilis ang “{{native}}” at mas maraming recognition model ang magagamit nito.",
+      "showMe": "Ipakita",
+      "notNow": "Hindi muna"
     }
   }
 }

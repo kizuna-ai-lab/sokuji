@@ -4,8 +4,10 @@
 // used from. Names only, never text, a record id or a link.
 
 /** Every prompt: the card (①), the idle live-notes hint (②), the saved row (③), History's dot and tip (④), the beta
- *  dialog (⑤), the beta idle hint (⑥) and the record page's hint (⑦). */
+ *  dialog (⑤), the beta idle hint (⑥), the record page's hint (⑦) and the reminder that the WASM/WebGPU engine is no
+ *  longer updated. */
 export type PromptName =
+  | 'local_engine'
   | 'try_features'
   | 'live_notes_idle'
   | 'saved_to_history'
@@ -27,7 +29,8 @@ export type PromptAction =
   | 'open_record'
   | 'how_to_join'
   | 'copy_link'
-  | 'open_history';
+  | 'open_history'
+  | 'show_me';
 
 /** Where History was opened from. */
 export type HistoryOpenSource = 'title_bar' | 'saved_row' | 'try_features' | 'live_notes_panel';

@@ -2551,6 +2551,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone 和 Android"
+    },
+    "localEngine": {
+      "title": "「{{old}}」不再更新",
+      "body": "你的会话组成在用它。「{{native}}」更快，能用的识别模型也更多。",
+      "showMe": "去看看",
+      "notNow": "知道了"
     }
   }
 }

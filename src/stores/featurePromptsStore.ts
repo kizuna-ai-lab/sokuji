@@ -36,6 +36,7 @@ export const PROMPT_KEYS = {
   historyTipDismissed: 'prompts.historyTipDismissed',
   betaPlatformsDismissed: 'prompts.betaPlatformsDismissed',
   recordHintDismissed: 'prompts.recordHintDismissed',
+  localEngineDismissed: 'prompts.localEngineDismissed',
 } as const satisfies Record<keyof PromptFlags, string>;
 
 export interface FeaturePromptsState {
@@ -71,6 +72,8 @@ export interface FeaturePromptsState {
   dismissHistoryTip(): void;
   dismissBetaHint(platforms: readonly MobilePlatform[]): void;
   dismissRecordHint(): void;
+  /** Ends the reminder that the WASM/WebGPU engine is no longer updated, however it was closed. */
+  dismissLocalEngine(): void;
   /** Counts a showing of ③ and says whether it may show: false once dismissed or shown five times. */
   takeSavedRow(): boolean;
   endSavedRow(): void;
@@ -96,7 +99,7 @@ function settled(s: FeaturePromptsState, patch: Partial<FeaturePromptsState>): P
  */
 function merged(read: PromptFlags, memory: PromptFlags): PromptFlags {
   const next: PromptFlags = { ...read, savedRowCount: Math.max(read.savedRowCount, memory.savedRowCount) };
-  for (const key of ['liveNotesIdleDismissed', 'savedRowDismissed', 'historyVisited', 'historyTipDismissed', 'recordHintDismissed'] as const) {
+  for (const key of ['liveNotesIdleDismissed', 'savedRowDismissed', 'historyVisited', 'historyTipDismissed', 'recordHintDismissed', 'localEngineDismissed'] as const) {
     if (memory[key]) next[key] = true;
   }
   return next;
@@ -132,7 +135,7 @@ export const useFeaturePrompts = create<FeaturePromptsState>()((set, get) => {
       let flags: PromptFlags;
       try {
         // Strings read with a string default, so the service hands them back as stored.
-        const [firstSeenVersion, batchSeen, liveNotesIdleDismissed, savedRowCount, savedRowDismissed, historyVisited, historyTipDismissed, betaPlatformsDismissed, recordHintDismissed] = await Promise.all([
+        const [firstSeenVersion, batchSeen, liveNotesIdleDismissed, savedRowCount, savedRowDismissed, historyVisited, historyTipDismissed, betaPlatformsDismissed, recordHintDismissed, localEngineDismissed] = await Promise.all([
           read('firstSeenVersion', ''),
           read('batchSeen', ''),
           read('liveNotesIdleDismissed', false),
@@ -142,6 +145,7 @@ export const useFeaturePrompts = create<FeaturePromptsState>()((set, get) => {
           read('historyTipDismissed', false),
           read('betaPlatformsDismissed', null),
           read('recordHintDismissed', false),
+          read('localEngineDismissed', false),
         ]);
         flags = {
           firstSeenVersion: isString(firstSeenVersion) ? firstSeenVersion : null,
@@ -153,6 +157,7 @@ export const useFeaturePrompts = create<FeaturePromptsState>()((set, get) => {
           historyTipDismissed: historyTipDismissed === true,
           betaPlatformsDismissed: Array.isArray(betaPlatformsDismissed) ? sortedPlatforms(betaPlatformsDismissed) : null,
           recordHintDismissed: recordHintDismissed === true,
+          localEngineDismissed: localEngineDismissed === true,
         };
       } catch (error) {
         // Fail closed: unreadable flags end every prompt for this launch, and with no platforms no beta hint wants
@@ -199,6 +204,7 @@ export const useFeaturePrompts = create<FeaturePromptsState>()((set, get) => {
     dismissHistoryTip: () => end('historyTipDismissed', true),
     dismissBetaHint: (platforms) => end('betaPlatformsDismissed', sortedPlatforms(platforms)),
     dismissRecordHint: () => end('recordHintDismissed', true),
+    dismissLocalEngine: () => end('localEngineDismissed', true),
 
     takeSavedRow: () => {
       const { loaded, flags } = get();

@@ -2551,6 +2551,12 @@
       "ios": "iPhone",
       "android": "Android",
       "both": "iPhone en Android"
+    },
+    "localEngine": {
+      "title": "“{{old}}” wordt niet meer bijgewerkt",
+      "body": "Je opstelling gebruikt het. “{{native}}” is sneller en kan meer herkenningsmodellen gebruiken.",
+      "showMe": "Laat zien",
+      "notNow": "Niet nu"
     }
   }
 }

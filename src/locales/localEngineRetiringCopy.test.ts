@@ -29,6 +29,8 @@ const COPY: Record<string, [string, string]> = {
 
 /** The engines' names, as their own keys give them: never retyped in a sentence. */
 const NAMES = /This device|本机|本機|このデバイス|WASM\/WebGPU|\bNative\b|原生|ネイティブ/;
+/** The launch reminder's sentences, whose words the prompts' own test holds: they name the engines the same way. */
+const NAMING = [...Object.keys(COPY), 'prompts.localEngine.title', 'prompts.localEngine.body'];
 
 describe('the words about the engine no longer updated', () => {
   it.each(Object.entries(COPY))('%s says what the owner wrote, in English and Chinese', (key, [english, chinese]) => {
@@ -41,7 +43,7 @@ describe('the words about the engine no longer updated', () => {
   });
 
   it.each(OTHER_28)('%s has its own words for each, naming no engine but through its placeholder', (lang, catalog) => {
-    for (const key of Object.keys(COPY)) {
+    for (const key of NAMING) {
       const text = at(catalog, key);
       expect(typeof text, `${lang} ${key}`).toBe('string');
       expect(text, `${lang} ${key}`).not.toBe(at(en, key));

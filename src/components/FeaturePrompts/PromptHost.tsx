@@ -1,11 +1,13 @@
 // src/components/FeaturePrompts/PromptHost.tsx
 //
 // The prompts' host (desktop): it gathers the app's state into the prompts' store, which chooses the launch's one
-// proactive prompt, and tells the store when History opens. The card and the beta dialog render here.
+// proactive prompt, and tells the store when History opens. The engine reminder, the card and the beta dialog render
+// here.
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRunPhase } from '../../app/useRun';
 import { useAuth } from '../../lib/auth/hooks';
 import { describeCause, reportWarning } from '../../lib/diagnostics/report';
+import { useLocalEngineFacts } from '../../lib/lineup/useStagesToNative';
 import {
   betaOffered,
   hasImportedRecord,
@@ -29,6 +31,7 @@ import {
 import { useUpdateDialogOpen } from '../../stores/updateStore';
 import { useVbCableStore } from '../../stores/vbCableStore';
 import { useTour } from '../Tour/TourProvider';
+import LocalEngineDialog from './LocalEngineDialog';
 import MobileBetaDialog from './MobileBetaDialog';
 import TryFeaturesCard from './TryFeaturesCard';
 
@@ -51,6 +54,9 @@ const PromptHost: React.FC = () => {
   const transcription = useStageProviderId('transcription');
   const evaluate = useFeaturePrompts((s) => s.evaluate);
   const markHistoryVisited = useFeaturePrompts((s) => s.markHistoryVisited);
+  // The line-up page's notice about the WASM/WebGPU engine, no longer updated where the native one is offered (owner,
+  // 2026-12-09): its rule is the reminder's, once the desktop app has said whether the native engine runs here.
+  const localEngine = useLocalEngineFacts();
 
   // Who can use live notes and import: asked again when the line-up, a provider's settings or the sign-in change.
   // The last answer stands while the next is asked, so a prompt on screen does not blink.
@@ -97,7 +103,7 @@ const PromptHost: React.FC = () => {
 
   const env = useMemo<PromptEnv>(() => ({
     // The access answers are only ever asked for a loaded line-up (above).
-    ready: settingsLoaded && authLoaded && lineUp !== null && access !== null && imported !== null,
+    ready: settingsLoaded && authLoaded && lineUp !== null && access !== null && imported !== null && localEngine.answered,
     idle: phase === 'idle',
     mainScreen: !showSettings && !historyOpen && !subtitleActive,
     covered: tourActive || wizardOpen || authOverlay !== null || updateDialogOpen || introShowing,
@@ -105,9 +111,11 @@ const PromptHost: React.FC = () => {
     importAccess: access?.importAccess ?? { ready: false, missing: 'unchecked' },
     imported: imported ?? false,
     betaOffered: betaOffered(transcription),
+    localEngine: localEngine.stages.length > 0,
   }), [
     settingsLoaded, authLoaded, lineUp, access, imported, phase, showSettings, historyOpen, subtitleActive, tourActive,
     wizardOpen, authOverlay, updateDialogOpen, introShowing, liveNotesOn, liveNotesExplained, transcription,
+    localEngine.answered, localEngine.stages.length,
   ]);
 
   useEffect(() => {
@@ -124,6 +132,7 @@ const PromptHost: React.FC = () => {
 
   return (
     <>
+      <LocalEngineDialog />
       <TryFeaturesCard />
       <MobileBetaDialog />
     </>
