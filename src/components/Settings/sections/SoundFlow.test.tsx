@@ -464,3 +464,16 @@ describe('SoundFlow — the switches on the lines', () => {
     expect(onGo).not.toHaveBeenCalled();
   });
 });
+
+// Review fix: the "I hear it too" name sat under its own switch's line-breaking rect (x 558-590 at y 106-126).
+describe('SoundFlow — the "I hear it too" label clears its switch', () => {
+  it("keeps the label's span (centre ± 40, its max width 80) left of the switch's rect", () => {
+    const meToo: SessionSwitch = { id: 'meToo', on: true, disabled: true, dim: false, reason: 'r', blocked: 'r', row: { greyed: null, title: null }, flip: vi.fn() };
+    const { container } = render(<SoundFlow {...ALL_ON} switches={{ meToo }} />);
+    const label = container.querySelector('[data-leg="meToo"] text')!;
+    const sw = container.querySelector('[data-switch="meToo"]')!;
+    const switchX = Number(/translate\(([\d.]+)/.exec(sw.getAttribute('transform')!)![1]);
+    expect(label.textContent).toBe('I hear it too');
+    expect(Number(label.getAttribute('x')) + 40).toBeLessThanOrEqual(switchX - 16);
+  });
+});

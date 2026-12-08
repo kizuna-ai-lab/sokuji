@@ -1111,7 +1111,7 @@
   &-track { fill: vars.$bg-surface; stroke: vars.$text-disabled; stroke-width: 1; }
   &-knob { fill: vars.$text-disabled; }
   &.is-on &-track { fill: vars.$color-primary; stroke: vars.$color-primary; }
-  &.is-on &-knob { fill: vars.$text-primary; }
+  &.is-on &-knob { fill: vars.$white; }
   &.is-dim, &.is-locked { opacity: 0.45; cursor: default; }
   &.is-hover &-ring, &:hover &-ring { stroke: vars.$text-muted; }
   &:focus-visible &-ring { stroke: vars.$color-primary; }

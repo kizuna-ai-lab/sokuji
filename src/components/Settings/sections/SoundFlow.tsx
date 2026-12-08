@@ -274,7 +274,7 @@ export function SoundFlow({
               <Box x={OUT_X} y={y} w={OUT_W} label={toThem} state={isUsed && virtualBus && (otherHears || passthroughOn) ? 'on' : 'off'} id="virtual-mic" />
             </Go>
             <Leg name="meToo" on={isUsed && speechRuns && otherHears && meToo} d={`M474 ${mid}V116H640V${ROW_Y.theirs}`} tip={tipDown(640, ROW_Y.theirs)}
-              label={meTooName} lx={557} ly={110} max={160}
+              label={meTooName} lx={515} ly={110} max={80}
               go={{ target: 'speech-me-too', name: meTooName, onGo }} />
             {flowSwitch('meToo', 574, 116)}
             {virtualBus && (
