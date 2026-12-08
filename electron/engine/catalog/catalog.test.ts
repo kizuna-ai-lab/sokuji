@@ -23,6 +23,9 @@ import {
   type ModelBase,
 } from './index';
 import { planConfig } from '../planner';
+import { resolveStage } from '../../../src/lib/local-inference/selection/resolveStage';
+import { nativeCandidates } from '../../../src/lib/local-inference/selection/candidates.native';
+import type { NativeModelInfo } from '../../../src/lib/local-inference/native/nativeProtocol';
 import { cardOverride, staticPresets, type GeneratedTtsRow } from './ttsOverrides';
 import { TTS_GENERATED_ROWS } from './ttsGenerated';
 
@@ -53,6 +56,9 @@ const POST_PORT_ASR = [
   'cohere-transcribe-arabic-07-2026', 'granite-speech-5.0-470m-turboctc-nc', 'canary-1b', 'oruk-fourier-2b',
   'parakeet-ultra', 'orukeet', 'medasr',
 ] as const;
+// Cohere Transcribe 2 (transcribe.cpp 0.6.0): added after the port too, but the large one is recommended, so the two are
+// pinned by their own describe block rather than POST_PORT_ASR's "never recommended" one.
+const COHERE_2_ASR = ['cohere-transcribe-2.0', 'cohere-transcribe-2.0-nano'] as const;
 // Speech cards generated from audio.cpp's specs (batch 1); Task 13 of the batch-1 plan pins each of them.
 const POST_PORT_TTS = [
   'm5-tts-voiceclone', 'm5-tts-customvoice', 'zonos3-mini', 'audio8-tts-realistic', 'audio8-tts-preview', 'lfm3-audio-2b',
@@ -77,7 +83,7 @@ const BATCH2_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kokoro-82m'), POST
 const BATCH3_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('kitten-tts-mini-0.8'), POST_PORT_TTS.indexOf('zipvoice-distill'));
 const BATCH4_TTS = POST_PORT_TTS.slice(POST_PORT_TTS.indexOf('zipvoice-distill'));
 const BEFORE_BATCH2_TTS = POST_PORT_TTS.slice(0, POST_PORT_TTS.indexOf('kokoro-82m'));
-const POST_PORT = new Set<string>([...POST_PORT_ASR.map((id) => `asr:${id}`), ...POST_PORT_TTS.map((id) => `tts:${id}`)]);
+const POST_PORT = new Set<string>([...POST_PORT_ASR.map((id) => `asr:${id}`), ...COHERE_2_ASR.map((id) => `asr:${id}`), ...POST_PORT_TTS.map((id) => `tts:${id}`)]);
 
 const POCKET_IDS = ['pocket-tts-en', 'pocket-tts-de', 'pocket-tts-es', 'pocket-tts-it', 'pocket-tts-pt'] as const;
 // Kyutai's prohibited-use notice, verbatim from the kyutai/pocket-tts model card.
@@ -129,6 +135,8 @@ describe('the catalog equals the Python catalog', () => {
       ...want,
       // Owner decision 2026-11-30: Pocket TTS credits Kyutai in the name and asks for consent (the golden predates both).
       ...((POCKET_IDS as readonly string[]).includes(c.id) ? { name: `${want.name} · Kyutai`, license: snake(KYUTAI_LICENSE) } : {}),
+      // Owner decision 2026-12-08: Cohere Transcribe 2 took over Recommended from the first Cohere card.
+      ...(c.id === 'cohere-transcribe-03-2026' ? { recommended: false } : {}),
       deployments: want.deployments.map((d) => ({ revision: null, extra_files: [], ...d })),
     });
     expect(c.split_artifact.map((s) => ({ artifact: s.artifact, result: splitArtifact(s.artifact) }))).toEqual(c.split_artifact);
@@ -297,6 +305,68 @@ describe('batch-1 speech cards (audio.cpp 0.9.6)', () => {
   });
 });
 
+describe('Cohere Transcribe 2 (transcribe.cpp 0.6.0)', () => {
+  const COHERE_LANGS = ['en', 'de', 'fr', 'it', 'es', 'pt', 'el', 'nl', 'pl', 'ar', 'vi', 'zh', 'ja', 'ko'];
+  // id → [name, repo, file base, the Q4_K_M default's exact HF size, recommended, sort order]
+  const ROWS: Record<(typeof COHERE_2_ASR)[number], readonly [string, string, string, number, boolean, number]> = {
+    'cohere-transcribe-2.0': ['Cohere Transcribe 2', 'handy-computer/cohere-transcribe-2.0-gguf', 'cohere-transcribe-2.0', 1_404_711_296, true, 5],
+    'cohere-transcribe-2.0-nano': ['Cohere Transcribe 2 Nano', 'handy-computer/cohere-transcribe-2.0-nano-gguf', 'cohere-transcribe-2.0-nano', 334_728_224, false, 15],
+  };
+
+  it.each(COHERE_2_ASR)('%s: its repo, graph, languages, ladder and default', (id) => {
+    const [name, repo, base, size, recommended, order] = ROWS[id];
+    const m = must(asrModel(id));
+    expect(m.name).toBe(name);
+    expect(m.languages).toEqual(COHERE_LANGS);
+    expect(m.graphFamily).toBe('cohere_v2');
+    expect(m.license).toBeNull();
+    expect(m.recommended).toBe(recommended);
+    expect(m.sortOrder).toBe(order);
+    expect(m.sizeBytes).toBe(size);
+    const d = m.deployments[0];
+    expect([d.backend, d.computeType, d.rank, d.artifact, d.estBytes]).toEqual(['native_asr', 'q4_k_m', 2.0, `${repo}/${base}-Q4_K_M.gguf`, size]);
+    expect(ctRank(m)).toEqual({ q4_k_m: 2.0, f16: 0.5, q8_0: 1.0, q6_k: 1.0, q5_k_m: 0.5 });
+    expect(tiersOf(m)).toEqual(new Set(['gpu-vulkan', 'gpu-metal', 'cpu']));
+  });
+
+  it("every rung's exact Hub size", () => {
+    const sizes = (id: string) => Object.fromEntries(must(asrModel(id)).deployments.filter((d) => d.tier === 'cpu').map((d) => [d.computeType, d.estBytes]));
+    expect(sizes('cohere-transcribe-2.0')).toEqual({ q4_k_m: 1_404_711_296, f16: 4_343_263_616, q8_0: 2_352_361_856, q6_k: 1_838_045_568, q5_k_m: 1_660_023_168 });
+    expect(sizes('cohere-transcribe-2.0-nano')).toEqual({ q4_k_m: 334_728_224, f16: 941_902_880, q8_0: 527_797_280, q6_k: 420_820_000, q5_k_m: 385_788_960 });
+  });
+
+  // How the app picks a session's recognizer (renderer `resolveStage` over `nativeCandidates`), over the real roster
+  // shaped as the engine sends it: a chosen model that is downloaded and hears the language is kept; otherwise the
+  // best downloaded one that hears it, Recommended first, then sort order.
+  const roster = (): Record<string, NativeModelInfo> => Object.fromEntries(asrModels().map((m) => [m.id, {
+    id: m.id, name: m.name, kind: 'asr', languages: [...m.languages], recommended: m.recommended, order: m.sortOrder,
+    repo: m.deployments[0].artifact, sizeBytes: m.sizeBytes, tiers: [{ tier: 'cpu', backend: 'native_asr', available: true }],
+  } as unknown as NativeModelInfo]));
+  const pick = (direction: string, chosen: string, downloaded: string[]) => resolveStage(direction, 'asr',
+    { [direction]: { asr: { modelId: chosen }, translation: { modelId: '' }, tts: { modelId: '' } } },
+    nativeCandidates({ catalog: roster(), statuses: Object.fromEntries(downloaded.map((id) => [id, 'ready' as const])) })).resolved;
+
+  it("a user who chose today's Cohere card keeps it, whatever else is downloaded", () => {
+    const all = ['cohere-transcribe-03-2026', 'qwen3-asr-1.7b', 'cohere-transcribe-2.0'];
+    expect(pick('ja→en', 'cohere-transcribe-03-2026', all)).toMatchObject({ modelId: 'cohere-transcribe-03-2026', source: 'explicit' });
+  });
+
+  // Auto takes the downloaded Recommended card before an unbadged one, so today's Cohere card, no longer Recommended,
+  // gives way to any downloaded Recommended card that hears the language (owner, 2026-12-08).
+  it("on Auto, today's Cohere card is used only when no downloaded Recommended card hears the language", () => {
+    expect(pick('ja→en', '', ['cohere-transcribe-03-2026'])).toMatchObject({ modelId: 'cohere-transcribe-03-2026', source: 'auto' });
+    expect(pick('ja→en', '', ['cohere-transcribe-03-2026', 'qwen3-asr-1.7b'])).toMatchObject({ modelId: 'qwen3-asr-1.7b', source: 'auto' });
+    expect(pick('ja→en', '', ['cohere-transcribe-03-2026', 'qwen3-asr-1.7b', 'cohere-transcribe-2.0'])).toMatchObject({ modelId: 'cohere-transcribe-2.0', source: 'auto' });
+  });
+
+  it('a model that cannot hear the new language gives way to the best downloaded one: Cohere Transcribe 2 when it is there', () => {
+    const all = ['sense-voice', 'cohere-transcribe-03-2026', 'cohere-transcribe-2.0-nano', 'cohere-transcribe-2.0'];
+    expect(pick('de→en', 'sense-voice', all)).toMatchObject({ modelId: 'cohere-transcribe-2.0', source: 'auto' });
+    expect(pick('de→en', 'sense-voice', all.slice(0, 3))).toMatchObject({ modelId: 'cohere-transcribe-03-2026', source: 'auto' });
+    expect(pick('de→en', 'sense-voice', ['sense-voice'])).toBeNull();
+  });
+});
+
 describe('ASR cards added after the port (transcribe.cpp 0.5.1)', () => {
   const NC_4 = { name: 'Creative Commons Attribution-NonCommercial 4.0 International', url: 'https://creativecommons.org/licenses/by-nc/4.0/' };
   // id → [repo, file base, arch, default quant, the default's exact HF size]
@@ -449,7 +519,7 @@ describe('ASR cards', () => {
     const m = must(asrModel('cohere-transcribe-03-2026'));
     expect(m.name).toBe('Cohere Transcribe');
     expect(m.languages).toEqual(['en', 'de', 'fr', 'it', 'es', 'pt', 'el', 'nl', 'pl', 'ar', 'vi', 'zh', 'ja', 'ko']);
-    expect(m.recommended).toBe(true);
+    expect(m.recommended).toBe(false);             // Cohere Transcribe 2 took it over (owner, 2026-12-08)
     expect(m.sortOrder).toBe(10);
     expect(m.deployments[0].computeType).toBe('q4_k_m');
     expect(m.deployments[0].rank).toBe(2.0);
@@ -460,8 +530,8 @@ describe('ASR cards', () => {
 
   it('the roster is WER-ranked', () => {
     const ids = asrModels().map((m) => m.id);
-    expect(ids[0]).toBe('cohere-transcribe-03-2026');
-    expect(ids).toHaveLength(67 + POST_PORT_ASR.length);
+    expect(ids[0]).toBe('cohere-transcribe-2.0');
+    expect(ids).toHaveLength(67 + POST_PORT_ASR.length + COHERE_2_ASR.length);
     const orders = asrModels().map((m) => m.sortOrder);
     expect(orders).toEqual([...orders].sort((a, b) => a - b));
     expect(asrModels().filter((m) => m.recommended)).toHaveLength(7);
@@ -1293,6 +1363,8 @@ describe('every card', () => {
     ['whisper-tiny-Q8_0.gguf', 'whisper-tiny'],
     ['moonshine-streaming-tiny-Q8_0.gguf', 'moonshine-streaming-tiny'],
     ['cohere-transcribe-03-2026-Q4_K_M.gguf', 'cohere-transcribe-03-2026'],
+    ['cohere-transcribe-2.0-Q4_K_M.gguf', 'cohere-transcribe-2.0'],
+    ['cohere-transcribe-2.0-nano-Q4_K_M.gguf', 'cohere-transcribe-2.0-nano'],
     ['granite-speech-4.1-2b-nar-Q4_K_M.gguf', 'granite-speech-4.1-2b-nar'],
     ['granite-speech-5.0-470m-turboctc-Q8_0.gguf', 'granite-speech-5.0-470m-turboctc'],
   ])("an ASR card's graph family is its GGUF's architecture: %s", async (gguf, cardId) => {

@@ -44,20 +44,22 @@ set(SOKUJI_GGML_SOURCE_DIR "${ggml_SOURCE_DIR}")
 set_property(TARGET ggml ggml-base PROPERTY VERSION)
 set_property(TARGET ggml ggml-base PROPERTY SOVERSION)
 
-# Two patches (native/patches/transcribe.cpp.json): reuse our ggml if already
-# present instead of transcribe.cpp building its own copy, and fix transcribe's
-# own include path, which breaks when it is nested instead of top-level.
+# Four patches (native/patches/transcribe.cpp.json): reuse our ggml if already
+# present instead of transcribe.cpp building its own copy; fix transcribe's own
+# include path, which breaks when it is nested instead of top-level; and leave out
+# the two uses of ggml fields only transcribe's own ggml patches add (its
+# backend-registration filter, and the device UUID in its device info).
 FetchContent_Declare(transcribe
     GIT_REPOSITORY https://github.com/handy-computer/transcribe.cpp.git
-    # The pin is the commit the v0.5.1 tag points at. Fetched without GIT_SHALLOW, as the
-    # 0.2.4 pin before it was: upstream has re-pointed release tags after the fact (v0.2.4
-    # moved twice on 2026-09-25, CI/packaging-only), and a full clone checks a pinned commit
-    # out whether or not a tag still points at it.
-    GIT_TAG        4a4e08f99c62ae1036551c259477fe4f3127f092   # v0.5.1
+    # The pin is the commit the v0.6.0 tag points at. Fetched without GIT_SHALLOW, as the
+    # 0.2.4 and 0.5.1 pins before it were: upstream has re-pointed release tags after the fact
+    # (v0.2.4 moved twice on 2026-09-25, CI/packaging-only), and a full clone checks a pinned
+    # commit out whether or not a tag still points at it.
+    GIT_TAG        fcdf11ce393741db1bf7a84c9d3b6d74c6684866   # v0.6.0
     GIT_PROGRESS   TRUE
     PATCH_COMMAND  ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/patch_upstream.py
                    <SOURCE_DIR> ${CMAKE_CURRENT_LIST_DIR}/../patches/transcribe.cpp.json)
-set(SOKUJI_TRANSCRIBE_VERSION "0.5.1")
+set(SOKUJI_TRANSCRIBE_VERSION "0.6.0")
 
 # transcribe.cpp options: static, dynamic ggml backends, nothing but the library.
 #

@@ -201,9 +201,10 @@ The codebase supports both Electron desktop app and Chrome/Edge browser extensio
      The app pins one in root `package.json`'s `nativeVersion` and `scripts/native-archives.json` (sha256 per SKU,
      copied from the release's `manifest.json`); a build fails on a mismatch. Order: native tag first → refresh
      `native-archives.json` and `nativeVersion` in one commit → app release. There is no separate engine
-     version. Current native version is 1.3.0 (ABI 2; 1.3.0 adds the Node-API addon and the app archives, the engines are 1.2.0's): ggml 0.25.3, transcribe.cpp 0.2.4, llama.cpp v0.5.0,
-     audio.cpp 0.8.2-audio8-perf-hotfix; transcribe.cpp 0.2.4 turns PnC/ITN `DEFAULT` on for sensevoice/canary, so
-     those two output cased, punctuated text by default (upstream #157). Windows native files ship unsigned
+     version. The current native version, its engine pins and what each release changed are at the end of
+     `native/README.md` (1.7.0, ABI 3: ggml 1.1.1, transcribe.cpp 0.6.0, llama.cpp v1.1.0, audio.cpp 0.9.6).
+     transcribe.cpp turns PnC/ITN `DEFAULT` on for sensevoice/canary since 0.2.4, so those two output cased,
+     punctuated text by default (upstream #157). Windows native files ship unsigned
      (owner decision 2026-11-26; the SignPath steps in `native-build.yml` stay off until
      `SIGNPATH_NATIVE_CONFIGURATION_SLUG` is set).
    - **Dev loop**: `native/ci/build.sh <none|vulkan|metal> <plat tag>` (`.ps1` on Windows)
@@ -548,11 +549,11 @@ never copy that); nothing re-checks them at runtime, so a wrong number is what t
    marked incompatible. Nothing else in the renderer enumerates ASR cards.
 
 **An ASR architecture new to Sokuji**: first check that the pinned transcribe.cpp registers it
-(`ls native/build/cpu/_deps/transcribe-src/src/arch/`; at 0.2.4 `medasr` (HF-gated) and
-`sortformer` (a diarization arch, not ASR) are compiled in but have no card). Otherwise it is a
+(`ls native/build/cpu/_deps/transcribe-src/src/arch/`; some compiled-in archs have no card, e.g. `sortformer`, a
+diarization arch, not ASR). Otherwise it is a
 pin bump first: `GIT_TAG` and `SOKUJI_TRANSCRIBE_VERSION` in `native/cmake/upstreams.cmake`, the
-anchors in `native/patches/transcribe.cpp.json`, the `transcribe=0.2.4` literal in
-`native/tests/test_common.cpp` and `ev["transcribe"] == "0.2.4"` in
+anchors in `native/patches/transcribe.cpp.json`, the `transcribe=<version>` literal in
+`native/tests/test_common.cpp` and `ev["transcribe"] == "<version>"` in
 `native/python/tests/test_sokuji_native.py`, then `native/README.md` "Bumping a pin" end to end
 and a `native-v` release. Then the card as above. An op recording is optional for ASR
 (diagnostics only): `record_ops … asr <arch> …` on the CPU record tree (`-DSOKUJI_RECORD_OPS=ON`,

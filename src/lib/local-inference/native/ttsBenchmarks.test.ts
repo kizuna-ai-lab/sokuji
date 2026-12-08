@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { catalog } from '@handy-computer/models';
-import { ttsBench } from './ttsBenchmarks';
+import { rankTtsCards, ttsBench, ttsRoles } from './ttsBenchmarks';
+import shipped from './ttsBenchmarks.json';
 import type { NativeModelInfo } from './nativeProtocol';
 
 // A measurement file in Handy's catalog format, as native/tests/bench/handy_schema.py writes it.
@@ -95,5 +96,19 @@ describe('speech cards graded by Handy\'s code', () => {
     expect(empty.rank(cards, 'en').map((c) => c.id)).toEqual(['b', 'a']);   // the order it was given
     expect(empty.roles('en', cards).size).toBe(0);
     expect(empty.facts(cards[0], 'en')).toBeUndefined();
+  });
+});
+
+describe('the score is the bundled package\'s, whatever methodology the measurement file carries', () => {
+  // The file's methodology block is a snapshot of the package it was written with; 0.5.0's Best score reads fields an
+  // older snapshot lacks, and a NaN score made Best simply the first card offered.
+  it('the shipped measurements pick the same first card in either order', () => {
+    const ids = [...new Set(Object.keys((shipped as { results: Record<string, unknown> }).results).map((k) => k.split('@')[0]))];
+    const cards = ids.map((id, i) => ({ ...card(id, i), languages: ['multi'], variants: [] }) as unknown as NativeModelInfo);
+    for (const lang of ['en', 'ja', 'zh', 'de', 'ko']) {
+      const best = (cs: NativeModelInfo[]) => [...ttsRoles(lang, cs)].find(([, r]) => r === 'recommended')?.[0];
+      expect(best([...cards].reverse()), lang).toBe(best(cards));
+      expect(rankTtsCards([...cards].reverse(), lang)[0].id, lang).toBe(rankTtsCards(cards, lang)[0].id);
+    }
   });
 });

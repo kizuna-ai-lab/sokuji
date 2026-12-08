@@ -5,7 +5,7 @@
 // docs/superpowers/specs/2026-11-28-audiocpp-tts-families-design.md §8) into ttsBenchmarks.json, in the catalog format
 // of `@handy-computer/models`, and graded here by that package's own code — the same letters, speed meter and picks the
 // recognition list shows. One measured model per card and precision, id "<card>@<quant>".
-import { createCatalog, languageIdentity, speedMeterLevel } from '@handy-computer/models';
+import { catalog, createCatalog, languageIdentity, speedMeterLevel } from '@handy-computer/models';
 import data from './ttsBenchmarks.json';
 import type { AsrFacts, AsrRole } from './asrBenchmarks';
 import type { NativeModelInfo } from './nativeProtocol';
@@ -34,7 +34,10 @@ export interface TtsBench {
 }
 
 export function ttsBench(source: unknown): TtsBench {
-  const cat = createCatalog(source as Parameters<typeof createCatalog>[0]);
+  // Scored with the bundled package's methodology, not the file's: the file carries a snapshot of the package it was
+  // written with, and a newer package's Best score reads fields an older snapshot lacks (NaN would make Best simply
+  // the first card offered).
+  const cat = createCatalog({ ...(source as Parameters<typeof createCatalog>[0]), methodology: catalog.data.methodology });
   const measured = (source as { results?: Record<string, unknown> }).results ?? {};
   const model = (card: string, quant: string): Model | undefined => cat.getModel(`${card}@${quant}`);
   const langsOf = (info: NativeModelInfo) => (info.languages.includes('multi') ? MULTI_LANGS : info.languages);

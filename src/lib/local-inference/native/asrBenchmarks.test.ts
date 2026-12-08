@@ -66,3 +66,27 @@ describe('asrBenchmarks — what the recognition list says about a model', () =>
     });
   });
 });
+
+describe('Cohere Transcribe 2 in the catalog (@handy-computer/models 0.5.0)', () => {
+  const C2 = { repo: 'handy-computer/cohere-transcribe-2.0-gguf/cohere-transcribe-2.0-Q4_K_M.gguf' };
+  const NANO = { repo: 'handy-computer/cohere-transcribe-2.0-nano-gguf/cohere-transcribe-2.0-nano-Q4_K_M.gguf' };
+
+  it('knows both cards, and grades them in Japanese', () => {
+    for (const card of [C2, NANO]) {
+      expect(catalogModelFor(card), card.repo).toBeDefined();
+      const ja = asrFacts(card, ['ja'])!.grades[0];
+      expect(ja.grade, card.repo).toBeDefined();
+      expect(ja.error, card.repo).toBeGreaterThan(0);
+    }
+  });
+
+  it('is Recommended for Japanese with English, with its Nano the Faster one', () => {
+    const roles = asrRoles(['ja', 'en']);
+    expect(roleOf(C2, roles)).toBe('recommended');
+    expect(roleOf(NANO, roles)).toBe('faster');
+  });
+
+  it('Nano is both the pick and the quick one for Korean, so it shows Recommended', () => {
+    expect(roleOf(NANO, asrRoles(['ko']))).toBe('recommended');
+  });
+});

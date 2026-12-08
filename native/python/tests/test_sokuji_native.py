@@ -62,7 +62,7 @@ def test_version_and_engines():
     assert re.fullmatch(r"\d+\.\d+\.\d+", sokuji_native.version())
     ev = sokuji_native.engine_versions()
     assert ev["ggml"] == "1.1.1"
-    assert ev["transcribe"] == "0.5.1"
+    assert ev["transcribe"] == "0.6.0"
     assert ev["audiocpp"] == "0.9.6"
     assert ev["llama"] == "1.1.0"       # normalised: the upstream tag is v1.1.0
 
