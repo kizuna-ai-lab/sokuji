@@ -43,10 +43,13 @@ test('with Translate off the session transcribes alone, and a leg set to transla
   await expect(page.getByText('I am fine, thank you.', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
   await mainAction(page).click();
   await expect(mainAction(page)).toBeEnabled({ timeout: 30_000 });
-  // The stored display mode was never rewritten: the leg is still set to translations only.
+  // The leg's button says what the run shows, the original; the stored display mode was never rewritten, so the leg
+  // is still set to translations only.
   const meMode = page.getByRole('button', { name: /^Me: .* click to change$/ });
-  await expect(meMode).toHaveAccessibleName(/^Me: Trans /);
-  await expect(meMode).toHaveAttribute('data-mode', 'translation');
+  const storedMode = () => page.evaluate(() => localStorage.getItem('settings.common.speakerDisplayMode'));
+  await expect(meMode).toHaveAccessibleName(/^Me: Src /);
+  await expect(meMode).toHaveAttribute('data-mode', 'source');
+  expect(await storedMode()).toBe('translation');
   // Show both lines: the button cycles through the modes, so it is pressed until it says it shows both, whatever
   // the order of the cycle. No translation row exists, so the translator did not run.
   // Each press waits for the mode to change, so the next read is of the new mode and the loop cannot press past it.
@@ -58,6 +61,8 @@ test('with Translate off the session transcribes alone, and a leg set to transla
   }
   await expect(meMode).toHaveAttribute('data-mode', 'both');
   await expect(meMode).toHaveAccessibleName(/^Me: Both /);
+  // A press moves on from what the button showed, and is stored.
+  await expect.poll(storedMode).toBe('both');
   await expect(page.getByText('Hello. How are you today?').first()).toBeVisible();
   await expect(page.getByText(/\[ja\]/)).toHaveCount(0);
   expect(sokuji.errors).toEqual([]);
