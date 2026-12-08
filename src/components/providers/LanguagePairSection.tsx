@@ -207,6 +207,12 @@ export function LanguagePairSection({ provider, settings, pair, onChange, disabl
     () => ({ pinned: pinnedLanguages(targets, pair, ctx), ordered: orderLanguages(targets, ctx) }),
     [targets, pair, ctx],
   );
+  // Transcribing only with one side's row folded away: that side offers the transcriber's sources, whatever the hidden
+  // side speaks (owner, 2026-12-08); a pick equal to the hidden side's swaps the pair, which stays valid.
+  const foldedTargetOptions = useMemo(() => {
+    const list = everySource.filter((o) => o.value !== AUTO);
+    return { pinned: pinnedLanguages(list, pair, ctx), ordered: orderLanguages(list, ctx) };
+  }, [everySource, pair, ctx]);
   const options = ({ pinned, ordered }: OptionLists) => (
     <>
       {pinned.map((o) => <option key={`pin:${o.value}`} value={o.value}>{label(o.value)}</option>)}
@@ -404,6 +410,16 @@ export function LanguagePairSection({ provider, settings, pair, onChange, disabl
   if (sentence?.transcriptionOnly) {
     const showMine = sentence.mode !== 'participant';
     const showTheirs = sentence.mode !== 'speaker';
+    const alone = sentence.mode !== 'both';
+    // One side's row alone: the pick is that side's language, and a pick equal to the hidden side's swaps them.
+    const pickMine = (source: string) => (alone && pair.source !== AUTO && source === pair.target ? onChange({ source, target: pair.source }) : chooseSource(source));
+    const pickTheirs = (target: string) => onChange(target === pair.source ? { source: pair.target, target } : { source: pair.source, target });
+    const theirsSelect = (selectId: string) => (
+      <select id={selectId} className="language-select" value={pair.target} onChange={(e) => pickTheirs(e.target.value)} disabled={disabled}>
+        {!foldedTargetOptions.ordered.some((o) => o.value === pair.target) && <option value={pair.target} disabled>{label(pair.target)}</option>}
+        {options(foldedTargetOptions)}
+      </select>
+    );
     return (
       <div className="config-section" id="languages-section">
         {headingEl}
@@ -411,7 +427,10 @@ export function LanguagePairSection({ provider, settings, pair, onChange, disabl
           <div className="language-pair-row">
             <div className="language-select-group">
               <label htmlFor={`${id}-source`}>{t('settings.langSentence.iSpeak', 'I speak')}</label>
-              {sourceSelect(`${id}-source`)}
+              <select id={`${id}-source`} className="language-select" value={pair.source} onChange={(e) => pickMine(e.target.value)} disabled={disabled}>
+                {!sources.some((o) => o.value === pair.source) && <option value={pair.source} disabled>{label(pair.source)}</option>}
+                {options(sourceOptions)}
+              </select>
             </div>
           </div>
         )}
@@ -419,7 +438,7 @@ export function LanguagePairSection({ provider, settings, pair, onChange, disabl
           <div className="language-pair-row">
             <div className="language-select-group">
               <label htmlFor={`${id}-target`}>{theySpeakLabel}</label>
-              {targetSelect(`${id}-target`)}
+              {alone ? theirsSelect(`${id}-target`) : targetSelect(`${id}-target`)}
             </div>
           </div>
         )}

@@ -643,6 +643,34 @@ describe('LanguagePairSection — transcription only', () => {
     expect(onChange).toHaveBeenCalledWith({ source: 'en', target: 'zh' });
   });
 
+  // What a plan that only transcribes offers (`planLanguages`): the transcriber's sources, a target being any but the source.
+  const alone = {
+    ...fakeProvider,
+    languages: {
+      ...fakeProvider.languages,
+      targets: (source: string) => fakeProvider.languages.sources(FAKE_DEFAULTS).filter((o) => o.value !== AUTO && o.value !== source),
+    },
+  } as typeof fakeProvider;
+
+  it('Other: the other side\'s list is not cut by the hidden "I speak": the same language is offered, and the pair swaps', () => {
+    const onChange = draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: only('participant'), provider: alone });
+    const theirs = screen.getByLabelText('settings.langSentence.theySpeak');
+    expect(codesOf(theirs)).toEqual(['en', 'ja', 'zh']);
+    fireEvent.change(theirs, { target: { value: 'en' } });
+    expect(onChange).toHaveBeenCalledWith({ source: 'ja', target: 'en' });
+  });
+
+  it('Me: choosing the language the hidden target holds swaps the pair instead of moving the target', () => {
+    const onChange = draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: only('speaker'), provider: alone });
+    fireEvent.change(screen.getByLabelText('settings.langSentence.iSpeak'), { target: { value: 'ja' } });
+    expect(onChange).toHaveBeenCalledWith({ source: 'ja', target: 'en' });
+  });
+
+  it('off: the target list still leaves out the source, as today', () => {
+    draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: { mode: 'participant', textOnly: false }, provider: alone });
+    expect(codesOf(screen.getByLabelText('settings.langSentence.theySpeak'))).toEqual(['ja', 'zh']);
+  });
+
   it('Both: both sides speak, no hear/read word', () => {
     draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: only('both'), receive });
     expect((screen.getByLabelText('settings.langSentence.iSpeak') as HTMLSelectElement).value).toBe('en');
