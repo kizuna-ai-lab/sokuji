@@ -17,6 +17,23 @@ const supported = (sheet: string) =>
 const rule = (scope: string, selector: string) =>
   [...scope.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => m[1].split(',').some((s) => s.trim() === selector)).map((m) => m[2]).join(';');
 
+/**
+ * Every selector of `sheet` that has `.lineup-category` and then `.<name>` further along the same compound selector,
+ * however they are joined (a space, `>`, `+`, `~`, or none), so a rule left under the line-up is found whichever way
+ * it was written.
+ */
+const underLineUp = (sheet: string, name: string) =>
+  [...sheet.matchAll(new RegExp(`\\.lineup-category(?![\\w-])[^{},]*\\.${name}`, 'g'))].map((m) => m[0]);
+
+describe('the check for rules left under the line-up', () => {
+  it('finds a descendant, a child, a sibling and a bare join alike', () => {
+    for (const joined of ['.lineup-category .language-x', '.lineup-category > .language-x', '.lineup-category>.language-x', '.lineup-category + .language-x', '.lineup-category.is-on .a .language-x']) {
+      expect(underLineUp(`${joined} { gap: 1px; }`, 'language-'), joined).toHaveLength(1);
+    }
+    expect(underLineUp('.lineup-category .lineup-stage { gap: 1px; }\n.session-sentence .language-x { gap: 1px; }', 'language-')).toEqual([]);
+  });
+});
+
 describe('the hear-or-read word\'s list', () => {
   it('is the customizable select, on the word itself, which keeps its own chevron', () => {
     const own = supported(page);
@@ -79,7 +96,7 @@ describe('the sentence\'s pair row, mirror line and swap buttons', () => {
     expect(rule(page, '.session-sentence .language-pair-row .language-swap-btn')).toMatch(/border:\s*none/);
     expect(rule(page, '.session-sentence .language-pair-row + .language-pair-row')).toMatch(/margin-top:\s*8px/);
     expect(rule(page, '.session-sentence .language-mirror-line')).toMatch(/flex-wrap:\s*wrap/);
-    expect(page).not.toMatch(/\.lineup-category [^{},]*\.language-/);
-    expect(page).not.toMatch(/\.lineup-category \.config-section/);
+    expect(underLineUp(page, 'language-')).toEqual([]);
+    expect(underLineUp(page, 'config-section')).toEqual([]);
   });
 });

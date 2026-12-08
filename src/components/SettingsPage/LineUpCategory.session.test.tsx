@@ -12,6 +12,9 @@ vi.mock('../../utils/supportsBaseSelect', () => ({ supportsBaseSelect: () => fal
 vi.mock('../providers/ProviderLanguages', () => ({ ProviderLanguages: ({ disabled }: { disabled?: boolean }) => <div id="languages-section" data-disabled={String(disabled)} /> }));
 vi.mock('../Settings/sections/SpeechSection', () => ({ SpeechSection: ({ locked }: { locked?: boolean }) => <div id="turn-detection-section" data-locked={String(locked)} /> }));
 vi.mock('./LocalVoices', () => ({ LocalVoices: () => <div /> }));
+// The page's other parts, which this file does not look at: the drawing, and the Audio tab.
+vi.mock('./SessionFlow', () => ({ SessionFlow: () => <div /> }));
+vi.mock('./DeviceCategories', () => ({ AudioCategory: () => <div /> }));
 vi.mock('../providers/ProviderOwnSettings', () => ({
   ProviderEngine: () => <div />,
   ProviderOwnSettings: () => <div />,
@@ -30,7 +33,7 @@ vi.mock('../../lib/notes/notesPricing', async (importOriginal) => ({
 vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: () => {} }) }));
 
 import { LineUpCategory } from './LineUpCategory';
-import { SessionSentence } from './SessionSentence';
+import { SessionAudioCategory } from './SessionAudioCategory';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
@@ -38,8 +41,8 @@ import useSettingsStore from '../../stores/settingsStore';
 
 const soniox = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: 'openai' };
 const STAGE_SELECTS = ['Transcription and translation', 'Speech', 'Notes'];
-/** The page's two parts that hold the language pair and the cards: the sentence above the tabs, and the Line-up tab. */
-const Page = ({ locked }: { locked: boolean }) => <><SessionSentence locked={locked} /><LineUpCategory locked={locked} /></>;
+/** The real page: its sentence above the tabs holds the language pair, and the Line-up tab holds the cards. */
+const Page = ({ locked }: { locked: boolean }) => <SessionAudioCategory locked={locked} />;
 const cardOf = (combobox: string) => screen.getByRole('combobox', { name: combobox }).closest('.lineup-stage') as HTMLElement;
 const states = (card: HTMLElement) => [...card.querySelectorAll('.lineup-stage__state')].map((s) => s.textContent);
 
