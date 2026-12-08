@@ -104,6 +104,16 @@ export function offlineOptions(bundleStatus: string = useNativeModelStore.getSta
   return [localInferenceRetiring() && nativeRunsHere(bundleStatus) ? Provider.LOCAL_NATIVE : Provider.LOCAL_INFERENCE];
 }
 
+/**
+ * The provider a Help re-run starts from for a stored one. Where the no-key path sets up the native engine in place of
+ * the WASM/WebGPU one (owner, 2026-12-09), a setup or line-up on the WASM/WebGPU engine re-runs as the no-key path:
+ * the people still on it are the ones the native engine is for, and a re-run that started blank would lose their
+ * scenario too. Every other provider is itself.
+ */
+export function rerunProvider(provider: string): string {
+  return provider === Provider.LOCAL_INFERENCE ? offlineOptions()[0] : provider;
+}
+
 /** The offline path's fit: its engine (`offlineOptions`) offers no face-to-face. */
 export function offlineFit(scenario: ScenarioId): ProviderFit {
   const p = wizardProvider(offlineOptions()[0]);

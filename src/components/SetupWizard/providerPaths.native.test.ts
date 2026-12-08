@@ -16,7 +16,7 @@ vi.mock('../../providers/registry', async (importOriginal) => {
 
 import { Provider } from '../../types/Provider';
 import { useNativeModelStore } from '../../stores/nativeModelStore';
-import { lineUpOf, offersRecord, offlineFit, offlineOptions, pathOf } from './providerPaths';
+import { lineUpOf, offersRecord, offlineFit, offlineOptions, pathOf, rerunProvider } from './providerPaths';
 
 const engine = (status: ReturnType<typeof useNativeModelStore.getState>['bundleStatus']) => useNativeModelStore.setState({ bundleStatus: status });
 
@@ -55,8 +55,20 @@ describe('the engine the no-key path sets up', () => {
     expect(pathOf('local_native')).toBe('offline');
     expect(pathOf('local_inference')).toBeNull();
     expect(offersRecord({ scenario: 'be-heard', providerPath: 'offline', provider: Provider.LOCAL_NATIVE })).toBe(true);
-    // A re-run from a record on the WASM/WebGPU engine starts blank, as one for any card the wizard no longer offers.
+    // The WASM/WebGPU engine has no card of its own there: a re-run from it starts on the native one (below).
     expect(offersRecord({ scenario: 'be-heard', providerPath: 'offline', provider: Provider.LOCAL_INFERENCE })).toBe(false);
+  });
+
+  it('re-runs a setup on the WASM/WebGPU engine as the no-key path where that path sets up the native engine', () => {
+    engine('ready');
+    expect(rerunProvider(Provider.LOCAL_INFERENCE)).toBe(Provider.LOCAL_NATIVE);
+    expect(rerunProvider(Provider.LOCAL_NATIVE)).toBe(Provider.LOCAL_NATIVE);
+    expect(rerunProvider(Provider.SONIOX)).toBe(Provider.SONIOX);
+    engine('unsupported');
+    expect(rerunProvider(Provider.LOCAL_INFERENCE)).toBe(Provider.LOCAL_INFERENCE);
+    native.offered = false;
+    engine('ready');
+    expect(rerunProvider(Provider.LOCAL_INFERENCE)).toBe(Provider.LOCAL_INFERENCE);
   });
 
   it("judges the no-key path's fit from the engine it sets up", () => {

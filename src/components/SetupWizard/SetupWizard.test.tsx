@@ -565,6 +565,29 @@ describe('SetupWizard — the no-key path on the native engine', () => {
     next();
     expect(screen.getByRole('radio', { name: /No key needed/ })).toBeChecked();
   });
+
+  it('a re-run from a line-up on the WASM/WebGPU engine starts on the no-key path, which sets up the native engine', async () => {
+    setupRecord = { version: 1, scenario: 'be-heard', providerPath: 'offline', provider: 'local_inference', completedAt: 'x' };
+    useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null }, stored: true });
+    render(<SetupWizard variant="rerun" onClose={vi.fn()} />);
+    next();
+    expect(screen.getByRole('radio', { name: /Be understood in a meeting/ })).toBeChecked();
+    next();
+    expect(screen.getByRole('radio', { name: /No key needed/ })).toBeChecked();
+    next(); next(); next();
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    await waitFor(() => expect(applied).toHaveLength(1));
+    expect(applied[0]).toMatchObject({ scenario: 'be-heard', providerPath: 'offline', provider: 'local_native' });
+  });
+
+  it('a re-run from a record on the WASM/WebGPU engine, with no line-up stored, starts on the no-key path', () => {
+    setupRecord = { version: 1, scenario: 'be-heard', providerPath: 'offline', provider: 'local_inference', completedAt: 'x' };
+    render(<SetupWizard variant="rerun" onClose={vi.fn()} />);
+    next();
+    expect(screen.getByRole('radio', { name: /Be understood in a meeting/ })).toBeChecked();
+    next();
+    expect(screen.getByRole('radio', { name: /No key needed/ })).toBeChecked();
+  });
 });
 
 // Plan 6 review: the line-up's provider is preselected only where it serves the stored scenario.

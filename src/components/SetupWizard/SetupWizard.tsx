@@ -20,7 +20,7 @@ import { isElectron, isExtension, isLinux, isMacOS, isWindows } from '../../util
 import { initialDraft, draftFromRecord, setupReducer, canAdvance, LAST_STEP } from './setupDraft';
 import type { SetupDraft } from './setupDraft';
 import { useApplySetup } from './useApplySetup';
-import { lineUpOf, offersRecord, pathOf, providerFits } from './providerPaths';
+import { lineUpOf, offersRecord, pathOf, providerFits, rerunProvider } from './providerPaths';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { belongsTo, optionFor } from '../../lib/lineup/catalog';
 import type { ProviderPath, ScenarioId } from '../../lib/setup/types';
@@ -56,7 +56,7 @@ function lineUpInUse(scenario: ScenarioId | null): { provider: string; providerP
   const { lineUp, stored } = useLineUpStore.getState();
   if (!stored || !lineUp) return null;
   const host = optionFor(lineUp, 'transcription')?.host ?? null;
-  const provider = host !== null && belongsTo(lineUp, host) ? host : null;
+  const provider = host !== null && belongsTo(lineUp, host) ? rerunProvider(host) : null;
   const providerPath = provider !== null ? pathOf(provider) : null;
   if (provider === null || !providerPath) return 'not-offered';
   if (scenario && !providerFits(provider as ProviderType, scenario)) return 'not-offered';
@@ -78,7 +78,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ variant, onClose }) => {
     // provider and its path; one it cannot offer starts the wizard from its default; none at all leaves the record.
     const inUse = lineUpInUse(record.scenario as ScenarioId | null);
     if (inUse === 'not-offered') return initialDraft();
-    const from = inUse ? { ...record, ...inUse } : record;
+    const from = inUse ? { ...record, ...inUse } : { ...record, provider: rerunProvider(record.provider) };
     if (!offersRecord(from)) return initialDraft();
     // A saved key counts as validated when the provider's last readiness answer was ready.
     const id = providerIdFromStored(from.provider);
