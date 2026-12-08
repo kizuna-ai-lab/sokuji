@@ -17,9 +17,10 @@ export interface FaceToFaceView {
   /** Face-to-face is on: Both, beside me, under a provider that offers it (`faceToFaceFromStores`'s rule, live). */
   active: boolean;
   /**
-   * "Beside me" is chosen in Both, and the line-up cannot run it because another service translates what this one
-   * transcribes, or because the session only transcribes (Translate off): Start is refused for it, so the choice
-   * stays on show for the user to put the other side back in a meeting (the other way out is the line-up). False or absent wherever face-to-face is offered or was never chosen.
+   * "Beside me" is chosen in Both and the plan is refused for it, as `checkPlan` refuses it: the session only
+   * transcribes (Translate off), or the unit that transcribes cannot run it and another service translates. Start is
+   * refused, so the choice stays on show for the user to put the other side back in a meeting (the other way out is
+   * the line-up). False or absent wherever it was never chosen, or the plan runs it.
    */
   refused?: boolean;
   /** The ear each leg's translation plays in; absent when its outlet is centred. speaker → `other`, participant → `them`. */
@@ -33,7 +34,10 @@ export interface FaceToFaceView {
   speaks: Readonly<Record<LegName, boolean>>;
 }
 
-/** `faceToFaceFromStores`'s rule as a hook: over the plan's transcription unit, which offers face-to-face, its provider's pair, and the plan's speech unit. */
+/**
+ * `faceToFaceFromStores`'s rule as a hook: over the plan's transcription unit, which offers face-to-face, its
+ * provider's pair, and the plan's speech unit.
+ */
 export function useFaceToFace(): FaceToFaceView {
   const transcription = useStageUnit('transcription');
   const translation = useStageUnit('translation');
@@ -52,10 +56,11 @@ export function useFaceToFace(): FaceToFaceView {
   useAudioStore((s) => s.participantCaptureWidened);
   const offered = transcription?.capabilities.faceToFace === true && pair !== null;
   const active = offered && mode === 'both' && otherSide === 'beside';
-  // The gate's rule (`checkPlan`): asked for, the transcription unit cannot, and another unit translates, or none does
-  // because the session only transcribes (owner, 2026-12-08: it is never run as ordinary Both).
-  const refused = !offered && mode === 'both' && otherSide === 'beside' && transcription !== null
-    && (translation === null || translation.unit !== transcription.unit) && !transcription.capabilities.faceToFace;
+  // The gate's rule (`checkPlan`), asked of the same plan: with nothing translating, asked for is refused (it is never
+  // run as ordinary Both, whatever the unit offers); otherwise a unit that cannot run it, with another unit translating.
+  const asked = mode === 'both' && otherSide === 'beside';
+  const refused = transcription !== null && asked
+    && (translation === null || (translation.unit !== transcription.unit && !transcription.capabilities.faceToFace));
   // The routing's own rule (`readRouting`): the same `present` set and default device, so a centred pick whose device is unplugged reads as auto here too.
   const present = new Set(devices.filter((d) => !d.isVirtual).map((d) => d.deviceId));
   const earOf = (name: 'other' | 'them'): Ear | undefined => {

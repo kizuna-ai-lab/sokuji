@@ -14,6 +14,21 @@ const runSpeech = vi.hoisted(() => ({ value: null as boolean | null }));
 vi.mock('../../app/useRun', () => ({ useRunParticipantSpeech: () => runSpeech.value }));
 const environment = vi.hoisted(() => ({ value: 'web' as 'web' | 'electron' | 'extension' }));
 vi.mock('../../utils/environment', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../utils/environment')>()), getEnvironment: () => environment.value }));
+// A plan whose transcribing unit offers face to face while nothing translates (a session that only transcribes): no
+// shipped unit does both, so the test sets it up.
+const onlyTranscribes = vi.hoisted(() => ({ value: false }));
+vi.mock('../../lib/plan/fromStores', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/plan/fromStores')>();
+  return {
+    ...actual,
+    useStageUnit: (stage: Parameters<typeof actual.useStageUnit>[0]) => {
+      const found = actual.useStageUnit(stage);
+      if (!onlyTranscribes.value) return found;
+      if (stage === 'translation') return null;
+      return stage === 'transcription' && found ? { ...found, capabilities: { ...found.capabilities, faceToFace: true } } : found;
+    },
+  };
+});
 import { useFaceToFace, earsLegend, voicedEars, type FaceToFaceView } from './useFaceToFace';
 
 describe('useFaceToFace', () => {
@@ -30,6 +45,20 @@ describe('useFaceToFace', () => {
     environment.value = 'web';
     runSpeech.value = null;
     useAudioStore.setState({ participantCaptureWidened: false, selectedParticipantSource: null });
+  });
+
+  // The gate refuses a plan that translates nothing whenever face to face is asked, whatever its transcribing unit offers.
+  it('is refused where the unit offers face to face but the session only transcribes', () => {
+    pick('soniox');
+    onlyTranscribes.value = true;
+    try {
+      const { result } = renderHook(() => useFaceToFace());
+      expect(result.current).toMatchObject({ offered: true, refused: true });
+      act(() => useAudioStore.setState({ otherSide: 'meeting' }));
+      expect(result.current.refused).toBe(false);
+    } finally {
+      onlyTranscribes.value = false;
+    }
   });
 
   it('is offered and active under Soniox in Both, beside me, with my language and theirs', () => {
