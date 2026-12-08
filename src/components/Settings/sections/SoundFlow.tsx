@@ -95,10 +95,15 @@ const OUT_W = 154;
  * with a gap, so neither touches the other (review fix: the mark sat on the name's first letters).
  */
 const WARN = { x: 10, size: 10, labelX: 61, labelMax: 74 } as const;
-/** The notes box (spec §6.6): its name, then each switch with its name written left of it. */
-const NOTES = { x: 128, y: 102, w: 170, h: 28, labelX: 148, labelMax: 32, live: 215, after: 278 } as const;
+/**
+ * The notes box (spec §6.6): its name, then each switch with its name written left of it. Wide so that no name is
+ * squeezed much in any language (owner, 2026-12-08): its left edge, top and height stay, it runs right to x 458, 16
+ * short of the "I hear it too" leg at x 474. Rooms are for names at 11.5 px (CJK 1 em, other characters 0.55 em):
+ * Notes "Muistiinpanot" (fi) 82, Live "リアルタイム" (ja) 69, After "Sesudahnya" (id) 63.
+ */
+export const NOTES = { x: 128, y: 102, w: 330, h: 28, labelX: 182, labelMax: 88, live: 326, after: 433 } as const;
 /** A switch's name beside it: its end this far left of the pill's centre (clear of the line-breaking rect), its room. */
-const SWITCH_NAME = { dx: -18, max: { liveNotes: 30, notesAfter: 27 } } as const;
+export const SWITCH_NAME = { dx: -18, max: { liveNotes: 72, notesAfter: 66 } } as const;
 
 type BoxState = 'on' | 'off' | 'warn';
 

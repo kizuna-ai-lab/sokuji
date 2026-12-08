@@ -3,7 +3,7 @@
 // setting. It draws from props only; SessionFlow gathers them.
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { render, cleanup, screen, fireEvent } from '@testing-library/react';
-import { SoundFlow, type FlowGroup, type SoundFlowProps } from './SoundFlow';
+import { SoundFlow, NOTES, SWITCH_NAME, type FlowGroup, type SoundFlowProps } from './SoundFlow';
 import type { SessionSwitch, SwitchId } from '../../SettingsPage/sessionSwitches';
 
 vi.mock('react-i18next', () => ({
@@ -377,7 +377,7 @@ describe('SoundFlow — the switches on the lines', () => {
 
   it.each([
     ['translate', [213, 51]], ['otherHears', [323, 51]], ['iHear', [323, 181]], ['meToo', [574, 116]],
-    ['passthrough', [260, 14]], ['liveNotes', [215, 116]], ['notesAfter', [278, 116]],
+    ['passthrough', [260, 14]], ['liveNotes', [NOTES.live, NOTES.y + NOTES.h / 2]], ['notesAfter', [NOTES.after, NOTES.y + NOTES.h / 2]],
   ] as const)('draws %s on its line', (id, [px, py]) => {
     const { container } = render(<SoundFlow {...ALL_ON} notes={{ on: true }} switches={ALL} />);
     expect(at(container, id)).toContain(`translate(${px} ${py})`);
@@ -628,16 +628,53 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
       expect(text.textContent).toBe(name);
       expect(text).toHaveAttribute('aria-hidden', 'true');
       const a = textArea(text);
-      expect(a.x0).toBeGreaterThanOrEqual(128);
-      expect(a.x1).toBeLessThanOrEqual(298);
+      expect(a.x0).toBeGreaterThanOrEqual(NOTES.x);
+      expect(a.x1).toBeLessThanOrEqual(NOTES.x + NOTES.w);
       const pill = rectArea(id, container.querySelector(`[data-switch="${id}"] .sound-flow__switch-track`)!);
       expect(a.x1).toBeLessThanOrEqual(pill.x0);
-      expect(pill.x1).toBeLessThanOrEqual(298 - 3);
+      expect(pill.x1).toBeLessThanOrEqual(NOTES.x + NOTES.w - 3);
     }
     // Clicking a switch's name flips it, as a label does.
     const live = sw('liveNotes');
     render(<SoundFlow {...ALL_ON} notes={{ on: true }} switches={{ liveNotes: live }} />);
     fireEvent.click(document.querySelectorAll('[data-switch="liveNotes"] text')[1]);
     expect(live.flip).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The notes box is wider than the two-box slots, so that no name in any language is squeezed much (owner, 2026-12-08).
+// Widths are estimated at the drawing's 11.5 px: a CJK character is 1 em, any other 0.55 em (jsdom measures nothing).
+// Longest in the locales: Notes "Muistiinpanot" (fi) 82.2; Live "リアルタイム" (ja) 69.0; After "Sesudahnya" (id) 63.2.
+describe('SoundFlow — the notes box room', () => {
+  const sw = (id: SwitchId): SessionSwitch => ({ id, on: true, disabled: false, dim: false, reason: null, blocked: null, row: { greyed: null, title: null }, flip: vi.fn() });
+
+  it('keeps its left edge, top and height, and its right edge 12 or more left of the "I hear it too" leg (x 474)', () => {
+    expect(NOTES.x).toBe(128);
+    expect(NOTES.y).toBe(102);
+    expect(NOTES.h).toBe(28);
+    expect(NOTES.x + NOTES.w).toBeLessThanOrEqual(474 - 12);
+  });
+
+  it('gives each name at least the width of the longest one in any language', () => {
+    expect(NOTES.labelMax).toBeGreaterThanOrEqual(83);
+    expect(SWITCH_NAME.max.liveNotes).toBeGreaterThanOrEqual(70);
+    expect(SWITCH_NAME.max.notesAfter).toBeGreaterThanOrEqual(64);
+  });
+
+  it('keeps the three rooms and both switches inside the box, apart from each other', () => {
+    const notes = [NOTES.labelX - NOTES.labelMax / 2, NOTES.labelX + NOTES.labelMax / 2];
+    const live = [NOTES.live + SWITCH_NAME.dx - SWITCH_NAME.max.liveNotes, NOTES.live + SWITCH_NAME.dx];
+    const after = [NOTES.after + SWITCH_NAME.dx - SWITCH_NAME.max.notesAfter, NOTES.after + SWITCH_NAME.dx];
+    expect(notes[0]).toBeGreaterThanOrEqual(NOTES.x + 6);
+    expect(notes[1]).toBeLessThanOrEqual(live[0]);
+    // The live switch's line-breaking rect (x -16 .. +16) lies between its name and the next.
+    expect(NOTES.live + 16).toBeLessThanOrEqual(after[0]);
+    expect(NOTES.after + 13).toBeLessThanOrEqual(NOTES.x + NOTES.w - 6);
+  });
+
+  it('draws the switches at the constants', () => {
+    const { container } = render(<SoundFlow {...ALL_ON} notes={{ on: true }} switches={{ liveNotes: sw('liveNotes'), notesAfter: sw('notesAfter') }} />);
+    expect(container.querySelector('[data-switch="liveNotes"]')).toHaveAttribute('transform', `translate(${NOTES.live} ${NOTES.y + NOTES.h / 2})`);
+    expect(container.querySelector('[data-box="notes"] rect')).toHaveAttribute('width', String(NOTES.w));
   });
 });
