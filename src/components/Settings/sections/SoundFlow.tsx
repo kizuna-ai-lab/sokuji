@@ -145,7 +145,7 @@ interface NameGo { target: SoundFlowTarget; name: string; onGo?: (target: SoundF
 function Box({ x, y, w, h = BOX_H, label, state, id, labelX, labelMax, go, warn }: { x: number; y: number; w: number; h?: number; label: string; state: BoxState; id: string; labelX?: number; labelMax?: number; go?: NameGo; warn?: boolean }) {
   const boxRef = useRef<SVGGElement>(null);
   const markRef = useRef<SVGTextElement>(null);
-  const [widths, setWidths] = useState({ mark: WARN.size, name: WARN.nameMax });
+  const [widths, setWidths] = useState<{ mark: number; name: number }>({ mark: WARN.size, name: WARN.nameMax });
   useLayoutEffect(() => {
     if (!warn) return;
     // The name's own fit has run (a child's effect runs first): it is never wider than its room.
