@@ -16,12 +16,13 @@
 // Every part with a setting — boxes, lines' names — takes you to it when clicked or chosen with the keyboard (B-27),
 // whatever its state; it changes nothing itself. Every session switch sits on the line it controls (owner,
 // 2026-12-08), drawn by FlowSwitch from the same rule its row reads; Translate is on both rows, one copy focusable.
-import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RUN_STAGES, type RunStage } from '../../../lib/lineup/types';
 import type { SessionSwitch, SwitchId } from '../../SettingsPage/sessionSwitches';
 import { useSwitchNames } from '../../SettingsPage/switchNames';
 import { FlowSwitch } from './FlowSwitch';
+import { BOX_H, DIVIDER_X, FitText, SLOT, StageBox, type BoxState, type FlowGroup, type Piece } from './flowParts';
 
 /** Where a part of the drawing takes you: a `navigateToSettings` target (the page scrolls to `#<target>-section`). */
 export type SoundFlowTarget =
@@ -29,8 +30,7 @@ export type SoundFlowTarget =
   | 'speech-other-hears' | 'speech-me-too' | 'speech-passthrough' | 'speech-i-hear' | 'speech-playback'
   | 'lineup-transcription' | 'lineup-translation' | 'lineup-speech' | 'lineup-notes';
 
-/** The stages one unit of the run plan serves, and the service that does it (its display name, for the hover tip). */
-export interface FlowGroup { stages: readonly RunStage[]; service: string | null }
+export type { FlowGroup };
 
 export interface SoundFlowProps {
   /** The mode uses my side / the other side. */
@@ -83,17 +83,13 @@ function Go({ target, name, tip, onGo, children }: { target: SoundFlowTarget; na
   );
 }
 
-const BOX_H = 34;
 /** The rows' tops (a box is BOX_H high) and the stage slots along them (spec §6.6's geometry). */
 const ROW_Y = { mine: 34, theirs: 164 } as const;
-const SLOT: Readonly<Record<RunStage, readonly [number, number]>> = { transcription: [128, 188], translation: [238, 298], speech: [348, 416] };
-/** Where the stages' parts of a merged box meet: the middle of the 50-unit gaps the switches will sit in. */
-const DIVIDER_X = [213, 323] as const;
 const OUT_X = 560;
 const OUT_W = 154;
 /**
  * The amber box's warning mark: smaller than the names, at the box's left edge, and the name in the room right of it
- * with a gap, so neither touches the other (review fix: the mark sat on the name's first letters).
+ * with a gap, so neither touches the other.
  */
 const WARN = { x: 10, size: 10, labelX: 61, labelMax: 74 } as const;
 /**
@@ -106,8 +102,6 @@ export const NOTES = { x: 128, y: 102, w: 330, h: 28, labelX: 182, labelMax: 88,
 /** A switch's name beside it: its end this far left of the pill's centre (clear of the line-breaking rect), its room. */
 export const SWITCH_NAME = { dx: -18, max: { liveNotes: 72, notesAfter: 66 } } as const;
 
-type BoxState = 'on' | 'off' | 'warn';
-
 /** A labelled box; its text is squeezed to the box when it would overflow. */
 function Box({ x, y, w, h = BOX_H, label, state, id, labelX, labelMax }: { x: number; y: number; w: number; h?: number; label: string; state: BoxState; id: string; labelX?: number; labelMax?: number }) {
   return (
@@ -116,22 +110,6 @@ function Box({ x, y, w, h = BOX_H, label, state, id, labelX, labelMax }: { x: nu
       <FitText x={labelX ?? x + w / 2} y={y + h / 2 + 4} max={labelMax ?? w - 12}>{label}</FitText>
     </g>
   );
-}
-
-/** Text centred at x (or ending there), never wider than `max`. */
-function FitText({ x, y, max, className, anchor = 'middle', hidden, children }: { x: number; y: number; max: number; className?: string; anchor?: 'middle' | 'end'; hidden?: boolean; children: string }) {
-  const ref = useRef<SVGTextElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || typeof el.getComputedTextLength !== 'function') return;
-    el.removeAttribute('textLength');
-    el.removeAttribute('lengthAdjust');
-    if (el.getComputedTextLength() > max) {
-      el.setAttribute('textLength', String(max));
-      el.setAttribute('lengthAdjust', 'spacingAndGlyphs');
-    }
-  }, [children, max]);
-  return <text ref={ref} className={className} x={x} y={y} textAnchor={anchor} fill="currentColor" aria-hidden={hidden || undefined}>{children}</text>;
 }
 
 const tipRight = (x: number, y: number) => `${x},${y} ${x - 7},${y - 4} ${x - 7},${y + 4}`;
@@ -151,9 +129,6 @@ function Leg({ name, on, d, tip, label, lx = 0, ly = 0, max = 0, why, go }: { na
     </g>
   );
 }
-
-/** A piece of a side's row: the stages one box holds, and the group that runs them (none: no unit runs them). */
-interface Piece { stages: RunStage[]; group: FlowGroup | null }
 
 /** The row's boxes: consecutive stages of one group are one box; a stage no group runs is a box of its own, off. */
 function piecesOf(groups: readonly FlowGroup[]): Piece[] {
@@ -309,8 +284,8 @@ export function SoundFlow({
   const playbackOn = (theirs && speechRuns && iHear) || (mine && speechRuns && otherHears && meToo);
   return (
     <figure className="sound-flow">
-      {/* A picture while nothing in it can be chosen; a group of its parts once they take you to their settings. */}
-      <svg viewBox="0 0 720 206" role={onGo ? 'group' : 'img'} aria-label={t('settingsPage.audio.flow.ariaSteps', 'Where the sound goes: what I say is translated, then made into speech that goes into the virtual microphone for the other side, and plays on my side too when I hear it; what the other side says is translated, then made into speech that plays on my playback device. With a speech switch off, the translation is made but not spoken.')}>
+      {/* A picture while nothing in it can be used; a group once a part takes you to its setting or a switch can be flipped. */}
+      <svg viewBox="0 0 720 206" role={onGo || Object.keys(switches).length > 0 ? 'group' : 'img'} aria-label={t('settingsPage.audio.flow.ariaSteps', 'Where the sound goes: what I say is translated, then made into speech that goes into the virtual microphone for the other side, and plays on my side too when I hear it; what the other side says is translated, then made into speech that plays on my playback device. With a speech switch off, the translation is made but not spoken.')}>
         {row('mine', otherHears)}
         {row('theirs', iHear)}
         <Go target="speech-playback" name={myDevice} onGo={onGo}>
@@ -331,48 +306,5 @@ export function SoundFlow({
       </svg>
       <figcaption>{t('settingsPage.audio.flow.caption', 'Where the sound goes. Lit lines are on now, dashed ones off; they follow the switches below.')}</figcaption>
     </figure>
-  );
-}
-
-/**
- * A box holding one or more stages: its outline, each stage's part filled on or off by itself, a divider between parts.
- * A merged box names each part by its stage (`names`), where that stage's own box would (spec §6.6), clear of the
- * switch on the divider; its whole name ("Transcribe + translate") names only its way in and its tip. A box of one
- * stage shows `label`.
- */
-function StageBox({ piece, x0, x1, y, label, names, state, partOn, switchAt }: { piece: Piece; x0: number; x1: number; y: number; label: string; names: Record<RunStage, string>; state: BoxState; partOn: (stage: RunStage) => boolean; switchAt: ReadonlyArray<number | null> }) {
-  const clip = `sound-flow-clip-${useId().replace(/:/g, '')}`;
-  const merged = piece.stages.length > 1;
-  // A part runs from the previous divider (or the box's edge) to the next (or the box's other edge).
-  const edges = [x0, ...piece.stages.slice(0, -1).map((stage) => DIVIDER_X[RUN_STAGES.indexOf(stage)]), x1];
-  return (
-    <g className={`sound-flow__box is-${state}${merged ? ' is-merged' : ''}`} data-flow-stages={piece.stages.join(' ')}>
-      <rect x={x0} y={y} width={x1 - x0} height={BOX_H} rx={6} fill="none" stroke="currentColor" />
-      {merged && (
-        <>
-          <clipPath id={clip}><rect x={x0} y={y} width={x1 - x0} height={BOX_H} rx={6} /></clipPath>
-          {piece.stages.map((stage, i) => (
-            <path key={stage} className={`sound-flow__part ${partOn(stage) ? 'is-on' : 'is-off'}`} clipPath={`url(#${clip})`}
-              d={`M${edges[i]} ${y}H${edges[i + 1]}V${y + BOX_H}H${edges[i]}Z`} />
-          ))}
-          {/* A divider a switch sits on is drawn in two, above and below the switch, so it does not show through a dim one. */}
-          {edges.slice(1, -1).map((edge) => switchAt.includes(edge) ? (
-            <Fragment key={edge}>
-              <line className="sound-flow__divider" x1={edge} x2={edge} y1={y} y2={y + BOX_H / 2 - 10} />
-              <line className="sound-flow__divider" x1={edge} x2={edge} y1={y + BOX_H / 2 + 10} y2={y + BOX_H} />
-            </Fragment>
-          ) : <line key={edge} className="sound-flow__divider" x1={edge} x2={edge} y1={y} y2={y + BOX_H} />)}
-          {piece.stages.map((stage) => {
-            const [s0, s1] = SLOT[stage];
-            return (
-              <FitText key={`name-${stage}`} className={`sound-flow__part-name ${partOn(stage) ? 'is-on' : 'is-off'}`} x={(s0 + s1) / 2} y={y + BOX_H / 2 + 4} max={s1 - s0 - 8}>
-                {names[stage]}
-              </FitText>
-            );
-          })}
-        </>
-      )}
-      {!merged && <FitText x={(x0 + x1) / 2} y={y + BOX_H / 2 + 4} max={x1 - x0 - 8}>{label}</FitText>}
-    </g>
   );
 }

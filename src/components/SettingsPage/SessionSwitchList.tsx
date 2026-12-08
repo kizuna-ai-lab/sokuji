@@ -22,8 +22,10 @@ export function SessionSwitchList({ switches, faceToFace }: { switches: Partial<
     otherHears: playsOn(f2f.other, base.otherHears),
     iHear: playsOn(f2f.me, base.iHear),
   };
-  const groups: Array<{ name: string; ids: SwitchId[]; hint?: string }> = [
-    { name: t('settingsPage.audio.flow.groupBoth', 'Both sides'), ids: ['translate'], hint: t('settingsPage.audio.flow.translateHint', 'Off = transcribe only') },
+  // A line under a switch that its name does not say.
+  const hints: Partial<Record<SwitchId, string>> = { translate: t('settingsPage.audio.flow.translateHint', 'Off = transcribe only') };
+  const groups: Array<{ name: string; ids: SwitchId[] }> = [
+    { name: t('settingsPage.audio.flow.groupBoth', 'Both sides'), ids: ['translate'] },
     { name: t('settingsPage.audio.flow.groupMine', 'What I say'), ids: ['otherHears', 'meToo', 'passthrough'] },
     { name: t('settingsPage.audio.flow.groupTheirs', 'What the other side says'), ids: ['iHear'] },
     { name: t('settingsPage.audio.flow.groupNotes', 'Notes'), ids: ['liveNotes', 'notesAfter'] },
@@ -36,7 +38,7 @@ export function SessionSwitchList({ switches, faceToFace }: { switches: Partial<
         return (
           <section key={group.name} className="session-switch-list__group" role="group" aria-label={group.name}>
             <h4 className="session-switch-list__title">{group.name}</h4>
-            {present.map((id) => <ListSwitch key={id} sw={switches[id]!} name={names[id]} hint={group.ids.length === 1 ? group.hint : undefined} />)}
+            {present.map((id) => <ListSwitch key={id} sw={switches[id]!} name={names[id]} hint={hints[id]} />)}
           </section>
         );
       })}

@@ -355,6 +355,15 @@ describe('SoundFlow — going to a setting (B-27)', () => {
     expect(container.querySelector('svg')).toHaveAttribute('role', 'img');
   });
 
+  // An image with focusable controls inside it hides them from a screen reader: with switches it is a group, as with a way in.
+  it('is a group with its description when it holds switches but takes you nowhere', () => {
+    const translate: SessionSwitch = { id: 'translate', on: true, disabled: false, dim: false, reason: null, blocked: null, row: { greyed: null, title: null }, flip: vi.fn() };
+    const { container } = render(<SoundFlow {...ALL_ON} switches={{ translate }} />);
+    const svg = container.querySelector('svg')!;
+    expect(svg).toHaveAttribute('role', 'group');
+    expect(svg.getAttribute('aria-label')).toMatch(/^Where the sound goes/);
+  });
+
   it('keeps its description when it can take you somewhere', () => {
     const { container } = render(<SoundFlow {...ALL_ON} onGo={() => {}} />);
     const svg = container.querySelector('svg')!;

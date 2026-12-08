@@ -1131,7 +1131,7 @@
   &.is-on &-knob { fill: vars.$white; }
   &.is-dim, &.is-locked { opacity: 0.45; cursor: default; }
   &.is-hover &-ring, &:hover &-ring { stroke: vars.$text-muted; }
-  &:focus-visible &-ring { stroke: vars.$color-primary; }
+  &:focus-visible &-ring { stroke: vars.$focus-ring-color; }
   .sound-flow__lock { stroke: vars.$text-muted; fill: vars.$text-muted; rect { stroke: none; } }
   // A switch's name beside it (the notes box's Live and After), in the names' colour; it dims with its switch.
   .sound-flow__switch-name { fill: vars.$color-flow-label; }
