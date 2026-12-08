@@ -217,7 +217,7 @@ export const HistoryList: React.FC<HistoryListProps> = ({ hidden = false }) => {
             />
           ))}
         <button type="button" className="history-row__open" onClick={onRow}>
-          <span className="history-row__title">{title}</span>
+          <span className="history-row__title" dir="auto">{title}</span>
           {meta(r)}
         </button>
         {tags(r)}
@@ -228,7 +228,7 @@ export const HistoryList: React.FC<HistoryListProps> = ({ hidden = false }) => {
   const binRow = (r: HistoryRecordRow) => (
     <li key={r.id} className="history-row" data-record={r.id}>
       <div className="history-row__body">
-        <span className="history-row__title">{titleOf(r)}</span>
+        <span className="history-row__title" dir="auto">{titleOf(r)}</span>
         {meta(r, r.title !== null)}
       </div>
       <div className="history-row__actions">
@@ -245,7 +245,7 @@ export const HistoryList: React.FC<HistoryListProps> = ({ hidden = false }) => {
   const resultRow = (r: HistorySearchResult) => (
     <li key={r.recordId} className="history-row" data-record={r.recordId}>
       <button type="button" className="history-row__open" onClick={() => void actions.openRecord(r.recordId, targetOf(r.first))}>
-        <span className="history-row__title">{titleOf(r)}</span>
+        <span className="history-row__title" dir="auto">{titleOf(r)}</span>
         {'text' in r.first
           ? <span className="history-row__snippet">{snippet(r.first.text, query)}</span>
           : <span className="history-row__snippet">

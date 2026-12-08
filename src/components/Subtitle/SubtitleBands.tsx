@@ -110,7 +110,7 @@ function SubtitleBands({ entries, lit, filters, newItemHighlightEnabled }: Pick<
     <>
       {bands.map((band) => (
         <div key={band.id} className={`subtitle-stream__line subtitle-stream__line--${band.side} subtitle-stream__line--${band.leg}`}>
-          <p>
+          <p dir="auto">
             {runsOf(band.pieces).map((run) => (
               <Run
                 key={run.key}
