@@ -44,6 +44,7 @@ describe('the settings pages\' type scale', () => {
   it('the shared provider rules the pages draw are on it too: a tag 11px, a state 12px, a button 12px', () => {
     expect(rule(settings, '.powered-by')).toMatch(/font-size:\s*11px/);
     expect(rule(settings, '.provider-recommended')).toMatch(/font-size:\s*11px/);
+    expect(rule(settings, '.provider-retiring')).toMatch(/font-size:\s*11px/);
     expect(rule(settings, '.engine-status-line')).toMatch(/font-size:\s*12px/);
     expect(rule(settings, '.api-key-input-group .validate-button')).toMatch(/font-size:\s*12px/);
   });

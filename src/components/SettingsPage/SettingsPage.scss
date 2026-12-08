@@ -359,7 +359,7 @@ $nav-icon: 16px;
   border: 1px solid vars.$border-subtle;
   border-radius: 8px;
   background: vars.$bg-page;
-  &__text { flex: 1 1 240px; margin: 0; font-size: 12.5px; line-height: 1.5; color: vars.$text-secondary; }
+  &__text { flex: 1 1 240px; margin: 0; font-size: 12px; line-height: 1.5; color: vars.$text-secondary; }
   &__switch {
     flex: none;
     height: 28px;
