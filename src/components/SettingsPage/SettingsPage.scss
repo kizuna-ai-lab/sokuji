@@ -1,3 +1,4 @@
+@use 'sass:math';
 @use '../Settings/shared/variables' as vars;
 
 // A wide window (owner, 2026-12-07): every category's content is one column at most this wide, centred in the space
@@ -1099,9 +1100,14 @@ $settings-column: 900px;
 // that needs fixing is amber. Every name and line label is one soft colour; a reason beside a line stays readable.
 // Green means "configured on", not "running". A side the mode does not use is greyed. Where its place is under 640 px,
 // in the extension and face to face, the switch list stands in for it (SessionFlow).
+// Its names are the settings' 13 px where it has the room (owner, 2026-12-09): drawn in 11.5-unit text on a 720-unit
+// view, the whole drawing is drawn 13 / 11.5 as wide, boxes, lines and switches with its text, so nothing in it moves
+// against anything else. Narrower, it shrinks to its place as before.
+$sound-flow-view: 720px;
+$sound-flow-text: 11.5px;
 .sound-flow {
   margin: 6px 0 12px;
-  svg { display: block; width: 100%; height: auto; max-width: 720px; font-size: 11.5px; color: vars.$text-tertiary; }
+  svg { display: block; width: 100%; height: auto; max-width: math.div($sound-flow-view * 13px, $sound-flow-text); font-size: $sound-flow-text; color: vars.$text-tertiary; }
   &__box {
     rect { stroke-width: 1.2; }
     &.is-on {
@@ -1134,7 +1140,7 @@ $settings-column: 900px;
   &__leg.is-off { color: vars.$text-disabled; path { stroke-dasharray: 3 4; } text { fill: vars.$text-muted; } }
   &__leg text.sound-flow__reason { fill: vars.$color-flow-reason; }
   &__side.is-unused { opacity: 0.3; }
-  figcaption { margin-top: 4px; font-size: 11.5px; color: vars.$text-muted; }
+  figcaption { margin-top: 4px; font-size: 12px; color: vars.$text-muted; }
   // A name that takes you to its setting (B-27): the pointer anywhere over the name, not only its strokes, and on hover
   // or keyboard focus that name alone in the primary colour, underlined. The box around it does not change, and each
   // stage of a merged box is a name of its own (owner, 2026-12-09).
