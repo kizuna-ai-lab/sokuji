@@ -291,7 +291,8 @@ export function gate(shape: GateInput, platform: Platform): Refusal | null {
     if (platform === 'web' && !shape.faceToFace) {
       return { code: 'participant_source_unavailable' satisfies RunNoticeCode, message: 'This build has no participant source.', leg: 'participant' };
     }
-    // D20: the participant leg runs the reversed pair, in the languages its own speech offers (Stage 2 Volcengine AST2, choice 1); an auto source never reverses.
+    // D20: the participant leg runs the reversed pair, in the languages its own speech offers (Stage 2 Volcengine
+    // AST2, choice 1); in a run that translates, an auto source never reverses.
     const participant = { speech: legSpeaks(capabilitiesOf(shape, 'speech'), 'participant', { textOnly: shape.textOnly ?? false, participantSpeech: shape.participantSpeech ?? false }) };
     const languages = planLanguages(shape);
     // A plan that only transcribes translates nothing into my language: the leg asks only that the transcriber hears

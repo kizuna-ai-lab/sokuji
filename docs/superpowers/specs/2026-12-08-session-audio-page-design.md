@@ -440,8 +440,12 @@ Required:
   face-to-face asked for, the session must not silently run as ordinary Both: the gate refuses with a notice that
   names the reason, and the switch is greyed (§8.1). Today's `refused` rule would not catch it, because there is no
   translation unit (`useFaceToFace.ts:56-57`).
-- Automatic language detection (Soniox's "Detect automatically" source) keeps today's rule (D20: only in Me mode,
-  `lib/provider/languages.ts:32-43`, `lib/session/shape.ts:264-280`). Transcription only does not relax it.
+- Automatic language detection (Soniox's "Detect automatically" source) keeps today's rule when the session
+  translates (D20: only in Me mode, `lib/provider/languages.ts:32-43`, `lib/session/shape.ts:264-280`). Transcription
+  only relaxes it (owner, 2026-12-08): nothing is translated into my language, so the other side's leg asks only that
+  the transcriber hears the other side's language (`reverseHeard`), and Other and Both start on an automatic language
+  of mine. The transcription-only Other view hides "I speak", so under the old rule nothing on that screen could clear
+  the refusal.
 - Push-to-talk and push-to-translate behave as they do when my side's speech is off today.
 
 ### 8.6 History, notes, the transcript
@@ -494,8 +498,10 @@ line lists the strengths of that combination:
 | `kizunaai_soniox` | 60 种语言，3,600 个语言对 · 可克隆你自己的声音 · 自动识别我说的语言（只翻译我这一边时）· 无需在本机运行模型 | 60 languages, 3,600 pairs · clone your own voice · detects the language I speak (while only my side is translated) · no models to run on this computer |
 | `kizunaai_qwen` | 60 种语言（29 种可配音）· 共享画面，人名和术语更准 · 声音复刻 · 无需在本机运行模型 | 60 languages (29 spoken) · share your screen for accurate names and terms · voice cloning · no models to run on this computer |
 
-Each claim is checked against the code before it ships: AUTO is offered by `kizunaai_soniox` (`providers/soniox/settings.ts:197-203`,
-`lib/provider/managed.ts:73`) and refused outside Me mode (D20); Qwen's voice cloning is in its settings today (`providers/qwen_livetranslate/settings.ts:18-20`).
+Each claim is checked against the code before it ships: AUTO is offered by `kizunaai_soniox`
+(`providers/soniox/settings.ts:197-203`, `lib/provider/managed.ts:73`) and refused outside Me mode when the session
+translates (D20; transcription only relaxes it, §8.5); Qwen's voice cloning is in its settings today
+(`providers/qwen_livetranslate/settings.ts:18-20`).
 
 ## 10. New copy
 
