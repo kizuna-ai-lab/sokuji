@@ -282,7 +282,8 @@ same stored setting as the control that exists today, so the two always agree.
   moves out of `HistoryCategory` into one hook both use.
 - **Looks.** A pill about 26 × 14 units: on = primary green with a light knob at the right; off = dark track, grey
   outline, knob at the left. Dimmed (the choice is kept but not in effect, e.g. "the other side hears" while Translate
-  is off): the same pill at about 45 % opacity. Locked: dimmed plus a small lock; its reason is the hover tip and is
+  is off): the same pill at about 45 % opacity. Locked: dimmed, with a small lock drawn inside the pill in place of the knob, on the switch's own row (owner,
+  2026-12-08); its reason is the hover tip and is
   linked with `aria-describedby`. Keyboard focus draws today's focus ring around the pill.
 - **Merged boxes.** Where one service does several stages, a dashed divider separates the stages inside its box and the
   switch sits on it; each stage's part of the box is drawn on or off by itself. Positions never move with the service.

@@ -1116,8 +1116,8 @@
 }
 
 // The switches on the drawing's lines (owner, 2026-12-08): on = primary track with a light knob at the right; off = dark
-// track, grey outline, knob at the left. Dim (the choice kept, not in effect) and locked sit at about 45 %; a lock
-// glyph marks the locked. The background rect breaks the line under the pill (not inside a box, where none runs).
+// track, grey outline, knob at the left. Dim (the choice kept, not in effect) and locked sit at about 45 %; a locked one
+// draws its lock in place of its knob, on its own row (owner, 2026-12-08). The background rect breaks the line under the pill (not inside a box, where none runs).
 // Hovering one copy of Translate lights both.
 .sound-flow__switch {
   cursor: pointer;
@@ -1133,7 +1133,9 @@
   &.is-dim, &.is-locked { opacity: 0.45; cursor: default; }
   &.is-hover &-ring, &:hover &-ring { stroke: vars.$text-muted; }
   &:focus-visible &-ring { stroke: vars.$focus-ring-color; }
+  // The lock stands for the knob: the on knob's colour when on; off, the muted grey reads better than the off knob's.
   .sound-flow__lock { stroke: vars.$text-muted; fill: vars.$text-muted; rect { stroke: none; } }
+  &.is-on .sound-flow__lock { stroke: vars.$white; fill: vars.$white; }
   // A switch's name beside it (the notes box's Live and After), in the names' colour; it dims with its switch.
   .sound-flow__switch-name { fill: vars.$color-flow-label; }
 }

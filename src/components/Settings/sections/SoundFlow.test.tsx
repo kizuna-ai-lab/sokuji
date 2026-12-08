@@ -701,7 +701,8 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
     });
   });
 
-  // The lock glyph rose 4 units above the pill's rect; inside a box of 28 or 34 units that crossed the box's top stroke.
+  // A lock drawn above the pill rose into the row above, and inside a box of 28 or 34 units crossed the box's top stroke;
+  // it now sits where the knob would be, on the switch's own row (owner, 2026-12-08).
   describe('a locked switch inside a box', () => {
     const locked = () => all({ disabled: true, reason: 'r', blocked: 'r' });
     const lockOf = (container: HTMLElement, id: SwitchId) => [...container.querySelectorAll(`[data-switch="${id}"] .sound-flow__lock`)].map((l) => lockArea(id, l));
@@ -741,12 +742,65 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
         expect(hit.x1, id).toBeGreaterThanOrEqual(lock.x1);
       }
     });
+  });
 
-    it('keeps the Passthrough lock right of its pill, inside the drawing', () => {
-      const { container } = render(<SoundFlow {...ALL_ON} switches={locked()} />);
-      const [l] = lockOf(container, 'passthrough');
-      expect(l.y0).toBeGreaterThanOrEqual(0);
-      expect(l.x0).toBeGreaterThan(260);
+  // A locked switch shows its lock in place of its knob, so the lock is on the switch's row and touches no line, arrow or
+  // box stroke (owner, 2026-12-08): the gaps between stage boxes have no room beside the pill.
+  describe('a locked switch shows its lock in place of its knob', () => {
+    const lockedAll = () => all({ disabled: true, reason: 'r', blocked: 'r' });
+    const withOn = (on: boolean) => Object.fromEntries(IDS.map((id) => [id, sw(id, { on, disabled: true, reason: 'r', blocked: 'r' })])) as Record<SwitchId, SessionSwitch>;
+
+    it.each([
+      ['one service for transcribing and translating', SPLIT],
+      ['one service for all three', ONE],
+      ['three services', APART],
+    ] as const)('%s', (_name, groups) => {
+      for (const on of [true, false]) {
+        const { container, unmount } = render(<SoundFlow {...ALL_ON} groups={groups} notes={{ on: true }} switches={withOn(on)} />);
+        const seen = new Set<string>();
+        for (const g of container.querySelectorAll('[data-switch]')) {
+          const id = g.getAttribute('data-switch')!;
+          const what = `${id} (${on ? 'on' : 'off'})`;
+          const lock = g.querySelector('.sound-flow__lock');
+          expect(lock, what).not.toBeNull();
+          seen.add(id);
+          expect(g.querySelector('.sound-flow__switch-knob'), `${what} knob`).toBeNull();
+          const track = rectArea(what, g.querySelector('.sound-flow__switch-track')!);
+          const l = lockArea(what, lock!);
+          expect(l.x0 - track.x0, `${what} left`).toBeGreaterThanOrEqual(1);
+          expect(track.x1 - l.x1, `${what} right`).toBeGreaterThanOrEqual(1);
+          expect(l.y0 - track.y0, `${what} top`).toBeGreaterThanOrEqual(1);
+          expect(track.y1 - l.y1, `${what} bottom`).toBeGreaterThanOrEqual(1);
+          const [gx] = shift(g);
+          const [lx] = shift(lock!);
+          expect(lx - gx, `${what} knob place`).toBe(on ? 6 : -6);
+        }
+        expect([...seen].sort()).toEqual([...IDS].sort());
+        unmount();
+      }
+    });
+
+    it('draws an unlocked switch with its knob and no lock', () => {
+      const { container } = render(<SoundFlow {...ALL_ON} notes={{ on: true }} switches={all()} />);
+      for (const g of container.querySelectorAll('[data-switch]')) {
+        expect(g.querySelector('.sound-flow__switch-knob'), g.getAttribute('data-switch')!).not.toBeNull();
+        expect(g.querySelector('.sound-flow__lock')).toBeNull();
+      }
+    });
+
+    it('gives a locked and an unlocked switch the same pointer area', () => {
+      const widths = (switches: Record<SwitchId, SessionSwitch>) => {
+        const { container, unmount } = render(<SoundFlow {...ALL_ON} groups={ONE} notes={{ on: true }} switches={switches} />);
+        const w = (sel: string) => [...container.querySelectorAll(sel)].map((r) => r.getAttribute('width'));
+        const out = { line: w('.sound-flow__switch-bg'), box: w('.sound-flow__switch-hit') };
+        unmount();
+        return out;
+      };
+      const open = widths(all());
+      const shut = widths(lockedAll());
+      expect(open.line.length).toBeGreaterThan(0);
+      expect(open.box.length).toBeGreaterThan(0);
+      expect(new Set([...open.line, ...open.box, ...shut.line, ...shut.box])).toEqual(new Set(['32']));
     });
   });
 

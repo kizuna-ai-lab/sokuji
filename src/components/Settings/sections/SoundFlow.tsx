@@ -179,10 +179,10 @@ export function SoundFlow({
     : t('settingsPage.audio.flow.translateTipOff', 'Translate · off: this session only transcribes.');
   const switchNames = useSwitchNames();
   /** A switch on its line at (x, y), when its row is offered; `named`: its name written left of it, in this room. */
-  const flowSwitch = (id: SwitchId, x: number, y: number, extra?: { focusable?: boolean; tip?: string; hover?: boolean; onHover?: (on: boolean) => void; lockSide?: 'above' | 'right' | 'inside'; inBox?: boolean; named?: number }) => {
+  const flowSwitch = (id: SwitchId, x: number, y: number, extra?: { focusable?: boolean; tip?: string; hover?: boolean; onHover?: (on: boolean) => void; inBox?: boolean; named?: number }) => {
     const sw = switches[id];
     return sw && (
-      <FlowSwitch key={`${id}-${y}`} sw={sw} x={x} y={y} focusable={extra?.focusable ?? true} label={switchNames[id]} tip={extra?.tip} hover={extra?.hover} onHover={extra?.onHover} lockSide={extra?.inBox ? 'inside' : extra?.lockSide} inBox={extra?.inBox}>
+      <FlowSwitch key={`${id}-${y}`} sw={sw} x={x} y={y} focusable={extra?.focusable ?? true} label={switchNames[id]} tip={extra?.tip} hover={extra?.hover} onHover={extra?.onHover} inBox={extra?.inBox}>
         {/* The switch's own name says it already: hidden from a screen reader. */}
         {extra?.named !== undefined && <FitText className="sound-flow__switch-name" x={SWITCH_NAME.dx} y={4} max={extra.named} anchor="end" hidden>{switchNames[id]}</FitText>}
       </FlowSwitch>
@@ -274,7 +274,7 @@ export function SoundFlow({
                 go={{ target: 'speech-passthrough', name: passthroughName, onGo }} />
             )}
             {/* Its line runs along the drawing's top edge: a lock above the pill would be cut off. */}
-            {virtualBus && flowSwitch('passthrough', 260, 14, { lockSide: 'right' })}
+            {virtualBus && flowSwitch('passthrough', 260, 14)}
           </>
         )}
       </g>
