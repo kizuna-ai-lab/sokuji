@@ -28,6 +28,8 @@ Source: transcribe.cpp's published catalog rows (`catalog/*.json` at v0.6.0), al
 - Both cards ship; Cohere Transcribe 2 takes over `recommended` from today's Cohere Transcribe (owner, 2026-12-08).
 - `@handy-computer/models` goes to 0.5.0, with the badge moves in section 3 (owner, 2026-12-08).
 - Transcript style stays the model's default, verbatim. CLEAN is a later study, tracked on its own (owner, 2026-12-08).
+- The speech list follows 0.5.0's formula: Supertonic 3 alone is Recommended for ja, de and es, no second badge for
+  OmniVoice 0.6B (owner, 2026-12-08).
 
 ## Scope
 
