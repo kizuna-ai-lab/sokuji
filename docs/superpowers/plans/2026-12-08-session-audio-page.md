@@ -240,7 +240,11 @@ Expected: FAIL on the new tests and the rewritten ones.
 
 - [ ] **Step 3: Implement**
 
-`optionsFor` and `notesOptions` filter with `listedFor` (current = the id is any run stage's choice, or the notes choice for the notes list). The footer is the last `<option disabled value="">` with class `provider-select__more` (muted, styled as a footer where the select draws rich options); it is rendered only when the filter dropped something. Copy from spec §9.3 and §10 (en/zh_CN; other locales translated).
+`optionsFor` and `notesOptions` filter with `listedFor` (current = the id is any run stage's choice, or the notes choice for the notes list). The footer is the last `<option disabled value="">` with class `provider-select__more` (muted, styled as a footer where the select draws rich options); it is rendered only when the filter dropped something. Copy from spec §9.3 and §10 (en/zh_CN; other locales translated):
+- `settingsPage.lineup.moreAfterSetup`: "Other services appear here once set up in Accounts and keys." / 「其他服务在「账号与密钥」设好后会出现在这里。」
+- `providers.oneStop` (the note on KizunaAI's name line, beside "Powered by …"): "One-stop · no key" / 「一站式 · 不用 key」
+- `providers.kizunaai_soniox.description`: "60 languages, 3,600 pairs · clone your own voice · detects the language I speak (while only my side is translated) · no models to run on this computer" / 「60 种语言，3,600 个语言对 · 可克隆你自己的声音 · 自动识别我说的语言（只翻译我这一边时）· 无需在本机运行模型」
+- `providers.kizunaai_qwen.description`: "60 languages (29 spoken) · share your screen for accurate names and terms · voice cloning · no models to run on this computer" / 「60 种语言（29 种可配音）· 共享画面，人名和术语更准 · 声音复刻 · 无需在本机运行模型」
 
 - [ ] **Step 4: Run them to see them pass**
 
