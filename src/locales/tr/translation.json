@@ -403,9 +403,9 @@
     "virtualMicTabs": "Sanal mikrofon · toplantı sekmesi",
     "lockedByMode": "\"{{mode}}\" modunda kullanılamaz. Ayarınız korunur.",
     "rowLockedByRun": "Bu oturum için sabitlendi; değiştirmek için durdurun.",
-    "onlyTranscribes": "Bu oturum yalnızca yazıya döker.",
-    "translateNotFaceToFace": "Yüz yüze modunda kullanılamaz: tek başına yazıya döken hiçbir hizmet henüz bunu desteklemiyor.",
-    "translateNeedsTranscriber": "Bu hizmet bağlanır bağlanmaz çeviri yaptığı için yalnızca yazıya dökemez. Bunu yapabilen bir yazıya dökme hizmeti seçin.",
+    "onlyTranscribes": "Bu oturum yalnızca transkripsiyon yapar.",
+    "translateNotFaceToFace": "Yüz yüze modunda kullanılamaz: tek başına transkripsiyon yapan hiçbir hizmet henüz bunu desteklemiyor.",
+    "translateNeedsTranscriber": "Bu hizmet bağlanır bağlanmaz çeviri yaptığı için yalnızca transkripsiyon yapamaz. Bunu yapabilen bir transkripsiyon hizmeti seçin.",
     "realVoiceVolume": "Orijinal Ses Seviyesi",
     "mutualExclusivityNotice": "Ses Çakışması",
     "mutualExclusivityParticipantTitle": "Karşı tarafın sesi etkinleştirilemiyor",
@@ -1986,7 +1986,7 @@
         "keyNotVerified": "Anahtar doğrulanmadı",
         "checkingKey": "Anahtar kontrol ediliyor…",
         "notUsed": "Bu sefer kullanılmıyor",
-        "notTranscribingAlone": "Bu hizmet tek başına yazıya dökemez.",
+        "notTranscribingAlone": "Bu hizmet tek başına transkripsiyon yapamaz.",
         "languageNotSpoken": "Dil desteklenmiyor",
         "cannotCombine": "Birlikte kullanılamaz",
         "notAvailable": "Burada kullanılamıyor",
@@ -2035,7 +2035,7 @@
       "notesNeedSignInOrKeyAndChoose": "Notların yazılması için oturum açın veya “Hesaplar ve anahtarlar” bölümünde bir OpenAI anahtarı ekleyip burada OpenAI'ı seçin.",
       "speechNotUsed": "Bu sefer hiçbir şey sesli okunmuyor: çeviri yalnızca metin olarak görünür.",
       "speechHowToHear": "Sesli okunması için yukarıdaki cümlede “duymak”ı seç.",
-      "onlyTranscribes": "Bu oturum yalnızca yazıya döker. Çevirmek için yukarıdan “Çeviri” seçeneğini yeniden açın.",
+      "onlyTranscribes": "Bu oturum yalnızca transkripsiyon yapar. Çevirmek için yukarıdan “Çeviri” seçeneğini yeniden açın.",
       "moreAfterSetup": "Diğer hizmetler “Hesaplar ve anahtarlar” bölümünde kurulduktan sonra burada görünür."
     },
     "display": {
@@ -2088,8 +2088,8 @@
         "notInEffect": "· henüz geçerli değil",
         "ariaSteps": "Sesin gittiği yer: söylediğim çevrilir, sonra konuşmaya dönüşüp karşı taraf için sanal mikrofona gider, ben de dinlersem bende de çalar; karşı tarafın söylediği çevrilir, sonra konuşmaya dönüşüp oynatma cihazımda çalar. Bir konuşma anahtarı kapalıyken çeviri yapılır ama seslendirilmez.",
         "goTo": "“{{name}}” ayarına git",
-        "translateTipOn": "Çeviri · açık. Kapalı olması yalnızca yazıya dökmek demektir; iki satır birlikte değişir.",
-        "translateTipOff": "Çeviri · kapalı: bu oturum yalnızca yazıya döker.",
+        "translateTipOn": "Çeviri · açık. Kapalı olması yalnızca transkripsiyon demektir; iki satır birlikte değişir.",
+        "translateTipOff": "Çeviri · kapalı: bu oturum yalnızca transkripsiyon yapar.",
         "switchOtherHears": "Karşı taraf duyar",
         "switchIHear": "Ben duyarım",
         "switchLive": "Canlı",
@@ -2098,7 +2098,7 @@
         "groupMine": "Benim söylediklerim",
         "groupTheirs": "Karşı tarafın söylediği",
         "groupNotes": "Notlar",
-        "translateHint": "Kapalı = yalnızca yazıya dök"
+        "translateHint": "Kapalı = yalnızca transkripsiyon"
       }
     },
     "general": {
