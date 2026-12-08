@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { LegName } from '../../lib/conversation/types';
-import { stubProvider, textAndSpeechPlan } from '../../lib/plan/testing';
+import { stubProvider, textAndSpeechPlan, transcribingPlan } from '../../lib/plan/testing';
 import type { PlannedUnit, RunPlan } from '../../lib/plan/types';
 import { wholePlan } from '../../lib/plan/wholeUnit';
 import { asksSpeech, asksTranscriptionAlone, asksVoiceAlone, leaseRequest, PARTICIPANT_SPEECH_FIELD, requestBody, requestedRoles, roleFor, startRequest, voiceOnlyRequest, voiceRoleFor } from './leaseRequest';
@@ -200,5 +200,21 @@ describe("the session-key request when Kizuna AI's Soniox transcribes alone", ()
     const request = leaseRequest({ legs: ['speaker', 'participant'], textOnly: true, participantSpeech: false, faceToFace: true, plan: textAlone }, settings(true), false);
     expect(request.bothSplit).toBe(true);
     expect(requestedRoles(request)).toEqual(['spk_stt', 'par_stt']);
+  });
+
+  // Spec §8.4: transcribing alone with no translator at all (Translate off) asks for today's text-only session. Its
+  // unit never shares one connection for Both (`buildSonioxAlone`), so neither may the lease, whatever the settings say.
+  it.each([
+    ['speaker', ['speaker'], '{"mode":"speaker","textOnly":true,"bothSplit":false,"region":"us"}', ['spk_stt']],
+    ['participant', ['participant'], '{"mode":"participant","textOnly":true,"bothSplit":false,"region":"us"}', ['par_stt']],
+    ['both', ['speaker', 'participant'], '{"mode":"both","textOnly":true,"bothSplit":true,"region":"us"}', ['spk_stt', 'par_stt']],
+  ] as Array<[string, LegName[], string, string[]]>)("%s, transcription only: today's text-only request, Both split even with the shared setting on", (_name, legs, body, roles) => {
+    const only = transcribingPlan(hears);
+    for (const shared of [true, false]) {
+      const request = startRequest({ ...shape(legs, false, true), plan: only }, settings(shared), false)!;
+      expect(JSON.stringify(requestBody(request))).toBe(body);
+      expect(requestedRoles(request)).toEqual(roles);
+    }
+    expect(asksTranscriptionAlone({ plan: only })).toBe(true);
   });
 });
