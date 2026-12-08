@@ -7,6 +7,11 @@ $settings-column: 900px;
 // A category's icon in the navigation; NAV_ICON_SIZE in SettingsPage.tsx draws it at this size.
 $nav-icon: 16px;
 
+// Controls take the page's type rather than the browser's, with no weight of their own: a control's own size (a
+// button's 12px) wins wherever its stylesheet loads. Scoped `.settings-page :where(…)`, this outweighed one-class rules
+// loaded earlier and drew their buttons at 13px (owner, 2026-12-09: one type scale).
+:where(.settings-page) :where(button, input, select, textarea) { font: inherit; }
+
 // The settings page: on a wide desktop window the navigation beside the content; otherwise one at a time.
 .settings-page {
   display: flex;
@@ -17,9 +22,11 @@ $nav-icon: 16px;
   background: vars.$bg-page;
   color: vars.$text-primary;
   // One body size for the whole page (the mock's 13px); controls take the page's type rather than the browser's.
+  // Every text on the settings pages takes one of five sizes (owner, 2026-12-09): 18 a page's title; 14 a heading, or
+  // the name of a provider, account or group; 13 a setting's name, a field's value, body text; 12 a description, hint
+  // or state, a button or link; 11 a chip or tag. The display preview follows the conversation's own size instead.
   font-size: 13px;
   line-height: 1.5;
-  :where(button, input, select, textarea) { font: inherit; }
 
   &__locked {
     padding: vars.$space-2 vars.$space-4;
@@ -165,7 +172,7 @@ $nav-icon: 16px;
 // gap keeps the button off the text however the line wraps.
 .language-receive-reason {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0 0;
-  font-size: 11.5px; color: vars.$text-muted;
+  font-size: 12px; color: vars.$text-muted;
 }
 .language-receive-reason__link {
   padding: 0; border: none; background: none; font: inherit; color: vars.$color-primary; cursor: pointer;
@@ -180,15 +187,15 @@ $nav-icon: 16px;
   .config-section { margin: 0; padding: 0; border: none; }
   .language-pair-row {
     gap: 8px;
-    .language-select-group label { margin-bottom: 4px; font-size: 12px; color: vars.$text-tertiary; }
+    .language-select-group label { margin-bottom: 4px; font-size: 13px; color: vars.$text-tertiary; }
     // The chosen language sits in the middle of the box: padding gives the height, not a fixed one.
-    .language-select { height: auto; min-height: 30px; padding: 5px 26px 5px 8px; line-height: 18px; font-size: 12.5px; border-radius: 6px; }
+    .language-select { height: auto; min-height: 30px; padding: 5px 26px 5px 8px; line-height: 18px; font-size: 13px; border-radius: 6px; }
     .language-swap-btn { padding: 6px; border: none; }
     // Both: the other side's leg is a second row like the first (owner, 2026-11-18).
     & + .language-pair-row { margin-top: 8px; }
   }
   // Both's second line; its hear-or-read half is a choice inline with it.
-  .language-mirror-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 11.5px; color: vars.$text-muted; }
+  .language-mirror-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12px; color: vars.$text-muted; }
   // The sentence's "hear / read" words as choices (owner, 2026-11-18, design 1): a word, not a field — the label's
   // size and colour, a dashed underline and a small chevron (drawn in the text's own colour) to show it can be changed.
   // The word's sentence around its choice (owner, 2026-11-19: only the verb is the choice). Its spaces are the
@@ -197,7 +204,7 @@ $nav-icon: 16px;
   // colour, only the verb marked as the choice (its dashed line and chevron).
   .language-receive-label {
     display: inline-flex; align-items: baseline; margin-bottom: 4px; white-space: pre;
-    font-size: 12px; line-height: 18px; color: vars.$text-tertiary;
+    font-size: 13px; line-height: 18px; color: vars.$text-tertiary;
   }
   .language-receive {
     appearance: none;
@@ -254,7 +261,7 @@ $nav-icon: 16px;
     gap: 8px;
     min-height: 24px;
     margin: 0;
-    font-size: 12.5px;
+    font-size: 12px;
     color: vars.$text-secondary;
     .setting-label { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
   }
@@ -295,7 +302,7 @@ $nav-icon: 16px;
     .turn-mode-box__value { margin-left: 0; text-align: left; min-width: 0; line-height: 1.45; align-self: baseline; }
     .turn-mode-box__key { align-self: center; flex-wrap: wrap; }
   }
-  .turn-detection-link { font-size: 12.5px; }
+  .turn-detection-link { font-size: 12px; }
 }
 
 .lineup-stage {
@@ -314,9 +321,9 @@ $nav-icon: 16px;
   // A card holding several bound stages: a part per stage (its name and state, its own options), split by a thin line.
   &__part { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid vars.$border-subtle; }
   &__name { font-size: 13px; font-weight: vars.$weight-semibold; color: vars.$text-primary; }
-  &__state { margin-left: auto; white-space: nowrap; font-style: normal; font-size: 11.5px; color: vars.$color-warning; &.is-ready { color: vars.$color-primary; } &.is-unused { color: vars.$text-muted; } }
+  &__state { margin-left: auto; white-space: nowrap; font-style: normal; font-size: 12px; color: vars.$color-warning; &.is-ready { color: vars.$color-primary; } &.is-unused { color: vars.$text-muted; } }
   // Speech not used this time (owner, 2026-11-18): why, readable — the choice above it stays as it was.
-  &__unused { margin: 6px 0 0; font-size: 11.5px; color: vars.$text-muted; span + span { margin-inline-start: 0.25em; } }
+  &__unused { margin: 6px 0 0; font-size: 12px; color: vars.$text-muted; span + span { margin-inline-start: 0.25em; } }
   // A key it lacks or that does not work (B-11): the state is the way to the key.
   &__state--link {
     padding: 0; border: none; background: none; font-family: inherit; cursor: pointer;
@@ -330,7 +337,7 @@ $nav-icon: 16px;
     display: flex;
     align-items: center;
     gap: 4px;
-    font-size: 11.5px;
+    font-size: 12px;
   }
   &__joint { color: vars.$color-primary; }
   // News about a choice just made (speech followed the text side): said in the secondary text colour, so that it is
@@ -430,6 +437,7 @@ $nav-icon: 16px;
   &__toggle {
     flex: none;
     padding: 5px 12px;
+    font-size: 12px;
     border: 1px solid vars.$border-subtle;
     border-radius: vars.$radius-md;
     background: vars.$bg-control;
@@ -513,7 +521,7 @@ $nav-icon: 16px;
     margin: 0;
     padding: 7px 0;
     border-top: 1px solid vars.$border-subtle;
-    font-size: 12.5px;
+    font-size: 13px;
     color: vars.$text-secondary;
   }
   &__size {
@@ -555,7 +563,7 @@ $nav-icon: 16px;
         // The first chip in words (the mock's `.swt.auto`): "Follow theme", or caption mode's "Default".
         .swatch.pill {
           width: auto; padding: 0 9px; border-radius: 11px; outline: none;
-          border: 1px solid vars.$border-subtle; background: vars.$bg-control; color: vars.$text-secondary; font-size: 11.5px; line-height: 20px;
+          border: 1px solid vars.$border-subtle; background: vars.$bg-control; color: vars.$text-secondary; font-size: 12px; line-height: 20px;
           &.selected { border-color: vars.$border-subtle; box-shadow: 0 0 0 2px vars.$bg-base, 0 0 0 4px vars.$color-primary; }
           &:focus-visible { outline: 2px solid vars.$color-primary; outline-offset: 2px; }
         }
@@ -594,7 +602,7 @@ $nav-icon: 16px;
   // Held to the bottom, as the conversation keeps its newest line in view: rows taller than the box (readings, a
   // large size) lose the oldest at the top, never the newest at the bottom.
   &__rows { padding: 8px 14px; max-height: 240px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; }
-  &__empty { padding: 18px 0; color: vars.$text-muted; font-size: 12.5px; text-align: center; }
+  &__empty { padding: 18px 0; color: vars.$text-muted; font-size: 12px; text-align: center; }
   rt { font-size: 0.5em; }
   // Caption mode floats over another window.
   &--subtitle {
@@ -627,7 +635,7 @@ $nav-icon: 16px;
     margin: 20px 0 8px;
     font-size: 14px;
     font-weight: vars.$weight-semibold;
-    small { font-size: 11.5px; font-weight: vars.$weight-normal; color: vars.$text-muted; }
+    small { font-size: 12px; font-weight: vars.$weight-normal; color: vars.$text-muted; }
     .section-refresh-button { align-self: center; }
   }
   .microphone-section > .settings-subhead:first-child { margin-top: 4px; }
@@ -635,7 +643,7 @@ $nav-icon: 16px;
     display: grid;
     gap: 4px;
     margin: 8px 0;
-    &__label { font-size: 12px; color: vars.$text-tertiary; }
+    &__label { font-size: 13px; color: vars.$text-tertiary; }
     .settings-seg { justify-self: start; }
   }
   .settings-field .select-dropdown,
@@ -648,7 +656,7 @@ $nav-icon: 16px;
     border-radius: 6px;
     border: 1px solid vars.$border-subtle;
     background-color: vars.$bg-control;
-    font-size: 12.5px;
+    font-size: 13px;
     // One line, cut short: a long device name never makes the select taller, and its chevron stays.
     // One line, cut short; the chevron keeps its place at the right edge whatever the value's length
     // (classic selects draw it in the right padding, base-select's own chevron is pinned there).
@@ -670,7 +678,7 @@ $nav-icon: 16px;
     justify-content: space-between;
     gap: 12px;
     margin: 8px 0;
-    &__text { font-size: 12.5px; color: vars.$text-secondary; }
+    &__text { font-size: 13px; color: vars.$text-secondary; }
     .toggle-switch-component { margin: 0; }
   }
 
@@ -697,8 +705,8 @@ $nav-icon: 16px;
     padding: 9px 0;
     & + & { border-top: 1px solid vars.$border-subtle; }
     .setting-row__label { font-size: 13px; color: vars.$text-primary; }
-    .setting-row__desc { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.5; color: vars.$text-muted; }
-    .setting-row__voice { margin-top: 2px; font-size: 11.5px; }
+    .setting-row__desc { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: vars.$text-muted; }
+    .setting-row__voice { margin-top: 2px; font-size: 12px; }
     .setting-row__control {
       min-width: 0;
       margin: 0;
@@ -778,9 +786,9 @@ $nav-icon: 16px;
     }
     &.setting-row--greyed .setting-row__desc { opacity: 0.7; }
   }
-  .speech-card .setting-row__text .setting-description { margin: 4px 0 0; font-size: 11.5px; }
+  .speech-card .setting-row__text .setting-description { margin: 4px 0 0; font-size: 12px; }
   .speech-card > .setting-row__reason,
-  .speech-card > .ears-hint { margin: 4px 0 8px; font-size: 11.5px; }
+  .speech-card > .ears-hint { margin: 4px 0 8px; font-size: 12px; }
 }
 
 // Local models and storage, as the mock draws it (v18): a summary line with its two links, then each group under a
@@ -794,7 +802,7 @@ $nav-icon: 16px;
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
-    font-size: 12.5px;
+    font-size: 12px;
     color: vars.$text-secondary;
   }
   &__links { display: inline-flex; gap: 12px; }
@@ -803,7 +811,7 @@ $nav-icon: 16px;
     border: none;
     background: none;
     color: vars.$color-primary;
-    font-size: 12.5px;
+    font-size: 12px;
     text-decoration: underline;
     text-underline-offset: 2px;
     cursor: pointer;
@@ -820,11 +828,11 @@ $nav-icon: 16px;
     border: 1px solid vars.$border-subtle;
     border-radius: 8px;
     background: vars.$bg-surface;
-    font-size: 12.5px;
+    font-size: 12px;
     color: vars.$text-secondary;
   }
   &__confirm { margin-top: 8px; }
-  &__import { margin-top: 8px; height: 30px; font-size: 12.5px; }
+  &__import { margin-top: 8px; height: 30px; font-size: 12px; }
 }
 
 // The two engines' libraries, one at a time (#578): each tab says what its library holds, so the other one stays in sight.
@@ -850,7 +858,7 @@ $nav-icon: 16px;
     &--on { border-bottom-color: vars.$color-primary; color: vars.$text-primary; }
   }
   &__name { font-size: 13px; font-weight: vars.$weight-semibold; }
-  &__meta { font-size: 11.5px; color: vars.$text-muted; }
+  &__meta { font-size: 12px; color: vars.$text-muted; }
 }
 
 // The session page's two tabs sit between the sentence and their panel: room under them, as the Models page leaves.
@@ -906,7 +914,7 @@ $nav-icon: 16px;
     flex-wrap: wrap;
     gap: 2px 10px;
     margin-top: 2px;
-    font-size: 11.5px;
+    font-size: 12px;
     color: vars.$text-muted;
   }
   &__actions { flex: none; display: flex; gap: 6px; }
@@ -939,10 +947,10 @@ $nav-icon: 16px;
     padding: 8px 10px;
     border-radius: 6px;
     background: vars.$bg-elevated;
-    font-size: 12.5px;
+    font-size: 12px;
     p { margin: 0; flex-basis: 100%; }
   }
-  &__note { color: vars.$text-muted; font-size: 11.5px; }
+  &__note { color: vars.$text-muted; font-size: 12px; }
 }
 
 // The session models' three small groups (owner 2026-11-15): a caption per stage, what is on disk and the
@@ -951,7 +959,7 @@ $nav-icon: 16px;
   padding: 4px 0 2px;
   & + & { border-top: 1px solid vars.$border-subtle; }
   &__title { margin: 8px 0 0; font-size: 12px; font-weight: vars.$weight-semibold; color: vars.$text-tertiary; }
-  &__caption { margin: 8px 0 0; padding-top: 8px; border-top: 1px dashed vars.$border-subtle; font-size: 11.5px; color: vars.$text-muted; }
+  &__caption { margin: 8px 0 0; padding-top: 8px; border-top: 1px dashed vars.$border-subtle; font-size: 12px; color: vars.$text-muted; }
   .models-group__fold { border-top: none; }
   .models-stage__shown + .models-group__fold { border-top: 1px solid vars.$border-subtle; }
   // Where an engine slot's "Browse library…" lands (B-20): the sections' jump locator, on that stage's group.
@@ -974,16 +982,16 @@ $nav-icon: 16px;
   border-bottom: 1px solid vars.$border-subtle;
   &__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   &__name { font-size: 13px; color: vars.$text-primary; }
-  &__line { margin-top: 2px; font-size: 11.5px; line-height: 1.5; color: vars.$text-muted; }
+  &__line { margin-top: 2px; font-size: 12px; line-height: 1.5; color: vars.$text-muted; }
   &__control { flex: none; display: inline-flex; align-items: center; gap: 8px; .toggle-switch-component { margin: 0; } }
-  &__select { width: 200px; height: 30px; padding: 0 8px; font-size: 12.5px; border-radius: 6px; }
-  &__value { font-size: 12.5px; color: vars.$text-tertiary; font-variant-numeric: tabular-nums; }
+  &__select { width: 200px; height: 30px; padding: 0 8px; font-size: 13px; border-radius: 6px; }
+  &__value { font-size: 12px; color: vars.$text-tertiary; font-variant-numeric: tabular-nums; }
 }
 // History and notes: the folder's path may be long; the line under the folder row.
 .history-category {
   &__dir { overflow-wrap: anywhere; }
-  &__hint { margin: 0; padding: 9px 0; border-bottom: 1px solid vars.$border-subtle; font-size: 11.5px; line-height: 1.5; color: vars.$text-muted; }
-  &__model { width: 200px; height: 30px; font-size: 12.5px; }
+  &__hint { margin: 0; padding: 9px 0; border-bottom: 1px solid vars.$border-subtle; font-size: 12px; line-height: 1.5; color: vars.$text-muted; }
+  &__model { width: 200px; height: 30px; font-size: 13px; }
   // The model list, and under it the name typed by hand when "Other" is chosen.
   &__model-pick { display: flex; flex-direction: column; gap: 6px; }
 }
@@ -993,13 +1001,14 @@ $nav-icon: 16px;
   align-items: baseline;
   gap: 4px 12px;
   margin: 18px 0 0;
-  font-size: 12.5px;
+  font-size: 12px;
   color: vars.$text-muted;
 }
 
 // The page's dropdowns as the design review set them from the mock (2026-11-15): closed, a compact 30px box with a 6px corner,
-// a thin border and 12.5px text in the middle; open, the same scale — 30px rows of 12.5px text lined up with the
-// box's, the app's pale selected background and small green check kept. The rich provider select is its own kind.
+// a thin border and the value's 13px text in the middle (owner, 2026-12-09: was 12.5px); open, the same scale — 30px rows
+// of that text lined up with the box's, the app's pale selected background and small green check kept. The rich provider
+// select is its own kind.
 .settings-page {
   .select-dropdown:not(.provider-select),
   .language-select {
@@ -1009,14 +1018,14 @@ $nav-icon: 16px;
     line-height: 18px;
     border-radius: 6px;
     border-color: vars.$border-subtle;
-    font-size: 12.5px;
+    font-size: 13px;
   }
   @supports (appearance: base-select) {
     .select-dropdown:not(.provider-select),
     .language-select {
       &::picker(select) { padding: 4px; }
       // The pinned-languages separator stays the thin rule Settings.scss draws, not a 30px row (owner, 2026-11-18).
-      option:not([value='__pin-separator__']) { min-height: 30px; padding: 0 8px; font-size: 12.5px; }
+      option:not([value='__pin-separator__']) { min-height: 30px; padding: 0 8px; font-size: 13px; }
     }
   }
 }
@@ -1030,17 +1039,17 @@ $nav-icon: 16px;
   border-top: 1px solid vars.$border-subtle;
   .config-section, .settings-section { margin: 0 0 8px; padding: 0; border: none; }
 }
-.lineup-stage__pointer { margin: 4px 0 0; font-size: 11.5px; color: vars.$text-muted; }
+.lineup-stage__pointer { margin: 4px 0 0; font-size: 12px; color: vars.$text-muted; }
 .stage-part { display: flex; flex-direction: column; }
-.stage-part__acts { margin: -4px 0 8px; font-size: 11px; color: vars.$text-muted; }
+.stage-part__acts { margin: -4px 0 8px; font-size: 12px; color: vars.$text-muted; }
 
 // The providers' own settings inside a stage card, at the page's compact scale: small headings, compact choices.
 .lineup-stage__options-body {
-  font-size: 12.5px;
+  font-size: 13px;
   h2, h3 { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; font-size: 13px; font-weight: vars.$weight-semibold; }
   .setting-item { margin: 0 0 8px; }
-  .setting-label { font-size: 12.5px; }
-  textarea { font-size: 12.5px; }
+  .setting-label { font-size: 13px; }
+  textarea { font-size: 13px; }
   // Also under `.settings-section .setting-item`, where Settings.scss's full-width rule is more specific: it padded a
   // 24px button by 6px top and bottom, which pushed the label to its bottom (owner, 2026-11-17).
   .turn-detection-options, .settings-section .setting-item .turn-detection-options {
@@ -1070,7 +1079,7 @@ $nav-icon: 16px;
   margin: 0 0 8px;
   &__hint { margin: 0; font-size: 12px; line-height: 1.6; color: vars.$text-tertiary; }
   &__row { display: grid; gap: 4px; }
-  &__row > label { font-size: 12px; color: vars.$text-tertiary; }
+  &__row > label { font-size: 13px; color: vars.$text-tertiary; }
   &__pick {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1088,9 +1097,9 @@ $nav-icon: 16px;
   margin: 8px 0;
   &__hint { margin: 0; font-size: 12px; line-height: 1.6; color: vars.$text-tertiary; }
   &__row { display: grid; gap: 4px; }
-  &__label { font-size: 12px; color: vars.$text-tertiary; }
+  &__label { font-size: 13px; color: vars.$text-tertiary; }
   &__row .setting-item { margin: 0; }
-  &__note { margin: 0; font-size: 11.5px; line-height: 1.5; color: vars.$text-muted; }
+  &__note { margin: 0; font-size: 12px; line-height: 1.5; color: vars.$text-muted; }
   &__note--error { color: vars.$color-error; }
 }
 
@@ -1189,8 +1198,8 @@ $nav-icon: 16px;
   &__group { margin: 0 0 10px; }
   &__title { margin: 0 0 4px; font-size: 12px; font-weight: 500; color: vars.$text-tertiary; }
   &__item { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 3px 0; }
-  &__hint { font-size: 11.5px; color: vars.$text-muted; }
-  &__reason { flex-basis: 100%; margin: 0; font-size: 11.5px; line-height: 1.5; color: vars.$color-flow-reason; }
+  &__hint { font-size: 12px; color: vars.$text-muted; }
+  &__reason { flex-basis: 100%; margin: 0; font-size: 12px; line-height: 1.5; color: vars.$color-flow-reason; }
 }
 // A row the page went to (B-27: from the drawing above), or the row a link named (an account's row): the sections'
 // jump locator, on that row alone. So too a notes switch in History and notes, and the line-up card holding the
