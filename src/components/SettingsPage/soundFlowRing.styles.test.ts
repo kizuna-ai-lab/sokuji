@@ -2,6 +2,7 @@
 // stroke rect. Its colour is the focus ring's own, so keyboard focus looks the same here as on every other control.
 import { describe, expect, it } from 'vitest';
 import { compile, compileString } from 'sass';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 describe('the sound drawing switch focus ring', () => {
@@ -13,5 +14,18 @@ describe('the sound drawing switch focus ring', () => {
     const outline = /outline:\s*\S+\s+solid\s+([^;]+);/.exec(ring)![1].trim();
     const rule = /\.sound-flow__switch:focus-visible \.sound-flow__switch-ring\s*\{([^}]*)\}/.exec(page)![1];
     expect(/stroke:\s*([^;]+);/.exec(rule)![1].trim()).toBe(outline);
+  });
+
+  // Compiled, a literal of the same colour reads the same as the token; the token is what follows the focus ring when
+  // its colour is changed, so the source of both is held to the one variable.
+  it("takes the colour from the variable the app's focus ring is made of, not a copy of its value", () => {
+    const sheet = readFileSync(resolve(__dirname, 'SettingsPage.scss'), 'utf8');
+    const variables = readFileSync(resolve(__dirname, '../Settings/shared/_variables.scss'), 'utf8');
+    const mixin = /@mixin focus-ring\s*\{([^}]*)\}/.exec(variables)![1];
+    const ringSource = /\.sound-flow__switch:focus-visible \.sound-flow__switch-ring\s*\{[^}]*\}|&:focus-visible &-ring\s*\{[^}]*\}/.exec(sheet)![0];
+    const variableOf = (text: string, property: string) => new RegExp(`${property}:[^;]*?(?:vars\\.)?(\\$[\\w-]+)\\s*;`).exec(text)?.[1] ?? null;
+    expect(variableOf(mixin, 'outline')).toBe('$focus-ring-color');
+    expect(variableOf(ringSource, 'stroke')).toBe('$focus-ring-color');
+    expect(ringSource).not.toMatch(/stroke:\s*(?:#|rgb|hsl)/);
   });
 });
