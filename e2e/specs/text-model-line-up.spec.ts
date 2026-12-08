@@ -88,7 +88,7 @@ test("a session of the fake transcriber, OpenAI's text model and the fake voice:
 /** The line-up page, and the Translation card's options unfolded. */
 async function translationOptions(page: Page) {
   await page.locator('[data-tour="settings-button"]').click();
-  await page.getByRole('navigation').getByRole('button', { name: /^Languages and line-up/ }).click();
+  await page.getByRole('navigation').getByRole('button', { name: /^Session and audio/ }).click();
   const card = page.locator('.lineup-stage').filter({ has: page.getByRole('combobox', { name: 'Translation', exact: true }) });
   await expect(page.getByRole('combobox', { name: 'Translation', exact: true })).toHaveValue('openai_text');
   await card.getByRole('button', { name: 'OpenAI Text Model options' }).click();

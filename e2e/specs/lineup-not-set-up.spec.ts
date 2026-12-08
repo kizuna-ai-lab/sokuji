@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { baseStorage } from '../support/app';
 import { expect, test } from '../support/test';
 
-// A service with no key is not offered in Languages and line-up (owner, 2026-12-08); the list's last line says where the
+// A service with no key is not offered in Session and audio (owner, 2026-12-08); the list's last line says where the
 // others come from. Accounts and keys gives a row a button only where there is something to do.
 // This device, Bing and Edge need no key, so the app opens on them; Gemini's text model has no key here.
 
@@ -25,7 +25,7 @@ async function openSettings(page: Page, category: RegExp): Promise<void> {
 test('a service with no key is not offered, and the list says where the others come from', async ({ launchApp }) => {
   const sokuji = await launchApp({ seed });
   const { page } = sokuji;
-  await openSettings(page, /^Languages and line-up/);
+  await openSettings(page, /^Session and audio/);
 
   const translation = page.getByRole('combobox', { name: 'Translation', exact: true });
   // Gemini's text model has no key here (owner, 2026-12-08): it is not a choice, nor is it kept as a half-choice.
