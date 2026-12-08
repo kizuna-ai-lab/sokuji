@@ -1903,13 +1903,6 @@
       "history": "Geschiedenis en notities",
       "general": "Algemeen"
     },
-    "groups": {
-      "session": "Sessie",
-      "providers": "Aanbieders en modellen",
-      "devices": "Apparaten en weergave",
-      "data": "Gegevens",
-      "app": "App"
-    },
     "words": {
       "lineup": "taal, talen, spraakmodus, push-to-talk, transcriptie, vertaling, spraak, stem, aanbieder, model, opstelling, microfoon, ruisonderdrukking, echo, luidspreker, koptelefoon, meeluisteren, doorgifte, virtuele microfoon, systeemaudio",
       "words": "woordenlijst, termen, glossarium, achtergrond",

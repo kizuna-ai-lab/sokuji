@@ -1,9 +1,9 @@
 // The keys the settings page builds from its own lists (a category's title
-// and search words, a group, a display mode, a stage) exist in en, so no
+// and search words, a display mode, a stage) exist in en, so no
 // language shows a raw key; the locale test keeps the other 29 in step.
 import { describe, it, expect } from 'vitest';
 import en from '../../locales/en/translation.json';
-import { CATEGORIES, GROUPS } from './categories';
+import { CATEGORIES } from './categories';
 
 const flat = (o: Record<string, unknown>, prefix = ''): Record<string, unknown> => Object.fromEntries(
   Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? Object.entries(flat(v as Record<string, unknown>, `${prefix}${k}.`)) : [[`${prefix}${k}`, v]])),
@@ -14,7 +14,6 @@ describe('the settings page words', () => {
   it('every key the page builds exists in en', () => {
     const keys = [
       ...CATEGORIES.flatMap((c) => [c.titleKey, c.wordsKey]),
-      ...GROUPS.map((g) => `settingsPage.groups.${g}`),
       ...['both', 'source', 'translation', 'none'].map((m) => `settingsPage.display.modes.${m}`),
       ...['transcription', 'translation', 'speech', 'summarisation'].map((s) => `settingsPage.lineup.stages.${s}`),
     ];

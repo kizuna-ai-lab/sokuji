@@ -1903,13 +1903,6 @@
       "history": "Histórico e notas",
       "general": "Geral"
     },
-    "groups": {
-      "session": "Sessão",
-      "providers": "Provedores e modelos",
-      "devices": "Dispositivos e exibição",
-      "data": "Dados",
-      "app": "Aplicativo"
-    },
     "words": {
       "lineup": "idioma, idiomas, modo de fala, apertar para falar, transcrição, tradução, fala, voz, provedor, modelo, composição, microfone, supressão de ruído, eco, alto-falante, fones de ouvido, monitor, passagem direta, microfone virtual, áudio do sistema",
       "words": "lista de palavras, termos, glossário, contexto",

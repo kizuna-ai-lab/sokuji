@@ -1903,13 +1903,6 @@
       "history": "Verlauf und Notizen",
       "general": "Allgemein"
     },
-    "groups": {
-      "session": "Sitzung",
-      "providers": "Anbieter und Modelle",
-      "devices": "Geräte und Anzeige",
-      "data": "Daten",
-      "app": "App"
-    },
     "words": {
       "lineup": "Sprache, Sprachen, Sprechmodus, Push-to-Talk, Transkription, Übersetzung, Sprachausgabe, Stimme, Anbieter, Modell, Aufstellung, Mikrofon, Rauschunterdrückung, Echo, Lautsprecher, Kopfhörer, Mithören, Durchleitung, virtuelles Mikrofon, Systemaudio",
       "words": "Wortliste, Begriffe, Glossar, Hintergrund",

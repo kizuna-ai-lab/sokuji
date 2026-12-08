@@ -1903,13 +1903,6 @@
       "history": "Cronologia e note",
       "general": "Generali"
     },
-    "groups": {
-      "session": "Sessione",
-      "providers": "Fornitori e modelli",
-      "devices": "Dispositivi e visualizzazione",
-      "data": "Dati",
-      "app": "App"
-    },
     "words": {
       "lineup": "lingua, lingue, modalità vocale, premi per parlare, trascrizione, traduzione, voce, fornitore, modello, composizione, microfono, soppressione del rumore, eco, altoparlante, cuffie, monitor, passthrough, microfono virtuale, audio di sistema",
       "words": "elenco di parole, termini, glossario, contesto",

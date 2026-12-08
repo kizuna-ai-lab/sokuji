@@ -575,7 +575,7 @@
   // Plain green text (not a filled pill) keeps the accent meaningful and the menu calm.
   &__variant-recommended {
     flex: 0 0 auto;
-    font-size: 10px;
+    font-size: 11px;
     color: vars.$color-primary;
     font-weight: vars.$weight-medium;
     letter-spacing: 0.02em;
@@ -586,7 +586,7 @@
   // hover tooltip can't render above the top-layer picker, and inline beats
   // hover-only anyway.
   &__variant-reason {
-    font-size: 10px;
+    font-size: 11px;
     color: vars.$text-muted;
     text-align: right;
   }
@@ -595,7 +595,7 @@
   // other child shape), but it is a note, not a rejected choice — undo the
   // option:disabled treatment that reading would be wrong for.
   &__variant-select option.model-card__variant-cpu-note {
-    font-size: 10px;
+    font-size: 11px;
     color: vars.$text-muted;
     padding: 2px 8px;
     opacity: 1;

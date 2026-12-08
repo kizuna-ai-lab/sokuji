@@ -1903,13 +1903,6 @@
       "history": "Historik och anteckningar",
       "general": "Allmänt"
     },
-    "groups": {
-      "session": "Session",
-      "providers": "Leverantörer och modeller",
-      "devices": "Enheter och visning",
-      "data": "Data",
-      "app": "App"
-    },
     "words": {
       "lineup": "språk, talläge, tryck för att prata, transkribering, översättning, tal, röst, leverantör, modell, uppsättning, mikrofon, brusreducering, eko, högtalare, hörlurar, medhörning, genomkoppling, virtuell mikrofon, systemljud",
       "words": "ordlista, termer, glosslista, bakgrund",
