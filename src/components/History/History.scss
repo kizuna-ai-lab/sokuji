@@ -674,12 +674,15 @@
     margin: 2px 0 0;
     color: vars.$text-source;
     overflow-wrap: anywhere;
+    // Its own direction (dir="auto"), so a line in another language starts on its own side.
+    text-align: start;
   }
 
   // The translation, in the conversation's translation style.
   &__translation {
     margin: 2px 0 0;
     color: vars.$text-primary;
+    text-align: start;
     overflow-wrap: anywhere;
   }
 

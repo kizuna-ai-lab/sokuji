@@ -217,7 +217,7 @@ export function LiveNotesPanel({ onOpenHistory }: LiveNotesPanelProps) {
             <ul>
               {topic.points.map((p, i) => (
                 <li key={i}>
-                  <span>{p.text}</span>
+                  <span dir="auto">{p.text}</span>
                   {p.kinds.map((k) => <span key={k} className={`live-notes__kind live-notes__kind--${k}`}>{kindWord[k]}</span>)}
                 </li>
               ))}

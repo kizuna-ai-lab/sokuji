@@ -37,7 +37,7 @@
     flex-direction: column;
     gap: vars.$space-1;
     h4 { margin: 0; font-size: 13px; font-weight: vars.$weight-semibold; }
-    ul { margin: 0; padding-left: vars.$space-4; display: flex; flex-direction: column; gap: 2px; }
+    ul { margin: 0; padding-inline-start: vars.$space-4; display: flex; flex-direction: column; gap: 2px; }
     li { line-height: 1.5; }
   }
   &__kind {

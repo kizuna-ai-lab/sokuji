@@ -47,6 +47,8 @@
         margin: 0;
         line-height: 1.4;
         overflow-wrap: anywhere;
+        // The band takes its direction from its own text (dir="auto" in SubtitleBands).
+        text-align: start;
       }
     }
 

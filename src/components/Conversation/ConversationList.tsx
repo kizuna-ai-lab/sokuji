@@ -240,7 +240,7 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
         {!compact && (
           <span className={`lang-badge ${isTranslation ? 'tr' : 'src'} source-${leg}`}>{lang.toUpperCase()}</span>
         )}
-        <span className={`row-text ${isTranslation ? 'tr' : 'src'}`}>
+        <span className={`row-text ${isTranslation ? 'tr' : 'src'}`} dir="auto">
           {/* One inline flow, so a surface can lay the row out as a box and pin its tail (the subtitle list, #652). */}
           <span className="row-text__flow">
             {pieces ? (

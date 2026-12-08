@@ -127,6 +127,8 @@
 
 .row-text {
   overflow-wrap: anywhere;
+  // The line takes its direction from its own text (dir="auto" in ConversationList), so it starts on its own side.
+  text-align: start;
 
   &.src {
     color: var(--conversation-source-color, #9aa0a6);

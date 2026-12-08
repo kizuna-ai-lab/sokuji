@@ -47,6 +47,38 @@ describe('PanelResizer', () => {
     expect(onCommit).toHaveBeenCalledWith(434, 450);
   });
 
+  it('with no side, the panel is at the end of the row: on the right in a left-to-right document, on the left in a right-to-left one', () => {
+    const onCommit = vi.fn();
+    const { unmount } = render(<PanelResizer {...base} onResize={() => {}} onCommit={onCommit} />);
+    fireEvent.keyDown(screen.getByRole('separator'), { key: 'ArrowLeft' });
+    expect(onCommit).toHaveBeenLastCalledWith(466, 450);
+    unmount();
+    const before = document.documentElement.dir;
+    document.documentElement.dir = 'rtl';
+    try {
+      render(<PanelResizer {...base} onResize={() => {}} onCommit={onCommit} />);
+      fireEvent.keyDown(screen.getByRole('separator'), { key: 'ArrowRight' });
+      expect(onCommit).toHaveBeenLastCalledWith(466, 450);
+      fireEvent.keyDown(screen.getByRole('separator'), { key: 'ArrowLeft' });
+      expect(onCommit).toHaveBeenLastCalledWith(434, 450);
+    } finally {
+      document.documentElement.dir = before;
+    }
+  });
+
+  it('an explicit side is kept whatever the direction', () => {
+    const onCommit = vi.fn();
+    const before = document.documentElement.dir;
+    document.documentElement.dir = 'rtl';
+    try {
+      render(<PanelResizer {...base} side="right" onResize={() => {}} onCommit={onCommit} />);
+      fireEvent.keyDown(screen.getByRole('separator'), { key: 'ArrowLeft' });
+      expect(onCommit).toHaveBeenLastCalledWith(466, 450);
+    } finally {
+      document.documentElement.dir = before;
+    }
+  });
+
   it('for a panel on the left (side="left"), ArrowRight widens and ArrowLeft narrows', () => {
     const onResize = vi.fn(); const onCommit = vi.fn();
     render(<PanelResizer {...base} side="left" onResize={onResize} onCommit={onCommit} />);
