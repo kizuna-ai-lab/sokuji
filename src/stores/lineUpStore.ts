@@ -430,6 +430,11 @@ export function stageProviderId(stage: RunStage): string | null {
   return stageProviderIn(useLineUpStore.getState(), stage);
 }
 
+/** The line-up asks for transcription only (owner, 2026-12-08): a component re-renders when it changes. */
+export function useTranscriptionOnly(): boolean {
+  return useLineUpStore((s) => s.lineUp?.transcriptionOnly === true);
+}
+
 /** `stageProviderId` for a component: it re-renders when the answer changes. */
 export function useStageProviderId(stage: RunStage): string | null {
   return useLineUpStore((s) => stageProviderIn(s, stage));

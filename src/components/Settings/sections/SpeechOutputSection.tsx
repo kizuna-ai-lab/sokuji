@@ -13,12 +13,12 @@ import type { LegName } from '../../../lib/conversation/types';
 import { describeCause, reportError } from '../../../lib/diagnostics/report';
 import { useAnalytics } from '../../../lib/analytics';
 import { useStageUnit } from '../../../lib/plan/fromStores';
-import { useAudioContext, useMode } from '../../../stores/audioStore';
+import { useAudioContext } from '../../../stores/audioStore';
 import { providerNameKey } from '../../../providers/nameKey';
 import { FIXED_SPEED_RANGE, MAX_SPEED_RANGE, RATE_EPSILON } from '../../../lib/audio/speed/setting';
 import { edgeProvider } from '../../../providers/edge/provider';
 import { presentProviders } from '../../../providers/registry';
-import { useKeepReplayAudio, useNavigateToSettings, usePlaybackSpeed, useSetAutoMaxSpeed, useSetFixedSpeed, useSetKeepReplayAudio, useSetPlaybackSpeedMode, useSetTextOnly, useTextOnly } from '../../../stores/settingsStore';
+import { useKeepReplayAudio, useNavigateToSettings, usePlaybackSpeed, useSetAutoMaxSpeed, useSetFixedSpeed, useSetKeepReplayAudio, useSetPlaybackSpeedMode } from '../../../stores/settingsStore';
 import { useTurnModeStore } from '../../../stores/turnModeStore';
 import { getEnvironment } from '../../../utils/environment';
 import { useFaceToFace } from '../../MainPanel/useFaceToFace';
@@ -28,6 +28,7 @@ import VbCableNotice from '../../VbCable/VbCableNotice';
 import { OutletSelect } from '../shared/OutletSelect';
 import { useHearingRows } from '../../MainPanel/useHearingRows';
 import { useVbCablePresence } from '../../../stores/vbCableStore';
+import { useSessionSwitches, type SessionSwitch } from '../../SettingsPage/sessionSwitches';
 
 export interface SpeechOutputSectionProps {
   /** A run is live: Translation the other side hears and Translation I hear froze into its shape. */
@@ -89,7 +90,6 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
   const { t } = useTranslation();
   const { trackEvent } = useAnalytics();
   const platform = getEnvironment();
-  const mode = useMode();
   const f2f = useFaceToFace();
   const faceToFace = f2f.active;
   const languageName = useLanguageLabel();
@@ -98,8 +98,6 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
   const speech = speechUnit?.capabilities.speech ?? 'optional';
   const participantOffered = speechUnit ? speechUnit.capabilities.participantSpeech : true;
 
-  const textOnly = useTextOnly();
-  const setTextOnly = useSetTextOnly();
   const keepReplayAudio = useKeepReplayAudio();
   const setKeepReplayAudio = useSetKeepReplayAudio();
   const playback = usePlaybackSpeed();
@@ -117,7 +115,7 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
   const turnMode = useTurnModeStore((s) => s.turnMode);
   const {
     audioMonitorDevices, selectedMonitorDevice, selectMonitorDevice,
-    isRealVoicePassthroughEnabled, realVoicePassthroughVolume, toggleRealVoicePassthrough, setRealVoicePassthroughVolume,
+    realVoicePassthroughVolume, setRealVoicePassthroughVolume,
     refreshDevices, isLoading,
   } = useAudioContext();
   const devices = useFilteredDevices(audioMonitorDevices);
@@ -126,15 +124,20 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
   // The rows of what I hear follow the same rules here and in the toolbar's headphones entry.
   const hearing = useHearingRows(isSessionActive);
   // Which legs run, and who hears what: the rows' greyed reasons.
-  const { myLegRuns, theirLegRuns, recaptured, otherOn, themLocked, themOn } = hearing;
+  const { myLegRuns, theirLegRuns, recaptured, otherOn, themOn } = hearing;
+  // The switches' rules (on, locked, greyed, the reason) are the one set the drawing and the list read too.
+  const { switches } = useSessionSwitches(isSessionActive);
+  // A row takes a switch's rule: a dim switch greys the row for its reason; a locked one says why in its title.
+  const rowSwitch = (sw: SessionSwitch, describedBy?: string) => ({
+    checked: sw.on, onChange: sw.flip, disabled: sw.disabled, title: sw.dim ? undefined : sw.reason ?? undefined, describedBy,
+  });
+  const greyedFor = (sw: SessionSwitch) => (sw.dim ? sw.reason ?? undefined : undefined);
   const vbCable = useVbCablePresence();
   // On Windows the virtual microphone is VB-CABLE, a driver the user installs: while it is
   // missing there is no device to name and nothing for Passthrough to mix into (spec 2026-10-17 §4).
   const hasVirtualBus = platform !== 'web' && vbCable !== 'missing';
   const pushToTranslate = turnMode === 'push-to-translate';
 
-  const modeName = mode === 'speaker' ? t('modePicker.modeYou', 'Me') : mode === 'participant' ? t('modePicker.modeParticipants', 'Other') : t('modePicker.modeBoth', 'Both');
-  const notInMode = t('audioPanel.lockedByMode', { mode: modeName, defaultValue: 'Not in "{{mode}}" mode. Your setting is kept.' });
   const blockedWholeSystem = t('audioPanel.blockedWholeSystem', 'All system sound is being captured: these playback options are off, so the translation is not translated again.');
   const lockedByRun = t('audioPanel.rowLockedByRun', 'Fixed for this session; stop it to change.');
 
@@ -220,8 +223,8 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
         layout="inline"
         label={otherLabel}
         tooltip={playsOnTip(f2f.other) ?? (speech === 'always' ? t('audioPanel.otherHearsAlwaysSpeaks', 'This service always speaks.') : speech === 'never' ? t('audioPanel.otherHearsNeverSpeaks', 'This service never speaks.') : t('audioPanel.otherHearsTip', 'What I say, translated and read aloud to the other side. Into the virtual microphone: choose it as the microphone in your meeting app.'))}
-        greyed={myLegRuns ? undefined : notInMode}
-        switch={{ checked: otherOn, onChange: () => setTextOnly(!textOnly), disabled: isSessionActive || speech !== 'optional', title: isSessionActive ? lockedByRun : undefined }}
+        greyed={greyedFor(switches.otherHears!)}
+        switch={rowSwitch(switches.otherHears!)}
         footer={otherOn && (
           <>
             {!faceToFace && vbCable !== 'not-applicable' && <VbCableNotice variant="row" />}
@@ -240,38 +243,29 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
           )}
       </SettingRow>
 
-      {!faceToFace && (
+      {switches.meToo && (
         <SettingRow
           id="speech-me-too-section"
           layout="inline"
           label={meLabel}
           tooltip={t('audioPanel.meTooTip', 'Also plays the translation the other side hears on my side (the spoken translation, not my own voice).')}
           sub
-          greyed={!myLegRuns ? notInMode : recaptured ? blockedWholeSystem : !otherOn ? t('audioPanel.needsOtherHears', 'Nothing to hear while the translation is not spoken. Your setting is kept.') : undefined}
-          switch={{ checked: hearing.meChecked, onChange: hearing.toggleMe, disabled: hearing.meDisabled, describedBy: hearing.meDisabled ? reasonId : undefined }}
+          greyed={greyedFor(switches.meToo)}
+          switch={rowSwitch(switches.meToo, hearing.meDisabled ? reasonId : undefined)}
         >
           {outletSelect('me', meLabel, false)}
         </SettingRow>
       )}
 
-      {!faceToFace && hasVirtualBus && (
+      {switches.passthrough && (
         <SettingRow
           id="speech-passthrough-section"
           layout="inline"
           label={passthroughLabel}
           tooltip={pushToTranslate ? t('audioPanel.passthroughManagedByPushToTranslate') : t('audioPanel.passthroughTip', 'Mixes my own voice, at a lower level, under the translation into the virtual microphone. 60% at most.')}
           sub
-          greyed={!myLegRuns ? notInMode : !otherOn ? t('audioPanel.needsOtherHears', 'Nothing to hear while the translation is not spoken. Your setting is kept.') : undefined}
-          switch={{
-            checked: isRealVoicePassthroughEnabled || pushToTranslate,
-            onChange: () => {
-              if (pushToTranslate) return;
-              toggleRealVoicePassthrough();
-              trackEvent('audio_passthrough_toggled', { enabled: !isRealVoicePassthroughEnabled, volume_level: realVoicePassthroughVolume });
-            },
-            disabled: pushToTranslate,
-            title: pushToTranslate ? t('audioPanel.passthroughManagedByPushToTranslate') : undefined,
-          }}
+          greyed={greyedFor(switches.passthrough)}
+          switch={rowSwitch(switches.passthrough)}
         >
           {!pushToTranslate && (
             <div className="setting-row__slider">
@@ -295,14 +289,8 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
         layout="inline"
         label={themLabel}
         tooltip={playsOnTip(f2f.me) ?? (!participantOffered ? t('audioPanel.iHearNotOffered', "This service does not speak the other side's translation.") : t('audioPanel.iHearTip', 'What the other side says, translated and read aloud to me.'))}
-        greyed={!theirLegRuns ? notInMode : recaptured ? blockedWholeSystem : undefined}
-        switch={{
-          checked: themOn,
-          onChange: hearing.toggleThem,
-          disabled: themLocked || recaptured || !participantOffered || speech !== 'optional',
-          title: themLocked ? lockedByRun : undefined,
-          describedBy: recaptured ? reasonId : undefined,
-        }}
+        greyed={greyedFor(switches.iHear!)}
+        switch={rowSwitch(switches.iHear!, recaptured ? reasonId : undefined)}
         footer={themOn && <VoiceLine leg="participant" locked={isSessionActive} />}
       >
         {outletSelect('them', themLabel, faceToFace)}
