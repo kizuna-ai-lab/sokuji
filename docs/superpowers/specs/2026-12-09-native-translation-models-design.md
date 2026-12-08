@@ -137,7 +137,7 @@ Chinese instruction with Chinese names. With the language *code* instead of the 
 | `plamo3-translate-2b` | PLaMo 3 Translate 2B | `plamo` | plamo3 | Q4_K_M 1,807,203,040 (only) | same | same |
 | `plamo3-translate-8b` | PLaMo 3 Translate 8B | `plamo` | plamo3 | Q4_K_M 5,280,445,728 (only) | same | same |
 
-The PLaMo rows land only if the owner decides to ship them (Open questions). Sources are the vendors' own GGUF repos
+The PLaMo rows ship (Decisions below). Sources are the vendors' own GGUF repos
 (`tencent/Hy-MT3-{1.8B,7B}-GGUF`, `IndexTeam/Index-Translate-{2B,9B}-GGUF` — file names use dots,
 `LiquidAI/LFM2-350M-ENJP-MT-GGUF`, `pfnet/plamo-3-translate-{0.8b,2b,8b}-GGUF`), none gated. PLaMo publishes no Q8_0
 (Q2_K/Q3_K_M/Q4_0/Q4_K_M; 8B has no Q4_0) and calls Q4_K_M "Default… start here", so its cards have one variant:
@@ -195,8 +195,9 @@ that map is pinned to the retired Python engine's golden file.
 
 - Hy-MT3, Index-Translate: Apache-2.0, no consent gate (as the existing Hunyuan/Qwen cards).
 - LFM2: `LFM_LICENSE` as the LFM2.5-Audio TTS cards (consent gate; commercial use below US$10M revenue).
-- PLaMo: a `license()` with the PLaMo Community License (consent gate quoting its terms). **Needs the owner's call — see
-  Open questions.** Commercial use (which includes "providing the USER's products") requires prior registration with PFN
+- PLaMo: a `license()` with the PLaMo Community License (consent gate quoting its commercial-use terms, Art. 1(10) and
+  Art. 3(3), verbatim; URL to `LICENSE/en` at the pinned revision — the licence ships as `LICENSE/en` and `LICENSE/ja`),
+  attribution and a card `credit` of "Built with PLaMo". The owner registers Kizuna's commercial use with PFN. Commercial use (which includes "providing the USER's products") requires prior registration with PFN
   and annual revenue ≤ ¥1B; providing the model to others requires a copy of the licence for the recipient, "Built with
   PLaMo" shown in the UI/product docs, and "PLaMo" in derived model names. Its end-user exception does not apply to a
   product whose source code is public (Art. 4(2)(iv)), which Sokuji's is.
@@ -205,8 +206,8 @@ that map is pinned to the retired Python engine's golden file.
 
 Cards stay grouped by family, newest generation first: Qwen (1–5), TranslateGemma 6, EuroLLM 7, Hunyuan-MT3 1.8B/7B
 (8–9), Hunyuan-MT2 (10–11), Hunyuan-MT1.5 (12–13), Index-Translate (14–15), LFM2 16, PLaMo 17–19. The four existing
-Hunyuan cards move down two places. `recommended` stays on Qwen 2.5 0.5B / Qwen 3 0.6B unless the owner decides
-otherwise — see Open questions; the data says those two are the weakest cards.
+Hunyuan cards move down two places. `recommended` moves from Qwen 2.5 0.5B / Qwen 3 0.6B (the weakest cards on the
+bench) to Hunyuan-MT2 1.8B and PLaMo 3 Translate 0.8B.
 
 ## Non-goals
 
@@ -244,10 +245,11 @@ otherwise — see Open questions; the data says those two are the weakest cards.
 - The spoken-text set is small and self-made; it settles the prompt choice (the gaps are large and one-sided for the
   7B models) but not close rankings.
 
-## Open questions (the owner)
+## Decisions (the owner, 2026-12-09)
 
-1. **PLaMo 3 Translate**: ship it under its licence (you register Kizuna's commercial use with PFN first; we show
-   "Built with PLaMo" on its cards, download dialog and website; the consent dialog carries the licence), or leave it out.
-   Its case is the 0.8B as a small, fast card; on spoken input it keeps fillers.
-2. **Recommended cards**: keep Qwen 2.5 0.5B / Qwen 3 0.6B, or recommend Hy-MT2 1.8B (fixed), with PLaMo 3 0.8B as the
-   small one if PLaMo ships.
+1. **PLaMo 3 Translate ships** under its licence. The owner registers Kizuna's commercial use with PFN. "Built with PLaMo"
+   shows on its cards (the licence's new `credit` field) and in the download dialog (attribution); the dialog quotes the
+   commercial-use terms. The website line is outside this repository. Its case is the 0.8B as a small, fast card; on
+   spoken input it keeps fillers.
+2. **Recommended**: Hy-MT2 1.8B (with the template fix) and PLaMo 3 Translate 0.8B, replacing Qwen 2.5 0.5B /
+   Qwen 3 0.6B.

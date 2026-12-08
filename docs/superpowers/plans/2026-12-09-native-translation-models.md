@@ -181,6 +181,8 @@ Rows 17–19 in `translate.ts`: family `plamo`, arch `plamo3`, one variant (`alt
 `PLAMO_LICENSE(repo, revision, source)` = `license({ spdx: 'LicenseRef-PLaMo-Community-License', name: 'PLaMo
 Community License', url: 'https://huggingface.co/<repo>/blob/<revision>/LICENSE', nonCommercial: false, sourceRepo,
 attribution: 'Built with PLaMo', notice: <the registration and attribution clauses, verbatim from that LICENSE> })`.
+(As built: the licence ships as `LICENSE/en` + `LICENSE/ja`, so the URL ends `/LICENSE/en`; the notice quotes Art. 1(10)
+and Art. 3(3); a new optional `License.credit` puts "Built with PLaMo" on the card.)
 `TEMPLATE_OWNS_PROMPT` gains the three ids. Tests: 19 rows, one variant each, languages, licence, the Task 4
 cross-check passes unchanged. Commit `feat(catalog): PLaMo 3 Translate cards`.
 

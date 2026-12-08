@@ -583,8 +583,9 @@ FIRST (`ggufArtifact` throws on a missing pair at import), then one `llmTranslat
 - `languages` — the model's own list in the app's codes when it is narrower than the picker
   (`getLocalInferenceLanguages()`); `['multi']` otherwise. The renderer offers the card for a pair only when both
   languages are in it, in either direction.
-- `license` — for anything but a permissive licence (`LFM_LICENSE`, … in `ttsOverrides.ts`); the consent dialog gates
-  the download on it.
+- `license` — for anything but a permissive licence (`LFM_LICENSE`, … in `ttsOverrides.ts`; `PLAMO_LICENSE` in
+  `translate.ts`); the consent dialog gates the download on it, quoting `notice` verbatim. A licence that requires a line
+  in the user interface ("Built with PLaMo") sets `credit`, shown verbatim on the card.
 
 A strategy that ignores the app's prompt (`honoursCustomPrompt: false`) needs its card id in `TEMPLATE_OWNS_PROMPT`
 (`src/lib/local-inference/native/nativeCatalog.ts`), or the settings offer a prompt box whose text is dropped;
