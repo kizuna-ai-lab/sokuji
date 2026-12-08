@@ -129,6 +129,18 @@ describe('native_asr', () => {
     await expect(batch().load(REF, 'cpu', 'q8_0')).rejects.toBeInstanceOf(BackendLoadError);
   });
 
+  it("sends Cohere Transcribe 2 only a tag it lists: a regional code as its base, an unlisted one as autodetect", async () => {
+    // transcribe.cpp 0.6.0 refuses a hint outside the model's list (TRANSCRIBE_ERR_UNSUPPORTED_LANGUAGE).
+    useFake({ languages: ['en', 'de', 'fr', 'it', 'es', 'pt', 'el', 'nl', 'pl', 'ar', 'vi', 'zh', 'ja', 'ko'] });
+    const b = await streamBackend();
+    await b.transcribe(new Float32Array(1600), 'zh_TW');
+    expect(model().runs.at(-1)!.language).toBe('zh');
+    await b.transcribe(new Float32Array(1600), 'pt-BR');
+    expect(model().runs.at(-1)!.language).toBe('pt');
+    await b.transcribe(new Float32Array(1600), 'ru');
+    expect(model().runs.at(-1)!.language).toBeNull();
+  });
+
   it("maps a language onto the model's tag set for batch runs too", async () => {
     useFake({ languages: ['en-US', 'zh-CN'] });
     const b = await streamBackend();

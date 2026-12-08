@@ -98,7 +98,30 @@ export function tcRow(
 // cards (gigaam: ru) are slotted by their standing WITHIN their language, since
 // the renderer's source-language filter means only those users see them.
 export const ASR_MODELS: readonly AsrModel[] = [
-  // WER 1.25 — best-in-benchmark all-rounder; historical usage #1.
+  // Cohere Transcribe 2 (Apache-2.0; transcribe.cpp >= 0.6.0, arch cohere_v2): FLEURS 14-language mean WER 4.31 vs the
+  // first Cohere's 6.71 (ja 3.14 vs 5.13, zh 7.63 vs 11.18), librispeech 1.38. Took over Recommended (owner, 2026-12-08).
+  tcRow(
+    'cohere-transcribe-2.0',
+    'Cohere Transcribe 2',
+    ['en', 'de', 'fr', 'it', 'es', 'pt', 'el', 'nl', 'pl', 'ar', 'vi', 'zh', 'ja', 'ko'],
+    'handy-computer/cohere-transcribe-2.0-gguf',
+    'cohere-transcribe-2.0',
+    5,
+    { F16: 4_343_263_616, Q8_0: 2_352_361_856, Q6_K: 1_838_045_568, Q5_K_M: 1_660_023_168, Q4_K_M: 1_404_711_296 },
+    { default: 'Q4_K_M', recommended: true, arch: 'cohere_v2' },
+  ),
+  // The 456M Nano of Cohere Transcribe 2: FLEURS mean WER 5.67, librispeech 1.59, about 4× the 2B's speed on a CPU.
+  tcRow(
+    'cohere-transcribe-2.0-nano',
+    'Cohere Transcribe 2 Nano',
+    ['en', 'de', 'fr', 'it', 'es', 'pt', 'el', 'nl', 'pl', 'ar', 'vi', 'zh', 'ja', 'ko'],
+    'handy-computer/cohere-transcribe-2.0-nano-gguf',
+    'cohere-transcribe-2.0-nano',
+    15,
+    { F16: 941_902_880, Q8_0: 527_797_280, Q6_K: 420_820_000, Q5_K_M: 385_788_960, Q4_K_M: 334_728_224 },
+    { default: 'Q4_K_M', arch: 'cohere_v2' },
+  ),
+  // WER 1.25 — best-in-benchmark all-rounder; historical usage #1. Recommended until Cohere Transcribe 2.
   tcRow(
     'cohere-transcribe-03-2026',
     'Cohere Transcribe',
@@ -107,7 +130,7 @@ export const ASR_MODELS: readonly AsrModel[] = [
     'cohere-transcribe-03-2026',
     10,
     { F16: 4_106_644_992, Q8_0: 2_410_655_232, Q6_K: 1_972_524_544, Q5_K_M: 1_770_270_208, Q4_K_M: 1_558_162_944 },
-    { default: 'Q4_K_M', recommended: true, arch: 'cohere_asr' },
+    { default: 'Q4_K_M', arch: 'cohere_asr' },
   ),
   // Arabic fine-tune of Cohere Transcribe (Apache-2.0; transcribe.cpp >= 0.5.0): FLEURS-ar WER 11.0 vs the base's 13.6,
   // librispeech 1.33. Slotted right behind its base, so Arabic users see it near the top of their list.
