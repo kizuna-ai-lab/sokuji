@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { CATEGORIES, filterCategories, targetToCategory } from './categories';
 import { registerReleasedCatalog } from '../../lib/lineup/catalog.testing';
 
@@ -128,5 +130,26 @@ describe('the session and audio category', () => {
     expect(filterCategories('transcription', t).map((c) => c.id)).toEqual(['lineup']);
     expect(filterCategories('麦克风', zh).map((c) => c.id)).toEqual(['lineup']);
     expect(filterCategories('转写', zh).map((c) => c.id)).toEqual(['lineup']);
+  });
+  // The old name began with the languages ("Languages and line-up"), so a search for that word found the category by
+  // its name; the new name has no such word, so the category's search words in each language carry it.
+  const LANGUAGE_IN_OLD_NAME: Record<string, string> = {
+    ar: 'لغات', bn: 'ভাষা', de: 'Sprachen', en: 'languages', es: 'idiomas', fa: 'زبان‌ها', fi: 'kielet', fil: 'wika',
+    fr: 'langues', he: 'שפות', hi: 'भाषाएँ', id: 'bahasa', it: 'lingue', ja: '言語', ko: '언어', ms: 'bahasa', nl: 'talen',
+    pl: 'języki', pt_BR: 'idiomas', pt_PT: 'idiomas', ru: 'языки', sv: 'språk', ta: 'மொழிகள்', te: 'భాషలు', th: 'ภาษา',
+    tr: 'diller', uk: 'мови', vi: 'ngôn ngữ', zh_CN: '语言', zh_TW: '語言',
+  };
+  const LOCALES = join(__dirname, '..', '..', 'locales');
+  const codes = readdirSync(LOCALES).filter((name) => statSync(join(LOCALES, name)).isDirectory()).sort();
+  it('knows the word for every interface language', () => {
+    expect(Object.keys(LANGUAGE_IN_OLD_NAME).sort()).toEqual(codes);
+  });
+  it.each(codes)('%s: still finds the category by the word for language that its old name used', (code) => {
+    const json = JSON.parse(readFileSync(join(LOCALES, code, 'translation.json'), 'utf8'));
+    const inLocale = (key: string) => {
+      const value = key.split('.').reduce((o: any, k) => o?.[k], json);
+      return typeof value === 'string' ? value : '';
+    };
+    expect(filterCategories(LANGUAGE_IN_OLD_NAME[code], inLocale).map((c) => c.id)).toContain('lineup');
   });
 });
