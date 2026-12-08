@@ -5,7 +5,7 @@ import ToggleSwitch from '../shared/ToggleSwitch';
 import {
   useIsParticipantMuted, useSetParticipantMuted,
   useParticipantSources, useSelectedParticipantSource, useSelectParticipantSource,
-  useRefreshDevices, useIsAudioLoading, useMode,
+  useRefreshDevices, useReadParticipantSources, useIsAudioLoading, useMode,
   type AudioDevice,
 } from '../../../stores/audioStore';
 import DeviceSelect from '../shared/DeviceSelect';
@@ -47,6 +47,7 @@ const SystemAudioSection: React.FC<SystemAudioSectionProps> = ({
   const selectParticipantSource = useSelectParticipantSource();
   const { trackEvent } = useAnalytics();
   const refreshDevices = useRefreshDevices();
+  const readParticipantSources = useReadParticipantSources();
   const isLoading = useIsAudioLoading();
   const locked = isLocked ?? false;
   const mode = useMode();
@@ -124,6 +125,7 @@ const SystemAudioSection: React.FC<SystemAudioSectionProps> = ({
             onToggleOff={() => { if (!locked) setParticipantMuted(true); }}
             disabled={locked}
             showVirtualIndicators={false}
+            onOpenIntent={() => void readParticipantSources()}
           />
         </label>
       ) : (

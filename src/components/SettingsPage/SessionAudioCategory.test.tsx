@@ -210,6 +210,45 @@ describe('the session and audio page', () => {
     }
   });
 
+  describe('the source list is read again when the Audio tab is shown', () => {
+    const reads = () => {
+      const read = vi.fn(async () => {});
+      useAudioStore.setState({ readParticipantSources: read } as never);
+      return read;
+    };
+
+    it('reads once per switch to the Audio tab, not on every render', () => {
+      const read = reads();
+      open();
+      expect(read).not.toHaveBeenCalled();
+      fireEvent.click(tab('Audio'));
+      expect(read).toHaveBeenCalledTimes(1);
+      act(() => { useAudioStore.setState({ mode: 'both' }); });
+      expect(read).toHaveBeenCalledTimes(1);
+      fireEvent.click(tab('Line-up'));
+      fireEvent.click(tab('Audio'));
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads once for a participant-source jump from the Line-up tab', () => {
+      const read = reads();
+      open();
+      go('participant-source');
+      settle();
+      expect(tab('Audio')).toHaveAttribute('aria-selected', 'true');
+      expect(read).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads for a participant-source jump that lands while the Audio tab is already shown', () => {
+      const read = reads();
+      open();
+      fireEvent.click(tab('Audio'));
+      go('participant-source');
+      settle();
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("participant-source lands on the other side's section where there is no source picker", () => {
     env.picker = false;
     render(<SettingsPage onClose={vi.fn()} />);

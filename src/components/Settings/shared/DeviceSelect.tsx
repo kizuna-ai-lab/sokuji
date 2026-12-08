@@ -30,11 +30,19 @@ export interface DeviceSelectProps {
   onVirtualDeviceClick?: (device: AudioDevice) => void;
   ariaDescribedBy?: string;
   className?: string;
+  /**
+   * The list is about to open (pointer enters, focus, mouse down, or a key that opens a select). The source picker reads
+   * the applications again here; a select cannot tell when it really opens, so every sign of it is told.
+   */
+  onOpenIntent?: () => void;
 }
+
+// The keys that open a native select.
+const OPENING_KEYS = new Set(['Enter', ' ', 'ArrowDown', 'ArrowUp', 'F4']);
 
 const DeviceSelect: React.FC<DeviceSelectProps> = ({
   label, devices, selectedDevice, isDeviceOn, onSelect, onToggleOff, disabled = false,
-  showVirtualIndicators = true, onVirtualDeviceClick, ariaDescribedBy, className = '',
+  showVirtualIndicators = true, onVirtualDeviceClick, ariaDescribedBy, className = '', onOpenIntent,
 }) => {
   const { t } = useTranslation();
   const chosen = isDeviceOn ? selectedDevice?.deviceId ?? OFF : OFF;
@@ -64,6 +72,10 @@ const DeviceSelect: React.FC<DeviceSelectProps> = ({
       aria-disabled={disabled || undefined}
       value={chosen}
       onChange={(e) => onChange(e.target.value)}
+      onPointerEnter={onOpenIntent}
+      onFocus={onOpenIntent}
+      onMouseDown={onOpenIntent}
+      onKeyDown={onOpenIntent && ((e) => { if (OPENING_KEYS.has(e.key)) onOpenIntent(); })}
     >
       {(onToggleOff || chosen === OFF) && <option value={OFF}>{t('common.off', 'Off')}</option>}
       {devices.map((d) => (

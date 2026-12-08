@@ -183,6 +183,12 @@ interface AudioStore {
   setParticipantCaptureWidened: (on: boolean) => void;
 
   // Complex actions
+  /**
+   * Reads the other side's sources again as the picker is about to open (owner, 2026-12-08), so an application started
+   * later is listed. Unlike `refreshDevices` it never spins the refresh buttons and never drops the choice: a chosen
+   * application missing from the fresh list is kept and listed. A call while one runs joins it; a failure changes nothing.
+   */
+  readParticipantSources: () => Promise<void>;
   refreshDevices: () => Promise<{ defaultInputDevice: AudioDevice | null; defaultMonitorDevice: AudioDevice | null }>;
   /**
    * Follows the OS (spec 2026-10-04 §1): re-lists the devices and applies the choice. Never persists, never mutes, never prompts.
@@ -209,6 +215,9 @@ const unknownForm = (): OutputForm => ({ formFactor: 'unknown', transport: 'unkn
 
 /** The listing joined the answer that is current now: one that went stale while the browser listed does not count. */
 const joinedCurrent = (listing: DeviceLists) => listing.native !== null && listing.native === currentNativeOutputs();
+
+/** The read of the other side's sources that is running, so a second call joins it. */
+let participantSourcesRead: Promise<void> | null = null;
 
 const useAudioStore = create<AudioStore>()(
   subscribeWithSelector((set, get) => ({
@@ -442,6 +451,30 @@ const useAudioStore = create<AudioStore>()(
     },
 
     // Complex actions
+    readParticipantSources: () => {
+      if (participantSourcesRead) return participantSourcesRead;
+      participantSourcesRead = (async () => {
+        try {
+          const fresh = await listSystemAudioSources();
+          // Nothing to list (web, extension, no system audio): there is nothing to update.
+          if (fresh.length === 0) return;
+          const chosen = get().selectedParticipantSource;
+          get().setParticipantSources(fresh);
+          // Only start-up and the refresh buttons may reset the choice to the whole system (spec §7.4): when the
+          // application is neither listed by id nor re-found by key, it stays chosen and is listed.
+          if (chosen && chosen.deviceId !== DEFAULT_PARTICIPANT_SOURCE.deviceId
+            && get().selectedParticipantSource?.deviceId === DEFAULT_PARTICIPANT_SOURCE.deviceId) {
+            set({ participantSources: [...fresh, chosen], selectedParticipantSource: chosen });
+          }
+        } catch (error) {
+          reportWarning('AudioStore', `Failed to read participant sources: ${describeCause(error)}`, { cause: error });
+        } finally {
+          participantSourcesRead = null;
+        }
+      })();
+      return participantSourcesRead;
+    },
+
     refreshDevices: async () => {
       set({ isLoading: true });
 
@@ -741,6 +774,7 @@ export const useSelectedParticipantSource = () => useAudioStore((state) => state
 export const useSelectParticipantSource = () => useAudioStore((state) => state.selectParticipantSource);
 export const useToggleRealVoicePassthrough = () => useAudioStore((state) => state.toggleRealVoicePassthrough);
 export const useSetRealVoicePassthroughVolume = () => useAudioStore((state) => state.setRealVoicePassthroughVolume);
+export const useReadParticipantSources = () => useAudioStore((state) => state.readParticipantSources);
 export const useRefreshDevices = () => useAudioStore((state) => state.refreshDevices);
 
 // Mode + per-channel mute flag selectors

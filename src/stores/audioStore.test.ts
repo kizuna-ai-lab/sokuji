@@ -1030,3 +1030,98 @@ describe('the outlets (spec 2026-10-10 §3)', () => {
     expect(await ServiceFactory.getSettingsService().getSetting<string | null | number>('audio.outlet.me.device', -1)).toBeNull();
   });
 });
+
+// The source list is read again as the picker opens (owner, 2026-12-08): unlike
+// refreshDevices, a read never drops the user's choice.
+describe('audioStore - readParticipantSources', () => {
+  const ZOOM: AudioDevice = { deviceId: 'app:pid:42', label: 'Zoom', appKey: 'us.zoom.xos' };
+  const ZOOM_RESTARTED: AudioDevice = { deviceId: 'app:pid:77', label: 'Zoom', appKey: 'us.zoom.xos' };
+  const ids = () => useAudioStore.getState().participantSources.map((s) => s.deviceId);
+
+  beforeEach(() => {
+    useAudioStore.setState({
+      participantSources: [DEFAULT_PARTICIPANT_SOURCE, ZOOM],
+      selectedParticipantSource: ZOOM,
+      persistedParticipantAppKey: null,
+      isLoading: false,
+    });
+  });
+
+  it('keeps a chosen application that is missing from a fresh read', async () => {
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE]);
+    await useAudioStore.getState().readParticipantSources();
+    expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('app:pid:42');
+    expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:42']);
+  });
+
+  it('lists a newly started application', async () => {
+    const slack: AudioDevice = { deviceId: 'app:pid:9', label: 'Slack', appKey: 'slack' };
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM, slack]);
+    await useAudioStore.getState().readParticipantSources();
+    expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:42', 'app:pid:9']);
+  });
+
+  it('re-finds a restarted application by its key, as the start-up read does', async () => {
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM_RESTARTED]);
+    await useAudioStore.getState().readParticipantSources();
+    expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('app:pid:77');
+    expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:77']);
+  });
+
+  it('does not append the whole-system default, which is always listed', async () => {
+    useAudioStore.setState({ selectedParticipantSource: DEFAULT_PARTICIPANT_SOURCE });
+    mockListSystemAudioSources.mockResolvedValueOnce([ZOOM]);
+    await useAudioStore.getState().readParticipantSources();
+    expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('desktop-audio-loopback');
+    expect(ids()).toEqual(['app:pid:42']);
+  });
+
+  it('reads once while a read is running, and again after it settled', async () => {
+    let release!: (v: AudioDevice[]) => void;
+    mockListSystemAudioSources.mockImplementationOnce(() => new Promise<AudioDevice[]>((r) => { release = r; }));
+    const first = useAudioStore.getState().readParticipantSources();
+    const second = useAudioStore.getState().readParticipantSources();
+    release([DEFAULT_PARTICIPANT_SOURCE, ZOOM]);
+    await Promise.all([first, second]);
+    expect(mockListSystemAudioSources).toHaveBeenCalledTimes(1);
+    await useAudioStore.getState().readParticipantSources();
+    expect(mockListSystemAudioSources).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not spin the refresh buttons', async () => {
+    const seen: boolean[] = [];
+    const off = useAudioStore.subscribe((s) => { seen.push(s.isLoading); });
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM]);
+    await useAudioStore.getState().readParticipantSources();
+    off();
+    expect(seen).not.toContain(true);
+    expect(useAudioStore.getState().isLoading).toBe(false);
+  });
+
+  it('keeps the list and the choice when the read fails, then reads again next time', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockListSystemAudioSources.mockRejectedValueOnce(new Error('helper exploded'));
+    await expect(useAudioStore.getState().readParticipantSources()).resolves.toBeUndefined();
+    expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:42']);
+    expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('app:pid:42');
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM]);
+    await useAudioStore.getState().readParticipantSources();
+    expect(mockListSystemAudioSources).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+    error.mockRestore();
+  });
+
+  it('is a no-op where there are no system audio sources', async () => {
+    mockListSystemAudioSources.mockResolvedValueOnce([]);
+    await useAudioStore.getState().readParticipantSources();
+    expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:42']);
+    expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('app:pid:42');
+  });
+
+  it('refreshDevices still resets a vanished application to the whole system', async () => {
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE]);
+    await useAudioStore.getState().refreshDevices();
+    expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('desktop-audio-loopback');
+  });
+});

@@ -34,6 +34,7 @@ const store = {
   select: vi.fn(),
   setMuted: vi.fn(),
   refresh: vi.fn(),
+  read: vi.fn(),
 };
 
 vi.mock('../../../stores/audioStore', () => ({
@@ -43,6 +44,7 @@ vi.mock('../../../stores/audioStore', () => ({
   useSelectedParticipantSource: () => store.selected,
   useSelectParticipantSource: () => store.select,
   useRefreshDevices: () => store.refresh,
+  useReadParticipantSources: () => store.read,
   useIsAudioLoading: () => false,
   useMode: () => f2f.mode,
 }));
@@ -70,6 +72,7 @@ beforeEach(() => {
   store.select.mockReset();
   store.setMuted.mockReset();
   store.refresh.mockReset();
+  store.read.mockReset();
   f2f.mode = 'both';
   f2f.offered = true;
   f2f.active = false;
@@ -82,6 +85,13 @@ const source = () => screen.getByRole('combobox', { name: 'Source' });
 const pick = (deviceId: string) => fireEvent.change(source(), { target: { value: deviceId } });
 
 describe('SystemAudioSection', () => {
+  it('reads the sources when the picker is about to open, without the refresh', () => {
+    mount();
+    fireEvent.mouseDown(source());
+    expect(store.read).toHaveBeenCalledTimes(1);
+    expect(store.refresh).not.toHaveBeenCalled();
+  });
+
   it('renders exactly one participant section', () => {
     const { container } = mount();
     expect(container.querySelectorAll('#participant-section')).toHaveLength(1);

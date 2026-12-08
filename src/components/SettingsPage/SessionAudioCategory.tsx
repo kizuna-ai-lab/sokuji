@@ -2,7 +2,8 @@
 //
 // "Session and audio" (owner, 2026-12-08): the translation mode once, the sentence, then the Line-up and Audio tabs.
 // Only the active tab's panel is mounted.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useReadParticipantSources } from '../../stores/audioStore';
 import { useSettingsNavigationTarget } from '../../stores/settingsStore';
 import { AudioModeSwitch } from './AudioModeSwitch';
 import { AudioCategory } from './DeviceCategories';
@@ -23,6 +24,18 @@ export function SessionAudioCategory({ locked, openedBy }: CategoryBodyProps) {
     const named = targetToCategory(navTarget).tab;
     if (named) setTab(named);
   }, [navTarget]);
+
+  // An application started after start-up is missing from the source picker, so the list is read again whenever the
+  // Audio tab is shown: once per switch to it (a jump from the Line-up tab included), and once for a `participant-source`
+  // jump that lands while it is already shown. Not on every render.
+  const readParticipantSources = useReadParticipantSources();
+  const last = useRef<{ tab: SessionTab | null; target: string | null }>({ tab: null, target: null });
+  useEffect(() => {
+    const before = last.current;
+    last.current = { tab, target: navTarget };
+    if (tab !== 'audio') return;
+    if (before.tab !== 'audio' || (navTarget === 'participant-source' && before.target !== navTarget)) void readParticipantSources();
+  }, [tab, navTarget, readParticipantSources]);
 
   return (
     <>
