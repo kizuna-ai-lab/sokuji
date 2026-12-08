@@ -487,6 +487,12 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement** — pill on: `--sk-primary` fill, light knob right; off: dark track, `$text-disabled` outline, knob left; dim and locked at opacity .45; a background-coloured rect behind each pill breaks the line under it; focus ring as `vars.focus-ring`. Translate's focusable copy sits on the first row the mode uses. Hovering either Translate copy lights both (`.is-hover` on the pair).
 
+Copy (spec §10; en / zh_CN exactly, other locales translated; "I hear it too" and "Passthrough" keep the Audio rows' existing names):
+- Translate switch: "Translate" / 「翻译」. Its tip on: "Translate · on. Off means transcribe only; both rows change together." / 「翻译 · 开。关掉就是只转写，两行一起变。」; off: "Translate · off: this session only transcribes." / 「翻译 · 关：这次只转写。」
+- Speech switches: "The other side hears" · "I hear" / 「对方听到」 · 「我听到」
+- Notes switches: "Live" · "After" / 「实时」 · 「会后」
+- List groups: "Both sides" · "What I say" · "What the other side says" · "Notes" / 「两边」 · 「我说的」 · 「对方说的」 · 「纪要」; the Translate hint "Off = transcribe only" / 「关掉＝只转写」
+
 - [ ] **Step 4: Run the sections and settings suites**
 
 Run: `nice -n 19 npx vitest run src/components/Settings src/components/SettingsPage`
