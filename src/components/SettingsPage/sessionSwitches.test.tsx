@@ -352,24 +352,27 @@ describe('whole-system conflict ties to the "I hear" lock', () => {
     return null;
   }
   const wholeSystem = () => ({ set: () => useAudioStore.setState({ selectedParticipantSource: SYSTEM } as never) });
-  const CASES: Array<{ name: string; locked?: boolean; set(): void }> = [
-    { name: 'idle, an application is the source', set: () => {} },
-    { name: 'idle, whole system', ...wholeSystem() },
-    { name: 'whole system, hear not wanted', set: () => { wholeSystem().set(); useRoutingStore.setState({ participantSpeech: false }); } },
-    { name: 'whole system, the service does not speak the other side', set: () => { wholeSystem().set(); shapeOverride.participantSpeech = false; } },
-    { name: 'whole system, a service that never speaks', set: () => { wholeSystem().set(); shapeOverride.speech = 'never'; } },
-    { name: 'whole system, mode Me', set: () => { wholeSystem().set(); useAudioStore.setState({ mode: 'speaker' } as never); } },
-    { name: 'whole system, face to face', set: () => { wholeSystem().set(); useAudioStore.setState({ otherSide: 'beside' } as never); } },
-    { name: 'whole system, a session that did not ask for their speech', locked: true, set: () => { wholeSystem().set(); runSpeech.value = false; } },
-    { name: 'whole system, a session that speaks their side', locked: true, set: () => { wholeSystem().set(); runSpeech.value = true; } },
-    { name: 'a session running', locked: true, set: () => { runSpeech.value = true; } },
+  const RUN = 'Fixed for this session; stop it to change.';
+  // Each case says the two sides it ties: why "I hear" cannot change, and what the drawing flags. In a session the
+  // drawing flags nothing, whatever the lock says (the session's own lock comes first for a switch the run fixed).
+  const CASES: Array<{ name: string; locked?: boolean; set(): void; lock: string | null; conflict: 'none' | 'blocked' | 'blocked-wanted' }> = [
+    { name: 'idle, an application is the source', set: () => {}, lock: null, conflict: 'none' },
+    { name: 'idle, whole system', ...wholeSystem(), lock: WHOLE_SYSTEM, conflict: 'blocked-wanted' },
+    { name: 'whole system, hear not wanted', set: () => { wholeSystem().set(); useRoutingStore.setState({ participantSpeech: false }); }, lock: WHOLE_SYSTEM, conflict: 'blocked' },
+    { name: 'whole system, the service does not speak the other side', set: () => { wholeSystem().set(); shapeOverride.participantSpeech = false; }, lock: WHOLE_SYSTEM, conflict: 'blocked-wanted' },
+    { name: 'whole system, a service that never speaks', set: () => { wholeSystem().set(); shapeOverride.speech = 'never'; }, lock: WHOLE_SYSTEM, conflict: 'blocked' },
+    { name: 'whole system, mode Me', set: () => { wholeSystem().set(); useAudioStore.setState({ mode: 'speaker' } as never); }, lock: null, conflict: 'none' },
+    { name: 'whole system, face to face', set: () => { wholeSystem().set(); useAudioStore.setState({ otherSide: 'beside' } as never); }, lock: null, conflict: 'none' },
+    { name: 'whole system, a session that did not ask for their speech', locked: true, set: () => { wholeSystem().set(); runSpeech.value = false; }, lock: RUN, conflict: 'none' },
+    { name: 'whole system, a session that speaks their side', locked: true, set: () => { wholeSystem().set(); runSpeech.value = true; }, lock: WHOLE_SYSTEM, conflict: 'none' },
+    { name: 'a session running', locked: true, set: () => { runSpeech.value = true; }, lock: null, conflict: 'none' },
   ];
 
-  it.each(CASES)('$name', ({ locked = false, set }) => {
+  it.each(CASES)('$name', ({ locked = false, set, lock, conflict }) => {
     set();
     render(<Both locked={locked} />);
-    const blockedByWholeSystem = seen!.switches.iHear.blocked === WHOLE_SYSTEM;
-    // During a session the drawing flags nothing (the session's lock comes first), whatever the lock says.
-    expect(wholeSystemConflict(hearing!, locked) !== 'none').toBe(!locked && blockedByWholeSystem);
+    // The reason it cannot change, and what the drawing says of it: the two are read from one rule and must agree.
+    expect(seen!.switches.iHear.blocked).toBe(lock);
+    expect(wholeSystemConflict(hearing!, locked)).toBe(conflict);
   });
 });
