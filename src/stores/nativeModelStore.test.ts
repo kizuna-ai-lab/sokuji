@@ -962,9 +962,9 @@ describe('ensureSelectionReady (facade)', () => {
     // FakeWS's default translate card (qwen2.5-0.5b) is `languages: ['multi']`,
     // which nativeTranslationCards treats as valid for ANY pair — so autoSelect
     // would always fall back to it and the selection would end up compatible
-    // again. Replace it with a DIRECTIONAL zh→en-only card, and add an 'en'
+    // again. Replace it with a card that lists only en and ja, and add an 'en'
     // -capable ASR card (the default sense-voice is zh-only, which would
-    // otherwise fail the ASR check first on this reversed pair and mask the
+    // otherwise fail the ASR check first on this pair and mask the
     // translation-incompatible reason this test targets).
     mockModelsCatalogResolve();
     await useNativeModelStore.getState().ensureCatalog();
@@ -973,11 +973,11 @@ describe('ensureSelectionReady (facade)', () => {
       ...catalogWithoutQwen,
       'whisper-en': { id: 'whisper-en', name: 'Whisper EN', kind: 'asr', languages: ['en'], recommended: false,
         tiers: [{ tier: 'cpu', backend: 'whisper', available: true }], order: 1, repo: 'whisper-en' },
-      'opus-mt-zh-en': { id: 'opus-mt-zh-en', name: 'Opus MT zh-en', kind: 'translate', languages: ['zh', 'en'],
-        recommended: false, tiers: [{ tier: 'cpu', backend: 'opus', available: true }], order: 1, repo: 'opus-mt-zh-en' },
+      'lfm2-350m-enjp': { id: 'lfm2-350m-enjp', name: 'LFM2 350M EN↔JA', kind: 'translate', languages: ['en', 'ja'],
+        recommended: false, tiers: [{ tier: 'cpu', backend: 'native_translate', available: true }], order: 16, repo: 'lfm2-350m-enjp' },
     } as any });
     // The direction under test is en→zh; ITS OWN selections entry pins the
-    // translation choice to a card that only supports zh→en. resolveStage
+    // translation choice to a card that does not list zh. resolveStage
     // finds it in the catalog (so it's not pruned as dead) but not in the
     // (language-filtered) candidate pool, so it reports lang-incompatible and
     // falls through to no auto candidate either — a pin can no longer leak
@@ -986,12 +986,12 @@ describe('ensureSelectionReady (facade)', () => {
     const r = await useNativeModelStore.getState().ensureSelectionReady(read({
       selection: { sourceLanguage: 'en', targetLanguage: 'zh' },
       selections: {
-        [dir]: { ...emptyDirection(), asr: { modelId: 'whisper-en' }, translation: { modelId: 'opus-mt-zh-en' } },
+        [dir]: { ...emptyDirection(), asr: { modelId: 'whisper-en' }, translation: { modelId: 'lfm2-350m-enjp' } },
       },
       textOnly: false,
     }));
-    // opus-mt-zh-en is a card for zh→en, not the reversed en→zh pair — incompatible
-    // even though its status reports "downloaded".
+    // lfm2-350m-enjp covers en and ja only — incompatible with en→zh even
+    // though its status reports "downloaded".
     expect(r.ready).toBe(false);
     expect(r.reason).toBe('translation-incompatible');
   });
@@ -1122,32 +1122,34 @@ describe('ensureSelectionReady (facade)', () => {
     expect(r.notes.some((n) => n.stage === 'tts')).toBe(false);
   });
 
-  it('participant direction language-incompatible for BOTH ASR and translation → still ready, notes surface both', async () => {
-    // Directional zh→en-only translation card replaces the default multi
-    // qwen2.5-0.5b — compatible for the SPEAKER direction (zh→en) but not the
-    // reversed PARTICIPANT direction (en→zh). The default sense-voice ASR
-    // card is zh-only, so it fails the participant's 'en' source too. Both
-    // participant stages therefore have NO candidate at all (the pools are
-    // language-filtered before resolveStage ever runs), while the speaker
-    // direction stays fully resolvable. Mirrors ensureSelectionReady.test.ts's
-    // "does NOT block when the participant direction cannot resolve" (gate
-    // table row 4), but exercised through the native facade — not resolve()
-    // directly — since the facade hand-duplicates the same gate formula.
+  it('participant direction: no ASR candidate and an incompatible translation pick → still ready, notes surface both', async () => {
+    // The default sense-voice ASR card is zh-only, so the reversed PARTICIPANT
+    // direction (en→zh) has no ASR candidate at all (the pools are
+    // language-filtered before resolveStage ever runs). Its translation is
+    // pinned to a card that lists only en and ja, so that pick is
+    // lang-incompatible there and falls back to the multilingual card. The
+    // speaker direction (zh→en) stays fully resolvable. Mirrors
+    // ensureSelectionReady.test.ts's "does NOT block when the participant
+    // direction cannot resolve" (gate table row 4), but exercised through the
+    // native facade — not resolve() directly — since the facade
+    // hand-duplicates the same gate formula.
     mockModelsCatalogResolve();
     await useNativeModelStore.getState().ensureCatalog();
-    const { 'qwen2.5-0.5b': _drop, ...catalogWithoutQwen } = useNativeModelStore.getState().catalog;
     useNativeModelStore.setState({ catalog: {
-      ...catalogWithoutQwen,
-      'opus-mt-zh-en': { id: 'opus-mt-zh-en', name: 'Opus MT zh-en', kind: 'translate', languages: ['zh', 'en'],
-        recommended: false, tiers: [{ tier: 'cpu', backend: 'opus', available: true }], order: 1, repo: 'opus-mt-zh-en' },
+      ...useNativeModelStore.getState().catalog,
+      'lfm2-350m-enjp': { id: 'lfm2-350m-enjp', name: 'LFM2 350M EN↔JA', kind: 'translate', languages: ['en', 'ja'],
+        recommended: false, tiers: [{ tier: 'cpu', backend: 'native_translate', available: true }], order: 16, repo: 'lfm2-350m-enjp' },
     } as any });
+    const participantDir = directionKey(SEL.targetLanguage, SEL.sourceLanguage); // 'en→zh'
     const r = await useNativeModelStore.getState().ensureSelectionReady(read({
       selection: SEL, textOnly: false,
+      selections: { [participantDir]: { ...emptyDirection(), translation: { modelId: 'lfm2-350m-enjp' } } },
     }));
     expect(r.ready).toBe(true);
     expect(r.reason).toBe('ready');
     expect(r.notes.some((n) => n.direction === 'en→zh' && n.stage === 'asr' && n.reason === 'no-candidate')).toBe(true);
-    expect(r.notes.some((n) => n.direction === 'en→zh' && n.stage === 'translation' && n.reason === 'no-candidate')).toBe(true);
+    expect(r.notes.some((n) => n.direction === 'en→zh' && n.stage === 'translation' && n.reason === 'lang-incompatible'
+      && n.from === 'lfm2-350m-enjp')).toBe(true);
   });
 
   it('notes a dead id on the PARTICIPANT direction and leaves it in place', async () => {

@@ -26,6 +26,8 @@ import { planConfig } from '../planner';
 import { resolveStage } from '../../../src/lib/local-inference/selection/resolveStage';
 import { nativeCandidates } from '../../../src/lib/local-inference/selection/candidates.native';
 import type { NativeModelInfo } from '../../../src/lib/local-inference/native/nativeProtocol';
+import { supportsCustomPrompt } from '../../../src/lib/local-inference/native/nativeCatalog';
+import { STRATEGIES } from '../translate/strategies';
 import { cardOverride, staticPresets, type GeneratedTtsRow } from './ttsOverrides';
 import { TTS_GENERATED_ROWS } from './ttsGenerated';
 
@@ -1372,6 +1374,16 @@ describe('translation cards', () => {
     const graph = Object.fromEntries(translateModels().map((m) => [m.id, m.graphFamily]));
     expect([graph['eurollm-1.7b'], graph['qwen3-0.6b'], graph['translategemma-4b']]).toEqual(['llama', 'qwen3', 'gemma3']);
     expect(graph['qwen3.5-4b']).not.toBe('qwen');
+  });
+
+  // The renderer cannot see a card's prompt family, so it pins the cards that ignore a custom prompt by id
+  // (TEMPLATE_OWNS_PROMPT). This keeps that list in step with the strategies.
+  it('the renderer knows which cards ignore a custom prompt', () => {
+    for (const m of TRANSLATE_MODELS) {
+      const strategy = STRATEGIES[m.promptFamily];
+      expect(strategy, m.id).toBeDefined();
+      expect(supportsCustomPrompt(m.id), m.id).toBe(strategy.honoursCustomPrompt);
+    }
   });
 });
 
