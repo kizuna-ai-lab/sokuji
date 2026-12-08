@@ -12,6 +12,7 @@ import DeviceSelect from '../shared/DeviceSelect';
 import { useAnalytics } from '../../../lib/analytics';
 import { isExtension, isElectron } from '../../../utils/environment';
 import { useFaceToFace } from '../../MainPanel/useFaceToFace';
+import { choiceShown } from '../../FaceToFace/choiceShown';
 import OtherSideChoice from '../../FaceToFace/OtherSideChoice';
 
 interface SystemAudioSectionProps {
@@ -110,7 +111,7 @@ const SystemAudioSection: React.FC<SystemAudioSectionProps> = ({
           </button>
         )}
       </h3>
-      {mode === 'both' && (faceToFace.offered || faceToFace.refused) && <OtherSideChoice locked={isSessionActive} />}
+      {choiceShown(mode, faceToFace) && <OtherSideChoice locked={isSessionActive} />}
       {besideMe ? (
         <p className="setting-description">{t('audioPanel.otherSideBesideNote', 'The other person shares your microphone; no system audio is captured.')}</p>
       ) : showSourcePicker ? (

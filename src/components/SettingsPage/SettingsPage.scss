@@ -428,6 +428,8 @@
 
 // The audio page's mode switch, above the microphone: the same room under it as between the page's sections.
 .audio-mode-switch { margin-bottom: vars.$space-4; }
+// The other-side choice under it (owner, 2026-12-08): the same room below it, so the sentence does not sit against the tiles.
+.session-other-side { margin-bottom: vars.$space-4; }
 
 // A compact segmented choice (the mock's `.seg`): a few options side by side, the chosen one filled.
 .settings-seg {

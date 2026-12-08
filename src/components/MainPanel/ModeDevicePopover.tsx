@@ -24,6 +24,7 @@ import {
 import { useFaceToFace } from './useFaceToFace';
 import { useLanguageLabel } from '../../lib/language/useLanguageLabel';
 import { AUTO } from '../../lib/provider/languages';
+import { choiceShown } from '../FaceToFace/choiceShown';
 import OtherSideChoice from '../FaceToFace/OtherSideChoice';
 import { getAppAudio } from '../../lib/audio/appAudio';
 import { entryValue, outletEntries, outletSelectValue, parseEntryValue } from '../../lib/audio/outletOptions';
@@ -327,7 +328,7 @@ const ModeDevicePopover: React.FC<ModeDevicePopoverProps> = ({ mode, open, ancho
   };
 
   // Both: where the other person is, between the microphone and the row it decides (board 1).
-  const otherSideChoice = mode === 'both' && (f2f.offered || f2f.refused) && <OtherSideChoice locked={locked} className="mode-device-popover__other-side" />;
+  const otherSideChoice = choiceShown(mode, f2f) && <OtherSideChoice locked={locked} className="mode-device-popover__other-side" />;
 
   return (
     <FloatingPortal>

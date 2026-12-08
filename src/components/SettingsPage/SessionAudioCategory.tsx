@@ -3,7 +3,10 @@
 // "Session and audio" (owner, 2026-12-08): the translation mode once, the sentence, then the Line-up and Audio tabs.
 // Only the active tab's panel is mounted.
 import { useEffect, useRef, useState } from 'react';
-import { useReadParticipantSources } from '../../stores/audioStore';
+import { useMode, useReadParticipantSources } from '../../stores/audioStore';
+import { choiceShown } from '../FaceToFace/choiceShown';
+import OtherSideChoice from '../FaceToFace/OtherSideChoice';
+import { useFaceToFace } from '../MainPanel/useFaceToFace';
 import { useSettingsNavigationTarget } from '../../stores/settingsStore';
 import { AudioModeSwitch } from './AudioModeSwitch';
 import { AudioCategory } from './DeviceCategories';
@@ -37,9 +40,14 @@ export function SessionAudioCategory({ locked, openedBy }: CategoryBodyProps) {
     if (before.tab !== 'audio' || (navTarget === 'participant-source' && before.target !== navTarget)) void readParticipantSources();
   }, [tab, navTarget, readParticipantSources]);
 
+  // Where the other person is, right under the mode it belongs to (owner, 2026-12-08); the Audio tab keeps its own, the same setting.
+  const mode = useMode();
+  const f2f = useFaceToFace();
+
   return (
     <>
       <AudioModeSwitch locked={locked} />
+      {choiceShown(mode, f2f) && <OtherSideChoice locked={locked} className="session-other-side" />}
       <SessionSentence locked={locked} />
       {/* Where the sound goes: it belongs to both tabs, so it sits above them. */}
       <SessionFlow locked={locked} />

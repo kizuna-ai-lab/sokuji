@@ -98,6 +98,7 @@ code surveys of the settings page and the line-up. Code references below are `fi
 | Part | Today | After |
 |---|---|---|
 | Translation mode (`AudioModeSwitch`) | first child of both categories (`LineUpCategory.tsx:593`, `DeviceCategories.tsx:47`) | once, at the top |
+| Other side (`OtherSideChoice`: "In a meeting" / "Beside me") | only in the main panel's mode popover, the Audio tab's "Other's audio" section and the setup wizard | under the mode switch, shown in Both when the service offers face to face or a stored "beside me" is refused (one rule, `choiceShown`), locked with the mode switch. The Audio tab's one is kept; both are the same setting (owner, 2026-12-08) |
 | The sentence (`ProviderLanguages` → `LanguagePairSection`) | `LineUpCategory.tsx:594-600` | under the mode; unchanged except the reason button (§7) and transcription only (§8) |
 | The drawing (`SoundFlow`) | inside the Speech section, `SpeechOutputSection.tsx:197-209` | under the sentence, above the tabs (§6); the switch list in its place where it does not fit (§6.7) |
 | Tabs "Line-up" 「会话组成」 and "Audio" 「音频」 | none | new (§5.3) |
@@ -154,6 +155,7 @@ The page-level line while a session runs (`settingsPage.lockedLine`) stays.
   place, measured, not the window's form: a narrow-form window wider than about 700 px can show it, and a wide-form
   window under about 920 px shows the list.
 - In face-to-face the drawing is not drawn, as today (`SpeechOutputSection.tsx:198`); the switch list takes its place.
+- Face to face is chosen under the mode switch at the top of the page (§5.2), and still in the Audio tab's "Other's audio" section; the order stays mode, other side, sentence, then the list (owner, 2026-12-08).
 - The reason and its button are in the sentence, so they show with the list too.
 - The notes box, and the list's notes group, appear only where the notes card does (Electron).
 
