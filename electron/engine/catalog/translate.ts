@@ -1,8 +1,9 @@
 /**
  * The translation cards (port of the translate half of sidecar/sokuji_sidecar/catalog.py): every card is a GGUF LLM
- * on the native_translate backend (the addon's llama.cpp runtime), two quant variants, three tiers each.
+ * on the native_translate backend (the addon's llama.cpp runtime), one or two quant variants, three tiers each.
  */
-import { deployment, translateModelCard, type Deployment, type TranslateModel } from './types';
+import { LFM_LICENSE } from './ttsOverrides';
+import { deployment, translateModelCard, type Deployment, type License, type TranslateModel } from './types';
 
 /** "org/repo/path/to/file" → ["org/repo", "path/to/file"]; a plain repo → [repo, null]. */
 export function splitArtifact(artifact: string): [repo: string, file: string | null] {
@@ -43,6 +44,17 @@ export const GGUF_SOURCES: Readonly<Record<string, readonly [repo: string, file:
   'hy-mt15-1.8b|q8_0': ['tencent/HY-MT1.5-1.8B-GGUF', 'HY-MT1.5-1.8B-Q8_0.gguf'],
   'hy-mt15-7b|q4_k_m': ['tencent/HY-MT1.5-7B-GGUF', 'HY-MT1.5-7B-Q4_K_M.gguf'],
   'hy-mt15-7b|q8_0': ['tencent/HY-MT1.5-7B-GGUF', 'HY-MT1.5-7B-Q8_0.gguf'],
+  // Added after the port (2026-12-09; sizes from the HF API).
+  'hy-mt3-1.8b|q4_k_m': ['tencent/Hy-MT3-1.8B-GGUF', 'Hy-MT3-1.8B-Q4_K_M.gguf'],
+  'hy-mt3-1.8b|q8_0': ['tencent/Hy-MT3-1.8B-GGUF', 'Hy-MT3-1.8B-Q8_0.gguf'],
+  'hy-mt3-7b|q4_k_m': ['tencent/Hy-MT3-7B-GGUF', 'Hy-MT3-7B-Q4_K_M.gguf'],
+  'hy-mt3-7b|q8_0': ['tencent/Hy-MT3-7B-GGUF', 'Hy-MT3-7B-Q8_0.gguf'],
+  'index-translate-2b|q4_k_m': ['IndexTeam/Index-Translate-2B-GGUF', 'Index-Translate-2B.Q4_K_M.gguf'],
+  'index-translate-2b|q8_0': ['IndexTeam/Index-Translate-2B-GGUF', 'Index-Translate-2B.Q8_0.gguf'],
+  'index-translate-9b|q4_k_m': ['IndexTeam/Index-Translate-9B-GGUF', 'Index-Translate-9B.Q4_K_M.gguf'],
+  'index-translate-9b|q8_0': ['IndexTeam/Index-Translate-9B-GGUF', 'Index-Translate-9B.Q8_0.gguf'],
+  'lfm2-350m-enjp|q8_0': ['LiquidAI/LFM2-350M-ENJP-MT-GGUF', 'LFM2-350M-ENJP-MT-Q8_0.gguf'],
+  'lfm2-350m-enjp|q4_k_m': ['LiquidAI/LFM2-350M-ENJP-MT-GGUF', 'LFM2-350M-ENJP-MT-Q4_K_M.gguf'],
 };
 
 // Sizes are the exact upstream GGUF file byte counts (HF API size fetch,
@@ -57,27 +69,47 @@ function ggufArtifact(mid: string, quant: string): string {
 }
 
 /**
- * A GGUF LLM translate card: the native_translate backend, two GGUF quant variants, three tiers each (gpu-metal /
- * gpu-vulkan / cpu). The same GGUF serves every tier; rank 2.0 marks the default quant. Plan order across tiers is
- * the planner's TIER_RANK (gpu-metal 3.0 > gpu-vulkan 2.5 > cpu 1.0), not this list's. `family` selects the prompt
- * strategy (PlanConfig.promptFamily); `arch` is llama.cpp's general.architecture for this GGUF (graphFamily) —
- * unrelated to `family`, which is a prompt strategy, not a graph.
+ * A GGUF LLM translate card: the native_translate backend, one or two GGUF quant variants (`altQuant` null for a model
+ * published in one quant only), three tiers each (gpu-metal / gpu-vulkan / cpu). The same GGUF serves every tier;
+ * rank 2.0 marks the default quant. Plan order across tiers is the planner's TIER_RANK (gpu-metal 3.0 > gpu-vulkan 2.5 >
+ * cpu 1.0), not this list's. `family` selects the prompt strategy (PlanConfig.promptFamily); `arch` is llama.cpp's
+ * general.architecture for this GGUF (graphFamily) — unrelated to `family`, which is a prompt strategy, not a graph.
+ * `languages` is the model's own list in the app's codes (['multi'] = any); a card is offered for a pair only when both
+ * languages are in it.
  */
 export function llmTranslateRow(
   mid: string, name: string, family: string, sortOrder: number,
-  defaultQuant: string, defaultBytes: number, altQuant: string, altBytes: number,
-  opts: { recommended?: boolean; disableThinking?: boolean; appendNoThink?: boolean; arch?: string } = {},
+  defaultQuant: string, defaultBytes: number, altQuant: string | null, altBytes: number,
+  opts: {
+    recommended?: boolean; disableThinking?: boolean; appendNoThink?: boolean; arch?: string;
+    languages?: readonly string[]; license?: License;
+  } = {},
 ): TranslateModel {
-  const { recommended = false, disableThinking = false, appendNoThink = false, arch = '' } = opts;
+  const { recommended = false, disableThinking = false, appendNoThink = false, arch = '', languages = ['multi'], license } = opts;
+  const variants: Array<readonly [string, number, number]> = [[defaultQuant, defaultBytes, 2.0]];
+  if (altQuant !== null) variants.push([altQuant, altBytes, 1.0]);
   const deps: Deployment[] = [];
-  for (const [quant, nbytes, rank] of [[defaultQuant, defaultBytes, 2.0], [altQuant, altBytes, 1.0]] as const) {
+  for (const [quant, nbytes, rank] of variants) {
     const artifact = ggufArtifact(mid, quant);
     for (const tier of ['gpu-metal', 'gpu-vulkan', 'cpu']) deps.push(deployment('native_translate', tier, quant, artifact, rank, { estBytes: nbytes }));
   }
-  return translateModelCard(mid, name, ['multi'], deps, {
+  return translateModelCard(mid, name, languages, deps, {
     recommended, sortOrder, sizeBytes: defaultBytes, disableThinking, appendNoThink, promptFamily: family, graphFamily: arch,
+    ...(license ? { license } : {}),
   });
 }
+
+/**
+ * Hy-MT3's 102 languages (its model card) in the app's codes: Traditional Chinese folds into zh, the Arabic- and
+ * Cyrillic-script Kazakh and Mongolian into kk and mn, Norwegian (nb) is no, Filipino (tl) is fil.
+ */
+export const HY_MT3_LANGUAGES: readonly string[] = [
+  'zh', 'en', 'fr', 'pt', 'es', 'ja', 'tr', 'ru', 'ar', 'ko', 'th', 'it', 'de', 'vi', 'ms', 'id', 'fil', 'hi', 'pl', 'cs',
+  'nl', 'km', 'my', 'fa', 'gu', 'ur', 'te', 'mr', 'he', 'bn', 'ta', 'uk', 'bo', 'kk', 'mn', 'ug', 'yue', 'el', 'ro', 'hu',
+  'bg', 'sr', 'hr', 'sk', 'sl', 'sq', 'mk', 'be', 'lt', 'lv', 'et', 'fi', 'sv', 'da', 'no', 'nn', 'is', 'ga', 'gd', 'cy',
+  'ca', 'gl', 'eu', 'af', 'lb', 'mt', 'eo', 'yi', 'hy', 'ka', 'az', 'uz', 'ky', 'tk', 'tg', 'tt', 'ba', 'ku', 'ckb', 'ps',
+  'ne', 'si', 'pa', 'sd', 'as', 'or', 'kn', 'ml', 'sa', 'lo', 'jv', 'su', 'ceb', 'war', 'sw', 'am', 'so', 'mg', 'ht',
+];
 
 export const TRANSLATE_MODELS: readonly TranslateModel[] = [
   llmTranslateRow(
@@ -165,11 +197,37 @@ export const TRANSLATE_MODELS: readonly TranslateModel[] = [
     1_763_775_712,
     { arch: 'llama' },
   ),
+  // Hy-MT3 (Tencent, Apache-2.0; added 2026-12-09): the Hunyuan line's third generation, 102 languages. The 1.8B is
+  // the same dense architecture as Hy-MT2 1.8B, so it shares that card's rendered template (see 'hunyuan-1.8b').
+  llmTranslateRow(
+    'hy-mt3-1.8b',
+    'Hunyuan-MT3 1.8B',
+    'hunyuan-1.8b',
+    8,
+    'q4_k_m',
+    1_348_432_160,
+    'q8_0',
+    1_908_528_448,
+    { arch: 'hunyuan-dense', languages: HY_MT3_LANGUAGES },
+  ),
+  llmTranslateRow(
+    'hy-mt3-7b',
+    'Hunyuan-MT3 7B',
+    'hunyuan',
+    9,
+    'q4_k_m',
+    5_145_531_232,
+    'q8_0',
+    8_725_748_608,
+    { arch: 'hunyuan-dense', languages: HY_MT3_LANGUAGES },
+  ),
+  // The 1.8B Hunyuan GGUFs render through 'hunyuan-1.8b': llama.cpp mistakes their chat template for the VL one and
+  // drops the assistant turn, so the strategy renders the template itself.
   llmTranslateRow(
     'hy-mt2-1.8b',
     'Hunyuan-MT2 1.8B',
-    'hunyuan',
-    8,
+    'hunyuan-1.8b',
+    10,
     'q4_k_m',
     1_133_080_448,
     'q8_0',
@@ -180,7 +238,7 @@ export const TRANSLATE_MODELS: readonly TranslateModel[] = [
     'hy-mt2-7b',
     'Hunyuan-MT2 7B',
     'hunyuan',
-    9,
+    11,
     'q4_k_m',
     4_624_648_896,
     'q8_0',
@@ -190,8 +248,8 @@ export const TRANSLATE_MODELS: readonly TranslateModel[] = [
   llmTranslateRow(
     'hy-mt15-1.8b',
     'Hunyuan-MT1.5 1.8B',
-    'hunyuan',
-    10,
+    'hunyuan-1.8b',
+    12,
     'q4_k_m',
     1_133_080_512,
     'q8_0',
@@ -202,12 +260,53 @@ export const TRANSLATE_MODELS: readonly TranslateModel[] = [
     'hy-mt15-7b',
     'Hunyuan-MT1.5 7B',
     'hunyuan',
-    11,
+    13,
     'q4_k_m',
     4_624_649_312,
     'q8_0',
     7_981_929_344,
     { arch: 'hunyuan-dense' },
+  ),
+  // Index-Translate (IndexTeam, Apache-2.0; added 2026-12-09): Qwen3.5 fine-tunes for translation. Same thinking
+  // handling as the Qwen 3.5 rows.
+  llmTranslateRow(
+    'index-translate-2b',
+    'Index-Translate 2B',
+    'qwen',
+    14,
+    'q4_k_m',
+    1_312_164_352,
+    'q8_0',
+    2_076_674_560,
+    { disableThinking: true, arch: 'qwen35' },
+  ),
+  llmTranslateRow(
+    'index-translate-9b',
+    'Index-Translate 9B',
+    'qwen',
+    15,
+    'q4_k_m',
+    5_780_090_304,
+    'q8_0',
+    9_786_060_224,
+    { disableThinking: true, arch: 'qwen35' },
+  ),
+  // LFM2-350M-ENJP-MT (Liquid AI, LFM Open License v1.0; added 2026-12-09): English and Japanese only, prompted with
+  // its own one-line system instruction. Q8_0 is the default: at 350M the Q4 saving is small and costs quality.
+  llmTranslateRow(
+    'lfm2-350m-enjp',
+    'LFM2 350M EN↔JA',
+    'lfm2-enjp',
+    16,
+    'q8_0',
+    379_215_648,
+    'q4_k_m',
+    229_310_240,
+    {
+      arch: 'lfm2',
+      languages: ['en', 'ja'],
+      license: LFM_LICENSE('LiquidAI/LFM2-350M-ENJP-MT-GGUF', '889c88c3d3681b4f342ae210a1d2a1369aba0e10', 'LiquidAI/LFM2-350M-ENJP-MT'),
+    },
   ),
 ];
 
