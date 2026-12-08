@@ -206,6 +206,12 @@ describe('useSessionSwitches — Translate', () => {
     });
   });
 
+  it('with no transcription service chosen, says so rather than describing a transcriber', () => {
+    store({ transcription: null });
+    render(<Probe locked={false} />);
+    expect(switches().translate).toMatchObject({ on: true, disabled: true, reason: 'Choose a service for transcription first.' });
+  });
+
   it('can always be turned back on outside a session', () => {
     store({ transcription: 'kizunaai_qwen', transcriptionOnly: true });
     render(<Probe locked={false} />);

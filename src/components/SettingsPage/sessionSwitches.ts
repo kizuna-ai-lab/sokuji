@@ -7,6 +7,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAnalytics } from '../../lib/analytics';
+import { noticeText } from '../../lib/view/noticeText';
 import { transcribesAlone } from '../../lib/plan/transcribesAlone';
 import { useHearingRows } from '../MainPanel/useHearingRows';
 import { useNotesSwitches } from '../History/useNotesSwitches';
@@ -94,6 +95,10 @@ export function useSessionSwitches(locked: boolean): { switches: Partial<Record<
     ? lockedByRun
     : !translateOn ? null
       : faceToFaceAsked ? t('audioPanel.translateNotFaceToFace', 'Not available face to face: no service that transcribes alone supports it yet.')
+        // No transcription service is its own reason (the run refuses it the same way); the sentence about a
+        // transcriber that cannot work alone would blame a service that is not there.
+        : transcriberId === null
+          ? noticeText(t, { code: 'lineup_incomplete', params: { stage: 'transcription' }, message: 'The line-up names no provider for transcription.' })
         : !transcriber || !transcribesAlone(transcriber)
           ? t('audioPanel.translateNeedsTranscriber', 'This service translates as soon as it connects, so it cannot transcribe only. Choose a transcriber that can.')
           : null;
