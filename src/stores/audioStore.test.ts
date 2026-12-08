@@ -1102,7 +1102,7 @@ describe('audioStore - readParticipantSources', () => {
     expect(mockListSystemAudioSources).toHaveBeenCalledTimes(1);
   });
 
-  // listSystemAudioSources swallows its own errors and answers []: that is how a failed read looks to the store.
+  // listSystemAudioSources answers [] where there are no sources to list; a failed read rejects (tested below).
   it('keeps a read that came back empty from counting as recent', async () => {
     mockListSystemAudioSources.mockResolvedValueOnce([]);
     await useAudioStore.getState().readParticipantSources();
@@ -1171,6 +1171,37 @@ describe('audioStore - readParticipantSources', () => {
       release();
       await first;
       expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:77']);
+    });
+
+    // The lister itself, not the mock: a failed read of the sources is no list, so a later refresh whose read failed
+    // neither empties the list and resets the choice nor stops an earlier refresh's list from applying.
+    it('a second refresh whose read of the sources fails does not replace the first one\'s list', async () => {
+      const devices = await vi.importActual<typeof import('../lib/audio/devices')>('../lib/audio/devices');
+      const electron = vi.spyOn(ServiceFactory, 'isElectron').mockReturnValue(true);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const lists: (() => Promise<AudioDevice[]>)[] = [
+        () => Promise.reject(new Error('helper exploded')),
+        () => Promise.resolve([DEFAULT_PARTICIPANT_SOURCE, ZOOM_PID77]),
+      ];
+      (window as any).electron = {
+        invoke: vi.fn(async (channel: string) => (channel === 'supports-system-audio-capture' ? true : lists.shift()!())),
+      };
+      mockListSystemAudioSources.mockImplementation(() => devices.listSystemAudioSources());
+      try {
+        const release = hold();
+        const first = useAudioStore.getState().refreshDevices();
+        await useAudioStore.getState().refreshDevices();
+        release();
+        await first;
+        expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:77']);
+        expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('app:pid:77');
+      } finally {
+        delete (window as any).electron;
+        electron.mockRestore();
+        warn.mockRestore();
+        error.mockRestore();
+      }
     });
 
     it('a read started before a refresh yields to it', async () => {

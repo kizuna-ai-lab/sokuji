@@ -11,6 +11,7 @@ import {
   autoUpdate, FloatingPortal,
 } from '@floating-ui/react';
 import DisplayModeButton from '../MainPanel/DisplayModeButton';
+import { shownWhenTranscribing } from '../../lib/view/filter';
 import { HoldToTalk } from './HoldToTalk';
 import {
   useSubtitleFullscreen,
@@ -43,6 +44,11 @@ interface Props {
   onClearConversation: () => void;
   speakerActive: boolean;
   participantActive: boolean;
+  /**
+   * The session only transcribes (`SubtitleSession.transcribesOnly`): a leg set to translations shows the original,
+   * and its display-mode button says so.
+   */
+  transcribesOnly?: boolean;
   surface?: SubtitleSurfaceKind;
   /** The reading languages of the current target, from the Electron host; the display popover names its readings switch by them. */
   readingTargets?: ReadonlySet<ReadingLanguage>;
@@ -87,6 +93,7 @@ const SubtitleBar: React.FC<Props> = ({
   onClearConversation,
   speakerActive,
   participantActive,
+  transcribesOnly = false,
   surface = 'electron',
   readingTargets,
   sessionControl,
@@ -99,8 +106,10 @@ const SubtitleBar: React.FC<Props> = ({
   const setCompactMode = useSetSubtitleCompactMode();
   const toggleAlwaysOnTop = useToggleSubtitleAlwaysOnTop();
   const togglePositionLocked = useToggleSubtitlePositionLocked();
-  const speakerMode = useSpeakerDisplayMode();
-  const participantMode = useParticipantDisplayMode();
+  // What the bands show, not the stored modes: a click moves on from that and is stored as usual; merely showing
+  // never changes what is stored.
+  const speakerMode = shownWhenTranscribing(useSpeakerDisplayMode(), transcribesOnly);
+  const participantMode = shownWhenTranscribing(useParticipantDisplayMode(), transcribesOnly);
   const setSpeakerMode = useSetSpeakerDisplayMode();
   const setParticipantMode = useSetParticipantDisplayMode();
   const fullscreen = useSubtitleFullscreen();

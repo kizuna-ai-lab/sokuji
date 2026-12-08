@@ -24,6 +24,7 @@ import { isElectron } from '../../../utils/environment';
 import { useLiveNotes } from '../../../lib/notes/live/liveStore';
 import { NEXT_LAYOUT, useLiveNotesLayout, useLiveNotesPresent } from '../../../lib/notes/live/livePanel';
 import { useNarrowWindow } from '../../../lib/notes/live/useNarrowWindow';
+import { shownWhenTranscribing } from '../../../lib/view/filter';
 import {
   useSpeakerDisplayMode,
   useParticipantDisplayMode,
@@ -47,6 +48,11 @@ export interface PanelToolbarProps {
   exporter: Exporter;
   hasConversation: boolean;
   onClear(): void;
+  /**
+   * The conversation on screen is of a run that only transcribed (`transcribedOnly`, as `MainPanel` reads it): a leg
+   * set to translations shows the original there, and the display-mode buttons and the export menu say so.
+   */
+  transcribesOnly?: boolean;
 }
 
 /**
@@ -56,12 +62,16 @@ export interface PanelToolbarProps {
  * `effectiveMode || items.length > 0` condition (ruling 12) and the export
  * menu now over an `Exporter` instead of the raw item list.
  */
-const PanelToolbar: React.FC<PanelToolbarProps> = ({ legs, exporter, hasConversation, onClear }) => {
+const PanelToolbar: React.FC<PanelToolbarProps> = ({
+  legs, exporter, hasConversation, onClear, transcribesOnly = false,
+}) => {
   const { t } = useTranslation();
   const readingTargets = useReadingTargets();
 
-  const speakerDisplayMode = useSpeakerDisplayMode();
-  const participantDisplayMode = useParticipantDisplayMode();
+  // What the rows show, not the stored modes: a button says what its leg shows, a click moves on from that and is
+  // stored as usual, and the export menu starts from it. Merely showing never changes what is stored.
+  const speakerDisplayMode = shownWhenTranscribing(useSpeakerDisplayMode(), transcribesOnly);
+  const participantDisplayMode = shownWhenTranscribing(useParticipantDisplayMode(), transcribesOnly);
   const setSpeakerDisplayMode = useSetSpeakerDisplayMode();
   const setParticipantDisplayMode = useSetParticipantDisplayMode();
 
@@ -189,7 +199,7 @@ const PanelToolbar: React.FC<PanelToolbarProps> = ({ legs, exporter, hasConversa
         </button>
         {/* Export */}
         {/* The export menu holds its own scope over the `Exporter`, seeded
-            from `speakerMode`/`participantMode` — not a pre-filtered item
+            from the modes the rows show — not a pre-filtered item
             list. Handing it one would narrow the file with no way for the
             user to widen it back — and would drag the unrelated
             basic/advanced uiMode filter into the export as well. */}

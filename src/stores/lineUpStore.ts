@@ -24,6 +24,7 @@ import { describeCause, reportWarning } from '../lib/diagnostics/report';
 import type { Selections } from '../lib/local-inference/selection/types';
 import { choiceInput } from '../lib/plan/choice';
 import { presentHosts } from '../lib/plan/present';
+import { transcribesAlone } from '../lib/plan/transcribesAlone';
 import { selectionFromStored } from '../lib/session/storedSettings';
 import { guardAstCrossStage } from '../services/providers/astGuard';
 import { persistSetting } from '../services/persistSetting';
@@ -72,7 +73,8 @@ export interface LineUpStore {
   replace(stages: Pick<LineUp, RunStage>): Promise<boolean>;
   /**
    * Turns Translate off (`true`: the session only transcribes) or back on. Refused (false, nothing written) during a
-   * run, or while no line-up is shown; otherwise the line-up is stored with the flag, as a choice stores it.
+   * run, or while no line-up is shown, and turning Translate off also when the line-up's transcriber, as it stands
+   * when this runs, cannot transcribe alone; otherwise the line-up is stored with the flag, as a choice stores it.
    */
   setTranscriptionOnly(on: boolean): Promise<boolean>;
 }
@@ -372,6 +374,14 @@ async function setTranscriptionOnlyNow(on: boolean): Promise<boolean> {
   const { getState: get } = useLineUpStore;
   const { lineUp, stored, unstoredProvider } = get();
   if (get().locked || !lineUp) return false;
+  // The Translate switch checked the transcriber it showed, but a choice queued ahead of this one may have changed
+  // it: turning Translate off is checked again by the switch's own rule, against the transcriber now. Turning it
+  // back on needs nothing.
+  if (on) {
+    const transcriberId = stageProviderIn(get(), 'transcription');
+    const transcriber = transcriberId === null ? undefined : presentHosts().find((p) => p.id === transcriberId);
+    if (!transcriber || !transcribesAlone(transcriber)) return false;
+  }
   return showThenStore({ lineUp, stored, unstoredProvider }, { ...lineUp, transcriptionOnly: on });
 }
 

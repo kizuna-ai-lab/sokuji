@@ -352,14 +352,13 @@ describe('listSystemAudioSources', () => {
     expect(info).not.toHaveBeenCalled();
   });
 
-  it('returns [] and reports a warning when the IPC call throws', async () => {
+  // An empty list says no application is playing; a failed read does not know that, so it must not look like one.
+  it('rejects when the IPC call throws, so a failed read is never taken for an empty list', async () => {
     vi.spyOn(ServiceFactory, 'isElectron').mockReturnValue(true);
     (globalThis as any).window.electron = {
       invoke: vi.fn().mockRejectedValue(new Error('ipc down')),
     };
 
-    expect(await listSystemAudioSources()).toEqual([]);
-    expect(reportWarningSpy).toHaveBeenCalledTimes(1);
-    expect(reportWarningSpy.mock.calls[0][0]).toBe('AudioDevices');
+    await expect(listSystemAudioSources()).rejects.toThrow('ipc down');
   });
 });

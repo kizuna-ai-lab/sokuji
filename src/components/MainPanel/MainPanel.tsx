@@ -415,7 +415,10 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
       <UpdateDialog />
       <div className="main-panel">
         {(!takeover || run.phase !== 'idle' || hasConversation) && (
-          <PanelToolbar legs={subtitle.legs} exporter={exporter} hasConversation={hasConversation} onClear={onClear} />
+          <PanelToolbar
+            legs={subtitle.legs} exporter={exporter} hasConversation={hasConversation} onClear={onClear}
+            transcribesOnly={transcribesOnly}
+          />
         )}
         {/* The conversation and the live notes share the area between the toolbar and the footer (owner, 2026-11-18): side
             by side, or either alone, from the toolbar's switch. */}
