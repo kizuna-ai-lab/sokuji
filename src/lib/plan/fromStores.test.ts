@@ -12,17 +12,11 @@ vi.mock('../../services/ServiceFactory', () => ({
 }));
 
 // The providers offered here are the registry's, unless a case offers none or offers another object under one's id.
-const composed = vi.hoisted(() => ({ plan: null as unknown }));
 const offered = vi.hoisted(() => ({ none: false, instead: null as { id: string } | null }));
 vi.mock('../../providers/registry', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../providers/registry')>();
   const swap = (p: { id: string }) => (offered.instead?.id === p.id ? offered.instead : p);
   return { ...actual, presentProviders: () => (offered.none ? [] : actual.presentProviders().map(swap)) };
-});
-
-vi.mock('./compose', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./compose')>();
-  return { ...actual, compose: (...args: Parameters<typeof actual.compose>) => composed.plan ?? actual.compose(...args) };
 });
 
 import { presentProviders } from '../../providers/registry';
@@ -36,7 +30,7 @@ import { runsOn } from '../../stores/lineUpStore.testing';
 import { planFromStores, usePlan, useStageUnit } from './fromStores';
 import { checkStagesOf, providersIn, transcriptionProvider } from './read';
 import type { SharedSettings } from '../run/types';
-import { planOf, transcribingPlan } from './testing';
+import { planOf } from './testing';
 import { unitsOf } from './wholeUnit';
 
 const pair = { source: 'en', target: 'ja' };
@@ -46,7 +40,6 @@ const geminiEntry = { settings: geminiProvider.settings.defaults, credentials: {
 beforeEach(() => {
   offered.none = false;
   offered.instead = null;
-  composed.plan = null;
   runsOn(null);
   useProviderStore.setState({ entries: {}, intent: undefined, readiness: {}, legs: ['speaker'] });
   useLineUpStore.setState({ lineUp: null, stored: false, unstoredProvider: null });
@@ -182,8 +175,8 @@ describe('useStageUnit', () => {
 
 describe('useStageUnit over a plan that only transcribes', () => {
   it('has no translation unit, and a speech unit that never speaks', () => {
-    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null }, stored: true, unstoredProvider: null });
-    composed.plan = transcribingPlan({ provider: sonioxProvider, unit: unitsOf(sonioxProvider)[0], stages: ['transcription'] });
+    // The plan comes from the real composer: a stored line-up with Translate off.
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, transcriptionOnly: true }, stored: true, unstoredProvider: null });
     act(() => useProviderStore.setState({ entries: { soniox: sonioxEntry } }));
     const { result } = renderHook(() => ({ translation: useStageUnit('translation'), speech: useStageUnit('speech') }));
     expect(result.current.translation).toBeNull();
