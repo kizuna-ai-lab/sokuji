@@ -56,7 +56,7 @@ describe('the hear-or-read word as a label', () => {
   });
 });
 
-// Review fix: the reason's rules were written under `.lineup-category`, which the sentence left when it moved above the
+// The reason's rules were written under `.lineup-category`, which the sentence left when it moved above the
 // tabs (owner, 2026-12-08), so its button ("Change the other side's audio", or "Audio settings") ran into the text
 // wherever the line wrapped. They apply wherever the sentence is: the text and the button with a gap between them.
 describe('the reason under a greyed hear-or-read word', () => {
@@ -69,7 +69,7 @@ describe('the reason under a greyed hear-or-read word', () => {
   });
 });
 
-// Review fix: the pair row, mirror line, swap button and the config-section reset were written under `.lineup-category`
+// The pair row, mirror line, swap button and the config-section reset were written under `.lineup-category`
 // too, so at a narrow window the swap buttons became full-width bordered boxes (owner, 2026-12-08).
 describe('the sentence\'s pair row, mirror line and swap buttons', () => {
   it('are scoped to the sentence\'s own box, and nothing of the sentence is left under the line-up', () => {
