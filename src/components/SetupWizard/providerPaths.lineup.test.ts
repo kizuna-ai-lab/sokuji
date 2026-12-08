@@ -28,6 +28,8 @@ describe('the hosted providers and the line-up of each path', () => {
     expect(lineUpOf('kizunaai_qwen')).toEqual({ transcription: 'kizunaai_qwen', translation: 'kizunaai_qwen', speech: 'kizunaai_qwen' });
     expect(lineUpOf('openai_live')).toEqual({ transcription: 'openai_live', translation: 'openai_live', speech: 'openai_live' });
     expect(lineUpOf('local_inference')).toEqual({ transcription: 'local_inference', translation: 'bing', speech: 'edge' });
+    // The native engine's, as the no-key path of the desktop app sets it up: the same shape, its recognition with Bing and Edge.
+    expect(lineUpOf('local_native')).toEqual({ transcription: 'local_native', translation: 'bing', speech: 'edge' });
   });
 
   it('names the path of each provider the wizard offers', () => {
