@@ -824,7 +824,8 @@ export const RecordPage: React.FC = () => {
           {titleDraft === null ? (
             <h2 className="record-page__h">
               <button type="button" className="record-page__title" title={t('history.renameHint', 'Click to rename')} onClick={() => setTitleDraft(record.titleByUser ? record.title ?? '' : '')}>
-                <span>{title}</span>
+                {/* A record's title is often the notes' or the user's words, in any language: its own direction. */}
+                <span dir="auto">{title}</span>
                 <Pencil size={13} aria-hidden="true" className="record-page__pencil" />
               </button>
             </h2>

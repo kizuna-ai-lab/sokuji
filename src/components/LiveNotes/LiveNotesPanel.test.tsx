@@ -68,6 +68,22 @@ describe('the live notes panel', () => {
     expect(within(plain).queryByText('To do')).toBeNull();
   });
 
+  // The notes are in their own language, not always the interface's (#937): an English title in an Arabic interface must
+  // keep its question mark at its end. The title, a topic's title and a point each take their direction from their text.
+  it("gives the notes' own text its own direction, and leaves the interface's words alone", () => {
+    act(() => useLiveNotes.getState().update('run-0001-aaaa', notes));
+    render(<LiveNotesPanel onOpenHistory={vi.fn()} />);
+    const panel = screen.getByRole('complementary', { name: 'Live notes' });
+    expect(within(panel).getByText('Supplier sync').getAttribute('dir')).toBe('auto');
+    expect(within(panel).getByText('Delivery').getAttribute('dir')).toBe('auto');
+    expect(within(panel).getByText('Ships Tuesday').getAttribute('dir')).toBe('auto');
+    // The open topic's title too, with "(now)" outside it, where the interface's language puts it.
+    const open = within(panel).getByText('Packaging');
+    expect(open.getAttribute('dir')).toBe('auto');
+    expect(open.parentElement!.textContent).toBe('Packaging (now)');
+    expect(within(panel).getByText('Decision').closest('[dir="auto"]')).toBeNull();
+  });
+
   it('says when it is waiting for the first notes, when updates fail, and when it was turned off', () => {
     render(<LiveNotesPanel onOpenHistory={vi.fn()} />);
     expect(screen.getByText('Notes appear here as the conversation goes on.')).toBeInTheDocument();
