@@ -432,6 +432,11 @@ Expected: FAIL (module missing).
 
 - [ ] **Step 3: Implement** — move the row expressions into the hook; the rows and History read from it; no behaviour change in the rows.
 
+Copy (spec §10; en / zh_CN exactly, other locales translated):
+- Translate greyed, face to face: "Not available face to face: no service that transcribes alone supports it yet." / 「面对面时不能用：能单独转写的服务现在都不支持面对面。」
+- Translate greyed, transcriber: "This service translates as soon as it connects, so it cannot transcribe only. Choose a transcriber that can." / 「这个服务一连上就翻译，不能只转写。要只转写，先把转写换成能单独转写的服务。」
+- Speech rows with transcription only: "This session only transcribes." / 「这次只转写。」
+
 - [ ] **Step 4: Run the sections, settings and history suites**
 
 Run: `nice -n 19 npx vitest run src/components/Settings src/components/SettingsPage src/components/History src/components/providers`
