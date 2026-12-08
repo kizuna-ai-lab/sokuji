@@ -495,8 +495,8 @@ const useAudioStore = create<AudioStore>()(
       participantSourcesRead = (async () => {
         try {
           const fresh = await listSystemAudioSources();
-          // Nothing to list (web, extension, no system audio, or a failed read, which the lister reports as []): there
-          // is nothing to update, and the next open intent may read again.
+          // Nothing to list (web, extension, no system audio): there is nothing to update, and the next open intent
+          // may read again. A failed read rejects instead, and is reported below.
           if (fresh.length === 0) return;
           // A refresh that started, or applied its list, since this read began owns the list (a refresh already running
           // when the read began may apply first and hold the newer one); this one stays unstamped so the next intent may read.
@@ -538,6 +538,8 @@ const useAudioStore = create<AudioStore>()(
           if (savedAppKey) {
             set({ persistedParticipantAppKey: savedAppKey });
           }
+          // A failed read rejects, so it never stands for a list: it neither replaces the one shown nor counts as
+          // applied below, and an earlier refresh still running applies its own.
           const listed = await listSystemAudioSources();
           // A later refresh whose list is already applied holds a newer one.
           if (generation > refreshApplied) {
