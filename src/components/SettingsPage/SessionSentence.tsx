@@ -3,12 +3,14 @@
 // The sentence at the top of "Session and audio": the languages and who hears and who reads, in words. It sits above
 // the two tabs because it belongs to both (owner, 2026-12-08); the Line-up tab's speech stage reads the same choices.
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { presentProviders } from '../../providers/registry';
 import { useMode } from '../../stores/audioStore';
 import { useNavigateToSettings, useTextOnly } from '../../stores/settingsStore';
 import { ProviderLanguages } from '../providers/ProviderLanguages';
 import type { ReceiveChoice } from '../providers/LanguagePairSection';
 import { useHearingRows } from '../MainPanel/useHearingRows';
+import { wholeSystemConflict } from './SessionFlow';
 import { useSessionSwitches } from './sessionSwitches';
 
 /**
@@ -16,6 +18,7 @@ import { useSessionSwitches } from './sessionSwitches';
  * the same rules (useHearingRows); the speech stage is used only while a running leg is read aloud.
  */
 export function useReceiveChoices(locked: boolean) {
+  const { t } = useTranslation();
   const navigateToSettings = useNavigateToSettings();
   const hearing = useHearingRows(locked);
 
@@ -33,6 +36,11 @@ export function useReceiveChoices(locked: boolean) {
     hears: them.on,
     onChange: (hears) => { if (hears !== them.on) them.flip(); },
     blocked: them.blocked,
+    // The greyed word is fixed where it comes from: the other side's source (spec §7.1, owner, 2026-12-08).
+    go: wholeSystemConflict(hearing, locked) === 'none' ? undefined : {
+      label: t('settingsPage.flow.changeTheirAudio', "Change the other side's audio"),
+      onGo: () => navigateToSettings('participant-source'),
+    },
   };
   const openAudio = (side: 'theirs' | 'mine') => navigateToSettings(side === 'mine' ? 'speech-i-hear' : 'speech-other-hears');
   return { hearing, theirs, mine, openAudio };

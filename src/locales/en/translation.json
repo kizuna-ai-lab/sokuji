@@ -2062,6 +2062,9 @@
       "audio": "Microphone, speech and the other side's audio. Everything except \"Translation the other side hears\" can be changed during a session.",
       "display": "The same values as the buttons above the conversation and on the caption bar: change them on either side, and they apply at once. The main window and caption mode each keep their own."
     },
+    "flow": {
+      "changeTheirAudio": "Change the other side's audio"
+    },
     "audio": {
       "micHint": "Where my voice comes in",
       "otherHint": "Where the other side's voice comes in",

@@ -2062,6 +2062,9 @@
       "audio": "Microfono, voce e audio dell’altra parte. Tutto si può cambiare durante una sessione, tranne «Traduzione che sente l’altra parte».",
       "display": "Gli stessi valori dei pulsanti sopra la conversazione e della barra dei sottotitoli: ovunque li cambi, valgono subito. Finestra principale e modalità sottotitoli hanno ciascuna i propri."
     },
+    "flow": {
+      "changeTheirAudio": "Cambia l'audio dell'altra parte"
+    },
     "audio": {
       "micHint": "Da dove entra la mia voce",
       "otherHint": "Da dove entra la voce dell’altra parte",

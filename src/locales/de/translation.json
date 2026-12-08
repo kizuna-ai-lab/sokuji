@@ -2062,6 +2062,9 @@
       "audio": "Mikrofon, Sprachausgabe und der Ton der Gegenseite. Außer „Übersetzung, die die Gegenseite hört“ lässt sich alles während einer Sitzung ändern.",
       "display": "Dieselben Werte wie die Knöpfe über dem Gespräch und auf der Untertitelleiste: wo man sie ändert, ist gleich, sie gelten sofort. Hauptfenster und Untertitel-Modus haben jeweils eigene."
     },
+    "flow": {
+      "changeTheirAudio": "Audio der Gegenseite ändern"
+    },
     "audio": {
       "micHint": "Wo meine Stimme hereinkommt",
       "otherHint": "Wo die Stimme der Gegenseite hereinkommt",

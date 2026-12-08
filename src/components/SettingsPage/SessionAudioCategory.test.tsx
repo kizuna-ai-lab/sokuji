@@ -5,7 +5,7 @@ import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
 const env = vi.hoisted(() => ({ locked: false, picker: true }));
 vi.mock('../../utils/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/environment')>()),
-  isKizunaAIEnabled: () => true, isElectron: () => true, isExtension: () => false,
+  isKizunaAIEnabled: () => true, isElectron: () => true, isExtension: () => false, getEnvironment: () => 'electron',
 }));
 vi.mock('../../app/useRun', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../app/useRun')>()),
@@ -217,6 +217,40 @@ describe('the session and audio page', () => {
     settle();
     expect(tab('Audio')).toHaveAttribute('aria-selected', 'true');
     expect(document.getElementById('participant-section')).toHaveClass('highlight');
+  });
+
+  describe('the sentence\'s reasons', () => {
+    const SYSTEM = { deviceId: 'default', label: 'Entire system' };
+    const receive = () => props.languages.receive as { mine: { blocked: string | null; go?: { label: string; onGo(): void } }; onOpenAudio(side: string): void };
+    beforeEach(() => {
+      useAudioStore.setState({ mode: 'both', selectedParticipantSource: SYSTEM, participantCaptureWidened: false, participantSources: [SYSTEM] } as never);
+    });
+
+    it('with the whole system captured, the reason\'s button goes to the other side\'s source', () => {
+      open();
+      expect(receive().mine.blocked).toBeTruthy();
+      expect(receive().mine.go?.label).toBe("Change the other side's audio");
+      act(() => { receive().mine.go!.onGo(); });
+      settle();
+      expect(tab('Audio')).toHaveAttribute('aria-selected', 'true');
+      expect(document.getElementById('participant-source-section')).toHaveClass('highlight');
+    });
+
+    it('other reasons keep "Audio settings" and today\'s target', () => {
+      useAudioStore.setState({ selectedParticipantSource: { deviceId: 'app:pid:7', label: 'Zoom' } } as never);
+      open();
+      expect(receive().mine.go).toBeUndefined();
+      act(() => { receive().onOpenAudio('mine'); });
+      settle();
+      expect(document.getElementById('speech-i-hear-section')).toHaveClass('highlight');
+    });
+
+    it('during a session the reason is "Fixed for this session" and has no source button', () => {
+      env.locked = true;
+      open();
+      expect(receive().mine.blocked).toBe('Fixed for this session; stop it to change.');
+      expect(receive().mine.go).toBeUndefined();
+    });
   });
 
   it('lineup-translation lands on the shared Transcription and Translation card', () => {

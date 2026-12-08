@@ -409,6 +409,27 @@ describe('LanguagePairSection — hearing or reading, chosen in the sentence', (
   });
 });
 
+describe('LanguagePairSection — a reason with its own way out', () => {
+  it("a choice's own button replaces \"Audio settings\" and runs its own way; the other side keeps today's", () => {
+    const openAudio = vi.fn();
+    const onGo = vi.fn();
+    draw({ source: 'ja', target: 'en' }, undefined, {
+      sentence: { mode: 'both', textOnly: false },
+      receive: {
+        theirs: choice(true, 'audioPanel.otherHearsAlwaysSpeaks'),
+        mine: { ...choice(false, 'audioPanel.blockedWholeSystem'), go: { label: "Change the other side's audio", onGo } },
+        onOpenAudio: openAudio,
+      },
+    });
+    expect(screen.getAllByRole('button', { name: 'mainPanel.audioSettings' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: "Change the other side's audio" }));
+    expect(onGo).toHaveBeenCalledTimes(1);
+    expect(openAudio).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'mainPanel.audioSettings' }));
+    expect(openAudio).toHaveBeenCalledWith('theirs');
+  });
+});
+
 describe('LanguagePairSection — a language context (Stage 2 Volcengine AST2, choice 1)', () => {
   const opt = (value: string) => ({ value, name: value, englishName: value });
   /** Speaking offers en and ja; text also ko — Doubao AST 2.0's shape. */

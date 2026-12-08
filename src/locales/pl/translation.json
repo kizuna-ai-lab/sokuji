@@ -2062,6 +2062,9 @@
       "audio": "Mikrofon, mowa i dźwięk drugiej strony. Wszystko poza „Tłumaczenie, które słyszy druga strona” można zmienić w trakcie sesji.",
       "display": "Te same wartości co przyciski nad rozmową i na pasku napisów: gdziekolwiek je zmienisz, działają od razu. Okno główne i tryb napisów mają osobne."
     },
+    "flow": {
+      "changeTheirAudio": "Zmień dźwięk drugiej strony"
+    },
     "audio": {
       "micHint": "Skąd wchodzi mój głos",
       "otherHint": "Skąd wchodzi głos drugiej strony",

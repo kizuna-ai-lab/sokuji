@@ -2062,6 +2062,9 @@
       "audio": "Microfoon, spraak en het geluid van de andere kant. Alles behalve ‘Vertaling die de andere kant hoort’ kun je tijdens een sessie wijzigen.",
       "display": "Dezelfde waarden als de knoppen boven het gesprek en op de ondertitelbalk: waar je ze ook wijzigt, ze gelden meteen. Het hoofdvenster en de ondertitelmodus hebben elk hun eigen."
     },
+    "flow": {
+      "changeTheirAudio": "Audio van de andere kant wijzigen"
+    },
     "audio": {
       "micHint": "Waar mijn stem binnenkomt",
       "otherHint": "Waar de stem van de andere kant binnenkomt",

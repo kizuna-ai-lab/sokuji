@@ -13,7 +13,8 @@ vi.mock('../../utils/environment', async (importOriginal) => ({
   isMacOS: () => true, isWindows: () => false, isLinux: () => false,
 }));
 
-import { SessionFlow } from './SessionFlow';
+import { SessionFlow, wholeSystemConflict } from './SessionFlow';
+import type { useHearingRows } from '../MainPanel/useHearingRows';
 import useAudioStore from '../../stores/audioStore';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
@@ -223,5 +224,66 @@ describe('SessionFlow — the drawing or the switch list', () => {
     render(<SessionFlow locked={false} />);
     fireEvent.click(screen.getByRole('switch', { name: 'After' }));
     expect(screen.getByRole('group', { name: 'Before notes are written' })).toBeInTheDocument();
+  });
+});
+
+// Spec §7.2–§7.3: the whole system captured as the other side's voice is the conflict the drawing marks in amber.
+describe('SessionFlow — the whole-system conflict', () => {
+  const SYSTEM = { deviceId: 'default', label: 'Entire system' };
+  const box = (text: string) => [...document.querySelectorAll('.sound-flow__box')].find((b) => b.textContent === text)!;
+  const iHearLine = () => document.querySelector('[data-leg="iHear"]')!;
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ width: 800 } as DOMRect));
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    useAudioStore.setState({ participantSources: [SYSTEM, ZOOM], selectedParticipantSource: SYSTEM });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it("marks the other side's voice amber, with \"not in effect yet\" only when hear was chosen", () => {
+    const { unmount } = render(<SessionFlow locked={false} />);
+    expect(box("The other side's voice")).toHaveClass('is-warn');
+    expect(iHearLine().textContent).toMatch(/Translation I hear.*· not in effect yet/);
+    unmount();
+    // A stored "read" (or a speech stage that never speaks): amber, plain label.
+    useRoutingStore.setState({ participantSpeech: false });
+    render(<SessionFlow locked={false} />);
+    expect(box("The other side's voice")).toHaveClass('is-warn');
+    expect(iHearLine().textContent).not.toContain('not in effect yet');
+  });
+
+  it('sends the amber box to the other side\'s source', () => {
+    render(<SessionFlow locked={false} />);
+    fireEvent.click(box("The other side's voice").closest('.sound-flow__go') ?? box("The other side's voice"));
+    expect(useSettingsStore.getState().settingsNavigationTarget).toBe('participant-source');
+  });
+
+  it('choosing an application source turns hear on without changing the stored choice', () => {
+    useRoutingStore.setState({ participantSpeech: true });
+    const { unmount } = render(<SessionFlow locked={false} />);
+    expect(iHearLine()).toHaveClass('is-off');
+    unmount();
+    act(() => { useAudioStore.getState().selectParticipantSource(ZOOM); });
+    render(<SessionFlow locked={false} />);
+    expect(useRoutingStore.getState().participantSpeech).toBe(true);
+    expect(box("The other side's voice")).not.toHaveClass('is-warn');
+    expect(iHearLine()).toHaveClass('is-on');
+    expect(iHearLine().textContent).not.toContain('not in effect yet');
+  });
+});
+
+describe('wholeSystemConflict', () => {
+  type Rows = ReturnType<typeof useHearingRows>;
+  const rows = (over: Partial<Rows>) => ({ themLocked: false, participantOffered: true, recaptured: true, wantsHear: true, ...over }) as Rows;
+
+  it("is 'none' unless the whole-system reason is what blocks \"I hear\"", () => {
+    expect(wholeSystemConflict(rows({}), true)).toBe('none');
+    expect(wholeSystemConflict(rows({ themLocked: true }), false)).toBe('none');
+    expect(wholeSystemConflict(rows({ participantOffered: false }), false)).toBe('none');
+    expect(wholeSystemConflict(rows({ recaptured: false }), false)).toBe('none');
+  });
+
+  it("is 'blocked-wanted' when hear is wanted, 'blocked' when it is not (a stored read, or a speech stage that never speaks)", () => {
+    expect(wholeSystemConflict(rows({ wantsHear: true }), false)).toBe('blocked-wanted');
+    expect(wholeSystemConflict(rows({ wantsHear: false }), false)).toBe('blocked');
   });
 });

@@ -2062,6 +2062,9 @@
       "audio": "Mikrofon, pertuturan dan audio pihak lain. Semuanya boleh diubah semasa sesi kecuali “Terjemahan yang didengar pihak lain”.",
       "display": "Nilai yang sama dengan butang di atas perbualan dan pada bar sari kata: diubah di mana-mana pun, ia berkuat kuasa serta-merta. Tetingkap utama dan mod sari kata ada nilai masing-masing."
     },
+    "flow": {
+      "changeTheirAudio": "Tukar audio pihak lain"
+    },
     "audio": {
       "micHint": "Dari mana suara saya masuk",
       "otherHint": "Dari mana suara pihak lain masuk",

@@ -2062,6 +2062,9 @@
       "audio": "Micro, giọng nói và âm thanh của phía bên kia. Mọi thứ đều đổi được trong phiên, trừ “Bản dịch phía bên kia nghe”.",
       "display": "Cùng giá trị với các nút phía trên cuộc hội thoại và trên thanh phụ đề: đổi ở đâu cũng vậy, có hiệu lực ngay. Cửa sổ chính và chế độ phụ đề có giá trị riêng."
     },
+    "flow": {
+      "changeTheirAudio": "Đổi âm thanh của bên kia"
+    },
     "audio": {
       "micHint": "Giọng tôi đi vào từ đâu",
       "otherHint": "Giọng phía bên kia đi vào từ đâu",

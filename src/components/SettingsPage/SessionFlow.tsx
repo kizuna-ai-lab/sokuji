@@ -22,6 +22,16 @@ import { SessionSwitchList } from './SessionSwitchList';
 import { useSessionSwitches } from './sessionSwitches';
 import { useFlowFits } from './useFlowFits';
 
+/**
+ * Whether the other side's voice is captured as the whole system while "I hear" is blocked by exactly that (spec §7.1,
+ * owner, 2026-12-08): the same conditions as the sentence's lock reason `audioPanel.blockedWholeSystem`. 'blocked-wanted'
+ * when hear is what the settings ask for, so the drawing can say it is not in effect yet.
+ */
+export function wholeSystemConflict(h: ReturnType<typeof useHearingRows>, locked: boolean): 'none' | 'blocked' | 'blocked-wanted' {
+  if (locked || h.themLocked || !h.participantOffered || !h.recaptured) return 'none';
+  return h.wantsHear ? 'blocked-wanted' : 'blocked';
+}
+
 export function SessionFlow({ locked }: { locked: boolean }) {
   const { t } = useTranslation();
   const found = usePlan();
@@ -59,8 +69,7 @@ export function SessionFlow({ locked }: { locked: boolean }) {
       passthroughOn={virtualBus && (isRealVoicePassthroughEnabled || pushToTranslate)}
       passthroughPercent={Math.round(realVoicePassthroughVolume * 100)}
       virtualBus={virtualBus}
-      // The whole-system conflict's rule comes with the sentence's amber mark.
-      conflict="none"
+      conflict={wholeSystemConflict(hearing, locked)}
       // The notes card exists only in Electron, so the box and its way in appear only there (spec §5.6).
       notes={isElectron() ? { on: notesOn } : undefined}
       switches={switches}

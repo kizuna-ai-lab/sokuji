@@ -2062,6 +2062,9 @@
       "audio": "Mikrofon, konuşma ve karşı tarafın sesi. “Karşı tarafın duyduğu çeviri” dışında her şey oturum sırasında değiştirilebilir.",
       "display": "Konuşmanın üstündeki ve altyazı çubuğundaki düğmelerle aynı değerler: nerede değiştirirseniz değiştirin hemen uygulanır. Ana pencere ve altyazı modu ayrı değerler tutar."
     },
+    "flow": {
+      "changeTheirAudio": "Karşı tarafın sesini değiştir"
+    },
     "audio": {
       "micHint": "Sesimin nereden geldiği",
       "otherHint": "Karşı tarafın sesinin nereden geldiği",

@@ -71,6 +71,8 @@ export interface ReceiveChoice {
   onChange(hears: boolean): void;
   /** Why it cannot be changed now, said beside it; null when it can. */
   blocked: string | null;
+  /** A way out of the reason that is not the audio settings (owner, 2026-12-08): the reason's button says this and goes there. */
+  go?: { label: string; onGo(): void };
 }
 
 /** The sentence's two words as choices: the other side's (my leg) and mine (theirs), and the way to the audio settings. */
@@ -275,12 +277,15 @@ export function LanguagePairSection({ provider, settings, pair, onChange, disabl
   };
   // Why a side's word cannot change, under the row it belongs to; its link opens that side's switch.
   const reasonFor = (side: 'theirs' | 'mine') => {
-    const text = (side === 'theirs' ? theirs : mine)?.blocked;
+    const choice = side === 'theirs' ? theirs : mine;
+    const text = choice?.blocked;
     if (!text) return null;
     return (
       <p className="language-receive-reason" id={`${id}-reason-${side}`} data-side={side}>
         <span>{text}</span>
-        {receive?.onOpenAudio && (
+        {choice?.go ? (
+          <button type="button" className="language-receive-reason__link" onClick={choice.go.onGo}>{choice.go.label}</button>
+        ) : receive?.onOpenAudio && (
           <button type="button" className="language-receive-reason__link" onClick={() => receive.onOpenAudio?.(side)}>
             {t('mainPanel.audioSettings', 'Audio settings')}
           </button>

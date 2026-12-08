@@ -2062,6 +2062,9 @@
       "audio": "Microfone, fala e o áudio do outro lado. Tudo, exceto “Tradução que o outro lado ouve”, pode ser alterado durante uma sessão.",
       "display": "Os mesmos valores dos botões acima da conversa e da barra de legendas: onde quer que mude, vale na hora. A janela principal e o modo legenda têm os seus próprios."
     },
+    "flow": {
+      "changeTheirAudio": "Alterar o áudio do outro lado"
+    },
     "audio": {
       "micHint": "Por onde entra a minha voz",
       "otherHint": "Por onde entra a voz do outro lado",

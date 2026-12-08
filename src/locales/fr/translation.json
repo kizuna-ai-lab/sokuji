@@ -2062,6 +2062,9 @@
       "audio": "Micro, voix et son de l’autre partie. Tout se modifie pendant une session, sauf « Traduction entendue par l’autre partie ».",
       "display": "Les mêmes valeurs que les boutons au-dessus de la conversation et sur la barre de sous-titres : où qu’on les change, elles s’appliquent aussitôt. La fenêtre principale et le mode sous-titres ont chacun les leurs."
     },
+    "flow": {
+      "changeTheirAudio": "Changer l'audio de l'autre côté"
+    },
     "audio": {
       "micHint": "Par où arrive ma voix",
       "otherHint": "Par où arrive la voix de l’autre partie",

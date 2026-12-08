@@ -2062,6 +2062,9 @@
       "audio": "Mikropono, pagsasalita, at audio ng kabilang panig. Mababago ang lahat habang may session maliban sa “Salin na naririnig ng kabilang panig”.",
       "display": "Pareho ng mga button sa itaas ng usapan at sa caption bar: saanman baguhin, agad itong gumagana. May kani-kaniyang setting ang pangunahing window at caption mode."
     },
+    "flow": {
+      "changeTheirAudio": "Baguhin ang audio ng kabilang panig"
+    },
     "audio": {
       "micHint": "Saan pumapasok ang boses ko",
       "otherHint": "Saan pumapasok ang boses ng kabilang panig",
