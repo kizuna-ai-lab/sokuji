@@ -109,6 +109,7 @@ import { useRoutingStore } from '../../stores/routingStore';
 import { useModelStore } from '../../stores/modelStore';
 import { useNativeModelStore } from '../../stores/nativeModelStore';
 import { providerTarget } from './accountRows';
+import { FOOTER_VALUE } from '../providers/ProviderOption';
 
 const soniox = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null };
 /** What the composer answers for a voice that is not offered alone: no released line-up is refused so. */
@@ -314,7 +315,26 @@ describe('languages and line-up', () => {
         const all = options(name);
         const last = all[all.length - 1];
         expect([name, last.textContent, last.disabled]).toEqual([name, MORE, true]);
-        expect(last.value).not.toBe('');
+        expect(last.value).toBe(FOOTER_VALUE);
+      }
+    });
+
+    it('ends a list the same way where the select draws rich options: plain text, not selectable, not a card', () => {
+      baseSelect.rich = true;
+      try {
+        useLineUpStore.setState({ lineUp: here, stored: true });
+        render(<LineUpCategory locked={false} />);
+        for (const name of ['Transcription', 'Translation', 'Speech']) {
+          const all = options(name);
+          const last = all[all.length - 1];
+          expect([name, last.textContent, last.disabled, last.value]).toEqual([name, MORE, true, FOOTER_VALUE]);
+          expect(last.classList.contains('provider-select__more')).toBe(true);
+          expect(last.querySelector('.provider-select__text')).toBeNull();
+          // Only the last one is the line: every other option is a card.
+          expect(all.slice(0, -1).every((o) => o.querySelector('.provider-select__text') !== null)).toBe(true);
+        }
+      } finally {
+        baseSelect.rich = false;
       }
     });
 

@@ -65,7 +65,8 @@ export function optionText(m: ProviderOptionModel, recommend: (name: string) => 
   return note ? `${named} (${note})` : named;
 }
 
-const FOOTER_VALUE = '__footer__';
+/** The value of a list's last line, which is no choice. */
+export const FOOTER_VALUE = '__footer__';
 
 export function ProviderOption({ model: m, rich, recommendedLabel }: { model: ProviderOptionModel; rich: boolean; recommendedLabel?: string }) {
   const { t } = useTranslation();
