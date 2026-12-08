@@ -7,28 +7,20 @@
 // group with none is not drawn.
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AUTO } from '../../lib/provider/languages';
-import { useLanguageLabel } from '../../lib/language';
 import ToggleSwitch from '../Settings/shared/ToggleSwitch';
 import { useFaceToFace } from '../MainPanel/useFaceToFace';
 import type { SessionSwitch, SwitchId } from './sessionSwitches';
+import { usePlaysOn, useSwitchNames } from './switchNames';
 
 export function SessionSwitchList({ switches, faceToFace }: { switches: Partial<Record<SwitchId, SessionSwitch>>; faceToFace: boolean }) {
   const { t } = useTranslation();
   const f2f = useFaceToFace();
-  const languageName = useLanguageLabel();
-  // Face to face, a row picks where one language's translation plays, so it is named by that language (as the Audio rows are).
-  const playsOn = (code: string | null, fallback: string) => (faceToFace && code !== null && code !== AUTO
-    ? t('audioPanel.playsOn', '{{language}} translation plays on', { language: languageName(code) })
-    : fallback);
+  const base = useSwitchNames();
+  const { playsOn } = usePlaysOn(faceToFace);
   const names: Record<SwitchId, string> = {
-    translate: t('settingsPage.audio.flow.translate', 'Translate'),
-    otherHears: playsOn(f2f.other, t('settingsPage.audio.flow.switchOtherHears', 'The other side hears')),
-    iHear: playsOn(f2f.me, t('settingsPage.audio.flow.switchIHear', 'I hear')),
-    meToo: t('audioPanel.meToo', 'I hear it too'),
-    passthrough: t('audioPanel.realVoicePassthrough', 'Passthrough'),
-    liveNotes: t('settingsPage.audio.flow.switchLive', 'Live'),
-    notesAfter: t('settingsPage.audio.flow.switchAfter', 'After'),
+    ...base,
+    otherHears: playsOn(f2f.other, base.otherHears),
+    iHear: playsOn(f2f.me, base.iHear),
   };
   const groups: Array<{ name: string; ids: SwitchId[]; hint?: string }> = [
     { name: t('settingsPage.audio.flow.groupBoth', 'Both sides'), ids: ['translate'], hint: t('settingsPage.audio.flow.translateHint', 'Off = transcribe only') },

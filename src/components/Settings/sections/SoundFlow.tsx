@@ -20,6 +20,7 @@ import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode } fr
 import { useTranslation } from 'react-i18next';
 import { RUN_STAGES, type RunStage } from '../../../lib/lineup/types';
 import type { SessionSwitch, SwitchId } from '../../SettingsPage/sessionSwitches';
+import { useSwitchNames } from '../../SettingsPage/switchNames';
 import { FlowSwitch } from './FlowSwitch';
 
 /** Where a part of the drawing takes you: a `navigateToSettings` target (the page scrolls to `#<target>-section`). */
@@ -198,19 +199,10 @@ export function SoundFlow({
   const notInEffect = `${iHearName} ${t('settingsPage.audio.flow.notInEffect', '· not in effect yet')}`;
   // Translate is drawn on both rows and moves as one: hovering either copy lights both.
   const [translateHover, setTranslateHover] = useState(false);
-  const translateName = names.translation;
   const translateTip = switches.translate?.on
     ? t('settingsPage.audio.flow.translateTipOn', 'Translate · on. Off means transcribe only; both rows change together.')
     : t('settingsPage.audio.flow.translateTipOff', 'Translate · off: this session only transcribes.');
-  const switchNames: Record<SwitchId, string> = {
-    translate: translateName,
-    otherHears: t('settingsPage.audio.flow.switchOtherHears', 'The other side hears'),
-    iHear: t('settingsPage.audio.flow.switchIHear', 'I hear'),
-    meToo: meTooName,
-    passthrough: passthroughName,
-    liveNotes: t('settingsPage.audio.flow.switchLive', 'Live'),
-    notesAfter: t('settingsPage.audio.flow.switchAfter', 'After'),
-  };
+  const switchNames = useSwitchNames();
   /** A switch on its line at (x, y), when its row is offered; `named`: its name written left of it, in this room. */
   const flowSwitch = (id: SwitchId, x: number, y: number, extra?: { focusable?: boolean; tip?: string; hover?: boolean; onHover?: (on: boolean) => void; lockSide?: 'above' | 'right' | 'inside'; inBox?: boolean; named?: number }) => {
     const sw = switches[id];
