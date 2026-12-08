@@ -18,7 +18,7 @@ const LANG_ALIASES: Record<string, string> = {
 const canonLang = (l: string): string => LANG_ALIASES[l] ?? l;
 
 /** `['multi']` matches any language; otherwise the language must be listed (alias-aware). */
-export function supportsLanguage(opt: { languages?: string[] }, lang: string): boolean {
+export function supportsLanguage(opt: { languages?: readonly string[] }, lang: string): boolean {
   if (!opt.languages) return false;
   if (opt.languages.includes('multi')) return true;
   const want = canonLang(lang);
