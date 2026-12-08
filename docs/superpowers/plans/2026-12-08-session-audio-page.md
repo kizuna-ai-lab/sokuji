@@ -93,9 +93,9 @@ Expected: PASS, no type errors.
 ### Task 2: The transcription-only flag, the composer and the store
 
 **Files:**
-- Modify: `src/lib/lineup/types.ts:25-30` (`LineUp`), `src/lib/plan/types.ts:29-42` (codes), `src/lib/plan/compose.ts:68`, `src/lib/plan/fromStores.ts:60-78` (`storedPlan`), `src/lib/plan/choose.ts:45`, `src/stores/lineUpStore.ts` (interface :43-71, `isStoredLineUp` :77-83, `replace`)
+- Modify: `src/lib/lineup/types.ts:25-30` (`LineUp`), `src/lib/plan/types.ts:29-42` (codes), `src/lib/plan/compose.ts:68`, `src/lib/plan/fromStores.ts:60-78` (`storedPlan`), `src/lib/plan/choose.ts:45`, `src/stores/lineUpStore.ts` (interface :43-71, `isStoredLineUp` :77-83, `replace`), notice texts for the two new codes in all 30 `src/locales/*/translation.json` (next to `lineup_incomplete`, en line ~1644) — `noticeText.test.ts` wants a text for every run notice code, so the texts come with the codes
 - Create: `src/lib/plan/transcribesAlone.ts`
-- Test: `src/lib/plan/compose.test.ts`, `src/lib/plan/choose.test.ts`, `src/lib/plan/transcribesAlone.test.ts`, `src/stores/lineUpStore.test.ts`, `src/lib/plan/fromStores.test.ts`
+- Test: `src/lib/plan/compose.test.ts`, `src/lib/plan/choose.test.ts`, `src/lib/plan/transcribesAlone.test.ts`, `src/stores/lineUpStore.test.ts`, `src/lib/plan/fromStores.test.ts`, `src/lib/view/noticeTargets.test.ts`
 
 **Interfaces:**
 - Consumes: `StageUnits`, `transcribesOnly` (Task 1).
@@ -141,7 +141,10 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-`compose`: when `lineUp.transcriptionOnly`, return before today's loop: transcription option missing → `lineup_incomplete`; host not offered → `lineup_not_offered`; `transcriptionAloneUnit(host, settings)` missing → `lineup_not_transcribing_alone`; else `{ units: [u], byStage: { transcription: u } }`. `storedPlan`: the stages it waits on are `['transcription']` when the flag is on. `choose`: carry the flag through unchanged. Store: `isStoredLineUp` accepts an optional boolean `transcriptionOnly`.
+`compose`: when `lineUp.transcriptionOnly`, return before today's loop: transcription option missing → `lineup_incomplete`; host not offered → `lineup_not_offered`; `transcriptionAloneUnit(host, settings)` missing → `lineup_not_transcribing_alone`; else `{ units: [u], byStage: { transcription: u } }`. `storedPlan`: the stages it waits on are `['transcription']` when the flag is on. `choose`: carry the flag through unchanged. Store: `isStoredLineUp` accepts an optional boolean `transcriptionOnly`. Notices (en / zh_CN exactly; other locales translated):
+- `lineup_not_transcribing_alone`: "Translate is off (transcribe only), and {{provider}} cannot transcribe on its own. Choose another service for transcription, or turn Translate back on." / 「「翻译」已关掉（只转写），{{provider}} 不能单独转写。请为转写另选一个服务，或重新打开「翻译」。」
+- `lineup_face_to_face_transcribing_only`: "Transcribe only is not available face to face. Turn Translate back on, or have the other side join from a meeting." / 「面对面时不能只转写。请重新打开「翻译」，或把对方改为在会议里。」
+Both lead to the `lineup` target (`lib/view/noticeTargets.ts` already sends every `lineup_*` code there; add them to its test).
 
 - [ ] **Step 4: Run them to see them pass, plus the plan and store suites**
 
@@ -153,11 +156,11 @@ Expected: PASS.
 ### Task 3: The session runs a transcription-only plan
 
 **Files:**
-- Modify: `src/lib/session/shape.ts:114-149` (`planLanguages`), `src/lib/plan/checks.ts:96-130, 153+` (face-to-face, notices), `src/lib/lineup/types.ts:11` (`StageIds`), `src/lib/lineup/catalog.ts:81, 109-115`, `src/lib/history/services.ts:10`, `src/lib/export/exporter.ts:89`, notice texts in all 30 `src/locales/*/translation.json` (next to `lineup_incomplete`, en line ~1644)
+- Modify: `src/lib/session/shape.ts:114-149` (`planLanguages`), `src/lib/plan/checks.ts:96-130, 153+` (face-to-face, notices), `src/lib/lineup/types.ts:11` (`StageIds`), `src/lib/lineup/catalog.ts:81, 109-115`, `src/lib/history/services.ts:10`, `src/lib/export/exporter.ts:89`
 - Test: `src/lib/session/shape.test.ts`, `src/lib/plan/checks.test.ts`, `src/lib/lineup/catalog.test.ts` (or the file holding `stageIdsFor` tests), `src/providers/soniox/transcriptionAlone.run.test.ts`
 
 **Interfaces:**
-- Consumes: Task 1 readers, Task 2 codes and flag.
+- Consumes: Task 1 readers, Task 2 codes (with their notice texts) and flag.
 - Produces:
   - `StageIds = Readonly<{ transcription: string; translation: string | null; speech: string | null }>` — null: no unit ran that stage.
   - `stageIdsFor(lineUp, stored, providerId)`: for a stored transcription-only line-up `{ transcription, translation: null, speech: null }`.
@@ -196,10 +199,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-`planLanguages`: for `transcribesOnly(plan)`, `sources` = the transcriber's; `targets(source)` = the transcriber's sources without `AUTO` and without `source`; `reverse` as today. D20 stays (`shape.ts:264-280` unchanged). Notices (en / zh_CN; other locales translated):
-- `lineup_not_transcribing_alone`: "Translate is off (transcribe only), and {{provider}} cannot transcribe on its own. Choose another service for transcription, or turn Translate back on." / 「「翻译」已关掉（只转写），{{provider}} 不能单独转写。请为转写另选一个服务，或重新打开「翻译」。」
-- `lineup_face_to_face_transcribing_only`: "Transcribe only is not available face to face. Turn Translate back on, or have the other side join from a meeting." / 「面对面时不能只转写。请重新打开「翻译」，或把对方改为在会议里。」
-Both lead to the `lineup` target (`lib/view/noticeTargets.ts` already sends every `lineup_*` code there; add them to its test).
+`planLanguages`: for `transcribesOnly(plan)`, `sources` = the transcriber's; `targets(source)` = the transcriber's sources without `AUTO` and without `source`; `reverse` as today. D20 stays (`shape.ts:264-280` unchanged). The two notices' texts came with their codes in Task 2.
 
 - [ ] **Step 4: Run the session, plan, history and export suites**
 
