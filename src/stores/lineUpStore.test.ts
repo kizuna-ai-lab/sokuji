@@ -291,6 +291,22 @@ describe('the line-up store', () => {
     expect(stored.get(PROVIDER_KEY)).toBe('openai_compatible');
   });
 
+  it('with nothing stored and a provider this build does not offer, the fallback is the WASM/WebGPU engine though the native engine is listed above it', async () => {
+    // The pickers list the native engine first, but whether it runs on this machine is answered later, over IPC: a
+    // fallback that picked it could store a line-up that never starts. The line-up notice offers the move later.
+    const local = hosts.filter((p) => p.id === 'local_native' || p.id === 'local_inference')
+      .sort((a, b) => (a.id === 'local_native' ? -1 : b.id === 'local_native' ? 1 : 0));
+    expect(local.map((p) => p.id)).toEqual(['local_native', 'local_inference']);
+    registerPresentProviders(() => local);
+    try {
+      stored.set(PROVIDER_KEY, 'openai_compatible');
+      await useLineUpStore.getState().load();
+      expect(useLineUpStore.getState().lineUp?.transcription).toBe('local_inference');
+    } finally {
+      registerPresentProviders(() => hosts);
+    }
+  });
+
   it.each(['unlock', 'superseded'] as const)('a run that locks the store while the migration writes: the line-up shown waits for the run (%s)', async (how) => {
     stored.set(PROVIDER_KEY, 'openai_compatible');
     let release!: () => void;
