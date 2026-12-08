@@ -142,11 +142,50 @@ export class GemmaStrategy implements Strategy {
   }
 }
 
+/** The app's language code → PLaMo's (its own list uses zh-hans and tl). */
+export function plamoLang(code: string): string {
+  if (code === 'zh') return 'zh-hans';
+  if (code === 'fil') return 'tl';
+  return code.toLowerCase();
+}
+
+/**
+ * PLaMo 3 Translate: its PFML3 markup rendered here (llama.cpp adds <|plamo:bos|>; the model ends on <|plamo:tag|>).
+ * A prompt has no place in it. `<|plamo:` in the text is broken up: the tokenizer parses special tokens, so a
+ * transcript could otherwise close the input.
+ */
+export class PlamoStrategy implements Strategy {
+  readonly maxTokens = 512;
+  readonly honoursCustomPrompt = false;
+  build(text: string, _systemPrompt: string, src: string, tgt: string): Built {
+    const body = pyStrip(text).replaceAll('<|plamo:', '<|plamo ');
+    const input = src ? `<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>${plamoLang(src)}` : '<|plamo:tag|>input';
+    return {
+      mode: 'complete',
+      payload: `<|plamo:tag|>dataset<|plamo:msg|>translation${input}<|plamo:msg|>${body}`
+        + `<|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>${plamoLang(tgt)}<|plamo:msg|>`,
+      prefill: null,
+    };
+  }
+}
+
+/** LFM2-350M-ENJP-MT: the system prompt it was trained on decides the direction; a prompt has no place. */
+export class Lfm2EnJaStrategy implements Strategy {
+  readonly maxTokens = 512;
+  readonly honoursCustomPrompt = false;
+  build(text: string, _systemPrompt: string, _src: string, tgt: string): Built {
+    const system = tgt === 'ja' ? 'Translate to Japanese.' : 'Translate to English.';
+    return { mode: 'chat', payload: [{ role: 'system', content: system }, { role: 'user', content: pyStrip(text) }], prefill: null };
+  }
+}
+
 export const STRATEGIES: Readonly<Record<string, Strategy>> = {
   qwen: new QwenStrategy(),
   hunyuan: new HunyuanStrategy(),
   'hunyuan-1.8b': new Hunyuan18bStrategy(),
   gemma: new GemmaStrategy(),
+  plamo: new PlamoStrategy(),
+  'lfm2-enjp': new Lfm2EnJaStrategy(),
 };
 
 /** A self-rendered chatml prompt for a GGUF whose chat template the library's formatter does not know. */
