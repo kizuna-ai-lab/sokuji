@@ -12,6 +12,7 @@ import { SonioxVoiceField, useByokVoiceSource, type VoiceSourceHook } from './So
 import { sonioxSharedBoth, type SonioxSettings as S } from './settings';
 import { ALL_STAGES, SP, TR, TR_TL } from '../../lib/lineup/types';
 import { StagePart } from '../../components/providers/stageParts';
+import { OnOffSwitch } from '../../components/providers/OnOffSwitch';
 import { useLineUpStore } from '../../stores/lineUpStore';
 
 const helpIcon = <CircleHelp className="tooltip-trigger" size={14} style={{ marginLeft: '8px' }} />;
@@ -56,6 +57,9 @@ export function createSonioxSettingsView({ providerId, managed, useVoiceSource }
     const splitBothReason = t('settings.sonioxAgentTextSplitBoth', 'Off in two-way mode with separate sessions: there it did not keep the read-aloud out of recognition and made it harder to recognize someone talking over it. Your setting is kept.');
     // Only the other side's leg numbers its people, and face-to-face never shows them.
     const labelsPeople = !faceToFace && legs?.includes('participant') === true;
+    const sharedName = t('settings.sonioxSharedSession', 'Shared session in Both mode');
+    const agentTextName = t('settings.sonioxAgentText', 'Use the read-aloud text to improve recognition');
+    const labelsName = t('settings.sonioxSpeakerLabels', 'Speaker labels');
     return (
       <VoicePreviewContext.Provider value={preview ?? null}>
         {/* Each part names the stages it acts on, for the line-up page's stage cards (mock v19). */}
@@ -98,19 +102,13 @@ export function createSonioxSettingsView({ providerId, managed, useVoiceSource }
         {!alone && (
         <div className="settings-section" id="soniox-settings-section">
           <h2>
-            {t('settings.sonioxSharedSession', 'Shared session in Both mode')}
+            {sharedName}
             <Tooltip content={sharedSessionHelp} position="top">{helpIcon}</Tooltip>
           </h2>
           <div className="setting-item">
-            <div className="turn-detection-options">
-              {/* Only Both mode shares a session: outside it the choice is shown, inert (the old lock, `ProviderSpecificSettings.tsx:1741`). */}
-              <button type="button" className={`option-button ${shared ? 'active' : ''}`} aria-pressed={shared} onClick={() => update({ bothModeSharedSession: true })} disabled={disabled || !inBoth || faceToFace}>
-                {t('settings.enabled', 'Enabled')}
-              </button>
-              <button type="button" className={`option-button ${!shared ? 'active' : ''}`} aria-pressed={!shared} onClick={() => update({ bothModeSharedSession: false })} disabled={disabled || !inBoth || faceToFace}>
-                {t('settings.disabled', 'Disabled')}
-              </button>
-            </div>
+            {/* On/off as a switch, as on the General page (owner, 2026-12-09). Only Both mode shares a session: outside it
+                the choice is shown, inert (the old lock, `ProviderSpecificSettings.tsx:1741`). */}
+            <OnOffSwitch label={sharedName} value={shared} onChange={(bothModeSharedSession) => update({ bothModeSharedSession })} disabled={disabled || !inBoth || faceToFace} />
           </div>
           {faceToFace && (
             <div className="setting-item">
@@ -128,36 +126,22 @@ export function createSonioxSettingsView({ providerId, managed, useVoiceSource }
         <StagePart stages={TR}>
         <div className="settings-section" id="soniox-agent-text-section">
           <h2>
-            {t('settings.sonioxAgentText', 'Use the read-aloud text to improve recognition')}
+            {agentTextName}
             <Tooltip content={[agentTextHelp, ...(splitBoth ? [splitBothReason] : [])].join('\n')} position="top">{helpIcon}</Tooltip>
           </h2>
           <div className="setting-item">
-            <div className="turn-detection-options" title={splitBoth ? splitBothReason : undefined}>
-              <button type="button" className={`option-button ${agentTextOn ? 'active' : ''}`} aria-pressed={agentTextOn} onClick={() => update({ agentText: true })} disabled={disabled || splitBoth}>
-                {t('settings.enabled', 'Enabled')}
-              </button>
-              <button type="button" className={`option-button ${!agentTextOn ? 'active' : ''}`} aria-pressed={!agentTextOn} onClick={() => update({ agentText: false })} disabled={disabled || splitBoth}>
-                {t('settings.disabled', 'Disabled')}
-              </button>
-            </div>
+            <OnOffSwitch label={agentTextName} value={agentTextOn} onChange={(agentText) => update({ agentText })} disabled={disabled || splitBoth} title={splitBoth ? splitBothReason : undefined} />
           </div>
         </div>
 
         {labelsPeople && (
           <div className="settings-section" id="soniox-speaker-labels-section">
             <h2>
-              {t('settings.sonioxSpeakerLabels', 'Speaker labels')}
+              {labelsName}
               <Tooltip content={t('settings.sonioxSpeakerLabelsTooltip', "Numbers the other side's people — Speaker 1, Speaker 2… — once more than one voice is heard.\n\nIt can mistake one person for several. Disabled: no numbers are shown.\n\nApplies from the next session.")} position="top">{helpIcon}</Tooltip>
             </h2>
             <div className="setting-item">
-              <div className="turn-detection-options">
-                <button type="button" className={`option-button ${settings.speakerLabels ? 'active' : ''}`} aria-pressed={settings.speakerLabels} onClick={() => update({ speakerLabels: true })} disabled={disabled}>
-                  {t('settings.enabled', 'Enabled')}
-                </button>
-                <button type="button" className={`option-button ${!settings.speakerLabels ? 'active' : ''}`} aria-pressed={!settings.speakerLabels} onClick={() => update({ speakerLabels: false })} disabled={disabled}>
-                  {t('settings.disabled', 'Disabled')}
-                </button>
-              </div>
+              <OnOffSwitch label={labelsName} value={settings.speakerLabels} onChange={(speakerLabels) => update({ speakerLabels })} disabled={disabled} />
             </div>
           </div>
         )}

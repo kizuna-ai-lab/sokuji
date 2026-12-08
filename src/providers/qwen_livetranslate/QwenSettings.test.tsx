@@ -143,34 +143,36 @@ describe('QwenSettingsView (spec §4, §7)', () => {
 
 describe('QwenSettingsView, speaker labels', () => {
   const labelsSection = () => document.getElementById('qwen-speaker-labels-section');
-  const pills = () => within(labelsSection() as HTMLElement);
+  const toggle = () => within(labelsSection() as HTMLElement).getByRole('switch', { name: 'Speaker labels' });
   const BOTH = ['speaker', 'participant'] as const;
 
-  it('the pills show the stored choice, write it, and are locked while a run is on', () => {
+  it('the switch shows the stored choice, writes it, and is locked while a run is on', () => {
     const update = vi.fn();
     const { rerender } = render(<QwenSettingsView {...props({ update, legs: BOTH })} />);
-    expect(pills().getByRole('button', { name: 'Enabled' })).toHaveClass('option-button', 'active');
-    expect(pills().getByRole('button', { name: 'Enabled' })).toHaveAttribute('aria-pressed', 'true');
-    expect(pills().getByRole('button', { name: 'Disabled' })).not.toHaveClass('active');
-    expect(pills().getByRole('button', { name: 'Disabled' })).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(pills().getByRole('button', { name: 'Disabled' }));
+    expect(toggle()).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(toggle());
     expect(update).toHaveBeenCalledWith({ speakerLabels: false });
-    fireEvent.click(pills().getByRole('button', { name: 'Enabled' }));
+
+    rerender(<QwenSettingsView {...props({ update, legs: BOTH, settings: { ...QWEN_DEFAULTS, speakerLabels: false } })} />);
+    expect(toggle()).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle());
     expect(update).toHaveBeenCalledWith({ speakerLabels: true });
 
+    update.mockClear();
     rerender(<QwenSettingsView {...props({ update, legs: BOTH, settings: { ...QWEN_DEFAULTS, speakerLabels: false }, disabled: true })} />);
-    expect(pills().getByRole('button', { name: 'Disabled' })).toHaveClass('active');
-    expect(pills().getByRole('button', { name: 'Enabled' })).toBeDisabled();
-    expect(pills().getByRole('button', { name: 'Disabled' })).toBeDisabled();
+    expect(toggle()).toHaveAttribute('aria-checked', 'false');
+    expect(toggle()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(toggle());
+    expect(update).not.toHaveBeenCalled();
   });
 
-  it("is Soniox's section: a heading with its tooltip over the pill pair", () => {
+  it("is Soniox's section: a heading with its tooltip over the switch", () => {
     render(<QwenSettingsView {...props({ legs: BOTH })} />);
     const section = labelsSection() as HTMLElement;
     expect(section).toHaveClass('settings-section');
     expect(section.querySelector('h2')?.textContent).toBe('Speaker labels');
     expect(section.querySelector('h2 [data-tooltip]')?.getAttribute('data-tooltip')).toMatch(/^Numbers the other side's people .*It can mistake one person for several\. Disabled: no numbers are shown\.\n\nApplies from the next session\.$/s);
-    expect(section.querySelectorAll('.setting-item > .turn-detection-options > button.option-button')).toHaveLength(2);
+    expect(section.querySelectorAll('.setting-item > .toggle-switch-component [role="switch"]')).toHaveLength(1);
   });
 
   it("is shown only where the other side's people are heard: Others and Both, never my leg alone", () => {
