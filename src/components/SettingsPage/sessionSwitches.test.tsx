@@ -42,9 +42,13 @@ vi.mock('../../utils/environment', async (importOriginal) => ({
 }));
 vi.mock('../../lib/audio/appAudio', () => ({ getAppAudio: async () => ({ earPreview: async () => {} }) }));
 vi.mock('../VbCable/VbCableNotice', () => ({ default: () => null }));
+// The drawing or the list: SessionFlow picks by the width of its place, which jsdom does not measure.
+const flow = vi.hoisted(() => ({ fits: true }));
+vi.mock('./useFlowFits', () => ({ FLOW_MIN: 640, useFlowFits: () => flow.fits }));
 
 import SpeechOutputSection from '../Settings/sections/SpeechOutputSection';
-import { useSessionSwitches, wholeSystemConflict, type SessionSwitch } from './sessionSwitches';
+import { useSessionSwitches, wholeSystemConflict, type SessionSwitch, type SwitchId } from './sessionSwitches';
+import { SessionFlow } from './SessionFlow';
 import { useHearingRows } from '../MainPanel/useHearingRows';
 import useAudioStore from '../../stores/audioStore';
 import { useLineUpStore } from '../../stores/lineUpStore';
@@ -112,23 +116,72 @@ const STATES: State[] = [
 ];
 
 describe('useSessionSwitches — every switch matches its row', () => {
+  /** What one place shows of a switch: on, disabled and the reason written for it (null: none written). */
+  interface Shown { on: string | null; disabled: string | null; reason: string | null }
+  const SWITCH_IDS = ['translate', 'otherHears', 'iHear', 'meToo', 'passthrough', 'liveNotes', 'notesAfter'] as const;
+  // The list's groups, in their order: its items are read by position, since they carry no id of their own.
+  const LIST_ORDER = ['translate', 'otherHears', 'meToo', 'passthrough', 'iHear', 'liveNotes', 'notesAfter'] as const;
+
+  const inDrawing = (): Partial<Record<SwitchId, Shown>> => {
+    const found: Partial<Record<SwitchId, Shown>> = {};
+    for (const id of SWITCH_IDS) {
+      const el = document.querySelector(`.sound-flow [data-switch="${id}"][role="switch"]`);
+      if (el) found[id] = { on: el.getAttribute('aria-checked'), disabled: el.getAttribute('aria-disabled'), reason: el.querySelector('desc')?.textContent ?? null };
+    }
+    return found;
+  };
+  const inList = (present: readonly SwitchId[]): Partial<Record<SwitchId, Shown>> => {
+    const found: Partial<Record<SwitchId, Shown>> = {};
+    const items = [...document.querySelectorAll('.session-switch-list__item')];
+    const ids = LIST_ORDER.filter((id) => present.includes(id));
+    expect(items.map((i) => i.querySelector('[role="switch"]') !== null)).toEqual(ids.map(() => true));
+    ids.forEach((id, i) => {
+      const el = items[i].querySelector('[role="switch"]')!;
+      found[id] = { on: el.getAttribute('aria-checked'), disabled: el.getAttribute('aria-disabled'), reason: items[i].querySelector('.session-switch-list__reason')?.textContent ?? null };
+    });
+    return found;
+  };
+  const inRow = (id: keyof typeof ROW_IDS): (Shown & { shown: string | null }) | null => {
+    const el = document.querySelector(`#${ROW_IDS[id]} [role="switch"]`);
+    if (!el) return null;
+    // What the row writes of its state: the greyed reason, or the lock's title.
+    const row = el.closest('.setting-row') as HTMLElement;
+    return { on: el.getAttribute('aria-checked'), disabled: el.getAttribute('aria-disabled'), reason: null, shown: row.getAttribute('title') };
+  };
+
   it.each(STATES)('$name', ({ name, locked = false, set }) => {
     set();
-    render(<><Probe locked={locked} /><SpeechOutputSection isSessionActive={locked} /></>);
-    for (const id of ['otherHears', 'iHear', 'meToo', 'passthrough'] as const) {
-      // Face to face the rows for I hear it too and Passthrough are not offered, and neither are their switches.
-      if (name === 'face to face' && (id === 'meToo' || id === 'passthrough')) {
-        expect(switches()[id], id).toBeUndefined();
-        expect(document.getElementById(ROW_IDS[id]), id).toBeNull();
-        continue;
+    flow.fits = true;
+    const wide = render(<><Probe locked={locked} /><SessionFlow locked={locked} /><SpeechOutputSection isSessionActive={locked} /></>);
+    const rule = switches();
+    const drawing = inDrawing();
+    const rows = Object.fromEntries((['otherHears', 'iHear', 'meToo', 'passthrough'] as const).map((id) => [id, inRow(id)]));
+    wide.unmount();
+    flow.fits = false;
+    render(<SessionFlow locked={locked} />);
+    const list = inList(Object.keys(rule) as SwitchId[]);
+
+    for (const id of Object.keys(rule) as SwitchId[]) {
+      const sw = rule[id] as SessionSwitch;
+      // What every place shows: a dim switch reads off and takes no input, whatever choice it keeps; the reason is
+      // written once, as the one the rule gives.
+      const expected: Shown = { on: String(sw.on && !sw.dim), disabled: String(sw.disabled || sw.dim), reason: sw.reason };
+      expect(list[id], `${id} in the list`).toEqual(expected);
+      // Face to face the drawing is not drawn: the list stands in its place.
+      if (name !== 'face to face') expect(drawing[id], `${id} in the drawing`).toEqual(expected);
+      if (id in ROW_IDS) {
+        const row = rows[id];
+        // Face to face the rows for I hear it too and Passthrough are not offered, and neither are their switches.
+        if (name === 'face to face' && (id === 'meToo' || id === 'passthrough')) expect(row, id).toBeNull();
+        else {
+          expect([row!.on, row!.disabled], `${id} in its row`).toEqual([expected.on, expected.disabled]);
+          // The row writes its greyed reason or the session's lock, never one the switch does not give.
+          if (row!.shown) expect(row!.shown, `${id} row's reason`).toBe(sw.reason);
+        }
       }
-      const sw = switches()[id] as SessionSwitch;
-      // By the row's own id: face to face the rows are named by their language.
-      const el = document.querySelector(`#${ROW_IDS[id]} [role="switch"]`)!;
-      // A greyed row shows off and takes no input; the switch keeps the stored choice and says it is dim.
-      expect(el.getAttribute('aria-checked'), `${id} on`).toBe(String(sw.on && !sw.dim));
-      expect(el.getAttribute('aria-disabled'), `${id} disabled`).toBe(String(sw.disabled || sw.dim));
     }
+    // The face-to-face rule: no switch for what the rows leave out.
+    if (name === 'face to face') expect(Object.keys(list).sort()).toEqual(Object.keys(rule).sort());
   });
 
   it('with transcription only on, the Audio tab\'s three speech rows are greyed with "This session only transcribes."', () => {
@@ -182,10 +235,19 @@ describe('useSessionSwitches — the reason of a locked switch is complete', () 
     expect(switches().iHear).toMatchObject({ disabled: true, reason: 'This service always speaks.' });
   });
 
-  it('a dim reason comes first, and the row still shows only the session lock as its title', () => {
+  it('a dim reason comes first: it is the reason shown, the lock stays as why it cannot change, and the row shows the dim one', () => {
+    // The other side hears: "Other" mode leaves my side unused (dim), and a service that always speaks locks the switch.
     shapeOverride.speech = 'always';
+    useAudioStore.setState({ mode: 'participant' } as never);
     render(<><Probe locked={false} /><SpeechOutputSection isSessionActive={false} /></>);
-    expect(switches().otherHears!.row).toEqual({ greyed: null, title: null });
+    const notInMode = 'Not in "Other" mode. Your setting is kept.';
+    expect(switches().otherHears).toMatchObject({ dim: true, disabled: true, reason: notInMode, blocked: 'This service always speaks.' });
+    expect(switches().otherHears.row).toEqual({ greyed: notInMode, title: null });
+    // Without the dim reason the lock is what is shown.
+    useAudioStore.setState({ mode: 'both' } as never);
+    cleanup();
+    render(<Probe locked={false} />);
+    expect(switches().otherHears).toMatchObject({ dim: false, reason: 'This service always speaks.', blocked: 'This service always speaks.' });
   });
 });
 
