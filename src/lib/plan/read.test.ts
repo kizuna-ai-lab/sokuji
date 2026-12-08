@@ -106,4 +106,19 @@ describe('a plan that only transcribes', () => {
     expect(caps.participantSpeech).toBe(false);
     expect(caps.turns).toEqual(capabilitiesOf({ plan: transcribingPlan(trOnly), accounts }, 'transcription').turns);
   });
+
+  it("reads boundaries, text input and face-to-face from the transcriber, and has no voice or speed limit", () => {
+    // Values that differ from the stub's defaults, so a getter returning a constant is caught.
+    const provider = stubProvider('soniox', { speech: 'always', turns: () => ['manual'], boundaries: () => 'provider', textInput: () => true, faceToFace: true, speedLimit: 2 });
+    const unit: PlannedUnit = { ...planOf(provider).units[0], stages: ['transcription'] };
+    const plan = transcribingPlan(unit);
+    const caps = capabilitiesOf({ plan, accounts }, 'speech');
+    expect(caps.boundaries).toBe('provider');
+    expect(caps.textInput).toBe(true);
+    expect(caps.faceToFace).toBe(true);
+    expect(caps.turns).toEqual(['manual']);
+    expect(caps.speech).toBe('never');
+    expect(caps).not.toHaveProperty('speaks');
+    expect(caps).not.toHaveProperty('speedLimit');
+  });
 });
