@@ -1011,7 +1011,7 @@
       "summary": "{{count}} diunduh, total {{size}}",
       "import": "Impor model dari file",
       "sessionTitle": "Model untuk sesi (layanan \"Perangkat ini\")",
-      "sessionHint": "Tahap yang diatur ke \"Perangkat ini\" di \"Bahasa dan susunan sesi\" memakai model yang diunduh di sini.",
+      "sessionHint": "Tahap yang diatur ke \"Perangkat ini\" di \"Sesi dan audio sesi\" memakai model yang diunduh di sini.",
       "otherLanguages": "Model untuk bahasa lain ({{count}})",
       "helpersTitle": "Model pembantu",
       "helpersHint": "Model kecil yang tidak termasuk satu tahap mana pun.",
@@ -1036,10 +1036,10 @@
       "tabNone": "Belum ada model yang diunduh",
       "tabs": "Mesin",
       "toHelpers": "Model pembantu",
-      "downloadedChoose": "Terunduh. Pilih di “Bahasa dan susunan” untuk dipakai dalam sesi.",
+      "downloadedChoose": "Terunduh. Pilih di “Sesi dan audio” untuk dipakai dalam sesi.",
       "goChoose": "Pilih",
       "dismiss": "Abaikan",
-      "webgpuHintNamed": "Berjalan di jendela aplikasi itu sendiri dan memakai GPU jika ada. Tahap yang diatur ke “{{provider}}” di “Bahasa dan susunan” memakai model yang diunduh di sini.",
+      "webgpuHintNamed": "Berjalan di jendela aplikasi itu sendiri dan memakai GPU jika ada. Tahap yang diatur ke “{{provider}}” di “Sesi dan audio” memakai model yang diunduh di sini.",
       "otherDirection": "Menampilkan model untuk {{from}} → {{to}}, arah asal Anda datang.",
       "showDirection": "Tampilkan {{from}} → {{to}}"
     },
@@ -1540,7 +1540,7 @@
     },
     "lineup": {
       "title": "Susunan yang disiapkan",
-      "later": "Setiap tahap dapat diubah nanti di Pengaturan → Bahasa dan susunan."
+      "later": "Setiap tahap dapat diubah nanti di Pengaturan → Sesi dan audio."
     }
   },
   "tour": {
@@ -1696,7 +1696,7 @@
     "org_wallet_frozen_owner_unnamed": "Akun organisasi dijeda. Hubungi dukungan Sokuji, atau gunakan saldo pribadi Anda.",
     "model_missing": "Layanan tidak menyediakan model ini: {{detail}}",
     "quota": "Akun layanan sudah tidak punya saldo: {{detail}}",
-    "text_model_unset": "Pilih model untuk terjemahan, atau ketik namanya, di “Bahasa dan susunan”.",
+    "text_model_unset": "Pilih model untuk terjemahan, atau ketik namanya, di “Sesi dan audio”.",
     "address_missing": "Masukkan alamat layanan yang kompatibel di “Akun dan kunci” sebelum memulai.",
     "address_invalid": "Alamat layanan yang kompatibel tidak dapat digunakan: {{detail}}",
     "saved_to_history": "Disimpan di Riwayat: Anda dapat melihat transkrip dan menulis catatan.",
@@ -1891,7 +1891,7 @@
     "partlyLocked": "Sebagian terkunci selama sesi",
     "lockedLine": "Sesi sedang berjalan. Bahasa, susunan, daftar kata, model, dan kunci terkunci; audio, tampilan, dan lainnya dapat diubah.",
     "categories": {
-      "lineup": "Bahasa dan susunan",
+      "lineup": "Sesi dan audio",
       "words": "Daftar kata dan latar",
       "accounts": "Akun dan kunci",
       "models": "Model lokal dan penyimpanan",
@@ -1908,7 +1908,7 @@
       "app": "Aplikasi"
     },
     "words": {
-      "lineup": "bahasa, mode bicara, tekan untuk bicara, transkripsi, terjemahan, ucapan, suara, penyedia, model, susunan",
+      "lineup": "bahasa, mode bicara, tekan untuk bicara, transkripsi, terjemahan, ucapan, suara, penyedia, model, susunan, mikrofon, peredam bising, gema, speaker, headphone, monitor, passthrough, mikrofon virtual, audio sistem",
       "words": "daftar kata, istilah, glosarium, latar",
       "accounts": "akun, masuk, kunci API, kunci, kredensial, saldo",
       "models": "model, unduh, penyimpanan, hapus, disk",
@@ -2054,7 +2054,7 @@
       "empty": "Saat ini tidak ada yang tampil di sini: kedua sisi disetel ke \"Tidak ada\"."
     },
     "intro": {
-      "accounts": "Akun dan kunci: setiap layanan diisi sekali saja. Setelah itu, tugasnya dipilih di “Bahasa dan susunan”.",
+      "accounts": "Akun dan kunci: setiap layanan diisi sekali saja. Setelah itu, tugasnya dipilih di “Sesi dan audio”.",
       "models": "Semua model yang diunduh ke komputer ini dikelola di sini: yang dipakai sesi, model pendukung, dan suara impor.",
       "audio": "Mikrofon, ucapan, dan audio pihak lain. Semuanya bisa diubah selama sesi, kecuali “Terjemahan yang didengar pihak lain”.",
       "display": "Nilai yang sama dengan tombol di atas percakapan dan di bilah subtitel: diubah di mana pun, langsung berlaku. Jendela utama dan mode subtitel punya nilainya sendiri."
@@ -2253,13 +2253,13 @@
     "saveNotesTxt": "Simpan catatan (.txt)",
     "copyNotes": "Salin catatan",
     "notesFailure": {
-      "no-service": "Belum ada layanan catatan. Pilih satu di “Bahasa dan susunan” dan tambahkan kuncinya.",
+      "no-service": "Belum ada layanan catatan. Pilih satu di “Sesi dan audio” dan tambahkan kuncinya.",
       "no-topics": "Model catatan tidak menulis topik apa pun.",
       "not-json": "Model catatan tidak menjawab dalam bentuk yang diharapkan.",
       "no-answer": "Model catatan tidak memberi jawaban.",
       "network": "Layanan catatan tidak bisa dihubungi.",
       "timeout": "Layanan catatan tidak menjawab tepat waktu.",
-      "no-model": "Belum ada model catatan yang dipilih. Pilih satu di kartu “Catatan” pada “Bahasa dan susunan”.",
+      "no-model": "Belum ada model catatan yang dipilih. Pilih satu di kartu “Catatan” pada “Sesi dan audio”.",
       "refused": "Layanan menolak permintaan ({{status}}).",
       "sign-in": "Masuk ke Kizuna AI untuk menulis catatan dengannya.",
       "unavailable": "Catatan dari Kizuna AI belum tersedia.",
@@ -2352,7 +2352,7 @@
     "notesExplainKizuna": "Untuk setiap sesi, teks kalimatnya, nomornya, pihak dan pembicara yang mengucapkannya, serta ejaan di daftar kata Anda melewati server Kizuna AI ke OpenAI, yang menulis catatan. Kizuna AI tidak menyimpan apa pun darinya. Biayanya dibayar dari saldo yang membayar sesi Anda. Tidak pernah audio atau terjemahan.",
     "liveExplainKizuna": "Selama sesi, setiap 20 detik kalimat baru (teks, nomor, serta pihak dan pembicara yang mengucapkannya), catatan sejauh ini, dan ejaan di daftar kata Anda melewati server Kizuna AI ke OpenAI, yang menulis catatan. Kizuna AI tidak menyimpan apa pun darinya. Biayanya dibayar dari saldo yang membayar sesi Anda. Tidak pernah audio atau terjemahan.",
     "notesModelKizuna": "Kizuna AI menulis catatan dengan {{model}}.",
-    "notesModelLineUp": "Dipilih bersama layanan catatan, di kartu “Catatan” pada “Bahasa dan susunan”.",
+    "notesModelLineUp": "Dipilih bersama layanan catatan, di kartu “Catatan” pada “Sesi dan audio”.",
     "copyConversation": "Salin percakapan",
     "saveConversationTxt": "Simpan percakapan (.txt)",
     "saveConversationJson": "Simpan percakapan (.json)",

@@ -1011,7 +1011,7 @@
       "summary": "{{count}} geladen, zusammen {{size}}",
       "import": "Modell aus Dateien importieren",
       "sessionTitle": "Modelle für die Sitzung (der Dienst „Dieses Gerät“)",
-      "sessionHint": "Stufen, die unter „Sprachen und Zusammenstellung“ auf „Dieses Gerät“ stehen, nutzen die hier geladenen Modelle.",
+      "sessionHint": "Stufen, die unter „Sitzung und Audio“ auf „Dieses Gerät“ stehen, nutzen die hier geladenen Modelle.",
       "otherLanguages": "Modelle für andere Sprachen ({{count}})",
       "helpersTitle": "Hilfsmodelle",
       "helpersHint": "Kleine Modelle, die zu keiner einzelnen Stufe gehören.",
@@ -1036,10 +1036,10 @@
       "tabNone": "Keine Modelle heruntergeladen",
       "tabs": "Engine",
       "toHelpers": "Hilfsmodelle",
-      "downloadedChoose": "Heruntergeladen. Unter „Sprachen und Aufstellung“ auswählen, um es in einer Sitzung zu verwenden.",
+      "downloadedChoose": "Heruntergeladen. Unter „Sitzung und Audio“ auswählen, um es in einer Sitzung zu verwenden.",
       "goChoose": "Auswählen",
       "dismiss": "Ausblenden",
-      "webgpuHintNamed": "Läuft im eigenen Fenster der App und nutzt die GPU, sofern vorhanden. Stufen, die unter „Sprachen und Aufstellung“ auf „{{provider}}“ gestellt sind, verwenden die hier heruntergeladenen Modelle.",
+      "webgpuHintNamed": "Läuft im eigenen Fenster der App und nutzt die GPU, sofern vorhanden. Stufen, die unter „Sitzung und Audio“ auf „{{provider}}“ gestellt sind, verwenden die hier heruntergeladenen Modelle.",
       "otherDirection": "Angezeigt werden die Modelle für {{from}} → {{to}} – die Richtung, von der aus diese Seite geöffnet wurde.",
       "showDirection": "{{from}} → {{to}} anzeigen"
     },
@@ -1540,7 +1540,7 @@
     },
     "lineup": {
       "title": "Die Aufstellung, die damit eingerichtet wird",
-      "later": "Jede Stufe können Sie später unter Einstellungen → Sprachen und Aufstellung ändern."
+      "later": "Jede Stufe können Sie später unter Einstellungen → Sitzung und Audio ändern."
     }
   },
   "tour": {
@@ -1696,7 +1696,7 @@
     "org_wallet_frozen_owner_unnamed": "Das Konto der Organisation ist pausiert. Wenden Sie sich an den Sokuji-Support oder nutzen Sie Ihr eigenes Guthaben.",
     "model_missing": "Der Dienst bietet dieses Modell nicht an: {{detail}}",
     "quota": "Das Konto beim Dienst hat kein Guthaben mehr: {{detail}}",
-    "text_model_unset": "Wählen Sie unter „Sprachen und Aufstellung“ ein Modell für die Übersetzung oder geben Sie seinen Namen ein.",
+    "text_model_unset": "Wählen Sie unter „Sitzung und Audio“ ein Modell für die Übersetzung oder geben Sie seinen Namen ein.",
     "address_missing": "Geben Sie vor dem Start unter „Konten und Schlüssel“ die Adresse des kompatiblen Dienstes ein.",
     "address_invalid": "Die Adresse des kompatiblen Dienstes kann nicht verwendet werden: {{detail}}",
     "saved_to_history": "Im Verlauf gespeichert: Du kannst das Transkript ansehen und Notizen schreiben.",
@@ -1891,7 +1891,7 @@
     "partlyLocked": "Während einer Sitzung teilweise gesperrt",
     "lockedLine": "Eine Sitzung läuft. Sprachen, Aufstellung, Wortliste, Modelle und Schlüssel sind gesperrt; Audio, Anzeige und der Rest lassen sich ändern.",
     "categories": {
-      "lineup": "Sprachen und Aufstellung",
+      "lineup": "Sitzung und Audio",
       "words": "Wortliste und Hintergrund",
       "accounts": "Konten und Schlüssel",
       "models": "Lokale Modelle und Speicher",
@@ -1908,7 +1908,7 @@
       "app": "App"
     },
     "words": {
-      "lineup": "Sprache, Sprachen, Sprechmodus, Push-to-Talk, Transkription, Übersetzung, Sprachausgabe, Stimme, Anbieter, Modell, Aufstellung",
+      "lineup": "Sprache, Sprachen, Sprechmodus, Push-to-Talk, Transkription, Übersetzung, Sprachausgabe, Stimme, Anbieter, Modell, Aufstellung, Mikrofon, Rauschunterdrückung, Echo, Lautsprecher, Kopfhörer, Mithören, Durchleitung, virtuelles Mikrofon, Systemaudio",
       "words": "Wortliste, Begriffe, Glossar, Hintergrund",
       "accounts": "Konto, Anmelden, API-Schlüssel, Schlüssel, Zugangsdaten, Guthaben",
       "models": "Modelle, Download, Speicher, Löschen, Festplatte",
@@ -2054,7 +2054,7 @@
       "empty": "Hier wird gerade nichts angezeigt: Beide Seiten stehen auf „Nichts“."
     },
     "intro": {
-      "accounts": "Konten und Schlüssel: Für jeden Dienst trägt man sie einmal ein. Was er danach übernimmt, wählt man unter „Sprachen und Aufstellung“.",
+      "accounts": "Konten und Schlüssel: Für jeden Dienst trägt man sie einmal ein. Was er danach übernimmt, wählt man unter „Sitzung und Audio“.",
       "models": "Alle auf diesen Computer geladenen Modelle werden hier verwaltet: die der Sitzungen, die Hilfsmodelle und importierte Stimmen.",
       "audio": "Mikrofon, Sprachausgabe und der Ton der Gegenseite. Außer „Übersetzung, die die Gegenseite hört“ lässt sich alles während einer Sitzung ändern.",
       "display": "Dieselben Werte wie die Knöpfe über dem Gespräch und auf der Untertitelleiste: wo man sie ändert, ist gleich, sie gelten sofort. Hauptfenster und Untertitel-Modus haben jeweils eigene."
@@ -2253,13 +2253,13 @@
     "saveNotesTxt": "Notizen speichern (.txt)",
     "copyNotes": "Notizen kopieren",
     "notesFailure": {
-      "no-service": "Kein Dienst für Notizen eingerichtet. Wählen Sie unter „Sprachen und Aufstellung“ einen aus und fügen Sie seinen Schlüssel hinzu.",
+      "no-service": "Kein Dienst für Notizen eingerichtet. Wählen Sie unter „Sitzung und Audio“ einen aus und fügen Sie seinen Schlüssel hinzu.",
       "no-topics": "Das Modell hat keine Themen geschrieben.",
       "not-json": "Das Modell hat nicht in der erwarteten Form geantwortet.",
       "no-answer": "Das Modell hat keine Antwort gegeben.",
       "network": "Der Dienst für Notizen war nicht erreichbar.",
       "timeout": "Der Dienst für Notizen hat nicht rechtzeitig geantwortet.",
-      "no-model": "Kein Modell für Notizen gewählt. Wählen Sie eines auf der Karte „Notizen“ unter „Sprachen und Aufstellung“.",
+      "no-model": "Kein Modell für Notizen gewählt. Wählen Sie eines auf der Karte „Notizen“ unter „Sitzung und Audio“.",
       "refused": "Der Dienst hat die Anfrage abgelehnt ({{status}}).",
       "sign-in": "Melde dich bei Kizuna AI an, um damit Notizen zu schreiben.",
       "unavailable": "Notizen von Kizuna AI sind noch nicht verfügbar.",
@@ -2352,7 +2352,7 @@
     "notesExplainKizuna": "Für jede Sitzung gehen der Text ihrer Sätze, deren Nummern, welche Seite und welcher Sprecher sie gesagt hat sowie die Schreibweisen aus Ihrer Wortliste über den Server von Kizuna AI an OpenAI, das die Notizen schreibt. Kizuna AI speichert nichts davon. Bezahlt wird aus dem Guthaben, das Ihre Sitzungen bezahlt. Niemals das Audio oder die Übersetzung.",
     "liveExplainKizuna": "Während einer Sitzung gehen alle 20 Sekunden die neuen Sätze (ihr Text, ihre Nummern und welche Seite und welcher Sprecher sie gesagt hat), die bisherigen Notizen und die Schreibweisen aus Ihrer Wortliste über den Server von Kizuna AI an OpenAI, das die Notizen schreibt. Kizuna AI speichert nichts davon. Bezahlt wird aus dem Guthaben, das Ihre Sitzungen bezahlt. Niemals das Audio oder die Übersetzung.",
     "notesModelKizuna": "Kizuna AI schreibt die Notizen mit {{model}}.",
-    "notesModelLineUp": "Wird mit dem Dienst für Notizen gewählt, auf der Karte „Notizen“ unter „Sprachen und Aufstellung“.",
+    "notesModelLineUp": "Wird mit dem Dienst für Notizen gewählt, auf der Karte „Notizen“ unter „Sitzung und Audio“.",
     "copyConversation": "Gespräch kopieren",
     "saveConversationTxt": "Gespräch speichern (.txt)",
     "saveConversationJson": "Gespräch speichern (.json)",

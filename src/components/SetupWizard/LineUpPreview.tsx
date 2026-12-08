@@ -38,7 +38,7 @@ export function LineUpPreview({ provider, bare = false }: { provider: string; ba
     <div className="lineup-preview" role="group" aria-label={title}>
       <div className="lineup-preview__title">{title}</div>
       {rows}
-      <p className="lineup-preview__later">{t('setup.lineup.later', 'You can change each stage later in Settings → Languages and line-up.')}</p>
+      <p className="lineup-preview__later">{t('setup.lineup.later', 'You can change each stage later in Settings → Session and audio.')}</p>
     </div>
   );
 }

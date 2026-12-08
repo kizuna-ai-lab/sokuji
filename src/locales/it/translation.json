@@ -1011,7 +1011,7 @@
       "summary": "{{count}} scaricati, {{size}} in tutto",
       "import": "Importa un modello da file",
       "sessionTitle": "Modelli per la sessione (il servizio «Questo dispositivo»)",
-      "sessionHint": "Le fasi impostate su «Questo dispositivo» in «Lingue e composizione» usano i modelli scaricati qui.",
+      "sessionHint": "Le fasi impostate su «Questo dispositivo» in «Sessione e audio» usano i modelli scaricati qui.",
       "otherLanguages": "Modelli per altre lingue ({{count}})",
       "helpersTitle": "Modelli di supporto",
       "helpersHint": "Piccoli modelli che non appartengono a nessuna fase.",
@@ -1036,10 +1036,10 @@
       "tabNone": "Nessun modello scaricato",
       "tabs": "Motore",
       "toHelpers": "Modelli di supporto",
-      "downloadedChoose": "Scaricato. Sceglilo in «Lingue e composizione» per usarlo in una sessione.",
+      "downloadedChoose": "Scaricato. Sceglilo in «Sessione e audio» per usarlo in una sessione.",
       "goChoose": "Scegli",
       "dismiss": "Ignora",
-      "webgpuHintNamed": "Gira nella finestra dell’app stessa e usa la GPU se presente. Le fasi impostate su «{{provider}}» in «Lingue e composizione» usano i modelli scaricati qui.",
+      "webgpuHintNamed": "Gira nella finestra dell’app stessa e usa la GPU se presente. Le fasi impostate su «{{provider}}» in «Sessione e audio» usano i modelli scaricati qui.",
       "otherDirection": "Vengono mostrati i modelli per {{from}} → {{to}}, la direzione da cui provieni.",
       "showDirection": "Mostra {{from}} → {{to}}"
     },
@@ -1540,7 +1540,7 @@
     },
     "lineup": {
       "title": "La composizione che verrà impostata",
-      "later": "Puoi cambiare ogni fase più avanti in Impostazioni → Lingue e composizione."
+      "later": "Puoi cambiare ogni fase più avanti in Impostazioni → Sessione e audio."
     }
   },
   "tour": {
@@ -1696,7 +1696,7 @@
     "org_wallet_frozen_owner_unnamed": "L'account dell'organizzazione è sospeso. Contatta l'assistenza di Sokuji oppure usa il tuo saldo personale.",
     "model_missing": "Il servizio non offre questo modello: {{detail}}",
     "quota": "L'account del servizio non ha più credito: {{detail}}",
-    "text_model_unset": "Scegli un modello per la traduzione, o scrivine il nome, in «Lingue e composizione».",
+    "text_model_unset": "Scegli un modello per la traduzione, o scrivine il nome, in «Sessione e audio».",
     "address_missing": "Inserisci l'indirizzo del servizio compatibile in «Account e chiavi» prima di iniziare.",
     "address_invalid": "L'indirizzo del servizio compatibile non è utilizzabile: {{detail}}",
     "saved_to_history": "Salvato nella Cronologia: puoi vedere la trascrizione e scrivere le note.",
@@ -1891,7 +1891,7 @@
     "partlyLocked": "Bloccato in parte durante una sessione",
     "lockedLine": "È in corso una sessione. Lingue, composizione, elenco di parole, modelli e chiavi sono bloccati; audio, visualizzazione e il resto si possono modificare.",
     "categories": {
-      "lineup": "Lingue e composizione",
+      "lineup": "Sessione e audio",
       "words": "Elenco di parole e contesto",
       "accounts": "Account e chiavi",
       "models": "Modelli locali e spazio",
@@ -1908,7 +1908,7 @@
       "app": "App"
     },
     "words": {
-      "lineup": "lingua, lingue, modalità vocale, premi per parlare, trascrizione, traduzione, voce, fornitore, modello, composizione",
+      "lineup": "lingua, lingue, modalità vocale, premi per parlare, trascrizione, traduzione, voce, fornitore, modello, composizione, microfono, soppressione del rumore, eco, altoparlante, cuffie, monitor, passthrough, microfono virtuale, audio di sistema",
       "words": "elenco di parole, termini, glossario, contesto",
       "accounts": "account, accedi, chiave API, chiavi, credenziali, saldo",
       "models": "modelli, scarica, spazio, elimina, disco",
@@ -2054,7 +2054,7 @@
       "empty": "Ora qui non si vede niente: entrambe le parti sono impostate su «Niente»."
     },
     "intro": {
-      "accounts": "Account e chiavi: ogni servizio si compila una volta sola. Poi ciò che fa si sceglie in «Lingue e composizione».",
+      "accounts": "Account e chiavi: ogni servizio si compila una volta sola. Poi ciò che fa si sceglie in «Sessione e audio».",
       "models": "Qui si gestiscono tutti i modelli scaricati su questo computer: quelli delle sessioni, quelli ausiliari e le voci importate.",
       "audio": "Microfono, voce e audio dell’altra parte. Tutto si può cambiare durante una sessione, tranne «Traduzione che sente l’altra parte».",
       "display": "Gli stessi valori dei pulsanti sopra la conversazione e della barra dei sottotitoli: ovunque li cambi, valgono subito. Finestra principale e modalità sottotitoli hanno ciascuna i propri."
@@ -2253,13 +2253,13 @@
     "saveNotesTxt": "Salva le note (.txt)",
     "copyNotes": "Copia le note",
     "notesFailure": {
-      "no-service": "Nessun servizio per le note impostato. Scegline uno in «Lingue e composizione» e aggiungi la sua chiave.",
+      "no-service": "Nessun servizio per le note impostato. Scegline uno in «Sessione e audio» e aggiungi la sua chiave.",
       "no-topics": "Il modello delle note non ha scritto alcun argomento.",
       "not-json": "Il modello delle note non ha risposto nella forma prevista.",
       "no-answer": "Il modello delle note non ha dato risposta.",
       "network": "Impossibile raggiungere il servizio delle note.",
       "timeout": "Il servizio delle note non ha risposto in tempo.",
-      "no-model": "Nessun modello per le note scelto. Scegline uno nella scheda «Note» di «Lingue e composizione».",
+      "no-model": "Nessun modello per le note scelto. Scegline uno nella scheda «Note» di «Sessione e audio».",
       "refused": "Il servizio ha rifiutato la richiesta ({{status}}).",
       "sign-in": "Accedi a Kizuna AI per scrivere le note con esso.",
       "unavailable": "Le note di Kizuna AI non sono ancora disponibili.",
@@ -2352,7 +2352,7 @@
     "notesExplainKizuna": "Per ogni sessione, il testo delle sue frasi, i loro numeri, quale parte e quale interlocutore le ha dette e le grafie del tuo elenco di parole passano dal server di Kizuna AI a OpenAI, che scrive le note. Kizuna AI non ne conserva nulla. Si paga con il saldo che paga le tue sessioni. Mai l’audio né la traduzione.",
     "liveExplainKizuna": "Durante una sessione, ogni 20 secondi le nuove frasi (testo, numeri e quale parte e quale interlocutore le ha dette), le note fin qui e le grafie del tuo elenco di parole passano dal server di Kizuna AI a OpenAI, che scrive le note. Kizuna AI non ne conserva nulla. Si paga con il saldo che paga le tue sessioni. Mai l’audio né la traduzione.",
     "notesModelKizuna": "Kizuna AI scrive le note con {{model}}.",
-    "notesModelLineUp": "Si sceglie con il servizio delle note, nella scheda «Note» di «Lingue e composizione».",
+    "notesModelLineUp": "Si sceglie con il servizio delle note, nella scheda «Note» di «Sessione e audio».",
     "copyConversation": "Copia la conversazione",
     "saveConversationTxt": "Salva la conversazione (.txt)",
     "saveConversationJson": "Salva la conversazione (.json)",

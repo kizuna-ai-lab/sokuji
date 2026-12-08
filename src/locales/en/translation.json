@@ -989,7 +989,7 @@
     },
     "lineup": {
       "title": "The line-up this sets up",
-      "later": "You can change each stage later in Settings → Languages and line-up."
+      "later": "You can change each stage later in Settings → Session and audio."
     }
   },
   "tour": {
@@ -1288,7 +1288,7 @@
       "summary": "{{count}} downloaded, {{size}} in all",
       "import": "Import a model from files",
       "sessionTitle": "Models for the session (the “This device” service)",
-      "sessionHint": "Stages set to “This device” in “Languages and line-up” use the models downloaded here.",
+      "sessionHint": "Stages set to “This device” in “Session and audio” use the models downloaded here.",
       "otherLanguages": "Models for other languages ({{count}})",
       "helpersTitle": "Helper models",
       "helpersHint": "Small models that belong to no one stage.",
@@ -1305,7 +1305,7 @@
       "webgpuTab": "WASM/WebGPU engine",
       "webgpuTitle": "WASM/WebGPU engine",
       "nativeHint": "Ships with the app and runs on this computer.",
-      "webgpuHintNamed": "Runs in the app’s own window and uses the GPU when there is one. Stages set to “{{provider}}” in “Languages and line-up” use the models downloaded here.",
+      "webgpuHintNamed": "Runs in the app’s own window and uses the GPU when there is one. Stages set to “{{provider}}” in “Session and audio” use the models downloaded here.",
       "otherDirection": "Showing the models for {{from}} → {{to}}, the direction you came from.",
       "showDirection": "Show {{from}} → {{to}}",
       "engineHintNative": "The engine the native models run on.",
@@ -1313,7 +1313,7 @@
       "tabNone": "No models downloaded",
       "tabs": "Engine",
       "toHelpers": "Helper models",
-      "downloadedChoose": "Downloaded. Choose it in “Languages and line-up” to use it in a session.",
+      "downloadedChoose": "Downloaded. Choose it in “Session and audio” to use it in a session.",
       "goChoose": "Choose",
       "dismiss": "Dismiss",
       "remove": "Remove",
@@ -1708,7 +1708,7 @@
     "org_wallet_frozen_owner_unnamed": "The organization's account is paused. Contact Sokuji support, or use your own balance.",
     "model_missing": "The service does not offer this model: {{detail}}",
     "quota": "The service account has no credit left: {{detail}}",
-    "text_model_unset": "Choose a model for the translation, or type its name, in “Languages and line-up”.",
+    "text_model_unset": "Choose a model for the translation, or type its name, in “Session and audio”.",
     "address_missing": "Enter the compatible service's address in “Accounts and keys” before starting.",
     "address_invalid": "The compatible service's address cannot be used: {{detail}}",
     "saved_to_history": "Saved to History: you can view the transcript and write notes.",
@@ -1891,7 +1891,7 @@
     "partlyLocked": "Partly locked during a session",
     "lockedLine": "A session is running. Languages, the line-up, the word list, models and keys are locked; audio, display and the rest can be changed.",
     "categories": {
-      "lineup": "Languages and line-up",
+      "lineup": "Session and audio",
       "words": "Word list and background",
       "accounts": "Accounts and keys",
       "models": "Local models and storage",
@@ -1908,7 +1908,7 @@
       "app": "App"
     },
     "words": {
-      "lineup": "language, languages, speech mode, push to talk, transcription, translation, speech, voice, provider, model, line-up",
+      "lineup": "language, languages, speech mode, push to talk, transcription, translation, speech, voice, provider, model, line-up, microphone, noise suppression, echo, speaker, headphones, monitor, passthrough, virtual microphone, system audio",
       "words": "word list, terms, glossary, background",
       "accounts": "account, sign in, api key, keys, credential, balance",
       "models": "models, download, storage, delete, disk",
@@ -2054,7 +2054,7 @@
       "empty": "Nothing shows here now: both sides are set to “Nothing”."
     },
     "intro": {
-      "accounts": "Accounts and keys: each service is filled in once. Once it is, what it can do is chosen in \"Languages and line-up\".",
+      "accounts": "Accounts and keys: each service is filled in once. Once it is, what it can do is chosen in \"Session and audio\".",
       "models": "Every model downloaded to this computer is managed here: the ones sessions use, the helpers, and imported voices.",
       "audio": "Microphone, speech and the other side's audio. Everything except \"Translation the other side hears\" can be changed during a session.",
       "display": "The same values as the buttons above the conversation and on the caption bar: change them on either side, and they apply at once. The main window and caption mode each keep their own."
@@ -2253,13 +2253,13 @@
     "saveNotesTxt": "Save notes (.txt)",
     "copyNotes": "Copy notes",
     "notesFailure": {
-      "no-service": "No notes service is set up. Choose one in Languages and line-up and add its key.",
+      "no-service": "No notes service is set up. Choose one in Session and audio and add its key.",
       "no-topics": "The notes model wrote no topics.",
       "not-json": "The notes model did not answer in the expected form.",
       "no-answer": "The notes model gave no answer.",
       "network": "The notes service could not be reached.",
       "timeout": "The notes service did not answer in time.",
-      "no-model": "No notes model is chosen. Choose one on the Notes card of Languages and line-up.",
+      "no-model": "No notes model is chosen. Choose one on the Notes card of Session and audio.",
       "refused": "The service refused the request ({{status}}).",
       "sign-in": "Sign in to Kizuna AI to write notes with it.",
       "unavailable": "Notes by Kizuna AI are not available yet.",
@@ -2352,7 +2352,7 @@
     "notesExplainKizuna": "For each session, the text of its sentences, their numbers, which side and speaker said them, and the spellings in your word list go through Kizuna AI’s server to OpenAI, which writes the notes. Kizuna AI keeps none of it. It is paid from the balance that pays for your sessions. Never the audio or the translation.",
     "liveExplainKizuna": "During a session, every 20 seconds the new sentences (their text, numbers, and which side and speaker said them), the notes so far and the spellings in your word list go through Kizuna AI’s server to OpenAI, which writes the notes. Kizuna AI keeps none of it. It is paid from the balance that pays for your sessions. Never the audio or the translation.",
     "notesModelKizuna": "Kizuna AI writes the notes with {{model}}.",
-    "notesModelLineUp": "Chosen with the notes service, on the Notes card of Languages and line-up.",
+    "notesModelLineUp": "Chosen with the notes service, on the Notes card of Session and audio.",
     "copyConversation": "Copy the conversation",
     "saveConversationTxt": "Save the conversation (.txt)",
     "saveConversationJson": "Save the conversation (.json)",

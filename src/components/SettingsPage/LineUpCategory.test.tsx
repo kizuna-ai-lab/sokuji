@@ -438,7 +438,7 @@ describe('languages and line-up', () => {
       });
       render(<LineUpCategory locked={false} />);
       expect(state()).toHaveTextContent('Not ready');
-      expect(within(translationCard()).getByRole('status')).toHaveTextContent('Choose a model for the translation, or type its name, in “Languages and line-up”.');
+      expect(within(translationCard()).getByRole('status')).toHaveTextContent('Choose a model for the translation, or type its name, in “Session and audio”.');
     });
   });
 

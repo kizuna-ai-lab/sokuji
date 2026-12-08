@@ -1011,7 +1011,7 @@
       "summary": "{{count}} nedladdade, totalt {{size}}",
       "import": "Importera en modell från filer",
       "sessionTitle": "Modeller för sessionen (tjänsten ”Den här enheten”)",
-      "sessionHint": "Steg som har ”Den här enheten” under ”Språk och sammansättning” använder modellerna som laddats ned här.",
+      "sessionHint": "Steg som har ”Den här enheten” under ”Session och ljud” använder modellerna som laddats ned här.",
       "otherLanguages": "Modeller för andra språk ({{count}})",
       "helpersTitle": "Hjälpmodeller",
       "helpersHint": "Små modeller som inte hör till något enskilt steg.",
@@ -1036,10 +1036,10 @@
       "tabNone": "Inga modeller nedladdade",
       "tabs": "Motor",
       "toHelpers": "Hjälpmodeller",
-      "downloadedChoose": "Nedladdad. Välj den i ”Språk och uppsättning” för att använda den i en session.",
+      "downloadedChoose": "Nedladdad. Välj den i ”Session och ljud” för att använda den i en session.",
       "goChoose": "Välj",
       "dismiss": "Avfärda",
-      "webgpuHintNamed": "Körs i appens eget fönster och använder grafikprocessorn om det finns en. Steg som är inställda på ”{{provider}}” i ”Språk och uppsättning” använder modellerna som laddats ned här.",
+      "webgpuHintNamed": "Körs i appens eget fönster och använder grafikprocessorn om det finns en. Steg som är inställda på ”{{provider}}” i ”Session och ljud” använder modellerna som laddats ned här.",
       "otherDirection": "Visar modellerna för {{from}} → {{to}}, riktningen du kom från.",
       "showDirection": "Visa {{from}} → {{to}}"
     },
@@ -1540,7 +1540,7 @@
     },
     "lineup": {
       "title": "Uppsättningen som ställs in",
-      "later": "Du kan ändra varje steg senare under Inställningar → Språk och uppsättning."
+      "later": "Du kan ändra varje steg senare under Inställningar → Session och ljud."
     }
   },
   "tour": {
@@ -1696,7 +1696,7 @@
     "org_wallet_frozen_owner_unnamed": "Organisationens konto är pausat. Kontakta Sokujis support eller använd ditt eget saldo.",
     "model_missing": "Tjänsten erbjuder inte den här modellen: {{detail}}",
     "quota": "Kontot hos tjänsten har inget saldo kvar: {{detail}}",
-    "text_model_unset": "Välj en modell för översättningen, eller skriv dess namn, under ”Språk och uppsättning”.",
+    "text_model_unset": "Välj en modell för översättningen, eller skriv dess namn, under ”Session och ljud”.",
     "address_missing": "Ange den kompatibla tjänstens adress under ”Konton och nycklar” innan du startar.",
     "address_invalid": "Den kompatibla tjänstens adress kan inte användas: {{detail}}",
     "saved_to_history": "Sparad i Historik: du kan visa transkriptionen och skriva anteckningar.",
@@ -1891,7 +1891,7 @@
     "partlyLocked": "Delvis låst under en session",
     "lockedLine": "En session pågår. Språk, uppsättning, ordlista, modeller och nycklar är låsta; ljud, visning och resten kan ändras.",
     "categories": {
-      "lineup": "Språk och uppsättning",
+      "lineup": "Session och ljud",
       "words": "Ordlista och bakgrund",
       "accounts": "Konton och nycklar",
       "models": "Lokala modeller och lagring",
@@ -1908,7 +1908,7 @@
       "app": "App"
     },
     "words": {
-      "lineup": "språk, talläge, tryck för att prata, transkribering, översättning, tal, röst, leverantör, modell, uppsättning",
+      "lineup": "språk, talläge, tryck för att prata, transkribering, översättning, tal, röst, leverantör, modell, uppsättning, mikrofon, brusreducering, eko, högtalare, hörlurar, medhörning, genomkoppling, virtuell mikrofon, systemljud",
       "words": "ordlista, termer, glosslista, bakgrund",
       "accounts": "konto, logga in, API-nyckel, nycklar, inloggningsuppgifter, saldo",
       "models": "modeller, ladda ner, lagring, ta bort, disk",
@@ -2054,7 +2054,7 @@
       "empty": "Inget visas här just nu: båda sidorna är inställda på ”Inget”."
     },
     "intro": {
-      "accounts": "Konton och nycklar: varje tjänst fylls i en gång. Vad den gör väljer du sedan under ”Språk och uppsättning”.",
+      "accounts": "Konton och nycklar: varje tjänst fylls i en gång. Vad den gör väljer du sedan under ”Session och ljud”.",
       "models": "Alla modeller som laddats ner till den här datorn hanteras här: sessionernas, hjälpmodellerna och importerade röster.",
       "audio": "Mikrofon, tal och den andra sidans ljud. Allt utom ”Översättning som den andra sidan hör” kan ändras under en session.",
       "display": "Samma värden som knapparna ovanför samtalet och i textningsfältet: var du än ändrar gäller det direkt. Huvudfönstret och textningsläget har var sina."
@@ -2253,13 +2253,13 @@
     "saveNotesTxt": "Spara anteckningar (.txt)",
     "copyNotes": "Kopiera anteckningar",
     "notesFailure": {
-      "no-service": "Ingen tjänst för anteckningar är vald. Välj en under ”Språk och uppsättning” och lägg till dess nyckel.",
+      "no-service": "Ingen tjänst för anteckningar är vald. Välj en under ”Session och ljud” och lägg till dess nyckel.",
       "no-topics": "Modellen skrev inga ämnen.",
       "not-json": "Modellen svarade inte i den väntade formen.",
       "no-answer": "Modellen gav inget svar.",
       "network": "Det gick inte att nå tjänsten för anteckningar.",
       "timeout": "Tjänsten för anteckningar svarade inte i tid.",
-      "no-model": "Ingen modell för anteckningar är vald. Välj en på kortet ”Anteckningar” under ”Språk och uppsättning”.",
+      "no-model": "Ingen modell för anteckningar är vald. Välj en på kortet ”Anteckningar” under ”Session och ljud”.",
       "refused": "Tjänsten avvisade begäran ({{status}}).",
       "sign-in": "Logga in på Kizuna AI för att skriva anteckningar med det.",
       "unavailable": "Anteckningar från Kizuna AI är inte tillgängliga än.",
@@ -2352,7 +2352,7 @@
     "notesExplainKizuna": "För varje session går meningarnas text, deras nummer, vilken sida och talare som sa dem samt stavningarna i din ordlista via Kizuna AI:s server till OpenAI, som skriver anteckningarna. Kizuna AI sparar inget av det. Det betalas från saldot som betalar dina sessioner. Aldrig ljudet eller översättningen.",
     "liveExplainKizuna": "Under en session går var 20:e sekund de nya meningarna (deras text, nummer och vilken sida och talare som sa dem), anteckningarna hittills och stavningarna i din ordlista via Kizuna AI:s server till OpenAI, som skriver anteckningarna. Kizuna AI sparar inget av det. Det betalas från saldot som betalar dina sessioner. Aldrig ljudet eller översättningen.",
     "notesModelKizuna": "Kizuna AI skriver anteckningarna med {{model}}.",
-    "notesModelLineUp": "Väljs med tjänsten för anteckningar, på kortet ”Anteckningar” under ”Språk och uppsättning”.",
+    "notesModelLineUp": "Väljs med tjänsten för anteckningar, på kortet ”Anteckningar” under ”Session och ljud”.",
     "copyConversation": "Kopiera samtalet",
     "saveConversationTxt": "Spara samtalet (.txt)",
     "saveConversationJson": "Spara samtalet (.json)",

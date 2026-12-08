@@ -1011,7 +1011,7 @@
       "summary": "{{count}} gedownload, samen {{size}}",
       "import": "Model uit bestanden importeren",
       "sessionTitle": "Modellen voor de sessie (de dienst ‘Dit apparaat’)",
-      "sessionHint": "Stappen die in ‘Talen en samenstelling’ op ‘Dit apparaat’ staan, gebruiken de modellen die hier zijn gedownload.",
+      "sessionHint": "Stappen die in ‘Sessie en audio’ op ‘Dit apparaat’ staan, gebruiken de modellen die hier zijn gedownload.",
       "otherLanguages": "Modellen voor andere talen ({{count}})",
       "helpersTitle": "Hulpmodellen",
       "helpersHint": "Kleine modellen die bij geen enkele stap horen.",
@@ -1036,10 +1036,10 @@
       "tabNone": "Geen modellen gedownload",
       "tabs": "Engine",
       "toHelpers": "Hulpmodellen",
-      "downloadedChoose": "Gedownload. Kies het in “Talen en opstelling” om het in een sessie te gebruiken.",
+      "downloadedChoose": "Gedownload. Kies het in “Sessie en audio” om het in een sessie te gebruiken.",
       "goChoose": "Kiezen",
       "dismiss": "Sluiten",
-      "webgpuHintNamed": "Draait in het eigen venster van de app en gebruikt de GPU als die er is. Stappen die op “{{provider}}” staan in “Talen en opstelling” gebruiken de hier gedownloade modellen.",
+      "webgpuHintNamed": "Draait in het eigen venster van de app en gebruikt de GPU als die er is. Stappen die op “{{provider}}” staan in “Sessie en audio” gebruiken de hier gedownloade modellen.",
       "otherDirection": "De modellen voor {{from}} → {{to}} worden getoond, de richting waar je vandaan komt.",
       "showDirection": "Toon {{from}} → {{to}}"
     },
@@ -1540,7 +1540,7 @@
     },
     "lineup": {
       "title": "De opstelling die hiermee wordt ingesteld",
-      "later": "Elke stap kun je later wijzigen bij Instellingen → Talen en opstelling."
+      "later": "Elke stap kun je later wijzigen bij Instellingen → Sessie en audio."
     }
   },
   "tour": {
@@ -1696,7 +1696,7 @@
     "org_wallet_frozen_owner_unnamed": "Het account van de organisatie is gepauzeerd. Neem contact op met Sokuji-support of gebruik je eigen saldo.",
     "model_missing": "De dienst biedt dit model niet aan: {{detail}}",
     "quota": "Het account bij de dienst heeft geen tegoed meer: {{detail}}",
-    "text_model_unset": "Kies een model voor de vertaling, of typ de naam ervan, bij ‘Talen en opstelling’.",
+    "text_model_unset": "Kies een model voor de vertaling, of typ de naam ervan, bij ‘Sessie en audio’.",
     "address_missing": "Voer het adres van de compatibele dienst in bij ‘Accounts en sleutels’ voordat je begint.",
     "address_invalid": "Het adres van de compatibele dienst is niet bruikbaar: {{detail}}",
     "saved_to_history": "Opgeslagen in Geschiedenis: je kunt de transcriptie bekijken en notities schrijven.",
@@ -1891,7 +1891,7 @@
     "partlyLocked": "Deels vergrendeld tijdens een sessie",
     "lockedLine": "Er loopt een sessie. Talen, opstelling, woordenlijst, modellen en sleutels zijn vergrendeld; audio, weergave en de rest kun je wijzigen.",
     "categories": {
-      "lineup": "Talen en opstelling",
+      "lineup": "Sessie en audio",
       "words": "Woordenlijst en achtergrond",
       "accounts": "Accounts en sleutels",
       "models": "Lokale modellen en opslag",
@@ -1908,7 +1908,7 @@
       "app": "App"
     },
     "words": {
-      "lineup": "taal, talen, spraakmodus, push-to-talk, transcriptie, vertaling, spraak, stem, aanbieder, model, opstelling",
+      "lineup": "taal, talen, spraakmodus, push-to-talk, transcriptie, vertaling, spraak, stem, aanbieder, model, opstelling, microfoon, ruisonderdrukking, echo, luidspreker, koptelefoon, meeluisteren, doorgifte, virtuele microfoon, systeemaudio",
       "words": "woordenlijst, termen, glossarium, achtergrond",
       "accounts": "account, inloggen, API-sleutel, sleutels, inloggegevens, saldo",
       "models": "modellen, downloaden, opslag, verwijderen, schijf",
@@ -2054,7 +2054,7 @@
       "empty": "Hier wordt nu niets getoond: beide kanten staan op 'Niets'."
     },
     "intro": {
-      "accounts": "Accounts en sleutels: elke dienst vul je één keer in. Wat hij doet, kies je daarna bij ‘Talen en opstelling’.",
+      "accounts": "Accounts en sleutels: elke dienst vul je één keer in. Wat hij doet, kies je daarna bij ‘Sessie en audio’.",
       "models": "Alle modellen die op deze computer staan, beheer je hier: die van de sessies, de hulpmodellen en geïmporteerde stemmen.",
       "audio": "Microfoon, spraak en het geluid van de andere kant. Alles behalve ‘Vertaling die de andere kant hoort’ kun je tijdens een sessie wijzigen.",
       "display": "Dezelfde waarden als de knoppen boven het gesprek en op de ondertitelbalk: waar je ze ook wijzigt, ze gelden meteen. Het hoofdvenster en de ondertitelmodus hebben elk hun eigen."
@@ -2253,13 +2253,13 @@
     "saveNotesTxt": "Notities opslaan (.txt)",
     "copyNotes": "Notities kopiëren",
     "notesFailure": {
-      "no-service": "Er is geen dienst voor notities ingesteld. Kies er een bij ‘Talen en opstelling’ en voeg de sleutel toe.",
+      "no-service": "Er is geen dienst voor notities ingesteld. Kies er een bij ‘Sessie en audio’ en voeg de sleutel toe.",
       "no-topics": "Het model schreef geen onderwerpen.",
       "not-json": "Het model antwoordde niet in de verwachte vorm.",
       "no-answer": "Het model gaf geen antwoord.",
       "network": "De dienst voor notities was niet bereikbaar.",
       "timeout": "De dienst voor notities antwoordde niet op tijd.",
-      "no-model": "Er is geen model voor notities gekozen. Kies er een op de kaart ‘Notities’ bij ‘Talen en opstelling’.",
+      "no-model": "Er is geen model voor notities gekozen. Kies er een op de kaart ‘Notities’ bij ‘Sessie en audio’.",
       "refused": "De dienst weigerde het verzoek ({{status}}).",
       "sign-in": "Meld je aan bij Kizuna AI om er notities mee te schrijven.",
       "unavailable": "Notities van Kizuna AI zijn nog niet beschikbaar.",
@@ -2352,7 +2352,7 @@
     "notesExplainKizuna": "Voor elke sessie gaan de tekst van de zinnen, hun nummers, welke kant en welke spreker ze zei en de schrijfwijzen uit je woordenlijst via de server van Kizuna AI naar OpenAI, dat de notities schrijft. Kizuna AI bewaart er niets van. Het wordt betaald uit het saldo dat je sessies betaalt. Nooit de audio of de vertaling.",
     "liveExplainKizuna": "Tijdens een sessie gaan elke 20 seconden de nieuwe zinnen (hun tekst, nummers en welke kant en welke spreker ze zei), de notities tot nu toe en de schrijfwijzen uit je woordenlijst via de server van Kizuna AI naar OpenAI, dat de notities schrijft. Kizuna AI bewaart er niets van. Het wordt betaald uit het saldo dat je sessies betaalt. Nooit de audio of de vertaling.",
     "notesModelKizuna": "Kizuna AI schrijft de notities met {{model}}.",
-    "notesModelLineUp": "Wordt gekozen met de dienst voor notities, op de kaart ‘Notities’ bij ‘Talen en opstelling’.",
+    "notesModelLineUp": "Wordt gekozen met de dienst voor notities, op de kaart ‘Notities’ bij ‘Sessie en audio’.",
     "copyConversation": "Gesprek kopiëren",
     "saveConversationTxt": "Gesprek opslaan (.txt)",
     "saveConversationJson": "Gesprek opslaan (.json)",

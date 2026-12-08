@@ -431,7 +431,7 @@ describe('importing from the list', () => {
     // The fix leads to the line-up, and the explanation goes.
     fireEvent.click(screen.getByRole('button', { name: 'Import a file' }));
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: 'Open Languages and line-up' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Session and audio' }));
     expect(useSettingsStore.getState().settingsNavigationTarget).toBe('lineup');
     expect(screen.queryByRole('dialog', { name: 'Import a file' })).toBeNull();
     expect(chooser).not.toHaveBeenCalled();

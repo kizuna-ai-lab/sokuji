@@ -6,7 +6,9 @@
 import { allCaps } from '../../lib/lineup/catalog';
 import { accountAnchor, accountKeyOf, providerOfTarget } from './accountRows';
 
-export type CategoryId = 'lineup' | 'words' | 'accounts' | 'models' | 'audio' | 'display' | 'history' | 'general';
+export type CategoryId = 'lineup' | 'words' | 'accounts' | 'models' | 'display' | 'history' | 'general';
+/** The two tabs under the session's languages (owner, 2026-12-08): the line-up of services, and the audio. */
+export type SessionTab = 'lineup' | 'audio';
 export type CategoryGroup = 'session' | 'providers' | 'devices' | 'data' | 'app';
 
 export interface Category {
@@ -32,14 +34,14 @@ const category = (c: Omit<Category, 'titleKey' | 'wordsKey'>): Category => ({
 });
 
 export const CATEGORIES: readonly Category[] = [
-  category({ id: 'lineup', group: 'session', words: ['language', 'languages', 'speech mode', 'push to talk', 'transcription', 'translation', 'speech', 'voice', 'provider', 'model', 'line-up'], lockedInSession: 'locked', shown: () => true }),
+  // One category for the session and its audio (owner, 2026-12-08): the line-up is locked during a session, the audio mostly not.
+  category({ id: 'lineup', group: 'session', words: ['language', 'languages', 'speech mode', 'push to talk', 'transcription', 'translation', 'speech', 'voice', 'provider', 'model', 'line-up', 'microphone', 'noise suppression', 'echo', 'speaker', 'headphones', 'monitor', 'passthrough', 'virtual microphone', 'system audio', 'audio'], lockedInSession: 'partly', shown: () => true }),
   // The app's one word list and the session background (spec §9); the extension has it too.
   category({ id: 'words', group: 'session', words: ['word list', 'terms', 'glossary', 'background'], lockedInSession: 'locked', shown: () => true }),
   // Every provider by the name the interface gives it: their keys and sign-ins are on this page.
   category({ id: 'accounts', group: 'providers', words: ['account', 'sign in', 'api key', 'keys', 'credential', 'balance', 'volcengine' /* Doubao's maker, whose console issues its keys */], nameKeys: () => allCaps().map((c) => `providers.${c.id}.name`), lockedInSession: 'partly', shown: () => true }),
   // Every download, delete and import there waits for the session to end (the owner, 2026-11-17).
   category({ id: 'models', group: 'providers', words: ['models', 'download', 'storage', 'delete', 'disk'], lockedInSession: 'locked', shown: () => true }),
-  category({ id: 'audio', group: 'devices', words: ['microphone', 'noise suppression', 'echo', 'speaker', 'headphones', 'monitor', 'passthrough', 'virtual microphone', 'system audio'], lockedInSession: 'partly', shown: () => true }),
   category({ id: 'display', group: 'devices', words: ['font', 'size', 'colour', 'color', 'compact', 'subtitles', 'captions', 'preview'], lockedInSession: 'open', shown: () => true }),
   // Desktop only: the extension has no History.
   category({ id: 'history', group: 'data', words: ['history', 'notes', 'folder'], desktopOnly: true, lockedInSession: 'open', shown: () => true }),
@@ -50,18 +52,27 @@ export const CATEGORIES: readonly Category[] = [
 export const GROUPS: readonly CategoryGroup[] = ['session', 'providers', 'devices', 'data', 'app'];
 
 /** Today's `navigateToSettings` targets: the category that holds each, and the element to highlight (`#<anchor>-section`). */
-const TARGETS: Record<string, { category: CategoryId; anchor: string | null }> = {
+interface Target {
+  category: CategoryId;
+  anchor: string | null;
+  /** The tab of the session page the element is in; none for what is above the tabs (the languages). */
+  tab?: SessionTab;
+  /** The anchor to use when `anchor`'s element is not on the page. */
+  fallback?: string;
+}
+
+const TARGETS: Record<string, Target> = {
   languages: { category: 'lineup', anchor: 'languages' },
-  'turn-detection': { category: 'lineup', anchor: 'turn-detection' },
-  'turn-detection-tuning': { category: 'lineup', anchor: 'turn-detection-tuning' },
-  'system-instructions': { category: 'lineup', anchor: 'system-instructions' },
-  'voice-settings': { category: 'lineup', anchor: 'voice-settings' },
-  'model-management': { category: 'lineup', anchor: 'model-management' },
-  'model-asr': { category: 'lineup', anchor: 'model-asr' },
-  'model-translation': { category: 'lineup', anchor: 'model-translation' },
-  'model-tts': { category: 'lineup', anchor: 'model-tts' },
+  'turn-detection': { category: 'lineup', tab: 'lineup', anchor: 'turn-detection' },
+  'turn-detection-tuning': { category: 'lineup', tab: 'lineup', anchor: 'turn-detection-tuning' },
+  'system-instructions': { category: 'lineup', tab: 'lineup', anchor: 'system-instructions' },
+  'voice-settings': { category: 'lineup', tab: 'lineup', anchor: 'voice-settings' },
+  'model-management': { category: 'lineup', tab: 'lineup', anchor: 'model-management' },
+  'model-asr': { category: 'lineup', tab: 'lineup', anchor: 'model-asr' },
+  'model-translation': { category: 'lineup', tab: 'lineup', anchor: 'model-translation' },
+  'model-tts': { category: 'lineup', tab: 'lineup', anchor: 'model-tts' },
   // Edge's voices, in the speech card when Edge speaks.
-  'edge-voices': { category: 'lineup', anchor: 'edge-voices' },
+  'edge-voices': { category: 'lineup', tab: 'lineup', anchor: 'edge-voices' },
   // Each stage's models in Local models and storage, where an engine slot's "Browse library…" goes (B-20).
   'models-asr': { category: 'models', anchor: 'models-asr' },
   'models-translation': { category: 'models', anchor: 'models-translation' },
@@ -75,41 +86,49 @@ const TARGETS: Record<string, { category: CategoryId; anchor: string | null }> =
   // Local models and storage itself, from This device's row in Accounts and keys.
   models: { category: 'models', anchor: null },
   // The local engine's voices, in the speech card when this device speaks (B-20).
-  'local-voices': { category: 'lineup', anchor: 'local-voices' },
+  'local-voices': { category: 'lineup', tab: 'lineup', anchor: 'local-voices' },
   // The stage rows: where a provider is chosen (a notice with no provider).
-  lineup: { category: 'lineup', anchor: 'lineup' },
+  lineup: { category: 'lineup', tab: 'lineup', anchor: 'lineup' },
   // What a provider needs besides a key (models, memory, voices, an engine slot): its own options, unfolded.
-  'provider-options': { category: 'lineup', anchor: 'provider-options' },
+  'provider-options': { category: 'lineup', tab: 'lineup', anchor: 'provider-options' },
+  // The three line-up cards the notices and prompts lead to: the translation, the speech and the notes.
+  'lineup-translation': { category: 'lineup', tab: 'lineup', anchor: 'lineup-translation' },
+  'lineup-speech': { category: 'lineup', tab: 'lineup', anchor: 'lineup-speech' },
+  'lineup-notes': { category: 'lineup', tab: 'lineup', anchor: 'lineup-notes' },
   // Today's 'provider' target is the key or the sign-in: the accounts, without scrolling or highlighting.
   provider: { category: 'accounts', anchor: null },
   'user-account': { category: 'accounts', anchor: 'user-account' },
-  microphone: { category: 'audio', anchor: 'microphone' },
-  speech: { category: 'audio', anchor: 'speech' },
-  participant: { category: 'audio', anchor: 'participant' },
+  microphone: { category: 'lineup', tab: 'audio', anchor: 'microphone' },
+  speech: { category: 'lineup', tab: 'audio', anchor: 'speech' },
+  participant: { category: 'lineup', tab: 'audio', anchor: 'participant' },
   // Lands on the other side's audio, the section that holds the system audio choice.
-  'system-audio': { category: 'audio', anchor: 'participant' },
+  'system-audio': { category: 'lineup', tab: 'audio', anchor: 'participant' },
   // The speech rows, one by one: where the audio page's drawing takes you (B-27).
-  'speech-other-hears': { category: 'audio', anchor: 'speech-other-hears' },
-  'speech-me-too': { category: 'audio', anchor: 'speech-me-too' },
-  'speech-passthrough': { category: 'audio', anchor: 'speech-passthrough' },
-  'speech-i-hear': { category: 'audio', anchor: 'speech-i-hear' },
+  'speech-other-hears': { category: 'lineup', tab: 'audio', anchor: 'speech-other-hears' },
+  'speech-me-too': { category: 'lineup', tab: 'audio', anchor: 'speech-me-too' },
+  'speech-passthrough': { category: 'lineup', tab: 'audio', anchor: 'speech-passthrough' },
+  'speech-i-hear': { category: 'lineup', tab: 'audio', anchor: 'speech-i-hear' },
+  // Where the other side's audio comes from, and the playback row: the Audio tab's two new ways in. The picker is not
+  // there in the extension or with no sources, so the page falls back to the whole participant section.
+  'participant-source': { category: 'lineup', tab: 'audio', anchor: 'participant-source', fallback: 'participant' },
+  'speech-playback': { category: 'lineup', tab: 'audio', anchor: 'speech-playback' },
   // History and notes, and each notes switch: where the feature prompts lead (feature prompts design, 2026-12-01).
   history: { category: 'history', anchor: null },
   liveNotes: { category: 'history', anchor: 'live-notes' },
   notesAfterSession: { category: 'history', anchor: 'notes-after-session' },
   // The card that holds the transcription stage: what importing a recording needs.
-  'lineup-transcription': { category: 'lineup', anchor: 'lineup-transcription' },
+  'lineup-transcription': { category: 'lineup', tab: 'lineup', anchor: 'lineup-transcription' },
 };
 
 /**
  * The category that holds each element the tour points at (its `data-tour`
- * value): Audio's three sections, the account rows, and the line-up's local
+ * value): the Audio tab's three sections, the account rows, and the line-up's local
  * engine in the provider's options.
  */
 const ANCHOR_CATEGORY: Readonly<Record<string, CategoryId>> = {
-  'microphone-section': 'audio',
-  'speech-section': 'audio',
-  'participant-section': 'audio',
+  'microphone-section': 'lineup',
+  'speech-section': 'lineup',
+  'participant-section': 'lineup',
   'provider-section': 'accounts',
   'engine-chips': 'lineup',
 };
@@ -120,7 +139,7 @@ export function categoryHolding(anchor: string): CategoryId | null {
 }
 
 /** Where a target lands; a target the page does not know opens "General" without a highlight. */
-export function targetToCategory(target: string): { category: CategoryId; anchor: string | null } {
+export function targetToCategory(target: string): Target {
   // One provider's key or sign-in (owner, 2026-11-17): its own row in the accounts.
   const provider = providerOfTarget(target);
   if (provider) return { category: 'accounts', anchor: accountAnchor(accountKeyOf(provider)) };

@@ -1011,7 +1011,7 @@
       "summary": "{{count}} ladattu, yhteensä {{size}}",
       "import": "Tuo malli tiedostoista",
       "sessionTitle": "Istunnon mallit (”Tämä laite” -palvelu)",
-      "sessionHint": "Vaiheet, joille on valittu ”Tämä laite” kohdassa ”Kielet ja kokoonpano”, käyttävät tänne ladattuja malleja.",
+      "sessionHint": "Vaiheet, joille on valittu ”Tämä laite” kohdassa ”Istunto ja ääni”, käyttävät tänne ladattuja malleja.",
       "otherLanguages": "Muiden kielten mallit ({{count}})",
       "helpersTitle": "Apumallit",
       "helpersHint": "Pieniä malleja, jotka eivät kuulu mihinkään yksittäiseen vaiheeseen.",
@@ -1036,10 +1036,10 @@
       "tabNone": "Malleja ei ladattu",
       "tabs": "Moottori",
       "toHelpers": "Apumallit",
-      "downloadedChoose": "Ladattu. Valitse se kohdassa ”Kielet ja kokoonpano”, jotta voit käyttää sitä istunnossa.",
+      "downloadedChoose": "Ladattu. Valitse se kohdassa ”Istunto ja ääni”, jotta voit käyttää sitä istunnossa.",
       "goChoose": "Valitse",
       "dismiss": "Hylkää",
-      "webgpuHintNamed": "Toimii sovelluksen omassa ikkunassa ja käyttää näytönohjainta, jos sellainen on. Vaiheet, jotka on asetettu kohtaan ”{{provider}}” kohdassa ”Kielet ja kokoonpano”, käyttävät tänne ladattuja malleja.",
+      "webgpuHintNamed": "Toimii sovelluksen omassa ikkunassa ja käyttää näytönohjainta, jos sellainen on. Vaiheet, jotka on asetettu kohtaan ”{{provider}}” kohdassa ”Istunto ja ääni”, käyttävät tänne ladattuja malleja.",
       "otherDirection": "Näytetään kielten {{from}} → {{to}} mallit, eli suunta, josta tulit.",
       "showDirection": "Näytä {{from}} → {{to}}"
     },
@@ -1540,7 +1540,7 @@
     },
     "lineup": {
       "title": "Kokoonpano, joka otetaan käyttöön",
-      "later": "Voit vaihtaa jokaisen vaiheen myöhemmin kohdassa Asetukset → Kielet ja kokoonpano."
+      "later": "Voit vaihtaa jokaisen vaiheen myöhemmin kohdassa Asetukset → Istunto ja ääni."
     }
   },
   "tour": {
@@ -1696,7 +1696,7 @@
     "org_wallet_frozen_owner_unnamed": "Organisaation tili on keskeytetty. Ota yhteyttä Sokujin tukeen tai käytä omaa saldoasi.",
     "model_missing": "Palvelu ei tarjoa tätä mallia: {{detail}}",
     "quota": "Palvelun tilillä ei ole enää saldoa: {{detail}}",
-    "text_model_unset": "Valitse käännökselle malli tai kirjoita sen nimi kohdassa ”Kielet ja kokoonpano”.",
+    "text_model_unset": "Valitse käännökselle malli tai kirjoita sen nimi kohdassa ”Istunto ja ääni”.",
     "address_missing": "Syötä yhteensopivan palvelun osoite kohdassa ”Tilit ja avaimet” ennen aloittamista.",
     "address_invalid": "Yhteensopivan palvelun osoitetta ei voi käyttää: {{detail}}",
     "saved_to_history": "Tallennettu historiaan: voit katsoa litteroinnin ja kirjoittaa muistiinpanoja.",
@@ -1891,7 +1891,7 @@
     "partlyLocked": "Osittain lukittu istunnon ajaksi",
     "lockedLine": "Istunto on käynnissä. Kielet, kokoonpano, sanalista, mallit ja avaimet ovat lukittuina; ääntä, näkymää ja muuta voi muuttaa.",
     "categories": {
-      "lineup": "Kielet ja kokoonpano",
+      "lineup": "Istunto ja ääni",
       "words": "Sanalista ja tausta",
       "accounts": "Tilit ja avaimet",
       "models": "Paikalliset mallit ja tallennustila",
@@ -1908,7 +1908,7 @@
       "app": "Sovellus"
     },
     "words": {
-      "lineup": "kieli, kielet, puhetila, paina ja puhu, litterointi, käännös, puhe, ääni, palveluntarjoaja, malli, kokoonpano",
+      "lineup": "kieli, kielet, puhetila, paina ja puhu, litterointi, käännös, puhe, ääni, palveluntarjoaja, malli, kokoonpano, mikrofoni, kohinanvaimennus, kaiku, kaiutin, kuulokkeet, kuuntelu, läpivienti, virtuaalimikrofoni, järjestelmän ääni",
       "words": "sanalista, termit, sanasto, tausta",
       "accounts": "tili, kirjaudu, API-avain, avaimet, tunnistetiedot, saldo",
       "models": "mallit, lataus, tallennustila, poista, levy",
@@ -2054,7 +2054,7 @@
       "empty": "Täällä ei nyt näy mitään: molemmat puolet on asetettu tilaan ”Ei mitään”."
     },
     "intro": {
-      "accounts": "Tilit ja avaimet: kukin palvelu täytetään kerran. Sen jälkeen sen tehtävät valitaan kohdassa ”Kielet ja kokoonpano”.",
+      "accounts": "Tilit ja avaimet: kukin palvelu täytetään kerran. Sen jälkeen sen tehtävät valitaan kohdassa ”Istunto ja ääni”.",
       "models": "Kaikkia tälle tietokoneelle ladattuja malleja hallitaan täällä: istuntojen malleja, apumalleja ja tuotuja ääniä.",
       "audio": "Mikrofoni, puhe ja toisen osapuolen ääni. Kaikkea paitsi ”Käännös, jonka toinen osapuoli kuulee” voi muuttaa istunnon aikana.",
       "display": "Samat arvot kuin keskustelun yläpuolen ja tekstityspalkin painikkeissa: missä tahansa muutat, ne pätevät heti. Pääikkunalla ja tekstitystilalla on omansa."
@@ -2253,13 +2253,13 @@
     "saveNotesTxt": "Tallenna muistiinpanot (.txt)",
     "copyNotes": "Kopioi muistiinpanot",
     "notesFailure": {
-      "no-service": "Muistiinpanojen palvelua ei ole asetettu. Valitse se kohdassa ”Kielet ja kokoonpano” ja lisää sen avain.",
+      "no-service": "Muistiinpanojen palvelua ei ole asetettu. Valitse se kohdassa ”Istunto ja ääni” ja lisää sen avain.",
       "no-topics": "Muistiinpanomalli ei kirjoittanut yhtään aihetta.",
       "not-json": "Muistiinpanomalli ei vastannut odotetussa muodossa.",
       "no-answer": "Muistiinpanomalli ei antanut vastausta.",
       "network": "Muistiinpanojen palveluun ei saatu yhteyttä.",
       "timeout": "Muistiinpanojen palvelu ei vastannut ajoissa.",
-      "no-model": "Muistiinpanojen mallia ei ole valittu. Valitse se ”Muistiinpanot”-kortilta kohdassa ”Kielet ja kokoonpano”.",
+      "no-model": "Muistiinpanojen mallia ei ole valittu. Valitse se ”Muistiinpanot”-kortilta kohdassa ”Istunto ja ääni”.",
       "refused": "Palvelu hylkäsi pyynnön ({{status}}).",
       "sign-in": "Kirjaudu Kizuna AI:hin, jotta voit kirjoittaa muistiinpanoja sillä.",
       "unavailable": "Kizuna AI:n muistiinpanot eivät ole vielä käytettävissä.",
@@ -2352,7 +2352,7 @@
     "notesExplainKizuna": "Jokaisesta istunnosta sen lauseiden teksti, niiden numerot, kumpi osapuoli ja kuka puhuja ne sanoi sekä sanalistasi kirjoitusasut kulkevat Kizuna AI:n palvelimen kautta OpenAI:lle, joka kirjoittaa muistiinpanot. Kizuna AI ei säilytä niistä mitään. Se maksetaan saldosta, josta istuntosi maksetaan. Ei koskaan ääntä tai käännöstä.",
     "liveExplainKizuna": "Istunnon aikana 20 sekunnin välein uudet lauseet (niiden teksti, numerot ja kumpi osapuoli ja kuka puhuja ne sanoi), tähänastiset muistiinpanot ja sanalistasi kirjoitusasut kulkevat Kizuna AI:n palvelimen kautta OpenAI:lle, joka kirjoittaa muistiinpanot. Kizuna AI ei säilytä niistä mitään. Se maksetaan saldosta, josta istuntosi maksetaan. Ei koskaan ääntä tai käännöstä.",
     "notesModelKizuna": "Kizuna AI kirjoittaa muistiinpanot mallilla {{model}}.",
-    "notesModelLineUp": "Valitaan muistiinpanojen palvelun kanssa ”Muistiinpanot”-kortilla kohdassa ”Kielet ja kokoonpano”.",
+    "notesModelLineUp": "Valitaan muistiinpanojen palvelun kanssa ”Muistiinpanot”-kortilla kohdassa ”Istunto ja ääni”.",
     "copyConversation": "Kopioi keskustelu",
     "saveConversationTxt": "Tallenna keskustelu (.txt)",
     "saveConversationJson": "Tallenna keskustelu (.json)",

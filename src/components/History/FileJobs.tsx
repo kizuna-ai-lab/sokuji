@@ -101,7 +101,7 @@ function useFileTexts(hours: number) {
     const accountRow: Fix = { label: open('accounts', 'Accounts and keys'), target: 'user-account' };
     const contact: Fix = { mail: SUPPORT_ADDRESS };
     const fixes: Partial<Record<FileJobBlock, Fix>> = {
-      'no-file-service': { label: open('lineup', 'Languages and line-up'), target: 'lineup' },
+      'no-file-service': { label: open('lineup', 'Session and audio'), target: 'lineup' },
       // Soniox's own key: its row, not the row of the provider the session runs on.
       'no-key': { label: open('accounts', 'Accounts and keys'), target: providerTarget('soniox') },
       'sign-in': accountRow,

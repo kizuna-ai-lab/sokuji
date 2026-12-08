@@ -153,8 +153,8 @@ describe('notes after the session', () => {
       render(<HistoryCategory locked={false} />);
       await settle();
       expect(within(row('Notes model')).queryByRole('combobox')).toBeNull();
-      expect(within(row('Notes model')).getByText('Chosen with the notes service, on the Notes card of Languages and line-up.')).toBeInTheDocument();
-      fireEvent.click(within(row('Notes model')).getByRole('button', { name: 'Open Languages and line-up' }));
+      expect(within(row('Notes model')).getByText('Chosen with the notes service, on the Notes card of Session and audio.')).toBeInTheDocument();
+      fireEvent.click(within(row('Notes model')).getByRole('button', { name: 'Open Session and audio' }));
       expect(useSettingsStore.getState().settingsNavigationTarget).toBe('lineup');
       useSettingsStore.setState({ settingsNavigationTarget: null });
       cleanup();

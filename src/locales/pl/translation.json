@@ -1011,7 +1011,7 @@
       "summary": "Pobrano: {{count}}, razem {{size}}",
       "import": "Importuj model z plików",
       "sessionTitle": "Modele do sesji (usługa „To urządzenie”)",
-      "sessionHint": "Etapy ustawione na „To urządzenie” w „Języki i skład sesji” używają modeli pobranych tutaj.",
+      "sessionHint": "Etapy ustawione na „To urządzenie” w „Sesja i dźwięk” używają modeli pobranych tutaj.",
       "otherLanguages": "Modele dla innych języków ({{count}})",
       "helpersTitle": "Modele pomocnicze",
       "helpersHint": "Małe modele, które nie należą do żadnego etapu.",
@@ -1036,10 +1036,10 @@
       "tabNone": "Nie pobrano żadnych modeli",
       "tabs": "Silnik",
       "toHelpers": "Modele pomocnicze",
-      "downloadedChoose": "Pobrano. Wybierz go w „Języki i zestaw”, aby użyć w sesji.",
+      "downloadedChoose": "Pobrano. Wybierz go w „Sesja i dźwięk”, aby użyć w sesji.",
       "goChoose": "Wybierz",
       "dismiss": "Odrzuć",
-      "webgpuHintNamed": "Działa w oknie samej aplikacji i korzysta z GPU, jeśli jest dostępne. Etapy ustawione na „{{provider}}” w „Języki i zestaw” używają modeli pobranych tutaj.",
+      "webgpuHintNamed": "Działa w oknie samej aplikacji i korzysta z GPU, jeśli jest dostępne. Etapy ustawione na „{{provider}}” w „Sesja i dźwięk” używają modeli pobranych tutaj.",
       "otherDirection": "Wyświetlane są modele dla {{from}} → {{to}}, czyli kierunku, z którego otwarto tę stronę.",
       "showDirection": "Pokaż {{from}} → {{to}}"
     },
@@ -1540,7 +1540,7 @@
     },
     "lineup": {
       "title": "Zestaw, który zostanie ustawiony",
-      "later": "Każdy etap możesz później zmienić w Ustawienia → Języki i zestaw."
+      "later": "Każdy etap możesz później zmienić w Ustawienia → Sesja i dźwięk."
     }
   },
   "tour": {
@@ -1696,7 +1696,7 @@
     "org_wallet_frozen_owner_unnamed": "Konto organizacji zostało wstrzymane. Skontaktuj się z pomocą techniczną Sokuji lub użyj własnego salda.",
     "model_missing": "Usługa nie oferuje tego modelu: {{detail}}",
     "quota": "Na koncie usługi nie ma już środków: {{detail}}",
-    "text_model_unset": "Wybierz model do tłumaczenia lub wpisz jego nazwę w „Języki i zestaw”.",
+    "text_model_unset": "Wybierz model do tłumaczenia lub wpisz jego nazwę w „Sesja i dźwięk”.",
     "address_missing": "Przed rozpoczęciem wpisz adres zgodnej usługi w „Konta i klucze”.",
     "address_invalid": "Nie można użyć adresu zgodnej usługi: {{detail}}",
     "saved_to_history": "Zapisano w Historii: możesz przejrzeć transkrypcję i napisać notatki.",
@@ -1891,7 +1891,7 @@
     "partlyLocked": "Częściowo zablokowane w trakcie sesji",
     "lockedLine": "Trwa sesja. Języki, zestaw, lista słów, modele i klucze są zablokowane; dźwięk, wyświetlanie i resztę można zmieniać.",
     "categories": {
-      "lineup": "Języki i zestaw",
+      "lineup": "Sesja i dźwięk",
       "words": "Lista słów i kontekst",
       "accounts": "Konta i klucze",
       "models": "Modele lokalne i miejsce na dysku",
@@ -1908,7 +1908,7 @@
       "app": "Aplikacja"
     },
     "words": {
-      "lineup": "język, języki, tryb mowy, naciśnij i mów, transkrypcja, tłumaczenie, mowa, głos, dostawca, model, zestaw",
+      "lineup": "język, języki, tryb mowy, naciśnij i mów, transkrypcja, tłumaczenie, mowa, głos, dostawca, model, zestaw, mikrofon, tłumienie szumów, echo, głośnik, słuchawki, odsłuch, przekazywanie, wirtualny mikrofon, dźwięk systemowy",
       "words": "lista słów, terminy, słowniczek, kontekst",
       "accounts": "konto, zaloguj, klucz API, klucze, dane logowania, saldo",
       "models": "modele, pobierz, miejsce, usuń, dysk",
@@ -2054,7 +2054,7 @@
       "empty": "Nic tu teraz nie widać: obie strony mają ustawione „Nic”."
     },
     "intro": {
-      "accounts": "Konta i klucze: każdą usługę wypełnia się raz. Potem jej zadania wybiera się w „Języki i zestaw”.",
+      "accounts": "Konta i klucze: każdą usługę wypełnia się raz. Potem jej zadania wybiera się w „Sesja i dźwięk”.",
       "models": "Tutaj zarządzasz wszystkimi modelami pobranymi na ten komputer: sesyjnymi, pomocniczymi i zaimportowanymi głosami.",
       "audio": "Mikrofon, mowa i dźwięk drugiej strony. Wszystko poza „Tłumaczenie, które słyszy druga strona” można zmienić w trakcie sesji.",
       "display": "Te same wartości co przyciski nad rozmową i na pasku napisów: gdziekolwiek je zmienisz, działają od razu. Okno główne i tryb napisów mają osobne."
@@ -2253,13 +2253,13 @@
     "saveNotesTxt": "Zapisz notatki (.txt)",
     "copyNotes": "Kopiuj notatki",
     "notesFailure": {
-      "no-service": "Nie ustawiono usługi do notatek. Wybierz ją w „Języki i zestaw” i dodaj jej klucz.",
+      "no-service": "Nie ustawiono usługi do notatek. Wybierz ją w „Sesja i dźwięk” i dodaj jej klucz.",
       "no-topics": "Model notatek nie napisał żadnego tematu.",
       "not-json": "Model notatek nie odpowiedział w oczekiwanej formie.",
       "no-answer": "Model notatek nie udzielił odpowiedzi.",
       "network": "Nie udało się połączyć z usługą notatek.",
       "timeout": "Usługa notatek nie odpowiedziała na czas.",
-      "no-model": "Nie wybrano modelu notatek. Wybierz go na karcie „Notatki” w „Języki i zestaw”.",
+      "no-model": "Nie wybrano modelu notatek. Wybierz go na karcie „Notatki” w „Sesja i dźwięk”.",
       "refused": "Usługa odrzuciła żądanie ({{status}}).",
       "sign-in": "Zaloguj się do Kizuna AI, aby pisać nim notatki.",
       "unavailable": "Notatki od Kizuna AI nie są jeszcze dostępne.",
@@ -2352,7 +2352,7 @@
     "notesExplainKizuna": "Dla każdej sesji tekst jej zdań, ich numery, to, która strona i który mówca je wypowiedział, oraz pisownia z Twojej listy słów trafiają przez serwer Kizuna AI do OpenAI, które pisze notatki. Kizuna AI niczego z tego nie przechowuje. Płaci się z salda, które płaci za Twoje sesje. Nigdy dźwięk ani tłumaczenie.",
     "liveExplainKizuna": "Podczas sesji co 20 sekund nowe zdania (ich tekst, numery oraz to, która strona i który mówca je wypowiedział), dotychczasowe notatki i pisownia z Twojej listy słów trafiają przez serwer Kizuna AI do OpenAI, które pisze notatki. Kizuna AI niczego z tego nie przechowuje. Płaci się z salda, które płaci za Twoje sesje. Nigdy dźwięk ani tłumaczenie.",
     "notesModelKizuna": "Kizuna AI pisze notatki modelem {{model}}.",
-    "notesModelLineUp": "Wybierany razem z usługą notatek, na karcie „Notatki” w „Języki i zestaw”.",
+    "notesModelLineUp": "Wybierany razem z usługą notatek, na karcie „Notatki” w „Sesja i dźwięk”.",
     "copyConversation": "Kopiuj rozmowę",
     "saveConversationTxt": "Zapisz rozmowę (.txt)",
     "saveConversationJson": "Zapisz rozmowę (.json)",

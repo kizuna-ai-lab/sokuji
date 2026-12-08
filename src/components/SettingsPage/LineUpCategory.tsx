@@ -1,6 +1,6 @@
 // src/components/SettingsPage/LineUpCategory.tsx
 //
-// "Languages and line-up": the language pair, the speech mode, and one row per
+// "Session and audio": the language pair, the speech mode, and one row per
 // stage choosing the provider that serves it (Plan 4's line-up). Which model or
 // setting a provider uses is that provider's own options, folded under the rows.
 // On the desktop a fourth card chooses who writes the notes: Kizuna AI (signed

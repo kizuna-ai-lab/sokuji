@@ -140,9 +140,9 @@ export function HistoryCategory(_props: CategoryBodyProps) {
           <Row name={modelName} line={t('history.notesModelKizuna', 'Kizuna AI writes the notes with {{model}}.', { model: RELAY_NOTES_MODEL })}>{null}</Row>
         ) : (
           // With the user's own key the model, and its reasoning, are chosen per service on the line-up's Notes card.
-          <Row name={modelName} line={t('history.notesModelLineUp', 'Chosen with the notes service, on the Notes card of Languages and line-up.')}>
+          <Row name={modelName} line={t('history.notesModelLineUp', 'Chosen with the notes service, on the Notes card of Session and audio.')}>
             <button type="button" className="model-row__btn" onClick={() => navigateToSettings('lineup')}>
-              {t('history.file.openSettings', 'Open {{place}}', { place: t('settingsPage.categories.lineup', 'Languages and line-up') })}
+              {t('history.file.openSettings', 'Open {{place}}', { place: t('settingsPage.categories.lineup', 'Session and audio') })}
             </button>
           </Row>
         )}

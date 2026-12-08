@@ -1011,7 +1011,7 @@
       "summary": "{{count}} dimuat turun, jumlah {{size}}",
       "import": "Import model daripada fail",
       "sessionTitle": "Model untuk sesi (perkhidmatan \"Peranti ini\")",
-      "sessionHint": "Peringkat yang ditetapkan kepada \"Peranti ini\" dalam \"Bahasa dan susunan sesi\" menggunakan model yang dimuat turun di sini.",
+      "sessionHint": "Peringkat yang ditetapkan kepada \"Peranti ini\" dalam \"Sesi dan audio sesi\" menggunakan model yang dimuat turun di sini.",
       "otherLanguages": "Model untuk bahasa lain ({{count}})",
       "helpersTitle": "Model pembantu",
       "helpersHint": "Model kecil yang bukan milik mana-mana satu peringkat.",
@@ -1036,10 +1036,10 @@
       "tabNone": "Tiada model dimuat turun",
       "tabs": "Enjin",
       "toHelpers": "Model pembantu",
-      "downloadedChoose": "Dimuat turun. Pilih dalam “Bahasa dan susunan” untuk menggunakannya dalam sesi.",
+      "downloadedChoose": "Dimuat turun. Pilih dalam “Sesi dan audio” untuk menggunakannya dalam sesi.",
       "goChoose": "Pilih",
       "dismiss": "Ketepikan",
-      "webgpuHintNamed": "Dijalankan dalam tetingkap aplikasi itu sendiri dan menggunakan GPU jika ada. Peringkat yang ditetapkan kepada “{{provider}}” dalam “Bahasa dan susunan” menggunakan model yang dimuat turun di sini.",
+      "webgpuHintNamed": "Dijalankan dalam tetingkap aplikasi itu sendiri dan menggunakan GPU jika ada. Peringkat yang ditetapkan kepada “{{provider}}” dalam “Sesi dan audio” menggunakan model yang dimuat turun di sini.",
       "otherDirection": "Memaparkan model untuk {{from}} → {{to}}, arah asal anda datang.",
       "showDirection": "Papar {{from}} → {{to}}"
     },
@@ -1540,7 +1540,7 @@
     },
     "lineup": {
       "title": "Susunan yang akan disediakan",
-      "later": "Setiap peringkat boleh ditukar kemudian dalam Tetapan → Bahasa dan susunan."
+      "later": "Setiap peringkat boleh ditukar kemudian dalam Tetapan → Sesi dan audio."
     }
   },
   "tour": {
@@ -1696,7 +1696,7 @@
     "org_wallet_frozen_owner_unnamed": "Akaun organisasi digantung. Hubungi sokongan Sokuji, atau gunakan baki peribadi anda.",
     "model_missing": "Perkhidmatan tidak menawarkan model ini: {{detail}}",
     "quota": "Akaun perkhidmatan tiada baki kredit: {{detail}}",
-    "text_model_unset": "Pilih model untuk terjemahan, atau taip namanya, dalam “Bahasa dan susunan”.",
+    "text_model_unset": "Pilih model untuk terjemahan, atau taip namanya, dalam “Sesi dan audio”.",
     "address_missing": "Masukkan alamat perkhidmatan serasi dalam “Akaun dan kunci” sebelum bermula.",
     "address_invalid": "Alamat perkhidmatan serasi tidak boleh digunakan: {{detail}}",
     "saved_to_history": "Disimpan dalam Sejarah: anda boleh melihat transkrip dan menulis nota.",
@@ -1891,7 +1891,7 @@
     "partlyLocked": "Sebahagiannya dikunci semasa sesi",
     "lockedLine": "Satu sesi sedang berjalan. Bahasa, susunan, senarai perkataan, model dan kunci dikunci; audio, paparan dan yang lain boleh diubah.",
     "categories": {
-      "lineup": "Bahasa dan susunan",
+      "lineup": "Sesi dan audio",
       "words": "Senarai perkataan dan latar",
       "accounts": "Akaun dan kunci",
       "models": "Model setempat dan storan",
@@ -1908,7 +1908,7 @@
       "app": "Aplikasi"
     },
     "words": {
-      "lineup": "bahasa, mod pertuturan, tekan untuk bercakap, transkripsi, terjemahan, pertuturan, suara, penyedia, model, susunan",
+      "lineup": "bahasa, mod pertuturan, tekan untuk bercakap, transkripsi, terjemahan, pertuturan, suara, penyedia, model, susunan, mikrofon, penindasan hingar, gema, pembesar suara, fon kepala, pantau, passthrough, mikrofon maya, audio sistem",
       "words": "senarai perkataan, istilah, glosari, latar",
       "accounts": "akaun, log masuk, kunci API, kunci, kelayakan, baki",
       "models": "model, muat turun, storan, padam, cakera",
@@ -2054,7 +2054,7 @@
       "empty": "Tiada apa dipaparkan di sini sekarang: kedua-dua pihak ditetapkan kepada \"Tiada\"."
     },
     "intro": {
-      "accounts": "Akaun dan kunci: setiap perkhidmatan diisi sekali sahaja. Selepas itu, tugasnya dipilih dalam “Bahasa dan susunan”.",
+      "accounts": "Akaun dan kunci: setiap perkhidmatan diisi sekali sahaja. Selepas itu, tugasnya dipilih dalam “Sesi dan audio”.",
       "models": "Semua model yang dimuat turun ke komputer ini diurus di sini: yang digunakan sesi, model bantuan dan suara yang diimport.",
       "audio": "Mikrofon, pertuturan dan audio pihak lain. Semuanya boleh diubah semasa sesi kecuali “Terjemahan yang didengar pihak lain”.",
       "display": "Nilai yang sama dengan butang di atas perbualan dan pada bar sari kata: diubah di mana-mana pun, ia berkuat kuasa serta-merta. Tetingkap utama dan mod sari kata ada nilai masing-masing."
@@ -2253,13 +2253,13 @@
     "saveNotesTxt": "Simpan nota (.txt)",
     "copyNotes": "Salin nota",
     "notesFailure": {
-      "no-service": "Tiada perkhidmatan nota ditetapkan. Pilih satu dalam “Bahasa dan susunan” dan tambah kuncinya.",
+      "no-service": "Tiada perkhidmatan nota ditetapkan. Pilih satu dalam “Sesi dan audio” dan tambah kuncinya.",
       "no-topics": "Model nota tidak menulis sebarang topik.",
       "not-json": "Model nota tidak menjawab dalam bentuk yang dijangka.",
       "no-answer": "Model nota tidak memberi jawapan.",
       "network": "Perkhidmatan nota tidak dapat dihubungi.",
       "timeout": "Perkhidmatan nota tidak menjawab dalam masa.",
-      "no-model": "Tiada model nota dipilih. Pilih satu pada kad “Nota” dalam “Bahasa dan susunan”.",
+      "no-model": "Tiada model nota dipilih. Pilih satu pada kad “Nota” dalam “Sesi dan audio”.",
       "refused": "Perkhidmatan menolak permintaan ({{status}}).",
       "sign-in": "Log masuk ke Kizuna AI untuk menulis nota dengannya.",
       "unavailable": "Nota oleh Kizuna AI belum tersedia.",
@@ -2352,7 +2352,7 @@
     "notesExplainKizuna": "Bagi setiap sesi, teks ayatnya, nombornya, pihak dan penutur yang menyebutnya, serta ejaan dalam senarai perkataan anda melalui pelayan Kizuna AI ke OpenAI, yang menulis nota. Kizuna AI tidak menyimpan apa-apa daripadanya. Kosnya dibayar daripada baki yang membayar sesi anda. Tidak sekali-kali audio atau terjemahan.",
     "liveExplainKizuna": "Semasa sesi, setiap 20 saat ayat baharu (teks, nombor, serta pihak dan penutur yang menyebutnya), nota setakat ini dan ejaan dalam senarai perkataan anda melalui pelayan Kizuna AI ke OpenAI, yang menulis nota. Kizuna AI tidak menyimpan apa-apa daripadanya. Kosnya dibayar daripada baki yang membayar sesi anda. Tidak sekali-kali audio atau terjemahan.",
     "notesModelKizuna": "Kizuna AI menulis nota dengan {{model}}.",
-    "notesModelLineUp": "Dipilih bersama perkhidmatan nota, pada kad “Nota” dalam “Bahasa dan susunan”.",
+    "notesModelLineUp": "Dipilih bersama perkhidmatan nota, pada kad “Nota” dalam “Sesi dan audio”.",
     "copyConversation": "Salin perbualan",
     "saveConversationTxt": "Simpan perbualan (.txt)",
     "saveConversationJson": "Simpan perbualan (.json)",

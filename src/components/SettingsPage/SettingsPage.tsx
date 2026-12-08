@@ -13,7 +13,7 @@ import { isExtension } from '../../utils/environment';
 import { CATEGORIES, GROUPS, filterCategories, targetToCategory, type Category, type CategoryId } from './categories';
 import { LineUpCategory } from './LineUpCategory';
 import { AccountsCategory } from './AccountsCategory';
-import { AudioCategory, ModelsCategory } from './DeviceCategories';
+import { ModelsCategory } from './DeviceCategories';
 import { DisplayCategory } from './DisplayCategory';
 import { GeneralCategory } from './GeneralCategory';
 import { HistoryCategory } from './HistoryCategory';
@@ -37,7 +37,6 @@ export const CATEGORY_BODIES: CategoryBodies = {
   words: WordsCategory,
   accounts: AccountsCategory,
   models: ModelsCategory,
-  audio: AudioCategory,
   display: DisplayCategory,
   history: HistoryCategory,
   general: GeneralCategory,
@@ -45,14 +44,13 @@ export const CATEGORY_BODIES: CategoryBodies = {
 
 
 const TITLES: Record<CategoryId, string> = {
-  lineup: 'Languages and line-up', words: 'Word list and background', accounts: 'Accounts and keys', models: 'Local models and storage',
-  audio: 'Audio', display: 'Display', history: 'History and notes', general: 'General',
+  lineup: 'Session and audio', words: 'Word list and background', accounts: 'Accounts and keys', models: 'Local models and storage',
+  display: 'Display', history: 'History and notes', general: 'General',
 };
 /** The line under a category's title (the mock's): what the category is for. Categories without one show none. */
 const INTROS: Partial<Record<CategoryId, string>> = {
-  accounts: 'Accounts and keys: each service is filled in once. Once it is, what it can do is chosen in "Languages and line-up".',
+  accounts: 'Accounts and keys: each service is filled in once. Once it is, what it can do is chosen in "Session and audio".',
   models: 'Every model downloaded to this computer is managed here: the ones sessions use, the helpers, and imported voices.',
-  audio: 'Microphone, speech and the other side\'s audio. Everything except "Translation the other side hears" can be changed during a session.',
   display: 'The same values as the buttons above the conversation and on the caption bar: change them on either side, and they apply at once. The main window and caption mode each keep their own.',
 };
 const GROUP_TITLES: Record<string, string> = { session: 'Session', providers: 'Providers and models', devices: 'Devices and display', data: 'Data', app: 'App' };
@@ -104,7 +102,7 @@ export function SettingsPage({ onClose, bodies = CATEGORY_BODIES }: { onClose():
   useEffect(() => {
     if (!target) return;
     const run = ++navigationRun.current;
-    const { category, anchor } = targetToCategory(target);
+    const { category, anchor, fallback } = targetToCategory(target);
     setOpenState(category);
     setOpenedBy(target);
     if (!anchor) {
@@ -114,7 +112,8 @@ export function SettingsPage({ onClose, bodies = CATEGORY_BODIES }: { onClose():
     let highlightTimer: ReturnType<typeof setTimeout> | undefined;
     let highlighted: HTMLElement | null = null;
     const scrollTimer = setTimeout(() => {
-      const element = document.getElementById(`${anchor}-section`);
+      // The participant source's picker is not in the extension or with no sources: its section is shown instead.
+      const element = document.getElementById(`${anchor}-section`) ?? (fallback ? document.getElementById(`${fallback}-section`) : null);
       if (!element) {
         navigateToSettings(null);
         return;
