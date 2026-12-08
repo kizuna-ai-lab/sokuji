@@ -1646,7 +1646,7 @@
     "lineup_pair_not_translated": "{{provider}} ne traduit pas {{source}} → {{target}}. Choisissez d'autres langues, ou un autre service de traduction.",
     "lineup_face_to_face_apart": "« Face à face » demande un seul service pour transcrire et traduire. Choisissez {{provider}} aussi pour la traduction, ou réglez « Où est l'autre ? » sur « En réunion ».",
     "lineup_not_transcribing_alone": "« Traduire » est désactivé (transcription seule), et {{provider}} ne peut pas transcrire seul. Choisissez un autre service pour la transcription, ou réactivez « Traduire ».",
-    "lineup_face_to_face_transcribing_only": "La transcription seule n'est pas disponible en face à face. Réactivez « Traduire », ou faites rejoindre l'autre personne depuis une réunion.",
+    "lineup_face_to_face_transcribing_only": "La transcription seule n’est pas disponible en face à face. Réactivez « Traduire », ou faites rejoindre l’autre personne depuis une réunion.",
     "session_in_use": "Une autre fenêtre ou un autre appareil utilise ce compte. Arrêtez-y la session, ou si Sokuji vient de se fermer de manière inattendue, réessayez dans une minute.",
     "previous_session_ending": "Votre session précédente est encore en train de se terminer. Veuillez réessayer dans une minute.",
     "app_capture_lost_using_system_audio": "La capture de l'application s'est arrêtée ; tout l'audio du système est donc traduit à la place.",
@@ -2065,7 +2065,7 @@
       "display": "Les mêmes valeurs que les boutons au-dessus de la conversation et sur la barre de sous-titres : où qu’on les change, elles s’appliquent aussitôt. La fenêtre principale et le mode sous-titres ont chacun les leurs."
     },
     "flow": {
-      "changeTheirAudio": "Changer l'audio de l'autre côté"
+      "changeTheirAudio": "Changer l’audio de l’autre côté"
     },
     "audio": {
       "micHint": "Par où arrive ma voix",
@@ -2090,13 +2090,13 @@
         "goTo": "Aller au réglage « {{name}} »",
         "translateTipOn": "Traduire · activé. Désactivé : transcription seulement ; les deux lignes changent ensemble.",
         "translateTipOff": "Traduire · désactivé : cette session transcrit seulement.",
-        "switchOtherHears": "L'autre côté entend",
-        "switchIHear": "J'entends",
+        "switchOtherHears": "L’autre côté entend",
+        "switchIHear": "J’entends",
         "switchLive": "En direct",
         "switchAfter": "Après",
         "groupBoth": "Les deux côtés",
         "groupMine": "Ce que je dis",
-        "groupTheirs": "Ce que dit l'autre côté",
+        "groupTheirs": "Ce que dit l’autre côté",
         "groupNotes": "Notes",
         "translateHint": "Désactivé = transcription seulement"
       }
