@@ -255,12 +255,12 @@ describe('languages and line-up', () => {
     const speech = optionTexts('Speech');
     expect(speech).toContain('Edge');
     expect(speech).not.toContain('Bing');
-    // Bing and Edge are listed once each, right after the engines on this device (This device and, flagged, Local
-    // Native, #578 ruling 1), as before they were providers of their own.
+    // Bing and Edge are listed once each, right after the engines on this device (#578 ruling 1), as before they were
+    // providers of their own; the native engine first, the WASM/WebGPU one no longer being updated (owner, 2026-12-09).
     expect(translation.filter((t) => t === 'Bing')).toHaveLength(1);
     expect(speech.filter((t) => t === 'Edge')).toHaveLength(1);
-    expect(translation.slice(translation.indexOf('This device (WASM/WebGPU)'), translation.indexOf('This device (WASM/WebGPU)') + 3)).toEqual(['This device (WASM/WebGPU)', 'This device (Native)', 'Bing']);
-    expect(speech.slice(speech.indexOf('This device (WASM/WebGPU)'), speech.indexOf('This device (WASM/WebGPU)') + 3)).toEqual(['This device (WASM/WebGPU)', 'This device (Native)', 'Edge']);
+    expect(translation.slice(translation.indexOf('This device (Native)'), translation.indexOf('This device (Native)') + 3)).toEqual(['This device (Native)', 'This device (WASM/WebGPU)', 'Bing']);
+    expect(speech.slice(speech.indexOf('This device (Native)'), speech.indexOf('This device (Native)') + 3)).toEqual(['This device (Native)', 'This device (WASM/WebGPU)', 'Edge']);
   });
 
   // Owner, 2026-12-08: a list offers what can be used. KizunaAI always, first; the current choice; the services that need
