@@ -76,11 +76,13 @@ import { registerReleasedCatalog } from '../lib/lineup/catalog.testing';
 registerReleasedCatalog();
 
 // The registry stays out of these tests: every host is offered, as a stub, so a choice composes as it does in the app.
-// The two Soniox providers have a text unit and a voice, as in the app, so a line-up that mixes them composes.
+// The two Soniox providers have a text unit and a voice, as in the app, so a line-up that mixes them composes, and a
+// unit that transcribes alone, as in the app, so they can serve transcription only; the other stubs cannot.
 const textUnit = { id: 'stt', occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === 2 && want.has('transcription') && want.has('translation') ? ['transcription', 'translation'] : null), start: () => undefined };
 const voiceUnit = { id: 'tts', occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === 1 && want.has('speech') ? ['speech'] : null), startSpeech: () => undefined };
+const aloneUnit = { id: 'stt-alone', occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === 1 && want.has('transcription') ? ['transcription'] : null), start: () => undefined };
 const hosts = stubHosts({ settings: { defaults: undefined } }).providers
-  .map((p) => (p.id === 'soniox' || p.id === 'kizunaai_soniox' ? stubProvider(p.id, { settings: { defaults: undefined }, kind: p.id === 'soniox' ? 'own-key' : 'managed', units: [textUnit, voiceUnit] }) : p));
+  .map((p) => (p.id === 'soniox' || p.id === 'kizunaai_soniox' ? stubProvider(p.id, { settings: { defaults: undefined }, kind: p.id === 'soniox' ? 'own-key' : 'managed', units: [textUnit, voiceUnit, aloneUnit] }) : p));
 registerPresentProviders(() => hosts);
 
 const PROVIDER_KEY = 'settings.common.provider';
@@ -737,6 +739,41 @@ describe('transcription only', () => {
     stored.set(LINEUP_KEY, { version: 2, stages: { ...soniox, transcriptionOnly: 'yes' } });
     await useLineUpStore.getState().load();
     expect(useLineUpStore.getState().stored).toBe(false);
+  });
+
+  // The Translate switch checks the transcriber it shows; a choice still being saved, queued ahead, may change it.
+  describe('turning it on checks the transcriber as it runs, and turning it off never does', () => {
+    const palabra = { transcription: 'palabraai', translation: 'palabraai', speech: 'palabraai', summarisation: null };
+    const storedStages = () => (stored.get(LINEUP_KEY) as { stages: { transcriptionOnly?: boolean } } | undefined)?.stages;
+
+    it('is refused, and nothing written, for a transcriber that cannot transcribe alone', async () => {
+      useLineUpStore.setState({ lineUp: palabra, stored: true });
+      expect(await useLineUpStore.getState().setTranscriptionOnly(true)).toBe(false);
+      expect(setSetting).not.toHaveBeenCalled();
+      expect(useLineUpStore.getState().lineUp).toEqual(palabra);
+    });
+
+    it('is refused when a choice queued before it leaves a transcriber that cannot transcribe alone', async () => {
+      useLineUpStore.setState({ lineUp: soniox, stored: true });
+      let release!: () => void;
+      setSetting.mockImplementationOnce((key: string, value: unknown) => new Promise((resolve) => {
+        release = () => { stored.set(key, value); resolve({ success: true }); };
+      }));
+      const choosing = useLineUpStore.getState().choose('transcription', 'palabraai');
+      const translateOff = useLineUpStore.getState().setTranscriptionOnly(true);
+      release();
+      expect(await choosing).not.toBeNull();
+      expect(await translateOff).toBe(false);
+      expect(useLineUpStore.getState().lineUp?.transcription).toBe('palabraai');
+      expect(useLineUpStore.getState().lineUp?.transcriptionOnly).toBeFalsy();
+      expect(storedStages()?.transcriptionOnly).toBeFalsy();
+    });
+
+    it('is turned back off whatever the transcriber', async () => {
+      useLineUpStore.setState({ lineUp: { ...palabra, transcriptionOnly: true }, stored: true });
+      expect(await useLineUpStore.getState().setTranscriptionOnly(false)).toBe(true);
+      expect(storedStages()?.transcriptionOnly).toBe(false);
+    });
   });
 
   it('replace stores it off', async () => {
