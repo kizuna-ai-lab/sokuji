@@ -91,8 +91,10 @@ dialog):
 - The large model takes over `recommended` from today's Cohere Transcribe, which stays in the list, unbadged, at sort
   order 10. `recommended` orders the list, and it decides which downloaded card the app falls back to when the
   selected model cannot hear the new source language (`resolveStage` over `nativeCandidates`: recommended first, then
-  sort order, among cards already on disk). A user who already uses today's card keeps it, chosen or on Auto; the app
-  never switches to a model the user has not downloaded.
+  sort order, among cards already on disk). A user who chose today's card keeps it. On Auto (no card chosen for the
+  pair), today's card is used only while no downloaded Recommended card hears the language: a user with today's card
+  and Qwen3-ASR 1.7B on disk moves to Qwen3-ASR 1.7B, the same as whenever a Recommended flag moves (owner,
+  2026-12-08). The app never switches to a model the user has not downloaded.
 - Byte counts are the exact Hub sizes; the `arch` string is checked against the real GGUF header by the existing
   `asr graph family matches native arch` test with the files cached locally.
 

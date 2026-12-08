@@ -346,10 +346,17 @@ describe('Cohere Transcribe 2 (transcribe.cpp 0.6.0)', () => {
     { [direction]: { asr: { modelId: chosen }, translation: { modelId: '' }, tts: { modelId: '' } } },
     nativeCandidates({ catalog: roster(), statuses: Object.fromEntries(downloaded.map((id) => [id, 'ready' as const])) })).resolved;
 
-  it("a user on today's Cohere card keeps it, chosen or on Auto, with Cohere Transcribe 2 downloaded too", () => {
-    const both = ['cohere-transcribe-03-2026', 'cohere-transcribe-2.0'];
-    expect(pick('ja→en', 'cohere-transcribe-03-2026', both)).toMatchObject({ modelId: 'cohere-transcribe-03-2026', source: 'explicit' });
+  it("a user who chose today's Cohere card keeps it, whatever else is downloaded", () => {
+    const all = ['cohere-transcribe-03-2026', 'qwen3-asr-1.7b', 'cohere-transcribe-2.0'];
+    expect(pick('ja→en', 'cohere-transcribe-03-2026', all)).toMatchObject({ modelId: 'cohere-transcribe-03-2026', source: 'explicit' });
+  });
+
+  // Auto takes the downloaded Recommended card before an unbadged one, so today's Cohere card, no longer Recommended,
+  // gives way to any downloaded Recommended card that hears the language (owner, 2026-12-08).
+  it("on Auto, today's Cohere card is used only when no downloaded Recommended card hears the language", () => {
     expect(pick('ja→en', '', ['cohere-transcribe-03-2026'])).toMatchObject({ modelId: 'cohere-transcribe-03-2026', source: 'auto' });
+    expect(pick('ja→en', '', ['cohere-transcribe-03-2026', 'qwen3-asr-1.7b'])).toMatchObject({ modelId: 'qwen3-asr-1.7b', source: 'auto' });
+    expect(pick('ja→en', '', ['cohere-transcribe-03-2026', 'qwen3-asr-1.7b', 'cohere-transcribe-2.0'])).toMatchObject({ modelId: 'cohere-transcribe-2.0', source: 'auto' });
   });
 
   it('a model that cannot hear the new language gives way to the best downloaded one: Cohere Transcribe 2 when it is there', () => {

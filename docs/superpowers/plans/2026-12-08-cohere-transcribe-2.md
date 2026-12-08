@@ -128,7 +128,7 @@ Hugging Face repo.
 - [ ] **Step 3: Bump** — `npm install --save-exact @handy-computer/models@0.5.0`.
 - [ ] **Step 4: Run, expect PASS.** Then update the existing expectations that move with 0.5.0's Best/Fast formula to
   the spec's section 3 table (ja, zh, ko, de, ar, vi, ja+en, zh+en, ko+en, ru); en, fr, es unchanged.
-- [ ] **Step 5: Whole check** — `npx vitest run` (full suite), `npm run typecheck`, `npm run typecheck:engine`. Expected: all pass.
+- [ ] **Step 5: Whole check** — `npx vitest run` (full suite) and `npm run typecheck:engine` (the repository has no plain `typecheck` script). Expected: all pass.
 - [ ] **Step 6: Commit** `feat(asr): grades and badges from @handy-computer/models 0.5.0`.
 
 ### Task 4: Release (each step waits for the owner's OK)
