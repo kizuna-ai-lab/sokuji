@@ -991,7 +991,8 @@ describe('languages and line-up', () => {
       expect(option('Transcription and translation', 'kizunaai_soniox').disabled).toBe(false);
     });
 
-    // Owner, 2026-12-08: a sign-in a service lacks does not hold it back (KizunaAI is always offered); a service with no key is not offered.
+    // Owner, 2026-12-08: a sign-in a service lacks does not hold it back (KizunaAI is always offered); a service
+    // with no key is not offered.
     it('a missing sign-in is said in its own words, and the service can still be chosen; a service with no key is not offered', async () => {
       load();
       authState.signedIn = false;

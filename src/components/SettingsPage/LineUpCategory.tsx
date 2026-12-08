@@ -240,8 +240,9 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
 
   // The notes card: Kizuna AI wherever the hosted services are; OpenAI; Gemini's text model and a compatible service
   // where the desktop app offers them (text models, part C). As on the other stages, one that cannot be used yet (no
-  // key, no address) is left out unless it is the current choice, which says what it needs (owner, 2026-12-08). It always names one (owner, 2026-11-17: no "None"): with none
-  // stored, the default; whether notes are written is the switches' call in History and notes.
+  // key, no address) is left out unless it is the current choice, which says what it needs (owner, 2026-12-08). It
+  // always names one (owner, 2026-11-17: no "None"): with none stored, the default; whether notes are written is the
+  // switches' call in History and notes.
   const openAi = providers.find((p) => p.id === 'openai');
   const keyedAmong = (ids: readonly string[]) => ids.some((id) => {
     const p = providers.find((x) => x.id === id);

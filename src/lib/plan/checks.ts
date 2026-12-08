@@ -126,9 +126,10 @@ function speechRefusal(plan: RunPlan, context: PlanCheckContext): PlanRefusal | 
 
 /**
  * The checks of a plan that need the run: its pair, its legs, who is read aloud and whether face-to-face was
- * asked for. A plan that only transcribes is refused face-to-face and nothing else. In stage order: face-to-face with the translation apart, a pair the translation unit does not
- * translate (or a source it cannot be given), then a leg read aloud in a language the voice does not speak. Null
- * when the plan can run this session.
+ * asked for. In stage order: face-to-face with the translation apart, a pair the translation unit does not
+ * translate (or a source it cannot be given), then a leg read aloud in a language the voice does not speak. A plan
+ * that only transcribes is the exception: it is refused face-to-face and nothing else is asked of it. Null when the
+ * plan can run this session.
  */
 export function checkPlan(plan: RunPlan, context: PlanCheckContext): PlanRefusal | null {
   // Face-to-face translates each person to the other, and a plan that only transcribes translates nothing: a stored

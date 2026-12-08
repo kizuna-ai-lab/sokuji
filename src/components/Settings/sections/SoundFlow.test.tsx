@@ -222,7 +222,7 @@ describe('SoundFlow — parts on, off and needing a fix (colour scheme C)', () =
   it('says "not in effect yet" on the line of a translation that is wanted but blocked', () => {
     const { container } = render(<SoundFlow {...ALL_ON} iHear={false} conflict="blocked-wanted" />);
     expect(leg(container, 'iHear')).toHaveClass('is-off');
-    // One label, in the reason grey: never broken over two lines (review fix).
+    // One label, in the reason grey: never broken over two lines.
     const label = [...leg(container, 'iHear').querySelectorAll('text')];
     expect(label.map((t) => t.textContent)).toEqual(['Translation I hear · not in effect yet']);
     expect(label[0]).toHaveClass('sound-flow__reason');
