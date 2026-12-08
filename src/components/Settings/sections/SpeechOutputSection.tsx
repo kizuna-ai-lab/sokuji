@@ -220,8 +220,8 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
         layout="inline"
         label={otherLabel}
         tooltip={playsOnTip(f2f.other) ?? (speech === 'always' ? t('audioPanel.otherHearsAlwaysSpeaks', 'This service always speaks.') : speech === 'never' ? t('audioPanel.otherHearsNeverSpeaks', 'This service never speaks.') : t('audioPanel.otherHearsTip', 'What I say, translated and read aloud to the other side. Into the virtual microphone: choose it as the microphone in your meeting app.'))}
-        greyed={greyedFor(switches.otherHears!)}
-        switch={rowSwitch(switches.otherHears!)}
+        greyed={greyedFor(switches.otherHears)}
+        switch={rowSwitch(switches.otherHears)}
         footer={otherOn && (
           <>
             {!faceToFace && vbCable !== 'not-applicable' && <VbCableNotice variant="row" />}
@@ -286,8 +286,8 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
         layout="inline"
         label={themLabel}
         tooltip={playsOnTip(f2f.me) ?? (!participantOffered ? t('audioPanel.iHearNotOffered', "This service does not speak the other side's translation.") : t('audioPanel.iHearTip', 'What the other side says, translated and read aloud to me.'))}
-        greyed={greyedFor(switches.iHear!)}
-        switch={rowSwitch(switches.iHear!, recaptured ? reasonId : undefined)}
+        greyed={greyedFor(switches.iHear)}
+        switch={rowSwitch(switches.iHear, recaptured ? reasonId : undefined)}
         footer={themOn && <VoiceLine leg="participant" locked={isSessionActive} />}
       >
         {outletSelect('them', themLabel, faceToFace)}

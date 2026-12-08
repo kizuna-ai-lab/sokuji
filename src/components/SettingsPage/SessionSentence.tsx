@@ -11,8 +11,7 @@ import { useNavigateToSettings, useTextOnly } from '../../stores/settingsStore';
 import { ProviderLanguages } from '../providers/ProviderLanguages';
 import type { ReceiveChoice } from '../providers/LanguagePairSection';
 import { useHearingRows } from '../MainPanel/useHearingRows';
-import { wholeSystemConflict } from './SessionFlow';
-import { useSessionSwitches } from './sessionSwitches';
+import { useSessionSwitches, wholeSystemConflict } from './sessionSwitches';
 
 /**
  * Who hears and who reads (owner, 2026-11-18, design 1): the sentence's words are the audio page's two switches, by
@@ -26,8 +25,8 @@ export function useReceiveChoices(locked: boolean) {
   // What each hear-or-read word shows and why it cannot be changed: the Audio page's switches, by one rule
   // (`useSessionSwitches`).
   const { switches } = useSessionSwitches(locked);
-  const other = switches.otherHears!;
-  const them = switches.iHear!;
+  const other = switches.otherHears;
+  const them = switches.iHear;
   const theirs: ReceiveChoice = {
     hears: other.on,
     onChange: (hears) => { if (hears !== other.on) other.flip(); },

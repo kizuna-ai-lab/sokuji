@@ -44,7 +44,8 @@ vi.mock('../../lib/audio/appAudio', () => ({ getAppAudio: async () => ({ earPrev
 vi.mock('../VbCable/VbCableNotice', () => ({ default: () => null }));
 
 import SpeechOutputSection from '../Settings/sections/SpeechOutputSection';
-import { useSessionSwitches, type SessionSwitch } from './sessionSwitches';
+import { useSessionSwitches, wholeSystemConflict, type SessionSwitch } from './sessionSwitches';
+import { useHearingRows } from '../MainPanel/useHearingRows';
 import useAudioStore from '../../stores/audioStore';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
@@ -277,5 +278,36 @@ describe('useSessionSwitches — what is not offered is absent', () => {
     render(<Probe locked={false} />);
     expect(switches().passthrough).toBeUndefined();
     expect(switches().meToo).toBeDefined();
+  });
+});
+
+describe('whole-system conflict ties to the "I hear" lock', () => {
+  const WHOLE_SYSTEM = 'All system sound is being captured: these playback options are off, so the translation is not translated again.';
+  let hearing: ReturnType<typeof useHearingRows> | null = null;
+  function Both({ locked }: { locked: boolean }) {
+    hearing = useHearingRows(locked);
+    seen = useSessionSwitches(locked);
+    return null;
+  }
+  const wholeSystem = () => ({ set: () => useAudioStore.setState({ selectedParticipantSource: SYSTEM } as never) });
+  const CASES: Array<{ name: string; locked?: boolean; set(): void }> = [
+    { name: 'idle, an application is the source', set: () => {} },
+    { name: 'idle, whole system', ...wholeSystem() },
+    { name: 'whole system, hear not wanted', set: () => { wholeSystem().set(); useRoutingStore.setState({ participantSpeech: false }); } },
+    { name: 'whole system, the service does not speak the other side', set: () => { wholeSystem().set(); shapeOverride.participantSpeech = false; } },
+    { name: 'whole system, a service that never speaks', set: () => { wholeSystem().set(); shapeOverride.speech = 'never'; } },
+    { name: 'whole system, mode Me', set: () => { wholeSystem().set(); useAudioStore.setState({ mode: 'speaker' } as never); } },
+    { name: 'whole system, face to face', set: () => { wholeSystem().set(); useAudioStore.setState({ otherSide: 'beside' } as never); } },
+    { name: 'whole system, a session that did not ask for their speech', locked: true, set: () => { wholeSystem().set(); runSpeech.value = false; } },
+    { name: 'whole system, a session that speaks their side', locked: true, set: () => { wholeSystem().set(); runSpeech.value = true; } },
+    { name: 'a session running', locked: true, set: () => { runSpeech.value = true; } },
+  ];
+
+  it.each(CASES)('$name', ({ locked = false, set }) => {
+    set();
+    render(<Both locked={locked} />);
+    const blockedByWholeSystem = seen!.switches.iHear.blocked === WHOLE_SYSTEM;
+    // During a session the drawing flags nothing (the session's lock comes first), whatever the lock says.
+    expect(wholeSystemConflict(hearing!, locked) !== 'none').toBe(!locked && blockedByWholeSystem);
   });
 });

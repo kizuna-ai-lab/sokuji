@@ -13,7 +13,8 @@ vi.mock('../../utils/environment', async (importOriginal) => ({
   isMacOS: () => true, isWindows: () => false, isLinux: () => false,
 }));
 
-import { SessionFlow, wholeSystemConflict } from './SessionFlow';
+import { SessionFlow } from './SessionFlow';
+import { wholeSystemConflict } from './sessionSwitches';
 import type { useHearingRows } from '../MainPanel/useHearingRows';
 import useAudioStore from '../../stores/audioStore';
 import { useLineUpStore } from '../../stores/lineUpStore';

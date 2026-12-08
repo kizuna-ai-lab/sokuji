@@ -19,18 +19,8 @@ import { getEnvironment, isElectron } from '../../utils/environment';
 import { SoundFlow, type FlowGroup } from '../Settings/sections/SoundFlow';
 import { useHearingRows } from '../MainPanel/useHearingRows';
 import { SessionSwitchList } from './SessionSwitchList';
-import { useSessionSwitches } from './sessionSwitches';
+import { useSessionSwitches, wholeSystemConflict } from './sessionSwitches';
 import { useFlowFits } from './useFlowFits';
-
-/**
- * Whether the other side's voice is captured as the whole system while "I hear" is blocked by exactly that (spec §7.1,
- * owner, 2026-12-08): the same conditions as the sentence's lock reason `audioPanel.blockedWholeSystem`. 'blocked-wanted'
- * when hear is what the settings ask for, so the drawing can say it is not in effect yet.
- */
-export function wholeSystemConflict(h: ReturnType<typeof useHearingRows>, locked: boolean): 'none' | 'blocked' | 'blocked-wanted' {
-  if (locked || h.themLocked || !h.participantOffered || !h.recaptured) return 'none';
-  return h.wantsHear ? 'blocked-wanted' : 'blocked';
-}
 
 export function SessionFlow({ locked }: { locked: boolean }) {
   const { t } = useTranslation();
