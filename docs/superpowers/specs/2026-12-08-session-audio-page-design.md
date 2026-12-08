@@ -1,6 +1,7 @@
 # Session and audio on one settings page: design
 
-**Status:** owner-approved design of 2026-12-08, written up for building.
+**Status:** owner-approved design of 2026-12-08, written up for building; amended the same day when the owner moved
+every session switch onto the drawing (§6.6, §6.7).
 **Branch:** `feat/session-audio-page`, from main `a8720524d`.
 **Inputs:** the owner-approved Chinese design document and its mockups (kept outside the repository), and two read-only
 code surveys of the settings page and the line-up. Code references below are `file:line` at `a8720524d`.
@@ -25,12 +26,16 @@ code surveys of the settings page and the line-up. Code references below are `fi
 | "Languages and line-up" and "Audio" become one category. Only the structure changes: today's styles are kept, the drawing is today's audio drawing extended, and the "I say …, the other side hears/reads …" sentence keeps its style | owner, 2026-12-08 |
 | Top to bottom: the translation mode, the sentence, the drawing, then two tabs, "Line-up" and "Audio" | owner, 2026-12-08 (approach chosen from five) |
 | The drawing's translate box follows the line-up: transcription and translation as two boxes, or one "Transcribe + translate" box when one service does both, or one box when one service does all three (KizunaAI's Qwen). Boxes say the stage name only; the service is in the hover tip | owner, 2026-12-08 |
-| A notes box beside the flow, with no line into it | owner, 2026-12-08 |
+| A notes box between the two rows, fed by a line from each side's transcription (notes are written from the original text) | owner, 2026-12-08 (the switches mockup) |
 | Clickable parts completed: stage boxes and notes go to their cards in "Line-up"; "Virtual microphone" and "My playback device" go to their settings in "Audio". A side the mode does not use stays dimmed but readable and clickable | owner, 2026-12-08 |
 | Colour scheme C (§6.5): on = green outline and line with a faint green fill; off = grey dashed, dimmer name; needs fixing = soft amber outline, faint warm fill, amber ⚠. One soft grey-white for every name and line label; a reason such as "not in effect yet" stays readable. Green means "configured on", not "session running". Hover and focus keep today's green and underline. Dark-theme trial values; the light theme follows the same roles with its own colours | owner chose C, 2026-12-08 |
 | When "hear" is greyed because the whole system is captured: the reason stays where and as it is; its button becomes "Change the other side's audio" and goes to the Audio tab at the other side's source, highlighted; the drawing marks the source box amber and dashes the "Translation I hear" line. The user's "hear" is kept and takes effect once an application is the source. Sokuji never changes the source itself | owner, 2026-12-08 |
 | The source list is read again each time it is opened | owner, 2026-12-08 |
-| Transcription only is built: a switch above the stage cards; translation and speech cards say "not used this time" and are drawn dashed; only services that can transcribe on their own are offered; the sentence keeps only who speaks what; not available with face-to-face (greyed, with the reason) | owner, 2026-12-08 |
+| Transcription only is built: the drawing's "Translate" switch, off = transcribe only (it was first planned above the stage cards); translation and speech cards say "not used this time" and are drawn dashed; only services that can transcribe on their own are offered; the sentence keeps only who speaks what; not available with face-to-face (greyed, with the reason) | owner, 2026-12-08 |
+| Every on/off of the session sits on the drawing, on the line it controls: Translate on transcribe → translate (one switch, drawn on both rows); each side's speech on translate → speech ("the other side hears" / "I hear"); "I hear it too" and "Passthrough" on their branch lines; "Live" and "After" notes inside the notes box. A service doing several stages carries the switch on a divider inside its box. A switch that cannot be used is greyed with a lock and its reason | owner, 2026-12-08 (switches mockup; "all" chosen) |
+| The switches that exist today stay where they are (the sentence's hear/read, the Audio tab's rows, History and notes' two notes rows) and stay in step with the drawing: the same setting, the same greyed rule and reason | owner, 2026-12-08 |
+| Where the drawing's place is under 640 px wide (a settings window under about 920 px; always in the extension), the same place shows a list of the same switches instead | owner, 2026-12-08 |
+| Generating speech and sending it out stay one switch per side; no separate switch on speech → output | owner, 2026-12-08 (not objected to) |
 | Provider lists: a service that needs the user's own key and has none, and a compatible service with no address, are not listed. KizunaAI is always listed, first, labelled "One-stop · no key". The current choice stays listed with its missing-key note. This-device, This-device (Native), Edge and Bing are listed. A last line says the others appear once set up in Accounts and keys. This replaces the 2026-11-22 rule ("a service not set up yet stays a choice") | owner, 2026-12-08 |
 | KizunaAI's strengths are written per hosted combination, from today's text, each checked against what the service really does. "Detects which language I speak" goes into the Soniox one with its condition (only while only my side is translated) | owner, 2026-12-08 |
 | Not built: the large "KizunaAI one-stop" card, the "custom combination" entry, and the wrapping drawing for narrow windows | owner, 2026-12-08 |
@@ -51,12 +56,16 @@ code surveys of the settings page and the line-up. Code references below are `fi
 - One category, "Session and audio", replaces "Languages and line-up" and "Audio".
 - From the greyed "hear", one click reaches the control that fixes it, on the same page.
 - The drawing shows the session as the line-up builds it, and every part with a setting takes you there.
+- Every on/off of the session can be found and flipped in one place: on the drawing, or the switch list where the drawing
+  does not fit.
 - A session can transcribe without translating, with the services that can.
 - The provider lists offer what the user can actually use.
 
 **Non-goals**
 - Restyling anything beyond the colour scheme of the drawing and the new pieces listed here.
 - The narrow-window drawing; the one-stop card; the custom-combination entry.
+- Separate switches for generating speech and for sending it out (e.g. speech for me only).
+- Removing or restyling today's switch rows; they only share their logic with the drawing.
 - Transcription only together with face-to-face (no service that transcribes alone supports it today).
 - Any change to the setup wizard's lists (keys are entered there), to the Accounts page, or to pricing: a hosted
   transcription-only session asks for the same session as today's Soniox-transcribing-beside-another-translator plan.
@@ -68,6 +77,8 @@ code surveys of the settings page and the line-up. Code references below are `fi
 - A transcription-only session that silently runs as something else (face-to-face asked for but ignored, a provider
   that translates anyway, a transcript area left blank).
 - A keyed provider that is missing from a list for good because its stored settings had not loaded yet.
+- A switch on the drawing that shows or allows something its row elsewhere does not (one on, the other off; one
+  locked, the other not).
 
 ## 5. The page
 
@@ -88,9 +99,9 @@ code surveys of the settings page and the line-up. Code references below are `fi
 |---|---|---|
 | Translation mode (`AudioModeSwitch`) | first child of both categories (`LineUpCategory.tsx:593`, `DeviceCategories.tsx:47`) | once, at the top |
 | The sentence (`ProviderLanguages` → `LanguagePairSection`) | `LineUpCategory.tsx:594-600` | under the mode; unchanged except the reason button (§7) and transcription only (§8) |
-| The drawing (`SoundFlow`) | inside the Speech section, `SpeechOutputSection.tsx:197-209` | under the sentence, above the tabs (§6) |
+| The drawing (`SoundFlow`) | inside the Speech section, `SpeechOutputSection.tsx:197-209` | under the sentence, above the tabs (§6); the switch list in its place where it does not fit (§6.7) |
 | Tabs "Line-up" 「会话组成」 and "Audio" 「音频」 | none | new (§5.3) |
-| Line-up tab | the rest of the line-up body: speech mode (`SpeechSection`), the stage cards, the notes card | same order, same styles; the transcription-only switch goes above the stage cards (§8) |
+| Line-up tab | the rest of the line-up body: speech mode (`SpeechSection`), the stage cards, the notes card | same order, same styles |
 | Audio tab | `AudioDeviceSection`, `SpeechOutputSection` (without the drawing), `SystemAudioSection` | same order, same styles, same lock props as `AudioCategory` passes today (`DeviceCategories.tsx:41-52`) |
 
 ### 5.3 Tabs
@@ -131,16 +142,20 @@ Each part keeps today's locks:
 - Line-up tab: everything locked (the single `locked` prop, as today);
 - Audio tab: partly locked exactly as `AudioCategory` locks it today (microphone only in Other mode, source by mode
   only, playback speed and "Translation the other side hears" by the session);
-- the drawing: never locked; it only navigates.
+- the drawing: its boxes and labels always navigate; each switch on it (and in the switch list) is locked exactly when
+  its row elsewhere is (§6.6).
 
 The page-level line while a session runs (`settingsPage.lockedLine`) stays.
 
 ### 5.6 Narrow windows, extension, face-to-face
 
-- Narrow windows keep hiding the drawing (`SettingsPage.scss:1066`); the extension is always narrow. The reason and its
-  button are in the sentence, so they show in narrow windows too.
-- In face-to-face the drawing is not drawn, as today (`SpeechOutputSection.tsx:198`).
-- The notes box appears only where the notes card does (Electron).
+- The drawing is drawn where its place is at least 640 px wide and not in the extension; otherwise the switch list takes
+  its place (§6.7). This replaces "hidden in the narrow form" (`SettingsPage.scss:1066`). The width is the drawing's
+  place, measured, not the window's form: a narrow-form window wider than about 700 px can show it, and a wide-form
+  window under about 920 px shows the list.
+- In face-to-face the drawing is not drawn, as today (`SpeechOutputSection.tsx:198`); the switch list takes its place.
+- The reason and its button are in the sentence, so they show with the list too.
+- The notes box, and the list's notes group, appear only where the notes card does (Electron).
 
 ## 6. The drawing
 
@@ -148,7 +163,7 @@ The page-level line while a session runs (`settingsPage.lockedLine`) stays.
 
 - It moves out of `SpeechOutputSection` to the top part. Its inputs come from hooks the Speech section reads today
   (`useHearingRows`, `useVbCablePresence`, the passthrough fields of `useAudioContext`, the turn mode, the platform,
-  face-to-face; `SpeechOutputSection.tsx:119-136`) plus the plan's units (§6.2) and the two notes switches. Whether the
+  face-to-face; `SpeechOutputSection.tsx:119-136`) plus the plan's units (§6.2) and the switches (§6.6). Whether the
   drawing reads them itself or a small wrapper does is the builder's call.
 - The figure caption stays ("Where the sound goes. Lit lines are on now …"); its wording may be adjusted to the
   colour scheme.
@@ -167,16 +182,19 @@ The page-level line while a session runs (`settingsPage.lockedLine`) stays.
 - With transcription only on: a "Transcribe" box for the transcription unit, then "Translate" and "Speech" boxes drawn
   off, one per stage, whatever the kept line-up's grouping (the owner-approved transcription-only mockup).
 - The boxes keep the order transcribe → translate → speech, so merging or splitting never moves a box to the other
-  side of another. Total width stays within today's 660-unit view box.
+  side of another. The view box grows from 660 to 720 units (the settings body's widest content, so the drawing shows
+  at its own size in the default 1200 px window) and to about 206 high; the layout is §6.6's.
 - Each box's hover tip names its service (e.g. "Transcribe · KizunaAI (Soniox)") along with where it goes.
 - Lines inside a side: the line into speech follows that side's speech switch, as `mineSpeech` / `theirSpeech` do
   today. With all three stages in one box there is no inner line; the outgoing line still follows the switch.
 
 ### 6.3 Notes box
 
-- Beside the flow, under the boxes, with no line into it (notes are written from both sides' original text).
+- Between the two rows, under the transcription boxes, with a line into it from each side's transcription (notes are
+  written from both sides' original text). A feed line is on while notes are on and its side is used.
 - On while live notes or notes after a session are switched on (`settingsStore.ts:83-87`), off otherwise. The drawing
-  does not run the notes service's readiness check; the card shows that. Clicking it goes to `lineup-notes`.
+  does not run the notes service's readiness check; the card shows that. Clicking its name goes to `lineup-notes`.
+- It holds the two notes switches, "Live" 「实时」 and "After" 「会后」 (§6.6).
 
 ### 6.4 Clickable parts
 
@@ -190,7 +208,8 @@ The page-level line while a session runs (`settingsPage.lockedLine`) stays.
 | My playback device | `speech-playback` |
 | The four line labels | today's targets (`speech-other-hears`, `speech-me-too`, `speech-passthrough`, `speech-i-hear`) |
 
-Every part goes there whatever its state and whichever side is dimmed, as today (B-27).
+Every part goes there whatever its state and whichever side is dimmed, as today (B-27). A switch on the drawing flips
+its setting and never navigates; clicking a box or label never flips anything.
 
 ### 6.5 Colour scheme C
 
@@ -222,9 +241,71 @@ When each part is on (the rules of the owner-approved mockups):
 | Virtual microphone → the other side | there is a virtual microphone and something goes into it (the translation the other side hears, or passthrough) |
 | My playback device | something plays there (the translation I hear, or "I hear it too") |
 | Notes | §6.3 |
+| Line transcribe → translate | its side is used and Translate is on |
 
 Only the other side's voice is ever amber. A stage box does not show its service's readiness (key, sign-in, model);
 the card below does.
+
+### 6.6 Switches on the lines
+
+Each switch is a small toggle drawn on the line it controls (the owner-approved switches mockup). Every one sets the
+same stored setting as the control that exists today, so the two always agree.
+
+| Switch | On the line | Setting it flips | Today's control, which stays |
+|---|---|---|---|
+| Translate 「翻译」 | transcribe → translate, on both rows | `!transcriptionOnly` on the line-up (§8.2) | none (new) |
+| The other side hears 「对方听到」 | translate → speech, my row | `textOnly` (`setTextOnly`) | the sentence's hear/read for the other side; Audio "Translation the other side hears" |
+| I hear 「我听到」 | translate → speech, their row | `participantSpeech` (`hearing.toggleThem`) | the sentence's hear/read for me; Audio "Translation I hear" |
+| I hear it too 「我也听」 | the branch from my speech to my playback device | `hearing.toggleMe` | Audio "I hear it too" |
+| Passthrough 「原声直通」 | the line from my microphone to the virtual microphone | `toggleRealVoicePassthrough` | Audio "Passthrough" (its volume stays there; the line label still shows the percent and goes to it) |
+| Live 「实时」, After 「会后」 | inside the notes box | `liveNotes`, `notesAfterSession` via `setNotesSwitch` | History and notes' two notes rows |
+
+- **One rule per switch, shared.** Whether a switch is on, whether it can be changed, whether it is dimmed, and the reason
+  shown are computed once and used by the drawing, the switch list and the existing control. Today's rules are the
+  ones kept (`SpeechOutputSection.tsx:233-336`, `HistoryCategory.tsx:58-76`, the sentence's `theirs` / `mine` choices).
+  In particular "I hear" shows what the row shows today (`themOn`), so during the whole-system conflict it is off and
+  locked with that reason while the line says "not in effect yet" (§7.2).
+- **Translate.** One switch: drawn on both rows, both move together and hovering either lights both. Only one of the
+  two is a focusable `switch` for keyboards and screen readers (on the first row the mode uses); the other is a mirror
+  that a pointer can click. It can always be turned back on outside a session. It is greyed, with a lock and the reason,
+  only for turning it off: face-to-face asked for (§8.5), or a current transcriber with no transcription-only unit
+  ("This service translates as soon as it connects, so it cannot transcribe only. Choose a transcriber that can.").
+  Locked in a session with the rest of the line-up.
+- **No switch on speech → output.** The line from speech to the virtual microphone or the playback device follows the
+  side's speech switch, as today.
+- **Notes.** Turning a notes switch on for the first time shows today's once-only explanation (`NotesConsent`) under
+  the drawing or the list, and the switch turns on only once it is accepted, exactly as on the History page. The logic
+  moves out of `HistoryCategory` into one hook both use.
+- **Looks.** A pill about 26 × 14 units: on = primary green with a light knob at the right; off = dark track, grey
+  outline, knob at the left. Dimmed (the choice is kept but not in effect, e.g. "the other side hears" while Translate
+  is off): the same pill at about 45 % opacity. Locked: dimmed plus a small lock; its reason is the hover tip and is
+  linked with `aria-describedby`. Keyboard focus draws today's focus ring around the pill.
+- **Merged boxes.** Where one service does several stages, a dashed divider separates the stages inside its box and the
+  switch sits on it; each stage's part of the box is drawn on or off by itself. Positions never move with the service.
+- **Accessibility.** Each switch is `role="switch"` with `aria-checked`, named by the switch's name (e.g. "Translate"),
+  toggled by Space and Enter, in the tab order after the box it follows.
+- **Geometry (720 × ~206 units), from the mockup:** rows at y 34 and 164 (boxes 34 high). Source box x 6–102;
+  transcribe 128–188; Translate switch at 213; translate 238–298; speech switch at 323; speech 348–416; the output line
+  416–560 with its label; output box 560–714. Passthrough runs above my row at y 14 with its switch at x 260 and the
+  label under the line. "I hear it too" leaves my output line at x 474, runs at y 116 to x 640 and down into my
+  playback device, its switch at x 574. The notes box is x 128–298, y 102–130, fed at x 158 from both transcribe boxes,
+  "Live" at x 214 and "After" at x 274. The builder may adjust by a few units; not the order or the rows.
+
+### 6.7 The switch list
+
+Where the drawing is not drawn (§5.6), the same place shows the same switches as a short list (mockup ⑥):
+
+| Group | Switches |
+|---|---|
+| Both sides 「两边」 | Translate, with the hint "Off = transcribe only" 「关掉＝只转写」 |
+| What I say 「我说的」 | The other side hears · I hear it too · Passthrough |
+| What the other side says 「对方说的」 | I hear |
+| Notes 「纪要」 (Electron) | Live · After |
+
+- The same states, locks, reasons and consent flow as §6.6; the toggles are the app's existing `ToggleSwitch`.
+- Face to face, "I hear it too" and "Passthrough" are left out (their rows are, `SpeechOutputSection.tsx:259, 273`), and
+  the speech items take their rows' face-to-face names ("… translation plays on").
+- Navigation targets that point at the drawing are not needed: the list has no boxes.
 
 ## 7. "Hear" greyed by whole-system capture
 
@@ -244,6 +325,7 @@ the card below does.
 - If the user's stored choice is "hear", the "Translation I hear" line is dashed and labelled
   "Translation I hear · not in effect yet" 「我听到的翻译 · 还没生效」 in the readable reason grey. If the stored choice is
   "read", the line is simply off.
+- The "I hear" switch shows what its Audio row shows: off and locked, with the whole-system reason (§6.6).
 
 ### 7.3 The choice is kept
 
@@ -269,19 +351,21 @@ the card below does.
 
 ### 8.1 What the user sees
 
-- A switch "Transcribe only" 「只转写」 in the Line-up tab, above the stage cards.
-- On:
+- The drawing's Translate switch (§6.6), or the list's (§6.7); off means transcribe only. There is no switch in the
+  Line-up tab.
+- Translate off:
   - the translation and speech cards show the existing "Not used this time" state (`settingsPage.lineup.state.notUsed`,
-    「本次不使用」) with a line saying the session only transcribes; their selects stay usable and keep their choices
+    「本次不使用」) with a line saying the session only transcribes and how to translate again; their selects stay usable and keep their choices
     for when the switch goes off (as the speech card's "not used" state does today, `LineUpCategory.tsx:582-589`);
-  - the drawing draws translate and speech dashed, and nothing goes into the virtual microphone; original text and
-    notes go on as usual;
+  - the drawing draws translate and speech dashed, and nothing goes into the virtual microphone; the speech, "I hear it
+    too" and passthrough switches keep their choices, dimmed; original text and notes go on as usual;
   - the transcription card lists only services that can transcribe on their own (§8.3);
   - the sentence keeps only who speaks what: "I speak Japanese" in Me mode, "the other side speaks English" in Other
     mode, both in Both mode. The hear/read words and the target language are folded away;
   - the Audio tab's three speech rows ("Translation the other side hears", "I hear it too", "Translation I hear") are
     greyed with the same short reason.
-- With face-to-face asked for (mode Both and "beside me"), the switch is greyed with its reason.
+- With face-to-face asked for (mode Both and "beside me"), Translate cannot be turned off: greyed with its reason
+  (§6.6).
 
 ### 8.2 Stored state
 
@@ -313,8 +397,10 @@ Units that occupy exactly the transcription stage (every `occupies` in `src/prov
 - The rest of §9 applies on top (a keyless own-key Soniox is not listed).
 - The list is derived from the units (a provider is offered when it has a unit whose `occupies(['transcription'])`
   answers exactly that stage), not from a hand-kept list.
-- A current transcription choice that cannot transcribe alone stays selected and listed, the card says it cannot
-  transcribe on its own, and Start waits (a new refusal, §8.4). Sokuji does not switch it.
+- While the current transcriber has no transcription-only unit, Translate cannot be turned off (greyed with the reason,
+  §6.6); the user first picks a transcriber that can. A stored line-up that already has the flag on with such a
+  transcriber (an older or imported one) keeps it selected and listed, its card says it cannot transcribe on its own,
+  and Start waits (a new refusal, §8.4). Sokuji does not switch it.
 
 ### 8.4 The plan and the run
 
@@ -417,9 +503,15 @@ en and zh_CN as below; every other locale gets its translation in the same chang
 | Reason button | Change the other side's audio | 改对方的声音 |
 | Drawing boxes | Transcribe · Transcribe + translate · Transcribe + translate + speech · Notes | 转写 · 转写＋翻译 · 转写＋翻译＋生成语音 · 纪要 |
 | Line label suffix | · not in effect yet | · 还没生效 |
-| Switch | Transcribe only | 只转写 |
-| Switch greyed | Not available face to face: no service that transcribes alone supports it yet. | 面对面时不能用：能单独转写的服务现在都不支持面对面。 |
-| Cards and speech rows | This session only transcribes. | 这次只转写。 |
+| Translate switch | Translate | 翻译 |
+| Its tip | Translate · on. Off means transcribe only; both rows change together. / Translate · off: this session only transcribes. | 翻译 · 开。关掉就是只转写，两行一起变。／翻译 · 关：这次只转写。 |
+| Translate greyed, face to face | Not available face to face: no service that transcribes alone supports it yet. | 面对面时不能用：能单独转写的服务现在都不支持面对面。 |
+| Translate greyed, transcriber | This service translates as soon as it connects, so it cannot transcribe only. Choose a transcriber that can. | 这个服务一连上就翻译，不能只转写。要只转写，先把转写换成能单独转写的服务。 |
+| Speech switches (names) | The other side hears · I hear | 对方听到 · 我听到 |
+| Notes switches | Live · After | 实时 · 会后 |
+| List groups | Both sides · What I say · What the other side says · Notes; hint "Off = transcribe only" | 两边 · 我说的 · 对方说的 · 纪要；提示「关掉＝只转写」 |
+| Cards | This session only transcribes. Turn Translate back on above to translate. | 这次只转写。在上面打开「翻译」就会再翻译。 |
+| Speech rows | This session only transcribes. | 这次只转写。 |
 | Card refusal | This service cannot transcribe on its own. | 这个服务不能单独转写。 |
 | List footer | Other services appear here once set up in Accounts and keys. | 其他服务在「账号与密钥」设好后会出现在这里。 |
 | KizunaAI note | One-stop · no key | 一站式 · 不用 key |
@@ -430,8 +522,10 @@ en and zh_CN as below; every other locale gets its translation in the same chang
    display" group keeps Display alone with its heading unchanged.
 2. The tabs use the `models-tabs` look, add TabBar's arrow keys, and open on Line-up.
 3. Boxes show the stage name; the service is in the hover tip.
-4. The transcription-only switch sits above the stage cards; the sentence keeps each side's "speaks" part.
-5. Narrow windows keep hiding the drawing.
+4. The transcription-only switch is the drawing's Translate switch (owner); the sentence keeps each side's "speaks"
+   part.
+5. The drawing is drawn where its place is at least 640 px wide and not in the extension; the switch list otherwise
+   (owner).
 6. The amber mark follows the whole-system reason; "not in effect yet" is added only when the stored choice is "hear".
 7. An automatic read of the source list never changes the chosen source, even if that application is missing from
    the fresh list.
@@ -449,6 +543,14 @@ en and zh_CN as below; every other locale gets its translation in the same chang
 15. The notes box is on while live notes or notes after a session are switched on.
 16. With transcription only on, choosing a transcriber works as today and may move a bound stage, so switching back
     finds a valid line-up; the other side's language list offers the transcriber's languages.
+17. Translate is one switch drawn on both rows; only the first used row's copy is focusable, the other is a pointer
+    mirror.
+18. "I hear" on the drawing shows what its row shows today (off and locked during the whole-system conflict); the line
+    label carries "not in effect yet".
+19. Translate is greyed only for turning it off (face to face, or a transcriber that cannot transcribe alone, as in the
+    owner-approved mockup ④); it can always be turned back on outside a session.
+20. Face to face, the switch list takes the drawing's place, without "I hear it too" and "Passthrough".
+21. The notes switches' once-only explanation shows under the drawing or list, through the same hook as History.
 
 ## 12. Testing
 
@@ -456,8 +558,16 @@ New or changed behaviour, each with a test:
 - Settings page: one category in the sidebar; search finds it by either old category's words; the Line-up tab opens
   by default; each target in §5.4's tables opens the right tab and highlights its element; the tour's settings steps
   find their anchors.
-- Drawing: boxes per stage group (split, transcribe + translate, all three), order stable; notes box on and off; every
-  part in §6.4 navigates; scheme C classes for on, off and needs fixing; hover tip names the service.
+- Drawing: boxes per stage group (split, transcribe + translate, all three), order stable; notes box on and off with
+  its feed lines; every part in §6.4 navigates; scheme C classes for on, off and needs fixing; hover tip names the
+  service.
+- Switches: each switch in §6.6 flips its setting and does not navigate; Translate's two copies move together and only
+  one is focusable; merged boxes carry the switch on their divider; dimmed and locked states with their reasons;
+  Space/Enter toggle. Parity: for a matrix of states (session running, transcription only, whole-system conflict, a
+  service that always or never speaks, push-to-translate, an unused side) each switch and its existing control show
+  the same on/off and the same lock. The notes consent shows the first time, from the drawing as from History.
+- Switch list: shown under 640 px, in the extension and face to face; drawing shown at 640 px and wider; its groups and
+  face-to-face omissions.
 - Whole-system conflict: button text and target; amber box; "not in effect yet" only with a stored "hear"; choosing an
   application source turns "hear" on without touching the stored choice.
 - Source list: read on open, focus and pointer-enter, one at a time; a chosen application missing from the fresh list
@@ -486,7 +596,8 @@ Tests that change because the behaviour changes:
 
 - Whether the merged category keeps the id `lineup`, and how targets carry their tab.
 - Whether the inactive tab stays mounted (hidden) or unmounts.
-- How the drawing gets its data, and its exact geometry within the 660-unit width.
+- How the drawing gets its data, and small adjustments to §6.6's geometry within the 720-unit width.
+- How the width is measured (a `ResizeObserver` as `useWideForm` does, or a container query with a testable fallback).
 - The light-theme values for scheme C, shown to the owner before merge.
 - How the plan type marks an absent stage.
 - The exact keys that count as "about to open" for the source picker on each platform.

@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** One settings category, "Session and audio", replacing "Languages and line-up" and "Audio": mode, sentence and the sound drawing on top, "Line-up" and "Audio" tabs below; the drawing built from the plan with colour scheme C; the whole-system-capture conflict fixed in place; transcription only; and the provider-list rule.
+**Goal:** One settings category, "Session and audio", replacing "Languages and line-up" and "Audio": mode, sentence and the sound drawing on top, "Line-up" and "Audio" tabs below; the drawing built from the plan with colour scheme C and every session switch on its lines (a switch list where it does not fit); the whole-system-capture conflict fixed in place; transcription only; and the provider-list rule.
 
-**Architecture:** The engine change comes first: a plan may hold only a transcription unit (`byStage.translation` and `byStage.speech` become optional), driven by a `transcriptionOnly` flag stored on the line-up. Then the provider lists, then the page merge (one category id `lineup`, a tab per old category, targets that name their tab), then the drawing, the conflict button and the source-list refresh, and last the transcription-only UI that ties the flag to the page.
+**Architecture:** The engine change comes first: a plan may hold only a transcription unit (`byStage.translation` and `byStage.speech` become optional), driven by a `transcriptionOnly` flag stored on the line-up. Then the provider lists, then the page merge (one category id `lineup`, a tab per old category, targets that name their tab), then the drawing, one shared rule per switch (used by the old rows and the drawing alike), the switches on the drawing and the switch list, the conflict button and the source-list refresh, and last the transcription-only UI that ties the flag to the page.
 
 **Tech Stack:** React 19 + TypeScript, zustand stores, SCSS with theme tokens, i18next (30 locales), vitest + Testing Library, Playwright e2e.
 
@@ -16,17 +16,17 @@
 - Setup once: `ln -s /home/jiangzhuo/Desktop/kizunaai/sokuji/node_modules node_modules` (if a test then fails to resolve a package, run `npm ci` instead).
 - Heavy commands run under `nice -n 19`, one at a time. Single test file: `nice -n 19 npx vitest run <path>`. Types: `nice -n 19 npx tsc --noEmit -p tsconfig.json`. Whole suite: `nice -n 19 npx vitest run`.
 - Every new or changed user-visible string: en and zh_CN exactly as the spec's §10 table (and §9.3 for KizunaAI); the other 28 locales get a real translation in the same commit (`locales/locales.consistency.test.ts`, `locales.coverage.test.ts` must pass).
-- Existing styles stay. The only visual changes: the drawing's colour scheme C, the tabs (the `models-tabs` look), the list footer, the amber mark, the new switch.
+- Existing styles stay. The only visual changes: the drawing's colour scheme C and its switches, the switch list, the tabs (the `models-tabs` look), the list footer, the amber mark. Today's switch rows stay as they are (owner, 2026-12-08): they only take their rules from the shared hook.
 - Colour scheme C, dark theme: primary `#0fbb8f` (existing token), amber `#C4A46B`, names and line labels `#e0e0e0`, readable reason `#bdbdbd`, off names `$text-muted`, off strokes `$text-disabled`, fills about 10 % (`color-mix(in srgb, <colour> 10%, transparent)`). Light-theme values: the implementer picks them per role and lists them in the final report for the owner.
 - Comments follow the repo's habit: say why, cite "(owner, 2026-12-08)" for owner decisions. No artifact links, message ids or agent names anywhere in the repo.
 - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Review Focus
 
-1. A transcription-only session started with a stored "beside me" face-to-face ask — must be refused with the face-to-face notice, never run as ordinary Both (Task 3 pins the gate, Task 10 the switch and the "beside me" choice).
-2. An automatic source-list read while the chosen meeting app is silent — the choice must stay the app, during a session too (Task 9).
+1. A transcription-only session started with a stored "beside me" face-to-face ask — must be refused with the face-to-face notice, never run as ordinary Both (Task 3 pins the gate, Task 8 the greyed Translate switch, Task 12 the "beside me" choice).
+2. An automatic source-list read while the chosen meeting app is silent — the choice must stay the app, during a session too (Task 11).
 3. Opening the page from every existing `navigateToSettings` caller that used to land in "Audio" (main-panel hearing button, mode popover, tour, notices) — each must switch to the Audio tab and highlight (Task 6 iterates all targets).
-4. A user with keys for nothing opening the line-up — the lists must still offer KizunaAI (where present), This device, Bing, Edge, and the current choices; never an empty select (Task 4).
+4. A switch flipped in one place while its other place shows something else — during the whole-system conflict, with transcription only on, with push-to-translate, on a side the mode does not use — the drawing, the list and the old row must show the same on/off and the same lock (Task 8's parity matrix; Task 9 renders from it). The empty-list case stays pinned in Task 4.
 5. Switching transcription only off after changing the transcriber while it was on — the line-up must compose (or say why on its card), never throw (Task 2, `choose` keeps the flag and today's moves).
 
 ---
@@ -197,8 +197,8 @@ Expected: FAIL.
 - [ ] **Step 3: Implement**
 
 `planLanguages`: for `transcribesOnly(plan)`, `sources` = the transcriber's; `targets(source)` = the transcriber's sources without `AUTO` and without `source`; `reverse` as today. D20 stays (`shape.ts:264-280` unchanged). Notices (en / zh_CN; other locales translated):
-- `lineup_not_transcribing_alone`: "Transcribe only is on, and {{provider}} cannot transcribe on its own. Choose another service for transcription." / 「已打开「只转写」，{{provider}} 不能单独转写。请为转写另选一个服务。」
-- `lineup_face_to_face_transcribing_only`: "Transcribe only is not available face to face. Turn it off, or have the other side join from a meeting." / 「面对面时不能只转写。请关掉「只转写」，或把对方改为在会议里。」
+- `lineup_not_transcribing_alone`: "Translate is off (transcribe only), and {{provider}} cannot transcribe on its own. Choose another service for transcription, or turn Translate back on." / 「「翻译」已关掉（只转写），{{provider}} 不能单独转写。请为转写另选一个服务，或重新打开「翻译」。」
+- `lineup_face_to_face_transcribing_only`: "Transcribe only is not available face to face. Turn Translate back on, or have the other side join from a meeting." / 「面对面时不能只转写。请重新打开「翻译」，或把对方改为在会议里。」
 Both lead to the `lineup` target (`lib/view/noticeTargets.ts` already sends every `lineup_*` code there; add them to its test).
 
 - [ ] **Step 4: Run the session, plan, history and export suites**
@@ -302,7 +302,7 @@ Expected: PASS except tests that render the old `audio` body (fixed in Task 6); 
 **Interfaces:**
 - Consumes: `targetToCategory(...).tab`, `SessionTab` (Task 5).
 - Produces:
-  - `SessionAudioCategory({ locked }: CategoryBodyProps)` — the `lineup` body: `AudioModeSwitch`, `SessionSentence`, a slot for the drawing (Task 8 fills it), `SessionTabs`, then the active tab's panel (`LineUpCategory` or `AudioCategory`).
+  - `SessionAudioCategory({ locked }: CategoryBodyProps)` — the `lineup` body: `AudioModeSwitch`, `SessionSentence`, a slot for the drawing (Task 7 fills it; Task 9 adds the switch list), `SessionTabs`, then the active tab's panel (`LineUpCategory` or `AudioCategory`).
   - `SessionTabs({ tab, onTab }: { tab: SessionTab; onTab(tab: SessionTab): void })` — `role="tablist"`, `.models-tabs` classes, ids `session-tab-lineup` / `session-tab-audio`, panel id `session-panel`, Left/Right/Home/End as `Settings/shared/TabBar.tsx:23-52`.
   - `SessionSentence({ locked }: { locked: boolean })` — today's `ProviderLanguages` call with its receive choices (moved verbatim from `LineUpCategory.tsx:552-600`).
   - Stage card ids: each card has `id="lineup-<first stage>-section"` and `data-stages="<its stages, space-separated>"`. `SettingsPage`'s anchor lookup (`SettingsPage.tsx:116-121`) tries, in order: `#<anchor>-section`; for `lineup-<stage>`, the card whose `data-stages` lists that stage; the target's `fallback` anchor. Only then does it give up and clear the target.
@@ -353,7 +353,7 @@ Expected: PASS (`AudioModeSoundFlow.test.tsx` may still fail on the drawing's pl
   - `SoundFlowProps` gains: `groups: readonly FlowGroup[]` (stages that run, in order; stages missing from every group are drawn as off single-stage boxes), `micOn: boolean`, `theirInputOn: boolean`, `conflict: 'none' | 'blocked' | 'blocked-wanted'`, `notes?: { on: boolean }` (absent: no notes box).
   - `SoundFlowTarget` gains `'participant-source' | 'speech-playback' | 'lineup-transcription' | 'lineup-translation' | 'lineup-speech' | 'lineup-notes'`.
   - Classes: `.sound-flow__box.is-on | .is-off | .is-warn`; tokens `--sk-flow-label`, `--sk-flow-reason`, `--sk-needs-fixing` (dark `#e0e0e0`, `#bdbdbd`, `#C4A46B`).
-  - `SessionFlow()` — computes the props from `usePlan()` (ready: one group per plan unit, service from `providerNameKey`; not ready: one group per stage with `service: null`), `useHearingRows(locked)`, `useAudioStore` (`!isMicMuted`, `!isParticipantMuted`), `useVbCablePresence`, `useAudioContext` passthrough fields, turn mode, `useSettingsStore` `liveNotes || notesAfterSession`, `isElectron()`; returns null in face-to-face; `conflict` from Task 8's rule (pass `'none'` until then).
+  - `SessionFlow()` — computes the props from `usePlan()` (ready: one group per plan unit, service from `providerNameKey`; not ready: one group per stage with `service: null`), `useHearingRows(locked)`, `useAudioStore` (`!isMicMuted`, `!isParticipantMuted`), `useVbCablePresence`, `useAudioContext` passthrough fields, turn mode, `useSettingsStore` `liveNotes || notesAfterSession`, `isElectron()`; returns null in face-to-face; `conflict` from Task 10's rule (pass `'none'` until then).
 
 - [ ] **Step 1: Write the failing tests** (`SoundFlow.test.tsx`)
 
@@ -367,7 +367,8 @@ it('names the service in each box\'s hover tip', ...)                      // <t
 it.each([['Transcribe','lineup-transcription'],['Translate','lineup-translation'],['Speech','lineup-speech'],['Notes','lineup-notes'],['Virtual mic → the other side','speech-other-hears'],['My playback device','speech-playback']])('%s goes to %s', ...)
 it('a merged box goes to its first stage\'s card', ...)                    // 'Transcribe + translate' → lineup-transcription
 it('marks parts on, off and needing a fix with their classes', ...)        // per the on-rules table of spec §6.5
-it('draws the notes box only when asked, on while notes are switched on', ...)
+it('draws the notes box only when asked, on while notes are switched on, fed from both transcribe boxes', ...) // two feed lines; each on only while its side is used
+it('draws a merged box with a divider per inner stage, each part on or off by itself', ...)
 it('draws a side the mode does not use off and dimmed, still clickable', ...)
 ```
 `SessionFlow.test.tsx`: Soniox on all three → two groups; KizunaAI Qwen → one; a transcription-only line-up → `[ {stages:['transcription']} ]`; a refused line-up → three single groups; nothing rendered face to face. `AudioModeSoundFlow.test.tsx`: same assertions as today against `SessionAudioCategory`, plus the compiled SCSS has `.sound-flow__box.is-off rect { stroke-dasharray }` and a fill on `.is-on rect`.
@@ -377,7 +378,7 @@ it('draws a side the mode does not use off and dimmed, still clickable', ...)
 Run: `nice -n 19 npx vitest run src/components/Settings/sections/SoundFlow.test.tsx src/components/SettingsPage/SessionFlow.test.tsx src/components/SettingsPage/AudioModeSoundFlow.test.tsx`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement** — geometry within the 660-unit width (the boxes between x 136 and 356 as in the owner-approved mockup: three boxes 60/60/64 wide with 18 gaps, two boxes 120/80, one box 220; outgoing legs start at 356; view box height 214 to fit the notes box at y 180). Box text: names `--sk-flow-label`, off `$text-muted`; the "not in effect yet" label `--sk-flow-reason`. Hover/focus keep `SettingsPage.scss:1053-1063`. The passthrough line keeps today's rule (lit only while the other side hears the translation, `SoundFlow.tsx:129`), so it is off with transcription only. Labels: en "Transcribe", "Transcribe + translate", "Transcribe + translate + speech", "Notes"; zh_CN 「转写」「转写＋翻译」「转写＋翻译＋生成语音」「纪要」; "Speech" keeps `settingsPage.audio.flow.speech`.
+- [ ] **Step 3: Implement** — the 720 × 206 layout of spec §6.6 (rows at y 34 and 164; transcribe 128–188, translate 238–298, speech 348–416, gaps of 50 left for Task 9's switches at x 213 and 323; a merged box spans 128–298 or 128–416 with dashed dividers at 213 / 323, each stage's part drawn on or off by itself; output line 416–560; output boxes 560–714; passthrough at y 14; "I hear it too" from x 474 via y 116 to x 640; notes box x 128–298, y 102–130, with feed lines at x 158 from both transcribe boxes, on while notes are on and that side is used). CSS `max-width` of the svg 660 → 720. Box text: names `--sk-flow-label`, off `$text-muted`; the "not in effect yet" label `--sk-flow-reason`. Hover/focus keep `SettingsPage.scss:1053-1063`. The passthrough line keeps today's rule (lit only while the other side hears the translation, `SoundFlow.tsx:129`), so it is off with transcription only. Labels: en "Transcribe", "Transcribe + translate", "Transcribe + translate + speech", "Notes"; zh_CN 「转写」「转写＋翻译」「转写＋翻译＋生成语音」「纪要」; "Speech" keeps `settingsPage.audio.flow.speech`.
 
 - [ ] **Step 4: Run the sections and settings suites**
 
@@ -386,9 +387,105 @@ Expected: PASS.
 
 - [ ] **Step 5: Commit** — `feat(settings): the sound drawing follows the plan, in colour scheme C, every part a way in (owner, 2026-12-08)`
 
+### Task 8: One rule per switch, shared with today's controls
+
+**Files:**
+- Create: `src/components/SettingsPage/sessionSwitches.ts` (`useSessionSwitches`), `src/components/History/useNotesSwitches.tsx`
+- Modify: `src/components/Settings/sections/SpeechOutputSection.tsx:233-336` (the four rows take `checked`, `disabled`, `greyed` and `title` from the hook), `src/components/SettingsPage/HistoryCategory.tsx:44-76, 130-136` (uses `useNotesSwitches`), `src/components/SettingsPage/SessionSentence.tsx` (the receive choices' `hears` and `blocked` from the hook), locales (spec §10: the Translate greyed texts)
+- Test: `src/components/SettingsPage/sessionSwitches.test.tsx` (new); the existing `SpeechOutputSection*.test.tsx`, `HistoryCategory*.test.tsx` and sentence tests stay green unchanged
+
+**Interfaces:**
+- Consumes: `useTranscriptionOnly` / `setTranscriptionOnly`, `transcribesAlone` (Task 2); `useHearingRows`.
+- Produces:
+  - `export type SwitchId = 'translate' | 'otherHears' | 'iHear' | 'meToo' | 'passthrough' | 'liveNotes' | 'notesAfter'`.
+  - `export interface SessionSwitch { id: SwitchId; on: boolean; disabled: boolean; dim: boolean; reason: string | null; flip(): void }`.
+  - `useSessionSwitches(locked: boolean): { switches: Partial<Record<SwitchId, SessionSwitch>>; consent: ReactNode | null }` — a switch is absent where its row is not offered (notes outside Electron; `meToo` and `passthrough` face to face; `passthrough` without a virtual microphone).
+  - `useNotesSwitches(): { after: { on: boolean; flip(): void }; live: { on: boolean; flip(): void }; consent: ReactNode | null }` — moved verbatim from `HistoryCategory` (first time on → `NotesConsent`; `setNotesSwitch(which, on, 'settings')`).
+  - The rules are today's, moved, not rewritten: `otherHears` = the row at `SpeechOutputSection.tsx:233-257` (`on: otherOn`, `disabled: isSessionActive || speech !== 'optional'`, dim and reason from its `greyed`); `iHear` = the row at :309-326 (`on: themOn`, `disabled: themLocked || recaptured || !participantOffered || speech !== 'optional'`); `meToo` :259-271; `passthrough` :273-305; `translate`: `on: !transcriptionOnly`, `disabled: locked || (on && (faceToFaceAsked || !transcribesAlone(current transcriber)))` with `faceToFaceAsked = mode === 'both' && otherSide === 'beside'`, reason the matching §10 text (session: `audioPanel.rowLockedByRun`); notes: never disabled (History stays open in a session). With transcription only on, `otherHears`, `iHear`, `meToo` and `passthrough` are `dim` with "This session only transcribes.".
+
+- [ ] **Step 1: Write the failing tests** (`sessionSwitches.test.tsx`)
+
+```ts
+it.each(STATES)('%s: every switch matches its row', ...)
+// STATES: idle Both; session running; transcription only; whole-system capture with hear stored; a service that
+// always speaks; one that never speaks; push-to-translate; mode Me (their side unused); face to face.
+// For each: render the hook and SpeechOutputSection with the same stores; for otherHears, iHear, meToo, passthrough
+// assert switch.on === row aria-checked and switch.disabled === row disabled.
+it('translate cannot be turned off face to face, saying why', ...)            // mode both + beside → disabled, reason = the §10 face-to-face text
+it('translate cannot be turned off with a transcriber that cannot transcribe alone', ...) // kizunaai_qwen → disabled, §10 transcriber text
+it('translate can always be turned back on outside a session', ...)            // transcriptionOnly true + kizunaai_qwen stored → disabled false
+it('translate flips the stored line-up flag', ...)                             // flip() → lineUp.transcriptionOnly true
+it('turning a notes switch on the first time asks first, then turns on', ...)   // flip() → consent rendered; accept → settings liveNotes true
+it('leaves out what is not offered', ...)                                      // web build: no liveNotes/notesAfter; face to face: no meToo/passthrough
+```
+
+- [ ] **Step 2: Run them to see them fail**
+
+Run: `nice -n 19 npx vitest run src/components/SettingsPage/sessionSwitches.test.tsx`
+Expected: FAIL (module missing).
+
+- [ ] **Step 3: Implement** — move the row expressions into the hook; the rows and History read from it; no behaviour change in the rows.
+
+- [ ] **Step 4: Run the sections, settings and history suites**
+
+Run: `nice -n 19 npx vitest run src/components/Settings src/components/SettingsPage src/components/History src/components/providers`
+Expected: PASS, with the existing row and History tests unchanged.
+
+- [ ] **Step 5: Commit** — `refactor(settings): one rule per session switch, shared by every place that shows it (owner, 2026-12-08)`
+
+### Task 9: The switches on the drawing, and the switch list where it does not fit
+
+**Files:**
+- Create: `src/components/Settings/sections/FlowSwitch.tsx`, `src/components/SettingsPage/SessionSwitchList.tsx`, `src/components/SettingsPage/useFlowFits.ts`
+- Modify: `src/components/Settings/sections/SoundFlow.tsx` (switches on the lines), `src/components/SettingsPage/SessionFlow.tsx` (passes the switches; picks the drawing or the list), `src/components/SettingsPage/SettingsPage.scss` (the switch and list styles; remove `.settings-page--narrow .sound-flow { display: none; }`), locales (§10: switch names, notes "Live" / "After", list groups and hint, Translate tips)
+- Test: `src/components/Settings/sections/SoundFlow.test.tsx`, `src/components/SettingsPage/SessionSwitchList.test.tsx` (new), `src/components/SettingsPage/SessionFlow.test.tsx`
+
+**Interfaces:**
+- Consumes: `useSessionSwitches` (Task 8); the layout of Task 7.
+- Produces:
+  - `SoundFlowProps.switches?: Partial<Record<SwitchId, SessionSwitch>>` (absent: a drawing with no switches, as in tests of Task 7).
+  - `FlowSwitch({ sw, x, y, focusable, label }: { sw: SessionSwitch; x: number; y: number; focusable: boolean; label: string })` — an svg `<g role="switch" aria-checked tabIndex>`; pill 26 × 14 at (x, y); `is-on | is-off`, `is-dim`, `is-locked` (with a lock glyph); `<title>` = the reason when locked, else the tip; `aria-describedby` to the reason; Space/Enter and click call `sw.flip()` unless disabled; the event never reaches the box's navigation.
+  - `useFlowFits(ref: RefObject<HTMLElement | null>): boolean` — `!isExtension() && width >= FLOW_MIN` with `export const FLOW_MIN = 640`, measured with a `ResizeObserver` as `useWideForm.ts` does.
+  - `SessionSwitchList({ switches, faceToFace }: { switches: Partial<Record<SwitchId, SessionSwitch>>; faceToFace: boolean })` — groups of spec §6.7 with `ToggleSwitch`, disabled and titled from each switch.
+  - `SessionFlow` renders the drawing when `useFlowFits` and not face to face, else `SessionSwitchList`; the notes `consent` under either.
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+// SoundFlow.test.tsx
+it.each([['translate',[213,51]],['otherHears',[323,51]],['iHear',[323,181]],['meToo',[574,116]],['passthrough',[260,14]],['liveNotes',[214,116]],['notesAfter',[274,116]]])('draws %s on its line', ...) // switch g translated to those coordinates
+it('flips a switch by click, Space and Enter, without navigating', ...)       // onGo not called; flip called once each
+it('draws Translate on both rows, one focusable, both following one state', ...) // two pills; one role=switch in the tab order; the mirror aria-hidden
+it('puts the switch on the divider inside a merged box', ...)               // groups [{TR,TL},{SP}] → translate pill at x 213 inside the box
+it('draws a locked switch dimmed with a lock and its reason', ...)          // disabled → is-locked, <title> = reason, aria-disabled
+it('draws a kept-but-idle choice dimmed', ...)                              // dim → is-dim
+// SessionSwitchList.test.tsx
+it('lists the switches in four groups', ...)                                // Both sides: Translate (+ hint); What I say: 3; What the other side says: 1; Notes: 2
+it('leaves out I hear it too and Passthrough face to face', ...)
+it('flips the same settings as the drawing', ...)
+// SessionFlow.test.tsx
+it('draws the drawing at 640 px and wider, the list below', ...)            // mock ResizeObserver widths 640 / 639
+it('shows the list in the extension and face to face', ...)
+it('shows the notes explanation under the drawing the first time notes go on', ...)
+```
+
+- [ ] **Step 2: Run them to see them fail**
+
+Run: `nice -n 19 npx vitest run src/components/Settings/sections/SoundFlow.test.tsx src/components/SettingsPage/SessionSwitchList.test.tsx src/components/SettingsPage/SessionFlow.test.tsx`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement** — pill on: `--sk-primary` fill, light knob right; off: dark track, `$text-disabled` outline, knob left; dim and locked at opacity .45; a background-coloured rect behind each pill breaks the line under it; focus ring as `vars.focus-ring`. Translate's focusable copy sits on the first row the mode uses. Hovering either Translate copy lights both (`.is-hover` on the pair).
+
+- [ ] **Step 4: Run the sections and settings suites**
+
+Run: `nice -n 19 npx vitest run src/components/Settings src/components/SettingsPage`
+Expected: PASS.
+
+- [ ] **Step 5: Commit** — `feat(settings): every session switch on the drawing's lines, and a switch list where it does not fit (owner, 2026-12-08)`
+
 ## Phase 5: the conflict and the source list
 
-### Task 8: "Hear" greyed by whole-system capture is fixed in place
+### Task 10: "Hear" greyed by whole-system capture is fixed in place
 
 **Files:**
 - Modify: `src/components/providers/LanguagePairSection.tsx:69-81, 277-290` (`ReceiveChoice`, `reasonFor`), `src/components/SettingsPage/SessionSentence.tsx`, `src/components/SettingsPage/SessionFlow.tsx`, locales (`settingsPage.flow.changeTheirAudio`, `settingsPage.audio.flow.notYet`)
@@ -423,7 +520,7 @@ Expected: PASS.
 
 - [ ] **Step 5: Commit** — `feat(settings): fix a greyed "hear" from the sentence: straight to the other side's source (owner, 2026-12-08)`
 
-### Task 9: The source list is read again as it opens, and never drops the choice
+### Task 11: The source list is read again as it opens, and never drops the choice
 
 **Files:**
 - Modify: `src/components/Settings/shared/DeviceSelect.tsx:14-33, 60-67`, `src/stores/audioStore.ts` (new action beside `setParticipantSources` :259-290), `src/components/Settings/sections/SystemAudioSection.tsx:116-127`, `src/components/SettingsPage/SessionAudioCategory.tsx` (read when the Audio tab is shown)
@@ -471,24 +568,23 @@ Expected: PASS.
 
 ## Phase 6: transcription only on the page
 
-### Task 10: The switch, the cards, the sentence and the Audio rows
+### Task 12: The switch, the cards, the sentence and the Audio rows
 
 **Files:**
-- Modify: `src/components/SettingsPage/LineUpCategory.tsx` (switch above the cards ~:602; `optionsFor('transcription')` filtered by `transcribesAlone` while on; translation and speech cards' state; `refusalTag`/`shortReason` ~:210, :500-507 for the new code), `src/components/SettingsPage/SessionSentence.tsx`, `src/components/providers/LanguagePairSection.tsx` (a `transcriptionOnly` sentence), `src/components/providers/receiveWords.ts`, `src/components/Settings/sections/SpeechOutputSection.tsx` (three rows greyed), `src/components/MainPanel/useFaceToFace.ts:53-57`, locales
+- Modify: `src/components/SettingsPage/LineUpCategory.tsx` (no switch here: it is the drawing's Translate, Task 9; `optionsFor('transcription')` filtered by `transcribesAlone` while on; translation and speech cards' state; `refusalTag`/`shortReason` ~:210, :500-507 for the new code), `src/components/SettingsPage/SessionSentence.tsx`, `src/components/providers/LanguagePairSection.tsx` (a `transcriptionOnly` sentence), `src/components/providers/receiveWords.ts`, `src/components/Settings/sections/SpeechOutputSection.tsx` (three rows greyed), `src/components/MainPanel/useFaceToFace.ts:53-57`, locales
 - Test: `src/components/SettingsPage/LineUpCategory.transcriptionOnly.test.tsx` (new), `src/components/providers/LanguagePairSection.test.tsx`, `src/components/Settings/sections/SpeechOutputSection.test.tsx`, `src/components/MainPanel/useFaceToFace.test.ts*`, `src/components/SetupWizard/*` (wizard turns it off)
 
 **Interfaces:**
-- Consumes: `setTranscriptionOnly`, `transcribesAlone`, `lineup_not_transcribing_alone` (Task 2), the page (Task 6).
+- Consumes: `setTranscriptionOnly`, `transcribesAlone`, `lineup_not_transcribing_alone` (Task 2), the page (Task 6), the Translate switch (Tasks 8-9).
 - Produces: `useTranscriptionOnly(): boolean` in `src/stores/lineUpStore.ts` (`lineUp?.transcriptionOnly === true`); `FaceToFaceView.refused` is also true when transcription only is on and face-to-face is asked.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
-it('offers a "Transcribe only" switch above the stage cards, off by default, locked in a session', ...)
-it('on: translation and speech cards say "Not used this time" and "This session only transcribes.", their selects still usable', ...)
+it('has no switch of its own in the Line-up tab: Translate on the drawing turns it on', ...)
+it('on: translation and speech cards say "Not used this time" and "This session only transcribes. Turn Translate back on above to translate.", their selects still usable', ...)
 it('on: the transcription list offers only services that transcribe alone', ...)   // KizunaAI (Soniox), Soniox (keyed), This device, This device (Native); no KizunaAI (Qwen), no OpenAI
 it('on: a current transcriber that cannot transcribe alone stays chosen and says "This service cannot transcribe on its own."', ...)
-it('greys the switch face to face, saying why', ...)                               // mode both + otherSide beside → disabled, text 'Not available face to face: no service that transcribes alone supports it yet.'
 it('on: the sentence keeps who speaks what', ...)                                  // Me: 'I speak' + language only, no hear/read select; Both: also 'The other side speaks' with the transcriber's languages
 it('on: the Audio tab\'s three speech rows are greyed with "This session only transcribes."', ...)
 it('on, with face to face asked, the "beside me" choice shows so it can be changed', ...) // useFaceToFace().refused === true
@@ -500,23 +596,23 @@ it('the setup wizard turns it off', ...)
 Run: `nice -n 19 npx vitest run src/components/SettingsPage/LineUpCategory.transcriptionOnly.test.tsx src/components/providers src/components/Settings/sections/SpeechOutputSection.test.tsx src/components/MainPanel`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement** — copy from spec §10 (switch "Transcribe only" / 「只转写」; greyed "Not available face to face: no service that transcribes alone supports it yet." / 「面对面时不能用：能单独转写的服务现在都不支持面对面。」; "This session only transcribes." / 「这次只转写。」; "This service cannot transcribe on its own." / 「这个服务不能单独转写。」; the "not used" tag reuses `settingsPage.lineup.state.notUsed`).
+- [ ] **Step 3: Implement** — copy from spec §10 (cards "This session only transcribes. Turn Translate back on above to translate." / 「这次只转写。在上面打开「翻译」就会再翻译。」; speech rows "This session only transcribes." / 「这次只转写。」; "This service cannot transcribe on its own." / 「这个服务不能单独转写。」; the "not used" tag reuses `settingsPage.lineup.state.notUsed`).
 
 - [ ] **Step 4: Run the settings, providers, sections, main panel and wizard suites**
 
 Run: `nice -n 19 npx vitest run src/components`
 Expected: PASS.
 
-- [ ] **Step 5: Commit** — `feat(lineup): transcribe only: the switch, its cards, its sentence (owner, 2026-12-08)`
+- [ ] **Step 5: Commit** — `feat(lineup): transcribe only: its cards, its list, its sentence (owner, 2026-12-08)`
 
-### Task 11: The transcript never goes blank, and the whole suite
+### Task 13: The transcript never goes blank, and the whole suite
 
 **Files:**
 - Modify: `src/lib/view/filter.ts` (new helper), `src/components/MainPanel/MainPanel.tsx:178-179`, `src/components/Subtitle/SubtitleBar.tsx:102-103`
 - Test: `src/lib/view/filter.test.ts`, `e2e/specs/transcription-only.spec.ts` (new, with `fake_transcriber`)
 
 **Interfaces:**
-- Consumes: `useTranscriptionOnly()` (Task 10).
+- Consumes: `useTranscriptionOnly()` (Task 12).
 - Produces: `shownWhenTranscribing(mode: DisplayMode, transcribesOnly: boolean): DisplayMode` — `'translation'` becomes `'source'` when `transcribesOnly`; every other mode unchanged.
 
 - [ ] **Step 1: Write the failing tests**
@@ -528,7 +624,7 @@ it('shows the original where only translations would show, while transcribing on
   expect(shownWhenTranscribing('translation', false)).toBe('translation');
 });
 ```
-e2e `transcription-only.spec.ts`: with the fake transcriber chosen and "Transcribe only" on, Start runs, transcript rows appear with no translation rows, the speaker display mode set to translation still shows them; mode Both + beside me → Start is refused with the face-to-face notice.
+e2e `transcription-only.spec.ts`: with the fake transcriber chosen and Translate switched off on the drawing, Start runs, transcript rows appear with no translation rows, the speaker display mode set to translation still shows them; mode Both + beside me → Start is refused with the face-to-face notice.
 
 - [ ] **Step 2: Run them to see them fail**
 
@@ -544,9 +640,9 @@ Expected: all PASS. Any failure is reported by name.
 
 - [ ] **Step 5: Commit** — `feat(view): a transcription-only session shows its original text`
 
-### Task 12: Screens for the owner
+### Task 14: Screens for the owner
 
 **Files:** none in the repository; screenshots go to the plan's git-ignored workspace (`.superpowers/sdd/2026-12-08-session-audio-page/`).
 
-- [ ] **Step 1:** Run the app in dev (`nice -n 19 npm run dev` in the browser build, or the Electron dev run) and capture, in the dark and light themes, wide window: the page top with Soniox on all stages (Both mode); KizunaAI Qwen; the whole-system conflict; transcription only on; a transcription list with its footer. Expected: each matches the spec's §6.5 roles; the light-theme values chosen in Task 7 are listed with the screenshots.
+- [ ] **Step 1:** Run the app in dev (`nice -n 19 npm run dev` in the browser build, or the Electron dev run) and capture, in the dark and light themes, wide window: the page top with Soniox on all stages (Both mode), its switches; KizunaAI Qwen with Translate locked; the whole-system conflict; transcription only on; a transcription list with its footer; and a window under 920 px and the extension showing the switch list. Expected: each matches the spec's §6.5 roles; the light-theme values chosen in Task 7 are listed with the screenshots.
 - [ ] **Step 2:** No commit. The screenshots and the light-theme values go into the final report for the owner.
