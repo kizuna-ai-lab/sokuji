@@ -8,7 +8,9 @@
   border: 1px solid vars.$border-subtle;
   border-radius: 8px;
   padding: 12px 14px;
-  margin-bottom: 12px;
+  // First in the native engine's boxed list, which pads only its sides: the same 12px from the box's edge above as
+  // below, not flush against its top.
+  margin: 12px 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
