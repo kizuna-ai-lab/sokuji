@@ -65,9 +65,12 @@ export function optionText(m: ProviderOptionModel, recommend: (name: string) => 
   return note ? `${named} (${note})` : named;
 }
 
+const FOOTER_VALUE = '__footer__';
+
 export function ProviderOption({ model: m, rich, recommendedLabel }: { model: ProviderOptionModel; rich: boolean; recommendedLabel?: string }) {
   const { t } = useTranslation();
-  if (m.footer) return <option value="" disabled className="provider-select__more">{m.name}</option>;
+  // A value no choice has: with no line-up stored the select's own value is '', which must not match this disabled note.
+  if (m.footer) return <option value={FOOTER_VALUE} disabled className="provider-select__more">{m.name}</option>;
   if (!rich) {
     const recommend = (name: string) => t('simpleSettings.recommendedOption', '{{name}} ({{label}})', { name, label: recommendedLabel });
     return <option value={m.id} disabled={Boolean(m.blocked)}>{optionText(m, recommend)}</option>;

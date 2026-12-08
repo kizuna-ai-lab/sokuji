@@ -314,7 +314,7 @@ describe('languages and line-up', () => {
         const all = options(name);
         const last = all[all.length - 1];
         expect([name, last.textContent, last.disabled]).toEqual([name, MORE, true]);
-        expect(last.value).toBe('');
+        expect(last.value).not.toBe('');
       }
     });
 
@@ -912,7 +912,7 @@ describe('languages and line-up', () => {
       render(<LineUpCategory locked={false} />);
       for (const id of ['kizunaai_soniox', 'soniox', 'edge', 'local_inference', 'gemini', 'kizunaai_qwen']) expect([id, option('Speech', id).disabled]).toEqual([id, false]);
       // None is held back, and a service with no key is not listed (owner, 2026-12-08); the list's last line is no choice.
-      expect(options('Speech').filter((o) => o.disabled && o.value !== '')).toEqual([]);
+      expect(options('Speech').filter((o) => o.disabled && !o.classList.contains('provider-select__more'))).toEqual([]);
       expect(options('Speech').some((o) => /needs a key/.test(o.textContent ?? ''))).toBe(false);
       expect(options('Speech').some((o) => o.value === 'openai')).toBe(false);
       expect(options('Speech').some((o) => /choose another speech service/.test(o.textContent ?? ''))).toBe(false);
@@ -926,7 +926,7 @@ describe('languages and line-up', () => {
       for (const id of ['soniox', 'local_inference', 'gemini', 'kizunaai_soniox']) expect([id, option(text, id).disabled]).toEqual([id, false]);
       expect(option(text, 'soniox')).toHaveTextContent(/^Soniox$/);
       // None is held back (owner, 2026-12-08); the list's last line is no choice.
-      expect(options(text).filter((o) => o.disabled && o.value !== '')).toEqual([]);
+      expect(options(text).filter((o) => o.disabled && !o.classList.contains('provider-select__more'))).toEqual([]);
     });
 
     it("Soniox with an own key on every stage, signed in: Kizuna AI's Soniox can be chosen for speech alone, and choosing it moves nothing else", async () => {
@@ -935,7 +935,7 @@ describe('languages and line-up', () => {
       expect(option('Speech', 'kizunaai_soniox').disabled).toBe(false);
       expect(option('Speech', 'kizunaai_soniox').textContent).toBe('KizunaAI (Soniox)');
       // The other hosted service is still one that takes every stage with it; no option says it cannot be combined.
-      expect(options('Speech').filter((o) => o.disabled && o.value !== '')).toEqual([]);
+      expect(options('Speech').filter((o) => o.disabled && !o.classList.contains('provider-select__more'))).toEqual([]);
       fireEvent.change(screen.getByRole('combobox', { name: 'Speech' }), { target: { value: 'kizunaai_soniox' } });
       await waitFor(() => expect(tracked).toHaveLength(1));
       expect(useLineUpStore.getState().lineUp).toEqual({ ...soniox, speech: 'kizunaai_soniox' });
@@ -1842,8 +1842,8 @@ describe('the notes card', () => {
     try {
       render(<LineUpCategory locked={false} />);
       const values = within(screen.getByRole('combobox', { name: 'Notes' })).getAllByRole('option').map((o) => (o as HTMLOptionElement).value);
-      // OpenAI has no key and the compatible service no address: left out, the list's last line (value '') says so (owner, 2026-12-08).
-      expect(values).toEqual(['kizunaai_openai', 'gemini_text', '']);
+      // OpenAI has no key and the compatible service no address: left out, the list's last line (not a choice) says so (owner, 2026-12-08).
+      expect(values).toEqual(['kizunaai_openai', 'gemini_text', '__footer__']);
       const gemini = within(screen.getByRole('combobox', { name: 'Notes' })).getByRole('option', { name: /^Gemini Text Model/ });
       expect(gemini.querySelector('.provider-select__description')).toHaveTextContent('Writes the notes with your own Gemini key.');
     } finally {

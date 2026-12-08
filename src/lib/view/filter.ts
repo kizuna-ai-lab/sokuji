@@ -11,15 +11,6 @@ import { entryPerson, people, type People } from './people';
 
 /** Which sides of a leg a surface shows: the same union as the stored display modes. */
 export type SideFilter = 'both' | 'source' | 'translation' | 'none';
-/**
- * What a leg shows of a conversation whose run only transcribed (owner, 2026-12-08): a leg set to show
- * only translations would be blank, so it shows the original instead. Which run that was is the run's own
- * fact (`transcribedOnly`), not the Translate switch now. The stored mode is not
- * changed; every other mode is shown as set.
- */
-export function shownWhenTranscribing(mode: SideFilter, transcribesOnly: boolean): SideFilter {
-  return transcribesOnly && mode === 'translation' ? 'source' : mode;
-}
 export type LegFilters = Readonly<Record<LegName, SideFilter>>;
 export type NoticeEntry = Extract<Entry, { kind: 'notice' }>;
 
@@ -40,6 +31,16 @@ export type DisplayItem =
       person?: number;
     }
   | { kind: 'notice'; notice: NoticeEntry };
+
+/**
+ * What a leg shows of a conversation whose run only transcribed (owner, 2026-12-08): a leg set to show
+ * only translations would be blank, so it shows the original instead. Which run that was is the run's own
+ * fact (`transcribedOnly`), not the Translate switch now. The stored mode is not
+ * changed; every other mode is shown as set.
+ */
+export function shownWhenTranscribing(mode: SideFilter, transcribesOnly: boolean): SideFilter {
+  return transcribesOnly && mode === 'translation' ? 'source' : mode;
+}
 
 /**
  * How long the surfaces show a transient notice (`Notice.lifetime`), from the
