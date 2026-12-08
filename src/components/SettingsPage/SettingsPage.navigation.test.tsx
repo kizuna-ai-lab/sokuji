@@ -19,21 +19,12 @@ import type { CategoryId } from './categories';
 const IDS: CategoryId[] = ['lineup', 'words', 'accounts', 'models', 'display', 'history', 'general'];
 const bodies: CategoryBodies = Object.fromEntries(IDS.map((id) => [id, () => <div data-testid={`body-${id}`} />]));
 
-const EN_GROUPS = [
-  ['Session', ['Session and audio', 'Word list and background']],
-  ['Providers and models', ['Accounts and keys', 'Local models and storage']],
-  ['Devices and display', ['Display']],
-  ['Data', ['History and notes']],
-  ['App', ['General']],
-] as const;
+const EN_TITLES = ['Session and audio', 'Word list and background', 'Accounts and keys', 'Local models and storage', 'Display', 'History and notes', 'General'];
 
-/** The navigation as drawn: each group's title with its categories' titles, in order. */
-function drawnGroups(): Array<[string, string[]]> {
+/** The navigation as drawn: its categories' titles, in order. */
+function drawn(): string[] {
   const nav = screen.getByRole('navigation');
-  return [...nav.querySelectorAll('.settings-page__group')].map((g) => [
-    g.querySelector('h3')!.textContent ?? '',
-    [...g.querySelectorAll('button[data-category]')].map((b) => b.querySelector('span')!.textContent ?? ''),
-  ]);
+  return [...nav.querySelectorAll('button[data-category]')].map((b) => b.querySelector('span')!.textContent ?? '');
 }
 const search = () => screen.getByRole('searchbox');
 const shownBody = () => screen.getByTestId(/^body-/).dataset.testid;
@@ -47,40 +38,32 @@ beforeEach(async () => {
 afterEach(() => cleanup());
 afterAll(async () => { await i18n.changeLanguage('en'); });
 
-describe('settings categories and groups', () => {
+describe('settings categories', () => {
   // categories.ts shows all eight on the desktop, History and notes and Word list included; History is desktop-only
   // (absent in the extension), the word list is in both.
-  it('lists 7 categories on the desktop in 5 groups, in the agreed order, under their group titles', () => {
+  // One level (owner, 2026-12-09): seven categories need no group headings.
+  it('lists 7 categories on the desktop in the agreed order, with no group headings', () => {
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
-    expect(drawnGroups()).toEqual(EN_GROUPS.map(([g, cs]) => [g, [...cs]]));
-    expect(screen.getByRole('navigation').querySelectorAll('button[data-category]')).toHaveLength(7);
+    expect(drawn()).toEqual(EN_TITLES);
+    expect(screen.getByRole('navigation').querySelectorAll('h3')).toHaveLength(0);
   });
 
-  it('names the groups in the interface language (Chinese)', async () => {
+  it('names the categories in the interface language (Chinese)', async () => {
     await changeLanguageWithLoad('zh_CN');
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
-    expect(drawnGroups()).toEqual([
-      ['会话', ['会话与音频', '词表与背景']],
-      ['服务商与模型', ['账号与密钥', '本地模型与存储']],
-      ['设备与显示', ['显示']],
-      ['数据', ['历史与纪要']],
-      ['应用', ['通用']],
-    ]);
+    expect(drawn()).toEqual(['会话与音频', '词表与背景', '账号与密钥', '本地模型与存储', '显示', '历史与纪要', '通用']);
   });
 
-  it('in the extension lists 6: no History and notes, and no empty Data group', () => {
+  it('in the extension lists 6: no History and notes', () => {
     env.extension = true;
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
-    const groups = drawnGroups();
-    expect(groups.map(([g]) => g)).toEqual(['Session', 'Providers and models', 'Devices and display', 'App']);
-    expect(groups.flatMap(([, cs]) => cs)).toHaveLength(6);
-    expect(groups.flatMap(([, cs]) => cs)).toContain('Word list and background');
+    expect(drawn()).toEqual(EN_TITLES.filter((c) => c !== 'History and notes'));
   });
 
   it('clicking each category swaps the content on the right while the navigation stays as it was', () => {
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     const nav = screen.getByRole('navigation');
-    const before = drawnGroups();
+    const before = drawn();
     for (const id of IDS) {
       const button = nav.querySelector<HTMLButtonElement>(`button[data-category="${id}"]`)!;
       fireEvent.click(button);
@@ -89,19 +72,19 @@ describe('settings categories and groups', () => {
       expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
       // The same element, the same list: the navigation is not rebuilt or reordered by a click.
       expect(screen.getByRole('navigation')).toBe(nav);
-      expect(drawnGroups()).toEqual(before);
+      expect(drawn()).toEqual(before);
     }
   });
 });
 
 describe('search in the settings', () => {
-  const listed = () => drawnGroups().flatMap(([, cs]) => cs);
+  const listed = drawn;
 
-  it('"字号" (font size) in Chinese finds Display only, under its own group', async () => {
+  it('"字号" (font size) in Chinese finds Display only', async () => {
     await changeLanguageWithLoad('zh_CN');
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     fireEvent.change(search(), { target: { value: '字号' } });
-    expect(drawnGroups()).toEqual([['设备与显示', ['显示']]]);
+    expect(listed()).toEqual(['显示']);
   });
 
   it('"纪要" (notes) in Chinese finds History and notes, and the line-up whose fourth card writes them', async () => {
@@ -109,8 +92,6 @@ describe('search in the settings', () => {
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     fireEvent.change(search(), { target: { value: '纪要' } });
     expect(listed()).toEqual(['会话与音频', '历史与纪要']);
-    // Only the groups holding a hit are drawn: no empty group headings.
-    expect(drawnGroups().map(([g]) => g)).toEqual(['会话', '数据']);
   });
 
   it('"font" in English finds Display', () => {
@@ -141,11 +122,11 @@ describe('search in the settings', () => {
     expect(shownBody()).toBe('body-display');
   });
 
-  it('a query nothing matches draws no group and no category at all', () => {
+  it('a query nothing matches draws no category at all, and no empty list', () => {
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
     fireEvent.change(search(), { target: { value: 'zzz-nothing' } });
-    expect(drawnGroups()).toEqual([]);
-    expect(screen.getByRole('navigation').querySelectorAll('h3')).toHaveLength(0);
+    expect(drawn()).toEqual([]);
+    expect(screen.getByRole('navigation').querySelectorAll('.settings-page__group')).toHaveLength(0);
   });
 
   it('clearing the query brings every category back', () => {

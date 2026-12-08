@@ -10,7 +10,7 @@ import { ChevronLeft, Lock, Search } from 'lucide-react';
 import { useSessionLocked } from '../../app/useRun';
 import useSettingsStore, { useNavigateToSettings, useSettingsNavigationTarget } from '../../stores/settingsStore';
 import { isExtension } from '../../utils/environment';
-import { CATEGORIES, GROUPS, filterCategories, targetToCategory, type Category, type CategoryId } from './categories';
+import { CATEGORIES, filterCategories, targetToCategory, type Category, type CategoryId } from './categories';
 import { SessionAudioCategory } from './SessionAudioCategory';
 import { AccountsCategory } from './AccountsCategory';
 import { ModelsCategory } from './DeviceCategories';
@@ -53,7 +53,6 @@ const INTROS: Partial<Record<CategoryId, string>> = {
   models: 'Every model downloaded to this computer is managed here: the ones sessions use, the helpers, and imported voices.',
   display: 'The same values as the buttons above the conversation and on the caption bar: change them on either side, and they apply at once. The main window and caption mode each keep their own.',
 };
-const GROUP_TITLES: Record<string, string> = { session: 'Session', providers: 'Providers and models', devices: 'Devices and display', data: 'Data', app: 'App' };
 
 /** A dialog inside a hidden panel must not block this page's Escape: panels stay mounted and hide with display:none. */
 const isVisibleDialogOpen = (): boolean => {
@@ -182,22 +181,18 @@ export function SettingsPage({ onClose, bodies = CATEGORY_BODIES }: { onClose():
           onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }}
           placeholder={t('settingsPage.search', 'Search settings')} aria-label={t('settingsPage.search', 'Search settings')} />
       </label>
-      {GROUPS.map((group) => {
-        const items = listed.filter((c) => c.group === group);
-        if (!items.length) return null;
-        return (
-          <div className="settings-page__group" key={group}>
-            <h3>{t(`settingsPage.groups.${group}`, GROUP_TITLES[group])}</h3>
-            {items.map((c) => (
-              <button key={c.id} type="button" data-category={c.id} className={`settings-page__item${c.id === current ? ' is-current' : ''}`}
-                aria-current={c.id === current ? 'page' : undefined} onClick={() => setOpen(c.id)}>
-                <span>{title(c)}</span>
-                {locked && <small>{c.lockedInSession !== 'open' && <Lock size={10} aria-hidden="true" />} {lockNote(c)}</small>}
-              </button>
-            ))}
-          </div>
-        );
-      })}
+      {/* One level: the categories in their agreed order, no group headings (owner, 2026-12-09). */}
+      {listed.length > 0 && (
+        <div className="settings-page__group">
+          {listed.map((c) => (
+            <button key={c.id} type="button" data-category={c.id} className={`settings-page__item${c.id === current ? ' is-current' : ''}`}
+              aria-current={c.id === current ? 'page' : undefined} onClick={() => setOpen(c.id)}>
+              <span>{title(c)}</span>
+              {locked && <small>{c.lockedInSession !== 'open' && <Lock size={10} aria-hidden="true" />} {lockNote(c)}</small>}
+            </button>
+          ))}
+        </div>
+      )}
     </>
   );
 

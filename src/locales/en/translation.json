@@ -1903,13 +1903,6 @@
       "history": "History and notes",
       "general": "General"
     },
-    "groups": {
-      "session": "Session",
-      "providers": "Providers and models",
-      "devices": "Devices and display",
-      "data": "Data",
-      "app": "App"
-    },
     "words": {
       "lineup": "language, languages, speech mode, push to talk, transcription, translation, speech, voice, provider, model, line-up, microphone, noise suppression, echo, speaker, headphones, monitor, passthrough, virtual microphone, system audio",
       "words": "word list, terms, glossary, background",

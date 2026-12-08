@@ -77,12 +77,11 @@ $settings-column: 900px;
     input { flex: 1; min-width: 0; border: none; background: transparent; color: inherit; font: inherit; outline: none; }
   }
 
+  // The list of categories (and History's items): one level, no headings (owner, 2026-12-09).
   &__group {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    // On the line of the Back arrow and the search glass (owner, 2026-11-19); its items one step in from it.
-    h3 { margin: vars.$space-2 0 vars.$space-1; padding-inline: vars.$space-3; font-size: vars.$font-caption; font-weight: vars.$weight-medium; color: vars.$text-muted; }
   }
 
   &__item {
@@ -90,9 +89,9 @@ $settings-column: 900px;
     flex-direction: column;
     align-items: flex-start;
     gap: 2px;
-    // The text one step in from its group's heading, which is on the line of the Back arrow and the search glass (owner,
-    // 2026-11-19: the headings and their items keep their levels); the highlight still starts at the search box's edge.
-    padding: 6px vars.$space-3 6px vars.$space-6;
+    // The text on the line of the Back arrow and the search glass (owner, 2026-11-19); the highlight starts at the search
+    // box's edge.
+    padding: 6px vars.$space-3;
     border: none;
     border-radius: vars.$radius-md;
     background: transparent;

@@ -92,10 +92,6 @@
   }
 }
 
-// No group headings above them: History's items are the first level, on the line of the Back arrow (owner, 2026-11-19).
-// Both classes, so it holds over the settings item's padding whatever order the stylesheets load in.
-.settings-page__item.history-nav__item { padding-inline-start: vars.$space-3; }
-
 .history-nav {
   &__item {
     flex-direction: row;
