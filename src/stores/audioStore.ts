@@ -159,7 +159,12 @@ interface AudioStore {
   setMonitorDevices: (devices: AudioDevice[]) => void;
   selectInputDevice: (device: AudioDevice) => void;
   selectMonitorDevice: (device: AudioDevice) => void;
-  setParticipantSources: (sources: AudioDevice[]) => void;
+  /**
+   * A fresh list of the other side's sources, and the choice in it. `keepChoice` (a read as the picker opens, spec
+   * §7.4): a chosen application missing from the list stays chosen and listed; without it (start-up, the refresh
+   * buttons) it falls back to the whole system.
+   */
+  setParticipantSources: (sources: AudioDevice[], options?: { keepChoice?: boolean }) => void;
   selectParticipantSource: (source: AudioDevice) => void;
   toggleRealVoicePassthrough: () => void;
   setRealVoicePassthroughVolume: (volume: number) => void;
@@ -219,6 +224,55 @@ const joinedCurrent = (listing: DeviceLists) => listing.native !== null && listi
 /** The read of the other side's sources that is running, so a second call joins it. */
 let participantSourcesRead: Promise<void> | null = null;
 
+/**
+ * The other side's sources after a fresh list, and the choice among them, worked out at once so the store moves
+ * in one step: a running capture follows the whole store, and a choice that passed through the whole system on its
+ * way back would close it, open the whole system, then close that and open the application again.
+ */
+function participantListing(
+  state: Pick<AudioStore, 'selectedParticipantSource' | 'persistedParticipantAppKey'>,
+  sources: AudioDevice[],
+  keepChoice: boolean,
+): Pick<AudioStore, 'participantSources' | 'selectedParticipantSource'> {
+  const current = state.selectedParticipantSource;
+  // The default is a sentinel that is always present in the list, so an
+  // exact-match-first rule would match it on every fresh launch and never
+  // reach the saved application below.
+  const hasRealSelection = !!current
+    && current.deviceId !== DEFAULT_PARTICIPANT_SOURCE.deviceId;
+
+  if (hasRealSelection) {
+    const sameDevice = sources.find((s) => s.deviceId === current!.deviceId);
+    if (sameDevice) {
+      return { participantSources: sources, selectedParticipantSource: sameDevice };
+    }
+  }
+
+  // The pid changed - the app restarted, or so did Sokuji - so re-find it
+  // by its stable key. Without this the selection silently reverted to
+  // whole-system capture on every launch, which on macOS then demanded
+  // Screen Recording for a feature that does not need it.
+  const wantedKey = (hasRealSelection ? current!.appKey : null)
+    || state.persistedParticipantAppKey;
+  if (wantedKey) {
+    const byKey = sources.find((s) => s.appKey && s.appKey === wantedKey);
+    if (byKey) {
+      console.info(`[Sokuji] [AudioStore] Re-matched participant source by key: ${byKey.label} (${byKey.deviceId})`);
+      return { participantSources: sources, selectedParticipantSource: byKey };
+    }
+  }
+
+  // Only start-up and the refresh buttons may reset the choice to the whole system (spec §7.4): a read as the
+  // picker opens keeps an application that is neither listed by id nor re-found by key (it may simply not be
+  // playing now), and lists it.
+  if (keepChoice && hasRealSelection) {
+    return { participantSources: [...sources, current!], selectedParticipantSource: current };
+  }
+
+  // Genuinely gone: keeping a stale selection would fail the next session.
+  return { participantSources: sources, selectedParticipantSource: DEFAULT_PARTICIPANT_SOURCE };
+}
+
 const useAudioStore = create<AudioStore>()(
   subscribeWithSelector((set, get) => ({
     // Initial state
@@ -265,38 +319,7 @@ const useAudioStore = create<AudioStore>()(
     },
     setInputDevices: (devices) => set({ audioInputDevices: devices }),
     setMonitorDevices: (devices) => set({ audioMonitorDevices: devices }),
-    setParticipantSources: (sources) => set((state) => {
-      const current = state.selectedParticipantSource;
-      // The default is a sentinel that is always present in the list, so an
-      // exact-match-first rule would match it on every fresh launch and never
-      // reach the saved application below.
-      const hasRealSelection = !!current
-        && current.deviceId !== DEFAULT_PARTICIPANT_SOURCE.deviceId;
-
-      if (hasRealSelection) {
-        const sameDevice = sources.find((s) => s.deviceId === current!.deviceId);
-        if (sameDevice) {
-          return { participantSources: sources, selectedParticipantSource: sameDevice };
-        }
-      }
-
-      // The pid changed - the app restarted, or so did Sokuji - so re-find it
-      // by its stable key. Without this the selection silently reverted to
-      // whole-system capture on every launch, which on macOS then demanded
-      // Screen Recording for a feature that does not need it.
-      const wantedKey = (hasRealSelection ? current!.appKey : null)
-        || state.persistedParticipantAppKey;
-      if (wantedKey) {
-        const byKey = sources.find((s) => s.appKey && s.appKey === wantedKey);
-        if (byKey) {
-          console.info(`[Sokuji] [AudioStore] Re-matched participant source by key: ${byKey.label} (${byKey.deviceId})`);
-          return { participantSources: sources, selectedParticipantSource: byKey };
-        }
-      }
-
-      // Genuinely gone: keeping a stale selection would fail the next session.
-      return { participantSources: sources, selectedParticipantSource: DEFAULT_PARTICIPANT_SOURCE };
-    }),
+    setParticipantSources: (sources, options) => set((state) => participantListing(state, sources, options?.keepChoice === true)),
 
     selectParticipantSource: (source) => {
       console.info(`[Sokuji] [AudioStore] Selected participant source: ${source.label} (${source.deviceId})`);
@@ -458,14 +481,7 @@ const useAudioStore = create<AudioStore>()(
           const fresh = await listSystemAudioSources();
           // Nothing to list (web, extension, no system audio): there is nothing to update.
           if (fresh.length === 0) return;
-          const chosen = get().selectedParticipantSource;
-          get().setParticipantSources(fresh);
-          // Only start-up and the refresh buttons may reset the choice to the whole system (spec §7.4): when the
-          // application is neither listed by id nor re-found by key, it stays chosen and is listed.
-          if (chosen && chosen.deviceId !== DEFAULT_PARTICIPANT_SOURCE.deviceId
-            && get().selectedParticipantSource?.deviceId === DEFAULT_PARTICIPANT_SOURCE.deviceId) {
-            set({ participantSources: [...fresh, chosen], selectedParticipantSource: chosen });
-          }
+          get().setParticipantSources(fresh, { keepChoice: true });
         } catch (error) {
           reportWarning('AudioStore', `Failed to read participant sources: ${describeCause(error)}`, { cause: error });
         } finally {

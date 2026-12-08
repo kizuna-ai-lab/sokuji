@@ -5,6 +5,7 @@ import type { AudioMode, AudioDevice } from './audioStore';
 import { ServiceFactory } from '../services/ServiceFactory';
 import { UNKNOWN_FORM, getOutputFormFactor, useOutputFormFactor, type NativeOutputsResult, type OutputDeviceInfo, type OutputForm } from '../lib/audio/formFactor';
 import { currentNativeOutputs, requestForSync, startNativeOutputs } from '../lib/audio/nativeOutputs';
+import { systemAudioSettings } from '../lib/audio/appCapture';
 
 // Device enumeration moved to src/lib/audio/devices.ts (plan 1e-3c, controller
 // ruling 3); refreshDevices calls its plain functions instead of the old
@@ -1123,5 +1124,36 @@ describe('audioStore - readParticipantSources', () => {
     mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE]);
     await useAudioStore.getState().refreshDevices();
     expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('desktop-audio-loopback');
+  });
+
+  // Review fix: a running capture follows the whole store, so a choice that passed through the whole system on its
+  // way back to the application closed the capture, opened the whole system, then closed it and opened the
+  // application again, and flipped "I hear" off and on. A read whose chosen application is missing must not move it
+  // even for a moment.
+  it('never moves the choice, even for a moment, when the chosen application is missing from a read', async () => {
+    const seen: (string | undefined)[] = [];
+    const off = useAudioStore.subscribe((now, before) => {
+      if (now.selectedParticipantSource !== before.selectedParticipantSource) seen.push(now.selectedParticipantSource?.deviceId);
+    });
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE]);
+    await useAudioStore.getState().readParticipantSources();
+    off();
+    expect(seen).toEqual([]);
+    expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('app:pid:42');
+  });
+
+  it('gives the running capture no source to switch to while the chosen application is missing from a read', async () => {
+    const settings = systemAudioSettings();
+    const sources: string[] = [];
+    let last = settings.sourceId();
+    const off = settings.subscribe(() => {
+      const next = settings.sourceId();
+      if (next !== last) sources.push(next);
+      last = next;
+    });
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE]);
+    await useAudioStore.getState().readParticipantSources();
+    off();
+    expect(sources).toEqual([]);
   });
 });
