@@ -345,8 +345,9 @@ Where the drawing is not drawn (§5.6), the same place shows the same switches a
   keys that open it. Reading starts before the popup opens, so the list it shows is current within one IPC call,
   except within three seconds of a read that updated the list (`PARTICIPANT_SOURCES_FRESH_MS`,
   `stores/audioStore.ts`): one opening fires several intents, so no new read is made then. An application started
-  within those seconds can appear only after them, when a later read or refresh applies a list that holds it. A
-  read is not applied when a refresh started or applied a list meanwhile: the list stays as that refresh leaves it.
+  within those seconds appears when a later read or refresh applies a list that holds it; the window holds back
+  reads only, so a refresh can apply such a list before it ends. A read is not applied when a refresh started or
+  applied a list meanwhile: the list stays as that refresh leaves it.
   A read that fails keeps the list and the choice shown and does not count as a read, so the next intent reads
   again.
 - Also when the Audio tab is shown and when a jump to `participant-source` lands.
