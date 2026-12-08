@@ -1,6 +1,7 @@
-import React, { useRef, useCallback } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LucideIcon } from 'lucide-react';
+import { useTabKeys } from './useTabKeys';
 import './TabBar.scss';
 
 export interface Tab {
@@ -18,38 +19,7 @@ interface TabBarProps {
 
 const TabBar: React.FC<TabBarProps> = ({ tabs, activeTab, onTabChange }) => {
   const { t } = useTranslation();
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent, index: number) => {
-      let nextIndex: number | null = null;
-
-      switch (e.key) {
-        case 'ArrowRight':
-          nextIndex = (index + 1) % tabs.length;
-          break;
-        case 'ArrowLeft':
-          nextIndex = (index - 1 + tabs.length) % tabs.length;
-          break;
-        case 'Home':
-          nextIndex = 0;
-          break;
-        case 'End':
-          nextIndex = tabs.length - 1;
-          break;
-        default:
-          return;
-      }
-
-      e.preventDefault();
-      const nextTab = tabRefs.current[nextIndex];
-      if (nextTab) {
-        nextTab.focus();
-        onTabChange(tabs[nextIndex].id);
-      }
-    },
-    [tabs, onTabChange]
-  );
+  const keys = useTabKeys(tabs.length, (i) => onTabChange(tabs[i].id));
 
   return (
     <div className="tab-bar" role="tablist">
@@ -60,7 +30,7 @@ const TabBar: React.FC<TabBarProps> = ({ tabs, activeTab, onTabChange }) => {
         return (
           <button
             key={tab.id}
-            ref={(el) => { tabRefs.current[index] = el; }}
+            ref={keys.ref(index)}
             role="tab"
             aria-selected={isActive}
             aria-controls={`tabpanel-${tab.id}`}
@@ -68,7 +38,7 @@ const TabBar: React.FC<TabBarProps> = ({ tabs, activeTab, onTabChange }) => {
             tabIndex={isActive ? 0 : -1}
             className={`tab-bar__tab${isActive ? ' tab-bar__tab--active' : ''}`}
             onClick={() => onTabChange(tab.id)}
-            onKeyDown={(e) => handleKeyDown(e, index)}
+            onKeyDown={(e) => keys.onKeyDown(e, index)}
           >
             {Icon && <Icon size={14} />}
             <span>{t(tab.labelKey, tab.fallback)}</span>
