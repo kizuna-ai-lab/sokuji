@@ -229,7 +229,11 @@ let participantSourcesRead: Promise<void> | null = null;
  */
 export const PARTICIPANT_SOURCES_FRESH_MS = 3000;
 let participantSourcesReadAt = Number.NEGATIVE_INFINITY;
-
+/**
+ * Numbers each listing of the other side's sources as it starts. A listing that finishes after a later one started
+ * holds an older list and is dropped, so the later request wins.
+ */
+let participantListingGeneration = 0;
 
 /**
  * The other side's sources after a fresh list, and the choice among them, worked out at once so the store moves
@@ -484,12 +488,14 @@ const useAudioStore = create<AudioStore>()(
     readParticipantSources: () => {
       if (participantSourcesRead) return participantSourcesRead;
       if (Date.now() - participantSourcesReadAt < PARTICIPANT_SOURCES_FRESH_MS) return Promise.resolve();
+      const generation = ++participantListingGeneration;
       participantSourcesRead = (async () => {
         try {
           const fresh = await listSystemAudioSources();
           participantSourcesReadAt = Date.now();
           // Nothing to list (web, extension, no system audio): there is nothing to update.
           if (fresh.length === 0) return;
+          if (generation !== participantListingGeneration) return;
           get().setParticipantSources(fresh, { keepChoice: true });
         } catch (error) {
           reportWarning('AudioStore', `Failed to read participant sources: ${describeCause(error)}`, { cause: error });
@@ -501,6 +507,7 @@ const useAudioStore = create<AudioStore>()(
     },
 
     refreshDevices: async () => {
+      const generation = ++participantListingGeneration;
       set({ isLoading: true });
 
       try {
@@ -525,7 +532,9 @@ const useAudioStore = create<AudioStore>()(
           if (savedAppKey) {
             set({ persistedParticipantAppKey: savedAppKey });
           }
-          get().setParticipantSources(await listSystemAudioSources());
+          const listed = await listSystemAudioSources();
+          // A read that started after this refresh holds a newer list.
+          if (generation === participantListingGeneration) get().setParticipantSources(listed);
         } catch (error) {
           reportWarning('AudioStore', `Failed to list participant sources: ${describeCause(error)}`, { cause: error });
         }

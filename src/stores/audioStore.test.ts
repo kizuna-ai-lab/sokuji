@@ -1114,6 +1114,32 @@ describe('audioStore - readParticipantSources', () => {
     error.mockRestore();
   });
 
+  // The later request wins: a list read before a refresh must not replace the refresh's.
+  it('does not let a read in flight replace the list a refresh applied meanwhile', async () => {
+    const slack: AudioDevice = { deviceId: 'app:pid:9', label: 'Slack', appKey: 'slack' };
+    let release!: (v: AudioDevice[]) => void;
+    mockListSystemAudioSources.mockImplementationOnce(() => new Promise<AudioDevice[]>((r) => { release = r; }));
+    const read = useAudioStore.getState().readParticipantSources();
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM, slack]);
+    await useAudioStore.getState().refreshDevices();
+    expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:42', 'app:pid:9']);
+    release([DEFAULT_PARTICIPANT_SOURCE, ZOOM]);
+    await read;
+    expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:42', 'app:pid:9']);
+  });
+
+  it('keeps a source chosen while a read is in flight', async () => {
+    const slack: AudioDevice = { deviceId: 'app:pid:9', label: 'Slack', appKey: 'slack' };
+    useAudioStore.setState({ participantSources: [DEFAULT_PARTICIPANT_SOURCE, ZOOM, slack] });
+    let release!: (v: AudioDevice[]) => void;
+    mockListSystemAudioSources.mockImplementationOnce(() => new Promise<AudioDevice[]>((r) => { release = r; }));
+    const read = useAudioStore.getState().readParticipantSources();
+    useAudioStore.getState().selectParticipantSource(slack);
+    release([DEFAULT_PARTICIPANT_SOURCE, ZOOM]);
+    await read;
+    expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('app:pid:9');
+  });
+
   it('does not spin the refresh buttons', async () => {
     const seen: boolean[] = [];
     const off = useAudioStore.subscribe((s) => { seen.push(s.isLoading); });
