@@ -802,6 +802,33 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
       expect(open.box.length).toBeGreaterThan(0);
       expect(new Set([...open.line, ...open.box, ...shut.line, ...shut.box])).toEqual(new Set(['32']));
     });
+
+    // A dim or locked switch fades only its pill. The rect under it, which breaks the line the switch sits on, stays
+    // opaque, so the line never shows through the pill or its lock (owner, 2026-12-08). The fade itself is the
+    // stylesheet's (soundFlowSwitchFade.styles.test.ts).
+    it.each([
+      ['locked', { disabled: true, reason: 'r', blocked: 'r' }],
+      ['dim', { on: true, dim: true, reason: 'r' }],
+    ] as const)('keeps the rect under a %s switch out of the pill that fades', (_name, over) => {
+      const { container } = render(<SoundFlow {...ALL_ON} groups={APART} notes={{ on: true }} switches={all(over)} />);
+      const seen = new Set<string>();
+      for (const g of container.querySelectorAll('[data-switch]')) {
+        const id = g.getAttribute('data-switch')!;
+        seen.add(id);
+        const pill = g.querySelector(':scope > .sound-flow__switch-pill');
+        expect(pill, id).not.toBeNull();
+        for (const part of ['.sound-flow__switch-ring', '.sound-flow__switch-track', '.sound-flow__lock, .sound-flow__switch-knob']) {
+          expect(pill!.querySelector(part), `${id} ${part}`).not.toBeNull();
+        }
+        expect(g.querySelector(':scope > .sound-flow__switch-bg, :scope > .sound-flow__switch-hit'), `${id} rect`).not.toBeNull();
+        expect(pill!.querySelector('.sound-flow__switch-bg, .sound-flow__switch-hit'), `${id} rect in pill`).toBeNull();
+      }
+      expect([...seen].sort()).toEqual([...IDS].sort());
+      // A name beside a switch fades with it.
+      for (const id of ['liveNotes', 'notesAfter']) {
+        expect(container.querySelector(`[data-switch="${id}"] > .sound-flow__switch-pill text`), id).not.toBeNull();
+      }
+    });
   });
 
   it('writes Live and After beside their switches inside the notes box', () => {
