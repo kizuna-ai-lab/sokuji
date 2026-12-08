@@ -1986,6 +1986,7 @@
         "keyNotVerified": "Key not verified",
         "checkingKey": "Checking the key…",
         "notUsed": "Not used this time",
+        "notTranscribingAlone": "This service cannot transcribe on its own.",
         "languageNotSpoken": "Unsupported language",
         "cannotCombine": "Can't be combined",
         "notAvailable": "Not available here",
@@ -2034,6 +2035,7 @@
       "notesNeedSignInOrKeyAndChoose": "Sign in, or add an OpenAI key in Accounts and keys and choose OpenAI here, to have notes written.",
       "speechNotUsed": "Nothing is read aloud this time: the translation shows as text only.",
       "speechHowToHear": "To have it read aloud, choose “hear” in the sentence above.",
+      "onlyTranscribes": "This session only transcribes. Turn Translate back on above to translate.",
       "moreAfterSetup": "Other services appear here once set up in Accounts and keys."
     },
     "display": {

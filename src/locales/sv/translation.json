@@ -1986,6 +1986,7 @@
         "keyNotVerified": "Nyckeln inte kontrollerad",
         "checkingKey": "Kontrollerar nyckeln…",
         "notUsed": "Används inte den här gången",
+        "notTranscribingAlone": "Den här tjänsten kan inte transkribera på egen hand.",
         "languageNotSpoken": "Språket stöds inte",
         "cannotCombine": "Kan inte kombineras",
         "notAvailable": "Inte tillgänglig här",
@@ -2034,6 +2035,7 @@
       "notesNeedSignInOrKeyAndChoose": "Logga in, eller lägg till en OpenAI-nyckel under ”Konton och nycklar” och välj OpenAI här, så skrivs anteckningar.",
       "speechNotUsed": "Den här gången läses inget upp: översättningen visas bara som text.",
       "speechHowToHear": "Välj ”höra” i meningen ovan för att få den uppläst.",
+      "onlyTranscribes": "Den här sessionen transkriberar bara. Slå på ”Översätt” igen ovan för att översätta.",
       "moreAfterSetup": "Andra tjänster visas här när de har ställts in i ”Konton och nycklar”."
     },
     "display": {

@@ -28,7 +28,7 @@ import {
 import { perHour, useNotesPricing } from '../../lib/notes/notesPricing';
 import { RUN_STAGES, type LineUp, type RunStage, type StageName } from '../../lib/lineup/types';
 import { presentProviders } from '../../providers/registry';
-import { lineUpChangedEvent, useLineUpStore, useStoredLocalStages } from '../../stores/lineUpStore';
+import { lineUpChangedEvent, useLineUpStore, useStoredLocalStages, useTranscriptionOnly } from '../../stores/lineUpStore';
 import { useModelStatuses, useModelStore } from '../../stores/modelStore';
 import { useNativeModelStatuses, useNativeModelStore } from '../../stores/nativeModelStore';
 import { ALL_LOCAL_STAGES } from '../../lib/lineup/localStages';
@@ -51,6 +51,7 @@ import { LocalVoices } from './LocalVoices';
 import { providerTarget } from './accountRows';
 import { targetToCategory } from './categories';
 import type { AnyProvider } from '../../lib/provider/types';
+import { transcribesAlone } from '../../lib/plan/transcribesAlone';
 import { credentialsMissing, listedFor } from './listedFor';
 import type { CategoryBodyProps } from './SettingsPage';
 
@@ -118,6 +119,8 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
   const auth = useAuthContext();
   const mode = useMode();
   const lineUp = useLineUpStore((s) => s.lineUp);
+  // Translate is off (the drawing's switch, spec §8): the session only transcribes (owner, 2026-12-08).
+  const transcriptionOnly = useTranscriptionOnly();
   const entries = useProviderStore((s) => s.entries);
   // What a local card says is read from this device's models: drawn again when a download finishes or is deleted.
   const wasmStatuses = useModelStatuses();
@@ -213,7 +216,10 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
   const moreAfterSetup: ProviderOptionModel = { id: '', name: t('settingsPage.lineup.moreAfterSetup', 'Other services appear here once set up in Accounts and keys.'), footer: true };
 
   const optionsFor = (stage: RunStage): ProviderOptionModel[] => {
-    const serving = providers.filter((p) => caps(p.id)?.stages.includes(stage));
+    // Transcribing only, the transcription list offers the services that can transcribe on their own, and the current
+    // choice whatever it is (an older or imported line-up): it stays selected and says so on its card (spec §8.3).
+    const aloneOnly = transcriptionOnly && stage === 'transcription';
+    const serving = providers.filter((p) => caps(p.id)?.stages.includes(stage) && (!aloneOnly || transcribesAlone(p) || lineUp?.transcription === p.id));
     const offered = serving.filter(listed);
     const options = offered
       .map((p) => {
@@ -494,6 +500,7 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
     const text = language ? t('settingsPage.lineup.state.languageNotSpoken', 'Unsupported language')
       : code === 'lineup_not_offered' ? t('settingsPage.lineup.state.notAvailable', 'Not available here')
       : code && CANNOT_COMBINE.has(code) ? t('settingsPage.lineup.state.cannotCombine', "Can't be combined")
+      : code === 'lineup_not_transcribing_alone' ? t('settingsPage.lineup.state.notTranscribingAlone', 'This service cannot transcribe on its own.')
       : undefined;
     return text === undefined ? undefined : <em className="lineup-stage__state">{text}</em>;
   };
@@ -574,8 +581,10 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
           const partable = joint && !option?.joint;
           const titleOf = (stage: RunStage) => t(`settingsPage.lineup.stages.${stage}`, STAGE_TITLES[stage]);
           const title = joint ? [titleOf(first), ...stages.slice(1).map(stageName)].join(t('settingsPage.lineup.and', ' and ')) : titleOf(first);
-          // The speech stage, not used this time (nothing a running leg says is read aloud).
-          const idle = (stage: RunStage) => stage === 'speech' && speechIdle;
+          // Transcribing only, translation and speech are not used; the speech stage is also not used when nothing a
+          // running leg says is read aloud.
+          const notUsed = (stage: RunStage) => transcriptionOnly && stage !== 'transcription';
+          const idle = (stage: RunStage) => notUsed(stage) || (stage === 'speech' && speechIdle);
           // Why the line-up cannot run a session now, on the card of the stage it is about.
           // On the speech card, first: that the voice changed with the last choice.
           const refusalLine = (stage: RunStage) => (
@@ -593,11 +602,13 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
                 : stateTag(id, { stage }))}
             </div>
           );
-          // Idle: why the line-up cannot run, and why speech is not used; no options (the choice stays for next time).
+          // Idle: why the line-up cannot run, and why the stage is not used; no options (the choice stays for next time).
           const idleBody = (stage: RunStage) => (
             <>
               {refusalLine(stage)}
-              {speechUnusedNote}
+              {notUsed(stage)
+                ? <p className="lineup-stage__unused"><span>{t('settingsPage.lineup.onlyTranscribes', 'This session only transcribes. Turn Translate back on above to translate.')}</span></p>
+                : speechUnusedNote}
             </>
           );
           // What one stage of the card says about itself, then its own options. Speech not used this time: why, and

@@ -1986,6 +1986,7 @@
         "keyNotVerified": "Chiave non verificata",
         "checkingKey": "Verifica della chiave…",
         "notUsed": "Non usato questa volta",
+        "notTranscribingAlone": "Questo servizio non può trascrivere da solo.",
         "languageNotSpoken": "Lingua non supportata",
         "cannotCombine": "Non combinabili",
         "notAvailable": "Non disponibile qui",
@@ -2034,6 +2035,7 @@
       "notesNeedSignInOrKeyAndChoose": "Accedi, oppure aggiungi una chiave OpenAI in «Account e chiavi» e scegli OpenAI qui, perché vengano scritte le note.",
       "speechNotUsed": "Questa volta non viene letto nulla ad alta voce: la traduzione appare solo come testo.",
       "speechHowToHear": "Per farla leggere, scegli «sentire» nella frase qui sopra.",
+      "onlyTranscribes": "Questa sessione si limita a trascrivere. Riattiva «Tradurre» qui sopra per tradurre.",
       "moreAfterSetup": "Gli altri servizi compaiono qui dopo la configurazione in «Account e chiavi»."
     },
     "display": {

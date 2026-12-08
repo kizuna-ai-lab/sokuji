@@ -18,8 +18,8 @@ export interface FaceToFaceView {
   active: boolean;
   /**
    * "Beside me" is chosen in Both, and the line-up cannot run it because another service translates what this one
-   * transcribes: Start is refused for it, so the choice stays on show for the user to put the other side back in a
-   * meeting (the other way out is the line-up). False or absent wherever face-to-face is offered or was never chosen.
+   * transcribes, or because the session only transcribes (Translate off): Start is refused for it, so the choice
+   * stays on show for the user to put the other side back in a meeting (the other way out is the line-up). False or absent wherever face-to-face is offered or was never chosen.
    */
   refused?: boolean;
   /** The ear each leg's translation plays in; absent when its outlet is centred. speaker → `other`, participant → `them`. */
@@ -52,9 +52,10 @@ export function useFaceToFace(): FaceToFaceView {
   useAudioStore((s) => s.participantCaptureWidened);
   const offered = transcription?.capabilities.faceToFace === true && pair !== null;
   const active = offered && mode === 'both' && otherSide === 'beside';
-  // The gate's rule (`checkPlan`): asked for, the transcription unit cannot, and another unit translates.
-  const refused = !offered && mode === 'both' && otherSide === 'beside' && transcription !== null && translation !== null
-    && translation.unit !== transcription.unit && !transcription.capabilities.faceToFace;
+  // The gate's rule (`checkPlan`): asked for, the transcription unit cannot, and another unit translates, or none does
+  // because the session only transcribes (owner, 2026-12-08: it is never run as ordinary Both).
+  const refused = !offered && mode === 'both' && otherSide === 'beside' && transcription !== null
+    && (translation === null || translation.unit !== transcription.unit) && !transcription.capabilities.faceToFace;
   // The routing's own rule (`readRouting`): the same `present` set and default device, so a centred pick whose device is unplugged reads as auto here too.
   const present = new Set(devices.filter((d) => !d.isVirtual).map((d) => d.deviceId));
   const earOf = (name: 'other' | 'them'): Ear | undefined => {

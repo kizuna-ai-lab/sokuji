@@ -94,8 +94,9 @@ interface LanguagePairSectionProps {
    * labels `pairSentence` returns, plus the "both" mirror line. Absent: the
    * plain `settings.sourceLanguage` / `settings.targetLanguage` labels.
    * `participantSpeaks`: the other side's translation is read aloud to me ("I hear"); absent, it is not.
+   * `transcriptionOnly`: nothing is translated, so the sentence keeps only who speaks what (owner, 2026-12-08).
    */
-  sentence?: { mode: AudioMode; textOnly: boolean; participantSpeaks?: boolean };
+  sentence?: { mode: AudioMode; textOnly: boolean; participantSpeaks?: boolean; transcriptionOnly?: boolean };
   /** Whether a run would speak (Stage 2 Volcengine AST2, choice 1): the lists are the offer for it. Absent: the provider's widest offer. */
   context?: LanguageContext;
   /**
@@ -385,19 +386,50 @@ export function LanguagePairSection({ provider, settings, pair, onChange, disabl
   // 2026-11-18): two legs of equal weight, each language shown where it comes from and where it goes.
   const theySpeakLabel = t('settings.langSentence.theySpeak', 'they speak');
 
+  const headingEl = heading && (
+    <h3>
+      <Languages size={18} />
+      <span>{t('simpleConfig.translationLanguages')}</span>
+      <Tooltip
+        content={t('simpleConfig.translationLanguagesDesc')}
+        position="top"
+        icon="help"
+      />
+    </h3>
+  );
+
+  // Nothing is translated, so nothing is heard or read: each side's language is the transcriber's own, and the words
+  // that say how a translation arrives, the target and the swap are folded away (owner, 2026-12-08). My language is
+  // the pair's source, the other side's its target.
+  if (sentence?.transcriptionOnly) {
+    const showMine = sentence.mode !== 'participant';
+    const showTheirs = sentence.mode !== 'speaker';
+    return (
+      <div className="config-section" id="languages-section">
+        {headingEl}
+        {showMine && (
+          <div className="language-pair-row">
+            <div className="language-select-group">
+              <label htmlFor={`${id}-source`}>{t('settings.langSentence.iSpeak', 'I speak')}</label>
+              {sourceSelect(`${id}-source`)}
+            </div>
+          </div>
+        )}
+        {showTheirs && (
+          <div className="language-pair-row">
+            <div className="language-select-group">
+              <label htmlFor={`${id}-target`}>{theySpeakLabel}</label>
+              {targetSelect(`${id}-target`)}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="config-section" id="languages-section">
-      {heading && (
-        <h3>
-          <Languages size={18} />
-          <span>{t('simpleConfig.translationLanguages')}</span>
-          <Tooltip
-            content={t('simpleConfig.translationLanguagesDesc')}
-            position="top"
-            icon="help"
-          />
-        </h3>
-      )}
+      {headingEl}
       <div className="language-pair-row">
         <div className="language-select-group">
           {mineLeads && mine

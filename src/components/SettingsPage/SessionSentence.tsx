@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { presentProviders } from '../../providers/registry';
 import { useMode } from '../../stores/audioStore';
+import { useTranscriptionOnly } from '../../stores/lineUpStore';
 import { useNavigateToSettings, useTextOnly } from '../../stores/settingsStore';
 import { ProviderLanguages } from '../providers/ProviderLanguages';
 import type { ReceiveChoice } from '../providers/LanguagePairSection';
@@ -50,12 +51,14 @@ export function SessionSentence({ locked }: { locked: boolean }) {
   const providers = useMemo(() => presentProviders(), []);
   const mode = useMode();
   const textOnly = useTextOnly();
+  // Translate off: the sentence keeps only who speaks what (owner, 2026-12-08).
+  const transcriptionOnly = useTranscriptionOnly();
   const { theirs, mine, openAudio } = useReceiveChoices(locked);
   return (
     <ProviderLanguages
       providers={providers}
       disabled={locked}
-      sentence={{ mode, textOnly }}
+      sentence={{ mode, textOnly, transcriptionOnly }}
       heading={false}
       receive={{ theirs, mine, onOpenAudio: openAudio }}
     />

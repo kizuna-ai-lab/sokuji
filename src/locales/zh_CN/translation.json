@@ -1986,6 +1986,7 @@
         "keyNotVerified": "密钥未验证",
         "checkingKey": "正在验证密钥…",
         "notUsed": "本次不使用",
+        "notTranscribingAlone": "这个服务不能单独转写。",
         "languageNotSpoken": "不支持该语言",
         "cannotCombine": "无法组合",
         "notAvailable": "此处不可用",
@@ -2034,6 +2035,7 @@
       "notesNeedSignInOrKeyAndChoose": "登录，或在“账号与密钥”里添加 OpenAI 的 key 并在这里选 OpenAI，才能写纪要。",
       "speechNotUsed": "这次没有译文要读出来，只显示文字。",
       "speechHowToHear": "要读出来，在上面那句话里选「听到」。",
+      "onlyTranscribes": "这次只转写。在上面打开「翻译」就会再翻译。",
       "moreAfterSetup": "其他服务在「账号与密钥」设好后会出现在这里。"
     },
     "display": {

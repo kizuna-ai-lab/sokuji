@@ -1986,6 +1986,7 @@
         "keyNotVerified": "Sleutel niet gecontroleerd",
         "checkingKey": "Sleutel controleren…",
         "notUsed": "Deze keer niet gebruikt",
+        "notTranscribingAlone": "Deze dienst kan niet alleen transcriberen.",
         "languageNotSpoken": "Taal niet ondersteund",
         "cannotCombine": "Niet te combineren",
         "notAvailable": "Hier niet beschikbaar",
@@ -2034,6 +2035,7 @@
       "notesNeedSignInOrKeyAndChoose": "Log in, of voeg een OpenAI-sleutel toe bij ‘Accounts en sleutels’ en kies hier OpenAI, om notities te laten schrijven.",
       "speechNotUsed": "Deze keer wordt niets voorgelezen: de vertaling verschijnt alleen als tekst.",
       "speechHowToHear": "Wil je dat ze wordt voorgelezen, kies dan ‘horen’ in de zin hierboven.",
+      "onlyTranscribes": "Deze sessie transcribeert alleen. Zet hierboven „Vertalen” weer aan om te vertalen.",
       "moreAfterSetup": "Andere diensten verschijnen hier zodra ze zijn ingesteld in ‘Accounts en sleutels’."
     },
     "display": {

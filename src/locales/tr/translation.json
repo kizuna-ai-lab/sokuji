@@ -1986,6 +1986,7 @@
         "keyNotVerified": "Anahtar doğrulanmadı",
         "checkingKey": "Anahtar kontrol ediliyor…",
         "notUsed": "Bu sefer kullanılmıyor",
+        "notTranscribingAlone": "Bu hizmet tek başına yazıya dökemez.",
         "languageNotSpoken": "Dil desteklenmiyor",
         "cannotCombine": "Birlikte kullanılamaz",
         "notAvailable": "Burada kullanılamıyor",
@@ -2034,6 +2035,7 @@
       "notesNeedSignInOrKeyAndChoose": "Notların yazılması için oturum açın veya “Hesaplar ve anahtarlar” bölümünde bir OpenAI anahtarı ekleyip burada OpenAI'ı seçin.",
       "speechNotUsed": "Bu sefer hiçbir şey sesli okunmuyor: çeviri yalnızca metin olarak görünür.",
       "speechHowToHear": "Sesli okunması için yukarıdaki cümlede “duymak”ı seç.",
+      "onlyTranscribes": "Bu oturum yalnızca yazıya döker. Çevirmek için yukarıdan “Çeviri” seçeneğini yeniden açın.",
       "moreAfterSetup": "Diğer hizmetler “Hesaplar ve anahtarlar” bölümünde kurulduktan sonra burada görünür."
     },
     "display": {

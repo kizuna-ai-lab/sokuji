@@ -1986,6 +1986,7 @@
         "keyNotVerified": "Hindi pa beripikado ang key",
         "checkingKey": "Sinusuri ang key…",
         "notUsed": "Hindi gagamitin ngayon",
+        "notTranscribingAlone": "Hindi kayang mag-transcribe nang mag-isa ng serbisyong ito.",
         "languageNotSpoken": "Hindi suportado ang wika",
         "cannotCombine": "Hindi mapagsasama",
         "notAvailable": "Hindi available dito",
@@ -2034,6 +2035,7 @@
       "notesNeedSignInOrKeyAndChoose": "Mag-sign in, o magdagdag ng OpenAI key sa “Mga account at key” at piliin ang OpenAI dito, para maisulat ang mga tala.",
       "speechNotUsed": "Walang babasahin nang malakas ngayon: teksto lang ang salin.",
       "speechHowToHear": "Para mabasa nang malakas, piliin ang “naririnig” sa pangungusap sa itaas.",
+      "onlyTranscribes": "Nagta-transcribe lang ang session na ito. I-on muli ang “Isalin” sa itaas para magsalin.",
       "moreAfterSetup": "Lalabas dito ang iba pang serbisyo kapag na-set up na sa “Mga account at key”."
     },
     "display": {

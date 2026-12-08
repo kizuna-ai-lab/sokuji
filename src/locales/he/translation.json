@@ -1986,6 +1986,7 @@
         "keyNotVerified": "המפתח לא אומת",
         "checkingKey": "בודקים את המפתח…",
         "notUsed": "לא בשימוש הפעם",
+        "notTranscribingAlone": "השירות הזה לא יכול לתמלל בכוחות עצמו.",
         "languageNotSpoken": "שפה לא נתמכת",
         "cannotCombine": "לא ניתן לשלב",
         "notAvailable": "לא זמין כאן",
@@ -2034,6 +2035,7 @@
       "notesNeedSignInOrKeyAndChoose": "כדי שייכתבו הערות, היכנסו לחשבון או הוסיפו מפתח OpenAI ב„חשבונות ומפתחות” ובחרו כאן ב-OpenAI.",
       "speechNotUsed": "הפעם שום דבר לא מוקרא: התרגום מוצג כטקסט בלבד.",
       "speechHowToHear": "כדי שיוקרא, בחר „לשמוע” במשפט שלמעלה.",
+      "onlyTranscribes": "ההפעלה הזו רק מתמללת. הפעילו שוב את „תרגום” למעלה כדי לתרגם.",
       "moreAfterSetup": "שירותים אחרים יופיעו כאן לאחר שיוגדרו ב״חשבונות ומפתחות״."
     },
     "display": {

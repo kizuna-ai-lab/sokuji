@@ -1986,6 +1986,7 @@
         "keyNotVerified": "キー未確認",
         "checkingKey": "キーを確認しています…",
         "notUsed": "今回は使わない",
+        "notTranscribingAlone": "このサービスは単独では文字起こしできません。",
         "languageNotSpoken": "未対応の言語",
         "cannotCombine": "組み合わせ不可",
         "notAvailable": "ここでは利用不可",
@@ -2034,6 +2035,7 @@
       "notesNeedSignInOrKeyAndChoose": "メモを書くには、サインインするか、「アカウントとキー」で OpenAI のキーを追加して、ここで OpenAI を選んでください。",
       "speechNotUsed": "今回は訳を読み上げず、文字だけを表示します。",
       "speechHowToHear": "読み上げるには、上の文で「聞く」を選んでください。",
+      "onlyTranscribes": "このセッションは文字起こしのみです。翻訳するには、上の「翻訳」をもう一度オンにしてください。",
       "moreAfterSetup": "ほかのサービスは「アカウントとキー」で設定すると、ここに表示されます。"
     },
     "display": {

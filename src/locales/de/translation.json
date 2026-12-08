@@ -1986,6 +1986,7 @@
         "keyNotVerified": "Schlüssel nicht geprüft",
         "checkingKey": "Schlüssel wird geprüft …",
         "notUsed": "Diesmal nicht verwendet",
+        "notTranscribingAlone": "Dieser Dienst kann nicht allein transkribieren.",
         "languageNotSpoken": "Sprache nicht unterstützt",
         "cannotCombine": "Nicht kombinierbar",
         "notAvailable": "Hier nicht verfügbar",
@@ -2034,6 +2035,7 @@
       "notesNeedSignInOrKeyAndChoose": "Melden Sie sich an oder fügen Sie unter „Konten und Schlüssel“ einen OpenAI-Schlüssel hinzu und wählen Sie hier OpenAI, damit Notizen geschrieben werden.",
       "speechNotUsed": "Diesmal wird nichts vorgelesen: Die Übersetzung erscheint nur als Text.",
       "speechHowToHear": "Damit sie vorgelesen wird, wähle oben im Satz „hören“.",
+      "onlyTranscribes": "Diese Sitzung transkribiert nur. Schalten Sie oben „Übersetzen“ wieder ein, um zu übersetzen.",
       "moreAfterSetup": "Weitere Dienste erscheinen hier, sobald sie unter „Konten und Schlüssel“ eingerichtet sind."
     },
     "display": {

@@ -1986,6 +1986,7 @@
         "keyNotVerified": "Kunci belum disahkan",
         "checkingKey": "Menyemak kunci…",
         "notUsed": "Tidak digunakan kali ini",
+        "notTranscribingAlone": "Perkhidmatan ini tidak dapat menyalin pertuturan secara bersendirian.",
         "languageNotSpoken": "Bahasa tidak disokong",
         "cannotCombine": "Tidak boleh digabungkan",
         "notAvailable": "Tidak tersedia di sini",
@@ -2034,6 +2035,7 @@
       "notesNeedSignInOrKeyAndChoose": "Log masuk, atau tambah kunci OpenAI dalam “Akaun dan kunci” dan pilih OpenAI di sini, supaya nota ditulis.",
       "speechNotUsed": "Kali ini tiada apa-apa yang dibacakan: terjemahan hanya dipaparkan sebagai teks.",
       "speechHowToHear": "Untuk dibacakan, pilih “dengar” dalam ayat di atas.",
+      "onlyTranscribes": "Sesi ini hanya menyalin pertuturan. Hidupkan semula “Terjemah” di atas untuk menterjemah.",
       "moreAfterSetup": "Perkhidmatan lain akan muncul di sini selepas disediakan dalam “Akaun dan kunci”."
     },
     "display": {

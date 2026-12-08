@@ -1986,6 +1986,7 @@
         "keyNotVerified": "金鑰未驗證",
         "checkingKey": "正在驗證金鑰…",
         "notUsed": "本次不使用",
+        "notTranscribingAlone": "這個服務不能單獨轉寫。",
         "languageNotSpoken": "不支援此語言",
         "cannotCombine": "無法組合",
         "notAvailable": "此處無法使用",
@@ -2034,6 +2035,7 @@
       "notesNeedSignInOrKeyAndChoose": "登入，或在「帳號與金鑰」裡新增 OpenAI 的金鑰並在這裡選 OpenAI，才能寫紀要。",
       "speechNotUsed": "這次沒有譯文要讀出來，只顯示文字。",
       "speechHowToHear": "要讀出來，在上面那句話裡選「聽到」。",
+      "onlyTranscribes": "這次只轉寫。在上面打開「翻譯」就會再翻譯。",
       "moreAfterSetup": "其他服務在「帳號與金鑰」設好後會出現在這裡。"
     },
     "display": {

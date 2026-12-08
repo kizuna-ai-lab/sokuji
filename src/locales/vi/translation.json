@@ -1986,6 +1986,7 @@
         "keyNotVerified": "Chưa xác minh khóa",
         "checkingKey": "Đang kiểm tra khóa…",
         "notUsed": "Lần này không dùng",
+        "notTranscribingAlone": "Dịch vụ này không thể tự chép lời riêng.",
         "languageNotSpoken": "Ngôn ngữ không được hỗ trợ",
         "cannotCombine": "Không thể kết hợp",
         "notAvailable": "Không có ở đây",
@@ -2034,6 +2035,7 @@
       "notesNeedSignInOrKeyAndChoose": "Đăng nhập, hoặc thêm khóa OpenAI trong “Tài khoản và khóa” rồi chọn OpenAI ở đây, để ghi chú được viết.",
       "speechNotUsed": "Lần này không có gì được đọc to: bản dịch chỉ hiện dạng chữ.",
       "speechHowToHear": "Muốn được đọc to, hãy chọn “nghe” trong câu ở trên.",
+      "onlyTranscribes": "Phiên này chỉ chép lời. Bật lại “Dịch” ở trên để dịch.",
       "moreAfterSetup": "Các dịch vụ khác sẽ hiện ở đây sau khi được thiết lập trong “Tài khoản và khóa”."
     },
     "display": {

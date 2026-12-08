@@ -52,6 +52,22 @@ describe('useFaceToFace', () => {
     expect(result.current).toMatchObject({ offered: true, active: true, refused: false });
   });
 
+  // Transcription only has no unit that translates, so today's rule (another unit translates) would not see it: the
+  // "beside me" choice would hide with no way to change it (owner, 2026-12-08).
+  it('is refused with transcription only on and face to face asked: "beside me" stays on show to be changed', () => {
+    pick('soniox');
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, transcriptionOnly: true }, stored: true });
+    const { result } = renderHook(() => useFaceToFace());
+    expect(result.current).toMatchObject({ offered: false, active: false, refused: true });
+    act(() => useAudioStore.setState({ otherSide: 'meeting' }));
+    expect(result.current.refused).toBe(false);
+    act(() => useAudioStore.setState({ otherSide: 'beside', mode: 'speaker' }));
+    expect(result.current.refused).toBe(false);
+    // Translate back on: Soniox offers it again.
+    act(() => { useAudioStore.setState({ mode: 'both' }); useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null }, stored: true }); });
+    expect(result.current).toMatchObject({ offered: true, active: true, refused: false });
+  });
+
   it('is neither under a provider without it (Review Focus 1)', () => {
     pick('openai');
     const { result } = renderHook(() => useFaceToFace());
