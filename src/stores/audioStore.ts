@@ -230,10 +230,12 @@ let participantSourcesRead: Promise<void> | null = null;
 export const PARTICIPANT_SOURCES_FRESH_MS = 3000;
 let participantSourcesReadAt = Number.NEGATIVE_INFINITY;
 /**
- * Numbers each listing of the other side's sources as it starts. A listing that finishes after a later one started
- * holds an older list and is dropped, so the later request wins.
+ * Numbers each refresh as it starts, and the last one whose list was applied. Only a refresh supersedes a read, never
+ * the reverse: a refresh also restores the saved application and resets a vanished one, which a read must not undo.
+ * A refresh's list applies unless a later refresh's already has; a read's applies only if no refresh started after it.
  */
-let participantListingGeneration = 0;
+let refreshGeneration = 0;
+let refreshApplied = 0;
 
 /**
  * The other side's sources after a fresh list, and the choice among them, worked out at once so the store moves
@@ -488,15 +490,17 @@ const useAudioStore = create<AudioStore>()(
     readParticipantSources: () => {
       if (participantSourcesRead) return participantSourcesRead;
       if (Date.now() - participantSourcesReadAt < PARTICIPANT_SOURCES_FRESH_MS) return Promise.resolve();
-      const generation = ++participantListingGeneration;
+      const startedAt = refreshGeneration;
       participantSourcesRead = (async () => {
         try {
           const fresh = await listSystemAudioSources();
-          participantSourcesReadAt = Date.now();
-          // Nothing to list (web, extension, no system audio): there is nothing to update.
+          // Nothing to list (web, extension, no system audio, or a failed read, which the lister reports as []): there
+          // is nothing to update, and the next open intent may read again.
           if (fresh.length === 0) return;
-          if (generation !== participantListingGeneration) return;
+          // A refresh started meanwhile owns the list; this one stays unstamped so the next intent may read.
+          if (startedAt !== refreshGeneration) return;
           get().setParticipantSources(fresh, { keepChoice: true });
+          participantSourcesReadAt = Date.now();
         } catch (error) {
           reportWarning('AudioStore', `Failed to read participant sources: ${describeCause(error)}`, { cause: error });
         } finally {
@@ -507,7 +511,7 @@ const useAudioStore = create<AudioStore>()(
     },
 
     refreshDevices: async () => {
-      const generation = ++participantListingGeneration;
+      const generation = ++refreshGeneration;
       set({ isLoading: true });
 
       try {
@@ -533,8 +537,11 @@ const useAudioStore = create<AudioStore>()(
             set({ persistedParticipantAppKey: savedAppKey });
           }
           const listed = await listSystemAudioSources();
-          // A read that started after this refresh holds a newer list.
-          if (generation === participantListingGeneration) get().setParticipantSources(listed);
+          // A later refresh whose list is already applied holds a newer one.
+          if (generation > refreshApplied) {
+            refreshApplied = generation;
+            get().setParticipantSources(listed);
+          }
         } catch (error) {
           reportWarning('AudioStore', `Failed to list participant sources: ${describeCause(error)}`, { cause: error });
         }

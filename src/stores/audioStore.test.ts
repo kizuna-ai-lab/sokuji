@@ -1102,16 +1102,87 @@ describe('audioStore - readParticipantSources', () => {
     expect(mockListSystemAudioSources).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a failed read from counting as recent', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    mockListSystemAudioSources.mockRejectedValueOnce(new Error('helper exploded'));
+  // listSystemAudioSources swallows its own errors and answers []: that is how a failed read looks to the store.
+  it('keeps a read that came back empty from counting as recent', async () => {
+    mockListSystemAudioSources.mockResolvedValueOnce([]);
     await useAudioStore.getState().readParticipantSources();
     mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM]);
     await useAudioStore.getState().readParticipantSources();
     expect(mockListSystemAudioSources).toHaveBeenCalledTimes(2);
-    warn.mockRestore();
-    error.mockRestore();
+  });
+
+  it('keeps a read that a refresh superseded from counting as recent', async () => {
+    let release!: (v: AudioDevice[]) => void;
+    mockListSystemAudioSources.mockImplementationOnce(() => new Promise<AudioDevice[]>((r) => { release = r; }));
+    const read = useAudioStore.getState().readParticipantSources();
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM]);
+    await useAudioStore.getState().refreshDevices();
+    release([DEFAULT_PARTICIPANT_SOURCE, ZOOM]);
+    await read;
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM]);
+    await useAudioStore.getState().readParticipantSources();
+    expect(mockListSystemAudioSources).toHaveBeenCalledTimes(3);
+  });
+
+  // Only a refresh supersedes a read, never the reverse: the refresh also restores the saved application and may
+  // reset a vanished one, which a read must not do.
+  describe('a read and a refresh together', () => {
+    const ZOOM_PID77: AudioDevice = { deviceId: 'app:pid:77', label: 'Zoom', appKey: 'us.zoom.xos' };
+    const hold = () => {
+      let release!: () => void;
+      mockListAudioDevices.mockImplementationOnce(() => new Promise((r) => { release = () => r({ inputs: [], outputs: [], complete: true }); }));
+      return () => release();
+    };
+    beforeEach(async () => {
+      useAudioStore.setState({ participantSources: [DEFAULT_PARTICIPANT_SOURCE], selectedParticipantSource: DEFAULT_PARTICIPANT_SOURCE, persistedParticipantAppKey: null });
+      await ServiceFactory.getSettingsService().setSetting('audio.selectedParticipantAppKey', 'us.zoom.xos');
+    });
+
+    it('a read started while a refresh waits does not take the refresh\'s list or the saved application from it', async () => {
+      const release = hold();
+      const refresh = useAudioStore.getState().refreshDevices();
+      mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE]);
+      await useAudioStore.getState().readParticipantSources();
+      mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM_PID77]);
+      release();
+      await refresh;
+      expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:77']);
+      expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('app:pid:77');
+    });
+
+    it('a read that came back empty leaves the refresh\'s list in place', async () => {
+      const release = hold();
+      const refresh = useAudioStore.getState().refreshDevices();
+      mockListSystemAudioSources.mockResolvedValueOnce([]);
+      await useAudioStore.getState().readParticipantSources();
+      mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM_PID77]);
+      release();
+      await refresh;
+      expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:77']);
+    });
+
+    it('a second refresh that fails before its list does not stop the first one\'s list', async () => {
+      const release = hold();
+      const first = useAudioStore.getState().refreshDevices();
+      mockListAudioDevices.mockRejectedValueOnce(new Error('no devices'));
+      const second = useAudioStore.getState().refreshDevices().catch(() => {});
+      await second;
+      mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM_PID77]);
+      release();
+      await first;
+      expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:77']);
+    });
+
+    it('a read started before a refresh yields to it', async () => {
+      let releaseRead!: (v: AudioDevice[]) => void;
+      mockListSystemAudioSources.mockImplementationOnce(() => new Promise<AudioDevice[]>((r) => { releaseRead = r; }));
+      const read = useAudioStore.getState().readParticipantSources();
+      mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM_PID77]);
+      await useAudioStore.getState().refreshDevices();
+      releaseRead([DEFAULT_PARTICIPANT_SOURCE]);
+      await read;
+      expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:77']);
+    });
   });
 
   // The later request wins: a list read before a refresh must not replace the refresh's.
