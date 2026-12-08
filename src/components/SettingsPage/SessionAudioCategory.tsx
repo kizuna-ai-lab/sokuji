@@ -17,6 +17,14 @@ import { SessionTabs } from './SessionTabs';
 import { targetToCategory, type SessionTab } from './categories';
 import type { CategoryBodyProps } from './SettingsPage';
 
+// Where the other person is, right under the mode it belongs to (owner, 2026-12-08); the Audio tab keeps its own, the
+// same setting. Its own component so the stores it follows (devices, outlets, routing) re-render it, not the whole page.
+function SessionOtherSide({ locked }: { locked: boolean }) {
+  const mode = useMode();
+  const f2f = useFaceToFace();
+  return choiceShown(mode, f2f) ? <OtherSideChoice locked={locked} className="session-other-side" /> : null;
+}
+
 export function SessionAudioCategory({ locked, openedBy }: CategoryBodyProps) {
   const navTarget = useSettingsNavigationTarget();
   const [tab, setTab] = useState<SessionTab>(() => targetToCategory(navTarget ?? openedBy ?? '').tab ?? 'lineup');
@@ -47,14 +55,10 @@ export function SessionAudioCategory({ locked, openedBy }: CategoryBodyProps) {
     if (before.tab !== 'audio' || (navTarget === 'participant-source' && before.target !== navTarget)) void readParticipantSources();
   }, [tab, navTarget, readParticipantSources]);
 
-  // Where the other person is, right under the mode it belongs to (owner, 2026-12-08); the Audio tab keeps its own, the same setting.
-  const mode = useMode();
-  const f2f = useFaceToFace();
-
   return (
     <>
       <AudioModeSwitch locked={locked} />
-      {choiceShown(mode, f2f) && <OtherSideChoice locked={locked} className="session-other-side" />}
+      <SessionOtherSide locked={locked} />
       <SessionSentence locked={locked} />
       {/* Where the sound goes: it belongs to both tabs, so it sits above them. */}
       <SessionFlow locked={locked} />
