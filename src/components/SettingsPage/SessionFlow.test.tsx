@@ -99,6 +99,47 @@ describe('SessionFlow — the boxes follow the plan', () => {
     expect(tip('Translate')).not.toContain('·');
   });
 
+  // While there is no plan to follow (its providers still loading, or the line-up refused), Translate on draws one box
+  // per stage; transcription only draws the transcription alone, as such a run would, and nothing translated or spoken.
+  describe('while the plan is not ready', () => {
+    const notReady = [
+      ['loading', () => useProviderStore.setState({ entries: {} } as never)],
+      // A transcriber that cannot transcribe alone is refused under transcription only (lineup_not_transcribing_alone).
+      ['refused', () => store({
+        transcription: 'palabraai', translation: 'palabraai', speech: 'palabraai', transcriptionOnly: true,
+      })],
+    ] as const;
+    const stageStates = (side: 'mine' | 'theirs') =>
+      [...document.querySelectorAll(`[data-side="${side}"] .sound-flow__box`)]
+        .slice(1, 4).map((b) => (b.classList.contains('is-on') ? 'on' : 'off'));
+    const lit = (selector: string) => document.querySelector(selector)!.classList.contains('is-on');
+    const SPEECH_PARTS = [
+      '[data-leg="otherHears"]', '[data-leg="iHear"]', '[data-leg="meToo"]', '[data-leg="passthrough"]',
+      '[data-leg="mineSpeech"]', '[data-leg="theirSpeech"]', '[data-box="virtual-mic"]', '[data-box="playback"]',
+    ];
+    const TRANSLATE_PARTS = ['[data-leg="mineTranslate"]', '[data-leg="theirTranslate"]'];
+
+    it.each(notReady)('with transcription only (%s): Transcribe on, Translate and Speech off, nothing spoken', (_, arrange) => {
+      store({ transcriptionOnly: true });
+      arrange();
+      useAudioStore.setState({ isMonitorMuted: false });
+      render(<SessionFlow locked={false} />);
+      for (const side of ['mine', 'theirs'] as const) {
+        expect(stageBoxes(side)).toEqual(['Transcribe', 'Translate', 'Speech']);
+        expect(stageStates(side), side).toEqual(['on', 'off', 'off']);
+      }
+      for (const part of [...SPEECH_PARTS, ...TRANSLATE_PARTS]) expect(lit(part), part).toBe(false);
+    });
+
+    it('with Translate on (loading): one box per stage, each on, as before', () => {
+      useProviderStore.setState({ entries: {} } as never);
+      useAudioStore.setState({ isMonitorMuted: false });
+      render(<SessionFlow locked={false} />);
+      for (const side of ['mine', 'theirs'] as const) expect(stageStates(side), side).toEqual(['on', 'on', 'on']);
+      for (const part of SPEECH_PARTS) expect(lit(part), part).toBe(true);
+    });
+  });
+
 });
 
 describe('SessionFlow — the parts take their state from the stores', () => {

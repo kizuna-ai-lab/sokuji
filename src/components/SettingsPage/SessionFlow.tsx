@@ -8,10 +8,11 @@
 // explanation under whichever is shown: each call holds its own consent state.
 import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RUN_STAGES } from '../../lib/lineup/types';
+import { RUN_STAGES, type RunStage } from '../../lib/lineup/types';
 import { usePlan } from '../../lib/plan/fromStores';
 import { providerNameKey } from '../../providers/nameKey';
 import { useAudioContext } from '../../stores/audioStore';
+import { useTranscriptionOnly } from '../../stores/lineUpStore';
 import { useNavigateToSettings, useSettingsStore } from '../../stores/settingsStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import { useVbCablePresence } from '../../stores/vbCableStore';
@@ -34,14 +35,20 @@ export function SessionFlow({ locked }: { locked: boolean }) {
   const { isMicMuted, isParticipantMuted, isRealVoicePassthroughEnabled, realVoicePassthroughVolume } = useAudioContext();
   const notesOn = useSettingsStore((s) => s.liveNotes || s.notesAfterSession);
   const pushToTranslate = useTurnModeStore((s) => s.turnMode) === 'push-to-translate';
+  const transcriptionOnly = useTranscriptionOnly();
 
   // One group per unit of the plan, its provider's name for the hover tip; with no plan (refused, or providers still
-  // loading) one per stage, no service named.
-  const groups = useMemo<readonly FlowGroup[]>(() => (
-    found.state === 'ready'
-      ? found.plan.units.map((unit) => ({ stages: unit.stages, service: t(providerNameKey(unit.provider.id), unit.provider.id) }))
-      : RUN_STAGES.map((stage) => ({ stages: [stage], service: null }))
-  ), [found, t]);
+  // loading) one per stage, no service named, and with transcription only the transcription alone, as such a run
+  // would be: translation and speech are drawn off, and no speech line lights, whatever the speech rows would say.
+  const groups = useMemo<readonly FlowGroup[]>(() => {
+    if (found.state === 'ready') {
+      return found.plan.units.map((unit) => ({
+        stages: unit.stages, service: t(providerNameKey(unit.provider.id), unit.provider.id),
+      }));
+    }
+    const stages: readonly RunStage[] = transcriptionOnly ? ['transcription'] : RUN_STAGES;
+    return stages.map((stage) => ({ stages: [stage], service: null }));
+  }, [found, transcriptionOnly, t]);
 
   // On Windows the virtual microphone is VB-CABLE, a driver the user installs: while it is missing there is no device
   // to name and nothing for Passthrough to mix into (spec 2026-10-17 §4).
