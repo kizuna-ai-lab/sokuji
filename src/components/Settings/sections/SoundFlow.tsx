@@ -100,21 +100,40 @@ const WARN = { size: 10, gap: 4, nameMax: 74 } as const;
 const middle = ([s0, s1]: readonly [number, number]) => (s0 + s1) / 2;
 /**
  * The notes box (spec §6.6) lines up with the rows above and below it (owner, 2026-12-09): the stage boxes' left and
- * right edges, its name under "Transcribe", each switch where the rows' switches sit, and each switch's name right of
- * it under the stage name above, as on the rows. Rooms are for names at 11.5 px (CJK 1 em, other characters 0.55 em),
- * each 4 or more clear of the box's edges and of a switch's pointer area (x -16 .. +16): Live's 70 holds the longest,
- * "リアルタイム" (ja) 69; Notes' 52 and After's 58 squeeze a few long names, such as "Muistiinpanot" (fi) 82 and
- * "Sesudahnya" (id) 63.
+ * right edges, its name under "Transcribe", Live under "Translate" and After under "Speech". Each switch sits just left
+ * of its own name, not under the rows' switches, so each reads as one pair with its name (owner, 2026-12-09). Rooms are
+ * for names at 11.5 units (CJK 1 em, other characters 0.55 em), each 4 or more clear of the box's edges and of a
+ * switch's pointer area (x -16 .. +16) when every name is its widest: Live's 70 holds the longest, "リアルタイム" (ja)
+ * 69; Notes' 52 and After's 58 squeeze a few long names, such as "Muistiinpanot" (fi) 82 and "Sesudahnya" (id) 63.
  */
 export const NOTES = {
   x: SLOT.transcription[0], y: 102, w: SLOT.speech[1] - SLOT.transcription[0], h: 28,
-  labelX: middle(SLOT.transcription), labelMax: 52, live: DIVIDER_X[0], after: DIVIDER_X[1],
+  labelX: middle(SLOT.transcription), labelMax: 52,
 } as const;
-/** A notes switch's name: centred this far right of the pill's centre, under the stage name above it, in this room. */
+/** A notes switch's name: centred here, under the stage name above it, in this room. */
 export const SWITCH_NAME = {
-  live: { dx: middle(SLOT.translation) - DIVIDER_X[0], max: 70 },
-  after: { dx: middle(SLOT.speech) - DIVIDER_X[1], max: 58 },
+  live: { x: middle(SLOT.translation), max: 70 },
+  after: { x: middle(SLOT.speech), max: 58 },
 } as const;
+/** Between a notes switch's pill and its name, and the pill's half width (FlowSwitch's track, 26 wide). */
+export const NOTES_SWITCH = { gap: 5, pillHalf: 13 } as const;
+
+/**
+ * Where a notes switch goes: just left of its name, by the name's measured width (where nothing is measured, its room).
+ * `children` draws the switch at x with its name centred dx right of it.
+ */
+function NotesSwitch({ name, text, children }: { name: { x: number; max: number }; text: string; children: (x: number, dx: number) => ReactNode }) {
+  const ref = useRef<SVGGElement>(null);
+  const [width, setWidth] = useState<number>(name.max);
+  useLayoutEffect(() => {
+    // The name's own fit has run (a child's effect runs first): it is never wider than its room.
+    const el = ref.current?.querySelector<SVGTextElement>('.sound-flow__switch-name');
+    if (!el || typeof el.getComputedTextLength !== 'function') return;
+    setWidth(Math.min(el.getComputedTextLength(), name.max));
+  }, [text, name.max]);
+  const x = name.x - width / 2 - NOTES_SWITCH.gap - NOTES_SWITCH.pillHalf;
+  return <g ref={ref}>{children(x, name.x - x)}</g>;
+}
 
 /** Where a name in the drawing takes you, and its name for the way in. */
 interface NameGo { target: SoundFlowTarget; name: string; onGo?: (target: SoundFlowTarget) => void }
@@ -331,14 +350,22 @@ export function SoundFlow({
         <Box x={OUT_X} y={ROW_Y.theirs} w={OUT_W} label={myDevice} state={playbackOn ? 'on' : 'off'} id="playback"
           go={{ target: 'speech-playback', name: myDevice, onGo }} />
         {notes && (
-          // Its two switches go inside, right of the name, each with its own name right of it.
+          // Its two switches go inside, right of the name, each just left of its own name.
           <Box x={NOTES.x} y={NOTES.y} w={NOTES.w} h={NOTES.h} label={notesName} state={notes.on ? 'on' : 'off'} id="notes" labelX={NOTES.labelX} labelMax={NOTES.labelMax}
             go={{ target: 'lineup-notes', name: notesName, onGo }} />
         )}
         {notes && (
           <>
-            {flowSwitch('liveNotes', NOTES.live, NOTES.y + NOTES.h / 2, { named: SWITCH_NAME.live, inBox: true })}
-            {flowSwitch('notesAfter', NOTES.after, NOTES.y + NOTES.h / 2, { named: SWITCH_NAME.after, inBox: true })}
+            {switches.liveNotes && (
+              <NotesSwitch name={SWITCH_NAME.live} text={switchNames.liveNotes}>
+                {(x, dx) => flowSwitch('liveNotes', x, NOTES.y + NOTES.h / 2, { named: { dx, max: SWITCH_NAME.live.max }, inBox: true })}
+              </NotesSwitch>
+            )}
+            {switches.notesAfter && (
+              <NotesSwitch name={SWITCH_NAME.after} text={switchNames.notesAfter}>
+                {(x, dx) => flowSwitch('notesAfter', x, NOTES.y + NOTES.h / 2, { named: { dx, max: SWITCH_NAME.after.max }, inBox: true })}
+              </NotesSwitch>
+            )}
           </>
         )}
       </svg>
