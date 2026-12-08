@@ -453,3 +453,12 @@ describe('importModel', () => {
     expect(fs.existsSync(repoDir(REPO))).toBe(false);
   });
 });
+
+describe('knownFile — the bundled published catalog', () => {
+  it("lists Cohere Transcribe 2's files, so an import of one is checked against its hash", () => {
+    const nano = knownFile('handy-computer/cohere-transcribe-2.0-nano-gguf', 'cohere-transcribe-2.0-nano-Q4_K_M.gguf');
+    expect(nano?.size).toBe(334_728_224);
+    expect(nano?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(knownFile('handy-computer/cohere-transcribe-2.0-gguf', 'cohere-transcribe-2.0-Q4_K_M.gguf')?.size).toBe(1_404_711_296);
+  });
+});
