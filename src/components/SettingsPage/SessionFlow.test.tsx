@@ -256,7 +256,8 @@ describe('SessionFlow — the whole-system conflict', () => {
 
   it('sends the amber box to the other side\'s source', () => {
     render(<SessionFlow locked={false} />);
-    fireEvent.click(box("The other side's voice").closest('.sound-flow__go') ?? box("The other side's voice"));
+    // The box's way in is the group around it; the click goes there, so a box with no group fails.
+    fireEvent.click(box("The other side's voice").closest('.sound-flow__go')!);
     expect(useSettingsStore.getState().settingsNavigationTarget).toBe('participant-source');
   });
 
