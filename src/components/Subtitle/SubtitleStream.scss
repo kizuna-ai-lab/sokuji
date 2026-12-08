@@ -138,7 +138,7 @@
     // Four classes deep on purpose: `.conversation-row.grouped .row-body`
     // in ConversationRow.scss ties on specificity at three.
     .conversation-row .row-body {
-      padding-left: 0;
+      padding-inline-start: 0;
     }
 
     // ConversationList wraps its rows in `.conversation-display`, whose own
