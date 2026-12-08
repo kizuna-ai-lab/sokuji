@@ -189,7 +189,7 @@
   > svg {
     display: inline-block;
     vertical-align: -2px;
-    margin-right: 5px;
+    margin-inline-end: 5px;
   }
 
   &--error { color: vars.$text-secondary; > svg { color: tk.$color-error; } }
@@ -218,7 +218,7 @@
     background: none;
     border: none;
     padding: 1px;
-    margin-left: 6px;
+    margin-inline-start: 6px;
     color: vars.$text-tertiary;
     display: inline-flex;
     vertical-align: -2px;
@@ -494,7 +494,7 @@
       border: 1.5px solid var(--ear-colour);
       color: var(--ear-colour);
       font-size: 9px;
-      margin-right: 2px;
+      margin-inline-end: 2px;
     }
     &--me { --ear-colour: #{tk.$color-speaker}; }
     &--other { --ear-colour: #{tk.$color-participant}; }
@@ -509,7 +509,7 @@
   }
 
   &__device {
-    margin-left: 4px;
+    margin-inline-start: 4px;
     color: vars.$text-source;
   }
 

@@ -32,6 +32,19 @@ export interface LiveNotesPanelProps {
   onOpenHistory(recordId: string): void;
 }
 
+/** Stands for a value in a translated line, so the line can be cut around it (a private-use character: never in a translation). */
+const SLOT = '\uE000';
+/**
+ * A translated line with the value it was given as `SLOT` replaced by `value`, an element of its own. The notes' text is
+ * in the notes' language, not always the interface's: in its own element it takes its direction from itself (#937), and
+ * the words around it ("(now)") stay where the interface's language puts them.
+ */
+function around(line: string, value: ReactNode): ReactNode {
+  const at = line.indexOf(SLOT);
+  if (at < 0) return line;
+  return <>{line.slice(0, at)}{value}{line.slice(at + SLOT.length)}</>;
+}
+
 /**
  * The notes' scrolling body. It follows the newest notes as the conversation's list follows its newest line
  * (useFollowLatest; owner, 2026-11-19): kept at the bottom as they come in, unless the reader has scrolled up to read
@@ -208,16 +221,20 @@ export function LiveNotesPanel({ onOpenHistory }: LiveNotesPanelProps) {
               : t('liveNotes.stoppedByService', 'Kizuna AI cannot write live notes right now; they stopped.')}
           </p>
         )}
-        {state?.title && <h3 className="live-notes__title">{state.title}</h3>}
+        {/* The notes are in their own language, not always the interface's: each line of theirs takes its direction
+            from its own text, as a point does; the lines stay on the interface's side. */}
+        {state?.title && <h3 className="live-notes__title"><span dir="auto">{state.title}</span></h3>}
         {/* Running, or before a session starts: where the notes will come. */}
         {topics.length === 0 && (running || !recordId) && <p className="live-notes__line">{t('liveNotes.waiting', 'Notes appear here as the conversation goes on.')}</p>}
         {topics.map((topic) => (
           <section className="live-notes__topic" key={topic.n}>
-            <h4>{topic === openTopic ? t('liveNotes.openTopic', '{{title}} (now)', { title: topic.title }) : topic.title}</h4>
+            <h4>{topic === openTopic
+              ? around(t('liveNotes.openTopic', '{{title}} (now)', { title: SLOT }), <span dir="auto">{topic.title}</span>)
+              : <span dir="auto">{topic.title}</span>}</h4>
             <ul>
               {topic.points.map((p, i) => (
                 <li key={i}>
-                  <span>{p.text}</span>
+                  <span dir="auto">{p.text}</span>
                   {p.kinds.map((k) => <span key={k} className={`live-notes__kind live-notes__kind--${k}`}>{kindWord[k]}</span>)}
                 </li>
               ))}

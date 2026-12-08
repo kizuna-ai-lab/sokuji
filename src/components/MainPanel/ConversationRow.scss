@@ -80,13 +80,14 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 2px 0 2px 30px; // indent so the line aligns under the name, avatar reserves space
+  padding-block: 2px;
+  padding-inline: 30px 0; // indent so the line aligns under the name, avatar reserves space
   line-height: 1.4;
   font-size: var(--conversation-font-size, 14px);
   transition: background-color 0.15s ease, border-radius 0.15s ease;
 
   .conversation-row.grouped & {
-    padding-left: 30px;
+    padding-inline-start: 30px;
   }
 
   &.playing {
@@ -127,6 +128,8 @@
 
 .row-text {
   overflow-wrap: anywhere;
+  // The line takes its direction from its own text (dir="auto" in ConversationList), so it starts on its own side.
+  text-align: start;
 
   &.src {
     color: var(--conversation-source-color, #9aa0a6);
@@ -145,7 +148,7 @@
   justify-content: center;
   min-width: 18px;
   height: 18px;
-  margin-left: 4px;
+  margin-inline-start: 4px;
   border-radius: 9px;
   font-size: 10px;
   font-weight: 700;
@@ -182,7 +185,7 @@
   width: 18px;
   height: 18px;
   padding: 0;
-  margin-left: 4px;
+  margin-inline-start: 4px;
   background: color-mix(in srgb, vars.$overlay-fg 8%, transparent);
   border: none;
   border-radius: 3px;
@@ -208,7 +211,7 @@
 
 .row-role-dot {
   position: absolute;
-  left: 2px;
+  inset-inline-start: 2px;
   top: 8px;
   width: 6px;
   height: 6px;
@@ -226,7 +229,7 @@
 .conversation-row.compact {
   .row-body {
     position: relative;
-    padding-left: 16px;
+    padding-inline-start: 16px;
   }
 }
 

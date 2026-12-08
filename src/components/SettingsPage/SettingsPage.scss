@@ -1,5 +1,10 @@
 @use '../Settings/shared/variables' as vars;
 
+// A wide window (owner, 2026-12-07): every category's content is one column at most this wide, centred in the space
+// right of the navigation, so a full-screen window no longer leaves half of itself empty. One width for every category
+// (owner, 2026-12-08), so switching categories never moves the column's edges; a narrower window narrows the column.
+$settings-column: 900px;
+
 // The settings page: on a wide desktop window the navigation beside the content; otherwise one at a time.
 .settings-page {
   display: flex;
@@ -113,7 +118,7 @@
       align-items: flex-start;
       gap: 6px;
       width: 100%;
-      // The mock caps the content at 720px and keeps the padding outside it.
+      // The mock caps the content at 720px and keeps the padding outside it (the wide settings page: below).
       max-width: 720px + 2 * 28px;
       box-sizing: border-box;
       padding: 20px 28px 8px;
@@ -457,6 +462,32 @@
     &:focus-visible { @include vars.focus-ring; outline-offset: -2px; }
     &:disabled { opacity: 0.55; cursor: default; }
   }
+}
+
+// The settings page in its wide form. The narrow form (the extension, windows under 768px) and the history list, which
+// shares the page's classes, keep the rules above.
+.settings-page--wide:not(.history-list) {
+  .settings-page__content {
+    // Room for the scrollbar either way, so the centred column does not shift when a category starts to scroll.
+    scrollbar-gutter: stable;
+    // The column, centred, its padding outside it.
+    header { max-width: $settings-column + 2 * 28px; margin-inline: auto; }
+  }
+  .settings-page__body { max-width: $settings-column + 2 * 28px; margin-inline: auto; }
+  // Each group of such settings in a box, drawn as the speech card and the models' lists are. The box's edge closes the
+  // list, so a list's own first rule (Display) or last (General, History) goes.
+  .general-list,
+  .display-category__rows {
+    padding: 0 12px;
+    border: 1px solid vars.$border-subtle;
+    border-radius: 8px;
+    background: vars.$bg-surface;
+  }
+  .general-list > :last-child { border-bottom: none; }
+  .display-category__rows > :first-child { border-top: none; }
+  // In a box, a row's jump locator keeps to the row's height: the first and last rows sit on the box's edge, and the
+  // locator's usual 6px around them would spill over it.
+  .general-list > .general-row.highlight::after { inset: 2px -6px; }
 }
 
 // Display: the surface switch, a preview that stays in view, then the surface's rows.
@@ -925,7 +956,7 @@
   .models-card > .model-row__confirm { margin-top: 6px; }
 }
 
-// General, as mock v19 draws it: two groups of plain rows, thin lines between, no cards; two quiet links last.
+// General: two groups of rows with thin lines between (in a box on the wide page, above); two quiet links last.
 .general-category {
   .settings-subhead:first-child { margin-top: 4px; }
 }

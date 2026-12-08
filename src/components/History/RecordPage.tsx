@@ -34,7 +34,7 @@ import SentenceEditor from './SentenceEditor';
 import { findWord } from '../../lib/history/wordFix';
 import EditToast from './EditToast';
 import { InlineEdit, type InlineEditEnd } from './InlineEdit';
-import PanelResizer from '../MainLayout/PanelResizer';
+import PanelResizer, { sideAt } from '../MainLayout/PanelResizer';
 import { labelsFit } from './panelSwitchFit';
 import { DIVIDER_PX, NOTES_MIN_PX, notesWidthWithin, readNotesOpen, readNotesWidth, writeNotesOpen, writeNotesWidth } from './notesColumn';
 import { SIDE_MIN_PX, readSideWidth, sideWidthWithin, writeSideWidth } from './sideColumn';
@@ -759,7 +759,7 @@ export const RecordPage: React.FC = () => {
             <span className="record-row__speaker">{row.speakerLabel}</span>
             <span className="record-row__time">{`${row.timeKind === 'estimated' ? '~' : ''}${formatLength(row.startMs)}`}</span>
           </div>
-          <p className="record-row__text">
+          <p className="record-row__text" dir="auto">
             {row.sentences.map((s, i) => (
               <React.Fragment key={s.n}>
                 {i > 0 && spaceBetween(row.sentences[i - 1].text, s.text) ? ' ' : null}
@@ -788,7 +788,7 @@ export const RecordPage: React.FC = () => {
               </React.Fragment>
             ))}
           </p>
-          {row.translation && <p className="record-row__translation">{row.translation}</p>}
+          {row.translation && <p className="record-row__translation" dir="auto">{row.translation}</p>}
         </div>
       );
     });
@@ -824,7 +824,8 @@ export const RecordPage: React.FC = () => {
           {titleDraft === null ? (
             <h2 className="record-page__h">
               <button type="button" className="record-page__title" title={t('history.renameHint', 'Click to rename')} onClick={() => setTitleDraft(record.titleByUser ? record.title ?? '' : '')}>
-                <span>{title}</span>
+                {/* A record's title is often the notes' or the user's words, in any language: its own direction. */}
+                <span dir="auto">{title}</span>
                 <Pencil size={13} aria-hidden="true" className="record-page__pencil" />
               </button>
             </h2>
@@ -972,7 +973,7 @@ export const RecordPage: React.FC = () => {
         </div>
         {notesColumn && (
           <PanelResizer
-            side="left"
+            side={sideAt('start')}
             width={shownNotesWidth}
             min={NOTES_MIN_PX}
             max={notesWidthWithin(Number.POSITIVE_INFINITY, notesRoom)}

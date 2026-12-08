@@ -332,13 +332,13 @@
     gap: vars.$space-2;
     max-width: 100%;
     padding: 0 vars.$space-1;
-    margin-left: calc(-1 * #{vars.$space-1});
+    margin-inline-start: calc(-1 * #{vars.$space-1});
     border: 1px solid transparent;
     border-radius: vars.$radius-sm;
     background: transparent;
     color: vars.$text-primary;
     font: inherit;
-    text-align: left;
+    text-align: start;
     cursor: text;
     > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     &:hover { border-color: vars.$border-default; }
@@ -674,12 +674,15 @@
     margin: 2px 0 0;
     color: vars.$text-source;
     overflow-wrap: anywhere;
+    // Its own direction (dir="auto"), so a line in another language starts on its own side.
+    text-align: start;
   }
 
   // The translation, in the conversation's translation style.
   &__translation {
     margin: 2px 0 0;
     color: vars.$text-primary;
+    text-align: start;
     overflow-wrap: anywhere;
   }
 
@@ -908,7 +911,7 @@
 
   &__topic { display: flex; flex-direction: column; gap: vars.$space-1; padding-top: vars.$space-2; border-top: 1px solid vars.$border-subtle; h4 { margin: 0; } }
   &__summary { margin: 0; color: vars.$text-secondary; font-size: vars.$font-caption; line-height: 1.55; }
-  &__points { margin: 0; padding-left: vars.$space-4; display: flex; flex-direction: column; gap: vars.$space-1; }
+  &__points { margin: 0; padding-inline-start: vars.$space-4; display: flex; flex-direction: column; gap: vars.$space-1; }
   &__point { line-height: 1.5; }
   &__jump {
     padding: 0;
@@ -916,13 +919,13 @@
     background: none;
     color: inherit;
     font: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
     &:hover { text-decoration: underline; }
     &:focus-visible { outline: vars.$focus-ring-width solid vars.$focus-ring-color; }
   }
   h4 > &__jump { font-weight: vars.$weight-semibold; }
-  &__marks { display: inline-flex; flex-wrap: wrap; gap: vars.$space-1; margin-left: vars.$space-1; vertical-align: middle; }
+  &__marks { display: inline-flex; flex-wrap: wrap; gap: vars.$space-1; margin-inline-start: vars.$space-1; vertical-align: middle; }
 
   // Design P1 §1: each part of the notes has a pencil, hidden until the part is pointed at (always shown on a screen with
   // no pointer to hover with), and the version says once it was edited by hand.
@@ -945,7 +948,7 @@
   &__edit {
     display: inline-flex;
     align-items: center;
-    margin-left: 2px;
+    margin-inline-start: 2px;
     padding: 0 2px;
     border: none;
     border-radius: vars.$radius-sm;
@@ -969,7 +972,7 @@
   }
   &__names { display: flex; flex-direction: column; gap: vars.$space-1; padding-top: vars.$space-2; border-top: 1px solid vars.$border-subtle; h4 { margin: 0; } }
   &__dismiss {
-    margin-left: vars.$space-2;
+    margin-inline-start: vars.$space-2;
     padding: 0 vars.$space-1;
     border: none;
     background: none;
@@ -981,7 +984,7 @@
   }
   // A name whose misheard form is gone from the transcript: said where its buttons were.
   &__fixed {
-    margin-left: vars.$space-2;
+    margin-inline-start: vars.$space-2;
     padding: 0 vars.$space-1;
     color: vars.$text-tertiary;
     font-size: vars.$font-caption;

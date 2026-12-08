@@ -334,7 +334,9 @@ export function RecordNotes(p: RecordNotesProps) {
         )}
         {isEditing(TITLE) ? editor(TITLE, fieldWords.title, body.title) : (
           <div className="record-notes__title-row record-notes__editable">
-            <h3 className="record-notes__title">{body.title}</h3>
+            {/* The notes' own text takes its direction from itself (they need not be in the interface's language);
+                the lines stay on the interface's side, as the live notes' do. */}
+            <h3 className="record-notes__title"><span dir="auto">{body.title}</span></h3>
             {p.notes.editedAt !== null && p.notes.editedAt !== undefined && (
               <span className="record-notes__edited">{t('history.notesEdited', 'Edited by hand')}</span>
             )}
@@ -348,7 +350,7 @@ export function RecordNotes(p: RecordNotesProps) {
           </p>
         )}
         {isEditing(OVERVIEW) ? editor(OVERVIEW, fieldWords.overview, body.overview.text) : body.overview.text && (
-          <p className="record-notes__overview record-notes__editable">{body.overview.text}{tail(OVERVIEW, editWords.overview)}</p>
+          <p className="record-notes__overview record-notes__editable"><span dir="auto">{body.overview.text}</span>{tail(OVERVIEW, editWords.overview)}</p>
         )}
         <div className="record-notes__filter" role="group" aria-label={t('history.notesFilterLabel', 'Show')}>
           {filters.map(([f, label]) => (
@@ -366,14 +368,14 @@ export function RecordNotes(p: RecordNotesProps) {
             <section className="record-notes__topic" key={index}>
               {isEditing({ part: 'topicTitle', topic: index }) ? editor({ part: 'topicTitle', topic: index }, fieldWords.topicTitle, topic.title) : (
                 <div className="record-notes__topic-head record-notes__editable">
-                  <h4><button type="button" className="record-notes__jump" onClick={() => p.onJump(topic.first)}>{topic.title}</button></h4>
+                  <h4><button type="button" className="record-notes__jump" onClick={() => p.onJump(topic.first)}><span dir="auto">{topic.title}</span></button></h4>
                   {pencil({ part: 'topicTitle', topic: index }, editWords.topicTitle)}
                 </div>
               )}
               {isEditing({ part: 'topicSummary', topic: index })
                 ? editor({ part: 'topicSummary', topic: index }, fieldWords.topicSummary, topic.summary)
                 : topic.summary && (
-                  <p className="record-notes__summary record-notes__editable">{topic.summary}{tail({ part: 'topicSummary', topic: index }, editWords.topicSummary)}</p>
+                  <p className="record-notes__summary record-notes__editable"><span dir="auto">{topic.summary}</span>{tail({ part: 'topicSummary', topic: index }, editWords.topicSummary)}</p>
                 )}
               {points.length > 0 && (
                 <ul className="record-notes__points">
@@ -399,6 +401,7 @@ export function RecordNotes(p: RecordNotesProps) {
                           role="button"
                           tabIndex={0}
                           className="record-notes__jump"
+                          dir="auto"
                           onClick={() => p.onJump(pt.sentences[0])}
                           onKeyDown={(e) => {
                             if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -430,7 +433,7 @@ export function RecordNotes(p: RecordNotesProps) {
             <ul className="record-notes__points">
               {body.names.map((n, i) => (n.dismissed ? null : (
                 <li key={i} className="record-notes__point">
-                  <button type="button" className="record-notes__jump" onClick={() => p.onJump(n.sentences[0])}>{`${n.written} → ${n.likely ?? '?'}`}</button>
+                  <button type="button" className="record-notes__jump" onClick={() => p.onJump(n.sentences[0])}><span dir="auto">{`${n.written} → ${n.likely ?? '?'}`}</span></button>
                   {p.fixedNames?.has(i) ? (
                     <span className="record-notes__fixed">{t('history.notesFixed', 'Fixed')}</span>
                   ) : (

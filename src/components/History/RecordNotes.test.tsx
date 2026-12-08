@@ -55,6 +55,21 @@ describe("a record's notes", () => {
     expect(screen.getByText('Risk')).toBeInTheDocument();
   });
 
+  // The notes are in their own language, not always the interface's (#937): an English title in an Arabic interface
+  // must keep its question mark at its end. Each piece of the notes' own text takes its direction from itself.
+  it("gives each piece of the notes' own text its own direction: title, overview, topics, summaries, points and names", () => {
+    render(<RecordNotes {...props()} />);
+    const own = (text: string) => screen.getByText(text).getAttribute('dir');
+    expect(own('Supplier sync')).toBe('auto');
+    expect(own('Delivery and packaging.')).toBe('auto');
+    expect(own('Delivery')).toBe('auto');
+    expect(own('The date.')).toBe('auto');
+    expect(own('Ships next Tuesday')).toBe('auto');
+    expect(own('Soku G → Sokuji')).toBe('auto');
+    // The interface's own words around them keep the interface's direction.
+    expect(screen.getByText('Decision').closest('[dir="auto"]')).toBeNull();
+  });
+
   // Text models, part C: History says who wrote the notes, where the version keeps it.
   it('says which service wrote the notes, with which model; a version from before says nothing of it', () => {
     const by = (service: string, model: string): HistoryNotes => ({ ...complete, writtenBy: { kind: 'sokuji', promptVersion: 1, model, service } });

@@ -188,9 +188,14 @@ i18n
 // language: left at the pages' hard-coded `en`, a zh-TW Windows drew the
 // glyphs Microsoft JhengHei lacks in SimSun, a serif (#559). index.scss
 // orders its CJK fonts by the same attribute. Our codes use `_`, BCP 47 `-`.
+// The document's `dir` follows the same language: right-to-left for the
+// languages written right to left in this list (Arabic, Persian, Hebrew).
+const RTL_LANGUAGES = new Set(['ar', 'fa', 'he']);
 function syncDocumentLang(lng: string | undefined): void {
   if (lng && typeof document !== 'undefined') {
-    document.documentElement.lang = lng.replace('_', '-');
+    const tag = lng.replace('_', '-');
+    document.documentElement.lang = tag;
+    document.documentElement.dir = RTL_LANGUAGES.has(tag.split('-')[0]) ? 'rtl' : 'ltr';
   }
 }
 syncDocumentLang(i18n.language);

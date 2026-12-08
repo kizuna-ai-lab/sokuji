@@ -13,7 +13,10 @@ interface PanelResizerProps {
    * pointerdown, or at the key), so a release where it began (a click) can be told from a change.
    */
   onCommit: (next: number, from: number) => void;
-  /** Which side of the seam the panel is on: 'right' (the default) widens when dragged left, 'left' when dragged right. */
+  /**
+   * Which side of the seam the panel is on: 'right' widens when dragged left, 'left' when dragged right. Default: the
+   * end of the row, which is the right in a left-to-right document and the left in a right-to-left one (see sideAt).
+   */
   side?: 'left' | 'right';
   /**
    * Which way the seam drags: 'x' (the default) a seam between columns, sizing the panel's width; 'y' a seam between
@@ -29,8 +32,19 @@ interface PanelResizerProps {
 
 const STEP = 16;
 
-const PanelResizer: React.FC<PanelResizerProps> = ({ width, min, max, onResize, onCommit, side = 'right', axis = 'x', label, onCancel }) => {
+/**
+ * The physical side of a panel at the start or the end of a row of panels. The row runs right to left in a
+ * right-to-left document (the main layout is a flex row), so its start is on the right there and its end on the left.
+ */
+export function sideAt(edge: 'start' | 'end'): 'left' | 'right' {
+  const rtl = document.documentElement.dir === 'rtl';
+  return (edge === 'end') !== rtl ? 'right' : 'left';
+}
+
+const PanelResizer: React.FC<PanelResizerProps> = ({ width, min, max, onResize, onCommit, side: sideProp, axis = 'x', label, onCancel }) => {
   const { t } = useTranslation();
+  // A divider between columns follows the row's direction; one between rows does not (the `side` there is above or below).
+  const side = sideProp ?? (axis === 'y' ? 'right' : sideAt('end'));
   const drag = useRef<{ startX: number; startWidth: number } | null>(null);
   // Holds the teardown for an in-progress drag so we can run it on unmount.
   const cleanupRef = useRef<(() => void) | null>(null);
