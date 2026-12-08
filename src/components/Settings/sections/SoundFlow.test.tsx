@@ -569,7 +569,7 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
   const show = (a: Area) => `${a.what} [${a.x0}, ${a.x1}] × [${a.y0}, ${a.y1}]`;
   const areas = (container: HTMLElement) => {
     const texts = [...container.querySelectorAll('svg text')].map(textArea);
-    const switches = [...container.querySelectorAll('[data-switch]')].map((g) => rectArea(`switch ${g.getAttribute('data-switch')}`, g.querySelector('.sound-flow__switch-bg')!));
+    const switches = [...container.querySelectorAll('[data-switch]')].map((g) => rectArea(`switch ${g.getAttribute('data-switch')}`, g.querySelector('.sound-flow__switch-bg, .sound-flow__switch-hit')!));
     const locks = [...container.querySelectorAll('[data-switch] .sound-flow__lock')].map((l) => lockArea(`lock of ${l.closest('[data-switch]')!.getAttribute('data-switch')}`, l));
     return { texts, switches, locks };
   };
@@ -619,6 +619,42 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
     expect(name.x0 - mark.x1).toBeGreaterThanOrEqual(3);
     expect(mark.x0).toBeGreaterThanOrEqual(6 + 3);
     expect(name.x1).toBeLessThanOrEqual(102 - 3);
+  });
+
+  // A switch inside a filled box has no line under it to break, so a page-coloured rect there shows as a patch on the tint.
+  describe('where a line runs under a switch, and where none does', () => {
+    const paints = (container: HTMLElement, id: SwitchId) => [...container.querySelectorAll(`[data-switch="${id}"]`)].map((g) => g.querySelector('.sound-flow__switch-bg') !== null);
+
+    it('draws no page-coloured rect for the switches inside a merged box or the notes box', () => {
+      const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} notes={{ on: true }} switches={all()} />);
+      for (const id of ['translate', 'otherHears', 'iHear', 'liveNotes', 'notesAfter'] as const) expect(paints(container, id), id).not.toContain(true);
+    });
+
+    it('keeps the rect for the switches on a line, in the gaps between boxes and on the legs', () => {
+      const { container } = render(<SoundFlow {...ALL_ON} groups={APART} notes={{ on: true }} switches={all()} />);
+      for (const id of ['translate', 'otherHears', 'iHear', 'meToo', 'passthrough'] as const) expect(paints(container, id), id).not.toContain(false);
+    });
+
+    it('splits the choice per switch: Translate in the box, the speech switch in the gap', () => {
+      const { container } = render(<SoundFlow {...ALL_ON} groups={SPLIT} switches={all()} />);
+      expect(paints(container, 'translate')).toEqual([false, false]);
+      expect(paints(container, 'otherHears')).toEqual([true]);
+      expect(paints(container, 'iHear')).toEqual([true]);
+    });
+
+    it('still catches a click on a switch inside a box', () => {
+      const flip = sw('translate');
+      const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} switches={{ translate: flip }} />);
+      expect(container.querySelector('[data-switch="translate"] .sound-flow__switch-hit')).not.toBeNull();
+    });
+
+    it('breaks the dashed divider under a switch drawn on it, and leaves it whole where no switch is', () => {
+      const { container, rerender } = render(<SoundFlow {...ALL_ON} groups={SPLIT} switches={all()} />);
+      const dividers = (side: 'mine' | 'theirs') => [...stagesIn(container, side, 'transcription translation').querySelectorAll('.sound-flow__divider')];
+      expect(dividers('mine')).toHaveLength(2);
+      rerender(<SoundFlow {...ALL_ON} groups={SPLIT} />);
+      expect(dividers('mine')).toHaveLength(1);
+    });
   });
 
   it('writes Live and After beside their switches inside the notes box', () => {

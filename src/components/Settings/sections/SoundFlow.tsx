@@ -16,7 +16,7 @@
 // Every part with a setting — boxes, lines' names — takes you to it when clicked or chosen with the keyboard (B-27),
 // whatever its state; it changes nothing itself. Every session switch sits on the line it controls (owner,
 // 2026-12-08), drawn by FlowSwitch from the same rule its row reads; Translate is on both rows, one copy focusable.
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RUN_STAGES, type RunStage } from '../../../lib/lineup/types';
 import type { SessionSwitch, SwitchId } from '../../SettingsPage/sessionSwitches';
@@ -212,10 +212,10 @@ export function SoundFlow({
     notesAfter: t('settingsPage.audio.flow.switchAfter', 'After'),
   };
   /** A switch on its line at (x, y), when its row is offered; `named`: its name written left of it, in this room. */
-  const flowSwitch = (id: SwitchId, x: number, y: number, extra?: { focusable?: boolean; tip?: string; hover?: boolean; onHover?: (on: boolean) => void; lockSide?: 'above' | 'right'; named?: number }) => {
+  const flowSwitch = (id: SwitchId, x: number, y: number, extra?: { focusable?: boolean; tip?: string; hover?: boolean; onHover?: (on: boolean) => void; lockSide?: 'above' | 'right'; inBox?: boolean; named?: number }) => {
     const sw = switches[id];
     return sw && (
-      <FlowSwitch key={`${id}-${y}`} sw={sw} x={x} y={y} focusable={extra?.focusable ?? true} label={switchNames[id]} tip={extra?.tip} hover={extra?.hover} onHover={extra?.onHover} lockSide={extra?.lockSide}>
+      <FlowSwitch key={`${id}-${y}`} sw={sw} x={x} y={y} focusable={extra?.focusable ?? true} label={switchNames[id]} tip={extra?.tip} hover={extra?.hover} onHover={extra?.onHover} lockSide={extra?.lockSide} inBox={extra?.inBox}>
         {/* The switch's own name says it already: hidden from a screen reader. */}
         {extra?.named !== undefined && <FitText className="sound-flow__switch-name" x={SWITCH_NAME.dx} y={4} max={extra.named} anchor="end" hidden>{switchNames[id]}</FitText>}
       </FlowSwitch>
@@ -273,13 +273,14 @@ export function SoundFlow({
           return (
             <g key={piece.stages.join('+')}>
               <Go target={TARGET_OF[piece.stages[0]]} name={label} tip={service ? `${label} · ${service}` : undefined} onGo={onGo}>
-                <StageBox piece={piece} x0={x0} x1={x1} y={y} label={label} names={names} state={state} partOn={partOn} />
+                <StageBox piece={piece} x0={x0} x1={x1} y={y} label={label} names={names} state={state} partOn={partOn}
+                  switchAt={[switches.translate ? DIVIDER_X[0] : null, switches[side === 'mine' ? 'otherHears' : 'iHear'] ? DIVIDER_X[1] : null]} />
               </Go>
               {/* In the order of the tab key, a switch follows the box it follows on the line. */}
               {piece.stages.includes('transcription') && flowSwitch('translate', DIVIDER_X[0], mid, {
-                focusable: side === translateRow, tip: translateTip, hover: translateHover, onHover: setTranslateHover,
+                inBox: piece.stages.includes('translation'), focusable: side === translateRow, tip: translateTip, hover: translateHover, onHover: setTranslateHover,
               })}
-              {piece.stages.includes('translation') && flowSwitch(side === 'mine' ? 'otherHears' : 'iHear', DIVIDER_X[1], mid)}
+              {piece.stages.includes('translation') && flowSwitch(side === 'mine' ? 'otherHears' : 'iHear', DIVIDER_X[1], mid, { inBox: piece.stages.includes('speech') })}
             </g>
           );
         })}
@@ -331,8 +332,8 @@ export function SoundFlow({
         )}
         {notes && (
           <>
-            {flowSwitch('liveNotes', NOTES.live, NOTES.y + NOTES.h / 2, { named: SWITCH_NAME.max.liveNotes })}
-            {flowSwitch('notesAfter', NOTES.after, NOTES.y + NOTES.h / 2, { named: SWITCH_NAME.max.notesAfter })}
+            {flowSwitch('liveNotes', NOTES.live, NOTES.y + NOTES.h / 2, { named: SWITCH_NAME.max.liveNotes, inBox: true })}
+            {flowSwitch('notesAfter', NOTES.after, NOTES.y + NOTES.h / 2, { named: SWITCH_NAME.max.notesAfter, inBox: true })}
           </>
         )}
       </svg>
@@ -347,7 +348,7 @@ export function SoundFlow({
  * switch on the divider; its whole name ("Transcribe + translate") names only its way in and its tip. A box of one
  * stage shows `label`.
  */
-function StageBox({ piece, x0, x1, y, label, names, state, partOn }: { piece: Piece; x0: number; x1: number; y: number; label: string; names: Record<RunStage, string>; state: BoxState; partOn: (stage: RunStage) => boolean }) {
+function StageBox({ piece, x0, x1, y, label, names, state, partOn, switchAt }: { piece: Piece; x0: number; x1: number; y: number; label: string; names: Record<RunStage, string>; state: BoxState; partOn: (stage: RunStage) => boolean; switchAt: ReadonlyArray<number | null> }) {
   const clip = `sound-flow-clip-${useId().replace(/:/g, '')}`;
   const merged = piece.stages.length > 1;
   // A part runs from the previous divider (or the box's edge) to the next (or the box's other edge).
@@ -362,7 +363,13 @@ function StageBox({ piece, x0, x1, y, label, names, state, partOn }: { piece: Pi
             <path key={stage} className={`sound-flow__part ${partOn(stage) ? 'is-on' : 'is-off'}`} clipPath={`url(#${clip})`}
               d={`M${edges[i]} ${y}H${edges[i + 1]}V${y + BOX_H}H${edges[i]}Z`} />
           ))}
-          {edges.slice(1, -1).map((edge) => <line key={edge} className="sound-flow__divider" x1={edge} x2={edge} y1={y} y2={y + BOX_H} />)}
+          {/* A divider a switch sits on is drawn in two, above and below the switch, so it does not show through a dim one. */}
+          {edges.slice(1, -1).map((edge) => switchAt.includes(edge) ? (
+            <Fragment key={edge}>
+              <line className="sound-flow__divider" x1={edge} x2={edge} y1={y} y2={y + BOX_H / 2 - 10} />
+              <line className="sound-flow__divider" x1={edge} x2={edge} y1={y + BOX_H / 2 + 10} y2={y + BOX_H} />
+            </Fragment>
+          ) : <line key={edge} className="sound-flow__divider" x1={edge} x2={edge} y1={y} y2={y + BOX_H} />)}
           {piece.stages.map((stage) => {
             const [s0, s1] = SLOT[stage];
             return (

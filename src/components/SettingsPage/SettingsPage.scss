@@ -1117,11 +1117,13 @@
 
 // The switches on the drawing's lines (owner, 2026-12-08): on = primary track with a light knob at the right; off = dark
 // track, grey outline, knob at the left. Dim (the choice kept, not in effect) and locked sit at about 45 %; a lock
-// glyph marks the locked. The background rect breaks the line under the pill. Hovering one copy of Translate lights both.
+// glyph marks the locked. The background rect breaks the line under the pill (not inside a box, where none runs). Hovering one copy of Translate lights both.
 .sound-flow__switch {
   cursor: pointer;
   outline: none;
   &-bg { fill: vars.$bg-page; stroke: none; }
+  // Inside a filled box no line runs under the pill: nothing painted, only a place for the pointer to land.
+  &-hit { fill: transparent; stroke: none; }
   &-ring { fill: none; stroke: transparent; stroke-width: 1.5; }
   &-track { fill: vars.$bg-surface; stroke: vars.$text-disabled; stroke-width: 1; }
   &-knob { fill: vars.$text-disabled; }

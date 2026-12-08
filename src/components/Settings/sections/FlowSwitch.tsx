@@ -22,10 +22,16 @@ interface FlowSwitchProps {
   hover?: boolean;
   onHover?: (on: boolean) => void;
   /**
-   * Where a locked switch's lock goes: above the pill (default), or on the line right of it where above would leave
-   * the drawing (Passthrough's line runs along its top edge).
+   * Where a locked switch's lock goes: above the pill (default); on the line right of it where above would leave the
+   * drawing (Passthrough's line runs along its top edge); or right of it inside a box, where above would cross the
+   * box's top stroke.
    */
   lockSide?: 'above' | 'right';
+  /**
+   * The switch sits inside a filled box, where no line runs under it: it draws no page-coloured rect (that would show
+   * as a patch on the box's tint), only an unpainted one for the pointer to land on.
+   */
+  inBox?: boolean;
   /** Drawn with the switch, in its coordinates (the pill centred at 0, 0): a name beside it. */
   children?: ReactNode;
 }
@@ -33,7 +39,7 @@ interface FlowSwitchProps {
 /** The lock's place from the pill's centre, and how far right the line breaks under it. */
 const LOCK = { above: { x: 9, y: -15, right: 16 }, right: { x: 22, y: -0.5, right: 28 } } as const;
 
-export function FlowSwitch({ sw, x, y, focusable, label, tip, hover, onHover, lockSide = 'above', children }: FlowSwitchProps) {
+export function FlowSwitch({ sw, x, y, focusable, label, tip, hover, onHover, lockSide = 'above', inBox = false, children }: FlowSwitchProps) {
   const reasonId = useId();
   // What its row shows: a dim switch is off whatever the kept choice is, and nothing flips it.
   const checked = sw.on && !sw.dim;
@@ -57,8 +63,8 @@ export function FlowSwitch({ sw, x, y, focusable, label, tip, hover, onHover, lo
       onClick={onClick} onMouseEnter={() => onHover?.(true)} onMouseLeave={() => onHover?.(false)}>
       <title>{title}</title>
       {focusable && sw.reason && <desc id={reasonId}>{sw.reason}</desc>}
-      {/* Breaks the line under the pill (and a lock beside it), and is what a pointer lands on. */}
-      <rect className="sound-flow__switch-bg" x={-16} y={-10} width={16 + (sw.disabled ? LOCK[lockSide].right : 16)} height={20} rx={5} />
+      {/* Breaks the line under the pill (and a lock beside it), and is what a pointer lands on; in a box, only the latter. */}
+      <rect className={inBox ? 'sound-flow__switch-hit' : 'sound-flow__switch-bg'} x={-16} y={-10} width={16 + (sw.disabled ? LOCK[lockSide].right : 16)} height={20} rx={5} />
       <rect className="sound-flow__switch-ring" x={-14} y={-8} width={28} height={16} rx={8} />
       <rect className="sound-flow__switch-track" x={-13} y={-7} width={26} height={14} rx={7} />
       <circle className="sound-flow__switch-knob" cx={checked ? 6 : -6} cy={0} r={5} />
