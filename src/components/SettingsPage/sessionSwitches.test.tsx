@@ -20,7 +20,7 @@ vi.mock('../../services/ServiceFactory', () => ({
 vi.mock('../../app/appTrack', () => ({ appTrack: vi.fn() }));
 const runSpeech = vi.hoisted(() => ({ value: null as boolean | null }));
 vi.mock('../../app/useRun', () => ({ useRunParticipantSpeech: () => runSpeech.value }));
-const shapeOverride = vi.hoisted(() => ({ speech: null as null | 'always' | 'optional' | 'never' }));
+const shapeOverride = vi.hoisted(() => ({ speech: null as null | 'always' | 'optional' | 'never', participantSpeech: true }));
 vi.mock('../../lib/plan/fromStores', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/plan/fromStores')>();
   return {
@@ -28,7 +28,7 @@ vi.mock('../../lib/plan/fromStores', async (importOriginal) => {
     useStageUnit: (stage: Parameters<typeof actual.useStageUnit>[0]) => {
       const unit = actual.useStageUnit(stage);
       const speech = shapeOverride.speech;
-      return speech && unit && stage === 'speech' ? { ...unit, capabilities: { speech, participantSpeech: true } as never } : unit;
+      return speech && unit && stage === 'speech' ? { ...unit, capabilities: { speech, participantSpeech: shapeOverride.participantSpeech } as never } : unit;
     },
   };
 });
@@ -72,6 +72,7 @@ beforeEach(() => {
   seen = null;
   runSpeech.value = null;
   shapeOverride.speech = null;
+  shapeOverride.participantSpeech = true;
   env.platform = 'electron';
   runsOn('soniox');
   useProviderStore.setState({
@@ -95,6 +96,8 @@ const NAMES: Partial<Record<SwitchId, string>> = {
   otherHears: 'Translation the other side hears', iHear: 'Translation I hear', meToo: 'I hear it too', passthrough: 'Passthrough',
 };
 
+const ROW_IDS = { otherHears: 'speech-other-hears-section', iHear: 'speech-i-hear-section', meToo: 'speech-me-too-section', passthrough: 'speech-passthrough-section' } as const;
+
 interface State { name: string; locked?: boolean; set(): void }
 const STATES: State[] = [
   { name: 'idle, Both', set: () => {} },
@@ -107,16 +110,24 @@ const STATES: State[] = [
   { name: 'push-to-translate', set: () => useTurnModeStore.setState({ turnMode: 'push-to-translate' }) },
   { name: 'mode Me (their side unused)', set: () => useAudioStore.setState({ mode: 'speaker' } as never) },
   { name: 'mode Other (my side unused)', set: () => useAudioStore.setState({ mode: 'participant' } as never) },
+  { name: 'face to face', set: () => useAudioStore.setState({ mode: 'both', otherSide: 'beside' } as never) },
   { name: 'the other side does not hear', set: () => useSettingsStore.setState({ textOnly: true }) },
 ];
 
 describe('useSessionSwitches — every switch matches its row', () => {
-  it.each(STATES)('$name', ({ locked = false, set }) => {
+  it.each(STATES)('$name', ({ name, locked = false, set }) => {
     set();
     render(<><Probe locked={locked} /><SpeechOutputSection isSessionActive={locked} /></>);
     for (const id of ['otherHears', 'iHear', 'meToo', 'passthrough'] as const) {
+      // Face to face the rows for I hear it too and Passthrough are not offered, and neither are their switches.
+      if (name === 'face to face' && (id === 'meToo' || id === 'passthrough')) {
+        expect(switches()[id], id).toBeUndefined();
+        expect(document.getElementById(ROW_IDS[id]), id).toBeNull();
+        continue;
+      }
       const sw = switches()[id] as SessionSwitch;
-      const el = screen.getByRole('switch', { name: NAMES[id] });
+      // By the row's own id: face to face the rows are named by their language.
+      const el = document.querySelector(`#${ROW_IDS[id]} [role="switch"]`)!;
       // A greyed row shows off and takes no input; the switch keeps the stored choice and says it is dim.
       expect(el.getAttribute('aria-checked'), `${id} on`).toBe(String(sw.on && !sw.dim));
       expect(el.getAttribute('aria-disabled'), `${id} disabled`).toBe(String(sw.disabled || sw.dim));
@@ -145,6 +156,39 @@ describe('useSessionSwitches — every switch matches its row', () => {
     useAudioStore.setState({ selectedParticipantSource: SYSTEM } as never);
     render(<Probe locked={false} />);
     expect(switches().iHear).toMatchObject({ on: false, disabled: true });
+  });
+});
+
+describe('useSessionSwitches — the reason of a locked switch is complete', () => {
+  it('the other side hears: a service that always speaks says so', () => {
+    shapeOverride.speech = 'always';
+    render(<Probe locked={false} />);
+    expect(switches().otherHears).toMatchObject({ disabled: true, dim: false, reason: 'This service always speaks.' });
+  });
+
+  it('the other side hears: a service that never speaks says so', () => {
+    shapeOverride.speech = 'never';
+    render(<Probe locked={false} />);
+    expect(switches().otherHears).toMatchObject({ disabled: true, reason: 'This service never speaks.' });
+  });
+
+  it('I hear: a service that does not speak the other side says so', () => {
+    shapeOverride.speech = 'optional';
+    shapeOverride.participantSpeech = false;
+    render(<Probe locked={false} />);
+    expect(switches().iHear).toMatchObject({ disabled: true, dim: false, reason: "This service does not speak the other side's translation." });
+  });
+
+  it('I hear: a service that always speaks says so', () => {
+    shapeOverride.speech = 'always';
+    render(<Probe locked={false} />);
+    expect(switches().iHear).toMatchObject({ disabled: true, reason: 'This service always speaks.' });
+  });
+
+  it('a dim reason comes first, and the row still shows only the session lock as its title', () => {
+    shapeOverride.speech = 'always';
+    render(<><Probe locked={false} /><SpeechOutputSection isSessionActive={false} /></>);
+    expect(switches().otherHears!.row).toEqual({ greyed: null, title: null });
   });
 });
 

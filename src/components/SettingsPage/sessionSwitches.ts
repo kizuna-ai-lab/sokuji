@@ -22,19 +22,24 @@ export type SwitchId = 'translate' | 'otherHears' | 'iHear' | 'meToo' | 'passthr
 
 export interface SessionSwitch {
   id: SwitchId;
-  /** The stored choice. A dim switch keeps it: the choice is kept but not in effect. */
+  /**
+   * What the switch shows when it is in effect: the choice as its row computes it (the stored choice, or what it
+   * gives with the service's rules and the turn mode, as Passthrough and I hear do). A dim switch keeps it.
+   */
   on: boolean;
   /** It cannot be changed now. A dim switch is not changed either (its row is greyed and takes no input). */
   disabled: boolean;
   /** Not in effect now (a side the mode does not use, transcription only, ...); the choice is kept. */
   dim: boolean;
-  /** Why: the dim reason while dim, else why it is locked; null when there is nothing to say. */
+  /** The one reason to show on hover: the dim reason while dim, else why it is locked; null when there is nothing to say. */
   reason: string | null;
   /**
-   * Why the sentence's hear-or-read word cannot be changed (the sentence says nothing of a side the mode does not
-   * use): the lock's reason alone, by the sentence's order, even where `reason` is a dim one. Null when it can be.
+   * Why it cannot be changed, whether or not it is dim, in the sentence's order (the sentence says nothing of a
+   * side the mode does not use, and a dim reason must not block it). Null when it can be changed.
    */
   blocked: string | null;
+  /** What today's row draws: the greyed reason, or, when not greyed, the title (the session's or the turn mode's lock only). */
+  row: { greyed: string | null; title: string | null };
   flip(): void;
 }
 
@@ -74,6 +79,12 @@ export function useSessionSwitches(locked: boolean): { switches: Partial<Record<
   };
 
   const switches: Partial<Record<SwitchId, SessionSwitch>> = {};
+  /** A switch from its dim reason, its lock (why it cannot change) and the title its row gives a lock. */
+  const make = (
+    id: SwitchId, on: boolean, disabled: boolean, dim: string | null, lock: string | null, title: string | null, flip: () => void,
+  ): SessionSwitch => ({
+    id, on, disabled, dim: dim !== null, reason: dim ?? lock, blocked: lock, row: { greyed: dim, title }, flip,
+  });
 
   // Translate: off means transcribe only (spec §8). It can always be turned back on outside a session; turning it off
   // needs a way to transcribe alone and no face-to-face.
@@ -86,59 +97,41 @@ export function useSessionSwitches(locked: boolean): { switches: Partial<Record<
         : !transcriber || !transcribesAlone(transcriber)
           ? t('audioPanel.translateNeedsTranscriber', 'This service translates as soon as it connects, so it cannot transcribe only. Choose a transcriber that can.')
           : null;
-  switches.translate = {
-    id: 'translate', on: translateOn, disabled: locked || translateReason !== null, dim: false,
-    reason: translateReason, blocked: translateReason,
-    flip: () => { void setTranscriptionOnly(translateOn); },
-  };
+  switches.translate = make('translate', translateOn, locked || translateReason !== null, null, translateReason, null,
+    () => { void setTranscriptionOnly(translateOn); });
 
   // Each speech switch is dim with transcription only: nothing is spoken, and the choice is kept.
   const otherDim = !myLegRuns ? notInMode : transcriptionOnly ? onlyTranscribes : null;
-  switches.otherHears = {
-    id: 'otherHears', on: otherOn, disabled: locked || speech !== 'optional', dim: otherDim !== null,
-    reason: otherDim ?? (locked ? lockedByRun : null),
-    blocked: locked ? lockedByRun : serviceRule(),
-    flip: () => setTextOnly(!textOnly),
-  };
+  switches.otherHears = make('otherHears', otherOn, locked || speech !== 'optional', otherDim,
+    locked ? lockedByRun : serviceRule(), locked ? lockedByRun : null, () => setTextOnly(!textOnly));
 
   if (!faceToFace) {
     const meDisabled = hearing.meDisabled;
     const meDim = !myLegRuns ? notInMode : recaptured ? blockedWholeSystem : transcriptionOnly ? onlyTranscribes : !otherOn ? needsOtherHears : null;
-    switches.meToo = {
-      id: 'meToo', on: hearing.meChecked, disabled: meDisabled, dim: meDim !== null,
-      reason: meDim, blocked: meDisabled ? blockedWholeSystem : null,
-      flip: hearing.toggleMe,
-    };
+    switches.meToo = make('meToo', hearing.meChecked, meDisabled, meDim, meDisabled ? blockedWholeSystem : null, null, hearing.toggleMe);
     if (hasVirtualBus) {
       const passDim = !myLegRuns ? notInMode : transcriptionOnly ? onlyTranscribes : !otherOn ? needsOtherHears : null;
-      switches.passthrough = {
-        id: 'passthrough', on: isRealVoicePassthroughEnabled || pushToTranslate, disabled: pushToTranslate, dim: passDim !== null,
-        reason: passDim ?? (pushToTranslate ? passthroughManaged : null),
-        blocked: pushToTranslate ? passthroughManaged : null,
-        flip: () => {
+      switches.passthrough = make('passthrough', isRealVoicePassthroughEnabled || pushToTranslate, pushToTranslate, passDim,
+        pushToTranslate ? passthroughManaged : null, pushToTranslate ? passthroughManaged : null, () => {
           if (pushToTranslate) return;
           toggleRealVoicePassthrough();
           trackEvent('audio_passthrough_toggled', { enabled: !isRealVoicePassthroughEnabled, volume_level: realVoicePassthroughVolume });
-        },
-      };
+        });
     }
   }
 
   const themDim = !theirLegRuns ? notInMode : recaptured ? blockedWholeSystem : transcriptionOnly ? onlyTranscribes : null;
   const themDisabled = themLocked || recaptured || !participantOffered || speech !== 'optional';
-  switches.iHear = {
-    id: 'iHear', on: themOn, disabled: themDisabled, dim: themDim !== null,
-    reason: themDim ?? (themLocked ? lockedByRun : null),
-    blocked: themLocked ? lockedByRun
+  switches.iHear = make('iHear', themOn, themDisabled, themDim,
+    themLocked ? lockedByRun
       : !participantOffered ? t('audioPanel.iHearNotOffered', "This service does not speak the other side's translation.")
         : recaptured ? blockedWholeSystem : serviceRule(),
-    flip: hearing.toggleThem,
-  };
+    themLocked ? lockedByRun : null, hearing.toggleThem);
 
   // Notes live in History, which stays open in a session: never locked or dim. Only where the notes card is.
   if (isElectron()) {
-    switches.liveNotes = { id: 'liveNotes', on: notes.live.on, disabled: false, dim: false, reason: null, blocked: null, flip: notes.live.flip };
-    switches.notesAfter = { id: 'notesAfter', on: notes.after.on, disabled: false, dim: false, reason: null, blocked: null, flip: notes.after.flip };
+    switches.liveNotes = { id: 'liveNotes', on: notes.live.on, disabled: false, dim: false, reason: null, blocked: null, row: { greyed: null, title: null }, flip: notes.live.flip };
+    switches.notesAfter = { id: 'notesAfter', on: notes.after.on, disabled: false, dim: false, reason: null, blocked: null, row: { greyed: null, title: null }, flip: notes.after.flip };
   }
 
   return { switches, consent: notes.consent };

@@ -129,9 +129,9 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
   const { switches } = useSessionSwitches(isSessionActive);
   // A row takes a switch's rule: a dim switch greys the row for its reason; a locked one says why in its title.
   const rowSwitch = (sw: SessionSwitch, describedBy?: string) => ({
-    checked: sw.on, onChange: sw.flip, disabled: sw.disabled, title: sw.dim ? undefined : sw.reason ?? undefined, describedBy,
+    checked: sw.on, onChange: sw.flip, disabled: sw.disabled, title: sw.row.title ?? undefined, describedBy,
   });
-  const greyedFor = (sw: SessionSwitch) => (sw.dim ? sw.reason ?? undefined : undefined);
+  const greyedFor = (sw: SessionSwitch) => (sw.row.greyed ?? undefined);
   const vbCable = useVbCablePresence();
   // On Windows the virtual microphone is VB-CABLE, a driver the user installs: while it is
   // missing there is no device to name and nothing for Passthrough to mix into (spec 2026-10-17 §4).
