@@ -95,6 +95,7 @@ const tracked = vi.hoisted(() => [] as Array<[string, unknown]>);
 vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: (name: string, props: unknown) => tracked.push([name, props]) }) }));
 
 import { LineUpCategory, stageInSentence } from './LineUpCategory';
+import { SessionSentence } from './SessionSentence';
 import type { ReceiveChoices } from '../providers/LanguagePairSection';
 import { useWordList } from '../../lib/words/list';
 import { RELEASED } from '../../providers/registry';
@@ -112,6 +113,8 @@ import { providerTarget } from './accountRows';
 const soniox = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null };
 /** What the composer answers for a voice that is not offered alone: no released line-up is refused so. */
 const NOT_ALONE = { code: 'lineup_voice_not_alone', message: '', params: { stage: 'speech', provider: 'kizunaai_soniox', vendor: 'Soniox' }, stage: 'speech' };
+/** The sentence above the tabs and the Line-up tab: the speech stage reads the sentence's choices. */
+const Page = ({ locked }: { locked: boolean }) => <><SessionSentence locked={locked} /><LineUpCategory locked={locked} /></>;
 const optionTexts = (name: string) => within(screen.getByRole('combobox', { name })).getAllByRole('option').map((o) => o.textContent ?? '');
 
 beforeEach(() => {
@@ -141,12 +144,6 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 describe('the translation mode and the speech stage', () => {
   const local = { transcription: 'local_inference', translation: 'bing', speech: 'local_inference', summarisation: null };
   const speechCard = () => screen.getByRole('combobox', { name: 'Speech' }).closest('.lineup-stage') as HTMLElement;
-
-  it('opens with the translation mode, above the languages', () => {
-    render(<LineUpCategory locked={false} />);
-    const modes = screen.getByRole('group', { name: 'Translation mode' });
-    expect(modes.compareDocumentPosition(document.getElementById('languages-section')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
 
   it("says speech is not used this time when nothing is read aloud: the Other mode, Translation I hear off", () => {
     useAudioStore.setState({ mode: 'participant' });
@@ -193,7 +190,7 @@ describe('the translation mode and the speech stage', () => {
 
   it("the sentence's words are the audio page's switches: reading turns Translation the other side hears off", async () => {
     useAudioStore.setState({ mode: 'speaker' });
-    render(<LineUpCategory locked={false} />);
+    render(<Page locked={false} />);
     const { theirs } = languagesProps.last!.receive!;
     expect(theirs).toMatchObject({ hears: true, blocked: null });
     await act(async () => { theirs!.onChange(false); });
@@ -202,42 +199,42 @@ describe('the translation mode and the speech stage', () => {
 
   it('a word that cannot change during a session says why, and the idle speech stage then says no way to hear', () => {
     useAudioStore.setState({ mode: 'participant' });
-    render(<LineUpCategory locked />);
+    render(<Page locked />);
     expect(languagesProps.last!.receive!.mine!.blocked).toBe('Fixed for this session; stop it to change.');
     expect(screen.getByText('Not used this time')).toBeTruthy();
     expect(screen.queryByText('To have it read aloud, choose “hear” in the sentence above.')).toBeNull();
     cleanup();
     useAudioStore.setState({ mode: 'both' });
-    render(<LineUpCategory locked />);
+    render(<Page locked />);
     expect(languagesProps.last!.receive!.theirs!.blocked).toBe('Fixed for this session; stop it to change.');
   });
 
   it('Both: speech is used while either running leg is read aloud', () => {
     useAudioStore.setState({ mode: 'both' });
     useSettingsStore.setState({ textOnly: true });
-    render(<LineUpCategory locked={false} />);
+    render(<Page locked={false} />);
     expect(screen.getByText('Not used this time')).toBeTruthy();
     cleanup();
     useSettingsStore.setState({ textOnly: false });
-    render(<LineUpCategory locked={false} />);
+    render(<Page locked={false} />);
     expect(screen.queryByText('Not used this time')).toBeNull();
     cleanup();
     // Only the other side's leg read aloud (to me): still in use.
     useSettingsStore.setState({ textOnly: true });
     useRoutingStore.setState({ participantSpeech: true });
-    render(<LineUpCategory locked={false} />);
+    render(<Page locked={false} />);
     expect(languagesProps.last!.receive!.mine!.hears).toBe(true);
     expect(screen.queryByText('Not used this time')).toBeNull();
     cleanup();
     // Both legs read aloud.
     useSettingsStore.setState({ textOnly: false });
-    render(<LineUpCategory locked={false} />);
+    render(<Page locked={false} />);
     expect(screen.queryByText('Not used this time')).toBeNull();
   });
 
   it("each side's audio-settings link opens that side's switch", () => {
     useAudioStore.setState({ mode: 'both' });
-    render(<LineUpCategory locked={false} />);
+    render(<Page locked={false} />);
     act(() => { languagesProps.last!.receive!.onOpenAudio!('theirs'); });
     expect(useSettingsStore.getState().settingsNavigationTarget).toBe('speech-other-hears');
     act(() => { languagesProps.last!.receive!.onOpenAudio!('mine'); });
@@ -1466,7 +1463,7 @@ describe('languages and line-up — the detailed turn detection', () => {
 // heading with its hint, one card per stage — its name and state on top, the choice under them.
 describe('languages and line-up — as the mock draws them', () => {
   it('asks the language pair to leave its heading out', () => {
-    render(<LineUpCategory locked={false} />);
+    render(<SessionSentence locked={false} />);
     expect(document.getElementById('languages-section')).toHaveAttribute('data-heading', 'false');
   });
 

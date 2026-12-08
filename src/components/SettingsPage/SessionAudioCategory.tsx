@@ -1,0 +1,37 @@
+// src/components/SettingsPage/SessionAudioCategory.tsx
+//
+// "Session and audio" (owner, 2026-12-08): the translation mode once, the sentence, then the Line-up and Audio tabs.
+// Only the active tab's panel is mounted.
+import { useEffect, useState } from 'react';
+import { useSettingsNavigationTarget } from '../../stores/settingsStore';
+import { AudioModeSwitch } from './AudioModeSwitch';
+import { AudioCategory } from './DeviceCategories';
+import { LineUpCategory } from './LineUpCategory';
+import { SessionSentence } from './SessionSentence';
+import { SessionTabs } from './SessionTabs';
+import { targetToCategory, type SessionTab } from './categories';
+import type { CategoryBodyProps } from './SettingsPage';
+
+export function SessionAudioCategory({ locked, openedBy }: CategoryBodyProps) {
+  const navTarget = useSettingsNavigationTarget();
+  const [tab, setTab] = useState<SessionTab>(() => targetToCategory(navTarget ?? openedBy ?? '').tab ?? 'lineup');
+  // A target brings its own tab before the page looks for its element (150 ms later); one with no tab (the sentence)
+  // leaves the user's pick where it is.
+  useEffect(() => {
+    if (!navTarget) return;
+    const named = targetToCategory(navTarget).tab;
+    if (named) setTab(named);
+  }, [navTarget]);
+
+  return (
+    <>
+      <AudioModeSwitch locked={locked} />
+      <SessionSentence locked={locked} />
+      {/* The drawing of where the sound goes sits here (Task 7); the list of switches under it (Task 9). */}
+      <SessionTabs tab={tab} onTab={setTab} />
+      <div role="tabpanel" id="session-panel" aria-labelledby={`session-tab-${tab}`}>
+        {tab === 'lineup' ? <LineUpCategory locked={locked} /> : <AudioCategory locked={locked} />}
+      </div>
+    </>
+  );
+}

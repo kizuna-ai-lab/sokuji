@@ -113,7 +113,7 @@ const SystemAudioSection: React.FC<SystemAudioSectionProps> = ({
       {besideMe ? (
         <p className="setting-description">{t('audioPanel.otherSideBesideNote', 'The other person shares your microphone; no system audio is captured.')}</p>
       ) : showSourcePicker ? (
-        <label className="settings-field">
+        <label className="settings-field" id="participant-source-section">
           <span className="settings-field__label">{t('settingsPage.audio.source', 'Source')}</span>
           <DeviceSelect
             label={t('settingsPage.audio.source', 'Source')}

@@ -1,0 +1,247 @@
+// "Session and audio": the mode once, the sentence, then the Line-up and Audio tabs (owner, 2026-12-08).
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
+
+const env = vi.hoisted(() => ({ locked: false, picker: true }));
+vi.mock('../../utils/environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/environment')>()),
+  isKizunaAIEnabled: () => true, isElectron: () => true, isExtension: () => false,
+}));
+vi.mock('../../app/useRun', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../app/useRun')>()),
+  useSessionLocked: () => env.locked,
+}));
+vi.mock('../../utils/supportsBaseSelect', () => ({ supportsBaseSelect: () => false }));
+const props = vi.hoisted(() => ({} as Record<string, Record<string, unknown>>));
+vi.mock('../providers/ProviderLanguages', () => ({
+  ProviderLanguages: (p: Record<string, unknown>) => { props.languages = p; return <div id="languages-section" />; },
+}));
+vi.mock('../Settings/sections/SpeechSection', () => ({ SpeechSection: (p: Record<string, unknown>) => { props.turn = p; return <div id="turn-detection-section" />; } }));
+vi.mock('./LocalVoices', () => ({ LocalVoices: () => <div id="local-voices-section" /> }));
+vi.mock('../providers/ProviderOwnSettings', () => ({
+  // Every anchor a provider's own options hold, so a target finds its element once its card is unfolded.
+  ProviderEngine: ({ providerId }: { providerId?: string }) => (
+    <div id="model-management-section" data-provider={providerId ?? ''}>
+      <div id="model-asr-section" /><div id="model-translation-section" /><div id="model-tts-section" />
+    </div>
+  ),
+  ProviderOwnSettings: ({ providerId }: { providerId?: string }) => (
+    <div>
+      <div id="system-instructions-section" /><div id="voice-settings-section" />
+      {providerId === 'edge' && <div id="edge-voices-section" />}
+    </div>
+  ),
+  ProviderTurnDetectionControls: () => <div id="turn-detection-tuning-section" />,
+}));
+vi.mock('../../providers/registry', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../providers/registry')>();
+  return { ...actual, presentProviders: () => actual.RELEASED };
+});
+vi.mock('../providers/useAuthContext', () => ({ useAuthContext: () => ({ signedIn: true, getToken: async () => null }) }));
+vi.mock('./notesReadiness', () => ({ useNotesReadiness: () => ({ state: 'unknown' }) }));
+vi.mock('../../lib/textModel/modelList', () => ({ textModelList: async () => ({ ok: true, ids: [] }) }));
+vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: () => {} }) }));
+vi.mock('../Settings/sections/AudioDeviceSection', () => ({
+  default: (p: Record<string, unknown>) => { props.microphone = p; return <div id="microphone-section" data-tour="microphone-section" data-testid="microphone" />; },
+}));
+vi.mock('../Settings/sections/SpeechOutputSection', () => ({
+  default: (p: Record<string, unknown>) => {
+    props.speech = p;
+    return (
+      <div id="speech-section" data-tour="speech-section" data-testid="speech">
+        <div id="speech-playback-section" /><div id="speech-other-hears-section" /><div id="speech-me-too-section" />
+        <div id="speech-passthrough-section" /><div id="speech-i-hear-section" />
+      </div>
+    );
+  },
+}));
+vi.mock('../Settings/sections/SystemAudioSection', () => ({
+  default: (p: Record<string, unknown>) => {
+    props.participant = p;
+    return (
+      <div id="participant-section" data-tour="participant-section" data-testid="participant">
+        {env.picker && <div id="participant-source-section" />}
+      </div>
+    );
+  },
+}));
+
+import { SettingsPage } from './SettingsPage';
+import useSettingsStore from '../../stores/settingsStore';
+import useAudioStore from '../../stores/audioStore';
+import { useLineUpStore } from '../../stores/lineUpStore';
+import { useProviderStore } from '../../stores/providerStore';
+import { runsOn } from '../../stores/lineUpStore.testing';
+
+const local = { transcription: 'local_inference', translation: 'bing', speech: 'local_inference', summarisation: null };
+const edge = { ...local, speech: 'edge' };
+// A translation card that has options to unfold (Bing's has none).
+const localTranslation = { ...local, translation: 'local_inference' };
+
+// The ten Audio targets of the targets table (Task 5), and the Line-up ones; each names the element it highlights.
+const audioTargets: Array<[string, string]> = [
+  ['microphone', 'microphone-section'], ['speech', 'speech-section'], ['participant', 'participant-section'],
+  ['system-audio', 'participant-section'], ['speech-other-hears', 'speech-other-hears-section'],
+  ['speech-me-too', 'speech-me-too-section'], ['speech-passthrough', 'speech-passthrough-section'],
+  ['speech-i-hear', 'speech-i-hear-section'], ['participant-source', 'participant-source-section'],
+  ['speech-playback', 'speech-playback-section'],
+];
+const lineupTargets: Array<[string, string, typeof local?]> = [
+  ['turn-detection', 'turn-detection-section'], ['turn-detection-tuning', 'turn-detection-tuning-section'],
+  ['system-instructions', 'system-instructions-section', localTranslation], ['voice-settings', 'voice-settings-section'],
+  ['model-management', 'model-management-section'], ['model-asr', 'model-asr-section'],
+  ['model-translation', 'model-translation-section', localTranslation], ['model-tts', 'model-tts-section'],
+  ['edge-voices', 'edge-voices-section', edge], ['local-voices', 'local-voices-section'],
+  ['lineup', 'lineup-section'], ['provider-options', 'provider-options-section'],
+  ['lineup-translation', 'lineup-translation-section'], ['lineup-speech', 'lineup-speech-section'],
+  ['lineup-notes', 'lineup-notes-section'], ['lineup-transcription', 'lineup-transcription-section'],
+];
+
+const tab = (name: string) => screen.getByRole('tab', { name });
+const go = (target: string) => { act(() => { useSettingsStore.getState().navigateToSettings(target); }); };
+const settle = () => act(() => { vi.advanceTimersByTime(200); });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  env.locked = false; env.picker = true;
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1200 });
+  runsOn('local_inference');
+  useProviderStore.setState({ entries: {}, readiness: {} });
+  useLineUpStore.setState({ lineUp: local, stored: true, locked: false });
+  useSettingsStore.setState({ settingsNavigationTarget: null, textOnly: false });
+  useAudioStore.setState({ mode: 'speaker' });
+  for (const k of Object.keys(props)) delete props[k];
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+const open = () => {
+  render(<SettingsPage onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Session and audio/ }));
+};
+
+describe('the session and audio page', () => {
+  it('shows the mode once, the sentence, then the Line-up tab', () => {
+    open();
+    const modes = screen.getAllByRole('group', { name: 'Translation mode' });
+    expect(modes).toHaveLength(1);
+    const sentence = document.getElementById('languages-section')!;
+    const tabs = screen.getByRole('tablist');
+    expect(modes[0].compareDocumentPosition(sentence) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(sentence.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tab('Line-up')).toHaveAttribute('aria-selected', 'true');
+    expect(tab('Audio')).toHaveAttribute('aria-selected', 'false');
+    // Only the active panel is mounted.
+    expect(document.getElementById('lineup-section')).not.toBeNull();
+    expect(screen.queryByTestId('microphone')).toBeNull();
+    expect(tabs.compareDocumentPosition(document.getElementById('lineup-section')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('switches tabs by click and by arrow keys', () => {
+    open();
+    fireEvent.click(tab('Audio'));
+    expect(tab('Audio')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('microphone')).toBeTruthy();
+    expect(document.getElementById('lineup-section')).toBeNull();
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'session-tab-audio');
+    fireEvent.click(tab('Line-up'));
+    expect(tab('Line-up')).toHaveAttribute('aria-selected', 'true');
+    tab('Line-up').focus();
+    fireEvent.keyDown(tab('Line-up'), { key: 'ArrowRight' });
+    expect(tab('Audio')).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(tab('Audio'));
+    fireEvent.keyDown(tab('Audio'), { key: 'Home' });
+    expect(tab('Line-up')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(tab('Line-up'), { key: 'End' });
+    expect(tab('Audio')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('names the tabs in Chinese 会话组成 and 音频', async () => {
+    const { changeLanguageWithLoad } = await import('../../locales');
+    await changeLanguageWithLoad('zh_CN');
+    try {
+      open2();
+      expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['会话组成', '音频']);
+    } finally {
+      await changeLanguageWithLoad('en');
+    }
+    function open2() {
+      render(<SettingsPage onClose={vi.fn()} />);
+      fireEvent.click(screen.getByRole('button', { name: /^会话与音频/ }));
+    }
+  });
+
+  it.each(audioTargets)('navigating to %s shows the Audio tab and highlights its element', (target, id) => {
+    render(<SettingsPage onClose={vi.fn()} />);
+    go(target);
+    settle();
+    expect(tab('Audio')).toHaveAttribute('aria-selected', 'true');
+    expect(document.getElementById(id)).toHaveClass('highlight');
+  });
+
+  it.each(lineupTargets)('navigating to %s shows the Line-up tab and highlights its element', (target, id, lineUp) => {
+    if (lineUp) useLineUpStore.setState({ lineUp, stored: true });
+    render(<SettingsPage onClose={vi.fn()} />);
+    // Start from the Audio tab: the target must bring the Line-up tab back.
+    go('microphone');
+    settle();
+    act(() => { vi.advanceTimersByTime(3100); });
+    go(target);
+    settle();
+    expect(tab('Line-up')).toHaveAttribute('aria-selected', 'true');
+    expect(document.getElementById(id)).toHaveClass('highlight');
+  });
+
+  it('a target on top keeps the tab the user chose', () => {
+    open();
+    fireEvent.click(tab('Audio'));
+    go('languages');
+    settle();
+    expect(tab('Audio')).toHaveAttribute('aria-selected', 'true');
+    expect(document.getElementById('languages-section')).toHaveClass('highlight');
+  });
+
+  it("the tour's microphone, monitor and participant steps find their anchors", () => {
+    render(<SettingsPage onClose={vi.fn()} />);
+    for (const [target, anchor] of [['microphone', 'microphone-section'], ['speech', 'speech-section'], ['participant', 'participant-section']]) {
+      go(target);
+      settle();
+      expect(document.querySelector(`[data-tour="${anchor}"]`), target).not.toBeNull();
+      act(() => { vi.advanceTimersByTime(3100); });
+    }
+  });
+
+  it("participant-source lands on the other side's section where there is no source picker", () => {
+    env.picker = false;
+    render(<SettingsPage onClose={vi.fn()} />);
+    go('participant-source');
+    settle();
+    expect(tab('Audio')).toHaveAttribute('aria-selected', 'true');
+    expect(document.getElementById('participant-section')).toHaveClass('highlight');
+  });
+
+  it('lineup-translation lands on the shared Transcription and Translation card', () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null }, stored: true });
+    runsOn('soniox');
+    render(<SettingsPage onClose={vi.fn()} />);
+    go('lineup-translation');
+    settle();
+    const card = document.getElementById('lineup-transcription-section')!;
+    expect(card.dataset.stages).toBe('transcription translation');
+    expect(card).toHaveClass('highlight');
+  });
+
+  it('says "Partly locked during a session" in the sidebar, locks the Line-up tab and the mode, and leaves the Audio tab as partly locked as before', () => {
+    env.locked = true;
+    open();
+    expect(screen.getByRole('button', { name: /^Session and audio/ }).querySelector('small')?.textContent?.trim()).toBe('Partly locked during a session');
+    expect(screen.getByRole('button', { name: 'Other' })).toBeDisabled();
+    expect(props.languages).toMatchObject({ disabled: true });
+    expect(props.turn).toMatchObject({ locked: true });
+    expect(screen.getByRole('combobox', { name: 'Speech' })).toBeDisabled();
+    fireEvent.click(tab('Audio'));
+    // "Me" mode: the microphone stays changeable, the other side's audio is not in use.
+    expect(props.microphone).toMatchObject({ isSessionActive: true, isLocked: false });
+    expect(props.speech).toMatchObject({ isSessionActive: true });
+    expect(props.participant).toMatchObject({ isSessionActive: true, isLocked: true });
+  });
+});

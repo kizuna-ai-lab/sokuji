@@ -802,6 +802,9 @@
   &__meta { font-size: 11.5px; color: vars.$text-muted; }
 }
 
+// The session page's two tabs sit between the sentence and their panel: room under them, as the Models page leaves.
+.session-tabs { margin-bottom: 16px; }
+
 .models-group {
   margin-top: 20px;
   &__title { margin: 0; font-size: 14px; font-weight: vars.$weight-semibold; }

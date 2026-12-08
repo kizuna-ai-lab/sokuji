@@ -28,7 +28,6 @@ import VbCableNotice from '../../VbCable/VbCableNotice';
 import { OutletSelect } from '../shared/OutletSelect';
 import { useHearingRows } from '../../MainPanel/useHearingRows';
 import { useVbCablePresence } from '../../../stores/vbCableStore';
-import { SoundFlow } from './SoundFlow';
 
 export interface SpeechOutputSectionProps {
   /** A run is live: Translation the other side hears and Translation I hear froze into its shape. */
@@ -126,8 +125,7 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
 
   // The rows of what I hear follow the same rules here and in the toolbar's headphones entry.
   const hearing = useHearingRows(isSessionActive);
-  // The drawing's parts take you to their rows (B-27).
-  const navigateToSettings = useNavigateToSettings();
+  // Which legs run, and who hears what: the rows' greyed reasons.
   const { myLegRuns, theirLegRuns, recaptured, otherOn, themLocked, themOn } = hearing;
   const vbCable = useVbCablePresence();
   // On Windows the virtual microphone is VB-CABLE, a driver the user installs: while it is
@@ -193,23 +191,9 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
         </button>
       </h3>
 
-      {/* Where the sound goes (mock v18; the owner chose it for wide windows): not face to face, where there is no virtual microphone. */}
-      {!faceToFace && (
-        <SoundFlow
-          mine={myLegRuns}
-          theirs={theirLegRuns}
-          otherHears={otherOn}
-          meToo={hearing.meChecked}
-          iHear={themOn}
-          passthroughOn={hasVirtualBus && (isRealVoicePassthroughEnabled || pushToTranslate)}
-          passthroughPercent={Math.round(realVoicePassthroughVolume * 100)}
-          virtualBus={hasVirtualBus}
-          onGo={navigateToSettings}
-        />
-      )}
-
       <div className="speech-card">
       <SettingRow
+        id="speech-playback-section"
         layout="inline"
         label={t('audioPanel.defaultPlayback', 'Default playback device')}
         tooltip={t('audioPanel.defaultPlaybackAid', 'Sounds on my side play here unless a row names its own device; a sound whose own device is unplugged plays here too.')}

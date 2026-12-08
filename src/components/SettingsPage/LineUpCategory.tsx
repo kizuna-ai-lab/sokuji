@@ -1,6 +1,6 @@
 // src/components/SettingsPage/LineUpCategory.tsx
 //
-// "Session and audio": the language pair, the speech mode, and one row per
+// The Line-up tab of "Session and audio": the speech mode, and one row per
 // stage choosing the provider that serves it (Plan 4's line-up). Which model or
 // setting a provider uses is that provider's own options, folded under the rows.
 // On the desktop a fourth card chooses who writes the notes: Kizuna AI (signed
@@ -34,15 +34,12 @@ import { useNativeModelStatuses, useNativeModelStore } from '../../stores/native
 import { ALL_LOCAL_STAGES } from '../../lib/lineup/localStages';
 import { useProviderStore } from '../../stores/providerStore';
 import { useMode } from '../../stores/audioStore';
-import { useEngineSlotTarget, useNavigateToSettings, useSetEngineSlotTarget, useSetTextOnly, useSettingsNavigationTarget, useTextOnly } from '../../stores/settingsStore';
+import { useEngineSlotTarget, useNavigateToSettings, useSetEngineSlotTarget, useSettingsNavigationTarget } from '../../stores/settingsStore';
 import { supportsBaseSelect } from '../../utils/supportsBaseSelect';
 import { isElectron } from '../../utils/environment';
 import { getManifestEntry } from '../../lib/local-inference/modelManifest';
 import { directionKey, type Selections, type Stage } from '../../lib/local-inference/selection/types';
-import { ProviderLanguages } from '../providers/ProviderLanguages';
-import type { ReceiveChoice } from '../providers/LanguagePairSection';
-import { useHearingRows } from '../MainPanel/useHearingRows';
-import { AudioModeSwitch } from './AudioModeSwitch';
+import { useReceiveChoices } from './SessionSentence';
 import { ProviderEngine, ProviderOwnSettings, ProviderTurnDetectionControls } from '../providers/ProviderOwnSettings';
 import { ProviderOption, optionText, useOptionModel, type ProviderOptionModel } from '../providers/ProviderOption';
 import { KizunaOpenAIIcon } from '../Icons/ProviderIcons';
@@ -120,7 +117,6 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
   const providers = useMemo(() => presentProviders(), []);
   const auth = useAuthContext();
   const mode = useMode();
-  const textOnly = useTextOnly();
   const lineUp = useLineUpStore((s) => s.lineUp);
   const entries = useProviderStore((s) => s.entries);
   // What a local card says is read from this device's models: drawn again when a download finishes or is deleted.
@@ -151,13 +147,12 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
   const readiness = useProviderStore((s) => s.readiness);
   const target = useSettingsNavigationTarget();
   const navigateToSettings = useNavigateToSettings();
-  // Who hears and who reads (owner, 2026-11-18, design 1): the sentence's words are the audio page's two switches, by
-  // the same rules (useHearingRows); the speech stage is used only while a running leg is read aloud.
-  const hearing = useHearingRows(locked);
+  // The sentence above the tabs (SessionSentence) says who hears and who reads; the speech stage is used only while a
+  // running leg is read aloud.
+  const { hearing, theirs, mine } = useReceiveChoices(locked);
   // The sentence shows once the plan is ready, its providers' entries loaded (ProviderLanguages); until then nothing points to it.
   const plan = usePlan();
   const sentenceShown = plan.state === 'ready';
-  const setTextOnly = useSetTextOnly();
   // A line-up that cannot run is never silent: the composer's refusal of it, or what its plan cannot do for the
   // pair and the legs a start would open, in the start gate's words. The hook follows everything it is read from:
   // the plan, a provider's pair, the mode and who hears.
@@ -546,34 +541,6 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
     return Boolean(id) && chosen?.translation.modelId === id && getManifestEntry(id!)?.asrEngine === 'granite-speech';
   })();
 
-  // Why a hear-or-read word cannot be changed now: the Audio page's reasons, by useHearingRows' rules.
-  const lockedByRun = () => t('audioPanel.rowLockedByRun', 'Fixed for this session; stop it to change.');
-  const serviceRule = (): string | null => {
-    if (hearing.speech === 'always') return t('audioPanel.otherHearsAlwaysSpeaks', 'This service always speaks.');
-    if (hearing.speech === 'never') return t('audioPanel.otherHearsNeverSpeaks', 'This service never speaks.');
-    return null;
-  };
-  const theirsBlocked = (): string | null => {
-    if (locked) return lockedByRun();
-    return serviceRule();
-  };
-  const mineBlocked = (): string | null => {
-    if (hearing.themLocked) return lockedByRun();
-    if (!hearing.participantOffered) return t('audioPanel.iHearNotOffered', "This service does not speak the other side's translation.");
-    if (hearing.recaptured) return t('audioPanel.blockedWholeSystem', 'All system sound is being captured: these playback options are off, so the translation is not translated again.');
-    return serviceRule();
-  };
-  const theirs: ReceiveChoice = {
-    hears: hearing.otherOn,
-    onChange: (hears) => { if (hears !== hearing.otherOn) setTextOnly(!hears); },
-    blocked: theirsBlocked(),
-  };
-  const mine: ReceiveChoice = {
-    hears: hearing.themOn,
-    onChange: (hears) => { if (hears !== hearing.themOn) hearing.toggleThem(); },
-    blocked: mineBlocked(),
-  };
-  const openAudio = (side: 'theirs' | 'mine') => navigateToSettings(side === 'mine' ? 'speech-i-hear' : 'speech-other-hears');
   // Speech is used this time when a running leg is read aloud; idle, its stage says why and, when a word above can
   // still be switched to hearing, how.
   const speechIdle = !((hearing.myLegRuns && hearing.otherOn) || (hearing.theirLegRuns && hearing.themOn));
@@ -587,14 +554,6 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
 
   return (
     <div className="lineup-category">
-      <AudioModeSwitch locked={locked} />
-      <ProviderLanguages
-        providers={providers}
-        disabled={locked}
-        sentence={{ mode, textOnly }}
-        heading={false}
-        receive={{ theirs, mine, onOpenAudio: openAudio }}
-      />
       <SpeechSection locked={locked} />
       <div className="config-section lineup-section" id="lineup-section">
         <h3 className="settings-subhead">
@@ -717,8 +676,9 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
             // choice on top, then a part per stage, each with its name and state and its own options under them (the
             // options are not merged). Stages that merely use the same provider keep their own cards.
             // The card holding the transcription is the `lineup-transcription` target: what importing a recording needs.
+            // `data-stages` lets a target name any stage of a shared card: `lineup-translation` finds the card holding it.
             <div className={`lineup-stage${joint || partners.length > 0 ? ' is-joint' : ''}`} key={stages.join('+')}
-              id={stages.includes('transcription') ? 'lineup-transcription-section' : undefined}>
+              id={`lineup-${first}-section`} data-stages={stages.join(' ')}>
               {joint ? (
                 <>
                   <p className="lineup-stage__joint">

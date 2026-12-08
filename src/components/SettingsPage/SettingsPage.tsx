@@ -11,7 +11,7 @@ import { useSessionLocked } from '../../app/useRun';
 import useSettingsStore, { useNavigateToSettings, useSettingsNavigationTarget } from '../../stores/settingsStore';
 import { isExtension } from '../../utils/environment';
 import { CATEGORIES, GROUPS, filterCategories, targetToCategory, type Category, type CategoryId } from './categories';
-import { LineUpCategory } from './LineUpCategory';
+import { SessionAudioCategory } from './SessionAudioCategory';
 import { AccountsCategory } from './AccountsCategory';
 import { ModelsCategory } from './DeviceCategories';
 import { DisplayCategory } from './DisplayCategory';
@@ -33,7 +33,7 @@ export type CategoryBodies = Partial<Record<CategoryId, ComponentType<CategoryBo
 
 /** Each category's body; a category without one shows its title only. */
 export const CATEGORY_BODIES: CategoryBodies = {
-  lineup: LineUpCategory,
+  lineup: SessionAudioCategory,
   words: WordsCategory,
   accounts: AccountsCategory,
   models: ModelsCategory,
@@ -113,7 +113,10 @@ export function SettingsPage({ onClose, bodies = CATEGORY_BODIES }: { onClose():
     let highlighted: HTMLElement | null = null;
     const scrollTimer = setTimeout(() => {
       // The participant source's picker is not in the extension or with no sources: its section is shown instead.
-      const element = document.getElementById(`${anchor}-section`) ?? (fallback ? document.getElementById(`${fallback}-section`) : null);
+      // A line-up stage that shares a card with another has no id of its own: its card lists it in `data-stages`.
+      const element = document.getElementById(`${anchor}-section`)
+        ?? (anchor.startsWith('lineup-') ? document.querySelector<HTMLElement>(`[data-stages~="${anchor.slice('lineup-'.length)}"]`) : null)
+        ?? (fallback ? document.getElementById(`${fallback}-section`) : null);
       if (!element) {
         navigateToSettings(null);
         return;

@@ -30,6 +30,7 @@ vi.mock('../../lib/notes/notesPricing', async (importOriginal) => ({
 vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: () => {} }) }));
 
 import { LineUpCategory } from './LineUpCategory';
+import { SessionSentence } from './SessionSentence';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
@@ -37,6 +38,8 @@ import useSettingsStore from '../../stores/settingsStore';
 
 const soniox = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: 'openai' };
 const STAGE_SELECTS = ['Transcription and translation', 'Speech', 'Notes'];
+/** The page's two parts that hold the language pair and the cards: the sentence above the tabs, and the Line-up tab. */
+const Page = ({ locked }: { locked: boolean }) => <><SessionSentence locked={locked} /><LineUpCategory locked={locked} /></>;
 const cardOf = (combobox: string) => screen.getByRole('combobox', { name: combobox }).closest('.lineup-stage') as HTMLElement;
 const states = (card: HTMLElement) => [...card.querySelectorAll('.lineup-stage__state')].map((s) => s.textContent);
 
@@ -52,13 +55,13 @@ afterEach(() => cleanup());
 
 describe('the line-up during a session and after it', () => {
   it('locks the language pair, the speech mode and every card while the session runs; unlocks them with the same choices after', () => {
-    const { rerender } = render(<LineUpCategory locked />);
+    const { rerender } = render(<Page locked />);
     expect(document.getElementById('languages-section')).toHaveAttribute('data-disabled', 'true');
     expect(document.getElementById('turn-detection-section')).toHaveAttribute('data-locked', 'true');
     const before = STAGE_SELECTS.map((name) => (screen.getByRole('combobox', { name }) as HTMLSelectElement).value);
     for (const name of STAGE_SELECTS) expect(screen.getByRole('combobox', { name })).toBeDisabled();
 
-    rerender(<LineUpCategory locked={false} />);
+    rerender(<Page locked={false} />);
     expect(document.getElementById('languages-section')).toHaveAttribute('data-disabled', 'false');
     expect(document.getElementById('turn-detection-section')).toHaveAttribute('data-locked', 'false');
     for (const name of STAGE_SELECTS) expect(screen.getByRole('combobox', { name })).toBeEnabled();
