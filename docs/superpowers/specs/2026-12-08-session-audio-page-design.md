@@ -342,9 +342,12 @@ Where the drawing is not drawn (§5.6), the same place shows the same switches a
 ### 7.4 Reading the source list again
 
 - The list is read again when the source picker is about to open: on pointer entering it, on focus, and on the
-  keys that open it. Reading starts before the popup opens, so the list it shows is current within one IPC call.
+  keys that open it. Reading starts before the popup opens, so the list it shows is current within one IPC call,
+  except within three seconds of a read that updated the list (`PARTICIPANT_SOURCES_FRESH_MS`,
+  `stores/audioStore.ts`): one opening fires several intents, so no new read is made then, and an application
+  started within those seconds is listed at the next opening after them.
 - Also when the Audio tab is shown and when a jump to `participant-source` lands.
-- Only the source list is read (`listSystemAudioSources`, `lib/audio/devices.ts:138-158`), not the heavy
+- Only the source list is read (`listSystemAudioSources`, `lib/audio/devices.ts:140-156`), not the heavy
   `refreshDevices`, and the refresh buttons do not spin for it. One read at a time; requests while one runs are
   folded into it.
 - **An automatic read never changes the choice.** If the chosen application is missing from the fresh list (it may
@@ -362,7 +365,7 @@ Where the drawing is not drawn (§5.6), the same place shows the same switches a
 - Translate off:
   - the translation and speech cards show the existing "Not used this time" state (`settingsPage.lineup.state.notUsed`,
     「本次不使用」) with a line saying the session only transcribes and how to translate again; their selects stay usable and keep their choices
-    for when the switch goes off (as the speech card's "not used" state does today, `LineUpCategory.tsx:582-589`);
+    for when Translate is turned back on (as the speech card's "not used" state does today, `LineUpCategory.tsx:582-589`);
   - the drawing draws translate and speech dashed, and nothing goes into the virtual microphone; the speech, "I hear it
     too" and passthrough switches keep their choices, dimmed; original text and notes go on as usual;
   - the transcription card lists only services that can transcribe on their own (§8.3);
@@ -381,7 +384,7 @@ Where the drawing is not drawn (§5.6), the same place shows the same switches a
 - Locked during a session with the rest of the Line-up tab.
 - Choosing a transcriber while the switch is on goes through today's `choose()` (`lib/plan/choose.ts:58-99`), which may
   move a bound stage as it does today (e.g. leaving KizunaAI (Soniox) moves its bound translation), so the kept line-up
-  stays valid for when the switch goes off. "Kept" means the switch itself never clears translation or speech.
+  stays valid for when Translate is turned back on. "Kept" means the switch itself never clears translation or speech.
 - The language choices stay as stored. Each side's list offers the transcriber's source languages. When the switch
   goes off and the translator cannot translate the stored pair, today's refusal says so on its card; Sokuji does not
   change the languages.
