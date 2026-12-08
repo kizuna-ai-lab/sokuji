@@ -23,7 +23,8 @@ import {
   type ModelBase,
 } from './index';
 import { planConfig } from '../planner';
-import { nativeAsrForLanguage } from '../../../src/lib/local-inference/native/nativeCatalog';
+import { resolveStage } from '../../../src/lib/local-inference/selection/resolveStage';
+import { nativeCandidates } from '../../../src/lib/local-inference/selection/candidates.native';
 import type { NativeModelInfo } from '../../../src/lib/local-inference/native/nativeProtocol';
 import { cardOverride, staticPresets, type GeneratedTtsRow } from './ttsOverrides';
 import { TTS_GENERATED_ROWS } from './ttsGenerated';
@@ -334,15 +335,28 @@ describe('Cohere Transcribe 2 (transcribe.cpp 0.6.0)', () => {
     expect(sizes('cohere-transcribe-2.0-nano')).toEqual({ q4_k_m: 334_728_224, f16: 941_902_880, q8_0: 527_797_280, q6_k: 420_820_000, q5_k_m: 385_788_960 });
   });
 
-  // The app's own pick (renderer `nativeAsrForLanguage`) over the real roster, shaped as the engine sends it.
+  // How the app picks a session's recognizer (renderer `resolveStage` over `nativeCandidates`), over the real roster
+  // shaped as the engine sends it: a chosen model that is downloaded and hears the language is kept; otherwise the
+  // best downloaded one that hears it, Recommended first, then sort order.
   const roster = (): Record<string, NativeModelInfo> => Object.fromEntries(asrModels().map((m) => [m.id, {
     id: m.id, name: m.name, kind: 'asr', languages: [...m.languages], recommended: m.recommended, order: m.sortOrder,
-    repo: m.deployments[0].artifact, sizeBytes: m.sizeBytes, tiers: [],
+    repo: m.deployments[0].artifact, sizeBytes: m.sizeBytes, tiers: [{ tier: 'cpu', backend: 'native_asr', available: true }],
   } as unknown as NativeModelInfo]));
+  const pick = (direction: string, chosen: string, downloaded: string[]) => resolveStage(direction, 'asr',
+    { [direction]: { asr: { modelId: chosen }, translation: { modelId: '' }, tts: { modelId: '' } } },
+    nativeCandidates({ catalog: roster(), statuses: Object.fromEntries(downloaded.map((id) => [id, 'ready' as const])) })).resolved;
 
-  it("a user on today's Cohere card keeps it; one whose model cannot hear the new language moves to Cohere Transcribe 2", () => {
-    expect(nativeAsrForLanguage('ja', 'cohere-transcribe-03-2026', roster())).toBe('cohere-transcribe-03-2026');
-    expect(nativeAsrForLanguage('de', 'sense-voice', roster())).toBe('cohere-transcribe-2.0');
+  it("a user on today's Cohere card keeps it, chosen or on Auto, with Cohere Transcribe 2 downloaded too", () => {
+    const both = ['cohere-transcribe-03-2026', 'cohere-transcribe-2.0'];
+    expect(pick('ja→en', 'cohere-transcribe-03-2026', both)).toMatchObject({ modelId: 'cohere-transcribe-03-2026', source: 'explicit' });
+    expect(pick('ja→en', '', ['cohere-transcribe-03-2026'])).toMatchObject({ modelId: 'cohere-transcribe-03-2026', source: 'auto' });
+  });
+
+  it('a model that cannot hear the new language gives way to the best downloaded one: Cohere Transcribe 2 when it is there', () => {
+    const all = ['sense-voice', 'cohere-transcribe-03-2026', 'cohere-transcribe-2.0-nano', 'cohere-transcribe-2.0'];
+    expect(pick('de→en', 'sense-voice', all)).toMatchObject({ modelId: 'cohere-transcribe-2.0', source: 'auto' });
+    expect(pick('de→en', 'sense-voice', all.slice(0, 3))).toMatchObject({ modelId: 'cohere-transcribe-03-2026', source: 'auto' });
+    expect(pick('de→en', 'sense-voice', ['sense-voice'])).toBeNull();
   });
 });
 
