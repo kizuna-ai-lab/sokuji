@@ -10,13 +10,13 @@ import { describeCause, reportError } from '../diagnostics/report';
 import { planFromStores, subscribePlan } from '../plan/fromStores';
 import { providersIn, transcriptionAccount, transcriptionProvider } from '../plan/read';
 import { legsFor, liveGate } from '../session/appShape';
+import { transcribedOnly } from '../session/conversationSet';
 import type { Runner } from '../session/runner';
 import { microphoneMissing } from '../session/shape';
 import type { ConversationViewState, Readable } from '../view/conversationView';
 import { subscribeUseOwnBalance } from '../session/payerChoice';
 import { useAccountStore } from '../../stores/accountStore';
 import useAudioStore from '../../stores/audioStore';
-import { useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { useRoutingStore } from '../../stores/routingStore';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -57,7 +57,8 @@ export function appSubtitleSession(
       microphoneMissing: (options.microphoneRequired?.() ?? false) && microphoneMissing(intent, audio.selectedInputDevice?.deviceId),
       providerLoaded: found.state === 'ready',
       refusal: liveGate(),
-      transcribesOnly: useLineUpStore.getState().lineUp?.transcriptionOnly === true,
+      // The run whose conversation is on screen, not the switch now: a past run keeps its text (owner, 2026-12-08).
+      transcribesOnly: transcribedOnly(view.get().info),
     });
   };
   let state = read();
