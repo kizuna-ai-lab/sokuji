@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 lingue, 3.600 coppie · clona la tua voce"
+      "description": "60 lingue, 3.600 coppie · clona la tua voce · riconosce la lingua che parlo (quando si traduce solo la mia parte) · nessun modello da eseguire su questo computer"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 lingue (29 parlate) · condividi lo schermo per nomi e termini esatti"
+      "description": "60 lingue (29 parlate) · condividi lo schermo per nomi e termini esatti · clonazione vocale · nessun modello da eseguire su questo computer"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "Servizio compatibile con OpenAI",
       "description": "OpenRouter, DeepSeek, Ollama e altri, all'indirizzo che inserisci"
-    }
+    },
+    "oneStop": "Tutto in uno · senza chiave"
   },
   "logsPanel": {
     "autoScrollOn": "Scorrimento automatico attivo",
@@ -1641,6 +1642,8 @@
     "lineup_source_not_fixed": "{{provider}} deve sapere quale lingua viene parlata. Sceglila al posto di «Rilevamento Automatico», oppure scegli un altro servizio di traduzione.",
     "lineup_pair_not_translated": "{{provider}} non traduce {{source}} → {{target}}. Scegli altre lingue, oppure un altro servizio di traduzione.",
     "lineup_face_to_face_apart": "«Faccia a faccia» richiede un unico servizio per trascrivere e tradurre. Scegli {{provider}} anche per la traduzione, oppure imposta «Dov'è l'altro» su «In una riunione».",
+    "lineup_not_transcribing_alone": "«Tradurre» è disattivato (solo trascrizione) e {{provider}} non può trascrivere da solo. Scegli un altro servizio per la trascrizione oppure riattiva «Tradurre».",
+    "lineup_face_to_face_transcribing_only": "La sola trascrizione non è disponibile faccia a faccia. Riattiva «Tradurre» oppure fai partecipare l'altro da una riunione.",
     "session_in_use": "Un'altra finestra o un altro dispositivo sta usando questo account. Interrompi lì la sessione oppure, se Sokuji si è appena chiuso in modo imprevisto, riprova tra un minuto.",
     "previous_session_ending": "La tua sessione precedente si sta ancora chiudendo. Riprova tra un minuto.",
     "app_capture_lost_using_system_audio": "La cattura dell'app si è interrotta, quindi ora viene tradotto tutto l'audio di sistema.",

@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60言語、3,600の言語ペア · 自分の声をクローン"
+      "description": "60言語、3,600の言語ペア · 自分の声をクローン · 自分が話す言語を自動で判別（自分側だけを翻訳するとき） · このパソコンでモデルを動かす必要なし"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 言語（音声は 29 言語）· 画面を共有すると名前や用語がより正確に"
+      "description": "60 言語（音声は 29 言語）· 画面を共有すると名前や用語がより正確に · 音声クローン · このパソコンでモデルを動かす必要なし"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "OpenAI 互換サービス",
       "description": "OpenRouter、DeepSeek、Ollama など。入力したアドレスで接続"
-    }
+    },
+    "oneStop": "ワンストップ · キー不要"
   },
   "logsPanel": {
     "autoScrollOn": "自動スクロール オン",
@@ -1641,6 +1642,8 @@
     "lineup_source_not_fixed": "{{provider}} には話される言語の指定が必要です。「自動検出」の代わりに言語を選ぶか、別の翻訳サービスを選んでください。",
     "lineup_pair_not_translated": "{{provider}} は {{source}} → {{target}} の翻訳に対応していません。別の言語を選ぶか、別の翻訳サービスを選んでください。",
     "lineup_face_to_face_apart": "「対面」では、文字起こしと翻訳を1つのサービスで行う必要があります。翻訳にも {{provider}} を選ぶか、「相手の場所」を「オンライン会議」にしてください。",
+    "lineup_not_transcribing_alone": "「翻訳」がオフ（文字起こしのみ）で、{{provider}} は単独では文字起こしできません。文字起こしには別のサービスを選ぶか、「翻訳」をオンに戻してください。",
+    "lineup_face_to_face_transcribing_only": "対面では文字起こしのみは使えません。「翻訳」をオンに戻すか、相手をオンライン会議から参加してもらってください。",
     "session_in_use": "別のウィンドウまたはデバイスがこのアカウントを使用しています。そちらでセッションを停止するか、Sokuji が予期せず終了した直後の場合は、1 分ほどしてから再試行してください。",
     "previous_session_ending": "前回のセッションはまだ終了処理中です。1 分ほどしてから再試行してください。",
     "app_capture_lost_using_system_audio": "アプリのキャプチャが停止したため、代わりにシステム音声全体が翻訳されています。",

@@ -138,7 +138,7 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   // chosen, and a compatible service's address missing or unusable.
   model_missing: 'The service does not offer this model: {{detail}}',
   quota: 'The service account has no credit left: {{detail}}',
-  text_model_unset: 'Choose a model for the translation, or type its name, in “Session and audio”.',
+  text_model_unset: 'Choose a model for the translation, or type its name, in “Languages and line-up”.',
   address_missing: "Enter the compatible service's address in “Accounts and keys” before starting.",
   address_invalid: "The compatible service's address cannot be used: {{detail}}",
   // The key is good, its account has not enabled the model in the key's region (Qwen's AccessDenied.Unpurchased, probe 2026-10-23).

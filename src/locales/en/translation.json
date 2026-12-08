@@ -529,11 +529,11 @@
   "providers": {
     "kizunaai_soniox": {
       "name": "KizunaAI",
-      "description": "60 languages, 3,600 pairs · clone your own voice"
+      "description": "60 languages, 3,600 pairs · clone your own voice · detects the language I speak (while only my side is translated) · no models to run on this computer"
     },
     "kizunaai_qwen": {
       "name": "KizunaAI",
-      "description": "60 languages (29 spoken) · share your screen for accurate names and terms"
+      "description": "60 languages (29 spoken) · share your screen for accurate names and terms · voice cloning · no models to run on this computer"
     },
     "openai": {
       "name": "OpenAI Realtime",
@@ -636,7 +636,8 @@
     "openai_compatible": {
       "name": "OpenAI-Compatible Service",
       "description": "OpenRouter, DeepSeek, Ollama and others, at the address you enter"
-    }
+    },
+    "oneStop": "One-stop · no key"
   },
   "logsPanel": {
     "autoScrollOn": "Auto-scroll on",
@@ -1653,6 +1654,8 @@
     "lineup_source_not_fixed": "{{provider}} needs to know the spoken language. Choose it instead of “Auto Detect”, or choose another translation service.",
     "lineup_pair_not_translated": "{{provider}} does not translate {{source}} into {{target}}. Choose other languages, or another translation service.",
     "lineup_face_to_face_apart": "Face-to-face needs one service to transcribe and translate. Choose {{provider}} for translation too, or set “Other side” to “In a meeting”.",
+    "lineup_not_transcribing_alone": "Translate is off (transcribe only), and {{provider}} cannot transcribe on its own. Choose another service for transcription, or turn Translate back on.",
+    "lineup_face_to_face_transcribing_only": "Transcribe only is not available face to face. Turn Translate back on, or have the other side join from a meeting.",
     "session_in_use": "Another window or device is using this account. Stop the session there, or if Sokuji just closed unexpectedly, try again in a minute.",
     "previous_session_ending": "Your previous session is still ending. Please try again in a minute.",
     "app_capture_lost_using_system_audio": "The app capture stopped, so all system audio is being translated instead.",
