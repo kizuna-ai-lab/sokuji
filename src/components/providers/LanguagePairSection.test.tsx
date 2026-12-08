@@ -673,6 +673,17 @@ describe('LanguagePairSection — transcription only', () => {
     expect(onChange).toHaveBeenCalledWith({ source: 'ja', target: 'zh' });
   });
 
+  // An automatic source is no language to hand to the hidden target: the swap would leave "detect" as the other side's language.
+  it('Me: an automatic source is not swapped into the hidden target when the target\'s language is chosen', () => {
+    const onChange = draw({ source: AUTO, target: 'ja' }, vi.fn(), { sentence: only('speaker'), provider: alone });
+    fireEvent.change(screen.getByLabelText('settings.langSentence.iSpeak'), { target: { value: 'ja' } });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const [next] = onChange.mock.calls[0] as [{ source: string; target: string }];
+    expect(next.source).toBe('ja');
+    expect(next.target).not.toBe(AUTO);
+    expect(next.target).not.toBe('ja');
+  });
+
   it('off: the target list still leaves out the source, as today', () => {
     draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: { mode: 'participant', textOnly: false }, provider: alone });
     expect(codesOf(screen.getByLabelText('settings.langSentence.theySpeak'))).toEqual(['ja', 'zh']);

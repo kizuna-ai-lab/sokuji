@@ -125,7 +125,14 @@ describe('transcription only on the Line-up tab', () => {
     expect(within(select).getAllByRole('option').some((o) => (o as HTMLOptionElement).value === 'kizunaai_qwen')).toBe(true);
     // The others are cut to the ones that can.
     expect(within(select).getAllByRole('option').some((o) => (o as HTMLOptionElement).value === 'openai')).toBe(false);
-    expect(within(select.closest('.lineup-stage') as HTMLElement).getAllByText('This service cannot transcribe on its own.').length).toBeGreaterThan(0);
+    const joint = select.closest('.lineup-stage') as HTMLElement;
+    expect(within(joint).getAllByText('This service cannot transcribe on its own.')).toHaveLength(1);
+    // The card holds transcription and translation: the translation part is not used this time, the transcription part is.
+    expect(within(joint).getAllByText('Not used this time')).toHaveLength(1);
+    expect(within(joint).getAllByText(SOON)).toHaveLength(1);
+    // The speech card beside it says the same.
+    expect(within(card('Speech')).getAllByText('Not used this time')).toHaveLength(1);
+    expect(within(card('Speech')).getAllByText(SOON)).toHaveLength(1);
     // Sokuji never switches it.
     expect(useLineUpStore.getState().lineUp?.transcription).toBe('kizunaai_qwen');
   });
