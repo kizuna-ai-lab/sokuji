@@ -5,7 +5,7 @@
  * (`transcriptionOnly`), composed as the transcriber alone. Sockets are fake and the service is a stub `fetch`;
  * nothing reaches a network.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { beforeAll, describe, it, expect, vi } from 'vitest';
 import type { SessionContext, StartRequest } from '../../lib/contract/adapter';
 import { checkConformance, recordConformance } from '../../lib/contract/conformance';
 import { createVirtualClock } from '../../lib/contract/clock';
@@ -436,8 +436,10 @@ function hostedRun(o: { voice: 'fake' | 'hosted'; only?: boolean; legs?: LegName
 }
 
 describe("Kizuna AI's Soniox transcribing alone, through the runner", () => {
+  // The runner reads the released catalog to name each stage; every case here depends on it.
+  beforeAll(() => registerReleasedCatalog());
+
   it('a line-up with Translate off runs the transcriber alone: the text-only lease request, one unit started, source segments and no translation', async () => {
-    registerReleasedCatalog();
     // The participant switch is on and the run is not text-only: the plan still speaks nowhere.
     const h = hostedRun({ voice: 'hosted', only: true, textOnly: false, participantSpeech: true });
     await h.start();
@@ -569,5 +571,11 @@ describe('a line-up with Translate off, on the fake transcriber', () => {
     const opened = rec.log.filter((e) => e.kind === 'segmentOpened').map((e) => e.payload as { side: string });
     expect(opened.length).toBeGreaterThan(0);
     expect(opened.every((e) => e.side === 'source')).toBe(true);
+    // Nothing else reaches the conversation either: every text and close is of a source segment, and no audio or speech arrives.
+    const sources = new Set(rec.log.filter((e) => e.kind === 'segmentOpened').map((e) => (e.payload as { ref: number }).ref));
+    const ofSegment = rec.log.filter((e) => e.kind === 'segmentText' || e.kind === 'segmentClosed');
+    expect(ofSegment.length).toBeGreaterThan(0);
+    expect(ofSegment.every((e) => sources.has((e.payload as { ref: number }).ref))).toBe(true);
+    expect(rec.log.filter((e) => ['audio', 'speechRanges', 'lateSpeech'].includes(e.kind))).toEqual([]);
   });
 });
