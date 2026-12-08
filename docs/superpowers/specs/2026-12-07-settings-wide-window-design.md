@@ -26,6 +26,15 @@ The owner chose from sketches of every option, each a CSS layer over the real ap
   frame, Display in two columns); C2a (a fixed 420px name column with the control right after it, rules still 1200px
   long); a 1200px grouped box with controls at the far right (brings the 1100px gap back).
 
+## Revised (owner, 2026-12-08)
+
+On the built page the two widths (760px for the name-and-control categories, 1200px for the rest) made the column's
+right edge jump when switching categories. From shots of every category at 760, 900 and 1000px, the owner chose one
+width for all of them: **900px**. It replaces the 1200px column and the 760px rule above, and Goals 1 and 4 read with
+900px. A name and its control can now be up to about 870px apart in a box, more than Goal 3's 700px; the owner accepted
+that for one steady column. 900px is a maximum: a 1280×800 window fits it beside the navigation, a narrower window
+narrows it.
+
 ## Goals
 
 1. On a wide window the content column is at most 1200px and centred in the space right of the navigation; the empty
