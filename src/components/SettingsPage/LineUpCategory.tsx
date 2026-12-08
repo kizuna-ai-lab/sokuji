@@ -689,6 +689,7 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
             // options are not merged). Stages that merely use the same provider keep their own cards.
             // The card holding the transcription is the `lineup-transcription` target: what importing a recording needs.
             // `data-stages` lets a target name any stage of a shared card: `lineup-translation` finds the card holding it.
+            // Each stage's part of a shared card is `lineup-<stage>-part`, where the drawing's stage names go.
             <div className={`lineup-stage${joint || partners.length > 0 ? ' is-joint' : ''}`} key={stages.join('+')}
               id={`lineup-${first}-section`} data-stages={stages.join(' ')}>
               {joint ? (
@@ -702,7 +703,7 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
                   {!partable && select}
                   {partnersLine}
                   {stages.map((stage) => (
-                    <div className="lineup-stage__part" key={stage}>
+                    <div className="lineup-stage__part" key={stage} id={`lineup-${stage}-part-section`}>
                       {head(stage)}
                       {/* A stage that can be given to another service keeps a choice of its own in the shared card. */}
                       {partable && (stage === first ? select : selectFor(stage, titleOf(stage)))}

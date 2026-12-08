@@ -62,7 +62,7 @@ describe('SessionFlow — the boxes follow the plan', () => {
     render(<SessionFlow locked={false} />);
     expect(stageBoxes('mine')).toEqual(['Transcribe | Translate', 'Speech']);
     expect(stageBoxes('theirs')).toEqual(['Transcribe | Translate', 'Speech']);
-    expect(tip('Transcribe + translate')).toContain('Transcribe + translate · Soniox');
+    for (const name of ['Transcribe', 'Translate']) expect(tip(name)).toContain('Transcribe + translate · Soniox');
     expect(tip('Speech')).toContain('Speech · Soniox');
   });
 
@@ -143,7 +143,7 @@ describe('SessionFlow — the boxes follow the plan', () => {
 });
 
 describe('SessionFlow — the parts take their state from the stores', () => {
-  const box = (text: string) => [...document.querySelectorAll('.sound-flow__box')].find((b) => b.textContent === text)!;
+  const box = (text: string) => [...document.querySelectorAll('.sound-flow__box')].find((b) => [...b.querySelectorAll('text')].map((t) => t.textContent).join('') === text)!;
 
   it('the microphone and the other side\'s input follow their mute switches', () => {
     useAudioStore.setState({ isMicMuted: true, isParticipantMuted: true });
@@ -274,7 +274,7 @@ describe('SessionFlow — the drawing or the switch list', () => {
 // Spec §7.2–§7.3: the whole system captured as the other side's voice is the conflict the drawing marks in amber.
 describe('SessionFlow — the whole-system conflict', () => {
   const SYSTEM = { deviceId: 'default', label: 'Entire system' };
-  const box = (text: string) => [...document.querySelectorAll('.sound-flow__box')].find((b) => b.textContent === text)!;
+  const box = (text: string) => [...document.querySelectorAll('.sound-flow__box')].find((b) => [...b.querySelectorAll('text')].map((t) => t.textContent).join('') === text)!;
   const iHearLine = () => document.querySelector('[data-leg="iHear"]')!;
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ width: 800 } as DOMRect));
@@ -298,7 +298,7 @@ describe('SessionFlow — the whole-system conflict', () => {
   it('sends the amber box to the other side\'s source', () => {
     render(<SessionFlow locked={false} />);
     // The box's way in is the group around it; the click goes there, so a box with no group fails.
-    fireEvent.click(box("The other side's voice").closest('.sound-flow__go')!);
+    fireEvent.click(box("The other side's voice").querySelector('.sound-flow__go')!);
     expect(useSettingsStore.getState().settingsNavigationTarget).toBe('participant-source');
   });
 

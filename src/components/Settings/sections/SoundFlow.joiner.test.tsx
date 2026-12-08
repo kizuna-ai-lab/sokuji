@@ -21,9 +21,10 @@ const PROPS: SoundFlowProps = {
 describe('SoundFlow merged name', () => {
   it('joins stage names with the locale joiner', () => {
     const { container } = render(<SoundFlow {...PROPS} onGo={() => {}} />);
-    const names = [...container.querySelectorAll('[role="button"]')].map((b) => b.getAttribute('aria-label') ?? '');
-    expect(names.some((n) => n.includes('Translate＋Speech'))).toBe(true);
-    expect(names.some((n) => n.includes(' + '))).toBe(false);
+    // A merged box's whole name is in its stages' hover tips.
+    const tips = [...container.querySelectorAll('[role="button"] > title')].map((t) => t.textContent ?? '');
+    expect(tips.some((n) => n.includes('Translate＋Speech'))).toBe(true);
+    expect(tips.some((n) => n.includes(' + '))).toBe(false);
     expect(container.textContent).not.toContain('Translate + Speech');
   });
 });

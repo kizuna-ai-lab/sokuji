@@ -118,6 +118,11 @@ const TARGETS: Record<string, Target> = {
   notesAfterSession: { category: 'history', anchor: 'notes-after-session' },
   // The card that holds the transcription stage: what importing a recording needs.
   'lineup-transcription': { category: 'lineup', tab: 'lineup', anchor: 'lineup-transcription' },
+  // The drawing's stage names, each to its own stage (owner, 2026-12-09): its part of a card it shares with other
+  // stages, or its own card.
+  'lineup-transcription-part': { category: 'lineup', tab: 'lineup', anchor: 'lineup-transcription-part', fallback: 'lineup-transcription' },
+  'lineup-translation-part': { category: 'lineup', tab: 'lineup', anchor: 'lineup-translation-part', fallback: 'lineup-translation' },
+  'lineup-speech-part': { category: 'lineup', tab: 'lineup', anchor: 'lineup-speech-part', fallback: 'lineup-speech' },
 };
 
 /**

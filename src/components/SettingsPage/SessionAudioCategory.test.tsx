@@ -95,6 +95,9 @@ const lineupTargets: Array<[string, string, typeof local?]> = [
   ['lineup', 'lineup-section'], ['provider-options', 'provider-options-section'],
   ['lineup-translation', 'lineup-translation-section'], ['lineup-speech', 'lineup-speech-section'],
   ['lineup-notes', 'lineup-notes-section'], ['lineup-transcription', 'lineup-transcription-section'],
+  // The drawing's ways in to one stage: a card of its own here, where the stage has no part in a shared card.
+  ['lineup-transcription-part', 'lineup-transcription-section'], ['lineup-translation-part', 'lineup-translation-section'],
+  ['lineup-speech-part', 'lineup-speech-section'],
 ];
 
 const tab = (name: string) => screen.getByRole('tab', { name });
@@ -315,6 +318,20 @@ describe('the session and audio page', () => {
     const card = document.getElementById('lineup-transcription-section')!;
     expect(card.dataset.stages).toBe('transcription translation');
     expect(card).toHaveClass('highlight');
+  });
+
+  // Owner, 2026-12-09: the drawing's "Translate" in a merged box goes to the translation, not to the card's top.
+  it.each(['transcription', 'translation'])("the drawing's %s lands on that stage's part of the shared card", (stage) => {
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null }, stored: true });
+    runsOn('soniox');
+    render(<SettingsPage onClose={vi.fn()} />);
+    go(`lineup-${stage}-part`);
+    settle();
+    const card = document.getElementById('lineup-transcription-section')!;
+    const part = document.getElementById(`lineup-${stage}-part-section`)!;
+    expect(card.contains(part)).toBe(true);
+    expect(part).toHaveClass('highlight');
+    expect(card).not.toHaveClass('highlight');
   });
 
   it('says "Partly locked during a session" in the sidebar, locks the Line-up tab and the mode, and leaves the Audio tab as partly locked as before', () => {
