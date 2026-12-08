@@ -84,7 +84,10 @@ The `--component sokuji` flag is mandatory: without it the upstreams' own instal
     copy, and (since transcribe.cpp 0.5.x) skips installing transcribe.cpp's backend-registration
     filter: that needs a ggml patch transcribe.cpp carries on its own copy
     (`patches/ggml/0002-backend-reg-filter.patch`), serves only its allowed-backend mask, which we never
-    set, and in our shared registry it would filter llama.cpp's and audio.cpp's backends too
+    set, and in our shared registry it would filter llama.cpp's and audio.cpp's backends too; and
+    (since 0.6.0) leaves `transcribe_device_info.device_uuid` NULL ("unknown"): the field it copies,
+    `ggml_backend_dev_props::device_uuid`, comes from another of those patches
+    (`patches/ggml/0006-dev-props-device-uuid.patch`), and sokuji-native never reads transcribe's device info
   - `audio.cpp.json` — makes audio.cpp reuse our ggml target instead of building its own copy,
     keeps its trace-log formatter off `std::to_chars(double)` (macOS 13.3+; the libraries target 11.0),
     and builds its static eSpeak-ng with a `SOKUJI_ESPEAK_PATH_HOME`-byte (1024) data path buffer instead of
@@ -549,4 +552,6 @@ eSpeak-ng data is checked again before each reuse, and its one-time warning is n
 `native-v1.6.0`: batch 4's speech families — ZipVoice, Voxtral TTS, Breeze TTS 2, Fish Audio S2 Pro and OuteTTS (OuteTTS
 has no app card yet: kizuna-ai-lab/sokuji#918); Sokuji sets OuteTTS's token budget from the text, so a long voice clip no
 longer cuts a short sentence off; Qwen3-TTS's op recording is re-recorded for its target-language prompt.
-Current native version is 1.6.0 (ABI 3).
+`native-v1.7.0`: transcribe.cpp 0.6.0 and its new recognition family, Cohere Transcribe 2 (`cohere_v2`, two sizes); the
+new `transcript_style` run parameter is left at DEFAULT, which is verbatim for `cohere_v2` and ignored by every other family.
+Current native version is 1.7.0 (ABI 3).

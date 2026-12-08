@@ -13,5 +13,10 @@
     "file": "src/transcribe.cpp",
     "old": "static const bool s_backend_reg_filter_installed = [] {\n    ggml_backend_set_reg_filter(&backend_reg_filter);\n    return true;\n}();",
     "new": "// sokuji-native: transcribe.cpp 0.5.x installs a backend-registration filter into ggml through its own ggml\n// patch (patches/ggml/0002-backend-reg-filter.patch), which our shared upstream ggml does not carry. The\n// filter only serves transcribe's allowed-backend mask, which sokuji-native never sets, and in a shared\n// registry it would filter llama.cpp's and audio.cpp's backends too. Not installed.\nstatic const bool s_backend_reg_filter_installed = [] {\n    (void)&backend_reg_filter;\n    return true;\n}();"
+  },
+  {
+    "file": "src/transcribe.cpp",
+    "old": "    staged.device_uuid  = props.device_uuid;\n",
+    "new": "    // sokuji-native: ggml_backend_dev_props::device_uuid comes from transcribe.cpp's own ggml patch\n    // (patches/ggml/0006-dev-props-device-uuid.patch), which our shared upstream ggml does not carry.\n    // sokuji-native never reads transcribe's device info, so the field stays NULL (\"unknown\").\n    staged.device_uuid  = nullptr;\n"
   }
 ]
