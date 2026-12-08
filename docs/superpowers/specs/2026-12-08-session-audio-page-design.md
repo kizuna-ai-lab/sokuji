@@ -148,17 +148,24 @@ The page-level line while a session runs (`settingsPage.lockedLine`) stays.
 
 - It moves out of `SpeechOutputSection` to the top part. Its inputs come from hooks the Speech section reads today
   (`useHearingRows`, `useVbCablePresence`, the passthrough fields of `useAudioContext`, the turn mode, the platform,
-  face-to-face; `SpeechOutputSection.tsx:119-136`) plus the plan's stage groups and the notes card's state. Whether the
+  face-to-face; `SpeechOutputSection.tsx:119-136`) plus the plan's units (§6.2) and the two notes switches. Whether the
   drawing reads them itself or a small wrapper does is the builder's call.
 - The figure caption stays ("Where the sound goes. Lit lines are on now …"); its wording may be adjusted to the
   colour scheme.
 
 ### 6.2 Stage boxes
 
-- Today each side draws "Translate" then "Speech" (`SoundFlow.tsx:119-120, 136-137`). After: the boxes are the line-up's
-  stage groups, the same grouping the Line-up tab's cards use: "Transcribe" and "Translate" apart when two services do
-  them, one "Transcribe + translate" box when one service does both, one "Transcribe + translate + speech" box when one
-  service does all three. "Speech" keeps today's label 「生成语音」.
+- Today each side draws "Translate" then "Speech" (`SoundFlow.tsx:119-120, 136-137`). After: one box per unit of the
+  composed plan, that is, as the session will actually run, which is what the owner's examples describe:
+  - KizunaAI (Soniox) on all three stages: "Transcribe + translate", then "Speech" (two units);
+  - KizunaAI (Qwen): one "Transcribe + translate + speech" box (one unit, `lib/plan/compose.ts:50-65`);
+  - This device doing all three: one box, as it runs one unit (`providers/localInference/provider.ts:62-81`);
+  - Soniox transcribing, Bing translating, Edge speaking: three boxes.
+  "Speech" keeps today's label 「生成语音」. The cards keep their own grouping (`LineUpCategory.tsx:419-428`); the two
+  may differ, and a merged box goes to the card holding its first stage.
+- With no plan (the line-up is refused, or providers' settings are still loading): one box per stage.
+- With transcription only on: a "Transcribe" box for the transcription unit, then "Translate" and "Speech" boxes drawn
+  off, one per stage, whatever the kept line-up's grouping (the owner-approved transcription-only mockup).
 - The boxes keep the order transcribe → translate → speech, so merging or splitting never moves a box to the other
   side of another. Total width stays within today's 660-unit view box.
 - Each box's hover tip names its service (e.g. "Transcribe · KizunaAI (Soniox)") along with where it goes.
@@ -168,7 +175,8 @@ The page-level line while a session runs (`settingsPage.lockedLine`) stays.
 ### 6.3 Notes box
 
 - Beside the flow, under the boxes, with no line into it (notes are written from both sides' original text).
-- On while the notes card's service is ready to write notes, dashed otherwise. Clicking it goes to `lineup-notes`.
+- On while live notes or notes after a session are switched on (`settingsStore.ts:83-87`), off otherwise. The drawing
+  does not run the notes service's readiness check; the card shows that. Clicking it goes to `lineup-notes`.
 
 ### 6.4 Clickable parts
 
@@ -200,7 +208,23 @@ Every part goes there whatever its state and whichever side is dimmed, as today 
 - Green means the part is configured on, not that a session is running or sound is flowing.
 - Hover and keyboard focus keep today's rule (`SettingsPage.scss:1053-1063`: primary colour and underlined name). Since
   lit boxes are now green, the underline is what tells focus apart.
-- A side the mode does not use keeps `opacity: .3`.
+- A side the mode does not use keeps `opacity: .3`, and its parts are drawn off.
+
+When each part is on (the rules of the owner-approved mockups):
+
+| Part | On when |
+|---|---|
+| My microphone | my side is used and the microphone is on |
+| The other side's voice | the other side is used and its input is on; amber per §7.2 |
+| Transcribe, Translate, or a merged box | its side is used and the stage runs (translate is off with transcription only) |
+| Speech box | its side is used and its speech switch is on ("Translation the other side hears" for mine, the effective "Translation I hear" for theirs) |
+| A box holding all three stages | its side is used; the line out of it follows the speech switch |
+| Virtual microphone → the other side | there is a virtual microphone and something goes into it (the translation the other side hears, or passthrough) |
+| My playback device | something plays there (the translation I hear, or "I hear it too") |
+| Notes | §6.3 |
+
+Only the other side's voice is ever amber. A stage box does not show its service's readiness (key, sign-in, model);
+the card below does.
 
 ## 7. "Hear" greyed by whole-system capture
 
@@ -265,6 +289,12 @@ Every part goes there whatever its state and whichever side is dimmed, as today 
   choices stay as they are. A stored line-up without it reads as off.
 - The setup wizard writes the switch off whenever it writes a line-up (`components/SetupWizard/lineUpOf.ts`).
 - Locked during a session with the rest of the Line-up tab.
+- Choosing a transcriber while the switch is on goes through today's `choose()` (`lib/plan/choose.ts:58-99`), which may
+  move a bound stage as it does today (e.g. leaving KizunaAI (Soniox) moves its bound translation), so the kept line-up
+  stays valid for when the switch goes off. "Kept" means the switch itself never clears translation or speech.
+- The language choices stay as stored. Each side's list offers the transcriber's source languages. When the switch
+  goes off and the translator cannot translate the stored pair, today's refusal says so on its card; Sokuji does not
+  change the languages.
 
 ### 8.3 Which services
 
@@ -301,7 +331,7 @@ Required:
   card text. Such providers are not offered (§8.3), so the refusal is met only by a choice made before the switch was
   turned on.
 - Every reader of the translation or speech stage treats a missing stage as "not running": `describePlan`,
-  `contextsFor` (`legSpeaks`), `planLanguages` (sources from the transcriber, no targets), `checkPlan`, `servesSpeech`,
+  `contextsFor` (`legSpeaks`), `planLanguages` (each side's language from the transcriber's sources, no translation targets), `checkPlan`, `servesSpeech`,
   `stagesOf`, `checkStagesOf`, `stageIdsFor`, the Kizuna lease request, `useFaceToFace`
   (`lib/session/shape.ts:114-171`, `lib/plan/checks.ts:59-130`, `lib/plan/read.ts:32-58`, `lib/lineup/catalog.ts:109-113`,
   `providers/soniox/leaseRequest.ts:66-80`, `components/MainPanel/useFaceToFace.ts:39-57`). How the plan type says a
@@ -412,6 +442,13 @@ en and zh_CN as below; every other locale gets its translation in the same chang
 11. With transcription only, the translation and speech choices are kept, the selects stay usable, the Audio tab's
     speech rows are greyed with a reason, and the transcript shows original text rather than going blank.
 12. The setup wizard turns transcription only off when it writes a line-up.
+13. The drawing's boxes follow the plan's units (how the session runs), not the cards' grouping: KizunaAI (Qwen) and
+    This device doing all three stages are one box; KizunaAI (Soniox) is two.
+14. Parts are on or off by the rules in §6.5's second table; only the other side's voice is ever amber; stage boxes do
+    not show readiness.
+15. The notes box is on while live notes or notes after a session are switched on.
+16. With transcription only on, choosing a transcriber works as today and may move a bound stage, so switching back
+    finds a valid line-up; the other side's language list offers the transcriber's languages.
 
 ## 12. Testing
 
