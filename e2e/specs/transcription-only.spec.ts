@@ -41,31 +41,35 @@ test('with Translate off the session transcribes alone, and a leg set to transla
   // What the transcriber heard is shown although the leg is set to translations; nothing is translated.
   await expect(page.getByText('Hello. How are you today?').first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('I am fine, thank you.', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(/\[ja\]/)).toHaveCount(0);
   await mainAction(page).click();
   await expect(mainAction(page)).toBeEnabled({ timeout: 30_000 });
+  // The stored display mode was never rewritten: the leg is still set to translations only.
+  const meMode = page.locator('.display-mode-btn[data-scope="speaker"]');
+  await expect(meMode).toHaveAttribute('data-mode', 'translation');
+  // Show both lines (translations, original, off, both): no translation row exists, so the translator did not run.
+  for (let i = 0; i < 3; i++) await meMode.click();
+  await expect(meMode).toHaveAttribute('data-mode', 'both');
+  await expect(page.getByText('Hello. How are you today?').first()).toBeVisible();
+  await expect(page.getByText(/\[ja\]/)).toHaveCount(0);
   expect(sokuji.errors).toEqual([]);
   await sokuji.close();
 });
 
 test('face to face with transcription only is refused, and the notice says why', async ({ launchApp }) => {
-  // Translate is off and the other side is beside me. The fake transcriber does not run face to face, so
-  // "beside me" is offered only as a refused choice, and the line-up asks to transcribe alone. (The Translate switch
-  // is greyed once face to face is asked, so this is what the user is left with after asking it with Translate off.)
-  const sokuji = await launchApp({
-    seed: seedOf({
-      'audio.mode': 'both',
-      'audio.otherSide': 'beside',
-      'settings.lineup': JSON.stringify({ version: 2, stages: { transcription: 'fake_transcriber', translation: 'fake_translator', speech: 'fake_voice', summarisation: null, transcriptionOnly: true } }),
-    }),
-  });
+  // The other side is already beside me, but the mode is Me: Translate can be switched off (it is greyed only in
+  // Both). Face to face is then asked by moving to Both, and the start gate refuses it.
+  const sokuji = await launchApp({ seed: seedOf({ 'audio.mode': 'speaker', 'audio.otherSide': 'beside' }) });
   const { page } = sokuji;
-  // The start gate refuses this shape: Start is not offered, and the panel says why.
-  await expect(mainAction(page)).toBeDisabled({ timeout: 30_000 });
+  await turnTranslateOff(page);
+
+  await page.locator('[data-tour="mode-picker"]').getByRole('button', { name: /^Both/ }).click();
+  // The notice first: Start is also disabled while the provider loads, so disabled alone proves nothing.
   await expect(page.getByText(FACE_TO_FACE_NOTICE).first()).toBeVisible({ timeout: 30_000 });
+  await expect(mainAction(page)).toBeDisabled();
   // The choice stays on show, so the user can put the other side back in a meeting.
   await page.locator('[data-tour="mode-picker"]').getByRole('button', { name: /^Both/ }).click();
   await expect(page.getByRole('radio', { name: /Beside me/ })).toBeChecked();
   await page.keyboard.press('Escape');
+  expect(sokuji.errors).toEqual([]);
   await sokuji.close();
 });
