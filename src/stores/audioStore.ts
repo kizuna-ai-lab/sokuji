@@ -491,14 +491,16 @@ const useAudioStore = create<AudioStore>()(
       if (participantSourcesRead) return participantSourcesRead;
       if (Date.now() - participantSourcesReadAt < PARTICIPANT_SOURCES_FRESH_MS) return Promise.resolve();
       const startedAt = refreshGeneration;
+      const appliedAtStart = refreshApplied;
       participantSourcesRead = (async () => {
         try {
           const fresh = await listSystemAudioSources();
           // Nothing to list (web, extension, no system audio, or a failed read, which the lister reports as []): there
           // is nothing to update, and the next open intent may read again.
           if (fresh.length === 0) return;
-          // A refresh started meanwhile owns the list; this one stays unstamped so the next intent may read.
-          if (startedAt !== refreshGeneration) return;
+          // A refresh that started, or applied its list, since this read began owns the list (a refresh already running
+          // when the read began may apply first and hold the newer one); this one stays unstamped so the next intent may read.
+          if (startedAt !== refreshGeneration || appliedAtStart !== refreshApplied) return;
           get().setParticipantSources(fresh, { keepChoice: true });
           participantSourcesReadAt = Date.now();
         } catch (error) {

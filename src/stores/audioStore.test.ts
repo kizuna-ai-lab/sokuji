@@ -1183,6 +1183,23 @@ describe('audioStore - readParticipantSources', () => {
       await read;
       expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:77']);
     });
+
+    it('a read started after a refresh began, which returns after the refresh applied, does not replace its list', async () => {
+      const SLACK: AudioDevice = { deviceId: 'app:pid:9', label: 'Slack', appKey: 'slack' };
+      const release = hold();
+      const refresh = useAudioStore.getState().refreshDevices();
+      let releaseRead!: (v: AudioDevice[]) => void;
+      mockListSystemAudioSources.mockImplementationOnce(() => new Promise<AudioDevice[]>((r) => { releaseRead = r; }));
+      const read = useAudioStore.getState().readParticipantSources();
+      mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM_PID77, SLACK]);
+      release();
+      await refresh;
+      expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:77', 'app:pid:9']);
+      releaseRead([DEFAULT_PARTICIPANT_SOURCE]);
+      await read;
+
+      expect(ids()).toEqual(['desktop-audio-loopback', 'app:pid:77', 'app:pid:9']);
+    });
   });
 
   // The later request wins: a list read before a refresh must not replace the refresh's.
