@@ -127,6 +127,22 @@ describe('SessionFlow — the parts take their state from the stores', () => {
     expect(box('Notes')).toHaveClass('is-on');
   });
 
+  // Spec §5.6: the notes box appears only where the notes card does (Electron).
+  it('draws the notes box in Electron', () => {
+    render(<SessionFlow locked={false} />);
+    expect(box('Notes')).toBeDefined();
+    expect(document.querySelector('[data-leg="notesMine"]')).not.toBeNull();
+  });
+
+  it.each(['extension', 'web'] as const)('draws no notes box, feed lines or way in to the notes card in the %s build', (platform) => {
+    env.platform = platform;
+    render(<SessionFlow locked={false} />);
+    expect(document.querySelector('.sound-flow')).not.toBeNull();
+    expect(document.querySelector('[data-box="notes"]')).toBeNull();
+    expect(document.querySelector('[data-leg^="notes"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Go to the “Notes” setting"]')).toBeNull();
+  });
+
   it('draws no passthrough line where there is no virtual microphone (the browser)', () => {
     env.platform = 'web';
     render(<SessionFlow locked={false} />);

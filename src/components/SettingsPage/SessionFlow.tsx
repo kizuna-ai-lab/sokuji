@@ -12,7 +12,7 @@ import { useAudioContext } from '../../stores/audioStore';
 import { useNavigateToSettings, useSettingsStore } from '../../stores/settingsStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import { useVbCablePresence } from '../../stores/vbCableStore';
-import { getEnvironment } from '../../utils/environment';
+import { getEnvironment, isElectron } from '../../utils/environment';
 import { SoundFlow, type FlowGroup } from '../Settings/sections/SoundFlow';
 import { useHearingRows } from '../MainPanel/useHearingRows';
 
@@ -54,7 +54,8 @@ export function SessionFlow({ locked }: { locked: boolean }) {
       virtualBus={virtualBus}
       // The whole-system conflict's rule comes with the sentence's amber mark.
       conflict="none"
-      notes={{ on: notesOn }}
+      // The notes card exists only in Electron, so the box and its way in appear only there (spec §5.6).
+      notes={isElectron() ? { on: notesOn } : undefined}
       onGo={navigateToSettings}
     />
   );
