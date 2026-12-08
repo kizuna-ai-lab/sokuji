@@ -87,7 +87,9 @@ export function asksVoiceAlone(shape: Partial<Pick<RunShape, 'plan'>>): boolean 
  * Soniox alone, so never this.
  */
 export function asksTranscriptionAlone(shape: Partial<Pick<RunShape, 'plan'>>): boolean {
-  return shape.plan !== undefined && servesTranscription(shape.plan, KIZUNA_SONIOX) && shape.plan.byStage.translation.provider.id !== KIZUNA_SONIOX.id;
+  const translating = shape.plan?.byStage.translation;
+  // A plan that only transcribes has no other provider translating: not this.
+  return shape.plan !== undefined && servesTranscription(shape.plan, KIZUNA_SONIOX) && translating !== undefined && translating.provider.id !== KIZUNA_SONIOX.id;
 }
 
 /**

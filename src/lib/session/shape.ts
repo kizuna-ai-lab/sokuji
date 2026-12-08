@@ -112,7 +112,8 @@ export function contextFor(plan: RunPlan, provider: Pick<AnyProvider, 'id'>, con
  */
 export function planLanguages(shape: Pick<RunShape, 'plan' | 'accounts'>): Pick<AnyProvider, 'languages'> {
   const heard = transcriptionProvider(shape.plan);
-  const translating = unitFor(shape.plan, 'translation');
+  // A plan that only transcribes has no translator: its transcriber's own language lists answer.
+  const translating = unitFor(shape.plan, 'translation') ?? unitFor(shape.plan, 'transcription');
   const translated = translating.provider;
   const sHeard = accountOf(shape, heard).settings;
   const sTranslated = accountOf(shape, translated).settings;

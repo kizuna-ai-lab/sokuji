@@ -343,7 +343,7 @@ describe('startComposite over a text unit and a speech unit: speech', () => {
     const [degraded, frame] = h.rec.log;
     // The run files an error under the unit of the stage the event names (`providerOf` in `session/run.ts`).
     for (const e of [degraded, frame]) expect(e.payload).toMatchObject({ runStage: 'speech' });
-    expect(unitFor(h.plan, (degraded.payload as { runStage: 'speech' }).runStage).provider.id).toBe('fake_voice');
+    expect(unitFor(h.plan, (degraded.payload as { runStage: 'speech' }).runStage)!.provider.id).toBe('fake_voice');
   });
 
   it("leaves the text unit's own events untagged", async () => {

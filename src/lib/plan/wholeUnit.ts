@@ -123,5 +123,6 @@ export function wholePlan(p: AnyProvider): RunPlan {
  * run on it alone, under its default settings, which no unit reads for these.
  */
 export function capabilitiesAlone(p: AnyProvider, stage: RunStage): UnitCapabilities {
-  return wholePlan(p).byStage[stage].unit.capabilities(p.settings.defaults);
+  // `wholePlan` names a unit on every stage.
+  return wholePlan(p).byStage[stage]!.unit.capabilities(p.settings.defaults);
 }

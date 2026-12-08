@@ -64,7 +64,7 @@ describe('openTtsSlot', () => {
       },
     } as never);
     const found = planFromStores();
-    expect(found.state === 'ready' && found.plan.byStage.speech.provider.id).toBe('edge');
+    expect(found.state === 'ready' && found.plan.byStage.speech?.provider.id).toBe('edge');
     openTtsSlot('speaker');
     expect(useSettingsStore.getState().engineSlotTarget).toBeNull();
     expect(useSettingsStore.getState().settingsNavigationTarget).toBe('edge-voices');

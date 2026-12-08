@@ -56,6 +56,7 @@ export function describePlan(plan: RunPlan, configs: PlanConfigs): Models {
   const models: Models = {};
   for (const stage of RUN_STAGES) {
     const planned = unitFor(plan, stage);
+    if (!planned) continue;
     let said = described.get(planned);
     if (!said) {
       said = planned.unit.describe(configs.get(planned));

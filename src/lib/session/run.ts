@@ -803,7 +803,7 @@ export class Run {
    * that transcribes, which the run is named by.
    */
   private providerOf(stage: RunStage | undefined): string {
-    return stage === undefined ? this.providerId : unitFor(this.shape.plan, stage).provider.id;
+    return stage === undefined ? this.providerId : unitFor(this.shape.plan, stage)?.provider.id ?? this.providerId;
   }
 
   /** A clip's speed facts. The speed-up may be lost, the speech may not: a failure plays the clip with none. */

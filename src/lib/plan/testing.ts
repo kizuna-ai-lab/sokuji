@@ -232,6 +232,11 @@ export function separatePlan(transcription: PlannedUnit, translation: PlannedUni
   return { units: [alone, translation, speech], byStage: { transcription: alone, translation, speech } };
 }
 
+/** The plan of a unit that only transcribes: no unit translates or speaks. */
+export function transcribingPlan(unit: PlannedUnit): RunPlan {
+  return { units: [unit], byStage: { transcription: unit } };
+}
+
 /** The plan of a text unit that transcribes and translates and a speech unit that speaks. */
 export function textAndSpeechPlan(text: PlannedUnit, speech: PlannedUnit): RunPlan {
   return { units: [text, speech], byStage: { transcription: text, translation: text, speech } };

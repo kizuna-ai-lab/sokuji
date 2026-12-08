@@ -12,7 +12,7 @@ import { useSettingsStore } from '../../stores/settingsStore';
  * the stored line-up's word for speech.
  */
 function edgeSpeaks(found: ReturnType<typeof planFromStores>): boolean {
-  if (found.state === 'ready') return unitFor(found.plan, 'speech').provider.id === edgeProvider.id;
+  if (found.state === 'ready') return unitFor(found.plan, 'speech')?.provider.id === edgeProvider.id;
   return useLineUpStore.getState().lineUp?.speech === edgeProvider.id;
 }
 
@@ -32,7 +32,7 @@ function edgeSpeaks(found: ReturnType<typeof planFromStores>): boolean {
 export function openTtsSlot(leg: LegName): void {
   const { setEngineSlotTarget, navigateToSettings } = useSettingsStore.getState();
   const found = planFromStores();
-  const speaker = found.state === 'ready' ? unitFor(found.plan, 'speech').provider : undefined;
+  const speaker = found.state === 'ready' ? unitFor(found.plan, 'speech')?.provider : undefined;
   if (edgeSpeaks(found)) {
     setEngineSlotTarget(null);
     navigateToSettings('edge-voices');

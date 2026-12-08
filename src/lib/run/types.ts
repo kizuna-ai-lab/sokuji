@@ -161,11 +161,21 @@ export interface UnitDefinition<S = any, K = any, C = any> {
  */
 export interface PlannedUnitOf<P> { provider: P; unit: UnitDefinition; stages: readonly RunStage[] }
 
+/**
+ * The unit of each stage a plan runs. A plan with no translation unit only transcribes: it has no speech unit
+ * either, since there is no text to speak (owner, 2026-12-08).
+ */
+export type StageUnits<P> = Readonly<{
+  transcription: PlannedUnitOf<P>;
+  translation?: PlannedUnitOf<P>;
+  speech?: PlannedUnitOf<P>;
+}>;
+
 /** Which unit serves which stage of one run. */
 export interface RunPlanOf<P> {
   /** In the order transcription, translation, speech; a unit that occupies several appears once. */
   units: readonly PlannedUnitOf<P>[];
-  byStage: Readonly<Record<RunStage, PlannedUnitOf<P>>>;
+  byStage: StageUnits<P>;
 }
 
 /** One global setting (D15). Push-to-talk and push-to-translate are the same to an adapter: manual turns. */

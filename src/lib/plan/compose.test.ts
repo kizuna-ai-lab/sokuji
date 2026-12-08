@@ -70,7 +70,7 @@ describe('compose', () => {
     const settings = { of: 'soniox' };
     const plan = compose(all('soniox'), { providers: [soniox], settings: (id) => (id === 'soniox' ? settings : undefined) }) as RunPlan;
     expect(part.occupies).toHaveBeenCalledWith(settings, new Set(RUN_STAGES));
-    expect(plan.byStage.speech.unit).toBe(whole);
+    expect(plan.byStage.speech!.unit).toBe(whole);
   });
 
   describe('a host whose stages no single unit serves', () => {
@@ -145,7 +145,7 @@ describe('compose', () => {
       const soniox = stubProvider('soniox', { units: [text, voice] });
       const plan = compose(all('soniox'), { providers: [soniox], settings: () => undefined }) as RunPlan;
       expect(plan).toEqual(planOf(soniox));
-      expect(RUN_STAGES.map((stage) => plan.byStage[stage].unit.id)).toEqual(['stt', 'stt', 'tts']);
+      expect(RUN_STAGES.map((stage) => plan.byStage[stage]!.unit.id)).toEqual(['stt', 'stt', 'tts']);
       expect(plan.byStage.transcription).toBe(plan.byStage.translation);
       expect(plan.units).toEqual([plan.byStage.transcription, plan.byStage.speech]);
     });

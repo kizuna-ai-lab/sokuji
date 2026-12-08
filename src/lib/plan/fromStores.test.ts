@@ -12,11 +12,17 @@ vi.mock('../../services/ServiceFactory', () => ({
 }));
 
 // The providers offered here are the registry's, unless a case offers none or offers another object under one's id.
+const composed = vi.hoisted(() => ({ plan: null as unknown }));
 const offered = vi.hoisted(() => ({ none: false, instead: null as { id: string } | null }));
 vi.mock('../../providers/registry', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../providers/registry')>();
   const swap = (p: { id: string }) => (offered.instead?.id === p.id ? offered.instead : p);
   return { ...actual, presentProviders: () => (offered.none ? [] : actual.presentProviders().map(swap)) };
+});
+
+vi.mock('./compose', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./compose')>();
+  return { ...actual, compose: (...args: Parameters<typeof actual.compose>) => composed.plan ?? actual.compose(...args) };
 });
 
 import { presentProviders } from '../../providers/registry';
@@ -30,7 +36,7 @@ import { runsOn } from '../../stores/lineUpStore.testing';
 import { planFromStores, usePlan, useStageUnit } from './fromStores';
 import { checkStagesOf, providersIn, transcriptionProvider } from './read';
 import type { SharedSettings } from '../run/types';
-import { planOf } from './testing';
+import { planOf, transcribingPlan } from './testing';
 import { unitsOf } from './wholeUnit';
 
 const pair = { source: 'en', target: 'ja' };
@@ -40,6 +46,7 @@ const geminiEntry = { settings: geminiProvider.settings.defaults, credentials: {
 beforeEach(() => {
   offered.none = false;
   offered.instead = null;
+  composed.plan = null;
   runsOn(null);
   useProviderStore.setState({ entries: {}, intent: undefined, readiness: {}, legs: ['speaker'] });
   useLineUpStore.setState({ lineUp: null, stored: false, unstoredProvider: null });
@@ -80,7 +87,7 @@ describe('planFromStores', () => {
     if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
     expect(found.plan.units.map((u) => [u.provider.id, u.unit.id, u.stages])).toEqual([[id, 'stt', ['transcription', 'translation']], [id, 'tts', ['speech']]]);
     expect(found.plan.byStage.transcription).toBe(found.plan.byStage.translation);
-    expect(found.plan.byStage.speech.unit).toBe(unitsOf(provider).find((u) => u.id === 'tts'));
+    expect(found.plan.byStage.speech!.unit).toBe(unitsOf(provider).find((u) => u.id === 'tts'));
     expect(providersIn(found.plan)).toEqual([provider]);
   });
 
@@ -102,7 +109,7 @@ describe('planFromStores', () => {
     // The local provider is asked to serve transcription only: the stages the check context carries come from the plan.
     expect(checkStagesOf(found.plan, localInferenceProvider)).toEqual(['transcription']);
     // Edge's unit is built with the direction's migrated voice.
-    const edgeUnit = found.plan.byStage.speech;
+    const edgeUnit = found.plan.byStage.speech!;
     const shared: SharedSettings = { pauses: { sourceSeconds: 0, translationSeconds: 0 }, reversed: () => false, segmentation: { mode: 'off', sentencesPerRow: 0 }, models: [] };
     expect(edgeUnit.unit.build({ direction: { source: 'en', target: 'ja' }, speech: true, turns: 'auto' }, found.accounts.edge.settings, shared))
       .toMatchObject({ modelId: 'edge-tts', edgeVoice: 'ja-JP-NanamiNeural' });
@@ -170,6 +177,19 @@ describe('useStageUnit', () => {
     act(() => useProviderStore.setState({ entries: { soniox: sonioxEntry } }));
     expect(result.current).toMatchObject({ provider: sonioxProvider, unit: unitsOf(sonioxProvider).find((u) => u.id === 'tts'), settings: sonioxEntry.settings });
     expect(result.current!.capabilities.speech).toBe('optional');
+  });
+});
+
+describe('useStageUnit over a plan that only transcribes', () => {
+  it('has no translation unit, and a speech unit that never speaks', () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null }, stored: true, unstoredProvider: null });
+    composed.plan = transcribingPlan({ provider: sonioxProvider, unit: unitsOf(sonioxProvider)[0], stages: ['transcription'] });
+    act(() => useProviderStore.setState({ entries: { soniox: sonioxEntry } }));
+    const { result } = renderHook(() => ({ translation: useStageUnit('translation'), speech: useStageUnit('speech') }));
+    expect(result.current.translation).toBeNull();
+    expect(result.current.speech).toMatchObject({ provider: sonioxProvider, settings: sonioxEntry.settings });
+    expect(result.current.speech!.capabilities.speech).toBe('never');
+    expect(result.current.speech!.capabilities.participantSpeech).toBe(false);
   });
 });
 

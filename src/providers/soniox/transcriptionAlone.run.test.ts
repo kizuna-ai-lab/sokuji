@@ -137,7 +137,7 @@ function threeUnits(sockets: ReturnType<typeof fakeSockets>): RunPlan {
 /** One leg's configs, each unit built with its own settings, as a run builds them. */
 function configsFor(plan: RunPlan, leg: LegName, settings: SonioxSettings, more: Partial<SharedSettings> = {}): PlanConfigs {
   const context = CONTEXTS[leg];
-  const own = new Map<PlannedUnit, unknown>([[plan.byStage.transcription, settings], [plan.byStage.translation, FAKE_TRANSLATOR_DEFAULTS], [plan.byStage.speech, {}]]);
+  const own = new Map<PlannedUnit, unknown>([[plan.byStage.transcription, settings], [plan.byStage.translation!, FAKE_TRANSLATOR_DEFAULTS], [plan.byStage.speech!, {}]]);
   return new Map(plan.units.map((unit) => [unit, unit.unit.build({ ...context, speech: context.speech && unit.stages.includes('speech') }, own.get(unit), sharedFor(leg, more))]));
 }
 

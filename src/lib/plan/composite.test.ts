@@ -6,7 +6,7 @@ import { createVirtualClock } from '../contract/clock';
 import { recordEvents } from '../contract/events';
 import type { SharedSettings } from '../run/types';
 import { buildPlan, describePlan, startComposite } from './composite';
-import { planOf, stubProvider } from './testing';
+import { planOf, stubProvider, transcribingPlan } from './testing';
 import type { PlanConfigs, PlannedUnit, RunPlan } from './types';
 
 const context: SessionContext = { direction: { source: 'en', target: 'ja' }, speech: true, turns: 'auto' };
@@ -104,5 +104,13 @@ describe('describePlan', () => {
   it('takes each model from the unit of its stage', () => {
     const { plan, text, voice } = twoUnits();
     expect(describePlan(plan, new Map([[text, {}], [voice, {}]]))).toEqual({ asrModel: 'stt', translationModel: 'mt', ttsModel: 'tts' });
+  });
+});
+
+describe('describePlan over a plan that only transcribes', () => {
+  it('names only the transcription model', () => {
+    const unit: PlannedUnit = { ...planOf(stubProvider('soniox', { describe: () => ({ asrModel: 'stt', translationModel: 'not this', ttsModel: 'not this' }) })).units[0], stages: ['transcription'] };
+    const plan = transcribingPlan(unit);
+    expect(describePlan(plan, new Map([[unit, {}]]))).toEqual({ asrModel: 'stt' });
   });
 });
