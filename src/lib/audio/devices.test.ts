@@ -341,6 +341,17 @@ describe('listSystemAudioSources', () => {
     expect(invoke).toHaveBeenNthCalledWith(2, 'list-system-audio-sources');
   });
 
+  it('logs a read at debug level only: the picker reads on every open intent', async () => {
+    vi.spyOn(ServiceFactory, 'isElectron').mockReturnValue(true);
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    (globalThis as any).window.electron = { invoke: vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce([]) };
+    await listSystemAudioSources();
+    (globalThis as any).window.electron = { invoke: vi.fn().mockResolvedValue(false) };
+    await listSystemAudioSources();
+    expect(info).not.toHaveBeenCalled();
+  });
+
   it('returns [] and reports a warning when the IPC call throws', async () => {
     vi.spyOn(ServiceFactory, 'isElectron').mockReturnValue(true);
     (globalThis as any).window.electron = {

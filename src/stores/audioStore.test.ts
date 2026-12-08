@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import useAudioStore, { pickDefaultInputDevice, DEFAULT_PARTICIPANT_SOURCE } from './audioStore';
+import useAudioStore, { pickDefaultInputDevice, DEFAULT_PARTICIPANT_SOURCE, PARTICIPANT_SOURCES_FRESH_MS } from './audioStore';
 import type { AudioMode, AudioDevice } from './audioStore';
 import { ServiceFactory } from '../services/ServiceFactory';
 import { UNKNOWN_FORM, getOutputFormFactor, useOutputFormFactor, type NativeOutputsResult, type OutputDeviceInfo, type OutputForm } from '../lib/audio/formFactor';
@@ -1039,7 +1039,12 @@ describe('audioStore - readParticipantSources', () => {
   const ZOOM_RESTARTED: AudioDevice = { deviceId: 'app:pid:77', label: 'Zoom', appKey: 'us.zoom.xos' };
   const ids = () => useAudioStore.getState().participantSources.map((s) => s.deviceId);
 
+  // A read that finished lately is not repeated, so each test starts after the last one's window has passed.
+  let clock = 1_000_000;
   beforeEach(() => {
+    clock += 60_000;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(clock);
     useAudioStore.setState({
       participantSources: [DEFAULT_PARTICIPANT_SOURCE, ZOOM],
       selectedParticipantSource: ZOOM,
@@ -1047,6 +1052,7 @@ describe('audioStore - readParticipantSources', () => {
       isLoading: false,
     });
   });
+  afterEach(() => { vi.useRealTimers(); });
 
   it('keeps a chosen application that is missing from a fresh read', async () => {
     mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE]);
@@ -1077,7 +1083,7 @@ describe('audioStore - readParticipantSources', () => {
     expect(ids()).toEqual(['app:pid:42']);
   });
 
-  it('reads once while a read is running, and again after it settled', async () => {
+  it('reads once while a read is running, and again once the recent-read window has passed', async () => {
     let release!: (v: AudioDevice[]) => void;
     mockListSystemAudioSources.mockImplementationOnce(() => new Promise<AudioDevice[]>((r) => { release = r; }));
     const first = useAudioStore.getState().readParticipantSources();
@@ -1085,8 +1091,27 @@ describe('audioStore - readParticipantSources', () => {
     release([DEFAULT_PARTICIPANT_SOURCE, ZOOM]);
     await Promise.all([first, second]);
     expect(mockListSystemAudioSources).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(clock + PARTICIPANT_SOURCES_FRESH_MS + 1);
     await useAudioStore.getState().readParticipantSources();
     expect(mockListSystemAudioSources).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads once for several open intents in a row (pointer, focus, mouse down, key)', async () => {
+    mockListSystemAudioSources.mockResolvedValue([DEFAULT_PARTICIPANT_SOURCE, ZOOM]);
+    for (let i = 0; i < 4; i++) await useAudioStore.getState().readParticipantSources();
+    expect(mockListSystemAudioSources).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a failed read from counting as recent', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockListSystemAudioSources.mockRejectedValueOnce(new Error('helper exploded'));
+    await useAudioStore.getState().readParticipantSources();
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM]);
+    await useAudioStore.getState().readParticipantSources();
+    expect(mockListSystemAudioSources).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+    error.mockRestore();
   });
 
   it('does not spin the refresh buttons', async () => {

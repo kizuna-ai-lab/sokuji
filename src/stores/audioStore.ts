@@ -223,6 +223,13 @@ const joinedCurrent = (listing: DeviceLists) => listing.native !== null && listi
 
 /** The read of the other side's sources that is running, so a second call joins it. */
 let participantSourcesRead: Promise<void> | null = null;
+/**
+ * A read that finished this recently answers the next open intent: the picker fires several (pointer, focus, mouse
+ * down, key) for one opening, and an application started in the last seconds can wait for the next opening.
+ */
+export const PARTICIPANT_SOURCES_FRESH_MS = 3000;
+let participantSourcesReadAt = Number.NEGATIVE_INFINITY;
+
 
 /**
  * The other side's sources after a fresh list, and the choice among them, worked out at once so the store moves
@@ -476,9 +483,11 @@ const useAudioStore = create<AudioStore>()(
     // Complex actions
     readParticipantSources: () => {
       if (participantSourcesRead) return participantSourcesRead;
+      if (Date.now() - participantSourcesReadAt < PARTICIPANT_SOURCES_FRESH_MS) return Promise.resolve();
       participantSourcesRead = (async () => {
         try {
           const fresh = await listSystemAudioSources();
+          participantSourcesReadAt = Date.now();
           // Nothing to list (web, extension, no system audio): there is nothing to update.
           if (fresh.length === 0) return;
           get().setParticipantSources(fresh, { keepChoice: true });
