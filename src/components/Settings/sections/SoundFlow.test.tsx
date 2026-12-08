@@ -701,8 +701,8 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
     });
   });
 
-  // A lock drawn above the pill rose into the row above, and inside a box of 28 or 34 units crossed the box's top stroke;
-  // it now sits where the knob would be, on the switch's own row (owner, 2026-12-08).
+  // The lock sits where the knob would be, on the switch's own row, so inside a box of 28 or 34 units it stays clear of
+  // the box's top and bottom strokes (owner, 2026-12-08).
   describe('a locked switch inside a box', () => {
     const locked = () => all({ disabled: true, reason: 'r', blocked: 'r' });
     const lockOf = (container: HTMLElement, id: SwitchId) => [...container.querySelectorAll(`[data-switch="${id}"] .sound-flow__lock`)].map((l) => lockArea(id, l));

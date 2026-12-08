@@ -273,7 +273,7 @@ export function SoundFlow({
                 label={`${passthroughName} ${passthroughPercent}%`} lx={450} ly={27} max={230}
                 go={{ target: 'speech-passthrough', name: passthroughName, onGo }} />
             )}
-            {/* Its line runs along the drawing's top edge: a lock above the pill would be cut off. */}
+            {/* Its line runs along the drawing's top edge. */}
             {virtualBus && flowSwitch('passthrough', 260, 14)}
           </>
         )}
