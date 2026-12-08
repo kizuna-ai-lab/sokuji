@@ -224,6 +224,10 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  // The tab draws its own `.config-section` blocks (Speech Mode, the line-up cards); the base style would give them a
+  // bottom border and extra space, so today's sections keep their look here (owner, 2026-12-08). The sentence above
+  // the tabs resets its own in `.session-sentence`.
+  .config-section { margin: 0; padding: 0; border: none; }
   // The mock's box under the modes (`.uses`): what the mode does, one row each — the label on the left, the value on
   // the right. Under Auto the value is the provider's summary, which opens its tuning.
   .turn-mode-box {

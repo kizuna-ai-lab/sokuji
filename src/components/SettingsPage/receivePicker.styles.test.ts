@@ -86,7 +86,7 @@ describe('the reason under a greyed hear-or-read word', () => {
   });
 });
 
-// The pair row, mirror line, swap button and the config-section reset were written under `.lineup-category`
+// The pair row, mirror line and swap button were written under `.lineup-category`
 // too, so at a narrow window the swap buttons became full-width bordered boxes (owner, 2026-12-08).
 describe('the sentence\'s pair row, mirror line and swap buttons', () => {
   it('are scoped to the sentence\'s own box, and nothing of the sentence is left under the line-up', () => {
@@ -97,6 +97,14 @@ describe('the sentence\'s pair row, mirror line and swap buttons', () => {
     expect(rule(page, '.session-sentence .language-pair-row + .language-pair-row')).toMatch(/margin-top:\s*8px/);
     expect(rule(page, '.session-sentence .language-mirror-line')).toMatch(/flex-wrap:\s*wrap/);
     expect(underLineUp(page, 'language-')).toEqual([]);
-    expect(underLineUp(page, 'config-section')).toEqual([]);
+  });
+
+  // The line-up tab still draws its own `.config-section` blocks (Speech Mode, the line-up cards); they keep today's
+  // look, so the reset has to apply under the line-up as well as under the sentence (owner, 2026-12-08).
+  it('keeps the line-up tab\'s own config sections free of the base border and spacing', () => {
+    const reset = rule(page, '.lineup-category .config-section');
+    expect(reset).toMatch(/border:\s*none/);
+    expect(reset).toMatch(/margin:\s*0(?:[;\s]|$)/);
+    expect(reset).toMatch(/padding:\s*0(?:[;\s]|$)/);
   });
 });
