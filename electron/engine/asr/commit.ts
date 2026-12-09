@@ -62,13 +62,15 @@ export function tokenize(text: string): Token[] {
 /**
  * Where the tail of `settled` (its last `m` tokens) ends in `hyp`: semi-global edit distance with a free start,
  * accepted at most ⌊n/3⌋ edits, ties to the end nearest where `settled` would end if `hyp` just grew.
+ * With `whole`, where all of `settled` ends in `hyp`, from `hyp`'s start, at any cost.
  * Returns the index in `hyp` just after the match, -1 for none, 0 when `settled` is empty.
  */
-export function anchorEnd(settled: readonly string[], hyp: readonly string[], m = 6): number {
+export function anchorEnd(settled: readonly string[], hyp: readonly string[], m = 6, whole = false): number {
   if (!settled.length) return 0;
-  const tail = settled.slice(-Math.min(m, settled.length));
+  const tail = whole ? settled : settled.slice(-Math.min(m, settled.length));
   const n = tail.length;
-  let prev = new Int32Array(hyp.length + 1); // row 0: free start
+  // row 0: a free start, or with `whole` the start of `hyp`
+  let prev = whole ? Int32Array.from({ length: hyp.length + 1 }, (_, j) => j) : new Int32Array(hyp.length + 1);
   for (let i = 1; i <= n; i++) {
     const cur = new Int32Array(hyp.length + 1);
     cur[0] = i;
@@ -90,7 +92,7 @@ export function anchorEnd(settled: readonly string[], hyp: readonly string[], m 
       bOn = on;
     }
   }
-  return best <= Math.floor(n / 3) ? bj : -1;
+  return whole || best <= Math.floor(n / 3) ? bj : -1;
 }
 
 interface Hyp { text: string; toks: Token[] }
@@ -118,10 +120,13 @@ export class Commit {
     return this.settledText;
   }
 
-  /** Where the settled text ends in `toks`; with no acceptable anchor, assume the hypothesis just grew. */
+  /**
+   * Where the settled text ends in `toks`. With no acceptable anchor for its tail (the model rewrote it, e.g.
+   * 千九百七十六 → 1976, in a number of tokens that differs), where all of it ends when matched from the start.
+   */
   private restStart(toks: readonly Token[]): number {
     const a = anchorEnd(this.settledNorms, norms(toks), this.opts.anchor);
-    return a >= 0 ? a : Math.min(this.settledNorms.length, toks.length);
+    return a >= 0 ? a : anchorEnd(this.settledNorms, norms(toks), this.opts.anchor, true);
   }
 
   /** `text` after the last settled token, without the mark `settledText` already carries. */

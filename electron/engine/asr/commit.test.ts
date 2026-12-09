@@ -82,7 +82,7 @@ describe('Commit', () => {
     expect(c.settled).toBe('we went to the');
     expect(c.push('We went to the park to day and', 2.0)).toEqual({ settled: 'we went to the park', tentative: ' to day and' });
   });
-  it('with no acceptable anchor, assumes growth instead of restarting', () => {
+  it('with no acceptable anchor for its tail, matches all of the settled text from the start instead of restarting', () => {
     const c = new Commit();
     for (const [h, at] of [['one two three', 0.5], ['one two three four', 1.0], ['one two three four five', 1.5]] as const) c.push(h, at);
     expect(c.push('completely different words here now', 2.0)).toEqual({ settled: 'one two three', tentative: ' here now' });
@@ -103,6 +103,18 @@ describe('Commit', () => {
     c.push('they said 1100 people came to the show', 1.7);
     expect(c.settled).toBe('they said eleven hundred people came to');
     expect(c.final('they said 1100 people came to the show.')).toBe('they said eleven hundred people came to the show.');
+  });
+  it('re-anchors a CJK number the model rewrites as digits, and loses no text after it', () => {
+    const c = new Commit();
+    for (const [h, at] of [['マチピチュは千九百七十六年の', 0.5], ['マチピチュは千九百七十六年の時点', 1.0], ['マチピチュは千九百七十六年の時点で', 1.5]] as const) c.push(h, at);
+    expect(c.settled).toBe('マチピチュは千九百七十六年の');
+    expect(c.push('マチピチュは1976年の時点で30%まで修復され', 2.0)).toEqual({ settled: 'マチピチュは千九百七十六年の時点', tentative: 'で30%まで修復され' });
+  });
+  it('re-anchors a final that writes a settled CJK number as digits, and loses no text after it', () => {
+    const c = new Commit();
+    for (const [h, at] of [['知られている二十五枚の', 0.5], ['知られている二十五枚のダン', 1.0], ['知られている二十五枚のダンラップ', 1.5]] as const) c.push(h, at);
+    expect(c.settled).toBe('知られている二十五枚の');
+    expect(c.final('知られている25枚のダンラップブロードサイドは')).toBe('知られている二十五枚のダンラップブロードサイドは');
   });
   it('never settles a cap-cut fragment that later runs drop', () => {
     const c = new Commit();
