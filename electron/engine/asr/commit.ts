@@ -10,6 +10,7 @@ export interface Token {
   /** `[start, end)` indexes the original text. */
   start: number;
   end: number;
+  /** CJK or a script written without spaces: one character (with its marks) per token, and two held back, not one. */
   cjk: boolean;
 }
 
@@ -25,18 +26,26 @@ export interface CommitOptions {
 export const COMMIT_DEFAULTS: CommitOptions = { agree: 3, anchor: 6, settleSec: 0.6 };
 
 const CJK = /\p{scx=Han}|\p{scx=Hira}|\p{scx=Kana}|\p{scx=Hang}/u;
+/** Scripts written without spaces between words: Thai, Lao, Khmer, Burmese. */
+const SPACELESS = /\p{scx=Thai}|\p{scx=Lao}|\p{scx=Khmr}|\p{scx=Mymr}/u;
+/** What stays with the character before it: combining marks, and Thai and Lao sara am (a vowel sign Unicode files as a letter). */
+const MARK = /[\p{M}ำຳ]/u;
 const WORD = /[\p{L}\p{N}\p{M}'’]/u;
 const norm = (s: string): string => s.normalize('NFKC').toLowerCase();
 /** Marks that end a sentence (Latin, CJK, Devanagari, Arabic, Urdu, Armenian, Ethiopic, Greek question mark U+037E, Burmese, Khmer); settle leaves one that ends the hypothesis, to settle with the next word or the final. */
 const SENTENCE_MARK = /[.!?。！？．｡…‽।॥؟۔։።\u037E။។]/u;
 
 /**
- * CJK characters one token each, other scripts' runs of letters/digits/marks one token each; the rest separates.
+ * Characters of CJK or a script written without spaces one token each (in the latter with the marks that follow
+ * them, so a vowel sign or tone mark is never split from its character), other scripts' runs of letters/digits/marks
+ * one token each; the rest separates.
  * CJK punctuation (。、「」・) has Han or Kana in its script extensions, so it is a token too.
  */
 export function tokenize(text: string): Token[] {
   const out: Token[] = [];
   let wordStart = -1;
+  /** End of the last token of a script written without spaces, which a mark right there joins. */
+  let spacelessEnd = -1;
   const closeWord = (end: number) => {
     if (wordStart >= 0) out.push({ norm: norm(text.slice(wordStart, end)), start: wordStart, end, cjk: false });
     wordStart = -1;
@@ -48,6 +57,14 @@ export function tokenize(text: string): Token[] {
     if (CJK.test(form)) {
       closeWord(i);
       out.push({ norm: norm(ch), start: i, end: next, cjk: true });
+    } else if (spacelessEnd === i && MARK.test(ch)) {
+      const t = out[out.length - 1];
+      t.end = spacelessEnd = next;
+      t.norm = norm(text.slice(t.start, next));
+    } else if (SPACELESS.test(form)) {
+      closeWord(i);
+      out.push({ norm: norm(ch), start: i, end: next, cjk: true });
+      spacelessEnd = next;
     } else if (WORD.test(form)) {
       if (wordStart < 0) wordStart = i;
     } else {
@@ -100,7 +117,12 @@ interface Hyp { text: string; toks: Token[] }
 const norms = (toks: readonly Token[]): string[] => toks.map((t) => t.norm);
 const ALNUM = /^[\p{L}\p{N}]$/u;
 const LETTER = /[\p{L}\p{N}]/u;
-const isNonCjkAlnum = (ch: string | undefined): boolean => !!ch && ALNUM.test(ch) && !CJK.test(ch.normalize('NFKC'));
+/** A letter or digit of a script written with spaces between words (not CJK, not Thai etc.). */
+const isNonCjkAlnum = (ch: string | undefined): boolean => {
+  if (!ch || !ALNUM.test(ch)) return false;
+  const form = ch.normalize('NFKC');
+  return !CJK.test(form) && !SPACELESS.test(form);
+};
 
 export class Commit {
   private readonly opts: CommitOptions;

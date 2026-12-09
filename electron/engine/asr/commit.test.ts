@@ -19,6 +19,28 @@ describe('tokenize', () => {
   it('keeps CJK punctuation as tokens (its script extensions are Han and Kana)', () => {
     expect(tokenize('总统。雷、「ア・イ」').map((t) => t.norm)).toEqual(['总', '统', '。', '雷', '、', '「', 'ア', '・', 'イ', '」']);
   });
+  it('splits a script written without spaces into characters, each with the marks that follow it', () => {
+    const text = 'สวัสดีครับ';
+    const toks = tokenize(text);
+    expect(toks.map((t) => text.slice(t.start, t.end))).toEqual(['ส', 'วั', 'ส', 'ดี', 'ค', 'รั', 'บ']);
+    expect(toks.map((t) => text.slice(t.start, t.end)).join('')).toBe(text);
+    expect(toks.some((t) => /^\p{M}/u.test(text.slice(t.start, t.end)))).toBe(false);
+    expect(toks.every((t) => t.cjk)).toBe(true);
+  });
+  it('does the same for Lao, Khmer and Burmese, and keeps Thai and Lao sara am with its base', () => {
+    const cases: [string, string[]][] = [
+      ['ສະບາຍດີ', ['ສ', 'ະ', 'ບ', 'າ', 'ຍ', 'ດີ']],
+      ['សួស្តី', ['សួ', 'ស្', 'តី']],
+      ['မင်္ဂလာ', ['မ', 'င်္', 'ဂ', 'လာ']],
+      ['ทำงาน', ['ทำ', 'ง', 'า', 'น']],
+      ['ກຳ', ['ກຳ']],
+    ];
+    for (const [text, chars] of cases) {
+      const toks = tokenize(text);
+      expect(toks.map((t) => text.slice(t.start, t.end))).toEqual(chars);
+      expect(toks.every((t) => t.cjk)).toBe(true);
+    }
+  });
 });
 
 describe('Commit', () => {
@@ -69,6 +91,25 @@ describe('Commit', () => {
     const c = new Commit();
     for (const at of [0.5, 0.7, 0.9]) c.push('今天很好。我们走吧', at);
     expect(c.settled).toBe('今天很好。我们');
+  });
+  it('keeps the words that follow Thai text settled at a pause, with no space put between them', () => {
+    const c = new Commit();
+    for (const at of [0.5, 0.8, 1.1]) c.push('สวัสดี', at);
+    expect(c.settled).toBe('สวัสดี');
+    const { settled, tentative } = c.push('สวัสดีครับทุกคน', 2.0);
+    expect(settled + tentative).toBe('สวัสดีครับทุกคน');
+    expect(c.final('สวัสดีครับทุกคน')).toBe('สวัสดีครับทุกคน');
+  });
+  it('holds back two characters of Thai text, never splitting a mark from its character', () => {
+    const c = new Commit();
+    c.push('สวัสดีครับ', 0.5); c.push('สวัสดีครับ', 0.7);
+    expect(c.push('สวัสดีครับ', 0.9)).toEqual({ settled: 'สวัสดีค', tentative: 'รับ' });
+  });
+  it('puts no space between two Thai letters where the settled text meets the rest of the final', () => {
+    const c = new Commit();
+    for (const at of [0.5, 0.8, 1.1]) c.push('สวัสดีครับ', at);
+    expect(c.settled).toBe('สวัสดีครับ');
+    expect(c.final('สวัสดีครับทุกคน')).toBe('สวัสดีครับทุกคน');
   });
   it('appends punctuation with the following word', () => {
     const c = new Commit();
