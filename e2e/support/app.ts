@@ -113,6 +113,10 @@ export async function launch(options: {
     throw new Error('build/ and dist-electron/ hold another build, not the E2E build. Run `npm run e2e:build`.');
   }
   const userData = options.userData ?? newUserData();
+  // On Linux the app is drawn on a virtual screen (Chromium's headless display backend): a run shows no window on the
+  // desktop and never takes the keyboard from whoever is using it. SOKUJI_E2E_HEADED=1 shows the windows, to watch a
+  // spec or debug one.
+  const offScreen = process.platform === 'linux' && process.env.SOKUJI_E2E_HEADED !== '1';
   const app = await electron.launch({
     cwd: REPO,
     args: [
@@ -123,6 +127,8 @@ export async function launch(options: {
       '--use-fake-device-for-media-stream',
       '--use-fake-ui-for-media-stream',
       ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+      // The virtual screen's size is set: left to itself it is too small to hold the main window.
+      ...(offScreen ? ['--ozone-platform=headless', '--ozone-override-screen-size=1920,1080'] : []),
     ],
     env: { ...process.env, ...(process.platform === 'linux' && !process.env.DISPLAY ? { DISPLAY: ':1' } : {}), ...options.env },
   });

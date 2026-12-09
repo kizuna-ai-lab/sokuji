@@ -21,8 +21,14 @@ Rebuild after changing anything under `src/` or `electron/`. A failed test keeps
 its trace and a screenshot in `e2e/test-results/` (`npx playwright show-trace <trace.zip>`)
 and leaves its user-data directory in the system temp directory (`sokuji-e2e-*`).
 
-Linux: the app is started with `--no-sandbox` and on `DISPLAY=:1` when `DISPLAY`
-is not set.
+Linux: the app is started with `--no-sandbox`, and drawn on a virtual 1920×1080
+screen (`--ozone-platform=headless`): a run shows no window and leaves the keyboard
+and mouse alone, so the machine stays usable while it runs. To watch the windows,
+set `SOKUJI_E2E_HEADED=1`; they open on `DISPLAY` (`:1` when it is not set).
+
+```bash
+SOKUJI_E2E_HEADED=1 npm run e2e -- session-to-history   # one spec, with its windows on the desktop
+```
 
 A spec whose title carries `@long` is left out of `npm run e2e` and run by `npm run e2e:long`. The long session
 plays the fake service's long script for fifteen minutes and checks what only shows with time: every sentence kept,
