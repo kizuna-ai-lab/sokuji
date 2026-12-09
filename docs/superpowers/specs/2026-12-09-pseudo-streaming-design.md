@@ -23,7 +23,12 @@ BigBlack (RTX 4070 SUPER, Vulkan; i7-14700F CPU, 12 threads):
 
 On CPU only Cohere Transcribe 2 Nano and SenseVoice keep up comfortably (1 s interval: busy 23 % / 30 %).
 Whisper on CPU is already 55 % busy today and is not a candidate. Full results: the phase-1 report
-(owner thread, 2026-12-09); harness on local branch `spike/pseudo-streaming` (`spike/`).
+(owner thread, 2026-12-09). The harness is throwaway and uncommitted: `spike/` in the local worktree
+`.claude/worktrees/pseudo-stream` on LittleBlack, with its logs (`spike/logs`, `spike/logs-bigblack`).
+
+Phase 1 ran a fixed interval, started the first re-run 0.6 s after speech onset, used a 0.8 s pad, and tokenised by
+session language. The app's first re-run time, its 0.7 s pre-roll, the automatic interval and the tokenising by
+script (section 2) differ slightly from that; the replay test in Testing checks them against the phase-1 numbers.
 
 ## Decisions already made
 
@@ -63,9 +68,10 @@ only what the recognizer says is stable, one sentence at a time (`src/lib/transl
 
 1. Engine: re-runs during speech, their schedule and interval, warm-up (`electron/engine/asr/`).
 2. Commit rule: which words of the re-run hypotheses are settled (new pure module in the engine).
-3. Wire: one `asr_init` flag; partials marked as settled text.
-4. Adapter: settled partials state their stable length; finished sentences become translation jobs
-   (`src/providers/local_native/adapter.ts`).
+3. Wire and turn detector: one `asr_init` flag; partials marked as settled text, with timing; a new `confirm` mark
+   from the shared turn detector (`src/lib/local-inference/workers/_shared/turn-detector-core.ts`, `marks-relay.ts`).
+4. Adapter: settled partials state their stable length and time; finished sentences become translation jobs; a
+   cancelled press takes back what it showed (`src/providers/local_native/adapter.ts`).
 5. Settings: one switch, default On.
 6. Logs.
 
@@ -78,6 +84,7 @@ segment between the start and end marks (`seg`, the 0.7 s pre-roll included). St
 model and transcribe.cpp's one call in flight. A re-run starts from `feed()` only when all of these hold:
 
 - re-runs are enabled for this session (section 3) and the segment is open (`inSpeech`);
+- re-runs have not been turned off for this session (see Interval);
 - nothing is running or queued on the chain (a final, or the previous re-run);
 - at least Δ of audio has arrived since the end of the previous re-run's window (Δ0 for the first, see below).
 
@@ -102,13 +109,31 @@ utterance by itself.
 
 - Δ0 (first re-run of an utterance) = 0.5 s after the start mark.
 - If r > 0.5 s, no more re-runs for this utterance (at Δ = 2 s it would cost more than a quarter); the final runs as
-  today. The next utterance starts short again and tries again.
-- `measureRtf` is not used for this: it is one cached cold run on a 3 s tone.
+  today. The next utterance starts short again and tries again, unless it was the utterance's first re-run (the
+  shortest window) that took over 0.5 s: then re-runs stay off for the rest of the session, so a model that is too slow
+  on this device (Whisper on CPU) costs one wasted run per session, not one per utterance.
+- `measureRtf` is not used for this: it is one cached cold run on a 3 s tone, and on a GPU's first-ever run it
+  includes pipeline compilation (Cohere Transcribe 2 Nano: 5.0 s for the 3 s tone, so a cached RTF of 1.7).
 
-**Warm-up.** On GPU backends the native library compiles pipelines the first time it sees an input size bucket:
-phase 1 saw one-off stalls of 0.5–1.6 s in the middle of utterances, and 8 s for the first ~20 s input on the RTX
-4070 SUPER. Today's finals pay this too, on the first long utterance. At init, after `measureRtf`, a GPU-backed
-model runs once on 2, 5, 10 and 19 s of quiet tone. CPU backends skip it.
+**Warm-up.** On GPU backends the native library compiles pipelines the first time it sees a new input size; the
+GPU driver keeps them in its on-disk shader cache, so this is paid once per machine and driver, not per session.
+Measured on LittleBlack (GB10, Vulkan) with an empty driver cache: Cohere Transcribe 2 Nano spent ~14 s compiling
+spread over its first runs (5.0 s, 2.6 s, 4.4 s, 2.0 s instead of 20–50 ms), Qwen3-ASR 0.6B ~4 s (1.4 s, 2.3 s, and
+0.3 s at an odd 1.3 s length). A second process with the same cache, or a reload in the same process, ran at normal
+speed from the first call. Phase 1 saw the same as one-off 0.5–1.6 s stalls mid-utterance, and 8 s on the RTX 4070
+SUPER's first ~20 s input. Without warm-up, the first sessions on a new machine stall finals and re-runs at random.
+
+So at init, after `measureRtf` and before `ready`, a GPU-backed model runs once on quiet tone at 1, 2, 3, 5, 7, 10, 13
+and 19 s (Whisper: once; it always encodes 30 s). Before `ready`, so no final can queue behind it. It runs whether or
+not the switch is on, because finals benefit too. Cost with a warm driver cache: the sum of those runs, ~0.2 s for
+Cohere Transcribe 2 Nano and ~0.5 s for Qwen3-ASR on GB10, added to each session start. On a first-ever start it
+moves the 4–14 s of compiling into the model-loading wait, where the user already expects to wait. CPU backends skip
+it. Decode-side shapes still compile lazily the first time (phase 1 saw a stall at a 3.6 s window after a 20 s
+warm-up); the driver cache makes those one-off too.
+
+**Timing.** Each settled partial carries the timing of the run that produced it, as a final does today
+(`durationMs` of its window, `recognitionTimeMs`), plus the length of that run's whole hypothesis, so the adapter can
+place the settled text in time the way it places a final (section 4).
 
 ## 2. Commit rule
 
@@ -117,17 +142,19 @@ mark and dropped at the cut. Input: each re-run's hypothesis text and the audio 
 settled text so far. This is the rule phase 1 measured (LocalAgreement-3 with hold-back, settle and re-anchoring):
 
 - **Tokens.** Text is NFKC-normalised and lower-cased for comparison; punctuation is ignored. Han, kana and Hangul
-  characters are one token each; any other run of letters, digits and apostrophes is one word token. Tokenising by
-  script, not by session language, keeps auto-detect and mixed-language speech working.
+  characters are one token each; any other run of letters, digits and apostrophes is one word token. This is new:
+  phase 1 split by the session language (every letter and digit one token for zh/ja). Splitting by script keeps
+  auto-detect and mixed-language speech working; the replay test checks it costs nothing.
 - **Re-anchor.** The settled text's last ≤ 6 tokens are matched against each new hypothesis (semi-global edit
   distance, at most ⌊n/3⌋ edits, ties to the position nearest to where the settled text would end if the hypothesis
   had only grown). The part of the hypothesis after the match is its "rest". With no acceptable match, the rest
   starts at min(settled token count, hypothesis token count). Never from 0: restarting duplicated text (33 % errors in
   phase 1).
-- **Agreement.** Once there are 3 hypotheses, the longest common token prefix of the last 3 rests is settled,
-  except the last token of the newest rest is held back: 1 word, or 2 characters when it is CJK.
-- **Settle.** If the hypothesis has not changed (same tokens) over ≥ 0.6 s of audio, all of it is settled, hold-back
-  included. This is what makes the end of a sentence settle during a pause (sentence settled 2.76 → 0.74 s for
+- **Agreement.** Nothing settles before there are 3 hypotheses. Then the longest common token prefix of the last 3
+  rests is settled, except that the newest rest's last token is held back: 1 word, or 2 characters when it is CJK.
+- **Settle.** If the hypothesis has not changed (same tokens) over ≥ 0.6 s of audio, the hold-back is lifted: the
+  whole common prefix of the last 3 rests settles. Text never settles on fewer than 3 agreeing runs, whatever the
+  interval. This is what makes the end of a sentence settle during a pause (sentence settled 2.76 → 0.74 s for
   Cohere Transcribe 2 Nano in phase 1).
 - **Text, not tokens.** Settled text is a string that only grows. Each time tokens are settled, the engine appends
   the newest hypothesis's original text from just after the previous settled token to the end of the last newly
@@ -136,8 +163,11 @@ settled text so far. This is the rule phase 1 measured (LocalAgreement-3 with ho
   rewritten, even if a later hypothesis spells that part differently.
 - **Final.** The final run is unchanged. Its text, sent as the `result`, is the settled text followed by the final
   hypothesis's rest after re-anchoring (joined with a space when both sides are space-delimited words). It therefore
-  starts with the settled text character for character, which section 4 relies on. Phase 1 measured exactly this
-  output: +0–0.8 error points against today.
+  starts with the settled text character for character, which section 4 relies on. This is the output phase 1
+  scored: +0–0.8 error points against today.
+- **Withheld until the segment counts.** The engine sends no settled text for a segment until the client confirms
+  that the segment counts (section 3). Settling goes on meanwhile; the first confirmation sends everything settled so
+  far.
 
 ## 3. Wire
 
@@ -146,13 +176,29 @@ settled text so far. This is the rule phase 1 measured (LocalAgreement-3 with ho
 - The engine sends `{ type: 'partial', text, settled: true }` whenever the settled text grows; `text` is the whole
   settled text of the utterance (the existing partial convention: cumulative, never a delta). Nothing is sent when it
   did not grow. Streaming models keep sending `partial` without `settled`.
-- `NativeAsrClient` → `NativeAsrLike.onPartialResult(text, settled?)`.
+- The partial also carries `durationMs` and `recognitionTimeMs` of its run and `hypothesisLength` (characters of the
+  run's whole hypothesis), for timing.
+- `NativeAsrClient` → `NativeAsrLike.onPartialResult(text, settled?)` with the timing fields.
+- **A new mark, `confirm`.** Today a segment the VAD opens can still be dropped with a `cancel`: a misfire (under
+  0.4 s of speech, found out only after the 1.4 s of silence), a Smart Turn drop, a continuation after the cap where
+  nothing more is heard, a cancelled push-to-talk press. Today nothing was shown for those, and that must stay so:
+  2–3 re-runs fit in such a segment, and agreeing runs can settle a hallucination ("Thank you.") on noise. The turn
+  detector sends `confirm` once per segment, the first moment the segment would count if it ended now: the VAD
+  processor's speech frames reach `minSpeech` (0.4 s), or, for a continuation, it has been `heard`. Under manual turns
+  `confirm` follows `start` at once. It travels like the other marks (audio and marks in order through the relay,
+  `vad_mark` to the engine). It costs nothing in practice: the first settled text needs 3 runs, ~1.5 s.
 
 ## 4. Adapter
 
 In `NativeSession` (`src/providers/local_native/adapter.ts`), for a partial with `settled`:
 
-- **Shown with its stable length.** `show(text, { pieces: [], stableLen: text.length })`. This is also all a
+- **Shown with its stable length and its time.** `show(text, heard)` with `heard.stableLen = text.length` and
+  `heard.pieces` placed the way `heardSpan` places a final: the run's window ended when its recognition began
+  (`now − recognitionTimeMs`) and started `durationMs` before; the settled text's share of that span is its share of
+  the run's hypothesis (`hypothesisLength`), from the window's start. History cuts each settled sentence when the
+  stable length covers it and keeps its times from then on (`src/lib/history/capture/cut.ts`), so without pieces
+  every early sentence would be stored as estimated ("~", replayed from too early) where today's finals give real
+  times. Auto speed gets its lag samples from these too. This is also all a
   translation unit beside Local Native needs when Local Native only transcribes (`transcribesAlone`): that unit's
   `jobTranslator` cuts stable sentences with the shared cutter already, so free combinations get early translation
   with no change there.
@@ -171,6 +217,11 @@ In `NativeSession` (`src/providers/local_native/adapter.ts`), for a partial with
   as today and no cutter is made.
 - **Errors.** An ASR `onError` (a failed final) abandons the utterance as today and drops its cutter. Jobs already
   enqueued for its earlier sentences still run.
+- **Cancel after something was shown.** Because of `confirm`, this can only be a cancelled push-to-talk press (or a
+  confirmed segment the detector later drops, if any). The adapter already sees the mark (`turns.onMark`). It then
+  takes back what the press showed: the source segment is emptied and closed, the utterance's jobs still waiting are
+  dropped, and its cutter goes; a job already translating finishes and stays, as a sentence already spoken cannot be
+  unsaid. If an emptied segment still leaves a row in the conversation or History, the builder adds what removes it.
 
 What changes for the user's ears: with translation and speech on, a long utterance is spoken sentence by sentence
 while the speaker continues, instead of all at once after they stop.
@@ -199,13 +250,21 @@ copies it into the existing `local.native.asr.end` frame. A user's log then show
   word; the final starts with the settled text exactly.
 - Engine tests with a fake backend and `engineSeams.now`: no re-run while a final is queued; an end mark aborts the
   running re-run and the final follows; a stale re-run result is not sent; Δ follows run time and stops above 0.5 s;
-  a throwing re-run sends nothing and the final still runs; `partials: false` behaves exactly as today; warm-up runs
-  on GPU plans only.
+  a throwing re-run sends nothing and the final still runs; a too-slow first re-run turns re-runs off for the
+  session; `partials: false` starts no re-runs; warm-up runs on GPU plans only, before `ready`.
 - Adapter tests: settled partials state `stableLen`; finished sentences become jobs with the utterance's origin;
   the final enqueues only the rest; nothing is translated twice; `SentenceCut` precedence; `transcribesAlone` emits
   stable lengths and enqueues nothing.
-- Manual: the phase-1 harness can replay its streams through the real engine path; and one live session per
-  machine class (GB10 Vulkan, 4070S CUDA/Vulkan, CPU only, Mac M4 via Sophie) reading the log numbers in section 6.
+- Turn detector: `confirm` comes once per segment at the `minSpeech` crossing, never for a misfire, a dropped
+  continuation or a Smart Turn drop, and right after `start` under manual turns; the relay keeps it in order.
+- Engine: nothing settled is sent before `confirm`; a cancelled segment sends nothing.
+- Adapter: settled partials carry pieces (History stores early sentences with given times); a cancelled press empties
+  its segment and drops its waiting jobs.
+- Replay (before calling it done): port the phase-1 harness's streams to the app's engine path (commit module, real
+  scheduler, automatic interval, script tokenising) and compare with phase 1 on LittleBlack: error within 0.3 points
+  of the phase-1 Δ0.5/Δ1 rows, sentence-settled and final-delay no worse.
+- Manual: one live session per machine class (GB10 Vulkan, 4070S, CPU only, Mac M4 via Sophie), reading the log
+  numbers in section 6; and one first-ever start with an empty driver shader cache, to see the warm-up wait.
 
 ## Calls made in this design (not yet confirmed by the owner)
 
@@ -213,11 +272,14 @@ copies it into the existing `local.native.asr.end` frame. A user's log then show
 - Δ = clamp(4 × r, 0.5, 2 s); re-runs stop for the utterance above r = 0.5 s.
 - Commit rule parameters as measured: 3 agreeing runs, hold-back 1 word / 2 CJK characters, settle 0.6 s, anchor 6
   tokens.
-- Warm-up at 2/5/10/19 s on GPU backends only.
+- Warm-up on GPU backends at every start, switch on or off, before `ready` (~0.2–0.5 s with a warm driver cache).
+- Re-runs off for the session when the first re-run of an utterance takes over 0.5 s.
+- Settled text waits for a new `confirm` mark from the turn detector; a cancelled push-to-talk press takes back what
+  it showed, except a translation already under way.
+- Settled sentences carry times estimated like a final's, so History and auto speed keep real times.
+- Tokenising by script instead of by session language.
 - Each sentence is translated on its own, with no previous sentences as context: the local translator takes no
   context today, here or in free combinations.
-- Early sentences carry no timing (`heard.pieces` stays empty until the final), so auto speed takes its lag samples
-  from finals only.
 - Whisper turbo gives zh with no punctuation (phase 1): there B finds no sentence end and behaves like A
   (translation at the end of the utterance). No punctuation model is added.
 
