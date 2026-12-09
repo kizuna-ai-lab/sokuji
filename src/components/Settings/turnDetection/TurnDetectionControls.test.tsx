@@ -99,10 +99,10 @@ describe('TurnDetectionControls', () => {
   it('reports max speech in whole seconds, from 10 to 40', () => {
     render(<TurnDetectionControls scope={SHOWN} />);
     const maxSpeech = sliderFor('Max Speech Duration');
-    expect([maxSpeech.min, maxSpeech.max, maxSpeech.step]).toEqual(['10', '40', '5']);
+    expect([maxSpeech.min, maxSpeech.max, maxSpeech.step]).toEqual(['10', '40', '1']);
     expect(screen.getByText('30s')).toBeTruthy();
-    fireEvent.change(maxSpeech, { target: { value: '35' } });
-    expect(persistSetting).toHaveBeenCalledWith('settings.turnDetection.maxSpeech', 35);
+    fireEvent.change(maxSpeech, { target: { value: '12' } });
+    expect(persistSetting).toHaveBeenCalledWith('settings.turnDetection.maxSpeech', 12);
   });
 
   it('runs pre-speech padding from 0 to 2 s', () => {
@@ -133,8 +133,8 @@ describe('TurnDetectionControls', () => {
       expect(screen.getByText('Max Wait')).toBeTruthy();
       expect(screen.queryByText('Min Silence Duration')).toBeNull();
       expect(sliderFor('Max Wait').min).toBe('0.3');
-      expect([sliderFor('Turn Check After').min, sliderFor('Turn Check After').max]).toEqual(['0.1', '0.5']);
-      expect([sliderFor('Turn Threshold').min, sliderFor('Turn Threshold').max]).toEqual(['0.3', '0.9']);
+      expect([sliderFor('Turn Check After').min, sliderFor('Turn Check After').max, sliderFor('Turn Check After').step]).toEqual(['0.03', '0.5', '0.01']);
+      expect([sliderFor('Turn Threshold').min, sliderFor('Turn Threshold').max, sliderFor('Turn Threshold').step]).toEqual(['0.3', '0.98', '0.01']);
       const order = screen.getByText('Turn Check After').compareDocumentPosition(screen.getByText('Speech Threshold'));
       expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });

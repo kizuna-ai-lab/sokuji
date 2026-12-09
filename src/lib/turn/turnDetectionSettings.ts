@@ -44,7 +44,7 @@ export const TURN_DETECTION_RANGES: Record<NumericField, { min: number; max: num
   minSilence: { min: 0.05, max: 2, step: 0.05 },
   minSpeech: { min: 0.05, max: 1, step: 0.05 },
   prePad: { min: 0, max: 2, step: 0.05 },
-  maxSpeech: { min: 10, max: 40, step: 5 },
+  maxSpeech: { min: 10, max: 40, step: 1 },
   smartTurnCheckAfter: SMART_TURN_CHECK_AFTER_RANGE,
   smartTurnThreshold: SMART_TURN_THRESHOLD_RANGE,
 };

@@ -175,7 +175,7 @@
     "vadPreSpeechPadDurationTooltip": "음성이 감지되기 직전의 소리도 함께 남겨 문장의 첫소리가 잘리지 않게 합니다. 값을 크게 하면 말하기 전의 잡음도 인식에 더 많이 전달됩니다.",
     "smartTurn": "스마트",
     "smartTurnCheckAfter": "판단 전 대기",
-    "smartTurnCheckAfterTooltip": "Smart Turn이 말을 마쳤는지 확인하기까지의 멈춤 길이입니다. 말을 마쳤다면 최대 대기 시간을 기다리지 않고 바로 구간을 끝냅니다.",
+    "smartTurnCheckAfterTooltip": "Smart Turn이 말을 마쳤는지 확인하기까지의 멈춤 길이입니다. 말을 마쳤다면 최대 대기 시간을 기다리지 않고 바로 구간을 끝냅니다. 낮을수록 구간이 더 빨리 끝나지만, 문장 중간의 멈춤에서 끊기는 경우도 늘어납니다.",
     "smartTurnThreshold": "턴 종료 임계값",
     "smartTurnThresholdTooltip": "구간을 끝내기 전에 Smart Turn이 말을 마쳤다고 얼마나 확신해야 하는지 정합니다. 낮을수록 더 많은 구간이 일찍 끝나지만, 문장 중간의 멈춤에서 끊기는 경우도 늘어납니다.",
     "smartTurnMaxWait": "최대 대기 시간",

@@ -175,7 +175,7 @@
     "vadPreSpeechPadDurationTooltip": "Säilyttää äänen juuri ennen kuin puhe havaitaan, jotta lauseen ensimmäinen äänne ei leikkaudu pois. Suuremmat arvot välittävät tunnistukseen myös enemmän ennen puhetta olevaa kohinaa.",
     "smartTurn": "Älykäs",
     "smartTurnCheckAfter": "Tarkistusviive",
-    "smartTurnCheckAfterTooltip": "Kuinka pitkä tauon on oltava, ennen kuin Smart Turn tarkistaa, oletko lopettanut puhumisen. Jos olet, segmentti päättyy heti eikä odota enimmäisodotusta.",
+    "smartTurnCheckAfterTooltip": "Kuinka pitkä tauon on oltava, ennen kuin Smart Turn tarkistaa, oletko lopettanut puhumisen. Jos olet, segmentti päättyy heti eikä odota enimmäisodotusta. Pienemmät arvot päättävät segmentit nopeammin, mutta katkaisevat myös useammin lauseen keskellä olevista tauoista.",
     "smartTurnThreshold": "Vuoron päättymisen kynnys",
     "smartTurnThresholdTooltip": "Kuinka varma Smart Turnin on oltava siitä, että olet lopettanut, ennen kuin se päättää segmentin. Pienemmät arvot päättävät useampia segmenttejä aiemmin, mutta katkaisevat myös useammin lauseen keskellä olevista tauoista.",
     "smartTurnMaxWait": "Enimmäisodotus",

@@ -175,7 +175,7 @@
     "vadPreSpeechPadDurationTooltip": "Zachowuje dźwięk tuż przed wykryciem mowy, aby nie ucinać pierwszego dźwięku zdania. Większe wartości przekazują też do rozpoznawania więcej szumu sprzed rozpoczęcia mówienia.",
     "smartTurn": "Inteligentny",
     "smartTurnCheckAfter": "Sprawdź po",
-    "smartTurnCheckAfterTooltip": "Jak długo trwa pauza, zanim Smart Turn sprawdzi, czy skończyłeś mówić. Jeśli tak, segment kończy się od razu, bez czekania na maks. oczekiwanie.",
+    "smartTurnCheckAfterTooltip": "Jak długo trwa pauza, zanim Smart Turn sprawdzi, czy skończyłeś mówić. Jeśli tak, segment kończy się od razu, bez czekania na maks. oczekiwanie. Niższe wartości kończą segmenty wcześniej, ale też częściej przerywają pauzy w środku zdania.",
     "smartTurnThreshold": "Próg końca wypowiedzi",
     "smartTurnThresholdTooltip": "Jak pewny musi być Smart Turn, że skończyłeś, zanim zakończy segment. Niższe wartości kończą wcześniej więcej segmentów, ale też częściej przerywają pauzy w środku zdania.",
     "smartTurnMaxWait": "Maks. oczekiwanie",

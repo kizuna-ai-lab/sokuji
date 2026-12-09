@@ -175,7 +175,7 @@
     "vadPreSpeechPadDurationTooltip": "Konuşma algılanmadan hemen önceki sesi de tutar, böylece cümlenin ilk sesi kesilmez. Daha yüksek değerler, konuşmaya başlamadan önceki gürültüyü de tanımaya daha çok iletir.",
     "smartTurn": "Akıllı",
     "smartTurnCheckAfter": "Kontrol Gecikmesi",
-    "smartTurnCheckAfterTooltip": "Smart Turn'ün konuşmanızı bitirip bitirmediğini kontrol etmesinden önce bir duraklamanın ne kadar sürdüğü. Bitirdiyseniz segment, Maks. Bekleme'yi beklemeden hemen sona erer.",
+    "smartTurnCheckAfterTooltip": "Smart Turn'ün konuşmanızı bitirip bitirmediğini kontrol etmesinden önce bir duraklamanın ne kadar sürdüğü. Bitirdiyseniz segment, Maks. Bekleme'yi beklemeden hemen sona erer. Düşük değerler segmentleri daha erken bitirir, ancak cümle ortasındaki duraklamalarda da daha sık keser.",
     "smartTurnThreshold": "Sıra Sonu Eşiği",
     "smartTurnThresholdTooltip": "Smart Turn'ün segmenti bitirmeden önce konuşmanızı bitirdiğinizden ne kadar emin olması gerektiği. Düşük değerler daha fazla segmenti erken bitirir, ancak cümle ortasındaki duraklamalarda da daha sık keser.",
     "smartTurnMaxWait": "Maks. Bekleme",

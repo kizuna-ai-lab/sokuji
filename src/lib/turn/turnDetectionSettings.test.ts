@@ -72,6 +72,14 @@ describe('silence threshold above the speech threshold (I1)', () => {
 });
 
 describe('clampTurnDetection', () => {
+  it('keeps Turn Check After down to 0.03 s and lifts a lower one to it', () => {
+    expect(clampTurnDetection({ smartTurnCheckAfter: 0.03 })).toEqual({ smartTurnCheckAfter: 0.03 });
+    expect(clampTurnDetection({ smartTurnCheckAfter: 0.01 })).toEqual({ smartTurnCheckAfter: 0.03 });
+  });
+  it('keeps Turn Threshold up to 0.98 and lowers a higher one to it', () => {
+    expect(clampTurnDetection({ smartTurnThreshold: 0.98 })).toEqual({ smartTurnThreshold: 0.98 });
+    expect(clampTurnDetection({ smartTurnThreshold: 1 })).toEqual({ smartTurnThreshold: 0.98 });
+  });
   it('keeps a negative threshold above the threshold (it is applied as min of the two)', () => {
     expect(clampTurnDetection({ threshold: 0.3, negativeThreshold: 0.5 })).toEqual({ threshold: 0.3, negativeThreshold: 0.5 });
   });
@@ -81,6 +89,10 @@ describe('clampTurnDetection', () => {
 });
 
 describe('vadConfigOf', () => {
+  it('a Turn Check After of 0.03 s goes to the session as it is', () => {
+    const td = { ...TURN_DETECTION_DEFAULTS, endOfTurn: 'smart' as const, minSilence: 1.0, smartTurnCheckAfter: 0.03 };
+    expect(vadConfigOf(td, true).smartTurn).toEqual({ checkAfter: 0.03, threshold: 0.5 });
+  });
   it('Smart only when asked for and stored, its check capped at Max Wait − 0.2', () => {
     const td = { ...TURN_DETECTION_DEFAULTS, endOfTurn: 'smart' as const, minSilence: 0.4, smartTurnCheckAfter: 0.5 };
     expect(vadConfigOf(td, true).smartTurn).toEqual({ checkAfter: 0.2, threshold: 0.5 });
