@@ -13,13 +13,14 @@ import { ConnectedOverlay } from './components/Subtitle/ConnectedOverlay';
 import { reportError } from './lib/diagnostics/report';
 import { connectOverlay } from './lib/subtitle/overlayPort';
 import type { ChromePortLike } from './lib/subtitle/wire';
+import { useFocusViewStore } from './stores/focusViewStore';
 import { useSubtitleStore } from './stores/subtitleStore';
 
 /** The part of the extension API this page uses: the repo's global `chrome` typing has no `connect`. */
 declare const chrome: { runtime: { connect(info: { name: string }): ChromePortLike } };
 
 async function bootstrap(): Promise<void> {
-  await useSubtitleStore.getState().hydrate();
+  await Promise.all([useSubtitleStore.getState().hydrate(), useFocusViewStore.getState().hydrate()]);
   const rootEl = document.getElementById('root');
   if (!rootEl) {
     reportError('SubtitleOverlay', 'The overlay page has no #root to draw into.');
