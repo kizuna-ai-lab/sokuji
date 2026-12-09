@@ -290,6 +290,8 @@ const NativeModelCard: React.FC<{
                 {spec.note && <span className="model-card__lang-tag">{spec.note}</span>}
                 {(spec.streaming || bench?.facts?.streaming) && <span className="model-card__lang-tag" data-testid={`streaming-${spec.selectId}`}>{t('models.streaming', 'Streaming')}</span>}
                 {spec.clones && <span className="model-card__lang-tag" data-testid={`clones-${spec.selectId}`}>{t('models.clonesVoices', 'Clones voices')}</span>}
+                {/* Wording the licence fixes, so never translated. */}
+                {spec.license?.credit && <span className="model-card__lang-tag" lang="en" data-testid={`credit-${spec.selectId}`}>{spec.license.credit}</span>}
               </div>
               {(() => {
                 // The active card shows the RESOLVED device as a LIVE badge (highlighted,

@@ -4,6 +4,10 @@ import '../test/env';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Plan } from '../planner';
 import { TranslateEngine, engineSeams, restoreEngineSeams, type TranslateBackendLike } from './engine';
+import { TRANSLATE_MODELS } from '../catalog';
+import { cachedFilePath } from '../models/hfCache';
+import { supportsLanguage } from '../../../src/lib/local-inference/native/nativeCatalog';
+import { buildDefaultLocalPrompt } from '../../../src/lib/local-inference/prompts';
 
 const plan = (backend: string, device: string, computeType: string) => ({ backend, tier: device, device, computeType, artifact: 'x', rank: 1 } as unknown as Plan);
 
@@ -114,17 +118,40 @@ describe('translate', () => {
   });
 });
 
+// Opt-in: every card whose default GGUF is in the HF cache, on the app's default path (the default prompt, the
+// transcript wrapped). Run it after any llama.cpp bump: a chat-template change shows up here, not in the unit tests.
+const SAMPLES: Record<'en' | 'ja', readonly string[]> = {
+  en: ['Good morning, everyone.', 'The meeting starts at three o\'clock.', 'Could you send me the report by Friday?'],
+  ja: ['おはようございます。', '会議は三時に始まります。', '金曜日までに報告書を送ってもらえますか？'],
+};
+const inTargetScript = (out: string, tgt: 'en' | 'ja'): boolean => {
+  if (tgt === 'ja') return /[\u3040-\u30ff\u4e00-\u9fff]/u.test(out);
+  const letters = out.match(/\p{L}/gu) ?? [];
+  return letters.length > 0 && (out.match(/[A-Za-z]/g) ?? []).length / letters.length >= 0.8;
+};
+
 describe.skipIf(!process.env.SOKUJI_RUN_TRANSLATE_MODEL || !process.env.SOKUJI_NATIVE_DIR)('a real model', () => {
-  it.each(['qwen3-0.6b', 'hy-mt2-1.8b', 'translategemma-4b'])('%s translates one sentence, with no think block', async (modelId) => {
-    const { loadNative, useNative } = await import('../native');
+  it.for(TRANSLATE_MODELS.map((m) => m.id))('%s translates en↔ja on the default path', { timeout: 600_000 }, async (modelId, ctx) => {
     process.env.HF_HOME = process.env.SOKUJI_REAL_HF_HOME ?? `${process.env.HOME}/.cache/huggingface`;
+    const card = TRANSLATE_MODELS.find((m) => m.id === modelId)!;
+    const best = card.deployments.reduce((a, d) => (d.rank > a.rank ? d : a));
+    const [owner, name, ...file] = best.artifact.split('/');
+    if (!cachedFilePath(`${owner}/${name}`, file.join('/'))) ctx.skip();
+    const { loadNative, useNative } = await import('../native');
     useNative(loadNative(process.env.SOKUJI_NATIVE_DIR!), process.env.SOKUJI_NATIVE_DIR!);
-    const eng = new TranslateEngine();
-    await eng.init(modelId, 'Spanish', 'English');
-    const [out, ms] = await eng.translate('Hola, ¿cómo estás?');
-    expect(out.length).toBeGreaterThan(0);
-    expect(ms).toBeGreaterThanOrEqual(0);
-    expect(out).not.toContain('<think>');
-    await eng.close();
+    for (const [src, tgt] of [['en', 'ja'], ['ja', 'en']] as const) {
+      if (!supportsLanguage(card, src) || !supportsLanguage(card, tgt)) continue;
+      const eng = new TranslateEngine();
+      await eng.init(modelId, src, tgt);
+      for (const text of SAMPLES[src]) {
+        const [out] = await eng.translate(text, buildDefaultLocalPrompt(src, tgt), true);
+        const where = `${modelId} ${src}→${tgt} ${JSON.stringify(text)} → ${JSON.stringify(out)}`;
+        expect(out.trim().length, where).toBeGreaterThan(0);
+        expect(out.trim(), where).not.toContain('\n');
+        expect(out, where).not.toMatch(/<\/?transcript>|<think>/);
+        expect(inTargetScript(out, tgt), where).toBe(true);
+      }
+      await eng.close();
+    }
   });
 });

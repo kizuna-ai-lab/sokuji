@@ -18,7 +18,7 @@ const LANG_ALIASES: Record<string, string> = {
 const canonLang = (l: string): string => LANG_ALIASES[l] ?? l;
 
 /** `['multi']` matches any language; otherwise the language must be listed (alias-aware). */
-export function supportsLanguage(opt: { languages?: string[] }, lang: string): boolean {
+export function supportsLanguage(opt: { languages?: readonly string[] }, lang: string): boolean {
   if (!opt.languages) return false;
   if (opt.languages.includes('multi')) return true;
   const want = canonLang(lang);
@@ -190,20 +190,23 @@ export function resolveNativeTranslation(choice: string): string | undefined {
 }
 
 /**
- * Translation models whose prompt is assembled entirely by the model's own chat
- * template, leaving nowhere for a user-supplied system prompt to go.
+ * Translation models whose prompt is fixed by the model's own format, leaving
+ * nowhere for a user-supplied system prompt to go.
  *
  * TranslateGemma's upstream template raises on a system role and builds the whole
- * instruction from the source/target language codes, so the sidecar's
+ * instruction from the source/target language codes, so the engine's
  * GemmaStrategy is right to discard `system_prompt` — the UI was wrong to ask for
- * one and then drop it silently (#526).
+ * one and then drop it silently (#526). LFM2 EN↔JA is trained on one fixed
+ * one-line system instruction per direction.
  *
- * Pinned by id because the renderer cannot see the sidecar's `prompt_family`:
- * that field is not on the wire. `sidecar/tests/test_catalog.py::
- * test_only_translategemma_uses_the_gemma_prompt_family` fails if a second gemma
- * card is added without updating this set.
+ * Pinned by id because the renderer cannot see a card's prompt family: that field
+ * is not on the wire. `electron/engine/catalog/catalog.test.ts` ("the renderer
+ * knows which cards ignore a custom prompt") fails if a card's strategy and this
+ * set disagree.
  */
-const TEMPLATE_OWNS_PROMPT: ReadonlySet<string> = new Set(['translategemma-4b']);
+const TEMPLATE_OWNS_PROMPT: ReadonlySet<string> = new Set([
+  'translategemma-4b', 'lfm2-350m-enjp', 'plamo3-translate-0.8b', 'plamo3-translate-2b', 'plamo3-translate-8b',
+]);
 
 /**
  * Whether a translation model honours a user-supplied system prompt.
@@ -540,16 +543,11 @@ export function nativeAsrIncompatibleCards(srcLang: string, catalog: Record<stri
   return incompatibleNativeAsr(srcLang, catalog).map(infoToCard);
 }
 
+/** Translation cards that cover both languages of the pair (`['multi']` covers any), recommended/order first. */
 export function nativeTranslationCards(src: string, tgt: string, catalog: Record<string, NativeModelInfo>): NativeModelCardSpec[] {
-  const wantSrc = canonLang(src);
-  const wantTgt = canonLang(tgt);
-  const all = catalogModels(catalog, 'translate');
-  const multilingual = all.filter((m) => m.languages.includes('multi'));
-  const pair = all.filter((m) => {
-    const ls = m.languages.map(canonLang);
-    return !m.languages.includes('multi') && ls[0] === wantSrc && ls[1] === wantTgt;
-  });
-  return [...multilingual, ...pair].map(infoToCard);
+  return catalogModels(catalog, 'translate')
+    .filter((m) => supportsLanguage(m, src) && supportsLanguage(m, tgt))
+    .map(infoToCard);
 }
 
 export function nativeTtsCards(tgt: string, catalog: Record<string, NativeModelInfo>): NativeModelCardSpec[] {

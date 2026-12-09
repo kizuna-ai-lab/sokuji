@@ -11,7 +11,7 @@ const CATALOG: Record<string, NativeModelInfo> = {
   'sense-voice': M('sense-voice', 'asr', ['zh', 'en', 'ja', 'ko'], 1, true),
   'whisper-base': M('whisper-base', 'asr', ['multi'], 3),
   'qwen2.5-0.5b': M('qwen2.5-0.5b', 'translate', ['multi'], 1, true, { sizeBytes: 480_000_000 }),
-  'opus-mt-ja-en': M('opus-mt-ja-en', 'translate', ['ja', 'en'], 21, false, { sizeBytes: 78_000_000 }),
+  'lfm2-350m-enjp': M('lfm2-350m-enjp', 'translate', ['en', 'ja'], 16, false, { sizeBytes: 379_000_000 }),
   'piper-en': M('piper-en', 'tts', ['en'], 1, true),
 };
 
@@ -30,14 +30,15 @@ describe('nativeCandidates', () => {
     expect(nativeCandidates(ctx()).pool('asr', 'de', 'en').map((c) => c.id)).toContain('whisper-base');
   });
 
-  it('shows a directional translate model only in its own direction', () => {
+  it('offers a translate model that lists its languages in both directions, and only for those languages', () => {
     const s = nativeCandidates(ctx());
-    expect(s.pool('translation', 'ja', 'en').map((c) => c.id)).toContain('opus-mt-ja-en');
-    expect(s.pool('translation', 'en', 'ja').map((c) => c.id)).not.toContain('opus-mt-ja-en');
+    expect(s.pool('translation', 'ja', 'en').map((c) => c.id)).toContain('lfm2-350m-enjp');
+    expect(s.pool('translation', 'en', 'ja').map((c) => c.id)).toContain('lfm2-350m-enjp');
+    expect(s.pool('translation', 'en', 'zh').map((c) => c.id)).not.toContain('lfm2-350m-enjp');
   });
 
-  it('keeps has() language-agnostic so the reverse direction preserves the pick', () => {
-    expect(nativeCandidates(ctx()).has('translation', 'opus-mt-ja-en')).toBe(true);
+  it('keeps has() language-agnostic so a direction it does not cover preserves the pick', () => {
+    expect(nativeCandidates(ctx()).has('translation', 'lfm2-350m-enjp')).toBe(true);
   });
 
   it('reports has() false for an unknown id', () => {

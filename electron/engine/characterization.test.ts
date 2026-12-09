@@ -75,6 +75,12 @@ const expectedTts = (c: Case): unknown => {
   if (CPU_OFFLINE_SINCE_PORT.has(c.model)) return loadsOfflineOnCpu(c.result);
   return c.result;
 };
+// After the port (2026-12-09): the 1.8B Hunyuan cards moved to the 'hunyuan-1.8b' prompt family, which renders their
+// chat template itself because llama.cpp's formatter drops its assistant turn. Each of their plans carries that family.
+const HUNYUAN_18B_SINCE_PORT = new Set(['hy-mt2-1.8b', 'hy-mt15-1.8b']);
+const expectedTranslate = (c: Case): unknown => (HUNYUAN_18B_SINCE_PORT.has(c.model) && Array.isArray(c.result)
+  ? c.result.map((p: { config: Record<string, unknown> }) => ({ ...p, config: { ...p.config, prompt_family: 'hunyuan-1.8b' } }))
+  : c.result);
 const estBytes = (d: Deployment) => d.estBytes;
 const formatReady = () => true;
 
@@ -101,6 +107,7 @@ describe('the planner equals the Python planner', () => {
       case '_llamacpp_variant_row': got = answer(() => llamacppVariantRow(card(c.model), m, pin, 0, budget, new Set(), { estBytes })); break;
       default: throw new Error(`unknown fn ${c.fn}`);
     }
-    expect(got).toEqual(c.fn === 'resolve_tts' ? expectedTts(c) : c.result);
+    const expected = c.fn === 'resolve_tts' ? expectedTts(c) : c.fn === 'resolve_translate' ? expectedTranslate(c) : c.result;
+    expect(got).toEqual(expected);
   });
 });

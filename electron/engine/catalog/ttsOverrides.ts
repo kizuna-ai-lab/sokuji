@@ -131,7 +131,7 @@ const KITTEN_VOICES = [
   'TurkishFisherman', 'TurkishGrandmaCooking', 'TurkishNewsAnchor', 'WeatherPresenterCheerful',
 ] as const;
 
-const LFM_LICENSE = (repo: string, revision: string, source: string) => license({
+export const LFM_LICENSE = (repo: string, revision: string, source: string): License => license({
   spdx: 'LicenseRef-LFM-Open-License-v1.0',
   name: 'LFM Open License v1.0',
   url: `https://huggingface.co/${repo}/blob/${revision}/LICENSE`,
