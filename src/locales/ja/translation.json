@@ -1020,6 +1020,8 @@
     "streaming": "ストリーミング",
     "clonesVoices": "声をクローン可",
     "cloneOnly": "声をクローンできるモデルのみ",
+    "liveText": "話している間も文字を表示",
+    "liveTextHelp": "話している最中に音声認識をやり直し、文字や翻訳を早く表示します。GPU または CPU の負荷が増えます。",
     "faster": "より高速",
     "gradeNone": "{{language}}の精度は測定されていません",
     "gradeHelp": {

@@ -772,6 +772,52 @@ describe('NativeModelManagementSection — ModelStorageFooter only on the standa
   });
 });
 
+describe('NativeModelManagementSection — the live-text switch', () => {
+  const live = (over: Record<string, unknown> = {}, isSessionActive = false) => {
+    mockStatuses['sense-voice'] = 'ready';
+    mockStatuses['stream-asr'] = 'ready';
+    return render(<NativeModelManagementSection stageFilter="asr" isSessionActive={isSessionActive}
+      settings={{ ...mockSettings, liveText: true, ...over } as any} update={mockUpdate}
+      pair={{ source: 'ja', target: 'en' }} />);
+  };
+  const pick = (modelId: string) => ({ selections: { 'ja→en': { asr: { modelId }, translation: { modelId: '' }, tts: { modelId: '' } } } });
+  const withStreamer = () => {
+    mockCatalogOverride = {
+      ...mockCatalog,
+      'stream-asr': { id: 'stream-asr', name: 'Stream ASR', languages: ['ja'], recommended: false, tiers: [], order: 9, repo: 'stream-asr', kind: 'asr', streaming: true } as NativeModelInfo,
+    };
+  };
+
+  it('shows the live-text switch for an offline recognizer', () => {
+    live(pick('sense-voice'));
+    const sw = screen.getByRole('switch', { name: /Show text while speaking/ });
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText(/Re-runs the recognizer during speech/)).toBeInTheDocument();
+  });
+
+  it('hides it for a streaming recognizer', () => {
+    withStreamer();
+    try {
+      live(pick('stream-asr'));
+      expect(screen.queryByText('Show text while speaking')).toBeNull();
+    } finally { mockCatalogOverride = null; }
+  });
+
+  it('toggling it updates liveText', () => {
+    live(pick('sense-voice'));
+    fireEvent.click(screen.getByRole('switch', { name: /Show text while speaking/ }));
+    expect(mockUpdate).toHaveBeenCalledWith({ liveText: false });
+  });
+
+  it('it is disabled while a session runs', () => {
+    live(pick('sense-voice'), true);
+    const sw = screen.getByRole('switch', { name: /Show text while speaking/ });
+    expect(sw).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(sw);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+});
+
 describe('NativeModelManagementSection — the streaming tag', () => {
   it('marks a streaming model and no other', async () => {
     mockCatalogOverride = {

@@ -1091,6 +1091,8 @@
     "streaming": "Streaming",
     "clonesVoices": "Kloont stemmen",
     "cloneOnly": "Alleen modellen die een stem kunnen klonen",
+    "liveText": "Tekst tonen tijdens het spreken",
+    "liveTextHelp": "Voert de spraakherkenning tijdens het spreken opnieuw uit, zodat tekst en vertalingen eerder verschijnen. Gebruikt meer GPU of CPU.",
     "faster": "Sneller",
     "gradeNone": "Nauwkeurigheid in {{language}} is niet gemeten",
     "speedNone": "Snelheid is niet gemeten",

@@ -1091,6 +1091,8 @@
     "streaming": "Strumieniowe",
     "clonesVoices": "Klonuje głosy",
     "cloneOnly": "Tylko modele, które potrafią sklonować głos",
+    "liveText": "Pokazuj tekst podczas mówienia",
+    "liveTextHelp": "Uruchamia rozpoznawanie ponownie w trakcie mowy, dzięki czemu tekst i tłumaczenia pojawiają się szybciej. Zużywa więcej GPU lub CPU.",
     "faster": "Szybsze",
     "gradeNone": "Nie zmierzono dokładności ({{language}})",
     "speedNone": "Nie zmierzono szybkości",

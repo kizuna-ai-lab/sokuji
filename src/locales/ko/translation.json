@@ -1091,6 +1091,8 @@
     "streaming": "스트리밍",
     "clonesVoices": "음성 복제 가능",
     "cloneOnly": "음성을 복제할 수 있는 모델만",
+    "liveText": "말하는 동안 텍스트 표시",
+    "liveTextHelp": "말하는 도중에 음성 인식기를 다시 실행해 텍스트와 번역이 더 빨리 나타나도록 합니다. GPU 또는 CPU를 더 많이 사용합니다.",
     "faster": "더 빠름",
     "gradeNone": "{{language}} 정확도는 측정되지 않았습니다",
     "speedNone": "속도는 측정되지 않았습니다",

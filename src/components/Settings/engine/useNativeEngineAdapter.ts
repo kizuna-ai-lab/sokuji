@@ -14,7 +14,7 @@ const fmtBytes = (b?: number): string | undefined =>
   b && b > 0 ? `${Math.round(b / 1_048_576)} MB` : undefined;
 
 /** The slice of Local Native's settings the native model UI reads and writes. */
-export interface NativeEngineSettings { selections: Selections; asrDevice: NativeDevice; translationDevice: NativeDevice; ttsDevice: NativeDevice; ttsVoice: string }
+export interface NativeEngineSettings { selections: Selections; asrDevice: NativeDevice; translationDevice: NativeDevice; ttsDevice: NativeDevice; ttsVoice: string; liveText?: boolean }
 
 /** What the host hands the native model UI: its settings, how to write them, and the pair (#578). */
 export interface NativeEngineOverride { settings: NativeEngineSettings; update(patch: Partial<NativeEngineSettings>): void; pair: LanguagePair }

@@ -24,6 +24,7 @@ import {
   type NativeModelCardSpec,
 } from '../../../lib/local-inference/native/nativeCatalog';
 import { NativeDeviceControl } from './NativeDeviceControl';
+import ToggleSwitch from '../shared/ToggleSwitch';
 import { LanguageTags } from './LanguageTags';
 import { directionKey, emptyDirection, splitDirection, type Stage } from '../../../lib/local-inference/selection/types';
 import { voiceStoreFor } from '../../../lib/local-inference/native/nativeVoiceStores';
@@ -584,6 +585,17 @@ export const NativeModelManagementSection: React.FC<{
     </label>
   );
 
+  // Offline recognizers only: a streaming one already shows text as it goes. Off, the text waits for the end of the turn.
+  const liveTextSwitch = catalog[selectedAsr]?.streaming ? null : (
+    <ToggleSwitch checked={settings.liveText !== false} onChange={() => update({ liveText: settings.liveText === false })}
+      label={t('models.liveText', 'Show text while speaking')}
+      tooltip={t('models.liveTextHelp', 'Re-runs the recognizer during speech so text and translations appear sooner. Uses more GPU or CPU.')}
+      disabled={isSessionActive} />
+  );
+  const asrDeviceControl = (
+    <><NativeDeviceControl stage="asr" value={settings.asrDevice} onChange={(asrDevice) => update({ asrDevice })} disabled={isSessionActive} />{liveTextSwitch}</>
+  );
+
   // The languages the list speaks about, and which recognition model is the pick (Recommended) or the quick one
   // (Faster) for them, by the catalog's method. Where the catalog picks none of the cards on offer (a language
   // pair it has no data for) the cards keep the Recommended mark our own catalog gave them, so the list never starts
@@ -852,7 +864,7 @@ export const NativeModelManagementSection: React.FC<{
     const cfg = {
       asr: {
         title: t('models.page.tag.asr', 'Recognition'), cards: asrCards, selected: selectedAsr, body: undefined,
-        device: <NativeDeviceControl stage="asr" value={settings.asrDevice} onChange={(asrDevice) => update({ asrDevice })} disabled={isSessionActive} />,
+        device: asrDeviceControl,
       },
       translation: {
         title: t('models.page.tag.translation', 'Translation'), cards: translationCards, selected: selectedTranslation, body: undefined,
@@ -903,7 +915,7 @@ export const NativeModelManagementSection: React.FC<{
       {(!stageFilter || stageFilter === 'asr') && (
         <ModelGroup id="model-asr" title={t('models.asrModels', 'ASR (Speech Recognition)')}
           bare={!!stageFilter}
-          aboveList={<NativeDeviceControl stage="asr" value={settings.asrDevice} onChange={(asrDevice) => update({ asrDevice })} disabled={isSessionActive} />}>
+          aboveList={asrDeviceControl}>
           {renderCards(asrCards, (c) => selectedAsr === c.selectId, 'asr',
             variantData, handlePinVariant)}
           {asrIncompatibleCards.length > 0 && (

@@ -1091,6 +1091,8 @@
     "streaming": "Streaming",
     "clonesVoices": "Clone des voix",
     "cloneOnly": "Seulement les modèles capables de cloner une voix",
+    "liveText": "Afficher le texte pendant que vous parlez",
+    "liveTextHelp": "Relance la reconnaissance pendant que vous parlez pour que le texte et les traductions apparaissent plus tôt. Utilise davantage le GPU ou le CPU.",
     "faster": "Plus rapide",
     "gradeNone": "La précision en {{language}} n’a pas été mesurée",
     "speedNone": "La vitesse n’a pas été mesurée",

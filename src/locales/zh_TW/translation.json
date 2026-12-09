@@ -1091,6 +1091,8 @@
     "streaming": "串流",
     "clonesVoices": "可複製語音",
     "cloneOnly": "只看能複製語音的模型",
+    "liveText": "說話時即顯示文字",
+    "liveTextHelp": "說話過程中重複執行辨識，讓文字和譯文更早出現。會佔用較多 GPU 或 CPU。",
     "faster": "較快",
     "gradeNone": "尚未測量{{language}}的準確度",
     "speedNone": "尚未測量速度",
