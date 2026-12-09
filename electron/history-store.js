@@ -413,6 +413,15 @@ function openHistory({ dir, now = () => Date.now() }) {
       });
     },
 
+    /** Removes segments by id from an open record (a source segment its adapter took back); unknown ids are ignored. */
+    dropSegments({ recordId, ids } = {}) {
+      openRecordOrFail(recordId);
+      if (!Array.isArray(ids) || !ids.every(isString)) fail('BAD_INPUT', 'ids must be segment ids');
+      transaction(db, () => {
+        for (const id of ids) run('delete from segments where record_id = ? and id = ?', recordId, id);
+      });
+    },
+
     putNotices({ recordId, leg, notices } = {}) {
       openRecordOrFail(recordId);
       if (!LEGS.has(leg)) fail('BAD_INPUT', 'leg must be speaker or participant');

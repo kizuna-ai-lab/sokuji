@@ -133,6 +133,22 @@ describe('the conversation as the app holds it', () => {
     expect(s.getLegs(ID)[0].segments[0].final).toBe(false);
   });
 
+  it('dropSegments removes segments by id and ignores unknown ones', () => {
+    s.openRecord(rec());
+    s.putLeg({ recordId: ID, leg: 'speaker', languages: { source: 'zh', target: 'en' } });
+    s.putSegments({ recordId: ID, leg: 'speaker', segments: [seg(1, { text: 'first' }), seg(2, { text: 'second' })] });
+    expect(s.dropSegments({ recordId: ID, ids: [`${ID}:speaker:1`, 'nope'] })).toBeUndefined();
+    expect(s.getLegs(ID)[0].segments.map((x) => x.id)).toEqual([`${ID}:speaker:2`]);
+  });
+
+  it('dropSegments refuses a closed record', () => {
+    s.openRecord(rec());
+    s.putLeg({ recordId: ID, leg: 'speaker', languages: { source: 'zh', target: 'en' } });
+    s.putSegments({ recordId: ID, leg: 'speaker', segments: [seg(1)] });
+    s.closeRecord({ id: ID, endedAt: 99 });
+    expect(() => s.dropSegments({ recordId: ID, ids: [`${ID}:speaker:1`] })).toThrow(expect.objectContaining({ code: 'RECORD_CLOSED' }));
+  });
+
   it('keeps notices whole and in order of their time', () => {
     s.openRecord(rec());
     s.putLeg({ recordId: ID, leg: 'speaker', languages: { source: 'zh', target: 'en' } });

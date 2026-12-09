@@ -23,6 +23,7 @@ const HISTORY_CHANNELS = Object.freeze({
   'history:rename-record': 'renameRecord',
   'history:put-leg': 'putLeg',
   'history:put-segments': 'putSegments',
+  'history:drop-segments': 'dropSegments',
   'history:put-notices': 'putNotices',
   'history:get-legs': 'getLegs',
   'history:create-transcript': 'createTranscript',
@@ -97,6 +98,7 @@ function setupHistoryHandlers({
   ipcMain.handle('history:rename-record', handle('renameRecord'));
   ipcMain.handle('history:put-leg', handle('putLeg'));
   ipcMain.handle('history:put-segments', handle('putSegments'));
+  ipcMain.handle('history:drop-segments', handle('dropSegments'));
   ipcMain.handle('history:put-notices', handle('putNotices'));
   ipcMain.handle('history:get-legs', handle('getLegs'));
   ipcMain.handle('history:create-transcript', handle('createTranscript'));

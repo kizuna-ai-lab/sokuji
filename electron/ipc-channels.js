@@ -134,6 +134,7 @@ export const INVOKE_CHANNELS = [
   'history:rename-record',
   'history:put-leg',
   'history:put-segments',
+  'history:drop-segments',
   'history:put-notices',
   'history:get-legs',
   'history:create-transcript',

@@ -115,6 +115,8 @@ describe('createProjector', () => {
   });
 
   it('leaves out an exchange with no text on either side', () => {
+    const takenBack = seg('speaker', { text: '', final: true, heard: { pieces: [], stableLen: 0 } });
+    expect(createProjector().project([legOf('speaker', [takenBack])], DEFAULT_PROJECTION)).toEqual([]);
     const empty = seg('speaker', { text: '', final: false });
     expect(createProjector().project([legOf('speaker', [empty])], DEFAULT_PROJECTION)).toEqual([]);
   });

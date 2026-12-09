@@ -40,6 +40,7 @@ function recordingPort() {
     appendSentences: (a: { sentences: unknown[] }) => answer('appendSentences', a, { added: a.sentences.length }),
     reviseSentences: (a: unknown) => answer('reviseSentences', a, undefined),
     dropSentences: (a: unknown) => answer('dropSentences', a, undefined),
+    dropSegments: (a: unknown) => answer('dropSegments', a, undefined),
     closeRecord: (a: unknown) => answer('closeRecord', a, { kept: true }),
   } as unknown as HistoryPort;
   return {
@@ -504,24 +505,56 @@ describe('the history writer', () => {
     expect(port.calls.filter((c) => c[0] === 'putSegments').flatMap((c) => c[1].segments).every((g: { text: string }) => g.text !== '')).toBe(true);
   });
 
-  it('a source segment taken back drops its cut sentences and is written empty', async () => {
+  it('a source segment taken back drops its cut sentences and its own row', async () => {
     start();
     open('speaker', 1, 'source');
     const heard = { pieces: [{ at: 0, len: 10, startAt: 1200, endAt: 1900 }], stableLen: 11 };
     text('speaker', 1, 'First one. And then', { heard });
     await writer.settled();
     expect(allSentences().map((s) => [s.n, s.text])).toEqual([[1, 'First one.']]);
+    const id = lastArg('putSegments').segments[0].id;
     text('speaker', 1, '', { heard: { pieces: [], stableLen: 0 } });
     close('speaker', 1);
     await writer.settled();
     expect(lastArg('dropSentences')).toEqual({ transcriptId: 1, ns: [1] });
-    expect(lastArg('putSegments').segments.map((g: { id: string; text: string }) => [g.id, g.text])).toEqual([[expect.any(String), '']]);
+    expect(lastArg('dropSegments')).toEqual({ recordId: 'run-0001-aaaa', ids: [id] });
+    // Its row is removed after the write that put it there, and nothing writes it empty.
     const names = port.calls.map((c) => c[0]);
+    expect(names.lastIndexOf('putSegments')).toBeLessThan(names.indexOf('dropSegments'));
     expect(names.lastIndexOf('appendSentences')).toBeLessThan(names.indexOf('dropSentences'));
+    expect(port.calls.filter((c) => c[0] === 'putSegments').flatMap((c) => c[1].segments).every((g: { text: string }) => g.text !== '')).toBe(true);
     expect(count('reviseSentences')).toBe(0);
-    // Nothing of it is appended again.
+    // Nothing of it is written or dropped again.
     await writer.settled();
+    expect(count('dropSegments')).toBe(1);
     expect(allSentences().map((s) => s.n)).toEqual([1]);
+  });
+
+  it('a press taken back before any sentence was cut still loses its row', async () => {
+    start();
+    open('speaker', 1, 'source');
+    text('speaker', 1, 'This is', { heard: { pieces: [{ at: 0, len: 7, startAt: 1200, endAt: 1500 }], stableLen: 0 } });
+    await writer.settled();
+    const id = lastArg('putSegments').segments[0].id;
+    text('speaker', 1, '', { heard: { pieces: [], stableLen: 0 } });
+    close('speaker', 1);
+    await writer.settled();
+    expect(count('dropSentences')).toBe(0);
+    expect(lastArg('dropSegments')).toEqual({ recordId: 'run-0001-aaaa', ids: [id] });
+    expect(port.calls.filter((c) => c[0] === 'putSegments').flatMap((c) => c[1].segments).every((g: { text: string }) => g.text !== '')).toBe(true);
+  });
+
+  it('a segment that settled something and closed with it keeps its row', async () => {
+    start();
+    open('speaker', 1, 'source');
+    const heard = { pieces: [{ at: 0, len: 10, startAt: 1200, endAt: 1900 }], stableLen: 11 };
+    text('speaker', 1, 'First one. And then', { heard });
+    text('speaker', 1, 'First one.', { heard });
+    close('speaker', 1);
+    await writer.settled();
+    expect(count('dropSegments')).toBe(0);
+    expect(count('dropSentences')).toBe(0);
+    expect(lastArg('putSegments').segments.map((g: { text: string; final: boolean }) => [g.text, g.final])).toEqual([['First one.', true]]);
   });
 
   it('a segment Clear emptied keeps its sentences', async () => {
@@ -534,6 +567,7 @@ describe('the history writer', () => {
     close('speaker', 1);
     await writer.settled();
     expect(count('dropSentences')).toBe(0);
+    expect(count('dropSegments')).toBe(0);
     expect(count('reviseSentences')).toBe(0);
   });
 
