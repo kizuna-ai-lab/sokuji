@@ -428,7 +428,7 @@ Rules, for a partial with `live` (without it, today's path):
 **Files:**
 - Modify: `src/lib/projection/types.ts:5-24` (`Row.stableEnd?`), `src/lib/projection/cut.ts:75-86`, `src/lib/projection/project.ts:148` (`sameRow`)
 - Modify: `src/components/Conversation/ConversationList.tsx` (`RowBubble`, `RubyText`)
-- Create: `src/styles/tentative.scss` (`.text-tentative { color: color-mix(in srgb, currentColor 55%, transparent); }`), imported where `karaoke.scss` is
+- Create: `src/styles/tentative.scss` (`.text-tentative { color: color-mix(in srgb, currentColor var(--tentative-strength, 55%), transparent); }`), imported where `karaoke.scss` is; a view whose source text is already light (the subtitle view of #295) can raise `--tentative-strength`
 - Test: `src/lib/projection/cut.test.ts`, `src/lib/projection/project.test.ts`, `src/components/Conversation/ConversationList.test.tsx`
 
 **Interfaces:**
