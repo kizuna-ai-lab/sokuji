@@ -100,7 +100,7 @@ describe('FocusList', () => {
   });
 });
 
-describe('FocusList — the greyed tail (#291)', () => {
+describe('FocusList — the greyed tail', () => {
   const open = (side: Row['side'], text: string, stableEnd?: number): Row => ({
     key: `o:${side}:0`, segmentId: `o:${side}` as SegmentId, side, start: 0, end: text.length, text, final: false,
     ...(stableEnd !== undefined ? { stableEnd } : {}),

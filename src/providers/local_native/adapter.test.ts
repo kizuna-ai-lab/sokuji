@@ -738,7 +738,7 @@ describe('when an utterance was heard (design §6.4)', () => {
   });
 });
 
-describe('live text from an offline recognizer (pseudo-streaming, #291)', () => {
+describe('live text from an offline recognizer (pseudo-streaming)', () => {
   const en: SessionContext = { ...silent, direction: { source: 'en', target: 'ja' } };
   const liveConfig = (over: Partial<LocalNativeConfig> = {}) => config({ asr: { modelId: 'asr-a', device: 'auto', partials: true }, ...over });
   /** A re-run's partial: its first `stableLen` characters settled, 1 s of audio recognised in 100 ms, of segment `seg`. */

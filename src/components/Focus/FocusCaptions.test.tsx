@@ -82,7 +82,7 @@ describe('FocusCaptions', () => {
     expect(css).toMatch(/\.focus-ex--newest\s+\.focus-flow\s*\{[^}]*flex-direction:\s*column-reverse[^}]*max-height:\s*100cqh[^}]*overflow:\s*hidden/);
   });
 
-  describe('the greyed tail (#291)', () => {
+  describe('the greyed tail', () => {
     const open = (side: Row['side'], text: string, stableEnd?: number): Row => ({
       key: `o:${side}:0`, segmentId: `o:${side}` as SegmentId, side, start: 0, end: text.length, text, final: false,
       ...(stableEnd !== undefined ? { stableEnd } : {}),

@@ -144,7 +144,7 @@ describe('formatClock', () => {
   });
 });
 
-describe('focusItems — the line’s stable point (#291)', () => {
+describe('focusItems — the line’s stable point', () => {
   const stableOf = (source: Row[]) => blocks(focusItems([exchange('e', source, [])], BOTH))[0].lines[0].stable;
   const open = (id: string, text: string, stableEnd: number, extra: Partial<Row> = {}) =>
     row(id, 'source', text, { final: false, stableEnd, ...extra });
