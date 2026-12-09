@@ -2,7 +2,7 @@
 /** The commit rule for re-run hypotheses: which prefix of a growing hypothesis is settled and never changes. */
 import '../test/env';
 import { describe, expect, it } from 'vitest';
-import { Commit, tokenize } from './commit';
+import { anchorEnd, Commit, tokenize } from './commit';
 
 describe('tokenize', () => {
   it('splits CJK into characters and other scripts into words, ignoring punctuation', () => {
@@ -40,6 +40,21 @@ describe('tokenize', () => {
       expect(toks.map((t) => text.slice(t.start, t.end))).toEqual(chars);
       expect(toks.every((t) => t.cjk)).toBe(true);
     }
+  });
+});
+
+describe('anchorEnd', () => {
+  it('ends a settled number in words on the digits the hypothesis writes for it, not on the word after them', () => {
+    expect(anchorEnd(['we', 'sold', 'twenty', 'five'], ['we', 'sold', '25', 'apples'], 6, true)).toBe(3);
+  });
+  it('does so with the tail of a longer settled text, without falling back to all of it', () => {
+    expect(anchorEnd(['this', 'morning', 'we', 'sold', 'twenty', 'five'], ['this', 'morning', 'we', 'sold', '25', 'apples'])).toBe(5);
+  });
+  it('does so for a number that starts both texts', () => {
+    expect(anchorEnd(['twenty', 'five'], ['25', 'apples'], 6, true)).toBe(1);
+  });
+  it('still ends on the last settled word when a digit is only inserted before it', () => {
+    expect(anchorEnd(['at', 'the', 'station'], ['at', '5', 'the', 'station', 'now'])).toBe(4);
   });
 });
 
@@ -156,6 +171,90 @@ describe('Commit', () => {
     for (const [h, at] of [['知られている二十五枚の', 0.5], ['知られている二十五枚のダン', 1.0], ['知られている二十五枚のダンラップ', 1.5]] as const) c.push(h, at);
     expect(c.settled).toBe('知られている二十五枚の');
     expect(c.final('知られている25枚のダンラップブロードサイドは')).toBe('知られている二十五枚のダンラップブロードサイドは');
+  });
+  it('loses no word after a number settled in words at a pause that a later run writes as digits', () => {
+    const c = new Commit();
+    for (const at of [0.5, 0.8, 1.1]) c.push('we sold twenty five', at);
+    expect(c.settled).toBe('we sold twenty five');
+    expect(c.final('we sold 25 apples')).toBe('we sold twenty five apples');
+    expect(c.push('we sold 25 apples', 2.0).tentative).toContain('apples');
+  });
+  it('loses no word after such a number at the end of a longer settled text either', () => {
+    const c = new Commit();
+    for (const at of [0.5, 0.8, 1.1]) c.push('this morning we sold twenty five', at);
+    expect(c.settled).toBe('this morning we sold twenty five');
+    expect(c.final('this morning we sold 25 apples')).toBe('this morning we sold twenty five apples');
+    expect(c.push('this morning we sold 25 apples', 2.0).tentative).toContain('apples');
+  });
+  it('keeps a settled CJK number in characters, and the text after it, in a final that writes it as digits', () => {
+    const c = new Commit();
+    for (const at of [0.5, 0.8, 1.1]) c.push('それは千九百七十六年に', at);
+    expect(c.settled).toBe('それは千九百七十六年に');
+    expect(c.final('それは1976年に完成した')).toBe('それは千九百七十六年に完成した');
+  });
+  it('keeps the words before a number in a final that does not have the settled text', () => {
+    const c = new Commit();
+    for (const at of [0.5, 0.8, 1.1]) c.push('安定な時代がありました', at);
+    expect(c.settled).toBe('安定な時代がありました');
+    expect(c.final('これらの時代のうち最もよく知られているのは、カンとシンの時代に挟まれ、60年間に渡って続いた三国時代です。'))
+      .toContain('よく知られているのは、カンとシンの時代に挟まれ、60年間に渡って');
+  });
+  it('never repeats digits settled spelled out that a later run writes as digits one by one', () => {
+    const cases: [string, string, string][] = [
+      ['one two three four five', '1 2 3 4 5 and then', 'one two three four five and then'],
+      ['call me at one two three', 'call me at 1 2 3 now', 'call me at one two three now'],
+      ['five five five', '5 5 5', 'five five five'],
+    ];
+    const got = cases.map(([settled, hyp]) => {
+      const c = new Commit();
+      for (const at of [0.5, 0.8, 1.1]) c.push(settled, at);
+      return [c.settled, c.final(hyp)];
+    });
+    expect(got).toEqual(cases.map(([settled, , final]) => [settled, final]));
+  });
+  it('never repeats numbers settled in words that a later run writes as digits between other words', () => {
+    const cases: [string, string, string][] = [
+      ['we have two or three', 'we have 2 or 3 left', 'we have two or three left'],
+      ['between five and ten', 'between 5 and 10 people', 'between five and ten people'],
+      ['one two three', '1 two 3 now', 'one two three now'],
+    ];
+    const got = cases.map(([settled, hyp]) => {
+      const c = new Commit();
+      for (const at of [0.5, 0.8, 1.1]) c.push(settled, at);
+      return [c.settled, c.final(hyp)];
+    });
+    expect(got).toEqual(cases.map(([settled, , final]) => [settled, final]));
+  });
+  it('loses no word after a number settled in words that a later run writes as digits in two parts', () => {
+    const c = new Commit();
+    for (const at of [0.5, 0.8, 1.1]) c.push('that is one thousand nine hundred', at);
+    expect(c.settled).toBe('that is one thousand nine hundred');
+    expect(c.final('that is 1000 and 900 apples')).toBe('that is one thousand nine hundred apples');
+  });
+  it('never shows the last settled word twice when a later run changes it after a settled number', () => {
+    const cases: [string, string, string][] = [
+      ['he got 3 cats', 'he got 3 cat today', 'he got 3 cats today'],
+      ['I have 3 apples', 'I have 3 pears and 5 more', 'I have 3 apples and 5 more'],
+      ['she is 30 years', 'she is 30 yeah and 5 more', 'she is 30 years and 5 more'],
+    ];
+    const got = cases.map(([settled, hyp]) => {
+      const c = new Commit();
+      for (const at of [0.5, 0.8, 1.1]) c.push(settled, at);
+      return [c.settled, c.final(hyp)];
+    });
+    expect(got).toEqual(cases.map(([settled, , final]) => [settled, final]));
+  });
+  it('loses no word after a number a later run writes as digits when an earlier number is settled as digits', () => {
+    const c = new Commit();
+    for (const at of [0.5, 0.8, 1.1]) c.push('in 2020 we sold twenty five', at);
+    expect(c.settled).toBe('in 2020 we sold twenty five');
+    expect(c.final('in 2020 we sold 25 apples')).toBe('in 2020 we sold twenty five apples');
+  });
+  it('keeps a settled unit after a number a later run writes as digits, and the words after it', () => {
+    const c = new Commit();
+    for (const at of [0.5, 0.8, 1.1]) c.push('I paid thirty dollars', at);
+    expect(c.settled).toBe('I paid thirty dollars');
+    expect(c.final('I paid 30 dollars now')).toBe('I paid thirty dollars now');
   });
   it('never settles a cap-cut fragment that later runs drop', () => {
     const c = new Commit();

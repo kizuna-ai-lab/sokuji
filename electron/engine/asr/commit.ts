@@ -32,6 +32,7 @@ const SPACELESS = /\p{scx=Thai}|\p{scx=Lao}|\p{scx=Khmr}|\p{scx=Mymr}/u;
 const MARK = /[\p{M}ำຳ]/u;
 const WORD = /[\p{L}\p{N}\p{M}'’]/u;
 const norm = (s: string): string => s.normalize('NFKC').toLowerCase();
+const DIGIT = /\p{Nd}/u;
 /** Marks that end a sentence (Latin, CJK, Devanagari, Arabic, Urdu, Armenian, Ethiopic, Greek question mark U+037E, Burmese, Khmer); settle leaves one that ends the hypothesis, to settle with the next word or the final. */
 const SENTENCE_MARK = /[.!?。！？．｡…‽।॥؟۔։።\u037E။។]/u;
 
@@ -78,7 +79,10 @@ export function tokenize(text: string): Token[] {
 
 /**
  * Where the tail of `settled` (its last `m` tokens) ends in `hyp`: semi-global edit distance with a free start,
- * accepted at most ⌊n/3⌋ edits, ties to the end nearest where `settled` would end if `hyp` just grew.
+ * accepted at most ⌊n/3⌋ edits. Ties go to an end on the tail's last token, then (for a match with edits, a tail
+ * ending in a word without digits) to an end right after a token with digits that is not in the tail, so a number
+ * the re-run now writes as digits ends where the settled words did (`twenty five` → `25`, not `25 apples`), then to
+ * the end nearest where `settled` would end if `hyp` just grew.
  * With `whole`, where all of `settled` ends in `hyp`, from `hyp`'s start, at any cost.
  * Returns the index in `hyp` just after the match, -1 for none, 0 when `settled` is empty.
  */
@@ -96,17 +100,27 @@ export function anchorEnd(settled: readonly string[], hyp: readonly string[], m 
     }
     prev = cur;
   }
-  // Ties: an end on the tail's last token itself (a word inserted before it is not it), then the end nearest where
-  // `settled` would end if `hyp` just grew.
+  // Ties: an end on the tail's last token itself (a word inserted before it is not it); then, when the match has
+  // edits and the tail's last token has no digit, an end right after a token with digits that the tail does not have
+  // (a number the re-run now writes as digits ends where the settled words ended, and the word after it is new; a
+  // settled unit after the number that the re-run changed stays, with the new one after it: `thirty dollars` +
+  // `30 euros`; digits the tail has are settled text, not such a number: `3 cats` + `3 cat`); then the end nearest
+  // where `settled` would end if `hyp` just grew, also among several such digit ends.
+  const wordEnd = !DIGIT.test(tail[n - 1]);
+  const inTail = new Set(tail);
   let best = Infinity;
   let bj = 0;
   let bOn = false;
+  let bDigit = false;
   for (let j = 0; j <= hyp.length; j++) {
     const on = j > 0 && hyp[j - 1] === tail[n - 1];
-    if (prev[j] < best || (prev[j] === best && (on !== bOn ? on : Math.abs(j - settled.length) < Math.abs(bj - settled.length)))) {
+    const digit = wordEnd && prev[j] > 0 && j > 0 && DIGIT.test(hyp[j - 1]) && !inTail.has(hyp[j - 1]);
+    const nearer = Math.abs(j - settled.length) < Math.abs(bj - settled.length);
+    if (prev[j] < best || (prev[j] === best && (on !== bOn ? on : digit !== bDigit ? digit : nearer))) {
       best = prev[j];
       bj = j;
       bOn = on;
+      bDigit = digit;
     }
   }
   return whole || best <= Math.floor(n / 3) ? bj : -1;
