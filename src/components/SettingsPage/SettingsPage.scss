@@ -573,16 +573,20 @@ $lineup-rows-min: 600px;
   .general-list > .general-row.highlight::after { inset: 2px -6px; }
 }
 
-// Display: the surface switch, a preview that stays in view, then the surface's rows.
+// Display: the surface switch and the view, a preview that stays in view, then the view's rows.
 .display-category {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  // The surface on the left, the view on the right.
+  &__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   &__surfaces { align-self: flex-start; }
+  &__note { margin: 0; font-size: 12px; color: vars.$text-muted; }
   &__rows { display: flex; flex-direction: column; }
   // One row: the label on the left, its control on the right, a hairline between rows (the mock's `.drow`).
   &__row,
-  .display-settings-popover--page > .field {
+  .display-settings-popover--page > .field,
+  .display-settings-popover--page > .focus-colour-rows > .field {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -625,7 +629,8 @@ $lineup-rows-min: 600px;
     border-radius: 0;
     background: none;
     box-shadow: none;
-    > .field {
+    > .field,
+    > .focus-colour-rows > .field {
       > label { margin: 0; font-size: inherit; color: inherit; }
       .palette {
         gap: 7px; justify-content: flex-end; align-items: center;
@@ -683,6 +688,8 @@ $lineup-rows-min: 600px;
   &--subtitle &__surface { border-radius: 8px; overflow: hidden; }
   &--subtitle &__rows { padding: 8px 16px; }
   .subtitle-stream { flex: none; }
+  // The Focus view's blocks, spaced as caption mode's stack spaces them.
+  .display-preview__rows.focus-display { gap: 8px; }
   .subtitle-stream__item--lit { background-color: var(--subtitle-highlight-overlay); }
 }
 

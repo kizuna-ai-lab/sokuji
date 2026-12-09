@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, act, within } from '@testing-library/react';
 
 vi.mock('../../services/ServiceFactory', () => ({
   ServiceFactory: { getSettingsService: () => ({ getSetting: async (_k: string, d: unknown) => d, setSetting: async () => ({ success: true }) }) },
 }));
 vi.mock('../Display/DisplaySettingsPopover', () => ({
   default: ({ source, readingTargets, layout }: { source: string; readingTargets?: ReadonlySet<string>; layout?: string }) => <div data-testid={`popover-${source}`} data-layout={layout} data-readings={[...(readingTargets ?? [])].join(',')} />,
+  SurfaceReadingsRow: ({ surface, targets }: { surface: string; targets?: ReadonlySet<string> }) => <div data-testid={`readings-${surface}`} data-readings={[...(targets ?? [])].join(',')} />,
 }));
 vi.mock('../../utils/environment', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../utils/environment')>()), isElectron: () => true }));
 vi.mock('../../lib/reading/useReadingTargets', () => ({ useReadingTargets: () => new Set(['ja']) }));
@@ -19,11 +20,14 @@ import { CONVERSATION_SCHEME_COLOURS, useConversationDisplayStore } from '../../
 import { useSubtitleStore } from '../../stores/subtitleStore';
 import useSettingsStore from '../../stores/settingsStore';
 import { useProviderStore } from '../../stores/providerStore';
+import { useFocusViewStore } from '../../stores/focusViewStore';
+import { FOCUS_DEFAULTS } from '../../lib/view/focusView';
 
 import { runsOn } from '../../stores/lineUpStore.testing';
 beforeEach(() => {
-  useConversationDisplayStore.setState({ fontSize: 14, compactMode: false });
-  useSubtitleStore.setState({ fontSize: 24, compactMode: false });
+  useConversationDisplayStore.setState({ fontSize: 14, view: 'expanded', compactMode: false });
+  useSubtitleStore.setState({ fontSize: 24, view: 'expanded', compactMode: false });
+  useFocusViewStore.setState({ conversation: { ...FOCUS_DEFAULTS.conversation }, subtitle: { ...FOCUS_DEFAULTS.subtitle } });
   // Both sides show both, for every suite: a case that sets 'none' must not blank the preview of the next.
   useSettingsStore.setState({ speakerDisplayMode: 'both', participantDisplayMode: 'both' } as never);
   useSubtitleStore.setState({ speakerDisplayMode: 'both', participantDisplayMode: 'both', newItemHighlightEnabled: true } as never);
@@ -65,11 +69,75 @@ describe('display — readings', () => {
     expect(screen.getByTestId('popover-conversation')).toHaveAttribute('data-readings', 'ja');
     fireEvent.click(screen.getByRole('radio', { name: 'Caption mode' }));
     expect(screen.getByTestId('popover-subtitle')).toHaveAttribute('data-readings', 'ja');
-    useSubtitleStore.setState({ compactMode: true });
+    useSubtitleStore.setState({ view: 'compact', compactMode: true });
     cleanup();
     render(<DisplayCategory locked={false} />);
     fireEvent.click(screen.getByRole('radio', { name: 'Caption mode' }));
     expect(screen.getByTestId('popover-subtitle')).toHaveAttribute('data-readings', '');
+  });
+
+  it('offers it in caption mode on the desktop under Focus, with the Focus rows', () => {
+    useSubtitleStore.setState({ view: 'focus', compactMode: false });
+    render(<DisplayCategory locked={false} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Caption mode' }));
+    expect(screen.getByTestId('readings-subtitle')).toHaveAttribute('data-readings', 'ja');
+  });
+});
+
+// Three views (spec 2026-12-09, Display settings page): a View control beside the surface switch; the rows below are
+// the view's own.
+describe('display — the view', () => {
+  const view = () => screen.getByRole('radiogroup', { name: 'View' });
+
+  it('offers Detailed, Compact and Focus, the current one checked, in place of the compact switch', () => {
+    render(<DisplayCategory locked={false} />);
+    const radios = within(view()).getAllByRole('radio');
+    expect(radios.map((r) => r.textContent)).toEqual(['Detailed', 'Compact', 'Focus']);
+    expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByRole('switch', { name: 'Compact view' })).toBeNull();
+  });
+
+  it("sets the shown surface's view only, and swaps the rows for Focus's own", async () => {
+    render(<DisplayCategory locked={false} />);
+    expect(screen.getByText('Detailed and Compact share these settings.')).toBeInTheDocument();
+    fireEvent.click(within(view()).getByRole('radio', { name: 'Focus' }));
+    await waitFor(() => expect(useConversationDisplayStore.getState().view).toBe('focus'));
+    expect(useSubtitleStore.getState().view).toBe('expanded');
+    expect(screen.queryByText('Detailed and Compact share these settings.')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Name and time' })).toBeInTheDocument();
+    expect(screen.queryByTestId('popover-conversation')).toBeNull();
+  });
+
+  it("shows the caption surface's view when caption mode is picked", () => {
+    useSubtitleStore.setState({ view: 'compact', compactMode: true });
+    render(<DisplayCategory locked={false} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Caption mode' }));
+    expect(within(view()).getByRole('radio', { name: 'Compact' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Detailed and Compact share these settings.')).toBeInTheDocument();
+  });
+
+  it('moves the view with the arrow keys, as a radio group does', async () => {
+    render(<DisplayCategory locked={false} />);
+    const detailed = within(view()).getByRole('radio', { name: 'Detailed' });
+    detailed.focus();
+    fireEvent.keyDown(detailed, { key: 'ArrowRight' });
+    await waitFor(() => expect(useConversationDisplayStore.getState().view).toBe('compact'));
+    expect(document.activeElement).toBe(within(view()).getByRole('radio', { name: 'Compact' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    await waitFor(() => expect(useConversationDisplayStore.getState().view).toBe('expanded'));
+  });
+
+  it('draws the Focus preview from the samples: every exchange in the main window, the last few in caption mode', () => {
+    useConversationDisplayStore.setState({ view: 'focus', compactMode: false });
+    useSubtitleStore.setState({ view: 'focus', compactMode: false });
+    render(<DisplayCategory locked={false} />);
+    expect(preview().querySelectorAll('.focus-ex').length).toBe(3);
+    expect(preview().querySelectorAll('.conversation-row').length).toBe(0);
+    expect(preview().querySelector('.focus-ex .focus-line--big')).toHaveTextContent(/./);
+    fireEvent.click(screen.getByRole('radio', { name: 'Caption mode' }));
+    expect(preview().querySelector('.focus-cap')).not.toBeNull();
+    expect(preview().querySelectorAll('.focus-ex').length).toBe(FOCUS_DEFAULTS.subtitle.lines);
+    expect(preview().querySelector('.focus-ex--newest')).not.toBeNull();
   });
 });
 
@@ -112,14 +180,6 @@ describe('display — the rows as the mock draws them', () => {
     expect(screen.getByRole('group', { name: 'What the other side shows' })).toBeInTheDocument();
   });
 
-  it('makes compact view a switch', async () => {
-    render(<DisplayCategory locked={false} />);
-    const compact = screen.getByRole('switch', { name: 'Compact view' });
-    expect(compact).toHaveAttribute('aria-checked', 'false');
-    fireEvent.click(compact);
-    await waitFor(() => expect(useConversationDisplayStore.getState().compactMode).toBe(true));
-  });
-
   it('draws the text size buttons as A− and A+', () => {
     render(<DisplayCategory locked={false} />);
     expect(screen.getByRole('button', { name: 'Smaller text' })).toHaveTextContent('A−');
@@ -141,7 +201,7 @@ describe('display — the rows as the mock draws them', () => {
   });
 
   it('drops the headers and the badges in compact view, as the conversation does', () => {
-    useConversationDisplayStore.setState({ compactMode: true });
+    useConversationDisplayStore.setState({ view: 'compact', compactMode: true });
     render(<DisplayCategory locked={false} />);
     expect(preview().querySelectorAll('.row-header').length).toBe(0);
     expect(preview().querySelectorAll('.lang-badge').length).toBe(0);
@@ -163,7 +223,7 @@ describe('display — the rows as the mock draws them', () => {
     // The sample speaks the pair (B-22): Chinese for me, Japanese for the other side.
     runsOn('local_inference');
     useProviderStore.setState({ entries: { local_inference: { settings: {}, credentials: {}, pair: { source: 'zh', target: 'ja' } } } as never });
-    useSubtitleStore.setState({ compactMode: true });
+    useSubtitleStore.setState({ view: 'compact', compactMode: true });
     render(<DisplayCategory locked={false} />);
     fireEvent.click(screen.getByRole('radio', { name: 'Caption mode' }));
     expect(screen.getByText('Preview: caption mode, over another window')).toBeInTheDocument();
@@ -214,7 +274,7 @@ describe('display — the preview speaks the pair', () => {
 
   it("speaks the pair in caption mode's compact bands too", () => {
     pairIs('es', 'it');
-    useSubtitleStore.setState({ compactMode: true });
+    useSubtitleStore.setState({ view: 'compact', compactMode: true });
     render(<DisplayCategory locked={false} />);
     fireEvent.click(screen.getByRole('radio', { name: 'Caption mode' }));
     expect(preview().querySelector('.subtitle-stream')).not.toBeNull();

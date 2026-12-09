@@ -11,6 +11,8 @@ export interface FocusColourRowsProps {
   surface: FocusSurface;
   /** `page`: the settings page's rows (worded first chips, sliders with their value on the right). */
   layout: 'popover' | 'page';
+  /** The small-size slider; the settings page draws its own beside the big size. Default on. */
+  smallSize?: boolean;
 }
 
 /**
@@ -20,7 +22,7 @@ export interface FocusColourRowsProps {
  * "Follow theme" for the main window's big colour, "Default" (white) for
  * caption mode's, "Auto (big colour, lighter)" for the small colour.
  */
-export function FocusColourRows({ surface, layout }: FocusColourRowsProps): React.JSX.Element {
+export function FocusColourRows({ surface, layout, smallSize = true }: FocusColourRowsProps): React.JSX.Element {
   const { t } = useTranslation();
   const settings = useFocusView(surface);
   const update = useUpdateFocusView();
@@ -100,15 +102,7 @@ export function FocusColourRows({ surface, layout }: FocusColourRowsProps): Reac
         follow={smallFollow}
         worded={page}
       />
-      <RangeRow
-        label={t('focusView.smallScale', 'Small text size')}
-        min={FOCUS_RANGES.smallScale.min}
-        max={FOCUS_RANGES.smallScale.max}
-        step={FOCUS_RANGES.smallScale.step}
-        value={settings.smallScale}
-        onCommit={(n) => set({ smallScale: n })}
-        inline={page}
-      />
+      {smallSize && <FocusSmallSize surface={surface} inline={page} />}
       {!main && (
         <ColorRow
           labelKey="subtitle.settings.bgColor"
@@ -124,5 +118,23 @@ export function FocusColourRows({ surface, layout }: FocusColourRowsProps): Reac
       )}
       {opacity}
     </div>
+  );
+}
+
+/** The small line's size, relative to the big line's: 40–100 %, in steps of 5. */
+export function FocusSmallSize({ surface, inline }: { surface: FocusSurface; inline?: boolean }): React.JSX.Element {
+  const { t } = useTranslation();
+  const settings = useFocusView(surface);
+  const update = useUpdateFocusView();
+  return (
+    <RangeRow
+      label={t('focusView.smallScale', 'Small text size')}
+      min={FOCUS_RANGES.smallScale.min}
+      max={FOCUS_RANGES.smallScale.max}
+      step={FOCUS_RANGES.smallScale.step}
+      value={settings.smallScale}
+      onCommit={(n) => update(surface, { smallScale: n })}
+      inline={inline}
+    />
   );
 }

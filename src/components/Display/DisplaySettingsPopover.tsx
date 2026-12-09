@@ -280,8 +280,21 @@ const DisplaySettingsPopoverInner: React.FC<BoundProps & { bindings: InnerBindin
 
 const SCHEME_FALLBACK = { kana: 'kana', pinyin: 'pinyin', rr: 'romanization', latin: 'Latin letters' } as const;
 
+type ReadingsBindings = Pick<InnerBindings, 'showReadings' | 'setShowReadings' | 'surface'>;
+
+/**
+ * A surface's readings switch on its own: the settings page's Focus rows, which draw their colours without the rest
+ * of this box. Absent or empty `targets`, nothing.
+ */
+export const SurfaceReadingsRow: React.FC<{ surface: Source; targets?: ReadonlySet<ReadingLanguage> }> = ({ surface, targets }) => {
+  const caption = { showReadings: useSubtitleShowReadings(), setShowReadings: useSetSubtitleShowReadings() };
+  const main = { showReadings: useConversationDisplayShowReadings(), setShowReadings: useSetConversationDisplayShowReadings() };
+  if (!targets || targets.size === 0) return null;
+  return <ReadingsRow bindings={{ ...(surface === 'subtitle' ? caption : main), surface }} targets={targets} />;
+};
+
 /** The readings switch (spec 2026-10-15 §5): named by the target's reading language; absent when it has none. */
-const ReadingsRow: React.FC<{ bindings: InnerBindings; targets: ReadonlySet<ReadingLanguage> }> = ({ bindings, targets }) => {
+const ReadingsRow: React.FC<{ bindings: ReadingsBindings; targets: ReadonlySet<ReadingLanguage> }> = ({ bindings, targets }) => {
   const { t } = useTranslation();
   const languageName = useLanguageLabel();
   const { trackEvent } = useAnalytics();
