@@ -74,18 +74,23 @@ function joinRuns(runs: readonly Row[][]): string {
   return out;
 }
 
-/** Where in the joined text the first run that states a stable end settles, as the conversation view counts it. */
+/**
+ * Where in the joined text the line stops being settled, as the conversation view counts it. An open segment gives
+ * every row a stableEnd clamped to the row, so the stable point is in the first row of a run whose stableEnd falls
+ * short of its end; a run whose rows are all settled whole greys nothing. The last run that greys something wins.
+ */
 function stableOf(runs: readonly Row[][]): number | undefined {
   let out = '';
+  let stable: number | undefined;
   for (const run of runs) {
     const { text, lead } = runText(run);
     if (text.length === 0) continue;
     if (needsSpace(out, text)) out += ' ';
-    const row = run.find((r) => r.stableEnd !== undefined);
-    if (row) return out.length + settledChars({ start: run[0].start, stableEnd: row.stableEnd }, lead, text.length);
+    const row = run.find((r) => r.stableEnd !== undefined && r.stableEnd < r.end);
+    if (row) stable = out.length + settledChars({ start: run[0].start, stableEnd: row.stableEnd }, lead, text.length);
     out += text;
   }
-  return undefined;
+  return stable;
 }
 
 function lineOf(entry: Exchange, side: Side): FocusLine | null {
