@@ -27,8 +27,8 @@ export const COMMIT_DEFAULTS: CommitOptions = { agree: 3, anchor: 6, settleSec: 
 const CJK = /\p{scx=Han}|\p{scx=Hira}|\p{scx=Kana}|\p{scx=Hang}/u;
 const WORD = /[\p{L}\p{N}\p{M}'’]/u;
 const norm = (s: string): string => s.normalize('NFKC').toLowerCase();
-/** Marks that end a sentence; settle leaves one that ends the hypothesis, to settle with the next word or the final. */
-const SENTENCE_MARK = /[.!?。！？．｡]/u;
+/** Marks that end a sentence (Latin, CJK, Devanagari, Arabic, Urdu, Armenian, Ethiopic, Greek question mark U+037E, Burmese, Khmer); settle leaves one that ends the hypothesis, to settle with the next word or the final. */
+const SENTENCE_MARK = /[.!?。！？．｡…‽।॥؟۔։።\u037E။។]/u;
 
 /**
  * CJK characters one token each, other scripts' runs of letters/digits/marks one token each; the rest separates.

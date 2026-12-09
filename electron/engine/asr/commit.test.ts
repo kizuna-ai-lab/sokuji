@@ -39,6 +39,13 @@ describe('Commit', () => {
     expect(c.push('Hello there.', 1.1)).toEqual({ settled: 'Hello there', tentative: '.' });
     expect(c.final('Hello there.')).toBe('Hello there.');
   });
+  it('leaves a trailing sentence mark of other scripts too', () => {
+    for (const [text, settled, mark] of [['यह घर है।', 'यह घर है', '।'], ['and then…', 'and then', '…'], ['τι κάνεις\u037E', 'τι κάνεις', '\u037E']]) {
+      const c = new Commit();
+      c.push(text, 0.5); c.push(text, 0.8);
+      expect(c.push(text, 1.1)).toEqual({ settled, tentative: mark });
+    }
+  });
   it('takes other trailing text at a pause', () => {
     const c = new Commit();
     c.push('he said “yes”', 0.5); c.push('he said “yes”', 0.8);
