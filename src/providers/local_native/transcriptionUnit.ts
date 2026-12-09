@@ -13,7 +13,7 @@ import { TR } from '../../lib/lineup/types';
 import { sameStages } from '../../lib/plan/types';
 import type { ProviderRefusal, UnitDefinition } from '../../lib/run/types';
 import { createLocalNativeAdapter, type LocalNativeCredentials } from './adapter';
-import { nativeModelsOf, NATIVE_LIMIT, noAsr, oneSideAtATime, type LocalNativeConfig } from './config';
+import { asrStage, nativeModelsOf, NATIVE_LIMIT, noAsr, oneSideAtATime, type LocalNativeConfig } from './config';
 import { TURN_DETECTION_DEFAULTS, vadConfigOf } from '../../lib/turn/turnDetectionSettings';
 import { nativeEngines, type LocalNativeEngines } from './engines';
 import type { LocalNativeSettings } from './settings';
@@ -34,7 +34,7 @@ export function buildNativeTranscription(
   const resolved = facts.resolve(source, target, s.selections);
   if (!resolved.asr) return noAsr(source);
   return {
-    asr: { modelId: resolved.asr.modelId, ...(resolved.asr.variant ? { variant: resolved.asr.variant } : {}), device: s.asrDevice },
+    asr: asrStage(resolved.asr, s, facts),
     vad: vadConfigOf(shared.turnDetection ?? TURN_DETECTION_DEFAULTS, true),
     limit: NATIVE_LIMIT,
     translation: null,

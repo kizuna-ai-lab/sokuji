@@ -79,6 +79,18 @@ function stage(resolved: { modelId: string; variant?: string }, device: NativeDe
 }
 
 /**
+ * The recognition stage, as the whole session and the transcription unit both ask for it: a streaming card says it
+ * streams (from the catalog) and never asks for partials; an offline one asks for live partials while `liveText` is on.
+ */
+export function asrStage(resolved: { modelId: string; variant?: string }, s: LocalNativeSettings, facts: NativeModels): LocalNativeConfig['asr'] {
+  const streams = !!facts.catalog()[resolved.modelId]?.streaming;
+  return {
+    ...stage(resolved, s.asrDevice),
+    ...(streams ? { streaming: true as const } : s.liveText ? { partials: true as const } : {}),
+  };
+}
+
+/**
  * Which stage claims VRAM first (#578 ruling 15; the old client's
  * `asrLoadsFirst`, unchanged): a GPU-only model (catalog tiers, none `cpu`)
  * loads first; when both or neither are GPU-only, the larger download, ASR on
@@ -138,11 +150,7 @@ export function buildLocalNative(
     translation = { ...stage(resolved.translation, s.translationDevice), instructions, wrapTranscript };
   }
 
-  const streams = !!facts.catalog()[resolved.asr.modelId]?.streaming;
-  const asr = {
-    ...stage(resolved.asr, s.asrDevice),
-    ...(streams ? { streaming: true as const } : s.liveText ? { partials: true as const } : {}),
-  };
+  const asr = asrStage(resolved.asr, s, facts);
   const config: LocalNativeConfig = {
     asr,
     vad: vadConfigOf(shared.turnDetection ?? TURN_DETECTION_DEFAULTS, true),
