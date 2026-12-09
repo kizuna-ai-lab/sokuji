@@ -517,6 +517,132 @@ describe('live text: re-runs during speech (offline)', () => {
   });
 });
 
+describe('live text: re-run stats', () => {
+  it('the result carries rerun stats when partials are on', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await rerun(h, 0.5, 0, 'the cat', 100);
+    await rerun(h, 0.5, 1, 'the cat sat', 300);
+    void speak(h.eng, 1.5);
+    await tick();
+    expect(h.backend.calls).toHaveLength(3);                 // the third re-run is running
+    const end = h.eng.mark('end');                           // the end mark aborts it
+    await tick();
+    h.backend.fail(2, new Error('aborted'));
+    await tick();
+    h.backend.answer(3, 'the cat sat down');
+    const [result] = await end;
+    expect(result.rerun).toEqual({ runs: 2, aborted: 1, failed: 0, p50Ms: 100, maxMs: 300, intervalMs: [500, 1200], stopped: false, off: false });
+  });
+
+  it('counts a re-run that threw in failed, adding no time', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    const sent = speak(h.eng, 0.5);
+    await tick();
+    h.backend.fail(0, new Error('boom'));
+    await sent;
+    const end = h.eng.mark('end');
+    await tick();
+    h.backend.answer(1, 'hi');
+    const [result] = await end;
+    expect(result.rerun).toEqual({ runs: 0, aborted: 0, failed: 1, p50Ms: null, maxMs: null, intervalMs: [500, 500], stopped: false, off: false });
+  });
+
+  it('reports a stopped utterance and the session switch', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await rerun(h, 0.5, 0, 'slow', 800);
+    const end = h.eng.mark('end');
+    await tick();
+    h.backend.answer(1, 'slow');
+    const [result] = await end;
+    expect(result.rerun).toEqual({ runs: 1, aborted: 0, failed: 0, p50Ms: 800, maxMs: 800, intervalMs: [500, 500], stopped: true, off: true });
+  });
+
+  it('gives a backstop result its utterance stats and the continuation fresh ones', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    const sent = speak(h.eng, 0.5);
+    await tick();
+    expect(h.backend.calls).toHaveLength(1);                 // a re-run is running
+    const capped = speak(h.eng, 30);                         // the 30 s backstop cuts, aborting it; its final queues
+    await tick();
+    h.backend.fail(0, new Error('aborted'));
+    await tick();
+    h.backend.answer(1, 'a long text');
+    await sent;
+    const cap = (await capped).find((m) => m.type === 'result');
+    expect(cap!.rerun).toEqual({ runs: 0, aborted: 1, failed: 0, p50Ms: null, maxMs: null, intervalMs: [500, 500], stopped: false, off: false });
+    const end = h.eng.mark('end');                           // the continuation's own stats start fresh
+    await tick();
+    h.backend.answer(2, 'more');
+    expect((await end)[0].rerun).toEqual({ runs: 0, aborted: 0, failed: 0, p50Ms: null, maxMs: null, intervalMs: [500, 500], stopped: false, off: false });
+  });
+
+  it('has no rerun field when partials are off', async () => {
+    const { eng, backend } = await liveEngine();
+    await eng.mark('start');
+    void speak(eng, 1);
+    const end = eng.mark('end');
+    await tick();
+    backend.answer(0, 'hello');
+    const [result] = await end;
+    expect('rerun' in result).toBe(false);
+  });
+});
+
+describe('GPU warm-up', () => {
+  const warmEngine = (device: string) => {
+    const calls: number[] = [];
+    const backend = { transcribe: async (s: Float32Array) => { calls.push(s.length / 16000); return new AsrResult(''); }, unload: async () => {} };
+    const logs: Array<[string, string]> = [];
+    engineSeams.log = (level, message) => { logs.push([level, message]); };
+    engineSeams.resolve = async () => [plan('native_asr', device, 'q8_0')];
+    engineSeams.loadMeasured = async (plans) => [backend, plans[0], null, null];
+    engineSeams.measureRtf = async () => null;
+    return { calls, logs, backend, eng: new AsrEngine() };
+  };
+
+  it('warms a GPU plan before init resolves', async () => {
+    const { eng, calls, logs } = warmEngine('vulkan');
+    await eng.init('m', '', 16000);
+    expect(calls).toEqual([1, 2, 3, 5, 7, 10, 13, 19]);
+    expect(typeof eng.resolved!.warmupMs).toBe('number');
+    expect(logs.some(([l, m]) => l === 'info' && /^\[engine\] ASR warm-up: 8 runs in \d+ ms$/.test(m))).toBe(true);
+  });
+
+  it('does not warm a CPU plan', async () => {
+    const { eng, calls } = warmEngine('cpu');
+    await eng.init('m', '', 16000);
+    expect(calls).toEqual([]);
+    expect('warmupMs' in eng.resolved!).toBe(false);
+  });
+
+  it('warms Whisper once', async () => {
+    const { eng, calls } = warmEngine('vulkan');
+    await eng.init('whisper-large-v3-turbo', '', 16000);
+    expect(calls).toEqual([1]);
+  });
+
+  it('a failed warm-up is logged and init still succeeds', async () => {
+    const { eng, calls, logs, backend } = warmEngine('vulkan');
+    backend.transcribe = async (s: Float32Array) => { calls.push(s.length / 16000); if (calls.length === 2) throw new Error('shader'); return new AsrResult(''); };
+    await eng.init('m', '', 16000);
+    expect(calls).toEqual([1, 2]);
+    expect(logs.some(([l, m]) => l === 'warn' && m.includes('shader'))).toBe(true);
+  });
+
+  it('warms whether or not partials are on', async () => {
+    const on = warmEngine('vulkan');
+    await on.eng.init('m', '', 16000, 'auto', null, true);
+    const off = warmEngine('vulkan');
+    await off.eng.init('m', '', 16000, 'auto', null, false);
+    expect(on.calls).toHaveLength(8);
+    expect(off.calls).toHaveLength(8);
+  });
+});
+
 describe.skipIf(!process.env.SOKUJI_RUN_ASR_MODEL || !process.env.SOKUJI_NATIVE_DIR)('a real engine', () => {
   it('transcribes the test clip', async () => {
     const { loadNative, useNative } = await import('../native');

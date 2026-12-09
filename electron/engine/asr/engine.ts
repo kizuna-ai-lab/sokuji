@@ -20,6 +20,7 @@ import { seams } from '../accel/seams';
 import type { Plan } from '../planner';
 import type { AsrStreamLike } from './backend';
 import './backend';
+import { asrModel } from '../catalog';
 import { Commit } from './commit';
 import { SRC_RATE, downsampleInt16ToF32_16k } from './dsp';
 
@@ -37,6 +38,28 @@ export const RERUN_MIN_S = 0.5;
 export const RERUN_MAX_S = 2;
 /** A re-run slower than this (s) ends the utterance's re-runs; when it was the utterance's first, the session's. */
 export const RERUN_STOP_S = 0.5;
+
+/** Audio lengths (s) a GPU plan runs once on quiet tone at init, so the driver compiles its pipelines before `ready`. */
+export const WARMUP_SECONDS = [1, 2, 3, 5, 7, 10, 13, 19] as const;
+
+/** What an utterance's re-runs cost, attached to its `result` event while the session's `partials` is on. */
+export interface RerunStats {
+  /** Re-runs that finished. */
+  runs: number;
+  /** Re-runs cut short by an end, cancel, backstop or close. */
+  aborted: number;
+  /** Re-runs that threw. */
+  failed: number;
+  /** Median and largest wall time (ms) of the finished runs. */
+  p50Ms: number | null;
+  maxMs: number | null;
+  /** The smallest and largest interval Δ (ms) used, the first one included. */
+  intervalMs: [number, number] | null;
+  /** A run over RERUN_STOP_S ended this utterance's re-runs. */
+  stopped: boolean;
+  /** Re-runs are off for the session. */
+  off: boolean;
+}
 
 export type AsrEvent = Record<string, unknown>;
 export type Send = (msg: AsrEvent) => Promise<void>;
@@ -61,6 +84,13 @@ interface Utterance {
   runs: number;
   /** A re-run over RERUN_STOP_S ended this utterance's re-runs. */
   stopped: boolean;
+  /** Stats: re-runs that finished (`runs` counts only those whose outcome was used), their times, and the rest. */
+  finished: number;
+  aborted: number;
+  failed: number;
+  times: number[];
+  minDelta: number;
+  maxDelta: number;
   /** Aborts the running re-run. */
   controller: AbortController | null;
   /** The latest partial, withheld until confirm. */
@@ -200,12 +230,37 @@ export class AsrEngine {
     this.language = language || null;
     const rtf = await engineSeams.measureRtf(this.backend, plan, id);
     this.resolved = { backend: plan.backend, device: plan.device, computeType: plan.computeType };
+    if (plan.device !== 'cpu') await this.warmUp(id);
     if (rtf !== null) this.resolved.rtf = Math.round(rtf * 1000) / 1000;
     if (mem !== null) this.resolved.memoryBytes = mem;
     if (notice) this.resolved.fallbackReason = notice;
     engineSeams.log('info', `[engine] ASR ready: model=${id} backend=${plan.backend} device=${plan.device} compute=${plan.computeType}`
       + (rtf ? ` rtf=${rtf.toFixed(3)} (~${Math.round(1 / rtf)}x realtime)` : '') + `  [requested device=${device || 'auto'}]`);
     return Math.trunc(engineSeams.now() - t0);
+  }
+
+  /**
+   * A GPU plan compiles pipelines the first time it sees an input size (the driver caches them on disk): run quiet
+   * tone through every length a final or re-run may have, before `ready`, so none stalls behind it. Whisper always
+   * encodes 30 s, so once. A failure stops the warm-up and is only logged.
+   */
+  private async warmUp(modelId: string): Promise<void> {
+    const t0 = engineSeams.now();
+    const seconds = asrModel(modelId)?.graphFamily === 'whisper' ? WARMUP_SECONDS.slice(0, 1) : WARMUP_SECONDS;
+    let runs = 0;
+    try {
+      for (const s of seconds) {
+        const tone = new Float32Array(s * TARGET_RATE);
+        for (let i = 0; i < tone.length; i++) tone[i] = 0.05 * Math.sin((2 * Math.PI * 220 * i) / TARGET_RATE);
+        await this.backend!.transcribe(tone, this.language);
+        runs += 1;
+      }
+    } catch (e) {
+      engineSeams.log('warn', `[engine] ASR warm-up failed after ${runs} runs: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const ms = Math.trunc(engineSeams.now() - t0);
+    this.resolved!.warmupMs = ms;
+    engineSeams.log('info', `[engine] ASR warm-up: ${runs} runs in ${ms} ms`);
   }
 
   private resetOffline(): void {
@@ -345,11 +400,23 @@ export class AsrEngine {
       const text = commit === null ? hypothesis : commit.final(hypothesis);
       if (!text) return [];
       return [{
-        type: 'result', text, startSample: Math.trunc(start),
+        type: 'result', ...(utt !== null ? { rerun: this.rerunStats(utt) } : {}), text, startSample: Math.trunc(start),
         durationMs: Math.trunc((samples.length / TARGET_RATE) * 1000),
         recognitionTimeMs: Math.trunc(engineSeams.now() - t0),
       }];
     });
+  }
+
+  /** The utterance's re-run stats; read once its last re-run is done (a final queues behind it on the chain). */
+  private rerunStats(utt: Utterance): RerunStats {
+    const sorted = [...utt.times].sort((a, b) => a - b);
+    return {
+      runs: utt.finished, aborted: utt.aborted, failed: utt.failed,
+      p50Ms: sorted.length ? Math.trunc(sorted[Math.floor((sorted.length - 1) / 2)]) : null,
+      maxMs: sorted.length ? Math.trunc(sorted[sorted.length - 1]) : null,
+      intervalMs: [Math.round(utt.minDelta * 1000), Math.round(utt.maxDelta * 1000)],
+      stopped: utt.stopped, off: this.rerunsOff,
+    };
   }
 
   /** Queues a job on the serial chain, counted in `chainJobs` until it is done. */
@@ -366,7 +433,8 @@ export class AsrEngine {
   private openUtterance(seg: number, confirmed: boolean): Utterance {
     return {
       seg, commit: new Commit(), confirmed, nextLen: this.segLen + Math.round(RERUN_FIRST_S * TARGET_RATE),
-      delta: RERUN_FIRST_S, runs: 0, stopped: false, controller: null, pending: null, lastSent: null,
+      delta: RERUN_FIRST_S, runs: 0, stopped: false,
+      finished: 0, aborted: 0, failed: 0, times: [], minDelta: RERUN_FIRST_S, maxDelta: RERUN_FIRST_S, controller: null, pending: null, lastSent: null,
     };
   }
 
@@ -412,6 +480,12 @@ export class AsrEngine {
         if (!controller.signal.aborted) engineSeams.log('warn', `[engine] ASR re-run failed: ${e instanceof Error ? e.message : String(e)}`);
       }
       const ms = engineSeams.now() - t0;
+      if (controller.signal.aborted) utt.aborted += 1;
+      else if (hypothesis === null) utt.failed += 1;
+      else {
+        utt.finished += 1;
+        utt.times.push(ms);
+      }
       if (utt.controller === controller) utt.controller = null;
       if (this.utt !== utt || !this.inSpeech || this.gen !== gen) {
         // Cut short or stale: nothing is sent. An abort only ends a run sooner, so an utterance's first re-run (same
@@ -436,6 +510,8 @@ export class AsrEngine {
       if (utt.runs === 1) this.rerunsOff = true;   // even the shortest window is too slow on this device
     } else {
       utt.delta = Math.min(RERUN_MAX_S, Math.max(RERUN_MIN_S, 4 * r));
+      utt.minDelta = Math.min(utt.minDelta, utt.delta);
+      utt.maxDelta = Math.max(utt.maxDelta, utt.delta);
       utt.nextLen = windowLen + Math.round(utt.delta * TARGET_RATE);
     }
     const { settled, tentative } = utt.commit.push(hypothesis, windowLen / TARGET_RATE);
