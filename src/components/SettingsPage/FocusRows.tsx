@@ -40,7 +40,7 @@ export function FocusRows({ surface, readingTargets }: {
     { value: 700, label: t('focusView.weights.bold', 'Bold') },
   ];
   const aligns: ReadonlyArray<{ value: FocusAlign; label: string }> = [
-    { value: 'center', label: t('focusView.align.center', 'Centre') },
+    { value: 'center', label: t('focusView.align.center', 'Center') },
     { value: 'start', label: t('focusView.align.start', 'Left') },
   ];
 

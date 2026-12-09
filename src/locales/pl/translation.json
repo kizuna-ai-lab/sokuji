@@ -695,9 +695,7 @@
     "clearConversation": "Wyczyść rozmowę",
     "decreaseFontSize": "Zmniejsz czcionkę",
     "increaseFontSize": "Powiększ czcionkę",
-    "compactView": "Widok kompaktowy",
     "displaySettings": "Ustawienia wyświetlania",
-    "expandedView": "Widok rozszerzony",
     "displayMode": {
       "speaker": "Ja",
       "participant": "Rozmówca",
@@ -776,6 +774,48 @@
     "clickToCancel": "Kliknij, aby anulować",
     "whatIHear": "Co słyszę",
     "audioSettings": "Ustawienia dźwięku"
+  },
+  "displayView": {
+    "button": "Widok: {{view}}",
+    "menu": "Widok",
+    "expanded": "Szczegółowy",
+    "compact": "Kompaktowy",
+    "focus": "Skupienie"
+  },
+  "focusView": {
+    "bigColor": "Duży tekst",
+    "smallColor": "Mały tekst",
+    "smallScale": "Rozmiar małego tekstu",
+    "autoColour": "Auto (kolor dużego tekstu, jaśniejszy)",
+    "header": "Imię i godzina",
+    "headers": {
+      "label": "Jedna linia",
+      "avatar": "Z awatarem",
+      "time": "Tylko godzina",
+      "none": "Ukryte"
+    },
+    "emphasisRow": "Duży tekst pokazuje",
+    "emphasis": {
+      "translation": "Tłumaczenie",
+      "source": "Oryginał"
+    },
+    "size": "Rozmiar dużego tekstu",
+    "smaller": "Zmniejsz duży tekst",
+    "larger": "Powiększ duży tekst",
+    "weight": "Grubość dużego tekstu",
+    "weights": {
+      "regular": "Normalna",
+      "medium": "Średnia",
+      "bold": "Pogrubiona"
+    },
+    "dimMine": "Przyciemnij moje wypowiedzi",
+    "lines": "Wiersze",
+    "alignRow": "Wyrównanie",
+    "align": {
+      "center": "Do środka",
+      "start": "Do lewej"
+    },
+    "fadeOlder": "Wygaszaj starsze wiersze"
   },
   "modePicker": {
     "modeYou": "Ja",
@@ -1195,8 +1235,6 @@
       "stop": "Zatrzymaj sesję",
       "fontDecrease": "Zmniejsz czcionkę",
       "fontIncrease": "Powiększ czcionkę",
-      "expand": "Widok rozszerzony",
-      "compact": "Widok kompaktowy",
       "clear": "Wyczyść rozmowę",
       "settings": "Ustawienia napisów",
       "alwaysOnTop": "Zawsze na wierzchu",
@@ -1911,7 +1949,7 @@
       "accounts": "konto, zaloguj, klucz API, klucze, dane logowania, saldo",
       "models": "modele, pobierz, miejsce, usuń, dysk",
       "audio": "mikrofon, tłumienie szumów, echo, głośnik, słuchawki, odsłuch, przekazywanie, wirtualny mikrofon, dźwięk systemowy",
-      "display": "czcionka, rozmiar, kolor, kompaktowy, napisy, podpisy, podgląd",
+      "display": "czcionka, rozmiar, kolor, widok, szczegółowy, kompaktowy, widok skupienia, skupienie, fokus, napisy, podpisy, podgląd",
       "history": "historia, notatki, folder",
       "general": "język interfejsu, wygląd, motyw, aktualizacje, logi, konfiguracja, pomoc, wersja"
     },
@@ -2041,7 +2079,7 @@
       "surface": "Który widok",
       "main": "Okno główne",
       "captions": "Tryb napisów",
-      "compact": "Widok kompaktowy",
+      "shared": "Widoki Szczegółowy i Kompaktowy mają wspólne ustawienia.",
       "fontSize": "Rozmiar tekstu",
       "smaller": "Mniejszy tekst",
       "larger": "Większy tekst",

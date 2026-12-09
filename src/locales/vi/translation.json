@@ -695,9 +695,7 @@
     "clearConversation": "Xóa hội thoại",
     "decreaseFontSize": "Giảm cỡ chữ",
     "increaseFontSize": "Tăng cỡ chữ",
-    "compactView": "Chế độ thu gọn",
     "displaySettings": "Cài đặt hiển thị",
-    "expandedView": "Chế độ mở rộng",
     "displayMode": {
       "speaker": "Tôi",
       "participant": "Đối phương",
@@ -776,6 +774,48 @@
     "clickToCancel": "Nhấp để hủy",
     "whatIHear": "Những gì tôi nghe",
     "audioSettings": "Cài đặt âm thanh"
+  },
+  "displayView": {
+    "button": "Chế độ xem: {{view}}",
+    "menu": "Chế độ xem",
+    "expanded": "Chi tiết",
+    "compact": "Thu gọn",
+    "focus": "Tập trung"
+  },
+  "focusView": {
+    "bigColor": "Chữ lớn",
+    "smallColor": "Chữ nhỏ",
+    "smallScale": "Cỡ chữ nhỏ",
+    "autoColour": "Tự động (màu chữ lớn, nhạt hơn)",
+    "header": "Tên và thời gian",
+    "headers": {
+      "label": "Một dòng",
+      "avatar": "Kèm ảnh đại diện",
+      "time": "Chỉ thời gian",
+      "none": "Ẩn"
+    },
+    "emphasisRow": "Chữ lớn hiển thị",
+    "emphasis": {
+      "translation": "Bản dịch",
+      "source": "Bản gốc"
+    },
+    "size": "Cỡ chữ lớn",
+    "smaller": "Thu nhỏ chữ lớn",
+    "larger": "Phóng to chữ lớn",
+    "weight": "Độ đậm chữ lớn",
+    "weights": {
+      "regular": "Thường",
+      "medium": "Vừa",
+      "bold": "Đậm"
+    },
+    "dimMine": "Làm mờ lời tôi nói",
+    "lines": "Số dòng",
+    "alignRow": "Căn chỉnh",
+    "align": {
+      "center": "Giữa",
+      "start": "Trái"
+    },
+    "fadeOlder": "Làm mờ các dòng cũ"
   },
   "modePicker": {
     "modeYou": "Tôi",
@@ -1195,8 +1235,6 @@
       "stop": "Dừng phiên",
       "fontDecrease": "Giảm cỡ chữ",
       "fontIncrease": "Tăng cỡ chữ",
-      "expand": "Chế độ mở rộng",
-      "compact": "Chế độ thu gọn",
       "clear": "Xóa cuộc trò chuyện",
       "settings": "Cài đặt phụ đề",
       "alwaysOnTop": "Luôn trên cùng",
@@ -1911,7 +1949,7 @@
       "accounts": "tài khoản, đăng nhập, khóa API, khóa, thông tin xác thực, số dư",
       "models": "mô hình, tải xuống, bộ nhớ, xóa, ổ đĩa",
       "audio": "micro, micrô, khử ồn, tiếng vang, loa, tai nghe, nghe lại, truyền thẳng, micro ảo, micrô ảo, âm thanh hệ thống",
-      "display": "phông chữ, cỡ chữ, màu, gọn, phụ đề, chú thích, xem trước",
+      "display": "phông chữ, cỡ chữ, màu, chế độ xem, chi tiết, thu gọn, gọn, chế độ tập trung, tập trung, phụ đề, chú thích, xem trước",
       "history": "lịch sử, ghi chú, thư mục",
       "general": "ngôn ngữ giao diện, giao diện, chủ đề, cập nhật, nhật ký, thiết lập, trợ giúp, phiên bản"
     },
@@ -2041,7 +2079,7 @@
       "surface": "Hiển thị nào",
       "main": "Cửa sổ chính",
       "captions": "Chế độ phụ đề",
-      "compact": "Chế độ thu gọn",
+      "shared": "Chi tiết và Thu gọn dùng chung các cài đặt này.",
       "fontSize": "Cỡ chữ",
       "smaller": "Chữ nhỏ hơn",
       "larger": "Chữ lớn hơn",

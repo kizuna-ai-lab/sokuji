@@ -695,9 +695,7 @@
     "clearConversation": "Borrar conversación",
     "decreaseFontSize": "Reducir tamaño de fuente",
     "increaseFontSize": "Aumentar tamaño de fuente",
-    "compactView": "Vista compacta",
     "displaySettings": "Ajustes de visualización",
-    "expandedView": "Vista expandida",
     "displayMode": {
       "speaker": "Yo",
       "participant": "Otro",
@@ -776,6 +774,48 @@
     "clickToCancel": "Haz clic para cancelar",
     "whatIHear": "Lo que oigo",
     "audioSettings": "Configuración de audio"
+  },
+  "displayView": {
+    "button": "Vista: {{view}}",
+    "menu": "Vista",
+    "expanded": "Detallada",
+    "compact": "Compacta",
+    "focus": "Enfoque"
+  },
+  "focusView": {
+    "bigColor": "Texto grande",
+    "smallColor": "Texto pequeño",
+    "smallScale": "Tamaño del texto pequeño",
+    "autoColour": "Auto (color del texto grande, más claro)",
+    "header": "Nombre y hora",
+    "headers": {
+      "label": "Una línea",
+      "avatar": "Con avatar",
+      "time": "Solo la hora",
+      "none": "Oculto"
+    },
+    "emphasisRow": "El texto grande muestra",
+    "emphasis": {
+      "translation": "Traducción",
+      "source": "Original"
+    },
+    "size": "Tamaño del texto grande",
+    "smaller": "Reducir el texto grande",
+    "larger": "Ampliar el texto grande",
+    "weight": "Grosor del texto grande",
+    "weights": {
+      "regular": "Normal",
+      "medium": "Medio",
+      "bold": "Negrita"
+    },
+    "dimMine": "Atenuar lo que dije",
+    "lines": "Líneas",
+    "alignRow": "Alineación",
+    "align": {
+      "center": "Centrado",
+      "start": "Izquierda"
+    },
+    "fadeOlder": "Atenuar las líneas anteriores"
   },
   "modePicker": {
     "modeYou": "Yo",
@@ -1195,8 +1235,6 @@
       "stop": "Detener sesión",
       "fontDecrease": "Reducir tamaño de fuente",
       "fontIncrease": "Aumentar tamaño de fuente",
-      "expand": "Vista expandida",
-      "compact": "Vista compacta",
       "clear": "Limpiar conversación",
       "settings": "Ajustes de subtítulos",
       "alwaysOnTop": "Siempre visible",
@@ -1911,7 +1949,7 @@
       "accounts": "cuenta, iniciar sesión, clave de API, claves, credencial, saldo",
       "models": "modelos, descargar, almacenamiento, eliminar, disco",
       "audio": "micrófono, supresión de ruido, eco, altavoz, auriculares, monitor, paso directo, micrófono virtual, audio del sistema",
-      "display": "fuente, tamaño, color, compacto, subtítulos, leyendas, vista previa",
+      "display": "fuente, tamaño, color, vista, detallada, compacta, compacto, vista enfoque, enfoque, subtítulos, leyendas, vista previa",
       "history": "historial, notas, carpeta",
       "general": "idioma de la interfaz, apariencia, tema, actualizaciones, registros, configuración inicial, ayuda, versión"
     },
@@ -2041,7 +2079,7 @@
       "surface": "Qué visualización",
       "main": "Ventana principal",
       "captions": "Modo subtítulos",
-      "compact": "Vista compacta",
+      "shared": "Las vistas Detallada y Compacta comparten esta configuración.",
       "fontSize": "Tamaño del texto",
       "smaller": "Texto más pequeño",
       "larger": "Texto más grande",

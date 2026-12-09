@@ -695,9 +695,7 @@
     "clearConversation": "Limpar conversa",
     "decreaseFontSize": "Diminuir tamanho da letra",
     "increaseFontSize": "Aumentar tamanho da letra",
-    "compactView": "Vista compacta",
     "displaySettings": "Definições de apresentação",
-    "expandedView": "Vista expandida",
     "displayMode": {
       "speaker": "Eu",
       "participant": "Outro",
@@ -776,6 +774,48 @@
     "clickToCancel": "Clique para cancelar",
     "whatIHear": "O que eu ouço",
     "audioSettings": "Definições de áudio"
+  },
+  "displayView": {
+    "button": "Vista: {{view}}",
+    "menu": "Vista",
+    "expanded": "Detalhada",
+    "compact": "Compacta",
+    "focus": "Foco"
+  },
+  "focusView": {
+    "bigColor": "Texto grande",
+    "smallColor": "Texto pequeno",
+    "smallScale": "Tamanho do texto pequeno",
+    "autoColour": "Auto (cor do texto grande, mais clara)",
+    "header": "Nome e hora",
+    "headers": {
+      "label": "Uma linha",
+      "avatar": "Com avatar",
+      "time": "Apenas a hora",
+      "none": "Oculto"
+    },
+    "emphasisRow": "O texto grande mostra",
+    "emphasis": {
+      "translation": "Tradução",
+      "source": "Original"
+    },
+    "size": "Tamanho do texto grande",
+    "smaller": "Diminuir o texto grande",
+    "larger": "Aumentar o texto grande",
+    "weight": "Peso do texto grande",
+    "weights": {
+      "regular": "Normal",
+      "medium": "Médio",
+      "bold": "Negrito"
+    },
+    "dimMine": "Atenuar o que eu disse",
+    "lines": "Linhas",
+    "alignRow": "Alinhamento",
+    "align": {
+      "center": "Centrado",
+      "start": "Esquerda"
+    },
+    "fadeOlder": "Atenuar as linhas mais antigas"
   },
   "modePicker": {
     "modeYou": "Eu",
@@ -1195,8 +1235,6 @@
       "stop": "Terminar sessão",
       "fontDecrease": "Diminuir tamanho da letra",
       "fontIncrease": "Aumentar tamanho da letra",
-      "expand": "Vista expandida",
-      "compact": "Vista compacta",
       "clear": "Limpar conversa",
       "settings": "Definições de legendas",
       "alwaysOnTop": "Sempre por cima",
@@ -1911,7 +1949,7 @@
       "accounts": "conta, iniciar sessão, chave de API, chaves, credencial, saldo",
       "models": "modelos, transferir, armazenamento, eliminar, disco",
       "audio": "microfone, supressão de ruído, eco, altifalante, auscultadores, monitor, passagem direta, microfone virtual, áudio do sistema",
-      "display": "tipo de letra, tamanho, cor, compacto, legendas, legendas ao vivo, pré-visualização",
+      "display": "tipo de letra, tamanho, cor, vista, detalhada, compacta, compacto, vista foco, foco, legendas, legendas ao vivo, pré-visualização",
       "history": "histórico, notas, pasta",
       "general": "idioma da interface, aspeto, tema, atualizações, registos, configuração, ajuda, versão"
     },
@@ -2041,7 +2079,7 @@
       "surface": "Qual apresentação",
       "main": "Janela principal",
       "captions": "Modo de legendas",
-      "compact": "Vista compacta",
+      "shared": "As vistas Detalhada e Compacta partilham estas definições.",
       "fontSize": "Tamanho do texto",
       "smaller": "Texto mais pequeno",
       "larger": "Texto maior",

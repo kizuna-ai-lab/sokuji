@@ -695,9 +695,7 @@
     "clearConversation": "Burahin ang usapan",
     "decreaseFontSize": "Bawasan ang laki ng font",
     "increaseFontSize": "Lakihan ang laki ng font",
-    "compactView": "Compact na view",
     "displaySettings": "Mga setting ng display",
-    "expandedView": "Pinalawak na view",
     "displayMode": {
       "speaker": "Ako",
       "participant": "Kausap",
@@ -776,6 +774,48 @@
     "clickToCancel": "I-click upang kanselahin",
     "whatIHear": "Ang naririnig ko",
     "audioSettings": "Mga setting ng audio"
+  },
+  "displayView": {
+    "button": "View: {{view}}",
+    "menu": "View",
+    "expanded": "Detalyado",
+    "compact": "Compact",
+    "focus": "Focus"
+  },
+  "focusView": {
+    "bigColor": "Malaking teksto",
+    "smallColor": "Maliit na teksto",
+    "smallScale": "Laki ng maliit na teksto",
+    "autoColour": "Auto (kulay ng malaking teksto, mas mapusyaw)",
+    "header": "Pangalan at oras",
+    "headers": {
+      "label": "Isang linya",
+      "avatar": "May avatar",
+      "time": "Oras lang",
+      "none": "Nakatago"
+    },
+    "emphasisRow": "Ipinapakita ng malaking teksto",
+    "emphasis": {
+      "translation": "Salin",
+      "source": "Orihinal"
+    },
+    "size": "Laki ng malaking teksto",
+    "smaller": "Paliitin ang malaking teksto",
+    "larger": "Palakihin ang malaking teksto",
+    "weight": "Kapal ng malaking teksto",
+    "weights": {
+      "regular": "Regular",
+      "medium": "Katamtaman",
+      "bold": "Makapal"
+    },
+    "dimMine": "Palabuin ang sinabi ko",
+    "lines": "Mga linya",
+    "alignRow": "Pagkakahanay",
+    "align": {
+      "center": "Gitna",
+      "start": "Kaliwa"
+    },
+    "fadeOlder": "Palabuin ang mga mas lumang linya"
   },
   "modePicker": {
     "modeYou": "Ako",
@@ -1195,8 +1235,6 @@
       "stop": "Itigil ang session",
       "fontDecrease": "Bawasan ang laki ng font",
       "fontIncrease": "Lakihan ang laki ng font",
-      "expand": "Pinalawak na view",
-      "compact": "Compact na view",
       "clear": "Burahin ang usapan",
       "settings": "Mga setting ng subtitle",
       "alwaysOnTop": "Laging nasa ibabaw",
@@ -1911,7 +1949,7 @@
       "accounts": "account, mag-sign in, API key, mga key, kredensyal, balanse",
       "models": "mga model, i-download, storage, burahin, disk",
       "audio": "mikropono, pagpigil ng ingay, echo, speaker, headphones, monitor, passthrough, virtual na mikropono, audio ng system",
-      "display": "font, laki, kulay, compact, subtitle, caption, preview",
+      "display": "font, laki, kulay, view, detalyado, compact, focus view, focus, subtitle, caption, preview",
       "history": "kasaysayan, mga tala, folder",
       "general": "wika ng interface, hitsura, tema, mga update, log, setup, tulong, bersyon"
     },
@@ -2041,7 +2079,7 @@
       "surface": "Aling display",
       "main": "Pangunahing window",
       "captions": "Subtitle mode",
-      "compact": "Compact na view",
+      "shared": "Magkasalo ang Detalyado at Compact sa mga setting na ito.",
       "fontSize": "Laki ng teksto",
       "smaller": "Mas maliit na teksto",
       "larger": "Mas malaking teksto",

@@ -695,9 +695,7 @@
     "clearConversation": "Rensa konversation",
     "decreaseFontSize": "Minska textstorlek",
     "increaseFontSize": "Öka textstorlek",
-    "compactView": "Kompakt vy",
     "displaySettings": "Visningsinställningar",
-    "expandedView": "Utökad vy",
     "displayMode": {
       "speaker": "Jag",
       "participant": "Den andra",
@@ -776,6 +774,48 @@
     "clickToCancel": "Klicka för att avbryta",
     "whatIHear": "Det jag hör",
     "audioSettings": "Ljudinställningar"
+  },
+  "displayView": {
+    "button": "Vy: {{view}}",
+    "menu": "Vy",
+    "expanded": "Detaljerad",
+    "compact": "Kompakt",
+    "focus": "Fokus"
+  },
+  "focusView": {
+    "bigColor": "Stor text",
+    "smallColor": "Liten text",
+    "smallScale": "Storlek på liten text",
+    "autoColour": "Auto (stora textens färg, ljusare)",
+    "header": "Namn och tid",
+    "headers": {
+      "label": "En rad",
+      "avatar": "Med avatar",
+      "time": "Bara tid",
+      "none": "Dold"
+    },
+    "emphasisRow": "Stor text visar",
+    "emphasis": {
+      "translation": "Översättning",
+      "source": "Original"
+    },
+    "size": "Storlek på stor text",
+    "smaller": "Förminska stor text",
+    "larger": "Förstora stor text",
+    "weight": "Tjocklek på stor text",
+    "weights": {
+      "regular": "Normal",
+      "medium": "Medium",
+      "bold": "Fet"
+    },
+    "dimMine": "Dämpa det jag sa",
+    "lines": "Rader",
+    "alignRow": "Justering",
+    "align": {
+      "center": "Centrerad",
+      "start": "Vänster"
+    },
+    "fadeOlder": "Tona ut äldre rader"
   },
   "modePicker": {
     "modeYou": "Jag",
@@ -1195,8 +1235,6 @@
       "stop": "Stoppa session",
       "fontDecrease": "Minska textstorlek",
       "fontIncrease": "Öka textstorlek",
-      "expand": "Utökad vy",
-      "compact": "Kompakt vy",
       "clear": "Rensa konversation",
       "settings": "Undertextinställningar",
       "alwaysOnTop": "Alltid överst",
@@ -1911,7 +1949,7 @@
       "accounts": "konto, logga in, API-nyckel, nycklar, inloggningsuppgifter, saldo",
       "models": "modeller, ladda ner, lagring, ta bort, disk",
       "audio": "mikrofon, brusreducering, eko, högtalare, hörlurar, medhörning, genomkoppling, virtuell mikrofon, systemljud",
-      "display": "teckensnitt, storlek, färg, kompakt, undertexter, textning, förhandsvisning",
+      "display": "teckensnitt, storlek, färg, vy, detaljerad, kompakt, fokusvy, fokus, undertexter, textning, förhandsvisning",
       "history": "historik, anteckningar, mapp",
       "general": "gränssnittsspråk, utseende, tema, uppdateringar, loggar, konfiguration, hjälp, version"
     },
@@ -2041,7 +2079,7 @@
       "surface": "Vilken visning",
       "main": "Huvudfönster",
       "captions": "Undertextläge",
-      "compact": "Kompakt vy",
+      "shared": "Detaljerad och Kompakt delar dessa inställningar.",
       "fontSize": "Textstorlek",
       "smaller": "Mindre text",
       "larger": "Större text",

@@ -695,9 +695,7 @@
     "clearConversation": "Sohbeti temizle",
     "decreaseFontSize": "Yazı tipini küçült",
     "increaseFontSize": "Yazı tipini büyüt",
-    "compactView": "Kompakt görünüm",
     "displaySettings": "Görüntü ayarları",
-    "expandedView": "Genişletilmiş görünüm",
     "displayMode": {
       "speaker": "Ben",
       "participant": "Karşı taraf",
@@ -776,6 +774,48 @@
     "clickToCancel": "İptal etmek için tıklayın",
     "whatIHear": "Duyduklarım",
     "audioSettings": "Ses ayarları"
+  },
+  "displayView": {
+    "button": "Görünüm: {{view}}",
+    "menu": "Görünüm",
+    "expanded": "Ayrıntılı",
+    "compact": "Kompakt",
+    "focus": "Odak"
+  },
+  "focusView": {
+    "bigColor": "Büyük metin",
+    "smallColor": "Küçük metin",
+    "smallScale": "Küçük metin boyutu",
+    "autoColour": "Otomatik (büyük metnin rengi, daha açık)",
+    "header": "Ad ve saat",
+    "headers": {
+      "label": "Tek satır",
+      "avatar": "Avatarla",
+      "time": "Yalnızca saat",
+      "none": "Gizli"
+    },
+    "emphasisRow": "Büyük metinde gösterilen",
+    "emphasis": {
+      "translation": "Çeviri",
+      "source": "Orijinal"
+    },
+    "size": "Büyük metin boyutu",
+    "smaller": "Büyük metni küçült",
+    "larger": "Büyük metni büyüt",
+    "weight": "Büyük metin kalınlığı",
+    "weights": {
+      "regular": "Normal",
+      "medium": "Orta",
+      "bold": "Kalın"
+    },
+    "dimMine": "Söylediklerimi soluklaştır",
+    "lines": "Satırlar",
+    "alignRow": "Hizalama",
+    "align": {
+      "center": "Ortada",
+      "start": "Solda"
+    },
+    "fadeOlder": "Eski satırları soluklaştır"
   },
   "modePicker": {
     "modeYou": "Ben",
@@ -1195,8 +1235,6 @@
       "stop": "Oturumu durdur",
       "fontDecrease": "Yazı tipini küçült",
       "fontIncrease": "Yazı tipini büyüt",
-      "expand": "Genişletilmiş görünüm",
-      "compact": "Kompakt görünüm",
       "clear": "Sohbeti temizle",
       "settings": "Altyazı ayarları",
       "alwaysOnTop": "Her zaman üstte",
@@ -1911,7 +1949,7 @@
       "accounts": "hesap, oturum aç, API anahtarı, anahtarlar, kimlik bilgileri, bakiye",
       "models": "modeller, indir, depolama, sil, disk",
       "audio": "mikrofon, gürültü bastırma, yankı, hoparlör, kulaklık, izleme, doğrudan geçiş, sanal mikrofon, sistem sesi",
-      "display": "yazı tipi, boyut, renk, sıkışık, altyazı, başlıklar, önizleme",
+      "display": "yazı tipi, boyut, renk, görünüm, ayrıntılı, kompakt, sıkışık, odak görünümü, odak, altyazı, başlıklar, önizleme",
       "history": "geçmiş, notlar, klasör",
       "general": "arayüz dili, görünüm, tema, güncellemeler, günlükler, kurulum, yardım, sürüm"
     },
@@ -2041,7 +2079,7 @@
       "surface": "Hangi görünüm",
       "main": "Ana pencere",
       "captions": "Altyazı modu",
-      "compact": "Kompakt görünüm",
+      "shared": "Ayrıntılı ve Kompakt bu ayarları paylaşır.",
       "fontSize": "Metin boyutu",
       "smaller": "Daha küçük metin",
       "larger": "Daha büyük metin",

@@ -695,9 +695,7 @@
     "clearConversation": "대화 지우기",
     "decreaseFontSize": "글자 크기 축소",
     "increaseFontSize": "글자 크기 확대",
-    "compactView": "간략 보기",
     "displaySettings": "표시 설정",
-    "expandedView": "확장 보기",
     "displayMode": {
       "speaker": "나",
       "participant": "상대방",
@@ -776,6 +774,48 @@
     "clickToCancel": "취소하려면 클릭",
     "whatIHear": "내가 듣는 소리",
     "audioSettings": "오디오 설정"
+  },
+  "displayView": {
+    "button": "보기: {{view}}",
+    "menu": "보기",
+    "expanded": "자세히",
+    "compact": "간략",
+    "focus": "집중"
+  },
+  "focusView": {
+    "bigColor": "큰 글자",
+    "smallColor": "작은 글자",
+    "smallScale": "작은 글자 크기",
+    "autoColour": "자동(큰 글자 색상, 더 연하게)",
+    "header": "이름과 시간",
+    "headers": {
+      "label": "한 줄",
+      "avatar": "아바타 포함",
+      "time": "시간만",
+      "none": "숨김"
+    },
+    "emphasisRow": "큰 글자로 표시",
+    "emphasis": {
+      "translation": "번역문",
+      "source": "원문"
+    },
+    "size": "큰 글자 크기",
+    "smaller": "큰 글자 작게",
+    "larger": "큰 글자 크게",
+    "weight": "큰 글자 굵기",
+    "weights": {
+      "regular": "보통",
+      "medium": "중간",
+      "bold": "굵게"
+    },
+    "dimMine": "내가 한 말 흐리게",
+    "lines": "줄 수",
+    "alignRow": "정렬",
+    "align": {
+      "center": "가운데",
+      "start": "왼쪽"
+    },
+    "fadeOlder": "이전 줄 흐리게"
   },
   "modePicker": {
     "modeYou": "나",
@@ -1195,8 +1235,6 @@
       "stop": "세션 종료",
       "fontDecrease": "글자 크기 축소",
       "fontIncrease": "글자 크기 확대",
-      "expand": "확장 보기",
-      "compact": "간략 보기",
       "clear": "대화 지우기",
       "settings": "자막 설정",
       "alwaysOnTop": "항상 위",
@@ -1911,7 +1949,7 @@
       "accounts": "계정, 로그인, API 키, 키, 자격 증명, 잔액",
       "models": "모델, 다운로드, 저장 공간, 삭제, 디스크",
       "audio": "마이크, 소음 억제, 에코, 스피커, 헤드폰, 모니터, 패스스루, 가상 마이크, 시스템 오디오",
-      "display": "글꼴, 크기, 색상, 간단히, 자막, 캡션, 미리보기",
+      "display": "글꼴, 크기, 색상, 보기, 자세히, 간략, 간단히, 집중 보기, 집중, 포커스, 자막, 캡션, 미리보기",
       "history": "기록, 메모, 폴더",
       "general": "인터페이스 언어, 모양, 테마, 업데이트, 로그, 설정 마법사, 도움말, 버전"
     },
@@ -2041,7 +2079,7 @@
       "surface": "어느 화면",
       "main": "기본 창",
       "captions": "자막 모드",
-      "compact": "간략 보기",
+      "shared": "자세히 보기와 간략 보기는 이 설정을 함께 사용합니다.",
       "fontSize": "글자 크기",
       "smaller": "글자 작게",
       "larger": "글자 크게",

@@ -432,7 +432,7 @@ describe('DisplaySettingsPopover — the Focus view', () => {
     const [big, small] = [...container.querySelectorAll('.palette')];
     expect(big.querySelector('button.swatch')!.getAttribute('title')).toBe('Follow theme');
     expect(big.querySelector('button.swatch')!.className).toContain('selected');
-    expect(small.querySelector('button.swatch')!.getAttribute('title')).toBe('Auto (big colour, lighter)');
+    expect(small.querySelector('button.swatch')!.getAttribute('title')).toBe('Auto (big color, lighter)');
     expect(container.querySelector('input[type="range"]')).toHaveAttribute('min', '40');
   });
 

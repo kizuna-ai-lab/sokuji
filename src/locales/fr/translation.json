@@ -695,9 +695,7 @@
     "clearConversation": "Effacer la conversation",
     "decreaseFontSize": "Réduire la taille du texte",
     "increaseFontSize": "Augmenter la taille du texte",
-    "compactView": "Vue compacte",
     "displaySettings": "Paramètres d'affichage",
-    "expandedView": "Vue développée",
     "displayMode": {
       "speaker": "Moi",
       "participant": "Autre",
@@ -776,6 +774,48 @@
     "clickToCancel": "Cliquez pour annuler",
     "whatIHear": "Ce que j’entends",
     "audioSettings": "Paramètres audio"
+  },
+  "displayView": {
+    "button": "Vue : {{view}}",
+    "menu": "Vue",
+    "expanded": "Détaillée",
+    "compact": "Compacte",
+    "focus": "Focus"
+  },
+  "focusView": {
+    "bigColor": "Grand texte",
+    "smallColor": "Petit texte",
+    "smallScale": "Taille du petit texte",
+    "autoColour": "Auto (couleur du grand texte, plus claire)",
+    "header": "Nom et heure",
+    "headers": {
+      "label": "Une ligne",
+      "avatar": "Avec avatar",
+      "time": "Heure seulement",
+      "none": "Masqué"
+    },
+    "emphasisRow": "Le grand texte affiche",
+    "emphasis": {
+      "translation": "Traduction",
+      "source": "Original"
+    },
+    "size": "Taille du grand texte",
+    "smaller": "Réduire le grand texte",
+    "larger": "Agrandir le grand texte",
+    "weight": "Graisse du grand texte",
+    "weights": {
+      "regular": "Normal",
+      "medium": "Moyen",
+      "bold": "Gras"
+    },
+    "dimMine": "Estomper ce que j’ai dit",
+    "lines": "Lignes",
+    "alignRow": "Alignement",
+    "align": {
+      "center": "Centré",
+      "start": "Gauche"
+    },
+    "fadeOlder": "Estomper les lignes plus anciennes"
   },
   "modePicker": {
     "modeYou": "Moi",
@@ -1195,8 +1235,6 @@
       "stop": "Arrêter la session",
       "fontDecrease": "Réduire la taille du texte",
       "fontIncrease": "Augmenter la taille du texte",
-      "expand": "Vue développée",
-      "compact": "Vue compacte",
       "clear": "Effacer la conversation",
       "settings": "Paramètres des sous-titres",
       "alwaysOnTop": "Toujours au premier plan",
@@ -1911,7 +1949,7 @@
       "accounts": "compte, se connecter, clé API, clés, identifiants, solde",
       "models": "modèles, télécharger, stockage, supprimer, disque",
       "audio": "microphone, suppression du bruit, écho, haut-parleur, casque, retour, passthrough, micro virtuel, son du système",
-      "display": "police, taille, couleur, compact, sous-titres, légendes, aperçu",
+      "display": "police, taille, couleur, vue, détaillée, compacte, compact, vue focus, focus, sous-titres, légendes, aperçu",
       "history": "historique, notes, dossier",
       "general": "langue de l’interface, apparence, thème, mises à jour, journaux, configuration, aide, version"
     },
@@ -2041,7 +2079,7 @@
       "surface": "Quel affichage",
       "main": "Fenêtre principale",
       "captions": "Mode sous-titres",
-      "compact": "Vue compacte",
+      "shared": "Les vues Détaillée et Compacte partagent ces paramètres.",
       "fontSize": "Taille du texte",
       "smaller": "Texte plus petit",
       "larger": "Texte plus grand",

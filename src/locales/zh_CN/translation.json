@@ -695,9 +695,7 @@
     "clearConversation": "清除对话",
     "decreaseFontSize": "减小字号",
     "increaseFontSize": "增大字号",
-    "compactView": "紧凑视图",
     "displaySettings": "显示设置",
-    "expandedView": "展开视图",
     "displayMode": {
       "speaker": "我",
       "participant": "对方",
@@ -776,6 +774,48 @@
     "clickToCancel": "点击取消",
     "whatIHear": "我听到的",
     "audioSettings": "音频设置"
+  },
+  "displayView": {
+    "button": "视图：{{view}}",
+    "menu": "视图",
+    "expanded": "详细",
+    "compact": "精简",
+    "focus": "聚焦"
+  },
+  "focusView": {
+    "bigColor": "大字",
+    "smallColor": "小字",
+    "smallScale": "小字大小",
+    "autoColour": "自动（大字颜色，浅一些）",
+    "header": "名字和时间",
+    "headers": {
+      "label": "一行",
+      "avatar": "带头像",
+      "time": "只显示时间",
+      "none": "不显示"
+    },
+    "emphasisRow": "大字显示",
+    "emphasis": {
+      "translation": "译文",
+      "source": "原文"
+    },
+    "size": "大字字号",
+    "smaller": "缩小大字",
+    "larger": "放大大字",
+    "weight": "大字粗细",
+    "weights": {
+      "regular": "常规",
+      "medium": "中等",
+      "bold": "粗体"
+    },
+    "dimMine": "淡化我说的话",
+    "lines": "行数",
+    "alignRow": "对齐",
+    "align": {
+      "center": "居中",
+      "start": "靠左"
+    },
+    "fadeOlder": "淡化较早的行"
   },
   "modePicker": {
     "modeYou": "我",
@@ -1195,8 +1235,6 @@
       "stop": "结束会话",
       "fontDecrease": "减小字号",
       "fontIncrease": "增大字号",
-      "expand": "展开视图",
-      "compact": "紧凑视图",
       "clear": "清空对话",
       "settings": "字幕设置",
       "alwaysOnTop": "置顶",
@@ -1911,7 +1949,7 @@
       "accounts": "登录, 密钥, key, 账号, 余额, 验证, 本机, 必应, Bing, Edge",
       "models": "模型, 下载, 删除, 存储, 空间, 识别, 断句, 标点, 注音, 词典, 音色, 导入, 引擎",
       "audio": "麦克风, 噪声抑制, 回声消除, 默认播放设备, 扬声器, 耳机, 对方听到的翻译, 我听到的翻译, 我也听, 原声直通, 虚拟麦克风, 保留译音, 回放, 对方音频",
-      "display": "字号, 颜色, 紧凑, 注音, 读音, 字幕, 透明度, 预览, 原文, 译文",
+      "display": "字号, 颜色, 视图, 详细, 精简, 聚焦, 大字, 注音, 读音, 字幕, 透明度, 预览, 原文, 译文",
       "history": "历史, 文件夹, 录音, 纪要",
       "general": "界面语言, 外观, 主题, 更新, 日志, 设置向导, 帮助, 版本"
     },
@@ -2041,7 +2079,7 @@
       "surface": "哪个界面",
       "main": "主窗口",
       "captions": "字幕模式",
-      "compact": "紧凑视图",
+      "shared": "详细和精简共用这些设置。",
       "fontSize": "字号",
       "smaller": "缩小字号",
       "larger": "放大字号",

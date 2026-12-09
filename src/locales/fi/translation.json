@@ -695,9 +695,7 @@
     "clearConversation": "Tyhjennä keskustelu",
     "decreaseFontSize": "Pienennä fonttikokoa",
     "increaseFontSize": "Suurenna fonttikokoa",
-    "compactView": "Kompakti näkymä",
     "displaySettings": "Näyttöasetukset",
-    "expandedView": "Laaja näkymä",
     "displayMode": {
       "speaker": "Minä",
       "participant": "Toinen",
@@ -776,6 +774,48 @@
     "clickToCancel": "Napsauta peruuttaaksesi",
     "whatIHear": "Mitä kuulen",
     "audioSettings": "Ääniasetukset"
+  },
+  "displayView": {
+    "button": "Näkymä: {{view}}",
+    "menu": "Näkymä",
+    "expanded": "Tarkka",
+    "compact": "Kompakti",
+    "focus": "Fokus"
+  },
+  "focusView": {
+    "bigColor": "Iso teksti",
+    "smallColor": "Pieni teksti",
+    "smallScale": "Pienen tekstin koko",
+    "autoColour": "Auto (ison tekstin väri, vaaleampi)",
+    "header": "Nimi ja aika",
+    "headers": {
+      "label": "Yksi rivi",
+      "avatar": "Profiilikuvalla",
+      "time": "Vain aika",
+      "none": "Piilotettu"
+    },
+    "emphasisRow": "Iso teksti näyttää",
+    "emphasis": {
+      "translation": "Käännös",
+      "source": "Alkuperäinen"
+    },
+    "size": "Ison tekstin koko",
+    "smaller": "Pienennä isoa tekstiä",
+    "larger": "Suurenna isoa tekstiä",
+    "weight": "Ison tekstin paksuus",
+    "weights": {
+      "regular": "Normaali",
+      "medium": "Keskivahva",
+      "bold": "Lihavoitu"
+    },
+    "dimMine": "Himmennä omat puheenvuorot",
+    "lines": "Rivit",
+    "alignRow": "Tasaus",
+    "align": {
+      "center": "Keskitetty",
+      "start": "Vasen"
+    },
+    "fadeOlder": "Himmennä vanhemmat rivit"
   },
   "modePicker": {
     "modeYou": "Minä",
@@ -1195,8 +1235,6 @@
       "stop": "Lopeta istunto",
       "fontDecrease": "Pienennä fonttia",
       "fontIncrease": "Suurenna fonttia",
-      "expand": "Laaja näkymä",
-      "compact": "Kompakti näkymä",
       "clear": "Tyhjennä keskustelu",
       "settings": "Tekstitysasetukset",
       "alwaysOnTop": "Aina päällimmäisenä",
@@ -1911,7 +1949,7 @@
       "accounts": "tili, kirjaudu, API-avain, avaimet, tunnistetiedot, saldo",
       "models": "mallit, lataus, tallennustila, poista, levy",
       "audio": "mikrofoni, kohinanvaimennus, kaiku, kaiutin, kuulokkeet, kuuntelu, läpivienti, virtuaalimikrofoni, järjestelmän ääni",
-      "display": "fontti, koko, väri, tiivis, tekstitys, kuvatekstit, esikatselu",
+      "display": "fontti, koko, väri, näkymä, tarkka, yksityiskohtainen, kompakti, tiivis, fokusnäkymä, fokus, tekstitys, kuvatekstit, esikatselu",
       "history": "historia, muistiinpanot, kansio",
       "general": "käyttöliittymän kieli, ulkoasu, teema, päivitykset, lokit, käyttöönotto, ohje, versio"
     },
@@ -2041,7 +2079,7 @@
       "surface": "Mikä näkymä",
       "main": "Pääikkuna",
       "captions": "Tekstitystila",
-      "compact": "Kompakti näkymä",
+      "shared": "Tarkka ja Kompakti käyttävät samoja asetuksia.",
       "fontSize": "Tekstin koko",
       "smaller": "Pienempi teksti",
       "larger": "Suurempi teksti",

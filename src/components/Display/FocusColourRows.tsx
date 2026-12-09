@@ -20,7 +20,7 @@ export interface FocusColourRowsProps {
  * small colour and the small size, and in caption mode its background and
  * opacity. Each colour row starts with the chip that leaves the colour unset:
  * "Follow theme" for the main window's big colour, "Default" (white) for
- * caption mode's, "Auto (big colour, lighter)" for the small colour.
+ * caption mode's, "Auto (big color, lighter)" for the small colour.
  */
 export function FocusColourRows({ surface, layout, smallSize = true }: FocusColourRowsProps): React.JSX.Element {
   const { t } = useTranslation();
@@ -59,7 +59,7 @@ export function FocusColourRows({ surface, layout, smallSize = true }: FocusColo
     light: auto,
     following: colours.smallAuto,
     follow: () => set({ smallColor: null }),
-    label: t('focusView.autoColour', 'Auto (big colour, lighter)'),
+    label: t('focusView.autoColour', 'Auto (big color, lighter)'),
   };
 
   // Esc with a picker open closes the picker and goes no further (the popover or the page would otherwise close).

@@ -695,9 +695,7 @@
     "clearConversation": "Gesprek wissen",
     "decreaseFontSize": "Lettergrootte verkleinen",
     "increaseFontSize": "Lettergrootte vergroten",
-    "compactView": "Compacte weergave",
     "displaySettings": "Weergave-instellingen",
-    "expandedView": "Uitgebreide weergave",
     "displayMode": {
       "speaker": "Ik",
       "participant": "Ander",
@@ -776,6 +774,48 @@
     "clickToCancel": "Klik om te annuleren",
     "whatIHear": "Wat ik hoor",
     "audioSettings": "Audio-instellingen"
+  },
+  "displayView": {
+    "button": "Weergave: {{view}}",
+    "menu": "Weergave",
+    "expanded": "Gedetailleerd",
+    "compact": "Compact",
+    "focus": "Focus"
+  },
+  "focusView": {
+    "bigColor": "Grote tekst",
+    "smallColor": "Kleine tekst",
+    "smallScale": "Grootte kleine tekst",
+    "autoColour": "Auto (kleur grote tekst, lichter)",
+    "header": "Naam en tijd",
+    "headers": {
+      "label": "Eén regel",
+      "avatar": "Met avatar",
+      "time": "Alleen tijd",
+      "none": "Verborgen"
+    },
+    "emphasisRow": "Grote tekst toont",
+    "emphasis": {
+      "translation": "Vertaling",
+      "source": "Origineel"
+    },
+    "size": "Grootte grote tekst",
+    "smaller": "Grote tekst kleiner",
+    "larger": "Grote tekst groter",
+    "weight": "Dikte grote tekst",
+    "weights": {
+      "regular": "Normaal",
+      "medium": "Medium",
+      "bold": "Vet"
+    },
+    "dimMine": "Wat ik zei dimmen",
+    "lines": "Regels",
+    "alignRow": "Uitlijning",
+    "align": {
+      "center": "Gecentreerd",
+      "start": "Links"
+    },
+    "fadeOlder": "Oudere regels laten vervagen"
   },
   "modePicker": {
     "modeYou": "Ik",
@@ -1195,8 +1235,6 @@
       "stop": "Sessie stoppen",
       "fontDecrease": "Lettergrootte verkleinen",
       "fontIncrease": "Lettergrootte vergroten",
-      "expand": "Uitgebreide weergave",
-      "compact": "Compacte weergave",
       "clear": "Conversatie wissen",
       "settings": "Ondertitelinstellingen",
       "alwaysOnTop": "Altijd op voorgrond",
@@ -1911,7 +1949,7 @@
       "accounts": "account, inloggen, API-sleutel, sleutels, inloggegevens, saldo",
       "models": "modellen, downloaden, opslag, verwijderen, schijf",
       "audio": "microfoon, ruisonderdrukking, echo, luidspreker, koptelefoon, meeluisteren, doorgifte, virtuele microfoon, systeemaudio",
-      "display": "lettertype, grootte, kleur, compact, ondertitels, bijschriften, voorbeeld",
+      "display": "lettertype, grootte, kleur, weergave, gedetailleerd, compact, focusweergave, focus, ondertitels, bijschriften, voorbeeld",
       "history": "geschiedenis, notities, map",
       "general": "interfacetaal, uiterlijk, thema, updates, logboeken, installatie, help, versie"
     },
@@ -2041,7 +2079,7 @@
       "surface": "Welke weergave",
       "main": "Hoofdvenster",
       "captions": "Ondertitelmodus",
-      "compact": "Compacte weergave",
+      "shared": "Gedetailleerd en Compact delen deze instellingen.",
       "fontSize": "Tekstgrootte",
       "smaller": "Kleinere tekst",
       "larger": "Grotere tekst",
