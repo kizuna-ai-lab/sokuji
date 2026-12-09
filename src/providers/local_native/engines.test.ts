@@ -42,6 +42,26 @@ describe('nativeAsr', () => {
   });
 });
 
+describe('nativeAsr live partials', () => {
+  it('nativeAsr forwards the live part and rerun', async () => {
+    const conn = new FakeSidecarConnection();
+    const asr = nativeAsr(clock, conn);
+    const partials: unknown[][] = [];
+    asr.onPartialResult = (...args) => partials.push(args);
+    asr.onResult = vi.fn();
+    void asr.init({ language: 'en', modelId: 'a', device: 'gpu', partials: true });
+    expect(conn.sent[0]).toMatchObject({ type: 'asr_init', partials: true });
+    conn.emit(msg({ type: 'partial', text: 'abc' }));
+    conn.emit(msg({ type: 'partial', text: 'abcd', stableLen: 2, durationMs: 700, recognitionTimeMs: 90, seg: 1 }));
+    expect(partials).toEqual([['abc'], ['abcd', { stableLen: 2, durationMs: 700, recognitionTimeMs: 90, seg: 1 }]]);
+    const rerun = { runs: 2, aborted: 0, failed: 0, p50Ms: 100, maxMs: 120, intervalMs: null, stopped: false, off: false };
+    conn.emit(msg({ type: 'result', text: 'abcd', durationMs: 900, recognitionTimeMs: 90, rerun }));
+    expect(asr.onResult).toHaveBeenCalledWith({ text: 'abcd', durationMs: 900, recognitionTimeMs: 90, rerun });
+    asr.sendVadMark('confirm');
+    expect(conn.sent[1]).toEqual({ type: 'vad_mark', event: 'confirm' });
+  });
+});
+
 describe('nativeTranslation', () => {
   it('inits with the co-loaded ids, streams partials, and reports a closed socket', async () => {
     const conn = new FakeSidecarConnection();
@@ -114,6 +134,17 @@ describe('nativeTurns', () => {
     d.inits[0].output.postMessage({ type: 'drained' });
     await vi.waitFor(() => expect(seen).toHaveLength(5));
     expect(seen).toEqual(['audio:3', 'start', 'audio:5', 'end', 'drained']);
+    turns.dispose();
+  });
+
+  it('nativeTurns forwards a confirm mark', async () => {
+    const d = new FakeDetector();
+    const turns = nativeTurns(d);
+    const seen: string[] = [];
+    turns.onMark = (event) => seen.push(event);
+    await turns.init({ turns: 'auto', vad: VAD, limit: {} });
+    d.inits[0].output.postMessage({ type: 'mark', event: 'confirm' });
+    await vi.waitFor(() => expect(seen).toEqual(['confirm']));
     turns.dispose();
   });
 

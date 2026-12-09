@@ -3,6 +3,7 @@ export interface ReadyMsg {
   type: 'ready'; id: number; sampleRate?: number; loadTimeMs: number;   // sampleRate only on audio (ASR/TTS) ready; translate_init omits it
   backend?: string; device?: string; computeType?: string; rtf?: number; tokensPerSec?: number; memoryBytes?: number; fallbackReason?: string;
   streaming?: boolean; clones?: boolean;
+  warmupMs?: number;   // GPU ASR plans only: the warm-up before `ready`
   family?: string;   // native_tts only: the resolved card's family (moss_tts_nano | qwen3_tts | omnivoice | pocket_tts | supertonic | voxcpm1 | voxcpm2 | irodori_tts | index_tts2)
 }
 export interface NativeTier { tier: string; backend: string; available: boolean; }
@@ -122,8 +123,14 @@ export interface TranslateResultMsg { type: 'translate_result'; id: number; sour
 /** Id-less push during translate() generation: one per token, each carrying the
  *  cleaned full accumulation so far (not a delta) — same shape choice as AsrPartialMsg. */
 export interface TranslatePartialMsg { type: 'translate_partial'; text: string; }
-export interface AsrPartialMsg { type: 'partial'; text: string; }
-export interface AsrResultMsg { type: 'result'; text: string; startSample?: number; durationMs: number; recognitionTimeMs: number; }
+/** A turn edge the renderer forwards to the engine: `confirm` marks speech confirmed past the minimum duration. */
+export type VadMarkEvent = 'start' | 'end' | 'cancel' | 'confirm';
+/** `stableLen`..`seg` ride only on an offline model's live partials (streaming models send `text` alone):
+ *  `stableLen` is the UTF-16 length of the settled prefix of `text`; `seg` the 1-based count of start marks. */
+export interface AsrPartialMsg { type: 'partial'; text: string; stableLen?: number; durationMs?: number; recognitionTimeMs?: number; seg?: number; }
+/** What an utterance's re-runs cost (the engine's `RerunStats`), sent with its result while `partials` is on. */
+export interface AsrRerunStats { runs: number; aborted: number; failed: number; p50Ms: number | null; maxMs: number | null; intervalMs: [number, number] | null; stopped: boolean; off: boolean }
+export interface AsrResultMsg { type: 'result'; text: string; startSample?: number; durationMs: number; recognitionTimeMs: number; rerun?: AsrRerunStats; }
 export type NativeModelState = 'ready' | 'absent';
 export interface ModelStatusResultMsg { type: 'model_status_result'; id: number; statuses: Record<string, NativeModelState>; }
 export interface ModelDeleteResultMsg { type: 'model_delete_result'; id: number; model: string; freed: number; }

@@ -5,6 +5,8 @@
  */
 import type { Clock } from '../../lib/contract/clock';
 import type { NativeHost, NativeInitReport, NativePlan, NativeStage } from '../../lib/local-inference/native/nativeModels';
+import type { LivePartial } from '../../lib/local-inference/native/NativeAsrClient';
+import type { AsrRerunStats, VadMarkEvent } from '../../lib/local-inference/native/nativeProtocol';
 import type {
   LocalNativeEngines, NativeAsrLike, NativeTranslationLike, NativeTtsLike, NativeTtsReady, NativeTurnsLike,
 } from './engines';
@@ -38,11 +40,13 @@ export class FakeNativeAsr implements NativeAsrLike {
   ready(report: NativeInitReport = REPORT) { this.loading.resolve(report); }
   failInit(message: string) { this.loading.reject(new Error(message)); }
   feedAudio(pcm: Int16Array) { this.fed.push(new Int16Array(pcm)); this.order.push('audio'); }
-  sendVadMark(event: 'start' | 'end' | 'cancel') { this.marks.push(event); this.order.push(event); }
+  sendVadMark(event: VadMarkEvent) { this.marks.push(event); this.order.push(event); }
   flush() { this.flushes++; return this.flushResult; }
   dispose() { this.disposes++; }
-  partial(text: string) { this.onPartialResult?.(text); }
-  final(text: string) { this.onResult?.({ text, durationMs: 1000, recognitionTimeMs: 100 }); }
+  partial(text: string, live?: LivePartial) { if (live) this.onPartialResult?.(text, live); else this.onPartialResult?.(text); }
+  final(text: string, extra: { rerun?: AsrRerunStats; durationMs?: number; recognitionTimeMs?: number } = {}) {
+    this.onResult?.({ text, durationMs: extra.durationMs ?? 1000, recognitionTimeMs: extra.recognitionTimeMs ?? 100, ...(extra.rerun ? { rerun: extra.rerun } : {}) });
+  }
   fail(message: string) { this.onError?.(message); }
   close(message = 'native host disconnected') { this.onClosed?.(message); }
 }
@@ -137,7 +141,7 @@ export class FakeNativeTurns implements NativeTurnsLike {
   dispose() { this.disposes++; }
   /** The detector's output, in the order the test calls it. */
   audio(pcm: Int16Array) { this.onAudio?.(pcm); }
-  mark(event: 'start' | 'end' | 'cancel') { this.onMark?.(event); }
+  mark(event: VadMarkEvent) { this.onMark?.(event); }
   drained() { this.onDrained?.(); }
   fail(message: string) { this.onError?.(message); }
 }
