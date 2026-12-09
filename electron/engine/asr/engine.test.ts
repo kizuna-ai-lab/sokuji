@@ -427,6 +427,56 @@ describe('live text: re-runs during speech (offline)', () => {
     expect((await end).map((m) => m.text)).toEqual(['hello world']);
   });
 
+  it('a slow re-run that throws sends nothing and stops the utterance\'s re-runs; the next utterance starts short again', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    await rerun(h, 0.5, 0, 'one', 100);
+    const running = speak(h.eng, 0.5);
+    await tick();
+    expect(h.backend.calls).toHaveLength(2);
+    h.clock.ms += 600;                                       // over 0.5 s, then it throws
+    h.backend.fail(1, new Error('repetition detected (status -6)'));
+    expect(await running).toEqual([]);
+    void speak(h.eng, 3);
+    await tick();
+    expect(h.backend.calls).toHaveLength(2);                 // no more re-runs this utterance
+    const end = h.eng.mark('end');
+    await tick();
+    h.backend.answer(2, 'one two three');
+    const [result] = await end;
+    expect(result).toMatchObject({ text: 'one two three', rerun: { runs: 1, failed: 1, stopped: true, off: false } });
+    await speak(h.eng, 1);
+    await h.eng.mark('start');
+    void speak(h.eng, 0.5);
+    await tick();
+    expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 1.7, 4.7, 1.2]);
+  });
+
+  it('a slow first re-run that throws turns re-runs off for the session', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    const running = speak(h.eng, 0.5);
+    await tick();
+    h.clock.ms += 600;
+    h.backend.fail(0, new Error('repetition detected (status -6)'));
+    expect(await running).toEqual([]);
+    void speak(h.eng, 2);
+    await tick();
+    expect(h.backend.calls).toHaveLength(1);
+    const end = h.eng.mark('end');
+    await tick();
+    h.backend.answer(1, 'one');
+    const [result] = await end;
+    expect(result.rerun).toEqual({ runs: 0, aborted: 0, failed: 1, p50Ms: null, maxMs: null, intervalMs: [500, 500], stopped: true, off: true });
+    await speak(h.eng, 1);
+    await h.eng.mark('start');
+    void speak(h.eng, 2);
+    await tick();
+    expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 3.2]);   // the next utterance: no re-run
+  });
+
   it('a cancelled segment sends nothing', async () => {
     const h = await liveEngine(true);
     await h.eng.mark('start');

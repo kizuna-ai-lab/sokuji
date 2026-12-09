@@ -80,7 +80,7 @@ interface Utterance {
   nextLen: number;
   /** The current interval Δ (s). */
   delta: number;
-  /** Re-runs whose outcome was used. */
+  /** Re-runs whose outcome was used: finished, or thrown (its wall time counts for the stop rule). */
   runs: number;
   /** A re-run over RERUN_STOP_S ended this utterance's re-runs. */
   stopped: boolean;
@@ -499,23 +499,25 @@ export class AsrEngine {
     });
   }
 
-  /** A re-run's outcome (null: it threw): when the next one is due, then the partial, sent or withheld. */
+  /**
+   * A re-run's outcome (null: it threw): when the next one is due, then the partial, sent or withheld. A run that threw
+   * counts its wall time for the stop rule as a finished one does, and sends nothing.
+   */
   private rerunDone(utt: Utterance, windowLen: number, hypothesis: string | null, ms: number): AsrEvent[] {
-    if (hypothesis === null) {                // failed: degrade nothing, try again Δ later
-      utt.nextLen = windowLen + Math.round(utt.delta * TARGET_RATE);
-      return [];
-    }
     const r = ms / 1000;
     utt.runs += 1;
     if (r > RERUN_STOP_S) {
       utt.stopped = true;
       if (utt.runs === 1) this.rerunsOff = true;   // even the shortest window is too slow on this device
     } else {
-      utt.delta = Math.min(RERUN_MAX_S, Math.max(RERUN_MIN_S, 4 * r));
-      utt.minDelta = Math.min(utt.minDelta, utt.delta);
-      utt.maxDelta = Math.max(utt.maxDelta, utt.delta);
+      if (hypothesis !== null) {              // a failed run leaves Δ as it was: try again Δ later
+        utt.delta = Math.min(RERUN_MAX_S, Math.max(RERUN_MIN_S, 4 * r));
+        utt.minDelta = Math.min(utt.minDelta, utt.delta);
+        utt.maxDelta = Math.max(utt.maxDelta, utt.delta);
+      }
       utt.nextLen = windowLen + Math.round(utt.delta * TARGET_RATE);
     }
+    if (hypothesis === null) return [];       // failed: degrade nothing
     const { settled, tentative } = utt.commit.push(hypothesis, windowLen / TARGET_RATE);
     const text = settled + tentative;
     if (!text || (utt.lastSent?.text === text && utt.lastSent.stableLen === settled.length)) return [];
