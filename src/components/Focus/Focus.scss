@@ -135,7 +135,7 @@
 .focus-cap__notice {
   font-size: calc(var(--focus-size, 32px) * 0.5);
   line-height: 1.35;
-  color: color-mix(in srgb, var(--focus-big-color, #ffffff) 70%, transparent);
+  color: color-mix(in srgb, var(--focus-big-color, currentColor) 70%, transparent);
   text-align: center;
 
   .focus-cap--start & { text-align: start; }

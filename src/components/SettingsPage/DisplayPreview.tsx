@@ -17,6 +17,7 @@ import type { FocusBlock } from '../../lib/view/focus';
 import { FocusExchange } from '../Focus/FocusExchange';
 import { focusStyle } from '../Focus/FocusList';
 import { focusColours } from '../Focus/focusColours';
+import { CONVERSATION_SCHEME_COLOURS } from '../../stores/conversationDisplayStore';
 import { getHighlightOverlayForBg } from '../Subtitle/useSubtitleChrome';
 import { readingLanguage } from '../../lib/reading/languages';
 import { useReading } from '../../lib/reading/useReading';
@@ -176,7 +177,7 @@ function Focus({ caption, v, focus, samples, readings }: {
 }) {
   const all = sampleBlocks(v, samples);
   if (!caption) {
-    const big = focusColours('conversation', focus, v.bgColor ?? '#000000').big;
+    const big = focusColours('conversation', focus, v.bgColor ?? CONVERSATION_SCHEME_COLOURS.dark.bgColor).big;
     return (
       <div className="display-preview__rows focus-display" style={focusStyle(focus, big)}>
         {all.map((block) => (

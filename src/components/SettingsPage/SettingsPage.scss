@@ -573,6 +573,34 @@ $lineup-rows-min: 600px;
   .general-list > .general-row.highlight::after { inset: 2px -6px; }
 }
 
+// A colour, slider or switch row of the Display page: Detailed and Compact's, or the Focus view's colour rows.
+@mixin display-page-field {
+  > label { margin: 0; font-size: inherit; color: inherit; }
+  .palette {
+    gap: 7px; justify-content: flex-end; align-items: center;
+    .swatch { width: 22px; height: 22px; }
+    // The first chip in words (the mock's `.swt.auto`): "Follow theme", or caption mode's "Default".
+    .swatch.pill {
+      width: auto; padding: 0 9px; border-radius: 11px; outline: none;
+      border: 1px solid vars.$border-subtle; background: vars.$bg-control; color: vars.$text-secondary; font-size: 12px; line-height: 20px;
+      &.selected { border-color: vars.$border-subtle; box-shadow: 0 0 0 2px vars.$bg-base, 0 0 0 4px vars.$color-primary; }
+      &:focus-visible { outline: 2px solid vars.$color-primary; outline-offset: 2px; }
+    }
+    .swatch.selected:not(.pill) { box-shadow: 0 0 0 2px vars.$bg-base, 0 0 0 4px vars.$color-primary; border-color: transparent; }
+  }
+  // The free-choice picker opens under its row, the row's full width.
+  > :not(label):not(.palette):not(.range):not(.toggle-switch-component) { flex-basis: 100%; }
+  .range {
+    display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: vars.$text-muted;
+    input { width: 110px; accent-color: vars.$color-primary; }
+    output { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
+  }
+  // A switch row reads label first, switch last, like every other row.
+  .toggle-switch-component { flex: 1; }
+  .toggle-switch-label { flex: 1; flex-direction: row-reverse; justify-content: space-between; }
+  .toggle-label-text, .toggle-label-text.active { color: vars.$text-secondary; font-size: inherit; font-weight: inherit; }
+}
+
 // Display: the surface switch and the view, a preview that stays in view, then the view's rows.
 .display-category {
   display: flex;
@@ -629,33 +657,8 @@ $lineup-rows-min: 600px;
     border-radius: 0;
     background: none;
     box-shadow: none;
-    > .field,
-    > .focus-colour-rows > .field {
-      > label { margin: 0; font-size: inherit; color: inherit; }
-      .palette {
-        gap: 7px; justify-content: flex-end; align-items: center;
-        .swatch { width: 22px; height: 22px; }
-        // The first chip in words (the mock's `.swt.auto`): "Follow theme", or caption mode's "Default".
-        .swatch.pill {
-          width: auto; padding: 0 9px; border-radius: 11px; outline: none;
-          border: 1px solid vars.$border-subtle; background: vars.$bg-control; color: vars.$text-secondary; font-size: 12px; line-height: 20px;
-          &.selected { border-color: vars.$border-subtle; box-shadow: 0 0 0 2px vars.$bg-base, 0 0 0 4px vars.$color-primary; }
-          &:focus-visible { outline: 2px solid vars.$color-primary; outline-offset: 2px; }
-        }
-        .swatch.selected:not(.pill) { box-shadow: 0 0 0 2px vars.$bg-base, 0 0 0 4px vars.$color-primary; border-color: transparent; }
-      }
-      // The free-choice picker opens under its row, the row's full width.
-      > :not(label):not(.palette):not(.range):not(.toggle-switch-component) { flex-basis: 100%; }
-      .range {
-        display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: vars.$text-muted;
-        input { width: 110px; accent-color: vars.$color-primary; }
-        output { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
-      }
-      // A switch row reads label first, switch last, like every other row.
-      .toggle-switch-component { flex: 1; }
-      .toggle-switch-label { flex: 1; flex-direction: row-reverse; justify-content: space-between; }
-      .toggle-label-text, .toggle-label-text.active { color: vars.$text-secondary; font-size: inherit; font-weight: inherit; }
-    }
+    > .field { @include display-page-field; }
+    > .focus-colour-rows > .field { @include display-page-field; }
     > .readings-field { .readings-download { flex-basis: 100%; } }
   }
 }

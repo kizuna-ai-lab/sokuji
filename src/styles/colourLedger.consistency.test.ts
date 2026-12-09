@@ -33,11 +33,12 @@ const EXEMPT = new Set([
   'src/components/Icons/ProviderIcons.tsx',
   'src/providers/qwen_livetranslate/kizuna.ts',
   // the user's own colours: presets, pickers and defaults (R3)
-  'src/components/Display/DisplaySettingsPopover.tsx',
+  'src/components/Display/ColourControls.tsx',
   'src/components/Display/ColorPicker.tsx',
   'src/components/Display/ColorPicker.scss',
   'src/stores/subtitleStore.ts',
   'src/stores/conversationDisplayStore.ts',
+  'src/lib/view/focusView.ts',
   // arithmetic on the user's own subtitle colour: its alpha form, and the
   // highlight overlay drawn on it by tone (white or black by design)
   'src/components/Subtitle/useSubtitleChrome.tsx',
