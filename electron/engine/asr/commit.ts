@@ -96,6 +96,8 @@ export class Commit {
   private hyps: Hyp[] = [];
   private prevNorms: string[] | null = null;
   private sameSince = 0;
+  /** Text taken after the last settled token (a trailing mark at a pause); later text must not repeat it. */
+  private takenTail = '';
 
   constructor(opts: Partial<CommitOptions> = {}) {
     this.opts = { ...COMMIT_DEFAULTS, ...opts };
@@ -109,6 +111,13 @@ export class Commit {
   private restStart(toks: readonly Token[]): number {
     const a = anchorEnd(this.settledNorms, norms(toks), this.opts.anchor);
     return a >= 0 ? a : Math.min(this.settledNorms.length, toks.length);
+  }
+
+  /** `text` after the last settled token, without the mark `settledText` already carries. */
+  private afterSettled(text: string): string {
+    if (!this.takenTail) return text;
+    if (text.startsWith(this.takenTail)) return text.slice(this.takenTail.length);
+    return text.replace(/^[^\p{L}\p{N}\p{M}\s'’]+/u, '');
   }
 
   push(hypothesis: string, at: number): { settled: string; tentative: string } {
@@ -137,9 +146,11 @@ export class Commit {
     const hold = still || !rest.length ? 0 : rest[rest.length - 1].cjk ? 2 : 1;
     c = Math.min(c, rest.length - hold);
     if (c > 0) {
-      const from = r0 > 0 ? newest.toks[r0 - 1].end : 0;
-      const to = still && c === rest.length ? newest.text.length : rest[c - 1].end;
-      this.settledText += newest.text.slice(from, to);
+      const lift = still && c === rest.length;
+      const to = lift ? newest.text.length : rest[c - 1].end;
+      const head = r0 > 0 ? this.afterSettled(newest.text.slice(newest.toks[r0 - 1].end, rest[0].end)) : newest.text.slice(0, rest[0].end);
+      this.settledText += head + newest.text.slice(rest[0].end, to);
+      this.takenTail = lift ? newest.text.slice(rest[c - 1].end) : '';
       this.settledNorms.push(...norms(rest.slice(0, c)));
       return { settled: this.settledText, tentative: newest.text.slice(to) };
     }
@@ -147,8 +158,8 @@ export class Commit {
   }
 
   private view(newest: Hyp, r0: number): { settled: string; tentative: string } {
-    const from = this.settledNorms.length && r0 > 0 ? newest.toks[r0 - 1].end : 0;
-    return { settled: this.settledText, tentative: newest.text.slice(from) };
+    const tail = this.settledNorms.length && r0 > 0 ? this.afterSettled(newest.text.slice(newest.toks[r0 - 1].end)) : newest.text;
+    return { settled: this.settledText, tentative: tail };
   }
 
   /** The final's text with the settled prefix kept exactly as it was shown. */
@@ -156,7 +167,7 @@ export class Commit {
     if (!this.settledNorms.length) return hypothesis;
     const toks = tokenize(hypothesis);
     const r = this.restStart(toks);
-    const rest = hypothesis.slice(r > 0 ? toks[r - 1].end : hypothesis.length);
+    const rest = r > 0 ? this.afterSettled(hypothesis.slice(toks[r - 1].end)) : '';
     const glue = isNonCjkAlnum([...this.settledText].pop()) && isNonCjkAlnum([...rest][0]) ? ' ' : '';
     return this.settledText + glue + rest;
   }

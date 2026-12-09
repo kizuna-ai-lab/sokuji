@@ -88,4 +88,30 @@ describe('Commit', () => {
       expect(words.filter((w) => w === 'think')).toHaveLength(1);
     });
   });
+  it('does not repeat a trailing mark taken at a pause when the text continues', () => {
+    const c = new Commit();
+    for (const at of [0.5, 0.8, 1.1]) c.push('Hello there.', at);
+    expect(c.settled).toBe('Hello there.');
+    c.push('Hello there. How are you', 2.0); c.push('Hello there. How are you', 2.2);
+    const { settled, tentative } = c.push('Hello there. How are you', 2.4);
+    expect(settled).toBe('Hello there. How are');
+    expect(settled + tentative).toBe('Hello there. How are you');
+  });
+  it('only ever grows the settled text, never doubles a mark, and keeps it as the start of the final', () => {
+    const runs: [string, number][] = [
+      ['Hello there.', 0.5], ['Hello there.', 0.8], ['Hello there.', 1.1],
+      ['Hello there. How are you', 2.0], ['Hello there. How are you', 2.2], ['Hello there. How are you', 2.4],
+      ['Hello there, how are you doing', 2.8], ['hello there. How are you doing today?', 3.2],
+      ['Hello there. How are you doing today?', 3.6], ['Hello there. How are you doing today?', 4.4],
+    ];
+    const c = new Commit();
+    let prev = '';
+    for (const [h, at] of runs) {
+      const { settled, tentative } = c.push(h, at);
+      expect(settled.startsWith(prev)).toBe(true);
+      expect(settled + tentative).not.toMatch(/[.,!?]{2}/);
+      expect(c.final(h).startsWith(settled)).toBe(true);
+      prev = settled;
+    }
+  });
 });
