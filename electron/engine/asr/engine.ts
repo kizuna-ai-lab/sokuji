@@ -97,6 +97,8 @@ interface Utterance {
   controller: AbortController | null;
   /** The latest partial, withheld until confirm. */
   pending: PartialEvent | null;
+  /** When (`engineSeams.now()`, ms) `pending` was withheld. */
+  pendingAt: number;
   /** The last partial sent: an unchanged one is not sent again. */
   lastSent: PartialEvent | null;
 }
@@ -441,7 +443,8 @@ export class AsrEngine {
     return {
       seg, commit: new Commit(), confirmed, nextLen: this.segLen + Math.round(RERUN_FIRST_S * TARGET_RATE),
       delta: RERUN_FIRST_S, runs: 0, stopped: false,
-      finished: 0, aborted: 0, failed: 0, times: [], minDelta: RERUN_FIRST_S, maxDelta: RERUN_FIRST_S, controller: null, pending: null, lastSent: null,
+      finished: 0, aborted: 0, failed: 0, times: [], minDelta: RERUN_FIRST_S, maxDelta: RERUN_FIRST_S, controller: null,
+      pending: null, pendingAt: 0, lastSent: null,
     };
   }
 
@@ -458,9 +461,11 @@ export class AsrEngine {
     const utt = this.utt;
     if (utt === null || utt.confirmed) return [];
     utt.confirmed = true;
-    const pending = utt.pending;
+    const withheld = utt.pending;
     utt.pending = null;
-    if (pending === null) return [];
+    if (withheld === null) return [];
+    // recognitionTimeMs is how long before sending its audio ended, so the time it waited here counts too.
+    const pending = { ...withheld, recognitionTimeMs: withheld.recognitionTimeMs + Math.trunc(engineSeams.now() - utt.pendingAt) };
     utt.lastSent = pending;
     return [pending];
   }
@@ -543,6 +548,7 @@ export class AsrEngine {
     };
     if (!utt.confirmed) {
       utt.pending = partial;
+      utt.pendingAt = engineSeams.now();
       return [];
     }
     utt.lastSent = partial;

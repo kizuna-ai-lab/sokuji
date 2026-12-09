@@ -259,6 +259,14 @@ describe('live text: re-runs during speech (offline)', () => {
     expect(await h.eng.mark('confirm')).toEqual([]);
   });
 
+  it('a partial withheld until confirm counts its wait in recognitionTimeMs, so its audio is placed where it ended', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    expect(await rerun(h, 0.5, 0, 'hello', 100)).toEqual([]);   // withheld
+    h.clock.ms += 400;
+    expect(await h.eng.mark('confirm')).toEqual([{ type: 'partial', text: 'hello', stableLen: 0, durationMs: 1200, recognitionTimeMs: 500, seg: 1 }]);
+  });
+
   it('a partial states settled text and its length', async () => {
     const h = await liveEngine(true);
     await h.eng.mark('start');
