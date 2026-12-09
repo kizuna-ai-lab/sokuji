@@ -299,6 +299,21 @@ export function formatMemMb(mb: number): string {
   return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
 }
 
+/** Bytes of the file a native model's status stands for: the quant its status was asked for (`statusRepos`, the one
+ *  on disk once it is ready) when the catalog lists that quant, else the model's own size, which is its default
+ *  quant's. A recognition model downloads its measured quant (Q8_0 for Cohere Transcribe 2, 2.35 GB) while its own
+ *  size is the default Q4_K_M's (1.40 GB), so the model's size alone undercounts what is on disk. */
+export function nativeFileBytes(
+  id: string,
+  sizes: Record<string, number>,
+  catalog: Record<string, NativeModelInfo>,
+  statusRepos: Record<string, string>,
+): number {
+  const repo = statusRepos[id];
+  const variant = repo ? catalog[id]?.variants?.find((v) => v.repo === repo) : undefined;
+  return variant?.sizeBytes || sizes[id] || 0;
+}
+
 /** Sum the ACTUAL measured footprint of the resolved stages by their real
  *  device — VRAM for an accelerator device, RAM otherwise. Stages with no measured bytes are
  *  skipped (so a not-yet-measured stage doesn't show a phantom 0). Replaces the

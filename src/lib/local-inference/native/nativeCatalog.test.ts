@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { voiceCapability, requiresVoiceClip, resolveNativeTts, resolveNativeTranslation, requiredNativeModels, nativeAsrCards, nativeTranslationCards, nativeTtsCards, supportsLanguage, compatibleNativeAsr, incompatibleNativeAsr, nativeAsrIncompatibleCards, nativeAsrForLanguage, tierLabel, hardwareGated, gpuTierAvailable, formatRtf, formatTps, estimateNativeMemoryByDevice, formatMemMb, actualNativeMemoryByDevice, resolvedTierState, statusReposFor, pinsFromSelections, defaultTtsVoice, curatedBuiltinVoices, infoToCard, frameworkLabel, accelApiLabel, buildBackendTooltipRows, supportsCustomPrompt } from './nativeCatalog';
+import { voiceCapability, requiresVoiceClip, resolveNativeTts, resolveNativeTranslation, requiredNativeModels, nativeAsrCards, nativeTranslationCards, nativeTtsCards, supportsLanguage, compatibleNativeAsr, incompatibleNativeAsr, nativeAsrIncompatibleCards, nativeAsrForLanguage, tierLabel, hardwareGated, gpuTierAvailable, formatRtf, formatTps, estimateNativeMemoryByDevice, formatMemMb, nativeFileBytes, actualNativeMemoryByDevice, resolvedTierState, statusReposFor, pinsFromSelections, defaultTtsVoice, curatedBuiltinVoices, infoToCard, frameworkLabel, accelApiLabel, buildBackendTooltipRows, supportsCustomPrompt } from './nativeCatalog';
 import type { NativeModelInfo, NativeVoiceInfo } from './nativeProtocol';
 
 const V = (name: string, language: string | undefined, curated: boolean, def = false): NativeVoiceInfo =>
@@ -250,6 +250,31 @@ describe('nativeCatalog', () => {
       expect(formatMemMb(8294)).toBe('8.1 GB');
       expect(formatMemMb(120)).toBe('120 MB');
       expect(formatMemMb(1024)).toBe('1.0 GB');
+    });
+  });
+
+  describe('nativeFileBytes', () => {
+    const repo = 'handy-computer/cohere-transcribe-2.0-gguf';
+    const catalog = {
+      'cohere-transcribe-2.0': {
+        id: 'cohere-transcribe-2.0', sizeBytes: 1_404_711_296,
+        variants: [
+          { id: 'q8_0', repo: `${repo}/cohere-q8_0.gguf`, sizeBytes: 2_352_361_856 },
+          { id: 'q4_k_m', repo: `${repo}/cohere-q4_k_m.gguf`, sizeBytes: 1_404_711_296 },
+        ],
+      } as unknown as NativeModelInfo,
+    };
+    const sizes = { 'cohere-transcribe-2.0': 1_404_711_296, 'single': 500_000_000 };
+
+    it('gives the size of the quant the status stands for, not the model default quant', () => {
+      expect(nativeFileBytes('cohere-transcribe-2.0', sizes, catalog, { 'cohere-transcribe-2.0': `${repo}/cohere-q8_0.gguf` })).toBe(2_352_361_856);
+    });
+
+    it("falls back to the model's own size with no status repo, an unlisted repo, or a single-file model", () => {
+      expect(nativeFileBytes('cohere-transcribe-2.0', sizes, catalog, {})).toBe(1_404_711_296);
+      expect(nativeFileBytes('cohere-transcribe-2.0', sizes, catalog, { 'cohere-transcribe-2.0': 'someone/else' })).toBe(1_404_711_296);
+      expect(nativeFileBytes('single', sizes, catalog, {})).toBe(500_000_000);
+      expect(nativeFileBytes('unknown', sizes, catalog, {})).toBe(0);
     });
   });
 
