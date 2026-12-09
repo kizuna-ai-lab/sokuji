@@ -225,8 +225,11 @@ In `NativeSession` (`src/providers/local_native/adapter.ts`), for a partial with
   serial; each is translated and spoken as today.
 - **`SentenceCut` wins.** If sentence segmentation is ever on again (`jobSentences`), partials go to `SentenceCut`
   as today and no cutter is made.
-- **Errors.** An ASR `onError` (a failed final) abandons the utterance as today and drops its cutter. Jobs already
-  enqueued for its earlier sentences still run.
+- **Errors.** An ASR `onError` (a failed final) for an utterance shown live keeps only what settled: the segment
+  closes with the settled prefix (its heard times kept), the live cutter is fed that prefix as closed so its last
+  settled sentence is still translated, and the tentative tail is dropped. If nothing settled, the segment is taken
+  back as for a cancel. An utterance never shown live is abandoned as today. Jobs already enqueued for its earlier
+  sentences still run.
 - **Cancel after something was shown.** Because of `confirm`, this can only be a cancelled push-to-talk press (or a
   confirmed segment the detector later drops, if any). The adapter already sees the mark (`turns.onMark`). It then
   takes back what the press showed: the source segment is emptied and closed, the utterance's jobs still waiting are
