@@ -371,7 +371,7 @@ class NativeSession implements AdapterSession {
       this.liveSeg = null;
     } else if (event === 'cancel') {
       this.liveSeg = null;
-      if (this.utterance?.seg === this.starts) this.retract();
+      if (this.utterance?.seg === this.starts) this.retract('cancel');
     }
   }
 
@@ -503,6 +503,9 @@ class NativeSession implements AdapterSession {
     if (!raw || this.ended) return;
     if (live.seg !== undefined && live.seg !== this.utterance?.seg && live.seg !== this.liveSeg) return;
     this.frame('in', 'local.native.asr.partial', { text: raw, stableLen: live.stableLen });
+    // An older segment's text still open (its final never came): it is never joined, but taken back.
+    const stale = this.utterance?.seg;
+    if (live.seg !== undefined && stale !== undefined && live.seg > stale) this.retract('stale');
     if (this.cut) {
       this.cut.partial(raw);
       return;
@@ -526,11 +529,12 @@ class NativeSession implements AdapterSession {
   }
 
   /**
-   * A cancelled segment whose live text is shown (a cancelled push-to-talk press): the text is taken back — emptied in
-   * the take-back form and closed — and the jobs it queued that have not started are dropped. One already translating
-   * finishes: what was spoken cannot be unsaid.
+   * Live text that must not stand: a cancelled segment's (a cancelled push-to-talk press), one whose final came back
+   * empty, or an older segment's a newer one finds still open. The text is taken back — emptied in the take-back form
+   * and closed — and the jobs it queued that have not started are dropped. One already translating finishes: what was
+   * spoken cannot be unsaid. `rerun`: the empty final's re-run stats, for the Logs.
    */
-  private retract(): void {
+  private retract(reason: 'cancel' | 'empty' | 'stale', rerun?: AsrRerunStats): void {
     const current = this.utterance;
     if (!current) return;
     this.utterance = null;
@@ -540,7 +544,9 @@ class NativeSession implements AdapterSession {
     this.jobs = this.jobs.filter((job) => job.origin !== current.origin);
     this.liveCut = null;
     this.cut?.reset();
-    this.frame('in', 'local.native.asr.retract', { seg: current.seg ?? null, text: current.text, droppedJobs: waiting - this.jobs.length });
+    this.frame('in', 'local.native.asr.retract', {
+      reason, seg: current.seg ?? null, text: current.text, droppedJobs: waiting - this.jobs.length, ...(rerun ? { rerun } : {}),
+    });
   }
 
   /**
@@ -580,7 +586,9 @@ class NativeSession implements AdapterSession {
     const text = result.text.trim();
     if (!text) {
       this.cut?.reset();
-      this.abandonUtterance();
+      // Live text it showed was all tentative: taken back, never closed as shown (History would keep it as final text).
+      if (this.utterance?.seg !== undefined) this.retract('empty', result.rerun);
+      else this.abandonUtterance();
       return;
     }
     this.frame('in', 'local.native.asr.end', {

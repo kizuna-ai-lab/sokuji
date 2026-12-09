@@ -453,6 +453,39 @@ describe('live text: re-runs during speech (offline)', () => {
     expect(await end).toMatchObject([{ type: 'result', text: 'the cat' }]);
   });
 
+  it('an empty final after a sent partial sends an empty result', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    expect(await rerun(h, 0.5, 0, 'uh')).toMatchObject([{ type: 'partial', text: 'uh', stableLen: 0 }]);
+    const end = h.eng.mark('end');
+    await tick();
+    h.clock.ms += 40;
+    h.backend.answer(1, '');                                 // nothing settled: the final is the empty hypothesis
+    // The client showed 'uh' and must take it back: it is told the utterance ended empty.
+    expect(await end).toEqual([{
+      type: 'result', text: '', startSample: 4800, durationMs: 1200, recognitionTimeMs: 40,
+      rerun: { runs: 1, aborted: 0, failed: 0, p50Ms: 100, maxMs: 100, intervalMs: [500, 500], stopped: false, off: false },
+    }]);
+  });
+
+  it('an empty final with no partial sent still sends nothing', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    expect(await rerun(h, 0.5, 0, 'uh')).toEqual([]);       // withheld: never confirmed, never sent
+    const end = h.eng.mark('end');
+    await tick();
+    h.backend.answer(1, '');
+    expect(await end).toEqual([]);
+    await h.eng.mark('start');                               // confirmed, but too short for a re-run
+    await h.eng.mark('confirm');
+    void speak(h.eng, 0.3);
+    const end2 = h.eng.mark('end');
+    await tick();
+    h.backend.answer(2, '');
+    expect(await end2).toEqual([]);
+  });
+
   it('the 30 s backstop keeps live text going for the same segment', async () => {
     const h = await liveEngine(true);
     await h.eng.mark('start');

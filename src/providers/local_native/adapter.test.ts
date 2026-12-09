@@ -985,6 +985,62 @@ describe('live text from an offline recognizer (pseudo-streaming, #291)', () => 
     conformant(t.log, en);
   });
 
+  it('an empty final takes back a segment that showed only tentative text', async () => {
+    const t = await open(liveConfig(), en);
+    const rerun = { runs: 1, aborted: 0, failed: 0, p50Ms: 100, maxMs: 100, intervalMs: [500, 500] as [number, number], stopped: false, off: false };
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('Uh', live(0));
+    t.turns.mark('end');
+    t.asr.final('', { rerun });
+    const [source] = ofKind(t.log, 'segmentOpened').filter((o) => o.side === 'source');
+    // Never closed as shown: its tentative word would be stored as final text.
+    expect(events(t.log).filter((e) => e.kind !== 'frame').slice(-2)).toEqual([
+      { kind: 'segmentText', payload: { ref: source.ref, text: '', heard: { pieces: [], stableLen: 0 } } },
+      { kind: 'segmentClosed', payload: { ref: source.ref, origin: 'u1' } },
+    ]);
+    expect(framesOf(t.log, 'local.native.asr.retract')).toEqual([expect.objectContaining({ reason: 'empty', rerun })]);
+    // The next utterance opens its own segment.
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('Hello', live(0, 2));
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: '', closed: true }, { origin: 'u2', text: 'Hello', closed: false }]);
+    expect(jobs(t)).toEqual([]);
+    conformant(t.log, en);
+    // A streaming model's empty final keeps today's path: the segment closes as shown.
+    const s = await open(config({ asr: { modelId: 'asr-a', device: 'auto', streaming: true } }), en);
+    s.turns.mark('start');
+    s.asr.partial('Uh');
+    s.turns.mark('end');
+    s.asr.final('');
+    expect(segments(s.log, 'source')).toEqual([{ origin: 'u1', text: 'Uh', closed: true }]);
+    expect(framesOf(s.log, 'local.native.asr.retract')).toEqual([]);
+    conformant(s.log, en);
+  });
+
+  it('a live partial of a newer segment never joins a stale one', async () => {
+    const t = await open(liveConfig(), en);
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('Uh', live(0, 1));
+    t.turns.mark('end');
+    // Segment 1's final never comes (an empty one from an older engine sends nothing): segment 2 must not write into it.
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('Hello. World', live(8, 2));
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: '', closed: true }, { origin: 'u2', text: 'Hello. World', closed: false }]);
+    expect(jobs(t)).toEqual(['Hello.']);
+    expect(segments(t.log, 'translation')).toEqual([]);
+    t.translation.answer('こんにちは。');
+    await settle();
+    expect(segments(t.log, 'translation')).toEqual([{ origin: 'u2', text: 'こんにちは。', closed: true }]);
+    // A cancel of that newer press takes it back.
+    t.turns.mark('cancel');
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: '', closed: true }, { origin: 'u2', text: '', closed: true }]);
+    expect(framesOf(t.log, 'local.native.asr.retract').map((f) => (f as { reason: string }).reason)).toEqual(['stale', 'cancel']);
+    conformant(t.log, en);
+  });
+
   it('the end frame carries rerun stats', async () => {
     const t = await open(liveConfig(), en);
     const rerun = { runs: 4, aborted: 1, failed: 0, p50Ms: 120, maxMs: 210, intervalMs: [500, 840] as [number, number], stopped: false, off: false };

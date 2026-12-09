@@ -382,7 +382,8 @@ export class AsrEngine {
 
   /**
    * Takes the open segment now and queues its transcription behind any earlier one; at most one result. A segment
-   * with live text (`utt`, already dropped) has its result start with the settled text exactly as it was shown.
+   * with live text (`utt`, already dropped) has its result start with the settled text exactly as it was shown; one
+   * that sent a partial gets a result even when it ends empty (`text: ''`), so the client takes back what it showed.
    */
   private cut(utt: Utterance | null): Promise<AsrEvent[]> {
     if (this.seg.length === 0) return Promise.resolve([]);
@@ -398,7 +399,8 @@ export class AsrEngine {
       const t0 = engineSeams.now();
       const hypothesis = (await backend.transcribe(samples, language)).text;
       const text = commit === null ? hypothesis : commit.final(hypothesis);
-      if (!text) return [];
+      // Nothing heard: nothing to say — unless live text went out for it, which the client must take back.
+      if (!text && !utt?.lastSent) return [];
       return [{
         type: 'result', ...(utt !== null ? { rerun: this.rerunStats(utt) } : {}), text, startSample: Math.trunc(start),
         durationMs: Math.trunc((samples.length / TARGET_RATE) * 1000),
