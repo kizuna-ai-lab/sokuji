@@ -17,6 +17,7 @@ import {
 import DisplayModeButton from '../DisplayModeButton';
 import { ExportMenuButton } from '../ExportButton';
 import DisplaySettingsPopover from '../../Display/DisplaySettingsPopover';
+import { useSideModes } from '../../Display/useSideModes';
 import CaptionShareButton from '../../CaptionShare/CaptionShareButton';
 import { HearingButton } from '../HearingButton';
 import { useReadingTargets } from '../../../lib/reading/useReadingTargets';
@@ -25,12 +26,6 @@ import { useLiveNotes } from '../../../lib/notes/live/liveStore';
 import { NEXT_LAYOUT, useLiveNotesLayout, useLiveNotesPresent } from '../../../lib/notes/live/livePanel';
 import { useNarrowWindow } from '../../../lib/notes/live/useNarrowWindow';
 import { shownWhenTranscribing } from '../../../lib/view/filter';
-import {
-  useSpeakerDisplayMode,
-  useParticipantDisplayMode,
-  useSetSpeakerDisplayMode,
-  useSetParticipantDisplayMode,
-} from '../../../stores/settingsStore';
 import {
   useConversationDisplayFontSize,
   useSetConversationDisplayFontSize,
@@ -70,10 +65,12 @@ const PanelToolbar: React.FC<PanelToolbarProps> = ({
 
   // What the rows show, not the stored modes: a button says what its leg shows, a click moves on from that and is
   // stored as usual, and the export menu starts from it. Merely showing never changes what is stored.
-  const speakerDisplayMode = shownWhenTranscribing(useSpeakerDisplayMode(), transcribesOnly);
-  const participantDisplayMode = shownWhenTranscribing(useParticipantDisplayMode(), transcribesOnly);
-  const setSpeakerDisplayMode = useSetSpeakerDisplayMode();
-  const setParticipantDisplayMode = useSetParticipantDisplayMode();
+  // The modes of the view on screen: the Focus view keeps its own, Detailed and Compact share the main window's.
+  const sideModes = useSideModes('conversation');
+  const speakerDisplayMode = shownWhenTranscribing(sideModes.mine, transcribesOnly);
+  const participantDisplayMode = shownWhenTranscribing(sideModes.theirs, transcribesOnly);
+  const setSpeakerDisplayMode = sideModes.setMine;
+  const setParticipantDisplayMode = sideModes.setTheirs;
 
   const conversationFontSize = useConversationDisplayFontSize();
   const setConversationFontSize = useSetConversationDisplayFontSize();
