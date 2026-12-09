@@ -175,7 +175,7 @@
     "vadPreSpeechPadDurationTooltip": "保留检测到语音之前的一小段音频，避免句子开头的音被截掉。值越大，说话前的噪声也会更多地送去识别。",
     "smartTurn": "智能",
     "smartTurnCheckAfter": "判断前等待",
-    "smartTurnCheckAfterTooltip": "停顿持续多久后，Smart Turn 开始判断你是否已说完。若已说完，片段会立即结束，不必等到最长等待。",
+    "smartTurnCheckAfterTooltip": "停顿持续多久后，Smart Turn 开始判断你是否已说完。若已说完，片段会立即结束，不必等到最长等待。数值越低，片段结束得越早，但在句中停顿处切断的情况也越多。",
     "smartTurnThreshold": "轮次结束阈值",
     "smartTurnThresholdTooltip": "Smart Turn 需要多确定你已说完才会结束片段。数值越低，提前结束的片段越多，但在句中停顿处切断的情况也越多。",
     "smartTurnMaxWait": "最长等待",

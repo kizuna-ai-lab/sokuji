@@ -175,7 +175,7 @@
     "vadPreSpeechPadDurationTooltip": "Mantém o áudio imediatamente antes de a fala ser detetada, para que o primeiro som da frase não seja cortado. Valores maiores também enviam para o reconhecimento mais ruído de antes de começar a falar.",
     "smartTurn": "Inteligente",
     "smartTurnCheckAfter": "Verificar após",
-    "smartTurnCheckAfterTooltip": "Quanto tempo dura uma pausa antes de o Smart Turn verificar se terminou de falar. Se tiver terminado, o segmento acaba de imediato, sem esperar pela espera máxima.",
+    "smartTurnCheckAfterTooltip": "Quanto tempo dura uma pausa antes de o Smart Turn verificar se terminou de falar. Se tiver terminado, o segmento acaba de imediato, sem esperar pela espera máxima. Valores mais baixos encerram os segmentos mais cedo, mas também cortam mais pausas a meio da frase.",
     "smartTurnThreshold": "Limiar de fim de vez",
     "smartTurnThresholdTooltip": "O quão certo o Smart Turn tem de estar de que terminou antes de encerrar o segmento. Valores mais baixos encerram mais segmentos mais cedo, mas também cortam mais pausas a meio da frase.",
     "smartTurnMaxWait": "Espera máxima",

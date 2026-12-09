@@ -175,7 +175,7 @@
     "vadPreSpeechPadDurationTooltip": "Itinatabi rin ang audio bago pa ma-detect ang pagsasalita, para hindi maputol ang unang tunog ng pangungusap. Ang mas mataas na halaga ay nagpapadala rin sa pagkilala ng mas maraming ingay bago ka magsalita.",
     "smartTurn": "Matalino",
     "smartTurnCheckAfter": "Suriin Pagkatapos",
-    "smartTurnCheckAfterTooltip": "Gaano katagal ang isang paghinto bago suriin ng Smart Turn kung tapos ka nang magsalita. Kung tapos na, agad na magtatapos ang segment sa halip na hintayin ang Pinakamahabang Paghihintay.",
+    "smartTurnCheckAfterTooltip": "Gaano katagal ang isang paghinto bago suriin ng Smart Turn kung tapos ka nang magsalita. Kung tapos na, agad na magtatapos ang segment sa halip na hintayin ang Pinakamahabang Paghihintay. Ang mas mababang value ay nagtatapos ng segment nang mas maaga, pero mas madalas ding pumuputol sa mga paghinto sa gitna ng pangungusap.",
     "smartTurnThreshold": "Prag ng Pagtatapos ng Turno",
     "smartTurnThresholdTooltip": "Gaano dapat katiyak ang Smart Turn na tapos ka na bago nito tapusin ang segment. Ang mas mababang value ay nagtatapos ng mas maraming segment nang maaga, pero mas madalas ding pumuputol sa mga paghinto sa gitna ng pangungusap.",
     "smartTurnMaxWait": "Pinakamahabang Paghihintay",

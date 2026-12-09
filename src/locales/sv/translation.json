@@ -175,7 +175,7 @@
     "vadPreSpeechPadDurationTooltip": "Behåller ljudet precis innan tal upptäcks, så att det första ljudet i en mening inte klipps bort. Högre värden skickar också mer brus från före talet till igenkänningen.",
     "smartTurn": "Smart",
     "smartTurnCheckAfter": "Kontrollera efter",
-    "smartTurnCheckAfterTooltip": "Hur lång en paus är innan Smart Turn kontrollerar om du har pratat klart. Om du har det avslutas segmentet direkt i stället för att vänta på max. väntetid.",
+    "smartTurnCheckAfterTooltip": "Hur lång en paus är innan Smart Turn kontrollerar om du har pratat klart. Om du har det avslutas segmentet direkt i stället för att vänta på max. väntetid. Lägre värden avslutar segmenten tidigare men klipper också oftare vid pauser mitt i en mening.",
     "smartTurnThreshold": "Tröskel för turslut",
     "smartTurnThresholdTooltip": "Hur säker Smart Turn måste vara på att du är klar innan segmentet avslutas. Lägre värden avslutar fler segment tidigare men klipper också oftare vid pauser mitt i en mening.",
     "smartTurnMaxWait": "Max. väntetid",

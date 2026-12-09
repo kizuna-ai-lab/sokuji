@@ -175,7 +175,7 @@
     "vadPreSpeechPadDurationTooltip": "Giữ lại đoạn âm thanh ngay trước khi phát hiện lời nói, để âm đầu tiên của câu không bị cắt mất. Giá trị lớn hơn cũng gửi thêm tiếng ồn trước khi bạn nói vào nhận dạng.",
     "smartTurn": "Thông minh",
     "smartTurnCheckAfter": "Kiểm tra sau",
-    "smartTurnCheckAfterTooltip": "Khoảng ngừng kéo dài bao lâu trước khi Smart Turn kiểm tra xem bạn đã nói xong chưa. Nếu đã xong, đoạn kết thúc ngay thay vì chờ đến Chờ tối đa.",
+    "smartTurnCheckAfterTooltip": "Khoảng ngừng kéo dài bao lâu trước khi Smart Turn kiểm tra xem bạn đã nói xong chưa. Nếu đã xong, đoạn kết thúc ngay thay vì chờ đến Chờ tối đa. Giá trị thấp hơn kết thúc đoạn sớm hơn, nhưng cũng cắt nhiều hơn ở các khoảng ngừng giữa câu.",
     "smartTurnThreshold": "Ngưỡng kết thúc lượt",
     "smartTurnThresholdTooltip": "Smart Turn phải chắc chắn đến mức nào rằng bạn đã nói xong trước khi kết thúc đoạn. Giá trị thấp hơn kết thúc sớm nhiều đoạn hơn, nhưng cũng cắt nhiều hơn ở các khoảng ngừng giữa câu.",
     "smartTurnMaxWait": "Chờ tối đa",

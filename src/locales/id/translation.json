@@ -175,7 +175,7 @@
     "vadPreSpeechPadDurationTooltip": "Menyimpan audio tepat sebelum ucapan terdeteksi, agar bunyi pertama kalimat tidak terpotong. Nilai yang lebih besar juga mengirim lebih banyak derau sebelum Anda berbicara ke pengenalan.",
     "smartTurn": "Pintar",
     "smartTurnCheckAfter": "Periksa Setelah",
-    "smartTurnCheckAfterTooltip": "Berapa lama jeda berlangsung sebelum Smart Turn memeriksa apakah Anda sudah selesai berbicara. Jika sudah, segmen langsung berakhir tanpa menunggu Tunggu Maksimum.",
+    "smartTurnCheckAfterTooltip": "Berapa lama jeda berlangsung sebelum Smart Turn memeriksa apakah Anda sudah selesai berbicara. Jika sudah, segmen langsung berakhir tanpa menunggu Tunggu Maksimum. Nilai yang lebih rendah mengakhiri segmen lebih cepat, tetapi juga lebih sering memotong jeda di tengah kalimat.",
     "smartTurnThreshold": "Ambang Akhir Giliran",
     "smartTurnThresholdTooltip": "Seberapa yakin Smart Turn harus bahwa Anda sudah selesai sebelum mengakhiri segmen. Nilai yang lebih rendah mengakhiri lebih banyak segmen lebih awal, tetapi juga lebih sering memotong jeda di tengah kalimat.",
     "smartTurnMaxWait": "Tunggu Maksimum",

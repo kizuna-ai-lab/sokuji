@@ -232,7 +232,7 @@ export function TurnDetectionControls({ scope, disabled = false }: { scope: Turn
         <>
           <Slider
             label={t('settings.smartTurnCheckAfter', 'Turn Check After')}
-            tooltip={t('settings.smartTurnCheckAfterTooltip', 'How long a pause lasts before Smart Turn checks whether you have finished speaking. If you have, the segment ends at once instead of waiting for Max Wait.')}
+            tooltip={t('settings.smartTurnCheckAfterTooltip', 'How long a pause lasts before Smart Turn checks whether you have finished speaking. If you have, the segment ends at once instead of waiting for Max Wait. Lower values end segments sooner, but also cut more pauses in the middle of a sentence.')}
             field="smartTurnCheckAfter" max={checkAfterMax} value={Math.min(td.smartTurnCheckAfter, checkAfterMax)}
             shown={checkAfterUsed === null ? '—' : `${checkAfterUsed.toFixed(2)}s`} disabled={disabled}
           />
