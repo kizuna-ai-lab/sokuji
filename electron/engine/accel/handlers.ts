@@ -3,7 +3,7 @@
  * its engine for the Logs and the engine card, the catalog with each tier's availability and each rung's fit, and a
  * translation card's variants with the recommended one.
  */
-import { asrModels, licenseDict, translateModel, translateModels, ttsModels, voiceCapability, type ModelBase, type TtsModel } from '../catalog';
+import { asrModels, licenseDict, rungDownloadBytes, translateModel, translateModels, ttsModels, voiceCapability, type ModelBase, type TtsModel } from '../catalog';
 import * as planner from '../planner';
 import { TIER_RANK, deploymentAvailable, isGgufLlm, platformOk, quantBudgetBytes, tcPickQuant, tierAvailable } from '../planner';
 import { register as registerHandler, type EngineState, type Handler, type Msg } from '../server';
@@ -193,6 +193,9 @@ export const modelsCatalog: Handler = async (_state, msg) => {
     if (lic) entry.license = lic;
     const seenCts: string[] = [];
     const sizesByCt = new Map<string, number>();
+    // What a rung downloads: its file plus the companions loaded with it (the rung's and the card's), as the card's
+    // own sizeBytes counts them. sizesByCt stays the weights alone, which the memory need is reckoned from.
+    const downloadByCt = new Map<string, number>();
     const artifactByCt = new Map<string, string>();
     for (const d of mdl.deployments) {
       if (!platformOk(d, m, platformTag)) continue;
@@ -200,7 +203,11 @@ export const modelsCatalog: Handler = async (_state, msg) => {
         seenCts.push(d.computeType);
         artifactByCt.set(d.computeType, d.artifact);
       }
-      if (d.estBytes) sizesByCt.set(d.computeType, Math.max(sizesByCt.get(d.computeType) ?? 0, d.estBytes));
+      if (d.estBytes) {
+        sizesByCt.set(d.computeType, Math.max(sizesByCt.get(d.computeType) ?? 0, d.estBytes));
+        const download = rungDownloadBytes(d, kind === 'tts' ? (mdl as TtsModel).extraFiles : []);
+        downloadByCt.set(d.computeType, Math.max(downloadByCt.get(d.computeType) ?? 0, download));
+      }
     }
     if (kind === 'translate' || seenCts.length > 1) entry.variantIds = seenCts;
     if (seenCts.length > 1 && sizesByCt.size > 0) {
@@ -217,7 +224,7 @@ export const modelsCatalog: Handler = async (_state, msg) => {
       for (const [ct, size] of [...sizesByCt].sort((a, b) => b[1] - a[1])) {
         const need = Math.trunc(size * factor);
         const supported = isLlama ? true : budget === null ? true : need <= budget;
-        const v: Record<string, unknown> = { id: ct, sizeBytes: size, needBytes: need, repo: artifactByCt.get(ct), supported, recommended: ct === rec, downloaded: cachedCts.has(ct) };
+        const v: Record<string, unknown> = { id: ct, sizeBytes: downloadByCt.get(ct) ?? size, needBytes: need, repo: artifactByCt.get(ct), supported, recommended: ct === rec, downloaded: cachedCts.has(ct) };
         // A refused rung stays "supported" (it fits, and CPU still runs it); unsupportedTiers names the GPU tiers that refuse it.
         const refused = [...new Set(mdl.deployments
           .filter((x) => x.computeType === ct && x.tier !== 'cpu' && platformOk(x, m, platformTag) && tierAvailable(x.tier, m, x.backend) && !deploymentAvailable(mdl, x, m, cov))

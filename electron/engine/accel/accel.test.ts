@@ -584,6 +584,25 @@ describe('models_catalog by kind', () => {
     expect(Object.values(byId).every((v) => v.downloaded === false)).toBe(true);
   });
 
+  it("sizes each TTS rung by its download, companions included, and keeps the memory need on the weights alone", async () => {
+    setMachineForTests(testMachine({ gpus: nvGpus(12000), tc: ['vulkan', 'cpu'] }));
+    catalogSources.tts = () => [ttsModelCard('fake-tts', 'Fake TTS', ['en'], [
+      deployment('native_tts', 'gpu-vulkan', 'bf16', 'org/fake/repo/fake-bf16.gguf', 1.0, { estBytes: 5_000, extraFiles: [['proj-bf16.gguf', 300]] }),
+      deployment('native_tts', 'gpu-vulkan', 'q8_0', 'org/fake/repo/fake-q8_0.gguf', 2.0, { estBytes: 2_000, extraFiles: [['proj-q8_0.gguf', 100]] }),
+    ], { family: 'fake_family', clones: true, streaming: false, extraFiles: [['tokenizer.gguf', 40]] })];
+    const entry = ((await call('models_catalog', { kind: 'tts', id: 1 })).models as Array<Record<string, any>>)[0];
+    const byId: Record<string, Record<string, any>> = Object.fromEntries((entry.variants as Array<Record<string, any>>).map((v) => [v.id, v]));
+    expect([byId.bf16.sizeBytes, byId.q8_0.sizeBytes]).toEqual([5_340, 2_140]);
+    // One resident factor over the weights alone: companions in the need would break the ratio (5_340 / 2_140).
+    expect(byId.bf16.needBytes / 5_000).toBeCloseTo(byId.q8_0.needBytes / 2_000, 3);
+  });
+
+  it("a real multi-file TTS card's default rung downloads what the card's own size says", async () => {
+    setMachineForTests(testMachine({ gpus: nvGpus(12000), tc: ['vulkan', 'cpu'] }));
+    const card = ((await call('models_catalog', { kind: 'tts', id: 1, models: ['lfm2.5-audio-1.5b'] })).models as Array<Record<string, any>>)[0];
+    expect((card.variants as Array<Record<string, any>>).map((v) => v.sizeBytes)).toContain(card.sizeBytes);
+  });
+
   it('says which rungs are cached, without changing the recommendation', async () => {
     setMachineForTests(testMachine({ gpus: nvGpus(12000), tc: ['vulkan', 'cpu'] }));
     catalogSources.tts = () => [ttsVariantCard()];
