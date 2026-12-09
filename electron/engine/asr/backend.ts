@@ -66,12 +66,14 @@ export class NativeAsrBackend {
     return tags.find((t) => t.toLowerCase().split('-')[0] === primary) ?? null;
   }
 
-  async transcribe(samples: Float32Array, language: string | null): Promise<AsrResult> {
+  /** `signal` stops the run at its next decode step (an encoder pass runs to its end); the run then rejects. */
+  async transcribe(samples: Float32Array, language: string | null, opts?: { signal?: AbortSignal }): Promise<AsrResult> {
     if (this.model === null) throw new BackendLoadError('native_asr not loaded');
     if (samples.length === 0) return new AsrResult('', language);
     let text: string;
     try {
-      text = await guarded(this.model.run(samples, this.matchLanguage(language)), asrRunMs(samples.length / 16000), 'asr_run');
+      const run = this.model.run(samples, this.matchLanguage(language), opts?.signal ? { signal: opts.signal } : undefined);
+      text = await guarded(run, asrRunMs(samples.length / 16000), 'asr_run');
     } catch (e) {
       throw new BackendLoadError(message(e));
     }

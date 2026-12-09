@@ -112,6 +112,15 @@ describe('asr_init', () => {
     expect(started.fed).toBeInstanceOf(Uint8Array);                    // frames go to feedStream
   });
 
+  it('asr_init passes partials to the engine', async () => {
+    const seen: unknown[][] = [];
+    const eng = { resolvesToStreaming: async () => false, init: async (...args: unknown[]) => { seen.push(args); return 1; }, feed: () => [] };
+    const { call } = setup(eng);
+    await call({ type: 'asr_init', id: 1, model: 'sense-voice', language: 'en', device: 'cpu', variant: 'q8_0', partials: true });
+    await call({ type: 'asr_init', id: 2, model: 'sense-voice' });
+    expect(seen).toEqual([['sense-voice', 'en', 24000, 'cpu', 'q8_0', true], ['sense-voice', '', 24000, 'auto', null, false]]);
+  });
+
   it('an offline model loads once, with no streaming loop', async () => {
     let inits = 0;
     const fed: Uint8Array[] = [];

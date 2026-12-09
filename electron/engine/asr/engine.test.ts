@@ -132,6 +132,350 @@ describe('offline (mark-driven) segmentation', () => {
   });
 });
 
+/** A backend whose every call waits for the test to answer or fail it; records each call's window and signal. */
+class GateBackend implements AsrBackendLike {
+  readonly calls: Array<{ seconds: number; signal: AbortSignal | undefined }> = [];
+  private readonly gates: Array<{ resolve: (r: AsrResult) => void; reject: (e: unknown) => void }> = [];
+  unloaded = false;
+  transcribe(samples: Float32Array, _language: string | null, opts?: { signal?: AbortSignal }): Promise<AsrResult> {
+    this.calls.push({ seconds: samples.length / 16000, signal: opts?.signal });
+    return new Promise((resolve, reject) => { this.gates.push({ resolve, reject }); });
+  }
+  answer(i: number, text: string): void {
+    this.gates[i].resolve(new AsrResult(text));
+  }
+  fail(i: number, error: unknown): void {
+    this.gates[i].reject(error);
+  }
+  async unload(): Promise<void> {
+    this.unloaded = true;
+  }
+}
+
+/** Lets queued work start (a job on the chain begins a microtask after it is queued). */
+const tick = () => new Promise<void>((r) => setImmediate(r));
+
+/** Feeds `s` seconds of 16 kHz audio in 0.1 s frames; resolves with every event those frames produced. */
+const speak = (eng: AsrEngine, s: number): Promise<AsrEvent[]> => {
+  const out: Array<Promise<AsrEvent[]>> = [];
+  for (let i = 0; i < Math.round(s * 10); i++) out.push(eng.feed(pcm(1600, 1)));
+  return Promise.all(out).then((x) => x.flat());
+};
+
+/** An engine loaded through init on a GateBackend, its clock manual (ms) and its log kept; 0.7 s of pre-roll fed. */
+const liveEngine = async (partials?: boolean) => {
+  const backend = new GateBackend();
+  const clock = { ms: 0 };
+  const logs: Array<[string, string]> = [];
+  engineSeams.now = () => clock.ms;
+  engineSeams.log = (level, message) => { logs.push([level, message]); };
+  engineSeams.resolve = async () => [plan('native_asr', 'cpu', 'q8_0')];
+  engineSeams.loadMeasured = async (plans) => [backend, plans[0], null, null];
+  engineSeams.measureRtf = async () => null;
+  const eng = new AsrEngine();
+  if (partials === undefined) await eng.init('m', '', 16000);
+  else await eng.init('m', '', 16000, 'auto', null, partials);
+  await speak(eng, 1);                                       // the ring keeps the last 0.7 s
+  return { eng, backend, clock, logs };
+};
+type Live = Awaited<ReturnType<typeof liveEngine>>;
+
+/** Feeds `s` seconds, which must start re-run number `i`; it takes `ms` and answers `text`. Resolves with what was sent. */
+const rerun = async (h: Live, s: number, i: number, text: string, ms = 100): Promise<AsrEvent[]> => {
+  const sent = speak(h.eng, s);
+  await tick();
+  expect(h.backend.calls).toHaveLength(i + 1);
+  h.clock.ms += ms;
+  h.backend.answer(i, text);
+  return sent;
+};
+
+/** Three runs that settle 'the cat' (confirmed): windows 1.2, 1.7 and 2.2 s. */
+const settleTheCat = async (h: Live) => {
+  await rerun(h, 0.5, 0, 'the cat');
+  await rerun(h, 0.5, 1, 'the cat sat');
+  return rerun(h, 0.5, 2, 'the cat sat on');
+};
+
+describe('live text: re-runs during speech (offline)', () => {
+  it('starts no re-run when partials is off', async () => {
+    const { eng, backend } = await liveEngine();
+    await eng.mark('start');
+    expect(await eng.mark('confirm')).toEqual([]);
+    void speak(eng, 3);
+    await tick();
+    expect(backend.calls).toEqual([]);
+    const end = eng.mark('end');
+    await tick();
+    backend.answer(0, 'hello');
+    expect((await end).map((m) => m.text)).toEqual(['hello']);
+    expect(backend.calls.map((c) => c.seconds)).toEqual([3.7]);
+  });
+
+  it('starts the first re-run once 0.5 s follows the start mark, over the pre-roll and segment', async () => {
+    const { eng, backend } = await liveEngine(true);
+    await eng.mark('start');
+    void speak(eng, 0.4);
+    await tick();
+    expect(backend.calls).toEqual([]);
+    void speak(eng, 0.1);
+    await tick();
+    expect(backend.calls.map((c) => c.seconds)).toEqual([(RING_SAMPLES + 8000) / 16000]);   // 0.7 s pre-roll + 0.5 s
+  });
+
+  it('never starts a re-run while one runs or a final is queued', async () => {
+    const { eng, backend } = await liveEngine(true);
+    await eng.mark('start');
+    const first = speak(eng, 0.5);
+    await tick();
+    void speak(eng, 1);                                      // well past the next run's due point
+    await tick();
+    expect(backend.calls).toHaveLength(1);                   // one is running
+    const end = eng.mark('end');                             // its final queues behind it
+    await eng.mark('start');
+    void speak(eng, 1);
+    await tick();
+    expect(backend.calls).toHaveLength(1);
+    backend.answer(0, 'hello');
+    expect(await first).toEqual([]);
+    await tick();
+    expect(backend.calls).toHaveLength(2);                   // the final, now running
+    void speak(eng, 0.5);
+    await tick();
+    expect(backend.calls).toHaveLength(2);
+    backend.answer(1, 'hello');
+    expect((await end).map((m) => m.type)).toEqual(['result']);
+    void speak(eng, 0.1);
+    await tick();
+    expect(backend.calls).toHaveLength(3);                   // the lane is free: the open utterance's first re-run
+  });
+
+  it('sends nothing before confirm, then the latest partial at once', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    expect(await rerun(h, 0.5, 0, 'hel')).toEqual([]);
+    expect(await rerun(h, 0.5, 1, 'hello')).toEqual([]);
+    expect(await h.eng.mark('confirm')).toEqual([{ type: 'partial', text: 'hello', stableLen: 0, durationMs: 1700, recognitionTimeMs: 100, seg: 1 }]);
+    expect(await h.eng.mark('confirm')).toEqual([]);
+  });
+
+  it('a partial states settled text and its length', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    await rerun(h, 0.5, 0, 'the cat');
+    expect(await rerun(h, 0.5, 1, 'the cat sat')).toMatchObject([{ type: 'partial', text: 'the cat sat', stableLen: 0 }]);
+    expect(await rerun(h, 0.5, 2, 'the cat sat on')).toEqual([{ type: 'partial', text: 'the cat sat on', stableLen: 7, durationMs: 2200, recognitionTimeMs: 100, seg: 1 }]);
+  });
+
+  it('an unchanged or empty partial sends nothing', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    expect(await rerun(h, 0.5, 0, '')).toEqual([]);
+    expect(await rerun(h, 0.5, 1, 'hello')).toMatchObject([{ text: 'hello', stableLen: 0 }]);
+    expect(await rerun(h, 0.5, 2, 'hello')).toEqual([]);
+  });
+
+  it('follows run time: Δ = clamp(4r, 0.5, 2)', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    await rerun(h, 0.5, 0, 'a', 100);                        // r = 0.1 s → Δ = 0.5 s
+    void speak(h.eng, 0.4);
+    await tick();
+    expect(h.backend.calls).toHaveLength(1);
+    await rerun(h, 0.1, 1, 'a b', 300);                      // r = 0.3 s → Δ = 1.2 s
+    void speak(h.eng, 1.1);
+    await tick();
+    expect(h.backend.calls).toHaveLength(2);
+    await rerun(h, 0.1, 2, 'a b c', 450);                    // r = 0.45 s → Δ = 1.8 s
+    void speak(h.eng, 1.7);
+    await tick();
+    expect(h.backend.calls).toHaveLength(3);
+    void speak(h.eng, 0.1);
+    await tick();
+    expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 1.7, 2.9, 4.7]);
+  });
+
+  it('stops re-running the utterance after a run over 0.5 s, and starts short again next utterance', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    await rerun(h, 0.5, 0, 'one', 100);
+    await rerun(h, 0.5, 1, 'one two', 600);
+    void speak(h.eng, 3);
+    await tick();
+    expect(h.backend.calls).toHaveLength(2);
+    const end = h.eng.mark('end');
+    await tick();
+    h.backend.answer(2, 'one two three');
+    expect((await end).map((m) => m.text)).toEqual(['one two three']);
+    await speak(h.eng, 1);
+    await h.eng.mark('start');
+    void speak(h.eng, 0.5);
+    await tick();
+    expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 1.7, 4.7, 1.2]);
+  });
+
+  it('a too-slow first re-run turns re-runs off for the session', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await rerun(h, 0.5, 0, 'one', 600);
+    void speak(h.eng, 2);
+    const end = h.eng.mark('end');
+    await tick();
+    h.backend.answer(1, 'one');
+    await end;
+    await speak(h.eng, 1);
+    await h.eng.mark('start');
+    void speak(h.eng, 2);
+    await tick();
+    expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 3.2]);   // the next utterance: no re-run
+  });
+
+  it('an end mark aborts the running re-run and the final follows it', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    await settleTheCat(h);
+    const running = speak(h.eng, 0.5);
+    await tick();
+    expect(h.backend.calls).toHaveLength(4);
+    const end = h.eng.mark('end');
+    expect(h.backend.calls[3].signal?.aborted).toBe(true);
+    await tick();
+    expect(h.backend.calls).toHaveLength(4);                 // the final waits for the aborted run to return
+    h.backend.fail(3, Object.assign(new Error('asr_run: cancelled'), { status: -5 }));
+    expect(await running).toEqual([]);
+    await tick();
+    expect(h.backend.calls).toHaveLength(5);
+    expect(h.backend.calls[4].signal).toBeUndefined();
+    h.backend.answer(4, 'The cat sat on the mat.');
+    expect(await end).toMatchObject([{ type: 'result', text: 'the cat sat on the mat.', durationMs: 2700 }]);
+    expect(h.logs.filter(([level]) => level === 'warn')).toEqual([]);   // an abort is not a failure
+  });
+
+  it('a stale re-run result is not sent', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    const running = speak(h.eng, 0.5);
+    await tick();
+    const end = h.eng.mark('end');
+    h.backend.answer(0, 'hello');                            // it finished anyway
+    expect(await running).toEqual([]);
+    await tick();
+    h.backend.answer(1, 'hello there');
+    expect((await end).map((m) => [m.type, m.text])).toEqual([['result', 'hello there']]);
+  });
+
+  it('a throwing re-run sends nothing and the final still runs', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    const running = speak(h.eng, 0.5);
+    await tick();
+    h.backend.fail(0, new Error('repetition detected (status -6)'));
+    expect(await running).toEqual([]);
+    expect(h.logs).toContainEqual(['warn', '[engine] ASR re-run failed: repetition detected (status -6)']);
+    expect(await rerun(h, 0.5, 1, 'hello')).toMatchObject([{ type: 'partial', text: 'hello' }]);   // the session goes on
+    const end = h.eng.mark('end');
+    await tick();
+    h.backend.answer(2, 'hello world');
+    expect((await end).map((m) => m.text)).toEqual(['hello world']);
+  });
+
+  it('a cancelled segment sends nothing', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    expect(await rerun(h, 0.5, 0, 'thank you')).toEqual([]);   // withheld: the segment was never confirmed
+    const running = speak(h.eng, 0.5);
+    await tick();
+    expect(await h.eng.mark('cancel')).toEqual([]);
+    expect(h.backend.calls[1].signal?.aborted).toBe(true);
+    h.backend.answer(1, 'thank you');
+    expect(await running).toEqual([]);
+    expect(await h.eng.mark('confirm')).toEqual([]);
+    expect(await h.eng.mark('end')).toEqual([]);
+    expect(h.backend.calls).toHaveLength(2);
+  });
+
+  it('an empty final hypothesis returns the settled text', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    await settleTheCat(h);
+    const end = h.eng.mark('end');
+    await tick();
+    h.backend.answer(3, '');
+    expect(await end).toMatchObject([{ type: 'result', text: 'the cat' }]);
+  });
+
+  it('the 30 s backstop keeps live text going for the same segment', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    const running = speak(h.eng, 0.5);                       // a re-run at 1.2 s, still running at the cap
+    await tick();
+    const cap = speak(h.eng, 28.8);                          // 0.7 + 0.5 + 28.8 = 30 s: the backstop cuts
+    expect(h.backend.calls[0].signal?.aborted).toBe(true);
+    h.backend.answer(0, 'one');
+    expect(await running).toEqual([]);
+    await tick();
+    expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 30]);
+    h.backend.answer(1, 'one two three');
+    expect((await cap).map((m) => m.text)).toEqual(['one two three']);
+    expect(await rerun(h, 0.5, 2, 'four')).toEqual([{ type: 'partial', text: 'four', stableLen: 0, durationMs: 500, recognitionTimeMs: 100, seg: 1 }]);
+  });
+
+  it('close during a running re-run sends nothing and still unloads', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    const running = speak(h.eng, 0.5);
+    await tick();
+    await h.eng.close();
+    expect(h.backend.calls[0].signal?.aborted).toBe(true);
+    expect(h.backend.unloaded).toBe(true);
+    h.backend.answer(0, 'hello');
+    expect(await running).toEqual([]);
+  });
+
+  it('a re-run that outlives a re-init is dropped', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    const running = speak(h.eng, 0.5);
+    await tick();
+    const next = new GateBackend();
+    engineSeams.loadMeasured = async (plans) => [next, plans[0], null, null];
+    await h.eng.init('m', '', 16000, 'auto', null, true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    h.backend.answer(0, 'old words');                        // returns into the new session's open segment
+    expect(await running).toEqual([]);
+    const sent = speak(h.eng, 0.5);
+    await tick();
+    next.answer(0, 'new words');
+    expect(await sent).toMatchObject([{ type: 'partial', text: 'new words', seg: 1 }]);
+  });
+
+  it('seg counts start marks', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    expect(await rerun(h, 0.5, 0, 'one')).toMatchObject([{ text: 'one', seg: 1 }]);
+    const end = h.eng.mark('end');
+    await tick();
+    h.backend.answer(1, 'one');
+    await end;
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    expect(await rerun(h, 0.5, 2, 'two')).toMatchObject([{ text: 'two', seg: 2 }]);
+  });
+});
+
 describe.skipIf(!process.env.SOKUJI_RUN_ASR_MODEL || !process.env.SOKUJI_NATIVE_DIR)('a real engine', () => {
   it('transcribes the test clip', async () => {
     const { loadNative, useNative } = await import('../native');
