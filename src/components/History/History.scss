@@ -144,7 +144,7 @@
 
   &__select { display: inline-flex; align-items: center; gap: vars.$space-1; }
   &__count { color: vars.$text-secondary; }
-  &__actions { display: flex; align-items: center; gap: vars.$space-2; margin-left: auto; }
+  &__actions { display: flex; align-items: center; gap: vars.$space-2; margin-inline-start: auto; }
 
   // In Select the heading row stays at the top while the list scrolls under it.
   > header.is-selecting {
@@ -217,7 +217,7 @@
     flex: 1;
     min-width: 0;
     padding: vars.$space-2;
-    text-align: left;
+    text-align: start;
     color: inherit;
   }
 
@@ -252,7 +252,7 @@
     display: inline-flex;
     flex: none;
     gap: vars.$space-1;
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 
   &.is-selected { background: color-mix(in srgb, #{tk.$color-primary} 10%, transparent); }
@@ -384,7 +384,7 @@
   &__menu {
     position: absolute;
     top: calc(100% + 4px);
-    right: 0;
+    inset-inline-end: 0;
     z-index: 20;
     display: flex;
     flex-direction: column;
@@ -404,7 +404,7 @@
       border-radius: vars.$radius-sm;
       background: transparent;
       color: vars.$text-primary;
-      text-align: left;
+      text-align: start;
       white-space: nowrap;
       cursor: pointer;
       &:hover:not(:disabled) { background: vars.$bg-hover; }
@@ -549,7 +549,7 @@
   &__menu {
     position: absolute;
     top: calc(100% + 4px);
-    right: 0;
+    inset-inline-end: 0;
     z-index: 20;
     display: flex;
     flex-direction: column;
@@ -565,7 +565,7 @@
       border-radius: vars.$radius-sm;
       background: transparent;
       color: vars.$text-primary;
-      text-align: left;
+      text-align: start;
       cursor: pointer;
       &:hover, &:focus-visible { background: vars.$bg-hover; }
     }
@@ -704,7 +704,7 @@
   &__menu-button {
     display: inline-flex;
     align-items: center;
-    margin-left: 2px;
+    margin-inline-start: 2px;
     padding: 0 2px;
     border: none;
     border-radius: vars.$radius-sm;
@@ -725,7 +725,7 @@
   &__menu {
     position: absolute;
     top: 100%;
-    left: 0;
+    inset-inline-start: 0;
     z-index: 10;
     display: flex;
     flex-direction: column;
@@ -742,7 +742,7 @@
       border-radius: vars.$radius-sm;
       background: transparent;
       color: vars.$text-primary;
-      text-align: left;
+      text-align: start;
       white-space: nowrap;
       cursor: pointer;
       &:hover:not(:disabled) { background: vars.$bg-hover; }
@@ -1181,7 +1181,7 @@
       background: none;
       color: vars.$text-primary;
       font-size: vars.$font-caption;
-      text-align: left;
+      text-align: start;
       cursor: pointer;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1284,7 +1284,7 @@
 }
 // The original opens under the sentence, in place like the editor, so it never runs out of the column.
 .record-sentence__edited {
-  margin-left: 6px;
+  margin-inline-start: 6px;
   padding: 0 6px;
   border: 1px solid vars.$border-default;
   border-radius: 9px;

@@ -101,3 +101,23 @@ describe('the notices', () => {
     expect(body).toMatch(/justify-content:\s*center/);
   });
 });
+
+// Arabic, Persian and Hebrew lay History out right to left. A menu pinned to its button's right edge then opens past the
+// window's left one (the record page's More menu, whose button is at the row's left end there), and `margin-left: auto`
+// no longer sends a row's actions to its end. Every side is the line's start or end instead, the same in left to right.
+// Left out: the version select's chevron, a background image drawn at the right edge, and the padding kept for it.
+describe("History's styles in either direction", () => {
+  const PHYSICAL = /(?:^|[;{\s])((?:margin|padding|border)-(?:left|right)|left|right)\s*:|text-align:\s*(?:left|right)/;
+  const rules = [...css.matchAll(/\n([^\n{}@][^{}]*?)\s*\{([^{}]*)\}/g)].map((m) => ({ selector: m[1].trim(), body: m[2] }));
+  const select = (selector: string) => /\.history-file__versions\s+\.select-dropdown/.test(selector);
+
+  it('sets no side by left or right, only by the start or end of the line', () => {
+    const physical = rules.filter((r) => !select(r.selector) && PHYSICAL.test(r.body)).map((r) => r.selector);
+    expect(physical).toEqual([]);
+  });
+
+  it("opens the record page's More menu from its button's end, so it stays in the window either way", () => {
+    expect(ruleBody('.record-page__menu')).toMatch(/inset-inline-end:\s*0/);
+    expect(ruleBody('.record-page__menu > button')).toMatch(/text-align:\s*start/);
+  });
+});
