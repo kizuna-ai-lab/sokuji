@@ -84,15 +84,47 @@ describe('focusViewStore', () => {
     expect(useFocusViewStore.getState().subtitle).toEqual({ ...FOCUS_DEFAULTS.subtitle, lines: 3, size: 40 });
   });
 
-  // PR review: a non-strict read answers a failure with the default, so a failed read reset every other field.
-  it('writes onto this window’s copy when the stored one cannot be read, never onto the defaults', async () => {
+  // PR review: a non-strict read answers a failure with the default, so a failed read reset every other field; and
+  // writing onto this window's copy instead could put back a field another window had changed since.
+  it('writes nothing when the stored settings cannot be read, and shows this window\u2019s copy as it was', async () => {
     mockGetSetting.mockImplementation(async (_key: string, def: unknown, opts?: { strict?: boolean }) => {
       if (opts?.strict) throw new Error('storage down');
       return def;
     });
     useFocusViewStore.setState({ subtitle: { ...FOCUS_DEFAULTS.subtitle, lines: 4 } });
     await useFocusViewStore.getState().update('subtitle', { size: 34 });
-    expect(mockSetSetting).toHaveBeenLastCalledWith('settings.common.focusView.caption', { ...FOCUS_DEFAULTS.subtitle, lines: 4, size: 34 });
+    expect(mockSetSetting).not.toHaveBeenCalled();
+    expect(useFocusViewStore.getState().subtitle).toEqual({ ...FOCUS_DEFAULTS.subtitle, lines: 4 });
+  });
+
+  // PR review: with both reads failing, the second change fell back to a copy holding the first one's unsaved value.
+  it('shows the settings from before two quick changes whose reads both fail', async () => {
+    mockGetSetting.mockImplementation(async (_key: string, def: unknown, opts?: { strict?: boolean }) => {
+      if (opts?.strict) throw new Error('storage down');
+      return def;
+    });
+    const { update } = useFocusViewStore.getState();
+    await Promise.all([update('conversation', { header: 'none' }), update('conversation', { size: 30 })]);
+    expect(useFocusViewStore.getState().conversation).toEqual(FOCUS_DEFAULTS.conversation);
+  });
+
+  // PR review: a change made while the boot-time load was still on its way was replaced by what that load read.
+  it('keeps a change made while the settings were still loading, and loads the surface left untouched', async () => {
+    let finishLoad: () => void = () => {};
+    const loaded = new Promise<void>((r) => { finishLoad = r; });
+    mockGetSetting.mockImplementation(async (key: string, def: unknown, opts?: { strict?: boolean }) => {
+      if (opts?.strict) return def;
+      await loaded;
+      if (key === 'settings.common.focusView.main') return { ...FOCUS_DEFAULTS.conversation, size: 50 };
+      if (key === 'settings.common.focusView.caption') return { ...FOCUS_DEFAULTS.subtitle, lines: 1 };
+      return def;
+    });
+    const hydrating = useFocusViewStore.getState().hydrate();
+    await useFocusViewStore.getState().update('conversation', { size: 40 });
+    finishLoad();
+    await hydrating;
+    expect(useFocusViewStore.getState().conversation.size).toBe(40);
+    expect(useFocusViewStore.getState().subtitle).toEqual({ ...FOCUS_DEFAULTS.subtitle, lines: 1 });
   });
 
   // PR review: the second of two failed changes rolled back to the first one's unsaved value.
