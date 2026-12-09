@@ -11,13 +11,13 @@ import { shownWhenTranscribing } from '../../lib/view/filter';
 import { noticeText } from '../../lib/view/noticeText';
 import {
   useSubtitleNewItemHighlightEnabled,
-  useSubtitleParticipantDisplayMode,
   useSubtitleSettings,
   useSubtitleShowReadings,
-  useSubtitleSpeakerDisplayMode,
 } from '../../stores/subtitleStore';
 import type { ReadingLanguage } from '../../lib/reading/types';
 import type { ConversationListProps } from '../Conversation/ConversationList';
+import { useSideModes } from '../Display/useSideModes';
+import { useFocusView } from '../../stores/focusViewStore';
 import SubtitleBar from './SubtitleBar';
 import { SubtitleBody } from './SubtitleBands';
 import SubtitleIdle from './SubtitleIdle';
@@ -98,8 +98,11 @@ export function SubtitleView({ surface, model, controls, statusLine, noticeActio
   const showReadings = useSubtitleShowReadings();
   // A transcription-only session has no translations: a leg set to translations shows the original (owner, 2026-12-08).
   const transcribesOnly = model.session?.transcribesOnly === true;
-  const speaker = shownWhenTranscribing(useSubtitleSpeakerDisplayMode(), transcribesOnly);
-  const participant = shownWhenTranscribing(useSubtitleParticipantDisplayMode(), transcribesOnly);
+  // The modes of the view on screen: the Focus view keeps its own, Detailed and Compact share caption mode's.
+  const sideModes = useSideModes('subtitle');
+  const speaker = shownWhenTranscribing(sideModes.mine, transcribesOnly);
+  const participant = shownWhenTranscribing(sideModes.theirs, transcribesOnly);
+  const focus = useFocusView('subtitle');
   const newItemHighlightEnabled = useSubtitleNewItemHighlightEnabled();
   const filters = useMemo(() => ({ speaker, participant }), [speaker, participant]);
   const { entries, lit, session, notes } = model;
@@ -159,7 +162,8 @@ export function SubtitleView({ surface, model, controls, statusLine, noticeActio
           <SubtitleBody
             entries={entries}
             lit={lit}
-            compact={subtitle.compactMode}
+            view={subtitle.view}
+            focus={focus}
             fontSize={subtitle.fontSize}
             filters={filters}
             sourceTextColor={subtitle.sourceTextColor}
@@ -180,8 +184,8 @@ export function SubtitleView({ surface, model, controls, statusLine, noticeActio
           onOpenSettings={controls.openSettings}
         />
       )}
-      {/* The line belongs to the expanded view (spec 2026-10-05 §7); the compact bands carry none. */}
-      {running && surface === 'electron' && !subtitle.compactMode && statusLine}
+      {/* The line belongs to the expanded view (spec 2026-10-05 §7); the compact bands and the Focus view carry none. */}
+      {running && surface === 'electron' && subtitle.view === 'expanded' && statusLine}
       {chrome.resizeHandles}
     </div>
   );

@@ -90,7 +90,7 @@ describe("Doubao's karaoke with the display cut by sentences (Gemini/AST2 follow
     expect(bodies.map((b) => b.classList.contains('playing'))).toEqual([false, true]);
     list.unmount();
 
-    const bands = render(<SubtitleBody entries={entries} lit={litMap} compact fontSize={14} filters={TRANSLATION_ONLY} newItemHighlightEnabled={false} />);
+    const bands = render(<SubtitleBody entries={entries} lit={litMap} view="compact" fontSize={14} filters={TRANSLATION_ONLY} newItemHighlightEnabled={false} />);
     expect([...bands.container.querySelectorAll('.karaoke-played')].map((e) => e.textContent)).toEqual(['Welcome to real-time translation.', ' I w']);
   });
 });
@@ -156,7 +156,7 @@ describe("Doubao's karaoke with the punctuation fill-in, in the display cut by s
     );
     expect([...list.container.querySelectorAll('.row-body')].map((b) => [b.querySelector('.karaoke-played')?.textContent, b.classList.contains('playing')])).toEqual([['我来帮你，翻', true]]);
     list.unmount();
-    const bands = render(<SubtitleBody entries={entries} lit={litMap} compact fontSize={14} filters={TRANSLATION_ONLY} newItemHighlightEnabled={false} />);
+    const bands = render(<SubtitleBody entries={entries} lit={litMap} view="compact" fontSize={14} filters={TRANSLATION_ONLY} newItemHighlightEnabled={false} />);
     expect([...bands.container.querySelectorAll('.karaoke-played')].map((e) => e.textContent)).toEqual(['我来帮你，翻']);
     bands.unmount();
 

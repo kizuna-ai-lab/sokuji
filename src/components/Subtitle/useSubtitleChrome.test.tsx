@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
 const setFullscreen = vi.fn(async () => {});
+const chromeView = vi.hoisted(() => ({ current: 'expanded' as 'expanded' | 'compact' | 'focus' }));
 let fullscreen = false;
 let locked = false;
 
@@ -12,13 +13,15 @@ vi.mock('../../stores/settingsStore', () => ({
   useSetSubtitleFullscreen: () => setFullscreen,
 }));
 vi.mock('../../stores/subtitleStore', () => ({
-  useSubtitleSettings: () => ({ bgColor: '#000000', bgOpacity: 80, fontSize: 24, compactMode: false, sourceTextColor: '#FF00FF', translationTextColor: '#00FF00' }),
+  useSubtitleSettings: () => ({ bgColor: '#000000', bgOpacity: 80, fontSize: 24, compactMode: false, view: chromeView.current, sourceTextColor: '#FF00FF', translationTextColor: '#00FF00' }),
   useSaveSubtitleWindowBounds: () => vi.fn(async () => {}),
   useSubtitlePositionLocked: () => locked,
 }));
 vi.mock('./useOverlayDragResize', () => ({ useOverlayDragResize: () => ({ resizeHandleProps: {} }) }));
 
 const { useSubtitleChrome, getHighlightOverlayForBg } = await import('./useSubtitleChrome');
+const { useFocusViewStore } = await import('../../stores/focusViewStore');
+const { FOCUS_DEFAULTS } = await import('../../lib/view/focusView');
 
 function Probe({ surface, onExit, forceVisible }: { surface: 'electron' | 'extension-overlay'; onExit: () => void; forceVisible?: boolean }) {
   const chrome = useSubtitleChrome({ surface, onExit, forceVisible });
@@ -39,6 +42,8 @@ beforeEach(() => {
   locked = false;
   setFullscreen.mockClear();
   vi.useRealTimers();
+  chromeView.current = 'expanded';
+  useFocusViewStore.setState({ subtitle: { ...FOCUS_DEFAULTS.subtitle } });
 });
 
 describe('useSubtitleChrome', () => {
@@ -208,5 +213,21 @@ describe('tone', () => {
   it('the highlight overlay is white on a dark background and black on a light one, by the same rule as the tone', () => {
     // YIQ (76) called pure red dark; by contrast, black text reads better on it (5.25:1 vs 4.0:1).
     expect(getHighlightOverlayForBg('#ff0000')).toBe('rgba(0,0,0,0.3)');
+  });
+});
+
+// The Focus view has its own background (spec 2026-12-09, Settings): the bar paints it while that view is on.
+describe('the Focus view background', () => {
+  it("paints the Focus view's colour and opacity, and takes its tone, only while the view is Focus", () => {
+    useFocusViewStore.setState({ subtitle: { ...FOCUS_DEFAULTS.subtitle, bgColor: '#ffffff', bgOpacity: 50 } });
+    chromeView.current = 'focus';
+    const focus = render(<Probe surface="electron" onExit={() => {}} />).container.firstElementChild as HTMLElement;
+    expect(focus.style.background).toBe('rgba(255, 255, 255, 0.5)');
+    expect(focus.getAttribute('data-tone')).toBe('light');
+    cleanup();
+    chromeView.current = 'expanded';
+    const detailed = render(<Probe surface="electron" onExit={() => {}} />).container.firstElementChild as HTMLElement;
+    expect(detailed.style.background).toBe('rgba(0, 0, 0, 0.8)');
+    expect(detailed.getAttribute('data-tone')).toBe('dark');
   });
 });

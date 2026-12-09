@@ -10,6 +10,7 @@ import useSettingsStore, { useSetSubtitleFullscreen, useSubtitleFullscreen } fro
 import { useSaveSubtitleWindowBounds, useSubtitlePositionLocked, useSubtitleSettings } from '../../stores/subtitleStore';
 import { useOverlayDragResize } from './useOverlayDragResize';
 import { toneOf, type Tone } from '../../lib/view/tone';
+import { useFocusView } from '../../stores/focusViewStore';
 
 export type SubtitleSurfaceKind = 'electron' | 'extension-overlay';
 
@@ -224,12 +225,16 @@ export function useSubtitleChrome({ surface, onExit, forceVisible = false }: {
   // Build CSS variables for background. The intersection with
   // Record<string, string | number> lets us set CSS custom properties
   // without TS rejecting non-camelCase keys.
-  const bgAlpha = subtitle.bgOpacity / 100;
+  // The Focus view has its own background; Detailed and Compact share caption mode's.
+  const focus = useFocusView('subtitle');
+  const inFocus = subtitle.view === 'focus';
+  const bgColor = inFocus ? focus.bgColor : subtitle.bgColor;
+  const bgAlpha = (inFocus ? focus.bgOpacity : subtitle.bgOpacity) / 100;
   const rootStyle: CSSProperties & Record<string, string | number> = {
-    background: hexToRgba(subtitle.bgColor, bgAlpha),
+    background: hexToRgba(bgColor, bgAlpha),
     '--bar-opacity': barVisible ? 1 : 0,
     '--bar-pointer-events': barVisible ? 'auto' : 'none',
-    '--subtitle-highlight-overlay': getHighlightOverlayForBg(subtitle.bgColor),
+    '--subtitle-highlight-overlay': getHighlightOverlayForBg(bgColor),
     // The SubtitleApp.scss stylesheet reads this for `.subtitle-app`'s
     // inherited text colour. It had never been defined at the root, so that
     // declaration always resolved to its #FFFFFF fallback. Every chrome
@@ -245,7 +250,7 @@ export function useSubtitleChrome({ surface, onExit, forceVisible = false }: {
     rootProps: {
       className: `subtitle-app${fullscreen ? ' fullscreen' : ''}`,
       // The view keeps the user's subtitle colours in both app themes; its palette follows them (spec 2026-10-22 §3).
-      'data-tone': toneOf(subtitle.bgColor),
+      'data-tone': toneOf(bgColor),
       style: rootStyle,
       onMouseEnter: onPointerActivity,
       onMouseMove: onPointerActivity,

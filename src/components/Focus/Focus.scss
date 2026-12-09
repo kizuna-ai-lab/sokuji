@@ -70,3 +70,73 @@
   font-weight: 400;
   color: var(--focus-small-color, color-mix(in srgb, var(--focus-big-color, currentColor) 58%, transparent));
 }
+
+// ── Caption mode ──
+// The newest few exchanges, pinned to the bar's bottom. The stack is the bar's one child in a column-reverse box, so
+// what does not fit is clipped above it: the oldest exchange loses its top first. The newest exchange is capped at
+// the bar's height and pins its own end the same way, so its newest words always show (as the Detailed rows do, #652).
+.focus-cap {
+  container-type: size;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  overflow: hidden;
+  padding: 8px 16px 12px;
+
+  .focus-cap__stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .focus-ex {
+    // In the bar the sides are told apart by the side buttons' colours and the alignment, not a bar: a left bar
+    // under centred text reads as a stray mark.
+    border-left: none;
+    padding-left: 0;
+  }
+
+  &.focus-cap--center {
+    .focus-line { text-align: center; }
+  }
+
+  &.focus-cap--start .focus-ex {
+    border-left: 3px solid var(--focus-bar);
+    padding-left: 10px;
+  }
+}
+
+.focus-ex--newest .focus-flow {
+  display: flex;
+  flex-direction: column-reverse;
+  min-width: 0;
+  max-height: 100cqh;
+  overflow: hidden;
+}
+
+// A clipped top fades, as a compact band's does: the bar when older exchanges are cut, the newest exchange when it
+// alone is taller than the bar. Behind @supports, as SubtitleStream.scss's rows are: without scroll timelines it
+// clips with no fade.
+@supports (animation-timeline: scroll()) {
+  .focus-cap {
+    scroll-timeline: --focus-cap block;
+    animation: subtitle-row-clipped linear both;
+    animation-timeline: --focus-cap;
+  }
+
+  .focus-ex--newest .focus-flow {
+    scroll-timeline: --focus-newest block;
+    animation: subtitle-row-clipped linear both;
+    animation-timeline: --focus-newest;
+  }
+}
+
+.focus-cap__notice {
+  font-size: calc(var(--focus-size, 32px) * 0.5);
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--focus-big-color, #ffffff) 70%, transparent);
+  text-align: center;
+
+  .focus-cap--start & { text-align: start; }
+}
