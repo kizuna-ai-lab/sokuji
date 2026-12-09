@@ -30,15 +30,18 @@ export interface FocusExchangeProps {
 }
 
 /** Plain text with its first `played` characters lit. */
-function Lit({ text, played }: { text: string; played: number }) {
+function Lit({ text, played, stable = Infinity }: { text: string; played: number; stable?: number }) {
   // Never between the halves of a surrogate pair (as RubyText).
-  const cut = played > 0 && played < text.length && /[\udc00-\udfff]/.test(text[played]) ? played - 1 : played;
-  if (cut <= 0) return <>{text}</>;
-  if (cut >= text.length) return <span className="karaoke-played">{text}</span>;
+  const noSplit = (n: number) => (n > 0 && n < text.length && /[\udc00-\udfff]/.test(text[n]) ? n - 1 : n);
+  const cut = noSplit(played);
+  // The tail past `stable` is muted, unless already played.
+  const settledEnd = Math.max(cut, noSplit(Math.min(text.length, stable)));
+  if (cut <= 0 && settledEnd >= text.length) return <>{text}</>;
   return (
     <>
-      <span className="karaoke-played">{text.slice(0, cut)}</span>
-      {text.slice(cut)}
+      {cut > 0 && <span className="karaoke-played">{text.slice(0, cut)}</span>}
+      {text.slice(cut, settledEnd)}
+      {settledEnd < text.length && <span className="text-tentative">{text.slice(settledEnd)}</span>}
     </>
   );
 }
@@ -109,7 +112,7 @@ export const FocusExchange = memo(function FocusExchange({
             const lit = l.side === 'translation' ? played : 0;
             return (
               <div key={l.side} className={`focus-line focus-line--${l.side} focus-line--${isBig ? 'big' : 'small'}`} dir="auto">
-                {isBig && pieces ? <RubyText pieces={pieces} played={lit} /> : <Lit text={l.text} played={lit} />}
+                {isBig && pieces ? <RubyText pieces={pieces} played={lit} stable={l.stable} /> : <Lit text={l.text} played={lit} stable={l.stable} />}
               </div>
             );
           })}

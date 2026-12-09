@@ -10,6 +10,8 @@ import type { ReadingLanguage } from '../../lib/reading/types';
 import { useReading } from '../../lib/reading/useReading';
 import { formatClock } from '../../lib/view/focus';
 import { RubyText } from './RubyText';
+import { PlainText } from './PlainText';
+import { settledChars } from '../../lib/view/stable';
 import { SystemRow, type NoticeAction } from './SystemRow';
 import { useFollowLatest } from './useFollowLatest';
 import { FollowDock } from './FollowDock';
@@ -204,7 +206,7 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
   const lead = row.text.length - row.text.trimStart().length;
   const played = upTo === undefined ? 0 : Math.min(text.length, Math.max(0, upTo - row.start - lead));
   // Settled characters of the trimmed text; a row with no stableEnd is settled whole.
-  const stable = row.stableEnd === undefined ? text.length : Math.min(text.length, Math.max(0, row.stableEnd - row.start - lead));
+  const stable = settledChars(row, lead, text.length);
   const pieces = useReading(text, readingLang, holdTail);
   const segmentId = row.segmentId;
   // The tint marks only the row that holds the karaoke boundary — not every
@@ -287,15 +289,3 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
     </div>
   );
 });
-
-/** Plain text in up to three runs: played, settled, tentative (the tail past `stable`, unless already played). */
-function PlainText({ text, played, stable }: { text: string; played: number; stable: number }) {
-  const settledEnd = Math.max(stable, played);
-  return (
-    <>
-      {played > 0 && <span className="karaoke-played">{text.slice(0, played)}</span>}
-      {settledEnd > played && <span>{text.slice(played, settledEnd)}</span>}
-      {settledEnd < text.length && <span className="text-tentative">{text.slice(settledEnd)}</span>}
-    </>
-  );
-}

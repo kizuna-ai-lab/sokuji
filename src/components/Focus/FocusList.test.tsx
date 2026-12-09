@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render } from '@testing-library/react';
 import type { SegmentId } from '../../lib/conversation/types';
 import type { Row } from '../../lib/projection/types';
-import type { FocusBlock, FocusItem } from '../../lib/view/focus';
+import { focusItems, type FocusBlock, type FocusItem } from '../../lib/view/focus';
 import type { NoticeEntry } from '../../lib/view/filter';
 import { FOCUS_DEFAULTS } from '../../lib/view/focusView';
 import { FocusList, type FocusListProps } from './FocusList';
@@ -97,5 +97,34 @@ describe('FocusList', () => {
     fireEvent.scroll(el);
     act(() => { vi.advanceTimersByTime(250); });
     expect(view.container.querySelector('.follow-dock')).not.toBeNull();
+  });
+});
+
+describe('FocusList — the greyed tail (#291)', () => {
+  const open = (side: Row['side'], text: string, stableEnd?: number): Row => ({
+    key: `o:${side}:0`, segmentId: `o:${side}` as SegmentId, side, start: 0, end: text.length, text, final: false,
+    ...(stableEnd !== undefined ? { stableEnd } : {}),
+  });
+  const items = (source: Row[], translation: Row[], mode: 'both' | 'source' = 'both') => focusItems([{
+    kind: 'exchange', id: 'x', leg: 'speaker', languages: { source: 'en', target: 'ja' }, pairing: 'stated', source, translation, t: 0,
+  }], { speaker: mode, participant: mode });
+  const tail = (c: HTMLElement) => [...c.querySelectorAll('.text-tentative')].map((el) => el.textContent);
+
+  it('greys the source past stableEnd as the big line', () => {
+    const { container } = render(<FocusList {...props(items([open('source', 'Hello world', 5)], [], 'source'))} />);
+    expect(tail(container)).toEqual([' world']);
+    expect(container.querySelector('.focus-line--big')!.textContent).toBe('Hello world');
+  });
+
+  it('greys the source past stableEnd as the small line', () => {
+    const settings = { ...FOCUS_DEFAULTS.conversation, emphasis: 'translation' as const };
+    const { container } = render(<FocusList {...props(items([open('source', 'Hello world', 5)], [open('translation', 'こんにちは')]), { settings })} />);
+    expect(tail(container)).toEqual([' world']);
+    expect(container.querySelector('.focus-line--source')!.className).toContain('focus-line--small');
+  });
+
+  it('draws no tail without a stableEnd, nor on a translation row', () => {
+    expect(tail(render(<FocusList {...props(items([open('source', 'Hello world')], [open('translation', 'こんにちは')]))} />).container)).toEqual([]);
+    expect(tail(render(<FocusList {...props(items([], [open('translation', 'こんにちは', 2)]))} />).container)).toEqual([]);
   });
 });

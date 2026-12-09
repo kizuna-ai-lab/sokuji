@@ -11,6 +11,7 @@ import type { Entry, Row } from '../projection/types';
 import { showsSide, type LegFilters, type NoticeEntry, type SideFilter } from './filter';
 import type { FocusEmphasis } from './focusView';
 import { entryPerson, people, type People } from './people';
+import { settledChars } from './stable';
 
 /** One side of an exchange, as one line of text. */
 export interface FocusLine {
@@ -22,6 +23,8 @@ export interface FocusLine {
   language: string;
   /** Every row is final. */
   final: boolean;
+  /** Settled characters of `text`, when an open source row states a stable end; absent, the line is settled whole. */
+  stable?: number;
 }
 
 export interface FocusBlock {
@@ -71,11 +74,28 @@ function joinRuns(runs: readonly Row[][]): string {
   return out;
 }
 
+/** Where in the joined text the first run that states a stable end settles, as the conversation view counts it. */
+function stableOf(runs: readonly Row[][]): number | undefined {
+  let out = '';
+  for (const run of runs) {
+    const { text, lead } = runText(run);
+    if (text.length === 0) continue;
+    if (needsSpace(out, text)) out += ' ';
+    const row = run.find((r) => r.stableEnd !== undefined);
+    if (row) return out.length + settledChars({ start: run[0].start, stableEnd: row.stableEnd }, lead, text.length);
+    out += text;
+  }
+  return undefined;
+}
+
 function lineOf(entry: Exchange, side: Side): FocusLine | null {
   const rows = side === 'source' ? entry.source : entry.translation;
-  const text = joinRuns(runsOf(rows));
+  const runs = runsOf(rows);
+  const text = joinRuns(runs);
   if (text.length === 0) return null;
+  const stable = side === 'source' ? stableOf(runs) : undefined;
   return {
+    ...(stable !== undefined ? { stable } : {}),
     side,
     text,
     rows,
@@ -85,7 +105,7 @@ function lineOf(entry: Exchange, side: Side): FocusLine | null {
 }
 
 function sameLine(a: FocusLine, b: FocusLine): boolean {
-  return a.side === b.side && a.text === b.text && a.language === b.language && a.final === b.final
+  return a.side === b.side && a.text === b.text && a.language === b.language && a.final === b.final && a.stable === b.stable
     && a.rows.length === b.rows.length && a.rows.every((r, i) => sameRow(r, b.rows[i]));
 }
 
