@@ -22,6 +22,23 @@ describe('toViewerEntry', () => {
     });
   });
 
+  it("sends a row's stable length only when it has one", () => {
+    const entry: Entry = {
+      kind: 'exchange', id: 'speaker:s:r1:speaker:1', leg: 'speaker', languages: { source: 'en', target: 'ja' },
+      pairing: 'stated', t: 1,
+      source: [
+        { ...row('r1:speaker:1:0', 'hello world', false), start: 10, end: 21, stableEnd: 15 },
+        { ...row('r1:speaker:1:1', 'abc', false), start: 21, end: 24, stableEnd: 99 },
+        { ...row('r1:speaker:1:2', 'abc', false), start: 30, end: 33, stableEnd: 5 },
+        row('r1:speaker:1:3', 'tail', false),
+      ],
+      translation: [],
+    };
+    const out = toViewerEntry(entry)!.source;
+    expect(out.map((r) => r.stable)).toEqual([5, 3, 0, undefined]);
+    expect(out[3]).not.toHaveProperty('stable');
+  });
+
   it('leaves notices with the host', () => {
     const notice: Entry = { kind: 'notice', id: 'speaker:n:1', leg: 'speaker', severity: 'error', message: 'x', at: 1 };
     expect(toViewerEntry(notice)).toBeNull();

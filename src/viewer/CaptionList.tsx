@@ -28,7 +28,9 @@ const Pieces: React.FC<{ pieces: Piece[] }> = ({ pieces }) => (
     {pieces.map((p, i) => (
       <React.Fragment key={i}>
         {p.space ? ' ' : ''}
-        <span className={p.final ? undefined : 'viewer-partial'}>{p.text}</span>
+        {p.final ? <span>{p.text}</span>
+          : p.stable === undefined ? <span className="viewer-partial">{p.text}</span>
+            : <><span>{p.text.slice(0, p.stable)}</span><span className="viewer-partial">{p.text.slice(p.stable)}</span></>}
       </React.Fragment>
     ))}
   </>

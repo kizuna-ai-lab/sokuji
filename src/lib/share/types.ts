@@ -5,7 +5,13 @@
  */
 import type { LegName } from '../conversation/types';
 
-export interface ViewerRow { key: string; text: string; final: boolean }
+export interface ViewerRow {
+  key: string;
+  text: string;
+  final: boolean;
+  /** Chars of `text` that are settled (the rest may still change). Omitted when the row states none. */
+  stable?: number;
+}
 
 export interface ViewerEntry {
   id: string;

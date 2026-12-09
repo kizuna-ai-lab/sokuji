@@ -58,4 +58,17 @@ describe('CaptionList', () => {
     );
     expect([...document.querySelectorAll('.viewer-entry__side')].map((n) => n.textContent)).toEqual(['viewer.legend.person:1', 'viewer.legend.person:2']);
   });
+
+  it('greys only the part past stable', () => {
+    const e: ViewerEntry = { ...entry('e1', 'x'), source: [{ key: 'e1:1:0', text: 'hello world', final: false, stable: 5 }] };
+    render(list([e], { code: 'ja', both: false }));
+    const partial = document.querySelector('.viewer-partial')!;
+    expect(partial.textContent).toBe(' world');
+    expect(document.querySelector('.viewer-entry__primary')!.textContent).toBe('hello world');
+  });
+
+  it('a non-final piece without stable greys whole as today', () => {
+    render(list([entry('e1', '半', false)]));
+    expect(document.querySelector('.viewer-partial')!.textContent).toBe('半');
+  });
 });
