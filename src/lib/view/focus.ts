@@ -146,13 +146,8 @@ export function playedChars(rows: readonly Row[], lit: ReadonlyMap<SegmentId, nu
   let last = -1;
   runs.forEach((run, i) => { if (lit.has(run[0].segmentId)) last = i; });
   if (last < 0) return 0;
-  let out = '';
-  for (let i = 0; i < last; i++) {
-    const { text } = runText(runs[i]);
-    if (text.length === 0) continue;
-    if (needsSpace(out, text)) out += ' ';
-    out += text;
-  }
+  // The runs before it, joined as the line's text joins them.
+  const out = joinRuns(runs.slice(0, last));
   const run = runs[last];
   const { text, lead } = runText(run);
   const upTo = lit.get(run[0].segmentId) ?? 0;

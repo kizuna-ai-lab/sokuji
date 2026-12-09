@@ -22,6 +22,18 @@ vi.mock('../../services/ServiceFactory', () => ({
   },
 }));
 
+// The desktop caption bar's host, as it behaves: its content stays mounted while the window is hidden.
+vi.mock('../Subtitle/ChildWindowPopover', async () => {
+  const React = await import('react');
+  return {
+    ChildWindowPopover: ({ children }: { children: React.ReactNode }) => <div data-testid="child-window">{children}</div>,
+    useChildPopoverToggle: () => {
+      const [open, setOpen] = React.useState(false);
+      return { open, toggle: () => setOpen((o) => !o), onClose: () => setOpen(false) };
+    },
+  };
+});
+
 const button = () => screen.getByRole('button', { name: /^View:/ });
 const items = () => screen.getAllByRole('menuitemradio');
 
@@ -94,5 +106,28 @@ describe('ViewMenuButton', () => {
     await act(async () => { fireEvent.click(screen.getByRole('menuitemradio', { name: 'Detailed' })); });
     expect(useSubtitleStore.getState().view).toBe('expanded');
     expect(useConversationDisplayStore.getState().view).toBe('expanded');
+  });
+});
+
+// OCR review: in its own window the menu stays mounted, so the focus never reached the view in use, and Enter or the
+// arrows then did nothing (or the wrong thing) from the window's body.
+describe('ViewMenuButton — in its own window (the desktop caption bar)', () => {
+  beforeEach(() => {
+    useSubtitleStore.setState({ view: 'focus', compactMode: false });
+  });
+
+  it('moves the focus to the view in use when it opens', async () => {
+    render(<ViewMenuButton surface="subtitle" className="subtitle-bar__btn" popoverHost="child-window" />);
+    fireEvent.click(button());
+    await waitFor(() => expect(document.activeElement).toBe(items()[2]));
+  });
+
+  it('goes to the last view on ArrowUp and the first on ArrowDown when no view has the focus', () => {
+    render(<ViewMenuButton surface="subtitle" className="subtitle-bar__btn" popoverHost="child-window" />);
+    const menu = screen.getByRole('menu');
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(items()[2]);
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items()[0]);
   });
 });

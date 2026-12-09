@@ -100,10 +100,20 @@ export function ViewMenuButton({ surface, className, popoverHost = 'floating' }:
     close(true);
   };
 
-  // Opened, the focus goes to the view in use, so Enter keeps it and the arrows move from it. Taken when that item
-  // mounts: the menu's portal (or child window) is attached after the render that opens it.
+  // Opened, the focus goes to the view in use, so Enter keeps it and the arrows move from it. In its own window the
+  // menu stays mounted, and the window is shown and focused (its host's effect, which runs first) before this one: it
+  // is focused here. The floating menu's portal is attached after the render that opens it: its item takes the focus
+  // when it mounts.
   const focusOnMount = useRef(false);
-  useEffect(() => { focusOnMount.current = open; }, [open]);
+  useEffect(() => {
+    focusOnMount.current = open;
+    if (!open) return;
+    const current = itemRefs.current[DISPLAY_VIEWS.indexOf(view)];
+    if (current?.isConnected) {
+      focusOnMount.current = false;
+      current.focus();
+    }
+  }, [open, view]);
   const itemRef = (i: number, current: boolean) => (el: HTMLButtonElement | null) => {
     itemRefs.current[i] = el;
     if (el && current && focusOnMount.current) {
@@ -118,7 +128,7 @@ export function ViewMenuButton({ surface, className, popoverHost = 'floating' }:
     const move = (i: number) => { e.preventDefault(); itemRefs.current[(i + n) % n]?.focus(); };
     switch (e.key) {
       case 'ArrowDown': move(at + 1); break;
-      case 'ArrowUp': move(at - 1); break;
+      case 'ArrowUp': move(at < 0 ? n - 1 : at - 1); break;
       case 'Home': move(0); break;
       case 'End': move(n - 1); break;
       case 'Enter':

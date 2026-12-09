@@ -41,7 +41,7 @@
   // The view in use: its check, in the same green the export menu's checked boxes use.
   .view-menu__check {
     width: 14px;
-    margin-left: auto;
+    margin-inline-start: auto;
     color: tk.$color-speaker;
   }
 }

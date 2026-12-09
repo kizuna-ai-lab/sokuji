@@ -84,8 +84,6 @@ interface InnerBindings {
   focus: boolean;
 }
 
-
-
 type BoundProps = Pick<DisplaySettingsPopoverProps, 'readingTargets' | 'layout'>;
 
 const DisplaySettingsPopover: React.FC<DisplaySettingsPopoverProps> = ({ source, readingTargets, layout }) =>
