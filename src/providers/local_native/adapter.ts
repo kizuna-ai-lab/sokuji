@@ -192,8 +192,10 @@ class NativeSession implements AdapterSession {
       const loadAsr = async () => {
         const startedAt = request.clock.now();
         let report: NativeInitReport;
+        // No live text while the legacy sentence cutter is on: such a session runs as it did before live text.
+        const partials = config.asr.partials && !this.cut;
         try {
-          report = await this.asr.init({ language: source, modelId: config.asr.modelId, device: config.asr.device, variant: config.asr.variant, ...(config.asr.partials ? { partials: true } : {}) });
+          report = await this.asr.init({ language: source, modelId: config.asr.modelId, device: config.asr.device, variant: config.asr.variant, ...(partials ? { partials: true } : {}) });
         } catch (error) {
           throw new Error(`ASR engine init failed: ${describeCause(error)}`);
         }
@@ -503,7 +505,8 @@ class NativeSession implements AdapterSession {
   /**
    * An offline recognizer's re-run (pseudo-streaming): its text so far, the first `stableLen` characters settled. One
    * of a segment cancelled or ended before it is dropped. Shown with its stable length and when its run heard it; its
-   * settled sentences are translated one at a time, so a tentative word never reaches a job. `SentenceCut` takes it whole.
+   * settled sentences are translated one at a time, so a tentative word never reaches a job. None arrive while the
+   * legacy `SentenceCut` is on: the ASR is then not asked for them.
    */
   private livePartial(raw: string, live: LivePartial): void {
     if (!raw || this.ended) return;
@@ -512,10 +515,6 @@ class NativeSession implements AdapterSession {
     // An older segment's text still open (its final never came): it is never joined, but taken back.
     const stale = this.utterance?.seg;
     if (live.seg !== undefined && stale !== undefined && live.seg > stale) this.retract('stale');
-    if (this.cut) {
-      this.cut.partial(raw);
-      return;
-    }
     const text = raw.trim();
     const lead = raw.length - raw.trimStart().length;
     const stable = Math.min(Math.max(live.stableLen - lead, 0), text.length);

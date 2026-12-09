@@ -97,6 +97,14 @@ describe('opening', () => {
     expect(off.asr.inits[0]).not.toHaveProperty('partials');
   });
 
+  it('asr init asks for no partials while the legacy sentence cutter is on, so such a session runs as before live text', async () => {
+    const asr = { modelId: 'asr-a', device: 'auto' as const, partials: true as const };
+    const cutting = await open(config({ asr, jobSentences: 1 }), silent, undefined, async () => null);
+    expect(cutting.asr.inits[0]).not.toHaveProperty('partials');
+    const live = await open(config({ asr }), silent, undefined, async () => null);
+    expect(live.asr.inits[0]).toMatchObject({ partials: true });
+  });
+
   it('says each model loaded, and hands each plan to the host (#578 ruling 14)', async () => {
     const t = await open(config({ tts: TTS }), speaking);
     expect(ofKind(t.log, 'loading')).toEqual([
@@ -872,15 +880,15 @@ describe('live text from an offline recognizer (pseudo-streaming)', () => {
     conformant(t.log, en);
   });
 
-  it('SentenceCut takes partials when active', async () => {
+  it('with the legacy SentenceCut on, live text is not asked for and the final is cut by sentences as before', async () => {
     const t = await open(liveConfig({ jobSentences: 2 }), en, undefined, async () => null);
+    expect(t.asr.inits[0]).not.toHaveProperty('partials');
     t.turns.mark('start');
     t.turns.mark('confirm');
-    // The cut seals its two sentences from the partial as before; the stable length does not cut.
-    t.asr.partial('One is done. Two is done. Three is here', live(5));
-    await settle();
-    expect(jobs(t)).toEqual(['One is done. Two is done.']);
-    expect(sourceTexts(t.log).every((e) => !e.heard)).toBe(true);
+    t.turns.mark('end');
+    t.asr.final('One is done. Two is done. Three is here.');
+    await translateAll(t, 0);
+    expect(jobs(t)).toEqual(['One is done. Two is done.', 'Three is here.']);
     conformant(t.log, en);
   });
 
