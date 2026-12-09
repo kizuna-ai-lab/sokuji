@@ -80,11 +80,6 @@ export const FocusExchange = memo(function FocusExchange({
           <span className="focus-time">{time}</span>
         </div>
       )}
-      {header === 'time' && (
-        <div className="focus-head focus-head--time">
-          <span className="focus-time">{time}</span>
-        </div>
-      )}
       {header === 'avatar' && (
         <div className="row-header">
           <div className={`row-avatar avatar-${block.leg}${shade}`}>
@@ -101,6 +96,12 @@ export const FocusExchange = memo(function FocusExchange({
       )}
       <div className="focus-flow">
         <div className="focus-flow__inner">
+          {/* In the text's flow, so the first line wraps around it. */}
+          {header === 'time' && (
+            <div className="focus-head focus-head--time">
+              <span className="focus-time">{time}</span>
+            </div>
+          )}
           {block.lines.map((l) => {
             const isBig = l.side === big;
             const lit = l.side === 'translation' ? played : 0;

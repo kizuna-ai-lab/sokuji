@@ -96,6 +96,14 @@ describe('FocusExchange', () => {
     expect(time.querySelector('.focus-time')!.textContent).toBe('14:02');
   });
 
+  // Review: drawn over the block, the time covered the end of a first line that fills the width. In the text's flow,
+  // before the first line, the lines wrap around it (Focus.styles.test pins the float).
+  it('puts the time alone in the text’s flow, ahead of the first line', () => {
+    const inner = draw({ header: 'time' }).container.querySelector('.focus-flow__inner')!;
+    expect(inner.firstElementChild!.className).toContain('focus-head--time');
+    expect(inner.firstElementChild!.nextElementSibling!.className).toContain('focus-line');
+  });
+
   it('draws readings on the big line only, in a language asked for', () => {
     const ja = block({ lines: [line('source', '今日', 'ja'), line('translation', '今天', 'ja')] });
     const { container } = draw({ block: ja, readings: new Set<ReadingLanguage>(['ja']) });

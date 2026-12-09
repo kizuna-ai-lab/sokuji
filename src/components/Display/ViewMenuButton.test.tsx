@@ -51,6 +51,16 @@ describe('ViewMenuButton', () => {
     await waitFor(() => expect(document.activeElement).toBe(items()[0]));
   });
 
+  // Review: in the extension's caption overlay (an iframe 140px tall, or less) the menu ran past the frame's edge and
+  // Focus could not be reached. Held to the room there is, it scrolls instead, as the settings popover does.
+  it('holds its height to the room in the window and scrolls inside it', async () => {
+    render(<ViewMenuButton surface="subtitle" className="subtitle-bar__btn" />);
+    fireEvent.click(button());
+    const menu = screen.getByRole('menu');
+    await waitFor(() => expect(menu.style.maxHeight).toMatch(/^\d+(\.\d+)?px$/));
+    expect(menu.style.overflowY).toBe('auto');
+  });
+
   it('moves with the arrow keys, sets the view chosen with Enter, and closes', async () => {
     render(<ViewMenuButton surface="conversation" className="font-size-btn" />);
     fireEvent.click(button());

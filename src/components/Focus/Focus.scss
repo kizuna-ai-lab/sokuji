@@ -29,6 +29,8 @@
 
   &.focus-ex--older { opacity: 0.45; }
   &.focus-ex--dim { opacity: 0.55; }
+  // Both: the two together, so dimming my side never brightens my older exchanges.
+  &.focus-ex--older.focus-ex--dim { opacity: 0.25; }
 }
 
 // The head line: the name in the bar's colour, the time muted.
@@ -45,11 +47,11 @@
     color: var(--focus-bar);
   }
 
-  // The time alone sits at the block's top right, out of the text's way.
+  // The time alone sits at the block's top right, ahead of the first line in the text's flow: the line wraps
+  // around it rather than running under it.
   &.focus-head--time {
-    position: absolute;
-    top: 4px;
-    right: 0;
+    float: right;
+    margin-left: 8px;
   }
 }
 
@@ -83,6 +85,9 @@
   flex-direction: column-reverse;
   overflow: hidden;
   padding: 8px 16px 12px;
+
+  // In the caption bar the stream around it pads it already.
+  .subtitle-stream > & { padding: 0; }
 
   .focus-cap__stack {
     display: flex;

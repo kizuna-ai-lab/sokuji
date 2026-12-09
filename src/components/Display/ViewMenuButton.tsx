@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Captions, Check, ChevronsDownUp, ChevronsUpDown, type LucideIcon } from 'lucide-react';
 import {
-  autoUpdate, flip, FloatingPortal, offset, shift, useDismiss, useFloating, useInteractions,
+  autoUpdate, flip, FloatingPortal, offset, shift, size, useDismiss, useFloating, useInteractions,
 } from '@floating-ui/react';
 import { DISPLAY_VIEWS, type DisplayView } from '../../lib/view/displayView';
 import type { FocusSurface } from '../../lib/view/focusView';
@@ -66,7 +66,19 @@ export function ViewMenuButton({ surface, className, popoverHost = 'floating' }:
     open: floatingOpen,
     onOpenChange: setFloatingOpen,
     placement: 'bottom-end',
-    middleware: [offset(4), flip(), shift({ padding: 8 })],
+    middleware: [
+      offset(4),
+      flip(),
+      shift({ padding: 8 }),
+      // The extension's caption overlay can be shorter than the menu: held to the room there is, it scrolls inside
+      // instead of running past the frame's edge (as the settings popover there).
+      size({
+        padding: 8,
+        apply({ availableHeight, elements }) {
+          Object.assign(elements.floating.style, { maxHeight: `${Math.max(0, availableHeight)}px`, overflowY: 'auto' });
+        },
+      }),
+    ],
     whileElementsMounted: autoUpdate,
     strategy: 'fixed',
   });

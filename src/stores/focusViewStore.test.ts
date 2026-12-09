@@ -59,6 +59,31 @@ describe('focusViewStore', () => {
     expect(mockSetSetting).toHaveBeenCalledWith('settings.common.focusView.main', { ...FOCUS_DEFAULTS.conversation, size: 64 });
   });
 
+  // The extension's side panel and caption overlay each hold their own copy: a write from one must not put back the
+  // fields the other changed since it loaded.
+  it('applies the change to what is stored, keeping fields another window changed', async () => {
+    mockGetSetting.mockImplementation(async (key: string, def: unknown) =>
+      key === 'settings.common.focusView.caption' ? { ...FOCUS_DEFAULTS.subtitle, lines: 1 } : def);
+    await useFocusViewStore.getState().update('subtitle', { size: 34 });
+    expect(mockSetSetting).toHaveBeenLastCalledWith('settings.common.focusView.caption', { ...FOCUS_DEFAULTS.subtitle, lines: 1, size: 34 });
+    expect(useFocusViewStore.getState().subtitle).toEqual({ ...FOCUS_DEFAULTS.subtitle, lines: 1, size: 34 });
+  });
+
+  it('lands two quick changes from this window, neither undoing the other', async () => {
+    let stored: unknown = null;
+    mockGetSetting.mockImplementation(async (key: string, def: unknown) =>
+      key === 'settings.common.focusView.caption' && stored !== null ? stored : def);
+    mockSetSetting.mockImplementation(async (_key: string, value: unknown) => {
+      await new Promise((r) => setTimeout(r, 5));
+      stored = value;
+      return { success: true };
+    });
+    const { update } = useFocusViewStore.getState();
+    await Promise.all([update('subtitle', { lines: 3 }), update('subtitle', { size: 40 })]);
+    expect(stored).toEqual({ ...FOCUS_DEFAULTS.subtitle, lines: 3, size: 40 });
+    expect(useFocusViewStore.getState().subtitle).toEqual({ ...FOCUS_DEFAULTS.subtitle, lines: 3, size: 40 });
+  });
+
   it('rolls the surface back when the write fails', async () => {
     mockSetSetting.mockImplementation(async () => ({ success: false }));
     await useFocusViewStore.getState().update('conversation', { header: 'none' });
