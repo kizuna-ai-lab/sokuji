@@ -76,6 +76,10 @@ describe('clampTurnDetection', () => {
     expect(clampTurnDetection({ smartTurnCheckAfter: 0.03 })).toEqual({ smartTurnCheckAfter: 0.03 });
     expect(clampTurnDetection({ smartTurnCheckAfter: 0.01 })).toEqual({ smartTurnCheckAfter: 0.03 });
   });
+  it('keeps Turn Threshold up to 0.98 and lowers a higher one to it', () => {
+    expect(clampTurnDetection({ smartTurnThreshold: 0.98 })).toEqual({ smartTurnThreshold: 0.98 });
+    expect(clampTurnDetection({ smartTurnThreshold: 1 })).toEqual({ smartTurnThreshold: 0.98 });
+  });
   it('keeps a negative threshold above the threshold (it is applied as min of the two)', () => {
     expect(clampTurnDetection({ threshold: 0.3, negativeThreshold: 0.5 })).toEqual({ threshold: 0.3, negativeThreshold: 0.5 });
   });

@@ -134,7 +134,7 @@ describe('TurnDetectionControls', () => {
       expect(screen.queryByText('Min Silence Duration')).toBeNull();
       expect(sliderFor('Max Wait').min).toBe('0.3');
       expect([sliderFor('Turn Check After').min, sliderFor('Turn Check After').max, sliderFor('Turn Check After').step]).toEqual(['0.03', '0.5', '0.01']);
-      expect([sliderFor('Turn Threshold').min, sliderFor('Turn Threshold').max]).toEqual(['0.3', '0.9']);
+      expect([sliderFor('Turn Threshold').min, sliderFor('Turn Threshold').max, sliderFor('Turn Threshold').step]).toEqual(['0.3', '0.98', '0.01']);
       const order = screen.getByText('Turn Check After').compareDocumentPosition(screen.getByText('Speech Threshold'));
       expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
