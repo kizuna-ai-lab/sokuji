@@ -136,4 +136,10 @@ describe('sameRow', () => {
     expect(sameRow({ ...r, person: '1.1' }, { ...r, person: '1.2' })).toBe(false);
     expect(sameRow(r, { ...r, person: '1.1' })).toBe(false);
   });
+  it('sees a stable-length-only change', () => {
+    const r = { key: 'a:0', segmentId: 'a', side: 'source' as const, start: 0, end: 4, text: 'abcd', final: false };
+    expect(sameRow({ ...r, stableEnd: 2 }, { ...r, stableEnd: 2 })).toBe(true);
+    expect(sameRow({ ...r, stableEnd: 2 }, { ...r, stableEnd: 3 })).toBe(false);
+    expect(sameRow(r, { ...r, stableEnd: 2 })).toBe(false);
+  });
 });

@@ -17,6 +17,12 @@ export interface Row {
   text: string;
   /** The segment is final. */
   final: boolean;
+  /**
+   * Absolute offset in the segment up to which this row's text is settled; the rest is tentative.
+   * Only on source rows of an open segment that states a stable length (`heard.stableLen`),
+   * clamped to [start, end]. Absent otherwise: the whole row is settled.
+   */
+  stableEnd?: number;
   /** The segment's detected language, when the provider reported one. */
   language?: string;
   /** The segment's person (`Segment.person`), when the adapter labels people. */

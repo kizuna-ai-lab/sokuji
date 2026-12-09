@@ -36,6 +36,22 @@ const props = (over: Partial<ConversationListProps> = {}): ConversationListProps
 });
 
 describe('ConversationList — rows', () => {
+  const open = (over: Partial<Row> = {}) => rowItem({ row: row({ side: 'source', final: false, text: 'Hello world', start: 0, end: 11, ...over }) });
+  it('greys the text past stableEnd after the lead trim', () => {
+    const { container } = render(<ConversationList {...props({ items: [open({ text: ' Hello world', end: 12, stableEnd: 6 })] })} />);
+    expect(container.querySelector('.text-tentative')?.textContent).toBe(' world');
+    expect(container.querySelector('.row-text')?.textContent).toBe('Hello world');
+  });
+  it('a row without stableEnd renders as today', () => {
+    const { container } = render(<ConversationList {...props({ items: [open()] })} />);
+    expect(container.querySelector('.text-tentative')).toBeNull();
+  });
+  it('karaoke and the tentative tail compose', () => {
+    const { container } = render(<ConversationList {...props({ items: [open({ stableEnd: 8 })], lit: new Map([['s:speaker:2', 3]]) })} />);
+    expect(container.querySelector('.karaoke-played')?.textContent).toBe('Hel');
+    expect(container.querySelector('.text-tentative')?.textContent).toBe('rld');
+    expect(container.querySelector('.row-text')?.textContent).toBe('Hello world');
+  });
   it("draws a row with today's bubble markup: header, badge and text", () => {
     const { container } = render(<ConversationList {...props()} />);
     expect(container.querySelector('.conversation-row.source-speaker.with-header.expanded')).not.toBeNull();

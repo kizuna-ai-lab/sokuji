@@ -1,0 +1,7 @@
+// The unsettled tail of an open source row. Mixes the row's own colour toward
+// transparent, so it stays readable on the user's chosen source colour in light
+// and dark themes. A view whose text is already light can raise the strength:
+// `--tentative-strength: 75%` on its container.
+.text-tentative {
+  color: color-mix(in srgb, currentColor var(--tentative-strength, 55%), transparent);
+}
