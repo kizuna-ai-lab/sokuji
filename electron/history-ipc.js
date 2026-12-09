@@ -29,6 +29,7 @@ const HISTORY_CHANNELS = Object.freeze({
   'history:delete-transcript': 'deleteTranscript',
   'history:append-sentences': 'appendSentences',
   'history:revise-sentences': 'reviseSentences',
+  'history:drop-sentences': 'dropSentences',
   'history:edit-sentences': 'editSentences',
   'history:apply-correction': 'applyCorrection',
   'history:revert-correction': 'revertCorrection',
@@ -102,6 +103,7 @@ function setupHistoryHandlers({
   ipcMain.handle('history:delete-transcript', handle('deleteTranscript'));
   ipcMain.handle('history:append-sentences', handle('appendSentences'));
   ipcMain.handle('history:revise-sentences', handle('reviseSentences'));
+  ipcMain.handle('history:drop-sentences', handle('dropSentences'));
   ipcMain.handle('history:edit-sentences', handle('editSentences'));
   ipcMain.handle('history:apply-correction', handle('applyCorrection'));
   ipcMain.handle('history:revert-correction', handle('revertCorrection'));

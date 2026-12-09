@@ -39,6 +39,7 @@ function recordingPort() {
     putNotices: (a: unknown) => answer('putNotices', a, undefined),
     appendSentences: (a: { sentences: unknown[] }) => answer('appendSentences', a, { added: a.sentences.length }),
     reviseSentences: (a: unknown) => answer('reviseSentences', a, undefined),
+    dropSentences: (a: unknown) => answer('dropSentences', a, undefined),
     closeRecord: (a: unknown) => answer('closeRecord', a, { kept: true }),
   } as unknown as HistoryPort;
   return {
@@ -501,6 +502,39 @@ describe('the history writer', () => {
     expect(count('reviseSentences')).toBe(0);
     expect(allSentences().map((s) => [s.n, s.text])).toEqual([[1, 'First one.']]);
     expect(port.calls.filter((c) => c[0] === 'putSegments').flatMap((c) => c[1].segments).every((g: { text: string }) => g.text !== '')).toBe(true);
+  });
+
+  it('a source segment taken back drops its cut sentences and is written empty', async () => {
+    start();
+    open('speaker', 1, 'source');
+    const heard = { pieces: [{ at: 0, len: 10, startAt: 1200, endAt: 1900 }], stableLen: 11 };
+    text('speaker', 1, 'First one. And then', { heard });
+    await writer.settled();
+    expect(allSentences().map((s) => [s.n, s.text])).toEqual([[1, 'First one.']]);
+    text('speaker', 1, '', { heard: { pieces: [], stableLen: 0 } });
+    close('speaker', 1);
+    await writer.settled();
+    expect(lastArg('dropSentences')).toEqual({ transcriptId: 1, ns: [1] });
+    expect(lastArg('putSegments').segments.map((g: { id: string; text: string }) => [g.id, g.text])).toEqual([[expect.any(String), '']]);
+    const names = port.calls.map((c) => c[0]);
+    expect(names.lastIndexOf('appendSentences')).toBeLessThan(names.indexOf('dropSentences'));
+    expect(count('reviseSentences')).toBe(0);
+    // Nothing of it is appended again.
+    await writer.settled();
+    expect(allSentences().map((s) => s.n)).toEqual([1]);
+  });
+
+  it('a segment Clear emptied keeps its sentences', async () => {
+    start();
+    open('speaker', 1, 'source');
+    const heard = { pieces: [{ at: 0, len: 10, startAt: 1200, endAt: 1900 }], stableLen: 11 };
+    text('speaker', 1, 'First one. And then', { heard });
+    await writer.settled();
+    conversation.clear();
+    close('speaker', 1);
+    await writer.settled();
+    expect(count('dropSentences')).toBe(0);
+    expect(count('reviseSentences')).toBe(0);
   });
 
   it('does not write a segment again for audio that changes nothing it keeps', async () => {

@@ -26,6 +26,8 @@ export interface HistoryPort {
   deleteTranscript(args: { transcriptId: number }): Promise<void>;
   appendSentences(args: { transcriptId: number; sentences: HistorySentenceInput[] }): Promise<{ added: number }>;
   reviseSentences(args: { transcriptId: number; revisions: Array<{ n: number; text: string }> }): Promise<void>;
+  /** Deletes sentences by number from an open transcript (a segment its adapter took back); unknown numbers are ignored. */
+  dropSentences(args: { transcriptId: number; ns: number[] }): Promise<void>;
   /** A finished record's sentences rewritten by hand; each keeps what was heard (design §5.2). */
   editSentences(args: { transcriptId: number; edits: Array<{ n: number; text: string }> }): Promise<void>;
   /** One fix of a misheard word: its sentences (and notes version) as found and as written; returns its id (§5.1). */
@@ -99,6 +101,7 @@ export const HISTORY_PORT_CHANNELS = [
   ['deleteTranscript', 'history:delete-transcript'],
   ['appendSentences', 'history:append-sentences'],
   ['reviseSentences', 'history:revise-sentences'],
+  ['dropSentences', 'history:drop-sentences'],
   ['editSentences', 'history:edit-sentences'],
   ['applyCorrection', 'history:apply-correction'],
   ['revertCorrection', 'history:revert-correction'],
@@ -159,6 +162,7 @@ export function electronHistoryPort(invoke: Invoke): HistoryPort {
     deleteTranscript: (a) => call('history:delete-transcript', a),
     appendSentences: (a) => call('history:append-sentences', a),
     reviseSentences: (a) => call('history:revise-sentences', a),
+    dropSentences: (a) => call('history:drop-sentences', a),
     editSentences: (a) => call('history:edit-sentences', a),
     applyCorrection: (a) => call('history:apply-correction', a),
     revertCorrection: (a) => call('history:revert-correction', a),
@@ -206,6 +210,7 @@ export const nullHistoryPort: HistoryPort = {
   deleteTranscript: async () => {},
   appendSentences: async () => ({ added: 0 }),
   reviseSentences: nothing,
+  dropSentences: nothing,
   editSentences: nothing,
   applyCorrection: async () => 0,
   revertCorrection: async () => ({ restored: 0, kept: 0 }),

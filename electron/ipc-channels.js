@@ -140,6 +140,7 @@ export const INVOKE_CHANNELS = [
   'history:delete-transcript',
   'history:append-sentences',
   'history:revise-sentences',
+  'history:drop-sentences',
   'history:edit-sentences',
   'history:apply-correction',
   'history:revert-correction',

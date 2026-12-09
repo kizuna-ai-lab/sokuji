@@ -499,6 +499,16 @@ function openHistory({ dir, now = () => Date.now() }) {
       });
     },
 
+    /** Deletes sentences by number from an open transcript; numbers it does not hold are ignored. */
+    dropSentences({ transcriptId, ns } = {}) {
+      const t = transcriptOrFail(transcriptId);
+      if (t.state !== 'open') fail('RECORD_CLOSED', `Record ${t.record_id} is closed`);
+      if (!Array.isArray(ns) || ns.some((n) => !isInt(n))) fail('BAD_INPUT', 'ns must be sentence numbers');
+      transaction(db, () => {
+        for (const n of ns) run('delete from sentences where transcript_id = ? and n = ?', transcriptId, n);
+      });
+    },
+
     getSentences({ transcriptId } = {}) {
       transcriptOrFail(transcriptId);
       return all(
