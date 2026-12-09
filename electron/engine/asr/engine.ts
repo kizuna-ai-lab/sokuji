@@ -36,8 +36,10 @@ export const RERUN_FIRST_S = 0.5;
 /** Then the next one Δ = clamp(4 × r, RERUN_MIN_S, RERUN_MAX_S) after the previous window's end; r = its wall time (s). */
 export const RERUN_MIN_S = 0.5;
 export const RERUN_MAX_S = 2;
-/** A re-run slower than this (s) ends the utterance's re-runs; when it was the utterance's first, the session's. */
+/** A re-run slower than this (s) ends the utterance's re-runs; when it was the utterance's first, it counts a strike. */
 export const RERUN_STOP_S = 0.5;
+/** This many utterances in a row with a slow first re-run turn re-runs off for the rest of the session. */
+export const RERUN_OFF_STRIKES = 3;
 
 /** Audio lengths (s) a GPU plan runs once on quiet tone at init, so the driver compiles its pipelines before `ready`. */
 export const WARMUP_SECONDS = [1, 2, 3, 5, 7, 10, 13, 19] as const;
@@ -180,8 +182,10 @@ export class AsrEngine {
   private chainJobs = 0;
   /** Live text: re-run the open segment during speech (asr_init's `partials`). */
   private partials = false;
-  /** An utterance's first re-run was too slow: no re-runs for the rest of the session. */
+  /** The first re-runs of RERUN_OFF_STRIKES utterances in a row were too slow: no re-runs for the rest of the session. */
   private rerunsOff = false;
+  /** Consecutive utterances whose first re-run was too slow. */
+  private slowFirstRuns = 0;
   /** Offline start marks since init. */
   private segNo = 0;
   /** The open segment's live text: only in speech, and only with partials on. */
@@ -222,6 +226,7 @@ export class AsrEngine {
     this.resetOffline();
     this.partials = partials;
     this.rerunsOff = false;
+    this.slowFirstRuns = 0;
     this.segNo = 0;
     const id = modelId || 'sense-voice';
     const plans = await engineSeams.resolve(id, device || 'auto', pin);
@@ -491,12 +496,22 @@ export class AsrEngine {
       if (utt.controller === controller) utt.controller = null;
       if (this.utt !== utt || !this.inSpeech || this.gen !== gen) {
         // Cut short or stale: nothing is sent. An abort only ends a run sooner, so an utterance's first re-run (same
-        // session) already over RERUN_STOP_S still shows the device is too slow.
-        if (this.gen === gen && utt.runs === 0 && ms / 1000 > RERUN_STOP_S) this.rerunsOff = true;
+        // session) already over RERUN_STOP_S still shows the device is too slow: a strike. An aborted run that was
+        // still fast measured nothing.
+        if (this.gen === gen && utt.runs === 0) {
+          if (ms / 1000 > RERUN_STOP_S) this.strike();
+          else if (!controller.signal.aborted) this.slowFirstRuns = 0;
+        }
         return [];
       }
       return this.rerunDone(utt, samples.length, hypothesis, ms);
     });
+  }
+
+  /** An utterance's first re-run was too slow; the third in a row turns re-runs off for the session. */
+  private strike(): void {
+    this.slowFirstRuns += 1;
+    if (this.slowFirstRuns >= RERUN_OFF_STRIKES) this.rerunsOff = true;
   }
 
   /**
@@ -508,8 +523,9 @@ export class AsrEngine {
     utt.runs += 1;
     if (r > RERUN_STOP_S) {
       utt.stopped = true;
-      if (utt.runs === 1) this.rerunsOff = true;   // even the shortest window is too slow on this device
+      if (utt.runs === 1) this.strike();   // even the shortest window is too slow on this device
     } else {
+      if (utt.runs === 1) this.slowFirstRuns = 0;
       if (hypothesis !== null) {              // a failed run leaves Δ as it was: try again Δ later
         utt.delta = Math.min(RERUN_MAX_S, Math.max(RERUN_MIN_S, 4 * r));
         utt.minDelta = Math.min(utt.minDelta, utt.delta);

@@ -114,9 +114,11 @@ utterance by itself.
 
 - Δ0 (first re-run of an utterance) = 0.5 s after the start mark.
 - If r > 0.5 s, no more re-runs for this utterance (at Δ = 2 s it would cost more than a quarter); the final runs as
-  today. The next utterance starts short again and tries again, unless it was the utterance's first re-run (the
-  shortest window) that took over 0.5 s: then re-runs stay off for the rest of the session, so a model that is too slow
-  on this device (Whisper on CPU) costs one wasted run per session, not one per utterance.
+  today. The next utterance starts short again and tries again. When the first re-run (the shortest window) of three
+  utterances in a row took over 0.5 s, re-runs stay off for the rest of the session, so a model that is too slow on
+  this device (Whisper on CPU) costs three wasted runs per session, not one per utterance; one slow outlier does not
+  turn live text off. A fast first re-run resets the count; an utterance that ends before any re-run finished leaves
+  it unchanged.
 - `measureRtf` is not used for this: it is one cached cold run on a 3 s tone, and on a GPU's first-ever run it
   includes pipeline compilation (Cohere Transcribe 2 Nano: 5.0 s for the 3 s tone, so a cached RTF of 1.7).
 
@@ -290,8 +292,8 @@ copies it into the existing `local.native.asr.end` frame. A user's log then show
   word; the final starts with the settled text exactly.
 - Engine tests with a fake backend and `engineSeams.now`: no re-run while a final is queued; an end mark aborts the
   running re-run and the final follows; a stale re-run result is not sent; Δ follows run time and stops above 0.5 s;
-  a throwing re-run sends nothing and the final still runs; a too-slow first re-run turns re-runs off for the
-  session; `partials: false` starts no re-runs; warm-up runs on GPU plans only, before `ready`.
+  a throwing re-run sends nothing and the final still runs; three too-slow first re-runs in a row turn re-runs off for
+  the session; `partials: false` starts no re-runs; warm-up runs on GPU plans only, before `ready`.
 - Commit module: the tentative text is the newest hypothesis after the settled part; settled + tentative never
   repeats a settled word.
 - Adapter tests: partials state `stableLen`; tentative words never reach a job; finished sentences become jobs with
@@ -317,7 +319,7 @@ copies it into the existing `local.native.asr.end` frame. A user's log then show
 - Commit rule parameters as measured: 3 agreeing runs, hold-back 1 word / 2 CJK characters, settle 0.6 s, anchor 6
   tokens.
 - Warm-up on GPU backends at every start, switch on or off, before `ready` (~0.2–0.5 s with a warm driver cache).
-- Re-runs off for the session when the first re-run of an utterance takes over 0.5 s.
+- Re-runs off for the session when the first re-runs of three utterances in a row take over 0.5 s.
 - Live text waits for a new `confirm` mark from the turn detector; a cancelled push-to-talk press takes back what
   it showed, except a translation already under way.
 - Settled sentences carry times estimated like a final's, so History and auto speed keep real times.

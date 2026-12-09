@@ -18,7 +18,7 @@
 - Streaming backends, the streaming engine loop, the browser engine (WASM/WebGPU workers other than the shared turn detector), VAD defaults, Smart Turn and the 19 s cap are not changed.
 - Values, verbatim from the spec:
   - first re-run Δ0 = 0.5 s of audio after the start mark; then Δ = clamp(4 × r, 0.5 s, 2 s), r = wall time of the utterance's latest re-run;
-  - r > 0.5 s: no more re-runs this utterance; if that was the utterance's first re-run, none for the rest of the session;
+  - r > 0.5 s: no more re-runs this utterance; if that was the utterance's first re-run, it counts a strike, and none for the rest of the session once three utterances in a row had one (a fast first re-run resets the count);
   - commit: 3 agreeing runs; hold-back 1 word, or 2 characters when the token is CJK; settle after ≥ 0.6 s of audio with unchanged tokens; re-anchor on the settled text's last ≤ 6 tokens with at most ⌊n/3⌋ edits;
   - warm-up on GPU plans only, at init before `ready`: quiet tone `0.05 × sin(2π · 220 Hz · t)` at 1, 2, 3, 5, 7, 10, 13 and 19 s; Whisper (catalog `graphFamily === 'whisper'`) once, 1 s;
   - setting `liveText`, default `true`; en label "Show text while speaking"; en help "Re-runs the recognizer during speech so text and translations appear sooner. Uses more GPU or CPU."
@@ -211,7 +211,7 @@ Engine state (offline only): `partials`, `rerunsOff` (both set in `init`), `chai
   - `a partial states settled text and its length` — three answered runs `'the cat'`, `'the cat sat'`, `'the cat sat on'` → last event `{ text: 'the cat sat on', stableLen: 7 }`.
   - `follows run time: Δ = clamp(4r, 0.5, 2)` — r = 0.1 s → next run after 0.5 s more audio; r = 0.3 s → after 1.2 s; r = 0.45 s → after 1.8 s.
   - `stops re-running the utterance after a run over 0.5 s, and starts short again next utterance`
-  - `a too-slow first re-run turns re-runs off for the session`
+  - `three slow first re-runs in a row turn re-runs off for the session` (two leave them on; a fast one resets the count)
   - `an end mark aborts the running re-run and the final follows it` — the running call's `signal.aborted` is true; the final's call comes next; its `result` uses `commit.final`.
   - `a stale re-run result is not sent` — answer the run after the end mark: no partial.
   - `a throwing re-run sends nothing and the final still runs`

@@ -318,11 +318,13 @@ describe('live text: re-runs during speech (offline)', () => {
     expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 1.7, 4.7, 1.2]);
   });
 
-  it('a too-slow first re-run turns re-runs off for the session', async () => {
+  it('a too-slow first re-run stops that utterance; the next utterance still re-runs', async () => {
     const h = await liveEngine(true);
     await h.eng.mark('start');
     await rerun(h, 0.5, 0, 'one', 600);
     void speak(h.eng, 2);
+    await tick();
+    expect(h.backend.calls).toHaveLength(1);                 // this utterance: no more re-runs
     const end = h.eng.mark('end');
     await tick();
     h.backend.answer(1, 'one');
@@ -331,10 +333,10 @@ describe('live text: re-runs during speech (offline)', () => {
     await h.eng.mark('start');
     void speak(h.eng, 2);
     await tick();
-    expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 3.2]);   // the next utterance: no re-run
+    expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 3.2, 1.2]);   // the next utterance: a re-run
   });
 
-  it('a too-slow first re-run cut short by the end mark still turns re-runs off', async () => {
+  it('a too-slow first re-run cut short by the end mark counts as a strike (the next utterance still re-runs)', async () => {
     const h = await liveEngine(true);
     await h.eng.mark('start');
     await h.eng.mark('confirm');
@@ -352,7 +354,110 @@ describe('live text: re-runs during speech (offline)', () => {
     await h.eng.mark('start');
     void speak(h.eng, 2);
     await tick();
-    expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 1.2]);   // the next utterance: no re-run
+    expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 1.2, 1.2]);   // the next utterance: a re-run
+  });
+
+  /** One utterance whose first re-run is answered after `ms` (the helper ends it, answers its final and idles 1 s). */
+  const utteranceWithFirstRerun = async (h: Live, ms: number) => {
+    await h.eng.mark('start');
+    const i = h.backend.calls.length;
+    await rerun(h, 0.5, i, 'one', ms);
+    const end = h.eng.mark('end');
+    await tick();
+    h.backend.answer(i + 1, 'one');
+    await end;
+    await speak(h.eng, 1);
+  };
+  /** A slow first re-run that throws. */
+  const utteranceWithThrowingSlowRerun = async (h: Live) => {
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    const i = h.backend.calls.length;
+    const running = speak(h.eng, 0.5);
+    await tick();
+    h.clock.ms += 600;
+    h.backend.fail(i, new Error('repetition detected (status -6)'));
+    await running;
+    const end = h.eng.mark('end');
+    await tick();
+    h.backend.answer(i + 1, 'one');
+    await end;
+    await speak(h.eng, 1);
+  };
+  /** A slow first re-run cut short by the end mark. */
+  const utteranceWithStaleSlowRerun = async (h: Live) => {
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    const i = h.backend.calls.length;
+    const running = speak(h.eng, 0.5);
+    await tick();
+    h.clock.ms += 600;
+    const end = h.eng.mark('end');
+    h.backend.fail(i, Object.assign(new Error('asr_run: cancelled'), { status: -5 }));
+    await running;
+    await tick();
+    h.backend.answer(i + 1, 'one');
+    await end;
+    await speak(h.eng, 1);
+  };
+  /** Does the next utterance start a re-run? (It is cancelled afterwards.) */
+  const startsRerun = async (h: Live): Promise<boolean> => {
+    await h.eng.mark('start');
+    const before = h.backend.calls.length;
+    void speak(h.eng, 0.5);
+    await tick();
+    const started = h.backend.calls.length > before;
+    await h.eng.mark('cancel');
+    if (started) h.backend.fail(before, Object.assign(new Error('asr_run: cancelled'), { status: -5 }));
+    await tick();
+    return started;
+  };
+
+  it('two slow first re-runs in a row leave re-runs on', async () => {
+    const h = await liveEngine(true);
+    await utteranceWithFirstRerun(h, 600);
+    await utteranceWithFirstRerun(h, 600);
+    expect(await startsRerun(h)).toBe(true);
+  });
+
+  it('three slow first re-runs in a row turn re-runs off for the session', async () => {
+    const h = await liveEngine(true);
+    await utteranceWithFirstRerun(h, 600);
+    await utteranceWithFirstRerun(h, 600);
+    await utteranceWithFirstRerun(h, 600);
+    expect(await startsRerun(h)).toBe(false);
+    expect(await startsRerun(h)).toBe(false);
+  });
+
+  it('a fast first re-run resets the count: slow, slow, fast, slow, slow stays on', async () => {
+    const h = await liveEngine(true);
+    for (const ms of [600, 600, 100, 600, 600]) await utteranceWithFirstRerun(h, ms);
+    expect(await startsRerun(h)).toBe(true);
+  });
+
+  it('an utterance that ends before any re-run finished leaves the count unchanged', async () => {
+    const h = await liveEngine(true);
+    await utteranceWithFirstRerun(h, 600);
+    await utteranceWithFirstRerun(h, 600);
+    await h.eng.mark('start');
+    await speak(h.eng, 0.3);                                 // no re-run yet
+    const end = h.eng.mark('end');
+    await tick();
+    h.backend.answer(h.backend.calls.length - 1, 'one');
+    await end;
+    await speak(h.eng, 1);
+    expect(await startsRerun(h)).toBe(true);                 // still at two strikes
+    await utteranceWithFirstRerun(h, 600);
+    expect(await startsRerun(h)).toBe(false);
+  });
+
+  it('the throwing-slow and stale-slow first re-runs count as strikes', async () => {
+    const h = await liveEngine(true);
+    await utteranceWithThrowingSlowRerun(h);
+    await utteranceWithStaleSlowRerun(h);
+    expect(await startsRerun(h)).toBe(true);
+    await utteranceWithFirstRerun(h, 600);
+    expect(await startsRerun(h)).toBe(false);
   });
 
   it('a fast first re-run cut short by the end mark leaves re-runs on', async () => {
@@ -453,7 +558,7 @@ describe('live text: re-runs during speech (offline)', () => {
     expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 1.7, 4.7, 1.2]);
   });
 
-  it('a slow first re-run that throws turns re-runs off for the session', async () => {
+  it('a slow first re-run that throws stops the utterance; the next one still re-runs', async () => {
     const h = await liveEngine(true);
     await h.eng.mark('start');
     await h.eng.mark('confirm');
@@ -469,12 +574,12 @@ describe('live text: re-runs during speech (offline)', () => {
     await tick();
     h.backend.answer(1, 'one');
     const [result] = await end;
-    expect(result.rerun).toEqual({ runs: 0, aborted: 0, failed: 1, p50Ms: null, maxMs: null, intervalMs: [500, 500], stopped: true, off: true });
+    expect(result.rerun).toEqual({ runs: 0, aborted: 0, failed: 1, p50Ms: null, maxMs: null, intervalMs: [500, 500], stopped: true, off: false });
     await speak(h.eng, 1);
     await h.eng.mark('start');
     void speak(h.eng, 2);
     await tick();
-    expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 3.2]);   // the next utterance: no re-run
+    expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 3.2, 1.2]);   // the next utterance: a re-run
   });
 
   it('a cancelled segment sends nothing', async () => {
@@ -632,7 +737,7 @@ describe('live text: re-run stats', () => {
     expect(result.rerun).toEqual({ runs: 0, aborted: 0, failed: 1, p50Ms: null, maxMs: null, intervalMs: [500, 500], stopped: false, off: false });
   });
 
-  it('reports a stopped utterance and the session switch', async () => {
+  it('reports a stopped utterance (one strike: the session stays on)', async () => {
     const h = await liveEngine(true);
     await h.eng.mark('start');
     await rerun(h, 0.5, 0, 'slow', 800);
@@ -640,7 +745,7 @@ describe('live text: re-run stats', () => {
     await tick();
     h.backend.answer(1, 'slow');
     const [result] = await end;
-    expect(result.rerun).toEqual({ runs: 1, aborted: 0, failed: 0, p50Ms: 800, maxMs: 800, intervalMs: [500, 500], stopped: true, off: true });
+    expect(result.rerun).toEqual({ runs: 1, aborted: 0, failed: 0, p50Ms: 800, maxMs: 800, intervalMs: [500, 500], stopped: true, off: false });
   });
 
   it('gives a backstop result its utterance stats and the continuation fresh ones', async () => {
