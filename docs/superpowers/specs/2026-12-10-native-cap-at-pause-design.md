@@ -1,6 +1,6 @@
 # Local Native: a speech cap cuts back at the last pause
 
-Date: 2026-12-10. Status: draft for the owner's review.
+Date: 2026-12-10. Status: approved.
 
 ## Why
 
