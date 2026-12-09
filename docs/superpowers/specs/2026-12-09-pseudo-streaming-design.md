@@ -9,8 +9,8 @@ time, yet the user waits for the whole utterance before seeing a word, and the t
 The owner asked (2026-12-09) to re-run these recognizers on the speech heard so far while the speaker is still
 talking, so they behave like a streaming recognizer, and to find out whether that works, what it costs and which
 settings suit which hardware. Phase 1 answered that with an offline harness that drives the real native engine on
-FLEURS speech (en/zh/ja, two 3-minute streams per language, app VAD settings) on LittleBlack (GB10, Vulkan) and
-BigBlack (RTX 4070 SUPER, Vulkan; i7-14700F CPU, 12 threads):
+FLEURS speech (en/zh/ja, two 3-minute streams per language, app VAD settings) on a GB10 machine (Vulkan) and an
+RTX 4070 SUPER desktop (Vulkan; i7-14700F CPU, 12 threads):
 
 | Pooled over models and languages | Today | Re-run every 0.5 s (GPU) |
 | --- | --- | --- |
@@ -22,9 +22,8 @@ BigBlack (RTX 4070 SUPER, Vulkan; i7-14700F CPU, 12 threads):
 | Device busy | — | small models 7–13 %; Qwen3-ASR / Whisper turbo 35–48 % on GB10, 18–24 % on 4070S |
 
 On CPU only Cohere Transcribe 2 Nano and SenseVoice keep up comfortably (1 s interval: busy 23 % / 30 %).
-Whisper on CPU is already 55 % busy today and is not a candidate. Full results: the phase-1 report
-(owner thread, 2026-12-09). The harness is throwaway and uncommitted: `spike/` in the local worktree
-`.claude/worktrees/pseudo-stream` on LittleBlack, with its logs (`spike/logs`, `spike/logs-bigblack`).
+Whisper on CPU is already 55 % busy today and is not a candidate. The phase-1 harness is throwaway and
+uncommitted.
 
 Phase 1 ran a fixed interval, started the first re-run 0.6 s after speech onset, used a 0.8 s pad, and tokenised by
 session language. The app's first re-run time, its 0.7 s pre-roll, the automatic interval and the tokenising by
@@ -32,7 +31,7 @@ script (section 2) differ slightly from that; the replay test in Testing checks 
 
 ## Decisions already made
 
-- Build it in the app (owner, 2026-12-09, task #291).
+- Build it in the app (owner, 2026-12-09).
 - Approach B: settled text shows as it settles, and each finished settled sentence is translated at once, in the
   same bubble; the last sentence of an utterance still waits for the end mark (owner's pick on 2026-12-09, over
   A "source text only" and C "also show unsettled words and translate half sentences").
@@ -124,7 +123,7 @@ utterance by itself.
 
 **Warm-up.** On GPU backends the native library compiles pipelines the first time it sees a new input size; the
 GPU driver keeps them in its on-disk shader cache, so this is paid once per machine and driver, not per session.
-Measured on LittleBlack (GB10, Vulkan) with an empty driver cache: Cohere Transcribe 2 Nano spent ~14 s compiling
+Measured on the GB10 machine (Vulkan) with an empty driver cache: Cohere Transcribe 2 Nano spent ~14 s compiling
 spread over its first runs (5.0 s, 2.6 s, 4.4 s, 2.0 s instead of 20–50 ms), Qwen3-ASR 0.6B ~4 s (1.4 s, 2.3 s, and
 0.3 s at an odd 1.3 s length). A second process with the same cache, or a reload in the same process, ran at normal
 speed from the first call. Phase 1 saw the same as one-off 0.5–1.6 s stalls mid-utterance, and 8 s on the RTX 4070
@@ -307,9 +306,9 @@ copies it into the existing `local.native.asr.end` frame. A user's log then show
 - Adapter: partials carry pieces (History stores early sentences with given times); a cancelled press empties
   its segment and drops its waiting jobs.
 - Replay (before calling it done): port the phase-1 harness's streams to the app's engine path (commit module, real
-  scheduler, automatic interval, script tokenising) and compare with phase 1 on LittleBlack: error within 0.3 points
+  scheduler, automatic interval, script tokenising) and compare with phase 1 on the same machine: error within 0.3 points
   of the phase-1 Δ0.5/Δ1 rows, sentence-settled and final-delay no worse.
-- Manual: one live session per machine class (GB10 Vulkan, 4070S, CPU only, Mac M4 via Sophie), reading the log
+- Manual: one live session per machine class (GB10 Vulkan, RTX 4070 SUPER, CPU only, Mac M4), reading the log
   numbers in section 7; and one first-ever start with an empty driver shader cache, to see the warm-up wait.
 
 ## Calls made in this design (not yet confirmed by the owner)

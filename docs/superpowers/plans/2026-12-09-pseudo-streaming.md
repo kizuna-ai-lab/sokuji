@@ -12,8 +12,8 @@
 
 ## Global Constraints
 
-- Repository `kizuna-ai-lab/sokuji`. Work on branch `feat/pseudo-streaming` in worktree `.claude/worktrees/pseudo-streaming`, created from `docs/pseudo-streaming-design` after rebasing that local branch onto `origin/main` (the spec and this plan travel with the work). Never push, open a PR, or tag without asking the owner first; name the repository and branch when asking.
-- Every commit message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No links to artifacts.kizuna.ai in commits or PR text.
+- Repository `kizuna-ai-lab/sokuji`. Work on branch `feat/pseudo-streaming`, created from `docs/pseudo-streaming-design` after rebasing that local branch onto `origin/main` (the spec and this plan travel with the work). Never push, open a PR, or tag without asking the owner first; name the repository and branch when asking.
+- Every commit message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Tests: `npx vitest run <files>`. Engine types: `npm run typecheck:engine`. App types: `npx tsc --noEmit -p tsconfig.json`. Long runs under `nice -n 19`.
 - Streaming backends, the streaming engine loop, the browser engine (WASM/WebGPU workers other than the shared turn detector), VAD defaults, Smart Turn and the 19 s cap are not changed.
 - Values, verbatim from the spec:
@@ -50,7 +50,7 @@
   - `export interface CommitOptions { agree: number; anchor: number; settleSec: number }`, `export const COMMIT_DEFAULTS: CommitOptions = { agree: 3, anchor: 6, settleSec: 0.6 }`
 - `at` is the audio time in seconds (from the segment's first sample) at which the re-run's window ended.
 
-Reference: the phase-1 harness's rule, `~/Desktop/kizunaai/sokuji/.claude/worktrees/pseudo-stream/spike/eval.mjs` `commitSegment` and `lib.mjs` `anchorEnd` (throwaway, uncommitted, LittleBlack). Differences here: tokens by script, settled kept as original text, one instance per segment fed incrementally.
+Reference: the phase-1 harness's rule, its `eval.mjs` `commitSegment` and `lib.mjs` `anchorEnd` (throwaway, uncommitted). Differences here: tokens by script, settled kept as original text, one instance per segment fed incrementally.
 
 - [ ] **Step 1: Write the failing tests** (`// @vitest-environment node`, `import '../test/env'` like `engine.test.ts`)
 
@@ -179,7 +179,7 @@ final(h): if settled empty → h. F = tokenize(h); r = restStart(F); rest = h.sl
 
 - [ ] **Step 4: Run** `npx vitest run electron/engine/asr/commit.test.ts && npm run typecheck:engine` — Expected: PASS, no type errors.
 
-- [ ] **Step 5: Commit** `git add electron/engine/asr/commit.ts electron/engine/asr/commit.test.ts && git commit -m "feat(asr): commit rule for re-run hypotheses (#291)"`
+- [ ] **Step 5: Commit** `git add electron/engine/asr/commit.ts electron/engine/asr/commit.test.ts && git commit -m "feat(asr): commit rule for re-run hypotheses"`
 
 ---
 
@@ -227,7 +227,7 @@ Engine state (offline only): `partials`, `rerunsOff` (both set in `init`), `chai
 - [ ] **Step 3: Run** `npx vitest run electron/engine/asr/` — Expected: the new tests FAIL.
 - [ ] **Step 4: Implement** per the interfaces above. `NativeAsrBackend.transcribe` passes `opts?.signal ? { signal: opts.signal } : undefined` to `this.model.run`; the deadline (`guarded`, `asrRunMs`) is unchanged. `initAsr`: `const partials = msg.partials === true;` passed as the sixth argument (the streaming path ignores it).
 - [ ] **Step 5: Run** `npx vitest run electron/engine/asr/ && npm run typecheck:engine` — Expected: PASS.
-- [ ] **Step 6: Commit** `git commit -m "feat(asr): re-run offline models during speech (#291)"` (stage the six files).
+- [ ] **Step 6: Commit** `git commit -m "feat(asr): re-run offline models during speech"` (stage the six files).
 
 ---
 
@@ -255,7 +255,7 @@ Engine state (offline only): `partials`, `rerunsOff` (both set in `init`), `chai
 - [ ] **Step 2: Run** `npx vitest run electron/engine/asr/engine.test.ts` — Expected: FAIL.
 - [ ] **Step 3: Implement.** Stats accumulate on the utterance and are attached in `cut()`. Warm-up in `init()` after `measureRtf`, before the `ready` log: `plan.device !== 'cpu'`; tone `0.05 * Math.sin(2 * Math.PI * 220 * i / 16000)`; each run awaited in order through `this.backend.transcribe(tone, this.language)`; a throw stops the warm-up and logs `warn`; log `info` `[engine] ASR warm-up: <n> runs in <ms> ms`.
 - [ ] **Step 4: Run** `npx vitest run electron/engine/asr/ && npm run typecheck:engine` — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "feat(asr): re-run stats per utterance and GPU warm-up at init (#291)"`
+- [ ] **Step 5: Commit** `git commit -m "feat(asr): re-run stats per utterance and GPU warm-up at init"`
 
 ---
 
@@ -284,7 +284,7 @@ Rule: `OpenSegment` gains `confirmed: boolean` (false in `openAt`). `openAt` wit
 - [ ] **Step 2: Run** `npx vitest run src/lib/local-inference/workers/_shared/` — Expected: new tests FAIL.
 - [ ] **Step 3: Implement** the rule above; widen the unions. `SegmentAssembler.trace` needs no case if its `switch` has no `default` that throws; confirm by the test.
 - [ ] **Step 4: Run** `npx vitest run src/lib/local-inference/workers/ && npx tsc --noEmit -p tsconfig.json` — Expected: PASS (`turnDetection.consistency.test.ts` included).
-- [ ] **Step 5: Commit** `git commit -m "feat(turns): confirm mark once a segment would count (#291)"`
+- [ ] **Step 5: Commit** `git commit -m "feat(turns): confirm mark once a segment would count"`
 
 ---
 
@@ -313,7 +313,7 @@ Rule: `OpenSegment` gains `confirmed: boolean` (false in `openAt`). `openAt` wit
 - [ ] **Step 2: Run** `npx vitest run src/lib/local-inference/native/NativeAsrClient.test.ts src/providers/local_native/engines.test.ts` — Expected: FAIL.
 - [ ] **Step 3: Implement.** `nativeProtocol.consistency.test.ts` must stay green.
 - [ ] **Step 4: Run** the same tests plus `src/lib/local-inference/native/` and `npx tsc --noEmit -p tsconfig.json` — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "feat(native): wire live partials, confirm marks and re-run stats (#291)"`
+- [ ] **Step 5: Commit** `git commit -m "feat(native): wire live partials, confirm marks and re-run stats"`
 
 ---
 
@@ -333,7 +333,7 @@ Rule: `OpenSegment` gains `confirmed: boolean` (false in `openAt`). `openAt` wit
 - [ ] **Step 2: Run** `npx vitest run src/providers/local_native/` — Expected: new tests FAIL.
 - [ ] **Step 3: Implement**; the adapter passes `...(config.asr.partials ? { partials: true } : {})`.
 - [ ] **Step 4: Run** `npx vitest run src/providers/local_native/ && npx tsc --noEmit -p tsconfig.json` — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "feat(local-native): liveText setting, default on (#291)"`
+- [ ] **Step 5: Commit** `git commit -m "feat(local-native): liveText setting, default on"`
 
 ---
 
@@ -354,7 +354,7 @@ Rule: `OpenSegment` gains `confirmed: boolean` (false in `openAt`). `openAt` wit
 - [ ] **Step 2: Run** `npx vitest run src/components/Settings/sections/NativeModelManagementSection.test.tsx` — Expected: FAIL.
 - [ ] **Step 3: Implement** the switch; add both keys to every locale with a real translation (not the English text); keep key sets identical.
 - [ ] **Step 4: Run** `npx vitest run src/components/Settings/ src/locales/` — Expected: PASS (`locales.consistency`, `locales.coverage`, `newScreens.translated`).
-- [ ] **Step 5: Commit** `git commit -m "feat(settings): show-text-while-speaking switch for offline recognizers (#291)"`
+- [ ] **Step 5: Commit** `git commit -m "feat(settings): show-text-while-speaking switch for offline recognizers"`
 
 ---
 
@@ -377,7 +377,7 @@ Rule: `OpenSegment` gains `confirmed: boolean` (false in `openAt`). `openAt` wit
 - [ ] **Step 2: Run** `npx vitest run electron/history-store.test.js electron/history-ipc.test.js src/lib/history/` — Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "feat(history): drop the sentences of a segment its adapter took back (#291)"`
+- [ ] **Step 5: Commit** `git commit -m "feat(history): drop the sentences of a segment its adapter took back"`
 
 ---
 
@@ -419,7 +419,7 @@ Rules, for a partial with `live` (without it, today's path):
 - [ ] **Step 2: Run** `npx vitest run src/providers/local_native/adapter.test.ts` — Expected: FAIL.
 - [ ] **Step 3: Implement** the rules.
 - [ ] **Step 4: Run** `npx vitest run src/providers/local_native/ src/lib/plan/ && npx tsc --noEmit -p tsconfig.json` — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "feat(local-native): show live text, translate settled sentences, take back a cancelled press (#291)"`
+- [ ] **Step 5: Commit** `git commit -m "feat(local-native): show live text, translate settled sentences, take back a cancelled press"`
 
 ---
 
@@ -440,7 +440,7 @@ Rules, for a partial with `live` (without it, today's path):
 - [ ] **Step 2: Run** `npx vitest run src/lib/projection/ src/components/Conversation/` — Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the same plus `src/styles/` — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "feat(view): grey the unsettled tail of an open source row (#291)"`
+- [ ] **Step 5: Commit** `git commit -m "feat(view): grey the unsettled tail of an open source row"`
 
 ---
 
@@ -459,7 +459,7 @@ Rules, for a partial with `live` (without it, today's path):
 - [ ] **Step 2: Run** `npx vitest run src/lib/subtitle/ src/components/Subtitle/` — Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the same — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "feat(subtitles): grey the unsettled tail in bands and the overlay (#291)"`
+- [ ] **Step 5: Commit** `git commit -m "feat(subtitles): grey the unsettled tail in bands and the overlay"`
 
 ---
 
@@ -478,7 +478,7 @@ Rules, for a partial with `live` (without it, today's path):
 - [ ] **Step 2: Run** `npx vitest run src/lib/share/ src/viewer/` — Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the same — Expected: PASS (style tests included).
-- [ ] **Step 5: Commit** `git commit -m "feat(viewer): grey only the unsettled part of a live caption (#291)"`
+- [ ] **Step 5: Commit** `git commit -m "feat(viewer): grey only the unsettled part of a live caption"`
 
 ---
 
@@ -490,10 +490,10 @@ Rules, for a partial with `live` (without it, today's path):
 
 ---
 
-### Task 14: Replay against phase 1 (LittleBlack)
+### Task 14: Replay against phase 1
 
 **Files:**
-- Create (throwaway, uncommitted): `~/Desktop/kizunaai/sokuji/.claude/worktrees/pseudo-stream/spike/replay.ts` and `replay-score.mjs`
+- Create (throwaway, uncommitted): `spike/replay.ts` and `replay-score.mjs` in the phase-1 harness
 
 **Interfaces:**
 - Consumes: the built engine path — `AsrEngine` with `partials: true` (Tasks 1–3), its real scheduler, interval and warm-up.
@@ -503,13 +503,13 @@ Rules, for a partial with `live` (without it, today's path):
 - [ ] **Step 1:** Write both scripts; run one stream with `cohere2nano` on Vulkan to check the log shape.
 - [ ] **Step 2: Run** `nice -n 19` the six streams for cohere2nano, qwen3asr06, parakeet3, sensevoice and whisperturbo on Vulkan (~18 min per model).
 - [ ] **Step 3: Compare** with the phase-1 Δ0.5 and Δ1 rows. Expected: error within 0.3 points of them; sentence-settled and final delay no worse. A miss is a finding: stop and report it to the owner with the numbers before Task 15.
-- [ ] **Step 4:** Write the comparison into `work/pseudo-streaming/replay.md` in the agent workspace (not the repo).
+- [ ] **Step 4:** Write the comparison down outside the repo.
 
 ---
 
 ### Task 15: Manual checks
 
-- [ ] One live session each on LittleBlack (GB10, Vulkan), BigBlack (RTX 4070 SUPER), BigBlack CPU only, and the Mac M4 (via Sophie): English and Japanese speech, translation and speech on. Read `local.native.asr.end` `rerun` numbers and the `ready` `warmupMs` in Logs.
+- [ ] One live session each on a GB10 machine (Vulkan), an RTX 4070 SUPER desktop, the same desktop CPU only, and a Mac M4: English and Japanese speech, translation and speech on. Read `local.native.asr.end` `rerun` numbers and the `ready` `warmupMs` in Logs.
 - [ ] One first-ever start with an empty driver shader cache (Vulkan: move `~/.cache/mesa_shader_cache*` / NVIDIA `~/.nv/GLCache` aside) to see the warm-up wait.
 - [ ] Push-to-talk: a press released with under 0.5 s of voice takes back what it showed, in the conversation and in History.
-- [ ] Record the results in `work/pseudo-streaming/manual.md`; then ask the owner before pushing `feat/pseudo-streaming` to `kizuna-ai-lab/sokuji` or opening a PR.
+- [ ] Record the results; then ask the owner before pushing `feat/pseudo-streaming` to `kizuna-ai-lab/sokuji` or opening a PR.
