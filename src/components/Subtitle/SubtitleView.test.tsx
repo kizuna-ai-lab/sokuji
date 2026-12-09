@@ -135,6 +135,14 @@ describe('SubtitleView', () => {
     expect(queryByTestId('status-line-slot')).toBeNull();
   });
 
+  // PR review: under "both" the translation is the big side; a session that only transcribes never has one.
+  it('draws the original big in the Focus view while transcribing only', () => {
+    view.focus = true;
+    view.compactMode = false;
+    const { container } = render(<SubtitleView surface="electron" model={{ entries: [entry], lit: new Map(), session: session({ transcribesOnly: true }) }} controls={controls()} />);
+    expect(container.querySelector('.focus-cap .focus-line--big')?.textContent).toBe('Hello.');
+  });
+
   it('never shows a negative elapsed time when the session arrives after mount', () => {
     const future = Date.now() + 5000;
     render(<SubtitleView surface="electron" model={{ entries: [], lit: new Map(), session: session({ since: future }) }} controls={controls()} />);

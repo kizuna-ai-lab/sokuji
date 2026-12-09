@@ -28,7 +28,7 @@ export interface FocusViewSettings {
   weight: FocusWeight;
   /** null: the theme's translation colour (main window) or white (caption mode). */
   bigColor: string | null;
-  /** null: the big colour, lighter. */
+  /** null: the big colour, muted toward the background. */
   smallColor: string | null;
   /** My side's exchanges drawn at reduced opacity. */
   dimMine: boolean;

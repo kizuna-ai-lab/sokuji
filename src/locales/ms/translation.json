@@ -786,7 +786,7 @@
     "bigColor": "Teks besar",
     "smallColor": "Teks kecil",
     "smallScale": "Saiz teks kecil",
-    "autoColour": "Auto (warna teks besar, lebih cerah)",
+    "autoColour": "Auto (warna teks besar, lebih malap)",
     "header": "Nama dan masa",
     "headers": {
       "label": "Satu baris",
@@ -809,13 +809,13 @@
       "bold": "Tebal"
     },
     "dimMine": "Malapkan apa yang saya katakan",
-    "lines": "Baris",
+    "lines": "Ayat yang dipaparkan",
     "alignRow": "Penjajaran",
     "align": {
       "center": "Tengah",
       "start": "Kiri"
     },
-    "fadeOlder": "Malapkan baris lama"
+    "fadeOlder": "Malapkan ayat lama"
   },
   "modePicker": {
     "modeYou": "Saya",

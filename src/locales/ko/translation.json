@@ -786,7 +786,7 @@
     "bigColor": "큰 글자",
     "smallColor": "작은 글자",
     "smallScale": "작은 글자 크기",
-    "autoColour": "자동(큰 글자 색상, 더 연하게)",
+    "autoColour": "자동(큰 글자 색상, 흐리게)",
     "header": "이름과 시간",
     "headers": {
       "label": "한 줄",
@@ -809,13 +809,13 @@
       "bold": "굵게"
     },
     "dimMine": "내가 한 말 흐리게",
-    "lines": "줄 수",
+    "lines": "표시할 문장 수",
     "alignRow": "정렬",
     "align": {
       "center": "가운데",
       "start": "왼쪽"
     },
-    "fadeOlder": "이전 줄 흐리게"
+    "fadeOlder": "이전 문장 흐리게"
   },
   "modePicker": {
     "modeYou": "나",

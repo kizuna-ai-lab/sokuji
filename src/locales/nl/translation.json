@@ -786,7 +786,7 @@
     "bigColor": "Grote tekst",
     "smallColor": "Kleine tekst",
     "smallScale": "Grootte kleine tekst",
-    "autoColour": "Auto (kleur grote tekst, lichter)",
+    "autoColour": "Auto (kleur grote tekst, gedempt)",
     "header": "Naam en tijd",
     "headers": {
       "label": "Eén regel",
@@ -809,13 +809,13 @@
       "bold": "Vet"
     },
     "dimMine": "Wat ik zei dimmen",
-    "lines": "Regels",
+    "lines": "Getoonde zinnen",
     "alignRow": "Uitlijning",
     "align": {
       "center": "Gecentreerd",
       "start": "Links"
     },
-    "fadeOlder": "Oudere regels laten vervagen"
+    "fadeOlder": "Oudere zinnen laten vervagen"
   },
   "modePicker": {
     "modeYou": "Ik",

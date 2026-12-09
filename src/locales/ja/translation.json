@@ -809,13 +809,13 @@
       "bold": "太字"
     },
     "dimMine": "自分の発言を薄くする",
-    "lines": "行数",
+    "lines": "表示する文数",
     "alignRow": "配置",
     "align": {
       "center": "中央",
       "start": "左寄せ"
     },
-    "fadeOlder": "古い行を薄くする"
+    "fadeOlder": "古い文を薄くする"
   },
   "modePicker": {
     "modeYou": "自分",

@@ -786,7 +786,7 @@
     "bigColor": "大字",
     "smallColor": "小字",
     "smallScale": "小字大小",
-    "autoColour": "自动（大字颜色，浅一些）",
+    "autoColour": "自动（大字颜色，淡一些）",
     "header": "名字和时间",
     "headers": {
       "label": "一行",
@@ -809,13 +809,13 @@
       "bold": "粗体"
     },
     "dimMine": "淡化我说的话",
-    "lines": "行数",
+    "lines": "显示句数",
     "alignRow": "对齐",
     "align": {
       "center": "居中",
       "start": "靠左"
     },
-    "fadeOlder": "淡化较早的行"
+    "fadeOlder": "淡化较早的句子"
   },
   "modePicker": {
     "modeYou": "我",

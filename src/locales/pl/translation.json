@@ -786,7 +786,7 @@
     "bigColor": "Duży tekst",
     "smallColor": "Mały tekst",
     "smallScale": "Rozmiar małego tekstu",
-    "autoColour": "Auto (kolor dużego tekstu, jaśniejszy)",
+    "autoColour": "Auto (kolor dużego tekstu, przygaszony)",
     "header": "Imię i godzina",
     "headers": {
       "label": "Jedna linia",
@@ -809,13 +809,13 @@
       "bold": "Pogrubiona"
     },
     "dimMine": "Przyciemnij moje wypowiedzi",
-    "lines": "Wiersze",
+    "lines": "Wyświetlane zdania",
     "alignRow": "Wyrównanie",
     "align": {
       "center": "Do środka",
       "start": "Do lewej"
     },
-    "fadeOlder": "Wygaszaj starsze wiersze"
+    "fadeOlder": "Wygaszaj starsze zdania"
   },
   "modePicker": {
     "modeYou": "Ja",

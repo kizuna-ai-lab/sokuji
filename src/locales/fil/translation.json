@@ -786,7 +786,7 @@
     "bigColor": "Malaking teksto",
     "smallColor": "Maliit na teksto",
     "smallScale": "Laki ng maliit na teksto",
-    "autoColour": "Auto (kulay ng malaking teksto, mas mapusyaw)",
+    "autoColour": "Auto (kulay ng malaking teksto, mas malamlam)",
     "header": "Pangalan at oras",
     "headers": {
       "label": "Isang linya",
@@ -809,13 +809,13 @@
       "bold": "Makapal"
     },
     "dimMine": "Palabuin ang sinabi ko",
-    "lines": "Mga linya",
+    "lines": "Ipinapakitang pangungusap",
     "alignRow": "Pagkakahanay",
     "align": {
       "center": "Gitna",
       "start": "Kaliwa"
     },
-    "fadeOlder": "Palabuin ang mga mas lumang linya"
+    "fadeOlder": "Palabuin ang mga mas lumang pangungusap"
   },
   "modePicker": {
     "modeYou": "Ako",

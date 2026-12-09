@@ -424,6 +424,14 @@ describe('ChildWindowPopover', () => {
     expect(onClose).toHaveBeenCalledWith('escape');
   });
 
+  // PR review: Esc with a colour picker open closed the whole popover. The content marks an Esc it handled (the
+  // picker's own close) with preventDefault, as the settings page reads it.
+  it('stays open on an Escape its content already handled', () => {
+    const { onClose } = renderPopover(true);
+    act(() => { child.dispatch('keydown', { key: 'Escape', defaultPrevented: true }); });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('recreates the window when the native one was closed externally', () => {
     // Alt+F4 / a WM close command destroys the native window without React
     // knowing. The next open must rebuild it instead of toggling a corpse.

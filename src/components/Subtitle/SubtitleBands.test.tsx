@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import { TRANSIENT_NOTICE_MS } from '../../lib/view/filter';
 import type { Entry, Row } from '../../lib/projection/types';
 import { SubtitleBody, type SubtitleBodyProps } from './SubtitleBands';
@@ -189,6 +189,15 @@ describe('SubtitleBody — compact, people', () => {
 });
 
 describe('SubtitleBody — focus', () => {
+  // PR review: Detailed offers a notice's action (a TTS slot's Settings, say); Focus drew the words only.
+  it("offers a notice's action, as Detailed does", () => {
+    const notice: Entry = { kind: 'notice', id: 'n1', leg: 'speaker', severity: 'error', message: 'No voice', at: 9 };
+    const run = vi.fn();
+    const { getByRole } = render(<SubtitleBody {...props({ view: 'focus', entries: [notice], noticeAction: () => ({ label: 'Open settings', run }) })} />);
+    fireEvent.click(getByRole('button', { name: 'Open settings' }));
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it('draws the Focus captions with the settings it is given, and no stream class of the other views', () => {
     const { container } = render(<SubtitleBody {...props({ view: 'focus', focus: { ...FOCUS_DEFAULTS.subtitle, lines: 1, size: 40 } })} />);
     expect(container.querySelector('.subtitle-stream.focus')).not.toBeNull();

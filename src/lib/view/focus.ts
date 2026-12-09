@@ -130,6 +130,14 @@ export function focusItems(
   return out;
 }
 
+/**
+ * A side's mode in the Focus view of a run that only transcribed: there are no translations, so a side that shows
+ * anything shows its original alone, drawn big. (Under "both" the translation would be the big side, and never come.)
+ */
+export function focusShownWhenTranscribing(mode: SideFilter, transcribesOnly: boolean): SideFilter {
+  return transcribesOnly && mode !== 'none' ? 'source' : mode;
+}
+
 /** Which side is drawn big: the emphasised one when both show, else the one shown. */
 export function bigSide(mode: SideFilter, emphasis: FocusEmphasis): Side {
   if (mode === 'source' || mode === 'translation') return mode;

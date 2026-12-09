@@ -3,7 +3,7 @@ import { FOCUS_DEFAULTS } from '../lib/view/focusView';
 import { useFocusViewStore } from './focusViewStore';
 
 const mockSetSetting = vi.fn(async (_key: string, _value: unknown) => ({ success: true }));
-const mockGetSetting = vi.fn(async (_key: string, def: unknown) => def);
+const mockGetSetting = vi.fn(async (_key: string, def: unknown, _opts?: { strict?: boolean }) => def);
 
 vi.mock('../services/ServiceFactory', () => ({
   ServiceFactory: {
@@ -82,6 +82,25 @@ describe('focusViewStore', () => {
     await Promise.all([update('subtitle', { lines: 3 }), update('subtitle', { size: 40 })]);
     expect(stored).toEqual({ ...FOCUS_DEFAULTS.subtitle, lines: 3, size: 40 });
     expect(useFocusViewStore.getState().subtitle).toEqual({ ...FOCUS_DEFAULTS.subtitle, lines: 3, size: 40 });
+  });
+
+  // PR review: a non-strict read answers a failure with the default, so a failed read reset every other field.
+  it('writes onto this window’s copy when the stored one cannot be read, never onto the defaults', async () => {
+    mockGetSetting.mockImplementation(async (_key: string, def: unknown, opts?: { strict?: boolean }) => {
+      if (opts?.strict) throw new Error('storage down');
+      return def;
+    });
+    useFocusViewStore.setState({ subtitle: { ...FOCUS_DEFAULTS.subtitle, lines: 4 } });
+    await useFocusViewStore.getState().update('subtitle', { size: 34 });
+    expect(mockSetSetting).toHaveBeenLastCalledWith('settings.common.focusView.caption', { ...FOCUS_DEFAULTS.subtitle, lines: 4, size: 34 });
+  });
+
+  // PR review: the second of two failed changes rolled back to the first one's unsaved value.
+  it('shows what is stored after two quick changes that both fail to save', async () => {
+    mockSetSetting.mockImplementation(async () => ({ success: false }));
+    const { update } = useFocusViewStore.getState();
+    await Promise.all([update('conversation', { header: 'none' }), update('conversation', { size: 30 })]);
+    expect(useFocusViewStore.getState().conversation).toEqual(FOCUS_DEFAULTS.conversation);
   });
 
   it('rolls the surface back when the write fails', async () => {

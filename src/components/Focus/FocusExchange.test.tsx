@@ -123,6 +123,15 @@ describe('FocusExchange', () => {
     expect(container.querySelector('.karaoke-played')!.textContent).toBe('Hel');
   });
 
+  // PR review: a lit boundary between the halves of a surrogate pair split the character across two elements.
+  it('never lights half of a character written as a surrogate pair', () => {
+    const { container } = draw({ block: block({ lines: [line('translation', '😀hello')] }), played: 1 });
+    expect(container.querySelector('.karaoke-played')).toBeNull();
+    expect(container.querySelector('.focus-line--translation')!.textContent).toBe('😀hello');
+    const lit = draw({ block: block({ lines: [line('translation', '😀hello')] }), played: 3 }).container;
+    expect(lit.querySelector('.karaoke-played')!.textContent).toBe('😀h');
+  });
+
   it('marks older and dimmed blocks and names its leg', () => {
     const { container } = draw({ older: true, dim: true });
     const root = container.querySelector('.focus-ex')!;

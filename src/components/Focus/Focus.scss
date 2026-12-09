@@ -110,6 +110,9 @@
     border-left: 3px solid var(--focus-bar);
     padding-left: 10px;
   }
+
+  // "Left" is the left, as the bar beside it: not each line's own start, which is the right for Arabic or Hebrew.
+  &.focus-cap--start .focus-line { text-align: left; }
 }
 
 .focus-ex--newest .focus-flow {
@@ -143,5 +146,5 @@
   color: color-mix(in srgb, var(--focus-big-color, currentColor) 70%, transparent);
   text-align: center;
 
-  .focus-cap--start & { text-align: start; }
+  .focus-cap--start & { text-align: left; }
 }

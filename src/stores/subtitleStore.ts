@@ -120,9 +120,14 @@ export const useSubtitleStore = create<SubtitleState>()(
       const previous = { view: get().view, compactMode: get().compactMode };
       const next = { view: v, compactMode: v === 'compact' };
       set(next);
-      // The compact switch is only for older versions: this one reads the view, so only the view's write can fail it.
-      const [{ ok }] = await Promise.all([persist('view', v), persist('compactMode', next.compactMode)]);
-      if (!ok && get().view === v) set(previous);
+      // The view first: with no view stored, the next start reads the compact switch, so it is written only once the
+      // view is. The switch is only for older versions; its own failure is reported by persist and changes nothing here.
+      const { ok } = await persist('view', v);
+      if (!ok) {
+        if (get().view === v) set(previous);
+        return;
+      }
+      await persist('compactMode', next.compactMode);
     },
     setCompactMode: (b) => get().setView(b ? 'compact' : 'expanded'),
     setBgOpacity: async (n) => {

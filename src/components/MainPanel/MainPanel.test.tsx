@@ -1409,6 +1409,21 @@ describe('MainPanel under the translations-only display mode', () => {
       expect(useFocusViewStore.getState().conversation.mine).toBe('translation');
     });
 
+    // PR review: under the default "both" the translation was the big side, and a run that only transcribed has none,
+    // so its originals stayed small for the whole run.
+    it('draws the original big in a run that only transcribed, when Focus shows both sides', async () => {
+      act(() => {
+        useConversationDisplayStore.setState({ view: 'focus', compactMode: false });
+        useFocusViewStore.setState({ conversation: { ...FOCUS_DEFAULTS.conversation, mine: 'both' } });
+      });
+      const { container } = await renderPanel();
+      act(() => { useLineUpStore.setState({ lineUp: lineUp(true) }); });
+      await runOnce(container, true);
+      expect(focusLines(container)).toEqual([ORIGINAL]);
+      expect(container.querySelector('.focus-line--big')?.textContent).toBe(ORIGINAL);
+      expect(useFocusViewStore.getState().conversation.mine).toBe('both');
+    });
+
     it("draws an unset big colour in the scheme's colour, not in a colour picked for Detailed's translations", async () => {
       act(() => {
         useConversationDisplayStore.setState({ view: 'focus', compactMode: false, translationTextColor: '#ff00ff' });

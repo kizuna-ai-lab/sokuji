@@ -76,7 +76,7 @@ export function SubtitleBody(props: SubtitleBodyProps) {
       {view === 'compact' ? (
         <SubtitleBands entries={entries} lit={lit} filters={filters} newItemHighlightEnabled={props.newItemHighlightEnabled} />
       ) : view === 'focus' ? (
-        <FocusCaptions entries={entries} lit={lit} filters={filters} settings={props.focus ?? FOCUS_DEFAULTS.subtitle} readings={readings} />
+        <FocusCaptions entries={entries} lit={lit} filters={filters} settings={props.focus ?? FOCUS_DEFAULTS.subtitle} readings={readings} noticeAction={noticeAction} />
       ) : (
         <ConversationList
           items={items}

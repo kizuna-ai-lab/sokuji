@@ -31,12 +31,14 @@ export interface FocusExchangeProps {
 
 /** Plain text with its first `played` characters lit. */
 function Lit({ text, played }: { text: string; played: number }) {
-  if (played <= 0) return <>{text}</>;
-  if (played >= text.length) return <span className="karaoke-played">{text}</span>;
+  // Never between the halves of a surrogate pair (as RubyText).
+  const cut = played > 0 && played < text.length && /[\udc00-\udfff]/.test(text[played]) ? played - 1 : played;
+  if (cut <= 0) return <>{text}</>;
+  if (cut >= text.length) return <span className="karaoke-played">{text}</span>;
   return (
     <>
-      <span className="karaoke-played">{text.slice(0, played)}</span>
-      {text.slice(played)}
+      <span className="karaoke-played">{text.slice(0, cut)}</span>
+      {text.slice(cut)}
     </>
   );
 }

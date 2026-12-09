@@ -8,6 +8,7 @@ import { baseLang } from '../../lib/segmentation/sentenceEnd';
 import type { SubtitleIdleModel, SubtitleSession } from '../../lib/subtitle/session';
 import { settingsTargetForCode } from '../../lib/view/noticeTargets';
 import { shownWhenTranscribing } from '../../lib/view/filter';
+import { focusShownWhenTranscribing } from '../../lib/view/focus';
 import { noticeText } from '../../lib/view/noticeText';
 import {
   useSubtitleNewItemHighlightEnabled,
@@ -104,7 +105,10 @@ export function SubtitleView({ surface, model, controls, statusLine, noticeActio
   const participant = shownWhenTranscribing(sideModes.theirs, transcribesOnly);
   const focus = useFocusView('subtitle');
   const newItemHighlightEnabled = useSubtitleNewItemHighlightEnabled();
-  const filters = useMemo(() => ({ speaker, participant }), [speaker, participant]);
+  const inFocus = subtitle.view === 'focus';
+  const filters = useMemo(() => (inFocus
+    ? { speaker: focusShownWhenTranscribing(speaker, transcribesOnly), participant: focusShownWhenTranscribing(participant, transcribesOnly) }
+    : { speaker, participant }), [inFocus, speaker, participant, transcribesOnly]);
   const { entries, lit, session, notes } = model;
   const running = session?.phase === 'running';
 

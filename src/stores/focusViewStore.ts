@@ -17,7 +17,7 @@ import {
 interface FocusViewState {
   conversation: FocusViewSettings;
   subtitle: FocusViewSettings;
-  /** Applies the patch to the stored object (clamped), persists it, and shows it; rolls back when the write fails. */
+  /** Applies the patch to the stored object (clamped), persists it, and shows it; shows what is stored when the write fails. */
   update: (surface: FocusSurface, patch: Partial<FocusViewSettings>) => Promise<void>;
   /** Called once at boot (Home, and the extension's caption overlay). */
   hydrate: () => Promise<void>;
@@ -42,10 +42,11 @@ export const useFocusViewStore = create<FocusViewState>()(
       const write = async () => {
         // The patch goes onto what is stored, not onto this window's copy: in the extension the side panel and the
         // caption overlay each hold one, and writing a whole stale copy would put back what the other changed.
+        // A strict read: a failed one throws rather than answer with the default, which would reset every field.
         let stored: FocusViewSettings = previous;
         try {
-          stored = clampFocusView(
-            await ServiceFactory.getSettingsService().getSetting(FOCUS_STORAGE_KEY[surface], null as unknown), surface);
+          stored = clampFocusView(await ServiceFactory.getSettingsService()
+            .getSetting(FOCUS_STORAGE_KEY[surface], null as unknown, { strict: true }), surface);
         } catch {
           // Unreadable: write onto this window's copy, as before.
         }
@@ -53,7 +54,8 @@ export const useFocusViewStore = create<FocusViewState>()(
         const ok = await persistSetting(FOCUS_STORAGE_KEY[surface], next);
         // Only touch what this update set: a later one may already have replaced it, and will settle it itself.
         if (get()[surface] !== shown) return;
-        setSurface(ok ? next : previous);
+        // Failed, it shows what is stored: an earlier change that also failed is not kept on screen.
+        setSurface(ok ? next : stored);
       };
       writes[surface] = writes[surface].then(write);
       return writes[surface];

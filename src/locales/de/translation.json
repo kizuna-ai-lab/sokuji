@@ -786,7 +786,7 @@
     "bigColor": "Großer Text",
     "smallColor": "Kleiner Text",
     "smallScale": "Größe des kleinen Texts",
-    "autoColour": "Auto (Farbe des großen Texts, heller)",
+    "autoColour": "Auto (Farbe des großen Texts, gedämpft)",
     "header": "Name und Uhrzeit",
     "headers": {
       "label": "Eine Zeile",
@@ -809,13 +809,13 @@
       "bold": "Fett"
     },
     "dimMine": "Eigene Äußerungen abblenden",
-    "lines": "Zeilen",
+    "lines": "Angezeigte Sätze",
     "alignRow": "Ausrichtung",
     "align": {
       "center": "Zentriert",
       "start": "Links"
     },
-    "fadeOlder": "Ältere Zeilen verblassen lassen"
+    "fadeOlder": "Ältere Sätze verblassen lassen"
   },
   "modePicker": {
     "modeYou": "Ich",

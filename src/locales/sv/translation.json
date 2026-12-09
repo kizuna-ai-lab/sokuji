@@ -786,7 +786,7 @@
     "bigColor": "Stor text",
     "smallColor": "Liten text",
     "smallScale": "Storlek på liten text",
-    "autoColour": "Auto (stora textens färg, ljusare)",
+    "autoColour": "Auto (stora textens färg, dämpad)",
     "header": "Namn och tid",
     "headers": {
       "label": "En rad",
@@ -809,13 +809,13 @@
       "bold": "Fet"
     },
     "dimMine": "Dämpa det jag sa",
-    "lines": "Rader",
+    "lines": "Visade meningar",
     "alignRow": "Justering",
     "align": {
       "center": "Centrerad",
       "start": "Vänster"
     },
-    "fadeOlder": "Tona ut äldre rader"
+    "fadeOlder": "Tona ut äldre meningar"
   },
   "modePicker": {
     "modeYou": "Jag",

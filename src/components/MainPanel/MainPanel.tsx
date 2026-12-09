@@ -21,7 +21,7 @@ import { BILLING_ORG_PATH, BILLING_PATH, openSitePage } from '../../lib/auth/ope
 import { refreshSession } from '../../lib/auth/refreshSession';
 import type { RunEnd, RunState } from '../../lib/session/types';
 import { displayItems, shownWhenTranscribing, type DisplayItem, type NoticeEntry } from '../../lib/view/filter';
-import { focusItems, type FocusItem } from '../../lib/view/focus';
+import { focusItems, focusShownWhenTranscribing, type FocusItem } from '../../lib/view/focus';
 import { transcribedOnly } from '../../lib/session/conversationSet';
 import { actionLabel, signedInTarget, type NoticeActionSpec } from '../../lib/view/noticeActions';
 import { currentAuth } from '../../app/currentAuth';
@@ -229,10 +229,13 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   }, [inFocus, shown, speakerMode, participantMode]);
   const focusDrawn = useMemo(() => {
     if (!inFocus) return previousFocus.current;
-    const next = focusItems(shown, { speaker: speakerMode, participant: participantMode }, previousFocus.current);
+    const next = focusItems(shown, {
+      speaker: focusShownWhenTranscribing(speakerMode, transcribesOnly),
+      participant: focusShownWhenTranscribing(participantMode, transcribesOnly),
+    }, previousFocus.current);
     previousFocus.current = next;
     return next;
-  }, [inFocus, shown, speakerMode, participantMode]);
+  }, [inFocus, shown, speakerMode, participantMode, transcribesOnly]);
   // Clear dismisses the status line's last-end entry too. The end stays on the runner, which the
   // subtitle surfaces read, so the panel keeps the end it cleared, by
   // reference: a later end is another object and draws again.

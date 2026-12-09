@@ -786,7 +786,7 @@
     "bigColor": "Big text",
     "smallColor": "Small text",
     "smallScale": "Small text size",
-    "autoColour": "Auto (big color, lighter)",
+    "autoColour": "Auto (big color, muted)",
     "header": "Name and time",
     "headers": {
       "label": "One line",
@@ -809,13 +809,13 @@
       "bold": "Bold"
     },
     "dimMine": "Dim what I said",
-    "lines": "Lines",
+    "lines": "Sentences shown",
     "alignRow": "Alignment",
     "align": {
       "center": "Center",
       "start": "Left"
     },
-    "fadeOlder": "Fade older lines"
+    "fadeOlder": "Fade older sentences"
   },
   "modePicker": {
     "modeYou": "Me",

@@ -809,13 +809,13 @@
       "bold": "粗體"
     },
     "dimMine": "淡化我說的話",
-    "lines": "行數",
+    "lines": "顯示句數",
     "alignRow": "對齊",
     "align": {
       "center": "置中",
       "start": "靠左"
     },
-    "fadeOlder": "淡化較早的行"
+    "fadeOlder": "淡化較早的句子"
   },
   "modePicker": {
     "modeYou": "我",

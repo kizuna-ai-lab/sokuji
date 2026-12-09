@@ -66,9 +66,9 @@ describe("the Focus view's rows: the main window", () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Dim what I said' }));
     await waitFor(() => expect(main().dimMine).toBe(true));
     expect(screen.getByTestId('readings-conversation')).toHaveAttribute('data-readings', 'ja');
-    expect(screen.queryByRole('group', { name: 'Lines' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Sentences shown' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Alignment' })).toBeNull();
-    expect(screen.queryByRole('switch', { name: 'Fade older lines' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Fade older sentences' })).toBeNull();
   });
 });
 
@@ -76,11 +76,11 @@ describe("the Focus view's rows: caption mode", () => {
   it('adds lines, alignment and fading, its background and opacity, and has no head', async () => {
     render(<FocusRows surface="subtitle" />);
     expect(screen.queryByRole('group', { name: 'Name and time' })).toBeNull();
-    const lines = screen.getByRole('group', { name: 'Lines' });
+    const lines = screen.getByRole('group', { name: 'Sentences shown' });
     expect(within(lines).getAllByRole('button').map((b) => b.textContent)).toEqual(['1', '2', '3', '4']);
     fireEvent.click(within(lines).getByRole('button', { name: '3' }));
     fireEvent.click(within(screen.getByRole('group', { name: 'Alignment' })).getByRole('button', { name: 'Left' }));
-    fireEvent.click(screen.getByRole('switch', { name: 'Fade older lines' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Fade older sentences' }));
     await waitFor(() => expect(caption()).toMatchObject({ lines: 3, align: 'start', fadeOlder: false }));
     expect(screen.getByText('Display background')).toBeInTheDocument();
     expect(screen.getByText('Background opacity')).toBeInTheDocument();

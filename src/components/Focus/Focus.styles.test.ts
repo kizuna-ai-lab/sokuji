@@ -20,13 +20,20 @@ describe('the Focus view’s styles', () => {
     expect(time).not.toMatch(/position:\s*absolute/);
   });
 
-  // Review: the later rule won, so with "Fade older lines" on, dimming my side drew my older exchanges brighter
+  // Review: the later rule won, so with "Fade older sentences" on, dimming my side drew my older exchanges brighter
   // (0.55) than the other side's (0.45).
   it('dims my older exchanges below the other side’s older ones', () => {
     const older = opacity('.focus-ex.focus-ex--older');
     const dim = opacity('.focus-ex.focus-ex--dim');
     const both = opacity('.focus-ex.focus-ex--older.focus-ex--dim');
     expect(both).toBeLessThan(Math.min(older, dim));
+  });
+
+  // PR review: "Left" followed each line's own direction (text-align: start under dir="auto"), so an Arabic caption
+  // sat on the right while an English one sat on the left.
+  it('puts caption lines and notices on the left under Left, whatever their language', () => {
+    expect(ruleBody('.focus-cap.focus-cap--start .focus-line')).toMatch(/text-align:\s*left/);
+    expect(ruleBody('.focus-cap--start .focus-cap__notice')).toMatch(/text-align:\s*left/);
   });
 
   // Review: in caption mode the bar's stream already pads its content; the Focus box padding again cost 20px of a

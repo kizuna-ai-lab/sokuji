@@ -786,7 +786,7 @@
     "bigColor": "Testo grande",
     "smallColor": "Testo piccolo",
     "smallScale": "Dimensione del testo piccolo",
-    "autoColour": "Auto (colore del testo grande, più chiaro)",
+    "autoColour": "Auto (colore del testo grande, attenuato)",
     "header": "Nome e ora",
     "headers": {
       "label": "Una riga",
@@ -809,13 +809,13 @@
       "bold": "Grassetto"
     },
     "dimMine": "Attenua ciò che ho detto",
-    "lines": "Righe",
+    "lines": "Frasi mostrate",
     "alignRow": "Allineamento",
     "align": {
       "center": "Centrato",
       "start": "Sinistra"
     },
-    "fadeOlder": "Sfuma le righe più vecchie"
+    "fadeOlder": "Sfuma le frasi più vecchie"
   },
   "modePicker": {
     "modeYou": "Io",

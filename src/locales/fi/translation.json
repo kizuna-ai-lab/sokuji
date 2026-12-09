@@ -786,7 +786,7 @@
     "bigColor": "Iso teksti",
     "smallColor": "Pieni teksti",
     "smallScale": "Pienen tekstin koko",
-    "autoColour": "Auto (ison tekstin väri, vaaleampi)",
+    "autoColour": "Auto (ison tekstin väri, himmeämpi)",
     "header": "Nimi ja aika",
     "headers": {
       "label": "Yksi rivi",
@@ -809,13 +809,13 @@
       "bold": "Lihavoitu"
     },
     "dimMine": "Himmennä omat puheenvuorot",
-    "lines": "Rivit",
+    "lines": "Näytettävät lauseet",
     "alignRow": "Tasaus",
     "align": {
       "center": "Keskitetty",
       "start": "Vasen"
     },
-    "fadeOlder": "Himmennä vanhemmat rivit"
+    "fadeOlder": "Himmennä vanhemmat lauseet"
   },
   "modePicker": {
     "modeYou": "Minä",

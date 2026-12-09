@@ -786,7 +786,7 @@
     "bigColor": "Büyük metin",
     "smallColor": "Küçük metin",
     "smallScale": "Küçük metin boyutu",
-    "autoColour": "Otomatik (büyük metnin rengi, daha açık)",
+    "autoColour": "Otomatik (büyük metnin rengi, daha soluk)",
     "header": "Ad ve saat",
     "headers": {
       "label": "Tek satır",
@@ -809,13 +809,13 @@
       "bold": "Kalın"
     },
     "dimMine": "Söylediklerimi soluklaştır",
-    "lines": "Satırlar",
+    "lines": "Gösterilen cümleler",
     "alignRow": "Hizalama",
     "align": {
       "center": "Ortada",
       "start": "Solda"
     },
-    "fadeOlder": "Eski satırları soluklaştır"
+    "fadeOlder": "Eski cümleleri soluklaştır"
   },
   "modePicker": {
     "modeYou": "Ben",

@@ -71,13 +71,13 @@ export function FocusRows({ surface, readingTargets }: {
       {!main && (
         <>
           <ChoiceRow
-            label={t('focusView.lines', 'Lines')}
+            label={t('focusView.lines', 'Sentences shown')}
             choices={LINES.map((n) => ({ value: n as number, label: String(n) }))}
             value={settings.lines}
             onChange={(n) => set({ lines: n })}
           />
           <ChoiceRow label={t('focusView.alignRow', 'Alignment')} choices={aligns} value={settings.align} onChange={(v) => set({ align: v })} />
-          <SwitchRow label={t('focusView.fadeOlder', 'Fade older lines')} checked={settings.fadeOlder} onChange={(b) => set({ fadeOlder: b })} />
+          <SwitchRow label={t('focusView.fadeOlder', 'Fade older sentences')} checked={settings.fadeOlder} onChange={(b) => set({ fadeOlder: b })} />
         </>
       )}
       {readingTargets && readingTargets.size > 0 && (

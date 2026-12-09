@@ -786,7 +786,7 @@
     "bigColor": "Chữ lớn",
     "smallColor": "Chữ nhỏ",
     "smallScale": "Cỡ chữ nhỏ",
-    "autoColour": "Tự động (màu chữ lớn, nhạt hơn)",
+    "autoColour": "Tự động (màu chữ lớn, mờ hơn)",
     "header": "Tên và thời gian",
     "headers": {
       "label": "Một dòng",
@@ -809,13 +809,13 @@
       "bold": "Đậm"
     },
     "dimMine": "Làm mờ lời tôi nói",
-    "lines": "Số dòng",
+    "lines": "Số câu hiển thị",
     "alignRow": "Căn chỉnh",
     "align": {
       "center": "Giữa",
       "start": "Trái"
     },
-    "fadeOlder": "Làm mờ các dòng cũ"
+    "fadeOlder": "Làm mờ các câu cũ"
   },
   "modePicker": {
     "modeYou": "Tôi",

@@ -72,4 +72,12 @@ describe.each(SURFACES)('$name view', ({ store, prefix }) => {
     await store.getState().setView('compact');
     expect(store.getState()).toMatchObject({ view: 'expanded', compactMode: false });
   });
+
+  // PR review: with no view stored yet, a compact switch written beside a failed view write chose the unsaved view
+  // on the next start.
+  it('leaves the compact switch unwritten when the view write fails', async () => {
+    setSetting.mockImplementation(async (key: string) => ({ success: !key.endsWith('.view') }));
+    await store.getState().setView('compact');
+    expect(setSetting.mock.calls.map((c) => c[0])).not.toContain(`${prefix}.compactMode`);
+  });
 });
