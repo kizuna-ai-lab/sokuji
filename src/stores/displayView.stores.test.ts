@@ -28,7 +28,8 @@ describe.each(SURFACES)('$name view', ({ store, prefix }) => {
     stored.clear();
     setSetting.mockClear();
     setSetting.mockImplementation(async () => ({ success: true }));
-    store.setState({ view: 'expanded', compactMode: false });
+    // Two stores of different shapes: reset only the fields this file is about.
+    (store.setState as (partial: { view: 'expanded'; compactMode: false }) => void)({ view: 'expanded', compactMode: false });
   });
 
   it('starts in the expanded view', () => {

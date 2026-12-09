@@ -1,0 +1,72 @@
+@use '../../styles/tokens' as tk;
+
+// The Focus view (spec 2026-12-09): each exchange as one block, one language big and the other small and light.
+// The surface sets the sizes and colours as custom properties on its container:
+//   --focus-size         the big line, in px
+//   --focus-small        the small line, as a fraction of --focus-size
+//   --focus-weight       the big line's weight
+//   --focus-big-color    the big line's colour
+//   --focus-small-color  the small line's colour, when the user picked one
+
+.focus-ex {
+  --focus-bar: #{tk.$color-speaker};
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0 4px 10px;
+  border-left: 3px solid var(--focus-bar);
+
+  &.focus-ex--participant { --focus-bar: #{tk.$color-participant}; }
+
+  // A labelled leg: the person's shade, as the Detailed view's avatar.
+  &.focus-ex--speaker.person-shade-0 { --focus-bar: #{tk.$color-speaker-person-1}; }
+  &.focus-ex--speaker.person-shade-1 { --focus-bar: #{tk.$color-speaker-person-2}; }
+  &.focus-ex--speaker.person-shade-2 { --focus-bar: #{tk.$color-speaker-person-3}; }
+  &.focus-ex--participant.person-shade-0 { --focus-bar: #{tk.$color-participant-person-1}; }
+  &.focus-ex--participant.person-shade-1 { --focus-bar: #{tk.$color-participant-person-2}; }
+  &.focus-ex--participant.person-shade-2 { --focus-bar: #{tk.$color-participant-person-3}; }
+
+  &.focus-ex--older { opacity: 0.45; }
+  &.focus-ex--dim { opacity: 0.55; }
+}
+
+// The head line: the name in the bar's colour, the time muted.
+.focus-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: color-mix(in srgb, var(--focus-big-color, currentColor) 60%, transparent);
+
+  .focus-name {
+    font-weight: 500;
+    color: var(--focus-bar);
+  }
+
+  // The time alone sits at the block's top right, out of the text's way.
+  &.focus-head--time {
+    position: absolute;
+    top: 4px;
+    right: 0;
+  }
+}
+
+.focus-line {
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.focus-line--big {
+  font-size: var(--focus-size, 22px);
+  font-weight: var(--focus-weight, 500);
+  color: var(--focus-big-color);
+}
+
+.focus-line--small {
+  font-size: calc(var(--focus-size, 22px) * var(--focus-small, 0.7));
+  font-weight: 400;
+  color: var(--focus-small-color, color-mix(in srgb, var(--focus-big-color, currentColor) 58%, transparent));
+}
