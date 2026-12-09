@@ -267,6 +267,25 @@ describe('live text: re-runs during speech (offline)', () => {
     expect(await h.eng.mark('confirm')).toEqual([{ type: 'partial', text: 'hello', stableLen: 0, durationMs: 1200, recognitionTimeMs: 500, seg: 1 }]);
   });
 
+  it('an empty re-run before confirm drops the partial withheld before it', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    expect(await rerun(h, 0.5, 0, 'hello')).toEqual([]);     // withheld
+    expect(await rerun(h, 0.5, 1, '')).toEqual([]);          // the model now hears nothing
+    expect(await h.eng.mark('confirm')).toEqual([]);
+  });
+
+  it('a throwing re-run before confirm keeps the partial withheld before it', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    expect(await rerun(h, 0.5, 0, 'hello')).toEqual([]);     // withheld
+    const running = speak(h.eng, 0.5);
+    await tick();
+    h.backend.fail(1, new Error('repetition detected (status -6)'));
+    expect(await running).toEqual([]);
+    expect(await h.eng.mark('confirm')).toMatchObject([{ type: 'partial', text: 'hello' }]);
+  });
+
   it('a partial states settled text and its length', async () => {
     const h = await liveEngine(true);
     await h.eng.mark('start');

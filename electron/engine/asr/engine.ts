@@ -521,7 +521,8 @@ export class AsrEngine {
 
   /**
    * A re-run's outcome (null: it threw): when the next one is due, then the partial, sent or withheld. A run that threw
-   * counts its wall time for the stop rule as a finished one does, and sends nothing.
+   * counts its wall time for the stop rule as a finished one does, and sends nothing; it keeps a withheld partial,
+   * which a finished run with no text drops.
    */
   private rerunDone(utt: Utterance, windowLen: number, hypothesis: string | null, ms: number): AsrEvent[] {
     const r = ms / 1000;
@@ -541,7 +542,11 @@ export class AsrEngine {
     if (hypothesis === null) return [];       // failed: degrade nothing
     const { settled, tentative } = utt.commit.push(hypothesis, windowLen / TARGET_RATE);
     const text = settled + tentative;
-    if (!text || (utt.lastSent?.text === text && utt.lastSent.stableLen === settled.length)) return [];
+    if (!text) {
+      if (!utt.confirmed) utt.pending = null;   // the model now hears nothing: confirm has no older text to send
+      return [];
+    }
+    if (utt.lastSent?.text === text && utt.lastSent.stableLen === settled.length) return [];
     const partial: PartialEvent = {
       type: 'partial', text, stableLen: settled.length,
       durationMs: Math.trunc((windowLen / TARGET_RATE) * 1000), recognitionTimeMs: Math.trunc(ms), seg: utt.seg,
