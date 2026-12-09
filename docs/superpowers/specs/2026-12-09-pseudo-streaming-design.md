@@ -136,9 +136,8 @@ moves the 4–14 s of compiling into the model-loading wait, where the user alre
 it. Decode-side shapes still compile lazily the first time (phase 1 saw a stall at a 3.6 s window after a 20 s
 warm-up); the driver cache makes those one-off too.
 
-**Timing.** Each settled partial carries the timing of the run that produced it, as a final does today
-(`durationMs` of its window, `recognitionTimeMs`), plus the length of that run's whole hypothesis, so the adapter can
-place the settled text in time the way it places a final (section 4).
+**Timing.** Each partial carries the timing of the run that produced it, as a final does today (`durationMs` of
+its window, `recognitionTimeMs`), so the adapter can place its text in time the way it places a final (section 4).
 
 ## 2. Commit rule
 
@@ -292,15 +291,15 @@ copies it into the existing `local.native.asr.end` frame. A user's log then show
   session; `partials: false` starts no re-runs; warm-up runs on GPU plans only, before `ready`.
 - Commit module: the tentative text is the newest hypothesis after the settled part; settled + tentative never
   repeats a settled word.
-- Adapter tests: partials state `stableLen`; tentative words never reach a job; finished sentences become jobs with the utterance's origin;
-  the final enqueues only the rest; nothing is translated twice; `SentenceCut` precedence; `transcribesAlone` emits
+- Adapter tests: partials state `stableLen`; tentative words never reach a job; finished sentences become jobs with
+  the utterance's origin; the final enqueues only the rest; nothing is translated twice; `SentenceCut` precedence; `transcribesAlone` emits
   stable lengths and enqueues nothing.
 - View: `cutSegment` sets `stableEnd` only on open rows with a stable length, clamped per row; `sameRow` sees a
   stable-length-only change; bubble, band and viewer split at it; rows without it render exactly as today.
 - Turn detector: `confirm` comes once per segment at the `minSpeech` crossing, never for a misfire, a dropped
   continuation or a Smart Turn drop, and right after `start` under manual turns; the relay keeps it in order.
-- Engine: nothing settled is sent before `confirm`; a cancelled segment sends nothing.
-- Adapter: settled partials carry pieces (History stores early sentences with given times); a cancelled press empties
+- Engine: nothing (settled or tentative) is sent before `confirm`; a cancelled segment sends nothing.
+- Adapter: partials carry pieces (History stores early sentences with given times); a cancelled press empties
   its segment and drops its waiting jobs.
 - Replay (before calling it done): port the phase-1 harness's streams to the app's engine path (commit module, real
   scheduler, automatic interval, script tokenising) and compare with phase 1 on LittleBlack: error within 0.3 points
@@ -316,7 +315,7 @@ copies it into the existing `local.native.asr.end` frame. A user's log then show
   tokens.
 - Warm-up on GPU backends at every start, switch on or off, before `ready` (~0.2–0.5 s with a warm driver cache).
 - Re-runs off for the session when the first re-run of an utterance takes over 0.5 s.
-- Settled text waits for a new `confirm` mark from the turn detector; a cancelled push-to-talk press takes back what
+- Live text waits for a new `confirm` mark from the turn detector; a cancelled push-to-talk press takes back what
   it showed, except a translation already under way.
 - Settled sentences carry times estimated like a final's, so History and auto speed keep real times.
 - Tokenising by script instead of by session language.
