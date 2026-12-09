@@ -84,6 +84,12 @@ describe('the settings categories', () => {
     expect(filterCategories('麦克风', zh).map((c) => c.id)).toEqual(['lineup']);
   });
 
+  // Three views (spec 2026-12-09): the Display page is found by their names, as its search words say.
+  it("finds Display by its views' names", () => {
+    expect(filterCategories('focus view', t).map((c) => c.id)).toEqual(['display']);
+    expect(filterCategories('detailed', t).map((c) => c.id)).toEqual(['display']);
+  });
+
   it('lists the categories in the agreed order', () => {
     expect(CATEGORIES.map((c) => c.id)).toEqual(['lineup', 'words', 'accounts', 'models', 'display', 'history', 'general']);
   });

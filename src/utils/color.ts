@@ -88,3 +88,21 @@ export function hsvToHex({ h, s, v }: Hsv): string {
   const byte = (n: number) => Math.round(n * 255).toString(16).padStart(2, '0');
   return `#${byte(r)}${byte(g)}${byte(b)}`;
 }
+
+/**
+ * `fg` laid over `bg` at `percent` (0–100), as `#rrggbb`: what
+ * `color-mix(in srgb, fg percent, bg)` draws. Either not a hex colour, `fg`
+ * comes back (normalised when it can be).
+ */
+export function mixHex(fg: string, bg: string, percent: number): string {
+  const a = normalizeHex(fg);
+  const b = normalizeHex(bg);
+  if (!a || !b) return a ?? fg;
+  const w = clamp(percent, 0, 100) / 100;
+  const channel = (i: number) => {
+    const x = parseInt(a.slice(i, i + 2), 16);
+    const y = parseInt(b.slice(i, i + 2), 16);
+    return Math.round(x * w + y * (1 - w)).toString(16).padStart(2, '0');
+  };
+  return `#${channel(1)}${channel(3)}${channel(5)}`;
+}

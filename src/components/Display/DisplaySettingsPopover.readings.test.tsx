@@ -102,3 +102,21 @@ describe('the readings row', () => {
     expect(retryJapanese).toHaveBeenCalled();
   });
 });
+
+// Focus draws readings on its big line, so its popover keeps the surface's switch (spec 2026-12-09, Settings).
+describe('the readings row in the Focus view', () => {
+  beforeEach(() => {
+    useConversationDisplayStore.setState({ view: 'focus', showReadings: false } as never);
+    useSubtitleStore.setState({ view: 'focus', showReadings: false } as never);
+  });
+
+  it.each(['conversation', 'subtitle'] as const)("stays in %s's popover after Focus's colours and turns the surface's readings on", async (source) => {
+    const { getByRole, container } = render(<DisplaySettingsPopover source={source} readingTargets={JA} />);
+    expect(container.querySelector('.focus-colour-rows')).not.toBeNull();
+    fireEvent.click(getByRole('switch', { name: 'R[L(ja)|KANA]' }));
+    const store = source === 'conversation' ? useConversationDisplayStore : useSubtitleStore;
+    await vi.waitFor(() => expect(store.getState().showReadings).toBe(true));
+    useConversationDisplayStore.setState({ view: 'expanded' } as never);
+    useSubtitleStore.setState({ view: 'expanded' } as never);
+  });
+});

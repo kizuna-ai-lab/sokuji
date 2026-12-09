@@ -162,6 +162,9 @@ import { runsOn } from '../../stores/lineUpStore.testing';
 import { useRoutingStore } from '../../stores/routingStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useSubtitleStore } from '../../stores/subtitleStore';
+import { useConversationDisplayStore } from '../../stores/conversationDisplayStore';
+import { useFocusViewStore } from '../../stores/focusViewStore';
+import { FOCUS_DEFAULTS } from '../../lib/view/focusView';
 import { usePanelNotesStore } from '../../stores/panelNotesStore';
 import { useFeaturePrompts } from '../../stores/featurePromptsStore';
 import { useLayoutStore } from '../../stores/layoutStore';
@@ -1371,5 +1374,64 @@ describe('MainPanel under the translations-only display mode', () => {
     expect(rowTexts(container)).toContain(TRANSLATION);
     expect(rowTexts(container)).not.toContain(ORIGINAL);
     expect(speakerButtonMode(container)).toBe('translation');
+  });
+
+  describe('in the Focus view', () => {
+    const focusLines = (container: HTMLElement) => [...container.querySelectorAll('.focus-list .focus-line')].map((el) => el.textContent);
+    afterEach(() => {
+      useConversationDisplayStore.setState({ view: 'expanded', compactMode: false });
+      useFocusViewStore.setState({ conversation: { ...FOCUS_DEFAULTS.conversation } });
+    });
+
+    it('draws the exchange as a Focus block, by its own side modes, in place of the rows', async () => {
+      act(() => {
+        useConversationDisplayStore.setState({ view: 'focus', compactMode: false });
+        useFocusViewStore.setState({ conversation: { ...FOCUS_DEFAULTS.conversation, mine: 'both' } });
+      });
+      const { container } = await renderPanel();
+      act(() => { useLineUpStore.setState({ lineUp: lineUp(false) }); });
+      await runOnce(container, false);
+      expect(container.querySelector('.conversation-row')).toBeNull();
+      expect(focusLines(container)).toEqual([ORIGINAL, TRANSLATION]);
+      expect(container.querySelector('.focus-line--big')!.textContent).toBe(TRANSLATION);
+    });
+
+    it("shows the original of a run that only transcribed when Focus shows only translations", async () => {
+      act(() => {
+        useConversationDisplayStore.setState({ view: 'focus', compactMode: false });
+        useFocusViewStore.setState({ conversation: { ...FOCUS_DEFAULTS.conversation, mine: 'translation' } });
+      });
+      const { container } = await renderPanel();
+      act(() => { useLineUpStore.setState({ lineUp: lineUp(true) }); });
+      await runOnce(container, true);
+      expect(focusLines(container)).toEqual([ORIGINAL]);
+      expect(speakerButtonMode(container)).toBe('source');
+      expect(useFocusViewStore.getState().conversation.mine).toBe('translation');
+    });
+
+    // PR review: under the default "both" the translation was the big side, and a run that only transcribed has none,
+    // so its originals stayed small for the whole run.
+    it('draws the original big in a run that only transcribed, when Focus shows both sides', async () => {
+      act(() => {
+        useConversationDisplayStore.setState({ view: 'focus', compactMode: false });
+        useFocusViewStore.setState({ conversation: { ...FOCUS_DEFAULTS.conversation, mine: 'both' } });
+      });
+      const { container } = await renderPanel();
+      act(() => { useLineUpStore.setState({ lineUp: lineUp(true) }); });
+      await runOnce(container, true);
+      expect(focusLines(container)).toEqual([ORIGINAL]);
+      expect(container.querySelector('.focus-line--big')?.textContent).toBe(ORIGINAL);
+      expect(useFocusViewStore.getState().conversation.mine).toBe('both');
+    });
+
+    it("draws an unset big colour in the scheme's colour, not in a colour picked for Detailed's translations", async () => {
+      act(() => {
+        useConversationDisplayStore.setState({ view: 'focus', compactMode: false, translationTextColor: '#ff00ff' });
+      });
+      const { container } = await renderPanel();
+      const display = container.querySelector<HTMLElement>('.focus-display')!;
+      expect(display.style.getPropertyValue('--focus-big-color')).toBe('#e8e8e8');
+      act(() => { useConversationDisplayStore.setState({ translationTextColor: null }); });
+    });
   });
 });

@@ -695,9 +695,7 @@
     "clearConversation": "会話をクリア",
     "decreaseFontSize": "文字を小さく",
     "increaseFontSize": "文字を大きく",
-    "compactView": "コンパクト表示",
     "displaySettings": "表示設定",
-    "expandedView": "展開表示",
     "displayMode": {
       "speaker": "自分",
       "participant": "相手",
@@ -776,6 +774,48 @@
     "clickToCancel": "キャンセルするにはクリック",
     "whatIHear": "自分に聞こえる音",
     "audioSettings": "音声の設定"
+  },
+  "displayView": {
+    "cycle": "表示: {{view}}（クリックで{{next}}に切替）",
+    "menu": "表示",
+    "expanded": "詳細",
+    "compact": "コンパクト",
+    "focus": "フォーカス"
+  },
+  "focusView": {
+    "bigColor": "大きい文字",
+    "smallColor": "小さい文字",
+    "smallScale": "小さい文字のサイズ",
+    "autoColour": "自動（大きい文字の色を淡く）",
+    "header": "名前と時刻",
+    "headers": {
+      "label": "1行",
+      "avatar": "アバター付き",
+      "time": "時刻のみ",
+      "none": "非表示"
+    },
+    "emphasisRow": "大きい文字で表示",
+    "emphasis": {
+      "translation": "訳文",
+      "source": "原文"
+    },
+    "size": "大きい文字のサイズ",
+    "smaller": "大きい文字を小さく",
+    "larger": "大きい文字を大きく",
+    "weight": "大きい文字の太さ",
+    "weights": {
+      "regular": "標準",
+      "medium": "ミディアム",
+      "bold": "太字"
+    },
+    "dimMine": "自分の発言を薄くする",
+    "lines": "表示する文数",
+    "alignRow": "配置",
+    "align": {
+      "center": "中央",
+      "start": "左寄せ"
+    },
+    "fadeOlder": "古い文を薄くする"
   },
   "modePicker": {
     "modeYou": "自分",
@@ -1195,8 +1235,6 @@
       "stop": "セッションを終了",
       "fontDecrease": "文字を小さく",
       "fontIncrease": "文字を大きく",
-      "expand": "展開表示",
-      "compact": "コンパクト表示",
       "clear": "会話をクリア",
       "settings": "字幕設定",
       "alwaysOnTop": "最前面に固定",
@@ -1911,7 +1949,7 @@
       "accounts": "アカウント, サインイン, APIキー, キー, 認証情報, 残高",
       "models": "モデル, ダウンロード, ストレージ, 削除, ディスク, 辞書",
       "audio": "マイク, ノイズ抑制, エコー, スピーカー, ヘッドホン, モニター, パススルー, 仮想マイク, システム音声",
-      "display": "フォント, 文字サイズ, 色, コンパクト, 字幕, キャプション, プレビュー, ふりがな",
+      "display": "フォント, 文字サイズ, 色, 表示, 詳細, コンパクト, フォーカス, フォーカス表示, 字幕, キャプション, プレビュー, ふりがな",
       "history": "履歴, メモ, フォルダー",
       "general": "表示言語, 外観, テーマ, アップデート, ログ, セットアップ, ヘルプ, バージョン"
     },
@@ -2041,7 +2079,7 @@
       "surface": "どの表示",
       "main": "メインウィンドウ",
       "captions": "字幕モード",
-      "compact": "コンパクト表示",
+      "shared": "詳細とコンパクトはこの設定を共有します。",
       "fontSize": "文字サイズ",
       "smaller": "文字を小さく",
       "larger": "文字を大きく",

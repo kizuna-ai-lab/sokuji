@@ -695,9 +695,7 @@
     "clearConversation": "Padam perbualan",
     "decreaseFontSize": "Kecilkan saiz fon",
     "increaseFontSize": "Besarkan saiz fon",
-    "compactView": "Paparan padat",
     "displaySettings": "Tetapan paparan",
-    "expandedView": "Paparan dipanjangkan",
     "displayMode": {
       "speaker": "Saya",
       "participant": "Pihak lain",
@@ -776,6 +774,48 @@
     "clickToCancel": "Klik untuk membatalkan",
     "whatIHear": "Apa yang saya dengar",
     "audioSettings": "Tetapan audio"
+  },
+  "displayView": {
+    "cycle": "Paparan: {{view}} (klik untuk menukar ke {{next}})",
+    "menu": "Paparan",
+    "expanded": "Terperinci",
+    "compact": "Padat",
+    "focus": "Fokus"
+  },
+  "focusView": {
+    "bigColor": "Teks besar",
+    "smallColor": "Teks kecil",
+    "smallScale": "Saiz teks kecil",
+    "autoColour": "Auto (warna teks besar, lebih malap)",
+    "header": "Nama dan masa",
+    "headers": {
+      "label": "Satu baris",
+      "avatar": "Dengan avatar",
+      "time": "Masa sahaja",
+      "none": "Tersembunyi"
+    },
+    "emphasisRow": "Teks besar memaparkan",
+    "emphasis": {
+      "translation": "Terjemahan",
+      "source": "Asal"
+    },
+    "size": "Saiz teks besar",
+    "smaller": "Kecilkan teks besar",
+    "larger": "Besarkan teks besar",
+    "weight": "Ketebalan teks besar",
+    "weights": {
+      "regular": "Biasa",
+      "medium": "Sederhana",
+      "bold": "Tebal"
+    },
+    "dimMine": "Malapkan apa yang saya katakan",
+    "lines": "Ayat yang dipaparkan",
+    "alignRow": "Penjajaran",
+    "align": {
+      "center": "Tengah",
+      "start": "Kiri"
+    },
+    "fadeOlder": "Malapkan ayat lama"
   },
   "modePicker": {
     "modeYou": "Saya",
@@ -1195,8 +1235,6 @@
       "stop": "Hentikan sesi",
       "fontDecrease": "Kecilkan fon",
       "fontIncrease": "Besarkan fon",
-      "expand": "Paparan dipanjangkan",
-      "compact": "Paparan padat",
       "clear": "Kosongkan perbualan",
       "settings": "Tetapan sari kata",
       "alwaysOnTop": "Sentiasa di atas",
@@ -1911,7 +1949,7 @@
       "accounts": "akaun, log masuk, kunci API, kunci, kelayakan, baki",
       "models": "model, muat turun, storan, padam, cakera",
       "audio": "mikrofon, penindasan hingar, gema, pembesar suara, fon kepala, pantau, passthrough, mikrofon maya, audio sistem",
-      "display": "fon, saiz, warna, padat, sari kata, kapsyen, pratonton",
+      "display": "fon, saiz, warna, paparan, terperinci, padat, paparan fokus, fokus, sari kata, kapsyen, pratonton",
       "history": "sejarah, nota, folder",
       "general": "bahasa antara muka, rupa, tema, kemas kini, log, persediaan, bantuan, versi"
     },
@@ -2041,7 +2079,7 @@
       "surface": "Paparan mana",
       "main": "Tetingkap utama",
       "captions": "Mod Sari Kata",
-      "compact": "Paparan padat",
+      "shared": "Paparan Terperinci dan Padat berkongsi tetapan ini.",
       "fontSize": "Saiz teks",
       "smaller": "Teks lebih kecil",
       "larger": "Teks lebih besar",

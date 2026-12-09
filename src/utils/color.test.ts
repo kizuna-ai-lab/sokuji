@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeHex, hexToHsv, hsvToHex } from './color';
+import { normalizeHex, hexToHsv, hsvToHex, mixHex } from './color';
 
 describe('normalizeHex', () => {
   it('expands 3-digit shorthand', () => {
@@ -64,5 +64,18 @@ describe('hsvToHex', () => {
     expect(hsvToHex({ h: -60, s: 100, v: 100 })).toBe('#ff00ff');
     expect(hsvToHex({ h: 0, s: 150, v: 150 })).toBe('#ff0000');
     expect(hsvToHex({ h: 0, s: -10, v: -10 })).toBe('#000000');
+  });
+});
+
+// The Focus view's "Auto" small colour, as a hex the picker can start from: the big colour laid over the background at a weight.
+describe('mixHex', () => {
+  it('lays the first colour over the second at the given percentage', () => {
+    expect(mixHex('#ffffff', '#000000', 58)).toBe('#949494');
+    expect(mixHex('#6CC5FF', '#000000', 100)).toBe('#6cc5ff');
+    expect(mixHex('#6CC5FF', '#1a1a1a', 0)).toBe('#1a1a1a');
+  });
+
+  it('gives the first colour back, normalised, when either is not a hex colour', () => {
+    expect(mixHex('#FFF', 'nope', 58)).toBe('#ffffff');
   });
 });

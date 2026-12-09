@@ -3,6 +3,8 @@ import { render, fireEvent, act, cleanup } from '@testing-library/react';
 import DisplaySettingsPopover from './DisplaySettingsPopover';
 import { useSubtitleStore } from '../../stores/subtitleStore';
 import { useConversationDisplayStore } from '../../stores/conversationDisplayStore';
+import { useFocusViewStore } from '../../stores/focusViewStore';
+import { FOCUS_DEFAULTS } from '../../lib/view/focusView';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -407,5 +409,59 @@ describe('DisplaySettingsPopover — as settings rows', () => {
     expect(root.querySelector(':scope > .field input[type="range"]')).toBe(root.querySelector('input[type="range"]'));
     expect(root.querySelector(':scope > .field')!.querySelector('input[type="range"]')).not.toBeNull();
     expect(root.querySelector('.swatch.pill')).toBeNull();
+  });
+});
+
+// The Focus view has its own colours (spec 2026-12-09): the popover shows them while that view is on.
+describe('DisplaySettingsPopover — the Focus view', () => {
+  beforeEach(() => {
+    useFocusViewStore.setState({ conversation: { ...FOCUS_DEFAULTS.conversation }, subtitle: { ...FOCUS_DEFAULTS.subtitle } });
+    useConversationDisplayStore.setState({ view: 'focus', compactMode: false, bgColor: null, sourceTextColor: null, translationTextColor: null } as never);
+    useSubtitleStore.setState({ view: 'focus', compactMode: false } as never);
+  });
+  afterEach(() => {
+    useConversationDisplayStore.setState({ view: 'expanded' } as never);
+    useSubtitleStore.setState({ view: 'expanded' } as never);
+  });
+
+  const labels = (c: HTMLElement) => [...c.querySelectorAll('.field > label')].map((l) => l.textContent);
+
+  it("shows the main window's Focus colours: the big colour following the theme first, the small colour Auto first, the small size", () => {
+    const { container } = render(<DisplaySettingsPopover source="conversation" />);
+    expect(labels(container)).toEqual(['Big text', 'Small text', 'Small text size (70%)']);
+    const [big, small] = [...container.querySelectorAll('.palette')];
+    expect(big.querySelector('button.swatch')!.getAttribute('title')).toBe('Follow theme');
+    expect(big.querySelector('button.swatch')!.className).toContain('selected');
+    expect(small.querySelector('button.swatch')!.getAttribute('title')).toBe('Auto (big color, muted)');
+    expect(container.querySelector('input[type="range"]')).toHaveAttribute('min', '40');
+  });
+
+  it("adds caption mode's background and opacity, its big colour's first chip named Default", () => {
+    const { container } = render(<DisplaySettingsPopover source="subtitle" />);
+    expect(labels(container)).toEqual(['Big text', 'Small text', 'Small text size (65%)', 'Display background', 'Background opacity (80%)']);
+    expect(container.querySelector('.palette button.swatch')!.getAttribute('title')).toBe('Default');
+  });
+
+  it('stores a picked colour in the Focus settings, and the first chip clears it again', async () => {
+    const { container } = render(<DisplaySettingsPopover source="conversation" />);
+    const big = container.querySelectorAll('.palette')[0];
+    await act(async () => { fireEvent.click(big.querySelector('button.swatch[aria-label="#FFFFFF"]')!); });
+    expect(useFocusViewStore.getState().conversation.bigColor).toBe('#FFFFFF');
+    expect(useConversationDisplayStore.getState().translationTextColor).toBeNull();
+    await act(async () => { fireEvent.click(big.querySelector('button.swatch')!); });
+    expect(useFocusViewStore.getState().conversation.bigColor).toBeNull();
+  });
+
+  it('commits the small size from its slider', async () => {
+    const { container } = render(<DisplaySettingsPopover source="conversation" />);
+    const slider = container.querySelector('input[type="range"]')!;
+    fireEvent.change(slider, { target: { value: '55' } });
+    await act(async () => { fireEvent.pointerUp(slider); });
+    expect(useFocusViewStore.getState().conversation.smallScale).toBe(55);
+  });
+
+  it('draws no new-text highlight switch: fading older lines does that job', () => {
+    const { container } = render(<DisplaySettingsPopover source="subtitle" />);
+    expect(container.textContent).not.toContain('Highlight newly-arrived text');
   });
 });

@@ -695,9 +695,7 @@
     "clearConversation": "Hapus percakapan",
     "decreaseFontSize": "Perkecil ukuran font",
     "increaseFontSize": "Perbesar ukuran font",
-    "compactView": "Tampilan ringkas",
     "displaySettings": "Pengaturan tampilan",
-    "expandedView": "Tampilan diperluas",
     "displayMode": {
       "speaker": "Saya",
       "participant": "Lawan bicara",
@@ -776,6 +774,48 @@
     "clickToCancel": "Klik untuk membatalkan",
     "whatIHear": "Yang saya dengar",
     "audioSettings": "Pengaturan audio"
+  },
+  "displayView": {
+    "cycle": "Tampilan: {{view}} (klik untuk beralih ke {{next}})",
+    "menu": "Tampilan",
+    "expanded": "Detail",
+    "compact": "Ringkas",
+    "focus": "Fokus"
+  },
+  "focusView": {
+    "bigColor": "Teks besar",
+    "smallColor": "Teks kecil",
+    "smallScale": "Ukuran teks kecil",
+    "autoColour": "Otomatis (warna teks besar, lebih redup)",
+    "header": "Nama dan waktu",
+    "headers": {
+      "label": "Satu baris",
+      "avatar": "Dengan avatar",
+      "time": "Hanya waktu",
+      "none": "Disembunyikan"
+    },
+    "emphasisRow": "Teks besar menampilkan",
+    "emphasis": {
+      "translation": "Terjemahan",
+      "source": "Asli"
+    },
+    "size": "Ukuran teks besar",
+    "smaller": "Perkecil teks besar",
+    "larger": "Perbesar teks besar",
+    "weight": "Ketebalan teks besar",
+    "weights": {
+      "regular": "Biasa",
+      "medium": "Sedang",
+      "bold": "Tebal"
+    },
+    "dimMine": "Redupkan ucapan saya",
+    "lines": "Kalimat yang ditampilkan",
+    "alignRow": "Perataan",
+    "align": {
+      "center": "Tengah",
+      "start": "Kiri"
+    },
+    "fadeOlder": "Redupkan kalimat lama"
   },
   "modePicker": {
     "modeYou": "Saya",
@@ -1195,8 +1235,6 @@
       "stop": "Hentikan sesi",
       "fontDecrease": "Perkecil font",
       "fontIncrease": "Perbesar font",
-      "expand": "Tampilan diperluas",
-      "compact": "Tampilan ringkas",
       "clear": "Hapus percakapan",
       "settings": "Pengaturan subtitle",
       "alwaysOnTop": "Selalu di atas",
@@ -1911,7 +1949,7 @@
       "accounts": "akun, masuk, kunci API, kunci, kredensial, saldo",
       "models": "model, unduh, penyimpanan, hapus, disk",
       "audio": "mikrofon, peredam bising, gema, speaker, headphone, monitor, passthrough, mikrofon virtual, audio sistem",
-      "display": "fon, ukuran, warna, ringkas, subtitel, takarir, pratinjau",
+      "display": "fon, ukuran, warna, tampilan, detail, terperinci, ringkas, tampilan fokus, fokus, subtitel, takarir, pratinjau",
       "history": "riwayat, catatan, folder",
       "general": "bahasa antarmuka, tampilan, tema, pembaruan, log, penyiapan, bantuan, versi"
     },
@@ -2041,7 +2079,7 @@
       "surface": "Tampilan mana",
       "main": "Jendela utama",
       "captions": "Mode subtitle",
-      "compact": "Tampilan ringkas",
+      "shared": "Detail dan Ringkas berbagi pengaturan ini.",
       "fontSize": "Ukuran teks",
       "smaller": "Teks lebih kecil",
       "larger": "Teks lebih besar",

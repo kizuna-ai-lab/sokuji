@@ -3,13 +3,21 @@
 // A fixed sample conversation drawn with one surface's values, in that
 // surface's own markup: the main window's rows (avatar and name, a language
 // badge, the text), and caption mode's floating box over another window — the
-// same rows when expanded, the four bands when compact. Sample text in the
+// same rows when expanded, the four bands when compact; in the Focus view, its
+// blocks (FocusExchange), caption mode's the last few. Sample text in the
 // user's languages (displaySamples.ts), never the user's content (the mock's
 // display page, v18; B-22).
 import { Fragment, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { User, Users } from 'lucide-react';
 import type { DisplayMode } from '../../stores/subtitleStore';
+import type { DisplayView } from '../../lib/view/displayView';
+import { FOCUS_CAPTION_COLOR, type FocusViewSettings } from '../../lib/view/focusView';
+import type { FocusBlock } from '../../lib/view/focus';
+import { FocusExchange } from '../Focus/FocusExchange';
+import { focusStyle } from '../Focus/FocusList';
+import { focusColours } from '../Focus/focusColours';
+import { CONVERSATION_SCHEME_COLOURS } from '../../stores/conversationDisplayStore';
 import { getHighlightOverlayForBg } from '../Subtitle/useSubtitleChrome';
 import { readingLanguage } from '../../lib/reading/languages';
 import { useReading } from '../../lib/reading/useReading';
@@ -20,7 +28,9 @@ import '../Subtitle/SubtitleStream.scss';
 
 export interface PreviewValues {
   fontSize: number;
-  compact: boolean;
+  view: DisplayView;
+  /** The surface's Focus settings, drawn when `view` is `focus`. */
+  focus?: FocusViewSettings;
   mine: DisplayMode;
   theirs: DisplayMode;
   bgColor?: string;
@@ -69,6 +79,7 @@ function Text({ text, lang, readings }: { text: string; lang: string; readings?:
 
 function Rows({ v, samples, readings }: { v: PreviewValues; samples: readonly Sample[]; readings?: ReadonlySet<ReadingLanguage> }) {
   const { t } = useTranslation();
+  const compact = v.view === 'compact';
   return (
     <>
       {samples.map((row, i) => {
@@ -77,8 +88,8 @@ function Rows({ v, samples, readings }: { v: PreviewValues; samples: readonly Sa
         const name = t(row.leg === 'speaker' ? 'mainPanel.displayMode.speaker' : 'mainPanel.displayMode.participant', row.leg === 'speaker' ? 'Me' : 'Other');
         const sides = (['source', 'translation'] as const).filter((side) => shows(mode, side));
         return (
-          <div key={i} className={`conversation-row source-${row.leg} with-header ${v.compact ? 'compact' : 'expanded'}`}>
-            {!v.compact && (
+          <div key={i} className={`conversation-row source-${row.leg} with-header ${compact ? 'compact' : 'expanded'}`}>
+            {!compact && (
               <div className="row-header">
                 <div className={`row-avatar avatar-${row.leg}`}>{row.leg === 'speaker' ? <User size={12} /> : <Users size={12} />}</div>
                 <div className="row-name"><span className="row-name-text">{name}</span><span className="row-time">{row.time}</span></div>
@@ -86,8 +97,8 @@ function Rows({ v, samples, readings }: { v: PreviewValues; samples: readonly Sa
             )}
             {sides.map((side, j) => (
               <div key={side} className="row-body">
-                {v.compact && j === 0 && <span className={`row-role-dot source-${row.leg}`} role="img" aria-label={name} />}
-                {!v.compact && <span className={`lang-badge ${side === 'translation' ? 'tr' : 'src'} source-${row.leg}`}>{badgeCode(row[side].lang)}</span>}
+                {compact && j === 0 && <span className={`row-role-dot source-${row.leg}`} role="img" aria-label={name} />}
+                {!compact && <span className={`lang-badge ${side === 'translation' ? 'tr' : 'src'} source-${row.leg}`}>{badgeCode(row[side].lang)}</span>}
                 <span className={`row-text ${side === 'translation' ? 'tr' : 'src'}`}><Text text={row[side].text} lang={row[side].lang} readings={readings} /></span>
               </div>
             ))}
@@ -126,6 +137,74 @@ function Bands({ v, samples }: { v: PreviewValues; samples: readonly Sample[] })
   );
 }
 
+/** The samples as Focus blocks: each exchange's shown sides, final, at its sample time. */
+function sampleBlocks(v: PreviewValues, samples: readonly Sample[]): FocusBlock[] {
+  return samples.flatMap((row, i): FocusBlock[] => {
+    const mode = row.leg === 'speaker' ? v.mine : v.theirs;
+    const sides = (['source', 'translation'] as const).filter((side) => shows(mode, side));
+    if (sides.length === 0) return [];
+    const [hours, minutes] = row.time.split(':').map(Number);
+    return [{
+      kind: 'exchange',
+      key: `sample:${i}`,
+      leg: row.leg,
+      t: new Date(2000, 0, 1, hours, minutes).getTime(),
+      mode,
+      lines: sides.map((side) => {
+        const { text, lang } = row[side];
+        return {
+          side,
+          text,
+          language: lang,
+          final: true,
+          rows: [{ key: `sample:${i}:${side}`, segmentId: `sample:${i}`, side, start: 0, end: text.length, text, final: true, language: lang }],
+        };
+      }),
+    }];
+  });
+}
+
+/**
+ * The Focus view: the main window's blocks with their heads, or caption mode's newest `lines` under its own
+ * classes, pinned to the bottom, older ones faded. The box is as tall as those lines at the chosen sizes.
+ */
+function Focus({ caption, v, focus, samples, readings }: {
+  caption: boolean;
+  v: PreviewValues;
+  focus: FocusViewSettings;
+  samples: readonly Sample[];
+  readings?: ReadonlySet<ReadingLanguage>;
+}) {
+  const all = sampleBlocks(v, samples);
+  if (!caption) {
+    const big = focusColours('conversation', focus, v.bgColor ?? CONVERSATION_SCHEME_COLOURS.dark.bgColor).big;
+    return (
+      <div className="display-preview__rows focus-display" style={focusStyle(focus, big)}>
+        {all.map((block) => (
+          <FocusExchange key={block.key} block={block} emphasis={focus.emphasis} header={focus.header} played={0}
+            readings={readings} dim={focus.dimMine && block.leg === 'speaker'} />
+        ))}
+      </div>
+    );
+  }
+  const shown = all.slice(-focus.lines);
+  const last = shown.length - 1;
+  const style: CSSProperties & Record<string, string> = {
+    ...(focusStyle(focus, focus.bigColor ?? FOCUS_CAPTION_COLOR) as Record<string, string>),
+    height: `min(240px, calc(${shown.length} * (var(--focus-size) * 1.35 * (1 + var(--focus-small)) + 4px) + ${Math.max(0, last) * 8 + 20}px))`,
+  };
+  return (
+    <div className={`focus-cap focus-cap--${focus.align}`} style={style}>
+      <div className="focus-cap__stack">
+        {shown.map((block, i) => (
+          <FocusExchange key={block.key} block={block} emphasis={focus.emphasis} header="none" played={0} readings={readings}
+            older={focus.fadeOlder && i !== last} dim={focus.dimMine && block.leg === 'speaker'} newest={i === last} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function DisplayPreview({ surface, values: v, languages, readings }: {
   surface: 'conversation' | 'subtitle';
   values: PreviewValues;
@@ -148,7 +227,8 @@ export function DisplayPreview({ surface, values: v, languages, readings }: {
   }
   let body: ReactNode;
   if (empty) body = <div className="display-preview__empty">{t('settingsPage.display.empty', 'Nothing shows here now: both sides are set to “Nothing”.')}</div>;
-  else if (caption && v.compact) body = <Bands v={v} samples={samples} />;
+  else if (v.view === 'focus' && v.focus) body = <Focus caption={caption} v={v} focus={v.focus} samples={samples} readings={readings} />;
+  else if (caption && v.view === 'compact') body = <Bands v={v} samples={samples} />;
   else body = <div className="display-preview__rows"><Rows v={v} samples={samples} readings={readings} /></div>;
   const surfaceBox = <div className="display-preview__surface" style={style}>{body}</div>;
   return (

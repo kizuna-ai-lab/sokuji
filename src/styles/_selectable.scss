@@ -9,11 +9,13 @@
 // The conversation: what was said, its translation, and system rows such as
 // a connection error. Captions in a caption bar (the desktop caption window,
 // the extension's overlay on a page) are the same content: compact lines
-// here, the expanded list through `.row-text`. Only the bar's toolbar moves
+// here, the expanded list through `.row-text`, the Focus view through `.focus-line`. Only the bar's toolbar moves
 // the window (SubtitleBar), so selecting a caption doesn't fight a drag.
 .row-text,
 .sys-row__text,
-.subtitle-stream__line {
+.subtitle-stream__line,
+.focus-line,
+.focus-cap__notice {
   user-select: text;
 }
 

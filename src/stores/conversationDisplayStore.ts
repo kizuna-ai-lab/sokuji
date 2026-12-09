@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import { ServiceFactory } from '../services/ServiceFactory';
+import { viewState, type DisplayView } from '../lib/view/displayView';
 import { persistSetting } from '../services/persistSetting';
 import type { Scheme } from '../lib/theme/theme';
 import { useScheme } from '../lib/theme/useScheme';
@@ -9,6 +10,9 @@ import { toneOf } from '../lib/view/tone';
 interface ConversationDisplayState {
   // Typography
   fontSize: number;            // clamped [CONVERSATION_FONT_SIZE_MIN, CONVERSATION_FONT_SIZE_MAX]
+  /** Which of the three views draws this surface. */
+  view: DisplayView;
+  /** `view === 'compact'`: kept for its readers, and still written so an older version opens in the right view. */
   compactMode: boolean;
   showReadings: boolean;
   // Colors (hex), or null for one the user never set: it follows the app's
@@ -21,6 +25,8 @@ interface ConversationDisplayState {
   // Actions (async because persistence is async — matches subtitleStore).
   // A colour setter takes null to follow the scheme again.
   setFontSize: (n: number) => Promise<void>;
+  setView: (v: DisplayView) => Promise<void>;
+  /** `setView(b ? 'compact' : 'expanded')`. */
   setCompactMode: (b: boolean) => Promise<void>;
   setShowReadings: (b: boolean) => Promise<void>;
   setBgColor: (s: string | null) => Promise<void>;
@@ -76,6 +82,7 @@ export function resolveConversationColours(stored: StoredConversationColours, sc
 
 const DEFAULTS = {
   fontSize: 14,
+  view: 'expanded' as DisplayView,
   compactMode: false,
   showReadings: false,
   bgColor: null as string | null,
@@ -111,12 +118,20 @@ export const useConversationDisplayStore = create<ConversationDisplayState>()(
       const { ok } = await persist('fontSize', clamped);
       if (!ok) set({ fontSize: previous });
     },
-    setCompactMode: async (b) => {
-      const previous = get().compactMode;
-      set({ compactMode: b });
-      const { ok } = await persist('compactMode', b);
-      if (!ok) set({ compactMode: previous });
+    setView: async (v) => {
+      const previous = { view: get().view, compactMode: get().compactMode };
+      const next = { view: v, compactMode: v === 'compact' };
+      set(next);
+      // The view first: with no view stored, the next start reads the compact switch, so it is written only once the
+      // view is. The switch is only for older versions; its own failure is reported by persist and changes nothing here.
+      const { ok } = await persist('view', v);
+      if (!ok) {
+        if (get().view === v) set(previous);
+        return;
+      }
+      await persist('compactMode', next.compactMode);
     },
+    setCompactMode: (b) => get().setView(b ? 'compact' : 'expanded'),
     setShowReadings: async (b) => {
       const previous = get().showReadings;
       set({ showReadings: b });
@@ -144,10 +159,11 @@ export const useConversationDisplayStore = create<ConversationDisplayState>()(
 
     hydrate: async () => {
       const svc = ServiceFactory.getSettingsService();
-      const [fontSize, compactMode, bgColor, sourceTextColor, translationTextColor, showReadings] =
+      const [fontSize, compactMode, storedView, bgColor, sourceTextColor, translationTextColor, showReadings] =
         await Promise.all([
           svc.getSetting(KEY('fontSize'), DEFAULTS.fontSize),
           svc.getSetting(KEY('compactMode'), DEFAULTS.compactMode),
+          svc.getSetting<unknown>(KEY('view'), null),
           svc.getSetting(KEY('bgColor'), DEFAULTS.bgColor),
           svc.getSetting(KEY('sourceTextColor'), DEFAULTS.sourceTextColor),
           svc.getSetting(KEY('translationTextColor'), DEFAULTS.translationTextColor),
@@ -155,7 +171,7 @@ export const useConversationDisplayStore = create<ConversationDisplayState>()(
         ]);
       set({
         fontSize: clamp(Math.round(fontSize), CONVERSATION_FONT_SIZE_MIN, CONVERSATION_FONT_SIZE_MAX),
-        compactMode,
+        ...viewState(storedView, compactMode),
         bgColor,
         sourceTextColor,
         translationTextColor,
@@ -168,6 +184,7 @@ export const useConversationDisplayStore = create<ConversationDisplayState>()(
 // ──────────── Selector hooks ────────────
 export const useConversationDisplayFontSize = () => useConversationDisplayStore((s) => s.fontSize);
 export const useConversationDisplayCompactMode = () => useConversationDisplayStore((s) => s.compactMode);
+export const useConversationDisplayView = () => useConversationDisplayStore((s) => s.view);
 export const useConversationDisplayBgColor = () => useConversationDisplayStore((s) => s.bgColor);
 export const useConversationDisplaySourceTextColor = () => useConversationDisplayStore((s) => s.sourceTextColor);
 export const useConversationDisplayTranslationTextColor = () => useConversationDisplayStore((s) => s.translationTextColor);
@@ -175,6 +192,7 @@ export const useConversationDisplayTranslationTextColor = () => useConversationD
 // ──────────── Action hooks ────────────
 export const useSetConversationDisplayFontSize = () => useConversationDisplayStore((s) => s.setFontSize);
 export const useSetConversationDisplayCompactMode = () => useConversationDisplayStore((s) => s.setCompactMode);
+export const useSetConversationDisplayView = () => useConversationDisplayStore((s) => s.setView);
 export const useSetConversationDisplayBgColor = () => useConversationDisplayStore((s) => s.setBgColor);
 export const useSetConversationDisplaySourceTextColor = () => useConversationDisplayStore((s) => s.setSourceTextColor);
 export const useSetConversationDisplayTranslationTextColor = () => useConversationDisplayStore((s) => s.setTranslationTextColor);

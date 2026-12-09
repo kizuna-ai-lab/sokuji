@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus } from 'lucide-react';
 import {
   useSubtitleBgOpacity,
   useSubtitleBgColor,
@@ -14,12 +13,14 @@ import {
   useSetSubtitleNewItemHighlightEnabled,
   useSubtitleShowReadings,
   useSetSubtitleShowReadings,
+  useSubtitleView,
   SUBTITLE_DEFAULT_BG_COLOR,
   SUBTITLE_DEFAULT_SOURCE_TEXT_COLOR,
   SUBTITLE_DEFAULT_TRANSLATION_TEXT_COLOR,
 } from '../../stores/subtitleStore';
 import ToggleSwitch from '../Settings/shared/ToggleSwitch';
-import ColorPicker from './ColorPicker';
+import { ColorRow, OpacitySlider, PRESETS, type ColourRowKey, type FollowChip } from './ColourControls';
+import { FocusColourRows } from './FocusColourRows';
 import {
   useConversationDisplayBgColor,
   useConversationDisplaySourceTextColor,
@@ -29,6 +30,7 @@ import {
   useSetConversationDisplayTranslationTextColor,
   useConversationDisplayShowReadings,
   useSetConversationDisplayShowReadings,
+  useConversationDisplayView,
   CONVERSATION_SCHEME_COLOURS,
   resolveConversationColours,
 } from '../../stores/conversationDisplayStore';
@@ -40,29 +42,6 @@ import { formatBytes } from '../../lib/local-inference/formatBytes';
 import { getJapaneseState, retryJapanese, subscribeJapanese, type JapaneseState } from '../../lib/reading/ja/runtime';
 import { READING_SCHEME, type ReadingLanguage } from '../../lib/reading/types';
 import './DisplaySettingsPopover.scss';
-
-// Eight presets per row, in every row of both surfaces, so the three rows
-// line up (the owner's ask, 2026-10-22): with the first chip (the surface's
-// fixed default, or the conversation's follow-theme chip) and the custom chip,
-// every row is ten. A surface's own fixed default is never also a preset
-// here, so the row never folds one away — the subtitle's lists leave out its
-// black background and white source text. The count is pinned by the test
-// that renders every row.
-type SurfacePresets = Readonly<Record<ColourRowKey, readonly string[]>>;
-const PRESETS: Readonly<Record<Source, SurfacePresets>> = {
-  conversation: {
-    bg: ['#000000', '#1a1a1a', '#2a2a2a', '#0d2032', '#0f2419', '#fdf6e3', '#e8f0fe', '#FFFFFF'],
-    source: ['#FFFFFF', '#E8E8E8', '#FFD27D', '#FFAA66', '#FF6B6B', '#000000', '#003B6F', '#1B5E20'],
-    translation: ['#6CC5FF', '#10a37f', '#FFFFFF', '#A8E6CF', '#FFB86C', '#BD93F9', '#000000', '#7B1FA2'],
-  },
-  subtitle: {
-    bg: ['#1a1a1a', '#2a2a2a', '#0d2032', '#0f2419', '#2b1d0e', '#fdf6e3', '#e8f0fe', '#FFFFFF'],
-    source: ['#E8E8E8', '#9aa0a6', '#FFD27D', '#FFAA66', '#FF6B6B', '#000000', '#003B6F', '#1B5E20'],
-    translation: ['#6CC5FF', '#10a37f', '#FFFFFF', '#A8E6CF', '#FFB86C', '#BD93F9', '#000000', '#7B1FA2'],
-  },
-};
-
-const PICKER_DEBOUNCE_MS = 150;
 
 type Source = 'subtitle' | 'conversation';
 
@@ -101,16 +80,8 @@ interface InnerBindings {
   showReadings: boolean;
   setShowReadings: (b: boolean) => Promise<void>;
   surface: 'conversation' | 'subtitle';
-}
-
-type ColourRowKey = 'bg' | 'source' | 'translation';
-
-/** A row's "Follow theme" chip: the two schemes' colours it is split between, whether it is the choice in force, and the way back to it. */
-interface FollowChip {
-  dark: string;
-  light: string;
-  following: boolean;
-  follow: () => Promise<void>;
+  /** The surface shows the Focus view: its own colours stand in for these (spec 2026-12-09, toolbar and caption bar). */
+  focus: boolean;
 }
 
 type BoundProps = Pick<DisplaySettingsPopoverProps, 'readingTargets' | 'layout'>;
@@ -145,6 +116,7 @@ const SubtitleBoundPopover: React.FC<BoundProps> = ({ readingTargets, layout }) 
     showReadings: useSubtitleShowReadings(),
     setShowReadings: useSetSubtitleShowReadings(),
     surface: 'subtitle',
+    focus: useSubtitleView() === 'focus',
   };
   return <DisplaySettingsPopoverInner bindings={bindings} readingTargets={readingTargets} layout={layout} />;
 };
@@ -186,6 +158,7 @@ const ConversationBoundPopover: React.FC<BoundProps> = ({ readingTargets, layout
     showReadings: useConversationDisplayShowReadings(),
     setShowReadings: useSetConversationDisplayShowReadings(),
     surface: 'conversation',
+    focus: useConversationDisplayView() === 'focus',
   };
   return <DisplaySettingsPopoverInner bindings={bindings} readingTargets={readingTargets} layout={layout} />;
 };
@@ -225,6 +198,18 @@ const DisplaySettingsPopoverInner: React.FC<BoundProps & { bindings: InnerBindin
   };
 
   const page = layout === 'page';
+  const readings = readingTargets && readingTargets.size > 0 && <ReadingsRow bindings={bindings} targets={readingTargets} />;
+
+  // Focus has its own colours and size; fading older lines takes the new-text highlight's place there.
+  if (bindings.focus) {
+    return (
+      <div className={`display-settings-popover${page ? ' display-settings-popover--page' : ''}`}>
+        <FocusColourRows surface={bindings.surface} layout={layout} />
+        {readings}
+      </div>
+    );
+  }
+
   const opacity = includeOpacity && (
     <OpacitySlider value={bindings.bgOpacity!} onCommit={bindings.setBgOpacity!} inline={page} />
   );
@@ -269,7 +254,7 @@ const DisplaySettingsPopoverInner: React.FC<BoundProps & { bindings: InnerBindin
         follow={bindings.follow?.translation}
         worded={page}
       />
-      {readingTargets && readingTargets.size > 0 && <ReadingsRow bindings={bindings} targets={readingTargets} />}
+      {readings}
       {page && opacity}
       {includeHighlightToggle && (
         <div className="field">
@@ -293,8 +278,21 @@ const DisplaySettingsPopoverInner: React.FC<BoundProps & { bindings: InnerBindin
 
 const SCHEME_FALLBACK = { kana: 'kana', pinyin: 'pinyin', rr: 'romanization', latin: 'Latin letters' } as const;
 
+type ReadingsBindings = Pick<InnerBindings, 'showReadings' | 'setShowReadings' | 'surface'>;
+
+/**
+ * A surface's readings switch on its own: the settings page's Focus rows, which draw their colours without the rest
+ * of this box. Absent or empty `targets`, nothing.
+ */
+export const SurfaceReadingsRow: React.FC<{ surface: Source; targets?: ReadonlySet<ReadingLanguage> }> = ({ surface, targets }) => {
+  const caption = { showReadings: useSubtitleShowReadings(), setShowReadings: useSetSubtitleShowReadings() };
+  const main = { showReadings: useConversationDisplayShowReadings(), setShowReadings: useSetConversationDisplayShowReadings() };
+  if (!targets || targets.size === 0) return null;
+  return <ReadingsRow bindings={{ ...(surface === 'subtitle' ? caption : main), surface }} targets={targets} />;
+};
+
 /** The readings switch (spec 2026-10-15 §5): named by the target's reading language; absent when it has none. */
-const ReadingsRow: React.FC<{ bindings: InnerBindings; targets: ReadonlySet<ReadingLanguage> }> = ({ bindings, targets }) => {
+const ReadingsRow: React.FC<{ bindings: ReadingsBindings; targets: ReadonlySet<ReadingLanguage> }> = ({ bindings, targets }) => {
   const { t } = useTranslation();
   const languageName = useLanguageLabel();
   const { trackEvent } = useAnalytics();
@@ -349,203 +347,4 @@ const JapaneseDictionaryStatus: React.FC<{ state: JapaneseState }> = ({ state })
     );
   }
   return null;
-};
-
-// ──────────── Opacity slider (subtitle-only) ────────────
-// Local state during pointer drag so we don't fire setBgOpacity (and the
-// async persist behind it) for every intermediate value. The store is
-// updated only when the user releases the pointer or finishes a keyboard
-// interaction.
-
-const OpacitySlider: React.FC<{
-  value: number;
-  onCommit: (n: number) => Promise<void>;
-  /** A settings row: the label alone on the left, the slider and its value on the right. */
-  inline?: boolean;
-}> = ({ value, onCommit, inline }) => {
-  const { t } = useTranslation();
-  const id = useId();
-  const [local, setLocal] = useState(value);
-
-  // Sync local state if the bound value changes externally (hydration,
-  // someone else's update).
-  useEffect(() => {
-    setLocal(value);
-  }, [value]);
-
-  const commit = useCallback(() => {
-    if (local !== value) {
-      void onCommit(local);
-    }
-  }, [local, value, onCommit]);
-
-  const slider = (
-    <input
-      id={id}
-      type="range"
-      min={0}
-      max={100}
-      step={1}
-      value={local}
-      onChange={(e) => setLocal(Number(e.target.value))}
-      onPointerUp={commit}
-      onKeyUp={commit}
-    />
-  );
-  if (inline) {
-    return (
-      <div className="field">
-        <label htmlFor={id}>{t('subtitle.settings.bgOpacity', 'Background opacity')}</label>
-        <span className="range">{slider}<output htmlFor={id}>{local}%</output></span>
-      </div>
-    );
-  }
-  return (
-    <div className="field">
-      <label htmlFor={id}>
-        {t('subtitle.settings.bgOpacity', 'Background opacity')} ({local}%)
-      </label>
-      {slider}
-    </div>
-  );
-};
-
-// ──────────── Reusable row with presets + custom chip ────────────
-
-interface ColorRowProps {
-  labelKey: string;
-  labelDefault: string;
-  defaultColor: string;
-  presets: readonly string[];
-  value: string;
-  onChange: (s: string) => Promise<void>;
-  /** Whether this row's free-choice picker is expanded. */
-  pickerOpen: boolean;
-  onTogglePicker: () => void;
-  /**
-   * Given, the first chip is "Follow theme", split between the two schemes'
-   * colours, selected while nothing is stored; clicking it clears the stored
-   * colour, and `defaultColor` is not drawn. Absent, the first chip is the
-   * fixed default.
-   */
-  follow?: FollowChip;
-  /** The settings page: the first chip says what it is ("Follow theme", or "Default"), as the mock draws it. */
-  worded?: boolean;
-}
-
-const ColorRow: React.FC<ColorRowProps> = ({
-  labelKey,
-  labelDefault,
-  defaultColor,
-  presets,
-  value,
-  onChange,
-  pickerOpen,
-  onTogglePicker,
-  follow,
-  worded = false,
-}) => {
-  const { t } = useTranslation();
-  const valueLower = value.toLowerCase();
-  const following = follow?.following ?? false;
-
-  // Without a follow chip, the first chip is this surface's fixed default,
-  // and a duplicate of it later in the list is dropped (the lists leave the
-  // defaults out, so this never fires; it is the safety net).
-  const orderedPresets = useMemo(() => {
-    if (follow) return presets;
-    const defaultLower = defaultColor.toLowerCase();
-    const rest = presets.filter((p) => p.toLowerCase() !== defaultLower);
-    return [defaultColor, ...rest] as const;
-  }, [defaultColor, presets, follow]);
-
-  // A stored colour that happens to equal a scheme's is a custom colour, not
-  // "follow": only the stored value's absence is that.
-  const isCustom = !following && !orderedPresets.some((p) => p.toLowerCase() === valueLower);
-
-  // Debounce the high-frequency change events emitted while the user
-  // drags inside the picker.
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cancelPendingPickerWrite = useCallback(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = null;
-  }, []);
-  const onPickerChange = useCallback(
-    (next: string) => {
-      cancelPendingPickerWrite();
-      debounceRef.current = setTimeout(() => {
-        debounceRef.current = null;
-        onChange(next);
-      }, PICKER_DEBOUNCE_MS);
-    },
-    [onChange, cancelPendingPickerWrite],
-  );
-  useEffect(() => cancelPendingPickerWrite, [cancelPendingPickerWrite]);
-
-  // A preset must supersede a picker write that is still in flight. The picker
-  // is inline now, so both controls are on screen together and "drag, then
-  // click a preset" is an ordinary sequence — without this the debounce fires
-  // afterwards and silently reverts the preset.
-  const onPresetClick = useCallback(
-    (c: string) => {
-      cancelPendingPickerWrite();
-      onChange(c);
-    },
-    [onChange, cancelPendingPickerWrite],
-  );
-  const onFollowClick = useCallback(() => {
-    cancelPendingPickerWrite();
-    void follow?.follow();
-  }, [follow, cancelPendingPickerWrite]);
-
-  const followLabel = t('subtitle.settings.followTheme', 'Follow theme');
-
-  return (
-    <div className="field">
-      <label>{t(labelKey, labelDefault)}</label>
-      <div className="palette">
-        {follow && (
-          <button
-            type="button"
-            aria-label={worded ? undefined : followLabel}
-            title={followLabel}
-            className={`swatch follow${worded ? ' pill' : ''} ${following ? 'selected' : ''}`}
-            style={worded ? undefined : { '--follow-dark': follow.dark, '--follow-light': follow.light } as React.CSSProperties}
-            onClick={onFollowClick}
-          >
-            {worded && followLabel}
-          </button>
-        )}
-        {orderedPresets.map((c, i) => {
-          // Without a follow chip the first chip is the surface's fixed default: on the page, named so.
-          const named = worded && !follow && i === 0;
-          return (
-            <button
-              key={c}
-              type="button"
-              aria-label={named ? undefined : c}
-              title={named ? c : undefined}
-              className={`swatch${named ? ' pill' : ''} ${!following && valueLower === c.toLowerCase() ? 'selected' : ''}`}
-              style={named ? undefined : { background: c }}
-              onClick={() => onPresetClick(c)}
-            >
-              {named && t('subtitle.settings.defaultColour', 'Default')}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          className={`swatch custom ${isCustom ? 'selected' : ''}`}
-          style={{ background: value }}
-          title={t('subtitle.settings.customColor', 'Custom color')}
-          aria-label={t('subtitle.settings.customColor', 'Custom color')}
-          aria-expanded={pickerOpen}
-          onClick={onTogglePicker}
-        >
-          <Plus size={10} />
-        </button>
-      </div>
-      {pickerOpen && <ColorPicker value={value} onChange={onPickerChange} />}
-    </div>
-  );
 };

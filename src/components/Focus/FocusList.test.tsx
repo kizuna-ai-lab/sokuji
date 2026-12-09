@@ -1,0 +1,101 @@
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { act, fireEvent, render } from '@testing-library/react';
+import type { SegmentId } from '../../lib/conversation/types';
+import type { Row } from '../../lib/projection/types';
+import type { FocusBlock, FocusItem } from '../../lib/view/focus';
+import type { NoticeEntry } from '../../lib/view/filter';
+import { FOCUS_DEFAULTS } from '../../lib/view/focusView';
+import { FocusList, type FocusListProps } from './FocusList';
+
+vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: () => {} },
+  useTranslation: () => ({ t: (key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key) }),
+}));
+
+const row = (id: string, side: Row['side'], text: string): Row => ({
+  key: `${id}:0`, segmentId: id as SegmentId, side, start: 0, end: text.length, text, final: true,
+});
+const block = (i: number, leg: FocusBlock['leg'] = 'speaker'): FocusBlock => ({
+  kind: 'exchange', key: `e${i}`, leg, t: 0, mode: 'both',
+  lines: [
+    { side: 'source', text: `src ${i}`, rows: [row(`s${i}`, 'source', `src ${i}`)], language: 'zh', final: true },
+    { side: 'translation', text: `tr ${i}`, rows: [row(`t${i}`, 'translation', `tr ${i}`)], language: 'en', final: true },
+  ],
+});
+const notice: NoticeEntry = { kind: 'notice', id: 'n1', leg: 'speaker', severity: 'error', message: 'Broke', at: 0 };
+
+const props = (items: FocusItem[], over: Partial<FocusListProps> = {}): FocusListProps => ({
+  items, lit: new Map(), settings: FOCUS_DEFAULTS.conversation, bigColor: '#e8e8e8', empty: 'Nothing yet', ...over,
+});
+
+afterEach(() => { vi.useRealTimers(); });
+
+describe('FocusList', () => {
+  it('draws blocks and notices in order inside the conversation display, sized from the settings', () => {
+    const items: FocusItem[] = [block(1), { kind: 'notice', notice }, block(2, 'participant'), block(3)];
+    const { container } = render(<FocusList {...props(items)} />);
+    const display = container.querySelector('.conversation-display') as HTMLElement;
+    expect(display.style.getPropertyValue('--focus-size')).toBe('22px');
+    expect(display.style.getPropertyValue('--focus-small')).toBe('0.7');
+    expect(display.style.getPropertyValue('--focus-weight')).toBe('500');
+    expect(display.style.getPropertyValue('--focus-big-color')).toBe('#e8e8e8');
+    expect(display.style.getPropertyValue('--tentative-strength')).toBe('75%');
+    const drawn = [...container.querySelectorAll('.focus-ex, .sys-row')].map((el) => el.classList.contains('sys-row') ? 'notice' : el.getAttribute('data-leg'));
+    expect(drawn).toEqual(['speaker', 'notice', 'participant', 'speaker']);
+  });
+
+  it('sets the small colour only when the user picked one', () => {
+    const unset = render(<FocusList {...props([block(1)])} />).container.querySelector('.conversation-display') as HTMLElement;
+    expect(unset.style.getPropertyValue('--focus-small-color')).toBe('');
+    const set = render(<FocusList {...props([block(1)], { settings: { ...FOCUS_DEFAULTS.conversation, smallColor: '#123456' } })} />)
+      .container.querySelector('.conversation-display') as HTMLElement;
+    expect(set.style.getPropertyValue('--focus-small-color')).toBe('#123456');
+  });
+
+  it('dims my side when asked', () => {
+    const items: FocusItem[] = [block(1), block(2, 'participant')];
+    const { container } = render(<FocusList {...props(items, { settings: { ...FOCUS_DEFAULTS.conversation, dimMine: true } })} />);
+    const [mine, theirs] = [...container.querySelectorAll('.focus-ex')];
+    expect(mine.className).toContain('focus-ex--dim');
+    expect(theirs.className).not.toContain('focus-ex--dim');
+  });
+
+  it('heads each block as the settings say', () => {
+    const { container } = render(<FocusList {...props([block(1), block(2)], { settings: { ...FOCUS_DEFAULTS.conversation, header: 'none' } })} />);
+    expect(container.querySelector('.focus-head')).toBeNull();
+    expect(render(<FocusList {...props([block(1), block(2)])} />).container.querySelectorAll('.focus-head')).toHaveLength(2);
+  });
+
+  it('shows the empty state with nothing to draw', () => {
+    const { container } = render(<FocusList {...props([])} />);
+    expect(container.querySelector('.empty-state')!.textContent).toBe('Nothing yet');
+    expect(container.querySelector('.focus-ex')).toBeNull();
+  });
+
+  it('lights the translation as it is spoken', () => {
+    const lit = new Map([['t1' as SegmentId, 2]]);
+    const { container } = render(<FocusList {...props([block(1)], { lit })} />);
+    expect(container.querySelector('.karaoke-played')!.textContent).toBe('tr');
+  });
+
+  it('offers "Back to live" once the reader scrolls up', () => {
+    vi.useFakeTimers();
+    const items = Array.from({ length: 20 }, (_, i) => block(i));
+    const view = render(<FocusList {...props(items)} />);
+    const el = view.container.querySelector('.conversation-display') as HTMLElement;
+    const box = { height: 1000, client: 300, top: 0 };
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => box.height });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => box.client });
+    Object.defineProperty(el, 'scrollTop', {
+      configurable: true, get: () => box.top, set: (v: number) => { box.top = Math.max(0, Math.min(v, box.height - box.client)); },
+    });
+    el.scrollTo = vi.fn((o?: ScrollToOptions | number) => { if (typeof o === 'object' && o.top !== undefined) el.scrollTop = o.top; }) as typeof el.scrollTo;
+    view.rerender(<FocusList {...props([...items, block(20)])} />);
+    expect(view.container.querySelector('.follow-dock')).toBeNull();
+    fireEvent.wheel(el, { deltaY: -10 });
+    el.scrollTop = 100;
+    fireEvent.scroll(el);
+    act(() => { vi.advanceTimersByTime(250); });
+    expect(view.container.querySelector('.follow-dock')).not.toBeNull();
+  });
+});

@@ -209,8 +209,11 @@ export const ChildWindowPopover: React.FC<ChildWindowPopoverProps> = ({
       if (suppressBlur) return;
       if (openRef.current) onCloseRef.current('blur');
     };
+    // An Escape the content already handled (an open colour picker closes first, marking it with preventDefault)
+    // does not also close the popover.
     const handleKeydown = (e: unknown) => {
-      if (openRef.current && (e as KeyboardEvent).key === 'Escape') onCloseRef.current('escape');
+      const key = e as KeyboardEvent;
+      if (openRef.current && key.key === 'Escape' && !key.defaultPrevented) onCloseRef.current('escape');
     };
     win.addEventListener('mousedown', handlePickerActivation as EventListener, true);
     win.addEventListener('click', handlePickerActivation as EventListener, true);

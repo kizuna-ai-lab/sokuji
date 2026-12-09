@@ -695,9 +695,7 @@
     "clearConversation": "清除對話",
     "decreaseFontSize": "縮小字級",
     "increaseFontSize": "放大字級",
-    "compactView": "緊湊檢視",
     "displaySettings": "顯示設定",
-    "expandedView": "展開檢視",
     "displayMode": {
       "speaker": "我",
       "participant": "對方",
@@ -776,6 +774,48 @@
     "clickToCancel": "點擊取消",
     "whatIHear": "我聽到的",
     "audioSettings": "音訊設定"
+  },
+  "displayView": {
+    "cycle": "檢視：{{view}}（點擊切換到{{next}}）",
+    "menu": "檢視",
+    "expanded": "詳細",
+    "compact": "精簡",
+    "focus": "聚焦"
+  },
+  "focusView": {
+    "bigColor": "大字",
+    "smallColor": "小字",
+    "smallScale": "小字大小",
+    "autoColour": "自動（大字顏色，淡一些）",
+    "header": "名字和時間",
+    "headers": {
+      "label": "一行",
+      "avatar": "帶頭像",
+      "time": "只顯示時間",
+      "none": "不顯示"
+    },
+    "emphasisRow": "大字顯示",
+    "emphasis": {
+      "translation": "譯文",
+      "source": "原文"
+    },
+    "size": "大字字級",
+    "smaller": "縮小大字",
+    "larger": "放大大字",
+    "weight": "大字粗細",
+    "weights": {
+      "regular": "標準",
+      "medium": "中等",
+      "bold": "粗體"
+    },
+    "dimMine": "淡化我說的話",
+    "lines": "顯示句數",
+    "alignRow": "對齊",
+    "align": {
+      "center": "置中",
+      "start": "靠左"
+    },
+    "fadeOlder": "淡化較早的句子"
   },
   "modePicker": {
     "modeYou": "我",
@@ -1195,8 +1235,6 @@
       "stop": "結束對話",
       "fontDecrease": "縮小字級",
       "fontIncrease": "放大字級",
-      "expand": "展開檢視",
-      "compact": "緊湊檢視",
       "clear": "清除對話",
       "settings": "字幕設定",
       "alwaysOnTop": "視窗置頂",
@@ -1911,7 +1949,7 @@
       "accounts": "登入, 金鑰, key, 帳號, 餘額, 驗證, 本機, 必應, Bing, Edge",
       "models": "模型, 下載, 刪除, 儲存, 空間, 辨識, 斷句, 標點, 注音, 詞典, 音色, 匯入, 引擎",
       "audio": "麥克風, 噪音抑制, 回音消除, 預設播放裝置, 喇叭, 耳機, 對方聽到的翻譯, 我聽到的翻譯, 我也聽, 原聲直通, 虛擬麥克風, 保留譯音, 重播, 對方音訊",
-      "display": "字級, 顏色, 緊湊, 注音, 讀音, 字幕, 透明度, 預覽, 原文, 譯文",
+      "display": "字級, 顏色, 檢視, 詳細, 精簡, 聚焦, 大字, 注音, 讀音, 字幕, 透明度, 預覽, 原文, 譯文",
       "history": "歷史, 資料夾, 錄音, 紀要",
       "general": "介面語言, 外觀, 主題, 更新, 記錄, 設定精靈, 說明, 版本"
     },
@@ -2041,7 +2079,7 @@
       "surface": "哪個介面",
       "main": "主視窗",
       "captions": "字幕模式",
-      "compact": "緊湊檢視",
+      "shared": "詳細和精簡共用這些設定。",
       "fontSize": "字級",
       "smaller": "縮小字級",
       "larger": "放大字級",

@@ -36,6 +36,15 @@
   max-height: var(--popover-max-height, 100vh);
   overflow-y: auto;
 
+  // The Focus view's rows: laid out as the popover's own, the last one spaced from a readings row after them.
+  .focus-colour-rows {
+    display: contents;
+
+    &:not(:last-child) > .field:last-child {
+      margin-bottom: 12px;
+    }
+  }
+
   .field {
     margin-bottom: 12px;
 

@@ -1,0 +1,120 @@
+import { memo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { User, Users } from 'lucide-react';
+import { readingLanguage } from '../../lib/reading/languages';
+import type { ReadingLanguage } from '../../lib/reading/types';
+import { useReading } from '../../lib/reading/useReading';
+import { bigSide, formatClock, type FocusBlock, type FocusLine } from '../../lib/view/focus';
+import type { FocusEmphasis, FocusHeader } from '../../lib/view/focusView';
+import { personShade } from '../../lib/view/people';
+import { RubyText } from '../Conversation/RubyText';
+import '../MainPanel/ConversationRow.scss';
+import '../../styles/karaoke.scss';
+import './Focus.scss';
+
+export interface FocusExchangeProps {
+  block: FocusBlock;
+  emphasis: FocusEmphasis;
+  /** What heads the block; caption mode passes 'none'. */
+  header: FocusHeader;
+  /** Characters of the translation line spoken so far (karaoke). */
+  played: number;
+  /** The reading languages to annotate, on the big line only; absent or empty, none. */
+  readings?: ReadonlySet<ReadingLanguage>;
+  /** Faded: an older exchange in caption mode. */
+  older?: boolean;
+  /** Dimmed: my side, when "Dim what I said" is on. */
+  dim?: boolean;
+  /** The newest exchange in caption mode: its end stays in view when it is taller than the bar. */
+  newest?: boolean;
+}
+
+/** Plain text with its first `played` characters lit. */
+function Lit({ text, played }: { text: string; played: number }) {
+  // Never between the halves of a surrogate pair (as RubyText).
+  const cut = played > 0 && played < text.length && /[\udc00-\udfff]/.test(text[played]) ? played - 1 : played;
+  if (cut <= 0) return <>{text}</>;
+  if (cut >= text.length) return <span className="karaoke-played">{text}</span>;
+  return (
+    <>
+      <span className="karaoke-played">{text.slice(0, cut)}</span>
+      {text.slice(cut)}
+    </>
+  );
+}
+
+/**
+ * One exchange in the Focus view: its source line above its translation line, whichever is big, so new text always
+ * arrives below. The big line carries readings; the small one is plain, sized and coloured from the big one.
+ */
+export const FocusExchange = memo(function FocusExchange({
+  block, emphasis, header, played, readings, older, dim, newest,
+}: FocusExchangeProps) {
+  const { t } = useTranslation();
+  const big = bigSide(block.mode, emphasis);
+  const bigLine: FocusLine | undefined = block.lines.find((l) => l.side === big);
+  const wanted = bigLine && readings && readings.size > 0 ? readingLanguage(bigLine.language) : null;
+  const readingLang = wanted && readings?.has(wanted) ? wanted : null;
+  const pieces = useReading(bigLine?.text ?? '', readingLang, bigLine ? !bigLine.final : false);
+
+  const name = block.person !== undefined
+    ? t('mainPanel.displayMode.person', { defaultValue: 'Speaker {{n}}', n: block.person })
+    : t(
+      block.leg === 'speaker' ? 'mainPanel.displayMode.speaker' : 'mainPanel.displayMode.participant',
+      block.leg === 'speaker' ? 'Me' : 'Other',
+    );
+  const time = formatClock(block.t);
+  const shade = block.person !== undefined ? ` person-shade-${personShade(block.person)}` : '';
+
+  const classes = [
+    'focus-ex',
+    `focus-ex--${block.leg}`,
+    older ? 'focus-ex--older' : '',
+    dim ? 'focus-ex--dim' : '',
+    newest ? 'focus-ex--newest' : '',
+  ].filter(Boolean).join(' ') + shade;
+
+  return (
+    <div className={classes} data-leg={block.leg}>
+      {header === 'label' && (
+        <div className="focus-head">
+          <span className="focus-name">{name}</span>
+          <span className="focus-time">{time}</span>
+        </div>
+      )}
+      {header === 'avatar' && (
+        <div className="row-header">
+          <div className={`row-avatar avatar-${block.leg}${shade}`}>
+            {/* The digit repeats the name beside it ("Speaker 2"): read once, there. */}
+            {block.person !== undefined
+              ? <span className="row-avatar__number" aria-hidden="true">{block.person}</span>
+              : block.leg === 'speaker' ? <User size={12} /> : <Users size={12} />}
+          </div>
+          <div className="row-name">
+            <span className="row-name-text">{name}</span>
+            <span className="row-time">{time}</span>
+          </div>
+        </div>
+      )}
+      <div className="focus-flow">
+        <div className="focus-flow__inner">
+          {/* In the text's flow, so the first line wraps around it. */}
+          {header === 'time' && (
+            <div className="focus-head focus-head--time">
+              <span className="focus-time">{time}</span>
+            </div>
+          )}
+          {block.lines.map((l) => {
+            const isBig = l.side === big;
+            const lit = l.side === 'translation' ? played : 0;
+            return (
+              <div key={l.side} className={`focus-line focus-line--${l.side} focus-line--${isBig ? 'big' : 'small'}`} dir="auto">
+                {isBig && pieces ? <RubyText pieces={pieces} played={lit} /> : <Lit text={l.text} played={lit} />}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+});

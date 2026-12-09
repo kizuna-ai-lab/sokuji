@@ -1,0 +1,150 @@
+@use '../../styles/tokens' as tk;
+
+// The Focus view (spec 2026-12-09): each exchange as one block, one language big and the other small and light.
+// The surface sets the sizes and colours as custom properties on its container:
+//   --focus-size         the big line, in px
+//   --focus-small        the small line, as a fraction of --focus-size
+//   --focus-weight       the big line's weight
+//   --focus-big-color    the big line's colour
+//   --focus-small-color  the small line's colour, when the user picked one
+
+.focus-ex {
+  --focus-bar: #{tk.$color-speaker};
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0 4px 10px;
+  border-left: 3px solid var(--focus-bar);
+
+  &.focus-ex--participant { --focus-bar: #{tk.$color-participant}; }
+
+  // A labelled leg: the person's shade, as the Detailed view's avatar.
+  &.focus-ex--speaker.person-shade-0 { --focus-bar: #{tk.$color-speaker-person-1}; }
+  &.focus-ex--speaker.person-shade-1 { --focus-bar: #{tk.$color-speaker-person-2}; }
+  &.focus-ex--speaker.person-shade-2 { --focus-bar: #{tk.$color-speaker-person-3}; }
+  &.focus-ex--participant.person-shade-0 { --focus-bar: #{tk.$color-participant-person-1}; }
+  &.focus-ex--participant.person-shade-1 { --focus-bar: #{tk.$color-participant-person-2}; }
+  &.focus-ex--participant.person-shade-2 { --focus-bar: #{tk.$color-participant-person-3}; }
+
+  &.focus-ex--older { opacity: 0.45; }
+  &.focus-ex--dim { opacity: 0.55; }
+  // Both: the two together, so dimming my side never brightens my older exchanges.
+  &.focus-ex--older.focus-ex--dim { opacity: 0.25; }
+}
+
+// The head line: the name in the bar's colour, the time muted.
+.focus-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: color-mix(in srgb, var(--focus-big-color, currentColor) 60%, transparent);
+
+  .focus-name {
+    font-weight: 500;
+    color: var(--focus-bar);
+  }
+
+  // The time alone sits at the block's top right, ahead of the first line in the text's flow: the line wraps
+  // around it rather than running under it.
+  &.focus-head--time {
+    float: right;
+    margin-left: 8px;
+  }
+}
+
+.focus-line {
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.focus-line--big {
+  font-size: var(--focus-size, 22px);
+  font-weight: var(--focus-weight, 500);
+  color: var(--focus-big-color);
+}
+
+.focus-line--small {
+  font-size: calc(var(--focus-size, 22px) * var(--focus-small, 0.7));
+  font-weight: 400;
+  color: var(--focus-small-color, color-mix(in srgb, var(--focus-big-color, currentColor) 58%, transparent));
+}
+
+// ── Caption mode ──
+// The newest few exchanges, pinned to the bar's bottom. The stack is the bar's one child in a column-reverse box, so
+// what does not fit is clipped above it: the oldest exchange loses its top first. The newest exchange is capped at
+// the bar's height and pins its own end the same way, so its newest words always show (as the Detailed rows do, #652).
+.focus-cap {
+  container-type: size;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  overflow: hidden;
+  padding: 8px 16px 12px;
+
+  // In the caption bar the stream around it pads it already.
+  .subtitle-stream > & { padding: 0; }
+
+  .focus-cap__stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .focus-ex {
+    // In the bar the sides are told apart by the side buttons' colours and the alignment, not a bar: a left bar
+    // under centred text reads as a stray mark.
+    border-left: none;
+    padding-left: 0;
+  }
+
+  &.focus-cap--center {
+    .focus-line { text-align: center; }
+  }
+
+  &.focus-cap--start .focus-ex {
+    border-left: 3px solid var(--focus-bar);
+    padding-left: 10px;
+  }
+
+  // "Left" is the left, as the bar beside it: not each line's own start, which is the right for Arabic or Hebrew.
+  &.focus-cap--start .focus-line { text-align: left; }
+}
+
+.focus-ex--newest .focus-flow {
+  display: flex;
+  flex-direction: column-reverse;
+  min-width: 0;
+  max-height: 100cqh;
+  overflow: hidden;
+}
+
+// A clipped top fades, as a compact band's does: the bar when older exchanges are cut, the newest exchange when it
+// alone is taller than the bar. Behind @supports, as SubtitleStream.scss's rows are: without scroll timelines it
+// clips with no fade.
+@supports (animation-timeline: scroll()) {
+  .focus-cap {
+    scroll-timeline: --focus-cap block;
+    animation: subtitle-row-clipped linear both;
+    animation-timeline: --focus-cap;
+  }
+
+  .focus-ex--newest .focus-flow {
+    scroll-timeline: --focus-newest block;
+    animation: subtitle-row-clipped linear both;
+    animation-timeline: --focus-newest;
+  }
+}
+
+.focus-cap__notice {
+  font-size: calc(var(--focus-size, 32px) * 0.5);
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--focus-big-color, currentColor) 70%, transparent);
+  text-align: center;
+
+  .focus-cap--start & { text-align: left; }
+}

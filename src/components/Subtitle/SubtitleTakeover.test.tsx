@@ -229,17 +229,17 @@ describe('SubtitleTakeover', () => {
     await act(async () => { await getAppSession().runner.start(); });
     act(() => { usePanelNotesStore.getState().add({ severity: 'info', code: 'export_copied', message: 'copied' }); });
     try {
-      act(() => { useSubtitleStore.setState({ compactMode: false }); });
+      act(() => { useSubtitleStore.setState({ view: 'expanded', compactMode: false }); });
       const expanded = render(<RealView {...props()} />);
       expect(expanded.container.querySelector('.subtitle-stream.expanded .sys-row--info')).not.toBeNull();
       expanded.unmount();
-      act(() => { useSubtitleStore.setState({ compactMode: true }); });
+      act(() => { useSubtitleStore.setState({ view: 'compact', compactMode: true }); });
       const compact = render(<RealView {...props()} />);
       expect(compact.container.querySelector('.subtitle-stream.compact')).not.toBeNull();
       expect(compact.container.querySelector('.sys-row')).toBeNull();
       compact.unmount();
     } finally {
-      act(() => { useSubtitleStore.setState({ compactMode: false }); usePanelNotesStore.getState().clear(); });
+      act(() => { useSubtitleStore.setState({ view: 'expanded', compactMode: false }); usePanelNotesStore.getState().clear(); });
       await act(() => getAppSession().runner.stop());
       await getAppSession().runner.settled();
     }
