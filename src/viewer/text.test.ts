@@ -67,7 +67,8 @@ describe('pieces', () => {
       { key: 'r:s:1:1', text: 'wor', final: false, stable: 2 },
       { key: 'r:s:1:2', text: 'ld', final: false, stable: 2 },
     ];
-    expect(piecesOf(rows, false)[0]).toMatchObject({ text: 'Hello wor' + 'ld', stable: 8 + 2 - 2 });
+    // Rows 'wor' and 'ld' join without a space.
+    expect(piecesOf(rows, false)[0]).toMatchObject({ text: 'Hello world', stable: 8 + 2 - 2 });
     const open = [
       { key: 'r:s:1:0', text: 'Hello ', final: false, stable: 3 },
       { key: 'r:s:1:1', text: 'world', final: false, stable: 5 },
