@@ -1,0 +1,163 @@
+/**
+ * The commit rule for live text from re-run hypotheses. One instance per segment, fed each re-run's hypothesis in
+ * order: text the last `agree` runs agree on (less a held-back tail) settles, and settled text never changes.
+ * Pure: no I/O, no clock; `at` is audio seconds from the segment's first sample.
+ */
+
+export interface Token {
+  /** NFKC + lower-cased token text, for comparing hypotheses. */
+  norm: string;
+  /** `[start, end)` indexes the original text. */
+  start: number;
+  end: number;
+  cjk: boolean;
+}
+
+export interface CommitOptions {
+  /** Consecutive runs that must agree on a token before it settles. */
+  agree: number;
+  /** How many of the settled tokens' tail are used to find where the settled text ends in a new hypothesis. */
+  anchor: number;
+  /** Audio seconds of unchanged tokens after which the hold-back is lifted. */
+  settleSec: number;
+}
+
+export const COMMIT_DEFAULTS: CommitOptions = { agree: 3, anchor: 6, settleSec: 0.6 };
+
+const CJK = /\p{scx=Han}|\p{scx=Hira}|\p{scx=Kana}|\p{scx=Hang}/u;
+const WORD = /[\p{L}\p{N}\p{M}'’]/u;
+const norm = (s: string): string => s.normalize('NFKC').toLowerCase();
+
+/** CJK characters one token each, other scripts' runs of letters/digits/marks one token each; the rest separates. */
+export function tokenize(text: string): Token[] {
+  const out: Token[] = [];
+  let wordStart = -1;
+  const closeWord = (end: number) => {
+    if (wordStart >= 0) out.push({ norm: norm(text.slice(wordStart, end)), start: wordStart, end, cjk: false });
+    wordStart = -1;
+  };
+  let i = 0;
+  for (const ch of text) {
+    const next = i + ch.length;
+    const form = ch.normalize('NFKC');
+    if (CJK.test(form)) {
+      closeWord(i);
+      out.push({ norm: norm(ch), start: i, end: next, cjk: true });
+    } else if (WORD.test(form)) {
+      if (wordStart < 0) wordStart = i;
+    } else {
+      closeWord(i);
+    }
+    i = next;
+  }
+  closeWord(text.length);
+  return out;
+}
+
+/**
+ * Where the tail of `settled` (its last `m` tokens) ends in `hyp`: semi-global edit distance with a free start,
+ * accepted at most ⌊n/3⌋ edits, ties to the end nearest where `settled` would end if `hyp` just grew.
+ * Returns the index in `hyp` just after the match, -1 for none, 0 when `settled` is empty.
+ */
+export function anchorEnd(settled: readonly string[], hyp: readonly string[], m = 6): number {
+  if (!settled.length) return 0;
+  const tail = settled.slice(-Math.min(m, settled.length));
+  const n = tail.length;
+  let prev = new Int32Array(hyp.length + 1); // row 0: free start
+  for (let i = 1; i <= n; i++) {
+    const cur = new Int32Array(hyp.length + 1);
+    cur[0] = i;
+    for (let j = 1; j <= hyp.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (tail[i - 1] === hyp[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  let best = Infinity;
+  let bj = 0;
+  for (let j = 0; j <= hyp.length; j++) {
+    if (prev[j] < best || (prev[j] === best && Math.abs(j - settled.length) < Math.abs(bj - settled.length))) {
+      best = prev[j];
+      bj = j;
+    }
+  }
+  return best <= Math.floor(n / 3) ? bj : -1;
+}
+
+interface Hyp { text: string; toks: Token[] }
+
+const norms = (toks: readonly Token[]): string[] => toks.map((t) => t.norm);
+const ALNUM = /^[\p{L}\p{N}]$/u;
+const isNonCjkAlnum = (ch: string | undefined): boolean => !!ch && ALNUM.test(ch) && !CJK.test(ch.normalize('NFKC'));
+
+export class Commit {
+  private readonly opts: CommitOptions;
+  private settledText = '';
+  private settledNorms: string[] = [];
+  private hyps: Hyp[] = [];
+  private prevNorms: string[] | null = null;
+  private sameSince = 0;
+
+  constructor(opts: Partial<CommitOptions> = {}) {
+    this.opts = { ...COMMIT_DEFAULTS, ...opts };
+  }
+
+  get settled(): string {
+    return this.settledText;
+  }
+
+  /** Where the settled text ends in `toks`; with no acceptable anchor, assume the hypothesis just grew. */
+  private restStart(toks: readonly Token[]): number {
+    const a = anchorEnd(this.settledNorms, norms(toks), this.opts.anchor);
+    return a >= 0 ? a : Math.min(this.settledNorms.length, toks.length);
+  }
+
+  push(hypothesis: string, at: number): { settled: string; tentative: string } {
+    const toks = tokenize(hypothesis);
+    const n = norms(toks);
+    if (this.prevNorms === null || n.length !== this.prevNorms.length || n.some((x, i) => x !== this.prevNorms![i])) {
+      this.sameSince = at;
+    }
+    this.prevNorms = n;
+    this.hyps.push({ text: hypothesis, toks });
+    if (this.hyps.length > this.opts.agree) this.hyps.shift();
+
+    const newest = this.hyps[this.hyps.length - 1];
+    const r0 = this.restStart(newest.toks);
+    const rest = newest.toks.slice(r0);
+    if (this.hyps.length < this.opts.agree) return this.view(newest, r0);
+
+    const rests = this.hyps.map((h) => norms(h.toks.slice(this.restStart(h.toks))));
+    let c = rests[0].length;
+    for (const x of rests.slice(1)) {
+      let k = 0;
+      while (k < c && k < x.length && x[k] === rests[0][k]) k++;
+      c = k;
+    }
+    const still = at - this.sameSince >= this.opts.settleSec;
+    const hold = still || !rest.length ? 0 : rest[rest.length - 1].cjk ? 2 : 1;
+    c = Math.min(c, rest.length - hold);
+    if (c > 0) {
+      const from = r0 > 0 ? newest.toks[r0 - 1].end : 0;
+      const to = still && c === rest.length ? newest.text.length : rest[c - 1].end;
+      this.settledText += newest.text.slice(from, to);
+      this.settledNorms.push(...norms(rest.slice(0, c)));
+      return { settled: this.settledText, tentative: newest.text.slice(to) };
+    }
+    return this.view(newest, r0);
+  }
+
+  private view(newest: Hyp, r0: number): { settled: string; tentative: string } {
+    const from = this.settledNorms.length && r0 > 0 ? newest.toks[r0 - 1].end : 0;
+    return { settled: this.settledText, tentative: newest.text.slice(from) };
+  }
+
+  /** The final's text with the settled prefix kept exactly as it was shown. */
+  final(hypothesis: string): string {
+    if (!this.settledNorms.length) return hypothesis;
+    const toks = tokenize(hypothesis);
+    const r = this.restStart(toks);
+    const rest = hypothesis.slice(r > 0 ? toks[r - 1].end : hypothesis.length);
+    const glue = isNonCjkAlnum([...this.settledText].pop()) && isNonCjkAlnum([...rest][0]) ? ' ' : '';
+    return this.settledText + glue + rest;
+  }
+}
