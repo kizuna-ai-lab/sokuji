@@ -38,7 +38,7 @@ const pending: Record<FocusSurface, number> = { conversation: 0, subtitle: 0 };
  * them starts, then what each write reads and stores. Shown when a change cannot be read onto or saved.
  */
 const confirmed: Partial<Record<FocusSurface, FocusViewSettings>> = {};
-/** Counts each surface's changes, so that a load still on its way does not replace one made meanwhile. */
+/** Counts each surface's changes, so that a load still on its way does not put back what one made meanwhile shows. */
 const changes: Record<FocusSurface, number> = { conversation: 0, subtitle: 0 };
 
 export const useFocusViewStore = create<FocusViewState>()(
@@ -81,16 +81,21 @@ export const useFocusViewStore = create<FocusViewState>()(
 
     hydrate: async () => {
       const svc = ServiceFactory.getSettingsService();
-      const before = { ...changes };
-      const [main, caption] = await Promise.all([
-        svc.getSetting(FOCUS_STORAGE_KEY.conversation, null as unknown),
-        svc.getSetting(FOCUS_STORAGE_KEY.subtitle, null as unknown),
-      ]);
-      // A surface changed while this load was on its way keeps that change: its write already went onto what is stored.
-      const loaded: Partial<Pick<FocusViewState, FocusSurface>> = {};
-      if (changes.conversation === before.conversation) loaded.conversation = clampFocusView(main, 'conversation');
-      if (changes.subtitle === before.subtitle) loaded.subtitle = clampFocusView(caption, 'subtitle');
-      set(loaded);
+      // Each surface's load is the first step of its queue: a change made meanwhile is written after it, onto what it
+      // read, and falls back to it when that write fails.
+      const load = (surface: FocusSurface) => {
+        const before = changes[surface];
+        const loading = writes[surface].then(async () => {
+          const loaded = clampFocusView(await svc.getSetting(FOCUS_STORAGE_KEY[surface], null as unknown), surface);
+          confirmed[surface] = loaded;
+          // A surface changed meanwhile keeps that change on screen until its write settles it.
+          if (changes[surface] === before) set({ [surface]: loaded } as Pick<FocusViewState, typeof surface>);
+        });
+        // A failed load is the caller's to hear about; the changes queued behind it still run.
+        writes[surface] = loading.catch(() => {});
+        return loading;
+      };
+      await Promise.all([load('conversation'), load('subtitle')]);
     },
   })),
 );

@@ -120,11 +120,42 @@ describe('focusViewStore', () => {
       return def;
     });
     const hydrating = useFocusViewStore.getState().hydrate();
-    await useFocusViewStore.getState().update('conversation', { size: 40 });
+    const changing = useFocusViewStore.getState().update('conversation', { size: 40 });
+    expect(useFocusViewStore.getState().conversation.size).toBe(40);
     finishLoad();
-    await hydrating;
+    await Promise.all([hydrating, changing]);
     expect(useFocusViewStore.getState().conversation.size).toBe(40);
     expect(useFocusViewStore.getState().subtitle).toEqual({ ...FOCUS_DEFAULTS.subtitle, lines: 1 });
+  });
+
+  // The load waits in each surface's queue: one that fails must not stop the changes queued behind it.
+  it('still writes later changes after a load that failed', async () => {
+    mockGetSetting.mockImplementation(async (_key: string, def: unknown, opts?: { strict?: boolean }) => {
+      if (!opts?.strict) throw new Error('storage down');
+      return def;
+    });
+    await expect(useFocusViewStore.getState().hydrate()).rejects.toThrow('storage down');
+    mockSetSetting.mockClear();
+    await useFocusViewStore.getState().update('subtitle', { lines: 3 });
+    expect(mockSetSetting).toHaveBeenCalledWith('settings.common.focusView.caption', { ...FOCUS_DEFAULTS.subtitle, lines: 3 });
+  });
+
+  // PR review: a change made during that load whose read then failed put back the defaults, and the load, seeing the
+  // surface changed, left them on screen while the stored settings said otherwise.
+  it('shows the loaded settings when a change made while they were loading cannot be written', async () => {
+    let finishLoad: () => void = () => {};
+    const loaded = new Promise<void>((r) => { finishLoad = r; });
+    mockGetSetting.mockImplementation(async (key: string, def: unknown, opts?: { strict?: boolean }) => {
+      if (opts?.strict) throw new Error('storage down');
+      await loaded;
+      return key === 'settings.common.focusView.main' ? { ...FOCUS_DEFAULTS.conversation, size: 50 } : def;
+    });
+    const hydrating = useFocusViewStore.getState().hydrate();
+    const changing = useFocusViewStore.getState().update('conversation', { size: 40 });
+    finishLoad();
+    await Promise.all([hydrating, changing]);
+    expect(mockSetSetting).not.toHaveBeenCalled();
+    expect(useFocusViewStore.getState().conversation).toEqual({ ...FOCUS_DEFAULTS.conversation, size: 50 });
   });
 
   // PR review: the second of two failed changes rolled back to the first one's unsaved value.
