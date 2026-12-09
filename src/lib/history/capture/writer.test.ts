@@ -672,6 +672,52 @@ describe('the history writer', () => {
       expect(texts[texts.length - 1]).toBe('Hello there');
     });
 
+    /** A press whose first write is still on its way when it is taken back; resolves with its segment's id. */
+    const takeBackInFlight = async (): Promise<string> => {
+      start();
+      open('speaker', 1, 'source');
+      port.slow('putSegments');
+      text('speaker', 1, 'This is', { heard: { pieces: [{ at: 0, len: 7, startAt: 1200, endAt: 1500 }], stableLen: 0 } });
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      expect(count('putSegments')).toBe(1);                // in flight
+      const id = lastArg('putSegments').segments[0].id;
+      text('speaker', 1, '', { heard: { pieces: [], stableLen: 0 } });
+      close('speaker', 1);
+      return id;
+    };
+    /** The segment went into a write after its first. */
+    const writtenAgain = (id: string) => port.calls.filter((c) => c[0] === 'putSegments').slice(1)
+      .some((c) => c[1].segments.some((g: { id: string }) => g.id === id));
+
+    // Review: a write in flight when its segment is taken back failed, and its retry wrote the cancelled text again.
+    it('never writes a taken-back segment again when a write of it that was in flight fails', async () => {
+      const id = await takeBackInFlight();
+      port.release(true);                                  // it fails after its segment was taken back
+      await writer.settled();
+      await pass();
+      await pass();
+      expect(lastArg('dropSegments')).toEqual({ recordId: 'run-0001-aaaa', ids: [id] });
+      end();
+      await writer.settled();
+      expect(writtenAgain(id)).toBe(false);
+      expect(report).not.toHaveBeenCalled();
+    });
+
+    it('never writes it again either when Clear takes it off the screen before that write fails', async () => {
+      const id = await takeBackInFlight();
+      conversation.clear();                                // the writer forgets the segment's own state
+      port.release(true);
+      await writer.settled();
+      await pass();
+      await pass();
+      expect(lastArg('dropSegments')).toEqual({ recordId: 'run-0001-aaaa', ids: [id] });
+      await pass();
+      end();
+      await writer.settled();
+      expect(writtenAgain(id)).toBe(false);
+      expect(report).not.toHaveBeenCalled();
+    });
+
     it('says so at the close when a segment Clear took off the screen could still not be written', async () => {
       start();
       say('speaker', 1, 'Zero.');

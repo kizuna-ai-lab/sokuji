@@ -113,8 +113,9 @@ interface Rec {
   segments: Map<string, Tracked>;
   noticesWritten: Set<string>;
   /**
-   * Writes that failed, kept with what they wrote until a write of the same segment or notice succeeds: Clear may take
-   * them off the screen before they go again, and they must not wait on the screen.
+   * Writes that failed, kept with what they wrote until a write of the same segment or notice succeeds (or the segment,
+   * taken back, has its row removed): Clear may take them off the screen before they go again, and they must not wait on
+   * the screen.
    */
   failedSegments: Map<string, { leg: LegName; segment: HistorySegment }>;
   failedNotices: Map<string, { leg: LegName; notice: Leg['notices'][number] }>;
@@ -279,8 +280,10 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
       for (const g of sent) {
         // A retry held before it ran still carries everything: a newer write of the segment, gone or failed, stands.
         if (retained && r.failedSegments.get(g.id)?.segment !== g) continue;
-        r.failedSegments.set(g.id, { leg, segment: g });
         const t = r.segments.get(g.id);
+        // Taken back while it was on its way: its row is being removed, and its old text is never written again.
+        if (t?.takenBack) continue;
+        r.failedSegments.set(g.id, { leg, segment: g });
         if (t) t.dirty = true;
       }
     });
@@ -390,10 +393,12 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
       for (const n of leg.notices) shown.add(n.id);
       if (notices.length > 0 && !held(r, 'notices')) writeNotices(r, leg.leg, notices);
     }
-    // Failed writes the screen no longer shows (Clear): they go again from what they wrote.
+    // Failed writes the screen no longer shows (Clear): they go again from what they wrote — unless taken back, their
+    // row to be removed (Clear may have made the writer forget that before a write of them failed).
     if (!held(r, 'segments')) {
       for (const name of ['speaker', 'participant'] as const) {
-        const orphans = [...r.failedSegments.entries()].filter(([id, f]) => f.leg === name && !shown.has(id)).map(([, f]) => f.segment);
+        const orphans = [...r.failedSegments.entries()]
+          .filter(([id, f]) => f.leg === name && !shown.has(id) && !r.undroppedSegments.has(id)).map(([, f]) => f.segment);
         if (orphans.length > 0) writeSegments(r, name, orphans, true);
       }
     }
@@ -454,7 +459,8 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
       send(
         r,
         'segments',
-        () => port.dropSegments({ recordId: r.id, ids: [...taken] }),
+        // Removed: no failed write of them goes again (Clear alone keeps them; it takes nothing back).
+        () => port.dropSegments({ recordId: r.id, ids: [...taken] }).then(() => { for (const id of taken) r.failedSegments.delete(id); }),
         () => { for (const id of taken) r.undroppedSegments.add(id); },
       );
     }
