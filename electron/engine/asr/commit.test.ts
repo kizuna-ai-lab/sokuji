@@ -16,6 +16,9 @@ describe('tokenize', () => {
   it('treats the prolonged sound mark as Japanese', () => {
     expect(tokenize('コーヒー').map((t) => t.cjk)).toEqual([true, true, true, true]);
   });
+  it('keeps CJK punctuation as tokens (its script extensions are Han and Kana)', () => {
+    expect(tokenize('总统。雷、「ア・イ」').map((t) => t.norm)).toEqual(['总', '统', '。', '雷', '、', '「', 'ア', '・', 'イ', '」']);
+  });
 });
 
 describe('Commit', () => {
@@ -30,10 +33,35 @@ describe('Commit', () => {
     c.push('今天天气', 0.5); c.push('今天天气很', 0.7);
     expect(c.push('今天天气很好', 0.9).settled).toBe('今天天气');
   });
-  it('lifts the hold-back after 0.6 s of unchanged tokens and takes the trailing mark', () => {
+  it('lifts the hold-back after 0.6 s of unchanged tokens, but leaves a trailing sentence mark', () => {
     const c = new Commit();
     c.push('Hello there.', 0.5); c.push('Hello there.', 0.8);
-    expect(c.push('Hello there.', 1.1)).toEqual({ settled: 'Hello there.', tentative: '' });
+    expect(c.push('Hello there.', 1.1)).toEqual({ settled: 'Hello there', tentative: '.' });
+    expect(c.final('Hello there.')).toBe('Hello there.');
+  });
+  it('takes other trailing text at a pause', () => {
+    const c = new Commit();
+    c.push('he said “yes”', 0.5); c.push('he said “yes”', 0.8);
+    expect(c.push('he said “yes”', 1.1)).toEqual({ settled: 'he said “yes”', tentative: '' });
+  });
+  it('a pause mid-sentence leaves no mark behind when the speaker goes on', () => {
+    const c = new Commit();
+    for (const at of [0.5, 0.8, 1.1]) c.push('cannot be predicted with 100%.', at);
+    expect(c.settled).toBe('cannot be predicted with 100');
+    expect(c.final('cannot be predicted with 100% certainty.')).toBe('cannot be predicted with 100% certainty.');
+  });
+  it('never ends the settled text on a CJK mark, which is a token, so the next character is never taken for it', () => {
+    const c = new Commit();
+    c.push('特朗普与土耳其总统。', 2.2); c.push('特朗普与土耳其总统。', 2.7);
+    expect(c.push('特朗普与土耳其总统。雷吉。', 3.2).settled).toBe('特朗普与土耳其总统');
+    expect(c.push('特朗普与土耳其总统雷杰普', 3.7).tentative).toBe('雷杰普');
+    expect(c.final('特朗普与土耳其总统雷杰普·塔伊普·埃尔多安通话后发表了声明。'))
+      .toBe('特朗普与土耳其总统雷杰普·塔伊普·埃尔多安通话后发表了声明。');
+  });
+  it('a CJK mark the runs agree on settles with the character after it', () => {
+    const c = new Commit();
+    for (const at of [0.5, 0.7, 0.9]) c.push('今天很好。我们走吧', at);
+    expect(c.settled).toBe('今天很好。我们');
   });
   it('appends punctuation with the following word', () => {
     const c = new Commit();
@@ -51,6 +79,13 @@ describe('Commit', () => {
     const c = new Commit();
     for (const [h, at] of [['one two three', 0.5], ['one two three four', 1.0], ['one two three four five', 1.5]] as const) c.push(h, at);
     expect(c.push('completely different words here now', 2.0)).toEqual({ settled: 'one two three', tentative: ' here now' });
+  });
+  it('re-anchors past a word the hypothesis inserts before the last settled word, and never repeats it', () => {
+    const c = new Commit();
+    for (const [h, at] of [['studies that suggest that Nepalese', 0.5], ['studies that suggest that Nepalese U.', 1.0], ['studies that suggest that Nepalese UN peace.', 1.5]] as const) c.push(h, at);
+    expect(c.settled).toBe('studies that suggest that Nepalese');
+    expect(c.push('studies that suggest that the Nepalese UN peacekeeping battalion.', 2.0).tentative).toBe(' UN peacekeeping battalion.');
+    expect(c.final('studies that suggest that the Nepalese UN peacekeeping battalion.')).toBe('studies that suggest that Nepalese UN peacekeeping battalion.');
   });
   it('re-anchors across a number the model starts writing as digits', () => {
     const c = new Commit();
@@ -88,10 +123,10 @@ describe('Commit', () => {
       expect(words.filter((w) => w === 'think')).toHaveLength(1);
     });
   });
-  it('does not repeat a trailing mark taken at a pause when the text continues', () => {
+  it('settles a mark left at a pause with the next word, once', () => {
     const c = new Commit();
     for (const at of [0.5, 0.8, 1.1]) c.push('Hello there.', at);
-    expect(c.settled).toBe('Hello there.');
+    expect(c.settled).toBe('Hello there');
     c.push('Hello there. How are you', 2.0); c.push('Hello there. How are you', 2.2);
     const { settled, tentative } = c.push('Hello there. How are you', 2.4);
     expect(settled).toBe('Hello there. How are');

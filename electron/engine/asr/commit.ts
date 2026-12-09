@@ -27,8 +27,13 @@ export const COMMIT_DEFAULTS: CommitOptions = { agree: 3, anchor: 6, settleSec: 
 const CJK = /\p{scx=Han}|\p{scx=Hira}|\p{scx=Kana}|\p{scx=Hang}/u;
 const WORD = /[\p{L}\p{N}\p{M}'’]/u;
 const norm = (s: string): string => s.normalize('NFKC').toLowerCase();
+/** Marks that end a sentence; settle leaves one that ends the hypothesis, to settle with the next word or the final. */
+const SENTENCE_MARK = /[.!?。！？．｡]/u;
 
-/** CJK characters one token each, other scripts' runs of letters/digits/marks one token each; the rest separates. */
+/**
+ * CJK characters one token each, other scripts' runs of letters/digits/marks one token each; the rest separates.
+ * CJK punctuation (。、「」・) has Han or Kana in its script extensions, so it is a token too.
+ */
 export function tokenize(text: string): Token[] {
   const out: Token[] = [];
   let wordStart = -1;
@@ -72,12 +77,17 @@ export function anchorEnd(settled: readonly string[], hyp: readonly string[], m 
     }
     prev = cur;
   }
+  // Ties: an end on the tail's last token itself (a word inserted before it is not it), then the end nearest where
+  // `settled` would end if `hyp` just grew.
   let best = Infinity;
   let bj = 0;
+  let bOn = false;
   for (let j = 0; j <= hyp.length; j++) {
-    if (prev[j] < best || (prev[j] === best && Math.abs(j - settled.length) < Math.abs(bj - settled.length))) {
+    const on = j > 0 && hyp[j - 1] === tail[n - 1];
+    if (prev[j] < best || (prev[j] === best && (on !== bOn ? on : Math.abs(j - settled.length) < Math.abs(bj - settled.length)))) {
       best = prev[j];
       bj = j;
+      bOn = on;
     }
   }
   return best <= Math.floor(n / 3) ? bj : -1;
@@ -87,6 +97,7 @@ interface Hyp { text: string; toks: Token[] }
 
 const norms = (toks: readonly Token[]): string[] => toks.map((t) => t.norm);
 const ALNUM = /^[\p{L}\p{N}]$/u;
+const LETTER = /[\p{L}\p{N}]/u;
 const isNonCjkAlnum = (ch: string | undefined): boolean => !!ch && ALNUM.test(ch) && !CJK.test(ch.normalize('NFKC'));
 
 export class Commit {
@@ -145,12 +156,14 @@ export class Commit {
     const still = at - this.sameSince >= this.opts.settleSec;
     const hold = still || !rest.length ? 0 : rest[rest.length - 1].cjk ? 2 : 1;
     c = Math.min(c, rest.length - hold);
+    while (c > 0 && !LETTER.test(rest[c - 1].norm)) c--; // a mark token (CJK 。、) settles with the token after it
     if (c > 0) {
-      const lift = still && c === rest.length;
+      const trail = still && c === rest.length ? newest.text.slice(rest[c - 1].end) : '';
+      const lift = trail !== '' && !SENTENCE_MARK.test(trail); // a pause is not yet a sentence end
       const to = lift ? newest.text.length : rest[c - 1].end;
       const head = r0 > 0 ? this.afterSettled(newest.text.slice(newest.toks[r0 - 1].end, rest[0].end)) : newest.text.slice(0, rest[0].end);
       this.settledText += head + newest.text.slice(rest[0].end, to);
-      this.takenTail = lift ? newest.text.slice(rest[c - 1].end) : '';
+      this.takenTail = lift ? trail : '';
       this.settledNorms.push(...norms(rest.slice(0, c)));
       return { settled: this.settledText, tentative: newest.text.slice(to) };
     }
