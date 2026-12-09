@@ -3,7 +3,7 @@
  * file ("org/repo/dir/file.gguf"), plus pocket-tts-en's preset next to it; an id that is not a card is a bare repo id,
  * fetched whole.
  */
-import { asrModel, splitArtifact, translateModel, ttsModel, ttsModels, type AsrModel, type TtsModel } from '../catalog';
+import { asrModel, rungDownloadBytes, splitArtifact, translateModel, ttsModel, ttsModels, type AsrModel, type TtsModel } from '../catalog';
 import { fileMetadata, listRepoTree, type HubOptions } from './hub';
 
 /** (repo, repo-relative path[, pinned commit]): one file to fetch; no commit = `main`. */
@@ -143,9 +143,7 @@ export async function modelSizeAsync(modelId: string, opts: HubOptions = {}): Pr
   // A speech rung's artifact: the catalog knows its files' sizes, pinned or not.
   for (const card of ttsModels()) {
     const rung = card.deployments.find((d) => d.artifact === modelId);
-    if (rung && rung.estBytes) {
-      return rung.estBytes + [...rung.extraFiles, ...card.extraFiles].reduce((sum, [, size]) => sum + size, 0);
-    }
+    if (rung && rung.estBytes) return rungDownloadBytes(rung, card.extraFiles);
   }
   let total = 0;
   const [repo, fname] = splitArtifact(modelId);

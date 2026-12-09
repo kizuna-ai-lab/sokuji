@@ -42,6 +42,12 @@ export function deployment(
   };
 }
 
+/** What a rung downloads: its file (`estBytes`, 0 when unknown) plus the companions loaded with it, the rung's own and
+ *  the card's (a TTS card's `extraFiles`). */
+export function rungDownloadBytes(rung: Deployment, cardExtras: ReadonlyArray<readonly [string, number]> = []): number {
+  return (rung.estBytes ?? 0) + [...rung.extraFiles, ...cardExtras].reduce((sum, [, size]) => sum + size, 0);
+}
+
 /** The shape every card shares. */
 export interface ModelBase {
   readonly id: string;
