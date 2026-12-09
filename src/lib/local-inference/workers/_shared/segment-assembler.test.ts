@@ -96,6 +96,22 @@ describe('SegmentAssembler', () => {
     expect(posted[2]).toEqual({ msg: { type: 'drained', epoch: 1, seq: 3 }, transfer: [] });
   });
 
+  it('ignores confirm traces: the segments are the same with confirms interleaved', () => {
+    const { a, posted, frames } = assembler();
+    frames(0, 6);
+    a.trace({ kind: 'open', at: 512 });
+    a.trace({ kind: 'confirm' });
+    a.trace({ kind: 'close', from: 512, to: 2048, endedBy: 'silence' });
+    a.trace({ kind: 'open', at: 2048, press: 3 });
+    a.trace({ kind: 'confirm' });
+    a.trace({ kind: 'drop', from: 2048, to: 2560 });
+    a.trace({ kind: 'drained' });
+    expect(posted.map((p) => p.msg)).toEqual([
+      { type: 'segment', epoch: 1, seq: 1, audio: ramp(512, 1536), start: 512, end: 2048, endedBy: 'silence' },
+      { type: 'drained', epoch: 1, seq: 2 },
+    ]);
+  });
+
   it('starts at the epoch it is given', () => {
     const posted: DetectorOutput[] = [];
     const a = new SegmentAssembler({ post: (msg) => posted.push(msg), notify: () => {}, earliestNeeded: () => 0, epoch: 4 });

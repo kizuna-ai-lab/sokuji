@@ -75,6 +75,27 @@ describe('MarksRelay on hand-written traces', () => {
     expect(r.tokens()).toEqual(['start', '[0,768)', '[768,1536)', '[1536,2304)', 'end', '[2304,3072)', 'start', '[3072,3840)', 'cancel', '[3840,4608)']);
   });
 
+  it('posts confirm after start and after the frame that made the segment count', () => {
+    const r = rig();
+    r.frames(0, 2);
+    r.trace({ kind: 'open', at: 0 });
+    r.frames(2 * FRAME, 3);
+    r.trace({ kind: 'confirm' });
+    r.frames(5 * FRAME, 1);
+    r.trace({ kind: 'close', from: 0, to: 6 * FRAME, endedBy: 'silence' });
+    expect(r.tokens()).toEqual([
+      '[0,768)', 'start', '[768,1536)', '[1536,2304)', '[2304,3072)', '[3072,3840)', 'confirm', '[3840,4608)', 'end',
+    ]);
+  });
+
+  it('a confirm at the open, with no frame after it, follows the start mark', () => {
+    const r = rig();
+    r.trace({ kind: 'open', at: 0, press: 1 });
+    r.trace({ kind: 'confirm' });
+    r.frames(0, 1);
+    expect(r.tokens()).toEqual(['start', 'confirm', '[0,768)']);
+  });
+
   it('the start mark is placed right before the detecting frame, not at the pre-padded open.at; the pre-pad audio precedes it', () => {
     const r = rig();
     r.frames(0, 5); // frame 4 is the detecting frame
@@ -303,7 +324,15 @@ describe('MarksRelay over the core', () => {
     }
     expect(before).toEqual(w.input.slice(0, detecting.from * 1.5));
     expect(before.length).toBeGreaterThan(open.at * 1.5); // the pad span is already out
-    expect(w.out.filter((o) => o.type === 'mark').map((o) => (o as { event: string }).event)).toEqual(['start', 'end']);
+    expect(w.out.filter((o) => o.type === 'mark').map((o) => (o as { event: string }).event)).toEqual(['start', 'confirm', 'end']);
+  });
+
+  it('marks run start, confirm, end for a kept segment and start, cancel for a misfire', async () => {
+    const w = wired('auto', [...Array(3).fill(0.1), ...Array(6).fill(0.9), ...Array(8).fill(0.1), ...Array(2).fill(0.9), ...Array(10).fill(0.1)]);
+    for (let i = 0; i < 29; i++) await w.push(IN_FRAME);
+    await w.done();
+    expect(w.out.flatMap((o) => (o.type === 'mark' ? [o.event] : []))).toEqual(['start', 'confirm', 'end', 'start', 'cancel']);
+    expect(w.audio()).toEqual(w.input);
   });
 
   it("a cancelled press's tail is relayed before the next press's start; everything after that start is the next press's", async () => {
@@ -316,7 +345,7 @@ describe('MarksRelay over the core', () => {
     await w.push(IN_FRAME * 2);
     await w.done();
     expect(w.audio()).toEqual(w.input);
-    expect(w.out.flatMap((o) => (o.type === 'mark' ? [o.event] : []))).toEqual(['start', 'cancel', 'start', 'end']);
+    expect(w.out.flatMap((o) => (o.type === 'mark' ? [o.event] : []))).toEqual(['start', 'confirm', 'cancel', 'start', 'confirm', 'end']);
     const secondStart = w.out.findIndex((o, i) => o.type === 'mark' && o.event === 'start' && i > 0);
     const before = w.out.slice(0, secondStart).flatMap((o) => (o.type === 'audio' ? [...o.pcm] : []));
     const after = w.out.slice(secondStart).flatMap((o) => (o.type === 'audio' ? [...o.pcm] : []));
@@ -333,7 +362,7 @@ describe('MarksRelay over the core', () => {
     await w.push(800);
     await w.done();
     expect(w.audio()).toEqual(w.input);
-    expect(w.out.flatMap((o) => (o.type === 'mark' ? [o.event] : []))).toEqual(['start', 'end', 'start', 'end']);
+    expect(w.out.flatMap((o) => (o.type === 'mark' ? [o.event] : []))).toEqual(['start', 'confirm', 'end', 'start', 'confirm', 'end']);
     const firstEnd = w.out.findIndex((o) => o.type === 'mark' && o.event === 'end');
     const before = w.out.slice(0, firstEnd).flatMap((o) => (o.type === 'audio' ? [...o.pcm] : []));
     expect(before).toHaveLength(1200);

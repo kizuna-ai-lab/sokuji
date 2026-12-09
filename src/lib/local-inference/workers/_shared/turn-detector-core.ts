@@ -87,6 +87,8 @@ interface OpenSegment {
   continuation: boolean;
   /** Continuation: a frame at or above the negative threshold since the cut. */
   heard: boolean;
+  /** `confirm` has been traced for this segment. */
+  confirmed: boolean;
   /** Continuation: frames under the negative threshold while the processor is not speaking, counted as it counts them. */
   quiet: number;
 }
@@ -462,12 +464,16 @@ export class TurnDetectorCore {
       if (this.counts(this.endSegment(processor))) this.close(to, 'smart', smartTurnProbability);
       else this.drop(to);
     }
+    this.confirmIfCounts(processor);
 
     let cap = false;
     if (processor.speaking) cap = ++this.speechFrames >= vad.maxSpeechFrames;
     else this.speechFrames = 0;
     if (this.open && to - this.open.at >= vad.maxSegmentSamples) cap = true;
-    if (cap) this.cut(vad, to);
+    if (cap) {
+      this.cut(vad, to);
+      this.confirmIfCounts(processor);
+    }
 
     // Normal's silence rule for a continuation the processor is not speaking in.
     const open = this.open;
@@ -603,8 +609,26 @@ export class TurnDetectorCore {
 
   private openAt(at: number, continuation: boolean, press?: number): void {
     this.reopening = null;
-    this.open = { at, press, continuation, heard: false, quiet: 0 };
+    this.open = { at, press, continuation, heard: false, confirmed: false, quiet: 0 };
     this.o.trace({ kind: 'open', at, ...(press !== undefined ? { press } : {}) });
+    // A press counts from its first sample.
+    if (press !== undefined) this.confirm();
+  }
+
+  /**
+   * The first moment the open segment would count if it ended now: a continuation once heard, else once the processor
+   * is speaking and has counted minSpeech frames (the direct check: SpeechRealStart never fires with minSpeech 0).
+   */
+  private confirmIfCounts(processor: FrameProcessor): void {
+    const open = this.open;
+    if (!open || open.confirmed) return;
+    if (open.continuation ? open.heard : processor.speaking && processor.speechFrameCount >= processor.minSpeechFrames) this.confirm();
+  }
+
+  private confirm(): void {
+    const open = this.current();
+    open.confirmed = true;
+    this.o.trace({ kind: 'confirm' });
   }
 
   private close(to: number, endedBy: SegmentEndedBy, smartTurnProbability?: number): void {
