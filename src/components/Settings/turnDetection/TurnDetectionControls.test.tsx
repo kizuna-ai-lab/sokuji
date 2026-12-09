@@ -99,10 +99,10 @@ describe('TurnDetectionControls', () => {
   it('reports max speech in whole seconds, from 10 to 40', () => {
     render(<TurnDetectionControls scope={SHOWN} />);
     const maxSpeech = sliderFor('Max Speech Duration');
-    expect([maxSpeech.min, maxSpeech.max, maxSpeech.step]).toEqual(['10', '40', '5']);
+    expect([maxSpeech.min, maxSpeech.max, maxSpeech.step]).toEqual(['10', '40', '1']);
     expect(screen.getByText('30s')).toBeTruthy();
-    fireEvent.change(maxSpeech, { target: { value: '35' } });
-    expect(persistSetting).toHaveBeenCalledWith('settings.turnDetection.maxSpeech', 35);
+    fireEvent.change(maxSpeech, { target: { value: '12' } });
+    expect(persistSetting).toHaveBeenCalledWith('settings.turnDetection.maxSpeech', 12);
   });
 
   it('runs pre-speech padding from 0 to 2 s', () => {
