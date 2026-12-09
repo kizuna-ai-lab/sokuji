@@ -776,7 +776,7 @@
     "audioSettings": "ஒலி அமைப்புகள்"
   },
   "displayView": {
-    "button": "காட்சி: {{view}}",
+    "cycle": "காட்சி: {{view}} ({{next}}-க்கு மாற கிளிக் செய்யவும்)",
     "menu": "காட்சி",
     "expanded": "விரிவான",
     "compact": "சுருக்கமான",

@@ -24,7 +24,7 @@ import {
 } from '../../stores/subtitleStore';
 import { useSideModes } from '../Display/useSideModes';
 import { useViewSize } from '../Display/useViewSize';
-import { ViewMenuButton } from '../Display/ViewMenuButton';
+import { ViewCycleButton } from '../Display/ViewCycleButton';
 import type { ReadingLanguage } from '../../lib/reading/types';
 import DisplaySettingsPopover from '../Display/DisplaySettingsPopover';
 import type { SubtitleSurfaceKind } from './useSubtitleChrome';
@@ -234,7 +234,7 @@ const SubtitleBar: React.FC<Props> = ({
           <AArrowUp size={14} />
         </button>
         {/* The bar window is too short for the menu: on the desktop it opens in a child window, as the gear's popover does. */}
-        <ViewMenuButton surface="subtitle" className="subtitle-bar__btn" popoverHost={childWindowHost ? 'child-window' : 'floating'} />
+        <ViewCycleButton surface="subtitle" className="subtitle-bar__btn" />
         {/* No export here: on the desktop it lives in History, and the extension overlay's entries are only the
             newest few (lib/subtitle/wire.ts); its side panel keeps the menu. */}
         <button

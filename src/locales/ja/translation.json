@@ -776,7 +776,7 @@
     "audioSettings": "音声の設定"
   },
   "displayView": {
-    "button": "表示: {{view}}",
+    "cycle": "表示: {{view}}（クリックで{{next}}に切替）",
     "menu": "表示",
     "expanded": "詳細",
     "compact": "コンパクト",

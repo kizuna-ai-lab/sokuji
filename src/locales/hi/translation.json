@@ -776,7 +776,7 @@
     "audioSettings": "ऑडियो सेटिंग्स"
   },
   "displayView": {
-    "button": "दृश्य: {{view}}",
+    "cycle": "दृश्य: {{view}} ({{next}} पर स्विच करने के लिए क्लिक करें)",
     "menu": "दृश्य",
     "expanded": "विस्तृत",
     "compact": "कॉम्पैक्ट",

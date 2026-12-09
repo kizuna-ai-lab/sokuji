@@ -184,9 +184,10 @@ object per surface: `settings.common.focusView.main` and `settings.common.focusV
 
 ### Main window toolbar and caption bar
 
-- The Expanded/Compact toggle becomes a **view button**: it shows the current view's icon and opens a three-item menu
-  (Detailed, Compact, Focus), keyboard reachable, the current one checked. A cycling button was rejected: with three
-  states the next one cannot be read from the icon.
+- The Expanded/Compact toggle becomes a **view button** that cycles: each click goes to the next view (Detailed →
+  Compact → Focus → Detailed). It shows the current view's icon, and its tooltip and accessible name say both the view in
+  use and the one a click goes to ("View: Detailed (click for Compact)"), since the icon alone cannot. (A three-item menu
+  was built first; one click per switch was preferred in review.)
 - A− / A+ change the current view's size: the shared text size in Detailed and Compact, the big line in Focus.
 - The side-mode buttons on the toolbar and the caption bar act on the current view's `mine` / `theirs`, and so does the
   export menu's starting scope on the toolbar.
@@ -206,7 +207,7 @@ object per surface: `settings.common.focusView.main` and `settings.common.focusV
 - The two existing views are renamed wherever they are shown: "Expanded view" → **Detailed**, "Compact view" →
   **Compact** (zh 展开视图 → 详细, 紧凑视图 → 精简), in every locale.
 - New keys under `settingsPage.display.*` (view, views, the shared-settings line, the Focus rows and their choices),
-  `mainPanel.*` and `subtitle.bar.*` (the view button and its menu), in all 30 locales (`locales.consistency.test.ts`).
+  `displayView.*` (the view names and the view button's tooltip), in all 30 locales (`locales.consistency.test.ts`).
 
 ## Testing
 
@@ -218,6 +219,6 @@ object per surface: `settings.common.focusView.main` and `settings.common.focusV
 - **`FocusCaptions`**: last N after side filters, fade, alignment, the newest exchange's end kept.
 - **Settings page**: the view control sets each surface's view; the rows swap; the shared line under Detailed/Compact;
   the existing tests that click the "Compact view" switch move to the control.
-- **Toolbar and caption bar**: the view menu; A−/A+ act on the current view.
+- **Toolbar and caption bar**: the view button steps through the three views; A−/A+ act on the current view.
 - **E2E**: switch to the Focus view in Settings, run a fake session, see the head, big and small lines in the main window
   and in caption mode.

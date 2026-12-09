@@ -19,7 +19,7 @@ import { ExportMenuButton } from '../ExportButton';
 import DisplaySettingsPopover from '../../Display/DisplaySettingsPopover';
 import { useSideModes } from '../../Display/useSideModes';
 import { useViewSize } from '../../Display/useViewSize';
-import { ViewMenuButton } from '../../Display/ViewMenuButton';
+import { ViewCycleButton } from '../../Display/ViewCycleButton';
 import CaptionShareButton from '../../CaptionShare/CaptionShareButton';
 import { HearingButton } from '../HearingButton';
 import { useReadingTargets } from '../../../lib/reading/useReadingTargets';
@@ -168,7 +168,7 @@ const PanelToolbar: React.FC<PanelToolbarProps> = ({
         >
           <AArrowUp size={14} />
         </button>
-        <ViewMenuButton surface="conversation" className="font-size-btn" />
+        <ViewCycleButton surface="conversation" className="font-size-btn" />
         {/* Export */}
         {/* The export menu holds its own scope over the `Exporter`, seeded
             from the modes the rows show — not a pre-filtered item

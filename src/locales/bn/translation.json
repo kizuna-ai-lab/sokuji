@@ -776,7 +776,7 @@
     "audioSettings": "অডিও সেটিংস"
   },
   "displayView": {
-    "button": "ভিউ: {{view}}",
+    "cycle": "ভিউ: {{view}} ({{next}}-এ যেতে ক্লিক করুন)",
     "menu": "ভিউ",
     "expanded": "বিস্তারিত",
     "compact": "সংক্ষিপ্ত",

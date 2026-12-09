@@ -213,13 +213,13 @@ describe('PanelToolbar — font size in the Focus view', () => {
   });
 });
 
-// The compact toggle became a view menu (spec 2026-12-09, toolbar and caption bar).
-describe('PanelToolbar — view menu', () => {
-  it('names the current view, and picking Compact from its menu switches the main window to it', () => {
+// The compact toggle became a view button that cycles through the three views (spec 2026-12-09, toolbar and caption bar).
+describe('PanelToolbar — view button', () => {
+  it('switches the main window to the next view with one click', () => {
+    useConversationDisplayStore.setState({ view: 'expanded', compactMode: false });
     renderToolbar(['speaker']);
     expect(screen.queryByTitle('mainPanel.compactView')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'displayView.button' }));
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'displayView.compact' }));
+    fireEvent.click(screen.getByRole('button', { name: 'displayView.cycle' }));
     expect(useConversationDisplayStore.getState().view).toBe('compact');
     expect(useConversationDisplayStore.getState().compactMode).toBe(true);
   });

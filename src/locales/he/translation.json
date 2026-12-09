@@ -776,7 +776,7 @@
     "audioSettings": "הגדרות שמע"
   },
   "displayView": {
-    "button": "תצוגה: {{view}}",
+    "cycle": "תצוגה: {{view}} (לחץ כדי לעבור ל{{next}})",
     "menu": "תצוגה",
     "expanded": "מפורטת",
     "compact": "מצומצמת",

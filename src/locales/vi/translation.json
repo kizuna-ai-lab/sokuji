@@ -776,7 +776,7 @@
     "audioSettings": "Cài đặt âm thanh"
   },
   "displayView": {
-    "button": "Chế độ xem: {{view}}",
+    "cycle": "Chế độ xem: {{view}} (nhấp để chuyển sang {{next}})",
     "menu": "Chế độ xem",
     "expanded": "Chi tiết",
     "compact": "Thu gọn",

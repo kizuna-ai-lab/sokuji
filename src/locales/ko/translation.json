@@ -776,7 +776,7 @@
     "audioSettings": "오디오 설정"
   },
   "displayView": {
-    "button": "보기: {{view}}",
+    "cycle": "보기: {{view}} (클릭하여 {{next}}(으)로 전환)",
     "menu": "보기",
     "expanded": "자세히",
     "compact": "간략",

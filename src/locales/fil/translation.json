@@ -776,7 +776,7 @@
     "audioSettings": "Mga setting ng audio"
   },
   "displayView": {
-    "button": "View: {{view}}",
+    "cycle": "View: {{view}} (i-click para lumipat sa {{next}})",
     "menu": "View",
     "expanded": "Detalyado",
     "compact": "Compact",

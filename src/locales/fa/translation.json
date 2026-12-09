@@ -776,7 +776,7 @@
     "audioSettings": "تنظیمات صدا"
   },
   "displayView": {
-    "button": "نما: {{view}}",
+    "cycle": "نما: {{view}} (برای تغییر به {{next}} کلیک کنید)",
     "menu": "نما",
     "expanded": "مفصل",
     "compact": "فشرده",

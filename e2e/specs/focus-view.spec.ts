@@ -3,7 +3,7 @@ import { expect, test } from '../support/test';
 
 // The Focus view (spec 2026-12-09): picked on the Display page, the main window draws each exchange as one block, the
 // original small above its translation big; caption mode shows the newest few, and keeps the newest one's end in the
-// bar when that exchange alone is taller than the bar.
+// bar when that exchange alone is taller than the bar. On both, the view button steps to the next view.
 test('the Focus view in the main window and in caption mode', async ({ launchApp }) => {
   const sokuji = await launchApp({
     seed: {
@@ -36,6 +36,11 @@ test('the Focus view in the main window and in caption mode', async ({ launchApp
   const big = (await block.locator('.focus-line--big').boundingBox())!;
   expect(small.y + small.height).toBeLessThanOrEqual(big.y + 1);
 
+  // The toolbar's view button goes to the next view with one click: from Focus, back to Detailed.
+  await page.getByRole('button', { name: 'View: Focus (click for Detailed)' }).click();
+  await expect(page.locator('.focus-list')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'View: Detailed (click for Compact)' })).toBeVisible();
+
   // Caption mode, in its own Focus view: at most its two lines' exchanges.
   await page.getByRole('button', { name: 'Enter subtitle mode' }).click();
   const bar = page.locator('.focus-cap');
@@ -56,6 +61,10 @@ test('the Focus view in the main window and in caption mode', async ({ launchApp
   // its end is the part that shows.
   expect(last.y + last.height).toBeLessThanOrEqual(box.y + box.height + 1);
   expect(last.y).toBeGreaterThanOrEqual(box.y - 1);
+
+  // The caption bar's own view button: one click leaves Focus for Detailed there too.
+  await page.getByRole('button', { name: 'View: Focus (click for Detailed)' }).click();
+  await expect(page.locator('.focus-cap')).toHaveCount(0);
 
   expect(sokuji.errors).toEqual([]);
   await sokuji.close();

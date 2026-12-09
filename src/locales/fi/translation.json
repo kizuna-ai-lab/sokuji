@@ -776,7 +776,7 @@
     "audioSettings": "Ääniasetukset"
   },
   "displayView": {
-    "button": "Näkymä: {{view}}",
+    "cycle": "Näkymä: {{view}} (vaihda näkymään {{next}} napsauttamalla)",
     "menu": "Näkymä",
     "expanded": "Tarkka",
     "compact": "Kompakti",

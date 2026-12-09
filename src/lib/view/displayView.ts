@@ -4,8 +4,13 @@
  */
 export type DisplayView = 'expanded' | 'compact' | 'focus';
 
-/** In menu order. */
+/** In the order the view button steps through them, and the settings page lists them. */
 export const DISPLAY_VIEWS: readonly DisplayView[] = ['expanded', 'compact', 'focus'];
+
+/** The view one click of the view button goes to: the next in order, after the last the first. */
+export function nextView(view: DisplayView): DisplayView {
+  return DISPLAY_VIEWS[(DISPLAY_VIEWS.indexOf(view) + 1) % DISPLAY_VIEWS.length];
+}
 
 /**
  * The view to open in: the stored one when this version knows it, else the one the old compact switch implies

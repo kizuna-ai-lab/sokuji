@@ -16,7 +16,7 @@ import useSettingsStore from '../../stores/settingsStore';
 import { useFocusView } from '../../stores/focusViewStore';
 import { DISPLAY_VIEWS, type DisplayView } from '../../lib/view/displayView';
 import DisplaySettingsPopover from '../Display/DisplaySettingsPopover';
-import { useViewLabels } from '../Display/ViewMenuButton';
+import { useViewLabels } from '../Display/ViewCycleButton';
 import { usePlan } from '../../lib/plan/fromStores';
 import { transcriptionAccount } from '../../lib/plan/read';
 import { useReadingTargets } from '../../lib/reading/useReadingTargets';

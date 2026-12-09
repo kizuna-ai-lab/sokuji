@@ -776,7 +776,7 @@
     "audioSettings": "音频设置"
   },
   "displayView": {
-    "button": "视图：{{view}}",
+    "cycle": "视图：{{view}}（点击切换到{{next}}）",
     "menu": "视图",
     "expanded": "详细",
     "compact": "精简",

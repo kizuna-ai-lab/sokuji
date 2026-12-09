@@ -776,7 +776,7 @@
     "audioSettings": "ఆడియో సెట్టింగ్‌లు"
   },
   "displayView": {
-    "button": "వీక్షణ: {{view}}",
+    "cycle": "వీక్షణ: {{view}} ({{next}}కి మారడానికి క్లిక్ చేయండి)",
     "menu": "వీక్షణ",
     "expanded": "వివరణాత్మక",
     "compact": "కాంపాక్ట్",

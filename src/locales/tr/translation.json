@@ -776,7 +776,7 @@
     "audioSettings": "Ses ayarları"
   },
   "displayView": {
-    "button": "Görünüm: {{view}}",
+    "cycle": "Görünüm: {{view}} ({{next}} görünümüne geçmek için tıklayın)",
     "menu": "Görünüm",
     "expanded": "Ayrıntılı",
     "compact": "Kompakt",

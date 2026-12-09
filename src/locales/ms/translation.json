@@ -776,7 +776,7 @@
     "audioSettings": "Tetapan audio"
   },
   "displayView": {
-    "button": "Paparan: {{view}}",
+    "cycle": "Paparan: {{view}} (klik untuk menukar ke {{next}})",
     "menu": "Paparan",
     "expanded": "Terperinci",
     "compact": "Padat",

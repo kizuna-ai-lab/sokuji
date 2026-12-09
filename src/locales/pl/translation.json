@@ -776,7 +776,7 @@
     "audioSettings": "Ustawienia dźwięku"
   },
   "displayView": {
-    "button": "Widok: {{view}}",
+    "cycle": "Widok: {{view}} (kliknij, aby przełączyć na {{next}})",
     "menu": "Widok",
     "expanded": "Szczegółowy",
     "compact": "Kompaktowy",

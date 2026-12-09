@@ -776,7 +776,7 @@
     "audioSettings": "Pengaturan audio"
   },
   "displayView": {
-    "button": "Tampilan: {{view}}",
+    "cycle": "Tampilan: {{view}} (klik untuk beralih ke {{next}})",
     "menu": "Tampilan",
     "expanded": "Detail",
     "compact": "Ringkas",

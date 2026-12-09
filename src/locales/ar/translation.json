@@ -776,7 +776,7 @@
     "audioSettings": "إعدادات الصوت"
   },
   "displayView": {
-    "button": "العرض: {{view}}",
+    "cycle": "العرض: {{view}} (انقر للتبديل إلى {{next}})",
     "menu": "العرض",
     "expanded": "مفصّل",
     "compact": "مضغوط",

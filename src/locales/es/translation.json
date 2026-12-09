@@ -776,7 +776,7 @@
     "audioSettings": "Configuración de audio"
   },
   "displayView": {
-    "button": "Vista: {{view}}",
+    "cycle": "Vista: {{view}} (haz clic para cambiar a {{next}})",
     "menu": "Vista",
     "expanded": "Detallada",
     "compact": "Compacta",

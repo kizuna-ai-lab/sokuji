@@ -776,7 +776,7 @@
     "audioSettings": "การตั้งค่าเสียง"
   },
   "displayView": {
-    "button": "มุมมอง: {{view}}",
+    "cycle": "มุมมอง: {{view}} (คลิกเพื่อเปลี่ยนเป็น{{next}})",
     "menu": "มุมมอง",
     "expanded": "แบบละเอียด",
     "compact": "แบบกะทัดรัด",

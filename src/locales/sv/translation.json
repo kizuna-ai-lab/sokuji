@@ -776,7 +776,7 @@
     "audioSettings": "Ljudinställningar"
   },
   "displayView": {
-    "button": "Vy: {{view}}",
+    "cycle": "Vy: {{view}} (klicka för att byta till {{next}})",
     "menu": "Vy",
     "expanded": "Detaljerad",
     "compact": "Kompakt",

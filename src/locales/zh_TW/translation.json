@@ -776,7 +776,7 @@
     "audioSettings": "音訊設定"
   },
   "displayView": {
-    "button": "檢視：{{view}}",
+    "cycle": "檢視：{{view}}（點擊切換到{{next}}）",
     "menu": "檢視",
     "expanded": "詳細",
     "compact": "精簡",

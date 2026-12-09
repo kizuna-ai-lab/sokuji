@@ -776,7 +776,7 @@
     "audioSettings": "Audio-instellingen"
   },
   "displayView": {
-    "button": "Weergave: {{view}}",
+    "cycle": "Weergave: {{view}} (klik om over te schakelen naar {{next}})",
     "menu": "Weergave",
     "expanded": "Gedetailleerd",
     "compact": "Compact",

@@ -50,9 +50,9 @@ vi.mock('../Display/useViewSize', () => ({
     return { size: viewSize.size, min: 12, max: 64, setSize: viewSize.setSize };
   },
 }));
-vi.mock('../Display/ViewMenuButton', () => ({
-  ViewMenuButton: (p: { surface: string; popoverHost?: string }) =>
-    require('react').createElement('div', { 'data-testid': 'view-menu', 'data-surface': p.surface, 'data-host': p.popoverHost ?? 'floating' }),
+vi.mock('../Display/ViewCycleButton', () => ({
+  ViewCycleButton: (p: { surface: string }) =>
+    require('react').createElement('div', { 'data-testid': 'view-button', 'data-surface': p.surface }),
 }));
 // The gear popover's child window, drawn in place so the popover's props can be read.
 vi.mock('./ChildWindowPopover', async (importOriginal) => ({
@@ -105,20 +105,14 @@ beforeEach(() => {
   popover.readingTargets = undefined;
 });
 
-// Three views (spec 2026-12-09, toolbar and caption bar): a view menu in place of the compact toggle; A− / A+ and the
-// side buttons act on the current view's settings; readings are offered in the views that draw them.
+// Three views (spec 2026-12-09, toolbar and caption bar): a view button that cycles through them in place of the
+// compact toggle; A− / A+ and the side buttons act on the current view's settings; readings are offered in the views
+// that draw them.
 describe('SubtitleBar view controls', () => {
-  it("has a view menu in place of the compact toggle, its menu in a child window on the desktop", () => {
+  it("has caption mode's view button in place of the compact toggle", () => {
     render(<SubtitleBar {...baseProps} surface="electron" />);
-    const menu = screen.getByTestId('view-menu');
-    expect(menu.getAttribute('data-surface')).toBe('subtitle');
-    expect(menu.getAttribute('data-host')).toBe('child-window');
+    expect(screen.getByTestId('view-button').getAttribute('data-surface')).toBe('subtitle');
     expect(screen.queryByRole('button', { name: /compact view|expanded view/i })).toBeNull();
-  });
-
-  it('keeps the view menu floating in the extension overlay', () => {
-    render(<SubtitleBar {...baseProps} surface="extension-overlay" />);
-    expect(screen.getByTestId('view-menu').getAttribute('data-host')).toBe('floating');
   });
 
   it("steps the current view's size by 2, and stops at its range's end", () => {
