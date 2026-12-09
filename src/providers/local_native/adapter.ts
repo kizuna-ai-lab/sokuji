@@ -103,8 +103,11 @@ class NativeSession implements AdapterSession {
 
   private nextRef: Ref = 1;
   private utterances = 0;
-  /** The open source segment. `seg`: the engine's segment its live text came from (offline re-runs only). */
-  private utterance: { ref: Ref; origin: string; text: string; seg?: number } | null = null;
+  /**
+   * The open source segment. `seg`: the engine's segment its live text came from (offline re-runs only). `live`: its
+   * latest live partial's heard — how much of `text` is settled, and when its letters were heard; set only for live text.
+   */
+  private utterance: { ref: Ref; origin: string; text: string; seg?: number; live?: Heard } | null = null;
   /** `start` marks sent to the sidecar since its ASR was initialised: the engine numbers segments by the same count. */
   private starts = 0;
   /** The segment between a `start` and its `end` or `cancel`; null between segments. */
@@ -478,8 +481,9 @@ class NativeSession implements AdapterSession {
     asr.onResult = (result) => this.final(result);
     asr.onError = (error) => {
       this.frame('in', 'local.native.asr.error', { error });
-      // One chunk failed (#578 ruling 10): close what the utterance showed, and drop its cut. Jobs it queued still run.
-      this.abandonUtterance();
+      // One chunk failed (#578 ruling 10): close what the utterance showed — of live text, only what was settled — and
+      // drop its cut. Jobs it queued still run.
+      this.failUtterance();
       this.cut?.reset();
       this.emit('degraded', { code: 'transcription_failed', message: error });
     };
@@ -514,7 +518,10 @@ class NativeSession implements AdapterSession {
     const lead = raw.length - raw.trimStart().length;
     const stable = Math.min(Math.max(live.stableLen - lead, 0), text.length);
     const span = this.heardSpan(live, text);
-    this.show(raw, { pieces: span ? heardIn(text, span)?.pieces ?? [] : [], stableLen: stable }, live.seg);
+    const heard: Heard = { pieces: span ? heardIn(text, span)?.pieces ?? [] : [], stableLen: stable };
+    this.show(raw, heard, live.seg);
+    // Shown (a text with no letter is not): kept, so a failed final closes with the settled part alone.
+    if (this.utterance?.text === text) this.utterance.live = heard;
     if (this.config.translation) this.translateSettled(text, stable);
   }
 
@@ -530,11 +537,11 @@ class NativeSession implements AdapterSession {
 
   /**
    * Live text that must not stand: a cancelled segment's (a cancelled push-to-talk press), one whose final came back
-   * empty, or an older segment's a newer one finds still open. The text is taken back — emptied in the take-back form
-   * and closed — and the jobs it queued that have not started are dropped. One already translating finishes: what was
-   * spoken cannot be unsaid. `rerun`: the empty final's re-run stats, for the Logs.
+   * empty or failed with nothing settled, or an older segment's a newer one finds still open. The text is taken back —
+   * emptied in the take-back form and closed — and the jobs it queued that have not started are dropped. One already
+   * translating finishes: what was spoken cannot be unsaid. `rerun`: the empty final's re-run stats, for the Logs.
    */
-  private retract(reason: 'cancel' | 'empty' | 'stale', rerun?: AsrRerunStats): void {
+  private retract(reason: 'cancel' | 'empty' | 'stale' | 'error', rerun?: AsrRerunStats): void {
     const current = this.utterance;
     if (!current) return;
     this.utterance = null;
@@ -653,6 +660,30 @@ class NativeSession implements AdapterSession {
     const recognition = Number.isFinite(result.recognitionTimeMs) ? Math.max(0, result.recognitionTimeMs) : 0;
     const endAt = this.request.clock.now() - recognition;
     return { startAt: endAt - duration, endAt, total: weightOfText(text), taken: 0 };
+  }
+
+  /**
+   * The utterance's final failed. Live text never stands as final text past what was settled: its segment closes with
+   * the settled part alone, stated all stable with the times its letters were heard, and the cutter is given that part
+   * closed, so its last sentence is translated too; with nothing settled, the segment is taken back. A segment never
+   * shown live closes as shown.
+   */
+  private failUtterance(): void {
+    const current = this.utterance;
+    if (!current?.live) {
+      this.abandonUtterance();
+      return;
+    }
+    const settled = current.text.slice(0, current.live.stableLen).trimEnd();
+    if (countSkeleton(settled) === 0) {
+      this.retract('error');
+      return;
+    }
+    this.utterance = null;
+    const pieces = current.live.pieces.filter((p) => p.at + p.len <= settled.length);
+    this.emit('segmentText', { ref: current.ref, text: settled, heard: { pieces, stableLen: settled.length } });
+    this.emit('segmentClosed', { ref: current.ref, origin: current.origin });
+    if (this.config.translation) this.translateFinal(settled, current.origin);
   }
 
   /** The utterance ends without a final to translate: its segment closes as shown, and its cutter goes (jobs it queued still run). */

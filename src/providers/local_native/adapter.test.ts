@@ -962,17 +962,33 @@ describe('live text from an offline recognizer (pseudo-streaming, #291)', () => 
     conformant(t.log, en);
   });
 
-  it('an ASR error drops the cutter; jobs already enqueued still run', async () => {
+  it('a failed final keeps only the settled text, and its last settled sentence is translated', async () => {
     const t = await open(liveConfig(), en);
+    t.clock.advance(5000);
     t.turns.mark('start');
     t.turns.mark('confirm');
-    t.asr.partial('One. Two', live(6));
-    t.asr.partial('One. Two. Three', live(11));
+    t.asr.partial('One. Two', live(4));
+    // "One. Two." is settled, " Three" is not; "One." is followed by a settled letter, so it is sent.
+    t.asr.partial('One. Two. Three', live(9));
+    expect(jobs(t)).toEqual(['One.']);
     t.turns.mark('end');
     t.asr.fail('decode failed');
-    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: 'One. Two. Three', closed: true }]);
+    const [source] = ofKind(t.log, 'segmentOpened').filter((o) => o.side === 'source');
+    // Closed with the settled prefix only, stated all stable, with the times its letters were heard.
+    const texts = sourceTexts(t.log);
+    const last = texts[texts.length - 1];
+    expect(last).toMatchObject({ ref: source.ref, text: 'One. Two.', heard: { stableLen: 9 } });
+    expect(last.heard!.pieces.map((p) => p.at)).toEqual([0, 1, 2, 5, 6, 7]);
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: 'One. Two.', closed: true }]);
+    expect(framesOf(t.log, 'local.native.asr.retract')).toEqual([]);
+    // History stores only the settled sentences, with their given times.
+    const { added } = createSegmentCut().update({ text: last.text, final: true, openedAt: 0, marks: [], heard: last.heard, now: 5000 });
+    expect(added.map((s) => [s.text, s.timeKind])).toEqual([['One.', 'given'], ['Two.', 'given']]);
+    // The last settled sentence, held for a following letter, is translated too; the tentative word never is.
     await translateAll(t, 0);
     expect(jobs(t)).toEqual(['One.', 'Two.']);
+    expect(segments(t.log, 'translation').map((s) => s.origin)).toEqual(['u1', 'u1']);
+    expect(ofKind(t.log, 'degraded')).toEqual([expect.objectContaining({ code: 'transcription_failed' })]);
     // The next utterance has its own cutter: all of it is translated, from its start.
     t.turns.mark('start');
     t.turns.mark('confirm');
@@ -981,7 +997,30 @@ describe('live text from an offline recognizer (pseudo-streaming, #291)', () => 
     t.asr.final('One. Two. Three.');
     await translateAll(t, 2);
     expect(jobs(t)).toEqual(['One.', 'Two.', 'One.', 'Two. Three.']);
+    conformant(t.log, en);
+  });
+
+  it('a failed final with nothing settled takes its segment back', async () => {
+    const t = await open(liveConfig(), en);
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('Uh huh', live(0));
+    t.turns.mark('end');
+    t.asr.fail('decode failed');
+    const [source] = ofKind(t.log, 'segmentOpened').filter((o) => o.side === 'source');
+    // Never closed as shown: its tentative words would be stored as final text. Taken back as a cancel takes it back.
+    expect(events(t.log).filter((e) => e.kind === 'segmentText' || e.kind === 'segmentClosed').slice(-2)).toEqual([
+      { kind: 'segmentText', payload: { ref: source.ref, text: '', heard: { pieces: [], stableLen: 0 } } },
+      { kind: 'segmentClosed', payload: { ref: source.ref, origin: 'u1' } },
+    ]);
+    expect(framesOf(t.log, 'local.native.asr.retract')).toEqual([expect.objectContaining({ reason: 'error', text: 'Uh huh' })]);
     expect(ofKind(t.log, 'degraded')).toEqual([expect.objectContaining({ code: 'transcription_failed' })]);
+    // The next utterance opens its own segment.
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('Hello', live(0, 2));
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: '', closed: true }, { origin: 'u2', text: 'Hello', closed: false }]);
+    expect(jobs(t)).toEqual([]);
     conformant(t.log, en);
   });
 
