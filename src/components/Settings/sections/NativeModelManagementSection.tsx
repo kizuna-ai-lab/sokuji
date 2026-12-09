@@ -16,6 +16,7 @@ import {
   formatTps,
   resolvedTierState,
   formatMemMb,
+  nativeFileBytes,
   statusReposFor,
   buildBackendTooltipRows,
   pinsFromSelections,
@@ -195,10 +196,13 @@ const NativeModelCard: React.FC<{
     return variantProps.variants.find((v) => v.id === chosenId);
   }, [variantProps, ready]);
 
-  // Resolved variant label shown post-download: "FP8 · 7.8 GB"
+  // Resolved variant label shown post-download: "FP8 · 7.8 GB". The size is that quant's own: `sizes` holds the
+  // model's default quant's, which is another file whenever the one on disk is not the default.
   const resolvedVariantLabel = useMemo(() => {
-    if (!chosenVariant || !ready || sizeMb === null) return null;
-    return `${chosenVariant.computeType.toUpperCase()} · ${formatMemMb(sizeMb)}`;
+    if (!chosenVariant || !ready) return null;
+    const mb = chosenVariant.sizeBytes ? Math.round(chosenVariant.sizeBytes / 1e6) : sizeMb;
+    if (mb === null) return null;
+    return `${chosenVariant.computeType.toUpperCase()} · ${formatMemMb(mb)}`;
   }, [chosenVariant, ready, sizeMb]);
 
   // Cards whose license needs acknowledging (spec.license.requiresConsent) gate
@@ -795,15 +799,15 @@ export const NativeModelManagementSection: React.FC<{
     />
   );
 
-  // Storage footer: bytes used ≈ sum of download sizes for cached models (deduped by repo id).
+  // Storage footer: bytes used ≈ sum of download sizes for cached models (deduped by repo id), each the quant on disk.
   const usedBytes = useMemo(() => {
     const seen = new Set<string>();
     let total = 0;
     for (const id of allDownloadIds) {
-      if (statuses[id] === 'ready' && !seen.has(id)) { seen.add(id); total += sizes[id] || 0; }
+      if (statuses[id] === 'ready' && !seen.has(id)) { seen.add(id); total += nativeFileBytes(id, sizes, catalog, statusRepos); }
     }
     return total;
-  }, [allDownloadIds, statuses, sizes]);
+  }, [allDownloadIds, statuses, sizes, catalog, statusRepos]);
   const usedMb = Math.round(usedBytes / 1e6);
   const readyIds = useMemo(
     () => [...new Set(allDownloadIds.filter((id) => statuses[id] === 'ready'))],

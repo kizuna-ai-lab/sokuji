@@ -984,6 +984,33 @@ describe('NativeModelManagementSection — a recognition model\'s one quant', ()
     }
   });
 
+  // The model's own size (`sizes`) is its default quant's; a ready card names the quant on disk, so it must give that
+  // quant's size too, or Q8_0 (2.3 GB) reads "Q8_0 · 1.4 GB", the Q4_K_M size.
+  it("gives the size of the quant on disk once downloaded, not the model's default quant's", async () => {
+    const info = catalogModelFor({ repo: 'handy-computer/cohere-transcribe-03-2026-gguf' })!;
+    const measured = info.quant.toLowerCase();
+    const other = measured === 'q4_k_m' ? 'q8_0' : 'q4_k_m';
+    const variant = (id: string, sizeBytes: number, downloaded: boolean) => ({ id, computeType: id, repo: `handy-computer/cohere-transcribe-03-2026-gguf/cohere-${id}.gguf`, sizeBytes, needBytes: sizeBytes, supported: true, recommended: false, downloaded });
+    mockCatalogOverride = {
+      'cohere-transcribe-03-2026': {
+        id: 'cohere-transcribe-03-2026', name: 'Cohere Transcribe', languages: ['ja', 'en'], recommended: true, tiers: [], order: 0, kind: 'asr',
+        repo: 'handy-computer/cohere-transcribe-03-2026-gguf', sizeBytes: 1_404_711_296,
+        variants: [variant(measured, 2_352_361_856, true), variant(other, 1_404_711_296, false)],
+      } as unknown as NativeModelInfo,
+    };
+    mockStatuses['cohere-transcribe-03-2026'] = 'ready';
+    mockSizes['cohere-transcribe-03-2026'] = 1_404_711_296;
+    try {
+      render(<NativeModelManagementSection stageFilter="asr" settings={mockSettings} update={mockUpdate} pair={{ source: 'ja', target: 'en' }} />);
+      const card = await screen.findByTestId('model-card-cohere-transcribe-03-2026');
+      expect(await within(card).findByTestId('variant-resolved-cohere-transcribe-03-2026')).toHaveTextContent(`${measured.toUpperCase()} · 2.3 GB`);
+    } finally {
+      mockCatalogOverride = null;
+      delete mockStatuses['cohere-transcribe-03-2026'];
+      delete mockSizes['cohere-transcribe-03-2026'];
+    }
+  });
+
   // Review on #888: the quant picker said when a quant would run on the CPU here, or not fit at all; the one fixed quant
   // must still say so before it is downloaded.
   it("says when the one quant would run on the CPU here, or would not fit, before it is downloaded", async () => {
