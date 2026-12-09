@@ -334,6 +334,47 @@ describe('live text: re-runs during speech (offline)', () => {
     expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 3.2]);   // the next utterance: no re-run
   });
 
+  it('a too-slow first re-run cut short by the end mark still turns re-runs off', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    const running = speak(h.eng, 0.5);
+    await tick();
+    h.clock.ms += 600;                                       // already over 0.5 s when the end mark comes
+    const end = h.eng.mark('end');
+    expect(h.backend.calls[0].signal?.aborted).toBe(true);
+    h.backend.fail(0, Object.assign(new Error('asr_run: cancelled'), { status: -5 }));
+    expect(await running).toEqual([]);
+    await tick();
+    h.backend.answer(1, 'hello');
+    expect(await end).toMatchObject([{ type: 'result', text: 'hello' }]);
+    await speak(h.eng, 1);
+    await h.eng.mark('start');
+    void speak(h.eng, 2);
+    await tick();
+    expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 1.2]);   // the next utterance: no re-run
+  });
+
+  it('a fast first re-run cut short by the end mark leaves re-runs on', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    const running = speak(h.eng, 0.5);
+    await tick();
+    h.clock.ms += 300;
+    const end = h.eng.mark('end');
+    h.backend.answer(0, 'hel');                              // finished after the abort: stale
+    expect(await running).toEqual([]);
+    await tick();
+    h.backend.answer(1, 'hello');
+    await end;
+    await speak(h.eng, 1);
+    await h.eng.mark('start');
+    void speak(h.eng, 0.5);
+    await tick();
+    expect(h.backend.calls.map((c) => c.seconds)).toEqual([1.2, 1.2, 1.2]);   // the next utterance re-runs
+  });
+
   it('an end mark aborts the running re-run and the final follows it', async () => {
     const h = await liveEngine(true);
     await h.eng.mark('start');

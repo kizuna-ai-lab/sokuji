@@ -413,7 +413,12 @@ export class AsrEngine {
       }
       const ms = engineSeams.now() - t0;
       if (utt.controller === controller) utt.controller = null;
-      if (this.utt !== utt || !this.inSpeech || this.gen !== gen) return [];
+      if (this.utt !== utt || !this.inSpeech || this.gen !== gen) {
+        // Cut short or stale: nothing is sent. An abort only ends a run sooner, so an utterance's first re-run (same
+        // session) already over RERUN_STOP_S still shows the device is too slow.
+        if (this.gen === gen && utt.runs === 0 && ms / 1000 > RERUN_STOP_S) this.rerunsOff = true;
+        return [];
+      }
       return this.rerunDone(utt, samples.length, hypothesis, ms);
     });
   }
