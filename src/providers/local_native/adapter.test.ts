@@ -90,6 +90,13 @@ describe('opening', () => {
     conformant(b.log, speaking);
   });
 
+  it('asr init asks for partials when the config does', async () => {
+    const on = await open(config({ asr: { modelId: 'asr-a', device: 'auto', partials: true } }));
+    expect(on.asr.inits[0]).toMatchObject({ partials: true });
+    const off = await open(config());
+    expect(off.asr.inits[0]).not.toHaveProperty('partials');
+  });
+
   it('says each model loaded, and hands each plan to the host (#578 ruling 14)', async () => {
     const t = await open(config({ tts: TTS }), speaking);
     expect(ofKind(t.log, 'loading')).toEqual([

@@ -180,7 +180,7 @@ class NativeSession implements AdapterSession {
         const startedAt = request.clock.now();
         let report: NativeInitReport;
         try {
-          report = await this.asr.init({ language: source, modelId: config.asr.modelId, device: config.asr.device, variant: config.asr.variant });
+          report = await this.asr.init({ language: source, modelId: config.asr.modelId, device: config.asr.device, variant: config.asr.variant, ...(config.asr.partials ? { partials: true } : {}) });
         } catch (error) {
           throw new Error(`ASR engine init failed: ${describeCause(error)}`);
         }

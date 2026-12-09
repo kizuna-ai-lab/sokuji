@@ -12,15 +12,28 @@ describe('Local Native settings', () => {
   ];
 
   it("reads the old slice's saved fields as they are, with one new field", () => {
-    expect(Object.keys(LOCAL_NATIVE_DEFAULTS).sort()).toEqual([...OLD_SLICE_FIELDS, 'participantSystemPrompt'].sort());
+    expect(Object.keys(LOCAL_NATIVE_DEFAULTS).sort()).toEqual([...OLD_SLICE_FIELDS, 'participantSystemPrompt', 'liveText'].sort());
   });
 
   it("keeps the old slice's defaults", () => {
     expect(LOCAL_NATIVE_DEFAULTS).toEqual({
       selections: {}, ttsVoice: '',
       asrDevice: 'auto', translationDevice: 'auto', ttsDevice: 'auto',
-      useTemplateMode: true, systemPrompt: '', participantSystemPrompt: '',
+      useTemplateMode: true, systemPrompt: '', participantSystemPrompt: '', liveText: true,
     });
+  });
+
+  it('defaults liveText to true', () => {
+    expect(LOCAL_NATIVE_DEFAULTS.liveText).toBe(true);
+  });
+
+  it('keeps a stored false', () => {
+    expect(migrateLocalNativeSettings({ ...LOCAL_NATIVE_DEFAULTS, liveText: false }).liveText).toBe(false);
+  });
+
+  it('an old store without liveText reads true', () => {
+    const { liveText: _omit, ...old } = LOCAL_NATIVE_DEFAULTS;
+    expect(migrateLocalNativeSettings(old).liveText).toBe(true);
   });
 
   it('never offers AUTO, offers a target for every source, and starts ja → en', () => {

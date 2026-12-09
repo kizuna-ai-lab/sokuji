@@ -25,6 +25,8 @@ export interface LocalNativeSettings {
   systemPrompt: string;
   /** Advanced-mode prompt for the reverse direction (default '', empty = the speaker's). */
   participantSystemPrompt: string;
+  /** Re-run the offline recognizer during speech so text appears sooner (default on; streaming models ignore it). */
+  liveText: boolean;
 }
 
 export const LOCAL_NATIVE_DEFAULTS: LocalNativeSettings = {
@@ -36,6 +38,7 @@ export const LOCAL_NATIVE_DEFAULTS: LocalNativeSettings = {
   useTemplateMode: true,
   systemPrompt: '',
   participantSystemPrompt: '',
+  liveText: true,
 };
 
 const DEVICES: readonly NativeDevice[] = ['auto', 'cpu', 'gpu'];
@@ -49,7 +52,7 @@ const deviceOf = (v: unknown): NativeDevice =>
  */
 export function migrateLocalNativeSettings(stored: Readonly<Record<string, unknown>>): LocalNativeSettings {
   const s = stored as unknown as LocalNativeSettings;
-  return { ...s, asrDevice: deviceOf(s.asrDevice), translationDevice: deviceOf(s.translationDevice), ttsDevice: deviceOf(s.ttsDevice) };
+  return { ...s, asrDevice: deviceOf(s.asrDevice), translationDevice: deviceOf(s.translationDevice), ttsDevice: deviceOf(s.ttsDevice), liveText: s.liveText !== false };
 }
 
 /**
