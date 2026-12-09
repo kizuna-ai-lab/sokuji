@@ -105,7 +105,17 @@ describe('opening', () => {
     expect((t.host as ReturnType<typeof createFakeNativeHost>).plans.map((p) => [p.stage, p.plan.model, p.plan.device])).toEqual([
       ['asr', 'asr-a', 'cpu'], ['translation', 'mt-a', 'cpu'], ['tts', 'tts-a', 'cpu'],
     ]);
+    const asrReady = (log: typeof t.log) => ofKind(log, 'frame').filter((f) => f.type === 'local.native.init.asr.ready').map((f) => f.payload);
+    // A report without a warm-up says none.
+    expect(asrReady(t.log)).toEqual([{ model: 'asr-a', device: 'cpu', backend: 'ct2', computeType: 'int8', loadTimeMs: 3 }]);
     conformant(t.log, speaking);
+    // A GPU plan's warm-up is in the Logs line beside the load time.
+    const w = begin();
+    w.asr.ready({ loadTimeMs: 3, device: 'cuda', backend: 'native_asr', computeType: 'q8_0', warmupMs: 420 });
+    w.translation.ready();
+    w.turns.ready();
+    await w.starting;
+    expect(asrReady(w.log)).toEqual([{ model: 'asr-a', device: 'cuda', backend: 'native_asr', computeType: 'q8_0', loadTimeMs: 3, warmupMs: 420 }]);
   });
 
   it('an ASR load that fails rejects the start and ends every seam', async () => {

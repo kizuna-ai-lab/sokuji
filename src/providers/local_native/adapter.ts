@@ -256,6 +256,8 @@ class NativeSession implements AdapterSession {
       ...(report.tokensPerSec !== undefined ? { tokensPerSec: report.tokensPerSec } : {}),
       ...(report.memoryBytes !== undefined ? { memoryBytes: report.memoryBytes } : {}),
       loadTimeMs: report.loadTimeMs ?? elapsedMs,
+      // A GPU ASR plan's warm-up before `ready` (none on other plans).
+      ...(report.warmupMs !== undefined ? { warmupMs: report.warmupMs } : {}),
     });
     if (report.fallbackReason) this.frame('in', `local.native.init.${stage}.fallback`, { model, fallbackReason: report.fallbackReason });
     this.host.plan(stage, { ...report, model, device });
