@@ -115,8 +115,6 @@ function piecesOf(items: readonly Item[], maxChars: number): BandPiece[] {
     const from = whole.length - whole.trimStart().length;
     const to = whole.trimEnd().length;
     const person = run[0].person;
-    // Absolute in the segment, so trimming does not move it: the run's last stated one.
-    const stableEnd = run.reduce<number | undefined>((last, item) => item.stableEnd ?? last, undefined);
     const marked = run[0].segmentId !== undefined && person !== undefined && person !== previousPerson;
     if (run[0].segmentId !== undefined) previousPerson = person;
     let at = 0;
@@ -133,7 +131,9 @@ function piecesOf(items: readonly Item[], maxChars: number): BandPiece[] {
           text,
           before,
           ...(item.segmentId !== undefined ? { segmentId: item.segmentId, start: (item.start ?? 0) + (start - at) } : {}),
-          ...(stableEnd !== undefined ? { stableEnd } : {}),
+          // The item's own: absolute in the segment and clamped to its row, so trimming does not move it, and each row
+          // splits where the segment's settled text ends inside it.
+          ...(item.stableEnd !== undefined ? { stableEnd: item.stableEnd } : {}),
           ...(item.notice ? { notice: item.notice } : {}),
           ...(item.person !== undefined ? { person: item.person } : {}),
           ...(first && marked ? { mark: true as const } : {}),
