@@ -53,6 +53,7 @@ import { getEnvironment, isElectron, isExtension } from '../../utils/environment
 import { useReadingTargets } from '../../lib/reading/useReadingTargets';
 import { ConversationList, type NoticeAction } from '../Conversation/ConversationList';
 import { FocusList } from '../Focus/FocusList';
+import { focusColours } from '../Focus/focusColours';
 import { useSideModes } from '../Display/useSideModes';
 import { useFocusView } from '../../stores/focusViewStore';
 import { SystemRow } from '../Conversation/SystemRow';
@@ -458,8 +459,8 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
                 readings={showReadings ? readingTargets : undefined}
                 items={focusDrawn} lit={lit}
                 settings={focusView}
-                // Unset, the big line follows the theme as the translation colour does.
-                bigColor={focusView.bigColor ?? colours.translationTextColor}
+                // Unset, the big line follows the scheme the background reads as, as an unset translation colour does.
+                bigColor={focusColours('conversation', focusView, colours.bgColor).big}
                 noticeAction={noticeAction}
                 empty={emptyState}
               />

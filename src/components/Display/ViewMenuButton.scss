@@ -1,0 +1,47 @@
+@use '../../styles/tokens' as tk;
+@use '../Settings/shared/variables' as vars;
+
+// The view menu: the export menu's look (ExportButton.scss), three radio items.
+.view-menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  background: vars.$bg-popover;
+  border: 1px solid vars.$border-default;
+  border-radius: 6px;
+  box-shadow: 0 6px 16px vars.$shadow;
+  z-index: 9999;
+}
+
+.view-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: transparent;
+  border: none;
+  color: vars.$text-secondary;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+  border-radius: 4px;
+
+  &:hover,
+  &:focus {
+    background: vars.$bg-hover;
+    color: vars.$text-primary;
+  }
+
+  &:focus-visible {
+    outline: 2px solid vars.$text-primary;
+    outline-offset: -2px;
+  }
+
+  // The view in use: its check, in the same green the export menu's checked boxes use.
+  .view-menu__check {
+    width: 14px;
+    margin-left: auto;
+    color: tk.$color-speaker;
+  }
+}

@@ -11,6 +11,8 @@ import type { LegName } from '../../../lib/conversation/types';
 import PanelToolbar from './PanelToolbar';
 import { useLiveNotes } from '../../../lib/notes/live/liveStore';
 import { useLiveNotesLayout } from '../../../lib/notes/live/livePanel';
+import { useFocusViewStore } from '../../../stores/focusViewStore';
+import { FOCUS_DEFAULTS } from '../../../lib/view/focusView';
 
 
 // react-i18next: return the key itself, so an assertion against
@@ -82,7 +84,8 @@ afterEach(() => {
   cleanup();
   exportCalls.length = 0;
   useSettingsStore.setState({ speakerDisplayMode: 'both', participantDisplayMode: 'both' });
-  useConversationDisplayStore.setState({ fontSize: 14, compactMode: false });
+  useConversationDisplayStore.setState({ fontSize: 14, view: 'expanded', compactMode: false });
+  useFocusViewStore.setState({ conversation: { ...FOCUS_DEFAULTS.conversation } });
 });
 
 describe('PanelToolbar — display-mode buttons', () => {
@@ -200,14 +203,25 @@ describe('PanelToolbar — font size', () => {
   });
 });
 
-describe('PanelToolbar — compact mode', () => {
-  it('toggles compactMode and aria-pressed', () => {
+describe('PanelToolbar — font size in the Focus view', () => {
+  it("moves the Focus view's big size by 2, and leaves the size Detailed and Compact share", () => {
+    useConversationDisplayStore.setState({ view: 'focus', compactMode: false });
     renderToolbar(['speaker']);
-    const button = screen.getByTitle('mainPanel.compactView');
-    expect(button.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(button);
+    fireEvent.click(screen.getByTitle('mainPanel.increaseFontSize'));
+    expect(useFocusViewStore.getState().conversation.size).toBe(FOCUS_DEFAULTS.conversation.size + 2);
+    expect(useConversationDisplayStore.getState().fontSize).toBe(14);
+  });
+});
+
+// The compact toggle became a view menu (spec 2026-12-09, toolbar and caption bar).
+describe('PanelToolbar — view menu', () => {
+  it('names the current view, and picking Compact from its menu switches the main window to it', () => {
+    renderToolbar(['speaker']);
+    expect(screen.queryByTitle('mainPanel.compactView')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'displayView.button' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'displayView.compact' }));
+    expect(useConversationDisplayStore.getState().view).toBe('compact');
     expect(useConversationDisplayStore.getState().compactMode).toBe(true);
-    expect(screen.getByTitle('mainPanel.expandedView').getAttribute('aria-pressed')).toBe('true');
   });
 });
 

@@ -1408,5 +1408,15 @@ describe('MainPanel under the translations-only display mode', () => {
       expect(speakerButtonMode(container)).toBe('source');
       expect(useFocusViewStore.getState().conversation.mine).toBe('translation');
     });
+
+    it("draws an unset big colour in the scheme's colour, not in a colour picked for Detailed's translations", async () => {
+      act(() => {
+        useConversationDisplayStore.setState({ view: 'focus', compactMode: false, translationTextColor: '#ff00ff' });
+      });
+      const { container } = await renderPanel();
+      const display = container.querySelector<HTMLElement>('.focus-display')!;
+      expect(display.style.getPropertyValue('--focus-big-color')).toBe('#e8e8e8');
+      act(() => { useConversationDisplayStore.setState({ translationTextColor: null }); });
+    });
   });
 });

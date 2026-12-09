@@ -5,7 +5,7 @@ import type { Entry } from '../../lib/projection/types';
 import type { ReadingLanguage } from '../../lib/reading/types';
 import type { LegFilters } from '../../lib/view/filter';
 import { focusItems, playedChars, type FocusItem } from '../../lib/view/focus';
-import type { FocusViewSettings } from '../../lib/view/focusView';
+import { FOCUS_CAPTION_COLOR, type FocusViewSettings } from '../../lib/view/focusView';
 import { noticeText } from '../../lib/view/noticeText';
 import { FocusExchange } from './FocusExchange';
 import { focusStyle } from './FocusList';
@@ -22,9 +22,6 @@ export interface FocusCaptionsProps {
   /** The reading languages, on the big line; the desktop's caption window only. */
   readings?: ReadonlySet<ReadingLanguage>;
 }
-
-/** Caption mode's big colour when the user set none. */
-export const FOCUS_CAPTION_COLOR = '#ffffff';
 
 /**
  * Caption mode in the Focus view: the newest few exchanges after the side filters, pinned to the bottom of the bar,

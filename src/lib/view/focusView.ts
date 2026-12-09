@@ -67,6 +67,11 @@ export const FOCUS_DEFAULTS: Readonly<Record<FocusSurface, Readonly<FocusViewSet
   subtitle: Object.freeze({ ...SHARED, size: 32, smallScale: 65 }),
 });
 
+/** Caption mode's big colour until one is set. */
+export const FOCUS_CAPTION_COLOR = '#ffffff';
+/** An unset small colour: the big colour at this share (%) over the background. */
+export const FOCUS_SMALL_MIX = 58;
+
 export const FOCUS_RANGES = {
   size: { min: 12, max: 64, step: 2 },
   smallScale: { min: 40, max: 100, step: 5 },
