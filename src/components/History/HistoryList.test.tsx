@@ -629,7 +629,7 @@ describe('HistoryList styles: Select', () => {
     expect(rule).toMatch(/background:/);
     // The count and the two buttons stay together; they wrap as a group on a narrow page.
     const actions = css.match(/\.history-content__actions\s*\{([^}]*)\}/)?.[1] ?? '';
-    expect(actions).toMatch(/margin-left:\s*auto/);
+    expect(actions).toMatch(/margin-inline-start:\s*auto/);
     expect(css).not.toMatch(/\.history-select-bar/);
   });
 });
