@@ -87,4 +87,26 @@ describe('cutSegment', () => {
   it('is one row when segmentation is off', () => {
     expect(cutSegment(seg({ text: 'One. Two.' }), off)).toHaveLength(1);
   });
+
+  describe('stableEnd', () => {
+    const heard = (stableLen: number) => ({ pieces: [], stableLen });
+    it('sets stableEnd only on open rows with a stable length, clamped per row', () => {
+      const rows = cutSegment(seg({ text: 'One. Two.', final: false, heard: heard(2) }), sentences);
+      expect(rows.map((r) => r.stableEnd)).toEqual([2, 4]);
+    });
+    it('clamps stableEnd to the row', () => {
+      const rows = cutSegment(seg({ text: 'One. Two.', final: false, heard: heard(99) }), sentences);
+      expect(rows.map((r) => r.stableEnd)).toEqual([4, 9]);
+    });
+    it('a closed segment has no stableEnd, nor does an open one without heard, nor a translation', () => {
+      for (const s of [
+        seg({ text: 'One.', final: true, heard: heard(2) }),
+        seg({ text: 'One.', final: false }),
+        seg({ text: 'One.', final: false, side: 'translation', heard: heard(2) }),
+      ]) {
+        const [r] = cutSegment(s, sentences);
+        expect('stableEnd' in r).toBe(false);
+      }
+    });
+  });
 });

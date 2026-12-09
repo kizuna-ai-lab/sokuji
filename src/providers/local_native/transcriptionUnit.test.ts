@@ -79,7 +79,7 @@ describe('the config it builds', () => {
     const s = shared();
     const c = buildNativeTranscription(context, { ...LOCAL_NATIVE_DEFAULTS, asrDevice: 'gpu' }, s) as LocalNativeConfig;
     expect(c).toEqual({
-      asr: { modelId: 'asr-a', device: 'gpu' },
+      asr: { modelId: 'asr-a', device: 'gpu', partials: true },
       vad: { threshold: 0.3, minSilenceDuration: 1.4, minSpeechDuration: 0.4, maxSpeechDuration: 30, preSpeechPadDuration: 0.8 },
       limit: { maxSpeechSeconds: 19 },
       translation: null,
@@ -87,6 +87,28 @@ describe('the config it builds', () => {
       transcribesAlone: true,
       host: s.nativeModels,
     });
+  });
+
+  // Live text when another provider translates (spec §4, free combinations): the same asr stage as the whole session's.
+  const streamingCard = () => shared('asr-a', {
+    nativeModels: fakeNativeModels({
+      resolve: () => ({ asr: resolved('asr-a'), translation: resolved('mt-a'), tts: resolved('tts-a'), notes: [], prunes: [] }),
+      catalog: () => ({ 'asr-a': { streaming: true } }) as never,
+    }),
+  });
+  const asrOf = (s: SharedSettings, liveText: boolean) => (buildNativeTranscription(context, { ...LOCAL_NATIVE_DEFAULTS, liveText }, s) as LocalNativeConfig).asr;
+
+  it('an offline model with liveText asks for partials', () => {
+    expect(asrOf(shared(), true)).toEqual({ modelId: 'asr-a', device: 'auto', partials: true });
+  });
+
+  it('a streaming model never asks for partials, and says it streams', () => {
+    expect(asrOf(streamingCard(), true)).toEqual({ modelId: 'asr-a', device: 'auto', streaming: true });
+    expect(asrOf(streamingCard(), false)).toEqual({ modelId: 'asr-a', device: 'auto', streaming: true });
+  });
+
+  it('liveText off asks for none', () => {
+    expect(asrOf(shared(), false)).toEqual({ modelId: 'asr-a', device: 'auto' });
   });
 
   it('refuses a direction with no recognition model (no_asr)', () => {

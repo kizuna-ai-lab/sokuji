@@ -143,3 +143,33 @@ describe('formatClock', () => {
     expect(formatClock(d.getTime())).toBe('09:05');
   });
 });
+
+describe('focusItems — the line’s stable point', () => {
+  const stableOf = (source: Row[]) => blocks(focusItems([exchange('e', source, [])], BOTH))[0].lines[0].stable;
+  const open = (id: string, text: string, stableEnd: number, extra: Partial<Row> = {}) =>
+    row(id, 'source', text, { final: false, stableEnd, ...extra });
+
+  it('takes the row the stable point falls in when one open segment spans several rows', () => {
+    expect(stableOf([
+      open('a', 'Hello there. ', 13, { key: 'a:0' }),
+      open('a', 'How are you', 15, { key: 'a:1', start: 13, end: 24 }),
+    ])).toBe(15);
+  });
+
+  it('counts a closed segment before the open one, and the space joining them', () => {
+    expect(stableOf([row('o', 'source', 'Older'), open('n', ' Hello world', 6, { end: 12 })])).toBe(11);
+  });
+
+  it('takes the last open run that is not settled whole', () => {
+    expect(stableOf([open('o1', 'Hello', 5), open('o2', 'world', 2)])).toBe(8);
+  });
+
+  it('joins CJK runs without a space', () => {
+    expect(stableOf([row('c', 'source', '今日は。'), open('d', 'いい天気', 2)])).toBe(6);
+  });
+
+  it('states no stable point when every open row is settled whole or none is open', () => {
+    expect(stableOf([open('a', 'Hello', 5)])).toBeUndefined();
+    expect(stableOf([row('a', 'source', 'Hello')])).toBeUndefined();
+  });
+});

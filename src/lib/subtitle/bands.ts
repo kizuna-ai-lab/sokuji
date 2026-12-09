@@ -27,6 +27,8 @@ export interface BandPiece {
   segmentId?: SegmentId;
   /** Where `text` begins in its segment's text; absent on a notice. */
   start?: number;
+  /** Where settled text ends in the segment (absolute, like `start`); absent when nothing is unsettled. */
+  stableEnd?: number;
   /** Set on a notice's piece. */
   notice?: NoticeEntry;
   /** The person's display number, on a labelled leg's row. */
@@ -58,6 +60,7 @@ interface Item {
   text: string;
   segmentId?: SegmentId;
   start?: number;
+  stableEnd?: number;
   notice?: NoticeEntry;
   person?: number;
 }
@@ -80,7 +83,7 @@ export function buildBands(
       if (!showsSide(filters[entry.leg], side)) continue;
       const band = items.get(`${entry.leg}-${side}`)!;
       for (const row of side === 'source' ? entry.source : entry.translation) {
-        band.push({ key: row.key, text: row.text, segmentId: row.segmentId, start: row.start, ...(person !== undefined ? { person } : {}) });
+        band.push({ key: row.key, text: row.text, segmentId: row.segmentId, start: row.start, ...(row.stableEnd !== undefined ? { stableEnd: row.stableEnd } : {}), ...(person !== undefined ? { person } : {}) });
       }
     }
   }
@@ -128,6 +131,9 @@ function piecesOf(items: readonly Item[], maxChars: number): BandPiece[] {
           text,
           before,
           ...(item.segmentId !== undefined ? { segmentId: item.segmentId, start: (item.start ?? 0) + (start - at) } : {}),
+          // The item's own: absolute in the segment and clamped to its row, so trimming does not move it, and each row
+          // splits where the segment's settled text ends inside it.
+          ...(item.stableEnd !== undefined ? { stableEnd: item.stableEnd } : {}),
           ...(item.notice ? { notice: item.notice } : {}),
           ...(item.person !== undefined ? { person: item.person } : {}),
           ...(first && marked ? { mark: true as const } : {}),

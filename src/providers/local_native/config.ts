@@ -44,7 +44,7 @@ export interface NativeStageConfig {
  */
 export interface LocalNativeConfig {
   /** `streaming`: the card runs on the streaming backend, whose result durations count from the stream's start. */
-  asr: NativeStageConfig & { streaming?: true };
+  asr: NativeStageConfig & { streaming?: true; partials?: true };
   /** The app's turn detection (`settings.turnDetection.*`), as the detector reads it. */
   vad: VadWebConfig;
   /** The longest speech one segment runs: {@link NATIVE_LIMIT}. */
@@ -76,6 +76,18 @@ export function localInstructions(context: SessionContext, s: LocalNativeSetting
 
 function stage(resolved: { modelId: string; variant?: string }, device: NativeDevice): NativeStageConfig {
   return { modelId: resolved.modelId, ...(resolved.variant ? { variant: resolved.variant } : {}), device };
+}
+
+/**
+ * The recognition stage, as the whole session and the transcription unit both ask for it: a streaming card says it
+ * streams (from the catalog) and never asks for partials; an offline one asks for live partials while `liveText` is on.
+ */
+export function asrStage(resolved: { modelId: string; variant?: string }, s: LocalNativeSettings, facts: NativeModels): LocalNativeConfig['asr'] {
+  const streams = !!facts.catalog()[resolved.modelId]?.streaming;
+  return {
+    ...stage(resolved, s.asrDevice),
+    ...(streams ? { streaming: true as const } : s.liveText ? { partials: true as const } : {}),
+  };
 }
 
 /**
@@ -138,7 +150,7 @@ export function buildLocalNative(
     translation = { ...stage(resolved.translation, s.translationDevice), instructions, wrapTranscript };
   }
 
-  const asr = { ...stage(resolved.asr, s.asrDevice), ...(facts.catalog()[resolved.asr.modelId]?.streaming ? { streaming: true as const } : {}) };
+  const asr = asrStage(resolved.asr, s, facts);
   const config: LocalNativeConfig = {
     asr,
     vad: vadConfigOf(shared.turnDetection ?? TURN_DETECTION_DEFAULTS, true),

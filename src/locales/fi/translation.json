@@ -1091,6 +1091,8 @@
     "streaming": "Suoratoisto",
     "clonesVoices": "Kloonaa ääniä",
     "cloneOnly": "Vain mallit, jotka voivat kloonata äänen",
+    "liveText": "Näytä teksti puhuessa",
+    "liveTextHelp": "Suorittaa tunnistuksen uudelleen puheen aikana, jotta teksti ja käännökset näkyvät aiemmin. Käyttää enemmän GPU:ta tai CPU:ta.",
     "faster": "Nopeampi",
     "gradeNone": "Tarkkuutta ({{language}}) ei ole mitattu",
     "speedNone": "Nopeutta ei ole mitattu",

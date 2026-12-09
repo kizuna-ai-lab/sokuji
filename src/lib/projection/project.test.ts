@@ -115,6 +115,8 @@ describe('createProjector', () => {
   });
 
   it('leaves out an exchange with no text on either side', () => {
+    const takenBack = seg('speaker', { text: '', final: true, heard: { pieces: [], stableLen: 0 } });
+    expect(createProjector().project([legOf('speaker', [takenBack])], DEFAULT_PROJECTION)).toEqual([]);
     const empty = seg('speaker', { text: '', final: false });
     expect(createProjector().project([legOf('speaker', [empty])], DEFAULT_PROJECTION)).toEqual([]);
   });
@@ -135,5 +137,11 @@ describe('sameRow', () => {
     expect(sameRow({ ...r, person: '1.1' }, { ...r, person: '1.1' })).toBe(true);
     expect(sameRow({ ...r, person: '1.1' }, { ...r, person: '1.2' })).toBe(false);
     expect(sameRow(r, { ...r, person: '1.1' })).toBe(false);
+  });
+  it('sees a stable-length-only change', () => {
+    const r = { key: 'a:0', segmentId: 'a', side: 'source' as const, start: 0, end: 4, text: 'abcd', final: false };
+    expect(sameRow({ ...r, stableEnd: 2 }, { ...r, stableEnd: 2 })).toBe(true);
+    expect(sameRow({ ...r, stableEnd: 2 }, { ...r, stableEnd: 3 })).toBe(false);
+    expect(sameRow(r, { ...r, stableEnd: 2 })).toBe(false);
   });
 });

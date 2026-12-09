@@ -1091,6 +1091,8 @@
     "streaming": "Streaming",
     "clonesVoices": "Nakakapag-clone ng boses",
     "cloneOnly": "Mga model lang na kayang mag-clone ng boses",
+    "liveText": "Ipakita ang teksto habang nagsasalita",
+    "liveTextHelp": "Pinapatakbong muli ang recognizer habang nagsasalita para mas maaga lumabas ang teksto at mga salin. Mas maraming GPU o CPU ang gagamitin.",
     "faster": "Mas mabilis",
     "gradeNone": "Hindi sinukat ang katumpakan sa {{language}}",
     "speedNone": "Hindi sinukat ang bilis",

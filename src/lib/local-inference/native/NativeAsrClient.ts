@@ -1,11 +1,14 @@
-import type { ServerMsg } from './nativeProtocol';
+import type { AsrRerunStats, ServerMsg, VadMarkEvent } from './nativeProtocol';
 import { SidecarConnection, INIT_REQUEST_TIMEOUT_MS, type ISidecarConnection } from './SidecarConnection';
 
-export interface NativeAsrResult { text: string; startSample?: number; durationMs: number; recognitionTimeMs: number; }
+export interface NativeAsrResult { text: string; startSample?: number; durationMs: number; recognitionTimeMs: number; rerun?: AsrRerunStats; }
+
+/** What an offline model's live partial adds to its text: how much of it is settled, and what the run cost. */
+export interface LivePartial { stableLen: number; durationMs: number; recognitionTimeMs: number; seg?: number }
 
 export class NativeAsrClient {
   onResult: ((r: NativeAsrResult) => void) | null = null;
-  onPartialResult: ((text: string) => void) | null = null;
+  onPartialResult: ((text: string, live?: LivePartial) => void) | null = null;
   onStatus: ((m: string) => void) | null = null;
   onError: ((e: string) => void) | null = null;
   private conn: ISidecarConnection;
@@ -16,10 +19,17 @@ export class NativeAsrClient {
   }
 
   private onPush(msg: ServerMsg): void {
-    if (msg.type === 'partial') { this.onPartialResult?.(msg.text); return; }
+    if (msg.type === 'partial') {
+      if (msg.stableLen === undefined) { this.onPartialResult?.(msg.text); return; }
+      this.onPartialResult?.(msg.text, {
+        stableLen: msg.stableLen, durationMs: msg.durationMs ?? 0, recognitionTimeMs: msg.recognitionTimeMs ?? 0,
+        ...(msg.seg === undefined ? {} : { seg: msg.seg }),
+      });
+      return;
+    }
     // ASR results are pushed without an id — they are not replies to a request.
     if (msg.type === 'result') {
-      this.onResult?.({ text: msg.text, startSample: msg.startSample, durationMs: msg.durationMs, recognitionTimeMs: msg.recognitionTimeMs });
+      this.onResult?.({ text: msg.text, startSample: msg.startSample, durationMs: msg.durationMs, recognitionTimeMs: msg.recognitionTimeMs, ...(msg.rerun ? { rerun: msg.rerun } : {}) });
       return;
     }
     // Feeder errors during streaming arrive id-less (see sidecar server.py on_binary).
@@ -29,14 +39,14 @@ export class NativeAsrClient {
   }
 
   async init(
-    language = '', modelId?: string, sampleRate = 24000, device?: string, variant?: string,
-  ): Promise<{ loadTimeMs: number; backend?: string; device?: string; computeType?: string; rtf?: number; memoryBytes?: number; fallbackReason?: string }> {
+    language = '', modelId?: string, sampleRate = 24000, device?: string, variant?: string, partials?: boolean,
+  ): Promise<{ loadTimeMs: number; backend?: string; device?: string; computeType?: string; rtf?: number; memoryBytes?: number; fallbackReason?: string; warmupMs?: number }> {
     this.onStatus?.('[native-asr] init…');
     const msg = await this.conn.request({
-      type: 'asr_init', language, model: modelId, sampleRate, device, variant,
+      type: 'asr_init', language, model: modelId, sampleRate, device, variant, ...(partials ? { partials: true } : {}),
     }, { timeoutMs: INIT_REQUEST_TIMEOUT_MS });
     const r = msg as Extract<ServerMsg, { type: 'ready' }>;
-    return { loadTimeMs: r.loadTimeMs, backend: r.backend, device: r.device, computeType: r.computeType, rtf: r.rtf, memoryBytes: r.memoryBytes, fallbackReason: r.fallbackReason };
+    return { loadTimeMs: r.loadTimeMs, backend: r.backend, device: r.device, computeType: r.computeType, rtf: r.rtf, memoryBytes: r.memoryBytes, fallbackReason: r.fallbackReason, warmupMs: r.warmupMs };
   }
 
   feedAudio(samples: Int16Array, _sampleRate: number): void {
@@ -45,7 +55,7 @@ export class NativeAsrClient {
 
   /** Forward a client-VAD edge to the sidecar (fire-and-forget; interleaves
    *  with the binary PCM in connection order). */
-  sendVadMark(event: 'start' | 'end' | 'cancel'): void {
+  sendVadMark(event: VadMarkEvent): void {
     this.conn.send({ type: 'vad_mark', event });
   }
 

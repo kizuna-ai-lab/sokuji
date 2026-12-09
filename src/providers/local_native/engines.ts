@@ -1,7 +1,8 @@
 import { SAMPLE_RATE } from '../../lib/contract/adapter';
-import { NativeAsrClient } from '../../lib/local-inference/native/NativeAsrClient';
+import { NativeAsrClient, type LivePartial } from '../../lib/local-inference/native/NativeAsrClient';
 import { NativeTranslateClient } from '../../lib/local-inference/native/NativeTranslateClient';
 import { NativeTtsClient } from '../../lib/local-inference/native/NativeTtsClient';
+import type { AsrRerunStats, VadMarkEvent } from '../../lib/local-inference/native/nativeProtocol';
 import { SidecarConnection, type ISidecarConnection } from '../../lib/local-inference/native/SidecarConnection';
 import type { Clock } from '../../lib/contract/clock';
 import { TurnDetector } from '../../lib/local-inference/engine/TurnDetector';
@@ -34,16 +35,16 @@ export interface NativeTtsReady extends NativeInitReport {
 }
 
 export interface NativeAsrLike {
-  init(o: { language: string; modelId: string; device: NativeDevice; variant?: string }): Promise<NativeInitReport>;
+  init(o: { language: string; modelId: string; device: NativeDevice; variant?: string; partials?: boolean }): Promise<NativeInitReport>;
   /** Contract-rate pcm, sent as is: the socket copies it. */
   feedAudio(pcm: Int16Array): void;
   /** A VAD edge; the sidecar cuts its utterances on these (spec Amendment A1 of the sidecar design). */
-  sendVadMark(event: 'start' | 'end' | 'cancel'): void;
+  sendVadMark(event: VadMarkEvent): void;
   flush(): Promise<void>;
   dispose(): void;
-  /** The cumulative hypothesis for the utterance, never a delta. */
-  onPartialResult: ((text: string) => void) | null;
-  onResult: ((r: { text: string; durationMs: number; recognitionTimeMs: number }) => void) | null;
+  /** The cumulative hypothesis for the utterance, never a delta. `live` only when the engine sent a stable length (an offline model's re-run). */
+  onPartialResult: ((text: string, live?: LivePartial) => void) | null;
+  onResult: ((r: { text: string; durationMs: number; recognitionTimeMs: number; rerun?: AsrRerunStats }) => void) | null;
   /** An id-less error push: one chunk failed, the engine goes on. */
   onError: ((message: string) => void) | null;
   onClosed: ((message: string) => void) | null;
@@ -88,7 +89,7 @@ export interface NativeTurnsLike {
   /** The leg's audio, relayed in order. */
   onAudio: ((pcm: Int16Array) => void) | null;
   /** A turn edge, between the samples it separates. */
-  onMark: ((event: 'start' | 'end' | 'cancel') => void) | null;
+  onMark: ((event: VadMarkEvent) => void) | null;
   /** Everything held at a drain has been delivered (audio and marks) before this. */
   onDrained: (() => void) | null;
   /** The detector failed or died: no more turns will come. */
@@ -111,14 +112,14 @@ export function nativeAsr(clock: Clock, conn: ISidecarConnection = new SidecarCo
     onResult: null,
     onError: null,
     onClosed: null,
-    init: ({ language, modelId, device, variant }) => client.init(language, modelId, SAMPLE_RATE, device, variant),
+    init: ({ language, modelId, device, variant, partials }) => client.init(language, modelId, SAMPLE_RATE, device, variant, partials),
     feedAudio: (pcm) => client.feedAudio(pcm, SAMPLE_RATE),
     sendVadMark: (event) => client.sendVadMark(event),
     flush: () => client.flush(),
     dispose: () => client.dispose(),
   };
-  client.onPartialResult = (text) => asr.onPartialResult?.(text);
-  client.onResult = (r) => asr.onResult?.({ text: r.text, durationMs: r.durationMs, recognitionTimeMs: r.recognitionTimeMs });
+  client.onPartialResult = (text, live) => (live ? asr.onPartialResult?.(text, live) : asr.onPartialResult?.(text));
+  client.onResult = (r) => asr.onResult?.({ text: r.text, durationMs: r.durationMs, recognitionTimeMs: r.recognitionTimeMs, ...(r.rerun ? { rerun: r.rerun } : {}) });
   client.onError = (message) => asr.onError?.(message);
   conn.onClose((error) => asr.onClosed?.(error.message));
   return asr;

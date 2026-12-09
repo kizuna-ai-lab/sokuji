@@ -100,6 +100,8 @@ interface Tracked {
   cutKey: string;
   /** Changed since it was last written. */
   dirty: boolean;
+  /** Its adapter took it back: its row is removed and it is never written again. */
+  takenBack?: boolean;
 }
 
 interface Rec {
@@ -111,8 +113,9 @@ interface Rec {
   segments: Map<string, Tracked>;
   noticesWritten: Set<string>;
   /**
-   * Writes that failed, kept with what they wrote until a write of the same segment or notice succeeds: Clear may take
-   * them off the screen before they go again, and they must not wait on the screen.
+   * Writes that failed, kept with what they wrote until a write of the same segment or notice succeeds (or the segment,
+   * taken back, has its row removed): Clear may take them off the screen before they go again, and they must not wait on
+   * the screen.
    */
   failedSegments: Map<string, { leg: LegName; segment: HistorySegment }>;
   failedNotices: Map<string, { leg: LegName; notice: Leg['notices'][number] }>;
@@ -120,6 +123,12 @@ interface Rec {
   unsent: HistorySentenceInput[];
   /** Corrections whose write failed, by sentence number. */
   unrevised: Map<number, string>;
+  /** Numbers of sentences their segment took back: never appended or revised again. */
+  dropped: Set<number>;
+  /** Taken-back numbers whose drop has not been written yet. */
+  undropped: Set<number>;
+  /** Taken-back segments whose row has not been removed yet, */
+  undroppedSegments: Set<string>;
   /** The text each corrected sentence was last given: a failed correction goes again only while it is the last. */
   revisedTo: Map<number, string>;
   /** Failures in a row, by kind of write: a kind that keeps failing gives the record up even while others succeed. */
@@ -227,7 +236,7 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
     const models = Object.fromEntries(Object.entries(info?.models ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string'));
     const r: Rec = {
       id: session, startedAt: clock.now(), facts, transcriptId: null, nextNumber: 1,
-      segments: new Map(), noticesWritten: new Set(), failedSegments: new Map(), failedNotices: new Map(), unsent: [], unrevised: new Map(), revisedTo: new Map(),
+      segments: new Map(), noticesWritten: new Set(), failedSegments: new Map(), failedNotices: new Map(), unsent: [], unrevised: new Map(), dropped: new Set(), undropped: new Set(), undroppedSegments: new Set(), revisedTo: new Map(),
       failures: new Map(), holdUntil: new Map(), givenUp: false, told: false,
     };
     rec = r;
@@ -271,8 +280,10 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
       for (const g of sent) {
         // A retry held before it ran still carries everything: a newer write of the segment, gone or failed, stands.
         if (retained && r.failedSegments.get(g.id)?.segment !== g) continue;
-        r.failedSegments.set(g.id, { leg, segment: g });
         const t = r.segments.get(g.id);
+        // Taken back while it was on its way: its row is being removed, and its old text is never written again.
+        if (t?.takenBack) continue;
+        r.failedSegments.set(g.id, { leg, segment: g });
         if (t) t.dirty = true;
       }
     });
@@ -327,7 +338,22 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
           cutChanged = cutKey !== t.cutKey;
           t.cutKey = cutKey;
         }
-        // Empty text (a segment just opened, or one Clear emptied while it was still open) is neither written nor cut:
+        // A source segment its adapter took back (final, empty, with a stated `heard`; Clear never states one) loses the
+        // sentences cut from it and its own row.
+        const takenBack = seg.final && seg.text === '' && seg.heard !== undefined;
+        if (takenBack && !t.takenBack) {
+          t.takenBack = true;
+          // The row goes, not just its text: a press that showed words and was taken back leaves nothing in History.
+          r.undroppedSegments.add(seg.id);
+          r.failedSegments.delete(seg.id);
+          t.dirty = false;
+        }
+        if (takenBack) {
+          for (const n of t.numbers) if (n !== undefined) { r.dropped.add(n); r.undropped.add(n); }
+          t.numbers = [];
+          t.cut = undefined;
+        }
+        // Other empty text (a segment just opened, or one Clear emptied while it was still open) is neither written nor cut:
         // the record keeps what it had, and the cuts already made stand when the text comes back.
         if (seg.text === '') continue;
         shown.add(seg.id);
@@ -339,7 +365,7 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
           t.writtenKey = t.pendingKey;
         }
         // The cut: on every change, and for an open segment on every pass (its cuts wait on time).
-        if (seg.side !== cutSide || (!cutChanged && seg.final)) continue;
+        if (takenBack || seg.side !== cutSide || (!cutChanged && seg.final)) continue;
         t.cut ??= createSegmentCut();
         const result = t.cut.update({ text: seg.text, final: seg.final, openedAt: seg.openedAt, marks: seg.marks, heard: seg.heard, now });
         for (const s of result.added) {
@@ -367,10 +393,12 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
       for (const n of leg.notices) shown.add(n.id);
       if (notices.length > 0 && !held(r, 'notices')) writeNotices(r, leg.leg, notices);
     }
-    // Failed writes the screen no longer shows (Clear): they go again from what they wrote.
+    // Failed writes the screen no longer shows (Clear): they go again from what they wrote — unless taken back, their
+    // row to be removed (Clear may have made the writer forget that before a write of them failed).
     if (!held(r, 'segments')) {
       for (const name of ['speaker', 'participant'] as const) {
-        const orphans = [...r.failedSegments.entries()].filter(([id, f]) => f.leg === name && !shown.has(id)).map(([, f]) => f.segment);
+        const orphans = [...r.failedSegments.entries()]
+          .filter(([id, f]) => f.leg === name && !shown.has(id) && !r.undroppedSegments.has(id)).map(([, f]) => f.segment);
         if (orphans.length > 0) writeSegments(r, name, orphans, true);
       }
     }
@@ -387,11 +415,12 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
       try { deps.onSentences?.(r.id, handed); } catch (error) { report('The live notes could not take the new sentences', error); }
     }
     // What failed before goes first; a correction to a sentence still waiting goes into it.
-    const batch = [...r.unsent, ...sentences];
+    const batch = [...r.unsent, ...sentences].filter((x) => !r.dropped.has(x.n));
     r.unsent = [];
-    const corrections = new Map(r.unrevised);
+    const corrections = new Map([...r.unrevised].filter(([n]) => !r.dropped.has(n)));
     r.unrevised = new Map();
     for (const v of revisions) {
+      if (r.dropped.has(v.n)) continue;
       corrections.set(v.n, v.text);
       r.revisedTo.set(v.n, v.text);
     }
@@ -423,11 +452,34 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
         },
       );
     }
+    // Taken-back segments lose their rows after any write of them queued before.
+    if (r.undroppedSegments.size > 0 && !held(r, 'segments')) {
+      const taken = r.undroppedSegments;
+      r.undroppedSegments = new Set();
+      send(
+        r,
+        'segments',
+        // Removed: no failed write of them goes again (Clear alone keeps them; it takes nothing back).
+        () => port.dropSegments({ recordId: r.id, ids: [...taken] }).then(() => { for (const id of taken) r.failedSegments.delete(id); }),
+        () => { for (const id of taken) r.undroppedSegments.add(id); },
+      );
+    }
+    // The drops go last on the chain: after any append or correction of the same numbers queued before them.
+    if (r.undropped.size > 0 && !held(r, 'corrections')) {
+      const ns = [...r.undropped];
+      r.undropped = new Set();
+      send(
+        r,
+        'corrections',
+        () => (r.transcriptId === null ? Promise.reject(new Error('No transcript')) : port.dropSentences({ transcriptId: r.transcriptId, ns })),
+        () => { for (const n of ns) r.undropped.add(n); },
+      );
+    }
   }
 
   /** What the last pass left unwritten: nothing is written for the record after its close. */
   function unwritten(r: Rec, legs: readonly Leg[]): boolean {
-    if (r.unsent.length > 0 || r.unrevised.size > 0 || r.failedSegments.size > 0 || r.failedNotices.size > 0) return true;
+    if (r.unsent.length > 0 || r.unrevised.size > 0 || r.undropped.size > 0 || r.undroppedSegments.size > 0 || r.failedSegments.size > 0 || r.failedNotices.size > 0) return true;
     for (const leg of legs) {
       for (const seg of leg.segments) if (seg.text !== '' && r.segments.get(seg.id)?.dirty) return true;
       if (leg.notices.some((n) => n.lifetime !== 'transient' && !r.noticesWritten.has(n.id))) return true;

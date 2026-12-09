@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { cutSegment } from '../projection/cut';
 import type { Entry, Row } from '../projection/types';
 import type { LegFilters, NoticeEntry } from '../view/filter';
 import { buildBands, type Band } from './bands';
@@ -34,6 +35,30 @@ describe('buildBands', () => {
       exchange('b', 'speaker', [row('s2', 0, 0, '  Yes.')]),
     ], both, words);
     expect(bands[0].pieces.map((piece) => [piece.text, piece.before, piece.start])).toEqual([['Hi.', '', 0], ['Yes.', ' ', 2]]);
+  });
+
+  it("carries each row's stableEnd through a joined and trimmed run, and omits it when no row states one", () => {
+    // Rows as `cutSegment` cuts an open segment stating a stable length of 9: each row's stableEnd clamped to the row.
+    const open = (r: Row, stableEnd: number): Row => ({ ...r, final: false, stableEnd });
+    const bands = buildBands([
+      exchange('a', 'speaker', [open(row('s1', 0, 0, '  Hi. '), 6), open(row('s1', 1, 6, 'There'), 9)]),
+      exchange('b', 'speaker', [row('s2', 0, 0, 'Done.')]),
+    ], both, words);
+    expect(bands[0].pieces.map((piece) => [piece.text, piece.start, piece.stableEnd])).toEqual([['Hi. ', 2, 6], ['There', 6, 9], ['Done.', 0, undefined]]);
+    expect('stableEnd' in bands[0].pieces[2]).toBe(false);
+  });
+
+  it('splits an open segment at its true boundary when an earlier row holds it, and leaves a settled earlier row whole', () => {
+    // One sentence per row, 8 characters stable: "One. Two" is settled, " is great." and " Three" are not.
+    const rows = cutSegment(
+      { id: 's1', ref: 1, side: 'source', text: 'One. Two is great. Three', final: false, openedAt: 0, marks: [], speech: [], heard: { pieces: [], stableLen: 8 } },
+      { mode: 'sentences', sentencesPerRow: 1, sourcePauseMs: 0, translationPauseMs: 0 },
+    );
+    const [band] = buildBands([exchange('a', 'speaker', rows)], both, words);
+    const settled = band.pieces.map((piece) => piece.text.slice(0, Math.max(0, piece.stableEnd! - piece.start!)));
+    const tentative = band.pieces.map((piece) => piece.text.slice(Math.max(0, piece.stableEnd! - piece.start!)));
+    expect(settled).toEqual(['One.', ' Two', '']);
+    expect(tentative).toEqual(['', ' is great.', ' Three']);
   });
 
   it("puts a notice into its leg's translation band, in order, in its words", () => {

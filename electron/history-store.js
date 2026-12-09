@@ -413,6 +413,15 @@ function openHistory({ dir, now = () => Date.now() }) {
       });
     },
 
+    /** Removes segments by id from an open record (a source segment its adapter took back); unknown ids are ignored. */
+    dropSegments({ recordId, ids } = {}) {
+      openRecordOrFail(recordId);
+      if (!Array.isArray(ids) || !ids.every(isString)) fail('BAD_INPUT', 'ids must be segment ids');
+      transaction(db, () => {
+        for (const id of ids) run('delete from segments where record_id = ? and id = ?', recordId, id);
+      });
+    },
+
     putNotices({ recordId, leg, notices } = {}) {
       openRecordOrFail(recordId);
       if (!LEGS.has(leg)) fail('BAD_INPUT', 'leg must be speaker or participant');
@@ -496,6 +505,16 @@ function openHistory({ dir, now = () => Date.now() }) {
           const { changes } = run('update sentences set text = ? where transcript_id = ? and n = ?', v.text, transcriptId, v.n);
           if (Number(changes) === 0) fail('NO_SENTENCE', `No sentence ${v.n}`);
         }
+      });
+    },
+
+    /** Deletes sentences by number from an open transcript; numbers it does not hold are ignored. */
+    dropSentences({ transcriptId, ns } = {}) {
+      const t = transcriptOrFail(transcriptId);
+      if (t.state !== 'open') fail('RECORD_CLOSED', `Record ${t.record_id} is closed`);
+      if (!Array.isArray(ns) || ns.some((n) => !isInt(n))) fail('BAD_INPUT', 'ns must be sentence numbers');
+      transaction(db, () => {
+        for (const n of ns) run('delete from sentences where transcript_id = ? and n = ?', transcriptId, n);
       });
     },
 

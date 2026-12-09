@@ -15,7 +15,7 @@ export interface AsrEngineLike {
   resolved?: Record<string, unknown> | null;
   readonly generation?: number;
   resolvesToStreaming?(modelId: string | null, device: string | null, pin?: string | null): Promise<boolean>;
-  init(modelId: string | null, language: string, sampleRate: number, device: string, pin: string | null): Promise<number>;
+  init(modelId: string | null, language: string, sampleRate: number, device: string, pin: string | null, partials: boolean): Promise<number>;
   initStreaming?(modelId: string | null, language: string, sampleRate: number, device: string, pin: string | null): Promise<unknown>;
   feed(bytes: Uint8Array): Promise<AsrEvent[]> | AsrEvent[];
   feedStream?(bytes: Uint8Array | null): AsrEvent[];
@@ -71,6 +71,7 @@ const initAsr: Handler = async (state, msg, _binary, conn) => {
   const language = typeof msg.language === 'string' ? msg.language : '';
   const sampleRate = typeof msg.sampleRate === 'number' ? msg.sampleRate : SRC_RATE;
   const pin = typeof msg.variant === 'string' ? msg.variant : null;   // the user-pinned quant
+  const partials = msg.partials === true;                             // live text from offline models; absent = off
 
   // Resolve the backend's name without loading, so each path loads the model exactly once.
   const streaming = eng.resolvesToStreaming !== undefined && await eng.resolvesToStreaming(model, device, pin);
@@ -88,7 +89,7 @@ const initAsr: Handler = async (state, msg, _binary, conn) => {
       conn.onClose(() => teardown(state, conn, generation));
     }
   } else {
-    ms = await eng.init(model, language, sampleRate, device, pin);
+    ms = await eng.init(model, language, sampleRate, device, pin, partials);
     generation = eng.generation;
     conn?.ctx.set('asr_generation', generation);
     if (conn) {

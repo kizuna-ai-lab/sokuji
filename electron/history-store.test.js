@@ -133,6 +133,22 @@ describe('the conversation as the app holds it', () => {
     expect(s.getLegs(ID)[0].segments[0].final).toBe(false);
   });
 
+  it('dropSegments removes segments by id and ignores unknown ones', () => {
+    s.openRecord(rec());
+    s.putLeg({ recordId: ID, leg: 'speaker', languages: { source: 'zh', target: 'en' } });
+    s.putSegments({ recordId: ID, leg: 'speaker', segments: [seg(1, { text: 'first' }), seg(2, { text: 'second' })] });
+    expect(s.dropSegments({ recordId: ID, ids: [`${ID}:speaker:1`, 'nope'] })).toBeUndefined();
+    expect(s.getLegs(ID)[0].segments.map((x) => x.id)).toEqual([`${ID}:speaker:2`]);
+  });
+
+  it('dropSegments refuses a closed record', () => {
+    s.openRecord(rec());
+    s.putLeg({ recordId: ID, leg: 'speaker', languages: { source: 'zh', target: 'en' } });
+    s.putSegments({ recordId: ID, leg: 'speaker', segments: [seg(1)] });
+    s.closeRecord({ id: ID, endedAt: 99 });
+    expect(() => s.dropSegments({ recordId: ID, ids: [`${ID}:speaker:1`] })).toThrow(expect.objectContaining({ code: 'RECORD_CLOSED' }));
+  });
+
   it('keeps notices whole and in order of their time', () => {
     s.openRecord(rec());
     s.putLeg({ recordId: ID, leg: 'speaker', languages: { source: 'zh', target: 'en' } });
@@ -210,6 +226,19 @@ describe('transcripts and sentences', () => {
     expect(() => s.reviseSentences({ transcriptId: t, revisions: [{ n: 7, text: 'x' }] })).toThrow(expect.objectContaining({ code: 'NO_SENTENCE' }));
     s.closeRecord({ id: ID, endedAt: 99 });
     expect(() => s.reviseSentences({ transcriptId: t, revisions: [{ n: 1, text: 'x' }] })).toThrow(expect.objectContaining({ code: 'RECORD_CLOSED' }));
+  });
+
+  it('dropSentences deletes the numbers of an open transcript', () => {
+    s.appendSentences({ transcriptId: t, sentences: [sent(1), sent(2), sent(3)] });
+    expect(s.dropSentences({ transcriptId: t, ns: [1, 3, 99] })).toBeUndefined();
+    expect(s.getSentences({ transcriptId: t }).map((x) => x.n)).toEqual([2]);
+  });
+
+  it('dropSentences refuses a closed record', () => {
+    s.appendSentences({ transcriptId: t, sentences: [sent(1)] });
+    s.closeRecord({ id: ID, endedAt: 99 });
+    expect(() => s.dropSentences({ transcriptId: t, ns: [1] })).toThrow(expect.objectContaining({ code: 'RECORD_CLOSED' }));
+    expect(s.getSentences({ transcriptId: t }).map((x) => x.n)).toEqual([1]);
   });
 
   it('a sentence keeps the translation that began in it; one where none began, and a session\u2019s, have none', () => {

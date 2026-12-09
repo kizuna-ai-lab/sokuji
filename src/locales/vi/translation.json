@@ -1091,6 +1091,8 @@
     "streaming": "Phát trực tiếp",
     "clonesVoices": "Nhân bản giọng nói",
     "cloneOnly": "Chỉ các mô hình có thể nhân bản giọng nói",
+    "liveText": "Hiện văn bản khi đang nói",
+    "liveTextHelp": "Chạy lại bộ nhận dạng trong lúc bạn nói để văn bản và bản dịch xuất hiện sớm hơn. Dùng nhiều GPU hoặc CPU hơn.",
     "faster": "Nhanh hơn",
     "gradeNone": "Chưa đo độ chính xác với {{language}}",
     "speedNone": "Chưa đo tốc độ",

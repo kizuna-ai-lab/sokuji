@@ -10,12 +10,15 @@ import type { ReadingLanguage } from '../../lib/reading/types';
 import { useReading } from '../../lib/reading/useReading';
 import { formatClock } from '../../lib/view/focus';
 import { RubyText } from './RubyText';
+import { PlainText } from './PlainText';
+import { settledChars } from '../../lib/view/stable';
 import { SystemRow, type NoticeAction } from './SystemRow';
 import { useFollowLatest } from './useFollowLatest';
 import { FollowDock } from './FollowDock';
 import '../MainPanel/MainPanel.scss';
 import '../MainPanel/ConversationRow.scss';
 import '../../styles/karaoke.scss';
+import '../../styles/tentative.scss';
 import type { Tone } from '../../lib/view/tone';
 
 export type { NoticeAction } from './SystemRow';
@@ -202,6 +205,8 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
   const text = row.text.trim();
   const lead = row.text.length - row.text.trimStart().length;
   const played = upTo === undefined ? 0 : Math.min(text.length, Math.max(0, upTo - row.start - lead));
+  // Settled characters of the trimmed text; a row with no stableEnd is settled whole.
+  const stable = settledChars(row, lead, text.length);
   const pieces = useReading(text, readingLang, holdTail);
   const segmentId = row.segmentId;
   // The tint marks only the row that holds the karaoke boundary — not every
@@ -241,16 +246,9 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
           {/* One inline flow, so a surface can lay the row out as a box and pin its tail (the subtitle list, #652). */}
           <span className="row-text__flow">
             {pieces ? (
-              <RubyText pieces={pieces} played={played} />
-            ) : played <= 0 ? (
-              <span>{text}</span>
-            ) : played >= text.length ? (
-              <span className="karaoke-played">{text}</span>
+              <RubyText pieces={pieces} played={played} stable={stable} />
             ) : (
-              <>
-                <span className="karaoke-played">{text.slice(0, played)}</span>
-                <span>{text.slice(played)}</span>
-              </>
+              <PlainText text={text} played={played} stable={stable} />
             )}
           </span>
         </span>

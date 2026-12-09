@@ -39,6 +39,8 @@ function recordingPort() {
     putNotices: (a: unknown) => answer('putNotices', a, undefined),
     appendSentences: (a: { sentences: unknown[] }) => answer('appendSentences', a, { added: a.sentences.length }),
     reviseSentences: (a: unknown) => answer('reviseSentences', a, undefined),
+    dropSentences: (a: unknown) => answer('dropSentences', a, undefined),
+    dropSegments: (a: unknown) => answer('dropSegments', a, undefined),
     closeRecord: (a: unknown) => answer('closeRecord', a, { kept: true }),
   } as unknown as HistoryPort;
   return {
@@ -503,6 +505,72 @@ describe('the history writer', () => {
     expect(port.calls.filter((c) => c[0] === 'putSegments').flatMap((c) => c[1].segments).every((g: { text: string }) => g.text !== '')).toBe(true);
   });
 
+  it('a source segment taken back drops its cut sentences and its own row', async () => {
+    start();
+    open('speaker', 1, 'source');
+    const heard = { pieces: [{ at: 0, len: 10, startAt: 1200, endAt: 1900 }], stableLen: 11 };
+    text('speaker', 1, 'First one. And then', { heard });
+    await writer.settled();
+    expect(allSentences().map((s) => [s.n, s.text])).toEqual([[1, 'First one.']]);
+    const id = lastArg('putSegments').segments[0].id;
+    text('speaker', 1, '', { heard: { pieces: [], stableLen: 0 } });
+    close('speaker', 1);
+    await writer.settled();
+    expect(lastArg('dropSentences')).toEqual({ transcriptId: 1, ns: [1] });
+    expect(lastArg('dropSegments')).toEqual({ recordId: 'run-0001-aaaa', ids: [id] });
+    // Its row is removed after the write that put it there, and nothing writes it empty.
+    const names = port.calls.map((c) => c[0]);
+    expect(names.lastIndexOf('putSegments')).toBeLessThan(names.indexOf('dropSegments'));
+    expect(names.lastIndexOf('appendSentences')).toBeLessThan(names.indexOf('dropSentences'));
+    expect(port.calls.filter((c) => c[0] === 'putSegments').flatMap((c) => c[1].segments).every((g: { text: string }) => g.text !== '')).toBe(true);
+    expect(count('reviseSentences')).toBe(0);
+    // Nothing of it is written or dropped again.
+    await writer.settled();
+    expect(count('dropSegments')).toBe(1);
+    expect(allSentences().map((s) => s.n)).toEqual([1]);
+  });
+
+  it('a press taken back before any sentence was cut still loses its row', async () => {
+    start();
+    open('speaker', 1, 'source');
+    text('speaker', 1, 'This is', { heard: { pieces: [{ at: 0, len: 7, startAt: 1200, endAt: 1500 }], stableLen: 0 } });
+    await writer.settled();
+    const id = lastArg('putSegments').segments[0].id;
+    text('speaker', 1, '', { heard: { pieces: [], stableLen: 0 } });
+    close('speaker', 1);
+    await writer.settled();
+    expect(count('dropSentences')).toBe(0);
+    expect(lastArg('dropSegments')).toEqual({ recordId: 'run-0001-aaaa', ids: [id] });
+    expect(port.calls.filter((c) => c[0] === 'putSegments').flatMap((c) => c[1].segments).every((g: { text: string }) => g.text !== '')).toBe(true);
+  });
+
+  it('a segment that settled something and closed with it keeps its row', async () => {
+    start();
+    open('speaker', 1, 'source');
+    const heard = { pieces: [{ at: 0, len: 10, startAt: 1200, endAt: 1900 }], stableLen: 11 };
+    text('speaker', 1, 'First one. And then', { heard });
+    text('speaker', 1, 'First one.', { heard });
+    close('speaker', 1);
+    await writer.settled();
+    expect(count('dropSegments')).toBe(0);
+    expect(count('dropSentences')).toBe(0);
+    expect(lastArg('putSegments').segments.map((g: { text: string; final: boolean }) => [g.text, g.final])).toEqual([['First one.', true]]);
+  });
+
+  it('a segment Clear emptied keeps its sentences', async () => {
+    start();
+    open('speaker', 1, 'source');
+    const heard = { pieces: [{ at: 0, len: 10, startAt: 1200, endAt: 1900 }], stableLen: 11 };
+    text('speaker', 1, 'First one. And then', { heard });
+    await writer.settled();
+    conversation.clear();
+    close('speaker', 1);
+    await writer.settled();
+    expect(count('dropSentences')).toBe(0);
+    expect(count('dropSegments')).toBe(0);
+    expect(count('reviseSentences')).toBe(0);
+  });
+
   it('does not write a segment again for audio that changes nothing it keeps', async () => {
     start();
     sayTranslation('speaker', 1, 'Hola.');
@@ -602,6 +670,52 @@ describe('the history writer', () => {
       await writer.settled();
       const texts = port.calls.filter((c) => c[0] === 'putSegments').flatMap((c) => c[1].segments.map((g: { text: string }) => g.text));
       expect(texts[texts.length - 1]).toBe('Hello there');
+    });
+
+    /** A press whose first write is still on its way when it is taken back; resolves with its segment's id. */
+    const takeBackInFlight = async (): Promise<string> => {
+      start();
+      open('speaker', 1, 'source');
+      port.slow('putSegments');
+      text('speaker', 1, 'This is', { heard: { pieces: [{ at: 0, len: 7, startAt: 1200, endAt: 1500 }], stableLen: 0 } });
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      expect(count('putSegments')).toBe(1);                // in flight
+      const id = lastArg('putSegments').segments[0].id;
+      text('speaker', 1, '', { heard: { pieces: [], stableLen: 0 } });
+      close('speaker', 1);
+      return id;
+    };
+    /** The segment went into a write after its first. */
+    const writtenAgain = (id: string) => port.calls.filter((c) => c[0] === 'putSegments').slice(1)
+      .some((c) => c[1].segments.some((g: { id: string }) => g.id === id));
+
+    // Review: a write in flight when its segment is taken back failed, and its retry wrote the cancelled text again.
+    it('never writes a taken-back segment again when a write of it that was in flight fails', async () => {
+      const id = await takeBackInFlight();
+      port.release(true);                                  // it fails after its segment was taken back
+      await writer.settled();
+      await pass();
+      await pass();
+      expect(lastArg('dropSegments')).toEqual({ recordId: 'run-0001-aaaa', ids: [id] });
+      end();
+      await writer.settled();
+      expect(writtenAgain(id)).toBe(false);
+      expect(report).not.toHaveBeenCalled();
+    });
+
+    it('never writes it again either when Clear takes it off the screen before that write fails', async () => {
+      const id = await takeBackInFlight();
+      conversation.clear();                                // the writer forgets the segment's own state
+      port.release(true);
+      await writer.settled();
+      await pass();
+      await pass();
+      expect(lastArg('dropSegments')).toEqual({ recordId: 'run-0001-aaaa', ids: [id] });
+      await pass();
+      end();
+      await writer.settled();
+      expect(writtenAgain(id)).toBe(false);
+      expect(report).not.toHaveBeenCalled();
     });
 
     it('says so at the close when a segment Clear took off the screen could still not be written', async () => {

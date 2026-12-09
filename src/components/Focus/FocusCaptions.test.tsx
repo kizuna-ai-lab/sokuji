@@ -81,4 +81,32 @@ describe('FocusCaptions', () => {
     expect(css).toMatch(/\.focus-cap\s*\{[^}]*container-type:\s*size/);
     expect(css).toMatch(/\.focus-ex--newest\s+\.focus-flow\s*\{[^}]*flex-direction:\s*column-reverse[^}]*max-height:\s*100cqh[^}]*overflow:\s*hidden/);
   });
+
+  describe('the greyed tail', () => {
+    const open = (side: Row['side'], text: string, stableEnd?: number): Row => ({
+      key: `o:${side}:0`, segmentId: `o:${side}` as SegmentId, side, start: 0, end: text.length, text, final: false,
+      ...(stableEnd !== undefined ? { stableEnd } : {}),
+    });
+    const ex = (source: Row[], translation: Row[]): Entry => ({
+      kind: 'exchange', id: 'x', leg: 'speaker', languages: { source: 'en', target: 'ja' }, pairing: 'stated', source, translation, t: 0,
+    });
+    const tail = (c: HTMLElement) => [...c.querySelectorAll('.text-tentative')].map((el) => el.textContent);
+
+    it('greys the source past stableEnd when the source is the big line', () => {
+      const { container } = draw([ex([open('source', 'Hello world', 5)], [])], { emphasis: 'source' });
+      expect(tail(container)).toEqual([' world']);
+      expect(container.querySelector('.focus-line--big')!.textContent).toBe('Hello world');
+    });
+
+    it('greys the source past stableEnd when the source is the small line', () => {
+      const { container } = draw([ex([open('source', 'Hello world', 5)], [open('translation', 'こんにちは')])], { emphasis: 'translation' });
+      expect(tail(container)).toEqual([' world']);
+      expect(container.querySelector('.focus-line--source')!.className).toContain('focus-line--small');
+    });
+
+    it('draws no tail without a stableEnd, nor on a translation row', () => {
+      expect(tail(draw([ex([open('source', 'Hello world')], [open('translation', 'こんにちは')])]).container)).toEqual([]);
+      expect(tail(draw([ex([], [open('translation', 'こんにちは', 2)])]).container)).toEqual([]);
+    });
+  });
 });

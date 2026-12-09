@@ -90,6 +90,21 @@ describe('opening', () => {
     conformant(b.log, speaking);
   });
 
+  it('asr init asks for partials when the config does', async () => {
+    const on = await open(config({ asr: { modelId: 'asr-a', device: 'auto', partials: true } }));
+    expect(on.asr.inits[0]).toMatchObject({ partials: true });
+    const off = await open(config());
+    expect(off.asr.inits[0]).not.toHaveProperty('partials');
+  });
+
+  it('asr init asks for no partials while the legacy sentence cutter is on, so such a session runs as before live text', async () => {
+    const asr = { modelId: 'asr-a', device: 'auto' as const, partials: true as const };
+    const cutting = await open(config({ asr, jobSentences: 1 }), silent, undefined, async () => null);
+    expect(cutting.asr.inits[0]).not.toHaveProperty('partials');
+    const live = await open(config({ asr }), silent, undefined, async () => null);
+    expect(live.asr.inits[0]).toMatchObject({ partials: true });
+  });
+
   it('says each model loaded, and hands each plan to the host (#578 ruling 14)', async () => {
     const t = await open(config({ tts: TTS }), speaking);
     expect(ofKind(t.log, 'loading')).toEqual([
@@ -98,7 +113,17 @@ describe('opening', () => {
     expect((t.host as ReturnType<typeof createFakeNativeHost>).plans.map((p) => [p.stage, p.plan.model, p.plan.device])).toEqual([
       ['asr', 'asr-a', 'cpu'], ['translation', 'mt-a', 'cpu'], ['tts', 'tts-a', 'cpu'],
     ]);
+    const asrReady = (log: typeof t.log) => ofKind(log, 'frame').filter((f) => f.type === 'local.native.init.asr.ready').map((f) => f.payload);
+    // A report without a warm-up says none.
+    expect(asrReady(t.log)).toEqual([{ model: 'asr-a', device: 'cpu', backend: 'ct2', computeType: 'int8', loadTimeMs: 3 }]);
     conformant(t.log, speaking);
+    // A GPU plan's warm-up is in the Logs line beside the load time.
+    const w = begin();
+    w.asr.ready({ loadTimeMs: 3, device: 'cuda', backend: 'native_asr', computeType: 'q8_0', warmupMs: 420 });
+    w.translation.ready();
+    w.turns.ready();
+    await w.starting;
+    expect(asrReady(w.log)).toEqual([{ model: 'asr-a', device: 'cuda', backend: 'native_asr', computeType: 'q8_0', loadTimeMs: 3, warmupMs: 420 }]);
   });
 
   it('an ASR load that fails rejects the start and ends every seam', async () => {
@@ -718,5 +743,370 @@ describe('when an utterance was heard (design §6.4)', () => {
     t.asr.onResult?.({ text: 'One is done. Two is done. Three is here. Four is over.', durationMs: 0, recognitionTimeMs: 0 });
     expect(sourceTexts(t.log).length).toBeGreaterThan(0);
     expect(sourceTexts(t.log).every((e) => !e.heard)).toBe(true);
+  });
+});
+
+describe('live text from an offline recognizer (pseudo-streaming)', () => {
+  const en: SessionContext = { ...silent, direction: { source: 'en', target: 'ja' } };
+  const liveConfig = (over: Partial<LocalNativeConfig> = {}) => config({ asr: { modelId: 'asr-a', device: 'auto', partials: true }, ...over });
+  /** A re-run's partial: its first `stableLen` characters settled, 1 s of audio recognised in 100 ms, of segment `seg`. */
+  const live = (stableLen: number, seg = 1) => ({ stableLen, durationMs: 1000, recognitionTimeMs: 100, seg });
+  /** The source segments' texts, in order. */
+  const sourceTexts = (log: ConformanceLog) => {
+    const refs = new Set(ofKind(log, 'segmentOpened').filter((o) => o.side === 'source').map((o) => o.ref));
+    return ofKind(log, 'segmentText').filter((e) => refs.has(e.ref));
+  };
+  const jobs = (t: { translation: { calls: Array<{ text: string }> } }) => t.translation.calls.map((c) => c.text);
+  const framesOf = (log: ConformanceLog, type: string) => ofKind(log, 'frame').filter((f) => f.type === type).map((f) => f.payload);
+  /** Answers each job as the translator is sent it, until none waits. */
+  async function translateAll(t: { translation: { calls: unknown[]; answer(text: string): void } }, answered: number): Promise<void> {
+    while (t.translation.calls.length > answered) {
+      t.translation.answer(`T${answered++}`);
+      await settle();
+    }
+  }
+
+  it('a live partial states its stable length and pieces', async () => {
+    const t = await open(liveConfig());
+    t.clock.advance(5000);
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('こんにちは', { stableLen: 3, durationMs: 1000, recognitionTimeMs: 300, seg: 1 });
+    // The run's window ended when its recognition began, and began its length before: 3700 to 4700, 200 ms a character.
+    expect(sourceTexts(t.log)).toEqual([{
+      ref: expect.any(Number),
+      text: 'こんにちは',
+      heard: {
+        pieces: [
+          { at: 0, len: 1, startAt: 3700, endAt: 3900 },
+          { at: 1, len: 1, startAt: 3900, endAt: 4100 },
+          { at: 2, len: 1, startAt: 4100, endAt: 4300 },
+          { at: 3, len: 1, startAt: 4300, endAt: 4500 },
+          { at: 4, len: 1, startAt: 4500, endAt: 4700 },
+        ],
+        stableLen: 3,
+      },
+    }]);
+    expect(framesOf(t.log, 'local.native.asr.partial')).toEqual([{ text: 'こんにちは', stableLen: 3 }]);
+    conformant(t.log, silent);
+  });
+
+  it('clamps a stable length past the text', async () => {
+    const t = await open(liveConfig(), en);
+    t.turns.mark('start');
+    t.asr.partial(' One. Two ', live(50));
+    expect(sourceTexts(t.log).map((e) => [e.text, e.heard?.stableLen])).toEqual([['One. Two', 8]]);
+    // Leading spaces are not in the shown text: a stable length inside them is none.
+    const u = await open(liveConfig(), en);
+    u.turns.mark('start');
+    u.asr.partial('  One two', live(1));
+    expect(sourceTexts(u.log).map((e) => [e.text, e.heard?.stableLen])).toEqual([['One two', 0]]);
+    conformant(t.log, en);
+    conformant(u.log, en);
+  });
+
+  it('tentative words never reach a job', async () => {
+    const t = await open(liveConfig(), en);
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    // "One." is settled, but no settled letter follows it yet: it may still be a pause, not an end.
+    t.asr.partial('One. Two', live(4));
+    t.asr.partial('One. Two. Three', live(4));
+    expect(jobs(t)).toEqual([]);
+    t.asr.partial('One. Two. Three', live(6));
+    expect(jobs(t)).toEqual(['One.']);
+    // The tentative tail is rewritten: still only what was settled.
+    t.asr.partial('One. Too. Tree', live(6));
+    await translateAll(t, 0);
+    expect(jobs(t)).toEqual(['One.']);
+    conformant(t.log, en);
+  });
+
+  it("a finished settled sentence becomes a job with the utterance's origin", async () => {
+    const t = await open(liveConfig(), en);
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('One. Two', live(6));
+    expect(t.translation.calls).toEqual([{ text: 'One.', systemPrompt: 'Translate ja to en.', wrapTranscript: true }]);
+    t.translation.answer('イチ。');
+    await settle();
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: 'One. Two', closed: false }]);
+    expect(segments(t.log, 'translation')).toEqual([{ origin: 'u1', text: 'イチ。', closed: true }]);
+    conformant(t.log, en);
+  });
+
+  it('the final enqueues only the rest', async () => {
+    const t = await open(liveConfig(), en);
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('One. Two', live(6));
+    t.turns.mark('end');
+    t.asr.final('One. Two.');
+    await translateAll(t, 0);
+    expect(jobs(t)).toEqual(['One.', 'Two.']);
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: 'One. Two.', closed: true }]);
+    // Both stack in the utterance's bubble, in order.
+    expect(segments(t.log, 'translation')).toEqual([{ origin: 'u1', text: 'T0', closed: true }, { origin: 'u1', text: 'T1', closed: true }]);
+    conformant(t.log, en);
+  });
+
+  it('nothing is translated twice', async () => {
+    const t = await open(liveConfig(), en);
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('One. Two', live(6));
+    t.asr.partial('One. Two', live(6));
+    // Two sentences become ready together: one job.
+    t.asr.partial('One. Two. Three. Four', live(18));
+    t.asr.partial('One. Two. Three. Four', live(18));
+    t.turns.mark('end');
+    t.asr.final('One. Two. Three. Four.');
+    await translateAll(t, 0);
+    expect(jobs(t)).toEqual(['One.', 'Two. Three.', 'Four.']);
+    expect(jobs(t).join(' ')).toBe('One. Two. Three. Four.');
+    conformant(t.log, en);
+  });
+
+  it('without live partials the final is one job as today', async () => {
+    const t = await open(config(), en);
+    t.turns.mark('start');
+    t.asr.partial('One. Two');
+    t.turns.mark('end');
+    t.asr.final('One. Two. Three.');
+    await translateAll(t, 0);
+    expect(jobs(t)).toEqual(['One. Two. Three.']);
+    expect(sourceTexts(t.log)[0].heard).toBeUndefined();
+    expect(framesOf(t.log, 'local.native.asr.partial')).toEqual([{ text: 'One. Two' }]);
+    conformant(t.log, en);
+  });
+
+  it('with the legacy SentenceCut on, live text is not asked for and the final is cut by sentences as before', async () => {
+    const t = await open(liveConfig({ jobSentences: 2 }), en, undefined, async () => null);
+    expect(t.asr.inits[0]).not.toHaveProperty('partials');
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.turns.mark('end');
+    t.asr.final('One is done. Two is done. Three is here.');
+    await translateAll(t, 0);
+    expect(jobs(t)).toEqual(['One is done. Two is done.', 'Three is here.']);
+    conformant(t.log, en);
+  });
+
+  it('without translation a live partial makes no job, and transcribing alone states stable lengths', async () => {
+    const t = await open(liveConfig({ translation: null, transcribesAlone: true }), en);
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('One. Two', live(6));
+    t.asr.partial('One. Two. Three', live(11));
+    t.turns.mark('end');
+    t.asr.final('One. Two. Three.');
+    await settle();
+    expect(sourceTexts(t.log).map((e) => e.heard?.stableLen)).toEqual([6, 11, 16]);
+    expect(t.translation.calls).toEqual([]);
+    expect(t.calls).toEqual(['asr', 'turns']);
+    conformant(t.log, en);
+  });
+
+  it('a cancelled press empties its segment and drops its waiting jobs; a running job finishes', async () => {
+    const manual: SessionContext = { ...en, turns: 'manual' };
+    const t = await open(liveConfig(), manual);
+    t.session.beginTurn();
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('One. Two', live(6));
+    t.asr.partial('One. Two. Three', live(11));
+    // "One." is translating; "Two." waits behind it.
+    expect(jobs(t)).toEqual(['One.']);
+    t.session.cancelTurn();
+    t.turns.mark('cancel');
+    expect(t.asr.marks).toEqual(['start', 'confirm', 'cancel']);
+    const [source] = ofKind(t.log, 'segmentOpened').filter((o) => o.side === 'source');
+    expect(events(t.log).slice(-3).filter((e) => e.kind !== 'frame')).toEqual([
+      { kind: 'segmentText', payload: { ref: source.ref, text: '', heard: { pieces: [], stableLen: 0 } } },
+      { kind: 'segmentClosed', payload: { ref: source.ref, origin: 'u1' } },
+    ]);
+    expect(framesOf(t.log, 'local.native.asr.retract')).toHaveLength(1);
+    t.translation.answer('イチ。');
+    await settle();
+    expect(jobs(t)).toEqual(['One.']);
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: '', closed: true }]);
+    expect(segments(t.log, 'translation')).toEqual([{ origin: 'u1', text: 'イチ。', closed: true }]);
+    // The next press is shown and translated as usual.
+    t.session.beginTurn();
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('Hello. World', live(8, 2));
+    expect(jobs(t)).toEqual(['One.', 'Hello.']);
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: '', closed: true }, { origin: 'u2', text: 'Hello. World', closed: false }]);
+    conformant(t.log, manual);
+  });
+
+  it('a cancel of an unshown segment leaves the waiting utterance alone', async () => {
+    const t = await open(liveConfig(), en);
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('One. Two', live(6, 1));
+    t.turns.mark('end');
+    // Segment 2 opens and is dropped before it counted (a misfire) while segment 1 awaits its final.
+    t.turns.mark('start');
+    t.turns.mark('cancel');
+    expect(sourceTexts(t.log).map((e) => e.text)).toEqual(['One. Two']);
+    expect(framesOf(t.log, 'local.native.asr.retract')).toEqual([]);
+    t.asr.final('One. Two.');
+    await translateAll(t, 0);
+    expect(jobs(t)).toEqual(['One.', 'Two.']);
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: 'One. Two.', closed: true }]);
+    conformant(t.log, en);
+  });
+
+  it('a late partial of a cancelled segment is dropped', async () => {
+    const t = await open(liveConfig(), en);
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('One', live(0, 1));
+    t.turns.mark('cancel');
+    t.asr.partial('One two', live(3, 1));
+    // A segment cancelled before anything of it was shown.
+    t.turns.mark('start');
+    t.turns.mark('cancel');
+    t.asr.partial('Noise', live(0, 2));
+    // Segment 3 is live: a late partial of segment 1 still goes nowhere, its own shows.
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('One two three', live(3, 1));
+    t.asr.partial('Hello', live(0, 3));
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: '', closed: true }, { origin: 'u2', text: 'Hello', closed: false }]);
+    expect(jobs(t)).toEqual([]);
+    conformant(t.log, en);
+  });
+
+  it('a failed final keeps only the settled text, and its last settled sentence is translated', async () => {
+    const t = await open(liveConfig(), en);
+    t.clock.advance(5000);
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('One. Two', live(4));
+    // "One. Two." is settled, " Three" is not; "One." is followed by a settled letter, so it is sent.
+    t.asr.partial('One. Two. Three', live(9));
+    expect(jobs(t)).toEqual(['One.']);
+    t.turns.mark('end');
+    t.asr.fail('decode failed');
+    const [source] = ofKind(t.log, 'segmentOpened').filter((o) => o.side === 'source');
+    // Closed with the settled prefix only, stated all stable, with the times its letters were heard.
+    const texts = sourceTexts(t.log);
+    const last = texts[texts.length - 1];
+    expect(last).toMatchObject({ ref: source.ref, text: 'One. Two.', heard: { stableLen: 9 } });
+    expect(last.heard!.pieces.map((p) => p.at)).toEqual([0, 1, 2, 5, 6, 7]);
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: 'One. Two.', closed: true }]);
+    expect(framesOf(t.log, 'local.native.asr.retract')).toEqual([]);
+    // History stores only the settled sentences, with their given times.
+    const { added } = createSegmentCut().update({ text: last.text, final: true, openedAt: 0, marks: [], heard: last.heard, now: 5000 });
+    expect(added.map((s) => [s.text, s.timeKind])).toEqual([['One.', 'given'], ['Two.', 'given']]);
+    // The last settled sentence, held for a following letter, is translated too; the tentative word never is.
+    await translateAll(t, 0);
+    expect(jobs(t)).toEqual(['One.', 'Two.']);
+    expect(segments(t.log, 'translation').map((s) => s.origin)).toEqual(['u1', 'u1']);
+    expect(ofKind(t.log, 'degraded')).toEqual([expect.objectContaining({ code: 'transcription_failed' })]);
+    // The next utterance has its own cutter: all of it is translated, from its start.
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('One. Two. Three', live(6, 2));
+    t.turns.mark('end');
+    t.asr.final('One. Two. Three.');
+    await translateAll(t, 2);
+    expect(jobs(t)).toEqual(['One.', 'Two.', 'One.', 'Two. Three.']);
+    conformant(t.log, en);
+  });
+
+  it('a failed final with nothing settled takes its segment back', async () => {
+    const t = await open(liveConfig(), en);
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('Uh huh', live(0));
+    t.turns.mark('end');
+    t.asr.fail('decode failed');
+    const [source] = ofKind(t.log, 'segmentOpened').filter((o) => o.side === 'source');
+    // Never closed as shown: its tentative words would be stored as final text. Taken back as a cancel takes it back.
+    expect(events(t.log).filter((e) => e.kind === 'segmentText' || e.kind === 'segmentClosed').slice(-2)).toEqual([
+      { kind: 'segmentText', payload: { ref: source.ref, text: '', heard: { pieces: [], stableLen: 0 } } },
+      { kind: 'segmentClosed', payload: { ref: source.ref, origin: 'u1' } },
+    ]);
+    expect(framesOf(t.log, 'local.native.asr.retract')).toEqual([expect.objectContaining({ reason: 'error', text: 'Uh huh' })]);
+    expect(ofKind(t.log, 'degraded')).toEqual([expect.objectContaining({ code: 'transcription_failed' })]);
+    // The next utterance opens its own segment.
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('Hello', live(0, 2));
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: '', closed: true }, { origin: 'u2', text: 'Hello', closed: false }]);
+    expect(jobs(t)).toEqual([]);
+    conformant(t.log, en);
+  });
+
+  it('an empty final takes back a segment that showed only tentative text', async () => {
+    const t = await open(liveConfig(), en);
+    const rerun = { runs: 1, aborted: 0, failed: 0, p50Ms: 100, maxMs: 100, intervalMs: [500, 500] as [number, number], stopped: false, off: false };
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('Uh', live(0));
+    t.turns.mark('end');
+    t.asr.final('', { rerun });
+    const [source] = ofKind(t.log, 'segmentOpened').filter((o) => o.side === 'source');
+    // Never closed as shown: its tentative word would be stored as final text.
+    expect(events(t.log).filter((e) => e.kind !== 'frame').slice(-2)).toEqual([
+      { kind: 'segmentText', payload: { ref: source.ref, text: '', heard: { pieces: [], stableLen: 0 } } },
+      { kind: 'segmentClosed', payload: { ref: source.ref, origin: 'u1' } },
+    ]);
+    expect(framesOf(t.log, 'local.native.asr.retract')).toEqual([expect.objectContaining({ reason: 'empty', rerun })]);
+    // The next utterance opens its own segment.
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('Hello', live(0, 2));
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: '', closed: true }, { origin: 'u2', text: 'Hello', closed: false }]);
+    expect(jobs(t)).toEqual([]);
+    conformant(t.log, en);
+    // A streaming model's empty final keeps today's path: the segment closes as shown.
+    const s = await open(config({ asr: { modelId: 'asr-a', device: 'auto', streaming: true } }), en);
+    s.turns.mark('start');
+    s.asr.partial('Uh');
+    s.turns.mark('end');
+    s.asr.final('');
+    expect(segments(s.log, 'source')).toEqual([{ origin: 'u1', text: 'Uh', closed: true }]);
+    expect(framesOf(s.log, 'local.native.asr.retract')).toEqual([]);
+    conformant(s.log, en);
+  });
+
+  it('a live partial of a newer segment never joins a stale one', async () => {
+    const t = await open(liveConfig(), en);
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('Uh', live(0, 1));
+    t.turns.mark('end');
+    // Segment 1's final never comes (an empty one from an older engine sends nothing): segment 2 must not write into it.
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('Hello. World', live(8, 2));
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: '', closed: true }, { origin: 'u2', text: 'Hello. World', closed: false }]);
+    expect(jobs(t)).toEqual(['Hello.']);
+    expect(segments(t.log, 'translation')).toEqual([]);
+    t.translation.answer('こんにちは。');
+    await settle();
+    expect(segments(t.log, 'translation')).toEqual([{ origin: 'u2', text: 'こんにちは。', closed: true }]);
+    // A cancel of that newer press takes it back.
+    t.turns.mark('cancel');
+    expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: '', closed: true }, { origin: 'u2', text: '', closed: true }]);
+    expect(framesOf(t.log, 'local.native.asr.retract').map((f) => (f as { reason: string }).reason)).toEqual(['stale', 'cancel']);
+    conformant(t.log, en);
+  });
+
+  it('the end frame carries rerun stats', async () => {
+    const t = await open(liveConfig(), en);
+    const rerun = { runs: 4, aborted: 1, failed: 0, p50Ms: 120, maxMs: 210, intervalMs: [500, 840] as [number, number], stopped: false, off: false };
+    t.turns.mark('start');
+    t.asr.final('One.', { rerun });
+    t.turns.mark('start');
+    t.asr.final('Two.');
+    const [withStats, without] = framesOf(t.log, 'local.native.asr.end') as Array<Record<string, unknown>>;
+    expect(withStats).toMatchObject({ text: 'One.', rerun });
+    expect(without).not.toHaveProperty('rerun');
   });
 });

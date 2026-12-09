@@ -85,4 +85,57 @@ describe('NativeAsrClient', () => {
     c.dispose();
     await expect(p).rejects.toThrow('native host disconnected');
   });
+
+  it("passes a partial's stable length, timing and segment to onPartialResult", () => {
+    const conn = new FakeSidecarConnection();
+    const c = new NativeAsrClient(conn);
+    const seen: Array<[string, unknown]> = [];
+    c.onPartialResult = (t, live) => seen.push([t, live]);
+    conn.emit({ type: 'partial', text: 'hello wor', stableLen: 5, durationMs: 900, recognitionTimeMs: 120, seg: 2 });
+    expect(seen).toEqual([['hello wor', { stableLen: 5, durationMs: 900, recognitionTimeMs: 120, seg: 2 }]]);
+  });
+
+  it('a partial without stableLen passes no live part', () => {
+    const conn = new FakeSidecarConnection();
+    const c = new NativeAsrClient(conn);
+    const calls: unknown[][] = [];
+    c.onPartialResult = (...args) => calls.push(args);
+    conn.emit({ type: 'partial', text: 'he llo' });
+    expect(calls).toEqual([['he llo']]);
+  });
+
+  it('asr_init carries partials only when asked', () => {
+    const conn = new FakeSidecarConnection();
+    const c = new NativeAsrClient(conn);
+    void c.init('en', 'm', 24000, 'cuda', undefined, true);
+    void c.init('en', 'm', 24000, 'cuda', undefined, false);
+    void c.init('en', 'm', 24000, 'cuda');
+    expect(conn.sent[0]).toMatchObject({ type: 'asr_init', partials: true });
+    expect('partials' in conn.sent[1]).toBe(false);
+    expect('partials' in conn.sent[2]).toBe(false);
+  });
+
+  it('sends a confirm mark', () => {
+    const conn = new FakeSidecarConnection();
+    new NativeAsrClient(conn).sendVadMark('confirm');
+    expect(conn.sent).toEqual([{ type: 'vad_mark', event: 'confirm' }]);
+  });
+
+  it('onResult carries rerun', () => {
+    const conn = new FakeSidecarConnection();
+    const c = new NativeAsrClient(conn);
+    const rerun = { runs: 3, aborted: 1, failed: 0, p50Ms: 200, maxMs: 300, intervalMs: [500, 800] as [number, number], stopped: false, off: false };
+    const got: unknown[] = [];
+    c.onResult = (r) => got.push(r);
+    conn.emit({ type: 'result', text: 'hi', durationMs: 1000, recognitionTimeMs: 50, rerun });
+    expect(got[0]).toMatchObject({ text: 'hi', rerun });
+  });
+
+  it('init returns warmupMs', async () => {
+    const conn = new FakeSidecarConnection();
+    const c = new NativeAsrClient(conn);
+    const p = c.init('en', 'm', 24000, 'cuda');
+    conn.emit({ type: 'ready', id: conn.sent[0].id, loadTimeMs: 2, warmupMs: 1234 });
+    await expect(p).resolves.toMatchObject({ warmupMs: 1234 });
+  });
 });

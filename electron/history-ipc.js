@@ -23,12 +23,14 @@ const HISTORY_CHANNELS = Object.freeze({
   'history:rename-record': 'renameRecord',
   'history:put-leg': 'putLeg',
   'history:put-segments': 'putSegments',
+  'history:drop-segments': 'dropSegments',
   'history:put-notices': 'putNotices',
   'history:get-legs': 'getLegs',
   'history:create-transcript': 'createTranscript',
   'history:delete-transcript': 'deleteTranscript',
   'history:append-sentences': 'appendSentences',
   'history:revise-sentences': 'reviseSentences',
+  'history:drop-sentences': 'dropSentences',
   'history:edit-sentences': 'editSentences',
   'history:apply-correction': 'applyCorrection',
   'history:revert-correction': 'revertCorrection',
@@ -96,12 +98,14 @@ function setupHistoryHandlers({
   ipcMain.handle('history:rename-record', handle('renameRecord'));
   ipcMain.handle('history:put-leg', handle('putLeg'));
   ipcMain.handle('history:put-segments', handle('putSegments'));
+  ipcMain.handle('history:drop-segments', handle('dropSegments'));
   ipcMain.handle('history:put-notices', handle('putNotices'));
   ipcMain.handle('history:get-legs', handle('getLegs'));
   ipcMain.handle('history:create-transcript', handle('createTranscript'));
   ipcMain.handle('history:delete-transcript', handle('deleteTranscript'));
   ipcMain.handle('history:append-sentences', handle('appendSentences'));
   ipcMain.handle('history:revise-sentences', handle('reviseSentences'));
+  ipcMain.handle('history:drop-sentences', handle('dropSentences'));
   ipcMain.handle('history:edit-sentences', handle('editSentences'));
   ipcMain.handle('history:apply-correction', handle('applyCorrection'));
   ipcMain.handle('history:revert-correction', handle('revertCorrection'));

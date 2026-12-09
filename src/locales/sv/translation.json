@@ -1091,6 +1091,8 @@
     "streaming": "Strömmande",
     "clonesVoices": "Klonar röster",
     "cloneOnly": "Endast modeller som kan klona en röst",
+    "liveText": "Visa text medan du talar",
+    "liveTextHelp": "Kör igenkänningen igen under tal så att text och översättningar visas tidigare. Använder mer GPU eller CPU.",
     "faster": "Snabbare",
     "gradeNone": "Noggrannheten för {{language}} mättes inte",
     "speedNone": "Hastigheten mättes inte",

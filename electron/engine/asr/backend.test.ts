@@ -90,6 +90,16 @@ describe('native_asr', () => {
     expect(model().runs[1].language).toBeNull();          // empty → autodetect
   });
 
+  it('passes the signal to model.run', async () => {
+    const b = batch();
+    await b.load(REF, 'cpu', 'q8_0');
+    const run = vi.spyOn(model(), 'run');
+    const controller = new AbortController();
+    await b.transcribe(new Float32Array(1600), 'en', { signal: controller.signal });
+    await b.transcribe(new Float32Array(1600), 'en');
+    expect(run.mock.calls.map((c) => (c as unknown[])[2])).toEqual([{ signal: controller.signal }, undefined]);
+  });
+
   it('transcribing before a load is a BackendLoadError', async () => {
     await expect(batch().transcribe(new Float32Array(1600), 'en')).rejects.toBeInstanceOf(BackendLoadError);
   });

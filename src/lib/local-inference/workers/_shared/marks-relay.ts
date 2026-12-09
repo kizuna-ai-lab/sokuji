@@ -1,6 +1,6 @@
 /**
  * The audio-and-marks output (spec C1, C2): the turn detector's trace as the input audio, relayed once and in
- * order, with `start`, `end` and `cancel` marks between its samples. The consumer (Voxtral 4B, Local Native)
+ * order, with `start`, `confirm`, `end` and `cancel` marks between its samples. The consumer (Voxtral 4B, Local Native)
  * runs on the relay's order alone: it never waits on a clock.
  *
  * Where the marks sit:
@@ -10,6 +10,7 @@
  * - `start` is placed at the frame that detected the turn, not at the pre-padded `open.at`: right before that
  *   frame's audio. The pre-pad span was relayed before it, as the consumer's own pre-roll; the relay never holds
  *   audio back for it.
+ * - `confirm` follows the frame that made the segment count (flushed first), once per segment.
  * - A continuation after a cap (an open at the preceding close's end) is `end` then `start` at the cut.
  *
  * A frame is traced before what it decided, in the same synchronous call. So the relay holds only the latest
@@ -17,7 +18,7 @@
  */
 import type { TurnTrace } from './turn-detector-protocol';
 
-export type RelayOutput = { type: 'audio'; pcm: Int16Array } | { type: 'mark'; event: 'start' | 'end' | 'cancel' };
+export type RelayOutput = { type: 'audio'; pcm: Int16Array } | { type: 'mark'; event: 'start' | 'confirm' | 'end' | 'cancel' };
 
 type Frame = Extract<TurnTrace, { kind: 'frame' }>;
 
@@ -62,6 +63,10 @@ export class MarksRelay {
         this.lastClosedPress = null;
         return;
       }
+      case 'confirm':
+        this.flush();
+        this.mark('confirm');
+        return;
       case 'close':
         this.boundary(e.to, 'end');
         this.lastClosedPress = e.press ?? null;
@@ -101,7 +106,7 @@ export class MarksRelay {
     this.mark(event);
   }
 
-  private mark(event: 'start' | 'end' | 'cancel'): void {
+  private mark(event: 'start' | 'confirm' | 'end' | 'cancel'): void {
     this.post({ type: 'mark', event });
   }
 

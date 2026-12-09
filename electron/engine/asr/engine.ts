@@ -6,7 +6,8 @@
  *
  * - offline: a cut snapshots its segment at once and queues the transcription on a serial chain, so frames keep
  *   arriving (and landing in the right segment) while an earlier segment is still being transcribed; results come
- *   out in cut order;
+ *   out in cut order. With live text on, the open segment is also re-run during speech, on the same chain and only
+ *   when nothing else is on it, and each re-run's hypothesis becomes a partial through the segment's commit rule;
  * - streaming: frames and marks go into one queue that a single loop drains in order, as Python's run_stream did.
  */
 import { makeBackend, type AsrResult } from '../backends';
@@ -19,6 +20,8 @@ import { seams } from '../accel/seams';
 import type { Plan } from '../planner';
 import type { AsrStreamLike } from './backend';
 import './backend';
+import { asrModel } from '../catalog';
+import { Commit } from './commit';
 import { SRC_RATE, downsampleInt16ToF32_16k } from './dsp';
 
 export const TARGET_RATE = 16000;
@@ -28,16 +31,82 @@ export const PREROLL_SAMPLES = Math.trunc(0.7 * TARGET_RATE);
 export const RING_SAMPLES = Math.trunc(0.7 * TARGET_RATE);
 /** Backstop against a lost end mark (the client cuts at 20 s). */
 export const OFFLINE_CAP_SAMPLES = 30 * TARGET_RATE;
+/** Live text: an utterance's first re-run once this much audio (s) follows its start mark. */
+export const RERUN_FIRST_S = 0.5;
+/** Then the next one Δ = clamp(4 × r, RERUN_MIN_S, RERUN_MAX_S) after the previous window's end; r = its wall time (s). */
+export const RERUN_MIN_S = 0.5;
+export const RERUN_MAX_S = 2;
+/** A re-run slower than this (s) ends the utterance's re-runs; when it was the utterance's first, it counts a strike. */
+export const RERUN_STOP_S = 0.5;
+/** This many utterances in a row with a slow first re-run turn re-runs off for the rest of the session. */
+export const RERUN_OFF_STRIKES = 3;
+
+/** Audio lengths (s) a GPU plan runs once on quiet tone at init, so the driver compiles its pipelines before `ready`. */
+export const WARMUP_SECONDS = [1, 2, 3, 5, 7, 10, 13, 19] as const;
+
+/** What an utterance's re-runs cost, attached to its `result` event while the session's `partials` is on. */
+export interface RerunStats {
+  /** Re-runs that finished. */
+  runs: number;
+  /** Re-runs cut short by an end, cancel, backstop or close. */
+  aborted: number;
+  /** Re-runs that threw. */
+  failed: number;
+  /** Median and largest wall time (ms) of the finished runs. */
+  p50Ms: number | null;
+  maxMs: number | null;
+  /** The smallest and largest interval Δ (ms) used, the first one included. */
+  intervalMs: [number, number] | null;
+  /** A run over RERUN_STOP_S ended this utterance's re-runs. */
+  stopped: boolean;
+  /** Re-runs are off for the session. */
+  off: boolean;
+}
 
 export type AsrEvent = Record<string, unknown>;
 export type Send = (msg: AsrEvent) => Promise<void>;
 type Mode = 'always_stream' | 'per_utterance';
 type QueueItem = Uint8Array | { mark: string } | null;
 
+/** A live-text partial: settled + tentative text, the settled part's length, its run's timing, the segment number. */
+type PartialEvent = { type: 'partial'; text: string; stableLen: number; durationMs: number; recognitionTimeMs: number; seg: number };
+
+/** The open segment's live text (offline, partials on), from its start mark to its end, cancel or backstop. */
+interface Utterance {
+  /** The segment number its partials carry: offline start marks since init, 1-based. */
+  seg: number;
+  commit: Commit;
+  /** The turn detector said the segment counts: partials go out as they come, not withheld. */
+  confirmed: boolean;
+  /** The segment length (samples, pre-roll included) at which the next re-run is due. */
+  nextLen: number;
+  /** The current interval Δ (s). */
+  delta: number;
+  /** Re-runs whose outcome was used: finished, or thrown (its wall time counts for the stop rule). */
+  runs: number;
+  /** A re-run over RERUN_STOP_S ended this utterance's re-runs. */
+  stopped: boolean;
+  /** Stats: re-runs that finished (`runs` counts only those whose outcome was used), their times, and the rest. */
+  finished: number;
+  aborted: number;
+  failed: number;
+  times: number[];
+  minDelta: number;
+  maxDelta: number;
+  /** Aborts the running re-run. */
+  controller: AbortController | null;
+  /** The latest partial, withheld until confirm. */
+  pending: PartialEvent | null;
+  /** When (`engineSeams.now()`, ms) `pending` was withheld. */
+  pendingAt: number;
+  /** The last partial sent: an unchanged one is not sent again. */
+  lastSent: PartialEvent | null;
+}
+
 /** What the engine needs of a backend: the batch half, and the stream half for a streaming one. */
 export interface AsrBackendLike {
   readonly STREAMING?: boolean;
-  transcribe(samples: Float32Array, language: string | null): Promise<AsrResult>;
+  transcribe(samples: Float32Array, language: string | null, opts?: { signal?: AbortSignal }): Promise<AsrResult>;
   openStream?(language: string | null): AsrStreamLike;
   unload?(): Promise<void> | void;
 }
@@ -109,8 +178,20 @@ export class AsrEngine {
   /** The pre-roll ring, fed only while not in speech. */
   ring: Float32Array[] = [];
   ringLen = 0;
-  /** The transcriptions queued by cuts, one after another. */
+  /** The transcriptions queued by cuts and re-runs, one after another. */
   private transcriptions: Promise<unknown> = Promise.resolve();
+  /** Jobs on `transcriptions` not yet done (finals and re-runs): a re-run starts only when there are none. */
+  private chainJobs = 0;
+  /** Live text: re-run the open segment during speech (asr_init's `partials`). */
+  private partials = false;
+  /** The first re-runs of RERUN_OFF_STRIKES utterances in a row were too slow: no re-runs for the rest of the session. */
+  private rerunsOff = false;
+  /** Consecutive utterances whose first re-run was too slow. */
+  private slowFirstRuns = 0;
+  /** Offline start marks since init. */
+  private segNo = 0;
+  /** The open segment's live text: only in speech, and only with partials on. */
+  private utt: Utterance | null = null;
 
   // Streaming.
   preroll: Float32Array[] = [];
@@ -138,13 +219,17 @@ export class AsrEngine {
   }
   private loop: Promise<void> | null = null;
 
-  async init(modelId: string | null = null, language = '', sampleRate = SRC_RATE, device = 'auto', pin: string | null = null): Promise<number> {
+  async init(modelId: string | null = null, language = '', sampleRate = SRC_RATE, device = 'auto', pin: string | null = null, partials = false): Promise<number> {
     const t0 = engineSeams.now();
     this.gen += 1;                       // before close(): a teardown of the previous init is now stale
     await this.close();                  // free the previous model before loading the next (one engine per process)
     this.srcRate = Math.trunc(Number(sampleRate));
     this.streaming = false;
     this.resetOffline();
+    this.partials = partials;
+    this.rerunsOff = false;
+    this.slowFirstRuns = 0;
+    this.segNo = 0;
     const id = modelId || 'sense-voice';
     const plans = await engineSeams.resolve(id, device || 'auto', pin);
     const [backend, plan, notice, mem] = await engineSeams.loadMeasured(plans, 'asr');
@@ -152,12 +237,37 @@ export class AsrEngine {
     this.language = language || null;
     const rtf = await engineSeams.measureRtf(this.backend, plan, id);
     this.resolved = { backend: plan.backend, device: plan.device, computeType: plan.computeType };
+    if (plan.device !== 'cpu') await this.warmUp(id);
     if (rtf !== null) this.resolved.rtf = Math.round(rtf * 1000) / 1000;
     if (mem !== null) this.resolved.memoryBytes = mem;
     if (notice) this.resolved.fallbackReason = notice;
     engineSeams.log('info', `[engine] ASR ready: model=${id} backend=${plan.backend} device=${plan.device} compute=${plan.computeType}`
       + (rtf ? ` rtf=${rtf.toFixed(3)} (~${Math.round(1 / rtf)}x realtime)` : '') + `  [requested device=${device || 'auto'}]`);
     return Math.trunc(engineSeams.now() - t0);
+  }
+
+  /**
+   * A GPU plan compiles pipelines the first time it sees an input size (the driver caches them on disk): run quiet
+   * tone through every length a final or re-run may have, before `ready`, so none stalls behind it. Whisper always
+   * encodes 30 s, so once. A failure stops the warm-up and is only logged.
+   */
+  private async warmUp(modelId: string): Promise<void> {
+    const t0 = engineSeams.now();
+    const seconds = asrModel(modelId)?.graphFamily === 'whisper' ? WARMUP_SECONDS.slice(0, 1) : WARMUP_SECONDS;
+    let runs = 0;
+    try {
+      for (const s of seconds) {
+        const tone = new Float32Array(s * TARGET_RATE);
+        for (let i = 0; i < tone.length; i++) tone[i] = 0.05 * Math.sin((2 * Math.PI * 220 * i) / TARGET_RATE);
+        await this.backend!.transcribe(tone, this.language);
+        runs += 1;
+      }
+    } catch (e) {
+      engineSeams.log('warn', `[engine] ASR warm-up failed after ${runs} runs: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const ms = Math.trunc(engineSeams.now() - t0);
+    this.resolved!.warmupMs = ms;
+    engineSeams.log('info', `[engine] ASR warm-up: ${runs} runs in ${ms} ms`);
   }
 
   private resetOffline(): void {
@@ -172,9 +282,11 @@ export class AsrEngine {
 
   /**
    * Frees the loaded model. Idempotent; run at the start of each init and when the session's connection closes. A
-   * running streaming loop is stopped first (after the item it is on), then the open stream is aborted.
+   * running re-run is aborted first; a running streaming loop is stopped (after the item it is on), then the open
+   * stream is aborted.
    */
   async close(): Promise<void> {
+    this.dropUtterance();
     ledgerRelease('asr');
     this.stop = true;
     this.closing = true;
@@ -210,7 +322,7 @@ export class AsrEngine {
 
   /**
    * Offline audio: rolls into the pre-roll ring while not in speech, else extends the open segment. The buffers change
-   * now; the promise resolves with a backstop cut's result, if this frame triggered one.
+   * now; the promise resolves with a backstop cut's result, or a re-run's partial, if this frame started one.
    */
   feed(bytes: Uint8Array): Promise<AsrEvent[]> {
     const x = downsampleInt16ToF32_16k(bytes, this.srcRate);
@@ -224,34 +336,48 @@ export class AsrEngine {
     this.seg.push(x);
     this.segLen += x.length;
     if (this.segLen >= OFFLINE_CAP_SAMPLES) {
-      // A lost end mark: transcribe what there is and stay in speech.
-      const out = this.cut();
+      // A lost end mark: transcribe what there is and stay in speech; live text goes on for the same segment.
+      const utt = this.dropUtterance();
+      const out = this.cut(utt);
       this.segStart = this.fedTotal;
+      if (utt !== null) this.utt = this.openUtterance(utt.seg, utt.confirmed);
       return out;
     }
-    return Promise.resolve([]);
+    const utt = this.utt;
+    if (utt === null || this.rerunsOff || utt.stopped || this.chainJobs > 0 || this.segLen < utt.nextLen) return Promise.resolve([]);
+    return this.rerun(utt);
   }
 
-  /** A client VAD edge. Offline: acts now; the promise resolves with an end mark's result. Streaming: queued in order. */
+  /**
+   * A client VAD edge. Offline: acts now; the promise resolves with an end mark's result, or the partial a confirm
+   * releases. Streaming: queued in order.
+   */
   mark(event: string): Promise<AsrEvent[]> {
     if (this.streaming) {
       this.audioQ!.put({ mark: event });
       return Promise.resolve([]);
     }
     if (event === 'start') {
+      this.dropUtterance();                // a start without an end: the old segment is gone, so is its live text
       this.seg = [...this.ring];
       this.segLen = this.ringLen;
       this.segStart = Math.max(0, this.fedTotal - this.ringLen);
       this.ring = [];
       this.ringLen = 0;
       this.inSpeech = true;
+      this.segNo += 1;
+      if (this.partials) this.utt = this.openUtterance(this.segNo, false);
+    } else if (event === 'confirm') {
+      return Promise.resolve(this.confirm());
     } else if (event === 'end') {
       if (!this.inSpeech) return Promise.resolve([]);
+      const utt = this.dropUtterance();
       this.inSpeech = false;
       this.ring = [];                      // never re-seed with this utterance's tail
       this.ringLen = 0;
-      return this.cut();
+      return this.cut(utt);
     } else if (event === 'cancel') {
+      this.dropUtterance();
       this.inSpeech = false;
       this.seg = [];
       this.segLen = 0;
@@ -261,8 +387,12 @@ export class AsrEngine {
     return Promise.resolve([]);
   }
 
-  /** Takes the open segment now and queues its transcription behind any earlier one; at most one result. */
-  private cut(): Promise<AsrEvent[]> {
+  /**
+   * Takes the open segment now and queues its transcription behind any earlier one; at most one result. A segment
+   * with live text (`utt`, already dropped) has its result start with the settled text exactly as it was shown; one
+   * that sent a partial gets a result even when it ends empty (`text: ''`), so the client takes back what it showed.
+   */
+  private cut(utt: Utterance | null): Promise<AsrEvent[]> {
     if (this.seg.length === 0) return Promise.resolve([]);
     const samples = concat(this.seg, this.segLen);
     const start = this.segStart;
@@ -270,19 +400,164 @@ export class AsrEngine {
     this.segLen = 0;
     const backend = this.backend;
     const language = this.language;
-    const job = this.transcriptions.then(async (): Promise<AsrEvent[]> => {
+    const commit = utt?.commit ?? null;
+    return this.onChain(async (): Promise<AsrEvent[]> => {
       if (backend === null) return [];
       const t0 = engineSeams.now();
-      const text = (await backend.transcribe(samples, language)).text;
-      if (!text) return [];
+      const hypothesis = (await backend.transcribe(samples, language)).text;
+      const text = commit === null ? hypothesis : commit.final(hypothesis);
+      // Nothing heard: nothing to say — unless live text went out for it, which the client must take back.
+      if (!text && !utt?.lastSent) return [];
       return [{
-        type: 'result', text, startSample: Math.trunc(start),
+        type: 'result', ...(utt !== null ? { rerun: this.rerunStats(utt) } : {}), text, startSample: Math.trunc(start),
         durationMs: Math.trunc((samples.length / TARGET_RATE) * 1000),
         recognitionTimeMs: Math.trunc(engineSeams.now() - t0),
       }];
     });
+  }
+
+  /** The utterance's re-run stats; read once its last re-run is done (a final queues behind it on the chain). */
+  private rerunStats(utt: Utterance): RerunStats {
+    const sorted = [...utt.times].sort((a, b) => a - b);
+    return {
+      runs: utt.finished, aborted: utt.aborted, failed: utt.failed,
+      p50Ms: sorted.length ? Math.trunc(sorted[Math.floor((sorted.length - 1) / 2)]) : null,
+      maxMs: sorted.length ? Math.trunc(sorted[sorted.length - 1]) : null,
+      intervalMs: [Math.round(utt.minDelta * 1000), Math.round(utt.maxDelta * 1000)],
+      stopped: utt.stopped, off: this.rerunsOff,
+    };
+  }
+
+  /** Queues a job on the serial chain, counted in `chainJobs` until it is done. */
+  private onChain(run: () => Promise<AsrEvent[]>): Promise<AsrEvent[]> {
+    this.chainJobs += 1;
+    const job = this.transcriptions.then(run).finally(() => { this.chainJobs -= 1; });
     this.transcriptions = job.catch(() => {});
     return job;
+  }
+
+  // ── Live text (offline, partials on) ──
+
+  /** Live text for a segment opening now: its first re-run once RERUN_FIRST_S of audio follows. */
+  private openUtterance(seg: number, confirmed: boolean): Utterance {
+    return {
+      seg, commit: new Commit(), confirmed, nextLen: this.segLen + Math.round(RERUN_FIRST_S * TARGET_RATE),
+      delta: RERUN_FIRST_S, runs: 0, stopped: false,
+      finished: 0, aborted: 0, failed: 0, times: [], minDelta: RERUN_FIRST_S, maxDelta: RERUN_FIRST_S, controller: null,
+      pending: null, pendingAt: 0, lastSent: null,
+    };
+  }
+
+  /** Ends the open segment's live text, aborting its running re-run first; returns it (its commit shapes the final). */
+  private dropUtterance(): Utterance | null {
+    const utt = this.utt;
+    utt?.controller?.abort();
+    this.utt = null;
+    return utt;
+  }
+
+  /** The turn detector says the open segment counts: its partials go out from now on, the latest withheld one at once. */
+  private confirm(): AsrEvent[] {
+    const utt = this.utt;
+    if (utt === null || utt.confirmed) return [];
+    utt.confirmed = true;
+    const withheld = utt.pending;
+    utt.pending = null;
+    if (withheld === null) return [];
+    // recognitionTimeMs is how long before sending its audio ended, so the time it waited here counts too.
+    const pending = { ...withheld, recognitionTimeMs: withheld.recognitionTimeMs + Math.trunc(engineSeams.now() - utt.pendingAt) };
+    utt.lastSent = pending;
+    return [pending];
+  }
+
+  /**
+   * Re-runs the recognizer on the open segment so far (pre-roll included). It starts only on an empty chain, so a
+   * final waits for at most this run, which an end, cancel, backstop or close aborts first. An aborted or thrown run
+   * sends nothing; its outcome is used only while its utterance is still the open one, in the same session.
+   */
+  private rerun(utt: Utterance): Promise<AsrEvent[]> {
+    const samples = concat(this.seg, this.segLen);
+    const backend = this.backend;
+    const language = this.language;
+    const gen = this.gen;
+    const controller = new AbortController();
+    utt.controller = controller;
+    return this.onChain(async (): Promise<AsrEvent[]> => {
+      if (backend === null || controller.signal.aborted) return [];
+      const t0 = engineSeams.now();
+      let hypothesis: string | null = null;
+      try {
+        hypothesis = (await backend.transcribe(samples, language, { signal: controller.signal })).text;
+      } catch (e) {
+        if (!controller.signal.aborted) engineSeams.log('warn', `[engine] ASR re-run failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      const ms = engineSeams.now() - t0;
+      if (controller.signal.aborted) utt.aborted += 1;
+      else if (hypothesis === null) utt.failed += 1;
+      else {
+        utt.finished += 1;
+        utt.times.push(ms);
+      }
+      if (utt.controller === controller) utt.controller = null;
+      if (this.utt !== utt || !this.inSpeech || this.gen !== gen) {
+        // Cut short or stale: nothing is sent. An abort only ends a run sooner, so an utterance's first re-run (same
+        // session) already over RERUN_STOP_S still shows the device is too slow: a strike. An aborted run that was
+        // still fast measured nothing.
+        if (this.gen === gen && utt.runs === 0) {
+          if (ms / 1000 > RERUN_STOP_S) this.strike();
+          else if (!controller.signal.aborted) this.slowFirstRuns = 0;
+        }
+        return [];
+      }
+      return this.rerunDone(utt, samples.length, hypothesis, ms);
+    });
+  }
+
+  /** An utterance's first re-run was too slow; the third in a row turns re-runs off for the session. */
+  private strike(): void {
+    this.slowFirstRuns += 1;
+    if (this.slowFirstRuns >= RERUN_OFF_STRIKES) this.rerunsOff = true;
+  }
+
+  /**
+   * A re-run's outcome (null: it threw): when the next one is due, then the partial, sent or withheld. A run that threw
+   * counts its wall time for the stop rule as a finished one does, and sends nothing; it keeps a withheld partial,
+   * which a finished run with no text drops.
+   */
+  private rerunDone(utt: Utterance, windowLen: number, hypothesis: string | null, ms: number): AsrEvent[] {
+    const r = ms / 1000;
+    utt.runs += 1;
+    if (r > RERUN_STOP_S) {
+      utt.stopped = true;
+      if (utt.runs === 1) this.strike();   // even the shortest window is too slow on this device
+    } else {
+      if (utt.runs === 1) this.slowFirstRuns = 0;
+      if (hypothesis !== null) {              // a failed run leaves Δ as it was: try again Δ later
+        utt.delta = Math.min(RERUN_MAX_S, Math.max(RERUN_MIN_S, 4 * r));
+        utt.minDelta = Math.min(utt.minDelta, utt.delta);
+        utt.maxDelta = Math.max(utt.maxDelta, utt.delta);
+      }
+      utt.nextLen = windowLen + Math.round(utt.delta * TARGET_RATE);
+    }
+    if (hypothesis === null) return [];       // failed: degrade nothing
+    const { settled, tentative } = utt.commit.push(hypothesis, windowLen / TARGET_RATE);
+    const text = settled + tentative;
+    if (!text) {
+      if (!utt.confirmed) utt.pending = null;   // the model now hears nothing: confirm has no older text to send
+      return [];
+    }
+    if (utt.lastSent?.text === text && utt.lastSent.stableLen === settled.length) return [];
+    const partial: PartialEvent = {
+      type: 'partial', text, stableLen: settled.length,
+      durationMs: Math.trunc((windowLen / TARGET_RATE) * 1000), recognitionTimeMs: Math.trunc(ms), seg: utt.seg,
+    };
+    if (!utt.confirmed) {
+      utt.pending = partial;
+      utt.pendingAt = engineSeams.now();
+      return [];
+    }
+    utt.lastSent = partial;
+    return [partial];
   }
 
   /** Ends an open segment; resolves once every queued transcription is done, with the last cut's result. */

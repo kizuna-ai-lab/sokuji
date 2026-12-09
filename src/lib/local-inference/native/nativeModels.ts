@@ -5,7 +5,7 @@ import type { DirectionResult, Selections } from '../selection/types';
 export type NativeStage = 'asr' | 'translation' | 'tts';
 
 /** What a stage's init reply reports: the sidecar's resolved plan. */
-export interface NativeInitReport { loadTimeMs?: number; backend?: string; device?: string; computeType?: string; rtf?: number; tokensPerSec?: number; memoryBytes?: number; fallbackReason?: string }
+export interface NativeInitReport { loadTimeMs?: number; backend?: string; device?: string; computeType?: string; rtf?: number; tokensPerSec?: number; memoryBytes?: number; fallbackReason?: string; warmupMs?: number }
 
 /** A stage's resolved plan, as the library's device badges read it. */
 export interface NativePlan extends NativeInitReport { model: string; device: string }

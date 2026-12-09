@@ -46,9 +46,11 @@ afterEach(() => {
 describe('the history channels', () => {
   it('registers exactly the channels in the map', () => {
     expect([...handlers.keys()].sort()).toEqual([...Object.keys(HISTORY_CHANNELS), 'history:status', 'history:save-track', 'history:recognize', 'history:recognize-cancel', 'history:recognize-status'].sort());
-    expect(Object.keys(HISTORY_CHANNELS)).toHaveLength(35);
+    expect(Object.keys(HISTORY_CHANNELS)).toHaveLength(37);
     expect(HISTORY_CHANNELS['history:update-notes-names']).toBe('updateNotesNames');
     expect(HISTORY_CHANNELS['history:append-track']).toBe('appendTrack');
+    expect(HISTORY_CHANNELS['history:drop-sentences']).toBe('dropSentences');
+    expect(HISTORY_CHANNELS['history:drop-segments']).toBe('dropSegments');
   });
 
   // Design §5.1–5.3 (2026-11-19): a finished record's text is edited, fixed and reverted from the page.

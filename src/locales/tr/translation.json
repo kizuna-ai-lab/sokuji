@@ -1091,6 +1091,8 @@
     "streaming": "Akışlı",
     "clonesVoices": "Ses klonlar",
     "cloneOnly": "Yalnızca ses klonlayabilen modeller",
+    "liveText": "Konuşurken metni göster",
+    "liveTextHelp": "Konuşma sırasında tanıyıcıyı yeniden çalıştırır; metin ve çeviriler daha erken görünür. Daha fazla GPU veya CPU kullanır.",
     "faster": "Daha hızlı",
     "gradeNone": "{{language}} doğruluğu ölçülmedi",
     "speedNone": "Hız ölçülmedi",

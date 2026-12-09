@@ -205,6 +205,8 @@ function traceProblems(trace: TurnTrace[]): string[] {
   let open: number | null = null;
   let lastClose = 0;
   let partial = false;
+  /** The `at` of the open the last confirm belonged to; an open at the same `at` as a continuation is told apart by `opens`. */
+  let confirmedAt: number | null = null;
   trace.forEach((e, i) => {
     const bad = (what: string) => problems.push(`#${i} ${e.kind}: ${what}`);
     switch (e.kind) {
@@ -221,6 +223,7 @@ function traceProblems(trace: TurnTrace[]): string[] {
         if (e.at < lastClose) bad(`at ${e.at}, before the last close's end ${lastClose}`);
         if (e.at > end) bad('past the frames processed');
         open = e.at;
+        confirmedAt = null;
         break;
       case 'close':
         if (open !== e.from) bad(`from ${e.from}, open at ${open}`);
@@ -234,6 +237,11 @@ function traceProblems(trace: TurnTrace[]): string[] {
         if (open !== e.from) bad(`from ${e.from}, open at ${open}`);
         if (e.to < e.from || e.to > end) bad('out of the frames processed');
         open = null;
+        break;
+      case 'confirm':
+        if (open === null) bad('with no segment open');
+        else if (confirmedAt === open) bad('a second confirm for one open');
+        confirmedAt = open;
         break;
       case 'drained':
         if (open !== null) bad('with a segment open');
@@ -734,6 +742,82 @@ function manual(o: { limit?: SegmentLimit; maxSpeech?: number; capAtPause?: bool
   };
 }
 
+describe('TurnDetectorCore — confirm', () => {
+  const confirms = (h: ReturnType<typeof harness>) => h.trace.filter((e) => e.kind === 'confirm').length;
+  /** The trace without its frames, with each frame's end as a marker so a confirm can be placed against its frame. */
+  const framesAndMarks = (h: ReturnType<typeof harness>) =>
+    h.trace.map((e) => (e.kind === 'frame' ? `f${e.to / FRAME}` : e.kind));
+
+  it('confirm comes once per segment when its speech frames reach minSpeech, and no second one before its close', async () => {
+    // 0.4 s at 32 ms a frame is 12 frames of speech; the speech starts at frame 3.
+    const h = harness([...run(3, SILENCE), ...run(20, SPEECH), ...run(8, SILENCE)], { vad: { minSpeechDuration: 0.4 } });
+    await h.feed(31);
+    expect(h.segments().map(span)).toEqual([{ start: 1, end: 27, endedBy: 'silence' }]);
+    expect(confirms(h)).toBe(1);
+    const trace = framesAndMarks(h);
+    // Speech frames are 4..15 (1-based ends 4..15 → the 12th ends at 15): the confirm follows frame 15 and precedes frame 16.
+    expect(trace.indexOf('confirm')).toBe(trace.indexOf('f15') + 1);
+    expect(trace.indexOf('confirm')).toBeGreaterThan(trace.indexOf('open'));
+    expect(trace.indexOf('confirm')).toBeLessThan(trace.indexOf('close'));
+    expect(traceProblems(h.trace)).toEqual([]);
+  });
+
+  it('confirm with minSpeech 3 follows the third speech frame', async () => {
+    const h = harness([...run(3, SILENCE), ...run(5, SPEECH), ...run(6, SILENCE)]);
+    await h.feed(14);
+    const trace = framesAndMarks(h);
+    expect(trace.indexOf('confirm')).toBe(trace.indexOf('f6') + 1);
+    expect(confirms(h)).toBe(1);
+  });
+
+  it('a misfire never confirms', async () => {
+    const h = harness([...run(3, SILENCE), ...run(2, SPEECH), ...run(6, SILENCE)]);
+    await h.feed(11);
+    expect(h.trace.some((e) => e.kind === 'drop')).toBe(true);
+    expect(confirms(h)).toBe(0);
+  });
+
+  it('a continuation confirms only once heard; one never heard drops without a confirm', async () => {
+    const limit = { maxSpeechSeconds: 1 };
+    // Heard: speech goes on past the cut. The first piece confirms, and the continuation confirms again as it is heard.
+    const heard = harness([...run(3, SILENCE), ...run(32 + 6, SPEECH), ...run(6, SILENCE)], { limit, vad: { minSpeechDuration: 0.4 } });
+    await heard.feed(47);
+    expect(heard.segments().map((s) => s.endedBy)).toEqual(['cap', 'silence']);
+    expect(confirms(heard)).toBe(2);
+    expect(traceProblems(heard.trace)).toEqual([]);
+    // Never heard: the cut is followed by silence alone.
+    const silent = harness([...run(3, SILENCE), ...run(32, SPEECH), ...run(20, SILENCE)], { limit });
+    await silent.feed(55);
+    expect(silent.trace.filter((e) => e.kind === 'open')).toHaveLength(2);
+    expect(silent.trace.filter((e) => e.kind === 'drop')).toHaveLength(1);
+    expect(confirms(silent)).toBe(1); // the first piece only
+    const trace = framesAndMarks(silent);
+    expect(trace.indexOf('confirm')).toBeLessThan(trace.lastIndexOf('open'));
+  });
+
+  it('a Smart Turn drop never confirms', async () => {
+    let answer: number | null = null;
+    const link: SmartLink = {
+      afterFrame: () => {
+        const a = answer;
+        answer = null;
+        return a;
+      },
+      rescue: () => null,
+      reset: () => {},
+      close: () => {},
+    };
+    // 2 speech frames: under minSpeech 3, so the Smart end is a misfire and drops.
+    const h = harness([...run(3, SILENCE), ...run(2, SPEECH), ...run(10, SILENCE)], { smart: () => link });
+    await h.feed(6);
+    answer = 0.9;
+    await h.feed(1);
+    expect(h.trace.some((e) => e.kind === 'drop')).toBe(true);
+    expect(h.segments()).toEqual([]);
+    expect(confirms(h)).toBe(0);
+  });
+});
+
 describe('TurnDetectorCore — the VAD model starts each turn fresh (task #214)', () => {
   // Silero's recurrent state after a loud speaker kept near-silent speech that followed below the threshold for up to
   // ~100 s (work: 15 of 48 session utterances missed); vad-web resets the model only on pause, not on a silence end.
@@ -856,6 +940,26 @@ describe('TurnDetectorCore — presses', () => {
       { kind: 'open', at: 0, press: 9 },
       { kind: 'open', at: 463872, press: 9 },
     ]);
+  });
+
+  it('under manual turns confirm follows open at once, and again after a capPress reopen', async () => {
+    const m = manual({ limit: { maxSegmentSamples: 464000 } });
+    m.core.begin(9);
+    await m.push(463872);
+    await m.push(3200);
+    m.core.drain();
+    await m.settle();
+    const kinds = m.trace.filter((e) => e.kind !== 'frame').map((e) => e.kind);
+    expect(kinds).toEqual(['open', 'confirm', 'close', 'open', 'confirm', 'close', 'drained']);
+  });
+
+  it('a press cancelled right away still confirmed once, before its cancel', async () => {
+    const m = manual();
+    m.core.begin(1);
+    await m.push(1000);
+    m.core.cancel(1);
+    await m.settle();
+    expect(m.trace.filter((e) => e.kind !== 'frame').map((e) => e.kind)).toEqual(['open', 'confirm', 'cancel']);
   });
 
   it('a release right after a cap emits only drained', async () => {

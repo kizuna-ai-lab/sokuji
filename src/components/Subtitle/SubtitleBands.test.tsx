@@ -56,6 +56,34 @@ describe('SubtitleBody — compact', () => {
     expect(container.querySelector('.subtitle-stream__line--translation .karaoke-played')?.textContent).toBe('こんに');
   });
 
+  it('greys the tail past stableEnd', () => {
+    const open: Row = { ...row('s1', 0, 0, 'Hello wor'), final: false, stableEnd: 6 };
+    const { container } = render(<SubtitleBody {...props({ entries: [exchange('a', [open])] })} />);
+    const line = container.querySelector('.subtitle-stream__line--source')!;
+    expect(line.querySelector('.text-tentative')?.textContent).toBe('wor');
+    expect(line.textContent).toBe('Hello wor');
+  });
+
+  it('greys an open segment of several rows from its true boundary: a settled earlier row stays whole, the row holding it splits', () => {
+    // "One. Two is great. Three", 8 characters stable, one sentence per row: each row's stableEnd as `cutSegment` clamps it.
+    const open = (r: Row, stableEnd: number): Row => ({ ...r, final: false, stableEnd });
+    const rows = [open(row('s1', 0, 0, 'One.'), 4), open(row('s1', 1, 4, ' Two is great.'), 8), open(row('s1', 2, 18, ' Three'), 18)];
+    const { container } = render(<SubtitleBody {...props({ entries: [exchange('a', rows)] })} />);
+    const line = container.querySelector('.subtitle-stream__line--source')!;
+    expect([...line.querySelectorAll('.text-tentative')].map((span) => span.textContent)).toEqual([' is great.', ' Three']);
+    expect(line.textContent).toBe('One. Two is great. Three');
+  });
+
+  it('greys only what is not yet played, and draws a piece without stableEnd as today', () => {
+    const open: Row = { ...row('s1', 0, 0, 'Hello wor'), final: false, stableEnd: 6 };
+    const a = render(<SubtitleBody {...props({ entries: [exchange('a', [open])], lit: new Map([['s1', 8]]) })} />);
+    expect(a.container.querySelector('.karaoke-played')?.textContent).toBe('Hello wo');
+    expect(a.container.querySelector('.text-tentative')?.textContent).toBe('r');
+    const b = render(<SubtitleBody {...props()} />);
+    expect(b.container.querySelector('.subtitle-stream__line--source .text-tentative')).toBeNull();
+    expect(b.container.querySelector('.subtitle-stream__line--source p')?.innerHTML).toBe('<span class="subtitle-stream__item" data-segment="s1"><span>Hello.</span></span>');
+  });
+
   it('highlights a segment that arrives after the first draw, once, and not the ones already there', () => {
     const first = props();
     const { container, rerender } = render(<SubtitleBody {...first} />);

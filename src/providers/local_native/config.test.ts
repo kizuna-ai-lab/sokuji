@@ -53,7 +53,7 @@ beforeEach(() => {
 describe('buildLocalNative', () => {
   it('resolves the three stages for the leg, with the devices the settings pin', () => {
     const c = built(buildLocalNative(forward, s({ asrDevice: 'gpu', translationDevice: 'cpu', ttsDevice: 'auto', ttsVoice: 'builtin:Bella' }), shared({ speed: { mode: 'fixed', max: 1.5, fixed: 1.2 } })));
-    expect(c.asr).toEqual({ modelId: 'asr-a', device: 'gpu' });
+    expect(c.asr).toEqual({ modelId: 'asr-a', device: 'gpu', partials: true });
     expect(c.translation).toMatchObject({ modelId: 'mt-a', device: 'cpu' });
     expect(c.tts).toEqual({ modelId: 'tts-a', device: 'auto', speed: 1.2, voice: 'builtin:Bella', capability: { builtin: 'named', custom: 'clip' } });
     // The app's turn detection (`settings.turnDetection.*`), as the detector reads it, and the sidecar's cap below its backstops.
@@ -83,7 +83,7 @@ describe('buildLocalNative', () => {
 
   it("carries an explicit pick's variant pin", () => {
     const selections = { [directionKey('ja', 'en')]: { ...emptyDirection(), asr: { modelId: 'asr-a', variant: 'q8_0' } } };
-    expect(built(buildLocalNative(forward, s({ selections }), shared())).asr).toEqual({ modelId: 'asr-a', variant: 'q8_0', device: 'auto' });
+    expect(built(buildLocalNative(forward, s({ selections }), shared())).asr).toEqual({ modelId: 'asr-a', variant: 'q8_0', device: 'auto', partials: true });
   });
 
   it('says when the recognition card streams, from the catalog, and says nothing for an offline one', () => {
@@ -96,6 +96,25 @@ describe('buildLocalNative', () => {
       sizes: () => SIZES,
     });
     expect(built(buildLocalNative(forward, s(), shared())).asr.streaming).toBe(true);
+  });
+
+  it('an offline model with liveText asks for partials', () => {
+    expect(built(buildLocalNative(forward, s({ liveText: true }), shared())).asr.partials).toBe(true);
+  });
+
+  it('a streaming model never does', () => {
+    const streaming = { ...CATALOG, 'asr-a': { ...CATALOG['asr-a'], streaming: true } } as Record<string, NativeModelInfo>;
+    useNativeModelStore.setState({ catalog: streaming });
+    facts = fakeNativeModels({
+      resolve: (source, target, selections) => useNativeModelStore.getState().resolve(source, target, selections),
+      catalog: () => streaming,
+      sizes: () => SIZES,
+    });
+    expect(built(buildLocalNative(forward, s({ liveText: true }), shared())).asr.partials).toBeUndefined();
+  });
+
+  it('liveText off asks for none', () => {
+    expect(built(buildLocalNative(forward, s({ liveText: false }), shared())).asr.partials).toBeUndefined();
   });
 
   it('a leg that speaks with no voice for its target is built silent, and says which side has none', () => {

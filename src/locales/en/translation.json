@@ -1252,6 +1252,8 @@
     "streaming": "Streaming",
     "clonesVoices": "Clones voices",
     "cloneOnly": "Only models that can clone a voice",
+    "liveText": "Show text while speaking",
+    "liveTextHelp": "Re-runs the recognizer during speech so text and translations appear sooner. Uses more GPU or CPU.",
     "faster": "Faster",
     "gradeNone": "Accuracy in {{language}} was not measured",
     "gradeHelp": {

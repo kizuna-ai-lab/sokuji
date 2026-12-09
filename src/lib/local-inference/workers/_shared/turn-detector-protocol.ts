@@ -20,6 +20,11 @@ export type TurnTrace =
   | { kind: 'frame'; from: number; to: number; samples: Float32Array; raw: Int16Array }
   /** A segment will start at `at` (automatic turns: pre-pad included, never before the last close). */
   | { kind: 'open'; at: number; press?: number }
+  /**
+   * The open segment would count if it ended now (automatic turns: its speech frames reached minSpeech, or a
+   * continuation was heard; manual turns: at the open). Once per open, never before it.
+   */
+  | { kind: 'confirm' }
   | { kind: 'close'; from: number; to: number; endedBy: SegmentEndedBy; press?: number; smartTurnProbability?: number }
   /** An open segment that ends as no segment (a misfire nobody keeps). */
   | { kind: 'drop'; from: number; to: number }
@@ -58,7 +63,7 @@ export type DetectorDelivery = 'segments' | 'marks';
 /** The marks delivery on the output port: the leg's input audio at {@link DETECTOR_INPUT_SAMPLE_RATE}, and marks between its samples. */
 export type MarksOutput =
   | { type: 'audio'; pcm: Int16Array }
-  | { type: 'mark'; event: 'start' | 'end' | 'cancel' }
+  | { type: 'mark'; event: 'start' | 'confirm' | 'end' | 'cancel' }
   /** A drain: everything the leg held at the drain (audio and marks) has been delivered, in order, before this. */
   | { type: 'drained' };
 /** The rate the leg's audio reaches the detector at, and so the rate of a marks delivery's `audio`. */

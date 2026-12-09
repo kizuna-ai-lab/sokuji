@@ -1,0 +1,228 @@
+/**
+ * The commit rule for live text from re-run hypotheses. One instance per segment, fed each re-run's hypothesis in
+ * order: text the last `agree` runs agree on (less a held-back tail) settles, and settled text never changes.
+ * Pure: no I/O, no clock; `at` is audio seconds from the segment's first sample.
+ */
+
+export interface Token {
+  /** NFKC + lower-cased token text, for comparing hypotheses. */
+  norm: string;
+  /** `[start, end)` indexes the original text. */
+  start: number;
+  end: number;
+  /** CJK or a script written without spaces: one character (with its marks) per token, and two held back, not one. */
+  cjk: boolean;
+}
+
+export interface CommitOptions {
+  /** Consecutive runs that must agree on a token before it settles. */
+  agree: number;
+  /** How many of the settled tokens' tail are used to find where the settled text ends in a new hypothesis. */
+  anchor: number;
+  /** Audio seconds of unchanged tokens after which the hold-back is lifted. */
+  settleSec: number;
+}
+
+export const COMMIT_DEFAULTS: CommitOptions = { agree: 3, anchor: 6, settleSec: 0.6 };
+
+const CJK = /\p{scx=Han}|\p{scx=Hira}|\p{scx=Kana}|\p{scx=Hang}/u;
+/** Scripts written without spaces between words: Thai, Lao, Khmer, Burmese. */
+const SPACELESS = /\p{scx=Thai}|\p{scx=Lao}|\p{scx=Khmr}|\p{scx=Mymr}/u;
+/** What stays with the character before it: combining marks, and Thai and Lao sara am (a vowel sign Unicode files as a letter). */
+const MARK = /[\p{M}ำຳ]/u;
+const WORD = /[\p{L}\p{N}\p{M}'’]/u;
+const norm = (s: string): string => s.normalize('NFKC').toLowerCase();
+const DIGIT = /\p{Nd}/u;
+/** Marks that end a sentence (Latin, CJK, Devanagari, Arabic, Urdu, Armenian, Ethiopic, Greek question mark U+037E, Burmese, Khmer); settle leaves one that ends the hypothesis, to settle with the next word or the final. */
+const SENTENCE_MARK = /[.!?。！？．｡…‽।॥؟۔։።\u037E။។]/u;
+
+/**
+ * Characters of CJK or a script written without spaces one token each (in the latter with the marks that follow
+ * them, so a vowel sign or tone mark is never split from its character), other scripts' runs of letters/digits/marks
+ * one token each; the rest separates.
+ * CJK punctuation (。、「」・) has Han or Kana in its script extensions, so it is a token too.
+ */
+export function tokenize(text: string): Token[] {
+  const out: Token[] = [];
+  let wordStart = -1;
+  /** End of the last token of a script written without spaces, which a mark right there joins. */
+  let spacelessEnd = -1;
+  const closeWord = (end: number) => {
+    if (wordStart >= 0) out.push({ norm: norm(text.slice(wordStart, end)), start: wordStart, end, cjk: false });
+    wordStart = -1;
+  };
+  let i = 0;
+  for (const ch of text) {
+    const next = i + ch.length;
+    const form = ch.normalize('NFKC');
+    if (CJK.test(form)) {
+      closeWord(i);
+      out.push({ norm: norm(ch), start: i, end: next, cjk: true });
+    } else if (spacelessEnd === i && MARK.test(ch)) {
+      const t = out[out.length - 1];
+      t.end = spacelessEnd = next;
+      t.norm = norm(text.slice(t.start, next));
+    } else if (SPACELESS.test(form)) {
+      closeWord(i);
+      out.push({ norm: norm(ch), start: i, end: next, cjk: true });
+      spacelessEnd = next;
+    } else if (WORD.test(form)) {
+      if (wordStart < 0) wordStart = i;
+    } else {
+      closeWord(i);
+    }
+    i = next;
+  }
+  closeWord(text.length);
+  return out;
+}
+
+/**
+ * Where the tail of `settled` (its last `m` tokens) ends in `hyp`: semi-global edit distance with a free start,
+ * accepted at most ⌊n/3⌋ edits. Ties go to an end on the tail's last token, then (for a match with edits, a tail
+ * ending in a word without digits) to an end right after a token with digits that is not in the tail, so a number
+ * the re-run now writes as digits ends where the settled words did (`twenty five` → `25`, not `25 apples`), then to
+ * the end nearest where `settled` would end if `hyp` just grew.
+ * With `whole`, where all of `settled` ends in `hyp`, from `hyp`'s start, at any cost.
+ * Returns the index in `hyp` just after the match, -1 for none, 0 when `settled` is empty.
+ */
+export function anchorEnd(settled: readonly string[], hyp: readonly string[], m = 6, whole = false): number {
+  if (!settled.length) return 0;
+  const tail = whole ? settled : settled.slice(-Math.min(m, settled.length));
+  const n = tail.length;
+  // row 0: a free start, or with `whole` the start of `hyp`
+  let prev = whole ? Int32Array.from({ length: hyp.length + 1 }, (_, j) => j) : new Int32Array(hyp.length + 1);
+  for (let i = 1; i <= n; i++) {
+    const cur = new Int32Array(hyp.length + 1);
+    cur[0] = i;
+    for (let j = 1; j <= hyp.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (tail[i - 1] === hyp[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  // Ties: an end on the tail's last token itself (a word inserted before it is not it); then, when the match has
+  // edits and the tail's last token has no digit, an end right after a token with digits that the tail does not have
+  // (a number the re-run now writes as digits ends where the settled words ended, and the word after it is new; a
+  // settled unit after the number that the re-run changed stays, with the new one after it: `thirty dollars` +
+  // `30 euros`; digits the tail has are settled text, not such a number: `3 cats` + `3 cat`); then the end nearest
+  // where `settled` would end if `hyp` just grew, also among several such digit ends.
+  const wordEnd = !DIGIT.test(tail[n - 1]);
+  const inTail = new Set(tail);
+  let best = Infinity;
+  let bj = 0;
+  let bOn = false;
+  let bDigit = false;
+  for (let j = 0; j <= hyp.length; j++) {
+    const on = j > 0 && hyp[j - 1] === tail[n - 1];
+    const digit = wordEnd && prev[j] > 0 && j > 0 && DIGIT.test(hyp[j - 1]) && !inTail.has(hyp[j - 1]);
+    const nearer = Math.abs(j - settled.length) < Math.abs(bj - settled.length);
+    if (prev[j] < best || (prev[j] === best && (on !== bOn ? on : digit !== bDigit ? digit : nearer))) {
+      best = prev[j];
+      bj = j;
+      bOn = on;
+      bDigit = digit;
+    }
+  }
+  return whole || best <= Math.floor(n / 3) ? bj : -1;
+}
+
+interface Hyp { text: string; toks: Token[] }
+
+const norms = (toks: readonly Token[]): string[] => toks.map((t) => t.norm);
+const ALNUM = /^[\p{L}\p{N}]$/u;
+const LETTER = /[\p{L}\p{N}]/u;
+/** A letter or digit of a script written with spaces between words (not CJK, not Thai etc.). */
+const isNonCjkAlnum = (ch: string | undefined): boolean => {
+  if (!ch || !ALNUM.test(ch)) return false;
+  const form = ch.normalize('NFKC');
+  return !CJK.test(form) && !SPACELESS.test(form);
+};
+
+export class Commit {
+  private readonly opts: CommitOptions;
+  private settledText = '';
+  private settledNorms: string[] = [];
+  private hyps: Hyp[] = [];
+  private prevNorms: string[] | null = null;
+  private sameSince = 0;
+  /** Text taken after the last settled token (a trailing mark at a pause); later text must not repeat it. */
+  private takenTail = '';
+
+  constructor(opts: Partial<CommitOptions> = {}) {
+    this.opts = { ...COMMIT_DEFAULTS, ...opts };
+  }
+
+  get settled(): string {
+    return this.settledText;
+  }
+
+  /**
+   * Where the settled text ends in `toks`. With no acceptable anchor for its tail (the model rewrote it, e.g.
+   * 千九百七十六 → 1976, in a number of tokens that differs), where all of it ends when matched from the start.
+   */
+  private restStart(toks: readonly Token[]): number {
+    const a = anchorEnd(this.settledNorms, norms(toks), this.opts.anchor);
+    return a >= 0 ? a : anchorEnd(this.settledNorms, norms(toks), this.opts.anchor, true);
+  }
+
+  /** `text` after the last settled token, without the mark `settledText` already carries. */
+  private afterSettled(text: string): string {
+    if (!this.takenTail) return text;
+    if (text.startsWith(this.takenTail)) return text.slice(this.takenTail.length);
+    return text.replace(/^[^\p{L}\p{N}\p{M}\s'’]+/u, '');
+  }
+
+  push(hypothesis: string, at: number): { settled: string; tentative: string } {
+    const toks = tokenize(hypothesis);
+    const n = norms(toks);
+    if (this.prevNorms === null || n.length !== this.prevNorms.length || n.some((x, i) => x !== this.prevNorms![i])) {
+      this.sameSince = at;
+    }
+    this.prevNorms = n;
+    this.hyps.push({ text: hypothesis, toks });
+    if (this.hyps.length > this.opts.agree) this.hyps.shift();
+
+    const newest = this.hyps[this.hyps.length - 1];
+    const r0 = this.restStart(newest.toks);
+    const rest = newest.toks.slice(r0);
+    if (this.hyps.length < this.opts.agree) return this.view(newest, r0);
+
+    const rests = this.hyps.map((h) => norms(h.toks.slice(this.restStart(h.toks))));
+    let c = rests[0].length;
+    for (const x of rests.slice(1)) {
+      let k = 0;
+      while (k < c && k < x.length && x[k] === rests[0][k]) k++;
+      c = k;
+    }
+    const still = at - this.sameSince >= this.opts.settleSec;
+    const hold = still || !rest.length ? 0 : rest[rest.length - 1].cjk ? 2 : 1;
+    c = Math.min(c, rest.length - hold);
+    while (c > 0 && !LETTER.test(rest[c - 1].norm)) c--; // a mark token (CJK 。、) settles with the token after it
+    if (c > 0) {
+      const trail = still && c === rest.length ? newest.text.slice(rest[c - 1].end) : '';
+      const lift = trail !== '' && !SENTENCE_MARK.test(trail); // a pause is not yet a sentence end
+      const to = lift ? newest.text.length : rest[c - 1].end;
+      const head = r0 > 0 ? this.afterSettled(newest.text.slice(newest.toks[r0 - 1].end, rest[0].end)) : newest.text.slice(0, rest[0].end);
+      this.settledText += head + newest.text.slice(rest[0].end, to);
+      this.takenTail = lift ? trail : '';
+      this.settledNorms.push(...norms(rest.slice(0, c)));
+      return { settled: this.settledText, tentative: newest.text.slice(to) };
+    }
+    return this.view(newest, r0);
+  }
+
+  private view(newest: Hyp, r0: number): { settled: string; tentative: string } {
+    const tail = this.settledNorms.length && r0 > 0 ? this.afterSettled(newest.text.slice(newest.toks[r0 - 1].end)) : newest.text;
+    return { settled: this.settledText, tentative: tail };
+  }
+
+  /** The final's text with the settled prefix kept exactly as it was shown. */
+  final(hypothesis: string): string {
+    if (!this.settledNorms.length) return hypothesis;
+    const toks = tokenize(hypothesis);
+    const r = this.restStart(toks);
+    const rest = r > 0 ? this.afterSettled(hypothesis.slice(toks[r - 1].end)) : '';
+    const glue = isNonCjkAlnum([...this.settledText].pop()) && isNonCjkAlnum([...rest][0]) ? ' ' : '';
+    return this.settledText + glue + rest;
+  }
+}

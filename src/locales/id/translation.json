@@ -1091,6 +1091,8 @@
     "streaming": "Streaming",
     "clonesVoices": "Mengkloning suara",
     "cloneOnly": "Hanya model yang dapat mengkloning suara",
+    "liveText": "Tampilkan teks saat berbicara",
+    "liveTextHelp": "Menjalankan ulang pengenal ucapan selama Anda berbicara agar teks dan terjemahan muncul lebih cepat. Memakai lebih banyak GPU atau CPU.",
     "faster": "Lebih cepat",
     "gradeNone": "Akurasi dalam {{language}} tidak diukur",
     "speedNone": "Kecepatan tidak diukur",

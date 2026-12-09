@@ -28,6 +28,20 @@ describe('the history port', () => {
     ]);
   });
 
+  it('dropSegments sends its ids on its own channel', async () => {
+    const invoke = vi.fn(async () => ({ ok: true, value: undefined }));
+    const a = { recordId: 'run-0001-aaaa', ids: ['a', 'b'] };
+    await electronHistoryPort(invoke).dropSegments(a);
+    expect(invoke).toHaveBeenCalledWith('history:drop-segments', a);
+  });
+
+  it('dropSentences sends its numbers on its own channel', async () => {
+    const invoke = vi.fn(async () => ({ ok: true, value: undefined }));
+    const a = { transcriptId: 1, ns: [1, 2] };
+    await electronHistoryPort(invoke).dropSentences(a);
+    expect(invoke).toHaveBeenCalledWith('history:drop-sentences', a);
+  });
+
   it('appendTrack sends its piece on its own channel', async () => {
     const invoke = vi.fn(async () => ({ ok: true, value: { bytes: 3 } }));
     const data = new Uint8Array([1, 2, 3]);
