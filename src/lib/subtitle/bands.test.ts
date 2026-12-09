@@ -36,6 +36,16 @@ describe('buildBands', () => {
     expect(bands[0].pieces.map((piece) => [piece.text, piece.before, piece.start])).toEqual([['Hi.', '', 0], ['Yes.', ' ', 2]]);
   });
 
+  it('carries stableEnd (the last one the run states) through a joined and trimmed run, and omits it when no row states one', () => {
+    const open = (r: Row, stableEnd: number): Row => ({ ...r, final: false, stableEnd });
+    const bands = buildBands([
+      exchange('a', 'speaker', [open(row('s1', 0, 0, '  Hi. '), 4), open(row('s1', 1, 6, 'There'), 9)]),
+      exchange('b', 'speaker', [row('s2', 0, 0, 'Done.')]),
+    ], both, words);
+    expect(bands[0].pieces.map((piece) => [piece.text, piece.start, piece.stableEnd])).toEqual([['Hi. ', 2, 9], ['There', 6, 9], ['Done.', 0, undefined]]);
+    expect('stableEnd' in bands[0].pieces[2]).toBe(false);
+  });
+
   it("puts a notice into its leg's translation band, in order, in its words", () => {
     const notice: Entry = { kind: 'notice', id: 'n', leg: 'speaker', severity: 'warning', message: 'hiccup', at: 1 };
     const bands = buildBands([exchange('a', 'speaker', [], [row('t1', 0, 0, 'Hello.', 'translation')]), notice], both, words);

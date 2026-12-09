@@ -14,6 +14,7 @@ import { FocusCaptions } from '../Focus/FocusCaptions';
 import { useVisibleEntries } from '../Conversation/useVisibleEntries';
 import './SubtitleStream.scss';
 import '../../styles/karaoke.scss';
+import '../../styles/tentative.scss';
 
 export interface SubtitleBodyProps {
   entries: readonly Entry[];
@@ -182,13 +183,18 @@ function Run({ run, lit, isNew, mark }: { run: RunOf; lit: ReadonlyMap<SegmentId
 }
 
 function Stretch({ piece, upTo }: { piece: BandPiece; upTo: number | undefined }) {
-  const played = upTo === undefined || piece.start === undefined ? 0 : Math.min(piece.text.length, Math.max(0, upTo - piece.start));
-  if (played <= 0) return <span>{piece.text}</span>;
-  if (played >= piece.text.length) return <span className="karaoke-played">{piece.text}</span>;
+  const len = piece.text.length;
+  const played = upTo === undefined || piece.start === undefined ? 0 : Math.min(len, Math.max(0, upTo - piece.start));
+  // Settled characters; a piece with no stableEnd is settled whole. The played part wins over the grey tail.
+  const stable = piece.stableEnd === undefined ? len : Math.min(len, Math.max(0, piece.stableEnd - (piece.start ?? 0)));
+  const settledEnd = Math.max(stable, played);
+  if (played <= 0 && settledEnd >= len) return <span>{piece.text}</span>;
+  if (played >= len) return <span className="karaoke-played">{piece.text}</span>;
   return (
     <>
-      <span className="karaoke-played">{piece.text.slice(0, played)}</span>
-      <span>{piece.text.slice(played)}</span>
+      {played > 0 && <span className="karaoke-played">{piece.text.slice(0, played)}</span>}
+      {settledEnd > played && <span>{piece.text.slice(played, settledEnd)}</span>}
+      {settledEnd < len && <span className="text-tentative">{piece.text.slice(settledEnd)}</span>}
     </>
   );
 }
