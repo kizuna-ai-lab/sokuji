@@ -162,6 +162,7 @@ export function ProviderPicker({ providers, auth, disabled, openSlot }: Provider
           values={entry.credentials}
           readiness={readiness}
           onChange={(key, value) => setCredential(provider, key, value)}
+          caution={provider.credentials.caution?.(entry.credentials) ?? null}
           // F4: which fields show is a setting, written as any settings edit is (the readiness driver re-checks the other fields).
           choice={credentialChoice && {
             options: credentialChoice.options,

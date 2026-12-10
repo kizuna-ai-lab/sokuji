@@ -1571,7 +1571,8 @@
       "openaiOneKey": "このキー 1 つで OpenAI Realtime・Translate・Live のすべてに使えます。",
       "baseUrl": "アドレス",
       "baseUrlPlaceholder": "アドレス（例: https://openrouter.ai/api/v1）",
-      "apiKeyOptional": "API キー（任意）"
+      "apiKeyOptional": "API キー（任意）",
+      "keyInClear": "このアドレスは暗号化されない http:// を使うため、API キーは暗号化されずに送信されます。信頼できるネットワークでのみ使ってください。"
     },
     "summary": {
       "scenario": "シナリオ",

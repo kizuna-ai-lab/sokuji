@@ -281,6 +281,7 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
                 values={entry.credentials}
                 readiness={readiness[p.id] ?? { state: 'unknown' }}
                 onChange={(key, value) => useProviderStore.getState().setCredential(p, key, value)}
+                caution={p.credentials.caution?.(entry.credentials) ?? null}
                 choice={p.credentials.choice && {
                   options: p.credentials.choice.options,
                   value: String((entry.settings as Record<string, unknown>)[p.credentials.choice.setting] ?? ''),

@@ -1571,7 +1571,8 @@
       "openaiOneKey": "这一把密钥给 OpenAI Realtime、Translate、Live 三种服务共用。",
       "baseUrl": "地址",
       "baseUrlPlaceholder": "地址，例如 https://openrouter.ai/api/v1",
-      "apiKeyOptional": "API 密钥（可选）"
+      "apiKeyOptional": "API 密钥（可选）",
+      "keyInClear": "这个地址用的是不加密的 http://，API 密钥会以明文发送。请只在可信的网络中使用。"
     },
     "summary": {
       "scenario": "场景",

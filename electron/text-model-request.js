@@ -4,8 +4,8 @@
 // The packaged page's origin is file://, and a third-party server need not answer its CORS preflight, so the page
 // hands the request here (src/lib/textModel/desktopTransport.ts) and gets the status and the body back.
 //
-// Only what the client sends is sent: the base's /models (GET) and /chat/completions (POST), under an https base, or
-// an http one on this computer (localhost, 127.0.0.1, [::1]); no name or password, query or fragment in the address
+// Only what the client sends is sent: the base's /models (GET) and /chat/completions (POST), under an https or a
+// plain http base, on this computer or any other; no name or password, query or fragment in the address
 // (src/lib/textModel/address.ts holds the same rules, and address.consistency.test.ts keeps the two the same); the
 // headers Authorization, Content-Type and Accept, and nothing else. A request gets 60 seconds and an answer 2 MB; a
 // redirect is not followed. The key is used for the request only: no answer, message or log line here repeats it.
@@ -16,8 +16,6 @@ const TEXT_MODEL_PATHS = Object.freeze({ '/models': 'GET', '/chat/completions': 
 const REQUEST_TIMEOUT_MS = 60_000;
 const MAX_ANSWER_BYTES = 2 * 1024 * 1024;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
-/** The hosts a compatible service may be reached at over plain http: this computer. */
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 /** The headers the client sends, by their lower-case names. */
 const HEADERS = new Set(['authorization', 'content-type', 'accept']);
 const MAX_HEADER_LENGTH = 8192;
@@ -25,7 +23,7 @@ const ID = /^[\w.-]{1,64}$/;
 
 const ADDRESS_WORDS = {
   not_a_url: 'The address is not a web address.',
-  not_https: 'The address must start with https:// (http:// only for this computer).',
+  not_http: 'The address must start with http:// or https://.',
   has_credentials: 'The address must not hold a name or a password: the key has a field of its own.',
   has_query: 'The address must not hold a query or a fragment (? or #).',
 };
@@ -41,7 +39,7 @@ function textModelAddressProblem(baseUrl) {
   } catch {
     return 'not_a_url';
   }
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname))) return 'not_https';
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return 'not_http';
   if (url.username !== '' || url.password !== '') return 'has_credentials';
   if (url.search !== '' || url.hash !== '' || /[?#]/.test(String(baseUrl))) return 'has_query';
   return null;

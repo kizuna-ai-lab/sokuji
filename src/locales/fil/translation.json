@@ -1571,7 +1571,8 @@
       "openaiOneKey": "Itong iisang key ang gamit ng OpenAI Realtime, Translate at Live.",
       "baseUrl": "Address",
       "baseUrlPlaceholder": "Address, gaya ng https://openrouter.ai/api/v1",
-      "apiKeyOptional": "API key (opsyonal)"
+      "apiKeyOptional": "API key (opsyonal)",
+      "keyInClear": "Gumagamit ang address na ito ng http:// na walang encryption, kaya ipinapadala ang API key nang hindi naka-encrypt. Gamitin lang ito sa network na pinagkakatiwalaan mo."
     },
     "summary": {
       "scenario": "Scenario",

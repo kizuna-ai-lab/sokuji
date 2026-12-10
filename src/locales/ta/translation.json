@@ -1571,7 +1571,8 @@
       "openaiOneKey": "இந்த ஒரே விசை OpenAI Realtime, Translate, Live மூன்றுக்கும் பயன்படும்.",
       "baseUrl": "முகவரி",
       "baseUrlPlaceholder": "முகவரி, எ.கா. https://openrouter.ai/api/v1",
-      "apiKeyOptional": "API விசை (விருப்பத்தேர்வு)"
+      "apiKeyOptional": "API விசை (விருப்பத்தேர்வு)",
+      "keyInClear": "இந்த முகவரி குறியாக்கம் இல்லாத http:// ஐப் பயன்படுத்துகிறது, எனவே API விசை குறியாக்கம் இல்லாமல் அனுப்பப்படும். நம்பகமான நெட்வொர்க்கில் மட்டும் இதைப் பயன்படுத்தவும்."
     },
     "summary": {
       "scenario": "சூழ்நிலை",

@@ -1571,7 +1571,8 @@
       "openaiOneKey": "Bu tek anahtar OpenAI Realtime, Translate ve Live için geçerlidir.",
       "baseUrl": "Adres",
       "baseUrlPlaceholder": "Adres, örneğin https://openrouter.ai/api/v1",
-      "apiKeyOptional": "API anahtarı (isteğe bağlı)"
+      "apiKeyOptional": "API anahtarı (isteğe bağlı)",
+      "keyInClear": "Bu adres şifrelenmemiş http:// kullanıyor; bu nedenle API anahtarınız şifrelenmeden gönderilir. Yalnızca güvendiğiniz bir ağda kullanın."
     },
     "summary": {
       "scenario": "Senaryo",

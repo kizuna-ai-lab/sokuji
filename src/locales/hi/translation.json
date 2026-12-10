@@ -1571,7 +1571,8 @@
       "openaiOneKey": "यही एक कुंजी OpenAI Realtime, Translate और Live तीनों के लिए है।",
       "baseUrl": "पता",
       "baseUrlPlaceholder": "पता, जैसे https://openrouter.ai/api/v1",
-      "apiKeyOptional": "API कुंजी (वैकल्पिक)"
+      "apiKeyOptional": "API कुंजी (वैकल्पिक)",
+      "keyInClear": "यह पता बिना एन्क्रिप्शन वाला http:// इस्तेमाल करता है, इसलिए API कुंजी बिना एन्क्रिप्शन के भेजी जाती है। इसे सिर्फ़ भरोसेमंद नेटवर्क पर इस्तेमाल करें।"
     },
     "summary": {
       "scenario": "परिदृश्य",

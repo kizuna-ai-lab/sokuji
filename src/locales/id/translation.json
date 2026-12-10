@@ -1571,7 +1571,8 @@
       "openaiOneKey": "Satu kunci ini dipakai untuk OpenAI Realtime, Translate, dan Live.",
       "baseUrl": "Alamat",
       "baseUrlPlaceholder": "Alamat, misalnya https://openrouter.ai/api/v1",
-      "apiKeyOptional": "Kunci API (opsional)"
+      "apiKeyOptional": "Kunci API (opsional)",
+      "keyInClear": "Alamat ini memakai http:// tanpa enkripsi, jadi kunci API dikirim tanpa enkripsi. Gunakan hanya di jaringan yang Anda percayai."
     },
     "summary": {
       "scenario": "Skenario",

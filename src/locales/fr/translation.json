@@ -1571,7 +1571,8 @@
       "openaiOneKey": "Cette seule clé sert à OpenAI Realtime, Translate et Live.",
       "baseUrl": "Adresse",
       "baseUrlPlaceholder": "Adresse, par exemple https://openrouter.ai/api/v1",
-      "apiKeyOptional": "Clé API (facultative)"
+      "apiKeyOptional": "Clé API (facultative)",
+      "keyInClear": "Cette adresse utilise http:// sans chiffrement : la clé API est donc envoyée en clair. Utilisez-la uniquement sur un réseau de confiance."
     },
     "summary": {
       "scenario": "Scénario",

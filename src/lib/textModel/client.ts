@@ -116,7 +116,7 @@ export type ProbeResult = { ok: true } | { ok: false; failure: TextModelFailure 
 export const ADDRESS_WORDS: Readonly<Record<AddressProblem | 'missing', string>> = {
   missing: 'No address was given for the compatible service.',
   not_a_url: 'The address is not a web address.',
-  not_https: 'The address must start with https:// (http:// only for this computer).',
+  not_http: 'The address must start with http:// or https://.',
   has_credentials: 'The address must not hold a name or a password: the key has a field of its own.',
   has_query: 'The address must not hold a query or a fragment (? or #).',
 };

@@ -1,4 +1,5 @@
 import { CheckCircle } from 'lucide-react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CredentialChoice, CredentialField, CredentialValues } from '../../lib/provider/types';
 import type { Readiness } from '../../stores/providerStore';
@@ -15,6 +16,8 @@ interface CredentialFormProps {
   disabled?: boolean;
   /** The provider's credential choice (F4), drawn above the fields: its options, the setting's current value, and how to change it. */
   choice?: { options: CredentialChoice['options']; value: string; onChange(value: string): void };
+  /** The provider's caution about the values entered (`credentials.caution`), an i18n key; it disables nothing. */
+  caution?: string | null;
 }
 
 /**
@@ -23,8 +26,9 @@ interface CredentialFormProps {
  * multi-field credential groups; a credential choice (F4) is its Palabra
  * group's segmented control above them (`CredentialChoiceControl`).
  */
-export function CredentialForm({ fields, values, readiness, onChange, onCheck, disabled, choice }: CredentialFormProps) {
+export function CredentialForm({ fields, values, readiness, onChange, onCheck, disabled, choice, caution }: CredentialFormProps) {
   const { t } = useTranslation();
+  const cautionId = useId();
   const checking = readiness.state === 'checking';
   const status = readiness.state === 'ready' ? 'valid' : readiness.state === 'not-ready' ? 'invalid' : '';
   const check = onCheck && (
@@ -52,6 +56,7 @@ export function CredentialForm({ fields, values, readiness, onChange, onCheck, d
               onChange={(e) => onChange(f.key, e.target.value)}
               placeholder={t(f.placeholderKey ?? f.labelKey, f.key)}
               aria-label={t(f.labelKey, f.key)}
+              aria-describedby={caution ? cautionId : undefined}
               className={`api-key-input ${status}`.trim()}
               disabled={disabled}
             />
@@ -59,6 +64,10 @@ export function CredentialForm({ fields, values, readiness, onChange, onCheck, d
           </div>
         ))
       )}
+      {/* A polite live region kept in place while empty, so the caution is heard when typing brings it; it lays out no box. */}
+      <div className="credential-caution" id={cautionId} role="status">
+        {caution && <div className="validation-message caution">{t(caution)}</div>}
+      </div>
       {readiness.state === 'not-ready' && (
         <div className="validation-message error">{noticeText(t, { code: readiness.code, params: readiness.params, message: readiness.reason })}</div>
       )}

@@ -1571,7 +1571,8 @@
       "openaiOneKey": "Tämä yksi avain käy OpenAI Realtimelle, Translatelle ja Livelle.",
       "baseUrl": "Osoite",
       "baseUrlPlaceholder": "Osoite, esimerkiksi https://openrouter.ai/api/v1",
-      "apiKeyOptional": "API-avain (valinnainen)"
+      "apiKeyOptional": "API-avain (valinnainen)",
+      "keyInClear": "Tämä osoite käyttää salaamatonta http://-yhteyttä, joten API-avain lähetetään salaamattomana. Käytä sitä vain luotetussa verkossa."
     },
     "summary": {
       "scenario": "Skenaario",

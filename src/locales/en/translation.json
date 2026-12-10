@@ -1020,7 +1020,8 @@
       "openaiOneKey": "This one key serves OpenAI Realtime, Translate and Live.",
       "baseUrl": "Address",
       "baseUrlPlaceholder": "Address, such as https://openrouter.ai/api/v1",
-      "apiKeyOptional": "API key (optional)"
+      "apiKeyOptional": "API key (optional)",
+      "keyInClear": "This address uses http://, which is not encrypted: the API key is sent as plain text. Use it only on a network you trust."
     },
     "summary": {
       "scenario": "Scenario",

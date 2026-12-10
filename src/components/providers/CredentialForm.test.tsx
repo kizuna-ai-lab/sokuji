@@ -114,6 +114,36 @@ describe('CredentialForm — a credential choice (F4; Stage 2 Volcengine AST2, r
     expect(container.querySelector('.credential-choice-group')).toBeNull();
   });
 
+  it('shows a caution about what was entered under the fields, which disables nothing', () => {
+    const onCheck = vi.fn();
+    const { rerender } = render(<CredentialForm fields={[appId, token]} values={{ appId: 'a1', accessToken: 't1' }} readiness={unknown} onChange={vi.fn()} onCheck={onCheck} caution="setup.credentials.keyInClear" />);
+    expect(screen.getByRole('status')).toHaveTextContent('setup.credentials.keyInClear');
+    expect(screen.getByRole('status').querySelector('.validation-message.caution')).not.toBeNull();
+    expect(document.querySelector('.validate-button')).toBeEnabled();
+    rerender(<CredentialForm fields={[appId, token]} values={{ appId: 'a1', accessToken: 't1' }} readiness={unknown} onChange={vi.fn()} onCheck={onCheck} caution={null} />);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('announces the caution: a polite live region kept in place while empty, and the description of every field', () => {
+    const props = { fields: [appId, token], values: { appId: 'a1', accessToken: '' }, readiness: unknown, onChange: vi.fn(), onCheck: vi.fn() };
+    const { rerender } = render(<CredentialForm {...props} caution={null} />);
+    const region = screen.getByRole('status');
+    expect(region).toBeEmptyDOMElement();
+    expect(screen.getByLabelText('setup.credentials.appId')).not.toHaveAttribute('aria-describedby');
+    // Typing the key brings the caution: the same region, now holding it, so a screen reader hears it.
+    rerender(<CredentialForm {...props} values={{ appId: 'a1', accessToken: 't1' }} caution="setup.credentials.keyInClear" />);
+    expect(screen.getByRole('status')).toBe(region);
+    expect(region).toHaveTextContent('setup.credentials.keyInClear');
+    for (const label of ['setup.credentials.appId', 'setup.credentials.accessToken']) {
+      expect(screen.getByLabelText(label)).toHaveAccessibleDescription('setup.credentials.keyInClear');
+    }
+  });
+
+  it('lays out no box for the empty caution region, so an empty region adds no gap (compiled Settings.scss)', () => {
+    const { css } = compile(resolve(__dirname, '../Settings/Settings.scss'));
+    expect(css).toMatch(/\.credential-caution \{[^}]*display: contents;/);
+  });
+
   it("is styled as Palabra's group: a column, and the segmented control's active fill (compiled Settings.scss)", () => {
     const { css } = compile(resolve(__dirname, '../Settings/Settings.scss'));
     expect(css).toMatch(/\.credential-choice-group \{[^}]*flex-direction: column;/);

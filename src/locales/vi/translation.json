@@ -1571,7 +1571,8 @@
       "openaiOneKey": "Một khóa này dùng chung cho OpenAI Realtime, Translate và Live.",
       "baseUrl": "Địa chỉ",
       "baseUrlPlaceholder": "Địa chỉ, ví dụ https://openrouter.ai/api/v1",
-      "apiKeyOptional": "Khóa API (tùy chọn)"
+      "apiKeyOptional": "Khóa API (tùy chọn)",
+      "keyInClear": "Địa chỉ này dùng http:// không mã hóa, nên khóa API được gửi đi mà không mã hóa. Chỉ dùng trên mạng bạn tin cậy."
     },
     "summary": {
       "scenario": "Kịch bản",

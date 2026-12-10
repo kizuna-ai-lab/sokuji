@@ -1571,7 +1571,8 @@
       "openaiOneKey": "هذا المفتاح الواحد يخدم OpenAI Realtime وTranslate وLive.",
       "baseUrl": "العنوان",
       "baseUrlPlaceholder": "العنوان، مثل https://openrouter.ai/api/v1",
-      "apiKeyOptional": "مفتاح API (اختياري)"
+      "apiKeyOptional": "مفتاح API (اختياري)",
+      "keyInClear": "يستخدم هذا العنوان http:// غير المشفّر، لذا يُرسَل مفتاح API دون تشفير. استخدمه فقط على شبكة موثوقة."
     },
     "summary": {
       "scenario": "السيناريو",

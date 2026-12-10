@@ -1,8 +1,8 @@
 // @vitest-environment node
 // electron/text-model-request.test.js
 //
-// A compatible text-model service, asked from the main process: only its /models and /chat/completions, https (http
-// on this computer only), with a 60-second and a 2 MB cap, and never a word of the key in what comes back.
+// A compatible text-model service, asked from the main process: only its /models and /chat/completions, over https or
+// plain http, with a 60-second and a 2 MB cap, and never a word of the key in what comes back.
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 
@@ -49,24 +49,23 @@ describe('the text-model request: what it accepts', () => {
     expect(TEXT_MODEL_PATHS).toEqual({ '/models': 'GET', '/chat/completions': 'POST' });
   });
 
-  it('takes a chat completion or a model list under an https base, or an http base on this computer', () => {
+  it('takes a chat completion or a model list under an https or a plain http base, on this computer or another', () => {
     expect(checkTextModelRequest(request())).toEqual({
       ok: true, id: 'text-model-1', url: 'https://api.example.com/v1/chat/completions', method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${KEY}` }, body: '{"model":"m","messages":[]}',
     });
-    for (const baseUrl of ['http://localhost:11434/v1', 'http://127.0.0.1:1234/v1', 'http://[::1]:8080', 'https://openrouter.ai/api/v1/']) {
+    for (const baseUrl of ['http://localhost:11434/v1', 'http://127.0.0.1:1234/v1', 'http://[::1]:8080', 'https://openrouter.ai/api/v1/', 'http://192.168.1.10:11434/v1', 'http://gpu-box:11434/v1']) {
       const checked = checkTextModelRequest(request({ baseUrl, path: '/models', method: 'GET', body: undefined, headers: {} }));
       expect(checked.ok, baseUrl).toBe(true);
       expect(checked.url, baseUrl).toBe(`${baseUrl.replace(/\/$/, '')}/models`);
     }
   });
 
-  it('refuses an address that is not https off this computer, holds a name and password, a query or a fragment', () => {
+  it('refuses an address that is neither http nor https, holds a name and password, a query or a fragment', () => {
     for (const [baseUrl, problem] of [
-      ['http://example.com/v1', 'not_https'],
-      ['http://192.168.1.10:11434/v1', 'not_https'],
-      ['http://localhost.example.com/v1', 'not_https'],
-      ['file:///etc', 'not_https'],
+      ['ftp://example.com/v1', 'not_http'],
+      ['ws://192.168.1.10:11434/v1', 'not_http'],
+      ['file:///etc', 'not_http'],
       ['https://user:secret@example.com/v1', 'has_credentials'],
       ['https://example.com/v1?key=1', 'has_query'],
       ['https://example.com/v1#x', 'has_query'],
@@ -198,8 +197,8 @@ describe('the text-model channels', () => {
   it('refuses a request it does not accept without sending it', async () => {
     let sent = 0;
     const handlers = register(async () => { sent += 1; return answer(200); });
-    const result = await handlers.get('text-model:request')({ sender: MAIN }, request({ baseUrl: 'http://example.com/v1' }));
-    expect(result).toEqual({ error: 'refused', message: 'The address must start with https:// (http:// only for this computer).' });
+    const result = await handlers.get('text-model:request')({ sender: MAIN }, request({ baseUrl: 'ftp://example.com/v1' }));
+    expect(result).toEqual({ error: 'refused', message: 'The address must start with http:// or https://.' });
     expect(sent).toBe(0);
   });
 

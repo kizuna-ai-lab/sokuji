@@ -1857,6 +1857,12 @@
   }
 }
 
+// CredentialForm's live region for a caution: present while empty so a screen reader hears what typing
+// brings, and no box of its own, so an empty one adds no gap to the column it sits in.
+.credential-caution {
+  display: contents;
+}
+
 .validation-message {
   padding: 6px 10px;
   border-radius: vars.$radius-sm;
@@ -1876,6 +1882,13 @@
     background: vars.$color-error-bg;
     border: 1px solid vars.$color-error-border;
     color: vars.$color-error;
+  }
+
+  // Said about what was entered, stopping nothing (a key sent unencrypted).
+  &.caution {
+    background: color-mix(in srgb, tk.$color-warning 10%, transparent);
+    border: 1px solid color-mix(in srgb, tk.$color-warning 30%, transparent);
+    color: tk.$color-warning;
   }
 
   .models-link {
