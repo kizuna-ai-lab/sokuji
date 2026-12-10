@@ -669,6 +669,10 @@ describe('supportsCustomPrompt', () => {
     for (const id of ['plamo3-translate-0.8b', 'plamo3-translate-2b', 'plamo3-translate-8b']) expect(supportsCustomPrompt(id), id).toBe(false);
   });
 
+  it('refuses MiLMMT-46, prompted in its fixed plain format', () => {
+    for (const id of ['milmmt-46-1b', 'milmmt-46-4b']) expect(supportsCustomPrompt(id), id).toBe(false);
+  });
+
   it('allows the Qwen and Hunyuan families, which do honour a system prompt', () => {
     expect(supportsCustomPrompt('qwen2.5-0.5b')).toBe(true);
     expect(supportsCustomPrompt('qwen3-0.6b')).toBe(true);
