@@ -132,7 +132,8 @@ describe('planFromStores', () => {
     const found = planFromStores();
     if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
     expect(transcriptionProvider(found.plan)).toBe(first);
-    expect(found.plan).toEqual(planOf(first));
+    // Its stages alone; typed units, where it takes no text, ride beside them.
+    expect({ units: found.plan.units, byStage: found.plan.byStage }).toEqual(planOf(first));
   });
 });
 
@@ -255,6 +256,23 @@ describe('the plan of a stored line-up', () => {
     const found = planFromStores();
     if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
     expect(transcriptionProvider(found.plan)).toBe(geminiProvider);
+  });
+
+  // The provider that runs before a line-up is stored (one whose migration write failed stays so) gets typed units
+  // as a stored line-up of it does: Soniox takes no typed text, so Bing translates it.
+  it('the plan of the provider that runs unstored carries typed units, and their entries once loaded', () => {
+    const bingEntry = { settings: {}, credentials: {}, pair };
+    runsOn('soniox');
+    useProviderStore.setState({ entries: { soniox: sonioxEntry } });
+    const before = planFromStores();
+    if (before.state !== 'ready') throw new Error(`expected a ready plan, got ${before.state}`);
+    expect(typedProvidersIn(before.plan).map((p) => p.id)).toEqual(['bing']);
+    expect(before.accounts).toEqual({ soniox: sonioxEntry });
+    useProviderStore.setState({ entries: { soniox: sonioxEntry, bing: bingEntry } });
+    const after = planFromStores();
+    if (after.state !== 'ready') throw new Error(`expected a ready plan, got ${after.state}`);
+    expect(after.accounts).toEqual({ soniox: sonioxEntry, bing: bingEntry });
+    expect(planFromStores()).toBe(after);
   });
 
   // Soniox's text unit takes no typed text and its voice is its own: Bing translates typed text, beside the stages.

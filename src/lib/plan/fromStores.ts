@@ -18,7 +18,7 @@ import { presentProviders } from '../../providers/registry';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore, type ProviderEntry } from '../../stores/providerStore';
 import { compose } from './compose';
-import { typedRoute, type TypedRoute } from './typed';
+import { typedRoute, typedUnitsFor, type TypedRoute } from './typed';
 import { noSpeechCapabilities, providersIn, typedProvidersIn, unitFor } from './read';
 import { isRefusal } from './types';
 import type { PlanRefusal, RunPlan } from './types';
@@ -105,7 +105,7 @@ function storedPlan(lineUp: LineUp, providers: readonly AnyProvider[], entries: 
  * The plan as the stores stand. A stored line-up: the plan the composer makes of it, or its refusal. No line-up
  * stored yet: where this device runs meanwhile (`unstoredProvider` is `local_inference`), the plan of the line-up
  * the settings show; else the plan of the provider that runs meanwhile (the first offered when that id is not
- * offered here), alone (`wholePlan`). Loading until the
+ * offered here), alone (`wholePlan`), with the typed units it needs. Loading until the
  * line-up store has loaded and every provider of the plan has its entry. The same object until the line-up, a
  * provider of the plan or its entry changes.
  */
@@ -121,7 +121,12 @@ export function planFromStores(): PlanState {
   const provider: AnyProvider | undefined = providers.find((p) => p.id === unstoredProvider) ?? providers[0];
   const entry = provider ? entries[provider.id] : undefined;
   if (!provider || !entry) return LOADING;
-  return kept(['unstored', provider, entry], entries, () => ({ state: 'ready', plan: wholePlan(provider), accounts: { [provider.id]: entry } }));
+  // Typed units as a stored line-up of it gets them (none chosen: the defaults), their entries once loaded.
+  return kept(['unstored', provider, entry], entries, () => {
+    const plan = wholePlan(provider);
+    const typed = typedUnitsFor({}, plan, { providers, settings: (id) => entries[id]?.settings });
+    return ready(typed ? { ...plan, typed } : plan, entries);
+  });
 }
 
 /**
