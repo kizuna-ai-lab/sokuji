@@ -5,13 +5,16 @@
 // binds them to `AnyProvider`. Types and small checks on them; the composer that builds a plan lives elsewhere.
 import type { RunStage } from '../lineup/types';
 import type { AnyProvider } from '../provider/types';
-import type { PlannedUnitOf, RunPlanOf, UnitDefinition } from '../run/types';
+import type { PlannedUnitOf, RunPlanOf, TypedUnitsOf, UnitDefinition } from '../run/types';
 
 /** A unit chosen for a run of this app's providers (`PlannedUnitOf`). */
 export type PlannedUnit = PlannedUnitOf<AnyProvider>;
 
 /** Which unit of this app's providers serves which stage of one run (`RunPlanOf`). */
 export type RunPlan = RunPlanOf<AnyProvider>;
+
+/** The units typed text uses beside a plan's stages (`TypedUnitsOf`). */
+export type TypedUnits = TypedUnitsOf<AnyProvider>;
 
 /** One leg's configs: one per unit of the plan, keyed by `PlannedUnit` identity. */
 export type PlanConfigs = ReadonlyMap<PlannedUnit, unknown>;

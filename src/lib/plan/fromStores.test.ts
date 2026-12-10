@@ -65,7 +65,8 @@ describe('planFromStores', () => {
     useProviderStore.setState({ entries: { soniox: sonioxEntry, gemini: geminiEntry } });
     const found = planFromStores();
     if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
-    expect(found.plan).toEqual(planOf(sonioxProvider));
+    // The stages are the provider's alone; typed units, where it takes no text, ride beside them.
+    expect({ units: found.plan.units, byStage: found.plan.byStage }).toEqual(planOf(sonioxProvider));
     expect(transcriptionProvider(found.plan)).toBe(sonioxProvider);
     expect(found.accounts).toEqual({ soniox: { settings: sonioxEntry.settings, credentials: { apiKey: 'k' }, pair } });
   });
@@ -239,12 +240,13 @@ describe('the plan of a stored line-up', () => {
     useProviderStore.setState({ entries: { soniox: sonioxEntry } });
     const found = planFromStores();
     if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
-    expect(found.plan).toEqual(planOf(sonioxProvider));
+    // The stages are the provider's alone; typed units, where it takes no text, ride beside them.
+    expect({ units: found.plan.units, byStage: found.plan.byStage }).toEqual(planOf(sonioxProvider));
     stored('local_inference', 'local_inference', 'local_inference');
     useProviderStore.setState({ entries: { local_inference: localEntry } });
     const local = planFromStores();
     if (local.state !== 'ready') throw new Error(`expected a ready plan, got ${local.state}`);
-    expect(local.plan).toEqual(planOf(localInferenceProvider));
+    expect({ units: local.plan.units, byStage: local.plan.byStage }).toEqual(planOf(localInferenceProvider));
   });
 
   it('decides what runs, whatever provider ran before it was stored', () => {

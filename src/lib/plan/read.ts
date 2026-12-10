@@ -20,6 +20,16 @@ export function providersIn(plan: RunPlan): readonly AnyProvider[] {
   return providers;
 }
 
+/** The providers of a plan's typed units that its stages do not already use, each once. */
+export function typedProvidersIn(plan: RunPlan): readonly AnyProvider[] {
+  const own = providersIn(plan);
+  const providers: AnyProvider[] = [];
+  for (const unit of [plan.typed?.translation, plan.typed?.speech]) {
+    if (unit && !own.some((p) => p.id === unit.provider.id) && !providers.some((p) => p.id === unit.provider.id)) providers.push(unit.provider);
+  }
+  return providers;
+}
+
 /** The unit that serves this stage of the run; none for a stage a plan that only transcribes leaves out. */
 export function unitFor(plan: RunPlan, stage: 'transcription'): PlannedUnit;
 export function unitFor(plan: RunPlan, stage: RunStage): PlannedUnit | undefined;

@@ -171,11 +171,19 @@ export type StageUnits<P> = Readonly<{
   speech?: PlannedUnitOf<P>;
 }>;
 
+/**
+ * The units typed text uses where the run's own stages cannot take it: a translation unit, and a voice when the
+ * run's speech cannot read it. Never a managed provider's.
+ */
+export interface TypedUnitsOf<P> { translation: PlannedUnitOf<P>; speech?: PlannedUnitOf<P> }
+
 /** Which unit serves which stage of one run. */
 export interface RunPlanOf<P> {
   /** In the order transcription, translation, speech; a unit that occupies several appears once. */
   units: readonly PlannedUnitOf<P>[];
   byStage: StageUnits<P>;
+  /** The units typed text uses beside the stages; absent when a stage already takes it. */
+  typed?: TypedUnitsOf<P>;
 }
 
 /** One global setting (D15). Push-to-talk and push-to-translate are the same to an adapter: manual turns. */
