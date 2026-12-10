@@ -438,16 +438,55 @@ describe('MainPanel', () => {
   // Ruling 16: both follow the speaker leg being live, not the run alone.
   // The web has no participant leg to run (the gate refuses it), so the
   // runner's store is set as a run on the desktop would leave it.
-  it('offers neither the hold button nor typed text while the speaker leg is not live', async () => {
+  it('offers neither the hold button nor typed text for its unit while the speaker leg is not live', async () => {
     useTurnModeStore.setState({ turnMode: 'push-to-talk' });
-    const { container } = await renderPanel();
-    for (const legs of [{ participant: 'live' }, { speaker: 'reconnecting', participant: 'live' }] as const) {
-      act(() => { runner().state.setState({ phase: 'running', participantSpeech: false, since: 0, legs }, true); });
-      expect(container.querySelector('[data-tour="main-action"]')?.textContent).toContain('mainPanel.endSession');
-      expect(container.querySelector('.push-to-talk-button')).toBeNull();
-      expect(container.querySelector('.text-input')).toBeNull();
+    try {
+      const { container } = await renderPanel();
+      typedRouteOverride.value = { via: 'unit' };
+      for (const legs of [{ participant: 'live' }, { speaker: 'reconnecting', participant: 'live' }] as const) {
+        act(() => { runner().state.setState({ phase: 'running', participantSpeech: false, since: 0, legs, typing: true }, true); });
+        expect(container.querySelector('[data-tour="main-action"]')?.textContent).toContain('mainPanel.endSession');
+        expect(container.querySelector('.push-to-talk-button')).toBeNull();
+        expect(container.querySelector('.text-input')).toBeNull();
+      }
+    } finally {
+      typedRouteOverride.value = undefined;
+      act(() => { runner().state.setState({ phase: 'idle' }, true); });
     }
-    act(() => { runner().state.setState({ phase: 'idle' }, true); });
+  });
+
+  // Spec 3.3: the box is hidden only when my side is not in use. A route other than the unit's does not go through
+  // the speaker's connection, so typed text still reaches it while that connection is reconnecting.
+  it('keeps the typed-text box while the speaker leg reconnects, for a route that does not wait for its connection', async () => {
+    const reconnecting = { phase: 'running', participantSpeech: false, since: 0, legs: { speaker: 'reconnecting' }, typing: true } as const;
+    try {
+      const { container } = await renderPanel();
+      typedRouteOverride.value = { via: 'own' };
+      act(() => { runner().state.setState({ ...reconnecting }, true); });
+      expect(container.querySelector('.text-input')).not.toBeNull();
+      // Still none while the speaker has no leg at all.
+      act(() => { runner().state.setState({ ...reconnecting, legs: { participant: 'live' } }, true); });
+      expect(container.querySelector('.text-input')).toBeNull();
+    } finally {
+      typedRouteOverride.value = undefined;
+      act(() => { runner().state.setState({ phase: 'idle' }, true); });
+    }
+  });
+
+  it('hides the typed-text box while the speaker leg reconnects, when the unit on its connection takes the text', async () => {
+    const reconnecting = { phase: 'running', participantSpeech: false, since: 0, legs: { speaker: 'reconnecting' }, typing: true } as const;
+    try {
+      const { container } = await renderPanel();
+      typedRouteOverride.value = { via: 'unit' };
+      act(() => { runner().state.setState({ ...reconnecting }, true); });
+      expect(container.querySelector('.text-input')).toBeNull();
+      // And it comes back with the connection.
+      act(() => { runner().state.setState({ ...reconnecting, legs: { speaker: 'live' } }, true); });
+      expect(container.querySelector('.text-input')).not.toBeNull();
+    } finally {
+      typedRouteOverride.value = undefined;
+      act(() => { runner().state.setState({ phase: 'idle' }, true); });
+    }
   });
 
   // Settings are locked while a run is live, so the stored ones are the run's.

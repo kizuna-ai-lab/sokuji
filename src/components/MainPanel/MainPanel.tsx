@@ -343,7 +343,10 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   const duration = useSessionClock(run);
   // The stored settings are the run's: they are locked while it is live.
   const typedRoute = useTypedRoute();
-  const canSendText = speakerLive && typedRoute !== null && run.phase === 'running' && run.typing;
+  // Typed text waits for the speaker's connection only where the unit on it takes the text (`unit`). Every other
+  // route is the leg's own and goes on while that connection is reconnecting (spec 3.3).
+  const canSendText: boolean = run.phase === 'running' && run.typing === true && typedRoute !== null
+    && (run.legs.speaker === 'live' || (run.legs.speaker === 'reconnecting' && typedRoute.via !== 'unit'));
 
   // Mode picker: the active segment toggles its device popover; another segment switches the mode while idle.
   const [popover, setPopover] = useState<HTMLElement | null>(null);

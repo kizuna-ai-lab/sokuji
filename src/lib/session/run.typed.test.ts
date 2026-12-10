@@ -148,6 +148,17 @@ describe('a run whose transcribing unit takes no text: typed units prepared soft
     expect(h.typedNotices()).toEqual([]);
   });
 
+  it('takes typed text while the speaker leg is reconnecting: the run asks that it runs, not that the leg is live', async () => {
+    const h = setup();
+    await h.runner.start();
+    h.text.starts[0].events.reconnecting({ attempt: 1 });
+    expect(h.runner.state.getState()).toMatchObject({ phase: 'running', legs: { speaker: 'reconnecting' } });
+    h.runner.sendText('hi');
+    expect(h.calls).toContainEqual(['translation.start', 'speaker']);
+    expect(h.rows()).toEqual([['source', 'hi']]);
+    expect(h.events('text_input_sent')).toEqual([expect.objectContaining({ typed_via: 'own' })]);
+  });
+
   it("each typed unit runs on its own provider's config and credentials, built for the speaker leg, and its provider is checked", async () => {
     const h = setup();
     await h.runner.start();
