@@ -803,6 +803,20 @@ describe('NativeModelManagementSection — the live-text switch', () => {
     } finally { mockCatalogOverride = null; }
   });
 
+  it('sits inside the chosen model\'s own card, not above the list', () => {
+    withStreamer();
+    try {
+      live(pick('sense-voice'));
+      const card = screen.getByTestId('model-card-sense-voice');
+      const sw = within(card).getByRole('switch', { name: /Show text while speaking/ });
+      expect(within(screen.getByTestId('model-card-stream-asr')).queryByRole('switch')).toBeNull();
+      // Clicking the switch must not bubble to the card and re-select it.
+      fireEvent.click(sw);
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+      expect(mockUpdate).toHaveBeenCalledWith({ liveText: false });
+    } finally { mockCatalogOverride = null; }
+  });
+
   it('toggling it updates liveText', () => {
     live(pick('sense-voice'));
     fireEvent.click(screen.getByRole('switch', { name: /Show text while speaking/ }));
@@ -841,6 +855,23 @@ describe('NativeModelManagementSection — the remove-fillers switch', () => {
       const sw = screen.getByRole('switch', { name: /Remove filler words/ });
       expect(sw).toHaveAttribute('aria-checked', 'false');
       expect(screen.getByText(/Only Cohere Transcribe 2 models can do this/)).toBeInTheDocument();
+    } finally { mockCatalogOverride = null; }
+  });
+
+  it('sits inside that model\'s own card, not above the list', () => {
+    withCleaner();
+    try {
+      show(pick('clean-asr'));
+      const card = screen.getByTestId('model-card-clean-asr');
+      expect(within(card).getByRole('switch', { name: /Remove filler words/ })).toBeInTheDocument();
+      // An offline model: its card holds the live-text switch as well, first.
+      const names = within(card).getAllByRole('switch').map((el) => el.getAttribute('aria-label') ?? el.textContent);
+      expect(names).toHaveLength(2);
+      expect(within(screen.getByTestId('model-card-sense-voice')).queryByRole('switch', { name: /Remove filler words/ })).toBeNull();
+      // Clicking the switch must not bubble to the card and re-select it.
+      fireEvent.click(within(card).getByRole('switch', { name: /Remove filler words/ }));
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+      expect(mockUpdate).toHaveBeenCalledWith({ removeFillers: true });
     } finally { mockCatalogOverride = null; }
   });
 
