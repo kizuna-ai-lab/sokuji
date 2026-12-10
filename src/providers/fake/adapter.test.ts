@@ -85,18 +85,20 @@ describe('createFakeAdapter', () => {
     expect(kinds(log)[0]).toBe('segmentOpened');
   });
 
-  it('answers appendText with a source segment and then a translation', async () => {
+  it('answers appendText with a source segment, marked typed, and then a translation', async () => {
     const { log, session } = await start({ blocks: [] });
     session.appendText('hello');
     expect(kinds(log)).toEqual(['segmentOpened', 'segmentText', 'segmentClosed', 'segmentOpened', 'segmentText', 'audio', 'segmentClosed']);
-    expect(log[0]).toEqual({ kind: 'segmentOpened', payload: { ref: 1000, side: 'source', origin: 'text-1000' } });
+    expect(log[0]).toEqual({ kind: 'segmentOpened', payload: { ref: 1000, side: 'source', origin: 'text-1000', typed: true } });
+    // Its translation is not typed: it is the fake's own.
+    expect(log[3]).toEqual({ kind: 'segmentOpened', payload: { ref: 1001, side: 'translation', origin: 'text-1000' } });
     expect(log[4]).toEqual({ kind: 'segmentText', payload: { ref: 1001, text: '«hello»' } });
   });
 
   it('starts typed-text refs past every ref the script names', async () => {
     const { log, session } = await start(longScript(600));
     session.appendText('x');
-    expect(log[0]).toEqual({ kind: 'segmentOpened', payload: { ref: 1201, side: 'source', origin: 'text-1201' } });
+    expect(log[0]).toEqual({ kind: 'segmentOpened', payload: { ref: 1201, side: 'source', origin: 'text-1201', typed: true } });
   });
 
   it('emits nothing after stop()', async () => {

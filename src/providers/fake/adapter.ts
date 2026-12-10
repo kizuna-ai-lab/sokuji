@@ -110,7 +110,7 @@ class FakeSession implements AdapterSession {
     const origin = `text-${src}`;
     const translate = this.script.translate ?? ((t: string) => `«${t}»`);
     const translated = translate(text);
-    this.emit('segmentOpened', { ref: src, side: 'source', origin });
+    this.emit('segmentOpened', { ref: src, side: 'source', origin, typed: true });
     this.emit('segmentText', { ref: src, text });
     this.emit('segmentClosed', { ref: src, origin });
     if (this.sourceOnly) return;
