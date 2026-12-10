@@ -144,7 +144,7 @@
     "temperatureTooltip": "Translation creativity (0.0-1.0). Lower = more literal, word-for-word translation. Higher = more natural, conversational style. For translation, 0.7-0.9 works best.",
     "maxTokensTooltip": "Maximum length of each translation. Tokens are like word pieces - 100 tokens ≈ 75 words. 2048-4096 good for conversations. 'inf' = unlimited.",
     "unlimited": "Unlimited",
-    "transcriptModelTooltip": "Speech recognition model for your own words. This only affects the original text shown next to each translation — the translation itself is produced from your audio directly. \ngpt-live-transcribe: Most accurate, streams as you speak, and the priciest. \ngpt-transcribe: Current generation, transcribes each finished turn. \ngpt-4o-mini-transcribe: Cheapest, the default. \ngpt-4o-transcribe / whisper-1: Older models.",
+    "transcriptModelTooltip": "Speech recognition model for your own words. This only affects the original text shown next to each translation — the translation itself is produced from your audio directly. \ngpt-live-transcribe: Most accurate, streams as you speak, and the priciest. \ngpt-transcribe: Current generation, transcribes each finished turn.",
     "transcriptKeywordsTooltip": "Names, jargon, and product terms the transcriber should be ready for, separated by commas. Hints only — a term appears in the transcript only when it is actually spoken. Supported by gpt-live-transcribe and gpt-transcribe.",
     "noiseReductionTooltip": "Background noise removal. \nNone: No processing, use in quiet rooms. \nNear field: For headsets/close microphones. \nFar field: For speakers/conference rooms with echo.",
     "systemInstructionsTooltip": "Custom instructions for the AI translator. Tell it your preferences like formal/casual tone, technical terms handling, or specific translation style.",
@@ -2172,7 +2172,7 @@
       "thisDevice": "This device",
       "others": "OpenAI Translate, OpenAI Live and Palabra have no place for a word list; they get none.",
       "byModel": "Depends on model",
-      "byModelNote": "Depends on model: OpenAI takes the background with its older transcription models only; Gemini Live takes the terms with gemini-3.8-live only; this device reads the list with its large language model translators only."
+      "byModelNote": "Depends on model: Gemini Live takes the terms with gemini-3.8-live only; this device reads the list with its large language model translators only."
     },
     "textModel": {
       "automatic": "Automatic",

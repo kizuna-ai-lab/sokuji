@@ -88,7 +88,7 @@ describe('RealtimeSettingsView (choice 17)', () => {
     const { rerender } = render(<RealtimeSettingsView {...props({ update })} />);
     expect(screen.queryByLabelText('Transcription keywords')).toBeNull();
     const transcript = screen.getByLabelText('settings.userTranscriptModel') as HTMLSelectElement;
-    expect(Array.from(transcript.options).map((o) => o.value)).toEqual(['gpt-live-transcribe', 'gpt-transcribe', 'gpt-4o-mini-transcribe', 'gpt-4o-transcribe', 'whisper-1']);
+    expect(Array.from(transcript.options).map((o) => o.value)).toEqual(['gpt-live-transcribe', 'gpt-transcribe']);
     fireEvent.change(transcript, { target: { value: 'gpt-live-transcribe' } });
     expect(update).toHaveBeenCalledWith({ transcriptModel: 'gpt-live-transcribe' });
     rerender(<RealtimeSettingsView {...props({ update, settings: { ...REALTIME_DEFAULTS, transcriptModel: 'gpt-live-transcribe' } })} />);

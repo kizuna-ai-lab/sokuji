@@ -144,7 +144,7 @@
     "temperatureTooltip": "Justera slumpmässigheten i AI-svar",
     "maxTokensTooltip": "Ställ in maximalt antal utdatatokens",
     "unlimited": "Obegränsat",
-    "transcriptModelTooltip": "Taligenkänningsmodell för dina egna ord. Påverkar bara originaltexten som visas bredvid varje översättning — själva översättningen skapas direkt från ljudet.\ngpt-live-transcribe: mest exakt, visas medan du talar, dyrast.\ngpt-transcribe: nuvarande generation, transkriberar varje avslutad taltur.\ngpt-4o-mini-transcribe: billigast, standardvalet.\ngpt-4o-transcribe / whisper-1: äldre modeller.",
+    "transcriptModelTooltip": "Taligenkänningsmodell för dina egna ord. Påverkar bara originaltexten som visas bredvid varje översättning — själva översättningen skapas direkt från ljudet.\ngpt-live-transcribe: mest exakt, visas medan du talar, dyrast.\ngpt-transcribe: nuvarande generation, transkriberar varje avslutad taltur.",
     "transcriptKeywordsTooltip": "Namn, fackuttryck och produktnamn som transkriptionen ska vara beredd på, separerade med kommatecken. Endast ledtrådar — ett uttryck dyker upp i transkriptionen bara om det faktiskt sägs. Stöds av gpt-live-transcribe och gpt-transcribe.",
     "noiseReductionTooltip": "Ställ in nivå för bakgrundsbrusreducering",
     "systemInstructionsTooltip": "Ange instruktioner för att anpassa AI-beteendet",
@@ -2172,7 +2172,7 @@
       "thisDevice": "Den här enheten",
       "others": "OpenAI Translate, OpenAI Live och Palabra har inget fält för en ordlista; de får ingen.",
       "byModel": "Beror på modell",
-      "byModelNote": "Beror på modell: OpenAI tar bakgrunden bara med sina äldre transkriberingsmodeller; Gemini Live tar termerna bara med gemini-3.8-live; den här enheten läser listan bara med sina översättare baserade på stora språkmodeller."
+      "byModelNote": "Beror på modell: Gemini Live tar termerna bara med gemini-3.8-live; den här enheten läser listan bara med sina översättare baserade på stora språkmodeller."
     },
     "textModel": {
       "automatic": "Automatisk",

@@ -26,7 +26,7 @@ describe("OpenAI Realtime's settings", () => {
       silenceDuration: 0.5,
       semanticEagerness: 'Auto',
       maxTokens: 'inf',
-      transcriptModel: 'gpt-4o-mini-transcribe',
+      transcriptModel: 'gpt-transcribe',
       noiseReduction: 'None',
       reasoningEffort: 'low',
     });
@@ -49,6 +49,12 @@ describe("OpenAI Realtime's settings", () => {
     });
     expect(s).not.toHaveProperty('temperature');
     expect(s).not.toHaveProperty('transportType');
+  });
+
+  it('reads a retired transcription model as the default: OpenAI shuts gpt-4o-transcribe, gpt-4o-mini-transcribe and whisper-1 down on 2027-02-26', () => {
+    for (const old of ['gpt-4o-mini-transcribe', 'gpt-4o-transcribe', 'whisper-1']) expect(migrate({ transcriptModel: old }).transcriptModel, old).toBe('gpt-transcribe');
+    expect(migrate({ transcriptModel: 'gpt-live-transcribe' }).transcriptModel).toBe('gpt-live-transcribe');
+    expect(migrate({}).transcriptModel).toBe('gpt-transcribe');
   });
 
   it("reads a stored push mode as no mechanism: 'Disabled' and 'Push-to-Translate' fall to 'Normal' (ruling 5; choice 4)", () => {
