@@ -14,6 +14,8 @@ export interface TurnDetectorInit {
   limit: SegmentLimit;
   /** What the recognizer takes: segments (default), or the audio with marks. */
   delivery?: DetectorDelivery;
+  /** Marks only: a cap cuts back at a pause and its `end` mark carries `back` (for a recognizer that holds the open segment). */
+  cutBack?: boolean;
   /** To the recognizer; transferred. */
   output: MessagePort;
   /** Smart Turn's port; transferred. */
@@ -73,6 +75,7 @@ export class TurnDetector {
       vad: o.vad,
       limit: o.limit,
       ...(o.delivery ? { delivery: o.delivery } : {}),
+      ...(o.cutBack ? { cutBack: true } : {}),
       output: o.output,
       turnPort: o.turnPort,
       ortWasmBaseUrl: new URL('./wasm/ort/', window.location.href).href,

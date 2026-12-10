@@ -90,6 +90,7 @@ async function handleInit(msg: DetectorInitMessage): Promise<void> {
       smart: (p) => (turnLink = openTurnLink(msg.turnPort, msg.vad, p)),
     },
     delivery: msg.delivery,
+    cutBack: msg.cutBack,
     post: (out, transfer) => port.postMessage(out, transfer),
     notify: (notice) => post(notice),
   });

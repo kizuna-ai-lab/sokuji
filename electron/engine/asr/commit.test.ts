@@ -309,3 +309,45 @@ describe('Commit', () => {
     }
   });
 });
+
+describe('settledAt', () => {
+  it('is 0 until something settles', () => {
+    const c = new Commit();
+    c.push('a b c d', 1.0);
+    c.push('a b c d', 1.5);
+    expect(c.settledAt).toBe(0);
+  });
+
+  it("is the oldest agreeing run's window end at the settle", () => {
+    const c = new Commit();
+    c.push('a b c d', 1.0);
+    c.push('a b c d e', 1.5);
+    c.push('a b c d e f', 2.0); // three agree on a b c d: settles
+    expect(c.settled).not.toBe('');
+    expect(c.settledAt).toBe(1.0);
+  });
+
+  it('moves with each later settle', () => {
+    const c = new Commit();
+    for (const [h, at] of [['a b', 1.0], ['a b c', 1.5], ['a b c d', 2.0], ['a b c d e', 2.5]] as const) c.push(h, at);
+    expect(c.settledAt).toBe(1.5);
+  });
+
+  it('a pause lift settles the held-back word and records the oldest window', () => {
+    const c = new Commit();
+    for (const at of [1.0, 1.2, 1.4]) c.push('a b c', at); // settles 'a b', 'c' held back
+    expect(c.settledAt).toBe(1.0);
+    c.push('a b c', 1.7); // unchanged 0.7 s ≥ 0.6 s: hold-back lifted
+    expect(c.settled).toBe('a b c');
+    expect(c.settledAt).toBe(1.2);
+  });
+
+  it('a push that settles nothing keeps the last value', () => {
+    const c = new Commit();
+    for (const [h, at] of [['a b c', 1.0], ['a b c', 1.5], ['a b c d', 2.0]] as const) c.push(h, at);
+    const before = c.settledAt;
+    expect(before).toBe(1.0);
+    c.push('x y z', 2.5);
+    expect(c.settledAt).toBe(before);
+  });
+});

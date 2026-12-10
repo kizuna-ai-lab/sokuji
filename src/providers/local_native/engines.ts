@@ -38,8 +38,11 @@ export interface NativeAsrLike {
   init(o: { language: string; modelId: string; device: NativeDevice; variant?: string; partials?: boolean }): Promise<NativeInitReport>;
   /** Contract-rate pcm, sent as is: the socket copies it. */
   feedAudio(pcm: Int16Array): void;
-  /** A VAD edge; the sidecar cuts its utterances on these (spec Amendment A1 of the sidecar design). */
-  sendVadMark(event: VadMarkEvent): void;
+  /**
+   * A VAD edge; the sidecar cuts its utterances on these (spec Amendment A1 of the sidecar design). `back` (a cap's
+   * `end`): the cut lies that many 16 kHz samples before the mark, at a pause.
+   */
+  sendVadMark(event: VadMarkEvent, back?: number): void;
   flush(): Promise<void>;
   dispose(): void;
   /** The cumulative hypothesis for the utterance, never a delta. `live` only when the engine sent a stable length (an offline model's re-run). */
@@ -78,7 +81,8 @@ export interface NativeTtsLike {
  * when it receives it cuts at the right position, whatever the detector's delay (spec C1).
  */
 export interface NativeTurnsLike {
-  init(o: { turns: 'auto' | 'manual'; vad: LocalNativeConfig['vad']; limit: SegmentLimit; turnPort?: MessagePort }): Promise<void>;
+  /** `cutBack`: the recognizer holds the open segment, so a cap cuts back at a pause and its `end` carries `back`. */
+  init(o: { turns: 'auto' | 'manual'; vad: LocalNativeConfig['vad']; limit: SegmentLimit; turnPort?: MessagePort; cutBack?: boolean }): Promise<void>;
   /** The leg's audio, 24 kHz; the buffer is transferred, so the caller keeps no use of it. */
   feed(pcm: Int16Array): void;
   /** A manual turn: the key went down (`press` numbers it), came up (drain), or the turn was dropped. */
@@ -88,8 +92,8 @@ export interface NativeTurnsLike {
   dispose(): void;
   /** The leg's audio, relayed in order. */
   onAudio: ((pcm: Int16Array) => void) | null;
-  /** A turn edge, between the samples it separates. */
-  onMark: ((event: VadMarkEvent) => void) | null;
+  /** A turn edge, between the samples it separates; a cap's `end` with `cutBack` may carry `back`. */
+  onMark: ((event: VadMarkEvent, back?: number) => void) | null;
   /** Everything held at a drain has been delivered (audio and marks) before this. */
   onDrained: (() => void) | null;
   /** The detector failed or died: no more turns will come. */
@@ -114,7 +118,7 @@ export function nativeAsr(clock: Clock, conn: ISidecarConnection = new SidecarCo
     onClosed: null,
     init: ({ language, modelId, device, variant, partials }) => client.init(language, modelId, SAMPLE_RATE, device, variant, partials),
     feedAudio: (pcm) => client.feedAudio(pcm, SAMPLE_RATE),
-    sendVadMark: (event) => client.sendVadMark(event),
+    sendVadMark: (event, back) => client.sendVadMark(event, back),
     flush: () => client.flush(),
     dispose: () => client.dispose(),
   };
@@ -171,19 +175,21 @@ export function nativeTurns(detector: TurnDetectorLike = new TurnDetector()): Na
     onMark: null,
     onDrained: null,
     onError: null,
-    async init({ turns: mode, vad, limit, turnPort }) {
+    async init({ turns: mode, vad, limit, turnPort, cutBack }) {
       const { port1, port2 } = new MessageChannel();
       port = port2;
       port2.onmessage = (e: MessageEvent<MarksOutput>) => {
         const msg = e.data;
         if (msg.type === 'audio') turns.onAudio?.(msg.pcm);
-        else if (msg.type === 'mark') turns.onMark?.(msg.event);
+        else if (msg.type === 'mark') turns.onMark?.(msg.event, msg.back);
         else if (msg.type === 'drained') turns.onDrained?.();
       };
       detector.onFailed = ({ message }) => turns.onError?.(message);
       detector.onFatal = (error) => turns.onError?.(error);
       try {
-        await detector.init({ turns: mode, vad, limit, delivery: 'marks', output: port1, ...(turnPort ? { turnPort } : {}) });
+        await detector.init({
+          turns: mode, vad, limit, delivery: 'marks', output: port1, ...(turnPort ? { turnPort } : {}), ...(cutBack ? { cutBack } : {}),
+        });
       } catch (error) {
         port1.close();
         port2.close();

@@ -20,7 +20,7 @@ export interface AsrEngineLike {
   feed(bytes: Uint8Array): Promise<AsrEvent[]> | AsrEvent[];
   feedStream?(bytes: Uint8Array | null): AsrEvent[];
   runStream?(send: (m: AsrEvent) => Promise<void>): Promise<void>;
-  mark?(event: string): Promise<AsrEvent[]> | AsrEvent[];
+  mark?(event: string, back?: number): Promise<AsrEvent[]> | AsrEvent[];
   flush?(): Promise<AsrEvent[]> | AsrEvent[];
   close?(): Promise<void> | void;
 }
@@ -117,11 +117,14 @@ export const asrFlushHandler: Handler = async (state, msg, _binary, conn) => {
   return [{ type: 'ok', id: msg.id }, null];
 };
 
-/** A client VAD edge: no id and no reply; an end mark's result is pushed when its transcription finishes. */
+/**
+ * A client VAD edge: no id and no reply; an end mark's result is pushed when its transcription finishes. An end may
+ * carry `back`, 16 kHz samples: the turn detector cut a speech cap back at a pause that far before the mark.
+ */
 export const vadMarkHandler: Handler = async (state, msg, _binary, conn) => {
   const eng = asrEngineOf(state);
   if (!ownsModel(eng, conn)) return [null, null];
-  void deliver(conn, eng.mark?.(String(msg.event ?? '')) ?? []);
+  void deliver(conn, eng.mark?.(String(msg.event ?? ''), typeof msg.back === 'number' ? msg.back : undefined) ?? []);
   return [null, null];
 };
 

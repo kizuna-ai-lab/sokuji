@@ -86,6 +86,11 @@ interface Utterance {
   runs: number;
   /** A re-run over RERUN_STOP_S ended this utterance's re-runs. */
   stopped: boolean;
+  /**
+   * A too-slow first re-run counts a strike. Not when the segment opened with a cut-back tail: its first window is up
+   * to 3 s longer than the shortest one the strike rule judges the device by.
+   */
+  strikes: boolean;
   /** Stats: re-runs that finished (`runs` counts only those whose outcome was used), their times, and the rest. */
   finished: number;
   aborted: number;
@@ -159,6 +164,23 @@ const concat = (parts: readonly Float32Array[], total?: number): Float32Array =>
   return out;
 };
 
+/** Splits chunks at sample `at`: the chunks before it (views of them), and the rest as one array. */
+const splitAt = (parts: readonly Float32Array[], at: number): [Float32Array[], Float32Array] => {
+  const head: Float32Array[] = [];
+  const tail: Float32Array[] = [];
+  let n = 0;
+  for (const p of parts) {
+    if (n + p.length <= at) head.push(p);
+    else if (n >= at) tail.push(p);
+    else {
+      head.push(p.subarray(0, at - n));
+      tail.push(p.subarray(at - n));
+    }
+    n += p.length;
+  }
+  return [head, concat(tail)];
+};
+
 const isMark = (item: QueueItem): item is { mark: string } => item !== null && !(item instanceof Uint8Array);
 
 export class AsrEngine {
@@ -178,6 +200,8 @@ export class AsrEngine {
   /** The pre-roll ring, fed only while not in speech. */
   ring: Float32Array[] = [];
   ringLen = 0;
+  /** The ring holds the tail of a cap cut back at a pause (the next segment's start), not ordinary pre-roll. */
+  private ringTail = false;
   /** The transcriptions queued by cuts and re-runs, one after another. */
   private transcriptions: Promise<unknown> = Promise.resolve();
   /** Jobs on `transcriptions` not yet done (finals and re-runs): a re-run starts only when there are none. */
@@ -278,6 +302,7 @@ export class AsrEngine {
     this.fedTotal = 0;
     this.ring = [];
     this.ringLen = 0;
+    this.ringTail = false;
   }
 
   /**
@@ -351,8 +376,10 @@ export class AsrEngine {
   /**
    * A client VAD edge. Offline: acts now; the promise resolves with an end mark's result, or the partial a confirm
    * releases. Streaming: queued in order.
+   * `back` (offline `end` only): the turn detector cut a speech cap back at a pause this many 16 kHz samples before the
+   * mark. The segment ends there and the audio after the cut opens the next one, whose start follows at once.
    */
-  mark(event: string): Promise<AsrEvent[]> {
+  mark(event: string, back?: number): Promise<AsrEvent[]> {
     if (this.streaming) {
       this.audioQ!.put({ mark: event });
       return Promise.resolve([]);
@@ -362,20 +389,35 @@ export class AsrEngine {
       this.seg = [...this.ring];
       this.segLen = this.ringLen;
       this.segStart = Math.max(0, this.fedTotal - this.ringLen);
+      const tail = this.ringTail;
       this.ring = [];
       this.ringLen = 0;
+      this.ringTail = false;
       this.inSpeech = true;
       this.segNo += 1;
-      if (this.partials) this.utt = this.openUtterance(this.segNo, false);
+      if (this.partials) this.utt = this.openUtterance(this.segNo, false, !tail);
     } else if (event === 'confirm') {
       return Promise.resolve(this.confirm());
     } else if (event === 'end') {
       if (!this.inSpeech) return Promise.resolve([]);
       const utt = this.dropUtterance();
       this.inSpeech = false;
-      this.ring = [];                      // never re-seed with this utterance's tail
-      this.ringLen = 0;
-      return this.cut(utt);
+      const head = this.cutBackAt(utt, back);
+      if (head < 0) {
+        this.ring = [];                    // never re-seed with this utterance's tail
+        this.ringLen = 0;
+        this.ringTail = false;
+        return this.cut(utt);
+      }
+      // The audio after the cut becomes the pre-roll, so the next start opens the segment with it (startSample at the
+      // cut). The head's result says its audio ended that much earlier, so its heard span ends at the cut.
+      const [seg, tail] = splitAt(this.seg, head);
+      this.seg = seg;
+      this.segLen = head;
+      this.ring = [tail];
+      this.ringLen = tail.length;
+      this.ringTail = true;
+      return this.cut(utt, Math.round((tail.length * 1000) / TARGET_RATE));
     } else if (event === 'cancel') {
       this.dropUtterance();
       this.inSpeech = false;
@@ -383,16 +425,29 @@ export class AsrEngine {
       this.segLen = 0;
       this.ring = [];
       this.ringLen = 0;
+      this.ringTail = false;
     }
     return Promise.resolve([]);
+  }
+
+  /**
+   * Where a cap's end mark cuts the open segment, `back` samples before its end; -1 to take it whole. `back` must be a
+   * whole number of samples inside the segment, and with live text the settled text must have been heard by the cut:
+   * settled text cannot be taken back, so the next segment must not hear it again.
+   */
+  private cutBackAt(utt: Utterance | null, back: number | undefined): number {
+    if (back === undefined || !Number.isInteger(back) || back <= 0 || back >= this.segLen) return -1;
+    const head = this.segLen - back;
+    return utt !== null && Math.round(utt.commit.settledAt * TARGET_RATE) > head ? -1 : head;
   }
 
   /**
    * Takes the open segment now and queues its transcription behind any earlier one; at most one result. A segment
    * with live text (`utt`, already dropped) has its result start with the settled text exactly as it was shown; one
    * that sent a partial gets a result even when it ends empty (`text: ''`), so the client takes back what it showed.
+   * `extraMs` is added to recognitionTimeMs: audio already sent after the segment's end (a cap cut back at a pause).
    */
-  private cut(utt: Utterance | null): Promise<AsrEvent[]> {
+  private cut(utt: Utterance | null, extraMs = 0): Promise<AsrEvent[]> {
     if (this.seg.length === 0) return Promise.resolve([]);
     const samples = concat(this.seg, this.segLen);
     const start = this.segStart;
@@ -411,7 +466,7 @@ export class AsrEngine {
       return [{
         type: 'result', ...(utt !== null ? { rerun: this.rerunStats(utt) } : {}), text, startSample: Math.trunc(start),
         durationMs: Math.trunc((samples.length / TARGET_RATE) * 1000),
-        recognitionTimeMs: Math.trunc(engineSeams.now() - t0),
+        recognitionTimeMs: Math.trunc(engineSeams.now() - t0) + extraMs,
       }];
     });
   }
@@ -439,10 +494,10 @@ export class AsrEngine {
   // ── Live text (offline, partials on) ──
 
   /** Live text for a segment opening now: its first re-run once RERUN_FIRST_S of audio follows. */
-  private openUtterance(seg: number, confirmed: boolean): Utterance {
+  private openUtterance(seg: number, confirmed: boolean, strikes = true): Utterance {
     return {
       seg, commit: new Commit(), confirmed, nextLen: this.segLen + Math.round(RERUN_FIRST_S * TARGET_RATE),
-      delta: RERUN_FIRST_S, runs: 0, stopped: false,
+      delta: RERUN_FIRST_S, runs: 0, stopped: false, strikes,
       finished: 0, aborted: 0, failed: 0, times: [], minDelta: RERUN_FIRST_S, maxDelta: RERUN_FIRST_S, controller: null,
       pending: null, pendingAt: 0, lastSent: null,
     };
@@ -504,7 +559,7 @@ export class AsrEngine {
         // session) already over RERUN_STOP_S still shows the device is too slow: a strike. An aborted run that was
         // still fast measured nothing.
         if (this.gen === gen && utt.runs === 0) {
-          if (ms / 1000 > RERUN_STOP_S) this.strike();
+          if (ms / 1000 > RERUN_STOP_S) { if (utt.strikes) this.strike(); }
           else if (!controller.signal.aborted) this.slowFirstRuns = 0;
         }
         return [];
@@ -529,7 +584,7 @@ export class AsrEngine {
     utt.runs += 1;
     if (r > RERUN_STOP_S) {
       utt.stopped = true;
-      if (utt.runs === 1) this.strike();   // even the shortest window is too slow on this device
+      if (utt.runs === 1 && utt.strikes) this.strike();   // even the shortest window is too slow on this device
     } else {
       if (utt.runs === 1) this.slowFirstRuns = 0;
       if (hypothesis !== null) {              // a failed run leaves Δ as it was: try again Δ later

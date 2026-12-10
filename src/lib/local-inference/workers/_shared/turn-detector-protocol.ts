@@ -63,7 +63,11 @@ export type DetectorDelivery = 'segments' | 'marks';
 /** The marks delivery on the output port: the leg's input audio at {@link DETECTOR_INPUT_SAMPLE_RATE}, and marks between its samples. */
 export type MarksOutput =
   | { type: 'audio'; pcm: Int16Array }
-  | { type: 'mark'; event: 'start' | 'confirm' | 'end' | 'cancel' }
+  /**
+   * `back` (16 kHz samples, a cap's `end` only, with `cutBack`): the cap was cut back at a pause that many samples
+   * before the mark, so the consumer can end the segment there and open the next one with the audio after it.
+   */
+  | { type: 'mark'; event: 'start' | 'confirm' | 'end' | 'cancel'; back?: number }
   /** A drain: everything the leg held at the drain (audio and marks) has been delivered, in order, before this. */
   | { type: 'drained' };
 /** The rate the leg's audio reaches the detector at, and so the rate of a marks delivery's `audio`. */
@@ -92,6 +96,8 @@ export interface DetectorInitMessage {
   limit: SegmentLimit;
   /** What goes on `output`; segments when absent. */
   delivery?: DetectorDelivery;
+  /** Marks only: a cap cuts back at a pause, and its `end` mark says how far back (`back`). */
+  cutBack?: boolean;
   output: MessagePort;
   turnPort?: MessagePort;
   ortWasmBaseUrl: string;

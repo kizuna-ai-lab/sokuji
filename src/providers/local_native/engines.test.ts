@@ -137,6 +137,23 @@ describe('nativeTurns', () => {
     turns.dispose();
   });
 
+  it('nativeTurns passes cutBack to the detector and back to onMark', async () => {
+    const d = new FakeDetector();
+    const turns = nativeTurns(d);
+    const seen: Array<[string, number | undefined]> = [];
+    turns.onMark = (event, back) => seen.push([event, back]);
+    await turns.init({ turns: 'auto', vad: VAD, limit: {}, cutBack: true });
+    expect(d.inits[0]).toMatchObject({ delivery: 'marks', cutBack: true });
+    d.inits[0].output.postMessage({ type: 'mark', event: 'end', back: 512 });
+    d.inits[0].output.postMessage({ type: 'mark', event: 'start' });
+    await vi.waitFor(() => expect(seen).toHaveLength(2));
+    expect(seen).toEqual([['end', 512], ['start', undefined]]);
+    turns.dispose();
+    const plain = new FakeDetector();
+    await nativeTurns(plain).init({ turns: 'auto', vad: VAD, limit: {} });
+    expect(plain.inits[0]).not.toHaveProperty('cutBack');
+  });
+
   it('nativeTurns forwards a confirm mark', async () => {
     const d = new FakeDetector();
     const turns = nativeTurns(d);

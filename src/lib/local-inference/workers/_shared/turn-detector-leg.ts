@@ -16,6 +16,8 @@ export interface DetectorLegOptions {
   post(msg: DetectorOutput | MarksOutput, transfer: Transferable[]): void;
   /** What the recognizer takes; segments when absent. */
   delivery?: DetectorDelivery;
+  /** Marks only: the recognizer holds the open segment, so a cap may cut back at a pause (`end` says how far). */
+  cutBack?: boolean;
   /** `speech_start`, and the leg's one `failed`. */
   notify(notice: DetectorNotice): void;
   epoch?: number;
@@ -44,11 +46,12 @@ export class DetectorLeg {
       // The relay hands out views into the frame it holds (a split frame is two views of one buffer): a copy is what goes over.
       const pcm = out.pcm.slice();
       o.post({ type: 'audio', pcm }, [pcm.buffer]);
-    }) : null;
+    }, { cutBack: o.cutBack === true }) : null;
     this.core = new TurnDetectorCore({
       ...o.core,
-      // A cap may cut back at a pause only where nothing before the cap has gone out yet: in a segment, not a relay.
-      capAtPause: !marks,
+      // A cap may cut back at a pause where nothing before the cap has gone out yet (a segment), or where the
+      // recognizer still holds the open segment and the relay can tell it how far back the cut lies (`cutBack`).
+      capAtPause: !marks || o.cutBack === true,
       trace: (event) => {
         if (this.failed) return;
         this.assembler?.trace(event);
