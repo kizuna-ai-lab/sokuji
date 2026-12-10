@@ -917,7 +917,8 @@ export class Run {
         // event each. A source's degradation is not an adapter's: it tracks
         // nothing, as before.
         const { code, message, reason } = event.payload;
-        const key = `${leg}:${code}`;
+        // A typed unit's names its provider: its own episode beside the leg's of that code, as L1 keys it.
+        const key = event.payload.provider === undefined ? `${leg}:${code}` : `${leg}:${code}:${event.payload.provider}`;
         const now = this.deps.clock.now();
         const last = this.degradedTrackedAt.get(key);
         if (last !== undefined && now - last < DEGRADED_DEDUPE_MS) return;

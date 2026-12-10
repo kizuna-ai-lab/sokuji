@@ -94,8 +94,9 @@ export class Conversation {
         return;
       }
       case 'degraded': {
-        const { code, message, params } = event.payload;
-        if (!this.admitDegraded(code)) return;
+        const { code, message, params, provider } = event.payload;
+        // A degradation that names its provider (a typed unit's) is its own episode beside the leg's of that code.
+        if (!this.admitDegraded(provider === undefined ? code : `${code}:${provider}`)) return;
         return this.addNotice({ severity: CLIENT_DIAGNOSTICS[code]?.severity ?? 'warning', message, code, ...(params ? { params } : {}) });
       }
       case 'closed': return this.finalizeAll();
@@ -103,12 +104,12 @@ export class Conversation {
     }
   }
 
-  /** False when a degradation with this code was recorded within `DEGRADED_DEDUPE_MS`; otherwise notes it. */
-  private admitDegraded(code: string): boolean {
+  /** False when a degradation with this key (its code, with the provider it names) was recorded within `DEGRADED_DEDUPE_MS`; otherwise notes it. */
+  private admitDegraded(key: string): boolean {
     const now = this.opts.clock.now();
-    const last = this.lastDegradedAt.get(code);
+    const last = this.lastDegradedAt.get(key);
     if (last !== undefined && now - last < DEGRADED_DEDUPE_MS) return false;
-    this.lastDegradedAt.set(code, now);
+    this.lastDegradedAt.set(key, now);
     return true;
   }
 

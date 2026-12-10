@@ -665,6 +665,16 @@ describe('Conversation — what the runner adds', () => {
     expect(conv.snapshot().notices.map((n) => n.code)).toEqual(['parse_error', 'tts_degraded', 'parse_error']);
   });
 
+  it('keys the dedupe window by the provider a degradation names as well: a typed voice is not hidden by the leg voice', () => {
+    const { conv, clock, apply } = make();
+    apply({ kind: 'degraded', payload: { code: 'tts_degraded', message: 'leg voice failed' } });
+    clock.advance(1);
+    apply({ kind: 'degraded', payload: { code: 'tts_degraded', message: 'typed voice failed', provider: 'edge' } });
+    clock.advance(1);
+    apply({ kind: 'degraded', payload: { code: 'tts_degraded', message: 'typed voice failed again', provider: 'edge' } });
+    expect(conv.snapshot().notices.map((n) => n.message)).toEqual(['leg voice failed', 'typed voice failed']);
+  });
+
   it('turning pcm retention off drops the pcm already held and keeps the ranges', () => {
     const { conv, apply } = make();
     apply({ kind: 'segmentOpened', payload: { ref: 1, side: 'translation' } }, { kind: 'segmentText', payload: { ref: 1, text: 'abc' } });
