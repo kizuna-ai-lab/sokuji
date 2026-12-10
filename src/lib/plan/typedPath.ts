@@ -223,8 +223,8 @@ export class TypedPath {
 
   /**
    * Starts the voice of its own when the leg speaks and none is open, and opens it without waiting: text that comes
-   * first waits in the voice. One that cannot start or open is lost, said once; its typed text is still translated,
-   * and the next typed text starts another.
+   * first waits in the voice. One whose start throws, or whose open rejects (which the contract rules out: a guard),
+   * is lost, said once; its typed text is still translated, and the next typed text starts another.
    */
   private openVoice(): void {
     const { leg, request, speech } = this.parts;
@@ -245,9 +245,9 @@ export class TypedPath {
       this.voiceState = 'live';
       if (!this.speechOn) voice.setOn(false);
       // An open never rejects by the contract; one that does is speech lost, as a start that throws.
-      voice.open().catch((error: unknown) => this.voiceLost(id, error));
+      voice.open().catch((error: unknown) => this.voiceLost(id, 'open', error));
     } catch (error) {
-      this.voiceLost(id, error);
+      this.voiceLost(id, 'start', error);
     }
   }
 
@@ -256,14 +256,14 @@ export class TypedPath {
    * the next typed text starts another. Nothing is said of an earlier voice, after the stop, or of an end the run's
    * cancelling caused.
    */
-  private voiceLost(id: number, error: unknown): void {
+  private voiceLost(id: number, step: 'start' | 'open', error: unknown): void {
     if (this.voiceState === 'closed' || id !== this.voices) return;
     const voice = this.voice;
     this.voice = null;
     this.voiceState = 'none';
     if (voice) quietly(() => voice.close());
     if (this.parts.request.signal.aborted) return;
-    this.parts.sink.degraded({ code: 'tts_degraded', message: `Typed text's speech could not start: ${describeCause(error)}`, cause: error, runStage: 'speech' });
+    this.parts.sink.degraded({ code: 'tts_degraded', message: `Typed text's speech could not ${step}: ${describeCause(error)}`, cause: error, runStage: 'speech' });
   }
 
   /** What the voice `id` emits through, while it is the open one: its audio is the leg's, and what it says of itself names the speech stage. */
@@ -275,6 +275,8 @@ export class TypedPath {
         if (live()) sink.audio({ pcm, ref, ...(range ? { range } : {}), ...(speed !== undefined ? { speed } : {}) });
       },
       speechRanges: ({ ref, ranges }) => { if (live()) sink.speechRanges({ ref, ranges }); },
+      // Passed on, and the voice is kept, as `CompositeLeg` keeps its own: the contract has no "gone" signal (a voice
+      // that says `degraded` goes on), and a voice that fails one utterance at a time (Edge) would churn if restarted.
       degraded: (e) => { if (live()) sink.degraded({ ...e, runStage: 'speech' }); },
       frame: (e) => { if (live()) sink.frame({ ...e, runStage: 'speech' }); },
     };

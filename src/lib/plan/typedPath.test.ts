@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { EnginePacing, SessionContext } from '../contract/adapter';
 import { createVirtualClock } from '../contract/clock';
 import { eventsFrom } from '../contract/events';
-import type { TranslationEvents } from '../contract/translation';
+import type { SourceSnapshot, TranslationEvents } from '../contract/translation';
 import { stubSpeechUnit, stubTextSession, stubTranslationUnit, type StubCalls } from './testing';
 import { TypedPath, withTyped } from './typedPath';
 import type { PlanConfigs, PlannedUnit, PlanRequest } from './types';
@@ -21,6 +21,10 @@ interface Options {
   /** Given: the path has a voice of its own, a stub speech unit with these options. */
   voice?: Parameters<typeof stubSpeechUnit>[1];
   pacing?: EnginePacing;
+  /** The translation unit the path is given, made from the stub's (a start that misbehaves). */
+  translationUnit?: (stub: PlannedUnit) => PlannedUnit;
+  /** The voice unit the path is given, made from the stub's. */
+  voiceUnit?: (stub: PlannedUnit) => PlannedUnit;
 }
 
 /** A typed path of the speaker leg over stub units; `sunk` lists every event it hands the leg, as `[name, payload]`. */
@@ -28,8 +32,10 @@ function typed(o: Options = {}) {
   const calls: StubCalls = [];
   const translation = stubTranslationUnit(calls, o.translation || {});
   const voice = stubSpeechUnit(calls, o.voice);
-  const kind = (unit: PlannedUnit) => (unit === translation.planned ? 'translation' : 'voice');
-  const config: PlanConfigs = new Map<PlannedUnit, unknown>([[translation.planned, { unit: 'translation' }], [voice.planned, { unit: 'voice' }]]);
+  const translationUnit = o.translationUnit?.(translation.planned) ?? translation.planned;
+  const voiceUnit = o.voiceUnit?.(voice.planned) ?? voice.planned;
+  const kind = (unit: PlannedUnit) => (unit === translationUnit ? 'translation' : 'voice');
+  const config: PlanConfigs = new Map<PlannedUnit, unknown>([[translationUnit, { unit: 'translation' }], [voiceUnit, { unit: 'voice' }]]);
   const controller = new AbortController();
   const request: PlanRequest = { context: o.context ?? SPEAKS, config, credentials: (unit) => ({ key: kind(unit) }), clock: createVirtualClock(0), signal: controller.signal, ...(o.pacing ? { pacing: o.pacing } : {}) };
   const sunk: Array<[string, unknown]> = [];
@@ -38,8 +44,8 @@ function typed(o: Options = {}) {
     leg: 'speaker',
     request,
     sink,
-    ...(o.translation === false ? {} : { translation: translation.planned }),
-    ...(o.voice ? { speech: voice.planned } : {}),
+    ...(o.translation === false ? {} : { translation: translationUnit }),
+    ...(o.voice ? { speech: voiceUnit } : {}),
   });
   return { calls, translation, voice, request, controller, sunk, path, said: () => sunk.map(([name]) => name) };
 }
@@ -229,7 +235,7 @@ describe('TypedPath: a voice of its own', () => {
     expect(only(h.calls, 'voice.speak')).toEqual([]);
   });
 
-  it('opens one voice for every typed text, and hands no pacing when the request has none', async () => {
+  it('opens one voice, shared by every typed text, and hands no pacing when the request has none', async () => {
     const h = typed({ voice: {} });
     h.path.append('hi');
     h.path.append('yo');
@@ -251,6 +257,19 @@ describe('TypedPath: a voice of its own', () => {
       ['degraded', { code: 'tts_degraded', message: 'slow', runStage: 'speech' }],
       ['frame', { direction: 'out', type: 'edge.say', runStage: 'speech' }],
     ]);
+  });
+
+  it('a voice that says it is degraded is kept: the next typed text speaks through the same voice', async () => {
+    const h = typed({ voice: {} });
+    h.path.append('hi');
+    await flush();
+    h.voice.voices[0].events.degraded({ code: 'tts_degraded', message: 'one utterance lost' });
+    expect(last(h.sunk)).toEqual(['degraded', { code: 'tts_degraded', message: 'one utterance lost', runStage: 'speech' }]);
+    h.path.append('yo');
+    translate(h.translation.sessions[0].events, 1, 'typed-2', 'eh');
+    expect(h.calls).toContainEqual(['voice.speak', 'speaker', -3, 'eh', [0, 2], 'es', undefined]);
+    expect(only(h.calls, 'voice.start')).toHaveLength(1);
+    expect(only(h.calls, 'voice.close')).toEqual([]);
   });
 
   it('opens no voice when the leg does not speak', async () => {
@@ -281,7 +300,7 @@ describe('TypedPath: a voice of its own', () => {
     const h = typed({ voice: { fails: new Error('no voice') } });
     h.path.append('hi');
     await flush();
-    expect(h.sunk).toContainEqual(['degraded', expect.objectContaining({ code: 'tts_degraded', message: expect.stringContaining('no voice'), runStage: 'speech' })]);
+    expect(h.sunk).toContainEqual(['degraded', expect.objectContaining({ code: 'tts_degraded', message: "Typed text's speech could not start: no voice", runStage: 'speech' })]);
     expect(h.sunk.filter(([name]) => name === 'degraded')).toHaveLength(1);
     expect(h.translation.sessions[0].sources).toHaveLength(1);
     h.path.append('yo');
@@ -291,12 +310,12 @@ describe('TypedPath: a voice of its own', () => {
     expect(h.said()).not.toContain('failed');
   });
 
-  it('a voice that cannot open is closed and said once, and the next typed text starts a new one', async () => {
+  it('a voice whose open rejects (outside the contract) is closed and said once, and the next typed text starts a new one', async () => {
     const h = typed({ voice: { openFails: new Error('offline') } });
     h.path.append('hi');
     await flush();
     expect(h.calls).toContainEqual(['voice.close', 'speaker']);
-    expect(h.sunk.filter(([name]) => name === 'degraded')).toEqual([['degraded', expect.objectContaining({ code: 'tts_degraded', message: expect.stringContaining('offline'), runStage: 'speech' })]]);
+    expect(h.sunk.filter(([name]) => name === 'degraded')).toEqual([['degraded', expect.objectContaining({ code: 'tts_degraded', message: "Typed text's speech could not open: offline", runStage: 'speech' })]]);
     h.path.append('yo');
     expect(only(h.calls, 'voice.start')).toHaveLength(2);
     await flush();
@@ -406,6 +425,83 @@ describe('TypedPath: failure is degraded, never failed', () => {
     expect(h.translation.sessions[1].sources.map((s) => s.origin)).toEqual(['typed-3']);
   });
 
+  it('a source the translation throws on while waiting ones are handed is a lost translation: the rest wait for no one', async () => {
+    const handed: string[] = [];
+    const source = (s: SourceSnapshot) => {
+      handed.push(s.origin);
+      if (s.origin === 'typed-1') throw new Error('bad source');
+    };
+    const h = typed({ translation: { held: true, session: { source } } });
+    h.path.append('a');
+    h.path.append('b');
+    h.translation.sessions[0].open();
+    await flush();
+    expect(handed).toEqual(['typed-1']);
+    expect(h.sunk.filter(([name]) => name === 'degraded')).toEqual([['degraded', expect.objectContaining({ code: 'typed_text_failed', message: 'bad source', runStage: 'translation' })]]);
+    expect(h.calls).toContainEqual(['translation.stop', 'speaker']);
+    h.path.append('c');
+    h.translation.sessions[1].open();
+    await flush();
+    expect(handed).toEqual(['typed-1', 'typed-3']);
+  });
+
+  it('a source the open translation throws on is a lost translation, said at once, and the next text tries again', async () => {
+    const handed: string[] = [];
+    const source = (s: SourceSnapshot) => {
+      handed.push(s.origin);
+      if (s.origin === 'typed-2') throw new Error('bad source');
+    };
+    const h = typed({ translation: { session: { source } } });
+    h.path.append('a');
+    await flush();
+    h.path.append('b');
+    expect(last(h.sunk)).toEqual(['degraded', expect.objectContaining({ code: 'typed_text_failed', message: 'bad source', runStage: 'translation' })]);
+    expect(h.calls).toContainEqual(['translation.stop', 'speaker']);
+    h.path.append('c');
+    await flush();
+    expect(only(h.calls, 'translation.start')).toHaveLength(2);
+    expect(handed).toEqual(['typed-1', 'typed-2', 'typed-3']);
+    expect(h.said()).not.toContain('failed');
+  });
+
+  it('a translation that says failed as it starts is stopped, said once, never opened, and the next text tries again', async () => {
+    const atOnce = (stub: PlannedUnit): PlannedUnit => ({
+      ...stub,
+      unit: {
+        ...stub.unit,
+        startTranslation: (request, events) => {
+          const session = stub.unit.startTranslation!(request, events);
+          events.failed({ message: 'refused at once' });
+          return session;
+        },
+      },
+    });
+    const h = typed({ translationUnit: atOnce });
+    h.path.append('hi');
+    await flush();
+    expect(h.sunk.filter(([name]) => name === 'degraded')).toEqual([['degraded', expect.objectContaining({ code: 'typed_text_failed', message: 'refused at once', runStage: 'translation' })]]);
+    expect(h.calls).toContainEqual(['translation.stop', 'speaker']);
+    expect(only(h.calls, 'translation.open')).toEqual([]);
+    expect(h.translation.sessions[0].sources).toEqual([]);
+    h.path.append('again');
+    expect(only(h.calls, 'translation.start')).toHaveLength(2);
+  });
+
+  it('a translation that fails while it opens hands nothing when its open resolves late; the next text opens a new one', async () => {
+    const h = typed({ translation: { held: true } });
+    h.path.append('a');
+    h.translation.sessions[0].events.failed({ message: 'boom' });
+    const after = h.sunk.length;
+    h.translation.sessions[0].open();
+    await flush();
+    expect(h.translation.sessions[0].sources).toEqual([]);
+    expect(h.sunk).toHaveLength(after);
+    h.path.append('b');
+    h.translation.sessions[1].open();
+    await flush();
+    expect(h.translation.sessions[1].sources.map((s) => s.origin)).toEqual(['typed-2']);
+  });
+
   it('a run cancelled while its translation opens says nothing of it', async () => {
     const h = typed({ translation: { held: true } });
     h.path.append('hi');
@@ -463,6 +559,31 @@ describe('TypedPath: stopping', () => {
     expect(h.sunk).toHaveLength(before);
     expect(only(h.calls, 'voice.speak')).toEqual([]);
     expect(only(h.calls, 'voice.setOn')).toEqual([]);
+  });
+
+  it('a voice whose open rejects after the stop says nothing and is not closed twice; nothing unhandled', async () => {
+    let refuse: (error: unknown) => void = () => {};
+    const heldOpen = (stub: PlannedUnit): PlannedUnit => ({
+      ...stub,
+      unit: {
+        ...stub.unit,
+        startSpeech: (request, events) => {
+          const voice = stub.unit.startSpeech!(request, events);
+          return { ...voice, open: () => { void voice.open(); return new Promise<void>((_resolve, reject) => { refuse = reject; }); } };
+        },
+      },
+    });
+    const h = typed({ voice: {}, voiceUnit: heldOpen });
+    const unhandled = await unhandledDuring(async () => {
+      h.path.append('hi');
+      await h.path.stop();
+      const before = h.sunk.length;
+      refuse(new Error('late'));
+      await flush();
+      expect(h.sunk).toHaveLength(before);
+    });
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(only(h.calls, 'voice.close')).toHaveLength(1);
   });
 
   it('a stop never rejects, whatever its units throw', async () => {
