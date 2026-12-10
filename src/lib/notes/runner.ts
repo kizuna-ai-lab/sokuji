@@ -6,10 +6,11 @@
 // user named it (History store, saveNotes), so the runner leaves the title alone.
 import type { WordEntry } from '../words/list';
 import type { HistoryPort } from '../history/port';
-import type { HistoryNotesInput, HistoryRecord, HistorySentence, HistorySentenceSide } from '../history/types';
+import type { HistoryNotesInput, HistoryRecord } from '../history/types';
 import type { ChatPort } from './chat';
 import { activePrompts } from './promptSource';
 import { NOTES_MIN_MS, writeNotes } from './write';
+import { notesSpeakerLabel } from './speakerLabel';
 
 import type { AnalyticsPort } from '../session/ports';
 
@@ -54,25 +55,7 @@ export const NO_NOTES_SERVICE = 'notes:no-service';
 /** The failure stored when Kizuna AI writes the notes and the user is signed out: the relay's own code, worded the same. */
 export const NOTES_SIGN_IN = 'notes:sign-in';
 
-/**
- * How the notes model hears the speakers: by the name the user gave, else by side, numbered when a side has several
- * (in the order they first speak). The side words are the prompt's own ("My side", "Other side").
- */
-export function notesSpeakerLabel(sentences: readonly HistorySentence[]): (s: HistorySentence) => string {
-  const who = (s: HistorySentence) => s.speakerByUser ?? s.speaker;
-  const order: Record<HistorySentenceSide, string[]> = { mine: [], other: [] };
-  const names = new Map<string, string>();
-  for (const s of sentences) {
-    if (!order[s.side].includes(who(s))) order[s.side].push(who(s));
-    if (s.speakerName) names.set(`${s.side}\u0000${who(s)}`, s.speakerName);
-  }
-  return (s) => {
-    const name = names.get(`${s.side}\u0000${who(s)}`);
-    if (name) return name;
-    const side = s.side === 'mine' ? 'My side' : 'Other side';
-    return order[s.side].length >= 2 ? `${side} ${order[s.side].indexOf(who(s)) + 1}` : side;
-  };
-}
+export { notesSpeakerLabel };
 
 const isAbort = (error: unknown) => error instanceof DOMException && error.name === 'AbortError';
 

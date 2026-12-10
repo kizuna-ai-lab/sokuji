@@ -5,7 +5,7 @@
 // back empty), and a translation of one sentence wants no reasoning at all. So the lowest effort each model takes is
 // asked for, and a model that does not reason is sent none: it refuses the member.
 
-import type { TextModelService } from './client';
+import type { TextModelService } from './service';
 
 /**
  * Models that take a `reasoning_effort` of 'none': GPT-5.1 and later. Any other model is sent none by the notes, and

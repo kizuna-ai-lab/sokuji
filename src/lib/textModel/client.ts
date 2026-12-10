@@ -13,8 +13,9 @@
 import { compatibleAddressProblem, normaliseBaseUrl, type AddressProblem } from './address';
 import { platformTextModelTransport } from './desktopTransport';
 import { lowestReasoningEffort } from './reasoning';
+import type { TextModelService } from './service';
 
-export type TextModelService = 'openai' | 'gemini' | 'compatible';
+export type { TextModelService };
 
 export type TextModelFailureCode = 'auth' | 'model_missing' | 'rate_limit' | 'quota' | 'server' | 'network' | 'timeout' | 'refused';
 

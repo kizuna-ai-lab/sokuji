@@ -27,6 +27,10 @@ export const MOBILE_SHARED_ROOTS = [
   'src/lib/segmentation/sentenceEnd.ts',
   'src/lib/segmentation/silenceDeferral.ts',
   'src/lib/export/transcript.ts',
+  'src/lib/notes/write.ts',
+  'src/lib/notes/relayChat.ts',
+  'src/lib/notes/exportNotes.ts',
+  'src/lib/notes/speakerLabel.ts',
 ];
 
 describe('mobile shared code', () => {
