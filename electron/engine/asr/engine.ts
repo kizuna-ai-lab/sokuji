@@ -86,6 +86,11 @@ interface Utterance {
   runs: number;
   /** A re-run over RERUN_STOP_S ended this utterance's re-runs. */
   stopped: boolean;
+  /**
+   * A too-slow first re-run counts a strike. Not when the segment opened with a cut-back tail: its first window is up
+   * to 3 s longer than the shortest one the strike rule judges the device by.
+   */
+  strikes: boolean;
   /** Stats: re-runs that finished (`runs` counts only those whose outcome was used), their times, and the rest. */
   finished: number;
   aborted: number;
@@ -195,6 +200,8 @@ export class AsrEngine {
   /** The pre-roll ring, fed only while not in speech. */
   ring: Float32Array[] = [];
   ringLen = 0;
+  /** The ring holds the tail of a cap cut back at a pause (the next segment's start), not ordinary pre-roll. */
+  private ringTail = false;
   /** The transcriptions queued by cuts and re-runs, one after another. */
   private transcriptions: Promise<unknown> = Promise.resolve();
   /** Jobs on `transcriptions` not yet done (finals and re-runs): a re-run starts only when there are none. */
@@ -295,6 +302,7 @@ export class AsrEngine {
     this.fedTotal = 0;
     this.ring = [];
     this.ringLen = 0;
+    this.ringTail = false;
   }
 
   /**
@@ -381,11 +389,13 @@ export class AsrEngine {
       this.seg = [...this.ring];
       this.segLen = this.ringLen;
       this.segStart = Math.max(0, this.fedTotal - this.ringLen);
+      const tail = this.ringTail;
       this.ring = [];
       this.ringLen = 0;
+      this.ringTail = false;
       this.inSpeech = true;
       this.segNo += 1;
-      if (this.partials) this.utt = this.openUtterance(this.segNo, false);
+      if (this.partials) this.utt = this.openUtterance(this.segNo, false, !tail);
     } else if (event === 'confirm') {
       return Promise.resolve(this.confirm());
     } else if (event === 'end') {
@@ -396,6 +406,7 @@ export class AsrEngine {
       if (head < 0) {
         this.ring = [];                    // never re-seed with this utterance's tail
         this.ringLen = 0;
+        this.ringTail = false;
         return this.cut(utt);
       }
       // The audio after the cut becomes the pre-roll, so the next start opens the segment with it (startSample at the
@@ -405,6 +416,7 @@ export class AsrEngine {
       this.segLen = head;
       this.ring = [tail];
       this.ringLen = tail.length;
+      this.ringTail = true;
       return this.cut(utt, Math.round((tail.length * 1000) / TARGET_RATE));
     } else if (event === 'cancel') {
       this.dropUtterance();
@@ -413,6 +425,7 @@ export class AsrEngine {
       this.segLen = 0;
       this.ring = [];
       this.ringLen = 0;
+      this.ringTail = false;
     }
     return Promise.resolve([]);
   }
@@ -481,10 +494,10 @@ export class AsrEngine {
   // ── Live text (offline, partials on) ──
 
   /** Live text for a segment opening now: its first re-run once RERUN_FIRST_S of audio follows. */
-  private openUtterance(seg: number, confirmed: boolean): Utterance {
+  private openUtterance(seg: number, confirmed: boolean, strikes = true): Utterance {
     return {
       seg, commit: new Commit(), confirmed, nextLen: this.segLen + Math.round(RERUN_FIRST_S * TARGET_RATE),
-      delta: RERUN_FIRST_S, runs: 0, stopped: false,
+      delta: RERUN_FIRST_S, runs: 0, stopped: false, strikes,
       finished: 0, aborted: 0, failed: 0, times: [], minDelta: RERUN_FIRST_S, maxDelta: RERUN_FIRST_S, controller: null,
       pending: null, pendingAt: 0, lastSent: null,
     };
@@ -546,7 +559,7 @@ export class AsrEngine {
         // session) already over RERUN_STOP_S still shows the device is too slow: a strike. An aborted run that was
         // still fast measured nothing.
         if (this.gen === gen && utt.runs === 0) {
-          if (ms / 1000 > RERUN_STOP_S) this.strike();
+          if (ms / 1000 > RERUN_STOP_S) { if (utt.strikes) this.strike(); }
           else if (!controller.signal.aborted) this.slowFirstRuns = 0;
         }
         return [];
@@ -571,7 +584,7 @@ export class AsrEngine {
     utt.runs += 1;
     if (r > RERUN_STOP_S) {
       utt.stopped = true;
-      if (utt.runs === 1) this.strike();   // even the shortest window is too slow on this device
+      if (utt.runs === 1 && utt.strikes) this.strike();   // even the shortest window is too slow on this device
     } else {
       if (utt.runs === 1) this.slowFirstRuns = 0;
       if (hypothesis !== null) {              // a failed run leaves Δ as it was: try again Δ later

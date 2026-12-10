@@ -1445,6 +1445,67 @@ describe('a cap cut back at a pause (end with back)', () => {
     }
   });
 
+  /** Does a fresh utterance start a re-run? (It is cancelled afterwards.) */
+  const startsRerun = async (h: Live): Promise<boolean> => {
+    await h.eng.mark('start');
+    const before = h.backend.calls.length;
+    void speak(h.eng, 0.5);
+    await tick();
+    const started = h.backend.calls.length > before;
+    await h.eng.mark('cancel');
+    if (started) h.backend.fail(before, Object.assign(new Error('asr_run: cancelled'), { status: -5 }));
+    await tick();
+    return started;
+  };
+
+  it('a continuation that opens with the tail does not count its slow first re-run as a strike', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    await rerun(h, 0.5, 0, 'one', 100);                      // a fast first re-run: no strikes
+    let n = 1;
+    for (let k = 0; k < 3; k++) {
+      const head = h.eng.mark('end', 8000);                  // a cap cut back 0.5 s
+      await tick();
+      h.backend.answer(n++, 'one');
+      await head;
+      await h.eng.mark('start');                             // the continuation opens with the tail
+      await h.eng.mark('confirm');
+      await rerun(h, 0.5, n++, 'two', 600);                  // its first window, tail included, is slow
+    }
+    const end = h.eng.mark('end');
+    await tick();
+    h.backend.answer(n, 'two');
+    await end;
+    await speak(h.eng, 1);
+    expect(await startsRerun(h)).toBe(true);                 // live text stays on for the session
+  });
+
+  it('nor when that slow first re-run is cut short by the end mark', async () => {
+    const h = await liveEngine(true);
+    let n = 0;
+    for (let k = 0; k < 3; k++) {
+      await h.eng.mark('start');
+      await speak(h.eng, 0.3);                               // no re-run yet
+      const head = h.eng.mark('end', 4000);                  // a cap cut back 0.25 s
+      await tick();
+      h.backend.answer(n++, 'one');
+      await head;
+      await h.eng.mark('start');                             // the continuation opens with the tail
+      await h.eng.mark('confirm');
+      const running = speak(h.eng, 0.5);
+      await tick();                                          // its first re-run is running
+      h.clock.ms += 600;
+      const end = h.eng.mark('end');                         // already over 0.5 s when the end comes
+      h.backend.fail(n++, Object.assign(new Error('asr_run: cancelled'), { status: -5 }));
+      await running;
+      await tick();
+      h.backend.answer(n++, 'two');
+      await end;
+    }
+    expect(await startsRerun(h)).toBe(true);
+  });
+
   it("the next segment's first re-run covers the tail", async () => {
     const h = await liveEngine(true);
     await h.eng.mark('start');
