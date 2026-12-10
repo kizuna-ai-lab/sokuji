@@ -518,8 +518,8 @@ export const NativeModelManagementSection: React.FC<{
   /** Render only this stage's group (used by the Engine surface's Library
    *  push, which is already scoped to one stage). Omitted = all three. */
   stageFilter?: Stage;
-  /** The direction ("src→tgt") whose slot opened this Library push — see
-   *  ModelManagementSection's prop of the same name. */
+  /** The direction ("src→tgt") to list when it is not the host's forward pair: the one a slot's Library push opened,
+   *  or the other side's where a session translates it alone (NativeModelsGroup). */
   direction?: string;
   /** The host's settings, its writer, and its pair (#578): Local Native's `Engine`. */
   settings: NativeEngineSettings;
@@ -544,9 +544,8 @@ export const NativeModelManagementSection: React.FC<{
 
   const [showAllAsr, setShowAllAsr] = useState(false);
 
-  // ONE pair drives everything below — the opening slot's direction when
-  // this is a Library push, the host's forward pair otherwise (see
-  // ModelManagementSection's identical treatment).
+  // ONE pair drives everything below — `direction` when the host gives one,
+  // the host's forward pair otherwise.
   const [srcLang, tgtLang] = direction
     ? splitDirection(direction)
     : [pair.source, pair.target];
