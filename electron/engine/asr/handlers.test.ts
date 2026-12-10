@@ -43,12 +43,14 @@ const msg = (m: Record<string, unknown>) => JSON.stringify(m);
 /** Python's FakeAsr: init answers 33 ms, an end mark and a flush each answer one result. */
 class FakeAsr {
   marks: string[] = [];
+  backs: Array<number | undefined> = [];
   resolved: Record<string, unknown> | null = null;
   closed = 0;
   async init() { return 33; }
   feed() { return [] as AsrEvent[]; }
-  async mark(event: string) {
+  async mark(event: string, back?: number) {
     this.marks.push(event);
+    this.backs.push(back);
     return event === 'end' ? [{ type: 'result', text: 'hello', startSample: 0, durationMs: 1000, recognitionTimeMs: 5 }] : [];
   }
   async flush() { return [{ type: 'result', text: 'tail', startSample: 0, durationMs: 100, recognitionTimeMs: 1 }]; }
@@ -142,6 +144,14 @@ describe('vad_mark and asr_flush', () => {
     expect((await call({ type: 'vad_mark', event: 'end' }))[0]).toBeNull();
     expect(engine.marks).toEqual(['start', 'end']);
     await vi.waitFor(() => expect(socket.json().some((m) => m.text === 'hello')).toBe(true));
+  });
+
+  it('vad_mark carries back to the engine', async () => {
+    const { call, engine } = setup();
+    await call({ type: 'asr_init', id: 1 });
+    await call({ type: 'vad_mark', event: 'end', back: 8000 });
+    await call({ type: 'vad_mark', event: 'end', back: 'x' });
+    expect(engine.backs).toEqual([8000, undefined]);
   });
 
   it('asr_flush pushes what is left, then answers ok', async () => {

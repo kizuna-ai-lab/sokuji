@@ -159,6 +159,23 @@ const concat = (parts: readonly Float32Array[], total?: number): Float32Array =>
   return out;
 };
 
+/** Splits chunks at sample `at`: the chunks before it (views of them), and the rest as one array. */
+const splitAt = (parts: readonly Float32Array[], at: number): [Float32Array[], Float32Array] => {
+  const head: Float32Array[] = [];
+  const tail: Float32Array[] = [];
+  let n = 0;
+  for (const p of parts) {
+    if (n + p.length <= at) head.push(p);
+    else if (n >= at) tail.push(p);
+    else {
+      head.push(p.subarray(0, at - n));
+      tail.push(p.subarray(at - n));
+    }
+    n += p.length;
+  }
+  return [head, concat(tail)];
+};
+
 const isMark = (item: QueueItem): item is { mark: string } => item !== null && !(item instanceof Uint8Array);
 
 export class AsrEngine {
@@ -351,8 +368,10 @@ export class AsrEngine {
   /**
    * A client VAD edge. Offline: acts now; the promise resolves with an end mark's result, or the partial a confirm
    * releases. Streaming: queued in order.
+   * `back` (offline `end` only): the turn detector cut a speech cap back at a pause this many 16 kHz samples before the
+   * mark. The segment ends there and the audio after the cut opens the next one, whose start follows at once.
    */
-  mark(event: string): Promise<AsrEvent[]> {
+  mark(event: string, back?: number): Promise<AsrEvent[]> {
     if (this.streaming) {
       this.audioQ!.put({ mark: event });
       return Promise.resolve([]);
@@ -373,9 +392,20 @@ export class AsrEngine {
       if (!this.inSpeech) return Promise.resolve([]);
       const utt = this.dropUtterance();
       this.inSpeech = false;
-      this.ring = [];                      // never re-seed with this utterance's tail
-      this.ringLen = 0;
-      return this.cut(utt);
+      const head = this.cutBackAt(utt, back);
+      if (head < 0) {
+        this.ring = [];                    // never re-seed with this utterance's tail
+        this.ringLen = 0;
+        return this.cut(utt);
+      }
+      // The audio after the cut becomes the pre-roll, so the next start opens the segment with it (startSample at the
+      // cut). The head's result says its audio ended that much earlier, so its heard span ends at the cut.
+      const [seg, tail] = splitAt(this.seg, head);
+      this.seg = seg;
+      this.segLen = head;
+      this.ring = [tail];
+      this.ringLen = tail.length;
+      return this.cut(utt, Math.round((tail.length * 1000) / TARGET_RATE));
     } else if (event === 'cancel') {
       this.dropUtterance();
       this.inSpeech = false;
@@ -388,11 +418,23 @@ export class AsrEngine {
   }
 
   /**
+   * Where a cap's end mark cuts the open segment, `back` samples before its end; -1 to take it whole. `back` must be a
+   * whole number of samples inside the segment, and with live text the settled text must have been heard by the cut:
+   * settled text cannot be taken back, so the next segment must not hear it again.
+   */
+  private cutBackAt(utt: Utterance | null, back: number | undefined): number {
+    if (back === undefined || !Number.isInteger(back) || back <= 0 || back >= this.segLen) return -1;
+    const head = this.segLen - back;
+    return utt !== null && Math.round(utt.commit.settledAt * TARGET_RATE) > head ? -1 : head;
+  }
+
+  /**
    * Takes the open segment now and queues its transcription behind any earlier one; at most one result. A segment
    * with live text (`utt`, already dropped) has its result start with the settled text exactly as it was shown; one
    * that sent a partial gets a result even when it ends empty (`text: ''`), so the client takes back what it showed.
+   * `extraMs` is added to recognitionTimeMs: audio already sent after the segment's end (a cap cut back at a pause).
    */
-  private cut(utt: Utterance | null): Promise<AsrEvent[]> {
+  private cut(utt: Utterance | null, extraMs = 0): Promise<AsrEvent[]> {
     if (this.seg.length === 0) return Promise.resolve([]);
     const samples = concat(this.seg, this.segLen);
     const start = this.segStart;
@@ -411,7 +453,7 @@ export class AsrEngine {
       return [{
         type: 'result', ...(utt !== null ? { rerun: this.rerunStats(utt) } : {}), text, startSample: Math.trunc(start),
         durationMs: Math.trunc((samples.length / TARGET_RATE) * 1000),
-        recognitionTimeMs: Math.trunc(engineSeams.now() - t0),
+        recognitionTimeMs: Math.trunc(engineSeams.now() - t0) + extraMs,
       }];
     });
   }

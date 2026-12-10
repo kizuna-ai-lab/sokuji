@@ -1290,3 +1290,173 @@ describe('close() racing a newer session', () => {
     expect(eng.ringLen).toBe(1600);
   });
 });
+
+describe('a cap cut back at a pause (end with back)', () => {
+  /** A call's samples as the client's int16 values. */
+  const values = (a: Float32Array) => Array.from(a, (v) => Math.round(v * 32768));
+  const run = (n: number, v: number) => new Array<number>(n).fill(v);
+
+  it('splits the segment: the head is transcribed, the next start opens with the tail', async () => {
+    const { eng, backend } = offlineEngine();
+    await eng.mark('start');
+    await eng.feed(pcm(16000, 1000));
+    await eng.feed(pcm(8000, 2000));
+    await eng.mark('end', 8000);
+    await eng.mark('start');
+    await eng.feed(pcm(1600, 3000));
+    await eng.mark('end');
+    expect(backend.calls).toHaveLength(2);
+    expect(values(backend.calls[0])).toEqual(run(16000, 1000));
+    expect(values(backend.calls[1])).toEqual([...run(8000, 2000), ...run(1600, 3000)]);
+  });
+
+  it("the head's startSample is unchanged, its durationMs is the head's, its recognitionTimeMs adds back", async () => {
+    const { eng } = offlineEngine();
+    engineSeams.now = () => 1000;                            // transcription takes no time
+    await eng.mark('start');
+    await eng.feed(pcm(24000, 1));
+    const head = await eng.mark('end', 8000);
+    expect(head).toMatchObject([{ type: 'result', startSample: 0, durationMs: 1000, recognitionTimeMs: 500 }]);
+    await eng.mark('start');
+    await eng.feed(pcm(1600, 1));
+    const next = await eng.mark('end');
+    expect(next).toMatchObject([{ type: 'result', startSample: 16000, durationMs: 600, recognitionTimeMs: 0 }]);
+  });
+
+  it('back at or past the segment length cuts as today', async () => {
+    for (const back of [24000, 24001]) {
+      const { eng, backend } = offlineEngine();
+      await eng.mark('start');
+      await eng.feed(pcm(24000, 1));
+      expect(await eng.mark('end', back)).toMatchObject([{ durationMs: 1500, recognitionTimeMs: expect.any(Number) }]);
+      await eng.mark('start');
+      await eng.mark('end');
+      expect(backend.calls.map((c) => c.length)).toEqual([24000]);   // no tail opened the next segment
+    }
+  });
+
+  it('back 0, negative, fractional or missing cuts as today', async () => {
+    for (const back of [0, -8000, 8000.5, undefined]) {
+      const { eng, backend } = offlineEngine();
+      await eng.mark('start');
+      await eng.feed(pcm(24000, 1));
+      await eng.mark('end', back);
+      await eng.mark('start');
+      await eng.mark('end');
+      expect(backend.calls.map((c) => c.length)).toEqual([24000]);
+    }
+  });
+
+  it('two caps in a row: every sample in exactly one segment', async () => {
+    const { eng, backend } = offlineEngine();
+    await eng.mark('start');
+    await eng.feed(pcm(16000, 1));
+    await eng.mark('end', 4000);
+    await eng.mark('start');
+    await eng.feed(pcm(16000, 2));
+    await eng.mark('end', 6000);
+    await eng.mark('start');
+    await eng.feed(pcm(1600, 3));
+    await eng.mark('end');
+    expect(backend.calls.map((c) => c.length)).toEqual([12000, 14000, 7600]);
+    expect(backend.calls.flatMap((c) => values(c))).toEqual([...run(16000, 1), ...run(16000, 2), ...run(1600, 3)]);
+  });
+
+  it('a turn that ends right after a split transcribes the tail alone', async () => {
+    const { eng, backend } = offlineEngine();
+    await eng.mark('start');
+    await eng.feed(pcm(16000, 1));
+    await eng.feed(pcm(8000, 2));
+    await eng.mark('end', 8000);
+    await eng.mark('start');
+    await eng.mark('end');
+    expect(backend.calls).toHaveLength(2);
+    expect(values(backend.calls[1])).toEqual(run(8000, 2));
+  });
+
+  it('a cancel right after a split drops the tail', async () => {
+    const { eng, backend } = offlineEngine();
+    await eng.mark('start');
+    await eng.feed(pcm(24000, 1));
+    await eng.mark('end', 8000);
+    await eng.mark('start');
+    await eng.mark('cancel');
+    await eng.mark('start');
+    await eng.mark('end');
+    expect(backend.calls.map((c) => c.length)).toEqual([16000]);
+  });
+
+  it('a streaming engine ignores back', async () => {
+    const fs = new FakeStream();
+    const eng = new AsrEngine();
+    eng.resolveStreamingBackend = async () => [{ STREAMING: true, transcribe: async () => new AsrResult(''), openStream: () => fs, unload: () => {} }, plan('voxtral_realtime', 'vulkan', 'bfloat16'), null, null];
+    await eng.initStreaming('voxtral-mini-4b-realtime', 'en', 24000, 'vulkan');
+    eng.mode = 'per_utterance';
+    await eng.mark('start');
+    eng.feedStream(pcm(16000));
+    await eng.mark('end', 8000);
+    const { sent, send } = collect();
+    await eng.driveOnce(send);
+    expect(sent.at(-1)).toMatchObject({ type: 'result', text: 'hello world' });
+    expect(fs.ended).toBe(true);
+  });
+
+  it('with live text, a split is allowed when the settled text was heard before the cut', async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    await settleTheCat(h);                                   // open segment 2.2 s, settled text heard in 1.2 s
+    const end = h.eng.mark('end', 8000);
+    await tick();
+    expect(h.backend.calls).toHaveLength(4);
+    expect(h.backend.calls[3].seconds).toBe(1.7);
+    h.backend.answer(3, 'The cat sat.');
+    const [result] = await end;
+    expect(String(result.text).startsWith('the cat')).toBe(true);
+  });
+
+  it("with live text, a split is refused when settled text passes the cut, and the end is today's", async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    await settleTheCat(h);
+    const end = h.eng.mark('end', 20000);                    // the cut at 0.95 s: before the settled 1.2 s
+    await tick();
+    expect(h.backend.calls[3].seconds).toBe(2.2);
+    h.backend.answer(3, 'The cat sat on.');
+    await end;
+    await h.eng.mark('start');
+    void speak(h.eng, 0.5);
+    await tick();
+    expect(h.backend.calls[4].seconds).toBe(0.5);           // fresh audio only: no tail, no pre-roll
+  });
+
+  it('the bound is inclusive', async () => {
+    for (const [back, seconds] of [[16000, 1.2], [16001, 2.2]] as const) {
+      const h = await liveEngine(true);
+      await h.eng.mark('start');
+      await h.eng.mark('confirm');
+      await settleTheCat(h);
+      const end = h.eng.mark('end', back);
+      await tick();
+      expect(h.backend.calls[3].seconds).toBe(seconds);
+      h.backend.answer(3, 'The cat.');
+      await end;
+    }
+  });
+
+  it("the next segment's first re-run covers the tail", async () => {
+    const h = await liveEngine(true);
+    await h.eng.mark('start');
+    await h.eng.mark('confirm');
+    await settleTheCat(h);
+    const end = h.eng.mark('end', 8000);
+    await tick();
+    h.backend.answer(3, 'The cat sat.');
+    await end;
+    await h.eng.mark('start');
+    void speak(h.eng, 0.5);
+    await tick();
+    expect(h.backend.calls[4].seconds).toBe(1.0);           // the 0.5 s tail + RERUN_FIRST_S
+  });
+});
