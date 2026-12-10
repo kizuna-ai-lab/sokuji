@@ -86,6 +86,24 @@ describe('startComposite over one unit: typed text by its route', () => {
     expect(h.calls.slice(-1)).toEqual([['text.endTurn']]);
   });
 
+  it('case 5: typed text is translated and spoken while the unit is reconnecting, without waiting for its return', async () => {
+    const h = whole((tl, sp) => ({ via: 'own', translation: tl, speech: sp }));
+    const session = await h.starting;
+    h.text.starts[0].events.reconnecting({ attempt: 1 });
+    session.appendText('hi');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.calls).toContainEqual(['translation.source', 'speaker', 'typed-1', 'hi', 2, true]);
+    expect(h.calls).not.toContainEqual(['text.appendText', 'hi']);
+    // Its translation is read by the typed voice, the connection still away.
+    const e = h.tl.sessions[0].events;
+    e.translationOpened({ ref: 9, origin: 'typed-1' });
+    e.translationText({ ref: 9, text: 'やあ', stableLen: 2 });
+    e.translationClosed({ ref: 9 });
+    expect(h.calls).toContainEqual(['voice.speak', 'speaker', -2, 'やあ', [0, 2], 'ja', undefined]);
+    expect(h.calls).toContainEqual(['voice.endUtterance', 'speaker', -2]);
+    expect(h.rec.log.map((entry) => entry.kind)).toEqual(['reconnecting', 'segmentOpened', 'segmentText', 'segmentClosed', 'segmentOpened', 'segmentText', 'segmentClosed']);
+  });
+
   it('a unit that takes text keeps getting it', async () => {
     const h = whole(() => ({ via: 'unit' }));
     const session = await h.starting;
