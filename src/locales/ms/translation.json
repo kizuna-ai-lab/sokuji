@@ -1677,6 +1677,7 @@
     "still_stopping": "Sesi terakhir masih sedang dihentikan; cuba lagi sebentar lagi.",
     "connection_restored": "Sambungan terputus dan dipulihkan",
     "typed_text_unavailable": "Menaip tidak tersedia dalam sesi ini: {{detail}}",
+    "typed_speech_unavailable": "Teks yang ditaip tidak akan dituturkan dalam sesi ini: {{detail}}",
     "lineup_incomplete": "Pilih perkhidmatan untuk peringkat “{{stage}}” dahulu.",
     "lineup_not_offered": "{{provider}} tidak tersedia dalam versi ini. Pilih perkhidmatan lain untuk peringkat “{{stage}}”.",
     "lineup_stage_split": "{{provider}} mesti turut membuat peringkat “{{stage}}”. Pilih {{provider}} untuk peringkat “{{stage}}”, atau gunakan perkhidmatan lain sebagai ganti {{provider}}.",

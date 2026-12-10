@@ -1677,6 +1677,7 @@
     "still_stopping": "لا تزال الجلسة السابقة قيد الإيقاف؛ حاول مرة أخرى بعد لحظات.",
     "connection_restored": "انقطع الاتصال ثم استُعيد",
     "typed_text_unavailable": "الكتابة غير متاحة في هذه الجلسة: {{detail}}",
+    "typed_speech_unavailable": "لن يُنطق النص المكتوب في هذه الجلسة: {{detail}}",
     "lineup_incomplete": "اختر أولًا خدمة لمرحلة «{{stage}}».",
     "lineup_not_offered": "{{provider}} غير متاح في هذا الإصدار. اختر خدمة أخرى لمرحلة «{{stage}}».",
     "lineup_stage_split": "يجب أن يتولّى {{provider}} مرحلة «{{stage}}» أيضًا. اختر {{provider}} لمرحلة «{{stage}}»، أو استخدم خدمة أخرى بدلًا من {{provider}}.",

@@ -1677,6 +1677,7 @@
     "still_stopping": "আগের সেশনটি এখনও বন্ধ হচ্ছে; একটু পরে আবার চেষ্টা করুন।",
     "connection_restored": "সংযোগ বিচ্ছিন্ন হয়ে আবার পুনরুদ্ধার হয়েছে",
     "typed_text_unavailable": "এই সেশনে টাইপ করা যাবে না: {{detail}}",
+    "typed_speech_unavailable": "এই সেশনে টাইপ করা লেখা পড়ে শোনানো হবে না: {{detail}}",
     "lineup_incomplete": "আগে «{{stage}}» ধাপের জন্য একটি সেবা নির্বাচন করুন।",
     "lineup_not_offered": "{{provider}} এই সংস্করণে উপলব্ধ নয়। «{{stage}}» ধাপের জন্য অন্য একটি সেবা নির্বাচন করুন।",
     "lineup_stage_split": "{{provider}}-কে «{{stage}}» ধাপও করতে হবে। «{{stage}}» ধাপের জন্য {{provider}} নির্বাচন করুন, অথবা {{provider}}-এর বদলে অন্য একটি সেবা ব্যবহার করুন।",

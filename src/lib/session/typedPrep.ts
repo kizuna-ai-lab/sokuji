@@ -80,12 +80,10 @@ export async function prepareTyped(input: TypedPrepInput): Promise<TypedPrepared
       return describeCause(error);
     }
   };
-  const unavailable = (stage: 'translation' | 'speech', message: string): RunNotice =>
-    ({ code: 'typed_text_unavailable' satisfies RunNoticeCode, message, params: { stage } });
-
   const untranslated = await prepare(route.translation, 'translation');
   if (untranslated !== null) {
-    const notice = unavailable('translation', `${route.translation.provider.id} cannot translate typed text: ${untranslated}`);
+    // Typing is off: the code says so, the message which unit and why.
+    const notice: RunNotice = { code: 'typed_text_unavailable' satisfies RunNoticeCode, message: `${route.translation.provider.id} cannot translate typed text: ${untranslated}` };
     return { route: null, configs: new Map(), keys: new Map(), notice };
   }
   const voice = route.speech;
@@ -94,7 +92,8 @@ export async function prepareTyped(input: TypedPrepInput): Promise<TypedPrepared
   if (!context.speech) return { route: { ...route, speech: null }, configs, keys };
   const unspoken = await prepare(voice, 'speech');
   if (unspoken === null) return { route, configs, keys };
-  const notice = unavailable('speech', `typed text is translated but not spoken, as ${voice.provider.id} cannot speak it: ${unspoken}`);
+  // Typed text is still translated, and shown; only its voice is off, a notice of its own.
+  const notice: RunNotice = { code: 'typed_speech_unavailable' satisfies RunNoticeCode, message: `${voice.provider.id} cannot speak typed text: ${unspoken}` };
   return { route: { ...route, speech: null }, configs, keys, notice };
 }
 

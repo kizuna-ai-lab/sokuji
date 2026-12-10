@@ -1677,6 +1677,7 @@
     "still_stopping": "جلسه قبلی هنوز در حال توقف است؛ کمی بعد دوباره امتحان کنید.",
     "connection_restored": "اتصال قطع شد و دوباره برقرار شد",
     "typed_text_unavailable": "تایپ در این جلسه در دسترس نیست: {{detail}}",
+    "typed_speech_unavailable": "متن تایپ‌شده در این جلسه خوانده نمی‌شود: {{detail}}",
     "lineup_incomplete": "ابتدا برای مرحلهٔ «{{stage}}» یک سرویس انتخاب کنید.",
     "lineup_not_offered": "{{provider}} در این نسخه در دسترس نیست. برای مرحلهٔ «{{stage}}» سرویس دیگری انتخاب کنید.",
     "lineup_stage_split": "{{provider}} باید مرحلهٔ «{{stage}}» را هم انجام دهد. {{provider}} را برای مرحلهٔ «{{stage}}» انتخاب کنید، یا به‌جای {{provider}} از سرویس دیگری استفاده کنید.",

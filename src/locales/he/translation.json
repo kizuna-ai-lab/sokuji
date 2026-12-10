@@ -1677,6 +1677,7 @@
     "still_stopping": "ההפעלה הקודמת עדיין נעצרת; נסה שוב בעוד רגע.",
     "connection_restored": "החיבור נותק ושוחזר",
     "typed_text_unavailable": "ההקלדה אינה זמינה בהפעלה זו: {{detail}}",
+    "typed_speech_unavailable": "הטקסט המוקלד לא יוקרא בהפעלה זו: {{detail}}",
     "lineup_incomplete": "בחרו תחילה שירות לשלב “{{stage}}”.",
     "lineup_not_offered": "{{provider}} אינו זמין בגרסה זו. בחרו שירות אחר לשלב “{{stage}}”.",
     "lineup_stage_split": "{{provider}} חייב לבצע גם את השלב “{{stage}}”. בחרו ב-{{provider}} לשלב “{{stage}}”, או השתמשו בשירות אחר במקום {{provider}}.",

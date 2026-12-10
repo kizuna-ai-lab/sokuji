@@ -1677,6 +1677,7 @@
     "still_stopping": "前回のセッションはまだ停止処理中です。しばらくしてから再試行してください。",
     "connection_restored": "接続が中断されましたが、復旧しました",
     "typed_text_unavailable": "このセッションではテキスト入力を利用できません: {{detail}}",
+    "typed_speech_unavailable": "このセッションでは入力したテキストは読み上げられません: {{detail}}",
     "lineup_incomplete": "先に「{{stage}}」を担当するサービスを選んでください。",
     "lineup_not_offered": "{{provider}} はこのバージョンでは利用できません。「{{stage}}」には別のサービスを選んでください。",
     "lineup_stage_split": "{{provider}} は「{{stage}}」も担当する必要があります。「{{stage}}」に {{provider}} を選ぶか、{{provider}} の代わりに別のサービスを使ってください。",

@@ -1677,6 +1677,7 @@
     "still_stopping": "Den senaste sessionen håller fortfarande på att stoppas; försök igen om en stund.",
     "connection_restored": "Anslutningen avbröts och återställdes",
     "typed_text_unavailable": "Att skriva text är inte tillgängligt i den här sessionen: {{detail}}",
+    "typed_speech_unavailable": "Skriven text läses inte upp i den här sessionen: {{detail}}",
     "lineup_incomplete": "Välj först en tjänst för steget ”{{stage}}”.",
     "lineup_not_offered": "{{provider}} är inte tillgänglig i den här versionen. Välj en annan tjänst för steget ”{{stage}}”.",
     "lineup_stage_split": "{{provider}} måste också göra steget ”{{stage}}”. Välj {{provider}} för steget ”{{stage}}”, eller använd en annan tjänst i stället för {{provider}}.",

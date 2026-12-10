@@ -1677,6 +1677,7 @@
     "still_stopping": "이전 세션이 아직 종료되는 중입니다. 잠시 후 다시 시도하세요.",
     "connection_restored": "연결이 끊어졌다가 복구되었습니다",
     "typed_text_unavailable": "이 세션에서는 텍스트 입력을 사용할 수 없습니다: {{detail}}",
+    "typed_speech_unavailable": "이 세션에서는 입력한 텍스트를 음성으로 읽어 주지 않습니다: {{detail}}",
     "lineup_incomplete": "먼저 ‘{{stage}}’ 단계를 맡을 서비스를 선택하세요.",
     "lineup_not_offered": "{{provider}} 서비스는 이 버전에서 사용할 수 없습니다. ‘{{stage}}’ 단계에는 다른 서비스를 선택하세요.",
     "lineup_stage_split": "{{provider}} 서비스는 ‘{{stage}}’ 단계도 맡아야 합니다. ‘{{stage}}’ 단계에 {{provider}} 서비스를 선택하거나 {{provider}} 대신 다른 서비스를 사용하세요.",

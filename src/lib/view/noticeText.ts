@@ -61,9 +61,11 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   source_ended: 'The audio source went away (unplugged, closed or stopped).',
   still_stopping: 'The last session is still stopping; try again in a moment.',
   connection_restored: 'Connection lost and restored',
-  // The speaker's typed units could not be had at the start (a key, a check, a pair or a voice): the run goes on
-  // without typing, or with typed text translated and not spoken; `{{detail}}` says which.
+  // The speaker's typed units could not be had at the start (a key, a check, a pair or a voice); `{{detail}}` says
+  // which unit and why. Its translator: the run goes on without typing. Its voice alone: typed text is translated
+  // and not spoken.
   typed_text_unavailable: 'Typing is unavailable in this session: {{detail}}',
+  typed_speech_unavailable: 'Typed text will not be spoken in this session: {{detail}}',
   // A line-up that cannot run (the composer's refusals): the stage and the service by the line-up page's names.
   lineup_incomplete: 'Choose a service for {{stage}} first.',
   lineup_not_offered: '{{provider}} is not available in this version. Choose another service for {{stage}}.',

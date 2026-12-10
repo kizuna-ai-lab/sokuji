@@ -1677,6 +1677,7 @@
     "still_stopping": "पिछला सत्र अभी भी बंद हो रहा है; थोड़ी देर में फिर से प्रयास करें।",
     "connection_restored": "कनेक्शन बाधित हुआ और फिर से बहाल हो गया",
     "typed_text_unavailable": "इस सत्र में टाइप करना उपलब्ध नहीं है: {{detail}}",
+    "typed_speech_unavailable": "इस सत्र में टाइप किया गया टेक्स्ट बोला नहीं जाएगा: {{detail}}",
     "lineup_incomplete": "पहले “{{stage}}” चरण के लिए एक सेवा चुनें।",
     "lineup_not_offered": "{{provider}} इस संस्करण में उपलब्ध नहीं है। “{{stage}}” चरण के लिए कोई दूसरी सेवा चुनें।",
     "lineup_stage_split": "{{provider}} को “{{stage}}” चरण भी करना होगा। “{{stage}}” चरण के लिए {{provider}} चुनें, या {{provider}} की जगह कोई दूसरी सेवा इस्तेमाल करें।",

@@ -22,8 +22,10 @@ export const RUN_NOTICE_CODES = [
   'source_ended',
   'still_stopping',
   'connection_restored',
-  // The speaker's typed units could not be had at the start: typing is off, or typed text goes unspoken.
+  // The speaker's typed units could not be had at the start: its translator, and typing is off; or its voice
+  // alone, and typed text is translated and not spoken.
   'typed_text_unavailable',
+  'typed_speech_unavailable',
   // A line-up that cannot run: the composer's refusals (`PLAN_REFUSAL_CODES`), which a start answers with.
   ...PLAN_REFUSAL_CODES,
 ] as const;

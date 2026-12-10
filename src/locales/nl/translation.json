@@ -1677,6 +1677,7 @@
     "still_stopping": "De vorige sessie wordt nog gestopt; probeer het zo opnieuw.",
     "connection_restored": "Verbinding verbroken en hersteld",
     "typed_text_unavailable": "Typen is niet beschikbaar in deze sessie: {{detail}}",
+    "typed_speech_unavailable": "Getypte tekst wordt in deze sessie niet uitgesproken: {{detail}}",
     "lineup_incomplete": "Kies eerst een dienst voor de stap ‘{{stage}}’.",
     "lineup_not_offered": "{{provider}} is niet beschikbaar in deze versie. Kies een andere dienst voor de stap ‘{{stage}}’.",
     "lineup_stage_split": "{{provider}} moet ook de stap ‘{{stage}}’ doen. Kies {{provider}} voor de stap ‘{{stage}}’, of gebruik een andere dienst in plaats van {{provider}}.",

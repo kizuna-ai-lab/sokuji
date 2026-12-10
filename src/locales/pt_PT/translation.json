@@ -1677,6 +1677,7 @@
     "still_stopping": "A última sessão ainda está a ser terminada; tente novamente dentro de momentos.",
     "connection_restored": "A ligação foi interrompida e restabelecida",
     "typed_text_unavailable": "A escrita de texto não está disponível nesta sessão: {{detail}}",
+    "typed_speech_unavailable": "O texto escrito não será lido em voz alta nesta sessão: {{detail}}",
     "lineup_incomplete": "Escolha primeiro um serviço para a etapa «{{stage}}».",
     "lineup_not_offered": "{{provider}} não está disponível nesta versão. Escolha outro serviço para a etapa «{{stage}}».",
     "lineup_stage_split": "{{provider}} também tem de fazer a etapa «{{stage}}». Escolha {{provider}} para a etapa «{{stage}}» ou utilize outro serviço em vez de {{provider}}.",

@@ -1677,6 +1677,7 @@
     "still_stopping": "La última sesión todavía se está deteniendo; inténtalo de nuevo en un momento.",
     "connection_restored": "Se interrumpió la conexión y se restableció",
     "typed_text_unavailable": "Escribir no está disponible en esta sesión: {{detail}}",
+    "typed_speech_unavailable": "El texto escrito no se leerá en voz alta en esta sesión: {{detail}}",
     "lineup_incomplete": "Elige primero un servicio para la etapa «{{stage}}».",
     "lineup_not_offered": "{{provider}} no está disponible en esta versión. Elige otro servicio para la etapa «{{stage}}».",
     "lineup_stage_split": "{{provider}} también debe hacer la etapa «{{stage}}». Elige {{provider}} para la etapa «{{stage}}» o usa otro servicio en lugar de {{provider}}.",

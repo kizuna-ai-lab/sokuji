@@ -1677,6 +1677,7 @@
     "still_stopping": "Edellistä istuntoa lopetetaan vielä; yritä hetken päästä uudelleen.",
     "connection_restored": "Yhteys katkesi ja palautui",
     "typed_text_unavailable": "Kirjoittaminen ei ole käytettävissä tässä istunnossa: {{detail}}",
+    "typed_speech_unavailable": "Kirjoitettua tekstiä ei puhuta tässä istunnossa: {{detail}}",
     "lineup_incomplete": "Valitse ensin palvelu vaiheelle ”{{stage}}”.",
     "lineup_not_offered": "{{provider}} ei ole käytettävissä tässä versiossa. Valitse toinen palvelu vaiheelle ”{{stage}}”.",
     "lineup_stage_split": "Palvelun {{provider}} on hoidettava myös vaihe ”{{stage}}”. Valitse {{provider}} vaiheelle ”{{stage}}” tai käytä toista palvelua palvelun {{provider}} sijaan.",

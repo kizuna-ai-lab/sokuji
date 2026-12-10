@@ -109,7 +109,7 @@ function setup(o: Options = {}) {
   const events = (name: string) => tracked.filter(([event]) => event === name).map(([, properties]) => properties);
   const notices = (leg: 'speaker' | 'participant') => runner.conversation.get(leg)!.snapshot().notices;
   const typedNotices = () => (['speaker', 'participant'] as const).flatMap((leg) => (runner.conversation.get(leg)?.snapshot().notices ?? [])
-    .filter((n) => n.code === 'typed_text_unavailable').map((n) => ({ leg, ...n })));
+    .filter((n) => n.code === 'typed_text_unavailable' || n.code === 'typed_speech_unavailable').map((n) => ({ leg, ...n })));
   const rows = (leg: 'speaker' | 'participant' = 'speaker') => runner.conversation.get(leg)!.snapshot().segments.map((r) => [r.side, r.text]);
   return { runner, calls, text, translation, voice, both, events, notices, typedNotices, rows, readied };
 }
@@ -150,7 +150,7 @@ describe('a run whose transcribing unit takes no text: typed units prepared soft
     const h = setup({ translator: { key: false } });
     await h.runner.start();   // resolves: no RefusedError
     expect(h.runner.state.getState()).toMatchObject({ phase: 'running', legs: { speaker: 'live' } });
-    expect(h.notices('speaker')).toContainEqual(expect.objectContaining({ code: 'typed_text_unavailable', severity: 'warning', params: { stage: 'translation' }, message: expect.stringContaining('No key for bing.') }));
+    expect(h.notices('speaker')).toContainEqual(expect.objectContaining({ code: 'typed_text_unavailable', severity: 'warning', message: expect.stringContaining('No key for bing.') }));
     h.runner.sendText('hi');
     expect(h.events('text_input_sent')).toEqual([]);
     expect(h.calls.filter((c) => c[0] === 'translation.start')).toEqual([]);
@@ -163,7 +163,7 @@ describe('a run whose transcribing unit takes no text: typed units prepared soft
     const h = setup({ translator: { translates: false } });
     await h.runner.start();
     expect(h.runner.state.getState()).toMatchObject({ phase: 'running', legs: { speaker: 'live' } });
-    expect(h.typedNotices()).toEqual([expect.objectContaining({ leg: 'speaker', params: { stage: 'translation' }, message: expect.stringContaining('en into ja') })]);
+    expect(h.typedNotices()).toEqual([expect.objectContaining({ leg: 'speaker', code: 'typed_text_unavailable', message: expect.stringContaining('en into ja') })]);
     h.runner.sendText('hi');
     expect(h.events('text_input_sent')).toEqual([]);
     expect(h.calls.filter((c) => c[0] === 'translation.start' || c[0] === 'voice.start')).toEqual([]);
@@ -173,7 +173,7 @@ describe('a run whose transcribing unit takes no text: typed units prepared soft
     const h = setup({ voice: { speaks: false } });
     await h.runner.start();
     expect(h.runner.state.getState()).toMatchObject({ phase: 'running', legs: { speaker: 'live' } });
-    expect(h.typedNotices()).toEqual([expect.objectContaining({ leg: 'speaker', params: { stage: 'speech' }, message: expect.stringContaining('no voice for ja') })]);
+    expect(h.typedNotices()).toEqual([expect.objectContaining({ leg: 'speaker', code: 'typed_speech_unavailable', message: expect.stringContaining('no voice for ja') })]);
     h.runner.sendText('hi');
     expect(h.calls).toContainEqual(['translation.start', 'speaker']);
     expect(h.calls.filter((c) => c[0] === 'voice.start')).toEqual([]);
@@ -197,7 +197,7 @@ describe('a run whose transcribing unit takes no text: typed units prepared soft
     const h = setup({ noAccount: ['bing'] });
     await h.runner.start();
     expect(h.runner.state.getState()).toMatchObject({ phase: 'running' });
-    expect(h.typedNotices()).toEqual([expect.objectContaining({ params: { stage: 'translation' } })]);
+    expect(h.typedNotices()).toEqual([expect.objectContaining({ code: 'typed_text_unavailable' })]);
     h.runner.sendText('hi');
     expect(h.events('text_input_sent')).toEqual([]);
   });
@@ -213,7 +213,7 @@ describe('a run whose transcribing unit takes no text: typed units prepared soft
       const h = setup(o);
       await h.runner.start();
       expect(h.runner.state.getState(), JSON.stringify(o)).toMatchObject({ phase: 'running' });
-      expect(h.typedNotices(), JSON.stringify(o)).toEqual([expect.objectContaining({ params: { stage: 'speech' } })]);
+      expect(h.typedNotices(), JSON.stringify(o)).toEqual([expect.objectContaining({ code: 'typed_speech_unavailable' })]);
       h.runner.sendText('hi');
       expect(h.calls, JSON.stringify(o)).toContainEqual(['translation.start', 'speaker']);
       expect(h.calls.filter((c) => c[0] === 'voice.start'), JSON.stringify(o)).toEqual([]);
@@ -232,7 +232,7 @@ describe('a run whose transcribing unit takes no text: typed units prepared soft
       const h = setup(o);
       await h.runner.start();
       expect(h.runner.state.getState(), JSON.stringify(o)).toMatchObject({ phase: 'running', legs: { speaker: 'live' } });
-      expect(h.typedNotices(), JSON.stringify(o)).toEqual([expect.objectContaining({ params: { stage: 'translation' } })]);
+      expect(h.typedNotices(), JSON.stringify(o)).toEqual([expect.objectContaining({ code: 'typed_text_unavailable' })]);
       h.runner.sendText('hi');
       expect(h.events('text_input_sent'), JSON.stringify(o)).toEqual([]);
     }
@@ -249,7 +249,7 @@ describe('a run whose transcribing unit takes no text: typed units prepared soft
       await h.runner.start();
       expect(h.runner.state.getState(), JSON.stringify(o)).toMatchObject({ phase: 'running' });
       expect(h.readied, JSON.stringify(o)).toEqual(['stub_text']);
-      expect(h.typedNotices(), JSON.stringify(o)).toEqual([expect.objectContaining({ params: { stage: 'translation' } })]);
+      expect(h.typedNotices(), JSON.stringify(o)).toEqual([expect.objectContaining({ code: 'typed_text_unavailable' })]);
     }
   });
 
@@ -310,5 +310,6 @@ describe('a run whose transcribing unit takes no text: typed units prepared soft
     expect(h.runner.state.getState()).toMatchObject({ phase: 'idle' });
     expect(h.text.starts).toEqual([]);
     expect(h.runner.state.getState()).not.toMatchObject({ lastEnd: { notice: { code: 'typed_text_unavailable' } } });
+    expect(h.runner.state.getState()).not.toMatchObject({ lastEnd: { notice: { code: 'typed_speech_unavailable' } } });
   });
 });

@@ -1677,6 +1677,7 @@
     "still_stopping": "Poprzednia sesja wciąż się zatrzymuje; spróbuj ponownie za chwilę.",
     "connection_restored": "Połączenie zostało przerwane i przywrócone",
     "typed_text_unavailable": "Wpisywanie tekstu jest niedostępne w tej sesji: {{detail}}",
+    "typed_speech_unavailable": "Wpisany tekst nie zostanie odczytany w tej sesji: {{detail}}",
     "lineup_incomplete": "Najpierw wybierz usługę dla etapu „{{stage}}”.",
     "lineup_not_offered": "Usługa {{provider}} nie jest dostępna w tej wersji. Wybierz inną usługę dla etapu „{{stage}}”.",
     "lineup_stage_split": "Usługa {{provider}} musi wykonywać także etap „{{stage}}”. Wybierz usługę {{provider}} dla etapu „{{stage}}” albo użyj innej usługi zamiast {{provider}}.",

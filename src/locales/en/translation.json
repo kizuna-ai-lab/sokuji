@@ -1689,6 +1689,7 @@
     "still_stopping": "The last session is still stopping; try again in a moment.",
     "connection_restored": "Connection lost and restored",
     "typed_text_unavailable": "Typing is unavailable in this session: {{detail}}",
+    "typed_speech_unavailable": "Typed text will not be spoken in this session: {{detail}}",
     "lineup_incomplete": "Choose a service for {{stage}} first.",
     "lineup_not_offered": "{{provider}} is not available in this version. Choose another service for {{stage}}.",
     "lineup_stage_split": "{{provider}} must also do {{stage}}. Choose {{provider}} for {{stage}}, or use another service instead of {{provider}}.",

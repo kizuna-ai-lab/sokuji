@@ -1677,6 +1677,7 @@
     "still_stopping": "Die letzte Sitzung wird noch beendet; versuchen Sie es gleich noch einmal.",
     "connection_restored": "Verbindung unterbrochen und wiederhergestellt",
     "typed_text_unavailable": "Texteingabe ist in dieser Sitzung nicht verfügbar: {{detail}}",
+    "typed_speech_unavailable": "Eingegebener Text wird in dieser Sitzung nicht gesprochen: {{detail}}",
     "lineup_incomplete": "Wählen Sie zuerst einen Dienst für die Stufe „{{stage}}“.",
     "lineup_not_offered": "{{provider}} ist in dieser Version nicht verfügbar. Wählen Sie einen anderen Dienst für die Stufe „{{stage}}“.",
     "lineup_stage_split": "{{provider}} muss auch die Stufe „{{stage}}“ übernehmen. Wählen Sie {{provider}} für die Stufe „{{stage}}“ oder verwenden Sie statt {{provider}} einen anderen Dienst.",

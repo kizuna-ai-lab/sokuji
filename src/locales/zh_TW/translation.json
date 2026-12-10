@@ -1677,6 +1677,7 @@
     "still_stopping": "上一個工作階段仍在停止中，請稍後再試。",
     "connection_restored": "連線已中斷並已恢復",
     "typed_text_unavailable": "本次工作階段無法輸入文字：{{detail}}",
+    "typed_speech_unavailable": "本次工作階段不會朗讀輸入的文字：{{detail}}",
     "lineup_incomplete": "請先為「{{stage}}」階段選擇一個服務。",
     "lineup_not_offered": "此版本不提供 {{provider}}。請為「{{stage}}」階段選擇其他服務。",
     "lineup_stage_split": "{{provider}} 必須同時負責「{{stage}}」階段。請為「{{stage}}」階段選擇 {{provider}}，或改用其他服務取代 {{provider}}。",
