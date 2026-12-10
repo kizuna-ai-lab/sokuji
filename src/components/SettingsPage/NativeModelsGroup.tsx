@@ -15,6 +15,7 @@ import { useProviderStore } from '../../stores/providerStore';
 import { useNativeModelStatuses, useNativeModelStore } from '../../stores/nativeModelStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { LOCAL_NATIVE_DEFAULTS, type LocalNativeSettings } from '../../providers/local_native/settings';
+import { modeOfLegs } from '../../providers/local_native/engineLegs';
 import { directionKey, splitDirection, type Stage } from '../../lib/local-inference/selection/types';
 import { languageNameFor } from '../Settings/engine/languageName';
 
@@ -28,6 +29,7 @@ export function NativeModelsGroup({ locked }: { locked: boolean }) {
   const entry = useProviderStore((s) => s.entries.local_native);
   // The pair a session runs, which its check asks about: the transcriber's where another provider transcribes (PR review).
   const checked = useProviderStore((s) => s.checkedPair('local_native'));
+  const legs = useProviderStore((s) => s.legs);
   useEffect(() => {
     if (native && !entry) void useProviderStore.getState().load(native);
   }, [native, entry]);
@@ -57,7 +59,12 @@ export function NativeModelsGroup({ locked }: { locked: boolean }) {
   const settings = (entry?.settings as LocalNativeSettings | undefined) ?? LOCAL_NATIVE_DEFAULTS;
   const pair = checked ?? entry?.pair ?? { source: 'en', target: 'ja' };
   const forward = directionKey(pair.source, pair.target);
-  const direction = libraryDirection && libraryDirection !== forward ? libraryDirection : undefined;
+  // The direction a session runs, as the line-up's slots show it: the other side's where it alone is translated, the
+  // forward pair otherwise. Its lists and In use follow it.
+  const own = modeOfLegs(legs) === 'participant' ? directionKey(pair.target, pair.source) : forward;
+  const opened = libraryDirection && libraryDirection !== own ? libraryDirection : undefined;
+  const shown = opened ?? own;
+  const direction = shown !== forward ? shown : undefined;
   const names = (dir: string) => {
     const [from, to] = splitDirection(dir);
     return { from: languageNameFor(from), to: languageNameFor(to) };
@@ -70,11 +77,11 @@ export function NativeModelsGroup({ locked }: { locked: boolean }) {
     <VoicePreviewContext.Provider value={appVoicePreview}>
       {/* Anchored for the `native-engine` target: a notice that the engine is missing or old lands on its card. */}
       <EngineSection isSessionActive={locked} anchorId="native-engine-section" />
-      {direction && (
+      {opened && (
         <div className="models-page__notice" role="status">
-          <span>{t('models.page.otherDirection', 'Showing the models for {{from}} → {{to}}, the direction you came from.', names(direction))}</span>
+          <span>{t('models.page.otherDirection', 'Showing the models for {{from}} → {{to}}, the direction you came from.', names(opened))}</span>
           <button type="button" className="models-page__link" onClick={() => setLibraryDirection(null)}>
-            {t('models.page.showDirection', 'Show {{from}} → {{to}}', names(forward))}
+            {t('models.page.showDirection', 'Show {{from}} → {{to}}', names(own))}
           </button>
         </div>
       )}

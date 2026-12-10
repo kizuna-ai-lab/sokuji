@@ -49,6 +49,7 @@ import { useSegmentationStore } from '../../stores/segmentationStore';
 import { LOCAL_INFERENCE_DEFAULTS } from '../../providers/localInference/settings';
 import { useNativeModelStore } from '../../stores/nativeModelStore';
 import { useLineUpStore } from '../../stores/lineUpStore';
+import { useProviderStore } from '../../stores/providerStore';
 
 const store = {
   downloadModel: vi.fn(async (_id: string) => {}),
@@ -65,6 +66,7 @@ beforeEach(() => {
   env.electron = false;
   offered.native = false;
   useLineUpStore.setState({ lineUp: null, stored: false } as never);
+  useProviderStore.setState({ legs: ['speaker'] });
   useNativeModelStore.setState({ bundleStatus: 'ready', bundleVersion: '0.31.2', bundleUsage: 3_435_973_837, ...engine } as never);
   dict.stored = true;
   voices.list = [];
@@ -137,19 +139,46 @@ describe('Local models and storage — the session models', () => {
   // B-20: the model library's card — its size, its languages, Recommended, and In use for what a session runs now.
   it('draws each model as a library card: size, languages, Recommended, and In use for what a session runs', () => {
     useModelStore.setState({ modelStatuses: { 'sensevoice-nano-int8': 'downloaded', 'opus-mt-en-jap': 'downloaded', 'opus-mt-ja-en': 'downloaded' } } as never);
-    // Every stage on "This device", as the line-up stores it.
+    // Every stage on "This device", as the line-up stores it, and both sides translated.
     useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null }, stored: true } as never);
+    useProviderStore.setState({ legs: ['speaker', 'participant'] });
     mount();
     const sense = card('SenseVoice Nano (int8)');
     expect(sense.querySelector('.model-card__size')?.textContent).toMatch(/^\d+\.\d (MB|GB)$/);
     expect(sense.querySelector('.model-card__languages')).not.toBeNull();
-    // The models the session would run for this pair, both ways: In use.
+    // The models the session would run for this pair, both ways where both sides are translated: In use.
     expect(within(sense).getByText('Active')).toBeInTheDocument();
     expect(within(card('Opus-MT (en → ja)')).getByText('Active')).toBeInTheDocument();
     expect(card('SenseVoice Nano (int8)')).toHaveClass('model-card--selected');
     expect(within(card('NeMo Parakeet TDT 0.6B (int8, 25 EU langs)')).getByText('Recommended')).toBeInTheDocument();
     // The stage is the group's title; the cards carry no tag of their own.
     expect(stageGroup('Recognition').querySelector('.model-row__tag')).toBeNull();
+  });
+
+  // 窓の杜 screenshots: a direction no session runs had its models In use. In use follows the sides translated.
+  it('marks In use only the direction a session runs: the forward pair for your side alone', () => {
+    useModelStore.setState({ modelStatuses: { 'sensevoice-nano-int8': 'downloaded', 'opus-mt-en-jap': 'downloaded', 'opus-mt-ja-en': 'downloaded' } } as never);
+    useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null }, stored: true } as never);
+    mount();
+    expect(within(card('Opus-MT (ja → en)')).getByText('Active')).toBeInTheDocument();
+    expect(within(card('Opus-MT (en → ja)')).getByText('Downloaded')).toBeInTheDocument();
+    expect(card('Opus-MT (en → ja)')).not.toHaveClass('model-card--selected');
+  });
+
+  it('marks In use only the other side’s direction where it alone is translated', () => {
+    useModelStore.setState({ modelStatuses: { 'sensevoice-nano-int8': 'downloaded', 'opus-mt-en-jap': 'downloaded', 'opus-mt-ja-en': 'downloaded' } } as never);
+    useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null }, stored: true } as never);
+    useProviderStore.setState({ legs: ['participant'] });
+    mount();
+    expect(within(card('Opus-MT (en → ja)')).getByText('Active')).toBeInTheDocument();
+    expect(within(card('Opus-MT (ja → en)')).getByText('Downloaded')).toBeInTheDocument();
+  });
+
+  it('warns of nothing on delete for a model only a direction no session runs would use', () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null }, stored: true } as never);
+    mount();
+    fireEvent.click(within(card('Opus-MT (en → ja)')).getByRole('button', { name: 'Delete: Opus-MT (en → ja)' }));
+    expect(screen.getByRole('group', { name: 'Delete Opus-MT (en → ja)?' })).not.toHaveTextContent('sessions cannot start');
   });
 
   it('says Downloaded for a model on disk the session does not use', () => {

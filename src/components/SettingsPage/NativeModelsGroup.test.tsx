@@ -43,7 +43,7 @@ beforeEach(() => {
   load.mockClear();
   ensureCatalog.mockClear();
   useNativeModelStore.setState({ statuses: {}, bundleStatus: 'absent', ensureCatalog } as never);
-  useProviderStore.setState({ load } as never);
+  useProviderStore.setState({ load, legs: ['speaker'] } as never);
 });
 afterEach(() => cleanup());
 
@@ -164,6 +164,34 @@ describe('NativeModelsGroup', () => {
     render(<StrictMode><NativeModelsGroup locked={false} /></StrictMode>);
     expect(seen.libraries.slice(-3).map((l) => l.direction)).toEqual(['ja→en', 'ja→en', 'ja→en']);
     expect(screen.getByRole('status').textContent).toMatch(/Japanese → English/);
+  });
+
+  // 窓の杜 screenshots on Windows: translating the other side alone, the lists were the forward pair's, so In use marked
+  // the models of a direction no session runs. Where only the other side is translated, the library opens on its direction.
+  it('lists the direction a session runs: the other side’s where it alone is translated', () => {
+    useProviderStore.setState({ legs: ['participant'] });
+    render(<NativeModelsGroup locked={false} />);
+    expect(seen.libraries.slice(-3).map((l) => l.direction)).toEqual(['ja→en', 'ja→en', 'ja→en']);
+    // It is the session's own direction: no note that it came from elsewhere.
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('lists the forward pair where both sides are translated', () => {
+    useProviderStore.setState({ legs: ['speaker', 'participant'] });
+    render(<NativeModelsGroup locked={false} />);
+    expect(seen.libraries.slice(-3).map((l) => l.direction)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('goes back to the other side’s direction from a slot’s, where only the other side is translated', () => {
+    useProviderStore.setState({ legs: ['participant'] });
+    useNativeModelStore.getState().setLibraryDirection('en→ja');
+    render(<NativeModelsGroup locked={false} />);
+    // The forward pair, which the lists take from `pair` when no direction is given.
+    expect(seen.libraries.slice(-3).map((l) => l.direction)).toEqual([undefined, undefined, undefined]);
+    expect(screen.getByRole('status').textContent).toMatch(/English → Japanese/);
+    fireEvent.click(screen.getByRole('button', { name: /Japanese → English/ }));
+    expect(seen.libraries.slice(-3).map((l) => l.direction)).toEqual(['ja→en', 'ja→en', 'ja→en']);
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it("shows no note for the session's own direction", () => {

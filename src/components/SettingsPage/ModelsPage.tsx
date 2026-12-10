@@ -28,6 +28,7 @@ import { DICTIONARY_BYTES, deleteDictionary, isDictionaryStored } from '../../li
 import * as voiceStorage from '../../lib/local-inference/voiceStorage';
 import { importedSidFromDbKey } from '../../lib/local-inference/sidMapping';
 import { voicesWithoutImported } from '../../providers/localInference/voices';
+import { modeOfLegs } from '../../providers/localInference/engineLegs';
 import { presentProviders } from '../../providers/registry';
 import { SMART_TURN_MODEL_ID } from '../../lib/turn/smartTurn';
 import { computeDeleteNotes } from '../Settings/engine/deleteNotes';
@@ -107,6 +108,7 @@ export function ModelsPage({ locked, settings, pair }: { locked: boolean; settin
   // stored, the provider that runs. On another service (Soniox, say) no model here is in use, and deleting one
   // changes no session.
   const runsHere = useLineUpStore((s) => RUN_STAGES.some((stage) => stageProviderIn(s, stage) === 'local_inference'));
+  const legs = useProviderStore((s) => s.legs);
 
   const [asking, setAsking] = useState<string | null>(null);
   const [importTarget, setImportTarget] = useState<ModelManifestEntry | null>(null);
@@ -168,6 +170,12 @@ export function ModelsPage({ locked, settings, pair }: { locked: boolean; settin
 
   // The models this pair can use, both ways, on every stage — and every one already on disk.
   const directions = useMemo(() => [directionKey(pair.source, pair.target), directionKey(pair.target, pair.source)], [pair.source, pair.target]);
+  // The directions a session runs, as its legs open them: your side's is the forward pair, the other side's the reverse.
+  // In use and what a delete changes speak of these alone.
+  const running = useMemo(() => {
+    const mode = modeOfLegs(legs);
+    return mode === 'both' ? directions : [directions[mode === 'participant' ? 1 : 0]];
+  }, [legs, directions]);
   const stageGroups = useMemo(() => {
     const source = wasmCandidates({ modelStatuses: statuses as never, webgpuAvailable: webgpu, deviceFeatures: features, withCloud: false });
     const usable = new Set<string>();
@@ -205,21 +213,21 @@ export function ModelsPage({ locked, settings, pair }: { locked: boolean; settin
       modelStatuses: st as never, webgpuAvailable: webgpu, deviceFeatures: features,
     }, stages), [settings.selections, webgpu, features, stages]);
 
-  // What a session runs now, both ways: In use on its card.
+  // What a session runs now, in the directions it runs: In use on its card.
   const inUse = useMemo(() => {
     const used = new Set<string>();
     if (!runsHere) return used;
-    for (const dir of directions) {
+    for (const dir of running) {
       const r = resolveWith(statuses)(dir);
       for (const stage of STAGES) if (r[stage]) used.add(r[stage]!.modelId);
     }
     return used;
-  }, [directions, resolveWith, statuses, runsHere]);
+  }, [running, resolveWith, statuses, runsHere]);
 
   // One session model as the library's card (B-20). Deleting asks first, under the card, with what it changes.
   const sessionRow = (m: ModelManifestEntry) => {
     const runnable = deviceReady(m, webgpu);
-    const notes = () => (runsHere ? computeDeleteNotes(m.id, (id) => getManifestEntry(id)?.name ?? id, directions.map((dir) => ({ dir })),
+    const notes = () => (runsHere ? computeDeleteNotes(m.id, (id) => getManifestEntry(id)?.name ?? id, running.map((dir) => ({ dir })),
       resolveWith(statuses), resolveWith({ ...statuses, [m.id]: 'not_downloaded' }), t) : []);
     return (
       <div key={m.id} className="models-card">
