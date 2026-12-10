@@ -277,16 +277,57 @@ describe('TypedPath: a voice of its own', () => {
     expect(last(h.calls)).toEqual(['voice.setOn', 'speaker', true]);
   });
 
-  it('a voice that cannot start is speech lost, said once: the typed text is still translated', async () => {
+  it('a voice that cannot start is said once per failure, the typed text is still translated, and the next text tries again', async () => {
     const h = typed({ voice: { fails: new Error('no voice') } });
     h.path.append('hi');
     await flush();
-    expect(h.sunk).toContainEqual(['degraded', expect.objectContaining({ code: 'tts_degraded', runStage: 'speech' })]);
+    expect(h.sunk).toContainEqual(['degraded', expect.objectContaining({ code: 'tts_degraded', message: expect.stringContaining('no voice'), runStage: 'speech' })]);
+    expect(h.sunk.filter(([name]) => name === 'degraded')).toHaveLength(1);
     expect(h.translation.sessions[0].sources).toHaveLength(1);
     h.path.append('yo');
-    expect(only(h.calls, 'voice.start')).toHaveLength(1);
-    expect(h.sunk.filter(([name]) => name === 'degraded')).toHaveLength(1);
+    expect(only(h.calls, 'voice.start')).toHaveLength(2);
+    expect(h.sunk.filter(([name]) => name === 'degraded')).toHaveLength(2);
+    expect(h.translation.sessions[0].sources).toHaveLength(2);
     expect(h.said()).not.toContain('failed');
+  });
+
+  it('a voice that cannot open is closed and said once, and the next typed text starts a new one', async () => {
+    const h = typed({ voice: { openFails: new Error('offline') } });
+    h.path.append('hi');
+    await flush();
+    expect(h.calls).toContainEqual(['voice.close', 'speaker']);
+    expect(h.sunk.filter(([name]) => name === 'degraded')).toEqual([['degraded', expect.objectContaining({ code: 'tts_degraded', message: expect.stringContaining('offline'), runStage: 'speech' })]]);
+    h.path.append('yo');
+    expect(only(h.calls, 'voice.start')).toHaveLength(2);
+    await flush();
+    expect(h.sunk.filter(([name]) => name === 'degraded')).toHaveLength(2);
+  });
+
+  it('a new voice reads the rows that follow; what the lost one says after is not heard', async () => {
+    const h = typed({ voice: { openFails: new Error('offline') } });
+    h.path.append('hi');
+    await flush();
+    const [lost] = h.voice.voices;
+    h.path.append('yo');
+    expect(h.voice.voices).toHaveLength(2);
+    expect(h.voice.voices[1].request.counts).not.toBe(lost.request.counts);
+    const before = h.sunk.length;
+    lost.audio(-1, [0, 2]);
+    lost.events.degraded({ code: 'tts_degraded', message: 'late' });
+    expect(h.sunk).toHaveLength(before);
+    translate(h.translation.sessions[0].events, 1, 'typed-2', 'eh');
+    expect(h.calls).toContainEqual(['voice.speak', 'speaker', -3, 'eh', [0, 2], 'es', undefined]);
+    h.voice.voices[1].audio(-3, [0, 2]);
+    expect(last(h.sunk)).toEqual(['audio', expect.objectContaining({ ref: -3 })]);
+  });
+
+  it('a speech switch set while no voice is open is applied to the next one', async () => {
+    const h = typed({ voice: { openFails: new Error('offline') } });
+    h.path.append('hi');
+    await flush();
+    h.path.setSpeech(false);
+    h.path.append('yo');
+    expect(h.calls.filter(([c]) => c === 'voice.start' || c === 'voice.setOn').slice(-2)).toEqual([['voice.start', 'speaker'], ['voice.setOn', 'speaker', false]]);
   });
 });
 

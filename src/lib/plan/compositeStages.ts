@@ -12,6 +12,7 @@ import type { AdapterEvents, AdapterSession, Ref } from '../contract/adapter';
 import type { TranslationEvents, TranslationSession } from '../contract/translation';
 import type { LegName } from '../conversation/types';
 import { CompositeLeg, type PlanRequest } from './compositeLeg';
+import { quietly } from './quietly';
 import type { PlannedUnit, RunPlan } from './types';
 
 /** The units of a plan whose transcription and translation are apart. `translation` and `speech` may be one unit. */
@@ -56,15 +57,6 @@ function following(signal: AbortSignal): AbortController {
   if (signal.aborted) own.abort(signal.reason);
   else signal.addEventListener('abort', () => own.abort(signal.reason), { once: true });
   return own;
-}
-
-/** Runs a stop, or another call a unit may throw from or reject, when its outcome is nobody's to hear. */
-function quietly(run: () => Promise<void> | void): void {
-  try {
-    void Promise.resolve(run()).catch(() => {});
-  } catch {
-    // Thrown before its first await: the same nobody.
-  }
 }
 
 /**

@@ -10,6 +10,7 @@ import type { SpeechEvents, SpeechSession } from '../contract/speech';
 import type { SourceSnapshot, TranslationEvents, TranslationSession } from '../contract/translation';
 import type { LegName } from '../conversation/types';
 import { describeCause } from '../diagnostics/describeCause';
+import { quietly } from './quietly';
 import { createSpeechFeed, type SpeechFeed } from './speechFeed';
 import type { PlannedUnit, PlanRequest } from './types';
 
@@ -40,14 +41,6 @@ interface Translator {
 /** A call a unit may throw from or reject, as a promise: a throw before its first await rejects it. */
 const call = async (run: () => Promise<void> | void): Promise<void> => run();
 
-/**
- * Runs a stop whose outcome is nobody's to hear: `compositeStages.ts`'s own, not imported from there, since the leg
- * shapes import this module and it imports none of them (no import cycle, `types.cycle.test.ts`).
- */
-const quietly = (run: () => Promise<void> | void): void => {
-  void call(run).catch(() => {});
-};
-
 export class TypedPath {
   /** The path's one counter of rows, its sources' and its translations': -1, -2, … */
   private nextRef = -1;
@@ -56,8 +49,10 @@ export class TypedPath {
   /** The translation typed text goes to: none before the first typed text, and none after one fails until the next. */
   private translator: Translator | null = null;
   private voice: SpeechSession | null = null;
-  /** `lost`: it could not start or open, and the path stays without one. `closed`: the path stopped. */
-  private voiceState: 'none' | 'live' | 'lost' | 'closed' = 'none';
+  /** `none`: no voice yet, or the last one was lost; the next typed text starts one. `closed`: the path stopped. */
+  private voiceState: 'none' | 'live' | 'closed' = 'none';
+  /** The voices started so far: the last is the current one, and what an earlier one says or how it ends is not heard. */
+  private voices = 0;
   /** The speech switch, applied to a voice when it opens. */
   private speechOn = true;
   /** What the voice of its own is asked to read; null without one. */
@@ -227,13 +222,14 @@ export class TypedPath {
   }
 
   /**
-   * Starts the voice of its own, once, when the leg speaks, and opens it without waiting: text that comes first
-   * waits in the voice. One that cannot start or open is speech lost for the path, said once; its typed text is
-   * still translated.
+   * Starts the voice of its own when the leg speaks and none is open, and opens it without waiting: text that comes
+   * first waits in the voice. One that cannot start or open is lost, said once; its typed text is still translated,
+   * and the next typed text starts another.
    */
   private openVoice(): void {
     const { leg, request, speech } = this.parts;
     if (!speech || !request.context.speech || this.voiceState !== 'none') return;
+    const id = ++this.voices;
     try {
       const voice = speech.unit.startSpeech!({
         leg,
@@ -244,32 +240,36 @@ export class TypedPath {
         signal: request.signal,
         counts: new Map(),
         ...(request.pacing ? { pacing: request.pacing } : {}),
-      }, this.voiceEvents());
+      }, this.voiceEvents(id));
       this.voice = voice;
       this.voiceState = 'live';
       if (!this.speechOn) voice.setOn(false);
       // An open never rejects by the contract; one that does is speech lost, as a start that throws.
-      voice.open().catch((error: unknown) => this.voiceLost(error));
+      voice.open().catch((error: unknown) => this.voiceLost(id, error));
     } catch (error) {
-      this.voiceLost(error);
+      this.voiceLost(id, error);
     }
   }
 
-  /** Speech is gone for the path, and its translations go on as text (spec §7.5). */
-  private voiceLost(error: unknown): void {
-    if (this.voiceState === 'closed' || this.voiceState === 'lost') return;
+  /**
+   * The voice `id` is lost: closed, unheard, and said once; the path's translations go on as text (spec §7.5) until
+   * the next typed text starts another. Nothing is said of an earlier voice, after the stop, or of an end the run's
+   * cancelling caused.
+   */
+  private voiceLost(id: number, error: unknown): void {
+    if (this.voiceState === 'closed' || id !== this.voices) return;
     const voice = this.voice;
     this.voice = null;
-    this.voiceState = 'lost';
+    this.voiceState = 'none';
     if (voice) quietly(() => voice.close());
     if (this.parts.request.signal.aborted) return;
     this.parts.sink.degraded({ code: 'tts_degraded', message: `Typed text's speech could not start: ${describeCause(error)}`, cause: error, runStage: 'speech' });
   }
 
-  /** What the voice emits through: its audio is the leg's, and what it says of itself names the speech stage. */
-  private voiceEvents(): SpeechEvents {
+  /** What the voice `id` emits through, while it is the open one: its audio is the leg's, and what it says of itself names the speech stage. */
+  private voiceEvents(id: number): SpeechEvents {
     const { sink } = this.parts;
-    const live = () => this.voiceState === 'live';
+    const live = () => this.voiceState === 'live' && id === this.voices;
     return {
       audio: ({ pcm, ref, range, speed }) => {
         if (live()) sink.audio({ pcm, ref, ...(range ? { range } : {}), ...(speed !== undefined ? { speed } : {}) });
