@@ -144,7 +144,7 @@
     "temperatureTooltip": "Çevirilerdeki AI'nın yaratıcılığını kontrol eder. Daha yüksek değerler çeviriyi daha çeşitli ancak daha az tahmin edilebilir yapar. Daha düşük değerler çeviriyi daha tutarlı yapar.",
     "maxTokensTooltip": "AI yanıtının maksimum uzunluğunu ayarlar. Daha yüksek değerler daha uzun çevirilere izin verir ancak daha fazla API kotanızı kullanır.",
     "unlimited": "Sınırsız",
-    "transcriptModelTooltip": "Kendi sözleriniz için konuşma tanıma modeli. Yalnızca her çevirinin yanında görünen özgün metni etkiler; çevirinin kendisi doğrudan sesinizden üretilir.\ngpt-live-transcribe: en doğru olanı, siz konuşurken yazıya döker, en pahalısı.\ngpt-transcribe: güncel kuşak, tamamlanan her konuşma sırasını yazıya döker.\ngpt-4o-mini-transcribe: en ucuzu, varsayılan.\ngpt-4o-transcribe / whisper-1: daha eski modeller.",
+    "transcriptModelTooltip": "Kendi sözleriniz için konuşma tanıma modeli. Yalnızca her çevirinin yanında görünen özgün metni etkiler; çevirinin kendisi doğrudan sesinizden üretilir.\ngpt-live-transcribe: en doğru olanı, siz konuşurken yazıya döker, en pahalısı.\ngpt-transcribe: güncel kuşak, tamamlanan her konuşma sırasını yazıya döker.",
     "transcriptKeywordsTooltip": "Transkripsiyonun hazırlıklı olması gereken adlar, teknik terimler ve ürün adları; virgülle ayırın. Bunlar yalnızca ipucudur — bir terim ancak gerçekten söylendiğinde metinde görünür. gpt-live-transcribe ve gpt-transcribe destekler.",
     "noiseReductionTooltip": "Daha net konuşma tanıma için mikrofonunuzdan arka plan gürültüsünü azaltır.\nKapalı: İşleme yok (sessiz odalar için en iyisi).\nOtomatik: Ortamınıza otomatik olarak uyum sağlar.\nDüşük: Hafif gürültü azaltma.\nOrta: Ilımlı gürültü azaltma.\nYüksek: Agresif gürültü azaltma (ses kalitesini etkileyebilir).",
     "systemInstructionsTooltip": "AI'ya nasıl çeviri yapacağını söyleyen özel talimatlar. Bunu çeviri stilini, resmiyet düzeyini veya özel gereksinimleri tanımlamak için kullanabilirsiniz.",
@@ -2172,7 +2172,7 @@
       "thisDevice": "Bu cihaz",
       "others": "OpenAI Translate, OpenAI Live ve Palabra’da kelime listesi için yer yok; bunlara gönderilmez.",
       "byModel": "Modele göre değişir",
-      "byModelNote": "Modele göre değişir: OpenAI arka planı yalnızca eski yazıya dökme modelleriyle alır; Gemini Live terimleri yalnızca gemini-3.8-live ile alır; bu cihaz listeyi yalnızca büyük dil modeli çevirmenleriyle okur."
+      "byModelNote": "Modele göre değişir: Gemini Live terimleri yalnızca gemini-3.8-live ile alır; bu cihaz listeyi yalnızca büyük dil modeli çevirmenleriyle okur."
     },
     "textModel": {
       "automatic": "Otomatik",

@@ -104,7 +104,7 @@ describe('the OpenAI Realtime adapter: opening', () => {
     expect(session.info).toEqual({ transport: 'websocket' });
     expect(h.frames('session.updated')).toEqual([{
       outputModalities: ['audio'], reasoning: { effort: 'low' }, maxOutputTokens: null,
-      audio: { input: { noise_reduction: null, transcription: { model: 'gpt-4o-mini-transcribe', language: 'ja' }, turn_detection: { type: 'server_vad', threshold: 0.5 } }, output: { voice: 'alloy' } },
+      audio: { input: { noise_reduction: null, transcription: { model: 'gpt-transcribe', languages: ['ja'] }, turn_detection: { type: 'server_vad', threshold: 0.5 } }, output: { voice: 'alloy' } },
     }]);
     expect(h.sent()[1]).toEqual(anchorResponse('sokuji_1', h.config.instructions));
     expect(h.frames('response.anchor')).toEqual([{ eventId: 'sokuji_1', translations: 0 }]);

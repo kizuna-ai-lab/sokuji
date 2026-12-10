@@ -92,7 +92,7 @@ describe("OpenAI Realtime's wire: session.update", () => {
         audio: {
           input: {
             turn_detection: { type: 'server_vad', create_response: true, interrupt_response: false, threshold: 0.49, prefix_padding_ms: 500, silence_duration_ms: 500 },
-            transcription: { model: 'gpt-4o-mini-transcribe', language: 'ja' },
+            transcription: { model: 'gpt-transcribe', languages: ['ja'] },
             noise_reduction: null,
           },
           output: { voice: 'alloy' },

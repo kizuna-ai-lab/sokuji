@@ -28,7 +28,7 @@ describe("OpenAI Realtime's builder", () => {
       voice: 'alloy',
       maxTokens: 'inf',
       turnDetection: { type: 'server_vad', threshold: 0.49, prefixPaddingMs: 500, silenceDurationMs: 500 },
-      transcription: { model: 'gpt-4o-mini-transcribe', language: 'en' },
+      transcription: { model: 'gpt-transcribe', languages: ['en'] },
       noiseReduction: null,
       reasoningEffort: 'low',
       transport: 'websocket',

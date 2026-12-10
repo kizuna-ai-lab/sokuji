@@ -19,7 +19,7 @@ describe('the word list for each service', () => {
       heardAs: [['kizuna eye', 'Kizuna AI'], ['sonic ox', 'Soniox']], leftOut: 0,
     });
     expect(wordsFor('qwen_livetranslate', LIST, 'Weekly sync.')).toEqual({ translations: [['Kizuna AI', 'キズナAI']], leftOut: 0 });
-    expect(wordsFor('openai', LIST, 'Weekly sync.')).toEqual({ terms: ['Kizuna AI', 'Sokuji', 'Soniox'], background: 'Weekly sync.', leftOut: 0 });
+    expect(wordsFor('openai', LIST, 'Weekly sync.')).toEqual({ terms: ['Kizuna AI', 'Sokuji', 'Soniox'], leftOut: 0 });
     expect(wordsFor('gemini', LIST, 'Weekly sync.')).toEqual({ terms: ['Kizuna AI', 'Sokuji', 'Soniox'], leftOut: 0 });
     expect(wordsFor('local_inference', LIST, 'Weekly sync.')).toEqual({
       terms: ['Kizuna AI', 'Sokuji', 'Soniox'], translations: [['Kizuna AI', 'キズナAI']], background: 'Weekly sync.', leftOut: 0,

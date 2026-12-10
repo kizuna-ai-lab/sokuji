@@ -144,7 +144,7 @@
     "temperatureTooltip": "Dostosuj losowość odpowiedzi AI",
     "maxTokensTooltip": "Ustaw maksymalną liczbę tokenów wyjściowych",
     "unlimited": "Bez limitu",
-    "transcriptModelTooltip": "Model rozpoznawania mowy dla twoich własnych wypowiedzi. Wpływa tylko na tekst oryginału wyświetlany obok każdego tłumaczenia — samo tłumaczenie powstaje bezpośrednio z dźwięku.\ngpt-live-transcribe: najdokładniejszy, pojawia się w trakcie mówienia, najdroższy.\ngpt-transcribe: bieżąca generacja, transkrybuje każdą zakończoną wypowiedź.\ngpt-4o-mini-transcribe: najtańszy, domyślny.\ngpt-4o-transcribe / whisper-1: starsze modele.",
+    "transcriptModelTooltip": "Model rozpoznawania mowy dla twoich własnych wypowiedzi. Wpływa tylko na tekst oryginału wyświetlany obok każdego tłumaczenia — samo tłumaczenie powstaje bezpośrednio z dźwięku.\ngpt-live-transcribe: najdokładniejszy, pojawia się w trakcie mówienia, najdroższy.\ngpt-transcribe: bieżąca generacja, transkrybuje każdą zakończoną wypowiedź.",
     "transcriptKeywordsTooltip": "Nazwy, żargon i nazwy produktów, na które transkrypcja ma być przygotowana, oddzielone przecinkami. To tylko podpowiedzi — termin pojawi się w transkrypcji tylko wtedy, gdy faktycznie padnie. Obsługiwane przez gpt-live-transcribe i gpt-transcribe.",
     "noiseReductionTooltip": "Ustaw poziom redukcji szumów tła",
     "systemInstructionsTooltip": "Wprowadź instrukcje, aby dostosować zachowanie AI",
@@ -2172,7 +2172,7 @@
       "thisDevice": "To urządzenie",
       "others": "OpenAI Translate, OpenAI Live i Palabra nie mają miejsca na listę słów; nie dostają jej.",
       "byModel": "Zależy od modelu",
-      "byModelNote": "Zależy od modelu: OpenAI przyjmuje tło tylko w starszych modelach transkrypcji; Gemini Live przyjmuje terminy tylko w gemini-3.8-live; to urządzenie czyta listę tylko w tłumaczach opartych na dużych modelach językowych."
+      "byModelNote": "Zależy od modelu: Gemini Live przyjmuje terminy tylko w gemini-3.8-live; to urządzenie czyta listę tylko w tłumaczach opartych na dużych modelach językowych."
     },
     "textModel": {
       "automatic": "Automatycznie",

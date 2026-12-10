@@ -144,7 +144,7 @@
     "temperatureTooltip": "Willekeurigheid van AI-antwoorden aanpassen",
     "maxTokensTooltip": "Maximaal aantal output-tokens instellen",
     "unlimited": "Onbeperkt",
-    "transcriptModelTooltip": "Spraakherkenningsmodel voor je eigen woorden. Beïnvloedt alleen de originele tekst naast elke vertaling — de vertaling zelf komt rechtstreeks uit je audio.\ngpt-live-transcribe: het nauwkeurigst, verschijnt terwijl je praat, het duurst.\ngpt-transcribe: huidige generatie, transcribeert elke afgeronde beurt.\ngpt-4o-mini-transcribe: het goedkoopst, de standaard.\ngpt-4o-transcribe / whisper-1: oudere modellen.",
+    "transcriptModelTooltip": "Spraakherkenningsmodel voor je eigen woorden. Beïnvloedt alleen de originele tekst naast elke vertaling — de vertaling zelf komt rechtstreeks uit je audio.\ngpt-live-transcribe: het nauwkeurigst, verschijnt terwijl je praat, het duurst.\ngpt-transcribe: huidige generatie, transcribeert elke afgeronde beurt.",
     "transcriptKeywordsTooltip": "Namen, vakjargon en productnamen waarop de transcriptie voorbereid moet zijn, gescheiden door komma's. Alleen hints — een term verschijnt pas in de transcriptie als hij ook echt wordt uitgesproken. Ondersteund door gpt-live-transcribe en gpt-transcribe.",
     "noiseReductionTooltip": "Niveau van achtergrondruisonderdrukking instellen",
     "systemInstructionsTooltip": "Instructies invoeren om het AI-gedrag aan te passen",
@@ -2172,7 +2172,7 @@
       "thisDevice": "Dit apparaat",
       "others": "OpenAI Translate, OpenAI Live en Palabra hebben geen veld voor een woordenlijst; ze krijgen er geen.",
       "byModel": "Afhankelijk van model",
-      "byModelNote": "Afhankelijk van model: OpenAI neemt de achtergrond alleen bij zijn oudere transcriptiemodellen; Gemini Live neemt de termen alleen bij gemini-3.8-live; dit apparaat leest de lijst alleen bij zijn vertalers met grote taalmodellen."
+      "byModelNote": "Afhankelijk van model: Gemini Live neemt de termen alleen bij gemini-3.8-live; dit apparaat leest de lijst alleen bij zijn vertalers met grote taalmodellen."
     },
     "textModel": {
       "automatic": "Automatisch",

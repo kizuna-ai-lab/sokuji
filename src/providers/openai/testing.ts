@@ -69,7 +69,7 @@ export const USAGE = { total_tokens: 1_200, input_tokens: 1_000, output_tokens: 
 /** The server's events, by name, as the GA endpoint sends them: JSON text frames. Item ids are the server's (`item_…`), or ours (`sokuji_text_…`). */
 export const SERVER = {
   created: () => event({ type: 'session.created', session: SESSION }),
-  updated: () => event({ type: 'session.updated', session: { ...SESSION, reasoning: { effort: 'low' }, audio: { ...SESSION.audio, input: { ...SESSION.audio.input, transcription: { model: 'gpt-4o-mini-transcribe', language: 'ja' } } } } }),
+  updated: () => event({ type: 'session.updated', session: { ...SESSION, reasoning: { effort: 'low' }, audio: { ...SESSION.audio, input: { ...SESSION.audio.input, transcription: { model: 'gpt-transcribe', languages: ['ja'] } } } } }),
   speechStarted: (itemId: string, ms = 0) => event({ type: 'input_audio_buffer.speech_started', item_id: itemId, audio_start_ms: ms }),
   speechStopped: (itemId: string, ms = 0) => event({ type: 'input_audio_buffer.speech_stopped', item_id: itemId, audio_end_ms: ms }),
   committed: (itemId: string, previous: string | null = null) => event({ type: 'input_audio_buffer.committed', item_id: itemId, previous_item_id: previous }),

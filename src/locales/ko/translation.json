@@ -144,7 +144,7 @@
     "temperatureTooltip": "번역 창의성 (0.0-1.0). 낮음 = 더 문자 그대로의 단어별 번역. 높음 = 더 자연스럽고 대화체 스타일. 번역에는 0.7-0.9가 가장 좋습니다.",
     "maxTokensTooltip": "각 번역의 최대 길이. 토큰은 단어 조각과 같습니다 - 100 토큰 ≈ 75 단어. 대화에는 2048-4096이 좋습니다. 'inf' = 무제한.",
     "unlimited": "무제한",
-    "transcriptModelTooltip": "내 발화에 사용할 음성 인식 모델입니다. 각 번역 옆에 표시되는 원문에만 영향을 주며, 번역 자체는 음성에서 바로 생성됩니다.\ngpt-live-transcribe: 가장 정확하고 말하는 동안 바로 표시되지만 가장 비쌉니다.\ngpt-transcribe: 현재 세대로, 끝난 발화 단위로 전사합니다.\ngpt-4o-mini-transcribe: 가장 저렴하며 기본값입니다.\ngpt-4o-transcribe / whisper-1: 이전 세대 모델입니다.",
+    "transcriptModelTooltip": "내 발화에 사용할 음성 인식 모델입니다. 각 번역 옆에 표시되는 원문에만 영향을 주며, 번역 자체는 음성에서 바로 생성됩니다.\ngpt-live-transcribe: 가장 정확하고 말하는 동안 바로 표시되지만 가장 비쌉니다.\ngpt-transcribe: 현재 세대로, 끝난 발화 단위로 전사합니다.",
     "transcriptKeywordsTooltip": "전사기가 대비해야 할 이름, 전문 용어, 제품명을 쉼표로 구분해 입력하세요. 힌트일 뿐이며, 실제로 말한 경우에만 전사에 나타납니다. gpt-live-transcribe와 gpt-transcribe에서 지원됩니다.",
     "noiseReductionTooltip": "배경 소음 제거. \n없음: 처리 없음, 조용한 방에서 사용. \n근거리: 헤드셋/가까운 마이크용. \n원거리: 에코가 있는 스피커/회의실용.",
     "systemInstructionsTooltip": "AI 번역기를 위한 사용자 지정 지침. 격식/비격식 톤, 기술 용어 처리 또는 특정 번역 스타일과 같은 선호 사항을 알려주세요.",
@@ -2172,7 +2172,7 @@
       "thisDevice": "이 기기",
       "others": "OpenAI Translate, OpenAI Live, Palabra에는 단어 목록을 받을 자리가 없어 보내지 않습니다.",
       "byModel": "모델에 따라 다름",
-      "byModelNote": "모델에 따라 다름: OpenAI는 이전 전사 모델에서만 배경을 받습니다. Gemini Live는 gemini-3.8-live에서만 용어를 받습니다. 이 기기는 대규모 언어 모델 번역기에서만 목록을 읽습니다."
+      "byModelNote": "모델에 따라 다름: Gemini Live는 gemini-3.8-live에서만 용어를 받습니다. 이 기기는 대규모 언어 모델 번역기에서만 목록을 읽습니다."
     },
     "textModel": {
       "automatic": "자동",

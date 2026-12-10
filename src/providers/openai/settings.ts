@@ -18,8 +18,11 @@ import type { CredentialsMissing, LanguageOption, MigrationInputs, Provider } fr
 import type { ModelOption } from '../../lib/run/types';
 import { distinctVoice } from '../../lib/provider/voices';
 
-/** The transcription models for the source text, current generation first (`OpenAIProviderConfig.ts:292-298`); only the first two take `languages` / `keywords` (`transcription.ts`). */
-export const TRANSCRIPT_MODELS = ['gpt-live-transcribe', 'gpt-transcribe', 'gpt-4o-mini-transcribe', 'gpt-4o-transcribe', 'whisper-1'] as const;
+/**
+ * The transcription models for the source text. gpt-4o-transcribe, gpt-4o-mini-transcribe and whisper-1 are gone:
+ * OpenAI shuts them down on 2027-02-26, and one still stored reads as the default (`migrateRealtimeSettings`).
+ */
+export const TRANSCRIPT_MODELS = ['gpt-live-transcribe', 'gpt-transcribe'] as const;
 export type TranscriptModel = (typeof TRANSCRIPT_MODELS)[number];
 
 export const REASONING_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh'] as const;
@@ -83,8 +86,9 @@ export const REALTIME_DEFAULTS: RealtimeSettings = {
   silenceDuration: 0.5,
   semanticEagerness: 'Auto',
   maxTokens: 'inf',
-  // The cheapest, the old default: upgrading is a per-user choice (`OpenAIProviderConfig.ts:63-66`).
-  transcriptModel: 'gpt-4o-mini-transcribe',
+  // The cheaper of the two, transcribing each finished turn as the retired default did; gpt-live-transcribe, which
+  // streams as you speak and costs about four times as much, is a per-user choice.
+  transcriptModel: 'gpt-transcribe',
   noiseReduction: 'None',
   reasoningEffort: 'low',
 };
