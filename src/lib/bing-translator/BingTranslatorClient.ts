@@ -66,8 +66,13 @@ export interface BingTranslatorClientOptions {
   fetchTimeoutMs?: number;
 }
 
+// Only a default for callers outside the apps. In them the User-Agent that
+// reaches Bing is set outside this client: the desktop main process sets stock
+// Chrome of its own Chromium version (electron/browser-user-agent.js), the
+// extension sets one through declarativeNetRequest. Never the Linux Chrome 131
+// string: Bing has refused that one since 2026-12-09.
 const DEFAULT_UA =
-  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36';
 const TOKEN_TTL_MS = 3_300_000;   // 55 min (Bing advertises 1h; we refresh early)
 const DEFAULT_TIMEOUT = 12_000;
 

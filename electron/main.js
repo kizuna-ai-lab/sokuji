@@ -200,6 +200,7 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 // in whenReady (below), before the transparent main window is created.
 const sandboxRecovery = process.platform === 'win32' ? require('./sandbox-recovery') : null;
 const { resolveDistributionChannel } = require('./distribution-channel');
+const { chromeUserAgent } = require('./browser-user-agent');
 
 // Closing the window or quitting mid-session ends the session first, so its
 // final lines are captured and auto-saved like any other Stop.
@@ -1170,6 +1171,8 @@ function initWebSocketHeaderInjection() {
       })
     : [];
 
+  const bingUserAgent = chromeUserAgent();
+
   session.defaultSession.webRequest.onBeforeSendHeaders(
     { urls: ['<all_urls>'] },
     (details, callback) => {
@@ -1210,6 +1213,8 @@ function initWebSocketHeaderInjection() {
       // www.bing.com/translator and /ttranslatev3 endpoints accept requests from
       // Electron. Must be applied unconditionally — the Bing client runs inside
       // a Web Worker and fetch() from there cannot set Origin/Referer itself.
+      // The User-Agent is stock Chrome of this Electron's Chromium version on
+      // this OS, never one fixed string (see browser-user-agent.js).
       if (
         details.resourceType !== 'webSocket'
         && typeof details.url === 'string'
@@ -1218,8 +1223,7 @@ function initWebSocketHeaderInjection() {
           || details.url.startsWith('https://www.bing.com/ttranslatev3')
         )
       ) {
-        requestHeaders['User-Agent'] =
-          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+        requestHeaders['User-Agent'] = bingUserAgent;
         requestHeaders['Origin'] = 'https://www.bing.com';
         requestHeaders['Referer'] = 'https://www.bing.com/translator';
         requestHeaders['Accept-Language'] = 'en-US,en;q=0.9';
