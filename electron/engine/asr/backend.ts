@@ -12,6 +12,12 @@ import * as native from '../native';
 type AsrModel = Awaited<ReturnType<native.NativeModule['asrLoad']>>;
 type RawStream = ReturnType<AsrModel['openStream']>;
 
+/**
+ * How the model writes what it hears: 'clean' leaves out fillers (um, えーと), repetitions and false starts; 'verbatim'
+ * keeps them. Only a model whose caps say supportsTranscriptStyle (cohere_v2) acts on it; absent = the model's default.
+ */
+export type TranscriptStyle = 'verbatim' | 'clean';
+
 /** Plan device → the addon's device kind (no cuda/dml tier ever existed for ASR). */
 const DEVICE_KIND: Readonly<Record<string, string>> = { cpu: 'cpu', vulkan: 'vulkan', metal: 'metal' };
 
@@ -66,13 +72,20 @@ export class NativeAsrBackend {
     return tags.find((t) => t.toLowerCase().split('-')[0] === primary) ?? null;
   }
 
-  /** `signal` stops the run at its next decode step (an encoder pass runs to its end); the run then rejects. */
-  async transcribe(samples: Float32Array, language: string | null, opts?: { signal?: AbortSignal }): Promise<AsrResult> {
+  /**
+   * `signal` stops the run at its next decode step (an encoder pass runs to its end); the run then rejects.
+   * `transcriptStyle`: see {@link TranscriptStyle}.
+   */
+  async transcribe(samples: Float32Array, language: string | null, opts?: { signal?: AbortSignal; transcriptStyle?: TranscriptStyle }): Promise<AsrResult> {
     if (this.model === null) throw new BackendLoadError('native_asr not loaded');
     if (samples.length === 0) return new AsrResult('', language);
     let text: string;
     try {
-      const run = this.model.run(samples, this.matchLanguage(language), opts?.signal ? { signal: opts.signal } : undefined);
+      const runOpts = {
+        ...(opts?.signal ? { signal: opts.signal } : {}),
+        ...(opts?.transcriptStyle ? { transcriptStyle: opts.transcriptStyle } : {}),
+      };
+      const run = this.model.run(samples, this.matchLanguage(language), Object.keys(runOpts).length > 0 ? runOpts : undefined);
       text = await guarded(run, asrRunMs(samples.length / 16000), 'asr_run');
     } catch (e) {
       throw new BackendLoadError(message(e));
@@ -171,11 +184,17 @@ export class NativeAsrStreamBackend extends NativeAsrBackend {
     }
   }
 
-  /** `language` is the user's source-language hint, mapped onto the model's tags; empty = autodetect. */
-  openStream(language: string | null = null): NativeStream {
+  /**
+   * `language` is the user's source-language hint, mapped onto the model's tags; empty = autodetect.
+   * `transcriptStyle`: see {@link TranscriptStyle}.
+   */
+  openStream(language: string | null = null, opts?: { transcriptStyle?: TranscriptStyle }): NativeStream {
     if (this.model === null) throw new BackendLoadError('native_asr_stream not loaded');
     try {
-      return new NativeStream(this.model.openStream(this.matchLanguage(language)));
+      const raw = opts?.transcriptStyle
+        ? this.model.openStream(this.matchLanguage(language), { transcriptStyle: opts.transcriptStyle })
+        : this.model.openStream(this.matchLanguage(language));
+      return new NativeStream(raw);
     } catch (e) {
       throw e instanceof BackendLoadError ? e : new BackendLoadError(message(e));
     }

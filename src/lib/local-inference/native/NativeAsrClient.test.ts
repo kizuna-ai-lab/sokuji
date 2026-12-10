@@ -126,6 +126,15 @@ describe('NativeAsrClient', () => {
     expect('partials' in conn.sent[2]).toBe(false);
   });
 
+  it('asr_init carries a transcript style only when asked', () => {
+    const conn = new FakeSidecarConnection();
+    const c = new NativeAsrClient(conn);
+    void c.init('en', 'm', 24000, 'cpu', undefined, false, 'clean');
+    void c.init('en', 'm', 24000, 'cpu');
+    expect(conn.sent[0]).toMatchObject({ type: 'asr_init', transcriptStyle: 'clean' });
+    expect('transcriptStyle' in conn.sent[1]).toBe(false);
+  });
+
   it('sends a confirm mark', () => {
     const conn = new FakeSidecarConnection();
     new NativeAsrClient(conn).sendVadMark('confirm');

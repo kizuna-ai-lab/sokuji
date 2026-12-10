@@ -49,8 +49,8 @@ describe('nativeAsr live partials', () => {
     const partials: unknown[][] = [];
     asr.onPartialResult = (...args) => partials.push(args);
     asr.onResult = vi.fn();
-    void asr.init({ language: 'en', modelId: 'a', device: 'gpu', partials: true });
-    expect(conn.sent[0]).toMatchObject({ type: 'asr_init', partials: true });
+    void asr.init({ language: 'en', modelId: 'a', device: 'gpu', partials: true, transcriptStyle: 'clean' });
+    expect(conn.sent[0]).toMatchObject({ type: 'asr_init', partials: true, transcriptStyle: 'clean' });
     conn.emit(msg({ type: 'partial', text: 'abc' }));
     conn.emit(msg({ type: 'partial', text: 'abcd', stableLen: 2, durationMs: 700, recognitionTimeMs: 90, seg: 1 }));
     expect(partials).toEqual([['abc'], ['abcd', { stableLen: 2, durationMs: 700, recognitionTimeMs: 90, seg: 1 }]]);

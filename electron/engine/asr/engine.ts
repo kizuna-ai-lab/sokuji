@@ -18,7 +18,7 @@ import { probe } from '../accel/probe';
 import { resolve } from '../accel/resolve';
 import { seams } from '../accel/seams';
 import type { Plan } from '../planner';
-import type { AsrStreamLike } from './backend';
+import type { AsrStreamLike, TranscriptStyle } from './backend';
 import './backend';
 import { asrModel } from '../catalog';
 import { Commit } from './commit';
@@ -111,8 +111,8 @@ interface Utterance {
 /** What the engine needs of a backend: the batch half, and the stream half for a streaming one. */
 export interface AsrBackendLike {
   readonly STREAMING?: boolean;
-  transcribe(samples: Float32Array, language: string | null, opts?: { signal?: AbortSignal }): Promise<AsrResult>;
-  openStream?(language: string | null): AsrStreamLike;
+  transcribe(samples: Float32Array, language: string | null, opts?: { signal?: AbortSignal; transcriptStyle?: TranscriptStyle }): Promise<AsrResult>;
+  openStream?(language: string | null, opts?: { transcriptStyle?: TranscriptStyle }): AsrStreamLike;
   unload?(): Promise<void> | void;
 }
 
@@ -186,6 +186,8 @@ const isMark = (item: QueueItem): item is { mark: string } => item !== null && !
 export class AsrEngine {
   backend: AsrBackendLike | null = null;
   language: string | null = null;
+  /** asr_init's `transcriptStyle`, given to every run and stream open; null = the model's default. */
+  transcriptStyle: TranscriptStyle | null = null;
   resolved: Record<string, unknown> | null = null;
   srcRate = SRC_RATE;
   streaming = false;
@@ -243,7 +245,10 @@ export class AsrEngine {
   }
   private loop: Promise<void> | null = null;
 
-  async init(modelId: string | null = null, language = '', sampleRate = SRC_RATE, device = 'auto', pin: string | null = null, partials = false): Promise<number> {
+  async init(
+    modelId: string | null = null, language = '', sampleRate = SRC_RATE, device = 'auto', pin: string | null = null, partials = false,
+    transcriptStyle: TranscriptStyle | null = null,
+  ): Promise<number> {
     const t0 = engineSeams.now();
     this.gen += 1;                       // before close(): a teardown of the previous init is now stale
     await this.close();                  // free the previous model before loading the next (one engine per process)
@@ -259,6 +264,7 @@ export class AsrEngine {
     const [backend, plan, notice, mem] = await engineSeams.loadMeasured(plans, 'asr');
     this.backend = backend as AsrBackendLike;
     this.language = language || null;
+    this.transcriptStyle = transcriptStyle;
     const rtf = await engineSeams.measureRtf(this.backend, plan, id);
     this.resolved = { backend: plan.backend, device: plan.device, computeType: plan.computeType };
     if (plan.device !== 'cpu') await this.warmUp(id);
@@ -283,7 +289,7 @@ export class AsrEngine {
       for (const s of seconds) {
         const tone = new Float32Array(s * TARGET_RATE);
         for (let i = 0; i < tone.length; i++) tone[i] = 0.05 * Math.sin((2 * Math.PI * 220 * i) / TARGET_RATE);
-        await this.backend!.transcribe(tone, this.language);
+        await this.backend!.transcribe(tone, this.language, this.styleOpts());
         runs += 1;
       }
     } catch (e) {
@@ -455,11 +461,12 @@ export class AsrEngine {
     this.segLen = 0;
     const backend = this.backend;
     const language = this.language;
+    const style = this.styleOpts();
     const commit = utt?.commit ?? null;
     return this.onChain(async (): Promise<AsrEvent[]> => {
       if (backend === null) return [];
       const t0 = engineSeams.now();
-      const hypothesis = (await backend.transcribe(samples, language)).text;
+      const hypothesis = (await backend.transcribe(samples, language, style)).text;
       const text = commit === null ? hypothesis : commit.final(hypothesis);
       // Nothing heard: nothing to say — unless live text went out for it, which the client must take back.
       if (!text && !utt?.lastSent) return [];
@@ -534,6 +541,7 @@ export class AsrEngine {
     const samples = concat(this.seg, this.segLen);
     const backend = this.backend;
     const language = this.language;
+    const style = this.styleOpts();
     const gen = this.gen;
     const controller = new AbortController();
     utt.controller = controller;
@@ -542,7 +550,7 @@ export class AsrEngine {
       const t0 = engineSeams.now();
       let hypothesis: string | null = null;
       try {
-        hypothesis = (await backend.transcribe(samples, language, { signal: controller.signal })).text;
+        hypothesis = (await backend.transcribe(samples, language, { ...style, signal: controller.signal })).text;
       } catch (e) {
         if (!controller.signal.aborted) engineSeams.log('warn', `[engine] ASR re-run failed: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -628,7 +636,10 @@ export class AsrEngine {
     return Boolean(this.backend?.STREAMING);
   }
 
-  async initStreaming(modelId: string | null = null, language = '', sampleRate = SRC_RATE, device = 'auto', pin: string | null = null): Promise<void> {
+  async initStreaming(
+    modelId: string | null = null, language = '', sampleRate = SRC_RATE, device = 'auto', pin: string | null = null,
+    transcriptStyle: TranscriptStyle | null = null,
+  ): Promise<void> {
     this.gen += 1;
     await this.close();
     this.srcRate = Math.trunc(Number(sampleRate));
@@ -639,6 +650,7 @@ export class AsrEngine {
     if (mem !== null) this.resolved.memoryBytes = mem;
     if (notice) this.resolved.fallbackReason = notice;
     this.language = language || null;
+    this.transcriptStyle = transcriptStyle;
     this.audioQ = new AudioQueue();
     this.streaming = true;               // only once the queue exists
     this.closing = false;
@@ -655,9 +667,16 @@ export class AsrEngine {
     this.stop = false;
   }
 
-  /** Every stream (re)open forwards the user's source language: init, endpoint reopen, salvage. */
+  /** Every stream (re)open forwards the user's source language and transcript style: init, endpoint reopen, salvage. */
   openStream(): AsrStreamLike {
-    return this.backend!.openStream!(this.language);
+    return this.transcriptStyle === null
+      ? this.backend!.openStream!(this.language)
+      : this.backend!.openStream!(this.language, { transcriptStyle: this.transcriptStyle });
+  }
+
+  /** The transcript style as run options: undefined when the model's default is asked for. */
+  private styleOpts(): { transcriptStyle: TranscriptStyle } | undefined {
+    return this.transcriptStyle === null ? undefined : { transcriptStyle: this.transcriptStyle };
   }
 
   private prerollPush(samples: Float32Array): void {

@@ -208,6 +208,7 @@ export class FakeTranslator {
 export interface FakeAsrOptions {
   languages?: string[];
   supportsStreaming?: boolean;
+  supportsTranscriptStyle?: boolean;
   /** What run() answers. */
   text?: string;
   /** How long run() takes. */
@@ -225,7 +226,7 @@ export class FakeAsrStream {
   finalized = false;
   /** Feeds reject with this once set (a stream the library refused). */
   feedError: string | null = null;
-  constructor(private readonly log: unknown[], readonly language: string | null) {}
+  constructor(private readonly log: unknown[], readonly language: string | null, readonly transcriptStyle?: string) {}
   async feed(pcm: Float32Array) {
     this.log.push(['feed', pcm.length]);
     if (this.feedError !== null) throw nativeError(this.feedError, -1);
@@ -246,20 +247,26 @@ export class FakeAsrStream {
 /** One scripted AsrModel: records runs and streams. */
 export class FakeAsrModel {
   readonly log: unknown[] = [];
-  readonly runs: Array<{ n: number; language: string | null; pcm: Float32Array }> = [];
+  /** `transcriptStyle` only when the run asked for one. */
+  readonly runs: Array<{ n: number; language: string | null; pcm: Float32Array; transcriptStyle?: string }> = [];
   readonly streams: FakeAsrStream[] = [];
   unloaded = false;
-  readonly capabilities: { languages: string[]; supportsStreaming: boolean; supportsLanguageDetect: boolean; nativeSampleRate: number; arch: string };
+  readonly capabilities: {
+    languages: string[]; supportsStreaming: boolean; supportsLanguageDetect: boolean; nativeSampleRate: number; arch: string; supportsTranscriptStyle: boolean;
+  };
   constructor(readonly path: string, readonly deviceIndex: number | null, private readonly opts: FakeAsrOptions) {
-    this.capabilities = { languages: opts.languages ?? [], supportsStreaming: opts.supportsStreaming ?? false, supportsLanguageDetect: true, nativeSampleRate: 16000, arch: 'fake' };
+    this.capabilities = {
+      languages: opts.languages ?? [], supportsStreaming: opts.supportsStreaming ?? false, supportsLanguageDetect: true, nativeSampleRate: 16000, arch: 'fake',
+      supportsTranscriptStyle: opts.supportsTranscriptStyle ?? false,
+    };
   }
-  async run(pcm: Float32Array, language: string | null) {
-    this.runs.push({ n: pcm.length, language, pcm: new Float32Array(pcm) });
+  async run(pcm: Float32Array, language: string | null, opts?: { transcriptStyle?: string }) {
+    this.runs.push({ n: pcm.length, language, pcm: new Float32Array(pcm), ...(opts?.transcriptStyle ? { transcriptStyle: opts.transcriptStyle } : {}) });
     if (this.opts.runDelayMs) await new Promise((r) => setTimeout(r, this.opts.runDelayMs));
     return this.opts.text ?? '  hello world  ';
   }
-  openStream(language: string | null) {
-    const st = new FakeAsrStream(this.log, language);
+  openStream(language: string | null, opts?: { transcriptStyle?: string }) {
+    const st = new FakeAsrStream(this.log, language, opts?.transcriptStyle);
     this.streams.push(st);
     return st;
   }

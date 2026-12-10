@@ -1093,6 +1093,8 @@
     "cloneOnly": "Seulement les modèles capables de cloner une voix",
     "liveText": "Afficher le texte pendant que vous parlez",
     "liveTextHelp": "Relance la reconnaissance pendant que vous parlez pour que le texte et les traductions apparaissent plus tôt. Utilise davantage le GPU ou le CPU.",
+    "removeFillers": "Supprimer les mots de remplissage",
+    "removeFillersHelp": "Retire les sons d’hésitation comme « um », « えっと » et « 呃 », et en anglais beaucoup de bégaiements aussi, pour que la traduction reçoive des phrases plus nettes. Des mots comme « なんか » ou « 那个 » restent en général, et une réponse faite seulement de « mm » peut ne donner aucun texte. Seuls les modèles Cohere Transcribe 2 le permettent.",
     "faster": "Plus rapide",
     "gradeNone": "La précision en {{language}} n’a pas été mesurée",
     "speedNone": "La vitesse n’a pas été mesurée",

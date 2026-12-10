@@ -1093,6 +1093,8 @@
     "cloneOnly": "Chỉ các mô hình có thể nhân bản giọng nói",
     "liveText": "Hiện văn bản khi đang nói",
     "liveTextHelp": "Chạy lại bộ nhận dạng trong lúc bạn nói để văn bản và bản dịch xuất hiện sớm hơn. Dùng nhiều GPU hoặc CPU hơn.",
+    "removeFillers": "Bỏ từ đệm",
+    "removeFillersHelp": "Bỏ các tiếng ngập ngừng như “um”, “えっと” và “呃”, và trong tiếng Anh còn bỏ nhiều chỗ nói vấp, để bản dịch nhận được câu gọn hơn. Những từ như “なんか” hay “那个” thường vẫn giữ lại, và câu đáp chỉ có “mm” có thể không ra chữ. Chỉ các mô hình Cohere Transcribe 2 làm được việc này.",
     "faster": "Nhanh hơn",
     "gradeNone": "Chưa đo độ chính xác với {{language}}",
     "speedNone": "Chưa đo tốc độ",

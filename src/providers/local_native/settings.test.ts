@@ -11,15 +11,15 @@ describe('Local Native settings', () => {
     'useTemplateMode', 'systemPrompt', 'asrDevice', 'translationDevice', 'ttsDevice', 'ttsVoice',
   ];
 
-  it("reads the old slice's saved fields as they are, with one new field", () => {
-    expect(Object.keys(LOCAL_NATIVE_DEFAULTS).sort()).toEqual([...OLD_SLICE_FIELDS, 'participantSystemPrompt', 'liveText'].sort());
+  it("reads the old slice's saved fields as they are, with its new fields", () => {
+    expect(Object.keys(LOCAL_NATIVE_DEFAULTS).sort()).toEqual([...OLD_SLICE_FIELDS, 'participantSystemPrompt', 'liveText', 'removeFillers'].sort());
   });
 
   it("keeps the old slice's defaults", () => {
     expect(LOCAL_NATIVE_DEFAULTS).toEqual({
       selections: {}, ttsVoice: '',
       asrDevice: 'auto', translationDevice: 'auto', ttsDevice: 'auto',
-      useTemplateMode: true, systemPrompt: '', participantSystemPrompt: '', liveText: true,
+      useTemplateMode: true, systemPrompt: '', participantSystemPrompt: '', liveText: true, removeFillers: false,
     });
   });
 
@@ -34,6 +34,14 @@ describe('Local Native settings', () => {
   it('an old store without liveText reads true', () => {
     const { liveText: _omit, ...old } = LOCAL_NATIVE_DEFAULTS;
     expect(migrateLocalNativeSettings(old).liveText).toBe(true);
+  });
+
+  it('removeFillers is off unless true was stored', () => {
+    expect(LOCAL_NATIVE_DEFAULTS.removeFillers).toBe(false);
+    expect(migrateLocalNativeSettings({ ...LOCAL_NATIVE_DEFAULTS, removeFillers: true }).removeFillers).toBe(true);
+    const { removeFillers: _omit, ...old } = LOCAL_NATIVE_DEFAULTS;
+    expect(migrateLocalNativeSettings(old).removeFillers).toBe(false);
+    expect(migrateLocalNativeSettings({ ...old, removeFillers: 'yes' }).removeFillers).toBe(false);
   });
 
   it('never offers AUTO, offers a target for every source, and starts ja → en', () => {

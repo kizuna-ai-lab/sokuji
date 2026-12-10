@@ -592,8 +592,18 @@ export const NativeModelManagementSection: React.FC<{
       tooltip={t('models.liveTextHelp', 'Re-runs the recognizer during speech so text and translations appear sooner. Uses more GPU or CPU.')}
       disabled={isSessionActive} />
   );
+  // Only a recognizer that can write a clean transcript (Cohere Transcribe 2): the others ignore the setting.
+  const removeFillersSwitch = catalog[selectedAsr]?.cleanTranscript ? (
+    <ToggleSwitch checked={settings.removeFillers === true} onChange={() => update({ removeFillers: settings.removeFillers !== true })}
+      label={t('models.removeFillers', 'Remove filler words')}
+      tooltip={t('models.removeFillersHelp', 'Leaves out hesitation sounds like “um”, “えっと” and “呃”, and in English many stutters too, so translations get cleaner sentences. Words like “なんか” or “那个” usually stay, and a reply that is only “mm” may show no text. Only Cohere Transcribe 2 models can do this.')}
+      disabled={isSessionActive} />
+  ) : null;
   const asrDeviceControl = (
-    <><NativeDeviceControl stage="asr" value={settings.asrDevice} onChange={(asrDevice) => update({ asrDevice })} disabled={isSessionActive} />{liveTextSwitch}</>
+    <>
+      <NativeDeviceControl stage="asr" value={settings.asrDevice} onChange={(asrDevice) => update({ asrDevice })} disabled={isSessionActive} />
+      {liveTextSwitch}{removeFillersSwitch}
+    </>
   );
 
   // The languages the list speaks about, and which recognition model is the pick (Recommended) or the quick one

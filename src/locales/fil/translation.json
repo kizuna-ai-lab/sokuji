@@ -1093,6 +1093,8 @@
     "cloneOnly": "Mga model lang na kayang mag-clone ng boses",
     "liveText": "Ipakita ang teksto habang nagsasalita",
     "liveTextHelp": "Pinapatakbong muli ang recognizer habang nagsasalita para mas maaga lumabas ang teksto at mga salin. Mas maraming GPU o CPU ang gagamitin.",
+    "removeFillers": "Alisin ang mga filler",
+    "removeFillersHelp": "Inaalis ang mga tunog ng pag-aalangan gaya ng “um”, “えっと” at “呃”, at sa Ingles pati ang maraming pagkautal, para mas malinis na pangungusap ang makuha ng salin. Karaniwang nananatili ang mga salitang gaya ng “なんか” o “那个”, at ang sagot na “mm” lang ay maaaring walang lumabas na teksto. Mga modelong Cohere Transcribe 2 lang ang may ganito.",
     "faster": "Mas mabilis",
     "gradeNone": "Hindi sinukat ang katumpakan sa {{language}}",
     "speedNone": "Hindi sinukat ang bilis",

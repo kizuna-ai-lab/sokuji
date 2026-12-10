@@ -1093,6 +1093,8 @@
     "cloneOnly": "Vain mallit, jotka voivat kloonata äänen",
     "liveText": "Näytä teksti puhuessa",
     "liveTextHelp": "Suorittaa tunnistuksen uudelleen puheen aikana, jotta teksti ja käännökset näkyvät aiemmin. Käyttää enemmän GPU:ta tai CPU:ta.",
+    "removeFillers": "Poista täytesanat",
+    "removeFillersHelp": "Jättää pois epäröintiäänet, kuten ”um”, ”えっと” ja ”呃”, ja englannissa myös monet takeltelut, jotta käännös saa siistimpiä lauseita. Sanat kuten ”なんか” tai ”那个” jäävät yleensä paikalleen, ja pelkkä ”mm” -vastaus voi jäädä ilman tekstiä. Vain Cohere Transcribe 2 -mallit osaavat tämän.",
     "faster": "Nopeampi",
     "gradeNone": "Tarkkuutta ({{language}}) ei ole mitattu",
     "speedNone": "Nopeutta ei ole mitattu",

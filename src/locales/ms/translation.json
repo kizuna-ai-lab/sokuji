@@ -1093,6 +1093,8 @@
     "cloneOnly": "Hanya model yang boleh mengklon suara",
     "liveText": "Papar teks semasa bercakap",
     "liveTextHelp": "Menjalankan semula pengecam semasa pertuturan supaya teks dan terjemahan muncul lebih awal. Menggunakan lebih banyak GPU atau CPU.",
+    "removeFillers": "Buang kata pengisi",
+    "removeFillersHelp": "Membuang bunyi teragak-agak seperti “um”, “えっと” dan “呃”, dan dalam bahasa Inggeris juga banyak sebutan tersekat, supaya terjemahan mendapat ayat yang lebih kemas. Perkataan seperti “なんか” atau “那个” biasanya kekal, dan jawapan yang hanya “mm” mungkin tidak menghasilkan teks. Hanya model Cohere Transcribe 2 boleh melakukannya.",
     "faster": "Lebih pantas",
     "gradeNone": "Ketepatan dalam {{language}} tidak diukur",
     "speedNone": "Kelajuan tidak diukur",

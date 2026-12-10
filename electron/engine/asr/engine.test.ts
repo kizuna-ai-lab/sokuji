@@ -8,7 +8,7 @@ import '../test/env';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AsrResult } from '../backends';
 import type { Plan } from '../planner';
-import type { AsrStreamLike } from './backend';
+import type { AsrStreamLike, TranscriptStyle } from './backend';
 import { AsrEngine, AudioQueue, RING_SAMPLES, engineSeams, restoreEngineSeams, type AsrBackendLike, type AsrEvent } from './engine';
 
 /** `n` int16 samples of `value`, as the client's bytes. */
@@ -135,10 +135,13 @@ describe('offline (mark-driven) segmentation', () => {
 /** A backend whose every call waits for the test to answer or fail it; records each call's window and signal. */
 class GateBackend implements AsrBackendLike {
   readonly calls: Array<{ seconds: number; signal: AbortSignal | undefined }> = [];
+  /** Each call's transcript style, in call order. */
+  readonly styles: Array<TranscriptStyle | undefined> = [];
   private readonly gates: Array<{ resolve: (r: AsrResult) => void; reject: (e: unknown) => void }> = [];
   unloaded = false;
-  transcribe(samples: Float32Array, _language: string | null, opts?: { signal?: AbortSignal }): Promise<AsrResult> {
+  transcribe(samples: Float32Array, _language: string | null, opts?: { signal?: AbortSignal; transcriptStyle?: TranscriptStyle }): Promise<AsrResult> {
     this.calls.push({ seconds: samples.length / 16000, signal: opts?.signal });
+    this.styles.push(opts?.transcriptStyle);
     return new Promise((resolve, reject) => { this.gates.push({ resolve, reject }); });
   }
   answer(i: number, text: string): void {
@@ -163,7 +166,7 @@ const speak = (eng: AsrEngine, s: number): Promise<AsrEvent[]> => {
 };
 
 /** An engine loaded through init on a GateBackend, its clock manual (ms) and its log kept; 0.7 s of pre-roll fed. */
-const liveEngine = async (partials?: boolean) => {
+const liveEngine = async (partials?: boolean, style?: TranscriptStyle) => {
   const backend = new GateBackend();
   const clock = { ms: 0 };
   const logs: Array<[string, string]> = [];
@@ -173,7 +176,8 @@ const liveEngine = async (partials?: boolean) => {
   engineSeams.loadMeasured = async (plans) => [backend, plans[0], null, null];
   engineSeams.measureRtf = async () => null;
   const eng = new AsrEngine();
-  if (partials === undefined) await eng.init('m', '', 16000);
+  if (style !== undefined) await eng.init('m', '', 16000, 'auto', null, partials ?? false, style);
+  else if (partials === undefined) await eng.init('m', '', 16000);
   else await eng.init('m', '', 16000, 'auto', null, partials);
   await speak(eng, 1);                                       // the ring keeps the last 0.7 s
   return { eng, backend, clock, logs };
@@ -196,6 +200,39 @@ const settleTheCat = async (h: Live) => {
   await rerun(h, 0.5, 1, 'the cat sat');
   return rerun(h, 0.5, 2, 'the cat sat on');
 };
+
+describe('transcript style (offline)', () => {
+  it('every re-run and the final run with the style init was given', async () => {
+    const { eng, backend } = await liveEngine(true, 'clean');
+    expect(eng.transcriptStyle).toBe('clean');
+    await eng.mark('start');
+    void speak(eng, 0.5);
+    await tick();
+    expect(backend.calls).toHaveLength(1);
+    expect(backend.calls[0].signal).toBeInstanceOf(AbortSignal);   // the style rides with the re-run's signal
+    const end = eng.mark('end');
+    await tick();
+    backend.answer(0, 'hello');
+    await tick();
+    backend.answer(1, 'hello there');
+    expect((await end).map((m) => m.text)).toEqual(['hello there']);
+    expect(backend.styles).toEqual(['clean', 'clean']);
+  });
+
+  it('no style asks the model for its default, and a later init without one clears it', async () => {
+    const { eng, backend } = await liveEngine(false, 'verbatim');
+    await eng.init('m', '', 16000);
+    expect(eng.transcriptStyle).toBeNull();
+    eng.backend = backend;
+    await eng.mark('start');
+    void speak(eng, 1);
+    const end = eng.mark('end');
+    await tick();
+    backend.answer(0, 'hi');
+    await end;
+    expect(backend.styles).toEqual([undefined]);
+  });
+});
 
 describe('live text: re-runs during speech (offline)', () => {
   it('starts no re-run when partials is off', async () => {
@@ -1105,6 +1142,30 @@ describe('streaming', () => {
     eng.language = null;
     eng.openStream();
     expect(seen).toEqual(['ja', null]);
+  });
+
+  it('every stream (re)open forwards the transcript style, and only when one was asked for', () => {
+    const eng = new AsrEngine();
+    const seen: unknown[][] = [];
+    eng.backend = { transcribe: async () => new AsrResult(''), openStream: (...args: unknown[]) => { seen.push(args); return quietStream(); } };
+    eng.language = 'ja';
+    eng.transcriptStyle = 'clean';
+    eng.openStream();
+    eng.transcriptStyle = null;
+    eng.openStream();
+    expect(seen).toEqual([['ja', { transcriptStyle: 'clean' }], ['ja']]);
+  });
+
+  it('initStreaming keeps the style for the stream it opens', async () => {
+    const eng = new AsrEngine();
+    const seen: unknown[][] = [];
+    eng.resolveStreamingBackend = async () => [
+      { STREAMING: true, transcribe: async () => new AsrResult(''), openStream: (...args: unknown[]) => { seen.push(args); return quietStream(); }, unload: () => {} },
+      plan('voxtral_realtime', 'vulkan', 'bfloat16'), null, null,
+    ];
+    await eng.initStreaming('voxtral-mini-4b-realtime', 'en', 24000, 'vulkan', null, 'clean');
+    expect(seen).toEqual([['en', { transcriptStyle: 'clean' }]]);
+    await eng.close();
   });
 
   it('always-stream: a stream that died salvages its pending text and reopens', async () => {

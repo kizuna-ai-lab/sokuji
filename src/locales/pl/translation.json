@@ -1093,6 +1093,8 @@
     "cloneOnly": "Tylko modele, które potrafią sklonować głos",
     "liveText": "Pokazuj tekst podczas mówienia",
     "liveTextHelp": "Uruchamia rozpoznawanie ponownie w trakcie mowy, dzięki czemu tekst i tłumaczenia pojawiają się szybciej. Zużywa więcej GPU lub CPU.",
+    "removeFillers": "Usuwaj wtrącenia",
+    "removeFillersHelp": "Pomija dźwięki wahania takie jak „um”, „えっと” i „呃”, a w angielskim także wiele zająknięć, żeby tłumaczenie dostało czystsze zdania. Słowa takie jak „なんか” czy „那个” zwykle zostają, a odpowiedź złożona tylko z „mm” może nie dać tekstu. Potrafią to tylko modele Cohere Transcribe 2.",
     "faster": "Szybsze",
     "gradeNone": "Nie zmierzono dokładności ({{language}})",
     "speedNone": "Nie zmierzono szybkości",

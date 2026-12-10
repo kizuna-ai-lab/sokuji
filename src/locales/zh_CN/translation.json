@@ -1022,6 +1022,8 @@
     "cloneOnly": "只看能克隆声音的模型",
     "liveText": "说话时即显示文字",
     "liveTextHelp": "说话过程中重复运行识别，让文字和译文更早出现。会占用更多 GPU 或 CPU。",
+    "removeFillers": "去掉口头禅",
+    "removeFillersHelp": "去掉“um”“えっと”“呃”这类迟疑的声音，英语里还会去掉不少结巴，让翻译拿到更干净的句子。“なんか”“那个”这类词一般会保留；只说了“嗯”这类回应时，可能不出文字。只有 Cohere Transcribe 2 模型支持。",
     "faster": "更快",
     "gradeNone": "没有测过{{language}}的准确度",
     "gradeHelp": {

@@ -195,7 +195,10 @@ class NativeSession implements AdapterSession {
         // No live text while the legacy sentence cutter is on: such a session runs as it did before live text.
         const partials = config.asr.partials && !this.cut;
         try {
-          report = await this.asr.init({ language: source, modelId: config.asr.modelId, device: config.asr.device, variant: config.asr.variant, ...(partials ? { partials: true } : {}) });
+          report = await this.asr.init({
+            language: source, modelId: config.asr.modelId, device: config.asr.device, variant: config.asr.variant,
+            ...(partials ? { partials: true } : {}), ...(config.asr.transcriptStyle ? { transcriptStyle: config.asr.transcriptStyle } : {}),
+          });
         } catch (error) {
           throw new Error(`ASR engine init failed: ${describeCause(error)}`);
         }

@@ -10,7 +10,7 @@
  * Follows the TierIcon.test.tsx idiom: render, query, assert — no snapshot files.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import { asrRoles, catalogModelFor } from '../../../lib/local-inference/native/asrBenchmarks';
 import { catalog as handyCatalog } from '@handy-computer/models';
 import { NativeModelManagementSection } from './NativeModelManagementSection';
@@ -815,6 +815,66 @@ describe('NativeModelManagementSection — the live-text switch', () => {
     expect(sw).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(sw);
     expect(mockUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe('NativeModelManagementSection — the remove-fillers switch', () => {
+  const show = (over: Record<string, unknown> = {}, isSessionActive = false) => {
+    mockStatuses['sense-voice'] = 'ready';
+    mockStatuses['clean-asr'] = 'ready';
+    return render(<NativeModelManagementSection stageFilter="asr" isSessionActive={isSessionActive}
+      settings={{ ...mockSettings, ...over } as any} update={mockUpdate}
+      pair={{ source: 'ja', target: 'en' }} />);
+  };
+  const pick = (modelId: string) => ({ selections: { 'ja→en': { asr: { modelId }, translation: { modelId: '' }, tts: { modelId: '' } } } });
+  const withCleaner = () => {
+    mockCatalogOverride = {
+      ...mockCatalog,
+      'clean-asr': { id: 'clean-asr', name: 'Clean ASR', languages: ['ja'], recommended: false, tiers: [], order: 9, repo: 'clean-asr', kind: 'asr', cleanTranscript: true } as NativeModelInfo,
+    };
+  };
+
+  it('shows the switch, off by default, with its explanation, for a model that can leave fillers out', () => {
+    withCleaner();
+    try {
+      show(pick('clean-asr'));
+      const sw = screen.getByRole('switch', { name: /Remove filler words/ });
+      expect(sw).toHaveAttribute('aria-checked', 'false');
+      expect(screen.getByText(/Only Cohere Transcribe 2 models can do this/)).toBeInTheDocument();
+    } finally { mockCatalogOverride = null; }
+  });
+
+  it('hides it for any other recognizer', () => {
+    withCleaner();
+    try {
+      show({ ...pick('sense-voice'), removeFillers: true });
+      expect(screen.queryByRole('switch', { name: /Remove filler words/ })).toBeNull();
+    } finally { mockCatalogOverride = null; }
+  });
+
+  it('toggling it updates removeFillers', () => {
+    withCleaner();
+    try {
+      show(pick('clean-asr'));
+      fireEvent.click(screen.getByRole('switch', { name: /Remove filler words/ }));
+      expect(mockUpdate).toHaveBeenCalledWith({ removeFillers: true });
+      cleanup();
+      mockUpdate.mockClear();
+      show({ ...pick('clean-asr'), removeFillers: true });
+      fireEvent.click(screen.getByRole('switch', { name: /Remove filler words/ }));
+      expect(mockUpdate).toHaveBeenCalledWith({ removeFillers: false });
+    } finally { mockCatalogOverride = null; }
+  });
+
+  it('it is disabled while a session runs', () => {
+    withCleaner();
+    try {
+      show(pick('clean-asr'), true);
+      const sw = screen.getByRole('switch', { name: /Remove filler words/ });
+      expect(sw).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(sw);
+      expect(mockUpdate).not.toHaveBeenCalled();
+    } finally { mockCatalogOverride = null; }
   });
 });
 

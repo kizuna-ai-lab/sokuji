@@ -1093,6 +1093,8 @@
     "cloneOnly": "Endast modeller som kan klona en röst",
     "liveText": "Visa text medan du talar",
     "liveTextHelp": "Kör igenkänningen igen under tal så att text och översättningar visas tidigare. Använder mer GPU eller CPU.",
+    "removeFillers": "Ta bort utfyllnadsord",
+    "removeFillersHelp": "Tar bort tvekljud som ”um”, ”えっと” och ”呃”, och på engelska även många stakningar, så att översättningen får renare meningar. Ord som ”なんか” eller ”那个” brukar stå kvar, och ett svar som bara är ”mm” kan bli utan text. Bara Cohere Transcribe 2-modeller kan göra detta.",
     "faster": "Snabbare",
     "gradeNone": "Noggrannheten för {{language}} mättes inte",
     "speedNone": "Hastigheten mättes inte",
