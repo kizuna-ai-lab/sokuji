@@ -566,3 +566,14 @@ Not a code task: the checks a person runs on the desktop app built from this bra
   - Translate off: Soniox transcription only (row only)
 - [ ] Cut the network for a few seconds while typing in case 3: typing recovers on the next text; speech goes on.
 - [ ] Record the outcome per line-up in the pull request.
+
+---
+
+## Carried to Phase 1B
+
+Phase 1A writes no `typedTranslation` or `typedSpeech`, so its typed units are always Bing and Edge (or the leg's own voice). These matter once Phase 1B lets the user choose the typed translator and voice, and are settled there:
+
+- **Soniox (own key) as the typed voice.** `readiesAlone` (`src/lib/plan/typed.ts`) passes over a provider that starts both legs or leases its key, and `prepareTyped` refuses the same ones, so such a choice falls to Edge. To offer Soniox's voice, both must accept its standalone speech unit together.
+- **A typed voice whose load fails.** A local engine that fails to load says `tts_degraded` and its `open()` still resolves; `TypedPath` keeps the voice, as `CompositeLeg` keeps the leg's own, so typed text stays unspoken for the run. A local typed voice must be told apart from a voice that fails one utterance (Edge), for example by a degradation that arrives before `open()` settles, and started again on the next typed text.
+- **Admission of typed configs.** The typed configs are built after the admission loop in `run.ts` and never pass `session.admit`. A local typed translator or voice must be admitted together with the plan's own local units, so the local model budget counts it, and a refusal becomes the typed-text notice.
+- **Smaller ones:** the typed voice's start-failure notice names the step only for a voice that breaks the contract; `prepareTyped` reads the typed providers' settings as the shape froze them, without the preparation's overrides.
