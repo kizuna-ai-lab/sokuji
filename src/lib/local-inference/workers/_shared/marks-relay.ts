@@ -12,18 +12,26 @@
  *   audio back for it.
  * - `confirm` follows the frame that made the segment count (flushed first), once per segment.
  * - A continuation after a cap (an open at the preceding close's end) is `end` then `start` at the cut.
+ * - With `cutBack`, a cap cut back at a pause (the detector's `capAtPause`) lies before audio already sent. Its `end`
+ *   goes where the audio sent so far ends (the held frame flushed first) and says in `back` how many 16 kHz samples
+ *   before it the cut is: the consumer, which holds the open segment, cuts there. A consumer that ignored `back` would
+ *   cut where the cap fell, as without `cutBack`.
  *
  * A frame is traced before what it decided, in the same synchronous call. So the relay holds only the latest
  * frame's raw until the next event, and also flushes it in a microtask: a frame's audio never waits for later audio.
  */
 import type { TurnTrace } from './turn-detector-protocol';
 
-export type RelayOutput = { type: 'audio'; pcm: Int16Array } | { type: 'mark'; event: 'start' | 'confirm' | 'end' | 'cancel' };
+export type RelayOutput =
+  | { type: 'audio'; pcm: Int16Array }
+  | { type: 'mark'; event: 'start' | 'confirm' | 'end' | 'cancel'; back?: number };
 
 type Frame = Extract<TurnTrace, { kind: 'frame' }>;
 
 export class MarksRelay {
   private held: Frame | null = null;
+  /** Where the audio sent so far ends, on the 16 kHz timeline. */
+  private sent = 0;
   /** The `to` of the close traced just before this event, if the previous event was a close. */
   private lastCloseTo: number | null = null;
   /** The press open in this view: a cancel names it, or is stale. */
@@ -35,7 +43,11 @@ export class MarksRelay {
   private lastClosedPress: number | null = null;
   private stopped = false;
 
-  constructor(private readonly post: (o: RelayOutput) => void) {}
+  /** `cutBack`: the consumer holds the open segment and reads `back`; without it a cap's `end` is where it always was. */
+  constructor(
+    private readonly post: (o: RelayOutput) => void,
+    private readonly options: { cutBack?: boolean } = {},
+  ) {}
 
   /** The leg stopped: what is held is dropped, and nothing more is relayed, including the flush a microtask has queued. */
   stop(): void {
@@ -68,7 +80,8 @@ export class MarksRelay {
         this.mark('confirm');
         return;
       case 'close':
-        this.boundary(e.to, 'end');
+        if (e.endedBy === 'cap' && this.options.cutBack && this.before(e.to)) this.cutBack(e.to);
+        else this.boundary(e.to, 'end');
         this.lastClosedPress = e.press ?? null;
         this.openPress = null;
         this.lastCloseTo = e.to;
@@ -99,11 +112,23 @@ export class MarksRelay {
     if (h && x > h.from && x < h.to) {
       const at = Math.min(h.raw.length, Math.max(0, Math.round(((x - h.from) * h.raw.length) / (h.to - h.from))));
       if (at > 0) this.post({ type: 'audio', pcm: h.raw.subarray(0, at) });
+      this.sent = x;
       this.held = { ...h, from: x, raw: h.raw.subarray(at) };
     } else if (h && x >= h.to) {
       this.flush();
     }
     this.mark(event);
+  }
+
+  /** Whether 16 kHz position `x` lies before the held frame, or with nothing held before the audio already sent. */
+  private before(x: number): boolean {
+    return this.held ? x <= this.held.from : x < this.sent;
+  }
+
+  /** A cap cut at `x`, before audio already sent: everything held goes out, then `end` with how far back `x` lies. */
+  private cutBack(x: number): void {
+    this.flush();
+    this.post({ type: 'mark', event: 'end', back: this.sent - x });
   }
 
   private mark(event: 'start' | 'confirm' | 'end' | 'cancel'): void {
@@ -113,6 +138,8 @@ export class MarksRelay {
   private flush(): void {
     const h = this.held;
     this.held = null;
-    if (h && h.raw.length > 0) this.post({ type: 'audio', pcm: h.raw });
+    if (!h) return;
+    this.sent = h.to;
+    if (h.raw.length > 0) this.post({ type: 'audio', pcm: h.raw });
   }
 }

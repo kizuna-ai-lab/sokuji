@@ -58,8 +58,9 @@ export interface TurnDetectorCoreOptions {
   trace: (event: TurnTrace) => void;
   notify: (notice: DetectorNotice) => void;
   /**
-   * A cap cuts after the quietest frame of its last quarter instead of where it falls. Only for segment delivery: the
-   * marks relay has already sent the audio before a cap, so it cannot place an `end` back there.
+   * A cap cuts after the quietest frame of its last quarter instead of where it falls. For segment delivery, and for a
+   * marks consumer that holds the open segment itself: the relay has already sent the audio before a cap, so it tells
+   * that consumer how far back the cut lies instead of placing the `end` there.
    */
   capAtPause?: boolean;
 }

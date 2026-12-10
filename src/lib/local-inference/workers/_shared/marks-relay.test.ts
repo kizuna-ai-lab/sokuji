@@ -29,10 +29,13 @@ function tokens(out: RelayOutput[]): string[] {
   });
 }
 
+/** The relay's marks of one kind, as posted. */
+const marksOf = (out: RelayOutput[], event: string) => out.filter((o) => o.type === 'mark' && o.event === event);
+
 /** Hand-written traces over an input whose sample i is the number i. */
-function rig() {
+function rig(options?: { cutBack?: boolean }) {
   const out: RelayOutput[] = [];
-  const relay = new MarksRelay((o) => out.push(o));
+  const relay = new MarksRelay((o) => out.push(o), options);
   let next = 0;
   return {
     out,
@@ -147,6 +150,76 @@ describe('MarksRelay on hand-written traces', () => {
     r.frame(FRAME, 2 * FRAME);
     r.trace({ kind: 'close', from: 256, to: 2 * FRAME, endedBy: 'release', press: 4 });
     expect(r.tokens()).toEqual(['start', '[0,384)', 'end', 'start', '[384,768)', '[768,1536)', 'end']);
+  });
+
+  it('a cap cut before the held frame: the held frame goes out first, then end with back, then the continuation\'s start', () => {
+    const r = rig({ cutBack: true });
+    r.trace({ kind: 'open', at: 0 });
+    r.frames(0, 8);
+    r.trace({ kind: 'close', from: 0, to: 7 * FRAME, endedBy: 'cap' });
+    r.trace({ kind: 'open', at: 7 * FRAME });
+    expect(r.tokens().slice(-4)).toEqual(['[4608,5376)', '[5376,6144)', 'end', 'start']);
+    expect(marksOf(r.out, 'end')).toEqual([{ type: 'mark', event: 'end', back: FRAME }]);
+  });
+
+  it('with nothing held, back counts what was sent after the cut', async () => {
+    const r = rig({ cutBack: true });
+    r.trace({ kind: 'open', at: 0 });
+    r.frames(0, 8);
+    await Promise.resolve(); // the microtask has flushed the last frame
+    r.trace({ kind: 'close', from: 0, to: 7 * FRAME, endedBy: 'cap' });
+    r.trace({ kind: 'open', at: 7 * FRAME });
+    expect(r.tokens().slice(-3)).toEqual(['[5376,6144)', 'end', 'start']);
+    expect(marksOf(r.out, 'end')).toEqual([{ type: 'mark', event: 'end', back: FRAME }]);
+  });
+
+  it('a cap cut further back counts every sample sent after it', () => {
+    const r = rig({ cutBack: true });
+    r.trace({ kind: 'open', at: 0 });
+    r.frames(0, 8);
+    r.trace({ kind: 'close', from: 0, to: 6 * FRAME, endedBy: 'cap' });
+    r.trace({ kind: 'open', at: 6 * FRAME });
+    expect(r.tokens().slice(-3)).toEqual(['[5376,6144)', 'end', 'start']);
+    expect(marksOf(r.out, 'end')).toEqual([{ type: 'mark', event: 'end', back: 2 * FRAME }]);
+  });
+
+  it('a silence close before the held frame is as today: end before that frame, no back', () => {
+    const r = rig({ cutBack: true });
+    r.trace({ kind: 'open', at: 0 });
+    r.frames(0, 8);
+    r.trace({ kind: 'close', from: 0, to: 7 * FRAME, endedBy: 'silence' });
+    expect(r.tokens().slice(-3)).toEqual(['[4608,5376)', 'end', '[5376,6144)']);
+    expect(marksOf(r.out, 'end')).toEqual([{ type: 'mark', event: 'end' }]);
+  });
+
+  it('a cap close at or after the sent audio has no back', () => {
+    const r = rig({ cutBack: true });
+    r.trace({ kind: 'open', at: 0 });
+    r.frames(0, 8);
+    r.trace({ kind: 'close', from: 0, to: 8 * FRAME, endedBy: 'cap' });
+    r.trace({ kind: 'open', at: 8 * FRAME });
+    expect(r.tokens().slice(-3)).toEqual(['[5376,6144)', 'end', 'start']);
+    expect(marksOf(r.out, 'end')).toEqual([{ type: 'mark', event: 'end' }]);
+  });
+
+  it('a drop never has back', async () => {
+    const r = rig({ cutBack: true });
+    r.trace({ kind: 'open', at: 0 });
+    r.frames(0, 8);
+    await Promise.resolve();
+    r.trace({ kind: 'drop', from: 0, to: 7 * FRAME });
+    expect(r.tokens().slice(-2)).toEqual(['[5376,6144)', 'cancel']);
+    expect(marksOf(r.out, 'cancel')).toEqual([{ type: 'mark', event: 'cancel' }]);
+  });
+
+  it('without cutBack, a cap close before the held frame is as today: end before that frame, no back', () => {
+    const r = rig();
+    r.trace({ kind: 'open', at: 0 });
+    r.frames(0, 8);
+    r.trace({ kind: 'close', from: 0, to: 7 * FRAME, endedBy: 'cap' });
+    r.trace({ kind: 'open', at: 7 * FRAME });
+    expect(r.tokens().slice(-4)).toEqual(['[4608,5376)', 'end', 'start', '[5376,6144)']);
+    expect(marksOf(r.out, 'end')).toEqual([{ type: 'mark', event: 'end' }]);
   });
 
   it('a press: begin settles first, the old press ends before the new one starts', () => {

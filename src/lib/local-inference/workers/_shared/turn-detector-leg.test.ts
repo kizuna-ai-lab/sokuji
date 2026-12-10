@@ -291,4 +291,37 @@ describe('DetectorLeg: where a cap cuts', () => {
     }
     expect(firstEnd).toBe(8 * 768);
   });
+
+  /** Where the first end mark sits (input samples relayed before it), the mark itself, and the mark after it. */
+  const firstEndOf = (posted: MarksOutput[]) => {
+    let samples = 0;
+    for (const [i, m] of posted.entries()) {
+      if (m.type === 'audio') samples += m.pcm.length;
+      else if (m.type === 'mark' && m.event === 'end') return { at: samples, mark: m, next: posted.slice(i + 1).find((x) => x.type === 'mark') };
+    }
+    return null;
+  };
+
+  it('marks with cutBack: the end sits at the cap and says the cut is a frame back', async () => {
+    const posted: MarksOutput[] = [];
+    const l = new DetectorLeg({ core: { turns: 'manual', vad: {}, limit }, delivery: 'marks', cutBack: true, post: (msg) => posted.push(msg as MarksOutput), notify: () => {} });
+    await feed(l);
+    const end = firstEndOf(posted);
+    expect(end?.at).toBe(8 * 768);
+    expect(end?.mark).toEqual({ type: 'mark', event: 'end', back: 512 });
+    expect(end?.next).toEqual({ type: 'mark', event: 'start' });
+  });
+
+  it('marks with cutBack and no quiet frame: the end is at the cap, no back', async () => {
+    const posted: MarksOutput[] = [];
+    const l = new DetectorLeg({ core: { turns: 'manual', vad: {}, limit }, delivery: 'marks', cutBack: true, post: (msg) => posted.push(msg as MarksOutput), notify: () => {} });
+    l.begin(1);
+    l.push(loud(12));
+    l.drain();
+    await l.core.idle();
+    await Promise.resolve();
+    const end = firstEndOf(posted);
+    expect(end?.at).toBe(8 * 768);
+    expect(end?.mark).toEqual({ type: 'mark', event: 'end' });
+  });
 });

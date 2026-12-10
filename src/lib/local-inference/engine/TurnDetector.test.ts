@@ -51,6 +51,13 @@ describe('TurnDetector', () => {
     expect(transfer).toEqual([output.port1]);
   });
 
+  it('init sends cutBack only when asked', async () => {
+    void new TurnDetector().init({ ...config(), delivery: 'marks', cutBack: true });
+    expect(MockWorker.last().postMessage.mock.calls[0][0]).toMatchObject({ delivery: 'marks', cutBack: true });
+    void new TurnDetector().init({ ...config(), delivery: 'marks' });
+    expect('cutBack' in MockWorker.last().postMessage.mock.calls[0][0]).toBe(false);
+  });
+
   it('feedAudio transfers the buffer; begin, drain, cancel and stop post in call order', async () => {
     const { detector, worker } = await ready();
     const pcm = new Int16Array(480);
