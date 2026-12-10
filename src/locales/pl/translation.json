@@ -662,6 +662,7 @@
     "logsCopied": "Skopiowano!"
   },
   "mainPanel": {
+    "typedMark": "Wpisane",
     "subtitleTakeover": "Tłumaczenia są wyświetlane w nakładce napisów",
     "payer": {
       "paidBy": "Płaci {{name}}",

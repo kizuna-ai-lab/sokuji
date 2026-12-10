@@ -662,6 +662,7 @@
     "logsCopied": "Kopyalandı!"
   },
   "mainPanel": {
+    "typedMark": "Yazıldı",
     "subtitleTakeover": "Çeviriler altyazı katmanında gösteriliyor",
     "payer": {
       "paidBy": "Ödemeyi {{name}} yapıyor",

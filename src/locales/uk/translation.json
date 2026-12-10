@@ -662,6 +662,7 @@
     "logsCopied": "Скопійовано!"
   },
   "mainPanel": {
+    "typedMark": "Введено",
     "subtitleTakeover": "Переклади відображаються в накладці субтитрів",
     "payer": {
       "paidBy": "Оплачує {{name}}",

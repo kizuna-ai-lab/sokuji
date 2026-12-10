@@ -662,6 +662,7 @@
     "logsCopied": "已複製！"
   },
   "mainPanel": {
+    "typedMark": "鍵入",
     "subtitleTakeover": "翻譯內容正在字幕浮層中顯示",
     "payer": {
       "paidBy": "由 {{name}} 付費",

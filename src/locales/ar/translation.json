@@ -662,6 +662,7 @@
     "logsCopied": "تم النسخ!"
   },
   "mainPanel": {
+    "typedMark": "مكتوب",
     "subtitleTakeover": "تظهر الترجمات في طبقة الترجمة العائمة",
     "payer": {
       "paidBy": "يدفع {{name}}",

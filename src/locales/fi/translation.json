@@ -662,6 +662,7 @@
     "logsCopied": "Kopioitu!"
   },
   "mainPanel": {
+    "typedMark": "Kirjoitettu",
     "subtitleTakeover": "Käännökset näkyvät tekstityspeitossa",
     "payer": {
       "paidBy": "Maksaja: {{name}}",

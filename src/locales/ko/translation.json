@@ -662,6 +662,7 @@
     "logsCopied": "복사됨!"
   },
   "mainPanel": {
+    "typedMark": "입력함",
     "subtitleTakeover": "번역이 자막 오버레이에 표시되고 있습니다",
     "payer": {
       "paidBy": "{{name}}에서 결제",

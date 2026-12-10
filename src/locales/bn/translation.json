@@ -662,6 +662,7 @@
     "logsCopied": "কপি হয়েছে!"
   },
   "mainPanel": {
+    "typedMark": "টাইপ করা",
     "subtitleTakeover": "অনুবাদগুলি সাবটাইটেল ওভারলেতে দেখানো হচ্ছে",
     "payer": {
       "paidBy": "{{name}} পরিশোধ করছে",

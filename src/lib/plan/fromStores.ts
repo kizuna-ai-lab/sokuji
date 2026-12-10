@@ -18,6 +18,7 @@ import { presentProviders } from '../../providers/registry';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore, type ProviderEntry } from '../../stores/providerStore';
 import { compose } from './compose';
+import { typedRoute, type TypedRoute } from './typed';
 import { noSpeechCapabilities, providersIn, typedProvidersIn, unitFor } from './read';
 import { isRefusal } from './types';
 import type { PlanRefusal, RunPlan } from './types';
@@ -164,4 +165,13 @@ function useUnitIn(found: PlanState, stage: RunStage): StageUnit | null {
 /** The unit that serves `stage` in the plan as the stores stand, with its provider, settings and capabilities; null while the plan is not ready. */
 export function useStageUnit(stage: RunStage): StageUnit | null {
   return useUnitIn(usePlan(), stage);
+}
+
+/**
+ * Where typed text would go in the plan as the stores stand, or null while the plan is not ready or the
+ * route has nowhere to go. A typed provider that has not loaded is no matter: only the transcriber's settings are read.
+ */
+export function useTypedRoute(): TypedRoute | null {
+  const found = usePlan();
+  return useMemo(() => (found.state === 'ready' ? typedRoute(found.plan, (p) => found.accounts[p.id]?.settings) : null), [found]);
 }

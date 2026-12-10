@@ -662,6 +662,7 @@
     "logsCopied": "Gekopieerd!"
   },
   "mainPanel": {
+    "typedMark": "Getypt",
     "subtitleTakeover": "Vertalingen worden weergegeven in de ondertitel-overlay",
     "payer": {
       "paidBy": "Betaald door {{name}}",

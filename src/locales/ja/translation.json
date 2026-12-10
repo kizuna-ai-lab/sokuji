@@ -662,6 +662,7 @@
     "logsCopied": "コピー完了！"
   },
   "mainPanel": {
+    "typedMark": "入力",
     "subtitleTakeover": "翻訳は字幕オーバーレイに表示されています",
     "payer": {
       "paidBy": "{{name}} が支払い",

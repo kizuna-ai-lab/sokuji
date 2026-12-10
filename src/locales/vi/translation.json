@@ -662,6 +662,7 @@
     "logsCopied": "Đã sao chép!"
   },
   "mainPanel": {
+    "typedMark": "Đã gõ",
     "subtitleTakeover": "Bản dịch đang hiển thị trong lớp phủ phụ đề",
     "payer": {
       "paidBy": "{{name}} thanh toán",

@@ -27,7 +27,7 @@ import { sonioxProvider } from '../../providers/soniox/provider';
 import { storedLocalStages, useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
-import { planFromStores, usePlan, useStageUnit } from './fromStores';
+import { planFromStores, usePlan, useStageUnit, useTypedRoute } from './fromStores';
 import { checkStagesOf, providersIn, transcriptionProvider, typedProvidersIn } from './read';
 import type { SharedSettings } from '../run/types';
 import { planOf } from './testing';
@@ -325,5 +325,14 @@ describe('the plan of a stored line-up', () => {
     expect(result.current.state === 'ready' && providersIn(result.current.plan)).toEqual([sonioxProvider, edgeProvider]);
     act(() => stored('soniox', 'soniox', null));
     expect(result.current.state).toBe('refused');
+  });
+
+  it('is null while the plan is not ready, then the typed route of the plan as the stores stand', () => {
+    stored('soniox', 'soniox', 'soniox');
+    const { result } = renderHook(() => useTypedRoute());
+    expect(result.current).toBeNull();
+    // Soniox takes no typed text: Bing translates it, though its entry has not loaded.
+    act(() => useProviderStore.setState({ entries: { soniox: sonioxEntry } }));
+    expect(result.current).toMatchObject({ via: 'own', translation: { provider: { id: 'bing' } } });
   });
 });

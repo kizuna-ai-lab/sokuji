@@ -267,6 +267,15 @@ describe('runner — typed text and clearing', () => {
     expect(log).not.toContain('speaker:text');
   });
 
+  it("carries whether the speaker types on the running state, from the run's typed route", async () => {
+    const yes = setup({ turnMode: 'auto' });
+    await yes.runner.start();
+    expect(yes.runner.state.getState()).toMatchObject({ phase: 'running', typing: true });
+    const none = setup({ turnMode: 'auto', provider: spyingProvider([], { textInput: () => false }), log: [] });
+    await none.runner.start();
+    expect(none.runner.state.getState()).toMatchObject({ phase: 'running', typing: false });
+  });
+
   it("asks the provider whether it takes text with the run's own settings", async () => {
     const log: string[] = [];
     const asked: unknown[] = [];

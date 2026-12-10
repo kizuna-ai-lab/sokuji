@@ -662,6 +662,7 @@
     "logsCopied": "कॉपी हो गया!"
   },
   "mainPanel": {
+    "typedMark": "टाइप किया गया",
     "subtitleTakeover": "अनुवाद सबटाइटल ओवरले में दिख रहे हैं",
     "payer": {
       "paidBy": "{{name}} द्वारा भुगतान",

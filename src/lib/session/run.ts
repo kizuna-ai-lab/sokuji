@@ -143,6 +143,8 @@ export class Run {
   private turn: Turn | null = null;
   /** Where the speaker's typed text goes, decided at the start; null: nowhere, or no speaker leg. The participant never types. */
   private typed: TypedRoute | null = null;
+  /** Whether the speaker types in this run: it has a route and the soft preparation did not turn it off. */
+  get typing(): boolean { return this.typed !== null; }
   private readonly appendFailing = new Set<LegName>();
   /** The promise of `open()`'s own body; `close()` waits for it (bounded) before it unwinds (F3). */
   private opening: Promise<void> | null = null;

@@ -662,6 +662,7 @@
     "logsCopied": "کپی شد!"
   },
   "mainPanel": {
+    "typedMark": "تایپ‌شده",
     "subtitleTakeover": "ترجمه‌ها در پوشش زیرنویس نمایش داده می‌شوند",
     "payer": {
       "paidBy": "پرداخت توسط {{name}}",

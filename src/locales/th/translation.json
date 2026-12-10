@@ -662,6 +662,7 @@
     "logsCopied": "คัดลอกแล้ว!"
   },
   "mainPanel": {
+    "typedMark": "พิมพ์",
     "subtitleTakeover": "คำแปลกำลังแสดงในชั้นคำบรรยาย",
     "payer": {
       "paidBy": "ชำระโดย {{name}}",

@@ -662,6 +662,7 @@
     "logsCopied": "Nakopya!"
   },
   "mainPanel": {
+    "typedMark": "Tinype",
     "subtitleTakeover": "Ipinapakita ang mga pagsasalin sa subtitle overlay",
     "payer": {
       "paidBy": "Binabayaran ng {{name}}",

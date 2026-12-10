@@ -662,6 +662,7 @@
     "logsCopied": "Copied!"
   },
   "mainPanel": {
+    "typedMark": "Typed",
     "subtitleTakeover": "Translations are showing in the subtitle overlay",
     "payer": {
       "paidBy": "Paid by {{name}}",

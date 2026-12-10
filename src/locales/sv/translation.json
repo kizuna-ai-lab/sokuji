@@ -662,6 +662,7 @@
     "logsCopied": "Kopierat!"
   },
   "mainPanel": {
+    "typedMark": "Skrivet",
     "subtitleTakeover": "Översättningar visas i undertextöverlägget",
     "payer": {
       "paidBy": "Betalas av {{name}}",

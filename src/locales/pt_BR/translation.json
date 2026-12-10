@@ -662,6 +662,7 @@
     "logsCopied": "Copiado!"
   },
   "mainPanel": {
+    "typedMark": "Digitado",
     "subtitleTakeover": "As traduções estão sendo exibidas na sobreposição de legendas",
     "payer": {
       "paidBy": "Pago por {{name}}",

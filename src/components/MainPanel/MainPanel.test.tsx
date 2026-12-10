@@ -101,6 +101,11 @@ vi.mock('react-i18next', async (importOriginal) => {
   return { ...actual, useTranslation: () => ({ t }) };
 });
 
+const typedRouteOverride = vi.hoisted(() => ({ value: undefined as unknown }));
+vi.mock('../../lib/plan/fromStores', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/plan/fromStores')>();
+  return { ...actual, useTypedRoute: () => { const own = actual.useTypedRoute(); return typedRouteOverride.value === undefined ? own : typedRouteOverride.value as typeof own; } };
+});
 const trackEvent = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent }) }));
 // The prompts' events and History's opening go through the page's `appTrack`; the session still hands it its bridge.
@@ -382,6 +387,34 @@ describe('MainPanel', () => {
     await click(container, () => expect(runner().state.getState().phase).toBe('idle'));
     await act(() => runner().settled());
     expect(container.querySelector('.text-input')).toBeNull();
+  });
+
+  it('shows the typed-text box by the typed route, and hides it when there is none', async () => {
+    const running = { phase: 'running', participantSpeech: false, since: 0, legs: { speaker: 'live' }, typing: true } as const;
+    try {
+      const { container } = await renderPanel();
+      typedRouteOverride.value = { via: 'unit' };
+      act(() => { runner().state.setState(running, true); });
+      expect(container.querySelector('.text-input')).not.toBeNull();
+      typedRouteOverride.value = null;
+      act(() => { runner().state.setState({ ...running }, true); });
+      expect(container.querySelector('.text-input')).toBeNull();
+    } finally {
+      typedRouteOverride.value = undefined;
+      act(() => { runner().state.setState({ phase: 'idle' }, true); });
+    }
+  });
+
+  it('hides the box when the stores have a route but the run has turned typing off', async () => {
+    try {
+      const { container } = await renderPanel();
+      typedRouteOverride.value = { via: 'unit' };
+      act(() => { runner().state.setState({ phase: 'running', participantSpeech: false, since: 0, legs: { speaker: 'live' }, typing: false }, true); });
+      expect(container.querySelector('.text-input')).toBeNull();
+    } finally {
+      typedRouteOverride.value = undefined;
+      act(() => { runner().state.setState({ phase: 'idle' }, true); });
+    }
   });
 
   it('holds a turn with the Space key under push-to-talk', async () => {

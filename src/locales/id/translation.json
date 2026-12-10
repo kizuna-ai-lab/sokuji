@@ -662,6 +662,7 @@
     "logsCopied": "Disalin!"
   },
   "mainPanel": {
+    "typedMark": "Diketik",
     "subtitleTakeover": "Terjemahan ditampilkan di overlay subtitle",
     "payer": {
       "paidBy": "Dibayar oleh {{name}}",

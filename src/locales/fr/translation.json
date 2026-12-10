@@ -662,6 +662,7 @@
     "logsCopied": "Copié !"
   },
   "mainPanel": {
+    "typedMark": "Saisi au clavier",
     "subtitleTakeover": "Les traductions s’affichent dans la superposition de sous-titres",
     "payer": {
       "paidBy": "Payé par {{name}}",

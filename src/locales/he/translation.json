@@ -662,6 +662,7 @@
     "logsCopied": "הועתק!"
   },
   "mainPanel": {
+    "typedMark": "הוקלד",
     "subtitleTakeover": "התרגומים מוצגים בשכבת הכתוביות",
     "payer": {
       "paidBy": "משולם על ידי {{name}}",
