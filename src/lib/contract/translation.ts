@@ -13,11 +13,10 @@
  * asks and is answered sends one job per stretch of source (`jobTranslator`),
  * and each answer is one segment, whole and final.
  *
- * Typed text is not part of this contract. It stays a capability of the unit
- * that transcribes: that unit shows the typed text as a source segment, which
- * reaches a translation session as any source does. A `text()` of its own
- * here would give typed text a second way in, and a line-up whose
- * transcription takes no typed text would still have to refuse it.
+ * Typed text reaches a translation session as a source snapshot, from the
+ * keyboard instead of a unit that transcribes: the leg names its origin
+ * (`typed-<n>`) and hands it whole and closed. No member of this contract
+ * changes for it; to a session it is a source like any other.
  */
 import type { LegName } from '../conversation/types';
 import type { ClientDiagnosticCode } from '../diagnostics/clientDiagnostics';

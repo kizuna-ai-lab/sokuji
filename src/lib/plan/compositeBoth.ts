@@ -5,13 +5,16 @@
 // into the other leg's language read by that leg's voice, and one numbering
 // of a row's audio whichever voice reads it (spec §7.2). A plan whose
 // transcription and translation are separate units starts each leg on its
-// own instead (`compositeStages.ts`).
+// own instead (`compositeStages.ts`), and a plan of one unit is its
+// provider's own start of both. The speaker's typed text goes by its route.
 import { AdapterStartError } from '../contract/adapter';
-import type { AdapterEvents, AdapterSession, Ref } from '../contract/adapter';
+import type { AdapterEvents, AdapterSession, Ref, StartRequest } from '../contract/adapter';
 import type { LegName } from '../conversation/types';
 import { CompositeLeg, textAndSpeech, type PlanRequest, type Voices } from './compositeLeg';
 import { separateStages, startStagedBoth } from './compositeStages';
-import type { RunPlan } from './types';
+import type { TypedRoute } from './typed';
+import { withRoute } from './typedPath';
+import type { PlannedUnit, RunPlan } from './types';
 
 const LEGS: readonly LegName[] = ['speaker', 'participant'];
 
@@ -28,15 +31,21 @@ const LEGS: readonly LegName[] = ['speaker', 'participant'];
  * A text provider that fails to start rejects with its own error (a `LegStartError` names the leg).
  *
  * A plan whose transcription and translation are separate units is not started this way: each of its legs starts
- * on its own, with its own sessions and voice, whether or not the provider that transcribes can start both.
+ * on its own, with its own sessions and voice, whether or not the provider that transcribes can start both. A plan
+ * of one unit is its provider's own start of both (`startWholeBoth`).
+ *
+ * `typed`: where the speaker's typed text goes; the participant's is its own unit's, as ever. Its rows take the
+ * speaker's negative refs, so on one connection they never meet a row of either leg, nor its count of audio.
  */
 export async function startCompositeBoth(
   plan: RunPlan,
   requests: Record<LegName, PlanRequest>,
   events: Record<LegName, AdapterEvents>,
+  typed: TypedRoute | null = null,
 ): Promise<Record<LegName, AdapterSession>> {
   const staged = separateStages(plan);
-  if (staged) return startStagedBoth(staged, requests, events);
+  if (staged) return startStagedBoth(staged, requests, events, typed);
+  if (plan.units.length === 1) return startWholeBoth(plan.units[0], requests, events, typed);
   const units = textAndSpeech(plan);
   const startBoth = units?.text.provider.session?.startBoth;
   if (!units || !startBoth) throw new AdapterStartError('Both legs start together only over a text unit whose provider starts both, and a speech unit.', 'plan_unsupported');
@@ -102,5 +111,27 @@ export async function startCompositeBoth(
       for (const l of ending) l.closeVoice(true);
     }
   };
-  return { speaker: speaker.session(sessions.speaker, stop(speaker)), participant: participant.session(sessions.participant, stop(participant)) };
+  return {
+    speaker: withRoute(speaker.session(sessions.speaker, stop(speaker)), typed, { leg: 'speaker', request: requests.speaker, sink: events.speaker, voiced: speaker.textEvents }),
+    participant: participant.session(sessions.participant, stop(participant)),
+  };
+}
+
+/**
+ * Both legs of a plan of one unit, over its provider's own start of both (`session.startBoth`): each leg on that
+ * unit's config and credentials from its `PlanRequest`, with the legs' own events, and the provider's sessions as
+ * they are but for the speaker's typed text. A provider that cannot start both rejects with `plan_unsupported`.
+ */
+async function startWholeBoth(
+  unit: PlannedUnit,
+  requests: Record<LegName, PlanRequest>,
+  events: Record<LegName, AdapterEvents>,
+  typed: TypedRoute | null,
+): Promise<Record<LegName, AdapterSession>> {
+  const hooks = unit.provider.session;
+  if (!hooks?.startBoth) throw new AdapterStartError('Both legs of a plan of one unit start together only where its provider starts both.', 'plan_unsupported');
+  const own = (leg: LegName): StartRequest<unknown, unknown> => ({ ...requests[leg], config: requests[leg].config.get(unit), credentials: requests[leg].credentials(unit) });
+  // Called on the hooks: a provider's `startBoth` may read `this`.
+  const sessions = await hooks.startBoth({ speaker: own('speaker'), participant: own('participant') }, events);
+  return { speaker: withRoute(sessions.speaker, typed, { leg: 'speaker', request: requests.speaker, sink: events.speaker }), participant: sessions.participant };
 }

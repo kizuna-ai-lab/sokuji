@@ -9,6 +9,8 @@ import type { SpeechEvents, SpeechSession } from '../contract/speech';
 import type { LegName } from '../conversation/types';
 import { describeCause } from '../diagnostics/describeCause';
 import { createSpeechFeed, type SpeechFeed } from './speechFeed';
+import type { TypedRoute } from './typed';
+import { withRoute } from './typedPath';
 import type { PlannedUnit, PlanRequest, RunPlan } from './types';
 
 export type { PlanRequest } from './types';
@@ -278,8 +280,17 @@ export class CompositeLeg {
 /**
  * One leg over a text unit and a speech unit (spec §7.4): the voice is started and opened, not awaited, then the
  * text unit starts. A text unit that fails to start closes the voice and rejects with its own error.
+ * `typed`: where the leg's typed text goes; a typed translation the route says the leg reads (case 3) reaches the
+ * leg's voice as the text unit's translations do.
  */
-export async function startCompositeLeg(text: PlannedUnit, speech: PlannedUnit, request: PlanRequest, events: AdapterEvents, name: LegName): Promise<AdapterSession> {
+export async function startCompositeLeg(
+  text: PlannedUnit,
+  speech: PlannedUnit,
+  request: PlanRequest,
+  events: AdapterEvents,
+  name: LegName,
+  typed: TypedRoute | null = null,
+): Promise<AdapterSession> {
   const leg = new CompositeLeg(name, text, speech, request, events);
   leg.openVoice(new Map());
   let session: AdapterSession;
@@ -291,5 +302,5 @@ export async function startCompositeLeg(text: PlannedUnit, speech: PlannedUnit, 
     throw error;
   }
   leg.opened();
-  return leg.session(session);
+  return withRoute(leg.session(session), typed, { leg: name, request, sink: events, voiced: leg.textEvents });
 }

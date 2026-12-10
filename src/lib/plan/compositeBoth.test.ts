@@ -6,8 +6,9 @@ import { createVirtualClock } from '../contract/clock';
 import { checkConformance, recordConformance } from '../contract/conformance';
 import type { LegName } from '../conversation/types';
 import { startCompositeBoth } from './compositeBoth';
-import { stubSpeechUnit, stubStartBoth, stubTextUnit, textAndSpeechPlan, type StubCalls } from './testing';
-import type { PlanConfigs, PlannedUnit } from './types';
+import { planOf, stubProvider, stubSpeechUnit, stubStartBoth, stubTextUnit, stubTranslationUnit, textAndSpeechPlan, type StubCalls } from './testing';
+import type { TypedRoute } from './typed';
+import type { PlanConfigs, PlannedUnit, RunPlan } from './types';
 
 const LEGS: readonly LegName[] = ['speaker', 'participant'];
 /** The speaker hears English and is answered in Japanese; the participant the other way round. */
@@ -16,6 +17,7 @@ const CONTEXTS: Record<LegName, SessionContext> = {
   participant: { direction: { source: 'ja', target: 'en' }, speech: true, turns: 'auto' },
 };
 const named = (calls: StubCalls) => calls.map((c) => c[0]);
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const only = (calls: StubCalls, ...what: string[]) => calls.filter((c) => what.includes(c[0] as string));
 
 interface Options {
@@ -26,6 +28,8 @@ interface Options {
   fails?: unknown;
   /** What a leg's text session says while the legs start. */
   during?: (events: Record<LegName, AdapterEvents>) => void;
+  /** The route of typed text, over the stub typed translation (`tl`). */
+  typed?: (tl: PlannedUnit) => TypedRoute;
 }
 
 /** Both legs over a stub text provider that starts both and a stub speech unit, started. */
@@ -34,6 +38,7 @@ async function both(o: Options = {}) {
   const text = stubStartBoth(calls, { shared: o.shared ?? true, fails: o.fails, during: o.during });
   const textUnit = stubTextUnit(calls, { provider: { session: { startBoth: text.startBoth } } });
   const voice = stubSpeechUnit(calls, { answers: true, ...o.voice });
+  const tl = stubTranslationUnit(calls);
   const plan = textAndSpeechPlan(textUnit.planned, voice.planned);
   const clock = createVirtualClock(0);
   const signal = new AbortController().signal;
@@ -41,19 +46,19 @@ async function both(o: Options = {}) {
   const contexts = Object.fromEntries(LEGS.map((leg) => [leg, { ...CONTEXTS[leg], speech: (o.speaks ?? LEGS).includes(leg) }])) as Record<LegName, SessionContext>;
   const request = (leg: LegName): StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown> => ({
     context: contexts[leg],
-    config: new Map<PlannedUnit, unknown>([[textUnit.planned, { unit: 'text', leg }], [voice.planned, { unit: 'voice', leg }]]),
+    config: new Map<PlannedUnit, unknown>([[textUnit.planned, { unit: 'text', leg }], [voice.planned, { unit: 'voice', leg }], [tl.planned, { unit: 'translation', leg }]]),
     credentials: (unit) => ({ key: unit === textUnit.planned ? 'text' : 'voice', leg }),
     clock,
     signal,
   });
   const requests = { speaker: request('speaker'), participant: request('participant') };
-  const starting = startCompositeBoth(plan, requests, { speaker: rec.speaker.events, participant: rec.participant.events });
+  const starting = startCompositeBoth(plan, requests, { speaker: rec.speaker.events, participant: rec.participant.events }, o.typed?.(tl.planned));
   const failure = await starting.then(() => null, (error: unknown) => error);
   const sessions = failure === null ? await starting : null;
   const emit = (leg: LegName): AdapterEvents => text.started[0].events[leg];
   const voiceOf = (leg: LegName) => voice.voices.find((v) => v.request.leg === leg);
   const of = (leg: LegName, kind: string) => rec[leg].log.filter((e) => e.kind === kind).map((e) => e.payload as Record<string, unknown>);
-  return { calls, text, voice, plan, requests, contexts, rec, sessions: sessions!, failure, emit, voiceOf, of };
+  return { calls, text, voice, tl, plan, requests, contexts, rec, sessions: sessions!, failure, emit, voiceOf, of };
 }
 
 /** A translation segment said whole and closed. */
@@ -76,10 +81,22 @@ describe('startCompositeBoth: what can start', () => {
     expect(calls).toEqual([]);
   });
 
-  it('rejects with plan_unsupported for a plan that is not a text unit and a speech unit', async () => {
+  it('rejects with plan_unsupported for a plan of one unit whose provider cannot start both legs', async () => {
     const calls: StubCalls = [];
-    const text = stubTextUnit(calls, { provider: { session: { startBoth: stubStartBoth(calls).startBoth } } });
-    const plan = { units: [text.planned], byStage: { transcription: text.planned, translation: text.planned, speech: text.planned } };
+    const text = stubTextUnit(calls);
+    const plan: RunPlan = { units: [text.planned], byStage: { transcription: text.planned, translation: text.planned, speech: text.planned } };
+    const request = { context: CONTEXTS.speaker, config: new Map(), credentials: () => ({}), clock: createVirtualClock(0), signal: new AbortController().signal };
+    const rec = recordConformance();
+    await expect(startCompositeBoth(plan, { speaker: request, participant: request }, { speaker: rec.events, participant: rec.events })).rejects.toMatchObject({ code: 'plan_unsupported' });
+    expect(calls).toEqual([]);
+  });
+
+  it('rejects with plan_unsupported for a plan of several units that is not a text unit and a speech unit', async () => {
+    const calls: StubCalls = [];
+    const startBoth = stubStartBoth(calls).startBoth;
+    const text = stubTextUnit(calls, { provider: { session: { startBoth } } });
+    const other = stubTextUnit(calls, { provider: { session: { startBoth } } });
+    const plan: RunPlan = { units: [text.planned, other.planned], byStage: { transcription: text.planned, translation: text.planned, speech: other.planned } };
     const request = { context: CONTEXTS.speaker, config: new Map(), credentials: () => ({}), clock: createVirtualClock(0), signal: new AbortController().signal };
     const rec = recordConformance();
     await expect(startCompositeBoth(plan, { speaker: request, participant: request }, { speaker: rec.events, participant: rec.events })).rejects.toMatchObject({ code: 'plan_unsupported' });
@@ -344,5 +361,129 @@ describe('startCompositeBoth: speech off, reconnects and endings', () => {
     e.segmentClosed({ ref: 2 });
     translate(h.emit('participant'), 4, 'Good morning.');
     expect(h.calls).toEqual([]);
+  });
+});
+
+describe('startCompositeBoth: typed text is the speaker leg\'s only', () => {
+  /** The typed translation answers the speaker's first typed text, under a ref of its own. */
+  function answer(h: Awaited<ReturnType<typeof both>>, text: string) {
+    const e = h.tl.sessions[0].events;
+    e.translationOpened({ ref: 1, origin: 'typed-1' });
+    e.translationText({ ref: 1, text, stableLen: text.length });
+    e.translationClosed({ ref: 1 });
+  }
+
+  it('legs on one connection: typed rows of the speaker never share a ref with either leg', async () => {
+    const h = await both({ shared: true, typed: (tl) => ({ via: 'own', translation: tl, speech: 'leg' }) });
+    // One numbering over both legs on one connection: the speaker's rows 1 and 2, the participant's 3 and 4.
+    translate(h.emit('speaker'), 2, 'おはよう。');
+    translate(h.emit('participant'), 4, 'Good morning.');
+    const counts = h.voiceOf('speaker')!.request.counts;
+    expect(h.voiceOf('participant')!.request.counts).toBe(counts);
+    const before = new Map(counts);
+    h.sessions.speaker.appendText('hi');
+    await flush();
+    answer(h, 'やあ');
+    // The typed rows take the leg's own negative refs, read by the speaker's voice.
+    expect(h.of('speaker', 'segmentOpened').map((e) => e.ref)).toEqual([2, -1, -2]);
+    expect(only(h.calls, 'voice.speak').map((c) => [c[1], c[2]])).toEqual([['speaker', 2], ['participant', 4], ['speaker', -2]]);
+    // The shared count gains the typed row alone: nothing of its audio is counted for a row of either leg.
+    expect(new Map(counts)).toEqual(new Map([...before, [-2, 1]]));
+    expect([...counts.keys()].sort((a, b) => a - b)).toEqual([-2, 2, 4]);
+    expect(h.of('speaker', 'audio').map((a) => a.ref)).toEqual([2, -2]);
+    expect(h.of('participant', 'audio').map((a) => a.ref)).toEqual([4]);
+  });
+
+  it("the participant's typed text is its text session's, whatever the speaker's route", async () => {
+    const h = await both({ typed: (tl) => ({ via: 'own', translation: tl, speech: 'leg' }) });
+    h.calls.length = 0;
+    h.sessions.participant.appendText('x');
+    h.sessions.speaker.appendText('y');
+    expect(h.calls).toContainEqual(['text.appendText', 'participant', 'x']);
+    expect(h.calls).not.toContainEqual(['text.appendText', 'speaker', 'y']);
+    expect(only(h.calls, 'translation.start')).toEqual([['translation.start', 'speaker']]);
+  });
+
+  it("stopping the speaker stops its typed translation, after the leg's own stop", async () => {
+    const h = await both({ shared: false, typed: (tl) => ({ via: 'own', translation: tl, speech: 'leg' }) });
+    h.sessions.speaker.appendText('hi');
+    await flush();
+    h.calls.length = 0;
+    await h.sessions.speaker.stop();
+    expect(h.calls).toEqual([['text.stop', 'speaker'], ['voice.close', 'speaker'], ['translation.stop', 'speaker']]);
+  });
+});
+
+describe('startCompositeBoth over a plan of one unit', () => {
+  /** Both legs over one stub unit whose provider starts both, and a stub typed translation (`tl`) beside it. */
+  async function whole(typed?: (tl: PlannedUnit) => TypedRoute) {
+    const calls: StubCalls = [];
+    const sb = stubStartBoth(calls, { shared: true });
+    const tl = stubTranslationUnit(calls);
+    const plan = planOf(stubProvider('w', { session: { startBoth: sb.startBoth } }));
+    const [unit] = plan.units;
+    const rec = { speaker: recordConformance(), participant: recordConformance() };
+    const request = (leg: LegName): StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown> => ({
+      context: CONTEXTS[leg],
+      config: new Map<PlannedUnit, unknown>([[unit, { unit: 'whole', leg }], [tl.planned, { unit: 'translation', leg }]]),
+      credentials: (u) => ({ key: u === unit ? 'whole' : 'translation', leg }),
+      clock: createVirtualClock(0),
+      signal: new AbortController().signal,
+    });
+    const requests = { speaker: request('speaker'), participant: request('participant') };
+    const events = { speaker: rec.speaker.events, participant: rec.participant.events };
+    const sessions = await startCompositeBoth(plan, requests, events, typed?.(tl.planned));
+    return { calls, sb, tl, rec, requests, events, sessions };
+  }
+
+  it("starts its provider's both legs once, each on that unit's config and credentials, with the legs' events", async () => {
+    const h = await whole();
+    expect(named(h.calls)).toEqual(['text.startBoth']);
+    const [started] = h.sb.started;
+    for (const leg of LEGS) {
+      expect(started.requests[leg]).toEqual({ ...h.requests[leg], config: { unit: 'whole', leg }, credentials: { key: 'whole', leg } });
+      expect(started.events[leg]).toBe(h.events[leg]);
+    }
+    // No route: the provider's own sessions, unchanged.
+    expect(h.sessions.speaker).toBe(started.sessions.speaker);
+    expect(h.sessions.participant).toBe(started.sessions.participant);
+  });
+
+  it('a plan of one unit whose provider starts both: only the speaker gets the typed path', async () => {
+    const h = await whole((tl) => ({ via: 'own', translation: tl, speech: null }));
+    h.calls.length = 0;
+    h.sessions.participant.appendText('x');
+    h.sessions.speaker.appendText('y');
+    expect(h.calls).toContainEqual(['text.appendText', 'participant', 'x']);
+    expect(h.calls).not.toContainEqual(['text.appendText', 'speaker', 'y']);
+    expect(only(h.calls, 'translation.start')).toEqual([['translation.start', 'speaker']]);
+    expect(h.rec.speaker.log[0]).toEqual({ kind: 'segmentOpened', payload: { ref: -1, side: 'source', origin: 'typed-1', typed: true } });
+    expect(h.rec.participant.log).toEqual([]);
+    expect(h.sessions.participant).toBe(h.sb.started[0].sessions.participant);
+  });
+
+  it('Translate off: the speaker\'s typed text is a source row only', async () => {
+    const h = await whole(() => ({ via: 'source' }));
+    h.calls.length = 0;
+    h.sessions.speaker.appendText('hi');
+    expect(h.calls).toEqual([]);
+    expect(h.rec.speaker.log.map((e) => e.kind)).toEqual(['segmentOpened', 'segmentText', 'segmentClosed']);
+  });
+
+  it('a unit that takes text keeps getting it', async () => {
+    const h = await whole(() => ({ via: 'unit' }));
+    h.calls.length = 0;
+    h.sessions.speaker.appendText('hi');
+    expect(h.calls).toEqual([['text.appendText', 'speaker', 'hi']]);
+  });
+
+  it("rejects with the provider's own error", async () => {
+    const calls: StubCalls = [];
+    const error = new LegStartError('participant', new AdapterStartError('No such key.', 'invalid_key'));
+    const sb = stubStartBoth(calls, { fails: error });
+    const plan = planOf(stubProvider('w', { session: { startBoth: sb.startBoth } }));
+    const request = { context: CONTEXTS.speaker, config: new Map(), credentials: () => ({}), clock: createVirtualClock(0), signal: new AbortController().signal };
+    const rec = recordConformance();
+    await expect(startCompositeBoth(plan, { speaker: request, participant: request }, { speaker: rec.events, participant: rec.events })).rejects.toBe(error);
   });
 });

@@ -10,7 +10,7 @@ import type { SharedSettings } from '../run/types';
 import { buildPlan, startComposite } from './composite';
 import { CompositeLeg } from './compositeLeg';
 import { unitFor } from './read';
-import { planOf, stubProvider, stubSpeechUnit, stubTextUnit, textAndSpeechPlan, type StubCalls } from './testing';
+import { planOf, stubProvider, stubSpeechUnit, stubTextUnit, stubTranslationUnit, textAndSpeechPlan, type StubCalls } from './testing';
 import type { PlanConfigs, PlannedUnit, RunPlan } from './types';
 
 const SPEAKS: SessionContext = { direction: { source: 'en', target: 'ja' }, speech: true, turns: 'auto' };
@@ -443,6 +443,86 @@ describe('startComposite over a text unit and a speech unit: speech', () => {
     await session.stop();
     expect(named(h.calls)).toEqual(['text.start', 'text.stop']);
     expect(h.said()).toEqual(['segmentOpened', 'segmentText', 'segmentClosed']);
+  });
+});
+
+describe('startComposite over a text unit and a speech unit: typed text (case 3)', () => {
+  const SPANISH: SessionContext = { direction: { source: 'en', target: 'es' }, speech: true, turns: 'auto' };
+
+  /** The speaker leg over a stub text unit that takes no text and a stub voice that answers, its typed text translated by a stub typed translation and read by the leg's voice. */
+  function typedLeg() {
+    const calls: StubCalls = [];
+    const text = stubTextUnit(calls);
+    const voice = stubSpeechUnit(calls, { answers: true });
+    const tl = stubTranslationUnit(calls);
+    const plan = textAndSpeechPlan(text.planned, voice.planned);
+    const configs: PlanConfigs = new Map<PlannedUnit, unknown>([[text.planned, { unit: 'text' }], [voice.planned, { unit: 'voice' }], [tl.planned, { unit: 'translation' }]]);
+    const request: StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown> = { context: SPANISH, config: configs, credentials: () => ({}), clock: createVirtualClock(0), signal: new AbortController().signal };
+    const rec = recordEvents();
+    const starting = startComposite(plan, request, rec.events, 'speaker', { via: 'own', translation: tl.planned, speech: 'leg' });
+    const of = (kind: string) => rec.log.filter((e) => e.kind === kind).map((e) => e.payload as Record<string, unknown>);
+    return { calls, text, voice, tl, rec, starting, of };
+  }
+
+  /** The typed translation answers the first typed text, under a ref of its own. */
+  function answer(h: ReturnType<typeof typedLeg>, text: string) {
+    const e = h.tl.sessions[0].events;
+    e.translationOpened({ ref: 9, origin: 'typed-1' });
+    e.translationText({ ref: 9, text, stableLen: text.length });
+    e.translationClosed({ ref: 9 });
+  }
+
+  it("case 3: the typed translation is read by the leg's own voice", async () => {
+    const h = typedLeg();
+    const session = await h.starting;
+    session.appendText('hi');
+    await flush();
+    answer(h, 'hola');
+    expect(h.calls).not.toContainEqual(['text.appendText', 'hi']);
+    expect(h.calls).toContainEqual(['voice.speak', 'speaker', -2, 'hola', [0, 4], 'es', undefined]);
+    expect(h.calls).toContainEqual(['voice.endUtterance', 'speaker', -2]);
+    // No second voice: the leg's own reads it, and its audio is the typed row's.
+    expect(h.calls.filter(([c]) => c === 'voice.start')).toHaveLength(1);
+    expect(h.of('segmentOpened')).toEqual([{ ref: -1, side: 'source', origin: 'typed-1', typed: true }, { ref: -2, side: 'translation', origin: 'typed-1' }]);
+    expect(h.of('audio')).toEqual([expect.objectContaining({ ref: -2, range: [0, 4] })]);
+    // The text unit's own rows are read as before, beside the typed ones.
+    translate(h.text.starts[0].events, 2, 'buenos días');
+    expect(only(h.calls, 'voice.speak').map((c) => c[2])).toEqual([-2, 2]);
+  });
+
+  it('case 3: typed text is translated while the transcription is reconnecting', async () => {
+    const h = typedLeg();
+    const session = await h.starting;
+    h.text.starts[0].events.reconnecting({ attempt: 1 });
+    session.appendText('hi');
+    await flush();
+    expect(h.calls).toContainEqual(['translation.source', 'speaker', 'typed-1', 'hi', 2, true]);
+    // And spoken, without waiting for the connection to return.
+    answer(h, 'hola');
+    expect(h.calls).toContainEqual(['voice.speak', 'speaker', -2, 'hola', [0, 4], 'es', undefined]);
+    expect(h.of('reconnected')).toEqual([]);
+  });
+
+  it('a typed translation that fails is degraded, and the leg goes on', async () => {
+    const h = typedLeg();
+    const session = await h.starting;
+    session.appendText('hi');
+    await flush();
+    h.tl.sessions[0].events.failed({ message: 'gone' });
+    expect(h.of('degraded')).toEqual([expect.objectContaining({ code: 'typed_text_failed', runStage: 'translation' })]);
+    expect(h.rec.log.map((e) => e.kind)).not.toContain('failed');
+    translate(h.text.starts[0].events, 2, 'buenos días');
+    expect(only(h.calls, 'voice.speak')).toEqual([['voice.speak', 'speaker', 2, 'buenos días', [0, 11], 'es', undefined]]);
+  });
+
+  it('stopping the leg stops its typed translation too: the text session, the voice, then the typed translation', async () => {
+    const h = typedLeg();
+    const session = await h.starting;
+    session.appendText('hi');
+    await flush();
+    h.calls.length = 0;
+    await session.stop();
+    expect(named(h.calls)).toEqual(['text.stop', 'voice.close', 'translation.stop']);
   });
 });
 

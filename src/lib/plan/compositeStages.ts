@@ -6,13 +6,17 @@
 // one numbering of the leg's rows over both, the order the three open and
 // close in, and what the failure of one does to the leg (spec §4.4, §7.4,
 // §7.5). The voice is wired as in a plan of a text unit and a speech unit
-// (`compositeLeg.ts`): to it, the two units here are one text unit.
+// (`compositeLeg.ts`): to it, the two units here are one text unit. Typed
+// text (case 1) is a source of the leg's own, handed to the same translation.
 import { AdapterStartError, LegStartError } from '../contract/adapter';
 import type { AdapterEvents, AdapterSession, Ref } from '../contract/adapter';
 import type { TranslationEvents, TranslationSession } from '../contract/translation';
 import type { LegName } from '../conversation/types';
+import { describeCause } from '../diagnostics/describeCause';
 import { CompositeLeg, type PlanRequest } from './compositeLeg';
 import { quietly } from './quietly';
+import type { TypedRoute } from './typed';
+import { withRoute } from './typedPath';
 import type { PlannedUnit, RunPlan } from './types';
 
 /** The units of a plan whose transcription and translation are apart. `translation` and `speech` may be one unit. */
@@ -44,12 +48,14 @@ interface Source { origin: string; text: string; stable: number; language?: stri
 type Said = Map<Ref, { text: string; stableLen: number; language?: string }>;
 
 /**
- * The origins the leg states for sources whose unit states none: `composite-<ref>`. A unit may state any string, so
- * an origin of its own that begins like one of these is told apart (`composite-=<its origin>`): no origin a unit
- * states can then be one the leg stated, whatever either is. Every other origin stays as its unit stated it.
+ * The origins the leg states: `composite-<ref>` for a source whose unit states none, `typed-<n>` for typed text. A
+ * unit may state any string, so an origin of its own that begins like one of these is told apart
+ * (`composite-=<its origin>`): no origin a unit states can then be one the leg stated, whatever either is. Every
+ * other origin stays as its unit stated it.
  */
 const STATED = 'composite-';
-const unitOrigin = (origin: string): string => (origin.startsWith(STATED) ? `${STATED}=${origin}` : origin);
+const TYPED = 'typed-';
+const unitOrigin = (origin: string): string => (origin.startsWith(STATED) || origin.startsWith(TYPED) ? `${STATED}=${origin}` : origin);
 
 /** A controller that aborts when `signal` does, with its reason, and may be aborted apart from it. */
 function following(signal: AbortSignal): AbortController {
@@ -101,12 +107,15 @@ class StagedLeg {
   /** Segments the unit that transcribes opened as translations, against the contract: dropped with all that follows. */
   private readonly dropped = new Set<Ref>();
   private saidUnexpected = false;
+  /** Typed texts so far: the n-th is the source of origin `typed-<n>`. */
+  private typedCount = 0;
 
   constructor(
     private readonly units: SeparateStages,
     private readonly request: PlanRequest,
     private readonly events: AdapterEvents,
     private readonly name: LegName,
+    private readonly typed: TypedRoute | null,
   ) {
     this.inner = new CompositeLeg(name, units.transcription, units.speech, request, events);
     this.starting = following(request.signal);
@@ -150,7 +159,9 @@ class StagedLeg {
     }
     this.isOpen = true;
     inner.opened();
-    return inner.session(session, () => this.stop(session));
+    const leg = inner.session(session, () => this.stop(session));
+    if (this.typed?.via === 'translation') return { ...leg, appendText: (text) => this.typedText(text) };
+    return withRoute(leg, this.typed, { leg: this.name, request, sink: this.events, voiced: inner.textEvents });
   }
 
   /** Why the start was given up: what its signal was aborted with. */
@@ -235,6 +246,28 @@ class StagedLeg {
     if (this.persons.get(origin) === person) return;
     this.persons.set(origin, person);
     for (const [ref, now] of this.said.get(origin) ?? []) this.inner.textEvents.segmentText({ ref, ...now, person });
+  }
+
+  /**
+   * Typed text (case 1): a source row of the leg's own numbering, marked typed and shown as typed, then handed to the
+   * translation closed and trimmed, as a heard source is at its close. The unit that transcribes never sees it, so
+   * a transcription that is reconnecting holds nothing up. Blank text is nothing. A translation that throws on it
+   * fails the typed text, not the leg: `degraded` (`typed_text_failed`), and the next typed text is handed as any.
+   */
+  private typedText(text: string): void {
+    const source = text.trim();
+    if (source === '' || this.state !== 'live') return;
+    const out = this.inner.textEvents;
+    const ref = this.nextRef++;
+    const origin = `${TYPED}${++this.typedCount}`;
+    out.segmentOpened({ ref, side: 'source', origin, typed: true });
+    out.segmentText({ ref, text });
+    out.segmentClosed({ ref, origin });
+    try {
+      this.translation!.source({ origin, text: source, stableLen: source.length, closed: true });
+    } catch (error) {
+      out.degraded({ code: 'typed_text_failed', message: describeCause(error), cause: error, runStage: 'translation' });
+    }
   }
 
   /** The translation's last snapshot of a source: all of it stable. */
@@ -394,9 +427,12 @@ class StagedLeg {
   }
 }
 
-/** One leg over a unit that transcribes, a unit that translates and a unit that speaks. */
-export function startStagedLeg(units: SeparateStages, request: PlanRequest, events: AdapterEvents, name: LegName): Promise<AdapterSession> {
-  return new StagedLeg(units, request, events, name).start();
+/**
+ * One leg over a unit that transcribes, a unit that translates and a unit that speaks. `typed`: where the leg's
+ * typed text goes; `translation`, the leg's own translation.
+ */
+export function startStagedLeg(units: SeparateStages, request: PlanRequest, events: AdapterEvents, name: LegName, typed: TypedRoute | null = null): Promise<AdapterSession> {
+  return new StagedLeg(units, request, events, name, typed).start();
 }
 
 const LEGS: readonly LegName[] = ['speaker', 'participant'];
@@ -407,16 +443,19 @@ const LEGS: readonly LegName[] = ['speaker', 'participant'];
  * that carries both legs has one direction too many for a translation session, which has one.
  * A leg that cannot start rejects with a `LegStartError` naming it, once the other has been stopped: the first leg
  * to fail cancels the other's start, so a leg still opening is given up, not waited for.
+ * `typed`: where the speaker's typed text goes; the participant's is its transcription's, as ever.
  */
 export async function startStagedBoth(
   units: SeparateStages,
   requests: Record<LegName, PlanRequest>,
   events: Record<LegName, AdapterEvents>,
+  typed: TypedRoute | null = null,
 ): Promise<Record<LegName, AdapterSession>> {
   // Each leg's signal: the run's, and the other leg's failure to start.
   const cancels = LEGS.map((name) => following(requests[name].signal));
   const failures: Array<{ leg: LegName; cause: unknown }> = [];
-  const started = await Promise.allSettled(LEGS.map((name, at) => startStagedLeg(units, { ...requests[name], signal: cancels[at].signal }, events[name], name).catch((cause: unknown) => {
+  const routeOf = (name: LegName) => (name === 'speaker' ? typed : null);
+  const started = await Promise.allSettled(LEGS.map((name, at) => startStagedLeg(units, { ...requests[name], signal: cancels[at].signal }, events[name], name, routeOf(name)).catch((cause: unknown) => {
     failures.push({ leg: name, cause });
     for (const cancel of cancels) cancel.abort();
     throw cause;

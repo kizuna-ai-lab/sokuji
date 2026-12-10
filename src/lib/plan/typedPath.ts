@@ -4,7 +4,7 @@
 // source row of the leg, marked typed; a translation unit of the path's own, opened on the first typed text,
 // translates it into translation rows of the leg; a voice of its own, when it has one, reads them. Its rows take
 // negative refs, so they never meet a unit's. What fails on it is `degraded`, never `failed`: the leg goes on, and
-// the next typed text tries again.
+// the next typed text tries again. `withRoute` gives a leg the path its route asks for.
 import type { AdapterEvents, AdapterSession, Ref } from '../contract/adapter';
 import type { SpeechEvents, SpeechSession } from '../contract/speech';
 import type { SourceSnapshot, TranslationEvents, TranslationSession } from '../contract/translation';
@@ -12,6 +12,7 @@ import type { LegName } from '../conversation/types';
 import { describeCause } from '../diagnostics/describeCause';
 import { quietly } from './quietly';
 import { createSpeechFeed, type SpeechFeed } from './speechFeed';
+import type { TypedRoute } from './typed';
 import type { PlannedUnit, PlanRequest } from './types';
 
 export interface TypedPathParts {
@@ -68,9 +69,12 @@ export class TypedPath {
     }, target) : null;
   }
 
-  /** A typed text: its row at once, then, with a translation, the text closed to the translation (opened on the first). */
+  /**
+   * A typed text: its row at once, then, with a translation, the text closed to the translation (opened on the first).
+   * Blank text is nothing: no row, no translation, no voice.
+   */
   append(text: string): void {
-    if (this.stopped) return;
+    if (this.stopped || text.trim() === '') return;
     const { sink, translation } = this.parts;
     const ref = this.nextRef--;
     const origin = `typed-${++this.typedCount}`;
@@ -306,4 +310,35 @@ export function withTyped(session: AdapterSession, path: TypedPath): AdapterSess
       if (own.status === 'rejected') throw own.reason;
     },
   };
+}
+
+/**
+ * A leg as a typed path is made for it. `voiced`: the events whose voice reads the leg's translations (a
+ * `CompositeLeg`'s `textEvents`), where the leg has a voice that can be asked to read; absent, it has none.
+ */
+export interface TypedLeg {
+  leg: LegName;
+  request: PlanRequest;
+  sink: AdapterEvents;
+  voiced?: AdapterEvents;
+}
+
+/**
+ * `session` with typed text going where `route` says (spec §4.3), over one typed path made for the leg now.
+ * `unit`, no route, and `translation` leave the session as it is, its typed text the unit's: a leg of separate
+ * stages takes `translation` itself, by its own translation, and no other leg has a translation unit to hand it to.
+ * `source`: a row only. `own`: the typed translation, read by the typed voice where the route names one, or by the
+ * leg's own voice (`'leg'`) through `voiced`; a leg with no voice to ask shows it unread.
+ */
+export function withRoute(session: AdapterSession, route: TypedRoute | null, leg: TypedLeg): AdapterSession {
+  const path = pathFor(route, leg);
+  return path ? withTyped(session, path) : session;
+}
+
+function pathFor(route: TypedRoute | null, { leg, request, sink, voiced }: TypedLeg): TypedPath | null {
+  if (route?.via === 'source') return new TypedPath({ leg, request, sink });
+  if (route?.via !== 'own') return null;
+  const { translation, speech } = route;
+  if (speech === 'leg') return new TypedPath({ leg, request, sink: voiced ?? sink, translation });
+  return new TypedPath({ leg, request, sink, translation, ...(speech ? { speech } : {}) });
 }

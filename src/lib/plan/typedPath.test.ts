@@ -96,6 +96,17 @@ describe('TypedPath: the typed row', () => {
       ['segmentClosed', { ref: -2, origin: 'typed-2' }],
     ]);
   });
+
+  it('a typed text of nothing but blanks is nothing: no row, no translation, no voice, and no ref taken', async () => {
+    const h = typed({ voice: {} });
+    h.path.append('');
+    h.path.append(' \n\t ');
+    await flush();
+    expect(h.sunk).toEqual([]);
+    expect(h.calls).toEqual([]);
+    h.path.append('hi');
+    expect(h.sunk[0]).toEqual(['segmentOpened', { ref: -1, side: 'source', origin: 'typed-1', typed: true }]);
+  });
 });
 
 describe('TypedPath: its translation', () => {
