@@ -42,6 +42,21 @@ interface Translator {
 /** A call a unit may throw from or reject, as a promise: a throw before its first await rejects it. */
 const call = async (run: () => Promise<void> | void): Promise<void> => run();
 
+/** What the origin of a leg's typed text begins with: its n-th is `typed-<n>`. */
+export const TYPED_ORIGIN = 'typed-';
+
+/**
+ * The row of a leg's `n`-th typed text, under `ref`: a source marked typed, its text as typed, closed at once.
+ * Returns its origin, which its translations name.
+ */
+export function typedRow(sink: AdapterEvents, ref: Ref, n: number, text: string): string {
+  const origin = `${TYPED_ORIGIN}${n}`;
+  sink.segmentOpened({ ref, side: 'source', origin, typed: true });
+  sink.segmentText({ ref, text });
+  sink.segmentClosed({ ref, origin });
+  return origin;
+}
+
 export class TypedPath {
   /** The path's one counter of rows, its sources' and its translations': -1, -2, … */
   private nextRef = -1;
@@ -76,11 +91,7 @@ export class TypedPath {
   append(text: string): void {
     if (this.stopped || text.trim() === '') return;
     const { sink, translation } = this.parts;
-    const ref = this.nextRef--;
-    const origin = `typed-${++this.typedCount}`;
-    sink.segmentOpened({ ref, side: 'source', origin, typed: true });
-    sink.segmentText({ ref, text });
-    sink.segmentClosed({ ref, origin });
+    const origin = typedRow(sink, this.nextRef--, ++this.typedCount, text);
     if (!translation) return;
     this.openVoice();
     const source = text.trim();

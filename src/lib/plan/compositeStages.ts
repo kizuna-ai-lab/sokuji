@@ -16,7 +16,7 @@ import { describeCause } from '../diagnostics/describeCause';
 import { CompositeLeg, type PlanRequest } from './compositeLeg';
 import { quietly } from './quietly';
 import type { TypedRoute } from './typed';
-import { withRoute } from './typedPath';
+import { TYPED_ORIGIN, typedRow, withRoute } from './typedPath';
 import type { PlannedUnit, RunPlan } from './types';
 
 /** The units of a plan whose transcription and translation are apart. `translation` and `speech` may be one unit. */
@@ -54,8 +54,7 @@ type Said = Map<Ref, { text: string; stableLen: number; language?: string }>;
  * other origin stays as its unit stated it.
  */
 const STATED = 'composite-';
-const TYPED = 'typed-';
-const unitOrigin = (origin: string): string => (origin.startsWith(STATED) || origin.startsWith(TYPED) ? `${STATED}=${origin}` : origin);
+const unitOrigin = (origin: string): string => (origin.startsWith(STATED) || origin.startsWith(TYPED_ORIGIN) ? `${STATED}=${origin}` : origin);
 
 /** A controller that aborts when `signal` does, with its reason, and may be aborted apart from it. */
 function following(signal: AbortSignal): AbortController {
@@ -258,11 +257,7 @@ class StagedLeg {
     const source = text.trim();
     if (source === '' || this.state !== 'live') return;
     const out = this.inner.textEvents;
-    const ref = this.nextRef++;
-    const origin = `${TYPED}${++this.typedCount}`;
-    out.segmentOpened({ ref, side: 'source', origin, typed: true });
-    out.segmentText({ ref, text });
-    out.segmentClosed({ ref, origin });
+    const origin = typedRow(out, this.nextRef++, ++this.typedCount, text);
     try {
       this.translation!.source({ origin, text: source, stableLen: source.length, closed: true });
     } catch (error) {
