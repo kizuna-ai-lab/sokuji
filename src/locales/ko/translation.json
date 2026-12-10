@@ -1571,7 +1571,8 @@
       "openaiOneKey": "이 키 하나로 OpenAI Realtime, Translate, Live를 모두 씁니다.",
       "baseUrl": "주소",
       "baseUrlPlaceholder": "주소 (예: https://openrouter.ai/api/v1)",
-      "apiKeyOptional": "API 키 (선택)"
+      "apiKeyOptional": "API 키 (선택)",
+      "keyInClear": "이 주소는 암호화되지 않는 http://를 사용하므로 API 키가 암호화되지 않은 채 전송됩니다. 신뢰할 수 있는 네트워크에서만 사용하세요."
     },
     "summary": {
       "scenario": "시나리오",

@@ -1571,7 +1571,8 @@
       "openaiOneKey": "Den här enda nyckeln gäller för OpenAI Realtime, Translate och Live.",
       "baseUrl": "Adress",
       "baseUrlPlaceholder": "Adress, till exempel https://openrouter.ai/api/v1",
-      "apiKeyOptional": "API-nyckel (valfri)"
+      "apiKeyOptional": "API-nyckel (valfri)",
+      "keyInClear": "Den här adressen använder okrypterad http://, så API-nyckeln skickas okrypterad. Använd den bara i ett nätverk du litar på."
     },
     "summary": {
       "scenario": "Scenario",

@@ -1571,7 +1571,8 @@
       "openaiOneKey": "همین یک کلید برای OpenAI Realtime، Translate و Live کار می‌کند.",
       "baseUrl": "نشانی",
       "baseUrlPlaceholder": "نشانی، مانند https://openrouter.ai/api/v1",
-      "apiKeyOptional": "کلید API (اختیاری)"
+      "apiKeyOptional": "کلید API (اختیاری)",
+      "keyInClear": "این نشانی از http:// بدون رمزگذاری استفاده می‌کند، بنابراین کلید API بدون رمزگذاری فرستاده می‌شود. فقط در شبکه‌ای مطمئن از آن استفاده کنید."
     },
     "summary": {
       "scenario": "سناریو",

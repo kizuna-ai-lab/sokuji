@@ -1571,7 +1571,8 @@
       "openaiOneKey": "Dieser eine Schlüssel gilt für OpenAI Realtime, Translate und Live.",
       "baseUrl": "Adresse",
       "baseUrlPlaceholder": "Adresse, etwa https://openrouter.ai/api/v1",
-      "apiKeyOptional": "API-Schlüssel (optional)"
+      "apiKeyOptional": "API-Schlüssel (optional)",
+      "keyInClear": "Diese Adresse verwendet unverschlüsseltes http://, daher wird der API-Schlüssel unverschlüsselt gesendet. Verwenden Sie sie nur in einem Netzwerk, dem Sie vertrauen."
     },
     "summary": {
       "scenario": "Szenario",

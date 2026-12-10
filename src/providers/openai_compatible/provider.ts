@@ -11,7 +11,7 @@ import { textModelSettingsView } from '../../components/providers/TextModelSetti
 import { TL } from '../../lib/lineup/types';
 import type { UnitDefinition } from '../../lib/run/types';
 import type { CredentialsMissing, Provider } from '../../lib/provider/types';
-import { compatibleAddressProblem } from '../../lib/textModel/address';
+import { compatibleAddressProblem, sendsKeyInClear } from '../../lib/textModel/address';
 import { createTextModelCheck, type TextModelCheckDeps } from '../../lib/textModel/check';
 import { ADDRESS_WORDS } from '../../lib/textModel/client';
 import { textModelLanguages } from '../../lib/textModel/languages';
@@ -64,6 +64,8 @@ export const openaiCompatibleProvider: Provider<TextModelSettings, CompatibleTex
       const apiKey = (values.apiKey ?? '').trim();
       return apiKey ? { baseUrl, apiKey } : { baseUrl };
     },
+    // A service on another machine of the network over plain http is accepted; a key sent to it is said to go unencrypted.
+    caution: (values) => (sendsKeyInClear(values.baseUrl ?? '', values.apiKey ?? '') ? 'setup.credentials.keyInClear' : null),
   },
   check: createCompatibleTextCheck(),
   // The address and the key are credentials: a change of either checks again by itself.

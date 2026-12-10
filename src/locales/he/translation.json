@@ -1571,7 +1571,8 @@
       "openaiOneKey": "המפתח האחד הזה משמש את OpenAI Realtime,‏ Translate ו-Live.",
       "baseUrl": "כתובת",
       "baseUrlPlaceholder": "כתובת, למשל https://openrouter.ai/api/v1",
-      "apiKeyOptional": "מפתח API (אופציונלי)"
+      "apiKeyOptional": "מפתח API (אופציונלי)",
+      "keyInClear": "הכתובת הזו משתמשת ב-http:// ללא הצפנה, ולכן מפתח ה-API נשלח בלי הצפנה. מומלץ להשתמש בה רק ברשת מהימנה."
     },
     "summary": {
       "scenario": "תרחיש",

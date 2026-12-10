@@ -1571,7 +1571,8 @@
       "openaiOneKey": "ఈ ఒక్క కీ OpenAI Realtime, Translate, Live మూడింటికీ పని చేస్తుంది.",
       "baseUrl": "చిరునామా",
       "baseUrlPlaceholder": "చిరునామా, ఉదా. https://openrouter.ai/api/v1",
-      "apiKeyOptional": "API కీ (ఐచ్ఛికం)"
+      "apiKeyOptional": "API కీ (ఐచ్ఛికం)",
+      "keyInClear": "ఈ చిరునామా ఎన్‌క్రిప్షన్ లేని http://ని ఉపయోగిస్తుంది, కాబట్టి API కీ ఎన్‌క్రిప్ట్ కాకుండానే పంపబడుతుంది. నమ్మకమైన నెట్‌వర్క్‌లో మాత్రమే దీన్ని ఉపయోగించండి."
     },
     "summary": {
       "scenario": "సన్నివేశం",

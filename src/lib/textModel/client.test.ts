@@ -408,8 +408,8 @@ describe('a chat completion: a compatible service it cannot reach', () => {
   it('without an address that can be used it sends nothing, and says why', async () => {
     const s = service(reply('a'));
     await expect(ask(s.transport, { service: 'compatible', baseUrl: undefined })).resolves.toMatchObject({ ok: false, failure: { code: 'refused' } });
-    await expect(ask(s.transport, { service: 'compatible', baseUrl: 'http://192.168.1.10:11434/v1' })).resolves.toEqual({
-      ok: false, failure: { code: 'refused', message: 'The address must start with https:// (http:// only for this computer).' },
+    await expect(ask(s.transport, { service: 'compatible', baseUrl: 'ftp://192.168.1.10:11434/v1' })).resolves.toEqual({
+      ok: false, failure: { code: 'refused', message: 'The address must start with http:// or https://.' },
     });
     expect(s.sent).toHaveLength(0);
   });

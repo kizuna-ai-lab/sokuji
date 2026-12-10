@@ -114,6 +114,16 @@ describe('CredentialForm — a credential choice (F4; Stage 2 Volcengine AST2, r
     expect(container.querySelector('.credential-choice-group')).toBeNull();
   });
 
+  it('shows a caution about what was entered under the fields, which disables nothing', () => {
+    const onCheck = vi.fn();
+    const { rerender } = render(<CredentialForm fields={[appId, token]} values={{ appId: 'a1', accessToken: 't1' }} readiness={unknown} onChange={vi.fn()} onCheck={onCheck} caution="setup.credentials.keyInClear" />);
+    expect(screen.getByRole('note')).toHaveTextContent('setup.credentials.keyInClear');
+    expect(screen.getByRole('note')).toHaveClass('validation-message', 'caution');
+    expect(document.querySelector('.validate-button')).toBeEnabled();
+    rerender(<CredentialForm fields={[appId, token]} values={{ appId: 'a1', accessToken: 't1' }} readiness={unknown} onChange={vi.fn()} onCheck={onCheck} caution={null} />);
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
   it("is styled as Palabra's group: a column, and the segmented control's active fill (compiled Settings.scss)", () => {
     const { css } = compile(resolve(__dirname, '../Settings/Settings.scss'));
     expect(css).toMatch(/\.credential-choice-group \{[^}]*flex-direction: column;/);

@@ -27,10 +27,20 @@ describe('a compatible service', () => {
 
   it('needs an address, and one it can use; a key may be left out', () => {
     expect(read('')).toEqual({ missing: 'No address was given for the compatible service.', code: ADDRESS_MISSING });
-    expect(read('http://api.example.com/v1')).toEqual({ missing: 'The address must start with https:// (http:// only for this computer).', code: ADDRESS_INVALID });
+    expect(read('ftp://api.example.com/v1')).toEqual({ missing: 'The address must start with http:// or https://.', code: ADDRESS_INVALID });
+    expect(read('http://192.168.1.10:11434/v1')).toEqual({ baseUrl: 'http://192.168.1.10:11434/v1' });
     expect(read('https://user:pw@api.example.com/v1')).toMatchObject({ code: ADDRESS_INVALID });
     expect(read('  http://localhost:11434/v1  ')).toEqual({ baseUrl: 'http://localhost:11434/v1' });
     expect(read('https://api.example.com/v1', ' test-key-0000 ')).toEqual({ baseUrl: 'https://api.example.com/v1', apiKey: 'test-key-0000' });
+  });
+
+  it('cautions that the key is sent in the clear when it goes with plain http off this computer, and stops nothing', () => {
+    const caution = (baseUrl: string, apiKey: string) => p.credentials.caution?.({ baseUrl, apiKey }) ?? null;
+    expect(caution('http://192.168.1.10:11434/v1', 'test-key-0000')).toBe('setup.credentials.keyInClear');
+    expect(read('http://192.168.1.10:11434/v1', 'test-key-0000')).toEqual({ baseUrl: 'http://192.168.1.10:11434/v1', apiKey: 'test-key-0000' });
+    expect(caution('http://192.168.1.10:11434/v1', '')).toBeNull();
+    expect(caution('http://localhost:11434/v1', 'test-key-0000')).toBeNull();
+    expect(caution('https://api.example.com/v1', 'test-key-0000')).toBeNull();
   });
 
   it('shows the address and an optional key, the address first', () => {

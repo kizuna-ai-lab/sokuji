@@ -323,6 +323,11 @@ export interface Provider<S, K extends { missing?: never } & object, C extends {
     /** A setting that picks which fields show, drawn by the credential form above them (F4). */
     choice?: CredentialChoice;
     /**
+     * A caution about the values entered, as an i18n key, drawn by the credential form under the fields; null when
+     * there is none. It stops nothing: what `read` accepts is still used.
+     */
+    caution?(values: CredentialValues): string | null;
+    /**
      * Where the credentials are stored when several providers share one key (the three OpenAI
      * providers, owner 2026-11-15): read from `settings.<key>.<field>`, else the first non-empty
      * `settings.<fallback>.<field>`; always written to `settings.<key>.<field>`.

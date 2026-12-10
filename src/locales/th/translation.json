@@ -1571,7 +1571,8 @@
       "openaiOneKey": "คีย์เดียวนี้ใช้ได้กับ OpenAI Realtime, Translate และ Live",
       "baseUrl": "ที่อยู่",
       "baseUrlPlaceholder": "ที่อยู่ เช่น https://openrouter.ai/api/v1",
-      "apiKeyOptional": "คีย์ API (ไม่บังคับ)"
+      "apiKeyOptional": "คีย์ API (ไม่บังคับ)",
+      "keyInClear": "ที่อยู่นี้ใช้ http:// ที่ไม่เข้ารหัส คีย์ API จึงถูกส่งไปโดยไม่เข้ารหัส ใช้เฉพาะในเครือข่ายที่ไว้ใจได้เท่านั้น"
     },
     "summary": {
       "scenario": "สถานการณ์",

@@ -1571,7 +1571,8 @@
       "openaiOneKey": "Этот один ключ подходит для OpenAI Realtime, Translate и Live.",
       "baseUrl": "Адрес",
       "baseUrlPlaceholder": "Адрес, например https://openrouter.ai/api/v1",
-      "apiKeyOptional": "API-ключ (необязательно)"
+      "apiKeyOptional": "API-ключ (необязательно)",
+      "keyInClear": "Этот адрес использует http:// без шифрования, поэтому API-ключ передаётся в открытом виде. Используйте его только в доверенной сети."
     },
     "summary": {
       "scenario": "Сценарий",

@@ -1571,7 +1571,8 @@
       "openaiOneKey": "এই একটি কী-ই OpenAI Realtime, Translate ও Live-এ কাজ করে।",
       "baseUrl": "ঠিকানা",
       "baseUrlPlaceholder": "ঠিকানা, যেমন https://openrouter.ai/api/v1",
-      "apiKeyOptional": "API কী (ঐচ্ছিক)"
+      "apiKeyOptional": "API কী (ঐচ্ছিক)",
+      "keyInClear": "এই ঠিকানাটি এনক্রিপশনহীন http:// ব্যবহার করে, তাই API কী এনক্রিপশন ছাড়াই পাঠানো হয়। শুধু বিশ্বস্ত নেটওয়ার্কে এটি ব্যবহার করুন।"
     },
     "summary": {
       "scenario": "দৃশ্যকল্প",
