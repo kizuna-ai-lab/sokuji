@@ -85,7 +85,7 @@ describe('opening', () => {
     const b = await open(config({ tts: TTS, asrFirst: false }), speaking);
     expect(b.calls).toEqual(['translation', 'asr', 'tts', 'turns']);
     expect(b.translation.inits[0]).toEqual({ sourceLang: 'ja', targetLang: 'en', modelId: 'mt-a', device: 'auto', variant: undefined, asrModel: 'asr-a', ttsModel: 'tts-a' });
-    expect(a.turns.inits[0]).toEqual({ turns: 'auto', vad: { threshold: 0.3, minSilenceDuration: 1.4, minSpeechDuration: 0.4 }, limit: { maxSpeechSeconds: 19 } });
+    expect(a.turns.inits[0]).toEqual({ turns: 'auto', vad: { threshold: 0.3, minSilenceDuration: 1.4, minSpeechDuration: 0.4 }, limit: { maxSpeechSeconds: 19 }, cutBack: true });
     conformant(a.log, speaking);
     conformant(b.log, speaking);
   });
@@ -103,6 +103,23 @@ describe('opening', () => {
     expect(cutting.asr.inits[0]).not.toHaveProperty('partials');
     const live = await open(config({ asr }), silent, undefined, async () => null);
     expect(live.asr.inits[0]).toMatchObject({ partials: true });
+  });
+
+  it('an offline recognizer asks the turn detector to cut back; a streaming one does not', async () => {
+    const offline = await open(config());
+    expect(offline.turns.inits[0]).toMatchObject({ cutBack: true });
+    const streaming = await open(config({ asr: { modelId: 'asr-a', device: 'auto', streaming: true } }));
+    expect(streaming.turns.inits[0]).not.toHaveProperty('cutBack');
+  });
+
+  it("an end mark's back reaches the sidecar with it", async () => {
+    const t = await open(config());
+    t.turns.mark('start');
+    t.turns.mark('end', 512);
+    t.turns.mark('start');
+    t.turns.mark('end');
+    expect(t.asr.marks).toEqual(['start', 'end', 'start', 'end']);
+    expect(t.asr.backs).toEqual([undefined, 512, undefined, undefined]);
   });
 
   it('says each model loaded, and hands each plan to the host (#578 ruling 14)', async () => {

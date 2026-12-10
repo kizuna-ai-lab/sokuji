@@ -57,6 +57,17 @@ describe('NativeAsrClient', () => {
     ]);
   });
 
+  it('sendVadMark with back sends it; without, the message is unchanged', () => {
+    const conn = new FakeSidecarConnection();
+    const c = new NativeAsrClient(conn);
+    c.sendVadMark('end', 8000);
+    c.sendVadMark('end');
+    expect(conn.sent).toEqual([
+      { type: 'vad_mark', event: 'end', back: 8000 },
+      { type: 'vad_mark', event: 'end' },
+    ]);
+  });
+
   it('fires onError for an id-less feeder error but not for a late id-carrying one', () => {
     const conn = new FakeSidecarConnection();
     const c = new NativeAsrClient(conn);

@@ -29,6 +29,8 @@ export class FakeNativeAsr implements NativeAsrLike {
   inits: Array<Parameters<NativeAsrLike['init']>[0]> = [];
   fed: Int16Array[] = [];
   marks: string[] = [];
+  /** Each mark's `back`, in the order of `marks`. */
+  backs: Array<number | undefined> = [];
   /** What reached the sidecar, in order: `audio`, then each mark's event. */
   order: string[] = [];
   flushes = 0;
@@ -40,7 +42,7 @@ export class FakeNativeAsr implements NativeAsrLike {
   ready(report: NativeInitReport = REPORT) { this.loading.resolve(report); }
   failInit(message: string) { this.loading.reject(new Error(message)); }
   feedAudio(pcm: Int16Array) { this.fed.push(new Int16Array(pcm)); this.order.push('audio'); }
-  sendVadMark(event: VadMarkEvent) { this.marks.push(event); this.order.push(event); }
+  sendVadMark(event: VadMarkEvent, back?: number) { this.marks.push(event); this.backs.push(back); this.order.push(event); }
   flush() { this.flushes++; return this.flushResult; }
   dispose() { this.disposes++; }
   partial(text: string, live?: LivePartial) { if (live) this.onPartialResult?.(text, live); else this.onPartialResult?.(text); }
@@ -141,7 +143,7 @@ export class FakeNativeTurns implements NativeTurnsLike {
   dispose() { this.disposes++; }
   /** The detector's output, in the order the test calls it. */
   audio(pcm: Int16Array) { this.onAudio?.(pcm); }
-  mark(event: VadMarkEvent) { this.onMark?.(event); }
+  mark(event: VadMarkEvent, back?: number) { this.onMark?.(event, back); }
   drained() { this.onDrained?.(); }
   fail(message: string) { this.onError?.(message); }
 }

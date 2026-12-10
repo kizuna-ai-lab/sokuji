@@ -54,9 +54,10 @@ export class NativeAsrClient {
   }
 
   /** Forward a client-VAD edge to the sidecar (fire-and-forget; interleaves
-   *  with the binary PCM in connection order). */
-  sendVadMark(event: VadMarkEvent): void {
-    this.conn.send({ type: 'vad_mark', event });
+   *  with the binary PCM in connection order). `back`: on a cap's `end`, how
+   *  many 16 kHz samples before the mark the turn detector cut (at a pause). */
+  sendVadMark(event: VadMarkEvent, back?: number): void {
+    this.conn.send(typeof back === 'number' && back > 0 ? { type: 'vad_mark', event, back } : { type: 'vad_mark', event });
   }
 
   async flush(): Promise<void> { await this.conn.request({ type: 'asr_flush' }); }

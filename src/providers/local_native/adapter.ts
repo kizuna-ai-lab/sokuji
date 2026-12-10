@@ -323,7 +323,7 @@ class NativeSession implements AdapterSession {
   private async loadTurns(): Promise<void> {
     const { turns, request, config } = this;
     turns.onAudio = (pcm) => { if (!this.ended) this.asr.feedAudio(pcm); };
-    turns.onMark = (event) => this.turnMark(event);
+    turns.onMark = (event, back) => this.turnMark(event, back);
     turns.onDrained = () => this.flushSidecar();
     turns.onError = (message) => this.fatal(`Turn detection stopped: ${message}`);
     // Under manual turns the held key ends the turn.
@@ -338,7 +338,11 @@ class NativeSession implements AdapterSession {
         settled = true;
         reject(new Error('Turn detector init timeout'));
       }, VAD_INIT_TIMEOUT_MS);
-      turns.init({ turns: request.context.turns, vad: config.vad, limit: config.limit, ...(turnPort ? { turnPort } : {}) }).then(
+      // An offline recognizer holds the open segment, so a cap can cut back at the last pause; a streaming one has
+      // recognized it already and cuts where the cap falls.
+      const cutBack = config.asr.streaming ? {} : { cutBack: true };
+      const port = turnPort ? { turnPort } : {};
+      turns.init({ turns: request.context.turns, vad: config.vad, limit: config.limit, ...port, ...cutBack }).then(
         () => { if (settled) return; settled = true; cancel(); resolve(); },
         (error: unknown) => { if (settled) return; settled = true; cancel(); reject(error); },
       );
@@ -368,9 +372,9 @@ class NativeSession implements AdapterSession {
    * A turn edge, sent to the sidecar as it comes (`confirm` included: live text waits for it). A `cancel` of the segment
    * whose live text is shown takes that text back; one of a segment never shown leaves the utterance awaiting its final alone.
    */
-  private turnMark(event: VadMarkEvent): void {
+  private turnMark(event: VadMarkEvent, back?: number): void {
     if (this.ended) return;
-    this.asr.sendVadMark(event);
+    this.asr.sendVadMark(event, back);
     if (event === 'start') {
       this.liveSeg = ++this.starts;
       this.frame('out', 'local.native.speech_start', {});
