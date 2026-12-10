@@ -126,7 +126,8 @@ export function anchorEnd(settled: readonly string[], hyp: readonly string[], m 
   return whole || best <= Math.floor(n / 3) ? bj : -1;
 }
 
-interface Hyp { text: string; toks: Token[] }
+/** A re-run's hypothesis and `at`, the end of the audio window it was run on. */
+interface Hyp { text: string; toks: Token[]; at: number }
 
 const norms = (toks: readonly Token[]): string[] => toks.map((t) => t.norm);
 const ALNUM = /^[\p{L}\p{N}]$/u;
@@ -147,6 +148,7 @@ export class Commit {
   private sameSince = 0;
   /** Text taken after the last settled token (a trailing mark at a pause); later text must not repeat it. */
   private takenTail = '';
+  private settledAtSec = 0;
 
   constructor(opts: Partial<CommitOptions> = {}) {
     this.opts = { ...COMMIT_DEFAULTS, ...opts };
@@ -154,6 +156,14 @@ export class Commit {
 
   get settled(): string {
     return this.settledText;
+  }
+
+  /**
+   * Audio seconds the settled text was heard in: at the last settle, the window end of the oldest of the agreeing
+   * runs (every one of them has the settled text). 0 while nothing is settled.
+   */
+  get settledAt(): number {
+    return this.settledAtSec;
   }
 
   /**
@@ -179,7 +189,7 @@ export class Commit {
       this.sameSince = at;
     }
     this.prevNorms = n;
-    this.hyps.push({ text: hypothesis, toks });
+    this.hyps.push({ text: hypothesis, toks, at });
     if (this.hyps.length > this.opts.agree) this.hyps.shift();
 
     const newest = this.hyps[this.hyps.length - 1];
@@ -206,6 +216,7 @@ export class Commit {
       this.settledText += head + newest.text.slice(rest[0].end, to);
       this.takenTail = lift ? trail : '';
       this.settledNorms.push(...norms(rest.slice(0, c)));
+      this.settledAtSec = this.hyps[0].at;
       return { settled: this.settledText, tentative: newest.text.slice(to) };
     }
     return this.view(newest, r0);
