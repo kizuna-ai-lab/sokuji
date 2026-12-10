@@ -318,6 +318,21 @@ class AsrStream:
             pass  # finalizers must never raise (see TtsModel.__del__)
 
 
+_TRANSCRIPT_STYLES = {"default": _ffi.SK_ASR_STYLE_DEFAULT, "verbatim": _ffi.SK_ASR_STYLE_VERBATIM,
+                      "clean": _ffi.SK_ASR_STYLE_CLEAN}
+
+
+def _asr_options(language: str | None, transcript_style: str | None) -> "_ffi.sk_asr_options":
+    """Options for one run or stream. A model without styles ignores the style (see capabilities)."""
+    if transcript_style is None:
+        style = _ffi.SK_ASR_STYLE_DEFAULT
+    elif transcript_style in _TRANSCRIPT_STYLES:
+        style = _TRANSCRIPT_STYLES[transcript_style]
+    else:
+        raise ValueError(f"transcript_style must be one of {sorted(_TRANSCRIPT_STYLES)}, got {transcript_style!r}")
+    return _ffi.sk_asr_options(language.encode() if language else None, style)
+
+
 class AsrModel:
     """A loaded ASR model. Compute on one model is serialised by the library."""
 
@@ -327,7 +342,7 @@ class AsrModel:
         self.capabilities = caps
         self._stream = None     # the at-most-one open stream (a stream must never outlive its model)
 
-    def run(self, pcm, language: str | None = None, on_poll=None) -> str:
+    def run(self, pcm, language: str | None = None, on_poll=None, transcript_style: str | None = None) -> str:
         if self._h is None:
             raise NativeError(_ffi.SK_ERR_NOT_INITIALISED, "sk_asr_run: model is unloaded")
         arr, n = _pcm(pcm)
@@ -342,18 +357,20 @@ class AsrModel:
             got.append(text.decode("utf-8", "replace"))
             return True
 
+        opts = _asr_options(language, transcript_style)
         cb = _ffi.TEXT_CB(_cb)
-        status = self._lib.sk_asr_run(self._h, ctypes.cast(arr, ctypes.POINTER(ctypes.c_float)), n,
-                                      language.encode() if language else None, cb, None)
+        status = self._lib.sk_asr_run_opts(self._h, ctypes.cast(arr, ctypes.POINTER(ctypes.c_float)), n,
+                                           ctypes.byref(opts), cb, None)
         if status != _ffi.SK_OK:
             _raise(self._lib, status, "sk_asr_run")
         return got[0] if got else ""
 
-    def open_stream(self, language: str | None = None) -> AsrStream:
+    def open_stream(self, language: str | None = None, transcript_style: str | None = None) -> AsrStream:
         if self._h is None:
             raise NativeError(_ffi.SK_ERR_NOT_INITIALISED, "sk_asr_stream_open: model is unloaded")
+        opts = _asr_options(language, transcript_style)
         out = ctypes.c_void_p()
-        status = self._lib.sk_asr_stream_open(self._h, language.encode() if language else None, ctypes.byref(out))
+        status = self._lib.sk_asr_stream_open_opts(self._h, ctypes.byref(opts), ctypes.byref(out))
         if status != _ffi.SK_OK:
             _raise(self._lib, status, "sk_asr_stream_open")
         st = AsrStream(self._lib, out.value, self)
