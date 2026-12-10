@@ -35,7 +35,7 @@ export interface NativeTtsReady extends NativeInitReport {
 }
 
 export interface NativeAsrLike {
-  init(o: { language: string; modelId: string; device: NativeDevice; variant?: string; partials?: boolean }): Promise<NativeInitReport>;
+  init(o: { language: string; modelId: string; device: NativeDevice; variant?: string; partials?: boolean; transcriptStyle?: 'clean' }): Promise<NativeInitReport>;
   /** Contract-rate pcm, sent as is: the socket copies it. */
   feedAudio(pcm: Int16Array): void;
   /**
@@ -116,7 +116,8 @@ export function nativeAsr(clock: Clock, conn: ISidecarConnection = new SidecarCo
     onResult: null,
     onError: null,
     onClosed: null,
-    init: ({ language, modelId, device, variant, partials }) => client.init(language, modelId, SAMPLE_RATE, device, variant, partials),
+    init: ({ language, modelId, device, variant, partials, transcriptStyle }) =>
+      client.init(language, modelId, SAMPLE_RATE, device, variant, partials, transcriptStyle),
     feedAudio: (pcm) => client.feedAudio(pcm, SAMPLE_RATE),
     sendVadMark: (event, back) => client.sendVadMark(event, back),
     flush: () => client.flush(),

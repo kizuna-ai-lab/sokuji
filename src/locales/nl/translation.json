@@ -1093,6 +1093,8 @@
     "cloneOnly": "Alleen modellen die een stem kunnen klonen",
     "liveText": "Tekst tonen tijdens het spreken",
     "liveTextHelp": "Voert de spraakherkenning tijdens het spreken opnieuw uit, zodat tekst en vertalingen eerder verschijnen. Gebruikt meer GPU of CPU.",
+    "removeFillers": "Stopwoorden weglaten",
+    "removeFillersHelp": "Laat aarzelklanken zoals ‘um’, ‘えっと’ en ‘呃’ weg, en in het Engels ook veel haperingen, zodat de vertaling schonere zinnen krijgt. Woorden zoals ‘なんか’ of ‘那个’ blijven meestal staan, en een antwoord dat alleen ‘mm’ is, levert misschien geen tekst op. Alleen Cohere Transcribe 2-modellen kunnen dit.",
     "faster": "Sneller",
     "gradeNone": "Nauwkeurigheid in {{language}} is niet gemeten",
     "speedNone": "Snelheid is niet gemeten",

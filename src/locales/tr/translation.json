@@ -1093,6 +1093,8 @@
     "cloneOnly": "Yalnızca ses klonlayabilen modeller",
     "liveText": "Konuşurken metni göster",
     "liveTextHelp": "Konuşma sırasında tanıyıcıyı yeniden çalıştırır; metin ve çeviriler daha erken görünür. Daha fazla GPU veya CPU kullanır.",
+    "removeFillers": "Dolgu sözcüklerini kaldır",
+    "removeFillersHelp": "“um”, “えっと” ve “呃” gibi duraksama seslerini, İngilizcede ise takılmaların çoğunu da atar; böylece çeviri daha temiz cümleler alır. “なんか” ya da “那个” gibi sözcükler genellikle kalır ve yalnızca “mm” olan bir yanıt metin vermeyebilir. Bunu yalnızca Cohere Transcribe 2 modelleri yapabilir.",
     "faster": "Daha hızlı",
     "gradeNone": "{{language}} doğruluğu ölçülmedi",
     "speedNone": "Hız ölçülmedi",

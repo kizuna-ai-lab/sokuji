@@ -160,9 +160,11 @@ def test_second_init_log_keeps_first_trampoline_alive():
 
 ASR_GGUF = os.environ.get("SK_TEST_ASR_GGUF")
 STREAM_GGUF = os.environ.get("SK_TEST_ASR_STREAM_GGUF")
+STYLE_GGUF = os.environ.get("SK_TEST_ASR_STYLE_GGUF")    # a cohere_v2 GGUF (Cohere Transcribe 2 or its nano)
 TRANSLATE_GGUF = os.environ.get("SK_TEST_TRANSLATE_GGUF")
 needs_asr = pytest.mark.skipif(not (HAVE_TREE and ASR_GGUF), reason="needs a built tree and SK_TEST_ASR_GGUF")
 needs_stream = pytest.mark.skipif(not (HAVE_TREE and STREAM_GGUF), reason="needs a built tree and SK_TEST_ASR_STREAM_GGUF")
+needs_style = pytest.mark.skipif(not (HAVE_TREE and STYLE_GGUF), reason="needs a built tree and SK_TEST_ASR_STYLE_GGUF")
 needs_translate = pytest.mark.skipif(not (HAVE_TREE and TRANSLATE_GGUF), reason="needs a built tree and SK_TEST_TRANSLATE_GGUF")
 
 
@@ -182,9 +184,13 @@ def test_asr_load_run_cancel():
     m = sokuji_native.asr_load(ASR_GGUF, cpu)
     assert m.capabilities.native_sample_rate == 16000 and "en" in m.capabilities.languages
     assert m.capabilities.supports_streaming is False
+    assert m.capabilities.supports_transcript_style is False   # ABI 4: only cohere_v2 has it
     pcm = _jfk()
     text = m.run(pcm, "en")
     assert "ask not" in text.lower()
+    assert m.run(pcm, "en", transcript_style="clean") == text   # a model without styles ignores the style
+    with pytest.raises(ValueError):
+        m.run(pcm, "en", transcript_style="tidy")
     assert m.run(pcm[:0], "en") == ""
     polls = []
     with pytest.raises(sokuji_native.NativeError) as e:
@@ -198,13 +204,26 @@ def test_asr_load_run_cancel():
         sokuji_native.asr_load("/nonexistent.gguf")
 
 
+@needs_style
+def test_asr_transcript_style_on_a_model_that_has_styles():
+    sokuji_native.init()
+    m = sokuji_native.asr_load(STYLE_GGUF)
+    assert m.capabilities.supports_transcript_style is True
+    pcm = _jfk()
+    for style in ("verbatim", "clean"):
+        assert "ask not" in m.run(pcm, "en", transcript_style=style).lower()
+    m.unload()
+
+
 @needs_stream
 def test_asr_stream_prefix_and_finalize():
     sokuji_native.init()
     m = sokuji_native.asr_load(STREAM_GGUF)
     assert m.capabilities.supports_streaming
     pcm = _jfk()
-    st = m.open_stream("en")
+    with pytest.raises(ValueError):
+        m.open_stream("en", transcript_style="tidy")    # refused before a stream opens
+    st = m.open_stream("en", transcript_style="verbatim")   # a model without styles ignores it
     with pytest.raises(sokuji_native.NativeError):
         m.open_stream("en")                     # one stream per model
     last = ""

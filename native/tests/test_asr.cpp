@@ -53,6 +53,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < caps.n_languages; ++i) if (std::strcmp(caps.languages[i], "en") == 0) saw_en = true;
     assert(saw_en);
     assert(caps.supports_streaming == false);                          // whisper: batch only
+    assert(caps.supports_transcript_style == false);                   // whisper has no style (ABI 4)
     assert(sk_asr_capabilities(nullptr, &caps) == SK_ERR_INVALID_ARGUMENT);
 
     // ---- Task 2: batch run + cancellation ----
@@ -84,6 +85,43 @@ int main(int argc, char **argv) {
     assert(sk_asr_run(m, jfk.data(), jfk.size(), "en", on_text, &again) == SK_OK);
     assert(!again.text.empty());
     assert(sk_asr_run(nullptr, jfk.data(), jfk.size(), "en", on_text, &again) == SK_ERR_INVALID_ARGUMENT);
+
+    // ---- ABI 4: per-call options. NULL = defaults; a style on a model without one is ignored ----
+    Collect via_opts;
+    sk_asr_options ro = {};
+    ro.language = "en";
+    ro.transcript_style = SK_ASR_STYLE_CLEAN;                            // whisper: decodes its default
+    assert(sk_asr_run_opts(m, jfk.data(), jfk.size(), &ro, on_text, &via_opts) == SK_OK);
+    assert(via_opts.text == again.text);
+    Collect null_opts;
+    assert(sk_asr_run_opts(m, jfk.data(), jfk.size(), nullptr, on_text, &null_opts) == SK_OK && !null_opts.text.empty());
+    ro.transcript_style = 3;                                             // outside SK_ASR_STYLE_*
+    assert(sk_asr_run_opts(m, jfk.data(), jfk.size(), &ro, on_text, &via_opts) == SK_ERR_INVALID_ARGUMENT);
+    assert(std::strstr(sk_last_error(), "transcript_style") != nullptr);
+    sk_asr_stream *bad = nullptr;
+    assert(sk_asr_stream_open_opts(m, &ro, &bad) == SK_ERR_INVALID_ARGUMENT && bad == nullptr);
+
+    // A model with a style (cohere_v2, e.g. Cohere Transcribe 2 Nano): verbatim and clean both run.
+    const char *style_gguf = std::getenv("SK_TEST_ASR_STYLE_GGUF");
+    if (style_gguf && *style_gguf) {
+        sk_asr_model *cm = nullptr;
+        assert(sk_asr_load(style_gguf, cpu, &cm) == SK_OK);
+        sk_asr_caps ccaps = {};
+        assert(sk_asr_capabilities(cm, &ccaps) == SK_OK && ccaps.supports_transcript_style);
+        sk_asr_options co = {};
+        co.language = "en";
+        Collect verbatim, clean;
+        co.transcript_style = SK_ASR_STYLE_VERBATIM;
+        assert(sk_asr_run_opts(cm, jfk.data(), jfk.size(), &co, on_text, &verbatim) == SK_OK);
+        co.transcript_style = SK_ASR_STYLE_CLEAN;
+        assert(sk_asr_run_opts(cm, jfk.data(), jfk.size(), &co, on_text, &clean) == SK_OK);
+        std::printf("test_asr: %s verbatim -> %s\ntest_asr: %s clean -> %s\n", ccaps.arch, verbatim.text.c_str(),
+                    ccaps.arch, clean.text.c_str());
+        assert(verbatim.text.find("country") != std::string::npos && clean.text.find("country") != std::string::npos);
+        sk_asr_unload(cm);
+    } else {
+        std::printf("test_asr: SK_TEST_ASR_STYLE_GGUF not set, transcript style block skipped\n");
+    }
 
     // ---- Task 3: streaming (whisper cannot stream; moonshine-streaming-tiny can) ----
     sk_asr_stream *no = nullptr;

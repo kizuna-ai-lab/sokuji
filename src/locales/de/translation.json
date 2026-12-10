@@ -1093,6 +1093,8 @@
     "cloneOnly": "Nur Modelle, die eine Stimme klonen können",
     "liveText": "Text während des Sprechens anzeigen",
     "liveTextHelp": "Führt die Spracherkennung während des Sprechens erneut aus, damit Text und Übersetzungen früher erscheinen. Braucht mehr GPU oder CPU.",
+    "removeFillers": "Füllwörter entfernen",
+    "removeFillersHelp": "Lässt Zögerlaute wie „um“, „えっと“ und „呃“ weg, im Englischen auch viele Stotterer, damit die Übersetzung sauberere Sätze bekommt. Wörter wie „なんか“ oder „那个“ bleiben meist stehen, und eine Antwort, die nur „mm“ ist, ergibt eventuell keinen Text. Nur Cohere-Transcribe-2-Modelle können das.",
     "faster": "Schneller",
     "gradeNone": "Genauigkeit für {{language}} wurde nicht gemessen",
     "speedNone": "Geschwindigkeit wurde nicht gemessen",

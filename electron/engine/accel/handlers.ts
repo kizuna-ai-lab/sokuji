@@ -3,7 +3,7 @@
  * its engine for the Logs and the engine card, the catalog with each tier's availability and each rung's fit, and a
  * translation card's variants with the recommended one.
  */
-import { asrModels, licenseDict, rungDownloadBytes, translateModel, translateModels, ttsModels, voiceCapability, type ModelBase, type TtsModel } from '../catalog';
+import { CLEAN_TRANSCRIPT_FAMILIES, asrModels, licenseDict, rungDownloadBytes, translateModel, translateModels, ttsModels, voiceCapability, type ModelBase, type TtsModel } from '../catalog';
 import * as planner from '../planner';
 import { TIER_RANK, deploymentAvailable, isGgufLlm, platformOk, quantBudgetBytes, tcPickQuant, tierAvailable } from '../planner';
 import { register as registerHandler, type EngineState, type Handler, type Msg } from '../server';
@@ -181,6 +181,8 @@ export const modelsCatalog: Handler = async (_state, msg) => {
     };
     // A recognition model streams when the streaming backend runs it (its partials come as it hears).
     if (kind === 'asr') entry.streaming = mdl.deployments.some((d) => d.backend === 'native_asr_stream');
+    // A recognition model that can leave fillers out of its transcript: the renderer offers the setting for it alone.
+    if (kind === 'asr' && CLEAN_TRANSCRIPT_FAMILIES.has(mdl.graphFamily)) entry.cleanTranscript = true;
     if (kind === 'tts') {
       const tts = mdl as TtsModel;
       entry.clones = tts.clones;

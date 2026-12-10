@@ -1255,6 +1255,8 @@
     "cloneOnly": "Only models that can clone a voice",
     "liveText": "Show text while speaking",
     "liveTextHelp": "Re-runs the recognizer during speech so text and translations appear sooner. Uses more GPU or CPU.",
+    "removeFillers": "Remove filler words",
+    "removeFillersHelp": "Leaves out hesitation sounds like “um”, “えっと” and “呃”, and in English many stutters too, so translations get cleaner sentences. Words like “なんか” or “那个” usually stay, and a reply that is only “mm” may show no text. Only Cohere Transcribe 2 models can do this.",
     "faster": "Faster",
     "gradeNone": "Accuracy in {{language}} was not measured",
     "gradeHelp": {

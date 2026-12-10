@@ -333,6 +333,14 @@ describe('models_catalog (basics)', () => {
     expect(byId['sense-voice'].streaming).toBe(false);
   });
 
+  it('says which recognition models can leave fillers out: the Cohere Transcribe 2 cards alone', async () => {
+    probeWith({ kinds: ['cpu'], installed: new Set(['native_asr', 'native_asr_stream']) });
+    const reply = await call('models_catalog', { id: 5 });
+    const clean = (reply.models as Array<Record<string, any>>).filter((m) => m.cleanTranscript).map((m) => m.id).sort();
+    expect(clean).toEqual(['cohere-transcribe-2.0', 'cohere-transcribe-2.0-nano']);
+    for (const m of reply.models as Array<Record<string, any>>) if (!clean.includes(m.id)) expect('cleanTranscript' in m, m.id).toBe(false);
+  });
+
   it('a filter narrows the results', async () => {
     probeWith({ installed: new Set(['ctranslate2', 'sherpa']) });
     const reply = await call('models_catalog', { id: 4, models: ['sense-voice'] });

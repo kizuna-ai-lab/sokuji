@@ -44,7 +44,8 @@ export interface NativeStageConfig {
  */
 export interface LocalNativeConfig {
   /** `streaming`: the card runs on the streaming backend, whose result durations count from the stream's start. */
-  asr: NativeStageConfig & { streaming?: true; partials?: true };
+  /** `transcriptStyle`: 'clean' when the user asked for fillers to go and the model can (its catalog's `cleanTranscript`). */
+  asr: NativeStageConfig & { streaming?: true; partials?: true; transcriptStyle?: 'clean' };
   /** The app's turn detection (`settings.turnDetection.*`), as the detector reads it. */
   vad: VadWebConfig;
   /** The longest speech one segment runs: {@link NATIVE_LIMIT}. */
@@ -81,12 +82,15 @@ function stage(resolved: { modelId: string; variant?: string }, device: NativeDe
 /**
  * The recognition stage, as the whole session and the transcription unit both ask for it: a streaming card says it
  * streams (from the catalog) and never asks for partials; an offline one asks for live partials while `liveText` is on.
+ * A card that can write a clean transcript asks for one while `removeFillers` is on.
  */
 export function asrStage(resolved: { modelId: string; variant?: string }, s: LocalNativeSettings, facts: NativeModels): LocalNativeConfig['asr'] {
-  const streams = !!facts.catalog()[resolved.modelId]?.streaming;
+  const info = facts.catalog()[resolved.modelId];
+  const streams = !!info?.streaming;
   return {
     ...stage(resolved, s.asrDevice),
     ...(streams ? { streaming: true as const } : s.liveText ? { partials: true as const } : {}),
+    ...(s.removeFillers && info?.cleanTranscript ? { transcriptStyle: 'clean' as const } : {}),
   };
 }
 

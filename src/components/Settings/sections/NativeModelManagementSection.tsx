@@ -585,15 +585,30 @@ export const NativeModelManagementSection: React.FC<{
     </label>
   );
 
-  // Offline recognizers only: a streaming one already shows text as it goes. Off, the text waits for the end of the turn.
-  const liveTextSwitch = catalog[selectedAsr]?.streaming ? null : (
-    <ToggleSwitch checked={settings.liveText !== false} onChange={() => update({ liveText: settings.liveText === false })}
-      label={t('models.liveText', 'Show text while speaking')}
-      tooltip={t('models.liveTextHelp', 'Re-runs the recognizer during speech so text and translations appear sooner. Uses more GPU or CPU.')}
-      disabled={isSessionActive} />
-  );
+  // The recognizer's own switches, inside the chosen model's card: each belongs to the models it works for, so the
+  // list's header keeps only what every model shares (the device).
+  //  - Show text while speaking: offline recognizers only; a streaming one already shows text as it goes. Off, the text
+  //    waits for the end of the turn.
+  //  - Remove filler words: only a recognizer that can write a clean transcript (Cohere Transcribe 2); the others
+  //    ignore the setting.
+  const renderAsrBody = (c: NativeModelCardSpec) => {
+    const info = catalog[c.selectId];
+    const liveText = info && !info.streaming ? (
+      <ToggleSwitch checked={settings.liveText !== false} onChange={() => update({ liveText: settings.liveText === false })}
+        label={t('models.liveText', 'Show text while speaking')}
+        tooltip={t('models.liveTextHelp', 'Re-runs the recognizer during speech so text and translations appear sooner. Uses more GPU or CPU.')}
+        disabled={isSessionActive} />
+    ) : null;
+    const removeFillers = info?.cleanTranscript ? (
+      <ToggleSwitch checked={settings.removeFillers === true} onChange={() => update({ removeFillers: settings.removeFillers !== true })}
+        label={t('models.removeFillers', 'Remove filler words')}
+        tooltip={t('models.removeFillersHelp', 'Leaves out hesitation sounds like “um”, “えっと” and “呃”, and in English many stutters too, so translations get cleaner sentences. Words like “なんか” or “那个” usually stay, and a reply that is only “mm” may show no text. Only Cohere Transcribe 2 models can do this.')}
+        disabled={isSessionActive} />
+    ) : null;
+    return liveText || removeFillers ? <>{liveText}{removeFillers}</> : null;
+  };
   const asrDeviceControl = (
-    <><NativeDeviceControl stage="asr" value={settings.asrDevice} onChange={(asrDevice) => update({ asrDevice })} disabled={isSessionActive} />{liveTextSwitch}</>
+    <NativeDeviceControl stage="asr" value={settings.asrDevice} onChange={(asrDevice) => update({ asrDevice })} disabled={isSessionActive} />
   );
 
   // The languages the list speaks about, and which recognition model is the pick (Recommended) or the quick one
@@ -863,7 +878,7 @@ export const NativeModelManagementSection: React.FC<{
   if (stageFilter) {
     const cfg = {
       asr: {
-        title: t('models.page.tag.asr', 'Recognition'), cards: asrCards, selected: selectedAsr, body: undefined,
+        title: t('models.page.tag.asr', 'Recognition'), cards: asrCards, selected: selectedAsr, body: renderAsrBody,
         device: asrDeviceControl,
       },
       translation: {
@@ -917,7 +932,7 @@ export const NativeModelManagementSection: React.FC<{
           bare={!!stageFilter}
           aboveList={asrDeviceControl}>
           {renderCards(asrCards, (c) => selectedAsr === c.selectId, 'asr',
-            variantData, handlePinVariant)}
+            variantData, handlePinVariant, renderAsrBody)}
           {asrIncompatibleCards.length > 0 && (
             <>
               <button className="model-group__show-all" onClick={() => setShowAllAsr(!showAllAsr)}>

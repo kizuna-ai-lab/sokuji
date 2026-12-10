@@ -117,6 +117,19 @@ describe('buildLocalNative', () => {
     expect(built(buildLocalNative(forward, s({ liveText: false }), shared())).asr.partials).toBeUndefined();
   });
 
+  it('removeFillers asks for a clean transcript only from a model that can write one', () => {
+    expect(built(buildLocalNative(forward, s({ removeFillers: true }), shared())).asr.transcriptStyle).toBeUndefined();
+    const clean = { ...CATALOG, 'asr-a': { ...CATALOG['asr-a'], cleanTranscript: true } } as Record<string, NativeModelInfo>;
+    useNativeModelStore.setState({ catalog: clean });
+    facts = fakeNativeModels({
+      resolve: (source, target, selections) => useNativeModelStore.getState().resolve(source, target, selections),
+      catalog: () => clean,
+      sizes: () => SIZES,
+    });
+    expect(built(buildLocalNative(forward, s({ removeFillers: true }), shared())).asr.transcriptStyle).toBe('clean');
+    expect(built(buildLocalNative(forward, s({ removeFillers: false }), shared())).asr.transcriptStyle).toBeUndefined();
+  });
+
   it('a leg that speaks with no voice for its target is built silent, and says which side has none', () => {
     useNativeModelStore.setState({ statuses: { ...READY, 'tts-a': 'absent' } });
     const speaker = built(buildLocalNative(forward, s(), shared()));

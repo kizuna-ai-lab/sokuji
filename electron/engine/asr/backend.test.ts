@@ -100,6 +100,20 @@ describe('native_asr', () => {
     expect(run.mock.calls.map((c) => (c as unknown[])[2])).toEqual([{ signal: controller.signal }, undefined]);
   });
 
+  it('passes the transcript style to model.run, with the signal or alone', async () => {
+    const b = batch();
+    await b.load(REF, 'cpu', 'q8_0');
+    const run = vi.spyOn(model(), 'run');
+    const controller = new AbortController();
+    await b.transcribe(new Float32Array(1600), 'en', { transcriptStyle: 'clean' });
+    await b.transcribe(new Float32Array(1600), 'en', { signal: controller.signal, transcriptStyle: 'verbatim' });
+    await b.transcribe(new Float32Array(1600), 'en', { transcriptStyle: undefined });
+    expect(run.mock.calls.map((c) => (c as unknown[])[2])).toEqual([
+      { transcriptStyle: 'clean' }, { signal: controller.signal, transcriptStyle: 'verbatim' }, undefined,
+    ]);
+    expect(model().runs.map((r) => r.transcriptStyle)).toEqual(['clean', 'verbatim', undefined]);
+  });
+
   it('transcribing before a load is a BackendLoadError', async () => {
     await expect(batch().transcribe(new Float32Array(1600), 'en')).rejects.toBeInstanceOf(BackendLoadError);
   });
@@ -175,6 +189,16 @@ describe('native_asr_stream', () => {
     expect(model().streams.at(-1)!.language).toBeNull();
     b.openStream();
     expect(model().streams.at(-1)!.language).toBeNull();
+  });
+
+  it('passes the transcript style when opening, and leaves it out when none is asked for', async () => {
+    const b = await streamBackend();
+    const open = vi.spyOn(model(), 'openStream');
+    b.openStream('ja', { transcriptStyle: 'clean' });
+    expect(model().streams.at(-1)!.transcriptStyle).toBe('clean');
+    b.openStream('ja', {});
+    b.openStream('ja');
+    expect(open.mock.calls.map((c) => c.length)).toEqual([2, 1, 1]);
   });
 
   it("maps a language onto the model's tag set", async () => {

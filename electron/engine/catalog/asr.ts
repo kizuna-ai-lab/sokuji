@@ -91,6 +91,13 @@ export function tcRow(
   return asrModelCard(mid, name, langs, deps, { recommended, sortOrder: order, sizeBytes: quants[def], graphFamily: arch, license: lic });
 }
 
+/**
+ * The graph families that can write a clean transcript — fillers, repetitions and false starts left out — on request
+ * (transcribe.cpp's transcript_style; the addon reports it as caps.supportsTranscriptStyle). The catalog tells the
+ * renderer so the setting shows only for these models.
+ */
+export const CLEAN_TRANSCRIPT_FAMILIES: ReadonlySet<string> = new Set(['cohere_v2']);
+
 // Curated ASR roster (2026-07-05 re-pick from the full transcribe.cpp family).
 // sort_order = quality ranking, seeded from the author's UNIFORM benchmark
 // (transcribe.cpp-measured librispeech test-clean WER, best rung per model;

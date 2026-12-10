@@ -32,6 +32,8 @@ export interface NativeModelInfo {
   clones?: boolean;   // tts only
   /** A speech model that speaks as it generates, or a recognition model run by the streaming backend. */
   streaming?: boolean;
+  /** asr only: the model can leave fillers, repetitions and false starts out of its transcript (Cohere Transcribe 2). */
+  cleanTranscript?: boolean;
   /** tts only: the engine applies the speed setting to this model's family. Absent from an older engine: treat as true. */
   speed?: boolean;
   /** tts only; native_tts has no style-vector custom voice equivalent.

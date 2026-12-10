@@ -5,13 +5,13 @@ cmake_minimum_required(VERSION 3.28)   # FetchContent_Declare(EXCLUDE_FROM_ALL)
 if(CMAKE_HOST_APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version" FORCE)
 endif()
-project(sokuji_native VERSION 1.7.0 LANGUAGES C CXX)
+project(sokuji_native VERSION 1.8.0 LANGUAGES C CXX)
 
 # The ABI number lives in three places nothing used to cross-check: SK_ABI_VERSION_NUM (stamped
 # into contract.json, set below), the header (what the library reports), and the binding's
 # _ffi.py (what the binding demands). The binding refuses a mismatch at import — after a full
 # five-SKU build. Catch the header/CMake drift here, before any upstream is fetched.
-set(SK_ABI_VERSION_NUM 3)
+set(SK_ABI_VERSION_NUM 4)
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/include/sokuji_native.h _sk_abi_line
      REGEX "^#define SK_ABI_VERSION [0-9]+")
 string(REGEX REPLACE "^#define SK_ABI_VERSION ([0-9]+).*$" "\\1" _sk_abi_header "${_sk_abi_line}")

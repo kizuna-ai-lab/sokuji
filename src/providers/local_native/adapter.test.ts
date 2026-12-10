@@ -90,6 +90,13 @@ describe('opening', () => {
     conformant(b.log, speaking);
   });
 
+  it('asr init asks for a clean transcript when the config does', async () => {
+    const on = await open(config({ asr: { modelId: 'asr-a', device: 'auto', transcriptStyle: 'clean' } }));
+    expect(on.asr.inits[0]).toMatchObject({ transcriptStyle: 'clean' });
+    const off = await open(config());
+    expect(off.asr.inits[0]).not.toHaveProperty('transcriptStyle');
+  });
+
   it('asr init asks for partials when the config does', async () => {
     const on = await open(config({ asr: { modelId: 'asr-a', device: 'auto', partials: true } }));
     expect(on.asr.inits[0]).toMatchObject({ partials: true });

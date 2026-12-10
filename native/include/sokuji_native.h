@@ -39,7 +39,7 @@
 extern "C" {
 #endif
 
-#define SK_ABI_VERSION 3
+#define SK_ABI_VERSION 4
 
 typedef int32_t sk_status;
 enum {
@@ -185,7 +185,7 @@ SK_API int32_t     sk_threads(void);   /* resolved n_threads after sk_init (see 
 SK_API int32_t     sk_devices(sk_device *out, int32_t capacity);        /* returns count written; 0 before sk_init */
 SK_API sk_status   sk_device_free_mem(int32_t index, uint64_t *bytes);  /* SK_ERR_NOT_INITIALISED before sk_init */
 SK_API int32_t     sk_abi_version(void);
-SK_API const char *sk_version(void);                                    /* "1.7.0" */
+SK_API const char *sk_version(void);                                    /* "1.8.0" */
 SK_API const char *sk_engine_versions(void);                            /* "ggml=0.25.3;transcribe=0.2.4;llama=0.5.0;audiocpp=0.8.2;lane=..." */
 SK_API const char *sk_last_error(void);                                 /* thread-local, "" when none */
 SK_API void        sk_free(void *p);
@@ -214,7 +214,21 @@ typedef struct sk_asr_caps {
     bool               supports_language_detect;
     int32_t            native_sample_rate;  /* 16000 for every family the catalog lists */
     const char        *arch;                /* e.g. "whisper"; owned by the model */
+    bool               supports_transcript_style;  /* sk_asr_options.transcript_style changes the text
+                                                    * (cohere_v2); elsewhere it is ignored. ABI 4. */
 } sk_asr_caps;
+
+/* Per-call recognition options (ABI 4). sk_asr_run and sk_asr_stream_open are these with the
+ * language alone and every other field at 0. */
+typedef struct sk_asr_options {
+    const char *language;          /* NULL or "" = autodetect */
+    int32_t     transcript_style;  /* SK_ASR_STYLE_*: 0 the model's default (verbatim for cohere_v2), 1 verbatim:
+                                    * what was said, as said; 2 clean: fillers ("um", "えーと"), repetitions and
+                                    * false starts left out. A model whose caps lack supports_transcript_style
+                                    * decodes its default whatever this says; any other value is
+                                    * SK_ERR_INVALID_ARGUMENT. */
+} sk_asr_options;
+enum { SK_ASR_STYLE_DEFAULT = 0, SK_ASR_STYLE_VERBATIM = 1, SK_ASR_STYLE_CLEAN = 2 };
 
 /* Called by sk_asr_run: with text == NULL between decode steps (return false to cancel),
  * and once with the transcript when the run completes. Called by sk_asr_stream_finalize
@@ -234,6 +248,9 @@ SK_API sk_status sk_asr_load(const char *gguf, const sk_device *device, sk_asr_m
 SK_API sk_status sk_asr_capabilities(sk_asr_model *, sk_asr_caps *out);
 SK_API sk_status sk_asr_run(sk_asr_model *, const float *pcm, size_t n, const char *lang, sk_text_cb, void *user);
 SK_API sk_status sk_asr_stream_open(sk_asr_model *, const char *lang, sk_asr_stream **out);
+SK_API sk_status sk_asr_run_opts(sk_asr_model *, const float *pcm, size_t n, const sk_asr_options *opts,
+                                 sk_text_cb, void *user);                                       /* ABI 4; opts NULL = defaults */
+SK_API sk_status sk_asr_stream_open_opts(sk_asr_model *, const sk_asr_options *opts, sk_asr_stream **out); /* ABI 4 */
 SK_API sk_status sk_asr_stream_feed(sk_asr_stream *, const float *pcm, size_t n, sk_stream_text *out);
 SK_API sk_status sk_asr_stream_finalize(sk_asr_stream *, sk_text_cb, void *user);
 SK_API void      sk_asr_stream_close(sk_asr_stream *);

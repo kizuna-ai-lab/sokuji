@@ -27,6 +27,8 @@ export interface LocalNativeSettings {
   participantSystemPrompt: string;
   /** Re-run the offline recognizer during speech so text appears sooner (default on; streaming models ignore it). */
   liveText: boolean;
+  /** Leave fillers, repetitions and false starts out of the transcript (default off; only a model whose catalog entry says `cleanTranscript` acts on it). */
+  removeFillers: boolean;
 }
 
 export const LOCAL_NATIVE_DEFAULTS: LocalNativeSettings = {
@@ -39,6 +41,7 @@ export const LOCAL_NATIVE_DEFAULTS: LocalNativeSettings = {
   systemPrompt: '',
   participantSystemPrompt: '',
   liveText: true,
+  removeFillers: false,
 };
 
 const DEVICES: readonly NativeDevice[] = ['auto', 'cpu', 'gpu'];
@@ -52,7 +55,7 @@ const deviceOf = (v: unknown): NativeDevice =>
  */
 export function migrateLocalNativeSettings(stored: Readonly<Record<string, unknown>>): LocalNativeSettings {
   const s = stored as unknown as LocalNativeSettings;
-  return { ...s, asrDevice: deviceOf(s.asrDevice), translationDevice: deviceOf(s.translationDevice), ttsDevice: deviceOf(s.ttsDevice), liveText: s.liveText !== false };
+  return { ...s, asrDevice: deviceOf(s.asrDevice), translationDevice: deviceOf(s.translationDevice), ttsDevice: deviceOf(s.ttsDevice), liveText: s.liveText !== false, removeFillers: s.removeFillers === true };
 }
 
 /**

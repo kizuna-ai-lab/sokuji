@@ -3,7 +3,7 @@ the header; SK_ABI_VERSION here is compared against contract.json and sk_abi_ver
 from ctypes import (CDLL, CFUNCTYPE, POINTER, Structure, c_bool, c_char, c_char_p, c_float, c_int32,
                      c_size_t, c_uint32, c_uint64, c_void_p)
 
-SK_ABI_VERSION = 3
+SK_ABI_VERSION = 4
 
 SK_OK = 0
 SK_ERR_INVALID_ARGUMENT = -1
@@ -57,7 +57,15 @@ FEATURE_BITS = {  # sk_feature, lower-case without the SK_FEAT_ prefix (DevicePr
 
 class sk_asr_caps(Structure):
     _fields_ = [("n_languages", c_int32), ("languages", POINTER(c_char_p)), ("supports_streaming", c_bool),
-                ("supports_language_detect", c_bool), ("native_sample_rate", c_int32), ("arch", c_char_p)]
+                ("supports_language_detect", c_bool), ("native_sample_rate", c_int32), ("arch", c_char_p),
+                ("supports_transcript_style", c_bool)]                                  # ABI 4
+
+
+class sk_asr_options(Structure):                                                           # ABI 4
+    _fields_ = [("language", c_char_p), ("transcript_style", c_int32)]
+
+
+SK_ASR_STYLE_DEFAULT, SK_ASR_STYLE_VERBATIM, SK_ASR_STYLE_CLEAN = 0, 1, 2
 
 
 class sk_stream_text(Structure):
@@ -126,6 +134,10 @@ def bind(lib: CDLL) -> CDLL:
     lib.sk_asr_run.restype = c_int32
     lib.sk_asr_stream_open.argtypes = [c_void_p, c_char_p, POINTER(c_void_p)]
     lib.sk_asr_stream_open.restype = c_int32
+    lib.sk_asr_run_opts.argtypes = [c_void_p, POINTER(c_float), c_size_t, POINTER(sk_asr_options), TEXT_CB, c_void_p]
+    lib.sk_asr_run_opts.restype = c_int32
+    lib.sk_asr_stream_open_opts.argtypes = [c_void_p, POINTER(sk_asr_options), POINTER(c_void_p)]
+    lib.sk_asr_stream_open_opts.restype = c_int32
     lib.sk_asr_stream_feed.argtypes = [c_void_p, POINTER(c_float), c_size_t, POINTER(sk_stream_text)]
     lib.sk_asr_stream_feed.restype = c_int32
     lib.sk_asr_stream_finalize.argtypes = [c_void_p, TEXT_CB, c_void_p]

@@ -38,12 +38,14 @@ export class NativeAsrClient {
     if (msg.type === 'error' && (msg as { id?: number }).id === undefined) this.onError?.(msg.message);
   }
 
+  /** `transcriptStyle` 'clean': fillers left out, on a model that can (the catalog's `cleanTranscript`); absent = its default. */
   async init(
-    language = '', modelId?: string, sampleRate = 24000, device?: string, variant?: string, partials?: boolean,
+    language = '', modelId?: string, sampleRate = 24000, device?: string, variant?: string, partials?: boolean, transcriptStyle?: 'clean',
   ): Promise<{ loadTimeMs: number; backend?: string; device?: string; computeType?: string; rtf?: number; memoryBytes?: number; fallbackReason?: string; warmupMs?: number }> {
     this.onStatus?.('[native-asr] init…');
     const msg = await this.conn.request({
       type: 'asr_init', language, model: modelId, sampleRate, device, variant, ...(partials ? { partials: true } : {}),
+      ...(transcriptStyle ? { transcriptStyle } : {}),
     }, { timeoutMs: INIT_REQUEST_TIMEOUT_MS });
     const r = msg as Extract<ServerMsg, { type: 'ready' }>;
     return { loadTimeMs: r.loadTimeMs, backend: r.backend, device: r.device, computeType: r.computeType, rtf: r.rtf, memoryBytes: r.memoryBytes, fallbackReason: r.fallbackReason, warmupMs: r.warmupMs };
