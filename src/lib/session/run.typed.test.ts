@@ -159,6 +159,19 @@ describe('a run whose transcribing unit takes no text: typed units prepared soft
     expect(h.events('text_input_sent')).toEqual([expect.objectContaining({ typed_via: 'own' })]);
   });
 
+  it("files a typed unit's failure under its own provider, not the plan's", async () => {
+    const h = setup();
+    await h.runner.start();
+    h.runner.sendText('hi');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    h.translation.sessions[0].events.failed({ message: 'gone' });
+    expect(h.events('api_error')).toEqual([expect.objectContaining({ provider: 'bing', error_code: 'typed_text_failed', channel: 'speaker' })]);
+    // The typed voice's own degradation: Edge's.
+    h.voice.voices[0].events.degraded({ code: 'tts_degraded', message: 'slow', reason: 'tts_408' });
+    expect(h.events('api_error').slice(1)).toEqual([expect.objectContaining({ provider: 'edge', error_code: 'tts_408', channel: 'speaker' })]);
+    expect(h.runner.state.getState()).toMatchObject({ phase: 'running' });
+  });
+
   it("each typed unit runs on its own provider's config and credentials, built for the speaker leg, and its provider is checked", async () => {
     const h = setup();
     await h.runner.start();

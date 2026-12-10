@@ -4,7 +4,8 @@
 // source row of the leg, marked typed; a translation unit of the path's own, opened on the first typed text,
 // translates it into translation rows of the leg; a voice of its own, when it has one, reads them. Its rows take
 // negative refs, so they never meet a unit's. What fails on it is `degraded`, never `failed`: the leg goes on, and
-// the next typed text tries again. `withRoute` gives a leg the path its route asks for.
+// the next typed text tries again; it names the provider of the typed unit that said it (`provider`), which is none
+// of the plan's stage units. `withRoute` gives a leg the path its route asks for.
 import type { AdapterEvents, AdapterSession, Ref } from '../contract/adapter';
 import type { SpeechEvents, SpeechSession } from '../contract/speech';
 import type { SourceSnapshot, TranslationEvents, TranslationSession } from '../contract/translation';
@@ -186,7 +187,7 @@ export class TypedPath {
     if (session) quietly(() => session.stop());
     for (const ref of [...translator.refs.keys()]) this.closeTranslation(translator, ref);
     if (this.parts.request.signal.aborted) return;
-    this.parts.sink.degraded({ code: 'typed_text_failed', message, ...(cause === undefined ? {} : { cause }), runStage: 'translation' });
+    this.parts.sink.degraded({ code: 'typed_text_failed', message, ...(cause === undefined ? {} : { cause }), runStage: 'translation', provider: this.parts.translation!.provider.id });
   }
 
   /** A translation's close, by the session's ref: to the leg, then to the voice's feed. */
@@ -230,7 +231,7 @@ export class TypedPath {
       },
       translationClosed: ({ ref }) => { if (live()) this.closeTranslation(translator, ref); },
       failed: ({ message, cause }) => this.lose(translator, message, cause),
-      degraded: (e) => { if (live()) sink.degraded({ ...e, runStage: 'translation' }); },
+      degraded: (e) => { if (live()) sink.degraded({ ...e, runStage: 'translation', provider: this.parts.translation!.provider.id }); },
       loading: (e) => { if (live()) sink.loading({ ...e, runStage: 'translation' }); },
       frame: (e) => { if (live()) sink.frame({ ...e, runStage: 'translation' }); },
     };
@@ -278,7 +279,7 @@ export class TypedPath {
     this.voiceState = 'none';
     if (voice) quietly(() => voice.close());
     if (this.parts.request.signal.aborted) return;
-    this.parts.sink.degraded({ code: 'tts_degraded', message: `Typed text's speech could not ${step}: ${describeCause(error)}`, cause: error, runStage: 'speech' });
+    this.parts.sink.degraded({ code: 'tts_degraded', message: `Typed text's speech could not ${step}: ${describeCause(error)}`, cause: error, runStage: 'speech', provider: this.parts.speech!.provider.id });
   }
 
   /** What the voice `id` emits through, while it is the open one: its audio is the leg's, and what it says of itself names the speech stage. */
@@ -292,7 +293,7 @@ export class TypedPath {
       speechRanges: ({ ref, ranges }) => { if (live()) sink.speechRanges({ ref, ranges }); },
       // Passed on, and the voice is kept, as `CompositeLeg` keeps its own: the contract has no "gone" signal (a voice
       // that says `degraded` goes on), and a voice that fails one utterance at a time (Edge) would churn if restarted.
-      degraded: (e) => { if (live()) sink.degraded({ ...e, runStage: 'speech' }); },
+      degraded: (e) => { if (live()) sink.degraded({ ...e, runStage: 'speech', provider: this.parts.speech!.provider.id }); },
       frame: (e) => { if (live()) sink.frame({ ...e, runStage: 'speech' }); },
     };
   }

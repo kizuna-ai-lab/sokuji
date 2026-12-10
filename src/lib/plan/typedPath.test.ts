@@ -200,7 +200,7 @@ describe('TypedPath: its translation', () => {
     ]);
   });
 
-  it('what its translation says of itself reaches the leg, named the translation stage', async () => {
+  it("what its translation says of itself reaches the leg, named the translation stage (and its degradation, the unit's provider)", async () => {
     const h = typed();
     h.path.append('hi');
     await flush();
@@ -209,7 +209,7 @@ describe('TypedPath: its translation', () => {
     events.loading({ stage: 'model', done: 1, total: 2 });
     events.frame({ direction: 'in', type: 'bing.answer' });
     expect(h.sunk.slice(3)).toEqual([
-      ['degraded', { code: 'translation_failed', message: 'one stretch', runStage: 'translation' }],
+      ['degraded', { code: 'translation_failed', message: 'one stretch', runStage: 'translation', provider: 'stub_translation' }],
       ['loading', { stage: 'model', done: 1, total: 2, runStage: 'translation' }],
       ['frame', { direction: 'in', type: 'bing.answer', runStage: 'translation' }],
     ]);
@@ -255,7 +255,7 @@ describe('TypedPath: a voice of its own', () => {
     expect(h.voice.voices[0].request).not.toHaveProperty('pacing');
   });
 
-  it("what its voice says reaches the leg, named the speech stage", async () => {
+  it("what its voice says reaches the leg, named the speech stage (and its degradation, the voice's provider)", async () => {
     const h = typed({ voice: {} });
     h.path.append('hi');
     await flush();
@@ -265,7 +265,7 @@ describe('TypedPath: a voice of its own', () => {
     events.frame({ direction: 'out', type: 'edge.say' });
     expect(h.sunk.slice(3)).toEqual([
       ['speechRanges', { ref: -2, ranges: [{ index: 0, range: [0, 2] }] }],
-      ['degraded', { code: 'tts_degraded', message: 'slow', runStage: 'speech' }],
+      ['degraded', { code: 'tts_degraded', message: 'slow', runStage: 'speech', provider: 'stub_voice' }],
       ['frame', { direction: 'out', type: 'edge.say', runStage: 'speech' }],
     ]);
   });
@@ -275,7 +275,7 @@ describe('TypedPath: a voice of its own', () => {
     h.path.append('hi');
     await flush();
     h.voice.voices[0].events.degraded({ code: 'tts_degraded', message: 'one utterance lost' });
-    expect(last(h.sunk)).toEqual(['degraded', { code: 'tts_degraded', message: 'one utterance lost', runStage: 'speech' }]);
+    expect(last(h.sunk)).toEqual(['degraded', { code: 'tts_degraded', message: 'one utterance lost', runStage: 'speech', provider: 'stub_voice' }]);
     h.path.append('yo');
     translate(h.translation.sessions[0].events, 1, 'typed-2', 'eh');
     expect(h.calls).toContainEqual(['voice.speak', 'speaker', -3, 'eh', [0, 2], 'es', undefined]);
@@ -311,7 +311,7 @@ describe('TypedPath: a voice of its own', () => {
     const h = typed({ voice: { fails: new Error('no voice') } });
     h.path.append('hi');
     await flush();
-    expect(h.sunk).toContainEqual(['degraded', expect.objectContaining({ code: 'tts_degraded', message: "Typed text's speech could not start: no voice", runStage: 'speech' })]);
+    expect(h.sunk).toContainEqual(['degraded', expect.objectContaining({ code: 'tts_degraded', message: "Typed text's speech could not start: no voice", runStage: 'speech', provider: 'stub_voice' })]);
     expect(h.sunk.filter(([name]) => name === 'degraded')).toHaveLength(1);
     expect(h.translation.sessions[0].sources).toHaveLength(1);
     h.path.append('yo');
@@ -367,7 +367,7 @@ describe('TypedPath: failure is degraded, never failed', () => {
     h.path.append('hi');
     await flush();
     h.translation.sessions[0].events.failed({ message: 'boom' });
-    expect(h.sunk).toContainEqual(['degraded', expect.objectContaining({ code: 'typed_text_failed', message: 'boom', runStage: 'translation' })]);
+    expect(h.sunk).toContainEqual(['degraded', expect.objectContaining({ code: 'typed_text_failed', message: 'boom', runStage: 'translation', provider: 'stub_translation' })]);
     expect(h.sunk.some(([name]) => name === 'failed')).toBe(false);
     expect(h.calls).toContainEqual(['translation.stop', 'speaker']);
     h.path.append('again');

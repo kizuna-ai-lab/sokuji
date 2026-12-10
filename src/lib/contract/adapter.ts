@@ -180,9 +180,12 @@ export interface AdapterEvents {
    * analytics only (`tts_408`, `tts_connect_failed`) — never user text,
    * never the cause; absent, the runner's `api_error` reads `code`
    * (Stage 2 Kizuna Soniox, ruling 8). `params`: the values the notice's
-   * words name (`{{target}}`), which L1 records on the notice.
+   * words name (`{{target}}`), which L1 records on the notice. `provider`:
+   * the id of the provider whose unit said it, where that unit is none of
+   * the plan's stage units (a typed unit of the speaker's, `TypedPath`), so
+   * the run files it there, not under `runStage`'s unit; no unit states it.
    */
-  degraded(e: { code: ClientDiagnosticCode; message: string; cause?: unknown; reason?: string; params?: Record<string, string | number> } & FromStage): void;
+  degraded(e: { code: ClientDiagnosticCode; message: string; cause?: unknown; reason?: string; params?: Record<string, string | number>; provider?: string } & FromStage): void;
   /** `stage`: what is loading, in the adapter's own words; not a stage of the plan (that is `runStage`). */
   loading(e: { stage: string; done: number; total: number } & FromStage): void;
   busy(e: boolean): void;

@@ -928,7 +928,8 @@ export class Run {
           analytics.track('screen_context_lost', { session_id: this.id, provider, channel: leg });
           return;
         }
-        analytics.track('api_error', { provider: this.providerOf(event.payload.runStage), error_message: redact(message), error_code: reason ?? code, error_type: 'server', channel: leg });
+        // A typed unit's says whose it is: it serves no stage of the plan.
+        analytics.track('api_error', { provider: event.payload.provider ?? this.providerOf(event.payload.runStage), error_message: redact(message), error_code: reason ?? code, error_type: 'server', channel: leg });
         return;
       }
       case 'closed':
