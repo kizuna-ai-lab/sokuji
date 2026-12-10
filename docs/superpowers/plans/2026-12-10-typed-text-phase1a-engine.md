@@ -565,4 +565,4 @@ Not a code task: the checks a person runs on the desktop app built from this bra
   - case 5: Qwen LiveTranslate with its own voice; Palabra; OpenAI Translate
   - Translate off: Soniox transcription only (row only)
 - [ ] Cut the network for a few seconds while typing in case 3: typing recovers on the next text; speech goes on.
-- [ ] Record the outcome per line-up in the task's conversation (`#sokuji:#304`).
+- [ ] Record the outcome per line-up in the pull request.
