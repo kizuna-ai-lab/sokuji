@@ -13,8 +13,9 @@
  *   would produce is rendered here and sent through complete().
  * - plamo — PLaMo 3 Translate: its own markup (PFML3), rendered here and sent through complete().
  * - lfm2-enjp — LFM2-350M-ENJP-MT: the fixed system prompt the model was trained on, per direction.
+ * - milmmt — MiLMMT-46: its model card's plain-text prompt, no chat turns, sent through complete().
  *
- * gemma, plamo and lfm2-enjp have no place for a prompt the speaker wrote; the renderer hides that control for their
+ * gemma, plamo, lfm2-enjp and milmmt have no place for a prompt the speaker wrote; the renderer hides that control for their
  * cards (`TEMPLATE_OWNS_PROMPT`, checked against `honoursCustomPrompt` by catalog.test.ts).
  */
 import type { PlanConfig } from '../planner';
@@ -203,6 +204,39 @@ export class Lfm2EnJaStrategy implements Strategy {
   }
 }
 
+/**
+ * MiLMMT-46's names for its languages, keyed by the app's codes: its model card asks for exactly these names in the
+ * prompt. 45 of its 46: zh is Simplified Chinese, and the app has no code of its own for Traditional Chinese.
+ */
+export const MILMMT_LANG_NAME: Readonly<Record<string, string>> = {
+  ar: 'Arabic', az: 'Azerbaijani', bg: 'Bulgarian', bn: 'Bengali', ca: 'Catalan', cs: 'Czech', da: 'Danish',
+  de: 'German', el: 'Greek', en: 'English', es: 'Spanish', fa: 'Persian', fi: 'Finnish', fr: 'French', he: 'Hebrew',
+  hi: 'Hindi', hr: 'Croatian', hu: 'Hungarian', id: 'Indonesian', it: 'Italian', ja: 'Japanese', kk: 'Kazakh',
+  km: 'Khmer', ko: 'Korean', lo: 'Lao', ms: 'Malay', my: 'Burmese', no: 'Norwegian', nl: 'Dutch', pl: 'Polish',
+  pt: 'Portuguese', ro: 'Romanian', ru: 'Russian', sk: 'Slovak', sl: 'Slovenian', sv: 'Swedish', ta: 'Tamil',
+  th: 'Thai', fil: 'Tagalog', tr: 'Turkish', ur: 'Urdu', uz: 'Uzbek', vi: 'Vietnamese', yue: 'Cantonese',
+  zh: 'Chinese (Simplified)',
+};
+
+const milmmtName = (code: string) => (Object.hasOwn(MILMMT_LANG_NAME, code) ? MILMMT_LANG_NAME[code] : languageName(code));
+
+/**
+ * MiLMMT-46 (Xiaomi, built on Gemma 3): its model card's plain prompt, rendered here and sent through complete(). Its
+ * GGUF's chat template only joins the turns' text, and add_bos_token is false, matching the upstream example, which
+ * tokenizes without special tokens. A prompt and the transcript wrap have no place in it.
+ */
+export class MilmmtStrategy implements Strategy {
+  readonly maxTokens = 512;
+  readonly honoursCustomPrompt = false;
+  build(text: string, _systemPrompt: string, src: string, tgt: string): Built {
+    const t = milmmtName(tgt);
+    const body = pyStrip(text);
+    if (!src) return { mode: 'complete', payload: `Translate this into ${t}:\n${body}\n${t}:`, prefill: null };
+    const s = milmmtName(src);
+    return { mode: 'complete', payload: `Translate this from ${s} to ${t}:\n${s}: ${body}\n${t}:`, prefill: null };
+  }
+}
+
 export const STRATEGIES: Readonly<Record<string, Strategy>> = {
   qwen: new QwenStrategy(),
   hunyuan: new HunyuanStrategy(),
@@ -210,6 +244,7 @@ export const STRATEGIES: Readonly<Record<string, Strategy>> = {
   gemma: new GemmaStrategy(),
   plamo: new PlamoStrategy(),
   'lfm2-enjp': new Lfm2EnJaStrategy(),
+  milmmt: new MilmmtStrategy(),
 };
 
 /** A self-rendered chatml prompt for a GGUF whose chat template the library's formatter does not know. */
