@@ -44,6 +44,12 @@ describe('checkConformance rules', () => {
   const audio = (ref: number, range: [number, number] | undefined, p: Int16Array = pcm) => ({ kind: 'audio' as const, payload: { ref, range, pcm: p } });
   const frame = (direction: 'in' | 'out', type: string, payload?: unknown) => ({ kind: 'frame' as const, payload: { direction, type, payload } });
 
+  it('flags a ref below 1', () => {
+    expect(rules([opened(0)])).toContain('ref_not_positive');
+    expect(rules([opened(-1), text(-1, 'x'), closed(-1)])).toEqual(['ref_not_positive', 'ref_not_positive', 'ref_not_positive']);
+    expect(rules([opened(1), text(1, 'x'), closed(1)])).not.toContain('ref_not_positive');
+  });
+
   it('flags an event after failed', () => {
     const log: ConformanceLog = [{ kind: 'failed', payload: { message: 'x' } }, opened(1)];
     expect(rules(log)).toContain('ended-silence');

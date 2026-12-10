@@ -82,7 +82,7 @@ export class Conversation {
 
   private dispatch(event: AdapterEvent): void {
     switch (event.kind) {
-      case 'segmentOpened': return this.open(event.payload.ref, event.payload.side, event.payload.origin, event.payload.person);
+      case 'segmentOpened': return this.open(event.payload.ref, event.payload.side, event.payload.origin, event.payload.person, event.payload.typed);
       case 'segmentText': return this.text(event.payload.ref, event.payload.text, event.payload.timing, event.payload.language, event.payload.person, event.payload.heard);
       case 'segmentClosed': return this.close(event.payload.ref, event.payload.origin);
       case 'audio': return this.audio(event.payload.ref, event.payload.range, event.payload.pcm, event.payload.voice);
@@ -199,7 +199,7 @@ export class Conversation {
 
   // ---- events ----
 
-  private open(ref: number, side: Segment['side'], origin?: string, person?: string): void {
+  private open(ref: number, side: Segment['side'], origin?: string, person?: string, typed?: true): void {
     if (this.indexByRef.has(ref)) return this.violation(`ref ${ref} opened twice`);
     const n = ++this.counter;
     const speech = this.pending.get(ref) ?? [];
@@ -208,6 +208,7 @@ export class Conversation {
       id: `${this.opts.session}:${this.opts.leg}:${n}`,
       ref, side, text: '', final: false,
       openedAt: this.opts.clock.now(), marks: [], origin, person, speech,
+      ...(typed ? { typed } : {}),
     };
     this.indexByRef.set(ref, this.segments.length);
     this.segments.push(seg);

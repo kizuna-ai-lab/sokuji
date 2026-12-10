@@ -37,6 +37,14 @@ describe('Conversation — identity and text', () => {
     expect(conv.snapshot().segments[0].openedAt).toBe(10_000);
   });
 
+  it('keeps the typed mark of a segment, and leaves it off one that has none', () => {
+    const { conv, apply } = make();
+    apply({ kind: 'segmentOpened', payload: { ref: -1, side: 'source', origin: 'typed-1', typed: true } }, { kind: 'segmentOpened', payload: { ref: 1, side: 'source' } });
+    const [typed, plain] = conv.snapshot().segments;
+    expect(typed.typed).toBe(true);
+    expect(plain).not.toHaveProperty('typed');
+  });
+
   it('replaces text wholesale, records timing and language, and keeps a compacted growth trace', () => {
     const { conv, clock, apply } = make();
     apply({ kind: 'segmentOpened', payload: { ref: 1, side: 'source' } });

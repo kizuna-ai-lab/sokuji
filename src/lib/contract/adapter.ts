@@ -17,7 +17,7 @@ export const SAMPLE_RATE = 24000;
 
 export type Lang = string;
 export type Side = 'source' | 'translation';
-/** An adapter-local counter naming a segment; never reused within one session. */
+/** A unit numbers its segments with positive integers. Negative refs are a leg's own rows (typed text, `TypedPath`). */
 export type Ref = number;
 /** UTF-16 code-unit offsets into a segment's text: [start, end). */
 export type TextRange = [number, number];
@@ -135,8 +135,8 @@ export interface AdapterFrame extends FromStage {
 }
 
 export interface AdapterEvents {
-  /** `person`: who said it, an adapter-scoped label (diarization), the same on a source and its translation. Absent: the adapter cannot tell. */
-  segmentOpened(e: { ref: Ref; side: Side; origin?: string; person?: string }): void;
+  /** `person`: who said it, an adapter-scoped label (diarization), the same on a source and its translation. Absent: the adapter cannot tell. `typed`: the text was typed, not spoken. */
+  segmentOpened(e: { ref: Ref; side: Side; origin?: string; person?: string; typed?: true }): void;
   /** Always the whole text; a snapshot, never a delta. A defined `person` replaces the segment's. */
   /** `heard`: when its words were heard, if the adapter knows; a defined one replaces the segment's. */
   /** Taking a source segment back (a cancelled press): send `text: ''` with `heard: { pieces: [], stableLen: 0 }`, then close it. History drops the sentences already cut from it and the segment's own row; a segment emptied by Clear has no `heard`, so it is told apart. */

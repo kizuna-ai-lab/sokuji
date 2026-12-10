@@ -78,6 +78,7 @@ export function cutSegment(seg: Segment, settings: CutSettings): Row[] {
     ...(seg.side === 'source' && !seg.final && seg.heard ? { stableEnd: Math.min(end, Math.max(start, seg.heard.stableLen)) } : {}),
     ...(seg.language !== undefined ? { language: seg.language } : {}),
     ...(seg.person !== undefined ? { person: seg.person } : {}),
+    ...(seg.typed ? { typed: seg.typed } : {}),
   }));
 }
 
