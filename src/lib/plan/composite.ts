@@ -18,7 +18,7 @@ import { startCompositeLeg, textAndSpeech } from './compositeLeg';
 import { separateStages, startStagedLeg } from './compositeStages';
 import { accountOf, unitFor } from './read';
 import type { TypedRoute } from './typed';
-import { withRoute } from './typedPath';
+import { hearingTheEnd, withRoute } from './typedPath';
 import type { PlanConfigs, PlannedUnit, RunPlan } from './types';
 
 type Models = { asrModel?: string; translationModel?: string; ttsModel?: string };
@@ -99,7 +99,10 @@ export function startComposite(
   }
   const [unit] = plan.units;
   if (!unit.unit.start) return Promise.reject(new AdapterStartError('A plan of a speech unit alone cannot start.', 'plan_unsupported'));
+  // With a route, the unit's ending is heard on its way to the leg, so that a typed path stops before it is said;
+  // without one, the unit emits through the leg's events themselves, as before.
+  const heard = typed ? hearingTheEnd(events) : null;
   // Called on the unit, as before: a unit's `start` may read `this`.
-  return unit.unit.start({ ...request, config: request.config.get(unit), credentials: request.credentials(unit) }, events)
-    .then((session) => withRoute(session, typed, { leg, request, sink: events }));
+  return unit.unit.start({ ...request, config: request.config.get(unit), credentials: request.credentials(unit) }, heard?.events ?? events)
+    .then((session) => (heard ? withRoute(session, typed, { leg, request, sink: events, onEnded: heard.onEnded }) : session));
 }

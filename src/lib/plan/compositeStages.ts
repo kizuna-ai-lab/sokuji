@@ -160,7 +160,8 @@ class StagedLeg {
     inner.opened();
     const leg = inner.session(session, () => this.stop(session));
     if (this.typed?.via === 'translation') return { ...leg, appendText: (text) => this.typedText(text) };
-    return withRoute(leg, this.typed, { leg: this.name, request, sink: this.events, voiced: inner.textEvents });
+    // The leg's own ending, of either unit, reaches the voice's half (`inner`) as its text unit's ending.
+    return withRoute(leg, this.typed, { leg: this.name, request, sink: this.events, voiced: inner.textEvents, onEnded: (stop) => inner.onEnded(stop) });
   }
 
   /** Why the start was given up: what its signal was aborted with. */

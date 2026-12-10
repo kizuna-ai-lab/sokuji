@@ -326,12 +326,15 @@ export function withTyped(session: AdapterSession, path: TypedPath): AdapterSess
 /**
  * A leg as a typed path is made for it. `voiced`: the events whose voice reads the leg's translations (a
  * `CompositeLeg`'s `textEvents`), where the leg has a voice that can be asked to read; absent, it has none.
+ * `onEnded`: takes a stop the leg runs when it ends by itself (`failed`, `closed`), before that event passes on, and
+ * at once when it has already ended: the leg's typed path stops then, so nothing typed follows the ending.
  */
 export interface TypedLeg {
   leg: LegName;
   request: PlanRequest;
   sink: AdapterEvents;
   voiced?: AdapterEvents;
+  onEnded(stop: () => void): void;
 }
 
 /**
@@ -339,11 +342,49 @@ export interface TypedLeg {
  * `unit`, no route, and `translation` leave the session as it is, its typed text the unit's: a leg of separate
  * stages takes `translation` itself, by its own translation, and no other leg has a translation unit to hand it to.
  * `source`: a row only. `own`: the typed translation, read by the typed voice where the route names one, or by the
- * leg's own voice (`'leg'`) through `voiced`; a leg with no voice to ask shows it unread.
+ * leg's own voice (`'leg'`) through `voiced`; a leg with no voice to ask shows it unread. The path stops when the leg
+ * ends by itself, as when it is stopped.
  */
 export function withRoute(session: AdapterSession, route: TypedRoute | null, leg: TypedLeg): AdapterSession {
   const path = pathFor(route, leg);
-  return path ? withTyped(session, path) : session;
+  if (!path) return session;
+  leg.onEnded(() => { void path.stop(); });
+  return withTyped(session, path);
+}
+
+/**
+ * A leg's events that hear its own ending: `events` as they are, but `failed` and `closed` first run every stop
+ * handed to `onEnded` (once, on the first of them), then pass on. For a leg whose unit emits straight to the leg's
+ * events (a plan of one unit), so that its typed path stops before the ending is said.
+ */
+export function hearingTheEnd(events: AdapterEvents): { events: AdapterEvents; onEnded(stop: () => void): void } {
+  let ended = false;
+  const stops: Array<() => void> = [];
+  const end = () => {
+    if (ended) return;
+    ended = true;
+    for (const stop of stops.splice(0)) stop();
+  };
+  // Each member called on `events`, not taken from it: a receiver's members may live on its prototype.
+  return {
+    events: {
+      segmentOpened: (e) => events.segmentOpened(e),
+      segmentText: (e) => events.segmentText(e),
+      segmentClosed: (e) => events.segmentClosed(e),
+      ...(events.lateSpeech ? { lateSpeech: (e: Parameters<NonNullable<AdapterEvents['lateSpeech']>>[0]) => events.lateSpeech!(e) } : {}),
+      audio: (e) => events.audio(e),
+      speechRanges: (e) => events.speechRanges(e),
+      closed: (e) => { end(); events.closed(e); },
+      reconnecting: (e) => events.reconnecting(e),
+      reconnected: (e) => events.reconnected(e),
+      failed: (e) => { end(); events.failed(e); },
+      degraded: (e) => events.degraded(e),
+      loading: (e) => events.loading(e),
+      busy: (e) => events.busy(e),
+      frame: (e) => events.frame(e),
+    },
+    onEnded: (stop) => { if (ended) stop(); else stops.push(stop); },
+  };
 }
 
 function pathFor(route: TypedRoute | null, { leg, request, sink, voiced }: TypedLeg): TypedPath | null {

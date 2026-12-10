@@ -787,6 +787,19 @@ describe('a leg of three units: typed text goes to its translation (case 1)', ()
     expect(source.mock.calls.map(([s]) => s.origin)).toEqual(['typed-1', 'u1', 'u1', 'typed-2']);
   });
 
+  it('a leg that ends by itself takes no more typed text, whatever its route: nothing typed follows the ending', async () => {
+    for (const typed of [TO_TRANSLATION, { via: 'source' } as const]) {
+      const h = leg({ typed });
+      const session = await h.starting;
+      h.heard().failed({ message: 'gone' });
+      expect(h.said().slice(-1)).toEqual(['failed']);
+      const said = h.rec.log.length;
+      session.appendText('hi');
+      expect(h.rec.log.slice(said)).toEqual([]);
+      expect(only(h.calls, 'translation.source')).toEqual([]);
+    }
+  });
+
   it('nothing once stopped: no row, and nothing to the translation', async () => {
     const h = leg({ typed: TO_TRANSLATION });
     const session = await h.starting;

@@ -13,7 +13,7 @@ import type { LegName } from '../conversation/types';
 import { CompositeLeg, textAndSpeech, type PlanRequest, type Voices } from './compositeLeg';
 import { separateStages, startStagedBoth } from './compositeStages';
 import type { TypedRoute } from './typed';
-import { withRoute } from './typedPath';
+import { hearingTheEnd, withRoute } from './typedPath';
 import type { PlannedUnit, RunPlan } from './types';
 
 const LEGS: readonly LegName[] = ['speaker', 'participant'];
@@ -112,7 +112,7 @@ export async function startCompositeBoth(
     }
   };
   return {
-    speaker: withRoute(speaker.session(sessions.speaker, stop(speaker)), typed, { leg: 'speaker', request: requests.speaker, sink: events.speaker, voiced: speaker.textEvents }),
+    speaker: withRoute(speaker.session(sessions.speaker, stop(speaker)), typed, { leg: 'speaker', request: requests.speaker, sink: events.speaker, voiced: speaker.textEvents, onEnded: (end) => speaker.onEnded(end) }),
     participant: participant.session(sessions.participant, stop(participant)),
   };
 }
@@ -131,7 +131,12 @@ async function startWholeBoth(
   const hooks = unit.provider.session;
   if (!hooks?.startBoth) throw new AdapterStartError('Both legs of a plan of one unit start together only where its provider starts both.', 'plan_unsupported');
   const own = (leg: LegName): StartRequest<unknown, unknown> => ({ ...requests[leg], config: requests[leg].config.get(unit), credentials: requests[leg].credentials(unit) });
+  // With a route, the speaker's ending is heard on its way to the leg, so that its typed path stops before it is said.
+  const heard = typed ? hearingTheEnd(events.speaker) : null;
   // Called on the hooks: a provider's `startBoth` may read `this`.
-  const sessions = await hooks.startBoth({ speaker: own('speaker'), participant: own('participant') }, events);
-  return { speaker: withRoute(sessions.speaker, typed, { leg: 'speaker', request: requests.speaker, sink: events.speaker }), participant: sessions.participant };
+  const sessions = await hooks.startBoth({ speaker: own('speaker'), participant: own('participant') }, heard ? { ...events, speaker: heard.events } : events);
+  return {
+    speaker: heard ? withRoute(sessions.speaker, typed, { leg: 'speaker', request: requests.speaker, sink: events.speaker, onEnded: heard.onEnded }) : sessions.speaker,
+    participant: sessions.participant,
+  };
 }

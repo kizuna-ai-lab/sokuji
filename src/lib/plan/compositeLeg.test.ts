@@ -515,6 +515,27 @@ describe('startComposite over a text unit and a speech unit: typed text (case 3)
     expect(only(h.calls, 'voice.speak')).toEqual([['voice.speak', 'speaker', 2, 'buenos días', [0, 11], 'es', undefined]]);
   });
 
+  it('a leg that ends by itself stops its typed path: nothing typed follows its failed or closed', async () => {
+    for (const ending of ['failed', 'closed'] as const) {
+      const h = typedLeg();
+      const session = await h.starting;
+      session.appendText('hi');
+      await flush();
+      const unit = h.text.starts[0].events;
+      if (ending === 'failed') unit.failed({ message: 'gone' });
+      else unit.closed({ reason: 'done' });
+      expect(h.rec.log.slice(-1).map((e) => e.kind)).toEqual([ending]);
+      expect(h.calls).toContainEqual(['translation.stop', 'speaker']);
+      const said = h.rec.log.length;
+      // The typed translation in flight answers, then fails, and another text is typed: none of it reaches the leg.
+      answer(h, 'hola');
+      h.tl.sessions[0].events.failed({ message: 'late' });
+      session.appendText('again');
+      expect(h.rec.log.slice(said)).toEqual([]);
+      expect(h.tl.sessions).toHaveLength(1);
+    }
+  });
+
   it('stopping the leg stops its typed translation too: the text session, the voice, then the typed translation', async () => {
     const h = typedLeg();
     const session = await h.starting;

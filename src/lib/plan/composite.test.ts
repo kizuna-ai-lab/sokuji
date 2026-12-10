@@ -104,6 +104,34 @@ describe('startComposite over one unit: typed text by its route', () => {
     expect(h.rec.log.map((entry) => entry.kind)).toEqual(['reconnecting', 'segmentOpened', 'segmentText', 'segmentClosed', 'segmentOpened', 'segmentText', 'segmentClosed']);
   });
 
+  it('a unit that ends by itself stops the typed path: nothing typed follows its failed or closed', async () => {
+    for (const ending of ['failed', 'closed'] as const) {
+      const h = whole((tl, sp) => ({ via: 'own', translation: tl, speech: sp }));
+      const session = await h.starting;
+      session.appendText('hi');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const unit = h.text.starts[0].events;
+      if (ending === 'failed') unit.failed({ message: 'gone' });
+      else unit.closed({ reason: 'done' });
+      expect(h.rec.log.slice(-1).map((e) => e.kind)).toEqual([ending]);
+      // Its typed translation and voice are stopped with it.
+      expect(h.calls).toContainEqual(['translation.stop', 'speaker']);
+      expect(h.calls).toContainEqual(['voice.close', 'speaker']);
+      const said = h.rec.log.length;
+      // What the typed translation and voice say afterwards, and another typed text: none of it reaches the leg.
+      const e = h.tl.sessions[0].events;
+      e.translationOpened({ ref: 9, origin: 'typed-1' });
+      e.translationText({ ref: 9, text: 'やあ', stableLen: 2 });
+      e.translationClosed({ ref: 9 });
+      e.failed({ message: 'late' });
+      h.sp.voices[0].audio(-2, [0, 2]);
+      h.sp.voices[0].events.degraded({ code: 'tts_degraded', message: 'late' });
+      session.appendText('again');
+      expect(h.rec.log.slice(said)).toEqual([]);
+      expect(h.tl.sessions).toHaveLength(1);
+    }
+  });
+
   it('a unit that takes text keeps getting it', async () => {
     const h = whole(() => ({ via: 'unit' }));
     const session = await h.starting;

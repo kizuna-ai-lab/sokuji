@@ -61,6 +61,8 @@ export class CompositeLeg {
   private held: Array<Parameters<AdapterEvents['degraded']>[0]> = [];
   /** The leg said `failed` or `closed`, or was stopped: no voice is asked anything more, and no audio reaches its rows. */
   private ended = false;
+  /** What runs when the leg ends by itself, before its ending is said: its typed path's stop (`onEnded`). */
+  private endings: Array<() => void> = [];
   private unexpectedAudio = false;
   private readonly feed: SpeechFeed;
 
@@ -230,10 +232,20 @@ export class CompositeLeg {
     }
   }
 
+  /**
+   * `stop` runs when the leg ends by itself (the text unit says `failed` or `closed`), before that is said; at once
+   * when the leg has already ended.
+   */
+  onEnded(stop: () => void): void {
+    if (this.ended) stop();
+    else this.endings.push(stop);
+  }
+
   /** The text unit said the leg is over. */
   private end(): void {
     this.cut();
     this.closeVoice(false);
+    for (const stop of this.endings.splice(0)) stop();
   }
 
   /** The leg whose row a voice's audio belongs to: this one, or the one the voice names. */
@@ -302,5 +314,5 @@ export async function startCompositeLeg(
     throw error;
   }
   leg.opened();
-  return withRoute(leg.session(session), typed, { leg: name, request, sink: events, voiced: leg.textEvents });
+  return withRoute(leg.session(session), typed, { leg: name, request, sink: events, voiced: leg.textEvents, onEnded: (stop) => leg.onEnded(stop) });
 }

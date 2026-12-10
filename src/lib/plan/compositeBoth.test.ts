@@ -404,6 +404,18 @@ describe('startCompositeBoth: typed text is the speaker leg\'s only', () => {
     expect(only(h.calls, 'translation.start')).toEqual([['translation.start', 'speaker']]);
   });
 
+  it('a speaker leg that fails by itself stops its typed path: nothing typed follows', async () => {
+    const h = await both({ shared: false, typed: (tl) => ({ via: 'own', translation: tl, speech: 'leg' }) });
+    h.sessions.speaker.appendText('hi');
+    await flush();
+    h.emit('speaker').failed({ message: 'gone' });
+    expect(h.calls).toContainEqual(['translation.stop', 'speaker']);
+    const said = h.rec.speaker.log.length;
+    answer(h, 'やあ');
+    h.sessions.speaker.appendText('again');
+    expect(h.rec.speaker.log.slice(said)).toEqual([]);
+  });
+
   it("stopping the speaker stops its typed translation, after the leg's own stop", async () => {
     const h = await both({ shared: false, typed: (tl) => ({ via: 'own', translation: tl, speech: 'leg' }) });
     h.sessions.speaker.appendText('hi');
@@ -460,6 +472,24 @@ describe('startCompositeBoth over a plan of one unit', () => {
     expect(h.rec.speaker.log[0]).toEqual({ kind: 'segmentOpened', payload: { ref: -1, side: 'source', origin: 'typed-1', typed: true } });
     expect(h.rec.participant.log).toEqual([]);
     expect(h.sessions.participant).toBe(h.sb.started[0].sessions.participant);
+  });
+
+  it('a speaker that closes by itself stops its typed path: nothing typed follows, and the participant is as it was', async () => {
+    const h = await whole((tl) => ({ via: 'own', translation: tl, speech: null }));
+    h.sessions.speaker.appendText('hi');
+    await flush();
+    const [started] = h.sb.started;
+    // The participant's events are the leg's own, as without a route.
+    expect(started.events.participant).toBe(h.events.participant);
+    started.events.speaker.closed({ reason: 'done' });
+    expect(h.rec.speaker.log.slice(-1).map((e) => e.kind)).toEqual(['closed']);
+    expect(h.calls).toContainEqual(['translation.stop', 'speaker']);
+    const said = h.rec.speaker.log.length;
+    const e = h.tl.sessions[0].events;
+    e.translationOpened({ ref: 1, origin: 'typed-1' });
+    e.translationText({ ref: 1, text: 'やあ', stableLen: 2 });
+    h.sessions.speaker.appendText('again');
+    expect(h.rec.speaker.log.slice(said)).toEqual([]);
   });
 
   it('Translate off: the speaker\'s typed text is a source row only', async () => {
