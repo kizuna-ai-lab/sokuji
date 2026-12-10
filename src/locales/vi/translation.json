@@ -1676,6 +1676,7 @@
     "source_ended": "Nguồn âm thanh đã biến mất (bị ngắt kết nối, đóng hoặc dừng).",
     "still_stopping": "Phiên trước vẫn đang dừng; hãy thử lại sau giây lát.",
     "connection_restored": "Kết nối đã bị gián đoạn và đã được khôi phục",
+    "typed_text_unavailable": "Không thể nhập văn bản trong phiên này: {{detail}}",
     "lineup_incomplete": "Trước tiên hãy chọn một dịch vụ cho khâu “{{stage}}”.",
     "lineup_not_offered": "{{provider}} không có trong phiên bản này. Hãy chọn một dịch vụ khác cho khâu “{{stage}}”.",
     "lineup_stage_split": "{{provider}} phải làm cả khâu “{{stage}}”. Hãy chọn {{provider}} cho khâu “{{stage}}”, hoặc dùng một dịch vụ khác thay cho {{provider}}.",

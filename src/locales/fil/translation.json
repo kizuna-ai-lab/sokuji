@@ -1676,6 +1676,7 @@
     "source_ended": "Naglaho ang audio source (na-unplug, na-close, o huminto).",
     "still_stopping": "Hinihinto pa ang huling session; subukan ulit sa ilang sandali.",
     "connection_restored": "Naputol ang koneksyon at naibalik na",
+    "typed_text_unavailable": "Hindi available ang pag-type sa session na ito: {{detail}}",
     "lineup_incomplete": "Pumili muna ng serbisyo para sa yugtong “{{stage}}”.",
     "lineup_not_offered": "Hindi available ang {{provider}} sa bersyong ito. Pumili ng ibang serbisyo para sa yugtong “{{stage}}”.",
     "lineup_stage_split": "Dapat gawin din ng {{provider}} ang yugtong “{{stage}}”. Piliin ang {{provider}} para sa yugtong “{{stage}}”, o gumamit ng ibang serbisyo kapalit ng {{provider}}.",

@@ -18,7 +18,7 @@ import { presentProviders } from '../../providers/registry';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore, type ProviderEntry } from '../../stores/providerStore';
 import { compose } from './compose';
-import { noSpeechCapabilities, providersIn, unitFor } from './read';
+import { noSpeechCapabilities, providersIn, typedProvidersIn, unitFor } from './read';
 import { isRefusal } from './types';
 import type { PlanRefusal, RunPlan } from './types';
 import { wholePlan } from './wholeUnit';
@@ -29,30 +29,52 @@ export type PlanState =
   | { state: 'loading' }
   /** The stored line-up cannot run here: the composer's reason. The line-up page shows the stored choices, to be changed. */
   | { state: 'refused'; refusal: PlanRefusal }
-  /** The plan, and each of its providers' settings, credentials and pair (the provider store's entry itself). */
+  /**
+   * The plan, and each of its providers' settings, credentials and pair (the provider store's entry itself), and the
+   * entry of each provider of its typed units that has loaded.
+   */
   | { state: 'ready'; plan: RunPlan; accounts: Readonly<Record<string, PlanAccount & { pair: LanguagePair }>> };
 
 /** One object for every loading answer, so a hook that reads it does not re-render. */
 const LOADING: PlanState = { state: 'loading' };
 
 /**
- * The last answer, kept while what it was made from stands (`from`, compared one by one): one object for every
- * reader of the same stores, so a hook that reads it does not re-render.
+ * The last answer, kept while what it was made from stands (`from`, compared one by one) and so do the entries of
+ * its typed units' providers (`typed`), which its accounts carry: one object for every reader of the same stores, so
+ * a hook that reads it does not re-render.
  */
-let last: { from: readonly unknown[]; found: PlanState } | null = null;
+let last: { from: readonly unknown[]; typed: readonly unknown[]; found: PlanState } | null = null;
 
-function kept(from: readonly unknown[], find: () => PlanState): PlanState {
-  if (!last || last.from.length !== from.length || last.from.some((value, i) => value !== from[i])) last = { from, found: find() };
+const same = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((value, i) => value === b[i]);
+
+/** The entries of a ready plan's typed providers as they stand, loaded or not: what its accounts carry of them. */
+function typedEntries(found: PlanState, entries: Readonly<Record<string, ProviderEntry>>): readonly unknown[] {
+  return found.state === 'ready' ? typedProvidersIn(found.plan).map((p) => entries[p.id]) : [];
+}
+
+function kept(from: readonly unknown[], entries: Readonly<Record<string, ProviderEntry>>, find: () => PlanState): PlanState {
+  if (!last || !same(last.from, from) || !same(last.typed, typedEntries(last.found, entries))) {
+    const found = find();
+    last = { from, typed: typedEntries(found, entries), found };
+  }
   return last.found;
 }
 
-/** A plan with the entry of each of its providers; loading while one of them has not loaded. */
+/**
+ * A plan with the entry of each of its providers; loading while one of them has not loaded. The entry of each
+ * provider of its typed units rides along once it has loaded, and is never waited for: without it the run's typing
+ * is off, not the plan.
+ */
 function ready(plan: RunPlan, entries: Readonly<Record<string, ProviderEntry>>): PlanState {
   const accounts: Record<string, ProviderEntry> = {};
   for (const { id } of providersIn(plan)) {
     const entry: ProviderEntry | undefined = entries[id];
     if (!entry) return LOADING;
     accounts[id] = entry;
+  }
+  for (const { id } of typedProvidersIn(plan)) {
+    const entry: ProviderEntry | undefined = entries[id];
+    if (entry) accounts[id] = entry;
   }
   return { state: 'ready', plan, accounts };
 }
@@ -71,7 +93,7 @@ function storedPlan(lineUp: LineUp, providers: readonly AnyProvider[], entries: 
     if (!provider) complete = false;
     else if (!hosts.includes(provider)) hosts.push(provider);
   }
-  return kept(['stored', lineUp, complete, ...hosts.flatMap((p) => [p, entries[p.id]])], () => {
+  return kept(['stored', lineUp, complete, ...hosts.flatMap((p) => [p, entries[p.id]])], entries, () => {
     if (complete && hosts.some((p) => !entries[p.id])) return LOADING;
     const plan = compose(lineUp, { providers, settings: (id) => entries[id]?.settings });
     return isRefusal(plan) ? { state: 'refused', refusal: plan } : ready(plan, entries);
@@ -98,7 +120,7 @@ export function planFromStores(): PlanState {
   const provider: AnyProvider | undefined = providers.find((p) => p.id === unstoredProvider) ?? providers[0];
   const entry = provider ? entries[provider.id] : undefined;
   if (!provider || !entry) return LOADING;
-  return kept(['unstored', provider, entry], () => ({ state: 'ready', plan: wholePlan(provider), accounts: { [provider.id]: entry } }));
+  return kept(['unstored', provider, entry], entries, () => ({ state: 'ready', plan: wholePlan(provider), accounts: { [provider.id]: entry } }));
 }
 
 /**

@@ -245,7 +245,7 @@ describe('runner — typed text and clearing', () => {
     expect(log).toContain('speaker:text');
     const texts = runner.conversation.snapshot()[0].segments.map((s) => s.text);
     expect(texts).toEqual(['hi', '«hi»']);
-    expect(events('text_input_sent')).toEqual([{ session_id: 'run1', provider: 'fake', stages: STAGES, text_length: 2 }]);
+    expect(events('text_input_sent')).toEqual([{ session_id: 'run1', provider: 'fake', stages: STAGES, text_length: 2, typed_via: 'unit' }]);
   });
 
   it('drops typed text that is blank once trimmed before any adapter sees it, and records nothing', async () => {

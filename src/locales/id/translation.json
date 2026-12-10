@@ -1676,6 +1676,7 @@
     "source_ended": "Sumber audio hilang (dicabut, ditutup, atau dihentikan).",
     "still_stopping": "Sesi sebelumnya masih dalam proses berhenti; coba lagi sebentar lagi.",
     "connection_restored": "Koneksi terputus dan tersambung kembali",
+    "typed_text_unavailable": "Mengetik tidak tersedia di sesi ini: {{detail}}",
     "lineup_incomplete": "Pilih dulu layanan untuk tahap “{{stage}}”.",
     "lineup_not_offered": "{{provider}} tidak tersedia di versi ini. Pilih layanan lain untuk tahap “{{stage}}”.",
     "lineup_stage_split": "{{provider}} juga harus mengerjakan tahap “{{stage}}”. Pilih {{provider}} untuk tahap “{{stage}}”, atau gunakan layanan lain sebagai pengganti {{provider}}.",

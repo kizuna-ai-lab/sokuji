@@ -226,7 +226,10 @@ export interface PlanAccount {
 export interface RunShapeOf<P> {
   /** Which unit serves each stage of the run. */
   plan: RunPlanOf<P>;
-  /** Settings and saved credential values at start, by provider id: every provider in the plan. */
+  /**
+   * Settings and saved credential values at start, by provider id: every provider in the plan, and each provider of
+   * its typed units whose entry had loaded (none, for one that had not: the run's typing is then off).
+   */
   accounts: Readonly<Record<string, PlanAccount>>;
   /** The line-up id that serves each stage (`stageIdsFor`): what the run's records name. */
   lineUp: StageIds;

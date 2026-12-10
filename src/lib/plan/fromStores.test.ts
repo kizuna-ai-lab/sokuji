@@ -28,7 +28,7 @@ import { storedLocalStages, useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { planFromStores, usePlan, useStageUnit } from './fromStores';
-import { checkStagesOf, providersIn, transcriptionProvider } from './read';
+import { checkStagesOf, providersIn, transcriptionProvider, typedProvidersIn } from './read';
 import type { SharedSettings } from '../run/types';
 import { planOf } from './testing';
 import { unitsOf } from './wholeUnit';
@@ -255,6 +255,28 @@ describe('the plan of a stored line-up', () => {
     const found = planFromStores();
     if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
     expect(transcriptionProvider(found.plan)).toBe(geminiProvider);
+  });
+
+  // Soniox's text unit takes no typed text and its voice is its own: Bing translates typed text, beside the stages.
+  it("carries a typed unit's provider's entry once it has loaded, and never waits for it", () => {
+    const bingEntry = { settings: {}, credentials: {}, pair };
+    stored('soniox', 'soniox', 'soniox');
+    useProviderStore.setState({ entries: { soniox: sonioxEntry } });
+    const before = planFromStores();
+    if (before.state !== 'ready') throw new Error(`expected a ready plan, got ${before.state}`);
+    expect(typedProvidersIn(before.plan).map((p) => p.id)).toEqual(['bing']);
+    expect(before.accounts).toEqual({ soniox: sonioxEntry });
+    useProviderStore.setState({ entries: { soniox: sonioxEntry, bing: bingEntry } });
+    const after = planFromStores();
+    if (after.state !== 'ready') throw new Error(`expected a ready plan, got ${after.state}`);
+    expect(after.accounts).toEqual({ soniox: sonioxEntry, bing: bingEntry });
+    expect(after.accounts.bing).toBe(bingEntry);
+    // The same object while its entry stands; another one once it changes.
+    expect(planFromStores()).toBe(after);
+    const changed = { ...bingEntry };
+    useProviderStore.setState((st) => ({ entries: { ...st.entries, bing: changed } }));
+    const again = planFromStores();
+    expect(again.state === 'ready' && again.accounts.bing).toBe(changed);
   });
 
   it('is loading until every provider it names has loaded', () => {

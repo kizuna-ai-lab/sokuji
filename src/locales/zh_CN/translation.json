@@ -1676,6 +1676,7 @@
     "source_ended": "音频来源已消失（已拔出、关闭或停止）。",
     "still_stopping": "上一个会话仍在停止中，请稍后再试。",
     "connection_restored": "连接已中断并已恢复",
+    "typed_text_unavailable": "本次会话无法输入文字：{{detail}}",
     "lineup_incomplete": "请先为“{{stage}}”阶段选择一个服务。",
     "lineup_not_offered": "此版本不提供 {{provider}}。请为“{{stage}}”阶段选择其他服务。",
     "lineup_stage_split": "{{provider}} 必须同时负责“{{stage}}”阶段。请为“{{stage}}”阶段选择 {{provider}}，或改用其他服务代替 {{provider}}。",

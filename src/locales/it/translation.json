@@ -1676,6 +1676,7 @@
     "source_ended": "La sorgente audio è scomparsa (scollegata, chiusa o interrotta).",
     "still_stopping": "L'ultima sessione si sta ancora chiudendo; riprova tra un momento.",
     "connection_restored": "Connessione interrotta e ripristinata",
+    "typed_text_unavailable": "La digitazione non è disponibile in questa sessione: {{detail}}",
     "lineup_incomplete": "Scegli prima un servizio per la fase «{{stage}}».",
     "lineup_not_offered": "{{provider}} non è disponibile in questa versione. Scegli un altro servizio per la fase «{{stage}}».",
     "lineup_stage_split": "{{provider}} deve svolgere anche la fase «{{stage}}». Scegli {{provider}} per la fase «{{stage}}», oppure usa un altro servizio al posto di {{provider}}.",

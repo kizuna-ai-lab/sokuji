@@ -1676,6 +1676,7 @@
     "source_ended": "Ses kaynağı ortadan kayboldu (bağlantısı kesildi, kapatıldı veya durduruldu).",
     "still_stopping": "Son oturum hâlâ durduruluyor; birazdan tekrar deneyin.",
     "connection_restored": "Bağlantı kesildi ve yeniden kuruldu",
+    "typed_text_unavailable": "Bu oturumda metin yazma kullanılamıyor: {{detail}}",
     "lineup_incomplete": "Önce “{{stage}}” aşaması için bir hizmet seçin.",
     "lineup_not_offered": "{{provider}} bu sürümde kullanılamıyor. “{{stage}}” aşaması için başka bir hizmet seçin.",
     "lineup_stage_split": "{{provider}} “{{stage}}” aşamasını da yapmalıdır. “{{stage}}” aşaması için {{provider}} seçin veya {{provider}} yerine başka bir hizmet kullanın.",
