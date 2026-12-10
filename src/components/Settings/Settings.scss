@@ -1857,6 +1857,12 @@
   }
 }
 
+// CredentialForm's live region for a caution: present while empty so a screen reader hears what typing
+// brings, and no box of its own, so an empty one adds no gap to the column it sits in.
+.credential-caution {
+  display: contents;
+}
+
 .validation-message {
   padding: 6px 10px;
   border-radius: vars.$radius-sm;
