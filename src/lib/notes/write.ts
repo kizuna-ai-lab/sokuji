@@ -6,12 +6,12 @@
 // beside it. The model points at sentences by their numbers; the program's own rules then hold whatever it answers:
 // a point needs text, a number that is no sentence is moved to the nearest one and marked, only the three kinds are
 // kept, and a todo's owner that is only a speaker label becomes that speaker's side.
-import type { WordEntry } from '../words/list';
+import type { WordEntry } from '../words/entry';
 import type { HistorySentence, HistorySentenceSide } from '../history/types';
 import type { ChatPort, ChatRequest } from './chat';
 import { ChatError } from './chat';
 import { finishPrompt, namesPrompt, partPrompt, notesNames } from './prompts';
-import { activePrompts, type NotesPrompts } from './promptSource';
+import { activePrompts, type NotesPrompts } from './promptSets';
 
 /** Less transcript than this has nothing to write notes from: no call is made. */
 export const NOTES_MIN_MS = 60_000;
