@@ -220,7 +220,10 @@ describe('typed units', () => {
     return { ...stubProvider(id), kind, settings: { defaults: undefined }, units: [{ ...whole, id: stage, occupies: (_s: unknown, want: ReadonlySet<RunStage>) => (want.size === 1 && want.has(stage) ? [stage] : null) }] } as unknown as AnyProvider;
   };
   const host = (id: string, textInput = false): AnyProvider => ({ ...stubProvider(id, { textInput: () => textInput }), kind: 'online', settings: { defaults: undefined } }) as unknown as AnyProvider;
-  const providers = [host('w'), host('w_text', true), only('bing', 'translation'), only('edge', 'speech'), only('tl_own', 'translation', 'own-key'), only('tl_managed', 'translation', 'managed')];
+  /** A voice whose provider starts both legs, or leases its key: typed text never makes it ready on its own. */
+  const sessioned = (id: string, session: Record<string, unknown>): AnyProvider => ({ ...only(id, 'speech'), session }) as unknown as AnyProvider;
+  const providers = [host('w'), host('w_text', true), only('bing', 'translation'), only('edge', 'speech'), only('tl_own', 'translation', 'own-key'), only('tl_managed', 'translation', 'managed'),
+    sessioned('sp_both', { startBoth: () => undefined }), sessioned('sp_leased', { acquire: () => undefined })];
   const typedInput: ComposeInput = { providers, settings: () => undefined, catalog: catalogOf(providers) };
   const lineUpAll = (id: string): Pick<LineUp, RunStage> => ({ transcription: id, translation: id, speech: id });
 
@@ -234,6 +237,10 @@ describe('typed units', () => {
   });
   it('a managed typed choice is passed over for the default', () => {
     expect((compose({ ...lineUpAll('w'), typedTranslation: 'tl_managed' }, typedInput) as RunPlan).typed?.translation.provider.id).toBe('bing');
+  });
+  // The typed preparation refuses such a provider, so the choice falls to Edge here rather than to no voice there.
+  it.each(['sp_both', 'sp_leased'])('a typed voice choice the preparation cannot make ready (%s) is passed over for the default', (id) => {
+    expect((compose({ ...lineUpAll('w'), typedSpeech: id }, typedInput) as RunPlan).typed?.speech?.provider.id).toBe('edge');
   });
   it('a line-up whose text unit takes text gets no typed units', () => {
     expect((compose(lineUpAll('w_text'), typedInput) as RunPlan).typed).toBeUndefined();

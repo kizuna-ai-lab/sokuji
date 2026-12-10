@@ -6,7 +6,7 @@
 import type { SessionContext } from '../contract/adapter';
 import { describeCause, reportWarning } from '../diagnostics/report';
 import { typedProvidersIn } from '../plan/read';
-import { typedRoute, type TypedRoute } from '../plan/typed';
+import { readiesAlone, typedRoute, type TypedRoute } from '../plan/typed';
 import type { PlannedUnit } from '../plan/types';
 import { isMissing, readCredentials } from '../provider/credentials';
 import type { AnyProvider, Readiness } from '../provider/types';
@@ -106,7 +106,7 @@ export async function prepareTyped(input: TypedPrepInput): Promise<TypedPrepared
  * one that is managed, leased, or starts both legs is never made ready for typed text.
  */
 async function readyTyped(p: AnyProvider, { shape, models, check, signal }: TypedPrepInput): Promise<{ key: unknown } | string> {
-  if (p.kind === 'managed' || p.session?.acquire || p.session?.startBoth) return `${p.id} cannot be prepared for typed text`;
+  if (!readiesAlone(p)) return `${p.id} cannot be prepared for typed text`;
   // Not `accountOf`, which throws: a typed provider whose entry had not loaded has no account.
   const account = shape.accounts[p.id];
   if (!account) return `${p.id}'s settings had not loaded`;
