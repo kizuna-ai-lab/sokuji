@@ -185,6 +185,9 @@ CTest needs real models for `test_asr` (skips with exit code 77 when absent):
     SK_TEST_ASR_STREAM_GGUF=~/.cache/sokuji-native-tests/moonshine-streaming-tiny-Q8_0.gguf \
     ctest --test-dir native/build/cpu --output-on-failure -R 'test_asr'
 
+With `SK_TEST_ASR_STYLE_GGUF` set to a `cohere_v2` model (e.g. `cohere-transcribe-2.0-nano-Q4_K_M.gguf` from
+`handy-computer/cohere-transcribe-2.0-nano-gguf`), `test_asr` also runs it verbatim and clean; CI leaves it unset.
+
 `SK_TEST_SAMPLE_WAV` is set by CMake to transcribe.cpp's vendored `samples/jfk.wav` (11 s,
 "ask not what your country…"); it is not meant to be overridden by hand.
 
@@ -554,4 +557,8 @@ has no app card yet: kizuna-ai-lab/sokuji#918); Sokuji sets OuteTTS's token budg
 longer cuts a short sentence off; Qwen3-TTS's op recording is re-recorded for its target-language prompt.
 `native-v1.7.0`: transcribe.cpp 0.6.0 and its new recognition family, Cohere Transcribe 2 (`cohere_v2`, two sizes); the
 new `transcript_style` run parameter is left at DEFAULT, which is verbatim for `cohere_v2` and ignored by every other family.
-Current native version is 1.7.0 (ABI 3).
+`native-v1.8.0`: a recognition run or stream takes options (`sk_asr_options`, ABI 4): its language and the transcript
+style — default, verbatim, or clean (fillers, repetitions and false starts left out; `cohere_v2` only, which
+`sk_asr_caps.supports_transcript_style` reports; every other family decodes its default). `sk_asr_run` and
+`sk_asr_stream_open` are `sk_asr_run_opts` and `sk_asr_stream_open_opts` with the language alone.
+Current native version is 1.8.0 (ABI 4).

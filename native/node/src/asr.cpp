@@ -44,9 +44,9 @@ public:
         }
     }
 
-    sk_status OpenStream(const char *language) {
+    sk_status OpenStream(const sk_asr_options &opts) {
         sk_asr_stream *s = nullptr;
-        const sk_status st = sk_asr_stream_open(get(), language, &s);
+        const sk_status st = sk_asr_stream_open_opts(get(), &opts, &s);
         if (st == SK_OK) stream_ = s;
         return st;
     }
@@ -74,6 +74,7 @@ struct AsrCapsData {
     bool supports_language_detect = false;
     int32_t native_sample_rate = 0;
     std::string arch;
+    bool supports_transcript_style = false;
 };
 
 // What asrLoad hands the AsrModel constructor, through an External.
@@ -88,7 +89,17 @@ Napi::Promise RejectedClosed(Napi::Env env, const char *what) {
     return Rejected(env, MakeNativeError(env, SK_ERR_INVALID_ARGUMENT, StatusText(what, "stream is closed")).Value());
 }
 
-// { languages, supportsStreaming, supportsLanguageDetect, nativeSampleRate, arch }, frozen,
+// options.transcriptStyle: undefined/null/"default" → SK_ASR_STYLE_DEFAULT, "verbatim", "clean";
+// anything else is a TypeError (the library would refuse it as SK_ERR_INVALID_ARGUMENT).
+int32_t TranscriptStyleOption(const Napi::Object &opts, const char *fn) {
+    std::optional<std::string> v = NullableStringOption(opts, "transcriptStyle", std::string(fn) + ": options.transcriptStyle");
+    if (!v || *v == "default") return SK_ASR_STYLE_DEFAULT;
+    if (*v == "verbatim") return SK_ASR_STYLE_VERBATIM;
+    if (*v == "clean") return SK_ASR_STYLE_CLEAN;
+    throw Napi::TypeError::New(opts.Env(), std::string(fn) + ": options.transcriptStyle must be \"default\", \"verbatim\" or \"clean\"");
+}
+
+// { languages, supportsStreaming, supportsLanguageDetect, nativeSampleRate, arch, supportsTranscriptStyle }, frozen,
 // as the Python binding's frozen AsrCaps.
 Napi::Object CapsObject(Napi::Env env, const AsrCapsData &c) {
     Napi::Array languages = Napi::Array::New(env, c.languages.size());
@@ -102,6 +113,7 @@ Napi::Object CapsObject(Napi::Env env, const AsrCapsData &c) {
     o.Set("supportsLanguageDetect", Napi::Boolean::New(env, c.supports_language_detect));
     o.Set("nativeSampleRate", Napi::Number::New(env, c.native_sample_rate));
     o.Set("arch", Napi::String::New(env, c.arch));
+    o.Set("supportsTranscriptStyle", Napi::Boolean::New(env, c.supports_transcript_style));
     o.Freeze();
     return o;
 }
@@ -167,15 +179,17 @@ private:
 class RunJob : public Job {
 public:
     RunJob(std::shared_ptr<AsrHandle> handle, std::vector<float> pcm, std::optional<std::string> language,
-           bool progress)
+           int32_t style, bool progress)
         : Job("sk_asr_run"), handle_(std::move(handle)), pcm_(std::move(pcm)), language_(std::move(language)),
-          progress_(progress) {}
+          style_(style), progress_(progress) {}
 
     void execute() override {
         sk_asr_model *m = handle_->get();
         if (m == nullptr) return Fail("sk_asr_run", SK_ERR_NOT_INITIALISED, "model is unloaded");
-        const sk_status st = sk_asr_run(m, pcm_.data(), pcm_.size(), language_ ? language_->c_str() : nullptr,
-                                        &RunJob::OnText, this);
+        sk_asr_options opts{};
+        opts.language = language_ ? language_->c_str() : nullptr;
+        opts.transcript_style = style_;
+        const sk_status st = sk_asr_run_opts(m, pcm_.data(), pcm_.size(), &opts, &RunJob::OnText, this);
         if (st != SK_OK) Fail("sk_asr_run", st);
     }
 
@@ -206,6 +220,7 @@ private:
     std::shared_ptr<AsrHandle> handle_;
     std::vector<float> pcm_;
     std::optional<std::string> language_;
+    int32_t style_;
     bool progress_;
     std::string text_;
 };
@@ -219,9 +234,9 @@ private:
 class OpenStreamJob : public Job {
 public:
     OpenStreamJob(std::shared_ptr<AsrHandle> handle, std::shared_ptr<StreamOpen> open,
-                  std::optional<std::string> language)
+                  std::optional<std::string> language, int32_t style)
         : Job("sk_asr_stream_open"), handle_(std::move(handle)), open_(std::move(open)),
-          language_(std::move(language)) {}
+          language_(std::move(language)), style_(style) {}
 
     void execute() override {
         if (handle_->get() == nullptr) {
@@ -229,7 +244,10 @@ public:
             open_->error = "model is unloaded";
             return;
         }
-        open_->status = handle_->OpenStream(language_ ? language_->c_str() : nullptr);
+        sk_asr_options opts{};
+        opts.language = language_ ? language_->c_str() : nullptr;
+        opts.transcript_style = style_;
+        open_->status = handle_->OpenStream(opts);
         const char *last = open_->status == SK_OK ? nullptr : sk_last_error();
         open_->error = last ? last : "";
     }
@@ -240,6 +258,7 @@ private:
     std::shared_ptr<AsrHandle> handle_;
     std::shared_ptr<StreamOpen> open_;
     std::optional<std::string> language_;
+    int32_t style_;
 };
 
 // sk_asr_stream_feed. The committed/tentative strings belong to the model and live only until
@@ -350,6 +369,7 @@ public:
         c.supports_language_detect = raw.supports_language_detect;
         c.native_sample_rate = raw.native_sample_rate;
         c.arch = raw.arch ? raw.arch : "";
+        c.supports_transcript_style = raw.supports_transcript_style;
         loaded_.handle = std::move(handle);
         loaded_.path = path_;
     }
@@ -396,26 +416,28 @@ Napi::Value AsrModel::Capabilities(const Napi::CallbackInfo &) {
     return caps_.Value();
 }
 
-// run(pcm, language, { signal?, onProgress? }) → Promise<string>
+// run(pcm, language, { signal?, onProgress?, transcriptStyle? }) → Promise<string>
 Napi::Value AsrModel::Run(const Napi::CallbackInfo &info) {
     Napi::Env env = info.Env();
     std::vector<float> pcm = Float32Arg(info, 0, "run: pcm");
     std::optional<std::string> language = NullableStringArg(info, 1, "run: language");
     CallOptions opts = CallOptionsArg(info, 2, "run", "onProgress");
+    const int32_t style = TranscriptStyleOption(OptionsArg(info, 2, "run: options"), "run");
     if (Unloading()) return RejectedUnloaded(env, "sk_asr_run");
     if (Aborted(opts.signal)) return RejectedCancelled(env, "sk_asr_run");
     if (pcm.empty()) return Resolved(env, Napi::String::New(env, ""));   // sk_asr_run's own n == 0 answer
-    auto job = std::make_unique<RunJob>(handle_, std::move(pcm), std::move(language), !opts.callback.IsEmpty());
+    auto job = std::make_unique<RunJob>(handle_, std::move(pcm), std::move(language), style, !opts.callback.IsEmpty());
     return Submit(env, life_.worker(), std::move(job), Value(), opts.callback, opts.signal);
 }
 
-// openStream(language | null) → AsrStream. Throws (it returns no promise) when the model is
+// openStream(language | null, { transcriptStyle? }) → AsrStream. Throws (it returns no promise) when the model is
 // unloaded, cannot stream, or already has an open stream; the library's texts and statuses.
 // Otherwise returns at once and queues the native open behind earlier calls; an open the
 // library refuses there rejects the stream's next feed() or finalize() with its NativeError.
 Napi::Value AsrModel::OpenStream(const Napi::CallbackInfo &info) {
     Napi::Env env = info.Env();
     std::optional<std::string> language = NullableStringArg(info, 0, "openStream: language");
+    const int32_t style = TranscriptStyleOption(OptionsArg(info, 1, "openStream: options"), "openStream");
     const char *what = "sk_asr_stream_open";
     if (Unloading()) throw MakeNativeError(env, SK_ERR_NOT_INITIALISED, StatusText(what, "model is unloaded"));
     if (!streams_) {
@@ -426,7 +448,7 @@ Napi::Value AsrModel::OpenStream(const Napi::CallbackInfo &info) {
     }
     Napi::Object object = Data(env).asr_stream.New({Napi::External<AsrModel>::New(env, this)});
     AsrStream *stream = AsrStream::Unwrap(object);
-    life_.worker().post(std::make_unique<OpenStreamJob>(handle_, stream->open(), std::move(language)));
+    life_.worker().post(std::make_unique<OpenStreamJob>(handle_, stream->open(), std::move(language), style));
     open_stream_ = stream;   // last: only a stream whose open is queued holds the slot
     return object;
 }

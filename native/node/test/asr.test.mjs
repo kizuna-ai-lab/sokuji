@@ -1,8 +1,9 @@
 // Batch ASR on the per-handle worker thread.
 //
-//   SK_TEST_ASR_GGUF     whisper-tiny (any batch ASR GGUF that transcribes jfk.wav)
-//   SK_TEST_SAMPLE_WAV   jfk.wav
-// Tests that need them are skipped when either is unset.
+//   SK_TEST_ASR_GGUF        whisper-tiny (any batch ASR GGUF that transcribes jfk.wav)
+//   SK_TEST_SAMPLE_WAV      jfk.wav
+//   SK_TEST_ASR_STYLE_GGUF  a cohere_v2 model (Cohere Transcribe 2 Nano), for the transcript style
+// Tests that need them are skipped when one is unset.
 import assert from 'node:assert/strict';
 import { copyFileSync, linkSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
@@ -19,6 +20,7 @@ sk.init({ moduleDir: nativeDir(), threads: Math.max(1, Math.floor(availableParal
 const env = process.env;
 const skip = env.SK_TEST_ASR_GGUF && env.SK_TEST_SAMPLE_WAV ? false : 'SK_TEST_ASR_GGUF or SK_TEST_SAMPLE_WAV is not set';
 const JFK = /ask not what your country can do for you/;
+const skipStyle = env.SK_TEST_ASR_STYLE_GGUF && env.SK_TEST_SAMPLE_WAV ? false : 'SK_TEST_ASR_STYLE_GGUF or SK_TEST_SAMPLE_WAV is not set';
 
 // One model shared by the tests that do not load their own.
 let shared = null;
@@ -51,6 +53,7 @@ test('capabilities decode as the Python binding does', { skip }, async () => {
   assert.equal(caps.nativeSampleRate, 16000);
   assert.equal(caps.languages.length, 99);
   assert.deepEqual(caps.languages.slice(0, 2), ['af', 'am']);
+  assert.equal(caps.supportsTranscriptStyle, false);
   assert.ok(Object.isFrozen(caps) && Object.isFrozen(caps.languages));
   assert.equal((await model()).capabilities, caps);   // the same object every time
 });
@@ -91,6 +94,38 @@ test('a throwing onProgress cancels the run: NativeError -5 with the thrown valu
     e.name === 'NativeError' && e.status === -5 && e.cause === boom &&
     /^sk_asr_run: .*cancelled by the callback \(status -5\)$/.test(e.message));
   assert.match((await m.run(jfk(), 'en')).toLowerCase(), JFK);   // the model is still usable
+});
+
+test('a transcript style the model has none of is ignored', { skip }, async () => {
+  const m = await model();
+  for (const transcriptStyle of ['default', 'verbatim', 'clean', null, undefined]) {
+    assert.match((await m.run(jfk(), 'en', { transcriptStyle })).toLowerCase(), JFK, String(transcriptStyle));
+  }
+});
+
+test('an unknown transcript style throws a TypeError before running', { skip }, async () => {
+  const m = await model();
+  let polls = 0;
+  assert.throws(() => m.run(jfk(), 'en', { transcriptStyle: 'tidy', onProgress: () => polls++ }),
+    (e) => e instanceof TypeError && /^run: options\.transcriptStyle must be "default", "verbatim" or "clean"$/.test(e.message));
+  assert.throws(() => m.run(jfk(), 'en', { transcriptStyle: 2 }), TypeError);
+  assert.throws(() => m.openStream('en', { transcriptStyle: 'tidy' }),
+    (e) => e instanceof TypeError && /^openStream: options\.transcriptStyle must be/.test(e.message));
+  assert.equal(polls, 0);
+});
+
+test('a cohere_v2 model writes JFK both verbatim and clean', { skip: skipStyle }, async () => {
+  const m = await sk.asrLoad(env.SK_TEST_ASR_STYLE_GGUF, cpuDevice());
+  try {
+    assert.equal(m.capabilities.arch, 'cohere_v2');
+    assert.equal(m.capabilities.supportsTranscriptStyle, true);
+    const verbatim = await m.run(jfk(), 'en', { transcriptStyle: 'verbatim' });
+    const clean = await m.run(jfk(), 'en', { transcriptStyle: 'clean' });
+    assert.match(verbatim.toLowerCase(), JFK);
+    assert.match(clean.toLowerCase(), JFK);
+  } finally {
+    await m.unload();
+  }
 });
 
 test('a missing file rejects with NOT_FOUND and the right message', async () => {

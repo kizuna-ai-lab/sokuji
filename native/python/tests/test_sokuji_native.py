@@ -182,6 +182,7 @@ def test_asr_load_run_cancel():
     m = sokuji_native.asr_load(ASR_GGUF, cpu)
     assert m.capabilities.native_sample_rate == 16000 and "en" in m.capabilities.languages
     assert m.capabilities.supports_streaming is False
+    assert m.capabilities.supports_transcript_style is False   # ABI 4: only cohere_v2 has it
     pcm = _jfk()
     text = m.run(pcm, "en")
     assert "ask not" in text.lower()

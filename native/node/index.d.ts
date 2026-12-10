@@ -38,7 +38,10 @@ export class Resampler {
 //    own thread, not the JS thread), and a warning naming it goes to onLog and to stderr.
 //  - process.exit() stops every handle's thread before the process ends, so it waits for a call
 //    that cannot be interrupted. The same holds when a worker_threads Worker is terminated.
-export interface AsrCaps { languages: string[]; supportsStreaming: boolean; supportsLanguageDetect: boolean; nativeSampleRate: number; arch: string }
+export interface AsrCaps { languages: string[]; supportsStreaming: boolean; supportsLanguageDetect: boolean; nativeSampleRate: number; arch: string; supportsTranscriptStyle: boolean }
+// cohere_v2 (caps.supportsTranscriptStyle): 'clean' leaves out fillers, repetitions and false starts; 'default' is the
+// model's own (verbatim). Elsewhere the model decodes its default whatever this says.
+export type TranscriptStyle = 'default' | 'verbatim' | 'clean';
 export interface StreamText { committed: string; tentative: string }
 export interface AsrStream {
   feed(pcm: Float32Array): Promise<StreamText>;
@@ -47,8 +50,8 @@ export interface AsrStream {
 }
 export interface AsrModel {
   readonly capabilities: AsrCaps;
-  run(pcm: Float32Array, language: string | null, opts?: RunOptions & { onProgress?: () => void }): Promise<string>;
-  openStream(language: string | null): AsrStream;
+  run(pcm: Float32Array, language: string | null, opts?: RunOptions & { onProgress?: () => void; transcriptStyle?: TranscriptStyle }): Promise<string>;
+  openStream(language: string | null, opts?: { transcriptStyle?: TranscriptStyle }): AsrStream;
   unload(): Promise<void>;                        // idempotent
 }
 export function asrLoad(path: string, deviceIndex: number | null): Promise<AsrModel>;

@@ -56,6 +56,23 @@ sk_status fail(const char *fn, transcribe_status st, const char *detail = nullpt
     return map_status(st);
 }
 
+// The engine's run params for these options (NULL = every default). false, with the error set,
+// for a transcript_style outside SK_ASR_STYLE_*. `opts->language` must outlive the run.
+bool run_params(const sk_asr_options *opts, const char *fn, transcribe_run_params *rp) {
+    transcribe_run_params_init(rp);
+    if (!opts) return true;
+    rp->language = (opts->language && *opts->language) ? opts->language : nullptr;   // NULL = autodetect (transcribe.h:1041)
+    switch (opts->transcript_style) {
+        case SK_ASR_STYLE_DEFAULT:  rp->transcript_style = TRANSCRIBE_TRANSCRIPT_STYLE_DEFAULT;  return true;
+        case SK_ASR_STYLE_VERBATIM: rp->transcript_style = TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM; return true;
+        case SK_ASR_STYLE_CLEAN:    rp->transcript_style = TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN;    return true;
+        default:
+            sk::set_error(std::string(fn) + ": transcript_style must be 0 (default), 1 (verbatim) or 2 (clean), got " +
+                          std::to_string(opts->transcript_style));
+            return false;
+    }
+}
+
 transcribe_backend_request backend_for(int32_t kind) {
     switch (kind) {
         case SK_DEVICE_CPU:    return TRANSCRIBE_BACKEND_CPU;
@@ -158,6 +175,7 @@ SK_API sk_status sk_asr_load(const char *gguf, const sk_device *device, sk_asr_m
     const char *arch = transcribe_model_arch_string(model);
     h->arch = arch ? arch : "";
     h->caps.arch = h->arch.c_str();
+    h->caps.supports_transcript_style = transcribe_model_supports(model, TRANSCRIBE_FEATURE_TRANSCRIPT_STYLE);
 
     *out = h;
     return SK_OK;
@@ -171,18 +189,23 @@ SK_API sk_status sk_asr_capabilities(sk_asr_model *m, sk_asr_caps *out) {
 }
 
 SK_API sk_status sk_asr_run(sk_asr_model *m, const float *pcm, size_t n, const char *lang, sk_text_cb cb, void *user) {
+    sk_asr_options opts{};
+    opts.language = lang;
+    return sk_asr_run_opts(m, pcm, n, &opts, cb, user);
+}
+
+SK_API sk_status sk_asr_run_opts(sk_asr_model *m, const float *pcm, size_t n, const sk_asr_options *opts,
+                                 sk_text_cb cb, void *user) {
     if (!m || (!pcm && n > 0) || n > static_cast<size_t>(INT32_MAX)) {
         sk::set_error("sk_asr_run: model and pcm (n <= INT32_MAX) are required");
         return SK_ERR_INVALID_ARGUMENT;
     }
+    transcribe_run_params rp;
+    if (!run_params(opts, "sk_asr_run", &rp)) return SK_ERR_INVALID_ARGUMENT;
     std::lock_guard<std::mutex> lock(m->mutex);
     if (m->stream_open) { sk::set_error("sk_asr_run: a stream is open on this model"); return SK_ERR_INVALID_ARGUMENT; }
     m->run_text.clear();
     if (n == 0) { if (cb) cb("", user); return SK_OK; }
-
-    transcribe_run_params rp;
-    transcribe_run_params_init(&rp);
-    rp.language = (lang && *lang) ? lang : nullptr;              // NULL = autodetect (transcribe.h:1041)
 
     run_ctx ctx{cb, user, false};
     transcribe_set_abort_callback(m->session, abort_poll, &ctx);
@@ -199,6 +222,12 @@ SK_API sk_status sk_asr_run(sk_asr_model *m, const float *pcm, size_t n, const c
 }
 
 SK_API sk_status sk_asr_stream_open(sk_asr_model *m, const char *lang, sk_asr_stream **out) {
+    sk_asr_options opts{};
+    opts.language = lang;
+    return sk_asr_stream_open_opts(m, &opts, out);
+}
+
+SK_API sk_status sk_asr_stream_open_opts(sk_asr_model *m, const sk_asr_options *opts, sk_asr_stream **out) {
     if (out) *out = nullptr;
     if (!m || !out) { sk::set_error("sk_asr_stream_open: model and out-pointer are required"); return SK_ERR_INVALID_ARGUMENT; }
     std::lock_guard<std::mutex> lock(m->mutex);
@@ -206,8 +235,7 @@ SK_API sk_status sk_asr_stream_open(sk_asr_model *m, const char *lang, sk_asr_st
     if (m->stream_open) { sk::set_error("sk_asr_stream_open: a stream is already open on this model"); return SK_ERR_INVALID_ARGUMENT; }
 
     transcribe_run_params rp;
-    transcribe_run_params_init(&rp);
-    rp.language = (lang && *lang) ? lang : nullptr;
+    if (!run_params(opts, "sk_asr_stream_open", &rp)) return SK_ERR_INVALID_ARGUMENT;
     transcribe_stream_params sp;
     transcribe_stream_params_init(&sp);                              // family defaults, AUTO commit policy
     transcribe_status st = transcribe_stream_begin(m->session, &rp, &sp);

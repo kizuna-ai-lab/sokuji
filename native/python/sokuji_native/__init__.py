@@ -262,6 +262,7 @@ class AsrCaps:
     supports_language_detect: bool
     native_sample_rate: int
     arch: str
+    supports_transcript_style: bool = False   # ABI 4: cohere_v2 can write a clean transcript
 
 
 @dataclass(frozen=True)
@@ -391,7 +392,7 @@ def asr_load(path: str, device: Device | None = None) -> AsrModel:
         _raise(lib, status, "sk_asr_capabilities")
     langs = tuple(raw.languages[i].decode() for i in range(raw.n_languages)) if raw.languages else ()
     caps = AsrCaps(langs, bool(raw.supports_streaming), bool(raw.supports_language_detect),
-                   int(raw.native_sample_rate), (raw.arch or b"").decode())
+                   int(raw.native_sample_rate), (raw.arch or b"").decode(), bool(raw.supports_transcript_style))
     return AsrModel(lib, out.value, caps)
 
 
