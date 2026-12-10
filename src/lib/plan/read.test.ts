@@ -1,7 +1,7 @@
 // src/lib/plan/read.test.ts
 import { describe, expect, it } from 'vitest';
 import { RUN_STAGES } from '../lineup/types';
-import { accountOf, capabilitiesOf, checkStagesOf, providersIn, servesSpeech, stagesOf, transcribesOnly, transcriptionAccount, transcriptionProvider, unitFor } from './read';
+import { accountOf, capabilitiesOf, checkStagesOf, providersIn, servesSpeech, stagesOf, transcribesOnly, transcriptionAccount, transcriptionProvider, typedStagesOf, unitFor } from './read';
 import { planOf, stubProvider, transcribingPlan } from './testing';
 import type { PlannedUnit, RunPlan } from './types';
 
@@ -54,6 +54,39 @@ describe('reading a plan', () => {
     expect(capabilitiesOf(shape, 'transcription').turns).toEqual(['auto', 'manual']);
     expect(capabilitiesOf(shape, 'speech').speech).toBe('always');
     expect(capabilitiesOf(shape, 'speech').turns).toEqual(['auto']);
+  });
+});
+
+// A provider of typed text alone is checked for its typed stages; a provider of the plan's stages, as ever.
+describe("the stages a typed unit's provider is checked for", () => {
+  const unitOf = (id: string, stages: PlannedUnit['stages']): PlannedUnit => ({ ...planOf(stubProvider(id)).units[0], stages });
+  const whole = unitOf('soniox', RUN_STAGES);
+  const base: RunPlan = { units: [whole], byStage: { transcription: whole, translation: whole, speech: whole } };
+
+  it('a typed translator alone is told translation, a typed voice alone speech, and one that is both, both', () => {
+    const bing = unitOf('bing', ['translation']);
+    const edge = unitOf('edge', ['speech']);
+    const apart: RunPlan = { ...base, typed: { translation: bing, speech: edge } };
+    expect(checkStagesOf(apart, bing.provider)).toEqual(['translation']);
+    expect(checkStagesOf(apart, edge.provider)).toEqual(['speech']);
+    expect(typedStagesOf(apart, edge.provider)).toEqual(['speech']);
+    const local = stubProvider('local_inference');
+    const one: RunPlan = { ...base, typed: { translation: { ...unitOf('x', ['translation']), provider: local }, speech: { ...unitOf('y', ['speech']), provider: local } } };
+    expect(checkStagesOf(one, local)).toEqual(['translation', 'speech']);
+    // A provider of neither is told nothing, as before: its check reads all it can serve.
+    expect(checkStagesOf(apart, stubProvider('openai'))).toBeUndefined();
+    expect(typedStagesOf(apart, stubProvider('openai'))).toEqual([]);
+  });
+
+  it("leaves a provider of the plan's stages as it was, though a typed unit is its too", () => {
+    const voice = unitOf('soniox', ['speech']);
+    const whole: RunPlan = { ...base, typed: { translation: unitOf('bing', ['translation']), speech: { ...voice, provider: base.units[0].provider } } };
+    expect(checkStagesOf(whole, base.units[0].provider)).toBeUndefined();
+    expect(typedStagesOf(whole, base.units[0].provider)).toEqual([]);
+    const text = unitOf('local_inference', ['transcription', 'translation']);
+    const split: RunPlan = { units: [text], byStage: { transcription: text, translation: text }, typed: { translation: unitOf('bing', ['translation']), speech: { ...unitOf('z', ['speech']), provider: text.provider } } };
+    expect(checkStagesOf(split, text.provider)).toEqual(['transcription', 'translation']);
+    expect(typedStagesOf(split, text.provider)).toEqual([]);
   });
 });
 

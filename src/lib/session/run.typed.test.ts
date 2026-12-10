@@ -12,9 +12,19 @@ import type { RunShape } from './types';
 
 const STAGES = { transcription: 'stub_text', translation: 'stub_text', speech: 'stub_text' };
 
-/** A provider's members a stub reads: its credentials (`key`: what it reads; absent, a missing key), its languages and its build. */
-const member = (id: string, o: { key?: boolean; refuses?: string; throws?: string } = {}) => ({
-  credentials: { keys: [], fields: () => [], read: () => (o.key === false ? { missing: `No key for ${id}.` } : { key: id }) },
+/**
+ * A provider's members a stub reads: its credentials (`key`: what it reads; absent, a missing key; `fieldsThrow`: its
+ * fields throw), its languages and its build.
+ */
+const member = (id: string, o: { key?: boolean; refuses?: string; throws?: string; fieldsThrow?: string } = {}) => ({
+  credentials: {
+    keys: [],
+    fields: () => {
+      if (o.fieldsThrow) throw new Error(o.fieldsThrow);
+      return [];
+    },
+    read: () => (o.key === false ? { missing: `No key for ${id}.` } : { key: id }),
+  },
   languages: FAKE_LANGUAGES,
   build: (_context: unknown, _s: unknown, _shared: SharedSettings) => {
     if (o.throws) throw new Error(o.throws);
@@ -36,9 +46,12 @@ interface Options {
   legs?: RunShape['legs'];
   textOnly?: boolean;
   /** The typed translator: its key, its build, the pairs it translates, its provider's own run members. */
-  translator?: { key?: boolean; refuses?: string; throws?: string; translates?: boolean; session?: Record<string, unknown>; kind?: string };
-  /** The typed voice: its key, the targets it speaks; `none`: the plan has no typed voice. */
-  voice?: { key?: boolean; speaks?: boolean; none?: boolean };
+  translator?: { key?: boolean; refuses?: string; throws?: string; fieldsThrow?: string; translates?: boolean; session?: Record<string, unknown>; kind?: string };
+  /**
+   * The typed voice: its key, the targets it speaks; `none`: the plan has no typed voice. `of`: a unit of the plan's
+   * own provider (`plan`), or of the typed translator's (`translator`), not of Edge.
+   */
+  voice?: { key?: boolean; speaks?: boolean; none?: boolean; of?: 'plan' | 'translator' };
   /** Readiness per provider id; absent, ready. A function that throws rejects; `hang`: no answer ever. */
   readiness?: Record<string, Readiness | (() => never) | 'hang'>;
   /** The typed providers whose accounts the shape leaves out. */
@@ -59,9 +72,14 @@ function setup(o: Options = {}) {
   const both = o.startBoth ? stubStartBoth(calls) : undefined;
   const text = stubTextUnit(calls, { provider: { ...member('stub_text'), textInput: () => false, ...(both ? { session: { startBoth: both.startBoth } } : {}) } });
   const translation = stubTranslationUnit(calls, { provider: { ...member('bing', o.translator), id: 'bing', ...(o.translator?.session ? { session: o.translator.session } : {}), ...(o.translator?.kind ? { kind: o.translator.kind } : {}) } });
-  const voice = stubSpeechUnit(calls, { answers: true, provider: { ...member('edge', o.voice), id: 'edge' } });
+  // The typed voice's unit, built by its own provider's members, and that provider: Edge, the plan's, or the translator's.
+  const [voiceMembers, voiceProvider] = o.voice?.of === 'plan' ? [{ ...member('stub_text'), id: 'stub_text' }, text.planned.provider]
+    : o.voice?.of === 'translator' ? [{ ...member('bing', o.translator), id: 'bing' }, translation.planned.provider]
+    : [{ ...member('edge', o.voice), id: 'edge' }, undefined];
+  const voice = stubSpeechUnit(calls, { answers: true, provider: voiceMembers });
+  const voicePlanned: PlannedUnit = voiceProvider ? { ...voice.planned, provider: voiceProvider } : voice.planned;
   const translator = o.translator?.translates === false ? withCapabilities(translation.planned, { translates: () => false }) : translation.planned;
-  const speaker = o.voice?.speaks === false ? withCapabilities(voice.planned, { speech: 'always', speaks: () => false }) : voice.planned;
+  const speaker = o.voice?.speaks === false ? withCapabilities(voicePlanned, { speech: 'always', speaks: () => false }) : voicePlanned;
   const whole: PlannedUnit = { ...text.planned, stages: RUN_STAGES };
   const plan: RunPlan = o.transcribing
     ? transcribingPlan({ ...text.planned, stages: ['transcription'] })
@@ -238,6 +256,60 @@ describe('a run whose transcribing unit takes no text: typed units prepared soft
     }
   });
 
+  it("a typed unit of one of the plan's own providers is not checked again and runs on the plan's key; its config is still built", async () => {
+    const h = setup({ voice: { of: 'plan' } });
+    await h.runner.start();
+    expect(h.runner.state.getState()).toMatchObject({ phase: 'running', legs: { speaker: 'live' } });
+    expect(h.typedNotices()).toEqual([]);
+    // The plan's provider is checked once, by the plan; typed text checks Bing alone, which the plan does not use.
+    expect(h.readied).toEqual(['stub_text', 'bing']);
+    h.runner.sendText('hi');
+    expect(h.voice.voices[0].request).toMatchObject({ leg: 'speaker', config: { built: 'stub_text' }, credentials: { key: 'stub_text' }, context: { speech: true } });
+    expect(h.events('text_input_sent')).toEqual([expect.objectContaining({ typed_via: 'own', typed_translation: 'bing', typed_speech: 'stub_text' })]);
+  });
+
+  it('one provider that is both the typed translator and the typed voice is made ready once, and runs both units on its key', async () => {
+    const h = setup({ voice: { of: 'translator' } });
+    await h.runner.start();
+    expect(h.typedNotices()).toEqual([]);
+    expect(h.readied).toEqual(['stub_text', 'bing']);
+    h.runner.sendText('hi');
+    expect(h.translation.sessions[0].request).toMatchObject({ config: { built: 'bing' }, credentials: { key: 'bing' } });
+    expect(h.voice.voices[0].request).toMatchObject({ config: { built: 'bing' }, credentials: { key: 'bing' } });
+  });
+
+  it('a typed unit that throws (its build, its key fields, its check) is reported to diagnostics; a refusal is said by its notice alone', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const typedLines = () => warn.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('typed'));
+    const thrown: Array<[Options, string]> = [
+      [{ translator: { throws: 'bad settings' } }, '[SessionRunner] The typed translation unit of bing could not be built: bad settings'],
+      [{ translator: { fieldsThrow: 'no fields' } }, "[SessionRunner] The credentials of bing, a typed unit's provider, could not be read: no fields"],
+      [{ readiness: { bing: () => { throw new Error('the check threw'); } } }, "[SessionRunner] The readiness check of bing, a typed unit's provider, failed: the check threw"],
+    ];
+    for (const [o, line] of thrown) {
+      warn.mockClear();
+      const h = setup(o);
+      await h.runner.start();
+      expect(h.typedNotices(), JSON.stringify(o)).toEqual([expect.objectContaining({ code: 'typed_text_unavailable' })]);
+      expect(typedLines(), JSON.stringify(o)).toEqual([expect.stringContaining(line)]);
+    }
+    const refused: Options[] = [
+      { translator: { refuses: 'no such pair' } },
+      { translator: { key: false } },
+      { translator: { translates: false } },
+      { readiness: { bing: { state: 'not-ready', reason: 'Bing is offline.' } } },
+      { voice: { speaks: false } },
+    ];
+    for (const o of refused) {
+      warn.mockClear();
+      const h = setup(o);
+      await h.runner.start();
+      expect(h.typedNotices(), JSON.stringify(o)).toHaveLength(1);
+      expect(typedLines(), JSON.stringify(o)).toEqual([]);
+    }
+    warn.mockRestore();
+  });
+
   it('a typed provider that starts both legs, leases, or is hosted is never prepared', async () => {
     const cases: Options[] = [
       { translator: { session: { startBoth: async () => { throw new Error('not asked'); } } } },
@@ -307,9 +379,11 @@ describe('a run whose transcribing unit takes no text: typed units prepared soft
     await vi.waitFor(() => expect(h.readied).toContain('bing'));
     await h.runner.stop();
     await starting;
-    expect(h.runner.state.getState()).toMatchObject({ phase: 'idle' });
+    // Ended as a stop ends a start: the user's, with no notice of any code, and no unit started.
+    expect(h.runner.state.getState()).toEqual({ phase: 'idle', lastEnd: { reason: 'user' } });
     expect(h.text.starts).toEqual([]);
-    expect(h.runner.state.getState()).not.toMatchObject({ lastEnd: { notice: { code: 'typed_text_unavailable' } } });
-    expect(h.runner.state.getState()).not.toMatchObject({ lastEnd: { notice: { code: 'typed_speech_unavailable' } } });
+    // No conversation opened, so none holds a typed notice.
+    expect(h.runner.conversation.get('speaker')).toBeUndefined();
+    expect(h.typedNotices()).toEqual([]);
   });
 });

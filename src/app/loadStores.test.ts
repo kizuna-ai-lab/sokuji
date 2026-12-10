@@ -40,7 +40,7 @@ import { useSegmentationStore } from '../stores/segmentationStore';
 import { useTurnModeStore } from '../stores/turnModeStore';
 import { planFromStores } from '../lib/plan/fromStores';
 import { liveGate, readShapeFromStores } from '../lib/session/appShape';
-import { loadLineUpProviders, loadSessionStores } from './loadStores';
+import { loadLineUpProviders, loadSessionStores, stopWatchingLineUpProviders } from './loadStores';
 
 /** The keys written, besides the line-up — the one migration a load makes (owner, 2026-11-15). */
 /** The provider that transcribes, as the line-up store stands: what a launch left running. */
@@ -53,18 +53,17 @@ const routingBefore = useRoutingStore.getState();
 const segmentationBefore = useSegmentationStore.getState();
 const turnModeBefore = useTurnModeStore.getState();
 
-beforeEach(async () => {
+beforeEach(() => {
   stored.clear();
-  // Each test starts with no line-up in memory, as a launch does. A watch an earlier launch left behind hears this
-  // and loads typed text's defaults, which are always loaded: those loads are waited for (a call made meanwhile
-  // shares them), so none lands in this test's entries or its spies.
-  useLineUpStore.setState({ lineUp: null, stored: false, unstoredProvider: null, locked: false });
-  await loadLineUpProviders(presentProviders());
   setSetting.mockClear();
+  // Each test starts with no line-up in memory, as a launch does; no watch of an earlier launch hears it.
+  useLineUpStore.setState({ lineUp: null, stored: false, unstoredProvider: null, locked: false });
   useProviderStore.setState({ entries: {}, intent: undefined, readiness: {} });
 });
 
 afterEach(() => {
+  // A launch's watch of the line-up stops with its test: a later test's change of the line-up loads only what it asks.
+  stopWatchingLineUpProviders();
   useProviderStore.setState(providersBefore, true);
   useRoutingStore.setState(routingBefore, true);
   useSegmentationStore.setState(segmentationBefore, true);
@@ -360,9 +359,8 @@ describe("the entries of the line-up's providers", () => {
   it("loads only typed text's defaults with no line-up, and nothing for a provider this build does not offer", async () => {
     await loadLineUpProviders(offered);
     expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(['bing', 'edge']);
-    // The line-up set while Bing and Edge are loaded, so a watch an earlier launch left behind loads nothing.
-    useLineUpStore.setState({ lineUp: lineUp('openai', 'openai', 'openai'), stored: true });
     useProviderStore.setState({ entries: {} });
+    useLineUpStore.setState({ lineUp: lineUp('openai', 'openai', 'openai'), stored: true });
     await loadLineUpProviders(offered.filter((p) => p !== bingProvider && p !== edgeProvider));
     expect(useProviderStore.getState().entries).toEqual({});
   });

@@ -4,7 +4,7 @@
 // and built for the speaker leg alone, softly. Nothing here refuses the start: a typed unit that cannot be had turns
 // typing off, or its voice, and says so once. The run (`run.ts`) hands it what it has read so far.
 import type { SessionContext } from '../contract/adapter';
-import { describeCause } from '../diagnostics/describeCause';
+import { describeCause, reportWarning } from '../diagnostics/report';
 import { typedProvidersIn } from '../plan/read';
 import { typedRoute, type TypedRoute } from '../plan/typed';
 import type { PlannedUnit } from '../plan/types';
@@ -77,6 +77,8 @@ export async function prepareTyped(input: TypedPrepInput): Promise<TypedPrepared
       configs.set(planned, built);
       return null;
     } catch (error) {
+      // A throw, not a refusal: the notice says it, and diagnostics keep it.
+      reportWarning('SessionRunner', `The typed ${stage} unit of ${provider.id} could not be built: ${describeCause(error)}`, { cause: error, dedupeKey: `typed:build:${provider.id}:${stage}` });
       return describeCause(error);
     }
   };
@@ -98,9 +100,10 @@ export async function prepareTyped(input: TypedPrepInput): Promise<TypedPrepared
 }
 
 /**
- * A typed unit's provider made ready for the run: its key, read from its own account as the shape froze it, and its
- * models, from its check; or why it cannot be. A hosted provider (managed, leased, or one that starts both legs) is
- * never made ready here: typed units are never one's (`typedUnitsFor`), and this is the guard.
+ * A typed unit's provider that the plan's stages do not use, made ready for the run: its key, read from its own
+ * account as the shape froze it, and its models, from its check; or why it cannot be. Only such a provider reaches
+ * this (a typed unit of one of the plan's providers is ready with the plan), so the guard below covers those alone:
+ * one that is managed, leased, or starts both legs is never made ready for typed text.
  */
 async function readyTyped(p: AnyProvider, { shape, models, check, signal }: TypedPrepInput): Promise<{ key: unknown } | string> {
   if (p.kind === 'managed' || p.session?.acquire || p.session?.startBoth) return `${p.id} cannot be prepared for typed text`;
@@ -111,6 +114,7 @@ async function readyTyped(p: AnyProvider, { shape, models, check, signal }: Type
   try {
     key = readCredentials(p, account.settings, account.credentials, shape.auth);
   } catch (error) {
+    reportWarning('SessionRunner', `The credentials of ${p.id}, a typed unit's provider, could not be read: ${describeCause(error)}`, { cause: error, dedupeKey: `typed:credentials:${p.id}` });
     return describeCause(error);
   }
   if (isMissing(key)) return key.missing;
@@ -120,6 +124,7 @@ async function readyTyped(p: AnyProvider, { shape, models, check, signal }: Type
   } catch (error) {
     // The run's own abort ends the start as ever; any other failure of the check is the typed unit's alone.
     if (signal.aborted) throw error;
+    reportWarning('SessionRunner', `The readiness check of ${p.id}, a typed unit's provider, failed: ${describeCause(error)}`, { cause: error, dedupeKey: `typed:check:${p.id}` });
     return describeCause(error);
   }
   if (readiness.state !== 'ready') return readiness.state === 'not-ready' ? readiness.reason : `readiness is ${readiness.state}`;

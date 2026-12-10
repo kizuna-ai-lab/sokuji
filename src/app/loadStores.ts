@@ -65,6 +65,15 @@ export async function loadLineUpProviders(offered: readonly AnyProvider[]): Prom
 let stopWatchingLineUp: (() => void) | null = null;
 
 /**
+ * Stops the line-up watch the last launch left listening, if any. A page launches once and never stops it; a test
+ * that launches stops it after, so no later test's change of the line-up loads anything of its own.
+ */
+export function stopWatchingLineUpProviders(): void {
+  stopWatchingLineUp?.();
+  stopWatchingLineUp = null;
+}
+
+/**
  * Keeps `loadLineUpProviders` true as the line-up changes: a choice may name a provider that was never opened.
  * Installed before a launch's first load of them, so no change falls between the two.
  */
