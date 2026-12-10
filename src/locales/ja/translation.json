@@ -1711,6 +1711,7 @@
     "transcription_failed": "一部の発話を文字起こしできませんでした: {{detail}}",
     "translation_failed": "翻訳が1件失敗しました: {{detail}}",
     "translation_unavailable": "この方向の翻訳モデルがありません: その発話は文字起こしのみされます。",
+    "typed_text_failed": "入力したテキストを翻訳できませんでした: {{detail}}",
     "turn_detection_overloaded": "このデバイスではターン検出が追いつきません。",
     "turn_detection_unavailable": "ターン検出を開始できませんでした: {{detail}}",
     "local_models_missing": "開始するには設定で必要なモデルをダウンロードしてください。",

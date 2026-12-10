@@ -1711,6 +1711,7 @@
     "transcription_failed": "חלק מהדיבור לא ניתן היה לתמלל: {{detail}}",
     "translation_failed": "תרגום אחד נכשל: {{detail}}",
     "translation_unavailable": "אין מודל תרגום לכיוון הזה: הדיבור שלו מתומלל בלבד.",
+    "typed_text_failed": "לא ניתן היה לתרגם את הטקסט שהוקלד: {{detail}}",
     "turn_detection_overloaded": "זיהוי תורות הדיבור לא מצליח לעמוד בקצב במכשיר הזה.",
     "turn_detection_unavailable": "לא ניתן היה להפעיל את זיהוי תורות הדיבור: {{detail}}",
     "local_models_missing": "אנא הורד את המודלים הנדרשים בהגדרות כדי להתחיל.",

@@ -1711,6 +1711,7 @@
     "transcription_failed": "Sebagian ucapan tidak dapat ditranskripsikan: {{detail}}",
     "translation_failed": "Satu terjemahan gagal: {{detail}}",
     "translation_unavailable": "Tidak ada model terjemahan untuk arah ini: ucapannya hanya ditranskripsikan.",
+    "typed_text_failed": "Teks yang diketik tidak dapat diterjemahkan: {{detail}}",
     "turn_detection_overloaded": "Deteksi giliran bicara tidak dapat mengimbangi di perangkat ini.",
     "turn_detection_unavailable": "Deteksi giliran bicara tidak dapat dimulai: {{detail}}",
     "local_models_missing": "Silakan unduh model yang diperlukan di Pengaturan untuk memulai.",

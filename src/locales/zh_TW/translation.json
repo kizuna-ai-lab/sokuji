@@ -1711,6 +1711,7 @@
     "transcription_failed": "部分語音無法轉錄：{{detail}}",
     "translation_failed": "一次翻譯失敗：{{detail}}",
     "translation_unavailable": "此方向沒有翻譯模型：其語音僅被轉錄。",
+    "typed_text_failed": "輸入的文字無法翻譯：{{detail}}",
     "turn_detection_overloaded": "此裝置跟不上輪次偵測的速度。",
     "turn_detection_unavailable": "無法啟動輪次偵測：{{detail}}",
     "local_models_missing": "請先在設定中下載所需的模型才能開始使用。",

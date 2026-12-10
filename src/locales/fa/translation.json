@@ -1711,6 +1711,7 @@
     "transcription_failed": "برخی گفتارها قابل تبدیل به متن نبودند: {{detail}}",
     "translation_failed": "یک ترجمه ناموفق بود: {{detail}}",
     "translation_unavailable": "برای این جهت هیچ مدل ترجمه‌ای وجود ندارد: گفتار آن فقط به متن تبدیل می‌شود.",
+    "typed_text_failed": "متن تایپ‌شده ترجمه نشد: {{detail}}",
     "turn_detection_overloaded": "تشخیص نوبت گفتار در این دستگاه نمی‌تواند هم‌پای صدا پیش برود.",
     "turn_detection_unavailable": "تشخیص نوبت گفتار شروع نشد: {{detail}}",
     "local_models_missing": "لطفاً برای شروع مدل‌های مورد نیاز را از تنظیمات دانلود کنید.",

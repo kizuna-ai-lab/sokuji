@@ -1711,6 +1711,7 @@
     "transcription_failed": "تعذر تحويل بعض الكلام إلى نص: {{detail}}",
     "translation_failed": "فشلت إحدى الترجمات: {{detail}}",
     "translation_unavailable": "لا يوجد نموذج ترجمة لهذا الاتجاه: يُحوَّل كلامه إلى نص فقط.",
+    "typed_text_failed": "تعذّرت ترجمة النص المكتوب: {{detail}}",
     "turn_detection_overloaded": "لا يستطيع اكتشاف الأدوار مواكبة الصوت على هذا الجهاز.",
     "turn_detection_unavailable": "تعذّر بدء اكتشاف الأدوار: {{detail}}",
     "local_models_missing": "يرجى تنزيل النماذج المطلوبة من الإعدادات للبدء.",

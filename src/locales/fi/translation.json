@@ -1711,6 +1711,7 @@
     "transcription_failed": "Osaa puheesta ei voitu litteroida: {{detail}}",
     "translation_failed": "Käännös epäonnistui: {{detail}}",
     "translation_unavailable": "Tälle suunnalle ei ole käännösmallia: sen puhe vain litteroidaan.",
+    "typed_text_failed": "Kirjoitettua tekstiä ei voitu kääntää: {{detail}}",
     "turn_detection_overloaded": "Puheenvuorojen tunnistus ei pysy mukana tällä laitteella.",
     "turn_detection_unavailable": "Puheenvuorojen tunnistusta ei voitu käynnistää: {{detail}}",
     "local_models_missing": "Lataa tarvittavat mallit Asetuksista aloittaaksesi.",

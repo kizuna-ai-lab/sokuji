@@ -1711,6 +1711,7 @@
     "transcription_failed": "Parte del habla no se pudo transcribir: {{detail}}",
     "translation_failed": "Una traducción falló: {{detail}}",
     "translation_unavailable": "No hay ningún modelo de traducción para esta dirección: su habla solo se transcribe.",
+    "typed_text_failed": "No se pudo traducir el texto escrito: {{detail}}",
     "turn_detection_overloaded": "La detección de turnos no puede seguir el ritmo en este dispositivo.",
     "turn_detection_unavailable": "No se pudo iniciar la detección de turnos: {{detail}}",
     "local_models_missing": "Por favor, descarga los modelos necesarios en Configuración para comenzar.",

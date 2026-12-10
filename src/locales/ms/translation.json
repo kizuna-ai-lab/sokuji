@@ -1711,6 +1711,7 @@
     "transcription_failed": "Sebahagian pertuturan tidak dapat ditranskripkan: {{detail}}",
     "translation_failed": "Satu terjemahan gagal: {{detail}}",
     "translation_unavailable": "Tiada model terjemahan untuk arah ini: pertuturannya hanya ditranskripkan.",
+    "typed_text_failed": "Teks yang ditaip tidak dapat diterjemah: {{detail}}",
     "turn_detection_overloaded": "Pengesanan giliran bercakap tidak dapat mengikuti kelajuan pada peranti ini.",
     "turn_detection_unavailable": "Pengesanan giliran bercakap tidak dapat dimulakan: {{detail}}",
     "local_models_missing": "Sila muat turun model yang diperlukan dalam Tetapan untuk bermula.",

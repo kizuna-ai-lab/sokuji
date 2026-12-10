@@ -9,10 +9,9 @@ import type { SpeechEvents, SpeechSession } from '../contract/speech';
 import type { LegName } from '../conversation/types';
 import { describeCause } from '../diagnostics/describeCause';
 import { createSpeechFeed, type SpeechFeed } from './speechFeed';
-import type { PlanConfigs, PlannedUnit, RunPlan } from './types';
+import type { PlannedUnit, PlanRequest, RunPlan } from './types';
 
-/** One leg's request over a plan: its configs by unit, and each unit's own credentials. */
-export type PlanRequest = StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown>;
+export type { PlanRequest } from './types';
 
 /**
  * The two units of a plan this wiring runs: a text unit that serves transcription and translation, started through

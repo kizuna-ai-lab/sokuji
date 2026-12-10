@@ -1711,6 +1711,7 @@
     "transcription_failed": "部分语音无法转录：{{detail}}",
     "translation_failed": "一次翻译失败：{{detail}}",
     "translation_unavailable": "此方向没有翻译模型：其语音仅被转录。",
+    "typed_text_failed": "输入的文字无法翻译：{{detail}}",
     "turn_detection_overloaded": "此设备跟不上轮次检测的速度。",
     "turn_detection_unavailable": "无法启动轮次检测：{{detail}}",
     "local_models_missing": "请先在设置中下载所需的模型才能开始使用。",

@@ -1711,6 +1711,7 @@
     "transcription_failed": "Hindi na-transcribe ang ilang bahagi ng pagsasalita: {{detail}}",
     "translation_failed": "Nabigo ang isang pagsasalin: {{detail}}",
     "translation_unavailable": "Walang modelo ng pagsasalin para sa direksyong ito: nai-transcribe lang ang pagsasalita nito.",
+    "typed_text_failed": "Hindi naisalin ang na-type na teksto: {{detail}}",
     "turn_detection_overloaded": "Hindi makasabay ang pagtukoy ng turn sa device na ito.",
     "turn_detection_unavailable": "Hindi masimulan ang pagtukoy ng turn: {{detail}}",
     "local_models_missing": "Mangyaring i-download ang mga kinakailangang modelo sa Mga Setting para makapagsimula.",

@@ -1711,6 +1711,7 @@
     "transcription_failed": "Een deel van de spraak kon niet worden getranscribeerd: {{detail}}",
     "translation_failed": "Een vertaling is mislukt: {{detail}}",
     "translation_unavailable": "Geen vertaalmodel voor deze richting: de spraak wordt alleen getranscribeerd.",
+    "typed_text_failed": "De getypte tekst kon niet worden vertaald: {{detail}}",
     "turn_detection_overloaded": "Beurtdetectie kan op dit apparaat niet bijhouden.",
     "turn_detection_unavailable": "Beurtdetectie kon niet starten: {{detail}}",
     "local_models_missing": "Download de vereiste modellen in Instellingen om te beginnen.",

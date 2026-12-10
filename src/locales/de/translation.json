@@ -1711,6 +1711,7 @@
     "transcription_failed": "Einige Äußerungen konnten nicht transkribiert werden: {{detail}}",
     "translation_failed": "Eine Übersetzung ist fehlgeschlagen: {{detail}}",
     "translation_unavailable": "Für diese Richtung gibt es kein Übersetzungsmodell: Die Sprache wird nur transkribiert.",
+    "typed_text_failed": "Der eingegebene Text konnte nicht übersetzt werden: {{detail}}",
     "turn_detection_overloaded": "Die Erkennung von Sprechabschnitten kommt auf diesem Gerät nicht hinterher.",
     "turn_detection_unavailable": "Die Erkennung von Sprechabschnitten konnte nicht gestartet werden: {{detail}}",
     "local_models_missing": "Bitte laden Sie die erforderlichen Modelle in den Einstellungen herunter, um zu starten.",

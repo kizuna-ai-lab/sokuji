@@ -1711,6 +1711,7 @@
     "transcription_failed": "Une partie de la parole n'a pas pu être transcrite : {{detail}}",
     "translation_failed": "Une traduction a échoué : {{detail}}",
     "translation_unavailable": "Aucun modèle de traduction pour ce sens : sa parole est seulement transcrite.",
+    "typed_text_failed": "Le texte saisi n’a pas pu être traduit : {{detail}}",
     "turn_detection_overloaded": "La détection des tours de parole ne parvient pas à suivre sur cet appareil.",
     "turn_detection_unavailable": "La détection des tours de parole n'a pas pu démarrer : {{detail}}",
     "local_models_missing": "Veuillez télécharger les modèles requis dans les Paramètres pour commencer.",

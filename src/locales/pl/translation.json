@@ -1711,6 +1711,7 @@
     "transcription_failed": "Część mowy nie mogła zostać transkrybowana: {{detail}}",
     "translation_failed": "Jedno tłumaczenie nie powiodło się: {{detail}}",
     "translation_unavailable": "Brak modelu tłumaczenia dla tego kierunku: jego mowa jest tylko transkrybowana.",
+    "typed_text_failed": "Nie udało się przetłumaczyć wpisanego tekstu: {{detail}}",
     "turn_detection_overloaded": "Wykrywanie wypowiedzi nie nadąża na tym urządzeniu.",
     "turn_detection_unavailable": "Nie udało się uruchomić wykrywania wypowiedzi: {{detail}}",
     "local_models_missing": "Pobierz wymagane modele w Ustawieniach, aby rozpocząć.",

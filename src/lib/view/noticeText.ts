@@ -150,6 +150,8 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   transcription_failed: 'Some speech could not be transcribed: {{detail}}',
   translation_failed: 'A translation failed: {{detail}}',
   translation_unavailable: 'No translation model for this direction: its speech is transcribed only.',
+  // Typed text's own translation (a typed path): the typed row stays, and the next typed text tries again.
+  typed_text_failed: 'Typed text could not be translated: {{detail}}',
   // The turn detector a local recognizer shares (spec 2026-11-23): it fell behind the audio, or Silero would not load.
   turn_detection_overloaded: 'Turn detection cannot keep up on this device.',
   turn_detection_unavailable: 'Turn detection could not start: {{detail}}',

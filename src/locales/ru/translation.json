@@ -1711,6 +1711,7 @@
     "transcription_failed": "Часть речи не удалось распознать: {{detail}}",
     "translation_failed": "Один перевод не выполнен: {{detail}}",
     "translation_unavailable": "Для этого направления нет модели перевода: его речь только распознаётся.",
+    "typed_text_failed": "Не удалось перевести введённый текст: {{detail}}",
     "turn_detection_overloaded": "На этом устройстве определение реплик не успевает за звуком.",
     "turn_detection_unavailable": "Не удалось запустить определение реплик: {{detail}}",
     "local_models_missing": "Загрузите необходимые модели в Настройках, чтобы начать.",
