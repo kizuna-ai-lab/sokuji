@@ -344,7 +344,7 @@ describe('the OpenAI Realtime adapter: audio, turns and typed text going up', ()
   it('shows typed text at once as its own source, sends its item and asks its response; its translation pairs with it (ruling 8; choice 8)', async () => {
     const h = await liveRealtime();
     h.session.appendText('  Hello there  ');
-    expect(h.of('segmentOpened').map((e) => e.payload)).toEqual([{ ref: 1, side: 'source', origin: 'sokuji_text_2' }]);
+    expect(h.of('segmentOpened').map((e) => e.payload)).toEqual([{ ref: 1, side: 'source', origin: 'sokuji_text_2', typed: true }]);
     expect(h.of('segmentText').map((e) => e.payload)).toEqual([{ ref: 1, text: 'Hello there' }]);
     expect(h.of('segmentClosed').map((e) => e.payload)).toEqual([{ ref: 1 }]);
     expect(h.said().slice(2)).toEqual([
@@ -470,7 +470,7 @@ describe('the OpenAI Realtime adapter: what comes down', () => {
     const h = await liveRealtime();
     h.session.appendText('Hello there');
     h.receive(SERVER.itemAdded('sokuji_text_2', 'user'), ...answer(1, 'sokuji_3', null));
-    expect(h.of('segmentOpened').map((e) => e.payload)).toEqual([{ ref: 1, side: 'source', origin: 'sokuji_text_2' }, { ref: 2, side: 'translation', origin: 'sokuji_text_2' }]);
+    expect(h.of('segmentOpened').map((e) => e.payload)).toEqual([{ ref: 1, side: 'source', origin: 'sokuji_text_2', typed: true }, { ref: 2, side: 'translation', origin: 'sokuji_text_2' }]);
   });
 
   it('pairs a translation with the input its item names, even when a newer input waits unanswered (choice 8)', async () => {

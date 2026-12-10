@@ -64,7 +64,7 @@ describe("OpenAI Realtime's items: the sources", () => {
     const m = machine();
     m.items.typed('sokuji_text_1', 'Hello there');
     expect(m.log.map((e) => [e.kind, e.payload])).toEqual([
-      ['segmentOpened', { ref: 1, side: 'source', origin: 'sokuji_text_1' }],
+      ['segmentOpened', { ref: 1, side: 'source', origin: 'sokuji_text_1', typed: true }],
       ['segmentText', { ref: 1, text: 'Hello there' }],
       ['segmentClosed', { ref: 1 }],
     ]);

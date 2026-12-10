@@ -326,7 +326,7 @@ export class ContinuousSegments {
     if (this.stopped) return;
     const ref = ++this.refs;
     this.lastClosed = undefined;
-    this.o.sink.segmentOpened({ ref, side: 'source' });
+    this.o.sink.segmentOpened({ ref, side: 'source', typed: true });
     this.o.sink.segmentText({ ref, text });
     this.o.sink.segmentClosed({ ref });
   }
