@@ -524,6 +524,44 @@ describe('sessions per connection, sharing loaded models', () => {
     expect(backend.unloads).toBe(1);
   });
 
+  it("a connection whose further streams get no session is told once and waits for its next start mark; the other connection's stream goes on", async () => {
+    const state = createState();
+    register(state);
+    const backend = new StreamBackend();
+    oneModel(backend, 'native_asr_stream');
+    const a = connect(state);
+    const b = connect(state);
+    a.socket.message(init('en', 'voxtral-mini-4b-realtime'));
+    b.socket.message(init('ja', 'voxtral-mini-4b-realtime'));
+    await Promise.all([a.h.settled(), b.h.settled()]);
+    backend.refuse = (language) => (language === 'ja' ? OOM : null);   // from now on b's streams get no session
+    const opensOf = (language: string) => backend.streams.filter((s) => s.language === language).length;
+    const errorsOf = (socket: FakeSocket) => socket.json().filter((m) => m.type === 'error');
+    // b's utterance ends: its stream is cut and another opens, which dies on its first frame, as does the next one.
+    b.socket.message(msg({ type: 'vad_mark', event: 'start' }));
+    b.socket.message(pcm(1600, 1));
+    b.socket.message(msg({ type: 'vad_mark', event: 'end' }));
+    for (let i = 0; i < 6; i++) {
+      b.socket.message(pcm(1600, 1));
+      a.socket.message(pcm(1600, 1));
+    }
+    b.socket.message(msg({ type: 'vad_mark', event: 'start' }));       // the next start mark tries once more
+    await vi.waitFor(() => expect(opensOf('ja')).toBe(4));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(opensOf('ja')).toBe(4);                                     // init's, the cut's reopen, one salvage, the start's
+    expect(resultsOf(b.socket)).toEqual(['said in ja']);
+    expect(errorsOf(b.socket)).toEqual([{ type: 'error', message: expect.stringMatching(/out of memory/) }]);
+    // a's stream heard every frame and still cuts its utterances.
+    a.socket.message(msg({ type: 'vad_mark', event: 'start' }));
+    a.socket.message(pcm(1600, 1));
+    a.socket.message(msg({ type: 'vad_mark', event: 'end' }));
+    await vi.waitFor(() => expect(resultsOf(a.socket)).toEqual(['said in en']));
+    expect([opensOf('en'), backend.streams[0].fed, errorsOf(a.socket)]).toEqual([2, 7 * 1600, []]);
+    a.socket.close();
+    b.socket.close();
+    await Promise.all([a.h.done, b.h.done]);
+  });
+
   it("one session closing keeps the shared model and the other session's stream", async () => {
     const state = createState();
     register(state);

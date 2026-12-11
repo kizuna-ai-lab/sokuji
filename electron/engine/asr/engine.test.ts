@@ -11,7 +11,7 @@ import { AsrResult } from '../backends';
 import type { Plan } from '../planner';
 import { ModelPool } from '../pool';
 import type { AsrStreamLike, TranscriptStyle } from './backend';
-import { AsrEngine, AudioQueue, RERUN_OFF_STRIKES, RING_SAMPLES, engineSeams, restoreEngineSeams, type AsrBackendLike, type AsrEvent } from './engine';
+import { AsrEngine, AudioQueue, DEAD_STREAMS_MAX, RERUN_OFF_STRIKES, RING_SAMPLES, engineSeams, restoreEngineSeams, type AsrBackendLike, type AsrEvent } from './engine';
 
 /** `n` int16 samples of `value`, as the client's bytes. */
 const pcm = (n: number, value = 0) => new Uint8Array(new Int16Array(n).fill(value).buffer);
@@ -1374,6 +1374,65 @@ describe('streaming', () => {
     await eng.driveAlways(send, pcm(1600));
     expect(opened.n).toBe(1);
     expect(eng.stream.aborted).toBe(false);
+  });
+
+  const OOM = 'sk_asr_stream_open: session: out of memory (status -6)';
+  /** A stream that died on its first frame having said nothing: an open that got no session. */
+  const deadOnArrival = (): AsrStreamLike => ({ ...quietStream(), aborted: true, error: new Error(OOM) } as AsrStreamLike);
+  const errorsIn = (sent: AsrEvent[]) => sent.filter((m) => m.type === 'error');
+
+  it(`always-stream: ${DEAD_STREAMS_MAX} streams in a row that die saying nothing are given up: said once, none opened until the next start mark`, async () => {
+    const { eng, opened } = await streamingEngine('always_stream', deadOnArrival, { inSpeech: false });
+    eng.stream = deadOnArrival();
+    const { sent, send } = collect();
+    await eng.driveAlways(send, pcm(1600));                      // one death is salvaged and reopened, as always
+    expect([opened.n, errorsIn(sent)]).toEqual([1, []]);
+    await eng.driveAlways(send, pcm(1600));                      // the reopened one dies too
+    expect([opened.n, eng.stream]).toEqual([1, null]);
+    for (let i = 0; i < 3; i++) await eng.driveAlways(send, pcm(1600));
+    expect(opened.n).toBe(1);                                    // no allocation retried frame after frame
+    expect(errorsIn(sent)).toEqual([{ type: 'error', message: expect.stringMatching(/out of memory/) }]);
+    expect(results(sent)).toEqual([]);
+    await eng.dispatch(send, { mark: 'start' });                 // the next speech start opens one again
+    expect(opened.n).toBe(2);
+    expect(eng.inSpeech).toBe(true);
+    expect([eng.stream, errorsIn(sent).length]).toEqual([null, 1]);   // it died too: given up again, not said twice
+    await eng.dispatch(send, { mark: 'start' });
+    expect(opened.n).toBe(3);
+  });
+
+  it('always-stream: a stream that said something before it died starts the count again', async () => {
+    let fed = false;
+    const sayingThenDead = (): AsrStreamLike => ({
+      ...quietStream(), feed() { fed = true; }, drain: () => (fed ? ['word '] : []), get aborted() { return fed; },
+    });
+    const next = [sayingThenDead, deadOnArrival, deadOnArrival];
+    const { eng, opened } = await streamingEngine('always_stream', () => next.shift()!(), { inSpeech: true });
+    eng.stream = deadOnArrival();
+    const { sent, send } = collect();
+    await eng.driveAlways(send, pcm(1600));                      // dies saying nothing: 1
+    await eng.driveAlways(send, pcm(1600));                      // says "word", then dies: salvaged, the count starts again
+    await eng.driveAlways(send, pcm(1600));                      // dies saying nothing: 1
+    expect([opened.n, errorsIn(sent), results(sent).map((m) => m.text)]).toEqual([3, [], ['word']]);
+    await eng.driveAlways(send, pcm(1600));                      // dies saying nothing: 2, given up
+    expect([opened.n, eng.stream, errorsIn(sent).length]).toEqual([3, null, 1]);
+  });
+
+  it('always-stream: the stream opened at a start mark after giving up hears the onset it missed', async () => {
+    const feeds: number[] = [];
+    let healthy = false;
+    const make = (): AsrStreamLike => (healthy ? { ...quietStream(), feed: (s: Float32Array) => { feeds.push(s.length); } } : deadOnArrival());
+    const { eng, opened } = await streamingEngine('always_stream', make, { inSpeech: false });
+    eng.stream = deadOnArrival();
+    const { send } = collect();
+    for (let i = 0; i < 4; i++) await eng.driveAlways(send, pcm(1600));
+    expect([opened.n, eng.stream]).toEqual([1, null]);
+    healthy = true;                                              // the memory is back
+    await eng.dispatch(send, { mark: 'start' });
+    expect(opened.n).toBe(2);
+    expect(feeds).toEqual([4 * 1600]);                           // the pre-roll, replayed
+    await eng.driveAlways(send, pcm(1600));
+    expect(feeds).toEqual([4 * 1600, 1600]);
   });
 });
 

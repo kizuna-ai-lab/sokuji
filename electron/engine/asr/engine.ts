@@ -47,6 +47,15 @@ export const RERUN_STOP_S = 0.5;
 /** This many utterances in a row with a slow first re-run turn re-runs off for the rest of the session. */
 export const RERUN_OFF_STRIKES = 3;
 
+/**
+ * Always-stream salvages a stream that died under it and opens another. This many in a row dying before they said
+ * anything are given up: the connection is told once (an `error` without an id, as for a failed stream end), and no
+ * stream opens again until its next start mark. A further stream on a shared model that gets no session dies on its
+ * first frame, and so would every reopen, each retrying the allocation under the model's lock and holding up the
+ * other leg's frames. One death alone is still salvaged and reopened, as it always was.
+ */
+export const DEAD_STREAMS_MAX = 2;
+
 /** Audio lengths (s) a GPU plan runs once on quiet tone at init, so the driver compiles its pipelines before `ready`. */
 export const WARMUP_SECONDS = [1, 2, 3, 5, 7, 10, 13, 19] as const;
 
@@ -241,6 +250,10 @@ export class AsrEngine {
   speechSamples = 0;
   stop = false;
   audioQ: AudioQueue | null = null;
+  /** Always-stream: streams in a row that died before they said anything (see {@link DEAD_STREAMS_MAX}). */
+  private deadStreams = 0;
+  /** The connection has been told its streams keep dying; told again only once a stream has said something. */
+  private deadSaid = false;
   private closing = false;
   /** Counts inits: a re-run started by an earlier init can tell its session has been replaced. */
   private gen = 0;
@@ -751,6 +764,8 @@ export class AsrEngine {
     this.sampleCursor = 0;
     this.uttFed = 0;
     this.speechSamples = 0;
+    this.deadStreams = 0;
+    this.deadSaid = false;
     this.stop = false;
     return Math.trunc(engineSeams.now() - t0);
   }
@@ -840,10 +855,14 @@ export class AsrEngine {
     else await this.driveUtterance(send, data);
   }
 
-  /** Always-stream: start/cancel toggle speech; end cuts once the stream has seen speech. */
+  /**
+   * Always-stream: start/cancel toggle speech; end cuts once the stream has seen speech. A start after giving up on
+   * streams that kept dying opens one again.
+   */
   async markAlways(send: Send, ev: string): Promise<void> {
     if (ev === 'start') {
       this.inSpeech = true;
+      if (this.stream === null && this.deadStreams >= DEAD_STREAMS_MAX) await this.reopenAfterDeaths(send);
     } else if (ev === 'cancel') {
       this.inSpeech = false;
       this.speechSamples = 0;            // a cancelled stretch feeds neither the run-on cap nor the closing flush
@@ -973,40 +992,82 @@ export class AsrEngine {
       final = '';                                     // end() failed: drop this final, still recover — and say so
       await send({ type: 'error', message: e instanceof Error ? e.message : String(e) });
     }
-    if (final.trim()) await send(this.resultEvent(final));
+    if (final.trim()) {
+      this.spoke();
+      await send(this.resultEvent(final));
+    }
     this.stream = this.openStream();
     this.pending = '';
     this.speechSamples = 0;
   }
 
+  /** A stream said something: the streams that died before it no longer count. */
+  private spoke(): void {
+    this.deadStreams = 0;
+    this.deadSaid = false;
+  }
+
+  /**
+   * A stream that died under always-stream: what it said is sent as a result and another opens — unless it said
+   * nothing and is the DEAD_STREAMS_MAX-th such in a row: then the connection is told once, and none opens until the
+   * next start mark.
+   */
+  private async salvage(send: Send, stream: AsrStreamLike): Promise<void> {
+    const said = this.pending.trim() !== '';
+    if (said) await send(this.resultEvent(this.pending));
+    try {
+      stream.abort();
+    } catch {
+      // discarded either way
+    }
+    this.stream = null;
+    this.pending = '';
+    this.speechSamples = 0;
+    if (!said) this.deadStreams += 1;
+    if (this.deadStreams < DEAD_STREAMS_MAX) {
+      this.stream = this.openStream();
+      return;
+    }
+    if (this.deadSaid) return;
+    this.deadSaid = true;
+    const cause = stream.error === undefined || stream.error === null
+      ? 'no cause given'
+      : stream.error instanceof Error ? stream.error.message : String(stream.error);
+    engineSeams.log('warn', `[engine] ASR stream: ${this.deadStreams} streams in a row stopped before any text (${cause}); none opens until the next start mark`);
+    await send({ type: 'error', message: `the recognition stream keeps stopping (${cause}); it opens again at the next speech start` });
+  }
+
+  /** The start mark after giving up on dying streams: one opens again, and hears the onset it missed (the pre-roll). */
+  private async reopenAfterDeaths(send: Send): Promise<void> {
+    const stream = this.openStream();
+    this.stream = stream;
+    const pre = this.prerollTake();
+    if (pre !== null) await this.inLane(() => stream.feed(pre));
+    if (stream.aborted) await this.salvage(send, stream);
+  }
+
   /**
    * Always-stream audio: every buffer is fed. The client's end mark owns the endpoint; this tracks speech for that,
-   * forces a cut at the 20 s run-on cap, salvages a stream that died, and degrades to per-utterance when more than
-   * 3 s of audio is backed up in the queue (a model that cannot keep up).
+   * forces a cut at the 20 s run-on cap, salvages a stream that died (see {@link salvage}), and degrades to
+   * per-utterance when more than 3 s of audio is backed up in the queue (a model that cannot keep up).
    */
   async driveAlways(send: Send, bytes: Uint8Array): Promise<void> {
     const samples = downsampleInt16ToF32_16k(bytes, this.srcRate);
     this.sampleCursor += samples.length;
-    this.prerollPush(samples);                        // the rolling onset copy a degrade replays
-    const stream = this.stream!;
+    this.prerollPush(samples);                        // the rolling onset copy a degrade (or a reopen at start) replays
+    const stream = this.stream;
+    if (stream === null) return;                      // given up on dying streams until the next start mark
     await this.inLane(() => stream.feed(samples));
     const hadSpeech = this.inSpeech;
     if (hadSpeech) this.speechSamples += samples.length;
     const deltas = stream.drain();
     if (deltas.length > 0) {
+      this.spoke();
       this.pending += deltas.join('');
       await send({ type: 'partial', text: this.pending.trim() });
     }
     if (stream.aborted) {                             // the stream died: salvage what it said, reopen
-      if (this.pending.trim()) await send(this.resultEvent(this.pending));
-      try {
-        stream.abort();
-      } catch {
-        // discarded either way
-      }
-      this.stream = this.openStream();
-      this.pending = '';
-      this.speechSamples = 0;
+      await this.salvage(send, stream);
       return;
     }
     if (this.speechSamples >= 20 * TARGET_RATE && this.speechSamples > 0) {
