@@ -127,6 +127,14 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
   // user leaves the panel.
   const previewTtsRef = useRef<PreviewTtsHandle | null>(null);
   useEffect(() => () => previewTtsRef.current?.close(), []);
+  // A session starting while the panel is open: the preview's model is loaded
+  // on its own `preview` leg, beside the session's (GBs for Qwen3-TTS or
+  // IndexTTS2), so it goes now. A preview after the session makes a new one.
+  useEffect(() => {
+    if (!isSessionActive) return;
+    previewTtsRef.current?.close();
+    previewTtsRef.current = null;
+  }, [isSessionActive]);
 
   // Guards previewTtsRef's shared client against two overlapping
   // synthesize() calls: nativePreviewTts keeps `client`/`loadedModelId` as

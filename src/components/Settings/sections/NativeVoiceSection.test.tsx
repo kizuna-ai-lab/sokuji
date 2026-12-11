@@ -535,6 +535,32 @@ describe('NativeVoiceSection', () => {
       expect(close).toHaveBeenCalledTimes(1);
     });
 
+    it('closes the preview client when a session starts, and makes a new one for a preview after it', async () => {
+      // The preview's model is loaded on its own `preview` leg: left open beside a session's, a GB-scale model would
+      // stay in memory for the whole session.
+      stubWebAudio();
+      const synthesize = vi.fn().mockResolvedValue({ audio: new Float32Array([0.25]), sampleRate: 24000 });
+      const close = vi.fn();
+      vi.mocked(createPreviewTts).mockReturnValue({ synthesize, close });
+      const store = storeWithClip();
+
+      const { rerender } = render(<NativeVoiceSection {...baseProps} store={store} />);
+      openPicker();
+      await inGrid().findByRole('button', { name: 'MyClone' });
+      fireEvent.click(within(rowFor('MyClone')).getByRole('button', { name: /play/i }));
+      await waitFor(() => expect(synthesize).toHaveBeenCalledTimes(1));
+      expect(createPreviewTts).toHaveBeenCalledTimes(1);
+
+      rerender(<NativeVoiceSection {...baseProps} store={store} isSessionActive />);
+      expect(close).toHaveBeenCalledTimes(1);
+      rerender(<NativeVoiceSection {...baseProps} store={store} isSessionActive />);
+      expect(close).toHaveBeenCalledTimes(1);                 // closed once, not on every render
+
+      rerender(<NativeVoiceSection {...baseProps} store={store} isSessionActive={false} />);
+      fireEvent.click(within(rowFor('Bella')).getByRole('button', { name: /play/i }));
+      await waitFor(() => expect(createPreviewTts).toHaveBeenCalledTimes(2));
+    });
+
     it('does not start a second overlapping synthesize while one is already in flight for another voice', async () => {
       // Carried from Task 6's review: nativePreviewTts keeps its client as
       // unguarded closure state, trusting the CALLER to prevent overlap.
