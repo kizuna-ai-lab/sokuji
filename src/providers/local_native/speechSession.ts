@@ -153,9 +153,10 @@ export function startNativeSpeech(
   };
 
   const open = async (): Promise<void> => {
-    // The other side never speaks with the stored voice, so a stored clip does not open a clip-only model to it.
-    const participant = config.leg === 'participant';
-    if (participant && config.capability && requiresVoiceClip(config.capability)) {
+    // The other side, while the user's own leg runs too, never speaks with the stored voice, so a stored clip does not
+    // open a clip-only model to it. Running alone it keeps the stored voice and clip.
+    const defaultVoice = config.defaultVoice === true;
+    if (defaultVoice && config.capability && requiresVoiceClip(config.capability)) {
       if (closed || gone) return;
       gone = true;
       queue = [];
@@ -164,7 +165,7 @@ export function startNativeSpeech(
       events.degraded({ code: 'participant_tts_needs_clip', message: ttsMissing('participant_tts_needs_clip', target), params: { target } });
       return;
     }
-    if (!participant && await voiceClipMissing(config, config.host)) {
+    if (!defaultVoice && await voiceClipMissing(config, config.host)) {
       if (closed) return;
       lost(`TTS unavailable, continuing without it: "${config.modelId}" needs a voice clip — record or import one in Settings first`);
       return;
@@ -188,7 +189,7 @@ export function startNativeSpeech(
     tts.onClosed = (message) => lost(`Speech synthesis stopped: ${message}`);
     frame('in', 'local.native.init.tts.ready', { model: config.modelId, loadTimeMs: loaded.loadTimeMs ?? clock.now() - startedAt, device: loaded.device });
     config.host.plan('tts', { ...loaded, model: config.modelId, device: loaded.device ?? 'cpu' });
-    const applied = participant
+    const applied = defaultVoice
       ? await applyParticipantVoice(tts, config, target, config.host)
       : await applyVoiceOrExplain(tts, config, target, loaded, config.host);
     if (closed || gone) return;

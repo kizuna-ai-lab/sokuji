@@ -52,8 +52,12 @@ export interface LocalNativeConfig {
   limit: SegmentLimit;
   /** Null: no translation model resolved, so the leg is transcription only. */
   translation: (NativeStageConfig & { instructions: string; wrapTranscript: boolean }) | null;
-  /** Set only where the leg speaks. `capability`: the catalog's voice capability for the model; null while the catalog does not list it (the adapter then reads the init reply's `clones`, as the old client did). */
-  tts?: NativeStageConfig & { speed: number; voice: string; capability: VoiceCapability | null; leg: 'speaker' | 'participant' };
+  /**
+   * Set only where the leg speaks. `capability`: the catalog's voice capability for the model; null while the catalog
+   * does not list it (the adapter then reads the init reply's `clones`, as the old client did). `defaultVoice`: see
+   * {@link speaksWithDefaultVoice}.
+   */
+  tts?: NativeStageConfig & { speed: number; voice: string; capability: VoiceCapability | null; leg: 'speaker' | 'participant'; defaultVoice?: true };
   /** ASR loads before translation (#578 ruling 15). */
   asrFirst: boolean;
   /** As LocalInference's: absent — one job per final; 0 — Auto; 1–5 — a job every N sentences. */
@@ -73,6 +77,16 @@ export function localInstructions(context: SessionContext, s: LocalNativeSetting
   const speakerResolved = s.systemPrompt.trim() || buildDefaultLocalPrompt(source, target);
   if (!shared.reversed(context.direction)) return speakerResolved;
   return s.participantSystemPrompt.trim() || speakerResolved;
+}
+
+/**
+ * Whether this leg speaks with the model's default voice for its target, not the stored one: the other side's leg
+ * while the user's own leg runs in the same run (Both). The stored voice — a clip of the user's own above all — is the
+ * user's leg's. A participant leg running alone (Other) keeps the stored voice and clip, as one leg always did: the
+ * models page's voice picker sets it for that side then. The engine leg stays `participant` either way.
+ */
+export function speaksWithDefaultVoice(context: SessionContext, shared: Pick<SharedSettings, 'reversed' | 'bothLegs'>): boolean {
+  return shared.reversed(context.direction) && shared.bothLegs === true;
 }
 
 function stage(resolved: { modelId: string; variant?: string }, device: NativeDevice): NativeStageConfig {
@@ -172,6 +186,7 @@ export function buildLocalNative(
       voice: s.ttsVoice,
       capability: catalog[resolved.tts.modelId] ? voiceCapability(catalog[resolved.tts.modelId]) : null,
       leg: shared.reversed(context.direction) ? 'participant' : 'speaker',
+      ...(speaksWithDefaultVoice(context, shared) ? { defaultVoice: true as const } : {}),
     };
   } else if (context.speech) {
     config.ttsUnavailable = shared.reversed(context.direction) ? 'participant_tts_missing' : 'speaker_tts_missing';

@@ -276,13 +276,14 @@ class NativeSession implements AdapterSession {
     if (!tts || !ttsConfig) return;
     const { target } = this.request.context.direction;
     try {
-      // The other side never speaks with the stored voice, so a stored clip does not open a clip-only model to it.
-      const participant = ttsConfig.leg === 'participant';
-      if (participant && ttsConfig.capability && requiresVoiceClip(ttsConfig.capability)) {
+      // The other side, while the user's own leg runs too, never speaks with the stored voice, so a stored clip does
+      // not open a clip-only model to it. Running alone it keeps the stored voice and clip.
+      const defaultVoice = ttsConfig.defaultVoice === true;
+      if (defaultVoice && ttsConfig.capability && requiresVoiceClip(ttsConfig.capability)) {
         if (this.ended) return;
         this.dropTts(tts);
         this.notices.push({ code: 'participant_tts_needs_clip', message: ttsMissing('participant_tts_needs_clip', target), params: { target } });
-      } else if (!participant && await voiceClipMissing(ttsConfig, this.host)) {
+      } else if (!defaultVoice && await voiceClipMissing(ttsConfig, this.host)) {
         if (this.ended) return;
         this.dropTts(tts);
         this.notices.push({ code: 'tts_degraded', message: `TTS unavailable, continuing without it: "${ttsConfig.modelId}" needs a voice clip — record or import one in Settings first` });
@@ -299,7 +300,7 @@ class NativeSession implements AdapterSession {
         };
         tts.onClosed = (message) => this.ttsDied(tts, message);
         this.loadedStage('tts', ttsConfig.modelId, ready, this.request.clock.now() - startedAt);
-        const applied = participant
+        const applied = defaultVoice
           ? await applyParticipantVoice(tts, ttsConfig, target, this.host)
           : await applyVoiceOrExplain(tts, ttsConfig, target, ready, this.host);
         if (this.ended) return;

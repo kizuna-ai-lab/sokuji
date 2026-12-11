@@ -12,7 +12,7 @@ import { sameStages } from '../../lib/plan/types';
 import type { ProviderRefusal, UnitDefinition } from '../../lib/run/types';
 import { SPEED_DEFAULTS, engineSpeedFor } from '../../lib/audio/speed/setting';
 import type { LocalNativeCredentials } from './adapter';
-import { nativeModelsOf } from './config';
+import { nativeModelsOf, speaksWithDefaultVoice } from './config';
 import { nativeEngines, type LocalNativeEngines } from './engines';
 import type { LocalNativeSettings } from './settings';
 import { startNativeSpeech, type NativeSpeechConfig } from './speechSession';
@@ -48,6 +48,7 @@ export function createNativeSpeechUnit(deps: { engines?: Pick<LocalNativeEngines
         voice: s.ttsVoice,
         capability: info ? voiceCapability(info) : null,
         leg: shared.reversed(context.direction) ? 'participant' : 'speaker',
+        ...(speaksWithDefaultVoice(context, shared) ? { defaultVoice: true as const } : {}),
         host: facts,
       };
     },

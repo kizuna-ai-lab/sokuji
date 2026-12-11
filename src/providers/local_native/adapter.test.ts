@@ -269,19 +269,37 @@ describe('opening', () => {
     conformant(t.log, speaking);
   });
 
-  it('a participant leg on a clip-only model is text only and says participant_tts_needs_clip once, even with a stored clip', async () => {
+  it('in Both, a participant leg on a clip-only model is text only and says participant_tts_needs_clip once, even with a stored clip', async () => {
     const clips: NativeHost['voiceStore'] = () => ({ list: async () => [{ id: 3, name: 'clip 3' }], resolveApply: async () => ({ kind: 'clip', audio: new Float32Array([1]), sampleRate: 24000, transcript: 'x' }) });
-    const t = await open(config({ tts: { ...TTS, leg: 'participant', voice: 'custom:3', capability: { builtin: 'none', custom: 'clip', required: true } } }), speaking, createFakeNativeHost({ voiceStore: clips }));
+    const t = await open(config({ tts: { ...TTS, leg: 'participant', defaultVoice: true, voice: 'custom:3', capability: { builtin: 'none', custom: 'clip', required: true } } }), speaking, createFakeNativeHost({ voiceStore: clips }));
     expect(t.tts.disposes).toBe(1);
     expect(t.calls).not.toContain('tts');
     expect(ofKind(t.log, 'degraded')).toEqual([expect.objectContaining({ code: 'participant_tts_needs_clip', params: { target: 'en' } })]);
     conformant(t.log, speaking);
   });
 
-  it('a participant leg speaks with the default voice, never the stored one', async () => {
+  it('in Both, a participant leg speaks with the default voice, never the stored one', async () => {
+    const host = createFakeNativeHost({ listVoices: async () => [{ name: 'Alice', language: 'en', curated: true, unstable: false, default: false }, { name: 'Bella', language: 'en', curated: true, unstable: false, default: true }] });
+    const t = await open(config({ tts: { ...TTS, leg: 'participant', defaultVoice: true, voice: 'builtin:Alice' } }), speaking, host);
+    expect(t.tts.voices).toEqual(['Bella']);
+    conformant(t.log, speaking);
+  });
+
+  it('a participant leg running alone (Other) applies the stored built-in voice', async () => {
     const host = createFakeNativeHost({ listVoices: async () => [{ name: 'Alice', language: 'en', curated: true, unstable: false, default: false }, { name: 'Bella', language: 'en', curated: true, unstable: false, default: true }] });
     const t = await open(config({ tts: { ...TTS, leg: 'participant', voice: 'builtin:Alice' } }), speaking, host);
-    expect(t.tts.voices).toEqual(['Bella']);
+    expect(t.tts.inits[0]).toMatchObject({ leg: 'participant' });
+    expect(t.tts.voices).toEqual(['Alice']);
+    conformant(t.log, speaking);
+  });
+
+  it('a participant leg running alone (Other) on a clip-only model speaks with the stored clip', async () => {
+    const clips: NativeHost['voiceStore'] = () => ({ list: async () => [{ id: 3, name: 'clip 3' }], resolveApply: async () => ({ kind: 'clip', audio: new Float32Array([1]), sampleRate: 24000, transcript: 'x' }) });
+    const t = await open(config({ tts: { ...TTS, leg: 'participant', voice: 'custom:3', capability: { builtin: 'none', custom: 'clip', required: true } } }), speaking, createFakeNativeHost({ voiceStore: clips }));
+    expect(t.calls).toContain('tts');
+    expect(t.tts.inits[0]).toMatchObject({ leg: 'participant' });
+    expect(t.tts.references).toEqual([{ sampleRate: 24000, transcript: 'x' }]);
+    expect(ofKind(t.log, 'degraded')).toEqual([]);
     conformant(t.log, speaking);
   });
 

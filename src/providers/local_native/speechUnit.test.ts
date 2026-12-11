@@ -62,6 +62,18 @@ describe('the config it builds', () => {
     const reverse = { ...JA_EN, direction: { source: 'en', target: 'ja' } };
     expect((nativeSpeechUnit.build(reverse, LOCAL_NATIVE_DEFAULTS, shared()) as NativeVoiceConfig).leg).toBe('participant');
   });
+
+  it('the participant leg speaks with the default voice only while the speaker leg runs too (Both); alone (Other) it keeps the stored voice', () => {
+    const reverse = { ...JA_EN, direction: { source: 'en', target: 'ja' } };
+    const settings = { ...LOCAL_NATIVE_DEFAULTS, ttsVoice: 'custom:3' };
+    const both = nativeSpeechUnit.build(reverse, settings, shared({ bothLegs: true })) as NativeVoiceConfig;
+    expect(both).toMatchObject({ leg: 'participant', voice: 'custom:3', defaultVoice: true });
+    const other = nativeSpeechUnit.build(reverse, settings, shared()) as NativeVoiceConfig;
+    expect(other).toMatchObject({ leg: 'participant', voice: 'custom:3' });
+    expect(other).not.toHaveProperty('defaultVoice');
+    // The user's own leg always keeps the stored voice.
+    expect(nativeSpeechUnit.build(JA_EN, settings, shared({ bothLegs: true }))).not.toHaveProperty('defaultVoice');
+  });
 });
 
 describe('admission', () => {

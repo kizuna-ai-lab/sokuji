@@ -199,6 +199,17 @@ describe('the leg a speech config names', () => {
     expect(participant.tts?.leg).toBe('participant');
     expect(built(buildLocalNative(forward, s(), shared())).tts?.leg).toBe('speaker');
   });
+
+  it('the participant leg speaks with the default voice only while the speaker leg runs too (Both); alone (Other) it keeps the stored voice', () => {
+    const participant = { ...reverse, speech: true };
+    const both = built(buildLocalNative(participant, s({ ttsVoice: 'custom:3' }), shared({ bothLegs: true })));
+    expect(both.tts).toMatchObject({ leg: 'participant', voice: 'custom:3', defaultVoice: true });
+    const other = built(buildLocalNative(participant, s({ ttsVoice: 'custom:3' }), shared()));
+    expect(other.tts).toMatchObject({ leg: 'participant', voice: 'custom:3' });
+    expect(other.tts).not.toHaveProperty('defaultVoice');
+    // The user's own leg always keeps the stored voice.
+    expect(built(buildLocalNative(forward, s(), shared({ bothLegs: true }))).tts).not.toHaveProperty('defaultVoice');
+  });
 });
 
 describe('describeLocalNative and admitLocalNative', () => {
