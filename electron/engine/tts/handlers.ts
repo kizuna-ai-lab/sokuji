@@ -105,8 +105,8 @@ const initTts: Handler = async (state, msg, _binary, conn) => {
   const leg = legOf(msg.leg);
   const legs = ttsLegsOf(state);
   const ctx = ctxOf(state, conn);
-  if (conn && !ctx.get('tts_close_armed')) {                        // once per connection: it closes whichever engine is current then
-    ctx.set('tts_close_armed', true);
+  if (conn && !ctx.get('tts_teardown_armed')) {                    // once per connection: it closes whichever engine is current then
+    ctx.set('tts_teardown_armed', true);
     conn.onClose(() => ttsTeardown(state, conn));
   }
   // This connection's previous engine goes first (whichever leg it served), then the leg's current holder, if another

@@ -474,6 +474,34 @@ describe('teardown', () => {
   });
 });
 
+describe('a connection closing while its next tts_init is blocked', () => {
+  it('aborts the running generation at once, not when the init finishes', async () => {
+    const b = streamBackend();
+    b.gated = true;
+    stub([b]);
+    const state = stateWith();
+    const socket = new FakeSocket();
+    const h = attach(state, socket, () => {});
+    socket.message(JSON.stringify({ type: 'tts_init', id: 1 }));
+    await h.settled();
+    socket.message(JSON.stringify({ type: 'tts_generate', id: 'g', text: 'hello' }));
+    await h.settled();
+    await vi.waitFor(() => expect(socket.types()).toContain('tts_chunk'));
+    // another connection's init holds the 'load' lock; this connection's second tts_init queues behind it
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    state.makeTtsEngine = () => ({ init: async () => { await gate; return 1; }, close() {} });
+    const holder = call(state, { type: 'tts_init', id: 9, leg: 'preview' }, connOf().conn);
+    socket.message(JSON.stringify({ type: 'tts_init', id: 2 }));
+    socket.close();
+    await vi.waitFor(() => expect(b.signals[0]?.aborted).toBe(true), { timeout: 100 });
+    release();
+    await holder;
+    b.release();
+    await h.done;
+  });
+});
+
 describe('a queued init whose connection has closed', () => {
   it('loads nothing and unloads nothing', async () => {
     let inits = 0;
