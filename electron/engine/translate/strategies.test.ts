@@ -6,7 +6,7 @@
 import '../test/env';
 import { describe, expect, it } from 'vitest';
 import golden from '../test/golden/prompts.json';
-import { GEMMA_LANG_NAME, GemmaStrategy, STRATEGIES, chatmlFallback, cleanOutput, defaultPrompt, pyStrip, type Built, type ChatMessage } from './strategies';
+import { GEMMA_LANG_NAME, GemmaStrategy, MILMMT_LANG_NAME, STRATEGIES, chatmlFallback, cleanOutput, defaultPrompt, pyStrip, type Built, type ChatMessage } from './strategies';
 
 const CONFIGS = { plain: { disableThinking: false, appendNoThink: false }, no_thinking: { disableThinking: true, appendNoThink: true } } as const;
 
@@ -208,5 +208,39 @@ describe('LFM2 EN↔JA', () => {
 
   it('ignores a prompt and the transcript wrap', () => {
     expect(lfm.build('Hello.', 'Be formal.', 'en', 'ja', true, plain)).toEqual(lfm.build('Hello.', '', 'en', 'ja', false, plain));
+  });
+});
+
+describe('MiLMMT-46', () => {
+  const milmmt = STRATEGIES.milmmt;
+  const plain = CONFIGS.plain;
+  const payload = (text: string, src: string, tgt: string, sys = '', wrap = false) => milmmt.build(text, sys, src, tgt, wrap, plain).payload as string;
+
+  it("its model card's plain prompt, through complete()", () => {
+    expect(milmmt.build(' 我爱机器翻译 ', '', 'zh', 'en', false, plain)).toEqual({
+      mode: 'complete', payload: 'Translate this from Chinese (Simplified) to English:\nChinese (Simplified): 我爱机器翻译\nEnglish:', prefill: null,
+    });
+    expect(payload('Hello.', 'en', 'ja')).toBe('Translate this from English to Japanese:\nEnglish: Hello.\nJapanese:');
+    expect(milmmt.maxTokens).toBe(512);
+    expect(milmmt.honoursCustomPrompt).toBe(false);
+  });
+
+  it("names a language as its model card does, from the app's code", () => {
+    expect(payload('x', 'fil', 'yue')).toBe('Translate this from Tagalog to Cantonese:\nTagalog: x\nCantonese:');
+    expect(payload('x', 'my', 'no')).toBe('Translate this from Burmese to Norwegian:\nBurmese: x\nNorwegian:');
+    expect(Object.keys(MILMMT_LANG_NAME)).toHaveLength(45);
+    expect(new Set(Object.values(MILMMT_LANG_NAME)).size).toBe(45);
+  });
+
+  it('a code outside its table is named in English, never by its code', () => {
+    expect(payload('x', 'en', 'sw')).toBe('Translate this from English to Swahili:\nEnglish: x\nSwahili:');
+  });
+
+  it('with no source language it names only the target', () => {
+    expect(payload('Hello.', '', 'ja')).toBe('Translate this into Japanese:\nHello.\nJapanese:');
+  });
+
+  it('ignores a prompt and the transcript wrap', () => {
+    expect(payload('Hello.', 'en', 'ja', 'Be formal.', true)).toBe(payload('Hello.', 'en', 'ja'));
   });
 });

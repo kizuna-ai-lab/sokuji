@@ -19,7 +19,7 @@ import {
   ALL_PLATFORMS, GGUF_SOURCES, OFFLINE_RECORDING, RUNG_FALLBACK_DTYPES, STREAMING_FAMILIES, TRANSLATE_MODELS, TTS_TIERS,
   TTS_TIER_OVERRIDES, recordingFamily,
   NEEDS_A_VOICE_FAMILIES, VOICE_REQUIRED_FAMILIES, WEIGHT_CAPABLE_DTYPES, asrModel, asrModels, deployment, licenseDict, resolveTtsCard,
-  generatedCard, llmTranslateRow, splitArtifact, tcRow, translateModel, translateModels, ttsGgufRow, ttsModel, ttsModels, voiceCapability,
+  MILMMT_LANGUAGES, generatedCard, llmTranslateRow, splitArtifact, tcRow, translateModel, translateModels, ttsGgufRow, ttsModel, ttsModels, voiceCapability,
   type ModelBase,
 } from './index';
 import { planConfig } from '../planner';
@@ -27,7 +27,7 @@ import { resolveStage } from '../../../src/lib/local-inference/selection/resolve
 import { nativeCandidates } from '../../../src/lib/local-inference/selection/candidates.native';
 import type { NativeModelInfo } from '../../../src/lib/local-inference/native/nativeProtocol';
 import { supportsCustomPrompt } from '../../../src/lib/local-inference/native/nativeCatalog';
-import { STRATEGIES } from '../translate/strategies';
+import { MILMMT_LANG_NAME, STRATEGIES } from '../translate/strategies';
 import { cardOverride, staticPresets, type GeneratedTtsRow } from './ttsOverrides';
 import { TTS_GENERATED_ROWS } from './ttsGenerated';
 
@@ -88,7 +88,7 @@ const BEFORE_BATCH2_TTS = POST_PORT_TTS.slice(0, POST_PORT_TTS.indexOf('kokoro-8
 // Translation cards added after the port, pinned in describe('translation cards').
 const POST_PORT_TRANSLATE = [
   'hy-mt3-1.8b', 'hy-mt3-7b', 'index-translate-2b', 'index-translate-9b', 'lfm2-350m-enjp',
-  'plamo3-translate-0.8b', 'plamo3-translate-2b', 'plamo3-translate-8b',
+  'plamo3-translate-0.8b', 'plamo3-translate-2b', 'plamo3-translate-8b', 'milmmt-46-1b', 'milmmt-46-4b',
 ] as const;
 const POST_PORT = new Set<string>([
   ...POST_PORT_ASR.map((id) => `asr:${id}`), ...COHERE_2_ASR.map((id) => `asr:${id}`), ...POST_PORT_TTS.map((id) => `tts:${id}`),
@@ -1383,8 +1383,33 @@ describe('translation cards', () => {
     expect(licenseDict(must(translateModel('lfm2-350m-enjp')))).not.toHaveProperty('credit');
   });
 
-  it('recommends Hunyuan-MT2 1.8B and PLaMo 3 Translate 0.8B, and nothing else', () => {
-    expect(translateModels().filter((m) => m.recommended).map((m) => m.id)).toEqual(['hy-mt2-1.8b', 'plamo3-translate-0.8b']);
+  it('MiLMMT-46: Gemma 3 GGUFs, two quants each, its own plain prompt and its own languages', () => {
+    const want = {
+      'milmmt-46-1b': ['MiLMMT-46 1B', 806_057_408, 1_069_305_536, 'mradermacher/MiLMMT-46-1B-v1.0-GGUF/MiLMMT-46-1B-v1.0', 20, true],
+      'milmmt-46-4b': ['MiLMMT-46 4B', 2_489_893_152, 4_130_401_312, 'mradermacher/MiLMMT-46-4B-v1.0-GGUF/MiLMMT-46-4B-v1.0', 21, false],
+    } as const;
+    for (const [mid, [name, q4, q8, stem, order, recommended]] of Object.entries(want)) {
+      const m = must(translateModel(mid));
+      const top = m.deployments.reduce((a, b) => (b.rank > a.rank ? b : a));
+      expect([mid, m.name, m.promptFamily, m.graphFamily, top.computeType, m.sizeBytes, m.sortOrder, m.recommended])
+        .toEqual([mid, name, 'milmmt', 'gemma3', 'q4_k_m', q4, order, recommended]);
+      expect(new Set(m.deployments.map((d) => d.artifact))).toEqual(new Set([`${stem}.Q4_K_M.gguf`, `${stem}.Q8_0.gguf`]));
+      expect(m.deployments.find((d) => d.computeType === 'q8_0')?.estBytes).toBe(q8);
+      expect(tiersOf(m)).toEqual(new Set(['gpu-metal', 'gpu-vulkan', 'cpu']));
+      expect(m.languages).toEqual(MILMMT_LANGUAGES);
+      // Gemma terms, as the TranslateGemma card: no consent dialog.
+      expect(m.license, mid).toBeNull();
+    }
+    // The prompt names every listed language as the model card spells it.
+    expect([...MILMMT_LANGUAGES].sort()).toEqual(Object.keys(MILMMT_LANG_NAME).sort());
+    for (const code of ['ja', 'en', 'zh', 'ko', 'yue', 'fil', 'no', 'my', 'km', 'lo']) expect(MILMMT_LANGUAGES, code).toContain(code);
+    for (const code of ['uk', 'et', 'sw', 'mt']) expect(MILMMT_LANGUAGES, code).not.toContain(code);
+  });
+
+  // MiLMMT-46 1B joined on the owner's decision (2026-12-11), on the bench in the 2026-12-09 design's MiLMMT addendum.
+  it('recommends Hunyuan-MT2 1.8B, PLaMo 3 Translate 0.8B and MiLMMT-46 1B, and nothing else', () => {
+    expect(translateModels().filter((m) => m.recommended).map((m) => m.id))
+      .toEqual(['hy-mt2-1.8b', 'plamo3-translate-0.8b', 'milmmt-46-1b']);
   });
 
   it('a row with no alternative quant has one variant', () => {
@@ -1398,7 +1423,8 @@ describe('translation cards', () => {
       ['qwen2.5-0.5b', 1], ['qwen3-0.6b', 2], ['qwen3.5-0.8b', 3], ['qwen3.5-2b', 4], ['qwen3.5-4b', 5], ['translategemma-4b', 6],
       ['eurollm-1.7b', 7], ['hy-mt3-1.8b', 8], ['hy-mt3-7b', 9], ['hy-mt2-1.8b', 10], ['hy-mt2-7b', 11], ['hy-mt15-1.8b', 12],
       ['hy-mt15-7b', 13], ['index-translate-2b', 14], ['index-translate-9b', 15], ['lfm2-350m-enjp', 16],
-      ['plamo3-translate-0.8b', 17], ['plamo3-translate-2b', 18], ['plamo3-translate-8b', 19],
+      ['plamo3-translate-0.8b', 17], ['plamo3-translate-2b', 18], ['plamo3-translate-8b', 19], ['milmmt-46-1b', 20],
+      ['milmmt-46-4b', 21],
     ]);
   });
 
@@ -1415,9 +1441,9 @@ describe('translation cards', () => {
     expect(splitArtifact('org/repo/onnx/model.onnx')).toEqual(['org/repo', 'onnx/model.onnx']);
   });
 
-  it('nineteen rows, all native_translate, no Opus-MT', () => {
+  it('twenty-one rows, all native_translate, no Opus-MT', () => {
     const models = translateModels();
-    expect(models).toHaveLength(19);
+    expect(models).toHaveLength(21);
     expect(models.every((m) => m.deployments.every((d) => d.backend === 'native_translate'))).toBe(true);
     expect(translateModel('opus-mt-ja-en')).toBeNull();
   });

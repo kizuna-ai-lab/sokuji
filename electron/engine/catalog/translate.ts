@@ -59,6 +59,11 @@ export const GGUF_SOURCES: Readonly<Record<string, readonly [repo: string, file:
   'plamo3-translate-0.8b|q4_k_m': ['pfnet/plamo-3-translate-0.8b-GGUF', 'plamo-3-translate-0.8b-Q4_K_M.gguf'],
   'plamo3-translate-2b|q4_k_m': ['pfnet/plamo-3-translate-2b-GGUF', 'plamo-3-translate-2b-Q4_K_M.gguf'],
   'plamo3-translate-8b|q4_k_m': ['pfnet/plamo-3-translate-8b-GGUF', 'plamo-3-translate-8b-Q4_K_M.gguf'],
+  // Xiaomi publishes no GGUFs of MiLMMT-46; mradermacher's are the community source the TranslateGemma rows use.
+  'milmmt-46-1b|q4_k_m': ['mradermacher/MiLMMT-46-1B-v1.0-GGUF', 'MiLMMT-46-1B-v1.0.Q4_K_M.gguf'],
+  'milmmt-46-1b|q8_0': ['mradermacher/MiLMMT-46-1B-v1.0-GGUF', 'MiLMMT-46-1B-v1.0.Q8_0.gguf'],
+  'milmmt-46-4b|q4_k_m': ['mradermacher/MiLMMT-46-4B-v1.0-GGUF', 'MiLMMT-46-4B-v1.0.Q4_K_M.gguf'],
+  'milmmt-46-4b|q8_0': ['mradermacher/MiLMMT-46-4B-v1.0-GGUF', 'MiLMMT-46-4B-v1.0.Q8_0.gguf'],
 };
 
 // Sizes are the exact upstream GGUF file byte counts (HF API size fetch,
@@ -120,6 +125,16 @@ export const PLAMO_LANGUAGES: readonly string[] = [
   'ar', 'az', 'be', 'bg', 'bn', 'ca', 'ceb', 'de', 'en', 'es', 'et', 'eu', 'fa', 'fil', 'fr', 'gu', 'he', 'hi', 'hr',
   'hu', 'hy', 'id', 'it', 'ja', 'jv', 'ka', 'kk', 'km', 'ko', 'lt', 'lv', 'ml', 'mr', 'ms', 'my', 'ne', 'nl', 'pa', 'pl',
   'ru', 'si', 'sk', 'sl', 'sr', 'sw', 'ta', 'te', 'th', 'ur', 'uz', 'vi', 'zh',
+];
+
+/**
+ * MiLMMT-46's languages (its model card) in the app's codes: Tagalog is fil, Burmese my, Cantonese yue, Simplified
+ * Chinese zh. Its 46th, Traditional Chinese, has no code of its own in the app.
+ */
+export const MILMMT_LANGUAGES: readonly string[] = [
+  'ar', 'az', 'bg', 'bn', 'ca', 'cs', 'da', 'de', 'el', 'en', 'es', 'fa', 'fi', 'fr', 'he', 'hi', 'hr', 'hu', 'id', 'it',
+  'ja', 'kk', 'km', 'ko', 'lo', 'ms', 'my', 'no', 'nl', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'ta', 'th', 'fil', 'tr',
+  'ur', 'uz', 'vi', 'yue', 'zh',
 ];
 
 /**
@@ -388,6 +403,30 @@ export const TRANSLATE_MODELS: readonly TranslateModel[] = [
     null,
     0,
     { arch: 'plamo3', languages: PLAMO_LANGUAGES, license: PLAMO_LICENSE('8b', '724c63780fbdbd821c86d7b3378a630b10176246') },
+  ),
+  // MiLMMT-46 (Xiaomi, 2026-08): Gemma 3 1B / 4B trained for translation in 46 languages, prompted with its model card's
+  // plain text (the 'milmmt' strategy). Gemma terms, as TranslateGemma. Its 12B is left out for size.
+  llmTranslateRow(
+    'milmmt-46-1b',
+    'MiLMMT-46 1B',
+    'milmmt',
+    20,
+    'q4_k_m',
+    806_057_408,
+    'q8_0',
+    1_069_305_536,
+    { recommended: true, arch: 'gemma3', languages: MILMMT_LANGUAGES },
+  ),
+  llmTranslateRow(
+    'milmmt-46-4b',
+    'MiLMMT-46 4B',
+    'milmmt',
+    21,
+    'q4_k_m',
+    2_489_893_152,
+    'q8_0',
+    4_130_401_312,
+    { arch: 'gemma3', languages: MILMMT_LANGUAGES },
   ),
 ];
 

@@ -573,7 +573,7 @@ FIRST (`ggufArtifact` throws on a missing pair at import), then one `llmTranslat
   (EuroLLM, Index-Translate), `hunyuan` for the 7B Hunyuan cards, `hunyuan-1.8b` for the 1.8B ones (llama.cpp's
   formatter takes their template for the VL one and drops the assistant turn, so the strategy renders it and calls
   `complete()`), `gemma` (TranslateGemma), `plamo` (PLaMo 3 Translate's tag format), `lfm2-enjp` (LFM2 EN↔JA's fixed
-  system line). A model whose template llama.cpp cannot render, or that needs a fixed input format, gets a new
+  system line), `milmmt` (MiLMMT-46's plain-text prompt, its own language names). A model whose template llama.cpp cannot render, or that needs a fixed input format, gets a new
   strategy, not a catalog flag; prefer rendering the prompt yourself (`complete()`) to trusting the formatter's
   template detection.
 - the thinking flags: `disableThinking` for `<think>` models (Qwen3.5, Index-Translate), `appendNoThink` only for

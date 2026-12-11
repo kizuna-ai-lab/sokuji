@@ -253,3 +253,31 @@ bench) to Hunyuan-MT2 1.8B and PLaMo 3 Translate 0.8B.
    spoken input it keeps fillers.
 2. **Recommended**: Hy-MT2 1.8B (with the template fix) and PLaMo 3 Translate 0.8B, replacing Qwen 2.5 0.5B /
    Qwen 3 0.6B.
+
+## Addendum (2026-12-11): MiLMMT-46 1B and 4B
+
+MiLMMT-46 (Xiaomi): Gemma 3 1B / 4B trained for translation in 46 languages, GGUFs from `mradermacher`, Gemma terms
+as TranslateGemma. It takes its model card's plain-text prompt ("Translate this from Japanese to English: …", its own
+language names), so it has a strategy of its own (`milmmt`) and no custom prompt, like PLaMo. Its 12B is left out for
+size.
+
+Same bench, same sets, on the app's addon (`resources/native` 1.8.0); the Hunyuan-MT3 and PLaMo rows were re-run with it
+and their COMET scores match the table above (filler counts within 2, times within 10%).
+
+| Model | Prompt | Clean COMET | Spoken COMET | Fillers kept | GPU ms/sentence | Download |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| MiLMMT-46 4B | fixed | **83.4** | 90.9 | 29/80 | 407 | 2.49 GB |
+| PLaMo 3 Translate 8B | fixed | 83.1 | 86.0 | 77/80 | 740 | 5.28 GB |
+| Hy-MT3 7B | app | 82.7 | **91.4** | 14/80 | 852 | 5.15 GB |
+| PLaMo 3 Translate 2B | fixed | 82.7 | 86.3 | 76/80 | 265 | 1.81 GB |
+| MiLMMT-46 1B | fixed | 81.8 | 89.5 | 29/80 | 146 | 0.81 GB |
+| PLaMo 3 Translate 0.8B | fixed | 81.4 | 85.8 | 74/80 | **86** | 0.57 GB |
+| Hy-MT3 1.8B, template fixed | app | 81.1 | 86.8 | 35/80 | 292 | 1.35 GB |
+
+- The 4B is the best card on clean text, above both 7–8B models, at about half their time per sentence.
+- The 1B is level with Hy-MT2 1.8B on both sets (81.8 vs 81.2 clean, 89.5 vs 90.1 spoken) at 0.81 GB and about 60%
+  of its GPU time. Like PLaMo it cannot be told to drop fillers, but it mostly keeps one leading filler rather than
+  every one (29 of 80 against PLaMo's 74–77).
+
+Decision (the owner, 2026-12-11): ship both; MiLMMT-46 1B joins the recommended cards (Hy-MT2 1.8B and PLaMo 3
+Translate 0.8B stay). Cards sort after PLaMo (20–21).

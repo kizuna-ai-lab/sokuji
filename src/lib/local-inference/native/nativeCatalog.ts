@@ -197,7 +197,8 @@ export function resolveNativeTranslation(choice: string): string | undefined {
  * instruction from the source/target language codes, so the engine's
  * GemmaStrategy is right to discard `system_prompt` — the UI was wrong to ask for
  * one and then drop it silently (#526). LFM2 EN↔JA is trained on one fixed
- * one-line system instruction per direction.
+ * one-line system instruction per direction; PLaMo 3 Translate and MiLMMT-46
+ * take their own fixed input formats.
  *
  * Pinned by id because the renderer cannot see a card's prompt family: that field
  * is not on the wire. `electron/engine/catalog/catalog.test.ts` ("the renderer
@@ -206,6 +207,7 @@ export function resolveNativeTranslation(choice: string): string | undefined {
  */
 const TEMPLATE_OWNS_PROMPT: ReadonlySet<string> = new Set([
   'translategemma-4b', 'lfm2-350m-enjp', 'plamo3-translate-0.8b', 'plamo3-translate-2b', 'plamo3-translate-8b',
+  'milmmt-46-1b', 'milmmt-46-4b',
 ]);
 
 /**
