@@ -6,7 +6,7 @@
  * state is the engine's public fields, and a test's backend is loaded through init, as the model is.
  */
 import '../test/env';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AsrResult } from '../backends';
 import type { Plan } from '../planner';
 import { ModelPool } from '../pool';
@@ -1172,6 +1172,44 @@ describe('streaming', () => {
     await eng.initStreaming('voxtral-mini-4b-realtime', 'en', 24000, 'vulkan', null, 'clean');
     expect(seen).toEqual([['en', { transcriptStyle: 'clean' }]]);
     await eng.close();
+  });
+
+  it('initStreaming answers only once its stream holds its session, waiting for it in the model lane', async () => {
+    let answer!: () => void;
+    const fedA: number[] = [];
+    const first: AsrStreamLike = { ...quietStream(), feed: (s: Float32Array) => { fedA.push(s.length); } };
+    const second: AsrStreamLike = { ...quietStream(), opened: () => new Promise<void>((r) => { answer = r; }) };
+    const streams = [first, second];
+    stubStreaming({ STREAMING: true, transcribe: async () => new AsrResult(''), openStream: () => streams.shift()!, unload: () => {} });
+    const pool = new ModelPool<AsrBackendLike>('asr');
+    const a = new AsrEngine(pool);
+    const b = new AsrEngine(pool);
+    await a.initStreaming('voxtral-mini-4b-realtime', 'en', 16000);
+    let ready = false;
+    const init = b.initStreaming('voxtral-mini-4b-realtime', 'ja', 16000).then(() => { ready = true; });
+    await vi.waitFor(() => expect(streams).toEqual([]));         // b's stream is opening
+    const feeding = a.driveAlways(collect().send, pcm(1600));     // a's next frame waits for its turn on the model
+    await new Promise((r) => setTimeout(r, 10));
+    expect([ready, fedA]).toEqual([false, []]);                  // no ready, and the lane is b's until its open is answered
+    answer();
+    await Promise.all([init, feeding]);
+    expect([ready, fedA, b.stream]).toEqual([true, [1600], second]);
+    await Promise.all([a.close(), b.close()]);
+  });
+
+  it('a streaming init whose stream cannot take a session fails with the cause, and lets go of the model', async () => {
+    let aborted = false;
+    let unloads = 0;
+    const stream: AsrStreamLike = {
+      ...quietStream(),
+      abort: () => { aborted = true; },
+      opened: async () => { throw new Error('sk_asr_stream_open: session: out of memory (status -6)'); },
+    };
+    stubStreaming({ STREAMING: true, transcribe: async () => new AsrResult(''), openStream: () => stream, unload: () => { unloads++; } });
+    const eng = new AsrEngine();
+    await expect(eng.initStreaming('voxtral-mini-4b-realtime', 'en', 16000, 'vulkan'))
+      .rejects.toThrow(/recognition stream.*voxtral-mini-4b-realtime.*out of memory/);
+    expect([aborted, eng.backend, eng.stream, unloads]).toEqual([true, null, null, 1]);
   });
 
   it('always-stream: a stream that died salvages its pending text and reopens', async () => {

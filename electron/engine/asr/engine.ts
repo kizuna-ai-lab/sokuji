@@ -334,8 +334,9 @@ export class AsrEngine {
 
   /**
    * Runs `fn` when this session's turn on its model comes: one call on a shared model at a time, in arrival order.
-   * Only for calls that run on the model (a stream's feed and end); a stream's open and abort return at once — the
-   * addon queues the native open and close on the model's own worker, in the order they were made.
+   * Only for calls that run on the model (a stream's feed and end, and the init's wait for its stream's open); a
+   * stream's open and abort return at once — the addon queues the native open and close on the model's own worker, in
+   * the order they were made.
    */
   private inLane<T>(fn: () => Promise<T> | T): Promise<T> {
     const entry = this.entry;
@@ -690,8 +691,9 @@ export class AsrEngine {
 
   /**
    * A streaming session: the model comes from the pool like an offline one (several streams share one load, each with
-   * its own state), and this session opens its own stream on it. Milliseconds this init spent, near 0 on a model
-   * already loaded.
+   * its own state), and this session opens its own stream on it, answering once the stream holds its session; a
+   * stream the library refuses fails the init and lets go of the model. Milliseconds this init spent, near 0 on a model
+   * already loaded whose stream takes a session at once.
    */
   async initStreaming(
     modelId: string | null = null, language = '', sampleRate = SRC_RATE, device = 'auto', pin: string | null = null,
@@ -704,7 +706,8 @@ export class AsrEngine {
     this.inSpeech = false;
     this.language = language || null;
     this.transcriptStyle = transcriptStyle;
-    this.entry = await this.take(modelId || 'voxtral-mini-4b-realtime', device || 'auto', pin, async (plans, key) => {
+    const id = modelId || 'voxtral-mini-4b-realtime';
+    this.entry = await this.take(id, device || 'auto', pin, async (plans, key) => {
       const [backend, plan, notice, mem] = await engineSeams.loadMeasured(plans, key);
       const resolved: Record<string, unknown> = { backend: plan.backend, device: plan.device, computeType: plan.computeType };
       if (mem !== null) resolved.memoryBytes = mem;
@@ -712,11 +715,34 @@ export class AsrEngine {
       return { backend: backend as AsrBackendLike, resolved };
     });
     this.resolved = this.entry.resolved;
+    // Always-stream: one long-lived stream. It holds its session before the init answers: a further stream on a shared
+    // model allocates one, so the next queued load measures its memory after it, and an allocation that fails fails
+    // this init — not, silently, the session's first frame.
+    let stream: AsrStreamLike;
+    try {
+      stream = await this.inLane(async () => {
+        const opening = this.openStream();
+        try {
+          await opening.opened?.();
+        } catch (e) {
+          try {
+            opening.abort();
+          } catch {
+            // closed either way
+          }
+          throw e;
+        }
+        return opening;
+      });
+    } catch (e) {
+      await this.close({ waitUnload: false });         // as above: inside the load queue
+      throw new Error(`could not open a recognition stream on ${id}: ${e instanceof Error ? e.message : String(e)}`);
+    }
     this.audioQ = new AudioQueue();
     this.streaming = true;               // only once the queue exists
     this.closing = false;
     this.mode = 'always_stream';
-    this.stream = this.openStream();     // always-stream: one long-lived session
+    this.stream = stream;
     this.preroll = [];
     this.prerollLen = 0;
     this.pending = '';

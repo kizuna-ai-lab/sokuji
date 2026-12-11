@@ -368,30 +368,56 @@ describe('sessions per connection, sharing loaded models', () => {
     unload() { this.unloads++; }
   }
 
-  /** A stream that counts what it was fed; it ends with its language. `closed`: abandoned by the engine. */
+  /**
+   * A stream that counts what it was fed; it ends with its language. `closed`: abandoned by the engine. `refused`: the
+   * library refused its open (no session for it), which the addon reports on the stream's first call, as NativeStream
+   * does: it dies (`aborted`) and takes nothing more. `gate`: its open is answered only once that settles.
+   */
   class RecordingStream implements AsrStreamLike {
     fed = 0;
     closed = false;
-    constructor(readonly language: string | null) {}
-    feed(samples: Float32Array) { this.fed += samples.length; }
+    aborted = false;
+    error: unknown = null;
+    constructor(readonly language: string | null, private readonly refused: string | null = null, private readonly gate: Promise<void> | null = null) {}
+    async opened() {
+      if (this.gate) await this.gate;
+      if (this.refused === null) return;
+      this.die();
+      throw new Error(this.refused);
+    }
+    feed(samples: Float32Array) {
+      if (this.aborted) return;
+      if (this.refused !== null) this.die();
+      else this.fed += samples.length;
+    }
     drain() { return [] as string[]; }
     end() { return `said in ${this.language}`; }
     abort() { this.closed = true; }
+    private die() {
+      this.error = new Error(this.refused!);
+      this.aborted = true;
+      this.closed = true;
+    }
   }
 
-  /** A streaming model: every stream it opens is kept. */
+  /** A streaming model: every stream it opens is kept. `refuse`: the error a stream's open gets, by its language. */
   class StreamBackend implements AsrBackendLike {
     readonly STREAMING = true;
     streams: RecordingStream[] = [];
     unloads = 0;
+    refuse: (language: string | null) => string | null = () => null;
+    /** While set, every open waits for it. */
+    gate: Promise<void> | null = null;
     async transcribe() { return new AsrResult(''); }
     openStream(language: string | null) {
-      const s = new RecordingStream(language);
+      const s = new RecordingStream(language, this.refuse(language), this.gate);
       this.streams.push(s);
       return s;
     }
     unload() { this.unloads++; }
   }
+
+  const OOM = 'sk_asr_stream_open: session: out of memory (status -6)';
 
   /** Every resolve answers one plan on `backendName`, every load answers `backend`; returns the load count. */
   const oneModel = (backend: AsrBackendLike, backendName: string) => {
@@ -449,6 +475,52 @@ describe('sessions per connection, sharing loaded models', () => {
     a.socket.close();
     b.socket.close();
     await Promise.all([a.h.done, b.h.done]);
+    expect(backend.unloads).toBe(1);
+  });
+
+  it('asr_init on a streaming model answers ready only once its stream holds its session', async () => {
+    const state = createState();
+    register(state);
+    const backend = new StreamBackend();
+    oneModel(backend, 'native_asr_stream');
+    let answer!: () => void;
+    backend.gate = new Promise<void>((r) => { answer = r; });
+    const a = connect(state);
+    a.socket.message(init('en', 'voxtral-mini-4b-realtime'));
+    await vi.waitFor(() => expect(backend.streams).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(a.socket.json()).toEqual([]);                             // no ready while the open is not answered
+    answer();
+    await a.h.settled();
+    expect(a.socket.json()).toEqual([expect.objectContaining({ type: 'ready', id: 1 })]);
+    a.socket.close();
+    await a.h.done;
+  });
+
+  it('a second streaming connection whose stream gets no session answers its asr_init with an error, and the first goes on', async () => {
+    const state = createState();
+    register(state);
+    const backend = new StreamBackend();
+    const loads = oneModel(backend, 'native_asr_stream');
+    backend.refuse = (language) => (language === 'ja' ? OOM : null);
+    const a = connect(state);
+    const b = connect(state);
+    a.socket.message(init('en', 'voxtral-mini-4b-realtime'));
+    await a.h.settled();
+    b.socket.message(init('ja', 'voxtral-mini-4b-realtime'));
+    await b.h.settled();
+    expect(a.socket.json()).toEqual([expect.objectContaining({ type: 'ready', id: 1 })]);
+    expect(b.socket.json()).toEqual([{ type: 'error', id: 1, message: expect.stringMatching(/out of memory/) }]);
+    expect(backend.streams.map((s) => [s.language, s.closed])).toEqual([['en', false], ['ja', true]]);
+    a.socket.message(msg({ type: 'vad_mark', event: 'start' }));
+    a.socket.message(pcm(1600, 1));
+    a.socket.message(msg({ type: 'vad_mark', event: 'end' }));
+    await vi.waitFor(() => expect(resultsOf(a.socket)).toEqual(['said in en']));
+    b.socket.close();
+    await b.h.done;
+    expect([loads(), backend.unloads]).toEqual([1, 0]);              // b let go of its reference: a still holds the model
+    a.socket.close();
+    await a.h.done;
     expect(backend.unloads).toBe(1);
   });
 

@@ -29,6 +29,11 @@ export interface AsrStreamLike {
   drain(): string[];
   end(): Promise<string> | string;
   abort(): void;
+  /**
+   * Resolves once the stream holds its session on the model; rejects when the library refused the open, the stream
+   * then aborted. Absent: a stream that is open as soon as it is made.
+   */
+  opened?(): Promise<void>;
   /** Set once the stream died under the engine (a feed the library refused): the engine salvages and reopens. */
   readonly aborted?: boolean;
 }
@@ -125,6 +130,24 @@ export class NativeStream implements AsrStreamLike {
   error: unknown = null;
 
   constructor(private readonly raw: RawStream) {}
+
+  /**
+   * `openStream` returns before the addon opens the stream on the model's worker, where a further stream on a shared
+   * model takes a session of its own (a new one costs ~1.6 GB on Voxtral Realtime). This asks the stream for its text
+   * with no audio: a zero-length feed, which the addon queues behind the open and the library answers without decoding
+   * anything (sk_asr_stream_feed with n = 0 only reads the stream's text). A refused open rejects it with its error.
+   */
+  async opened(): Promise<void> {
+    if (this.done) throw new BackendLoadError('the stream is closed');
+    try {
+      await guarded(this.raw.feed(new Float32Array(0)), FEED_MS, 'asr_open');
+    } catch (e) {
+      this.error = e;
+      this.aborted = true;
+      this.close();
+      throw e;
+    }
+  }
 
   async feed(samples: Float32Array): Promise<void> {
     if (samples.length === 0 || this.done) return;
