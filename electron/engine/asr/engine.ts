@@ -315,9 +315,20 @@ export class AsrEngine {
   ): Promise<PoolEntry<AsrBackendLike>> {
     const rk = requestKey(modelId, device, pin);
     const reused = this.pool.reuse(rk);
-    if (reused) return reused;
+    if (reused) return this.reusing(reused, modelId, device);
     const plans = await engineSeams.resolve(modelId, device, pin);
-    return this.pool.acquire(rk, plans, (key) => load(plans, key));
+    let loaded = false;
+    const entry = await this.pool.acquire(rk, plans, (key) => {
+      loaded = true;
+      return load(plans, key);
+    });
+    return loaded ? entry : this.reusing(entry, modelId, device);
+  }
+
+  /** The model another session (or an earlier init) loaded, taken again: one line for support. */
+  private reusing(entry: PoolEntry<AsrBackendLike>, modelId: string, device: string): PoolEntry<AsrBackendLike> {
+    engineSeams.log('info', `[engine] ASR reuses a loaded model: model=${modelId} device=${String(entry.resolved.device)} [requested device=${device}]`);
+    return entry;
   }
 
   /**

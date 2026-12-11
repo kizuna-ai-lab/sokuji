@@ -1717,6 +1717,24 @@ describe('two sessions on one model', () => {
     return { i, final };
   };
 
+  it('a session that takes a model another one loaded says so in the log, once per taking', async () => {
+    const logs: string[] = [];
+    engineSeams.resolve = async () => [plan('native_asr', 'cpu', 'q8_0')];
+    engineSeams.loadMeasured = async (plans) => [new EchoBackend(), plans[0], null, null];
+    engineSeams.measureRtf = async () => null;
+    engineSeams.log = (level, message) => { logs.push(`${level} ${message}`); };
+    const pool = new ModelPool<AsrBackendLike>('asr');
+    const [a, b, c] = [new AsrEngine(pool), new AsrEngine(pool), new AsrEngine(pool)];
+    await a.init('m', 'en', 16000, 'auto');
+    expect(logs.filter((l) => l.includes('reuses'))).toEqual([]);
+    await b.init('m', 'ja', 16000, 'auto');                       // the same request
+    await c.init('m', 'ja', 16000, 'cpu');                        // another request, resolving to the same load
+    expect(logs.filter((l) => l.includes('reuses'))).toEqual([
+      'info [engine] ASR reuses a loaded model: model=m device=cpu [requested device=auto]',
+      'info [engine] ASR reuses a loaded model: model=m device=cpu [requested device=cpu]',
+    ]);
+  });
+
   it('share one load, each calling the model with its own language', async () => {
     const h = await twoSessions(false);
     expect(h.loads()).toBe(1);

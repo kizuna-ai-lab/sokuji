@@ -81,6 +81,35 @@ describe('init', () => {
     expect(b.unloads).toBe(1);
   });
 
+  it('a session that takes a model another one loaded says so in the log, once per taking', async () => {
+    stub([new RecordingBackend()], plan('native_translate', 'vulkan', 'q8_0'));
+    engineSeams.resolveTranslate = async () => [plan('native_translate', 'vulkan', 'q8_0')];
+    const logs: string[] = [];
+    engineSeams.log = (level, message) => { logs.push(`${level} ${message}`); };
+    const pool = new ModelPool<TranslateBackendLike>('translate');
+    const [one, two, three] = [new TranslateEngine(pool), new TranslateEngine(pool), new TranslateEngine(pool)];
+    await one.init('qwen2.5-0.5b', 'ja', 'en');
+    expect(logs.filter((l) => l.includes('reuses'))).toEqual([]);
+    await two.init('qwen2.5-0.5b', 'en', 'ja');                    // the same request
+    await three.init('qwen2.5-0.5b', 'en', 'ja', 'vulkan');        // another request, resolving to the same load
+    expect(logs.filter((l) => l.includes('reuses'))).toEqual([
+      'info [engine] translation reuses a loaded model: model=qwen2.5-0.5b device=vulkan [requested device=auto]',
+      'info [engine] translation reuses a loaded model: model=qwen2.5-0.5b device=vulkan [requested device=vulkan]',
+    ]);
+  });
+
+  it("a failed unload of the session's model is logged, not dropped", async () => {
+    const b = new RecordingBackend();
+    b.unload = async () => { throw new Error('device lost'); };
+    stub([b]);
+    const logs: string[] = [];
+    engineSeams.log = (level, message) => { logs.push(`${level} ${message}`); };
+    const eng = new TranslateEngine();
+    await eng.init('qwen2.5-0.5b', 'ja', 'en');
+    await eng.close();
+    expect(logs).toContain('warn [engine] translation unload failed: device lost');
+  });
+
   it('keeps the measured memory, the fallback reason and the tokens/s', async () => {
     stub([new RecordingBackend()], plan('native_translate', 'cpu', 'float32'), 'vulkan skipped (needs ~6.1 GiB, 2.1 GiB free); using CPU', 4_200_000_000);
     engineSeams.measureTps = async () => 41.27;
