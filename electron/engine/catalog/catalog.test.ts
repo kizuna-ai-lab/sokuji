@@ -1385,14 +1385,14 @@ describe('translation cards', () => {
 
   it('MiLMMT-46: Gemma 3 GGUFs, two quants each, its own plain prompt and its own languages', () => {
     const want = {
-      'milmmt-46-1b': ['MiLMMT-46 1B', 806_057_408, 1_069_305_536, 'mradermacher/MiLMMT-46-1B-v1.0-GGUF/MiLMMT-46-1B-v1.0', 20],
-      'milmmt-46-4b': ['MiLMMT-46 4B', 2_489_893_152, 4_130_401_312, 'mradermacher/MiLMMT-46-4B-v1.0-GGUF/MiLMMT-46-4B-v1.0', 21],
+      'milmmt-46-1b': ['MiLMMT-46 1B', 806_057_408, 1_069_305_536, 'mradermacher/MiLMMT-46-1B-v1.0-GGUF/MiLMMT-46-1B-v1.0', 20, true],
+      'milmmt-46-4b': ['MiLMMT-46 4B', 2_489_893_152, 4_130_401_312, 'mradermacher/MiLMMT-46-4B-v1.0-GGUF/MiLMMT-46-4B-v1.0', 21, false],
     } as const;
-    for (const [mid, [name, q4, q8, stem, order]] of Object.entries(want)) {
+    for (const [mid, [name, q4, q8, stem, order, recommended]] of Object.entries(want)) {
       const m = must(translateModel(mid));
       const top = m.deployments.reduce((a, b) => (b.rank > a.rank ? b : a));
       expect([mid, m.name, m.promptFamily, m.graphFamily, top.computeType, m.sizeBytes, m.sortOrder, m.recommended])
-        .toEqual([mid, name, 'milmmt', 'gemma3', 'q4_k_m', q4, order, false]);
+        .toEqual([mid, name, 'milmmt', 'gemma3', 'q4_k_m', q4, order, recommended]);
       expect(new Set(m.deployments.map((d) => d.artifact))).toEqual(new Set([`${stem}.Q4_K_M.gguf`, `${stem}.Q8_0.gguf`]));
       expect(m.deployments.find((d) => d.computeType === 'q8_0')?.estBytes).toBe(q8);
       expect(tiersOf(m)).toEqual(new Set(['gpu-metal', 'gpu-vulkan', 'cpu']));
@@ -1406,8 +1406,10 @@ describe('translation cards', () => {
     for (const code of ['uk', 'et', 'sw', 'mt']) expect(MILMMT_LANGUAGES, code).not.toContain(code);
   });
 
-  it('recommends Hunyuan-MT2 1.8B and PLaMo 3 Translate 0.8B, and nothing else', () => {
-    expect(translateModels().filter((m) => m.recommended).map((m) => m.id)).toEqual(['hy-mt2-1.8b', 'plamo3-translate-0.8b']);
+  // MiLMMT-46 1B joined on the owner's decision (2026-12-11), on the bench in the 2026-12-09 design's MiLMMT addendum.
+  it('recommends Hunyuan-MT2 1.8B, PLaMo 3 Translate 0.8B and MiLMMT-46 1B, and nothing else', () => {
+    expect(translateModels().filter((m) => m.recommended).map((m) => m.id))
+      .toEqual(['hy-mt2-1.8b', 'plamo3-translate-0.8b', 'milmmt-46-1b']);
   });
 
   it('a row with no alternative quant has one variant', () => {

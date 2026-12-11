@@ -415,7 +415,7 @@ export const TRANSLATE_MODELS: readonly TranslateModel[] = [
     806_057_408,
     'q8_0',
     1_069_305_536,
-    { arch: 'gemma3', languages: MILMMT_LANGUAGES },
+    { recommended: true, arch: 'gemma3', languages: MILMMT_LANGUAGES },
   ),
   llmTranslateRow(
     'milmmt-46-4b',
