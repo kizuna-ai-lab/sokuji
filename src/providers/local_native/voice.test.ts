@@ -6,7 +6,7 @@ import type { NativeTtsLike, NativeTtsReady } from './engines';
 import { applyVoice, voiceClipMissing } from './voice';
 
 type TtsConfig = NonNullable<LocalNativeConfig['tts']>;
-const tts = (over: Partial<TtsConfig> = {}): TtsConfig => ({ modelId: 'tts-a', device: 'auto', speed: 1, voice: '', capability: null, ...over });
+const tts = (over: Partial<TtsConfig> = {}): TtsConfig => ({ modelId: 'tts-a', device: 'auto', speed: 1, voice: '', capability: null, leg: 'speaker', ...over });
 const ready = (over: Partial<NativeTtsReady> = {}): NativeTtsReady => ({ sampleRate: 24000, streaming: false, clones: false, ...over });
 
 function store(clips: Array<{ id: number; hasTranscript?: boolean }>, failList = false): NativeVoiceStore {

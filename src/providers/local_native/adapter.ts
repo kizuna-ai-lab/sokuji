@@ -282,7 +282,7 @@ class NativeSession implements AdapterSession {
       } else {
         if (this.ended) return;
         const startedAt = this.request.clock.now();
-        const ready = await tts.init({ modelId: ttsConfig.modelId, device: ttsConfig.device, language: target, variant: ttsConfig.variant });
+        const ready = await tts.init({ modelId: ttsConfig.modelId, device: ttsConfig.device, language: target, variant: ttsConfig.variant, leg: ttsConfig.leg });
         if (this.ended) return;
         // Heard from as soon as it has loaded: a socket that goes away while the voice is applied is said, not missed.
         tts.onError = (message) => {

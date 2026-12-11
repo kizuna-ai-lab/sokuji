@@ -163,7 +163,7 @@ export function createPreviewTts(make: () => NativeTtsClientLike = () => new Nat
     // not the compute placement. Threading the session's pinned variant here
     // would make this panel depend on session state it does not otherwise
     // read, for a difference nobody can hear.
-    await c.init(modelId, undefined, language);
+    await c.init(modelId, undefined, language, undefined, 'preview');
     loadedModelId = modelId;
     loadedLanguage = language;
   }

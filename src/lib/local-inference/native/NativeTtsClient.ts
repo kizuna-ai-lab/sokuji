@@ -105,7 +105,7 @@ export class NativeTtsClient {
     this.streamDone.clear(); this.streamHandlers.clear(); this.lastBinary = null;
   }
 
-  async init(model?: string, device?: string, language?: string, variant?: string): Promise<TtsReady> {
+  async init(model?: string, device?: string, language?: string, variant?: string, leg?: 'speaker' | 'participant' | 'preview'): Promise<TtsReady> {
     this.onStatus?.('[native-tts] init…');
     // language = the session's target language. Backends with per-language
     // frontends (gpt_sovits_onnx G2P) need it; others ignore it. Omitting it
@@ -113,7 +113,9 @@ export class NativeTtsClient {
     // variant = the user-pinned compute type (e.g. 'bf16') for multi-variant
     // TTS cards (qwen3-tts) — mirrors asr_init's field so load resolves the
     // same repo download picked.
-    const msg = await this.conn.request({ type: 'tts_init', model, device, language, variant }, { timeoutMs: INIT_REQUEST_TIMEOUT_MS });
+    // leg = which leg's speech engine the sidecar keeps this socket's model in
+    // (absent = 'speaker'); sent only when given.
+    const msg = await this.conn.request({ type: 'tts_init', model, device, language, variant, ...(leg ? { leg } : {}) }, { timeoutMs: INIT_REQUEST_TIMEOUT_MS });
     const r = msg as Extract<ServerMsg, { type: 'ready' }>;
     this.streaming = !!r.streaming;
     this.sampleRate = r.sampleRate ?? 24000;

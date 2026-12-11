@@ -74,8 +74,8 @@ describe('admission', () => {
     expect(areNativeTranslationConfigs({})).toBe(false);
   });
 
-  it('refuses two legs and admits one', () => {
+  it('admits both legs', () => {
     expect(admitNativeTranslation({ speaker: config() })).toBe(true);
-    expect(admitNativeTranslation({ speaker: config(), participant: config() })).toEqual({ refused: "Local Native's translation runs one side at a time: choose Me or Other." });
+    expect(admitNativeTranslation({ speaker: config(), participant: config() })).toBe(true);
   });
 });

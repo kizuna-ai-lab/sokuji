@@ -298,13 +298,12 @@ describe('(a) through the runner', () => {
     expect(h.fakes.asr.disposes).toBe(1);
   });
 
-  it('(d) both legs are refused by its admit with the transcription unit\'s words, and nothing opens (#578 rulings 4, 25)', async () => {
+  it('(d) both legs are admitted: the session runs with both legs live (#578 rulings 4, 25)', async () => {
     const h = run(['speaker', 'participant']);
     await h.start();
-    expect(h.runner.state.getState()).toMatchObject({
-      lastEnd: { reason: 'refused', notice: { code: 'admit_refused', message: 'Local Native transcribes one side at a time: choose Me or Other.' } },
-    });
-    expect(h.sources()).toBe(0);
-    expect(h.fakes.calls).toEqual([]);
+    expect(h.runner.state.getState()).toMatchObject({ phase: 'running', legs: { speaker: 'live', participant: 'live' } });
+    expect(h.sources()).toBe(2);
+    await h.runner.stop();
+    expect(h.runner.state.getState().phase).toBe('idle');
   });
 });

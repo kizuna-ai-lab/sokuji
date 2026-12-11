@@ -53,7 +53,7 @@ export interface LocalNativeConfig {
   /** Null: no translation model resolved, so the leg is transcription only. */
   translation: (NativeStageConfig & { instructions: string; wrapTranscript: boolean }) | null;
   /** Set only where the leg speaks. `capability`: the catalog's voice capability for the model; null while the catalog does not list it (the adapter then reads the init reply's `clones`, as the old client did). */
-  tts?: NativeStageConfig & { speed: number; voice: string; capability: VoiceCapability | null };
+  tts?: NativeStageConfig & { speed: number; voice: string; capability: VoiceCapability | null; leg: 'speaker' | 'participant' };
   /** ASR loads before translation (#578 ruling 15). */
   asrFirst: boolean;
   /** As LocalInference's: absent — one job per final; 0 — Auto; 1–5 — a job every N sentences. */
@@ -171,6 +171,7 @@ export function buildLocalNative(
       speed: engineSpeedFor(shared.speed ?? SPEED_DEFAULTS, { min: 0.5, max: 2 }),
       voice: s.ttsVoice,
       capability: catalog[resolved.tts.modelId] ? voiceCapability(catalog[resolved.tts.modelId]) : null,
+      leg: shared.reversed(context.direction) ? 'participant' : 'speaker',
     };
   } else if (context.speech) {
     config.ttsUnavailable = shared.reversed(context.direction) ? 'participant_tts_missing' : 'speaker_tts_missing';
@@ -182,19 +183,7 @@ export function describeLocalNative(c: LocalNativeConfig): { asrModel?: string; 
   return { asrModel: c.asr.modelId, translationModel: c.translation?.modelId, ttsModel: c.tts?.modelId };
 }
 
-/** The `admit_refused` notice's detail (#578 ruling 4). */
-export const ONE_SIDE_AT_A_TIME = 'Local Native translates one side at a time: choose Me or Other.';
-
-/**
- * Two legs are refused until the engine keeps one engine per connection
- * (spec: "Parameters and deferred decisions"): today one engine per stage
- * serves the whole process, so the second leg's init evicts the first's
- * model and the first leg to close unloads both (#578 ruling 4).
- */
-export function oneSideAtATime(configs: Partial<Record<LegName, unknown>>, detail: string): true | ProviderRefusal {
-  return configs.speaker && configs.participant ? { refused: detail } : true;
-}
-
-export function admitLocalNative(configs: Partial<Record<LegName, LocalNativeConfig>>): true | ProviderRefusal {
-  return oneSideAtATime(configs, ONE_SIDE_AT_A_TIME);
+/** Both legs run: the engine keeps its recognition, translation and speech sessions per leg, sharing loaded models. */
+export function admitLocalNative(_configs: Partial<Record<LegName, LocalNativeConfig>>): true | ProviderRefusal {
+  return true;
 }

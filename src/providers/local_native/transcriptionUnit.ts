@@ -13,7 +13,7 @@ import { TR } from '../../lib/lineup/types';
 import { sameStages } from '../../lib/plan/types';
 import type { ProviderRefusal, UnitDefinition } from '../../lib/run/types';
 import { createLocalNativeAdapter, type LocalNativeCredentials } from './adapter';
-import { asrStage, nativeModelsOf, NATIVE_LIMIT, noAsr, oneSideAtATime, type LocalNativeConfig } from './config';
+import { asrStage, nativeModelsOf, NATIVE_LIMIT, noAsr, type LocalNativeConfig } from './config';
 import { TURN_DETECTION_DEFAULTS, vadConfigOf } from '../../lib/turn/turnDetectionSettings';
 import { nativeEngines, type LocalNativeEngines } from './engines';
 import type { LocalNativeSettings } from './settings';
@@ -92,7 +92,7 @@ export function areNativeTranscriptionConfigs(configs: Partial<Record<LegName, u
   return given.length > 0 && given.every(isNativeTranscriptionConfig);
 }
 
-/** Local Native transcribes one side at a time (#578 ruling 4). */
-export function admitNativeTranscription(configs: Partial<Record<LegName, LocalNativeConfig>>): true | ProviderRefusal {
-  return oneSideAtATime(configs, 'Local Native transcribes one side at a time: choose Me or Other.');
+/** Both legs transcribe. */
+export function admitNativeTranscription(_configs: Partial<Record<LegName, LocalNativeConfig>>): true | ProviderRefusal {
+  return true;
 }

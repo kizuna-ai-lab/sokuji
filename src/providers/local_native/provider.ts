@@ -57,7 +57,7 @@ export const localNativeProvider: Provider<LocalNativeSettings, LocalNativeCrede
     nativeSpeechUnit,
   ],
 
-  // Each unit runs one side at a time, told by its configs' shape; nothing shared is read (#578 rulings 4, 25).
+  // Each unit admits one or both legs, told by its configs' shape; nothing shared is read (#578 rulings 4, 25).
   session: {
     admit: (configs) => {
       if (areNativeSpeechConfigs(configs)) return admitNativeSpeech(configs);

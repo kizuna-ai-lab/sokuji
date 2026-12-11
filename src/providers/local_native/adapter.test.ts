@@ -13,7 +13,7 @@ import type { NativeHost } from '../../lib/local-inference/native/nativeModels';
 const silent: SessionContext = { direction: { source: 'ja', target: 'en' }, speech: false, turns: 'auto' };
 const speaking: SessionContext = { ...silent, speech: true };
 
-const TTS = { modelId: 'tts-a', device: 'auto' as const, speed: 1, voice: '', capability: { builtin: 'named' as const, custom: 'none' as const } };
+const TTS = { modelId: 'tts-a', device: 'auto' as const, speed: 1, voice: '', capability: { builtin: 'named' as const, custom: 'none' as const }, leg: 'speaker' as const };
 function config(over: Partial<LocalNativeConfig> = {}): LocalNativeConfig {
   return {
     asr: { modelId: 'asr-a', device: 'auto' },

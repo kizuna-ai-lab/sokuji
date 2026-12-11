@@ -162,7 +162,7 @@ export function startNativeSpeech(
     const startedAt = clock.now();
     let loaded: NativeTtsReady;
     try {
-      loaded = await tts.init({ modelId: config.modelId, device: config.device, language: target, variant: config.variant });
+      loaded = await tts.init({ modelId: config.modelId, device: config.device, language: target, variant: config.variant, leg: config.leg });
     } catch (error) {
       if (closed) return;
       const message = describeCause(error);

@@ -12,7 +12,7 @@ const JA_EN: SessionContext = { direction: { source: 'ja', target: 'en' }, speec
 const cloneOnly = { builtin: 'none' as const, custom: 'clip' as const, required: true };
 
 function voice(over: Partial<NativeVoiceConfig> = {}): NativeVoiceConfig {
-  return { modelId: 'tts-a', device: 'auto', speed: 1, voice: '', capability: { builtin: 'named', custom: 'none' }, host: createFakeNativeHost(), ...over };
+  return { modelId: 'tts-a', device: 'auto', speed: 1, voice: '', capability: { builtin: 'named', custom: 'none' }, leg: 'speaker', host: createFakeNativeHost(), ...over };
 }
 
 function create(config: NativeSpeechConfig = voice(), initial: Array<[Ref, number]> = []) {
@@ -155,7 +155,7 @@ describe("Local Native's speech session", () => {
     const host = createFakeNativeHost();
     const h = await opened(voice({ host }));
     expect(h.madeOn()).toBe(h.clock);
-    expect(h.tts.inits).toEqual([{ modelId: 'tts-a', device: 'auto', language: 'en', variant: undefined }]);
+    expect(h.tts.inits).toEqual([{ modelId: 'tts-a', device: 'auto', language: 'en', variant: undefined, leg: 'speaker' }]);
     expect(host.plans).toEqual([{ stage: 'tts', plan: expect.objectContaining({ model: 'tts-a' }) }]);
   });
 

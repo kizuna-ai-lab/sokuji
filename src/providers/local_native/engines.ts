@@ -65,7 +65,7 @@ export interface NativeTranslationLike {
 }
 
 export interface NativeTtsLike {
-  init(o: { modelId: string; device: NativeDevice; language: string; variant?: string }): Promise<NativeTtsReady>;
+  init(o: { modelId: string; device: NativeDevice; language: string; variant?: string; leg?: 'speaker' | 'participant' | 'preview' }): Promise<NativeTtsReady>;
   setVoice(name: string): Promise<void>;
   setReferenceVoice(audio: Float32Array, sampleRate: number, transcript?: string): Promise<void>;
   /** Streaming families call `onChunk` with 24 kHz Float32 and resolve with no samples; one-shot ones resolve with the clip at its own rate. */
@@ -152,7 +152,7 @@ export function nativeTts(clock: Clock, conn: ISidecarConnection = new SidecarCo
   const tts: NativeTtsLike = {
     onError: null,
     onClosed: null,
-    init: ({ modelId, device, language, variant }) => client.init(modelId, device, language, variant),
+    init: ({ modelId, device, language, variant, leg }) => client.init(modelId, device, language, variant, leg),
     setVoice: (name) => client.setVoice(name),
     setReferenceVoice: (audio, sampleRate, transcript) => client.setReferenceVoice(audio, sampleRate, transcript),
     generate: (text, speed, onChunk) => client.generate(text, speed, onChunk ? (pcm) => onChunk(pcm) : undefined),

@@ -20,7 +20,7 @@ export function LocalNativeSettingsView({ settings, update, disabled = false, pa
   const mode = modeOfLegs(legs);
   const catalog = useNativeModelStore((s) => s.catalog);
   const statuses = useNativeModelStore((s) => s.statuses);
-  // Local Native runs one side at a time (#578 ruling 4): the prompt matters to the direction that runs.
+  // Both sides can run; the prompt-support check follows the user's own direction (#578 ruling 4).
   const running = useMemo(
     () => (mode === 'participant'
       ? useNativeModelStore.getState().resolve(target, source, settings.selections)

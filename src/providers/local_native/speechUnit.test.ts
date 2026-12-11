@@ -53,14 +53,19 @@ describe('the config it builds', () => {
   it("resolves the voice with its device, speed, voice and the catalog's capability", () => {
     const s = shared({ speed: { mode: 'fixed', max: 1.5, fixed: 1.2 } });
     const c = nativeSpeechUnit.build(JA_EN, { ...LOCAL_NATIVE_DEFAULTS, ttsDevice: 'gpu', ttsVoice: 'builtin:Bella' }, s) as NativeVoiceConfig;
-    expect(c).toEqual({ modelId: 'tts-en', variant: 'q8_0', device: 'gpu', speed: 1.2, voice: 'builtin:Bella', capability: expect.objectContaining({ builtin: 'named', custom: 'clip' }), host: s.nativeModels });
+    expect(c).toEqual({ modelId: 'tts-en', variant: 'q8_0', device: 'gpu', speed: 1.2, voice: 'builtin:Bella', capability: expect.objectContaining({ builtin: 'named', custom: 'clip' }), leg: 'speaker', host: s.nativeModels });
     expect(nativeSpeechUnit.describe(c)).toEqual({ ttsModel: 'tts-en' });
     expect(nativeSpeechUnit.describe({ off: true })).toEqual({});
+  });
+
+  it("the participant leg's speech config says leg participant", () => {
+    const reverse = { ...JA_EN, direction: { source: 'en', target: 'ja' } };
+    expect((nativeSpeechUnit.build(reverse, LOCAL_NATIVE_DEFAULTS, shared()) as NativeVoiceConfig).leg).toBe('participant');
   });
 });
 
 describe('admission', () => {
-  const voice = (): NativeVoiceConfig => ({ modelId: 'tts-en', device: 'auto', speed: 1, voice: '', capability: null, host: createFakeNativeHost() });
+  const voice = (): NativeVoiceConfig => ({ modelId: 'tts-en', device: 'auto', speed: 1, voice: '', capability: null, leg: 'speaker', host: createFakeNativeHost() });
   it("areNativeSpeechConfigs takes this unit's configs and no other unit's", () => {
     expect(areNativeSpeechConfigs({ speaker: voice() })).toBe(true);
     expect(areNativeSpeechConfigs({ speaker: { off: true } })).toBe(true);
@@ -69,8 +74,8 @@ describe('admission', () => {
     expect(areNativeSpeechConfigs({})).toBe(false);
   });
 
-  it('refuses two legs and admits one', () => {
+  it('admits both legs', () => {
     expect(admitNativeSpeech({ speaker: voice() })).toBe(true);
-    expect(admitNativeSpeech({ speaker: voice(), participant: voice() })).toEqual({ refused: "Local Native's voice reads one side at a time: choose Me or Other." });
+    expect(admitNativeSpeech({ speaker: voice(), participant: voice() })).toBe(true);
   });
 });

@@ -14,7 +14,7 @@ import { sameStages } from '../../lib/plan/types';
 import type { ProviderRefusal, SharedSettings, UnitDefinition } from '../../lib/run/types';
 import type { SessionContext } from '../../lib/contract/adapter';
 import type { LocalNativeCredentials } from './adapter';
-import { localInstructions, nativeModelsOf, oneSideAtATime } from './config';
+import { localInstructions, nativeModelsOf } from './config';
 import { nativeEngines, type LocalNativeEngines } from './engines';
 import type { LocalNativeSettings } from './settings';
 import { startNativeTranslation, type NativeTranslationConfig } from './translationSession';
@@ -106,7 +106,7 @@ export function areNativeTranslationConfigs(configs: Partial<Record<LegName, unk
   return given.length > 0 && given.every(isNativeTranslationConfig);
 }
 
-/** Local Native's translation runs one side at a time (#578 ruling 4). */
-export function admitNativeTranslation(configs: Partial<Record<LegName, NativeTranslationConfig>>): true | ProviderRefusal {
-  return oneSideAtATime(configs, "Local Native's translation runs one side at a time: choose Me or Other.");
+/** Both legs translate. */
+export function admitNativeTranslation(_configs: Partial<Record<LegName, NativeTranslationConfig>>): true | ProviderRefusal {
+  return true;
 }
