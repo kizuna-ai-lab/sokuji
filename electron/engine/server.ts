@@ -34,8 +34,9 @@ export function createState(): EngineState {
 }
 
 /**
- * Runs `fn` after every earlier call with the same key has finished. Connections are served concurrently, but a stage's
- * engine is one per process: two inits at once would each free the other's half-loaded model.
+ * Runs `fn` after every earlier call with the same key has finished (a rejection does not block the next). Connections
+ * are served concurrently, but all inits and pool unloads share the key 'load', so a model is never loaded and
+ * unloaded at once, and an unload queued behind an init yields to it.
  */
 export function exclusive<T>(state: EngineState, key: string, fn: () => Promise<T>): Promise<T> {
   let chains = state.exclusiveChains as Map<string, Promise<void>> | undefined;
