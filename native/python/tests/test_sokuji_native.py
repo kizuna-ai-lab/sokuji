@@ -224,15 +224,19 @@ def test_asr_stream_prefix_and_finalize():
     with pytest.raises(ValueError):
         m.open_stream("en", transcript_style="tidy")    # refused before a stream opens
     st = m.open_stream("en", transcript_style="verbatim")   # a model without styles ignores it
+    other = m.open_stream("en")                 # 1.9.0: a second stream on the same model
     with pytest.raises(sokuji_native.NativeError):
-        m.open_stream("en")                     # one stream per model
+        m.run(pcm, "en")                        # batch is refused while the first stream is open
     last = ""
     for off in range(0, len(pcm), 8000):
         t = st.feed(pcm[off:off + 8000])
         assert t.committed.startswith(last)
         last = t.committed
+        other.feed(pcm[off:off + 8000])         # interleaved: each stream keeps its own state
     final = st.finalize()
     assert "country" in final.lower()
+    assert other.finalize() == final
+    other.close()
     with pytest.raises(sokuji_native.NativeError):
         st.feed(pcm[:8000])                     # closed after finalize
     st.close()

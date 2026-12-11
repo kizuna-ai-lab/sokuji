@@ -17,17 +17,29 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <unordered_set>
 #include <vector>
 
 namespace sk_node {
 namespace {
 
+// The outcome of one stream's sk_asr_stream_open, and the native stream it opened. openStream()
+// has returned the stream before the open runs on the worker, so a refused open is reported by
+// the stream's next calls. Shared by that stream's jobs and the model's handle; read and written
+// only on the model's worker thread (or once that thread has ended, by ~AsrModel's Unload).
+struct StreamOpen {
+    sk_status status = SK_ERR_CANCELLED;          // until the open job runs
+    std::string error = kCancelledBeforeStart;
+    sk_asr_stream *stream = nullptr;              // null until opened, and once closed
+};
+
 // The model handle, shared by the AsrModel object and the jobs queued for it. Unload() frees
 // it once, whoever gets there first; the last owner frees it if nobody did.
 //
-// It also holds the model's one native stream. The header requires every stream closed
-// before its model is unloaded, so Unload() closes it first. The stream functions run on the
-// model's worker thread, or once that thread has ended (~AsrModel's Unload).
+// It also holds the model's open native streams (several may be open at once, each with its own
+// session). The header requires every stream closed before its model is unloaded, so Unload()
+// closes them first. The stream functions run on the model's worker thread, or once that thread
+// has ended (~AsrModel's Unload).
 class AsrHandle {
 public:
     AsrHandle() = default;
@@ -39,33 +51,34 @@ public:
     sk_asr_model *get() const noexcept { return m_.load(); }
     void Unload() noexcept {
         if (sk_asr_model *m = m_.exchange(nullptr)) {
-            CloseStream();
+            for (const auto &open : opens_) CloseStream(*open);
+            opens_.clear();
             sk_asr_unload(m);
         }
     }
 
-    sk_status OpenStream(const sk_asr_options &opts) {
+    sk_status OpenStream(const sk_asr_options &opts, const std::shared_ptr<StreamOpen> &open) {
         sk_asr_stream *s = nullptr;
         const sk_status st = sk_asr_stream_open_opts(get(), &opts, &s);
-        if (st == SK_OK) stream_ = s;
+        if (st == SK_OK) {
+            open->stream = s;
+            opens_.push_back(open);
+        }
         return st;
     }
-    sk_asr_stream *stream() const noexcept { return stream_; }
-    void CloseStream() noexcept {
-        if (sk_asr_stream *s = std::exchange(stream_, nullptr)) sk_asr_stream_close(s);
+    void CloseStream(StreamOpen &open) noexcept {
+        if (sk_asr_stream *s = std::exchange(open.stream, nullptr)) sk_asr_stream_close(s);
+    }
+    void Forget(const std::shared_ptr<StreamOpen> &open) noexcept {
+        CloseStream(*open);
+        for (auto it = opens_.begin(); it != opens_.end(); ++it) {
+            if (*it == open) { opens_.erase(it); break; }
+        }
     }
 
 private:
     std::atomic<sk_asr_model *> m_{nullptr};
-    sk_asr_stream *stream_ = nullptr;
-};
-
-// The outcome of one stream's sk_asr_stream_open. openStream() has returned the stream before
-// the open runs on the worker, so a refused open is reported by the stream's next calls.
-// Shared by that stream's jobs; read and written only on the model's worker thread.
-struct StreamOpen {
-    sk_status status = SK_ERR_CANCELLED;          // until the open job runs
-    std::string error = kCancelledBeforeStart;
+    std::vector<std::shared_ptr<StreamOpen>> opens_;   // the streams opened and not yet closed
 };
 
 struct AsrCapsData {
@@ -142,10 +155,10 @@ private:
     ModelLifecycle life_;                      // the model's worker thread and unload (model.h)
     Napi::ObjectReference caps_;
     bool streams_ = false;                     // capabilities.supportsStreaming
-    AsrStream *open_stream_ = nullptr;         // the one open stream; it holds this object
+    std::unordered_set<AsrStream *> open_streams_;   // the open streams; each holds this object
 };
 
-// One stream on an AsrModel; a model has at most one open. openStream() and close() return at
+// One stream on an AsrModel; a model may have several open. openStream() and close() return at
 // once: they queue the native open and close on the model's worker, where feed() and
 // finalize() run too, so every native stream call happens in the order JS made it. The stream
 // holds its model object (a stream never outlives its model).
@@ -225,9 +238,8 @@ private:
     std::string text_;
 };
 
-// The stream jobs. One stream's jobs are queued between its open and its close, and a model's
-// next open only after the previous stream's close, so the handle's stream is always the one
-// of the job that is running.
+// The stream jobs. One stream's jobs are queued between its open and its close; each job works
+// on its own stream's native handle (StreamOpen::stream), so streams of one model interleave.
 
 // sk_asr_stream_open, queued by openStream(). Native only (nothing to settle): its outcome
 // goes to StreamOpen, which the stream's later jobs check first.
@@ -247,7 +259,7 @@ public:
         sk_asr_options opts{};
         opts.language = language_ ? language_->c_str() : nullptr;
         opts.transcript_style = style_;
-        open_->status = handle_->OpenStream(opts);
+        open_->status = handle_->OpenStream(opts, open_);
         const char *last = open_->status == SK_OK ? nullptr : sk_last_error();
         open_->error = last ? last : "";
     }
@@ -261,7 +273,7 @@ private:
     int32_t style_;
 };
 
-// sk_asr_stream_feed. The committed/tentative strings belong to the model and live only until
+// sk_asr_stream_feed. The committed/tentative strings belong to the stream and live only until
 // the next call on the stream, so they are copied here, on the worker, before the job settles.
 class FeedJob : public Job {
 public:
@@ -271,7 +283,7 @@ public:
     void execute() override {
         if (open_->status != SK_OK) return Fail("sk_asr_stream_open", open_->status, open_->error);
         sk_stream_text out{};
-        const sk_status st = sk_asr_stream_feed(handle_->stream(), pcm_.data(), pcm_.size(), &out);
+        const sk_status st = sk_asr_stream_feed(open_->stream, pcm_.data(), pcm_.size(), &out);
         if (st != SK_OK) return Fail("sk_asr_stream_feed", st);
         committed_ = out.committed ? out.committed : "";
         tentative_ = out.tentative ? out.tentative : "";
@@ -301,7 +313,7 @@ public:
 
     void execute() override {
         if (open_->status != SK_OK) return Fail("sk_asr_stream_open", open_->status, open_->error);
-        const sk_status st = sk_asr_stream_finalize(handle_->stream(), &FinalizeJob::OnText, this);
+        const sk_status st = sk_asr_stream_finalize(open_->stream, &FinalizeJob::OnText, this);
         if (st != SK_OK) Fail("sk_asr_stream_finalize", st);
     }
 
@@ -330,15 +342,16 @@ private:
 // closes the stream instead (AsrHandle::Unload).
 class CloseStreamJob : public Job {
 public:
-    explicit CloseStreamJob(std::shared_ptr<AsrHandle> handle)
-        : Job("sk_asr_stream_close"), handle_(std::move(handle)) {}
+    CloseStreamJob(std::shared_ptr<AsrHandle> handle, std::shared_ptr<StreamOpen> open)
+        : Job("sk_asr_stream_close"), handle_(std::move(handle)), open_(std::move(open)) {}
 
-    void execute() override { handle_->CloseStream(); }
+    void execute() override { handle_->Forget(open_); }
 
     void settle(Napi::Env) override {}   // never called: a native-only job has no promise
 
 private:
     std::shared_ptr<AsrHandle> handle_;
+    std::shared_ptr<StreamOpen> open_;
 };
 
 // sk_asr_load + sk_asr_capabilities on the misc worker. Until settle hands the handle to an
@@ -406,9 +419,10 @@ AsrModel::AsrModel(const Napi::CallbackInfo &info) : Napi::ObjectWrap<AsrModel>(
 }
 
 // Collected without unload(), or the environment is going away (ModelLifecycle::Teardown).
-// The handle's Unload closes an open native stream first.
+// The handle's Unload closes the open native streams first.
 AsrModel::~AsrModel() {
-    if (open_stream_) open_stream_->Detach();
+    for (AsrStream *stream : open_streams_) stream->Detach();
+    open_streams_.clear();
     life_.Teardown(handle_);
 }
 
@@ -431,7 +445,7 @@ Napi::Value AsrModel::Run(const Napi::CallbackInfo &info) {
 }
 
 // openStream(language | null, { transcriptStyle? }) → AsrStream. Throws (it returns no promise) when the model is
-// unloaded, cannot stream, or already has an open stream; the library's texts and statuses.
+// unloaded or cannot stream; the library's texts and statuses. Other streams may be open.
 // Otherwise returns at once and queues the native open behind earlier calls; an open the
 // library refuses there rejects the stream's next feed() or finalize() with its NativeError.
 Napi::Value AsrModel::OpenStream(const Napi::CallbackInfo &info) {
@@ -443,19 +457,16 @@ Napi::Value AsrModel::OpenStream(const Napi::CallbackInfo &info) {
     if (!streams_) {
         throw MakeNativeError(env, SK_ERR_INVALID_ARGUMENT, StatusText(what, "this model does not support streaming"));
     }
-    if (open_stream_ != nullptr) {
-        throw MakeNativeError(env, SK_ERR_INVALID_ARGUMENT, StatusText(what, "a stream is already open on this model"));
-    }
     Napi::Object object = Data(env).asr_stream.New({Napi::External<AsrModel>::New(env, this)});
     AsrStream *stream = AsrStream::Unwrap(object);
     life_.worker().post(std::make_unique<OpenStreamJob>(handle_, stream->open(), std::move(language), style));
-    open_stream_ = stream;   // last: only a stream whose open is queued holds the slot
+    open_streams_.insert(stream);   // last: only a stream whose open is queued is counted
     return object;
 }
 
 // unload() → Promise<void>. Idempotent: every call returns the first call's promise. Queued
 // jobs are cancelled and the running one stops at its next callback; then, on the model's own
-// thread, an open stream is closed and the model freed, and the thread ends. The stream's later
+// thread, the open streams are closed and the model freed, and the thread ends. The streams' later
 // calls reject: model is unloaded.
 Napi::Value AsrModel::Unload(const Napi::CallbackInfo &info) {
     return life_.Unload(info.Env(), Value(), "sk_asr_unload", handle_);
@@ -487,16 +498,15 @@ AsrStream::~AsrStream() {
     }
 }
 
-// JS thread: the stream is closed, by close(), finalize() or collection. Frees the model's
-// stream slot and queues sk_asr_stream_close behind this stream's calls. Once the model is
+// JS thread: the stream is closed, by close(), finalize() or collection. Leaves the model's
+// open streams and queues sk_asr_stream_close behind this stream's calls. Once the model is
 // unloading nothing is queued: its unload closes the native stream itself.
 void AsrStream::Leave() {
     if (closed_) return;
     closed_ = true;
     AsrModel *model = std::exchange(model_, nullptr);
-    if (model == nullptr || model->open_stream_ != this) return;   // detached, or never opened
-    model->open_stream_ = nullptr;
-    if (!model->Unloading()) model->life_.worker().post(std::make_unique<CloseStreamJob>(model->handle_));
+    if (model == nullptr || model->open_streams_.erase(this) == 0) return;   // detached, or never opened
+    if (!model->Unloading()) model->life_.worker().post(std::make_unique<CloseStreamJob>(model->handle_, open_));
 }
 
 // feed(pcm) → Promise<{ committed, tentative }>

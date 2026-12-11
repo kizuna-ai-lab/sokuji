@@ -63,20 +63,20 @@ if (kind === 'stream') {
     const s = m.openStream('en');
     await s.feed(jfk().slice(0, 8000));
   })();   // `s` is unreachable now, still open
-  let reopened = null;
-  result.freed = await collectUntil(() => {
+  // Another stream opens at once (1.9.0): what proves the dropped one closed is a batch run,
+  // which the model refuses while that stream still holds its own session.
+  const other = m.openStream('en');
+  await other.feed(jfk().slice(0, 8000));
+  other.close();
+  result.freed = await collectUntil(async () => {
     try {
-      reopened = m.openStream('en');
+      result.text = (await m.run(jfk(), 'en')).toLowerCase();
       return true;
     } catch (e) {
-      if (!/already open/.test(e.message)) throw e;   // only the stream's slot still being held is expected
+      if (!/a stream is open on this model/.test(e.message)) throw e;   // only the held session is expected
       return false;
     }
   });
-  // The collected stream's native close was queued before the next open, and before this run.
-  await reopened.feed(jfk().slice(0, 8000));
-  reopened.close();
-  result.text = (await m.run(jfk(), 'en')).toLowerCase();
   await m.unload();
 } else {
   await loadAndDrop();

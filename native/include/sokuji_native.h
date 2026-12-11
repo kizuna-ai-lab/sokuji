@@ -185,7 +185,7 @@ SK_API int32_t     sk_threads(void);   /* resolved n_threads after sk_init (see 
 SK_API int32_t     sk_devices(sk_device *out, int32_t capacity);        /* returns count written; 0 before sk_init */
 SK_API sk_status   sk_device_free_mem(int32_t index, uint64_t *bytes);  /* SK_ERR_NOT_INITIALISED before sk_init */
 SK_API int32_t     sk_abi_version(void);
-SK_API const char *sk_version(void);                                    /* "1.8.0" */
+SK_API const char *sk_version(void);                                    /* "1.9.0" */
 SK_API const char *sk_engine_versions(void);                            /* "ggml=0.25.3;transcribe=0.2.4;llama=0.5.0;audiocpp=0.8.2;lane=..." */
 SK_API const char *sk_last_error(void);                                 /* thread-local, "" when none */
 SK_API void        sk_free(void *p);
@@ -198,12 +198,13 @@ SK_API int32_t sk_audio_families(const char **out, int32_t capacity);
 /* ---- ASR (transcribe.cpp) ----
  * A model is loaded once per (GGUF, device) and serialises its own compute: sk_asr_run,
  * sk_asr_stream_feed and sk_asr_stream_finalize on the same model never overlap (the
- * engine's 0.x contract). A model has at most one open stream. Pointers in sk_asr_caps
- * belong to the model (valid until sk_asr_unload); pointers in sk_stream_text belong to
- * the model and are valid until the next call on the stream that returned them. A
- * stream never outlives its model: finalize or close every stream before sk_asr_unload
- * — unload tears the session down beneath the handle, and any later call on it is
- * undefined. */
+ * engine's 0.x contract). Any number of streams may be open on one model (1.9.0), each
+ * with its own recognition state; the first open stream uses the model's own session, so
+ * sk_asr_run is refused while it is open. Pointers in sk_asr_caps belong to the model
+ * (valid until sk_asr_unload); pointers in sk_stream_text belong to the stream and are
+ * valid until the next call on it. A stream never outlives its model: finalize or close
+ * every stream before sk_asr_unload — unload tears the sessions down beneath the handles,
+ * and any later call on them is undefined. */
 typedef struct sk_asr_model  sk_asr_model;
 typedef struct sk_asr_stream sk_asr_stream;
 
@@ -238,9 +239,8 @@ enum { SK_ASR_STYLE_DEFAULT = 0, SK_ASR_STYLE_VERBATIM = 1, SK_ASR_STYLE_CLEAN =
 typedef bool (*sk_text_cb)(const char *text, void *user);
 
 typedef struct sk_stream_text {
-    const char *committed;   /* append-only prefix; owned by the stream's model and reused
-                               * by whichever stream is open; valid until the next call on
-                               * that stream */
+    const char *committed;   /* append-only prefix; owned by the stream; valid until the
+                               * next call on that stream */
     const char *tentative;   /* volatile suffix; same lifetime */
 } sk_stream_text;
 
