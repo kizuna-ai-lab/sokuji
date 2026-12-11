@@ -68,6 +68,20 @@ describe('ModelPool', () => {
     expect(pool.reuse('r1')).toBeNull();
   });
 
+  it('a throwing unload still releases the ledger key and rejects release', async () => {
+    ledgerReset();
+    const pool = new ModelPool('asr', chain());
+    const e = await pool.acquire('r1', [plan('a')], async (key) => {
+      ledgerClaim(key, 100);
+      const l = fake();
+      l.backend.unload.mockRejectedValueOnce(new Error('unload failed'));
+      return l;
+    });
+    await expect(pool.release(e)).rejects.toThrow('unload failed');
+    expect(ledgerOther('tts')).toBe(0);
+    expect(pool.entries()).toHaveLength(0);
+  });
+
   it('release with refs remaining does not unload', async () => {
     const pool = new ModelPool('asr', chain());
     const load = async () => fake();

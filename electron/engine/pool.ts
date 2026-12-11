@@ -87,8 +87,12 @@ export class ModelPool<B extends { unload?(): Promise<void> | void }> {
       if (e.refs !== 0 || this.byKey.get(e.key) !== e) return;
       this.byKey.delete(e.key);
       for (const [rk, k] of this.byRequest) if (k === e.key) this.byRequest.delete(rk);
-      await e.backend.unload?.();
-      ledgerRelease(e.key);
+      try {
+        await e.backend.unload?.();
+      } finally {
+        // The entry is already unreachable, so a failed unload must not leave its claim inflating other stages' reserve.
+        ledgerRelease(e.key);
+      }
     });
   }
 
