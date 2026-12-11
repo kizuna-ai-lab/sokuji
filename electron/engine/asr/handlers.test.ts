@@ -432,6 +432,43 @@ describe('sessions per connection, sharing loaded models', () => {
 
   const init = (language: string, model = 'sense-voice') => msg({ type: 'asr_init', id: 1, model, language, sampleRate: 16000 });
 
+  /**
+   * Resolve answers a plan on one artifact until a load has run, then a plan on another (a device's free memory moved
+   * the pick): a second request for the same model, device and pin must take the first load, not resolve again. Every
+   * load makes a new backend with `make`; returns the load count.
+   */
+  const planThenAnother = (make: () => AsrBackendLike, backendName: string) => {
+    let loads = 0;
+    const plan = (artifact: string) => ({ backend: backendName, tier: 'cpu', device: 'cpu', computeType: 'q8_0', artifact, rank: 1 } as unknown as Plan);
+    engineSeams.resolve = async () => [plan(loads === 0 ? 'org/repo/a.gguf' : 'org/repo/b.gguf')];
+    engineSeams.makeBackend = (name) => ({ STREAMING: name === 'native_asr_stream' });
+    engineSeams.loadMeasured = async (plans) => { loads++; return [make(), plans[0], null, null]; };
+    engineSeams.measureRtf = async () => null;
+    return () => loads;
+  };
+
+  for (const [kind, backendName, model, make] of [
+    ['offline', 'native_asr', 'sense-voice', () => new LangBackend()],
+    ['streaming', 'native_asr_stream', 'voxtral-mini-4b-realtime', () => new StreamBackend()],
+  ] as const) {
+    it(`a second connection asking for the same ${kind} model takes the first load, even when resolve would now pick another plan`, async () => {
+      const state = createState();
+      register(state);
+      const loads = planThenAnother(make, backendName);
+      const a = connect(state);
+      const b = connect(state);
+      a.socket.message(init('en', model));
+      await a.h.settled();
+      b.socket.message(init('ja', model));
+      await b.h.settled();
+      expect(loads()).toBe(1);
+      expect([a.socket.json(), b.socket.json()]).toEqual([[expect.objectContaining({ type: 'ready' })], [expect.objectContaining({ type: 'ready' })]]);
+      a.socket.close();
+      b.socket.close();
+      await Promise.all([a.h.done, b.h.done]);
+    });
+  }
+
   it('two connections with the same offline model share one load, and each result is in its own language', async () => {
     const state = createState();
     register(state);
