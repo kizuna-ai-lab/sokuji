@@ -283,6 +283,8 @@ describe('noticeText', () => {
       .toBe(`notices.participant_tts_missing|Translation I hear is text only: no speech model speaks ${languageLabel('en', i18next.language)}.`);
     expect(noticeText(t, { code: 'participant_tts_over_budget', message: 'x' }))
       .toBe("notices.participant_tts_over_budget|Translation I hear is text only: not enough memory to load the other side's speech model too.");
+    expect(noticeText(t, { code: 'participant_tts_needs_clip', message: 'x', params: { target: 'en' } }))
+      .toBe(`notices.participant_tts_needs_clip|Translation I hear is text only: this speech model needs a voice clip. Choose one with built-in voices for ${languageLabel('en', i18next.language)}.`);
   });
 
   it('matches the English locale word for word', () => {

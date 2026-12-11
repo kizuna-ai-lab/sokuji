@@ -25,7 +25,8 @@ import { heardIn, weightOfLetters, weightOfText, type HeardSpan } from '../../li
 import type { LivePartial } from '../../lib/local-inference/native/NativeAsrClient';
 import type { AsrRerunStats, VadMarkEvent } from '../../lib/local-inference/native/nativeProtocol';
 import { createSourceCutter, type SourceCutter } from '../../lib/translation/cutter';
-import { applyVoiceOrExplain, refusalParams, voiceClipMissing } from './voice';
+import { requiresVoiceClip } from '../../lib/local-inference/native/nativeCatalog';
+import { applyParticipantVoice, applyVoiceOrExplain, refusalParams, voiceClipMissing } from './voice';
 import type { TurnConnection } from '../../lib/turn/TurnRuntime';
 
 /**
@@ -96,7 +97,7 @@ class NativeSession implements AdapterSession {
   private ended = false;
   private live = false;
   private failOpening: ((error: unknown) => void) | null = null;
-  private notices: Array<{ code: ClientDiagnosticCode; message: string; cause?: unknown }> = [];
+  private notices: Array<{ code: ClientDiagnosticCode; message: string; params?: Record<string, string>; cause?: unknown }> = [];
   private translationUnavailableAnnounced = false;
   private readonly ttsDeath: Promise<void>;
   private ttsDeathSettle: () => void = () => {};
@@ -275,7 +276,13 @@ class NativeSession implements AdapterSession {
     if (!tts || !ttsConfig) return;
     const { target } = this.request.context.direction;
     try {
-      if (await voiceClipMissing(ttsConfig, this.host)) {
+      // The other side never speaks with the stored voice, so a stored clip does not open a clip-only model to it.
+      const participant = ttsConfig.leg === 'participant';
+      if (participant && ttsConfig.capability && requiresVoiceClip(ttsConfig.capability)) {
+        if (this.ended) return;
+        this.dropTts(tts);
+        this.notices.push({ code: 'participant_tts_needs_clip', message: ttsMissing('participant_tts_needs_clip', target), params: { target } });
+      } else if (!participant && await voiceClipMissing(ttsConfig, this.host)) {
         if (this.ended) return;
         this.dropTts(tts);
         this.notices.push({ code: 'tts_degraded', message: `TTS unavailable, continuing without it: "${ttsConfig.modelId}" needs a voice clip — record or import one in Settings first` });
@@ -292,7 +299,9 @@ class NativeSession implements AdapterSession {
         };
         tts.onClosed = (message) => this.ttsDied(tts, message);
         this.loadedStage('tts', ttsConfig.modelId, ready, this.request.clock.now() - startedAt);
-        const applied = await applyVoiceOrExplain(tts, ttsConfig, target, ready, this.host);
+        const applied = participant
+          ? await applyParticipantVoice(tts, ttsConfig, target, this.host)
+          : await applyVoiceOrExplain(tts, ttsConfig, target, ready, this.host);
         if (this.ended) return;
         // It died while the voice was applied: `ttsDied` has said so.
         if (this.tts !== tts) {

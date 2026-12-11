@@ -1740,6 +1740,7 @@
     "speaker_tts_missing": "Translation the other side hears is text only: no speech model speaks {{target}}.",
     "participant_tts_missing": "Translation I hear is text only: no speech model speaks {{target}}.",
     "participant_tts_over_budget": "Translation I hear is text only: not enough memory to load the other side's speech model too.",
+    "participant_tts_needs_clip": "Translation I hear is text only: this speech model needs a voice clip. Choose one with built-in voices for {{target}}.",
     "screen_context_lost": "The screen you chose is no longer available; translation continues on audio alone.",
     "org_balance_held": "Your organization's balance is held by sessions in progress. Try again when one ends, or use your own balance.",
     "org_insufficient_balance": "Ask the organization's owner to top up, or use your own balance.",

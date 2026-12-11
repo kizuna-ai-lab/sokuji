@@ -130,6 +130,30 @@ describe("Local Native's speech session", () => {
     expect(h.of('degraded')).toEqual([expect.objectContaining({ code: 'tts_degraded', message: expect.stringMatching(/needs a voice clip/) })]);
   });
 
+  it('a participant leg on a clip-only model is text only and says participant_tts_needs_clip once, even with a stored clip', async () => {
+    const clips: NativeHost['voiceStore'] = () => ({ list: async () => [{ id: 3, name: 'clip 3' }], resolveApply: async () => ({ kind: 'clip', audio: new Float32Array([1]), sampleRate: 24000, transcript: 'x' }) });
+    const h = create(voice({ leg: 'participant', voice: 'custom:3', capability: cloneOnly, host: createFakeNativeHost({ voiceStore: clips }) }));
+    await h.session.open();
+    expect(h.tts.inits).toEqual([]);
+    expect(h.of('degraded')).toEqual([expect.objectContaining({ code: 'participant_tts_needs_clip', params: { target: 'en' } })]);
+    h.session.speak(1, 'Hello.', [0, 6], 'en');
+    await flush();
+    expect(h.tts.spoken).toEqual([]);
+    expect(checkSpeech(h.log)).toEqual([]);
+  });
+
+  it('a participant leg speaks with the default voice, never the stored one', async () => {
+    const voices = [{ name: 'Alice', language: 'en', curated: true, unstable: false, default: false }, { name: 'Bella', language: 'en', curated: true, unstable: false, default: true }];
+    const h = await opened(voice({ leg: 'participant', voice: 'builtin:Alice', host: createFakeNativeHost({ listVoices: async () => voices as never }) }));
+    expect(h.tts.voices).toEqual(['Bella']);
+  });
+
+  it('a speaker leg still applies the stored voice', async () => {
+    const voices = [{ name: 'Alice', language: 'en', curated: true, unstable: false, default: false }, { name: 'Bella', language: 'en', curated: true, unstable: false, default: true }];
+    const h = await opened(voice({ voice: 'builtin:Alice', host: createFakeNativeHost({ listVoices: async () => voices as never }) }));
+    expect(h.tts.voices).toEqual(['Alice']);
+  });
+
   it("a voice the card refuses keeps tts_degraded and carries the engine's reason, without its prefix and status", async () => {
     const clips: NativeHost['voiceStore'] = () => ({ list: async () => [{ id: 3, name: 'clip 3' }], resolveApply: async () => ({ kind: 'clip', audio: new Float32Array([1]), sampleRate: 24000, transcript: 'こんにちは' }) });
     const reason = "zipvoice cannot read 'こ' (U+3053) in the reference clip's transcript: it reads Chinese characters and ASCII letters only";

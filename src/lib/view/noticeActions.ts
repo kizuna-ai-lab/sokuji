@@ -39,6 +39,7 @@ const TTS_SLOT_LEGS: ReadonlyMap<string, LegName> = new Map([
   ['speaker_tts_missing', 'speaker'],
   ['participant_tts_missing', 'participant'],
   ['participant_tts_over_budget', 'participant'],
+  ['participant_tts_needs_clip', 'participant'],
 ]);
 
 /**

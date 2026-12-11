@@ -53,6 +53,7 @@ describe('actionForCode', () => {
     expect(actionForCode('speaker_tts_missing')).toEqual({ kind: 'engine-slot', leg: 'speaker', stage: 'tts' });
     expect(actionForCode('participant_tts_missing')).toEqual({ kind: 'engine-slot', leg: 'participant', stage: 'tts' });
     expect(actionForCode('participant_tts_over_budget')).toEqual({ kind: 'engine-slot', leg: 'participant', stage: 'tts' });
+    expect(actionForCode('participant_tts_needs_clip')).toEqual({ kind: 'engine-slot', leg: 'participant', stage: 'tts' });
   });
   // The owner's call (2026-11-23): the row that says the balance ran out offers Top up there and then.
   it('offers Top up where a run ended on its balance, but not an organization member', () => {

@@ -1728,6 +1728,7 @@
     "speaker_tts_missing": "Teksto lang ang salin na naririnig ng kabilang panig: walang modelo ng pananalita na nagsasalita ng {{target}}.",
     "participant_tts_missing": "Teksto lang ang salin na naririnig ko: walang modelo ng pananalita na nagsasalita ng {{target}}.",
     "participant_tts_over_budget": "Teksto lang ang salin na naririnig ko: kulang ang memory para i-load din ang modelo ng pananalita ng kabilang panig.",
+    "participant_tts_needs_clip": "Teksto lang ang salin na naririnig ko: kailangan ng speech model na ito ng voice clip. Pumili ng isa na may built-in na boses para sa {{target}}.",
     "screen_context_lost": "Hindi na available ang screen na pinili mo; magpapatuloy ang pagsasalin sa audio lang.",
     "org_balance_held": "Hawak ng mga kasalukuyang session ang balanse ng iyong organisasyon. Subukan muli kapag natapos ang isa, o gamitin ang sarili mong balanse.",
     "org_insufficient_balance": "Hilingin sa may-ari ng organisasyon na mag-top up, o gamitin ang sarili mong balanse.",

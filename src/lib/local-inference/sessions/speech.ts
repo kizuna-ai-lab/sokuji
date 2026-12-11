@@ -7,7 +7,7 @@ import { splitSentences } from '../../../utils/splitSentences';
 import type { TtsLike } from './engines';
 
 /** Why a leg that should speak will not (#619): the notice code its adapter emits at the start. */
-export type TtsUnavailableCode = 'speaker_tts_missing' | 'participant_tts_missing' | 'participant_tts_over_budget';
+export type TtsUnavailableCode = 'speaker_tts_missing' | 'participant_tts_missing' | 'participant_tts_over_budget' | 'participant_tts_needs_clip';
 
 /** One direction's voice: the speech model, and the speaker or the Edge voice it reads in. */
 export interface LocalTtsConfig { modelId: string; speakerId: number; speed: number; edgeVoice?: string }
@@ -24,9 +24,9 @@ export const voiceFallback = (speakerId: number): string =>
 /** A leg that should speak but cannot (#619), naming the language no model speaks. */
 export function ttsMissing(code: TtsUnavailableCode, target: string): string {
   const row = code === 'speaker_tts_missing' ? 'Translation the other side hears' : 'Translation I hear';
-  return code === 'participant_tts_over_budget'
-    ? "Translation I hear is text only: not enough memory to load the other side's speech model too."
-    : `${row} is text only: no speech model speaks ${target}.`;
+  if (code === 'participant_tts_over_budget') return "Translation I hear is text only: not enough memory to load the other side's speech model too.";
+  if (code === 'participant_tts_needs_clip') return `Translation I hear is text only: this speech model needs a voice clip. Choose one with built-in voices for ${target}.`;
+  return `${row} is text only: no speech model speaks ${target}.`;
 }
 
 /**

@@ -269,6 +269,28 @@ describe('opening', () => {
     conformant(t.log, speaking);
   });
 
+  it('a participant leg on a clip-only model is text only and says participant_tts_needs_clip once, even with a stored clip', async () => {
+    const clips: NativeHost['voiceStore'] = () => ({ list: async () => [{ id: 3, name: 'clip 3' }], resolveApply: async () => ({ kind: 'clip', audio: new Float32Array([1]), sampleRate: 24000, transcript: 'x' }) });
+    const t = await open(config({ tts: { ...TTS, leg: 'participant', voice: 'custom:3', capability: { builtin: 'none', custom: 'clip', required: true } } }), speaking, createFakeNativeHost({ voiceStore: clips }));
+    expect(t.tts.disposes).toBe(1);
+    expect(t.calls).not.toContain('tts');
+    expect(ofKind(t.log, 'degraded')).toEqual([expect.objectContaining({ code: 'participant_tts_needs_clip', params: { target: 'en' } })]);
+    conformant(t.log, speaking);
+  });
+
+  it('a participant leg speaks with the default voice, never the stored one', async () => {
+    const host = createFakeNativeHost({ listVoices: async () => [{ name: 'Alice', language: 'en', curated: true, unstable: false, default: false }, { name: 'Bella', language: 'en', curated: true, unstable: false, default: true }] });
+    const t = await open(config({ tts: { ...TTS, leg: 'participant', voice: 'builtin:Alice' } }), speaking, host);
+    expect(t.tts.voices).toEqual(['Bella']);
+    conformant(t.log, speaking);
+  });
+
+  it('a speaker leg still applies the stored voice', async () => {
+    const host = createFakeNativeHost({ listVoices: async () => [{ name: 'Alice', language: 'en', curated: true, unstable: false, default: false }, { name: 'Bella', language: 'en', curated: true, unstable: false, default: true }] });
+    const t = await open(config({ tts: { ...TTS, voice: 'builtin:Alice' } }), speaking, host);
+    expect(t.tts.voices).toEqual(['Alice']);
+  });
+
   it('a leg that speaks with no voice for its target says so once, naming the language (#619)', async () => {
     const t = await open(config({ ttsUnavailable: 'speaker_tts_missing' }), speaking);
     expect(t.calls).not.toContain('tts');

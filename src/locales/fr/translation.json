@@ -1728,6 +1728,7 @@
     "speaker_tts_missing": "La traduction entendue par l'autre s'affiche en texte seul : aucun modèle vocal ne parle {{target}}.",
     "participant_tts_missing": "La traduction que j'entends s'affiche en texte seul : aucun modèle vocal ne parle {{target}}.",
     "participant_tts_over_budget": "La traduction que j'entends s'affiche en texte seul : pas assez de mémoire pour charger aussi le modèle vocal de l'autre.",
+    "participant_tts_needs_clip": "La traduction que j'entends s'affiche en texte seul : ce modèle vocal a besoin d'un extrait de voix. Choisissez-en un avec des voix intégrées pour {{target}}.",
     "screen_context_lost": "L'écran que vous avez choisi n'est plus disponible ; la traduction continue avec l'audio seul.",
     "org_balance_held": "Le solde de votre organisation est retenu par des sessions en cours. Réessayez lorsqu'une session se termine, ou utilisez votre propre solde.",
     "org_insufficient_balance": "Demandez au propriétaire de l'organisation de recharger le solde, ou utilisez votre propre solde.",
