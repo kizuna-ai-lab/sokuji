@@ -9,10 +9,11 @@ import type { SpeechEvents, SpeechSession } from '../contract/speech';
 import type { LegName } from '../conversation/types';
 import { describeCause } from '../diagnostics/describeCause';
 import { createSpeechFeed, type SpeechFeed } from './speechFeed';
-import type { PlanConfigs, PlannedUnit, RunPlan } from './types';
+import type { TypedRoute } from './typed';
+import { withRoute } from './typedPath';
+import type { PlannedUnit, PlanRequest, RunPlan } from './types';
 
-/** One leg's request over a plan: its configs by unit, and each unit's own credentials. */
-export type PlanRequest = StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown>;
+export type { PlanRequest } from './types';
 
 /**
  * The two units of a plan this wiring runs: a text unit that serves transcription and translation, started through
@@ -60,6 +61,8 @@ export class CompositeLeg {
   private held: Array<Parameters<AdapterEvents['degraded']>[0]> = [];
   /** The leg said `failed` or `closed`, or was stopped: no voice is asked anything more, and no audio reaches its rows. */
   private ended = false;
+  /** What runs when the leg ends by itself, before its ending is said: its typed path's stop (`onEnded`). */
+  private endings: Array<() => void> = [];
   private unexpectedAudio = false;
   private readonly feed: SpeechFeed;
 
@@ -229,10 +232,20 @@ export class CompositeLeg {
     }
   }
 
+  /**
+   * `stop` runs when the leg ends by itself (the text unit says `failed` or `closed`), before that is said; at once
+   * when the leg has already ended.
+   */
+  onEnded(stop: () => void): void {
+    if (this.ended) stop();
+    else this.endings.push(stop);
+  }
+
   /** The text unit said the leg is over. */
   private end(): void {
     this.cut();
     this.closeVoice(false);
+    for (const stop of this.endings.splice(0)) stop();
   }
 
   /** The leg whose row a voice's audio belongs to: this one, or the one the voice names. */
@@ -279,8 +292,17 @@ export class CompositeLeg {
 /**
  * One leg over a text unit and a speech unit (spec §7.4): the voice is started and opened, not awaited, then the
  * text unit starts. A text unit that fails to start closes the voice and rejects with its own error.
+ * `typed`: where the leg's typed text goes; a typed translation the route says the leg reads (case 3) reaches the
+ * leg's voice as the text unit's translations do.
  */
-export async function startCompositeLeg(text: PlannedUnit, speech: PlannedUnit, request: PlanRequest, events: AdapterEvents, name: LegName): Promise<AdapterSession> {
+export async function startCompositeLeg(
+  text: PlannedUnit,
+  speech: PlannedUnit,
+  request: PlanRequest,
+  events: AdapterEvents,
+  name: LegName,
+  typed: TypedRoute | null = null,
+): Promise<AdapterSession> {
   const leg = new CompositeLeg(name, text, speech, request, events);
   leg.openVoice(new Map());
   let session: AdapterSession;
@@ -292,5 +314,5 @@ export async function startCompositeLeg(text: PlannedUnit, speech: PlannedUnit, 
     throw error;
   }
   leg.opened();
-  return leg.session(session);
+  return withRoute(leg.session(session), typed, { leg: name, request, sink: events, voiced: leg.textEvents, onEnded: (stop) => leg.onEnded(stop) });
 }

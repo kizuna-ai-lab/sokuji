@@ -37,6 +37,14 @@ describe('Conversation — identity and text', () => {
     expect(conv.snapshot().segments[0].openedAt).toBe(10_000);
   });
 
+  it('keeps the typed mark of a segment, and leaves it off one that has none', () => {
+    const { conv, apply } = make();
+    apply({ kind: 'segmentOpened', payload: { ref: -1, side: 'source', origin: 'typed-1', typed: true } }, { kind: 'segmentOpened', payload: { ref: 1, side: 'source' } });
+    const [typed, plain] = conv.snapshot().segments;
+    expect(typed.typed).toBe(true);
+    expect(plain).not.toHaveProperty('typed');
+  });
+
   it('replaces text wholesale, records timing and language, and keeps a compacted growth trace', () => {
     const { conv, clock, apply } = make();
     apply({ kind: 'segmentOpened', payload: { ref: 1, side: 'source' } });
@@ -655,6 +663,16 @@ describe('Conversation — what the runner adds', () => {
     clock.advance(1);
     apply({ kind: 'degraded', payload: { code: 'parse_error', message: 'bad frame' } });
     expect(conv.snapshot().notices.map((n) => n.code)).toEqual(['parse_error', 'tts_degraded', 'parse_error']);
+  });
+
+  it('keys the dedupe window by the provider a degradation names as well: a typed voice is not hidden by the leg voice', () => {
+    const { conv, clock, apply } = make();
+    apply({ kind: 'degraded', payload: { code: 'tts_degraded', message: 'leg voice failed' } });
+    clock.advance(1);
+    apply({ kind: 'degraded', payload: { code: 'tts_degraded', message: 'typed voice failed', provider: 'edge' } });
+    clock.advance(1);
+    apply({ kind: 'degraded', payload: { code: 'tts_degraded', message: 'typed voice failed again', provider: 'edge' } });
+    expect(conv.snapshot().notices.map((n) => n.message)).toEqual(['leg voice failed', 'typed voice failed']);
   });
 
   it('turning pcm retention off drops the pcm already held and keeps the ranges', () => {

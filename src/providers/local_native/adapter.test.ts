@@ -332,7 +332,15 @@ describe('speech in, text out', () => {
     t.translation.answer('やあ');
     await settle();
     expect(segments(t.log, 'source')).toEqual([{ origin: 'u1', text: '  hi  ', closed: true }]);
+    expect(ofKind(t.log, 'segmentOpened')).toContainEqual(expect.objectContaining({ side: 'source', typed: true }));
     conformant(t.log, silent);
+  });
+
+  it('a spoken source segment is not marked typed', async () => {
+    const t = await open();
+    t.asr.final('こんにちは');
+    await settle();
+    expect(ofKind(t.log, 'segmentOpened').every((e) => e.typed === undefined)).toBe(true);
   });
 
   it('an id-less ASR error drops the utterance and says transcription_failed', async () => {

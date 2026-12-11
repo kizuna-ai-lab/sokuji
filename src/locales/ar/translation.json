@@ -662,6 +662,7 @@
     "logsCopied": "تم النسخ!"
   },
   "mainPanel": {
+    "typedMark": "مكتوب",
     "subtitleTakeover": "تظهر الترجمات في طبقة الترجمة العائمة",
     "payer": {
       "paidBy": "يدفع {{name}}",
@@ -1678,6 +1679,8 @@
     "source_ended": "اختفى مصدر الصوت (تم فصله أو إغلاقه أو إيقافه).",
     "still_stopping": "لا تزال الجلسة السابقة قيد الإيقاف؛ حاول مرة أخرى بعد لحظات.",
     "connection_restored": "انقطع الاتصال ثم استُعيد",
+    "typed_text_unavailable": "الكتابة غير متاحة في هذه الجلسة: {{detail}}",
+    "typed_speech_unavailable": "لن يُنطق النص المكتوب في هذه الجلسة: {{detail}}",
     "lineup_incomplete": "اختر أولًا خدمة لمرحلة «{{stage}}».",
     "lineup_not_offered": "{{provider}} غير متاح في هذا الإصدار. اختر خدمة أخرى لمرحلة «{{stage}}».",
     "lineup_stage_split": "يجب أن يتولّى {{provider}} مرحلة «{{stage}}» أيضًا. اختر {{provider}} لمرحلة «{{stage}}»، أو استخدم خدمة أخرى بدلًا من {{provider}}.",
@@ -1713,6 +1716,7 @@
     "transcription_failed": "تعذر تحويل بعض الكلام إلى نص: {{detail}}",
     "translation_failed": "فشلت إحدى الترجمات: {{detail}}",
     "translation_unavailable": "لا يوجد نموذج ترجمة لهذا الاتجاه: يُحوَّل كلامه إلى نص فقط.",
+    "typed_text_failed": "تعذّرت ترجمة النص المكتوب: {{detail}}",
     "turn_detection_overloaded": "لا يستطيع اكتشاف الأدوار مواكبة الصوت على هذا الجهاز.",
     "turn_detection_unavailable": "تعذّر بدء اكتشاف الأدوار: {{detail}}",
     "local_models_missing": "يرجى تنزيل النماذج المطلوبة من الإعدادات للبدء.",

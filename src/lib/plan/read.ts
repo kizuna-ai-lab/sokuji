@@ -20,6 +20,16 @@ export function providersIn(plan: RunPlan): readonly AnyProvider[] {
   return providers;
 }
 
+/** The providers of a plan's typed units that its stages do not already use, each once. */
+export function typedProvidersIn(plan: RunPlan): readonly AnyProvider[] {
+  const own = providersIn(plan);
+  const providers: AnyProvider[] = [];
+  for (const unit of [plan.typed?.translation, plan.typed?.speech]) {
+    if (unit && !own.some((p) => p.id === unit.provider.id) && !providers.some((p) => p.id === unit.provider.id)) providers.push(unit.provider);
+  }
+  return providers;
+}
+
 /** The unit that serves this stage of the run; none for a stage a plan that only transcribes leaves out. */
 export function unitFor(plan: RunPlan, stage: 'transcription'): PlannedUnit;
 export function unitFor(plan: RunPlan, stage: RunStage): PlannedUnit | undefined;
@@ -58,13 +68,26 @@ export function stagesOf(plan: RunPlan, provider: Pick<AnyProvider, 'id'>): read
 }
 
 /**
+ * The stages a provider serves for typed text alone, in stage order: those of the plan's typed units that are its
+ * own, translation, speech or both. None for a provider of the plan's stages, which is checked for those.
+ */
+export function typedStagesOf(plan: RunPlan, provider: Pick<AnyProvider, 'id'>): readonly RunStage[] {
+  if (stagesOf(plan, provider).length > 0) return [];
+  return (['translation', 'speech'] as const).filter((stage) => plan.typed?.[stage]?.provider.id === provider.id);
+}
+
+/**
  * What a provider's readiness check is told it serves (`CheckContext.stages`): its stages in the plan while
- * another provider serves the rest. Undefined when it serves every stage, or none: its check then reads all it
- * can serve.
+ * another provider serves the rest, or, for a provider of typed text alone, its typed stages (`typedStagesOf`).
+ * Undefined when it serves every stage, or none: its check then reads all it can serve.
  */
 export function checkStagesOf(plan: RunPlan, provider: Pick<AnyProvider, 'id'>): readonly RunStage[] | undefined {
   const stages = stagesOf(plan, provider);
-  return stages.length === 0 || stages.length === RUN_STAGES.length ? undefined : stages;
+  if (stages.length === 0) {
+    const typed = typedStagesOf(plan, provider);
+    return typed.length > 0 ? typed : undefined;
+  }
+  return stages.length === RUN_STAGES.length ? undefined : stages;
 }
 
 /** The provider that transcribes: the run's identity where one provider id is asked for. */

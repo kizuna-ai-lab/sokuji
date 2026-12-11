@@ -662,6 +662,7 @@
     "logsCopied": "已复制！"
   },
   "mainPanel": {
+    "typedMark": "键入",
     "subtitleTakeover": "翻译内容正在字幕浮层中显示",
     "payer": {
       "paidBy": "由 {{name}} 付费",
@@ -1678,6 +1679,8 @@
     "source_ended": "音频来源已消失（已拔出、关闭或停止）。",
     "still_stopping": "上一个会话仍在停止中，请稍后再试。",
     "connection_restored": "连接已中断并已恢复",
+    "typed_text_unavailable": "本次会话无法输入文字：{{detail}}",
+    "typed_speech_unavailable": "本次会话不会朗读输入的文字：{{detail}}",
     "lineup_incomplete": "请先为“{{stage}}”阶段选择一个服务。",
     "lineup_not_offered": "此版本不提供 {{provider}}。请为“{{stage}}”阶段选择其他服务。",
     "lineup_stage_split": "{{provider}} 必须同时负责“{{stage}}”阶段。请为“{{stage}}”阶段选择 {{provider}}，或改用其他服务代替 {{provider}}。",
@@ -1713,6 +1716,7 @@
     "transcription_failed": "部分语音无法转录：{{detail}}",
     "translation_failed": "一次翻译失败：{{detail}}",
     "translation_unavailable": "此方向没有翻译模型：其语音仅被转录。",
+    "typed_text_failed": "输入的文字无法翻译：{{detail}}",
     "turn_detection_overloaded": "此设备跟不上轮次检测的速度。",
     "turn_detection_unavailable": "无法启动轮次检测：{{detail}}",
     "local_models_missing": "请先在设置中下载所需的模型才能开始使用。",

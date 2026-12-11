@@ -17,6 +17,7 @@ import { redact } from '../diagnostics/redact';
 import { buildPlan, describePlan, startComposite } from '../plan/composite';
 import { startCompositeBoth } from '../plan/compositeBoth';
 import { accountOf, capabilitiesOf, providersIn, transcriptionProvider, unitFor } from '../plan/read';
+import type { TypedRoute } from '../plan/typed';
 import type { PlanConfigs, PlannedUnit } from '../plan/types';
 import { isMissing, readCredentials } from '../provider/credentials';
 import type { AnyProvider } from '../provider/types';
@@ -34,6 +35,7 @@ import { contextsFor, gate, type Refusal } from './shape';
 import type { Source } from './source';
 import { ResourceStack } from './stack';
 import { Turn } from './turn';
+import { prepareTyped } from './typedPrep';
 import type { LegState, LoadingProgress, ReconnectProgress, RunEnd, RunShape } from './types';
 
 const DEFAULT_TIMEOUT_MS = 5_000;
@@ -139,6 +141,10 @@ export class Run {
   /** Ended: events are discarded. */
   private finished = false;
   private turn: Turn | null = null;
+  /** Where the speaker's typed text goes, decided at the start; null: nowhere, or no speaker leg. The participant never types. */
+  private typed: TypedRoute | null = null;
+  /** Whether the speaker types in this run: it has a route and the soft preparation did not turn it off. */
+  get typing(): boolean { return this.typed !== null; }
   private readonly appendFailing = new Set<LegName>();
   /** The promise of `open()`'s own body; `close()` waits for it (bounded) before it unwinds (F3). */
   private opening: Promise<void> | null = null;
@@ -357,6 +363,18 @@ export class Run {
       }
     }
     this.models = describePlan(plan, (configs.speaker ?? configs.participant)!);
+    // Where the speaker's typed text goes, with the typed units it needs, prepared softly: nothing there refuses the start.
+    const typed = shape.legs.includes('speaker') ? await prepareTyped({
+      shape,
+      context: contexts.speaker!,
+      models,
+      sharedOf,
+      check: (p) => this.untilAborted(deps.ensureReady(p, shape, this.signal)),
+      signal: this.signal,
+    }) : null;
+    this.throwIfAborted();
+    this.typed = typed?.route ?? null;
+    if (typed && typed.configs.size > 0) configs.speaker = new Map([...configs.speaker!, ...typed.configs]);
 
     host.step('opening');
     // A voice's queue going idle ends its agent text segment. The runner calls `playback.clear()` before
@@ -399,10 +417,10 @@ export class Run {
       }));
     }
     for (const notice of notices) this.conversations.get(shape.legs[0])!.notice({ severity: 'warning', ...notice });
+    if (typed?.notice) this.conversations.get('speaker')!.notice({ severity: 'warning', ...typed.notice });
 
     // Both legs at once (D23) where the provider of the unit that transcribes starts both; otherwise the composite adapter per leg.
-    // A plan of one unit hands its provider's `startBoth` the legs itself; a plan of several goes through the composite.
-    const sole = plan.units.length === 1 ? plan.units[0] : undefined;
+    // `startCompositeBoth` starts any plan so: a plan of one unit through its provider's own `startBoth`.
     const together = shape.legs.length === 2 && !!unitFor(plan, 'transcription').provider.session?.startBoth;
     // Each lease's release slot, reserved beneath the sources it follows: the
     // stack unwinds last in first out, so the legs' sessions and then their
@@ -486,7 +504,11 @@ export class Run {
     // Every leg's credentials from every provider, read before any leg starts: a lease that cannot give one fails
     // the start, not a leg.
     const legKeys = new Map<LegName, ReadonlyMap<string, unknown>>();
-    for (const leg of shape.legs) legKeys.set(leg, new Map(providers.map((p): [string, unknown] => [p.id, keyFor(p, leg)])));
+    for (const leg of shape.legs) {
+      const own = providers.map((p): [string, unknown] => [p.id, keyFor(p, leg)]);
+      // The speaker's typed units' own providers too: only the speaker types.
+      legKeys.set(leg, new Map(leg === 'speaker' && typed ? [...own, ...typed.keys] : own));
+    }
     const request = <C, K>(leg: LegName, config: C, credentials: K): StartRequest<C, K> => ({
       context: contexts[leg]!,
       config,
@@ -505,12 +527,8 @@ export class Run {
       const events = { speaker: this.eventsFor('speaker'), participant: this.eventsFor('participant') };
       let sessions: Record<LegName, AdapterSession>;
       try {
-        if (sole) {
-          const requests = Object.fromEntries(shape.legs.map((leg) => [leg, request(leg, configs[leg]!.get(sole), legKeys.get(leg)!.get(sole.provider.id))])) as Record<LegName, StartRequest<unknown, unknown>>;
-          sessions = await sole.provider.session!.startBoth!(requests, events);
-        } else {
-          sessions = await startCompositeBoth(plan, { speaker: planRequest('speaker'), participant: planRequest('participant') }, events);
-        }
+        // The speaker's typed text by its route; the participant's is its own unit's, as ever.
+        sessions = await startCompositeBoth(plan, { speaker: planRequest('speaker'), participant: planRequest('participant') }, events, this.typed);
       } catch (error) {
         // A provider that knows which leg failed says so; otherwise the start is the first leg's.
         if (error instanceof LegStartError) throw new LegOpenError(error.leg, error.cause, 'adapter');
@@ -676,12 +694,26 @@ export class Run {
     this.sessions.get('participant')?.setSpeech?.(on);
   }
 
-  /** Typed text for the speaker leg, when the transcribing unit takes text. Blank once trimmed: nothing to send, for any provider. */
+  /**
+   * Typed text for the speaker leg, by the route its start decided (`prepareTyped`); none, and the speaker takes no
+   * text. Blank once trimmed: nothing to send, for any provider.
+   */
   sendText(text: string): void {
     const session = this.sessions.get('speaker');
-    if (this.ending || this.liveSince === null || !capabilitiesOf(this.shape, 'transcription').textInput || !session || !text.trim()) return;
+    const route = this.typed;
+    if (this.ending || this.liveSince === null || route === null || !session || !text.trim()) return;
     session.appendText(text);
-    this.analytics.track('text_input_sent', { session_id: this.id, provider: this.providerId, text_length: text.length });
+    this.analytics.track('text_input_sent', {
+      session_id: this.id,
+      provider: this.providerId,
+      text_length: text.length,
+      typed_via: route.via,
+      // The typed units' providers: the translator, and the voice when it is one of its own.
+      ...(route.via === 'own' ? {
+        typed_translation: route.translation.provider.id,
+        ...(route.speech !== null && route.speech !== 'leg' ? { typed_speech: route.speech.provider.id } : {}),
+      } : {}),
+    });
   }
 
   /** A manual turn's key gates the original-voice route: push-to-translate closes it while held, push-to-talk opens it only while held (the routing's `gate`). */
@@ -719,7 +751,8 @@ export class Run {
       const source = opened ?? await this.openSource(leg);
       stage = 'adapter';
       this.setLegState(leg, 'opening');
-      const session = await startComposite(this.shape.plan, request, this.eventsFor(leg), leg);
+      // Only the speaker types: the participant is never given a route.
+      const session = await startComposite(this.shape.plan, request, this.eventsFor(leg), leg, leg === 'speaker' ? this.typed : null);
       this.stack.defer(`${leg} session`, () => session.stop());
       this.throwIfAborted();
       this.connect(leg, source, session);
@@ -884,7 +917,8 @@ export class Run {
         // event each. A source's degradation is not an adapter's: it tracks
         // nothing, as before.
         const { code, message, reason } = event.payload;
-        const key = `${leg}:${code}`;
+        // A typed unit's names its provider: its own episode beside the leg's of that code, as L1 keys it.
+        const key = event.payload.provider === undefined ? `${leg}:${code}` : `${leg}:${code}:${event.payload.provider}`;
         const now = this.deps.clock.now();
         const last = this.degradedTrackedAt.get(key);
         if (last !== undefined && now - last < DEGRADED_DEDUPE_MS) return;
@@ -895,7 +929,8 @@ export class Run {
           analytics.track('screen_context_lost', { session_id: this.id, provider, channel: leg });
           return;
         }
-        analytics.track('api_error', { provider: this.providerOf(event.payload.runStage), error_message: redact(message), error_code: reason ?? code, error_type: 'server', channel: leg });
+        // A typed unit's says whose it is: it serves no stage of the plan.
+        analytics.track('api_error', { provider: event.payload.provider ?? this.providerOf(event.payload.runStage), error_message: redact(message), error_code: reason ?? code, error_type: 'server', channel: leg });
         return;
       }
       case 'closed':

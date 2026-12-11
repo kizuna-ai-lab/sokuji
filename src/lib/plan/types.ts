@@ -3,9 +3,10 @@
 // The run plan of this app's providers: which planned unit serves each stage, the configs one leg built for them, and
 // why a plan is refused. The unit and the plan's shape are the run contract's (`src/lib/run/types.ts`); this module
 // binds them to `AnyProvider`. Types and small checks on them; the composer that builds a plan lives elsewhere.
+import type { StartRequest } from '../contract/adapter';
 import type { RunStage } from '../lineup/types';
 import type { AnyProvider } from '../provider/types';
-import type { PlannedUnitOf, RunPlanOf, UnitDefinition } from '../run/types';
+import type { PlannedUnitOf, RunPlanOf, TypedUnitsOf, UnitDefinition } from '../run/types';
 
 /** A unit chosen for a run of this app's providers (`PlannedUnitOf`). */
 export type PlannedUnit = PlannedUnitOf<AnyProvider>;
@@ -13,8 +14,14 @@ export type PlannedUnit = PlannedUnitOf<AnyProvider>;
 /** Which unit of this app's providers serves which stage of one run (`RunPlanOf`). */
 export type RunPlan = RunPlanOf<AnyProvider>;
 
+/** The units typed text uses beside a plan's stages (`TypedUnitsOf`). */
+export type TypedUnits = TypedUnitsOf<AnyProvider>;
+
 /** One leg's configs: one per unit of the plan, keyed by `PlannedUnit` identity. */
 export type PlanConfigs = ReadonlyMap<PlannedUnit, unknown>;
+
+/** One leg's request over a plan: its configs by unit, and each unit's own credentials. */
+export type PlanRequest = StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown>;
 
 /** Whether a unit is started through the translation contract (`startTranslation`), not the adapter contract. */
 export function isTranslationUnit(unit: UnitDefinition): unit is UnitDefinition & { startTranslation: NonNullable<UnitDefinition['startTranslation']> } {

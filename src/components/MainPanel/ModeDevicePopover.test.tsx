@@ -12,6 +12,7 @@ import { stubProvider } from '../../lib/plan/testing';
 import { useLineUpStore as useLineUpStoreMock } from '../../stores/lineUpStore';
 import { useProviderStore as useProviderStoreMock } from '../../stores/providerStore';
 import ModeDevicePopover from './ModeDevicePopover';
+import { registerReleasedCatalog } from '../../lib/lineup/catalog.testing';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -107,6 +108,8 @@ vi.mock('../../lib/session/appShape', () => ({ heardFromStores: (faceToFace: boo
 // A case that runs the real speech unit turns `on` and offers its providers here; the plan reads them.
 const realUnit = vi.hoisted(() => ({ on: false, offered: [] as unknown[] }));
 vi.mock('../../providers/registry', () => ({ presentProviders: () => realUnit.offered }));
+// The registry is kept out, so the catalog the plan reads (the typed units' Bing and Edge among it) is registered here.
+registerReleasedCatalog();
 // The speech unit of a whole-provider plan over `providerState`'s flags, re-read on a provider store change as `usePlan`
 // re-renders; the real one, from the plan as the provider store stands, in a case that turns `realUnit` on.
 vi.mock('../../lib/plan/fromStores', async (importOriginal) => {

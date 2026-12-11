@@ -304,7 +304,7 @@ describe('a session of the local transcription unit', () => {
     const t = await open();
     t.session.appendText('Typed words.');
     t.session.appendText('   ');
-    expect(t.of('segmentOpened')).toEqual([{ ref: 1, side: 'source', origin: 'u1' }]);
+    expect(t.of('segmentOpened')).toEqual([{ ref: 1, side: 'source', origin: 'u1', typed: true }]);
     expect(t.of('segmentText')).toEqual([{ ref: 1, text: 'Typed words.' }]);
     expect(t.of('segmentClosed')).toEqual([{ ref: 1, origin: 'u1' }]);
     expect(t.of('degraded')).toEqual([]);

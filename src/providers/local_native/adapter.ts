@@ -434,7 +434,7 @@ class NativeSession implements AdapterSession {
     if (this.ended || !text.trim()) return;
     const ref = this.nextRef++;
     const origin = this.nextOrigin();
-    this.emit('segmentOpened', { ref, side: 'source', origin });
+    this.emit('segmentOpened', { ref, side: 'source', origin, typed: true });
     this.emit('segmentText', { ref, text });
     this.emit('segmentClosed', { ref, origin });
     if (this.config.translation) this.enqueue({ text: text.trim(), origin, fill: this.config.jobSentences !== undefined });

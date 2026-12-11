@@ -78,7 +78,7 @@ registerReleasedCatalog();
 // The registry stays out of these tests: every host is offered, as a stub, so a choice composes as it does in the app.
 // The two Soniox providers have a text unit and a voice, as in the app, so a line-up that mixes them composes, and a
 // unit that transcribes alone, as in the app, so they can serve transcription only; the other stubs cannot.
-const textUnit = { id: 'stt', occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === 2 && want.has('transcription') && want.has('translation') ? ['transcription', 'translation'] : null), start: () => undefined };
+const textUnit = { id: 'stt', capabilities: () => ({ textInput: true }), occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === 2 && want.has('transcription') && want.has('translation') ? ['transcription', 'translation'] : null), start: () => undefined };
 const voiceUnit = { id: 'tts', occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === 1 && want.has('speech') ? ['speech'] : null), startSpeech: () => undefined };
 const aloneUnit = { id: 'stt-alone', occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === 1 && want.has('transcription') ? ['transcription'] : null), start: () => undefined };
 const hosts = stubHosts({ settings: { defaults: undefined } }).providers

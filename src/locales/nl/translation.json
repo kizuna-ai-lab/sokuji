@@ -662,6 +662,7 @@
     "logsCopied": "Gekopieerd!"
   },
   "mainPanel": {
+    "typedMark": "Getypt",
     "subtitleTakeover": "Vertalingen worden weergegeven in de ondertitel-overlay",
     "payer": {
       "paidBy": "Betaald door {{name}}",
@@ -1678,6 +1679,8 @@
     "source_ended": "De audiobron is verdwenen (losgekoppeld, gesloten of gestopt).",
     "still_stopping": "De vorige sessie wordt nog gestopt; probeer het zo opnieuw.",
     "connection_restored": "Verbinding verbroken en hersteld",
+    "typed_text_unavailable": "Typen is niet beschikbaar in deze sessie: {{detail}}",
+    "typed_speech_unavailable": "Getypte tekst wordt in deze sessie niet uitgesproken: {{detail}}",
     "lineup_incomplete": "Kies eerst een dienst voor de stap ‘{{stage}}’.",
     "lineup_not_offered": "{{provider}} is niet beschikbaar in deze versie. Kies een andere dienst voor de stap ‘{{stage}}’.",
     "lineup_stage_split": "{{provider}} moet ook de stap ‘{{stage}}’ doen. Kies {{provider}} voor de stap ‘{{stage}}’, of gebruik een andere dienst in plaats van {{provider}}.",
@@ -1713,6 +1716,7 @@
     "transcription_failed": "Een deel van de spraak kon niet worden getranscribeerd: {{detail}}",
     "translation_failed": "Een vertaling is mislukt: {{detail}}",
     "translation_unavailable": "Geen vertaalmodel voor deze richting: de spraak wordt alleen getranscribeerd.",
+    "typed_text_failed": "De getypte tekst kon niet worden vertaald: {{detail}}",
     "turn_detection_overloaded": "Beurtdetectie kan op dit apparaat niet bijhouden.",
     "turn_detection_unavailable": "Beurtdetectie kon niet starten: {{detail}}",
     "local_models_missing": "Download de vereiste modellen in Instellingen om te beginnen.",

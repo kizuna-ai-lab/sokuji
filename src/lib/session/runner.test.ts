@@ -179,7 +179,7 @@ describe('runner — starting', () => {
   it('starts every leg it was asked for, goes running, and folds the script into the conversation', async () => {
     const { runner, clock, events } = setup({ shape: { legs: ['speaker', 'participant'] } });
     await runner.start();
-    expect(runner.state.getState()).toEqual({ phase: 'running', participantSpeech: false, since: 0, legs: { speaker: 'live', participant: 'live' } });
+    expect(runner.state.getState()).toEqual({ phase: 'running', participantSpeech: false, since: 0, legs: { speaker: 'live', participant: 'live' }, typing: true });
     clock.advance(600);
     const legs = runner.conversation.snapshot();
     expect(legs.map((l) => l.leg)).toEqual(['speaker', 'participant']);

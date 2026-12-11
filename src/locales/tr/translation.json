@@ -662,6 +662,7 @@
     "logsCopied": "Kopyalandı!"
   },
   "mainPanel": {
+    "typedMark": "Yazıldı",
     "subtitleTakeover": "Çeviriler altyazı katmanında gösteriliyor",
     "payer": {
       "paidBy": "Ödemeyi {{name}} yapıyor",
@@ -1678,6 +1679,8 @@
     "source_ended": "Ses kaynağı ortadan kayboldu (bağlantısı kesildi, kapatıldı veya durduruldu).",
     "still_stopping": "Son oturum hâlâ durduruluyor; birazdan tekrar deneyin.",
     "connection_restored": "Bağlantı kesildi ve yeniden kuruldu",
+    "typed_text_unavailable": "Bu oturumda metin yazma kullanılamıyor: {{detail}}",
+    "typed_speech_unavailable": "Yazılan metin bu oturumda seslendirilmeyecek: {{detail}}",
     "lineup_incomplete": "Önce “{{stage}}” aşaması için bir hizmet seçin.",
     "lineup_not_offered": "{{provider}} bu sürümde kullanılamıyor. “{{stage}}” aşaması için başka bir hizmet seçin.",
     "lineup_stage_split": "{{provider}} “{{stage}}” aşamasını da yapmalıdır. “{{stage}}” aşaması için {{provider}} seçin veya {{provider}} yerine başka bir hizmet kullanın.",
@@ -1713,6 +1716,7 @@
     "transcription_failed": "Konuşmanın bir kısmı yazıya dökülemedi: {{detail}}",
     "translation_failed": "Bir çeviri başarısız oldu: {{detail}}",
     "translation_unavailable": "Bu yön için çeviri modeli yok: konuşması yalnızca yazıya dökülür.",
+    "typed_text_failed": "Yazılan metin çevrilemedi: {{detail}}",
     "turn_detection_overloaded": "Konuşma sırası algılama bu cihazda yetişemiyor.",
     "turn_detection_unavailable": "Konuşma sırası algılama başlatılamadı: {{detail}}",
     "local_models_missing": "Başlamak için lütfen Ayarlar'dan gerekli modelleri indirin.",

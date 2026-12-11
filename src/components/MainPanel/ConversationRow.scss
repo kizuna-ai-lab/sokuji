@@ -141,6 +141,14 @@
   }
 }
 
+.typed-mark {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 4px;
+  opacity: 0.7;
+}
+
 .ear-tag {
   flex-shrink: 0;
   display: inline-flex;

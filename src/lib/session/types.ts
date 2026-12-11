@@ -38,5 +38,6 @@ export type RunState =
   | { phase: 'idle'; lastEnd?: RunEnd }
   | { phase: 'starting'; participantSpeech: boolean; payer?: Payer; step: 'checking' | 'preparing' | 'opening' | 'waiting'; loading?: LoadingProgress }
   /** `reconnect`: the reconnecting legs whose adapter reports attempts (the status line's); absent when there are none. */
-  | { phase: 'running'; participantSpeech: boolean; payer?: Payer; since: number; legs: Partial<Record<LegName, LegState>>; budget?: Budget; reconnect?: Partial<Record<LegName, ReconnectProgress>> }
+  /** `typing`: the speaker has a typed route in this run (the run may have turned typing off though the stores' route exists); absent counts as false. */
+  | { phase: 'running'; typing?: boolean; participantSpeech: boolean; payer?: Payer; since: number; legs: Partial<Record<LegName, LegState>>; budget?: Budget; reconnect?: Partial<Record<LegName, ReconnectProgress>> }
   | { phase: 'stopping'; participantSpeech: boolean; payer?: Payer };

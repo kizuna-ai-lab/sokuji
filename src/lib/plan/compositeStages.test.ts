@@ -13,6 +13,7 @@ import { startComposite } from './composite';
 import { startCompositeBoth } from './compositeBoth';
 import { separateStages } from './compositeStages';
 import { separatePlan, stubSpeechUnit, stubStartBoth, stubTextUnit, stubTranslationUnit, textAndSpeechPlan, type StubCalls } from './testing';
+import type { TypedRoute } from './typed';
 import type { PlanConfigs, PlannedUnit, RunPlan } from './types';
 
 const SPEAKS: SessionContext = { direction: { source: 'en', target: 'ja' }, speech: true, turns: 'auto' };
@@ -26,6 +27,7 @@ interface Options {
   translation?: Parameters<typeof stubTranslationUnit>[1];
   voice?: Parameters<typeof stubSpeechUnit>[1];
   leg?: LegName;
+  typed?: TypedRoute;
 }
 
 /** A leg over a stub unit that transcribes, a stub unit that translates and a stub unit that speaks, started. */
@@ -40,7 +42,9 @@ function leg(o: Options = {}) {
   const controller = new AbortController();
   const request: StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown> = { context: o.context ?? SPEAKS, config: configs, credentials: (unit) => ({ key: kind(unit) }), clock: createVirtualClock(0), signal: controller.signal };
   const rec = recordEvents();
-  const starting = o.leg ? startComposite(plan, request, rec.events, o.leg) : startComposite(plan, request, rec.events);
+  const starting = o.typed
+    ? startComposite(plan, request, rec.events, o.leg ?? 'speaker', o.typed)
+    : o.leg ? startComposite(plan, request, rec.events, o.leg) : startComposite(plan, request, rec.events);
   return {
     calls, text, translation, voice, plan, request, controller, rec, starting,
     /** What the unit that transcribes emits through. */
@@ -702,6 +706,111 @@ describe('a leg of three units: the transcription reconnects', () => {
   });
 });
 
+describe('a leg of three units: typed text goes to its translation (case 1)', () => {
+  const TO_TRANSLATION: TypedRoute = { via: 'translation' };
+
+  it("case 1: typed text is a row of the leg's own numbering, handed to its translation", async () => {
+    const h = leg({ typed: TO_TRANSLATION, voice: { answers: true } });
+    const session = await h.starting;
+    hear(h.heard(), 7, 'Hello.', 'u1');
+    h.calls.length = 0;
+    const before = h.rec.log.length;
+    session.appendText(' hi ');
+    // The row as typed, under the leg's next ref; the translation has it trimmed, closed.
+    expect(h.rec.log.slice(before)).toEqual([
+      { kind: 'segmentOpened', payload: { ref: 2, side: 'source', origin: 'typed-1', typed: true } },
+      { kind: 'segmentText', payload: { ref: 2, text: ' hi ' } },
+      { kind: 'segmentClosed', payload: { ref: 2, origin: 'typed-1' } },
+    ]);
+    expect(h.calls).toContainEqual(['translation.source', 'speaker', 'typed-1', 'hi', 2, true]);
+    expect(h.calls).not.toContainEqual(['text.appendText', ' hi ']);
+    expect(h.calls).toEqual([['translation.source', 'speaker', 'typed-1', 'hi', 2, true]]);
+    // Its translation is a row of the leg as any other, read by the leg's voice.
+    translate(h.translated(), 4, 'typed-1', 'やあ');
+    expect(h.of('segmentOpened').slice(-1)).toEqual([{ ref: 3, side: 'translation', origin: 'typed-1' }]);
+    expect(only(h.calls, 'voice.speak')).toEqual([['voice.speak', 'speaker', 3, 'やあ', [0, 2], 'ja', undefined]]);
+    expect(h.of('audio')).toEqual([expect.objectContaining({ ref: 3 })]);
+  });
+
+  it('each typed text is its own source: typed-1, typed-2, …, on the next ref of the leg each time', async () => {
+    const h = leg({ typed: TO_TRANSLATION });
+    const session = await h.starting;
+    session.appendText('one');
+    session.appendText('two');
+    expect(h.of('segmentOpened')).toEqual([
+      { ref: 1, side: 'source', origin: 'typed-1', typed: true },
+      { ref: 2, side: 'source', origin: 'typed-2', typed: true },
+    ]);
+    expect(h.translation.sessions[0].sources.map((s) => s.origin)).toEqual(['typed-1', 'typed-2']);
+  });
+
+  it('a typed text of nothing but blanks is nothing: no row, nothing to the translation or the transcription', async () => {
+    const h = leg({ typed: TO_TRANSLATION });
+    const session = await h.starting;
+    h.calls.length = 0;
+    session.appendText('');
+    session.appendText('  \n ');
+    expect(h.rec.log).toEqual([]);
+    expect(h.calls).toEqual([]);
+    session.appendText('hi');
+    expect(h.of('segmentOpened')).toEqual([{ ref: 1, side: 'source', origin: 'typed-1', typed: true }]);
+  });
+
+  it('typed text is translated while the transcription is reconnecting, without waiting for its return', async () => {
+    const h = leg({ typed: TO_TRANSLATION });
+    const session = await h.starting;
+    h.heard().reconnecting({ attempt: 1 });
+    session.appendText('hi');
+    expect(h.calls).toContainEqual(['translation.source', 'speaker', 'typed-1', 'hi', 2, true]);
+  });
+
+  it("a unit's origin that looks like a typed one is told apart: no row of the unit is taken for typed text", async () => {
+    const h = leg({ typed: TO_TRANSLATION });
+    const session = await h.starting;
+    hear(h.heard(), 1, 'Hello.', 'typed-1');
+    session.appendText('hi');
+    expect(h.of('segmentOpened').map((e) => e.origin)).toEqual(['composite-=typed-1', 'typed-1']);
+    expect(h.translation.sessions[0].sources.filter((s) => s.closed).map((s) => s.origin)).toEqual(['composite-=typed-1', 'typed-1']);
+  });
+
+  it('a translation that throws on typed text is degraded (typed_text_failed), and the leg goes on', async () => {
+    const source = vi.fn((snapshot: { origin: string }) => { if (snapshot.origin.startsWith('typed-')) throw new Error('boom'); });
+    const h = leg({ typed: TO_TRANSLATION, translation: { session: { source } } });
+    const session = await h.starting;
+    session.appendText('hi');
+    expect(h.of('degraded')).toEqual([expect.objectContaining({ code: 'typed_text_failed', message: expect.stringContaining('boom'), runStage: 'translation' })]);
+    expect(h.said()).not.toContain('failed');
+    // The row stands, and the leg goes on: the next typed text and what is heard are handed on.
+    expect(h.of('segmentOpened')).toEqual([{ ref: 1, side: 'source', origin: 'typed-1', typed: true }]);
+    hear(h.heard(), 1, 'Hello.', 'u1');
+    session.appendText('again');
+    expect(source.mock.calls.map(([s]) => s.origin)).toEqual(['typed-1', 'u1', 'u1', 'typed-2']);
+  });
+
+  it('a leg that ends by itself takes no more typed text, whatever its route: nothing typed follows the ending', async () => {
+    for (const typed of [TO_TRANSLATION, { via: 'source' } as const]) {
+      const h = leg({ typed });
+      const session = await h.starting;
+      h.heard().failed({ message: 'gone' });
+      expect(h.said().slice(-1)).toEqual(['failed']);
+      const said = h.rec.log.length;
+      session.appendText('hi');
+      expect(h.rec.log.slice(said)).toEqual([]);
+      expect(only(h.calls, 'translation.source')).toEqual([]);
+    }
+  });
+
+  it('nothing once stopped: no row, and nothing to the translation', async () => {
+    const h = leg({ typed: TO_TRANSLATION });
+    const session = await h.starting;
+    await session.stop();
+    const said = h.rec.log.length;
+    session.appendText('hi');
+    expect(h.rec.log).toHaveLength(said);
+    expect(only(h.calls, 'translation.source')).toEqual([]);
+  });
+});
+
 describe('a leg of three units: stopping', () => {
   it('says nothing of a translation that answers after the stop, but a frame the ending says of itself', async () => {
     let settle!: () => void;
@@ -746,7 +855,7 @@ describe('startCompositeBoth over three units: each leg on its own', () => {
     participant: { direction: { source: 'ja', target: 'en' }, speech: true, turns: 'auto' },
   };
 
-  function both(o: { text?: Parameters<typeof stubTextUnit>[1]; translation?: Parameters<typeof stubTranslationUnit>[1]; failing?: LegName } = {}) {
+  function both(o: { text?: Parameters<typeof stubTextUnit>[1]; translation?: Parameters<typeof stubTranslationUnit>[1]; failing?: LegName; typed?: TypedRoute } = {}) {
     const calls: StubCalls = [];
     const startBoth = stubStartBoth(calls);
     const refused = new AdapterStartError('Bad key.', 'invalid_key');
@@ -761,7 +870,7 @@ describe('startCompositeBoth over three units: each leg on its own', () => {
     const signal = new AbortController().signal;
     const rec = { speaker: recordConformance(), participant: recordConformance() };
     const request = (name: LegName): StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown> => ({ context: CONTEXTS[name], config: new Map(plan.units.map((unit) => [unit, { leg: name }])), credentials: () => ({ leg: name }), clock, signal });
-    const starting = startCompositeBoth(plan, { speaker: request('speaker'), participant: request('participant') }, { speaker: rec.speaker.events, participant: rec.participant.events });
+    const starting = startCompositeBoth(plan, { speaker: request('speaker'), participant: request('participant') }, { speaker: rec.speaker.events, participant: rec.participant.events }, o.typed);
     const textOf = (name: LegName) => text.starts.find((s) => s.request.context.direction.source === CONTEXTS[name].direction.source)!;
     const translationOf = (name: LegName) => translation.sessions.find((s) => s.request.leg === name)!;
     const of = (name: LegName, kind: string) => rec[name].log.filter((e) => e.kind === kind).map((e) => e.payload as Record<string, unknown>);
@@ -801,6 +910,17 @@ describe('startCompositeBoth over three units: each leg on its own', () => {
     expect(h.of('speaker', 'audio')).toEqual([expect.objectContaining({ ref: 2 })]);
     expect(h.of('participant', 'audio')).toEqual([expect.objectContaining({ ref: 2 })]);
     for (const name of ['speaker', 'participant'] as const) expect(checkConformance(h.rec[name].log, CONTEXTS[name])).toEqual([]);
+  });
+
+  it("typed text is the speaker leg's only: the speaker's goes to its translation, the participant's to its transcription", async () => {
+    const h = both({ typed: { via: 'translation' } });
+    const sessions = await h.starting;
+    h.calls.length = 0;
+    sessions.speaker.appendText('hi');
+    sessions.participant.appendText('はい');
+    expect(h.calls).toEqual([['translation.source', 'speaker', 'typed-1', 'hi', 2, true], ['text.appendText', 'はい']]);
+    expect(h.of('speaker', 'segmentOpened')).toEqual([{ ref: 1, side: 'source', origin: 'typed-1', typed: true }]);
+    expect(h.of('participant', 'segmentOpened')).toEqual([]);
   });
 
   it('a leg\'s stop ends that leg alone', async () => {

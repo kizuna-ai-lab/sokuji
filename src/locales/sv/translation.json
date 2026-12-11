@@ -662,6 +662,7 @@
     "logsCopied": "Kopierat!"
   },
   "mainPanel": {
+    "typedMark": "Skrivet",
     "subtitleTakeover": "Översättningar visas i undertextöverlägget",
     "payer": {
       "paidBy": "Betalas av {{name}}",
@@ -1678,6 +1679,8 @@
     "source_ended": "Ljudkällan försvann (bortkopplad, stängd eller stoppad).",
     "still_stopping": "Den senaste sessionen håller fortfarande på att stoppas; försök igen om en stund.",
     "connection_restored": "Anslutningen avbröts och återställdes",
+    "typed_text_unavailable": "Att skriva text är inte tillgängligt i den här sessionen: {{detail}}",
+    "typed_speech_unavailable": "Skriven text läses inte upp i den här sessionen: {{detail}}",
     "lineup_incomplete": "Välj först en tjänst för steget ”{{stage}}”.",
     "lineup_not_offered": "{{provider}} är inte tillgänglig i den här versionen. Välj en annan tjänst för steget ”{{stage}}”.",
     "lineup_stage_split": "{{provider}} måste också göra steget ”{{stage}}”. Välj {{provider}} för steget ”{{stage}}”, eller använd en annan tjänst i stället för {{provider}}.",
@@ -1713,6 +1716,7 @@
     "transcription_failed": "En del av talet kunde inte transkriberas: {{detail}}",
     "translation_failed": "En översättning misslyckades: {{detail}}",
     "translation_unavailable": "Ingen översättningsmodell för den här riktningen: talet transkriberas bara.",
+    "typed_text_failed": "Den inskrivna texten kunde inte översättas: {{detail}}",
     "turn_detection_overloaded": "Turdetekteringen hinner inte med på den här enheten.",
     "turn_detection_unavailable": "Turdetekteringen kunde inte startas: {{detail}}",
     "local_models_missing": "Ladda ner de nödvändiga modellerna i Inställningar för att börja.",

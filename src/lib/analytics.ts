@@ -7,6 +7,7 @@ import { reportWarning } from './diagnostics/report';
 import { describeCause } from './diagnostics/describeCause';
 import type { ReconnectAnalyticsEvents } from './session/reconnectEvents';
 import type { PlaybackSpeedProperties } from './session/speedEvents';
+import type { TypedRoute } from './plan/typed';
 
 // Analytics event types - Comprehensive product metrics for Sokuji
 /**
@@ -220,6 +221,12 @@ export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
     provider: string;
     stages?: SessionStages;
     text_length: number;
+    /** Where the typed text went (`TypedRoute['via']`): the transcribing unit, the translation unit, a source row, or the typed units. */
+    typed_via: TypedRoute['via'];
+    /** `own` only: the provider id of the typed translation unit. */
+    typed_translation?: string;
+    /** `own` only, with a typed voice of its own: its provider id. Absent where the run's own voice reads it, or none does. */
+    typed_speech?: string;
   };
   'speech_mode_changed': {
     provider: string;

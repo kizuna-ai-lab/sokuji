@@ -16,6 +16,7 @@ vi.mock('../../services/ServiceFactory', () => ({
 import { bingProvider } from '../../providers/bing/provider';
 import { edgeProvider } from '../../providers/edge/provider';
 import { localInferenceProvider } from '../../providers/localInference/provider';
+import { openaiTranslateProvider } from '../../providers/openai_translate/provider';
 import { kizunaSonioxProvider } from '../../providers/soniox/kizuna';
 import { kizunaSonioxMinimumBalance, sonioxRolesFloorMicroUsd } from '../../providers/soniox/kizunaBudget';
 import { sonioxProvider } from '../../providers/soniox/provider';
@@ -213,6 +214,37 @@ describe('what a start needs of each provider, each named in its own notice', ()
     expect(checkStagesOf(plan, sonioxProvider)).toEqual(['transcription']);
     expect(await check(localInferenceProvider)).toMatchObject({ state: 'not-ready', code: 'local_models_missing' });
     expect(await check(sonioxProvider)).toMatchObject({ state: 'not-ready', code: 'credentials_missing', params: { provider: 'soniox' } });
+  });
+});
+
+// OpenAI's translation takes no typed text and speaks with the unit that hears: Bing translates typed text, and the
+// line-up's typed choice of this device speaks it, or translates it.
+describe("this device for typed text beside OpenAI's translation", () => {
+  const check = (provider: AnyProvider) => ensureReadyFromStores(provider, readShapeFromStores(auth)!, new AbortController().signal);
+  async function typedBy(choice: { typedSpeech?: string; typedTranslation?: string }) {
+    await stored({ ...lineUp('openai_translate', 'openai_translate', 'openai_translate'), ...choice } as ReturnType<typeof lineUp>);
+    await useProviderStore.getState().load(openaiTranslateProvider);
+    useProviderStore.getState().setPair(openaiTranslateProvider, { source: 'en', target: 'ja' });
+    // Both legs run: only the speaker types.
+    useAudioStore.setState({ mode: 'both' } as never);
+    expect(readShapeFromStores(auth)!.legs).toEqual(['speaker', 'participant']);
+    return ready().plan;
+  }
+
+  it('as its voice, is checked for its voice alone: no recognition or translation model is asked, of either leg', async () => {
+    const plan = await typedBy({ typedSpeech: 'local_inference' });
+    expect([plan.typed?.translation.provider.id, plan.typed?.speech?.provider.id]).toEqual(['bing', 'local_inference']);
+    expect(checkStagesOf(plan, localInferenceProvider)).toEqual(['speech']);
+    // No model of this device is downloaded: a voice that is missing is said when the leg opens, not at the check.
+    expect(await check(localInferenceProvider)).toMatchObject({ state: 'ready' });
+    expect(await check(bingProvider)).toMatchObject({ state: 'ready' });
+  });
+
+  it("as its translator, is asked for the speaker's translation model alone", async () => {
+    const plan = await typedBy({ typedTranslation: 'local_inference' });
+    expect(plan.typed?.translation.provider.id).toBe('local_inference');
+    expect(checkStagesOf(plan, localInferenceProvider)).toEqual(['translation']);
+    expect(await check(localInferenceProvider)).toMatchObject({ state: 'not-ready', code: 'local_models_missing', params: { stage: 'translation' }, reason: expect.stringContaining('selected language pair') });
   });
 });
 

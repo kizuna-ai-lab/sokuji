@@ -37,6 +37,10 @@ const props = (over: Partial<ConversationListProps> = {}): ConversationListProps
 
 describe('ConversationList — rows', () => {
   const open = (over: Partial<Row> = {}) => rowItem({ row: row({ side: 'source', final: false, text: 'Hello world', start: 0, end: 11, ...over }) });
+  it('marks a typed row with a keyboard, and a spoken row not', () => {
+    const { getAllByLabelText } = render(<ConversationList {...props({ items: [open({ typed: true }), open({ key: 's:speaker:3:0', segmentId: 's:speaker:3' })] })} />);
+    expect(getAllByLabelText('Typed')).toHaveLength(1);
+  });
   it('greys the text past stableEnd after the lead trim', () => {
     const { container } = render(<ConversationList {...props({ items: [open({ text: ' Hello world', end: 12, stableEnd: 6 })] })} />);
     expect(container.querySelector('.text-tentative')?.textContent).toBe(' world');

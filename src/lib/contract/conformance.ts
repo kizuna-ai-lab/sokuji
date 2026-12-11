@@ -117,6 +117,9 @@ export function checkConformance(log: ConformanceLog, context: SessionContext): 
     if (ended && late) flag('ended-silence', `${entry.kind} after failed/closed`, index);
     if (stopped && late) flag('stop-silence', `${entry.kind} ${after}`, index);
 
+    const ref = (entry.payload as { ref?: unknown } | undefined)?.ref;
+    if (typeof ref === 'number' && (!Number.isInteger(ref) || ref < 1)) flag('ref_not_positive', `${entry.kind} with ref ${ref}: a unit numbers its segments with whole numbers from 1`, index);
+
     switch (entry.kind) {
       case 'segmentOpened': {
         const { ref, side } = entry.payload;
