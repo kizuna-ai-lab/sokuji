@@ -120,7 +120,15 @@ const initTts: Handler = async (state, msg, _binary, conn) => {
   }
   const make = state.makeTtsEngine as ((ledgerKey: string) => TtsEngineLike) | undefined;
   const eng = make ? make('tts|' + leg) : new TtsEngine('tts|' + leg);
-  const ms = await eng.init!(typeof msg.model === 'string' ? msg.model : null, str(msg.device, 'auto'), str(msg.language), typeof msg.variant === 'string' ? msg.variant : null);
+  let ms: number;
+  try {
+    ms = await eng.init!(typeof msg.model === 'string' ? msg.model : null, str(msg.device, 'auto'), str(msg.language), typeof msg.variant === 'string' ? msg.variant : null);
+  } catch (e) {
+    // A step after the load that threw (the language, the RTF probe): the engine is never registered, so nothing else
+    // would free its model or its `tts|<leg>` ledger claim.
+    await release(null, eng);
+    throw e;
+  }
   ctx.set('tts_engine', eng);
   ctx.set('tts_leg', leg);
   if (conn) legs.set(leg, { conn, eng });

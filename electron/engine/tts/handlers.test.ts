@@ -7,6 +7,7 @@
 import '../test/env';
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ledgerClaim, ledgerOther, ledgerReset } from '../accel/ledger';
 import { Conn } from '../conn';
 import type { Plan } from '../planner';
 import { attach, createState, handleMessage, type EngineState } from '../server';
@@ -520,6 +521,23 @@ describe('a queued init whose connection has closed', () => {
     expect(reply).toBeNull();
     expect(inits).toBe(1);
     expect(closed).toBe(0);
+  });
+});
+
+describe('a tts_init that fails after its model loaded', () => {
+  it('releases the model and its ledger claim, and registers nothing', async () => {
+    ledgerReset();
+    const b = Object.assign(oneShotBackend(), { setLanguage() { throw new Error('unsupported language: xx'); } });
+    const p = plan('fake');
+    engineSeams.resolveTts = async () => [p];
+    engineSeams.loadMeasured = async (_plans, key) => { ledgerClaim(key, 1_000_000); return [b, p, null, null]; };
+    engineSeams.measureRtfTts = async () => 0.1;
+    const state = stateWith();
+    const { conn } = connOf();
+    await expect(call(state, { type: 'tts_init', id: 1, model: 'm', language: 'xx', leg: 'participant' }, conn)).rejects.toThrow(/unsupported language/);
+    expect(b.unloads).toBe(1);
+    expect(ledgerOther('')).toBe(0);                                  // the tts|participant claim is gone
+    expect([ttsEngineFor(state, conn), ttsLegsOf(state).size]).toEqual([undefined, 0]);
   });
 });
 
