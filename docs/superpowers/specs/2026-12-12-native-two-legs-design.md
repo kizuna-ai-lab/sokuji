@@ -55,6 +55,21 @@ Both sides fed 20 sentences each, back to back, with no pause: the worst case.
 
 Throughput is unchanged (total wall time the same); a call waits behind the other side's call. In turn-taking conversation the overlap is small.
 
+### Measured with native 1.9.0 and this branch (2026-12-12, GB10, Vulkan)
+
+Streaming ASR on one load (Voxtral Realtime Q4_K_M, en + ja streams on one model, 480 ms chunks): both texts identical to each stream alone; p90 per chunk 0.32 → 0.62 s (en), 0.32 → 0.32 s (ja); the second stream's own session takes about 1.6 GB of device memory (the 256 MB line the plan set is exceeded; a second load would take about 4.4 GB).
+
+The engine run the app's way (one socket per stage per leg, real models, ja↔en, speech on for both legs):
+
+| | Cohere Transcribe 2 + Hy-MT2 1.8B + MOSS-TTS-Nano | Voxtral Realtime + Hy-MT2 1.8B + MOSS-TTS-Nano |
+|---|---|---|
+| First leg ready | 4.0 s, 4.6 GB device | 2.8 s, 8.4 GB device |
+| Second leg ready | 0.96 s (recognition and translation reused, 0 ms load); +0.47 GB (its own speech model) | 1.07 s; +2.07 GB (its speech model and its stream's session) |
+| Both people talking at once | every result in the right language on both legs; recognition text identical to one leg alone; wall 11.3 s vs 6.3 s for one leg | same checks pass; wall 15.9 s vs 9.0 s |
+| Switch to "Me" mid-session | the other leg's speech model freed; the user's leg goes on | same; the closed stream's session stays as the model's spare (+0.87 GB) until the model unloads |
+| Window reload (new sockets init before old ones close) | ready in 1.35 s, one recognition and one translation load in the whole run | ready in 2.2 s; one idle session more (+0.87 GB) until the model unloads |
+| Session end | device memory back to idle | back to idle |
+
 ## Approaches
 
 - **A. Each leg loads its own models.** Simplest, but the default pair costs about 2.5 GB more (ASR 1.4 + translation 1.1 GB at Q4).
