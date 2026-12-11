@@ -78,9 +78,11 @@ export class ModelPool<B extends { unload?(): Promise<void> | void }> {
 
   /**
    * -1 ref. At zero the unload is queued on `serial` and re-checks there: an acquire that got in first keeps the entry.
+   * A release of an entry already at zero is ignored: below zero, the queued unload would skip it and the model stay.
    */
   release(entry: PoolEntry<B>): Promise<void> {
     const e = entry as Entry<B>;
+    if (e.refs <= 0) return Promise.resolve();
     e.refs -= 1;
     if (e.refs > 0) return Promise.resolve();
     return this.serial(async () => {

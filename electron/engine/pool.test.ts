@@ -82,6 +82,20 @@ describe('ModelPool', () => {
     expect(pool.entries()).toHaveLength(0);
   });
 
+  it('a second release of an entry already at zero refs is ignored: the queued unload still runs', async () => {
+    const pool = new ModelPool('asr', chain());
+    const e = await pool.acquire('r1', [plan('a')], async () => fake());
+    const first = pool.release(e);
+    const second = pool.release(e);                                // a double release, before the queued unload runs
+    await Promise.all([first, second]);
+    expect(e.refs).toBe(0);
+    expect(e.backend.unload).toHaveBeenCalledTimes(1);
+    expect(pool.entries()).toHaveLength(0);
+    await pool.release(e);                                         // and once it is gone
+    expect(e.refs).toBe(0);
+    expect(e.backend.unload).toHaveBeenCalledTimes(1);
+  });
+
   it('release with refs remaining does not unload', async () => {
     const pool = new ModelPool('asr', chain());
     const load = async () => fake();
