@@ -2,20 +2,20 @@
 /**
  * The ASR handlers (ported from sidecar/tests/test_asr_engine.py): asr_init's two paths and its ready reply, vad_mark,
  * asr_flush, freeing the model when the connection closes; then the engine on a real connection — PCM frames and marks
- * interleaved on one socket, with a transcription that takes 200 ms.
+ * interleaved on one socket, with a transcription that takes 200 ms; then sessions per connection sharing one model.
  */
 import '../test/env';
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { makeBackend } from '../backends';
+import { AsrResult, makeBackend } from '../backends';
 import { Conn } from '../conn';
 import { setNativeForTests } from '../native';
 import type { Plan } from '../planner';
 import { attach, createState, handleMessage, type EngineState } from '../server';
 import { makeFakeNative, type FakeNative } from '../test/fakeNative';
 import { cacheArtifact, freshHfHome } from '../test/hfFixture';
-import type { NativeAsrBackend } from './backend';
-import { AsrEngine, engineSeams, restoreEngineSeams, type AsrEvent } from './engine';
+import type { AsrStreamLike, NativeAsrBackend } from './backend';
+import { engineSeams, restoreEngineSeams, type AsrBackendLike, type AsrEvent } from './engine';
 import { register } from './handlers';
 
 class FakeSocket extends EventEmitter {
@@ -59,7 +59,7 @@ class FakeAsr {
 
 const setup = (engine: unknown = new FakeAsr()) => {
   const state = createState();
-  state.asr_engine = engine;
+  state.makeAsrEngine = () => engine;
   register(state);
   const socket = new FakeSocket();
   const conn = new Conn(socket);
@@ -98,7 +98,7 @@ describe('asr_init', () => {
     const eng = {
       resolved: { backend: 'voxtral_realtime', device: 'vulkan', computeType: 'bfloat16' },
       resolvesToStreaming: async (_m: string | null, _d: string | null, pin?: string | null) => { started.pin = pin; return true; },
-      initStreaming: async (model: string | null, _l: string, _r: number, device: string) => { started.init = { model, device }; },
+      initStreaming: async (model: string | null, _l: string, _r: number, device: string) => { started.init = { model, device }; return 0; },
       init: async () => { started.offline = true; return 0; },
       feed: () => [],
       feedStream: (b: Uint8Array | null) => { started.fed = b; return []; },
@@ -137,7 +137,7 @@ describe('asr_init', () => {
     let style: unknown;
     const eng = {
       resolvesToStreaming: async () => true,
-      initStreaming: async (...args: unknown[]) => { style = args[5]; },
+      initStreaming: async (...args: unknown[]) => { style = args[5]; return 0; },
       init: async () => 0, feed: () => [], feedStream: () => [], runStream: async () => {},
     };
     const { call } = setup(eng);
@@ -188,7 +188,7 @@ describe('closing the connection', () => {
   it('frees the model of an offline session', async () => {
     const state = createState();
     const eng = new FakeAsr();
-    state.asr_engine = eng;
+    state.makeAsrEngine = () => eng;
     register(state);
     const socket = new FakeSocket();
     const h = attach(state, socket, () => {});
@@ -204,7 +204,7 @@ describe('closing the connection', () => {
     let closed = 0;
     let stopLoop!: () => void;
     let loopDone = false;
-    state.asr_engine = {
+    state.makeAsrEngine = () => ({
       resolvesToStreaming: async () => true,
       initStreaming: async () => 5,
       init: async () => 0,
@@ -212,7 +212,7 @@ describe('closing the connection', () => {
       feedStream: () => [],
       runStream: async () => { await new Promise<void>((r) => { stopLoop = r; }); loopDone = true; },
       close: () => { closed++; stopLoop(); },
-    };
+    });
     register(state);
     const socket = new FakeSocket();
     const h = attach(state, socket, () => {});
@@ -224,75 +224,11 @@ describe('closing the connection', () => {
   });
 });
 
-describe('one engine, several connections', () => {
+describe('the inits queue', () => {
   const connect = (state: EngineState) => {
     const socket = new FakeSocket();
     return { socket, h: attach(state, socket, () => {}) };
   };
-
-  it('a connection whose model a later init replaced does not free the new one when it closes', async () => {
-    const state = createState();
-    let gen = 0;
-    let closed = 0;
-    state.asr_engine = { get generation() { return gen; }, init: async () => { gen++; return 1; }, feed: () => [], close: () => { closed++; } };
-    register(state);
-    const a = connect(state);
-    const b = connect(state);
-    a.socket.message(msg({ type: 'asr_init', id: 1 }));
-    await a.h.settled();
-    b.socket.message(msg({ type: 'asr_init', id: 1 }));                 // a window reload: the new socket loads first
-    await b.h.settled();
-    a.socket.close();
-    await a.h.done;
-    expect(closed).toBe(0);                                             // the old socket's cleanup leaves the new model alone
-    b.socket.close();
-    await b.h.done;
-    expect(closed).toBe(1);
-  });
-
-  it('frames from a connection whose model a later init replaced are dropped', async () => {
-    const state = createState();
-    let gen = 0;
-    const fed: number[] = [];
-    state.asr_engine = { get generation() { return gen; }, init: async () => { gen++; return 1; }, feed: (b: Uint8Array) => { fed.push(b.length); return []; }, close: () => {} };
-    register(state);
-    const a = connect(state);
-    const b = connect(state);
-    a.socket.message(msg({ type: 'asr_init', id: 1 }));
-    await a.h.settled();
-    b.socket.message(msg({ type: 'asr_init', id: 1 }));
-    await b.h.settled();
-    a.socket.message(new Uint8Array(4));
-    b.socket.message(new Uint8Array(6));
-    await Promise.all([a.h.settled(), b.h.settled()]);
-    expect(fed).toEqual([6]);
-    a.socket.close(); b.socket.close();
-    await Promise.all([a.h.done, b.h.done]);
-  });
-
-  it('asr_flush and vad_mark from a connection whose model was replaced do nothing', async () => {
-    const state = createState();
-    let gen = 0;
-    const calls: string[] = [];
-    state.asr_engine = {
-      get generation() { return gen; }, init: async () => { gen++; return 1; }, feed: () => [], close: () => {},
-      flush: () => { calls.push('flush'); return []; }, mark: (e: string) => { calls.push(`mark:${e}`); return []; },
-    };
-    register(state);
-    const a = connect(state);
-    const b = connect(state);
-    a.socket.message(msg({ type: 'asr_init', id: 1 }));
-    await a.h.settled();
-    b.socket.message(msg({ type: 'asr_init', id: 1 }));
-    await b.h.settled();
-    a.socket.message(msg({ type: 'asr_flush', id: 5 }));
-    a.socket.message(msg({ type: 'vad_mark', event: 'end' }));
-    b.socket.message(msg({ type: 'asr_flush', id: 6 }));
-    await Promise.all([a.h.settled(), b.h.settled()]);
-    expect(calls).toEqual(['flush']);                                   // only the owner's flush reached the engine
-    a.socket.close(); b.socket.close();
-    await Promise.all([a.h.done, b.h.done]);
-  });
 
   it('a queued asr_init whose connection has closed loads nothing', async () => {
     const state = createState();
@@ -300,7 +236,7 @@ describe('one engine, several connections', () => {
     let closed = 0;
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
-    state.asr_engine = { generation: 0, init: async () => { inits++; if (inits === 1) await gate; return 1; }, feed: () => [], close: () => { closed++; } };
+    state.makeAsrEngine = () => ({ init: async () => { inits++; if (inits === 1) await gate; return 1; }, feed: () => [], close: () => { closed++; } });
     register(state);
     const a = connect(state);
     const b = connect(state);
@@ -320,10 +256,10 @@ describe('one engine, several connections', () => {
     const state = createState();
     let running = 0;
     let maxRunning = 0;
-    state.asr_engine = {
-      generation: 0, feed: () => [], close: () => {},
+    state.makeAsrEngine = () => ({
+      feed: () => [], close: () => {},
       init: async () => { running++; maxRunning = Math.max(maxRunning, running); await new Promise((r) => setTimeout(r, 30)); running--; return 1; },
-    };
+    });
     register(state);
     const a = connect(state);
     const b = connect(state);
@@ -356,8 +292,7 @@ describe('a real engine on one connection', () => {
     };
     engineSeams.measureRtf = async () => null;
     const state: EngineState = createState();
-    state.asr_engine = new AsrEngine();
-    register(state);
+    register(state);                                                // each connection's session: a real AsrEngine on the pool
     const socket = new FakeSocket();
     return { state, socket, h: attach(state, socket, () => {}) };
   };
@@ -412,5 +347,195 @@ describe('a real engine on one connection', () => {
     expect(out.at(-1)).toEqual({ type: 'ok', id: 2 });               // flush answers after both results
     socket.close();
     await h.done;
+  });
+});
+
+describe('sessions per connection, sharing loaded models', () => {
+  const connect = (state: EngineState) => {
+    const socket = new FakeSocket();
+    return { socket, h: attach(state, socket, () => {}) };
+  };
+  const resultsOf = (socket: FakeSocket) => socket.json().filter((m) => m.type === 'result').map((m) => m.text);
+
+  /** An offline model: each run answers in the language it was given. */
+  class LangBackend implements AsrBackendLike {
+    languages: Array<string | null> = [];
+    unloads = 0;
+    async transcribe(_samples: Float32Array, language: string | null) {
+      this.languages.push(language);
+      return new AsrResult(`heard in ${language}`);
+    }
+    unload() { this.unloads++; }
+  }
+
+  /** A stream that counts what it was fed; it ends with its language. `closed`: abandoned by the engine. */
+  class RecordingStream implements AsrStreamLike {
+    fed = 0;
+    closed = false;
+    constructor(readonly language: string | null) {}
+    feed(samples: Float32Array) { this.fed += samples.length; }
+    drain() { return [] as string[]; }
+    end() { return `said in ${this.language}`; }
+    abort() { this.closed = true; }
+  }
+
+  /** A streaming model: every stream it opens is kept. */
+  class StreamBackend implements AsrBackendLike {
+    readonly STREAMING = true;
+    streams: RecordingStream[] = [];
+    unloads = 0;
+    async transcribe() { return new AsrResult(''); }
+    openStream(language: string | null) {
+      const s = new RecordingStream(language);
+      this.streams.push(s);
+      return s;
+    }
+    unload() { this.unloads++; }
+  }
+
+  /** Every resolve answers one plan on `backendName`, every load answers `backend`; returns the load count. */
+  const oneModel = (backend: AsrBackendLike, backendName: string) => {
+    let loads = 0;
+    const p = { backend: backendName, tier: 'cpu', device: 'cpu', computeType: 'q8_0', artifact: 'org/repo/m.gguf', rank: 1 } as unknown as Plan;
+    engineSeams.resolve = async () => [p];
+    engineSeams.makeBackend = (name) => ({ STREAMING: name === 'native_asr_stream' });
+    engineSeams.loadMeasured = async (plans) => { loads++; return [backend, plans[0], null, null]; };
+    engineSeams.measureRtf = async () => null;
+    return () => loads;
+  };
+
+  const init = (language: string, model = 'sense-voice') => msg({ type: 'asr_init', id: 1, model, language, sampleRate: 16000 });
+
+  it('two connections with the same offline model share one load, and each result is in its own language', async () => {
+    const state = createState();
+    register(state);
+    const backend = new LangBackend();
+    const loads = oneModel(backend, 'native_asr');
+    const a = connect(state);
+    const b = connect(state);
+    a.socket.message(init('en'));
+    b.socket.message(init('ja'));
+    await Promise.all([a.h.settled(), b.h.settled()]);
+    for (const { socket } of [a, b]) {
+      socket.message(msg({ type: 'vad_mark', event: 'start' }));
+      socket.message(pcm(1600, 1));
+      socket.message(msg({ type: 'vad_mark', event: 'end' }));
+      socket.message(msg({ type: 'asr_flush', id: 2 }));
+    }
+    await Promise.all([a.h.settled(), b.h.settled()]);
+    expect(loads()).toBe(1);
+    expect([resultsOf(a.socket), resultsOf(b.socket)]).toEqual([['heard in en'], ['heard in ja']]);
+    expect([...backend.languages].sort()).toEqual(['en', 'ja']);
+    a.socket.close();
+    b.socket.close();
+    await Promise.all([a.h.done, b.h.done]);
+    expect(backend.unloads).toBe(1);
+  });
+
+  it('two connections with the same streaming model share one load, each with its own stream', async () => {
+    const state = createState();
+    register(state);
+    const backend = new StreamBackend();
+    const loads = oneModel(backend, 'native_asr_stream');
+    const a = connect(state);
+    const b = connect(state);
+    a.socket.message(init('en', 'voxtral-mini-4b-realtime'));
+    b.socket.message(init('ja', 'voxtral-mini-4b-realtime'));
+    await Promise.all([a.h.settled(), b.h.settled()]);
+    expect([loads(), backend.streams.map((s) => s.language)]).toEqual([1, ['en', 'ja']]);
+    a.socket.message(pcm(1600, 1));
+    b.socket.message(pcm(3200, 1));
+    await vi.waitFor(() => expect(backend.streams.map((s) => s.fed)).toEqual([1600, 3200]));
+    a.socket.close();
+    b.socket.close();
+    await Promise.all([a.h.done, b.h.done]);
+    expect(backend.unloads).toBe(1);
+  });
+
+  it("one session closing keeps the shared model and the other session's stream", async () => {
+    const state = createState();
+    register(state);
+    const backend = new StreamBackend();
+    oneModel(backend, 'native_asr_stream');
+    const a = connect(state);
+    const b = connect(state);
+    a.socket.message(init('en', 'voxtral-mini-4b-realtime'));
+    b.socket.message(init('ja', 'voxtral-mini-4b-realtime'));
+    await Promise.all([a.h.settled(), b.h.settled()]);
+    a.socket.close();
+    await a.h.done;
+    expect(backend.unloads).toBe(0);
+    expect(backend.streams.map((s) => s.closed)).toEqual([true, false]);
+    b.socket.message(msg({ type: 'vad_mark', event: 'start' }));
+    b.socket.message(pcm(1600, 1));
+    b.socket.message(msg({ type: 'vad_mark', event: 'end' }));
+    await vi.waitFor(() => expect(resultsOf(b.socket)).toEqual(['said in ja']));
+    expect(backend.streams[1].fed).toBe(1600);
+    b.socket.close();
+    await b.h.done;
+    expect(backend.unloads).toBe(1);
+  });
+
+  it("a new connection's init before the old one's close keeps one load", async () => {
+    const state = createState();
+    register(state);
+    const backend = new LangBackend();
+    const loads = oneModel(backend, 'native_asr');
+    const a = connect(state);
+    a.socket.message(init('en'));
+    await a.h.settled();
+    const b = connect(state);
+    b.socket.message(init('ja'));                                    // a window reload: the new socket inits
+    a.socket.close();                                                // as the old one closes
+    await Promise.all([b.h.settled(), a.h.done]);
+    expect([loads(), backend.unloads]).toEqual([1, 0]);
+    b.socket.message(msg({ type: 'vad_mark', event: 'start' }));
+    b.socket.message(pcm(1600, 1));
+    b.socket.message(msg({ type: 'vad_mark', event: 'end' }));
+    b.socket.message(msg({ type: 'asr_flush', id: 2 }));
+    await b.h.settled();
+    expect(resultsOf(b.socket)).toEqual(['heard in ja']);
+    b.socket.close();
+    await b.h.done;
+    expect([loads(), backend.unloads]).toEqual([1, 1]);
+  });
+
+  it('a second asr_init on one connection closes its session without waiting for the unload, and starts a new one', async () => {
+    const state = createState();
+    const made: Array<{ closes: unknown[]; fed: number }> = [];
+    state.makeAsrEngine = () => {
+      const eng = {
+        closes: [] as unknown[], fed: 0,
+        resolvesToStreaming: async () => false, init: async () => 1,
+        feed: () => { eng.fed++; return []; },
+        close: (opts?: unknown) => { eng.closes.push(opts); },
+      };
+      made.push(eng);
+      return eng;
+    };
+    register(state);
+    const a = connect(state);
+    a.socket.message(init('en'));
+    a.socket.message(init('ja'));
+    a.socket.message(pcm(160));
+    await a.h.settled();
+    expect(made.map((e) => [e.closes, e.fed])).toEqual([[[{ waitUnload: false }], 0], [[], 1]]);
+    a.socket.close();
+    await a.h.done;
+    expect(made.map((e) => e.closes.length)).toEqual([1, 1]);        // the connection's close closes only the current one
+  });
+
+  it('asr_flush and vad_mark on a connection with no session answer as before', async () => {
+    const state = createState();
+    let made = 0;
+    state.makeAsrEngine = () => { made++; return new FakeAsr(); };
+    register(state);
+    const { call } = (() => {
+      const conn = new Conn(new FakeSocket());
+      return { call: (m: Record<string, unknown>) => handleMessage(state, msg(m), null, conn) };
+    })();
+    expect((await call({ type: 'asr_flush', id: 3 }))[0]).toEqual({ type: 'ok', id: 3 });
+    expect((await call({ type: 'vad_mark', event: 'end' }))[0]).toBeNull();
+    expect(made).toBe(0);
   });
 });
