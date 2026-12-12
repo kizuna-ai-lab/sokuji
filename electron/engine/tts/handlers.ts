@@ -98,6 +98,21 @@ export async function ttsTeardown(state: EngineState, conn: Conn | null): Promis
   await release(null, eng);
 }
 
+/**
+ * A connection's close: its speech stops now; its engine unloads on the inits' queue, after any load in flight, whose
+ * memory reading would otherwise count this unload as its own saving. (An init's own teardown stays inline: it already
+ * holds that queue.)
+ */
+async function closeLeg(state: EngineState, conn: Conn): Promise<void> {
+  activeOf(conn)?.controller.abort();
+  try {
+    (conn.ctx.get('tts_engine') as TtsEngineLike | undefined)?.cancelActive?.();
+  } catch {
+    // the teardown below still closes it
+  }
+  await exclusive(state, 'load', () => ttsTeardown(state, conn));
+}
+
 export const ttsInitHandler: Handler = (state, msg, binary, conn) => exclusive(state, 'load', () => initTts(state, msg, binary, conn));
 
 const initTts: Handler = async (state, msg, _binary, conn) => {
@@ -107,7 +122,7 @@ const initTts: Handler = async (state, msg, _binary, conn) => {
   const ctx = ctxOf(state, conn);
   if (conn && !ctx.get('tts_teardown_armed')) {                    // once per connection: it closes whichever engine is current then
     ctx.set('tts_teardown_armed', true);
-    conn.onClose(() => ttsTeardown(state, conn));
+    conn.onClose(() => closeLeg(state, conn));
   }
   // This connection's previous engine goes first (whichever leg it served), then the leg's current holder, if another
   // connection: both free their model before the new one loads.

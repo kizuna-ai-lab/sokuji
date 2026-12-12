@@ -462,6 +462,35 @@ describe('teardown', () => {
     expect(ttsLegsOf(state).size).toBe(0);
   });
 
+  it("a leg that disconnects while another leg loads stops speaking at once and unloads after that load", async () => {
+    const order: string[] = [];
+    let openGate!: () => void;
+    const gate = new Promise<void>((r) => { openGate = r; });
+    const state = stateWith((key) => ({
+      sampleRate: 24000, resolved: null,
+      init: async () => { if (key === 'tts|participant') { order.push('participant load starts'); await gate; order.push('participant load ends'); } return 1; },
+      cancelActive: () => { order.push(`${key} cancel`); },
+      close: () => { order.push(`${key} close`); },
+    }));
+    const a = new FakeSocket();
+    const ha = attach(state, a, () => {});
+    a.message(JSON.stringify({ type: 'tts_init', id: 1, leg: 'speaker', model: 'm' }));
+    await ha.settled();
+    const b = new FakeSocket();
+    const hb = attach(state, b, () => {});
+    b.message(JSON.stringify({ type: 'tts_init', id: 1, leg: 'participant', model: 'm' }));
+    await vi.waitFor(() => expect(order).toContain('participant load starts'));
+    a.close();
+    await vi.waitFor(() => expect(order).toContain('tts|speaker cancel'));
+    expect(order).not.toContain('tts|speaker close');                 // its unload waits for the load in flight
+    openGate();
+    await ha.done;
+    await hb.settled();
+    expect(order).toEqual(['participant load starts', 'tts|speaker cancel', 'participant load ends', 'tts|speaker cancel', 'tts|speaker close']);
+    b.close();
+    await hb.done;
+  });
+
   it('stops streaming when the owner disconnects', async () => {
     const b = streamBackend();
     b.gated = true;
