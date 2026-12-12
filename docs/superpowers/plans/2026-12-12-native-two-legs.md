@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- The approach is B: shared models (owner, card 240a3a28). The participant leg speaks with the default voice (owner, card 9c205bb7). A native engine release is allowed (owner, 2026-12-11 17:07Z).
+- The approach is B: shared models (owner). The participant leg speaks with the default voice (owner). A native engine release is allowed (owner, 2026-12-11 17:07Z).
 - The only native change is ASR streaming: any number of open streams per model, each with its own `transcribe_session`. No signature change; ABI stays 4; native version `1.8.0` → `1.9.0`. Translation and TTS native code do not change.
 - Pushing the tag `native-v1.9.0` and opening the PR both need the owner's explicit OK at that time. Pushing the branch is part of opening the PR.
 - Local Native's units keep `faceToFace: false`; "Face to face" keeps falling back to "Both".

@@ -125,8 +125,8 @@ The engine run the app's way (one socket per stage per leg, real models, ja↔en
 
 ## Decided by the owner
 
-- Approach B, shared models (card 240a3a28).
-- The participant leg speaks with the default voice, not the stored one (card 9c205bb7, option a). A voice per direction, like Local Inference (#619), waits until someone asks.
+- Approach B, shared models.
+- The participant leg speaks with the default voice, not the stored one. A voice per direction, like Local Inference (#619), waits until someone asks.
 - A native engine release is fine (2026-12-11 17:07Z), so streaming recognition models are shared too instead of loading a second copy.
 
 ## Left to the builder
