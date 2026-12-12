@@ -156,12 +156,55 @@ describe('translate', () => {
     await expect(new TranslateEngine().translate('hello')).rejects.toThrow('not loaded');
   });
 
+  /** `b`'s first call holds the model until the returned function is called. */
+  const holdFirst = (b: RecordingBackend) => {
+    let finish!: () => void;
+    const held = new Promise<void>((r) => { finish = r; });
+    const real = b.translate.bind(b);
+    let n = 0;
+    b.translate = async (...args: Parameters<RecordingBackend['translate']>) => {
+      if (n++ === 0) { await held; return ['first', 0] as [string, number]; }
+      return real(...args);
+    };
+    return () => finish();
+  };
+
   it('a call whose signal is aborted when its turn comes never reaches the backend', async () => {
     const b = new RecordingBackend();
     const eng = await loaded(b);
     const ac = new AbortController();
     ac.abort();
     expect(await eng.translate('hello', '', false, { signal: ac.signal })).toEqual(['', 0]);
+    expect(b.calls).toEqual([]);
+  });
+
+  it('a call aborted while it waits in the lane never reaches the backend', async () => {
+    const b = new RecordingBackend();
+    const eng = await loaded(b);
+    const release = holdFirst(b);
+    const first = eng.translate('one');
+    const ac = new AbortController();
+    const second = eng.translate('two', '', false, { signal: ac.signal });   // live when it joins the lane
+    await Promise.resolve();
+    ac.abort();
+    release();
+    expect(await first).toEqual(['first', expect.any(Number)]);
+    expect(await second).toEqual(['', 0]);
+    expect(b.calls).toEqual([]);                                      // the held first call is not recorded
+  });
+
+  it("a call still waiting in the lane when its session closes never reaches the backend", async () => {
+    const b = new RecordingBackend();
+    const eng = await loaded(b);
+    const release = holdFirst(b);
+    const first = eng.translate('one');
+    await new Promise((r) => setTimeout(r, 0));                       // the first call is running on the model
+    const second = eng.translate('two');                              // no signal
+    const closed = eng.close();
+    release();
+    await closed;
+    expect(await first).toEqual(['first', expect.any(Number)]);
+    expect(await second).toEqual(['', 0]);
     expect(b.calls).toEqual([]);
   });
 

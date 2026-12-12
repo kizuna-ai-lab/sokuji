@@ -94,7 +94,8 @@ export class TranslateEngine {
     if (entry === null) throw new Error('the translation model is not loaded (translate_init first)');
     const { src, tgt } = this;
     return entry.lane(async () => {
-      if (opts.signal?.aborted) return ['', 0];                 // cancelled while queued: never reaches the backend
+      // Cancelled, or its session closed or re-inited, while queued: never reaches the backend (which may be unloaded).
+      if (opts.signal?.aborted || this.entry !== entry) return ['', 0];
       const t0 = engineSeams.now();
       const [out] = await entry.backend.translate(text, systemPrompt, src, tgt, { wrap: wrapTranscript, ...opts });
       return [out, Math.trunc(engineSeams.now() - t0)] as [string, number];
