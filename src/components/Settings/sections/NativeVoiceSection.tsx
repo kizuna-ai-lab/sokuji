@@ -130,7 +130,10 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
   // A session starting while the panel is open: the preview's model is loaded
   // on its own `preview` leg, beside the session's (GBs for Qwen3-TTS or
   // IndexTTS2), so it goes now. A preview after the session makes a new one.
+  // Read by a preview that was waiting (for its clip) when the session started: it must not open a client then.
+  const sessionActiveRef = useRef(isSessionActive);
   useEffect(() => {
+    sessionActiveRef.current = isSessionActive;
     if (!isSessionActive) return;
     previewTtsRef.current?.close();
     previewTtsRef.current = null;
@@ -337,6 +340,7 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
       // checked BEFORE creating a connection, so a request about to bail
       // here never pays for one.
       if (synthInFlightRef.current) return null;
+      if (sessionActiveRef.current) return null;
       if (!previewTtsRef.current) previewTtsRef.current = createPreviewTts();
       synthInFlightRef.current = true;
       try {
@@ -390,6 +394,8 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
     // checked BEFORE creating a connection, so a request about to fall back
     // to the clip here never pays for one.
     if (synthInFlightRef.current) return signal?.aborted ? null : clip;
+    // A session started while the clip was being read: previews wait for it to stop.
+    if (sessionActiveRef.current) return null;
 
     if (!previewTtsRef.current) previewTtsRef.current = createPreviewTts();
 

@@ -13,7 +13,7 @@
  * by VoiceLibrarySection.test.tsx.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import NativeVoiceSection, { validateVoiceClip } from './NativeVoiceSection';
 import { VoiceCaptureError, type NativeVoiceStore } from '../../../lib/local-inference/native/nativeVoiceStores';
 import { VoiceImportError } from '../../../lib/local-inference/voiceStorage';
@@ -559,6 +559,31 @@ describe('NativeVoiceSection', () => {
       rerender(<NativeVoiceSection {...baseProps} store={store} isSessionActive={false} />);
       fireEvent.click(within(rowFor('Bella')).getByRole('button', { name: /play/i }));
       await waitFor(() => expect(createPreviewTts).toHaveBeenCalledTimes(2));
+    });
+
+    it('a clone preview whose clip arrives after a session started never opens a preview client', async () => {
+      // The clip is read before the synthesis: a session that starts meanwhile has already closed the old client, and
+      // a new one opened now would load a preview model beside the session's for the whole session.
+      stubWebAudio();
+      const synthesize = vi.fn().mockResolvedValue({ audio: new Float32Array([0.25]), sampleRate: 24000 });
+      vi.mocked(createPreviewTts).mockReturnValue({ synthesize, close: vi.fn() });
+      let answerClip!: (v: unknown) => void;
+      const store = storeWithClip({
+        resolveApply: vi.fn().mockReturnValue(new Promise((r) => { answerClip = r; })),
+      });
+
+      const { rerender } = render(<NativeVoiceSection {...baseProps} store={store} />);
+      openPicker();
+      await inGrid().findByRole('button', { name: 'MyClone' });
+      fireEvent.click(within(rowFor('MyClone')).getByRole('button', { name: /play/i }));
+      await waitFor(() => expect(store.resolveApply).toHaveBeenCalledTimes(1));
+
+      rerender(<NativeVoiceSection {...baseProps} store={store} isSessionActive />);
+      await act(async () => {
+        answerClip({ kind: 'clip', audio: new Float32Array([0.5]), sampleRate: 16000, transcript: 'hi' });
+      });
+      expect(createPreviewTts).not.toHaveBeenCalled();
+      expect(synthesize).not.toHaveBeenCalled();
     });
 
     it('does not start a second overlapping synthesize while one is already in flight for another voice', async () => {
