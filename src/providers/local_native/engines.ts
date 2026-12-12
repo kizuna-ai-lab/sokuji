@@ -47,7 +47,7 @@ export interface NativeAsrLike {
   dispose(): void;
   /** The cumulative hypothesis for the utterance, never a delta. `live` only when the engine sent a stable length (an offline model's re-run). */
   onPartialResult: ((text: string, live?: LivePartial) => void) | null;
-  onResult: ((r: { text: string; durationMs: number; recognitionTimeMs: number; rerun?: AsrRerunStats }) => void) | null;
+  onResult: ((r: { text: string; durationMs: number; recognitionTimeMs: number; queuedMs?: number; rerun?: AsrRerunStats }) => void) | null;
   /** An id-less error push: one chunk failed, the engine goes on. */
   onError: ((message: string) => void) | null;
   onClosed: ((message: string) => void) | null;
@@ -124,7 +124,7 @@ export function nativeAsr(clock: Clock, conn: ISidecarConnection = new SidecarCo
     dispose: () => client.dispose(),
   };
   client.onPartialResult = (text, live) => (live ? asr.onPartialResult?.(text, live) : asr.onPartialResult?.(text));
-  client.onResult = (r) => asr.onResult?.({ text: r.text, durationMs: r.durationMs, recognitionTimeMs: r.recognitionTimeMs, ...(r.rerun ? { rerun: r.rerun } : {}) });
+  client.onResult = (r) => asr.onResult?.({ text: r.text, durationMs: r.durationMs, recognitionTimeMs: r.recognitionTimeMs, ...(r.queuedMs ? { queuedMs: r.queuedMs } : {}), ...(r.rerun ? { rerun: r.rerun } : {}) });
   client.onError = (message) => asr.onError?.(message);
   conn.onClose((error) => asr.onClosed?.(error.message));
   return asr;

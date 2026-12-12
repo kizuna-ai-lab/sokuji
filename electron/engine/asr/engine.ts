@@ -523,10 +523,12 @@ export class AsrEngine {
    * that sent a partial gets a result even when it ends empty (`text: ''`), so the client takes back what it showed.
    * `extraMs` is added to recognitionTimeMs: audio already sent after the segment's end (a cap cut back at a pause).
    * The run waits its turn on the model; recognitionTimeMs starts with that turn, not with a wait behind another
-   * session's call.
+   * session's call. `queuedMs`, stated when not 0, is how long the segment waited from its cut to its run: the
+   * client adds it to recognitionTimeMs to place when the segment was heard.
    */
   private cut(utt: Utterance | null, extraMs = 0): Promise<AsrEvent[]> {
     if (this.seg.length === 0) return Promise.resolve([]);
+    const cutAt = engineSeams.now();
     const samples = concat(this.seg, this.segLen);
     const start = this.segStart;
     this.seg = [];
@@ -537,8 +539,10 @@ export class AsrEngine {
     const commit = utt?.commit ?? null;
     return this.onChain(async (): Promise<AsrEvent[]> => {
       if (entry === null) return [];
+      let queued = 0;
       const [hypothesis, ms] = await entry.lane(async (): Promise<[string, number]> => {
         const t0 = engineSeams.now();
+        queued = Math.trunc(t0 - cutAt);
         const heard = (await entry.backend.transcribe(samples, language, style)).text;
         return [heard, engineSeams.now() - t0];
       });
@@ -549,6 +553,7 @@ export class AsrEngine {
         type: 'result', ...(utt !== null ? { rerun: this.rerunStats(utt) } : {}), text, startSample: Math.trunc(start),
         durationMs: Math.trunc((samples.length / TARGET_RATE) * 1000),
         recognitionTimeMs: Math.trunc(ms) + extraMs,
+        ...(queued > 0 ? { queuedMs: queued } : {}),
       }];
     });
   }

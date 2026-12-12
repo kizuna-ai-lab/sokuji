@@ -1792,7 +1792,20 @@ describe('two sessions on one model', () => {
     expect(h.backend.calls).toHaveLength(2);
     h.clock.ms += 300;
     h.backend.answer(1, 'a words');
-    expect(await end).toMatchObject([{ type: 'result', text: 'a words', recognitionTimeMs: 300 }]);
+    expect(await end).toMatchObject([{ type: 'result', text: 'a words', recognitionTimeMs: 300, queuedMs: 1000 }]);
+  });
+
+  it('a final that did not wait states no queuedMs', async () => {
+    const h = await twoSessions(false);
+    await h.a.mark('start');
+    void speak(h.a, 0.3);
+    const end = h.a.mark('end');
+    await tick();
+    h.clock.ms += 300;
+    h.backend.answer(0, 'a words');
+    const [result] = await end;
+    expect(result).toMatchObject({ type: 'result', text: 'a words', recognitionTimeMs: 300 });
+    expect('queuedMs' in result).toBe(false);
   });
 
   it('a re-run aborted while it waits on the lane never reaches the model, and counts as aborted, not as a strike', async () => {

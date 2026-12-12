@@ -132,7 +132,7 @@ export type VadMarkEvent = 'start' | 'end' | 'cancel' | 'confirm';
 export interface AsrPartialMsg { type: 'partial'; text: string; stableLen?: number; durationMs?: number; recognitionTimeMs?: number; seg?: number; }
 /** What an utterance's re-runs cost (the engine's `RerunStats`), sent with its result while `partials` is on. */
 export interface AsrRerunStats { runs: number; aborted: number; failed: number; p50Ms: number | null; maxMs: number | null; intervalMs: [number, number] | null; stopped: boolean; off: boolean }
-export interface AsrResultMsg { type: 'result'; text: string; startSample?: number; durationMs: number; recognitionTimeMs: number; rerun?: AsrRerunStats; }
+export interface AsrResultMsg { type: 'result'; text: string; startSample?: number; durationMs: number; recognitionTimeMs: number; queuedMs?: number; rerun?: AsrRerunStats; }
 export type NativeModelState = 'ready' | 'absent';
 export interface ModelStatusResultMsg { type: 'model_status_result'; id: number; statuses: Record<string, NativeModelState>; }
 export interface ModelDeleteResultMsg { type: 'model_delete_result'; id: number; model: string; freed: number; }

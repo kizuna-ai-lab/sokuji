@@ -606,7 +606,7 @@ class NativeSession implements AdapterSession {
     this.enqueue({ text: sealed, origin: segment.origin, fill: false });
   }
 
-  private final(result: { text: string; durationMs: number; recognitionTimeMs: number; rerun?: AsrRerunStats }): void {
+  private final(result: { text: string; durationMs: number; recognitionTimeMs: number; queuedMs?: number; rerun?: AsrRerunStats }): void {
     if (this.ended) return;
     const text = result.text.trim();
     if (!text) {
@@ -621,6 +621,7 @@ class NativeSession implements AdapterSession {
       modelId: this.config.asr.modelId,
       durationMs: result.durationMs,
       recognitionTimeMs: result.recognitionTimeMs,
+      ...(result.queuedMs ? { queuedMs: result.queuedMs } : {}),
       ...(result.durationMs > 0 ? { rtf: Math.round((result.recognitionTimeMs / result.durationMs) * 1000) / 1000 } : {}),
       ...(result.rerun ? { rerun: result.rerun } : {}),
     });
@@ -667,16 +668,17 @@ class NativeSession implements AdapterSession {
 
   /**
    * When the utterance a final ends was heard, on the run's clock: LocalInference's offline rule — the result comes
-   * after recognition, so its span ends when recognition began and starts its length before. None without a length,
+   * after recognition, so its span ends when recognition began and starts its length before; a wait for the model
+   * (behind the other side's call, `queuedMs`) moves it back by as much. None without a length,
    * and none from a streaming recognizer: the engine reports the audio fed to its stream so far, not this utterance's
    * length, so a later final would be spread back toward the session's start.
    */
-  private heardSpan(result: { durationMs: number; recognitionTimeMs: number }, text: string): HeardSpan | null {
+  private heardSpan(result: { durationMs: number; recognitionTimeMs: number; queuedMs?: number }, text: string): HeardSpan | null {
     if (this.config.asr.streaming) return null;
     const duration = result.durationMs;
     if (!(Number.isFinite(duration) && duration > 0)) return null;
-    const recognition = Number.isFinite(result.recognitionTimeMs) ? Math.max(0, result.recognitionTimeMs) : 0;
-    const endAt = this.request.clock.now() - recognition;
+    const ms = (v: number | undefined) => (v !== undefined && Number.isFinite(v) ? Math.max(0, v) : 0);
+    const endAt = this.request.clock.now() - ms(result.recognitionTimeMs) - ms(result.queuedMs);
     return { startAt: endAt - duration, endAt, total: weightOfText(text), taken: 0 };
   }
 
