@@ -55,14 +55,18 @@ const sessionOf = (conn: Conn | undefined) => conn?.ctx.get('asr_engine') as Asr
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Sends a pending batch of events when it arrives; a failure becomes an error message on the connection. */
-function deliver(conn: Conn | undefined, pending: Promise<AsrEvent[]> | AsrEvent[]): Promise<void> {
+/**
+ * Sends a pending batch of `eng`'s events when it arrives; a failure becomes an error message on the connection. A
+ * session a re-init has replaced by then says nothing: its text is in the old language or for the old model.
+ */
+function deliver(conn: Conn | undefined, eng: AsrEngineLike, pending: Promise<AsrEvent[]> | AsrEvent[]): Promise<void> {
+  const current = () => sessionOf(conn) === eng;
   return Promise.resolve(pending).then(
     async (events) => {
-      for (const e of events) await conn?.send(e);
+      for (const e of events) if (current()) await conn?.send(e);
     },
     async (e) => {
-      await conn?.send({ type: 'error', message: errorText(e) });
+      if (current()) await conn?.send({ type: 'error', message: errorText(e) });
     },
   ).catch(() => {});                       // a send that fails has nowhere left to report
 }
@@ -84,6 +88,8 @@ async function teardown(conn: Conn): Promise<void> {
 export const asrInitHandler: Handler = (state, msg, binary, conn) => exclusive(state, 'load', () => initAsr(state, msg, binary, conn));
 
 const initAsr: Handler = async (state, msg, _binary, conn) => {
+  // A session lives on its connection (its model is let go when that closes): there is none to own one without it.
+  if (!conn) return [{ type: 'error', id: msg.id, message: 'asr_init needs a connection' }, null];
   if (conn.closed) return [null, null];                             // queued behind another init and the client left: no one to own a model
   // A second init replaces this connection's session. The old one lets go without waiting: its unload is queued
   // behind this very init, so re-initialising with the same model keeps its one load; a different model unloads it
@@ -124,7 +130,7 @@ const initAsr: Handler = async (state, msg, _binary, conn) => {
   } else {
     ms = await eng.init(model, language, sampleRate, device, pin, partials, style);
     conn.ctx.set('on_binary', (data: Uint8Array) => {
-      void deliver(conn, eng.feed(data));
+      void deliver(conn, eng, eng.feed(data));
       return [];
     });
   }
@@ -144,7 +150,7 @@ export const asrFlushHandler: Handler = async (_state, msg, _binary, conn) => {
 export const vadMarkHandler: Handler = async (_state, msg, _binary, conn) => {
   const eng = sessionOf(conn);
   if (!eng) return [null, null];
-  void deliver(conn, eng.mark?.(String(msg.event ?? ''), typeof msg.back === 'number' ? msg.back : undefined) ?? []);
+  void deliver(conn, eng, eng.mark?.(String(msg.event ?? ''), typeof msg.back === 'number' ? msg.back : undefined) ?? []);
   return [null, null];
 };
 

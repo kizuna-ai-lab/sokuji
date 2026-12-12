@@ -736,6 +736,45 @@ describe('sessions per connection, sharing loaded models', () => {
     expect(made.map((e) => e.closes.length)).toEqual([1, 1]);        // the connection's close closes only the current one
   });
 
+  it("a replaced session's pending result or error is dropped; the new session's results still arrive", async () => {
+    const state = createState();
+    const ends: Array<{ resolve: (e: AsrEvent[]) => void; reject: (e: unknown) => void }> = [];
+    state.makeAsrEngine = () => ({
+      resolvesToStreaming: async () => false, init: async () => 1,
+      feed: () => [],
+      mark: (event: string) => (event === 'end'
+        ? new Promise<AsrEvent[]>((resolve, reject) => { ends.push({ resolve, reject }); })
+        : []),
+      close: () => {},
+    });
+    register(state);
+    const a = connect(state);
+    a.socket.message(init('en'));
+    a.socket.message(msg({ type: 'vad_mark', event: 'end' }));       // a slow English final
+    a.socket.message(msg({ type: 'vad_mark', event: 'end' }));       // and another that will fail
+    await a.h.settled();
+    a.socket.message(init('ja'));
+    a.socket.message(msg({ type: 'vad_mark', event: 'end' }));
+    await a.h.settled();
+    ends[0].resolve([{ type: 'result', text: 'old english', durationMs: 1000, recognitionTimeMs: 100 }]);
+    ends[1].reject(new Error('old failure'));
+    ends[2].resolve([{ type: 'result', text: 'new japanese', durationMs: 1000, recognitionTimeMs: 100 }]);
+    await vi.waitFor(() => expect(resultsOf(a.socket)).toEqual(['new japanese']));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(resultsOf(a.socket)).toEqual(['new japanese']);
+    expect(a.socket.json().filter((m) => m.type === 'error')).toEqual([]);
+    a.socket.close();
+    await a.h.done;
+  });
+
+  it('asr_init without a connection is refused with an error', async () => {
+    const state = createState();
+    state.makeAsrEngine = () => { throw new Error('no engine should be made'); };
+    register(state);
+    const [reply] = await handleMessage(state, init('en'));
+    expect(reply).toEqual({ type: 'error', id: 1, message: 'asr_init needs a connection' });
+  });
+
   it('asr_flush and vad_mark on a connection with no session answer as before', async () => {
     const state = createState();
     let made = 0;
