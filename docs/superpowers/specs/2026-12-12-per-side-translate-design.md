@@ -103,7 +103,7 @@ greys a card. "A side is off" below means a running side with its Translate sett
 ### 6.3 The other switches and the Audio tab
 
 - My row's switches ("The other side hears", "I hear it too") dim with "This side only transcribes." when my side is
-  off; "I hear" dims the same way when the other side is off. Passthrough when my side is off: §6.7. Each row only by its own side's setting (today
+  off; "I hear" dims the same way when the other side is off. Passthrough does not dim when my side is off: §6.7. Each row only by its own side's setting (today
   all of them read the one flag, `sessionSwitches.ts:135-155`).
 - The Audio tab's speech rows follow the same rule: "Translation the other side hears" and "I hear it too" by my side;
   "Translation I hear" by the other side.
@@ -142,9 +142,21 @@ greys a card. "A side is off" below means a running side with its Translate sett
 
 ### 6.7 My voice into the virtual microphone when my side is off
 
-OPEN, for the owner. Today nothing goes into the virtual microphone with Translate off, and Passthrough only runs while
-"The other side hears" is on (`lib/audio/routes.ts:52-58`). In a meeting that listens to Sokuji's virtual microphone,
-turning my side off would then make me silent to the other side. See the question sent with this document.
+Today nothing goes into the virtual microphone with Translate off, and Passthrough only runs while "The other side
+hears" is on (`lib/audio/routes.ts:52-58`). In a meeting that listens to Sokuji's virtual microphone, turning my side
+off would then make me silent to the other side.
+
+Decided (owner, 2026-12-12 12:24Z, card aff216ee: "follow the Passthrough switch"):
+- While my side is off, Passthrough works by its own switch and volume, without "The other side hears": on, my
+  microphone goes into the virtual microphone at the Passthrough volume; off, nothing goes in. Nothing is turned on for
+  the user.
+- So with my side off, Passthrough is not dimmed (on my row, in the switch list and on the Audio tab), its volume is
+  usable, and the drawing draws the microphone → virtual microphone line by the switch.
+- The same holds when both sides are off (today's transcription-only session), since my side is off there too (my
+  call).
+- The key's gating stays as today (`passthrough.gate`: only while held under push-to-talk; push-to-translate's
+  managed passthrough while the key is up). Builder's call if a mode turns out to make no sense with my side off.
+- With my side on, nothing changes: Passthrough still needs "The other side hears".
 
 ## 7. The plan and the run
 
