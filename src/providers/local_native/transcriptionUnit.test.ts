@@ -125,9 +125,9 @@ describe('admission', () => {
     expect(areNativeTranscriptionConfigs({})).toBe(false);
   });
 
-  it('refuses two legs and admits one', () => {
+  it('admits both legs', () => {
     expect(admitNativeTranscription({ speaker: aloneConfig() })).toBe(true);
-    expect(admitNativeTranscription({ speaker: aloneConfig(), participant: aloneConfig() })).toEqual({ refused: 'Local Native transcribes one side at a time: choose Me or Other.' });
+    expect(admitNativeTranscription({ speaker: aloneConfig(), participant: aloneConfig() })).toBe(true);
   });
 });
 
@@ -164,7 +164,7 @@ describe('a session of the Local Native transcription unit', () => {
   it('refuses at start a config that would translate or speak, before any seam is made', async () => {
     for (const config of [
       aloneConfig({ translation: { modelId: 'mt-a', device: 'auto', instructions: '', wrapTranscript: true } }),
-      aloneConfig({ tts: { modelId: 'tts-a', device: 'auto', speed: 1, voice: '', capability: null } }),
+      aloneConfig({ tts: { modelId: 'tts-a', device: 'auto', speed: 1, voice: '', capability: null, leg: 'speaker' } }),
       aloneConfig({ transcribesAlone: undefined }),
     ]) {
       const fakes = createFakeNativeEngines();

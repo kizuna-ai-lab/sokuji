@@ -29,8 +29,15 @@ export interface AsrStreamLike {
   drain(): string[];
   end(): Promise<string> | string;
   abort(): void;
+  /**
+   * Resolves once the stream holds its session on the model; rejects when the library refused the open, the stream
+   * then aborted. Absent: a stream that is open as soon as it is made.
+   */
+  opened?(): Promise<void>;
   /** Set once the stream died under the engine (a feed the library refused): the engine salvages and reopens. */
   readonly aborted?: boolean;
+  /** Why it died, when known: what the engine tells the connection when it gives up on streams that keep dying. */
+  readonly error?: unknown;
 }
 
 export class NativeAsrBackend {
@@ -113,8 +120,9 @@ export class NativeAsrBackend {
 /**
  * One addon AsrStream behind the engine's contract. `drain()` hands out committed-prefix deltas only (tentative text
  * can still change); `end()` finalizes and returns the full final hypothesis. A feed the library refuses — including a
- * refused open, which the addon reports on the first feed — marks the stream aborted and closes it, freeing the
- * model's one stream slot so the engine can open a new one.
+ * refused open, which the addon reports on the first feed — marks the stream aborted, keeps why in `error` and closes
+ * it, giving its session back to the model (one of several streams open on it); the engine salvages what it said and
+ * opens another, until streams keep dying before they say anything (the engine's DEAD_STREAMS_MAX).
  */
 export class NativeStream implements AsrStreamLike {
   private committed = '';
@@ -125,6 +133,24 @@ export class NativeStream implements AsrStreamLike {
   error: unknown = null;
 
   constructor(private readonly raw: RawStream) {}
+
+  /**
+   * `openStream` returns before the addon opens the stream on the model's worker, where a further stream on a shared
+   * model takes a session of its own (a new one costs ~1.6 GB on Voxtral Realtime). This asks the stream for its text
+   * with no audio: a zero-length feed, which the addon queues behind the open and the library answers without decoding
+   * anything (sk_asr_stream_feed with n = 0 only reads the stream's text). A refused open rejects it with its error.
+   */
+  async opened(): Promise<void> {
+    if (this.done) throw new BackendLoadError('the stream is closed');
+    try {
+      await guarded(this.raw.feed(new Float32Array(0)), FEED_MS, 'asr_open');
+    } catch (e) {
+      this.error = e;
+      this.aborted = true;
+      this.close();
+      throw e;
+    }
+  }
 
   async feed(samples: Float32Array): Promise<void> {
     if (samples.length === 0 || this.done) return;

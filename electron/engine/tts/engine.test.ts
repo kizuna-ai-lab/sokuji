@@ -2,6 +2,7 @@
 /** The TTS engine (ported from sidecar/tests/test_tts_engine.py): init through the resolver, voices, one-shot and streaming output. */
 import '../test/env';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ledgerClaim, ledgerOther, ledgerReset } from '../accel/ledger';
 import type { Plan } from '../planner';
 import type { OnChunk } from './backend';
 import { StreamConverter, dspSeams, restoreDspSeams, toInt16_24kMono } from './dsp';
@@ -107,6 +108,22 @@ describe('init', () => {
     await new TtsEngine().init('moss-tts-nano', 'auto', 'ja');
     expect(loadedWith.length).toBeGreaterThan(0);
     expect(loadedWith.every((l) => l === 'ja')).toBe(true);
+  });
+
+  it('loads and releases the ledger under its own key, defaulting to tts', async () => {
+    ledgerReset();
+    const b = oneShot();
+    stub(b);
+    const keys: string[] = [];
+    engineSeams.loadMeasured = async (plans, key) => { keys.push(key); ledgerClaim(key, 5); return [b, plans[0] ?? plan('fake'), null, null]; };
+    await new TtsEngine().init('piper-en-amy');
+    const leg = new TtsEngine('tts|participant');
+    await leg.init('piper-en-amy');
+    expect(keys).toEqual(['tts', 'tts|participant']);
+    expect(ledgerOther('none')).toBe(10);
+    await leg.close();
+    expect(ledgerOther('none')).toBe(5);              // only the default key's claim is left
+    ledgerReset();
   });
 
   it('hands the language to the backend; close clears the model', async () => {

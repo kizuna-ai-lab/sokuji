@@ -127,6 +127,17 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
   // user leaves the panel.
   const previewTtsRef = useRef<PreviewTtsHandle | null>(null);
   useEffect(() => () => previewTtsRef.current?.close(), []);
+  // A session starting while the panel is open: the preview's model is loaded
+  // on its own `preview` leg, beside the session's (GBs for Qwen3-TTS or
+  // IndexTTS2), so it goes now. A preview after the session makes a new one.
+  // Read by a preview that was waiting (for its clip) when the session started: it must not open a client then.
+  const sessionActiveRef = useRef(isSessionActive);
+  useEffect(() => {
+    sessionActiveRef.current = isSessionActive;
+    if (!isSessionActive) return;
+    previewTtsRef.current?.close();
+    previewTtsRef.current = null;
+  }, [isSessionActive]);
 
   // Guards previewTtsRef's shared client against two overlapping
   // synthesize() calls: nativePreviewTts keeps `client`/`loadedModelId` as
@@ -329,6 +340,7 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
       // checked BEFORE creating a connection, so a request about to bail
       // here never pays for one.
       if (synthInFlightRef.current) return null;
+      if (sessionActiveRef.current) return null;
       if (!previewTtsRef.current) previewTtsRef.current = createPreviewTts();
       synthInFlightRef.current = true;
       try {
@@ -349,8 +361,9 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
         // An abort is the user's own doing (a newer preview, a closed
         // popover) and now actively cancels the sidecar, so the rejection it
         // can produce must not read as a failure. The clone branch below has
-        // always made this distinction; this branch did not.
-        if (signal?.aborted) return null;
+        // always made this distinction; this branch did not. So is a session
+        // starting: it closed the client under this synthesis.
+        if (signal?.aborted || sessionActiveRef.current) return null;
         setPreviewError(t('voiceLibrary.previewFailed', 'Could not synthesize a preview for this voice.'));
         return null;
       } finally {
@@ -382,6 +395,8 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
     // checked BEFORE creating a connection, so a request about to fall back
     // to the clip here never pays for one.
     if (synthInFlightRef.current) return signal?.aborted ? null : clip;
+    // A session started while the clip was being read: previews wait for it to stop.
+    if (sessionActiveRef.current) return null;
 
     if (!previewTtsRef.current) previewTtsRef.current = createPreviewTts();
 
@@ -405,7 +420,8 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
       if (signal?.aborted) return null;
       return result;
     } catch (error) {
-      if (signal?.aborted) return null;
+      // A session starting closed the client under it: nothing is played over the session.
+      if (signal?.aborted || sessionActiveRef.current) return null;
       // The clip is replayed; when the engine refused the voice, its reason is said beside it.
       const reason = voiceRefusalReason(error);
       if (reason !== null) setPreviewError(reason);

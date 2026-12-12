@@ -288,6 +288,28 @@ describe('native_asr_stream', () => {
     await st.feed(new Float32Array(1600));                              // a dead stream takes nothing more
     expect(model().log.filter((e) => (e as unknown[])[0] === 'feed')).toHaveLength(1);
   });
+
+  it('opened() asks the stream for its text with no audio, once the open has been answered', async () => {
+    const b = await streamBackend();
+    const st = b.openStream();
+    const raw = model().streams.at(-1)!;
+    await st.opened();
+    expect(model().log).toEqual([['feed', 0]]);                         // a zero-length feed: nothing decoded
+    expect([st.aborted, raw.closed]).toEqual([false, false]);
+    raw.committed = 'hello';
+    await st.feed(new Float32Array(1600));
+    expect(st.drain()).toEqual(['hello']);                              // the stream goes on as if never asked
+  });
+
+  it('opened() rejects with a refused open (no session for a further stream) and aborts the stream', async () => {
+    const b = await streamBackend();
+    const st = b.openStream();
+    const raw = model().streams.at(-1)!;
+    raw.feedError = 'sk_asr_stream_open: session: out of memory (status -6)';
+    await expect(st.opened()).rejects.toThrow(/out of memory/);
+    expect([st.aborted, raw.closed]).toEqual([true, true]);
+    expect(String(st.error)).toMatch(/out of memory/);
+  });
 });
 
 describe.skipIf(!process.env.SOKUJI_RUN_NATIVE_ASR || !process.env.SOKUJI_NATIVE_DIR)('a real model', () => {

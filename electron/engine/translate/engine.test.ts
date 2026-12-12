@@ -1,7 +1,8 @@
 // @vitest-environment node
-/** The translation engine (ported from sidecar/tests/test_translate_engine.py): init through the resolver, the generation, delegation. */
+/** The translation engine (ported from sidecar/tests/test_translate_engine.py): init through the resolver and the pool, delegation, the lane. */
 import '../test/env';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ModelPool } from '../pool';
 import type { Plan } from '../planner';
 import { TranslateEngine, engineSeams, restoreEngineSeams, type TranslateBackendLike } from './engine';
 import { TRANSLATE_MODELS } from '../catalog';
@@ -9,7 +10,7 @@ import { cachedFilePath } from '../models/hfCache';
 import { supportsLanguage } from '../../../src/lib/local-inference/native/nativeCatalog';
 import { buildDefaultLocalPrompt } from '../../../src/lib/local-inference/prompts';
 
-const plan = (backend: string, device: string, computeType: string) => ({ backend, tier: device, device, computeType, artifact: 'x', rank: 1 } as unknown as Plan);
+const plan = (backend: string, device: string, computeType: string, artifact = 'x') => ({ backend, tier: device, device, computeType, artifact, rank: 1 } as unknown as Plan);
 
 class RecordingBackend implements TranslateBackendLike {
   calls: unknown[][] = [];
@@ -49,23 +50,64 @@ describe('init', () => {
     expect([out, ms >= 0]).toEqual(['hola->hi', true]);
   });
 
-  it('frees the prior backend before loading the next', async () => {
+  it('frees the prior backend when it moves to another model', async () => {
     const [first, second] = [new RecordingBackend(), new RecordingBackend()];
-    stub([first, second], plan('native_translate', 'cpu', 'float32'));
+    const backends = [first, second];
+    engineSeams.resolveTranslate = async (id) => [plan('native_translate', 'cpu', 'float32', id)];
+    engineSeams.loadMeasured = async (plans) => [backends.shift()!, plans[0], null, null];
+    engineSeams.measureTps = async () => null;
     const eng = new TranslateEngine();
     await eng.init('qwen2.5-0.5b', 'ja', 'en');
     await eng.init('qwen3-0.6b', 'ja', 'en');
     expect([first.unloads, eng.backend === second]).toEqual([1, true]);
   });
 
-  it('the generation goes up with every init', async () => {
-    stub([new RecordingBackend(), new RecordingBackend()]);
+  it('two engines on one pool share one load and keep their own languages', async () => {
+    const b = new RecordingBackend();
+    let loads = 0;
+    stub([b]);
+    const load = engineSeams.loadMeasured;
+    engineSeams.loadMeasured = async (...a) => { loads++; return load(...a); };
+    const pool = new ModelPool<TranslateBackendLike>('translate');
+    const [one, two] = [new TranslateEngine(pool), new TranslateEngine(pool)];
+    await one.init('qwen2.5-0.5b', 'ja', 'en');
+    await two.init('qwen2.5-0.5b', 'en', 'ja');
+    await one.translate('a');
+    await two.translate('b');
+    expect([loads, b.calls.map((c) => c.slice(2, 4))]).toEqual([1, [['ja', 'en'], ['en', 'ja']]]);
+    await one.close();
+    expect(b.unloads).toBe(0);
+    await two.close();
+    expect(b.unloads).toBe(1);
+  });
+
+  it('a session that takes a model another one loaded says so in the log, once per taking', async () => {
+    stub([new RecordingBackend()], plan('native_translate', 'vulkan', 'q8_0'));
+    engineSeams.resolveTranslate = async () => [plan('native_translate', 'vulkan', 'q8_0')];
+    const logs: string[] = [];
+    engineSeams.log = (level, message) => { logs.push(`${level} ${message}`); };
+    const pool = new ModelPool<TranslateBackendLike>('translate');
+    const [one, two, three] = [new TranslateEngine(pool), new TranslateEngine(pool), new TranslateEngine(pool)];
+    await one.init('qwen2.5-0.5b', 'ja', 'en');
+    expect(logs.filter((l) => l.includes('reuses'))).toEqual([]);
+    await two.init('qwen2.5-0.5b', 'en', 'ja');                    // the same request
+    await three.init('qwen2.5-0.5b', 'en', 'ja', 'vulkan');        // another request, resolving to the same load
+    expect(logs.filter((l) => l.includes('reuses'))).toEqual([
+      'info [engine] translation reuses a loaded model: model=qwen2.5-0.5b device=vulkan [requested device=auto]',
+      'info [engine] translation reuses a loaded model: model=qwen2.5-0.5b device=vulkan [requested device=vulkan]',
+    ]);
+  });
+
+  it("a failed unload of the session's model is logged, not dropped", async () => {
+    const b = new RecordingBackend();
+    b.unload = async () => { throw new Error('device lost'); };
+    stub([b]);
+    const logs: string[] = [];
+    engineSeams.log = (level, message) => { logs.push(`${level} ${message}`); };
     const eng = new TranslateEngine();
-    expect(eng.generation).toBe(0);
     await eng.init('qwen2.5-0.5b', 'ja', 'en');
-    expect(eng.generation).toBe(1);
-    await eng.init('qwen3-0.6b', 'ja', 'en');
-    expect(eng.generation).toBe(2);
+    await eng.close();
+    expect(logs).toContain('warn [engine] translation unload failed: device lost');
   });
 
   it('keeps the measured memory, the fallback reason and the tokens/s', async () => {
@@ -80,41 +122,111 @@ describe('init', () => {
 });
 
 describe('translate', () => {
-  it('delegates to the backend with the session languages', async () => {
+  const loaded = async (b: RecordingBackend, src = 'ja', tgt = 'en') => {
+    stub([b]);
     const eng = new TranslateEngine();
+    await eng.init('qwen2.5-0.5b', src, tgt);
+    return eng;
+  };
+
+  it('delegates to the backend with the session languages', async () => {
     const b = new RecordingBackend();
     b.answer = ['translated', 5];
-    eng.backend = b;
-    eng.src = 'Japanese';
-    eng.tgt = 'English';
+    const eng = await loaded(b, 'Japanese', 'English');
     const [out] = await eng.translate('hello', '', true);
     expect(b.calls[0].slice(0, 4)).toEqual(['hello', '', 'Japanese', 'English']);
     expect(out).toBe('translated');
   });
 
   it('passes onPartial through, every piece in order', async () => {
-    const eng = new TranslateEngine();
-    eng.backend = new RecordingBackend();
+    const eng = await loaded(new RecordingBackend());
     const seen: string[] = [];
     await eng.translate('hello', '', false, { onPartial: (t) => seen.push(t) });
     expect(seen).toEqual(['Bon', 'Bonjour.']);
   });
 
   it('blank text is answered without the backend', async () => {
-    const eng = new TranslateEngine();
     const b = new RecordingBackend();
-    eng.backend = b;
+    const eng = await loaded(b);
     expect(await eng.translate('  \n')).toEqual(['', 0]);
     expect(b.calls).toEqual([]);
   });
 
-  it('cancelActive reaches the backend; with nothing loaded it does nothing', () => {
-    const eng = new TranslateEngine();
-    eng.cancelActive();
+  it('without init there is no model to translate with', async () => {
+    await expect(new TranslateEngine().translate('hello')).rejects.toThrow('not loaded');
+  });
+
+  /** `b`'s first call holds the model until the returned function is called. */
+  const holdFirst = (b: RecordingBackend) => {
+    let finish!: () => void;
+    const held = new Promise<void>((r) => { finish = r; });
+    const real = b.translate.bind(b);
+    let n = 0;
+    b.translate = async (...args: Parameters<RecordingBackend['translate']>) => {
+      if (n++ === 0) { await held; return ['first', 0] as [string, number]; }
+      return real(...args);
+    };
+    return () => finish();
+  };
+
+  it('a call whose signal is aborted when its turn comes never reaches the backend', async () => {
     const b = new RecordingBackend();
-    eng.backend = b;
-    eng.cancelActive();
-    expect(b.cancels).toBe(1);
+    const eng = await loaded(b);
+    const ac = new AbortController();
+    ac.abort();
+    expect(await eng.translate('hello', '', false, { signal: ac.signal })).toEqual(['', 0]);
+    expect(b.calls).toEqual([]);
+  });
+
+  it('a call aborted while it waits in the lane never reaches the backend', async () => {
+    const b = new RecordingBackend();
+    const eng = await loaded(b);
+    const release = holdFirst(b);
+    const first = eng.translate('one');
+    const ac = new AbortController();
+    const second = eng.translate('two', '', false, { signal: ac.signal });   // live when it joins the lane
+    await Promise.resolve();
+    ac.abort();
+    release();
+    expect(await first).toEqual(['first', expect.any(Number)]);
+    expect(await second).toEqual(['', 0]);
+    expect(b.calls).toEqual([]);                                      // the held first call is not recorded
+  });
+
+  it("a call still waiting in the lane when its session closes never reaches the backend", async () => {
+    const b = new RecordingBackend();
+    const eng = await loaded(b);
+    const release = holdFirst(b);
+    const first = eng.translate('one');
+    await new Promise((r) => setTimeout(r, 0));                       // the first call is running on the model
+    const second = eng.translate('two');                              // no signal
+    const closed = eng.close();
+    release();
+    await closed;
+    expect(await first).toEqual(['first', expect.any(Number)]);
+    expect(await second).toEqual(['', 0]);
+    expect(b.calls).toEqual([]);
+  });
+
+  it("a call's inferenceTimeMs excludes its wait on the lane", async () => {
+    let clock = 0;
+    const b = new RecordingBackend();
+    let finishFirst!: () => void;
+    const held = new Promise<void>((r) => { finishFirst = r; });
+    let n = 0;
+    b.translate = async () => {
+      if (n++ === 0) { await held; return ['one', 0]; }
+      clock += 7;                                          // the second call's own run
+      return ['two', 0];
+    };
+    const eng = await loaded(b);
+    engineSeams.now = () => clock;
+    const a = eng.translate('a');
+    const second = eng.translate('b');                     // queued behind a
+    await new Promise((r) => setTimeout(r, 0));            // a has started
+    clock += 300;                                          // a runs 300 ms while the second waits
+    finishFirst();
+    expect([(await a)[1], (await second)[1]]).toEqual([300, 7]);
   });
 });
 

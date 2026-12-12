@@ -2,19 +2,21 @@
  * The ASR messages (port of asr_engine.py's handlers): asr_init (loads, routes the connection's binary frames to the
  * engine, and frees the model when the connection closes), asr_flush, and vad_mark (fire-and-forget).
  *
- * A frame or mark never waits for a transcription: the engine updates its buffers at once and the result is pushed
- * when its transcription finishes, so the connection keeps taking frames — in order — meanwhile.
+ * Each connection has its own recognition session on the stage's pool: connections asking for the same model share
+ * one load (both legs of a call, or a reloaded window's new socket and its old one), and the last one to close
+ * unloads it. A frame or mark never waits for a transcription: the engine updates its buffers at once and the result
+ * is pushed when its transcription finishes, so the connection keeps taking frames — in order — meanwhile.
  */
 import type { Conn } from '../conn';
+import { ModelPool } from '../pool';
 import { exclusive, register as registerHandler, type EngineState, type Handler } from '../server';
-import { AsrEngine, type AsrEvent } from './engine';
+import { AsrEngine, type AsrBackendLike, type AsrEvent } from './engine';
 import type { TranscriptStyle } from './backend';
 import { SRC_RATE } from './dsp';
 
 /** What the handlers drive: the engine's public surface (a test can stand in a fake). */
 export interface AsrEngineLike {
   resolved?: Record<string, unknown> | null;
-  readonly generation?: number;
   resolvesToStreaming?(modelId: string | null, device: string | null, pin?: string | null): Promise<boolean>;
   init(
     modelId: string | null, language: string, sampleRate: number, device: string, pin: string | null, partials: boolean,
@@ -22,44 +24,60 @@ export interface AsrEngineLike {
   ): Promise<number>;
   initStreaming?(
     modelId: string | null, language: string, sampleRate: number, device: string, pin: string | null, transcriptStyle: TranscriptStyle | null,
-  ): Promise<unknown>;
+  ): Promise<number>;
   feed(bytes: Uint8Array): Promise<AsrEvent[]> | AsrEvent[];
   feedStream?(bytes: Uint8Array | null): AsrEvent[];
   runStream?(send: (m: AsrEvent) => Promise<void>): Promise<void>;
   mark?(event: string, back?: number): Promise<AsrEvent[]> | AsrEvent[];
   flush?(): Promise<AsrEvent[]> | AsrEvent[];
-  close?(): Promise<void> | void;
+  close?(opts?: { waitUnload?: boolean }): Promise<void> | void;
 }
 
-/** The process's one ASR engine (Python's state["asr_engine"]). */
-export function asrEngineOf(state: EngineState): AsrEngineLike {
-  if (!state.asr_engine) state.asr_engine = new AsrEngine();
-  return state.asr_engine as AsrEngineLike;
+/** The process's ASR-stage pool; its unloads queue on the same chain the inits run in, so an init that lands first keeps the model. */
+export function asrPoolOf(state: EngineState): ModelPool<AsrBackendLike> {
+  if (!state.asr_pool) state.asr_pool = new ModelPool<AsrBackendLike>('asr', (fn) => exclusive(state, 'load', fn));
+  return state.asr_pool as ModelPool<AsrBackendLike>;
 }
+
+/** This connection's recognition session, made on first use (`state.makeAsrEngine` lets a test stand in a fake). */
+export function asrEngineFor(state: EngineState, conn: Conn): AsrEngineLike {
+  let eng = conn.ctx.get('asr_engine') as AsrEngineLike | undefined;
+  if (!eng) {
+    const make = state.makeAsrEngine as (() => AsrEngineLike) | undefined;
+    eng = make ? make() : new AsrEngine(asrPoolOf(state));
+    conn.ctx.set('asr_engine', eng);
+  }
+  return eng;
+}
+
+/** The connection's session when it has one; a flush or mark on a connection without one does nothing. */
+const sessionOf = (conn: Conn | undefined) => conn?.ctx.get('asr_engine') as AsrEngineLike | undefined;
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Sends a pending batch of events when it arrives; a failure becomes an error message on the connection. */
-function deliver(conn: Conn | undefined, pending: Promise<AsrEvent[]> | AsrEvent[]): Promise<void> {
+/**
+ * Sends a pending batch of `eng`'s events when it arrives; a failure becomes an error message on the connection. A
+ * session a re-init has replaced by then says nothing: its text is in the old language or for the old model.
+ */
+function deliver(conn: Conn | undefined, eng: AsrEngineLike, pending: Promise<AsrEvent[]> | AsrEvent[]): Promise<void> {
+  const current = () => sessionOf(conn) === eng;
   return Promise.resolve(pending).then(
     async (events) => {
-      for (const e of events) await conn?.send(e);
+      for (const e of events) if (current()) await conn?.send(e);
     },
     async (e) => {
-      await conn?.send({ type: 'error', message: errorText(e) });
+      if (current()) await conn?.send({ type: 'error', message: errorText(e) });
     },
   ).catch(() => {});                       // a send that fails has nowhere left to report
 }
 
 /**
- * Frees the model when the connection that loaded it closes — unless a later init has replaced it since (a reloaded
- * window's new socket loads before the old one's cleanup runs): then the model is the new session's, not this one's.
+ * Ends the connection's session when it closes, then waits for its streaming loop: its model unloads unless another
+ * connection's session holds it (a reloaded window's new socket inits before the old one's cleanup runs).
  */
-async function teardown(state: EngineState, conn: Conn, generation?: number): Promise<void> {
-  const eng = state.asr_engine as AsrEngineLike | undefined;
-  if (generation !== undefined && eng?.generation !== undefined && eng.generation !== generation) return;
+async function teardown(conn: Conn): Promise<void> {
   try {
-    await eng?.close?.();
+    await sessionOf(conn)?.close?.();
   } catch {
     // best effort
   }
@@ -67,11 +85,32 @@ async function teardown(state: EngineState, conn: Conn, generation?: number): Pr
   if (task) await task.catch(() => {});
 }
 
-export const asrInitHandler: Handler = (state, msg, binary, conn) => exclusive(state, 'asr', () => initAsr(state, msg, binary, conn));
+export const asrInitHandler: Handler = (state, msg, binary, conn) => exclusive(state, 'load', () => initAsr(state, msg, binary, conn));
 
 const initAsr: Handler = async (state, msg, _binary, conn) => {
-  if (conn?.closed) return [null, null];                            // queued behind another init and the client left: no one to own a model
-  const eng = asrEngineOf(state);
+  // A session lives on its connection (its model is let go when that closes): there is none to own one without it.
+  if (!conn) return [{ type: 'error', id: msg.id, message: 'asr_init needs a connection' }, null];
+  if (conn.closed) return [null, null];                             // queued behind another init and the client left: no one to own a model
+  // A second init replaces this connection's session. The old one lets go without waiting: its unload is queued
+  // behind this very init, so re-initialising with the same model keeps its one load; a different model unloads it
+  // before loading (ModelPool.dropIdle). Its frames stop with it.
+  const old = sessionOf(conn);
+  if (old) {
+    conn.ctx.delete('asr_engine');
+    conn.ctx.delete('on_binary');
+    conn.ctx.delete('stream_task');                                 // its loop ended with the close
+    try {
+      await old.close?.({ waitUnload: false });
+    } catch {
+      // best effort
+    }
+  }
+  const eng = asrEngineFor(state, conn);
+  // Armed before the load, once per connection: a session that took a model and then failed still lets go of it.
+  if (!conn.ctx.get('asr_close_armed')) {
+    conn.ctx.set('asr_close_armed', true);
+    conn.onClose(() => teardown(conn));
+  }
   const model = typeof msg.model === 'string' ? msg.model : null;
   const device = typeof msg.device === 'string' ? msg.device : 'auto';
   const language = typeof msg.language === 'string' ? msg.language : '';
@@ -83,45 +122,24 @@ const initAsr: Handler = async (state, msg, _binary, conn) => {
 
   // Resolve the backend's name without loading, so each path loads the model exactly once.
   const streaming = eng.resolvesToStreaming !== undefined && await eng.resolvesToStreaming(model, device, pin);
-  let ms = 0;
-  let generation: number | undefined;
-  // True once another connection's init has replaced the model this connection loaded: its frames must not reach it.
-  const stale = () => generation !== undefined && eng.generation !== undefined && eng.generation !== generation;
+  let ms: number;
   if (streaming) {
-    await eng.initStreaming!(model, language, sampleRate, device, pin, style);
-    generation = eng.generation;
-    conn?.ctx.set('asr_generation', generation);
-    if (conn) {
-      conn.ctx.set('on_binary', (data: Uint8Array) => (stale() ? [] : eng.feedStream!(data)));
-      conn.ctx.set('stream_task', eng.runStream!((m) => conn.send(m)));
-      conn.onClose(() => teardown(state, conn, generation));
-    }
+    ms = await eng.initStreaming!(model, language, sampleRate, device, pin, style);
+    conn.ctx.set('on_binary', (data: Uint8Array) => eng.feedStream!(data));
+    conn.ctx.set('stream_task', eng.runStream!((m) => conn.send(m)));
   } else {
     ms = await eng.init(model, language, sampleRate, device, pin, partials, style);
-    generation = eng.generation;
-    conn?.ctx.set('asr_generation', generation);
-    if (conn) {
-      conn.ctx.set('on_binary', (data: Uint8Array) => {
-        if (stale()) return [];                                           // a later init owns the model now
-        void deliver(conn, eng.feed(data));
-        return [];
-      });
-      conn.onClose(() => teardown(state, conn, generation));
-    }
+    conn.ctx.set('on_binary', (data: Uint8Array) => {
+      void deliver(conn, eng, eng.feed(data));
+      return [];
+    });
   }
   return [{ type: 'ready', id: msg.id, loadTimeMs: ms, ...(eng.resolved ?? {}) }, null];
 };
 
-/** False when a later init (another connection's) has replaced the model this connection loaded. */
-function ownsModel(eng: AsrEngineLike, conn: Conn | undefined): boolean {
-  const mine = conn?.ctx.get('asr_generation') as number | undefined;
-  return mine === undefined || eng.generation === undefined || eng.generation === mine;
-}
-
-export const asrFlushHandler: Handler = async (state, msg, _binary, conn) => {
-  const eng = asrEngineOf(state);
-  if (!ownsModel(eng, conn)) return [{ type: 'ok', id: msg.id }, null];
-  for (const out of await (eng.flush?.() ?? [])) await conn?.send(out);
+export const asrFlushHandler: Handler = async (_state, msg, _binary, conn) => {
+  const eng = sessionOf(conn);
+  for (const out of await (eng?.flush?.() ?? [])) await conn.send(out);
   return [{ type: 'ok', id: msg.id }, null];
 };
 
@@ -129,15 +147,15 @@ export const asrFlushHandler: Handler = async (state, msg, _binary, conn) => {
  * A client VAD edge: no id and no reply; an end mark's result is pushed when its transcription finishes. An end may
  * carry `back`, 16 kHz samples: the turn detector cut a speech cap back at a pause that far before the mark.
  */
-export const vadMarkHandler: Handler = async (state, msg, _binary, conn) => {
-  const eng = asrEngineOf(state);
-  if (!ownsModel(eng, conn)) return [null, null];
-  void deliver(conn, eng.mark?.(String(msg.event ?? ''), typeof msg.back === 'number' ? msg.back : undefined) ?? []);
+export const vadMarkHandler: Handler = async (_state, msg, _binary, conn) => {
+  const eng = sessionOf(conn);
+  if (!eng) return [null, null];
+  void deliver(conn, eng, eng.mark?.(String(msg.event ?? ''), typeof msg.back === 'number' ? msg.back : undefined) ?? []);
   return [null, null];
 };
 
 export function register(state: EngineState): void {
-  asrEngineOf(state);
+  asrPoolOf(state);
   registerHandler(state, 'asr_init', asrInitHandler);
   registerHandler(state, 'asr_flush', asrFlushHandler);
   registerHandler(state, 'vad_mark', vadMarkHandler);

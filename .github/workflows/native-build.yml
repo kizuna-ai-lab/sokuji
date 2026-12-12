@@ -153,16 +153,19 @@ jobs:
       # ccache's directory, kept per platform (task #219). The key changes every run so each run saves what it compiled;
       # restore-keys brings back the newest earlier one, from this branch or main. With the engine pins unchanged, most
       # of ggml, llama.cpp, transcribe.cpp and audio.cpp comes from it. Windows builds with the Visual Studio
-      # generator, which has no compiler launcher, so it is not cached.
+      # generator, which has no compiler launcher, so it is not cached. Nor is mac-x64: Homebrew builds no bottles for
+      # Intel macOS any more (since September 2026), so `brew install ccache` compiles it and ~28 dependencies, LLVM
+      # included, from source, which took longer than the whole build; build.sh compiles without ccache when none is
+      # installed.
       - name: ccache (POSIX)
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && matrix.sku != 'mac-x64'
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/.ccache
           key: ccache-${{ matrix.sku }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-${{ matrix.sku }}-
       - name: Install ccache (POSIX)
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && matrix.sku != 'mac-x64'
         shell: bash
         run: |
           if [ "$RUNNER_OS" = macOS ]; then brew install ccache; else sudo apt-get install -y --no-install-recommends ccache; fi

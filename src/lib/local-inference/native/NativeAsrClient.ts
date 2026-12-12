@@ -1,7 +1,8 @@
 import type { AsrRerunStats, ServerMsg, VadMarkEvent } from './nativeProtocol';
 import { SidecarConnection, INIT_REQUEST_TIMEOUT_MS, type ISidecarConnection } from './SidecarConnection';
 
-export interface NativeAsrResult { text: string; startSample?: number; durationMs: number; recognitionTimeMs: number; rerun?: AsrRerunStats; }
+/** `queuedMs`: how long the segment waited for the model (behind the other side's call) before its recognition ran. */
+export interface NativeAsrResult { text: string; startSample?: number; durationMs: number; recognitionTimeMs: number; queuedMs?: number; rerun?: AsrRerunStats; }
 
 /** What an offline model's live partial adds to its text: how much of it is settled, and what the run cost. */
 export interface LivePartial { stableLen: number; durationMs: number; recognitionTimeMs: number; seg?: number }
@@ -29,7 +30,7 @@ export class NativeAsrClient {
     }
     // ASR results are pushed without an id — they are not replies to a request.
     if (msg.type === 'result') {
-      this.onResult?.({ text: msg.text, startSample: msg.startSample, durationMs: msg.durationMs, recognitionTimeMs: msg.recognitionTimeMs, ...(msg.rerun ? { rerun: msg.rerun } : {}) });
+      this.onResult?.({ text: msg.text, startSample: msg.startSample, durationMs: msg.durationMs, recognitionTimeMs: msg.recognitionTimeMs, ...(msg.queuedMs ? { queuedMs: msg.queuedMs } : {}), ...(msg.rerun ? { rerun: msg.rerun } : {}) });
       return;
     }
     // Feeder errors during streaming arrive id-less (see sidecar server.py on_binary).

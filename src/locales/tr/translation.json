@@ -1728,6 +1728,7 @@
     "speaker_tts_missing": "Karşı tarafın duyduğu çeviri yalnızca metin: {{target}} konuşan bir ses modeli yok.",
     "participant_tts_missing": "Duyduğum çeviri yalnızca metin: {{target}} konuşan bir ses modeli yok.",
     "participant_tts_over_budget": "Duyduğum çeviri yalnızca metin: karşı tarafın ses modelini de yüklemeye yetecek bellek yok.",
+    "participant_tts_needs_clip": "Duyduğum çeviri yalnızca metin: bu ses modeli bir ses klibi gerektiriyor. {{target}} için yerleşik seslere sahip bir model seçin.",
     "screen_context_lost": "Seçtiğiniz ekran artık kullanılamıyor; çeviri yalnızca sesle devam ediyor.",
     "org_balance_held": "Kuruluşunuzun bakiyesi devam eden oturumlar tarafından ayrılmış durumda. Biri bittiğinde tekrar deneyin veya kendi bakiyenizi kullanın.",
     "org_insufficient_balance": "Kuruluşun sahibinden bakiye yüklemesini isteyin veya kendi bakiyenizi kullanın.",

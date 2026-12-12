@@ -171,8 +171,8 @@ whole PCM buffer, polling `sk_text_cb(NULL, …)` between decode steps so the ca
 committed/tentative text after each chunk, `stream_finalize` delivers the final full text and
 ends streaming mode, returning the session to idle (the model itself stays loaded and can
 open a new stream); `sk_asr_stream_close` still must be called to free the stream handle —
-it also abandons an unfinalized stream early; a model has at most one open stream and
-must outlive it. Python: `sokuji_native.asr_load()` returns an `AsrModel`
+it also abandons an unfinalized stream early; a model may have several open streams, each
+with its own session (since 1.9.0), and must outlive them. Python: `sokuji_native.asr_load()` returns an `AsrModel`
 (`.run()`, `.open_stream()` → `AsrStream` with `.feed()`/`.finalize()`/`.close()`, `.unload()`).
 The engine never loads the library directly — `electron/engine/native.ts` is the one door to the Node addon (`native/node`), which `electron/engine/{asr,translate,tts}` talk to through it.
 
@@ -561,4 +561,7 @@ new `transcript_style` run parameter is left at DEFAULT, which is verbatim for `
 style — default, verbatim, or clean (fillers, repetitions and false starts left out; `cohere_v2` only, which
 `sk_asr_caps.supports_transcript_style` reports; every other family decodes its default). `sk_asr_run` and
 `sk_asr_stream_open` are `sk_asr_run_opts` and `sk_asr_stream_open_opts` with the language alone.
-Current native version is 1.8.0 (ABI 4).
+`native-v1.9.0`: one recognition model serves several streams at once, each with its own session (the first uses the
+model's own, so a batch run waits for it to close); the Node addon and the Python binding keep every open stream and
+close them all on unload. Sokuji's two sides share one streaming model this way.
+Current native version is 1.9.0 (ABI 4).

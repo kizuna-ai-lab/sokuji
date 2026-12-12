@@ -122,10 +122,10 @@ export const loadSeams = { loadWithFallback };
 
 /**
  * loadWithFallback, then the loaded model's footprint on its RESOLVED device: the free-memory delta on an
- * accelerator, the RSS delta on CPU; null when unmeasurable or not positive. With `stage`, the result is claimed in the
- * ledger: the bytes on an accelerator, an explicit 0 on CPU. Answers [backend, plan, notice, memoryBytes].
+ * accelerator, the RSS delta on CPU; null when unmeasurable or not positive. With `ledgerKey` (`stage` or `stage|…`), the result is
+ * claimed in the ledger under that key: the bytes on an accelerator, an explicit 0 on CPU. Answers [backend, plan, notice, memoryBytes].
  */
-export async function loadMeasured(plans: readonly Plan[], stage: string | null = null): Promise<[unknown, Plan, string | null, number | null]> {
+export async function loadMeasured(plans: readonly Plan[], ledgerKey: string | null = null): Promise<[unknown, Plan, string | null, number | null]> {
   const vramBefore = loaderSeams.deviceFreeBytes();
   const rssBefore = seams.rssBytes();
   const [backend, plan, notice] = await loadSeams.loadWithFallback(plans);
@@ -143,9 +143,9 @@ export async function loadMeasured(plans: readonly Plan[], stage: string | null 
       memory = delta > 0 ? delta : null;
     }
   }
-  if (stage !== null) {
-    if (plan.device === 'cpu') ledgerClaim(stage, 0);
-    else ledgerClaim(stage, memory || loaderSeams.modelWeightBytes(plan.artifact) || 0);
+  if (ledgerKey !== null) {
+    if (plan.device === 'cpu') ledgerClaim(ledgerKey, 0);
+    else ledgerClaim(ledgerKey, memory || loaderSeams.modelWeightBytes(plan.artifact) || 0);
   }
   return [backend, plan, notice, memory];
 }

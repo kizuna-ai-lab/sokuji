@@ -20,14 +20,15 @@ export function LocalNativeSettingsView({ settings, update, disabled = false, pa
   const mode = modeOfLegs(legs);
   const catalog = useNativeModelStore((s) => s.catalog);
   const statuses = useNativeModelStore((s) => s.statuses);
-  // Local Native runs one side at a time (#578 ruling 4): the prompt matters to the direction that runs.
-  const running = useMemo(
-    () => (mode === 'participant'
-      ? useNativeModelStore.getState().resolve(target, source, settings.selections)
-      : useNativeModelStore.getState().resolve(source, target, settings.selections)),
-    [mode, source, target, settings.selections, catalog, statuses],
-  );
-  const promptSupported = supportsCustomPrompt(running.translation?.modelId ?? '');
+  // The prompt is offered on the model of each direction that runs (#526): the user's own, the other party's, or in
+  // Both either one's, as in Local Inference.
+  const promptSupported = useMemo(() => {
+    const store = useNativeModelStore.getState();
+    const takes = (from: string, to: string) => supportsCustomPrompt(store.resolve(from, to, settings.selections).translation?.modelId ?? '');
+    if (mode === 'participant') return takes(target, source);
+    if (mode === 'both') return takes(source, target) || takes(target, source);
+    return takes(source, target);
+  }, [mode, source, target, settings.selections, catalog, statuses]);
   return (
     <>
       <StagePart stages={TL}>

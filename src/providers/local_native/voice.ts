@@ -1,4 +1,4 @@
-import { eligibleCustomVoices, requiresVoiceClip, voiceCapability, type VoiceCapability } from '../../lib/local-inference/native/nativeCatalog';
+import { defaultTtsVoice, eligibleCustomVoices, requiresVoiceClip, voiceCapability, type VoiceCapability } from '../../lib/local-inference/native/nativeCatalog';
 import type { NativeModelInfo } from '../../lib/local-inference/native/nativeProtocol';
 import { voiceRefusalReason } from '../../lib/local-inference/native/voiceRefusal';
 import { reconcileTtsVoice } from '../../lib/local-inference/native/nativeTtsVoiceReconciliation';
@@ -67,6 +67,29 @@ export async function applyVoice(
     if (payload?.kind === 'clip') await tts.setReferenceVoice(payload.audio, payload.sampleRate, payload.transcript);
   }
   return applied;
+}
+
+/**
+ * The other side's voice while the user's own leg runs too (Both; the config's `defaultVoice`): the model's default
+ * built-in for the target language, whatever the user stored (the stored voice, a clip of the user's own above all, is
+ * the user's own leg's). A model without named voices, or a voice list that cannot be had, applies nothing and the leg
+ * speaks with the model's own voice. A participant leg running alone (Other) applies the stored voice (`applyVoice`).
+ */
+export async function applyParticipantVoice(
+  tts: NativeTtsLike,
+  config: TtsConfig,
+  language: string,
+  host: NativeHost,
+): Promise<AppliedVoice> {
+  const capability = config.capability;
+  if (capability?.builtin !== 'named') return { voice: '' };
+  let name = '';
+  try {
+    name = defaultTtsVoice(language, await host.listVoices(config.modelId)).replace(/^builtin:/, '');
+  } catch { /* no voice list: the model's own voice */ }
+  if (!name) return { voice: '' };
+  await tts.setVoice(name);
+  return { voice: `builtin:${name}` };
 }
 
 /** `applyVoice`, a rejection of which by the engine's refusal of the voice carries the reason (for the session's notice). */

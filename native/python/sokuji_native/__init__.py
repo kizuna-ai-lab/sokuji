@@ -307,8 +307,8 @@ class AsrStream:
         h, self._h = self._h, None
         if h is not None:
             self._lib.sk_asr_stream_close(h)
-        if self._model is not None and getattr(self._model, "_stream", None) is self:
-            self._model._stream = None
+        if self._model is not None:
+            self._model._streams.discard(self)
         self._model = None
 
     def __del__(self):
@@ -340,7 +340,7 @@ class AsrModel:
         self._lib = lib
         self._h = handle
         self.capabilities = caps
-        self._stream = None     # the at-most-one open stream (a stream must never outlive its model)
+        self._streams = set()   # the open streams, several at once (a stream must never outlive its model)
 
     def run(self, pcm, language: str | None = None, on_poll=None, transcript_style: str | None = None) -> str:
         if self._h is None:
@@ -374,13 +374,13 @@ class AsrModel:
         if status != _ffi.SK_OK:
             _raise(self._lib, status, "sk_asr_stream_open")
         st = AsrStream(self._lib, out.value, self)
-        self._stream = st
+        self._streams.add(st)
         return st
 
     def unload(self) -> None:
-        st, self._stream = self._stream, None
-        if st is not None:
-            st.close()          # an explicit unload with a live stream must close it, not dangle it
+        streams, self._streams = self._streams, set()
+        for st in list(streams):
+            st.close()          # an explicit unload with live streams must close them, not dangle them
         h, self._h = self._h, None
         if h is not None:
             self._lib.sk_asr_unload(h)

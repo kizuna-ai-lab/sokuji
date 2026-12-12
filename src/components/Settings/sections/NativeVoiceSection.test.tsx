@@ -13,7 +13,7 @@
  * by VoiceLibrarySection.test.tsx.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import NativeVoiceSection, { validateVoiceClip } from './NativeVoiceSection';
 import { VoiceCaptureError, type NativeVoiceStore } from '../../../lib/local-inference/native/nativeVoiceStores';
 import { VoiceImportError } from '../../../lib/local-inference/voiceStorage';
@@ -533,6 +533,87 @@ describe('NativeVoiceSection', () => {
 
       unmount();
       expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it('closes the preview client when a session starts, and makes a new one for a preview after it', async () => {
+      // The preview's model is loaded on its own `preview` leg: left open beside a session's, a GB-scale model would
+      // stay in memory for the whole session.
+      stubWebAudio();
+      const synthesize = vi.fn().mockResolvedValue({ audio: new Float32Array([0.25]), sampleRate: 24000 });
+      const close = vi.fn();
+      vi.mocked(createPreviewTts).mockReturnValue({ synthesize, close });
+      const store = storeWithClip();
+
+      const { rerender } = render(<NativeVoiceSection {...baseProps} store={store} />);
+      openPicker();
+      await inGrid().findByRole('button', { name: 'MyClone' });
+      fireEvent.click(within(rowFor('MyClone')).getByRole('button', { name: /play/i }));
+      await waitFor(() => expect(synthesize).toHaveBeenCalledTimes(1));
+      expect(createPreviewTts).toHaveBeenCalledTimes(1);
+
+      rerender(<NativeVoiceSection {...baseProps} store={store} isSessionActive />);
+      expect(close).toHaveBeenCalledTimes(1);
+      rerender(<NativeVoiceSection {...baseProps} store={store} isSessionActive />);
+      expect(close).toHaveBeenCalledTimes(1);                 // closed once, not on every render
+
+      rerender(<NativeVoiceSection {...baseProps} store={store} isSessionActive={false} />);
+      fireEvent.click(within(rowFor('Bella')).getByRole('button', { name: /play/i }));
+      await waitFor(() => expect(createPreviewTts).toHaveBeenCalledTimes(2));
+    });
+
+    it('a preview cut off by a session starting says no error and plays nothing', async () => {
+      // The session's start closes the preview client, which rejects the synthesis still running on it: that is the
+      // panel's own teardown, not a voice that failed.
+      const { playedAudio } = stubWebAudio();
+      const rejects: Array<(e: Error) => void> = [];
+      const synthesize = vi.fn(() => new Promise((_, reject) => { rejects.push(reject); }));
+      const close = vi.fn(() => { for (const r of rejects) r(new Error('the preview connection closed')); });
+      vi.mocked(createPreviewTts).mockReturnValue({ synthesize, close } as never);
+      const store = storeWithClip();
+
+      const { rerender } = render(<NativeVoiceSection {...baseProps} store={store} />);
+      openPicker();
+      await inGrid().findByRole('button', { name: 'MyClone' });
+      fireEvent.click(within(rowFor('Bella')).getByRole('button', { name: /play/i }));
+      await waitFor(() => expect(synthesize).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        rerender(<NativeVoiceSection {...baseProps} store={store} isSessionActive />);
+      });
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(/could not synthesize/i)).toBeNull();
+
+      rerender(<NativeVoiceSection {...baseProps} store={store} />);
+      fireEvent.click(within(rowFor('MyClone')).getByRole('button', { name: /play/i }));
+      await waitFor(() => expect(synthesize).toHaveBeenCalledTimes(2));
+      await act(async () => {
+        rerender(<NativeVoiceSection {...baseProps} store={store} isSessionActive />);
+      });
+      expect(playedAudio()).toBeNull();                        // the clip is not replayed over the session
+    });
+
+    it('a clone preview whose clip arrives after a session started never opens a preview client', async () => {
+      // The clip is read before the synthesis: a session that starts meanwhile has already closed the old client, and
+      // a new one opened now would load a preview model beside the session's for the whole session.
+      stubWebAudio();
+      const synthesize = vi.fn().mockResolvedValue({ audio: new Float32Array([0.25]), sampleRate: 24000 });
+      vi.mocked(createPreviewTts).mockReturnValue({ synthesize, close: vi.fn() });
+      let answerClip!: (v: unknown) => void;
+      const store = storeWithClip({
+        resolveApply: vi.fn().mockReturnValue(new Promise((r) => { answerClip = r; })),
+      });
+
+      const { rerender } = render(<NativeVoiceSection {...baseProps} store={store} />);
+      openPicker();
+      await inGrid().findByRole('button', { name: 'MyClone' });
+      fireEvent.click(within(rowFor('MyClone')).getByRole('button', { name: /play/i }));
+      await waitFor(() => expect(store.resolveApply).toHaveBeenCalledTimes(1));
+
+      rerender(<NativeVoiceSection {...baseProps} store={store} isSessionActive />);
+      await act(async () => {
+        answerClip({ kind: 'clip', audio: new Float32Array([0.5]), sampleRate: 16000, transcript: 'hi' });
+      });
+      expect(createPreviewTts).not.toHaveBeenCalled();
+      expect(synthesize).not.toHaveBeenCalled();
     });
 
     it('does not start a second overlapping synthesize while one is already in flight for another voice', async () => {

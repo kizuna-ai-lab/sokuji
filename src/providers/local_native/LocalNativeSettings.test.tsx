@@ -31,7 +31,7 @@ describe('LocalNativeSettingsView', () => {
     expect(screen.getByText('Translation Prompt')).toBeTruthy();
   });
 
-  it("offers the prompt on the model of the direction that runs, not on either direction's (#526)", () => {
+  it('offers the prompt on the model of each direction that runs (#526)', () => {
     useNativeModelStore.setState({
       catalog: { 'mt-a': M('mt-a', 'translate', ['multi']), 'translategemma-4b': M('translategemma-4b', 'translate', ['multi']) },
       statuses: { 'mt-a': 'ready', 'translategemma-4b': 'ready' },
@@ -64,6 +64,11 @@ describe('LocalNativeSettingsView', () => {
     rerender(view(swapped, ['participant']));
     expect(supported(container)).toBe(false);
     rerender(view(swapped, ['speaker']));
+    expect(supported(container)).toBe(true);
+    // Both directions run in Both: the prompt is offered when either one's model takes it, as in Local Inference.
+    rerender(view(settings, ['speaker', 'participant']));
+    expect(supported(container)).toBe(true);
+    rerender(view(swapped, ['speaker', 'participant']));
     expect(supported(container)).toBe(true);
   });
 });

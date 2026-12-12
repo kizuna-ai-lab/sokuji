@@ -25,7 +25,8 @@ import { heardIn, weightOfLetters, weightOfText, type HeardSpan } from '../../li
 import type { LivePartial } from '../../lib/local-inference/native/NativeAsrClient';
 import type { AsrRerunStats, VadMarkEvent } from '../../lib/local-inference/native/nativeProtocol';
 import { createSourceCutter, type SourceCutter } from '../../lib/translation/cutter';
-import { applyVoiceOrExplain, refusalParams, voiceClipMissing } from './voice';
+import { requiresVoiceClip } from '../../lib/local-inference/native/nativeCatalog';
+import { applyParticipantVoice, applyVoiceOrExplain, refusalParams, voiceClipMissing } from './voice';
 import type { TurnConnection } from '../../lib/turn/TurnRuntime';
 
 /**
@@ -96,7 +97,7 @@ class NativeSession implements AdapterSession {
   private ended = false;
   private live = false;
   private failOpening: ((error: unknown) => void) | null = null;
-  private notices: Array<{ code: ClientDiagnosticCode; message: string; cause?: unknown }> = [];
+  private notices: Array<{ code: ClientDiagnosticCode; message: string; params?: Record<string, string>; cause?: unknown }> = [];
   private translationUnavailableAnnounced = false;
   private readonly ttsDeath: Promise<void>;
   private ttsDeathSettle: () => void = () => {};
@@ -275,14 +276,21 @@ class NativeSession implements AdapterSession {
     if (!tts || !ttsConfig) return;
     const { target } = this.request.context.direction;
     try {
-      if (await voiceClipMissing(ttsConfig, this.host)) {
+      // The other side, while the user's own leg runs too, never speaks with the stored voice, so a stored clip does
+      // not open a clip-only model to it. Running alone it keeps the stored voice and clip.
+      const defaultVoice = ttsConfig.defaultVoice === true;
+      if (defaultVoice && ttsConfig.capability && requiresVoiceClip(ttsConfig.capability)) {
+        if (this.ended) return;
+        this.dropTts(tts);
+        this.notices.push({ code: 'participant_tts_needs_clip', message: ttsMissing('participant_tts_needs_clip', target), params: { target } });
+      } else if (!defaultVoice && await voiceClipMissing(ttsConfig, this.host)) {
         if (this.ended) return;
         this.dropTts(tts);
         this.notices.push({ code: 'tts_degraded', message: `TTS unavailable, continuing without it: "${ttsConfig.modelId}" needs a voice clip — record or import one in Settings first` });
       } else {
         if (this.ended) return;
         const startedAt = this.request.clock.now();
-        const ready = await tts.init({ modelId: ttsConfig.modelId, device: ttsConfig.device, language: target, variant: ttsConfig.variant });
+        const ready = await tts.init({ modelId: ttsConfig.modelId, device: ttsConfig.device, language: target, variant: ttsConfig.variant, leg: ttsConfig.leg });
         if (this.ended) return;
         // Heard from as soon as it has loaded: a socket that goes away while the voice is applied is said, not missed.
         tts.onError = (message) => {
@@ -292,7 +300,9 @@ class NativeSession implements AdapterSession {
         };
         tts.onClosed = (message) => this.ttsDied(tts, message);
         this.loadedStage('tts', ttsConfig.modelId, ready, this.request.clock.now() - startedAt);
-        const applied = await applyVoiceOrExplain(tts, ttsConfig, target, ready, this.host);
+        const applied = defaultVoice
+          ? await applyParticipantVoice(tts, ttsConfig, target, this.host)
+          : await applyVoiceOrExplain(tts, ttsConfig, target, ready, this.host);
         if (this.ended) return;
         // It died while the voice was applied: `ttsDied` has said so.
         if (this.tts !== tts) {
@@ -596,7 +606,7 @@ class NativeSession implements AdapterSession {
     this.enqueue({ text: sealed, origin: segment.origin, fill: false });
   }
 
-  private final(result: { text: string; durationMs: number; recognitionTimeMs: number; rerun?: AsrRerunStats }): void {
+  private final(result: { text: string; durationMs: number; recognitionTimeMs: number; queuedMs?: number; rerun?: AsrRerunStats }): void {
     if (this.ended) return;
     const text = result.text.trim();
     if (!text) {
@@ -611,6 +621,7 @@ class NativeSession implements AdapterSession {
       modelId: this.config.asr.modelId,
       durationMs: result.durationMs,
       recognitionTimeMs: result.recognitionTimeMs,
+      ...(result.queuedMs ? { queuedMs: result.queuedMs } : {}),
       ...(result.durationMs > 0 ? { rtf: Math.round((result.recognitionTimeMs / result.durationMs) * 1000) / 1000 } : {}),
       ...(result.rerun ? { rerun: result.rerun } : {}),
     });
@@ -657,16 +668,17 @@ class NativeSession implements AdapterSession {
 
   /**
    * When the utterance a final ends was heard, on the run's clock: LocalInference's offline rule — the result comes
-   * after recognition, so its span ends when recognition began and starts its length before. None without a length,
+   * after recognition, so its span ends when recognition began and starts its length before; a wait for the model
+   * (behind the other side's call, `queuedMs`) moves it back by as much. None without a length,
    * and none from a streaming recognizer: the engine reports the audio fed to its stream so far, not this utterance's
    * length, so a later final would be spread back toward the session's start.
    */
-  private heardSpan(result: { durationMs: number; recognitionTimeMs: number }, text: string): HeardSpan | null {
+  private heardSpan(result: { durationMs: number; recognitionTimeMs: number; queuedMs?: number }, text: string): HeardSpan | null {
     if (this.config.asr.streaming) return null;
     const duration = result.durationMs;
     if (!(Number.isFinite(duration) && duration > 0)) return null;
-    const recognition = Number.isFinite(result.recognitionTimeMs) ? Math.max(0, result.recognitionTimeMs) : 0;
-    const endAt = this.request.clock.now() - recognition;
+    const ms = (v: number | undefined) => (v !== undefined && Number.isFinite(v) ? Math.max(0, v) : 0);
+    const endAt = this.request.clock.now() - ms(result.recognitionTimeMs) - ms(result.queuedMs);
     return { startAt: endAt - duration, endAt, total: weightOfText(text), taken: 0 };
   }
 

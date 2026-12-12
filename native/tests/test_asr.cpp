@@ -137,8 +137,6 @@ int main(int argc, char **argv) {
 
         sk_asr_stream *st = nullptr;
         assert(sk_asr_stream_open(sm, "en", &st) == SK_OK && st != nullptr);
-        sk_asr_stream *second = nullptr;
-        assert(sk_asr_stream_open(sm, "en", &second) == SK_ERR_INVALID_ARGUMENT);   // one stream per model (Ruling F)
         assert(sk_asr_run(sm, jfk.data(), jfk.size(), "en", on_text, &c) == SK_ERR_INVALID_ARGUMENT); // no batch while streaming
 
         const size_t chunk = 8000;                                             // 500 ms
@@ -170,6 +168,36 @@ int main(int argc, char **argv) {
         sk_asr_stream_close(st2);                                              // abort without finalize
         Collect batch_again;                                                   // and the model is back to batch use
         assert(sk_asr_run(sm, jfk.data(), jfk.size(), "en", on_text, &batch_again) == SK_OK);
+
+        // ---- 1.9.0: several streams on one model, each with its own session ----
+        // Two streams fed the same audio in alternating chunks each finalize to what one stream alone gave
+        // (greedy decode: exactly). The first holds the model's own session, so a batch run waits for it.
+        sk_asr_stream *a = nullptr, *b = nullptr;
+        assert(sk_asr_stream_open(sm, "en", &a) == SK_OK && a != nullptr);
+        assert(sk_asr_stream_open(sm, "en", &b) == SK_OK && b != nullptr);
+        assert(sk_asr_run(sm, jfk.data(), jfk.size(), "en", on_text, &c) == SK_ERR_INVALID_ARGUMENT);
+        for (size_t off = 0; off < jfk.size(); off += chunk) {
+            size_t len = std::min(chunk, jfk.size() - off);
+            sk_stream_text ta = {}, tb = {};
+            assert(sk_asr_stream_feed(a, jfk.data() + off, len, &ta) == SK_OK);
+            assert(sk_asr_stream_feed(b, jfk.data() + off, len, &tb) == SK_OK);
+            assert(ta.committed != nullptr && tb.committed != nullptr && ta.committed != tb.committed);   // each stream's own text
+        }
+        Collect fa, fb;
+        assert(sk_asr_stream_finalize(b, on_text, &fb) == SK_OK);
+        assert(sk_asr_stream_finalize(a, on_text, &fa) == SK_OK);
+        std::printf("test_asr: two streams -> [%s] [%s]\n", fa.text.c_str(), fb.text.c_str());
+        assert(fa.text == fin.text && fb.text == fin.text);
+        sk_asr_stream_close(a);
+        sk_asr_stream_close(b);
+        sk_asr_stream *c3 = nullptr;                                           // a third open reuses a kept session
+        assert(sk_asr_stream_open(sm, "en", &c3) == SK_OK);
+        sk_asr_stream *c4 = nullptr;
+        assert(sk_asr_stream_open(sm, "en", &c4) == SK_OK);
+        sk_asr_stream_close(c4);
+        sk_asr_stream_close(c3);
+        Collect batch_after;
+        assert(sk_asr_run(sm, jfk.data(), jfk.size(), "en", on_text, &batch_after) == SK_OK);
         sk_asr_stream_close(nullptr);
         sk_asr_unload(sm);
     } else {

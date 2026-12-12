@@ -1728,6 +1728,7 @@
     "speaker_tts_missing": "La traducción que oye la otra parte se muestra solo como texto: ningún modelo de voz habla {{target}}.",
     "participant_tts_missing": "La traducción que yo oigo se muestra solo como texto: ningún modelo de voz habla {{target}}.",
     "participant_tts_over_budget": "La traducción que yo oigo se muestra solo como texto: no hay memoria suficiente para cargar también el modelo de voz de la otra parte.",
+    "participant_tts_needs_clip": "La traducción que yo oigo se muestra solo como texto: este modelo de voz necesita un clip de voz. Elige uno con voces integradas para {{target}}.",
     "screen_context_lost": "La pantalla que elegiste ya no está disponible; la traducción continúa solo con el audio.",
     "org_balance_held": "El saldo de tu organización está retenido por sesiones en curso. Inténtalo de nuevo cuando termine una, o usa tu propio saldo.",
     "org_insufficient_balance": "Pide al propietario de la organización que recargue el saldo, o usa tu propio saldo.",

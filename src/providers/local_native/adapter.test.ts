@@ -13,7 +13,7 @@ import type { NativeHost } from '../../lib/local-inference/native/nativeModels';
 const silent: SessionContext = { direction: { source: 'ja', target: 'en' }, speech: false, turns: 'auto' };
 const speaking: SessionContext = { ...silent, speech: true };
 
-const TTS = { modelId: 'tts-a', device: 'auto' as const, speed: 1, voice: '', capability: { builtin: 'named' as const, custom: 'none' as const } };
+const TTS = { modelId: 'tts-a', device: 'auto' as const, speed: 1, voice: '', capability: { builtin: 'named' as const, custom: 'none' as const }, leg: 'speaker' as const };
 function config(over: Partial<LocalNativeConfig> = {}): LocalNativeConfig {
   return {
     asr: { modelId: 'asr-a', device: 'auto' },
@@ -267,6 +267,46 @@ describe('opening', () => {
     expect(segments(t.log, 'translation')).toEqual([{ origin: 'u1', text: 'Hello.', closed: true }]);
     expect(t.tts.spoken).toEqual([]);
     conformant(t.log, speaking);
+  });
+
+  it('in Both, a participant leg on a clip-only model is text only and says participant_tts_needs_clip once, even with a stored clip', async () => {
+    const clips: NativeHost['voiceStore'] = () => ({ list: async () => [{ id: 3, name: 'clip 3' }], resolveApply: async () => ({ kind: 'clip', audio: new Float32Array([1]), sampleRate: 24000, transcript: 'x' }) });
+    const t = await open(config({ tts: { ...TTS, leg: 'participant', defaultVoice: true, voice: 'custom:3', capability: { builtin: 'none', custom: 'clip', required: true } } }), speaking, createFakeNativeHost({ voiceStore: clips }));
+    expect(t.tts.disposes).toBe(1);
+    expect(t.calls).not.toContain('tts');
+    expect(ofKind(t.log, 'degraded')).toEqual([expect.objectContaining({ code: 'participant_tts_needs_clip', params: { target: 'en' } })]);
+    conformant(t.log, speaking);
+  });
+
+  it('in Both, a participant leg speaks with the default voice, never the stored one', async () => {
+    const host = createFakeNativeHost({ listVoices: async () => [{ name: 'Alice', language: 'en', curated: true, unstable: false, default: false }, { name: 'Bella', language: 'en', curated: true, unstable: false, default: true }] });
+    const t = await open(config({ tts: { ...TTS, leg: 'participant', defaultVoice: true, voice: 'builtin:Alice' } }), speaking, host);
+    expect(t.tts.voices).toEqual(['Bella']);
+    conformant(t.log, speaking);
+  });
+
+  it('a participant leg running alone (Other) applies the stored built-in voice', async () => {
+    const host = createFakeNativeHost({ listVoices: async () => [{ name: 'Alice', language: 'en', curated: true, unstable: false, default: false }, { name: 'Bella', language: 'en', curated: true, unstable: false, default: true }] });
+    const t = await open(config({ tts: { ...TTS, leg: 'participant', voice: 'builtin:Alice' } }), speaking, host);
+    expect(t.tts.inits[0]).toMatchObject({ leg: 'participant' });
+    expect(t.tts.voices).toEqual(['Alice']);
+    conformant(t.log, speaking);
+  });
+
+  it('a participant leg running alone (Other) on a clip-only model speaks with the stored clip', async () => {
+    const clips: NativeHost['voiceStore'] = () => ({ list: async () => [{ id: 3, name: 'clip 3' }], resolveApply: async () => ({ kind: 'clip', audio: new Float32Array([1]), sampleRate: 24000, transcript: 'x' }) });
+    const t = await open(config({ tts: { ...TTS, leg: 'participant', voice: 'custom:3', capability: { builtin: 'none', custom: 'clip', required: true } } }), speaking, createFakeNativeHost({ voiceStore: clips }));
+    expect(t.calls).toContain('tts');
+    expect(t.tts.inits[0]).toMatchObject({ leg: 'participant' });
+    expect(t.tts.references).toEqual([{ sampleRate: 24000, transcript: 'x' }]);
+    expect(ofKind(t.log, 'degraded')).toEqual([]);
+    conformant(t.log, speaking);
+  });
+
+  it('a speaker leg still applies the stored voice', async () => {
+    const host = createFakeNativeHost({ listVoices: async () => [{ name: 'Alice', language: 'en', curated: true, unstable: false, default: false }, { name: 'Bella', language: 'en', curated: true, unstable: false, default: true }] });
+    const t = await open(config({ tts: { ...TTS, voice: 'builtin:Alice' } }), speaking, host);
+    expect(t.tts.voices).toEqual(['Alice']);
   });
 
   it('a leg that speaks with no voice for its target says so once, naming the language (#619)', async () => {
@@ -687,6 +727,14 @@ describe('when an utterance was heard (design §6.4)', () => {
       },
     ]);
     conformant(t.log, silent);
+  });
+
+  it('a final that waited for the model behind the other side ended that much earlier too', async () => {
+    const t = await open();
+    t.clock.advance(5000);
+    t.asr.onResult?.({ text: 'こんにちは', durationMs: 1000, recognitionTimeMs: 300, queuedMs: 400 });
+    const pieces = lastOf(sourceTexts(t.log))!.heard!.pieces;
+    expect([pieces[0].startAt, pieces[pieces.length - 1].endAt]).toEqual([3300, 4300]);
   });
 
   it('the source auto speed reads is as long as before: from the first piece’s start to the last one’s end', async () => {

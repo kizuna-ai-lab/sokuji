@@ -228,8 +228,8 @@ describe('(c) the fake transcriber transcribes, the fake translator translates, 
 describe('(a) through the runner', () => {
   const LINE_UP: StageIds = { transcription: 'local_native', translation: 'fake_translator', speech: 'fake_voice' };
 
-  function run(legs: LegName[]) {
-    const fakes = createFakeNativeEngines();
+  function run(legs: LegName[], perLeg = false) {
+    const fakes = createFakeNativeEngines({ perLeg });
     const clock: VirtualClock = createVirtualClock(0);
     const plan = planOf(LINE_UP, fakes);
     const shape: RunShape = {
@@ -270,8 +270,8 @@ describe('(a) through the runner', () => {
       let done = false;
       const starting = runner.start().finally(() => { done = true; });
       while (!done) {
-        fakes.asr.ready();
-        fakes.turns.ready();
+        for (const a of fakes.asrs) a.ready();
+        for (const t of fakes.turnsList) t.ready();
         await flush();
       }
       await starting;
@@ -298,13 +298,29 @@ describe('(a) through the runner', () => {
     expect(h.fakes.asr.disposes).toBe(1);
   });
 
-  it('(d) both legs are refused by its admit with the transcription unit\'s words, and nothing opens (#578 rulings 4, 25)', async () => {
+  it('(d) both legs are admitted: the session runs with both legs live (#578 rulings 4, 25)', async () => {
     const h = run(['speaker', 'participant']);
     await h.start();
-    expect(h.runner.state.getState()).toMatchObject({
-      lastEnd: { reason: 'refused', notice: { code: 'admit_refused', message: 'Local Native transcribes one side at a time: choose Me or Other.' } },
-    });
-    expect(h.sources()).toBe(0);
-    expect(h.fakes.calls).toEqual([]);
+    expect(h.runner.state.getState()).toMatchObject({ phase: 'running', legs: { speaker: 'live', participant: 'live' } });
+    expect(h.sources()).toBe(2);
+    await h.runner.stop();
+    expect(h.runner.state.getState().phase).toBe('idle');
+  });
+
+  it('(d) with both legs live, each leg hears only its own recognizer and plays on its own leg', async () => {
+    const h = run(['speaker', 'participant'], true);
+    await h.start();
+    expect(h.fakes.asrs).toHaveLength(2);
+    h.fakes.asrs[0].final('First.');
+    h.fakes.asrs[1].final('Second.');
+    await h.settle();
+    // Recognizers are made speaker first: each final lands in its own leg's row, translated its own way.
+    expect(h.runner.conversation.snapshot().map((r) => [r.leg, r.segments.map((s) => [s.side, s.text])])).toEqual([
+      ['speaker', [['source', 'First.'], ['translation', '[ja] First.']]],
+      ['participant', [['source', 'Second.'], ['translation', '[en] Second.']]],
+    ]);
+    expect(h.played.map((p) => p.leg)).toEqual(['speaker', 'participant']);
+    await h.runner.stop();
+    expect(h.fakes.asrs.map((a) => a.disposes)).toEqual([1, 1]);
   });
 });

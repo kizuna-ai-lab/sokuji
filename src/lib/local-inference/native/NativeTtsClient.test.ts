@@ -23,6 +23,24 @@ describe('NativeTtsClient init', () => {
     await p;
   });
 
+  it('init sends the leg it is given', async () => {
+    const conn = new FakeSidecarConnection();
+    const c = new NativeTtsClient(conn);
+    const p = c.init('moss', 'cpu', 'en', undefined, 'participant');
+    expect(conn.sent[0]).toMatchObject({ type: 'tts_init', leg: 'participant' });
+    conn.emit({ type: 'ready', id: conn.sent[0].id, sampleRate: 24000, loadTimeMs: 5, device: 'cpu', backend: 'moss_onnx', rtf: 0.44, streaming: false, clones: false });
+    await p;
+  });
+
+  it('init leaves the leg out when none is given', async () => {
+    const conn = new FakeSidecarConnection();
+    const c = new NativeTtsClient(conn);
+    const p = c.init('moss', 'cpu');
+    expect('leg' in conn.sent[0]).toBe(false);
+    conn.emit({ type: 'ready', id: conn.sent[0].id, sampleRate: 24000, loadTimeMs: 5, device: 'cpu', backend: 'moss_onnx', rtf: 0.44, streaming: false, clones: false });
+    await p;
+  });
+
   it('omits variant when not provided (undefined, not a missing-key surprise)', async () => {
     const conn = new FakeSidecarConnection();
     const c = new NativeTtsClient(conn);

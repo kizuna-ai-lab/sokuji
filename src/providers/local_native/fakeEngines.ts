@@ -148,21 +148,36 @@ export class FakeNativeTurns implements NativeTurnsLike {
   fail(message: string) { this.onError?.(message); }
 }
 
-export function createFakeNativeEngines() {
+/**
+ * One fake per stage, handed to every leg; with `perLeg`, each further call of a stage's factory (the other leg) gets
+ * a fake of its own, listed after the first in `asrs`, `translations`, `ttss` and `turnsList`.
+ */
+export function createFakeNativeEngines(opts: { perLeg?: boolean } = {}) {
   const calls: string[] = [];
   const asr = new FakeNativeAsr(calls);
   const translation = new FakeNativeTranslation(calls);
   const tts = new FakeNativeTts(calls);
   const turns = new FakeNativeTurns(calls);
+  const asrs = [asr];
+  const translations = [translation];
+  const ttss = [tts];
+  const turnsList = [turns];
+  const taken = { asr: 0, translation: 0, tts: 0, turns: 0 };
+  const take = <T>(stage: keyof typeof taken, list: T[], make: () => T): T => {
+    if (!opts.perLeg || taken[stage]++ === 0) return list[0];
+    const fake = make();
+    list.push(fake);
+    return fake;
+  };
   // The clock each stage's factory was handed: a seam runs on the run's clock (#578 ruling 23).
   const clocks: Partial<Record<'asr' | 'translation' | 'tts', Clock>> = {};
   const engines: LocalNativeEngines = {
-    asr: (clock) => { clocks.asr = clock; return asr; },
-    translation: (clock) => { clocks.translation = clock; return translation; },
-    tts: (clock) => { clocks.tts = clock; return tts; },
-    turns: () => turns,
+    asr: (clock) => { clocks.asr = clock; return take('asr', asrs, () => new FakeNativeAsr(calls)); },
+    translation: (clock) => { clocks.translation = clock; return take('translation', translations, () => new FakeNativeTranslation(calls)); },
+    tts: (clock) => { clocks.tts = clock; return take('tts', ttss, () => new FakeNativeTts(calls)); },
+    turns: () => take('turns', turnsList, () => new FakeNativeTurns(calls)),
   };
-  return { engines, asr, translation, tts, turns, calls, clocks };
+  return { engines, asr, translation, tts, turns, asrs, translations, ttss, turnsList, calls, clocks };
 }
 
 export function createFakeNativeHost(over: Partial<NativeHost> = {}): NativeHost & { plans: Array<{ stage: NativeStage; plan: NativePlan }> } {

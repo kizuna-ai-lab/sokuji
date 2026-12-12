@@ -12,7 +12,7 @@ import { sameStages } from '../../lib/plan/types';
 import type { ProviderRefusal, UnitDefinition } from '../../lib/run/types';
 import { SPEED_DEFAULTS, engineSpeedFor } from '../../lib/audio/speed/setting';
 import type { LocalNativeCredentials } from './adapter';
-import { nativeModelsOf, oneSideAtATime } from './config';
+import { nativeModelsOf, speaksWithDefaultVoice } from './config';
 import { nativeEngines, type LocalNativeEngines } from './engines';
 import type { LocalNativeSettings } from './settings';
 import { startNativeSpeech, type NativeSpeechConfig } from './speechSession';
@@ -47,6 +47,8 @@ export function createNativeSpeechUnit(deps: { engines?: Pick<LocalNativeEngines
         speed: engineSpeedFor(shared.speed ?? SPEED_DEFAULTS, { min: 0.5, max: 2 }),
         voice: s.ttsVoice,
         capability: info ? voiceCapability(info) : null,
+        leg: shared.reversed(context.direction) ? 'participant' : 'speaker',
+        ...(speaksWithDefaultVoice(context, shared) ? { defaultVoice: true as const } : {}),
         host: facts,
       };
     },
@@ -70,7 +72,7 @@ export function areNativeSpeechConfigs(configs: Partial<Record<LegName, unknown>
   return given.length > 0 && given.every(isNativeSpeechConfig);
 }
 
-/** Local Native's voice reads one side at a time (#578 ruling 4). */
-export function admitNativeSpeech(configs: Partial<Record<LegName, NativeSpeechConfig>>): true | ProviderRefusal {
-  return oneSideAtATime(configs, "Local Native's voice reads one side at a time: choose Me or Other.");
+/** Both legs speak. */
+export function admitNativeSpeech(_configs: Partial<Record<LegName, NativeSpeechConfig>>): true | ProviderRefusal {
+  return true;
 }

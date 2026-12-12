@@ -1728,6 +1728,7 @@
     "speaker_tts_missing": "Tłumaczenie, które słyszy druga strona, jest tylko tekstem: brak modelu mowy (język: {{target}}).",
     "participant_tts_missing": "Tłumaczenie, które słyszę, jest tylko tekstem: brak modelu mowy (język: {{target}}).",
     "participant_tts_over_budget": "Tłumaczenie, które słyszę, jest tylko tekstem: za mało pamięci, by wczytać także model mowy drugiej strony.",
+    "participant_tts_needs_clip": "Tłumaczenie, które słyszę, jest tylko tekstem: ten model mowy wymaga klipu głosowego. Wybierz model z wbudowanymi głosami dla języka {{target}}.",
     "screen_context_lost": "Wybrany ekran nie jest już dostępny; tłumaczenie trwa dalej tylko na podstawie dźwięku.",
     "org_balance_held": "Saldo Twojej organizacji jest zablokowane przez trwające sesje. Spróbuj ponownie, gdy któraś się zakończy, lub użyj własnego salda.",
     "org_insufficient_balance": "Poproś właściciela organizacji o doładowanie salda lub użyj własnego salda.",

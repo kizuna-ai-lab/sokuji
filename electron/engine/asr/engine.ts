@@ -1,23 +1,29 @@
 /**
- * Mark-driven ASR (port of asr_engine.AsrEngine). The client's VAD owns segmentation and sends start/end/cancel marks;
- * the engine buffers audio between them and transcribes (offline), or feeds a stream continuously or per utterance
- * (streaming). Python ran every step on its one event loop, so audio and marks were handled strictly in arrival order;
- * here the same order is kept by doing every buffer update synchronously when the frame or mark arrives:
+ * Mark-driven ASR (port of asr_engine.AsrEngine), one connection's recognition session. The client's VAD owns
+ * segmentation and sends start/end/cancel marks; the engine buffers audio between them and transcribes (offline), or
+ * feeds a stream continuously or per utterance (streaming). Python ran every step on its one event loop, so audio and
+ * marks were handled strictly in arrival order; here the same order is kept by doing every buffer update synchronously
+ * when the frame or mark arrives:
  *
  * - offline: a cut snapshots its segment at once and queues the transcription on a serial chain, so frames keep
  *   arriving (and landing in the right segment) while an earlier segment is still being transcribed; results come
  *   out in cut order. With live text on, the open segment is also re-run during speech, on the same chain and only
  *   when nothing else is on it, and each re-run's hypothesis becomes a partial through the segment's commit rule;
  * - streaming: frames and marks go into one queue that a single loop drains in order, as Python's run_stream did.
+ *
+ * The session holds its own buffers, live text, streams, language and transcript style, and a reference on a model in
+ * the stage's pool: connections that resolve to the same model share one load. Every call that runs on the model (a
+ * transcription, a stream's feed or end) waits its turn in the entry's lane, so two sessions never run on it at once,
+ * and the times reported or judged start when the call's turn does.
  */
 import { makeBackend, type AsrResult } from '../backends';
 import { measureRtf } from '../accel/bench';
-import { ledgerRelease } from '../accel/ledger';
 import { loadMeasured } from '../accel/loader';
 import { probe } from '../accel/probe';
 import { resolve } from '../accel/resolve';
 import { seams } from '../accel/seams';
 import type { Plan } from '../planner';
+import { ModelPool, requestKey, type Loaded, type PoolEntry } from '../pool';
 import type { AsrStreamLike, TranscriptStyle } from './backend';
 import './backend';
 import { asrModel } from '../catalog';
@@ -40,6 +46,15 @@ export const RERUN_MAX_S = 2;
 export const RERUN_STOP_S = 0.5;
 /** This many utterances in a row with a slow first re-run turn re-runs off for the rest of the session. */
 export const RERUN_OFF_STRIKES = 3;
+
+/**
+ * Always-stream salvages a stream that died under it and opens another. This many in a row dying before they said
+ * anything are given up: the connection is told once (an `error` without an id, as for a failed stream end), and no
+ * stream opens again until its next start mark. A further stream on a shared model that gets no session dies on its
+ * first frame, and so would every reopen, each retrying the allocation under the model's lock and holding up the
+ * other leg's frames. One death alone is still salvaged and reopened, as it always was.
+ */
+export const DEAD_STREAMS_MAX = 2;
 
 /** Audio lengths (s) a GPU plan runs once on quiet tone at init, so the driver compiles its pipelines before `ready`. */
 export const WARMUP_SECONDS = [1, 2, 3, 5, 7, 10, 13, 19] as const;
@@ -119,7 +134,7 @@ export interface AsrBackendLike {
 /** What init reads, patched by tests (Python's monkeypatching of accel). */
 const DEFAULTS = {
   resolve: (modelId: string, override: string, pin: string | null): Promise<Plan[]> => resolve(modelId, override, null, pin),
-  loadMeasured: (plans: readonly Plan[], stage: string) => loadMeasured(plans, stage) as Promise<[unknown, Plan, string | null, number | null]>,
+  loadMeasured: (plans: readonly Plan[], ledgerKey: string) => loadMeasured(plans, ledgerKey) as Promise<[unknown, Plan, string | null, number | null]>,
   measureRtf: (backend: unknown, plan: Plan, modelId: string) => measureRtf(backend, plan, modelId, probe()),
   makeBackend: (name: string): unknown => makeBackend(name),
   now: (): number => performance.now(),
@@ -184,7 +199,6 @@ const splitAt = (parts: readonly Float32Array[], at: number): [Float32Array[], F
 const isMark = (item: QueueItem): item is { mark: string } => item !== null && !(item instanceof Uint8Array);
 
 export class AsrEngine {
-  backend: AsrBackendLike | null = null;
   language: string | null = null;
   /** asr_init's `transcriptStyle`, given to every run and stream open; null = the model's default. */
   transcriptStyle: TranscriptStyle | null = null;
@@ -236,22 +250,34 @@ export class AsrEngine {
   speechSamples = 0;
   stop = false;
   audioQ: AudioQueue | null = null;
+  /** Always-stream: streams in a row that died before they said anything (see {@link DEAD_STREAMS_MAX}). */
+  private deadStreams = 0;
+  /** The connection has been told its streams keep dying; told again only once a stream has said something. */
+  private deadSaid = false;
   private closing = false;
+  /** Counts inits: a re-run started by an earlier init can tell its session has been replaced. */
   private gen = 0;
-
-  /** Counts inits: a teardown captured by an earlier init can tell it has been replaced. */
-  get generation(): number {
-    return this.gen;
-  }
   private loop: Promise<void> | null = null;
+  /** This session's reference on its model in the pool; null before init and after close. */
+  private entry: PoolEntry<AsrBackendLike> | null = null;
 
+  constructor(private readonly pool: ModelPool<AsrBackendLike> = new ModelPool<AsrBackendLike>('asr')) {}
+
+  /** The model this session runs on, shared with every session that took the same one. */
+  get backend(): AsrBackendLike | null {
+    return this.entry?.backend ?? null;
+  }
+
+  /** Milliseconds this init spent: near 0 when it took a model another session (or an earlier init) already loaded. */
   async init(
     modelId: string | null = null, language = '', sampleRate = SRC_RATE, device = 'auto', pin: string | null = null, partials = false,
     transcriptStyle: TranscriptStyle | null = null,
   ): Promise<number> {
     const t0 = engineSeams.now();
-    this.gen += 1;                       // before close(): a teardown of the previous init is now stale
-    await this.close();                  // free the previous model before loading the next (one engine per process)
+    this.gen += 1;                       // before close(): a re-run of the previous session is now stale
+    // Let go of the prior model without waiting for its unload: on a pool whose unloads queue behind the caller's own
+    // chain, waiting here would never finish.
+    await this.close({ waitUnload: false });
     this.srcRate = Math.trunc(Number(sampleRate));
     this.streaming = false;
     this.resetOffline();
@@ -259,29 +285,63 @@ export class AsrEngine {
     this.rerunsOff = false;
     this.slowFirstRuns = 0;
     this.segNo = 0;
-    const id = modelId || 'sense-voice';
-    const plans = await engineSeams.resolve(id, device || 'auto', pin);
-    const [backend, plan, notice, mem] = await engineSeams.loadMeasured(plans, 'asr');
-    this.backend = backend as AsrBackendLike;
-    this.language = language || null;
+    this.language = language || null;    // before the load: a warm-up runs with this session's language and style
     this.transcriptStyle = transcriptStyle;
-    const rtf = await engineSeams.measureRtf(this.backend, plan, id);
-    this.resolved = { backend: plan.backend, device: plan.device, computeType: plan.computeType };
-    if (plan.device !== 'cpu') await this.warmUp(id);
-    if (rtf !== null) this.resolved.rtf = Math.round(rtf * 1000) / 1000;
-    if (mem !== null) this.resolved.memoryBytes = mem;
-    if (notice) this.resolved.fallbackReason = notice;
-    engineSeams.log('info', `[engine] ASR ready: model=${id} backend=${plan.backend} device=${plan.device} compute=${plan.computeType}`
-      + (rtf ? ` rtf=${rtf.toFixed(3)} (~${Math.round(1 / rtf)}x realtime)` : '') + `  [requested device=${device || 'auto'}]`);
+    const id = modelId || 'sense-voice';
+    const dev = device || 'auto';
+    this.entry = await this.take(id, dev, pin, async (plans, key) => {
+      const [loaded, plan, notice, mem] = await engineSeams.loadMeasured(plans, key);
+      const backend = loaded as AsrBackendLike;
+      const rtf = await engineSeams.measureRtf(backend, plan, id);
+      const resolved: Record<string, unknown> = { backend: plan.backend, device: plan.device, computeType: plan.computeType };
+      if (plan.device !== 'cpu') resolved.warmupMs = await this.warmUp(backend, id);
+      if (rtf !== null) resolved.rtf = Math.round(rtf * 1000) / 1000;
+      if (mem !== null) resolved.memoryBytes = mem;
+      if (notice) resolved.fallbackReason = notice;
+      engineSeams.log('info', `[engine] ASR ready: model=${id} backend=${plan.backend} device=${plan.device} compute=${plan.computeType}`
+        + (rtf ? ` rtf=${rtf.toFixed(3)} (~${Math.round(1 / rtf)}x realtime)` : '') + `  [requested device=${dev}]`);
+      return { backend, resolved };
+    });
+    this.resolved = this.entry.resolved;
     return Math.trunc(engineSeams.now() - t0);
+  }
+
+  /**
+   * The model for this request: the pool's entry it already maps to, else resolved and taken from the pool, which runs
+   * `load` only when no session holds that model yet.
+   */
+  private async take(
+    modelId: string, device: string, pin: string | null, load: (plans: readonly Plan[], key: string) => Promise<Loaded<AsrBackendLike>>,
+  ): Promise<PoolEntry<AsrBackendLike>> {
+    const rk = requestKey(modelId, device, pin);
+    const reused = this.pool.reuse(rk);
+    if (reused) return this.reusing(reused, modelId, device);
+    let plans = await engineSeams.resolve(modelId, device, pin);
+    // A model no session holds any more (this connection's previous one, its unload queued behind this init) goes before
+    // a different one loads, and the plan is made again: it read the device's free memory with that model still in it.
+    const unloadFailed = (e: unknown) => engineSeams.log('warn', `[engine] ASR unload failed: ${e instanceof Error ? e.message : String(e)}`);
+    while (await this.pool.dropIdle(plans[0], unloadFailed)) plans = await engineSeams.resolve(modelId, device, pin);
+    let loaded = false;
+    const entry = await this.pool.acquire(rk, plans, (key) => {
+      loaded = true;
+      return load(plans, key);
+    });
+    return loaded ? entry : this.reusing(entry, modelId, device);
+  }
+
+  /** The model another session (or an earlier init) loaded, taken again: one line for support. */
+  private reusing(entry: PoolEntry<AsrBackendLike>, modelId: string, device: string): PoolEntry<AsrBackendLike> {
+    engineSeams.log('info', `[engine] ASR reuses a loaded model: model=${modelId} device=${String(entry.resolved.device)} [requested device=${device}]`);
+    return entry;
   }
 
   /**
    * A GPU plan compiles pipelines the first time it sees an input size (the driver caches them on disk): run quiet
    * tone through every length a final or re-run may have, before `ready`, so none stalls behind it. Whisper always
-   * encodes 30 s, so once. A failure stops the warm-up and is only logged.
+   * encodes 30 s, so once. A failure stops the warm-up and is only logged. It runs inside the pool's load, before the
+   * entry is stored, so no other session can reach the model yet and it needs no turn in the lane. Answers its ms.
    */
-  private async warmUp(modelId: string): Promise<void> {
+  private async warmUp(backend: AsrBackendLike, modelId: string): Promise<number> {
     const t0 = engineSeams.now();
     const seconds = asrModel(modelId)?.graphFamily === 'whisper' ? WARMUP_SECONDS.slice(0, 1) : WARMUP_SECONDS;
     let runs = 0;
@@ -289,15 +349,27 @@ export class AsrEngine {
       for (const s of seconds) {
         const tone = new Float32Array(s * TARGET_RATE);
         for (let i = 0; i < tone.length; i++) tone[i] = 0.05 * Math.sin((2 * Math.PI * 220 * i) / TARGET_RATE);
-        await this.backend!.transcribe(tone, this.language, this.styleOpts());
+        await backend.transcribe(tone, this.language, this.styleOpts());
         runs += 1;
       }
     } catch (e) {
       engineSeams.log('warn', `[engine] ASR warm-up failed after ${runs} runs: ${e instanceof Error ? e.message : String(e)}`);
     }
     const ms = Math.trunc(engineSeams.now() - t0);
-    this.resolved!.warmupMs = ms;
     engineSeams.log('info', `[engine] ASR warm-up: ${runs} runs in ${ms} ms`);
+    return ms;
+  }
+
+  /**
+   * Runs `fn` when this session's turn on its model comes: one call on a shared model at a time, in arrival order.
+   * Only for calls that run on the model (a stream's feed and end, and the init's wait for its stream's open); a
+   * stream's open and abort return at once — the addon queues the native open and close on the model's own worker, in
+   * the order they were made.
+   */
+  private inLane<T>(fn: () => Promise<T> | T): Promise<T> {
+    const entry = this.entry;
+    if (entry === null) return Promise.reject(new Error('the ASR model is not loaded (asr_init first)'));
+    return entry.lane(async () => fn());
   }
 
   private resetOffline(): void {
@@ -312,18 +384,20 @@ export class AsrEngine {
   }
 
   /**
-   * Frees the loaded model. Idempotent; run at the start of each init and when the session's connection closes. A
-   * running re-run is aborted first; a running streaming loop is stopped (after the item it is on), then the open
-   * stream is aborted.
+   * Ends the session and lets go of its model; the pool unloads the model when no other session holds it. Idempotent;
+   * run at the start of each init and when the session's connection closes. A running re-run is aborted first; a
+   * running streaming loop is stopped (after the item it is on), then this session's open stream is aborted and its
+   * buffers cleared. A transcription already running finishes on the model it was cut for; one still waiting its
+   * turn is dropped.
+   * `waitUnload: false` returns without waiting for that unload (a caller inside the pool's queue would wait on itself).
    */
-  async close(): Promise<void> {
+  async close(opts: { waitUnload?: boolean } = {}): Promise<void> {
     this.dropUtterance();
-    ledgerRelease('asr');
     this.stop = true;
     this.closing = true;
     this.audioQ?.put(null);
-    // A newer init may take over while this close waits (a connection's teardown runs outside the init queue): after
-    // every wait, what is in the engine then is that session's, and is not this close's to free or clear.
+    // A newer init on this engine may take over while this close waits for the loop: what is in the engine then is
+    // that session's, and is not this close's to free or clear.
     const gen = this.gen;
     if (this.loop !== null) await this.loop;
     if (this.gen !== gen) return;
@@ -337,18 +411,15 @@ export class AsrEngine {
         // best effort
       }
     }
-    const backend = this.backend;
-    this.backend = null;
-    if (backend !== null) {
-      try {
-        await backend.unload?.();
-      } catch {
-        // best effort
-      }
-    }
-    if (this.gen !== gen) return;
     this.resetOffline();
     this.streaming = false;
+    const entry = this.entry;
+    this.entry = null;
+    if (entry === null) return;
+    const released = this.pool.release(entry).catch((e: unknown) => {
+      engineSeams.log('warn', `[engine] ASR unload failed: ${e instanceof Error ? e.message : String(e)}`);
+    });
+    if (opts.waitUnload !== false) await released;
   }
 
   /**
@@ -452,28 +523,43 @@ export class AsrEngine {
    * with live text (`utt`, already dropped) has its result start with the settled text exactly as it was shown; one
    * that sent a partial gets a result even when it ends empty (`text: ''`), so the client takes back what it showed.
    * `extraMs` is added to recognitionTimeMs: audio already sent after the segment's end (a cap cut back at a pause).
+   * The run waits its turn on the model; recognitionTimeMs starts with that turn, not with a wait behind another
+   * session's call. `queuedMs`, stated when not 0, is how long the segment waited from its cut to its run: the
+   * client adds it to recognitionTimeMs to place when the segment was heard. One still waiting when its session
+   * closes is dropped unrun.
    */
   private cut(utt: Utterance | null, extraMs = 0): Promise<AsrEvent[]> {
     if (this.seg.length === 0) return Promise.resolve([]);
+    const cutAt = engineSeams.now();
     const samples = concat(this.seg, this.segLen);
     const start = this.segStart;
     this.seg = [];
     this.segLen = 0;
-    const backend = this.backend;
+    const entry = this.entry;
     const language = this.language;
     const style = this.styleOpts();
     const commit = utt?.commit ?? null;
     return this.onChain(async (): Promise<AsrEvent[]> => {
-      if (backend === null) return [];
-      const t0 = engineSeams.now();
-      const hypothesis = (await backend.transcribe(samples, language, style)).text;
+      if (entry === null) return [];
+      let queued = 0;
+      const ran = await entry.lane(async (): Promise<[string, number] | null> => {
+        // Its session closed while it waited: no one is left to hear it, and the other leg should not wait on it.
+        if (this.entry !== entry) return null;
+        const t0 = engineSeams.now();
+        queued = Math.trunc(t0 - cutAt);
+        const heard = (await entry.backend.transcribe(samples, language, style)).text;
+        return [heard, engineSeams.now() - t0];
+      });
+      if (ran === null) return [];
+      const [hypothesis, ms] = ran;
       const text = commit === null ? hypothesis : commit.final(hypothesis);
       // Nothing heard: nothing to say — unless live text went out for it, which the client must take back.
       if (!text && !utt?.lastSent) return [];
       return [{
         type: 'result', ...(utt !== null ? { rerun: this.rerunStats(utt) } : {}), text, startSample: Math.trunc(start),
         durationMs: Math.trunc((samples.length / TARGET_RATE) * 1000),
-        recognitionTimeMs: Math.trunc(engineSeams.now() - t0) + extraMs,
+        recognitionTimeMs: Math.trunc(ms) + extraMs,
+        ...(queued > 0 ? { queuedMs: queued } : {}),
       }];
     });
   }
@@ -536,25 +622,31 @@ export class AsrEngine {
    * Re-runs the recognizer on the open segment so far (pre-roll included). It starts only on an empty chain, so a
    * final waits for at most this run, which an end, cancel, backstop or close aborts first. An aborted or thrown run
    * sends nothing; its outcome is used only while its utterance is still the open one, in the same session.
+   * The run waits its turn on the model, and its time (the stop rule's, a strike's) starts with that turn: a wait
+   * behind another session's call does not make this device look slow. Aborted by the time its turn comes, it never
+   * reaches the model and took no time.
    */
   private rerun(utt: Utterance): Promise<AsrEvent[]> {
     const samples = concat(this.seg, this.segLen);
-    const backend = this.backend;
+    const entry = this.entry;
     const language = this.language;
     const style = this.styleOpts();
     const gen = this.gen;
     const controller = new AbortController();
     utt.controller = controller;
     return this.onChain(async (): Promise<AsrEvent[]> => {
-      if (backend === null || controller.signal.aborted) return [];
-      const t0 = engineSeams.now();
-      let hypothesis: string | null = null;
-      try {
-        hypothesis = (await backend.transcribe(samples, language, { ...style, signal: controller.signal })).text;
-      } catch (e) {
-        if (!controller.signal.aborted) engineSeams.log('warn', `[engine] ASR re-run failed: ${e instanceof Error ? e.message : String(e)}`);
-      }
-      const ms = engineSeams.now() - t0;
+      if (entry === null) return [];
+      const [hypothesis, ms] = await entry.lane(async (): Promise<[string | null, number]> => {
+        if (controller.signal.aborted) return [null, 0];
+        const t0 = engineSeams.now();
+        let heard: string | null = null;
+        try {
+          heard = (await entry.backend.transcribe(samples, language, { ...style, signal: controller.signal })).text;
+        } catch (e) {
+          if (!controller.signal.aborted) engineSeams.log('warn', `[engine] ASR re-run failed: ${e instanceof Error ? e.message : String(e)}`);
+        }
+        return [heard, engineSeams.now() - t0];
+      });
       if (controller.signal.aborted) utt.aborted += 1;
       else if (hypothesis === null) utt.failed += 1;
       else {
@@ -636,26 +728,60 @@ export class AsrEngine {
     return Boolean(this.backend?.STREAMING);
   }
 
+  /**
+   * A streaming session: the model comes from the pool like an offline one (several streams share one load, each with
+   * its own state), and this session opens its own stream on it, answering once the stream holds its session; a
+   * stream the library refuses fails the init and lets go of the model. Milliseconds this init spent, near 0 on a model
+   * already loaded whose stream takes a session at once.
+   */
   async initStreaming(
     modelId: string | null = null, language = '', sampleRate = SRC_RATE, device = 'auto', pin: string | null = null,
     transcriptStyle: TranscriptStyle | null = null,
-  ): Promise<void> {
+  ): Promise<number> {
+    const t0 = engineSeams.now();
     this.gen += 1;
-    await this.close();
+    await this.close({ waitUnload: false });             // as in init: waiting for the unload could wait on itself
     this.srcRate = Math.trunc(Number(sampleRate));
     this.inSpeech = false;
-    const [backend, plan, notice, mem] = await this.resolveStreamingBackend(modelId, device, pin);
-    this.backend = backend as AsrBackendLike;
-    this.resolved = { backend: plan.backend, device: plan.device, computeType: plan.computeType };
-    if (mem !== null) this.resolved.memoryBytes = mem;
-    if (notice) this.resolved.fallbackReason = notice;
     this.language = language || null;
     this.transcriptStyle = transcriptStyle;
+    const id = modelId || 'voxtral-mini-4b-realtime';
+    this.entry = await this.take(id, device || 'auto', pin, async (plans, key) => {
+      const [backend, plan, notice, mem] = await engineSeams.loadMeasured(plans, key);
+      const resolved: Record<string, unknown> = { backend: plan.backend, device: plan.device, computeType: plan.computeType };
+      if (mem !== null) resolved.memoryBytes = mem;
+      if (notice) resolved.fallbackReason = notice;
+      return { backend: backend as AsrBackendLike, resolved };
+    });
+    this.resolved = this.entry.resolved;
+    // Always-stream: one long-lived stream. It holds its session before the init answers: a further stream on a shared
+    // model allocates one, so the next queued load measures its memory after it, and an allocation that fails fails
+    // this init — not, silently, the session's first frame.
+    let stream: AsrStreamLike;
+    try {
+      stream = await this.inLane(async () => {
+        const opening = this.openStream();
+        try {
+          await opening.opened?.();
+        } catch (e) {
+          try {
+            opening.abort();
+          } catch {
+            // closed either way
+          }
+          throw e;
+        }
+        return opening;
+      });
+    } catch (e) {
+      await this.close({ waitUnload: false });         // as above: inside the load queue
+      throw new Error(`could not open a recognition stream on ${id}: ${e instanceof Error ? e.message : String(e)}`);
+    }
     this.audioQ = new AudioQueue();
     this.streaming = true;               // only once the queue exists
     this.closing = false;
     this.mode = 'always_stream';
-    this.stream = this.openStream();     // always-stream: one long-lived session
+    this.stream = stream;
     this.preroll = [];
     this.prerollLen = 0;
     this.pending = '';
@@ -664,10 +790,16 @@ export class AsrEngine {
     this.sampleCursor = 0;
     this.uttFed = 0;
     this.speechSamples = 0;
+    this.deadStreams = 0;
+    this.deadSaid = false;
     this.stop = false;
+    return Math.trunc(engineSeams.now() - t0);
   }
 
-  /** Every stream (re)open forwards the user's source language and transcript style: init, endpoint reopen, salvage. */
+  /**
+   * Every stream (re)open forwards the user's source language and transcript style: init, endpoint reopen, salvage.
+   * The stream is this session's own on the shared model; opening it returns at once (see {@link inLane}).
+   */
   openStream(): AsrStreamLike {
     return this.transcriptStyle === null
       ? this.backend!.openStream!(this.language)
@@ -721,10 +853,11 @@ export class AsrEngine {
     // The end of the input (not a close, and only for the stream this loop drove): flush what the stream holds.
     if (this.closing || queue !== this.audioQ) return;
     if (this.mode === 'always_stream') {
-      if (this.stream !== null && this.speechSamples > 0) {
+      const stream = this.stream;
+      if (stream !== null && this.speechSamples > 0) {
         let final = '';
         try {
-          final = await this.stream.end();
+          final = await this.inLane(() => stream.end());
         } catch (e) {
           final = '';
           await send({ type: 'error', message: e instanceof Error ? e.message : String(e) });
@@ -748,10 +881,14 @@ export class AsrEngine {
     else await this.driveUtterance(send, data);
   }
 
-  /** Always-stream: start/cancel toggle speech; end cuts once the stream has seen speech. */
+  /**
+   * Always-stream: start/cancel toggle speech; end cuts once the stream has seen speech. A start after giving up on
+   * streams that kept dying opens one again.
+   */
   async markAlways(send: Send, ev: string): Promise<void> {
     if (ev === 'start') {
       this.inSpeech = true;
+      if (this.stream === null && this.deadStreams >= DEAD_STREAMS_MAX) await this.reopenAfterDeaths(send);
     } else if (ev === 'cancel') {
       this.inSpeech = false;
       this.speechSamples = 0;            // a cancelled stretch feeds neither the run-on cap nor the closing flush
@@ -774,9 +911,10 @@ export class AsrEngine {
         this.partialAcc = [];
       }
       this.uttStartSample = Math.max(0, this.sampleCursor - this.prerollLen);
-      this.stream = this.openStream();
+      const stream = this.openStream();
+      this.stream = stream;
       const pre = this.prerollTake();
-      if (pre !== null) await this.stream.feed(pre);
+      if (pre !== null) await this.inLane(() => stream.feed(pre));
       this.inSpeech = true;
       this.uttFed = 0;
       return;
@@ -815,10 +953,11 @@ export class AsrEngine {
   /** Gated audio: feeds the open stream in speech, keeps the pre-roll warm out of it; 20 s backstop cuts in place. */
   async driveUtterance(send: Send, bytes: Uint8Array): Promise<void> {
     const samples = downsampleInt16ToF32_16k(bytes, this.srcRate);
-    if (this.inSpeech && this.stream !== null) {
-      await this.stream.feed(samples);
+    const stream = this.stream;
+    if (this.inSpeech && stream !== null) {
+      await this.inLane(() => stream.feed(samples));
       this.uttFed += samples.length;
-      const deltas = this.stream.drain();
+      const deltas = stream.drain();
       if (deltas.length > 0) {
         this.partialAcc.push(...deltas);
         await send({ type: 'partial', text: this.partialAcc.join('') });
@@ -835,12 +974,18 @@ export class AsrEngine {
     this.sampleCursor += samples.length;
   }
 
-  /** Ends the stream and sends its result; [durMs, recMs] tell the gated mode whether it keeps up. */
+  /**
+   * Ends the stream and sends its result; [durMs, recMs] tell the gated mode whether it keeps up. recMs starts with the
+   * end's turn on the model, so a wait behind another session's call does not send this one back to the gated mode.
+   */
   async finalize(send: Send): Promise<[number, number]> {
-    const t0 = engineSeams.now();
-    const final = await this.stream!.end();
+    const stream = this.stream!;
+    const [final, recMs] = await this.inLane(async (): Promise<[string, number]> => {
+      const t0 = engineSeams.now();
+      const text = await stream.end();
+      return [text, Math.trunc(engineSeams.now() - t0)];
+    });
     const durMs = Math.trunc(((this.sampleCursor - this.uttStartSample) / TARGET_RATE) * 1000);
-    const recMs = Math.trunc(engineSeams.now() - t0);
     if (final.trim()) {
       await send({ type: 'result', text: final.trim(), startSample: Math.trunc(this.uttStartSample), durationMs: durMs, recognitionTimeMs: recMs });
     }
@@ -865,46 +1010,94 @@ export class AsrEngine {
 
   /** Pause cut: end the stream for its complete held tail, send it, open a fresh one. */
   async endAndReopen(send: Send): Promise<void> {
+    const stream = this.stream!;
     let final = '';
     try {
-      final = await this.stream!.end();
+      final = await this.inLane(() => stream.end());
     } catch (e) {
       final = '';                                     // end() failed: drop this final, still recover — and say so
       await send({ type: 'error', message: e instanceof Error ? e.message : String(e) });
     }
-    if (final.trim()) await send(this.resultEvent(final));
+    if (final.trim()) {
+      this.spoke();
+      await send(this.resultEvent(final));
+    }
     this.stream = this.openStream();
     this.pending = '';
     this.speechSamples = 0;
   }
 
+  /** A stream said something: the streams that died before it no longer count. */
+  private spoke(): void {
+    this.deadStreams = 0;
+    this.deadSaid = false;
+  }
+
+  /**
+   * A stream that died under always-stream: what it said is sent as a result and another opens — unless it said
+   * nothing and is the DEAD_STREAMS_MAX-th such in a row: then the connection is told once, and none opens until the
+   * next start mark.
+   */
+  private async salvage(send: Send, stream: AsrStreamLike): Promise<void> {
+    const said = this.pending.trim() !== '';
+    if (said) await send(this.resultEvent(this.pending));
+    try {
+      stream.abort();
+    } catch {
+      // discarded either way
+    }
+    this.stream = null;
+    this.pending = '';
+    this.speechSamples = 0;
+    if (!said) this.deadStreams += 1;
+    if (this.deadStreams < DEAD_STREAMS_MAX) {
+      this.stream = this.openStream();
+      return;
+    }
+    if (this.deadSaid) return;
+    this.deadSaid = true;
+    const cause = stream.error === undefined || stream.error === null
+      ? 'no cause given'
+      : stream.error instanceof Error ? stream.error.message : String(stream.error);
+    engineSeams.log('warn', `[engine] ASR stream: ${this.deadStreams} streams in a row stopped before any text (${cause}); none opens until the next start mark`);
+    await send({ type: 'error', message: `the recognition stream keeps stopping (${cause}); it opens again at the next speech start` });
+  }
+
+  /**
+   * The start mark after giving up on dying streams: one opens again, and hears the onset it missed (the pre-roll).
+   * The onset counts as speech heard, so an end mark with no frame after it still cuts what it said.
+   */
+  private async reopenAfterDeaths(send: Send): Promise<void> {
+    const stream = this.openStream();
+    this.stream = stream;
+    const pre = this.prerollTake();
+    if (pre !== null) await this.inLane(() => stream.feed(pre));
+    if (stream.aborted) await this.salvage(send, stream);
+    else if (pre !== null) this.speechSamples += pre.length;
+  }
+
   /**
    * Always-stream audio: every buffer is fed. The client's end mark owns the endpoint; this tracks speech for that,
-   * forces a cut at the 20 s run-on cap, salvages a stream that died, and degrades to per-utterance when more than
-   * 3 s of audio is backed up in the queue (a model that cannot keep up).
+   * forces a cut at the 20 s run-on cap, salvages a stream that died (see {@link salvage}), and degrades to
+   * per-utterance when more than 3 s of audio is backed up in the queue (a model that cannot keep up).
    */
   async driveAlways(send: Send, bytes: Uint8Array): Promise<void> {
     const samples = downsampleInt16ToF32_16k(bytes, this.srcRate);
     this.sampleCursor += samples.length;
-    this.prerollPush(samples);                        // the rolling onset copy a degrade replays
-    await this.stream!.feed(samples);
+    this.prerollPush(samples);                        // the rolling onset copy a degrade (or a reopen at start) replays
+    const stream = this.stream;
+    if (stream === null) return;                      // given up on dying streams until the next start mark
+    await this.inLane(() => stream.feed(samples));
     const hadSpeech = this.inSpeech;
     if (hadSpeech) this.speechSamples += samples.length;
-    const deltas = this.stream!.drain();
+    const deltas = stream.drain();
     if (deltas.length > 0) {
+      this.spoke();
       this.pending += deltas.join('');
       await send({ type: 'partial', text: this.pending.trim() });
     }
-    if (this.stream!.aborted) {                       // the stream died: salvage what it said, reopen
-      if (this.pending.trim()) await send(this.resultEvent(this.pending));
-      try {
-        this.stream!.abort();
-      } catch {
-        // discarded either way
-      }
-      this.stream = this.openStream();
-      this.pending = '';
-      this.speechSamples = 0;
+    if (stream.aborted) {                             // the stream died: salvage what it said, reopen
+      await this.salvage(send, stream);
       return;
     }
     if (this.speechSamples >= 20 * TARGET_RATE && this.speechSamples > 0) {
@@ -917,7 +1110,7 @@ export class AsrEngine {
       engineSeams.log('warn', `[engine] streaming has ${lag.toFixed(1)}s of audio backed up — degrading to client-gated mode`);
       if (this.pending.trim()) await send(this.resultEvent(this.pending));
       try {
-        this.stream!.abort();
+        stream.abort();
       } catch {
         // discarded either way
       }
@@ -929,9 +1122,10 @@ export class AsrEngine {
         this.uttStartSample = Math.max(0, this.sampleCursor - this.prerollLen);
         this.partialAcc = [];
         this.uttFed = 0;
-        this.stream = this.openStream();
+        const gated = this.openStream();
+        this.stream = gated;
         const pre = this.prerollTake();
-        if (pre !== null) await this.stream.feed(pre);
+        if (pre !== null) await this.inLane(() => gated.feed(pre));
       }
     }
   }
@@ -950,10 +1144,5 @@ export class AsrEngine {
     } catch {
       return false;
     }
-  }
-
-  async resolveStreamingBackend(modelId: string | null, device: string | null, pin: string | null = null): Promise<[unknown, Plan, string | null, number | null]> {
-    const plans = await engineSeams.resolve(modelId || 'voxtral-mini-4b-realtime', device || 'auto', pin);
-    return engineSeams.loadMeasured(plans, 'asr');
   }
 }

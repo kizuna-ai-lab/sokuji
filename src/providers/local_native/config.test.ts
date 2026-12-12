@@ -7,7 +7,7 @@ import type { SharedSettings } from '../../lib/run/types';
 import { fakeNativeModels } from '../../lib/local-inference/native/nativeModels.testing';
 import type { NativeModels } from '../../lib/local-inference/native/nativeModels';
 import { useNativeModelStore } from '../../stores/nativeModelStore';
-import { admitLocalNative, asrLoadsFirst, buildLocalNative, describeLocalNative, nativeModelsOf, ONE_SIDE_AT_A_TIME, type LocalNativeConfig } from './config';
+import { admitLocalNative, asrLoadsFirst, buildLocalNative, describeLocalNative, nativeModelsOf, type LocalNativeConfig } from './config';
 import { LOCAL_NATIVE_DEFAULTS, type LocalNativeSettings } from './settings';
 
 const cpu = [{ tier: 'cpu', backend: 'ct2', available: true }];
@@ -55,7 +55,7 @@ describe('buildLocalNative', () => {
     const c = built(buildLocalNative(forward, s({ asrDevice: 'gpu', translationDevice: 'cpu', ttsDevice: 'auto', ttsVoice: 'builtin:Bella' }), shared({ speed: { mode: 'fixed', max: 1.5, fixed: 1.2 } })));
     expect(c.asr).toEqual({ modelId: 'asr-a', device: 'gpu', partials: true });
     expect(c.translation).toMatchObject({ modelId: 'mt-a', device: 'cpu' });
-    expect(c.tts).toEqual({ modelId: 'tts-a', device: 'auto', speed: 1.2, voice: 'builtin:Bella', capability: { builtin: 'named', custom: 'clip' } });
+    expect(c.tts).toEqual({ modelId: 'tts-a', device: 'auto', speed: 1.2, voice: 'builtin:Bella', capability: { builtin: 'named', custom: 'clip' }, leg: 'speaker' });
     // The app's turn detection (`settings.turnDetection.*`), as the detector reads it, and the sidecar's cap below its backstops.
     expect(c.vad).toEqual({ threshold: 0.3, minSilenceDuration: 1.4, minSpeechDuration: 0.4, maxSpeechDuration: 30, preSpeechPadDuration: 0.8 });
     expect(c.limit).toEqual({ maxSpeechSeconds: 19 });
@@ -193,6 +193,25 @@ describe('asrLoadsFirst', () => {
   });
 });
 
+describe('the leg a speech config names', () => {
+  it("the participant leg's speech config says leg participant", () => {
+    const participant = built(buildLocalNative({ ...reverse, speech: true }, s(), shared()));
+    expect(participant.tts?.leg).toBe('participant');
+    expect(built(buildLocalNative(forward, s(), shared())).tts?.leg).toBe('speaker');
+  });
+
+  it('the participant leg speaks with the default voice only while the speaker leg runs too (Both); alone (Other) it keeps the stored voice', () => {
+    const participant = { ...reverse, speech: true };
+    const both = built(buildLocalNative(participant, s({ ttsVoice: 'custom:3' }), shared({ bothLegs: true })));
+    expect(both.tts).toMatchObject({ leg: 'participant', voice: 'custom:3', defaultVoice: true });
+    const other = built(buildLocalNative(participant, s({ ttsVoice: 'custom:3' }), shared()));
+    expect(other.tts).toMatchObject({ leg: 'participant', voice: 'custom:3' });
+    expect(other.tts).not.toHaveProperty('defaultVoice');
+    // The user's own leg always keeps the stored voice.
+    expect(built(buildLocalNative(forward, s(), shared({ bothLegs: true }))).tts).not.toHaveProperty('defaultVoice');
+  });
+});
+
 describe('describeLocalNative and admitLocalNative', () => {
   // Built after the outer `beforeEach` fills the store: at collection time the catalog is empty.
   let one: LocalNativeConfig;
@@ -202,9 +221,9 @@ describe('describeLocalNative and admitLocalNative', () => {
   it('names the models a config uses', () => {
     expect(describeLocalNative(one)).toEqual({ asrModel: 'asr-a', translationModel: 'mt-a', ttsModel: 'tts-a' });
   });
-  it('admit refuses two legs and admits one (#578 ruling 4)', () => {
+  it('admits both legs', () => {
     expect(admitLocalNative({ speaker: one })).toBe(true);
     expect(admitLocalNative({ participant: one })).toBe(true);
-    expect(admitLocalNative({ speaker: one, participant: one })).toEqual({ refused: ONE_SIDE_AT_A_TIME });
+    expect(admitLocalNative({ speaker: one, participant: one })).toBe(true);
   });
 });

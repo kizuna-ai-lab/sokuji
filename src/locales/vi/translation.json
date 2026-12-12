@@ -1728,6 +1728,7 @@
     "speaker_tts_missing": "Bản dịch bên kia nghe chỉ hiển thị chữ: không có mô hình giọng nói nào nói được {{target}}.",
     "participant_tts_missing": "Bản dịch tôi nghe chỉ hiển thị chữ: không có mô hình giọng nói nào nói được {{target}}.",
     "participant_tts_over_budget": "Bản dịch tôi nghe chỉ hiển thị chữ: không đủ bộ nhớ để tải thêm mô hình giọng nói của bên kia.",
+    "participant_tts_needs_clip": "Bản dịch tôi nghe chỉ hiển thị chữ: mô hình giọng nói này cần một đoạn giọng mẫu. Hãy chọn mô hình có giọng tích hợp sẵn cho {{target}}.",
     "screen_context_lost": "Màn hình bạn đã chọn không còn khả dụng; bản dịch tiếp tục chỉ bằng âm thanh.",
     "org_balance_held": "Số dư của tổ chức bạn đang bị giữ bởi các phiên đang chạy. Hãy thử lại khi một phiên kết thúc, hoặc dùng số dư cá nhân của bạn.",
     "org_insufficient_balance": "Hãy nhờ chủ sở hữu tổ chức nạp thêm tiền, hoặc dùng số dư cá nhân của bạn.",

@@ -1,15 +1,13 @@
 /**
- * The TTS engine (port of tts_engine.TtsEngine): loads the resolved plan, owns the connection that loaded it, and turns
- * every family's output into 24 kHz mono int16 — one-shot, or streamed as tts_chunk messages each carrying its PCM,
- * then tts_done. `generation` counts inits (a teardown from an older init leaves a newer model alone); the handler
- * takes the next one with nextGeneration() before it starts loading.
+ * The TTS engine (port of tts_engine.TtsEngine): loads the resolved plan and turns every family's output into 24 kHz
+ * mono int16 — one-shot, or streamed as tts_chunk messages each carrying its PCM, then tts_done. Each leg of a session
+ * has its own engine (its own model, its own voice), claiming the memory ledger under its own key.
  */
 import { measureRtfTts } from '../accel/bench';
 import { ledgerRelease } from '../accel/ledger';
 import { loadMeasured } from '../accel/loader';
 import { probe } from '../accel/probe';
 import { resolveTts } from '../accel/resolve';
-import type { Conn } from '../conn';
 import type { Plan } from '../planner';
 import './backend';
 import type { OnChunk } from './backend';
@@ -55,32 +53,22 @@ export class TtsEngine {
   clones = false;
   modelId: string | null = null;
   resolved: Record<string, unknown> | null = null;
-  /** The connection whose tts_init loaded the model: only it may generate or cancel. */
-  ownerConn: Conn | null = null;
-  private gen = 0;
+
+  /** `ledgerKey` is what this engine claims in the memory ledger (`'tts|' + leg`, so legs do not overwrite each other). */
+  constructor(private readonly ledgerKey = 'tts') {}
 
   get isLoaded(): boolean {
     return this.backend !== null;
   }
 
-  get generation(): number {
-    return this.gen;
-  }
-
-  nextGeneration(): number {
-    this.gen += 1;
-    return this.gen;
-  }
-
-  async init(modelId: string | null = null, device = 'auto', language = '', pin: string | null = null, generation?: number): Promise<number> {
+  async init(modelId: string | null = null, device = 'auto', language = '', pin: string | null = null): Promise<number> {
     const t0 = engineSeams.now();
-    if (generation === undefined) this.gen += 1;
     await this.close();
     const mid = modelId || 'moss-tts-nano';
     // The session language rides on each plan's config so the load's GPU warm-up already speaks it.
     const plans = (await engineSeams.resolveTts(mid, device || 'auto', pin))
       .map((p) => (language ? { ...p, config: { ...p.config, sessionLanguage: language } as typeof p.config } : p));
-    const [backend, plan, notice, mem] = await engineSeams.loadMeasured(plans, 'tts');
+    const [backend, plan, notice, mem] = await engineSeams.loadMeasured(plans, this.ledgerKey);
     this.backend = backend as TtsBackendLike;
     this.backend.setLanguage?.(language || '');
     this.streaming = Boolean(this.backend.STREAMING);
@@ -169,11 +157,10 @@ export class TtsEngine {
   }
 
   async close(): Promise<void> {
-    ledgerRelease('tts');
+    ledgerRelease(this.ledgerKey);
     const backend = this.backend;
     this.backend = null;
     this.modelId = null;
-    this.ownerConn = null;
     if (backend !== null) {
       try {
         await backend.unload?.();

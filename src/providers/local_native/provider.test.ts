@@ -8,7 +8,6 @@ import { capabilitiesAlone } from '../../lib/plan/wholeUnit';
 import { isPresent } from '../../lib/provider/presence';
 import { LOCAL_NATIVE_DEBUG_KEY } from '../../utils/environment';
 import type { LocalNativeConfig } from './config';
-import { ONE_SIDE_AT_A_TIME } from './config';
 import { createFakeNativeHost } from './fakeEngines';
 import { localNativeProvider } from './provider';
 import { LOCAL_NATIVE_DEFAULTS, migrateLocalNativeSettings } from './settings';
@@ -29,7 +28,7 @@ const WHOLE: LocalNativeConfig = {
 };
 const TRANSCRIBES: LocalNativeConfig = { ...WHOLE, translation: null, transcribesAlone: true };
 const TRANSLATES: NativeTranslationConfig = { modelId: 'mt-a', device: 'auto', instructions: '', wrapTranscript: true, coLoaded: {}, host };
-const VOICE: NativeSpeechConfig = { modelId: 'tts-a', device: 'auto', speed: 1, voice: '', capability: null, host };
+const VOICE: NativeSpeechConfig = { modelId: 'tts-a', device: 'auto', speed: 1, voice: '', capability: null, leg: 'speaker', host };
 
 const env = (over: Partial<Parameters<typeof isPresent>[1]> = {}) =>
   ({ platform: 'electron' as const, dev: false, enabled: new Set<string>(), kizuna: false, switchOn: () => false, ...over });
@@ -76,17 +75,17 @@ describe('localNativeProvider', () => {
     expect(watch).toHaveBeenCalledWith(onChange);
   });
 
-  it('admit refuses two legs and admits one (#578 ruling 4)', () => {
+  it('admits both legs', () => {
     const one = {} as LocalNativeConfig;
     const shared = {} as never;
     expect(localNativeProvider.session?.admit?.({ speaker: one }, shared)).toBe(true);
     expect(localNativeProvider.session?.admit?.({ participant: one }, shared)).toBe(true);
-    expect(localNativeProvider.session?.admit?.({ speaker: one, participant: one }, shared)).toEqual({ refused: ONE_SIDE_AT_A_TIME });
+    expect(localNativeProvider.session?.admit?.({ speaker: one, participant: one }, shared)).toBe(true);
   });
 
-  it('refuses two legs whatever unit the configs are, naming the unit (#578 rulings 4, 25)', () => {
-    for (const [config, detail] of [[WHOLE, /^Local Native translates one side/], [TRANSCRIBES, /transcribes one side/], [TRANSLATES, /translation runs one side/], [VOICE, /voice reads one side/]] as const) {
-      expect(localNativeProvider.session!.admit!({ speaker: config, participant: config } as never, {} as never)).toMatchObject({ refused: expect.stringMatching(detail) });
+  it('admits both legs whatever unit the configs are (#578 rulings 4, 25)', () => {
+    for (const config of [WHOLE, TRANSCRIBES, TRANSLATES, VOICE] as const) {
+      expect(localNativeProvider.session!.admit!({ speaker: config, participant: config } as never, {} as never)).toBe(true);
       expect(localNativeProvider.session!.admit!({ speaker: config } as never, {} as never)).toBe(true);
     }
   });

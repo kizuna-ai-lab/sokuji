@@ -21,7 +21,7 @@ const skip = env.SK_TEST_ASR_STREAM_GGUF && env.SK_TEST_SAMPLE_WAV
 const skipBatch = env.SK_TEST_ASR_GGUF ? false : 'SK_TEST_ASR_GGUF is not set';
 const JFK = /ask not what your country/;
 
-// The model the tests share. 'unload closes an open stream' unloads it, so it comes last.
+// The model the tests share. 'unload closes every open stream' unloads it, so it comes last.
 let m = null;
 before(async () => {
   if (!skip) m = await sk.asrLoad(env.SK_TEST_ASR_STREAM_GGUF, cpuDevice());
@@ -41,12 +41,22 @@ test('streams JFK in 0.5 s chunks', { skip }, async () => {
   await m.unload();
 });
 
-test('a second open stream is refused', { skip }, () => {
-  const s = m.openStream(null);
-  assert.throws(() => m.openStream(null), /already open/);
-  assert.throws(() => m.openStream('en'), (e) => e.name === 'NativeError' && e.status === -1 &&
-    e.message === 'sk_asr_stream_open: a stream is already open on this model (status -1)');
-  s.close();
+test('two open streams on one model each finalize to their own text', { skip }, async () => {
+  const solo = m.openStream('en');
+  for (const chunk of chunks(jfk(), 8000)) await solo.feed(chunk);
+  const alone = await solo.finalize();
+  const a = m.openStream('en');
+  const b = m.openStream('en');                  // a second stream on the same model, open at once
+  for (const chunk of chunks(jfk(), 8000)) {     // fed in turn, piece by piece
+    await a.feed(chunk);
+    await b.feed(chunk);
+  }
+  const [fa, fb] = await Promise.all([a.finalize(), b.finalize()]);
+  assert.equal(fa, alone);
+  assert.equal(fb, alone);
+  const c = m.openStream(null);                  // and the model streams on afterwards
+  assert.equal(typeof (await c.feed(new Float32Array(160))).committed, 'string');
+  c.close();
 });
 
 test('feed after close rejects', { skip }, async () => {
@@ -70,7 +80,7 @@ test('feeds queued without awaiting run in call order; finalize closes the strea
   await assert.rejects(s.finalize(), (e) => e.name === 'NativeError' && e.status === -1 &&
     e.message === 'sk_asr_stream_finalize: stream is closed (status -1)');
   s.close();
-  const s2 = m.openStream(null);                  // the model's one stream is free again
+  const s2 = m.openStream(null);                  // the model streams on after a close
   assert.equal(typeof (await s2.feed(new Float32Array(160))).committed, 'string');
   s2.close();
 });
@@ -100,7 +110,7 @@ test('finalize with an aborted signal rejects -5 and still closes the stream', {
   const ac = new AbortController(); ac.abort();
   await assert.rejects(s.finalize({ signal: ac.signal }), (e) => e.name === 'NativeError' && e.status === -5);
   await assert.rejects(s.feed(new Float32Array(160)), (e) => e.status === -1);
-  m.openStream(null).close();                    // the slot is free
+  m.openStream(null).close();                    // the model streams on
 });
 
 test('openStream on a batch-only model throws NativeError -1', { skip: skipBatch }, async () => {
@@ -114,14 +124,18 @@ test('openStream on a batch-only model throws NativeError -1', { skip: skipBatch
   }
 });
 
-test('unload closes an open stream', { skip }, async () => {
+test('unload closes every open stream', { skip }, async () => {
   const s = m.openStream(null);
+  const t = m.openStream('en');                  // two open: unload closes both
+  await t.feed(new Float32Array(160));
   await m.unload();
   await assert.rejects(s.feed(new Float32Array(160)));
   await assert.rejects(s.feed(new Float32Array(160)), (e) => e.name === 'NativeError' && e.status === -2 &&
     e.message === 'sk_asr_stream_feed: model is unloaded (status -2)');
   await assert.rejects(s.finalize(), (e) => e.status === -2);
+  await assert.rejects(t.feed(new Float32Array(160)), (e) => e.status === -2);
   assert.throws(() => m.openStream(null), (e) => e.name === 'NativeError' && e.status === -2 &&
     e.message === 'sk_asr_stream_open: model is unloaded (status -2)');
   s.close(); s.close();                          // idempotent
+  t.close();
 });

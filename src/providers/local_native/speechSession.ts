@@ -20,7 +20,8 @@ import { ttsMissing, type TtsUnavailableCode } from '../../lib/local-inference/s
 import type { LocalNativeConfig } from './config';
 import type { NativeTtsLike, NativeTtsReady } from './engines';
 import { speakNative } from './speech';
-import { applyVoiceOrExplain, refusalParams, voiceClipMissing } from './voice';
+import { requiresVoiceClip } from '../../lib/local-inference/native/nativeCatalog';
+import { applyParticipantVoice, applyVoiceOrExplain, refusalParams, voiceClipMissing } from './voice';
 
 /** The leg's voice: the whole session's TTS config, with the host its session asks. */
 export type NativeVoiceConfig = NonNullable<LocalNativeConfig['tts']> & { host: NativeHost };
@@ -152,7 +153,19 @@ export function startNativeSpeech(
   };
 
   const open = async (): Promise<void> => {
-    if (await voiceClipMissing(config, config.host)) {
+    // The other side, while the user's own leg runs too, never speaks with the stored voice, so a stored clip does not
+    // open a clip-only model to it. Running alone it keeps the stored voice and clip.
+    const defaultVoice = config.defaultVoice === true;
+    if (defaultVoice && config.capability && requiresVoiceClip(config.capability)) {
+      if (closed || gone) return;
+      gone = true;
+      queue = [];
+      settleOver();
+      dispose();
+      events.degraded({ code: 'participant_tts_needs_clip', message: ttsMissing('participant_tts_needs_clip', target), params: { target } });
+      return;
+    }
+    if (!defaultVoice && await voiceClipMissing(config, config.host)) {
       if (closed) return;
       lost(`TTS unavailable, continuing without it: "${config.modelId}" needs a voice clip — record or import one in Settings first`);
       return;
@@ -162,7 +175,7 @@ export function startNativeSpeech(
     const startedAt = clock.now();
     let loaded: NativeTtsReady;
     try {
-      loaded = await tts.init({ modelId: config.modelId, device: config.device, language: target, variant: config.variant });
+      loaded = await tts.init({ modelId: config.modelId, device: config.device, language: target, variant: config.variant, leg: config.leg });
     } catch (error) {
       if (closed) return;
       const message = describeCause(error);
@@ -176,7 +189,9 @@ export function startNativeSpeech(
     tts.onClosed = (message) => lost(`Speech synthesis stopped: ${message}`);
     frame('in', 'local.native.init.tts.ready', { model: config.modelId, loadTimeMs: loaded.loadTimeMs ?? clock.now() - startedAt, device: loaded.device });
     config.host.plan('tts', { ...loaded, model: config.modelId, device: loaded.device ?? 'cpu' });
-    const applied = await applyVoiceOrExplain(tts, config, target, loaded, config.host);
+    const applied = defaultVoice
+      ? await applyParticipantVoice(tts, config, target, config.host)
+      : await applyVoiceOrExplain(tts, config, target, loaded, config.host);
     if (closed || gone) return;
     voiceLabel = applied.voice;
     if (applied.substituted) {

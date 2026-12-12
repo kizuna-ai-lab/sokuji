@@ -3,10 +3,10 @@ import type { NativeVoiceStore } from '../../lib/local-inference/native/nativeVo
 import type { NativeHost } from '../../lib/local-inference/native/nativeModels';
 import type { LocalNativeConfig } from './config';
 import type { NativeTtsLike, NativeTtsReady } from './engines';
-import { applyVoice, voiceClipMissing } from './voice';
+import { applyParticipantVoice, applyVoice, voiceClipMissing } from './voice';
 
 type TtsConfig = NonNullable<LocalNativeConfig['tts']>;
-const tts = (over: Partial<TtsConfig> = {}): TtsConfig => ({ modelId: 'tts-a', device: 'auto', speed: 1, voice: '', capability: null, ...over });
+const tts = (over: Partial<TtsConfig> = {}): TtsConfig => ({ modelId: 'tts-a', device: 'auto', speed: 1, voice: '', capability: null, leg: 'speaker', ...over });
 const ready = (over: Partial<NativeTtsReady> = {}): NativeTtsReady => ({ sampleRate: 24000, streaming: false, clones: false, ...over });
 
 function store(clips: Array<{ id: number; hasTranscript?: boolean }>, failList = false): NativeVoiceStore {
@@ -68,5 +68,39 @@ describe('applyVoice', () => {
     const listVoices = vi.fn(async () => []);
     await applyVoice(engine(), tts({ capability: null }), 'en', ready({ clones: true }), host({ listVoices }));
     expect(listVoices).toHaveBeenCalledWith('tts-a');
+  });
+});
+
+describe('applyParticipantVoice', () => {
+  const voices = [
+    { name: 'Alice', language: 'en', curated: true, unstable: false, default: false },
+    { name: 'Bella', language: 'en', curated: true, unstable: false, default: true },
+  ];
+  const named = { builtin: 'named' as const, custom: 'clip' as const };
+
+  it("participant voice is the language's default built-in, whatever is stored", async () => {
+    const e = engine();
+    const voiceStore = vi.fn(() => store([{ id: 3 }]));
+    const r = await applyParticipantVoice(e, tts({ voice: 'custom:3', leg: 'participant', capability: named }), 'en', host({ listVoices: async () => voices as never, voiceStore }));
+    expect(e.setVoice).toHaveBeenCalledWith('Bella');
+    expect(e.setReferenceVoice).not.toHaveBeenCalled();
+    expect(voiceStore).not.toHaveBeenCalled();
+    expect(r).toEqual({ voice: 'builtin:Bella' });
+  });
+
+  it('participant voice on a model without named voices applies nothing', async () => {
+    const e = engine();
+    const listVoices = vi.fn(async () => voices as never);
+    const r = await applyParticipantVoice(e, tts({ voice: 'custom:3', leg: 'participant', capability: cloneOnly }), 'en', host({ listVoices }));
+    expect(e.setVoice).not.toHaveBeenCalled();
+    expect(e.setReferenceVoice).not.toHaveBeenCalled();
+    expect(r).toEqual({ voice: '' });
+  });
+
+  it('a voice list that cannot be had applies nothing and does not raise', async () => {
+    const e = engine();
+    const r = await applyParticipantVoice(e, tts({ leg: 'participant', capability: named }), 'en', host({ listVoices: async () => { throw new Error('gone'); } }));
+    expect(e.setVoice).not.toHaveBeenCalled();
+    expect(r).toEqual({ voice: '' });
   });
 });

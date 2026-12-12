@@ -1728,6 +1728,7 @@
     "speaker_tts_missing": "De vertaling die de ander hoort, is alleen tekst: geen spraakmodel spreekt {{target}}.",
     "participant_tts_missing": "De vertaling die ik hoor, is alleen tekst: geen spraakmodel spreekt {{target}}.",
     "participant_tts_over_budget": "De vertaling die ik hoor, is alleen tekst: niet genoeg geheugen om ook het spraakmodel van de ander te laden.",
+    "participant_tts_needs_clip": "De vertaling die ik hoor, is alleen tekst: dit spraakmodel heeft een stemclip nodig. Kies er een met ingebouwde stemmen voor {{target}}.",
     "screen_context_lost": "Het scherm dat je hebt gekozen is niet meer beschikbaar; de vertaling gaat verder met alleen audio.",
     "org_balance_held": "Het saldo van je organisatie wordt vastgehouden door lopende sessies. Probeer het opnieuw wanneer er een eindigt, of gebruik je eigen saldo.",
     "org_insufficient_balance": "Vraag de eigenaar van de organisatie om op te waarderen, of gebruik je eigen saldo.",

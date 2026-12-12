@@ -1,15 +1,17 @@
 // @vitest-environment node
 /**
  * The ASR engine (ported from sidecar/tests/test_asr_engine.py): mark-driven offline segmentation, init through the
- * resolver, and the streaming state machine (always-stream, per-utterance, the pre-roll, the backstops, backpressure).
- * Python's tests poke the engine's private state; here the same state is the engine's public fields.
+ * resolver and the pool, and the streaming state machine (always-stream, per-utterance, the pre-roll, the backstops,
+ * backpressure); then two sessions sharing one model. Python's tests poke the engine's private state; here the same
+ * state is the engine's public fields, and a test's backend is loaded through init, as the model is.
  */
 import '../test/env';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AsrResult } from '../backends';
 import type { Plan } from '../planner';
+import { ModelPool } from '../pool';
 import type { AsrStreamLike, TranscriptStyle } from './backend';
-import { AsrEngine, AudioQueue, RING_SAMPLES, engineSeams, restoreEngineSeams, type AsrBackendLike, type AsrEvent } from './engine';
+import { AsrEngine, AudioQueue, DEAD_STREAMS_MAX, RERUN_OFF_STRIKES, RING_SAMPLES, engineSeams, restoreEngineSeams, type AsrBackendLike, type AsrEvent } from './engine';
 
 /** `n` int16 samples of `value`, as the client's bytes. */
 const pcm = (n: number, value = 0) => new Uint8Array(new Int16Array(n).fill(value).buffer);
@@ -30,18 +32,28 @@ class EchoBackend implements AsrBackendLike {
   }
 }
 
-/** An offline engine at 16 kHz with an echo backend — no addon, no model. */
-const offlineEngine = () => {
+/** A new engine at 16 kHz holding `backend`, loaded through init on a CPU plan (no benchmark, no warm-up). */
+const engineOn = async (backend: AsrBackendLike): Promise<AsrEngine> => {
+  engineSeams.resolve = async () => [plan('native_asr', 'cpu', 'q8_0')];
+  engineSeams.loadMeasured = async (plans) => [backend, plans[0], null, null];
+  engineSeams.measureRtf = async () => null;
   const eng = new AsrEngine();
-  eng.srcRate = 16000;
-  const backend = new EchoBackend();
-  eng.backend = backend;
-  return { eng, backend };
+  await eng.init('m', '', 16000);
+  return eng;
 };
+
+/** Points initStreaming at `backend`, loaded on `p` with `memoryBytes` measured. */
+const stubStreaming = (backend: AsrBackendLike, p = plan('voxtral_realtime', 'vulkan', 'bfloat16'), memoryBytes: number | null = null) => {
+  engineSeams.resolve = async () => [p];
+  engineSeams.loadMeasured = async (plans) => [backend, plans[0], null, memoryBytes];
+};
+
+/** An offline engine at 16 kHz with an echo backend — no addon, no model. */
+const offlineEngine = async (backend: AsrBackendLike = new EchoBackend()) => ({ eng: await engineOn(backend), backend: backend as EchoBackend });
 
 describe('offline (mark-driven) segmentation', () => {
   it('buffers between the marks and transcribes on end, with the pre-roll', async () => {
-    const { eng, backend } = offlineEngine();
+    const { eng, backend } = await offlineEngine();
     expect(await eng.feed(pcm(1600))).toEqual([]);
     expect(await eng.mark('start')).toEqual([]);
     await eng.feed(pcm(1600, 1000));
@@ -53,7 +65,7 @@ describe('offline (mark-driven) segmentation', () => {
   });
 
   it('the pre-roll ring seeds the segment and is capped', async () => {
-    const { eng, backend } = offlineEngine();
+    const { eng, backend } = await offlineEngine();
     for (let i = 0; i < 20; i++) await eng.feed(pcm(1600, 1));
     await eng.mark('start');
     await eng.mark('end');
@@ -63,7 +75,7 @@ describe('offline (mark-driven) segmentation', () => {
   });
 
   it('cancel drops the segment', async () => {
-    const { eng, backend } = offlineEngine();
+    const { eng, backend } = await offlineEngine();
     await eng.mark('start');
     await eng.feed(pcm(1600, 1));
     expect(await eng.mark('cancel')).toEqual([]);
@@ -72,13 +84,13 @@ describe('offline (mark-driven) segmentation', () => {
   });
 
   it('an end without a start does nothing', async () => {
-    const { eng, backend } = offlineEngine();
+    const { eng, backend } = await offlineEngine();
     expect(await eng.mark('end')).toEqual([]);
     expect(backend.calls).toEqual([]);
   });
 
   it('flush finalizes the open segment, once', async () => {
-    const { eng } = offlineEngine();
+    const { eng } = await offlineEngine();
     await eng.mark('start');
     await eng.feed(pcm(1600, 1));
     expect((await eng.flush()).map((m) => m.type)).toEqual(['result']);
@@ -86,7 +98,7 @@ describe('offline (mark-driven) segmentation', () => {
   });
 
   it("the ring is cleared after an end: no tail duplicated into the next segment", async () => {
-    const { eng, backend } = offlineEngine();
+    const { eng, backend } = await offlineEngine();
     await eng.mark('start');
     await eng.feed(pcm(1600, 1));
     await eng.mark('end');
@@ -96,7 +108,7 @@ describe('offline (mark-driven) segmentation', () => {
   });
 
   it('the 30 s backstop cuts a runaway segment', async () => {
-    const { eng } = offlineEngine();
+    const { eng } = await offlineEngine();
     await eng.mark('start');
     const out: AsrEvent[] = [];
     for (let i = 0; i < 31; i++) out.push(...(await eng.feed(pcm(16000, 1))));
@@ -105,16 +117,15 @@ describe('offline (mark-driven) segmentation', () => {
   });
 
   it('feeds while a transcription is running, and keeps each frame in its own segment', async () => {
-    const { eng } = offlineEngine();
     const seen: Float32Array[] = [];
     let release!: () => void;
-    eng.backend = {
+    const { eng } = await offlineEngine({
       transcribe: async (samples) => {
         seen.push(samples);
         if (seen.length === 1) await new Promise<void>((r) => { release = r; });
         return new AsrResult(`seg${seen.length}`);
       },
-    };
+    });
     await eng.mark('start');
     void eng.feed(pcm(1600, 100));
     const first = eng.mark('end');                           // its transcription is now running
@@ -221,9 +232,8 @@ describe('transcript style (offline)', () => {
 
   it('no style asks the model for its default, and a later init without one clears it', async () => {
     const { eng, backend } = await liveEngine(false, 'verbatim');
-    await eng.init('m', '', 16000);
+    await eng.init('m', '', 16000);                          // the same backend, loaded again
     expect(eng.transcriptStyle).toBeNull();
-    eng.backend = backend;
     await eng.mark('start');
     void speak(eng, 1);
     const end = eng.mark('end');
@@ -974,7 +984,7 @@ describe('init', () => {
 
   it('streaming init records the device and memory', async () => {
     const eng = new AsrEngine();
-    eng.resolveStreamingBackend = async () => [{ STREAMING: true, openStream: () => ({}), unload: () => {} }, plan('voxtral_realtime', 'vulkan', 'bfloat16'), null, 8_000_000_000];
+    stubStreaming({ STREAMING: true, transcribe: async () => new AsrResult(''), openStream: () => quietStream(), unload: () => {} }, undefined, 8_000_000_000);
     await eng.initStreaming('voxtral-mini-4b-realtime', 'en', 24000, 'auto');
     expect([eng.resolved!.device, eng.resolved!.memoryBytes]).toEqual(['vulkan', 8_000_000_000]);
   });
@@ -1008,28 +1018,29 @@ class FakeStream implements AsrStreamLike {
 /** A stream with the given end() and nothing to drain. */
 const quietStream = (end: () => string = () => '') => ({ feed() {}, drain: () => [] as string[], end, abort() {} });
 
-/** An engine already in a streaming mode, its backend opening `make()` and counting opens. */
-function streamingEngine(mode: 'always_stream' | 'per_utterance', make: () => AsrStreamLike, opts: Partial<AsrEngine> = {}) {
-  const eng = new AsrEngine();
+/**
+ * An engine already in a streaming mode at 16 kHz, its backend opening `make()` and counting opens. It is loaded
+ * through initStreaming; the stream that opens is set aside, so a test starts with none and counts only its own opens.
+ */
+async function streamingEngine(mode: 'always_stream' | 'per_utterance', make: () => AsrStreamLike, opts: Partial<AsrEngine> = {}) {
   const opened = { n: 0 };
+  let initDone = false;
+  stubStreaming({ STREAMING: true, transcribe: async () => new AsrResult(''), openStream: () => (initDone ? (opened.n++, make()) : quietStream()) });
+  const eng = new AsrEngine();
+  await eng.initStreaming('m', '', 16000);
+  initDone = true;
+  eng.stream = null;
   eng.mode = mode;
-  eng.srcRate = 16000;
-  eng.backend = { STREAMING: true, transcribe: async () => new AsrResult(''), openStream: () => { opened.n++; return make(); } };
-  eng.audioQ = new AudioQueue();
-  eng.streaming = true;
-  eng.sampleCursor = 0;
-  eng.uttStartSample = 0;
   Object.assign(eng, opts);
   return { eng, opened };
 }
 
 describe('streaming', () => {
   it('close aborts an open stream and stops the loop', async () => {
-    const eng = new AsrEngine();
+    const eng = await engineOn({ transcribe: async () => new AsrResult(''), unload: () => {} });
     let aborted = false;
     eng.stream = { ...quietStream(), abort: () => { aborted = true; } };
     eng.audioQ = new AudioQueue();
-    eng.backend = { transcribe: async () => new AsrResult(''), unload: () => {} };
     await eng.close();
     expect(aborted).toBe(true);
     expect(eng.stream).toBeNull();
@@ -1046,7 +1057,7 @@ describe('streaming', () => {
   it('per utterance: partials, then one result at the end', async () => {
     const fs = new FakeStream();
     const eng = new AsrEngine();
-    eng.resolveStreamingBackend = async () => [{ STREAMING: true, transcribe: async () => new AsrResult(''), openStream: () => fs, unload: () => {} }, plan('voxtral_realtime', 'vulkan', 'bfloat16'), null, null];
+    stubStreaming({ STREAMING: true, transcribe: async () => new AsrResult(''), openStream: () => fs, unload: () => {} });
     await eng.initStreaming('voxtral-mini-4b-realtime', 'en', 24000, 'vulkan');
     eng.mode = 'per_utterance';
     await eng.mark('start');
@@ -1065,7 +1076,7 @@ describe('streaming', () => {
   it('per utterance: cancel aborts without a result', async () => {
     const fs = new FakeStream();
     const eng = new AsrEngine();
-    eng.resolveStreamingBackend = async () => [{ STREAMING: true, transcribe: async () => new AsrResult(''), openStream: () => fs, unload: () => {} }, plan('voxtral_realtime', 'vulkan', 'bfloat16'), null, null];
+    stubStreaming({ STREAMING: true, transcribe: async () => new AsrResult(''), openStream: () => fs, unload: () => {} });
     await eng.initStreaming('voxtral-mini-4b-realtime', 'en', 24000, 'vulkan');
     eng.mode = 'per_utterance';
     await eng.mark('start');
@@ -1079,7 +1090,7 @@ describe('streaming', () => {
   });
 
   it('always-stream: cancel does not cut', async () => {
-    const { eng, opened } = streamingEngine('always_stream', () => quietStream(() => 'should not be called'), { pending: 'some words', inSpeech: true, speechSamples: 8000 });
+    const { eng, opened } = await streamingEngine('always_stream', () => quietStream(() => 'should not be called'), { pending: 'some words', inSpeech: true, speechSamples: 8000 });
     eng.stream = quietStream(() => 'should not be called');
     eng.feedStream(pcm(1600));
     await eng.mark('cancel');
@@ -1092,7 +1103,7 @@ describe('streaming', () => {
 
   it('always-stream: an end cuts with the complete held tail, and reopens', async () => {
     const tail = () => 'country can do for you. do for your country.';
-    const { eng, opened } = streamingEngine('always_stream', () => quietStream(tail), { pending: 'country can do for you.', inSpeech: true, speechSamples: 8000 });
+    const { eng, opened } = await streamingEngine('always_stream', () => quietStream(tail), { pending: 'country can do for you.', inSpeech: true, speechSamples: 8000 });
     eng.stream = quietStream(tail);
     eng.feedStream(pcm(1600));
     await eng.mark('end');
@@ -1104,7 +1115,7 @@ describe('streaming', () => {
   });
 
   it('always-stream: an end on a stream that heard no speech does not cut', async () => {
-    const { eng, opened } = streamingEngine('always_stream', () => quietStream(), { pending: '', inSpeech: false, speechSamples: 0 });
+    const { eng, opened } = await streamingEngine('always_stream', () => quietStream(), { pending: '', inSpeech: false, speechSamples: 0 });
     eng.stream = quietStream();
     await eng.mark('end');
     const { sent, send } = collect();
@@ -1114,7 +1125,7 @@ describe('streaming', () => {
   });
 
   it('always-stream: an end flushes text the model still held, with nothing pending', async () => {
-    const { eng, opened } = streamingEngine('always_stream', () => quietStream(() => 'ok'), { pending: '', inSpeech: true, speechSamples: 8000 });
+    const { eng, opened } = await streamingEngine('always_stream', () => quietStream(() => 'ok'), { pending: '', inSpeech: true, speechSamples: 8000 });
     eng.stream = quietStream(() => 'ok');
     eng.feedStream(pcm(1600));
     await eng.mark('end');
@@ -1125,7 +1136,7 @@ describe('streaming', () => {
   });
 
   it('always-stream: the 20 s run-on cap forces a cut', async () => {
-    const { eng, opened } = streamingEngine('always_stream', () => quietStream(() => 'a very long run on utterance'), { pending: 'a very long run on', inSpeech: true, speechSamples: 20 * 16000 });
+    const { eng, opened } = await streamingEngine('always_stream', () => quietStream(() => 'a very long run on utterance'), { pending: 'a very long run on', inSpeech: true, speechSamples: 20 * 16000 });
     eng.stream = quietStream(() => 'a very long run on utterance');
     const { sent, send } = collect();
     await eng.driveAlways(send, pcm(1600));
@@ -1133,10 +1144,9 @@ describe('streaming', () => {
     expect(results(sent).length).toBeGreaterThan(0);
   });
 
-  it('every stream (re)open forwards the source language', () => {
-    const eng = new AsrEngine();
+  it('every stream (re)open forwards the source language', async () => {
     const seen: Array<string | null> = [];
-    eng.backend = { transcribe: async () => new AsrResult(''), openStream: (language) => { seen.push(language); return quietStream(); } };
+    const eng = await engineOn({ transcribe: async () => new AsrResult(''), openStream: (language) => { seen.push(language); return quietStream(); } });
     eng.language = 'ja';
     eng.openStream();
     eng.language = null;
@@ -1144,10 +1154,9 @@ describe('streaming', () => {
     expect(seen).toEqual(['ja', null]);
   });
 
-  it('every stream (re)open forwards the transcript style, and only when one was asked for', () => {
-    const eng = new AsrEngine();
+  it('every stream (re)open forwards the transcript style, and only when one was asked for', async () => {
     const seen: unknown[][] = [];
-    eng.backend = { transcribe: async () => new AsrResult(''), openStream: (...args: unknown[]) => { seen.push(args); return quietStream(); } };
+    const eng = await engineOn({ transcribe: async () => new AsrResult(''), openStream: (...args: unknown[]) => { seen.push(args); return quietStream(); } });
     eng.language = 'ja';
     eng.transcriptStyle = 'clean';
     eng.openStream();
@@ -1159,18 +1168,53 @@ describe('streaming', () => {
   it('initStreaming keeps the style for the stream it opens', async () => {
     const eng = new AsrEngine();
     const seen: unknown[][] = [];
-    eng.resolveStreamingBackend = async () => [
-      { STREAMING: true, transcribe: async () => new AsrResult(''), openStream: (...args: unknown[]) => { seen.push(args); return quietStream(); }, unload: () => {} },
-      plan('voxtral_realtime', 'vulkan', 'bfloat16'), null, null,
-    ];
+    stubStreaming({ STREAMING: true, transcribe: async () => new AsrResult(''), openStream: (...args: unknown[]) => { seen.push(args); return quietStream(); }, unload: () => {} });
     await eng.initStreaming('voxtral-mini-4b-realtime', 'en', 24000, 'vulkan', null, 'clean');
     expect(seen).toEqual([['en', { transcriptStyle: 'clean' }]]);
     await eng.close();
   });
 
+  it('initStreaming answers only once its stream holds its session, waiting for it in the model lane', async () => {
+    let answer!: () => void;
+    const fedA: number[] = [];
+    const first: AsrStreamLike = { ...quietStream(), feed: (s: Float32Array) => { fedA.push(s.length); } };
+    const second: AsrStreamLike = { ...quietStream(), opened: () => new Promise<void>((r) => { answer = r; }) };
+    const streams = [first, second];
+    stubStreaming({ STREAMING: true, transcribe: async () => new AsrResult(''), openStream: () => streams.shift()!, unload: () => {} });
+    const pool = new ModelPool<AsrBackendLike>('asr');
+    const a = new AsrEngine(pool);
+    const b = new AsrEngine(pool);
+    await a.initStreaming('voxtral-mini-4b-realtime', 'en', 16000);
+    let ready = false;
+    const init = b.initStreaming('voxtral-mini-4b-realtime', 'ja', 16000).then(() => { ready = true; });
+    await vi.waitFor(() => expect(streams).toEqual([]));         // b's stream is opening
+    const feeding = a.driveAlways(collect().send, pcm(1600));     // a's next frame waits for its turn on the model
+    await new Promise((r) => setTimeout(r, 10));
+    expect([ready, fedA]).toEqual([false, []]);                  // no ready, and the lane is b's until its open is answered
+    answer();
+    await Promise.all([init, feeding]);
+    expect([ready, fedA, b.stream]).toEqual([true, [1600], second]);
+    await Promise.all([a.close(), b.close()]);
+  });
+
+  it('a streaming init whose stream cannot take a session fails with the cause, and lets go of the model', async () => {
+    let aborted = false;
+    let unloads = 0;
+    const stream: AsrStreamLike = {
+      ...quietStream(),
+      abort: () => { aborted = true; },
+      opened: async () => { throw new Error('sk_asr_stream_open: session: out of memory (status -6)'); },
+    };
+    stubStreaming({ STREAMING: true, transcribe: async () => new AsrResult(''), openStream: () => stream, unload: () => { unloads++; } });
+    const eng = new AsrEngine();
+    await expect(eng.initStreaming('voxtral-mini-4b-realtime', 'en', 16000, 'vulkan'))
+      .rejects.toThrow(/recognition stream.*voxtral-mini-4b-realtime.*out of memory/);
+    expect([aborted, eng.backend, eng.stream, unloads]).toEqual([true, null, null, 1]);
+  });
+
   it('always-stream: a stream that died salvages its pending text and reopens', async () => {
     const dead = () => ({ ...quietStream(), aborted: true });
-    const { eng, opened } = streamingEngine('always_stream', dead, { pending: 'partial words', inSpeech: true, speechSamples: 0 });
+    const { eng, opened } = await streamingEngine('always_stream', dead, { pending: 'partial words', inSpeech: true, speechSamples: 0 });
     eng.stream = dead();
     const { sent, send } = collect();
     await eng.driveAlways(send, pcm(1600));
@@ -1181,7 +1225,7 @@ describe('streaming', () => {
 
   it('always-stream: an end whose flush fails still reopens', async () => {
     const failing = () => quietStream(() => { throw new Error('generate crashed during flush'); });
-    const { eng, opened } = streamingEngine('always_stream', failing, { pending: 'some words', inSpeech: true, speechSamples: 8000 });
+    const { eng, opened } = await streamingEngine('always_stream', failing, { pending: 'some words', inSpeech: true, speechSamples: 8000 });
     eng.stream = failing();
     eng.feedStream(pcm(1600));
     await eng.mark('end');
@@ -1195,7 +1239,7 @@ describe('streaming', () => {
   });
 
   it('backpressure degrades to per-utterance and keeps the utterance going', async () => {
-    const { eng } = streamingEngine('always_stream', () => quietStream(), { pending: 'held text', inSpeech: true, speechSamples: 0 });
+    const { eng } = await streamingEngine('always_stream', () => quietStream(), { pending: 'held text', inSpeech: true, speechSamples: 0 });
     eng.stream = quietStream();
     const buf = pcm(16000);                                      // 1 s per buffer
     for (let i = 0; i < 4; i++) eng.audioQ!.put(buf);           // > 3 s backed up
@@ -1207,7 +1251,7 @@ describe('streaming', () => {
   });
 
   it('a degrade resets the per-utterance backstop counter', async () => {
-    const { eng } = streamingEngine('always_stream', () => quietStream(() => 'should not fire'), { pending: '', inSpeech: true, speechSamples: 0, uttFed: 19 * 16000 });
+    const { eng } = await streamingEngine('always_stream', () => quietStream(() => 'should not fire'), { pending: '', inSpeech: true, speechSamples: 0, uttFed: 19 * 16000 });
     eng.stream = quietStream(() => 'should not fire');
     const buf = pcm(16000);
     for (let i = 0; i < 4; i++) eng.audioQ!.put(buf);
@@ -1222,7 +1266,7 @@ describe('streaming', () => {
   });
 
   it('silence never degrades always-stream', async () => {
-    const { eng } = streamingEngine('always_stream', () => quietStream(), { pending: '', inSpeech: false, speechSamples: 0 });
+    const { eng } = await streamingEngine('always_stream', () => quietStream(), { pending: '', inSpeech: false, speechSamples: 0 });
     eng.stream = quietStream();
     const { send } = collect();
     for (let i = 0; i < 8; i++) await eng.driveAlways(send, pcm(16000));
@@ -1234,7 +1278,7 @@ describe('streaming', () => {
 
   it('per utterance: a start replays the pre-roll first', async () => {
     const feeds: Float32Array[] = [];
-    const { eng } = streamingEngine('per_utterance', recording(feeds), { inSpeech: false });
+    const { eng } = await streamingEngine('per_utterance', recording(feeds), { inSpeech: false });
     eng.feedStream(pcm(8000, 1000));
     eng.feedStream(pcm(8000, 2000));
     await eng.mark('start');
@@ -1251,7 +1295,7 @@ describe('streaming', () => {
 
   it('the pre-roll is capped', async () => {
     const feeds: Float32Array[] = [];
-    const { eng } = streamingEngine('per_utterance', recording(feeds), { inSpeech: false });
+    const { eng } = await streamingEngine('per_utterance', recording(feeds), { inSpeech: false });
     for (let i = 0; i < 10; i++) eng.feedStream(pcm(8000));
     await eng.mark('start');
     await eng.driveOnce(collect().send);
@@ -1260,7 +1304,7 @@ describe('streaming', () => {
   });
 
   it('the pre-roll is cleared after a finalize', async () => {
-    const { eng } = streamingEngine('per_utterance', recording([], 'first'), { inSpeech: false });
+    const { eng } = await streamingEngine('per_utterance', recording([], 'first'), { inSpeech: false });
     eng.feedStream(pcm(8000, 1000));
     await eng.mark('start');
     eng.feedStream(pcm(8000, 2000));
@@ -1270,7 +1314,7 @@ describe('streaming', () => {
   });
 
   it('a faster-than-realtime utterance returns to always-stream', async () => {
-    const { eng } = streamingEngine('per_utterance', () => quietStream(() => 'quick'), { inSpeech: false });
+    const { eng } = await streamingEngine('per_utterance', () => quietStream(() => 'quick'), { inSpeech: false });
     await eng.mark('start');
     eng.feedStream(pcm(16000));
     eng.feedStream(pcm(16000));
@@ -1283,7 +1327,7 @@ describe('streaming', () => {
   });
 
   it('the 20 s per-utterance backstop cuts and reopens in place', async () => {
-    const { eng } = streamingEngine('per_utterance', () => quietStream(() => 'backstop cut'), { inSpeech: false });
+    const { eng } = await streamingEngine('per_utterance', () => quietStream(() => 'backstop cut'), { inSpeech: false });
     await eng.mark('start');
     for (let i = 0; i < 21; i++) eng.feedStream(pcm(16000));
     const { sent, send } = collect();
@@ -1301,7 +1345,7 @@ describe('streaming', () => {
       streams.push(feeds);
       return { feed: (s: Float32Array) => { feeds.push(s); }, drain: () => [] as string[], end: () => 'u', abort() {} };
     };
-    const { eng } = streamingEngine('per_utterance', make, { inSpeech: false });
+    const { eng } = await streamingEngine('per_utterance', make, { inSpeech: false });
     const loop = eng.runStream(collect().send);
     eng.feedStream(pcm(1600, 10));                              // before: the pre-roll
     await eng.mark('start');
@@ -1323,7 +1367,7 @@ describe('streaming', () => {
       const dead = n === 1;
       return { get aborted() { return dead; }, feed() {}, drain: () => [], end: () => '', abort() {} };
     };
-    const { eng, opened } = streamingEngine('always_stream', make, { inSpeech: true });
+    const { eng, opened } = await streamingEngine('always_stream', make, { inSpeech: true });
     eng.stream = make();
     opened.n = 0;
     const { send } = collect();
@@ -1331,19 +1375,99 @@ describe('streaming', () => {
     expect(opened.n).toBe(1);
     expect(eng.stream.aborted).toBe(false);
   });
+
+  const OOM = 'sk_asr_stream_open: session: out of memory (status -6)';
+  /** A stream that died on its first frame having said nothing: an open that got no session. */
+  const deadOnArrival = (): AsrStreamLike => ({ ...quietStream(), aborted: true, error: new Error(OOM) } as AsrStreamLike);
+  const errorsIn = (sent: AsrEvent[]) => sent.filter((m) => m.type === 'error');
+
+  it(`always-stream: ${DEAD_STREAMS_MAX} streams in a row that die saying nothing are given up: said once, none opened until the next start mark`, async () => {
+    const { eng, opened } = await streamingEngine('always_stream', deadOnArrival, { inSpeech: false });
+    eng.stream = deadOnArrival();
+    const { sent, send } = collect();
+    await eng.driveAlways(send, pcm(1600));                      // one death is salvaged and reopened, as always
+    expect([opened.n, errorsIn(sent)]).toEqual([1, []]);
+    await eng.driveAlways(send, pcm(1600));                      // the reopened one dies too
+    expect([opened.n, eng.stream]).toEqual([1, null]);
+    for (let i = 0; i < 3; i++) await eng.driveAlways(send, pcm(1600));
+    expect(opened.n).toBe(1);                                    // no allocation retried frame after frame
+    expect(errorsIn(sent)).toEqual([{ type: 'error', message: expect.stringMatching(/out of memory/) }]);
+    expect(results(sent)).toEqual([]);
+    await eng.dispatch(send, { mark: 'start' });                 // the next speech start opens one again
+    expect(opened.n).toBe(2);
+    expect(eng.inSpeech).toBe(true);
+    expect([eng.stream, errorsIn(sent).length]).toEqual([null, 1]);   // it died too: given up again, not said twice
+    await eng.dispatch(send, { mark: 'start' });
+    expect(opened.n).toBe(3);
+  });
+
+  it('always-stream: a stream that said something before it died starts the count again', async () => {
+    let fed = false;
+    const sayingThenDead = (): AsrStreamLike => ({
+      ...quietStream(), feed() { fed = true; }, drain: () => (fed ? ['word '] : []), get aborted() { return fed; },
+    });
+    const next = [sayingThenDead, deadOnArrival, deadOnArrival];
+    const { eng, opened } = await streamingEngine('always_stream', () => next.shift()!(), { inSpeech: true });
+    eng.stream = deadOnArrival();
+    const { sent, send } = collect();
+    await eng.driveAlways(send, pcm(1600));                      // dies saying nothing: 1
+    await eng.driveAlways(send, pcm(1600));                      // says "word", then dies: salvaged, the count starts again
+    await eng.driveAlways(send, pcm(1600));                      // dies saying nothing: 1
+    expect([opened.n, errorsIn(sent), results(sent).map((m) => m.text)]).toEqual([3, [], ['word']]);
+    await eng.driveAlways(send, pcm(1600));                      // dies saying nothing: 2, given up
+    expect([opened.n, eng.stream, errorsIn(sent).length]).toEqual([3, null, 1]);
+  });
+
+  it('always-stream: the stream opened at a start mark after giving up hears the onset it missed', async () => {
+    const feeds: number[] = [];
+    let healthy = false;
+    const make = (): AsrStreamLike => (healthy ? { ...quietStream(), feed: (s: Float32Array) => { feeds.push(s.length); } } : deadOnArrival());
+    const { eng, opened } = await streamingEngine('always_stream', make, { inSpeech: false });
+    eng.stream = deadOnArrival();
+    const { send } = collect();
+    for (let i = 0; i < 4; i++) await eng.driveAlways(send, pcm(1600));
+    expect([opened.n, eng.stream]).toEqual([1, null]);
+    healthy = true;                                              // the memory is back
+    await eng.dispatch(send, { mark: 'start' });
+    expect(opened.n).toBe(2);
+    expect(feeds).toEqual([4 * 1600]);                           // the pre-roll, replayed
+    await eng.driveAlways(send, pcm(1600));
+    expect(feeds).toEqual([4 * 1600, 1600]);
+  });
+
+  it('always-stream: an end right after that start finalizes what the replayed onset said', async () => {
+    let healthy = false;
+    const make = (): AsrStreamLike => (healthy ? quietStream(() => 'hello') : deadOnArrival());
+    const { eng, opened } = await streamingEngine('always_stream', make, { inSpeech: false });
+    eng.stream = deadOnArrival();
+    const { sent, send } = collect();
+    for (let i = 0; i < 4; i++) await eng.driveAlways(send, pcm(1600));
+    healthy = true;
+    await eng.dispatch(send, { mark: 'start' });                 // the onset is replayed; no frame follows
+    await eng.dispatch(send, { mark: 'end' });
+    expect(results(sent).map((m) => m.text)).toEqual(['hello']);
+    expect(opened.n).toBe(3);                                    // ended and reopened
+  });
+
+  it('always-stream: a start and end with nothing heard between them finalize nothing', async () => {
+    const { eng, opened } = await streamingEngine('always_stream', () => quietStream(() => 'ghost'), { inSpeech: false });
+    eng.stream = quietStream(() => 'ghost') as AsrStreamLike;
+    const { sent, send } = collect();
+    await eng.dispatch(send, { mark: 'start' });
+    await eng.dispatch(send, { mark: 'end' });
+    expect([results(sent), opened.n]).toEqual([[], 0]);
+  });
 });
 
 describe('close() racing a newer session', () => {
   it('a close still unloading the old model does not clear what the new session has received', async () => {
-    const eng = new AsrEngine();
-    eng.srcRate = 16000;
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
-    eng.backend = { transcribe: async () => new AsrResult('x'), unload: async () => { await gate; } };
-    const closing = eng.close();                       // the old connection's teardown, stuck unloading its model
-    (eng as unknown as { gen: number }).gen += 1;      // a newer init has taken over and loaded its own model
+    const eng = await engineOn({ transcribe: async () => new AsrResult('x'), unload: async () => { await gate; } });
+    const closing = eng.close();                       // the old session's close, stuck unloading its model
     const fresh = new EchoBackend();
-    eng.backend = fresh;
+    engineSeams.loadMeasured = async (plans) => [fresh, plans[0], null, null];
+    await eng.init('m', '', 16000);                    // a newer init has taken over and loaded its own model
     await eng.feed(pcm(1600, 1));                      // and its client is already sending audio
     release();
     await closing;
@@ -1358,7 +1482,7 @@ describe('a cap cut back at a pause (end with back)', () => {
   const run = (n: number, v: number) => new Array<number>(n).fill(v);
 
   it('splits the segment: the head is transcribed, the next start opens with the tail', async () => {
-    const { eng, backend } = offlineEngine();
+    const { eng, backend } = await offlineEngine();
     await eng.mark('start');
     await eng.feed(pcm(16000, 1000));
     await eng.feed(pcm(8000, 2000));
@@ -1372,7 +1496,7 @@ describe('a cap cut back at a pause (end with back)', () => {
   });
 
   it("the head's startSample is unchanged, its durationMs is the head's, its recognitionTimeMs adds back", async () => {
-    const { eng } = offlineEngine();
+    const { eng } = await offlineEngine();
     engineSeams.now = () => 1000;                            // transcription takes no time
     await eng.mark('start');
     await eng.feed(pcm(24000, 1));
@@ -1386,7 +1510,7 @@ describe('a cap cut back at a pause (end with back)', () => {
 
   it('back at or past the segment length cuts as today', async () => {
     for (const back of [24000, 24001]) {
-      const { eng, backend } = offlineEngine();
+      const { eng, backend } = await offlineEngine();
       await eng.mark('start');
       await eng.feed(pcm(24000, 1));
       expect(await eng.mark('end', back)).toMatchObject([{ durationMs: 1500, recognitionTimeMs: expect.any(Number) }]);
@@ -1398,7 +1522,7 @@ describe('a cap cut back at a pause (end with back)', () => {
 
   it('back 0, negative, fractional or missing cuts as today', async () => {
     for (const back of [0, -8000, 8000.5, undefined]) {
-      const { eng, backend } = offlineEngine();
+      const { eng, backend } = await offlineEngine();
       await eng.mark('start');
       await eng.feed(pcm(24000, 1));
       await eng.mark('end', back);
@@ -1409,7 +1533,7 @@ describe('a cap cut back at a pause (end with back)', () => {
   });
 
   it('two caps in a row: every sample in exactly one segment', async () => {
-    const { eng, backend } = offlineEngine();
+    const { eng, backend } = await offlineEngine();
     await eng.mark('start');
     await eng.feed(pcm(16000, 1));
     await eng.mark('end', 4000);
@@ -1424,7 +1548,7 @@ describe('a cap cut back at a pause (end with back)', () => {
   });
 
   it('a turn that ends right after a split transcribes the tail alone', async () => {
-    const { eng, backend } = offlineEngine();
+    const { eng, backend } = await offlineEngine();
     await eng.mark('start');
     await eng.feed(pcm(16000, 1));
     await eng.feed(pcm(8000, 2));
@@ -1436,7 +1560,7 @@ describe('a cap cut back at a pause (end with back)', () => {
   });
 
   it('a cancel right after a split drops the tail', async () => {
-    const { eng, backend } = offlineEngine();
+    const { eng, backend } = await offlineEngine();
     await eng.mark('start');
     await eng.feed(pcm(24000, 1));
     await eng.mark('end', 8000);
@@ -1450,7 +1574,7 @@ describe('a cap cut back at a pause (end with back)', () => {
   it('a streaming engine ignores back', async () => {
     const fs = new FakeStream();
     const eng = new AsrEngine();
-    eng.resolveStreamingBackend = async () => [{ STREAMING: true, transcribe: async () => new AsrResult(''), openStream: () => fs, unload: () => {} }, plan('voxtral_realtime', 'vulkan', 'bfloat16'), null, null];
+    stubStreaming({ STREAMING: true, transcribe: async () => new AsrResult(''), openStream: () => fs, unload: () => {} });
     await eng.initStreaming('voxtral-mini-4b-realtime', 'en', 24000, 'vulkan');
     eng.mode = 'per_utterance';
     await eng.mark('start');
@@ -1580,5 +1704,166 @@ describe('a cap cut back at a pause (end with back)', () => {
     void speak(h.eng, 0.5);
     await tick();
     expect(h.backend.calls[4].seconds).toBe(1.0);           // the 0.5 s tail + RERUN_FIRST_S
+  });
+});
+
+describe('two sessions on one model', () => {
+  /** Two engines on one pool, both loaded through init on one GateBackend; the clock manual; 1 s of pre-roll fed to each. */
+  const twoSessions = async (partials: boolean) => {
+    const backend = new GateBackend();
+    const clock = { ms: 0 };
+    let loads = 0;
+    engineSeams.now = () => clock.ms;
+    engineSeams.log = () => {};
+    engineSeams.resolve = async () => [plan('native_asr', 'cpu', 'q8_0')];
+    engineSeams.loadMeasured = async (plans) => { loads++; return [backend, plans[0], null, null]; };
+    engineSeams.measureRtf = async () => null;
+    const pool = new ModelPool<AsrBackendLike>('asr');
+    const a = new AsrEngine(pool);
+    const b = new AsrEngine(pool);
+    await a.init('m', 'en', 16000, 'auto', null, partials);
+    await b.init('m', 'ja', 16000);
+    await speak(a, 1);
+    await speak(b, 1);
+    return { a, b, backend, clock, loads: () => loads };
+  };
+  type Two = Awaited<ReturnType<typeof twoSessions>>;
+
+  /** `b` cuts a segment whose transcription holds the model until the test answers it; resolves with that call's index. */
+  const holdLane = async (h: Two) => {
+    await h.b.mark('start');
+    void speak(h.b, 1);
+    const final = h.b.mark('end');
+    await tick();
+    const i = h.backend.calls.length - 1;
+    expect(h.backend.calls[i].signal).toBeUndefined();       // b's final is the call running
+    return { i, final };
+  };
+
+  it('a session that takes a model another one loaded says so in the log, once per taking', async () => {
+    const logs: string[] = [];
+    engineSeams.resolve = async () => [plan('native_asr', 'cpu', 'q8_0')];
+    engineSeams.loadMeasured = async (plans) => [new EchoBackend(), plans[0], null, null];
+    engineSeams.measureRtf = async () => null;
+    engineSeams.log = (level, message) => { logs.push(`${level} ${message}`); };
+    const pool = new ModelPool<AsrBackendLike>('asr');
+    const [a, b, c] = [new AsrEngine(pool), new AsrEngine(pool), new AsrEngine(pool)];
+    await a.init('m', 'en', 16000, 'auto');
+    expect(logs.filter((l) => l.includes('reuses'))).toEqual([]);
+    await b.init('m', 'ja', 16000, 'auto');                       // the same request
+    await c.init('m', 'ja', 16000, 'cpu');                        // another request, resolving to the same load
+    expect(logs.filter((l) => l.includes('reuses'))).toEqual([
+      'info [engine] ASR reuses a loaded model: model=m device=cpu [requested device=auto]',
+      'info [engine] ASR reuses a loaded model: model=m device=cpu [requested device=cpu]',
+    ]);
+  });
+
+  it('share one load, each calling the model with its own language', async () => {
+    const h = await twoSessions(false);
+    expect(h.loads()).toBe(1);
+    const held = await holdLane(h);
+    h.backend.answer(held.i, 'b');
+    await held.final;
+    await h.a.mark('start');
+    void speak(h.a, 0.3);
+    const end = h.a.mark('end');
+    await tick();
+    h.backend.answer(1, 'a');
+    await end;
+    expect(h.backend.calls).toHaveLength(2);
+    await h.a.close();
+    expect(h.backend.unloaded).toBe(false);                 // b still holds it
+    await h.b.close();
+    expect(h.backend.unloaded).toBe(true);
+  });
+
+  it("a re-run's measured time excludes its wait on the lane", async () => {
+    const h = await twoSessions(true);
+    const held = await holdLane(h);
+    await h.a.mark('start');
+    await h.a.mark('confirm');
+    const sent = speak(h.a, 0.5);                            // a's first re-run is due: it waits behind b's call
+    await tick();
+    expect(h.backend.calls).toHaveLength(1);
+    h.clock.ms += 1000;                                      // b's call runs 1 s
+    h.backend.answer(held.i, 'b words');
+    expect(await held.final).toMatchObject([{ text: 'b words', recognitionTimeMs: 1000 }]);
+    await tick();
+    expect(h.backend.calls).toHaveLength(2);                 // a's turn
+    h.clock.ms += 200;                                       // its own run: 0.2 s
+    h.backend.answer(1, 'hello');
+    expect(await sent).toMatchObject([{ type: 'partial', text: 'hello', recognitionTimeMs: 200 }]);
+    const end = h.a.mark('end');
+    await tick();
+    h.backend.answer(2, 'hello there');
+    const [result] = await end;
+    expect(result.rerun).toMatchObject({ runs: 1, p50Ms: 200, maxMs: 200, stopped: false, off: false });
+  });
+
+  it("a final's recognitionTimeMs excludes its wait on the lane", async () => {
+    const h = await twoSessions(false);
+    const held = await holdLane(h);
+    await h.a.mark('start');
+    void speak(h.a, 0.3);
+    const end = h.a.mark('end');                             // queued behind b's call
+    await tick();
+    expect(h.backend.calls).toHaveLength(1);
+    h.clock.ms += 1000;
+    h.backend.answer(held.i, 'b words');
+    await held.final;
+    await tick();
+    expect(h.backend.calls).toHaveLength(2);
+    h.clock.ms += 300;
+    h.backend.answer(1, 'a words');
+    expect(await end).toMatchObject([{ type: 'result', text: 'a words', recognitionTimeMs: 300, queuedMs: 1000 }]);
+  });
+
+  it('a final still waiting on the lane when its session closes never reaches the model', async () => {
+    const h = await twoSessions(false);
+    const held = await holdLane(h);
+    await h.a.mark('start');
+    void speak(h.a, 0.3);
+    const end = h.a.mark('end');                             // queued behind b's call
+    await tick();
+    await h.a.close({ waitUnload: false });                  // a's connection went away
+    h.backend.answer(held.i, 'b words');
+    await held.final;
+    expect(await end).toEqual([]);
+    await tick();
+    expect(h.backend.calls).toHaveLength(1);                 // only b's call ran
+    expect(h.backend.unloaded).toBe(false);                  // b still holds it
+  });
+
+  it('a final that did not wait states no queuedMs', async () => {
+    const h = await twoSessions(false);
+    await h.a.mark('start');
+    void speak(h.a, 0.3);
+    const end = h.a.mark('end');
+    await tick();
+    h.clock.ms += 300;
+    h.backend.answer(0, 'a words');
+    const [result] = await end;
+    expect(result).toMatchObject({ type: 'result', text: 'a words', recognitionTimeMs: 300 });
+    expect('queuedMs' in result).toBe(false);
+  });
+
+  it('a re-run aborted while it waits on the lane never reaches the model, and counts as aborted, not as a strike', async () => {
+    const h = await twoSessions(true);
+    for (let k = 0; k < RERUN_OFF_STRIKES; k++) {
+      const held = await holdLane(h);
+      await h.a.mark('start');
+      void speak(h.a, 0.5);                                  // a's first re-run is due: it waits behind b's call
+      await tick();
+      const end = h.a.mark('end');                           // and is aborted while it waits
+      h.clock.ms += 1000;
+      h.backend.answer(held.i, 'b words');
+      await held.final;
+      await tick();
+      expect(h.backend.calls).toHaveLength(held.i + 2);      // b's call, then a's final: no re-run call
+      expect(h.backend.calls[held.i + 1].signal).toBeUndefined();
+      h.backend.answer(held.i + 1, 'a words');
+      const [result] = await end;
+      expect(result.rerun).toMatchObject({ runs: 0, aborted: 1, failed: 0, stopped: false, off: false });
+    }
   });
 });

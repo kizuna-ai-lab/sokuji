@@ -1728,6 +1728,7 @@
     "speaker_tts_missing": "Översättning som motparten hör visas bara som text: ingen talmodell talar {{target}}.",
     "participant_tts_missing": "Översättning som jag hör visas bara som text: ingen talmodell talar {{target}}.",
     "participant_tts_over_budget": "Översättning som jag hör visas bara som text: inte tillräckligt med minne för att även läsa in motpartens talmodell.",
+    "participant_tts_needs_clip": "Översättning som jag hör visas bara som text: den här talmodellen behöver ett röstklipp. Välj en med inbyggda röster för {{target}}.",
     "screen_context_lost": "Skärmen du valde är inte längre tillgänglig; översättningen fortsätter med enbart ljud.",
     "org_balance_held": "Din organisations saldo hålls av pågående sessioner. Försök igen när en avslutas, eller använd ditt eget saldo.",
     "org_insufficient_balance": "Be organisationens ägare att fylla på saldot, eller använd ditt eget saldo.",
