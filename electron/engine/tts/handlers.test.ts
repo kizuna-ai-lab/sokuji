@@ -420,6 +420,15 @@ describe('legs', () => {
     expect((await call(state, { type: 'list_tts_voices', id: 3, model: 'm-b' }))[0]).toEqual({ type: 'list_tts_voices_result', id: 3, voices: ['voice-of-tts|participant'] });
     expect((await call(state, { type: 'list_tts_voices', id: 4, model: 'm-a' }))[0]).toEqual({ type: 'list_tts_voices_result', id: 4, voices: ['voice-of-tts|speaker'] });
   });
+
+  it("list_tts_voices without a model answers from a loaded engine, the user's own leg first", async () => {
+    const { make } = recorder();
+    const state = stateWith(make);
+    await call(state, { type: 'tts_init', id: 1, leg: 'participant', model: 'm-b' }, connOf().conn);
+    expect((await call(state, { type: 'list_tts_voices', id: 2 }))[0]).toEqual({ type: 'list_tts_voices_result', id: 2, voices: ['voice-of-tts|participant'] });
+    await call(state, { type: 'tts_init', id: 3, leg: 'speaker', model: 'm-a' }, connOf().conn);
+    expect((await call(state, { type: 'list_tts_voices', id: 4 }))[0]).toEqual({ type: 'list_tts_voices_result', id: 4, voices: ['voice-of-tts|speaker'] });
+  });
 });
 
 describe('teardown', () => {

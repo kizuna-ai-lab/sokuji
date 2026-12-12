@@ -216,14 +216,15 @@ export const ttsCancelHandler: Handler = async (state, msg, _binary, conn) => {
 
 export const listTtsVoicesHandler: Handler = async (state, msg) => {
   const model = typeof msg.model === 'string' ? msg.model : null;
-  // Any loaded leg's engine holding that model can list its voices; otherwise the card's load-free presets.
+  // Any loaded leg's engine holding that model can list its voices, and without a model any loaded one, the user's own
+  // leg first; otherwise the card's load-free presets.
+  const legs = ttsLegsOf(state);
+  const own = legs.get('speaker');
   let loaded: VoicesEngine | null = null;
-  if (model !== null) {
-    for (const { eng } of ttsLegsOf(state).values()) {
-      if (eng.isLoaded && eng.modelId === model) {
-        loaded = eng as VoicesEngine;
-        break;
-      }
+  for (const { eng } of own ? [own, ...legs.values()] : legs.values()) {
+    if (eng.isLoaded && (model === null || eng.modelId === model)) {
+      loaded = eng as VoicesEngine;
+      break;
     }
   }
   const voices = await listBuiltinVoices(model, loaded);
