@@ -387,7 +387,8 @@ export class AsrEngine {
    * Ends the session and lets go of its model; the pool unloads the model when no other session holds it. Idempotent;
    * run at the start of each init and when the session's connection closes. A running re-run is aborted first; a
    * running streaming loop is stopped (after the item it is on), then this session's open stream is aborted and its
-   * buffers cleared. A transcription already queued finishes on the model it was cut for.
+   * buffers cleared. A transcription already running finishes on the model it was cut for; one still waiting its
+   * turn is dropped.
    * `waitUnload: false` returns without waiting for that unload (a caller inside the pool's queue would wait on itself).
    */
   async close(opts: { waitUnload?: boolean } = {}): Promise<void> {
@@ -524,7 +525,8 @@ export class AsrEngine {
    * `extraMs` is added to recognitionTimeMs: audio already sent after the segment's end (a cap cut back at a pause).
    * The run waits its turn on the model; recognitionTimeMs starts with that turn, not with a wait behind another
    * session's call. `queuedMs`, stated when not 0, is how long the segment waited from its cut to its run: the
-   * client adds it to recognitionTimeMs to place when the segment was heard.
+   * client adds it to recognitionTimeMs to place when the segment was heard. One still waiting when its session
+   * closes is dropped unrun.
    */
   private cut(utt: Utterance | null, extraMs = 0): Promise<AsrEvent[]> {
     if (this.seg.length === 0) return Promise.resolve([]);
@@ -540,12 +542,16 @@ export class AsrEngine {
     return this.onChain(async (): Promise<AsrEvent[]> => {
       if (entry === null) return [];
       let queued = 0;
-      const [hypothesis, ms] = await entry.lane(async (): Promise<[string, number]> => {
+      const ran = await entry.lane(async (): Promise<[string, number] | null> => {
+        // Its session closed while it waited: no one is left to hear it, and the other leg should not wait on it.
+        if (this.entry !== entry) return null;
         const t0 = engineSeams.now();
         queued = Math.trunc(t0 - cutAt);
         const heard = (await entry.backend.transcribe(samples, language, style)).text;
         return [heard, engineSeams.now() - t0];
       });
+      if (ran === null) return [];
+      const [hypothesis, ms] = ran;
       const text = commit === null ? hypothesis : commit.final(hypothesis);
       // Nothing heard: nothing to say — unless live text went out for it, which the client must take back.
       if (!text && !utt?.lastSent) return [];
@@ -1057,13 +1063,17 @@ export class AsrEngine {
     await send({ type: 'error', message: `the recognition stream keeps stopping (${cause}); it opens again at the next speech start` });
   }
 
-  /** The start mark after giving up on dying streams: one opens again, and hears the onset it missed (the pre-roll). */
+  /**
+   * The start mark after giving up on dying streams: one opens again, and hears the onset it missed (the pre-roll).
+   * The onset counts as speech heard, so an end mark with no frame after it still cuts what it said.
+   */
   private async reopenAfterDeaths(send: Send): Promise<void> {
     const stream = this.openStream();
     this.stream = stream;
     const pre = this.prerollTake();
     if (pre !== null) await this.inLane(() => stream.feed(pre));
     if (stream.aborted) await this.salvage(send, stream);
+    else if (pre !== null) this.speechSamples += pre.length;
   }
 
   /**

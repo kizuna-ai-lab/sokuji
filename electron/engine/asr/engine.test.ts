@@ -1434,6 +1434,29 @@ describe('streaming', () => {
     await eng.driveAlways(send, pcm(1600));
     expect(feeds).toEqual([4 * 1600, 1600]);
   });
+
+  it('always-stream: an end right after that start finalizes what the replayed onset said', async () => {
+    let healthy = false;
+    const make = (): AsrStreamLike => (healthy ? quietStream(() => 'hello') : deadOnArrival());
+    const { eng, opened } = await streamingEngine('always_stream', make, { inSpeech: false });
+    eng.stream = deadOnArrival();
+    const { sent, send } = collect();
+    for (let i = 0; i < 4; i++) await eng.driveAlways(send, pcm(1600));
+    healthy = true;
+    await eng.dispatch(send, { mark: 'start' });                 // the onset is replayed; no frame follows
+    await eng.dispatch(send, { mark: 'end' });
+    expect(results(sent).map((m) => m.text)).toEqual(['hello']);
+    expect(opened.n).toBe(3);                                    // ended and reopened
+  });
+
+  it('always-stream: a start and end with nothing heard between them finalize nothing', async () => {
+    const { eng, opened } = await streamingEngine('always_stream', () => quietStream(() => 'ghost'), { inSpeech: false });
+    eng.stream = quietStream(() => 'ghost') as AsrStreamLike;
+    const { sent, send } = collect();
+    await eng.dispatch(send, { mark: 'start' });
+    await eng.dispatch(send, { mark: 'end' });
+    expect([results(sent), opened.n]).toEqual([[], 0]);
+  });
 });
 
 describe('close() racing a newer session', () => {
@@ -1793,6 +1816,22 @@ describe('two sessions on one model', () => {
     h.clock.ms += 300;
     h.backend.answer(1, 'a words');
     expect(await end).toMatchObject([{ type: 'result', text: 'a words', recognitionTimeMs: 300, queuedMs: 1000 }]);
+  });
+
+  it('a final still waiting on the lane when its session closes never reaches the model', async () => {
+    const h = await twoSessions(false);
+    const held = await holdLane(h);
+    await h.a.mark('start');
+    void speak(h.a, 0.3);
+    const end = h.a.mark('end');                             // queued behind b's call
+    await tick();
+    await h.a.close({ waitUnload: false });                  // a's connection went away
+    h.backend.answer(held.i, 'b words');
+    await held.final;
+    expect(await end).toEqual([]);
+    await tick();
+    expect(h.backend.calls).toHaveLength(1);                 // only b's call ran
+    expect(h.backend.unloaded).toBe(false);                  // b still holds it
   });
 
   it('a final that did not wait states no queuedMs', async () => {
