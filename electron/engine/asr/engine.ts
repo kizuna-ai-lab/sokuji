@@ -316,7 +316,11 @@ export class AsrEngine {
     const rk = requestKey(modelId, device, pin);
     const reused = this.pool.reuse(rk);
     if (reused) return this.reusing(reused, modelId, device);
-    const plans = await engineSeams.resolve(modelId, device, pin);
+    let plans = await engineSeams.resolve(modelId, device, pin);
+    // A model no session holds any more (this connection's previous one, its unload queued behind this init) goes before
+    // a different one loads, and the plan is made again: it read the device's free memory with that model still in it.
+    const unloadFailed = (e: unknown) => engineSeams.log('warn', `[engine] ASR unload failed: ${e instanceof Error ? e.message : String(e)}`);
+    while (await this.pool.dropIdle(plans[0], unloadFailed)) plans = await engineSeams.resolve(modelId, device, pin);
     let loaded = false;
     const entry = await this.pool.acquire(rk, plans, (key) => {
       loaded = true;

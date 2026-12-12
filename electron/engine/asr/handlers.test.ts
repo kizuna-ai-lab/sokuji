@@ -623,6 +623,70 @@ describe('sessions per connection, sharing loaded models', () => {
     expect(backend.unloads).toBe(1);
   });
 
+  /** A plan per model id (artifact = the id); every load makes a LangBackend and notes which earlier ones had unloaded. */
+  const modelPerId = () => {
+    const made: LangBackend[] = [];
+    const unloadedAtLoad: number[][] = [];
+    const resolved: string[] = [];
+    engineSeams.resolve = async (modelId) => {
+      resolved.push(modelId);
+      return [{ backend: 'native_asr', tier: 'cpu', device: 'cpu', computeType: 'q8_0', artifact: `org/${modelId}.gguf`, rank: 1 } as unknown as Plan];
+    };
+    engineSeams.makeBackend = () => ({ STREAMING: false });
+    engineSeams.loadMeasured = async (plans) => {
+      unloadedAtLoad.push(made.map((b) => b.unloads));
+      const b = new LangBackend();
+      made.push(b);
+      return [b, plans[0], null, null];
+    };
+    engineSeams.measureRtf = async () => null;
+    return { made, unloadedAtLoad, resolved };
+  };
+
+  it('a re-init with a different model unloads the old one before the new one loads, and plans again after', async () => {
+    const state = createState();
+    register(state);
+    const m = modelPerId();
+    const a = connect(state);
+    a.socket.message(init('en', 'sense-voice'));
+    await a.h.settled();
+    a.socket.message(init('en', 'whisper-base'));
+    await a.h.settled();
+    expect(m.unloadedAtLoad).toEqual([[], [1]]);                    // the old model was gone when the new one loaded
+    // Each init first asks whether its model streams (one resolve), then plans; the second plans again after the drop.
+    expect(m.resolved).toEqual(['sense-voice', 'sense-voice', 'whisper-base', 'whisper-base', 'whisper-base']);
+    expect(a.socket.json().map((x) => x.type)).toEqual(['ready', 'ready']);
+    a.socket.close();
+    await a.h.done;
+    expect(m.made.map((b) => b.unloads)).toEqual([1, 1]);
+  });
+
+  it('a re-init with a different model keeps the old one while the other leg holds it', async () => {
+    const state = createState();
+    register(state);
+    const m = modelPerId();
+    const a = connect(state);
+    const b = connect(state);
+    a.socket.message(init('en', 'sense-voice'));
+    await a.h.settled();
+    b.socket.message(init('ja', 'sense-voice'));
+    await b.h.settled();
+    a.socket.message(init('en', 'whisper-base'));
+    await a.h.settled();
+    expect(m.unloadedAtLoad).toEqual([[], [0]]);
+    expect(m.made.map((x) => x.unloads)).toEqual([0, 0]);
+    b.socket.message(msg({ type: 'vad_mark', event: 'start' }));
+    b.socket.message(pcm(1600, 1));
+    b.socket.message(msg({ type: 'vad_mark', event: 'end' }));
+    b.socket.message(msg({ type: 'asr_flush', id: 2 }));
+    await b.h.settled();
+    expect(resultsOf(b.socket)).toEqual(['heard in ja']);
+    a.socket.close();
+    b.socket.close();
+    await Promise.all([a.h.done, b.h.done]);
+    expect(m.made.map((x) => x.unloads)).toEqual([1, 1]);
+  });
+
   it("a new connection's init before the old one's close keeps one load", async () => {
     const state = createState();
     register(state);

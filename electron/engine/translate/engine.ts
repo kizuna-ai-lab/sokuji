@@ -49,7 +49,8 @@ export class TranslateEngine {
   async init(modelId: string | null = null, sourceLang = '', targetLang = '', device = 'auto', reservedBytes = 0, pin: string | null = null): Promise<number> {
     const t0 = engineSeams.now();
     // Let go of the prior model without waiting for its unload: on a pool whose unloads queue behind the caller's
-    // own chain, waiting here would never finish. Taking the same model again below revives it instead.
+    // own chain, waiting here would never finish. Taking the same model again below revives it instead; a different one
+    // unloads it first.
     await this.close({ waitUnload: false });
     this.src = sourceLang;
     this.tgt = targetLang;
@@ -59,7 +60,11 @@ export class TranslateEngine {
     let entry = this.pool.reuse(rk);
     let loaded = false;
     if (!entry) {
-      const plans = await engineSeams.resolveTranslate(id, dev, reservedBytes, pin);
+      let plans = await engineSeams.resolveTranslate(id, dev, reservedBytes, pin);
+      // A model no session holds any more (this connection's previous one, its unload queued behind this init) goes
+      // before a different one loads, and the plan is made again: it read free memory with that model still in it.
+      const unloadFailed = (e: unknown) => engineSeams.log('warn', `[engine] translation unload failed: ${e instanceof Error ? e.message : String(e)}`);
+      while (await this.pool.dropIdle(plans[0], unloadFailed)) plans = await engineSeams.resolveTranslate(id, dev, reservedBytes, pin);
       entry = await this.pool.acquire(rk, plans, async (key) => {
         loaded = true;
         const [backend, plan, notice, mem] = await engineSeams.loadMeasured(plans, key);

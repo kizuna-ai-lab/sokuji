@@ -87,15 +87,40 @@ export class ModelPool<B extends { unload?(): Promise<void> | void }> {
     if (e.refs > 0) return Promise.resolve();
     return this.serial(async () => {
       if (e.refs !== 0 || this.byKey.get(e.key) !== e) return;
-      this.byKey.delete(e.key);
-      for (const [rk, k] of this.byRequest) if (k === e.key) this.byRequest.delete(rk);
-      try {
-        await e.backend.unload?.();
-      } finally {
-        // The entry is already unreachable, so a failed unload must not leave its claim inflating other stages' reserve.
-        ledgerRelease(e.key);
-      }
+      await this.unload(e);
     });
+  }
+
+  /**
+   * Unloads now every entry no session holds (its unload still queued) except the one `next` maps to, and answers
+   * whether any went. Only from inside the caller's chain, before it loads: a session that re-inits with a different
+   * model would otherwise hold both while the old one's unload waits behind this very init. A failed unload goes to
+   * `onError` and the next entry is still tried; the entry is gone and its claim freed either way.
+   */
+  async dropIdle(next: Plan, onError: (e: unknown) => void = () => {}): Promise<boolean> {
+    const keep = entryKey(this.stage, next);
+    let dropped = false;
+    for (const e of [...this.byKey.values()]) {
+      if (e.refs !== 0 || e.key === keep) continue;
+      dropped = true;
+      try {
+        await this.unload(e);
+      } catch (err) {
+        onError(err);
+      }
+    }
+    return dropped;
+  }
+
+  private async unload(e: Entry<B>): Promise<void> {
+    this.byKey.delete(e.key);
+    for (const [rk, k] of this.byRequest) if (k === e.key) this.byRequest.delete(rk);
+    try {
+      await e.backend.unload?.();
+    } finally {
+      // The entry is already unreachable, so a failed unload must not leave its claim inflating other stages' reserve.
+      ledgerRelease(e.key);
+    }
   }
 
   entries(): PoolEntry<B>[] {

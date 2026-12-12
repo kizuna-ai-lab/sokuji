@@ -158,4 +158,69 @@ describe('ModelPool', () => {
     await expect(third).resolves.toBe('ok');
     expect(order).toEqual(['1 start', '1 end', '2', '3']);
   });
+
+  it('dropIdle unloads, now, an entry no session holds whose unload waits behind the caller, and frees its claim', async () => {
+    ledgerReset();
+    const serial = chain();
+    const pool = new ModelPool('asr', serial);
+    const a = await pool.acquire('ra', [plan('a')], async (key) => {
+      ledgerClaim(key, 100);
+      return fake();
+    });
+    // The caller holds the chain (an init), so the release's unload queues behind it.
+    let queued!: Promise<void>;
+    let dropped!: boolean;
+    await serial(async () => {
+      queued = pool.release(a);
+      expect(a.backend.unload).not.toHaveBeenCalled();
+      dropped = await pool.dropIdle(plan('b'));
+      expect(a.backend.unload).toHaveBeenCalledTimes(1);
+      expect(ledgerOther('tts')).toBe(0);
+      expect(pool.entries()).toHaveLength(0);
+      expect(pool.reuse('ra')).toBeNull();
+    });
+    expect(dropped).toBe(true);
+    await queued;
+    expect(a.backend.unload).toHaveBeenCalledTimes(1);       // the queued unload finds it gone
+  });
+
+  it('dropIdle keeps the idle entry the next plan maps to, and every entry a session still holds', async () => {
+    const serial = chain();
+    const pool = new ModelPool('asr', serial);
+    const a = await pool.acquire('ra', [plan('a')], async () => fake());
+    const b = await pool.acquire('rb', [plan('b')], async () => fake());
+    await serial(async () => {
+      void pool.release(a);
+      expect(await pool.dropIdle(plan('a'))).toBe(false);
+      expect(a.backend.unload).not.toHaveBeenCalled();
+      expect(b.backend.unload).not.toHaveBeenCalled();
+      expect(pool.reuse('ra')).toBe(a);                         // revived: the same model is taken again
+    });
+    expect(a.refs).toBe(1);
+    expect(a.backend.unload).not.toHaveBeenCalled();
+  });
+
+  it('dropIdle reports a failed unload and goes on with the next entry', async () => {
+    ledgerReset();
+    const serial = chain();
+    const pool = new ModelPool('asr', serial);
+    const a = await pool.acquire('ra', [plan('a')], async (key) => {
+      ledgerClaim(key, 100);
+      const l = fake();
+      l.backend.unload.mockRejectedValueOnce(new Error('unload failed'));
+      return l;
+    });
+    const b = await pool.acquire('rb', [plan('b')], async () => fake());
+    const errors: unknown[] = [];
+    await serial(async () => {
+      void pool.release(a).catch(() => {});
+      void pool.release(b);
+      expect(await pool.dropIdle(plan('c'), (e) => errors.push(e))).toBe(true);
+    });
+    expect(errors).toHaveLength(1);
+    expect(String(errors[0])).toContain('unload failed');
+    expect(b.backend.unload).toHaveBeenCalledTimes(1);
+    expect(ledgerOther('tts')).toBe(0);
+    expect(pool.entries()).toHaveLength(0);
+  });
 });

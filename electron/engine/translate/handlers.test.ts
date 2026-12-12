@@ -416,6 +416,26 @@ describe('connections sharing a model', () => {
     expect(r.translatedText).toBe('ja>en:z');
   });
 
+  it('a second init with a different model unloads the old one before the new one loads, and plans again after', async () => {
+    const state = setup(['a', 'b', 'b']);
+    const unloadedAtLoad: number[][] = [];
+    const load = engineSeams.loadMeasured;
+    engineSeams.loadMeasured = async (plans, key) => {
+      unloadedAtLoad.push(backends.map((b) => b.unloads));
+      return load(plans, key);
+    };
+    const a = connect(state);
+    await send(a, { type: 'translate_init', id: 1, model: 'm', sourceLang: 'ja', targetLang: 'en' });
+    await send(a, { type: 'translate_init', id: 2, model: 'n', sourceLang: 'ja', targetLang: 'en' });
+    expect(unloadedAtLoad).toEqual([[], [1]]);
+    const r = await send(a, { type: 'translate', id: 3, text: 'q' });
+    expect([loads, r.translatedText]).toEqual([2, 'ja>en:q']);
+    expect(backends[1].calls).toHaveLength(1);
+    a.socket.close();
+    await a.h.done;
+    expect(backends.map((b) => b.unloads)).toEqual([1, 1]);
+  });
+
   it('a second init on one connection replaces its session and keeps one load for the same model', async () => {
     const state = setup();
     const a = connect(state);

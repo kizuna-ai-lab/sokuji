@@ -86,7 +86,8 @@ export const asrInitHandler: Handler = (state, msg, binary, conn) => exclusive(s
 const initAsr: Handler = async (state, msg, _binary, conn) => {
   if (conn.closed) return [null, null];                             // queued behind another init and the client left: no one to own a model
   // A second init replaces this connection's session. The old one lets go without waiting: its unload is queued
-  // behind this very init, so re-initialising with the same model keeps its one load. Its frames stop with it.
+  // behind this very init, so re-initialising with the same model keeps its one load; a different model unloads it
+  // before loading (ModelPool.dropIdle). Its frames stop with it.
   const old = sessionOf(conn);
   if (old) {
     conn.ctx.delete('asr_engine');
