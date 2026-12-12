@@ -561,6 +561,36 @@ describe('NativeVoiceSection', () => {
       await waitFor(() => expect(createPreviewTts).toHaveBeenCalledTimes(2));
     });
 
+    it('a preview cut off by a session starting says no error and plays nothing', async () => {
+      // The session's start closes the preview client, which rejects the synthesis still running on it: that is the
+      // panel's own teardown, not a voice that failed.
+      const { playedAudio } = stubWebAudio();
+      const rejects: Array<(e: Error) => void> = [];
+      const synthesize = vi.fn(() => new Promise((_, reject) => { rejects.push(reject); }));
+      const close = vi.fn(() => { for (const r of rejects) r(new Error('the preview connection closed')); });
+      vi.mocked(createPreviewTts).mockReturnValue({ synthesize, close } as never);
+      const store = storeWithClip();
+
+      const { rerender } = render(<NativeVoiceSection {...baseProps} store={store} />);
+      openPicker();
+      await inGrid().findByRole('button', { name: 'MyClone' });
+      fireEvent.click(within(rowFor('Bella')).getByRole('button', { name: /play/i }));
+      await waitFor(() => expect(synthesize).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        rerender(<NativeVoiceSection {...baseProps} store={store} isSessionActive />);
+      });
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(/could not synthesize/i)).toBeNull();
+
+      rerender(<NativeVoiceSection {...baseProps} store={store} />);
+      fireEvent.click(within(rowFor('MyClone')).getByRole('button', { name: /play/i }));
+      await waitFor(() => expect(synthesize).toHaveBeenCalledTimes(2));
+      await act(async () => {
+        rerender(<NativeVoiceSection {...baseProps} store={store} isSessionActive />);
+      });
+      expect(playedAudio()).toBeNull();                        // the clip is not replayed over the session
+    });
+
     it('a clone preview whose clip arrives after a session started never opens a preview client', async () => {
       // The clip is read before the synthesis: a session that starts meanwhile has already closed the old client, and
       // a new one opened now would load a preview model beside the session's for the whole session.

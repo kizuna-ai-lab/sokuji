@@ -361,8 +361,9 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
         // An abort is the user's own doing (a newer preview, a closed
         // popover) and now actively cancels the sidecar, so the rejection it
         // can produce must not read as a failure. The clone branch below has
-        // always made this distinction; this branch did not.
-        if (signal?.aborted) return null;
+        // always made this distinction; this branch did not. So is a session
+        // starting: it closed the client under this synthesis.
+        if (signal?.aborted || sessionActiveRef.current) return null;
         setPreviewError(t('voiceLibrary.previewFailed', 'Could not synthesize a preview for this voice.'));
         return null;
       } finally {
@@ -419,7 +420,8 @@ const NativeVoiceSection: React.FC<NativeVoiceSectionProps> = ({
       if (signal?.aborted) return null;
       return result;
     } catch (error) {
-      if (signal?.aborted) return null;
+      // A session starting closed the client under it: nothing is played over the session.
+      if (signal?.aborted || sessionActiveRef.current) return null;
       // The clip is replayed; when the engine refused the voice, its reason is said beside it.
       const reason = voiceRefusalReason(error);
       if (reason !== null) setPreviewError(reason);
