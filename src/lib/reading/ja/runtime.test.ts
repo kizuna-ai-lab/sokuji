@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const isDictionaryStored = vi.fn<() => Promise<boolean>>();
-const storedDictionary = vi.fn<() => Promise<ArrayBuffer | null>>();
-const downloadDictionary = vi.fn();
+const isReadingModelStored = vi.fn<() => Promise<boolean>>();
+const storedReadingModel = vi.fn<() => Promise<ArrayBuffer | null>>();
+const downloadReadingModel = vi.fn();
 const startJaClient = vi.fn();
 const reportWarning = vi.fn();
 const deleteModelFiles = vi.fn(async (_id: string) => {});
 
-vi.mock('./dictionary', () => ({ DICTIONARY_BYTES: 100, DICTIONARY_STORE_ID: 'reading-ja-lindera', isDictionaryStored, storedDictionary, downloadDictionary }));
+vi.mock('./readingModel', () => ({ READING_MODEL_BYTES: 100, READING_MODEL_STORE_ID: 'reading-ja-mecari', isReadingModelStored, storedReadingModel, downloadReadingModel }));
 vi.mock('../../local-inference/modelStorage', () => ({ deleteModelFiles }));
 vi.mock('./client', () => ({ startJaClient }));
 vi.mock('../../diagnostics/report', () => ({ reportWarning, describeCause: (e: unknown) => String(e) }));
@@ -20,32 +20,32 @@ describe('the Japanese runtime', () => {
   beforeEach(() => vi.resetAllMocks());
   afterEach(() => runtime.setJapaneseWanted(false));
 
-  it('starts from the stored dictionary without downloading or reading it, and the worker only when a row first needs it', async () => {
-    isDictionaryStored.mockResolvedValue(true);
-    storedDictionary.mockImplementation(async () => new ArrayBuffer(100));
+  it('starts from the stored model without downloading or reading it, and the worker only when a row first needs it', async () => {
+    isReadingModelStored.mockResolvedValue(true);
+    storedReadingModel.mockImplementation(async () => new ArrayBuffer(100));
     const client = fakeClient();
     startJaClient.mockResolvedValue(client);
     runtime.setJapaneseWanted(true);
     expect(runtime.getJapaneseState()).toEqual({ phase: 'loading' });
     await flush();
-    expect(downloadDictionary).not.toHaveBeenCalled();
+    expect(downloadReadingModel).not.toHaveBeenCalled();
     expect(runtime.getJapaneseState()).toEqual({ phase: 'ready' });
-    // Ready means only that the file is there: its 10 MB is read once, for the worker.
-    expect(storedDictionary).not.toHaveBeenCalled();
+    // Ready means only that the file is there: its 17 MB is read once, for the worker.
+    expect(storedReadingModel).not.toHaveBeenCalled();
     expect(startJaClient).not.toHaveBeenCalled();
     const [a, b] = [runtime.tokenizeJapanese('雨'), runtime.tokenizeJapanese('雨')];
     expect(await a).toEqual([{ surface: '雨', reading: 'アメ', unknown: false }]);
     expect(await b).toEqual([{ surface: '雨', reading: 'アメ', unknown: false }]);
     expect(startJaClient).toHaveBeenCalledTimes(1);
-    expect(storedDictionary).toHaveBeenCalledTimes(1);
+    expect(storedReadingModel).toHaveBeenCalledTimes(1);
     expect(await runtime.tokenizeJapanese('雨')).toEqual([{ surface: '雨', reading: 'アメ', unknown: false }]);
     expect(startJaClient).toHaveBeenCalledTimes(1);
     expect(client.tokenize).toHaveBeenCalledTimes(3);
   });
 
   it('downloads when nothing is stored, publishing progress', async () => {
-    isDictionaryStored.mockResolvedValue(false);
-    downloadDictionary.mockImplementation(async ({ onProgress }) => {
+    isReadingModelStored.mockResolvedValue(false);
+    downloadReadingModel.mockImplementation(async ({ onProgress }) => {
       onProgress(40, 100);
       expect(runtime.getJapaneseState()).toEqual({ phase: 'downloading', done: 40, total: 100 });
       return new ArrayBuffer(100);
@@ -65,9 +65,9 @@ describe('the Japanese runtime', () => {
   });
 
   it('aborts the download and stops when no longer wanted', async () => {
-    isDictionaryStored.mockResolvedValue(false);
+    isReadingModelStored.mockResolvedValue(false);
     let signal: AbortSignal | undefined;
-    downloadDictionary.mockImplementation((opts) => { signal = opts.signal; return new Promise(() => {}); });
+    downloadReadingModel.mockImplementation((opts) => { signal = opts.signal; return new Promise(() => {}); });
     runtime.setJapaneseWanted(true);
     await flush();
     runtime.setJapaneseWanted(false);
@@ -77,7 +77,7 @@ describe('the Japanese runtime', () => {
 
   it('drops a start that a stop overtook', async () => {
     let found!: (stored: boolean) => void;
-    isDictionaryStored.mockReturnValue(new Promise((r) => { found = r; }));
+    isReadingModelStored.mockReturnValue(new Promise((r) => { found = r; }));
     runtime.setJapaneseWanted(true);
     await flush();
     runtime.setJapaneseWanted(false);
@@ -89,8 +89,8 @@ describe('the Japanese runtime', () => {
   });
 
   it('terminates a worker that finishes starting after a stop', async () => {
-    isDictionaryStored.mockResolvedValue(true);
-    storedDictionary.mockImplementation(async () => new ArrayBuffer(100));
+    isReadingModelStored.mockResolvedValue(true);
+    storedReadingModel.mockImplementation(async () => new ArrayBuffer(100));
     const client = fakeClient();
     let finish!: (c: unknown) => void;
     startJaClient.mockReturnValue(new Promise((r) => { finish = r; }));
@@ -109,8 +109,8 @@ describe('the Japanese runtime', () => {
   });
 
   it('terminates a running worker when no longer wanted', async () => {
-    isDictionaryStored.mockResolvedValue(true);
-    storedDictionary.mockImplementation(async () => new ArrayBuffer(100));
+    isReadingModelStored.mockResolvedValue(true);
+    storedReadingModel.mockImplementation(async () => new ArrayBuffer(100));
     const client = fakeClient();
     startJaClient.mockResolvedValue(client);
     runtime.setJapaneseWanted(true);
@@ -121,9 +121,9 @@ describe('the Japanese runtime', () => {
     expect(runtime.tokenizeJapanese('雨')).toBeNull();
   });
 
-  it('a worker that cannot start deletes the stored dictionary and fails; a retry downloads it again', async () => {
-    isDictionaryStored.mockResolvedValueOnce(true);
-    storedDictionary.mockResolvedValueOnce(new ArrayBuffer(100));
+  it('a worker that cannot start deletes the stored model and fails; a retry downloads it again', async () => {
+    isReadingModelStored.mockResolvedValueOnce(true);
+    storedReadingModel.mockResolvedValueOnce(new ArrayBuffer(100));
     startJaClient.mockRejectedValueOnce(new Error('CompileError: bad wasm'));
     runtime.setJapaneseWanted(true);
     await flush();
@@ -132,20 +132,20 @@ describe('the Japanese runtime', () => {
     expect(await a).toBeNull();
     expect(await b).toBeNull();
     expect(startJaClient).toHaveBeenCalledTimes(1);
-    expect(deleteModelFiles).toHaveBeenCalledWith('reading-ja-lindera');
+    expect(deleteModelFiles).toHaveBeenCalledWith('reading-ja-mecari');
     expect(reportWarning).toHaveBeenCalledTimes(1);
     expect(runtime.getJapaneseState()).toEqual({ phase: 'failed', cause: 'engine' });
-    isDictionaryStored.mockResolvedValue(false);
-    downloadDictionary.mockResolvedValueOnce(new ArrayBuffer(100));
+    isReadingModelStored.mockResolvedValue(false);
+    downloadReadingModel.mockResolvedValueOnce(new ArrayBuffer(100));
     runtime.retryJapanese();
     await flush();
-    expect(downloadDictionary).toHaveBeenCalledTimes(1);
+    expect(downloadReadingModel).toHaveBeenCalledTimes(1);
     expect(runtime.getJapaneseState()).toEqual({ phase: 'ready' });
   });
 
-  it('fails visibly when the worker stops after starting, keeps the dictionary, and a retry starts a new worker', async () => {
-    isDictionaryStored.mockResolvedValue(true);
-    storedDictionary.mockImplementation(async () => new ArrayBuffer(100));
+  it('fails visibly when the worker stops after starting, keeps the model, and a retry starts a new worker', async () => {
+    isReadingModelStored.mockResolvedValue(true);
+    storedReadingModel.mockImplementation(async () => new ArrayBuffer(100));
     const [first, second] = [fakeClient(), fakeClient()];
     let gone!: (err: Error) => void;
     startJaClient
@@ -162,15 +162,15 @@ describe('the Japanese runtime', () => {
     runtime.retryJapanese();
     await flush();
     expect(runtime.getJapaneseState()).toEqual({ phase: 'ready' });
-    expect(downloadDictionary).not.toHaveBeenCalled();
+    expect(downloadReadingModel).not.toHaveBeenCalled();
     expect(await runtime.tokenizeJapanese('雨')).toEqual([{ surface: '雨', reading: 'アメ', unknown: false }]);
     expect(startJaClient).toHaveBeenCalledTimes(2);
     expect(second.tokenize).toHaveBeenCalledTimes(1);
   });
 
   it('ignores a worker from an earlier start that stops later', async () => {
-    isDictionaryStored.mockResolvedValue(true);
-    storedDictionary.mockImplementation(async () => new ArrayBuffer(100));
+    isReadingModelStored.mockResolvedValue(true);
+    storedReadingModel.mockImplementation(async () => new ArrayBuffer(100));
     let gone!: (err: Error) => void;
     startJaClient
       .mockImplementationOnce(async (_bytes: ArrayBuffer, onGone: (err: Error) => void) => { gone = onGone; return fakeClient(); })
@@ -187,9 +187,9 @@ describe('the Japanese runtime', () => {
     expect(reportWarning).not.toHaveBeenCalled();
   });
 
-  it('fails when the stored dictionary is gone by the time the worker starts', async () => {
-    isDictionaryStored.mockResolvedValueOnce(true);
-    storedDictionary.mockResolvedValueOnce(null);
+  it('fails when the stored model is gone by the time the worker starts', async () => {
+    isReadingModelStored.mockResolvedValueOnce(true);
+    storedReadingModel.mockResolvedValueOnce(null);
     runtime.setJapaneseWanted(true);
     await flush();
     expect(await runtime.tokenizeJapanese('雨')).toBeNull();
@@ -199,13 +199,13 @@ describe('the Japanese runtime', () => {
   });
 
   it('fails visibly once, and a retry starts again', async () => {
-    isDictionaryStored.mockResolvedValue(false);
-    downloadDictionary.mockRejectedValueOnce(new Error('offline'));
+    isReadingModelStored.mockResolvedValue(false);
+    downloadReadingModel.mockRejectedValueOnce(new Error('offline'));
     runtime.setJapaneseWanted(true);
     await flush();
     expect(runtime.getJapaneseState()).toEqual({ phase: 'failed', cause: 'download' });
     expect(reportWarning).toHaveBeenCalledTimes(1);
-    downloadDictionary.mockResolvedValueOnce(new ArrayBuffer(100));
+    downloadReadingModel.mockResolvedValueOnce(new ArrayBuffer(100));
     startJaClient.mockResolvedValue(fakeClient());
     runtime.retryJapanese();
     await flush();
@@ -213,31 +213,31 @@ describe('the Japanese runtime', () => {
   });
 
   it('fails as not working, not as a download, when the stored file cannot be checked', async () => {
-    isDictionaryStored.mockRejectedValueOnce(new Error('IndexedDB is unavailable'));
+    isReadingModelStored.mockRejectedValueOnce(new Error('IndexedDB is unavailable'));
     runtime.setJapaneseWanted(true);
     await flush();
-    expect(downloadDictionary).not.toHaveBeenCalled();
+    expect(downloadReadingModel).not.toHaveBeenCalled();
     expect(runtime.getJapaneseState()).toEqual({ phase: 'failed', cause: 'engine' });
     expect(reportWarning).toHaveBeenCalledTimes(1);
   });
 
   it('downloads again when the stored file is gone (local models cleared)', async () => {
-    isDictionaryStored.mockResolvedValueOnce(true);
+    isReadingModelStored.mockResolvedValueOnce(true);
     startJaClient.mockResolvedValue(fakeClient());
     runtime.setJapaneseWanted(true);
     await flush();
     runtime.setJapaneseWanted(false);
-    isDictionaryStored.mockResolvedValueOnce(false);
-    downloadDictionary.mockResolvedValueOnce(new ArrayBuffer(100));
+    isReadingModelStored.mockResolvedValueOnce(false);
+    downloadReadingModel.mockResolvedValueOnce(new ArrayBuffer(100));
     runtime.setJapaneseWanted(true);
     await flush();
-    expect(downloadDictionary).toHaveBeenCalledTimes(1);
+    expect(downloadReadingModel).toHaveBeenCalledTimes(1);
     expect(runtime.getJapaneseState()).toEqual({ phase: 'ready' });
   });
 
   it('says nothing when switching off aborts the download', async () => {
-    isDictionaryStored.mockResolvedValue(false);
-    downloadDictionary.mockImplementation(({ signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+    isReadingModelStored.mockResolvedValue(false);
+    downloadReadingModel.mockImplementation(({ signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(new DOMException('Download cancelled', 'AbortError')));
     }));
     runtime.setJapaneseWanted(true);
@@ -249,7 +249,7 @@ describe('the Japanese runtime', () => {
   });
 
   it('fails as the engine, not stuck loading, when storage aborts on its own', async () => {
-    isDictionaryStored.mockRejectedValueOnce(new DOMException('The transaction was aborted', 'AbortError'));
+    isReadingModelStored.mockRejectedValueOnce(new DOMException('The transaction was aborted', 'AbortError'));
     runtime.setJapaneseWanted(true);
     await flush();
     expect(runtime.getJapaneseState()).toEqual({ phase: 'failed', cause: 'engine' });

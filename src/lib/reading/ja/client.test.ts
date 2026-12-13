@@ -1,37 +1,37 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { FromLinderaWorker, ToLinderaWorker } from './protocol';
+import type { FromReadingWorker, ToReadingWorker } from './protocol';
 
 class FakeWorker {
   static last: FakeWorker;
-  sent: { msg: ToLinderaWorker; transfer?: Transferable[] }[] = [];
+  sent: { msg: ToReadingWorker; transfer?: Transferable[] }[] = [];
   terminated = false;
-  onmessage: ((e: MessageEvent<FromLinderaWorker>) => void) | null = null;
+  onmessage: ((e: MessageEvent<FromReadingWorker>) => void) | null = null;
   onerror: ((e: ErrorEvent) => void) | null = null;
   constructor() { FakeWorker.last = this; }
-  postMessage(msg: ToLinderaWorker, transfer?: Transferable[]) { this.sent.push({ msg, transfer }); }
+  postMessage(msg: ToReadingWorker, transfer?: Transferable[]) { this.sent.push({ msg, transfer }); }
   terminate() { this.terminated = true; }
-  answer(data: FromLinderaWorker) { this.onmessage?.({ data } as MessageEvent<FromLinderaWorker>); }
+  answer(data: FromReadingWorker) { this.onmessage?.({ data } as MessageEvent<FromReadingWorker>); }
 }
 
-vi.mock('./createLinderaWorker', () => ({ createLinderaWorker: () => new FakeWorker() }));
+vi.mock('./createMecariWorker', () => ({ createMecariWorker: () => new FakeWorker() }));
 
 const { startJaClient } = await import('./client');
 
 describe('startJaClient', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('transfers the dictionary, resolves on ready, and answers tokenize by id', async () => {
-    const dictionary = new ArrayBuffer(8);
-    const started = startJaClient(dictionary);
+  it('transfers the model, resolves on ready, and answers tokenize by id', async () => {
+    const model = new ArrayBuffer(8);
+    const started = startJaClient(model);
     const worker = FakeWorker.last;
-    expect(worker.sent[0].msg).toEqual({ type: 'init', dictionary });
-    expect(worker.sent[0].transfer).toEqual([dictionary]);
+    expect(worker.sent[0].msg).toEqual({ type: 'init', model });
+    expect(worker.sent[0].transfer).toEqual([model]);
     worker.answer({ type: 'ready' });
     const client = await started;
 
     const a = client.tokenize('一');
     const b = client.tokenize('二');
-    const [first, second] = worker.sent.slice(1).map((s) => s.msg) as Extract<ToLinderaWorker, { type: 'tokenize' }>[];
+    const [first, second] = worker.sent.slice(1).map((s) => s.msg) as Extract<ToReadingWorker, { type: 'tokenize' }>[];
     worker.answer({ type: 'tokens', id: second.id, tokens: [{ surface: '二', reading: 'ニ', unknown: false }] });
     worker.answer({ type: 'tokens', id: first.id, tokens: [{ surface: '一', reading: 'イチ', unknown: false }] });
     expect(await a).toEqual([{ surface: '一', reading: 'イチ', unknown: false }]);

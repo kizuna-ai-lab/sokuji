@@ -1,0 +1,41 @@
+# Sokuji's WebAssembly build of Mecari's reading analyzer (scripts/mecari-wasm/build.sh copies it into Mecari's tree as sokuji/BUILD).
+load("@emsdk//emscripten_toolchain:wasm_rules.bzl", "wasm_cc_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+package(
+    default_applicable_licenses = ["//mecari:license"],
+)
+
+cc_binary(
+    name = "sokuji_mecari",
+    srcs = ["sokuji_mecari_wasm.cc"],
+    linkopts = [
+        "--bind",
+        "-fexceptions",
+        "-O3",
+        "-sMODULARIZE=1",
+        "-sEXPORT_ES6=1",
+        "-sEXPORT_NAME=createSokujiMecari",
+        "-sENVIRONMENT=web,worker",
+        "-sDYNAMIC_EXECUTION=0",
+        "-sFILESYSTEM=0",
+        "-sEMBIND_STD_STRING_IS_UTF8=1",
+        "-sINITIAL_MEMORY=16777216",
+        "-sALLOW_MEMORY_GROWTH=1",
+        "-sEXPORTED_RUNTIME_METHODS=HEAPU8",
+    ],
+    tags = ["manual"],
+    deps = [
+        "//mecari/web_demo:mecari_web_demo_core",
+        "//mecari/web_demo:wasm_icu_init",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
+    ],
+)
+
+wasm_cc_binary(
+    name = "sokuji_mecari_wasm",
+    cc_target = ":sokuji_mecari",
+    tags = ["manual"],
+)

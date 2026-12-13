@@ -254,17 +254,24 @@ The codebase supports both Electron desktop app and Chrome/Edge browser extensio
 
 8. **Readings** (spec: `docs/superpowers/specs/2026-10-15-pronunciation-ruby-design.md`)
    - A switch per surface in the display popover shows the pair target's language as ruby:
-     pinyin (`pinyin-pro`), kana (Lindera WASM + IPADIC in a worker), Korean RR and
+     pinyin (`pinyin-pro`), kana (Mecari built to WebAssembly, in a worker), Korean RR and
      Russian/Ukrainian Latin (`src/lib/reading/`). View-only: never on `Row`, TTS or exports.
-   - Lindera's wasm (`lindera-wasm`, 1.8 MB) ships in every build: browser stores take a wasm
-     fetched at run time for remotely hosted code (`npm run check:lindera-wasm` fails a build without
-     it). Its IPADIC dictionary is data: the zip Lindera releases (10.5 MB), downloaded once from
-     `sokuji.kizuna.ai/reading/` (served by sokuji-backend's `web/scripts/reading-assets.mjs`),
-     checked by size and SHA-256, kept in `sokuji-models` and inflated in the worker
-     (`src/lib/reading/ja/dictionaryZip.ts`, `engine.ts`). The wasm and the dictionary must be the
-     same Lindera version, so a bump moves the package version and the dictionary's version, size and
-     hash together, in both repos; the backend keeps every older asset beside the new one (its
-     `PINNED_VERSIONS`): an older app release still fetches the file it pins.
+   - Mecari's wasm (`src/lib/reading/ja/vendor/mecari/`, 3.8 MB) ships in every build: browser
+     stores take a wasm fetched at run time for remotely hosted code (`npm run check:reading-assets`
+     fails a build without it). It is committed, built by `scripts/mecari-wasm/build.sh` from a pinned
+     google/mecari commit plus the patch and entry point beside it (Bazel's modules pinned by the
+     `MODULE.bazel.lock` there; after a Mecari bump `MECARI_LOCKFILE_MODE=update build.sh --install`
+     writes it anew); `.github/workflows/mecari-wasm.yml`
+     rebuilds it and fails when the result differs from the committed file. Its readings model is data:
+     Mecari's release, served as gzip from `sokuji.kizuna.ai/models/reading-ja/<version>/`
+     (sokuji-backend's R2 bucket `sokuji-models`; `web/scripts/models-bucket.mjs` lists and uploads
+     the files), inflated while downloading, checked by the inflated model's size and SHA-256 (gzip's
+     bytes depend on the compressor), and kept in `sokuji-models` (`src/lib/reading/ja/readingModel.ts`).
+     A model bump is a new version in the path, with its size and hash, in both repos; the backend
+     never removes or rewrites a file: an older app release still fetches the file it pins (releases
+     up to 0.56.x: Lindera's IPADIC zip under `/reading/`, which the phone app downloads too).
+   - `furigana.ts` and `readingRules.ts` are shared with the phone app, which runs Lindera with IPADIC
+     natively: keep `JaToken` and `furigana()` engine-neutral.
 
 9. **Screen context** (`src/lib/screen/`, spec
    `docs/superpowers/specs/2026-10-22-qwen-screen-context-design.md`): a chosen window, tab or

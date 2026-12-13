@@ -1,0 +1,183 @@
+diff --git a/mecari/web_demo/mecari_web_demo_core.cc b/mecari/web_demo/mecari_web_demo_core.cc
+index b07776e..c814122 100644
+--- a/mecari/web_demo/mecari_web_demo_core.cc
++++ b/mecari/web_demo/mecari_web_demo_core.cc
+@@ -92,6 +92,15 @@ class AlignedByteBuffer {
+     }
+   }
+ 
++  // Takes ownership of `data`, allocated with
++  // `::operator new(size, std::align_val_t{8})`.
++  static AlignedByteBuffer Adopt(uint8_t* data, size_t size) {
++    AlignedByteBuffer buf;
++    buf.data_ = data;
++    buf.size_ = size;
++    return buf;
++  }
++
+   ~AlignedByteBuffer() { Reset(); }
+ 
+   AlignedByteBuffer(const AlignedByteBuffer&) = delete;
+@@ -250,6 +259,7 @@ absl::StatusOr<WebDemoExtractedTokens> ExtractTokens(
+       prev.normalized_surface = std::string(normalized_text.substr(
+           prev.norm_byte_begin, norm_end - prev.norm_byte_begin));
+       prev.is_semiotic = prev.is_semiotic || node->has_semiotic_type();
++      prev.is_unknown = prev.is_unknown || node->has_attribute(NodeT::UNK_NODE);
+       AppendSubnodePronParts<kIncludePredictedAccents>(*node, prev.pron_parts);
+       continue;
+     }
+@@ -269,6 +279,7 @@ absl::StatusOr<WebDemoExtractedTokens> ExtractTokens(
+     token.norm_byte_begin = norm_begin;
+     token.norm_byte_end = norm_end;
+     token.is_semiotic = node->has_semiotic_type();
++    token.is_unknown = node->has_attribute(NodeT::UNK_NODE);
+     AppendSubnodePronParts<kIncludePredictedAccents>(*node, token.pron_parts);
+ 
+     prev_orig_end = token_orig_end;
+@@ -544,13 +555,38 @@ absl::Status MecariWebDemoEngine::LoadModelBytes(absl::string_view model_id,
+   return LoadUncompressedModelBytes(model_id, bytes);
+ }
+ 
++uint8_t* MecariWebDemoEngine::AllocModelBuffer(size_t size) {
++  return static_cast<uint8_t*>(
++      ::operator new(size == 0 ? 8 : size, std::align_val_t{8}));
++}
++
++void MecariWebDemoEngine::FreeModelBuffer(uint8_t* data) {
++  if (data != nullptr) ::operator delete(data, std::align_val_t{8});
++}
++
++absl::Status MecariWebDemoEngine::LoadModelFromOwnedBuffer(
++    absl::string_view model_id, uint8_t* data, size_t size) {
++  if (model_id.empty()) {
++    FreeModelBuffer(data);
++    return absl::InvalidArgumentError("model_id must not be empty.");
++  }
++  return LoadAdoptedModel(model_id, data, size);
++}
++
+ absl::Status MecariWebDemoEngine::LoadUncompressedModelBytes(
+     absl::string_view model_id, absl::string_view bytes) {
+-  if (bytes.size() <
+-      flatbuffers::FlatBufferBuilder::kFileIdentifierLength + 4) {
++  uint8_t* data = AllocModelBuffer(bytes.size());
++  if (!bytes.empty()) std::memcpy(data, bytes.data(), bytes.size());
++  return LoadAdoptedModel(model_id, data, bytes.size());
++}
++
++absl::Status MecariWebDemoEngine::LoadAdoptedModel(absl::string_view model_id,
++                                                   uint8_t* data,
++                                                   size_t size) {
++  AlignedByteBuffer aligned_buf = AlignedByteBuffer::Adopt(data, size);
++  if (size < flatbuffers::FlatBufferBuilder::kFileIdentifierLength + 4) {
+     return absl::InvalidArgumentError("Model FlatBuffer is too small.");
+   }
+-  AlignedByteBuffer aligned_buf(bytes);
+   const absl::string_view identifier(
+       flatbuffers::GetBufferIdentifier(aligned_buf.data()),
+       flatbuffers::FlatBufferBuilder::kFileIdentifierLength);
+@@ -632,7 +668,8 @@ bool MecariWebDemoEngine::HasModel(absl::string_view model_id) const {
+ }
+ 
+ absl::StatusOr<WebDemoAnalysisResult> MecariWebDemoEngine::Analyze(
+-    absl::string_view model_id, absl::string_view raw_input) const {
++    absl::string_view model_id, absl::string_view raw_input,
++    bool with_viz) const {
+   const auto it = models_.find(model_id);
+   if (it == models_.end()) {
+     return absl::NotFoundError(absl::StrCat("Model is not loaded: ", model_id));
+@@ -667,7 +704,7 @@ absl::StatusOr<WebDemoAnalysisResult> MecariWebDemoEngine::Analyze(
+   ABSL_RETURN_IF_ERROR(std::visit(
+       absl::Overload{
+           [&](const LinearAnalyzer& analyzer) -> absl::Status {
+-            JapaneseLatticeMecari lattice(/*debug=*/true);
++            JapaneseLatticeMecari lattice(/*debug=*/with_viz);
+             ABSL_ASSIGN_OR_RETURN(
+                 std::vector<JapaneseNodeMecari*> best_path,
+                 analyzer.Analyze(lattice_input, &lattice, &diagnostics));
+@@ -683,6 +720,7 @@ absl::StatusOr<WebDemoAnalysisResult> MecariWebDemoEngine::Analyze(
+             result.tokens = std::move(extracted.tokens);
+             result.trailing_whitespace =
+                 std::move(extracted.trailing_whitespace);
++            if (!with_viz) return absl::OkStatus();
+             result.lattice_json =
+                 LatticeToVizJson(lattice, absl::MakeConstSpan(best_path));
+             ABSL_ASSIGN_OR_RETURN(
+@@ -692,7 +730,7 @@ absl::StatusOr<WebDemoAnalysisResult> MecariWebDemoEngine::Analyze(
+             return absl::OkStatus();
+           },
+           [&](const PronOnlyAnalyzer& analyzer) -> absl::Status {
+-            JapaneseLatticeMecariPronOnly lattice(/*debug=*/true);
++            JapaneseLatticeMecariPronOnly lattice(/*debug=*/with_viz);
+             ABSL_ASSIGN_OR_RETURN(
+                 std::vector<JapaneseNodeMecariPronOnly*> best_path,
+                 analyzer.Analyze(lattice_input, &lattice, &diagnostics));
+@@ -706,8 +744,10 @@ absl::StatusOr<WebDemoAnalysisResult> MecariWebDemoEngine::Analyze(
+             result.tokens = std::move(extracted.tokens);
+             result.trailing_whitespace =
+                 std::move(extracted.trailing_whitespace);
+-            result.lattice_json =
+-                LatticeToVizJson(lattice, absl::MakeConstSpan(best_path));
++            if (with_viz) {
++              result.lattice_json =
++                  LatticeToVizJson(lattice, absl::MakeConstSpan(best_path));
++            }
+             return absl::OkStatus();
+           },
+       },
+diff --git a/mecari/web_demo/mecari_web_demo_core.h b/mecari/web_demo/mecari_web_demo_core.h
+index 60bdaf2..95bff06 100644
+--- a/mecari/web_demo/mecari_web_demo_core.h
++++ b/mecari/web_demo/mecari_web_demo_core.h
+@@ -91,6 +91,9 @@ struct WebDemoToken {
+   size_t norm_byte_begin = 0;
+   size_t norm_byte_end = 0;
+   bool is_semiotic = false;
++  // Whether any lattice node of this token did not come from the lexicon
++  // (`UNK_NODE`): its pronunciation is a guess.
++  bool is_unknown = false;
+   std::vector<WebDemoPronPart> pron_parts;
+ };
+ 
+@@ -163,6 +166,18 @@ class MecariWebDemoEngine {
+   absl::Status LoadModelBytes(absl::string_view model_id,
+                               absl::string_view bytes);
+ 
++  // Allocates an 8-byte aligned buffer of `size` bytes for an uncompressed
++  // model, to be filled by the caller and handed to
++  // `LoadModelFromOwnedBuffer` (which then owns it) or released with
++  // `FreeModelBuffer`.
++  static uint8_t* AllocModelBuffer(size_t size);
++  static void FreeModelBuffer(uint8_t* data);
++
++  // Loads an uncompressed model from a buffer made by `AllocModelBuffer`,
++  // taking ownership of it (also on failure) without copying it.
++  absl::Status LoadModelFromOwnedBuffer(absl::string_view model_id,
++                                        uint8_t* data, size_t size);
++
+   // Loads uncompressed `mecari_pron_aligner.bin` FlatBuffer bytes into 8-byte
+   // aligned storage and validates the FlatBuffer + Elias-Fano structures.
+   absl::Status LoadPronAlignerBytes(absl::string_view bytes);
+@@ -173,8 +188,11 @@ class MecariWebDemoEngine {
+   // Normalizes `raw_input`, analyzes it with `model_id`, and returns tokens,
+   // normalization `icu::Edits`, Mecari lattice JSON, and (when supported by the
+   // model) pitch-accent trellis JSON.
++  // With `with_viz` false the lattice is built without debug data and no
++  // lattice / accent-trellis JSON is produced.
+   absl::StatusOr<WebDemoAnalysisResult> Analyze(
+-      absl::string_view model_id, absl::string_view raw_input) const;
++      absl::string_view model_id, absl::string_view raw_input,
++      bool with_viz = true) const;
+ 
+   // Aligns `surface` and `pronunciation` and detects trivial kana spans using
+   // the loaded `PronAlignerData`.
+@@ -225,6 +243,9 @@ class MecariWebDemoEngine {
+ 
+   absl::Status LoadUncompressedModelBytes(absl::string_view model_id,
+                                           absl::string_view bytes);
++  // Takes ownership of `data` (from `AllocModelBuffer`), also on failure.
++  absl::Status LoadAdoptedModel(absl::string_view model_id, uint8_t* data,
++                                size_t size);
+ 
+   absl::flat_hash_map<std::string, std::unique_ptr<LoadedModelHolder>> models_;
+   std::unique_ptr<PronAlignerHolder> pron_aligner_;

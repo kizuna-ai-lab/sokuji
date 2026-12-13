@@ -1,0 +1,60 @@
+name: Mecari wasm
+
+# Rebuilds Sokuji's WebAssembly Mecari from its recipe (scripts/mecari-wasm/)
+# and fails when the result differs from the committed
+# src/lib/reading/ja/vendor/mecari/ files, so the committed wasm is always what
+# the pinned sources build. Runs when the recipe or those files change.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/mecari-wasm/**'
+      - 'src/lib/reading/ja/vendor/mecari/**'
+      - '.github/workflows/mecari-wasm.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/mecari-wasm/**'
+      - 'src/lib/reading/ja/vendor/mecari/**'
+      - '.github/workflows/mecari-wasm.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mecari-wasm-${{ github.ref }}
+  # A pull request's newer push replaces its older run; on main every push is checked.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  rebuild:
+    # The committed files were built on Linux arm64; the build fetches its own
+    # LLVM, Bazel and Emscripten, all pinned (about 6 GB of disk).
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the wasm from the pinned sources
+        run: scripts/mecari-wasm/build.sh "$RUNNER_TEMP/mecari-wasm"
+
+      - name: Compare it with the committed files
+        run: |
+          status=0
+          for f in sokuji_mecari.wasm sokuji_mecari.js; do
+            if ! cmp -s "$RUNNER_TEMP/mecari-wasm/out/$f" "src/lib/reading/ja/vendor/mecari/$f"; then
+              echo "::error file=src/lib/reading/ja/vendor/mecari/$f::$f is not what scripts/mecari-wasm/build.sh builds; run it with --install and commit the result"
+              status=1
+            fi
+          done
+          exit $status
+
+      - name: Keep the rebuilt files for a look
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: mecari-wasm-rebuilt
+          path: ${{ runner.temp }}/mecari-wasm/out/
+          retention-days: 7

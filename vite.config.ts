@@ -341,8 +341,7 @@ export default defineConfig(({ command, mode }) => {
       }
     },
     optimizeDeps: {
-      // lindera-wasm names its wasm with `new URL(…, import.meta.url)`; pre-bundling would lose the file.
-      exclude: ['electron', 'lindera-wasm'],
+      exclude: ['electron'],
       include: ['@huggingface/transformers', 'onnxruntime-web'],
     }
   }

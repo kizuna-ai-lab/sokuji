@@ -1,12 +1,12 @@
 import { describeCause, reportWarning } from '../../diagnostics/report';
 import { deleteModelFiles } from '../../local-inference/modelStorage';
 import { startJaClient, type JaClient } from './client';
-import { DICTIONARY_BYTES, DICTIONARY_STORE_ID, downloadDictionary, isDictionaryStored, storedDictionary } from './dictionary';
+import { READING_MODEL_BYTES, READING_MODEL_STORE_ID, downloadReadingModel, isReadingModelStored, storedReadingModel } from './readingModel';
 import type { JaToken } from './furigana';
 
 /**
  * Where Japanese readings are: off, checking the stored file, downloading, ready,
- * or failed. Ready means the dictionary is stored; the worker starts when a
+ * or failed. Ready means the model is stored; the worker starts when a
  * Japanese row first needs a reading (spec §3). A failure is the download's, or
  * the engine's: the stored file could not be checked or read, or the worker
  * could not start or stopped.
@@ -44,7 +44,7 @@ export function subscribeJapanese(listener: () => void): () => void {
   };
 }
 
-/** Starts Japanese readings (the dictionary; the worker on first use) or stops them, giving the worker's memory back. */
+/** Starts Japanese readings (the model; the worker on first use) or stops them, giving the worker's memory back. */
 export function setJapaneseWanted(next: boolean): void {
   if (next === wanted) return;
   wanted = next;
@@ -79,9 +79,9 @@ function startClient(): Promise<JaClient | null> {
   starting = (async (): Promise<JaClient | null> => {
     try {
       // The only read of the file's bytes: start() checked that it is there.
-      const bytes = await storedDictionary();
+      const bytes = await storedReadingModel();
       if (gen !== generation) return null;
-      if (!bytes) throw new Error('the stored dictionary is gone');
+      if (!bytes) throw new Error('the stored model is gone');
       // A worker that stops later fails like one that would not start, but keeps the
       // file: nothing says it is bad, and Retry starts a new worker on it.
       const started = await startJaClient(bytes, (err) => {
@@ -99,7 +99,7 @@ function startClient(): Promise<JaClient | null> {
     } catch (err) {
       if (gen !== generation) return null;
       // A file of the right size that will not start would fail every time: Retry downloads it again.
-      await deleteModelFiles(DICTIONARY_STORE_ID).catch(() => {});
+      await deleteModelFiles(READING_MODEL_STORE_ID).catch(() => {});
       if (gen !== generation) return null;
       reportWarning('Readings', `Japanese readings could not start: ${describeCause(err)}`, { cause: err });
       publish({ phase: 'failed', cause: 'engine' });
@@ -121,12 +121,12 @@ async function start(): Promise<void> {
   let downloading = false;
   try {
     // Check storage on every start: clearing local models deletes the file.
-    const stored = await isDictionaryStored();
+    const stored = await isReadingModelStored();
     if (gen !== generation) return;
     if (!stored) {
-      publish({ phase: 'downloading', done: 0, total: DICTIONARY_BYTES });
+      publish({ phase: 'downloading', done: 0, total: READING_MODEL_BYTES });
       downloading = true;
-      await downloadDictionary({
+      await downloadReadingModel({
         signal: own.signal,
         onProgress: (done, total) => {
           if (gen === generation) publish({ phase: 'downloading', done, total });

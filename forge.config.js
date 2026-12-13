@@ -31,7 +31,10 @@ function pruneElectronLocales(buildPath, platform) {
 module.exports = {
   packagerConfig: {
     asar: true,
-    extraResource: ['assets', 'resources'],
+    // The notices and the licence texts of what the app bundles (THIRD_PARTY_NOTICES.md), as
+    // package.json's electron-builder extraResources ships them: resources/THIRD_PARTY_NOTICES.md
+    // and resources/licenses/.
+    extraResource: ['assets', 'resources', 'THIRD_PARTY_NOTICES.md', 'scripts/mecari-wasm/licenses'],
     icon: process.platform === 'win32' ? 'assets/icon.ico' : 'assets/icon',
     appId: 'ai.kizunaai.sokuji',
     executableName: 'sokuji',

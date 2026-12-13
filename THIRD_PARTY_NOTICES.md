@@ -124,10 +124,10 @@ Playback-speed time-stretching runs a WebAssembly build of the libraries below (
 | Library or data | Used for | License | Source |
 |-----------------|----------|---------|--------|
 | pinyin-pro | Chinese pinyin | MIT | [zh-lx/pinyin-pro](https://github.com/zh-lx/pinyin-pro) |
-| Lindera WASM (`lindera-wasm`) | Japanese tokenizer | MIT | [lindera/lindera](https://github.com/lindera/lindera) |
-| IPADIC (Lindera's dictionary archive) | Japanese readings | IPADIC license (NAIST, ICOT) | [taku910/mecab](https://github.com/taku910/mecab) |
+| Mecari (its analyzer, built to WebAssembly) | Japanese readings | Apache 2.0 | [google/mecari](https://github.com/google/mecari) |
+| Mecari's readings model (`mecari_readings.bin`, release `models-20261212`) | Japanese readings | Apache 2.0 | [google/mecari releases](https://github.com/google/mecari/releases/tag/models-20261212) |
 
-Lindera's wasm is bundled; IPADIC, its dictionary, is downloaded from sokuji.kizuna.ai on first use. The three license texts follow.
+pinyin-pro is bundled; its license text follows.
 
 ### pinyin-pro
 
@@ -155,106 +155,31 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Lindera WASM
+### Mecari
 
-```text
-MIT License
+Japanese readings run a WebAssembly build of Mecari (built by `scripts/mecari-wasm/build.sh` from commit `5faf9a60aa70ca7433ed476d7a0a80c22f476b5a` with the patch beside it; output in `src/lib/reading/ja/vendor/mecari/`). Its readings model is downloaded from sokuji.kizuna.ai on first use. The WebAssembly also contains the libraries below, and Emscripten's JavaScript runtime and system libraries. Each one's license text, as its source carries it, is in `licenses/` beside this file in the desktop app and the extension, and in `scripts/mecari-wasm/licenses/` in the source repository.
 
-Copyright (c) 2024 by the project authors.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-### IPADIC
-
-```text
-Copyright 2000, 2001, 2002, 2003 Nara Institute of Science
-and Technology.  All Rights Reserved.
-
-Use, reproduction, and distribution of this software is permitted.
-Any copy of this software, whether in its original form or modified,
-must include both the above copyright notice and the following
-paragraphs.
-
-Nara Institute of Science and Technology (NAIST),
-the copyright holders, disclaims all warranties with regard to this
-software, including all implied warranties of merchantability and
-fitness, in no event shall NAIST be liable for
-any special, indirect or consequential damages or any damages
-whatsoever resulting from loss of use, data or profits, whether in an
-action of contract, negligence or other tortuous action, arising out
-of or in connection with the use or performance of this software.
-
-A large portion of the dictionary entries
-originate from ICOT Free Software.  The following conditions for ICOT
-Free Software applies to the current dictionary as well.
-
-Each User may also freely distribute the Program, whether in its
-original form or modified, to any third party or parties, PROVIDED
-that the provisions of Section 3 ("NO WARRANTY") will ALWAYS appear
-on, or be attached to, the Program, which is distributed substantially
-in the same form as set out herein and that such intended
-distribution, if actually made, will neither violate or otherwise
-contravene any of the laws and regulations of the countries having
-jurisdiction over the User or the intended distribution itself.
-
-NO WARRANTY
-
-The program was produced on an experimental basis in the course of the
-research and development conducted during the project and is provided
-to users as so produced on an experimental basis.  Accordingly, the
-program is provided without any warranty whatsoever, whether express,
-implied, statutory or otherwise.  The term "warranty" used herein
-includes, but is not limited to, any warranty of the quality,
-performance, merchantability and fitness for a particular purpose of
-the program and the nonexistence of any infringement or violation of
-any right of any third party.
-
-Each user of the program will agree and understand, and be deemed to
-have agreed and understood, that there is no warranty whatsoever for
-the program and, accordingly, the entire risk arising from or
-otherwise connected with the program is assumed by the user.
-
-Therefore, neither ICOT, the copyright holder, or any other
-organization that participated in or was otherwise related to the
-development of the program and their respective officials, directors,
-officers and other employees shall be held liable for any and all
-damages, including, without limitation, general, special, incidental
-and consequential damages, arising out of or otherwise in connection
-with the use or inability to use the program or any product, material
-or result produced or otherwise obtained by using the program,
-regardless of whether they have been advised of, or otherwise had
-knowledge of, the possibility of such damages at any time during the
-project or thereafter.  Each user will be deemed to have agreed to the
-foregoing by his or her commencement of use of the program.  The term
-"use" as used herein includes, but is not limited to, the use,
-modification, copying and distribution of the program and the
-production of secondary products from the program.
-
-In the case where the program, whether in its original form or
-modified, was distributed or delivered to or received by a user from
-any person, organization or entity other than ICOT, unless it makes or
-grants independently of ICOT any specific warranty to the user in
-writing, such person, organization or entity, will also be exempted
-from and not be held liable to the user for any such damages as noted
-above as far as the program is concerned.
-```
+| Library | License | Copyright | Version | License text |
+|---------|---------|-----------|---------|--------------|
+| Mecari | Apache 2.0 | Copyright Google LLC | `5faf9a60aa70ca7433ed476d7a0a80c22f476b5a` | `mecari.txt` |
+| Abseil | Apache 2.0 | Copyright The Abseil Authors | `e92c357f19dfd9c2390d388aaa98e72adb2abac0` | `abseil-cpp.txt` |
+| BoringSSL | Apache 2.0 | Copyright The BoringSSL Authors | 0.20260413.0 | `boringssl.txt` |
+| FlatBuffers | Apache 2.0 | Copyright Google Inc. | 25.12.19 | `flatbuffers.txt` |
+| gloop | Apache 2.0 | Copyright Google LLC | `c26a6fedb616e9660113d83fdb9c7e0cf7f34d89` | `gloop.txt` |
+| subako-nlp | Apache 2.0 | Copyright Google LLC | `dd8a8503b89a698cacf761ce489f62c8655f1676` | `subako_nlp.txt` |
+| TCMalloc | Apache 2.0 | Copyright The TCMalloc Authors | `d2d40a163c32a1667a125cac232c187febc31ba5` | `tcmalloc.txt` |
+| Protocol Buffers | BSD 3-Clause | Copyright 2008 Google Inc. | 36.0 | `protobuf.txt` |
+| GoogleTest | BSD 3-Clause | Copyright 2008, Google Inc. | 1.18.0 | `googletest.txt` |
+| RE2 | BSD 3-Clause | Copyright (c) 2009 The RE2 Authors | 2025-11-05 | `re2.txt` |
+| xxHash | BSD 2-Clause | Copyright (c) 2012-2021 Yann Collet | 0.8.3 | `xxhash.txt` |
+| marisa-trie | BSD 2-Clause (or LGPL 2.1+) | Copyright (c) 2010-2025, Susumu Yata | 0.3.1 | `marisa-trie.txt` |
+| ICU | Unicode License V3 | Copyright © 2016-2025 Unicode, Inc. | 78.2 | `icu.txt` |
+| libunibreak | zlib | Copyright (C) Wu Yongwei, Tom Hacohen, Petr Filipsky, Andreas Röver | 8.0 | `libunibreak.txt` |
+| zlib | zlib | Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler | 1.3.2 | `zlib.txt` |
+| XZ Utils (liblzma) | Public domain | | 5.4.5 | `xz.txt` |
+| Emscripten (emsdk 5.0.4) | MIT / University of Illinois/NCSA Open Source License | Copyright (c) 2010-2014 Emscripten authors, see AUTHORS | 5.0.4 | `emscripten.txt` |
+| musl libc (the libc Emscripten links in) | MIT | Copyright © 2005-2020 Rich Felker, et al. | the copy shipped with emsdk 5.0.4 | `musl.txt` |
+| libc++, libc++abi (the C++ library Emscripten links in) | Apache 2.0 with LLVM Exceptions | Copyright the LLVM Project contributors | the copy shipped with emsdk 5.0.4 | `libcxx.txt` |
 
 ## Media Reading (History import)
 
@@ -269,6 +194,5 @@ mediabunny is bundled unmodified; its source is available at the repository abov
 - **CC-BY-NC 4.0** (MMS, Omnilingual 300M): Non-commercial use only.
 - **AGPL-3.0** (Mimic 3): Copyleft license; modifications must be shared under the same license.
 - **Gemma License** (TranslateGemma): Subject to Google's Gemma Terms of Use.
-- **IPADIC license** (the Japanese readings dictionary): any copy must include its copyright notice and the paragraphs above.
 - **MPL-2.0** (Coqui TTS, mediabunny): file-level copyleft; changes to their own files would have to be shared, the rest of the app is unaffected.
 - All other models and libraries are under permissive licenses (MIT, Apache 2.0, CC-BY 4.0).

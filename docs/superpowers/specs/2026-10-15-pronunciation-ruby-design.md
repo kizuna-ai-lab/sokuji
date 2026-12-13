@@ -72,6 +72,8 @@ A switch in the display settings shows how the other side's language is pronounc
 
 ### 3. Japanese: Lindera, its dictionary and the worker
 
+> Superseded on the desktop and in the extension (2026-12-13): Japanese readings run Mecari (google/mecari) built to WebAssembly, with its readings model downloaded as data; see `CLAUDE.md` (Readings) and `src/lib/reading/ja/readingModel.ts`. The phone app keeps Lindera with IPADIC.
+
 - **Engine (R14)**: `lindera-wasm-ipadic-web` 2.3.4. Its JS glue is bundled into the worker; its wasm, which carries the IPADIC dictionary, is not: the app build must not contain it, and a check over the build output fails on any `.wasm` of that size (the glue names its wasm with `new URL(…, import.meta.url)`, which Vite would otherwise copy into the build).
 - **Where it comes from (R15)**: `https://sokuji.kizuna.ai/reading/lindera-ipadic-2.3.4.wasm`, a fixed production URL (the file is versioned by name, so a development build fetches the same bytes). sokuji-backend serves it as a static asset (section 7). The extension already lists sokuji.kizuna.ai in its CSP and `host_permissions`.
 - The download is checked before it is kept: its byte count and SHA-256 must match the values the app pins for that version. This matters: a path the backend does not have answers 200 with the site's `index.html` (`not_found_handling = "single-page-application"`).

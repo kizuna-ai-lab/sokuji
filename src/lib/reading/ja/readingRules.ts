@@ -6,10 +6,12 @@ export interface PlacedToken {
   token: JaToken;
 }
 
-// IPADIC reads a numeral and its counter piece by piece (三日 さん にち, 一人 いち にん,
-// 4月 つき) and 空く by its あく entry whatever precedes it. These rules correct only
-// what the neighbouring tokens settle; what the meaning alone settles (辛い, その方が)
-// stays IPADIC's reading (#545).
+// IPADIC (the phone's dictionary, and the desktop's before Mecari) reads a numeral and
+// its counter piece by piece (三日 さん にち, 一人 いち にん, 4月 つき) and 空く by its あく
+// entry whatever precedes it. These rules correct only what the neighbouring tokens
+// settle; what the meaning alone settles (辛い, その方が) stays the analyzer's reading
+// (#545). Mecari reads most of these right already; the rules keep 3日, 4人 and ２０歳
+// read over the numeral and the counter together.
 
 const DAYS: Readonly<Record<number, string>> = {
   2: 'フツカ', 3: 'ミッカ', 4: 'ヨッカ', 5: 'イツカ', 6: 'ムイカ', 7: 'ナノカ', 8: 'ヨウカ', 9: 'ココノカ', 10: 'トオカ',
