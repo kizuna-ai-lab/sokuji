@@ -10,7 +10,7 @@ import { expect, test } from '../support/test';
 // reads the kept model without downloading it again. The download is answered here, from a local copy of the model:
 // E2E_READING_MODEL (the file the site serves, gzip, or the model itself), or else the copy the vitest
 // src/lib/reading/ja/furigana.mecari.test.ts keeps after its first run.
-const MODEL_URL = 'https://sokuji.kizuna.ai/reading/mecari_readings-20261212.bin.gz';
+const MODEL_URL = 'https://sokuji.kizuna.ai/models/reading-ja/mecari-20261212/mecari_readings.bin.gz';
 const CACHED = path.join(REPO, 'node_modules/.cache/sokuji-reading/mecari_readings-20261212.bin');
 const MODEL_FILE = process.env.E2E_READING_MODEL || (fs.existsSync(CACHED) ? CACHED : '');
 

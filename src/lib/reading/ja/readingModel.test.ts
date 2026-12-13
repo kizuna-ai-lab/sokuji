@@ -114,7 +114,7 @@ describe('the Japanese readings model', () => {
 
 describe('the pinned model', () => {
   it("is Mecari's models-20261212 readings model, served as gzip by sokuji-backend", () => {
-    expect(READING_MODEL_URL).toBe('https://sokuji.kizuna.ai/reading/mecari_readings-20261212.bin.gz');
+    expect(READING_MODEL_URL).toBe('https://sokuji.kizuna.ai/models/reading-ja/mecari-20261212/mecari_readings.bin.gz');
     expect(READING_MODEL_SOURCE_URL).toBe('https://github.com/google/mecari/releases/download/models-20261212/mecari_readings.bin.xz');
     expect(READING_MODEL_BYTES).toBe(17_265_192);
     expect(READING_MODEL_SHA256).toBe('6a76cc2c4a6cdb688419bd7bb43184044a9b3f3076b8ec1b375129269959de50');

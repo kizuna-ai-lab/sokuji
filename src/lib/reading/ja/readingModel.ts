@@ -4,13 +4,14 @@ import { fetchWithConnectTimeout, readStreamToBlob, retryWithBackoff } from '../
 // Mecari's wasm ships in the build (mecari.worker.ts; scripts/check-reading-assets.mjs
 // checks every build has it). Its readings model is data, downloaded here on first
 // use of Japanese readings. Mecari releases the model xz-compressed; sokuji-backend
-// (web/scripts/reading-assets.mjs) serves it as gzip instead, which the browser
-// inflates natively, outside the wasm heap. Gzip's bytes depend on the compressor,
-// so the app pins the model itself: it inflates while downloading, checks the
-// model's size and SHA-256, and stores the model. A path the site does not have
-// answers 200 with its index.html, which fails that check.
+// serves it as gzip instead (under /models/, from its R2 bucket; the list and the
+// upload are its web/scripts/models-bucket.mjs), which the browser inflates
+// natively, outside the wasm heap. Gzip's bytes depend on the compressor, so the
+// app pins the model itself: it inflates while downloading, checks the model's
+// size and SHA-256, and stores the model. Anything else fails that check, such as
+// a site's index.html answered with 200 for a path it does not have.
 export const READING_MODEL_RELEASE = 'models-20261212';
-export const READING_MODEL_URL = 'https://sokuji.kizuna.ai/reading/mecari_readings-20261212.bin.gz';
+export const READING_MODEL_URL = 'https://sokuji.kizuna.ai/models/reading-ja/mecari-20261212/mecari_readings.bin.gz';
 /** What the backend makes the gzip from; the Mecari integration test fetches it from here too. */
 export const READING_MODEL_SOURCE_URL = `https://github.com/google/mecari/releases/download/${READING_MODEL_RELEASE}/mecari_readings.bin.xz`;
 export const READING_MODEL_SOURCE_SHA256 = '2f7ab8d895cc6bf65ac4885303ee4cee5c815306b47f6cbbb361aee460cbe6ca';

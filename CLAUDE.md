@@ -263,12 +263,13 @@ The codebase supports both Electron desktop app and Chrome/Edge browser extensio
      `MODULE.bazel.lock` there; after a Mecari bump `MECARI_LOCKFILE_MODE=update build.sh --install`
      writes it anew); `.github/workflows/mecari-wasm.yml`
      rebuilds it and fails when the result differs from the committed file. Its readings model is data:
-     Mecari's release, served as gzip from `sokuji.kizuna.ai/reading/` (sokuji-backend's
-     `web/scripts/reading-assets.mjs`), inflated while downloading, checked by the inflated model's
-     size and SHA-256 (gzip's bytes depend on the compressor), and kept in `sokuji-models`
-     (`src/lib/reading/ja/readingModel.ts`). A model bump moves its name, size and hash together, in
-     both repos; the backend keeps every older asset beside the new one (its `PINNED_VERSIONS`): an
-     older app release still fetches the file it pins (releases up to 0.56.x: Lindera's IPADIC zip).
+     Mecari's release, served as gzip from `sokuji.kizuna.ai/models/reading-ja/<version>/`
+     (sokuji-backend's R2 bucket `sokuji-models`; `web/scripts/models-bucket.mjs` lists and uploads
+     the files), inflated while downloading, checked by the inflated model's size and SHA-256 (gzip's
+     bytes depend on the compressor), and kept in `sokuji-models` (`src/lib/reading/ja/readingModel.ts`).
+     A model bump is a new version in the path, with its size and hash, in both repos; the backend
+     never removes or rewrites a file: an older app release still fetches the file it pins (releases
+     up to 0.56.x: Lindera's IPADIC zip under `/reading/`, which the phone app downloads too).
    - `furigana.ts` and `readingRules.ts` are shared with the phone app, which runs Lindera with IPADIC
      natively: keep `JaToken` and `furigana()` engine-neutral.
 
