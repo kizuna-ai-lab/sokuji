@@ -1034,7 +1034,7 @@
       "accept": "Tôi hiểu — chỉ dùng phi thương mại",
       "acceptRestricted": "Tôi hiểu — chấp nhận giấy phép"
     },
-    "readingsDictionary": "Từ điển cách đọc (tiếng Nhật)",
+    "readingsDictionary": "Mô hình cách đọc (tiếng Nhật)",
     "readingsDictionaryNotStored": "Được tải xuống khi bật cách đọc tiếng Nhật trong Hiển thị.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "phiên âm La-tinh",
         "latin": "chữ cái La-tinh"
       },
-      "readingsDownloading": "Đang tải từ điển tiếng Nhật {{done}} / {{total}}",
-      "readingsDownloadFailed": "Không thể tải từ điển tiếng Nhật.",
+      "readingsDownloading": "Đang tải mô hình cách đọc tiếng Nhật {{done}} / {{total}}",
+      "readingsDownloadFailed": "Không thể tải mô hình cách đọc tiếng Nhật.",
       "readingsFailed": "Cách đọc tiếng Nhật không hoạt động.",
       "defaultColour": "Mặc định"
     },

@@ -1034,7 +1034,7 @@
       "accept": "Begrepen — alleen niet-commercieel",
       "acceptRestricted": "Begrepen — licentie accepteren"
     },
-    "readingsDictionary": "Woordenboek met lezingen (Japans)",
+    "readingsDictionary": "Model voor lezingen (Japans)",
     "readingsDictionaryNotStored": "Wordt gedownload als je Japanse lezingen aanzet bij Weergave.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "romanisering",
         "latin": "Latijnse letters"
       },
-      "readingsDownloading": "Japans woordenboek downloaden {{done}} / {{total}}",
-      "readingsDownloadFailed": "Het Japanse woordenboek kon niet worden gedownload.",
+      "readingsDownloading": "Japans model voor lezingen downloaden {{done}} / {{total}}",
+      "readingsDownloadFailed": "Het Japanse model voor lezingen kon niet worden gedownload.",
       "readingsFailed": "De Japanse leesvormen werken niet.",
       "defaultColour": "Standaard"
     },

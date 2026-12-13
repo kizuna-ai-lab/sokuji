@@ -309,7 +309,7 @@ describe('Local models and storage — the helper models', () => {
 
   it('keeps the Japanese readings dictionary here: deleted from its row, downloaded from Display', async () => {
     const first = mount();
-    const dictRow = await screen.findByText('Readings dictionary (Japanese)');
+    const dictRow = await screen.findByText('Readings model (Japanese)');
     fireEvent.click(within(dictRow.closest('.model-row') as HTMLElement).getByRole('button', { name: /^Delete/ }));
     fireEvent.click(within(dictRow.closest('.model-row') as HTMLElement).getByRole('button', { name: 'Yes' }));
     await waitFor(() => expect(dict.deleteDictionary).toHaveBeenCalled());
@@ -333,7 +333,7 @@ describe('Local models and storage — imported voices and the summary', () => {
 
   it('has no voices group without imported voices', async () => {
     mount();
-    await screen.findByText('Readings dictionary (Japanese)');
+    await screen.findByText('Readings model (Japanese)');
     expect(screen.queryByRole('region', { name: /Imported voices/ })).toBeNull();
   });
 

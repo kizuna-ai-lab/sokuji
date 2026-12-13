@@ -1034,7 +1034,7 @@
       "accept": "فهمت — للاستخدام غير التجاري فقط",
       "acceptRestricted": "فهمت — أوافق على الترخيص"
     },
-    "readingsDictionary": "قاموس القراءات (اليابانية)",
+    "readingsDictionary": "نموذج القراءات (اليابانية)",
     "readingsDictionaryNotStored": "يُنزَّل عند تشغيل القراءات اليابانية في العرض.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "الكتابة اللاتينية",
         "latin": "الأحرف اللاتينية"
       },
-      "readingsDownloading": "جارٍ تنزيل القاموس الياباني {{done}} / {{total}}",
-      "readingsDownloadFailed": "تعذّر تنزيل القاموس الياباني.",
+      "readingsDownloading": "جارٍ تنزيل نموذج القراءات اليابانية {{done}} / {{total}}",
+      "readingsDownloadFailed": "تعذّر تنزيل نموذج القراءات اليابانية.",
       "readingsFailed": "لا تعمل القراءات اليابانية.",
       "defaultColour": "الافتراضي"
     },

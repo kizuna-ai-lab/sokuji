@@ -1034,7 +1034,7 @@
       "accept": "הבנתי — שימוש לא מסחרי בלבד",
       "acceptRestricted": "הבנתי — אני מקבל את הרישיון"
     },
-    "readingsDictionary": "מילון הגייה (יפנית)",
+    "readingsDictionary": "מודל הגייה (יפנית)",
     "readingsDictionaryNotStored": "יורד כשמפעילים הגייה יפנית בתצוגה.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "תעתיק לטיני",
         "latin": "אותיות לטיניות"
       },
-      "readingsDownloading": "מוריד את המילון היפני {{done}} / {{total}}",
-      "readingsDownloadFailed": "לא ניתן היה להוריד את המילון היפני.",
+      "readingsDownloading": "מוריד את מודל ההגייה היפני {{done}} / {{total}}",
+      "readingsDownloadFailed": "לא ניתן היה להוריד את מודל ההגייה היפני.",
       "readingsFailed": "ההגייה ביפנית לא עובדת.",
       "defaultColour": "ברירת מחדל"
     },

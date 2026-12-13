@@ -1034,7 +1034,7 @@
       "accept": "Nauunawaan ko — hindi pangkomersyo lamang",
       "acceptRestricted": "Nauunawaan ko — tinatanggap ko ang lisensya"
     },
-    "readingsDictionary": "Diksyunaryo ng pagbasa (Japanese)",
+    "readingsDictionary": "Modelo ng pagbasa (Japanese)",
     "readingsDictionaryNotStored": "Dina-download kapag in-on ang pagbasa sa Japanese sa Display.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "romanisasyon",
         "latin": "mga letrang Latin"
       },
-      "readingsDownloading": "Dina-download ang diksyunaryong Hapones {{done}} / {{total}}",
-      "readingsDownloadFailed": "Hindi ma-download ang diksyunaryong Hapones.",
+      "readingsDownloading": "Dina-download ang modelo ng pagbasa sa Hapones {{done}} / {{total}}",
+      "readingsDownloadFailed": "Hindi ma-download ang modelo ng pagbasa sa Hapones.",
       "readingsFailed": "Hindi gumagana ang pagbasa sa Hapones.",
       "defaultColour": "Default"
     },
