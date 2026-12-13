@@ -7,7 +7,7 @@ import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testi
 vi.mock('../../services/ServiceFactory', () => ({
   ServiceFactory: { getSettingsService: () => ({ getSetting: async (_k: string, d: unknown) => d, setSetting: async () => ({ success: true }) }) },
 }));
-vi.mock('../../lib/reading/ja/dictionary', () => ({ DICTIONARY_BYTES: 11_010_048, isDictionaryStored: async () => false, deleteDictionary: async () => {} }));
+vi.mock('../../lib/reading/ja/readingModel', () => ({ READING_MODEL_BYTES: 17_265_192, isReadingModelStored: async () => false, deleteReadingModel: async () => {} }));
 vi.mock('../../lib/local-inference/voiceStorage', () => ({ listVoices: async () => [], deleteVoice: async () => {} }));
 vi.mock('../../utils/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/environment')>()),

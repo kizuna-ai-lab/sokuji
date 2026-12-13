@@ -8,10 +8,10 @@ vi.mock('../../services/ServiceFactory', () => ({
   ServiceFactory: { getSettingsService: () => ({ getSetting: async (_k: string, d: unknown) => d, setSetting: async () => ({ success: true }) }) },
 }));
 const dict = vi.hoisted(() => ({ stored: true, deleteDictionary: vi.fn(async () => {}) }));
-vi.mock('../../lib/reading/ja/dictionary', () => ({
-  DICTIONARY_BYTES: 11_010_048,
-  isDictionaryStored: async () => dict.stored,
-  deleteDictionary: dict.deleteDictionary,
+vi.mock('../../lib/reading/ja/readingModel', () => ({
+  READING_MODEL_BYTES: 17_265_192,
+  isReadingModelStored: async () => dict.stored,
+  deleteReadingModel: dict.deleteDictionary,
 }));
 const voices = vi.hoisted(() => ({
   list: [] as Array<{ id: number; engine: 'supertonic-3'; name: string; jsonData: Blob; importedAt: number }>,

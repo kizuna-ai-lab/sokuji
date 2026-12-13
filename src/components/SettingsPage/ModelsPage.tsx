@@ -24,7 +24,7 @@ import { wasmCandidates } from '../../lib/local-inference/selection/candidates.w
 import { resolveWasmDirection } from '../../lib/local-inference/selection/resolveWithStages';
 import { directionKey, splitDirection, type DirectionResult, type Stage } from '../../lib/local-inference/selection/types';
 import { formatBytes } from '../../lib/local-inference/formatBytes';
-import { DICTIONARY_BYTES, deleteDictionary, isDictionaryStored } from '../../lib/reading/ja/dictionary';
+import { READING_MODEL_BYTES, deleteReadingModel, isReadingModelStored } from '../../lib/reading/ja/readingModel';
 import * as voiceStorage from '../../lib/local-inference/voiceStorage';
 import { importedSidFromDbKey } from '../../lib/local-inference/sidMapping';
 import { voicesWithoutImported } from '../../providers/localInference/voices';
@@ -144,7 +144,7 @@ export function ModelsPage({ locked, settings, pair }: { locked: boolean; settin
   // What is on disk outside the model store: the dictionary and the imported voices; looked at again after a change.
   useEffect(() => {
     let live = true;
-    isDictionaryStored().then((v) => { if (live) setDictStored(v); }, () => { if (live) setDictStored(null); });
+    isReadingModelStored().then((v) => { if (live) setDictStored(v); }, () => { if (live) setDictStored(null); });
     voiceStorage.listVoices('supertonic-3').then((v) => { if (live) setImported(v); }, () => { if (live) setImported([]); });
     return () => { live = false; };
   }, [looks]);
@@ -427,11 +427,11 @@ export function ModelsPage({ locked, settings, pair }: { locked: boolean; settin
         <ModelRow tag={t('models.page.tag.readings', 'Readings')} name={dictName}
           meta={dictStored === false
             ? <span>{t('models.readingsDictionaryNotStored', 'Downloaded when Japanese readings are turned on in Display.')}</span>
-            : <><span>{t('models.page.dictMeta', 'Shows Japanese readings; turned on in Display')}</span><span>{formatBytes(DICTIONARY_BYTES)}</span></>}
+            : <><span>{t('models.page.dictMeta', 'Shows Japanese readings; turned on in Display')}</span><span>{formatBytes(READING_MODEL_BYTES)}</span></>}
           state={dictStored === true ? t('models.downloaded', 'Downloaded') : undefined}
           confirm={asking === 'dict' && (
             <Confirm question={t('engineUi.deleteConfirm', 'Delete {{name}}?', { name: dictName })} locked={locked}
-              onNo={() => setAsking(null)} onYes={() => { setAsking(null); deleteDictionary().then(() => setLooks((n) => n + 1), () => setLooks((n) => n + 1)); }} />
+              onNo={() => setAsking(null)} onYes={() => { setAsking(null); deleteReadingModel().then(() => setLooks((n) => n + 1), () => setLooks((n) => n + 1)); }} />
           )}>
           {dictStored === true && deleteButton('dict', dictName)}
         </ModelRow>

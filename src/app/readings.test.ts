@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const setJapaneseWanted = vi.fn();
 vi.mock('../lib/reading/ja/runtime', () => ({ setJapaneseWanted }));
+const deleteLinderaDictionary = vi.fn(async () => {});
+vi.mock('../lib/reading/ja/readingModel', () => ({ deleteLinderaDictionary }));
 vi.mock('../services/ServiceFactory', () => ({
   ServiceFactory: { getSettingsService: () => ({ getSetting: async (_k: string, d: unknown) => d, setSetting: async () => ({ success: true }) }) },
 }));
@@ -23,6 +25,13 @@ describe('bindReadings', () => {
     useConversationDisplayStore.setState({ showReadings: false } as never);
     useSubtitleStore.setState({ showReadings: false } as never);
     choose('ja');
+  });
+
+  it('deletes the IPADIC dictionary earlier releases downloaded, whatever the switches say', () => {
+    deleteLinderaDictionary.mockClear();
+    const unbind = bindReadings();
+    expect(deleteLinderaDictionary).toHaveBeenCalledTimes(1);
+    unbind();
   });
 
   it('wants Japanese while either switch is on and the target is Japanese', () => {

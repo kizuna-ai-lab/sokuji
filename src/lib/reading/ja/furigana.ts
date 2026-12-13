@@ -1,7 +1,10 @@
 import type { RubyPiece } from '../types';
 import { applyReadingRules, type PlacedToken } from './readingRules';
 
-/** One Lindera token: its surface, IPADIC's reading (katakana) or null, and whether the dictionary knew it. */
+/**
+ * One token of a Japanese analyzer (Mecari here, engine.ts; Lindera with IPADIC in the
+ * phone app): its surface, its reading (katakana) or null, and whether the dictionary knew it.
+ */
 export interface JaToken {
   surface: string;
   reading: string | null;
@@ -35,7 +38,7 @@ function tokenPieces(surface: string, reading: string): RubyPiece[] {
  * in the same unbroken run of Han-bearing tokens, which is usually one word the
  * dictionary lacks split into pieces it half-knows (蒼汰, 𠮷野家).
  *
- * The pieces concatenate to `text`: Lindera leaves ASCII whitespace out of its
+ * The pieces concatenate to `text`: an analyzer may leave whitespace out of its
  * tokens, so each token is found in `text` and what lies before it is kept as
  * plain text (and breaks a Han run). A token not found ends the walk, the rest
  * of `text` plain. Counters and 空く are read by their neighbours first
