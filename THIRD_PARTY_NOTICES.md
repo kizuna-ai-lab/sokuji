@@ -157,7 +157,7 @@ SOFTWARE.
 
 ### Mecari
 
-Japanese readings run a WebAssembly build of Mecari (built by `scripts/mecari-wasm/build.sh` from commit `5faf9a60aa70ca7433ed476d7a0a80c22f476b5a` with the patch beside it; output in `src/lib/reading/ja/vendor/mecari/`). Its readings model is downloaded from sokuji.kizuna.ai on first use. The WebAssembly also contains the libraries below, and Emscripten's JavaScript runtime and system libraries. Each one's license text, as its source carries it, is in [`scripts/mecari-wasm/licenses/`](scripts/mecari-wasm/licenses/); the desktop app and the extension ship this file with those texts in `licenses/` beside it.
+Japanese readings run a WebAssembly build of Mecari (built by `scripts/mecari-wasm/build.sh` from commit `5faf9a60aa70ca7433ed476d7a0a80c22f476b5a` with the patch beside it; output in `src/lib/reading/ja/vendor/mecari/`). Its readings model is downloaded from sokuji.kizuna.ai on first use. The WebAssembly also contains the libraries below, and Emscripten's JavaScript runtime and system libraries. Each one's license text, as its source carries it, is in `licenses/` beside this file in the desktop app and the extension, and in `scripts/mecari-wasm/licenses/` in the source repository.
 
 | Library | License | Copyright | Version | License text |
 |---------|---------|-----------|---------|--------------|
