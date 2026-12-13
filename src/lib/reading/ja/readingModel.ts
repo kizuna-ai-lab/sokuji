@@ -81,12 +81,20 @@ export function inflateIfGzip(body: ReadableStream<Uint8Array>): ReadableStream<
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       if (!out) {
-        const first = await source.read();
-        if (first.done) {
+        // The gzip magic is two bytes, which the first chunk need not hold.
+        let head = new Uint8Array(0);
+        while (head.length < 2) {
+          const next = await source.read();
+          if (next.done) break;
+          const joined = new Uint8Array(head.length + next.value.length);
+          joined.set(head);
+          joined.set(next.value, head.length);
+          head = joined;
+        }
+        if (head.length === 0) {
           controller.close();
           return;
         }
-        const head = first.value;
         const whole = new ReadableStream<Uint8Array>({
           start: (c) => c.enqueue(head),
           pull: async (c) => {
@@ -96,7 +104,7 @@ export function inflateIfGzip(body: ReadableStream<Uint8Array>): ReadableStream<
           },
           cancel: (reason) => source.cancel(reason),
         });
-        const gzip = head.length >= 2 && head[0] === 0x1f && head[1] === 0x8b;
+        const gzip = head[0] === 0x1f && head[1] === 0x8b;
         out = (gzip ? whole.pipeThrough(new DecompressionStream('gzip') as ReadableWritablePair<Uint8Array, Uint8Array>) : whole).getReader();
       }
       const next = await out.read();

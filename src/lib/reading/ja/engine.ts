@@ -56,9 +56,18 @@ export function toJaTokens(tokens: readonly MecariToken[]): JaToken[] {
  */
 export function startEngine(module: MecariModule, model: ArrayBuffer): JaEngine {
   const ptr = module.SokujiMecari.allocModel(model.byteLength);
+  // Emscripten's malloc answers 0 when the heap cannot grow; writing there would overwrite the heap's start.
+  if (!ptr) throw new Error('Mecari could not allocate memory for its model');
   // HEAPU8 is read after the allocation, which may have grown the heap (and replaced its buffer).
   module.HEAPU8.set(new Uint8Array(model), ptr);
-  const instance = new module.SokujiMecari();
+  let instance: MecariInstance;
+  try {
+    instance = new module.SokujiMecari();
+  } catch (err) {
+    // loadModel takes the buffer over; until then it is ours to free.
+    module.SokujiMecari.freeModel(ptr);
+    throw err;
+  }
   const error = instance.loadModel(ptr, model.byteLength);
   if (error) throw new Error(`Mecari could not load its model: ${error}`);
   return {

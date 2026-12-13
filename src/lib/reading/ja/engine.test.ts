@@ -65,4 +65,19 @@ describe('startEngine', () => {
     const engine = startEngine(fakeModule() as unknown as MecariModule, new ArrayBuffer(2));
     expect(() => engine.tokenize('bad')).toThrow('no');
   });
+
+  it('fails without writing to the heap when the model cannot be allocated', () => {
+    const module = fakeModule();
+    module.SokujiMecari.allocModel.mockReturnValue(0);
+    expect(() => startEngine(module as unknown as MecariModule, new ArrayBuffer(2))).toThrow(/allocate/);
+    expect(module.loaded).toBeNull();
+  });
+
+  it('frees the allocated model when the analyzer cannot be built', () => {
+    const module = fakeModule();
+    const Throwing = Object.assign(class { constructor() { throw new Error('no ICU'); } }, module.SokujiMecari);
+    module.SokujiMecari = Throwing as unknown as typeof module.SokujiMecari;
+    expect(() => startEngine(module as unknown as MecariModule, new ArrayBuffer(2))).toThrow('no ICU');
+    expect(module.SokujiMecari.freeModel).toHaveBeenCalledWith(16);
+  });
 });

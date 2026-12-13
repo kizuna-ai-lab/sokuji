@@ -25,7 +25,8 @@ permissions:
 
 concurrency:
   group: mecari-wasm-${{ github.ref }}
-  cancel-in-progress: true
+  # A pull request's newer push replaces its older run; on main every push is checked.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   rebuild:

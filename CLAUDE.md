@@ -259,7 +259,9 @@ The codebase supports both Electron desktop app and Chrome/Edge browser extensio
    - Mecari's wasm (`src/lib/reading/ja/vendor/mecari/`, 3.8 MB) ships in every build: browser
      stores take a wasm fetched at run time for remotely hosted code (`npm run check:reading-assets`
      fails a build without it). It is committed, built by `scripts/mecari-wasm/build.sh` from a pinned
-     google/mecari commit plus the patch and entry point beside it; `.github/workflows/mecari-wasm.yml`
+     google/mecari commit plus the patch and entry point beside it (Bazel's modules pinned by the
+     `MODULE.bazel.lock` there; after a Mecari bump `MECARI_LOCKFILE_MODE=update build.sh --install`
+     writes it anew); `.github/workflows/mecari-wasm.yml`
      rebuilds it and fails when the result differs from the committed file. Its readings model is data:
      Mecari's release, served as gzip from `sokuji.kizuna.ai/reading/` (sokuji-backend's
      `web/scripts/reading-assets.mjs`), inflated while downloading, checked by the inflated model's

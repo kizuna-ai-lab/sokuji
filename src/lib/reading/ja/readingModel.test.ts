@@ -36,6 +36,14 @@ describe('the Japanese readings model', () => {
     expect(new Uint8Array((await storedReadingModel(MODEL.length))!)).toEqual(MODEL);
   });
 
+  it('knows the gzip when its first chunk holds one byte', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(GZ.subarray(0, 1)); c.enqueue(GZ.subarray(1)); c.close(); },
+    });
+    const fetchImpl = vi.fn(async () => new Response(body));
+    expect(new Uint8Array(await download(fetchImpl))).toEqual(MODEL);
+  });
+
   it('takes the model as it is when the server sent it inflated (Content-Encoding: gzip, undone by fetch)', async () => {
     const buf = await download(respond(MODEL));
     expect(new Uint8Array(buf)).toEqual(MODEL);
