@@ -1034,7 +1034,7 @@
       "accept": "我已瞭解——僅限非商業用途",
       "acceptRestricted": "我已瞭解——接受該授權"
     },
-    "readingsDictionary": "讀音詞典（日語）",
+    "readingsDictionary": "讀音模型（日語）",
     "readingsDictionaryNotStored": "在「顯示」裡開啟日語讀音時下載。",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "羅馬字",
         "latin": "拉丁字母"
       },
-      "readingsDownloading": "正在下載日語詞典 {{done}} / {{total}}",
-      "readingsDownloadFailed": "日語詞典下載失敗。",
+      "readingsDownloading": "正在下載日語讀音模型 {{done}} / {{total}}",
+      "readingsDownloadFailed": "日語讀音模型下載失敗。",
       "readingsFailed": "日語讀音無法顯示。",
       "defaultColour": "預設"
     },

@@ -1034,7 +1034,7 @@
       "accept": "Verstanden — nur nichtkommerziell",
       "acceptRestricted": "Verstanden — Lizenz akzeptieren"
     },
-    "readingsDictionary": "Lesungswörterbuch (Japanisch)",
+    "readingsDictionary": "Lesungsmodell (Japanisch)",
     "readingsDictionaryNotStored": "Wird geladen, wenn japanische Lesungen unter „Anzeige“ eingeschaltet werden.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "Romanisierung",
         "latin": "lateinische Buchstaben"
       },
-      "readingsDownloading": "Japanisches Wörterbuch wird heruntergeladen {{done}} / {{total}}",
-      "readingsDownloadFailed": "Das japanische Wörterbuch konnte nicht heruntergeladen werden.",
+      "readingsDownloading": "Japanisches Lesungsmodell wird heruntergeladen {{done}} / {{total}}",
+      "readingsDownloadFailed": "Das japanische Lesungsmodell konnte nicht heruntergeladen werden.",
       "readingsFailed": "Die japanischen Lesungen funktionieren nicht.",
       "defaultColour": "Standard"
     },

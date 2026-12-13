@@ -1034,7 +1034,7 @@
       "accept": "मैं समझ गया/गई — केवल गैर-व्यावसायिक उपयोग",
       "acceptRestricted": "मैं समझ गया/गई — लाइसेंस स्वीकार है"
     },
-    "readingsDictionary": "उच्चारण शब्दकोश (जापानी)",
+    "readingsDictionary": "उच्चारण मॉडल (जापानी)",
     "readingsDictionaryNotStored": "डिस्प्ले में जापानी उच्चारण चालू करने पर डाउनलोड होता है।",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "रोमनीकरण",
         "latin": "लैटिन अक्षर"
       },
-      "readingsDownloading": "जापानी शब्दकोश डाउनलोड हो रहा है {{done}} / {{total}}",
-      "readingsDownloadFailed": "जापानी शब्दकोश डाउनलोड नहीं हो सका।",
+      "readingsDownloading": "जापानी उच्चारण मॉडल डाउनलोड हो रहा है {{done}} / {{total}}",
+      "readingsDownloadFailed": "जापानी उच्चारण मॉडल डाउनलोड नहीं हो सका।",
       "readingsFailed": "जापानी उच्चारण काम नहीं कर रहा है।",
       "defaultColour": "डिफ़ॉल्ट"
     },

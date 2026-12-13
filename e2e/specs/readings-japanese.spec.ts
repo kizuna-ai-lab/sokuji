@@ -50,7 +50,7 @@ test('Japanese readings: downloaded once when switched on, drawn over the kanji,
 
   // The Models page lists the kept model with its size.
   await page.getByRole('navigation').getByRole('button', { name: /^Local models and storage/ }).click();
-  await expect(page.getByText('Readings dictionary (Japanese)')).toBeVisible();
+  await expect(page.getByText('Readings model (Japanese)')).toBeVisible();
   await expect(page.getByText('16.5 MB').first()).toBeVisible();
   await page.keyboard.press('Escape');
 

@@ -1034,7 +1034,7 @@
       "accept": "Entendi — apenas uso não comercial",
       "acceptRestricted": "Entendi — aceito a licença"
     },
-    "readingsDictionary": "Dicionário de leituras (japonês)",
+    "readingsDictionary": "Modelo de leituras (japonês)",
     "readingsDictionaryNotStored": "Baixado quando as leituras em japonês são ativadas em Exibição.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "romanização",
         "latin": "letras latinas"
       },
-      "readingsDownloading": "Baixando o dicionário de japonês {{done}} / {{total}}",
-      "readingsDownloadFailed": "Não foi possível baixar o dicionário de japonês.",
+      "readingsDownloading": "Baixando o modelo de leituras de japonês {{done}} / {{total}}",
+      "readingsDownloadFailed": "Não foi possível baixar o modelo de leituras de japonês.",
       "readingsFailed": "As leituras em japonês não estão funcionando.",
       "defaultColour": "Padrão"
     },

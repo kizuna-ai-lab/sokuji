@@ -1034,7 +1034,7 @@
       "accept": "متوجه شدم — فقط استفاده غیرتجاری",
       "acceptRestricted": "متوجه شدم — مجوز را می‌پذیرم"
     },
-    "readingsDictionary": "فرهنگ خوانش‌ها (ژاپنی)",
+    "readingsDictionary": "مدل خوانش‌ها (ژاپنی)",
     "readingsDictionaryNotStored": "وقتی خوانش‌های ژاپنی در «نمایش» روشن شود دانلود می‌شود.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "رومی‌سازی",
         "latin": "حروف لاتین"
       },
-      "readingsDownloading": "در حال دانلود فرهنگ لغت ژاپنی {{done}} / {{total}}",
-      "readingsDownloadFailed": "دانلود فرهنگ لغت ژاپنی ناموفق بود.",
+      "readingsDownloading": "در حال دانلود مدل خوانش ژاپنی {{done}} / {{total}}",
+      "readingsDownloadFailed": "دانلود مدل خوانش ژاپنی ناموفق بود.",
       "readingsFailed": "خوانش ژاپنی کار نمی‌کند.",
       "defaultColour": "پیش‌فرض"
     },

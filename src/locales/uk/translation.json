@@ -1034,7 +1034,7 @@
       "accept": "Розумію — лише некомерційне використання",
       "acceptRestricted": "Розумію — приймаю ліцензію"
     },
-    "readingsDictionary": "Словник читань (японська)",
+    "readingsDictionary": "Модель читань (японська)",
     "readingsDictionaryNotStored": "Завантажується, коли у «Відображенні» ввімкнено японські читання.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "романізація",
         "latin": "латиниця"
       },
-      "readingsDownloading": "Завантаження японського словника {{done}} / {{total}}",
-      "readingsDownloadFailed": "Не вдалося завантажити японський словник.",
+      "readingsDownloading": "Завантаження японської моделі читань {{done}} / {{total}}",
+      "readingsDownloadFailed": "Не вдалося завантажити японську модель читань.",
       "readingsFailed": "Японські читання не працюють.",
       "defaultColour": "Типовий"
     },

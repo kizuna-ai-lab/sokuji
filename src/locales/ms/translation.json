@@ -1034,7 +1034,7 @@
       "accept": "Saya faham — bukan komersial sahaja",
       "acceptRestricted": "Saya faham — saya menerima lesen ini"
     },
-    "readingsDictionary": "Kamus bacaan (Jepun)",
+    "readingsDictionary": "Model bacaan (Jepun)",
     "readingsDictionaryNotStored": "Dimuat turun apabila bacaan Jepun dihidupkan dalam Paparan.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "romanisasi",
         "latin": "huruf Latin"
       },
-      "readingsDownloading": "Memuat turun kamus bahasa Jepun {{done}} / {{total}}",
-      "readingsDownloadFailed": "Kamus bahasa Jepun tidak dapat dimuat turun.",
+      "readingsDownloading": "Memuat turun model bacaan bahasa Jepun {{done}} / {{total}}",
+      "readingsDownloadFailed": "Model bacaan bahasa Jepun tidak dapat dimuat turun.",
       "readingsFailed": "Bacaan bahasa Jepun tidak berfungsi.",
       "defaultColour": "Lalai"
     },

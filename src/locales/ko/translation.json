@@ -1034,7 +1034,7 @@
       "accept": "이해했습니다 — 비상업적 사용만",
       "acceptRestricted": "이해했습니다 — 라이선스에 동의"
     },
-    "readingsDictionary": "읽는 법 사전(일본어)",
+    "readingsDictionary": "읽는 법 모델(일본어)",
     "readingsDictionaryNotStored": "표시에서 일본어 읽는 법을 켜면 다운로드됩니다.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "로마자",
         "latin": "라틴 문자"
       },
-      "readingsDownloading": "일본어 사전 다운로드 중 {{done}} / {{total}}",
-      "readingsDownloadFailed": "일본어 사전을 다운로드하지 못했습니다.",
+      "readingsDownloading": "일본어 읽는 법 모델 다운로드 중 {{done}} / {{total}}",
+      "readingsDownloadFailed": "일본어 읽는 법 모델을 다운로드하지 못했습니다.",
       "readingsFailed": "일본어 읽는 법을 표시할 수 없습니다.",
       "defaultColour": "기본값"
     },

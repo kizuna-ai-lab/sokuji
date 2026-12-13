@@ -4,7 +4,7 @@
 // "This device" service can use for the current languages, downloaded or not, as the model library's cards — Download
 // and Import side by side, In use, the progress, Delete (B-20; the rest folded under "other languages"); the helper
 // models (Smart Turn, the punctuation models, the
-// Japanese readings dictionary); the imported voices; on the desktop, the on-device engine earlier versions
+// Japanese readings model); the imported voices; on the desktop, the on-device engine earlier versions
 // downloaded (B-19), with what it takes and Remove; and a summary line with Clear all.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -141,7 +141,7 @@ export function ModelsPage({ locked, settings, pair }: { locked: boolean; settin
   const nativeCatalog = useNativeModelStore((s) => s.catalog);
   const nativeStatusRepos = useNativeModelStore((s) => s.statusRepos);
 
-  // What is on disk outside the model store: the dictionary and the imported voices; looked at again after a change.
+  // What is on disk outside the model store: the readings model and the imported voices; looked at again after a change.
   useEffect(() => {
     let live = true;
     isReadingModelStored().then((v) => { if (live) setDictStored(v); }, () => { if (live) setDictStored(null); });
@@ -259,7 +259,7 @@ export function ModelsPage({ locked, settings, pair }: { locked: boolean; settin
         : phase === 'error' ? t('models.page.failed', 'Download failed') : t('models.page.notDownloaded', 'Not downloaded');
   const turnBytes = useSmartTurnStore((s) => s.downloadedBytes);
   const packName = PACK_MODELS.map((m) => m.name.replace(/\s*\(.*\)$/, '')).join(t('models.page.listJoin', ', '));
-  const dictName = t('models.readingsDictionary', 'Readings dictionary (Japanese)');
+  const dictName = t('models.readingsDictionary', 'Readings model (Japanese)');
 
   const sessionDownloaded = MODEL_MANIFEST.filter((m) => SESSION_TYPES.has(m.type) && !m.isCloudModel && statuses[m.id] === 'downloaded').length;
   // What each engine's library holds, for its tab and for the page's one summary.

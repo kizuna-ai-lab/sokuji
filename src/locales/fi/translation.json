@@ -1034,7 +1034,7 @@
       "accept": "Ymmärrän — vain ei-kaupallinen käyttö",
       "acceptRestricted": "Ymmärrän — hyväksyn lisenssin"
     },
-    "readingsDictionary": "Lukutapasanakirja (japani)",
+    "readingsDictionary": "Lukutapamalli (japani)",
     "readingsDictionaryNotStored": "Ladataan, kun japanin lukutavat otetaan käyttöön Näkymässä.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "romanisointi",
         "latin": "latinalaiset kirjaimet"
       },
-      "readingsDownloading": "Ladataan japanin sanakirjaa {{done}} / {{total}}",
-      "readingsDownloadFailed": "Japanin sanakirjan lataaminen epäonnistui.",
+      "readingsDownloading": "Ladataan japanin lukutapamallia {{done}} / {{total}}",
+      "readingsDownloadFailed": "Japanin lukutapamallin lataaminen epäonnistui.",
       "readingsFailed": "Japanin lukutavat eivät toimi.",
       "defaultColour": "Oletus"
     },

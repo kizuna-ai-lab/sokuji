@@ -1034,7 +1034,7 @@
       "accept": "আমি বুঝেছি — শুধুমাত্র অবাণিজ্যিক ব্যবহার",
       "acceptRestricted": "আমি বুঝেছি — লাইসেন্স গ্রহণ করছি"
     },
-    "readingsDictionary": "উচ্চারণ অভিধান (জাপানি)",
+    "readingsDictionary": "উচ্চারণ মডেল (জাপানি)",
     "readingsDictionaryNotStored": "প্রদর্শনে জাপানি উচ্চারণ চালু করলে ডাউনলোড হয়।",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "রোমানীকরণ",
         "latin": "ল্যাটিন অক্ষর"
       },
-      "readingsDownloading": "জাপানি অভিধান ডাউনলোড হচ্ছে {{done}} / {{total}}",
-      "readingsDownloadFailed": "জাপানি অভিধান ডাউনলোড করা যায়নি।",
+      "readingsDownloading": "জাপানি উচ্চারণ মডেল ডাউনলোড হচ্ছে {{done}} / {{total}}",
+      "readingsDownloadFailed": "জাপানি উচ্চারণ মডেল ডাউনলোড করা যায়নি।",
       "readingsFailed": "জাপানি উচ্চারণ কাজ করছে না।",
       "defaultColour": "ডিফল্ট"
     },

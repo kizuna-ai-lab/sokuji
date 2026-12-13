@@ -1034,7 +1034,7 @@
       "accept": "Jag förstår — endast icke-kommersiellt",
       "acceptRestricted": "Jag förstår — jag accepterar licensen"
     },
-    "readingsDictionary": "Läsningsordbok (japanska)",
+    "readingsDictionary": "Läsningsmodell (japanska)",
     "readingsDictionaryNotStored": "Laddas ner när japanska läsningar slås på under Visning.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "romanisering",
         "latin": "latinska bokstäver"
       },
-      "readingsDownloading": "Laddar ned den japanska ordboken {{done}} / {{total}}",
-      "readingsDownloadFailed": "Det gick inte att ladda ned den japanska ordboken.",
+      "readingsDownloading": "Laddar ned den japanska läsningsmodellen {{done}} / {{total}}",
+      "readingsDownloadFailed": "Det gick inte att ladda ned den japanska läsningsmodellen.",
       "readingsFailed": "Det japanska uttalet fungerar inte.",
       "defaultColour": "Standard"
     },

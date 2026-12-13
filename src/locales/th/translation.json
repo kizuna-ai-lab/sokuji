@@ -1034,7 +1034,7 @@
       "accept": "เข้าใจแล้ว — ใช้ได้เฉพาะแบบไม่ใช่เชิงพาณิชย์",
       "acceptRestricted": "เข้าใจแล้ว — ยอมรับสัญญาอนุญาต"
     },
-    "readingsDictionary": "พจนานุกรมคำอ่าน (ญี่ปุ่น)",
+    "readingsDictionary": "โมเดลคำอ่าน (ญี่ปุ่น)",
     "readingsDictionaryNotStored": "จะดาวน์โหลดเมื่อเปิดคำอ่านภาษาญี่ปุ่นในการแสดงผล",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "อักษรโรมัน",
         "latin": "อักษรละติน"
       },
-      "readingsDownloading": "กำลังดาวน์โหลดพจนานุกรมภาษาญี่ปุ่น {{done}} / {{total}}",
-      "readingsDownloadFailed": "ดาวน์โหลดพจนานุกรมภาษาญี่ปุ่นไม่สำเร็จ",
+      "readingsDownloading": "กำลังดาวน์โหลดโมเดลคำอ่านภาษาญี่ปุ่น {{done}} / {{total}}",
+      "readingsDownloadFailed": "ดาวน์โหลดโมเดลคำอ่านภาษาญี่ปุ่นไม่สำเร็จ",
       "readingsFailed": "คำอ่านภาษาญี่ปุ่นใช้งานไม่ได้",
       "defaultColour": "ค่าเริ่มต้น"
     },

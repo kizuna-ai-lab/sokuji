@@ -1034,7 +1034,7 @@
       "accept": "అర్థమైంది — వాణిజ్యేతర వినియోగం మాత్రమే",
       "acceptRestricted": "అర్థమైంది — లైసెన్స్‌ను అంగీకరిస్తున్నాను"
     },
-    "readingsDictionary": "ఉచ్చారణ నిఘంటువు (జపనీస్)",
+    "readingsDictionary": "ఉచ్చారణ మోడల్ (జపనీస్)",
     "readingsDictionaryNotStored": "ప్రదర్శనలో జపనీస్ ఉచ్చారణలను ఆన్ చేసినప్పుడు డౌన్‌లోడ్ అవుతుంది.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "రోమనీకరణ",
         "latin": "లాటిన్ అక్షరాలు"
       },
-      "readingsDownloading": "జపనీస్ నిఘంటువు డౌన్‌లోడ్ అవుతోంది {{done}} / {{total}}",
-      "readingsDownloadFailed": "జపనీస్ నిఘంటువును డౌన్‌లోడ్ చేయలేకపోయాం.",
+      "readingsDownloading": "జపనీస్ ఉచ్చారణ మోడల్ డౌన్‌లోడ్ అవుతోంది {{done}} / {{total}}",
+      "readingsDownloadFailed": "జపనీస్ ఉచ్చారణ మోడల్‌ను డౌన్‌లోడ్ చేయలేకపోయాం.",
       "readingsFailed": "జపనీస్ ఉచ్చారణలు పని చేయడం లేదు.",
       "defaultColour": "డిఫాల్ట్"
     },

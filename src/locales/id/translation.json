@@ -1034,7 +1034,7 @@
       "accept": "Saya mengerti — hanya nonkomersial",
       "acceptRestricted": "Saya mengerti — saya menerima lisensinya"
     },
-    "readingsDictionary": "Kamus cara baca (Jepang)",
+    "readingsDictionary": "Model cara baca (Jepang)",
     "readingsDictionaryNotStored": "Diunduh saat cara baca Jepang diaktifkan di Tampilan.",
     "page": {
       "tag": {
@@ -1266,8 +1266,8 @@
         "rr": "romanisasi",
         "latin": "huruf Latin"
       },
-      "readingsDownloading": "Mengunduh kamus bahasa Jepang {{done}} / {{total}}",
-      "readingsDownloadFailed": "Kamus bahasa Jepang tidak dapat diunduh.",
+      "readingsDownloading": "Mengunduh model cara baca bahasa Jepang {{done}} / {{total}}",
+      "readingsDownloadFailed": "Model cara baca bahasa Jepang tidak dapat diunduh.",
       "readingsFailed": "Cara baca bahasa Jepang tidak berfungsi.",
       "defaultColour": "Bawaan"
     },

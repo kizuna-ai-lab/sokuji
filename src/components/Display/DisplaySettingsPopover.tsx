@@ -326,7 +326,7 @@ const JapaneseDictionaryStatus: React.FC<{ state: JapaneseState }> = ({ state })
         <div className="readings-download__bar"><i style={{ width: `${state.total > 0 ? Math.round((state.done / state.total) * 100) : 0}%` }} /></div>
         <div className="readings-download__text">
           {t('subtitle.settings.readingsDownloading', {
-            defaultValue: 'Downloading the Japanese dictionary {{done}} / {{total}}',
+            defaultValue: 'Downloading the Japanese readings model {{done}} / {{total}}',
             done: formatBytes(state.done),
             total: formatBytes(state.total),
           })}
@@ -339,7 +339,7 @@ const JapaneseDictionaryStatus: React.FC<{ state: JapaneseState }> = ({ state })
       <div className="readings-download readings-download--failed" role="alert">
         <span className="readings-download__text">
           {state.cause === 'download'
-            ? t('subtitle.settings.readingsDownloadFailed', "Couldn't download the Japanese dictionary.")
+            ? t('subtitle.settings.readingsDownloadFailed', "Couldn't download the Japanese readings model.")
             : t('subtitle.settings.readingsFailed', "Japanese readings aren't working.")}
         </span>
         <Button variant="secondary" size="sm" onClick={retryJapanese}>{t('common.retry', 'Retry')}</Button>
