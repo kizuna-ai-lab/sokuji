@@ -41,7 +41,12 @@
     ],
     "extraResources": [
       "assets",
-      "resources"
+      "resources",
+      "THIRD_PARTY_NOTICES.md",
+      {
+        "from": "scripts/mecari-wasm/licenses",
+        "to": "licenses"
+      }
     ],
     "linux": {
       "target": [

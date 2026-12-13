@@ -23,6 +23,17 @@ describe('THIRD_PARTY_NOTICES.md for readings', () => {
     expect(listed).toEqual(files);
   });
 
+  it('ships with the desktop app (both packagers) and the extension, the licence texts beside it', () => {
+    const pkg = JSON.parse(readFileSync(resolve(REPO_ROOT, 'package.json'), 'utf8'));
+    expect(pkg.build.extraResources).toEqual(expect.arrayContaining(['THIRD_PARTY_NOTICES.md', { from: 'scripts/mecari-wasm/licenses', to: 'licenses' }]));
+    // Forge copies each path by its last part: resources/THIRD_PARTY_NOTICES.md and resources/licenses/.
+    const forge = readFileSync(resolve(REPO_ROOT, 'forge.config.js'), 'utf8');
+    expect(forge).toMatch(/extraResource: \[[^\]]*'THIRD_PARTY_NOTICES\.md', 'scripts\/mecari-wasm\/licenses'\]/);
+    const extension = readFileSync(resolve(REPO_ROOT, 'extension/vite.config.ts'), 'utf8');
+    expect(extension).toContain("{ src: '../THIRD_PARTY_NOTICES.md', dest: '.' }");
+    expect(extension).toContain("{ src: '../scripts/mecari-wasm/licenses/*', dest: 'licenses' }");
+  });
+
   it('names the Mecari commit the build script pins', () => {
     const commit = /^MECARI_COMMIT=([0-9a-f]{40})$/m.exec(readFileSync(resolve(REPO_ROOT, 'scripts/mecari-wasm/build.sh'), 'utf8'))?.[1];
     expect(commit).toMatch(/^[0-9a-f]{40}$/);

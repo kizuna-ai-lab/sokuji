@@ -85,6 +85,9 @@ export default defineConfig(({ mode }) => {
             src: '../src/lib/audio/worklets/pcm-tap-processor.js',
             dest: 'worklets',
           },
+          // The notices and the licence texts of what the extension bundles, as the desktop app ships them
+          { src: '../THIRD_PARTY_NOTICES.md', dest: '.' },
+          { src: '../scripts/mecari-wasm/licenses/*', dest: 'licenses' },
           // Permission page
           { src: 'permission.html', dest: '.' },
           { src: 'requestPermission.js', dest: '.' },
