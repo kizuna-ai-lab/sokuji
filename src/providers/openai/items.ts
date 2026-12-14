@@ -80,7 +80,7 @@ export class RealtimeItems {
   /** Typed text, shown at once, before its item goes up (spec: "`appendText` is answered by the adapter"). */
   typed(itemId: string, text: string): void {
     if (this.stopped || this.inputs.has(itemId)) return;
-    const input = this.openInput(itemId, false);
+    const input = this.openInput(itemId, false, true);
     input.text = text;
     this.sink.segmentText({ ref: input.ref, text });
     this.closeInput(input);
@@ -216,9 +216,9 @@ export class RealtimeItems {
     return responseId !== undefined && this.responses.get(responseId)?.outOfBand === true;
   }
 
-  private openInput(itemId: string, known: boolean): Input {
+  private openInput(itemId: string, known: boolean, typed?: true): Input {
     const ref = ++this.refs;
-    this.sink.segmentOpened({ ref, side: 'source', origin: itemId });
+    this.sink.segmentOpened({ ref, side: 'source', origin: itemId, ...(typed ? { typed } : {}) });
     const input: Input = { ref, text: '', closed: false, known, knownAt: known ? ++this.knownSeq : 0, answered: false };
     this.inputs.set(itemId, input);
     return input;

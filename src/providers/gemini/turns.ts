@@ -258,7 +258,7 @@ export class GeminiTurns {
     if (this.dialogue) this.owe();
     const ref = ++this.refs;
     const origin = this.origin();
-    this.o.sink.segmentOpened({ ref, side: 'source', ...(origin ? { origin } : {}) });
+    this.o.sink.segmentOpened({ ref, side: 'source', ...(origin ? { origin } : {}), typed: true });
     this.o.sink.segmentText({ ref, text });
     this.o.sink.segmentClosed({ ref, ...(origin ? { origin } : {}) });
   }

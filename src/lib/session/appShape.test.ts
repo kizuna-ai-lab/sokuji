@@ -549,6 +549,32 @@ describe('ensureReadyFromStores', () => {
     expect(asked).toEqual({ text: ['transcription', 'translation'], voice: ['speech'] });
   });
 
+  it("tells a provider of typed text alone its typed stages and the speaker's leg alone; the plan's own as before", async () => {
+    const asked: Record<string, Pick<CheckContext, 'stages' | 'legs'>> = {};
+    const probe = (id: string) => ({ ...fakeProvider, id, kind: 'local', check: vi.fn(async (_k: unknown, _s: unknown, ctx: CheckContext) => { asked[id] = { stages: ctx.stages, legs: ctx.legs }; return { ok: true as const }; }) }) as unknown as AnyProvider;
+    const [whole, translator, voice, both] = [probe('whole'), probe('translator'), probe('voice'), probe('both')];
+    const unit = (p: AnyProvider, stages: readonly string[]) => ({ ...planOf(p).units[0], stages });
+    const w = unit(whole, ['transcription', 'translation', 'speech']);
+    const accounts = Object.fromEntries(['whole', 'translator', 'voice', 'both'].map((id) => [id, { settings: {}, credentials: {} }]));
+    const shapeOf = (typed: unknown) => ({
+      plan: { units: [w], byStage: { transcription: w, translation: w, speech: w }, typed },
+      accounts, pair: { source: 'ja', target: 'en' }, legs: ['speaker', 'participant'], auth,
+    } as unknown as RunShape);
+    const signal = new AbortController().signal;
+    const apart = shapeOf({ translation: unit(translator, ['translation']), speech: unit(voice, ['speech']) });
+    await ensureReadyFromStores(whole, apart, signal);
+    await ensureReadyFromStores(translator, apart, signal);
+    await ensureReadyFromStores(voice, apart, signal);
+    // One provider both translating and speaking typed text is told both.
+    await ensureReadyFromStores(both, shapeOf({ translation: unit(both, ['translation']), speech: unit(both, ['speech']) }), signal);
+    expect(asked).toEqual({
+      whole: { stages: undefined, legs: ['speaker', 'participant'] },
+      translator: { stages: ['translation'], legs: ['speaker'] },
+      voice: { stages: ['speech'], legs: ['speaker'] },
+      both: { stages: ['translation', 'speech'], legs: ['speaker'] },
+    });
+  });
+
   it("tells it no ids of the line-up, whether the run runs a stored one or not", async () => {
     const asked: Array<CheckContext> = [];
     const probe = (id: string) => ({ ...fakeProvider, id, kind: 'local', check: vi.fn(async (_k: unknown, _s: unknown, ctx: CheckContext) => { asked.push(ctx); return { ok: true as const }; }) }) as unknown as AnyProvider;

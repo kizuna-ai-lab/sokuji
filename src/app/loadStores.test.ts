@@ -40,7 +40,7 @@ import { useSegmentationStore } from '../stores/segmentationStore';
 import { useTurnModeStore } from '../stores/turnModeStore';
 import { planFromStores } from '../lib/plan/fromStores';
 import { liveGate, readShapeFromStores } from '../lib/session/appShape';
-import { loadLineUpProviders, loadSessionStores } from './loadStores';
+import { loadLineUpProviders, loadSessionStores, stopWatchingLineUpProviders } from './loadStores';
 
 /** The keys written, besides the line-up — the one migration a load makes (owner, 2026-11-15). */
 /** The provider that transcribes, as the line-up store stands: what a launch left running. */
@@ -56,13 +56,14 @@ const turnModeBefore = useTurnModeStore.getState();
 beforeEach(() => {
   stored.clear();
   setSetting.mockClear();
-  // Each test starts with no line-up in memory, as a launch does. One write, and first: a watch an earlier launch
-  // left behind then sees nothing to load.
+  // Each test starts with no line-up in memory, as a launch does; no watch of an earlier launch hears it.
   useLineUpStore.setState({ lineUp: null, stored: false, unstoredProvider: null, locked: false });
   useProviderStore.setState({ entries: {}, intent: undefined, readiness: {} });
 });
 
 afterEach(() => {
+  // A launch's watch of the line-up stops with its test: a later test's change of the line-up loads only what it asks.
+  stopWatchingLineUpProviders();
   useProviderStore.setState(providersBefore, true);
   useRoutingStore.setState(routingBefore, true);
   useSegmentationStore.setState(segmentationBefore, true);
@@ -307,7 +308,8 @@ describe('the provider a launch runs, by the order the providers are offered in'
   });
 });
 
-// Every provider the line-up names has its entry loaded, and so has the provider that runs while none is stored.
+// Every provider the line-up names has its entry loaded, and so has the provider that runs while none is stored, and
+// so have the providers typed text would use: the line-up's typed choices, and always Bing and Edge, its defaults.
 describe("the entries of the line-up's providers", () => {
   const offered = [kizunaSonioxProvider, sonioxProvider, localInferenceProvider, bingProvider, edgeProvider];
   const lineUp = (transcription: string, translation: string, speech: string) => ({ transcription, translation, speech, summarisation: null });
@@ -318,33 +320,48 @@ describe("the entries of the line-up's providers", () => {
       useProviderStore.setState({ entries: { soniox: useProviderStore.getState().entries.soniox } });
       useLineUpStore.setState({ lineUp: lineUp('soniox', 'soniox', speech), stored: true });
       await loadLineUpProviders(offered);
-      // Edge is a provider of its own: it is the one loaded when it reads, this device when its own voice does.
-      expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual([speech === 'edge' ? 'edge' : 'local_inference', 'soniox']);
+      // Edge is a provider of its own: it is the one loaded when it reads, this device too when its own voice does.
+      // Bing and Edge, typed text's defaults, are loaded either way.
+      expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(speech === 'edge' ? ['bing', 'edge', 'soniox'] : ['bing', 'edge', 'local_inference', 'soniox']);
       if (speech === 'local_inference') expect(useProviderStore.getState().entries.local_inference.settings).toMatchObject({ voices: {} });
       if (speech === 'local_inference') expect(useProviderStore.getState().entries.local_inference.settings).not.toHaveProperty('ttsSpeed');
     }
   });
 
-  it('leaves a loaded entry as it is, and loads nothing the line-up does not name', async () => {
+  it("leaves a loaded entry as it is, and loads nothing the line-up does not name but typed text's providers", async () => {
     await useProviderStore.getState().load(localInferenceProvider);
     const entry = useProviderStore.getState().entries.local_inference;
     const load = vi.spyOn(useProviderStore.getState(), 'load');
     useLineUpStore.setState({ lineUp: lineUp('local_inference', 'local_inference', 'local_inference'), stored: true });
     await loadLineUpProviders(offered);
-    expect(load).not.toHaveBeenCalled();
-    expect(useProviderStore.getState().entries).toEqual({ local_inference: entry });
+    expect(load.mock.calls.map(([p]) => p.id).sort()).toEqual(['bing', 'edge']);
+    expect(useProviderStore.getState().entries.local_inference).toBe(entry);
+    expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(['bing', 'edge', 'local_inference']);
+  });
+
+  it('loads the providers typed text would use, though the line-up names neither Bing nor Edge: its own typed choices, and the defaults', async () => {
+    useLineUpStore.setState({ lineUp: lineUp('soniox', 'soniox', 'soniox'), stored: true });
+    await loadLineUpProviders(offered);
+    expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(['bing', 'edge', 'soniox']);
+    // A typed choice of its own (here this device's voice) is loaded beside them.
+    useProviderStore.setState({ entries: {} });
+    useLineUpStore.setState({ lineUp: { ...lineUp('soniox', 'soniox', 'soniox'), typedSpeech: 'local_inference' }, stored: true });
+    await loadLineUpProviders(offered);
+    expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(['bing', 'edge', 'local_inference', 'soniox']);
   });
 
   it('loads the provider that runs while no line-up is stored, though the line-up shown does not name it', async () => {
     useLineUpStore.setState({ lineUp: lineUp('local_inference', 'local_inference', 'local_inference'), stored: false, unstoredProvider: 'soniox' });
     await loadLineUpProviders(offered);
-    expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(['local_inference', 'soniox']);
+    expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(['bing', 'edge', 'local_inference', 'soniox']);
   });
 
-  it('loads nothing with no line-up, or for a provider this build does not offer', async () => {
+  it("loads only typed text's defaults with no line-up, and nothing for a provider this build does not offer", async () => {
     await loadLineUpProviders(offered);
+    expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(['bing', 'edge']);
+    useProviderStore.setState({ entries: {} });
     useLineUpStore.setState({ lineUp: lineUp('openai', 'openai', 'openai'), stored: true });
-    await loadLineUpProviders(offered);
+    await loadLineUpProviders(offered.filter((p) => p !== bingProvider && p !== edgeProvider));
     expect(useProviderStore.getState().entries).toEqual({});
   });
 
@@ -353,24 +370,25 @@ describe("the entries of the line-up's providers", () => {
     useLineUpStore.setState({ lineUp: lineUp('soniox', 'soniox', 'local_inference'), stored: true });
     // The second starts before the first has loaded anything: both see the entries missing.
     await Promise.all([loadLineUpProviders(offered), loadLineUpProviders(offered)]);
-    expect(load.mock.calls.map(([p]) => p.id).sort()).toEqual(['local_inference', 'soniox']);
-    expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(['local_inference', 'soniox']);
+    expect(load.mock.calls.map(([p]) => p.id).sort()).toEqual(['bing', 'edge', 'local_inference', 'soniox']);
+    expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(['bing', 'edge', 'local_inference', 'soniox']);
     // Once settled, a load is not held on to: an entry dropped since is loaded again.
-    useProviderStore.setState({ entries: { soniox: useProviderStore.getState().entries.soniox } });
+    const { local_inference: _dropped, ...kept } = useProviderStore.getState().entries;
+    useProviderStore.setState({ entries: kept });
     await loadLineUpProviders(offered);
-    expect(load.mock.calls.map(([p]) => p.id).sort()).toEqual(['local_inference', 'local_inference', 'soniox']);
+    expect(load.mock.calls.map(([p]) => p.id).sort()).toEqual(['bing', 'edge', 'local_inference', 'local_inference', 'soniox']);
   });
 
   it('a launch loads them, and so does every later change of the line-up', async () => {
     stored.set('settings.common.provider', 'soniox');
     useSegmentationStore.setState({ refresh: vi.fn(async () => {}) });
     await loadSessionStores();
-    // The line-up worked out at launch names the stored provider alone, and nothing else was loaded.
-    expect(Object.keys(useProviderStore.getState().entries)).toEqual(['soniox']);
+    // The line-up worked out at launch names the stored provider alone: it was loaded, with typed text's defaults.
+    expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(['bing', 'edge', 'soniox']);
 
-    useLineUpStore.setState({ lineUp: lineUp('soniox', 'soniox', 'edge'), stored: true });
-    await vi.waitFor(() => expect(useProviderStore.getState().entries.edge).toBeDefined());
-    expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(['edge', 'soniox']);
+    useLineUpStore.setState({ lineUp: lineUp('soniox', 'soniox', 'local_inference'), stored: true });
+    await vi.waitFor(() => expect(useProviderStore.getState().entries.local_inference).toBeDefined());
+    expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(['bing', 'edge', 'local_inference', 'soniox']);
   });
 
   describe('while the first loads are still awaited', () => {
@@ -392,15 +410,15 @@ describe("the entries of the line-up's providers", () => {
       page.segmentation.setState({ refresh: vi.fn(() => new Promise<void>((resolve) => { finish = resolve; })) });
       const launching = page.launch();
       await vi.waitFor(() => expect(page.providers.getState().entries.soniox).toBeDefined());
-      expect(page.providers.getState().entries.edge).toBeUndefined();
+      expect(page.providers.getState().entries.local_inference).toBeUndefined();
 
-      // Chosen on the settings page meanwhile: Edge reads Soniox's text.
-      page.lineUps.setState({ lineUp: lineUp('soniox', 'soniox', 'edge'), stored: true });
-      await vi.waitFor(() => expect(page.providers.getState().entries.edge).toBeDefined());
+      // Chosen on the settings page meanwhile: this device's voice reads Soniox's text.
+      page.lineUps.setState({ lineUp: lineUp('soniox', 'soniox', 'local_inference'), stored: true });
+      await vi.waitFor(() => expect(page.providers.getState().entries.local_inference).toBeDefined());
 
       finish();
       await launching;
-      expect(Object.keys(page.providers.getState().entries).sort()).toEqual(['edge', 'soniox']);
+      expect(Object.keys(page.providers.getState().entries).sort()).toEqual(['bing', 'edge', 'local_inference', 'soniox']);
     });
 
     it('the host the launch itself names is loaded once, by the watch and the launch between them', async () => {
@@ -409,7 +427,8 @@ describe("the entries of the line-up's providers", () => {
       page.segmentation.setState({ refresh: vi.fn(async () => {}) });
       const load = vi.spyOn(page.providers.getState(), 'load');
       await page.launch();
-      expect(load.mock.calls.map(([p]) => p.id)).toEqual(['soniox']);
+      // Typed text's defaults beside it, each once too.
+      expect(load.mock.calls.map(([p]) => p.id).sort()).toEqual(['bing', 'edge', 'soniox']);
     });
 
     it('a launch whose line-up load fails still loads the providers the store names, and reports the failure once', async () => {
@@ -423,7 +442,7 @@ describe("the entries of the line-up's providers", () => {
       page.lineUps.setState({ lineUp: lineUp('soniox', 'soniox', 'edge'), stored: true });
       vi.spyOn(page.lineUps.getState(), 'load').mockRejectedValue(new Error('disk'));
       await page.launch();
-      expect(Object.keys(page.providers.getState().entries).sort()).toEqual(['edge', 'soniox']);
+      expect(Object.keys(page.providers.getState().entries).sort()).toEqual(['bing', 'edge', 'soniox']);
       await settle();
       const warnings = logs.getState().allLogs.filter((l) => l.message.includes('line-up'));
       expect(warnings).toHaveLength(1);

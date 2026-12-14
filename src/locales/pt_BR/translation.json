@@ -662,6 +662,7 @@
     "logsCopied": "Copiado!"
   },
   "mainPanel": {
+    "typedMark": "Digitado",
     "subtitleTakeover": "As traduções estão sendo exibidas na sobreposição de legendas",
     "payer": {
       "paidBy": "Pago por {{name}}",
@@ -1678,6 +1679,8 @@
     "source_ended": "A fonte de áudio desapareceu (desconectada, fechada ou interrompida).",
     "still_stopping": "A última sessão ainda está sendo encerrada; tente novamente em instantes.",
     "connection_restored": "A conexão foi interrompida e restabelecida",
+    "typed_text_unavailable": "A digitação não está disponível nesta sessão: {{detail}}",
+    "typed_speech_unavailable": "O texto digitado não será falado nesta sessão: {{detail}}",
     "lineup_incomplete": "Escolha primeiro um serviço para a etapa “{{stage}}”.",
     "lineup_not_offered": "{{provider}} não está disponível nesta versão. Escolha outro serviço para a etapa “{{stage}}”.",
     "lineup_stage_split": "{{provider}} também precisa fazer a etapa “{{stage}}”. Escolha {{provider}} para a etapa “{{stage}}” ou use outro serviço no lugar de {{provider}}.",
@@ -1713,6 +1716,7 @@
     "transcription_failed": "Parte da fala não pôde ser transcrita: {{detail}}",
     "translation_failed": "Uma tradução falhou: {{detail}}",
     "translation_unavailable": "Não há modelo de tradução para esta direção: sua fala é apenas transcrita.",
+    "typed_text_failed": "Não foi possível traduzir o texto digitado: {{detail}}",
     "turn_detection_overloaded": "A detecção de turnos de fala não consegue acompanhar neste dispositivo.",
     "turn_detection_unavailable": "Não foi possível iniciar a detecção de turnos de fala: {{detail}}",
     "local_models_missing": "Por favor, baixe os modelos necessários em Configurações para começar.",

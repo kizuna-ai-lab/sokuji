@@ -225,7 +225,7 @@ describe('this device transcribing alone in a leg of three units: the fake trans
   it('typed text is this unit\'s: shown as a source, and translated and read as speech is', async () => {
     const h = await opened();
     await h.hear(() => h.session.appendText('Typed words.'));
-    expect(h.of('segmentOpened')).toEqual([{ ref: 1, side: 'source', origin: 'u1' }, { ref: 2, side: 'translation', origin: 'u1' }]);
+    expect(h.of('segmentOpened')).toEqual([{ ref: 1, side: 'source', origin: 'u1', typed: true }, { ref: 2, side: 'translation', origin: 'u1' }]);
     expect(h.of('segmentText').map((e) => e.text)).toEqual(['Typed words.', '[ja] Typed words.']);
     expect((h.of('audio') as Array<{ ref: number }>).map((a) => a.ref)).toEqual([2]);
     expect(h.of('degraded')).toEqual([]);

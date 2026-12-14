@@ -111,7 +111,7 @@ describe('two managed providers', () => {
 });
 
 describe('compose runs these checks after its own, the voice first', () => {
-  const occupying = (id: string, ...stages: RunStage[]) => ({ id, occupies: (_s: unknown, want: ReadonlySet<RunStage>) => (want.size === stages.length && stages.every((st) => want.has(st)) ? stages : null) });
+  const occupying = (id: string, ...stages: RunStage[]) => ({ id, capabilities: () => ({ textInput: true }), occupies: (_s: unknown, want: ReadonlySet<RunStage>) => (want.size === stages.length && stages.every((st) => want.has(st)) ? stages : null) });
   const text = occupying('stt', 'transcription', 'translation');
   const voice = occupying('tts', 'speech');
   const twoUnits = (id: string, kind = 'own-key') => stubProvider(id, { kind, units: [text, voice] });

@@ -662,6 +662,7 @@
     "logsCopied": "Kopiert!"
   },
   "mainPanel": {
+    "typedMark": "Eingetippt",
     "subtitleTakeover": "Übersetzungen erscheinen im Untertitel-Overlay",
     "payer": {
       "paidBy": "Bezahlt von {{name}}",
@@ -1678,6 +1679,8 @@
     "source_ended": "Die Audioquelle ist nicht mehr verfügbar (getrennt, geschlossen oder gestoppt).",
     "still_stopping": "Die letzte Sitzung wird noch beendet; versuchen Sie es gleich noch einmal.",
     "connection_restored": "Verbindung unterbrochen und wiederhergestellt",
+    "typed_text_unavailable": "Texteingabe ist in dieser Sitzung nicht verfügbar: {{detail}}",
+    "typed_speech_unavailable": "Eingegebener Text wird in dieser Sitzung nicht gesprochen: {{detail}}",
     "lineup_incomplete": "Wählen Sie zuerst einen Dienst für die Stufe „{{stage}}“.",
     "lineup_not_offered": "{{provider}} ist in dieser Version nicht verfügbar. Wählen Sie einen anderen Dienst für die Stufe „{{stage}}“.",
     "lineup_stage_split": "{{provider}} muss auch die Stufe „{{stage}}“ übernehmen. Wählen Sie {{provider}} für die Stufe „{{stage}}“ oder verwenden Sie statt {{provider}} einen anderen Dienst.",
@@ -1713,6 +1716,7 @@
     "transcription_failed": "Einige Äußerungen konnten nicht transkribiert werden: {{detail}}",
     "translation_failed": "Eine Übersetzung ist fehlgeschlagen: {{detail}}",
     "translation_unavailable": "Für diese Richtung gibt es kein Übersetzungsmodell: Die Sprache wird nur transkribiert.",
+    "typed_text_failed": "Der eingegebene Text konnte nicht übersetzt werden: {{detail}}",
     "turn_detection_overloaded": "Die Erkennung von Sprechabschnitten kommt auf diesem Gerät nicht hinterher.",
     "turn_detection_unavailable": "Die Erkennung von Sprechabschnitten konnte nicht gestartet werden: {{detail}}",
     "local_models_missing": "Bitte laden Sie die erforderlichen Modelle in den Einstellungen herunter, um zu starten.",

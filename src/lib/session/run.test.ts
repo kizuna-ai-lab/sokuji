@@ -142,7 +142,7 @@ describe('run — the leg state while it reconnects (spec §4.3)', () => {
     clock.advance(1000);
     events().reconnecting({ attempt: 1, drop: DROP });
     expect(runner.state.getState()).toEqual({
-      phase: 'running', participantSpeech: false, since: 0,
+      phase: 'running', typing: true, participantSpeech: false, since: 0,
       legs: { speaker: 'reconnecting' }, reconnect: { speaker: { attempt: 1, since: 1000 } },
     });
     clock.advance(250);
@@ -156,7 +156,7 @@ describe('run — the leg state while it reconnects (spec §4.3)', () => {
     events().reconnecting({ attempt: 1, drop: DROP });
     clock.advance(400);
     events().reconnected(RESTORED);
-    expect(runner.state.getState()).toEqual({ phase: 'running', participantSpeech: false, since: 0, legs: { speaker: 'live' } });
+    expect(runner.state.getState()).toEqual({ phase: 'running', typing: true, participantSpeech: false, since: 0, legs: { speaker: 'live' } });
   });
 
   it('split Both: only the leg that dropped carries an attempt', async () => {
@@ -177,7 +177,7 @@ describe('run — the leg state while it reconnects (spec §4.3)', () => {
     const { runner, clock, events, tracks, notices } = setup({ network: { online: true, type: 'wifi' } });
     await runner.start();
     events().reconnecting();
-    expect(runner.state.getState()).toEqual({ phase: 'running', participantSpeech: false, since: 0, legs: { speaker: 'reconnecting' } });
+    expect(runner.state.getState()).toEqual({ phase: 'running', typing: true, participantSpeech: false, since: 0, legs: { speaker: 'reconnecting' } });
     clock.advance(400);
     events().reconnected();
     expect(runner.state.getState()).toMatchObject({ legs: { speaker: 'live' } });

@@ -5,7 +5,8 @@
 // §4.4). A plan of one unit passes the contract straight through to it; a plan
 // of a text unit and a speech unit is wired per leg (`compositeLeg.ts`), and
 // so is a plan whose transcription and translation are separate units
-// (`compositeStages.ts`).
+// (`compositeStages.ts`). Every one of them takes the speaker's typed text by
+// the route it is given (`typedPath.ts`, `withRoute`).
 import { AdapterStartError } from '../contract/adapter';
 import type { AdapterEvents, AdapterSession, SessionContext, StartRequest } from '../contract/adapter';
 import { RUN_STAGES } from '../lineup/types';
@@ -16,6 +17,8 @@ import type { RunShape } from '../session/types';
 import { startCompositeLeg, textAndSpeech } from './compositeLeg';
 import { separateStages, startStagedLeg } from './compositeStages';
 import { accountOf, unitFor } from './read';
+import type { TypedRoute } from './typed';
+import { hearingTheEnd, withRoute } from './typedPath';
 import type { PlanConfigs, PlannedUnit, RunPlan } from './types';
 
 type Models = { asrModel?: string; translationModel?: string; ttsModel?: string };
@@ -76,24 +79,30 @@ export function describePlan(plan: RunPlan, configs: PlanConfigs): Models {
  * between them. A unit that transcribes, a unit that translates and a unit
  * that speaks: one leg wired through all three. `leg`: the leg's name, told to
  * the units that translate and speak; a lone leg is the speaker to its units
- * unless the caller says otherwise. Any other plan rejects with
- * `plan_unsupported`.
+ * unless the caller says otherwise. `typed`: where the leg's typed text goes
+ * (only the speaker leg is given one); none, the unit that transcribes takes
+ * it, as it can. Any other plan rejects with `plan_unsupported`.
  */
 export function startComposite(
   plan: RunPlan,
   request: StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown>,
   events: AdapterEvents,
   leg: LegName = 'speaker',
+  typed: TypedRoute | null = null,
 ): Promise<AdapterSession> {
   if (plan.units.length !== 1) {
     const units = textAndSpeech(plan);
-    if (units) return startCompositeLeg(units.text, units.speech, request, events, leg);
+    if (units) return startCompositeLeg(units.text, units.speech, request, events, leg, typed);
     const staged = separateStages(plan);
-    if (staged) return startStagedLeg(staged, request, events, leg);
+    if (staged) return startStagedLeg(staged, request, events, leg, typed);
     return Promise.reject(new AdapterStartError('Only a plan of one unit, of a text unit and a speech unit, or of a unit for transcription, one for translation and one for speech, can start.', 'plan_unsupported'));
   }
   const [unit] = plan.units;
   if (!unit.unit.start) return Promise.reject(new AdapterStartError('A plan of a speech unit alone cannot start.', 'plan_unsupported'));
+  // With a route, the unit's ending is heard on its way to the leg, so that a typed path stops before it is said;
+  // without one, the unit emits through the leg's events themselves, as before.
+  const heard = typed ? hearingTheEnd(events) : null;
   // Called on the unit, as before: a unit's `start` may read `this`.
-  return unit.unit.start({ ...request, config: request.config.get(unit), credentials: request.credentials(unit) }, events);
+  return unit.unit.start({ ...request, config: request.config.get(unit), credentials: request.credentials(unit) }, heard?.events ?? events)
+    .then((session) => (heard ? withRoute(session, typed, { leg, request, sink: events, onEnded: heard.onEnded }) : session));
 }

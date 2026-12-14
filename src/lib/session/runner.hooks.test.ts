@@ -704,6 +704,10 @@ describe('runner — a lease after the sources (Stage 2 Kizuna Soniox, rulings 7
     // No reason: the code is the analytics code (LocalInference's, the adapter's own `tts_degraded`).
     events.degraded({ code: 'tts_degraded', message: 'No TTS key was issued for this leg: it runs text-only.' });
     expect(apiErrors()[2]).toEqual({ provider: 'fake', stages: STAGES, error_message: 'No TTS key was issued for this leg: it runs text-only.', error_code: 'tts_degraded', error_type: 'server', channel: 'speaker' });
+    // A typed unit's degradation names its own provider: the same code inside the window is its own episode, once.
+    events.degraded({ code: 'tts_degraded', message: 'Typed voice failed', provider: 'edge' });
+    events.degraded({ code: 'tts_degraded', message: 'Typed voice failed', provider: 'edge' });
+    expect(apiErrors().slice(3)).toEqual([{ provider: 'edge', stages: STAGES, error_message: 'Typed voice failed', error_code: 'tts_degraded', error_type: 'server', channel: 'speaker' }]);
   });
 
   it("keys the degradation window per leg, as L1's is: the same code on the other leg is its own episode", async () => {

@@ -116,8 +116,9 @@ describe('a dialogue model: one turn, one origin, stated', () => {
     const { t, log, opened } = turns();
     t.typed('typed words');
     expect(log.map((e) => e.kind)).toEqual(['segmentOpened', 'segmentText', 'segmentClosed']);
-    expect(opened()[0]).toEqual({ ref: 1, side: 'source', origin: 't1' });
+    expect(opened()[0]).toEqual({ ref: 1, side: 'source', origin: 't1', typed: true });
     t.output('answer');
+    expect(opened()[1].typed).toBeUndefined();
     expect(opened()[1]).toEqual({ ref: 2, side: 'translation', origin: 't1' });
   });
 
@@ -152,7 +153,7 @@ describe('a dialogue model: one turn, one origin, stated', () => {
     t.cancelTurn();
     t.typed('typed words');
     t.output('answer');
-    expect(opened()).toEqual([{ ref: 1, side: 'source', origin: 't2' }, { ref: 2, side: 'translation', origin: 't2' }]);
+    expect(opened()).toEqual([{ ref: 1, side: 'source', origin: 't2', typed: true }, { ref: 2, side: 'translation', origin: 't2' }]);
   });
 
   it("a cancel while the previous answer streams cuts nothing: that answer ends in its own segments, then the cancelled press's own answer is dropped (ruling 8, NO_INTERRUPTION)", () => {
@@ -736,11 +737,11 @@ describe("Live Translate: no turns — the source on its own silence timer, the 
   it('typed text is a row of its own: it states no origin, owes no cut, and takes a ref no other segment has (Stage 2 translation cuts, choice 12)', () => {
     const { t, timers, opened } = translate();
     t.typed('typed words');
-    expect(opened()).toEqual([{ ref: 1, side: 'source' }]);
+    expect(opened()).toEqual([{ ref: 1, side: 'source', typed: true }]);
     expect(timers()).toBe(0);
     t.input('spoken');
     t.typed('more words');
-    expect(opened()).toEqual([{ ref: 1, side: 'source' }, { ref: 2, side: 'source', origin: 's2' }, { ref: 3, side: 'source' }]);
+    expect(opened()).toEqual([{ ref: 1, side: 'source', typed: true }, { ref: 2, side: 'source', origin: 's2' }, { ref: 3, side: 'source', typed: true }]);
   });
 
   it('reads a target as writing sentence-final marks but Thai and Lao, by its base language (Stage 2 translation cuts, choice 6)', () => {

@@ -9,9 +9,10 @@
  */
 import { useWordList } from '../lib/words/list';
 import { describeCause, reportWarning } from '../lib/diagnostics/report';
-import { optionFor } from '../lib/lineup/catalog';
+import { caps, optionFor } from '../lib/lineup/catalog';
 import { RUN_STAGES } from '../lib/lineup/types';
 import type { AnyProvider } from '../lib/provider/types';
+import { TYPED_DEFAULTS } from '../lib/plan/typed';
 import { legacyTurnModeKey, migrateTurnMode } from '../lib/session/storedSettings';
 import { presentProviders } from '../providers/registry';
 import type { ISettingsService } from '../services/interfaces/ISettingsService';
@@ -43,21 +44,34 @@ function loadOnce(p: AnyProvider): Promise<void> {
 
 /**
  * The entry of every provider the line-up names is loaded, and that of the provider that runs while no line-up is
- * stored: each provider of the plan has its settings at hand for the plan, the start and the settings that show
- * them. A provider already loaded, or not offered here, is left alone; one being
- * loaded by an earlier call is waited for, not loaded again.
+ * stored, and those of the providers typed text would use: each provider of the plan, and of its typed units, has its
+ * settings at hand for the plan, the start and the settings that show them. A provider already loaded, or not offered
+ * here, is left alone; one being loaded by an earlier call is waited for, not loaded again.
  */
 export async function loadLineUpProviders(offered: readonly AnyProvider[]): Promise<void> {
   const { lineUp, unstoredProvider } = useLineUpStore.getState();
   // The provider that runs while no line-up is stored is not always one the line-up shown names.
   const named = lineUp ? RUN_STAGES.map((stage) => optionFor(lineUp, stage)?.host) : [];
-  const hosts = new Set<string>([...named, unstoredProvider].filter((id): id is string => typeof id === 'string'));
+  // Typed text's own units, where the run's cannot take it (`typedUnitsFor`): the line-up's choices, and always the
+  // defaults, which the plan falls back on, line-up stored or not. A run whose typed providers have no entry types nothing.
+  const typed = [lineUp?.typedTranslation, lineUp?.typedSpeech, TYPED_DEFAULTS.translation, TYPED_DEFAULTS.speech]
+    .map((id) => (id === undefined ? undefined : caps(id)?.host));
+  const hosts = new Set<string>([...named, ...typed, unstoredProvider].filter((id): id is string => typeof id === 'string'));
   const { entries } = useProviderStore.getState();
   await Promise.all(offered.filter((p) => hosts.has(p.id) && !entries[p.id]).map(loadOnce));
 }
 
 /** Stops the watch of the line-up a previous `loadSessionStores` started. */
 let stopWatchingLineUp: (() => void) | null = null;
+
+/**
+ * Stops the line-up watch the last launch left listening, if any. A page launches once and never stops it; a test
+ * that launches stops it after, so no later test's change of the line-up loads anything of its own.
+ */
+export function stopWatchingLineUpProviders(): void {
+  stopWatchingLineUp?.();
+  stopWatchingLineUp = null;
+}
 
 /**
  * Keeps `loadLineUpProviders` true as the line-up changes: a choice may name a provider that was never opened.

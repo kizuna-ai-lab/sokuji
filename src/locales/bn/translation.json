@@ -662,6 +662,7 @@
     "logsCopied": "কপি হয়েছে!"
   },
   "mainPanel": {
+    "typedMark": "টাইপ করা",
     "subtitleTakeover": "অনুবাদগুলি সাবটাইটেল ওভারলেতে দেখানো হচ্ছে",
     "payer": {
       "paidBy": "{{name}} পরিশোধ করছে",
@@ -1678,6 +1679,8 @@
     "source_ended": "অডিও উৎস হারিয়ে গেছে (সংযোগ বিচ্ছিন্ন, বন্ধ বা থেমে গেছে)।",
     "still_stopping": "আগের সেশনটি এখনও বন্ধ হচ্ছে; একটু পরে আবার চেষ্টা করুন।",
     "connection_restored": "সংযোগ বিচ্ছিন্ন হয়ে আবার পুনরুদ্ধার হয়েছে",
+    "typed_text_unavailable": "এই সেশনে টাইপ করা যাবে না: {{detail}}",
+    "typed_speech_unavailable": "এই সেশনে টাইপ করা লেখা পড়ে শোনানো হবে না: {{detail}}",
     "lineup_incomplete": "আগে «{{stage}}» ধাপের জন্য একটি সেবা নির্বাচন করুন।",
     "lineup_not_offered": "{{provider}} এই সংস্করণে উপলব্ধ নয়। «{{stage}}» ধাপের জন্য অন্য একটি সেবা নির্বাচন করুন।",
     "lineup_stage_split": "{{provider}}-কে «{{stage}}» ধাপও করতে হবে। «{{stage}}» ধাপের জন্য {{provider}} নির্বাচন করুন, অথবা {{provider}}-এর বদলে অন্য একটি সেবা ব্যবহার করুন।",
@@ -1713,6 +1716,7 @@
     "transcription_failed": "কিছু বাক লিখিত রূপে রূপান্তর করা যায়নি: {{detail}}",
     "translation_failed": "একটি অনুবাদ ব্যর্থ হয়েছে: {{detail}}",
     "translation_unavailable": "এই দিকনির্দেশের জন্য কোনো অনুবাদ মডেল নেই: শুধুমাত্র এর বাক লিখিত রূপে রূপান্তরিত হয়।",
+    "typed_text_failed": "টাইপ করা টেক্সট অনুবাদ করা যায়নি: {{detail}}",
     "turn_detection_overloaded": "এই ডিভাইসে টার্ন শনাক্তকরণ তাল মেলাতে পারছে না।",
     "turn_detection_unavailable": "টার্ন শনাক্তকরণ শুরু করা যায়নি: {{detail}}",
     "local_models_missing": "শুরু করতে অনুগ্রহ করে সেটিংসে প্রয়োজনীয় মডেলগুলি ডাউনলোড করুন।",

@@ -672,7 +672,7 @@ describe('the LocalInference adapter — typed text', () => {
     t.translation.answer('Hi.');
     await settle();
     expect(content(t.log)).toEqual([
-      { kind: 'segmentOpened', payload: { ref: 1, side: 'source', origin: 'u1' } },
+      { kind: 'segmentOpened', payload: { ref: 1, side: 'source', origin: 'u1', typed: true } },
       { kind: 'segmentText', payload: { ref: 1, text: '  hi  ' } },
       { kind: 'segmentClosed', payload: { ref: 1, origin: 'u1' } },
       { kind: 'segmentOpened', payload: { ref: 2, side: 'translation', origin: 'u1' } },
@@ -702,10 +702,10 @@ describe('the LocalInference adapter — typed text', () => {
     t.session.appendText('there');
     await settle();
     expect(content(t.log)).toEqual([
-      { kind: 'segmentOpened', payload: { ref: 1, side: 'source', origin: 'u1' } },
+      { kind: 'segmentOpened', payload: { ref: 1, side: 'source', origin: 'u1', typed: true } },
       { kind: 'segmentText', payload: { ref: 1, text: 'hi' } },
       { kind: 'segmentClosed', payload: { ref: 1, origin: 'u1' } },
-      { kind: 'segmentOpened', payload: { ref: 2, side: 'source', origin: 'u2' } },
+      { kind: 'segmentOpened', payload: { ref: 2, side: 'source', origin: 'u2', typed: true } },
       { kind: 'segmentText', payload: { ref: 2, text: 'there' } },
       { kind: 'segmentClosed', payload: { ref: 2, origin: 'u2' } },
     ]);
@@ -726,7 +726,7 @@ describe('the LocalInference adapter — typed text', () => {
     session.appendText('hi');
     await settle();
     expect(content(t.log)).toEqual([
-      { kind: 'segmentOpened', payload: { ref: 1, side: 'source', origin: 'u1' } },
+      { kind: 'segmentOpened', payload: { ref: 1, side: 'source', origin: 'u1', typed: true } },
       { kind: 'segmentText', payload: { ref: 1, text: 'hi' } },
       { kind: 'segmentClosed', payload: { ref: 1, origin: 'u1' } },
     ]);
@@ -1123,7 +1123,7 @@ describe('the LocalInference adapter — sentence-cut jobs (the stream shape)', 
     t.translation.answer('こんにちは。お元気ですか？');
     await settle();
     expect(content(t.log)).toEqual([
-      { kind: 'segmentOpened', payload: { ref: 1, side: 'source', origin: 'u1' } },
+      { kind: 'segmentOpened', payload: { ref: 1, side: 'source', origin: 'u1', typed: true } },
       { kind: 'segmentText', payload: { ref: 1, text: typed } },
       { kind: 'segmentClosed', payload: { ref: 1, origin: 'u1' } },
       { kind: 'segmentOpened', payload: { ref: 2, side: 'translation', origin: 'u1' } },

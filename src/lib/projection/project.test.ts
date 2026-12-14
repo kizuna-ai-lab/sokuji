@@ -132,6 +132,13 @@ describe('createProjector', () => {
 });
 
 describe('sameRow', () => {
+  it('tells a typed row from an untyped one of the same text', () => {
+    const r = { key: 'a:0', segmentId: 'a', side: 'source' as const, start: 0, end: 1, text: 'x', final: true };
+    expect(sameRow({ ...r, typed: true }, { ...r, typed: true })).toBe(true);
+    expect(sameRow({ ...r, typed: true }, r)).toBe(false);
+  });
+
+
   it('tells two rows apart by their person', () => {
     const r = { key: 'a:0', segmentId: 'a', side: 'source' as const, start: 0, end: 1, text: 'x', final: true };
     expect(sameRow({ ...r, person: '1.1' }, { ...r, person: '1.1' })).toBe(true);

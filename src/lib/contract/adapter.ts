@@ -17,7 +17,7 @@ export const SAMPLE_RATE = 24000;
 
 export type Lang = string;
 export type Side = 'source' | 'translation';
-/** An adapter-local counter naming a segment; never reused within one session. */
+/** A unit numbers its segments with positive integers. Negative refs are a leg's own rows (typed text, `TypedPath`). */
 export type Ref = number;
 /** UTF-16 code-unit offsets into a segment's text: [start, end). */
 export type TextRange = [number, number];
@@ -135,8 +135,8 @@ export interface AdapterFrame extends FromStage {
 }
 
 export interface AdapterEvents {
-  /** `person`: who said it, an adapter-scoped label (diarization), the same on a source and its translation. Absent: the adapter cannot tell. */
-  segmentOpened(e: { ref: Ref; side: Side; origin?: string; person?: string }): void;
+  /** `person`: who said it, an adapter-scoped label (diarization), the same on a source and its translation. Absent: the adapter cannot tell. `typed`: the text was typed, not spoken. */
+  segmentOpened(e: { ref: Ref; side: Side; origin?: string; person?: string; typed?: true }): void;
   /** Always the whole text; a snapshot, never a delta. A defined `person` replaces the segment's. */
   /** `heard`: when its words were heard, if the adapter knows; a defined one replaces the segment's. */
   /** Taking a source segment back (a cancelled press): send `text: ''` with `heard: { pieces: [], stableLen: 0 }`, then close it. History drops the sentences already cut from it and the segment's own row; a segment emptied by Clear has no `heard`, so it is told apart. */
@@ -180,9 +180,12 @@ export interface AdapterEvents {
    * analytics only (`tts_408`, `tts_connect_failed`) — never user text,
    * never the cause; absent, the runner's `api_error` reads `code`
    * (Stage 2 Kizuna Soniox, ruling 8). `params`: the values the notice's
-   * words name (`{{target}}`), which L1 records on the notice.
+   * words name (`{{target}}`), which L1 records on the notice. `provider`:
+   * the id of the provider whose unit said it, where that unit is none of
+   * the plan's stage units (a typed unit of the speaker's, `TypedPath`), so
+   * the run files it there, not under `runStage`'s unit; no unit states it.
    */
-  degraded(e: { code: ClientDiagnosticCode; message: string; cause?: unknown; reason?: string; params?: Record<string, string | number> } & FromStage): void;
+  degraded(e: { code: ClientDiagnosticCode; message: string; cause?: unknown; reason?: string; params?: Record<string, string | number>; provider?: string } & FromStage): void;
   /** `stage`: what is loading, in the adapter's own words; not a stage of the plan (that is `runStage`). */
   loading(e: { stage: string; done: number; total: number } & FromStage): void;
   busy(e: boolean): void;

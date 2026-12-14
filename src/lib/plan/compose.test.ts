@@ -1,6 +1,7 @@
 // src/lib/plan/compose.test.ts
 import { describe, expect, it, vi } from 'vitest';
 import { allCaps, caps } from '../lineup/catalog';
+import { catalogOf } from './capsOf';
 import { oldRunOf } from '../lineup/oldRules.testing';
 import { RUN_STAGES } from '../lineup/types';
 import type { LineUp, RunStage } from '../lineup/types';
@@ -66,8 +67,8 @@ describe('compose', () => {
     expect(compose(all('palabraai'), input)).toEqual({ refused: 'lineup_not_offered', stage: 'transcription', provider: 'palabraai' }));
 
   it("takes the first of the host's units that occupies exactly the stages asked, asking with the host's settings", () => {
-    const part = { id: 'part', occupies: vi.fn(() => ['transcription']) };
-    const whole = { id: 'whole', occupies: vi.fn(() => RUN_STAGES) };
+    const part = { id: 'part', capabilities: () => ({ textInput: true }), occupies: vi.fn(() => ['transcription']) };
+    const whole = { id: 'whole', capabilities: () => ({ textInput: true }), occupies: vi.fn(() => RUN_STAGES) };
     const soniox = stubProvider('soniox', { units: [part, whole] });
     const settings = { of: 'soniox' };
     const plan = compose(all('soniox'), { providers: [soniox], settings: (id) => (id === 'soniox' ? settings : undefined) }) as RunPlan;
@@ -76,7 +77,7 @@ describe('compose', () => {
   });
 
   describe('a host whose stages no single unit serves', () => {
-    const occupying = (id: string, ...stages: RunStage[]) => ({ id, occupies: (_s: unknown, want: ReadonlySet<RunStage>) => (want.size === stages.length && stages.every((st) => want.has(st)) ? stages : null) });
+    const occupying = (id: string, ...stages: RunStage[]) => ({ id, capabilities: () => ({ textInput: true }), occupies: (_s: unknown, want: ReadonlySet<RunStage>) => (want.size === stages.length && stages.every((st) => want.has(st)) ? stages : null) });
     const text = occupying('stt', 'transcription', 'translation');
     const voice = occupying('tts', 'speech');
     const tr = occupying('tr', 'transcription');
@@ -154,7 +155,7 @@ describe('compose', () => {
   });
 
   it('does not take a unit whose answer repeats a stage: it holds fewer stages than were asked', () => {
-    const repeats = { id: 'repeats', occupies: () => ['transcription', 'transcription', 'speech'] };
+    const repeats = { id: 'repeats', capabilities: () => ({ textInput: true }), occupies: () => ['transcription', 'transcription', 'speech'] };
     expect(compose(all('soniox'), { providers: [stubProvider('soniox', { units: [repeats] })], settings: () => undefined }))
       .toEqual({ refused: 'lineup_no_unit', stage: 'transcription' });
   });
@@ -209,5 +210,45 @@ describe('compose with transcription only', () => {
       const plan = compose({ ...all('soniox'), transcriptionOnly }, real) as RunPlan;
       expect(plan.byStage.translation).toBeDefined();
     }
+  });
+});
+
+describe('typed units', () => {
+  /** A stub host whose one unit occupies exactly `stage`, as Bing's and Edge's do. */
+  const only = (id: string, stage: RunStage, kind: string = 'online'): AnyProvider => {
+    const whole = stubProvider(id).units[0];
+    return { ...stubProvider(id), kind, settings: { defaults: undefined }, units: [{ ...whole, id: stage, occupies: (_s: unknown, want: ReadonlySet<RunStage>) => (want.size === 1 && want.has(stage) ? [stage] : null) }] } as unknown as AnyProvider;
+  };
+  const host = (id: string, textInput = false): AnyProvider => ({ ...stubProvider(id, { textInput: () => textInput }), kind: 'online', settings: { defaults: undefined } }) as unknown as AnyProvider;
+  /** A voice whose provider starts both legs, or leases its key: typed text never makes it ready on its own. */
+  const sessioned = (id: string, session: Record<string, unknown>): AnyProvider => ({ ...only(id, 'speech'), session }) as unknown as AnyProvider;
+  const providers = [host('w'), host('w_text', true), only('bing', 'translation'), only('edge', 'speech'), only('tl_own', 'translation', 'own-key'), only('tl_managed', 'translation', 'managed'),
+    sessioned('sp_both', { startBoth: () => undefined }), sessioned('sp_leased', { acquire: () => undefined })];
+  const typedInput: ComposeInput = { providers, settings: () => undefined, catalog: catalogOf(providers) };
+  const lineUpAll = (id: string): Pick<LineUp, RunStage> => ({ transcription: id, translation: id, speech: id });
+
+  it('a whole unit without text gets Bing and Edge for typed text', () => {
+    const plan = compose({ ...lineUpAll('w') }, typedInput) as RunPlan;
+    expect(plan.typed?.translation.provider.id).toBe('bing');
+    expect(plan.typed?.speech?.provider.id).toBe('edge');
+  });
+  it("the line-up's typed choice wins", () => {
+    expect((compose({ ...lineUpAll('w'), typedTranslation: 'tl_own' }, typedInput) as RunPlan).typed?.translation.provider.id).toBe('tl_own');
+  });
+  it('a managed typed choice is passed over for the default', () => {
+    expect((compose({ ...lineUpAll('w'), typedTranslation: 'tl_managed' }, typedInput) as RunPlan).typed?.translation.provider.id).toBe('bing');
+  });
+  // The typed preparation refuses such a provider, so the choice falls to Edge here rather than to no voice there.
+  it.each(['sp_both', 'sp_leased'])('a typed voice choice the preparation cannot make ready (%s) is passed over for the default', (id) => {
+    expect((compose({ ...lineUpAll('w'), typedSpeech: id }, typedInput) as RunPlan).typed?.speech?.provider.id).toBe('edge');
+  });
+  it('a line-up whose text unit takes text gets no typed units', () => {
+    expect((compose(lineUpAll('w_text'), typedInput) as RunPlan).typed).toBeUndefined();
+  });
+  it('the speech stages are the same with or without typed units', () => {
+    const plain = compose(lineUpAll('w'), { ...typedInput, providers: providers.filter((p) => p.id !== 'bing') }) as RunPlan;
+    const typed = compose(lineUpAll('w'), typedInput) as RunPlan;
+    expect(typed.units).toEqual(plain.units);
+    expect(plain.typed).toBeUndefined();
   });
 });

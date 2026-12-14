@@ -1,6 +1,6 @@
 import { memo, useCallback, useRef, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Play, User, Users, VolumeX } from 'lucide-react';
+import { Keyboard, Play, User, Users, VolumeX } from 'lucide-react';
 import type { Ear } from '../MainPanel/useFaceToFace';
 import type { LegName, SegmentId } from '../../lib/conversation/types';
 import type { DisplayItem, NoticeEntry } from '../../lib/view/filter';
@@ -213,6 +213,7 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
   // row of a segment lit is on, or a row karaoke has already passed.
   const isPlayingRow = upTo !== undefined && ((upTo >= row.start && upTo < row.end) || (item.endsSegment && upTo >= row.end));
 
+  const typedMark = t('mainPanel.typedMark', 'Typed');
   const notPlayed = t(
     'faceToFace.notPlayed',
     'Not played: this translation is in {{language}}, not {{target}}, so it is read to no one.',
@@ -241,6 +242,9 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
         )}
         {!compact && (
           <span className={`lang-badge ${isTranslation ? 'tr' : 'src'} source-${leg}`}>{lang.toUpperCase()}</span>
+        )}
+        {row.typed && !isTranslation && (
+          <span className="typed-mark" role="img" aria-label={typedMark} title={typedMark}><Keyboard size={12} aria-hidden="true" /></span>
         )}
         <span className={`row-text ${isTranslation ? 'tr' : 'src'}`} dir="auto">
           {/* One inline flow, so a surface can lay the row out as a box and pin its tail (the subtitle list, #652). */}

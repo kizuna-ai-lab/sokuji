@@ -662,6 +662,7 @@
     "logsCopied": "복사됨!"
   },
   "mainPanel": {
+    "typedMark": "입력함",
     "subtitleTakeover": "번역이 자막 오버레이에 표시되고 있습니다",
     "payer": {
       "paidBy": "{{name}}에서 결제",
@@ -1678,6 +1679,8 @@
     "source_ended": "오디오 소스가 사라졌습니다(연결 해제, 종료 또는 중지됨).",
     "still_stopping": "이전 세션이 아직 종료되는 중입니다. 잠시 후 다시 시도하세요.",
     "connection_restored": "연결이 끊어졌다가 복구되었습니다",
+    "typed_text_unavailable": "이 세션에서는 텍스트 입력을 사용할 수 없습니다: {{detail}}",
+    "typed_speech_unavailable": "이 세션에서는 입력한 텍스트를 음성으로 읽어 주지 않습니다: {{detail}}",
     "lineup_incomplete": "먼저 ‘{{stage}}’ 단계를 맡을 서비스를 선택하세요.",
     "lineup_not_offered": "{{provider}} 서비스는 이 버전에서 사용할 수 없습니다. ‘{{stage}}’ 단계에는 다른 서비스를 선택하세요.",
     "lineup_stage_split": "{{provider}} 서비스는 ‘{{stage}}’ 단계도 맡아야 합니다. ‘{{stage}}’ 단계에 {{provider}} 서비스를 선택하거나 {{provider}} 대신 다른 서비스를 사용하세요.",
@@ -1713,6 +1716,7 @@
     "transcription_failed": "일부 음성을 텍스트로 변환하지 못했습니다: {{detail}}",
     "translation_failed": "번역 하나가 실패했습니다: {{detail}}",
     "translation_unavailable": "이 방향에는 번역 모델이 없습니다: 음성은 텍스트로만 변환됩니다.",
+    "typed_text_failed": "입력한 텍스트를 번역하지 못했습니다: {{detail}}",
     "turn_detection_overloaded": "이 기기에서는 턴 감지가 따라가지 못하고 있습니다.",
     "turn_detection_unavailable": "턴 감지를 시작하지 못했습니다: {{detail}}",
     "local_models_missing": "시작하려면 설정에서 필요한 모델을 다운로드하세요.",

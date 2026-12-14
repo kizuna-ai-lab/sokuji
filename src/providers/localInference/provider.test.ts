@@ -283,7 +283,7 @@ describe('localInferenceProvider', () => {
     });
 
     it('a provider that only transcribes together with its translation cannot hand this device the translation: it has no unit for what is left to it', () => {
-      const text = { id: 'stt', occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === 2 && !want.has('speech') ? ['transcription', 'translation'] : null) };
+      const text = { id: 'stt', capabilities: () => ({ textInput: true }), occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === 2 && !want.has('speech') ? ['transcription', 'translation'] : null) };
       const soniox = { id: 'soniox', units: [text] } as any;
       for (const translation of ['bing', 'local_inference']) {
         expect(compose({ transcription: 'soniox', translation, speech: 'soniox' }, { providers: [soniox, localInferenceProvider, bingProvider as AnyProvider], settings: () => undefined })).toEqual({ refused: 'lineup_no_unit', stage: 'transcription' });
@@ -307,7 +307,7 @@ describe('localInferenceProvider', () => {
     });
 
     it('asked for speech alone, it answers its voice', () => {
-      const text = { id: 'stt', occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === 2 && !want.has('speech') ? ['transcription', 'translation'] : null) };
+      const text = { id: 'stt', capabilities: () => ({ textInput: true }), occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === 2 && !want.has('speech') ? ['transcription', 'translation'] : null) };
       const soniox = { id: 'soniox', units: [text] } as any;
       for (const speech of ['edge', 'local_inference']) {
         const plan = compose({ transcription: 'soniox', translation: 'soniox', speech }, { providers: [soniox, localInferenceProvider, edgeProvider as AnyProvider], settings: () => undefined }) as RunPlan;

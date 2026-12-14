@@ -35,6 +35,10 @@ export interface LineUp {
    * switch, a session translates as before. The translation and speech choices are kept while it is on.
    */
   transcriptionOnly?: boolean;
+  /** The option id that translates typed text, where the run's own units cannot. Absent: the automatic choice. */
+  typedTranslation?: string;
+  /** The option id that speaks typed text, where the run's own voice cannot. Absent: the automatic choice. */
+  typedSpeech?: string;
 }
 
 /**

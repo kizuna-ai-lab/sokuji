@@ -718,7 +718,7 @@ describe('typed text, .done, a turn end, stop (translation cuts, choices 12, 13)
   it('typed text is a source row of its own: no origin, no cut', () => {
     const { s, opened, closed, texts, timers } = segments();
     s.typed('typed words');
-    expect(opened()).toEqual([{ ref: 1, side: 'source' }]);
+    expect(opened()).toEqual([{ ref: 1, side: 'source', typed: true }]);
     expect(texts(1)).toEqual(['typed words']);
     expect(closed()).toEqual([{ ref: 1 }]);
     expect(timers()).toBe(0);

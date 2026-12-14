@@ -27,8 +27,8 @@ import { sonioxProvider } from '../../providers/soniox/provider';
 import { storedLocalStages, useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
-import { planFromStores, usePlan, useStageUnit } from './fromStores';
-import { checkStagesOf, providersIn, transcriptionProvider } from './read';
+import { planFromStores, usePlan, useStageUnit, useTypedRoute } from './fromStores';
+import { checkStagesOf, providersIn, transcriptionProvider, typedProvidersIn } from './read';
 import type { SharedSettings } from '../run/types';
 import { planOf } from './testing';
 import { unitsOf } from './wholeUnit';
@@ -65,7 +65,8 @@ describe('planFromStores', () => {
     useProviderStore.setState({ entries: { soniox: sonioxEntry, gemini: geminiEntry } });
     const found = planFromStores();
     if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
-    expect(found.plan).toEqual(planOf(sonioxProvider));
+    // The stages are the provider's alone; typed units, where it takes no text, ride beside them.
+    expect({ units: found.plan.units, byStage: found.plan.byStage }).toEqual(planOf(sonioxProvider));
     expect(transcriptionProvider(found.plan)).toBe(sonioxProvider);
     expect(found.accounts).toEqual({ soniox: { settings: sonioxEntry.settings, credentials: { apiKey: 'k' }, pair } });
   });
@@ -131,7 +132,8 @@ describe('planFromStores', () => {
     const found = planFromStores();
     if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
     expect(transcriptionProvider(found.plan)).toBe(first);
-    expect(found.plan).toEqual(planOf(first));
+    // Its stages alone; typed units, where it takes no text, ride beside them.
+    expect({ units: found.plan.units, byStage: found.plan.byStage }).toEqual(planOf(first));
   });
 });
 
@@ -239,12 +241,13 @@ describe('the plan of a stored line-up', () => {
     useProviderStore.setState({ entries: { soniox: sonioxEntry } });
     const found = planFromStores();
     if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
-    expect(found.plan).toEqual(planOf(sonioxProvider));
+    // The stages are the provider's alone; typed units, where it takes no text, ride beside them.
+    expect({ units: found.plan.units, byStage: found.plan.byStage }).toEqual(planOf(sonioxProvider));
     stored('local_inference', 'local_inference', 'local_inference');
     useProviderStore.setState({ entries: { local_inference: localEntry } });
     const local = planFromStores();
     if (local.state !== 'ready') throw new Error(`expected a ready plan, got ${local.state}`);
-    expect(local.plan).toEqual(planOf(localInferenceProvider));
+    expect({ units: local.plan.units, byStage: local.plan.byStage }).toEqual(planOf(localInferenceProvider));
   });
 
   it('decides what runs, whatever provider ran before it was stored', () => {
@@ -253,6 +256,45 @@ describe('the plan of a stored line-up', () => {
     const found = planFromStores();
     if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
     expect(transcriptionProvider(found.plan)).toBe(geminiProvider);
+  });
+
+  // The provider that runs before a line-up is stored (one whose migration write failed stays so) gets typed units
+  // as a stored line-up of it does: Soniox takes no typed text, so Bing translates it.
+  it('the plan of the provider that runs unstored carries typed units, and their entries once loaded', () => {
+    const bingEntry = { settings: {}, credentials: {}, pair };
+    runsOn('soniox');
+    useProviderStore.setState({ entries: { soniox: sonioxEntry } });
+    const before = planFromStores();
+    if (before.state !== 'ready') throw new Error(`expected a ready plan, got ${before.state}`);
+    expect(typedProvidersIn(before.plan).map((p) => p.id)).toEqual(['bing']);
+    expect(before.accounts).toEqual({ soniox: sonioxEntry });
+    useProviderStore.setState({ entries: { soniox: sonioxEntry, bing: bingEntry } });
+    const after = planFromStores();
+    if (after.state !== 'ready') throw new Error(`expected a ready plan, got ${after.state}`);
+    expect(after.accounts).toEqual({ soniox: sonioxEntry, bing: bingEntry });
+    expect(planFromStores()).toBe(after);
+  });
+
+  // Soniox's text unit takes no typed text and its voice is its own: Bing translates typed text, beside the stages.
+  it("carries a typed unit's provider's entry once it has loaded, and never waits for it", () => {
+    const bingEntry = { settings: {}, credentials: {}, pair };
+    stored('soniox', 'soniox', 'soniox');
+    useProviderStore.setState({ entries: { soniox: sonioxEntry } });
+    const before = planFromStores();
+    if (before.state !== 'ready') throw new Error(`expected a ready plan, got ${before.state}`);
+    expect(typedProvidersIn(before.plan).map((p) => p.id)).toEqual(['bing']);
+    expect(before.accounts).toEqual({ soniox: sonioxEntry });
+    useProviderStore.setState({ entries: { soniox: sonioxEntry, bing: bingEntry } });
+    const after = planFromStores();
+    if (after.state !== 'ready') throw new Error(`expected a ready plan, got ${after.state}`);
+    expect(after.accounts).toEqual({ soniox: sonioxEntry, bing: bingEntry });
+    expect(after.accounts.bing).toBe(bingEntry);
+    // The same object while its entry stands; another one once it changes.
+    expect(planFromStores()).toBe(after);
+    const changed = { ...bingEntry };
+    useProviderStore.setState((st) => ({ entries: { ...st.entries, bing: changed } }));
+    const again = planFromStores();
+    expect(again.state === 'ready' && again.accounts.bing).toBe(changed);
   });
 
   it('is loading until every provider it names has loaded', () => {
@@ -301,5 +343,14 @@ describe('the plan of a stored line-up', () => {
     expect(result.current.state === 'ready' && providersIn(result.current.plan)).toEqual([sonioxProvider, edgeProvider]);
     act(() => stored('soniox', 'soniox', null));
     expect(result.current.state).toBe('refused');
+  });
+
+  it('is null while the plan is not ready, then the typed route of the plan as the stores stand', () => {
+    stored('soniox', 'soniox', 'soniox');
+    const { result } = renderHook(() => useTypedRoute());
+    expect(result.current).toBeNull();
+    // Soniox takes no typed text: Bing translates it, though its entry has not loaded.
+    act(() => useProviderStore.setState({ entries: { soniox: sonioxEntry } }));
+    expect(result.current).toMatchObject({ via: 'own', translation: { provider: { id: 'bing' } } });
   });
 });

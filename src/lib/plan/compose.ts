@@ -8,6 +8,7 @@ import type { LineUp, ProviderCaps, RunStage } from '../lineup/types';
 import type { AnyProvider } from '../provider/types';
 import { twoManaged, voiceRefusal } from './checks';
 import { transcriptionAloneUnit } from './transcribesAlone';
+import { typedUnitsFor } from './typed';
 import { sameStages } from './types';
 import type { PlannedUnit, PlanRefusal, RunPlan } from './types';
 import { unitsOf } from './wholeUnit';
@@ -81,7 +82,7 @@ function transcriberAlone(lineUp: Pick<LineUp, RunStage>, input: ComposeInput): 
 }
 
 /** The plan that runs this line-up on the providers offered here, or the first reason it cannot run. */
-export function compose(lineUp: Pick<LineUp, RunStage | 'transcriptionOnly'>, input: ComposeInput): RunPlan | PlanRefusal {
+export function compose(lineUp: Pick<LineUp, RunStage | 'transcriptionOnly' | 'typedTranslation' | 'typedSpeech'>, input: ComposeInput): RunPlan | PlanRefusal {
   if (lineUp.transcriptionOnly) return transcriberAlone(lineUp, input);
   const options = {} as Record<RunStage, ProviderCaps>;
   for (const stage of RUN_STAGES) {
@@ -155,5 +156,7 @@ export function compose(lineUp: Pick<LineUp, RunStage | 'transcriptionOnly'>, in
   // language the voice does not speak, face-to-face) is `checkPlan`'s, asked by the gate.
   const refusal = voiceRefusal(options) ?? twoManaged(units);
   if (refusal) return refusal;
-  return { units, byStage };
+  const plan: RunPlan = { units, byStage };
+  const typed = typedUnitsFor(lineUp, plan, input);
+  return typed ? { ...plan, typed } : plan;
 }

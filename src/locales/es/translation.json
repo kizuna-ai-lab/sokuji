@@ -662,6 +662,7 @@
     "logsCopied": "¡Copiado!"
   },
   "mainPanel": {
+    "typedMark": "Escrito",
     "subtitleTakeover": "Las traducciones se muestran en la superposición de subtítulos",
     "payer": {
       "paidBy": "Pagado por {{name}}",
@@ -1678,6 +1679,8 @@
     "source_ended": "La fuente de audio desapareció (desconectada, cerrada o detenida).",
     "still_stopping": "La última sesión todavía se está deteniendo; inténtalo de nuevo en un momento.",
     "connection_restored": "Se interrumpió la conexión y se restableció",
+    "typed_text_unavailable": "Escribir no está disponible en esta sesión: {{detail}}",
+    "typed_speech_unavailable": "El texto escrito no se leerá en voz alta en esta sesión: {{detail}}",
     "lineup_incomplete": "Elige primero un servicio para la etapa «{{stage}}».",
     "lineup_not_offered": "{{provider}} no está disponible en esta versión. Elige otro servicio para la etapa «{{stage}}».",
     "lineup_stage_split": "{{provider}} también debe hacer la etapa «{{stage}}». Elige {{provider}} para la etapa «{{stage}}» o usa otro servicio en lugar de {{provider}}.",
@@ -1713,6 +1716,7 @@
     "transcription_failed": "Parte del habla no se pudo transcribir: {{detail}}",
     "translation_failed": "Una traducción falló: {{detail}}",
     "translation_unavailable": "No hay ningún modelo de traducción para esta dirección: su habla solo se transcribe.",
+    "typed_text_failed": "No se pudo traducir el texto escrito: {{detail}}",
     "turn_detection_overloaded": "La detección de turnos no puede seguir el ritmo en este dispositivo.",
     "turn_detection_unavailable": "No se pudo iniciar la detección de turnos: {{detail}}",
     "local_models_missing": "Por favor, descarga los modelos necesarios en Configuración para comenzar.",

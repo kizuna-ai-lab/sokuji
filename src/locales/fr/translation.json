@@ -662,6 +662,7 @@
     "logsCopied": "Copié !"
   },
   "mainPanel": {
+    "typedMark": "Saisi au clavier",
     "subtitleTakeover": "Les traductions s’affichent dans la superposition de sous-titres",
     "payer": {
       "paidBy": "Payé par {{name}}",
@@ -1678,6 +1679,8 @@
     "source_ended": "La source audio a disparu (débranchée, fermée ou arrêtée).",
     "still_stopping": "La dernière session est encore en cours d'arrêt ; réessayez dans un instant.",
     "connection_restored": "Connexion interrompue puis rétablie",
+    "typed_text_unavailable": "La saisie de texte n’est pas disponible dans cette session : {{detail}}",
+    "typed_speech_unavailable": "Le texte saisi ne sera pas lu à voix haute dans cette session : {{detail}}",
     "lineup_incomplete": "Choisissez d'abord un service pour l'étape « {{stage}} ».",
     "lineup_not_offered": "{{provider}} n'est pas disponible dans cette version. Choisissez un autre service pour l'étape « {{stage}} ».",
     "lineup_stage_split": "{{provider}} doit aussi assurer l'étape « {{stage}} ». Choisissez {{provider}} pour l'étape « {{stage}} », ou utilisez un autre service à la place de {{provider}}.",
@@ -1713,6 +1716,7 @@
     "transcription_failed": "Une partie de la parole n'a pas pu être transcrite : {{detail}}",
     "translation_failed": "Une traduction a échoué : {{detail}}",
     "translation_unavailable": "Aucun modèle de traduction pour ce sens : sa parole est seulement transcrite.",
+    "typed_text_failed": "Le texte saisi n’a pas pu être traduit : {{detail}}",
     "turn_detection_overloaded": "La détection des tours de parole ne parvient pas à suivre sur cet appareil.",
     "turn_detection_unavailable": "La détection des tours de parole n'a pas pu démarrer : {{detail}}",
     "local_models_missing": "Veuillez télécharger les modèles requis dans les Paramètres pour commencer.",

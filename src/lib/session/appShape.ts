@@ -11,7 +11,7 @@ import { stageIdsFor } from '../lineup/catalog';
 import { participantSpeechHeard } from '../modern-audio/participantSource';
 import { refusalNotice } from '../plan/checks';
 import { planFromStores, subscribePlan } from '../plan/fromStores';
-import { accountOf, capabilitiesOf, checkStagesOf, providersIn, servesSpeech, transcriptionAccount, transcriptionProvider } from '../plan/read';
+import { accountOf, capabilitiesOf, checkStagesOf, providersIn, servesSpeech, transcriptionAccount, transcriptionProvider, typedStagesOf } from '../plan/read';
 import type { PlanRefusal } from '../plan/types';
 import { normalizeSpeed, type PlaybackSpeed } from '../audio/speed/setting';
 import type { AuthContext, UnitCapabilities } from '../run/types';
@@ -323,11 +323,13 @@ export function liveGate(platform: Platform = getEnvironment()): Refusal | null 
 /** The runner's `ensureReady` in the app: one provider of the shape, with its own inputs from the shape, through the provider store's cache. */
 export function ensureReadyFromStores(provider: AnyProvider, shape: RunShape, signal: AbortSignal): Promise<Readiness> {
   const { settings, credentials } = accountOf(shape, provider);
-  // The stages it serves in the run's plan, when another provider serves the rest.
+  // The stages it serves in the run's plan, when another provider serves the rest; for typed text alone, its typed stages.
   const stages = checkStagesOf(shape.plan, provider);
+  // Only the speaker types: a provider of typed text alone is checked for the speaker's direction, whatever legs run.
+  const legs: readonly LegName[] = typedStagesOf(shape.plan, provider).length > 0 ? ['speaker'] : shape.legs;
   return useProviderStore.getState().refreshReadiness(
     provider, shape.auth,
-    { settings, credentials, pair: shape.pair, legs: shape.legs, ...(stages ? { stages } : {}) },
+    { settings, credentials, pair: shape.pair, legs, ...(stages ? { stages } : {}) },
     signal,
   );
 }

@@ -662,6 +662,7 @@
     "logsCopied": "Copiato!"
   },
   "mainPanel": {
+    "typedMark": "Digitato",
     "subtitleTakeover": "Le traduzioni sono visualizzate nella sovrapposizione dei sottotitoli",
     "payer": {
       "paidBy": "Pagato da {{name}}",
@@ -1678,6 +1679,8 @@
     "source_ended": "La sorgente audio è scomparsa (scollegata, chiusa o interrotta).",
     "still_stopping": "L'ultima sessione si sta ancora chiudendo; riprova tra un momento.",
     "connection_restored": "Connessione interrotta e ripristinata",
+    "typed_text_unavailable": "La digitazione non è disponibile in questa sessione: {{detail}}",
+    "typed_speech_unavailable": "Il testo digitato non verrà letto ad alta voce in questa sessione: {{detail}}",
     "lineup_incomplete": "Scegli prima un servizio per la fase «{{stage}}».",
     "lineup_not_offered": "{{provider}} non è disponibile in questa versione. Scegli un altro servizio per la fase «{{stage}}».",
     "lineup_stage_split": "{{provider}} deve svolgere anche la fase «{{stage}}». Scegli {{provider}} per la fase «{{stage}}», oppure usa un altro servizio al posto di {{provider}}.",
@@ -1713,6 +1716,7 @@
     "transcription_failed": "Alcune parti del parlato non sono state trascritte: {{detail}}",
     "translation_failed": "Una traduzione non è riuscita: {{detail}}",
     "translation_unavailable": "Nessun modello di traduzione per questa direzione: il parlato viene solo trascritto.",
+    "typed_text_failed": "Non è stato possibile tradurre il testo digitato: {{detail}}",
     "turn_detection_overloaded": "Il rilevamento dei turni di parola non riesce a tenere il passo su questo dispositivo.",
     "turn_detection_unavailable": "Impossibile avviare il rilevamento dei turni di parola: {{detail}}",
     "local_models_missing": "Scarica i modelli necessari nelle Impostazioni per iniziare.",

@@ -110,7 +110,7 @@ describe('the fake that only transcribes', () => {
     const session = await transcriber.start!({ context: SPEAKS, config: transcriber.build(SPEAKS, FAKE_TRANSCRIBER_DEFAULTS, SHARED), credentials: {}, clock, signal: new AbortController().signal }, rec.events);
     session.appendText('typed words');
     expect(rec.log.map((e) => e.kind)).toEqual(['segmentOpened', 'segmentText', 'segmentClosed']);
-    expect(rec.log[0].payload).toMatchObject({ side: 'source' });
+    expect(rec.log[0].payload).toMatchObject({ side: 'source', typed: true });
     expect(transcriber.capabilities(FAKE_TRANSCRIBER_DEFAULTS).textInput).toBe(true);
   });
 

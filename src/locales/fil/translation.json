@@ -662,6 +662,7 @@
     "logsCopied": "Nakopya!"
   },
   "mainPanel": {
+    "typedMark": "Tinype",
     "subtitleTakeover": "Ipinapakita ang mga pagsasalin sa subtitle overlay",
     "payer": {
       "paidBy": "Binabayaran ng {{name}}",
@@ -1678,6 +1679,8 @@
     "source_ended": "Naglaho ang audio source (na-unplug, na-close, o huminto).",
     "still_stopping": "Hinihinto pa ang huling session; subukan ulit sa ilang sandali.",
     "connection_restored": "Naputol ang koneksyon at naibalik na",
+    "typed_text_unavailable": "Hindi available ang pag-type sa session na ito: {{detail}}",
+    "typed_speech_unavailable": "Hindi bibigkasin ang tinipang teksto sa session na ito: {{detail}}",
     "lineup_incomplete": "Pumili muna ng serbisyo para sa yugtong “{{stage}}”.",
     "lineup_not_offered": "Hindi available ang {{provider}} sa bersyong ito. Pumili ng ibang serbisyo para sa yugtong “{{stage}}”.",
     "lineup_stage_split": "Dapat gawin din ng {{provider}} ang yugtong “{{stage}}”. Piliin ang {{provider}} para sa yugtong “{{stage}}”, o gumamit ng ibang serbisyo kapalit ng {{provider}}.",
@@ -1713,6 +1716,7 @@
     "transcription_failed": "Hindi na-transcribe ang ilang bahagi ng pagsasalita: {{detail}}",
     "translation_failed": "Nabigo ang isang pagsasalin: {{detail}}",
     "translation_unavailable": "Walang modelo ng pagsasalin para sa direksyong ito: nai-transcribe lang ang pagsasalita nito.",
+    "typed_text_failed": "Hindi naisalin ang na-type na teksto: {{detail}}",
     "turn_detection_overloaded": "Hindi makasabay ang pagtukoy ng turn sa device na ito.",
     "turn_detection_unavailable": "Hindi masimulan ang pagtukoy ng turn: {{detail}}",
     "local_models_missing": "Mangyaring i-download ang mga kinakailangang modelo sa Mga Setting para makapagsimula.",

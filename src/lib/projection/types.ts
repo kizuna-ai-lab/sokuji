@@ -27,6 +27,8 @@ export interface Row {
   language?: string;
   /** The segment's person (`Segment.person`), when the adapter labels people. */
   person?: string;
+  /** The segment's text was typed, not spoken (`Segment.typed`). */
+  typed?: true;
 }
 
 export type Pairing = 'stated' | 'inferred' | 'none';

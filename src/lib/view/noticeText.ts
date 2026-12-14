@@ -61,6 +61,11 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   source_ended: 'The audio source went away (unplugged, closed or stopped).',
   still_stopping: 'The last session is still stopping; try again in a moment.',
   connection_restored: 'Connection lost and restored',
+  // The speaker's typed units could not be had at the start (a key, a check, a pair or a voice); `{{detail}}` says
+  // which unit and why. Its translator: the run goes on without typing. Its voice alone: typed text is translated
+  // and not spoken.
+  typed_text_unavailable: 'Typing is unavailable in this session: {{detail}}',
+  typed_speech_unavailable: 'Typed text will not be spoken in this session: {{detail}}',
   // A line-up that cannot run (the composer's refusals): the stage and the service by the line-up page's names.
   lineup_incomplete: 'Choose a service for {{stage}} first.',
   lineup_not_offered: '{{provider}} is not available in this version. Choose another service for {{stage}}.',
@@ -150,6 +155,8 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   transcription_failed: 'Some speech could not be transcribed: {{detail}}',
   translation_failed: 'A translation failed: {{detail}}',
   translation_unavailable: 'No translation model for this direction: its speech is transcribed only.',
+  // Typed text's own translation (a typed path): the typed row stays, and the next typed text tries again.
+  typed_text_failed: 'Typed text could not be translated: {{detail}}',
   // The turn detector a local recognizer shares (spec 2026-11-23): it fell behind the audio, or Silero would not load.
   turn_detection_overloaded: 'Turn detection cannot keep up on this device.',
   turn_detection_unavailable: 'Turn detection could not start: {{detail}}',

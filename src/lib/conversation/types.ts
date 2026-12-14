@@ -35,6 +35,8 @@ export interface Segment {
   person?: string;
   /** Stated by the adapter only; inference lives in L2. */
   origin?: string;
+  /** The text was typed, not spoken. */
+  typed?: true;
   speech: readonly Speech[];
 }
 

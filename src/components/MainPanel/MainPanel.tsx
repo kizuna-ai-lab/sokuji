@@ -14,7 +14,7 @@ import { isDevelopment } from '../../config/analytics';
 import { useAnalytics } from '../../lib/analytics';
 import type { LegName } from '../../lib/conversation/types';
 import { describeCause, reportError, reportWarning } from '../../lib/diagnostics/report';
-import { useStageUnit } from '../../lib/plan/fromStores';
+import { useTypedRoute } from '../../lib/plan/fromStores';
 import { BALANCE_BELOW_FLOOR, NO_MICROPHONE } from '../../lib/session/shape';
 import { ORG_BALANCE_HELD, ORG_INSUFFICIENT_BALANCE } from '../../lib/session/orgNotice';
 import { BILLING_ORG_PATH, BILLING_PATH, openSitePage } from '../../lib/auth/openSitePage';
@@ -199,8 +199,6 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   const micMuted = useIsMicMuted();
   const participantSources = useParticipantSources();
   const participantSource = useSelectedParticipantSource();
-  // The unit that transcribes, once the plan is ready: whether typed text reaches it.
-  const transcription = useStageUnit('transcription');
   // Face-to-face and whether each leg is voiced, from one source: the replay gate, the strip and the tags.
   const f2f = useFaceToFace();
   const ears = earsLegend(f2f);
@@ -344,7 +342,11 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   const ptt = usePushToTalk({ enabled: speakerLive && subtitle.holdToTalk, press: runner.press, release: runner.release });
   const duration = useSessionClock(run);
   // The stored settings are the run's: they are locked while it is live.
-  const canSendText = speakerLive && transcription !== null && transcription.capabilities.textInput;
+  const typedRoute = useTypedRoute();
+  // Typed text waits for the speaker's connection only where the unit on it takes the text (`unit`). Every other
+  // route is the leg's own and goes on while that connection is reconnecting (spec 3.3).
+  const canSendText: boolean = run.phase === 'running' && run.typing === true && typedRoute !== null
+    && (run.legs.speaker === 'live' || (run.legs.speaker === 'reconnecting' && typedRoute.via !== 'unit'));
 
   // Mode picker: the active segment toggles its device popover; another segment switches the mode while idle.
   const [popover, setPopover] = useState<HTMLElement | null>(null);
