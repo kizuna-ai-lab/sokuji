@@ -1,17 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BACKGROUND_KEY, MEETING_PROFILES_KEY, WORDS_KEY, profileDisplayName, useWordList } from './list';
+import { BACKGROUND_KEY, MEETING_PROFILES_KEY, WORDS_KEY, addWords, profileDisplayName, useWordList } from './list';
 import { parsePasted } from '../../components/SettingsPage/WordsCategory';
 
-const memoryStore = new Map<string, unknown>();
+const { memoryStore, getSettingMock, setSettingMock } = vi.hoisted(() => {
+  const memoryStore = new Map<string, unknown>();
+  return {
+    memoryStore,
+    getSettingMock: vi.fn(async (key: string, fallback: unknown) => (memoryStore.has(key) ? memoryStore.get(key) : fallback)),
+    setSettingMock: vi.fn(async (key: string, value: unknown): Promise<{ success: boolean; error?: string }> => {
+      memoryStore.set(key, value);
+      return { success: true };
+    }),
+  };
+});
 
 vi.mock('../../services/ServiceFactory', () => ({
   ServiceFactory: {
     getSettingsService: () => ({
-      getSetting: vi.fn(async (key: string, fallback: unknown) => (memoryStore.has(key) ? memoryStore.get(key) : fallback)),
-      setSetting: vi.fn(async (key: string, value: unknown) => {
-        memoryStore.set(key, value);
-        return { success: true };
-      }),
+      getSetting: getSettingMock,
+      setSetting: setSettingMock,
     }),
   },
 }));
@@ -19,6 +26,13 @@ vi.mock('../../services/ServiceFactory', () => ({
 describe('named meeting glossary profiles', () => {
   beforeEach(async () => {
     memoryStore.clear();
+    getSettingMock.mockReset();
+    getSettingMock.mockImplementation(async (key: string, fallback: unknown) => (memoryStore.has(key) ? memoryStore.get(key) : fallback));
+    setSettingMock.mockReset();
+    setSettingMock.mockImplementation(async (key: string, value: unknown) => {
+      memoryStore.set(key, value);
+      return { success: true };
+    });
     useWordList.setState({
       profiles: [{ id: 'default', name: 'Default', background: '', entries: [], updatedAt: 0 }],
       activeProfileId: 'default',
@@ -33,11 +47,12 @@ describe('named meeting glossary profiles', () => {
     await useWordList.getState().setBackground('General company sync');
     await useWordList.getState().setEntries([{ written: 'Sokuji', translation: 'ソクジ' }]);
 
-    const jpMeeting = await useWordList.getState().createProfile('Client JP Weekly', {
+    const { profile: jpMeeting, saved: createdSaved } = await useWordList.getState().createProfile('Client JP Weekly', {
       background: 'Weekly technical review in Japanese',
       entries: [{ written: 'Kizuna AI', translation: 'キズナAI', heardAs: 'kizuna eye' }],
     });
 
+    expect(createdSaved).toBe(true);
     expect(useWordList.getState().activeProfileId).toBe(jpMeeting.id);
     expect(useWordList.getState().background).toBe('Weekly technical review in Japanese');
     expect(useWordList.getState().entries).toHaveLength(1);
@@ -49,16 +64,19 @@ describe('named meeting glossary profiles', () => {
 
     // Rename & duplicate
     expect(await useWordList.getState().renameProfile(jpMeeting.id, 'Design JP Sync')).toBe(true);
-    const copy = await useWordList.getState().duplicateProfile(jpMeeting.id);
+    const copyResult = await useWordList.getState().duplicateProfile(jpMeeting.id);
+    expect(copyResult?.saved).toBe(true);
+    const copy = copyResult?.profile;
     expect(copy?.name).toBe('Design JP Sync (Copy)');
     expect(useWordList.getState().profiles).toHaveLength(3);
 
     // Import a profile from JSON payload
-    const imported = await useWordList.getState().importProfile({
+    const { profile: imported, saved: importedSaved } = await useWordList.getState().importProfile({
       name: 'Release Review',
       background: 'Pre-release checklist',
       entries: [{ written: 'Soniox', translation: 'ソニオックス' }],
     });
+    expect(importedSaved).toBe(true);
     expect(imported.name).toBe('Release Review');
     expect(useWordList.getState().activeProfileId).toBe(imported.id);
     expect(useWordList.getState().profiles).toHaveLength(4);
@@ -116,5 +134,125 @@ describe('named meeting glossary profiles', () => {
       { written: '要件定義', translation: 'Requirement Definition' },
       { written: 'スプリント', heardAs: 'スプリット' },
     ]);
+  });
+
+  it('shares one in-flight load across concurrent callers and stays idempotent once loaded', async () => {
+    memoryStore.set(MEETING_PROFILES_KEY, {
+      version: 1,
+      activeId: 'jp',
+      profiles: [
+        { id: 'default', name: 'Default', background: '', entries: [], updatedAt: 1 },
+        { id: 'jp', name: 'Design JP', background: 'JP review', entries: [{ written: 'Sokuji' }], updatedAt: 2 },
+      ],
+    });
+    useWordList.setState({
+      profiles: [{ id: 'default', name: 'Default', background: '', entries: [], updatedAt: 0 }],
+      activeProfileId: 'default',
+      entries: [],
+      background: '',
+      loaded: false,
+    });
+
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    getSettingMock.mockReset();
+    getSettingMock.mockImplementation(async (key: string, fallback: unknown) => {
+      await gate;
+      return memoryStore.has(key) ? memoryStore.get(key) : fallback;
+    });
+
+    const p1 = useWordList.getState().load();
+    const p2 = useWordList.getState().load();
+    expect(p1).toBe(p2);
+    expect(getSettingMock).toHaveBeenCalledTimes(1);
+
+    release();
+    await Promise.all([p1, p2]);
+    expect(useWordList.getState().loaded).toBe(true);
+    expect(useWordList.getState().activeProfileId).toBe('jp');
+
+    // Already loaded: calling load() again is a no-op and does not hit storage.
+    await useWordList.getState().load();
+    expect(getSettingMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for hydration before persisting mutations so saved named profiles are preserved', async () => {
+    memoryStore.set(MEETING_PROFILES_KEY, {
+      version: 1,
+      activeId: 'default',
+      profiles: [
+        { id: 'default', name: 'Default', background: 'Old bg', entries: [{ written: 'Palabra' }], updatedAt: 1 },
+        { id: 'jp', name: 'Design JP', background: 'JP review', entries: [{ written: 'Kizuna AI' }], updatedAt: 2 },
+      ],
+    });
+    useWordList.setState({
+      profiles: [{ id: 'default', name: 'Default', background: '', entries: [], updatedAt: 0 }],
+      activeProfileId: 'default',
+      entries: [],
+      background: '',
+      loaded: false,
+    });
+
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    getSettingMock.mockReset();
+    getSettingMock.mockImplementation(async (key: string, fallback: unknown) => {
+      await gate;
+      return memoryStore.has(key) ? memoryStore.get(key) : fallback;
+    });
+
+    const loadPromise = useWordList.getState().load();
+    const bgPromise = useWordList.getState().setBackground('Updated bg');
+    const addPromise = addWords([{ written: 'Sokuji' }]);
+
+    release();
+    await Promise.all([loadPromise, bgPromise, addPromise]);
+
+    const state = useWordList.getState();
+    expect(state.profiles.map((p) => p.id)).toEqual(['default', 'jp']);
+    expect(state.background).toBe('Updated bg');
+    expect(state.entries).toEqual([{ written: 'Palabra' }, { written: 'Sokuji' }]);
+    const stored = memoryStore.get(MEETING_PROFILES_KEY) as { profiles: Array<{ id: string; background: string; entries: unknown[] }> };
+    expect(stored.profiles.map((p) => p.id)).toEqual(['default', 'jp']);
+  });
+
+  it('targets an explicit profileId in setEntries and setBackground without clobbering another active profile', async () => {
+    const { profile: jp } = await useWordList.getState().createProfile('Design JP', {
+      background: 'JP agenda',
+      entries: [{ written: 'Kizuna AI' }],
+    });
+    expect(useWordList.getState().activeProfileId).toBe(jp.id);
+
+    expect(await useWordList.getState().setEntries([{ written: 'DefaultOnly' }], 'default')).toBe(true);
+    expect(await useWordList.getState().setBackground('Default bg', 'default')).toBe(true);
+
+    // Active profile remains jp and untouched
+    expect(useWordList.getState().activeProfileId).toBe(jp.id);
+    expect(useWordList.getState().entries).toEqual([{ written: 'Kizuna AI' }]);
+    expect(useWordList.getState().background).toBe('JP agenda');
+
+    const defaultProfile = useWordList.getState().profiles.find((p) => p.id === 'default');
+    expect(defaultProfile?.entries).toEqual([{ written: 'DefaultOnly' }]);
+    expect(defaultProfile?.background).toBe('Default bg');
+
+    // Unknown explicit profileId is rejected without modifying anything
+    expect(await useWordList.getState().setEntries([{ written: 'Ghost' }], 'missing-id')).toBe(false);
+    expect(await useWordList.getState().setBackground('Ghost bg', 'missing-id')).toBe(false);
+  });
+
+  it('propagates saved: false when persistence fails while keeping the optimistic profile for retry', async () => {
+    setSettingMock.mockResolvedValue({ success: false, error: 'disk full' });
+
+    const created = await useWordList.getState().createProfile('Unsaved');
+    expect(created.saved).toBe(false);
+    expect(useWordList.getState().profiles.some((p) => p.id === created.profile.id)).toBe(true);
+
+    const dup = await useWordList.getState().duplicateProfile(created.profile.id);
+    expect(dup?.saved).toBe(false);
+
+    const imp = await useWordList.getState().importProfile({ name: 'Imported Unsaved', entries: [] });
+    expect(imp.saved).toBe(false);
+
+    expect(await useWordList.getState().renameProfile(created.profile.id, 'Still Unsaved')).toBe(false);
   });
 });

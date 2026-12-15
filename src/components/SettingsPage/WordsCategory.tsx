@@ -48,6 +48,28 @@ export function parsePasted(text: string): WordEntry[] {
   }));
 }
 
+function parseImportedGlossary(raw: string): { name?: string; background?: string; entries: WordEntry[] } {
+  const parsed: unknown = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Invalid JSON glossary object');
+  }
+  const record = parsed as Record<string, unknown>;
+  if (!Array.isArray(record.entries)) {
+    throw new Error('Missing or invalid entries array');
+  }
+  if (record.name !== undefined && typeof record.name !== 'string') {
+    throw new Error('Invalid profile name');
+  }
+  if (record.background !== undefined && typeof record.background !== 'string') {
+    throw new Error('Invalid session background');
+  }
+  return {
+    name: record.name,
+    background: record.background,
+    entries: normaliseEntries(record.entries),
+  };
+}
+
 export function WordsCategory({ locked }: CategoryBodyProps) {
   const { t } = useTranslation();
   const profiles = useWordList((s) => s.profiles);
@@ -68,32 +90,46 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const draftProfileIdRef = useRef(activeProfileId);
 
-  useEffect(() => { if (!loaded) void useWordList.getState().load(); }, [loaded]);
+  useEffect(() => { if (!loaded) void useWordList.getState().load().catch(() => {}); }, [loaded]);
   // What is stored, when it changes outside this page (a name added from the notes), once loaded, or on profile switch;
   // a row still being filled in (nothing written yet) stays while what is stored is what the rows make.
   useEffect(() => {
-    setRows((now) => (JSON.stringify(normaliseEntries(now)) === JSON.stringify(entries) ? now : entries.map(toDraft)));
+    const switched = draftProfileIdRef.current !== activeProfileId;
+    draftProfileIdRef.current = activeProfileId;
+    setRows((now) => (!switched && JSON.stringify(normaliseEntries(now)) === JSON.stringify(entries) ? now : entries.map(toDraft)));
   }, [entries, activeProfileId]);
   useEffect(() => { setBackgroundDraft(background); }, [background, activeProfileId]);
   // A pending delete belongs to the profile it was asked for, and nothing is deleted during a session.
   useEffect(() => { setConfirmingDelete(false); }, [activeProfileId, locked]);
 
-  const flushCurrentEdits = async () => {
+  const flushCurrentEdits = async (ownerProfileId = draftProfileIdRef.current) => {
     const state = useWordList.getState();
-    if (JSON.stringify(normaliseEntries(rows)) !== JSON.stringify(state.entries)) {
-      await state.setEntries(rows);
+    const target = state.profiles.find((p) => p.id === ownerProfileId);
+    if (!target) return;
+    const currentEntries = ownerProfileId === state.activeProfileId ? state.entries : target.entries;
+    if (JSON.stringify(normaliseEntries(rows)) !== JSON.stringify(currentEntries)) {
+      await state.setEntries(rows, ownerProfileId);
     }
-    if (backgroundDraft !== state.background) {
-      await state.setBackground(backgroundDraft);
+    const fresh = useWordList.getState();
+    const freshTarget = fresh.profiles.find((p) => p.id === ownerProfileId);
+    if (!freshTarget) return;
+    const currentBackground = ownerProfileId === fresh.activeProfileId ? fresh.background : freshTarget.background;
+    if (backgroundDraft !== currentBackground) {
+      await fresh.setBackground(backgroundDraft, ownerProfileId);
     }
   };
 
   const save = (next: Draft[]) => {
     setRows(next);
+    const ownerProfileId = draftProfileIdRef.current;
+    const state = useWordList.getState();
+    const target = state.profiles.find((p) => p.id === ownerProfileId);
+    const currentEntries = ownerProfileId === state.activeProfileId ? state.entries : (target?.entries ?? state.entries);
     // Leaving a cell that changed nothing writes nothing.
-    if (JSON.stringify(normaliseEntries(next)) === JSON.stringify(useWordList.getState().entries)) return;
-    void useWordList.getState().setEntries(next);
+    if (JSON.stringify(normaliseEntries(next)) === JSON.stringify(currentEntries)) return;
+    void state.setEntries(next, ownerProfileId);
   };
   const edit = (i: number, field: keyof Draft, value: string) => setRows(rows.map((r, k) => (k === i ? { ...r, [field]: value } : r)));
   const addPasted = async () => {
@@ -123,22 +159,32 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
     setStatusMsg(null);
   };
 
+  const saveFailedMsg = () => ({
+    kind: 'err' as const,
+    text: t('settings.failedToSaveSettings', 'Failed to save settings'),
+  });
+
   const submitProfileName = async () => {
     const trimmed = profileNameInput.trim();
     if (!trimmed) return;
-    await flushCurrentEdits();
+    const ownerProfileId = draftProfileIdRef.current;
+    await flushCurrentEdits(ownerProfileId);
     if (nameModalMode === 'create') {
-      await useWordList.getState().createProfile(trimmed);
-      setStatusMsg({
-        kind: 'ok',
-        text: t('settingsPage.wordList.profile.created', 'Created profile "{{name}}".', { name: trimmed }),
-      });
+      const { saved } = await useWordList.getState().createProfile(trimmed);
+      setStatusMsg(saved
+        ? {
+          kind: 'ok',
+          text: t('settingsPage.wordList.profile.created', 'Created profile "{{name}}".', { name: trimmed }),
+        }
+        : saveFailedMsg());
     } else if (nameModalMode === 'rename' && activeProfile) {
-      await useWordList.getState().renameProfile(activeProfile.id, trimmed);
-      setStatusMsg({
-        kind: 'ok',
-        text: t('settingsPage.wordList.profile.renamed', 'Renamed to "{{name}}".', { name: trimmed }),
-      });
+      const saved = await useWordList.getState().renameProfile(activeProfile.id, trimmed);
+      setStatusMsg(saved
+        ? {
+          kind: 'ok',
+          text: t('settingsPage.wordList.profile.renamed', 'Renamed to "{{name}}".', { name: trimmed }),
+        }
+        : saveFailedMsg());
     }
     setNameModalMode(null);
     setProfileNameInput('');
@@ -146,13 +192,16 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
 
   const handleDuplicate = async () => {
     if (!activeProfile) return;
-    await flushCurrentEdits();
-    const copy = await useWordList.getState().duplicateProfile(activeProfile.id, `${nameOf(activeProfile)} (Copy)`);
-    if (copy) {
-      setStatusMsg({
-        kind: 'ok',
-        text: t('settingsPage.wordList.profile.duplicated', 'Duplicated as "{{name}}".', { name: nameOf(copy) }),
-      });
+    const ownerProfileId = draftProfileIdRef.current;
+    await flushCurrentEdits(ownerProfileId);
+    const result = await useWordList.getState().duplicateProfile(activeProfile.id, `${nameOf(activeProfile)} (Copy)`);
+    if (result) {
+      setStatusMsg(result.saved
+        ? {
+          kind: 'ok',
+          text: t('settingsPage.wordList.profile.duplicated', 'Duplicated as "{{name}}".', { name: nameOf(result.profile) }),
+        }
+        : saveFailedMsg());
     }
   };
 
@@ -162,17 +211,17 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
     setConfirmingDelete(false);
     const deletedName = nameOf(activeProfile);
     const ok = await useWordList.getState().deleteProfile(activeProfile.id);
-    if (ok) {
-      setStatusMsg({
+    setStatusMsg(ok
+      ? {
         kind: 'ok',
         text: t('settingsPage.wordList.profile.deleted', 'Deleted "{{name}}".', { name: deletedName }),
-      });
-    }
+      }
+      : saveFailedMsg());
   };
 
   const handleExport = async () => {
     if (!activeProfile) return;
-    await flushCurrentEdits();
+    await flushCurrentEdits(draftProfileIdRef.current);
     const fresh = useWordList.getState().profiles.find((p) => p.id === activeProfile.id) ?? activeProfile;
     const payload = {
       name: nameOf(fresh),
@@ -194,24 +243,26 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    const ownerProfileId = draftProfileIdRef.current;
+    await flushCurrentEdits(ownerProfileId);
     try {
       const raw = await file.text();
-      const parsed = JSON.parse(raw) as { name?: string; background?: string; entries?: WordEntry[] };
-      if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON object');
-      await flushCurrentEdits();
+      const parsed = parseImportedGlossary(raw);
       const fallbackName = file.name.replace(/\.json$/i, '');
-      const created = await useWordList.getState().importProfile({
-        name: parsed.name || fallbackName,
+      const { profile: created, saved } = await useWordList.getState().importProfile({
+        name: parsed.name?.trim() || fallbackName,
         background: parsed.background,
         entries: parsed.entries,
       });
-      setStatusMsg({
-        kind: 'ok',
-        text: t('settingsPage.wordList.profile.imported', 'Imported "{{name}}" ({{count}}).', {
-          name: created.name,
-          count: created.entries.length,
-        }),
-      });
+      setStatusMsg(saved
+        ? {
+          kind: 'ok',
+          text: t('settingsPage.wordList.profile.imported', 'Imported "{{name}}" ({{count}}).', {
+            name: created.name,
+            count: created.entries.length,
+          }),
+        }
+        : saveFailedMsg());
     } catch {
       setStatusMsg({
         kind: 'err',
@@ -384,7 +435,7 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
         <label htmlFor="words-background">{columnName.background}</label>
         <small>{t('settingsPage.wordList.backgroundHint', 'What the session is about: an agenda, a topic, who takes part.')}</small>
         <textarea id="words-background" rows={4} value={backgroundDraft} disabled={locked}
-          onChange={(e) => setBackgroundDraft(e.target.value)} onBlur={() => void useWordList.getState().setBackground(backgroundDraft)} />
+          onChange={(e) => setBackgroundDraft(e.target.value)} onBlur={() => void useWordList.getState().setBackground(backgroundDraft, draftProfileIdRef.current)} />
       </div>
 
       <table className="words-category__usage">

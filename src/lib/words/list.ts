@@ -142,6 +142,11 @@ function persistProfiles(activeId: string, profiles: readonly MeetingGlossaryPro
   return persistSetting(MEETING_PROFILES_KEY, payload);
 }
 
+export interface ProfileSaveResult {
+  profile: MeetingGlossaryProfile;
+  saved: boolean;
+}
+
 export interface WordListStore {
   profiles: MeetingGlossaryProfile[];
   activeProfileId: string;
@@ -149,177 +154,235 @@ export interface WordListStore {
   background: string;
   loaded: boolean;
   load(): Promise<void>;
-  setEntries(entries: readonly WordEntry[]): Promise<boolean>;
-  setBackground(background: string): Promise<boolean>;
+  setEntries(entries: readonly WordEntry[], profileId?: string): Promise<boolean>;
+  setBackground(background: string, profileId?: string): Promise<boolean>;
   selectProfile(id: string): Promise<boolean>;
-  createProfile(name: string, seed?: { background?: string; entries?: readonly WordEntry[] }): Promise<MeetingGlossaryProfile>;
+  createProfile(name: string, seed?: { background?: string; entries?: readonly WordEntry[] }): Promise<ProfileSaveResult>;
   renameProfile(id: string, name: string): Promise<boolean>;
   /** A copy of the profile, made active; `name` defaults to the source's stored name with " (Copy)". */
-  duplicateProfile(id: string, name?: string): Promise<MeetingGlossaryProfile | null>;
+  duplicateProfile(id: string, name?: string): Promise<ProfileSaveResult | null>;
   deleteProfile(id: string): Promise<boolean>;
-  importProfile(payload: { name?: string; background?: string; entries?: readonly WordEntry[] }): Promise<MeetingGlossaryProfile>;
+  importProfile(payload: { name?: string; background?: string; entries?: readonly WordEntry[] }): Promise<ProfileSaveResult>;
 }
 
 const initialProfile = makeDefaultProfile();
+let inFlightLoad: Promise<void> | null = null;
 
-export const useWordList = create<WordListStore>()((set, get) => ({
-  profiles: [initialProfile],
-  activeProfileId: initialProfile.id,
-  entries: [],
-  background: '',
-  loaded: false,
-
-  async load() {
-    const settingsService = ServiceFactory.getSettingsService();
-    const storedProfiles = await settingsService.getSetting<unknown>(MEETING_PROFILES_KEY, null);
-    if (
-      storedProfiles &&
-      typeof storedProfiles === 'object' &&
-      (storedProfiles as { version?: unknown }).version === 1 &&
-      Array.isArray((storedProfiles as StoredMeetingProfiles).profiles)
-    ) {
-      const seen = new Set<string>();
-      const parsed: MeetingGlossaryProfile[] = [];
-      for (const raw of (storedProfiles as StoredMeetingProfiles).profiles) {
-        const profile = normaliseProfile(raw);
-        if (profile && !seen.has(profile.id)) {
-          seen.add(profile.id);
-          parsed.push(profile);
-        }
-      }
-      if (parsed.length > 0) {
-        const storedActiveId = (storedProfiles as StoredMeetingProfiles).activeId;
-        const active = parsed.find((p) => p.id === storedActiveId) ?? parsed[0];
-        set({
-          profiles: parsed,
-          activeProfileId: active.id,
-          entries: active.entries,
-          background: active.background,
-          loaded: true,
-        });
-        return;
-      }
+export const useWordList = create<WordListStore>()((set, get) => {
+  const withHydrated = <T,>(fn: () => Promise<T>): Promise<T> => {
+    if (!get().loaded || inFlightLoad) {
+      return get().load().then(fn);
     }
+    return fn();
+  };
 
-    // Migrate legacy single word list + session background into the Default profile.
-    const [entries, background] = await Promise.all([
-      loadWordList(),
-      settingsService.getSetting<unknown>(BACKGROUND_KEY, ''),
-    ]);
-    const bg = typeof background === 'string' ? background : '';
-    const migrated = makeDefaultProfile(entries, bg);
-    set({
-      profiles: [migrated],
-      activeProfileId: migrated.id,
-      entries: migrated.entries,
-      background: migrated.background,
-      loaded: true,
-    });
-  },
+  return {
+    profiles: [initialProfile],
+    activeProfileId: initialProfile.id,
+    entries: [],
+    background: '',
+    loaded: false,
 
-  setEntries(entries) {
-    const kept = normaliseEntries(entries);
-    const { profiles, activeProfileId } = get();
-    const now = Date.now();
-    const hasActive = profiles.some((p) => p.id === activeProfileId);
-    const base = hasActive ? profiles : [makeDefaultProfile(), ...profiles];
-    const targetId = hasActive ? activeProfileId : base[0].id;
-    const nextProfiles = base.map((p) =>
-      p.id === targetId ? { ...p, entries: kept, updatedAt: now } : p,
-    );
-    set({ activeProfileId: targetId, entries: kept, profiles: nextProfiles });
-    return persistProfiles(targetId, nextProfiles);
-  },
+    load() {
+      if (inFlightLoad) return inFlightLoad;
+      if (get().loaded) return Promise.resolve();
+      let current: Promise<void> | null = null;
+      const promise = (async () => {
+        try {
+          const settingsService = ServiceFactory.getSettingsService();
+          const storedProfiles = await settingsService.getSetting<unknown>(MEETING_PROFILES_KEY, null);
+          if (
+            storedProfiles &&
+            typeof storedProfiles === 'object' &&
+            (storedProfiles as { version?: unknown }).version === 1 &&
+            Array.isArray((storedProfiles as StoredMeetingProfiles).profiles)
+          ) {
+            const seen = new Set<string>();
+            const parsed: MeetingGlossaryProfile[] = [];
+            for (const raw of (storedProfiles as StoredMeetingProfiles).profiles) {
+              const profile = normaliseProfile(raw);
+              if (profile && !seen.has(profile.id)) {
+                seen.add(profile.id);
+                parsed.push(profile);
+              }
+            }
+            if (parsed.length > 0) {
+              const storedActiveId = (storedProfiles as StoredMeetingProfiles).activeId;
+              const active = parsed.find((p) => p.id === storedActiveId) ?? parsed[0];
+              set({
+                profiles: parsed,
+                activeProfileId: active.id,
+                entries: active.entries,
+                background: active.background,
+                loaded: true,
+              });
+              return;
+            }
+          }
 
-  setBackground(background) {
-    const { profiles, activeProfileId } = get();
-    const now = Date.now();
-    const hasActive = profiles.some((p) => p.id === activeProfileId);
-    const base = hasActive ? profiles : [makeDefaultProfile(), ...profiles];
-    const targetId = hasActive ? activeProfileId : base[0].id;
-    const nextProfiles = base.map((p) =>
-      p.id === targetId ? { ...p, background, updatedAt: now } : p,
-    );
-    set({ activeProfileId: targetId, background, profiles: nextProfiles });
-    return persistProfiles(targetId, nextProfiles);
-  },
+          // Migrate legacy single word list + session background into the Default profile.
+          const [entries, background] = await Promise.all([
+            loadWordList(),
+            settingsService.getSetting<unknown>(BACKGROUND_KEY, ''),
+          ]);
+          const bg = typeof background === 'string' ? background : '';
+          const migrated = makeDefaultProfile(entries, bg);
+          set({
+            profiles: [migrated],
+            activeProfileId: migrated.id,
+            entries: migrated.entries,
+            background: migrated.background,
+            loaded: true,
+          });
+        } finally {
+          if (inFlightLoad === current) inFlightLoad = null;
+        }
+      })();
+      current = promise;
+      inFlightLoad = promise;
+      return promise;
+    },
 
-  selectProfile(id) {
-    const { profiles } = get();
-    const target = profiles.find((p) => p.id === id);
-    if (!target) return Promise.resolve(false);
-    set({
-      activeProfileId: target.id,
-      entries: target.entries,
-      background: target.background,
-    });
-    return persistProfiles(target.id, profiles);
-  },
+    setEntries(entries, profileId) {
+      return withHydrated(() => {
+        const kept = normaliseEntries(entries);
+        const { profiles, activeProfileId } = get();
+        const now = Date.now();
+        const requestedId = profileId ?? activeProfileId;
+        const hasTarget = profiles.some((p) => p.id === requestedId);
+        if (profileId && !hasTarget) return Promise.resolve(false);
+        const base = hasTarget ? profiles : [makeDefaultProfile(), ...profiles];
+        const targetId = hasTarget ? requestedId : base[0].id;
+        const nextProfiles = base.map((p) =>
+          p.id === targetId ? { ...p, entries: kept, updatedAt: now } : p,
+        );
+        const nextActiveId = profileId ? activeProfileId : targetId;
+        const patch: Partial<WordListStore> = { profiles: nextProfiles };
+        if (!profileId) {
+          patch.activeProfileId = targetId;
+          patch.entries = kept;
+        } else if (targetId === activeProfileId) {
+          patch.entries = kept;
+        }
+        set(patch);
+        return persistProfiles(nextActiveId, nextProfiles);
+      });
+    },
 
-  async createProfile(name, seed) {
-    const trimmed = name.trim() || `Meeting ${get().profiles.length + 1}`;
-    const created: MeetingGlossaryProfile = {
-      id: makeProfileId(),
-      name: trimmed,
-      background: seed?.background ?? '',
-      entries: normaliseEntries(seed?.entries ?? []),
-      updatedAt: Date.now(),
-    };
-    const nextProfiles = [...get().profiles, created];
-    set({
-      profiles: nextProfiles,
-      activeProfileId: created.id,
-      entries: created.entries,
-      background: created.background,
-    });
-    await persistProfiles(created.id, nextProfiles);
-    return created;
-  },
+    setBackground(background, profileId) {
+      return withHydrated(() => {
+        const { profiles, activeProfileId } = get();
+        const now = Date.now();
+        const requestedId = profileId ?? activeProfileId;
+        const hasTarget = profiles.some((p) => p.id === requestedId);
+        if (profileId && !hasTarget) return Promise.resolve(false);
+        const base = hasTarget ? profiles : [makeDefaultProfile(), ...profiles];
+        const targetId = hasTarget ? requestedId : base[0].id;
+        const nextProfiles = base.map((p) =>
+          p.id === targetId ? { ...p, background, updatedAt: now } : p,
+        );
+        const nextActiveId = profileId ? activeProfileId : targetId;
+        const patch: Partial<WordListStore> = { profiles: nextProfiles };
+        if (!profileId) {
+          patch.activeProfileId = targetId;
+          patch.background = background;
+        } else if (targetId === activeProfileId) {
+          patch.background = background;
+        }
+        set(patch);
+        return persistProfiles(nextActiveId, nextProfiles);
+      });
+    },
 
-  renameProfile(id, name) {
-    const trimmed = name.trim();
-    if (!trimmed) return Promise.resolve(false);
-    const { profiles, activeProfileId } = get();
-    if (!profiles.some((p) => p.id === id)) return Promise.resolve(false);
-    const now = Date.now();
-    const nextProfiles = profiles.map((p) =>
-      p.id === id ? { ...p, name: trimmed, updatedAt: now } : p,
-    );
-    set({ profiles: nextProfiles });
-    return persistProfiles(activeProfileId, nextProfiles);
-  },
+    selectProfile(id) {
+      return withHydrated(() => {
+        const { profiles } = get();
+        const target = profiles.find((p) => p.id === id);
+        if (!target) return Promise.resolve(false);
+        set({
+          activeProfileId: target.id,
+          entries: target.entries,
+          background: target.background,
+        });
+        return persistProfiles(target.id, profiles);
+      });
+    },
 
-  async duplicateProfile(id, name) {
-    const source = get().profiles.find((p) => p.id === id);
-    if (!source) return null;
-    return get().createProfile(name?.trim() || `${source.name} (Copy)`, {
-      background: source.background,
-      entries: source.entries,
-    });
-  },
+    createProfile(name, seed) {
+      return withHydrated(async () => {
+        const trimmed = name.trim() || `Meeting ${get().profiles.length + 1}`;
+        const created: MeetingGlossaryProfile = {
+          id: makeProfileId(),
+          name: trimmed,
+          background: seed?.background ?? '',
+          entries: normaliseEntries(seed?.entries ?? []),
+          updatedAt: Date.now(),
+        };
+        const nextProfiles = [...get().profiles, created];
+        set({
+          profiles: nextProfiles,
+          activeProfileId: created.id,
+          entries: created.entries,
+          background: created.background,
+        });
+        const saved = await persistProfiles(created.id, nextProfiles);
+        return { profile: created, saved };
+      });
+    },
 
-  deleteProfile(id) {
-    const { profiles, activeProfileId } = get();
-    if (profiles.length <= 1) return Promise.resolve(false);
-    const nextProfiles = profiles.filter((p) => p.id !== id);
-    if (nextProfiles.length === profiles.length) return Promise.resolve(false);
-    const nextActive = nextProfiles.find((p) => p.id === activeProfileId) ?? nextProfiles[0];
-    set({
-      profiles: nextProfiles,
-      activeProfileId: nextActive.id,
-      entries: nextActive.entries,
-      background: nextActive.background,
-    });
-    return persistProfiles(nextActive.id, nextProfiles);
-  },
+    renameProfile(id, name) {
+      const trimmed = name.trim();
+      if (!trimmed) return Promise.resolve(false);
+      return withHydrated(() => {
+        const { profiles, activeProfileId } = get();
+        if (!profiles.some((p) => p.id === id)) return Promise.resolve(false);
+        const now = Date.now();
+        const nextProfiles = profiles.map((p) =>
+          p.id === id ? { ...p, name: trimmed, updatedAt: now } : p,
+        );
+        set({ profiles: nextProfiles });
+        return persistProfiles(activeProfileId, nextProfiles);
+      });
+    },
 
-  async importProfile(payload) {
-    const name = text(payload.name) || `Imported Meeting ${get().profiles.length + 1}`;
-    const background = typeof payload.background === 'string' ? payload.background : '';
-    const entries = normaliseEntries(payload.entries ?? []);
-    return get().createProfile(name, { background, entries });
-  },
-}));
+    duplicateProfile(id, name) {
+      return withHydrated(async () => {
+        const source = get().profiles.find((p) => p.id === id);
+        if (!source) return null;
+        return get().createProfile(name?.trim() || `${source.name} (Copy)`, {
+          background: source.background,
+          entries: source.entries,
+        });
+      });
+    },
+
+    deleteProfile(id) {
+      return withHydrated(() => {
+        const { profiles, activeProfileId } = get();
+        if (profiles.length <= 1) return Promise.resolve(false);
+        const nextProfiles = profiles.filter((p) => p.id !== id);
+        if (nextProfiles.length === profiles.length) return Promise.resolve(false);
+        const nextActive = nextProfiles.find((p) => p.id === activeProfileId) ?? nextProfiles[0];
+        set({
+          profiles: nextProfiles,
+          activeProfileId: nextActive.id,
+          entries: nextActive.entries,
+          background: nextActive.background,
+        });
+        return persistProfiles(nextActive.id, nextProfiles);
+      });
+    },
+
+    importProfile(payload) {
+      return withHydrated(async () => {
+        const name = text(payload.name) || `Imported Meeting ${get().profiles.length + 1}`;
+        const background = typeof payload.background === 'string' ? payload.background : '';
+        const entries = normaliseEntries(payload.entries ?? []);
+        return get().createProfile(name, { background, entries });
+      });
+    },
+  };
+});
 
 /**
  * One entry into a list: appended, or into the entry already written that way: a translation given replaces the one
@@ -343,7 +406,11 @@ function merged(entries: readonly WordEntry[], added: WordEntry): WordEntry[] {
 export function addWords(entries: readonly WordEntry[]): Promise<boolean> {
   const added = normaliseEntries(entries);
   if (added.length === 0) return Promise.resolve(false);
-  return useWordList.getState().setEntries(added.reduce(merged, useWordList.getState().entries));
+  const apply = () => useWordList.getState().setEntries(added.reduce(merged, useWordList.getState().entries));
+  if (!useWordList.getState().loaded || inFlightLoad) {
+    return useWordList.getState().load().then(apply);
+  }
+  return apply();
 }
 
 /** Adds one entry: appended, or merged into the entry already written that way. */

@@ -107,6 +107,31 @@ describe('plural forms', () => {
     expect(t('history.space', { size: '1 MB', count: 3 })).toBe(catalog('ru')['history.space'].replace('{{size}}', '1 MB').replace('{{count}}', '3'));
     expect(t('history.space', { size: '1 MB', count: 1 })).toBe(catalog('ru')['history.space_one'].replace('{{size}}', '1 MB').replace('{{count}}', '1'));
   });
+
+  it('uses Slavic one/few/many plural forms for meeting glossary term counts (pl, ru, uk)', async () => {
+    await Promise.all([loadTranslation('pl'), loadTranslation('ru'), loadTranslation('uk')]);
+    const tPl = i18n.getFixedT('pl');
+    expect(tPl('settingsPage.wordList.profile.termCount', { count: 0 })).toBe('0 terminów');
+    expect(tPl('settingsPage.wordList.profile.termCount', { count: 1 })).toBe('1 termin');
+    expect(tPl('settingsPage.wordList.profile.termCount', { count: 2 })).toBe('2 terminy');
+    expect(tPl('settingsPage.wordList.profile.termCount', { count: 5 })).toBe('5 terminów');
+
+    const tRu = i18n.getFixedT('ru');
+    expect(tRu('settingsPage.wordList.profile.termCount', { count: 0 })).toBe('0 терминов');
+    expect(tRu('settingsPage.wordList.profile.termCount', { count: 1 })).toBe('1 термин');
+    expect(tRu('settingsPage.wordList.profile.termCount', { count: 2 })).toBe('2 термина');
+    expect(tRu('settingsPage.wordList.profile.termCount', { count: 5 })).toBe('5 терминов');
+    expect(tRu('settingsPage.wordList.profile.termCount', { count: 21 })).toBe('21 термин');
+    expect(tRu('settingsPage.wordList.profile.termCount', { count: 22 })).toBe('22 термина');
+
+    const tUk = i18n.getFixedT('uk');
+    expect(tUk('settingsPage.wordList.profile.termCount', { count: 0 })).toBe('0 термінів');
+    expect(tUk('settingsPage.wordList.profile.termCount', { count: 1 })).toBe('1 термін');
+    expect(tUk('settingsPage.wordList.profile.termCount', { count: 2 })).toBe('2 терміни');
+    expect(tUk('settingsPage.wordList.profile.termCount', { count: 5 })).toBe('5 термінів');
+    expect(tUk('settingsPage.wordList.profile.termCount', { count: 21 })).toBe('21 термін');
+    expect(tUk('settingsPage.wordList.profile.termCount', { count: 22 })).toBe('22 терміни');
+  });
 });
 
 describe('the new settings are translated in every pack', () => {

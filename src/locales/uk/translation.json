@@ -2201,6 +2201,8 @@
         "popoverTitle": "Профілі глосарія",
         "locked": "Заблоковано під час сесії",
         "termCount_one": "{{count}} термін",
+        "termCount_few": "{{count}} терміни",
+        "termCount_many": "{{count}} термінів",
         "termCount": "{{count}} термінів",
         "hasBackground": "контекст",
         "manage": "Керувати глосаріями…"

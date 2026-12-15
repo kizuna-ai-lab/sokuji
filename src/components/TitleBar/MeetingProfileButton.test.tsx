@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, act, cleanup, waitFor } from '@testing-library/react';
 
 const env = vi.hoisted(() => ({
   locked: false,
@@ -80,5 +80,23 @@ describe('MeetingProfileButton', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Manage glossaries…' }));
 
     expect(env.navigateToSettings).toHaveBeenCalledWith('words');
+  });
+
+  it('moves keyboard focus into the popup on open and returns it to the trigger on close', async () => {
+    render(<MeetingProfileButton />);
+    const trigger = screen.getByRole('button', { name: 'Glossary profile: Default' });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole('dialog', { name: 'Glossary profiles' });
+    await waitFor(() => {
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    });
+
+    fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Glossary profiles' })).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
   });
 });

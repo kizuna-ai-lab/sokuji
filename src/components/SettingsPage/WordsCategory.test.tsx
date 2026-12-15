@@ -7,7 +7,7 @@ const { stored, getSetting, setSetting } = vi.hoisted(() => {
   return {
     stored,
     getSetting: vi.fn(async (key: string, def: unknown) => (stored.has(key) ? stored.get(key) : def)),
-    setSetting: vi.fn(async (key: string, value: unknown) => { stored.set(key, value); return { success: true }; }),
+    setSetting: vi.fn(async (key: string, value: unknown): Promise<{ success: boolean; error?: string }> => { stored.set(key, value); return { success: true }; }),
   };
 });
 vi.mock('../../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsService: () => ({ getSetting, setSetting }) } }));
@@ -27,6 +27,8 @@ const storedEntries = () => storedActive()?.entries;
 beforeEach(() => {
   cleanup();
   stored.clear();
+  setSetting.mockReset();
+  setSetting.mockImplementation(async (key: string, value: unknown) => { stored.set(key, value); return { success: true }; });
   const initialEntries = [{ written: 'Soniox' }];
   useWordList.setState({
     profiles: [{ id: 'default', name: 'Default', background: '', entries: initialEntries, updatedAt: 0 }],
@@ -158,5 +160,112 @@ describe('the word list in the settings', () => {
     await settle();
     expect(useWordList.getState().activeProfileId).toBe('default');
     expect(useWordList.getState().entries).toEqual([{ written: 'Soniox' }]);
+  });
+
+  it('validates imported glossary JSON shapes and preserves valid empty exports', async () => {
+    const { container } = render(<WordsCategory locked={false} />);
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const makeFile = (content: string, name = 'glossary.json') => ({
+      name,
+      text: vi.fn(async () => content),
+    });
+
+    // Reject JSON array root
+    fireEvent.change(input, { target: { files: [makeFile('[]', 'array.json')] } });
+    await settle();
+    expect(screen.getByText(/Could not import file/)).toBeTruthy();
+    expect(useWordList.getState().profiles).toHaveLength(1);
+
+    // Reject non-array entries
+    fireEvent.change(input, { target: { files: [makeFile('{"entries":"wrong"}', 'bad-entries.json')] } });
+    await settle();
+    expect(screen.getByText(/Could not import file/)).toBeTruthy();
+    expect(useWordList.getState().profiles).toHaveLength(1);
+
+    // Reject non-string name or background
+    fireEvent.change(input, { target: { files: [makeFile('{"name":123,"entries":[]}', 'bad-name.json')] } });
+    await settle();
+    expect(screen.getByText(/Could not import file/)).toBeTruthy();
+    expect(useWordList.getState().profiles).toHaveLength(1);
+
+    // Accept valid empty export
+    fireEvent.change(input, { target: { files: [makeFile('{"entries":[]}', 'empty-export.json')] } });
+    await settle();
+    expect(screen.getByText(/Imported "empty-export" \(0\)/)).toBeTruthy();
+    expect(useWordList.getState().profiles).toHaveLength(2);
+    expect(useWordList.getState().entries).toEqual([]);
+  });
+
+  it('flushes draft edits to their original profile before reading an imported file', async () => {
+    useWordList.setState({
+      profiles: [
+        { id: 'default', name: 'Default', background: 'Original default', entries: [{ written: 'Soniox' }], updatedAt: 1 },
+        { id: 'other', name: 'Other', background: 'Original other', entries: [{ written: 'LiveKit' }], updatedAt: 2 },
+      ],
+      activeProfileId: 'default',
+      entries: [{ written: 'Soniox' }],
+      background: 'Original default',
+      loaded: true,
+    });
+
+    const { container } = render(<WordsCategory locked={false} />);
+    fireEvent.change(screen.getByLabelText('Session background'), { target: { value: 'Edited default draft' } });
+
+    let resolveText!: (v: string) => void;
+    const textPromise = new Promise<string>((r) => { resolveText = r; });
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { files: [{ name: 'imported.json', text: () => textPromise }] },
+    });
+    await settle();
+
+    // Switch active profile externally while file.text() is still pending
+    await act(async () => {
+      await useWordList.getState().selectProfile('other');
+    });
+
+    resolveText(JSON.stringify({ name: 'Imported', background: 'Imp bg', entries: [] }));
+    await settle();
+
+    const profiles = useWordList.getState().profiles;
+    expect(profiles.find((p) => p.id === 'default')?.background).toBe('Edited default draft');
+    expect(profiles.find((p) => p.id === 'other')?.background).toBe('Original other');
+    expect(profiles.find((p) => p.name === 'Imported')?.background).toBe('Imp bg');
+  });
+
+  it('does not show success status when profile persistence fails', async () => {
+    setSetting.mockResolvedValue({ success: false, error: 'quota exceeded' });
+    const { container } = render(<WordsCategory locked={false} />);
+
+    // Create fails to persist
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
+    fireEvent.change(screen.getByLabelText('New glossary profile name'), { target: { value: 'Unsaved Profile' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(screen.queryByText(/Created profile/)).toBeNull();
+    expect(screen.getByText('Failed to save settings')).toBeTruthy();
+
+    // Rename fails to persist
+    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    fireEvent.change(screen.getByLabelText('Rename glossary profile'), { target: { value: 'Renamed Unsaved' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(screen.queryByText(/Renamed to/)).toBeNull();
+    expect(screen.getByText('Failed to save settings')).toBeTruthy();
+
+    // Duplicate fails to persist
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+    await settle();
+    expect(screen.queryByText(/Duplicated as/)).toBeNull();
+    expect(screen.getByText('Failed to save settings')).toBeTruthy();
+
+    // Import fails to persist
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { files: [{ name: 'imp.json', text: async () => '{"entries":[]}' }] },
+    });
+    await settle();
+    expect(screen.queryByText(/Imported "imp"/)).toBeNull();
+    expect(screen.getByText('Failed to save settings')).toBeTruthy();
   });
 });

@@ -2201,6 +2201,8 @@
         "popoverTitle": "Профили глоссария",
         "locked": "Заблокировано на время сессии",
         "termCount_one": "{{count}} термин",
+        "termCount_few": "{{count}} термина",
+        "termCount_many": "{{count}} терминов",
         "termCount": "{{count}} терминов",
         "hasBackground": "контекст",
         "manage": "Управление глоссариями…"

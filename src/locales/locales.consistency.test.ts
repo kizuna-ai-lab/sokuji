@@ -37,15 +37,29 @@ const locales = Object.entries(catalogs)
   .map(([path, mod]) => [path.split('/')[1], flatten(mod.default)] as const)
   .filter(([lang]) => lang !== 'en');
 
+const EXTRA_PLURAL_RE = /^(.+)_(zero|two|few|many|other)$/;
+const pluralBaseIfAllowed = (lang: string, key: string): string | null => {
+  const m = EXTRA_PLURAL_RE.exec(key);
+  if (!m) return null;
+  const [, base, category] = m;
+  if (EN[base] === undefined || EN[`${base}_one`] === undefined) return null;
+  const supported = new Intl.PluralRules(lang.replace('_', '-')).resolvedOptions().pluralCategories;
+  return supported.includes(category as Intl.LDMLPluralRule) ? base : null;
+};
+
 describe('locale catalogs stay in lockstep with en', () => {
-  it.each(locales)('%s has exactly en\'s keys — no missing, no stale', (_lang, cat) => {
-    expect(Object.keys(cat).sort()).toEqual(Object.keys(EN).sort());
+  it.each(locales)('%s has exactly en\'s keys (plus valid CLDR plural forms) — no missing, no stale', (lang, cat) => {
+    const baseKeys = Object.keys(cat).filter((k) => EN[k] !== undefined || pluralBaseIfAllowed(lang, k) === null);
+    expect(baseKeys.sort()).toEqual(Object.keys(EN).sort());
   });
 
-  it.each(locales)('%s preserves every en placeholder verbatim', (_lang, cat) => {
-    const broken = Object.keys(EN)
-      .filter(k => cat[k] !== undefined)
-      .map(k => ({ k, want: placeholders(EN[k]), got: placeholders(cat[k]) }))
+  it.each(locales)('%s preserves every en placeholder verbatim', (lang, cat) => {
+    const broken = Object.keys(cat)
+      .map((k) => {
+        const refKey = EN[k] !== undefined ? k : pluralBaseIfAllowed(lang, k);
+        return refKey ? { k, want: placeholders(EN[refKey]), got: placeholders(cat[k]) } : null;
+      })
+      .filter((item): item is { k: string; want: string[]; got: string[] } => item !== null)
       .filter(({ want, got }) => JSON.stringify(want) !== JSON.stringify(got));
     expect(broken).toEqual([]);
   });

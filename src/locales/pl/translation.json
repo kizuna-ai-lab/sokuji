@@ -2201,7 +2201,9 @@
         "popoverTitle": "Profile słownika",
         "locked": "Zablokowane podczas sesji",
         "termCount_one": "{{count}} termin",
-        "termCount": "{{count}} terminy",
+        "termCount_few": "{{count}} terminy",
+        "termCount_many": "{{count}} terminów",
+        "termCount": "{{count}} terminów",
         "hasBackground": "kontekst",
         "manage": "Zarządzaj słownikami…"
       }
