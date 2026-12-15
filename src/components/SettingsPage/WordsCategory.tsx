@@ -63,10 +63,37 @@ function parseImportedGlossary(raw: string): { name?: string; background?: strin
   if (record.background !== undefined && typeof record.background !== 'string') {
     throw new Error('Invalid session background');
   }
+  const validatedEntries: WordEntry[] = record.entries.map((row) => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) {
+      throw new Error('Invalid glossary entry');
+    }
+    const entry = row as Record<string, unknown>;
+    if (typeof entry.written !== 'string' || entry.written.trim().length === 0) {
+      throw new Error('Invalid glossary entry written field');
+    }
+    if (entry.translation !== undefined && typeof entry.translation !== 'string') {
+      throw new Error('Invalid glossary entry translation field');
+    }
+    let heardAs: string | undefined;
+    if (entry.heardAs !== undefined) {
+      if (typeof entry.heardAs === 'string') {
+        heardAs = entry.heardAs;
+      } else if (Array.isArray(entry.heardAs) && entry.heardAs.every((h) => typeof h === 'string')) {
+        heardAs = entry.heardAs.join(', ');
+      } else {
+        throw new Error('Invalid glossary entry heardAs field');
+      }
+    }
+    return {
+      written: entry.written,
+      ...(entry.translation !== undefined ? { translation: entry.translation } : {}),
+      ...(heardAs !== undefined ? { heardAs } : {}),
+    };
+  });
   return {
     name: record.name,
     background: record.background,
-    entries: normaliseEntries(record.entries),
+    entries: normaliseEntries(validatedEntries),
   };
 }
 
@@ -80,7 +107,7 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
 
   const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? profiles[0];
   const defaultName = t('settingsPage.wordList.profile.defaultName', 'Default');
-  const nameOf = (p: { id: string; name: string }) => profileDisplayName(p, defaultName);
+  const nameOf = (p: { id: string; name: string; isDefaultName?: boolean }) => profileDisplayName(p, defaultName);
 
   const [rows, setRows] = useState<Draft[]>(() => entries.map(toDraft));
   const [backgroundDraft, setBackgroundDraft] = useState(background);
@@ -106,6 +133,7 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
 
   const flushCurrentEdits = async (ownerProfileId = draftProfileIdRef.current) => {
     const state = useWordList.getState();
+    if (!state.loaded) return;
     const target = state.profiles.find((p) => p.id === ownerProfileId);
     if (!target) return;
     const currentEntries = ownerProfileId === state.activeProfileId ? state.entries : target.entries;
@@ -177,6 +205,7 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
           text: t('settingsPage.wordList.profile.created', 'Created profile "{{name}}".', { name: trimmed }),
         }
         : saveFailedMsg());
+      if (!saved) return;
     } else if (nameModalMode === 'rename' && activeProfile) {
       const saved = await useWordList.getState().renameProfile(activeProfile.id, trimmed);
       setStatusMsg(saved
@@ -185,6 +214,7 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
           text: t('settingsPage.wordList.profile.renamed', 'Renamed to "{{name}}".', { name: trimmed }),
         }
         : saveFailedMsg());
+      if (!saved) return;
     }
     setNameModalMode(null);
     setProfileNameInput('');
@@ -195,14 +225,12 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
     const ownerProfileId = draftProfileIdRef.current;
     await flushCurrentEdits(ownerProfileId);
     const result = await useWordList.getState().duplicateProfile(activeProfile.id, `${nameOf(activeProfile)} (Copy)`);
-    if (result) {
-      setStatusMsg(result.saved
-        ? {
-          kind: 'ok',
-          text: t('settingsPage.wordList.profile.duplicated', 'Duplicated as "{{name}}".', { name: nameOf(result.profile) }),
-        }
-        : saveFailedMsg());
-    }
+    setStatusMsg(result?.saved
+      ? {
+        kind: 'ok',
+        text: t('settingsPage.wordList.profile.duplicated', 'Duplicated as "{{name}}".', { name: nameOf(result.profile) }),
+      }
+      : saveFailedMsg());
   };
 
   /** Deleting takes the profile's words and background with it, so it is asked for and then confirmed. */
@@ -220,9 +248,25 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
   };
 
   const handleExport = async () => {
-    if (!activeProfile) return;
-    await flushCurrentEdits(draftProfileIdRef.current);
-    const fresh = useWordList.getState().profiles.find((p) => p.id === activeProfile.id) ?? activeProfile;
+    const wasLoaded = useWordList.getState().loaded;
+    try {
+      await useWordList.getState().load();
+    } catch {
+      // Handled by !loaded check below.
+    }
+    if (!useWordList.getState().loaded) {
+      setStatusMsg(saveFailedMsg());
+      return;
+    }
+    if (wasLoaded) {
+      await flushCurrentEdits(draftProfileIdRef.current);
+    }
+    const state = useWordList.getState();
+    const targetId = wasLoaded ? draftProfileIdRef.current : state.activeProfileId;
+    const fresh = state.profiles.find((p) => p.id === targetId)
+      ?? state.profiles.find((p) => p.id === state.activeProfileId)
+      ?? state.profiles[0];
+    if (!fresh) return;
     const payload = {
       name: nameOf(fresh),
       background: fresh.background,

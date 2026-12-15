@@ -27,11 +27,13 @@ const storedEntries = () => storedActive()?.entries;
 beforeEach(() => {
   cleanup();
   stored.clear();
+  getSetting.mockReset();
+  getSetting.mockImplementation(async (key: string, def: unknown) => (stored.has(key) ? stored.get(key) : def));
   setSetting.mockReset();
   setSetting.mockImplementation(async (key: string, value: unknown) => { stored.set(key, value); return { success: true }; });
   const initialEntries = [{ written: 'Soniox' }];
   useWordList.setState({
-    profiles: [{ id: 'default', name: 'Default', background: '', entries: initialEntries, updatedAt: 0 }],
+    profiles: [{ id: 'default', name: 'Default', background: '', entries: initialEntries, updatedAt: 0, isDefaultName: true }],
     activeProfileId: 'default',
     entries: initialEntries,
     background: '',
@@ -188,6 +190,23 @@ describe('the word list in the settings', () => {
     expect(screen.getByText(/Could not import file/)).toBeTruthy();
     expect(useWordList.getState().profiles).toHaveLength(1);
 
+    // Reject invalid entry rows instead of silently discarding them
+    fireEvent.change(input, { target: { files: [makeFile('{"entries":[{"written":42}]}', 'bad-row.json')] } });
+    await settle();
+    expect(screen.getByText(/Could not import file/)).toBeTruthy();
+    expect(screen.queryByText(/Imported/)).toBeNull();
+    expect(useWordList.getState().profiles).toHaveLength(1);
+
+    fireEvent.change(input, { target: { files: [makeFile('{"entries":[null]}', 'null-row.json')] } });
+    await settle();
+    expect(screen.getByText(/Could not import file/)).toBeTruthy();
+    expect(useWordList.getState().profiles).toHaveLength(1);
+
+    fireEvent.change(input, { target: { files: [makeFile('{"entries":[{"written":"Sokuji","heardAs":123}]}', 'bad-heard.json')] } });
+    await settle();
+    expect(screen.getByText(/Could not import file/)).toBeTruthy();
+    expect(useWordList.getState().profiles).toHaveLength(1);
+
     // Accept valid empty export
     fireEvent.change(input, { target: { files: [makeFile('{"entries":[]}', 'empty-export.json')] } });
     await settle();
@@ -233,39 +252,150 @@ describe('the word list in the settings', () => {
     expect(profiles.find((p) => p.name === 'Imported')?.background).toBe('Imp bg');
   });
 
-  it('does not show success status when profile persistence fails', async () => {
-    setSetting.mockResolvedValue({ success: false, error: 'quota exceeded' });
-    const { container } = render(<WordsCategory locked={false} />);
+  it('waits for pending hydration before exporting and does not download when load fails', async () => {
+    stored.set(MEETING_PROFILES_KEY, {
+      version: 1,
+      activeId: 'jp',
+      profiles: [
+        { id: 'default', name: 'Default', background: '', entries: [], updatedAt: 1, isDefaultName: true },
+        { id: 'jp', name: 'Design JP', background: 'JP review', entries: [{ written: 'Kizuna AI' }], updatedAt: 2 },
+      ],
+    });
+    useWordList.setState({
+      profiles: [{ id: 'default', name: 'Default', background: '', entries: [], updatedAt: 0, isDefaultName: true }],
+      activeProfileId: 'default',
+      entries: [],
+      background: '',
+      loaded: false,
+    });
 
-    // Create fails to persist
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    getSetting.mockImplementation(async (key: string, def: unknown) => {
+      await gate;
+      return stored.has(key) ? stored.get(key) : def;
+    });
+
+    let exportedBlob: Blob | null = null;
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockImplementation((b: Blob | MediaSource) => {
+      exportedBlob = b as Blob;
+      return 'blob:glossary';
+    });
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    try {
+      render(<WordsCategory locked={false} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+      await settle();
+      // Still waiting for hydration: no download yet.
+      expect(createObjectURL).not.toHaveBeenCalled();
+
+      release();
+      await settle();
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(anchorClick).toHaveBeenCalledTimes(1);
+      const blobText = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsText(exportedBlob!);
+      });
+      const exportedJson = JSON.parse(blobText) as { name: string; background: string; entries: unknown[] };
+      expect(exportedJson).toEqual({
+        name: 'Design JP',
+        background: 'JP review',
+        entries: [{ written: 'Kizuna AI' }],
+      });
+
+      // Load failure: Export must show an error and must not download an empty file.
+      cleanup();
+      createObjectURL.mockClear();
+      anchorClick.mockClear();
+      useWordList.setState({
+        profiles: [{ id: 'default', name: 'Default', background: '', entries: [], updatedAt: 0, isDefaultName: true }],
+        activeProfileId: 'default',
+        entries: [],
+        background: '',
+        loaded: false,
+      });
+      getSetting.mockRejectedValue(new Error('storage offline'));
+
+      render(<WordsCategory locked={false} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+      await settle();
+      expect(createObjectURL).not.toHaveBeenCalled();
+      expect(anchorClick).not.toHaveBeenCalled();
+      expect(screen.getByText('Failed to save settings')).toBeTruthy();
+    } finally {
+      createObjectURL.mockRestore();
+      revokeObjectURL.mockRestore();
+      anchorClick.mockRestore();
+    }
+  });
+
+  it('reports its own save failure when creating a profile fails and keeps the name input open for retry', async () => {
+    setSetting.mockResolvedValue({ success: false, error: 'quota exceeded' });
+    render(<WordsCategory locked={false} />);
+    setSetting.mockClear();
+
     fireEvent.click(screen.getByRole('button', { name: 'New' }));
     fireEvent.change(screen.getByLabelText('New glossary profile name'), { target: { value: 'Unsaved Profile' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await settle();
+
+    expect(setSetting).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/Created profile/)).toBeNull();
     expect(screen.getByText('Failed to save settings')).toBeTruthy();
+    expect((screen.getByLabelText('New glossary profile name') as HTMLInputElement).value).toBe('Unsaved Profile');
+    expect(useWordList.getState().profiles).toHaveLength(1);
+  });
 
-    // Rename fails to persist
+  it('reports its own save failure when renaming a profile fails and keeps the name input open for retry', async () => {
+    setSetting.mockResolvedValue({ success: false, error: 'quota exceeded' });
+    render(<WordsCategory locked={false} />);
+    setSetting.mockClear();
+
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
     fireEvent.change(screen.getByLabelText('Rename glossary profile'), { target: { value: 'Renamed Unsaved' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await settle();
+
+    expect(setSetting).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/Renamed to/)).toBeNull();
     expect(screen.getByText('Failed to save settings')).toBeTruthy();
+    expect((screen.getByLabelText('Rename glossary profile') as HTMLInputElement).value).toBe('Renamed Unsaved');
+    expect(useWordList.getState().profiles[0].name).toBe('Default');
+  });
 
-    // Duplicate fails to persist
+  it('reports its own save failure when duplicating a profile fails', async () => {
+    setSetting.mockResolvedValue({ success: false, error: 'quota exceeded' });
+    render(<WordsCategory locked={false} />);
+    setSetting.mockClear();
+
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
     await settle();
+
+    expect(setSetting).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/Duplicated as/)).toBeNull();
     expect(screen.getByText('Failed to save settings')).toBeTruthy();
+    expect(useWordList.getState().profiles).toHaveLength(1);
+  });
 
-    // Import fails to persist
+  it('reports its own save failure when importing a profile fails', async () => {
+    setSetting.mockResolvedValue({ success: false, error: 'quota exceeded' });
+    const { container } = render(<WordsCategory locked={false} />);
+    setSetting.mockClear();
+
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, {
       target: { files: [{ name: 'imp.json', text: async () => '{"entries":[]}' }] },
     });
     await settle();
+
+    expect(setSetting).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/Imported "imp"/)).toBeNull();
     expect(screen.getByText('Failed to save settings')).toBeTruthy();
+    expect(useWordList.getState().profiles).toHaveLength(1);
   });
 });

@@ -64,6 +64,27 @@ const MeetingProfileButton: React.FC = () => {
     navigateToSettings('words');
   };
 
+  const handleListboxKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+    const options = Array.from(
+      e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)'),
+    );
+    if (options.length === 0) return;
+    e.preventDefault();
+    const currentIndex = options.indexOf(document.activeElement as HTMLButtonElement);
+    let nextIndex: number;
+    if (e.key === 'Home') {
+      nextIndex = 0;
+    } else if (e.key === 'End') {
+      nextIndex = options.length - 1;
+    } else if (e.key === 'ArrowDown') {
+      nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % options.length;
+    } else {
+      nextIndex = currentIndex < 0 ? options.length - 1 : (currentIndex - 1 + options.length) % options.length;
+    }
+    options[nextIndex]?.focus();
+  };
+
   const defaultName = t('settingsPage.wordList.profile.defaultName', 'Default');
   const activeLabel = active ? profileDisplayName(active, defaultName) : defaultName;
   const activeCount = entries.length;
@@ -110,7 +131,12 @@ const MeetingProfileButton: React.FC = () => {
                 )}
               </div>
 
-              <div className="meeting-profile-popover__list" role="listbox" aria-label={popoverTitle}>
+              <div
+                className="meeting-profile-popover__list"
+                role="listbox"
+                aria-label={popoverTitle}
+                onKeyDown={handleListboxKeyDown}
+              >
                 {profiles.map((p) => {
                   const isSelected = p.id === activeProfileId;
                   const count = isSelected ? activeCount : p.entries.length;

@@ -10,6 +10,7 @@
 import { create } from 'zustand';
 import { HEARD_AS_SEPARATOR } from './forService';
 import type { WordEntry } from './entry';
+import { describeCause, reportWarning } from '../diagnostics/report';
 import { persistSetting } from '../../services/persistSetting';
 import { ServiceFactory } from '../../services/ServiceFactory';
 
@@ -25,6 +26,8 @@ export interface MeetingGlossaryProfile {
   background: string;
   entries: WordEntry[];
   updatedAt: number;
+  /** True while the auto-created default profile has never been renamed by the user. */
+  isDefaultName?: boolean;
 }
 
 interface StoredWords { version: 1; entries: WordEntry[] }
@@ -94,15 +97,52 @@ function normaliseProfile(raw: unknown): MeetingGlossaryProfile | null {
     background: typeof r.background === 'string' ? r.background : '',
     entries: normaliseEntries(r.entries),
     updatedAt: typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) ? r.updatedAt : Date.now(),
+    ...(typeof r.isDefaultName === 'boolean' ? { isDefaultName: r.isDefaultName } : {}),
   };
+}
+
+function parseStoredProfiles(raw: unknown): { activeId: string; profiles: MeetingGlossaryProfile[] } | null {
+  if (
+    !raw
+    || typeof raw !== 'object'
+    || (raw as { version?: unknown }).version !== 1
+    || !Array.isArray((raw as StoredMeetingProfiles).profiles)
+  ) {
+    return null;
+  }
+  const seen = new Set<string>();
+  const parsed: MeetingGlossaryProfile[] = [];
+  for (const item of (raw as StoredMeetingProfiles).profiles) {
+    const profile = normaliseProfile(item);
+    if (profile && !seen.has(profile.id)) {
+      seen.add(profile.id);
+      parsed.push(profile);
+    }
+  }
+  if (parsed.length === 0) return null;
+  const storedActiveId = (raw as StoredMeetingProfiles).activeId;
+  const active = parsed.find((p) => p.id === storedActiveId) ?? parsed[0];
+  return { activeId: active.id, profiles: parsed };
+}
+
+function parseLegacyWords(raw: unknown): WordEntry[] {
+  if (!raw || typeof raw !== 'object' || (raw as { version?: unknown }).version !== 1) return [];
+  return normaliseEntries((raw as StoredWords).entries);
 }
 
 /**
  * The name a profile is shown by. The profile every list starts with is stored as "Default" (English, as written
  * before any interface language is known); until the user renames it, the interface shows it in its own language.
+ * Once renamed (even back to literal "Default"), `isDefaultName` is cleared to `false` so the chosen name sticks.
  */
-export function profileDisplayName(profile: { id: string; name: string }, defaultName: string): string {
-  return profile.id === DEFAULT_PROFILE_ID && profile.name === DEFAULT_PROFILE_NAME ? defaultName : profile.name;
+export function profileDisplayName(
+  profile: { id: string; name: string; isDefaultName?: boolean },
+  defaultName: string,
+): string {
+  const useLocalisedDefault =
+    profile.isDefaultName === true
+    || (profile.id === DEFAULT_PROFILE_ID && profile.isDefaultName !== false && profile.name === DEFAULT_PROFILE_NAME);
+  return useLocalisedDefault ? defaultName : profile.name;
 }
 
 function makeDefaultProfile(entries: WordEntry[] = [], background = ''): MeetingGlossaryProfile {
@@ -112,13 +152,13 @@ function makeDefaultProfile(entries: WordEntry[] = [], background = ''): Meeting
     background,
     entries,
     updatedAt: Date.now(),
+    isDefaultName: true,
   };
 }
 
 export async function loadWordList(): Promise<WordEntry[]> {
   const value = await ServiceFactory.getSettingsService().getSetting<unknown>(WORDS_KEY, null);
-  if (!value || typeof value !== 'object' || (value as { version?: unknown }).version !== 1) return [];
-  return normaliseEntries((value as StoredWords).entries);
+  return parseLegacyWords(value);
 }
 
 export function saveWordList(entries: readonly WordEntry[]): Promise<boolean> {
@@ -137,6 +177,7 @@ function persistProfiles(activeId: string, profiles: readonly MeetingGlossaryPro
       background: p.background,
       entries: normaliseEntries(p.entries),
       updatedAt: p.updatedAt,
+      ...(typeof p.isDefaultName === 'boolean' ? { isDefaultName: p.isDefaultName } : {}),
     })),
   };
   return persistSetting(MEETING_PROFILES_KEY, payload);
@@ -167,13 +208,139 @@ export interface WordListStore {
 
 const initialProfile = makeDefaultProfile();
 let inFlightLoad: Promise<void> | null = null;
+let writeChain: Promise<void> = Promise.resolve();
+let mutationSeq = 0;
+
+function serializeWrite<T>(task: () => Promise<T>): Promise<T> {
+  const run = writeChain.then(task, task);
+  writeChain = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+function inMemoryProfiles(state: WordListStore): MeetingGlossaryProfile[] {
+  const hasActive = state.profiles.some((p) => p.id === state.activeProfileId);
+  if (!hasActive) {
+    return [makeDefaultProfile(state.entries, state.background), ...state.profiles];
+  }
+  return state.profiles.map((p) =>
+    p.id === state.activeProfileId
+      ? { ...p, entries: state.entries, background: state.background }
+      : p,
+  );
+}
+
+async function readFreshProfiles(): Promise<{ activeId: string; profiles: MeetingGlossaryProfile[]; fromStorage: boolean }> {
+  const settingsService = ServiceFactory.getSettingsService();
+  const raw = await settingsService.getSetting<unknown>(MEETING_PROFILES_KEY, null, { strict: true });
+  const parsed = parseStoredProfiles(raw);
+  if (parsed) return { ...parsed, fromStorage: true };
+  const state = useWordList.getState();
+  const profiles = inMemoryProfiles(state);
+  const active = profiles.find((p) => p.id === state.activeProfileId) ?? profiles[0];
+  return { activeId: active.id, profiles, fromStorage: false };
+}
+
+async function ensureHydrated(): Promise<boolean> {
+  const state = useWordList.getState();
+  if (!state.loaded || inFlightLoad) {
+    try {
+      await state.load();
+    } catch {
+      return false;
+    }
+  }
+  return useWordList.getState().loaded;
+}
+
+function makeUnsavedProfile(
+  name: string,
+  seed?: { background?: string; entries?: readonly WordEntry[] },
+): MeetingGlossaryProfile {
+  return {
+    id: makeProfileId(),
+    name,
+    background: seed?.background ?? '',
+    entries: normaliseEntries(seed?.entries ?? []),
+    updatedAt: Date.now(),
+  };
+}
+
+function applyExternalProfiles(raw: unknown): void {
+  const parsed = parseStoredProfiles(raw);
+  if (!parsed) return;
+  const active = parsed.profiles.find((p) => p.id === parsed.activeId) ?? parsed.profiles[0];
+  useWordList.setState({
+    profiles: parsed.profiles,
+    activeProfileId: active.id,
+    entries: active.entries,
+    background: active.background,
+    loaded: true,
+  });
+}
+
+const attachedChromeStorage = new WeakSet<object>();
+let windowStorageSyncAttached = false;
+
+function ensureExternalStorageSync(): void {
+  // @ts-ignore - Chrome API is defined in global scope for extensions
+  const onChanged = typeof chrome !== 'undefined' ? chrome?.storage?.onChanged : undefined;
+  if (onChanged && typeof onChanged.addListener === 'function' && !attachedChromeStorage.has(onChanged)) {
+    attachedChromeStorage.add(onChanged);
+    onChanged.addListener((changes: Record<string, { newValue?: unknown }>, areaName: string) => {
+      if (areaName !== 'local') return;
+      const change = changes[MEETING_PROFILES_KEY];
+      if (!change || change.newValue === undefined) return;
+      applyExternalProfiles(change.newValue);
+    });
+  }
+  if (!windowStorageSyncAttached && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    windowStorageSyncAttached = true;
+    window.addEventListener('storage', (e: StorageEvent) => {
+      if (e.key !== MEETING_PROFILES_KEY || !e.newValue) return;
+      try {
+        applyExternalProfiles(JSON.parse(e.newValue));
+      } catch {
+        // Ignore malformed cross-window payloads.
+      }
+    });
+  }
+}
 
 export const useWordList = create<WordListStore>()((set, get) => {
-  const withHydrated = <T,>(fn: () => Promise<T>): Promise<T> => {
-    if (!get().loaded || inFlightLoad) {
-      return get().load().then(fn);
-    }
-    return fn();
+  const commitProfileCreate = async (
+    nameBuilder: (baseProfiles: readonly MeetingGlossaryProfile[]) => string,
+    seed?: { background?: string; entries?: readonly WordEntry[] },
+  ): Promise<ProfileSaveResult> => {
+    const mySeq = ++mutationSeq;
+    return serializeWrite(async () => {
+      if (!(await ensureHydrated())) {
+        const fallback = makeUnsavedProfile(nameBuilder(get().profiles), seed);
+        return { profile: fallback, saved: false };
+      }
+      let fresh: Awaited<ReturnType<typeof readFreshProfiles>>;
+      try {
+        fresh = await readFreshProfiles();
+      } catch (error) {
+        reportWarning('WordList', `Could not read meeting glossaries before creating profile: ${describeCause(error)}`, {
+          cause: error,
+          dedupeKey: 'wordlist.read-before-write',
+        });
+        const fallback = makeUnsavedProfile(nameBuilder(get().profiles), seed);
+        return { profile: fallback, saved: false };
+      }
+      const created = makeUnsavedProfile(nameBuilder(fresh.profiles), seed);
+      const nextProfiles = [...fresh.profiles, created];
+      const saved = await persistProfiles(created.id, nextProfiles);
+      if (saved && mySeq === mutationSeq) {
+        set({
+          profiles: nextProfiles,
+          activeProfileId: created.id,
+          entries: created.entries,
+          background: created.background,
+        });
+      }
+      return { profile: created, saved };
+    });
   };
 
   return {
@@ -184,48 +351,35 @@ export const useWordList = create<WordListStore>()((set, get) => {
     loaded: false,
 
     load() {
+      ensureExternalStorageSync();
       if (inFlightLoad) return inFlightLoad;
       if (get().loaded) return Promise.resolve();
       let current: Promise<void> | null = null;
       const promise = (async () => {
         try {
           const settingsService = ServiceFactory.getSettingsService();
-          const storedProfiles = await settingsService.getSetting<unknown>(MEETING_PROFILES_KEY, null);
-          if (
-            storedProfiles &&
-            typeof storedProfiles === 'object' &&
-            (storedProfiles as { version?: unknown }).version === 1 &&
-            Array.isArray((storedProfiles as StoredMeetingProfiles).profiles)
-          ) {
-            const seen = new Set<string>();
-            const parsed: MeetingGlossaryProfile[] = [];
-            for (const raw of (storedProfiles as StoredMeetingProfiles).profiles) {
-              const profile = normaliseProfile(raw);
-              if (profile && !seen.has(profile.id)) {
-                seen.add(profile.id);
-                parsed.push(profile);
-              }
-            }
-            if (parsed.length > 0) {
-              const storedActiveId = (storedProfiles as StoredMeetingProfiles).activeId;
-              const active = parsed.find((p) => p.id === storedActiveId) ?? parsed[0];
-              set({
-                profiles: parsed,
-                activeProfileId: active.id,
-                entries: active.entries,
-                background: active.background,
-                loaded: true,
-              });
-              return;
-            }
+          const storedProfiles = await settingsService.getSetting<unknown>(MEETING_PROFILES_KEY, null, { strict: true });
+          const parsed = parseStoredProfiles(storedProfiles);
+          if (parsed) {
+            const active = parsed.profiles.find((p) => p.id === parsed.activeId) ?? parsed.profiles[0];
+            set({
+              profiles: parsed.profiles,
+              activeProfileId: active.id,
+              entries: active.entries,
+              background: active.background,
+              loaded: true,
+            });
+            return;
           }
 
-          // Migrate legacy single word list + session background into the Default profile.
-          const [entries, background] = await Promise.all([
-            loadWordList(),
-            settingsService.getSetting<unknown>(BACKGROUND_KEY, ''),
+          // Migrate legacy single word list + session background into the Default profile
+          // only once the strict read confirms MEETING_PROFILES_KEY is absent.
+          const [rawWords, rawBackground] = await Promise.all([
+            settingsService.getSetting<unknown>(WORDS_KEY, null, { strict: true }),
+            settingsService.getSetting<unknown>(BACKGROUND_KEY, '', { strict: true }),
           ]);
-          const bg = typeof background === 'string' ? background : '';
+          const entries = parseLegacyWords(rawWords);
+          const bg = typeof rawBackground === 'string' ? rawBackground : '';
           const migrated = makeDefaultProfile(entries, bg);
           set({
             profiles: [migrated],
@@ -233,6 +387,12 @@ export const useWordList = create<WordListStore>()((set, get) => {
             entries: migrated.entries,
             background: migrated.background,
             loaded: true,
+          });
+        } catch (error) {
+          // Leave loaded: false and do not migrate or overwrite storage so a later call can retry.
+          reportWarning('WordList', `Could not load meeting glossaries: ${describeCause(error)}`, {
+            cause: error,
+            dedupeKey: 'wordlist.load',
           });
         } finally {
           if (inFlightLoad === current) inFlightLoad = null;
@@ -244,145 +404,353 @@ export const useWordList = create<WordListStore>()((set, get) => {
     },
 
     setEntries(entries, profileId) {
-      return withHydrated(() => {
-        const kept = normaliseEntries(entries);
-        const { profiles, activeProfileId } = get();
-        const now = Date.now();
-        const requestedId = profileId ?? activeProfileId;
-        const hasTarget = profiles.some((p) => p.id === requestedId);
+      const kept = normaliseEntries(entries);
+      const mySeq = ++mutationSeq;
+      const canApplyOptimistically = get().loaded && !inFlightLoad;
+      let prevSnapshot: Pick<WordListStore, 'profiles' | 'activeProfileId' | 'entries' | 'background'> | null = null;
+      let optimisticActiveId = get().activeProfileId;
+
+      if (canApplyOptimistically) {
+        const state = get();
+        const base = inMemoryProfiles(state);
+        const requestedId = profileId ?? state.activeProfileId;
+        const hasTarget = base.some((p) => p.id === requestedId);
         if (profileId && !hasTarget) return Promise.resolve(false);
-        const base = hasTarget ? profiles : [makeDefaultProfile(), ...profiles];
+        prevSnapshot = {
+          profiles: state.profiles,
+          activeProfileId: state.activeProfileId,
+          entries: state.entries,
+          background: state.background,
+        };
         const targetId = hasTarget ? requestedId : base[0].id;
+        optimisticActiveId = profileId ? state.activeProfileId : targetId;
+        const now = Date.now();
         const nextProfiles = base.map((p) =>
           p.id === targetId ? { ...p, entries: kept, updatedAt: now } : p,
         );
-        const nextActiveId = profileId ? activeProfileId : targetId;
         const patch: Partial<WordListStore> = { profiles: nextProfiles };
         if (!profileId) {
           patch.activeProfileId = targetId;
           patch.entries = kept;
-        } else if (targetId === activeProfileId) {
+        } else if (targetId === state.activeProfileId) {
           patch.entries = kept;
         }
         set(patch);
-        return persistProfiles(nextActiveId, nextProfiles);
+      }
+
+      return serializeWrite(async () => {
+        if (!(await ensureHydrated())) return false;
+        let fresh: Awaited<ReturnType<typeof readFreshProfiles>>;
+        try {
+          fresh = await readFreshProfiles();
+        } catch (error) {
+          reportWarning('WordList', `Could not read meeting glossaries before saving entries: ${describeCause(error)}`, {
+            cause: error,
+            dedupeKey: 'wordlist.read-before-write',
+          });
+          if (prevSnapshot && mySeq === mutationSeq) set(prevSnapshot);
+          return false;
+        }
+
+        const localState = get();
+        const requestedId = profileId ?? (canApplyOptimistically ? optimisticActiveId : localState.activeProfileId);
+        const hasTarget = fresh.profiles.some((p) => p.id === requestedId);
+        if (profileId && !hasTarget) {
+          if (mySeq === mutationSeq) {
+            const active = fresh.profiles.find((p) => p.id === localState.activeProfileId)
+              ?? fresh.profiles.find((p) => p.id === fresh.activeId)
+              ?? fresh.profiles[0];
+            set({
+              profiles: fresh.profiles,
+              activeProfileId: active.id,
+              entries: active.entries,
+              background: active.background,
+            });
+          }
+          return false;
+        }
+        const targetId = hasTarget ? requestedId : fresh.profiles[0].id;
+        const now = Date.now();
+        const nextProfiles = fresh.profiles.map((p) =>
+          p.id === targetId ? { ...p, entries: kept, updatedAt: now } : p,
+        );
+        const desiredActiveId = profileId
+          ? (nextProfiles.some((p) => p.id === fresh.activeId) ? fresh.activeId : nextProfiles[0].id)
+          : targetId;
+        const saved = await persistProfiles(desiredActiveId, nextProfiles);
+        if (saved && mySeq === mutationSeq) {
+          const active = nextProfiles.find((p) => p.id === (profileId ? localState.activeProfileId : targetId))
+            ?? nextProfiles.find((p) => p.id === desiredActiveId)
+            ?? nextProfiles[0];
+          set({
+            profiles: nextProfiles,
+            activeProfileId: active.id,
+            entries: active.entries,
+            background: active.background,
+          });
+        }
+        return saved;
       });
     },
 
     setBackground(background, profileId) {
-      return withHydrated(() => {
-        const { profiles, activeProfileId } = get();
-        const now = Date.now();
-        const requestedId = profileId ?? activeProfileId;
-        const hasTarget = profiles.some((p) => p.id === requestedId);
+      const mySeq = ++mutationSeq;
+      const canApplyOptimistically = get().loaded && !inFlightLoad;
+      let prevSnapshot: Pick<WordListStore, 'profiles' | 'activeProfileId' | 'entries' | 'background'> | null = null;
+      let optimisticActiveId = get().activeProfileId;
+
+      if (canApplyOptimistically) {
+        const state = get();
+        const base = inMemoryProfiles(state);
+        const requestedId = profileId ?? state.activeProfileId;
+        const hasTarget = base.some((p) => p.id === requestedId);
         if (profileId && !hasTarget) return Promise.resolve(false);
-        const base = hasTarget ? profiles : [makeDefaultProfile(), ...profiles];
+        prevSnapshot = {
+          profiles: state.profiles,
+          activeProfileId: state.activeProfileId,
+          entries: state.entries,
+          background: state.background,
+        };
         const targetId = hasTarget ? requestedId : base[0].id;
+        optimisticActiveId = profileId ? state.activeProfileId : targetId;
+        const now = Date.now();
         const nextProfiles = base.map((p) =>
           p.id === targetId ? { ...p, background, updatedAt: now } : p,
         );
-        const nextActiveId = profileId ? activeProfileId : targetId;
         const patch: Partial<WordListStore> = { profiles: nextProfiles };
         if (!profileId) {
           patch.activeProfileId = targetId;
           patch.background = background;
-        } else if (targetId === activeProfileId) {
+        } else if (targetId === state.activeProfileId) {
           patch.background = background;
         }
         set(patch);
-        return persistProfiles(nextActiveId, nextProfiles);
+      }
+
+      return serializeWrite(async () => {
+        if (!(await ensureHydrated())) return false;
+        let fresh: Awaited<ReturnType<typeof readFreshProfiles>>;
+        try {
+          fresh = await readFreshProfiles();
+        } catch (error) {
+          reportWarning('WordList', `Could not read meeting glossaries before saving background: ${describeCause(error)}`, {
+            cause: error,
+            dedupeKey: 'wordlist.read-before-write',
+          });
+          if (prevSnapshot && mySeq === mutationSeq) set(prevSnapshot);
+          return false;
+        }
+
+        const localState = get();
+        const requestedId = profileId ?? (canApplyOptimistically ? optimisticActiveId : localState.activeProfileId);
+        const hasTarget = fresh.profiles.some((p) => p.id === requestedId);
+        if (profileId && !hasTarget) {
+          if (mySeq === mutationSeq) {
+            const active = fresh.profiles.find((p) => p.id === localState.activeProfileId)
+              ?? fresh.profiles.find((p) => p.id === fresh.activeId)
+              ?? fresh.profiles[0];
+            set({
+              profiles: fresh.profiles,
+              activeProfileId: active.id,
+              entries: active.entries,
+              background: active.background,
+            });
+          }
+          return false;
+        }
+        const targetId = hasTarget ? requestedId : fresh.profiles[0].id;
+        const now = Date.now();
+        const nextProfiles = fresh.profiles.map((p) =>
+          p.id === targetId ? { ...p, background, updatedAt: now } : p,
+        );
+        const desiredActiveId = profileId
+          ? (nextProfiles.some((p) => p.id === fresh.activeId) ? fresh.activeId : nextProfiles[0].id)
+          : targetId;
+        const saved = await persistProfiles(desiredActiveId, nextProfiles);
+        if (saved && mySeq === mutationSeq) {
+          const active = nextProfiles.find((p) => p.id === (profileId ? localState.activeProfileId : targetId))
+            ?? nextProfiles.find((p) => p.id === desiredActiveId)
+            ?? nextProfiles[0];
+          set({
+            profiles: nextProfiles,
+            activeProfileId: active.id,
+            entries: active.entries,
+            background: active.background,
+          });
+        }
+        return saved;
       });
     },
 
     selectProfile(id) {
-      return withHydrated(() => {
-        const { profiles } = get();
-        const target = profiles.find((p) => p.id === id);
-        if (!target) return Promise.resolve(false);
-        set({
-          activeProfileId: target.id,
-          entries: target.entries,
-          background: target.background,
-        });
-        return persistProfiles(target.id, profiles);
+      const mySeq = ++mutationSeq;
+      return serializeWrite(async () => {
+        if (!(await ensureHydrated())) return false;
+        let fresh: Awaited<ReturnType<typeof readFreshProfiles>>;
+        try {
+          fresh = await readFreshProfiles();
+        } catch (error) {
+          reportWarning('WordList', `Could not read meeting glossaries before switching profile: ${describeCause(error)}`, {
+            cause: error,
+            dedupeKey: 'wordlist.read-before-write',
+          });
+          return false;
+        }
+        const target = fresh.profiles.find((p) => p.id === id);
+        if (!target) {
+          if (mySeq === mutationSeq) {
+            const fallback = fresh.profiles.find((p) => p.id === fresh.activeId) ?? fresh.profiles[0];
+            set({
+              profiles: fresh.profiles,
+              activeProfileId: fallback.id,
+              entries: fallback.entries,
+              background: fallback.background,
+            });
+          }
+          return false;
+        }
+        const saved = await persistProfiles(target.id, fresh.profiles);
+        if (saved && mySeq === mutationSeq) {
+          set({
+            profiles: fresh.profiles,
+            activeProfileId: target.id,
+            entries: target.entries,
+            background: target.background,
+          });
+        }
+        return saved;
       });
     },
 
     createProfile(name, seed) {
-      return withHydrated(async () => {
-        const trimmed = name.trim() || `Meeting ${get().profiles.length + 1}`;
-        const created: MeetingGlossaryProfile = {
-          id: makeProfileId(),
-          name: trimmed,
-          background: seed?.background ?? '',
-          entries: normaliseEntries(seed?.entries ?? []),
-          updatedAt: Date.now(),
-        };
-        const nextProfiles = [...get().profiles, created];
-        set({
-          profiles: nextProfiles,
-          activeProfileId: created.id,
-          entries: created.entries,
-          background: created.background,
-        });
-        const saved = await persistProfiles(created.id, nextProfiles);
-        return { profile: created, saved };
-      });
+      return commitProfileCreate(
+        (baseProfiles) => name.trim() || `Meeting ${baseProfiles.length + 1}`,
+        seed,
+      );
     },
 
     renameProfile(id, name) {
       const trimmed = name.trim();
       if (!trimmed) return Promise.resolve(false);
-      return withHydrated(() => {
-        const { profiles, activeProfileId } = get();
-        if (!profiles.some((p) => p.id === id)) return Promise.resolve(false);
+      const mySeq = ++mutationSeq;
+      return serializeWrite(async () => {
+        if (!(await ensureHydrated())) return false;
+        let fresh: Awaited<ReturnType<typeof readFreshProfiles>>;
+        try {
+          fresh = await readFreshProfiles();
+        } catch (error) {
+          reportWarning('WordList', `Could not read meeting glossaries before renaming profile: ${describeCause(error)}`, {
+            cause: error,
+            dedupeKey: 'wordlist.read-before-write',
+          });
+          return false;
+        }
+        if (!fresh.profiles.some((p) => p.id === id)) return false;
         const now = Date.now();
-        const nextProfiles = profiles.map((p) =>
-          p.id === id ? { ...p, name: trimmed, updatedAt: now } : p,
+        const nextProfiles = fresh.profiles.map((p) =>
+          p.id === id ? { ...p, name: trimmed, isDefaultName: false, updatedAt: now } : p,
         );
-        set({ profiles: nextProfiles });
-        return persistProfiles(activeProfileId, nextProfiles);
+        const desiredActiveId = nextProfiles.some((p) => p.id === fresh.activeId)
+          ? fresh.activeId
+          : nextProfiles[0].id;
+        const saved = await persistProfiles(desiredActiveId, nextProfiles);
+        if (saved && mySeq === mutationSeq) {
+          const localActiveId = get().activeProfileId;
+          const active = nextProfiles.find((p) => p.id === localActiveId)
+            ?? nextProfiles.find((p) => p.id === desiredActiveId)
+            ?? nextProfiles[0];
+          set({
+            profiles: nextProfiles,
+            activeProfileId: active.id,
+            entries: active.entries,
+            background: active.background,
+          });
+        }
+        return saved;
       });
     },
 
     duplicateProfile(id, name) {
-      return withHydrated(async () => {
-        const source = get().profiles.find((p) => p.id === id);
+      const mySeq = ++mutationSeq;
+      return serializeWrite(async () => {
+        if (!(await ensureHydrated())) return null;
+        let fresh: Awaited<ReturnType<typeof readFreshProfiles>>;
+        try {
+          fresh = await readFreshProfiles();
+        } catch (error) {
+          reportWarning('WordList', `Could not read meeting glossaries before duplicating profile: ${describeCause(error)}`, {
+            cause: error,
+            dedupeKey: 'wordlist.read-before-write',
+          });
+          return null;
+        }
+        const source = fresh.profiles.find((p) => p.id === id);
         if (!source) return null;
-        return get().createProfile(name?.trim() || `${source.name} (Copy)`, {
+        const created = makeUnsavedProfile(name?.trim() || `${source.name} (Copy)`, {
           background: source.background,
           entries: source.entries,
         });
+        const nextProfiles = [...fresh.profiles, created];
+        const saved = await persistProfiles(created.id, nextProfiles);
+        if (saved && mySeq === mutationSeq) {
+          set({
+            profiles: nextProfiles,
+            activeProfileId: created.id,
+            entries: created.entries,
+            background: created.background,
+          });
+        }
+        return { profile: created, saved };
       });
     },
 
     deleteProfile(id) {
-      return withHydrated(() => {
-        const { profiles, activeProfileId } = get();
-        if (profiles.length <= 1) return Promise.resolve(false);
-        const nextProfiles = profiles.filter((p) => p.id !== id);
-        if (nextProfiles.length === profiles.length) return Promise.resolve(false);
-        const nextActive = nextProfiles.find((p) => p.id === activeProfileId) ?? nextProfiles[0];
-        set({
-          profiles: nextProfiles,
-          activeProfileId: nextActive.id,
-          entries: nextActive.entries,
-          background: nextActive.background,
-        });
-        return persistProfiles(nextActive.id, nextProfiles);
+      const mySeq = ++mutationSeq;
+      return serializeWrite(async () => {
+        if (!(await ensureHydrated())) return false;
+        let fresh: Awaited<ReturnType<typeof readFreshProfiles>>;
+        try {
+          fresh = await readFreshProfiles();
+        } catch (error) {
+          reportWarning('WordList', `Could not read meeting glossaries before deleting profile: ${describeCause(error)}`, {
+            cause: error,
+            dedupeKey: 'wordlist.read-before-write',
+          });
+          return false;
+        }
+        if (fresh.profiles.length <= 1) return false;
+        const nextProfiles = fresh.profiles.filter((p) => p.id !== id);
+        if (nextProfiles.length === fresh.profiles.length) return false;
+        const localActiveId = get().activeProfileId;
+        const nextActive = nextProfiles.find((p) => p.id === localActiveId)
+          ?? nextProfiles.find((p) => p.id === fresh.activeId)
+          ?? nextProfiles[0];
+        const saved = await persistProfiles(nextActive.id, nextProfiles);
+        if (saved && mySeq === mutationSeq) {
+          set({
+            profiles: nextProfiles,
+            activeProfileId: nextActive.id,
+            entries: nextActive.entries,
+            background: nextActive.background,
+          });
+        }
+        return saved;
       });
     },
 
     importProfile(payload) {
-      return withHydrated(async () => {
-        const name = text(payload.name) || `Imported Meeting ${get().profiles.length + 1}`;
-        const background = typeof payload.background === 'string' ? payload.background : '';
-        const entries = normaliseEntries(payload.entries ?? []);
-        return get().createProfile(name, { background, entries });
-      });
+      return commitProfileCreate(
+        (baseProfiles) => text(payload.name) || `Imported Meeting ${baseProfiles.length + 1}`,
+        {
+          background: typeof payload.background === 'string' ? payload.background : '',
+          entries: normaliseEntries(payload.entries ?? []),
+        },
+      );
     },
   };
 });
+
+ensureExternalStorageSync();
 
 /**
  * One entry into a list: appended, or into the entry already written that way: a translation given replaces the one
@@ -403,17 +771,52 @@ function merged(entries: readonly WordEntry[], added: WordEntry): WordEntry[] {
 }
 
 /** Adds entries, each appended or merged into the one already written that way, with one write. */
-export function addWords(entries: readonly WordEntry[]): Promise<boolean> {
+export function addWords(entries: readonly WordEntry[], profileId?: string): Promise<boolean> {
   const added = normaliseEntries(entries);
   if (added.length === 0) return Promise.resolve(false);
-  const apply = () => useWordList.getState().setEntries(added.reduce(merged, useWordList.getState().entries));
-  if (!useWordList.getState().loaded || inFlightLoad) {
-    return useWordList.getState().load().then(apply);
-  }
-  return apply();
+  const mySeq = ++mutationSeq;
+  return serializeWrite(async () => {
+    if (!(await ensureHydrated())) return false;
+    let fresh: Awaited<ReturnType<typeof readFreshProfiles>>;
+    try {
+      fresh = await readFreshProfiles();
+    } catch (error) {
+      reportWarning('WordList', `Could not read meeting glossaries before adding words: ${describeCause(error)}`, {
+        cause: error,
+        dedupeKey: 'wordlist.read-before-write',
+      });
+      return false;
+    }
+    const localState = useWordList.getState();
+    const requestedId = profileId ?? localState.activeProfileId;
+    const target = fresh.profiles.find((p) => p.id === requestedId);
+    if (profileId && !target) return false;
+    const resolved = target ?? fresh.profiles[0];
+    const mergedEntries = added.reduce(merged, resolved.entries);
+    const now = Date.now();
+    const nextProfiles = fresh.profiles.map((p) =>
+      p.id === resolved.id ? { ...p, entries: mergedEntries, updatedAt: now } : p,
+    );
+    const desiredActiveId = profileId
+      ? (nextProfiles.some((p) => p.id === fresh.activeId) ? fresh.activeId : nextProfiles[0].id)
+      : resolved.id;
+    const saved = await persistProfiles(desiredActiveId, nextProfiles);
+    if (saved && mySeq === mutationSeq) {
+      const active = nextProfiles.find((p) => p.id === (profileId ? localState.activeProfileId : resolved.id))
+        ?? nextProfiles.find((p) => p.id === desiredActiveId)
+        ?? nextProfiles[0];
+      useWordList.setState({
+        profiles: nextProfiles,
+        activeProfileId: active.id,
+        entries: active.entries,
+        background: active.background,
+      });
+    }
+    return saved;
+  });
 }
 
 /** Adds one entry: appended, or merged into the entry already written that way. */
-export function addWord(entry: WordEntry): Promise<boolean> {
-  return addWords([entry]);
+export function addWord(entry: WordEntry, profileId?: string): Promise<boolean> {
+  return addWords([entry], profileId);
 }

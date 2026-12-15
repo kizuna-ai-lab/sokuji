@@ -99,4 +99,61 @@ describe('MeetingProfileButton', () => {
       expect(document.activeElement).toBe(trigger);
     });
   });
+
+  it('supports ArrowDown, ArrowUp, Home, and End across enabled listbox options and skips disabled options when locked', () => {
+    useWordList.setState({
+      profiles: [
+        { id: 'default', name: 'Default', background: 'General sync.', entries: [{ written: 'Sokuji' }], updatedAt: 1 },
+        { id: 'jp', name: 'Design JP', background: 'Design review.', entries: [{ written: 'Kizuna AI' }], updatedAt: 2 },
+        { id: 'client', name: 'Client Weekly', background: '', entries: [], updatedAt: 3 },
+      ],
+      activeProfileId: 'default',
+      entries: [{ written: 'Sokuji' }],
+      background: 'General sync.',
+      loaded: true,
+    });
+
+    render(<MeetingProfileButton />);
+    fireEvent.click(screen.getByRole('button', { name: 'Glossary profile: Default' }));
+
+    const listbox = screen.getByRole('listbox', { name: 'Glossary profiles' });
+    const optDefault = screen.getByRole('option', { name: /Default/ });
+    const optJp = screen.getByRole('option', { name: /Design JP/ });
+    const optClient = screen.getByRole('option', { name: /Client Weekly/ });
+
+    optDefault.focus();
+    fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(optJp);
+
+    fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(optClient);
+
+    // Wraps from last back to first
+    fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(optDefault);
+
+    // Wraps from first back to last
+    fireEvent.keyDown(listbox, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(optClient);
+
+    fireEvent.keyDown(listbox, { key: 'Home' });
+    expect(document.activeElement).toBe(optDefault);
+
+    fireEvent.keyDown(listbox, { key: 'End' });
+    expect(document.activeElement).toBe(optClient);
+
+    // When locked during a session, disabled options are skipped.
+    cleanup();
+    env.locked = true;
+    render(<MeetingProfileButton />);
+    fireEvent.click(screen.getByRole('button', { name: 'Glossary profile: Default' }));
+
+    const lockedListbox = screen.getByRole('listbox', { name: 'Glossary profiles' });
+    const enabledDefault = screen.getByRole('option', { name: /Default/ });
+    enabledDefault.focus();
+    fireEvent.keyDown(lockedListbox, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(enabledDefault);
+    fireEvent.keyDown(lockedListbox, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(enabledDefault);
+  });
 });

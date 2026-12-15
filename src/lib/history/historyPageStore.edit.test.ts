@@ -44,7 +44,13 @@ const texts = () => store.getState().open!.sentences.map((x) => x.text);
 
 beforeEach(async () => {
   settingsStored.clear();
-  useWordList.setState({ entries: [], background: '', loaded: true });
+  useWordList.setState({
+    profiles: [{ id: 'default', name: 'Default', background: '', entries: [], updatedAt: 0, isDefaultName: true }],
+    activeProfileId: 'default',
+    entries: [],
+    background: '',
+    loaded: true,
+  });
   real = realStorePort();
   lay(A);
   clock = createVirtualClock(0);
@@ -193,6 +199,43 @@ describe('undo, after review', () => {
     await useWordList.getState().setEntries(changed);
     await store.getState().undo();
     expect(useWordList.getState().entries).toEqual(changed);
+  });
+
+  it('undo after switching glossary profiles updates the profile that learned the term, not the newly active one', async () => {
+    const { profile: jp } = await useWordList.getState().createProfile('Design JP', {
+      entries: [{ written: 'Sokuji', heardAs: '搜库机' }],
+    });
+    await useWordList.getState().selectProfile('default');
+
+    // Learn into 'default', then switch to 'jp' (which already has the same entry!) before undoing.
+    await store.getState().fixWords('搜库机', 'Sokuji', { notes: false, words: true });
+    expect(useWordList.getState().profiles.find((p) => p.id === 'default')?.entries).toEqual([{ written: 'Sokuji', heardAs: '搜库机' }]);
+
+    await useWordList.getState().selectProfile(jp.id);
+    await store.getState().undo();
+
+    // 'default' lost the learned term; active 'jp' kept its own entry untouched.
+    expect(useWordList.getState().activeProfileId).toBe(jp.id);
+    expect(useWordList.getState().entries).toEqual([{ written: 'Sokuji', heardAs: '搜库机' }]);
+    expect(useWordList.getState().profiles.find((p) => p.id === 'default')?.entries).toEqual([]);
+  });
+
+  it('undo skips glossary cleanup cleanly without touching the active profile when the learned profile was deleted', async () => {
+    await useWordList.getState().setEntries([{ written: 'Sokuji', heardAs: '搜库机' }]);
+    const { profile: temp } = await useWordList.getState().createProfile('Temp Sync');
+    expect(useWordList.getState().activeProfileId).toBe(temp.id);
+
+    await store.getState().fixWords('搜库机', 'Sokuji', { notes: false, words: true });
+    expect(useWordList.getState().entries).toEqual([{ written: 'Sokuji', heardAs: '搜库机' }]);
+
+    // Delete 'temp'; active falls back to 'default' (which also has the same entry).
+    expect(await useWordList.getState().deleteProfile(temp.id)).toBe(true);
+    expect(useWordList.getState().activeProfileId).toBe('default');
+
+    await store.getState().undo();
+    expect(texts()).toEqual(['我们用搜库机开会', '搜库机很快', 'Sokuji 已经上线']);
+    expect(useWordList.getState().activeProfileId).toBe('default');
+    expect(useWordList.getState().entries).toEqual([{ written: 'Sokuji', heardAs: '搜库机' }]);
   });
 
   it('a fix is kept, and can be undone, when the word list cannot be read', async () => {

@@ -240,19 +240,166 @@ describe('named meeting glossary profiles', () => {
     expect(await useWordList.getState().setBackground('Ghost bg', 'missing-id')).toBe(false);
   });
 
-  it('propagates saved: false when persistence fails while keeping the optimistic profile for retry', async () => {
+  it('rolls back failed profile saves so retrying after recovery creates only one profile', async () => {
     setSettingMock.mockResolvedValue({ success: false, error: 'disk full' });
 
     const created = await useWordList.getState().createProfile('Unsaved');
     expect(created.saved).toBe(false);
-    expect(useWordList.getState().profiles.some((p) => p.id === created.profile.id)).toBe(true);
+    expect(useWordList.getState().profiles).toHaveLength(1);
+    expect(useWordList.getState().activeProfileId).toBe('default');
 
-    const dup = await useWordList.getState().duplicateProfile(created.profile.id);
+    const dup = await useWordList.getState().duplicateProfile('default');
     expect(dup?.saved).toBe(false);
+    expect(useWordList.getState().profiles).toHaveLength(1);
 
     const imp = await useWordList.getState().importProfile({ name: 'Imported Unsaved', entries: [] });
     expect(imp.saved).toBe(false);
+    expect(useWordList.getState().profiles).toHaveLength(1);
 
-    expect(await useWordList.getState().renameProfile(created.profile.id, 'Still Unsaved')).toBe(false);
+    expect(await useWordList.getState().renameProfile('default', 'Still Unsaved')).toBe(false);
+    expect(useWordList.getState().profiles[0].name).toBe('Default');
+
+    // Recover storage and retry creating the profile: only ONE profile is added, never two.
+    setSettingMock.mockImplementation(async (key: string, value: unknown) => {
+      memoryStore.set(key, value);
+      return { success: true };
+    });
+    const retried = await useWordList.getState().createProfile('Unsaved');
+    expect(retried.saved).toBe(true);
+    expect(useWordList.getState().profiles).toHaveLength(2);
+    expect(useWordList.getState().profiles.filter((p) => p.name === 'Unsaved')).toHaveLength(1);
+  });
+
+  it('leaves loaded false without migrating when storage reads fail, blocks writes, and succeeds on retry', async () => {
+    memoryStore.set(MEETING_PROFILES_KEY, {
+      version: 1,
+      activeId: 'jp',
+      profiles: [
+        { id: 'default', name: 'Default', background: '', entries: [], updatedAt: 1, isDefaultName: true },
+        { id: 'jp', name: 'Design JP', background: 'JP review', entries: [{ written: 'Sokuji' }], updatedAt: 2 },
+      ],
+    });
+    memoryStore.set(WORDS_KEY, { version: 1, entries: [{ written: 'Legacy' }] });
+    useWordList.setState({
+      profiles: [{ id: 'default', name: 'Default', background: '', entries: [], updatedAt: 0, isDefaultName: true }],
+      activeProfileId: 'default',
+      entries: [],
+      background: '',
+      loaded: false,
+    });
+
+    getSettingMock.mockRejectedValue(new Error('storage offline'));
+    setSettingMock.mockClear();
+
+    await useWordList.getState().load();
+    expect(useWordList.getState().loaded).toBe(false);
+    expect(useWordList.getState().entries).toEqual([]);
+    expect(getSettingMock).toHaveBeenCalledWith(MEETING_PROFILES_KEY, null, { strict: true });
+
+    // Mutations must bail out without overwriting storage while load() cannot hydrate.
+    expect(await useWordList.getState().setEntries([{ written: 'Temp' }])).toBe(false);
+    expect(await useWordList.getState().setBackground('Temp bg')).toBe(false);
+    expect(await addWords([{ written: 'Temp' }])).toBe(false);
+    expect((await useWordList.getState().createProfile('Temp')).saved).toBe(false);
+    expect(await useWordList.getState().duplicateProfile('default')).toBeNull();
+    expect(setSettingMock).not.toHaveBeenCalled();
+
+    // Storage recovers: retrying load() hydrates the saved profiles instead of migrating legacy data.
+    getSettingMock.mockImplementation(async (key: string, fallback: unknown) => (memoryStore.has(key) ? memoryStore.get(key) : fallback));
+    await useWordList.getState().load();
+    expect(useWordList.getState().loaded).toBe(true);
+    expect(useWordList.getState().activeProfileId).toBe('jp');
+    expect(useWordList.getState().profiles.map((p) => p.id)).toEqual(['default', 'jp']);
+    expect(useWordList.getState().entries).toEqual([{ written: 'Sokuji' }]);
+  });
+
+  it('preserves profiles added to storage by another panel during select, edit, and chrome.storage.onChanged', async () => {
+    await useWordList.getState().setEntries([{ written: 'Initial' }]);
+
+    // Another side panel adds a new profile directly to storage.
+    const existing = memoryStore.get(MEETING_PROFILES_KEY) as {
+      version: 1;
+      activeId: string;
+      profiles: Array<{ id: string; name: string; background: string; entries: Array<{ written: string }>; updatedAt: number }>;
+    };
+    memoryStore.set(MEETING_PROFILES_KEY, {
+      ...existing,
+      profiles: [
+        ...existing.profiles,
+        { id: 'panel-2', name: 'Panel 2 Sync', background: 'From panel 2', entries: [{ written: 'LiveKit' }], updatedAt: 99 },
+      ],
+    });
+
+    // Current panel selects default or edits entries: panel-2 must not be overwritten.
+    expect(await useWordList.getState().selectProfile('default')).toBe(true);
+    expect(useWordList.getState().profiles.map((p) => p.id)).toEqual(['default', 'panel-2']);
+    const afterSelect = memoryStore.get(MEETING_PROFILES_KEY) as { profiles: Array<{ id: string }> };
+    expect(afterSelect.profiles.map((p) => p.id)).toEqual(['default', 'panel-2']);
+
+    expect(await useWordList.getState().setEntries([{ written: 'Updated' }])).toBe(true);
+    const afterEdit = memoryStore.get(MEETING_PROFILES_KEY) as { profiles: Array<{ id: string; entries: Array<{ written: string }> }> };
+    expect(afterEdit.profiles.map((p) => p.id)).toEqual(['default', 'panel-2']);
+    expect(afterEdit.profiles.find((p) => p.id === 'panel-2')?.entries).toEqual([{ written: 'LiveKit' }]);
+
+    // chrome.storage.onChanged updates open panels when another tab writes MEETING_PROFILES_KEY.
+    const listeners: Array<(changes: Record<string, { newValue?: unknown }>, areaName: string) => void> = [];
+    const prevChrome = (globalThis as { chrome?: unknown }).chrome;
+    (globalThis as { chrome?: unknown }).chrome = {
+      storage: {
+        onChanged: {
+          addListener: (fn: (changes: Record<string, { newValue?: unknown }>, areaName: string) => void) => {
+            listeners.push(fn);
+          },
+        },
+      },
+    };
+    try {
+      await useWordList.getState().load();
+      expect(listeners).toHaveLength(1);
+      listeners[0](
+        {
+          [MEETING_PROFILES_KEY]: {
+            newValue: {
+              version: 1,
+              activeId: 'panel-3',
+              profiles: [
+                { id: 'default', name: 'Default', background: '', entries: [], updatedAt: 1, isDefaultName: true },
+                { id: 'panel-3', name: 'Panel 3 Sync', background: 'Synced live', entries: [{ written: 'Soniox' }], updatedAt: 100 },
+              ],
+            },
+          },
+        },
+        'local',
+      );
+      expect(useWordList.getState().activeProfileId).toBe('panel-3');
+      expect(useWordList.getState().profiles.map((p) => p.id)).toEqual(['default', 'panel-3']);
+      expect(useWordList.getState().entries).toEqual([{ written: 'Soniox' }]);
+    } finally {
+      (globalThis as { chrome?: unknown }).chrome = prevChrome;
+    }
+  });
+
+  it('preserves an explicit rename to literal "Default" in non-English locales', async () => {
+    // Untouched default profile is localised.
+    expect(profileDisplayName(useWordList.getState().profiles[0], 'Mặc định')).toBe('Mặc định');
+
+    // Rename Default -> Weekly -> Default.
+    expect(await useWordList.getState().renameProfile('default', 'Weekly')).toBe(true);
+    expect(profileDisplayName(useWordList.getState().profiles[0], 'Mặc định')).toBe('Weekly');
+
+    expect(await useWordList.getState().renameProfile('default', 'Default')).toBe(true);
+    expect(profileDisplayName(useWordList.getState().profiles[0], 'Mặc định')).toBe('Default');
+
+    // Reload from storage: explicit literal "Default" remains unlocalised across restarts.
+    useWordList.setState({
+      profiles: [{ id: 'default', name: 'Default', background: '', entries: [], updatedAt: 0, isDefaultName: true }],
+      activeProfileId: 'default',
+      entries: [],
+      background: '',
+      loaded: false,
+    });
+    await useWordList.getState().load();
+    expect(useWordList.getState().profiles[0].isDefaultName).toBe(false);
+    expect(profileDisplayName(useWordList.getState().profiles[0], 'Mặc định')).toBe('Default');
   });
 });

@@ -357,8 +357,8 @@ export function createHistoryPageStore(
   let notesSeq = 0;
   /** A dismissal being written: the next waits for it rather than writing the names it read before. */
   let dismissing = false;
-  /** What a fix added to the word list: the entry written so, as it was before (null when the fix made it). */
-  type WordsAdded = { written: string; was: WordEntry | null; made: WordEntry };
+  /** What a fix added to the word list: the entry written so, as it was before (null when the fix made it), and which profile learned it. */
+  type WordsAdded = { written: string; was: WordEntry | null; made: WordEntry; profileId: string };
   /** What undo takes back on the record shown, last first; cleared when the record or transcript shown changes. */
   type UndoStep =
     /** `notesEditedAt`: the notes version's mark before the fix, put back by its undo. */
@@ -517,10 +517,16 @@ export function createHistoryPageStore(
     const learnWord = async (written: string, heard: string): Promise<WordsAdded | null> => {
       try {
         if (!useWordList.getState().loaded) await useWordList.getState().load();
-        const was = useWordList.getState().entries.find((e) => e.written === written) ?? null;
-        if (!(await addWord({ written, heardAs: heard }))) return null;
-        const made = useWordList.getState().entries.find((e) => e.written === written);
-        return made ? { written, was: was && { ...was }, made: { ...made } } : null;
+        const before = useWordList.getState();
+        if (!before.loaded) return null;
+        const profileId = before.activeProfileId;
+        const was = before.entries.find((e) => e.written === written) ?? null;
+        if (!(await addWord({ written, heardAs: heard }, profileId))) return null;
+        const after = useWordList.getState();
+        const target = after.profiles.find((p) => p.id === profileId);
+        const entries = profileId === after.activeProfileId ? after.entries : (target?.entries ?? []);
+        const made = entries.find((e) => e.written === written);
+        return made ? { written, was: was && { ...was }, made: { ...made }, profileId } : null;
       } catch {
         return null;
       }
@@ -551,10 +557,19 @@ export function createHistoryPageStore(
         // Only the entry the fix changed, and only as the fix left it: another entry written the same way, or a
         // change made to this one since, stays (PR review).
         if (step.words) {
-          const { was, made } = step.words;
-          const now = useWordList.getState().entries;
-          const at = now.findIndex((e) => sameEntry(e, made));
-          if (at >= 0) await useWordList.getState().setEntries(was ? now.map((e, i) => (i === at ? was : e)) : now.filter((_, i) => i !== at));
+          const { was, made, profileId } = step.words;
+          const state = useWordList.getState();
+          const target = state.profiles.find((p) => p.id === profileId);
+          if (target) {
+            const now = profileId === state.activeProfileId ? state.entries : target.entries;
+            const at = now.findIndex((e) => sameEntry(e, made));
+            if (at >= 0) {
+              await state.setEntries(
+                was ? now.map((e, i) => (i === at ? was : e)) : now.filter((_, i) => i !== at),
+                profileId,
+              );
+            }
+          }
         }
       } else if (step.kind === 'revert') {
         // What the revert changed goes back where it still reads as the revert left it, notes version included.
