@@ -22,7 +22,7 @@ export type AudioMode = 'speaker' | 'participant' | 'both';
 export type OtherSide = 'meeting' | 'beside';
 
 // Storage keys for persisting audio device preferences
-const STORAGE_KEYS = {
+export const STORAGE_KEYS = {
   SELECTED_INPUT_DEVICE_ID: 'audio.selectedInputDeviceId',
   SELECTED_MONITOR_DEVICE_ID: 'audio.selectedMonitorDeviceId',
   // The chosen application, stored by a restart-stable key rather than by
@@ -50,7 +50,7 @@ const STORAGE_KEYS = {
 };
 
 /** Per outlet (spec 2026-10-10 §3): `audio.outlet.<name>.device` and `.channel`. */
-const outletKey = (name: OutletName, field: 'device' | 'channel') => `audio.outlet.${name}.${field}`;
+export const outletKey = (name: OutletName, field: 'device' | 'channel') => `audio.outlet.${name}.${field}`;
 const defaultOutlets = (): Record<OutletName, OutletChoice> => ({ other: { ...DEFAULT_OUTLET_CHOICE }, me: { ...DEFAULT_OUTLET_CHOICE }, them: { ...DEFAULT_OUTLET_CHOICE } });
 
 export interface AudioDevice {
@@ -292,6 +292,23 @@ function participantListing(
   return { participantSources: sources, selectedParticipantSource: DEFAULT_PARTICIPANT_SOURCE };
 }
 
+/**
+ * What the audio store holds before anything is stored. One object: the store's initial state spreads it and a
+ * session preset reads its fallbacks from it, so the two cannot drift.
+ */
+export const AUDIO_SETTING_DEFAULTS = {
+  mode: 'speaker' as AudioMode,
+  otherSide: 'meeting' as OtherSide,
+  isMicMuted: false,
+  isMonitorMuted: true, // opt-in audio
+  isParticipantMuted: false,
+  noiseSuppressionMode: 'enhanced' as NoiseSuppressionMode,
+  echoCancellationMode: 'all' as EchoCancellationMode,
+  isRealVoicePassthroughEnabled: false,
+  realVoicePassthroughVolume: 0.2,
+  webgpuHallucinationFilter: true,
+};
+
 const useAudioStore = create<AudioStore>()(
   subscribeWithSelector((set, get) => ({
     // Initial state
@@ -310,20 +327,11 @@ const useAudioStore = create<AudioStore>()(
     defaultOutputForm: unknownForm(),
     nativeFormsCurrent: false,
     isLoading: true,
-    isRealVoicePassthroughEnabled: false,
-    realVoicePassthroughVolume: 0.2,
-    noiseSuppressionMode: 'enhanced' as NoiseSuppressionMode,
-    echoCancellationMode: 'all' as EchoCancellationMode,
-    webgpuHallucinationFilter: true,
+    ...AUDIO_SETTING_DEFAULTS,
 
     // Mode + per-channel mute flags
-    mode: 'speaker' as AudioMode,
-    otherSide: 'meeting' as OtherSide,
     bothPopoverSeen: false,
     outlets: defaultOutlets(),
-    isMicMuted: false,      // default: mic unmuted
-    isMonitorMuted: true,   // default: monitor off (opt-in audio)
-    isParticipantMuted: false, // default: participant unmuted
     participantTapAudioSeen: false,
     participantCaptureWidened: false,
 

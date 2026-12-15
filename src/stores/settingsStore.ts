@@ -171,7 +171,7 @@ function clampSegmentationMode(value: unknown): SegmentationMode {
   return value === 'off' || value === 'sentences' || value === 'pause' ? value : 'pause';
 }
 
-const defaultCommonSettings: CommonSettings = {
+export const defaultCommonSettings: CommonSettings = {
   // An id the old registry does not hold, so nothing old runs for it. Local
   // Native here would start its old readiness arm for every user of a build
   // that registers it (Stage 2 deletion, choice 4).

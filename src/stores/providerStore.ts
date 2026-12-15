@@ -117,7 +117,7 @@ export interface ProviderStore {
 const SOURCE = 'sourceLanguage';
 const TARGET = 'targetLanguage';
 /** The pair persists once, for every provider (spec "Unified language codes" §5). */
-const PAIR_KEYS = { source: 'settings.common.sourceLanguage', target: 'settings.common.targetLanguage' } as const;
+export const PAIR_KEYS = { source: 'settings.common.sourceLanguage', target: 'settings.common.targetLanguage' } as const;
 /** The fields a pair is stored under, for a caller that flushes what it wrote: `flush(p, PAIR_FIELDS)` answers for the global keys. */
 export const PAIR_FIELDS = [SOURCE, TARGET] as const;
 

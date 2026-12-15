@@ -37,7 +37,7 @@ export const LINEUP_KEY = 'settings.lineup';
  * The provider an older version of the app opens, and the one that runs until a line-up is stored. Read once, by
  * `load`; written after a choice or a replace has stored its line-up, with the provider that transcribes.
  */
-const PROVIDER_KEY = 'settings.common.provider';
+export const PROVIDER_KEY = 'settings.common.provider';
 
 interface StoredLineUp { version: 1 | 2; stages: LineUp }
 

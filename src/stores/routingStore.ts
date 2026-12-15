@@ -10,8 +10,8 @@ import { create } from 'zustand';
 import { persistSetting } from '../services/persistSetting';
 import { ServiceFactory } from '../services/ServiceFactory';
 
-const MEETING = 'settings.routing.meeting';
-const PARTICIPANT_SPEECH = 'settings.routing.participantSpeech';
+export const MEETING = 'settings.routing.meeting';
+export const PARTICIPANT_SPEECH = 'settings.routing.participantSpeech';
 
 interface RoutingStore {
   meeting: boolean;
