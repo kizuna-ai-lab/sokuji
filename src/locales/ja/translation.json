@@ -2144,7 +2144,6 @@
         "translateHint": "オフ＝文字起こしのみ"
       },
       "webgpuFilterHeading": "ローカル音声認識フィルター（WebGPU）",
-      "webgpuFilterHint": "ブラウザおよび拡張機能のローカル認識のみ対象（ネイティブやクラウドには適用されません）",
       "webgpuFilterLabel": "無音時の誤認識とデコードループを抑制",
       "webgpuFilterDescription": "ほぼ無音の区間を除外し、Qwen3 の繰り返しループを停止し、非音声タグのみの出力を非表示にします（両側対象）。マイク音量が非常に小さい場合はオフにしてください。次回開始時から反映されます。"
     },

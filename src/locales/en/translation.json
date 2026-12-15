@@ -2144,7 +2144,6 @@
         "translateHint": "Off = transcribe only"
       },
       "webgpuFilterHeading": "Local recognition filter (WebGPU)",
-      "webgpuFilterHint": "Browser and extension local recognition only — not Local Native or cloud providers",
       "webgpuFilterLabel": "Filter silence hallucinations and decode loops",
       "webgpuFilterDescription": "Drops near-silent segments, stops Qwen3 decode loops, and hides non-speech tags for both sides. Turn off if you use a very quiet microphone. Takes effect the next time recognition starts."
     },

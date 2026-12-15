@@ -5,8 +5,7 @@
 import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { presentProviders } from '../../providers/registry';
-import { useMode, useWebgpuHallucinationFilter, useSetWebgpuHallucinationFilter } from '../../stores/audioStore';
-import ToggleSwitch from '../Settings/shared/ToggleSwitch';
+import { useMode } from '../../stores/audioStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { useModelStore } from '../../stores/modelStore';
 import { describeCause, reportWarning } from '../../lib/diagnostics/report';
@@ -42,8 +41,6 @@ export function ModelsCategory({ locked }: CategoryBodyProps) {
 export function AudioCategory({ locked }: CategoryBodyProps) {
   const { t } = useTranslation();
   const mode = useMode();
-  const webgpuHallucinationFilter = useWebgpuHallucinationFilter();
-  const setWebgpuHallucinationFilter = useSetWebgpuHallucinationFilter();
   const lockMic = locked && mode === 'participant';
   const lockParticipant = mode === 'speaker';
   return (
@@ -52,20 +49,6 @@ export function AudioCategory({ locked }: CategoryBodyProps) {
       <AudioDeviceSection isSessionActive={locked} isLocked={lockMic} />
       <SpeechOutputSection isSessionActive={locked} />
       <SystemAudioSection isSessionActive={locked} isLocked={lockParticipant} />
-      <div className="config-section webgpu-hallucination-filter-section" id="webgpu-hallucination-filter-section">
-        <h3 className="settings-subhead">
-          <span>{t('settingsPage.audio.webgpuFilterHeading', 'Local recognition filter (WebGPU)')}</span>
-          <small>{t('settingsPage.audio.webgpuFilterHint', 'Browser and extension local recognition only — not Local Native or cloud providers')}</small>
-        </h3>
-        <ToggleSwitch
-          checked={webgpuHallucinationFilter}
-          onChange={() => setWebgpuHallucinationFilter(!webgpuHallucinationFilter)}
-          label={t('settingsPage.audio.webgpuFilterLabel', 'Filter silence hallucinations and decode loops')}
-        />
-        <p className="setting-description">
-          {t('settingsPage.audio.webgpuFilterDescription', 'Drops near-silent segments, stops Qwen3 decode loops, and hides non-speech tags for both sides. Turn off if you use a very quiet microphone. Takes effect the next time recognition starts.')}
-        </p>
-      </div>
     </>
   );
 }

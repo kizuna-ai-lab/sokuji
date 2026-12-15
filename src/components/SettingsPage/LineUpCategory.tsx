@@ -43,6 +43,7 @@ import { getManifestEntry } from '../../lib/local-inference/modelManifest';
 import { directionKey, type Selections, type Stage } from '../../lib/local-inference/selection/types';
 import { useReceiveChoices } from './SessionSentence';
 import { ProviderEngine, ProviderOwnSettings, ProviderTurnDetectionControls } from '../providers/ProviderOwnSettings';
+import { WebgpuRecognitionFilter } from './WebgpuRecognitionFilter';
 import { ProviderOption, optionText, useOptionModel, type ProviderOptionModel } from '../providers/ProviderOption';
 import { KizunaOpenAIIcon } from '../Icons/ProviderIcons';
 import { SettingsStage, cardOptions, useStageList } from '../providers/stageParts';
@@ -422,6 +423,8 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
                 {/* Edge speaking: its voices and speed are its own settings (`#edge-voices-section`, the `edge-voices` target). */}
                 <ProviderOwnSettings providers={providers} providerId={o.owner} auth={auth} disabled={locked} />
                 {stage === 'transcription' && <ProviderTurnDetectionControls providers={providers} providerId={o.owner} disabled={locked} />}
+                {/* This device transcribing: the WebGPU recognizers' filter, after its turn detection (owner, 2026-12-15). */}
+                {stage === 'transcription' && o.owner === 'local_inference' && <WebgpuRecognitionFilter disabled={locked} />}
               </SettingsStage>
             ) : (
               <>

@@ -2144,7 +2144,6 @@
         "translateHint": "Kapalı = yalnızca transkripsiyon"
       },
       "webgpuFilterHeading": "Yerel tanıma filtresi (WebGPU)",
-      "webgpuFilterHint": "Yalnızca tarayıcı ve uzantıdaki yerel tanıma için — Local Native veya bulut sağlayıcıları kapsamaz",
       "webgpuFilterLabel": "Sessizlik halüsinasyonlarını ve kod çözme döngülerini filtrele",
       "webgpuFilterDescription": "Neredeyse sessiz bölümleri atlar, Qwen3 döngülerini durdurur ve her iki taraf için konuşma dışı etiketleri gizler. Çok kısık bir mikrofon kullanıyorsanız kapatın. Bir sonraki başlatmada geçerli olur."
     },

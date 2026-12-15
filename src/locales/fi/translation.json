@@ -2144,7 +2144,6 @@
         "translateHint": "Pois = vain litterointi"
       },
       "webgpuFilterHeading": "Paikallisen tunnistuksen suodatin (WebGPU)",
-      "webgpuFilterHint": "Vain selaimen ja laajennuksen paikalliseen tunnistukseen — ei Local Native- tai pilvipalveluihin",
       "webgpuFilterLabel": "Suodata hiljaisuushallusinaatiot ja dekoodaussilmukat",
       "webgpuFilterDescription": "Ohittaa lähes äänettömät katkelmat, pysäyttää Qwen3-silmukat ja piilottaa pelkät ei-puhetunnisteet molemmilta puolilta. Poista käytöstä, jos mikrofoni on hyvin hiljainen. Tulee voimaan seuraavalla käynnistyksellä."
     },
