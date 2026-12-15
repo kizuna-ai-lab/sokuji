@@ -26,7 +26,7 @@ import {
 import { initTransformersEnv } from './_shared/transformers-env';
 import { VAD_SAMPLE_RATE } from './_shared/max-speech-frames';
 import { SegmentInbox, type DecodeTag } from './_shared/segment-inbox';
-import { shouldKeepAsrText } from './_shared/asr-hallucination-guard';
+import { shouldKeepAsrPartial, shouldKeepAsrText } from './_shared/asr-hallucination-guard';
 
 import type {
   CohereTranscribeAsrInitMessage,
@@ -98,7 +98,7 @@ async function transcribeSegment(audio: Float32Array, startSample: number, tag: 
       skip_special_tokens: true,
       callback_function: (token: string) => {
         accumulatedText += token;
-        if (shouldKeepAsrText(accumulatedText, filterHallucinations)) {
+        if (shouldKeepAsrPartial(accumulatedText, filterHallucinations)) {
           post({ type: 'partial', text: accumulatedText, press: tag.press, epoch: tag.epoch });
         }
       },

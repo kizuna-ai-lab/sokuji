@@ -26,7 +26,7 @@ import { CohereAsrFeatureExtractor, PreTrainedTokenizer } from './_shared/transf
 import { InferenceSession, Tensor, env as ortEnv } from './_shared/onnxruntime-webgpu';
 import { VAD_SAMPLE_RATE } from './_shared/max-speech-frames';
 import { SegmentInbox, type DecodeTag } from './_shared/segment-inbox';
-import { shouldKeepAsrText } from './_shared/asr-hallucination-guard';
+import { shouldKeepAsrPartial, shouldKeepAsrText } from './_shared/asr-hallucination-guard';
 import {
   buildExternalDataEntries,
   cohereV2GreedyDecode,
@@ -157,7 +157,7 @@ async function transcribeSegment(
                 lastPartialAt = now;
                 const partialChunk = stripTrailingIncompleteChars(m.tokenizer.decode(generatedIds as number[], { skip_special_tokens: true }).trim());
                 const partial = prefixText ? joinChunks([prefixText, partialChunk], m.language) : partialChunk;
-                if (shouldKeepAsrText(partial, filterHallucinations)) {
+                if (shouldKeepAsrPartial(partial, filterHallucinations)) {
                   post({ type: 'partial', text: partial, press: tag?.press, epoch: tag?.epoch });
                 }
               },

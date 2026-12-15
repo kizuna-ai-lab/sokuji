@@ -48,16 +48,65 @@ export function isSilentAudio(energy: AudioEnergy): boolean {
 }
 
 /**
- * Recognized non-speech stage cues emitted by ASR models (`♪ ... ♪`, `[MUSIC]`,
- * `(applause)`, `[BLANK_AUDIO]`, `[音楽]`, `（笑）`, `【拍手】`, etc.). Arbitrary
- * parenthetical speech such as `(see section 2)` is intentionally preserved.
+ * Recognized non-speech stage cues emitted by ASR models (`[MUSIC]`, `(applause)`,
+ * `[BLANK_AUDIO]`, `[音楽]`, `（笑）`, `【拍手】`, etc.). Arbitrary parenthetical
+ * speech such as `(see section 2)` is intentionally preserved. Musical notes
+ * (`♪ ... ♪`) are a cue only when they hold nothing or cue words only, so lyrics
+ * such as `♪ 愛してる ♪` are kept as speech.
  */
-const NON_SPEECH_CUE =
-  '(?:blank[_\\s-]?audio|music|applause|laughter|laughing|chuckles?|sighs?|silence|inaudible|noise|coughs?|cheering|音楽|拍手|笑い?|無音|雑音)';
+const NON_SPEECH_CUE_WORDS = [
+  'blankaudio', 'blank audio', 'blank_audio', 'blank-audio',
+  'music', 'applause', 'laughter', 'laughing', 'chuckle', 'chuckles',
+  'sigh', 'sighs', 'silence', 'inaudible', 'noise', 'cough', 'coughs',
+  'cheering', '音楽', '拍手', '笑', '笑い', '無音', '雑音',
+] as const;
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Longest first, so an alternation prefers the whole phrase over one of its prefixes.
+const NON_SPEECH_CUE = `(?:${[...new Set(NON_SPEECH_CUE_WORDS)].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|')})`;
 const NON_SPEECH_TAG_RE = new RegExp(
-  `(?:♪[^♪]*♪|[\\[\\(（【]\\s*${NON_SPEECH_CUE}(?:\\s+${NON_SPEECH_CUE})*\\s*[\\]\\)）】])`,
+  `(?:♪\\s*(?:${NON_SPEECH_CUE}(?:\\s+${NON_SPEECH_CUE})*\\s*)?♪|[\\[\\(（【]\\s*${NON_SPEECH_CUE}(?:\\s+${NON_SPEECH_CUE})*\\s*[\\]\\)）】])`,
   'giu',
 );
+
+/** Opening marks of a stage tag; `♪` opens and closes its own tag. */
+const NON_SPEECH_OPENERS = ['[', '(', '（', '【', '♪'] as const;
+const CUE_WORDS_LOWER = NON_SPEECH_CUE_WORDS.map((word) => word.toLowerCase());
+
+/** Whether `content` is zero or more cue words (whitespace-separated), the last of them possibly only started. */
+function isCueWordsOrPrefix(content: string): boolean {
+  const s = content.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (s === '') return true;
+  const seen = new Map<number, boolean>();
+  const matches = (pos: number): boolean => {
+    if (pos === s.length) return true;
+    const cached = seen.get(pos);
+    if (cached !== undefined) return cached;
+    const rest = s.slice(pos);
+    let ok = false;
+    for (const cue of CUE_WORDS_LOWER) {
+      // The partial text so far is the start of this cue word (e.g. `[mus`, `(L`), or it matches it whole.
+      if (cue.startsWith(rest)) { ok = true; break; }
+      if (!s.startsWith(cue, pos)) continue;
+      const end = pos + cue.length;
+      if (end === s.length || (s[end] === ' ' && matches(end + 1))) { ok = true; break; }
+    }
+    seen.set(pos, ok);
+    return ok;
+  };
+  return matches(0);
+}
+
+/**
+ * True when a partial result is just the unfinished start of a non-speech stage cue (`[music`, `(L`, `♪ mus`,
+ * `【拍`). Such frames are not shown: the cue's final text is filtered anyway, and a partial already shown
+ * would stay on screen once the filtered final adds nothing to close it. Finals do not use this — an
+ * unclosed `(applause` there is more likely truncated speech than a cue in progress.
+ */
+export function isIncompleteNonSpeechCue(text: string): boolean {
+  const trimmed = text.trim();
+  const opener = NON_SPEECH_OPENERS.find((mark) => trimmed.startsWith(mark));
+  return opener !== undefined && isCueWordsOrPrefix(trimmed.slice(opener.length));
+}
 
 /**
  * Returns true when an ASR transcript contains no actual speech (empty,
@@ -81,4 +130,13 @@ export function isAsrHallucination(text: string): boolean {
 export function shouldKeepAsrText(text: string, filterHallucinations = true): boolean {
   if (!text.trim()) return false;
   return !filterHallucinations || !isAsrHallucination(text);
+}
+
+/**
+ * Like `shouldKeepAsrText`, for a streaming partial: an unfinished non-speech stage cue is suppressed too.
+ * Once the text no longer reads as a cue's start (e.g. `(Let me explain`), it is shown as usual.
+ */
+export function shouldKeepAsrPartial(text: string, filterHallucinations = true): boolean {
+  if (!text.trim()) return false;
+  return !filterHallucinations || (!isAsrHallucination(text) && !isIncompleteNonSpeechCue(text));
 }

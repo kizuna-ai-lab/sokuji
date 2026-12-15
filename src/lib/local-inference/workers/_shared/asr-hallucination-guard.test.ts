@@ -5,6 +5,7 @@ import {
   computeAudioEnergy,
   isAsrHallucination,
   isSilentAudio,
+  shouldKeepAsrPartial,
   shouldKeepAsrText,
 } from './asr-hallucination-guard';
 
@@ -45,6 +46,11 @@ describe('ASR non-speech-only filter', () => {
       '（笑）',
       '【拍手】',
       '♪ music ♪',
+      '♪ MUSIC ♪',
+      '♪ ♪',
+      '♪♪',
+      '♪ music applause ♪',
+      '♪ ... ♪',
       '[music] (applause)',
       '...',
       '！？',
@@ -74,10 +80,45 @@ describe('ASR non-speech-only filter', () => {
       '[music] Welcome back everyone.',
       '(see section 2 for details)',
       '10000',
+      // Lyrics inside musical notes are speech, not a music cue.
+      '♪ 愛してる ♪',
+      '♪ la la la, my love ♪',
+      '♪ music is my life ♪',
     ];
     for (const sample of realSpeech) {
       expect(isAsrHallucination(sample), `should keep: ${sample}`).toBe(false);
     }
+  });
+
+  it('drops unfinished non-speech cue prefixes from partials, but not from finals', () => {
+    const unfinishedCues = [
+      '[music', '[mus', '[MUSIC', '(appl', '(L', '(laugh', '（笑', '【拍', '♪ mus', '♪ MUSIC', '♪ music appl',
+      '[blank', '[blank a', '[blank_audio',
+    ];
+    for (const sample of unfinishedCues) {
+      expect(shouldKeepAsrPartial(sample, true), `partial should drop: ${sample}`).toBe(false);
+      expect(shouldKeepAsrText(sample, true), `final keeps (not a cue yet): ${sample}`).toBe(true);
+    }
+
+    const realPartials = [
+      '(Let me explain',
+      '[music] Welcome back',
+      '♪ 愛してる',
+      '♪ la la',
+      'music',
+      '(see section 2)',
+      '10000',
+    ];
+    for (const sample of realPartials) {
+      expect(shouldKeepAsrPartial(sample, true), `partial should keep: ${sample}`).toBe(true);
+    }
+  });
+
+  it('partials keep text as-is when filterHallucinations is false, still dropping empty strings', () => {
+    expect(shouldKeepAsrPartial('[music', false)).toBe(true);
+    expect(shouldKeepAsrPartial('...', false)).toBe(true);
+    expect(shouldKeepAsrPartial('   ', false)).toBe(false);
+    expect(shouldKeepAsrPartial('', true)).toBe(false);
   });
 
   it('keeps non-speech tags and punctuation when filterHallucinations is false, still dropping empty strings', () => {
