@@ -131,21 +131,25 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
   // A pending delete belongs to the profile it was asked for, and nothing is deleted during a session.
   useEffect(() => { setConfirmingDelete(false); }, [activeProfileId, locked]);
 
-  const flushCurrentEdits = async (ownerProfileId = draftProfileIdRef.current) => {
+  const flushCurrentEdits = async (
+    ownerProfileId = draftProfileIdRef.current,
+    draftEntries: Draft[] = rows,
+    draftBg: string = backgroundDraft,
+  ) => {
     const state = useWordList.getState();
     if (!state.loaded) return;
     const target = state.profiles.find((p) => p.id === ownerProfileId);
     if (!target) return;
     const currentEntries = ownerProfileId === state.activeProfileId ? state.entries : target.entries;
-    if (JSON.stringify(normaliseEntries(rows)) !== JSON.stringify(currentEntries)) {
-      await state.setEntries(rows, ownerProfileId);
+    if (JSON.stringify(normaliseEntries(draftEntries)) !== JSON.stringify(currentEntries)) {
+      await state.setEntries(draftEntries, ownerProfileId);
     }
     const fresh = useWordList.getState();
     const freshTarget = fresh.profiles.find((p) => p.id === ownerProfileId);
     if (!freshTarget) return;
     const currentBackground = ownerProfileId === fresh.activeProfileId ? fresh.background : freshTarget.background;
-    if (backgroundDraft !== currentBackground) {
-      await fresh.setBackground(backgroundDraft, ownerProfileId);
+    if (draftBg !== currentBackground) {
+      await fresh.setBackground(draftBg, ownerProfileId);
     }
   };
 
@@ -288,10 +292,12 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
     e.target.value = '';
     if (!file) return;
     const ownerProfileId = draftProfileIdRef.current;
-    await flushCurrentEdits(ownerProfileId);
+    const snapshotRows = rows;
+    const snapshotBg = backgroundDraft;
     try {
       const raw = await file.text();
       const parsed = parseImportedGlossary(raw);
+      await flushCurrentEdits(ownerProfileId, snapshotRows, snapshotBg);
       const fallbackName = file.name.replace(/\.json$/i, '');
       const { profile: created, saved } = await useWordList.getState().importProfile({
         name: parsed.name?.trim() || fallbackName,
