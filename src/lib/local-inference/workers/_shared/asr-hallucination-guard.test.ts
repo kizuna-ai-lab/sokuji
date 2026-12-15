@@ -100,6 +100,9 @@ describe('ASR runaway repetition collapser', () => {
     expect(collapseAsrRepetition('Revenue reached 1,000,000 USD.')).toBe('Revenue reached 1,000,000 USD.');
     expect(collapseAsrRepetition('Tổng chi phí là 100,000,000 đồng.')).toBe('Tổng chi phí là 100,000,000 đồng.');
     expect(collapseAsrRepetition('Budget is 1 000 000 000 000 dollars.')).toBe('Budget is 1 000 000 000 000 dollars.');
+    expect(collapseAsrRepetition('Budget is 1 000 000 000 000 000 000 000 000 dollars.')).toBe(
+      'Budget is 1 000 000 000 000 000 000 000 000 dollars.',
+    );
     expect(collapseAsrRepetition('予算は100000000円です。')).toBe('予算は100000000円です。');
     expect(collapseAsrRepetition('Wait... yes, yes, yes.')).toBe('Wait... yes, yes, yes.');
     expect(collapseAsrRepetition('Wait.... let me check')).toBe('Wait.... let me check');

@@ -183,6 +183,15 @@ function collapseMultiWordRepetition(text: string): string {
     for (let period = 2; period <= MAX_PHRASE_REPEAT_WORDS; period++) {
       if (i + period * MIN_PHRASE_REPEATS > words.length) break;
       if (!isSoftRange(text, words, i, i + period)) continue;
+      // Leave space-grouped large numbers (e.g. eight "000" groups) untouched.
+      let allLargeIntGroups = true;
+      for (let k = 0; k < period; k++) {
+        if (!(INT_TOKEN_RE.test(words[i + k].raw) && words[i + k].raw.length >= 3)) {
+          allLargeIntGroups = false;
+          break;
+        }
+      }
+      if (allLargeIntGroups) continue;
 
       let repeats = 1;
       while (i + (repeats + 1) * period <= words.length) {
