@@ -1,6 +1,6 @@
 # Session presets
 
-Date: 2026-12-15. Status: design, awaiting the owner's approval.
+Date: 2026-12-15. Status: approved by the owner 2026-12-16 (footer button A1 only); plan: `docs/superpowers/plans/2026-12-16-session-presets.md`.
 
 ## 1. Why
 
@@ -235,7 +235,8 @@ live settings.
 
 ## 8. What the owner decided, and the calls made here
 
-Decided by the owner: user-made presets only; auto-recording; no file export this round; approach 1.
+Decided by the owner: user-made presets only; auto-recording; no file export this round; approach 1; the settings
+control in the title row of both pages; on the main screen only the footer button, in the A1 thin-frame style (2026-12-16).
 
 Calls made in this design (the owner may overturn any):
 
