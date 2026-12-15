@@ -5,12 +5,10 @@ import {
   useSubtitleBgColor,
   useSubtitleSourceTextColor,
   useSubtitleTranslationTextColor,
-  useSubtitleNewItemHighlightEnabled,
   useSetSubtitleBgOpacity,
   useSetSubtitleBgColor,
   useSetSubtitleSourceTextColor,
   useSetSubtitleTranslationTextColor,
-  useSetSubtitleNewItemHighlightEnabled,
   useSubtitleShowReadings,
   useSetSubtitleShowReadings,
   useSubtitleView,
@@ -18,6 +16,7 @@ import {
   SUBTITLE_DEFAULT_SOURCE_TEXT_COLOR,
   SUBTITLE_DEFAULT_TRANSLATION_TEXT_COLOR,
 } from '../../stores/subtitleStore';
+import { useNewItemHighlightEnabled, useSetNewItemHighlightEnabled } from '../../stores/newItemHighlightStore';
 import ToggleSwitch from '../Settings/shared/ToggleSwitch';
 import { ColorRow, OpacitySlider, PRESETS, type ColourRowKey, type FollowChip } from './ColourControls';
 import { FocusColourRows } from './FocusColourRows';
@@ -62,14 +61,13 @@ interface InnerBindings {
   bgColor: string;
   sourceTextColor: string;
   translationTextColor: string;
-  // newItemHighlightEnabled is subtitle-only. Conversation-mode bindings
-  // leave it undefined so the toggle row is suppressed.
-  newItemHighlightEnabled: boolean | undefined;
+  // One shared switch for both windows (newItemHighlightStore).
+  newItemHighlightEnabled: boolean;
   setBgOpacity: ((n: number) => Promise<void>) | undefined;
   setBgColor: (s: string) => Promise<void>;
   setSourceTextColor: (s: string) => Promise<void>;
   setTranslationTextColor: (s: string) => Promise<void>;
-  setNewItemHighlightEnabled: ((b: boolean) => Promise<void>) | undefined;
+  setNewItemHighlightEnabled: (b: boolean) => Promise<void>;
   defaultBgColor: string;
   defaultSourceTextColor: string;
   defaultTranslationTextColor: string;
@@ -104,12 +102,12 @@ const SubtitleBoundPopover: React.FC<BoundProps> = ({ readingTargets, layout }) 
     bgColor: useSubtitleBgColor(),
     sourceTextColor: useSubtitleSourceTextColor(),
     translationTextColor: useSubtitleTranslationTextColor(),
-    newItemHighlightEnabled: useSubtitleNewItemHighlightEnabled(),
+    newItemHighlightEnabled: useNewItemHighlightEnabled(),
     setBgOpacity: useSetSubtitleBgOpacity(),
     setBgColor: useSetSubtitleBgColor(),
     setSourceTextColor: useSetSubtitleSourceTextColor(),
     setTranslationTextColor: useSetSubtitleTranslationTextColor(),
-    setNewItemHighlightEnabled: useSetSubtitleNewItemHighlightEnabled(),
+    setNewItemHighlightEnabled: useSetNewItemHighlightEnabled(),
     defaultBgColor: SUBTITLE_DEFAULT_BG_COLOR,
     defaultSourceTextColor: SUBTITLE_DEFAULT_SOURCE_TEXT_COLOR,
     defaultTranslationTextColor: SUBTITLE_DEFAULT_TRANSLATION_TEXT_COLOR,
@@ -141,12 +139,12 @@ const ConversationBoundPopover: React.FC<BoundProps> = ({ readingTargets, layout
     bgColor: drawn.bgColor,
     sourceTextColor: drawn.sourceTextColor,
     translationTextColor: drawn.translationTextColor,
-    newItemHighlightEnabled: undefined,
+    newItemHighlightEnabled: useNewItemHighlightEnabled(),
     setBgOpacity: undefined,
     setBgColor,
     setSourceTextColor,
     setTranslationTextColor,
-    setNewItemHighlightEnabled: undefined,
+    setNewItemHighlightEnabled: useSetNewItemHighlightEnabled(),
     defaultBgColor: follow.bgColor,
     defaultSourceTextColor: follow.sourceTextColor,
     defaultTranslationTextColor: follow.translationTextColor,
@@ -169,9 +167,6 @@ const DisplaySettingsPopoverInner: React.FC<BoundProps & { bindings: InnerBindin
   const { t } = useTranslation();
   const includeOpacity =
     bindings.bgOpacity !== undefined && bindings.setBgOpacity !== undefined;
-  const includeHighlightToggle =
-    bindings.newItemHighlightEnabled !== undefined &&
-    bindings.setNewItemHighlightEnabled !== undefined;
 
   // Which row (if any) has its custom picker expanded. Held here rather than
   // per-row so opening one collapses the others — three stacked pickers would
@@ -256,22 +251,20 @@ const DisplaySettingsPopoverInner: React.FC<BoundProps & { bindings: InnerBindin
       />
       {readings}
       {page && opacity}
-      {includeHighlightToggle && (
-        <div className="field">
-          <ToggleSwitch
-            checked={bindings.newItemHighlightEnabled!}
-            onChange={() =>
-              void bindings.setNewItemHighlightEnabled!(
-                !bindings.newItemHighlightEnabled,
-              )
-            }
-            label={t(
-              'subtitle.settings.newItemHighlight',
-              'Highlight newly-arrived text',
-            )}
-          />
-        </div>
-      )}
+      <div className="field">
+        <ToggleSwitch
+          checked={bindings.newItemHighlightEnabled}
+          onChange={() =>
+            void bindings.setNewItemHighlightEnabled(
+              !bindings.newItemHighlightEnabled,
+            )
+          }
+          label={t(
+            'subtitle.settings.newItemHighlight',
+            'Highlight newly-arrived text',
+          )}
+        />
+      </div>
     </div>
   );
 };

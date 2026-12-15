@@ -122,11 +122,23 @@
     animation: subtitle-item-highlight 2s ease-out both;
   }
 
+  .subtitle-stream__item--settled {
+    animation: subtitle-item-settle 900ms ease-in-out both;
+  }
+
+  .subtitle-stream__morph {
+    display: inline;
+    animation: subtitle-text-morph 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
   // Expanded mode: ConversationList's RowBubble drives its own layout; we
   // just provide the scroll container.
   &.expanded {
     overflow-y: auto;
     justify-content: flex-end;
+    // The settle glow is drawn over the user's subtitle background, so it takes the colour computed from
+    // that background (as the arrival highlight does), not the app theme's overlay foreground.
+    --row-settle-glow-color: var(--subtitle-highlight-overlay);
 
     // Drop RowBubble's 30px hanging indent (the avatar column, see
     // ConversationRow.scss > .row-body). It buys alignment under the header's
@@ -188,6 +200,18 @@
         animation-timeline: --subtitle-row;
       }
 
+      // A settling row in this view runs the clipped-badge alignment and the
+      // glow together in one animation list: this selector is more specific
+      // than ConversationRow's `.row-body.is-settled:not(.playing)`, so without
+      // listing both here the one `animation` would drop the glow. Under
+      // reduced motion the glow is not listed and runs nowhere.
+      @media (prefers-reduced-motion: no-preference) {
+        .row-body.is-settled:not(.playing) {
+          animation: subtitle-row-clipped-badge linear both, row-settle-glow 900ms ease-in-out both;
+          animation-timeline: --subtitle-row, auto;
+        }
+      }
+
       .row-text {
         scroll-timeline: --subtitle-row block;
         // A clipped row's top line fades, as a compact band's does.
@@ -245,5 +269,38 @@
   100% {
     opacity: 1;
     background-color: transparent;
+  }
+}
+
+@keyframes subtitle-item-settle {
+  // 0.2 s in, 0.2 s held, 0.5 s out: an abrupt start reads as a flash.
+  0% {
+    background-color: transparent;
+  }
+  22%, 44% {
+    background-color: var(--subtitle-highlight-overlay);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes subtitle-text-morph {
+  0% {
+    opacity: 0.42;
+    filter: blur(1.5px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .subtitle-stream {
+    .subtitle-stream__item--settled,
+    .subtitle-stream__morph {
+      animation: none;
+    }
   }
 }

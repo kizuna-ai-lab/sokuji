@@ -12,6 +12,7 @@ import {
   CONVERSATION_FONT_SIZE_MAX, CONVERSATION_FONT_SIZE_MIN, useConversationColours, useConversationDisplayStore,
 } from '../../stores/conversationDisplayStore';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, useSubtitleStore, type DisplayMode } from '../../stores/subtitleStore';
+import { useNewItemHighlightEnabled } from '../../stores/newItemHighlightStore';
 import useSettingsStore from '../../stores/settingsStore';
 import { useFocusView } from '../../stores/focusViewStore';
 import { DISPLAY_VIEWS, type DisplayView } from '../../lib/view/displayView';
@@ -39,6 +40,7 @@ function useSurface(surface: Surface): PreviewValues & {
   const drawn = useConversationColours();
   const sub = useSubtitleStore();
   const settings = useSettingsStore();
+  const highlight = useNewItemHighlightEnabled();
   if (surface === 'conversation') {
     return {
       fontSize: conv.fontSize, view: conv.view, mine: settings.speakerDisplayMode, theirs: settings.participantDisplayMode,
@@ -51,7 +53,7 @@ function useSurface(surface: Surface): PreviewValues & {
   return {
     fontSize: sub.fontSize, view: sub.view, mine: sub.speakerDisplayMode, theirs: sub.participantDisplayMode,
     bgColor: sub.bgColor, sourceColor: sub.sourceTextColor, translationColor: sub.translationTextColor, bgOpacity: sub.bgOpacity,
-    highlight: sub.newItemHighlightEnabled, showReadings: sub.showReadings,
+    highlight, showReadings: sub.showReadings,
     setFontSize: (n) => void sub.setFontSize(n), setView: (v) => void sub.setView(v),
     setMine: (m) => void sub.setSpeakerDisplayMode(m), setTheirs: (m) => void sub.setParticipantDisplayMode(m),
     min: FONT_SIZE_MIN, max: FONT_SIZE_MAX,

@@ -94,6 +94,11 @@
     background: color-mix(in srgb, var(--conversation-translation-color, #{tk.$color-speaker}) 15%, transparent);
     border-radius: 4px;
   }
+
+  &.is-settled:not(.playing) {
+    border-radius: 4px;
+    animation: row-settle-glow 900ms ease-in-out both;
+  }
 }
 
 .lang-badge {
@@ -130,6 +135,8 @@
   overflow-wrap: anywhere;
   // The line takes its direction from its own text (dir="auto" in ConversationList), so it starts on its own side.
   text-align: start;
+  // Releases the height a closing draft held (ConversationList's anti-shrink floor).
+  transition: min-height 220ms ease-out;
 
   &.src {
     color: var(--conversation-source-color, #9aa0a6);
@@ -139,6 +146,11 @@
   &.tr {
     color: var(--conversation-translation-color, #e8e8e8);
   }
+}
+
+.row-text__morph {
+  display: inline;
+  animation: translation-text-morph 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .ear-tag {
@@ -252,5 +264,36 @@
     line-height: 1;
     letter-spacing: 0;
     user-select: none;
+  }
+}
+
+@keyframes row-settle-glow {
+  // The surface may name the glow's colour (`--row-settle-glow-color`): the subtitle window sets it from
+  // the user's subtitle background (`--subtitle-highlight-overlay`), the main window keeps the theme's.
+  // 0.2 s in, 0.2 s held, 0.5 s out: an abrupt start reads as a flash.
+  0% { background-color: transparent; }
+  22%, 44% { background-color: var(--row-settle-glow-color, color-mix(in srgb, vars.$overlay-fg 15%, transparent)); }
+  100% { background-color: transparent; }
+}
+
+@keyframes translation-text-morph {
+  0% {
+    opacity: 0.42;
+    filter: blur(1.5px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-body.is-settled:not(.playing),
+  .row-text__morph {
+    animation: none;
+  }
+
+  .row-text {
+    transition: none;
   }
 }

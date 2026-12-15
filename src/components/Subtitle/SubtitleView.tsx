@@ -10,11 +10,8 @@ import { settingsTargetForCode } from '../../lib/view/noticeTargets';
 import { shownWhenTranscribing } from '../../lib/view/filter';
 import { focusShownWhenTranscribing } from '../../lib/view/focus';
 import { noticeText } from '../../lib/view/noticeText';
-import {
-  useSubtitleNewItemHighlightEnabled,
-  useSubtitleSettings,
-  useSubtitleShowReadings,
-} from '../../stores/subtitleStore';
+import { useSubtitleSettings, useSubtitleShowReadings } from '../../stores/subtitleStore';
+import { useNewItemHighlightEnabled } from '../../stores/newItemHighlightStore';
 import type { ReadingLanguage } from '../../lib/reading/types';
 import type { ConversationListProps } from '../Conversation/ConversationList';
 import { useSideModes } from '../Display/useSideModes';
@@ -104,7 +101,7 @@ export function SubtitleView({ surface, model, controls, statusLine, noticeActio
   const speaker = shownWhenTranscribing(sideModes.mine, transcribesOnly);
   const participant = shownWhenTranscribing(sideModes.theirs, transcribesOnly);
   const focus = useFocusView('subtitle');
-  const newItemHighlightEnabled = useSubtitleNewItemHighlightEnabled();
+  const newItemHighlightEnabled = useNewItemHighlightEnabled();
   const inFocus = subtitle.view === 'focus';
   const filters = useMemo(() => (inFocus
     ? { speaker: focusShownWhenTranscribing(speaker, transcribesOnly), participant: focusShownWhenTranscribing(participant, transcribesOnly) }

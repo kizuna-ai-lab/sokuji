@@ -4,6 +4,7 @@ import DisplaySettingsPopover from './DisplaySettingsPopover';
 import { useSubtitleStore } from '../../stores/subtitleStore';
 import { useConversationDisplayStore } from '../../stores/conversationDisplayStore';
 import { useFocusViewStore } from '../../stores/focusViewStore';
+import { useNewItemHighlightStore } from '../../stores/newItemHighlightStore';
 import { FOCUS_DEFAULTS } from '../../lib/view/focusView';
 
 vi.mock('react-i18next', () => ({
@@ -39,6 +40,7 @@ describe('DisplaySettingsPopover', () => {
       sourceTextColor: '#9aa0a6',
       translationTextColor: '#e8e8e8',
     } as Partial<ReturnType<typeof useConversationDisplayStore.getState>> as never);
+    useNewItemHighlightStore.setState({ enabled: true });
     vi.useFakeTimers();
   });
 
@@ -212,33 +214,28 @@ describe('DisplaySettingsPopover', () => {
     expect(useConversationDisplayStore.getState().bgColor).toBe('#cccccc');
   });
 
-  it('renders the new-item-highlight toggle in subtitle mode only', () => {
-    const subtitleRender = render(<DisplaySettingsPopover source="subtitle" />);
-    expect(
-      subtitleRender.container.querySelector('.toggle-switch-component'),
-    ).not.toBeNull();
-    subtitleRender.unmount();
-
-    const conversationRender = render(<DisplaySettingsPopover source="conversation" />);
-    expect(
-      conversationRender.container.querySelector('.toggle-switch-component'),
-    ).toBeNull();
+  it('renders the shared new-item-highlight toggle in both modes', () => {
+    for (const source of ['subtitle', 'conversation'] as const) {
+      const { container, unmount } = render(<DisplaySettingsPopover source={source} />);
+      const toggle = container.querySelector('.toggle-switch-component [role="switch"]') as HTMLElement;
+      expect(toggle).not.toBeNull();
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
+      unmount();
+    }
   });
 
-  it('clicking the new-item-highlight toggle flips subtitleStore.newItemHighlightEnabled', async () => {
-    useSubtitleStore.setState({ newItemHighlightEnabled: true } as never);
-    const { container } = render(<DisplaySettingsPopover source="subtitle" />);
-    const trigger = container.querySelector(
-      '.toggle-switch-component [role="switch"]',
-    ) as HTMLElement;
-    expect(trigger).not.toBeNull();
-    expect(trigger.getAttribute('aria-checked')).toBe('true');
-
+  it('clicking the new-item-highlight toggle flips the shared setting, and both modes show it', async () => {
+    const { container } = render(<DisplaySettingsPopover source="conversation" />);
+    let trigger = container.querySelector('.toggle-switch-component [role="switch"]') as HTMLElement;
     await act(async () => { fireEvent.click(trigger); });
-    expect(useSubtitleStore.getState().newItemHighlightEnabled).toBe(false);
+    expect(useNewItemHighlightStore.getState().enabled).toBe(false);
 
+    cleanup();
+    const subtitle = render(<DisplaySettingsPopover source="subtitle" />);
+    trigger = subtitle.container.querySelector('.toggle-switch-component [role="switch"]') as HTMLElement;
+    expect(trigger.getAttribute('aria-checked')).toBe('false');
     await act(async () => { fireEvent.click(trigger); });
-    expect(useSubtitleStore.getState().newItemHighlightEnabled).toBe(true);
+    expect(useNewItemHighlightStore.getState().enabled).toBe(true);
   });
 
   it('first chip in each row reflects the source store default (subtitle)', () => {
@@ -376,8 +373,10 @@ describe('DisplaySettingsPopover — as settings rows', () => {
     const root = container.firstElementChild!;
     expect(root).toHaveClass('display-settings-popover--page');
     const rows = root.querySelectorAll(':scope > .field');
-    expect(rows).toHaveLength(3);
-    rows.forEach((row) => expect(row.querySelector(':scope > .palette')).not.toBeNull());
+    // Three colour rows, then the shared highlight switch (its control is a toggle, not a palette).
+    expect(rows).toHaveLength(4);
+    [...rows].slice(0, 3).forEach((row) => expect(row.querySelector(':scope > .palette')).not.toBeNull());
+    expect(rows[3].querySelector('.toggle-switch-component')).not.toBeNull();
   });
 
   it('puts caption mode\'s opacity after the colours, where the mock has it', () => {

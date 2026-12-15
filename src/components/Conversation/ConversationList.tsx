@@ -1,9 +1,10 @@
-import { memo, useCallback, useRef, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Play, User, Users, VolumeX } from 'lucide-react';
 import type { Ear } from '../MainPanel/useFaceToFace';
 import type { LegName, SegmentId } from '../../lib/conversation/types';
 import type { DisplayItem, NoticeEntry } from '../../lib/view/filter';
+import { useDraftSettle } from '../../lib/view/useDraftSettle';
 import { personShade } from '../../lib/view/people';
 import { readingLanguage } from '../../lib/reading/languages';
 import type { ReadingLanguage } from '../../lib/reading/types';
@@ -47,6 +48,8 @@ export interface ConversationListProps {
   fontSize: number;
   /** Shown when there is nothing to draw. */
   empty: ReactNode;
+  /** "Highlight newly-arrived text" (newItemHighlightStore): the settle glow and the arrival highlight; default on. */
+  newItemHighlightEnabled?: boolean;
   /**
    * The tone of the surface's background, when this list IS the user-coloured
    * surface (the conversation panel). Left unset by a list drawn inside a
@@ -91,7 +94,7 @@ function earTagOf(item: RowItem, ears: Readonly<Partial<Record<LegName, Ear | 'c
 }
 
 export function ConversationList({
-  items, lit, replaying, replayLegs, canReplay, onReplay, replayBlocked, noticeAction, ears, readings, compact, fontSize, empty, tone,
+  items, lit, replaying, replayLegs, canReplay, onReplay, replayBlocked, noticeAction, ears, readings, compact, fontSize, empty, newItemHighlightEnabled = true, tone,
 }: ConversationListProps) {
   const display = useRef<HTMLDivElement>(null);
   // The newest line stays in view while the reader is at the bottom; reading back
@@ -156,6 +159,7 @@ export function ConversationList({
                   compact={compact}
                   readingLang={readingLang}
                   holdTail={!item.row.final && item.endsSegment}
+                  highlightEnabled={newItemHighlightEnabled}
                 />
               );
             })}
@@ -187,12 +191,18 @@ interface RowBubbleProps {
   readingLang: ReadingLanguage | null;
   /** The row is still growing: the last reading may change (R11). */
   holdTail: boolean;
+  /** The shared "Highlight newly-arrived text" switch: when off, no settle glow (the suffix morph still runs). */
+  highlightEnabled: boolean;
 }
 
-const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, replayingThis, replayingOther, blocked, onReplay, ear, listener, compact, readingLang, holdTail }: RowBubbleProps) {
+const DRAFT_HEIGHT_HOLD_MS = 360;
+const DRAFT_HEIGHT_RELEASE_MS = 220;
+
+const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, replayingThis, replayingOther, blocked, onReplay, ear, listener, compact, readingLang, holdTail, highlightEnabled }: RowBubbleProps) {
   const { t } = useTranslation();
   const { row, leg, languages } = item;
   const isTranslation = row.side === 'translation';
+  const isDraft = isTranslation && !row.final;
   // A detected language wins; otherwise the leg's pair, frozen at start (spec: "The language pair belongs to the leg").
   const lang = row.language || (isTranslation ? languages.target : languages.source);
   const scopeName = item.person !== undefined
@@ -209,9 +219,64 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
   const stable = settledChars(row, lead, text.length);
   const pieces = useReading(text, readingLang, holdTail);
   const segmentId = row.segmentId;
+
+  // Open → closed motion: when an open translation closes, only the changed suffix morphs in, and a draft
+  // that wrapped to more lines holds its height briefly instead of jumping up.
+  const settled = useDraftSettle(isTranslation, isDraft, text);
+  const textElRef = useRef<HTMLSpanElement>(null);
+  const draftFloorRef = useRef(0);
+
+  // The height the open translation has just before it closes, never the largest it reached: a draft that
+  // grew tall and then got shorter (the window widened) must not leave a gap when it settles. Text changes
+  // re-measure on render; layout-only changes (window resize) come through the ResizeObserver.
+  useLayoutEffect(() => {
+    if (isTranslation && isDraft && textElRef.current) draftFloorRef.current = textElRef.current.offsetHeight;
+  }, [isDraft, isTranslation, text]);
+
+  useLayoutEffect(() => {
+    const el = textElRef.current;
+    if (!el || !isTranslation || !isDraft || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      draftFloorRef.current = el.offsetHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isDraft, isTranslation]);
+
+  // Anti-shrink height floor: if a multi-line draft tightens into fewer lines on finalize, hold its height
+  // briefly while the reader's eye finishes settling, then release smoothly. Depends only on the open/closed
+  // state, so a later text update during the hold does not end it early; under reduced motion there is no hold.
+  useLayoutEffect(() => {
+    const el = textElRef.current;
+    if (!el || !isTranslation || isDraft) return;
+    const floor = draftFloorRef.current;
+    draftFloorRef.current = 0;
+    const reducedMotion = typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion || floor <= 0 || el.offsetHeight >= floor) return;
+
+    el.style.minHeight = `${floor}px`;
+    let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+    const holdTimer = setTimeout(() => {
+      el.style.minHeight = '0px';
+      releaseTimer = setTimeout(() => { el.style.minHeight = ''; }, DRAFT_HEIGHT_RELEASE_MS);
+    }, DRAFT_HEIGHT_HOLD_MS);
+    return () => {
+      clearTimeout(holdTimer);
+      if (releaseTimer !== undefined) clearTimeout(releaseTimer);
+      el.style.minHeight = '';
+    };
+  }, [isDraft, isTranslation]);
+
   // The tint marks only the row that holds the karaoke boundary — not every
   // row of a segment lit is on, or a row karaoke has already passed.
   const isPlayingRow = upTo !== undefined && ((upTo >= row.start && upTo < row.end) || (item.endsSegment && upTo >= row.end));
+  // Playback starting during the settle ends its glow and morph for good: once the playing tint
+  // and karaoke leave, neither may start again from its first frame and then vanish when it ends.
+  const [playedDuringSettle, setPlayedDuringSettle] = useState(false);
+  if (!settled && playedDuringSettle) setPlayedDuringSettle(false);
+  else if (settled && isPlayingRow && !playedDuringSettle) setPlayedDuringSettle(true);
 
   const notPlayed = t(
     'faceToFace.notPlayed',
@@ -235,18 +300,23 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
           </div>
         </div>
       )}
-      <div className={`row-body ${isPlayingRow ? 'playing' : ''}`}>
+      <div className={`row-body${isPlayingRow ? ' playing' : ''}${settled && highlightEnabled && !playedDuringSettle ? ' is-settled' : ''}`}>
         {compact && item.header && (
           <span className={`row-role-dot source-${leg}`} role="img" aria-label={scopeName} />
         )}
         {!compact && (
           <span className={`lang-badge ${isTranslation ? 'tr' : 'src'} source-${leg}`}>{lang.toUpperCase()}</span>
         )}
-        <span className={`row-text ${isTranslation ? 'tr' : 'src'}`} dir="auto">
+        <span ref={textElRef} className={`row-text ${isTranslation ? 'tr' : 'src'}`} dir="auto">
           {/* One inline flow, so a surface can lay the row out as a box and pin its tail (the subtitle list, #652). */}
           <span className="row-text__flow">
             {pieces ? (
               <RubyText pieces={pieces} played={played} stable={stable} />
+            ) : played <= 0 && !playedDuringSettle && settled?.changed && stable >= text.length ? (
+              <>
+                {settled.prefix > 0 && <span>{text.slice(0, settled.prefix)}</span>}
+                <span className="row-text__morph">{text.slice(settled.prefix)}</span>
+              </>
             ) : (
               <PlainText text={text} played={played} stable={stable} />
             )}

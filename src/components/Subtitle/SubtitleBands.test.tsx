@@ -4,6 +4,7 @@ import { TRANSIENT_NOTICE_MS } from '../../lib/view/filter';
 import type { Entry, Row } from '../../lib/projection/types';
 import { SubtitleBody, type SubtitleBodyProps } from './SubtitleBands';
 import { FOCUS_DEFAULTS } from '../../lib/view/focusView';
+import { DRAFT_SETTLE_MS } from '../../lib/view/useDraftSettle';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -213,6 +214,122 @@ describe('SubtitleBody — compact, people', () => {
     const marks = [...container.querySelectorAll('.subtitle-stream__line--translation .subtitle-stream__person')];
     expect(marks.map((m) => [m.textContent, m.getAttribute('aria-label')])).toEqual([['1', 'Speaker 1'], ['2', 'Speaker 2']]);
     expect(container.querySelectorAll('.subtitle-stream__person')).toHaveLength(4);
+  });
+
+  it('leaves an open translation run as it is and morphs only the changed suffix once it closes', () => {
+    vi.useFakeTimers();
+    try {
+      const openRow = { ...row('t1', 0, 0, 'Trước tiên, tôi sẽ kiểm tra.', 'translation'), final: false };
+      const closedRow = { ...row('t1', 0, 0, 'Trước tiên, chúng tôi sẽ kiểm thử tích hợp.', 'translation'), final: true };
+      const { container, rerender } = render(<SubtitleBody {...props({ entries: [exchange('e1', [], [openRow])] })} />);
+
+      expect(container.querySelector('.subtitle-stream__item--draft')).toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')).toBeNull();
+
+      rerender(<SubtitleBody {...props({ entries: [exchange('e1', [], [closedRow])] })} />);
+      expect(container.querySelector('.subtitle-stream__item--settled')).not.toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')?.textContent).toBe('chúng tôi sẽ kiểm thử tích hợp.');
+
+      // The settle ends and the run goes back to its pieces; replaying later never re-triggers the morph.
+      act(() => { vi.advanceTimersByTime(DRAFT_SETTLE_MS); });
+      expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')).toBeNull();
+
+      rerender(<SubtitleBody {...props({ entries: [exchange('e1', [], [closedRow])], lit: new Map([['t1', 10]]) })} />);
+      expect(container.querySelector('.karaoke-played')).not.toBeNull();
+      rerender(<SubtitleBody {...props({ entries: [exchange('e1', [], [closedRow])], lit: new Map() })} />);
+      expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('lights an arriving line once: its arrival highlight stays, no settle glow is added, and settle never replays it', () => {
+    vi.useFakeTimers();
+    try {
+      const openRow = { ...row('t2', 0, 0, 'Draft text', 'translation'), final: false };
+      const closedRow = { ...row('t2', 0, 0, 'Draft text updated', 'translation'), final: true };
+      const { container, rerender } = render(<SubtitleBody {...props({ entries: [], newItemHighlightEnabled: true })} />);
+
+      // Arrives after mount -> gets the arrival highlight (`--new`).
+      rerender(<SubtitleBody {...props({ entries: [exchange('e2', [], [openRow])], newItemHighlightEnabled: true })} />);
+      expect(container.querySelector('.subtitle-stream__item--new')).not.toBeNull();
+
+      // Closes -> the arrival highlight keeps running (not cut short), and no second glow is added; only the morph runs.
+      rerender(<SubtitleBody {...props({ entries: [exchange('e2', [], [closedRow])], newItemHighlightEnabled: true })} />);
+      expect(container.querySelector('.subtitle-stream__item--new')).not.toBeNull();
+      expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')?.textContent).toBe(' updated');
+
+      // Settle expires -> the class never changed, so the arrival highlight does not restart.
+      act(() => { vi.advanceTimersByTime(DRAFT_SETTLE_MS); });
+      expect(container.querySelector('.subtitle-stream__item--new')).not.toBeNull();
+      expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the settle glow when the final text changes again, and only stops the morph', () => {
+    vi.useFakeTimers();
+    try {
+      const openRow = { ...row('t4', 0, 0, 'Draft text', 'translation'), final: false };
+      const closedRow = { ...row('t4', 0, 0, 'Draft text updated', 'translation'), final: true };
+      const laterRow = { ...row('t4', 0, 0, 'Draft text updated again', 'translation'), final: true };
+      const { container, rerender } = render(<SubtitleBody {...props({ entries: [exchange('e4', [], [openRow])], newItemHighlightEnabled: true })} />);
+      rerender(<SubtitleBody {...props({ entries: [exchange('e4', [], [closedRow])], newItemHighlightEnabled: true })} />);
+      expect(container.querySelector('.subtitle-stream__item--settled')).not.toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')?.textContent).toBe(' updated');
+
+      rerender(<SubtitleBody {...props({ entries: [exchange('e4', [], [laterRow])], newItemHighlightEnabled: true })} />);
+      expect(container.querySelector('.subtitle-stream__item--settled')).not.toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')).toBeNull();
+
+      act(() => { vi.advanceTimersByTime(DRAFT_SETTLE_MS); });
+      expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('draws no settle glow when the highlight switch is off, but still morphs the changed suffix', () => {
+    vi.useFakeTimers();
+    try {
+      const openRow = { ...row('t3', 0, 0, 'Draft text', 'translation'), final: false };
+      const closedRow = { ...row('t3', 0, 0, 'Draft text updated', 'translation'), final: true };
+      const { container, rerender } = render(<SubtitleBody {...props({ entries: [exchange('e3', [], [openRow])], newItemHighlightEnabled: false })} />);
+      rerender(<SubtitleBody {...props({ entries: [exchange('e3', [], [closedRow])], newItemHighlightEnabled: false })} />);
+      expect(container.querySelector('.subtitle-stream__item--new')).toBeNull();
+      expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')?.textContent).toBe(' updated');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('runs the expanded-view glow beside the clipped-badge alignment, with the subtitle highlight colour', async () => {
+    const { compile } = await import('sass');
+    const { resolve } = await import('node:path');
+    const css = compile(resolve(__dirname, 'SubtitleStream.scss')).css;
+    // Both animations in one list, with their timelines, so the later expanded rule does not drop the glow.
+    expect(css).toMatch(/\.subtitle-stream\.expanded \.row-body\.is-settled:not\(\.playing\)\s*\{[^}]*animation:\s*subtitle-row-clipped-badge[^;]*, row-settle-glow/);
+    expect(css).toMatch(/animation-timeline:\s*--subtitle-row,\s*auto/);
+    expect(css).toMatch(/--row-settle-glow-color:\s*var\(--subtitle-highlight-overlay\)/);
+    // The compact settle glow takes the subtitle highlight colour too, and the class outlives the animation.
+    const settleKeyframes = css.match(/@keyframes subtitle-item-settle\s*\{[\s\S]*?\n\}/)?.[0] ?? '';
+    expect(settleKeyframes).toContain('var(--subtitle-highlight-overlay)');
+    expect(DRAFT_SETTLE_MS).toBeGreaterThanOrEqual(1300);
+  });
+
+  it('matches base selector specificity in reduced-motion overrides for settle and morph animations', async () => {
+    const { compile } = await import('sass');
+    const { resolve } = await import('node:path');
+    const css = compile(resolve(__dirname, 'SubtitleStream.scss')).css;
+    const reduced = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(reduced).toMatch(/\.subtitle-stream \.subtitle-stream__item--settled/);
+    expect(reduced).toMatch(/\.subtitle-stream \.subtitle-stream__morph/);
+    expect(reduced).toMatch(/animation:\s*none/);
   });
 });
 
