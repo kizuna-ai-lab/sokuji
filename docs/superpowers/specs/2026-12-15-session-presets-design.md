@@ -25,7 +25,8 @@ The owner decided (2026-12-15):
 Goals
 
 - A list of named presets the user creates, renames and deletes. No fixed number of slots.
-- One click to switch, from the top of "Session and audio" and from the main screen's footer.
+- One click to switch, from the title row of "Session and audio" and "Word list and background", and from the main
+  screen's footer.
 - A preset holds what the two pages show (section 4). Switching changes all of it at once.
 - Whatever the user changes while a preset is current is in that preset when they switch away and back.
 - A user who never makes a preset sees nothing new except the one row that offers it.
@@ -180,16 +181,19 @@ Values that no longer fit are handled by the parts that read them, as at start-u
 
 Mockups (injected into the real app's page; the final controls use the app's own components):
 
-1. **Settings > Session and audio, at the top**, a "Session presets" block:
-   - title and one line: "This page's and 'Word list and background''s settings, saved as a set and switched with one
-     click. Changes are recorded in the current preset."
-   - a select listing the presets, each as its name and a summary of mode and languages
-     ("Meeting (Me · Auto-detect → English)"), then New, Rename, Delete.
-   - New opens an inline name field with Save and Cancel and the line "The new preset copies the current settings;
-     change them here afterwards."
-   - Before any preset exists the block shows only the title line and "Save the current settings as a preset".
-2. **Word list and background**: one line at the top, "These belong to the current preset, «Meeting». Switch presets
-   in Session and audio." Shown only while a preset is current.
+1. **Settings > Session and audio, in the page's title row** (changed 2026-12-16: the page already stacks several
+   blocks above the flow diagram, so no new block). A compact control right of the heading: "Preset Meeting
+   Me · Auto-detect → English ▾". It takes the title row's empty right side, so nothing below moves (measured: a
+   separate block pushed the flow diagram down 136 px wide, 182 px at side-panel width; the title row, 0).
+   - Its menu: one line ("This page's and 'Word list and background''s settings, saved as a set and switched with one
+     click. Changes are recorded in the current preset."), the presets with summaries (a check on the current one),
+     then New preset…, Rename «Meeting»…, Delete «Meeting»….
+   - New opens a small popover under the control: a name field, Save and Cancel, and the line "Copies the current
+     settings; later changes on these two pages are recorded in the new preset."
+   - Before any preset exists the same place shows a dashed "+ Save as preset…" button that opens the same popover.
+   - At side-panel width the summary is hidden and a long name ends in "…".
+2. **Word list and background**: the same control in its title row (changed 2026-12-16 from a note line: it costs no
+   space, so both pages switch and create).
 3. **Main screen footer**, beside the language pair: a small chip with the current preset's name, shown once there are
    two or more presets. Clicking it opens a menu: the presets (a check on the current one) and "Manage presets…",
    which opens Settings > Session and audio. Disabled during a session.
@@ -233,7 +237,8 @@ Calls made in this design (the owner may overturn any):
 - On several computers (extension), the other computer's label can name a preset whose values it no longer shows
   until it is switched there: a known limit (section 7).
 - Deleting the current preset keeps the settings and leaves none current.
-- The footer chip appears only with two or more presets; the Word list page gets a note, not a second picker.
+- The footer chip appears only with two or more presets. In Settings the control sits in the title row of both pages,
+  not in a block of its own (2026-12-16).
 - The summary (mode and languages) next to each name.
 - Switching is refused during a session, like the line-up.
 
