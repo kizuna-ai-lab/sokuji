@@ -1166,8 +1166,9 @@ export const MODEL_MANIFEST: ModelManifestEntry[] = [
         ],
       },
     },
-    recommended: true,
-    sortOrder: 0,
+    // New to WebGPU: listed, not recommended, after the established recognizers; the order within a sortOrder is by size.
+    recommended: false,
+    sortOrder: 6,
   },
   {
     id: 'cohere-transcribe-2-webgpu',
@@ -1215,8 +1216,8 @@ export const MODEL_MANIFEST: ModelManifestEntry[] = [
         ],
       },
     },
-    recommended: true,
-    sortOrder: 1,
+    recommended: false,
+    sortOrder: 6,
   },
 
   // ── Cohere Transcribe WebGPU ASR ───────────────────────────────────────────
@@ -1269,8 +1270,8 @@ export const MODEL_MANIFEST: ModelManifestEntry[] = [
         ],
       },
     },
-    recommended: false,
-    sortOrder: 2,
+    recommended: true,
+    sortOrder: 1,
   },
 
   // ── Whisper WebGPU ASR Models — third-party HF Hub ──────────────────────

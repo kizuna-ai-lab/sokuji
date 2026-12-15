@@ -57,6 +57,13 @@ function post(msg: StreamingAsrWorkerOutMessage) {
 
 const MAX_NEW_TOKENS = 448;
 
+/**
+ * Least time between two partials of one segment. A partial decodes every token generated so far, so posting one per
+ * token costs a full detokenization per step (quadratic in the chunk's length) and floods the main thread; a few a
+ * second is all a reader can follow.
+ */
+const PARTIAL_INTERVAL_MS = 150;
+
 // No engine limit: CohereAsrFeatureExtractor.split_audio() splits long segments at their
 // quietest energy point, matching cohere-transcribe-webgpu.worker.ts. So the detector has
 // no asrLimit for these models in modelManifest.ts either.
@@ -106,6 +113,7 @@ async function transcribeSegment(
   try {
     const audioChunks = m.featureExtractor.split_audio(audio);
     const chunkTexts: string[] = [];
+    let lastPartialAt = 0;
 
     for (const chunk of audioChunks) {
       if (chunk.length < m.hopLength) continue;
@@ -140,6 +148,9 @@ async function transcribeSegment(
           warmup
             ? undefined
             : (generatedIds) => {
+                const now = performance.now();
+                if (now - lastPartialAt < PARTIAL_INTERVAL_MS) return;
+                lastPartialAt = now;
                 const partialChunk = m.tokenizer.decode(generatedIds as number[], { skip_special_tokens: true }).trim();
                 const partial = prefixText ? joinChunks([prefixText, partialChunk], m.language) : partialChunk;
                 if (partial) {
@@ -182,6 +193,10 @@ function reportDecodeError(err: unknown): void {
 // ─── Message Handlers ───────────────────────────────────────────────────────
 
 async function handleInit(msg: CohereTranscribeV2AsrInitMessage): Promise<void> {
+  // Sessions created so far: an init that fails after the encoder loaded (the decoder's create, the warm-up) releases
+  // them, or the encoder's GPU memory stays held until the worker is terminated.
+  let encoder: InferenceSession | null = null;
+  let decoder: InferenceSession | null = null;
   try {
     const startTime = performance.now();
 
@@ -232,13 +247,13 @@ async function handleInit(msg: CohereTranscribeV2AsrInitMessage): Promise<void> 
     const decShards = extMap[`decoder_model_merged_${variant}.onnx`] ?? 1;
 
     post({ type: 'status', message: `Loading Cohere Transcribe 2 model (WebGPU, ${variant})...` });
-    const encoder = await InferenceSession.create(fileUrl(encoderRel), {
+    encoder = await InferenceSession.create(fileUrl(encoderRel), {
       executionProviders: ['webgpu'],
       graphOptimizationLevel: 'all',
       externalData: buildExternalDataEntries(msg.fileUrls, encoderRel, encShards),
       preferredOutputLocation: { last_hidden_state: 'gpu-buffer' },
     });
-    const decoder = await InferenceSession.create(fileUrl(decoderRel), {
+    decoder = await InferenceSession.create(fileUrl(decoderRel), {
       executionProviders: ['webgpu'],
       graphOptimizationLevel: 'all',
       externalData: buildExternalDataEntries(msg.fileUrls, decoderRel, decShards),
@@ -269,6 +284,8 @@ async function handleInit(msg: CohereTranscribeV2AsrInitMessage): Promise<void> 
     const loadTimeMs = Math.round(performance.now() - startTime);
     post({ type: 'ready', loadTimeMs });
   } catch (err) {
+    model = null;
+    await Promise.all([encoder?.release(), decoder?.release()]).catch(() => undefined);
     post({ type: 'error', error: (err as Error)?.message || String(err) });
   }
 }

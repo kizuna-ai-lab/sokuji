@@ -61,15 +61,31 @@ export interface CohereV2DecodeResult {
 const MAX_REPEAT_PERIOD = 12;
 
 /**
- * Detects a consecutive repeating token n-gram at the tail of `ids` (starting at `startIndex`).
- * Returns the truncated length keeping a single copy of the repeated pattern, or `null` when no loop is present.
+ * Repeats a single token must reach before it counts as a loop. Tokenizers that split numbers into single digits
+ * (Qwen's does) emit legitimate runs of the same token: "100000000" is one "1" and eight "0" tokens. Sixteen identical
+ * tokens is past any number a meeting says, and a real one-token loop costs only a few extra decode steps to reach it.
+ */
+const MIN_SINGLE_TOKEN_REPEATS = 16;
+
+/** True when every token of `ids[start, start + period)` is the same: a single-token run, not a phrase. */
+function isUniformUnit(ids: readonly number[], start: number, period: number): boolean {
+  for (let i = 1; i < period; i++) if (ids[start + i] !== ids[start]) return false;
+  return true;
+}
+
+/**
+ * Detects a consecutive repeating token n-gram at the tail of `ids` (starting at `startIndex`
+ * so any fixed prefix tokens can be excluded). Returns the truncated length keeping a single
+ * copy of the repeated pattern, or `null` when no loop is present. A multi-token unit made of one
+ * repeated token is left to the single-token rule, so a long digit run never passes as "00" × 5.
  */
 export function detectTokenRepetition(ids: readonly number[], startIndex = 0): number | null {
   const len = ids.length - startIndex;
   for (let period = 1; period <= MAX_REPEAT_PERIOD; period++) {
-    const minRepeats = period === 1 ? 8 : period <= 4 ? 5 : 4;
+    const minRepeats = period === 1 ? MIN_SINGLE_TOKEN_REPEATS : period <= 4 ? 5 : 4;
     if (len < period * minRepeats) continue;
     const tailStart = ids.length - period;
+    if (period > 1 && isUniformUnit(ids, tailStart, period)) continue;
     let repeated = true;
     for (let r = 1; r < minRepeats; r++) {
       const base = tailStart - r * period;

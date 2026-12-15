@@ -3,6 +3,7 @@ import {
   buildExternalDataEntries,
   cohereV2GreedyDecode,
   decoderPreferredOutputLocation,
+  detectTokenRepetition,
   joinChunks,
   resolvePromptTokens,
   usesNoSpaces,
@@ -156,5 +157,11 @@ describe('cohereV2GreedyDecode', () => {
 
     expect(result.ids).toEqual([1, 4, 6]);
     expect(decoderRun.mock.calls.length).toBeLessThan(15);
+  });
+
+  it('never cuts a digit-split number as a one-token loop', () => {
+    // "100000000" decodes as "1" and eight "0" tokens; neither the one-token rule nor "00" x 5 may cut it.
+    expect(detectTokenRepetition([1, ...Array<number>(15).fill(0)])).toBeNull();
+    expect(detectTokenRepetition([1, ...Array<number>(16).fill(0)])).toBe(2);
   });
 });
