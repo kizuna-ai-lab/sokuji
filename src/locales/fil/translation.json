@@ -2144,7 +2144,6 @@
         "translateHint": "Naka-off = transcribe lang"
       },
       "webgpuFilterHeading": "Lokal na filter ng pagkilala (WebGPU)",
-      "webgpuFilterHint": "Para lamang sa lokal na pagkilala sa browser at extension — hindi sa Local Native o cloud providers",
       "webgpuFilterLabel": "Salain ang mga halusinasyon sa katahimikan at decode loop",
       "webgpuFilterDescription": "Nilalaktawan ang halos tahimik na bahagi, pinatitigil ang Qwen3 loop, at itinatago ang mga tag na walang salita para sa magkabilang panig. I-off kung napakahina ng mikropono. Magkakabisa sa susunod na pagsisimula."
     },

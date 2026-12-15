@@ -2144,7 +2144,6 @@
         "translateHint": "Disattivato = solo trascrizione"
       },
       "webgpuFilterHeading": "Filtro riconoscimento locale (WebGPU)",
-      "webgpuFilterHint": "Solo per il riconoscimento locale nel browser ed estensione — non per Local Native o provider cloud",
       "webgpuFilterLabel": "Filtra allucinazioni nel silenzio e cicli di decodifica",
       "webgpuFilterDescription": "Salta i segmenti quasi silenziosi, interrompe i cicli Qwen3 e nasconde i tag non vocali su entrambi i lati. Disattivalo con un microfono molto basso. Ha effetto al prossimo avvio."
     },

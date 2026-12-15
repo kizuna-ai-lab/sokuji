@@ -2144,7 +2144,6 @@
         "translateHint": "Aus = nur transkribieren"
       },
       "webgpuFilterHeading": "Lokaler Erkennungsfilter (WebGPU)",
-      "webgpuFilterHint": "Nur für lokale Erkennung in Browser und Erweiterung — nicht für Local Native oder Cloud-Anbieter",
       "webgpuFilterLabel": "Stille-Halluzinationen und Dekodierschleifen filtern",
       "webgpuFilterDescription": "Überspringt nahezu stille Segmente, stoppt Qwen3-Dekodierschleifen und blendet reine Nicht-Sprach-Tags auf beiden Seiten aus. Bei sehr leisem Mikrofon deaktivieren. Wirkt beim nächsten Start der Erkennung."
     },
