@@ -35,7 +35,7 @@ export function useDraftSettle(active: boolean, open: boolean, text: string): Dr
     }
     if (!prev.open) {
       // A later update of the final text stops only the suffix morph; the settle (and its glow) runs on.
-      if (prev.text !== text) setSettle((s) => (s ? { ...s, changed: false } : null));
+      if (prev.text !== text) setSettle((s) => (s && s.changed ? { ...s, changed: false } : s));
       return;
     }
     const changed = prev.text !== text;
