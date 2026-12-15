@@ -26,6 +26,7 @@ import {
 import { initTransformersEnv } from './_shared/transformers-env';
 import { VAD_SAMPLE_RATE } from './_shared/max-speech-frames';
 import { SegmentInbox, type DecodeTag } from './_shared/segment-inbox';
+import { collapseAsrRepetition, computeAudioEnergy, isAsrHallucination, isSilentAudio } from './_shared/asr-hallucination-guard';
 
 import type {
   CohereTranscribeAsrInitMessage,
@@ -85,6 +86,7 @@ let inbox: SegmentInbox | null = null;
  */
 async function transcribeSegment(audio: Float32Array, startSample: number, tag: DecodeTag): Promise<void> {
   if (!transcriber) return;
+  if (isSilentAudio(computeAudioEnergy(audio))) return;
 
   const durationMs = Math.round((audio.length / VAD_SAMPLE_RATE) * 1000);
   const startTime = performance.now();
@@ -117,9 +119,9 @@ async function transcribeSegment(audio: Float32Array, startSample: number, tag: 
 
     const result = await transcriber(audio, options);
     const recognitionTimeMs = Math.round(performance.now() - startTime);
-    const text = (Array.isArray(result) ? result[0].text : result.text).trim();
+    const text = collapseAsrRepetition(Array.isArray(result) ? result[0].text : result.text);
 
-    if (text) {
+    if (text && !isAsrHallucination(text)) {
       post({
         type: 'result',
         text,

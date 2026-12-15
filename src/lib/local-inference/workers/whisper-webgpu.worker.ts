@@ -20,6 +20,7 @@ import {
 import {initTransformersEnv} from './_shared/transformers-env';
 import {VAD_SAMPLE_RATE} from './_shared/max-speech-frames';
 import {SegmentInbox, type DecodeTag} from './_shared/segment-inbox';
+import {collapseAsrRepetition, computeAudioEnergy, isAsrHallucination, isSilentAudio} from './_shared/asr-hallucination-guard';
 
 import type {
   WhisperAsrInitMessage,
@@ -144,13 +145,11 @@ async function hasWebGPU(): Promise<boolean> {
  */
 async function runWhisperSegment(audio: Float32Array, startSample: number, tag: DecodeTag): Promise<void> {
   if (!transcriber) return;
+  const energy = computeAudioEnergy(audio);
+  if (isSilentAudio(energy)) return;
 
   const durationMs = Math.round((audio.length / VAD_SAMPLE_RATE) * 1000);
-
-  // Compute RMS energy for diagnostic purposes
-  let sumSq = 0;
-  for (let i = 0; i < audio.length; i++) sumSq += audio[i] * audio[i];
-  const rms = Math.sqrt(sumSq / audio.length);
+  const rms = energy.rms;
   vadLog('WHISPER_INPUT samples=', audio.length, 'dur=', durationMs, 'ms rms=', rms.toFixed(5));
 
   const startTime = performance.now();
@@ -168,12 +167,12 @@ async function runWhisperSegment(audio: Float32Array, startSample: number, tag: 
 
     const result = await transcriber(audio, options);
     const recognitionTimeMs = Math.round(performance.now() - startTime);
-    const text = (Array.isArray(result) ? result[0].text : result.text).trim();
+    const text = collapseAsrRepetition(Array.isArray(result) ? result[0].text : result.text);
 
     vadLog('WHISPER_OUTPUT text=', JSON.stringify(text), 'dur=', durationMs,
       'ms recog=', recognitionTimeMs, 'ms rms=', rms.toFixed(5));
 
-    if (text) {
+    if (text && !isAsrHallucination(text)) {
       post({
         type: 'result',
         text,

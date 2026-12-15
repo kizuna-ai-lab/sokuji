@@ -125,6 +125,36 @@ export function argmax(a: ArrayLike<number>): number {
   return best;
 }
 
+/** Longest token n-gram period inspected for degenerate ASR decoder repetition loops. */
+const MAX_REPEAT_PERIOD = 12;
+
+/**
+ * Detects a consecutive repeating token n-gram at the tail of `ids` (starting at `startIndex`
+ * so any fixed prefix tokens can be excluded). Returns the truncated length keeping a single
+ * copy of the repeated pattern, or `null` when no loop is present.
+ */
+export function detectTokenRepetition(ids: readonly number[], startIndex = 0): number | null {
+  const len = ids.length - startIndex;
+  for (let period = 1; period <= MAX_REPEAT_PERIOD; period++) {
+    const minRepeats = period === 1 ? 8 : period <= 4 ? 5 : 4;
+    if (len < period * minRepeats) continue;
+    const tailStart = ids.length - period;
+    let repeated = true;
+    for (let r = 1; r < minRepeats; r++) {
+      const base = tailStart - r * period;
+      for (let i = 0; i < period; i++) {
+        if (ids[base + i] !== ids[tailStart + i]) {
+          repeated = false;
+          break;
+        }
+      }
+      if (!repeated) break;
+    }
+    if (repeated) return ids.length - period * (minRepeats - 1);
+  }
+  return null;
+}
+
 export async function greedyDecode(
   deps: DecodeDeps,
   promptEmbeds: Float32Array,
@@ -169,6 +199,11 @@ export async function greedyDecode(
       ids.push(next);
       pos++;
       steps++;
+      const cutLen = detectTokenRepetition(ids);
+      if (cutLen !== null) {
+        ids.length = cutLen;
+        break;
+      }
     }
   } finally {
     pastK.dispose?.();

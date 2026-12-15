@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { argmax, f16ToF32, f32ToF16, f32ToF16Fallback, greedyDecode, type DecodeDeps, type RunnableSession, type RunnableTensor } from './qwen3-asr-decode';
+import { argmax, detectTokenRepetition, f16ToF32, f32ToF16, f32ToF16Fallback, greedyDecode, type DecodeDeps, type RunnableSession, type RunnableTensor } from './qwen3-asr-decode';
 
 const HIDDEN = 4;
 const VOCAB = 10;
@@ -84,6 +84,30 @@ describe('greedyDecode', () => {
     expect(call).toBeDefined();
     expect(call![1]).toBeInstanceOf(Uint16Array);
     expect(Array.from(f16ToF32(call![1] as Uint16Array))).toEqual([0.5, -1, 2, 0]);
+  });
+
+  it('aborts runaway token repetition loops early, trims duplicates, and disposes KV cache', async () => {
+    // Prefix [1, 2], then degenerate 2-token loop [3, 4] repeated 30 times.
+    const seq = [1, 2, ...Array.from({ length: 60 }, (_, i) => (i % 2 === 0 ? 3 : 4))];
+    const { deps, stepRun } = makeDeps(seq);
+    const r = await greedyDecode(deps, new Float32Array(HIDDEN), 1, HIDDEN, new Set([EOS]), 128);
+    // Stops after 5 copies of [3, 4] (12 tokens total), keeping only one [3, 4].
+    expect(r.ids).toEqual([1, 2, 3, 4]);
+    expect(stepRun).toHaveBeenCalledTimes(11);
+    const last = (await stepRun.mock.results[10].value) as { present_keys: { dispose: ReturnType<typeof vi.fn> }; present_values: { dispose: ReturnType<typeof vi.fn> } };
+    expect(last.present_keys.dispose).toHaveBeenCalledTimes(1);
+    expect(last.present_values.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('detects 1-gram and multi-gram loops while leaving legitimate short repeats untouched', () => {
+    // 6 identical tokens (e.g. zeros in 1000000) is NOT treated as a loop; 8 is.
+    expect(detectTokenRepetition([1, 0, 0, 0, 0, 0, 0])).toBeNull();
+    expect(detectTokenRepetition([1, 0, 0, 0, 0, 0, 0, 0, 0])).toBe(2);
+    // 5-token phrase repeated 4 times -> cut to keep 1 copy.
+    const phrase = [1, 2, 3, 4, 5];
+    expect(detectTokenRepetition([7, ...phrase, ...phrase, ...phrase, ...phrase])).toBe(6);
+    // Respects startIndex so prefix tokens are excluded.
+    expect(detectTokenRepetition([5, 5, 5, 5, 5, 5, 5, 5], 2)).toBeNull();
   });
 });
 
