@@ -4,7 +4,7 @@ import { Play, User, Users, VolumeX } from 'lucide-react';
 import type { Ear } from '../MainPanel/useFaceToFace';
 import type { LegName, SegmentId } from '../../lib/conversation/types';
 import type { DisplayItem, NoticeEntry } from '../../lib/view/filter';
-import { commonWordPrefix } from '../../lib/view/textTransition';
+import { useDraftSettle } from '../../lib/view/useDraftSettle';
 import { personShade } from '../../lib/view/people';
 import { readingLanguage } from '../../lib/reading/languages';
 import type { ReadingLanguage } from '../../lib/reading/types';
@@ -215,26 +215,16 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
   const pieces = useReading(text, readingLang, holdTail);
   const segmentId = row.segmentId;
 
-  // Draft → Final motion: remember draft state & height so finalizing into the final
-  // translation morphs only the changed suffix and avoids an abrupt upward layout jump.
+  // Open → closed motion: when an open translation closes, only the changed suffix morphs in, and a draft
+  // that wrapped to more lines holds its height briefly instead of jumping up.
+  const settled = useDraftSettle(isTranslation, isDraft, text);
   const textElRef = useRef<HTMLSpanElement>(null);
-  const prevStateRef = useRef<{ wasDraft: boolean; text: string }>({ wasDraft: isDraft, text });
-  const settledRef = useRef<{ prefix: number; changed: boolean } | null>(null);
+  const wasDraftRef = useRef(isDraft);
   const draftFloorRef = useRef(0);
 
-  if (isTranslation && prevStateRef.current.wasDraft && !isDraft && settledRef.current === null) {
-    const prevText = prevStateRef.current.text;
-    const changed = prevText !== text;
-    settledRef.current = {
-      prefix: changed ? commonWordPrefix(prevText, text) : 0,
-      changed,
-    };
-  }
-  const settled = isTranslation && !isDraft ? settledRef.current : null;
-
   useLayoutEffect(() => {
-    const wasDraft = prevStateRef.current.wasDraft;
-    prevStateRef.current = { wasDraft: isDraft, text };
+    const wasDraft = wasDraftRef.current;
+    wasDraftRef.current = isDraft;
     const el = textElRef.current;
     if (!el || !isTranslation) return;
 
@@ -289,14 +279,14 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
           </div>
         </div>
       )}
-      <div className={`row-body${isPlayingRow ? ' playing' : ''}${isDraft ? ' is-draft' : ''}${settled ? ' is-settled' : ''}`}>
+      <div className={`row-body${isPlayingRow ? ' playing' : ''}${settled ? ' is-settled' : ''}`}>
         {compact && item.header && (
           <span className={`row-role-dot source-${leg}`} role="img" aria-label={scopeName} />
         )}
         {!compact && (
-          <span className={`lang-badge ${isTranslation ? 'tr' : 'src'} source-${leg}${isDraft ? ' is-draft' : ''}`}>{lang.toUpperCase()}</span>
+          <span className={`lang-badge ${isTranslation ? 'tr' : 'src'} source-${leg}`}>{lang.toUpperCase()}</span>
         )}
-        <span ref={textElRef} className={`row-text ${isTranslation ? 'tr' : 'src'}${isDraft ? ' is-draft' : ''}`} dir="auto">
+        <span ref={textElRef} className={`row-text ${isTranslation ? 'tr' : 'src'}`} dir="auto">
           {/* One inline flow, so a surface can lay the row out as a box and pin its tail (the subtitle list, #652). */}
           <span className="row-text__flow">
             {pieces ? (

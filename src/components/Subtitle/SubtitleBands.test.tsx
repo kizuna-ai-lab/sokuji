@@ -4,6 +4,7 @@ import { TRANSIENT_NOTICE_MS } from '../../lib/view/filter';
 import type { Entry, Row } from '../../lib/projection/types';
 import { SubtitleBody, type SubtitleBodyProps } from './SubtitleBands';
 import { FOCUS_DEFAULTS } from '../../lib/view/focusView';
+import { DRAFT_SETTLE_MS } from '../../lib/view/useDraftSettle';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -215,18 +216,24 @@ describe('SubtitleBody — compact, people', () => {
     expect(container.querySelectorAll('.subtitle-stream__person')).toHaveLength(4);
   });
 
-  it('marks an open translation run as draft and morphs only the changed suffix once finalized', () => {
+  it('leaves an open translation run as it is and morphs only the changed suffix once it closes', () => {
+    vi.useFakeTimers();
     const openRow = { ...row('t1', 0, 0, 'Trước tiên, tôi sẽ kiểm tra.', 'translation'), final: false };
     const closedRow = { ...row('t1', 0, 0, 'Trước tiên, chúng tôi sẽ kiểm thử tích hợp.', 'translation'), final: true };
     const { container, rerender } = render(<SubtitleBody {...props({ entries: [exchange('e1', [], [openRow])] })} />);
 
-    expect(container.querySelector('.subtitle-stream__item--draft')).not.toBeNull();
+    expect(container.querySelector('.subtitle-stream__item--draft')).toBeNull();
     expect(container.querySelector('.subtitle-stream__morph')).toBeNull();
 
     rerender(<SubtitleBody {...props({ entries: [exchange('e1', [], [closedRow])] })} />);
-    expect(container.querySelector('.subtitle-stream__item--draft')).toBeNull();
     expect(container.querySelector('.subtitle-stream__item--settled')).not.toBeNull();
     expect(container.querySelector('.subtitle-stream__morph')?.textContent).toBe('chúng tôi sẽ kiểm thử tích hợp.');
+
+    // The settle ends and the run goes back to its pieces (karaoke, tentative tail).
+    act(() => { vi.advanceTimersByTime(DRAFT_SETTLE_MS); });
+    expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
+    expect(container.querySelector('.subtitle-stream__morph')).toBeNull();
+    vi.useRealTimers();
   });
 });
 

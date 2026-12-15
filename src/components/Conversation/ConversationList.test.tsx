@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { act, fireEvent, render } from '@testing-library/react';
 import type { Row } from '../../lib/projection/types';
 import type { DisplayItem } from '../../lib/view/filter';
+import { DRAFT_SETTLE_MS } from '../../lib/view/useDraftSettle';
 import { earsLegend, voicedEars, type FaceToFaceView } from '../MainPanel/useFaceToFace';
 import { ConversationList, type ConversationListProps } from './ConversationList';
 
@@ -461,30 +462,41 @@ describe('ConversationList — tone', () => {
   });
 });
 
-describe('ConversationList — draft to final motion', () => {
-  it('marks an open translation row as draft, then settles and morphs only the changed suffix when finalized', () => {
+describe('ConversationList — open to closed motion', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('leaves an open translation row as it is, then morphs only the changed suffix once it closes', () => {
+    vi.useFakeTimers();
     const draftText = 'Trước tiên, tôi sẽ chia sẻ về lịch trình.';
     const finalText = 'Trước tiên, chúng tôi sẽ chia sẻ về lịch trình Gevanni.';
     const draft = rowItem({ row: row({ text: draftText, end: draftText.length, final: false }) });
     const { container, rerender } = render(<ConversationList {...props({ items: [draft] })} />);
 
-    expect(container.querySelector('.row-body.is-draft')).not.toBeNull();
-    expect(container.querySelector('.lang-badge.tr.is-draft')).not.toBeNull();
-    expect(container.querySelector('.row-text.tr.is-draft')).not.toBeNull();
+    // An open segment is what the reader is reading: never dimmed or pulsing.
+    expect(container.querySelector('.is-draft')).toBeNull();
+    expect(container.querySelector('.row-body.is-settled')).toBeNull();
     expect(container.querySelector('.row-text__morph')).toBeNull();
 
     const finalized = rowItem({ row: row({ text: finalText, end: finalText.length, final: true }) });
     rerender(<ConversationList {...props({ items: [finalized] })} />);
 
-    expect(container.querySelector('.row-body.is-draft')).toBeNull();
     expect(container.querySelector('.row-body.is-settled')).not.toBeNull();
     expect(container.querySelector('.row-text.tr')?.textContent).toBe(finalText);
     expect(container.querySelector('.row-text__morph')?.textContent).toBe('chúng tôi sẽ chia sẻ về lịch trình Gevanni.');
+
+    // Once the settle is over the row renders as it always does.
+    act(() => { vi.advanceTimersByTime(DRAFT_SETTLE_MS); });
+    expect(container.querySelector('.row-body.is-settled')).toBeNull();
+    expect(container.querySelector('.row-text__morph')).toBeNull();
+    expect(container.querySelector('.row-text.tr')?.textContent).toBe(finalText);
   });
 
-  it('never marks an open source row as a translation draft', () => {
+  it('never settles a source row', () => {
     const openSource = rowItem({ row: row({ side: 'source', text: 'ジェバニーの', end: 6, final: false }) });
-    const { container } = render(<ConversationList {...props({ items: [openSource] })} />);
-    expect(container.querySelector('.is-draft')).toBeNull();
+    const { container, rerender } = render(<ConversationList {...props({ items: [openSource] })} />);
+    const closedSource = rowItem({ row: row({ side: 'source', text: 'ジェバニーの資料', end: 8, final: true }) });
+    rerender(<ConversationList {...props({ items: [closedSource] })} />);
+    expect(container.querySelector('.is-settled')).toBeNull();
+    expect(container.querySelector('.row-text__morph')).toBeNull();
   });
 });

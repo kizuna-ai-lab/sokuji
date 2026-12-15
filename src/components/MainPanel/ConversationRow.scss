@@ -128,10 +128,6 @@
       color: tk.$color-participant;
       border: 1px solid color-mix(in srgb, tk.$color-participant 40%, transparent);
     }
-
-    &.is-draft {
-      animation: draft-badge-pulse 1.6s ease-in-out infinite;
-    }
   }
 }
 
@@ -139,7 +135,8 @@
   overflow-wrap: anywhere;
   // The line takes its direction from its own text (dir="auto" in ConversationList), so it starts on its own side.
   text-align: start;
-  transition: opacity 220ms ease-out, min-height 220ms ease-out;
+  // Releases the height a closing draft held (ConversationList's anti-shrink floor).
+  transition: min-height 220ms ease-out;
 
   &.src {
     color: var(--conversation-source-color, #9aa0a6);
@@ -148,10 +145,6 @@
 
   &.tr {
     color: var(--conversation-translation-color, #e8e8e8);
-
-    &.is-draft {
-      opacity: 0.68;
-    }
   }
 }
 
@@ -274,11 +267,6 @@
   }
 }
 
-@keyframes draft-badge-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.55; }
-}
-
 @keyframes row-settle-glow {
   0% { background-color: color-mix(in srgb, vars.$overlay-fg 10%, transparent); }
   100% { background-color: transparent; }
@@ -296,13 +284,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lang-badge.tr.is-draft,
   .row-body.is-settled:not(.playing),
   .row-text__morph {
     animation: none;
   }
 
   .row-text {
-    transition: opacity 120ms linear;
+    transition: none;
   }
 }

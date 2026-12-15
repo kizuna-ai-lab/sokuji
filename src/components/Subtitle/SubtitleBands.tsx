@@ -6,7 +6,7 @@ import { buildBands, type BandPiece } from '../../lib/subtitle/bands';
 import { displayItems, type LegFilters } from '../../lib/view/filter';
 import { noticeText } from '../../lib/view/noticeText';
 import { personShade } from '../../lib/view/people';
-import { commonWordPrefix } from '../../lib/view/textTransition';
+import { useDraftSettle } from '../../lib/view/useDraftSettle';
 import type { ReadingLanguage } from '../../lib/reading/types';
 import type { DisplayView } from '../../lib/view/displayView';
 import { FOCUS_DEFAULTS, type FocusViewSettings } from '../../lib/view/focusView';
@@ -185,26 +185,11 @@ function Run({
 }) {
   const isDraft = isTranslation && run.pieces.some((p) => p.draft === true);
   const fullText = run.pieces.map((p) => p.text).join('');
-  const prevRef = useRef<{ wasDraft: boolean; text: string }>({ wasDraft: isDraft, text: fullText });
-  const settledRef = useRef<{ prefix: number; changed: boolean } | null>(null);
-
-  if (isTranslation && prevRef.current.wasDraft && !isDraft && settledRef.current === null) {
-    const changed = prevRef.current.text !== fullText;
-    settledRef.current = {
-      prefix: changed ? commonWordPrefix(prevRef.current.text, fullText) : 0,
-      changed,
-    };
-  }
-  const settled = isTranslation && !isDraft ? settledRef.current : null;
-
-  useLayoutEffect(() => {
-    prevRef.current = { wasDraft: isDraft, text: fullText };
-  }, [isDraft, fullText]);
+  const settled = useDraftSettle(isTranslation, isDraft, fullText);
 
   const className = [
     'subtitle-stream__item',
     isNew ? 'subtitle-stream__item--new' : '',
-    isDraft ? 'subtitle-stream__item--draft' : '',
     settled ? 'subtitle-stream__item--settled' : '',
   ].filter(Boolean).join(' ');
   const upTo = run.segmentId === undefined ? undefined : lit.get(run.segmentId);
