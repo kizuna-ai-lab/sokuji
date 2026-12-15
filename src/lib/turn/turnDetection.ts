@@ -19,6 +19,7 @@ export const DETECTOR_WORKER_TYPES = [
   'voxtral-webgpu',
   'whisper-webgpu',
   'cohere-transcribe-webgpu',
+  'cohere-transcribe-v2-webgpu',
   'granite-speech-webgpu',
   'qwen3-asr-webgpu',
   'voxtral-3b-webgpu',

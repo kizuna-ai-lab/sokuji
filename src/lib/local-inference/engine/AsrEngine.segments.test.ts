@@ -3,7 +3,7 @@ import { AsrEngine } from './AsrEngine';
 import { MockWorker, installMockWorker } from './testing/mockWorker';
 import { ModelManager } from '../ModelManager';
 
-const SEGMENT_MODELS = ['whisper-base-webgpu', 'qwen3-asr-0.6b-webgpu', 'granite-speech', 'cohere-transcribe-webgpu', 'voxtral-mini-3b-webgpu', 'sensevoice-int8'];
+const SEGMENT_MODELS = ['whisper-base-webgpu', 'qwen3-asr-0.6b-webgpu', 'granite-speech', 'cohere-transcribe-webgpu', 'cohere-transcribe-2-nano-webgpu', 'cohere-transcribe-2-webgpu', 'voxtral-mini-3b-webgpu', 'sensevoice-int8'];
 
 describe('AsrEngine: the turn detector\'s segment port', () => {
   let restore: () => void;

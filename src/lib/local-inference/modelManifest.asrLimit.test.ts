@@ -28,6 +28,8 @@ describe('segmentLimitFor', () => {
   it.each([
     ['voxtral-mini-3b-webgpu', { maxSegmentSamples: 480000 }],
     ['cohere-transcribe-webgpu', {}],
+    ['cohere-transcribe-2-nano-webgpu', {}],
+    ['cohere-transcribe-2-webgpu', {}],
     ['voxtral-mini-4b-webgpu', { maxSpeechSeconds: 35 }],
     ['moonshine-tiny-ja-quant', { maxSegmentSamples: 9 * 16000 }],
     ['sensevoice-int8', { maxSpeechSeconds: 20 }],
@@ -63,7 +65,7 @@ describe('asrLimitOf', () => {
     const detector = MODEL_MANIFEST.filter((e) => (DETECTOR_WORKER_TYPES as readonly (string | undefined)[]).includes(e.asrWorkerType));
     expect(detector.length).toBeGreaterThan(0);
     for (const e of detector) {
-      if (e.asrWorkerType === 'cohere-transcribe-webgpu') expect(e.asrLimit, e.id).toBeUndefined();
+      if (e.asrWorkerType === 'cohere-transcribe-webgpu' || e.asrWorkerType === 'cohere-transcribe-v2-webgpu') expect(e.asrLimit, e.id).toBeUndefined();
       else expect(e.asrLimit, e.id).toBeDefined();
     }
   });

@@ -45,6 +45,7 @@ describe('the detector-type workers decode the detector\'s segments and run no V
   it('finds them', () => {
     // Guards the list itself: an empty one would pass every test below.
     expect(detectorWorkers.map((w) => w.name).sort()).toEqual([
+      'cohere-transcribe-v2-webgpu.worker.ts',
       'cohere-transcribe-webgpu.worker.ts',
       'granite-speech-webgpu.worker.ts',
       'qwen3-asr-webgpu.worker.ts',

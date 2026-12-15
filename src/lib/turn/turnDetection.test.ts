@@ -10,7 +10,7 @@ void _typesExist;
 const leg = (id: string, turns: 'auto' | 'manual'): TurnDetectionLeg => ({ entry: getManifestEntry(id), turns, task: 'transcribe', language: 'en' });
 
 describe('turnDetectionOf', () => {
-  it.each(['whisper-base-webgpu', 'cohere-transcribe-webgpu', 'granite-speech', 'qwen3-asr-0.6b-webgpu', 'voxtral-mini-3b-webgpu', 'sensevoice-int8', 'moonshine-tiny-ja-quant', 'voxtral-mini-4b-webgpu'])('%s is shared', (id) => {
+  it.each(['whisper-base-webgpu', 'cohere-transcribe-webgpu', 'cohere-transcribe-2-nano-webgpu', 'cohere-transcribe-2-webgpu', 'granite-speech', 'qwen3-asr-0.6b-webgpu', 'voxtral-mini-3b-webgpu', 'sensevoice-int8', 'moonshine-tiny-ja-quant', 'voxtral-mini-4b-webgpu'])('%s is shared', (id) => {
     expect(turnDetectionOf(getManifestEntry(id))).toBe('shared');
   });
 
@@ -57,6 +57,8 @@ describe('turnDetectionScope', () => {
 
   it('a model with no limit sets none', () => {
     expect(turnDetectionScope([leg('cohere-transcribe-webgpu', 'auto')], td)).not.toHaveProperty('limitSeconds');
+    expect(turnDetectionScope([leg('cohere-transcribe-2-nano-webgpu', 'auto')], td)).not.toHaveProperty('limitSeconds');
+    expect(turnDetectionScope([leg('cohere-transcribe-2-webgpu', 'auto')], td)).not.toHaveProperty('limitSeconds');
   });
 });
 

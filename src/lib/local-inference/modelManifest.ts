@@ -32,7 +32,7 @@ export type AsrEngineType =
   | 'paraformer' | 'telespeech' | 'moonshine' | 'moonshine-v2'
   | 'dolphin' | 'zipformer-ctc' | 'nemo-ctc' | 'canary'
   | 'wenet-ctc' | 'omnilingual' | 'granite-speech'
-  | 'cohere-transcribe' | 'voxtral-3b' | 'qwen3-asr';
+  | 'cohere-transcribe' | 'cohere-transcribe-v2' | 'voxtral-3b' | 'qwen3-asr';
 
 /** Streaming ASR engine types — for future use when streaming gets explicit config. */
 export type StreamAsrEngineType =
@@ -129,7 +129,7 @@ export interface ModelManifestEntry {
   /** ASR engine type — determines which config builder the worker uses */
   asrEngine?: AsrEngineType | StreamAsrEngineType;
   /** Which ASR worker to use. Defaults to 'sherpa-onnx' if omitted. */
-  asrWorkerType?: 'sherpa-onnx' | 'whisper-webgpu' | 'voxtral-webgpu' | 'voxtral-3b-webgpu' | 'cohere-transcribe-webgpu' | 'granite-speech-webgpu' | 'qwen3-asr-webgpu';
+  asrWorkerType?: 'sherpa-onnx' | 'whisper-webgpu' | 'voxtral-webgpu' | 'voxtral-3b-webgpu' | 'cohere-transcribe-webgpu' | 'cohere-transcribe-v2-webgpu' | 'granite-speech-webgpu' | 'qwen3-asr-webgpu';
   /** The longest segment this recognizer is handed, and what kind of limit it is. See `AsrLengthLimit`. */
   asrLimit?: AsrLengthLimit;
   /** AST (speech translation) language support. When present, model appears as a translation option when selected as ASR. */
@@ -1116,6 +1116,108 @@ export const MODEL_MANIFEST: ModelManifestEntry[] = [
     },
     recommended: false,
     sortOrder: 5,
+  },
+
+  // ── Cohere Transcribe 2 & 2 Nano WebGPU ASR ────────────────────────────────
+  // Downloaded from onnx-community repos on HuggingFace Hub. Runs directly on
+  // onnxruntime-web WebGPU with CohereAsrFeatureExtractor + PreTrainedTokenizer
+  // (explicit language or auto-detect, clean transcript mode removing fillers).
+  {
+    id: 'cohere-transcribe-2-nano-webgpu',
+    type: 'asr',
+    name: 'Cohere Transcribe 2 Nano (WebGPU)',
+    languages: ['en', 'de', 'fr', 'it', 'es', 'pt', 'el', 'nl', 'pl', 'ar', 'vi', 'zh', 'ja', 'ko'],
+    hfModelId: 'onnx-community/cohere-transcribe-2.0-nano-ONNX',
+    requiredDevice: 'webgpu',
+    asrEngine: 'cohere-transcribe-v2',
+    asrWorkerType: 'cohere-transcribe-v2-webgpu',
+    variants: {
+      'q4f16': {
+        dtype: 'q4f16',
+        files: [
+          { filename: 'config.json', sizeBytes: 2_312 },
+          { filename: 'generation_config.json', sizeBytes: 250 },
+          { filename: 'preprocessor_config.json', sizeBytes: 393 },
+          { filename: 'processor_config.json', sizeBytes: 1_187 },
+          { filename: 'special_tokens_map.json', sizeBytes: 4_086 },
+          { filename: 'tokenizer.json', sizeBytes: 1_816_684 },
+          { filename: 'tokenizer_config.json', sizeBytes: 4_238 },
+          { filename: 'onnx/encoder_model_q4f16.onnx', sizeBytes: 1_393_159 },
+          { filename: 'onnx/encoder_model_q4f16.onnx_data', sizeBytes: 290_239_210 },
+          { filename: 'onnx/decoder_model_merged_q4f16.onnx', sizeBytes: 306_852 },
+          { filename: 'onnx/decoder_model_merged_q4f16.onnx_data', sizeBytes: 80_740_352 },
+        ],
+        requiredFeatures: ['shader-f16'],
+      },
+      'q4': {
+        dtype: 'q4',
+        files: [
+          { filename: 'config.json', sizeBytes: 2_312 },
+          { filename: 'generation_config.json', sizeBytes: 250 },
+          { filename: 'preprocessor_config.json', sizeBytes: 393 },
+          { filename: 'processor_config.json', sizeBytes: 1_187 },
+          { filename: 'special_tokens_map.json', sizeBytes: 4_086 },
+          { filename: 'tokenizer.json', sizeBytes: 1_816_684 },
+          { filename: 'tokenizer_config.json', sizeBytes: 4_238 },
+          { filename: 'onnx/encoder_model_q4.onnx', sizeBytes: 963_817 },
+          { filename: 'onnx/encoder_model_q4.onnx_data', sizeBytes: 423_022_036 },
+          { filename: 'onnx/decoder_model_merged_q4.onnx', sizeBytes: 231_730 },
+          { filename: 'onnx/decoder_model_merged_q4.onnx_data', sizeBytes: 119_590_912 },
+        ],
+      },
+    },
+    // New to WebGPU: listed, not recommended, after the established recognizers; the order within a sortOrder is by size.
+    recommended: false,
+    sortOrder: 6,
+  },
+  {
+    id: 'cohere-transcribe-2-webgpu',
+    type: 'asr',
+    name: 'Cohere Transcribe 2 (WebGPU)',
+    languages: ['en', 'de', 'fr', 'it', 'es', 'pt', 'el', 'nl', 'pl', 'ar', 'vi', 'zh', 'ja', 'ko'],
+    hfModelId: 'onnx-community/cohere-transcribe-2.0-ONNX',
+    requiredDevice: 'webgpu',
+    asrEngine: 'cohere-transcribe-v2',
+    asrWorkerType: 'cohere-transcribe-v2-webgpu',
+    variants: {
+      'q4f16': {
+        dtype: 'q4f16',
+        files: [
+          { filename: 'config.json', sizeBytes: 2_314 },
+          { filename: 'generation_config.json', sizeBytes: 250 },
+          { filename: 'preprocessor_config.json', sizeBytes: 393 },
+          { filename: 'processor_config.json', sizeBytes: 1_187 },
+          { filename: 'special_tokens_map.json', sizeBytes: 4_086 },
+          { filename: 'tokenizer.json', sizeBytes: 1_816_684 },
+          { filename: 'tokenizer_config.json', sizeBytes: 4_238 },
+          { filename: 'onnx/encoder_model_q4f16.onnx', sizeBytes: 3_301_187 },
+          { filename: 'onnx/encoder_model_q4f16.onnx_data', sizeBytes: 1_073_306_346 },
+          { filename: 'onnx/encoder_model_q4f16.onnx_data_1', sizeBytes: 421_171_200 },
+          { filename: 'onnx/decoder_model_merged_q4f16.onnx', sizeBytes: 600_311 },
+          { filename: 'onnx/decoder_model_merged_q4f16.onnx_data', sizeBytes: 118_489_088 },
+        ],
+        requiredFeatures: ['shader-f16'],
+      },
+      'q4': {
+        dtype: 'q4',
+        files: [
+          { filename: 'config.json', sizeBytes: 2_314 },
+          { filename: 'generation_config.json', sizeBytes: 250 },
+          { filename: 'preprocessor_config.json', sizeBytes: 393 },
+          { filename: 'processor_config.json', sizeBytes: 1_187 },
+          { filename: 'special_tokens_map.json', sizeBytes: 4_086 },
+          { filename: 'tokenizer.json', sizeBytes: 1_816_684 },
+          { filename: 'tokenizer_config.json', sizeBytes: 4_238 },
+          { filename: 'onnx/encoder_model_q4.onnx', sizeBytes: 2_067_265 },
+          { filename: 'onnx/encoder_model_q4.onnx_data', sizeBytes: 1_073_694_164 },
+          { filename: 'onnx/encoder_model_q4.onnx_data_1', sizeBytes: 1_047_756_800 },
+          { filename: 'onnx/decoder_model_merged_q4.onnx', sizeBytes: 455_346 },
+          { filename: 'onnx/decoder_model_merged_q4.onnx_data', sizeBytes: 161_583_104 },
+        ],
+      },
+    },
+    recommended: false,
+    sortOrder: 6,
   },
 
   // ── Cohere Transcribe WebGPU ASR ───────────────────────────────────────────

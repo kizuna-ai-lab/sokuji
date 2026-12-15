@@ -42,6 +42,8 @@ import * as T from '@huggingface/transformers';
   T.Tensor,
   T.DynamicCache,
   T.StoppingCriteria,
+  T.CohereAsrFeatureExtractor,
+  T.PreTrainedTokenizer,
 ];
 
 export {
@@ -62,6 +64,9 @@ export {
   DynamicCache,
   // voxtral-webgpu.worker.ts: stop generate() before the step that has no audio.
   StoppingCriteria,
+  // cohere-transcribe-v2-webgpu.worker.ts: feature extraction + tokenizer from local IndexedDB JSONs.
+  CohereAsrFeatureExtractor,
+  PreTrainedTokenizer,
 } from '@huggingface/transformers';
 
 export type {
