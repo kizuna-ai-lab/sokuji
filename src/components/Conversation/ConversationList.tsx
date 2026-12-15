@@ -48,6 +48,8 @@ export interface ConversationListProps {
   fontSize: number;
   /** Shown when there is nothing to draw. */
   empty: ReactNode;
+  /** "Highlight newly-arrived text" (newItemHighlightStore): the settle glow and the arrival highlight; default on. */
+  newItemHighlightEnabled?: boolean;
   /**
    * The tone of the surface's background, when this list IS the user-coloured
    * surface (the conversation panel). Left unset by a list drawn inside a
@@ -92,7 +94,7 @@ function earTagOf(item: RowItem, ears: Readonly<Partial<Record<LegName, Ear | 'c
 }
 
 export function ConversationList({
-  items, lit, replaying, replayLegs, canReplay, onReplay, replayBlocked, noticeAction, ears, readings, compact, fontSize, empty, tone,
+  items, lit, replaying, replayLegs, canReplay, onReplay, replayBlocked, noticeAction, ears, readings, compact, fontSize, empty, newItemHighlightEnabled = true, tone,
 }: ConversationListProps) {
   const display = useRef<HTMLDivElement>(null);
   // The newest line stays in view while the reader is at the bottom; reading back
@@ -157,6 +159,7 @@ export function ConversationList({
                   compact={compact}
                   readingLang={readingLang}
                   holdTail={!item.row.final && item.endsSegment}
+                  highlightEnabled={newItemHighlightEnabled}
                 />
               );
             })}
@@ -188,12 +191,14 @@ interface RowBubbleProps {
   readingLang: ReadingLanguage | null;
   /** The row is still growing: the last reading may change (R11). */
   holdTail: boolean;
+  /** The shared "Highlight newly-arrived text" switch: when off, no settle glow (the suffix morph still runs). */
+  highlightEnabled: boolean;
 }
 
 const DRAFT_HEIGHT_HOLD_MS = 360;
 const DRAFT_HEIGHT_RELEASE_MS = 220;
 
-const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, replayingThis, replayingOther, blocked, onReplay, ear, listener, compact, readingLang, holdTail }: RowBubbleProps) {
+const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, replayingThis, replayingOther, blocked, onReplay, ear, listener, compact, readingLang, holdTail, highlightEnabled }: RowBubbleProps) {
   const { t } = useTranslation();
   const { row, leg, languages } = item;
   const isTranslation = row.side === 'translation';
@@ -219,50 +224,50 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
   // that wrapped to more lines holds its height briefly instead of jumping up.
   const settled = useDraftSettle(isTranslation, isDraft, text);
   const textElRef = useRef<HTMLSpanElement>(null);
-  const wasDraftRef = useRef(isDraft);
   const draftFloorRef = useRef(0);
 
-  // Measure layout-driven height growth (e.g. window narrowing mid-draft) even when the draft text hasn't changed.
+  // The height the open translation has just before it closes, never the largest it reached: a draft that
+  // grew tall and then got shorter (the window widened) must not leave a gap when it settles. Text changes
+  // re-measure on render; layout-only changes (window resize) come through the ResizeObserver.
+  useLayoutEffect(() => {
+    if (isTranslation && isDraft && textElRef.current) draftFloorRef.current = textElRef.current.offsetHeight;
+  }, [isDraft, isTranslation, text]);
+
   useLayoutEffect(() => {
     const el = textElRef.current;
     if (!el || !isTranslation || !isDraft || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      if (el.offsetHeight > draftFloorRef.current) draftFloorRef.current = el.offsetHeight;
+      draftFloorRef.current = el.offsetHeight;
     });
     observer.observe(el);
     return () => observer.disconnect();
   }, [isDraft, isTranslation]);
 
+  // Anti-shrink height floor: if a multi-line draft tightens into fewer lines on finalize, hold its height
+  // briefly while the reader's eye finishes settling, then release smoothly. Depends only on the open/closed
+  // state, so a later text update during the hold does not end it early; under reduced motion there is no hold.
   useLayoutEffect(() => {
-    const wasDraft = wasDraftRef.current;
-    wasDraftRef.current = isDraft;
     const el = textElRef.current;
-    if (!el || !isTranslation) return;
-
-    if (isDraft) {
-      if (el.offsetHeight > draftFloorRef.current) draftFloorRef.current = el.offsetHeight;
-      return;
-    }
-
-    // Anti-shrink height floor: if a multi-line draft tightens into fewer lines on finalize,
-    // hold its height briefly while the reader's eye finishes settling, then release smoothly.
-    if (wasDraft && draftFloorRef.current > 0 && el.offsetHeight < draftFloorRef.current) {
-      const floor = draftFloorRef.current;
-      draftFloorRef.current = 0;
-      el.style.minHeight = `${floor}px`;
-      let releaseTimer: ReturnType<typeof setTimeout> | undefined;
-      const holdTimer = setTimeout(() => {
-        el.style.minHeight = '0px';
-        releaseTimer = setTimeout(() => { el.style.minHeight = ''; }, DRAFT_HEIGHT_RELEASE_MS);
-      }, DRAFT_HEIGHT_HOLD_MS);
-      return () => {
-        clearTimeout(holdTimer);
-        if (releaseTimer !== undefined) clearTimeout(releaseTimer);
-        el.style.minHeight = '';
-      };
-    }
+    if (!el || !isTranslation || isDraft) return;
+    const floor = draftFloorRef.current;
     draftFloorRef.current = 0;
-  }, [isDraft, isTranslation, text]);
+    const reducedMotion = typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion || floor <= 0 || el.offsetHeight >= floor) return;
+
+    el.style.minHeight = `${floor}px`;
+    let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+    const holdTimer = setTimeout(() => {
+      el.style.minHeight = '0px';
+      releaseTimer = setTimeout(() => { el.style.minHeight = ''; }, DRAFT_HEIGHT_RELEASE_MS);
+    }, DRAFT_HEIGHT_HOLD_MS);
+    return () => {
+      clearTimeout(holdTimer);
+      if (releaseTimer !== undefined) clearTimeout(releaseTimer);
+      el.style.minHeight = '';
+    };
+  }, [isDraft, isTranslation]);
 
   // The tint marks only the row that holds the karaoke boundary — not every
   // row of a segment lit is on, or a row karaoke has already passed.
@@ -290,7 +295,7 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
           </div>
         </div>
       )}
-      <div className={`row-body${isPlayingRow ? ' playing' : ''}${settled ? ' is-settled' : ''}`}>
+      <div className={`row-body${isPlayingRow ? ' playing' : ''}${settled && highlightEnabled ? ' is-settled' : ''}`}>
         {compact && item.header && (
           <span className={`row-role-dot source-${leg}`} role="img" aria-label={scopeName} />
         )}

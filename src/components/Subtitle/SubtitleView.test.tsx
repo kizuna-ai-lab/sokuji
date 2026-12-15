@@ -49,6 +49,7 @@ vi.mock('./SubtitleBar', () => ({
 }));
 // Compact unless a case says otherwise; reset before each.
 const view = vi.hoisted(() => ({ compactMode: true, mode: 'both', focus: false }));
+vi.mock('../../stores/newItemHighlightStore', () => ({ useNewItemHighlightEnabled: () => false }));
 vi.mock('../../stores/subtitleStore', () => ({
   useSubtitleSettings: () => ({
     fontSize: 24, compactMode: view.compactMode, sourceTextColor: '#fff', translationTextColor: '#9ad0ff',
@@ -56,7 +57,6 @@ vi.mock('../../stores/subtitleStore', () => ({
   }),
   useSubtitleSpeakerDisplayMode: () => view.mode,
   useSubtitleParticipantDisplayMode: () => view.mode,
-  useSubtitleNewItemHighlightEnabled: () => false,
   useSubtitleShowReadings: () => false,
 }));
 // The side modes of the view on screen: the Focus view's own come through the same hook (useSideModes.test.ts).

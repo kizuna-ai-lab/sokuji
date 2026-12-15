@@ -48,6 +48,7 @@ import {
   useSubtitleModeActive,
 } from '../../stores/settingsStore';
 import { useSetSubtitleEntryHint } from '../../stores/subtitleStore';
+import { useNewItemHighlightEnabled } from '../../stores/newItemHighlightStore';
 import { useCleanupUpdateListeners, useInitUpdateListeners } from '../../stores/updateStore';
 import { getEnvironment, isElectron, isExtension } from '../../utils/environment';
 import { useReadingTargets } from '../../lib/reading/useReadingTargets';
@@ -210,6 +211,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   // The user's colours where set, the scheme's otherwise (spec 2026-10-22 §3).
   const colours = useConversationColours();
   const showReadings = useConversationDisplayShowReadings();
+  const newItemHighlightEnabled = useNewItemHighlightEnabled();
   const readingTargets = useReadingTargets();
 
   // The conversation, then the panel notes after it (spec 2026-10-05 §5), through the display filter,
@@ -484,6 +486,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
                 replayBlocked={blocked} noticeAction={noticeAction}
                 ears={voicedEars(f2f)}
                 compact={display.compactMode} fontSize={display.fontSize}
+                newItemHighlightEnabled={newItemHighlightEnabled}
                 empty={emptyState}
               />
             )}

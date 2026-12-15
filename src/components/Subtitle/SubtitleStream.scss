@@ -136,6 +136,9 @@
   &.expanded {
     overflow-y: auto;
     justify-content: flex-end;
+    // The settle glow is drawn over the user's subtitle background, so it takes the colour computed from
+    // that background (as the arrival highlight does), not the app theme's overlay foreground.
+    --row-settle-glow-color: var(--subtitle-highlight-overlay);
 
     // Drop RowBubble's 30px hanging indent (the avatar column, see
     // ConversationRow.scss > .row-body). It buys alignment under the header's
@@ -195,6 +198,18 @@
         // first one hidden above it.
         animation: subtitle-row-clipped-badge linear both;
         animation-timeline: --subtitle-row;
+      }
+
+      // A settling row in this view runs the clipped-badge alignment and the
+      // glow together in one animation list: this selector is more specific
+      // than ConversationRow's `.row-body.is-settled:not(.playing)`, so without
+      // listing both here the one `animation` would drop the glow. Under
+      // reduced motion the glow is not listed and runs nowhere.
+      @media (prefers-reduced-motion: no-preference) {
+        .row-body.is-settled:not(.playing) {
+          animation: subtitle-row-clipped-badge linear both, row-settle-glow 450ms ease-out both;
+          animation-timeline: --subtitle-row, auto;
+        }
       }
 
       .row-text {
@@ -259,7 +274,7 @@
 
 @keyframes subtitle-item-settle {
   0% {
-    background-color: color-mix(in srgb, vars.$overlay-fg 12%, transparent);
+    background-color: var(--subtitle-highlight-overlay);
   }
   100% {
     background-color: transparent;

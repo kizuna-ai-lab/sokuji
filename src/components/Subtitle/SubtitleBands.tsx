@@ -91,6 +91,7 @@ export function SubtitleBody(props: SubtitleBodyProps) {
           readings={readings}
           compact={false}
           fontSize={fontSize}
+          newItemHighlightEnabled={props.newItemHighlightEnabled}
           empty={null}
         />
       )}
@@ -130,6 +131,7 @@ function SubtitleBands({ entries, lit, filters, newItemHighlightEnabled }: Pick<
                 lit={lit}
                 isNew={newItemHighlightEnabled && stateOf(run.key) === 'new'}
                 isTranslation={band.side === 'translation'}
+                newItemHighlightEnabled={newItemHighlightEnabled}
                 mark={run.mark && run.person !== undefined ? t('mainPanel.displayMode.person', { defaultValue: 'Speaker {{n}}', n: run.person }) : null}
               />
             ))}
@@ -175,26 +177,27 @@ function Run({
   lit,
   isNew,
   isTranslation,
+  newItemHighlightEnabled,
   mark,
 }: {
   run: RunOf;
   lit: ReadonlyMap<SegmentId, number>;
   isNew: boolean;
   isTranslation: boolean;
+  newItemHighlightEnabled: boolean;
   mark: string | null;
 }) {
   const isDraft = isTranslation && run.pieces.some((p) => p.draft === true);
   const fullText = run.pieces.map((p) => p.text).join('');
   const settled = useDraftSettle(isTranslation, isDraft, fullText);
-  // Once a run enters settlement, its arrival highlight is consumed so removing
-  // `--settled` after the settle window does not restart `subtitle-item-highlight`.
-  const highlightConsumedRef = useRef(false);
-  if (settled) highlightConsumedRef.current = true;
 
+  // One light per line: a run that arrived with the arrival highlight keeps it (it is never cut short or
+  // replayed); a run already on screen before that highlight began glows once when it settles, and only
+  // while the shared switch is on. The text morph is not the glow and runs either way.
   const className = [
     'subtitle-stream__item',
-    isNew && !highlightConsumedRef.current ? 'subtitle-stream__item--new' : '',
-    settled ? 'subtitle-stream__item--settled' : '',
+    isNew ? 'subtitle-stream__item--new' : '',
+    settled && newItemHighlightEnabled && !isNew ? 'subtitle-stream__item--settled' : '',
   ].filter(Boolean).join(' ');
   const upTo = run.segmentId === undefined ? undefined : lit.get(run.segmentId);
   return (

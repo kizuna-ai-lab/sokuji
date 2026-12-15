@@ -268,7 +268,9 @@
 }
 
 @keyframes row-settle-glow {
-  0% { background-color: color-mix(in srgb, vars.$overlay-fg 10%, transparent); }
+  // The surface may name the glow's colour (`--row-settle-glow-color`): the subtitle window sets it from
+  // the user's subtitle background (`--subtitle-highlight-overlay`), the main window keeps the theme's.
+  0% { background-color: var(--row-settle-glow-color, color-mix(in srgb, vars.$overlay-fg 10%, transparent)); }
   100% { background-color: transparent; }
 }
 

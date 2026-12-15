@@ -18,6 +18,7 @@ vi.mock('../../lib/reading/useReading', () => ({
 import { DisplayCategory } from './DisplayCategory';
 import { CONVERSATION_SCHEME_COLOURS, useConversationDisplayStore } from '../../stores/conversationDisplayStore';
 import { useSubtitleStore } from '../../stores/subtitleStore';
+import { useNewItemHighlightStore } from '../../stores/newItemHighlightStore';
 import useSettingsStore from '../../stores/settingsStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { useFocusViewStore } from '../../stores/focusViewStore';
@@ -30,7 +31,8 @@ beforeEach(() => {
   useFocusViewStore.setState({ conversation: { ...FOCUS_DEFAULTS.conversation }, subtitle: { ...FOCUS_DEFAULTS.subtitle } });
   // Both sides show both, for every suite: a case that sets 'none' must not blank the preview of the next.
   useSettingsStore.setState({ speakerDisplayMode: 'both', participantDisplayMode: 'both' } as never);
-  useSubtitleStore.setState({ speakerDisplayMode: 'both', participantDisplayMode: 'both', newItemHighlightEnabled: true } as never);
+  useSubtitleStore.setState({ speakerDisplayMode: 'both', participantDisplayMode: 'both' } as never);
+  useNewItemHighlightStore.setState({ enabled: true });
 });
 afterEach(() => cleanup());
 
@@ -233,7 +235,7 @@ describe('display — the rows as the mock draws them', () => {
     // Each band one short sentence, the side's latest, so it reads whole on one line at the default size.
     const lines = [...preview().querySelectorAll('.subtitle-stream__line')].map((l) => l.textContent?.trim());
     expect(lines).toEqual(['结果什么时候出来？', '結果はいつ出ますか？', '認証試験の結果次第です。', '要看认证测试的结果。']);
-    useSubtitleStore.setState({ newItemHighlightEnabled: false } as never);
+    useNewItemHighlightStore.setState({ enabled: false });
     cleanup();
     render(<DisplayCategory locked={false} />);
     fireEvent.click(screen.getByRole('radio', { name: 'Caption mode' }));

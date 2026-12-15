@@ -245,29 +245,57 @@ describe('SubtitleBody — compact, people', () => {
     }
   });
 
-  it('retires the arrival highlight once settlement starts so expiring settle does not replay fade-in', () => {
+  it('lights an arriving line once: its arrival highlight stays, no settle glow is added, and settle never replays it', () => {
     vi.useFakeTimers();
     try {
       const openRow = { ...row('t2', 0, 0, 'Draft text', 'translation'), final: false };
       const closedRow = { ...row('t2', 0, 0, 'Draft text updated', 'translation'), final: true };
       const { container, rerender } = render(<SubtitleBody {...props({ entries: [], newItemHighlightEnabled: true })} />);
 
-      // Arrives after mount -> gets arrival highlight (`--new`).
+      // Arrives after mount -> gets the arrival highlight (`--new`).
       rerender(<SubtitleBody {...props({ entries: [exchange('e2', [], [openRow])], newItemHighlightEnabled: true })} />);
       expect(container.querySelector('.subtitle-stream__item--new')).not.toBeNull();
 
-      // Closes -> enters settlement (`--settled`) and retires `--new`.
+      // Closes -> the arrival highlight keeps running (not cut short), and no second glow is added; only the morph runs.
       rerender(<SubtitleBody {...props({ entries: [exchange('e2', [], [closedRow])], newItemHighlightEnabled: true })} />);
-      expect(container.querySelector('.subtitle-stream__item--settled')).not.toBeNull();
-      expect(container.querySelector('.subtitle-stream__item--new')).toBeNull();
-
-      // Settle expires -> `--new` stays retired so `subtitle-item-highlight` does not restart from opacity 0.
-      act(() => { vi.advanceTimersByTime(DRAFT_SETTLE_MS); });
+      expect(container.querySelector('.subtitle-stream__item--new')).not.toBeNull();
       expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
-      expect(container.querySelector('.subtitle-stream__item--new')).toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')?.textContent).toBe(' updated');
+
+      // Settle expires -> the class never changed, so the arrival highlight does not restart.
+      act(() => { vi.advanceTimersByTime(DRAFT_SETTLE_MS); });
+      expect(container.querySelector('.subtitle-stream__item--new')).not.toBeNull();
+      expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('draws no settle glow when the highlight switch is off, but still morphs the changed suffix', () => {
+    vi.useFakeTimers();
+    try {
+      const openRow = { ...row('t3', 0, 0, 'Draft text', 'translation'), final: false };
+      const closedRow = { ...row('t3', 0, 0, 'Draft text updated', 'translation'), final: true };
+      const { container, rerender } = render(<SubtitleBody {...props({ entries: [exchange('e3', [], [openRow])], newItemHighlightEnabled: false })} />);
+      rerender(<SubtitleBody {...props({ entries: [exchange('e3', [], [closedRow])], newItemHighlightEnabled: false })} />);
+      expect(container.querySelector('.subtitle-stream__item--new')).toBeNull();
+      expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')?.textContent).toBe(' updated');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('runs the expanded-view glow beside the clipped-badge alignment, with the subtitle highlight colour', async () => {
+    const { compile } = await import('sass');
+    const { resolve } = await import('node:path');
+    const css = compile(resolve(__dirname, 'SubtitleStream.scss')).css;
+    // Both animations in one list, with their timelines, so the later expanded rule does not drop the glow.
+    expect(css).toMatch(/\.subtitle-stream\.expanded \.row-body\.is-settled:not\(\.playing\)\s*\{[^}]*animation:\s*subtitle-row-clipped-badge[^;]*, row-settle-glow/);
+    expect(css).toMatch(/animation-timeline:\s*--subtitle-row,\s*auto/);
+    expect(css).toMatch(/--row-settle-glow-color:\s*var\(--subtitle-highlight-overlay\)/);
+    // The compact settle glow takes the subtitle highlight colour too.
+    expect(css).toMatch(/@keyframes subtitle-item-settle\s*\{[^}]*background-color:\s*var\(--subtitle-highlight-overlay\)/);
   });
 
   it('matches base selector specificity in reduced-motion overrides for settle and morph animations', async () => {

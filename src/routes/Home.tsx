@@ -7,6 +7,7 @@ import { useLoadSettings } from '../stores/settingsStore';
 import { useSubtitleStore } from '../stores/subtitleStore';
 import { useConversationDisplayStore } from '../stores/conversationDisplayStore';
 import { useFocusViewStore } from '../stores/focusViewStore';
+import { useNewItemHighlightStore } from '../stores/newItemHighlightStore';
 import { useSetupStore } from '../stores/setupStore';
 import { SettingsInitializer } from '../components/SettingsInitializer/SettingsInitializer';
 import AuthOverlay from '../components/Auth/AuthOverlay';
@@ -41,13 +42,14 @@ export function Home() {
     });
 
     console.info('[Home] Loading settings');
-    // Hydrate settingsStore, subtitleStore, conversationDisplayStore, focusViewStore and setup in parallel from persisted
-    // storage.
+    // Hydrate settingsStore, subtitleStore, conversationDisplayStore, focusViewStore, newItemHighlightStore and setup
+    // in parallel from persisted storage.
     Promise.all([
       loadSettings(),
       useSubtitleStore.getState().hydrate(),
       useConversationDisplayStore.getState().hydrate(),
       useFocusViewStore.getState().hydrate(),
+      useNewItemHighlightStore.getState().hydrate(),
       useSetupStore.getState().hydrate(),
     ]).then(() => {
       // The feature prompts (desktop), told whether this user ran the app before: read right after hydration, before
