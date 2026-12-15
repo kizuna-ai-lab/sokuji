@@ -98,14 +98,17 @@ function isCueWordsOrPrefix(content: string): boolean {
 
 /**
  * True when a partial result is just the unfinished start of a non-speech stage cue (`[music`, `(L`, `♪ mus`,
- * `【拍`). Such frames are not shown: the cue's final text is filtered anyway, and a partial already shown
- * would stay on screen once the filtered final adds nothing to close it. Finals do not use this — an
- * unclosed `(applause` there is more likely truncated speech than a cue in progress.
+ * `【拍`), optionally after complete cues (`[music] (appl`). Such frames are not shown: the cue's final text
+ * is filtered anyway, and a partial already shown would stay on screen once the filtered final adds nothing
+ * to close it. Finals do not use this — an unclosed `(applause` there is more likely truncated speech than
+ * a cue in progress.
  */
 export function isIncompleteNonSpeechCue(text: string): boolean {
-  const trimmed = text.trim();
-  const opener = NON_SPEECH_OPENERS.find((mark) => trimmed.startsWith(mark));
-  return opener !== undefined && isCueWordsOrPrefix(trimmed.slice(opener.length));
+  // A partial can already hold complete cues followed by an unfinished one
+  // (`[music] (appl`, `(applause) ♪ mus`): judge only what remains after them.
+  const rest = text.replace(NON_SPEECH_TAG_RE, ' ').trim();
+  const opener = NON_SPEECH_OPENERS.find((mark) => rest.startsWith(mark));
+  return opener !== undefined && isCueWordsOrPrefix(rest.slice(opener.length));
 }
 
 /**

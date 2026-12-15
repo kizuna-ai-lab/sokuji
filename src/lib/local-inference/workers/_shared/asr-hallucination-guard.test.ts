@@ -94,6 +94,8 @@ describe('ASR non-speech-only filter', () => {
     const unfinishedCues = [
       '[music', '[mus', '[MUSIC', '(appl', '(L', '(laugh', '（笑', '【拍', '♪ mus', '♪ MUSIC', '♪ music appl',
       '[blank', '[blank a', '[blank_audio',
+      // A complete cue followed by an unfinished one (`[music] (appl`).
+      '[music] (appl', '[music] [mus', '(applause) ♪ mus', '♪♪ (laugh',
     ];
     for (const sample of unfinishedCues) {
       expect(shouldKeepAsrPartial(sample, true), `partial should drop: ${sample}`).toBe(false);
@@ -103,6 +105,8 @@ describe('ASR non-speech-only filter', () => {
     const realPartials = [
       '(Let me explain',
       '[music] Welcome back',
+      '[music] (Let me',
+      '♪ music is my life ♪',
       '♪ 愛してる',
       '♪ la la',
       'music',
