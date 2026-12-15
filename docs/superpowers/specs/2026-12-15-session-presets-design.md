@@ -194,7 +194,8 @@ Mockups (injected into the real app's page; the final controls use the app's own
    - At side-panel width the summary is hidden and a long name ends in "…".
 2. **Word list and background**: the same control in its title row (changed 2026-12-16 from a note line: it costs no
    space, so both pages switch and create).
-3. **Main screen footer**, beside the language pair (owner picked footer + empty state, 2026-12-16): a framed button
+3. **Main screen footer**, beside the language pair (the only main-screen place: owner picked footer only, 2026-12-16;
+   the empty-state buttons first drawn are dropped): a framed button
    "Meeting ▾" in the footer's existing shape, not a pill: the debug button's frame (28px high, 6px radius, 1px
    `--sk-line-strong`, transparent, the hover tint), the language pair's text (12px, `--sk-text-secondary`), the
    chevron on the right; no accent colour, no shadow (the name is the current set, not a state). Shown once there are
@@ -209,11 +210,6 @@ Mockups (injected into the real app's page; the final controls use the app's own
      footer container's width; a long name, the session timer appearing or Start becoming End must never push a third
      row or move Start. The language pair may also end in "…" with its full text on hover. Check once wired: 360px,
      long preset name, long language pair, session timer.
-4. **Main screen empty state** (idle, list empty): under "Click Start to begin real-time translation", a row of the
-   presets as two-line buttons (name, summary), the current one highlighted, then "Manage presets…". Same names, check
-   and in-session rule as the footer button. The footer button stays, since the empty state goes once the list has
-   content (it stays until Clear conversation or the next start).
-
 The summary is worked out from the preset's recorded `audio.mode` and language keys; for the current preset, from the
 live settings.
 
