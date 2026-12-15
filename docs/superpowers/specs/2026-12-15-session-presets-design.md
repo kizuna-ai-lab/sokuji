@@ -194,9 +194,25 @@ Mockups (injected into the real app's page; the final controls use the app's own
    - At side-panel width the summary is hidden and a long name ends in "…".
 2. **Word list and background**: the same control in its title row (changed 2026-12-16 from a note line: it costs no
    space, so both pages switch and create).
-3. **Main screen footer**, beside the language pair: a small chip with the current preset's name, shown once there are
-   two or more presets. Clicking it opens a menu: the presets (a check on the current one) and "Manage presets…",
-   which opens Settings > Session and audio. Disabled during a session.
+3. **Main screen footer**, beside the language pair (owner picked footer + empty state, 2026-12-16): a framed button
+   "Meeting ▾" in the footer's existing shape, not a pill: the debug button's frame (28px high, 6px radius, 1px
+   `--sk-line-strong`, transparent, the hover tint), the language pair's text (12px, `--sk-text-secondary`), the
+   chevron on the right; no accent colour, no shadow (the name is the current set, not a state). Shown once there are
+   two or more presets. Its menu opens upward in the footer popover's classes (`mode-device-popover`): the presets with
+   summaries, a check on the current one, then "Manage presets…" (opens Settings > Session and audio). During a session
+   it is disabled, keeps its name, and its hover says presets cannot be switched in a session. Reviewed by Rudolf.
+   - Long names: at most 180px, ending in "…", the chevron always shown; narrower still when the footer is narrow.
+   - Narrow footer: today's footer already overflows at side-panel widths (at 420 and 360px the output meter is cut
+     and the language pair is not visible). When the footer's own width is short, it becomes two full rows: mode,
+     meters, Start and debug; then, right-aligned, the preset button and the language pair. The meters narrow (110px →
+     about 64px at 420, 44px at 360). Start never moves, the preset never shrinks to a bare ▾. The switch is by the
+     footer container's width; a long name, the session timer appearing or Start becoming End must never push a third
+     row or move Start. The language pair may also end in "…" with its full text on hover. Check once wired: 360px,
+     long preset name, long language pair, session timer.
+4. **Main screen empty state** (idle, list empty): under "Click Start to begin real-time translation", a row of the
+   presets as two-line buttons (name, summary), the current one highlighted, then "Manage presets…". Same names, check
+   and in-session rule as the footer button. The footer button stays, since the empty state goes once the list has
+   content (it stays until Clear conversation or the next start).
 
 The summary is worked out from the preset's recorded `audio.mode` and language keys; for the current preset, from the
 live settings.
