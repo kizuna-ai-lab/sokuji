@@ -97,7 +97,7 @@
 
   &.is-settled:not(.playing) {
     border-radius: 4px;
-    animation: row-settle-glow 1200ms ease-in-out both;
+    animation: row-settle-glow 900ms ease-in-out both;
   }
 }
 
@@ -270,9 +270,9 @@
 @keyframes row-settle-glow {
   // The surface may name the glow's colour (`--row-settle-glow-color`): the subtitle window sets it from
   // the user's subtitle background (`--subtitle-highlight-overlay`), the main window keeps the theme's.
-  // 0.25 s in, 0.25 s held, 0.7 s out: an abrupt start reads as a flash.
+  // 0.2 s in, 0.2 s held, 0.5 s out: an abrupt start reads as a flash.
   0% { background-color: transparent; }
-  21%, 42% { background-color: var(--row-settle-glow-color, color-mix(in srgb, vars.$overlay-fg 15%, transparent)); }
+  22%, 44% { background-color: var(--row-settle-glow-color, color-mix(in srgb, vars.$overlay-fg 15%, transparent)); }
   100% { background-color: transparent; }
 }
 

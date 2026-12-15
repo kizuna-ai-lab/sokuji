@@ -13,7 +13,7 @@ export interface DraftSettle {
   changed: boolean;
 }
 
-/** How long a settle lasts: past the suffix morph (220 ms) and the glow (1200 ms) both surfaces run. */
+/** How long a settle lasts: past the suffix morph (220 ms) and the glow (900 ms) both surfaces run. */
 export const DRAFT_SETTLE_MS = 1400;
 
 /**
