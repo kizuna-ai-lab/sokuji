@@ -222,6 +222,17 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
   const wasDraftRef = useRef(isDraft);
   const draftFloorRef = useRef(0);
 
+  // Measure layout-driven height growth (e.g. window narrowing mid-draft) even when the draft text hasn't changed.
+  useLayoutEffect(() => {
+    const el = textElRef.current;
+    if (!el || !isTranslation || !isDraft || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (el.offsetHeight > draftFloorRef.current) draftFloorRef.current = el.offsetHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isDraft, isTranslation]);
+
   useLayoutEffect(() => {
     const wasDraft = wasDraftRef.current;
     wasDraftRef.current = isDraft;

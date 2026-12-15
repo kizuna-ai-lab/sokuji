@@ -218,22 +218,41 @@ describe('SubtitleBody — compact, people', () => {
 
   it('leaves an open translation run as it is and morphs only the changed suffix once it closes', () => {
     vi.useFakeTimers();
-    const openRow = { ...row('t1', 0, 0, 'Trước tiên, tôi sẽ kiểm tra.', 'translation'), final: false };
-    const closedRow = { ...row('t1', 0, 0, 'Trước tiên, chúng tôi sẽ kiểm thử tích hợp.', 'translation'), final: true };
-    const { container, rerender } = render(<SubtitleBody {...props({ entries: [exchange('e1', [], [openRow])] })} />);
+    try {
+      const openRow = { ...row('t1', 0, 0, 'Trước tiên, tôi sẽ kiểm tra.', 'translation'), final: false };
+      const closedRow = { ...row('t1', 0, 0, 'Trước tiên, chúng tôi sẽ kiểm thử tích hợp.', 'translation'), final: true };
+      const { container, rerender } = render(<SubtitleBody {...props({ entries: [exchange('e1', [], [openRow])] })} />);
 
-    expect(container.querySelector('.subtitle-stream__item--draft')).toBeNull();
-    expect(container.querySelector('.subtitle-stream__morph')).toBeNull();
+      expect(container.querySelector('.subtitle-stream__item--draft')).toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')).toBeNull();
 
-    rerender(<SubtitleBody {...props({ entries: [exchange('e1', [], [closedRow])] })} />);
-    expect(container.querySelector('.subtitle-stream__item--settled')).not.toBeNull();
-    expect(container.querySelector('.subtitle-stream__morph')?.textContent).toBe('chúng tôi sẽ kiểm thử tích hợp.');
+      rerender(<SubtitleBody {...props({ entries: [exchange('e1', [], [closedRow])] })} />);
+      expect(container.querySelector('.subtitle-stream__item--settled')).not.toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')?.textContent).toBe('chúng tôi sẽ kiểm thử tích hợp.');
 
-    // The settle ends and the run goes back to its pieces (karaoke, tentative tail).
-    act(() => { vi.advanceTimersByTime(DRAFT_SETTLE_MS); });
-    expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
-    expect(container.querySelector('.subtitle-stream__morph')).toBeNull();
-    vi.useRealTimers();
+      // The settle ends and the run goes back to its pieces; replaying later never re-triggers the morph.
+      act(() => { vi.advanceTimersByTime(DRAFT_SETTLE_MS); });
+      expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')).toBeNull();
+
+      rerender(<SubtitleBody {...props({ entries: [exchange('e1', [], [closedRow])], lit: new Map([['t1', 10]]) })} />);
+      expect(container.querySelector('.karaoke-played')).not.toBeNull();
+      rerender(<SubtitleBody {...props({ entries: [exchange('e1', [], [closedRow])], lit: new Map() })} />);
+      expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('matches base selector specificity in reduced-motion overrides for settle and morph animations', async () => {
+    const { compile } = await import('sass');
+    const { resolve } = await import('node:path');
+    const css = compile(resolve(__dirname, 'SubtitleStream.scss')).css;
+    const reduced = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(reduced).toMatch(/\.subtitle-stream \.subtitle-stream__item--settled/);
+    expect(reduced).toMatch(/\.subtitle-stream \.subtitle-stream__morph/);
+    expect(reduced).toMatch(/animation:\s*none/);
   });
 });
 

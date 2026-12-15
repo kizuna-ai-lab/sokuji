@@ -278,8 +278,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .subtitle-stream__item--settled,
-  .subtitle-stream__morph {
-    animation: none;
+  .subtitle-stream {
+    .subtitle-stream__item--settled,
+    .subtitle-stream__morph {
+      animation: none;
+    }
   }
 }

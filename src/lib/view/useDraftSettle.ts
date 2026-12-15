@@ -30,10 +30,13 @@ export function useDraftSettle(active: boolean, open: boolean, text: string): Dr
     before.current = { open, text };
     if (!active) return;
     if (open) {
-      setSettle((s) => (s === null ? s : null));
+      setSettle(null);
       return;
     }
-    if (!prev.open) return;
+    if (!prev.open) {
+      if (prev.text !== text) setSettle(null);
+      return;
+    }
     const changed = prev.text !== text;
     setSettle({ prefix: changed ? commonWordPrefix(prev.text, text) : 0, changed });
   }, [active, open, text]);

@@ -463,7 +463,10 @@ describe('ConversationList — tone', () => {
 });
 
 describe('ConversationList — open to closed motion', () => {
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it('leaves an open translation row as it is, then morphs only the changed suffix once it closes', () => {
     vi.useFakeTimers();
@@ -484,11 +487,56 @@ describe('ConversationList — open to closed motion', () => {
     expect(container.querySelector('.row-text.tr')?.textContent).toBe(finalText);
     expect(container.querySelector('.row-text__morph')?.textContent).toBe('chúng tôi sẽ chia sẻ về lịch trình Gevanni.');
 
-    // Once the settle is over the row renders as it always does.
+    // Once the settle is over the row renders as it always does, and replaying afterwards never re-triggers the morph.
     act(() => { vi.advanceTimersByTime(DRAFT_SETTLE_MS); });
     expect(container.querySelector('.row-body.is-settled')).toBeNull();
     expect(container.querySelector('.row-text__morph')).toBeNull();
     expect(container.querySelector('.row-text.tr')?.textContent).toBe(finalText);
+
+    rerender(<ConversationList {...props({ items: [finalized], lit: new Map([['s:speaker:2', 10]]) })} />);
+    expect(container.querySelector('.karaoke-played')).not.toBeNull();
+    rerender(<ConversationList {...props({ items: [finalized], lit: new Map() })} />);
+    expect(container.querySelector('.row-body.is-settled')).toBeNull();
+    expect(container.querySelector('.row-text__morph')).toBeNull();
+  });
+
+  it('tracks layout-only draft height growth via ResizeObserver so the anti-shrink floor holds on finalize', () => {
+    vi.useFakeTimers();
+    const observers = new Map<Element, { cb: () => void; disconnect: ReturnType<typeof vi.fn> }>();
+    vi.stubGlobal('ResizeObserver', class {
+      private cb: () => void;
+      private disconnectSpy = vi.fn();
+      constructor(cb: () => void) { this.cb = cb; }
+      observe(el: Element) { observers.set(el, { cb: this.cb, disconnect: this.disconnectSpy }); }
+      disconnect() { this.disconnectSpy(); }
+    });
+
+    const draftText = 'A draft line that wraps when the window narrows.';
+    const finalText = 'Short final.';
+    const draft = rowItem({ row: row({ text: draftText, end: draftText.length, final: false }) });
+    const { container, rerender } = render(<ConversationList {...props({ items: [draft] })} />);
+
+    const textEl = container.querySelector('.row-text') as HTMLElement;
+    const textObserver = observers.get(textEl);
+    expect(textObserver).toBeDefined();
+    let height = 24;
+    Object.defineProperty(textEl, 'offsetHeight', { configurable: true, get: () => height });
+
+    // Window narrows mid-draft without text changing: ResizeObserver updates the peak height floor.
+    height = 72;
+    textObserver!.cb();
+
+    // Finalizing into a shorter line disconnects the observer and holds the 72px floor before releasing.
+    height = 24;
+    const finalized = rowItem({ row: row({ text: finalText, end: finalText.length, final: true }) });
+    rerender(<ConversationList {...props({ items: [finalized] })} />);
+    expect(textObserver!.disconnect).toHaveBeenCalledTimes(1);
+    expect(textEl.style.minHeight).toBe('72px');
+
+    act(() => { vi.advanceTimersByTime(360); });
+    expect(textEl.style.minHeight).toBe('0px');
+    act(() => { vi.advanceTimersByTime(220); });
+    expect(textEl.style.minHeight).toBe('');
   });
 
   it('never settles a source row', () => {
