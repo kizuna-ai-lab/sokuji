@@ -60,6 +60,9 @@ export interface CohereV2DecodeResult {
 /** Longest token n-gram period inspected for degenerate ASR decoder repetition loops. */
 const MAX_REPEAT_PERIOD = 12;
 
+/** Minimum trailing suffix length matching an earlier window before partial callbacks are held back. */
+const PENDING_REPEAT_MATCH_LEN = 3;
+
 /**
  * Repeats a single token must reach before it counts as a loop. Tokenizers that split numbers into single digits
  * (Qwen's does) emit legitimate runs of the same token: "100000000" is one "1" and eight "0" tokens. Sixteen identical
@@ -100,6 +103,42 @@ export function detectTokenRepetition(ids: readonly number[], startIndex = 0): n
     if (repeated) return ids.length - period * (minRepeats - 1);
   }
   return null;
+}
+
+/**
+ * Returns true while the tail of `ids` (from `startIndex`) looks like the start of a repeating loop:
+ * - 3+ consecutive copies of a single token (`period === 1`, so a 2-token repeat like `"00"` still streams), or
+ * - a 3-token suffix matching the tokens `period` steps earlier for any `period` in `2..MAX_REPEAT_PERIOD`
+ *   (catches 2-copy repeats for `period >= 3`, 2.5+-copy repeats for `period === 2`, and partial prefixes of
+ *   longer repeating sentences before a duplicate sentence boundary can be streamed).
+ *
+ * Used to hold back `onToken` partials until either a non-repeating token breaks the pattern (resuming normal
+ * streaming) or `detectTokenRepetition` aborts and truncates the loop cleanly.
+ */
+export function hasPendingRepetition(ids: readonly number[], startIndex = 0): boolean {
+  const len = ids.length - startIndex;
+  if (len < PENDING_REPEAT_MATCH_LEN) return false;
+
+  // period === 1: 3+ consecutive identical tokens (leaves 2-token runs like "00" streaming).
+  const last = ids[ids.length - 1];
+  if (ids[ids.length - 2] === last && ids[ids.length - 3] === last) {
+    return true;
+  }
+
+  // period 2..MAX_REPEAT_PERIOD: trailing 3-token suffix matches the 3 tokens `period` steps earlier.
+  const suffixStart = ids.length - PENDING_REPEAT_MATCH_LEN;
+  for (let period = 2; period <= MAX_REPEAT_PERIOD; period++) {
+    if (len < period + PENDING_REPEAT_MATCH_LEN) break;
+    const prevStart = suffixStart - period;
+    if (
+      ids[prevStart] === ids[suffixStart] &&
+      ids[prevStart + 1] === ids[suffixStart + 1] &&
+      ids[prevStart + 2] === ids[suffixStart + 2]
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -262,12 +301,14 @@ export async function cohereV2GreedyDecode(
     const tDec = performance.now();
     while (next !== eosId && ids.length < maxNewTokens) {
       ids.push(next);
-      onToken?.(ids);
 
       const cutLen = detectTokenRepetition(ids, 0);
       if (cutLen !== null) {
         ids.length = cutLen;
         break;
+      }
+      if (onToken && !hasPendingRepetition(ids, 0)) {
+        onToken(ids);
       }
       if (ids.length >= maxNewTokens) break;
 

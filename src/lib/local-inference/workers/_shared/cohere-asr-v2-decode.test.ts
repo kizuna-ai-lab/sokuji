@@ -4,6 +4,7 @@ import {
   cohereV2GreedyDecode,
   decoderPreferredOutputLocation,
   detectTokenRepetition,
+  hasPendingRepetition,
   joinChunks,
   resolvePromptTokens,
   usesNoSpaces,
@@ -163,5 +164,93 @@ describe('cohereV2GreedyDecode', () => {
     // "100000000" decodes as "1" and eight "0" tokens; neither the one-token rule nor "00" x 5 may cut it.
     expect(detectTokenRepetition([1, ...Array<number>(15).fill(0)])).toBeNull();
     expect(detectTokenRepetition([1, ...Array<number>(16).fill(0)])).toBe(2);
+  });
+
+  it('streams normal non-repeating speech token-by-token, including short benign repeats like "00"', async () => {
+    // Includes a doubled token [0, 0] ("00") and a 2-token pair repeated twice [4, 6, 4, 6] ("no, no,").
+    const tokens = [1, 0, 0, 5, 4, 6, 4, 6, 7, 8, 9];
+    const { deps } = makeDecodeFixture([...tokens, DEC_CFG.eos_token_id], 'float32');
+    const encHidden = makeTensor('float32', new Float32Array(8), [1, 2, 4]);
+    const partials: number[][] = [];
+
+    const result = await cohereV2GreedyDecode(deps, encHidden, [0, 1, 2], DEC_CFG, 'float32', 64, (ids) => {
+      partials.push([...ids]);
+    });
+
+    expect(result.ids).toEqual(tokens);
+    expect(partials).toEqual(tokens.map((_, i) => tokens.slice(0, i + 1)));
+  });
+
+  it('holds back repeating partials on a looping sentence ("Hello world. " x 5) and returns a single clean copy', async () => {
+    // Token map: 4="Hello", 5=" world", 6=".", 7=" "
+    const vocab: Record<number, string> = { 4: 'Hello', 5: ' world', 6: '.', 7: ' ' };
+    const decodeText = (ids: readonly number[]) => ids.map((id) => vocab[id] ?? '').join('');
+    const sentence = [4, 5, 6, 7];
+    const loop = Array.from({ length: 5 }, () => sentence).flat();
+
+    const { deps } = makeDecodeFixture([...loop, DEC_CFG.eos_token_id], 'float32');
+    const encHidden = makeTensor('float32', new Float32Array(8), [1, 2, 4]);
+    const partialTexts: string[] = [];
+
+    const result = await cohereV2GreedyDecode(deps, encHidden, [0, 1, 2], DEC_CFG, 'float32', 64, (ids) => {
+      partialTexts.push(decodeText(ids));
+    });
+
+    expect(result.ids).toEqual(sentence);
+    expect(decodeText(result.ids)).toBe('Hello world. ');
+    expect(partialTexts.length).toBeGreaterThan(0);
+    // No partial may ever contain a second copy of "Hello world." that SentenceCut could seal twice.
+    for (const text of partialTexts) {
+      const occurrences = text.match(/Hello world\./g)?.length ?? 0;
+      expect(occurrences).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('holds back repeating partials on a looping multi-sentence block and resumes if non-repeating tokens follow', async () => {
+    // 2-sentence period-6 loop: 4="Hello", 5=" world", 6=". ", 7="How", 8=" are", 9=" you. "
+    const vocab: Record<number, string> = { 4: 'Hello', 5: ' world', 6: '. ', 7: 'How', 8: ' are', 9: ' you. ' };
+    const decodeText = (ids: readonly number[]) => ids.map((id) => vocab[id] ?? '').join('');
+    const block = [4, 5, 6, 7, 8, 9];
+    const loop = Array.from({ length: 4 }, () => block).flat();
+
+    const { deps: loopDeps } = makeDecodeFixture([...loop, DEC_CFG.eos_token_id], 'float32');
+    const encHidden = makeTensor('float32', new Float32Array(8), [1, 2, 4]);
+    const loopPartials: string[] = [];
+
+    const loopResult = await cohereV2GreedyDecode(loopDeps, encHidden, [0, 1, 2], DEC_CFG, 'float32', 64, (ids) => {
+      loopPartials.push(decodeText(ids));
+    });
+
+    expect(loopResult.ids).toEqual(block);
+    for (const text of loopPartials) {
+      expect(text.match(/Hello world\./g)?.length ?? 0).toBeLessThanOrEqual(1);
+      expect(text.match(/How are you\./g)?.length ?? 0).toBeLessThanOrEqual(1);
+    }
+
+    // Transient 3-token repeat that then diverges resumes partial streaming on the next new token.
+    const transient = [4, 5, 6, 7, 4, 5, 6, 8, 9];
+    const { deps: resumeDeps } = makeDecodeFixture([...transient, DEC_CFG.eos_token_id], 'float32');
+    const resumePartials: number[][] = [];
+
+    const resumeResult = await cohereV2GreedyDecode(resumeDeps, encHidden, [0, 1, 2], DEC_CFG, 'float32', 64, (ids) => {
+      resumePartials.push([...ids]);
+    });
+
+    expect(resumeResult.ids).toEqual(transient);
+    // Step 7 ([4,5,6,7,4,5,6]) is held back; step 8 ([...,8]) and step 9 ([...,9]) resume normally.
+    expect(resumePartials).not.toContainEqual(transient.slice(0, 7));
+    expect(resumePartials[resumePartials.length - 2]).toEqual(transient.slice(0, 8));
+    expect(resumePartials[resumePartials.length - 1]).toEqual(transient);
+  });
+
+  it('evaluates hasPendingRepetition thresholds cleanly', () => {
+    expect(hasPendingRepetition([0, 0])).toBe(false);
+    expect(hasPendingRepetition([0, 0, 0])).toBe(true);
+    expect(hasPendingRepetition([4, 6, 4, 6])).toBe(false);
+    expect(hasPendingRepetition([4, 6, 4, 6, 4])).toBe(true);
+    expect(hasPendingRepetition([4, 5, 6, 4, 5])).toBe(false);
+    expect(hasPendingRepetition([4, 5, 6, 4, 5, 6])).toBe(true);
+    // Respects startIndex so prefix tokens before startIndex are ignored.
+    expect(hasPendingRepetition([4, 5, 6, 4, 5, 6], 1)).toBe(false);
   });
 });

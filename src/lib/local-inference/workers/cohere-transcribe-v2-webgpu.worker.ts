@@ -96,7 +96,8 @@ async function hasWebGPU(): Promise<boolean> {
 /**
  * Decode one speech segment the detector cut. Called by the inbox, one segment at a time, so decodes
  * never overlap on the shared sessions and KV buffers. `tag` is null for the warm-up, which posts
- * nothing. Reports its own errors.
+ * nothing and rethrows failures so `handleInit` releases sessions and rejects `init()`. Normal
+ * segments report their own errors.
  */
 async function transcribeSegment(
   audio: Float32Array,
@@ -179,9 +180,10 @@ async function transcribeSegment(
       });
     }
   } catch (err) {
-    if (!warmup) {
-      post({ type: 'error', error: `Cohere Transcribe 2 inference failed: ${(err as Error)?.message || err}` });
+    if (warmup) {
+      throw err;
     }
+    post({ type: 'error', error: `Cohere Transcribe 2 inference failed: ${(err as Error)?.message || err}` });
   }
 }
 
