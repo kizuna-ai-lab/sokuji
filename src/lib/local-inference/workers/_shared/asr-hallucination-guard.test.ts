@@ -6,6 +6,7 @@ import {
   computeAudioEnergy,
   isAsrHallucination,
   isSilentAudio,
+  sanitizeAsrTranscript,
 } from './asr-hallucination-guard';
 
 describe('ASR audio energy gate', () => {
@@ -35,46 +36,54 @@ describe('ASR audio energy gate', () => {
   });
 });
 
-describe('ASR text hallucination filter', () => {
-  it('drops stock Vietnamese, Japanese, and English YouTube outro hallucinations', () => {
-    const hallucinations = [
-      'Hẹn gặp lại các bạn trong những video tiếp theo.',
-      'Cảm ơn các bạn đã theo dõi và hẹn gặp lại.',
-      'Cảm ơn các bạn đã theo dõi! Hẹn gặp lại các bạn trong những video tiếp theo.',
-      'ご視聴ありがとうございました。次回の動画でお会いしましょう。',
-      '次回の動画でお会いしましょう。',
-      'チャンネル登録よろしくお願いします！',
-      'Thank you for watching. See you in the next video!',
-      'Phụ đề được thực hiện bởi cộng đồng',
-      'Subtitles by Amara.org community',
-      'Amara.org',
+describe('ASR non-speech and pure-filler filter', () => {
+  it('drops empty, punctuation-only, non-speech-tag-only, and single-letter filler outputs', () => {
+    const nonSpeech = [
       '[音楽]',
       '(applause)',
+      '（笑）',
+      '【拍手】',
       '♪ music ♪',
+      '[music] (applause)',
       'ああああああ',
       'eeeee',
+      'uuuuuu',
       '...',
+      '！？',
       '   ',
     ];
-    for (const sample of hallucinations) {
+    for (const sample of nonSpeech) {
       expect(isAsrHallucination(sample), `should drop: ${sample}`).toBe(true);
     }
   });
 
-  it('never drops genuine Japanese, Vietnamese, or English meeting utterances', () => {
-    const realMeetingSpeech = [
+  it('never drops genuine spoken utterances across languages or video/meeting closings', () => {
+    const realSpeech = [
       'お疲れ様でした。',
       'よろしくお願いします。',
+      'ご視聴ありがとうございました。',
       'Hôm nay, chúng tôi muốn bắt đầu cuộc thảo luận với một tình huống cụ thể.',
       'Vâng, để tôi kiểm tra lại lịch trình triển khai nhé.',
+      'Cảm ơn các bạn đã lắng nghe.',
+      'Hẹn gặp lại các bạn trong những video tiếp theo.',
       '次回のミーティングで確認しましょう。',
-      'ビデオ通話の音声が少し小さいですね。',
       'Sounds good, let us review the pull request.',
-      'Thank you for watching the metrics dashboard during the rollout.',
+      'Thank you for watching this video.',
+      '[music] Welcome back everyone.',
+      '(see section 2 for details)',
+      '10000',
     ];
-    for (const sample of realMeetingSpeech) {
+    for (const sample of realSpeech) {
       expect(isAsrHallucination(sample), `should keep: ${sample}`).toBe(false);
     }
+  });
+
+  it('drops repeated single-letter fillers before repetition collapse while keeping genuine 1-char speech', () => {
+    expect(sanitizeAsrTranscript('eeeee')).toBe('');
+    expect(sanitizeAsrTranscript('ああああああ')).toBe('');
+    expect(sanitizeAsrTranscript('[music]')).toBe('');
+    expect(sanitizeAsrTranscript('あ')).toBe('あ');
+    expect(sanitizeAsrTranscript('設定、設定、設定、設定、設定')).toBe('設定');
   });
 });
 
@@ -90,8 +99,11 @@ describe('ASR runaway repetition collapser', () => {
     expect(collapseAsrRepetition('Budget is 10000 dollars.')).toBe('Budget is 10000 dollars.');
     expect(collapseAsrRepetition('Revenue reached 1,000,000 USD.')).toBe('Revenue reached 1,000,000 USD.');
     expect(collapseAsrRepetition('Tổng chi phí là 100,000,000 đồng.')).toBe('Tổng chi phí là 100,000,000 đồng.');
+    expect(collapseAsrRepetition('Budget is 1 000 000 000 000 dollars.')).toBe('Budget is 1 000 000 000 000 dollars.');
     expect(collapseAsrRepetition('予算は100000000円です。')).toBe('予算は100000000円です。');
     expect(collapseAsrRepetition('Wait... yes, yes, yes.')).toBe('Wait... yes, yes, yes.');
+    expect(collapseAsrRepetition('Wait.... let me check')).toBe('Wait.... let me check');
+    expect(collapseAsrRepetition('えっと……確認します')).toBe('えっと……確認します');
   });
 
   it('collapses multi-word phrase loops while preserving preceding speech', () => {
@@ -137,6 +149,13 @@ describe('ASR runaway repetition collapser', () => {
     expect(collapseAsrRepetition('Odd ports: 1, 3, 5, 7, 9, 11, 13, 15, 17.')).toBe(
       'Odd ports: 1, 3, 5, 7, 9, 11, 13, 15, 17.',
     );
+  });
+
+  it('handles pathological digit/comma inputs in linear time without regex backtracking', () => {
+    const start = performance.now();
+    const out = collapseAsrRepetition('1 '.repeat(40) + '1,1');
+    expect(performance.now() - start).toBeLessThan(100);
+    expect(out.length).toBeLessThan(20);
   });
 
   it('normalizes extra whitespace while keeping normal utterances intact', () => {

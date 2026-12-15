@@ -100,14 +100,18 @@ describe('greedyDecode', () => {
   });
 
   it('detects 1-gram and multi-gram loops while leaving legitimate short repeats untouched', () => {
-    // 6 identical tokens (e.g. zeros in 1000000) is NOT treated as a loop; 8 is.
-    expect(detectTokenRepetition([1, 0, 0, 0, 0, 0, 0])).toBeNull();
-    expect(detectTokenRepetition([1, 0, 0, 0, 0, 0, 0, 0, 0])).toBe(2);
+    // Digit-split numbers repeat one token legitimately: 100000000 is "1" and eight "0" tokens, and a
+    // run of zeros must not pass as a multi-token unit ("00" x 5) either. Sixteen identical tokens is a loop.
+    expect(detectTokenRepetition([1, ...Array<number>(8).fill(0)])).toBeNull();
+    expect(detectTokenRepetition([1, ...Array<number>(15).fill(0)])).toBeNull();
+    expect(detectTokenRepetition([1, ...Array<number>(16).fill(0)])).toBe(2);
     // 5-token phrase repeated 4 times -> cut to keep 1 copy.
     const phrase = [1, 2, 3, 4, 5];
     expect(detectTokenRepetition([7, ...phrase, ...phrase, ...phrase, ...phrase])).toBe(6);
     // Respects startIndex so prefix tokens are excluded.
-    expect(detectTokenRepetition([5, 5, 5, 5, 5, 5, 5, 5], 2)).toBeNull();
+    const fives = Array<number>(16).fill(5);
+    expect(detectTokenRepetition(fives)).toBe(1);
+    expect(detectTokenRepetition(fives, 1)).toBeNull();
   });
 });
 

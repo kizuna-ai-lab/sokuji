@@ -20,7 +20,7 @@ import {
 import {initTransformersEnv} from './_shared/transformers-env';
 import {VAD_SAMPLE_RATE} from './_shared/max-speech-frames';
 import {SegmentInbox, type DecodeTag} from './_shared/segment-inbox';
-import {collapseAsrRepetition, computeAudioEnergy, isAsrHallucination, isSilentAudio} from './_shared/asr-hallucination-guard';
+import {computeAudioEnergy, isSilentAudio, sanitizeAsrTranscript} from './_shared/asr-hallucination-guard';
 
 import type {
   WhisperAsrInitMessage,
@@ -167,12 +167,12 @@ async function runWhisperSegment(audio: Float32Array, startSample: number, tag: 
 
     const result = await transcriber(audio, options);
     const recognitionTimeMs = Math.round(performance.now() - startTime);
-    const text = collapseAsrRepetition(Array.isArray(result) ? result[0].text : result.text);
+    const text = sanitizeAsrTranscript(Array.isArray(result) ? result[0].text : result.text);
 
     vadLog('WHISPER_OUTPUT text=', JSON.stringify(text), 'dur=', durationMs,
       'ms recog=', recognitionTimeMs, 'ms rms=', rms.toFixed(5));
 
-    if (text && !isAsrHallucination(text)) {
+    if (text) {
       post({
         type: 'result',
         text,

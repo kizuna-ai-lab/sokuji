@@ -1,5 +1,6 @@
 /**
- * Three-layer ASR hallucination guard for local WebGPU & WASM speech recognizers:
+ * Three-layer, language-agnostic ASR hallucination guard for the local WebGPU
+ * speech recognizers (Qwen3-ASR, Whisper and Cohere Transcribe workers):
  *
  *   1. Audio-level energy floor (`computeAudioEnergy` / `isSilentAudio`):
  *      Silero VAD can occasionally trigger on ambient fan hum, mic clicks, or
@@ -9,17 +10,15 @@
  *
  *   2. Runaway repetition collapser (`collapseAsrRepetition`):
  *      Autoregressive ASR decoders can fall into degenerate single-unit loops
- *      ("設定、設定、設定、設定…"), multi-word phrase loops ("cái gì, cái gì, …"),
+ *      ("設定、設定、設定、設定…"), multi-word phrase loops ("check it out, check it out, …"),
  *      or monotonic counting loops ("6, 7, 8, 9, …, 69"). Collapsing the loop
  *      down to a single copy recovers legitimate speech spoken before the loop.
  *
- *   3. Text-level phantom-outro filter (`isAsrHallucination`):
- *      Models trained heavily on YouTube / broadcast audio (Qwen3-ASR, Whisper,
- *      Cohere Transcribe, Moonshine) frequently hallucinate stock video outros
- *      ("Hẹn gặp lại các bạn trong những video tiếp theo.",
- *      "ご視聴ありがとうございました。", "Thank you for watching.") on quiet or
- *      noisy segments. Matching per sentence against normalized phantom phrases
- *      drops stock hallucinations without ever discarding real meeting utterances.
+ *   3. Non-speech / pure-filler filter (`isAsrHallucination`):
+ *      Drops outputs consisting solely of non-speech stage tags (`[music]`,
+ *      `(applause)`, `♪ ... ♪`), punctuation, whitespace, or a single letter
+ *      repeated 4+ times (`あああああ`, `eeeee`), without any language-specific
+ *      phrase blocklist that could drop real meeting or video speech.
  */
 
 /** Hard RMS floor below which an audio segment is treated as silence (~ -50.5 dBFS). */
@@ -56,93 +55,19 @@ export function isSilentAudio(energy: AudioEnergy): boolean {
 }
 
 /**
- * Known stock YouTube / broadcast subtitle phantom sentences produced by ASR
- * models on silence or background noise (VI / JA / EN).
- * Never include normal meeting phrases (e.g. お疲れ様でした / よろしくお願いします alone).
+ * Recognized non-speech stage cues emitted by ASR models (`♪ ... ♪`, `[MUSIC]`,
+ * `(applause)`, `[BLANK_AUDIO]`, `[音楽]`, `（笑）`, `【拍手】`, etc.). Arbitrary
+ * parenthetical speech such as `(see section 2)` is intentionally preserved.
  */
-const PHANTOM_SENTENCES = new Set<string>([
-  // Vietnamese YouTube / subtitle outros
-  'hẹn gặp lại các bạn trong những video tiếp theo',
-  'hẹn gặp lại các bạn ở những video tiếp theo',
-  'hẹn gặp lại các bạn trong các video tiếp theo',
-  'hẹn gặp lại các bạn trong video tiếp theo',
-  'hẹn gặp lại các bạn ở video tiếp theo',
-  'hẹn gặp lại các bạn trong những clip tiếp theo',
-  'hẹn gặp lại mọi người trong những video tiếp theo',
-  'cảm ơn các bạn đã theo dõi',
-  'cảm ơn các bạn đã theo dõi video',
-  'cảm ơn các bạn đã theo dõi và hẹn gặp lại',
-  'cảm ơn các bạn đã xem video',
-  'cảm ơn các bạn đã xem video này',
-  'cảm ơn các bạn đã lắng nghe',
-  'cảm ơn các bạn đã lắng nghe và hẹn gặp lại',
-  'cảm ơn mọi người đã theo dõi',
-  'cảm ơn quý vị đã theo dõi',
-  'cảm ơn quý vị và các bạn đã theo dõi',
-  'hãy đăng ký kênh',
-  'đừng quên đăng ký kênh',
-  'nhớ đăng ký kênh',
-  'hãy like và đăng ký kênh',
-  'hãy subscribe cho kênh',
-  'đăng ký kênh để không bỏ lỡ những video tiếp theo',
-  'hãy đăng ký kênh để không bỏ lỡ những video tiếp theo',
-  'hãy nhấn đăng ký kênh',
-  'nhấn chuông thông báo',
-  'ghiền mì gõ',
-  'hãy subscribe cho kênh ghiền mì gõ để không bỏ lỡ những video hấp dẫn',
+const NON_SPEECH_CUE =
+  '(?:blank[_\\s-]?audio|music|applause|laughter|laughing|chuckles?|sighs?|silence|inaudible|noise|coughs?|cheering|音楽|拍手|笑い?|無音|雑音)';
+const NON_SPEECH_TAG_RE = new RegExp(
+  `(?:♪[^♪]*♪|[\\[\\(（【]\\s*${NON_SPEECH_CUE}(?:\\s+${NON_SPEECH_CUE})*\\s*[\\]\\)）】])`,
+  'giu',
+);
 
-  // Japanese YouTube / TV subtitle outros
-  'ご視聴ありがとうございました',
-  'ご視聴ありがとうございます',
-  '最後までご視聴ありがとうございました',
-  '最後までご視聴いただきありがとうございました',
-  'ご視聴いただきありがとうございました',
-  '次回の動画でお会いしましょう',
-  'また次回の動画でお会いしましょう',
-  '次の動画でお会いしましょう',
-  'また次の動画でお会いしましょう',
-  'チャンネル登録よろしくお願いします',
-  'チャンネル登録お願いします',
-  'チャンネル登録をお願いいたします',
-  'チャンネル登録と高評価よろしくお願いします',
-  '高評価とチャンネル登録よろしくお願いします',
-  '高評価よろしくお願いします',
-  '字幕',
-  '字幕作成',
-
-  // English YouTube / subtitle outros
-  'thank you for watching',
-  'thanks for watching',
-  'thank you for watching this video',
-  'thanks for watching this video',
-  'thanks for watching and see you in the next video',
-  'thank you for watching and see you in the next video',
-  'see you in the next video',
-  'please subscribe',
-  'like and subscribe',
-  'please like and subscribe',
-  'dont forget to subscribe',
-  'subtitles by',
-  'captioned by',
-]);
-
-/** Prefix patterns for subtitle-credit hallucinations (e.g. "Phụ đề được thực hiện bởi ..."). */
-const PHANTOM_PREFIXES = [
-  'phụ đề được thực hiện bởi',
-  'phụ đề bởi',
-  'biên dịch bởi',
-  'subtitles by ',
-  'translated by ',
-  'captioned by ',
-  'amara org',
-  'hãy subscribe cho kênh',
-];
-
-/** Bracketed non-speech tags like `[音楽]`, `(music)`, `(applause)`, `♪ ... ♪`. */
-const NON_SPEECH_TAG_RE = /(?:\[[^\]]*\]|\([^)]*\)|（[^）]*）|【[^】]*】|♪[^♪]*♪)/g;
-
-/** Normalizes a single sentence for exact phantom matching (Unicode NFC, lowercase, no punctuation). */
-function normalizeSentence(raw: string): string {
+/** Normalizes a clause by stripping non-speech tags and punctuation (Unicode NFC, lowercase). */
+function normalizeClause(raw: string): string {
   return raw
     .normalize('NFC')
     .replace(NON_SPEECH_TAG_RE, ' ')
@@ -154,19 +79,18 @@ function normalizeSentence(raw: string): string {
     .replace(/\s+/g, ' ');
 }
 
-/** True when a normalized sentence matches a known YouTube/subtitle hallucination. */
-function isPhantomSentence(norm: string): boolean {
+/** True when a normalized clause is empty or a single letter repeated 4+ times (e.g. "あああああ", "eeeee"). */
+function isNonSpeechOrFiller(norm: string): boolean {
   if (!norm) return true;
-  if (PHANTOM_SENTENCES.has(norm)) return true;
-  if (PHANTOM_PREFIXES.some((p) => norm.startsWith(p))) return true;
-  // Single repeated filler vowel / kana hallucination (e.g. "あああああ", "ええええ", "eeeee")
   const compact = norm.replace(/\s+/g, '');
-  if (compact.length >= 4 && /^([あいうえおんア-ンーaeiouhm])\1+$/u.test(compact)) return true;
-  return false;
+  return compact.length >= 4 && /^(\p{L})\1+$/u.test(compact);
 }
 
-/** Matches a 1–12 char non-space unit repeated 4+ consecutive times (with optional comma/space delimiters). */
-const SINGLE_UNIT_REPEAT_LOOP = /([^\s、,，。！？!?]{1,12})(?:[\s、,，]*\1){3,}/gu;
+/**
+ * Matches a 1–12 char non-space unit repeated 4+ consecutive times (with optional comma/space delimiters).
+ * Periods and ellipses are never a unit, so "Wait...." or "えっと……" keep their punctuation.
+ */
+const SINGLE_UNIT_REPEAT_LOOP = /([^\s、,，。！？!?.…]{1,12})(?:[\s、,，]*\1){3,}/gu;
 const WORD_TOKEN_RE = /[^\s、,，。！？!?]+/gu;
 const SOFT_SEP_RE = /^[\s、,，]*$/u;
 const INT_TOKEN_RE = /^\d+$/;
@@ -203,15 +127,41 @@ function isSoftRange(text: string, words: readonly WordSpan[], from: number, toE
   return true;
 }
 
+const SEPARATOR_CHAR_RE = /^[\s,，、]+$/u;
+const BREAK_SEP_CHAR_RE = /[\s、]/u;
+
+/**
+ * Linear-time check verifying that `match` is 4+ copies of `unit` separated by
+ * whitespace or `、` (not contiguous digits like `10000` or comma-grouped
+ * thousands like `1,000,000`). Only applies to 1–2 digit units so 3-digit
+ * space-grouped thousands (`1 000 000 000 000`) are never collapsed.
+ */
+function isSpacedDigitLoop(match: string, unit: string): boolean {
+  if (unit.length > 2) return false;
+  if (!match.startsWith(unit) || !match.endsWith(unit)) return false;
+  let pos = unit.length;
+  let copies = 1;
+  while (pos < match.length) {
+    let sepEnd = pos;
+    while (sepEnd < match.length && SEPARATOR_CHAR_RE.test(match[sepEnd])) sepEnd++;
+    const sep = match.slice(pos, sepEnd);
+    if (!sep || !BREAK_SEP_CHAR_RE.test(sep)) return false;
+    if (!match.startsWith(unit, sepEnd)) return false;
+    pos = sepEnd + unit.length;
+    copies++;
+  }
+  return copies >= 4;
+}
+
 /**
  * Collapses single-unit repetition loops (e.g. "設定、設定、設定、設定") down to one copy,
- * while leaving contiguous or thousands-separated numbers (e.g. "10000", "1,000,000") untouched.
+ * while leaving contiguous, comma-grouped, or space-grouped large numbers
+ * (e.g. "10000", "1,000,000", "1 000 000 000 000") untouched.
  */
 function collapseSingleUnitRepetition(text: string): string {
   return text.replace(SINGLE_UNIT_REPEAT_LOOP, (match, unit: string) => {
-    if (INT_TOKEN_RE.test(unit)) {
-      const spacedDigitLoop = new RegExp(`^${unit}(?:(?:\\s+|[,，]?[\\s、][\\s,，、]*)${unit}){3,}$`, 'u');
-      if (!spacedDigitLoop.test(match)) return match;
+    if (INT_TOKEN_RE.test(unit) && !isSpacedDigitLoop(match, unit)) {
+      return match;
     }
     return unit;
   });
@@ -347,23 +297,31 @@ export function collapseAsrRepetition(raw: string): string {
 }
 
 /**
- * Returns true when an ASR transcript is a known silence/noise hallucination
- * (non-speech tags only, repeated single character, or composed exclusively of
- * stock YouTube/broadcast phantom outro sentences).
+ * Returns true when an ASR transcript contains no actual speech (empty,
+ * punctuation only, bracketed non-speech tags only, or a single letter
+ * repeated 4+ times).
  */
 export function isAsrHallucination(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return true;
 
-  // Split into sentence-like clauses so multi-sentence stock outros like
-  // "Cảm ơn các bạn đã theo dõi. Hẹn gặp lại các bạn trong những video tiếp theo."
-  // or "ご視聴ありがとうございました。次回の動画でお会いしましょう。" are caught cleanly.
-  const sentences = trimmed
+  const clauses = trimmed
     .replace(NON_SPEECH_TAG_RE, ' ')
     .split(/\.+(?=\s|$)|[!?。！？\n]+/u)
-    .map(normalizeSentence)
+    .map(normalizeClause)
     .filter((s) => s.length > 0);
 
-  if (sentences.length === 0) return true;
-  return sentences.every(isPhantomSentence);
+  if (clauses.length === 0) return true;
+  return clauses.every(isNonSpeechOrFiller);
+}
+
+/**
+ * Runs hallucination filtering before and after repetition collapse so repeated
+ * single-letter fillers ("eeeee", "ああああああ") are rejected rather than
+ * collapsing down to a single character and slipping past the filter.
+ */
+export function sanitizeAsrTranscript(raw: string): string {
+  if (isAsrHallucination(raw)) return '';
+  const text = collapseAsrRepetition(raw);
+  return isAsrHallucination(text) ? '' : text;
 }

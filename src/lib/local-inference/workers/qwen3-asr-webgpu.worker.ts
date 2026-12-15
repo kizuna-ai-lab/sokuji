@@ -22,7 +22,7 @@
 import { InferenceSession, Tensor, env as ortEnv } from './_shared/onnxruntime-webgpu';
 import { VAD_SAMPLE_RATE } from './_shared/max-speech-frames';
 import { SegmentInbox, type DecodeTag } from './_shared/segment-inbox';
-import { collapseAsrRepetition, computeAudioEnergy, isAsrHallucination, isSilentAudio } from './_shared/asr-hallucination-guard';
+import { computeAudioEnergy, isSilentAudio, sanitizeAsrTranscript } from './_shared/asr-hallucination-guard';
 import { logMel, MIN_MEL_INPUT_SAMPLES, type MelFilterbank } from './_shared/log-mel';
 import { createBpeDecoder, type BpeDecoder } from './_shared/bpe-decoder';
 import {
@@ -172,10 +172,10 @@ async function transcribeSegment(audio: Float32Array, startSample: number, tag: 
     const gen = await greedyDecode(deps, promptEmbeds, ids.length, m.hidden, m.eos, m.cfg.prompt.max_new_tokens);
 
     const { textIds } = splitGenerated(gen.ids, m.cfg);
-    const text = collapseAsrRepetition(m.decoder.decode(textIds));
+    const text = sanitizeAsrTranscript(m.decoder.decode(textIds));
     const recognitionTimeMs = Math.round(performance.now() - startTime);
 
-    if (!warmup && text && !isAsrHallucination(text)) {
+    if (!warmup && text) {
       post({ type: 'result', text, startSample, durationMs, recognitionTimeMs, ...tag });
     }
     void forced;
