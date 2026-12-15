@@ -2182,6 +2182,8 @@
         "rename": "Namakan semula",
         "duplicate": "Salin",
         "delete": "Padam",
+        "defaultName": "Lalai",
+        "confirmDelete": "Padam \"{{name}}\"? Perkataan dan latar belakangnya tidak dapat dikembalikan.",
         "import": "Import",
         "export": "Eksport",
         "save": "Simpan",

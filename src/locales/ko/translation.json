@@ -2182,6 +2182,8 @@
         "rename": "이름 바꾸기",
         "duplicate": "복제",
         "delete": "삭제",
+        "defaultName": "기본",
+        "confirmDelete": "\"{{name}}\"을(를) 삭제할까요? 단어와 배경 정보는 되돌릴 수 없습니다.",
         "import": "가져오기",
         "export": "내보내기",
         "save": "저장",

@@ -2182,6 +2182,8 @@
         "rename": "Rename",
         "duplicate": "Duplicate",
         "delete": "Delete",
+        "defaultName": "Default",
+        "confirmDelete": "Delete \"{{name}}\"? Its words and background cannot be brought back.",
         "import": "Import",
         "export": "Export",
         "save": "Save",

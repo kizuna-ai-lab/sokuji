@@ -2182,6 +2182,8 @@
         "rename": "Nimeä uudelleen",
         "duplicate": "Monista",
         "delete": "Poista",
+        "defaultName": "Oletus",
+        "confirmDelete": "Poistetaanko ”{{name}}”? Sen sanoja ja taustaa ei voi palauttaa.",
         "import": "Tuo",
         "export": "Vie",
         "save": "Tallenna",

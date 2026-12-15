@@ -2182,6 +2182,8 @@
         "rename": "Đổi tên",
         "duplicate": "Nhân bản",
         "delete": "Xóa",
+        "defaultName": "Mặc định",
+        "confirmDelete": "Xóa \"{{name}}\"? Từ vựng và bối cảnh của hồ sơ này sẽ không thể khôi phục.",
         "import": "Nhập",
         "export": "Xuất",
         "save": "Lưu",

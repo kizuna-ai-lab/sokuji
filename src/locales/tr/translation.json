@@ -2182,6 +2182,8 @@
         "rename": "Yeniden adlandır",
         "duplicate": "Çoğalt",
         "delete": "Sil",
+        "defaultName": "Varsayılan",
+        "confirmDelete": "\"{{name}}\" silinsin mi? Sözcükleri ve arka planı geri getirilemez.",
         "import": "İçe aktar",
         "export": "Dışa aktar",
         "save": "Kaydet",

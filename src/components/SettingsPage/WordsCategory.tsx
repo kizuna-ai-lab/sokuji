@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Copy, Download, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
-import { addWords, normaliseEntries, useWordList, type WordEntry } from '../../lib/words/list';
+import { addWords, normaliseEntries, profileDisplayName, useWordList, type WordEntry } from '../../lib/words/list';
 import { WORD_LIMITS } from '../../lib/words/forService';
 import { TEXT_MODEL_PROVIDERS } from '../../lib/textModel/ids';
 import FormInput from '../Settings/shared/FormInput';
@@ -57,6 +57,8 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
   const loaded = useWordList((s) => s.loaded);
 
   const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? profiles[0];
+  const defaultName = t('settingsPage.wordList.profile.defaultName', 'Default');
+  const nameOf = (p: { id: string; name: string }) => profileDisplayName(p, defaultName);
 
   const [rows, setRows] = useState<Draft[]>(() => entries.map(toDraft));
   const [backgroundDraft, setBackgroundDraft] = useState(background);
@@ -64,6 +66,7 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
   const [nameModalMode, setNameModalMode] = useState<'create' | 'rename' | null>(null);
   const [profileNameInput, setProfileNameInput] = useState('');
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => { if (!loaded) void useWordList.getState().load(); }, [loaded]);
@@ -73,6 +76,8 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
     setRows((now) => (JSON.stringify(normaliseEntries(now)) === JSON.stringify(entries) ? now : entries.map(toDraft)));
   }, [entries, activeProfileId]);
   useEffect(() => { setBackgroundDraft(background); }, [background, activeProfileId]);
+  // A pending delete belongs to the profile it was asked for, and nothing is deleted during a session.
+  useEffect(() => { setConfirmingDelete(false); }, [activeProfileId, locked]);
 
   const flushCurrentEdits = async () => {
     const state = useWordList.getState();
@@ -105,13 +110,15 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
   };
 
   const openCreateProfile = () => {
+    setConfirmingDelete(false);
     setProfileNameInput('');
     setNameModalMode('create');
     setStatusMsg(null);
   };
 
   const openRenameProfile = () => {
-    setProfileNameInput(activeProfile?.name ?? '');
+    setConfirmingDelete(false);
+    setProfileNameInput(activeProfile ? nameOf(activeProfile) : '');
     setNameModalMode('rename');
     setStatusMsg(null);
   };
@@ -140,18 +147,20 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
   const handleDuplicate = async () => {
     if (!activeProfile) return;
     await flushCurrentEdits();
-    const copy = await useWordList.getState().duplicateProfile(activeProfile.id);
+    const copy = await useWordList.getState().duplicateProfile(activeProfile.id, `${nameOf(activeProfile)} (Copy)`);
     if (copy) {
       setStatusMsg({
         kind: 'ok',
-        text: t('settingsPage.wordList.profile.duplicated', 'Duplicated as "{{name}}".', { name: copy.name }),
+        text: t('settingsPage.wordList.profile.duplicated', 'Duplicated as "{{name}}".', { name: nameOf(copy) }),
       });
     }
   };
 
+  /** Deleting takes the profile's words and background with it, so it is asked for and then confirmed. */
   const handleDelete = async () => {
     if (!activeProfile || profiles.length <= 1) return;
-    const deletedName = activeProfile.name;
+    setConfirmingDelete(false);
+    const deletedName = nameOf(activeProfile);
     const ok = await useWordList.getState().deleteProfile(activeProfile.id);
     if (ok) {
       setStatusMsg({
@@ -166,7 +175,7 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
     await flushCurrentEdits();
     const fresh = useWordList.getState().profiles.find((p) => p.id === activeProfile.id) ?? activeProfile;
     const payload = {
-      name: fresh.name,
+      name: nameOf(fresh),
       background: fresh.background,
       entries: fresh.entries,
     };
@@ -174,10 +183,11 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    const slug = fresh.name.toLowerCase().replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9faf]+/g, '-').replace(/^-|-$/g, '') || 'meeting-glossary';
+    const slug = nameOf(fresh).toLowerCase().replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9faf]+/g, '-').replace(/^-|-$/g, '') || 'meeting-glossary';
     a.download = `${slug}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    // Revoked a moment later: some browsers start reading the blob only after click() returns.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -234,7 +244,7 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
           >
             {profiles.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} ({p.id === activeProfileId ? entries.length : p.entries.length})
+                {nameOf(p)} ({p.id === activeProfileId ? entries.length : p.entries.length})
               </option>
             ))}
           </select>
@@ -254,7 +264,8 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
             type="button"
             className="model-row__btn"
             disabled={locked || profiles.length <= 1}
-            onClick={() => void handleDelete()}
+            aria-expanded={confirmingDelete}
+            onClick={() => { setNameModalMode(null); setStatusMsg(null); setConfirmingDelete(true); }}
           >
             <Trash2 size={13} aria-hidden="true" /> {t('settingsPage.wordList.profile.delete', 'Delete')}
           </button>
@@ -295,6 +306,20 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
               <Check size={13} aria-hidden="true" /> {t('settingsPage.wordList.profile.save', 'Save')}
             </button>
             <button type="button" className="model-row__btn" onClick={() => setNameModalMode(null)}>
+              <X size={13} aria-hidden="true" /> {t('common.cancel', 'Cancel')}
+            </button>
+          </div>
+        )}
+
+        {confirmingDelete && activeProfile && (
+          <div className="words-category__profile-editor words-category__profile-confirm" role="alert">
+            <span className="words-category__profile-confirm-text">
+              {t('settingsPage.wordList.profile.confirmDelete', 'Delete "{{name}}"? Its words and background cannot be brought back.', { name: nameOf(activeProfile) })}
+            </span>
+            <button type="button" className="model-row__btn words-category__profile-confirm-delete" disabled={locked} onClick={() => void handleDelete()}>
+              <Trash2 size={13} aria-hidden="true" /> {t('settingsPage.wordList.profile.delete', 'Delete')}
+            </button>
+            <button type="button" className="model-row__btn" onClick={() => setConfirmingDelete(false)}>
               <X size={13} aria-hidden="true" /> {t('common.cancel', 'Cancel')}
             </button>
           </div>

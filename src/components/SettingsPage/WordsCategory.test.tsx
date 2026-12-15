@@ -138,8 +138,18 @@ describe('the word list in the settings', () => {
     await settle();
     expect(useWordList.getState().profiles).toHaveLength(3);
 
-    // Delete the duplicate
+    // Delete asks first: Cancel keeps the profile, the confirming Delete removes it.
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByRole('alert').textContent).toContain('cannot be brought back');
+    const cancels = screen.getAllByRole('button', { name: 'Cancel' });
+    fireEvent.click(cancels[cancels.length - 1]);
+    await settle();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(useWordList.getState().profiles).toHaveLength(3);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(useWordList.getState().profiles).toHaveLength(3);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[1]);
     await settle();
     expect(useWordList.getState().profiles).toHaveLength(2);
 

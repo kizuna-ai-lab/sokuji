@@ -2182,6 +2182,8 @@
         "rename": "Palitan ng pangalan",
         "duplicate": "Kopyahin",
         "delete": "Burahin",
+        "defaultName": "Default",
+        "confirmDelete": "Burahin ang \"{{name}}\"? Hindi na maibabalik ang mga salita at background nito.",
         "import": "I-import",
         "export": "I-export",
         "save": "I-save",

@@ -2182,6 +2182,8 @@
         "rename": "重命名",
         "duplicate": "复制",
         "delete": "删除",
+        "defaultName": "默认",
+        "confirmDelete": "删除“{{name}}”？其词语和背景信息将无法恢复。",
         "import": "导入",
         "export": "导出",
         "save": "保存",

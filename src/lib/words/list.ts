@@ -97,6 +97,14 @@ function normaliseProfile(raw: unknown): MeetingGlossaryProfile | null {
   };
 }
 
+/**
+ * The name a profile is shown by. The profile every list starts with is stored as "Default" (English, as written
+ * before any interface language is known); until the user renames it, the interface shows it in its own language.
+ */
+export function profileDisplayName(profile: { id: string; name: string }, defaultName: string): string {
+  return profile.id === DEFAULT_PROFILE_ID && profile.name === DEFAULT_PROFILE_NAME ? defaultName : profile.name;
+}
+
 function makeDefaultProfile(entries: WordEntry[] = [], background = ''): MeetingGlossaryProfile {
   return {
     id: DEFAULT_PROFILE_ID,
@@ -146,7 +154,8 @@ export interface WordListStore {
   selectProfile(id: string): Promise<boolean>;
   createProfile(name: string, seed?: { background?: string; entries?: readonly WordEntry[] }): Promise<MeetingGlossaryProfile>;
   renameProfile(id: string, name: string): Promise<boolean>;
-  duplicateProfile(id: string): Promise<MeetingGlossaryProfile | null>;
+  /** A copy of the profile, made active; `name` defaults to the source's stored name with " (Copy)". */
+  duplicateProfile(id: string, name?: string): Promise<MeetingGlossaryProfile | null>;
   deleteProfile(id: string): Promise<boolean>;
   importProfile(payload: { name?: string; background?: string; entries?: readonly WordEntry[] }): Promise<MeetingGlossaryProfile>;
 }
@@ -280,10 +289,10 @@ export const useWordList = create<WordListStore>()((set, get) => ({
     return persistProfiles(activeProfileId, nextProfiles);
   },
 
-  async duplicateProfile(id) {
+  async duplicateProfile(id, name) {
     const source = get().profiles.find((p) => p.id === id);
     if (!source) return null;
-    return get().createProfile(`${source.name} (Copy)`, {
+    return get().createProfile(name?.trim() || `${source.name} (Copy)`, {
       background: source.background,
       entries: source.entries,
     });

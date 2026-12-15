@@ -2182,6 +2182,8 @@
         "rename": "Rinomina",
         "duplicate": "Duplica",
         "delete": "Elimina",
+        "defaultName": "Predefinito",
+        "confirmDelete": "Eliminare «{{name}}»? Le sue parole e il contesto non potranno essere recuperati.",
         "import": "Importa",
         "export": "Esporta",
         "save": "Salva",

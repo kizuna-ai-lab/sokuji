@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BACKGROUND_KEY, MEETING_PROFILES_KEY, WORDS_KEY, useWordList } from './list';
+import { BACKGROUND_KEY, MEETING_PROFILES_KEY, WORDS_KEY, profileDisplayName, useWordList } from './list';
 import { parsePasted } from '../../components/SettingsPage/WordsCategory';
 
 const memoryStore = new Map<string, unknown>();
@@ -71,6 +71,12 @@ describe('named meeting glossary profiles', () => {
     expect(await useWordList.getState().deleteProfile(copy!.id)).toBe(true);
     expect(useWordList.getState().profiles).toHaveLength(2);
     expect(memoryStore.has(MEETING_PROFILES_KEY)).toBe(true);
+  });
+
+  it('shows the untouched first profile in the interface language, and any renamed one by its name', () => {
+    expect(profileDisplayName({ id: 'default', name: 'Default' }, 'Mặc định')).toBe('Mặc định');
+    expect(profileDisplayName({ id: 'default', name: 'Weekly' }, 'Mặc định')).toBe('Weekly');
+    expect(profileDisplayName({ id: 'other', name: 'Default' }, 'Mặc định')).toBe('Default');
   });
 
   it('refuses to delete the last remaining profile', async () => {

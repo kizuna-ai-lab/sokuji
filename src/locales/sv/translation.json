@@ -2182,6 +2182,8 @@
         "rename": "Byt namn",
         "duplicate": "Duplicera",
         "delete": "Ta bort",
+        "defaultName": "Standard",
+        "confirmDelete": "Ta bort ”{{name}}”? Dess ord och bakgrund går inte att återställa.",
         "import": "Importera",
         "export": "Exportera",
         "save": "Spara",

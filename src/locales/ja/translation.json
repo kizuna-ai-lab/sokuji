@@ -2182,6 +2182,8 @@
         "rename": "名前変更",
         "duplicate": "複製",
         "delete": "削除",
+        "defaultName": "デフォルト",
+        "confirmDelete": "「{{name}}」を削除しますか？単語と背景情報は元に戻せません。",
         "import": "読み込み",
         "export": "書き出し",
         "save": "保存",

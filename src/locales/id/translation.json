@@ -2182,6 +2182,8 @@
         "rename": "Ubah nama",
         "duplicate": "Duplikat",
         "delete": "Hapus",
+        "defaultName": "Default",
+        "confirmDelete": "Hapus \"{{name}}\"? Kata dan latar belakangnya tidak dapat dikembalikan.",
         "import": "Impor",
         "export": "Ekspor",
         "save": "Simpan",

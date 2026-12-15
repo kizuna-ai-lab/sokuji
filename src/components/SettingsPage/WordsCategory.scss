@@ -70,6 +70,19 @@
     }
   }
 
+  &__profile-confirm {
+    flex-wrap: wrap;
+  }
+
+  &__profile-confirm-text {
+    flex: 1 1 220px;
+    color: vars.$text-primary;
+  }
+
+  &__profile-confirm-delete {
+    color: vars.$color-error;
+  }
+
   &__status {
     font-size: vars.$font-caption;
     &--ok { color: vars.$text-secondary; }

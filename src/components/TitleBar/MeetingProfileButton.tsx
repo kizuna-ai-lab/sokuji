@@ -16,7 +16,7 @@ import {
   useInteractions,
   FloatingPortal,
 } from '@floating-ui/react';
-import { useWordList } from '../../lib/words/list';
+import { profileDisplayName, useWordList } from '../../lib/words/list';
 import { useSessionLocked } from '../../app/useRun';
 import { useNavigateToSettings } from '../../stores/settingsStore';
 import './MeetingProfileButton.scss';
@@ -63,7 +63,8 @@ const MeetingProfileButton: React.FC = () => {
     navigateToSettings('words');
   };
 
-  const activeLabel = active ? active.name : 'Default';
+  const defaultName = t('settingsPage.wordList.profile.defaultName', 'Default');
+  const activeLabel = active ? profileDisplayName(active, defaultName) : defaultName;
   const activeCount = entries.length;
   const activeBackground = background.trim();
   const buttonTitle = t('settingsPage.wordList.profile.switcherTitle', 'Glossary profile: {{name}} ({{count}})', {
@@ -123,7 +124,7 @@ const MeetingProfileButton: React.FC = () => {
                     onClick={() => void handleSelect(p.id)}
                   >
                     <span className="meeting-profile-popover__item-main">
-                      <span className="meeting-profile-popover__item-name">{p.name}</span>
+                      <span className="meeting-profile-popover__item-name">{profileDisplayName(p, defaultName)}</span>
                       <span className="meeting-profile-popover__item-meta">
                         {t('settingsPage.wordList.profile.termCount', {
                           count,

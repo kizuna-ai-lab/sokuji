@@ -2182,6 +2182,8 @@
         "rename": "Umbenennen",
         "duplicate": "Duplizieren",
         "delete": "Löschen",
+        "defaultName": "Standard",
+        "confirmDelete": "„{{name}}“ löschen? Wörter und Hintergrund lassen sich nicht wiederherstellen.",
         "import": "Importieren",
         "export": "Exportieren",
         "save": "Speichern",

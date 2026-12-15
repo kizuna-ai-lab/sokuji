@@ -2182,6 +2182,8 @@
         "rename": "Hernoemen",
         "duplicate": "Dupliceren",
         "delete": "Verwijderen",
+        "defaultName": "Standaard",
+        "confirmDelete": "\"{{name}}\" verwijderen? De woorden en achtergrond kunnen niet worden teruggehaald.",
         "import": "Importeren",
         "export": "Exporteren",
         "save": "Opslaan",

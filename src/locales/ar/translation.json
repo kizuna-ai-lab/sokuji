@@ -2182,6 +2182,8 @@
         "rename": "إعادة تسمية",
         "duplicate": "تكرار",
         "delete": "حذف",
+        "defaultName": "الافتراضي",
+        "confirmDelete": "حذف \"{{name}}\"؟ لا يمكن استعادة كلماته وسياقه.",
         "import": "استيراد",
         "export": "تصدير",
         "save": "حفظ",
