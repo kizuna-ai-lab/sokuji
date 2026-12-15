@@ -26,6 +26,7 @@ import { CohereAsrFeatureExtractor, PreTrainedTokenizer } from './_shared/transf
 import { InferenceSession, Tensor, env as ortEnv } from './_shared/onnxruntime-webgpu';
 import { VAD_SAMPLE_RATE } from './_shared/max-speech-frames';
 import { SegmentInbox, type DecodeTag } from './_shared/segment-inbox';
+import { shouldKeepAsrText } from './_shared/asr-hallucination-guard';
 import {
   buildExternalDataEntries,
   cohereV2GreedyDecode,
@@ -85,6 +86,7 @@ interface LoadedModel {
 }
 
 let model: LoadedModel | null = null;
+let filterHallucinations = true;
 /** The detector's segments, decoded one at a time in arrival order; exists once the model is ready. */
 let inbox: SegmentInbox | null = null;
 
@@ -155,7 +157,7 @@ async function transcribeSegment(
                 lastPartialAt = now;
                 const partialChunk = stripTrailingIncompleteChars(m.tokenizer.decode(generatedIds as number[], { skip_special_tokens: true }).trim());
                 const partial = prefixText ? joinChunks([prefixText, partialChunk], m.language) : partialChunk;
-                if (partial) {
+                if (shouldKeepAsrText(partial, filterHallucinations)) {
                   post({ type: 'partial', text: partial, press: tag?.press, epoch: tag?.epoch });
                 }
               },
@@ -170,7 +172,7 @@ async function transcribeSegment(
     const text = joinChunks(chunkTexts, m.language);
     const recognitionTimeMs = Math.round(performance.now() - startTime);
 
-    if (!warmup && text) {
+    if (!warmup && shouldKeepAsrText(text, filterHallucinations)) {
       post({
         type: 'result',
         text,
@@ -276,18 +278,21 @@ async function handleInit(msg: CohereTranscribeV2AsrInitMessage): Promise<void> 
       featureSize: procCfg.feature_extractor?.feature_size ?? 128,
     };
 
+    filterHallucinations = msg.filterHallucinations !== false;
+
     // WebGPU warmup: compile shaders on 1 s of silence before listening to the detector.
     post({ type: 'status', message: 'Warming up WebGPU shaders...' });
     await transcribeSegment(new Float32Array(VAD_SAMPLE_RATE), 0, null, true);
 
     // Listen to the detector only now the model is ready: nothing it sends is lost, and
     // nothing is decoded before there is a model to decode on.
-    inbox = new SegmentInbox(msg.segmentPort, transcribeSegment, post, reportDecodeError);
+    inbox = new SegmentInbox(msg.segmentPort, transcribeSegment, post, reportDecodeError, { filterSilence: filterHallucinations });
 
     const loadTimeMs = Math.round(performance.now() - startTime);
     post({ type: 'ready', loadTimeMs });
   } catch (err) {
     model = null;
+    filterHallucinations = true;
     await Promise.all([encoder?.release(), decoder?.release()]).catch(() => undefined);
     post({ type: 'error', error: (err as Error)?.message || String(err) });
   }
@@ -301,6 +306,7 @@ async function handleDispose(): Promise<void> {
 
   const loaded = model;
   model = null;
+  filterHallucinations = true;
 
   if (loaded) {
     await Promise.all([loaded.encoder.release(), loaded.decoder.release()]).catch(() => undefined);
