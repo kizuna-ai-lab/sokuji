@@ -43,6 +43,14 @@ describe('newItemHighlightStore', () => {
     expect(useNewItemHighlightStore.getState().enabled).toBe(true);
   });
 
+  it('keeps a change made while the load is still running', async () => {
+    stored.set(NEW_ITEM_HIGHLIGHT_SETTING_KEY, true);
+    const loading = useNewItemHighlightStore.getState().hydrate();
+    await useNewItemHighlightStore.getState().setEnabled(false);
+    await loading;
+    expect(useNewItemHighlightStore.getState().enabled).toBe(false);
+  });
+
   it('rolls back when the write fails', async () => {
     setSettingSpy.mockImplementationOnce(async () => ({ success: false, error: 'quota' }));
     await useNewItemHighlightStore.getState().setEnabled(false);

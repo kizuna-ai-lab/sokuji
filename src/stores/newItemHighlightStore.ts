@@ -22,19 +22,24 @@ interface NewItemHighlightState {
 
 export const NEW_ITEM_HIGHLIGHT_SETTING_KEY = 'settings.common.newItemHighlightEnabled';
 
+/** Counts user changes, so a load that finishes after one does not put the old stored value back. */
+let changes = 0;
+
 export const useNewItemHighlightStore = create<NewItemHighlightState>()(
   subscribeWithSelector((set, get) => ({
     enabled: true,
 
     setEnabled: async (b) => {
       const previous = get().enabled;
+      changes += 1;
       set({ enabled: b });
       if (!await persistSetting(NEW_ITEM_HIGHLIGHT_SETTING_KEY, b)) set({ enabled: previous });
     },
 
     hydrate: async () => {
+      const before = changes;
       const stored = await ServiceFactory.getSettingsService().getSetting<unknown>(NEW_ITEM_HIGHLIGHT_SETTING_KEY, true);
-      set({ enabled: stored !== false });
+      if (changes === before) set({ enabled: stored !== false });
     },
   })),
 );
