@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { persistSetting } = vi.hoisted(() => ({ persistSetting: vi.fn(async () => {}) }));
-vi.mock('../../services/persistSetting', () => ({ persistSetting }));
+vi.mock('../../services/persistSetting', () => ({ persistSetting, persistSettings: vi.fn(async () => true), onSettingWritten: vi.fn(() => () => {}), settled: vi.fn(async () => {}) }));
 import { render, screen } from '@testing-library/react';
 
 vi.mock('react-i18next', () => ({

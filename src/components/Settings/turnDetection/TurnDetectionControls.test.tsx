@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 
 const { persistSetting } = vi.hoisted(() => ({ persistSetting: vi.fn(async () => {}) }));
-vi.mock('../../../services/persistSetting', () => ({ persistSetting }));
+vi.mock('../../../services/persistSetting', () => ({ persistSetting, persistSettings: vi.fn(async () => true), onSettingWritten: vi.fn(() => () => {}), settled: vi.fn(async () => {}) }));
 
 const { reportWarning } = vi.hoisted(() => ({ reportWarning: vi.fn() }));
 vi.mock('../../../lib/diagnostics/report', async (orig) => ({ ...(await orig<typeof import('../../../lib/diagnostics/report')>()), reportWarning }));

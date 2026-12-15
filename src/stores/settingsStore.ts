@@ -504,8 +504,7 @@ const useSettingsStore = create<SettingsStore>()(
       // change (kizuna-ai-lab/sokuji#578).
       get().clearCache();
 
-      const service = ServiceFactory.getSettingsService();
-      await service.setSetting('settings.common.provider', provider);
+      await persistSetting('settings.common.provider', provider);
     },
 
     setUILanguage: async (uiLanguage) => {

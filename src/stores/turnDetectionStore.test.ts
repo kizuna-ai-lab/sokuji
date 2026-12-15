@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const { persistSetting } = vi.hoisted(() => ({ persistSetting: vi.fn(async () => {}) }));
-vi.mock('../services/persistSetting', () => ({ persistSetting }));
+vi.mock('../services/persistSetting', () => ({ persistSetting, persistSettings: vi.fn(async () => true), onSettingWritten: vi.fn(() => () => {}), settled: vi.fn(async () => {}) }));
 
 import { TURN_DETECTION_DEFAULTS } from '../lib/turn/turnDetectionSettings';
 import { loadTurnDetection, useTurnDetectionStore } from './turnDetectionStore';

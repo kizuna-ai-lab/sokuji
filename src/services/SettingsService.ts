@@ -10,9 +10,9 @@ import { reportWarning, describeCause } from '../lib/diagnostics/report';
  * Settings too large for `chrome.storage.sync` (8 KB an item, 120 writes a minute): the extension keeps them in
  * `chrome.storage.local`, which takes megabytes. The word list and the session background (spec §9). And what
  * belongs to this device alone and must not follow the account to another: the voice-only lease it holds
- * (`providers/soniox/voiceLeaseMemory.ts`).
+ * (`providers/soniox/voiceLeaseMemory.ts`), and the session presets, which hold word lists and device ids.
  */
-const LOCAL_AREA_KEYS: ReadonlySet<string> = new Set(['settings.words', 'settings.sessionBackground', 'soniox.voiceOnlyLease']);
+const LOCAL_AREA_KEYS: ReadonlySet<string> = new Set(['settings.words', 'settings.sessionBackground', 'soniox.voiceOnlyLease', 'settings.sessionPresets']);
 
 /** The extension's storage area for `key`. */
 // @ts-ignore - Chrome API is defined in global scope for extensions
@@ -134,6 +134,46 @@ export class SettingsService implements ISettingsService {
       return {
         success: false,
         error: error.message || i18n.t('settings.failedToSaveSetting', { key })
+      };
+    }
+  }
+
+  /**
+   * Save several settings at once: one `set` per storage area in the extension,
+   * so a batch costs the write quota one operation per area, not one per key.
+   */
+  async setSettings(entries: Readonly<Record<string, unknown>>): Promise<SettingsOperationResult> {
+    const keys = Object.keys(entries);
+    try {
+      if (this.usesChromeStorage) {
+        const byArea = new Map<unknown, Record<string, unknown>>();
+        for (const key of keys) {
+          const area = chromeArea(key);
+          byArea.set(area, { ...byArea.get(area), [key]: entries[key] });
+        }
+        for (const [area, items] of byArea) {
+          // `return await` for the reason given in setSetting.
+          const failure = await new Promise<string | undefined>((resolve) => {
+            // @ts-ignore - Chrome API is defined in global scope for extensions
+            (area as typeof chrome.storage.sync).set(items, () => {
+              // @ts-ignore - Chrome API is defined in global scope for extensions
+              const lastError = chrome.runtime.lastError;
+              resolve(lastError ? lastError.message || i18n.t('settings.failedToSaveSetting', { key: Object.keys(items).join(', ') }) : undefined);
+            });
+          });
+          if (failure !== undefined) return { success: false, error: failure };
+        }
+      } else {
+        for (const key of keys) {
+          const value = entries[key];
+          localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+        }
+      }
+      return { success: true };
+    } catch (error: any) {
+      return {
+        success: false,
+        error: error.message || i18n.t('settings.failedToSaveSetting', { key: keys.join(', ') })
       };
     }
   }
