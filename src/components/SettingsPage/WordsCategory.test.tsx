@@ -13,16 +13,28 @@ const { stored, getSetting, setSetting } = vi.hoisted(() => {
 vi.mock('../../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsService: () => ({ getSetting, setSetting }) } }));
 
 import '../../locales';
-import { BACKGROUND_KEY, WORDS_KEY, useWordList } from '../../lib/words/list';
+import { MEETING_PROFILES_KEY, useWordList } from '../../lib/words/list';
 import { WordsCategory, parsePasted } from './WordsCategory';
 
+type StoredProfiles = { version: 1; activeId: string; profiles: Array<{ id: string; name: string; entries: unknown[]; background: string }> };
 const settle = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
-const storedEntries = () => (stored.get(WORDS_KEY) as { entries: unknown[] } | undefined)?.entries;
+const storedActive = () => {
+  const data = stored.get(MEETING_PROFILES_KEY) as StoredProfiles | undefined;
+  return data?.profiles.find((p) => p.id === data.activeId);
+};
+const storedEntries = () => storedActive()?.entries;
 
 beforeEach(() => {
   cleanup();
   stored.clear();
-  useWordList.setState({ entries: [{ written: 'Soniox' }], background: '', loaded: true });
+  const initialEntries = [{ written: 'Soniox' }];
+  useWordList.setState({
+    profiles: [{ id: 'default', name: 'Default', background: '', entries: initialEntries, updatedAt: 0 }],
+    activeProfileId: 'default',
+    entries: initialEntries,
+    background: '',
+    loaded: true,
+  });
 });
 
 describe('the word list in the settings', () => {
@@ -72,7 +84,7 @@ describe('the word list in the settings', () => {
     fireEvent.change(field, { target: { value: 'A design review.' } });
     fireEvent.blur(field);
     await settle();
-    expect(stored.get(BACKGROUND_KEY)).toBe('A design review.');
+    expect(storedActive()?.background).toBe('A design review.');
   });
 
   it('says which services use which column', () => {
@@ -95,8 +107,46 @@ describe('the word list in the settings', () => {
 
   it('is locked during a session', () => {
     render(<WordsCategory locked />);
+    expect(screen.getByLabelText('Glossary profile')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'New' })).toBeDisabled();
     expect(screen.getByLabelText('Written as 1')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Add a row' })).toBeDisabled();
     expect(screen.getByLabelText('Session background')).toBeDisabled();
+  });
+
+  it('creates, switches, renames, duplicates, and deletes named profiles in the UI', async () => {
+    render(<WordsCategory locked={false} />);
+
+    // Create a new profile
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
+    fireEvent.change(screen.getByLabelText('New glossary profile name'), { target: { value: 'Client Weekly' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(useWordList.getState().profiles).toHaveLength(2);
+    expect(useWordList.getState().entries).toEqual([]);
+
+    // Rename the active profile
+    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    fireEvent.change(screen.getByLabelText('Rename glossary profile'), { target: { value: 'Client Sync' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await settle();
+    const renamed = useWordList.getState().profiles.find((p) => p.id === useWordList.getState().activeProfileId);
+    expect(renamed?.name).toBe('Client Sync');
+
+    // Duplicate it
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+    await settle();
+    expect(useWordList.getState().profiles).toHaveLength(3);
+
+    // Delete the duplicate
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await settle();
+    expect(useWordList.getState().profiles).toHaveLength(2);
+
+    // Switch back to Default via select
+    fireEvent.change(screen.getByLabelText('Glossary profile'), { target: { value: 'default' } });
+    await settle();
+    expect(useWordList.getState().activeProfileId).toBe('default');
+    expect(useWordList.getState().entries).toEqual([{ written: 'Soniox' }]);
   });
 });

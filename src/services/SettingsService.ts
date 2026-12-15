@@ -12,7 +12,12 @@ import { reportWarning, describeCause } from '../lib/diagnostics/report';
  * belongs to this device alone and must not follow the account to another: the voice-only lease it holds
  * (`providers/soniox/voiceLeaseMemory.ts`).
  */
-const LOCAL_AREA_KEYS: ReadonlySet<string> = new Set(['settings.words', 'settings.sessionBackground', 'soniox.voiceOnlyLease']);
+const LOCAL_AREA_KEYS: ReadonlySet<string> = new Set([
+  'settings.words',
+  'settings.sessionBackground',
+  'settings.meetingGlossaries',
+  'soniox.voiceOnlyLease',
+]);
 
 /** The extension's storage area for `key`. */
 // @ts-ignore - Chrome API is defined in global scope for extensions

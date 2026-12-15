@@ -8,6 +8,7 @@ vi.mock('react-i18next', () => ({
 vi.mock('../../utils/environment', () => ({ isElectron: () => true, isMacOS: () => false }));
 vi.mock('../Subtitle/SubtitleEnterButton', () => ({ default: () => <button>subtitle</button> }));
 vi.mock('./AccountButton', () => ({ default: () => <button className="account-button" /> }));
+vi.mock('./MeetingProfileButton', () => ({ default: () => <button className="meeting-profile-button" /> }));
 // The prompts' store reads the settings service; the History button here wears no dot (HistoryButton.test.tsx).
 vi.mock('../../stores/featurePromptsStore', () => ({
   useFeaturePrompts: <T,>(pick: (s: { facts: null; slot: null; markShown(): void }) => T) => pick({ facts: null, slot: null, markShown: () => {} }),
@@ -68,5 +69,6 @@ describe('TitleBar', () => {
     const { container } = render(<TitleBar {...props} showLogsButton={true} />);
     const actions = container.querySelector('.title-bar__actions')!;
     expect(actions.firstElementChild!.classList.contains('account-button')).toBe(true);
+    expect(actions.children[1]!.classList.contains('meeting-profile-button')).toBe(true);
   });
 });

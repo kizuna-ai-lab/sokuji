@@ -1,0 +1,160 @@
+// src/components/TitleBar/MeetingProfileButton.tsx
+//
+// Quick named glossary & session background profile switcher in the TitleBar.
+import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { BookOpen, Check, SlidersHorizontal } from 'lucide-react';
+import {
+  useFloating,
+  autoUpdate,
+  offset,
+  flip,
+  shift,
+  useClick,
+  useDismiss,
+  useRole,
+  useInteractions,
+  FloatingPortal,
+} from '@floating-ui/react';
+import { useWordList } from '../../lib/words/list';
+import { useSessionLocked } from '../../app/useRun';
+import { useNavigateToSettings } from '../../stores/settingsStore';
+import './MeetingProfileButton.scss';
+
+const MeetingProfileButton: React.FC = () => {
+  const { t } = useTranslation();
+  const profiles = useWordList((s) => s.profiles);
+  const activeProfileId = useWordList((s) => s.activeProfileId);
+  const entries = useWordList((s) => s.entries);
+  const background = useWordList((s) => s.background);
+  const loaded = useWordList((s) => s.loaded);
+  const locked = useSessionLocked();
+  const navigateToSettings = useNavigateToSettings();
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!loaded) void useWordList.getState().load();
+  }, [loaded]);
+
+  const active = profiles.find((p) => p.id === activeProfileId) ?? profiles[0];
+
+  const floating = useFloating({
+    open,
+    onOpenChange: setOpen,
+    placement: 'bottom-end',
+    whileElementsMounted: autoUpdate,
+    middleware: [offset(6), flip(), shift({ padding: 8 })],
+  });
+
+  const interactions = useInteractions([
+    useClick(floating.context),
+    useDismiss(floating.context),
+    useRole(floating.context, { role: 'dialog' }),
+  ]);
+
+  const handleSelect = async (id: string) => {
+    if (locked || id === activeProfileId) return;
+    await useWordList.getState().selectProfile(id);
+    setOpen(false);
+  };
+
+  const handleManage = () => {
+    setOpen(false);
+    navigateToSettings('words');
+  };
+
+  const activeLabel = active ? active.name : 'Default';
+  const activeCount = entries.length;
+  const activeBackground = background.trim();
+  const buttonTitle = t('settingsPage.wordList.profile.switcherTitle', 'Glossary profile: {{name}} ({{count}})', {
+    name: activeLabel,
+    count: activeCount,
+  });
+  const buttonAria = t('settingsPage.wordList.profile.switcherAria', 'Glossary profile: {{name}}', {
+    name: activeLabel,
+  });
+  const popoverTitle = t('settingsPage.wordList.profile.popoverTitle', 'Glossary profiles');
+
+  return (
+    <>
+      <button
+        type="button"
+        ref={floating.refs.setReference}
+        {...interactions.getReferenceProps()}
+        className={`title-bar__action meeting-profile-btn${open ? ' is-active' : ''}`}
+        title={buttonTitle}
+        aria-label={buttonAria}
+      >
+        <BookOpen size={14} aria-hidden="true" />
+        <span className="title-bar__action-label meeting-profile-btn__label">{activeLabel}</span>
+      </button>
+
+      {open && (
+        <FloatingPortal>
+          <div
+            ref={floating.refs.setFloating}
+            style={floating.floatingStyles}
+            className="meeting-profile-popover"
+            aria-label={popoverTitle}
+            {...interactions.getFloatingProps()}
+          >
+            <div className="meeting-profile-popover__header">
+              <span>{popoverTitle}</span>
+              {locked && (
+                <span className="meeting-profile-popover__lock">
+                  {t('settingsPage.wordList.profile.locked', 'Locked in session')}
+                </span>
+              )}
+            </div>
+
+            <div className="meeting-profile-popover__list" role="listbox" aria-label={popoverTitle}>
+              {profiles.map((p) => {
+                const isSelected = p.id === activeProfileId;
+                const count = isSelected ? activeCount : p.entries.length;
+                const hasBg = (isSelected ? activeBackground : p.background.trim()).length > 0;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    disabled={locked && !isSelected}
+                    className={`meeting-profile-popover__item${isSelected ? ' is-selected' : ''}`}
+                    onClick={() => void handleSelect(p.id)}
+                  >
+                    <span className="meeting-profile-popover__item-main">
+                      <span className="meeting-profile-popover__item-name">{p.name}</span>
+                      <span className="meeting-profile-popover__item-meta">
+                        {t('settingsPage.wordList.profile.termCount', {
+                          count,
+                          defaultValue: count === 1 ? '{{count}} term' : '{{count}} terms',
+                        })}
+                        {hasBg ? ` · ${t('settingsPage.wordList.profile.hasBackground', 'background')}` : ''}
+                      </span>
+                    </span>
+                    {isSelected && <Check size={14} className="meeting-profile-popover__check" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeBackground && (
+              <div className="meeting-profile-popover__preview">
+                {activeBackground}
+              </div>
+            )}
+
+            <div className="meeting-profile-popover__footer">
+              <button type="button" className="meeting-profile-popover__manage" onClick={handleManage}>
+                <SlidersHorizontal size={13} aria-hidden="true" />
+                <span>{t('settingsPage.wordList.profile.manage', 'Manage glossaries…')}</span>
+              </button>
+            </div>
+          </div>
+        </FloatingPortal>
+      )}
+    </>
+  );
+};
+
+export default MeetingProfileButton;

@@ -13,12 +13,16 @@ const { stored, getSetting, setSetting } = vi.hoisted(() => {
 vi.mock('../../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsService: () => ({ getSetting, setSetting }) } }));
 
 import '../../locales';
-import { WORDS_KEY, addWord, useWordList } from '../../lib/words/list';
+import { MEETING_PROFILES_KEY, addWord, useWordList, type WordEntry } from '../../lib/words/list';
 import { WORD_LIMITS, wordsFor } from '../../lib/words/forService';
 import { WordsCategory } from './WordsCategory';
 
+type StoredProfiles = { version: 1; activeId: string; profiles: Array<{ id: string; name: string; entries: unknown[]; background: string }> };
 const settle = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
-const storedEntries = () => (stored.get(WORDS_KEY) as { entries: unknown[] } | undefined)?.entries;
+const storedEntries = () => {
+  const data = stored.get(MEETING_PROFILES_KEY) as StoredProfiles | undefined;
+  return data?.profiles.find((p) => p.id === data.activeId)?.entries;
+};
 const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement | HTMLTextAreaElement).value;
 const rowCount = () => screen.queryAllByLabelText(/^Written as \d+$/).length;
 const paste = async (text: string) => {
@@ -26,13 +30,21 @@ const paste = async (text: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Add these' }));
   await settle();
 };
+const setStore = (entries: WordEntry[] = [], background = '', loaded = true) =>
+  useWordList.setState({
+    profiles: [{ id: 'default', name: 'Default', background, entries, updatedAt: 0 }],
+    activeProfileId: 'default',
+    entries,
+    background,
+    loaded,
+  });
 /** A restart: the in-memory store is gone, only storage is left. */
-const restart = () => useWordList.setState({ entries: [], background: '', loaded: false });
+const restart = () => setStore([], '', false);
 
 beforeEach(() => {
   cleanup();
   stored.clear();
-  useWordList.setState({ entries: [], background: '', loaded: true });
+  setStore();
 });
 
 describe('word list edit and persistence', () => {

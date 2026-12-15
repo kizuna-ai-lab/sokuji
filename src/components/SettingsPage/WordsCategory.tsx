@@ -1,12 +1,14 @@
 // src/components/SettingsPage/WordsCategory.tsx
 //
-// "Word list and background" (spec §9): one table for the whole app — written as (required), translation, often
-// heard as — and the session background beside it, both sent to each service at the start of a session in the field
-// it has for them. A small table says which services use which column. Locked during a session, like the line-up:
-// what is sent is read at the start.
-import { useEffect, useState } from 'react';
+// "Word list and background" (spec §9) with named meeting glossary profiles:
+// users can create, switch, rename, duplicate, delete, import, and export separate
+// glossary + session background profiles. The active profile's entries and session
+// background are sent to each service at the start of a session in the field it has
+// for them. A small table says which services use which column. Locked during a
+// session, like the line-up: what is sent is read at the start.
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, Download, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
 import { addWords, normaliseEntries, useWordList, type WordEntry } from '../../lib/words/list';
 import { WORD_LIMITS } from '../../lib/words/forService';
 import { TEXT_MODEL_PROVIDERS } from '../../lib/textModel/ids';
@@ -22,30 +24,65 @@ const SERVICE_NAMES: Readonly<Record<string, string>> = {
 interface Draft { written: string; translation: string; heardAs: string }
 const toDraft = (e: WordEntry): Draft => ({ written: e.written, translation: e.translation ?? '', heardAs: e.heardAs ?? '' });
 
-/** Pasted lines, one entry each: `written`, or `written = translation` (split at the first `=`). */
+/**
+ * Pasted lines, one entry each:
+ * - `written`
+ * - `written = translation`
+ * - `written = translation | heardAs1, heardAs2`
+ * - `written | heardAs1, heardAs2`
+ */
 export function parsePasted(text: string): WordEntry[] {
-  return normaliseEntries(text.split('\n').map((line) => {
-    const eq = line.indexOf('=');
-    return eq < 0 ? { written: line } : { written: line.slice(0, eq), translation: line.slice(eq + 1) };
+  return normaliseEntries(text.split('\n').map((rawLine) => {
+    const line = rawLine.trim();
+    if (!line) return { written: '' };
+    const pipe = line.indexOf('|');
+    const main = pipe < 0 ? line : line.slice(0, pipe);
+    const heardAs = pipe < 0 ? undefined : line.slice(pipe + 1);
+    const eq = main.indexOf('=');
+    if (eq < 0) return { written: main, ...(heardAs ? { heardAs } : {}) };
+    return {
+      written: main.slice(0, eq),
+      translation: main.slice(eq + 1),
+      ...(heardAs ? { heardAs } : {}),
+    };
   }));
 }
 
 export function WordsCategory({ locked }: CategoryBodyProps) {
   const { t } = useTranslation();
+  const profiles = useWordList((s) => s.profiles);
+  const activeProfileId = useWordList((s) => s.activeProfileId);
   const entries = useWordList((s) => s.entries);
   const background = useWordList((s) => s.background);
   const loaded = useWordList((s) => s.loaded);
+
+  const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? profiles[0];
+
   const [rows, setRows] = useState<Draft[]>(() => entries.map(toDraft));
   const [backgroundDraft, setBackgroundDraft] = useState(background);
   const [pasted, setPasted] = useState('');
+  const [nameModalMode, setNameModalMode] = useState<'create' | 'rename' | null>(null);
+  const [profileNameInput, setProfileNameInput] = useState('');
+  const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => { if (!loaded) void useWordList.getState().load(); }, [loaded]);
-  // What is stored, when it changes outside this page (a name added from the notes) or once loaded; a row still being
-  // filled in (nothing written yet) stays while what is stored is what the rows make.
+  // What is stored, when it changes outside this page (a name added from the notes), once loaded, or on profile switch;
+  // a row still being filled in (nothing written yet) stays while what is stored is what the rows make.
   useEffect(() => {
     setRows((now) => (JSON.stringify(normaliseEntries(now)) === JSON.stringify(entries) ? now : entries.map(toDraft)));
-  }, [entries]);
-  useEffect(() => { setBackgroundDraft(background); }, [background]);
+  }, [entries, activeProfileId]);
+  useEffect(() => { setBackgroundDraft(background); }, [background, activeProfileId]);
+
+  const flushCurrentEdits = async () => {
+    const state = useWordList.getState();
+    if (JSON.stringify(normaliseEntries(rows)) !== JSON.stringify(state.entries)) {
+      await state.setEntries(rows);
+    }
+    if (backgroundDraft !== state.background) {
+      await state.setBackground(backgroundDraft);
+    }
+  };
 
   const save = (next: Draft[]) => {
     setRows(next);
@@ -59,6 +96,120 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
     setPasted('');
   };
 
+  const handleSelectProfile = async (nextId: string) => {
+    if (nextId === activeProfileId) return;
+    await flushCurrentEdits();
+    await useWordList.getState().selectProfile(nextId);
+    setNameModalMode(null);
+    setStatusMsg(null);
+  };
+
+  const openCreateProfile = () => {
+    setProfileNameInput('');
+    setNameModalMode('create');
+    setStatusMsg(null);
+  };
+
+  const openRenameProfile = () => {
+    setProfileNameInput(activeProfile?.name ?? '');
+    setNameModalMode('rename');
+    setStatusMsg(null);
+  };
+
+  const submitProfileName = async () => {
+    const trimmed = profileNameInput.trim();
+    if (!trimmed) return;
+    await flushCurrentEdits();
+    if (nameModalMode === 'create') {
+      await useWordList.getState().createProfile(trimmed);
+      setStatusMsg({
+        kind: 'ok',
+        text: t('settingsPage.wordList.profile.created', 'Created profile "{{name}}".', { name: trimmed }),
+      });
+    } else if (nameModalMode === 'rename' && activeProfile) {
+      await useWordList.getState().renameProfile(activeProfile.id, trimmed);
+      setStatusMsg({
+        kind: 'ok',
+        text: t('settingsPage.wordList.profile.renamed', 'Renamed to "{{name}}".', { name: trimmed }),
+      });
+    }
+    setNameModalMode(null);
+    setProfileNameInput('');
+  };
+
+  const handleDuplicate = async () => {
+    if (!activeProfile) return;
+    await flushCurrentEdits();
+    const copy = await useWordList.getState().duplicateProfile(activeProfile.id);
+    if (copy) {
+      setStatusMsg({
+        kind: 'ok',
+        text: t('settingsPage.wordList.profile.duplicated', 'Duplicated as "{{name}}".', { name: copy.name }),
+      });
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!activeProfile || profiles.length <= 1) return;
+    const deletedName = activeProfile.name;
+    const ok = await useWordList.getState().deleteProfile(activeProfile.id);
+    if (ok) {
+      setStatusMsg({
+        kind: 'ok',
+        text: t('settingsPage.wordList.profile.deleted', 'Deleted "{{name}}".', { name: deletedName }),
+      });
+    }
+  };
+
+  const handleExport = async () => {
+    if (!activeProfile) return;
+    await flushCurrentEdits();
+    const fresh = useWordList.getState().profiles.find((p) => p.id === activeProfile.id) ?? activeProfile;
+    const payload = {
+      name: fresh.name,
+      background: fresh.background,
+      entries: fresh.entries,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const slug = fresh.name.toLowerCase().replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9faf]+/g, '-').replace(/^-|-$/g, '') || 'meeting-glossary';
+    a.download = `${slug}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const parsed = JSON.parse(raw) as { name?: string; background?: string; entries?: WordEntry[] };
+      if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON object');
+      await flushCurrentEdits();
+      const fallbackName = file.name.replace(/\.json$/i, '');
+      const created = await useWordList.getState().importProfile({
+        name: parsed.name || fallbackName,
+        background: parsed.background,
+        entries: parsed.entries,
+      });
+      setStatusMsg({
+        kind: 'ok',
+        text: t('settingsPage.wordList.profile.imported', 'Imported "{{name}}" ({{count}}).', {
+          name: created.name,
+          count: created.entries.length,
+        }),
+      });
+    } catch {
+      setStatusMsg({
+        kind: 'err',
+        text: t('settingsPage.wordList.profile.importError', 'Could not import file. Expected a valid JSON glossary file.'),
+      });
+    }
+  };
+
   const byModel = t('settingsPage.wordList.byModel', 'Depends on model');
   const columnName: Record<string, string> = {
     terms: t('settingsPage.wordList.written', 'Written as'),
@@ -69,6 +220,93 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
 
   return (
     <div className="settings-category words-category">
+      <div className="words-category__profiles">
+        <div className="words-category__profiles-head">
+          <label htmlFor="meeting-profile-select" className="words-category__profiles-label">
+            {t('settingsPage.wordList.profile.label', 'Glossary profile')}
+          </label>
+          <select
+            id="meeting-profile-select"
+            className="words-category__profile-select"
+            value={activeProfileId}
+            disabled={locked}
+            onChange={(e) => void handleSelectProfile(e.target.value)}
+          >
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} ({p.id === activeProfileId ? entries.length : p.entries.length})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="words-category__profile-actions">
+          <button type="button" className="model-row__btn" disabled={locked} onClick={openCreateProfile}>
+            <Plus size={13} aria-hidden="true" /> {t('settingsPage.wordList.profile.new', 'New')}
+          </button>
+          <button type="button" className="model-row__btn" disabled={locked} onClick={openRenameProfile}>
+            <Pencil size={13} aria-hidden="true" /> {t('settingsPage.wordList.profile.rename', 'Rename')}
+          </button>
+          <button type="button" className="model-row__btn" disabled={locked} onClick={() => void handleDuplicate()}>
+            <Copy size={13} aria-hidden="true" /> {t('settingsPage.wordList.profile.duplicate', 'Duplicate')}
+          </button>
+          <button
+            type="button"
+            className="model-row__btn"
+            disabled={locked || profiles.length <= 1}
+            onClick={() => void handleDelete()}
+          >
+            <Trash2 size={13} aria-hidden="true" /> {t('settingsPage.wordList.profile.delete', 'Delete')}
+          </button>
+          <button type="button" className="model-row__btn" disabled={locked} onClick={() => fileInputRef.current?.click()}>
+            <Upload size={13} aria-hidden="true" /> {t('settingsPage.wordList.profile.import', 'Import')}
+          </button>
+          <button type="button" className="model-row__btn" onClick={() => void handleExport()}>
+            <Download size={13} aria-hidden="true" /> {t('settingsPage.wordList.profile.export', 'Export')}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            style={{ display: 'none' }}
+            onChange={(e) => void handleImportFile(e)}
+          />
+        </div>
+
+        {nameModalMode && (
+          <div className="words-category__profile-editor">
+            <FormInput
+              aria-label={
+                nameModalMode === 'create'
+                  ? t('settingsPage.wordList.profile.newAria', 'New glossary profile name')
+                  : t('settingsPage.wordList.profile.renameAria', 'Rename glossary profile')
+              }
+              placeholder={t('settingsPage.wordList.profile.namePlaceholder', 'e.g. Weekly sync')}
+              value={profileNameInput}
+              disabled={locked}
+              autoFocus
+              onChange={(e) => setProfileNameInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void submitProfileName();
+                if (e.key === 'Escape') setNameModalMode(null);
+              }}
+            />
+            <button type="button" className="model-row__btn" disabled={locked || !profileNameInput.trim()} onClick={() => void submitProfileName()}>
+              <Check size={13} aria-hidden="true" /> {t('settingsPage.wordList.profile.save', 'Save')}
+            </button>
+            <button type="button" className="model-row__btn" onClick={() => setNameModalMode(null)}>
+              <X size={13} aria-hidden="true" /> {t('common.cancel', 'Cancel')}
+            </button>
+          </div>
+        )}
+
+        {statusMsg && (
+          <div className={`words-category__status words-category__status--${statusMsg.kind}`}>
+            {statusMsg.text}
+          </div>
+        )}
+      </div>
+
       <p className="words-category__hint">
         {t('settingsPage.wordList.hint', 'Names and terms for every service, sent at the start of each session. Each service gets the columns it has a place for.')}
       </p>

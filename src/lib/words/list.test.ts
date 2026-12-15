@@ -11,11 +11,23 @@ const { stored, getSetting, setSetting } = vi.hoisted(() => {
 });
 vi.mock('../../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsService: () => ({ getSetting, setSetting }) } }));
 
-import { BACKGROUND_KEY, WORDS_KEY, addWord, addWords, loadWordList, normaliseEntries, saveWordList, useWordList } from './list';
+import { BACKGROUND_KEY, MEETING_PROFILES_KEY, WORDS_KEY, addWord, addWords, loadWordList, normaliseEntries, saveWordList, useWordList } from './list';
+
+type StoredProfiles = { version: 1; activeId: string; profiles: Array<{ id: string; name: string; entries: unknown[]; background: string }> };
+const storedActive = () => {
+  const data = stored.get(MEETING_PROFILES_KEY) as StoredProfiles | undefined;
+  return data?.profiles.find((p) => p.id === data.activeId);
+};
 
 beforeEach(() => {
   stored.clear();
-  useWordList.setState({ entries: [], background: '', loaded: false });
+  useWordList.setState({
+    profiles: [{ id: 'default', name: 'Default', background: '', entries: [], updatedAt: 0 }],
+    activeProfileId: 'default',
+    entries: [],
+    background: '',
+    loaded: false,
+  });
 });
 
 describe('the word list', () => {
@@ -51,9 +63,9 @@ describe('the word list', () => {
     expect(useWordList.getState()).toMatchObject({ entries: [{ written: 'Soniox' }], background: 'A design review of the mobile app.', loaded: true });
     await useWordList.getState().setEntries([{ written: ' Qwen ' }, { written: '' }]);
     expect(useWordList.getState().entries).toEqual([{ written: 'Qwen' }]);
-    expect(stored.get(WORDS_KEY)).toEqual({ version: 1, entries: [{ written: 'Qwen' }] });
+    expect(storedActive()?.entries).toEqual([{ written: 'Qwen' }]);
     await useWordList.getState().setBackground('Weekly sync.');
-    expect(stored.get(BACKGROUND_KEY)).toBe('Weekly sync.');
+    expect(storedActive()?.background).toBe('Weekly sync.');
   });
 
   it('adds a word at the end, or into the entry already written that way', async () => {

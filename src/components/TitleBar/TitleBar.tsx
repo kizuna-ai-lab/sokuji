@@ -5,6 +5,7 @@ import { Minus, Square, X, Settings, Terminal } from 'lucide-react';
 import { isElectron, isMacOS } from '../../utils/environment';
 import SubtitleEnterButton from '../Subtitle/SubtitleEnterButton';
 import AccountButton from './AccountButton';
+import MeetingProfileButton from './MeetingProfileButton';
 import HistoryButton from './HistoryButton';
 import { nextFit, overflowOf, type Fit } from './titleBarFit';
 import './TitleBar.scss';
@@ -113,6 +114,7 @@ const TitleBar: React.FC<TitleBarProps> = ({
       <span className="title-bar__title">Sokuji</span>
       <div className="title-bar__actions">
         <AccountButton />
+        <MeetingProfileButton />
         <SubtitleEnterButton />
         <HistoryButton />
         <button

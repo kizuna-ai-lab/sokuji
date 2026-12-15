@@ -6,7 +6,7 @@ import { SettingsService } from '../../services/SettingsService';
 const current = vi.hoisted(() => ({ service: null as unknown }));
 vi.mock('../../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsService: () => current.service } }));
 
-import { BACKGROUND_KEY, WORDS_KEY, useWordList, type WordEntry } from './list';
+import { MEETING_PROFILES_KEY, useWordList, type WordEntry } from './list';
 
 const QUOTA_BYTES_PER_ITEM = 8192;
 type Area = Record<string, unknown>;
@@ -33,7 +33,15 @@ const LONG: WordEntry[] = Array.from({ length: 600 }, (_, i) => ({
   written: `Product name ${i}`, translation: `製品名 ${i}`, heardAs: `product nam ${i}, prodact name ${i}`,
 }));
 
-beforeEach(() => { useWordList.setState({ entries: [], background: '', loaded: false }); });
+beforeEach(() => {
+  useWordList.setState({
+    profiles: [{ id: 'default', name: 'Default', background: '', entries: [], updatedAt: 0 }],
+    activeProfileId: 'default',
+    entries: [],
+    background: '',
+    loaded: false,
+  });
+});
 afterEach(() => { delete (globalThis as Record<string, unknown>).chrome; });
 
 describe('long word list still saves in the extension', () => {
@@ -43,11 +51,17 @@ describe('long word list still saves in the extension', () => {
     expect(JSON.stringify({ version: 1, entries: LONG }).length).toBeGreaterThan(QUOTA_BYTES_PER_ITEM * 5);
     expect(await useWordList.getState().setEntries(LONG)).toBe(true);
     expect(await useWordList.getState().setBackground('Agenda. '.repeat(2000))).toBe(true);
-    expect(Object.keys(areas.local).sort()).toEqual([BACKGROUND_KEY, WORDS_KEY].sort());
+    expect(Object.keys(areas.local)).toEqual([MEETING_PROFILES_KEY]);
     expect(areas.sync).toEqual({});
 
     // Reload: a new page, a new settings service, the store empty until it loads.
-    useWordList.setState({ entries: [], background: '', loaded: false });
+    useWordList.setState({
+      profiles: [{ id: 'default', name: 'Default', background: '', entries: [], updatedAt: 0 }],
+      activeProfileId: 'default',
+      entries: [],
+      background: '',
+      loaded: false,
+    });
     current.service = new SettingsService();
     await useWordList.getState().load();
     expect(useWordList.getState().entries).toHaveLength(600);
