@@ -7,6 +7,7 @@ import {
   hasPendingRepetition,
   joinChunks,
   resolvePromptTokens,
+  stripTrailingIncompleteChars,
   usesNoSpaces,
   type CohereAsrV2DecoderConfig,
   type CohereAsrV2ProcessorConfig,
@@ -112,6 +113,16 @@ describe('Cohere Transcribe 2 prompt & chunk helpers', () => {
     expect(usesNoSpaces('hello world', null)).toBe(false);
     expect(joinChunks(['今日は', 'いい天気です'], 'ja')).toBe('今日はいい天気です');
     expect(joinChunks(['Xin chào', 'mọi người'], 'vi')).toBe('Xin chào mọi người');
+  });
+
+  it('strips trailing replacement characters from partials at multi-byte token boundaries', () => {
+    expect(stripTrailingIncompleteChars('今日は雨が降りそうなので、\uFFFD')).toBe('今日は雨が降りそうなので、');
+    expect(stripTrailingIncompleteChars('abc\uFFFD\uFFFD')).toBe('abc');
+    expect(stripTrailingIncompleteChars('abc \uFFFD')).toBe('abc');
+    expect(stripTrailingIncompleteChars('\uFFFD')).toBe('');
+    // Interior replacement characters and complete text are untouched.
+    expect(stripTrailingIncompleteChars('a\uFFFDb')).toBe('a\uFFFDb');
+    expect(stripTrailingIncompleteChars('今日はいい天気です')).toBe('今日はいい天気です');
   });
 
   it('builds single-shard and multi-shard externalData entries and preferred GPU cache locations', () => {

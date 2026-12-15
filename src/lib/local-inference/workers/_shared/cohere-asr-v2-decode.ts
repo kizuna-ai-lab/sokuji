@@ -191,6 +191,15 @@ export function joinChunks(texts: readonly string[], language?: string | null): 
 }
 
 /**
+ * Removes trailing U+FFFD replacement characters from a streaming partial, then trailing whitespace.
+ * Detokenizing a token prefix that ends inside a multi-byte UTF-8 character leaves U+FFFD at the end until
+ * the next token completes it; interior replacement characters are preserved.
+ */
+export function stripTrailingIncompleteChars(text: string): string {
+  return text.replace(/[\uFFFD\s]+$/u, '');
+}
+
+/**
  * Builds the `onnxruntime-web` `externalData` list for an ONNX graph with `shardCount` external data files
  * (e.g. `onnx/encoder_model_q4f16.onnx` with 2 shards → `encoder_model_q4f16.onnx_data` and `..._data_1`).
  */

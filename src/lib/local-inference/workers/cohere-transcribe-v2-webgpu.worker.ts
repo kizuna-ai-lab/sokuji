@@ -32,6 +32,7 @@ import {
   decoderPreferredOutputLocation,
   joinChunks,
   resolvePromptTokens,
+  stripTrailingIncompleteChars,
   type CohereAsrV2Config,
   type CohereAsrV2ProcessorConfig,
   type CohereV2KvDtype,
@@ -152,7 +153,7 @@ async function transcribeSegment(
                 const now = performance.now();
                 if (now - lastPartialAt < PARTIAL_INTERVAL_MS) return;
                 lastPartialAt = now;
-                const partialChunk = m.tokenizer.decode(generatedIds as number[], { skip_special_tokens: true }).trim();
+                const partialChunk = stripTrailingIncompleteChars(m.tokenizer.decode(generatedIds as number[], { skip_special_tokens: true }).trim());
                 const partial = prefixText ? joinChunks([prefixText, partialChunk], m.language) : partialChunk;
                 if (partial) {
                   post({ type: 'partial', text: partial, press: tag?.press, epoch: tag?.epoch });
