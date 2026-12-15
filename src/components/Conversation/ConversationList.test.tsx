@@ -460,3 +460,31 @@ describe('ConversationList — tone', () => {
     expect(container.querySelector('.conversation-display')?.hasAttribute('data-tone')).toBe(false);
   });
 });
+
+describe('ConversationList — draft to final motion', () => {
+  it('marks an open translation row as draft, then settles and morphs only the changed suffix when finalized', () => {
+    const draftText = 'Trước tiên, tôi sẽ chia sẻ về lịch trình.';
+    const finalText = 'Trước tiên, chúng tôi sẽ chia sẻ về lịch trình Gevanni.';
+    const draft = rowItem({ row: row({ text: draftText, end: draftText.length, final: false }) });
+    const { container, rerender } = render(<ConversationList {...props({ items: [draft] })} />);
+
+    expect(container.querySelector('.row-body.is-draft')).not.toBeNull();
+    expect(container.querySelector('.lang-badge.tr.is-draft')).not.toBeNull();
+    expect(container.querySelector('.row-text.tr.is-draft')).not.toBeNull();
+    expect(container.querySelector('.row-text__morph')).toBeNull();
+
+    const finalized = rowItem({ row: row({ text: finalText, end: finalText.length, final: true }) });
+    rerender(<ConversationList {...props({ items: [finalized] })} />);
+
+    expect(container.querySelector('.row-body.is-draft')).toBeNull();
+    expect(container.querySelector('.row-body.is-settled')).not.toBeNull();
+    expect(container.querySelector('.row-text.tr')?.textContent).toBe(finalText);
+    expect(container.querySelector('.row-text__morph')?.textContent).toBe('chúng tôi sẽ chia sẻ về lịch trình Gevanni.');
+  });
+
+  it('never marks an open source row as a translation draft', () => {
+    const openSource = rowItem({ row: row({ side: 'source', text: 'ジェバニーの', end: 6, final: false }) });
+    const { container } = render(<ConversationList {...props({ items: [openSource] })} />);
+    expect(container.querySelector('.is-draft')).toBeNull();
+  });
+});

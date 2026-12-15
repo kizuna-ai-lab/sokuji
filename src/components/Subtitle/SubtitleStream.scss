@@ -116,10 +116,26 @@
   .subtitle-stream__item {
     border-radius: 2px;
     padding: 1px 3px;
+    transition: opacity 220ms ease-out;
   }
 
   .subtitle-stream__item--new {
     animation: subtitle-item-highlight 2s ease-out both;
+  }
+
+  // Open translation segment (interim draft waiting for refinement): softer
+  // visual weight sets reader expectation before the final text settles in.
+  .subtitle-stream__item--draft {
+    opacity: 0.68;
+  }
+
+  .subtitle-stream__item--settled {
+    animation: subtitle-item-settle 450ms ease-out both;
+  }
+
+  .subtitle-stream__morph {
+    display: inline;
+    animation: subtitle-text-morph 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   // Expanded mode: ConversationList's RowBubble drives its own layout; we
@@ -245,5 +261,36 @@
   100% {
     opacity: 1;
     background-color: transparent;
+  }
+}
+
+@keyframes subtitle-item-settle {
+  0% {
+    background-color: color-mix(in srgb, vars.$overlay-fg 12%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes subtitle-text-morph {
+  0% {
+    opacity: 0.42;
+    filter: blur(1.5px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .subtitle-stream__item--settled,
+  .subtitle-stream__morph {
+    animation: none;
+  }
+
+  .subtitle-stream__item {
+    transition: opacity 120ms linear;
   }
 }

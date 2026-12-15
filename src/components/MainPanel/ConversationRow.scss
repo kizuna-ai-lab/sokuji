@@ -94,6 +94,11 @@
     background: color-mix(in srgb, var(--conversation-translation-color, #{tk.$color-speaker}) 15%, transparent);
     border-radius: 4px;
   }
+
+  &.is-settled:not(.playing) {
+    border-radius: 4px;
+    animation: row-settle-glow 450ms ease-out both;
+  }
 }
 
 .lang-badge {
@@ -123,6 +128,10 @@
       color: tk.$color-participant;
       border: 1px solid color-mix(in srgb, tk.$color-participant 40%, transparent);
     }
+
+    &.is-draft {
+      animation: draft-badge-pulse 1.6s ease-in-out infinite;
+    }
   }
 }
 
@@ -130,6 +139,7 @@
   overflow-wrap: anywhere;
   // The line takes its direction from its own text (dir="auto" in ConversationList), so it starts on its own side.
   text-align: start;
+  transition: opacity 220ms ease-out, min-height 220ms ease-out;
 
   &.src {
     color: var(--conversation-source-color, #9aa0a6);
@@ -138,7 +148,16 @@
 
   &.tr {
     color: var(--conversation-translation-color, #e8e8e8);
+
+    &.is-draft {
+      opacity: 0.68;
+    }
   }
+}
+
+.row-text__morph {
+  display: inline;
+  animation: translation-text-morph 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .ear-tag {
@@ -252,5 +271,38 @@
     line-height: 1;
     letter-spacing: 0;
     user-select: none;
+  }
+}
+
+@keyframes draft-badge-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+@keyframes row-settle-glow {
+  0% { background-color: color-mix(in srgb, vars.$overlay-fg 10%, transparent); }
+  100% { background-color: transparent; }
+}
+
+@keyframes translation-text-morph {
+  0% {
+    opacity: 0.42;
+    filter: blur(1.5px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lang-badge.tr.is-draft,
+  .row-body.is-settled:not(.playing),
+  .row-text__morph {
+    animation: none;
+  }
+
+  .row-text {
+    transition: opacity 120ms linear;
   }
 }

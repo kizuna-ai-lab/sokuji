@@ -1,9 +1,10 @@
-import { memo, useCallback, useRef, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Play, User, Users, VolumeX } from 'lucide-react';
 import type { Ear } from '../MainPanel/useFaceToFace';
 import type { LegName, SegmentId } from '../../lib/conversation/types';
 import type { DisplayItem, NoticeEntry } from '../../lib/view/filter';
+import { commonWordPrefix } from '../../lib/view/textTransition';
 import { personShade } from '../../lib/view/people';
 import { readingLanguage } from '../../lib/reading/languages';
 import type { ReadingLanguage } from '../../lib/reading/types';
@@ -189,10 +190,14 @@ interface RowBubbleProps {
   holdTail: boolean;
 }
 
+const DRAFT_HEIGHT_HOLD_MS = 360;
+const DRAFT_HEIGHT_RELEASE_MS = 220;
+
 const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, replayingThis, replayingOther, blocked, onReplay, ear, listener, compact, readingLang, holdTail }: RowBubbleProps) {
   const { t } = useTranslation();
   const { row, leg, languages } = item;
   const isTranslation = row.side === 'translation';
+  const isDraft = isTranslation && !row.final;
   // A detected language wins; otherwise the leg's pair, frozen at start (spec: "The language pair belongs to the leg").
   const lang = row.language || (isTranslation ? languages.target : languages.source);
   const scopeName = item.person !== undefined
@@ -209,6 +214,55 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
   const stable = settledChars(row, lead, text.length);
   const pieces = useReading(text, readingLang, holdTail);
   const segmentId = row.segmentId;
+
+  // Draft → Final motion: remember draft state & height so finalizing into the final
+  // translation morphs only the changed suffix and avoids an abrupt upward layout jump.
+  const textElRef = useRef<HTMLSpanElement>(null);
+  const prevStateRef = useRef<{ wasDraft: boolean; text: string }>({ wasDraft: isDraft, text });
+  const settledRef = useRef<{ prefix: number; changed: boolean } | null>(null);
+  const draftFloorRef = useRef(0);
+
+  if (isTranslation && prevStateRef.current.wasDraft && !isDraft && settledRef.current === null) {
+    const prevText = prevStateRef.current.text;
+    const changed = prevText !== text;
+    settledRef.current = {
+      prefix: changed ? commonWordPrefix(prevText, text) : 0,
+      changed,
+    };
+  }
+  const settled = isTranslation && !isDraft ? settledRef.current : null;
+
+  useLayoutEffect(() => {
+    const wasDraft = prevStateRef.current.wasDraft;
+    prevStateRef.current = { wasDraft: isDraft, text };
+    const el = textElRef.current;
+    if (!el || !isTranslation) return;
+
+    if (isDraft) {
+      if (el.offsetHeight > draftFloorRef.current) draftFloorRef.current = el.offsetHeight;
+      return;
+    }
+
+    // Anti-shrink height floor: if a multi-line draft tightens into fewer lines on finalize,
+    // hold its height briefly while the reader's eye finishes settling, then release smoothly.
+    if (wasDraft && draftFloorRef.current > 0 && el.offsetHeight < draftFloorRef.current) {
+      const floor = draftFloorRef.current;
+      draftFloorRef.current = 0;
+      el.style.minHeight = `${floor}px`;
+      let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+      const holdTimer = setTimeout(() => {
+        el.style.minHeight = '0px';
+        releaseTimer = setTimeout(() => { el.style.minHeight = ''; }, DRAFT_HEIGHT_RELEASE_MS);
+      }, DRAFT_HEIGHT_HOLD_MS);
+      return () => {
+        clearTimeout(holdTimer);
+        if (releaseTimer !== undefined) clearTimeout(releaseTimer);
+        el.style.minHeight = '';
+      };
+    }
+    draftFloorRef.current = 0;
+  }, [isDraft, isTranslation, text]);
+
   // The tint marks only the row that holds the karaoke boundary — not every
   // row of a segment lit is on, or a row karaoke has already passed.
   const isPlayingRow = upTo !== undefined && ((upTo >= row.start && upTo < row.end) || (item.endsSegment && upTo >= row.end));
@@ -235,18 +289,23 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
           </div>
         </div>
       )}
-      <div className={`row-body ${isPlayingRow ? 'playing' : ''}`}>
+      <div className={`row-body${isPlayingRow ? ' playing' : ''}${isDraft ? ' is-draft' : ''}${settled ? ' is-settled' : ''}`}>
         {compact && item.header && (
           <span className={`row-role-dot source-${leg}`} role="img" aria-label={scopeName} />
         )}
         {!compact && (
-          <span className={`lang-badge ${isTranslation ? 'tr' : 'src'} source-${leg}`}>{lang.toUpperCase()}</span>
+          <span className={`lang-badge ${isTranslation ? 'tr' : 'src'} source-${leg}${isDraft ? ' is-draft' : ''}`}>{lang.toUpperCase()}</span>
         )}
-        <span className={`row-text ${isTranslation ? 'tr' : 'src'}`} dir="auto">
+        <span ref={textElRef} className={`row-text ${isTranslation ? 'tr' : 'src'}${isDraft ? ' is-draft' : ''}`} dir="auto">
           {/* One inline flow, so a surface can lay the row out as a box and pin its tail (the subtitle list, #652). */}
           <span className="row-text__flow">
             {pieces ? (
               <RubyText pieces={pieces} played={played} stable={stable} />
+            ) : played <= 0 && settled?.changed && stable >= text.length ? (
+              <>
+                {settled.prefix > 0 && <span>{text.slice(0, settled.prefix)}</span>}
+                <span className="row-text__morph">{text.slice(settled.prefix)}</span>
+              </>
             ) : (
               <PlainText text={text} played={played} stable={stable} />
             )}
