@@ -26,7 +26,7 @@ export type { LocalTtsConfig, TtsUnavailableCode };
  * `keepReplayAudio` (L1), `turnDetectionMode` (the global turn mode + `context.turns`).
  */
 export interface LocalInferenceConfig {
-  asr: { modelId: string; streaming: boolean; turnDetection: TurnDetection };
+  asr: { modelId: string; streaming: boolean; turnDetection: TurnDetection; filterHallucinations?: boolean };
   /** The longest segment this leg's recognizer is handed (its manifest limit for the leg's task and language). Set for `shared` legs. */
   limit?: SegmentLimit;
   vad: { threshold: number; negativeThreshold?: number; minSilenceDuration: number; minSpeechDuration: number; maxSpeechDuration: number; preSpeechPadDuration: number; smartTurn?: { checkAfter: number; threshold: number } };
@@ -168,10 +168,20 @@ export type RecognitionLeg = { language: string; task: 'transcribe' | 'translate
  * from the turn detection settings `td`, with Smart Turn where they ask for it and the model's worker takes it. One
  * builder for the whole local session and for the local recognition as a unit of its own.
  */
-export function localRecognition(td: TurnDetectionSettings, asrModelId: string, leg: RecognitionLeg): Pick<LocalInferenceConfig, 'asr' | 'vad' | 'limit'> {
+export function localRecognition(
+  td: TurnDetectionSettings,
+  asrModelId: string,
+  leg: RecognitionLeg,
+  filterHallucinations = true,
+): Pick<LocalInferenceConfig, 'asr' | 'vad' | 'limit'> {
   const asrEntry = getManifestEntry(asrModelId);
   const turnDetection = turnDetectionOf(asrEntry);
-  const asr = { modelId: asrModelId, streaming: asrEntry?.type === 'asr-stream', turnDetection };
+  const asr = {
+    modelId: asrModelId,
+    streaming: asrEntry?.type === 'asr-stream',
+    turnDetection,
+    ...(filterHallucinations === false ? { filterHallucinations: false } : {}),
+  };
   const vad = vadConfigOf(td, turnDetection === 'shared') as LocalInferenceConfig['vad'];
   return turnDetection === 'shared' ? { asr, vad, limit: segmentLimitFor(asrEntry, leg) } : { asr, vad };
 }
@@ -198,7 +208,12 @@ export function buildLocalInference(
   // handles translation itself (Granite Speech) when it was also picked,
   // explicitly, as the translation stage.
   const isAst = translatesSpeechDirectly(resolved.asr.modelId, resolved.translation?.modelId);
-  const { asr, vad, limit } = localRecognition(shared.turnDetection ?? TURN_DETECTION_DEFAULTS, resolved.asr.modelId, { language: source, task: isAst ? 'translate' : 'transcribe' });
+  const { asr, vad, limit } = localRecognition(
+    shared.turnDetection ?? TURN_DETECTION_DEFAULTS,
+    resolved.asr.modelId,
+    { language: source, task: isAst ? 'translate' : 'transcribe' },
+    shared.webgpuHallucinationFilter !== false,
+  );
 
   let translation: LocalInferenceConfig['translation'];
   if (isAst) {

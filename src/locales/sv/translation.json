@@ -2142,7 +2142,11 @@
         "groupTheirs": "Vad andra sidan säger",
         "groupNotes": "Anteckningar",
         "translateHint": "Av = bara transkribera"
-      }
+      },
+      "webgpuFilterHeading": "Lokalt igenkänningsfilter (WebGPU)",
+      "webgpuFilterHint": "Endast för lokal igenkänning i webbläsare och tillägg — inte Local Native eller molnleverantörer",
+      "webgpuFilterLabel": "Filtrera tystnadshallucinationer och avkodningsloopar",
+      "webgpuFilterDescription": "Hoppar över nästan tysta segment, stoppar Qwen3-loopar och döljer rena icke-taltaggar för båda sidor. Stäng av vid mycket tyst mikrofon. Gäller vid nästa start."
     },
     "general": {
       "basics": "Grundinställningar",

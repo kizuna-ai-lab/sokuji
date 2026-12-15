@@ -196,6 +196,7 @@ class LocalSession implements AdapterSession {
           translateTo: config.translation.kind === 'ast' ? target : undefined,
           // Exactly one layer may cut (ruling 10): the worker's own sentence endpoint stays on unless the stream shape seals.
           punctuationEndpoint: this.cut === null,
+          ...(config.asr.filterHallucinations === false ? { filterHallucinations: false } : {}),
         };
         // An own recognizer (a streaming sherpa model) cuts its own turns with its own endpointing: it reads no turn detection settings, and no Smart Turn port is opened.
         if (!this.detector) return this.asr.init(config.asr.modelId, options);

@@ -93,6 +93,8 @@ export interface WhisperAsrInitMessage {
   ortWasmBaseUrl?: string;
   /** The turn detector's segments for this recognizer (transferred): one ordered port, the worker's `SegmentInbox`. */
   segmentPort: MessagePort;
+  /** Filter near-silent segments, Qwen3 decode loops, and non-speech-only outputs. Absent means true. */
+  filterHallucinations?: boolean;
 }
 
 /**
@@ -227,6 +229,8 @@ export interface CohereTranscribeAsrInitMessage {
   ortWasmBaseUrl?: string;
   /** The turn detector's segments for this recognizer (transferred). */
   segmentPort: MessagePort;
+  /** Filter near-silent segments and non-speech-only outputs. Absent means true. */
+  filterHallucinations?: boolean;
 }
 
 export interface CohereTranscribeV2AsrInitMessage extends CohereTranscribeAsrInitMessage {
@@ -248,6 +252,8 @@ export interface Voxtral3BAsrInitMessage {
   ortWasmBaseUrl?: string;
   /** The turn detector's segments for this recognizer (transferred). */
   segmentPort: MessagePort;
+  /** Filter near-silent segments and non-speech-only outputs. Absent means true. */
+  filterHallucinations?: boolean;
 }
 
 export interface GraniteSpeechInitMessage {
@@ -268,6 +274,8 @@ export interface GraniteSpeechInitMessage {
   ortWasmBaseUrl?: string;
   /** The turn detector's segments for this recognizer (transferred). */
   segmentPort: MessagePort;
+  /** Filter near-silent segments and non-speech-only outputs. Absent means true. */
+  filterHallucinations?: boolean;
 }
 
 // ─── Streaming ASR Worker Messages (Worker → Main) ──────────────────────────

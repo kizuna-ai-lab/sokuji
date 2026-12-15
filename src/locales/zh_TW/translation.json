@@ -2142,7 +2142,11 @@
         "groupTheirs": "對方說的",
         "groupNotes": "紀要",
         "translateHint": "關掉＝只轉寫"
-      }
+      },
+      "webgpuFilterHeading": "本機語音辨識過濾（WebGPU）",
+      "webgpuFilterHint": "僅適用於瀏覽器與擴充功能的本機辨識，不影響原生引擎或雲端服務",
+      "webgpuFilterLabel": "過濾靜音幻覺與解碼迴圈",
+      "webgpuFilterDescription": "略過近乎靜音的片段、中止 Qwen3 重複迴圈並隱藏僅含非語音標籤的輸出（雙方皆生效）。如果你的麥克風音量非常小，請關閉此項。下次開始辨識時生效。"
     },
     "general": {
       "basics": "基本設定",

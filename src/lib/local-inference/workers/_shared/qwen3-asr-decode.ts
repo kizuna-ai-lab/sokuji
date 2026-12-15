@@ -135,6 +135,9 @@ const MAX_REPEAT_PERIOD = 12;
  */
 const MIN_SINGLE_TOKEN_REPEATS = 16;
 
+/** Repeats a 2–12 token unit must reach before stopping Qwen3 greedy decode. */
+const MIN_MULTI_TOKEN_REPEATS = 8;
+
 /** True when every token of `ids[start, start + period)` is the same: a single-token run, not a phrase. */
 function isUniformUnit(ids: readonly number[], start: number, period: number): boolean {
   for (let i = 1; i < period; i++) if (ids[start + i] !== ids[start]) return false;
@@ -145,12 +148,12 @@ function isUniformUnit(ids: readonly number[], start: number, period: number): b
  * Detects a consecutive repeating token n-gram at the tail of `ids` (starting at `startIndex`
  * so any fixed prefix tokens can be excluded). Returns the truncated length keeping a single
  * copy of the repeated pattern, or `null` when no loop is present. A multi-token unit made of one
- * repeated token is left to the single-token rule, so a long digit run never passes as "00" × 5.
+ * repeated token is left to the single-token rule, so a long digit run never passes as "00" × 8.
  */
 export function detectTokenRepetition(ids: readonly number[], startIndex = 0): number | null {
   const len = ids.length - startIndex;
   for (let period = 1; period <= MAX_REPEAT_PERIOD; period++) {
-    const minRepeats = period === 1 ? MIN_SINGLE_TOKEN_REPEATS : period <= 4 ? 5 : 4;
+    const minRepeats = period === 1 ? MIN_SINGLE_TOKEN_REPEATS : MIN_MULTI_TOKEN_REPEATS;
     if (len < period * minRepeats) continue;
     const tailStart = ids.length - period;
     if (period > 1 && isUniformUnit(ids, tailStart, period)) continue;
@@ -177,6 +180,7 @@ export async function greedyDecode(
   hidden: number,
   eos: Set<number>,
   maxTokens: number,
+  stopOnRepetition = true,
 ): Promise<DecodeResult> {
   const embType = deps.init.inputTypes.input_embeds ?? 'float32';
   const stepEmbType = deps.step.inputTypes.input_embeds ?? embType;
@@ -214,10 +218,12 @@ export async function greedyDecode(
       ids.push(next);
       pos++;
       steps++;
-      const cutLen = detectTokenRepetition(ids);
-      if (cutLen !== null) {
-        ids.length = cutLen;
-        break;
+      if (stopOnRepetition) {
+        const cutLen = detectTokenRepetition(ids);
+        if (cutLen !== null) {
+          ids.length = cutLen;
+          break;
+        }
       }
     }
   } finally {

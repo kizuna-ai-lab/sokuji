@@ -26,7 +26,7 @@ import {
 import { initTransformersEnv } from './_shared/transformers-env';
 import { VAD_SAMPLE_RATE } from './_shared/max-speech-frames';
 import { SegmentInbox, type DecodeTag } from './_shared/segment-inbox';
-import { computeAudioEnergy, isAsrHallucination, isSilentAudio, sanitizeAsrTranscript } from './_shared/asr-hallucination-guard';
+import { shouldKeepAsrText } from './_shared/asr-hallucination-guard';
 
 import type {
   CohereTranscribeAsrInitMessage,
@@ -66,6 +66,7 @@ function post(msg: StreamingAsrWorkerOutMessage) {
 
 let transcriber: AutomaticSpeechRecognitionPipeline | null = null;
 let currentLanguage: string | undefined;
+let filterHallucinations = true;
 /** The detector's segments, decoded one at a time in arrival order; exists once the model is ready. */
 let inbox: SegmentInbox | null = null;
 
@@ -86,7 +87,6 @@ let inbox: SegmentInbox | null = null;
  */
 async function transcribeSegment(audio: Float32Array, startSample: number, tag: DecodeTag): Promise<void> {
   if (!transcriber) return;
-  if (isSilentAudio(computeAudioEnergy(audio))) return;
 
   const durationMs = Math.round((audio.length / VAD_SAMPLE_RATE) * 1000);
   const startTime = performance.now();
@@ -98,7 +98,7 @@ async function transcribeSegment(audio: Float32Array, startSample: number, tag: 
       skip_special_tokens: true,
       callback_function: (token: string) => {
         accumulatedText += token;
-        if (!isAsrHallucination(accumulatedText)) {
+        if (shouldKeepAsrText(accumulatedText, filterHallucinations)) {
           post({ type: 'partial', text: accumulatedText, press: tag.press, epoch: tag.epoch });
         }
       },
@@ -121,9 +121,9 @@ async function transcribeSegment(audio: Float32Array, startSample: number, tag: 
 
     const result = await transcriber(audio, options);
     const recognitionTimeMs = Math.round(performance.now() - startTime);
-    const text = sanitizeAsrTranscript(Array.isArray(result) ? result[0].text : result.text);
+    const text = (Array.isArray(result) ? result[0].text : result.text).trim();
 
-    if (text) {
+    if (shouldKeepAsrText(text, filterHallucinations)) {
       post({
         type: 'result',
         text,
@@ -173,6 +173,7 @@ async function handleInit(msg: CohereTranscribeAsrInitMessage): Promise<void> {
     })) as AutomaticSpeechRecognitionPipeline;
 
     currentLanguage = msg.language;
+    filterHallucinations = msg.filterHallucinations !== false;
 
     // 3. WebGPU warmup: compile shaders with a tiny inference
     post({ type: 'status', message: 'Warming up WebGPU shaders...' });
@@ -188,7 +189,7 @@ async function handleInit(msg: CohereTranscribeAsrInitMessage): Promise<void> {
 
     // 4. Listen to the detector only now the model is ready: nothing it sends is lost, and
     // nothing is decoded before there is a pipeline to decode on.
-    inbox = new SegmentInbox(msg.segmentPort, transcribeSegment, post, reportDecodeError);
+    inbox = new SegmentInbox(msg.segmentPort, transcribeSegment, post, reportDecodeError, { filterSilence: filterHallucinations });
 
     const loadTimeMs = Math.round(performance.now() - startTime);
     post({ type: 'ready', loadTimeMs });
@@ -217,6 +218,7 @@ async function handleDispose(): Promise<void> {
     await (cohereTranscriber as any).dispose?.();
     currentLanguage = undefined;
   }
+  filterHallucinations = true;
 
   post({ type: 'disposed' });
 }

@@ -25,6 +25,7 @@ import {
 import { initTransformersEnv } from './_shared/transformers-env';
 import { VAD_SAMPLE_RATE } from './_shared/max-speech-frames';
 import { SegmentInbox, type DecodeTag } from './_shared/segment-inbox';
+import { shouldKeepAsrText } from './_shared/asr-hallucination-guard';
 
 import type {
   GraniteSpeechInitMessage,
@@ -88,6 +89,7 @@ let processor: any = null;
 let model: any = null;
 let currentTask: 'transcribe' | 'translate' = 'transcribe';
 let currentTargetLanguage: string | undefined;
+let filterHallucinations = true;
 /** The detector's segments, decoded one at a time in arrival order; exists once the model is ready. */
 let inbox: SegmentInbox | null = null;
 
@@ -183,7 +185,7 @@ async function runGraniteInferenceSegment(audio: Float32Array, startSample: numb
     const recognitionTimeMs = Math.round(performance.now() - startTime);
     const resultText = accumulated.trim();
 
-    if (resultText) {
+    if (shouldKeepAsrText(resultText, filterHallucinations)) {
       post({
         type: 'result',
         text: resultText,
@@ -230,6 +232,7 @@ async function handleInit(msg: GraniteSpeechInitMessage): Promise<void> {
 
     currentTask = msg.task;
     currentTargetLanguage = msg.targetLanguage;
+    filterHallucinations = msg.filterHallucinations !== false;
 
     // WebGPU warmup: run a tiny inference to compile shaders
     post({ type: 'status', message: 'Warming up WebGPU shaders...' });
@@ -249,7 +252,7 @@ async function handleInit(msg: GraniteSpeechInitMessage): Promise<void> {
 
     // Listen to the detector only now the model is ready: nothing it sends is lost, and
     // nothing is decoded before there is a model to decode on.
-    inbox = new SegmentInbox(msg.segmentPort, runGraniteInferenceSegment, post, reportDecodeError);
+    inbox = new SegmentInbox(msg.segmentPort, runGraniteInferenceSegment, post, reportDecodeError, { filterSilence: filterHallucinations });
 
     const loadTimeMs = Math.round(performance.now() - startTime);
     post({ type: 'ready', loadTimeMs });
@@ -277,6 +280,7 @@ async function handleDispose(): Promise<void> {
   processor = null;
   currentTask = 'transcribe';
   currentTargetLanguage = undefined;
+  filterHallucinations = true;
 
   post({ type: 'disposed' });
 }

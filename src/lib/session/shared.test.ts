@@ -51,4 +51,9 @@ describe('buildSharedSettings', () => {
     expect(buildSharedSettings(participant, pauses, segmentation, false, undefined, td).turnDetection).toEqual(td);
     expect(buildSharedSettings(participant, pauses, segmentation)).not.toHaveProperty('turnDetection');
   });
+
+  it('carries webgpuHallucinationFilter only when explicitly off', () => {
+    expect(buildSharedSettings(participant, pauses, segmentation, false, undefined, undefined, undefined, false).webgpuHallucinationFilter).toBe(false);
+    expect(buildSharedSettings(participant, pauses, segmentation)).not.toHaveProperty('webgpuHallucinationFilter');
+  });
 });

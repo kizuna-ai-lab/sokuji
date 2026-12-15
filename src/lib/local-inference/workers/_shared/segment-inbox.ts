@@ -9,6 +9,7 @@
  * `seq` is monotonic across epochs, so it is only ever compared for identity.
  */
 import type { SegmentEnd } from '../../types';
+import { computeAudioEnergy, isSilentAudio } from './asr-hallucination-guard';
 import { INITIAL_EPOCH, type DetectorOutput, type DetectorSegment, type RecognizerTaken } from './turn-detector-protocol';
 
 /** What a decode learns about its segment besides the audio and where it starts; `seq` is the detector's, for logs. */
@@ -16,6 +17,11 @@ export interface DecodeTag extends SegmentEnd {
   press?: number;
   epoch: number;
   seq: number;
+}
+
+export interface SegmentInboxOptions {
+  /** Drop near-silent segments (RMS + peak below floor) before calling `decode()`, still acknowledging them. Defaults to true. */
+  filterSilence?: boolean;
 }
 
 type Item = DetectorSegment | { type: 'drained'; epoch: number; seq: number };
@@ -26,6 +32,7 @@ export class SegmentInbox {
   private epoch = INITIAL_EPOCH;
   private pumping: Promise<void> | null = null;
   private closed = false;
+  private readonly filterSilence: boolean;
 
   constructor(
     private readonly port: MessagePort,
@@ -36,7 +43,9 @@ export class SegmentInbox {
      * it started, so without this a failed decode is invisible to everyone. Called once per failing segment.
      */
     private readonly onDecodeError: (err: unknown, tag: DecodeTag) => void,
+    options?: SegmentInboxOptions,
   ) {
+    this.filterSilence = options?.filterSilence ?? true;
     port.onmessage = (e: MessageEvent<DetectorOutput>) => this.receive(e.data);
   }
 
@@ -105,6 +114,9 @@ export class SegmentInbox {
       }
       this.ack(item);
       const { audio, start, epoch, seq, press, endedBy, smartTurnProbability } = item;
+      if (this.filterSilence && isSilentAudio(computeAudioEnergy(audio))) {
+        continue;
+      }
       const tag: DecodeTag = {
         epoch, seq, endedBy,
         ...(press !== undefined ? { press } : {}),

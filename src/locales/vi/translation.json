@@ -2142,7 +2142,11 @@
         "groupTheirs": "Điều bên kia nói",
         "groupNotes": "Ghi chú",
         "translateHint": "Tắt = chỉ chép lời"
-      }
+      },
+      "webgpuFilterHeading": "Bộ lọc nhận dạng cục bộ (WebGPU)",
+      "webgpuFilterHint": "Chỉ áp dụng cho nhận dạng cục bộ trên trình duyệt và tiện ích mở rộng — không áp dụng cho bản Native hoặc đám mây",
+      "webgpuFilterLabel": "Lọc ảo giác khi im lặng và vòng lặp giải mã",
+      "webgpuFilterDescription": "Bỏ qua đoạn gần như im lặng, dừng vòng lặp giải mã Qwen3 và ẩn thẻ phi ngôn ngữ cho cả hai phía. Tắt nếu bạn dùng micro quá nhỏ. Có hiệu lực ở lần nhận dạng tiếp theo."
     },
     "general": {
       "basics": "Cài đặt cơ bản",

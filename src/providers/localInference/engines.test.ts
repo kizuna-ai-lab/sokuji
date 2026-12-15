@@ -214,6 +214,24 @@ describe('defaultEngines over the real engine classes', () => {
     port2.close();
   });
 
+  it('ASR: defaults filterHallucinations to true on WebGPU segment recognizers', async () => {
+    const asr = defaultEngines.asr({ modelId: 'cohere-transcribe-webgpu', streaming: false, turnDetection: 'shared' } as any);
+    const { port1, port2 } = new MessageChannel();
+    const wOn = await ready(asr.init('cohere-transcribe-webgpu', { language: 'ja', segmentPort: port1 }));
+    expect(initMessage(wOn)).toMatchObject({ type: 'init', filterHallucinations: true });
+    port1.close();
+    port2.close();
+  });
+
+  it('ASR: forwards filterHallucinations=false to WebGPU segment recognizers when disabled', async () => {
+    const asr = defaultEngines.asr({ modelId: 'cohere-transcribe-webgpu', streaming: false, turnDetection: 'shared' } as any);
+    const { port1, port2 } = new MessageChannel();
+    const wOff = await ready(asr.init('cohere-transcribe-webgpu', { language: 'ja', segmentPort: port1, filterHallucinations: false }));
+    expect(initMessage(wOff)).toMatchObject({ type: 'init', filterHallucinations: false });
+    port1.close();
+    port2.close();
+  });
+
   it('the detector is a TurnDetector', () => {
     const detector = defaultEngines.detector!();
     expect(detector).toBeInstanceOf(TurnDetector);

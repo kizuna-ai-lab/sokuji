@@ -2142,7 +2142,11 @@
         "groupTheirs": "O que o outro lado diz",
         "groupNotes": "Notas",
         "translateHint": "Desligado = só transcrever"
-      }
+      },
+      "webgpuFilterHeading": "Filtro de reconhecimento local (WebGPU)",
+      "webgpuFilterHint": "Apenas para reconhecimento local no navegador e extensão — não afeta Local Native nem fornecedores na nuvem",
+      "webgpuFilterLabel": "Filtrar alucinações no silêncio e ciclos de descodificação",
+      "webgpuFilterDescription": "Ignora segmentos quase silenciosos, interrompe ciclos Qwen3 e oculta etiquetas não vocais em ambos os lados. Desative se usar um microfone muito baixo. Produz efeito no próximo início."
     },
     "general": {
       "basics": "Básico",

@@ -2142,7 +2142,11 @@
         "groupTheirs": "Ce que dit l’autre côté",
         "groupNotes": "Notes",
         "translateHint": "Désactivé = transcription seulement"
-      }
+      },
+      "webgpuFilterHeading": "Filtre de reconnaissance locale (WebGPU)",
+      "webgpuFilterHint": "Reconnaissance locale dans le navigateur et l'extension uniquement — pas Local Native ni les fournisseurs cloud",
+      "webgpuFilterLabel": "Filtrer les hallucinations silencieuses et boucles de décodage",
+      "webgpuFilterDescription": "Ignore les segments presque silencieux, arrête les boucles Qwen3 et masque les balises non vocales des deux côtés. Désactivez-le si votre micro est très faible. Prend effet au prochain démarrage."
     },
     "general": {
       "basics": "Paramètres de base",

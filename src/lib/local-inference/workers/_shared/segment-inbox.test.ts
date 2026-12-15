@@ -10,7 +10,7 @@ function seg(seq: number, extra: Partial<Extract<DetectorOutput, { type: 'segmen
 
 interface Call { seq: number; tag: DecodeTag; start: number; audio: Float32Array; release: () => void }
 
-function setup(opts: { auto?: boolean; throwOn?: number | number[]; syncThrowOn?: number; onDecodeError?: (err: unknown, tag: DecodeTag) => void } = {}) {
+function setup(opts: { auto?: boolean; throwOn?: number | number[]; syncThrowOn?: number; onDecodeError?: (err: unknown, tag: DecodeTag) => void; filterSilence?: boolean } = {}) {
   const { port1: detector, port2: recognizer } = new MessageChannel();
   const taken: RecognizerTaken[] = [];
   detector.onmessage = (e) => taken.push(e.data);
@@ -33,6 +33,7 @@ function setup(opts: { auto?: boolean; throwOn?: number | number[]; syncThrowOn?
     },
     (m) => drained.push(m),
     opts.onDecodeError ?? ((err, tag) => errors.push({ err, tag })),
+    opts.filterSilence !== undefined ? { filterSilence: opts.filterSilence } : undefined,
   );
   const closeAll = () => { detector.close(); recognizer.close(); };
   return { detector, inbox, taken, calls, drained, finished, errors, closeAll };
@@ -211,6 +212,28 @@ describe('SegmentInbox', () => {
     t.calls[0].release(); await p;
     expect(closed).toBe(true);
     expect(t.calls).toHaveLength(1);
+  });
+
+  it('drops near-silent segments before decode while still acking taken and answering drained marks', async () => {
+    const t = s({ auto: true });
+    const silent = new Float32Array(1600).fill(0.001);
+    const speech = new Float32Array(1600).fill(0.05);
+    t.detector.postMessage(seg(1, { audio: silent }));
+    t.detector.postMessage({ type: 'drained', epoch: 1, seq: 2 });
+    t.detector.postMessage(seg(3, { audio: speech }));
+    await tick();
+    expect(t.calls.map((c) => c.seq)).toEqual([3]);
+    expect(t.taken.map((x) => x.seq)).toEqual([1, 3]);
+    expect(t.drained).toEqual([{ type: 'drained', epoch: 1, seq: 2 }]);
+  });
+
+  it('passes near-silent segments to decode when filterSilence is false', async () => {
+    const t = s({ auto: true, filterSilence: false });
+    const silent = new Float32Array(1600).fill(0.001);
+    t.detector.postMessage(seg(1, { audio: silent }));
+    await tick();
+    expect(t.calls.map((c) => c.seq)).toEqual([1]);
+    expect(t.taken.map((x) => x.seq)).toEqual([1]);
   });
 });
 

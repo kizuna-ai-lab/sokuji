@@ -63,6 +63,8 @@ export interface SharedSettings {
   models: readonly ModelOption[];
   /** Turn detection as stored, read at start; absent: the defaults. */
   turnDetection?: TurnDetectionSettings;
+  /** Whether WebGPU local recognizers filter near-silent segments, Qwen3 decode loops, and non-speech-only outputs. Absent: true. */
+  webgpuHallucinationFilter?: boolean;
   /** The app's word list and session background, read at start (spec §9): each builder sends what `wordsFor` gives its service. Absent: none. */
   words?: SessionWords;
   /**

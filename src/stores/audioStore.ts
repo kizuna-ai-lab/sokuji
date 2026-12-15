@@ -33,6 +33,7 @@ const STORAGE_KEYS = {
   IS_NOISE_SUPPRESS_ENABLED: 'audio.isNoiseSuppressEnabled',
   NOISE_SUPPRESSION_MODE: 'audio.noiseSuppressionMode',
   ECHO_CANCELLATION_MODE: 'audio.echoCancellationMode',
+  WEBGPU_HALLUCINATION_FILTER: 'audio.webgpuHallucinationFilter',
   IS_REAL_VOICE_PASSTHROUGH_ENABLED: 'audio.isRealVoicePassthroughEnabled',
   REAL_VOICE_PASSTHROUGH_VOLUME: 'audio.realVoicePassthroughVolume',
   IS_SYSTEM_AUDIO_CAPTURE_ENABLED: 'audio.isSystemAudioCaptureEnabled',
@@ -124,6 +125,8 @@ interface AudioStore {
   realVoicePassthroughVolume: number;
   noiseSuppressionMode: NoiseSuppressionMode;
   echoCancellationMode: EchoCancellationMode;
+  /** Filter near-silent segments, Qwen3 decode loops, and non-speech-only outputs in WebGPU local recognition. On by default. */
+  webgpuHallucinationFilter: boolean;
 
   // Symmetric mode + per-channel mute flags
   mode: AudioMode;
@@ -170,6 +173,7 @@ interface AudioStore {
   setRealVoicePassthroughVolume: (volume: number) => void;
   setNoiseSuppressionMode: (mode: NoiseSuppressionMode) => void;
   setEchoCancellationMode: (mode: EchoCancellationMode) => void;
+  setWebgpuHallucinationFilter: (enabled: boolean) => void;
   setIsLoading: (loading: boolean) => void;
 
   // Mode + mute setters
@@ -310,6 +314,7 @@ const useAudioStore = create<AudioStore>()(
     realVoicePassthroughVolume: 0.2,
     noiseSuppressionMode: 'enhanced' as NoiseSuppressionMode,
     echoCancellationMode: 'all' as EchoCancellationMode,
+    webgpuHallucinationFilter: true,
 
     // Mode + per-channel mute flags
     mode: 'speaker' as AudioMode,
@@ -391,6 +396,11 @@ const useAudioStore = create<AudioStore>()(
     setEchoCancellationMode: (mode) => {
       set({ echoCancellationMode: mode });
       void persistSetting(STORAGE_KEYS.ECHO_CANCELLATION_MODE, mode);
+    },
+
+    setWebgpuHallucinationFilter: (enabled) => {
+      set({ webgpuHallucinationFilter: enabled });
+      void persistSetting(STORAGE_KEYS.WEBGPU_HALLUCINATION_FILTER, enabled);
     },
 
     // Mode + per-channel mute setters
@@ -624,8 +634,14 @@ const useAudioStore = create<AudioStore>()(
 
         const savedOtherSide = await settingsService.getSetting<string | null>(STORAGE_KEYS.OTHER_SIDE, null);
         set({ otherSide: savedOtherSide === 'beside' ? 'beside' : 'meeting' });
-        const savedEchoCancellation = await settingsService.getSetting<string | null>(STORAGE_KEYS.ECHO_CANCELLATION_MODE, null);
-        set({ echoCancellationMode: savedEchoCancellation === 'app' ? 'app' : 'all' });
+        const [savedEchoCancellation, savedHallucinationFilter] = await Promise.all([
+          settingsService.getSetting<string | null>(STORAGE_KEYS.ECHO_CANCELLATION_MODE, null),
+          settingsService.getSetting<boolean | null>(STORAGE_KEYS.WEBGPU_HALLUCINATION_FILTER, null),
+        ]);
+        set({
+          echoCancellationMode: savedEchoCancellation === 'app' ? 'app' : 'all',
+          webgpuHallucinationFilter: savedHallucinationFilter !== false,
+        });
 
         const savedBothPopoverSeen = await settingsService.getSetting<boolean | null>(STORAGE_KEYS.BOTH_POPOVER_SEEN, null);
         set({ bothPopoverSeen: savedBothPopoverSeen === true });
@@ -803,6 +819,8 @@ export const useNoiseSuppressionMode = () => useAudioStore((state) => state.nois
 export const useSetNoiseSuppressionMode = () => useAudioStore((state) => state.setNoiseSuppressionMode);
 export const useEchoCancellationMode = () => useAudioStore((state) => state.echoCancellationMode);
 export const useSetEchoCancellationMode = () => useAudioStore((state) => state.setEchoCancellationMode);
+export const useWebgpuHallucinationFilter = () => useAudioStore((state) => state.webgpuHallucinationFilter);
+export const useSetWebgpuHallucinationFilter = () => useAudioStore((state) => state.setWebgpuHallucinationFilter);
 
 // Backward-compatible wrappers
 export const useIsNoiseSuppressEnabled = () => useAudioStore((state) => state.noiseSuppressionMode !== 'off');

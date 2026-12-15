@@ -2142,7 +2142,11 @@
         "groupTheirs": "Wat de andere kant zegt",
         "groupNotes": "Notities",
         "translateHint": "Uit = alleen transcriberen"
-      }
+      },
+      "webgpuFilterHeading": "Lokaal herkenningsfilter (WebGPU)",
+      "webgpuFilterHint": "Alleen voor lokale herkenning in browser en extensie — niet voor Local Native of cloudproviders",
+      "webgpuFilterLabel": "Stilte-hallucinaties en decodeerlussen filteren",
+      "webgpuFilterDescription": "Slaat vrijwel stille segmenten over, stopt Qwen3-lussen en verbergt niet-spraaktags aan beide kanten. Schakel uit bij een erg zachte microfoon. Geldt vanaf de volgende start."
     },
     "general": {
       "basics": "Basisinstellingen",

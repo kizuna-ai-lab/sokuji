@@ -2142,7 +2142,11 @@
         "groupTheirs": "Co mówi druga strona",
         "groupNotes": "Notatki",
         "translateHint": "Wyłączone = tylko transkrypcja"
-      }
+      },
+      "webgpuFilterHeading": "Lokalny filtr rozpoznawania (WebGPU)",
+      "webgpuFilterHint": "Tylko dla lokalnego rozpoznawania w przeglądarce i rozszerzeniu — bez Local Native i dostawców chmurowych",
+      "webgpuFilterLabel": "Filtruj halucynacje w ciszy i pętle dekodowania",
+      "webgpuFilterDescription": "Pomija niemal bezgłośne fragmenty, przerywa pętle Qwen3 i ukrywa same znaczniki pozasłowne po obu stronach. Wyłącz przy bardzo cichym mikrofonie. Działa od następnego uruchomienia."
     },
     "general": {
       "basics": "Podstawowe",
