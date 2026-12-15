@@ -103,7 +103,7 @@ export interface WhisperAsrInitMessage {
  */
 export type Qwen3AsrInitMessage = WhisperAsrInitMessage;
 
-export type AsrWorkerInMessage = AsrInitMessage | WhisperAsrInitMessage | VoxtralAsrInitMessage | Voxtral3BAsrInitMessage | CohereTranscribeAsrInitMessage | GraniteSpeechInitMessage | AsrAudioMessage | AsrStopMessage | AsrDisposeMessage;
+export type AsrWorkerInMessage = AsrInitMessage | WhisperAsrInitMessage | VoxtralAsrInitMessage | Voxtral3BAsrInitMessage | CohereTranscribeAsrInitMessage | CohereTranscribeV2AsrInitMessage | GraniteSpeechInitMessage | AsrAudioMessage | AsrStopMessage | AsrDisposeMessage;
 
 // ─── ASR Worker Messages (Worker → Main) ─────────────────────────────────────
 
@@ -227,6 +227,11 @@ export interface CohereTranscribeAsrInitMessage {
   ortWasmBaseUrl?: string;
   /** The turn detector's segments for this recognizer (transferred). */
   segmentPort: MessagePort;
+}
+
+export interface CohereTranscribeV2AsrInitMessage extends CohereTranscribeAsrInitMessage {
+  /** Transcript style: `'clean'` (default, removes filler words/disfluencies) or `'verbatim'`. */
+  transcriptMode?: 'clean' | 'verbatim';
 }
 
 export interface Voxtral3BAsrInitMessage {

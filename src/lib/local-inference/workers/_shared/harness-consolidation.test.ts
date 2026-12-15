@@ -69,7 +69,7 @@ describe('Silero worker ortEnv wasmPaths', () => {
 
 // PTT / Push-to-Translate release: no recognizer worker takes a `flush` message any more. The detector turns the
 // release into a segment (a drained press) or a mark (`end`), and the worker decodes or finalizes what it is sent.
-const NO_FLUSH_WORKERS = ['voxtral-webgpu.worker.ts', 'whisper-webgpu.worker.ts', 'cohere-transcribe-webgpu.worker.ts', 'granite-speech-webgpu.worker.ts', 'qwen3-asr-webgpu.worker.ts', 'voxtral-3b-webgpu.worker.ts'];
+const NO_FLUSH_WORKERS = ['voxtral-webgpu.worker.ts', 'whisper-webgpu.worker.ts', 'cohere-transcribe-webgpu.worker.ts', 'cohere-transcribe-v2-webgpu.worker.ts', 'granite-speech-webgpu.worker.ts', 'qwen3-asr-webgpu.worker.ts', 'voxtral-3b-webgpu.worker.ts'];
 
 describe('ASR workers take no flush message', () => {
   it.each(NO_FLUSH_WORKERS)('%s has no flush case and no handleFlush()', (name) => {
@@ -105,8 +105,8 @@ const OWN_SCRIPT = new Set<string>(['sherpa-onnx', 'voxtral-webgpu']);
 const DETECTOR_WORKERS = DETECTOR_WORKER_TYPES.filter((type) => !OWN_SCRIPT.has(type)).map((type) => `${type}.worker.ts`);
 
 describe('each detector-type worker decodes through SegmentInbox, never from an audio handler (#470)', () => {
-  it('lists the five', () => {
-    expect(DETECTOR_WORKERS).toHaveLength(5);
+  it('lists the six', () => {
+    expect(DETECTOR_WORKERS).toHaveLength(6);
   });
 
   it.each(DETECTOR_WORKERS)('%s', (name) => {
