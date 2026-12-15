@@ -232,6 +232,7 @@ export function readShapeFromStores(auth: AuthContext): RunShape | null {
       { entries: useWordList.getState().entries, background: useWordList.getState().background },
       useTurnDetectionStore.getState().settings,
       appSpeed.read(),
+      useAudioStore.getState().webgpuHallucinationFilter,
     ),
     auth,
     account,

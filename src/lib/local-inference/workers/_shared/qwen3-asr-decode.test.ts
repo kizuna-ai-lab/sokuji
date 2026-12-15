@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { argmax, f16ToF32, f32ToF16, f32ToF16Fallback, greedyDecode, type DecodeDeps, type RunnableSession, type RunnableTensor } from './qwen3-asr-decode';
+import { argmax, detectTokenRepetition, f16ToF32, f32ToF16, f32ToF16Fallback, greedyDecode, type DecodeDeps, type RunnableSession, type RunnableTensor } from './qwen3-asr-decode';
 
 const HIDDEN = 4;
 const VOCAB = 10;
@@ -84,6 +84,46 @@ describe('greedyDecode', () => {
     expect(call).toBeDefined();
     expect(call![1]).toBeInstanceOf(Uint16Array);
     expect(Array.from(f16ToF32(call![1] as Uint16Array))).toEqual([0.5, -1, 2, 0]);
+  });
+
+  it('aborts runaway token repetition loops after 8 repeats, trims duplicates, and disposes KV cache', async () => {
+    // Prefix [1, 2], then degenerate 2-token loop [3, 4] repeated 30 times.
+    const seq = [1, 2, ...Array.from({ length: 60 }, (_, i) => (i % 2 === 0 ? 3 : 4))];
+    const { deps, stepRun } = makeDeps(seq);
+    const r = await greedyDecode(deps, new Float32Array(HIDDEN), 1, HIDDEN, new Set([EOS]), 128);
+    // Stops after 8 copies of [3, 4] (18 tokens total), keeping only one [3, 4].
+    expect(r.ids).toEqual([1, 2, 3, 4]);
+    expect(stepRun).toHaveBeenCalledTimes(17);
+    const last = (await stepRun.mock.results[16].value) as { present_keys: { dispose: ReturnType<typeof vi.fn> }; present_values: { dispose: ReturnType<typeof vi.fn> } };
+    expect(last.present_keys.dispose).toHaveBeenCalledTimes(1);
+    expect(last.present_values.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips loop termination when stopOnRepetition is false', async () => {
+    const seq = [1, 2, ...Array.from({ length: 20 }, (_, i) => (i % 2 === 0 ? 3 : 4)), EOS];
+    const { deps } = makeDeps(seq);
+    const r = await greedyDecode(deps, new Float32Array(HIDDEN), 1, HIDDEN, new Set([EOS]), 64, false);
+    expect(r.ids).toEqual(seq);
+  });
+
+  it('detects 1-gram (16 repeats) and 2–12 token loops (8 repeats) at the exact boundaries', () => {
+    // Digit-split numbers repeat one token legitimately: 100000000 is "1" and eight "0" tokens, and a
+    // run of zeros must not pass as a multi-token unit ("00" x 8) either. Sixteen identical tokens is a loop.
+    expect(detectTokenRepetition([1, ...Array<number>(8).fill(0)])).toBeNull();
+    expect(detectTokenRepetition([1, ...Array<number>(15).fill(0)])).toBeNull();
+    expect(detectTokenRepetition([1, ...Array<number>(16).fill(0)])).toBe(2);
+    // 2-token unit: 7 repeats is kept, 8 repeats stops and keeps 1 copy.
+    const pair = [3, 4];
+    expect(detectTokenRepetition([1, ...Array.from({ length: 7 }, () => pair).flat()])).toBeNull();
+    expect(detectTokenRepetition([1, ...Array.from({ length: 8 }, () => pair).flat()])).toBe(3);
+    // 5-token phrase: 7 repeats is kept, 8 repeats stops and keeps 1 copy.
+    const phrase = [1, 2, 3, 4, 5];
+    expect(detectTokenRepetition([7, ...Array.from({ length: 7 }, () => phrase).flat()])).toBeNull();
+    expect(detectTokenRepetition([7, ...Array.from({ length: 8 }, () => phrase).flat()])).toBe(6);
+    // Respects startIndex so prefix tokens are excluded.
+    const fives = Array<number>(16).fill(5);
+    expect(detectTokenRepetition(fives)).toBe(1);
+    expect(detectTokenRepetition(fives, 1)).toBeNull();
   });
 });
 

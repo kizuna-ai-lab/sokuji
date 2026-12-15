@@ -19,6 +19,7 @@ export function buildSharedSettings(
   words?: SessionWords,
   turnDetection?: TurnDetectionSettings,
   speed: PlaybackSpeed = SPEED_OFF,
+  webgpuHallucinationFilter = true,
 ): Omit<SharedSettings, 'models'> {
   const hasWords = !!words && (words.entries.length > 0 || words.background.trim() !== '');
   return {
@@ -29,5 +30,6 @@ export function buildSharedSettings(
     ...(faceToFace ? { faceToFace: true } : {}),
     ...(hasWords ? { words } : {}),
     ...(turnDetection ? { turnDetection } : {}),
+    ...(webgpuHallucinationFilter === false ? { webgpuHallucinationFilter: false } : {}),
   };
 }

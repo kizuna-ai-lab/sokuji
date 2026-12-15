@@ -1,6 +1,7 @@
 // "Local models and storage" lists what is downloaded whatever provider is selected (PR review).
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, fireEvent } from '@testing-library/react';
+import useAudioStore from '../../stores/audioStore';
 
 const scan = vi.hoisted(() => ({ initialize: vi.fn(async () => {}), initialized: false }));
 vi.mock('../../stores/modelStore', () => ({
@@ -56,5 +57,17 @@ describe('audio', () => {
     expect(container.firstElementChild?.textContent).toMatch(/^Microphone, speech and the other side's audio/);
     expect(getAllByTestId(/microphone|speech|their-audio/).map((e) => e.dataset.testid)).toEqual(['microphone', 'speech', 'their-audio']);
     expect(queryByRole('group', { name: 'Translation mode' })).toBeNull();
+  });
+
+  it('renders the WebGPU hallucination filter toggle outside Microphone, on by default, and toggles audioStore', () => {
+    useAudioStore.setState({ webgpuHallucinationFilter: true });
+    const { container, getByRole } = render(<AudioCategory locked={false} />);
+    const toggle = getByRole('switch');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(container.querySelector('[data-testid="microphone"]')?.contains(toggle)).toBe(false);
+    fireEvent.click(toggle);
+    expect(useAudioStore.getState().webgpuHallucinationFilter).toBe(false);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    useAudioStore.setState({ webgpuHallucinationFilter: true });
   });
 });

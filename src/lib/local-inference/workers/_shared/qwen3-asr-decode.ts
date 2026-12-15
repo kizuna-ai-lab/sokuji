@@ -125,6 +125,54 @@ export function argmax(a: ArrayLike<number>): number {
   return best;
 }
 
+/** Longest token n-gram period inspected for degenerate ASR decoder repetition loops. */
+const MAX_REPEAT_PERIOD = 12;
+
+/**
+ * Repeats a single token must reach before it counts as a loop. Tokenizers that split numbers into single digits
+ * (Qwen's does) emit legitimate runs of the same token: "100000000" is one "1" and eight "0" tokens. Sixteen identical
+ * tokens is past any number a meeting says, and a real one-token loop costs only a few extra decode steps to reach it.
+ */
+const MIN_SINGLE_TOKEN_REPEATS = 16;
+
+/** Repeats a 2–12 token unit must reach before stopping Qwen3 greedy decode. */
+const MIN_MULTI_TOKEN_REPEATS = 8;
+
+/** True when every token of `ids[start, start + period)` is the same: a single-token run, not a phrase. */
+function isUniformUnit(ids: readonly number[], start: number, period: number): boolean {
+  for (let i = 1; i < period; i++) if (ids[start + i] !== ids[start]) return false;
+  return true;
+}
+
+/**
+ * Detects a consecutive repeating token n-gram at the tail of `ids` (starting at `startIndex`
+ * so any fixed prefix tokens can be excluded). Returns the truncated length keeping a single
+ * copy of the repeated pattern, or `null` when no loop is present. A multi-token unit made of one
+ * repeated token is left to the single-token rule, so a long digit run never passes as "00" × 8.
+ */
+export function detectTokenRepetition(ids: readonly number[], startIndex = 0): number | null {
+  const len = ids.length - startIndex;
+  for (let period = 1; period <= MAX_REPEAT_PERIOD; period++) {
+    const minRepeats = period === 1 ? MIN_SINGLE_TOKEN_REPEATS : MIN_MULTI_TOKEN_REPEATS;
+    if (len < period * minRepeats) continue;
+    const tailStart = ids.length - period;
+    if (period > 1 && isUniformUnit(ids, tailStart, period)) continue;
+    let repeated = true;
+    for (let r = 1; r < minRepeats; r++) {
+      const base = tailStart - r * period;
+      for (let i = 0; i < period; i++) {
+        if (ids[base + i] !== ids[tailStart + i]) {
+          repeated = false;
+          break;
+        }
+      }
+      if (!repeated) break;
+    }
+    if (repeated) return ids.length - period * (minRepeats - 1);
+  }
+  return null;
+}
+
 export async function greedyDecode(
   deps: DecodeDeps,
   promptEmbeds: Float32Array,
@@ -132,6 +180,7 @@ export async function greedyDecode(
   hidden: number,
   eos: Set<number>,
   maxTokens: number,
+  stopOnRepetition = true,
 ): Promise<DecodeResult> {
   const embType = deps.init.inputTypes.input_embeds ?? 'float32';
   const stepEmbType = deps.step.inputTypes.input_embeds ?? embType;
@@ -169,6 +218,13 @@ export async function greedyDecode(
       ids.push(next);
       pos++;
       steps++;
+      if (stopOnRepetition) {
+        const cutLen = detectTokenRepetition(ids);
+        if (cutLen !== null) {
+          ids.length = cutLen;
+          break;
+        }
+      }
     }
   } finally {
     pastK.dispose?.();

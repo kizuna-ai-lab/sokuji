@@ -22,6 +22,7 @@
 import { InferenceSession, Tensor, env as ortEnv } from './_shared/onnxruntime-webgpu';
 import { VAD_SAMPLE_RATE } from './_shared/max-speech-frames';
 import { SegmentInbox, type DecodeTag } from './_shared/segment-inbox';
+import { shouldKeepAsrText } from './_shared/asr-hallucination-guard';
 import { logMel, MIN_MEL_INPUT_SAMPLES, type MelFilterbank } from './_shared/log-mel';
 import { createBpeDecoder, type BpeDecoder } from './_shared/bpe-decoder';
 import {
@@ -76,6 +77,7 @@ interface LoadedModel {
 }
 
 let model: LoadedModel | null = null;
+let filterHallucinations = true;
 /** The detector's segments, decoded one at a time in arrival order; exists once the model is ready. */
 let inbox: SegmentInbox | null = null;
 
@@ -165,13 +167,13 @@ async function transcribeSegment(audio: Float32Array, startSample: number, tag: 
         return row;
       },
     };
-    const gen = await greedyDecode(deps, promptEmbeds, ids.length, m.hidden, m.eos, m.cfg.prompt.max_new_tokens);
+    const gen = await greedyDecode(deps, promptEmbeds, ids.length, m.hidden, m.eos, m.cfg.prompt.max_new_tokens, filterHallucinations);
 
     const { textIds } = splitGenerated(gen.ids, m.cfg);
     const text = m.decoder.decode(textIds).trim();
     const recognitionTimeMs = Math.round(performance.now() - startTime);
 
-    if (!warmup && text) {
+    if (!warmup && shouldKeepAsrText(text, filterHallucinations)) {
       post({ type: 'result', text, startSample, durationMs, recognitionTimeMs, ...tag });
     }
     void forced;
@@ -271,13 +273,15 @@ async function handleInit(msg: Qwen3AsrInitMessage): Promise<void> {
       forceLang: normalizeLangForPrefix(msg.language, cfg),
     };
 
+    filterHallucinations = msg.filterHallucinations !== false;
+
     // WebGPU warmup: compile the shaders on 1 s of silence so the first utterance is not slow.
     post({ type: 'status', message: 'Warming up WebGPU shaders...' });
     await transcribeSegment(new Float32Array(VAD_SAMPLE_RATE), 0, null, true);
 
     // Listen to the detector only now the model is ready (the warm-up above ran before the inbox
     // existed): nothing it sends is lost, and nothing is decoded before there is a model to decode on.
-    inbox = new SegmentInbox(msg.segmentPort, transcribeSegment, post, reportDecodeError);
+    inbox = new SegmentInbox(msg.segmentPort, transcribeSegment, post, reportDecodeError, { filterSilence: filterHallucinations });
 
     const loadTimeMs = Math.round(performance.now() - startTime);
     post({ type: 'ready', loadTimeMs });
@@ -298,6 +302,7 @@ async function handleDispose(): Promise<void> {
 
   const m = model;
   model = null;
+  filterHallucinations = true;
 
   if (m) {
     await Promise.all([m.encoder.release(), m.decoderInit.release(), m.decoderStep.release()]).catch(() => undefined);

@@ -2142,7 +2142,11 @@
         "groupTheirs": "상대가 말하는 것",
         "groupNotes": "메모",
         "translateHint": "끄면 = 전사만"
-      }
+      },
+      "webgpuFilterHeading": "로컬 음성 인식 필터 (WebGPU)",
+      "webgpuFilterHint": "브라우저 및 확장 프로그램의 로컬 인식에만 적용됩니다(네이티브 및 클라우드 제외)",
+      "webgpuFilterLabel": "무음 환각 및 디코딩 루프 필터링",
+      "webgpuFilterDescription": "거의 무음인 구간을 건너뛰고 Qwen3 디코딩 루프를 중지하며 비음성 태그만 있는 출력을 숨깁니다(양쪽 모두 적용). 마이크 입력이 매우 작으면 끄세요. 다음 인식 시작부터 적용됩니다."
     },
     "general": {
       "basics": "기본 설정",

@@ -2142,7 +2142,11 @@
         "groupTheirs": "Yang diucapkan pihak lain",
         "groupNotes": "Catatan",
         "translateHint": "Nonaktif = hanya transkripsi"
-      }
+      },
+      "webgpuFilterHeading": "Filter pengenalan lokal (WebGPU)",
+      "webgpuFilterHint": "Hanya untuk pengenalan lokal di browser dan ekstensi — bukan Local Native atau penyedia cloud",
+      "webgpuFilterLabel": "Filter halusinasi hening dan loop dekode",
+      "webgpuFilterDescription": "Melewati segmen hampir hening, menghentikan loop Qwen3, dan menyembunyikan tag non-ucapan di kedua sisi. Matikan jika mikrofon sangat pelan. Berlaku saat pengenalan dimulai lagi."
     },
     "general": {
       "basics": "Pengaturan dasar",

@@ -31,6 +31,7 @@ import {
 import { initTransformersEnv } from './_shared/transformers-env';
 import { VAD_SAMPLE_RATE } from './_shared/max-speech-frames';
 import { SegmentInbox, type DecodeTag } from './_shared/segment-inbox';
+import { shouldKeepAsrPartial, shouldKeepAsrText } from './_shared/asr-hallucination-guard';
 
 import type {
   Voxtral3BAsrInitMessage,
@@ -77,6 +78,7 @@ function post(msg: StreamingAsrWorkerOutMessage) {
 let model: any = null;            // VoxtralForConditionalGeneration instance
 let processor: any = null;        // VoxtralProcessor instance
 let currentLanguage: string | undefined;
+let filterHallucinations = true;
 /** The detector's segments, decoded one at a time in arrival order; exists once the model is ready. */
 let inbox: SegmentInbox | null = null;
 
@@ -133,7 +135,9 @@ async function runVoxtral3B(audio: Float32Array, startSample: number, tag: Decod
       skip_special_tokens: true,
       callback_function: (token: string) => {
         accumulatedText += token;
-        post({ type: 'partial', text: accumulatedText, press: tag.press, epoch: tag.epoch });
+        if (shouldKeepAsrPartial(accumulatedText, filterHallucinations)) {
+          post({ type: 'partial', text: accumulatedText, press: tag.press, epoch: tag.epoch });
+        }
       },
     });
 
@@ -160,7 +164,7 @@ async function runVoxtral3B(audio: Float32Array, startSample: number, tag: Decod
       // Keep accumulatedText as finalText
     }
 
-    if (finalText) {
+    if (shouldKeepAsrText(finalText, filterHallucinations)) {
       post({
         type: 'result',
         text: finalText,
@@ -208,6 +212,7 @@ async function handleInit(msg: Voxtral3BAsrInitMessage): Promise<void> {
     });
 
     currentLanguage = msg.language;
+    filterHallucinations = msg.filterHallucinations !== false;
 
     // 4. Log chosen language hint for operator visibility
     const langCode = normalizeToIso639_1(currentLanguage);
@@ -241,7 +246,7 @@ async function handleInit(msg: Voxtral3BAsrInitMessage): Promise<void> {
 
     // 6. Listen to the detector only now the model is ready: nothing it sends is lost, and
     // nothing is decoded before there is a model to decode on.
-    inbox = new SegmentInbox(msg.segmentPort, runVoxtral3B, post, reportDecodeError);
+    inbox = new SegmentInbox(msg.segmentPort, runVoxtral3B, post, reportDecodeError, { filterSilence: filterHallucinations });
 
     const loadTimeMs = Math.round(performance.now() - startTime);
     post({ type: 'ready', loadTimeMs });
@@ -261,6 +266,7 @@ async function handleDispose(): Promise<void> {
   // then run against the model released below.
   await inbox?.close();
   inbox = null;
+  filterHallucinations = true;
 
   // Dispose model and processor
   if (model) {

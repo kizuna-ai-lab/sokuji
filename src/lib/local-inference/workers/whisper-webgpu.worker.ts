@@ -20,6 +20,7 @@ import {
 import {initTransformersEnv} from './_shared/transformers-env';
 import {VAD_SAMPLE_RATE} from './_shared/max-speech-frames';
 import {SegmentInbox, type DecodeTag} from './_shared/segment-inbox';
+import {computeAudioEnergy, shouldKeepAsrText} from './_shared/asr-hallucination-guard';
 
 import type {
   WhisperAsrInitMessage,
@@ -74,6 +75,7 @@ function vadLog(...args: unknown[]) {
 
 let transcriber: AutomaticSpeechRecognitionPipeline | null = null;
 let currentLanguage: string | undefined;
+let filterHallucinations = true;
 /** The detector's segments, decoded one at a time in arrival order; exists once the model is ready. */
 let inbox: SegmentInbox | null = null;
 
@@ -144,13 +146,8 @@ async function hasWebGPU(): Promise<boolean> {
  */
 async function runWhisperSegment(audio: Float32Array, startSample: number, tag: DecodeTag): Promise<void> {
   if (!transcriber) return;
-
   const durationMs = Math.round((audio.length / VAD_SAMPLE_RATE) * 1000);
-
-  // Compute RMS energy for diagnostic purposes
-  let sumSq = 0;
-  for (let i = 0; i < audio.length; i++) sumSq += audio[i] * audio[i];
-  const rms = Math.sqrt(sumSq / audio.length);
+  const { rms } = computeAudioEnergy(audio);
   vadLog('WHISPER_INPUT samples=', audio.length, 'dur=', durationMs, 'ms rms=', rms.toFixed(5));
 
   const startTime = performance.now();
@@ -173,7 +170,7 @@ async function runWhisperSegment(audio: Float32Array, startSample: number, tag: 
     vadLog('WHISPER_OUTPUT text=', JSON.stringify(text), 'dur=', durationMs,
       'ms recog=', recognitionTimeMs, 'ms rms=', rms.toFixed(5));
 
-    if (text) {
+    if (shouldKeepAsrText(text, filterHallucinations)) {
       post({
         type: 'result',
         text,
@@ -232,6 +229,7 @@ async function handleInit(msg: WhisperAsrInitMessage): Promise<void> {
     })) as AutomaticSpeechRecognitionPipeline;
 
     currentLanguage = msg.language;
+    filterHallucinations = msg.filterHallucinations !== false;
 
     // 5. WebGPU warmup: compile GPU shaders by running a tiny inference
     if (webgpuAvailable) {
@@ -253,7 +251,7 @@ async function handleInit(msg: WhisperAsrInitMessage): Promise<void> {
 
     // 6. Listen to the detector only now the model is ready: nothing it sends is lost, and
     // nothing is decoded before there is a pipeline to decode on.
-    inbox = new SegmentInbox(msg.segmentPort, runWhisperSegment, post, reportDecodeError);
+    inbox = new SegmentInbox(msg.segmentPort, runWhisperSegment, post, reportDecodeError, {filterSilence: filterHallucinations});
 
     const loadTimeMs = Math.round(performance.now() - startTime);
     post({type: 'ready', loadTimeMs});
@@ -280,6 +278,7 @@ async function handleDispose(): Promise<void> {
     await (activeTranscriber as any).dispose?.();
     currentLanguage = undefined;
   }
+  filterHallucinations = true;
 
   post({type: 'disposed'});
 }

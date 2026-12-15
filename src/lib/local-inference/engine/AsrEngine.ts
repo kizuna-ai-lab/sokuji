@@ -65,7 +65,13 @@ export class AsrEngine {
    * @param segmentPort - The turn detector's segments for a WebGPU recognizer, transferred with its init message
    * @returns Promise that resolves with load time when ready
    */
-  async init(modelId: string, language?: string, taskConfig?: { task: 'transcribe' | 'translate'; targetLanguage?: string }, segmentPort?: MessagePort): Promise<{ loadTimeMs: number }> {
+  async init(
+    modelId: string,
+    language?: string,
+    taskConfig?: { task: 'transcribe' | 'translate'; targetLanguage?: string },
+    segmentPort?: MessagePort,
+    filterHallucinations = true,
+  ): Promise<{ loadTimeMs: number }> {
     const model = getManifestEntry(modelId);
     if (!model || model.type !== 'asr') {
       const available = getManifestByType('asr').map(m => m.id).join(', ');
@@ -240,6 +246,7 @@ export class AsrEngine {
         dtype,
         ortWasmBaseUrl: new URL('./wasm/ort/', window.location.href).href,
         segmentPort,
+        filterHallucinations,
       }, [segmentPort]);
     } else if (workerType === 'granite-speech-webgpu') {
       ready = await session.start({
@@ -252,6 +259,7 @@ export class AsrEngine {
         dtype,
         ortWasmBaseUrl: new URL('./wasm/ort/', window.location.href).href,
         segmentPort,
+        filterHallucinations,
       }, [segmentPort]);
     } else {
       // sherpa-onnx: dataFileUrls/dataPackageMetadata were loaded above,

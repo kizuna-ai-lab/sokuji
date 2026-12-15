@@ -2142,7 +2142,11 @@
         "groupTheirs": "Apa yang dikatakan pihak lain",
         "groupNotes": "Nota",
         "translateHint": "Mati = hanya salin pertuturan"
-      }
+      },
+      "webgpuFilterHeading": "Penapis pengecaman setempat (WebGPU)",
+      "webgpuFilterHint": "Hanya untuk pengecaman setempat dalam pelayar dan sambungan — bukan Local Native atau penyedia awan",
+      "webgpuFilterLabel": "Tapis halusinasi senyap dan gelung nyahkod",
+      "webgpuFilterDescription": "Melangkau segmen hampir senyap, menghentikan gelung Qwen3 dan menyembunyikan tag bukan pertuturan untuk kedua-dua pihak. Matikan jika mikrofon sangat perlahan. Berkuat kuasa pada permulaan seterusnya."
     },
     "general": {
       "basics": "Tetapan asas",

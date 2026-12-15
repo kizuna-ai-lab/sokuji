@@ -27,6 +27,8 @@ export interface AsrInit {
   punctuationEndpoint?: boolean;
   /** The turn detector's port: segments for a segment recognizer (WebGPU, sherpa offline), audio and marks for Voxtral 4B; transferred. Required by the WebGPU ones, ignored by an own-turns one. */
   segmentPort?: MessagePort;
+  /** Whether WebGPU segment recognizers filter near-silent segments, Qwen3 decode loops, and non-speech-only outputs. Absent: true. */
+  filterHallucinations?: boolean;
 }
 
 /** An utterance the ASR finished: the engine's own shape. */
@@ -89,11 +91,17 @@ function asrOver(engine: AsrEngine | StreamingAsrEngine): AsrLike {
     onDrained: null,
     onError: null,
     onFatal: null,
-    async init(modelId, { vadConfig, language, translateTo, punctuationEndpoint, segmentPort }) {
+    async init(modelId, { vadConfig, language, translateTo, punctuationEndpoint, segmentPort, filterHallucinations }) {
       if (engine instanceof StreamingAsrEngine) {
         await engine.init(modelId, { language, vadConfig, punctuationEndpoint: punctuationEndpoint ?? true, segmentPort });
       } else {
-        await engine.init(modelId, language, translateTo ? { task: 'translate', targetLanguage: translateTo } : undefined, segmentPort);
+        await engine.init(
+          modelId,
+          language,
+          translateTo ? { task: 'translate', targetLanguage: translateTo } : undefined,
+          segmentPort,
+          filterHallucinations,
+        );
       }
     },
     // A recognizer on the detector is fed segments, not audio: only an own-turns (streaming) engine takes either.

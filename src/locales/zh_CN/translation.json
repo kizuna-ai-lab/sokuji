@@ -2142,7 +2142,11 @@
         "groupTheirs": "对方说的",
         "groupNotes": "纪要",
         "translateHint": "关掉＝只转写"
-      }
+      },
+      "webgpuFilterHeading": "本地语音识别过滤（WebGPU）",
+      "webgpuFilterHint": "仅适用于浏览器与扩展的本地识别，不影响原生引擎或云端服务",
+      "webgpuFilterLabel": "过滤静音幻觉与解码循环",
+      "webgpuFilterDescription": "跳过近乎静音的片段、中止 Qwen3 重复循环并隐藏仅含非语音标签的输出（双方均生效）。如果你的麦克风音量很低，请关闭此项。下次开始识别时生效。"
     },
     "general": {
       "basics": "基本设置",
