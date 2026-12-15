@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Play, User, Users, VolumeX } from 'lucide-react';
 import type { Ear } from '../MainPanel/useFaceToFace';
@@ -272,6 +272,11 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
   // The tint marks only the row that holds the karaoke boundary — not every
   // row of a segment lit is on, or a row karaoke has already passed.
   const isPlayingRow = upTo !== undefined && ((upTo >= row.start && upTo < row.end) || (item.endsSegment && upTo >= row.end));
+  // Playback starting during the settle ends its glow and morph for good: once the playing tint
+  // and karaoke leave, neither may start again from its first frame and then vanish when it ends.
+  const [playedDuringSettle, setPlayedDuringSettle] = useState(false);
+  if (!settled && playedDuringSettle) setPlayedDuringSettle(false);
+  else if (settled && isPlayingRow && !playedDuringSettle) setPlayedDuringSettle(true);
 
   const notPlayed = t(
     'faceToFace.notPlayed',
@@ -295,7 +300,7 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
           </div>
         </div>
       )}
-      <div className={`row-body${isPlayingRow ? ' playing' : ''}${settled && highlightEnabled ? ' is-settled' : ''}`}>
+      <div className={`row-body${isPlayingRow ? ' playing' : ''}${settled && highlightEnabled && !playedDuringSettle ? ' is-settled' : ''}`}>
         {compact && item.header && (
           <span className={`row-role-dot source-${leg}`} role="img" aria-label={scopeName} />
         )}
@@ -307,7 +312,7 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
           <span className="row-text__flow">
             {pieces ? (
               <RubyText pieces={pieces} played={played} stable={stable} />
-            ) : played <= 0 && settled?.changed && stable >= text.length ? (
+            ) : played <= 0 && !playedDuringSettle && settled?.changed && stable >= text.length ? (
               <>
                 {settled.prefix > 0 && <span>{text.slice(0, settled.prefix)}</span>}
                 <span className="row-text__morph">{text.slice(settled.prefix)}</span>

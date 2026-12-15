@@ -647,6 +647,26 @@ describe('ConversationList — open to closed motion', () => {
     expect(container.querySelector('.row-body.is-settled')).toBeNull();
   });
 
+  it('does not restart the settle glow or text morph after playback starts and ends during the settle', () => {
+    vi.useFakeTimers();
+    const draft = rowItem({ row: row({ text: 'Draft line with words.', end: 22, final: false }) });
+    const finalized = rowItem({ row: row({ text: 'Draft line with more words.', end: 27, final: true }) });
+    const { container, rerender } = render(<ConversationList {...props({ items: [draft], newItemHighlightEnabled: true })} />);
+    rerender(<ConversationList {...props({ items: [finalized], newItemHighlightEnabled: true })} />);
+    expect(container.querySelector('.row-body.is-settled')).not.toBeNull();
+
+    // Playback reaches the row during the settle: the playing tint takes over and the glow is over.
+    rerender(<ConversationList {...props({ items: [finalized], newItemHighlightEnabled: true, lit: new Map([['s:speaker:2', 10]]) })} />);
+    expect(container.querySelector('.row-body.playing')).not.toBeNull();
+    expect(container.querySelector('.row-body.is-settled')).toBeNull();
+
+    // Playback ends before the settle window does: neither the glow nor the text morph starts again.
+    rerender(<ConversationList {...props({ items: [finalized], newItemHighlightEnabled: true })} />);
+    expect(container.querySelector('.row-body.is-settled')).toBeNull();
+    expect(container.querySelector('.row-text__morph')).toBeNull();
+    expect(container.querySelector('.row-text.tr')?.textContent).toBe('Draft line with more words.');
+  });
+
   it('runs no settle glow when the highlight switch is off, but still morphs the changed suffix', () => {
     const draftText = 'Draft line with words.';
     const finalText = 'Draft line with more words.';
