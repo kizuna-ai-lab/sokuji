@@ -271,6 +271,28 @@ describe('SubtitleBody — compact, people', () => {
     }
   });
 
+  it('keeps the settle glow when the final text changes again, and only stops the morph', () => {
+    vi.useFakeTimers();
+    try {
+      const openRow = { ...row('t4', 0, 0, 'Draft text', 'translation'), final: false };
+      const closedRow = { ...row('t4', 0, 0, 'Draft text updated', 'translation'), final: true };
+      const laterRow = { ...row('t4', 0, 0, 'Draft text updated again', 'translation'), final: true };
+      const { container, rerender } = render(<SubtitleBody {...props({ entries: [exchange('e4', [], [openRow])], newItemHighlightEnabled: true })} />);
+      rerender(<SubtitleBody {...props({ entries: [exchange('e4', [], [closedRow])], newItemHighlightEnabled: true })} />);
+      expect(container.querySelector('.subtitle-stream__item--settled')).not.toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')?.textContent).toBe(' updated');
+
+      rerender(<SubtitleBody {...props({ entries: [exchange('e4', [], [laterRow])], newItemHighlightEnabled: true })} />);
+      expect(container.querySelector('.subtitle-stream__item--settled')).not.toBeNull();
+      expect(container.querySelector('.subtitle-stream__morph')).toBeNull();
+
+      act(() => { vi.advanceTimersByTime(DRAFT_SETTLE_MS); });
+      expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('draws no settle glow when the highlight switch is off, but still morphs the changed suffix', () => {
     vi.useFakeTimers();
     try {
@@ -294,8 +316,10 @@ describe('SubtitleBody — compact, people', () => {
     expect(css).toMatch(/\.subtitle-stream\.expanded \.row-body\.is-settled:not\(\.playing\)\s*\{[^}]*animation:\s*subtitle-row-clipped-badge[^;]*, row-settle-glow/);
     expect(css).toMatch(/animation-timeline:\s*--subtitle-row,\s*auto/);
     expect(css).toMatch(/--row-settle-glow-color:\s*var\(--subtitle-highlight-overlay\)/);
-    // The compact settle glow takes the subtitle highlight colour too.
-    expect(css).toMatch(/@keyframes subtitle-item-settle\s*\{[^}]*background-color:\s*var\(--subtitle-highlight-overlay\)/);
+    // The compact settle glow takes the subtitle highlight colour too, and the class outlives the animation.
+    const settleKeyframes = css.match(/@keyframes subtitle-item-settle\s*\{[\s\S]*?\n\}/)?.[0] ?? '';
+    expect(settleKeyframes).toContain('var(--subtitle-highlight-overlay)');
+    expect(DRAFT_SETTLE_MS).toBeGreaterThanOrEqual(1300);
   });
 
   it('matches base selector specificity in reduced-motion overrides for settle and morph animations', async () => {

@@ -629,6 +629,24 @@ describe('ConversationList — open to closed motion', () => {
     expect(textEl.style.minHeight).toBe('');
   });
 
+  it('keeps the settle glow when the final text changes again, and only stops the morph', () => {
+    vi.useFakeTimers();
+    const draft = rowItem({ row: row({ text: 'Draft line with words.', end: 22, final: false }) });
+    const finalized = rowItem({ row: row({ text: 'Draft line with more words.', end: 27, final: true }) });
+    const later = rowItem({ row: row({ text: 'Draft line with more words, again.', end: 34, final: true }) });
+    const { container, rerender } = render(<ConversationList {...props({ items: [draft], newItemHighlightEnabled: true })} />);
+    rerender(<ConversationList {...props({ items: [finalized], newItemHighlightEnabled: true })} />);
+    expect(container.querySelector('.row-body.is-settled')).not.toBeNull();
+    expect(container.querySelector('.row-text__morph')?.textContent).toBe('more words.');
+
+    rerender(<ConversationList {...props({ items: [later], newItemHighlightEnabled: true })} />);
+    expect(container.querySelector('.row-body.is-settled')).not.toBeNull();
+    expect(container.querySelector('.row-text__morph')).toBeNull();
+
+    act(() => { vi.advanceTimersByTime(DRAFT_SETTLE_MS); });
+    expect(container.querySelector('.row-body.is-settled')).toBeNull();
+  });
+
   it('runs no settle glow when the highlight switch is off, but still morphs the changed suffix', () => {
     const draftText = 'Draft line with words.';
     const finalText = 'Draft line with more words.';

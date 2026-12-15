@@ -13,8 +13,8 @@ export interface DraftSettle {
   changed: boolean;
 }
 
-/** How long a settle lasts: past the suffix morph (220 ms) and the glow (450 ms) both surfaces run. */
-export const DRAFT_SETTLE_MS = 600;
+/** How long a settle lasts: past the suffix morph (220 ms) and the glow (1200 ms) both surfaces run. */
+export const DRAFT_SETTLE_MS = 1400;
 
 /**
  * The settle of a translation that was open and has just closed, or null. Set in a layout effect, so the frame
@@ -34,7 +34,8 @@ export function useDraftSettle(active: boolean, open: boolean, text: string): Dr
       return;
     }
     if (!prev.open) {
-      if (prev.text !== text) setSettle(null);
+      // A later update of the final text stops only the suffix morph; the settle (and its glow) runs on.
+      if (prev.text !== text) setSettle((s) => (s ? { ...s, changed: false } : null));
       return;
     }
     const changed = prev.text !== text;

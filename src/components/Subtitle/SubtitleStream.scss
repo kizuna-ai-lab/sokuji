@@ -123,7 +123,7 @@
   }
 
   .subtitle-stream__item--settled {
-    animation: subtitle-item-settle 450ms ease-out both;
+    animation: subtitle-item-settle 1200ms ease-in-out both;
   }
 
   .subtitle-stream__morph {
@@ -207,7 +207,7 @@
       // reduced motion the glow is not listed and runs nowhere.
       @media (prefers-reduced-motion: no-preference) {
         .row-body.is-settled:not(.playing) {
-          animation: subtitle-row-clipped-badge linear both, row-settle-glow 450ms ease-out both;
+          animation: subtitle-row-clipped-badge linear both, row-settle-glow 1200ms ease-in-out both;
           animation-timeline: --subtitle-row, auto;
         }
       }
@@ -273,7 +273,11 @@
 }
 
 @keyframes subtitle-item-settle {
+  // 0.25 s in, 0.25 s held, 0.7 s out: an abrupt start reads as a flash.
   0% {
+    background-color: transparent;
+  }
+  21%, 42% {
     background-color: var(--subtitle-highlight-overlay);
   }
   100% {
