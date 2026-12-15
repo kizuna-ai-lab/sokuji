@@ -250,14 +250,14 @@ describe('SubtitleBody — compact, people', () => {
     try {
       const openRow = { ...row('t2', 0, 0, 'Draft text', 'translation'), final: false };
       const closedRow = { ...row('t2', 0, 0, 'Draft text updated', 'translation'), final: true };
-      const { container, rerender } = render(<SubtitleBody {...props({ entries: [], highlight: true })} />);
+      const { container, rerender } = render(<SubtitleBody {...props({ entries: [], newItemHighlightEnabled: true })} />);
 
       // Arrives after mount -> gets arrival highlight (`--new`).
-      rerender(<SubtitleBody {...props({ entries: [exchange('e2', [], [openRow])], highlight: true })} />);
+      rerender(<SubtitleBody {...props({ entries: [exchange('e2', [], [openRow])], newItemHighlightEnabled: true })} />);
       expect(container.querySelector('.subtitle-stream__item--new')).not.toBeNull();
 
       // Closes -> enters settlement (`--settled`) and retires `--new`.
-      rerender(<SubtitleBody {...props({ entries: [exchange('e2', [], [closedRow])], highlight: true })} />);
+      rerender(<SubtitleBody {...props({ entries: [exchange('e2', [], [closedRow])], newItemHighlightEnabled: true })} />);
       expect(container.querySelector('.subtitle-stream__item--settled')).not.toBeNull();
       expect(container.querySelector('.subtitle-stream__item--new')).toBeNull();
 
