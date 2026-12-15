@@ -245,6 +245,31 @@ describe('SubtitleBody — compact, people', () => {
     }
   });
 
+  it('retires the arrival highlight once settlement starts so expiring settle does not replay fade-in', () => {
+    vi.useFakeTimers();
+    try {
+      const openRow = { ...row('t2', 0, 0, 'Draft text', 'translation'), final: false };
+      const closedRow = { ...row('t2', 0, 0, 'Draft text updated', 'translation'), final: true };
+      const { container, rerender } = render(<SubtitleBody {...props({ entries: [], highlight: true })} />);
+
+      // Arrives after mount -> gets arrival highlight (`--new`).
+      rerender(<SubtitleBody {...props({ entries: [exchange('e2', [], [openRow])], highlight: true })} />);
+      expect(container.querySelector('.subtitle-stream__item--new')).not.toBeNull();
+
+      // Closes -> enters settlement (`--settled`) and retires `--new`.
+      rerender(<SubtitleBody {...props({ entries: [exchange('e2', [], [closedRow])], highlight: true })} />);
+      expect(container.querySelector('.subtitle-stream__item--settled')).not.toBeNull();
+      expect(container.querySelector('.subtitle-stream__item--new')).toBeNull();
+
+      // Settle expires -> `--new` stays retired so `subtitle-item-highlight` does not restart from opacity 0.
+      act(() => { vi.advanceTimersByTime(DRAFT_SETTLE_MS); });
+      expect(container.querySelector('.subtitle-stream__item--settled')).toBeNull();
+      expect(container.querySelector('.subtitle-stream__item--new')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('matches base selector specificity in reduced-motion overrides for settle and morph animations', async () => {
     const { compile } = await import('sass');
     const { resolve } = await import('node:path');

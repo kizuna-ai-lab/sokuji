@@ -186,10 +186,14 @@ function Run({
   const isDraft = isTranslation && run.pieces.some((p) => p.draft === true);
   const fullText = run.pieces.map((p) => p.text).join('');
   const settled = useDraftSettle(isTranslation, isDraft, fullText);
+  // Once a run enters settlement, its arrival highlight is consumed so removing
+  // `--settled` after the settle window does not restart `subtitle-item-highlight`.
+  const highlightConsumedRef = useRef(false);
+  if (settled) highlightConsumedRef.current = true;
 
   const className = [
     'subtitle-stream__item',
-    isNew ? 'subtitle-stream__item--new' : '',
+    isNew && !highlightConsumedRef.current ? 'subtitle-stream__item--new' : '',
     settled ? 'subtitle-stream__item--settled' : '',
   ].filter(Boolean).join(' ');
   const upTo = run.segmentId === undefined ? undefined : lit.get(run.segmentId);
