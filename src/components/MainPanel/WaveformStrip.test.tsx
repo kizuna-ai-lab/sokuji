@@ -98,4 +98,26 @@ describe('WaveformStrip bars', () => {
     render(<WaveformStrip kind="mic" width="half" read={() => null} colorToken="--sk-waveform-speaker" />);
     expect(draw.mock.calls[0][6]).toBe(8);
   });
+
+  it('draws no bars while idle, leaving the strip its plain tint', () => {
+    const clearRect = vi.fn();
+    const fillRect = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect, fillRect } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(110);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(28);
+    render(<WaveformStrip kind="mic" read={() => null} colorToken="--sk-waveform-speaker" />);
+    expect(clearRect).toHaveBeenCalled();
+    expect(fillRect).not.toHaveBeenCalled();
+  });
+
+  it('skips a bar too quiet to reach one pixel, and still draws the bars that reach it', () => {
+    const fillRect = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect: vi.fn(), fillRect } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(110);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(28);
+    // 0.01 of 28px is 0.28px: no bar; 0.5 is 14px: drawn.
+    render(<WaveformStrip kind="mic" read={() => new Float32Array([0, 0, 0, 0.01, 0.01, 0, 0, 0, 0, 0.5])} colorToken="--sk-waveform-speaker" />);
+    expect(fillRect).toHaveBeenCalledTimes(1);
+    expect(fillRect.mock.calls[0][3]).toBe(14);
+  });
 });
