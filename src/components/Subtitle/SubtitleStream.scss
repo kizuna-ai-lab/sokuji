@@ -184,6 +184,18 @@
       overflow: hidden;
     }
 
+    // Readings (#545): a ruby annotation sits above its line box. Inside a
+    // row that clips and drives the scroll timeline above, its top would be
+    // cut by the clip, and its overflow would give an unclipped row a scroll
+    // range — read as a clipped row, fading the annotation in the top 1.4em
+    // mask. Give a reading row headroom for the annotation and take it out
+    // of the cap, so the row keeps its share of the window and still shows
+    // the same lines.
+    .row-text:has(rt) {
+      padding-top: 0.3em;
+      max-height: max(calc(40cqh - 0.3em), 2.8em);
+    }
+
     // Whether a row is clipped is its text's scroll range, named so the row
     // can read it too. A row with no scroll range has an inactive timeline, so
     // the animations below do not apply to it: an unclipped row draws as it

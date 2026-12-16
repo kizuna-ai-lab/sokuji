@@ -182,6 +182,21 @@ describe('SubtitleBody — expanded', () => {
     // Compact bands are not touched.
     expect(css).not.toMatch(/\.subtitle-stream\.compact \.row-text/);
   });
+
+  // Readings draw ruby above the line box; without headroom the clip cuts the annotation and
+  // its overflow reads as a clipped row, fading the annotation in the row's top-line mask.
+  it('gives a reading row headroom for its ruby annotation, out of the capped share', async () => {
+    const { compile } = await import('sass');
+    const { resolve } = await import('node:path');
+    const css = compile(resolve(__dirname, 'SubtitleStream.scss')).css;
+    const rubyRow = css.match(/\.subtitle-stream\.expanded \.row-text:has\(rt\)\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(rubyRow).toMatch(/padding-top:\s*0\.3em/);
+    // Content-box: padding adds to the row, so the cap gives up the same headroom.
+    expect(rubyRow).toMatch(/max-height:\s*max\(40cqh - 0\.3em,\s*2\.8em\)/);
+    // The headroom lives with the row itself, not behind the timeline guard: the clip needs it regardless.
+    const supportsAt = css.indexOf('@supports');
+    expect(css.slice(0, supportsAt < 0 ? undefined : supportsAt)).toContain('.subtitle-stream.expanded .row-text:has(rt)');
+  });
 });
 
 describe('SubtitleBody — a transient notice (#481)', () => {
