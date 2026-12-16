@@ -183,6 +183,8 @@ let replacing = 0;
 let migrationWrite: Promise<boolean> | null = null;
 /** Counts the line-up reloads begun: work worked out for an earlier one lands nothing and shows nothing. */
 let derivationGeneration = 0;
+/** Counts the choices and switches a user made: a reload that read before one lands nothing over it. */
+let edits = 0;
 
 export const useLineUpStore = create<LineUpStore>()((set, get) => {
   /** A line-up stored, being replaced, or another provider that came to run: what was worked out for `provider` is left unused. */
@@ -318,9 +320,11 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
     if (get().locked || replacing > 0) return false;
     // Older local work is left unused from here on: its choices are not this preset's.
     const generation = ++derivationGeneration;
+    const readAt = edits;
     const [value, storedProvider] = await readStored();
-    // A run that started, or a replace that began, while this read: the line-up stays as it stands.
-    if (get().locked || replacing > 0) return false;
+    // A run that started, a replace that began, or a choice or switch the user made while this read: what is shown
+    // and stored now is theirs, and the line-up stays as it stands.
+    if (get().locked || replacing > 0 || edits !== readAt) return false;
     await decide(value, storedProvider, entriesRead, generation);
     return true;
   },
@@ -334,6 +338,7 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
     if (get().locked) return false;
     // Claimed at once, before any wait: a migration whose scan ends from here on writes nothing, and one already
     // writing is waited for, so this write lands last in storage.
+    edits += 1;
     replacing += 1;
     try {
       if (migrationWrite) await migrationWrite;
@@ -397,6 +402,7 @@ let pending: Promise<void> | null = null;
  */
 async function showThenStore(before: Pick<LineUpStore, 'lineUp' | 'stored' | 'unstoredProvider'>, next: LineUp): Promise<boolean> {
   const { getState: get, setState: set } = useLineUpStore;
+  edits += 1;
   set({ lineUp: next, stored: true, unstoredProvider: null });
   if (await write(next)) {
     await writeProvider(next);

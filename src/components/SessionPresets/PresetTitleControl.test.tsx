@@ -244,6 +244,19 @@ describe('the preset control', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('That did not work. Try again.');
   });
 
+  it('renames or deletes the preset the panel was opened for, even if another is current by then', async () => {
+    await make('A');
+    render(<PresetTitleControl />);
+    open();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename “A”…' }));
+    // Another change makes another preset current while this panel is open.
+    await act(async () => { expect(await presets().create('C')).toBe('done'); });
+    typeName('A2');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })); });
+    expect(presets().presets.map((p) => p.name)).toEqual(['A2', 'C']);
+    expect(presets().current).toBe(presets().presets[1].id);
+  });
+
   it('an earlier confirmation does not close a panel opened after it', async () => {
     await make('One');
     render(<PresetTitleControl />);

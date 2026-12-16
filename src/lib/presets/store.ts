@@ -314,6 +314,8 @@ export const usePresetStore = create<PresetStore>()((set, get) => ({
         return { list: list.current === id ? list : { ...list, current: id }, current: id };
       });
       if (made !== 'done' || !inEffect) return made === 'done' ? 'failed' : made;
+      // A setting edited while the list was being made current is newer than the snapshot: read what is in effect now.
+      inEffect = await readValues(keys, ServiceFactory.getSettingsService());
       const preset = get().presets.find((p) => p.id === id)!;
       // Made current: its own writes are heard under it and equal what it holds, so they record nothing.
       const ok = await persistSettings(changedValues(preset.values, inEffect, keys));

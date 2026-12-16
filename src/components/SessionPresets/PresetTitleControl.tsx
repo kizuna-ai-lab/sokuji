@@ -52,8 +52,8 @@ export function PresetTitleControl() {
     try {
       const store = usePresetStore.getState();
       if (submitted.kind === 'new') result = await store.create(name);
-      else if (submitted.kind === 'rename' && currentPreset) result = await store.rename(currentPreset.id, name);
-      else if (submitted.kind === 'delete' && currentPreset) result = await store.remove(currentPreset.id);
+      else if (submitted.kind === 'rename') result = await store.rename(submitted.id, name);
+      else if (submitted.kind === 'delete') result = await store.remove(submitted.id);
     } catch {
       result = 'failed';
     } finally {
@@ -75,8 +75,8 @@ export function PresetTitleControl() {
   }];
   if (currentPreset) {
     actions.push(
-      { id: 'rename', label: t('sessionPresets.rename', { name: currentPreset.name, defaultValue: 'Rename “{{name}}”…' }), onSelect: () => showPanel({ kind: 'rename', name: currentPreset.name }) },
-      { id: 'delete', label: t('sessionPresets.delete', { name: currentPreset.name, defaultValue: 'Delete “{{name}}”…' }), onSelect: () => showPanel({ kind: 'delete', name: currentPreset.name }) },
+      { id: 'rename', label: t('sessionPresets.rename', { name: currentPreset.name, defaultValue: 'Rename “{{name}}”…' }), onSelect: () => showPanel({ kind: 'rename', id: currentPreset.id, name: currentPreset.name }) },
+      { id: 'delete', label: t('sessionPresets.delete', { name: currentPreset.name, defaultValue: 'Delete “{{name}}”…' }), onSelect: () => showPanel({ kind: 'delete', id: currentPreset.id, name: currentPreset.name }) },
     );
   }
 

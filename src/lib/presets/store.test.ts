@@ -474,6 +474,20 @@ describe('the preset store', () => {
     expect(stored.get('settings.common.fixedSpeed')).toBe(1);
   });
 
+  it('applies the target preset when a setting is edited while the list is being made current', async () => {
+    await twoPresets();
+    const gate = hold(writeGates, PRESETS_KEY);
+    const switching = presets().switchTo(idOf('B'), 'settings');
+    await vi.waitFor(() => expect(setSetting).toHaveBeenCalledWith(PRESETS_KEY, expect.anything()));
+    await persistSetting('audio.otherSide', 'beside'); // edited while the list write waits
+    gate();
+    expect(await switching).toBe('done');
+    expect(stored.get('audio.otherSide')).toBe(presetOf('B').values['audio.otherSide']);
+    expect(stored.get('audio.otherSide')).toBe('meeting');
+    await flushRecording();
+    expect(presetOf('A').values['audio.otherSide']).toBe('beside');
+  });
+
   it('a write heard while the switch makes the new preset current is recorded into the old one, and the new one keeps its own', async () => {
     await twoPresets();
     const [a, b] = [idOf('A'), idOf('B')];

@@ -1088,6 +1088,44 @@ describe('reload (a session preset applied)', () => {
     }
   });
 
+  it('leaves a stage choice made while it reads in effect, not the line-up it sampled', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: true });
+    stored.set(LINEUP_KEY, { version: 2, stages: mixed });
+    stored.set(PROVIDER_KEY, 'soniox');
+    let finishRead!: () => void;
+    getSetting.mockImplementationOnce((key: string) => new Promise((resolve) => {
+      if (key === LINEUP_KEY) finishRead = () => resolve({ version: 2, stages: mixed });
+      else resolve(stored.has(key) ? stored.get(key) : undefined);
+    }));
+    const reloading = useLineUpStore.getState().reload();
+    await vi.waitFor(() => expect(getSetting).toHaveBeenCalledWith(LINEUP_KEY, null));
+    // The user picks another speech provider while the reload's read is held.
+    await act(async () => { expect(await useLineUpStore.getState().choose('speech', 'edge')).not.toBeNull(); });
+    const chosen = useLineUpStore.getState().lineUp;
+    finishRead();
+    expect(await reloading).toBe(false);
+    expect(useLineUpStore.getState().lineUp).toEqual(chosen);
+  });
+
+  it('leaves a Translate switch made while it reads in effect, not the line-up it sampled', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: true });
+    stored.set(LINEUP_KEY, { version: 2, stages: mixed });
+    stored.set(PROVIDER_KEY, 'soniox');
+    let finishRead!: () => void;
+    getSetting.mockImplementationOnce((key: string) => new Promise((resolve) => {
+      if (key === LINEUP_KEY) finishRead = () => resolve({ version: 2, stages: mixed });
+      else resolve(stored.has(key) ? stored.get(key) : undefined);
+    }));
+    const reloading = useLineUpStore.getState().reload();
+    await vi.waitFor(() => expect(getSetting).toHaveBeenCalledWith(LINEUP_KEY, null));
+    await act(async () => { expect(await useLineUpStore.getState().setTranscriptionOnly(true)).toBe(true); });
+    const switched = useLineUpStore.getState().lineUp;
+    finishRead();
+    expect(await reloading).toBe(false);
+    expect(useLineUpStore.getState().lineUp).toEqual(switched);
+    expect(switched?.transcriptionOnly).toBe(true);
+  });
+
   it('is refused, and changes nothing, when a run starts while it reads', async () => {
     useLineUpStore.setState({ lineUp: soniox, stored: true });
     stored.set(LINEUP_KEY, { version: 2, stages: mixed });

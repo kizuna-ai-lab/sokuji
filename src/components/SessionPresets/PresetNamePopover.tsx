@@ -9,8 +9,8 @@ export const NAME_MAX_LENGTH = 40;
 
 export type PresetPanel =
   | { kind: 'new' }
-  | { kind: 'rename'; name: string }
-  | { kind: 'delete'; name: string };
+  | { kind: 'rename'; id: string; name: string }
+  | { kind: 'delete'; id: string; name: string };
 
 interface Props {
   anchor: HTMLElement;
