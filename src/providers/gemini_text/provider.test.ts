@@ -1,6 +1,6 @@
 /**
- * Gemini's text models as a provider (text models, part B): the desktop app only, the Gemini key Gemini Live uses,
- * one unit that translates, its check over Gemini's OpenAI-compatible endpoint.
+ * Gemini's text models as a provider (text models, part B): desktop and the browser extension, the Gemini key Gemini
+ * Live uses, one unit that translates, its check over Gemini's OpenAI-compatible endpoint.
  */
 import { describe, it, expect } from 'vitest';
 import { isPresent } from '../../lib/provider/presence';
@@ -13,9 +13,10 @@ import { createGeminiTextCheck, geminiTextProvider as p } from './provider';
 const auth: AuthContext = { signedIn: false, getToken: async () => null };
 
 describe("Gemini's text models", () => {
-  it('are offered in the desktop app only (spec §1)', () => {
+  it('are offered in the desktop app and the browser extension, not on the web', () => {
     const env = { dev: false, enabled: new Set<string>(), kizuna: true, switchOn: () => false };
     expect(isPresent(p, { ...env, platform: 'electron' })).toBe(true);
+    expect(isPresent(p, { ...env, platform: 'extension' })).toBe(true);
     expect(isPresent(p, { ...env, platform: 'web' })).toBe(false);
   });
 

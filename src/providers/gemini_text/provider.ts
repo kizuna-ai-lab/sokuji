@@ -2,8 +2,9 @@
 //
 // Gemini's text models translating what another provider heard (spec 2026-11-22 §2, §4), through Gemini's
 // OpenAI-compatible endpoint: one unit, translation alone, on the Gemini key the user already entered for Gemini Live
-// (`storedAt`). Its options are the translation's model and reasoning, on the line-up's Translation card. The desktop
-// app only (spec §1).
+// (`storedAt`). Its options are the translation's model and reasoning, on the line-up's Translation card. Offered on
+// desktop and the browser extension (`https://generativelanguage.googleapis.com` is already in the extension's
+// `connect-src` allow-list).
 import { GeminiIcon } from '../../components/Icons/ProviderIcons';
 import { textModelSettingsView } from '../../components/providers/TextModelSettings';
 import { TL } from '../../lib/lineup/types';
@@ -34,7 +35,7 @@ export function createGeminiTextCheck(deps: TextModelCheckDeps = {}) {
 export const geminiTextProvider: Provider<TextModelSettings, GeminiTextCredentials, GeminiTextConfig> & { id: 'gemini_text' } = {
   id: 'gemini_text',
   kind: 'own-key',
-  platforms: ['electron'],
+  platforms: ['electron', 'extension'],
   icon: GeminiIcon,
   // The Gemini setup guide: the same key.
   guideUrl: 'https://sokuji.kizuna.ai/docs/tutorials/gemini-setup',
