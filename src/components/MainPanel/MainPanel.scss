@@ -846,12 +846,13 @@
 // - One row with the preset button from 1030px: below it the widest state, push-to-talk running with the 30-character
 //   name and Auto Detect → English (English), no longer fits with the button at its 72px and the pair showing six
 //   letters before "…" (row one alone 830px, so 1025px; "Japane…" is the widest six letters, 1027px).
-// - One row without it from 950px: the same state, the pair at six letters (947–949px).
+// - One row without it from 770px: below 1010px the hold and session buttons are icons, so row one is far shorter; the
+//   sweep holds every rule from 770px (950px would be needed with their words shown).
 // - The hold and session buttons show their words from 1010px: row one with them is 830px in English, 776 in Chinese,
 //   892 in Japanese, 966 in Filipino (the two longest labels by length) and 1006 in Ukrainian (the widest drawn, of the
 //   30 catalogs); so row one never wraps in two rows.
 $footer-one-row-with-preset-from: 1030px;
-$footer-one-row-from: 950px;
+$footer-one-row-from: 770px;
 $footer-words-from: 1010px;
 
 @mixin footer-two-rows($footer) {

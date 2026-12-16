@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 
 // The advanced footer chooses its layout by the main panel's width alone (container queries on
 // `.main-panel-wrapper`), never by its content: with a preset button the metadata moves to a row of its own below
-// 1030px, without one below 950px; the hold and session buttons drop their words below 1010px; the meters narrow below
+// 1030px, without one below 770px; the hold and session buttons drop their words below 1010px; the meters narrow below
 // 500px, 400px and 360px. The widths were measured in the app (e2e/specs/footer-layout.spec.ts sweeps them); here the
 // compiled CSS is held to them.
 const css = compile(resolve(__dirname, 'MainPanel.scss')).css;
@@ -62,14 +62,14 @@ describe('the advanced footer in two rows', () => {
     expect(metadata).toMatch(/min-width:\s*0/);
   });
 
-  it('does the same below 950px without a preset', () => {
-    const block = containerBlock('(max-width: 949px)');
+  it('does the same below 770px without a preset', () => {
+    const block = containerBlock('(max-width: 769px)');
     expect(rule(block, '\\.control-footer\\.advanced')).toMatch(/flex-wrap:\s*wrap/);
     expect(rule(block, '\\.control-footer\\.advanced \\.footer-metadata')).toMatch(/order:\s*99/);
   });
 
   it('ends row two on row one\'s right edge: border-box, no padding on the right', () => {
-    for (const [width, footer] of [[1029, '\\.control-footer\\.advanced\\.control-footer--preset'], [949, '\\.control-footer\\.advanced']] as const) {
+    for (const [width, footer] of [[1029, '\\.control-footer\\.advanced\\.control-footer--preset'], [769, '\\.control-footer\\.advanced']] as const) {
       const metadata = rule(containerBlock(`(max-width: ${width}px)`), `${footer} \\.footer-metadata`);
       expect(metadata).toMatch(/box-sizing:\s*border-box/);
       expect(metadata).toMatch(/padding-right:\s*0/);
@@ -102,7 +102,7 @@ describe('the advanced footer in two rows', () => {
 
   it('never lets Start shrink in two rows', () => {
     expect(rule(css, '\\.control-footer\\.advanced \\.action-cluster')).toMatch(/flex-shrink:\s*0/);
-    for (const c of ['(max-width: 1029px)', '(max-width: 949px)']) {
+    for (const c of ['(max-width: 1029px)', '(max-width: 769px)']) {
       expect(containerBlock(c)).not.toMatch(/\.action-cluster\s*\{[^}]*flex-shrink:\s*1/);
     }
   });
