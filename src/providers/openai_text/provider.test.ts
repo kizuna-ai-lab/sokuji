@@ -1,6 +1,6 @@
 /**
- * OpenAI's text models as a provider (text models, part B): the desktop app only, the one OpenAI key, one unit that
- * translates, its check over OpenAI's endpoints, and a session that never starts whole.
+ * OpenAI's text models as a provider (text models, part B): desktop and the browser extension, the one OpenAI key,
+ * one unit that translates, its check over OpenAI's endpoints, and a session that never starts whole.
  */
 import { describe, it, expect } from 'vitest';
 import { isPresent } from '../../lib/provider/presence';
@@ -13,10 +13,11 @@ import { createOpenAITextCheck, openaiTextProvider as p } from './provider';
 const auth: AuthContext = { signedIn: false, getToken: async () => null };
 
 describe("OpenAI's text models", () => {
-  it('are offered in the desktop app only (spec §1)', () => {
+  it('are offered in the desktop app and the browser extension, not on the web', () => {
     const env = { dev: false, enabled: new Set<string>(), kizuna: true, switchOn: () => false };
     expect(isPresent(p, { ...env, platform: 'electron' })).toBe(true);
-    expect(isPresent(p, { ...env, platform: 'extension' })).toBe(false);
+    expect(isPresent(p, { ...env, platform: 'extension' })).toBe(true);
+    expect(isPresent(p, { ...env, platform: 'web' })).toBe(false);
   });
 
   it('use the one OpenAI key, trimmed', () => {

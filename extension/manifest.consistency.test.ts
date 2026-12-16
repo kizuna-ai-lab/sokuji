@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { GEMINI_TEXT_BASE_URL, OPENAI_TEXT_BASE_URL } from '../src/lib/textModel/client';
 import manifest from './manifest.json';
 import { deriveContentScripts, deriveSubtitleWebAccessibleMatches } from './platforms';
 
@@ -83,5 +84,18 @@ describe('manifest stays consistent with the platform registry', () => {
       expect(origins, origin).toContain(origin);
     }
     expect(manifest.host_permissions).toEqual(expect.arrayContaining(['wss://maas.qwencloudapi.com/*', 'wss://maas.qianwenaiapi.com/*']));
+  });
+
+  // OpenAI and Gemini text-model translation run directly from the extension page via fetch()
+  // without broadening connect-src beyond the existing allow-list.
+  it('CSP connect-src allows OpenAI and Gemini text-model origins', () => {
+    const connectSrc = manifest.content_security_policy.extension_pages
+      .split(';')
+      .map((directive) => directive.trim().split(/\s+/))
+      .find(([name]) => name === 'connect-src');
+    expect(connectSrc, 'connect-src directive').toBeDefined();
+    const origins = connectSrc!.slice(1);
+    expect(origins).toContain(new URL(OPENAI_TEXT_BASE_URL).origin);
+    expect(origins).toContain(new URL(GEMINI_TEXT_BASE_URL).origin);
   });
 });

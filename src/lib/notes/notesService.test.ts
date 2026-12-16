@@ -1,6 +1,13 @@
 // The line-up's notes service: always one (owner, 2026-11-17: no "None"); whether notes are written is the switches' call.
-import { describe, it, expect } from 'vitest';
-import { COMPATIBLE_NOTES, GEMINI_NOTES, notesProviderOf, notesServiceOf, KIZUNA_NOTES, NOTES_SERVICES, OPENAI_NOTES } from './notesService';
+import { describe, it, expect, vi } from 'vitest';
+import { COMPATIBLE_NOTES, GEMINI_NOTES, notesProviderOf, notesServiceOf, KIZUNA_NOTES, NOTES_SERVICES, OPENAI_NOTES, textModelNotesOffered } from './notesService';
+
+// The platform the registry reads, for the one test that asks which build it is in; null keeps the real one.
+const platform = vi.hoisted(() => ({ is: null as 'electron' | 'extension' | 'web' | null }));
+vi.mock('../../utils/environment', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../utils/environment')>();
+  return { ...actual, getEnvironment: () => platform.is ?? actual.getEnvironment() };
+});
 
 const d = (hostedOffered: boolean, signedIn: boolean, openAiKeyed: boolean, geminiKeyed = false, textModelsOffered = true) => ({
   hostedOffered, signedIn, openAiKeyed, geminiKeyed, textModelsOffered,
@@ -66,5 +73,20 @@ describe('the notes service', () => {
     expect(notesServiceOf({ summarisation: null }, d(true, true, false, true))).toBe(KIZUNA_NOTES);
     // Not offered, Gemini's key does not make it the default.
     expect(notesServiceOf({ summarisation: null }, d(false, false, false, true, false))).toBe(OPENAI_NOTES);
+  });
+
+  // Gemini's text model translates in the browser extension too, but the notes by it and by a compatible service are
+  // the desktop app's: the extension writes no notes, and its line-up never names them.
+  it("by Gemini's text model and a compatible service are offered on the desktop alone", () => {
+    try {
+      platform.is = 'electron';
+      expect(textModelNotesOffered()).toBe(true);
+      platform.is = 'extension';
+      expect(textModelNotesOffered()).toBe(false);
+      platform.is = 'web';
+      expect(textModelNotesOffered()).toBe(false);
+    } finally {
+      platform.is = null;
+    }
   });
 });

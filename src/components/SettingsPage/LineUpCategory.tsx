@@ -242,10 +242,11 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
   };
 
   // The notes card: Kizuna AI wherever the hosted services are; OpenAI; Gemini's text model and a compatible service
-  // where the desktop app offers them (text models, part C). As on the other stages, one that cannot be used yet (no
-  // key, no address) is left out unless it is the current choice, which says what it needs (owner, 2026-12-08). It
-  // always names one (owner, 2026-11-17: no "None"): with none stored, the default; whether notes are written is the
-  // switches' call in History and notes.
+  // where the desktop app offers them (text models, part C), read from the compatible service's provider, offered on
+  // the desktop alone (Gemini's text model also translates in the extension, which writes no notes). As on the other
+  // stages, one that cannot be used yet (no key, no address) is left out unless it is the current choice, which says
+  // what it needs (owner, 2026-12-08). It always names one (owner, 2026-11-17: no "None"): with none stored, the
+  // default; whether notes are written is the switches' call in History and notes.
   const openAi = providers.find((p) => p.id === 'openai');
   const keyedAmong = (ids: readonly string[]) => ids.some((id) => {
     const p = providers.find((x) => x.id === id);
@@ -253,7 +254,7 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
   });
   const openAiKeyed = keyedAmong(OPENAI_KEY_HOLDERS);
   const kizunaOffered = isElectron() && providers.some((p) => p.kind === 'managed');
-  const textModelsOffered = providers.some((p) => p.id === notesProviderOf(GEMINI_NOTES));
+  const textModelsOffered = providers.some((p) => p.id === notesProviderOf(COMPATIBLE_NOTES));
   const geminiKeyed = keyedAmong(GEMINI_KEY_HOLDERS);
   const notesService = notesServiceOf(lineUp, { hostedOffered: kizunaOffered, signedIn: auth.signedIn, openAiKeyed, geminiKeyed, textModelsOffered });
   const kizunaChosen = notesService === KIZUNA_NOTES;
@@ -262,8 +263,9 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
   const notesMissing = credentialsMissing(notesProvider, auth.signedIn);
   // The notes are no run stage: nothing checks their service by itself. The card asks the provider's check about the
   // notes (the key, then the notes' model with their reasoning) while it shows a service that has what it needs; not
-  // during a session (the owner, 2026-11-17: "Key not verified" for ever otherwise).
-  const notesReadiness = useNotesReadiness(notesProvider && !notesMissing ? notesProvider : undefined, auth, locked);
+  // during a session (the owner, 2026-11-17: "Key not verified" for ever otherwise), and not in the browser extension,
+  // which has no notes card and writes no notes (OpenAI's text model also translates there).
+  const notesReadiness = useNotesReadiness(isElectron() && notesProvider && !notesMissing ? notesProvider : undefined, auth, locked);
   const notesPricing = useNotesPricing(kizunaOffered);
   const providerName = (id: string, fallback: string) => t(`providers.${id}.name`, fallback);
   const compatibleMissing = credentialsMissing(providers.find((p) => p.id === notesProviderOf(COMPATIBLE_NOTES)), auth.signedIn);

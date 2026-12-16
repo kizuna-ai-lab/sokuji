@@ -1878,6 +1878,18 @@ describe('the notes card', () => {
     render(<LineUpCategory locked={false} />);
     expect(screen.queryByRole('combobox', { name: 'Notes' })).toBeNull();
   });
+
+  // The extension has no notes card and writes no notes: with an OpenAI key stored, OpenAI's text model still
+  // translates there, so the notes' readiness check must not run (it would list the models and send a probe).
+  it('runs no notes readiness check in the extension, though an OpenAI key is stored', async () => {
+    env.electron = false;
+    authState.signedIn = false;
+    openAiKey();
+    render(<LineUpCategory locked={false} />);
+    await settle();
+    expect(screen.queryByRole('combobox', { name: 'Notes' })).toBeNull();
+    expect(notesCheck.asked).toEqual([]);
+  });
   // Text models, part C: Gemini's text model and a compatible service write the notes too.
   it("offers Gemini's text model with its key and its line; a choice sets the notes stage and checks it", async () => {
     baseSelect.rich = true;

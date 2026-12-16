@@ -43,6 +43,22 @@ describe('the line-up catalog', () => {
     expect(caps('openai_text')).toBeDefined();
   });
 
+  it('offers OpenAI and Gemini text models on the browser extension, with every stage of their default line-up present there', () => {
+    const extensionIds = new Set(
+      presentProviders({ platform: 'extension', dev: false, enabled: new Set(), kizuna: true, switchOn: () => false }).map((p) => p.id),
+    );
+    expect(extensionIds.has('openai_text')).toBe(true);
+    expect(extensionIds.has('gemini_text')).toBe(true);
+    // Arbitrary compatible endpoints stay desktop-only so the extension's connect-src allow-list does not widen.
+    expect(extensionIds.has('openai_compatible')).toBe(false);
+    for (const id of ['openai_text', 'gemini_text']) {
+      const defaults = hostDefaults(id);
+      expect(extensionIds.has(defaults.transcription), `${id} transcription`).toBe(true);
+      expect(extensionIds.has(defaults.translation), `${id} translation`).toBe(true);
+      expect(extensionIds.has(defaults.speech), `${id} speech`).toBe(true);
+    }
+  });
+
   it('a text model translates alone, on a key, for any voice that stands alone: its host is itself, and nothing goes with it', () => {
     for (const id of ['openai_text', 'gemini_text', 'openai_compatible']) {
       expect(caps(id), id).toEqual({ id, stages: ['translation'], host: id, account: 'key', voiceAlone: false, takesVoice: true });
