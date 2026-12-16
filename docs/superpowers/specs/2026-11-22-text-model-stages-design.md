@@ -14,13 +14,18 @@ Three services, each a provider of its own:
 
 | Provider id | Service | Key | Where |
 |---|---|---|---|
-| `openai_text` | OpenAI's text models | the OpenAI key the user already entered (shared with Realtime, Translate and Live) | desktop |
-| `gemini_text` | Google's Gemini text models | the Gemini key the user already entered (shared with Gemini Live) | desktop |
+| `openai_text` | OpenAI's text models | the OpenAI key the user already entered (shared with Realtime, Translate and Live) | desktop, extension (amendment below) |
+| `gemini_text` | Google's Gemini text models | the Gemini key the user already entered (shared with Gemini Live) | desktop, extension (amendment below) |
 | `openai_compatible` | any service that speaks OpenAI's chat-completions protocol (OpenRouter, DeepSeek, a local Ollama or LM Studio…) | its own address, key and model | desktop |
 
 Out of scope: speech or transcription from these services; streaming a translation token by token; the
 browser extension (its `connect-src` is an allow-list, `extension/manifest.json:119-121`); any change to
 the end-to-end OpenAI and Gemini providers.
+
+Amendment (2026-12-16, kizuna-ai-lab/sokuji#974): `openai_text` and `gemini_text` are offered in the browser
+extension too. Their origins were already in its `connect-src` (Realtime and Gemini Live use them), and both services
+answer a CORS preflight from a `chrome-extension://` origin, so no host permission is added. `openai_compatible`
+stays desktop only (its address is the user's, and the allow-list does not widen), and so do the notes.
 
 Facts this rests on, from the code map (`main` 11559cc8d):
 

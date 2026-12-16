@@ -89,7 +89,12 @@ describe('manifest stays consistent with the platform registry', () => {
   // OpenAI and Gemini text-model translation run directly from the extension page via fetch()
   // without broadening connect-src beyond the existing allow-list.
   it('CSP connect-src allows OpenAI and Gemini text-model origins', () => {
-    const origins = manifest.content_security_policy.extension_pages.split(/[ ;]+/);
+    const connectSrc = manifest.content_security_policy.extension_pages
+      .split(';')
+      .map((directive) => directive.trim().split(/\s+/))
+      .find(([name]) => name === 'connect-src');
+    expect(connectSrc, 'connect-src directive').toBeDefined();
+    const origins = connectSrc!.slice(1);
     expect(origins).toContain(new URL(OPENAI_TEXT_BASE_URL).origin);
     expect(origins).toContain(new URL(GEMINI_TEXT_BASE_URL).origin);
   });

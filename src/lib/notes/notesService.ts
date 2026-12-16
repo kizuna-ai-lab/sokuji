@@ -35,9 +35,13 @@ export function hostedNotesOffered(): boolean {
   return isElectron() && presentProviders().some((p) => p.kind === 'managed');
 }
 
-/** Whether this build offers the notes by Gemini's text model and a compatible service: where their providers are. */
+/**
+ * Whether this build offers the notes by Gemini's text model and a compatible service: the desktop app, read from the
+ * compatible service's provider, which is offered there alone (Gemini's text model also translates in the browser
+ * extension, where no notes are written).
+ */
 export function textModelNotesOffered(): boolean {
-  return presentProviders().some((p) => p.id === notesProviderOf(GEMINI_NOTES));
+  return presentProviders().some((p) => p.id === notesProviderOf(COMPATIBLE_NOTES));
 }
 
 /** What the default notes service depends on. */
