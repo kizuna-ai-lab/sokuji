@@ -833,6 +833,23 @@ describe('reload', () => {
     expect(xEntry().pair).toEqual({ source: 'ja', target: 'fr' });
   });
 
+  it('answers with an error and keeps what is shown when a read fails', async () => {
+    await useProviderStore.getState().load(voiced);
+    const intentBefore = useProviderStore.getState().intent;
+    stored.set('settings.x.voice', 'b');
+    getSetting.mockImplementation(async (key: string, def: unknown) => {
+      if (key === 'settings.x.voice') throw new Error('disk');
+      return stored.has(key) ? stored.get(key) : def;
+    });
+    try {
+      await expect(useProviderStore.getState().reload()).rejects.toThrow('disk');
+    } finally {
+      getSetting.mockImplementation(async (key: string, def: unknown) => (stored.has(key) ? stored.get(key) : def));
+    }
+    expect(xEntry().settings).toMatchObject({ voice: 'a' });
+    expect(useProviderStore.getState().intent).toEqual(intentBefore);
+  });
+
   it('a load that began reading before a reload lands the values stored after it', async () => {
     let open!: () => void;
     const gate = new Promise<void>((resolve) => { open = resolve; });

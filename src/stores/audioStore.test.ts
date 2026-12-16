@@ -988,11 +988,11 @@ describe('audioStore — a re-read after a preset is applied', () => {
 
   // A failed listing reads as no device at all: taken as evidence, it would mute the microphone and record that mute
   // into the preset being applied.
-  it('a listing that failed changes no list, choice or mute: the preset keeps its own until a listing answers', async () => {
+  it('a listing that failed changes no list, choice or mute, and reports the failure: the preset keeps its own until a listing answers', async () => {
     localStorage.setItem('audio.isMicMuted', 'false');
     localStorage.setItem('audio.selectedInputDeviceId', 'mic-a');
     mockListAudioDevices.mockResolvedValueOnce({ inputs: [], outputs: [], complete: false });
-    await useAudioStore.getState().refreshDevices({ reread: true });
+    await expect(useAudioStore.getState().refreshDevices({ reread: true })).rejects.toThrow();
     await settled();
     const s = useAudioStore.getState();
     expect(s.isMicMuted).toBe(false);
@@ -1000,6 +1000,16 @@ describe('audioStore — a re-read after a preset is applied', () => {
     expect(s.savedInputDeviceId).toBe('mic-a');
     expect(s.selectedInputDevice?.deviceId).toBe('mic-b');
     expect(s.audioInputDevices).toEqual([micA, micB]);
+  });
+
+  it('a failed participant source read on a reread resets the choice to the whole system and reports the failure', async () => {
+    localStorage.setItem('audio.selectedParticipantAppKey', 'us.zoom.xos');
+    useAudioStore.setState({ selectedParticipantSource: ZOOM });
+    listed();
+    mockListSystemAudioSources.mockRejectedValueOnce(new Error('no helper'));
+    await expect(useAudioStore.getState().refreshDevices({ reread: true })).rejects.toThrow('no helper');
+    expect(useAudioStore.getState().selectedParticipantSource).toEqual(DEFAULT_PARTICIPANT_SOURCE);
+    expect(useAudioStore.getState().persistedParticipantAppKey).toBe('us.zoom.xos');
   });
 
   it('does not spin the refresh buttons or warm up the microphone', async () => {

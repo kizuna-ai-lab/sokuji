@@ -122,15 +122,32 @@ function edit(change: (list: StoredPresets) => Change | Promise<Change>): Promis
 
 /** Heard before the list has loaded, by key: recorded into the preset it loads as current. */
 const early = new Map<string, unknown>();
+/** A value heard, with its place in what was heard: the newer one wins, whichever flush carries it. */
+interface Heard { value: unknown; seq: number }
+
 /** Heard and not recorded yet: by the preset current when each was heard, then by key. */
-const pending = new Map<string, Map<string, unknown>>();
+const pending = new Map<string, Map<string, Heard>>();
+/** The latest place heard per preset and key, held in `pending` or by a flush under way. */
+const latest = new Map<string, Map<string, number>>();
+let heardSeq = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let hearing = false;
 
 function tag(presetId: string, key: string, value: unknown): void {
+  const seq = ++heardSeq;
   let values = pending.get(presetId);
   if (!values) pending.set(presetId, (values = new Map()));
-  values.set(key, value);
+  values.set(key, { value, seq });
+  let seen = latest.get(presetId);
+  if (!seen) latest.set(presetId, (seen = new Map()));
+  seen.set(key, seq);
+}
+
+/** Puts back a value a failed write did not record, at the place it was heard. */
+function requeue(presetId: string, key: string, heard: Heard): void {
+  let values = pending.get(presetId);
+  if (!values) pending.set(presetId, (values = new Map()));
+  values.set(key, heard);
 }
 
 function recordSoon(): void {
@@ -155,12 +172,12 @@ function hear(key: string, value: unknown): void {
 }
 
 /** The list with each value heard put into the preset it was heard under: the same list when that changes nothing. */
-function recorded(list: StoredPresets, heard: ReadonlyMap<string, ReadonlyMap<string, unknown>>): Change {
+function recorded(list: StoredPresets, heard: ReadonlyMap<string, ReadonlyMap<string, Heard>>): Change {
   let changed = false;
   const presets = list.presets.map((preset) => {
     let values: Record<string, unknown> | null = null;
     // A preset deleted meanwhile is not in the list, and takes nothing.
-    for (const [key, value] of heard.get(preset.id) ?? []) {
+    for (const [key, { value }] of heard.get(preset.id) ?? []) {
       if (sameValue(preset.values[key], value)) continue;
       if (!values) values = { ...preset.values };
       values[key] = value;
@@ -173,36 +190,47 @@ function recorded(list: StoredPresets, heard: ReadonlyMap<string, ReadonlyMap<st
   return { list: changed ? { ...list, presets } : list };
 }
 
+/** The recording under way, so a second call waits for its outcome and sees what it put back. */
+let flushing: Promise<boolean> | null = null;
+
 /**
- * Records every preset setting heard so far, now; resolves once the list holds them (or nothing was heard). What a
- * failed read or write of the list did not record is kept, and recorded with the next recording: under the preset it
- * was heard under, unless that setting was heard again meanwhile (the newer value is the one kept).
+ * Records every preset setting heard so far, now; answers whether the list holds them (true when nothing was heard).
+ * What a failed read or write of the list did not record is kept, and recorded with the next recording: under the
+ * preset it was heard under, unless a newer value of that setting was heard meanwhile (in `pending` or in another
+ * flush under way); that newer value is the one kept.
  */
-export function flushRecording(): Promise<void> {
+export function flushRecording(): Promise<boolean> {
   if (timer !== null) {
     clearTimeout(timer);
     timer = null;
   }
-  // Nothing new: still waits for a recording or a change under way.
-  if (pending.size === 0) return serially(async () => {});
-  const heard = new Map(pending);
-  pending.clear();
-  return edit((list) => recorded(list, heard)).then((result) => {
-    if (result !== 'failed') return;
-    for (const [presetId, values] of heard) {
-      for (const [key, value] of values) if (!pending.get(presetId)?.has(key)) tag(presetId, key, value);
-    }
+  const run = (flushing ?? Promise.resolve(true)).then(() => {
+    if (pending.size === 0) return true;
+    const heard = new Map(pending);
+    pending.clear();
+    return edit((list) => recorded(list, heard)).then((result) => {
+      if (result !== 'failed') return true;
+      for (const [presetId, values] of heard) {
+        for (const [key, value] of values) {
+          if (latest.get(presetId)?.get(key) === value.seq) requeue(presetId, key, value);
+        }
+      }
+      return false;
+    });
   });
+  flushing = run;
+  return run.finally(() => { if (flushing === run) flushing = null; });
 }
 
 /**
  * Every setting write under way has landed and is recorded into the preset it was heard under: the speed and line-up
- * writes still queued in their stores, then every write through `persistSetting`, then the recording.
+ * writes still queued in their stores, then every write through `persistSetting`, then the recording. False when the
+ * recording could not be written: a preset switch waits for it, so nothing it would apply over is left unrecorded.
  */
-async function writesLanded(): Promise<void> {
+async function writesLanded(): Promise<boolean> {
   await Promise.all([speedSaved(), useLineUpStore.getState().saved()]);
   await settled();
-  await flushRecording();
+  return flushRecording();
 }
 
 export const usePresetStore = create<PresetStore>()((set, get) => ({
@@ -272,21 +300,25 @@ export const usePresetStore = create<PresetStore>()((set, get) => ({
     if (!get().presets.some((p) => p.id === id)) return 'missing';
     set({ busy: true });
     try {
-      // The old preset's writes land and are recorded into it before anything of the new one is written.
-      await writesLanded();
-      const made = await edit((list) => {
+      // The old preset's writes land and are recorded into it before anything of the new one is written; when one
+      // cannot be recorded the switch stops here, with the old preset still current.
+      if (!await writesLanded()) return 'failed';
+      // What is in effect is read strictly before the target becomes current: a failed read leaves the old one current.
+      // It is read with the list in hand, before the list is written, so the values compared are those in effect as the
+      // target becomes current.
+      const keys = presetKeys();
+      let inEffect: Record<string, unknown> | null = null;
+      const made = await edit(async (list) => {
         if (!list.presets.some((p) => p.id === id)) return 'missing';
+        inEffect = await readValues(keys, ServiceFactory.getSettingsService());
         return { list: list.current === id ? list : { ...list, current: id }, current: id };
       });
-      if (made !== 'done') return made;
-      const { presets } = get();
-      const preset = presets.find((p) => p.id === id)!;
-      // Made current first: its own writes are heard under it and equal what it holds, so they record nothing.
-      const keys = presetKeys();
-      const inEffect = await readValues(keys, ServiceFactory.getSettingsService());
+      if (made !== 'done' || !inEffect) return made === 'done' ? 'failed' : made;
+      const preset = get().presets.find((p) => p.id === id)!;
+      // Made current: its own writes are heard under it and equal what it holds, so they record nothing.
       const ok = await persistSettings(changedValues(preset.values, inEffect, keys));
       const reloaded = await reloadSessionStores();
-      appTrack('session_preset_switched', { preset_count: presets.length, surface });
+      appTrack('session_preset_switched', { preset_count: get().presets.length, surface });
       // Either way the preset stays current: what landed is live, and a failure is reported already.
       return ok && reloaded ? 'done' : 'failed';
     } catch (error) {

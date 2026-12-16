@@ -214,10 +214,12 @@ export async function readStoredSettings(p: AnyProvider, options?: GetSettingOpt
   return (await readProvider(p, options)).settings;
 }
 
-/** The global pair as stored: '' for a side never picked. */
-async function readStoredPair(): Promise<LanguagePair> {
+/** The global pair as stored: '' for a side never picked. Asked `strict`, a read that fails rejects. */
+async function readStoredPair(options?: GetSettingOptions): Promise<LanguagePair> {
   const service = ServiceFactory.getSettingsService();
-  const [source, target] = await Promise.all([service.getSetting(PAIR_KEYS.source, ''), service.getSetting(PAIR_KEYS.target, '')]);
+  const read = <T,>(key: string, defaultValue: T) =>
+    (options ? service.getSetting(key, defaultValue, options) : service.getSetting(key, defaultValue));
+  const [source, target] = await Promise.all([read(PAIR_KEYS.source, ''), read(PAIR_KEYS.target, '')]);
   return { source, target };
 }
 
@@ -416,7 +418,8 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       try {
         await Promise.allSettled([...loading]);
         const providers = [...loadedProviders.values()].filter((p) => get().entries[p.id]);
-        const [settings, pair] = await Promise.all([Promise.all(providers.map((p) => readStoredSettings(p))), readStoredPair()]);
+        // Strict: a read that fails rejects before anything shown or queued is replaced, and the switch reports it.
+        const [settings, pair] = await Promise.all([Promise.all(providers.map((p) => readStoredSettings(p, { strict: true }))), readStoredPair({ strict: true })]);
         if (!edited.pair) set({ intent: intentOf(pair) });
         providers.forEach((p, i) => {
           const entry = get().entries[p.id];

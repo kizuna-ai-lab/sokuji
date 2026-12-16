@@ -542,15 +542,16 @@ const useAudioStore = create<AudioStore>()(
       const reread = options?.reread === true;
       const generation = ++refreshGeneration;
       if (!reread) set({ isLoading: true });
+      let participantError: unknown = null;
 
       try {
         const devices = reread ? await listAudioDevices({ warmUp: false }) : await listAudioDevices();
         // A re-read's listing that failed, or has no labels yet, is no evidence about the devices (as in `syncDevices`):
         // a failed one, taken as "no microphone", would mute the microphone and record that into the preset applied.
-        // It changes no choice and no mute, and the lists only when it lists any; the next complete sync chooses.
+        // It changes no list, choice or mute; a re-read answers with an error below so the switch reports it.
         const evidence = !reread || devices.complete;
 
-        if (evidence || devices.inputs.length > 0 || devices.outputs.length > 0) {
+        if (evidence) {
           set({
             audioInputDevices: devices.inputs,
             audioMonitorDevices: devices.outputs,
@@ -582,6 +583,12 @@ const useAudioStore = create<AudioStore>()(
           }
         } catch (error) {
           reportWarning('AudioStore', `Failed to list participant sources: ${describeCause(error)}`, { cause: error });
+          if (reread) {
+            // A failed read leaves the saved key without its application: the previous preset's application is not
+            // this one's choice, and the next complete listing takes the whole system until it finds the saved one.
+            participantError = error;
+            set({ selectedParticipantSource: DEFAULT_PARTICIPANT_SOURCE });
+          }
         }
 
         // Load saved device preferences and on/off states
@@ -704,7 +711,10 @@ const useAudioStore = create<AudioStore>()(
           void persistSetting(STORAGE_KEYS.IS_PARTICIPANT_MUTED, derivedParticipantMuted);
         }
 
-        if (!evidence) return { defaultInputDevice: null, defaultMonitorDevice: null };
+        // A re-read that could not list the devices, or the participant sources, answers with an error after keeping
+        // every setting restored above: the switch reports it, and the devices keep their old choice until one lands.
+        if (!evidence) throw new Error('the audio device listing was incomplete');
+        if (participantError !== null) throw participantError;
 
         // Restore the saved input device, or choose one (deviceChoice.ts: the
         // same rule the automatic sync applies).
@@ -757,6 +767,8 @@ const useAudioStore = create<AudioStore>()(
         return { defaultInputDevice: null, defaultMonitorDevice };
       } catch (error) {
         reportError('AudioStore', `Failed to refresh audio devices: ${describeCause(error)}`, { cause: error });
+        // A re-read's failure is the switch's to know; a first refresh still answers as it always did.
+        if (reread) throw error;
         return { defaultInputDevice: null, defaultMonitorDevice: null };
       } finally {
         set(reread ? { devicesLoaded: true } : { isLoading: false, devicesLoaded: true });

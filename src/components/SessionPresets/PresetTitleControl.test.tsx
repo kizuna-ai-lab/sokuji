@@ -228,6 +228,41 @@ describe('the preset control', () => {
     expect(button()).toBeDisabled();
   });
 
+  it('keeps the form open with the name and says why when a change is refused', async () => {
+    render(<PresetTitleControl />);
+    open();
+    typeName('Meeting');
+    const create = vi.spyOn(usePresetStore.getState(), 'create').mockResolvedValueOnce('full');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })); });
+    create.mockRestore();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Meeting');
+    expect(screen.getByRole('alert')).toHaveTextContent('You can keep up to 20 presets.');
+    const again = vi.spyOn(usePresetStore.getState(), 'create').mockResolvedValueOnce('failed');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })); });
+    again.mockRestore();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Meeting');
+    expect(screen.getByRole('alert')).toHaveTextContent('That did not work. Try again.');
+  });
+
+  it('an earlier confirmation does not close a panel opened after it', async () => {
+    await make('One');
+    render(<PresetTitleControl />);
+    open();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New preset…' }));
+    typeName('First');
+    let finish!: (result: 'done') => void;
+    const create = vi.spyOn(usePresetStore.getState(), 'create').mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    fireEvent.click(button());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New preset…' }));
+    typeName('Second');
+    await act(async () => { finish('done'); await Promise.resolve(); });
+    create.mockRestore();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Second');
+  });
+
   it('shows "Current settings" with none current', async () => {
     await make('One');
     usePresetStore.setState({ current: null });

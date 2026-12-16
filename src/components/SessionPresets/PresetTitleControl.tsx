@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useSessionLocked } from '../../app/useRun';
-import { MAX_PRESETS, usePresetStore } from '../../lib/presets/store';
+import { MAX_PRESETS, usePresetStore, type PresetResult } from '../../lib/presets/store';
 import { useLiveSummary, useSummaryText } from '../../lib/presets/summary';
 import { PresetMenu, type PresetAction } from './PresetMenu';
 import { PresetNamePopover, type PresetPanel } from './PresetNamePopover';
@@ -19,33 +19,51 @@ export function PresetTitleControl() {
   const live = useLiveSummary();
   const button = useRef<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [panel, setPanel] = useState<PresetPanel | null>(null);
+  const [panel, setPanelState] = useState<PresetPanel | null>(null);
+  const panelRef = useRef<PresetPanel | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const showPanel = (next: PresetPanel | null) => {
+    panelRef.current = next;
+    setNotice(null);
+    setPanelState(next);
+  };
+  const closePanel = () => { showPanel(null); button.current?.focus(); };
 
   const disabled = sessionLocked || busy;
   useEffect(() => {
-    if (disabled) { setMenuOpen(false); setPanel(null); }
+    if (disabled) { setMenuOpen(false); panelRef.current = null; setPanelState(null); setNotice(null); }
   }, [disabled]);
 
   const currentPreset = presets.find((p) => p.id === current) ?? null;
-  const closePanel = () => { setPanel(null); button.current?.focus(); };
 
   // One change at a time: a second Save (or Enter) while the first is being saved would make a second preset.
   const confirming = useRef(false);
   const [pending, setPending] = useState(false);
+  const noticeFor = (result: PresetResult) => (result === 'full'
+    ? t('sessionPresets.full', { count: MAX_PRESETS, defaultValue: 'You can keep up to {{count}} presets.' })
+    : t('history.failed', 'That did not work. Try again.'));
   const confirm = async (name: string) => {
-    if (confirming.current) return;
+    const submitted = panel;
+    if (!submitted || confirming.current) return;
     confirming.current = true;
     setPending(true);
+    let result: PresetResult = 'failed';
     try {
       const store = usePresetStore.getState();
-      if (panel?.kind === 'new') await store.create(name);
-      else if (panel?.kind === 'rename' && currentPreset) await store.rename(currentPreset.id, name);
-      else if (panel?.kind === 'delete' && currentPreset) await store.remove(currentPreset.id);
+      if (submitted.kind === 'new') result = await store.create(name);
+      else if (submitted.kind === 'rename' && currentPreset) result = await store.rename(currentPreset.id, name);
+      else if (submitted.kind === 'delete' && currentPreset) result = await store.remove(currentPreset.id);
+    } catch {
+      result = 'failed';
     } finally {
       confirming.current = false;
       setPending(false);
     }
-    closePanel();
+    // A panel opened meanwhile is not this change's: it keeps its name and focus, and its own outcome is its own.
+    if (panelRef.current !== submitted) return;
+    if (result === 'done') closePanel();
+    else setNotice(noticeFor(result));
   };
 
   const actions: PresetAction[] = [{
@@ -53,17 +71,17 @@ export function PresetTitleControl() {
     label: t('sessionPresets.new', 'New preset…'),
     disabled: presets.length >= MAX_PRESETS,
     note: presets.length >= MAX_PRESETS ? t('sessionPresets.full', { count: MAX_PRESETS, defaultValue: 'You can keep up to {{count}} presets.' }) : undefined,
-    onSelect: () => setPanel({ kind: 'new' }),
+    onSelect: () => showPanel({ kind: 'new' }),
   }];
   if (currentPreset) {
     actions.push(
-      { id: 'rename', label: t('sessionPresets.rename', { name: currentPreset.name, defaultValue: 'Rename “{{name}}”…' }), onSelect: () => setPanel({ kind: 'rename', name: currentPreset.name }) },
-      { id: 'delete', label: t('sessionPresets.delete', { name: currentPreset.name, defaultValue: 'Delete “{{name}}”…' }), onSelect: () => setPanel({ kind: 'delete', name: currentPreset.name }) },
+      { id: 'rename', label: t('sessionPresets.rename', { name: currentPreset.name, defaultValue: 'Rename “{{name}}”…' }), onSelect: () => showPanel({ kind: 'rename', name: currentPreset.name }) },
+      { id: 'delete', label: t('sessionPresets.delete', { name: currentPreset.name, defaultValue: 'Delete “{{name}}”…' }), onSelect: () => showPanel({ kind: 'delete', name: currentPreset.name }) },
     );
   }
 
   const onClick = () => {
-    if (presets.length === 0) setPanel(panel ? null : { kind: 'new' });
+    if (presets.length === 0) showPanel(panel ? null : { kind: 'new' });
     else setMenuOpen((open) => !open);
   };
 
@@ -98,7 +116,7 @@ export function PresetTitleControl() {
           onClose={() => setMenuOpen(false)}
         />
       )}
-      {panel && button.current && <PresetNamePopover anchor={button.current} panel={panel} onConfirm={(name) => void confirm(name)} onClose={closePanel} pending={pending} />}
+      {panel && button.current && <PresetNamePopover anchor={button.current} panel={panel} onConfirm={(name) => void confirm(name)} onClose={closePanel} pending={pending} notice={notice} />}
     </div>
   );
 }

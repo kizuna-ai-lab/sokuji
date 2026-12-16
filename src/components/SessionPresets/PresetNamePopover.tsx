@@ -19,6 +19,8 @@ interface Props {
   onConfirm(name: string): void;
   /** A change confirmed here is being saved: it cannot be confirmed again. */
   pending?: boolean;
+  /** Why the last confirmation did not go through, shown while the panel stays open. */
+  notice?: string | null;
   onClose(): void;
 }
 
@@ -27,7 +29,7 @@ const focusOnAttach = (el: HTMLElement | null) => el?.focus();
 const focusFieldOnAttach = (el: HTMLInputElement | null) => { el?.focus(); el?.select(); };
 
 /** The name field of a new or renamed preset, or the question before a delete. */
-export function PresetNamePopover({ anchor, panel, onConfirm, onClose, pending = false }: Props) {
+export function PresetNamePopover({ anchor, panel, onConfirm, onClose, pending = false, notice = null }: Props) {
   const { t } = useTranslation();
   const [name, setName] = useState(panel.kind === 'rename' ? panel.name : '');
   const clean = cleanName(name);
@@ -57,6 +59,7 @@ export function PresetNamePopover({ anchor, panel, onConfirm, onClose, pending =
           {...getFloatingProps()}
         >
           <p>{t('sessionPresets.deleteConfirm', { name: panel.name, defaultValue: 'Delete “{{name}}”? The current settings stay as they are.' })}</p>
+          {notice && <p className="session-presets__panel-note" role="alert">{notice}</p>}
           <div className="session-presets__panel-actions">
             <button type="button" className="session-presets__danger" disabled={pending} onClick={() => onConfirm('')}>
               {t('sessionPresets.deleteAction', 'Delete')}
@@ -91,6 +94,7 @@ export function PresetNamePopover({ anchor, panel, onConfirm, onClose, pending =
           />
         </label>
         {panel.kind === 'new' && <p className="session-presets__panel-note">{t('sessionPresets.newHint', 'Copies the current settings; later changes on these two pages are recorded in the new preset.')}</p>}
+        {notice && <p className="session-presets__panel-note" role="alert">{notice}</p>}
         <div className="session-presets__panel-actions">
           <button type="button" disabled={clean === null || pending} onClick={save}>{t('sessionPresets.save', 'Save')}</button>
           <button type="button" onClick={onClose}>{t('sessionPresets.cancel', 'Cancel')}</button>

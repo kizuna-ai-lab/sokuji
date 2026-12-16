@@ -247,6 +247,49 @@ describe('the preset store', () => {
     expect(presetOf('Meeting').values).toMatchObject({ 'audio.mode': 'both', 'settings.common.fixedSpeed': 1.5 });
   });
 
+  it('a failed recording does not bring back a value a newer recording carries', async () => {
+    await presets().create('Meeting');
+    let first = true;
+    setSetting.mockImplementation(async (key: string, value: unknown) => {
+      await writeGates.get(key);
+      if (key === PRESETS_KEY && first) { first = false; return { success: false, error: 'disk' }; }
+      stored.set(key, value);
+      return { success: true };
+    });
+    await persistSetting('audio.mode', 'both');
+    const gate = hold(writeGates, PRESETS_KEY);
+    const failed = flushRecording(); // carries 'both', and its write waits at the gate
+    await persistSetting('audio.mode', 'speaker'); // heard after, while the first is under way
+    const newer = flushRecording(); // carries 'speaker', after the first
+    gate();
+    expect(await failed).toBe(false);
+    expect(await newer).toBe(true);
+    expect(presetOf('Meeting').values['audio.mode']).toBe('speaker');
+    await flushRecording();
+    expect(presetOf('Meeting').values['audio.mode']).toBe('speaker');
+  });
+
+  it('a switch does not go on, and leaves the old preset current, when a heard change cannot be recorded', async () => {
+    await presets().create('B');
+    stored.set('audio.mode', 'both');
+    await presets().create('A');
+    await persistSetting('audio.otherSide', 'beside'); // heard under A
+    setSetting.mockImplementation(async (key: string, value: unknown) => {
+      if (key === PRESETS_KEY) return { success: false, error: 'disk' };
+      stored.set(key, value);
+      return { success: true };
+    });
+    expect(await presets().switchTo(idOf('B'), 'settings')).toBe('failed');
+    expect(presets().current).toBe(idOf('A'));
+    expect(storedList().current).toBe(idOf('A'));
+    expect(stored.get('audio.mode')).toBe('both');
+    expect(presets().busy).toBe(false);
+    // What could not be recorded is kept, and recorded once a write lands.
+    setSetting.mockReset();
+    await flushRecording();
+    expect(presetOf('A').values['audio.otherSide']).toBe('beside');
+  });
+
   it('records nothing for a key that is not a preset key, a value the preset holds, or with no preset current', async () => {
     await twoPresets();
     const writes = listWrites();

@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { stored, setSetting, model } = vi.hoisted(() => {
+const { stored, setSetting, model, failRead } = vi.hoisted(() => {
   const stored = new Map<string, unknown>();
+  const failRead = new Set<string>();
   const model = { scan: Promise.resolve() as Promise<void>, resolve: vi.fn() };
   return {
     stored,
+    failRead,
     model,
     setSetting: vi.fn(async (key: string, value: unknown) => {
       stored.set(key, value);
@@ -15,7 +17,10 @@ const { stored, setSetting, model } = vi.hoisted(() => {
 vi.mock('../services/ServiceFactory', () => ({
   ServiceFactory: {
     getSettingsService: () => ({
-      getSetting: async (key: string, def: unknown) => (stored.has(key) ? stored.get(key) : def),
+      getSetting: async (key: string, def: unknown) => {
+        if (failRead.has(key)) throw new Error(`could not read ${key}`);
+        return stored.has(key) ? stored.get(key) : def;
+      },
       setSetting,
     }),
   },
@@ -97,5 +102,25 @@ describe('a session preset applied with no line-up in it, on the free provider',
     stored.delete(LINEUP_KEY);
     await reloadSessionStores();
     await vi.waitFor(() => expect(stored.get(LINEUP_KEY)).toMatchObject({ stages: { translation: 'local_inference' } }));
+  });
+
+  it('a provider entry that cannot be read leaves the line-up as it stands, not worked out from the previous preset', async () => {
+    vi.spyOn(useAudioStore.getState(), 'refreshDevices').mockResolvedValue({ defaultInputDevice: null, defaultMonitorDevice: null });
+    stored.set('settings.common.provider', 'local_inference');
+    stored.set('settings.lineup', { version: 2, stages: { transcription: 'local_inference', translation: 'bing', speech: 'edge', summarisation: null } });
+    stored.set('settings.localInference.selections', {});
+    model.scan = Promise.resolve();
+    await loadSessionStores();
+
+    stored.delete(LINEUP_KEY);
+    stored.set('settings.localInference.selections', { 'ja-en': { translation: { modelId: 'local-mt' } } });
+    failRead.add('settings.common.targetLanguage');
+    try {
+      expect(await reloadSessionStores()).toBe(false);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    } finally {
+      failRead.delete('settings.common.targetLanguage');
+    }
+    expect(stored.has(LINEUP_KEY)).toBe(false);
   });
 });

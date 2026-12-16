@@ -176,11 +176,12 @@ export async function reloadSessionStores(): Promise<boolean> {
   await step('routing switches', () => useRoutingStore.getState().load());
   // A line-up worked out from the local provider's choices (none stored) reads them from its entry: after the entries
   // are read again, not from the previous preset's.
-  let entriesRead!: () => void;
-  const entries = new Promise<void>((resolve) => { entriesRead = resolve; });
+  let entriesRead!: (read: boolean) => void;
+  const entries = new Promise<boolean>((resolve) => { entriesRead = resolve; });
   if (await step('line-up', () => useLineUpStore.getState().reload(entries)) !== true) ok = false;
-  await step('provider settings', () => useProviderStore.getState().reload());
-  entriesRead();
+  // A failed read is no entries to work the line-up out from: it keeps what it shows rather than the old preset's.
+  const read = await step('provider settings', async () => { await useProviderStore.getState().reload(); return true; });
+  entriesRead(read === true);
   if (!await loadLineUpProvidersReported(presentProviders())) ok = false;
   await step('word list', () => useWordList.getState().load());
   for (const id of SONIOX_PROVIDERS) {

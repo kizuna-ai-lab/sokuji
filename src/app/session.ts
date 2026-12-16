@@ -618,18 +618,25 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
       // The screen before the runner (spec 2026-10-22 §3.1): the area held, or the picker's; the run's shape reads the source it leaves in the store.
       const starting = (async () => {
         try {
-          await prepareScreenContext(getEnvironment(), { legs: readShapeFromStores(bridges.auth)?.legs ?? ['speaker'] }, {
+          const legs = readShapeFromStores(bridges.auth)?.legs ?? ['speaker'];
+          let without = false;
+          await prepareScreenContext(getEnvironment(), { legs }, {
             pick: pickScreenSource,
             // The user's Start without, in the picker: the switch goes off. A null from no picker (none mounted, or one
             // taken away by an unmount, which answers the open pick first) is nobody's choice, and leaves it on.
-            turnOff: () => { if (bridges.pickScreenSource) turnScreenContextOff(); },
+            turnOff: () => { if (bridges.pickScreenSource) { without = true; turnScreenContextOff(); } },
             clock,
             invoke: (channel, data) => window.electron.invoke(channel, data),
             openDesktop: openDesktopCapture,
             openTab: openTabCapture,
           });
-          // A switch begun while the screen was being picked: the run does not start on half its settings.
+          // A switch begun while the screen was being picked: the run does not start on half its settings. One that
+          // finished opened the capture for another mode's legs (the extension's tab takes the other side's audio only
+          // when they include it), or turned screen context off: this Start stops, and the capture is released as for
+          // any start that does not go on. The picker's own Start without is the user's choice, and goes on.
           if (usePresetStore.getState().busy) return;
+          if (!screenContextWanted() && !without) return;
+          if ((readShapeFromStores(bridges.auth)?.legs ?? ['speaker']).join() !== legs.join()) return;
           await runner.start(method);
         } finally {
           choosing = null;

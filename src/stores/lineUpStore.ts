@@ -65,7 +65,8 @@ export interface LineUpStore {
    * The line-up shown changes once, from the old to the new. Refused (false, nothing changed) during a run or while
    * the setup wizard replaces the line-up. A line-up worked out from the local provider's choices reads them from its
    * entry once `entriesRead` resolves: the entries are read again after the line-up, and until then hold the previous
-   * preset's choices.
+   * preset's choices; `false` (the read failed) leaves it as it stands. Local work begun by an earlier reload is left
+   * unused once a newer reload starts.
    */
   reload(entriesRead?: Promise<unknown>): Promise<boolean>;
   /** Resolves once the choices queued and a migration write under way have settled. */
@@ -180,6 +181,8 @@ function readStored(): Promise<[unknown, unknown]> {
 let replacing = 0;
 /** The local migration's write while it is in flight: a replace waits for it, so its own write lands last. */
 let migrationWrite: Promise<boolean> | null = null;
+/** Counts the line-up reloads begun: work worked out for an earlier one lands nothing and shows nothing. */
+let derivationGeneration = 0;
 
 export const useLineUpStore = create<LineUpStore>()((set, get) => {
   /** A line-up stored, being replaced, or another provider that came to run: what was worked out for `provider` is left unused. */
@@ -191,17 +194,17 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
    * provider that came to run meanwhile (`runUnstored`): the line-up was worked out for a provider that no longer
    * runs, and what runs now is left as it is.
    */
-  const migrate = async (provider: string, lineUp: LineUp): Promise<void> => {
-    if (superseded(provider)) return;
+  const migrate = async (provider: string, lineUp: LineUp, generation = derivationGeneration): Promise<void> => {
+    if (generation !== derivationGeneration || superseded(provider)) return;
     migrationWrite = write(lineUp);
     const landed = await migrationWrite;
     migrationWrite = null;
-    if (superseded(provider)) return;
+    if (generation !== derivationGeneration || superseded(provider)) return;
     // A run that locked the store during the write froze what is shown: it is shown once the run ends, if still
     // current. What was written stays in storage, and the next load reads it.
     // Not awaited: the launch's loading must not wait for a run.
     whenUnlocked(() => {
-      if (!superseded(provider)) set(landed ? { lineUp, stored: true, unstoredProvider: null } : { lineUp, stored: false });
+      if (generation === derivationGeneration && !superseded(provider)) set(landed ? { lineUp, stored: true, unstoredProvider: null } : { lineUp, stored: false });
     });
   };
   /**
@@ -221,11 +224,13 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
    * after a failed scan, so the next start tries again. A scan or a local entry's load that fails is reported, and
    * changes nothing.
    */
-  const workOutLocal = (provider: string, use: (lineUp: LineUp) => Promise<void> | void, entriesRead?: Promise<unknown>): void => {
+  const workOutLocal = (provider: string, use: (lineUp: LineUp) => Promise<void> | void, entriesRead: Promise<unknown> | undefined, generation: number): void => {
     void (async () => {
-      await entriesRead;
+      // Entries that could not be read are the previous preset's: nothing is worked out from them.
+      if (entriesRead && (await entriesRead) === false) return;
+      if (generation !== derivationGeneration) return;
       const lineUp = await localLineUpFromToday(provider);
-      if (lineUp) await use(lineUp);
+      if (lineUp && generation === derivationGeneration) await use(lineUp);
     })().catch((error: unknown) => {
       reportWarning('LineUpStore', `Working out the line-up of this device failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'line-up:local-migration' });
     });
@@ -235,7 +240,7 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
    * stored line-up, or the one worked out from the stored provider (the one migration). `load` and `reload` both;
    * `entriesRead` as `reload` takes it.
    */
-  const decide = async (value: unknown, storedProvider: unknown, entriesRead?: Promise<unknown>): Promise<void> => {
+  const decide = async (value: unknown, storedProvider: unknown, entriesRead?: Promise<unknown>, generation = derivationGeneration): Promise<void> => {
     const provider = providerFromToday(storedProvider);
     if (isStoredLineUp(value)) {
       // Version 2 is used as stored, whatever the stored provider says: a line-up that cannot run here is still the
@@ -258,8 +263,8 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
         workOutLocal(provider, (lineUp) => {
           // What runs may have changed during the waits: as `migrate`, only for the provider this started for. A run
           // froze the line-up shown: the result waits, once, for the run to end, and is checked again then.
-          whenUnlocked(() => { if (!superseded(provider)) set({ lineUp, stored: false }); });
-        }, entriesRead);
+          whenUnlocked(() => { if (generation === derivationGeneration && !superseded(provider)) set({ lineUp, stored: false }); });
+        }, entriesRead, generation);
       }
       return;
     }
@@ -282,7 +287,7 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
     // A failed scan writes nothing: worked out then, every local choice would read as Bing and Edge for good. What
     // runs may have changed during the waits: `migrate` writes only for the provider this started for.
     // A run holding the lock waits it out: `migrate` checks again, then.
-    workOutLocal(provider, (lineUp) => whenUnlocked(() => { void migrate(provider, lineUp); }), entriesRead);
+    workOutLocal(provider, (lineUp) => whenUnlocked(() => { if (generation === derivationGeneration) void migrate(provider, lineUp, generation); }), entriesRead, generation);
   };
   return {
   lineUp: null,
@@ -311,10 +316,12 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
 
   async reload(entriesRead) {
     if (get().locked || replacing > 0) return false;
+    // Older local work is left unused from here on: its choices are not this preset's.
+    const generation = ++derivationGeneration;
     const [value, storedProvider] = await readStored();
     // A run that started, or a replace that began, while this read: the line-up stays as it stands.
     if (get().locked || replacing > 0) return false;
-    await decide(value, storedProvider, entriesRead);
+    await decide(value, storedProvider, entriesRead, generation);
     return true;
   },
 

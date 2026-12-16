@@ -496,6 +496,14 @@ describe('reloadSessionStores', () => {
     expect(useTurnModeStore.getState().turnMode).toBe('push-to-talk');
   });
 
+  it('a device re-read that fails makes the reload answer false', async () => {
+    useLogStore.getState().setEnabled(true);
+    useLogStore.getState().clearLogs();
+    devices.mockRejectedValueOnce(new Error('no listing'));
+    expect(await reloadSessionStores()).toBe(false);
+    await settleReports();
+  });
+
   it('runs every step even when one fails, and answers false', async () => {
     useLogStore.getState().setEnabled(true);
     useLogStore.getState().clearLogs();

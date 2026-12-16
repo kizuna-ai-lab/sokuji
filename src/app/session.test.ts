@@ -638,6 +638,27 @@ describe('start — screen context (spec 2026-10-22 §3.1)', () => {
     }
   });
 
+  it('a preset switch that changed the mode while the picker was open: the run does not start on the stale capture', async () => {
+    const { clock, session, order, pickScreenSource } = await qwen(true);
+    const mode = useAudioStore.getState().mode;
+    pickScreenSource.mockImplementationOnce(async () => {
+      order.push('pick');
+      useAudioStore.setState({ mode: 'both' });
+      return { kind: 'desktop' as const, source: SLIDES };
+    });
+    try {
+      const started = session.start('button');
+      await beats(clock, 1);
+      await started;
+      expect(order).toEqual(['pick']);
+      expect(session.runner.state.getState().phase).toBe('idle');
+      expect(useScreenContextStore.getState()).toMatchObject({ sampler: null, state: null });
+      expect(desktop.opened.every((opened) => opened.closed)).toBe(true);
+    } finally {
+      useAudioStore.setState({ mode });
+    }
+  });
+
   it('without a picker mounted, starts without frames and says so', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
