@@ -172,11 +172,12 @@ function ControlFooter(props: PanelFooterProps) {
   } else if (pair) {
     pairShown = <LanguagePairText left={label(pair.source)} arrow={arrow} label={arrowSaid} right={label(pair.target)} />;
   }
-  // The full text for the advanced footer's title: its pair gives way with "…" in a narrow row.
+  // The full text for the advanced footer's title: its pair gives way with "…" in a narrow row. A bidirectional pair
+  // is translated both ways whatever the mode, as it is drawn.
   let pairText = '';
   if (pair && pair.source === pair.target) {
     const both = parseCode(pair.source);
-    pairText = both?.kind === 'pair' ? `${label(both.a)} ${arrowSaid} ${label(both.b)}` : label(pair.source);
+    pairText = both?.kind === 'pair' ? `${label(both.a)} ${t('common.translatedBothWays', 'translated both ways')} ${label(both.b)}` : label(pair.source);
   } else if (pair) {
     pairText = `${label(pair.source)} ${arrowSaid} ${label(pair.target)}`;
   }

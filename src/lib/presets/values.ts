@@ -16,7 +16,9 @@ const has = (o: object, key: string): boolean => Object.prototype.hasOwnProperty
 
 /**
  * The value in effect of each key: a fixed key's stored value, or its fallback when nothing is stored; a provider
- * key's field as its provider reads it (its `migrate` included), each provider read once.
+ * key's field as its provider reads it (its `migrate` included), each provider read once. A read that fails rejects:
+ * a fallback standing in for a value storage could not read would be saved in a new preset, or taken by a switch for
+ * the value in effect, which would then leave out a write it needs.
  */
 export async function readValues(
   keys: readonly PresetKey[],
@@ -25,8 +27,8 @@ export async function readValues(
   const providers = new Map<string, AnyProvider>();
   for (const { owner } of keys) if (owner) providers.set(owner.provider.id, owner.provider);
   const [fixed, settings] = await Promise.all([
-    Promise.all(keys.map((k) => (k.owner ? undefined : service.getSetting<unknown>(k.key, k.fallback)))),
-    Promise.all([...providers.values()].map((p) => readStoredSettings(p))),
+    Promise.all(keys.map((k) => (k.owner ? undefined : service.getSetting<unknown>(k.key, k.fallback, { strict: true })))),
+    Promise.all([...providers.values()].map((p) => readStoredSettings(p, { strict: true }))),
   ]);
   const byProvider = new Map([...providers.keys()].map((id, i) => [id, settings[i]]));
   const values: Record<string, unknown> = {};

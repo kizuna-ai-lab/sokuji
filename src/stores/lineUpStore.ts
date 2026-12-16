@@ -63,9 +63,11 @@ export interface LineUpStore {
    * A session preset was applied: the line-up is read again and decided as `load` decides it, as if nothing were
    * stored or run in memory before (a line-up worked out from the stored provider is written, as at a first start).
    * The line-up shown changes once, from the old to the new. Refused (false, nothing changed) during a run or while
-   * the setup wizard replaces the line-up.
+   * the setup wizard replaces the line-up. A line-up worked out from the local provider's choices reads them from its
+   * entry once `entriesRead` resolves: the entries are read again after the line-up, and until then hold the previous
+   * preset's choices.
    */
-  reload(): Promise<boolean>;
+  reload(entriesRead?: Promise<unknown>): Promise<boolean>;
   /** Resolves once the choices queued and a migration write under way have settled. */
   saved(): Promise<void>;
   /**
@@ -219,8 +221,9 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
    * after a failed scan, so the next start tries again. A scan or a local entry's load that fails is reported, and
    * changes nothing.
    */
-  const workOutLocal = (provider: string, use: (lineUp: LineUp) => Promise<void> | void): void => {
+  const workOutLocal = (provider: string, use: (lineUp: LineUp) => Promise<void> | void, entriesRead?: Promise<unknown>): void => {
     void (async () => {
+      await entriesRead;
       const lineUp = await localLineUpFromToday(provider);
       if (lineUp) await use(lineUp);
     })().catch((error: unknown) => {
@@ -229,9 +232,10 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
   };
   /**
    * What a read of the stored line-up and provider decides, with nothing stored or run in memory before it: the
-   * stored line-up, or the one worked out from the stored provider (the one migration). `load` and `reload` both.
+   * stored line-up, or the one worked out from the stored provider (the one migration). `load` and `reload` both;
+   * `entriesRead` as `reload` takes it.
    */
-  const decide = async (value: unknown, storedProvider: unknown): Promise<void> => {
+  const decide = async (value: unknown, storedProvider: unknown, entriesRead?: Promise<unknown>): Promise<void> => {
     const provider = providerFromToday(storedProvider);
     if (isStoredLineUp(value)) {
       // Version 2 is used as stored, whatever the stored provider says: a line-up that cannot run here is still the
@@ -255,7 +259,7 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
           // What runs may have changed during the waits: as `migrate`, only for the provider this started for. A run
           // froze the line-up shown: the result waits, once, for the run to end, and is checked again then.
           whenUnlocked(() => { if (!superseded(provider)) set({ lineUp, stored: false }); });
-        });
+        }, entriesRead);
       }
       return;
     }
@@ -278,7 +282,7 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
     // A failed scan writes nothing: worked out then, every local choice would read as Bing and Edge for good. What
     // runs may have changed during the waits: `migrate` writes only for the provider this started for.
     // A run holding the lock waits it out: `migrate` checks again, then.
-    workOutLocal(provider, (lineUp) => whenUnlocked(() => { void migrate(provider, lineUp); }));
+    workOutLocal(provider, (lineUp) => whenUnlocked(() => { void migrate(provider, lineUp); }), entriesRead);
   };
   return {
   lineUp: null,
@@ -305,12 +309,12 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
     await decide(value, storedProvider);
   },
 
-  async reload() {
+  async reload(entriesRead) {
     if (get().locked || replacing > 0) return false;
     const [value, storedProvider] = await readStored();
     // A run that started, or a replace that began, while this read: the line-up stays as it stands.
     if (get().locked || replacing > 0) return false;
-    await decide(value, storedProvider);
+    await decide(value, storedProvider, entriesRead);
     return true;
   },
 

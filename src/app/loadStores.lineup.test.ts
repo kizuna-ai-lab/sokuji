@@ -32,7 +32,8 @@ import { useLineUpStore, storedLocalStages, LINEUP_KEY } from '../stores/lineUpS
 import { useProviderStore } from '../stores/providerStore';
 import { runsOn } from '../stores/lineUpStore.testing';
 import { useSegmentationStore } from '../stores/segmentationStore';
-import { loadSessionStores } from './loadStores';
+import useAudioStore from '../stores/audioStore';
+import { loadSessionStores, reloadSessionStores } from './loadStores';
 
 const providersBefore = useProviderStore.getState();
 
@@ -74,5 +75,27 @@ describe('the first start of the new version, free provider, nothing downloaded'
     model.scan = Promise.resolve();
     await loadSessionStores();
     expect(setSetting).not.toHaveBeenCalledWith(LINEUP_KEY, expect.anything());
+  });
+});
+
+describe('a session preset applied with no line-up in it, on the free provider', () => {
+  it("works the line-up out from the local choices the preset restored, not the previous preset's", async () => {
+    // A direction with a model picked resolves to that model on this device; none picked, to Bing and Edge.
+    model.resolve.mockImplementation((_src: string, _tgt: string, selections: object) => ({
+      asr: null,
+      translation: { modelId: Object.keys(selections).length > 0 ? 'local-mt' : 'bing-translator', source: 'auto' },
+      tts: { modelId: 'edge-tts', source: 'auto' }, notes: [], prunes: [],
+    }));
+    vi.spyOn(useAudioStore.getState(), 'refreshDevices').mockResolvedValue({ defaultInputDevice: null, defaultMonitorDevice: null });
+    stored.set('settings.common.provider', 'local_inference');
+    model.scan = Promise.resolve();
+    await loadSessionStores();
+    await vi.waitFor(() => expect(stored.get(LINEUP_KEY)).toMatchObject({ stages: { translation: 'bing' } }));
+
+    // The preset's values written: a translation model picked, and the line-up as it was when the preset was made.
+    stored.set('settings.localInference.selections', { 'ja-en': { translation: { modelId: 'local-mt' } } });
+    stored.delete(LINEUP_KEY);
+    await reloadSessionStores();
+    await vi.waitFor(() => expect(stored.get(LINEUP_KEY)).toMatchObject({ stages: { translation: 'local_inference' } }));
   });
 });

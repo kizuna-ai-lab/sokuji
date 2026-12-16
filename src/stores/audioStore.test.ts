@@ -6,6 +6,7 @@ import { ServiceFactory } from '../services/ServiceFactory';
 import { UNKNOWN_FORM, getOutputFormFactor, useOutputFormFactor, type NativeOutputsResult, type OutputDeviceInfo, type OutputForm } from '../lib/audio/formFactor';
 import { currentNativeOutputs, requestForSync, startNativeOutputs } from '../lib/audio/nativeOutputs';
 import { systemAudioSettings } from '../lib/audio/appCapture';
+import { settled } from '../services/persistSetting';
 
 // Device enumeration moved to src/lib/audio/devices.ts (plan 1e-3c, controller
 // ruling 3); refreshDevices calls its plain functions instead of the old
@@ -983,6 +984,22 @@ describe('audioStore — a re-read after a preset is applied', () => {
     await useAudioStore.getState().refreshDevices({ reread: true });
     expect(useAudioStore.getState().selectedParticipantSource).toEqual(DEFAULT_PARTICIPANT_SOURCE);
     expect(useAudioStore.getState().persistedParticipantAppKey).toBe('');
+  });
+
+  // A failed listing reads as no device at all: taken as evidence, it would mute the microphone and record that mute
+  // into the preset being applied.
+  it('a listing that failed changes no list, choice or mute: the preset keeps its own until a listing answers', async () => {
+    localStorage.setItem('audio.isMicMuted', 'false');
+    localStorage.setItem('audio.selectedInputDeviceId', 'mic-a');
+    mockListAudioDevices.mockResolvedValueOnce({ inputs: [], outputs: [], complete: false });
+    await useAudioStore.getState().refreshDevices({ reread: true });
+    await settled();
+    const s = useAudioStore.getState();
+    expect(s.isMicMuted).toBe(false);
+    expect(localStorage.getItem('audio.isMicMuted')).toBe('false');
+    expect(s.savedInputDeviceId).toBe('mic-a');
+    expect(s.selectedInputDevice?.deviceId).toBe('mic-b');
+    expect(s.audioInputDevices).toEqual([micA, micB]);
   });
 
   it('does not spin the refresh buttons or warm up the microphone', async () => {

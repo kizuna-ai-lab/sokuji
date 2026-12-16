@@ -628,6 +628,8 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
             openDesktop: openDesktopCapture,
             openTab: openTabCapture,
           });
+          // A switch begun while the screen was being picked: the run does not start on half its settings.
+          if (usePresetStore.getState().busy) return;
           await runner.start(method);
         } finally {
           choosing = null;

@@ -880,6 +880,20 @@ $footer-words-from: 1010px;
   @include footer-two-rows('.control-footer.advanced');
 }
 
+// A button's words hidden from view and still read by a screen reader: they are its only name, and `display: none`
+// would take them out of the accessibility tree (as the status line's announcement above).
+@mixin words-for-screen-readers {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 // The hold and session buttons as icons, and Debug.
 @container (max-width: #{$footer-words-from - 1px}) {
   .control-footer.advanced {
@@ -887,13 +901,13 @@ $footer-words-from: 1010px;
     .session-button {
       padding: 6px 10px;
 
-      > span { display: none; }
+      > span { @include words-for-screen-readers; }
     }
 
     .debug-button {
       padding: 6px;
       gap: 0;
-      span { display: none; }
+      span { @include words-for-screen-readers; }
     }
   }
 }

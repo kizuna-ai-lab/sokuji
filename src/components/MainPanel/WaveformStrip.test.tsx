@@ -76,3 +76,26 @@ describe('WaveformStrip colour', () => {
     expect(container.querySelector('.waveform-strip--output')?.getAttribute('data-color-token')).toBe('--sk-waveform-output');
   });
 });
+
+describe('WaveformStrip bars', () => {
+  it("draws bars in a canvas too narrow for the usual gap between them (Both mode's halves in the narrowest footer)", () => {
+    const fillRect = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect: vi.fn(), fillRect } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(14);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(28);
+    render(<WaveformStrip kind="mic" width="half" read={() => new Float32Array([0.5, 0.5, 0.5, 0.5])} colorToken="--sk-waveform-speaker" />);
+    expect(fillRect).toHaveBeenCalled();
+    for (const [x, , width] of fillRect.mock.calls) {
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x + width).toBeLessThanOrEqual(14);
+    }
+  });
+
+  it('keeps the usual gap where a bar fits beside it', () => {
+    const draw = vi.spyOn(WavRenderer, 'drawBars').mockImplementation(() => {});
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(20);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(28);
+    render(<WaveformStrip kind="mic" width="half" read={() => null} colorToken="--sk-waveform-speaker" />);
+    expect(draw.mock.calls[0][6]).toBe(8);
+  });
+});

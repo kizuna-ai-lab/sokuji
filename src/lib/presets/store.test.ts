@@ -52,7 +52,7 @@ import useLogStore from '../../stores/logStore';
 import { useProviderStore } from '../../stores/providerStore';
 import useSettingsStore from '../../stores/settingsStore';
 import { presetKeys } from './keys';
-import { flushRecording, MAX_PRESETS, PRESETS_KEY, RECORD_DEBOUNCE_MS, usePresetStore, type StoredPresets } from './store';
+import { flushRecording, MAX_PRESETS, PRESETS_KEY, PRESETS_LOCK, RECORD_DEBOUNCE_MS, usePresetStore, type StoredPresets } from './store';
 
 const presets = () => usePresetStore.getState();
 const storedList = () => stored.get(PRESETS_KEY) as StoredPresets;
@@ -151,6 +151,35 @@ describe('the preset store', () => {
     expect(presets().current).toBe(idOf(`P${MAX_PRESETS}`));
   });
 
+  it('reads and changes the list under one lock shared by every open copy, where the Web Locks API exists', async () => {
+    const held: string[] = [];
+    let inside = 0;
+    const request = vi.fn(async (name: string, task: () => Promise<unknown>) => {
+      held.push(name);
+      inside++;
+      try {
+        return await task();
+      } finally {
+        inside--;
+      }
+    });
+    Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true });
+    try {
+      // The list is written while the lock is held: another copy's change waits for it.
+      setSetting.mockImplementation(async (key: string, value: unknown) => {
+        if (key === PRESETS_KEY) expect(inside).toBe(1);
+        stored.set(key, value);
+        return { success: true };
+      });
+      expect(await presets().create('Meeting')).toBe('done');
+      expect(await presets().rename(idOf('Meeting'), 'Interview')).toBe('done');
+      expect(held.length).toBeGreaterThanOrEqual(2);
+      expect(new Set(held)).toEqual(new Set([PRESETS_LOCK]));
+    } finally {
+      delete (navigator as { locks?: unknown }).locks;
+    }
+  });
+
   it('never writes over a stored list it cannot read (another version, a damaged preset)', async () => {
     for (const unreadable of [
       { version: 2, current: 'x', presets: [{ id: 'x', name: 'Later', values: {}, extra: 1 }] },
@@ -192,6 +221,30 @@ describe('the preset store', () => {
     expect(presetOf('Meeting').values['audio.otherSide']).toBe('beside');
     expect(presets().presets[0].values['audio.otherSide']).toBe('beside');
     expect(listWrites()).toBe(writes + 1);
+  });
+
+  it('keeps what a failed list write did not record for the next recording, without undoing a value heard since', async () => {
+    await presets().create('Meeting');
+    let listFails = true;
+    setSetting.mockImplementation(async (key: string, value: unknown) => {
+      await writeGates.get(key);
+      if (key === PRESETS_KEY && listFails) return { success: false, error: 'disk' };
+      stored.set(key, value);
+      return { success: true };
+    });
+    await persistSetting('audio.mode', 'both');
+    await persistSetting('settings.common.fixedSpeed', 1.2);
+    const open = hold(writeGates, PRESETS_KEY);
+    const failed = flushRecording();
+    // Heard while the list write that fails is under way: newer than the value that write carried.
+    await persistSetting('settings.common.fixedSpeed', 1.5);
+    open();
+    await failed;
+    expect(presetOf('Meeting').values).toMatchObject({ 'audio.mode': 'speaker', 'settings.common.fixedSpeed': 1 });
+
+    listFails = false;
+    await flushRecording();
+    expect(presetOf('Meeting').values).toMatchObject({ 'audio.mode': 'both', 'settings.common.fixedSpeed': 1.5 });
   });
 
   it('records nothing for a key that is not a preset key, a value the preset holds, or with no preset current', async () => {

@@ -29,11 +29,22 @@ export function PresetTitleControl() {
   const currentPreset = presets.find((p) => p.id === current) ?? null;
   const closePanel = () => { setPanel(null); button.current?.focus(); };
 
+  // One change at a time: a second Save (or Enter) while the first is being saved would make a second preset.
+  const confirming = useRef(false);
+  const [pending, setPending] = useState(false);
   const confirm = async (name: string) => {
-    const store = usePresetStore.getState();
-    if (panel?.kind === 'new') await store.create(name);
-    else if (panel?.kind === 'rename' && currentPreset) await store.rename(currentPreset.id, name);
-    else if (panel?.kind === 'delete' && currentPreset) await store.remove(currentPreset.id);
+    if (confirming.current) return;
+    confirming.current = true;
+    setPending(true);
+    try {
+      const store = usePresetStore.getState();
+      if (panel?.kind === 'new') await store.create(name);
+      else if (panel?.kind === 'rename' && currentPreset) await store.rename(currentPreset.id, name);
+      else if (panel?.kind === 'delete' && currentPreset) await store.remove(currentPreset.id);
+    } finally {
+      confirming.current = false;
+      setPending(false);
+    }
     closePanel();
   };
 
@@ -87,7 +98,7 @@ export function PresetTitleControl() {
           onClose={() => setMenuOpen(false)}
         />
       )}
-      {panel && button.current && <PresetNamePopover anchor={button.current} panel={panel} onConfirm={(name) => void confirm(name)} onClose={closePanel} />}
+      {panel && button.current && <PresetNamePopover anchor={button.current} panel={panel} onConfirm={(name) => void confirm(name)} onClose={closePanel} pending={pending} />}
     </div>
   );
 }

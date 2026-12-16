@@ -807,6 +807,32 @@ describe('reload', () => {
     expect(xEntry().settings).toMatchObject({ voice: 'b' });
   });
 
+  // The settings controls stay enabled while a preset is applied: what is edited meanwhile is newer than the read.
+  it('keeps a setting edited, and a pair picked, while it reads storage', async () => {
+    await useProviderStore.getState().load(voiced);
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    let sampled = false;
+    // Each read takes what storage holds when it is asked, and answers once the gate opens.
+    getSetting.mockImplementation(async (key: string, def: unknown) => {
+      const value = stored.has(key) ? stored.get(key) : def;
+      if (key === 'settings.x.voice') sampled = true;
+      await gate;
+      return value;
+    });
+    stored.set('settings.x.voice', 'b');
+    const reloading = useProviderStore.getState().reload();
+    await vi.waitFor(() => expect(sampled).toBe(true));
+    useProviderStore.getState().updateSettings(voiced, { voice: 'c' });
+    useProviderStore.getState().setPair(voiced, { source: 'ja', target: 'fr' });
+    open();
+    await reloading;
+    expect(xEntry().settings).toMatchObject({ voice: 'c' });
+    expect(stored.get('settings.x.voice')).toBe('c');
+    expect(useProviderStore.getState().intent).toEqual({ source: 'ja', target: 'fr' });
+    expect(xEntry().pair).toEqual({ source: 'ja', target: 'fr' });
+  });
+
   it('a load that began reading before a reload lands the values stored after it', async () => {
     let open!: () => void;
     const gate = new Promise<void>((resolve) => { open = resolve; });
@@ -843,6 +869,14 @@ describe('reload', () => {
     expect((await readStoredSettings(openaiProvider as AnyProvider)).systemInstructions).toBe('Be brief');
     expect(useProviderStore.getState().entries.openai).toBeUndefined();
     expect(setSetting).not.toHaveBeenCalled();
+  });
+
+  it('readStoredSettings asked strict reads every key strictly, so a read that fails rejects', async () => {
+    getSetting.mockClear();
+    await readStoredSettings(openaiProvider as AnyProvider, { strict: true });
+    expect(getSetting.mock.calls.length).toBeGreaterThan(0);
+    const optionsOf = (call: unknown[]) => call[2] as { strict?: boolean } | undefined;
+    expect(getSetting.mock.calls.every((call) => optionsOf(call)?.strict === true)).toBe(true);
   });
 });
 

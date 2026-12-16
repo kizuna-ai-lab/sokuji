@@ -30,7 +30,20 @@ describe('readValues', () => {
     // Each fixed key read with its fallback; the provider read once, and its keys not read on their own.
     expect(getSetting.mock.calls.map(([key, def]) => [key, def])).toEqual([['audio.mode', 'speaker'], ['audio.otherSide', 'meeting']]);
     expect(readStoredSettings).toHaveBeenCalledTimes(1);
-    expect(readStoredSettings).toHaveBeenCalledWith(tts);
+    expect(readStoredSettings).toHaveBeenCalledWith(tts, { strict: true });
+  });
+
+  // A fallback standing in for a value storage could not read would be saved in a new preset, or taken for the value
+  // in effect by a switch, which then leaves out a write it needs.
+  it('rejects when a fixed key or a provider could not be read, rather than answering a fallback', async () => {
+    const getSetting = vi.fn(async (key: string, def: unknown, options?: { strict?: boolean }) => {
+      if (key === 'audio.otherSide' && options?.strict) throw new Error('disk');
+      return def;
+    });
+    await expect(readValues(keys, { getSetting } as never)).rejects.toThrow('disk');
+
+    readStoredSettings.mockRejectedValueOnce(new Error('provider disk'));
+    await expect(readValues(keys, { getSetting: async (_k: string, def: unknown) => def } as never)).rejects.toThrow('provider disk');
   });
 });
 

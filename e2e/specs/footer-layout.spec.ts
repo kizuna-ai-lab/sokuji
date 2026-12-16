@@ -222,3 +222,25 @@ for (const group of [
     expect(contentChosen(rowsAt)).toEqual([]);
   });
 }
+
+// Below 1010px the hold and session buttons are drawn as icons: their words are hidden from view only, and stay their
+// names for a screen reader.
+test('the hold and session buttons keep their names where they are drawn as icons', async ({ launchApp }) => {
+  const { app, page } = await launchApp({ seed: { storage: baseStorage('fake') } });
+  await apply(page, { preset: null, pair: 'ja-en', turns: 'push-to-talk' });
+  for (const width of [900, 400]) {
+    await widthTo(app, page, width);
+    const words = page.locator('.control-footer.advanced .session-button > span');
+    expect((await words.boundingBox())?.width ?? 0).toBeLessThanOrEqual(1);
+    await expect(page.getByRole('button', { name: 'Start Session' })).toBeVisible();
+  }
+  await widthTo(app, page, 1200);
+  await start(page, 'push-to-talk');
+  for (const width of [900, 400]) {
+    await widthTo(app, page, width);
+    await expect(page.getByRole('button', { name: 'End Session' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Push-to-Talk/ })).toBeVisible();
+  }
+  await widthTo(app, page, 1200);
+  await stop(page);
+});

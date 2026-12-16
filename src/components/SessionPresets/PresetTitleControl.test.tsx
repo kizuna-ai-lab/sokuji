@@ -95,6 +95,31 @@ describe('the preset control', () => {
     expect(presets().presets.map((p) => p.name)).toEqual(['A']);
   });
 
+  it('does not save on the Enter that accepts an input method candidate', async () => {
+    render(<PresetTitleControl />);
+    open();
+    typeName('会議');
+    await act(async () => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', isComposing: true }); });
+    expect(presets().presets).toHaveLength(0);
+    expect(screen.getByRole('textbox')).toBeInTheDocument();
+    await act(async () => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }); });
+    expect(presets().presets.map((p) => p.name)).toEqual(['会議']);
+  });
+
+  it('makes one preset when Save is pressed again, or Enter, while the first is being saved', async () => {
+    render(<PresetTitleControl />);
+    open();
+    typeName('Meeting');
+    const save = screen.getByRole('button', { name: 'Save' });
+    await act(async () => {
+      fireEvent.click(save);
+      fireEvent.click(save);
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    });
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    expect(presets().presets.map((p) => p.name)).toEqual(['Meeting']);
+  });
+
   it('lists the presets with summaries, the current one checked', async () => {
     useAudioStore.setState({ mode: 'speaker' });
     await make('One', 'Two');

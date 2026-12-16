@@ -56,10 +56,18 @@ export interface PresetStore {
 const report = (what: string, error: unknown) =>
   reportWarning('SessionPresets', `${what}: ${describeCause(error)}`, { cause: error, dedupeKey: `presets:${what}` });
 
-/** The list's reads and read-modify-writes, one at a time: two of this copy's never overwrite each other. */
+/** The Web Locks name every open copy of the app takes to read or change the list. */
+export const PRESETS_LOCK = 'sokuji.sessionPresets';
+
+/**
+ * The list's reads and read-modify-writes, one at a time: in this copy by a queue, and across open copies (side panels
+ * in two tabs share the extension's storage) by a Web Lock where the API exists, so two changes never overwrite each
+ * other.
+ */
 let queue: Promise<unknown> = Promise.resolve();
 function serially<T>(task: () => Promise<T>): Promise<T> {
-  const run = queue.then(task);
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  const run = queue.then(() => (locks ? (locks.request(PRESETS_LOCK, task) as Promise<T>) : task()));
   queue = run.catch(() => {});
   return run;
 }
@@ -165,7 +173,11 @@ function recorded(list: StoredPresets, heard: ReadonlyMap<string, ReadonlyMap<st
   return { list: changed ? { ...list, presets } : list };
 }
 
-/** Records every preset setting heard so far, now; resolves once the list holds them (or nothing was heard). */
+/**
+ * Records every preset setting heard so far, now; resolves once the list holds them (or nothing was heard). What a
+ * failed read or write of the list did not record is kept, and recorded with the next recording: under the preset it
+ * was heard under, unless that setting was heard again meanwhile (the newer value is the one kept).
+ */
 export function flushRecording(): Promise<void> {
   if (timer !== null) {
     clearTimeout(timer);
@@ -175,7 +187,12 @@ export function flushRecording(): Promise<void> {
   if (pending.size === 0) return serially(async () => {});
   const heard = new Map(pending);
   pending.clear();
-  return edit((list) => recorded(list, heard)).then(() => undefined);
+  return edit((list) => recorded(list, heard)).then((result) => {
+    if (result !== 'failed') return;
+    for (const [presetId, values] of heard) {
+      for (const [key, value] of values) if (!pending.get(presetId)?.has(key)) tag(presetId, key, value);
+    }
+  });
 }
 
 /**

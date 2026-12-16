@@ -618,6 +618,26 @@ describe('start — screen context (spec 2026-10-22 §3.1)', () => {
     expect(desktop.opened).toHaveLength(1);
   });
 
+  it('a preset switch begun while the picker is open: the run does not start, and the source picked is released', async () => {
+    const { clock, session, order, pickScreenSource } = await qwen(true);
+    pickScreenSource.mockImplementationOnce(async () => {
+      order.push('pick');
+      usePresetStore.setState({ busy: true });
+      return { kind: 'desktop' as const, source: SLIDES };
+    });
+    try {
+      const started = session.start('button');
+      await beats(clock, 1);
+      await started;
+      expect(order).toEqual(['pick']);
+      expect(session.runner.state.getState().phase).toBe('idle');
+      expect(useScreenContextStore.getState()).toMatchObject({ sampler: null, state: null });
+      expect(desktop.opened.every((opened) => opened.closed)).toBe(true);
+    } finally {
+      usePresetStore.setState({ busy: false });
+    }
+  });
+
   it('without a picker mounted, starts without frames and says so', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {

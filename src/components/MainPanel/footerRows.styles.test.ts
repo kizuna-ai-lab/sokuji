@@ -76,10 +76,18 @@ describe('the advanced footer in two rows', () => {
     }
   });
 
-  it('drops the hold and session buttons\' words below 1010px, and the basic footer\'s at 768px as before', () => {
+  // Hidden from view only: the words are each button's name for a screen reader, which `display: none` would take away.
+  it('hides the hold, session and Debug buttons\' words from view below 1010px, keeping them as names; the basic footer\'s at 768px as before', () => {
     const words = containerBlock('(max-width: 1009px)');
-    expect(rule(words, '\\.control-footer\\.advanced \\.push-to-talk-button > span,\\s*\\.control-footer\\.advanced \\.session-button > span')).toMatch(/display:\s*none/);
-    expect(rule(words, '\\.control-footer\\.advanced \\.debug-button span')).toMatch(/display:\s*none/);
+    for (const hidden of [
+      rule(words, '\\.control-footer\\.advanced \\.push-to-talk-button > span,\\s*\\.control-footer\\.advanced \\.session-button > span'),
+      rule(words, '\\.control-footer\\.advanced \\.debug-button span'),
+    ]) {
+      expect(hidden).toMatch(/position:\s*absolute/);
+      expect(hidden).toMatch(/width:\s*1px/);
+      expect(hidden).toMatch(/clip:\s*rect\(0,\s*0,\s*0,\s*0\)/);
+      expect(hidden).not.toMatch(/display:\s*none/);
+    }
     const basic = containerBlock('(max-width: 768px)');
     expect(basic).toMatch(/\.control-footer \.push-to-talk-btn,\s*\.control-footer \.main-action-btn\s*\{/);
     expect(basic).not.toMatch(/\.session-button|\.push-to-talk-button/);

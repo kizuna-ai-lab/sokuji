@@ -17,6 +17,8 @@ interface Props {
   panel: PresetPanel;
   /** The name to save (new, rename) or nothing (delete). */
   onConfirm(name: string): void;
+  /** A change confirmed here is being saved: it cannot be confirmed again. */
+  pending?: boolean;
   onClose(): void;
 }
 
@@ -25,7 +27,7 @@ const focusOnAttach = (el: HTMLElement | null) => el?.focus();
 const focusFieldOnAttach = (el: HTMLInputElement | null) => { el?.focus(); el?.select(); };
 
 /** The name field of a new or renamed preset, or the question before a delete. */
-export function PresetNamePopover({ anchor, panel, onConfirm, onClose }: Props) {
+export function PresetNamePopover({ anchor, panel, onConfirm, onClose, pending = false }: Props) {
   const { t } = useTranslation();
   const [name, setName] = useState(panel.kind === 'rename' ? panel.name : '');
   const clean = cleanName(name);
@@ -56,7 +58,7 @@ export function PresetNamePopover({ anchor, panel, onConfirm, onClose }: Props) 
         >
           <p>{t('sessionPresets.deleteConfirm', { name: panel.name, defaultValue: 'Delete “{{name}}”? The current settings stay as they are.' })}</p>
           <div className="session-presets__panel-actions">
-            <button type="button" className="session-presets__danger" onClick={() => onConfirm('')}>
+            <button type="button" className="session-presets__danger" disabled={pending} onClick={() => onConfirm('')}>
               {t('sessionPresets.deleteAction', 'Delete')}
             </button>
             <button type="button" ref={focusOnAttach} onClick={onClose}>{t('sessionPresets.cancel', 'Cancel')}</button>
@@ -84,12 +86,13 @@ export function PresetNamePopover({ anchor, panel, onConfirm, onClose }: Props) 
             value={name}
             maxLength={NAME_MAX_LENGTH}
             onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }}
+            // The Enter that accepts an input method's candidate (Japanese, Chinese) is the input method's, not a save.
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); save(); } }}
           />
         </label>
         {panel.kind === 'new' && <p className="session-presets__panel-note">{t('sessionPresets.newHint', 'Copies the current settings; later changes on these two pages are recorded in the new preset.')}</p>}
         <div className="session-presets__panel-actions">
-          <button type="button" disabled={clean === null} onClick={save}>{t('sessionPresets.save', 'Save')}</button>
+          <button type="button" disabled={clean === null || pending} onClick={save}>{t('sessionPresets.save', 'Save')}</button>
           <button type="button" onClick={onClose}>{t('sessionPresets.cancel', 'Cancel')}</button>
         </div>
       </div>

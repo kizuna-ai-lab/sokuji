@@ -545,14 +545,20 @@ const useAudioStore = create<AudioStore>()(
 
       try {
         const devices = reread ? await listAudioDevices({ warmUp: false }) : await listAudioDevices();
+        // A re-read's listing that failed, or has no labels yet, is no evidence about the devices (as in `syncDevices`):
+        // a failed one, taken as "no microphone", would mute the microphone and record that into the preset applied.
+        // It changes no choice and no mute, and the lists only when it lists any; the next complete sync chooses.
+        const evidence = !reread || devices.complete;
 
-        set({
-          audioInputDevices: devices.inputs,
-          audioMonitorDevices: devices.outputs,
-          outputLabelsKnown: devices.outputLabelsKnown === true,
-          defaultOutputForm: devices.defaultOutput ?? unknownForm(),
-          nativeFormsCurrent: joinedCurrent(devices),
-        });
+        if (evidence || devices.inputs.length > 0 || devices.outputs.length > 0) {
+          set({
+            audioInputDevices: devices.inputs,
+            audioMonitorDevices: devices.outputs,
+            outputLabelsKnown: devices.outputLabelsKnown === true,
+            defaultOutputForm: devices.defaultOutput ?? unknownForm(),
+            nativeFormsCurrent: joinedCurrent(devices),
+          });
+        }
 
         // Only Electron can enumerate per-application sources; the extension
         // and the web build have none, and a per-app list is meaningless for
@@ -697,6 +703,8 @@ const useAudioStore = create<AudioStore>()(
           set({ isParticipantMuted: derivedParticipantMuted });
           void persistSetting(STORAGE_KEYS.IS_PARTICIPANT_MUTED, derivedParticipantMuted);
         }
+
+        if (!evidence) return { defaultInputDevice: null, defaultMonitorDevice: null };
 
         // Restore the saved input device, or choose one (deviceChoice.ts: the
         // same rule the automatic sync applies).
