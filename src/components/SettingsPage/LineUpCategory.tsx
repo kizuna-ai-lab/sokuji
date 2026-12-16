@@ -263,8 +263,9 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
   const notesMissing = credentialsMissing(notesProvider, auth.signedIn);
   // The notes are no run stage: nothing checks their service by itself. The card asks the provider's check about the
   // notes (the key, then the notes' model with their reasoning) while it shows a service that has what it needs; not
-  // during a session (the owner, 2026-11-17: "Key not verified" for ever otherwise).
-  const notesReadiness = useNotesReadiness(notesProvider && !notesMissing ? notesProvider : undefined, auth, locked);
+  // during a session (the owner, 2026-11-17: "Key not verified" for ever otherwise), and not in the browser extension,
+  // which has no notes card and writes no notes (OpenAI's text model also translates there).
+  const notesReadiness = useNotesReadiness(isElectron() && notesProvider && !notesMissing ? notesProvider : undefined, auth, locked);
   const notesPricing = useNotesPricing(kizunaOffered);
   const providerName = (id: string, fallback: string) => t(`providers.${id}.name`, fallback);
   const compatibleMissing = credentialsMissing(providers.find((p) => p.id === notesProviderOf(COMPATIBLE_NOTES)), auth.signedIn);
