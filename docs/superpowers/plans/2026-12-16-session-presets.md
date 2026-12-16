@@ -753,7 +753,7 @@ What it does (spec §6.3):
   (lucide, 12px) is never cut. Locked: disabled, `opacity: .5`, name still shown, `title` = `sessionPresets.locked`.
 - Its menu: `PresetMenu` at `top-end` in the `mode-device-popover` classes; a row switches with `surface: 'footer'`;
   then "Manage presets…" → `navigateToSettings('session-presets')`.
-- Narrow footer (spec §6.3, Rudolf's rules): the layout is chosen by the main panel's width alone (container queries
+- Narrow footer (spec §6.3, the design review's rules): the layout is chosen by the main panel's width alone (container queries
   on `.main-panel-wrapper`, already `container-type: inline-size`), never by its content. In two rows, row one keeps
   the status dot, mode, input meters, the screen chip, Start (and the development debug button) and the output meter;
   `.footer-metadata` becomes row two (`order: 99; flex: 1 0 100%; justify-content: flex-end; min-width: 0`), with the
@@ -834,10 +834,10 @@ speed, word list and background. Quit and start again: the current preset and it
 - [ ] **Step 3: The extension** (unpacked build, side panel): the same round trip once; two side panels in two tabs,
   a preset made in one survives a change recorded in the other.
 
-- [ ] **Step 4: Screenshots** (Rudolf's check): the footer at 1200, 800, 640, 420 and 360px wide, light and dark,
+- [ ] **Step 4: Screenshots** (for the design review): the footer at 1200, 800, 640, 420 and 360px wide, light and dark,
   with and without a preset, with a 30-character preset name, a long language pair (Auto Detect → Portuguese (Brazil)) and the
   session timer showing; the settings title row at wide and side-panel width; the menu, the New popover and the delete
   question. Start never moves between rows, nothing makes a third row.
 
-- [ ] **Step 5: Report** — a Chinese page for the owner with the screenshots and what was checked; Rudolf reviews the
+- [ ] **Step 5: Report** — a Chinese page for the owner with the screenshots and what was checked; the design review sees the
   screenshots first.

@@ -201,7 +201,7 @@ Mockups (injected into the real app's page; the final controls use the app's own
    chevron on the right; no accent colour, no shadow (the name is the current set, not a state). Shown once there are
    two or more presets. Its menu opens upward in the footer popover's classes (`mode-device-popover`): the presets with
    summaries, a check on the current one, then "Manage presets…" (opens Settings > Session and audio). During a session
-   it is disabled, keeps its name, and its hover says presets cannot be switched in a session. Reviewed by Rudolf.
+   it is disabled, keeps its name, and its hover says presets cannot be switched in a session. Design-reviewed.
    - Long names: at most 180px, ending in "…", the chevron always shown; narrower still when the footer is narrow.
    - Narrow footer: today's footer already overflows at side-panel widths (at 420 and 360px the output meter is cut
      and the language pair is not visible). When the footer's own width is short, it becomes two full rows: mode,
