@@ -171,6 +171,7 @@ import { planFromStores } from '../lib/plan/fromStores';
 import { transcriptionProvider } from '../lib/plan/read';
 import { useLiveNotes } from '../lib/notes/live/liveStore';
 import { useTurnModeStore } from '../stores/turnModeStore';
+import { usePresetStore } from '../lib/presets/store';
 import { READINESS_DELAY_MS } from './readiness';
 import { createAppSession, type AppSessionOptions } from './session';
 import { currentSubtitleFeed } from './subtitleFeed';
@@ -480,6 +481,21 @@ describe('start', () => {
 
     expect(session.runner.state.getState()).toBe(before);
     expect(track).not.toHaveBeenCalled();
+  });
+
+  it('start does nothing while a preset switch is under way', async () => {
+    const { session, track } = await setup();
+    expect(session.subtitle.get().canStart).toBe(true);
+    const before = session.runner.state.getState();
+    usePresetStore.setState({ busy: true });
+    try {
+      await session.start('button');
+
+      expect(session.runner.state.getState()).toBe(before);
+      expect(track).not.toHaveBeenCalled();
+    } finally {
+      usePresetStore.setState({ busy: false });
+    }
   });
 
   it('starts once canStart is true, forwarding the method to the runner', async () => {

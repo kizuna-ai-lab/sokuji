@@ -29,6 +29,7 @@ import type { HistorySentence } from '../lib/history/types';
 import { askQuitWhileNotes, type QuitAnswer, type QuitRecord } from '../lib/notes/quitQuestion';
 import type { NotesRunner } from '../lib/notes/runner';
 import { planFromStores } from '../lib/plan/fromStores';
+import { usePresetStore } from '../lib/presets/store';
 import type { RunPlan } from '../lib/plan/types';
 import type { AuthContext } from '../lib/run/types';
 import { openDesktopCapture } from '../lib/screen/desktopFrames';
@@ -609,6 +610,8 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
     runner, view, karaoke, subtitle, punctuation, frames,
     audio,
     start(method) {
+      // A preset being switched to has half its settings applied: Start waits until the switch is done (the button is off then).
+      if (usePresetStore.getState().busy) return Promise.resolve();
       if (choosing) return choosing;
       if (!subtitle.get().canStart) return Promise.resolve();
       if (!screenContextWanted()) return runner.start(method);

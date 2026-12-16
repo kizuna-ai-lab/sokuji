@@ -1,0 +1,277 @@
+/**
+ * Session presets (spec 2026-12-15 §5): named sets of the settings on "Session and audio" and "Word list and
+ * background", stored as one value on this device. The current preset is kept up to date as each of its settings is
+ * written (the recorder, below); switching writes another preset's values and has the stores read them again.
+ *
+ * Two open copies of the app share the stored list. Each change here reads it, changes it and writes it back, so the
+ * other copy's presets and names survive; each copy records into its own current preset.
+ */
+import { create } from 'zustand';
+import { appTrack } from '../../app/appTrack';
+import { reloadSessionStores } from '../../app/loadStores';
+import { onSettingWritten, persistSetting, persistSettings, settled } from '../../services/persistSetting';
+import { ServiceFactory } from '../../services/ServiceFactory';
+import { useLineUpStore } from '../../stores/lineUpStore';
+import { speedSaved } from '../../stores/settingsStore';
+import { describeCause, reportWarning } from '../diagnostics/report';
+import { isPresetKey, presetKeys } from './keys';
+import { changedValues, cleanName, parseStoredPresets, readValues, sameValue } from './values';
+
+export const PRESETS_KEY = 'settings.sessionPresets';
+export const MAX_PRESETS = 20;
+/** How long after the last preset setting heard the current preset is written. */
+export const RECORD_DEBOUNCE_MS = 300;
+
+export interface SessionPreset {
+  id: string;
+  name: string;
+  /** Each preset key's value; a key absent is one the preset never saw (a setting added later). */
+  values: Record<string, unknown>;
+}
+
+export interface StoredPresets {
+  version: 1;
+  /** The preset last made current by any copy of the app: the one a launch starts with. */
+  current: string | null;
+  presets: SessionPreset[];
+}
+
+export type PresetResult = 'done' | 'locked' | 'invalid' | 'full' | 'missing' | 'failed';
+export type PresetSurface = 'settings' | 'footer';
+
+export interface PresetStore {
+  loaded: boolean;
+  /** This copy's current preset: the one the settings it writes are recorded into. */
+  current: string | null;
+  presets: readonly SessionPreset[];
+  /** A switch is under way: Start waits until it is done. */
+  busy: boolean;
+  load(): Promise<void>;
+  create(name: string): Promise<PresetResult>;
+  rename(id: string, name: string): Promise<PresetResult>;
+  remove(id: string): Promise<PresetResult>;
+  switchTo(id: string, surface: PresetSurface): Promise<PresetResult>;
+}
+
+const report = (what: string, error: unknown) =>
+  reportWarning('SessionPresets', `${what}: ${describeCause(error)}`, { cause: error, dedupeKey: `presets:${what}` });
+
+/** The list's reads and read-modify-writes, one at a time: two of this copy's never overwrite each other. */
+let queue: Promise<unknown> = Promise.resolve();
+function serially<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task);
+  queue = run.catch(() => {});
+  return run;
+}
+
+/** The list as stored. A read that fails rejects, so a list that could not be read is never written over. */
+async function readList(): Promise<StoredPresets> {
+  const raw = await ServiceFactory.getSettingsService().getSetting<unknown>(PRESETS_KEY, null, { strict: true });
+  return parseStoredPresets(raw);
+}
+
+/** Shows a list read or written, with this copy's current preset (`current`, or the one it had); none once it is gone. */
+function show(list: StoredPresets, current: string | null = usePresetStore.getState().current): void {
+  const listed = current !== null && list.presets.some((p) => p.id === current);
+  usePresetStore.setState({ presets: list.presets, current: listed ? current : null });
+}
+
+/** What a change makes of the list read: the list to store, with this copy's current preset after it, or a refusal. */
+type Change = { list: StoredPresets; current?: string | null } | 'invalid' | 'full' | 'missing';
+
+/**
+ * Reads the list, changes it, writes it when it changed, and shows what storage holds. Never rejects: a read, a
+ * change or a write that failed answers 'failed', reported once (a write by `persistSetting`).
+ */
+function edit(change: (list: StoredPresets) => Change | Promise<Change>): Promise<PresetResult> {
+  return serially(async () => {
+    try {
+      const list = await readList();
+      const next = await change(list);
+      if (typeof next === 'string') {
+        show(list);
+        return next;
+      }
+      if (next.list !== list && !(await persistSetting(PRESETS_KEY, next.list))) {
+        show(list);
+        return 'failed';
+      }
+      show(next.list, next.current);
+      return 'done';
+    } catch (error) {
+      report('Could not change the presets', error);
+      return 'failed';
+    }
+  });
+}
+
+// The recorder: preset settings written by this copy, recorded into the preset current when each was heard.
+
+/** Heard before the list has loaded, by key: recorded into the preset it loads as current. */
+const early = new Map<string, unknown>();
+/** Heard and not recorded yet: by the preset current when each was heard, then by key. */
+const pending = new Map<string, Map<string, unknown>>();
+let timer: ReturnType<typeof setTimeout> | null = null;
+let hearing = false;
+
+function tag(presetId: string, key: string, value: unknown): void {
+  let values = pending.get(presetId);
+  if (!values) pending.set(presetId, (values = new Map()));
+  values.set(key, value);
+}
+
+function recordSoon(): void {
+  if (timer !== null) clearTimeout(timer);
+  timer = setTimeout(() => {
+    timer = null;
+    void flushRecording();
+  }, RECORD_DEBOUNCE_MS);
+}
+
+function hear(key: string, value: unknown): void {
+  if (!isPresetKey(key)) return;
+  const { loaded, current } = usePresetStore.getState();
+  if (!loaded) {
+    early.set(key, value);
+    return;
+  }
+  // With none current there is no preset to record into, now or later.
+  if (current === null) return;
+  tag(current, key, value);
+  recordSoon();
+}
+
+/** The list with each value heard put into the preset it was heard under: the same list when that changes nothing. */
+function recorded(list: StoredPresets, heard: ReadonlyMap<string, ReadonlyMap<string, unknown>>): Change {
+  let changed = false;
+  const presets = list.presets.map((preset) => {
+    let values: Record<string, unknown> | null = null;
+    // A preset deleted meanwhile is not in the list, and takes nothing.
+    for (const [key, value] of heard.get(preset.id) ?? []) {
+      if (sameValue(preset.values[key], value)) continue;
+      if (!values) values = { ...preset.values };
+      values[key] = value;
+    }
+    if (!values) return preset;
+    changed = true;
+    return { ...preset, values };
+  });
+  // The stored current and every other preset as stored.
+  return { list: changed ? { ...list, presets } : list };
+}
+
+/** Records every preset setting heard so far, now; resolves once the list holds them (or nothing was heard). */
+export function flushRecording(): Promise<void> {
+  if (timer !== null) {
+    clearTimeout(timer);
+    timer = null;
+  }
+  // Nothing new: still waits for a recording or a change under way.
+  if (pending.size === 0) return serially(async () => {});
+  const heard = new Map(pending);
+  pending.clear();
+  return edit((list) => recorded(list, heard)).then(() => undefined);
+}
+
+/**
+ * Every setting write under way has landed and is recorded into the preset it was heard under: the speed and line-up
+ * writes still queued in their stores, then every write through `persistSetting`, then the recording.
+ */
+async function writesLanded(): Promise<void> {
+  await Promise.all([speedSaved(), useLineUpStore.getState().saved()]);
+  await settled();
+  await flushRecording();
+}
+
+export const usePresetStore = create<PresetStore>()((set, get) => ({
+  loaded: false,
+  current: null,
+  presets: [],
+  busy: false,
+
+  async load() {
+    if (!hearing) {
+      hearing = true;
+      onSettingWritten(hear);
+    }
+    let list: StoredPresets | null = null;
+    try {
+      list = await serially(readList);
+    } catch (error) {
+      // Shown as none; a change reads the list again before it writes, so the stored presets are not written over.
+      report('Could not read the presets', error);
+    }
+    set({ loaded: true, presets: list?.presets ?? get().presets, current: list?.current ?? null });
+    const { current } = get();
+    if (current !== null) for (const [key, value] of early) tag(current, key, value);
+    early.clear();
+    if (pending.size > 0) recordSoon();
+  },
+
+  async create(name) {
+    const clean = cleanName(name);
+    if (clean === null) return 'invalid';
+    // The snapshot is of the settings as shown: a write still under way lands first (and is recorded where it was heard).
+    await writesLanded();
+    const id = crypto.randomUUID();
+    const result = await edit(async (list) => {
+      if (list.presets.length >= MAX_PRESETS) return 'full';
+      const values = await readValues(presetKeys(), ServiceFactory.getSettingsService());
+      return { list: { ...list, current: id, presets: [...list.presets, { id, name: clean, values }] }, current: id };
+    });
+    if (result === 'done') appTrack('session_preset_created', { preset_count: get().presets.length });
+    return result;
+  },
+
+  async rename(id, name) {
+    const clean = cleanName(name);
+    if (clean === null) return 'invalid';
+    await flushRecording();
+    return edit((list) => {
+      const preset = list.presets.find((p) => p.id === id);
+      if (!preset) return 'missing';
+      if (preset.name === clean) return { list };
+      return { list: { ...list, presets: list.presets.map((p) => (p === preset ? { ...p, name: clean } : p)) } };
+    });
+  },
+
+  async remove(id) {
+    await flushRecording();
+    // The settings stay as they are; this copy's current preset, deleted, is none (`show`).
+    return edit((list) => {
+      if (!list.presets.some((p) => p.id === id)) return 'missing';
+      return { list: { ...list, current: list.current === id ? null : list.current, presets: list.presets.filter((p) => p.id !== id) } };
+    });
+  },
+
+  async switchTo(id, surface) {
+    // A switch already under way holds the lock too: two would interleave their writes.
+    if (useLineUpStore.getState().locked || get().busy) return 'locked';
+    if (!get().presets.some((p) => p.id === id)) return 'missing';
+    set({ busy: true });
+    try {
+      // The old preset's writes land and are recorded into it before anything of the new one is written.
+      await writesLanded();
+      const made = await edit((list) => {
+        if (!list.presets.some((p) => p.id === id)) return 'missing';
+        return { list: list.current === id ? list : { ...list, current: id }, current: id };
+      });
+      if (made !== 'done') return made;
+      const { presets } = get();
+      const preset = presets.find((p) => p.id === id)!;
+      // Made current first: its own writes are heard under it and equal what it holds, so they record nothing.
+      const keys = presetKeys();
+      const inEffect = await readValues(keys, ServiceFactory.getSettingsService());
+      const ok = await persistSettings(changedValues(preset.values, inEffect, keys));
+      const reloaded = await reloadSessionStores();
+      appTrack('session_preset_switched', { preset_count: presets.length, surface });
+      // Either way the preset stays current: what landed is live, and a failure is reported already.
+      return ok && reloaded ? 'done' : 'failed';
+    } catch (error) {
+      report('Could not switch presets', error);
+      return 'failed';
+    } finally {
+      set({ busy: false });
+    }
+  },
+}));

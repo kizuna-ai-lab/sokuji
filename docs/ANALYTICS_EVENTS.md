@@ -188,6 +188,19 @@ This document provides a comprehensive overview of all analytics events tracked 
 - `to_provider` (string): New provider
 - `during_session` (boolean): Whether switch happened during active session
 
+### `session_preset_created`
+**Description**: User saves the current settings of "Session and audio" and "Word list and background" as a new session preset  
+**Properties**:
+- `preset_count` (number): Number of presets after this one was made
+
+### `session_preset_switched`
+**Description**: User switches to another session preset (sent once its values are applied, also when part of that failed)  
+**Properties**:
+- `preset_count` (number): Number of presets
+- `surface` ('settings' | 'footer'): Where the switch was made: a settings page's title row, or the main screen's footer
+
+Counts only: a preset's name and its setting values are never sent.
+
 ### `api_key_validated`
 **Description**: API key validation attempt  
 **Properties**:

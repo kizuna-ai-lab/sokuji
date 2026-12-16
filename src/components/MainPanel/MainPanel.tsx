@@ -15,6 +15,7 @@ import { useAnalytics } from '../../lib/analytics';
 import type { LegName } from '../../lib/conversation/types';
 import { describeCause, reportError, reportWarning } from '../../lib/diagnostics/report';
 import { useStageUnit } from '../../lib/plan/fromStores';
+import { usePresetStore } from '../../lib/presets/store';
 import { BALANCE_BELOW_FLOOR, NO_MICROPHONE } from '../../lib/session/shape';
 import { ORG_BALANCE_HELD, ORG_INSUFFICIENT_BALANCE } from '../../lib/session/orgNotice';
 import { BILLING_ORG_PATH, BILLING_PATH, openSitePage } from '../../lib/auth/openSitePage';
@@ -341,6 +342,8 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   // The start gate both surfaces read (the subtitle session), in words.
   const idle = subtitle.idle;
   const missingDevice = idle.kind === 'unready' && idle.code === NO_MICROPHONE ? 'speaker' as const : null;
+  // A preset being switched to: Start is off until its settings are all applied (`session.start` waits too).
+  const presetBusy = usePresetStore((s) => s.busy);
 
   const speakerLive = run.phase === 'running' && run.legs.speaker === 'live';
   const ptt = usePushToTalk({ enabled: speakerLive && subtitle.holdToTalk, press: runner.press, release: runner.release });
@@ -414,7 +417,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   const footer = (site: 'basic' | 'advanced') => (
     <PanelFooter
       site={site} run={run} mode={mode} missingDevice={missingDevice}
-      canStart={subtitle.canStart}
+      canStart={subtitle.canStart && !presetBusy}
       holdToTalk={speakerLive && subtitle.holdToTalk} held={ptt.held} micMuted={micMuted}
       pair={subtitle.pair} duration={duration} faceToFace={f2f.active} faceToFaceOffered={f2f.offered} ears={ears}
       // Ruling 11: `session.start` is the one start every surface calls — never a start while the gate is shut, the button is off then; this also holds for a click that beat its render (as the takeover's Start).

@@ -172,6 +172,10 @@ export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
     moved: readonly ('transcription' | 'translation' | 'speech' | 'summarisation')[];
     during_session: boolean;
   };
+  /** A session preset was made from the current settings: the count after it, never a name or a value. */
+  'session_preset_created': { preset_count: number };
+  /** A session preset was switched to, from the settings pages or the main screen's footer: counts only. */
+  'session_preset_switched': { preset_count: number; surface: 'settings' | 'footer' };
   'api_key_validated': {
     provider: string;
     success: boolean;

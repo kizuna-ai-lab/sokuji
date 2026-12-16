@@ -13,6 +13,7 @@ import { SettingsInitializer } from '../components/SettingsInitializer/SettingsI
 import AuthOverlay from '../components/Auth/AuthOverlay';
 import { AppSessionRoot } from '../app/AppSessionRoot';
 import { loadSessionStores } from '../app/loadStores';
+import { usePresetStore } from '../lib/presets/store';
 import { watchDevices } from '../lib/audio/deviceWatch';
 import { requestForSync, startNativeOutputs } from '../lib/audio/nativeOutputs';
 import { bindReadings } from '../app/readings';
@@ -26,6 +27,9 @@ export function Home() {
 
   // Refresh audio devices and load settings when component mounts
   useEffect(() => {
+    // The session presets first: their recorder hears every setting written from here on, the loads' own included.
+    void usePresetStore.getState().load();
+
     // What the system says each output is (spec 2026-11-05 §6), joined into the
     // device list by a sync whenever the answer changes; stale reads unknown
     // at once. Electron only: the extension runs this page too, but has no

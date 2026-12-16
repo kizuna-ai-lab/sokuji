@@ -175,6 +175,7 @@ import { useScreenContextStore } from '../../stores/screenContextStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import type { Sampler, SamplerState } from '../../lib/screen/sampler';
 import { useLiveNotesLayout } from '../../lib/notes/live/livePanel';
+import { usePresetStore } from '../../lib/presets/store';
 import MainPanel from './MainPanel';
 import { refreshSession } from '../../lib/auth/refreshSession';
 import { openSitePage } from '../../lib/auth/openSitePage';
@@ -349,6 +350,19 @@ describe('MainPanel', () => {
     } finally {
       act(() => { runsOn('fake'); });
     }
+  });
+
+  // A session never starts on half-applied settings: Start is off while a preset is being switched to.
+  it('keeps Start off while a preset switch is under way', async () => {
+    const { container } = await renderPanel();
+    expect(mainAction(container).disabled).toBe(false);
+    try {
+      act(() => { usePresetStore.setState({ busy: true }); });
+      expect(mainAction(container).disabled).toBe(true);
+    } finally {
+      act(() => { usePresetStore.setState({ busy: false }); });
+    }
+    expect(mainAction(container).disabled).toBe(false);
   });
 
   it('keeps the conversation after Stop, and the clear button empties it', async () => {
