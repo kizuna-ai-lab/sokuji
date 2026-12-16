@@ -151,6 +151,19 @@ describe('the preset store', () => {
     expect(presets().current).toBe(idOf(`P${MAX_PRESETS}`));
   });
 
+  it('never writes over a stored list it cannot read (another version, a damaged preset)', async () => {
+    for (const unreadable of [
+      { version: 2, current: 'x', presets: [{ id: 'x', name: 'Later', values: {}, extra: 1 }] },
+      { version: 1, current: null, presets: [{ id: 'p1', name: 'Fine', values: {} }, { id: 'p2', name: 'Damaged' }] },
+    ]) {
+      stored.set(PRESETS_KEY, unreadable);
+      setSetting.mockClear();
+      expect(await presets().create('Meeting')).toBe('failed');
+      expect(setSetting).not.toHaveBeenCalled();
+      expect(stored.get(PRESETS_KEY)).toEqual(unreadable);
+    }
+  });
+
   it('renames by name only, and refuses a bad name or a preset that is gone', async () => {
     await twoPresets();
     const before = presetOf('B');

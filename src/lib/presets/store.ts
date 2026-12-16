@@ -64,10 +64,15 @@ function serially<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** The list as stored. A read that fails rejects, so a list that could not be read is never written over. */
+/**
+ * The list as stored. A read that fails, or a list this version cannot read (another version, a damaged preset),
+ * rejects, so such a list is never written over.
+ */
 async function readList(): Promise<StoredPresets> {
   const raw = await ServiceFactory.getSettingsService().getSetting<unknown>(PRESETS_KEY, null, { strict: true });
-  return parseStoredPresets(raw);
+  const list = parseStoredPresets(raw);
+  if (!list) throw new Error('the stored presets are of another version or damaged');
+  return list;
 }
 
 /** Shows a list read or written, with this copy's current preset (`current`, or the one it had); none once it is gone. */

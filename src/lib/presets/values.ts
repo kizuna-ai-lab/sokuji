@@ -75,16 +75,17 @@ function presetOf(raw: unknown): SessionPreset | null {
 }
 
 /**
- * The stored list as this version wrote it. Anything else (nothing stored, another version, a preset of another
- * shape) reads as no presets; a `current` that names none of them reads as none current.
+ * The stored list as this version wrote it; nothing stored reads as no presets. Anything else (another version, a
+ * preset of another shape) is null: a list this version cannot read, which must never be written over. A `current`
+ * that names none of the presets reads as none current.
  */
-export function parseStoredPresets(raw: unknown): StoredPresets {
-  const none: StoredPresets = { version: 1, current: null, presets: [] };
-  if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.presets)) return none;
+export function parseStoredPresets(raw: unknown): StoredPresets | null {
+  if (raw === null || raw === undefined) return { version: 1, current: null, presets: [] };
+  if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.presets)) return null;
   const presets: SessionPreset[] = [];
   for (const item of raw.presets) {
     const preset = presetOf(item);
-    if (!preset) return none;
+    if (!preset) return null;
     presets.push(preset);
   }
   const current = typeof raw.current === 'string' && presets.some((p) => p.id === raw.current) ? raw.current : null;

@@ -93,24 +93,28 @@ describe('parseStoredPresets', () => {
     expect(parseStoredPresets({ version: 1, current: 'p1', presets: [preset] })).toEqual({ version: 1, current: 'p1', presets: [preset] });
   });
 
-  it('answers the empty list for nothing stored or garbage', () => {
-    for (const raw of [null, undefined, '', 'presets', 42, [], { presets: [preset] }]) expect(parseStoredPresets(raw)).toEqual(empty);
+  it('answers the empty list for nothing stored', () => {
+    for (const raw of [null, undefined]) expect(parseStoredPresets(raw)).toEqual(empty);
   });
 
-  it('answers the empty list for another version', () => {
-    expect(parseStoredPresets({ version: 2, current: 'p1', presets: [preset] })).toEqual(empty);
+  it('answers null (unreadable) for anything else stored, so it is never written over', () => {
+    for (const raw of ['', 'presets', 42, [], { presets: [preset] }]) expect(parseStoredPresets(raw)).toBeNull();
   });
 
-  it('answers the empty list when any preset is not one this version wrote', () => {
+  it('answers null for another version', () => {
+    expect(parseStoredPresets({ version: 2, current: 'p1', presets: [preset] })).toBeNull();
+  });
+
+  it('answers null when any preset is not one this version wrote', () => {
     for (const bad of [{ ...preset, id: 7 }, { ...preset, name: null }, { ...preset, values: 'x' }, { ...preset, values: [] }, { id: 'p2', name: 'B' }, null]) {
-      expect(parseStoredPresets({ version: 1, current: null, presets: [preset, bad] })).toEqual(empty);
+      expect(parseStoredPresets({ version: 1, current: null, presets: [preset, bad] })).toBeNull();
     }
-    expect(parseStoredPresets({ version: 1, current: null, presets: 'none' })).toEqual(empty);
+    expect(parseStoredPresets({ version: 1, current: null, presets: 'none' })).toBeNull();
   });
 
   it('answers no current preset for a current naming none', () => {
-    expect(parseStoredPresets({ version: 1, current: 'gone', presets: [preset] }).current).toBeNull();
-    expect(parseStoredPresets({ version: 1, current: 3, presets: [preset] }).current).toBeNull();
+    expect(parseStoredPresets({ version: 1, current: 'gone', presets: [preset] })?.current).toBeNull();
+    expect(parseStoredPresets({ version: 1, current: 3, presets: [preset] })?.current).toBeNull();
     expect(parseStoredPresets({ version: 1, presets: [preset] })).toEqual({ version: 1, current: null, presets: [preset] });
   });
 });
