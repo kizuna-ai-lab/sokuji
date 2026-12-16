@@ -60,6 +60,8 @@ interface Target {
 
 const TARGETS: Record<string, Target> = {
   languages: { category: 'lineup', anchor: 'languages' },
+  // The preset control in the title row of Session and audio.
+  'session-presets': { category: 'lineup', anchor: 'session-presets' },
   'turn-detection': { category: 'lineup', tab: 'lineup', anchor: 'turn-detection' },
   'turn-detection-tuning': { category: 'lineup', tab: 'lineup', anchor: 'turn-detection-tuning' },
   'system-instructions': { category: 'lineup', tab: 'lineup', anchor: 'system-instructions' },

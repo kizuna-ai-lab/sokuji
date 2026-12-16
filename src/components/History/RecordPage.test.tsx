@@ -22,7 +22,7 @@ vi.mock('../../utils/conversationExport', async (importOriginal) => ({
   copyRichToClipboard: vi.fn(async () => true),
 }));
 vi.mock('../../app/appTrack', () => ({ appTrack: vi.fn() }));
-vi.mock('../../services/persistSetting', () => ({ persistSetting: vi.fn(async () => true) }));
+vi.mock('../../services/persistSetting', () => ({ persistSetting: vi.fn(async () => true), persistSettings: vi.fn(async () => true), onSettingWritten: vi.fn(() => () => {}), settled: vi.fn(async () => {}) }));
 
 import i18n from '../../locales';
 import { appTrack } from '../../app/appTrack';

@@ -2598,5 +2598,24 @@
       "showMe": "Show me",
       "notNow": "Not now"
     }
+  },
+  "sessionPresets": {
+    "label": "Preset",
+    "none": "Current settings (not in a preset)",
+    "saveAs": "+ Save as preset…",
+    "hint": "This page's and “Word list and background”'s settings, saved as a set and switched with one click. Changes are recorded in the current preset.",
+    "new": "New preset…",
+    "rename": "Rename “{{name}}”…",
+    "delete": "Delete “{{name}}”…",
+    "name": "Name",
+    "save": "Save",
+    "cancel": "Cancel",
+    "newHint": "Copies the current settings; later changes on these two pages are recorded in the new preset.",
+    "deleteConfirm": "Delete “{{name}}”? The current settings stay as they are.",
+    "deleteAction": "Delete",
+    "full": "You can keep up to {{count}} presets.",
+    "locked": "Presets can't be switched during a session.",
+    "manage": "Manage presets…",
+    "footerNone": "Presets"
   }
 }

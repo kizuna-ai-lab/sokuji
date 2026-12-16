@@ -6,6 +6,15 @@ import { subscribeScheme } from '../../lib/theme/theme';
 /** Drawn when a strip has nothing to show: muted, ended, or no meter at all. */
 const FLAT = new Float32Array([0]);
 
+/** The gap between bars. */
+const BAR_SPACING = 8;
+
+/**
+ * The gap between bars in a canvas this wide: the usual one, or a narrower one where not one bar fits beside it
+ * (Both mode's half meters in the narrowest footer are about 14px wide), so such a meter still draws bars.
+ */
+const barSpacing = (width: number): number => (width >= 1 + 2 * BAR_SPACING ? BAR_SPACING : 3);
+
 interface WaveformStripProps {
   kind: 'mic' | 'system' | 'output';
   /** Read the current spectrum frame each animation frame; `null` draws flat. */
@@ -62,7 +71,9 @@ function useWaveform(read: () => Float32Array | null, colorToken: string): React
       if (!isLoaded) return;
       const canvas = canvasRef.current;
       if (canvas) {
-        if (!canvas.width || !canvas.height) {
+        // Again when the element's width changes (a narrowed footer), so the bars are not drawn stretched; a hidden
+        // element (no width) keeps what it has.
+        if (!canvas.width || !canvas.height || (canvas.offsetWidth > 0 && canvas.width !== canvas.offsetWidth)) {
           canvas.width = canvas.offsetWidth;
           canvas.height = canvas.offsetHeight;
         }
@@ -70,7 +81,7 @@ function useWaveform(read: () => Float32Array | null, colorToken: string): React
         if (ctx) {
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           if (colour === null) colour = getComputedStyle(canvas).getPropertyValue(colorToken).trim();
-          WavRenderer.drawBars(canvas, ctx, readRef.current() ?? FLAT, colour, 10, 0, 8);
+          WavRenderer.drawBars(canvas, ctx, readRef.current() ?? FLAT, colour, 10, 0, barSpacing(canvas.width));
         }
       }
       frame = requestAnimationFrame(draw);

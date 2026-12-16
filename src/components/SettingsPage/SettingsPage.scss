@@ -150,6 +150,15 @@ $lineup-rows-min: 600px;
       max-width: 720px + 2 * 28px;
       box-sizing: border-box;
       padding: 20px 28px 8px;
+      // The title and the preset control (the two session pages): one row, the control to the right.
+      // A container, so the control narrows by the row's own width (SessionPresets.scss). The control gives way first,
+      // down to its 72px: the title keeps to one line until it needs more than the rest of the row. Beside the
+      // "+ Save as preset…" button, which keeps its width, the title wraps.
+      .settings-page__title-row {
+        display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; container: preset-title / inline-size;
+        > h2 { flex-shrink: 0; max-width: calc(100% - 84px); }
+        &:has(> .session-presets--empty) > h2 { flex-shrink: 1; max-width: none; }
+      }
       h2 { margin: 0; font-size: 18px; font-weight: vars.$weight-semibold; line-height: 1.35; &:focus { outline: none; } }
     }
   }

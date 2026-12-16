@@ -182,7 +182,7 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
         <small>{t('audioPanel.speechTooltip', 'Which translations are spoken, to whom, and on which device.')}</small>
         <button
           className="section-refresh-button"
-          onClick={refreshDevices}
+          onClick={() => { void refreshDevices(); }}
           disabled={isLoading}
           title={t('audioPanel.refreshDevices')}
           aria-label={t('audioPanel.refreshDevices')}

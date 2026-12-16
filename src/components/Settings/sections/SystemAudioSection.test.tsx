@@ -58,7 +58,7 @@ vi.mock('../../FaceToFace/OtherSideChoice', () => ({
 // The section reads the routing store; these keep the store's services (and,
 // behind them, the locales) out of the test.
 vi.mock('../../../services/ServiceFactory', () => ({ ServiceFactory: {} }));
-vi.mock('../../../services/persistSetting', () => ({ persistSetting: vi.fn() }));
+vi.mock('../../../services/persistSetting', () => ({ persistSetting: vi.fn(), persistSettings: vi.fn(async () => true), onSettingWritten: vi.fn(() => () => {}), settled: vi.fn(async () => {}) }));
 
 const SYSTEM = { deviceId: 'desktop-audio-loopback', label: 'System Audio (All Applications)' };
 const CHROMIUM = { deviceId: 'app:pid:205', label: 'Chromium' };

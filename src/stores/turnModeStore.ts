@@ -8,7 +8,7 @@ import type { TurnMode } from '../lib/run/types';
 import { DEFAULT_PUSH_KEY, pushKeyAllowed } from '../lib/turn/pushKey';
 import { persistSetting } from '../services/persistSetting';
 
-const KEY = 'settings.common.turnMode';
+export const TURN_MODE_KEY = 'settings.common.turnMode';
 /** The key that holds a push-to-talk or push-to-translate turn (owner, 2026-11-21): its `KeyboardEvent.code`. */
 export const PUSH_KEY = 'settings.common.pushKey';
 
@@ -24,7 +24,7 @@ export const useTurnModeStore = create<TurnModeStore>()((set) => ({
   turnMode: 'auto',
   setTurnMode(turnMode) {
     set({ turnMode });
-    void persistSetting(KEY, turnMode);
+    void persistSetting(TURN_MODE_KEY, turnMode);
   },
   pushKey: DEFAULT_PUSH_KEY,
   setPushKey(code) {

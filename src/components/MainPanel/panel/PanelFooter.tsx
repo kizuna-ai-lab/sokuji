@@ -13,6 +13,7 @@ import type { EarsLegendEntry } from '../useFaceToFace';
 import type { LanguagePair } from '../../../lib/run/types';
 import { LanguagePairText } from '../../LanguagePairText/LanguagePairText';
 import { parseCode } from '../../../lib/language/code';
+import { pairDirection } from '../../../lib/language/pairDirection';
 
 export interface PanelFooterProps {
   site: 'basic' | 'advanced';
@@ -47,6 +48,8 @@ export interface PanelFooterProps {
   screenContext?: ScreenContextChipProps | null;
   /** A chosen screen area is checked for its first frame before the run starts: Start shows its spinner, off (a click would only be the same start). */
   preparing?: boolean;
+  /** The preset button (two or more presets): first in the advanced footer's metadata, and the footer takes its two-row layout below 1030px (950px without it, MainPanel.scss). Absent or null: none. */
+  preset?: ReactNode;
 }
 
 /**
@@ -123,6 +126,7 @@ function ControlFooter(props: PanelFooterProps) {
     faceToFace,
     faceToFaceOffered,
     screenContext,
+    preset,
   } = props;
 
   let holdLabel = t('mainPanel.pushToTalk', { key: pushKeyName });
@@ -150,10 +154,11 @@ function ControlFooter(props: PanelFooterProps) {
   // side into mine, "Both" (face to face too) each way.
   let arrow: LucideIcon = ArrowRight;
   let arrowSaid = t('common.translatedInto', 'translated into');
-  if (mode === 'participant') {
+  const direction = pairDirection(mode, !!faceToFace);
+  if (direction === 'from') {
     arrow = ArrowLeft;
     arrowSaid = t('common.translatedFrom', 'translated from');
-  } else if (mode === 'both' || faceToFace) {
+  } else if (direction === 'both') {
     arrow = ArrowRightLeft;
     arrowSaid = t('common.translatedBothWays', 'translated both ways');
   }
@@ -166,6 +171,15 @@ function ControlFooter(props: PanelFooterProps) {
       : label(pair.source);
   } else if (pair) {
     pairShown = <LanguagePairText left={label(pair.source)} arrow={arrow} label={arrowSaid} right={label(pair.target)} />;
+  }
+  // The full text for the advanced footer's title: its pair gives way with "…" in a narrow row. A bidirectional pair
+  // is translated both ways whatever the mode, as it is drawn.
+  let pairText = '';
+  if (pair && pair.source === pair.target) {
+    const both = parseCode(pair.source);
+    pairText = both?.kind === 'pair' ? `${label(both.a)} ${t('common.translatedBothWays', 'translated both ways')} ${label(both.b)}` : label(pair.source);
+  } else if (pair) {
+    pairText = `${label(pair.source)} ${arrowSaid} ${label(pair.target)}`;
   }
   const handleActionClick = isIdle ? onStart : onStop;
   const actionDisabled = (isIdle && !canStart) || run.phase === 'stopping' || isChecking;
@@ -246,7 +260,7 @@ function ControlFooter(props: PanelFooterProps) {
   }
 
   return (
-    <div className="control-footer advanced">
+    <div className={`control-footer advanced${preset ? ' control-footer--preset' : ''}`}>
       <span className={statusDotClass} />
 
       <ModePicker
@@ -319,10 +333,11 @@ function ControlFooter(props: PanelFooterProps) {
       {waveforms?.output}
 
       <div className="footer-metadata">
+        {preset}
         <span
           className="language-pair clickable"
           onClick={onLanguages}
-          title={t('simplePanel.clickToConfigLanguages', 'Click to configure languages')}
+          title={pairText ? `${pairText} · ${t('simplePanel.clickToConfigLanguages', 'Click to configure languages')}` : t('simplePanel.clickToConfigLanguages', 'Click to configure languages')}
         >
           {pairShown}
         </span>

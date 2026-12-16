@@ -2598,5 +2598,24 @@
       "showMe": "Mostrar",
       "notNow": "Agora não"
     }
+  },
+  "sessionPresets": {
+    "label": "Predefinição",
+    "none": "Configurações atuais (fora de uma predefinição)",
+    "saveAs": "+ Salvar como predefinição…",
+    "hint": "As configurações desta página e de “Lista de palavras e contexto”, salvas como um conjunto e trocadas com um clique. As alterações são registradas na predefinição atual.",
+    "new": "Nova predefinição…",
+    "rename": "Renomear “{{name}}”…",
+    "delete": "Excluir “{{name}}”…",
+    "name": "Nome",
+    "save": "Salvar",
+    "cancel": "Cancelar",
+    "newHint": "Copia as configurações atuais; as alterações feitas depois nessas duas páginas são registradas na nova predefinição.",
+    "deleteConfirm": "Excluir “{{name}}”? As configurações atuais permanecem como estão.",
+    "deleteAction": "Excluir",
+    "full": "Você pode manter até {{count}} predefinições.",
+    "locked": "Não é possível trocar de predefinição durante uma sessão.",
+    "manage": "Gerenciar predefinições…",
+    "footerNone": "Predefinições"
   }
 }

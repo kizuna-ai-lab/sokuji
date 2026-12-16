@@ -1,0 +1,164 @@
+@use '../Settings/shared/variables' as vars;
+
+// The preset control in a settings page's title row, and its menu (the mode picker's popover classes). When the row is
+// short the control gives way before the title does, its name ending in "…", down to 72px; only then does the title
+// wrap (SettingsPage.scss). The "+ Save as preset…" button keeps its width, and the title wraps beside it.
+.session-presets {
+  min-width: 72px;
+  margin-left: auto;
+  display: flex;
+
+  &--empty { flex-shrink: 0; }
+
+  &__button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    height: 28px;
+    // No taller than the title's line (18px × 1.35), so the row, and everything under it, sits where it would without
+    // the control.
+    margin-block: -2px;
+    padding: 0 10px;
+    border: 1px solid vars.$border-strong;
+    border-radius: 6px;
+    background: transparent;
+    color: vars.$text-secondary;
+    font-size: 12px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) { background: color-mix(in srgb, vars.$overlay-fg 10%, transparent); }
+    &:focus-visible { @include vars.focus-ring; }
+    &:disabled { opacity: 0.55; cursor: default; }
+    &--empty { border-style: dashed; }
+    svg { flex-shrink: 0; }
+  }
+
+  &__label { color: vars.$text-muted; flex-shrink: 0; }
+  &__name { color: vars.$text-primary; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &__summary { color: vars.$text-muted; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  &__menu { padding-bottom: 4px; }
+
+  &__hint {
+    padding: 10px 14px 8px;
+    color: vars.$text-muted;
+    font-size: 11px;
+    line-height: 1.5;
+    flex-shrink: 0;
+  }
+
+  &__row,
+  &__action {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 14px;
+    border: 0;
+    background: transparent;
+    color: vars.$text-secondary;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover:not(:disabled),
+    &:focus-visible { background: color-mix(in srgb, vars.$overlay-fg 8%, transparent); outline: none; }
+    &:disabled { opacity: 0.55; cursor: default; }
+  }
+  &__row--current { color: vars.$text-primary; }
+  &__check { width: 12px; flex-shrink: 0; display: inline-flex; }
+  &__row-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &__row-summary { flex: 1 1 0; min-width: 0; text-align: right; color: vars.$text-muted; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &__action { flex-direction: column; align-items: flex-start; gap: 2px; small { color: vars.$text-muted; font-size: 11px; } }
+
+  &__panel {
+    padding: 12px 14px;
+    gap: 8px;
+    p { margin: 0; line-height: 1.5; }
+  }
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    input {
+      padding: 6px 8px;
+      border: 1px solid vars.$border-strong;
+      border-radius: 6px;
+      background: vars.$bg-control;
+      color: vars.$text-primary;
+      font: inherit;
+      &:focus-visible { @include vars.focus-ring; }
+    }
+  }
+  &__panel-note { color: vars.$text-muted; font-size: 11px; }
+  &__panel-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    button {
+      height: 28px;
+      padding: 0 12px;
+      border: 1px solid vars.$border-strong;
+      border-radius: 6px;
+      background: transparent;
+      color: vars.$text-secondary;
+      font-size: 12px;
+      cursor: pointer;
+      &:hover:not(:disabled) { background: color-mix(in srgb, vars.$overlay-fg 10%, transparent); }
+      &:focus-visible { @include vars.focus-ring; }
+      &:disabled { opacity: 0.55; cursor: default; }
+    }
+    // Delete, in the delete question: the app's destructive button (History's delete confirmations, `history-button--danger`).
+    .session-presets__danger {
+      border-color: vars.$color-error-border;
+      color: vars.$color-error;
+      &:hover:not(:disabled) { background: vars.$color-error-bg; }
+    }
+  }
+}
+
+// The narrow page (the extension, windows under 768px): the summary goes, a long name ends in "…".
+.settings-page--narrow .session-presets {
+  &__summary { display: none; }
+  &__name { max-width: 160px; }
+}
+
+// A title row 400px wide or less (the side panel, a window under about 460px): the "Preset" word goes and the name is
+// shorter, so "Session and audio" and "Word list and background" keep to one line. (`preset-title` is the row,
+// SettingsPage.scss.)
+@container preset-title (max-width: 400px) {
+  .settings-page__title-row .session-presets {
+    &__label { display: none; }
+    &__name { max-width: 96px; }
+  }
+}
+
+// The main screen's footer button: framed like the debug button beside it, no accent colour, no shadow. When the footer
+// is short the name gives way with "…", before the language pair does (its shrink factor dwarfs the pair's 1), down to a
+// few letters: the button is never narrower than 72px, so never a bare chevron, and the chevron is never cut. A name
+// shorter than that leaves the chevron at the right edge, as in a select.
+.preset-footer-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 100 auto;
+  min-width: 72px;
+  max-width: 180px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border: 1px solid vars.$border-strong;
+  border-radius: 6px;
+  background: transparent;
+  color: vars.$text-secondary;
+  font-size: 12px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { background: color-mix(in srgb, vars.$overlay-fg 10%, transparent); }
+  &:focus-visible { @include vars.focus-ring; }
+  &:disabled { opacity: 0.5; cursor: default; }
+  svg { flex-shrink: 0; }
+
+  &__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+}

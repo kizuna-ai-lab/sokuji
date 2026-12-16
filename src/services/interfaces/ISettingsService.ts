@@ -41,6 +41,13 @@ export interface ISettingsService {
    * were removed: no caller ever used either.)
    */
   setSetting<T>(key: string, value: T): Promise<SettingsOperationResult>;
+
+  /**
+   * Save several settings in one batch: in the extension one write per storage area, so it counts
+   * against the sync write quota once per area. Resolves a result; does not reject. The first failure
+   * ends the batch and is the result.
+   */
+  setSettings(entries: Readonly<Record<string, unknown>>): Promise<SettingsOperationResult>;
   
   /**
    * Get the path to the settings file (if applicable to the platform)

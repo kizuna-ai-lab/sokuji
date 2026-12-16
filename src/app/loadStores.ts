@@ -5,7 +5,8 @@
  * provider that runs meanwhile). The turn mode is migrated once, its one
  * write, a key the old path never reads (plan 1e-3b-1 ruling 9); the line-up
  * is worked out once when none is stored. A launch that changes nothing
- * writes nothing.
+ * writes nothing. After a session preset is applied the same stores read
+ * storage again (`reloadSessionStores`).
  */
 import { useWordList } from '../lib/words/list';
 import { describeCause, reportWarning } from '../lib/diagnostics/report';
@@ -13,16 +14,21 @@ import { optionFor } from '../lib/lineup/catalog';
 import { RUN_STAGES } from '../lib/lineup/types';
 import type { AnyProvider } from '../lib/provider/types';
 import { legacyTurnModeKey, migrateTurnMode } from '../lib/session/storedSettings';
+import { asSonioxRegion } from '../lib/soniox/regions';
 import { presentProviders } from '../providers/registry';
+import { reconcileSonioxVoiceField } from '../providers/soniox/voiceFieldReconcile';
 import type { ISettingsService } from '../services/interfaces/ISettingsService';
 import { ServiceFactory } from '../services/ServiceFactory';
-import { useProviderStore } from '../stores/providerStore';
+import useAudioStore from '../stores/audioStore';
+import { loadedProvider, useProviderStore } from '../stores/providerStore';
 import { useLineUpStore } from '../stores/lineUpStore';
 import { useRoutingStore } from '../stores/routingStore';
 import { useSegmentationStore } from '../stores/segmentationStore';
+import useSettingsStore from '../stores/settingsStore';
 import { loadTurnDetection } from '../stores/turnDetectionStore';
 import { PUSH_KEY, useTurnModeStore } from '../stores/turnModeStore';
 import { storedPushKey } from '../lib/turn/pushKey';
+import { currentAuth } from './currentAuth';
 
 /**
  * The loads `loadLineUpProviders` has started and not seen settle, by provider id. An entry appears only when its
@@ -71,12 +77,14 @@ function watchLineUpProviders(offered: readonly AnyProvider[]): void {
   });
 }
 
-/** `loadLineUpProviders`, a failure reported under its own name; never rejects. */
-async function loadLineUpProvidersReported(offered: readonly AnyProvider[]): Promise<void> {
+/** `loadLineUpProviders`, a failure reported under its own name; never rejects. False when it failed. */
+async function loadLineUpProvidersReported(offered: readonly AnyProvider[]): Promise<boolean> {
   try {
     await loadLineUpProviders(offered);
+    return true;
   } catch (error) {
     reportWarning('AppSession', `Loading the line-up's providers failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'load:line-up-providers' });
+    return false;
   }
 }
 
@@ -135,4 +143,51 @@ export async function loadSessionStores(): Promise<void> {
   } catch (error) {
     reportWarning('AppSession', `Loading the word list failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'load:words' });
   }
+}
+
+/** The providers whose custom voice belongs to an account or a key, checked again after a preset is applied. */
+const SONIOX_PROVIDERS = ['soniox', 'kizunaai_soniox'] as const;
+
+/**
+ * A session preset was applied: its values are in storage, and every store a run reads reads them again, in the
+ * order a launch loads them (spec §5.3.3): the settings store's session fields, the devices, the turn mode and push
+ * key, turn detection, the routing switches, the line-up, every loaded provider entry, the entries the new line-up
+ * names, the word list. A provider load still under way lands first. Each step's failure is reported, and the next
+ * step still runs. Then each loaded Soniox provider's custom voice is checked, as after a region change: one recorded
+ * under another account or key is replaced. True when every step succeeded and the line-up was read again.
+ */
+export async function reloadSessionStores(): Promise<boolean> {
+  await Promise.allSettled([...lineUpLoads.values()]);
+  const service = ServiceFactory.getSettingsService();
+  let ok = true;
+  const step = async <T>(what: string, read: () => Promise<T>): Promise<T | undefined> => {
+    try {
+      return await read();
+    } catch (error) {
+      ok = false;
+      reportWarning('AppSession', `Reading the ${what} again failed: ${describeCause(error)}`, { cause: error, dedupeKey: `reload:${what}` });
+      return undefined;
+    }
+  };
+  await step('session settings', () => useSettingsStore.getState().reloadSessionFields());
+  await step('devices', () => useAudioStore.getState().refreshDevices({ reread: true }));
+  await step('turn mode', () => loadTurnMode(service));
+  await step('turn detection', () => loadTurnDetection(service));
+  await step('routing switches', () => useRoutingStore.getState().load());
+  // A line-up worked out from the local provider's choices (none stored) reads them from its entry: after the entries
+  // are read again, not from the previous preset's.
+  let entriesRead!: (read: boolean) => void;
+  const entries = new Promise<boolean>((resolve) => { entriesRead = resolve; });
+  if (await step('line-up', () => useLineUpStore.getState().reload(entries)) !== true) ok = false;
+  // A failed read is no entries to work the line-up out from: it keeps what it shows rather than the old preset's.
+  const read = await step('provider settings', async () => { await useProviderStore.getState().reload(); return true; });
+  entriesRead(read === true);
+  if (!await loadLineUpProvidersReported(presentProviders())) ok = false;
+  await step('word list', () => useWordList.getState().load());
+  for (const id of SONIOX_PROVIDERS) {
+    const p = loadedProvider(id);
+    const entry = useProviderStore.getState().entries[id];
+    if (p && entry) void reconcileSonioxVoiceField(p, asSonioxRegion((entry.settings as { region?: unknown }).region), currentAuth);
+  }
+  return ok;
 }

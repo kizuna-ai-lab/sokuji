@@ -29,6 +29,7 @@ import type { HistorySentence } from '../lib/history/types';
 import { askQuitWhileNotes, type QuitAnswer, type QuitRecord } from '../lib/notes/quitQuestion';
 import type { NotesRunner } from '../lib/notes/runner';
 import { planFromStores } from '../lib/plan/fromStores';
+import { usePresetStore } from '../lib/presets/store';
 import type { RunPlan } from '../lib/plan/types';
 import type { AuthContext } from '../lib/run/types';
 import { openDesktopCapture } from '../lib/screen/desktopFrames';
@@ -609,22 +610,33 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
     runner, view, karaoke, subtitle, punctuation, frames,
     audio,
     start(method) {
+      // A preset being switched to has half its settings applied: Start waits until the switch is done (the button is off then).
+      if (usePresetStore.getState().busy) return Promise.resolve();
       if (choosing) return choosing;
       if (!subtitle.get().canStart) return Promise.resolve();
       if (!screenContextWanted()) return runner.start(method);
       // The screen before the runner (spec 2026-10-22 §3.1): the area held, or the picker's; the run's shape reads the source it leaves in the store.
       const starting = (async () => {
         try {
-          await prepareScreenContext(getEnvironment(), { legs: readShapeFromStores(bridges.auth)?.legs ?? ['speaker'] }, {
+          const legs = readShapeFromStores(bridges.auth)?.legs ?? ['speaker'];
+          let without = false;
+          await prepareScreenContext(getEnvironment(), { legs }, {
             pick: pickScreenSource,
             // The user's Start without, in the picker: the switch goes off. A null from no picker (none mounted, or one
             // taken away by an unmount, which answers the open pick first) is nobody's choice, and leaves it on.
-            turnOff: () => { if (bridges.pickScreenSource) turnScreenContextOff(); },
+            turnOff: () => { if (bridges.pickScreenSource) { without = true; turnScreenContextOff(); } },
             clock,
             invoke: (channel, data) => window.electron.invoke(channel, data),
             openDesktop: openDesktopCapture,
             openTab: openTabCapture,
           });
+          // A switch begun while the screen was being picked: the run does not start on half its settings. One that
+          // finished opened the capture for another mode's legs (the extension's tab takes the other side's audio only
+          // when they include it), or turned screen context off: this Start stops, and the capture is released as for
+          // any start that does not go on. The picker's own Start without is the user's choice, and goes on.
+          if (usePresetStore.getState().busy) return;
+          if (!screenContextWanted() && !without) return;
+          if ((readShapeFromStores(bridges.auth)?.legs ?? ['speaker']).join() !== legs.join()) return;
           await runner.start(method);
         } finally {
           choosing = null;

@@ -2598,5 +2598,24 @@
       "showMe": "Ipakita",
       "notNow": "Hindi muna"
     }
+  },
+  "sessionPresets": {
+    "label": "Preset",
+    "none": "Kasalukuyang mga setting (wala sa preset)",
+    "saveAs": "+ I-save bilang preset…",
+    "hint": "Ang mga setting ng pahinang ito at ng “Listahan ng salita at background”, na sine-save bilang isang set at pinapalitan sa isang click. Itinatala ang mga pagbabago sa kasalukuyang preset.",
+    "new": "Bagong preset…",
+    "rename": "Palitan ang pangalan ng “{{name}}”…",
+    "delete": "I-delete ang “{{name}}”…",
+    "name": "Pangalan",
+    "save": "I-save",
+    "cancel": "Kanselahin",
+    "newHint": "Kinokopya ang kasalukuyang mga setting; ang mga susunod na pagbabago sa dalawang pahinang ito ay itinatala sa bagong preset.",
+    "deleteConfirm": "I-delete ang “{{name}}”? Mananatili ang kasalukuyang mga setting.",
+    "deleteAction": "I-delete",
+    "full": "Hanggang {{count}} preset ang maitatago mo.",
+    "locked": "Hindi mapapalitan ang mga preset habang may sesyon.",
+    "manage": "Pamahalaan ang mga preset…",
+    "footerNone": "Mga preset"
   }
 }

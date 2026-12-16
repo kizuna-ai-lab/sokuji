@@ -2598,5 +2598,24 @@
       "showMe": "Mostrami",
       "notNow": "Non ora"
     }
+  },
+  "sessionPresets": {
+    "label": "Preset",
+    "none": "Impostazioni attuali (fuori da un preset)",
+    "saveAs": "+ Salva come preset…",
+    "hint": "Le impostazioni di questa pagina e di “Elenco parole e contesto”, salvate come insieme e cambiate con un clic. Le modifiche vengono registrate nel preset attuale.",
+    "new": "Nuovo preset…",
+    "rename": "Rinomina “{{name}}”…",
+    "delete": "Elimina “{{name}}”…",
+    "name": "Nome",
+    "save": "Salva",
+    "cancel": "Annulla",
+    "newHint": "Copia le impostazioni attuali; le modifiche successive su queste due pagine vengono registrate nel nuovo preset.",
+    "deleteConfirm": "Eliminare “{{name}}”? Le impostazioni attuali restano invariate.",
+    "deleteAction": "Elimina",
+    "full": "Puoi conservare fino a {{count}} preset.",
+    "locked": "Non è possibile cambiare preset durante una sessione.",
+    "manage": "Gestisci preset…",
+    "footerNone": "Preset"
   }
 }

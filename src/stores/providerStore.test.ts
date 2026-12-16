@@ -17,7 +17,8 @@ vi.mock('../services/ServiceFactory', () => ({
 }));
 
 import { identityWire } from '../lib/language/wire';
-import { useProviderStore, PAIR_FIELDS } from './providerStore';
+import { useProviderStore, PAIR_FIELDS, NO_MODELS, readStoredSettings, UNKNOWN } from './providerStore';
+import { openaiProvider } from '../providers/openai/provider';
 import { FAKE_WHOLE } from '../providers/fake/provider';
 import { wholeUnitOf } from '../lib/plan/wholeUnit';
 import { stubProvider } from '../lib/plan/testing';
@@ -724,6 +725,175 @@ describe('flush', () => {
     expect(setSetting).not.toHaveBeenCalledWith('settings.probe.count', expect.anything());
     // …but a flush of all of p's keys still sees it.
     await expect(useProviderStore.getState().flush(probe)).resolves.toBe(false);
+  });
+});
+
+// A session preset applied: its values are written, then every loaded entry reads storage again.
+describe('reload', () => {
+  const voiced = stubProvider('x', {
+    speech: 'never',
+    kind: 'own-key',
+    settings: { key: 'x', defaults: { voice: 'a' } },
+    credentials: { keys: ['apiKey'], fields: () => [{ key: 'apiKey', labelKey: 'k', secret: true }], read: () => ({}) },
+    languages: {
+      sources: () => [opt('en'), opt('ja'), opt('fr')],
+      targets: (source: string) => [opt('en'), opt('ja'), opt('fr')].filter((o) => o.value !== source),
+      wire: identityWire(),
+    },
+  });
+  const xEntry = () => useProviderStore.getState().entries.x;
+  const landNow = async (key: string, value: unknown) => {
+    stored.set(key, value);
+    return { success: true };
+  };
+
+  beforeEach(() => {
+    stored.set('settings.x.voice', 'a');
+    stored.set('settings.common.sourceLanguage', 'en');
+    stored.set('settings.common.targetLanguage', 'ja');
+    stored.set('settings.x.apiKey', 'k');
+  });
+  // The store keeps what did not land across tests: put storage back and drain it.
+  afterEach(async () => {
+    getSetting.mockImplementation(async (key: string, def: unknown) => (stored.has(key) ? stored.get(key) : def));
+    setSetting.mockImplementation(landNow);
+    await useProviderStore.getState().flush();
+  });
+
+  it('reads settings and the pair again over a loaded entry, keeping credentials', async () => {
+    await useProviderStore.getState().load(voiced);
+    useProviderStore.setState({ readiness: { x: { state: 'ready', models: NO_MODELS } } });
+    stored.set('settings.x.voice', 'b');
+    stored.set('settings.common.targetLanguage', 'fr');
+    // Credentials are no preset's: the entry keeps its own, whatever storage holds.
+    stored.set('settings.x.apiKey', 'other');
+    await useProviderStore.getState().reload();
+    expect(xEntry().settings).toMatchObject({ voice: 'b' });
+    expect(useProviderStore.getState().intent).toEqual({ source: 'en', target: 'fr' });
+    expect(xEntry().pair).toEqual({ source: 'en', target: 'fr' });
+    expect(xEntry().credentials).toEqual({ apiKey: 'k' });
+    expect(useProviderStore.getState().readiness.x).toEqual(UNKNOWN);
+  });
+
+  it('reads no pick when no pair is stored', async () => {
+    await useProviderStore.getState().load(voiced);
+    stored.delete('settings.common.sourceLanguage');
+    stored.delete('settings.common.targetLanguage');
+    await useProviderStore.getState().reload();
+    expect(useProviderStore.getState().intent).toBeNull();
+  });
+
+  it('does not write anything', async () => {
+    await useProviderStore.getState().load(voiced);
+    stored.set('settings.x.voice', 'b');
+    setSetting.mockClear();
+    await useProviderStore.getState().reload();
+    expect(setSetting).not.toHaveBeenCalled();
+  });
+
+  it('a flush after reload does not write back an old failed value', async () => {
+    await useProviderStore.getState().load(voiced);
+    setSetting.mockImplementation(async () => ({ success: false, error: 'QuotaExceededError' }));
+    useProviderStore.getState().updateSettings(voiced, { voice: 'z' });
+    await expect(useProviderStore.getState().flush()).resolves.toBe(false);
+    setSetting.mockImplementation(landNow);
+    // The preset's value, written by the switch.
+    stored.set('settings.x.voice', 'b');
+    await useProviderStore.getState().reload();
+    setSetting.mockClear();
+    await expect(useProviderStore.getState().flush()).resolves.toBe(true);
+    expect(setSetting).not.toHaveBeenCalledWith('settings.x.voice', expect.anything());
+    expect(stored.get('settings.x.voice')).toBe('b');
+    expect(xEntry().settings).toMatchObject({ voice: 'b' });
+  });
+
+  // The settings controls stay enabled while a preset is applied: what is edited meanwhile is newer than the read.
+  it('keeps a setting edited, and a pair picked, while it reads storage', async () => {
+    await useProviderStore.getState().load(voiced);
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    let sampled = false;
+    // Each read takes what storage holds when it is asked, and answers once the gate opens.
+    getSetting.mockImplementation(async (key: string, def: unknown) => {
+      const value = stored.has(key) ? stored.get(key) : def;
+      if (key === 'settings.x.voice') sampled = true;
+      await gate;
+      return value;
+    });
+    stored.set('settings.x.voice', 'b');
+    const reloading = useProviderStore.getState().reload();
+    await vi.waitFor(() => expect(sampled).toBe(true));
+    useProviderStore.getState().updateSettings(voiced, { voice: 'c' });
+    useProviderStore.getState().setPair(voiced, { source: 'ja', target: 'fr' });
+    open();
+    await reloading;
+    expect(xEntry().settings).toMatchObject({ voice: 'c' });
+    expect(stored.get('settings.x.voice')).toBe('c');
+    expect(useProviderStore.getState().intent).toEqual({ source: 'ja', target: 'fr' });
+    expect(xEntry().pair).toEqual({ source: 'ja', target: 'fr' });
+  });
+
+  it('answers with an error and keeps what is shown when a read fails', async () => {
+    await useProviderStore.getState().load(voiced);
+    const intentBefore = useProviderStore.getState().intent;
+    stored.set('settings.x.voice', 'b');
+    getSetting.mockImplementation(async (key: string, def: unknown) => {
+      if (key === 'settings.x.voice') throw new Error('disk');
+      return stored.has(key) ? stored.get(key) : def;
+    });
+    try {
+      await expect(useProviderStore.getState().reload()).rejects.toThrow('disk');
+    } finally {
+      getSetting.mockImplementation(async (key: string, def: unknown) => (stored.has(key) ? stored.get(key) : def));
+    }
+    expect(xEntry().settings).toMatchObject({ voice: 'a' });
+    expect(useProviderStore.getState().intent).toEqual(intentBefore);
+  });
+
+  it('a load that began reading before a reload lands the values stored after it', async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    let first = true;
+    // The first read of the voice answers what was stored before the switch, and only once the gate opens.
+    getSetting.mockImplementation(async (key: string, def: unknown) => {
+      if (key === 'settings.x.voice' && first) {
+        first = false;
+        await gate;
+        return 'a';
+      }
+      return stored.has(key) ? stored.get(key) : def;
+    });
+    const landed: unknown[] = [];
+    const off = useProviderStore.subscribe((s) => {
+      const voice = (s.entries.x?.settings as { voice?: unknown } | undefined)?.voice;
+      if (voice !== undefined) landed.push(voice);
+    });
+    const loading = useProviderStore.getState().load(voiced);
+    stored.set('settings.x.voice', 'b');
+    const reloading = useProviderStore.getState().reload();
+    open();
+    await Promise.all([loading, reloading]);
+    off();
+    expect(xEntry().settings).toMatchObject({ voice: 'b' });
+    // Never the value from before the switch, not even until the reload's own read lands.
+    expect(landed).not.toContain('a');
+  });
+
+  it('readStoredSettings answers the migrated settings and sets nothing', async () => {
+    // The old global value; OpenAI never stored its own.
+    stored.set('settings.common.systemInstructions', 'Be brief');
+    setSetting.mockClear();
+    expect((await readStoredSettings(openaiProvider as AnyProvider)).systemInstructions).toBe('Be brief');
+    expect(useProviderStore.getState().entries.openai).toBeUndefined();
+    expect(setSetting).not.toHaveBeenCalled();
+  });
+
+  it('readStoredSettings asked strict reads every key strictly, so a read that fails rejects', async () => {
+    getSetting.mockClear();
+    await readStoredSettings(openaiProvider as AnyProvider, { strict: true });
+    expect(getSetting.mock.calls.length).toBeGreaterThan(0);
+    const optionsOf = (call: unknown[]) => call[2] as { strict?: boolean } | undefined;
+    expect(getSetting.mock.calls.every((call) => optionsOf(call)?.strict === true)).toBe(true);
   });
 });
 

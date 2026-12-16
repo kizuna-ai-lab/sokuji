@@ -242,6 +242,14 @@ describe('PanelFooter — language pair', () => {
     expect(el.textContent).not.toMatch(/⇄/);
   });
 
+  it("advanced: a bidirectional pair's title says it is translated both ways, whatever the mode", () => {
+    const { container } = render(
+      <PanelFooter {...baseProps('advanced', { pair: { source: 'zh+en', target: 'zh+en' }, mode: 'speaker' })} />,
+    );
+    const title = container.querySelector('.language-pair')?.getAttribute('title') ?? '';
+    expect(title).toContain(`${languageLabel('zh', 'en')} common.translatedBothWays ${languageLabel('en', 'en')}`);
+  });
+
   it.each(SITES)('%s: one language on both ends is named once, without an arrow', (site) => {
     const { container } = render(
       <PanelFooter {...baseProps(site, { pair: { source: 'en', target: 'en' } })} />,

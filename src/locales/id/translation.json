@@ -2598,5 +2598,24 @@
       "showMe": "Tunjukkan",
       "notNow": "Nanti saja"
     }
+  },
+  "sessionPresets": {
+    "label": "Preset",
+    "none": "Pengaturan saat ini (tidak ada di preset)",
+    "saveAs": "+ Simpan sebagai preset…",
+    "hint": "Pengaturan halaman ini dan “Daftar kata dan latar”, disimpan sebagai satu set dan dialihkan dengan satu klik. Perubahan dicatat di preset saat ini.",
+    "new": "Preset baru…",
+    "rename": "Ganti nama “{{name}}”…",
+    "delete": "Hapus “{{name}}”…",
+    "name": "Nama",
+    "save": "Simpan",
+    "cancel": "Batal",
+    "newHint": "Menyalin pengaturan saat ini; perubahan berikutnya di dua halaman ini dicatat di preset baru.",
+    "deleteConfirm": "Hapus “{{name}}”? Pengaturan saat ini tetap seperti semula.",
+    "deleteAction": "Hapus",
+    "full": "Anda dapat menyimpan hingga {{count}} preset.",
+    "locked": "Preset tidak dapat dialihkan selama sesi.",
+    "manage": "Kelola preset…",
+    "footerNone": "Preset"
   }
 }

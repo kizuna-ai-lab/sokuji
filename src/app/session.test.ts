@@ -171,6 +171,7 @@ import { planFromStores } from '../lib/plan/fromStores';
 import { transcriptionProvider } from '../lib/plan/read';
 import { useLiveNotes } from '../lib/notes/live/liveStore';
 import { useTurnModeStore } from '../stores/turnModeStore';
+import { usePresetStore } from '../lib/presets/store';
 import { READINESS_DELAY_MS } from './readiness';
 import { createAppSession, type AppSessionOptions } from './session';
 import { currentSubtitleFeed } from './subtitleFeed';
@@ -482,6 +483,21 @@ describe('start', () => {
     expect(track).not.toHaveBeenCalled();
   });
 
+  it('start does nothing while a preset switch is under way', async () => {
+    const { session, track } = await setup();
+    expect(session.subtitle.get().canStart).toBe(true);
+    const before = session.runner.state.getState();
+    usePresetStore.setState({ busy: true });
+    try {
+      await session.start('button');
+
+      expect(session.runner.state.getState()).toBe(before);
+      expect(track).not.toHaveBeenCalled();
+    } finally {
+      usePresetStore.setState({ busy: false });
+    }
+  });
+
   it('starts once canStart is true, forwarding the method to the runner', async () => {
     const { session, track } = await setup();
     expect(session.subtitle.get().canStart).toBe(true);
@@ -600,6 +616,47 @@ describe('start — screen context (spec 2026-10-22 §3.1)', () => {
     await first;
     expect(pickScreenSource).toHaveBeenCalledTimes(1);
     expect(desktop.opened).toHaveLength(1);
+  });
+
+  it('a preset switch begun while the picker is open: the run does not start, and the source picked is released', async () => {
+    const { clock, session, order, pickScreenSource } = await qwen(true);
+    pickScreenSource.mockImplementationOnce(async () => {
+      order.push('pick');
+      usePresetStore.setState({ busy: true });
+      return { kind: 'desktop' as const, source: SLIDES };
+    });
+    try {
+      const started = session.start('button');
+      await beats(clock, 1);
+      await started;
+      expect(order).toEqual(['pick']);
+      expect(session.runner.state.getState().phase).toBe('idle');
+      expect(useScreenContextStore.getState()).toMatchObject({ sampler: null, state: null });
+      expect(desktop.opened.every((opened) => opened.closed)).toBe(true);
+    } finally {
+      usePresetStore.setState({ busy: false });
+    }
+  });
+
+  it('a preset switch that changed the mode while the picker was open: the run does not start on the stale capture', async () => {
+    const { clock, session, order, pickScreenSource } = await qwen(true);
+    const mode = useAudioStore.getState().mode;
+    pickScreenSource.mockImplementationOnce(async () => {
+      order.push('pick');
+      useAudioStore.setState({ mode: 'both' });
+      return { kind: 'desktop' as const, source: SLIDES };
+    });
+    try {
+      const started = session.start('button');
+      await beats(clock, 1);
+      await started;
+      expect(order).toEqual(['pick']);
+      expect(session.runner.state.getState().phase).toBe('idle');
+      expect(useScreenContextStore.getState()).toMatchObject({ sampler: null, state: null });
+      expect(desktop.opened.every((opened) => opened.closed)).toBe(true);
+    } finally {
+      useAudioStore.setState({ mode });
+    }
   });
 
   it('without a picker mounted, starts without frames and says so', async () => {

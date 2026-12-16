@@ -2598,5 +2598,24 @@
       "showMe": "去看看",
       "notNow": "知道了"
     }
+  },
+  "sessionPresets": {
+    "label": "預設",
+    "none": "目前設定（不在預設裡）",
+    "saveAs": "＋ 存為預設…",
+    "hint": "這一頁和「詞表與背景」的設定，存成一組，一鍵切換。變更會自動記在目前的預設裡。",
+    "new": "新增預設…",
+    "rename": "重新命名「{{name}}」…",
+    "delete": "刪除「{{name}}」…",
+    "name": "名稱",
+    "save": "儲存",
+    "cancel": "取消",
+    "newHint": "複製現在的設定，之後在這兩頁的變更會記在新預設裡。",
+    "deleteConfirm": "刪除「{{name}}」？現在的設定保持不變。",
+    "deleteAction": "刪除",
+    "full": "最多儲存 {{count}} 個預設。",
+    "locked": "工作階段中無法切換預設",
+    "manage": "管理預設…",
+    "footerNone": "預設"
   }
 }

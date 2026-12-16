@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
 // Same reason as ProviderPanel.test.tsx: a `stored` map and a `setSetting`
 // spy stand in for the settings service every store loads through.
@@ -20,6 +20,12 @@ vi.mock('../services/ServiceFactory', () => ({
     }),
   },
 }));
+// The Soniox voice check goes to the network: what a reload asks it is all these tests look at.
+const reconcile = vi.hoisted(() => vi.fn(async (_p: { id: string }, _region: string, _auth: unknown) => {}));
+vi.mock('../providers/soniox/voiceFieldReconcile', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  reconcileSonioxVoiceField: reconcile,
+}));
 
 import { settleReports } from '../lib/diagnostics/report';
 import { bingProvider } from '../providers/bing/provider';
@@ -40,7 +46,11 @@ import { useSegmentationStore } from '../stores/segmentationStore';
 import { useTurnModeStore } from '../stores/turnModeStore';
 import { planFromStores } from '../lib/plan/fromStores';
 import { liveGate, readShapeFromStores } from '../lib/session/appShape';
-import { loadLineUpProviders, loadSessionStores } from './loadStores';
+import { useWordList } from '../lib/words/list';
+import useAudioStore from '../stores/audioStore';
+import useSettingsStore from '../stores/settingsStore';
+import { currentAuth } from './currentAuth';
+import { loadLineUpProviders, loadSessionStores, reloadSessionStores } from './loadStores';
 
 /** The keys written, besides the line-up — the one migration a load makes (owner, 2026-11-15). */
 /** The provider that transcribes, as the line-up store stands: what a launch left running. */
@@ -430,5 +440,99 @@ describe("the entries of the line-up's providers", () => {
       expect(warnings[0]).toMatchObject({ type: 'warning' });
       expect(warnings[0].message).toContain('Loading the line-up failed: disk');
     });
+  });
+});
+
+// A session preset applied: its values are written, then every store reads storage again, in the start's order.
+describe('reloadSessionStores', () => {
+  const sonioxLineUp = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null };
+  const noDevices = { defaultInputDevice: null, defaultMonitorDevice: null };
+  let devices: MockInstance<ReturnType<typeof useAudioStore.getState>['refreshDevices']>;
+
+  beforeEach(() => {
+    reconcile.mockClear();
+    useSegmentationStore.setState({ refresh: vi.fn(async () => {}) });
+    // The device lists are the audio store's own tests'.
+    devices = vi.spyOn(useAudioStore.getState(), 'refreshDevices').mockResolvedValue(noDevices);
+    stored.set('settings.lineup', { version: 2, stages: sonioxLineUp });
+    useLineUpStore.setState({ lineUp: sonioxLineUp, stored: true });
+  });
+
+  it('waits for a provider load under way before reading again', async () => {
+    stored.set('settings.soniox.voice', 'old');
+    let release!: () => void;
+    const late = new Promise<void>((resolve) => { release = resolve; });
+    // The load under way reads the voice before the preset's value is written, and answers late.
+    const getSetting = vi.fn(async (key: string, def: unknown) => {
+      const value = stored.has(key) ? stored.get(key) : def;
+      if (key === 'settings.soniox.voice') await late;
+      return value;
+    });
+    vi.spyOn(ServiceFactory, 'getSettingsService').mockReturnValue({ getSetting, setSetting } as unknown as ReturnType<typeof ServiceFactory.getSettingsService>);
+    const loading = loadLineUpProviders([sonioxProvider]);
+    stored.set('settings.soniox.voice', 'new');
+    const reloading = reloadSessionStores();
+    release();
+    await loading;
+    expect(await reloading).toBe(true);
+    expect(useProviderStore.getState().entries.soniox.settings).toMatchObject({ voice: 'new' });
+  });
+
+  it('reads every store again, in the order a start loads them', async () => {
+    const order: string[] = [];
+    const note = <T,>(what: string, value: T) => () => { order.push(what); return value; };
+    vi.spyOn(useSettingsStore.getState(), 'reloadSessionFields').mockImplementation(note('session fields', Promise.resolve()));
+    devices.mockImplementation(note('devices', Promise.resolve(noDevices)));
+    vi.spyOn(useRoutingStore.getState(), 'load').mockImplementation(note('routing switches', Promise.resolve()));
+    vi.spyOn(useLineUpStore.getState(), 'reload').mockImplementation(note('line-up', Promise.resolve(true)));
+    vi.spyOn(useProviderStore.getState(), 'reload').mockImplementation(note('providers', Promise.resolve()));
+    vi.spyOn(useWordList.getState(), 'load').mockImplementation(note('word list', Promise.resolve()));
+    stored.set('settings.common.turnMode', 'push-to-talk');
+    useTurnModeStore.setState({ turnMode: 'auto' });
+
+    expect(await reloadSessionStores()).toBe(true);
+    expect(order).toEqual(['session fields', 'devices', 'routing switches', 'line-up', 'providers', 'word list']);
+    expect(devices).toHaveBeenCalledWith({ reread: true });
+    expect(useTurnModeStore.getState().turnMode).toBe('push-to-talk');
+  });
+
+  it('a device re-read that fails makes the reload answer false', async () => {
+    useLogStore.getState().setEnabled(true);
+    useLogStore.getState().clearLogs();
+    devices.mockRejectedValueOnce(new Error('no listing'));
+    expect(await reloadSessionStores()).toBe(false);
+    await settleReports();
+  });
+
+  it('runs every step even when one fails, and answers false', async () => {
+    useLogStore.getState().setEnabled(true);
+    useLogStore.getState().clearLogs();
+    vi.spyOn(useRoutingStore.getState(), 'load').mockRejectedValue(new Error('disk'));
+    const providers = vi.spyOn(useProviderStore.getState(), 'reload');
+    const words = vi.spyOn(useWordList.getState(), 'load').mockResolvedValue(undefined);
+
+    expect(await reloadSessionStores()).toBe(false);
+    expect(providers).toHaveBeenCalledTimes(1);
+    expect(words).toHaveBeenCalledTimes(1);
+    await settleReports();
+    const warnings = useLogStore.getState().allLogs.filter((l) => l.message.includes('routing switches'));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({ type: 'warning' });
+  });
+
+  it('answers false when the line-up could not be read again', async () => {
+    useLineUpStore.setState({ locked: true });
+    const providers = vi.spyOn(useProviderStore.getState(), 'reload');
+    expect(await reloadSessionStores()).toBe(false);
+    // The steps after it still ran.
+    expect(providers).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks a loaded Soniox provider's custom voice, as after a region change", async () => {
+    stored.set(`settings.${kizunaSonioxProvider.settings.key}.region`, 'jp');
+    await useProviderStore.getState().load(kizunaSonioxProvider);
+    expect(await reloadSessionStores()).toBe(true);
+    expect(reconcile).toHaveBeenCalledWith(kizunaSonioxProvider, 'jp', currentAuth);
+    expect(reconcile.mock.calls.every(([p]) => p.id === 'soniox' || p.id === 'kizunaai_soniox')).toBe(true);
   });
 });

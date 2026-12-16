@@ -16,7 +16,7 @@ vi.mock('../../lib/history/port', async (importOriginal) => ({
   historyPort: () => env.port,
 }));
 vi.mock('../../app/appTrack', () => ({ appTrack: vi.fn() }));
-vi.mock('../../services/persistSetting', () => ({ persistSetting: vi.fn(async () => true) }));
+vi.mock('../../services/persistSetting', () => ({ persistSetting: vi.fn(async () => true), persistSettings: vi.fn(async () => true), onSettingWritten: vi.fn(() => () => {}), settled: vi.fn(async () => {}) }));
 
 import '../../locales';
 import { appTrack } from '../../app/appTrack';

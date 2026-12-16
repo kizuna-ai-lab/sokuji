@@ -2598,5 +2598,24 @@
       "showMe": "去看看",
       "notNow": "知道了"
     }
+  },
+  "sessionPresets": {
+    "label": "预设",
+    "none": "当前设置（不在预设里）",
+    "saveAs": "＋ 存为预设…",
+    "hint": "这一页和「词表与背景」的设置，存成一组，一键切换。改动会自动记在当前预设里。",
+    "new": "新建预设…",
+    "rename": "重命名「{{name}}」…",
+    "delete": "删除「{{name}}」…",
+    "name": "名称",
+    "save": "保存",
+    "cancel": "取消",
+    "newHint": "复制现在的设置，之后在这两页的改动会记在新预设里。",
+    "deleteConfirm": "删除「{{name}}」？现在的设置保持不变。",
+    "deleteAction": "删除",
+    "full": "最多保存 {{count}} 个预设。",
+    "locked": "会话中无法切换预设",
+    "manage": "管理预设…",
+    "footerNone": "预设"
   }
 }

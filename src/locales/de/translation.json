@@ -2598,5 +2598,24 @@
       "showMe": "Zeigen",
       "notNow": "Nicht jetzt"
     }
+  },
+  "sessionPresets": {
+    "label": "Voreinstellung",
+    "none": "Aktuelle Einstellungen (in keiner Voreinstellung)",
+    "saveAs": "+ Als Voreinstellung speichern…",
+    "hint": "Die Einstellungen dieser Seite und von „Wortliste und Hintergrund“, als Satz gespeichert und mit einem Klick umgeschaltet. Änderungen werden in der aktuellen Voreinstellung aufgezeichnet.",
+    "new": "Neue Voreinstellung…",
+    "rename": "„{{name}}“ umbenennen…",
+    "delete": "„{{name}}“ löschen…",
+    "name": "Name",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "newHint": "Kopiert die aktuellen Einstellungen; spätere Änderungen auf diesen beiden Seiten werden in der neuen Voreinstellung aufgezeichnet.",
+    "deleteConfirm": "„{{name}}“ löschen? Die aktuellen Einstellungen bleiben unverändert.",
+    "deleteAction": "Löschen",
+    "full": "Du kannst bis zu {{count}} Voreinstellungen behalten.",
+    "locked": "Voreinstellungen lassen sich während einer Sitzung nicht wechseln.",
+    "manage": "Voreinstellungen verwalten…",
+    "footerNone": "Voreinstellungen"
   }
 }

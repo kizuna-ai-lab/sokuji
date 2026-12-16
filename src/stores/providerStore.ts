@@ -18,6 +18,7 @@ import { capabilitiesAlone } from '../lib/plan/wholeUnit';
 import { languageContext, type Speaking, type SpeechInputs } from '../lib/session/shape';
 import { namingProvider } from '../lib/session/codes';
 import { persistSetting } from '../services/persistSetting';
+import type { GetSettingOptions } from '../services/interfaces/ISettingsService';
 import { ServiceFactory } from '../services/ServiceFactory';
 import { localModels } from './localModels';
 import { nativeModels } from './nativeModels';
@@ -58,7 +59,18 @@ export interface ProviderStore {
   models: Readonly<Record<string, readonly ModelOption[]>>;
   /** The pair the user picked, for every provider: undefined until storage is read, null when nothing was ever picked. Only `setPair` changes it. */
   intent: LanguagePair | null | undefined;
+  /**
+   * Reads `p`'s entry from storage, once: an entry already there stays. A load whose reads began before the latest
+   * `reload` reads again before it lands, so it never lands values from before a session preset was applied.
+   */
   load(p: AnyProvider): Promise<void>;
+  /**
+   * A session preset was applied: every loaded entry reads its settings and the global pair again, as `load` reads
+   * them, after every load still under way has landed. Each keeps its credentials (no preset holds them), shows the
+   * pair derived from the stored one, and forgets its readiness; a write of the keys read that did not land is not
+   * written again by a later `flush`. Nothing is written.
+   */
+  reload(): Promise<void>;
   updateSettings(p: AnyProvider, patch: Readonly<Record<string, unknown>>): void;
   setCredential(p: AnyProvider, key: string, value: string): void;
   setPair(p: AnyProvider, pair: LanguagePair): void;
@@ -117,7 +129,7 @@ export interface ProviderStore {
 const SOURCE = 'sourceLanguage';
 const TARGET = 'targetLanguage';
 /** The pair persists once, for every provider (spec "Unified language codes" §5). */
-const PAIR_KEYS = { source: 'settings.common.sourceLanguage', target: 'settings.common.targetLanguage' } as const;
+export const PAIR_KEYS = { source: 'settings.common.sourceLanguage', target: 'settings.common.targetLanguage' } as const;
 /** The fields a pair is stored under, for a caller that flushes what it wrote: `flush(p, PAIR_FIELDS)` answers for the global keys. */
 export const PAIR_FIELDS = [SOURCE, TARGET] as const;
 
@@ -153,6 +165,70 @@ export function loadedProvider(id: string): AnyProvider | undefined {
   return loadedProviders.get(id);
 }
 
+/**
+ * What storage holds for `p`: its settings as `migrate` makes them, and its credentials. Nothing set, nothing written.
+ * Asked `strict`, every read is: one that fails rejects instead of answering its default.
+ */
+async function readProvider(p: AnyProvider, options?: GetSettingOptions): Promise<{ settings: Record<string, unknown>; credentials: Record<string, string> }> {
+  const service = ServiceFactory.getSettingsService();
+  const read = <T,>(key: string, defaultValue: T): Promise<T> =>
+    (options ? service.getSetting(key, defaultValue, options) : service.getSetting(key, defaultValue));
+  const defaults = p.settings.defaults as Record<string, unknown>;
+  const fields = Object.keys(defaults);
+  const legacyKeys = p.settings.legacyKeys ?? [];
+  // Every value is read with a default of its own type: getSetting returns
+  // a stored string untouched only when the default is a string, and
+  // JSON-parses it otherwise — a key "123456" would come back a number.
+  const [values, secrets, legacyValues] = await Promise.all([
+    Promise.all(fields.map((f) => read<unknown>(storageKey(p, f), defaults[f]))),
+    Promise.all(p.credentials.keys.map(async (k) => {
+      if (!p.credentials.storedAt) return read(storageKey(p, k), '');
+      // The shared key once stored, even cleared, is the answer; the old per-provider keys are read only
+      // while it was never stored (a user who filled only OpenAI Live's key before keeps it).
+      // Read without a string default (to tell "never stored" apart), so a key that parses as JSON comes back
+      // as a number or a boolean: turned back into the text that was stored.
+      const shared = await read<unknown>(credentialKey(p, k), undefined);
+      if (shared !== undefined) return typeof shared === 'string' ? shared : String(shared);
+      for (const key of credentialReadKeys(p, k).slice(1)) {
+        const value = await read(key, '');
+        if (value) return value;
+      }
+      return '';
+    })),
+    // No default: `undefined` tells "never stored" from "stored as the default" (F5).
+    Promise.all(legacyKeys.map((k) => read<unknown>(legacyStorageKey(p, k), undefined))),
+  ]);
+  const stored = Object.fromEntries(fields.map((f, i) => [f, values[i]]));
+  const credentials: Record<string, string> = Object.fromEntries(p.credentials.keys.map((k, i) => [k, secrets[i]]));
+  const legacy = Object.fromEntries(legacyKeys.map((k, i) => [k, legacyValues[i]]));
+  const settings = p.settings.migrate ? p.settings.migrate(stored, { legacy, credentials }) as Record<string, unknown> : stored;
+  return { settings, credentials };
+}
+
+/**
+ * `p`'s settings exactly as `load` makes them: each field with its default, the legacy keys, then `migrate` with the
+ * stored credentials. Nothing set, nothing written. `load` and `reload` read through it, so the three agree. Asked
+ * `strict`, a read that fails rejects (a session preset is never made or compared from defaults standing in for it).
+ */
+export async function readStoredSettings(p: AnyProvider, options?: GetSettingOptions): Promise<Record<string, unknown>> {
+  return (await readProvider(p, options)).settings;
+}
+
+/** The global pair as stored: '' for a side never picked. Asked `strict`, a read that fails rejects. */
+async function readStoredPair(options?: GetSettingOptions): Promise<LanguagePair> {
+  const service = ServiceFactory.getSettingsService();
+  const read = <T,>(key: string, defaultValue: T) =>
+    (options ? service.getSetting(key, defaultValue, options) : service.getSetting(key, defaultValue));
+  const [source, target] = await Promise.all([read(PAIR_KEYS.source, ''), read(PAIR_KEYS.target, '')]);
+  return { source, target };
+}
+
+/** The intent a stored pair stands for: none picked when both sides are empty. */
+const intentOf = (pair: LanguagePair): LanguagePair | null => (pair.source || pair.target ? pair : null);
+
+/** Counts the reloads begun: a load whose reads began before the latest one reads again before it lands. */
+let reloads = 0;
+
 export const useProviderStore = create<ProviderStore>()((set, get) => {
   /** Writing to a provider before `load` resolves is a bug in the caller. */
   const loaded = (p: AnyProvider): ProviderEntry => {
@@ -178,6 +254,27 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
     });
     writing.add(done);
     void done.then(() => { writing.delete(done); });
+  };
+  /** Storage holds a newer value of `key` than any write of it so far: none of them is written again, even one still under way that fails. */
+  const supersedeWrites = (key: string): void => {
+    latest.set(key, ++writes);
+    unsaved.delete(key);
+  };
+  /** The loads under way, for `reload` to wait on. */
+  const loading = new Set<Promise<void>>();
+  /**
+   * The reloads under way, each with what was edited since it began (fields by provider id, and whether a pair was
+   * picked): an edit is newer than what the reload reads, and stays. The settings controls stay enabled while a
+   * session preset is applied.
+   */
+  const editedSinceReload = new Set<{ fields: Map<string, Set<string>>; pair: boolean }>();
+  /** `load`'s reads, read again until no reload began while they ran. */
+  const readSinceReload = async (p: AnyProvider) => {
+    for (;;) {
+      const generation = reloads;
+      const [read, pair] = await Promise.all([readProvider(p), readStoredPair()]);
+      if (generation === reloads) return { ...read, pair };
+    }
   };
   const persistPair = (before: LanguagePair | null | undefined, after: LanguagePair) => {
     if (after.source !== before?.source) write(PAIR_KEYS.source, after.source);
@@ -284,57 +381,66 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       rederive();
     },
 
-    async load(p) {
-      const service = ServiceFactory.getSettingsService();
-      const defaults = p.settings.defaults as Record<string, unknown>;
-      const fields = Object.keys(defaults);
-      const legacyKeys = p.settings.legacyKeys ?? [];
-      // Every value is read with a default of its own type: getSetting returns
-      // a stored string untouched only when the default is a string, and
-      // JSON-parses it otherwise — a key "123456" would come back a number.
-      const [values, secrets, legacyValues, source, target] = await Promise.all([
-        Promise.all(fields.map((f) => service.getSetting<unknown>(storageKey(p, f), defaults[f]))),
-        Promise.all(p.credentials.keys.map(async (k) => {
-          if (!p.credentials.storedAt) return service.getSetting(storageKey(p, k), '');
-          // The shared key once stored, even cleared, is the answer; the old per-provider keys are read only
-          // while it was never stored (a user who filled only OpenAI Live's key before keeps it).
-          // Read without a string default (to tell "never stored" apart), so a key that parses as JSON comes back
-          // as a number or a boolean: turned back into the text that was stored.
-          const shared = await service.getSetting<unknown>(credentialKey(p, k), undefined);
-          if (shared !== undefined) return typeof shared === 'string' ? shared : String(shared);
-          for (const key of credentialReadKeys(p, k).slice(1)) {
-            const value = await service.getSetting(key, '');
-            if (value) return value;
+    load(p) {
+      const landing = (async () => {
+        const { settings, credentials: stored, pair } = await readSinceReload(p);
+        // A second load racing the first (a remounted panel) must not undo an
+        // edit made after the first one landed.
+        if (get().entries[p.id]) return;
+        const credentials = { ...stored };
+        // A key kept in one place with loaded providers may have been edited through one of them while this load read
+        // storage: theirs is the newer value (setCredential keeps them in step), so it is the one this entry takes.
+        const shared = p.credentials.storedAt?.key;
+        if (shared) {
+          for (const other of loadedProviders.values()) {
+            const otherEntry = get().entries[other.id];
+            if (other.id === p.id || other.credentials.storedAt?.key !== shared || !otherEntry) continue;
+            for (const k of p.credentials.keys) if (k in otherEntry.credentials) credentials[k] = otherEntry.credentials[k];
+            break;
           }
-          return '';
-        })),
-        // No default: `undefined` tells "never stored" from "stored as the default" (F5).
-        Promise.all(legacyKeys.map((k) => service.getSetting<unknown>(legacyStorageKey(p, k), undefined))),
-        service.getSetting(PAIR_KEYS.source, ''),
-        service.getSetting(PAIR_KEYS.target, ''),
-      ]);
-      // A second load racing the first (a remounted panel) must not undo an
-      // edit made after the first one landed.
-      if (get().entries[p.id]) return;
-      const stored = Object.fromEntries(fields.map((f, i) => [f, values[i]]));
-      const credentials: Record<string, string> = Object.fromEntries(p.credentials.keys.map((k, i) => [k, secrets[i]]));
-      // A key kept in one place with loaded providers may have been edited through one of them while this load read
-      // storage: theirs is the newer value (setCredential keeps them in step), so it is the one this entry takes.
-      const shared = p.credentials.storedAt?.key;
-      if (shared) {
-        for (const other of loadedProviders.values()) {
-          const otherEntry = get().entries[other.id];
-          if (other.id === p.id || other.credentials.storedAt?.key !== shared || !otherEntry) continue;
-          for (const k of p.credentials.keys) if (k in otherEntry.credentials) credentials[k] = otherEntry.credentials[k];
-          break;
         }
+        // The first load to land reads the intent; a pick made meanwhile is newer and stays.
+        if (get().intent === undefined) set({ intent: intentOf(pair) });
+        loadedProviders.set(p.id, p);
+        put(p, { settings, credentials, pair: derive(p, settings) });
+      })();
+      loading.add(landing);
+      const done = () => { loading.delete(landing); };
+      void landing.then(done, done);
+      return landing;
+    },
+
+    async reload() {
+      // Begun before waiting: a load still reading reads again, so none lands what storage held before.
+      reloads += 1;
+      const edited = { fields: new Map<string, Set<string>>(), pair: false };
+      editedSinceReload.add(edited);
+      try {
+        await Promise.allSettled([...loading]);
+        const providers = [...loadedProviders.values()].filter((p) => get().entries[p.id]);
+        // Strict: a read that fails rejects before anything shown or queued is replaced, and the switch reports it.
+        const [settings, pair] = await Promise.all([Promise.all(providers.map((p) => readStoredSettings(p, { strict: true }))), readStoredPair({ strict: true })]);
+        if (!edited.pair) set({ intent: intentOf(pair) });
+        providers.forEach((p, i) => {
+          const entry = get().entries[p.id];
+          if (!entry) return;
+          const kept = edited.fields.get(p.id) ?? new Set<string>();
+          const now = entry.settings as Record<string, unknown>;
+          const next = { ...settings[i], ...Object.fromEntries([...kept].map((field) => [field, now[field]])) };
+          put(p, { settings: next, credentials: entry.credentials, pair: derive(p, next) });
+          forgetReadiness(p);
+          // A field edited meanwhile keeps its own write, which is newer than what storage held.
+          for (const field of Object.keys(p.settings.defaults as Record<string, unknown>)) {
+            if (!kept.has(field)) supersedeWrites(storageKey(p, field));
+          }
+        });
+        if (!edited.pair) {
+          supersedeWrites(PAIR_KEYS.source);
+          supersedeWrites(PAIR_KEYS.target);
+        }
+      } finally {
+        editedSinceReload.delete(edited);
       }
-      const legacy = Object.fromEntries(legacyKeys.map((k, i) => [k, legacyValues[i]]));
-      const settings = p.settings.migrate ? p.settings.migrate(stored, { legacy, credentials }) : stored;
-      // The first load to land reads the intent; a pick made meanwhile is newer and stays.
-      if (get().intent === undefined) set({ intent: source || target ? { source, target } : null });
-      loadedProviders.set(p.id, p);
-      put(p, { settings, credentials, pair: derive(p, settings) });
     },
 
     updateSettings(p, patch) {
@@ -344,6 +450,11 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       const pair = derive(p, settings);
       put(p, { settings, credentials: entry.credentials, pair });
       for (const [field, value] of Object.entries(patch)) write(storageKey(p, field), value);
+      for (const { fields } of editedSinceReload) {
+        let mine = fields.get(p.id);
+        if (!mine) fields.set(p.id, (mine = new Set()));
+        for (const field of Object.keys(patch)) mine.add(field);
+      }
       // The answer holds while the check would read the same inputs (ruling 9): no field it reads was edited, and, for a check that reads it, the run's pair did not move.
       const touched = p.checkReads === undefined || Object.keys(patch).some((field) => p.checkReads!.includes(field));
       const moved = readsDirection(p) && (pair.source !== entry.pair.source || pair.target !== entry.pair.target);
@@ -374,6 +485,7 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       const kept = normalizePair(p, entry.settings, pair);
       const before = get().intent;
       set({ intent: kept });
+      for (const edited of editedSinceReload) edited.pair = true;
       // Put `p`'s own entry first: one never `load`ed (seeded by a test) stays in step, and `rederive` walks only loaded entries.
       put(p, { settings: entry.settings, credentials: entry.credentials, pair: derive(p, entry.settings) });
       persistPair(before, kept);

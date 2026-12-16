@@ -175,6 +175,7 @@ import { useScreenContextStore } from '../../stores/screenContextStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import type { Sampler, SamplerState } from '../../lib/screen/sampler';
 import { useLiveNotesLayout } from '../../lib/notes/live/livePanel';
+import { usePresetStore } from '../../lib/presets/store';
 import MainPanel from './MainPanel';
 import { refreshSession } from '../../lib/auth/refreshSession';
 import { openSitePage } from '../../lib/auth/openSitePage';
@@ -349,6 +350,19 @@ describe('MainPanel', () => {
     } finally {
       act(() => { runsOn('fake'); });
     }
+  });
+
+  // A session never starts on half-applied settings: Start is off while a preset is being switched to.
+  it('keeps Start off while a preset switch is under way', async () => {
+    const { container } = await renderPanel();
+    expect(mainAction(container).disabled).toBe(false);
+    try {
+      act(() => { usePresetStore.setState({ busy: true }); });
+      expect(mainAction(container).disabled).toBe(true);
+    } finally {
+      act(() => { usePresetStore.setState({ busy: false }); });
+    }
+    expect(mainAction(container).disabled).toBe(false);
   });
 
   it('keeps the conversation after Stop, and the clear button empties it', async () => {
@@ -1433,5 +1447,26 @@ describe('MainPanel under the translations-only display mode', () => {
       expect(display.style.getPropertyValue('--focus-big-color')).toBe('#e8e8e8');
       act(() => { useConversationDisplayStore.setState({ translationTextColor: null }); });
     });
+  });
+});
+
+describe('MainPanel — the footer preset button', () => {
+  const some = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Preset ${i}`, values: {} }));
+  afterEach(() => { act(() => { usePresetStore.setState({ presets: [], current: null }); }); });
+
+  it.each([0, 1])('is not drawn with %i preset(s)', async (n) => {
+    act(() => { usePresetStore.setState({ presets: some(n) as never, current: null }); });
+    const { container } = await renderPanel();
+    expect(container.querySelector('.preset-footer-button')).toBeNull();
+    expect(container.querySelector('.control-footer--preset')).toBeNull();
+  });
+
+  it('is drawn first in the footer metadata with 2 presets', async () => {
+    act(() => { usePresetStore.setState({ presets: some(2) as never, current: 'p1' }); });
+    const { container } = await renderPanel();
+    const button = container.querySelector('.footer-metadata .preset-footer-button');
+    expect(button).toHaveTextContent('Preset 1');
+    expect(container.querySelector('.footer-metadata')!.firstElementChild).toBe(button);
+    expect(container.querySelector('.control-footer.advanced')).toHaveClass('control-footer--preset');
   });
 });

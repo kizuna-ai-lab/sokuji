@@ -1010,3 +1010,184 @@ describe('a version-2 line-up read by version 0.51.0', () => {
     expect(setSetting).not.toHaveBeenCalled();
   });
 });
+
+// A session preset applied: its values are written, then the line-up is read again as a start reads it, as if
+// nothing had been stored or run in memory before.
+describe('reload (a session preset applied)', () => {
+  const openai = { transcription: 'openai', translation: 'openai', speech: 'openai', summarisation: null };
+  const mixed = { transcription: 'soniox', translation: 'soniox', speech: 'edge', summarisation: null };
+  /** Holds every write of the line-up until released; other keys land at once. */
+  const holdLineUpWrites = () => {
+    const held: Array<() => void> = [];
+    setSetting.mockImplementation((key: string, value: unknown) => {
+      if (key !== LINEUP_KEY) { stored.set(key, value); return Promise.resolve({ success: true }); }
+      return new Promise((resolve) => { held.push(() => { stored.set(key, value); resolve({ success: true }); }); });
+    });
+    return held;
+  };
+
+  it('uses the stored line-up as stored', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: true });
+    stored.set(LINEUP_KEY, { version: 2, stages: mixed });
+    stored.set(PROVIDER_KEY, 'soniox');
+    expect(await useLineUpStore.getState().reload()).toBe(true);
+    expect(useLineUpStore.getState()).toMatchObject({ lineUp: mixed, stored: true, unstoredProvider: null });
+    expect(setSetting).not.toHaveBeenCalled();
+  });
+
+  it('works the line-up out again when none is stored', async () => {
+    useLineUpStore.setState({ lineUp: openai, stored: true });
+    stored.set(LINEUP_KEY, null);
+    stored.set(PROVIDER_KEY, 'soniox');
+    expect(await useLineUpStore.getState().reload()).toBe(true);
+    expect(useLineUpStore.getState()).toMatchObject({ lineUp: soniox, stored: true, unstoredProvider: null });
+    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: soniox });
+  });
+
+  it('reads the stored line-up over a provider run in memory', async () => {
+    runUnstored('openai');
+    stored.set(LINEUP_KEY, { version: 2, stages: mixed });
+    expect(await useLineUpStore.getState().reload()).toBe(true);
+    expect(useLineUpStore.getState()).toMatchObject({ lineUp: mixed, stored: true, unstoredProvider: null });
+  });
+
+  it('changes the line-up shown once, from the old to the new, with no empty state between', async () => {
+    useLineUpStore.setState({ lineUp: openai, stored: true });
+    stored.set(LINEUP_KEY, null);
+    stored.set(PROVIDER_KEY, 'soniox');
+    const seen: unknown[] = [];
+    const off = useLineUpStore.subscribe((s, before) => { if (s.lineUp !== before.lineUp) seen.push(s.lineUp); });
+    await useLineUpStore.getState().reload();
+    off();
+    expect(seen).toEqual([soniox]);
+  });
+
+  it('is refused while locked, and changes nothing', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: true });
+    stored.set(LINEUP_KEY, { version: 2, stages: mixed });
+    const before = useLineUpStore.getState().lineUp;
+    useLineUpStore.getState().setLocked(true);
+    expect(await useLineUpStore.getState().reload()).toBe(false);
+    expect(useLineUpStore.getState().lineUp).toBe(before);
+    expect(getSetting).not.toHaveBeenCalled();
+  });
+
+  it('is refused while the setup wizard replaces the line-up, and changes nothing', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: true });
+    const held = holdLineUpWrites();
+    const replacing = useLineUpStore.getState().replace({ transcription: 'openai', translation: 'openai', speech: 'openai' });
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    const before = useLineUpStore.getState().lineUp;
+    try {
+      expect(await useLineUpStore.getState().reload()).toBe(false);
+      expect(useLineUpStore.getState().lineUp).toBe(before);
+    } finally {
+      // A replace left hanging would hold off every later load.
+      held[0]();
+      expect(await replacing).toBe(true);
+    }
+  });
+
+  it('leaves a stage choice made while it reads in effect, not the line-up it sampled', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: true });
+    stored.set(LINEUP_KEY, { version: 2, stages: mixed });
+    stored.set(PROVIDER_KEY, 'soniox');
+    let finishRead!: () => void;
+    getSetting.mockImplementationOnce((key: string) => new Promise((resolve) => {
+      if (key === LINEUP_KEY) finishRead = () => resolve({ version: 2, stages: mixed });
+      else resolve(stored.has(key) ? stored.get(key) : undefined);
+    }));
+    const reloading = useLineUpStore.getState().reload();
+    await vi.waitFor(() => expect(getSetting).toHaveBeenCalledWith(LINEUP_KEY, null));
+    // The user picks another speech provider while the reload's read is held.
+    await act(async () => { expect(await useLineUpStore.getState().choose('speech', 'edge')).not.toBeNull(); });
+    const chosen = useLineUpStore.getState().lineUp;
+    finishRead();
+    expect(await reloading).toBe(false);
+    expect(useLineUpStore.getState().lineUp).toEqual(chosen);
+  });
+
+  it('leaves a Translate switch made while it reads in effect, not the line-up it sampled', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: true });
+    stored.set(LINEUP_KEY, { version: 2, stages: mixed });
+    stored.set(PROVIDER_KEY, 'soniox');
+    let finishRead!: () => void;
+    getSetting.mockImplementationOnce((key: string) => new Promise((resolve) => {
+      if (key === LINEUP_KEY) finishRead = () => resolve({ version: 2, stages: mixed });
+      else resolve(stored.has(key) ? stored.get(key) : undefined);
+    }));
+    const reloading = useLineUpStore.getState().reload();
+    await vi.waitFor(() => expect(getSetting).toHaveBeenCalledWith(LINEUP_KEY, null));
+    await act(async () => { expect(await useLineUpStore.getState().setTranscriptionOnly(true)).toBe(true); });
+    const switched = useLineUpStore.getState().lineUp;
+    finishRead();
+    expect(await reloading).toBe(false);
+    expect(useLineUpStore.getState().lineUp).toEqual(switched);
+    expect(switched?.transcriptionOnly).toBe(true);
+  });
+
+  it('is refused, and changes nothing, when a run starts while it reads', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: true });
+    stored.set(LINEUP_KEY, { version: 2, stages: mixed });
+    let finishRead!: () => void;
+    getSetting.mockImplementationOnce(() => new Promise((resolve) => { finishRead = () => resolve({ version: 2, stages: mixed }); }));
+    const reloading = useLineUpStore.getState().reload();
+    await vi.waitFor(() => expect(getSetting).toHaveBeenCalled());
+    useLineUpStore.getState().setLocked(true);
+    finishRead();
+    expect(await reloading).toBe(false);
+    expect(useLineUpStore.getState()).toMatchObject({ lineUp: soniox, stored: true });
+  });
+});
+
+describe('saved', () => {
+  it('resolves at once when nothing is being saved', async () => {
+    await expect(useLineUpStore.getState().saved()).resolves.toBeUndefined();
+  });
+
+  it('waits for a choice still being saved, the provider written beside it included', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: true });
+    let release!: () => void;
+    setSetting.mockImplementation((key: string, value: unknown) => {
+      if (key !== LINEUP_KEY) { stored.set(key, value); return Promise.resolve({ success: true }); }
+      return new Promise((resolve) => { release = () => { stored.set(key, value); resolve({ success: true }); }; });
+    });
+    const choosing = useLineUpStore.getState().choose('speech', 'edge');
+    let done = false;
+    let saving: Promise<void> | undefined;
+    try {
+      saving = useLineUpStore.getState().saved().then(() => { done = true; });
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+      expect(done).toBe(false);
+    } finally {
+      // A choice left hanging would hold off every later one.
+      release();
+    }
+    await saving;
+    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: { ...soniox, speech: 'edge' } });
+    expect(stored.get(PROVIDER_KEY)).toBe('soniox');
+    expect(await choosing).not.toBeNull();
+  });
+
+  it('waits for the migration write under way', async () => {
+    stored.set(PROVIDER_KEY, 'soniox');
+    let release!: () => void;
+    setSetting.mockImplementationOnce((key: string, value: unknown) => new Promise((resolve) => {
+      release = () => { stored.set(key, value); resolve({ success: true }); };
+    }));
+    const loading = useLineUpStore.getState().load();
+    await vi.waitFor(() => expect(setSetting).toHaveBeenCalled());
+    let done = false;
+    let saving: Promise<void> | undefined;
+    try {
+      saving = useLineUpStore.getState().saved().then(() => { done = true; });
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+      expect(done).toBe(false);
+    } finally {
+      release();
+    }
+    await saving;
+    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: soniox });
+    await loading;
+  });
+});

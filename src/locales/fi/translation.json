@@ -2598,5 +2598,24 @@
       "showMe": "Näytä",
       "notNow": "Ei nyt"
     }
+  },
+  "sessionPresets": {
+    "label": "Esiasetus",
+    "none": "Nykyiset asetukset (ei esiasetuksessa)",
+    "saveAs": "+ Tallenna esiasetukseksi…",
+    "hint": "Tämän sivun ja ”Sanalista ja tausta” -sivun asetukset tallennettuna joukoksi ja vaihdettuna yhdellä napsautuksella. Muutokset tallentuvat nykyiseen esiasetukseen.",
+    "new": "Uusi esiasetus…",
+    "rename": "Nimeä ”{{name}}” uudelleen…",
+    "delete": "Poista ”{{name}}”…",
+    "name": "Nimi",
+    "save": "Tallenna",
+    "cancel": "Peruuta",
+    "newHint": "Kopioi nykyiset asetukset; myöhemmät muutokset näillä kahdella sivulla tallentuvat uuteen esiasetukseen.",
+    "deleteConfirm": "Poistetaanko ”{{name}}”? Nykyiset asetukset säilyvät ennallaan.",
+    "deleteAction": "Poista",
+    "full": "Voit säilyttää enintään {{count}} esiasetusta.",
+    "locked": "Esiasetuksia ei voi vaihtaa istunnon aikana.",
+    "manage": "Hallitse esiasetuksia…",
+    "footerNone": "Esiasetukset"
   }
 }

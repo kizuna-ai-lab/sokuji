@@ -26,7 +26,7 @@ import { effectiveTextOnly } from '../utils/effectiveTextOnly';
 import { getSubtitleSurface } from '../components/Subtitle/surfaces';
 import { canEnterSubtitleMode } from '../components/Subtitle/subtitleEnterGate';
 import { currentRunPhase } from '../app/runPhase';
-import {ApiKeyValidationResult} from '../services/interfaces/ISettingsService';
+import {ApiKeyValidationResult, type ISettingsService} from '../services/interfaces/ISettingsService';
 import {Provider, ProviderType} from '../types/Provider';
 import i18n from '../locales';
 import {
@@ -171,7 +171,7 @@ function clampSegmentationMode(value: unknown): SegmentationMode {
   return value === 'off' || value === 'sentences' || value === 'pause' ? value : 'pause';
 }
 
-const defaultCommonSettings: CommonSettings = {
+export const defaultCommonSettings: CommonSettings = {
   // An id the old registry does not hold, so nothing old runs for it. Local
   // Native here would start its old readiness arm for every user of a build
   // that registers it (Stage 2 deletion, choice 4).
@@ -360,6 +360,12 @@ export interface SettingsStore {
   // Async actions
   validateApiKey: () => Promise<ApiKeyValidationResult>;
   loadSettings: () => Promise<void>;
+  /**
+   * A session preset was applied: the fields it holds are read again, with `loadSettings`' defaults and normalisation
+   * (`provider`, `textOnly`, `keepReplayAudio`, the three speed fields, `notesAfterSession`, `liveNotes`). Nothing else
+   * is read or applied again: not the logs or usage switches, the theme or the interface language (spec §9).
+   */
+  reloadSessionFields: () => Promise<void>;
   clearCache: () => void;
 
   // Helper methods
@@ -468,6 +474,41 @@ async function writeSpeed<F extends SpeedField>(field: F, value: SettingsStore[F
   else if (mine === w.latest) useSettingsStore.setState({ [field]: w.stored } as Pick<SettingsStore, F>);
 }
 
+/** Resolves once every speed field's queued write has settled, a write queued while it waits included. */
+export async function speedSaved(): Promise<void> {
+  const fields = Object.values(speedWrites);
+  while (fields.some((w) => w.pending > 0)) await Promise.all(fields.map((w) => w.tail));
+}
+
+/** The fields a session preset holds that this store keeps. */
+type SessionFields = Pick<SettingsStore, 'provider' | 'textOnly' | 'keepReplayAudio' | 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed' | 'notesAfterSession' | 'liveNotes'>;
+
+/** The session fields as `loadSettings` reads them, its defaults and normalisation; what a preset applied reads again. */
+async function readSessionFields(service: Pick<ISettingsService, 'getSetting'>): Promise<SessionFields> {
+  const [provider, textOnly, keepReplayAudio, mode, max, fixed, notesAfterSession, liveNotes] = await Promise.all([
+    service.getSetting('settings.common.provider', defaultCommonSettings.provider),
+    service.getSetting('settings.common.textOnly', defaultCommonSettings.textOnly),
+    service.getSetting('settings.common.keepReplayAudio', defaultCommonSettings.keepReplayAudio),
+    service.getSetting<unknown>('settings.common.playbackSpeedMode', defaultCommonSettings.playbackSpeedMode),
+    service.getSetting<unknown>('settings.common.autoMaxSpeed', defaultCommonSettings.autoMaxSpeed),
+    service.getSetting<unknown>('settings.common.fixedSpeed', defaultCommonSettings.fixedSpeed),
+    service.getSetting('settings.notes.afterSession', defaultCommonSettings.notesAfterSession),
+    service.getSetting('settings.notes.live', defaultCommonSettings.liveNotes),
+  ]);
+  const speed = normalizeSpeed({ mode, max, fixed });
+  return {
+    // A provider the old registry does not hold falls to the inert default (Stage 2 deletion, choice 4).
+    provider: ProviderConfigFactory.isProviderSupported(provider) ? provider : Provider.OPENAI,
+    textOnly,
+    keepReplayAudio,
+    playbackSpeedMode: speed.mode,
+    autoMaxSpeed: speed.max,
+    fixedSpeed: speed.fixed,
+    notesAfterSession: notesAfterSession === true,
+    liveNotes: liveNotes === true,
+  };
+}
+
 const useSettingsStore = create<SettingsStore>()(
   subscribeWithSelector((set, get) => ({
     // === Initial State ===
@@ -504,8 +545,7 @@ const useSettingsStore = create<SettingsStore>()(
       // change (kizuna-ai-lab/sokuji#578).
       get().clearCache();
 
-      const service = ServiceFactory.getSettingsService();
-      await service.setSetting('settings.common.provider', provider);
+      await persistSetting('settings.common.provider', provider);
     },
 
     setUILanguage: async (uiLanguage) => {
@@ -799,23 +839,14 @@ const useSettingsStore = create<SettingsStore>()(
         setUsageSharing(shareUsageData !== false);
 
         // Load common settings
-        const provider = await service.getSetting('settings.common.provider', defaultCommonSettings.provider);
+        const sessionFields = await readSessionFields(service);
         const uiLanguage = await service.getSetting('settings.common.uiLanguage', defaultCommonSettings.uiLanguage);
         const uiMode = await service.getSetting('settings.common.uiMode', defaultCommonSettings.uiMode);
         // A value outside the three (a hand edit, a downgrade) falls to the default.
         const storedTheme = await service.getSetting<unknown>('settings.common.theme', defaultCommonSettings.theme);
         const theme = isThemeSetting(storedTheme) ? storedTheme : defaultCommonSettings.theme;
-        const textOnly = await service.getSetting('settings.common.textOnly', defaultCommonSettings.textOnly);
-        const keepReplayAudio = await service.getSetting('settings.common.keepReplayAudio', defaultCommonSettings.keepReplayAudio);
-        const speed = normalizeSpeed({
-          mode: await service.getSetting<unknown>('settings.common.playbackSpeedMode', defaultCommonSettings.playbackSpeedMode),
-          max: await service.getSetting<unknown>('settings.common.autoMaxSpeed', defaultCommonSettings.autoMaxSpeed),
-          fixed: await service.getSetting<unknown>('settings.common.fixedSpeed', defaultCommonSettings.fixedSpeed),
-        });
         const autoSaveOnStop = await service.getSetting('settings.common.autoSaveOnStop', defaultCommonSettings.autoSaveOnStop);
-        const notesAfterSession = await service.getSetting('settings.notes.afterSession', defaultCommonSettings.notesAfterSession) === true;
         const notesExplained = await service.getSetting('settings.notes.explained', defaultCommonSettings.notesExplained) === true;
-        const liveNotes = await service.getSetting('settings.notes.live', defaultCommonSettings.liveNotes) === true;
         const liveNotesExplained = await service.getSetting('settings.notes.liveExplained', defaultCommonSettings.liveNotesExplained) === true;
         const segmentationMode = SENTENCE_SEGMENTATION_SHOWN
           ? clampSegmentationMode(await service.getSetting('settings.common.segmentationMode', defaultCommonSettings.segmentationMode))
@@ -832,10 +863,6 @@ const useSettingsStore = create<SettingsStore>()(
         const speakerDisplayMode = await service.getSetting<DisplayMode>('settings.common.speakerDisplayMode', defaultCommonSettings.speakerDisplayMode);
         const participantDisplayMode = await service.getSetting<DisplayMode>('settings.common.participantDisplayMode', defaultCommonSettings.participantDisplayMode);
         // Subtitle settings now hydrated by subtitleStore.hydrate(); see stores/subtitleStore.ts.
-
-        // A provider the old registry does not hold falls to the inert default
-        // (Stage 2 deletion, choice 4).
-        const validProvider = ProviderConfigFactory.isProviderSupported(provider) ? provider : Provider.OPENAI;
 
         // Load provider settings
         const loadProviderSettings = async <T>(prefix: string, defaults: T): Promise<T> => {
@@ -855,19 +882,12 @@ const useSettingsStore = create<SettingsStore>()(
         )) as Partial<SettingsStore>;
 
         set({
-          provider: validProvider,
+          ...sessionFields,
           uiLanguage,
           uiMode,
           theme,
-          textOnly,
-          keepReplayAudio,
-          playbackSpeedMode: speed.mode,
-          autoMaxSpeed: speed.max,
-          fixedSpeed: speed.fixed,
           autoSaveOnStop,
-          notesAfterSession,
           notesExplained,
-          liveNotes,
           liveNotesExplained,
           diagnosticLogs,
           shareUsageData: shareUsageData !== false,
@@ -890,6 +910,10 @@ const useSettingsStore = create<SettingsStore>()(
         reportError('SettingsStore', `Failed to load settings: ${describeCause(error)}`, { cause: error });
         set({ settingsLoadFailed: true });
       }
+    },
+
+    reloadSessionFields: async () => {
+      set(await readSessionFields(ServiceFactory.getSettingsService()));
     },
 
     clearCache: () => {

@@ -241,3 +241,71 @@ describe('SettingsService in the extension, for the word list', () => {
   });
 });
 
+
+describe('SettingsService.setSettings', () => {
+  afterEach(() => {
+    localStorage.clear();
+    delete (globalThis as Record<string, unknown>).chrome;
+    vi.restoreAllMocks();
+  });
+
+  const extension = (syncError?: string) => {
+    const syncSet = vi.fn((_items: Record<string, unknown>, cb: () => void) => {
+      const g = globalThis as unknown as { chrome: { runtime: { lastError?: { message: string } } } };
+      g.chrome.runtime.lastError = syncError ? { message: syncError } : undefined;
+      cb();
+    });
+    const localSet = vi.fn((_items: Record<string, unknown>, cb: () => void) => cb());
+    (globalThis as Record<string, unknown>).chrome = {
+      storage: { sync: { set: syncSet, get: vi.fn() }, local: { set: localSet, get: vi.fn() } },
+      runtime: { lastError: undefined },
+    };
+    return { syncSet, localSet };
+  };
+
+  it('writes a batch with one set per storage area in the extension', async () => {
+    const { syncSet, localSet } = extension();
+    const service = new SettingsService();
+    await expect(service.setSettings({
+      'audio.mode': 'both',
+      'settings.words': { version: 1, entries: [] },
+      'settings.sessionPresets': { version: 1, current: null, presets: [] },
+    })).resolves.toMatchObject({ success: true });
+    expect(syncSet).toHaveBeenCalledTimes(1);
+    expect(syncSet).toHaveBeenCalledWith({ 'audio.mode': 'both' }, expect.any(Function));
+    expect(localSet).toHaveBeenCalledTimes(1);
+    expect(Object.keys(localSet.mock.calls[0][0]).sort()).toEqual(['settings.sessionPresets', 'settings.words']);
+  });
+
+  it('answers the first lastError of a batch as the failure', async () => {
+    extension('QUOTA_BYTES quota exceeded');
+    const service = new SettingsService();
+    await expect(service.setSettings({ 'audio.mode': 'both' })).resolves.toEqual({
+      success: false,
+      error: 'QUOTA_BYTES quota exceeded',
+    });
+  });
+
+  it('writes a batch in Electron as setSetting writes each value', async () => {
+    const service = new SettingsService();
+    await expect(service.setSettings({ 'audio.mode': 'both', 'audio.isMicMuted': true })).resolves.toMatchObject({ success: true });
+    expect(localStorage.getItem('audio.mode')).toBe('both');
+    expect(localStorage.getItem('audio.isMicMuted')).toBe('true');
+  });
+
+  it('an empty batch writes nothing and succeeds', async () => {
+    const { syncSet, localSet } = extension();
+    const service = new SettingsService();
+    await expect(service.setSettings({})).resolves.toMatchObject({ success: true });
+    expect(syncSet).not.toHaveBeenCalled();
+    expect(localSet).not.toHaveBeenCalled();
+  });
+
+  it('keeps the session presets in local storage', async () => {
+    const { syncSet, localSet } = extension();
+    const service = new SettingsService();
+    await service.setSetting('settings.sessionPresets', { version: 1, current: null, presets: [] });
+    expect(syncSet).not.toHaveBeenCalled();
+    expect(localSet).toHaveBeenCalledTimes(1);
+  });
+});

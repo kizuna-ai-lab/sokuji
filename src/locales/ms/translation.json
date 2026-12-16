@@ -2598,5 +2598,24 @@
       "showMe": "Tunjukkan",
       "notNow": "Bukan sekarang"
     }
+  },
+  "sessionPresets": {
+    "label": "Pratetap",
+    "none": "Tetapan semasa (tiada dalam pratetap)",
+    "saveAs": "+ Simpan sebagai pratetap…",
+    "hint": "Tetapan halaman ini dan “Senarai perkataan dan latar”, disimpan sebagai satu set dan ditukar dengan satu klik. Perubahan direkodkan dalam pratetap semasa.",
+    "new": "Pratetap baharu…",
+    "rename": "Namakan semula “{{name}}”…",
+    "delete": "Padam “{{name}}”…",
+    "name": "Nama",
+    "save": "Simpan",
+    "cancel": "Batal",
+    "newHint": "Menyalin tetapan semasa; perubahan seterusnya pada dua halaman ini direkodkan dalam pratetap baharu.",
+    "deleteConfirm": "Padam “{{name}}”? Tetapan semasa kekal seperti sedia ada.",
+    "deleteAction": "Padam",
+    "full": "Anda boleh menyimpan sehingga {{count}} pratetap.",
+    "locked": "Pratetap tidak boleh ditukar semasa sesi.",
+    "manage": "Urus pratetap…",
+    "footerNone": "Pratetap"
   }
 }
