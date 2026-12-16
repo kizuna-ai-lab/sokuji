@@ -101,7 +101,10 @@ export const WavRenderer = {
     const points = normalizeArray(data, pointCount, true);
     for (let i = 0; i < pointCount; i++) {
       const amplitude = Math.abs(points[i]);
-      const height = Math.max(1, amplitude * canvas.height);
+      const height = amplitude * canvas.height;
+      // A bar that would not reach one pixel is not drawn: an idle, muted or silent meter stays its plain tint,
+      // instead of showing a row of one-pixel dots along the bottom.
+      if (height < 1) continue;
       const x = barSpacing + i * (barWidth + barSpacing);
       const y = center ? (canvas.height - height) / 2 : canvas.height - height;
       ctx.fillStyle = color;
