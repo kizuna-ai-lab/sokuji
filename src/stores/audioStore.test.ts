@@ -916,6 +916,110 @@ describe('audioStore — refreshDevices and the saved device', () => {
   });
 });
 
+// A session preset applied (`refreshDevices({ reread: true })`): its saved devices and application are chosen, not the
+// ones the previous preset had selected.
+describe('audioStore — a re-read after a preset is applied', () => {
+  const micA: AudioDevice = { deviceId: 'mic-a', label: 'A', isVirtual: false };
+  const micB: AudioDevice = { deviceId: 'mic-b', label: 'B', isVirtual: false };
+  const spkA: AudioDevice = { deviceId: 'spk-a', label: 'Speakers A', isVirtual: false };
+  const spkB: AudioDevice = { deviceId: 'spk-b', label: 'Speakers B', isVirtual: false };
+  const ZOOM: AudioDevice = { deviceId: 'app:pid:42', label: 'Zoom', appKey: 'us.zoom.xos' };
+  const CHROME: AudioDevice = { deviceId: 'app:pid:7', label: 'Google Chrome', appKey: 'com.google.Chrome' };
+  const listed = () => mockListAudioDevices.mockResolvedValueOnce({ inputs: [micA, micB], outputs: [spkA, spkB], complete: true });
+
+  beforeEach(() => {
+    localStorage.clear();
+    // The previous preset chose mic B, speakers B and Zoom.
+    useAudioStore.setState({
+      audioInputDevices: [micA, micB],
+      audioMonitorDevices: [spkA, spkB],
+      selectedInputDevice: micB,
+      selectedMonitorDevice: spkB,
+      savedInputDeviceId: 'mic-b',
+      savedMonitorDeviceId: 'spk-b',
+      unusableInputIds: [],
+      participantSources: [DEFAULT_PARTICIPANT_SOURCE, ZOOM],
+      selectedParticipantSource: ZOOM,
+      persistedParticipantAppKey: 'us.zoom.xos',
+      devicesLoaded: true,
+      isLoading: false,
+      isMicMuted: false,
+    });
+  });
+
+  it('selects the saved microphone and output over the ones selected before', async () => {
+    useAudioStore.setState({ selectedInputDevice: micA, selectedMonitorDevice: spkA });
+    localStorage.setItem('audio.selectedInputDeviceId', 'mic-b');
+    localStorage.setItem('audio.selectedMonitorDeviceId', 'spk-b');
+    listed();
+    await useAudioStore.getState().refreshDevices({ reread: true });
+    expect(useAudioStore.getState().selectedInputDevice?.deviceId).toBe('mic-b');
+    expect(useAudioStore.getState().selectedMonitorDevice?.deviceId).toBe('spk-b');
+  });
+
+  it('with a saved device not plugged in, or none saved, uses the default and keeps the id saved', async () => {
+    localStorage.setItem('audio.selectedInputDeviceId', 'gone');
+    listed();
+    await useAudioStore.getState().refreshDevices({ reread: true });
+    const s = useAudioStore.getState();
+    expect(s.selectedInputDevice?.deviceId).toBe('mic-a');
+    expect(s.savedInputDeviceId).toBe('gone');
+    expect(localStorage.getItem('audio.selectedInputDeviceId')).toBe('gone');
+    // No output saved: the default output, not the one the previous preset chose.
+    expect(s.selectedMonitorDevice?.deviceId).toBe('spk-a');
+    expect(s.savedMonitorDeviceId).toBeNull();
+  });
+
+  it('picks the saved application, or the whole system when none is saved', async () => {
+    localStorage.setItem('audio.selectedParticipantAppKey', 'com.google.Chrome');
+    listed();
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM, CHROME]);
+    await useAudioStore.getState().refreshDevices({ reread: true });
+    expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('app:pid:7');
+
+    localStorage.setItem('audio.selectedParticipantAppKey', '');
+    listed();
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM, CHROME]);
+    await useAudioStore.getState().refreshDevices({ reread: true });
+    expect(useAudioStore.getState().selectedParticipantSource).toEqual(DEFAULT_PARTICIPANT_SOURCE);
+    expect(useAudioStore.getState().persistedParticipantAppKey).toBe('');
+  });
+
+  it('does not spin the refresh buttons or warm up the microphone', async () => {
+    const seen: boolean[] = [];
+    const off = useAudioStore.subscribe((s) => { seen.push(s.isLoading); });
+    listed();
+    await useAudioStore.getState().refreshDevices({ reread: true });
+    off();
+    expect(seen).not.toContain(true);
+    expect(mockListAudioDevices).toHaveBeenCalledWith({ warmUp: false });
+  });
+
+  it('a plain refresh keeps the current device as today, and spins the refresh buttons', async () => {
+    localStorage.setItem('audio.selectedInputDeviceId', 'gone');
+    const seen: boolean[] = [];
+    const off = useAudioStore.subscribe((s) => { seen.push(s.isLoading); });
+    listed();
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM]);
+    await useAudioStore.getState().refreshDevices();
+    off();
+    expect(useAudioStore.getState().selectedInputDevice?.deviceId).toBe('mic-b');
+    expect(useAudioStore.getState().selectedMonitorDevice?.deviceId).toBe('spk-b');
+    expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('app:pid:42');
+    expect(seen).toContain(true);
+    expect(mockListAudioDevices).toHaveBeenCalledWith();
+  });
+
+  it('a plain refresh with no application saved forgets the key it held', async () => {
+    useAudioStore.setState({ selectedParticipantSource: DEFAULT_PARTICIPANT_SOURCE });
+    listed();
+    mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM]);
+    await useAudioStore.getState().refreshDevices();
+    expect(useAudioStore.getState().persistedParticipantAppKey).toBe('');
+    expect(useAudioStore.getState().selectedParticipantSource).toEqual(DEFAULT_PARTICIPANT_SOURCE);
+  });
+});
+
 describe('the Both popover seen flag', () => {
   const KEY = 'audio.bothPopoverSeen';
 
@@ -1084,6 +1188,8 @@ describe('audioStore - readParticipantSources', () => {
   });
 
   it('keeps the whole system chosen when the saved application it stands in for is listed again: a refresh restores it', async () => {
+    // Saved, as a pick saves it: the refresh reads the key from storage.
+    await ServiceFactory.getSettingsService().setSetting('audio.selectedParticipantAppKey', 'us.zoom.xos');
     useAudioStore.setState({ selectedParticipantSource: DEFAULT_PARTICIPANT_SOURCE, persistedParticipantAppKey: 'us.zoom.xos' });
     mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM_RESTARTED]);
     await useAudioStore.getState().readParticipantSources();
@@ -1093,6 +1199,7 @@ describe('audioStore - readParticipantSources', () => {
     mockListSystemAudioSources.mockResolvedValueOnce([DEFAULT_PARTICIPANT_SOURCE, ZOOM_RESTARTED]);
     await useAudioStore.getState().refreshDevices();
     expect(useAudioStore.getState().selectedParticipantSource?.deviceId).toBe('app:pid:77');
+    localStorage.removeItem('audio.selectedParticipantAppKey');
   });
 
   it('reads once while a read is running, and again once the recent-read window has passed', async () => {

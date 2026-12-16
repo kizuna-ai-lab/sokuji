@@ -60,6 +60,15 @@ export interface LineUpStore {
   setLocked(locked: boolean): void;
   load(): Promise<void>;
   /**
+   * A session preset was applied: the line-up is read again and decided as `load` decides it, as if nothing were
+   * stored or run in memory before (a line-up worked out from the stored provider is written, as at a first start).
+   * The line-up shown changes once, from the old to the new. Refused (false, nothing changed) during a run or while
+   * the setup wizard replaces the line-up.
+   */
+  reload(): Promise<boolean>;
+  /** Resolves once the choices queued and a migration write under way have settled. */
+  saved(): Promise<void>;
+  /**
    * Refused (null, nothing written) during a run, or while no line-up is shown. The first choice on a line-up that
    * is shown but not stored yet stores it.
    */
@@ -159,6 +168,12 @@ async function localLineUpFromToday(provider: string): Promise<LineUp | null> {
   return lineUpFromToday({ provider, local: todayLocal() });
 }
 
+/** The stored line-up and the stored provider, as `load` and `reload` read them. */
+function readStored(): Promise<[unknown, unknown]> {
+  const service = ServiceFactory.getSettingsService();
+  return Promise.all([service.getSetting<unknown>(LINEUP_KEY, null), service.getSetting<unknown>(PROVIDER_KEY, '')]);
+}
+
 /** Replaces in progress (the setup wizard's Finish): the local migration writes nothing while one runs. */
 let replacing = 0;
 /** The local migration's write while it is in flight: a replace waits for it, so its own write lands last. */
@@ -212,32 +227,11 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
       reportWarning('LineUpStore', `Working out the line-up of this device failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'line-up:local-migration' });
     });
   };
-  return {
-  lineUp: null,
-  stored: false,
-  unstoredProvider: null,
-  locked: false,
-  setLocked(locked) {
-    // Called on every runner state change: an unchanged value notifies no one.
-    if (get().locked === locked) return;
-    set({ locked });
-  },
-
-  async load() {
-    const service = ServiceFactory.getSettingsService();
-    const [value, storedProvider] = await Promise.all([
-      service.getSetting<unknown>(LINEUP_KEY, null),
-      service.getSetting<unknown>(PROVIDER_KEY, ''),
-    ]);
-    // The wizard stored a line-up while this was reading: what it read is older, and changes nothing.
-    if (get().stored || replacing > 0) return;
-    // A provider the page already runs in memory (the development preview's) stays: nothing stored is applied over
-    // it, and nothing is written.
-    const already = get().unstoredProvider;
-    if (already !== null) {
-      if (!get().lineUp) set({ lineUp: shownFor(already) });
-      return;
-    }
+  /**
+   * What a read of the stored line-up and provider decides, with nothing stored or run in memory before it: the
+   * stored line-up, or the one worked out from the stored provider (the one migration). `load` and `reload` both.
+   */
+  const decide = async (value: unknown, storedProvider: unknown): Promise<void> => {
     const provider = providerFromToday(storedProvider);
     if (isStoredLineUp(value)) {
       // Version 2 is used as stored, whatever the stored provider says: a line-up that cannot run here is still the
@@ -272,7 +266,8 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
       set({ lineUp: shownFor(provider), stored: false, unstoredProvider: provider });
       return;
     }
-    set({ unstoredProvider: provider });
+    // The line-up shown stays until the one worked out replaces it.
+    set({ stored: false, unstoredProvider: provider });
     if (provider !== 'local_inference') {
       await migrate(provider, lineUpFromToday({ provider, local: null }));
       return;
@@ -284,6 +279,44 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
     // runs may have changed during the waits: `migrate` writes only for the provider this started for.
     // A run holding the lock waits it out: `migrate` checks again, then.
     workOutLocal(provider, (lineUp) => whenUnlocked(() => { void migrate(provider, lineUp); }));
+  };
+  return {
+  lineUp: null,
+  stored: false,
+  unstoredProvider: null,
+  locked: false,
+  setLocked(locked) {
+    // Called on every runner state change: an unchanged value notifies no one.
+    if (get().locked === locked) return;
+    set({ locked });
+  },
+
+  async load() {
+    const [value, storedProvider] = await readStored();
+    // The wizard stored a line-up while this was reading: what it read is older, and changes nothing.
+    if (get().stored || replacing > 0) return;
+    // A provider the page already runs in memory (the development preview's) stays: nothing stored is applied over
+    // it, and nothing is written.
+    const already = get().unstoredProvider;
+    if (already !== null) {
+      if (!get().lineUp) set({ lineUp: shownFor(already) });
+      return;
+    }
+    await decide(value, storedProvider);
+  },
+
+  async reload() {
+    if (get().locked || replacing > 0) return false;
+    const [value, storedProvider] = await readStored();
+    // A run that started, or a replace that began, while this read: the line-up stays as it stands.
+    if (get().locked || replacing > 0) return false;
+    await decide(value, storedProvider);
+    return true;
+  },
+
+  async saved() {
+    // A choice queued, or a migration that started writing, while this waits is waited for too.
+    while (pending || migrationWrite) await Promise.all([pending, migrationWrite]);
   },
 
   async replace(stages) {

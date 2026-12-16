@@ -102,7 +102,7 @@ const SystemAudioSection: React.FC<SystemAudioSectionProps> = ({
         {showSourcePicker && (
           <button
             className="section-refresh-button"
-            onClick={refreshDevices}
+            onClick={() => { void refreshDevices(); }}
             disabled={isLoading}
             title={t('audioPanel.refreshDevices')}
             aria-label={t('audioPanel.refreshDevices')}

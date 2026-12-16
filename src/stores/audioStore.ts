@@ -198,7 +198,13 @@ interface AudioStore {
    * application missing from the fresh list is kept and listed. A call while one runs joins it; a failure changes nothing.
    */
   readParticipantSources: () => Promise<void>;
-  refreshDevices: () => Promise<{ defaultInputDevice: AudioDevice | null; defaultMonitorDevice: AudioDevice | null }>;
+  /**
+   * Lists the devices and reads the saved choices and audio settings (start-up, the refresh buttons). `reread`: a
+   * session preset was applied, so the saved devices and application decide, not the ones selected before (a saved
+   * one not plugged in falls to the default and stays saved); the refresh buttons do not spin and the microphone is
+   * not warmed up.
+   */
+  refreshDevices: (options?: { reread?: boolean }) => Promise<{ defaultInputDevice: AudioDevice | null; defaultMonitorDevice: AudioDevice | null }>;
   /**
    * Follows the OS (spec 2026-10-04 §1): re-lists the devices and applies the choice. Never persists, never mutes, never prompts.
    * `retryUnusable`: the OS reported a change (`devicechange`, the audio system recovering), so every unusable mark is cleared and the user's device tried again.
@@ -532,12 +538,13 @@ const useAudioStore = create<AudioStore>()(
       return participantSourcesRead;
     },
 
-    refreshDevices: async () => {
+    refreshDevices: async (options) => {
+      const reread = options?.reread === true;
       const generation = ++refreshGeneration;
-      set({ isLoading: true });
+      if (!reread) set({ isLoading: true });
 
       try {
-        const devices = await listAudioDevices();
+        const devices = reread ? await listAudioDevices({ warmUp: false }) : await listAudioDevices();
 
         set({
           audioInputDevices: devices.inputs,
@@ -553,18 +560,19 @@ const useAudioStore = create<AudioStore>()(
         try {
           // Load the saved app key first: setParticipantSources uses it to
           // re-find the application, whose pid differs from last launch.
+          // Also when none is saved: a key held from before (another preset's) must not re-find its application.
           const savedAppKey = await ServiceFactory.getSettingsService()
             .getSetting<string>(STORAGE_KEYS.SELECTED_PARTICIPANT_APP_KEY, '');
-          if (savedAppKey) {
-            set({ persistedParticipantAppKey: savedAppKey });
-          }
+          if (get().persistedParticipantAppKey !== savedAppKey) set({ persistedParticipantAppKey: savedAppKey });
           // A failed read rejects, so it never stands for a list: it neither replaces the one shown nor counts as
           // applied below, and an earlier refresh still running applies its own.
           const listed = await listSystemAudioSources();
           // A later refresh whose list is already applied holds a newer one.
           if (generation > refreshApplied) {
             refreshApplied = generation;
-            get().setParticipantSources(listed);
+            // A re-read takes the choice as the whole system, so the saved key decides, in one step.
+            if (reread) set((state) => participantListing({ ...state, selectedParticipantSource: DEFAULT_PARTICIPANT_SOURCE }, listed, false));
+            else get().setParticipantSources(listed);
           }
         } catch (error) {
           reportWarning('AudioStore', `Failed to list participant sources: ${describeCause(error)}`, { cause: error });
@@ -692,10 +700,11 @@ const useAudioStore = create<AudioStore>()(
 
         // Restore the saved input device, or choose one (deviceChoice.ts: the
         // same rule the automatic sync applies).
+        // A re-read: the device the previous preset selected is not this preset's choice.
         const input = chooseInput({
           devices: devices.inputs,
           savedId: savedInputDeviceId || null,
-          currentId: get().selectedInputDevice?.deviceId ?? null,
+          currentId: reread ? null : get().selectedInputDevice?.deviceId ?? null,
           unusable: new Set(get().unusableInputIds),
         });
         if (input) {
@@ -722,7 +731,7 @@ const useAudioStore = create<AudioStore>()(
         const defaultMonitorDevice = chooseOutput({
           devices: devices.outputs,
           savedId: savedMonitorDeviceId || null,
-          currentId: get().selectedMonitorDevice?.deviceId ?? null,
+          currentId: reread ? null : get().selectedMonitorDevice?.deviceId ?? null,
         });
         if (defaultMonitorDevice?.deviceId !== get().selectedMonitorDevice?.deviceId) set({ selectedMonitorDevice: defaultMonitorDevice });
 
@@ -742,7 +751,7 @@ const useAudioStore = create<AudioStore>()(
         reportError('AudioStore', `Failed to refresh audio devices: ${describeCause(error)}`, { cause: error });
         return { defaultInputDevice: null, defaultMonitorDevice: null };
       } finally {
-        set({ isLoading: false, devicesLoaded: true });
+        set(reread ? { devicesLoaded: true } : { isLoading: false, devicesLoaded: true });
       }
     },
 
