@@ -48,6 +48,8 @@ export interface PanelFooterProps {
   screenContext?: ScreenContextChipProps | null;
   /** A chosen screen area is checked for its first frame before the run starts: Start shows its spinner, off (a click would only be the same start). */
   preparing?: boolean;
+  /** The preset button (two or more presets): first in the advanced footer's metadata, and the footer takes its two-row layout below 820px. Absent or null: none. */
+  preset?: ReactNode;
 }
 
 /**
@@ -124,6 +126,7 @@ function ControlFooter(props: PanelFooterProps) {
     faceToFace,
     faceToFaceOffered,
     screenContext,
+    preset,
   } = props;
 
   let holdLabel = t('mainPanel.pushToTalk', { key: pushKeyName });
@@ -168,6 +171,14 @@ function ControlFooter(props: PanelFooterProps) {
       : label(pair.source);
   } else if (pair) {
     pairShown = <LanguagePairText left={label(pair.source)} arrow={arrow} label={arrowSaid} right={label(pair.target)} />;
+  }
+  // The full text for the advanced footer's title: its pair gives way with "…" in a narrow row.
+  let pairText = '';
+  if (pair && pair.source === pair.target) {
+    const both = parseCode(pair.source);
+    pairText = both?.kind === 'pair' ? `${label(both.a)} ${arrowSaid} ${label(both.b)}` : label(pair.source);
+  } else if (pair) {
+    pairText = `${label(pair.source)} ${arrowSaid} ${label(pair.target)}`;
   }
   const handleActionClick = isIdle ? onStart : onStop;
   const actionDisabled = (isIdle && !canStart) || run.phase === 'stopping' || isChecking;
@@ -248,7 +259,7 @@ function ControlFooter(props: PanelFooterProps) {
   }
 
   return (
-    <div className="control-footer advanced">
+    <div className={`control-footer advanced${preset ? ' control-footer--preset' : ''}`}>
       <span className={statusDotClass} />
 
       <ModePicker
@@ -321,10 +332,11 @@ function ControlFooter(props: PanelFooterProps) {
       {waveforms?.output}
 
       <div className="footer-metadata">
+        {preset}
         <span
           className="language-pair clickable"
           onClick={onLanguages}
-          title={t('simplePanel.clickToConfigLanguages', 'Click to configure languages')}
+          title={pairText ? `${pairText} · ${t('simplePanel.clickToConfigLanguages', 'Click to configure languages')}` : t('simplePanel.clickToConfigLanguages', 'Click to configure languages')}
         >
           {pairShown}
         </span>

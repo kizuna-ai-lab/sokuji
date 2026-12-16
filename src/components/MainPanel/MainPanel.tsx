@@ -70,6 +70,7 @@ import IdleHint from '../FeaturePrompts/IdleHint';
 import UpdateDialog from '../UpdateDialog/UpdateDialog';
 import ModeDevicePopover from './ModeDevicePopover';
 import { PanelFooter } from './panel/PanelFooter';
+import { PresetFooterButton } from './panel/PresetFooterButton';
 import { earsLegend, useFaceToFace, voicedEars } from './useFaceToFace';
 import PanelToolbar from './panel/PanelToolbar';
 import { replayBlocked } from './panel/replayGate';
@@ -344,6 +345,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   const missingDevice = idle.kind === 'unready' && idle.code === NO_MICROPHONE ? 'speaker' as const : null;
   // A preset being switched to: Start is off until its settings are all applied (`session.start` waits too).
   const presetBusy = usePresetStore((s) => s.busy);
+  const presetCount = usePresetStore((s) => s.presets.length);
 
   const speakerLive = run.phase === 'running' && run.legs.speaker === 'live';
   const ptt = usePushToTalk({ enabled: speakerLive && subtitle.holdToTalk, press: runner.press, release: runner.release });
@@ -430,6 +432,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
       // The name only in the advanced layout of the desktop app: the side panel is as narrow as the basic footer.
       screenContext={screenContext.chip && { ...screenContext.chip, iconOnly: site === 'basic' || isExtension() }}
       preparing={screenContext.preparing}
+      preset={presetCount >= 2 ? <PresetFooterButton locked={run.phase !== 'idle'} /> : null}
     />
   );
 

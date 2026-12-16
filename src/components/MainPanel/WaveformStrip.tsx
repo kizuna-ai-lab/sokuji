@@ -62,7 +62,9 @@ function useWaveform(read: () => Float32Array | null, colorToken: string): React
       if (!isLoaded) return;
       const canvas = canvasRef.current;
       if (canvas) {
-        if (!canvas.width || !canvas.height) {
+        // Again when the element's width changes (a narrowed footer), so the bars are not drawn stretched; a hidden
+        // element (no width) keeps what it has.
+        if (!canvas.width || !canvas.height || (canvas.offsetWidth > 0 && canvas.width !== canvas.offsetWidth)) {
           canvas.width = canvas.offsetWidth;
           canvas.height = canvas.offsetHeight;
         }

@@ -830,6 +830,52 @@
   }
 }
 
+// ─── The advanced footer in two rows ───────────────
+//
+// Chosen by the main panel's width alone (`.main-panel-wrapper` is the container), never by what the footer holds: row
+// one keeps the status dot, mode, input meters, chip, Start (and Debug) and the output meter; the metadata (the preset
+// button, the language pair, the clock) is row two, right-aligned, and gives way with "…". With a preset button the
+// footer is two rows below 820px; without one, below 600px. The basic footer has no such rule.
+@mixin footer-two-rows($footer) {
+  #{$footer} {
+    flex-wrap: wrap;
+    row-gap: 6px;
+
+    .footer-metadata {
+      order: 99;
+      flex: 1 0 100%;
+      justify-content: flex-end;
+      min-width: 0;
+
+      .language-pair {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    }
+  }
+}
+
+@container (max-width: 819px) {
+  @include footer-two-rows('.control-footer.advanced.control-footer--preset');
+}
+
+@container (max-width: 599px) {
+  @include footer-two-rows('.control-footer.advanced');
+}
+
+// The meters: the input group (its own full strip fills it) and the output strip.
+@container (max-width: 479px) {
+  .control-footer.advanced .waveform-input-group { width: 64px; }
+  .control-footer.advanced > .waveform-strip--full { width: 64px; }
+  .control-footer.advanced .waveform-input-group .waveform-strip--full { width: 100%; }
+}
+
+@container (max-width: 399px) {
+  .control-footer.advanced .waveform-input-group { width: 44px; }
+  .control-footer.advanced > .waveform-strip--full { width: 44px; }
+}
+
 // ─── Utilities ─────────────────────────────────────
 
 @keyframes spin {

@@ -111,3 +111,29 @@
   &__summary { display: none; }
   &__name { max-width: 160px; }
 }
+
+// The main screen's footer button: framed like the debug button beside it, no accent colour, no shadow. The name gives
+// way with "…" (row two of a narrow footer); the chevron is never cut.
+.preset-footer-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 180px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border: 1px solid vars.$border-strong;
+  border-radius: 6px;
+  background: transparent;
+  color: vars.$text-secondary;
+  font-size: 12px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { background: color-mix(in srgb, vars.$overlay-fg 10%, transparent); }
+  &:focus-visible { @include vars.focus-ring; }
+  &:disabled { opacity: 0.5; cursor: default; }
+  svg { flex-shrink: 0; }
+
+  &__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

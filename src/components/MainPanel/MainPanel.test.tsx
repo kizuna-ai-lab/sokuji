@@ -1449,3 +1449,24 @@ describe('MainPanel under the translations-only display mode', () => {
     });
   });
 });
+
+describe('MainPanel — the footer preset button', () => {
+  const some = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Preset ${i}`, values: {} }));
+  afterEach(() => { act(() => { usePresetStore.setState({ presets: [], current: null }); }); });
+
+  it.each([0, 1])('is not drawn with %i preset(s)', async (n) => {
+    act(() => { usePresetStore.setState({ presets: some(n) as never, current: null }); });
+    const { container } = await renderPanel();
+    expect(container.querySelector('.preset-footer-button')).toBeNull();
+    expect(container.querySelector('.control-footer--preset')).toBeNull();
+  });
+
+  it('is drawn first in the footer metadata with 2 presets', async () => {
+    act(() => { usePresetStore.setState({ presets: some(2) as never, current: 'p1' }); });
+    const { container } = await renderPanel();
+    const button = container.querySelector('.footer-metadata .preset-footer-button');
+    expect(button).toHaveTextContent('Preset 1');
+    expect(container.querySelector('.footer-metadata')!.firstElementChild).toBe(button);
+    expect(container.querySelector('.control-footer.advanced')).toHaveClass('control-footer--preset');
+  });
+});
