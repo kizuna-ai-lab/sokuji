@@ -2598,5 +2598,24 @@
       "showMe": "Me montrer",
       "notNow": "Pas maintenant"
     }
+  },
+  "sessionPresets": {
+    "label": "Préréglage",
+    "none": "Réglages actuels (hors préréglage)",
+    "saveAs": "+ Enregistrer comme préréglage…",
+    "hint": "Les réglages de cette page et de « Liste de mots et contexte », enregistrés en un ensemble et changés d’un clic. Les modifications sont enregistrées dans le préréglage actuel.",
+    "new": "Nouveau préréglage…",
+    "rename": "Renommer « {{name}} »…",
+    "delete": "Supprimer « {{name}} »…",
+    "name": "Nom",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "newHint": "Copie les réglages actuels ; les modifications faites ensuite sur ces deux pages sont enregistrées dans le nouveau préréglage.",
+    "deleteConfirm": "Supprimer « {{name}} » ? Les réglages actuels restent tels quels.",
+    "deleteAction": "Supprimer",
+    "full": "Vous pouvez conserver jusqu’à {{count}} préréglages.",
+    "locked": "Les préréglages ne peuvent pas être changés pendant une session.",
+    "manage": "Gérer les préréglages…",
+    "footerNone": "Préréglages"
   }
 }

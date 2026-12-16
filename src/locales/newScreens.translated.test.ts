@@ -7,7 +7,7 @@ import zhCN from './zh_CN/translation.json';
 import ja from './ja/translation.json';
 
 type Tree = { [key: string]: string | Tree };
-const AREAS = ['history', 'notes', 'notesQuit', 'liveNotes', 'settingsPage.wordList'];
+const AREAS = ['history', 'notes', 'notesQuit', 'liveNotes', 'settingsPage.wordList', 'sessionPresets'];
 /**
  * Latin text that is not English left over: names of products and services, keyboard keys, file formats, a model's
  * id, and "key", which the Chinese interface uses for an API key throughout (as in "API key").

@@ -18,6 +18,7 @@ import { DisplayCategory } from './DisplayCategory';
 import { GeneralCategory } from './GeneralCategory';
 import { HistoryCategory } from './HistoryCategory';
 import { WordsCategory } from './WordsCategory';
+import { PresetTitleControl } from '../SessionPresets/PresetTitleControl';
 import { useWideForm } from './useWideForm';
 import { reveal } from './reveal';
 // Today's sections (rows, selects, key fields) are styled there; the old panel that loaded it is gone.
@@ -218,7 +219,12 @@ export function SettingsPage({ onClose, bodies = CATEGORY_BODIES }: { onClose():
             <ChevronLeft size={14} aria-hidden="true" /> {t('settingsPage.backToList', 'Back to the list')}
           </button>
         )}
-        <h2 ref={heading} tabIndex={-1}>{title(currentCategory)}</h2>
+        {currentCategory.id === 'lineup' || currentCategory.id === 'words' ? (
+          <div className="settings-page__title-row">
+            <h2 ref={heading} tabIndex={-1}>{title(currentCategory)}</h2>
+            <PresetTitleControl />
+          </div>
+        ) : <h2 ref={heading} tabIndex={-1}>{title(currentCategory)}</h2>}
         {INTROS[currentCategory.id] && <p className="settings-page__intro">{t(`settingsPage.intro.${currentCategory.id}`, INTROS[currentCategory.id]!)}</p>}
       </header>
       <div className="settings-page__body">{Body ? <Body locked={locked} openedBy={openedBy} /> : null}</div>

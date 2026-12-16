@@ -13,6 +13,7 @@ import type { EarsLegendEntry } from '../useFaceToFace';
 import type { LanguagePair } from '../../../lib/run/types';
 import { LanguagePairText } from '../../LanguagePairText/LanguagePairText';
 import { parseCode } from '../../../lib/language/code';
+import { pairDirection } from '../../../lib/language/pairDirection';
 
 export interface PanelFooterProps {
   site: 'basic' | 'advanced';
@@ -150,10 +151,11 @@ function ControlFooter(props: PanelFooterProps) {
   // side into mine, "Both" (face to face too) each way.
   let arrow: LucideIcon = ArrowRight;
   let arrowSaid = t('common.translatedInto', 'translated into');
-  if (mode === 'participant') {
+  const direction = pairDirection(mode, !!faceToFace);
+  if (direction === 'from') {
     arrow = ArrowLeft;
     arrowSaid = t('common.translatedFrom', 'translated from');
-  } else if (mode === 'both' || faceToFace) {
+  } else if (direction === 'both') {
     arrow = ArrowRightLeft;
     arrowSaid = t('common.translatedBothWays', 'translated both ways');
   }

@@ -2598,5 +2598,24 @@
       "showMe": "Laat zien",
       "notNow": "Niet nu"
     }
+  },
+  "sessionPresets": {
+    "label": "Voorinstelling",
+    "none": "Huidige instellingen (niet in een voorinstelling)",
+    "saveAs": "+ Opslaan als voorinstelling…",
+    "hint": "De instellingen van deze pagina en van “Woordenlijst en achtergrond”, als set opgeslagen en met één klik te wisselen. Wijzigingen worden vastgelegd in de huidige voorinstelling.",
+    "new": "Nieuwe voorinstelling…",
+    "rename": "“{{name}}” hernoemen…",
+    "delete": "“{{name}}” verwijderen…",
+    "name": "Naam",
+    "save": "Opslaan",
+    "cancel": "Annuleren",
+    "newHint": "Kopieert de huidige instellingen; latere wijzigingen op deze twee pagina’s worden vastgelegd in de nieuwe voorinstelling.",
+    "deleteConfirm": "“{{name}}” verwijderen? De huidige instellingen blijven zoals ze zijn.",
+    "deleteAction": "Verwijderen",
+    "full": "Je kunt maximaal {{count}} voorinstellingen bewaren.",
+    "locked": "Voorinstellingen kunnen niet worden gewisseld tijdens een sessie.",
+    "manage": "Voorinstellingen beheren…",
+    "footerNone": "Voorinstellingen"
   }
 }

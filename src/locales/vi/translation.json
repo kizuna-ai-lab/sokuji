@@ -2598,5 +2598,24 @@
       "showMe": "Xem ngay",
       "notNow": "Để sau"
     }
+  },
+  "sessionPresets": {
+    "label": "Cài đặt sẵn",
+    "none": "Cài đặt hiện tại (không thuộc cài đặt sẵn nào)",
+    "saveAs": "+ Lưu thành cài đặt sẵn…",
+    "hint": "Các cài đặt của trang này và của “Danh sách từ và bối cảnh”, được lưu thành một bộ và chuyển bằng một cú nhấp. Các thay đổi được ghi vào cài đặt sẵn hiện tại.",
+    "new": "Cài đặt sẵn mới…",
+    "rename": "Đổi tên “{{name}}”…",
+    "delete": "Xóa “{{name}}”…",
+    "name": "Tên",
+    "save": "Lưu",
+    "cancel": "Hủy",
+    "newHint": "Sao chép các cài đặt hiện tại; các thay đổi sau đó trên hai trang này được ghi vào cài đặt sẵn mới.",
+    "deleteConfirm": "Xóa “{{name}}”? Các cài đặt hiện tại được giữ nguyên.",
+    "deleteAction": "Xóa",
+    "full": "Bạn có thể giữ tối đa {{count}} cài đặt sẵn.",
+    "locked": "Không thể chuyển cài đặt sẵn trong một phiên.",
+    "manage": "Quản lý cài đặt sẵn…",
+    "footerNone": "Cài đặt sẵn"
   }
 }

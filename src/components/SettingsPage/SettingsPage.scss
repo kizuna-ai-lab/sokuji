@@ -150,6 +150,8 @@ $lineup-rows-min: 600px;
       max-width: 720px + 2 * 28px;
       box-sizing: border-box;
       padding: 20px 28px 8px;
+      // The title and the preset control (the two session pages): one row, the control to the right.
+      .settings-page__title-row { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; }
       h2 { margin: 0; font-size: 18px; font-weight: vars.$weight-semibold; line-height: 1.35; &:focus { outline: none; } }
     }
   }

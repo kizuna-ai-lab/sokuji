@@ -2598,5 +2598,24 @@
       "showMe": "Göster",
       "notNow": "Şimdi değil"
     }
+  },
+  "sessionPresets": {
+    "label": "Ön ayar",
+    "none": "Geçerli ayarlar (bir ön ayarda değil)",
+    "saveAs": "+ Ön ayar olarak kaydet…",
+    "hint": "Bu sayfanın ve “Kelime listesi ve arka plan” sayfasının ayarları, bir set olarak kaydedilir ve tek tıkla değiştirilir. Değişiklikler geçerli ön ayara kaydedilir.",
+    "new": "Yeni ön ayar…",
+    "rename": "“{{name}}” adını değiştir…",
+    "delete": "“{{name}}” sil…",
+    "name": "Ad",
+    "save": "Kaydet",
+    "cancel": "İptal",
+    "newHint": "Geçerli ayarları kopyalar; bu iki sayfadaki sonraki değişiklikler yeni ön ayara kaydedilir.",
+    "deleteConfirm": "“{{name}}” silinsin mi? Geçerli ayarlar olduğu gibi kalır.",
+    "deleteAction": "Sil",
+    "full": "En fazla {{count}} ön ayar saklayabilirsiniz.",
+    "locked": "Oturum sırasında ön ayarlar değiştirilemez.",
+    "manage": "Ön ayarları yönet…",
+    "footerNone": "Ön ayarlar"
   }
 }
