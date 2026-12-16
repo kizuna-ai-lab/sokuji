@@ -694,6 +694,25 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
     expect(name.x1).toBeLessThanOrEqual(102 - 3);
   });
 
+  it('gives the warning mark, the amber box and its name the reason on hover', () => {
+    const reason = 'All system sound is being captured: these playback options are off, so the translation is not translated again.';
+    const goName = (name: string) => `Go to the “${name}” setting`;
+    const { container } = render(<SoundFlow {...ALL_ON} conflict="blocked" onGo={() => {}} />);
+    const mark = container.querySelector('.sound-flow__warn')!;
+    expect(mark.closest('.sound-flow__warn-tip')!.querySelector('title')!.textContent).toBe(reason);
+    expect(box(container, "The other side's voice").querySelector(':scope > title')!.textContent).toBe(reason);
+    const name = screen.getByRole('button', { name: goName("The other side's voice") });
+    expect(name.querySelector('title')!.textContent).toBe(`${reason}\n${goName("The other side's voice")}`);
+  });
+
+  it('adds "not in effect yet" to that reason when hearing is wanted but blocked', () => {
+    const { container } = render(<SoundFlow {...ALL_ON} iHear={false} conflict="blocked-wanted" />);
+    const mark = container.querySelector('.sound-flow__warn')!;
+    expect(mark.closest('.sound-flow__warn-tip')!.querySelector('title')!.textContent).toBe(
+      'All system sound is being captured: these playback options are off, so the translation is not translated again. Translation I hear · not in effect yet',
+    );
+  });
+
   // Owner, 2026-12-09: the mark stood by the box's edge, far from a short name centred in the room right of it.
   it.each([
     ['a short name', 40],
