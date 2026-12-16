@@ -6,14 +6,17 @@ import { subscribeScheme } from '../../lib/theme/theme';
 /** Drawn when a strip has nothing to show: muted, ended, or no meter at all. */
 const FLAT = new Float32Array([0]);
 
-/** The gap between bars. */
+/** The gap between bars on the canvas the strip was first laid out on (300px) — the look the bars keep. */
+const LAYOUT_WIDTH = 300;
 const BAR_SPACING = 8;
 
 /**
- * The gap between bars in a canvas this wide: the usual one, or a narrower one where not one bar fits beside it
- * (Both mode's half meters in the narrowest footer are about 14px wide), so such a meter still draws bars.
+ * The gap between bars for a canvas this wide. The canvas bitmap now follows the strip's real width (110px, or about
+ * 14px for Both mode's halves in the narrowest footer); scaling the 300px layout's gap keeps the bars the proportions
+ * they had when a 300px bitmap was shrunk into the strip (at 110px: bars ≈ 7.7px, gaps ≈ 2.9px). Never less than 1px,
+ * so even the narrowest meter still draws bars.
  */
-const barSpacing = (width: number): number => (width >= 1 + 2 * BAR_SPACING ? BAR_SPACING : 3);
+const barSpacing = (width: number): number => Math.max(1, (width * BAR_SPACING) / LAYOUT_WIDTH);
 
 interface WaveformStripProps {
   kind: 'mic' | 'system' | 'output';

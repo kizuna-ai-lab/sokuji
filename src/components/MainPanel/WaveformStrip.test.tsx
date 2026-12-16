@@ -91,12 +91,35 @@ describe('WaveformStrip bars', () => {
     }
   });
 
-  it('keeps the usual gap where a bar fits beside it', () => {
+  it('scales the gap between bars with the canvas width, keeping the old 300px layout proportions', () => {
     const draw = vi.spyOn(WavRenderer, 'drawBars').mockImplementation(() => {});
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(20);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(28);
-    render(<WaveformStrip kind="mic" width="half" read={() => null} colorToken="--sk-waveform-speaker" />);
-    expect(draw.mock.calls[0][6]).toBe(8);
+    const spacingAt = (width: number) => {
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(width);
+      render(<WaveformStrip kind="mic" read={() => null} colorToken="--sk-waveform-speaker" />);
+      return draw.mock.calls[draw.mock.calls.length - 1][6] as number;
+    };
+    expect(spacingAt(110)).toBeCloseTo((110 * 8) / 300, 5);
+    expect(spacingAt(64)).toBeCloseTo((64 * 8) / 300, 5);
+    // Never below a pixel, so even the narrowest meter draws bars.
+    expect(spacingAt(14)).toBe(1);
+  });
+
+  it('lays out 10 bars across the 110px strip with the old proportions (~7.7px bars, ~2.9px gaps)', () => {
+    const fillRect = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect: vi.fn(), fillRect } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(110);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(28);
+    render(<WaveformStrip kind="mic" read={() => new Float32Array(10).fill(0.5)} colorToken="--sk-waveform-speaker" />);
+    expect(fillRect).toHaveBeenCalledTimes(10);
+    const calls = fillRect.mock.calls;
+    const gap = (110 * 8) / 300;
+    const barWidth = ((110 - gap) / 10) - gap;
+    expect(calls[0][0]).toBeCloseTo(gap, 5);
+    for (const [, , width] of calls) expect(width).toBeCloseTo(barWidth, 5);
+    const lastX = calls[9][0] as number;
+    expect(lastX + barWidth).toBeLessThanOrEqual(110);
+    expect(110 - (lastX + barWidth)).toBeCloseTo(gap, 5);
   });
 
   it('draws no bars while idle, leaving the strip its plain tint', () => {
