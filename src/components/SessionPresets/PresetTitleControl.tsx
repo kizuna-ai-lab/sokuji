@@ -57,7 +57,7 @@ export function PresetTitleControl() {
   };
 
   return (
-    <div id="session-presets-section" className="session-presets">
+    <div id="session-presets-section" className={`session-presets${presets.length === 0 ? ' session-presets--empty' : ''}`}>
       <button
         ref={button}
         type="button"

@@ -48,7 +48,7 @@ export interface PanelFooterProps {
   screenContext?: ScreenContextChipProps | null;
   /** A chosen screen area is checked for its first frame before the run starts: Start shows its spinner, off (a click would only be the same start). */
   preparing?: boolean;
-  /** The preset button (two or more presets): first in the advanced footer's metadata, and the footer takes its two-row layout below 820px. Absent or null: none. */
+  /** The preset button (two or more presets): first in the advanced footer's metadata, and the footer takes its two-row layout below 1030px (950px without it, MainPanel.scss). Absent or null: none. */
   preset?: ReactNode;
 }
 
