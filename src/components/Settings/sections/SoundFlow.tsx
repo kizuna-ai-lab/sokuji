@@ -136,13 +136,13 @@ function NotesSwitch({ name, text, children }: { name: { x: number; max: number 
 }
 
 /** Where a name in the drawing takes you, and its name for the way in. */
-interface NameGo { target: SoundFlowTarget; name: string; onGo?: (target: SoundFlowTarget) => void }
+interface NameGo { target: SoundFlowTarget; name: string; onGo?: (target: SoundFlowTarget) => void; tip?: string }
 
 /**
  * A labelled box; its text is squeezed to the box when it would overflow. `go`: the name's way in to its setting.
  * `warn`: the warning mark beside the name, the two placed by their measured widths.
  */
-function Box({ x, y, w, h = BOX_H, label, state, id, labelX, labelMax, go, warn }: { x: number; y: number; w: number; h?: number; label: string; state: BoxState; id: string; labelX?: number; labelMax?: number; go?: NameGo; warn?: boolean }) {
+function Box({ x, y, w, h = BOX_H, label, state, id, labelX, labelMax, go, warn, warnReason }: { x: number; y: number; w: number; h?: number; label: string; state: BoxState; id: string; labelX?: number; labelMax?: number; go?: NameGo; warn?: boolean; warnReason?: string }) {
   const boxRef = useRef<SVGGElement>(null);
   const markRef = useRef<SVGTextElement>(null);
   const [widths, setWidths] = useState<{ mark: number; name: number }>({ mark: WARN.size, name: WARN.nameMax });
@@ -163,10 +163,16 @@ function Box({ x, y, w, h = BOX_H, label, state, id, labelX, labelMax, go, warn 
   return (
     <>
       <g ref={boxRef} className={`sound-flow__box is-${state}`} data-box={id}>
+        {warn && warnReason && <title>{warnReason}</title>}
         <rect x={x} y={y} width={w} height={h} rx={6} fill="none" stroke="currentColor" />
         {go ? <Go {...go}>{text}</Go> : text}
       </g>
-      {warn && <text ref={markRef} className="sound-flow__warn" x={markX} y={baseline} fontSize={WARN.size} aria-hidden="true">⚠</text>}
+      {warn && (
+        <g className="sound-flow__warn-tip">
+          {warnReason && <title>{warnReason}</title>}
+          <text ref={markRef} className="sound-flow__warn" x={markX} y={baseline} fontSize={WARN.size} aria-hidden="true">⚠</text>
+        </g>
+      )}
     </>
   );
 }
@@ -230,6 +236,9 @@ export function SoundFlow({
   const iHearName = t('audioPanel.iHear', 'Translation I hear');
   // One label, never broken in two (spec §7.2): "Translation I hear · not in effect yet".
   const notInEffect = `${iHearName} ${t('settingsPage.audio.flow.notInEffect', '· not in effect yet')}`;
+  // The reason the amber box and its warning mark give on hover: the same words as the blocked row and sentence.
+  const blockedWholeSystem = t('audioPanel.blockedWholeSystem', 'All system sound is being captured: these playback options are off, so the translation is not translated again.');
+  const warnReason = conflict === 'blocked-wanted' ? `${blockedWholeSystem} ${notInEffect}` : blockedWholeSystem;
   // Translate is drawn on both rows and moves as one: hovering either copy lights both.
   const [translateHover, setTranslateHover] = useState(false);
   const translateTip = switches.translate?.on
@@ -275,8 +284,8 @@ export function SoundFlow({
     const translateRuns = isUsed && runs('translation');
     return (
       <g className={`sound-flow__side${isUsed ? '' : ' is-unused'}`} data-side={side}>
-        <Box x={6} y={y} w={96} label={sourceName} state={sourceState} id={side === 'mine' ? 'mic' : 'voice'} warn={warn}
-          go={{ target: sourceTarget, name: sourceName, onGo }} />
+        <Box x={6} y={y} w={96} label={sourceName} state={sourceState} id={side === 'mine' ? 'mic' : 'voice'} warn={warn} warnReason={warn ? warnReason : undefined}
+          go={{ target: sourceTarget, name: sourceName, onGo, tip: warn ? warnReason : undefined }} />
         {/* The voice goes into its transcription whatever the switches say. */}
         <Leg on={isUsed} d={`M102 ${mid}H121`} tip={tipRight(128, mid)} />
         {/* The lines between boxes: none inside a box that holds both stages. */}
