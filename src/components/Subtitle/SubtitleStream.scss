@@ -166,6 +166,14 @@
       container-type: size;
     }
 
+    // The expanded list's scrollbar is `.conversation-display`'s (MainPanel.scss). While the bar is auto-hidden the
+    // scrollbar should be too. Chromium's standard scrollbar properties (not only the WebKit pseudo-elements) are
+    // what the Electron window paints here; a transparent thumb and track keep the gutter, so the text does not shift
+    // when the bar and scrollbar come back on pointer movement.
+    .subtitle-app[data-bar-visible='false'] & .conversation-display {
+      scrollbar-color: transparent transparent;
+    }
+
     // A long turn is one row (segmentation is held at Off, #580), and the list
     // follows its newest text: an uncapped translation row grows past the
     // window and pushes its own source row out of view (#652). Each row is
