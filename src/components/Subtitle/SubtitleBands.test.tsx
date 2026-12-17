@@ -183,6 +183,18 @@ describe('SubtitleBody — expanded', () => {
     expect(css).not.toMatch(/\.subtitle-stream\.compact \.row-text/);
   });
 
+  // The expanded list's scrollbar lives on ConversationList's `.conversation-display` (MainPanel.scss). It should
+  // follow the auto-hidden bar: its thumb turns transparent while the bar is hidden, keeping the 6px slot so the
+  // text does not shift when the bar and scrollbar come back.
+  it('hides the expanded list scrollbar while the bar is auto-hidden, without removing its slot', async () => {
+    const { compile } = await import('sass');
+    const { resolve } = await import('node:path');
+    const css = compile(resolve(__dirname, 'SubtitleStream.scss')).css;
+    const rule = css.match(/\.subtitle-app\[data-bar-visible=false\] \.subtitle-stream\.expanded \.conversation-display\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toMatch(/scrollbar-color:\s*transparent transparent/);
+    expect(css).not.toMatch(/scrollbar-width:\s*none|display:\s*none/);
+  });
+
   // Readings draw ruby above the line box; without headroom the clip cuts the annotation and
   // its overflow reads as a clipped row, fading the annotation in the row's top-line mask.
   it('gives a reading row headroom for its ruby annotation, out of the capped share', async () => {

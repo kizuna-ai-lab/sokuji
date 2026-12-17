@@ -95,6 +95,17 @@ describe('useSubtitleChrome', () => {
       expect(opacityOf(root)).toBe('1');
     });
 
+    it('marks the root with whether the bar is showing, so the expanded list hides its scrollbar with it', () => {
+      const { container, getByTestId } = render(<Probe surface="electron" onExit={() => {}} />);
+      const root = container.firstElementChild as HTMLElement;
+      expect(root.getAttribute('data-bar-visible')).toBe('true');
+      act(() => { fireEvent.mouseMove(getByTestId('captions')); });
+      act(() => { vi.advanceTimersByTime(5000); });
+      expect(root.getAttribute('data-bar-visible')).toBe('false');
+      act(() => { fireEvent.mouseMove(getByTestId('captions')); });
+      expect(root.getAttribute('data-bar-visible')).toBe('true');
+    });
+
     it('hides it once the pointer moves off the bar onto the captions', () => {
       const { container, getByTestId } = render(<Probe surface="electron" onExit={() => {}} />);
       const root = container.firstElementChild as HTMLElement;

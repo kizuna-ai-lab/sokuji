@@ -50,6 +50,8 @@ export interface SubtitleChrome {
     className: string;
     /** The tone of the subtitle background: the view's palette follows it (spec 2026-10-22 §3). */
     'data-tone': Tone;
+    /** Whether the bar is showing: the expanded subtitle list hides its scrollbar thumb while false. */
+    'data-bar-visible': 'true' | 'false';
     style: CSSProperties;
     onMouseEnter: (e: ReactMouseEvent) => void;
     onMouseMove: (e: ReactMouseEvent) => void;
@@ -251,6 +253,7 @@ export function useSubtitleChrome({ surface, onExit, forceVisible = false }: {
       className: `subtitle-app${fullscreen ? ' fullscreen' : ''}`,
       // The view keeps the user's subtitle colours in both app themes; its palette follows them (spec 2026-10-22 §3).
       'data-tone': toneOf(bgColor),
+      'data-bar-visible': barVisible ? 'true' : 'false',
       style: rootStyle,
       onMouseEnter: onPointerActivity,
       onMouseMove: onPointerActivity,
