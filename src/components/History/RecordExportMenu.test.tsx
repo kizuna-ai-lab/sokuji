@@ -137,6 +137,42 @@ describe("a record's export", () => {
     }
   });
 
+  // Spec 2026-12-12 per-side Translate §8: a session that translated one side straight from its speech (its transcript
+  // is cut from the translation) and only transcribed the other cuts that side from its original. Its choice of lines is
+  // read as an original transcript's; the translating side's as before.
+  it("reads a side that was only transcribed as its original in a transcript cut from the translation", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    const live: HistoryTranscript = { id: 1, origin: { service: 'local_inference', kind: 'live' }, textKind: 'translation', createdAt: START, sentences: 2 };
+    const mixed = {
+      ...record, id: 'run-1', mode: 'both', transcripts: [live],
+      services: { provider: 'local_inference', models: { asrModel: 'a', translationModel: 't' }, transcribedOnlySides: ['participant'] },
+    } as unknown as HistoryRecord;
+    const cut: RecordRow[] = [
+      { segmentId: 'run-1:speaker:1', leg: 'speaker', side: 'mine', speaker: 'me', speakerLabel: 'Me', sideKnown: true, startMs: 1000, endMs: 2000,
+        timeKind: 'given', sentences: [{ n: 1, text: 'こんにちは。' }], translation: null },
+      { segmentId: 'run-1:participant:1', leg: 'participant', side: 'other', speaker: 'p', speakerLabel: 'Other', sideKnown: true, startMs: 3000, endMs: 4000,
+        timeKind: 'given', sentences: [{ n: 2, text: 'Bonjour.' }], translation: null },
+    ];
+    render(<RecordExportMenu record={mixed} legs={[]} rows={cut} transcript={live} />);
+    const copied = async (...unchecked: RegExp[]) => {
+      fireEvent.click(screen.getByRole('button', { name: /Export/ }));
+      for (const name of unchecked) fireEvent.click(screen.getByRole('menuitemcheckbox', { name }));
+      const copy = screen.getByRole('menuitem', { name: 'Copy the conversation' }) as HTMLButtonElement;
+      if (copy.disabled) return null;
+      writeText.mockClear();
+      await act(async () => { fireEvent.click(copy); });
+      return (writeText.mock.calls[0] as unknown as [string])[0];
+    };
+    // The other side's original alone: its sentences, which are its original; my side's translation stays.
+    const sourceOnly = await copied(/Other.*Trans/);
+    expect(sourceOnly).toContain('Bonjour.');
+    expect(sourceOnly).toContain('こんにちは。');
+    // My side's original alone has nothing: my side's sentences are its translation, as before.
+    const mineSource = await copied(/Other.*Src/, /Me.*Trans/);
+    expect(mineSource).toBeNull();
+  });
+
   // Owner, 2026-11-17: the conversation's items say they are the conversation, as the subtitles' and the notes' do;
   // and copying comes before saving, the notes' too.
   it('names what each item copies or saves, copying first', () => {
