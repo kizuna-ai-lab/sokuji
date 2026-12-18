@@ -215,24 +215,30 @@ export function ModelsPage({ locked, settings, pair }: { locked: boolean; settin
       modelStatuses: st as never, webgpuAvailable: webgpu, deviceFeatures: features,
     }, stages), [settings.selections, webgpu, features, stages]);
 
-  // What a session runs now, in the directions it runs: In use on its card. A side that only transcribes runs its
-  // recognition model alone (spec 2026-12-12 per-side Translate §7.3).
+  // What a direction runs: a side that only transcribes runs its recognition model alone (spec 2026-12-12 per-side
+  // Translate §7.3), so its translation and voice count for nothing here.
+  const runningWith = useCallback((st: Record<string, string>) => (dir: string): DirectionResult => {
+    const r = resolveWith(st)(dir);
+    const translates = dir === directions[0] ? mineTranslates : theirsTranslates;
+    return translates ? r : { ...r, translation: null, tts: null };
+  }, [resolveWith, directions, mineTranslates, theirsTranslates]);
+
+  // What a session runs now, in the directions it runs: In use on its card.
   const inUse = useMemo(() => {
     const used = new Set<string>();
     if (!runsHere) return used;
     for (const dir of running) {
-      const r = resolveWith(statuses)(dir);
-      const translates = dir === directions[0] ? mineTranslates : theirsTranslates;
-      for (const stage of STAGES) if (r[stage] && (translates || stage === 'asr')) used.add(r[stage]!.modelId);
+      const r = runningWith(statuses)(dir);
+      for (const stage of STAGES) if (r[stage]) used.add(r[stage]!.modelId);
     }
     return used;
-  }, [running, directions, resolveWith, statuses, runsHere, mineTranslates, theirsTranslates]);
+  }, [running, runningWith, statuses, runsHere]);
 
   // One session model as the library's card (B-20). Deleting asks first, under the card, with what it changes.
   const sessionRow = (m: ModelManifestEntry) => {
     const runnable = deviceReady(m, webgpu);
     const notes = () => (runsHere ? computeDeleteNotes(m.id, (id) => getManifestEntry(id)?.name ?? id, running.map((dir) => ({ dir })),
-      resolveWith(statuses), resolveWith({ ...statuses, [m.id]: 'not_downloaded' }), t) : []);
+      runningWith(statuses), runningWith({ ...statuses, [m.id]: 'not_downloaded' }), t) : []);
     return (
       <div key={m.id} className="models-card">
         <ModelCard entry={m} status={downloads[m.id] ? 'downloading' : (statuses[m.id] ?? 'not_downloaded')} download={downloads[m.id]}

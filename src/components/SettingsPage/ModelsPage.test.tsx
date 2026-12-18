@@ -187,6 +187,20 @@ describe('Local models and storage — the session models', () => {
     expect(within(card('SenseVoice Nano (int8)')).getByText('Active')).toBeInTheDocument();
   });
 
+  it('warns of nothing on delete for a translation model only a side that only transcribes would use', () => {
+    useModelStore.setState({ modelStatuses: { 'sensevoice-nano-int8': 'downloaded', 'opus-mt-en-jap': 'downloaded', 'opus-mt-ja-en': 'downloaded' } } as never);
+    const lineUp = { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null };
+    useLineUpStore.setState({ lineUp: { ...lineUp, transcriptionOnly: false, translateBySide: { speaker: false, participant: true } }, stored: true } as never);
+    useProviderStore.setState({ legs: ['speaker', 'participant'] });
+    mount();
+    fireEvent.click(within(card('Opus-MT (ja → en)')).getByRole('button', { name: 'Delete: Opus-MT (ja → en)' }));
+    expect(screen.getByRole('group', { name: 'Delete Opus-MT (ja → en)?' })).not.toHaveTextContent('sessions cannot start');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Delete Opus-MT (ja → en)?' })).getByRole('button', { name: 'No' }));
+    // The side that translates still warns.
+    fireEvent.click(within(card('Opus-MT (en → ja)')).getByRole('button', { name: 'Delete: Opus-MT (en → ja)' }));
+    expect(screen.getByRole('group', { name: 'Delete Opus-MT (en → ja)?' })).toHaveTextContent('sessions cannot start');
+  });
+
   it('warns of nothing on delete for a model only a direction no session runs would use', () => {
     useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null }, stored: true } as never);
     mount();
