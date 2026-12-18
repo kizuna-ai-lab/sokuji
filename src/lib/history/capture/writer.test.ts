@@ -211,6 +211,20 @@ describe('the history writer', () => {
     expect(allSentences().map((s) => [s.n, s.text, s.language])).toEqual([[1, 'Can we ship by Wednesday?', 'ja']]);
   });
 
+  // Per-side Translate: in a mixed run whose translating side gives no original text (Granite Speech translating
+  // speech itself), the side that was only transcribed still gives its original, and its sentences are cut from it.
+  it('cuts the original of a side that was only transcribed, even when the session gives no original text', async () => {
+    facts = { ...facts, originalText: false };
+    start('run-0001-aaaa', { info: { ...FAKE_INFO, transcribedOnlySides: ['participant'] } });
+    sayTranslation('speaker', 1, 'Can we ship by Wednesday?');
+    say('participant', 1, 'Yes.');
+    await writer.settled();
+    expect(allSentences().map((s) => [s.n, s.side, s.text, s.language])).toEqual([
+      [1, 'mine', 'Can we ship by Wednesday?', 'ja'],
+      [2, 'other', 'Yes.', 'ja'],
+    ]);
+  });
+
   it('numbers sentences across legs in the order they were cut and never cuts a translation', async () => {
     start();
     say('speaker', 1, 'One. Two.');

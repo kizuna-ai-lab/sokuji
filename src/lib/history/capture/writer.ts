@@ -108,6 +108,11 @@ interface Rec {
   id: string;
   startedAt: number;
   facts: CaptureFacts;
+  /**
+   * The sides the run only transcribed (per-side Translate): they give their original even where the session gives
+   * none (`facts.originalText` false), so their sentences are cut from it.
+   */
+  transcribedOnly: ReadonlySet<LegName>;
   transcriptId: number | null;
   nextNumber: number;
   segments: Map<string, Tracked>;
@@ -235,7 +240,7 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
     const targetLanguage = speaker ? speaker.languages.target : participant?.languages.source ?? '';
     const models = Object.fromEntries(Object.entries(info?.models ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string'));
     const r: Rec = {
-      id: session, startedAt: clock.now(), facts, transcriptId: null, nextNumber: 1,
+      id: session, startedAt: clock.now(), facts, transcribedOnly: new Set(info?.transcribedOnlySides ?? []), transcriptId: null, nextNumber: 1,
       segments: new Map(), noticesWritten: new Set(), failedSegments: new Map(), failedNotices: new Map(), unsent: [], unrevised: new Map(), dropped: new Set(), undropped: new Set(), undroppedSegments: new Set(), revisedTo: new Map(),
       failures: new Map(), holdUntil: new Map(), givenUp: false, told: false,
     };
@@ -313,7 +318,6 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
   function sync(r: Rec, legs: readonly Leg[], last = false): void {
     if (r.givenUp) return;
     const now = clock.now();
-    const cutSide = r.facts.originalText ? 'source' : 'translation';
     const speakerInput = r.facts.legs.speaker;
     const participantInput = r.facts.legs.participant;
     const sameInput = !!speakerInput && !!participantInput && speakerInput.input === participantInput.input
@@ -328,6 +332,7 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
     for (const leg of legs) {
       const toWrite: HistorySegment[] = [];
       const composition = r.facts.legs[leg.leg];
+      const cutSide = r.facts.originalText || r.transcribedOnly.has(leg.leg) ? 'source' : 'translation';
       for (const seg of leg.segments) {
         present.add(seg.id);
         let t = r.segments.get(seg.id);
