@@ -185,10 +185,13 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   // A run that only transcribed left no translations: a leg set to translations shows the original. It is the run
   // on screen that says so, not the Translate switch now, so a past run keeps its text (owner, 2026-12-08).
   const transcribesOnly = transcribedOnly(viewState.info);
+  // In a mixed run (spec 2026-12-12 per-side Translate), each side by its own fact.
+  const speakerTranscribedOnly = transcribedOnly(viewState.info, 'speaker');
+  const participantTranscribedOnly = transcribedOnly(viewState.info, 'participant');
   // Each view's own modes: the Focus view keeps its own, Detailed and Compact share the main window's.
   const sideModes = useSideModes('conversation');
-  const speakerMode = shownWhenTranscribing(sideModes.mine, transcribesOnly);
-  const participantMode = shownWhenTranscribing(sideModes.theirs, transcribesOnly);
+  const speakerMode = shownWhenTranscribing(sideModes.mine, speakerTranscribedOnly);
+  const participantMode = shownWhenTranscribing(sideModes.theirs, participantTranscribedOnly);
   const keepReplayAudio = useKeepReplayAudio();
   const navigateToSettings = useNavigateToSettings();
   const setAuthOverlay = useSetAuthOverlay();
@@ -234,12 +237,12 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   const focusDrawn = useMemo(() => {
     if (!inFocus) return previousFocus.current;
     const next = focusItems(shown, {
-      speaker: focusShownWhenTranscribing(speakerMode, transcribesOnly),
-      participant: focusShownWhenTranscribing(participantMode, transcribesOnly),
+      speaker: focusShownWhenTranscribing(speakerMode, speakerTranscribedOnly),
+      participant: focusShownWhenTranscribing(participantMode, participantTranscribedOnly),
     }, previousFocus.current);
     previousFocus.current = next;
     return next;
-  }, [inFocus, shown, speakerMode, participantMode, transcribesOnly]);
+  }, [inFocus, shown, speakerMode, participantMode, speakerTranscribedOnly, participantTranscribedOnly]);
   // Clear dismisses the status line's last-end entry too. The end stays on the runner, which the
   // subtitle surfaces read, so the panel keeps the end it cleared, by
   // reference: a later end is another object and draws again.
@@ -447,6 +450,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
           <PanelToolbar
             legs={subtitle.legs} exporter={exporter} hasConversation={hasConversation} onClear={onClear}
             transcribesOnly={transcribesOnly}
+            transcribedOnlySides={viewState.info?.transcribedOnlySides}
           />
         )}
         {/* The conversation and the live notes share the area between the toolbar and the footer (owner, 2026-11-18): side

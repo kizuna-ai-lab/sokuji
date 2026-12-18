@@ -142,7 +142,8 @@ export function planFromStores(): PlanState {
   if (!provider || !entry) return LOADING;
   return kept(['unstored', provider, entry], () => {
     const plan = wholePlan(provider);
-    return { state: 'ready', plan, legPlans: Object.fromEntries(runningLegs().map((leg) => [leg, plan])), accounts: { [provider.id]: entry } };
+    // One provider alone has no per-side Translate: every leg runs this plan, whichever legs the audio mode opens.
+    return { state: 'ready', plan, legPlans: { speaker: plan, participant: plan }, accounts: { [provider.id]: entry } };
   });
 }
 

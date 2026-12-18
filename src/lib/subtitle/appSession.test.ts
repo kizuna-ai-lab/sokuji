@@ -349,6 +349,13 @@ describe('appSubtitleSession — whether the run on screen only transcribed', ()
     expect(setup({ view: viewOf(info('fake')) }).session.get().transcribesOnly).toBe(false);
   });
 
+  it("carries a mixed run's sides that only transcribed, from the conversation on screen", () => {
+    setTranscriptionOnly(false);
+    const session = setup({ view: viewOf({ ...info('fake')!, transcribedOnlySides: ['participant'] }) }).session.get();
+    expect(session.transcribesOnly).toBe(false);
+    expect(session.transcribedOnlySides).toEqual(['participant']);
+  });
+
   it('is false before any run has put a conversation on screen', () => {
     setTranscriptionOnly(true);
     expect(setup({ view: viewOf(null) }).session.get().transcribesOnly).toBe(false);

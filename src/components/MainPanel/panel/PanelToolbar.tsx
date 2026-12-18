@@ -42,6 +42,8 @@ export interface PanelToolbarProps {
    * set to translations shows the original there, and the display-mode buttons and the export menu say so.
    */
   transcribesOnly?: boolean;
+  /** The sides a mixed run on screen only transcribed (`ConversationInfo.transcribedOnlySides`): each as above, alone. */
+  transcribedOnlySides?: readonly LegName[];
 }
 
 /**
@@ -52,7 +54,7 @@ export interface PanelToolbarProps {
  * menu now over an `Exporter` instead of the raw item list.
  */
 const PanelToolbar: React.FC<PanelToolbarProps> = ({
-  legs, exporter, hasConversation, onClear, transcribesOnly = false,
+  legs, exporter, hasConversation, onClear, transcribesOnly = false, transcribedOnlySides,
 }) => {
   const { t } = useTranslation();
   const readingTargets = useReadingTargets();
@@ -61,8 +63,8 @@ const PanelToolbar: React.FC<PanelToolbarProps> = ({
   // stored as usual, and the export menu starts from it. Merely showing never changes what is stored.
   // The modes of the view on screen: the Focus view keeps its own, Detailed and Compact share the main window's.
   const sideModes = useSideModes('conversation');
-  const speakerDisplayMode = shownWhenTranscribing(sideModes.mine, transcribesOnly);
-  const participantDisplayMode = shownWhenTranscribing(sideModes.theirs, transcribesOnly);
+  const speakerDisplayMode = shownWhenTranscribing(sideModes.mine, transcribesOnly || transcribedOnlySides?.includes('speaker') === true);
+  const participantDisplayMode = shownWhenTranscribing(sideModes.theirs, transcribesOnly || transcribedOnlySides?.includes('participant') === true);
   const setSpeakerDisplayMode = sideModes.setMine;
   const setParticipantDisplayMode = sideModes.setTheirs;
 
