@@ -201,7 +201,7 @@ export function runPlanFromStores(): Pick<RunShape, 'plan' | 'legPlans' | 'accou
 }
 
 /** Each side's Translate setting as the stored line-up says (both on while nothing is stored, or another provider runs alone). */
-function translateSidesForStores(): SideTranslates {
+export function translateSidesForStores(): SideTranslates {
   const { lineUp, stored } = lineUpThatRuns();
   return stored ? translateSidesOf(lineUp) : { speaker: true, participant: true };
 }

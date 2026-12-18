@@ -243,9 +243,10 @@ export const QUOTA_UNKNOWN = 'quota_unknown';
  * names a floor. The backend's 402 still words a balance that changed
  * since the fetch.
  */
-export function balanceRefusal(input: Pick<GateInput, 'plan' | 'accounts' | 'legs' | 'textOnly' | 'participantSpeech' | 'faceToFace' | 'account' | 'payer'>): Refusal | null {
-  // The plan's providers that name a floor: the start's floor is the highest of theirs.
-  const floored = providersIn(input.plan).filter((p) => p.session?.minimumBalance);
+export function balanceRefusal(input: Pick<GateInput, 'plan' | 'accounts' | 'legs' | 'textOnly' | 'participantSpeech' | 'faceToFace' | 'account' | 'payer' | 'legPlans' | 'translateSides'>): Refusal | null {
+  // The run's providers that name a floor, each leg's own plan with the run's: the start's floor is the highest of theirs.
+  const plans = [input.plan, ...input.legs.map((leg) => planForLeg(input, leg))];
+  const floored = [...new Set(plans.flatMap((plan) => providersIn(plan)))].filter((p) => p.session?.minimumBalance);
   const account = input.account;
   if (floored.length === 0 || !account) return null;
   if (account.status === 'loading') return { code: QUOTA_PENDING, message: 'The wallet is still loading.' };
@@ -262,7 +263,16 @@ export function balanceRefusal(input: Pick<GateInput, 'plan' | 'accounts' | 'leg
       : { code: 'wallet_frozen', message: 'The wallet is frozen.' };
   }
   // The plan goes with it: a provider whose unit does not serve speech prices a session that asks it for text only.
-  const balanceShape = { plan: input.plan, legs: input.legs, textOnly: input.textOnly ?? false, participantSpeech: input.participantSpeech ?? false, faceToFace: input.faceToFace ?? false };
+  // So do each side's plan and Translate setting: a side that only transcribes asks for its own roles (spec 2026-12-12 §7.2).
+  const balanceShape = {
+    plan: input.plan,
+    ...(input.legPlans ? { legPlans: input.legPlans } : {}),
+    ...(input.translateSides ? { translateSides: input.translateSides } : {}),
+    legs: input.legs,
+    textOnly: input.textOnly ?? false,
+    participantSpeech: input.participantSpeech ?? false,
+    faceToFace: input.faceToFace ?? false,
+  };
   const floor = Math.max(...floored.map((p) => p.session!.minimumBalance!(balanceShape, accountOf(input, p).settings)));
   // No balance known for the chosen wallet: the server checks it, as it does an organization below the floor.
   if (wallet.microUsd === undefined || wallet.microUsd >= floor) return null;

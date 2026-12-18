@@ -9,7 +9,9 @@ import type { RunStage } from '../lineup/types';
 import { planOf, shapeWith, stubProvider, transcribingPlan, withWhole } from '../plan/testing';
 import { sonioxProvider } from '../../providers/soniox/provider';
 import { SONIOX_DEFAULTS } from '../../providers/soniox/settings';
-import { capabilitiesAlone, unitsOf } from '../plan/wholeUnit';
+import { capabilitiesAlone, unitsOf, wholePlan } from '../plan/wholeUnit';
+import { kizunaSonioxProvider } from '../../providers/soniox/kizuna';
+import { sonioxRolesFloorMicroUsd } from '../../providers/soniox/kizunaBudget';
 import { compose } from '../plan/compose';
 import { transcribesOnly } from '../plan/read';
 import type { PlannedUnit, RunPlan } from '../plan/types';
@@ -291,6 +293,38 @@ describe('balanceRefusal and the gate (Stage 2 Kizuna Soniox, rulings 5, 6)', ()
   it("prices the participant's speech when the input says it speaks", () => {
     expect(balanceRefusal(input({ textOnly: true, participantSpeech: true }))?.code).toBe(BALANCE_BELOW_FLOOR);
     expect(balanceRefusal(input({ textOnly: true, participantSpeech: false }))).toBeNull();
+  });
+
+  describe('one side only transcribing (spec 2026-12-12 per-side Translate)', () => {
+    // Kizuna AI's Soniox with shared Both on: both sides translating would ask mix_stt + mix_tts (12 500 µUSD); a
+    // mixed run is always split, so its own roles are dearer.
+    const full = wholePlan(kizunaSonioxProvider);
+    const alone = transcribingPlan({ ...full.units[0], stages: ['transcription'] });
+    const settings = { ...SONIOX_DEFAULTS, region: 'us' as const, bothModeSharedSession: true };
+    const mixed = (speaker: boolean, participant: boolean) => ({
+      plan: full,
+      legPlans: { speaker: speaker ? full : alone, participant: participant ? full : alone },
+      translateSides: { speaker, participant },
+      accounts: { kizunaai_soniox: { settings, credentials: {} } },
+      legs: ['speaker', 'participant'] as const,
+      textOnly: false,
+      participantSpeech: false,
+      account: known(15_000),
+    });
+
+    it.each([
+      [false, true, ['spk_stt', 'par_stt']],
+      [true, false, ['spk_stt', 'spk_tts', 'par_stt']],
+    ] as const)('speaker %s, participant %s: the floor is that of the roles the run asks for, %j', (speaker, participant, roles) => {
+      const floor = sonioxRolesFloorMicroUsd(roles);
+      expect(floor).toBe(16_667);
+      expect(balanceRefusal(mixed(speaker, participant))).toMatchObject({ code: BALANCE_BELOW_FLOOR, message: expect.stringContaining(`(${floor} µUSD)`) });
+      expect(balanceRefusal({ ...mixed(speaker, participant), account: known(floor) })).toBeNull();
+    });
+
+    it('both on keeps the shared floor', () => {
+      expect(balanceRefusal({ ...mixed(true, true), legPlans: undefined, translateSides: undefined })).toBeNull();
+    });
   });
 
   it("is the gate's last refusal: the participant's comes first", () => {
