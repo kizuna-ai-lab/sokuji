@@ -96,16 +96,20 @@ export function SubtitleView({ surface, model, controls, statusLine, noticeActio
   const showReadings = useSubtitleShowReadings();
   // A transcription-only session has no translations: a leg set to translations shows the original (owner, 2026-12-08).
   const transcribesOnly = model.session?.transcribesOnly === true;
+  // A mixed run's side that only transcribed (spec 2026-12-12 per-side Translate) shows the same, alone.
+  const transcribedOnlySides = model.session?.transcribedOnlySides;
+  const speakerOnly = transcribesOnly || transcribedOnlySides?.includes('speaker') === true;
+  const participantOnly = transcribesOnly || transcribedOnlySides?.includes('participant') === true;
   // The modes of the view on screen: the Focus view keeps its own, Detailed and Compact share caption mode's.
   const sideModes = useSideModes('subtitle');
-  const speaker = shownWhenTranscribing(sideModes.mine, transcribesOnly);
-  const participant = shownWhenTranscribing(sideModes.theirs, transcribesOnly);
+  const speaker = shownWhenTranscribing(sideModes.mine, speakerOnly);
+  const participant = shownWhenTranscribing(sideModes.theirs, participantOnly);
   const focus = useFocusView('subtitle');
   const newItemHighlightEnabled = useNewItemHighlightEnabled();
   const inFocus = subtitle.view === 'focus';
   const filters = useMemo(() => (inFocus
-    ? { speaker: focusShownWhenTranscribing(speaker, transcribesOnly), participant: focusShownWhenTranscribing(participant, transcribesOnly) }
-    : { speaker, participant }), [inFocus, speaker, participant, transcribesOnly]);
+    ? { speaker: focusShownWhenTranscribing(speaker, speakerOnly), participant: focusShownWhenTranscribing(participant, participantOnly) }
+    : { speaker, participant }), [inFocus, speaker, participant, speakerOnly, participantOnly]);
   const { entries, lit, session, notes } = model;
   const running = session?.phase === 'running';
 
@@ -141,6 +145,7 @@ export function SubtitleView({ surface, model, controls, statusLine, noticeActio
         speakerActive={speakerActive}
         participantActive={participantActive}
         transcribesOnly={transcribesOnly}
+        transcribedOnlySides={transcribedOnlySides}
         surface={surface}
         readingTargets={readingTargets}
         onExit={controls.exit}

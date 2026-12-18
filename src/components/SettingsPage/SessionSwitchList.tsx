@@ -1,7 +1,8 @@
 // src/components/SettingsPage/SessionSwitchList.tsx
 //
 // The switch list (spec §6.7, owner 2026-12-08): where the sound drawing does not fit (its place under 640 px wide,
-// the extension, face to face) the same switches stand here in four groups. Each shows what its row and the drawing
+// the extension, face to face) the same switches stand here in three groups: each side's, its Translate switch first
+// (spec 2026-12-12 per-side Translate §6.2), then the notes. Each shows what its row and the drawing
 // show: a dim switch reads off and takes no input, a locked one says why; the reason is the title and is also written
 // under the switch, as a narrow window has no hover. Switches a row does not offer are absent from `switches`, and a
 // group with none is not drawn.
@@ -23,11 +24,11 @@ export function SessionSwitchList({ switches, faceToFace }: { switches: Partial<
     iHear: playsOn(f2f.me, base.iHear),
   };
   // A line under a switch that its name does not say.
-  const hints: Partial<Record<SwitchId, string>> = { translate: t('settingsPage.audio.flow.translateHint', 'Off = transcribe only') };
+  const translateHint = t('settingsPage.audio.flow.translateHint', 'Off = transcribe only');
+  const hints: Partial<Record<SwitchId, string>> = { translateSpeaker: translateHint, translateParticipant: translateHint };
   const groups: Array<{ name: string; ids: SwitchId[] }> = [
-    { name: t('settingsPage.audio.flow.groupBoth', 'Both sides'), ids: ['translate'] },
-    { name: t('settingsPage.audio.flow.groupMine', 'What I say'), ids: ['otherHears', 'meToo', 'passthrough'] },
-    { name: t('settingsPage.audio.flow.groupTheirs', 'What the other side says'), ids: ['iHear'] },
+    { name: t('settingsPage.audio.flow.groupMine', 'What I say'), ids: ['translateSpeaker', 'otherHears', 'meToo', 'passthrough'] },
+    { name: t('settingsPage.audio.flow.groupTheirs', 'What the other side says'), ids: ['translateParticipant', 'iHear'] },
     { name: t('settingsPage.audio.flow.groupNotes', 'Notes'), ids: ['liveNotes', 'notesAfter'] },
   ];
   return (

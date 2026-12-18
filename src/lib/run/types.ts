@@ -68,6 +68,12 @@ export interface SharedSettings {
   /** The app's word list and session background, read at start (spec §9): each builder sends what `wordsFor` gives its service. Absent: none. */
   words?: SessionWords;
   /**
+   * The running sides differ in Translate (one side only transcribes, spec 2026-12-12 per-side Translate §7.2):
+   * a builder whose service would share one connection for both legs never does (Soniox), asking no agent text.
+   * Set by the run; absent: false.
+   */
+  sidesDiffer?: boolean;
+  /**
    * The stored line-up as the run froze it at its start: the id each stage was given to. A builder whose provider
    * runs a stage in more than one way reads it here (the local provider: Bing or a local model, Edge or a local
    * voice). Absent: no stored line-up is what runs, or the caller is not a run.
@@ -218,8 +224,15 @@ export interface PlanAccount {
 
 /** Everything a run reads, frozen once at start (spec: "A run"); later steps read this, never the live stores. */
 export interface RunShapeOf<P> {
-  /** Which unit serves each stage of the run. */
+  /** Which unit serves each stage of the run: the full plan if any running side translates, else the transcriber alone. */
   plan: RunPlanOf<P>;
+  /**
+   * Each running leg's own plan (spec 2026-12-12 per-side Translate §7.1): a side with Translate off runs the
+   * transcriber alone. Absent: both legs share `plan` (an old shape, or a single-plan test).
+   */
+  legPlans?: Readonly<Partial<Record<LegName, RunPlanOf<P>>>>;
+  /** Each side's Translate setting at start; absent = both on (the plan's own translation stage says). */
+  translateSides?: Readonly<Partial<Record<LegName, boolean>>>;
   /** Settings and saved credential values at start, by provider id: every provider in the plan. */
   accounts: Readonly<Record<string, PlanAccount>>;
   /** The line-up id that serves each stage (`stageIdsFor`): what the run's records name. */
@@ -281,7 +294,7 @@ export interface Prepared<S> {
  * would, and the plan, which says whether the speech is this provider's to make (`servesSpeech`). Without a plan
  * the provider is taken to serve every stage.
  */
-export type BalanceShapeOf<P> = Pick<RunShapeOf<P>, 'legs' | 'textOnly' | 'participantSpeech'> & Partial<Pick<RunShapeOf<P>, 'faceToFace' | 'plan'>>;
+export type BalanceShapeOf<P> = Pick<RunShapeOf<P>, 'legs' | 'textOnly' | 'participantSpeech'> & Partial<Pick<RunShapeOf<P>, 'faceToFace' | 'plan' | 'legPlans' | 'translateSides'>>;
 
 /** A lease's granted time: the countdown's whole, and when it ends on the run's clock. */
 export interface Budget {

@@ -50,7 +50,7 @@ export type PlanRefusalCode = (typeof PLAN_REFUSAL_CODES)[number];
  * the refusal is about, where it names one. `language`: the language no voice speaks (`lineup_language_not_spoken`).
  * `source` and `target`: the pair the translation unit does not translate (`lineup_pair_not_translated`).
  */
-export interface PlanRefusal { refused: PlanRefusalCode; stage: RunStage; provider?: string; language?: string; source?: string; target?: string }
+export interface PlanRefusal { refused: PlanRefusalCode; stage: RunStage; provider?: string; language?: string; source?: string; target?: string; /** The leg whose own plan refused, when a per-side check says so. */ leg?: 'speaker' | 'participant' }
 
 export const isRefusal = (p: RunPlan | PlanRefusal): p is PlanRefusal => 'refused' in p;
 

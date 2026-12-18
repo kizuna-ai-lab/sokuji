@@ -13,13 +13,21 @@ import { useHearingRows } from '../MainPanel/useHearingRows';
 import { useNotesSwitches } from '../History/useNotesSwitches';
 import { presentProviders } from '../../providers/registry';
 import useAudioStore, { useAudioContext } from '../../stores/audioStore';
-import { useLineUpStore, useStageProviderId, useTranscriptionOnly } from '../../stores/lineUpStore';
+import { useLineUpStore, useStageProviderId, useTranslateSide } from '../../stores/lineUpStore';
+import type { SideName } from '../../lib/lineup/translateSides';
 import { useSetTextOnly, useTextOnly } from '../../stores/settingsStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import { useVbCablePresence } from '../../stores/vbCableStore';
 import { getEnvironment, isElectron } from '../../utils/environment';
 
-export type SwitchId = 'translate' | 'otherHears' | 'iHear' | 'meToo' | 'passthrough' | 'liveNotes' | 'notesAfter';
+export type SwitchId = 'translateSpeaker' | 'translateParticipant' | 'otherHears' | 'iHear' | 'meToo' | 'passthrough' | 'liveNotes' | 'notesAfter';
+
+/**
+ * Each side's Translate switch (spec 2026-12-12 per-side Translate §6.1): my side's on my row, the other side's on
+ * theirs. Each changes only its own side.
+ */
+export type TranslateSwitchId = 'translateSpeaker' | 'translateParticipant';
+const TRANSLATE_SWITCH: Readonly<Record<SideName, TranslateSwitchId>> = { speaker: 'translateSpeaker', participant: 'translateParticipant' };
 
 export interface SessionSwitch {
   id: SwitchId;
@@ -30,7 +38,7 @@ export interface SessionSwitch {
   on: boolean;
   /** It cannot be changed now. A dim switch is not changed either (its row is greyed and takes no input). */
   disabled: boolean;
-  /** Not in effect now (a side the mode does not use, transcription only, ...); the choice is kept. */
+  /** Not in effect now (a side the mode does not use, its side only transcribing, ...); the choice is kept. */
   dim: boolean;
   /** The one reason to show on hover: the dim reason while dim, else why it is locked; null when there is nothing to say. */
   reason: string | null;
@@ -45,7 +53,7 @@ export interface SessionSwitch {
 }
 
 /** The switches every session page has; the others depend on the platform, the mode and the service. */
-export type CoreSwitchId = 'translate' | 'otherHears' | 'iHear';
+export type CoreSwitchId = TranslateSwitchId | 'otherHears' | 'iHear';
 export type SessionSwitches = Record<CoreSwitchId, SessionSwitch> & Partial<Record<Exclude<SwitchId, CoreSwitchId>, SessionSwitch>>;
 
 type Hearing = ReturnType<typeof useHearingRows>;
@@ -79,8 +87,9 @@ export function useSessionSwitches(locked: boolean): { switches: SessionSwitches
   const { mode, faceToFace, myLegRuns, theirLegRuns, recaptured, otherOn, speech, participantOffered, themOn, themLocked } = hearing;
   const textOnly = useTextOnly();
   const setTextOnly = useSetTextOnly();
-  const transcriptionOnly = useTranscriptionOnly();
-  const setTranscriptionOnly = useLineUpStore((s) => s.setTranscriptionOnly);
+  // Each side's own Translate setting: each side's switches read only their own (spec 2026-12-12 §6.3).
+  const translates: Record<SideName, boolean> = { speaker: useTranslateSide('speaker'), participant: useTranslateSide('participant') };
+  const setSideTranslate = useLineUpStore((s) => s.setSideTranslate);
   const otherSide = useAudioStore((s) => s.otherSide);
   const { isRealVoicePassthroughEnabled, realVoicePassthroughVolume, toggleRealVoicePassthrough } = useAudioContext();
   const pushToTranslate = useTurnModeStore((s) => s.turnMode) === 'push-to-translate';
@@ -98,7 +107,7 @@ export function useSessionSwitches(locked: boolean): { switches: SessionSwitches
   const blockedWholeSystem = t('audioPanel.blockedWholeSystem', 'All system sound is being captured: these playback options are off, so the translation is not translated again.');
   const lockedByRun = t('audioPanel.rowLockedByRun', 'Fixed for this session; stop it to change.');
   const needsOtherHears = t('audioPanel.needsOtherHears', 'Nothing to hear while the translation is not spoken. Your setting is kept.');
-  const onlyTranscribes = t('audioPanel.onlyTranscribes', 'This session only transcribes.');
+  const onlyTranscribes = t('audioPanel.onlyTranscribes', 'This side only transcribes.');
   const passthroughManaged = t('audioPanel.passthroughManagedByPushToTranslate');
   const serviceRule = (): string | null => {
     if (speech === 'always') return t('audioPanel.otherHearsAlwaysSpeaks', 'This service always speaks.');
@@ -113,36 +122,44 @@ export function useSessionSwitches(locked: boolean): { switches: SessionSwitches
     id, on, disabled, dim: dim !== null, reason: dim ?? lock, blocked: lock, row: { greyed: dim, title }, flip,
   });
 
-  // Translate: off means transcribe only (spec §8). It can always be turned back on outside a session; turning it off
-  // needs a way to transcribe alone and no face-to-face.
-  const translateOn = !transcriptionOnly;
+  // Translate, one switch per side (spec 2026-12-12 §6.1): off means that side is only transcribed. Each can always be
+  // turned back on outside a session; turning one off needs a way to transcribe alone and no face-to-face. A side the
+  // mode does not use is dim, its setting kept.
   const faceToFaceAsked = mode === 'both' && otherSide === 'beside';
-  const translateReason = locked
-    ? lockedByRun
-    : !translateOn ? null
-      : faceToFaceAsked ? t('audioPanel.translateNotFaceToFace', 'Not available face to face: no service that transcribes alone supports it yet.')
-        // No transcription service is its own reason (the run refuses it the same way); the sentence about a
-        // transcriber that cannot work alone would blame a service that is not there.
-        : transcriberId === null
-          ? noticeText(t, { code: 'lineup_incomplete', params: { stage: 'transcription' }, message: 'The line-up names no provider for transcription.' })
-        : !transcriber || !transcribesAlone(transcriber)
-          ? t('audioPanel.translateNeedsTranscriber', 'This service translates as soon as it connects, so it cannot transcribe only. Choose a transcriber that can.')
-          : null;
-  const translate = make('translate', translateOn, locked || translateReason !== null, null, translateReason, null,
-    () => { void setTranscriptionOnly(translateOn); });
+  const offReason = faceToFaceAsked ? t('audioPanel.translateNotFaceToFace', 'Not available face to face: no service that transcribes alone supports it yet.')
+    // No transcription service is its own reason (the run refuses it the same way); the sentence about a
+    // transcriber that cannot work alone would blame a service that is not there.
+    : transcriberId === null
+      ? noticeText(t, { code: 'lineup_incomplete', params: { stage: 'transcription' }, message: 'The line-up names no provider for transcription.' })
+    : !transcriber || !transcribesAlone(transcriber)
+      ? t('audioPanel.translateNeedsTranscriber', 'This service translates as soon as it connects, so it cannot transcribe only. Choose a transcriber that can.')
+      : null;
+  const translateFor = (side: SideName): SessionSwitch => {
+    const on = translates[side];
+    const reason = locked ? lockedByRun : on ? offReason : null;
+    const runs = side === 'speaker' ? myLegRuns : theirLegRuns;
+    return make(TRANSLATE_SWITCH[side], on, locked || reason !== null, runs ? null : notInMode, reason, null,
+      () => { void setSideTranslate(side, !on); });
+  };
+  const translateSpeaker = translateFor('speaker');
+  const translateParticipant = translateFor('participant');
+  const mineOn = translates.speaker;
+  const theirsOn = translates.participant;
 
-  // Each speech switch is dim with transcription only: nothing is spoken, and the choice is kept.
-  const otherDim = !myLegRuns ? notInMode : transcriptionOnly ? onlyTranscribes : null;
+  // Each speech switch is dim while its own side only transcribes: nothing of it is spoken, and the choice is kept.
+  const otherDim = !myLegRuns ? notInMode : !mineOn ? onlyTranscribes : null;
   const otherHears = make('otherHears', otherOn, locked || speech !== 'optional', otherDim,
     locked ? lockedByRun : serviceRule(), locked ? lockedByRun : null, () => setTextOnly(!textOnly));
 
   const extras: Partial<Record<Exclude<SwitchId, CoreSwitchId>, SessionSwitch>> = {};
   if (!faceToFace) {
     const meDisabled = hearing.meDisabled;
-    const meDim = !myLegRuns ? notInMode : recaptured ? blockedWholeSystem : transcriptionOnly ? onlyTranscribes : !otherOn ? needsOtherHears : null;
+    const meDim = !myLegRuns ? notInMode : recaptured ? blockedWholeSystem : !mineOn ? onlyTranscribes : !otherOn ? needsOtherHears : null;
     extras.meToo = make('meToo', hearing.meChecked, meDisabled, meDim, meDisabled ? blockedWholeSystem : null, null, hearing.toggleMe);
     if (hasVirtualBus) {
-      const passDim = !myLegRuns ? notInMode : transcriptionOnly ? onlyTranscribes : !otherOn ? needsOtherHears : null;
+      // While my side only transcribes, Passthrough stands alone, by its own switch and volume (spec §6.7, owner): it
+      // is not dim then, else I would be silent to the meeting. With my side on it still needs the other side hearing.
+      const passDim = !myLegRuns ? notInMode : mineOn && !otherOn ? needsOtherHears : null;
       extras.passthrough = make('passthrough', isRealVoicePassthroughEnabled || pushToTranslate, pushToTranslate, passDim,
         pushToTranslate ? passthroughManaged : null, pushToTranslate ? passthroughManaged : null, () => {
           if (pushToTranslate) return;
@@ -152,7 +169,7 @@ export function useSessionSwitches(locked: boolean): { switches: SessionSwitches
     }
   }
 
-  const themDim = !theirLegRuns ? notInMode : recaptured ? blockedWholeSystem : transcriptionOnly ? onlyTranscribes : null;
+  const themDim = !theirLegRuns ? notInMode : recaptured ? blockedWholeSystem : !theirsOn ? onlyTranscribes : null;
   const themDisabled = themLocked || recaptured || !participantOffered || speech !== 'optional';
   const lock = hearLock(hearing);
   const iHear = make('iHear', themOn, themDisabled, themDim,
@@ -167,5 +184,5 @@ export function useSessionSwitches(locked: boolean): { switches: SessionSwitches
     extras.notesAfter = { id: 'notesAfter', on: notes.after.on, disabled: false, dim: false, reason: null, blocked: null, row: { greyed: null, title: null }, flip: notes.after.flip };
   }
 
-  return { switches: { translate, otherHears, iHear, ...extras }, consent: notes.consent };
+  return { switches: { translateSpeaker, translateParticipant, otherHears, iHear, ...extras }, consent: notes.consent };
 }

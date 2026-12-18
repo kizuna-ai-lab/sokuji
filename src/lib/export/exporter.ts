@@ -89,11 +89,16 @@ function stagesOf(info: ConversationInfo | null): Pick<TranscriptMeta, 'stages'>
   return info && severalHosts(info.stages) ? { stages: info.stages } : {};
 }
 
+/** The sides a mixed run only transcribed (spec 2026-12-12 per-side Translate §8); nothing for any other run. */
+function sidesOf(info: ConversationInfo | null): Pick<TranscriptMeta, 'transcribedOnlySides'> {
+  return info?.transcribedOnlySides?.length ? { transcribedOnlySides: info.transcribedOnlySides } : {};
+}
+
 const formatTime = (ms: number) => `[${formatLocalTime(ms)}]`;
 
 export function conversationExporter({ entries, legs, info, words, appVersion, now }: ConversationExportInput): Exporter {
   const meta = (): TranscriptMeta => ({
-    sessionStartedAt: info?.startedAt ?? null, exportedAt: now(), appVersion, provider: info?.provider ?? null, ...stagesOf(info), models: modelsOf(info),
+    sessionStartedAt: info?.startedAt ?? null, exportedAt: now(), appVersion, provider: info?.provider ?? null, ...stagesOf(info), ...sidesOf(info), models: modelsOf(info),
   });
   return {
     // Answered from the entries' rows, not a render: an exchange always has
@@ -131,7 +136,7 @@ export interface RowsExportInput extends Omit<ConversationExportInput, 'entries'
  */
 export function rowsExporter({ rows, startedAt, legs, info, words, appVersion, now }: RowsExportInput): Exporter {
   const meta = (): TranscriptMeta => ({
-    sessionStartedAt: startedAt, exportedAt: now(), appVersion, provider: info?.provider ?? null, ...stagesOf(info), models: modelsOf(info),
+    sessionStartedAt: startedAt, exportedAt: now(), appVersion, provider: info?.provider ?? null, ...stagesOf(info), ...sidesOf(info), models: modelsOf(info),
   });
   return {
     hasContent: rows.length > 0,

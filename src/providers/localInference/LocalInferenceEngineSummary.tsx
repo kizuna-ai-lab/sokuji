@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { unservedStages } from '../../lib/lineup/localStages';
-import { useStoredLocalStages } from '../../stores/lineUpStore';
+import { useStoredLocalStages, useTranslateSide } from '../../stores/lineUpStore';
 import { Cpu, AlertTriangle } from 'lucide-react';
 import type { EngineSummaryProps } from '../../lib/provider/types';
 import { getManifestEntry, estimateModelMemoryByDevice } from '../../lib/local-inference/modelManifest';
@@ -30,6 +30,10 @@ export function LocalInferenceEngineSummary({
   const deviceFeatures = useModelStore((s) => s.deviceFeatures);
   const modelStatuses = useModelStore((s) => s.modelStatuses);
   const stages = useStoredLocalStages();
+  // A side that only transcribes runs its recognition model alone (spec 2026-12-12 per-side Translate §7.3): no
+  // translation or speech chip, and no memory, for its direction.
+  const mineTranslates = useTranslateSide('speaker');
+  const theirsTranslates = useTranslateSide('participant');
 
   const speakerResolved: DirectionResult = useMemo(
     () => useModelStore.getState().resolve(pair.source, pair.target, settings.selections, stages),
@@ -50,12 +54,12 @@ export function LocalInferenceEngineSummary({
       const id = resolved.tts?.modelId;
       return id && !getManifestEntry(id)?.isCloudModel ? id : undefined;
     };
-    const mainIds = [speakerResolved.asr?.modelId, speakerResolved.translation?.modelId, localTts(speakerResolved)];
+    const mainIds = [speakerResolved.asr?.modelId, ...(mineTranslates ? [speakerResolved.translation?.modelId, localTts(speakerResolved)] : [])];
     const participantIds = isParticipantChannelInScope
-      ? [participantResolved.asr?.modelId, participantResolved.translation?.modelId, ...(participantTts ? [localTts(participantResolved)] : [])]
+      ? [participantResolved.asr?.modelId, ...(theirsTranslates ? [participantResolved.translation?.modelId, ...(participantTts ? [localTts(participantResolved)] : [])] : [])]
       : [];
     return estimateModelMemoryByDevice([...mainIds, ...participantIds], deviceFeatures);
-  }, [deviceFeatures, isParticipantChannelInScope, participantTts, participantResolved, speakerResolved]);
+  }, [deviceFeatures, isParticipantChannelInScope, participantTts, participantResolved, speakerResolved, mineTranslates, theirsTranslates]);
 
   // ── Chip groups: mode-aware ──────────────────────────────────────────
   //
@@ -104,8 +108,10 @@ export function LocalInferenceEngineSummary({
       const entry = getManifestEntry(id);
       return entry ? shortenModelName(entry.name, entry.shortName) : id;
     };
-    // A stage another provider serves has no chip: no model of this machine runs for it, and none is missing.
-    const elsewhere = unservedStages(stages);
+    // A stage another provider serves has no chip: no model of this machine runs for it, and none is missing. Nor does
+    // one a side that only transcribes does not run.
+    const translates = src === pair.source && tgt === pair.target ? mineTranslates : theirsTranslates;
+    const elsewhere = [...unservedStages(stages), ...(translates ? [] : (['translation', 'tts'] as const))];
     return (
       <>
         {!elsewhere.includes('asr') && (
@@ -145,10 +151,15 @@ export function LocalInferenceEngineSummary({
   // deep-link to a slot that is not rendered. no-candidate notes are the
   // BLOCKING condition and belong to readiness's own words (ruling 5), not
   // this summary.
+  // A side that only transcribes runs its recognition alone: only its recognition notes are about a model in use.
   const fallbackNotes = useMemo(
-    () => [...speakerResolved.notes, ...(isParticipantChannelInScope ? participantResolved.notes.filter((n) => n.stage !== 'tts' || participantTts) : [])]
-      .filter((n: ResolutionNote) => n.reason !== 'no-candidate'),
-    [speakerResolved, participantResolved, isParticipantChannelInScope, participantTts],
+    () => [
+      ...speakerResolved.notes.filter((n) => mineTranslates || n.stage === 'asr'),
+      ...(isParticipantChannelInScope
+        ? participantResolved.notes.filter((n) => (n.stage !== 'tts' || participantTts) && (theirsTranslates || n.stage === 'asr'))
+        : []),
+    ].filter((n: ResolutionNote) => n.reason !== 'no-candidate'),
+    [speakerResolved, participantResolved, isParticipantChannelInScope, participantTts, mineTranslates, theirsTranslates],
   );
 
   // Name the picks that failed (deduped: the same deleted model noted in two

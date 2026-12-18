@@ -228,12 +228,15 @@ describe('(c) the fake transcriber transcribes, the fake translator translates, 
 describe('(a) through the runner', () => {
   const LINE_UP: StageIds = { transcription: 'local_native', translation: 'fake_translator', speech: 'fake_voice' };
 
-  function run(legs: LegName[], perLeg = false) {
+  function run(legs: LegName[], perLeg = false, sides?: Record<LegName, boolean>) {
     const fakes = createFakeNativeEngines({ perLeg });
     const clock: VirtualClock = createVirtualClock(0);
     const plan = planOf(LINE_UP, fakes);
+    // A side with Translate off runs Local Native's recognition alone (spec 2026-12-12 per-side Translate §7.1).
+    const alone = sides && planOf({ ...LINE_UP, transcriptionOnly: true } as StageIds, fakes);
     const shape: RunShape = {
       plan,
+      ...(sides && alone ? { legPlans: { speaker: sides.speaker ? plan : alone, participant: sides.participant ? plan : alone }, translateSides: sides } : {}),
       accounts: {
         local_native: { settings: LOCAL_NATIVE_DEFAULTS, credentials: {} },
         fake_translator: { settings: FAKE_TRANSLATOR_DEFAULTS, credentials: {} },
@@ -320,6 +323,30 @@ describe('(a) through the runner', () => {
       ['participant', [['source', 'Second.'], ['translation', '[en] Second.']]],
     ]);
     expect(h.played.map((p) => p.leg)).toEqual(['speaker', 'participant']);
+    await h.runner.stop();
+    expect(h.fakes.asrs.map((a) => a.disposes)).toEqual([1, 1]);
+  });
+
+  // Spec 2026-12-12 per-side Translate §9: a mixed run starts each leg's own plan.
+  it.each([
+    ['participant', 'speaker'],
+    ['speaker', 'participant'],
+  ] as const)('both legs with the %s side off: both sides heard, only the %s side translated and read', async (off, on) => {
+    const h = run(['speaker', 'participant'], true, { speaker: off !== 'speaker', participant: off !== 'participant' });
+    await h.start();
+    expect(h.runner.state.getState()).toMatchObject({ phase: 'running', legs: { speaker: 'live', participant: 'live' } });
+    expect(h.fakes.asrs).toHaveLength(2);
+    h.fakes.asrs[0].final('First.');
+    h.fakes.asrs[1].final('Second.');
+    await h.settle();
+    // The leg that translates loads its translation first, so which recognizer is made first is not fixed here.
+    const texts = Object.fromEntries(h.runner.conversation.snapshot().map((r) => [r.leg, r.segments.map((s) => [s.side, s.text])]));
+    expect(texts[off]).toEqual([['source', expect.stringMatching(/^(First|Second)\.$/)]]);
+    const heard = texts[on][0][1];
+    expect(texts[on]).toEqual([['source', heard], ['translation', `[${on === 'speaker' ? 'ja' : 'en'}] ${heard}`]]);
+    expect(heard).not.toBe(texts[off][0][1]);
+    expect(h.played.map((p) => p.leg)).toEqual([on]);
+    expect(h.runner.conversation.info).toMatchObject({ transcribedOnlySides: [off], models: { translationModel: 'fake-translator', ttsModel: 'fake-voice' } });
     await h.runner.stop();
     expect(h.fakes.asrs.map((a) => a.disposes)).toEqual([1, 1]);
   });

@@ -254,3 +254,46 @@ describe('readiness when this device transcribes what another provider translate
     expect(mockResolve).toHaveBeenCalledWith('ja', 'en', expect.anything(), { translation: null, speech: 'local', transcription: 'local' });
   });
 });
+
+// Per-side Translate (spec 2026-12-12 §7.3): in a mixed Both run each leg runs its own side's plan. The check is told
+// the stages this provider serves in each leg (`legStages`): a leg whose side is off asks no translation model, and
+// the start insists on the translation of the direction that still translates.
+describe('checkLocalInference — a mixed run (one side only transcribes)', () => {
+  const both = ['speaker', 'participant'] as const;
+  const ALL = ['transcription', 'translation', 'speech'] as const;
+  const pair = { source: 'ja', target: 'en' };
+
+  it('my side off: insists on the other direction\'s translation and asks mine only for recognition', async () => {
+    const ctx = { pair, legs: [...both], legStages: { speaker: ['transcription'] as const, participant: ALL } };
+    resolved({ 'ja>en': { asr: 'a', translation: null }, 'en>ja': { asr: 'b', translation: 'u' } });
+    expect(await checkLocalInference(defaults, withModels(ctx))).toEqual({ ok: true });
+    resolved({ 'ja>en': { asr: 'a', translation: 't' }, 'en>ja': { asr: 'b', translation: null } });
+    expect(await checkLocalInference(defaults, withModels(ctx))).toMatchObject({ ok: false, code: 'local_models_missing', params: { stage: 'translation' } });
+    resolved({ 'ja>en': { asr: null, translation: 't' }, 'en>ja': { asr: 'b', translation: 'u' } });
+    expect(await checkLocalInference(defaults, withModels(ctx))).toMatchObject({ ok: false, code: 'no_asr', params: { source: 'ja' } });
+  });
+
+  it('the other side off: my direction stays the one insisted on, the other asked only for recognition', async () => {
+    const ctx = { pair, legs: [...both], legStages: { speaker: ALL, participant: ['transcription'] as const } };
+    resolved({ 'ja>en': { asr: 'a', translation: 't' }, 'en>ja': { asr: 'b', translation: null } });
+    expect(await checkLocalInference(defaults, withModels(ctx))).toEqual({ ok: true });
+    resolved({ 'ja>en': { asr: 'a', translation: null }, 'en>ja': { asr: 'b', translation: 'u' } });
+    expect(await checkLocalInference(defaults, withModels(ctx))).toMatchObject({ ok: false, code: 'local_models_missing', params: { stage: 'translation' } });
+    resolved({ 'ja>en': { asr: 'a', translation: 't' }, 'en>ja': { asr: null } });
+    expect(await checkLocalInference(defaults, withModels(ctx))).toMatchObject({ ok: false, code: 'no_asr', params: { source: 'en' } });
+  });
+
+  it('translating what another provider heard: only the leg whose side translates asks for its translation', async () => {
+    // My side off: this provider serves nothing in my leg.
+    const ctx = { pair, legs: [...both], stages: ['translation', 'speech'] as const, legStages: { speaker: [] as const, participant: ['translation', 'speech'] as const } };
+    resolved({ 'ja>en': { translation: null }, 'en>ja': { translation: 'u' } });
+    expect(await checkLocalInference(defaults, withModels(ctx))).toEqual({ ok: true });
+    resolved({ 'ja>en': { translation: 't' }, 'en>ja': { translation: null } });
+    expect(await checkLocalInference(defaults, withModels(ctx))).toMatchObject({ ok: false, code: 'local_models_missing', params: { stage: 'translation' }, reason: expect.stringContaining('reverse') });
+  });
+
+  it('with no per-leg stages (both sides alike), Both insists on my direction as before', async () => {
+    resolved({ 'ja>en': { asr: 'a', translation: null }, 'en>ja': { asr: 'b', translation: 'u' } });
+    expect(await checkLocalInference(defaults, withModels({ pair, legs: [...both] }))).toMatchObject({ ok: false, code: 'local_models_missing', params: { stage: 'translation' } });
+  });
+});

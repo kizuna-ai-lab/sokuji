@@ -663,13 +663,15 @@ export const useNativeModelStore = create<NativeModelStore>((set, get) => ({
     // Settings are read HERE, not at the call site: the warmup above can take
     // seconds on a cold start, during which the user may change the pair or
     // toggle text-only. The pre-facade gate read them at this same point.
-    const { selection, selections, mode: audioMode, textOnly, needs = { asr: true, translation: true } } = read();
+    const { selection, selections, mode: audioMode, textOnly, needs = { asr: true, translation: true }, mandatory: named, alsoAsr } = read();
+    // The leg whose direction gates: the caller's when it names one (a side that only transcribes), else the mode's.
+    const participantGates = (named ?? (audioMode === 'participant' ? 'participant' : 'speaker')) === 'participant';
     const catalog = get().catalog;
     const speakerDir = directionKey(selection.sourceLanguage, selection.targetLanguage);
     const participantDir = directionKey(selection.targetLanguage, selection.sourceLanguage);
     // The mandatory leg follows the caller's mode (see the ready verdict
     // below): pin priority and the status refresh judge the SAME leg the gate does.
-    const mandatoryFirst = audioMode === 'participant'
+    const mandatoryFirst = participantGates
       ? [participantDir, speakerDir] : [speakerDir, participantDir];
     // Pins now live on the (direction, stage) that chose them — collect only
     // the two directions this gate actually resolves, not every direction the
@@ -714,8 +716,8 @@ export const useNativeModelStore = create<NativeModelStore>((set, get) => ({
     // language compatibility, download status, and hardware gating into a
     // single verdict per stage, so there is no separate corrections/effective
     // bridge left to build: a null stage simply means "nothing to require".
-    const mandatoryLeg = audioMode === 'participant' ? participant : speaker;
-    const [mandatorySrc, mandatoryTgt] = audioMode === 'participant'
+    const mandatoryLeg = participantGates ? participant : speaker;
+    const [mandatorySrc, mandatoryTgt] = participantGates
       ? [selection.targetLanguage, selection.sourceLanguage]
       : [selection.sourceLanguage, selection.targetLanguage];
     const resolvedAsr = mandatoryLeg.asr?.modelId ?? '';
@@ -754,7 +756,9 @@ export const useNativeModelStore = create<NativeModelStore>((set, get) => ({
     // when Start is moot.
     // A stage the caller's start would not load never blocks (#578 ruling 20).
     const mandatory = mandatoryLeg;
-    const asrMissing = needs.asr && !mandatory.asr;
+    // A side that only transcribes beside the gating one still needs its recognition (per-side Translate).
+    const otherAsrMissing = alsoAsr !== undefined && !(alsoAsr === 'participant' ? participant : speaker).asr;
+    const asrMissing = (needs.asr && !mandatory.asr) || otherAsrMissing;
     const translationMissing = needs.translation && !mandatory.translation;
     const ready = !asrMissing && !translationMissing;
     const reason: NativeReadinessReason = ready ? 'ready'

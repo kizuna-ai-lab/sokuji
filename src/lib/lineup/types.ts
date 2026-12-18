@@ -35,6 +35,12 @@ export interface LineUp {
    * switch, a session translates as before. The translation and speech choices are kept while it is on.
    */
   transcriptionOnly?: boolean;
+  /**
+   * Each side's Translate setting (spec 2026-12-12 per-side Translate §4): my side (`speaker`) and the other side's
+   * (`participant`). Absent: both on, or v0.56.0's `transcriptionOnly` speaks for both (read through
+   * `translateSidesOf`). Written only while the sides differ; `transcriptionOnly` keeps its v0.56.0 meaning.
+   */
+  translateBySide?: { speaker: boolean; participant: boolean };
 }
 
 /**

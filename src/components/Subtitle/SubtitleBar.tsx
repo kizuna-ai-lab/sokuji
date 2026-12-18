@@ -44,6 +44,8 @@ interface Props {
    * and its display-mode button says so.
    */
   transcribesOnly?: boolean;
+  /** The sides a mixed run only transcribed (`SubtitleSession.transcribedOnlySides`): each as above, alone. */
+  transcribedOnlySides?: readonly ('speaker' | 'participant')[];
   surface?: SubtitleSurfaceKind;
   /** The reading languages of the current target, from the Electron host; the display popover names its readings switch by them. */
   readingTargets?: ReadonlySet<ReadingLanguage>;
@@ -89,6 +91,7 @@ const SubtitleBar: React.FC<Props> = ({
   speakerActive,
   participantActive,
   transcribesOnly = false,
+  transcribedOnlySides,
   surface = 'electron',
   readingTargets,
   sessionControl,
@@ -104,8 +107,8 @@ const SubtitleBar: React.FC<Props> = ({
   const togglePositionLocked = useToggleSubtitlePositionLocked();
   // What the bands show, not the stored modes: a click moves on from that and is stored as usual; merely showing
   // never changes what is stored.
-  const speakerMode = shownWhenTranscribing(sides.mine, transcribesOnly);
-  const participantMode = shownWhenTranscribing(sides.theirs, transcribesOnly);
+  const speakerMode = shownWhenTranscribing(sides.mine, transcribesOnly || transcribedOnlySides?.includes('speaker') === true);
+  const participantMode = shownWhenTranscribing(sides.theirs, transcribesOnly || transcribedOnlySides?.includes('participant') === true);
   const setSpeakerMode = sides.setMine;
   const setParticipantMode = sides.setTheirs;
   const fullscreen = useSubtitleFullscreen();

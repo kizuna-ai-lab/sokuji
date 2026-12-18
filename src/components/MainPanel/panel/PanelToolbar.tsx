@@ -27,7 +27,9 @@ import { isElectron } from '../../../utils/environment';
 import { useLiveNotes } from '../../../lib/notes/live/liveStore';
 import { NEXT_LAYOUT, useLiveNotesLayout, useLiveNotesPresent } from '../../../lib/notes/live/livePanel';
 import { useNarrowWindow } from '../../../lib/notes/live/useNarrowWindow';
-import { shownWhenTranscribing } from '../../../lib/view/filter';
+import { shownWhenTranscribing, type SideFilter } from '../../../lib/view/filter';
+import { focusShownWhenTranscribing } from '../../../lib/view/focus';
+import { useConversationDisplayView } from '../../../stores/conversationDisplayStore';
 import type { LegName } from '../../../lib/conversation/types';
 import type { Exporter } from '../../../lib/export/exporter';
 
@@ -42,6 +44,8 @@ export interface PanelToolbarProps {
    * set to translations shows the original there, and the display-mode buttons and the export menu say so.
    */
   transcribesOnly?: boolean;
+  /** The sides a mixed run on screen only transcribed (`ConversationInfo.transcribedOnlySides`): each as above, alone. */
+  transcribedOnlySides?: readonly LegName[];
 }
 
 /**
@@ -52,7 +56,7 @@ export interface PanelToolbarProps {
  * menu now over an `Exporter` instead of the raw item list.
  */
 const PanelToolbar: React.FC<PanelToolbarProps> = ({
-  legs, exporter, hasConversation, onClear, transcribesOnly = false,
+  legs, exporter, hasConversation, onClear, transcribesOnly = false, transcribedOnlySides,
 }) => {
   const { t } = useTranslation();
   const readingTargets = useReadingTargets();
@@ -60,9 +64,16 @@ const PanelToolbar: React.FC<PanelToolbarProps> = ({
   // What the rows show, not the stored modes: a button says what its leg shows, a click moves on from that and is
   // stored as usual, and the export menu starts from it. Merely showing never changes what is stored.
   // The modes of the view on screen: the Focus view keeps its own, Detailed and Compact share the main window's.
+  // A side that only transcribed shows its original as `MainPanel` draws it: the list turns translations into the
+  // original, and Focus (one big line) also turns both into it.
   const sideModes = useSideModes('conversation');
-  const speakerDisplayMode = shownWhenTranscribing(sideModes.mine, transcribesOnly);
-  const participantDisplayMode = shownWhenTranscribing(sideModes.theirs, transcribesOnly);
+  const inFocus = useConversationDisplayView() === 'focus';
+  const shownFor = (mode: SideFilter, only: boolean): SideFilter => {
+    const listed = shownWhenTranscribing(mode, only);
+    return inFocus ? focusShownWhenTranscribing(listed, only) : listed;
+  };
+  const speakerDisplayMode = shownFor(sideModes.mine, transcribesOnly || transcribedOnlySides?.includes('speaker') === true);
+  const participantDisplayMode = shownFor(sideModes.theirs, transcribesOnly || transcribedOnlySides?.includes('participant') === true);
   const setSpeakerDisplayMode = sideModes.setMine;
   const setParticipantDisplayMode = sideModes.setTheirs;
 

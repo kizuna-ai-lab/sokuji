@@ -1384,6 +1384,25 @@ describe('languages and line-up — the way in from a notice', () => {
       expect(follow(0)).toBe('models-asr');
     });
 
+    // Spec 2026-12-12 per-side Translate §7.1: with my side only transcribing, the translation the session cannot run
+    // without is the other side's, so its card reads the reverse direction's model.
+    it("with my side only transcribing in Both, the translation card reads the other side's direction", () => {
+      useAudioStore.setState({ mode: 'both' });
+      const lineUp = { transcription: 'local_inference', translation: 'local_inference', speech: 'edge', summarisation: null };
+      useLineUpStore.setState({ lineUp: { ...lineUp, transcriptionOnly: false, translateBySide: { speaker: false, participant: true } } as never, stored: true });
+      runsOn('local_inference');
+      // ja→en (mine) has no translation model; en→ja (theirs) has one; both directions can be heard.
+      useModelStore.setState({ resolve: (src: string) => has(src === 'ja' ? { asr: 'a' } : { asr: 'a', translation: 't' })() });
+      useProviderStore.setState({ entries: { local_inference: entry } as never, readiness: { local_inference: { state: 'ready' } } as never });
+      render(<LineUpCategory locked={false} />);
+      expect(states().slice(0, 2)).toEqual(['Ready', 'Ready']);
+      cleanup();
+      // Both sides translating, my direction's missing model is the one that counts.
+      useLineUpStore.setState({ lineUp: lineUp as never, stored: true });
+      render(<LineUpCategory locked={false} />);
+      expect(states().slice(0, 2)).toEqual(['Ready', 'Needs a model (link)']);
+    });
+
     it('a stage the check names as missing says so, whatever this page resolves', () => {
       useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'local_inference', speech: 'edge', summarisation: null }, stored: true });
       runsOn('local_inference');

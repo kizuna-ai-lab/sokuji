@@ -65,6 +65,20 @@ describe('conversationExporter', () => {
     expect(mixed.text(FULL_SCOPE, false)).toBe(exporter().text(FULL_SCOPE, false));
   });
 
+  // Per-side Translate (spec 2026-12-12 §8): the JSON names the side that was only transcribed; its rows already say
+  // "(no translation)", and the text header stays as a run's on its services.
+  it('a mixed run names the side that was only transcribed in the JSON, and nothing new in the text', () => {
+    const info = { provider: 'fake', stages: { transcription: 'fake', translation: 'fake', speech: 'fake' }, transcribedOnlySides: ['speaker'] as const, models: { asrModel: 'a', ttsModel: 't' }, startedAt: started };
+    const heardOnly: Entry[] = [{ ...entries[0], translation: [] } as Entry];
+    const mixed = exporter({ entries: heardOnly, info });
+    expect(JSON.parse(mixed.json(FULL_SCOPE))).toMatchObject({ provider: 'fake', transcribedOnlySides: ['speaker'] });
+    expect(mixed.text(FULL_SCOPE, true)).toContain('(no translation)');
+    expect(mixed.text(FULL_SCOPE, true).split('\n').slice(0, 6)).toEqual(exporter().text(FULL_SCOPE, true).split('\n').slice(0, 6));
+    expect(exporter().json(FULL_SCOPE)).not.toContain('transcribedOnlySides');
+    const rows = rowsExporter({ rows: [], legs, words, appVersion: '9.9.9', now: () => exported, startedAt: started, info });
+    expect(JSON.parse(rows.json(FULL_SCOPE))).toMatchObject({ transcribedOnlySides: ['speaker'] });
+  });
+
   it('a transcription-only record names only the transcriber, and its rows say "(no translation)"', () => {
     const stages = { transcription: 'soniox', translation: null, speech: null };
     const heardOnly: Entry[] = [{ ...entries[0], translation: [] } as Entry];

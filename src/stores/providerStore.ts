@@ -48,6 +48,8 @@ export interface ReadinessInputs {
   legs: readonly LegName[];
   /** The stages the provider serves in the plan, when another provider serves the rest (`CheckContext.stages`). Absent: all it can serve. */
   stages?: readonly RunStage[];
+  /** The stages it serves in each leg, when the legs run different plans (`CheckContext.legStages`). Absent: one plan for every leg. */
+  legStages?: Readonly<Partial<Record<LegName, readonly RunStage[]>>>;
 }
 
 export interface ProviderStore {
@@ -124,7 +126,18 @@ export interface ProviderStore {
   stages: Readonly<Record<string, readonly RunStage[]>>;
   /** A provider whose stages changed forgets its readiness, as after an edit: a check that reads them answered about the others. The same stages change nothing. */
   setStages(stages: Readonly<Record<string, readonly RunStage[]>>): void;
+  /**
+   * The stages each provider serves in each leg of the plans a start would run, by id, while the legs run different
+   * plans (a Both run where one side only transcribes, spec 2026-12-12 per-side Translate §7.3); a provider that is
+   * absent runs one plan for every leg. A live check is told them, and a kept answer is keyed on them.
+   */
+  legStages: Readonly<Record<string, Readonly<Partial<Record<LegName, readonly RunStage[]>>>>>;
+  /** As `setStages`: a provider whose per-leg stages changed forgets its readiness; the same ones change nothing. */
+  setLegStages(legStages: Readonly<Record<string, Readonly<Partial<Record<LegName, readonly RunStage[]>>>>>): void;
 }
+
+/** The legs in the order a key of per-leg stages lists them. */
+const LEG_ORDER: readonly LegName[] = ['speaker', 'participant'];
 
 const SOURCE = 'sourceLanguage';
 const TARGET = 'targetLanguage';
@@ -363,6 +376,17 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       set({ stages });
       for (const id of changed) forgetReadiness({ id });
     },
+    legStages: {},
+    setLegStages(legStages) {
+      const now = get();
+      const key = (byLeg: Readonly<Partial<Record<LegName, readonly RunStage[]>>> | undefined) =>
+        byLeg ? JSON.stringify(LEG_ORDER.map((leg) => byLeg[leg] ?? null)) : '';
+      const changed = [...new Set([...Object.keys(now.legStages), ...Object.keys(legStages)])]
+        .filter((id) => key(now.legStages[id]) !== key(legStages[id]));
+      if (changed.length === 0) return;
+      set({ legStages });
+      for (const id of changed) forgetReadiness({ id });
+    },
     speech: { textOnly: false, participantSpeech: false },
     setSpeech(inputs) {
       const now = get().speech;
@@ -522,8 +546,12 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
 
     async refreshReadiness(p, auth, from, signal) {
       const served = get().stages[p.id];
+      const servedByLeg = get().legStages[p.id];
       const heard = heardElsewhere(p.id);
-      const inputs: ReadinessInputs = from ?? { ...loaded(p), ...(heard ? { pair: heard } : {}), legs: get().legs, ...(served ? { stages: served } : {}) };
+      const inputs: ReadinessInputs = from ?? {
+        ...loaded(p), ...(heard ? { pair: heard } : {}), legs: get().legs,
+        ...(served ? { stages: served } : {}), ...(servedByLeg ? { legStages: servedByLeg } : {}),
+      };
       // A run's check (`from`) asks about its own shape: it starts no new
       // generation, so a panel check or an edit meanwhile keeps its answer
       // out of the store, but never replaces the answer the run gets back.
@@ -567,7 +595,9 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       const direction = readsDirection(p) ? [inputs.pair, inputs.legs] : [];
       // The stages it serves key it whenever they are a part: the answer for every stage is not the answer for some.
       const stages = inputs.stages ? [inputs.stages] : [];
-      const key = JSON.stringify([read, values, ...account, ...direction, ...stages]);
+      // So do the stages per leg, when the legs run different plans.
+      const legStages = inputs.legStages ? [LEG_ORDER.map((leg) => inputs.legStages?.[leg] ?? null)] : [];
+      const key = JSON.stringify([read, values, ...account, ...direction, ...stages, ...legStages]);
       const kept = p.kind === 'local' ? undefined : lastAnswer.get(p.id);
       if (kept && kept.inputs === key) return answered(kept.readiness);
 
@@ -580,7 +610,9 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       try {
         // This device's models go to a local provider's check alone: another kind's context is as it was.
         const result = await p.check(credentials, inputs.settings, {
-          pair: inputs.pair, legs: inputs.legs, ...(inputs.stages ? { stages: inputs.stages } : {}), ...(p.kind === 'local' ? { localModels, nativeModels } : {}), signal,
+          pair: inputs.pair, legs: inputs.legs, ...(inputs.stages ? { stages: inputs.stages } : {}),
+          ...(inputs.legStages ? { legStages: inputs.legStages } : {}),
+          ...(p.kind === 'local' ? { localModels, nativeModels } : {}), signal,
         });
         if (signal?.aborted) return cancelled();
         answer = result.ok

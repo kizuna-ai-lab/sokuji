@@ -3,7 +3,12 @@ import { render, screen, fireEvent } from '@testing-library/react';
 
 // The stored line-up: none unless a test sets one, so local models resolve as today.
 const mockStored = vi.hoisted(() => ({ value: null as null | { translation: 'bing' | 'local' | null; speech: 'edge' | 'local' | null } }));
-vi.mock('../../stores/lineUpStore', () => ({ useStoredLocalStages: () => mockStored.value, storedLocalStages: () => mockStored.value }));
+// Each side's Translate: both on unless a test turns one off.
+const mockSides = vi.hoisted(() => ({ speaker: true, participant: true }));
+vi.mock('../../stores/lineUpStore', () => ({
+  useStoredLocalStages: () => mockStored.value, storedLocalStages: () => mockStored.value,
+  useTranslateSide: (side: 'speaker' | 'participant') => mockSides[side],
+}));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (_k: string, def?: any, opts?: any) => {
@@ -42,6 +47,8 @@ const noNotes = { notes: [], prunes: [] };
 
 beforeEach(() => {
   mockStored.value = null;
+  mockSides.speaker = true;
+  mockSides.participant = true;
   mockResolve.mockReset();
   mockEstimate.mockReset();
   mockEstimate.mockReturnValue({ vramMb: 0, ramMb: 0 });
@@ -94,6 +101,18 @@ describe('LocalInferenceEngineSummary', () => {
       <LocalInferenceEngineSummary settings={LOCAL_INFERENCE_DEFAULTS} update={vi.fn()} legs={['participant']} openSlot={vi.fn()} />,
     );
     expect(container.querySelectorAll('.model-chip')).toHaveLength(2);
+  });
+
+  // Spec 2026-12-12 per-side Translate §7.3: a side that only transcribes runs its recognition model alone.
+  it('shows only the ASR chip, and counts only its model, for a side that only transcribes', () => {
+    mockResolve.mockReturnValue({ asr: { modelId: 'asr-model' }, translation: { modelId: 'mt-model' }, tts: { modelId: 'local-tts' }, ...noNotes });
+    mockSides.speaker = false;
+    const { container } = render(
+      <LocalInferenceEngineSummary settings={LOCAL_INFERENCE_DEFAULTS} update={vi.fn()} legs={['speaker', 'participant']} openSlot={vi.fn()} participantSpeaks />,
+    );
+    const groups = [...container.querySelectorAll('.model-inline-group')].map((g) => [...g.querySelectorAll('.model-chip-label')].map((e) => e.textContent));
+    expect(groups).toEqual([['ASR'], ['ASR', 'MT', 'TTS']]);
+    expect(mockEstimate.mock.calls[mockEstimate.mock.calls.length - 1][0]).toEqual(['asr-model', 'asr-model', 'mt-model', 'local-tts']);
   });
 
   it('shows two labelled groups (Me / Other) when both legs run', () => {
@@ -190,6 +209,43 @@ describe('LocalInferenceEngineSummary', () => {
     expect(update).toHaveBeenCalledWith({
       selections: { 'ja→en': { asr: { modelId: '' }, translation: { modelId: '' }, tts: { modelId: '' } } },
     });
+  });
+
+  // Per-side Translate: a side that only transcribes runs no translation or voice, so no fallback is in use there.
+  it('names no fallback of a translation a side that only transcribes does not run, and keeps its recognition notes', () => {
+    mockResolve.mockImplementation((src: string, tgt: string) =>
+      src === 'ja' && tgt === 'en'
+        ? {
+            asr: { modelId: 'asr-model' }, translation: { modelId: 'mt-model' }, tts: null,
+            notes: [{ direction: 'ja→en', stage: 'translation', from: 'old-mt', to: 'mt-model', reason: 'not-downloaded' }],
+            prunes: [],
+          }
+        : { asr: { modelId: 'asr-model' }, translation: null, tts: null, notes: [], prunes: [] },
+    );
+    mockSides.speaker = false;
+    const { rerender } = render(
+      <LocalInferenceEngineSummary settings={LOCAL_INFERENCE_DEFAULTS} update={vi.fn()} legs={['speaker', 'participant']} openSlot={vi.fn()} />,
+    );
+    expect(screen.queryByTestId('language-resolution-notes')).toBeNull();
+    // Translate back on: the note is shown again.
+    mockSides.speaker = true;
+    rerender(<LocalInferenceEngineSummary settings={LOCAL_INFERENCE_DEFAULTS} update={vi.fn()} legs={['speaker', 'participant']} openSlot={vi.fn()} />);
+    expect(screen.getByTestId('language-resolution-notes').textContent).toContain('old-mt');
+  });
+
+  it('keeps the recognition fallback of a side that only transcribes', () => {
+    mockResolve.mockImplementation((src: string, tgt: string) =>
+      src === 'ja' && tgt === 'en'
+        ? {
+            asr: { modelId: 'asr-model' }, translation: null, tts: null,
+            notes: [{ direction: 'ja→en', stage: 'asr', from: 'old-asr', to: 'asr-model', reason: 'not-downloaded' }],
+            prunes: [],
+          }
+        : { asr: { modelId: 'asr-model' }, translation: null, tts: null, notes: [], prunes: [] },
+    );
+    mockSides.speaker = false;
+    render(<LocalInferenceEngineSummary settings={LOCAL_INFERENCE_DEFAULTS} update={vi.fn()} legs={['speaker', 'participant']} openSlot={vi.fn()} />);
+    expect(screen.getByTestId('language-resolution-notes').textContent).toContain('Old Asr');
   });
 
   it('excludes a no-candidate note from the resolution notes line', () => {

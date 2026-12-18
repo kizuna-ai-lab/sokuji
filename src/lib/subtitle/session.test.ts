@@ -122,6 +122,17 @@ describe('sameSession', () => {
     expect(sameSession(missing, { ...shown, transcribesOnly: true })).toBe(false);
   });
 
+  // Per-side Translate (spec 2026-12-12): a mixed run's sides that only transcribed ride along, and redraw when they change.
+  it('carries the sides a mixed run only transcribed, and tells them apart', () => {
+    expect(subtitleSession(input)).not.toHaveProperty('transcribedOnlySides');
+    const mixed = subtitleSession({ ...input, transcribedOnlySides: ['speaker'] });
+    expect(mixed.transcribedOnlySides).toEqual(['speaker']);
+    expect(subtitleSession({ ...input, transcribedOnlySides: [] })).not.toHaveProperty('transcribedOnlySides');
+    expect(sameSession(subtitleSession(input), mixed)).toBe(false);
+    expect(sameSession(mixed, subtitleSession({ ...input, transcribedOnlySides: ['participant'] }))).toBe(false);
+    expect(sameSession(mixed, subtitleSession({ ...input, transcribedOnlySides: ['speaker'] }))).toBe(true);
+  });
+
   it('compares by value', () => {
     expect(sameSession(subtitleSession(input), subtitleSession({ ...input, legs: ['speaker'], pair: { source: 'en', target: 'ja' } }))).toBe(true);
     expect(sameSession(subtitleSession(input), subtitleSession({ ...input, legs: ['speaker', 'participant'] }))).toBe(false);

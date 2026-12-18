@@ -81,7 +81,7 @@ beforeEach(() => {
   offered.list = [];
   runsOn(null);
   useLineUpStore.setState({ lineUp: null, stored: false });
-  useProviderStore.setState({ entries: {}, intent: undefined, readiness: {}, stages: {}, legs: ['speaker'], refreshReadiness: realRefresh });
+  useProviderStore.setState({ entries: {}, intent: undefined, readiness: {}, stages: {}, legStages: {}, legs: ['speaker'], refreshReadiness: realRefresh });
 });
 
 /**
@@ -884,3 +884,34 @@ describe('the stages each provider serves', () => {
   });
 });
 
+describe('the stages each provider serves per leg (per-side Translate)', () => {
+  const legStagesAsked = (check: { mock: { calls: unknown[][] } }) => check.mock.calls.map((call) => (call[2] as { legStages?: unknown }).legStages);
+
+  it("are kept in the store from the legs' plans while they differ, and reach each provider's check", async () => {
+    const a = makeProbe('a');
+    const b = makeProbe('b');
+    setupStore(a.provider, b.provider);
+    useProviderStore.setState({ legs: ['speaker', 'participant'] });
+    const clock = createVirtualClock(0);
+    const full = planOfTwo(a.provider as unknown as AnyProvider, b.provider as unknown as AnyProvider);
+    const ua: PlannedUnit = { provider: a.provider as unknown as AnyProvider, unit: unitsOf(a.provider as unknown as AnyProvider)[0], stages: ['transcription'] };
+    const alone: RunPlan = { units: [ua], byStage: { transcription: ua } };
+    let legPlans: Partial<Record<'speaker' | 'participant', RunPlan>> = { speaker: alone, participant: full };
+    const detach = driveReadiness({ runner: idleRunner(), providers: () => [], plan: () => full, legPlans: () => legPlans, auth: () => auth, clock });
+    expect(useProviderStore.getState().legStages).toEqual({
+      a: { speaker: ['transcription'], participant: ['transcription', 'translation'] },
+      b: { speaker: [], participant: ['speech'] },
+    });
+    clock.advance(READINESS_DELAY_MS);
+    await flush();
+    expect(legStagesAsked(a.check)).toEqual([{ speaker: ['transcription'], participant: ['transcription', 'translation'] }]);
+    // Both sides alike again: no per-leg stages, and the provider is checked again.
+    legPlans = { speaker: full, participant: full };
+    useProviderStore.setState({});
+    expect(useProviderStore.getState().legStages).toEqual({});
+    clock.advance(READINESS_DELAY_MS);
+    await flush();
+    expect(legStagesAsked(a.check)).toEqual([{ speaker: ['transcription'], participant: ['transcription', 'translation'] }, undefined]);
+    detach();
+  });
+});

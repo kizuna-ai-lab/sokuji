@@ -3,6 +3,7 @@ import { renderHook, act } from '@testing-library/react';
 import type { NativeModelInfo } from '../../../lib/local-inference/native/nativeProtocol';
 import { useNativeEngineAdapter } from './useNativeEngineAdapter';
 import { useNativeModelStore } from '../../../stores/nativeModelStore';
+import { useLineUpStore } from '../../../stores/lineUpStore';
 
 // The host's settings, its writer and its pair: Local Native's `Engine` hands
 // the provider store's values in, the old shell its slice (#578).
@@ -69,6 +70,19 @@ describe('useNativeEngineAdapter', () => {
     const again = renderHook(() => useNativeEngineAdapter(false, picked));
     await act(() => again.result.current.select({ dir: 'en→ja', stage: 'translation' }, ''));
     expect(update).toHaveBeenLastCalledWith({ selections: {} });
+  });
+
+  // Spec 2026-12-12 per-side Translate §7.3: a side that only transcribes runs its recognition model alone.
+  it('shows only the recognition slot for a side that only transcribes', () => {
+    const lineUp = { transcription: 'local_native', translation: 'local_native', speech: 'local_native', summarisation: null };
+    useLineUpStore.setState({ lineUp: { ...lineUp, transcriptionOnly: false, translateBySide: { speaker: true, participant: false } } as never, stored: true });
+    try {
+      const { result } = renderHook(() => useNativeEngineAdapter(false, override()));
+      expect(result.current.stagesFor('en→ja', false)).toEqual(['asr']);
+      expect(result.current.stagesFor('ja→en', true)).toEqual(['asr', 'translation', 'tts']);
+    } finally {
+      useLineUpStore.setState({ lineUp: null, stored: false } as never);
+    }
   });
 
   it('participant direction renders asr+translation only', () => {

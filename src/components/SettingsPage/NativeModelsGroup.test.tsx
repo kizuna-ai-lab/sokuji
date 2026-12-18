@@ -27,6 +27,7 @@ vi.mock('../Settings/sections/NativeModelManagementSection', async () => {
 import '../../locales';
 import { NativeModelsGroup } from './NativeModelsGroup';
 import { useProviderStore } from '../../stores/providerStore';
+import { useLineUpStore } from '../../stores/lineUpStore';
 import { LOCAL_NATIVE_DEFAULTS } from '../../providers/local_native/settings';
 import { appVoicePreview } from '../../app/voicePreview';
 import { useNativeModelStore } from '../../stores/nativeModelStore';
@@ -180,6 +181,19 @@ describe('NativeModelsGroup', () => {
     useProviderStore.setState({ legs: ['speaker', 'participant'] });
     render(<NativeModelsGroup locked={false} />);
     expect(seen.libraries.slice(-3).map((l) => l.direction)).toEqual([undefined, undefined, undefined]);
+  });
+
+  // Spec 2026-12-12 per-side Translate §7.3: both sides run, mine only transcribing: the other side alone is translated.
+  it('lists the other side’s direction where my side only transcribes in Both', () => {
+    useProviderStore.setState({ legs: ['speaker', 'participant'] });
+    const lineUp = { transcription: 'local_native', translation: 'local_native', speech: 'local_native', summarisation: null };
+    useLineUpStore.setState({ lineUp: { ...lineUp, transcriptionOnly: false, translateBySide: { speaker: false, participant: true } } as never, stored: true });
+    try {
+      render(<NativeModelsGroup locked={false} />);
+      expect(seen.libraries.slice(-3).map((l) => l.direction)).toEqual(['ja→en', 'ja→en', 'ja→en']);
+    } finally {
+      useLineUpStore.setState({ lineUp: null, stored: false } as never);
+    }
   });
 
   it('goes back to the other side’s direction from a slot’s, where only the other side is translated', () => {

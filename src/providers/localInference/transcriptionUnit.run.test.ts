@@ -358,12 +358,16 @@ describe('both legs, each with its own recognizer, translator and voice', () => 
 });
 
 describe('a run of this device transcribing, the fake translator translating and the fake voice reading, through the runner', () => {
-  function run(legs: LegName[] = ['speaker']) {
+  function run(legs: LegName[] = ['speaker'], sides?: Record<LegName, boolean>) {
     const { engines, asrs } = fakeEngines();
     const clock = createVirtualClock(0);
     const plan = planOver(engines);
+    // A side with Translate off runs this device's recognition alone (spec 2026-12-12 per-side Translate §7.1).
+    const alone = sides && compose({ ...LINE_UP, transcriptionOnly: true }, { providers: [localOver(engines)], settings: () => LOCAL_INFERENCE_DEFAULTS, catalog: CATALOG });
+    if (alone && isRefusal(alone)) throw new Error(`refused: ${alone.refused}`);
     const shape: RunShape = {
       plan,
+      ...(sides && alone ? { legPlans: { speaker: sides.speaker ? plan : alone, participant: sides.participant ? plan : alone }, translateSides: sides } : {}),
       accounts: {
         local_inference: { settings: LOCAL_INFERENCE_DEFAULTS, credentials: {} },
         fake_translator: { settings: FAKE_TRANSLATOR_DEFAULTS, credentials: {} },
@@ -439,6 +443,28 @@ describe('a run of this device transcribing, the fake translator translating and
     const [speaker, participant] = h.runner.conversation.snapshot();
     expect(speaker.segments.map((s) => s.text)).toEqual(['Hello.', '[ja] Hello.']);
     expect(participant.segments.map((s) => s.text)).toEqual(['大丈夫。', '[en] 大丈夫。']);
+    // The run names my leg's recognition, as before per-side plans: a later leg only adds what my leg does not name.
+    expect(h.runner.conversation.info).toMatchObject({ models: { asrModel: 'stream-en-kroko' } });
+    await h.runner.stop();
+    expect([...h.asrs.values()].map((a) => a.disposes)).toEqual([1, 1]);
+  });
+
+  // Spec 2026-12-12 per-side Translate §9: a mixed run starts each leg's own plan.
+  it.each([
+    ['participant', 'speaker'],
+    ['speaker', 'participant'],
+  ] as const)('both legs with the %s side off: both sides heard, only the %s side translated and read', async (off, on) => {
+    const h = run(['speaker', 'participant'], { speaker: off !== 'speaker', participant: off !== 'participant' });
+    await h.start();
+    expect(h.runner.state.getState()).toMatchObject({ phase: 'running', legs: { speaker: 'live', participant: 'live' } });
+    h.asrs.get('stream-en-kroko')!.final('Hello.');
+    h.asrs.get('asr-ja')!.final('大丈夫。');
+    await h.settle();
+    const texts = Object.fromEntries(h.runner.conversation.snapshot().map((r) => [r.leg, r.segments.map((s) => [s.side, s.text])]));
+    expect(texts[off]).toEqual([['source', off === 'speaker' ? 'Hello.' : '大丈夫。']]);
+    expect(texts[on]).toEqual(on === 'speaker' ? [['source', 'Hello.'], ['translation', '[ja] Hello.']] : [['source', '大丈夫。'], ['translation', '[en] 大丈夫。']]);
+    expect(h.played.map((p) => p.leg)).toEqual([on]);
+    expect(h.runner.conversation.info).toMatchObject({ transcribedOnlySides: [off], models: { translationModel: 'fake-translator', ttsModel: 'fake-voice' } });
     await h.runner.stop();
     expect([...h.asrs.values()].map((a) => a.disposes)).toEqual([1, 1]);
   });

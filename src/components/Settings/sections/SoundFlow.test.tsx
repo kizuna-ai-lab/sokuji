@@ -198,13 +198,23 @@ describe('SoundFlow — parts on, off and needing a fix (colour scheme C)', () =
 
   // The virtual microphone was lit by passthrough alone while no line into it ran. Passthrough plays only
   // under the translation the other side hears (`routesFor`), so the box follows exactly the lines that run into it.
+  // While my side only transcribes, Passthrough stands alone (spec 2026-12-12 per-side Translate §6.7, owner).
   it('lights the virtual microphone only while a line into it runs', () => {
     const mic = (c: HTMLElement) => box(c, 'Virtual mic → the other side');
-    // Transcription only: nothing is spoken, so nothing passes through either, whatever the stored choices.
-    const only = render(<SoundFlow {...ALL_ON} groups={[g(['transcription'])]} passthroughOn />).container;
-    expect(leg(only, 'otherHears')).toHaveClass('is-off');
-    expect(leg(only, 'passthrough')).toHaveClass('is-off');
-    expect(mic(only)).toHaveClass('is-off');
+    // Transcription only: nothing is spoken; my voice passes by Passthrough's own switch, whatever the other side hears.
+    for (const otherHears of [true, false]) {
+      const only = render(<SoundFlow {...ALL_ON} groups={[g(['transcription'])]} otherHears={otherHears} passthroughOn />).container;
+      expect(leg(only, 'otherHears')).toHaveClass('is-off');
+      expect(leg(only, 'passthrough')).toHaveClass('is-on');
+      expect(mic(only)).toHaveClass('is-on');
+      const quiet = render(<SoundFlow {...ALL_ON} groups={[g(['transcription'])]} otherHears={otherHears} passthroughOn={false} />).container;
+      expect(leg(quiet, 'passthrough')).toHaveClass('is-off');
+      expect(mic(quiet)).toHaveClass('is-off');
+    }
+    // A mode that does not use my side passes nothing.
+    const unused = render(<SoundFlow {...ALL_ON} mine={false} groups={[g(['transcription'])]} passthroughOn />).container;
+    expect(leg(unused, 'passthrough')).toHaveClass('is-off');
+    expect(mic(unused)).toHaveClass('is-off');
     // Text only, with passthrough (or push-to-translate's managed one) on: the same.
     const textOnly = render(<SoundFlow {...ALL_ON} otherHears={false} passthroughOn />).container;
     expect(leg(textOnly, 'otherHears')).toHaveClass('is-off');
@@ -262,6 +272,52 @@ describe('SoundFlow — the notes box', () => {
     expect(leg(container, 'notesMine')).toHaveClass('is-on');
     expect(leg(container, 'notesTheirs')).toHaveClass('is-off');
     expect(box(container, 'Notes')).toHaveClass('is-on');
+  });
+});
+
+// Spec 2026-12-12 per-side Translate §6.1: each row draws its own side's plan. In a mixed session one row reads
+// "Transcribe + translate" and the other "Transcribe", translate and speech off on the off row.
+describe('SoundFlow — each row its own side\'s plan', () => {
+  const MIXED = { mine: [g(['transcription'])], theirs: SPLIT };
+
+  it("draws each row's boxes from its own groups, named with their service", () => {
+    const { container } = render(<SoundFlow {...ALL_ON} groups={MIXED} />);
+    expect(names(container, 'mine').slice(1, 4)).toEqual(['Transcribe', 'Translate', 'Speech']);
+    expect(stagesIn(container, 'mine', 'transcription')).toHaveClass('is-on');
+    expect(stagesIn(container, 'mine', 'translation')).toHaveClass('is-off');
+    expect(stagesIn(container, 'mine', 'speech')).toHaveClass('is-off');
+    expect(stagesIn(container, 'theirs', 'transcription translation')).toHaveClass('is-on');
+    expect(stagesIn(container, 'theirs', 'speech')).toHaveClass('is-on');
+    expect(stagesIn(container, 'mine', 'transcription').querySelector('title')!.textContent).toContain(`Transcribe · ${SERVICE}`);
+    expect(stagesIn(container, 'theirs', 'transcription translation').querySelector('title')!.textContent).toContain(`Transcribe + translate · ${SERVICE}`);
+  });
+
+  it('speaks nothing from the off row: my side off, nothing of mine into the virtual microphone or my ears', () => {
+    const { container } = render(<SoundFlow {...ALL_ON} groups={MIXED} passthroughOn={false} />);
+    expect(leg(container, 'mineTranslate')).toHaveClass('is-off');
+    expect(leg(container, 'otherHears')).toHaveClass('is-off');
+    expect(leg(container, 'meToo')).toHaveClass('is-off');
+    expect(box(container, 'Virtual mic → the other side')).toHaveClass('is-off');
+    // The other side still translates and is heard.
+    expect(leg(container, 'iHear')).toHaveClass('is-on');
+    expect(box(container, 'My playback device')).toHaveClass('is-on');
+  });
+
+  it('with my side off, draws my microphone into the virtual microphone by the Passthrough switch (§6.7)', () => {
+    const { container } = render(<SoundFlow {...ALL_ON} groups={MIXED} otherHears={false} passthroughOn />);
+    expect(leg(container, 'passthrough')).toHaveClass('is-on');
+    expect(box(container, 'Virtual mic → the other side')).toHaveClass('is-on');
+  });
+
+  it('the other side off: nothing into my playback device from their row', () => {
+    const { container } = render(<SoundFlow {...ALL_ON} groups={{ mine: SPLIT, theirs: [g(['transcription'])] }} meToo={false} />);
+    expect(leg(container, 'iHear')).toHaveClass('is-off');
+    expect(leg(container, 'theirTranslate')).toHaveClass('is-off');
+    expect(box(container, 'My playback device')).toHaveClass('is-off');
+    // My side is spoken as before, and I hear it too lights my playback device.
+    expect(leg(container, 'otherHears')).toHaveClass('is-on');
+    const { container: meToo } = render(<SoundFlow {...ALL_ON} groups={{ mine: SPLIT, theirs: [g(['transcription'])] }} />);
+    expect(box(meToo, 'My playback device')).toHaveClass('is-on');
   });
 });
 
@@ -381,8 +437,8 @@ describe('SoundFlow — going to a setting (B-27)', () => {
 
   // An image with focusable controls inside it hides them from a screen reader: with switches it is a group, as with a way in.
   it('is a group with its description when it holds switches but takes you nowhere', () => {
-    const translate: SessionSwitch = { id: 'translate', on: true, disabled: false, dim: false, reason: null, blocked: null, row: { greyed: null, title: null }, flip: vi.fn() };
-    const { container } = render(<SoundFlow {...ALL_ON} switches={{ translate }} />);
+    const translateSpeaker: SessionSwitch = { id: 'translateSpeaker', on: true, disabled: false, dim: false, reason: null, blocked: null, row: { greyed: null, title: null }, flip: vi.fn() };
+    const { container } = render(<SoundFlow {...ALL_ON} switches={{ translateSpeaker }} />);
     const svg = container.querySelector('svg')!;
     expect(svg).toHaveAttribute('role', 'group');
     expect(svg.getAttribute('aria-label')).toMatch(/^Where the sound goes/);
@@ -402,14 +458,14 @@ describe('SoundFlow — the switches on the lines', () => {
     id, on: true, disabled: false, dim: false, reason: null, blocked: null, row: { greyed: null, title: null }, flip: vi.fn(), ...over,
   });
   const ALL: Record<SwitchId, SessionSwitch> = {
-    translate: sw('translate'), otherHears: sw('otherHears'), iHear: sw('iHear'), meToo: sw('meToo'),
+    translateSpeaker: sw('translateSpeaker'), translateParticipant: sw('translateParticipant'), otherHears: sw('otherHears'), iHear: sw('iHear'), meToo: sw('meToo'),
     passthrough: sw('passthrough'), liveNotes: sw('liveNotes'), notesAfter: sw('notesAfter'),
   };
   const at = (container: HTMLElement, id: string) =>
     [...container.querySelectorAll(`[data-switch="${id}"]`)].map((g) => g.getAttribute('transform'));
 
   it.each([
-    ['translate', [213, 51]], ['otherHears', [323, 51]], ['iHear', [323, 181]], ['meToo', [574, 116]],
+    ['translateSpeaker', [213, 51]], ['translateParticipant', [213, 181]], ['otherHears', [323, 51]], ['iHear', [323, 181]], ['meToo', [574, 116]],
     ['passthrough', [260, 14]],
   ] as const)('draws %s on its line', (id, [px, py]) => {
     const { container } = render(<SoundFlow {...ALL_ON} notes={{ on: true }} switches={ALL} />);
@@ -422,14 +478,14 @@ describe('SoundFlow — the switches on the lines', () => {
   });
 
   it('draws a switch only where it is offered', () => {
-    const { container } = render(<SoundFlow {...ALL_ON} switches={{ translate: ALL.translate }} />);
-    expect([...container.querySelectorAll('[data-switch]')].map((g) => g.getAttribute('data-switch'))).toEqual(['translate', 'translate']);
+    const { container } = render(<SoundFlow {...ALL_ON} switches={{ translateSpeaker: ALL.translateSpeaker }} />);
+    expect([...container.querySelectorAll('[data-switch]')].map((g) => g.getAttribute('data-switch'))).toEqual(['translateSpeaker']);
   });
 
   it('names each switch and shows its state', () => {
     render(<SoundFlow {...ALL_ON} notes={{ on: true }} switches={{ ...ALL, iHear: sw('iHear', { on: false }) }} />);
     const names = screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label')).sort();
-    expect(names).toEqual(['I hear', 'I hear it too', 'Live', 'After', 'Passthrough', 'The other side hears', 'Translate'].sort());
+    expect(names).toEqual(['I hear', 'I hear it too', 'Live', 'After', 'Passthrough', 'The other side hears', 'Translate what I say', 'Translate what the other side says'].sort());
     expect(screen.getByRole('switch', { name: 'I hear' })).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByRole('switch', { name: 'Live' })).toHaveAttribute('aria-checked', 'true');
   });
@@ -447,62 +503,60 @@ describe('SoundFlow — the switches on the lines', () => {
     expect(onGo).not.toHaveBeenCalled();
   });
 
-  it('draws Translate on both rows, one focusable, both following one state', () => {
-    const translate = sw('translate');
-    const { container } = render(<SoundFlow {...ALL_ON} onGo={() => {}} switches={{ translate }} />);
-    const pair = [...container.querySelectorAll('[data-switch="translate"]')];
-    expect(pair).toHaveLength(2);
-    expect(at(container, 'translate')).toEqual(['translate(213 51)', 'translate(213 181)']);
-    expect(pair.filter((g) => g.getAttribute('tabindex') === '0')).toHaveLength(1);
-    expect(pair[0]).toHaveAttribute('role', 'switch');
-    expect(pair[1]).toHaveAttribute('aria-hidden', 'true');
-    expect(pair[1]).not.toHaveAttribute('role');
-    expect(screen.getAllByRole('switch')).toHaveLength(1);
-    for (const g of pair) expect(g).toHaveClass('is-on');
-    // A pointer can click the mirror.
-    fireEvent.click(pair[1]);
-    expect(translate.flip).toHaveBeenCalledTimes(1);
-    // Hovering either lights both.
-    fireEvent.mouseEnter(pair[1]);
-    for (const g of pair) expect(g).toHaveClass('is-hover');
-    fireEvent.mouseLeave(pair[1]);
-    for (const g of pair) expect(g).not.toHaveClass('is-hover');
-    fireEvent.mouseEnter(pair[0]);
-    for (const g of pair) expect(g).toHaveClass('is-hover');
+  // Spec 2026-12-12 per-side Translate §6.1: two independent switches, each its own focusable switch, no mirror copy.
+  it("draws each side's own Translate on its row, both focusable, each flipping only its side", () => {
+    const translateSpeaker = sw('translateSpeaker');
+    const translateParticipant = sw('translateParticipant', { on: false });
+    const { container } = render(<SoundFlow {...ALL_ON} onGo={() => {}} switches={{ translateSpeaker, translateParticipant }} />);
+    expect(at(container, 'translateSpeaker')).toEqual(['translate(213 51)']);
+    expect(at(container, 'translateParticipant')).toEqual(['translate(213 181)']);
+    const mine = container.querySelector('[data-switch="translateSpeaker"]')!;
+    const theirs = container.querySelector('[data-switch="translateParticipant"]')!;
+    for (const el of [mine, theirs]) {
+      expect(el).toHaveAttribute('role', 'switch');
+      expect(el).toHaveAttribute('tabindex', '0');
+      expect(el).not.toHaveAttribute('aria-hidden');
+    }
+    expect(screen.getAllByRole('switch')).toHaveLength(2);
+    expect(mine).toHaveClass('is-on');
+    expect(theirs).toHaveClass('is-off');
+    fireEvent.click(theirs);
+    expect(translateParticipant.flip).toHaveBeenCalledTimes(1);
+    expect(translateSpeaker.flip).not.toHaveBeenCalled();
+    fireEvent.keyDown(mine, { key: 'Enter' });
+    expect(translateSpeaker.flip).toHaveBeenCalledTimes(1);
+    expect(translateParticipant.flip).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the focusable Translate on the first row the mode uses', () => {
-    const { container } = render(<SoundFlow {...ALL_ON} mine={false} switches={{ translate: sw('translate') }} />);
-    const pair = [...container.querySelectorAll('[data-switch="translate"]')];
-    expect(pair[0]).toHaveAttribute('aria-hidden', 'true');
-    expect(pair[1]).toHaveAttribute('role', 'switch');
+  it("keeps a side's Translate focusable on a row the mode does not use", () => {
+    render(<SoundFlow {...ALL_ON} mine={false} switches={{ translateSpeaker: sw('translateSpeaker', { dim: true, reason: 'r' }), translateParticipant: sw('translateParticipant') }} />);
+    expect(screen.getAllByRole('switch')).toHaveLength(2);
   });
 
-  it("tells Translate's state in its tip", () => {
-    const { container, rerender } = render(<SoundFlow {...ALL_ON} switches={{ translate: sw('translate') }} />);
-    expect(container.querySelector('[data-switch="translate"] title')!.textContent).toBe('Translate · on. Off means transcribe only; both rows change together.');
-    rerender(<SoundFlow {...ALL_ON} switches={{ translate: sw('translate', { on: false }) }} />);
-    expect(container.querySelector('[data-switch="translate"] title')!.textContent).toBe('Translate · off: this session only transcribes.');
+  it("tells each Translate's own state in its tip", () => {
+    const { container } = render(<SoundFlow {...ALL_ON} switches={{ translateSpeaker: sw('translateSpeaker'), translateParticipant: sw('translateParticipant', { on: false }) }} />);
+    expect(container.querySelector('[data-switch="translateSpeaker"] title')!.textContent).toBe('Translate · on. Off means this side is only transcribed.');
+    expect(container.querySelector('[data-switch="translateParticipant"] title')!.textContent).toBe('Translate · off: this side is only transcribed.');
   });
 
   // Turning Translate off splits a merged box (the Soniox unit now transcribes alone): the switch a keyboard user just
   // flipped stays the same node, so it keeps the focus.
   it('keeps the focused Translate switch, and its focus, when its merged box splits', () => {
-    const focusable = (container: HTMLElement) => container.querySelector<SVGGElement>('[data-switch="translate"][role="switch"]')!;
-    const { container, rerender } = render(<SoundFlow {...ALL_ON} groups={SPLIT} switches={{ translate: sw('translate'), otherHears: sw('otherHears') }} />);
+    const focusable = (container: HTMLElement) => container.querySelector<SVGGElement>('[data-switch="translateSpeaker"][role="switch"]')!;
+    const { container, rerender } = render(<SoundFlow {...ALL_ON} groups={SPLIT} switches={{ translateSpeaker: sw('translateSpeaker'), otherHears: sw('otherHears') }} />);
     const before = focusable(container);
     before.focus();
     expect(document.activeElement).toBe(before);
-    rerender(<SoundFlow {...ALL_ON} groups={[g(['transcription'])]} switches={{ translate: sw('translate', { on: false }), otherHears: sw('otherHears') }} />);
+    rerender(<SoundFlow {...ALL_ON} groups={{ mine: [g(['transcription'])], theirs: SPLIT }} switches={{ translateSpeaker: sw('translateSpeaker', { on: false }), otherHears: sw('otherHears') }} />);
     expect(focusable(container)).toBe(before);
     expect(document.activeElement).toBe(before);
   });
 
   it('puts the switch on the divider inside a merged box', () => {
-    const { container } = render(<SoundFlow {...ALL_ON} groups={[g(['transcription', 'translation']), g(['speech'])]} switches={{ translate: sw('translate'), otherHears: sw('otherHears') }} />);
+    const { container } = render(<SoundFlow {...ALL_ON} groups={[g(['transcription', 'translation']), g(['speech'])]} switches={{ translateSpeaker: sw('translateSpeaker'), otherHears: sw('otherHears') }} />);
     const merged = stagesIn(container, 'mine', 'transcription translation');
     const rect = merged.querySelector('rect')!;
-    const [tx] = at(container, 'translate')[0]!.match(/[\d.]+/)!.map(Number);
+    const [tx] = at(container, 'translateSpeaker')[0]!.match(/[\d.]+/)!.map(Number);
     expect(tx).toBe(213);
     expect(tx).toBeGreaterThan(Number(rect.getAttribute('x')));
     expect(tx).toBeLessThan(Number(rect.getAttribute('x')) + Number(rect.getAttribute('width')));
@@ -528,7 +582,7 @@ describe('SoundFlow — the switches on the lines', () => {
   });
 
   it('draws a kept-but-idle choice dimmed, showing off, and takes no input (a dim switch shows what its row shows)', () => {
-    const reason = 'This session only transcribes.';
+    const reason = 'This side only transcribes.';
     const dim = sw('otherHears', { on: true, dim: true, reason });
     const { container } = render(<SoundFlow {...ALL_ON} switches={{ otherHears: dim }} />);
     const el = container.querySelector('[data-switch="otherHears"]')!;
@@ -546,15 +600,18 @@ describe('SoundFlow — the switches on the lines', () => {
   it('a switch drawn over a box that takes you to a setting flips, and its click or key reaches nothing above the drawing', () => {
     const onGo = vi.fn();
     const outer = vi.fn();
-    const translate = sw('translate');
+    const translateSpeaker = sw('translateSpeaker');
+    const translateParticipant = sw('translateParticipant');
     // A handler above the drawing stands for whatever takes a click or a key that reaches it: it must not.
-    render(<div onClick={outer} onKeyDown={outer}><SoundFlow {...ALL_ON} groups={ONE} onGo={onGo} switches={{ translate }} /></div>);
-    const [first, second] = [...document.querySelectorAll('[data-switch="translate"]')];
+    render(<div onClick={outer} onKeyDown={outer}><SoundFlow {...ALL_ON} groups={ONE} onGo={onGo} switches={{ translateSpeaker, translateParticipant }} /></div>);
+    const first = document.querySelector('[data-switch="translateSpeaker"]')!;
+    const second = document.querySelector('[data-switch="translateParticipant"]')!;
     fireEvent.click(first);
     fireEvent.click(second);
     fireEvent.keyDown(first, { key: ' ' });
     fireEvent.keyDown(first, { key: 'Enter' });
-    expect(translate.flip).toHaveBeenCalledTimes(4);
+    expect(translateSpeaker.flip).toHaveBeenCalledTimes(3);
+    expect(translateParticipant.flip).toHaveBeenCalledTimes(1);
     expect(onGo).not.toHaveBeenCalled();
     expect(outer).not.toHaveBeenCalled();
     // The names in the box under it still go to their settings.
@@ -606,7 +663,7 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
   const sw = (id: SwitchId, over: Partial<SessionSwitch> = {}): SessionSwitch => ({
     id, on: true, disabled: false, dim: false, reason: null, blocked: null, row: { greyed: null, title: null }, flip: vi.fn(), ...over,
   });
-  const IDS: SwitchId[] = ['translate', 'otherHears', 'iHear', 'meToo', 'passthrough', 'liveNotes', 'notesAfter'];
+  const IDS: SwitchId[] = ['translateSpeaker', 'translateParticipant', 'otherHears', 'iHear', 'meToo', 'passthrough', 'liveNotes', 'notesAfter'];
   const all = (over: Partial<SessionSwitch> = {}) => Object.fromEntries(IDS.map((id) => [id, sw(id, over)])) as Record<SwitchId, SessionSwitch>;
   /** Where an element sits: its own coordinates moved by every `translate` around it. */
   const shift = (el: Element) => {
@@ -739,25 +796,26 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
 
     it('draws no page-coloured rect for the switches inside a merged box or the notes box', () => {
       const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} notes={{ on: true }} switches={all()} />);
-      for (const id of ['translate', 'otherHears', 'iHear', 'liveNotes', 'notesAfter'] as const) expect(paints(container, id), id).not.toContain(true);
+      for (const id of ['translateSpeaker', 'translateParticipant', 'otherHears', 'iHear', 'liveNotes', 'notesAfter'] as const) expect(paints(container, id), id).not.toContain(true);
     });
 
     it('keeps the rect for the switches on a line, in the gaps between boxes and on the legs', () => {
       const { container } = render(<SoundFlow {...ALL_ON} groups={APART} notes={{ on: true }} switches={all()} />);
-      for (const id of ['translate', 'otherHears', 'iHear', 'meToo', 'passthrough'] as const) expect(paints(container, id), id).not.toContain(false);
+      for (const id of ['translateSpeaker', 'translateParticipant', 'otherHears', 'iHear', 'meToo', 'passthrough'] as const) expect(paints(container, id), id).not.toContain(false);
     });
 
     it('splits the choice per switch: Translate in the box, the speech switch in the gap', () => {
       const { container } = render(<SoundFlow {...ALL_ON} groups={SPLIT} switches={all()} />);
-      expect(paints(container, 'translate')).toEqual([false, false]);
+      expect(paints(container, 'translateSpeaker')).toEqual([false]);
+      expect(paints(container, 'translateParticipant')).toEqual([false]);
       expect(paints(container, 'otherHears')).toEqual([true]);
       expect(paints(container, 'iHear')).toEqual([true]);
     });
 
     it('still catches a click on a switch inside a box', () => {
-      const flip = sw('translate');
-      const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} switches={{ translate: flip }} />);
-      expect(container.querySelector('[data-switch="translate"] .sound-flow__switch-hit')).not.toBeNull();
+      const flip = sw('translateSpeaker');
+      const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} switches={{ translateSpeaker: flip }} />);
+      expect(container.querySelector('[data-switch="translateSpeaker"] .sound-flow__switch-hit')).not.toBeNull();
     });
 
     it('breaks the dashed divider under a switch drawn on it, and leaves it whole where no switch is', () => {
@@ -777,7 +835,7 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
 
     it('keeps its lock fully inside the merged box, clear of its top and bottom strokes', () => {
       const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} switches={locked()} />);
-      const locks = (['translate', 'otherHears', 'iHear'] as const).flatMap((id) => lockOf(container, id));
+      const locks = (['translateSpeaker', 'translateParticipant', 'otherHears', 'iHear'] as const).flatMap((id) => lockOf(container, id));
       expect(locks).toHaveLength(4);
       for (const l of locks) {
         const side = l.y0 < 100 ? 'mine' : 'theirs';
@@ -803,7 +861,7 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
 
     it('covers the lock with the switch\'s pointer area, so its hover tip reaches the lock', () => {
       const { container } = render(<SoundFlow {...ALL_ON} groups={ONE} notes={{ on: true }} switches={locked()} />);
-      for (const id of ['translate', 'otherHears', 'liveNotes', 'notesAfter'] as const) {
+      for (const id of ['translateSpeaker', 'otherHears', 'liveNotes', 'notesAfter'] as const) {
         const g = container.querySelector(`[data-switch="${id}"]`)!;
         const hit = rectArea(id, g.querySelector('.sound-flow__switch-hit')!);
         const lock = lockArea(id, g.querySelector('.sound-flow__lock')!);
@@ -928,7 +986,7 @@ describe('SoundFlow — nothing drawn over a switch or another name, nothing cut
 // Longest in the locales: Notes "Muistiinpanot" (fi) 82.2; Live "リアルタイム" (ja) 69.0; After "Sesudahnya" (id) 63.2.
 describe('SoundFlow — the notes box lines up with the rows', () => {
   const sw = (id: SwitchId): SessionSwitch => ({ id, on: true, disabled: false, dim: false, reason: null, blocked: null, row: { greyed: null, title: null }, flip: vi.fn() });
-  const ALL_SWITCHES = { translate: sw('translate'), otherHears: sw('otherHears'), iHear: sw('iHear'), liveNotes: sw('liveNotes'), notesAfter: sw('notesAfter') };
+  const ALL_SWITCHES = { translateSpeaker: sw('translateSpeaker'), translateParticipant: sw('translateParticipant'), otherHears: sw('otherHears'), iHear: sw('iHear'), liveNotes: sw('liveNotes'), notesAfter: sw('notesAfter') };
   const centre = (el: Element) => Number(/translate\(([\d.]+)/.exec(el.getAttribute('transform')!)![1]);
   /** A text's x in the drawing's coordinates: a switch's name is drawn in its switch's. */
   const textX = (el: Element) => Number(el.getAttribute('x')) + (el.closest('[data-switch]') ? centre(el.closest('[data-switch]')!) : 0);

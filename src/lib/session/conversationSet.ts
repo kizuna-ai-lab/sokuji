@@ -14,16 +14,26 @@ export interface ConversationInfo {
   models: { asrModel?: string; translationModel?: string; ttsModel?: string };
   /** When the run started (ms since the epoch): the session start an export names. */
   startedAt: number;
+  /**
+   * The sides the run only transcribed while the other side translated (spec 2026-12-12 per-side Translate §8): set
+   * only for such a mixed run, never empty. Absent: every side as `stages` says.
+   */
+  transcribedOnlySides?: readonly LegName[];
 }
 
 /**
  * Whether the run that produced this conversation only transcribed: its frozen stages leave translation out. Fixed
- * when the run started, so it holds after the run stops and whatever the Translate switch says now; false before any
+ * when the run started, so it holds after the run stops and whatever the Translate switches say now; false before any
  * run has put a conversation up (owner, 2026-12-08). `stageIdsFor` is the only place a run's translation stage is
  * null (a line-up with Translate off), so this reads that line-up's flag as the run froze it.
+ *
+ * Asked about one side (`leg`), also whether that side alone only transcribed in a mixed run
+ * (`transcribedOnlySides`). Asked about none, whether the whole run did: a mixed run did not.
  */
-export function transcribedOnly(info: Pick<ConversationInfo, 'stages'> | null): boolean {
-  return info !== null && info.stages.translation === null;
+export function transcribedOnly(info: Pick<ConversationInfo, 'stages' | 'transcribedOnlySides'> | null, leg?: LegName): boolean {
+  if (info === null) return false;
+  if (info.stages.translation === null) return true;
+  return leg !== undefined && info.transcribedOnlySides?.includes(leg) === true;
 }
 
 /** Why the conversation emptied: `clear()` was called, or a new run replaced it. */

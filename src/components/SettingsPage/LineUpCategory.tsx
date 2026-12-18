@@ -30,7 +30,8 @@ import { RUN_STAGES, type LineUp, type RunStage, type StageName } from '../../li
 import { presentProviders } from '../../providers/registry';
 import { providerNameKey } from '../../providers/nameKey';
 import { useStagesToNative } from '../../lib/lineup/useStagesToNative';
-import { lineUpChangedEvent, useLineUpStore, useStoredLocalStages, useTranscriptionOnly } from '../../stores/lineUpStore';
+import { lineUpChangedEvent, useLineUpStore, useStoredLocalStages, useTranslateSide } from '../../stores/lineUpStore';
+import { runningTranslate } from '../../lib/lineup/translateSides';
 import { useModelStatuses, useModelStore } from '../../stores/modelStore';
 import { useNativeModelStatuses, useNativeModelStore } from '../../stores/nativeModelStore';
 import { ALL_LOCAL_STAGES } from '../../lib/lineup/localStages';
@@ -122,8 +123,13 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
   const auth = useAuthContext();
   const mode = useMode();
   const lineUp = useLineUpStore((s) => s.lineUp);
-  // Translate is off (the drawing's switch, spec §8): the session only transcribes (owner, 2026-12-08).
-  const transcriptionOnly = useTranscriptionOnly();
+  // Each side's Translate (the drawing's switches, spec 2026-12-12 per-side Translate §6.4), read for the sides that
+  // run in the mode (§5): a side that does not run neither restricts the transcribers nor greys a card.
+  const mineTranslates = useTranslateSide('speaker');
+  const theirsTranslates = useTranslateSide('participant');
+  const { transcriptionOnly, servesOnly } = runningTranslate(mode, { speaker: mineTranslates, participant: theirsTranslates });
+  /** A running side only transcribes: the transcriber must then work alone. */
+  const anySideOff = transcriptionOnly || servesOnly !== null;
   const entries = useProviderStore((s) => s.entries);
   // What a local card says is read from this device's models: drawn again when a download finishes or is deleted.
   const wasmStatuses = useModelStatuses();
@@ -132,7 +138,8 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
   /**
    * Whether a local provider has no model for a card's stage, for the directions a session runs, as its check asks
    * (owner, 2026-11-28: "Needs a model" is each card's own): recognition in every direction that runs, translation and
-   * speech in the one the session cannot run without (mine, or the other side's when only theirs runs).
+   * speech in the one the session cannot run without (mine, or the other side's when only theirs runs or only theirs
+   * translates, spec 2026-12-12 §7.1).
    */
   const lacksModel = useCallback((id: string, stage: RunStage): boolean => {
     // The pair its check is asked about: the transcriber's, where another provider transcribes (review).
@@ -144,12 +151,13 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
       : useModelStore.getState().resolve(src, tgt, selections, localStages ?? ALL_LOCAL_STAGES));
     const forward = resolve(pair.source, pair.target);
     const reverse = mode === 'speaker' ? null : resolve(pair.target, pair.source);
-    const main = mode === 'participant' && reverse ? reverse : forward;
     const want = MODEL_STAGE[stage];
-    if (want === 'asr') return !main.asr || (mode === 'both' && !reverse?.asr);
+    if (want === 'asr') return (mode !== 'participant' && !forward.asr) || (reverse !== null && !reverse.asr);
+    const theirsOnly = mode === 'participant' || servesOnly === 'participant';
+    const main = theirsOnly && reverse ? reverse : forward;
     return !main[want];
     // The statuses are what the resolution reads: a change to them is a new answer.
-  }, [entries, mode, localStages, wasmStatuses, nativeStatuses]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entries, mode, localStages, wasmStatuses, nativeStatuses, servesOnly]); // eslint-disable-line react-hooks/exhaustive-deps
   const readiness = useProviderStore((s) => s.readiness);
   const target = useSettingsNavigationTarget();
   const navigateToSettings = useNavigateToSettings();
@@ -219,9 +227,10 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
   const moreAfterSetup: ProviderOptionModel = { id: '', name: t('settingsPage.lineup.moreAfterSetup', 'Other services appear here once set up in Accounts and keys.'), footer: true };
 
   const optionsFor = (stage: RunStage): ProviderOptionModel[] => {
-    // Transcribing only, the transcription list offers the services that can transcribe on their own, and the current
-    // choice whatever it is (an older or imported line-up): it stays selected and says so on its card (spec §8.3).
-    const aloneOnly = transcriptionOnly && stage === 'transcription';
+    // A running side transcribing only, the transcription list offers the services that can transcribe on their own,
+    // and the current choice whatever it is (an older or imported line-up): it stays selected and says so on its card
+    // (spec §8.3; per side, spec 2026-12-12 §6.4).
+    const aloneOnly = anySideOff && stage === 'transcription';
     const serving = providers.filter((p) => caps(p.id)?.stages.includes(stage) && (!aloneOnly || transcribesAlone(p) || lineUp?.transcription === p.id));
     const offered = serving.filter(listed);
     const options = offered
@@ -589,7 +598,8 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
 
   // Speech is used this time when a running leg is read aloud; idle, its stage says why and, when a word above can
   // still be switched to hearing, how.
-  const speechIdle = !((hearing.myLegRuns && hearing.otherOn) || (hearing.theirLegRuns && hearing.themOn));
+  // A side that only transcribes reads nothing aloud.
+  const speechIdle = !((hearing.myLegRuns && mineTranslates && hearing.otherOn) || (hearing.theirLegRuns && theirsTranslates && hearing.themOn));
   const canHear = sentenceShown && ((hearing.myLegRuns && !theirs.blocked) || (hearing.theirLegRuns && !mine.blocked));
   const speechUnusedNote = (
     <p className="lineup-stage__unused">
@@ -621,8 +631,8 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
           const partable = joint && !option?.joint;
           const titleOf = (stage: RunStage) => t(`settingsPage.lineup.stages.${stage}`, STAGE_TITLES[stage]);
           const title = joint ? [titleOf(first), ...stages.slice(1).map(stageName)].join(t('settingsPage.lineup.and', ' and ')) : titleOf(first);
-          // Transcribing only, translation and speech are not used; the speech stage is also not used when nothing a
-          // running leg says is read aloud.
+          // Transcribing only (no running side translates), translation and speech are not used; the speech stage is
+          // also not used when nothing a running leg says is read aloud.
           const notUsed = (stage: RunStage) => transcriptionOnly && stage !== 'transcription';
           const idle = (stage: RunStage) => notUsed(stage) || (stage === 'speech' && speechIdle);
           // Why the line-up cannot run a session now, on the card of the stage it is about.
@@ -696,6 +706,15 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
                   </p>
                 );
               })()}
+              {/* One side translates, the other only transcribes: whose words this stage serves (spec 2026-12-12 §6.4),
+                  said once a card, on its translation, else on its speech. */}
+              {servesOnly && (stage === 'translation' || (stage === 'speech' && !stages.includes('translation'))) && (
+                <p className="lineup-stage__joint lineup-stage__serves">
+                  {servesOnly === 'speaker'
+                    ? t('settingsPage.lineup.usedOnlyForMe', 'Used only for what I say this time.')
+                    : t('settingsPage.lineup.usedOnlyForThem', 'Used only for what the other side says this time.')}
+                </p>
+              )}
               {refusalLine(stage)}
               {checkWords(stage)}
               {stageOptions(stage, id, stages)}

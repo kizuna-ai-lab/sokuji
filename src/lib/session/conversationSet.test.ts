@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createVirtualClock } from '../contract/clock';
 import { Conversation } from '../conversation/Conversation';
-import { ConversationSet } from './conversationSet';
+import { ConversationSet, transcribedOnly } from './conversationSet';
 
 const make = (leg: 'speaker' | 'participant', session: string) =>
   new Conversation({ leg, session, languages: { source: 'en', target: 'ja' }, clock: createVirtualClock() });
@@ -89,5 +89,33 @@ describe('ConversationSet', () => {
     set.replace(new Map(), { provider: 'fake', stages: { transcription: 'fake', translation: 'fake', speech: 'fake' }, models: {}, startedAt: 0 });
     set.replace(new Map());
     expect(set.info).toBeNull();
+  });
+});
+
+describe('transcribedOnly per side (spec 2026-12-12 per-side Translate §8)', () => {
+  const full = { transcription: 'soniox', translation: 'soniox', speech: 'soniox' } as const;
+  const alone = { transcription: 'soniox', translation: null, speech: null } as const;
+
+  it('no run: nothing was only transcribed', () => {
+    expect(transcribedOnly(null)).toBe(false);
+    expect(transcribedOnly(null, 'speaker')).toBe(false);
+  });
+
+  it('a run that only transcribed: every side, asked or not', () => {
+    expect(transcribedOnly({ stages: alone })).toBe(true);
+    expect(transcribedOnly({ stages: alone }, 'speaker')).toBe(true);
+    expect(transcribedOnly({ stages: alone }, 'participant')).toBe(true);
+  });
+
+  it('a mixed run: the side it names, and the run as a whole is not', () => {
+    const info = { stages: full, transcribedOnlySides: ['speaker'] as const };
+    expect(transcribedOnly(info)).toBe(false);
+    expect(transcribedOnly(info, 'speaker')).toBe(true);
+    expect(transcribedOnly(info, 'participant')).toBe(false);
+  });
+
+  it('a run that translated both sides (an older record names no sides): none', () => {
+    expect(transcribedOnly({ stages: full }, 'speaker')).toBe(false);
+    expect(transcribedOnly({ stages: full }, 'participant')).toBe(false);
   });
 });

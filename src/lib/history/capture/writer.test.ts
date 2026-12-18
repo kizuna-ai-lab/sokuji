@@ -110,6 +110,24 @@ describe('the history writer', () => {
     expect(port.calls[3][1]).toEqual({ recordId: 'run-0001-aaaa', origin: { service: 'fake', kind: 'live' }, textKind: 'original' });
   });
 
+  // Per-side Translate (spec 2026-12-12 §8): a mixed run's record names the side that was only transcribed, and each
+  // leg says whether it was translated.
+  it('records which side was only transcribed in a mixed run, and leaves an older shape for one that was not', async () => {
+    start('run-0001-aaaa', { info: { ...FAKE_INFO, transcribedOnlySides: ['speaker'] } });
+    await writer.settled();
+    expect(lastArg('openRecord').services).toEqual({ provider: 'fake', stages: FAKE_INFO.stages, transcribedOnlySides: ['speaker'], models: {} });
+    const legsPut = port.calls.filter((c) => c[0] === 'putLeg').map((c) => [c[1].leg, c[1].translated]);
+    expect(legsPut).toEqual([['speaker', false], ['participant', true]]);
+  });
+
+  it('a run that only transcribed writes no side, and neither leg as translated', async () => {
+    const stages = { transcription: 'fake', translation: null, speech: null };
+    start('run-0001-aaaa', { info: { ...FAKE_INFO, stages } });
+    await writer.settled();
+    expect(lastArg('openRecord').services).not.toHaveProperty('transcribedOnlySides');
+    expect(port.calls.filter((c) => c[0] === 'putLeg').map((c) => c[1].translated)).toEqual([false, false]);
+  });
+
   it('stores the provider of each stage in the record: a local run with Bing and Edge', async () => {
     const stages = { transcription: 'local_inference', translation: 'bing', speech: 'edge' };
     start('run-0001-aaaa', { info: { provider: 'local_inference', stages, models: { asrModel: 'm' }, startedAt: 0 } });
@@ -191,6 +209,20 @@ describe('the history writer', () => {
     await writer.settled();
     expect(lastArg('createTranscript')).toEqual(expect.objectContaining({ textKind: 'translation' }));
     expect(allSentences().map((s) => [s.n, s.text, s.language])).toEqual([[1, 'Can we ship by Wednesday?', 'ja']]);
+  });
+
+  // Per-side Translate: in a mixed run whose translating side gives no original text (Granite Speech translating
+  // speech itself), the side that was only transcribed still gives its original, and its sentences are cut from it.
+  it('cuts the original of a side that was only transcribed, even when the session gives no original text', async () => {
+    facts = { ...facts, originalText: false };
+    start('run-0001-aaaa', { info: { ...FAKE_INFO, transcribedOnlySides: ['participant'] } });
+    sayTranslation('speaker', 1, 'Can we ship by Wednesday?');
+    say('participant', 1, 'Yes.');
+    await writer.settled();
+    expect(allSentences().map((s) => [s.n, s.side, s.text, s.language])).toEqual([
+      [1, 'mine', 'Can we ship by Wednesday?', 'ja'],
+      [2, 'other', 'Yes.', 'ja'],
+    ]);
   });
 
   it('numbers sentences across legs in the order they were cut and never cuts a translation', async () => {

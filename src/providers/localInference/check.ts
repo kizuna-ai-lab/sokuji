@@ -1,4 +1,5 @@
 import { guardAstCrossStage } from '../../services/providers/astGuard';
+import type { LegName } from '../../lib/conversation/types';
 import type { CheckContext, CheckResult } from '../../lib/provider/types';
 import type { Selections } from '../../lib/local-inference/selection/types';
 import { ALL_LOCAL_STAGES } from '../../lib/lineup/localStages';
@@ -42,6 +43,12 @@ export const LOCAL_MODELS_MISSING = 'local_models_missing';
  * model is asked for: each leg that runs needs a recognition model for its
  * own source, and a leg that lacks one is named by that source (`no_asr`,
  * the code `build` refuses the same gap with).
+ *
+ * In a Both run where one side only transcribes (`ctx.legStages`, spec
+ * 2026-12-12 per-side Translate §7.3), a leg whose stages hold no
+ * translation asks for no translation model: the mandatory direction is the
+ * first leg (speaker first) whose side still translates, and the other leg
+ * needs its recognition, as the reverse leg of Both does today.
  */
 export async function checkLocalInference(
   s: LocalInferenceSettings,
@@ -69,6 +76,9 @@ export async function checkLocalInference(
   };
 
   const participantOnly = ctx.legs.length === 1 && ctx.legs[0] === 'participant';
+  // Whether this provider translates in a leg: every leg unless the legs run different plans (a side that only
+  // transcribes), then only a leg whose own stages hold translation.
+  const translatesIn = (leg: LegName): boolean => !ctx.legStages || (ctx.legStages[leg]?.includes('translation') ?? false);
 
   // This provider transcribes and another translates what it heard: each leg that runs needs a recognition model for
   // its own source, and no translation model. Nothing is translated here, so no AST guard applies.
@@ -88,7 +98,6 @@ export async function checkLocalInference(
   const participant = ctx.legs.includes('participant')
     ? guarded(ctx.pair.target, ctx.pair.source)
     : undefined;
-  const mandatory = participantOnly ? participant : speaker;
 
   // Another provider transcribes and this one translates what it heard: each leg that runs needs the translation
   // of its own direction, and no recognition model.
@@ -104,27 +113,38 @@ export async function checkLocalInference(
       code: LOCAL_MODELS_MISSING,
       params: { stage: 'translation' },
     });
-    if (ctx.legs.includes('speaker') && !translates(speaker)) return missing(false);
-    if (participant && !translates(participant)) return missing(participantOnly ? false : true);
+    if (ctx.legs.includes('speaker') && translatesIn('speaker') && !translates(speaker)) return missing(false);
+    if (participant && translatesIn('participant') && !translates(participant)) return missing(participantOnly ? false : true);
     return { ok: true };
   }
 
+  // The leg whose models must all resolve: the participant's when it runs alone, else the first leg whose side
+  // translates (the speaker's unless that side only transcribes).
+  const mandatoryLeg: LegName = participantOnly ? 'participant'
+    : ctx.legs.find((leg) => translatesIn(leg)) ?? 'speaker';
+  const mandatory = mandatoryLeg === 'participant' ? participant : speaker;
   // `reason` is diagnostic English; `code` is what a surface words (plan 1e-3a ruling 4).
   if (!mandatory?.asr || !mandatory?.translation) {
     return {
       ok: false,
-      reason: 'Required models are not available for the selected language pair.',
+      reason: `Required models are not available for the ${mandatoryLeg === 'participant' && !participantOnly ? 'reverse' : 'selected'} language pair.`,
       code: LOCAL_MODELS_MISSING,
       params: { stage: mandatory?.asr ? 'translation' : 'asr' },
     };
   }
-  if (participant && !participantOnly && !participant.asr) {
+  // Every other leg that runs needs its recognition: `build` refuses a direction without one, and runs one without
+  // translation transcription-only.
+  for (const leg of ctx.legs) {
+    if (leg === mandatoryLeg) continue;
+    const found = leg === 'participant' ? participant : speaker;
+    if (found?.asr) continue;
+    const source = leg === 'participant' ? ctx.pair.target : ctx.pair.source;
     return {
       ok: false,
-      reason: 'Required models are not available for the reverse language pair.',
+      reason: `Required models are not available for the ${leg === 'participant' ? 'reverse' : 'selected'} language pair.`,
       // The code `build` uses for the same gap (config.ts).
       code: 'no_asr',
-      params: { source: ctx.pair.target },
+      params: { source },
     };
   }
   return { ok: true };

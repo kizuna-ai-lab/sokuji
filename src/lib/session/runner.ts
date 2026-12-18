@@ -10,8 +10,8 @@ import type { LegName } from '../conversation/types';
 import type { RunNoticeCode } from './codes';
 import { ConversationSet, type ConversationInfo } from './conversationSet';
 import { guardPorts, type ControlMethod, type RunnerDeps } from './ports';
-import { apiErrorType, LegOpenError, RefusedError, retentionFor, Run, type RunHost } from './run';
-import type { LegState, RunEnd, RunState } from './types';
+import { apiErrorType, LegOpenError, RefusedError, retentionFor, Run, transcribedOnlySidesOf, type RunHost } from './run';
+import type { LegState, RunEnd, RunShape, RunState } from './types';
 import type { Payer } from '../run/types';
 
 /** The payer a run was started with, for the state the panel reads while it runs; nothing for a run with none (not a member). */
@@ -38,6 +38,12 @@ export interface Runner {
   sendText(text: string): void;
   /** Empties the conversation, and the queued audio with it. */
   clear(): void;
+}
+
+/** The start event's `transcribed_only_sides`: the sides of a mixed run that only transcribed (spec 2026-12-12 §8). */
+function transcribedOnlyProperty(shape: Pick<RunShape, 'legs' | 'plan' | 'legPlans' | 'translateSides'>): { transcribed_only_sides?: LegName[] } {
+  const sides = transcribedOnlySidesOf(shape);
+  return sides ? { transcribed_only_sides: sides } : {};
 }
 
 export function createRunner(rawDeps: RunnerDeps): Runner {
@@ -292,6 +298,7 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
       transport: run.transport,
       platform: deps.platform,
       channels: [...shape.legs],
+      ...transcribedOnlyProperty(shape),
     });
     // Once per run, at the step to running, as the session's own start (spec 2026-10-22 §3.6): the kind, never the title.
     if (shape.frames) {

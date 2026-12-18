@@ -1344,7 +1344,7 @@ describe('MainPanel under the translations-only display mode', () => {
    * transcription-only run's shape freezes them: the real run does so (`app/session.transcriptionOnly.test.ts`), which
    * the fake here cannot be made to do.
    */
-  async function runOnce(container: HTMLElement, transcribedOnly: boolean): Promise<void> {
+  async function runOnce(container: HTMLElement, transcribedOnly: boolean | readonly ('speaker' | 'participant')[]): Promise<void> {
     await start(container);
     playFirstExchange();
     await click(container, () => expect(runner().state.getState().phase).toBe('idle'));
@@ -1353,7 +1353,10 @@ describe('MainPanel under the translations-only display mode', () => {
     const info = conversation.info!;
     const legs = new Map(conversation.snapshot().map((leg) => [leg.leg, conversation.get(leg.leg)!] as const));
     act(() => {
-      conversation.replace(legs, { ...info, stages: transcribedOnly ? { ...info.stages, translation: null, speech: null } : info.stages });
+      conversation.replace(legs, typeof transcribedOnly === 'boolean'
+        ? { ...info, stages: transcribedOnly ? { ...info.stages, translation: null, speech: null } : info.stages }
+        // A mixed run (spec 2026-12-12 per-side Translate): the record names the side that only transcribed.
+        : { ...info, transcribedOnlySides: transcribedOnly });
       clock.advance(VIEW_INTERVAL_MS);
     });
   }
@@ -1390,6 +1393,37 @@ describe('MainPanel under the translations-only display mode', () => {
     expect(speakerButtonMode(container)).toBe('translation');
   });
 
+  // Per-side Translate (spec 2026-12-12 §7.3): in a mixed run each side shows by its own fact.
+  it('a mixed run: my side, only transcribed, shows its original; the toolbar button says so for my side alone', async () => {
+    const { container } = await renderPanel();
+    await runOnce(container, ['speaker']);
+    expect(rowTexts(container)).toContain(ORIGINAL);
+    expect(rowTexts(container)).not.toContain(TRANSLATION);
+    expect(speakerButtonMode(container)).toBe('source');
+    expect(useSettingsStore.getState().speakerDisplayMode).toBe('translation');
+  });
+
+  it('a mixed run where only the other side was transcribed: my side keeps its translations', async () => {
+    const { container } = await renderPanel();
+    await runOnce(container, ['participant']);
+    expect(rowTexts(container)).toContain(TRANSLATION);
+    expect(rowTexts(container)).not.toContain(ORIGINAL);
+    expect(speakerButtonMode(container)).toBe('translation');
+  });
+
+  // Spec §9: it is the run on screen that says so, not the switches now.
+  it('a past mixed run keeps each side as it ran after the switches change', async () => {
+    const { container } = await renderPanel();
+    act(() => { useLineUpStore.setState({ lineUp: { ...lineUp(false), translateBySide: { speaker: false, participant: true } } }); });
+    await runOnce(container, ['speaker']);
+    expect(rowTexts(container)).toContain(ORIGINAL);
+    // My side back on, the other side off: the run on screen still had my side only transcribed.
+    act(() => { useLineUpStore.setState({ lineUp: { ...lineUp(false), translateBySide: { speaker: true, participant: false } } }); });
+    expect(rowTexts(container)).toContain(ORIGINAL);
+    expect(rowTexts(container)).not.toContain(TRANSLATION);
+    expect(speakerButtonMode(container)).toBe('source');
+  });
+
   describe('in the Focus view', () => {
     const focusLines = (container: HTMLElement) => [...container.querySelectorAll('.focus-list .focus-line')].map((el) => el.textContent);
     afterEach(() => {
@@ -1421,6 +1455,17 @@ describe('MainPanel under the translations-only display mode', () => {
       expect(focusLines(container)).toEqual([ORIGINAL]);
       expect(speakerButtonMode(container)).toBe('source');
       expect(useFocusViewStore.getState().conversation.mine).toBe('translation');
+    });
+
+    it('a mixed run with my side only transcribed: Focus draws my original big, even under both', async () => {
+      act(() => {
+        useConversationDisplayStore.setState({ view: 'focus', compactMode: false });
+        useFocusViewStore.setState({ conversation: { ...FOCUS_DEFAULTS.conversation, mine: 'both' } });
+      });
+      const { container } = await renderPanel();
+      await runOnce(container, ['speaker']);
+      expect(focusLines(container)).toEqual([ORIGINAL]);
+      expect(container.querySelector('.focus-line--big')?.textContent).toBe(ORIGINAL);
     });
 
     // PR review: under the default "both" the translation was the big side, and a run that only transcribed has none,

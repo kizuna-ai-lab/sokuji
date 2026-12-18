@@ -9,7 +9,9 @@ import type { RunStage } from '../lineup/types';
 import { planOf, shapeWith, stubProvider, transcribingPlan, withWhole } from '../plan/testing';
 import { sonioxProvider } from '../../providers/soniox/provider';
 import { SONIOX_DEFAULTS } from '../../providers/soniox/settings';
-import { capabilitiesAlone, unitsOf } from '../plan/wholeUnit';
+import { capabilitiesAlone, unitsOf, wholePlan } from '../plan/wholeUnit';
+import { kizunaSonioxProvider } from '../../providers/soniox/kizuna';
+import { sonioxRolesFloorMicroUsd } from '../../providers/soniox/kizunaBudget';
 import { compose } from '../plan/compose';
 import { transcribesOnly } from '../plan/read';
 import type { PlannedUnit, RunPlan } from '../plan/types';
@@ -293,6 +295,38 @@ describe('balanceRefusal and the gate (Stage 2 Kizuna Soniox, rulings 5, 6)', ()
     expect(balanceRefusal(input({ textOnly: true, participantSpeech: false }))).toBeNull();
   });
 
+  describe('one side only transcribing (spec 2026-12-12 per-side Translate)', () => {
+    // Kizuna AI's Soniox with shared Both on: both sides translating would ask mix_stt + mix_tts (12 500 µUSD); a
+    // mixed run is always split, so its own roles are dearer.
+    const full = wholePlan(kizunaSonioxProvider);
+    const alone = transcribingPlan({ ...full.units[0], stages: ['transcription'] });
+    const settings = { ...SONIOX_DEFAULTS, region: 'us' as const, bothModeSharedSession: true };
+    const mixed = (speaker: boolean, participant: boolean) => ({
+      plan: full,
+      legPlans: { speaker: speaker ? full : alone, participant: participant ? full : alone },
+      translateSides: { speaker, participant },
+      accounts: { kizunaai_soniox: { settings, credentials: {} } },
+      legs: ['speaker', 'participant'] as const,
+      textOnly: false,
+      participantSpeech: false,
+      account: known(15_000),
+    });
+
+    it.each([
+      [false, true, ['spk_stt', 'par_stt']],
+      [true, false, ['spk_stt', 'spk_tts', 'par_stt']],
+    ] as const)('speaker %s, participant %s: the floor is that of the roles the run asks for, %j', (speaker, participant, roles) => {
+      const floor = sonioxRolesFloorMicroUsd(roles);
+      expect(floor).toBe(16_667);
+      expect(balanceRefusal(mixed(speaker, participant))).toMatchObject({ code: BALANCE_BELOW_FLOOR, message: expect.stringContaining(`(${floor} µUSD)`) });
+      expect(balanceRefusal({ ...mixed(speaker, participant), account: known(floor) })).toBeNull();
+    });
+
+    it('both on keeps the shared floor', () => {
+      expect(balanceRefusal({ ...mixed(true, true), legPlans: undefined, translateSides: undefined })).toBeNull();
+    });
+  });
+
   it("is the gate's last refusal: the participant's comes first", () => {
     expect(gate(shape({ provider: leased, legs: ['participant'], pair: { source: AUTO, target: 'en' }, account: known(0) }), 'electron'))
       .toMatchObject({ code: 'participant_unsupported' });
@@ -547,5 +581,47 @@ describe('a plan that only transcribes', () => {
           .toMatchObject({ code: 'participant_unsupported', leg: 'participant' });
       }
     });
+  });
+});
+
+// Spec 2026-12-12 per-side Translate §9: the gate asks each leg what its own side runs.
+describe('the gate with one side only transcribing', () => {
+  const lineUp = { transcription: 'soniox', translation: 'soniox', speech: 'soniox' };
+  const translating = compose(lineUp, { providers: [sonioxProvider], settings: () => SONIOX_DEFAULTS }) as RunPlan;
+  const alone = compose({ ...lineUp, transcriptionOnly: true }, { providers: [sonioxProvider], settings: () => SONIOX_DEFAULTS }) as RunPlan;
+  const accounts = { soniox: { settings: SONIOX_DEFAULTS, credentials: {} } };
+  const mixed = (sides: Record<LegName, boolean>, patch: Partial<RunShape> = {}): RunShape => ({
+    ...shape(),
+    plan: sides.speaker || sides.participant ? translating : alone,
+    legPlans: { speaker: sides.speaker ? translating : alone, participant: sides.participant ? translating : alone },
+    translateSides: sides,
+    accounts,
+    lineUp,
+    legs: ['speaker', 'participant'],
+    ...patch,
+  });
+  const MINE_OFF = { speaker: false, participant: true };
+  const THEIRS_OFF = { speaker: true, participant: false };
+
+  it('lets a mixed Both run through either way, on a pair both legs run', () => {
+    expect(gate(mixed(MINE_OFF), 'electron')).toBeNull();
+    expect(gate(mixed(THEIRS_OFF), 'electron')).toBeNull();
+  });
+
+  it('D20 per side: my language detected stops the other side\'s leg only while it translates into it', () => {
+    const detected = { pair: { source: AUTO, target: 'en' } };
+    expect(gate(mixed(THEIRS_OFF, detected), 'electron')).toBeNull();
+    expect(gate(mixed(MINE_OFF, detected), 'electron')).toMatchObject({ code: 'participant_unsupported', leg: 'participant' });
+  });
+
+  it("the other side's leg, only transcribing, is asked only whether the transcriber hears their language", () => {
+    expect(gate(mixed(THEIRS_OFF, { pair: { source: AUTO, target: 'xx' } }), 'electron'))
+      .toMatchObject({ code: 'participant_unsupported', leg: 'participant', message: 'soniox does not hear xx.' });
+  });
+
+  it('face-to-face asked with either side off is refused with the face-to-face notice', () => {
+    for (const sides of [MINE_OFF, THEIRS_OFF]) {
+      expect(gate(mixed(sides, { faceToFaceAsked: true }), 'electron')).toMatchObject({ code: 'lineup_face_to_face_transcribing_only' });
+    }
   });
 });

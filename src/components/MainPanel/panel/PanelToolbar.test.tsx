@@ -69,7 +69,7 @@ vi.mock('../../../utils/environment', async (importOriginal) => ({
   isElectron: () => env.electron,
 }));
 
-const renderToolbar = (legs: readonly LegName[], over: Partial<{ hasConversation: boolean; onClear(): void; transcribesOnly: boolean }> = {}) =>
+const renderToolbar = (legs: readonly LegName[], over: Partial<{ hasConversation: boolean; onClear(): void; transcribesOnly: boolean; transcribedOnlySides: readonly LegName[] }> = {}) =>
   render(
     <PanelToolbar
       legs={legs}
@@ -77,6 +77,7 @@ const renderToolbar = (legs: readonly LegName[], over: Partial<{ hasConversation
       hasConversation={over.hasConversation ?? true}
       onClear={over.onClear ?? vi.fn()}
       transcribesOnly={over.transcribesOnly}
+      transcribedOnlySides={over.transcribedOnlySides}
     />,
   );
 
@@ -154,6 +155,23 @@ describe('PanelToolbar — a conversation whose run only transcribed', () => {
     const last = exportCalls[exportCalls.length - 1];
     expect(last.speakerMode).toBe('source');
     expect(last.participantMode).toBe('source');
+  });
+
+  it('in the Focus view, says what Focus draws for a side that only transcribed: its original, even when set to both', () => {
+    useConversationDisplayStore.setState({ view: 'focus', compactMode: false });
+    useFocusViewStore.setState({ conversation: { ...FOCUS_DEFAULTS.conversation, mine: 'both', theirs: 'both' } });
+    const { container } = renderToolbar(['speaker', 'participant'], { transcribedOnlySides: ['speaker'] });
+    expect(shown(container, 'speaker')).toBe('source');
+    // The side that translated keeps its choice.
+    expect(shown(container, 'participant')).toBe('both');
+    expect(useFocusViewStore.getState().conversation.mine).toBe('both');
+  });
+
+  it('outside the Focus view, a side that only transcribed and is set to both still shows both (both lines are the original)', () => {
+    useSettingsStore.setState({ speakerDisplayMode: 'both', participantDisplayMode: 'translation' });
+    const { container } = renderToolbar(['speaker', 'participant'], { transcribedOnlySides: ['speaker', 'participant'] });
+    expect(shown(container, 'speaker')).toBe('both');
+    expect(shown(container, 'participant')).toBe('source');
   });
 
   it('shows the stored mode where the run translated', () => {

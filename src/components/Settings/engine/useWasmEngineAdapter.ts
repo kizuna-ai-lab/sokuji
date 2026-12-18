@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { ALL_LOCAL_STAGES, unservedStages, type LocalStages } from '../../../lib/lineup/localStages';
-import { useStoredLocalStages } from '../../../stores/lineUpStore';
+import { useStoredLocalStages, useTranslateSide } from '../../../stores/lineUpStore';
 import {
   useModelStore, useModelStatuses, useWebGPUAvailable, useDeviceFeatures,
 } from '../../../stores/modelStore';
@@ -43,6 +43,9 @@ export function useWasmEngineAdapter(isSessionActive: boolean, override: WasmEng
   // would let the resolver answer with Bing or Edge, a value the list does not offer).
   const storedStages = useStoredLocalStages();
   const stages: Readonly<LocalStages> = storedStages ?? ALL_LOCAL_STAGES;
+  // A side that only transcribes runs its recognition model alone (spec 2026-12-12 per-side Translate §7.3).
+  const mineTranslates = useTranslateSide('speaker');
+  const theirsTranslates = useTranslateSide('participant');
 
   return useMemo<EngineAdapter>(() => {
     const speaker = directionKey(sourceLanguage, targetLanguage);
@@ -111,13 +114,14 @@ export function useWasmEngineAdapter(isSessionActive: boolean, override: WasmEng
       },
       // A direction's TTS slot shows only while that leg speaks: the participant's (#619), and mine (owner, 2026-11-18).
       stagesFor: (_dir, isSpeaker): Stage[] => {
+        const translates = isSpeaker ? mineTranslates : theirsTranslates;
         const speaks = isSpeaker ? override.speakerSpeaks !== false : Boolean(override.participantSpeaks);
-        const shown: Stage[] = speaks ? ['asr', 'translation', 'tts'] : ['asr', 'translation'];
+        const shown: Stage[] = !translates ? ['asr'] : speaks ? ['asr', 'translation', 'tts'] : ['asr', 'translation'];
         // A stage another provider serves has no slot here: no model of this machine runs for it.
         const elsewhere = unservedStages(stages);
         return shown.filter((stage) => !elsewhere.includes(stage));
       },
       disabled: isSessionActive,
     };
-  }, [sourceLanguage, targetLanguage, selections, modelStatuses, webgpuAvailable, deviceFeatures, override, isSessionActive, stages]);
+  }, [sourceLanguage, targetLanguage, selections, modelStatuses, webgpuAvailable, deviceFeatures, override, isSessionActive, stages, mineTranslates, theirsTranslates]);
 }

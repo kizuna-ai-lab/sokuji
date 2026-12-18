@@ -1191,3 +1191,67 @@ describe('saved', () => {
     await loading;
   });
 });
+
+// Spec 2026-12-12 per-side Translate §4: each side's Translate setting is its own.
+describe('per-side Translate', () => {
+  it('flips one side only and writes the per-side field while the sides differ', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: true });
+    expect(await useLineUpStore.getState().setSideTranslate('speaker', false)).toBe(true);
+    expect(stored.get(LINEUP_KEY)).toEqual({
+      version: 2,
+      stages: { ...soniox, transcriptionOnly: false, translateBySide: { speaker: false, participant: true } },
+    });
+    expect(await useLineUpStore.getState().setSideTranslate('speaker', true)).toBe(true);
+    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: { ...soniox, transcriptionOnly: false } });
+  });
+
+  it('writes transcriptionOnly true only when both sides are off, and false when one turns back on', async () => {
+    useLineUpStore.setState({ lineUp: soniox, stored: true });
+    await useLineUpStore.getState().setSideTranslate('speaker', false);
+    expect(await useLineUpStore.getState().setSideTranslate('participant', false)).toBe(true);
+    expect(stored.get(LINEUP_KEY)).toEqual({ version: 2, stages: { ...soniox, transcriptionOnly: true } });
+    expect(await useLineUpStore.getState().setSideTranslate('participant', true)).toBe(true);
+    expect(stored.get(LINEUP_KEY)).toEqual({
+      version: 2,
+      stages: { ...soniox, transcriptionOnly: false, translateBySide: { speaker: false, participant: true } },
+    });
+  });
+
+  it('refuses to turn a side off when the transcriber cannot transcribe alone, and is refused during a run', async () => {
+    const palabra = { transcription: 'palabraai', translation: 'palabraai', speech: 'palabraai', summarisation: null };
+    useLineUpStore.setState({ lineUp: palabra, stored: true });
+    expect(await useLineUpStore.getState().setSideTranslate('speaker', false)).toBe(false);
+    expect(stored.get(LINEUP_KEY)).toBeUndefined();
+    useLineUpStore.setState({ lineUp: soniox, stored: true, locked: true });
+    expect(await useLineUpStore.getState().setSideTranslate('speaker', false)).toBe(false);
+    expect(stored.get(LINEUP_KEY)).toBeUndefined();
+  });
+
+  // Spec §4, §9: an older app reads what this one writes. Its check of a stored line-up (v0.56.0 to v0.58.0's
+  // `isStoredLineUp`, which knows no `translateBySide`) is kept here as it was; it reads unknown fields as nothing.
+  it('writes a line-up the older check still accepts, in every combination', async () => {
+    const STAGES = ['transcription', 'translation', 'speech', 'summarisation'] as const;
+    const olderAccepts = (value: unknown): boolean => {
+      if (!value || typeof value !== 'object') return false;
+      const v = value as { version?: unknown; stages?: Record<string, unknown> };
+      if ((v.version !== 1 && v.version !== 2) || !v.stages || typeof v.stages !== 'object') return false;
+      if (v.stages.transcriptionOnly !== undefined && typeof v.stages.transcriptionOnly !== 'boolean') return false;
+      return STAGES.every((st) => v.stages![st] === null || typeof v.stages![st] === 'string');
+    };
+    useLineUpStore.setState({ lineUp: soniox, stored: true });
+    // Each step and what the older app reads it as: Translate off only when both sides are.
+    for (const [side, on, olderOff] of [['speaker', false, false], ['participant', false, true], ['speaker', true, false], ['participant', true, false]] as const) {
+      expect(await useLineUpStore.getState().setSideTranslate(side, on)).toBe(true);
+      const written = stored.get(LINEUP_KEY) as { stages: { transcriptionOnly?: boolean } };
+      expect(olderAccepts(written)).toBe(true);
+      expect(written.stages.transcriptionOnly).toBe(olderOff);
+    }
+  });
+
+  it('rejects a malformed per-side field when loading', async () => {
+    stored.set(LINEUP_KEY, { version: 2, stages: { ...soniox, translateBySide: { speaker: 'no', participant: true } } });
+    stored.set('settings.common.provider', 'soniox');
+    await useLineUpStore.getState().load();
+    expect(useLineUpStore.getState().stored).toBe(false);
+  });
+});

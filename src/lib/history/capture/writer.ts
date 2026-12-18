@@ -10,7 +10,7 @@
 import type { StoreApi } from 'zustand/vanilla';
 import type { Clock } from '../../contract/clock';
 import type { Leg, LegName, Segment } from '../../conversation/types';
-import type { ConversationSet } from '../../session/conversationSet';
+import { transcribedOnly, type ConversationSet } from '../../session/conversationSet';
 import type { RunState } from '../../session/types';
 import type { HistoryPort } from '../port';
 import type { HistorySegment, HistorySentenceInput } from '../types';
@@ -108,6 +108,11 @@ interface Rec {
   id: string;
   startedAt: number;
   facts: CaptureFacts;
+  /**
+   * The sides the run only transcribed (per-side Translate): they give their original even where the session gives
+   * none (`facts.originalText` false), so their sentences are cut from it.
+   */
+  transcribedOnly: ReadonlySet<LegName>;
   transcriptId: number | null;
   nextNumber: number;
   segments: Map<string, Tracked>;
@@ -235,7 +240,7 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
     const targetLanguage = speaker ? speaker.languages.target : participant?.languages.source ?? '';
     const models = Object.fromEntries(Object.entries(info?.models ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string'));
     const r: Rec = {
-      id: session, startedAt: clock.now(), facts, transcriptId: null, nextNumber: 1,
+      id: session, startedAt: clock.now(), facts, transcribedOnly: new Set(info?.transcribedOnlySides ?? []), transcriptId: null, nextNumber: 1,
       segments: new Map(), noticesWritten: new Set(), failedSegments: new Map(), failedNotices: new Map(), unsent: [], unrevised: new Map(), dropped: new Set(), undropped: new Set(), undroppedSegments: new Set(), revisedTo: new Map(),
       failures: new Map(), holdUntil: new Map(), givenUp: false, told: false,
     };
@@ -246,13 +251,20 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
     deps.recorder?.prepare(session, r.startedAt);
     send(r, 'record', () => port.openRecord({
       id: session, startedAt: r.startedAt, mode: facts.mode, myLanguage, targetLanguage,
-      services: { provider: info?.provider ?? '', ...(info ? { stages: info.stages } : {}), models }, appVersion: facts.appVersion,
+      services: {
+        provider: info?.provider ?? '', ...(info ? { stages: info.stages } : {}),
+        // A mixed run (spec 2026-12-12 per-side Translate §8): the side that was only transcribed.
+        ...(info?.transcribedOnlySides?.length ? { transcribedOnlySides: [...info.transcribedOnlySides] } : {}),
+        models,
+      }, appVersion: facts.appVersion,
     }).then(() => { deps.recorder?.begin(session, r.startedAt); }), () => { deps.recorder?.drop(session); });
     for (const leg of legs) {
       const c = facts.legs[leg.leg];
       send(r, 'record', () => port.putLeg({
         recordId: session, leg: leg.leg, languages: leg.languages,
-        input: c?.input ?? null, inputName: c?.inputName ?? null, inputId: c?.inputId ?? null, translated: true, spoken: c?.spoken ?? false,
+        input: c?.input ?? null, inputName: c?.inputName ?? null, inputId: c?.inputId ?? null,
+        // Whether this side was translated in the run (a side with Translate off was only transcribed).
+        translated: !transcribedOnly(info ?? null, leg.leg), spoken: c?.spoken ?? false,
       }));
     }
     send(r, 'record', () => port.createTranscript({
@@ -306,7 +318,6 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
   function sync(r: Rec, legs: readonly Leg[], last = false): void {
     if (r.givenUp) return;
     const now = clock.now();
-    const cutSide = r.facts.originalText ? 'source' : 'translation';
     const speakerInput = r.facts.legs.speaker;
     const participantInput = r.facts.legs.participant;
     const sameInput = !!speakerInput && !!participantInput && speakerInput.input === participantInput.input
@@ -321,6 +332,7 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
     for (const leg of legs) {
       const toWrite: HistorySegment[] = [];
       const composition = r.facts.legs[leg.leg];
+      const cutSide = r.facts.originalText || r.transcribedOnly.has(leg.leg) ? 'source' : 'translation';
       for (const seg of leg.segments) {
         present.add(seg.id);
         let t = r.segments.get(seg.id);

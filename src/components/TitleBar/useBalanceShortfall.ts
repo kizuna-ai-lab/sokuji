@@ -9,7 +9,7 @@
 import { usePlan } from '../../lib/plan/fromStores';
 import { capabilitiesOf } from '../../lib/plan/read';
 import { balanceRefusal, BALANCE_BELOW_FLOOR } from '../../lib/session/shape';
-import { faceToFaceFromStores, legsFor, runPlanFromStores, speechFromStores } from '../../lib/session/appShape';
+import { faceToFaceFromStores, legsFor, runPlanFromStores, speechFromStores, translateSidesForStores } from '../../lib/session/appShape';
 import { ORG_INSUFFICIENT_BALANCE } from '../../lib/session/orgNotice';
 import { useAccountPayer } from '../../lib/session/payerChoice';
 import { useAccountStore } from '../../stores/accountStore';
@@ -35,6 +35,17 @@ export function useBalanceShortfall(): boolean {
   const found = runPlanFromStores();
   if (!found) return false;
   const participantSpeech = speechFromStores(capabilitiesOf(found, 'speech')).them;
-  const code = balanceRefusal({ plan: found.plan, accounts: found.accounts, legs: legsFor(mode), textOnly, participantSpeech, faceToFace: faceToFaceFromStores(), account, payer })?.code;
+  const code = balanceRefusal({
+    plan: found.plan,
+    ...(found.legPlans ? { legPlans: found.legPlans } : {}),
+    translateSides: translateSidesForStores(),
+    accounts: found.accounts,
+    legs: legsFor(mode),
+    textOnly,
+    participantSpeech,
+    faceToFace: faceToFaceFromStores(),
+    account,
+    payer,
+  })?.code;
   return code === BALANCE_BELOW_FLOOR || code === ORG_INSUFFICIENT_BALANCE;
 }

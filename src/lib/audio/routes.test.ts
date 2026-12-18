@@ -61,6 +61,24 @@ describe('routesFor', () => {
     expect(routesFor(idle, true).some((e) => e.from === 'passthrough')).toBe(false);
   });
 
+  // Spec 2026-12-12 per-side Translate §6.7 (owner, card aff216ee): with my side only transcribing, nothing of mine is
+  // spoken, and Passthrough follows its own switch and volume instead of "The other side hears".
+  it('passes my voice by the Passthrough switch alone while my side only transcribes', () => {
+    const alone = { ...OFF, mineTranscribesOnly: true, passthrough: { on: true, ratio: 0.3 } };
+    expect(routesFor(alone, false)).toEqual([{ from: 'passthrough', to: 'virtual', gain: 0.3 }]);
+    expect(routesFor({ ...alone, passthrough: { on: false, ratio: 0.3 } }, false)).toEqual([]);
+    expect(routesFor({ ...alone, passthrough: { on: true, ratio: 0 } }, false)).toEqual([]);
+    // The key's gating stays: push-to-talk only while held, push-to-translate's managed one only while up.
+    const held = { ...alone, passthrough: { on: true, ratio: 0.3, gate: 'held' as const } };
+    expect(routesFor(held, false)).toEqual([]);
+    expect(routesFor(held, true)).toEqual([{ from: 'passthrough', to: 'virtual', gain: 0.3 }]);
+    const idle = { ...alone, passthrough: { on: true, ratio: 1, gate: 'idle' as const } };
+    expect(routesFor(idle, false)).toEqual([{ from: 'passthrough', to: 'virtual', gain: 1 }]);
+    expect(routesFor(idle, true)).toEqual([]);
+    // Face to face has no virtual microphone, whatever my side does.
+    expect(routesFor({ ...alone, faceToFace: true }, false)).toEqual([]);
+  });
+
   it('opens passthrough under push-to-talk only while the key is held, as 0.41.1 did', () => {
     const s = { ...OFF, speak: { ...OFF.speak, other: true }, passthrough: { on: true, ratio: 0.3, gate: 'held' as const } };
     expect(routesFor(s, false).some((e) => e.from === 'passthrough')).toBe(false);
