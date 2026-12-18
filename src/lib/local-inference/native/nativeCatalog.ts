@@ -631,6 +631,11 @@ export interface NativeReadinessInput {
    * mode's (the participant's alone in `participant`, else the speaker's).
    */
   mandatory?: 'speaker' | 'participant';
+  /**
+   * Another running leg whose recognition must resolve too: in that mixed run, the side that only transcribes
+   * (`build` refuses its direction without a recognition model). Absent: only the gating leg is judged.
+   */
+  alsoAsr?: 'speaker' | 'participant';
 }
 
 export interface NativeReadinessResult {

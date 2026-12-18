@@ -51,6 +51,15 @@ function mandatoryOf(ctx: Pick<CheckContext, 'legs' | 'legStages'>): LegName | u
   return ctx.legs.find((leg) => ctx.legStages?.[leg]?.includes('translation'));
 }
 
+/**
+ * In that mixed run, the other running leg whose own stages transcribe here: its recognition must resolve too, or
+ * Start is offered and `build` refuses it with `no_asr`. Undefined without a mandatory leg.
+ */
+function alsoAsrOf(ctx: Pick<CheckContext, 'legs' | 'legStages'>, mandatory: LegName | undefined): LegName | undefined {
+  if (!mandatory) return undefined;
+  return ctx.legs.find((leg) => leg !== mandatory && (ctx.legStages?.[leg]?.includes('transcription') ?? false));
+}
+
 /** This device's native facts as the provider store hands them to a `local` provider's check (`ctx.nativeModels`). */
 function nativeModelsOfCheck(ctx: CheckContext): NativeModels {
   if (!ctx.nativeModels) throw new Error("The Local Native check was asked without this device's native models (CheckContext.nativeModels).");
@@ -66,6 +75,7 @@ function nativeModelsOfCheck(ctx: CheckContext): NativeModels {
 export async function checkLocalNative(s: LocalNativeSettings, ctx: CheckContext): Promise<CheckResult> {
   const facts = nativeModelsOfCheck(ctx);
   const mandatory = mandatoryOf(ctx);
+  const alsoAsr = alsoAsrOf(ctx, mandatory);
   const answer = await facts.ensureSelectionReady(() => ({
     selection: { sourceLanguage: ctx.pair.source, targetLanguage: ctx.pair.target },
     selections: s.selections,
@@ -73,6 +83,7 @@ export async function checkLocalNative(s: LocalNativeSettings, ctx: CheckContext
     textOnly: false,
     needs: needsOf(mandatory ? ctx.legStages?.[mandatory] : ctx.stages),
     ...(mandatory ? { mandatory } : {}),
+    ...(alsoAsr ? { alsoAsr } : {}),
   }), ctx.signal);
   if (answer.ready) return { ok: true };
   const reason = answer.reason as NotReady;

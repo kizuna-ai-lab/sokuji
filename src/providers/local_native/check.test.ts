@@ -75,25 +75,27 @@ describe('checkLocalNative', () => {
     it('my side off: the gate judges the other direction, for every model that leg needs', async () => {
       const { facts, lastInput } = recordingGate();
       await checkLocalNative(LOCAL_NATIVE_DEFAULTS, { pair, legs: ['speaker', 'participant'], nativeModels: facts, legStages: { speaker: ['transcription'], participant: ALL } });
-      expect(lastInput()).toMatchObject({ mode: 'both', mandatory: 'participant', needs: { asr: true, translation: true } });
+      expect(lastInput()).toMatchObject({ mode: 'both', mandatory: 'participant', alsoAsr: 'speaker', needs: { asr: true, translation: true } });
     });
 
     it('my side off while another provider transcribes: the other direction\'s translation alone', async () => {
       const { facts, lastInput } = recordingGate();
       await checkLocalNative(LOCAL_NATIVE_DEFAULTS, { pair, legs: ['speaker', 'participant'], nativeModels: facts, stages: ['translation'], legStages: { speaker: [], participant: ['translation'] } });
       expect(lastInput()).toMatchObject({ mandatory: 'participant', needs: { asr: false, translation: true } });
+      expect(lastInput().alsoAsr).toBeUndefined();
     });
 
     it('the other side off: my direction, as before', async () => {
       const { facts, lastInput } = recordingGate();
       await checkLocalNative(LOCAL_NATIVE_DEFAULTS, { pair, legs: ['speaker', 'participant'], nativeModels: facts, legStages: { speaker: ALL, participant: ['transcription'] } });
-      expect(lastInput()).toMatchObject({ mandatory: 'speaker', needs: { asr: true, translation: true } });
+      expect(lastInput()).toMatchObject({ mandatory: 'speaker', alsoAsr: 'participant', needs: { asr: true, translation: true } });
     });
 
     it('no per-leg stages: no mandatory leg is named (the mode decides, as before)', async () => {
       const { facts, lastInput } = recordingGate();
       await checkLocalNative(LOCAL_NATIVE_DEFAULTS, { pair, legs: ['speaker', 'participant'], nativeModels: facts });
       expect(lastInput().mandatory).toBeUndefined();
+      expect(lastInput().alsoAsr).toBeUndefined();
     });
   });
 });

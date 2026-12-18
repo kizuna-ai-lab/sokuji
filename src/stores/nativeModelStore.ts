@@ -663,7 +663,7 @@ export const useNativeModelStore = create<NativeModelStore>((set, get) => ({
     // Settings are read HERE, not at the call site: the warmup above can take
     // seconds on a cold start, during which the user may change the pair or
     // toggle text-only. The pre-facade gate read them at this same point.
-    const { selection, selections, mode: audioMode, textOnly, needs = { asr: true, translation: true }, mandatory: named } = read();
+    const { selection, selections, mode: audioMode, textOnly, needs = { asr: true, translation: true }, mandatory: named, alsoAsr } = read();
     // The leg whose direction gates: the caller's when it names one (a side that only transcribes), else the mode's.
     const participantGates = (named ?? (audioMode === 'participant' ? 'participant' : 'speaker')) === 'participant';
     const catalog = get().catalog;
@@ -756,7 +756,9 @@ export const useNativeModelStore = create<NativeModelStore>((set, get) => ({
     // when Start is moot.
     // A stage the caller's start would not load never blocks (#578 ruling 20).
     const mandatory = mandatoryLeg;
-    const asrMissing = needs.asr && !mandatory.asr;
+    // A side that only transcribes beside the gating one still needs its recognition (per-side Translate).
+    const otherAsrMissing = alsoAsr !== undefined && !(alsoAsr === 'participant' ? participant : speaker).asr;
+    const asrMissing = (needs.asr && !mandatory.asr) || otherAsrMissing;
     const translationMissing = needs.translation && !mandatory.translation;
     const ready = !asrMissing && !translationMissing;
     const reason: NativeReadinessReason = ready ? 'ready'
