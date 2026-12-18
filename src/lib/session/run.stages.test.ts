@@ -4,6 +4,7 @@ import { createVirtualClock } from '../contract/clock';
 import type { TranslationEvents } from '../contract/translation';
 import type { LegName } from '../conversation/types';
 import { separatePlan, stubSpeechUnit, stubTextUnit, stubTranslationUnit, transcribingPlan, type StubCalls, type StubTextStart } from '../plan/testing';
+import type { PlannedUnit } from '../plan/types';
 import type { AnyProvider } from '../provider/types';
 import type { SharedSettings } from '../run/types';
 import { FAKE_LANGUAGES } from '../../providers/fake/provider';
@@ -17,7 +18,7 @@ const STAGES = { transcription: 'stub_text', translation: 'stub_translation', sp
  * A run over a plan of three stub units, each of a provider of its own: `stub_text` transcribes, `stub_translation`
  * translates, `stub_voice` speaks. Each provider reads its own credentials and describes its own models.
  */
-function setup(o: { legs?: RunShape['legs']; participantSpeech?: boolean; startBoth?: () => never; sides?: { speaker: boolean; participant: boolean } } = {}) {
+function setup(o: { legs?: RunShape['legs']; participantSpeech?: boolean; startBoth?: () => never; sides?: { speaker: boolean; participant: boolean }; admit?: (configs: Partial<Record<LegName, unknown>>) => true } = {}) {
   const clock = createVirtualClock(0);
   const calls: StubCalls = [];
   // What each unit's builder was handed, by provider.
@@ -31,16 +32,19 @@ function setup(o: { legs?: RunShape['legs']; participantSpeech?: boolean; startB
   const text = stubTextUnit(calls, { provider: { ...member('stub_text', () => ({ asrModel: 'text-asr', translationModel: 'text-translation', ttsModel: 'text-tts' })), ...(o.startBoth ? { session: { startBoth: o.startBoth } } : {}) } });
   const translation = stubTranslationUnit(calls, { provider: member('stub_translation', () => ({ translationModel: 'translation-model' })) });
   const voice = stubSpeechUnit(calls, { answers: true, provider: member('stub_voice', () => ({ ttsModel: 'voice-tts' })) });
-  const full = separatePlan(text.planned, translation.planned, voice.planned);
+  // `admit`: one provider of its own hosts all three units (as this device's models can), and checks each unit's legs.
+  const host = o.admit ? { ...text.planned.provider, id: 'stub_host', session: { admit: o.admit } } as AnyProvider : undefined;
+  const hosted = (planned: PlannedUnit): PlannedUnit => (host ? { ...planned, provider: host } : planned);
+  const full = separatePlan(hosted(text.planned), hosted(translation.planned), hosted(voice.planned));
   // A side with Translate off runs the transcriber alone (spec 2026-12-12 per-side Translate §7.1).
-  const alone = transcribingPlan({ ...text.planned, stages: ['transcription'] });
+  const alone = transcribingPlan({ ...hosted(text.planned), stages: ['transcription'] });
   const perSide = o.sides && o.sides.speaker !== o.sides.participant
     ? { legPlans: { speaker: o.sides.speaker ? full : alone, participant: o.sides.participant ? full : alone }, translateSides: o.sides }
     : {};
   const shape: RunShape = {
     plan: full,
     ...perSide,
-    accounts: { stub_text: { settings: {}, credentials: {} }, stub_translation: { settings: {}, credentials: {} }, stub_voice: { settings: {}, credentials: {} } },
+    accounts: { stub_text: { settings: {}, credentials: {} }, stub_translation: { settings: {}, credentials: {} }, stub_voice: { settings: {}, credentials: {} }, stub_host: { settings: {}, credentials: {} } },
     lineUp: STAGES,
     pair: { source: 'en', target: 'ja' },
     legs: o.legs ?? ['speaker'],
@@ -231,6 +235,33 @@ describe('a mixed Both run: one side translates, the other only transcribes', ()
       expect(h.builtWith.some(([, shared]) => 'sidesDiffer' in shared)).toBe(false);
       await h.runner.stop();
     }
+  });
+
+  // As before per-side plans: a provider hosting several units checks each, over the legs that run it. A side that only
+  // transcribes plans its own transcription unit, still checked with the other leg's, so both legs' memory adds up.
+  it.each([
+    ['both sides on', { speaker: true, participant: true }, [
+      { speaker: { built: 'stub_text' }, participant: { built: 'stub_text' } },
+      { speaker: { built: 'stub_translation' }, participant: { built: 'stub_translation' } },
+      { speaker: { built: 'stub_voice' }, participant: { built: 'stub_voice' } },
+    ]],
+    ['the other side off', { speaker: true, participant: false }, [
+      { speaker: { built: 'stub_text' }, participant: { built: 'stub_text' } },
+      { speaker: { built: 'stub_translation' } },
+      { speaker: { built: 'stub_voice' } },
+    ]],
+    ['my side off', { speaker: false, participant: true }, [
+      { speaker: { built: 'stub_text' }, participant: { built: 'stub_text' } },
+      { participant: { built: 'stub_translation' } },
+      { participant: { built: 'stub_voice' } },
+    ]],
+  ] as const)('admits every unit a provider hosts, once each, %s', async (_name, sides, checks) => {
+    const asked: Array<Partial<Record<LegName, unknown>>> = [];
+    const h = setup({ legs: ['speaker', 'participant'], participantSpeech: true, sides, admit: (configs) => { asked.push(configs); return true; } });
+    await h.runner.start();
+    expect(h.runner.state.getState()).toMatchObject({ phase: 'running' });
+    expect(asked.map((c) => Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined)))).toEqual(checks);
+    await h.runner.stop();
   });
 
   it('with both sides on, the record names no side', async () => {

@@ -90,6 +90,27 @@ export function transcribedOnlySidesOf(shape: Pick<RunShape, 'legs' | 'plan' | '
   return off.length > 0 && off.length < shape.legs.length ? off : undefined;
 }
 
+/**
+ * What a run asks `admit` (spec 2026-12-12 per-side Translate §7.2): each planned unit of a provider that admits,
+ * with each leg that runs it, once, as before per-side plans. A side that only transcribes plans a transcription unit
+ * of its own; it is one check with the other leg's transcription unit of the same provider, so a mixed local run
+ * still adds up both legs' recognition memory.
+ */
+export function admitChecks(shape: Pick<RunShape, 'legs' | 'plan' | 'legPlans'>): Array<Partial<Record<LegName, PlannedUnit>>> {
+  const checks: Array<Partial<Record<LegName, PlannedUnit>>> = [];
+  const transcribes = (u: PlannedUnit) => u.stages.includes('transcription');
+  for (const leg of shape.legs) {
+    for (const planned of planForLeg(shape, leg).units) {
+      if (!planned.provider.session?.admit) continue;
+      const same = (u: PlannedUnit | undefined) => u === planned || (!!u && u.provider.id === planned.provider.id && transcribes(u) && transcribes(planned));
+      const check = checks.find((c) => !c[leg] && Object.values(c).some(same));
+      if (check) check[leg] = planned;
+      else checks.push({ [leg]: planned });
+    }
+  }
+  return checks;
+}
+
 /** A run's analytics as the run's code sends to it: `stages` is not the sender's to give, `stagedAnalytics` adds it. */
 export interface RunAnalytics {
   track<E extends keyof AnalyticsEvents>(event: E, properties: WithoutStages<AnalyticsEvents[E]>): void;
@@ -350,20 +371,13 @@ export class Run {
       }
       configs[leg] = built;
     }
-    // Each provider's cross-leg checks, over its own unit's configs. `admit` is handed what that unit's builders were
-    // (`sharedOf`), less which leg each built: this device's local models among it, which the local provider budgets by.
-    // Once per provider, with every leg's config for that provider's unit on that leg (spec 2026-12-12 per-side
-    // Translate §7.2): in a mixed local run both legs' memory is still added up.
-    for (const p of providers) {
-      const session = p.session;
-      if (!session?.admit) continue;
-      const plannedOf = (leg: LegName): PlannedUnit | undefined => planForLeg(shape, leg).units.find((u) => u.provider.id === p.id);
-      const first = shape.legs.map(plannedOf).find((u): u is PlannedUnit => u !== undefined);
-      if (!first) continue;
-      const admitted = session.admit(Object.fromEntries(shape.legs.map((leg) => {
-        const planned = plannedOf(leg);
-        return [leg, planned ? configs[leg]!.get(planned) : undefined];
-      })), sharedOf(first));
+    // Each provider's cross-leg checks, over its own unit's configs: once per unit, over the legs that run it
+    // (`admitChecks`). `admit` is handed what that unit's builders were (`sharedOf`), less which leg each built: this
+    // device's local models among it, which the local provider budgets by.
+    for (const check of admitChecks(shape)) {
+      const legsOfCheck = Object.entries(check) as Array<[LegName, PlannedUnit]>;
+      const first = legsOfCheck[0][1];
+      const admitted = first.provider.session!.admit!(Object.fromEntries(legsOfCheck.map(([leg, planned]) => [leg, configs[leg]!.get(planned)])), sharedOf(first));
       if (admitted !== true && 'refused' in admitted) {
         throw new RefusedError({
           code: admitted.code ?? ('admit_refused' satisfies RunNoticeCode),
@@ -373,10 +387,9 @@ export class Run {
       }
       // The third answer (#619): a leg it names runs that config instead; the legs stay as built.
       if (admitted !== true && 'configs' in admitted) {
-        for (const leg of shape.legs) {
+        for (const [leg, planned] of legsOfCheck) {
           const adjusted = admitted.configs[leg];
-          const planned = plannedOf(leg);
-          if (adjusted && planned) configs[leg] = new Map(configs[leg]!).set(planned, adjusted);
+          if (adjusted) configs[leg] = new Map(configs[leg]!).set(planned, adjusted);
         }
       }
     }
