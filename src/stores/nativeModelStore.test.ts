@@ -866,6 +866,15 @@ describe('ensureSelectionReady (facade)', () => {
     expect(r).toMatchObject({ ready: false, reason: 'asr-incompatible' });
   });
 
+  it('a Both caller that names the participant leg as mandatory (my side only transcribes) is judged by that leg', async () => {
+    mockModelsCatalogResolve();
+    await useNativeModelStore.getState().ensureCatalog();
+    // zh → en resolves; en → zh has no ASR in the fixture catalog.
+    expect(await useNativeModelStore.getState().ensureSelectionReady(read({ mode: 'both' }))).toMatchObject({ ready: true });
+    const r = await useNativeModelStore.getState().ensureSelectionReady(read({ mode: 'both', mandatory: 'participant' }));
+    expect(r).toMatchObject({ ready: false, reason: 'asr-incompatible' });
+  });
+
   it('a caller that needs no recognition model is ready without one (#578 ruling 20)', async () => {
     mockModelsCatalogResolve();
     await useNativeModelStore.getState().ensureCatalog();

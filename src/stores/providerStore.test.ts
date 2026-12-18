@@ -458,6 +458,62 @@ describe('refreshReadiness', () => {
   });
 });
 
+describe('the stages a provider serves in each leg (per-side Translate)', () => {
+  const auth = { signedIn: false, getToken: async () => null };
+  const legStagesAsked = (check: { mock: { calls: unknown[][] } }) => check.mock.calls.map((call) => (call[2] as CheckContext).legStages);
+  const mixed = { speaker: ['transcription'] as const, participant: ['transcription', 'translation', 'speech'] as const };
+
+  beforeEach(() => { useProviderStore.setState({ stages: {}, legStages: {}, readiness: {} }); });
+
+  it("reach the check: the store's for the live entry, the run's own for a run's shape, none while the legs run one plan", async () => {
+    const check = vi.fn(async (_k: unknown, _s: unknown, _ctx: CheckContext) => ({ ok: true as const }));
+    const p = { ...probe, id: 'legged', kind: 'local', check } as unknown as AnyProvider;
+    await useProviderStore.getState().load(p);
+    await useProviderStore.getState().refreshReadiness(p, auth);
+    useProviderStore.getState().setLegStages({ legged: mixed });
+    await useProviderStore.getState().refreshReadiness(p, auth);
+    const from = { ...useProviderStore.getState().entries.legged, legs: ['speaker', 'participant'] as const, legStages: { speaker: mixed.participant, participant: mixed.speaker } };
+    await useProviderStore.getState().refreshReadiness(p, auth, from);
+    expect(legStagesAsked(check)).toEqual([undefined, mixed, { speaker: mixed.participant, participant: mixed.speaker }]);
+    expect(check.mock.calls[0][2]).not.toHaveProperty('legStages');
+  });
+
+  it('a change of them forgets the readiness; the same ones change nothing', async () => {
+    const check = vi.fn(async (_k: unknown, _s: unknown, _ctx: CheckContext) => ({ ok: true as const }));
+    const p = { ...probe, id: 'legged', kind: 'local', check } as unknown as AnyProvider;
+    const other = { ...probe, id: 'other', kind: 'local', check } as unknown as AnyProvider;
+    await useProviderStore.getState().load(p);
+    await useProviderStore.getState().load(other);
+    await useProviderStore.getState().refreshReadiness(p, auth);
+    await useProviderStore.getState().refreshReadiness(other, auth);
+    const ready = useProviderStore.getState().readiness;
+
+    useProviderStore.getState().setLegStages({ legged: mixed });
+    expect(useProviderStore.getState().readiness.legged).toEqual({ state: 'unknown' });
+    expect(useProviderStore.getState().readiness.other).toBe(ready.other);
+
+    await useProviderStore.getState().refreshReadiness(p, auth);
+    const again = useProviderStore.getState();
+    useProviderStore.getState().setLegStages({ legged: { speaker: ['transcription'], participant: ['transcription', 'translation', 'speech'] } });
+    expect(useProviderStore.getState()).toBe(again);
+
+    useProviderStore.getState().setLegStages({});
+    expect(useProviderStore.getState().readiness.legged).toEqual({ state: 'unknown' });
+  });
+
+  it('key a kept answer: a ready answer for one plan per run is not served for different plans per leg', async () => {
+    const check = vi.fn(async (_k: unknown, _s: unknown, _ctx: CheckContext) => ({ ok: true as const }));
+    const p = { ...probe, id: 'kept2', check } as unknown as AnyProvider;
+    await useProviderStore.getState().load(p);
+    useProviderStore.getState().setCredential(p, 'apiKey', 'k');
+    await useProviderStore.getState().refreshReadiness(p, auth);
+    useProviderStore.getState().setLegStages({ kept2: mixed });
+    await useProviderStore.getState().refreshReadiness(p, auth);
+    await useProviderStore.getState().refreshReadiness(p, auth);
+    expect(check).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('the stages a provider serves in the plan', () => {
   const auth = { signedIn: false, getToken: async () => null };
   const stagesAsked = (check: { mock: { calls: unknown[][] } }) => check.mock.calls.map((call) => (call[2] as CheckContext).stages);

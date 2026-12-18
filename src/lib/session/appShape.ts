@@ -11,7 +11,7 @@ import { stageIdsFor } from '../lineup/catalog';
 import { participantSpeechHeard } from '../modern-audio/participantSource';
 import { refusalNotice } from '../plan/checks';
 import { planFromStores, subscribePlan } from '../plan/fromStores';
-import { accountOf, capabilitiesOf, checkStagesOf, providersIn, servesSpeech, transcriptionAccount, transcriptionProvider } from '../plan/read';
+import { accountOf, capabilitiesOf, checkLegStagesOf, checkStagesOf, providersIn, servesSpeech, transcriptionAccount, transcriptionProvider } from '../plan/read';
 import type { PlanRefusal } from '../plan/types';
 import { normalizeSpeed, type PlaybackSpeed } from '../audio/speed/setting';
 import type { AuthContext, UnitCapabilities } from '../run/types';
@@ -340,9 +340,11 @@ export function ensureReadyFromStores(provider: AnyProvider, shape: RunShape, si
   const { settings, credentials } = accountOf(shape, provider);
   // The stages it serves in the run's plan, when another provider serves the rest.
   const stages = checkStagesOf(shape.plan, provider);
+  // And per leg, when the legs run different plans (a side that only transcribes, spec 2026-12-12 §7.3).
+  const legStages = checkLegStagesOf(shape.legPlans, provider);
   return useProviderStore.getState().refreshReadiness(
     provider, shape.auth,
-    { settings, credentials, pair: shape.pair, legs: shape.legs, ...(stages ? { stages } : {}) },
+    { settings, credentials, pair: shape.pair, legs: shape.legs, ...(stages ? { stages } : {}), ...(legStages ? { legStages } : {}) },
     signal,
   );
 }

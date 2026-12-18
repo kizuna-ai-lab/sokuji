@@ -18,13 +18,15 @@
  * - The stages each provider serves in the plan are kept in the provider
  *   store, with the stored line-up's id for each, for its check to read; a
  *   provider whose stages or ids changed forgets its readiness and is
- *   checked again, as after an edit.
+ *   checked again, as after an edit. So are its stages per leg while the
+ *   legs run different plans (a side that only transcribes).
  * - A sign-in flip forgets every loaded managed provider's readiness.
  * - A flip heard while a run is on forgets those answers at once; the
  *   plan's managed providers are re-checked once idle, after the edit delay.
  */
 import type { Clock } from '../lib/contract/clock';
-import { checkStagesOf, providersIn } from '../lib/plan/read';
+import type { LegName } from '../lib/conversation/types';
+import { checkLegStagesOf, checkStagesOf, providersIn } from '../lib/plan/read';
 import type { RunPlan } from '../lib/plan/types';
 import type { AnyProvider } from '../lib/provider/types';
 import type { AuthContext } from '../lib/run/types';
@@ -44,6 +46,11 @@ export interface ReadinessDriverDeps {
   providers(): readonly AnyProvider[];
   /** The plan whose providers are checked, once every entry of it has loaded; null while there is none. */
   plan(): RunPlan | null;
+  /**
+   * Each running leg's own plan, with `plan` (spec 2026-12-12 per-side Translate §7.3): while they differ, each
+   * provider's check is told its stages per leg. Absent or null: every leg runs `plan`.
+   */
+  legPlans?(): Readonly<Partial<Record<LegName, RunPlan>>> | null;
   auth(): AuthContext;
   clock: Pick<Clock, 'setTimeout'>;
   /** Calls back on every sign-in flip; returns the unsubscribe. Absent: no sign-in is watched. */
@@ -52,7 +59,7 @@ export interface ReadinessDriverDeps {
   networkDelayMs?: number;
 }
 
-export function driveReadiness({ runner, providers, plan, auth, clock, watchSignIn, delayMs = READINESS_DELAY_MS, networkDelayMs = NETWORK_READINESS_DELAY_MS }: ReadinessDriverDeps): () => void {
+export function driveReadiness({ runner, providers, plan, legPlans, auth, clock, watchSignIn, delayMs = READINESS_DELAY_MS, networkDelayMs = NETWORK_READINESS_DELAY_MS }: ReadinessDriverDeps): () => void {
   /** Each provider's pending check, by id. */
   const cancel = new Map<string, () => void>();
   /** The providers whose pending check was scheduled at once: a later reset reads the same live inputs when it runs, so it is not pushed out. */
@@ -108,14 +115,22 @@ export function driveReadiness({ runner, providers, plan, auth, clock, watchSign
     const p = plan();
     if (!p) return false;
     const before = useProviderStore.getState().stages;
+    const beforeByLeg = useProviderStore.getState().legStages;
     const next = { ...before };
+    const nextByLeg = { ...beforeByLeg };
+    const legs = legPlans?.() ?? undefined;
     for (const provider of providersIn(p)) {
       const stages = checkStagesOf(p, provider);
       if (stages) next[provider.id] = stages;
       else delete next[provider.id];
+      // Per leg only while the legs run different plans (a side that only transcribes).
+      const byLeg = checkLegStagesOf(legs, provider);
+      if (byLeg) nextByLeg[provider.id] = byLeg;
+      else delete nextByLeg[provider.id];
     }
     useProviderStore.getState().setStages(next);
-    return useProviderStore.getState().stages !== before;
+    useProviderStore.getState().setLegStages(nextByLeg);
+    return useProviderStore.getState().stages !== before || useProviderStore.getState().legStages !== beforeByLeg;
   };
   const evaluate = () => {
     if (stagesMoved()) return;

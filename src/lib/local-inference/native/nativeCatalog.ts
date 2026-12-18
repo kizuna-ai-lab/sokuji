@@ -625,6 +625,12 @@ export interface NativeReadinessInput {
   /** The stages whose model the caller's start would load; absent, both. A stage not
    * needed never blocks (#578 ruling 20). */
   needs?: NativeNeeds;
+  /**
+   * The leg whose direction gates the start, when the caller names it: in a Both run where one side only
+   * transcribes, the leg whose side still translates (spec 2026-12-12 per-side Translate §7.3). Absent: the
+   * mode's (the participant's alone in `participant`, else the speaker's).
+   */
+  mandatory?: 'speaker' | 'participant';
 }
 
 export interface NativeReadinessResult {
