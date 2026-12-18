@@ -137,6 +137,78 @@ describe('transcription only on the Line-up tab', () => {
     expect(useLineUpStore.getState().lineUp?.transcription).toBe('kizunaai_qwen');
   });
 
+  // Spec 2026-12-12 per-side Translate §6.4: the sides that run in the mode count; one side off restricts the
+  // transcribers, and translation and speech say whose words they serve.
+  describe('one side only transcribing', () => {
+    const MINE_OFF = { transcriptionOnly: false, translateBySide: { speaker: false, participant: true } };
+    const THEIRS_OFF = { transcriptionOnly: false, translateBySide: { speaker: true, participant: false } };
+    const sides = (over: Record<string, unknown>, lineUp: Record<string, unknown> = apart) => useLineUpStore.setState({ lineUp: { ...lineUp, ...over } as never, stored: true });
+    const FOR_ME = 'Used only for what I say this time.';
+    const FOR_THEM = 'Used only for what the other side says this time.';
+
+    it('Both, my side off: translation and speech in use, for what the other side says; transcribers cut to those that work alone', () => {
+      useAudioStore.setState({ mode: 'both' });
+      sides(MINE_OFF);
+      useRoutingStore.setState({ participantSpeech: true });
+      render(<LineUpCategory locked={false} />);
+      for (const name of ['Translation', 'Speech']) {
+        expect(within(card(name)).queryByText('Not used this time'), name).toBeNull();
+        expect(within(card(name)).getByText(FOR_THEM), name).toBeTruthy();
+      }
+      expect(screen.queryByText(FOR_ME)).toBeNull();
+      expect(within(card('Transcription')).queryByText(FOR_THEM)).toBeNull();
+      expect(texts('Transcription').some((t) => t.startsWith('KizunaAI (Qwen)'))).toBe(false);
+    });
+
+    it('Both, the other side off: for what I say', () => {
+      useAudioStore.setState({ mode: 'both' });
+      sides(THEIRS_OFF);
+      render(<LineUpCategory locked={false} />);
+      expect(within(card('Translation')).getByText(FOR_ME)).toBeTruthy();
+      expect(screen.queryByText(FOR_THEM)).toBeNull();
+    });
+
+    it('says it once a card: on a joint card its translation part, not its transcription', () => {
+      useAudioStore.setState({ mode: 'both' });
+      // Soniox: transcription and translation share a card, speech has its own.
+      sides(MINE_OFF, { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null });
+      useRoutingStore.setState({ participantSpeech: true });
+      render(<LineUpCategory locked={false} />);
+      expect(screen.getAllByText(FOR_THEM)).toHaveLength(2);
+      expect(within(document.querySelector('#lineup-translation-part-section') as HTMLElement).getByText(FOR_THEM)).toBeTruthy();
+      expect(within(document.querySelector('#lineup-transcription-part-section') as HTMLElement).queryByText(FOR_THEM)).toBeNull();
+      expect(within(card('Speech')).getByText(FOR_THEM)).toBeTruthy();
+    });
+
+    it('a side the mode does not use counts for nothing: Me with the other side off is a whole session as before', () => {
+      sides(THEIRS_OFF);
+      render(<LineUpCategory locked={false} />);
+      expect(screen.queryByText('Not used this time')).toBeNull();
+      expect(screen.queryByText(FOR_ME)).toBeNull();
+      expect(texts('Transcription').some((t) => t.startsWith('KizunaAI (Qwen)'))).toBe(true);
+    });
+
+    it('Me with my side off: the session only transcribes', () => {
+      sides(MINE_OFF);
+      render(<LineUpCategory locked={false} />);
+      for (const name of ['Translation', 'Speech']) expect(within(card(name)).getByText('Not used this time'), name).toBeTruthy();
+      expect(screen.getAllByText(SOON)).toHaveLength(2);
+    });
+
+    // Spec §6.4: switching mode can put a running side off under a transcriber that cannot work alone; turning that
+    // side back on clears it.
+    it('a transcriber that cannot work alone, my side off and stored in Other mode, is refused once Both runs it; my side on clears it', async () => {
+      useAudioStore.setState({ mode: 'participant' });
+      sides(MINE_OFF, { transcription: 'kizunaai_qwen', translation: 'kizunaai_qwen', speech: 'kizunaai_qwen', summarisation: null });
+      render(<LineUpCategory locked={false} />);
+      expect(screen.queryByText('This service cannot transcribe on its own.')).toBeNull();
+      act(() => useAudioStore.setState({ mode: 'both' }));
+      expect(screen.getAllByText('This service cannot transcribe on its own.')).toHaveLength(1);
+      await act(async () => { await useLineUpStore.getState().setSideTranslate('speaker', true); });
+      expect(screen.queryByText('This service cannot transcribe on its own.')).toBeNull();
+    });
+  });
+
   describe('the sentence above the tabs', () => {
     const words = () => ({
       selects: screen.getAllByRole('combobox') as HTMLSelectElement[],
@@ -176,6 +248,57 @@ describe('transcription only on the Line-up tab', () => {
     it('off: today\'s sentence, with the hear or read word', () => {
       render(<SessionSentence locked={false} />);
       expect(words().hearOrRead.length).toBeGreaterThan(0);
+    });
+
+    // Spec 2026-12-12 per-side Translate §6.5: each side's part follows its own switch.
+    describe('one side off', () => {
+      const sideOff = (side: 'speaker' | 'participant') => useLineUpStore.setState({
+        lineUp: { ...apart, transcriptionOnly: false, translateBySide: { speaker: side !== 'speaker', participant: side !== 'participant' } } as never,
+        stored: true,
+      });
+      const theirRow = () => screen.queryByTestId('language-their-row');
+
+      it('Me with my side off: folded to "I speak" alone', () => {
+        sideOff('speaker');
+        render(<SessionSentence locked={false} />);
+        expect(screen.getByLabelText('I speak')).toBeTruthy();
+        expect(words().hearOrRead).toHaveLength(0);
+        expect(words().selects).toHaveLength(1);
+      });
+
+      it('Me with the other side off: today\'s sentence, as their side does not run', () => {
+        sideOff('participant');
+        render(<SessionSentence locked={false} />);
+        expect(words().hearOrRead).toHaveLength(1);
+      });
+
+      it('Other with the other side off: folded to "they speak" alone', () => {
+        useAudioStore.setState({ mode: 'participant' });
+        sideOff('participant');
+        render(<SessionSentence locked={false} />);
+        expect(screen.getByLabelText('they speak')).toBeTruthy();
+        expect(words().hearOrRead).toHaveLength(0);
+        expect(words().selects).toHaveLength(1);
+      });
+
+      it('Both with my side off: "I speak" alone in my row; their row keeps my hear or read word', () => {
+        useAudioStore.setState({ mode: 'both' });
+        sideOff('speaker');
+        render(<SessionSentence locked={false} />);
+        expect(screen.getByLabelText('I speak')).toBeTruthy();
+        expect(words().hearOrRead).toHaveLength(1);
+        expect(theirRow()!.contains(words().hearOrRead[0])).toBe(true);
+      });
+
+      it('Both with the other side off: my row keeps their hear or read word; their row says only what they speak', () => {
+        useAudioStore.setState({ mode: 'both' });
+        sideOff('participant');
+        render(<SessionSentence locked={false} />);
+        expect(words().hearOrRead).toHaveLength(1);
+        expect(theirRow()!.contains(words().hearOrRead[0])).toBe(false);
+        expect(within(theirRow()!).getAllByRole('combobox')).toHaveLength(1);
+        expect(within(theirRow()!).getByText('they speak')).toBeTruthy();
+      });
     });
   });
 });

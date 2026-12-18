@@ -2,7 +2,7 @@
 // state from the stores the Audio rows read (§6.1, §6.5); where the drawing does not fit (under 640 px, the extension,
 // face to face) the switch list takes its place (§5.6, §6.7).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, cleanup, screen, fireEvent, act } from '@testing-library/react';
+import { render, cleanup, screen, fireEvent, act, within } from '@testing-library/react';
 
 vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: vi.fn() }) }));
 vi.mock('../../app/useRun', () => ({ useRunParticipantSpeech: () => null }));
@@ -91,6 +91,26 @@ describe('SessionFlow — the boxes follow the plan', () => {
     expect(boxes[3]).toHaveClass('is-off');
   });
 
+  // Spec 2026-12-12 per-side Translate §6.1: each row from its own side's plan.
+  it("a mixed line-up: each row from its own side's plan, the off row transcribing alone", () => {
+    store({ transcriptionOnly: false, translateBySide: { speaker: false, participant: true } });
+    render(<SessionFlow locked={false} />);
+    expect(stageBoxes('mine')).toEqual(['Transcribe', 'Translate', 'Speech']);
+    expect(stageBoxes('theirs')).toEqual(['Transcribe | Translate', 'Speech']);
+    const mine = [...document.querySelectorAll('[data-side="mine"] .sound-flow__box')];
+    expect(mine.slice(1, 4).map((b) => b.classList.contains('is-on'))).toEqual([true, false, false]);
+    expect(document.querySelector('[data-side="mine"] [data-flow-stages="transcription"] title')!.textContent).toContain('Transcribe · Soniox');
+    expect(document.querySelector('[data-side="theirs"] [data-flow-stages="transcription translation"] title')!.textContent).toContain('Transcribe + translate · Soniox');
+  });
+
+  it("a side the mode does not use is drawn by its own setting", () => {
+    store({ transcriptionOnly: false, translateBySide: { speaker: true, participant: false } });
+    useAudioStore.setState({ mode: 'speaker' } as never);
+    render(<SessionFlow locked={false} />);
+    expect(stageBoxes('mine')).toEqual(['Transcribe | Translate', 'Speech']);
+    expect(stageBoxes('theirs')).toEqual(['Transcribe', 'Translate', 'Speech']);
+  });
+
   it('a refused line-up: one box per stage, no service named', () => {
     // Soniox translates only what it transcribes: another transcriber under it is refused.
     store({ transcription: 'local_inference', translation: 'soniox', speech: 'soniox' });
@@ -101,6 +121,7 @@ describe('SessionFlow — the boxes follow the plan', () => {
 
   // While there is no plan to follow (its providers still loading, or the line-up refused), Translate on draws one box
   // per stage; transcription only draws the transcription alone, as such a run would, and nothing translated or spoken.
+  // My voice still passes into the virtual microphone by Passthrough's own switch (spec 2026-12-12 §6.7).
   describe('while the plan is not ready', () => {
     const notReady = [
       ['loading', () => useProviderStore.setState({ entries: {} } as never)],
@@ -113,10 +134,12 @@ describe('SessionFlow — the boxes follow the plan', () => {
       [...document.querySelectorAll(`[data-side="${side}"] .sound-flow__box`)]
         .slice(1, 4).map((b) => (b.classList.contains('is-on') ? 'on' : 'off'));
     const lit = (selector: string) => document.querySelector(selector)!.classList.contains('is-on');
-    const SPEECH_PARTS = [
-      '[data-leg="otherHears"]', '[data-leg="iHear"]', '[data-leg="meToo"]', '[data-leg="passthrough"]',
-      '[data-leg="mineSpeech"]', '[data-leg="theirSpeech"]', '[data-box="virtual-mic"]', '[data-box="playback"]',
+    const SPOKEN = [
+      '[data-leg="otherHears"]', '[data-leg="iHear"]', '[data-leg="meToo"]',
+      '[data-leg="mineSpeech"]', '[data-leg="theirSpeech"]', '[data-box="playback"]',
     ];
+    const INTO_MIC = ['[data-leg="passthrough"]', '[data-box="virtual-mic"]'];
+    const SPEECH_PARTS = [...SPOKEN, ...INTO_MIC];
     const TRANSLATE_PARTS = ['[data-leg="mineTranslate"]', '[data-leg="theirTranslate"]'];
 
     it.each(notReady)('with transcription only (%s): Transcribe on, Translate and Speech off, nothing spoken', (_, arrange) => {
@@ -128,7 +151,9 @@ describe('SessionFlow — the boxes follow the plan', () => {
         expect(stageBoxes(side)).toEqual(['Transcribe', 'Translate', 'Speech']);
         expect(stageStates(side), side).toEqual(['on', 'off', 'off']);
       }
-      for (const part of [...SPEECH_PARTS, ...TRANSLATE_PARTS]) expect(lit(part), part).toBe(false);
+      for (const part of [...SPOKEN, ...TRANSLATE_PARTS]) expect(lit(part), part).toBe(false);
+      // Passthrough is on in the stores: it stands alone.
+      for (const part of INTO_MIC) expect(lit(part), part).toBe(true);
     });
 
     it('with Translate on (loading): one box per stage, each on, as before', () => {
@@ -245,14 +270,16 @@ describe('SessionFlow — the drawing or the switch list', () => {
   it('draws the same switches on the drawing as on the list, flipping the same settings', () => {
     const { unmount } = render(<SessionFlow locked={false} />);
     expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label')).sort())
-      .toEqual(['After', 'I hear', 'I hear it too', 'Live', 'Passthrough', 'The other side hears', 'Translate']);
-    fireEvent.click(screen.getByRole('switch', { name: 'Translate' }));
-    expect(useLineUpStore.getState().lineUp?.transcriptionOnly).toBe(true);
+      .toEqual(['After', 'I hear', 'I hear it too', 'Live', 'Passthrough', 'The other side hears', 'Translate what I say', 'Translate what the other side says']);
+    fireEvent.click(screen.getByRole('switch', { name: 'Translate what the other side says' }));
+    expect(useLineUpStore.getState().lineUp).toMatchObject({ transcriptionOnly: false, translateBySide: { speaker: true, participant: false } });
     unmount();
     placeWidth.value = 500;
     render(<SessionFlow locked={false} />);
-    expect(screen.getAllByRole('switch')).toHaveLength(7);
-    expect(screen.getByRole('switch', { name: 'Translate' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getAllByRole('switch')).toHaveLength(8);
+    const translateIn = (group: string) => within(screen.getByRole('group', { name: group })).getByRole('switch', { name: 'Translate' });
+    expect(translateIn('What I say')).toHaveAttribute('aria-checked', 'true');
+    expect(translateIn('What the other side says')).toHaveAttribute('aria-checked', 'false');
   });
 
   it('shows the notes explanation under the drawing the first time notes go on', () => {

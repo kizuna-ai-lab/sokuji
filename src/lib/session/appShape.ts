@@ -206,6 +206,14 @@ function translateSidesForStores(): SideTranslates {
   return stored ? translateSidesOf(lineUp) : { speaker: true, participant: true };
 }
 
+/**
+ * My side runs in the mode and only transcribes, as the stores stand (spec 2026-12-12 per-side Translate §6.7): the
+ * route table then lets Passthrough follow its own switch.
+ */
+export function mineTranscribesOnlyFromStores(): boolean {
+  return legsFor(useAudioStore.getState().mode).includes('speaker') && !translateSidesForStores().speaker;
+}
+
 export function readShapeFromStores(auth: AuthContext): RunShape | null {
   const found = runPlanFromStores();
   if (!found) return null;

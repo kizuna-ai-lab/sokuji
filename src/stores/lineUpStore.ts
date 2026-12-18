@@ -516,11 +516,6 @@ export function stageProviderId(stage: RunStage): string | null {
   return stageProviderIn(useLineUpStore.getState(), stage);
 }
 
-/** The line-up asks for transcription only (owner, 2026-12-08): a component re-renders when it changes. */
-export function useTranscriptionOnly(): boolean {
-  return useLineUpStore((s) => s.lineUp?.transcriptionOnly === true);
-}
-
 /** Whether one side translates, from the stored line-up (spec 2026-12-12 per-side Translate). */
 export function useTranslateSide(side: SideName): boolean {
   return useLineUpStore((s) => translateSidesOf(s.lineUp)[side]);

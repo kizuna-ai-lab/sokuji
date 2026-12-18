@@ -14,15 +14,10 @@ interface FlowSwitchProps {
   sw: SessionSwitch;
   x: number;
   y: number;
-  /** The one copy a keyboard and a screen reader reach; a mirror (Translate's second row) is only for a pointer. */
-  focusable: boolean;
   /** The switch's name. */
   label: string;
   /** The hover tip when there is no reason (default: the name; the state is aria-checked's). */
   tip?: string;
-  /** Hovering a pair's either copy lights both. */
-  hover?: boolean;
-  onHover?: (on: boolean) => void;
   /**
    * The switch sits inside a filled box, where no line runs under it: it draws no page-coloured rect (that would show
    * as a patch on the box's tint), only an unpainted one for the pointer to land on.
@@ -32,14 +27,14 @@ interface FlowSwitchProps {
   children?: ReactNode;
 }
 
-export function FlowSwitch({ sw, x, y, focusable, label, tip, hover, onHover, inBox = false, children }: FlowSwitchProps) {
+export function FlowSwitch({ sw, x, y, label, tip, inBox = false, children }: FlowSwitchProps) {
   const reasonId = useId();
   // What its row shows: a dim switch is off whatever the kept choice is, and nothing flips it.
   const checked = sw.on && !sw.dim;
   const inert = sw.disabled || sw.dim;
   const flip = () => { if (!inert) sw.flip(); };
   const title = sw.reason ?? tip ?? label;
-  const classes = ['sound-flow__switch', checked ? 'is-on' : 'is-off', sw.dim && 'is-dim', sw.disabled && 'is-locked', hover && 'is-hover']
+  const classes = ['sound-flow__switch', checked ? 'is-on' : 'is-off', sw.dim && 'is-dim', sw.disabled && 'is-locked']
     .filter(Boolean).join(' ');
   const onClick = (e: MouseEvent) => { e.stopPropagation(); flip(); };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -50,12 +45,10 @@ export function FlowSwitch({ sw, x, y, focusable, label, tip, hover, onHover, in
   };
   return (
     <g className={classes} data-switch={sw.id} transform={`translate(${x} ${y})`}
-      {...(focusable
-        ? { role: 'switch', 'aria-label': label, 'aria-checked': checked, 'aria-disabled': inert, 'aria-describedby': sw.reason ? reasonId : undefined, tabIndex: 0, onKeyDown }
-        : { 'aria-hidden': true })}
-      onClick={onClick} onMouseEnter={() => onHover?.(true)} onMouseLeave={() => onHover?.(false)}>
+      role="switch" aria-label={label} aria-checked={checked} aria-disabled={inert} aria-describedby={sw.reason ? reasonId : undefined} tabIndex={0}
+      onKeyDown={onKeyDown} onClick={onClick}>
       <title>{title}</title>
-      {focusable && sw.reason && <desc id={reasonId}>{sw.reason}</desc>}
+      {sw.reason && <desc id={reasonId}>{sw.reason}</desc>}
       {/* Breaks the line under the pill, and is what a pointer lands on; in a box, only the latter. */}
       <rect className={inBox ? 'sound-flow__switch-hit' : 'sound-flow__switch-bg'} x={-16} y={-10} width={32} height={20} rx={5} />
       {/* What a dim or locked switch fades: the pill and a name beside it. */}

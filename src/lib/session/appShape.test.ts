@@ -43,7 +43,7 @@ import { useSettingsStore } from '../../stores/settingsStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import { useRoutingStore } from '../../stores/routingStore';
 import { presentProviders } from '../../providers/registry';
-import { appSpeed, appMicMuted, appParticipantSpeech, ensureReadyFromStores, faceToFaceFromStores, legsFor, lineUpNoticeFromStores, liveGate, persistIfUnchanged, planRefusalFromStores, readShapeFromStores, runPlanFromStores, screenContextWanted, speechFromStores, speechInputsFromStores, watchLegsFromStores, watchSpeechFromStores } from './appShape';
+import { appSpeed, appMicMuted, appParticipantSpeech, ensureReadyFromStores, faceToFaceFromStores, legsFor, lineUpNoticeFromStores, liveGate, mineTranscribesOnlyFromStores, persistIfUnchanged, planRefusalFromStores, readShapeFromStores, runPlanFromStores, screenContextWanted, speechFromStores, speechInputsFromStores, watchLegsFromStores, watchSpeechFromStores } from './appShape';
 import { setUseOwnBalance } from './payerChoice';
 import { gate } from './shape';
 import type { RunShape } from './types';
@@ -733,6 +733,26 @@ describe('liveGate', () => {
       expect(readShapeFromStores(auth)?.lineUp).toEqual({ transcription: 'soniox', translation: 'soniox', speech: 'soniox' });
       useAudioStore.setState({ mode: 'both' });
       expect(readShapeFromStores(auth)?.lineUp).toEqual({ transcription: 'soniox', translation: 'soniox', speech: 'soniox' });
+    } finally {
+      useLineUpStore.setState({ lineUp: null, stored: false });
+    }
+  });
+
+  it('says my side only transcribes only while it runs in the mode and its Translate is off (spec §6.7)', () => {
+    const lineUp = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, transcriptionOnly: false, translateBySide: { speaker: false, participant: true } };
+    useLineUpStore.setState({ lineUp, stored: true, unstoredProvider: null });
+    try {
+      useAudioStore.setState({ mode: 'both' });
+      expect(mineTranscribesOnlyFromStores()).toBe(true);
+      useAudioStore.setState({ mode: 'speaker' });
+      expect(mineTranscribesOnlyFromStores()).toBe(true);
+      useAudioStore.setState({ mode: 'participant' });
+      expect(mineTranscribesOnlyFromStores()).toBe(false);
+      useAudioStore.setState({ mode: 'both' });
+      useLineUpStore.setState({ lineUp: { ...lineUp, translateBySide: { speaker: true, participant: false } } });
+      expect(mineTranscribesOnlyFromStores()).toBe(false);
+      useLineUpStore.setState({ lineUp: { ...lineUp, transcriptionOnly: true, translateBySide: undefined } as never });
+      expect(mineTranscribesOnlyFromStores()).toBe(true);
     } finally {
       useLineUpStore.setState({ lineUp: null, stored: false });
     }

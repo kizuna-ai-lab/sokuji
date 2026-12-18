@@ -17,7 +17,7 @@ import { useSettingsNavigationTarget } from '../../stores/settingsStore';
 import { isElectron } from '../../utils/environment';
 import { useSegmentationStore, PACK_MODELS, PACK_TOTAL_BYTES } from '../../stores/segmentationStore';
 import { useProviderStore } from '../../stores/providerStore';
-import { stageProviderIn, storedLocalStages, useLineUpStore, useStoredLocalStages } from '../../stores/lineUpStore';
+import { stageProviderIn, storedLocalStages, useLineUpStore, useStoredLocalStages, useTranslateSide } from '../../stores/lineUpStore';
 import { RUN_STAGES } from '../../lib/lineup/types';
 import { MODEL_MANIFEST, deviceReady, getManifestEntry, getModelSizeMb, type ModelManifestEntry } from '../../lib/local-inference/modelManifest';
 import { wasmCandidates } from '../../lib/local-inference/selection/candidates.wasm';
@@ -108,6 +108,8 @@ export function ModelsPage({ locked, settings, pair }: { locked: boolean; settin
   // stored, the provider that runs. On another service (Soniox, say) no model here is in use, and deleting one
   // changes no session.
   const runsHere = useLineUpStore((s) => RUN_STAGES.some((stage) => stageProviderIn(s, stage) === 'local_inference'));
+  const mineTranslates = useTranslateSide('speaker');
+  const theirsTranslates = useTranslateSide('participant');
   const legs = useProviderStore((s) => s.legs);
 
   const [asking, setAsking] = useState<string | null>(null);
@@ -213,16 +215,18 @@ export function ModelsPage({ locked, settings, pair }: { locked: boolean; settin
       modelStatuses: st as never, webgpuAvailable: webgpu, deviceFeatures: features,
     }, stages), [settings.selections, webgpu, features, stages]);
 
-  // What a session runs now, in the directions it runs: In use on its card.
+  // What a session runs now, in the directions it runs: In use on its card. A side that only transcribes runs its
+  // recognition model alone (spec 2026-12-12 per-side Translate §7.3).
   const inUse = useMemo(() => {
     const used = new Set<string>();
     if (!runsHere) return used;
     for (const dir of running) {
       const r = resolveWith(statuses)(dir);
-      for (const stage of STAGES) if (r[stage]) used.add(r[stage]!.modelId);
+      const translates = dir === directions[0] ? mineTranslates : theirsTranslates;
+      for (const stage of STAGES) if (r[stage] && (translates || stage === 'asr')) used.add(r[stage]!.modelId);
     }
     return used;
-  }, [running, resolveWith, statuses, runsHere]);
+  }, [running, directions, resolveWith, statuses, runsHere, mineTranslates, theirsTranslates]);
 
   // One session model as the library's card (B-20). Deleting asks first, under the card, with what it changes.
   const sessionRow = (m: ModelManifestEntry) => {
