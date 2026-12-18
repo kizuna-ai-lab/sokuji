@@ -75,6 +75,11 @@ export function ProviderLanguages({ providers, disabled, sentence, heading, rece
     if (theirsTranslates && legs.includes('participant') && legSpeaks(voice, 'participant', speech)) by.participant = reads;
     return by;
   }, [voice, legs, speech, mineTranslates, theirsTranslates]);
+  // The legs read aloud are among those whose side translates, as the Start gate's contexts read them (`contextsFor`).
+  const translatingLegs = useMemo(
+    () => legs.filter((leg) => (leg === 'speaker' ? mineTranslates : theirsTranslates)),
+    [legs, mineTranslates, theirsTranslates],
+  );
   const shownProvider = selection?.provider;
   const shown = useMemo(
     () => (shownProvider && offer ? ({ ...shownProvider, ...offer } as typeof shownProvider) : shownProvider),
@@ -96,7 +101,7 @@ export function ProviderLanguages({ providers, disabled, sentence, heading, rece
       heading={heading}
       receive={receive}
       sentence={sentence && { ...sentence, participantSpeaks: runSpeech !== false && speechFromStores(speaking).them }}
-      context={languageContext(speaking, legs, speech)}
+      context={languageContext(speaking, translatingLegs, speech)}
       reverseContext={{ speech: legSpeaks(speaking, 'participant', speech) }}
       onChange={(pair) => {
         if (pair.source !== entry.pair.source) trackEvent('language_changed', { to_language: pair.source, language_type: 'source' });
