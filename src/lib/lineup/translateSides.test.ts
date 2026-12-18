@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothTranslate, translateSidesOf, withTranslateSides } from './translateSides';
+import { bothTranslate, runningTranslate, translateSidesOf, withTranslateSides } from './translateSides';
 import type { LineUp } from './types';
 
 const base: LineUp = { transcription: 'soniox', translation: 'bing', speech: 'edge', summarisation: null };
@@ -35,5 +35,20 @@ describe('withTranslateSides', () => {
     const mixed = withTranslateSides(base, { speaker: true, participant: false });
     expect(translateSidesOf(mixed)).toEqual({ speaker: true, participant: false });
     expect(translateSidesOf(bothTranslate(mixed))).toEqual({ speaker: true, participant: true });
+  });
+});
+
+describe('runningTranslate: only the sides the mode runs count (spec §5)', () => {
+  it.each([
+    ['both', true, true, false, null],
+    ['both', true, false, false, 'speaker'],
+    ['both', false, true, false, 'participant'],
+    ['both', false, false, true, null],
+    ['speaker', true, false, false, null],
+    ['speaker', false, true, true, null],
+    ['participant', false, true, false, null],
+    ['participant', true, false, true, null],
+  ] as const)('%s, mine %s, theirs %s: transcription only %s, serves only %s', (mode, speaker, participant, transcriptionOnly, servesOnly) => {
+    expect(runningTranslate(mode, { speaker, participant })).toEqual({ transcriptionOnly, servesOnly });
   });
 });

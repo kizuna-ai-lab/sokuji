@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { presentProviders } from '../../providers/registry';
 import { useMode } from '../../stores/audioStore';
 import { useTranslateSide } from '../../stores/lineUpStore';
+import { runningTranslate } from '../../lib/lineup/translateSides';
 import { useNavigateToSettings, useTextOnly } from '../../stores/settingsStore';
 import { ProviderLanguages } from '../providers/ProviderLanguages';
 import type { ReceiveChoice } from '../providers/LanguagePairSection';
@@ -53,9 +54,9 @@ export function SessionSentence({ locked }: { locked: boolean }) {
   // Each side's part follows its own Translate (spec 2026-12-12 per-side Translate §6.5): a side that is off keeps only
   // who speaks what. No side the mode runs translating: today's fold (owner, 2026-12-08).
   const mineTranslates = useTranslateSide('speaker');
-  const theirsTranslate = useTranslateSide('participant');
-  const onlyTranscribes = { speaker: !mineTranslates, participant: !theirsTranslate };
-  const transcriptionOnly = !(mode !== 'participant' && mineTranslates) && !(mode !== 'speaker' && theirsTranslate);
+  const theirsTranslates = useTranslateSide('participant');
+  const onlyTranscribes = { speaker: !mineTranslates, participant: !theirsTranslates };
+  const { transcriptionOnly } = runningTranslate(mode, { speaker: mineTranslates, participant: theirsTranslates });
   const { theirs, mine, openAudio } = useReceiveChoices(locked);
   // The box the sentence's styles are scoped to (SettingsPage.scss `.session-sentence`).
   return (

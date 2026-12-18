@@ -13,6 +13,7 @@ import type { NativeEngineSettings } from '../Settings/engine/useNativeEngineAda
 import { presentProviders } from '../../providers/registry';
 import { useProviderStore } from '../../stores/providerStore';
 import { useTranslateSide } from '../../stores/lineUpStore';
+import { runningTranslate } from '../../lib/lineup/translateSides';
 import { useNativeModelStatuses, useNativeModelStore } from '../../stores/nativeModelStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { LOCAL_NATIVE_DEFAULTS, type LocalNativeSettings } from '../../providers/local_native/settings';
@@ -66,7 +67,7 @@ export function NativeModelsGroup({ locked }: { locked: boolean }) {
   // alone runs, or my side only transcribes, spec 2026-12-12 §7.3), the forward pair otherwise. Its lists and In use
   // follow it.
   const mode = modeOfLegs(legs);
-  const theirsAlone = mode === 'participant' || (mode === 'both' && !mineTranslates && theirsTranslates);
+  const theirsAlone = mode === 'participant' || runningTranslate(mode, { speaker: mineTranslates, participant: theirsTranslates }).servesOnly === 'participant';
   const own = theirsAlone ? directionKey(pair.target, pair.source) : forward;
   const opened = libraryDirection && libraryDirection !== own ? libraryDirection : undefined;
   const shown = opened ?? own;

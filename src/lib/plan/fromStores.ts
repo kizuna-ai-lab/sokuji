@@ -88,17 +88,11 @@ function storedPlan(lineUp: LineUp, providers: readonly AnyProvider[], entries: 
   const needAlone = legs.some((leg) => !sides[leg]);
   // The providers the line-up names and this build offers here: the composer reads their settings, so the plan
   // waits for their entries. A line-up that leaves a stage out, or names a provider not offered, is refused
-  // before any settings are read. A side that only transcribes needs only the transcription provider.
+  // before any settings are read. A side that only transcribes needs only the transcription provider, always among them.
   const hosts: AnyProvider[] = [];
   let complete = true;
   for (const stage of needFull ? RUN_STAGES : (['transcription'] as const)) {
     const host = optionFor(lineUp, stage)?.host;
-    const provider = host === undefined ? undefined : providers.find((p) => p.id === host);
-    if (!provider) complete = false;
-    else if (!hosts.includes(provider)) hosts.push(provider);
-  }
-  if (needAlone) {
-    const host = optionFor(lineUp, 'transcription')?.host;
     const provider = host === undefined ? undefined : providers.find((p) => p.id === host);
     if (!provider) complete = false;
     else if (!hosts.includes(provider)) hosts.push(provider);

@@ -31,6 +31,7 @@ import { presentProviders } from '../../providers/registry';
 import { providerNameKey } from '../../providers/nameKey';
 import { useStagesToNative } from '../../lib/lineup/useStagesToNative';
 import { lineUpChangedEvent, useLineUpStore, useStoredLocalStages, useTranslateSide } from '../../stores/lineUpStore';
+import { runningTranslate } from '../../lib/lineup/translateSides';
 import { useModelStatuses, useModelStore } from '../../stores/modelStore';
 import { useNativeModelStatuses, useNativeModelStore } from '../../stores/nativeModelStore';
 import { ALL_LOCAL_STAGES } from '../../lib/lineup/localStages';
@@ -126,14 +127,9 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
   // run in the mode (§5): a side that does not run neither restricts the transcribers nor greys a card.
   const mineTranslates = useTranslateSide('speaker');
   const theirsTranslates = useTranslateSide('participant');
-  const mineRuns = mode !== 'participant';
-  const theirsRun = mode !== 'speaker';
+  const { transcriptionOnly, servesOnly } = runningTranslate(mode, { speaker: mineTranslates, participant: theirsTranslates });
   /** A running side only transcribes: the transcriber must then work alone. */
-  const anySideOff = (mineRuns && !mineTranslates) || (theirsRun && !theirsTranslates);
-  /** No running side translates: the session only transcribes (owner, 2026-12-08). */
-  const transcriptionOnly = !(mineRuns && mineTranslates) && !(theirsRun && theirsTranslates);
-  /** The one side translation and speech serve this time, while the other running side only transcribes. */
-  const servesOnly: 'speaker' | 'participant' | null = !anySideOff || transcriptionOnly ? null : mineRuns && mineTranslates ? 'speaker' : 'participant';
+  const anySideOff = transcriptionOnly || servesOnly !== null;
   const entries = useProviderStore((s) => s.entries);
   // What a local card says is read from this device's models: drawn again when a download finishes or is deleted.
   const wasmStatuses = useModelStatuses();
@@ -157,11 +153,11 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
     const reverse = mode === 'speaker' ? null : resolve(pair.target, pair.source);
     const want = MODEL_STAGE[stage];
     if (want === 'asr') return (mode !== 'participant' && !forward.asr) || (reverse !== null && !reverse.asr);
-    const theirsOnly = mode === 'participant' || (mode === 'both' && !mineTranslates && theirsTranslates);
+    const theirsOnly = mode === 'participant' || servesOnly === 'participant';
     const main = theirsOnly && reverse ? reverse : forward;
     return !main[want];
     // The statuses are what the resolution reads: a change to them is a new answer.
-  }, [entries, mode, localStages, wasmStatuses, nativeStatuses, mineTranslates, theirsTranslates]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entries, mode, localStages, wasmStatuses, nativeStatuses, servesOnly]); // eslint-disable-line react-hooks/exhaustive-deps
   const readiness = useProviderStore((s) => s.readiness);
   const target = useSettingsNavigationTarget();
   const navigateToSettings = useNavigateToSettings();

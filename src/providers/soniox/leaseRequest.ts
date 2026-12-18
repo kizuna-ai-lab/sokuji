@@ -17,7 +17,7 @@
  * `par_tts`; with it off, the body is byte for byte today's.
  */
 import type { LegName } from '../../lib/conversation/types';
-import { planForLeg, servesSpeech, servesTranscription } from '../../lib/plan/read';
+import { legTranslates, servesSpeech, servesTranscription } from '../../lib/plan/read';
 import type { RunShape } from '../../lib/session/types';
 import type { Payer } from '../../lib/run/types';
 import { asSonioxRegion, type SonioxRegion } from '../../lib/soniox/regions';
@@ -72,14 +72,11 @@ export function sidesDiffer(shape: Pick<RunShape, 'legs'> & PlanSides): boolean 
   return sideTranslates(shape, 'speaker') !== sideTranslates(shape, 'participant');
 }
 
-/** Whether this side translates in the run (spec 2026-12-12 per-side Translate): its own setting, else both on. */
+/** Whether this side translates in the run (spec 2026-12-12 per-side Translate): `legTranslates`, both on for a shape with no plan. */
 function sideTranslates(shape: PlanSides, leg: 'speaker' | 'participant'): boolean {
-  if (shape.translateSides && shape.translateSides[leg] !== undefined) return shape.translateSides[leg] !== false;
-  // A shape with no plan is a session on Kizuna AI's Soniox alone: both sides translate, as before this change.
-  const plan = shape.plan ?? shape.legPlans?.[leg];
-  if (plan === undefined) return true;
-  const legPlan = planForLeg({ plan, ...(shape.legPlans ? { legPlans: shape.legPlans } : {}) }, leg);
-  return legPlan.byStage.translation !== undefined;
+  // A shape with no plan is a session on Kizuna AI's Soniox alone: both sides translate unless it says otherwise.
+  if (shape.plan === undefined) return shape.translateSides?.[leg] !== false;
+  return legTranslates({ ...shape, plan: shape.plan }, leg);
 }
 
 /**

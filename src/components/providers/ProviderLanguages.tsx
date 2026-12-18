@@ -64,7 +64,7 @@ export function ProviderLanguages({ providers, disabled, sentence, heading, rece
   const voice = speechUnit?.capabilities;
   // A side whose Translate is off only transcribes: nothing of it is read aloud (spec 2026-12-12 per-side Translate).
   const mineTranslates = useTranslateSide('speaker');
-  const theirsTranslate = useTranslateSide('participant');
+  const theirsTranslates = useTranslateSide('participant');
   // What the voice reads, for each leg a start would open and read aloud. A unit that does not say reads whatever
   // its provider translates into. Asked on the capabilities themselves: a unit may read them through `this`.
   const spoken = useMemo((): SpokenBy | undefined => {
@@ -72,9 +72,9 @@ export function ProviderLanguages({ providers, disabled, sentence, heading, rece
     const reads = (language: string) => voice.speaks!(language);
     const by: SpokenBy = {};
     if (mineTranslates && legs.includes('speaker') && legSpeaks(voice, 'speaker', speech)) by.speaker = reads;
-    if (theirsTranslate && legs.includes('participant') && legSpeaks(voice, 'participant', speech)) by.participant = reads;
+    if (theirsTranslates && legs.includes('participant') && legSpeaks(voice, 'participant', speech)) by.participant = reads;
     return by;
-  }, [voice, legs, speech, mineTranslates, theirsTranslate]);
+  }, [voice, legs, speech, mineTranslates, theirsTranslates]);
   const shownProvider = selection?.provider;
   const shown = useMemo(
     () => (shownProvider && offer ? ({ ...shownProvider, ...offer } as typeof shownProvider) : shownProvider),

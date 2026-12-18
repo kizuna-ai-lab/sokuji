@@ -41,3 +41,15 @@ export function withTranslateSides<T extends Pick<LineUp, 'transcriptionOnly' | 
 export function bothTranslate<T extends Pick<LineUp, 'transcriptionOnly' | 'translateBySide'>>(lineUp: T): T {
   return withTranslateSides(lineUp, BOTH_ON);
 }
+
+/**
+ * What the sides a mode runs do with Translate (spec 2026-12-12 per-side Translate §5); a side the mode does not run
+ * counts for nothing. `transcriptionOnly`: no running side translates, so the session only transcribes (owner,
+ * 2026-12-08). `servesOnly`: in Both, the one side translation and speech serve while the other only transcribes;
+ * null when both translate, or neither does.
+ */
+export function runningTranslate(mode: 'speaker' | 'participant' | 'both', sides: SideTranslates): { transcriptionOnly: boolean; servesOnly: SideName | null } {
+  const mine = mode !== 'participant' && sides.speaker;
+  const theirs = mode !== 'speaker' && sides.participant;
+  return { transcriptionOnly: !mine && !theirs, servesOnly: mode === 'both' && mine !== theirs ? (mine ? 'speaker' : 'participant') : null };
+}
