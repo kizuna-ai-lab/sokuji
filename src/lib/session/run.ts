@@ -380,11 +380,12 @@ export class Run {
         }
       }
     }
-    // Every model either leg uses: a mixed run still names the translating leg's translation and speech models.
-    const modelsOfRun: Record<string, string> = {};
+    // The first leg's models, as before per-side plans (my leg's recognition names the run's); a later leg adds only
+    // what that one does not name, so a mixed run still names the translating leg's translation and speech models.
+    const modelsOfRun: Record<string, unknown> = {};
     for (const leg of shape.legs) {
       for (const [key, value] of Object.entries(describePlan(planForLeg(shape, leg), configs[leg]!))) {
-        if (typeof value === 'string' && value) modelsOfRun[key] = value;
+        if (!(key in modelsOfRun)) modelsOfRun[key] = value;
       }
     }
     this.models = modelsOfRun as typeof this.models;
