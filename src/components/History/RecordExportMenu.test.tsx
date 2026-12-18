@@ -113,6 +113,12 @@ describe("a record's export", () => {
       const [text, json] = await files(mixed);
       expect(text).toContain('Provider: transcription=soniox, translation=soniox, speech=edge\n');
       expect(JSON.parse(json)).toMatchObject({ provider: 'soniox', stages: { transcription: 'soniox', translation: 'soniox', speech: 'edge' } });
+      // A mixed session (spec 2026-12-12 per-side Translate §8): the record's side that was only transcribed reaches
+      // the JSON; an older record names none.
+      const perSide = { ...without, services: { ...without.services, transcribedOnlySides: ['speaker'] } } as unknown as HistoryRecord;
+      const [, perSideJson] = await files(perSide);
+      expect(JSON.parse(perSideJson)).toMatchObject({ transcribedOnlySides: ['speaker'] });
+      expect(before[1]).not.toContain('transcribedOnlySides');
       // Own-key Soniox read by Kizuna AI's Soniox voice: two services, though both are Soniox's engine.
       const hostedVoice = { ...without, services: { ...without.services, provider: 'soniox', stages: { transcription: 'soniox', translation: 'soniox', speech: 'kizunaai_soniox' } } } as unknown as HistoryRecord;
       const [hostedText, hostedJson] = await files(hostedVoice);

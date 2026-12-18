@@ -120,6 +120,24 @@ export function stageIdsFor(lineUp: Pick<LineUp, RunStage | 'transcriptionOnly' 
   return { transcription, translation, speech };
 }
 
+/**
+ * The stages a run names (its records, analytics and export): those of the legs it opens. A run whose every running
+ * leg's side only transcribes names the transcriber alone, even where a side that does not run in this mode
+ * translates (spec 2026-12-12 per-side Translate); a run where any running side translates names every stage.
+ */
+export function runStageIdsFor(
+  lineUp: Pick<LineUp, RunStage | 'transcriptionOnly' | 'translateBySide'> | null,
+  stored: boolean,
+  providerId: string,
+  legs: readonly ('speaker' | 'participant')[],
+): StageIds {
+  if (stored && lineUp !== null && legs.length > 0) {
+    const sides = translateSidesOf(lineUp);
+    if (legs.every((leg) => !sides[leg])) return stageIdsFor(lineUp, stored, providerId, legs[0]);
+  }
+  return stageIdsFor(lineUp, stored, providerId);
+}
+
 /** This device's line-up: its recognition, Bing's translation and Edge's voice, free and with no account. */
 const ON_THIS_DEVICE: Pick<LineUp, RunStage> = { transcription: 'local_inference', translation: 'bing', speech: 'edge' };
 

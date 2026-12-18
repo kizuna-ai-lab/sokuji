@@ -78,7 +78,11 @@ export function RecordExportMenu({ record, legs, rows, transcript, notes = null,
     // The session's own service and models for a transcript made live; a file transcript names its service.
     const info = fromFile && shown
       ? { provider: shown.origin.service, stages: allStagesBy(shown.origin.service), models: {}, startedAt: record.startedAt }
-      : { provider: record.services.provider, stages: recordStages(record.services), models: record.services.models, startedAt: record.startedAt };
+      : {
+        provider: record.services.provider, stages: recordStages(record.services), models: record.services.models, startedAt: record.startedAt,
+        // A mixed session's record (spec 2026-12-12 per-side Translate §8): the side it only transcribed.
+        ...(record.services.transcribedOnlySides?.length ? { transcribedOnlySides: record.services.transcribedOnlySides } : {}),
+      };
     return shown
       ? rowsExporter({ ...common, rows, startedAt: record.startedAt, info })
       : conversationExporter({ ...common, entries: createProjector().project(legs, DEFAULT_PROJECTION), info });

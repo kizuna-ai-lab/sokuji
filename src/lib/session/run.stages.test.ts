@@ -3,7 +3,7 @@ import type { AdapterEvents } from '../contract/adapter';
 import { createVirtualClock } from '../contract/clock';
 import type { TranslationEvents } from '../contract/translation';
 import type { LegName } from '../conversation/types';
-import { separatePlan, stubSpeechUnit, stubTextUnit, stubTranslationUnit, type StubCalls, type StubTextStart } from '../plan/testing';
+import { separatePlan, stubSpeechUnit, stubTextUnit, stubTranslationUnit, transcribingPlan, type StubCalls, type StubTextStart } from '../plan/testing';
 import type { AnyProvider } from '../provider/types';
 import type { SharedSettings } from '../run/types';
 import { FAKE_LANGUAGES } from '../../providers/fake/provider';
@@ -17,7 +17,7 @@ const STAGES = { transcription: 'stub_text', translation: 'stub_translation', sp
  * A run over a plan of three stub units, each of a provider of its own: `stub_text` transcribes, `stub_translation`
  * translates, `stub_voice` speaks. Each provider reads its own credentials and describes its own models.
  */
-function setup(o: { legs?: RunShape['legs']; participantSpeech?: boolean; startBoth?: () => never } = {}) {
+function setup(o: { legs?: RunShape['legs']; participantSpeech?: boolean; startBoth?: () => never; sides?: { speaker: boolean; participant: boolean } } = {}) {
   const clock = createVirtualClock(0);
   const calls: StubCalls = [];
   const member = (id: string, describe: () => object) => ({
@@ -29,8 +29,15 @@ function setup(o: { legs?: RunShape['legs']; participantSpeech?: boolean; startB
   const text = stubTextUnit(calls, { provider: { ...member('stub_text', () => ({ asrModel: 'text-asr', translationModel: 'text-translation', ttsModel: 'text-tts' })), ...(o.startBoth ? { session: { startBoth: o.startBoth } } : {}) } });
   const translation = stubTranslationUnit(calls, { provider: member('stub_translation', () => ({ translationModel: 'translation-model' })) });
   const voice = stubSpeechUnit(calls, { answers: true, provider: member('stub_voice', () => ({ ttsModel: 'voice-tts' })) });
+  const full = separatePlan(text.planned, translation.planned, voice.planned);
+  // A side with Translate off runs the transcriber alone (spec 2026-12-12 per-side Translate §7.1).
+  const alone = transcribingPlan({ ...text.planned, stages: ['transcription'] });
+  const perSide = o.sides && o.sides.speaker !== o.sides.participant
+    ? { legPlans: { speaker: o.sides.speaker ? full : alone, participant: o.sides.participant ? full : alone }, translateSides: o.sides }
+    : {};
   const shape: RunShape = {
-    plan: separatePlan(text.planned, translation.planned, voice.planned),
+    plan: full,
+    ...perSide,
     accounts: { stub_text: { settings: {}, credentials: {} }, stub_translation: { settings: {}, credentials: {} }, stub_voice: { settings: {}, credentials: {} } },
     lineUp: STAGES,
     pair: { source: 'en', target: 'ja' },
@@ -181,6 +188,35 @@ describe('a run over a plan of a unit that transcribes, a unit that translates a
     expect(h.text.starts).toHaveLength(2);
     expect(h.translation.sessions).toHaveLength(2);
     expect(h.voice.voices.map((v) => v.request.leg).sort()).toEqual(['participant', 'speaker']);
+    await h.runner.stop();
+  });
+});
+
+// Per-side Translate (spec 2026-12-12): each leg runs its own side's plan.
+describe('a mixed Both run: one side translates, the other only transcribes', () => {
+  it.each([
+    ['speaker', 'participant'],
+    ['participant', 'speaker'],
+  ] as const)('with the %s side off, only the %s leg translates and speaks', async (off, on) => {
+    const h = setup({ legs: ['speaker', 'participant'], participantSpeech: true, sides: { speaker: off !== 'speaker', participant: off !== 'participant' } });
+    await h.runner.start();
+    expect(h.runner.state.getState()).toMatchObject({ phase: 'running', legs: { speaker: 'live', participant: 'live' } });
+    // Both legs are heard; only the translating one translates and speaks.
+    expect(h.text.starts).toHaveLength(2);
+    expect(h.translation.sessions.map((s) => s.request.leg)).toEqual([on]);
+    expect(h.voice.voices.map((v) => v.request.leg)).toEqual([on]);
+    // The record says which side was only transcribed; the stages stay the translating side's.
+    expect(h.runner.conversation.info).toMatchObject({ stages: STAGES, transcribedOnlySides: [off] });
+    // So does the start event, so a mixed run is not counted as a fully translated one.
+    expect(h.tracked.find(([event]) => event === 'translation_session_start')?.[1]).toMatchObject({ transcribed_only_sides: [off] });
+    await h.runner.stop();
+  });
+
+  it('with both sides on, the record names no side', async () => {
+    const h = setup({ legs: ['speaker', 'participant'], participantSpeech: true, sides: { speaker: true, participant: true } });
+    await h.runner.start();
+    expect(h.runner.conversation.info).not.toHaveProperty('transcribedOnlySides');
+    expect(h.tracked.find(([event]) => event === 'translation_session_start')?.[1]).not.toHaveProperty('transcribed_only_sides');
     await h.runner.stop();
   });
 });

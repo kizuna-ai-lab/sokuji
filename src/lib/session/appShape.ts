@@ -7,7 +7,7 @@
 import { useWordList } from '../words/list';
 import type { Speak } from '../audio/outlets';
 import type { LegName } from '../conversation/types';
-import { stageIdsFor } from '../lineup/catalog';
+import { runStageIdsFor } from '../lineup/catalog';
 import { participantSpeechHeard } from '../modern-audio/participantSource';
 import { refusalNotice } from '../plan/checks';
 import { planFromStores, subscribePlan } from '../plan/fromStores';
@@ -226,7 +226,7 @@ export function readShapeFromStores(auth: AuthContext): RunShape | null {
     legPlans,
     translateSides: translateSidesForStores(),
     accounts,
-    lineUp: stageIdsFor(lineUp, stored, heard.id),
+    lineUp: runStageIdsFor(lineUp, stored, heard.id, legsFor(useAudioStore.getState().mode)),
     lineUpStored: stored,
     pair: entry.pair,
     legs: legsFor(useAudioStore.getState().mode),
@@ -274,7 +274,7 @@ function gateInputFromStores(): GateInput | null {
     legPlans: found.legPlans,
     translateSides: translateSidesForStores(),
     accounts: found.accounts,
-    lineUp: stageIdsFor(lineUp, stored, transcriptionProvider(found.plan).id),
+    lineUp: runStageIdsFor(lineUp, stored, transcriptionProvider(found.plan).id, legsFor(useAudioStore.getState().mode)),
     pair: found.entry.pair,
     legs: legsFor(useAudioStore.getState().mode),
     turnMode: useTurnModeStore.getState().turnMode,

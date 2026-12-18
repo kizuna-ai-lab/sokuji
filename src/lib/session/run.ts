@@ -16,7 +16,7 @@ import { describeCause, reportError, reportWarning } from '../diagnostics/report
 import { redact } from '../diagnostics/redact';
 import { buildPlan, describePlan, startComposite } from '../plan/composite';
 import { startCompositeBoth } from '../plan/compositeBoth';
-import { accountOf, capabilitiesOf, planForLeg, providersIn, transcriptionProvider, unitFor } from '../plan/read';
+import { accountOf, capabilitiesOf, legTranslates, planForLeg, providersIn, transcriptionProvider, unitFor } from '../plan/read';
 import type { PlanConfigs, PlannedUnit } from '../plan/types';
 import { isMissing, readCredentials } from '../provider/credentials';
 import type { AnyProvider } from '../provider/types';
@@ -80,6 +80,15 @@ export function stagedAnalytics(analytics: AnalyticsPort, stages: StageIds): Run
 
 /** An event's properties without `stages`, each member of a union apart. */
 type WithoutStages<P> = P extends unknown ? Omit<P, 'stages'> : never;
+
+/**
+ * The legs of a mixed run whose side only transcribes while another leg translates; undefined when no leg, or every
+ * leg, is such (the run's stages say it all then).
+ */
+export function transcribedOnlySidesOf(shape: Pick<RunShape, 'legs' | 'plan' | 'legPlans' | 'translateSides'>): LegName[] | undefined {
+  const off = shape.legs.filter((leg) => !legTranslates(shape, leg));
+  return off.length > 0 && off.length < shape.legs.length ? off : undefined;
+}
 
 /** A run's analytics as the run's code sends to it: `stages` is not the sender's to give, `stagedAnalytics` adds it. */
 export interface RunAnalytics {
@@ -505,7 +514,12 @@ export class Run {
     // can refuse the start: a refused lease leaves the last conversation on
     // screen (choice 3). A provider with neither a lease nor `startBoth` hands
     // them over before its legs open, as before.
-    host.conversations(this.conversations, { provider: this.providerId, stages: shape.lineUp, models: this.models, startedAt: this.startedAt });
+    // A mixed run (one side only transcribes, spec 2026-12-12 per-side Translate §8) says which side.
+    const sides = transcribedOnlySidesOf(shape);
+    host.conversations(this.conversations, {
+      provider: this.providerId, stages: shape.lineUp, models: this.models, startedAt: this.startedAt,
+      ...(sides ? { transcribedOnlySides: sides } : {}),
+    });
 
     // Every leg's credentials from every provider, read before any leg starts: a lease that cannot give one fails
     // the start, not a leg.

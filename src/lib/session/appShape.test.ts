@@ -719,6 +719,25 @@ describe('liveGate', () => {
     }
   });
 
+  // Per-side Translate: the run's stages are those of the legs it opens. A side that does not run in the mode does not
+  // make the run translate.
+  it("names the run's stages by the sides its legs run: a translating side that does not run is not counted", () => {
+    const lineUp = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, transcriptionOnly: false, translateBySide: { speaker: false, participant: true } };
+    useProviderStore.setState({ entries: { soniox: { settings: SONIOX_DEFAULTS, credentials: {}, pair: { source: 'en', target: 'ja' } } } });
+    useLineUpStore.setState({ lineUp, stored: true, unstoredProvider: null });
+    environment.value = 'electron';
+    try {
+      useAudioStore.setState({ mode: 'speaker' });
+      expect(readShapeFromStores(auth)?.lineUp).toEqual({ transcription: 'soniox', translation: null, speech: null });
+      useAudioStore.setState({ mode: 'participant' });
+      expect(readShapeFromStores(auth)?.lineUp).toEqual({ transcription: 'soniox', translation: 'soniox', speech: 'soniox' });
+      useAudioStore.setState({ mode: 'both' });
+      expect(readShapeFromStores(auth)?.lineUp).toEqual({ transcription: 'soniox', translation: 'soniox', speech: 'soniox' });
+    } finally {
+      useLineUpStore.setState({ lineUp: null, stored: false });
+    }
+  });
+
   it('reads the speaker-only mode as nothing to refuse', () => {
     loadFake({ source: 'en', target: 'ja' });
     useAudioStore.setState({ mode: 'speaker' });

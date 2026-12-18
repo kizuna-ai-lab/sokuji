@@ -299,9 +299,11 @@ describe('appSubtitleSession — every provider of the plan', () => {
   function planTwoProviders(): void {
     const tr: PlannedUnit = { provider: fakeProvider, unit: unitsOf(fakeProvider)[0], stages: ['transcription', 'translation'] };
     const sp: PlannedUnit = { provider: fakeLeasedProvider, unit: unitsOf(fakeLeasedProvider)[0], stages: ['speech'] };
+    const plan = { units: [tr, sp], byStage: { transcription: tr, translation: tr, speech: sp } };
     planned.found = {
       state: 'ready',
-      plan: { units: [tr, sp], byStage: { transcription: tr, translation: tr, speech: sp } },
+      plan,
+      legPlans: { speaker: plan },
       accounts: { fake: { settings: {}, credentials: {}, pair }, fake_leased: { settings: {}, credentials: {}, pair } },
     };
   }

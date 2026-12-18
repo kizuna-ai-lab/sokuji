@@ -10,7 +10,7 @@
 import type { StoreApi } from 'zustand/vanilla';
 import type { Clock } from '../../contract/clock';
 import type { Leg, LegName, Segment } from '../../conversation/types';
-import type { ConversationSet } from '../../session/conversationSet';
+import { transcribedOnly, type ConversationSet } from '../../session/conversationSet';
 import type { RunState } from '../../session/types';
 import type { HistoryPort } from '../port';
 import type { HistorySegment, HistorySentenceInput } from '../types';
@@ -246,13 +246,20 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
     deps.recorder?.prepare(session, r.startedAt);
     send(r, 'record', () => port.openRecord({
       id: session, startedAt: r.startedAt, mode: facts.mode, myLanguage, targetLanguage,
-      services: { provider: info?.provider ?? '', ...(info ? { stages: info.stages } : {}), models }, appVersion: facts.appVersion,
+      services: {
+        provider: info?.provider ?? '', ...(info ? { stages: info.stages } : {}),
+        // A mixed run (spec 2026-12-12 per-side Translate §8): the side that was only transcribed.
+        ...(info?.transcribedOnlySides?.length ? { transcribedOnlySides: [...info.transcribedOnlySides] } : {}),
+        models,
+      }, appVersion: facts.appVersion,
     }).then(() => { deps.recorder?.begin(session, r.startedAt); }), () => { deps.recorder?.drop(session); });
     for (const leg of legs) {
       const c = facts.legs[leg.leg];
       send(r, 'record', () => port.putLeg({
         recordId: session, leg: leg.leg, languages: leg.languages,
-        input: c?.input ?? null, inputName: c?.inputName ?? null, inputId: c?.inputId ?? null, translated: true, spoken: c?.spoken ?? false,
+        input: c?.input ?? null, inputName: c?.inputName ?? null, inputId: c?.inputId ?? null,
+        // Whether this side was translated in the run (a side with Translate off was only transcribed).
+        translated: !transcribedOnly(info ?? null, leg.leg), spoken: c?.spoken ?? false,
       }));
     }
     send(r, 'record', () => port.createTranscript({
