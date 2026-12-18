@@ -211,6 +211,43 @@ describe('LocalInferenceEngineSummary', () => {
     });
   });
 
+  // Per-side Translate: a side that only transcribes runs no translation or voice, so no fallback is in use there.
+  it('names no fallback of a translation a side that only transcribes does not run, and keeps its recognition notes', () => {
+    mockResolve.mockImplementation((src: string, tgt: string) =>
+      src === 'ja' && tgt === 'en'
+        ? {
+            asr: { modelId: 'asr-model' }, translation: { modelId: 'mt-model' }, tts: null,
+            notes: [{ direction: 'ja→en', stage: 'translation', from: 'old-mt', to: 'mt-model', reason: 'not-downloaded' }],
+            prunes: [],
+          }
+        : { asr: { modelId: 'asr-model' }, translation: null, tts: null, notes: [], prunes: [] },
+    );
+    mockSides.speaker = false;
+    const { rerender } = render(
+      <LocalInferenceEngineSummary settings={LOCAL_INFERENCE_DEFAULTS} update={vi.fn()} legs={['speaker', 'participant']} openSlot={vi.fn()} />,
+    );
+    expect(screen.queryByTestId('language-resolution-notes')).toBeNull();
+    // Translate back on: the note is shown again.
+    mockSides.speaker = true;
+    rerender(<LocalInferenceEngineSummary settings={LOCAL_INFERENCE_DEFAULTS} update={vi.fn()} legs={['speaker', 'participant']} openSlot={vi.fn()} />);
+    expect(screen.getByTestId('language-resolution-notes').textContent).toContain('old-mt');
+  });
+
+  it('keeps the recognition fallback of a side that only transcribes', () => {
+    mockResolve.mockImplementation((src: string, tgt: string) =>
+      src === 'ja' && tgt === 'en'
+        ? {
+            asr: { modelId: 'asr-model' }, translation: null, tts: null,
+            notes: [{ direction: 'ja→en', stage: 'asr', from: 'old-asr', to: 'asr-model', reason: 'not-downloaded' }],
+            prunes: [],
+          }
+        : { asr: { modelId: 'asr-model' }, translation: null, tts: null, notes: [], prunes: [] },
+    );
+    mockSides.speaker = false;
+    render(<LocalInferenceEngineSummary settings={LOCAL_INFERENCE_DEFAULTS} update={vi.fn()} legs={['speaker', 'participant']} openSlot={vi.fn()} />);
+    expect(screen.getByTestId('language-resolution-notes').textContent).toContain('Old Asr');
+  });
+
   it('excludes a no-candidate note from the resolution notes line', () => {
     mockResolve.mockReturnValue({
       asr: null, translation: null, tts: null,

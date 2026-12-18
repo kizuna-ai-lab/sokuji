@@ -151,10 +151,15 @@ export function LocalInferenceEngineSummary({
   // deep-link to a slot that is not rendered. no-candidate notes are the
   // BLOCKING condition and belong to readiness's own words (ruling 5), not
   // this summary.
+  // A side that only transcribes runs its recognition alone: only its recognition notes are about a model in use.
   const fallbackNotes = useMemo(
-    () => [...speakerResolved.notes, ...(isParticipantChannelInScope ? participantResolved.notes.filter((n) => n.stage !== 'tts' || participantTts) : [])]
-      .filter((n: ResolutionNote) => n.reason !== 'no-candidate'),
-    [speakerResolved, participantResolved, isParticipantChannelInScope, participantTts],
+    () => [
+      ...speakerResolved.notes.filter((n) => mineTranslates || n.stage === 'asr'),
+      ...(isParticipantChannelInScope
+        ? participantResolved.notes.filter((n) => (n.stage !== 'tts' || participantTts) && (theirsTranslates || n.stage === 'asr'))
+        : []),
+    ].filter((n: ResolutionNote) => n.reason !== 'no-candidate'),
+    [speakerResolved, participantResolved, isParticipantChannelInScope, participantTts, mineTranslates, theirsTranslates],
   );
 
   // Name the picks that failed (deduped: the same deleted model noted in two
