@@ -107,11 +107,13 @@ export function allStagesBy(id: string): Record<RunStage, string> {
  * otherwise the id of the provider that runs meanwhile (`providerId`) on every stage: a line-up only shown beside
  * another provider names nothing about the run.
  */
-export function stageIdsFor(lineUp: Pick<LineUp, RunStage | 'transcriptionOnly'> | null, stored: boolean, providerId: string): StageIds {
+export function stageIdsFor(lineUp: Pick<LineUp, RunStage | 'transcriptionOnly' | 'translateBySide'> | null, stored: boolean, providerId: string, side?: 'speaker' | 'participant'): StageIds {
   if (!stored || lineUp === null) return allStagesBy(providerId);
   const { transcription, translation, speech } = lineUp;
-  // Translate off: only the transcriber runs, whatever the other two stages were left at.
-  if (lineUp.transcriptionOnly && transcription !== null) return { transcription, translation: null, speech: null };
+  // Translate off: only the transcriber runs, whatever the other two stages were left at (for a side, its own
+  // setting: spec 2026-12-12 per-side Translate).
+  if (side !== undefined && !translateSidesOf(lineUp)[side] && transcription !== null) return { transcription, translation: null, speech: null };
+  if (side === undefined && lineUp.transcriptionOnly && transcription !== null) return { transcription, translation: null, speech: null };
   // A stored line-up that runs names every stage; one that leaves a stage out does not start.
   if (transcription === null || translation === null || speech === null) return allStagesBy(providerId);
   return { transcription, translation, speech };
