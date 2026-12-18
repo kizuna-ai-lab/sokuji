@@ -104,6 +104,21 @@ describe('buildSoniox — sharedBoth', () => {
     expect(c.sharedBoth).toBe(true);
     expect(c.faceToFace).toBe(true);
   });
+
+  // Spec 2026-12-12 per-side Translate §7.2: one side only transcribing, the legs never share a connection, and the
+  // translating leg asks no agent text (as two split connections never do).
+  it('is never shared while the sides differ in Translate, face-to-face or not, and asks no agent text', () => {
+    const speaker: SessionContext = { ...AUTO_CTX, direction: { source: 'en', target: 'ja' } };
+    // The settings ask for the shared session and for agent text.
+    const s = { ...SONIOX_DEFAULTS, bothModeSharedSession: true, agentText: true };
+    const differ = { ...SHARED, speaks: true, bothLegs: true, sidesDiffer: true };
+    expect(buildSoniox(speaker, s, differ).sharedBoth).toBe(false);
+    expect(buildSoniox(speaker, s, { ...differ, faceToFace: true }).sharedBoth).toBe(false);
+    expect(buildSoniox(speaker, s, differ).stt).not.toHaveProperty('agentText');
+    // The same run with both sides translating: today's rules.
+    expect(buildSoniox(speaker, s, { ...differ, sidesDiffer: false }).sharedBoth).toBe(true);
+    expect(buildSoniox(speaker, s, { ...differ, sidesDiffer: false }).stt.agentText).toBe(true);
+  });
 });
 
 describe('buildSoniox — diarize', () => {

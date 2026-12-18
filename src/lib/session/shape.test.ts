@@ -549,3 +549,45 @@ describe('a plan that only transcribes', () => {
     });
   });
 });
+
+// Spec 2026-12-12 per-side Translate §9: the gate asks each leg what its own side runs.
+describe('the gate with one side only transcribing', () => {
+  const lineUp = { transcription: 'soniox', translation: 'soniox', speech: 'soniox' };
+  const translating = compose(lineUp, { providers: [sonioxProvider], settings: () => SONIOX_DEFAULTS }) as RunPlan;
+  const alone = compose({ ...lineUp, transcriptionOnly: true }, { providers: [sonioxProvider], settings: () => SONIOX_DEFAULTS }) as RunPlan;
+  const accounts = { soniox: { settings: SONIOX_DEFAULTS, credentials: {} } };
+  const mixed = (sides: Record<LegName, boolean>, patch: Partial<RunShape> = {}): RunShape => ({
+    ...shape(),
+    plan: sides.speaker || sides.participant ? translating : alone,
+    legPlans: { speaker: sides.speaker ? translating : alone, participant: sides.participant ? translating : alone },
+    translateSides: sides,
+    accounts,
+    lineUp,
+    legs: ['speaker', 'participant'],
+    ...patch,
+  });
+  const MINE_OFF = { speaker: false, participant: true };
+  const THEIRS_OFF = { speaker: true, participant: false };
+
+  it('lets a mixed Both run through either way, on a pair both legs run', () => {
+    expect(gate(mixed(MINE_OFF), 'electron')).toBeNull();
+    expect(gate(mixed(THEIRS_OFF), 'electron')).toBeNull();
+  });
+
+  it('D20 per side: my language detected stops the other side\'s leg only while it translates into it', () => {
+    const detected = { pair: { source: AUTO, target: 'en' } };
+    expect(gate(mixed(THEIRS_OFF, detected), 'electron')).toBeNull();
+    expect(gate(mixed(MINE_OFF, detected), 'electron')).toMatchObject({ code: 'participant_unsupported', leg: 'participant' });
+  });
+
+  it("the other side's leg, only transcribing, is asked only whether the transcriber hears their language", () => {
+    expect(gate(mixed(THEIRS_OFF, { pair: { source: AUTO, target: 'xx' } }), 'electron'))
+      .toMatchObject({ code: 'participant_unsupported', leg: 'participant', message: 'soniox does not hear xx.' });
+  });
+
+  it('face-to-face asked with either side off is refused with the face-to-face notice', () => {
+    for (const sides of [MINE_OFF, THEIRS_OFF]) {
+      expect(gate(mixed(sides, { faceToFaceAsked: true }), 'electron')).toMatchObject({ code: 'lineup_face_to_face_transcribing_only' });
+    }
+  });
+});

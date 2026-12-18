@@ -31,6 +31,22 @@ describe('hosted session-key request per side (spec 2026-12-12 per-side Translat
     expect(requestedRoles(participantOff)).toEqual(['spk_stt', 'spk_tts', 'par_stt']);
   });
 
+  // Spec §9: each side off, shared Both on and off, the participant-speech flag on and off.
+  it.each([
+    [false, true, true, ['spk_stt', 'par_stt', 'par_tts']],
+    [false, true, false, ['spk_stt', 'par_stt']],
+    [true, false, true, ['spk_stt', 'spk_tts', 'par_stt']],
+    [true, false, false, ['spk_stt', 'spk_tts', 'par_stt']],
+  ] as const)('speaker %s, participant %s, participant speech %s: the roles are %j, whatever shared Both says', (speaker, participant, participantSpeech, roles) => {
+    for (const bothModeSharedSession of [true, false]) {
+      const r = leaseRequest(both(speaker, participant, { participantSpeech }), { region: 'us', bothModeSharedSession }, participantSpeech);
+      expect(r).toMatchObject({ mode: 'both', bothSplit: true, textOnly: !speaker });
+      expect(requestedRoles(r)).toEqual([...roles]);
+      expect(kizunaSonioxMinimumBalance({ ...both(speaker, participant, { participantSpeech }), faceToFace: false } as never, { region: 'us', bothModeSharedSession }, participantSpeech))
+        .toBe(sonioxRolesFloorMicroUsd(requestedRoles(r)));
+    }
+  });
+
   it('leaves both-on unchanged: shared Both stays shared', () => {
     const r = leaseRequest(both(true, true), split, false);
     expect(r).toMatchObject({ mode: 'both', bothSplit: false, textOnly: false });

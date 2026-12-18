@@ -20,10 +20,12 @@ const STAGES = { transcription: 'stub_text', translation: 'stub_translation', sp
 function setup(o: { legs?: RunShape['legs']; participantSpeech?: boolean; startBoth?: () => never; sides?: { speaker: boolean; participant: boolean } } = {}) {
   const clock = createVirtualClock(0);
   const calls: StubCalls = [];
+  // What each unit's builder was handed, by provider.
+  const builtWith: Array<[string, SharedSettings]> = [];
   const member = (id: string, describe: () => object) => ({
     credentials: { keys: [], fields: () => [], read: () => ({ key: id }) },
     languages: FAKE_LANGUAGES,
-    build: (_context: unknown, _s: unknown, _shared: SharedSettings) => ({ built: id }),
+    build: (_context: unknown, _s: unknown, shared: SharedSettings) => { builtWith.push([id, shared]); return { built: id }; },
     describe,
   });
   const text = stubTextUnit(calls, { provider: { ...member('stub_text', () => ({ asrModel: 'text-asr', translationModel: 'text-translation', ttsModel: 'text-tts' })), ...(o.startBoth ? { session: { startBoth: o.startBoth } } : {}) } });
@@ -71,7 +73,7 @@ function setup(o: { legs?: RunShape['legs']; participantSpeech?: boolean; startB
   const heard = (leg: LegName = 'speaker'): StubTextStart => text.starts.find((s) => (s.request.context.direction.source === 'en') === (leg === 'speaker'))!;
   const translated = (leg: LegName = 'speaker'): TranslationEvents => translation.sessions.find((s) => s.request.leg === leg)!.events;
   const errors = () => tracked.filter(([event]) => event === 'api_error').map(([, properties]) => properties);
-  return { clock, runner, calls, text, translation, voice, tracked, heard, translated, errors };
+  return { clock, runner, calls, text, translation, voice, tracked, heard, translated, errors, builtWith };
 }
 
 function hear(events: AdapterEvents, ref: number, text: string, origin: string) {
@@ -210,6 +212,25 @@ describe('a mixed Both run: one side translates, the other only transcribes', ()
     // So does the start event, so a mixed run is not counted as a fully translated one.
     expect(h.tracked.find(([event]) => event === 'translation_session_start')?.[1]).toMatchObject({ transcribed_only_sides: [off] });
     await h.runner.stop();
+  });
+
+  // Spec 2026-12-12 per-side Translate §7.2: a builder whose service would share one connection for both legs is told.
+  it('tells every builder the sides differ in a mixed Both run, and none in a run whose sides agree or that runs one leg', async () => {
+    const mixed = setup({ legs: ['speaker', 'participant'], participantSpeech: true, sides: { speaker: true, participant: false } });
+    await mixed.runner.start();
+    expect(mixed.builtWith.length).toBeGreaterThan(0);
+    expect(mixed.builtWith.every(([, shared]) => shared.sidesDiffer === true)).toBe(true);
+    await mixed.runner.stop();
+    for (const o of [
+      { legs: ['speaker', 'participant'] as RunShape['legs'], sides: { speaker: true, participant: true } },
+      { legs: ['speaker'] as RunShape['legs'], sides: { speaker: false, participant: true } },
+    ]) {
+      const h = setup({ ...o, participantSpeech: true });
+      await h.runner.start();
+      expect(h.builtWith.length).toBeGreaterThan(0);
+      expect(h.builtWith.some(([, shared]) => 'sidesDiffer' in shared)).toBe(false);
+      await h.runner.stop();
+    }
   });
 
   it('with both sides on, the record names no side', async () => {

@@ -1411,6 +1411,19 @@ describe('MainPanel under the translations-only display mode', () => {
     expect(speakerButtonMode(container)).toBe('translation');
   });
 
+  // Spec §9: it is the run on screen that says so, not the switches now.
+  it('a past mixed run keeps each side as it ran after the switches change', async () => {
+    const { container } = await renderPanel();
+    act(() => { useLineUpStore.setState({ lineUp: { ...lineUp(false), translateBySide: { speaker: false, participant: true } } }); });
+    await runOnce(container, ['speaker']);
+    expect(rowTexts(container)).toContain(ORIGINAL);
+    // My side back on, the other side off: the run on screen still had my side only transcribed.
+    act(() => { useLineUpStore.setState({ lineUp: { ...lineUp(false), translateBySide: { speaker: true, participant: false } } }); });
+    expect(rowTexts(container)).toContain(ORIGINAL);
+    expect(rowTexts(container)).not.toContain(TRANSLATION);
+    expect(speakerButtonMode(container)).toBe('source');
+  });
+
   describe('in the Focus view', () => {
     const focusLines = (container: HTMLElement) => [...container.querySelectorAll('.focus-list .focus-line')].map((el) => el.textContent);
     afterEach(() => {
