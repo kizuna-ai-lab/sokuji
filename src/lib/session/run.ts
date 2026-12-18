@@ -16,7 +16,7 @@ import { describeCause, reportError, reportWarning } from '../diagnostics/report
 import { redact } from '../diagnostics/redact';
 import { buildPlan, describePlan, startComposite } from '../plan/composite';
 import { startCompositeBoth } from '../plan/compositeBoth';
-import { accountOf, capabilitiesOf, providersIn, transcriptionProvider, unitFor } from '../plan/read';
+import { accountOf, capabilitiesOf, planForLeg, providersIn, transcriptionProvider, unitFor } from '../plan/read';
 import type { PlanConfigs, PlannedUnit } from '../plan/types';
 import { isMissing, readCredentials } from '../provider/credentials';
 import type { AnyProvider } from '../provider/types';
@@ -249,7 +249,11 @@ export class Run {
   private async runOpen(): Promise<void> {
     const { shape, deps, host } = this;
     const { plan } = shape;
-    const providers = providersIn(plan);
+    // Every provider any running leg's own plan names (a mixed run runs a full plan and a transcriber-alone one).
+    const providers: AnyProvider[] = [];
+    for (const legPlan of [plan, ...shape.legs.map((leg) => planForLeg(shape, leg))]) {
+      for (const p of providersIn(legPlan)) if (!providers.includes(p)) providers.push(p);
+    }
 
     const refusal = gate(shape, deps.platform);
     if (refusal) throw new RefusedError(refusal);
@@ -314,6 +318,8 @@ export class Run {
       models: models.get(unit.provider.id)!,
       speaks,
       ...(shape.legs.length === 2 ? { bothLegs: true } : {}),
+      ...(shape.legs.length === 2 && !!shape.translateSides
+        && (shape.translateSides.speaker !== false) !== (shape.translateSides.participant !== false) ? { sidesDiffer: true } : {}),
       ...(shape.lineUpStored ? { lineUp: shape.lineUp } : {}),
       ...(deps.localModels ? { localModels: deps.localModels } : {}),
       ...(deps.nativeModels ? { nativeModels: deps.nativeModels } : {}),
@@ -321,7 +327,7 @@ export class Run {
     const configs: Partial<Record<LegName, PlanConfigs>> = {};
     for (const leg of shape.legs) {
       // Which leg this is, told outright: a same-language pair (en → en) gives both legs one direction, which no direction test can tell apart.
-      const built = buildPlan(plan, contexts[leg]!, { accounts }, (unit): SharedSettings => ({
+      const built = buildPlan(planForLeg(shape, leg), contexts[leg]!, { accounts }, (unit): SharedSettings => ({
         ...sharedOf(unit),
         reversed: () => leg === 'participant',
       }));
@@ -337,10 +343,18 @@ export class Run {
     }
     // Each provider's cross-leg checks, over its own unit's configs. `admit` is handed what that unit's builders were
     // (`sharedOf`), less which leg each built: this device's local models among it, which the local provider budgets by.
-    for (const planned of plan.units) {
-      const session = planned.provider.session;
+    // Once per provider, with every leg's config for that provider's unit on that leg (spec 2026-12-12 per-side
+    // Translate §7.2): in a mixed local run both legs' memory is still added up.
+    for (const p of providers) {
+      const session = p.session;
       if (!session?.admit) continue;
-      const admitted = session.admit(Object.fromEntries(shape.legs.map((leg) => [leg, configs[leg]!.get(planned)])), sharedOf(planned));
+      const plannedOf = (leg: LegName): PlannedUnit | undefined => planForLeg(shape, leg).units.find((u) => u.provider.id === p.id);
+      const first = shape.legs.map(plannedOf).find((u): u is PlannedUnit => u !== undefined);
+      if (!first) continue;
+      const admitted = session.admit(Object.fromEntries(shape.legs.map((leg) => {
+        const planned = plannedOf(leg);
+        return [leg, planned ? configs[leg]!.get(planned) : undefined];
+      })), sharedOf(first));
       if (admitted !== true && 'refused' in admitted) {
         throw new RefusedError({
           code: admitted.code ?? ('admit_refused' satisfies RunNoticeCode),
@@ -352,11 +366,19 @@ export class Run {
       if (admitted !== true && 'configs' in admitted) {
         for (const leg of shape.legs) {
           const adjusted = admitted.configs[leg];
-          if (adjusted) configs[leg] = new Map(configs[leg]!).set(planned, adjusted);
+          const planned = plannedOf(leg);
+          if (adjusted && planned) configs[leg] = new Map(configs[leg]!).set(planned, adjusted);
         }
       }
     }
-    this.models = describePlan(plan, (configs.speaker ?? configs.participant)!);
+    // Every model either leg uses: a mixed run still names the translating leg's translation and speech models.
+    const modelsOfRun: Record<string, string> = {};
+    for (const leg of shape.legs) {
+      for (const [key, value] of Object.entries(describePlan(planForLeg(shape, leg), configs[leg]!))) {
+        if (typeof value === 'string' && value) modelsOfRun[key] = value;
+      }
+    }
+    this.models = modelsOfRun as typeof this.models;
 
     host.step('opening');
     // A voice's queue going idle ends its agent text segment. The runner calls `playback.clear()` before
@@ -403,7 +425,9 @@ export class Run {
     // Both legs at once (D23) where the provider of the unit that transcribes starts both; otherwise the composite adapter per leg.
     // A plan of one unit hands its provider's `startBoth` the legs itself; a plan of several goes through the composite.
     const sole = plan.units.length === 1 ? plan.units[0] : undefined;
-    const together = shape.legs.length === 2 && !!unitFor(plan, 'transcription').provider.session?.startBoth;
+    // A mixed run (the sides differ in Translate) starts each leg on its own: never one shared/simultaneous start.
+    const together = shape.legs.length === 2 && planForLeg(shape, 'speaker') === planForLeg(shape, 'participant')
+      && !!unitFor(plan, 'transcription').provider.session?.startBoth;
     // Each lease's release slot, reserved beneath the sources it follows: the
     // stack unwinds last in first out, so the legs' sessions and then their
     // sources — the microphone, the system audio, the tab — close before the
@@ -719,7 +743,7 @@ export class Run {
       const source = opened ?? await this.openSource(leg);
       stage = 'adapter';
       this.setLegState(leg, 'opening');
-      const session = await startComposite(this.shape.plan, request, this.eventsFor(leg), leg);
+      const session = await startComposite(planForLeg(this.shape, leg), request, this.eventsFor(leg), leg);
       this.stack.defer(`${leg} session`, () => session.stop());
       this.throwIfAborted();
       this.connect(leg, source, session);

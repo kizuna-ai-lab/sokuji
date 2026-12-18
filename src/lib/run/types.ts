@@ -68,6 +68,12 @@ export interface SharedSettings {
   /** The app's word list and session background, read at start (spec §9): each builder sends what `wordsFor` gives its service. Absent: none. */
   words?: SessionWords;
   /**
+   * The running sides differ in Translate (one side only transcribes, spec 2026-12-12 per-side Translate §7.2):
+   * a builder whose service would share one connection for both legs never does (Soniox), asking no agent text.
+   * Set by the run; absent: false.
+   */
+  sidesDiffer?: boolean;
+  /**
    * The stored line-up as the run froze it at its start: the id each stage was given to. A builder whose provider
    * runs a stage in more than one way reads it here (the local provider: Bing or a local model, Edge or a local
    * voice). Absent: no stored line-up is what runs, or the caller is not a run.

@@ -97,10 +97,10 @@ function configWith(wire: SonioxWireContext | undefined, context: SessionContext
       endpointLatencyAdjustmentLevel: Math.round(clampNumber(s.endpointLatencyAdjustmentLevel, 0, 3, 0)),
       endpointMaxDelayMs: Math.round(clampNumber(s.endpointMaxDelayMs, 500, 3000, 2000)),
       // The narrow rule (spec 2026-11-05 §4.3): the flag alone made Soniox drop talk-over turns when speech echoed into the microphone, so only with the setting on.
-      ...(!shared.reversed(context.direction) && shared.speaks === true && s.agentText === true ? { agentText: true as const } : {}),
+      ...(!shared.reversed(context.direction) && shared.speaks === true && s.agentText === true && shared.sidesDiffer !== true ? { agentText: true as const } : {}),
     },
     // Face-to-face is one microphone: there is nothing to split.
-    sharedBoth: sonioxSharedBoth(shared.faceToFace === true, s),
+    sharedBoth: shared.sidesDiffer !== true && sonioxSharedBoth(shared.faceToFace === true, s),
     ...(shared.faceToFace ? { faceToFace: true as const } : {}),
     // The participant's leg (D4). The context names no leg, so a pair into its
     // own language labels both: a lone voice stays unlabelled anyway.
