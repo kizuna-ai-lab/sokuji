@@ -5,7 +5,9 @@ import { useAnalytics } from '../../../lib/analytics';
 import { useStageUnit } from '../../../lib/plan/fromStores';
 import type { TurnMode } from '../../../lib/run/types';
 import { presentProviders } from '../../../providers/registry';
-import { stageIdsFor } from '../../../lib/lineup/catalog';
+import { runStageIdsFor } from '../../../lib/lineup/catalog';
+import { legsFor } from '../../../lib/session/appShape';
+import useAudioStore from '../../../stores/audioStore';
 import { lineUpThatRuns, useStageProviderId } from '../../../stores/lineUpStore';
 import { useNavigateToSettings } from '../../../stores/settingsStore';
 import { useTurnModeStore } from '../../../stores/turnModeStore';
@@ -40,9 +42,11 @@ export function TurnModeControl({ locked, title }: { locked: boolean; title?: st
           onClick={() => {
             if (mode === turnMode) return;
             // With who serves each stage, as every event that names the provider: the ids of the line-up that runs
-            // (the stored one, or the one shown where this device runs before one is stored).
+            // (the stored one, or the one shown where this device runs before one is stored), for the sides the mode
+            // runs, as the run's own records name them.
             const { lineUp, stored } = lineUpThatRuns();
-            trackEvent('speech_mode_changed', { provider: selected ?? '', ...(selected ? { stages: stageIdsFor(lineUp, stored, selected) } : {}), from_mode: LEGACY_NAME[turnMode], to_mode: LEGACY_NAME[mode] });
+            const stages = selected ? runStageIdsFor(lineUp, stored, selected, legsFor(useAudioStore.getState().mode)) : undefined;
+            trackEvent('speech_mode_changed', { provider: selected ?? '', ...(stages ? { stages } : {}), from_mode: LEGACY_NAME[turnMode], to_mode: LEGACY_NAME[mode] });
             useTurnModeStore.getState().setTurnMode(mode);
           }}
         >
