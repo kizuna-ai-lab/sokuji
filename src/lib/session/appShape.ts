@@ -31,6 +31,7 @@ import { getEnvironment } from '../../utils/environment';
 import { buildSharedSettings } from './shared';
 import { useTurnDetectionStore } from '../../stores/turnDetectionStore';
 import { gate, participantSpeechInput, planRefusalFor, speakFor, type GateInput, type Refusal, type Speaking, type SpeechInputs } from './shape';
+import { translateSidesOf, type SideTranslates } from '../lineup/translateSides';
 import type { RunShape } from './types';
 
 export function legsFor(mode: 'speaker' | 'participant' | 'both'): LegName[] {
@@ -130,6 +131,7 @@ export function speechFromStores(speaking: Speaking | undefined = speechUnitFrom
     legs: legsFor(audio.mode),
     faceToFace,
     heard: heardFromStores(faceToFace),
+    translateSides: translateSidesForStores(),
   });
 }
 
@@ -188,18 +190,26 @@ export function watchSpeechFromStores(): () => void {
  * Null until the plan is ready. The run's shape, the live gate and the
  * account button's floor all read it.
  */
-export function runPlanFromStores(): Pick<RunShape, 'plan' | 'accounts'> & { entry: ProviderEntry } | null {
+export function runPlanFromStores(): Pick<RunShape, 'plan' | 'legPlans' | 'accounts'> & { entry: ProviderEntry } | null {
   const found = planFromStores();
   if (found.state !== 'ready') return null;
   // A run's account is a provider's settings and credentials; its pair is the shape's own.
   const accounts = Object.fromEntries(Object.entries(found.accounts).map(([id, { settings, credentials }]) => [id, { settings, credentials }]));
-  return { plan: found.plan, accounts, entry: transcriptionAccount(found) };
+  // Both legs share one plan unless a side only transcribes: then each leg's own plan travels.
+  const shared = Object.values(found.legPlans).every((p) => !p || p === found.plan);
+  return { plan: found.plan, ...(shared ? {} : { legPlans: found.legPlans }), accounts, entry: transcriptionAccount(found) };
+}
+
+/** Each side's Translate setting as the stored line-up says (both on while nothing is stored, or another provider runs alone). */
+function translateSidesForStores(): SideTranslates {
+  const { lineUp, stored } = lineUpThatRuns();
+  return stored ? translateSidesOf(lineUp) : { speaker: true, participant: true };
 }
 
 export function readShapeFromStores(auth: AuthContext): RunShape | null {
   const found = runPlanFromStores();
   if (!found) return null;
-  const { plan, accounts, entry } = found;
+  const { plan, legPlans, accounts, entry } = found;
   const heard = transcriptionProvider(plan);
   const st = useSettingsStore.getState();
   const faceToFace = faceToFaceFromStores();
@@ -213,6 +223,8 @@ export function readShapeFromStores(auth: AuthContext): RunShape | null {
   const { lineUp, stored } = lineUpThatRuns();
   return {
     plan,
+    legPlans,
+    translateSides: translateSidesForStores(),
     accounts,
     lineUp: stageIdsFor(lineUp, stored, heard.id),
     lineUpStored: stored,
@@ -259,6 +271,8 @@ function gateInputFromStores(): GateInput | null {
   const { lineUp, stored } = lineUpThatRuns();
   return {
     plan: found.plan,
+    legPlans: found.legPlans,
+    translateSides: translateSidesForStores(),
     accounts: found.accounts,
     lineUp: stageIdsFor(lineUp, stored, transcriptionProvider(found.plan).id),
     pair: found.entry.pair,

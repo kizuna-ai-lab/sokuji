@@ -13,6 +13,7 @@
 // from here would close a cycle. A test that keeps the registry out registers a
 // catalog itself (`registerReleasedCatalog`, catalog.testing.ts).
 import { RUN_STAGES, TR_TL } from './types';
+import { translateSidesOf } from './translateSides';
 import type { LineUp, ProviderCaps, RunStage, StageIds } from './types';
 
 let registered: readonly ProviderCaps[] | null = null;

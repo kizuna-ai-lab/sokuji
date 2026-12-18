@@ -218,8 +218,15 @@ export interface PlanAccount {
 
 /** Everything a run reads, frozen once at start (spec: "A run"); later steps read this, never the live stores. */
 export interface RunShapeOf<P> {
-  /** Which unit serves each stage of the run. */
+  /** Which unit serves each stage of the run: the full plan if any running side translates, else the transcriber alone. */
   plan: RunPlanOf<P>;
+  /**
+   * Each running leg's own plan (spec 2026-12-12 per-side Translate §7.1): a side with Translate off runs the
+   * transcriber alone. Absent: both legs share `plan` (an old shape, or a single-plan test).
+   */
+  legPlans?: Readonly<Partial<Record<LegName, RunPlanOf<P>>>>;
+  /** Each side's Translate setting at start; absent = both on (the plan's own translation stage says). */
+  translateSides?: Readonly<Partial<Record<LegName, boolean>>>;
   /** Settings and saved credential values at start, by provider id: every provider in the plan. */
   accounts: Readonly<Record<string, PlanAccount>>;
   /** The line-up id that serves each stage (`stageIdsFor`): what the run's records name. */
@@ -281,7 +288,7 @@ export interface Prepared<S> {
  * would, and the plan, which says whether the speech is this provider's to make (`servesSpeech`). Without a plan
  * the provider is taken to serve every stage.
  */
-export type BalanceShapeOf<P> = Pick<RunShapeOf<P>, 'legs' | 'textOnly' | 'participantSpeech'> & Partial<Pick<RunShapeOf<P>, 'faceToFace' | 'plan'>>;
+export type BalanceShapeOf<P> = Pick<RunShapeOf<P>, 'legs' | 'textOnly' | 'participantSpeech'> & Partial<Pick<RunShapeOf<P>, 'faceToFace' | 'plan' | 'legPlans' | 'translateSides'>>;
 
 /** A lease's granted time: the countdown's whole, and when it ends on the run's clock. */
 export interface Budget {

@@ -9,6 +9,8 @@ import {
   servesSpeech,
   transcribesOnly,
   transcriptionProvider,
+  legTranslates,
+  planForLeg,
   unitFor,
 } from '../plan/read';
 import { AUTO, reverseHeard, reversedPair, reverseSupported } from '../provider/languages';
@@ -62,6 +64,8 @@ export interface SpeakInputs {
   faceToFace: boolean;
   /** `participantSpeechHeard` for the platform and source: the other's translation is not recaptured. */
   heard: boolean;
+  /** Each side's Translate setting (spec 2026-12-12 per-side Translate): a side that only transcribes never speaks. Absent: both on. */
+  translateSides?: Readonly<Partial<Record<LegName, boolean>>>;
 }
 
 /** Translation I hear before the provider's own flags: the switch resolved (auto = face-to-face), and a source that will not recapture it. */
@@ -77,9 +81,11 @@ export function participantSpeechInput(i: Pick<SpeakInputs, 'participantSpeech' 
  */
 export function speakFor(p: Speaking, i: SpeakInputs): Speak {
   const inputs: SpeechInputs = { textOnly: i.textOnly, participantSpeech: participantSpeechInput(i) };
-  const other = legSpeaks(p, 'speaker', inputs);
+  const meTranslates = i.translateSides?.speaker !== false;
+  const themTranslates = i.translateSides?.participant !== false;
+  const other = meTranslates && legSpeaks(p, 'speaker', inputs);
   // The recapture rule is a safety gate outside the provider's policy: 'always' means it speaks whenever it may be heard, never that it may be recaptured.
-  const them = legSpeaks(p, 'participant', inputs) && i.heard;
+  const them = themTranslates && legSpeaks(p, 'participant', inputs) && i.heard;
   // I hear it too is a sub-row of Translation the other side hears; face-to-face has no monitor of my own
   // voice; in Both a whole-system capture would recapture it (D12).
   const both = i.legs.includes('speaker') && i.legs.includes('participant');
@@ -118,12 +124,19 @@ export function contextFor(plan: RunPlan, provider: Pick<AnyProvider, 'id'>, con
  * own works on one fixed pair. Both lists keep the transcription provider's
  * codes, which are the ones the pair is stored and reversed in.
  */
-export function planLanguages(shape: Pick<RunShape, 'plan' | 'accounts'>): Pick<AnyProvider, 'languages'> {
-  const heard = transcriptionProvider(shape.plan);
+export function planLanguages(shape: Pick<RunShape, 'plan' | 'accounts'> & Partial<Pick<RunShape, 'legPlans' | 'legs' | 'translateSides'>>): Pick<AnyProvider, 'languages'> {
+  // A run with one side off has a translating plan and a transcriber-alone plan: the lists come from the one that
+  // still translates (spec 2026-12-12 per-side Translate §7.3).
+  const legList: readonly LegName[] = shape.legs ?? ['speaker', 'participant'];
+  const plans = legList.map((leg) => planForLeg({ plan: shape.plan, ...(shape.legPlans ? { legPlans: shape.legPlans } : {}) }, leg));
+  const active = (shape.translateSides ? legList.find((leg) => shape.translateSides![leg] !== false) : undefined);
+  const activePlan = active === undefined ? plans.find((p) => !transcribesOnly(p)) : plans[legList.indexOf(active)];
+  const plan = activePlan ?? plans[0];
+  const heard = transcriptionProvider(plan);
   const sHeard = accountOf(shape, heard).settings;
   const reverse = heard.languages.reverse;
-  const sources = (context: LanguageContext | undefined) => heard.languages.sources(sHeard, contextFor(shape.plan, heard, context));
-  const translating = unitFor(shape.plan, 'translation');
+  const sources = (context: LanguageContext | undefined) => heard.languages.sources(sHeard, contextFor(plan, heard, context));
+  const translating = unitFor(plan, 'translation');
   // A plan that only transcribes translates nothing: the transcriber's own sources are offered on both sides, a
   // target being any of them but the source and an automatic one (owner, 2026-12-08).
   if (!translating) {
@@ -138,11 +151,11 @@ export function planLanguages(shape: Pick<RunShape, 'plan' | 'accounts'>): Pick<
   }
   const translated = translating.provider;
   const sTranslated = accountOf(shape, translated).settings;
-  const apart = translating !== unitFor(shape.plan, 'transcription');
+  const apart = translating !== unitFor(plan, 'transcription');
   // Asked on the capabilities themselves: a unit may read them through `this`.
   const capabilities = apart ? translating.unit.capabilities(sTranslated) : undefined;
   if (capabilities?.translates) {
-    const among = (source: string, context: LanguageContext | undefined) => heard.languages.targets(source, sHeard, contextFor(shape.plan, heard, context));
+    const among = (source: string, context: LanguageContext | undefined) => heard.languages.targets(source, sHeard, contextFor(plan, heard, context));
     const targets = (source: string, context: LanguageContext | undefined) => among(source, context).filter((o) => capabilities.translates!(source, o.value));
     return {
       languages: {
@@ -157,7 +170,7 @@ export function planLanguages(shape: Pick<RunShape, 'plan' | 'accounts'>): Pick<
     languages: {
       ...heard.languages,
       sources: (_s, context) => sources(context),
-      targets: (source, _s, context) => translated.languages.targets(source, sTranslated, contextFor(shape.plan, translated, context)),
+      targets: (source, _s, context) => translated.languages.targets(source, sTranslated, contextFor(plan, translated, context)),
       reverse: reverse && ((pair) => reverse(pair, sHeard)),
     },
   };
@@ -168,14 +181,14 @@ export function planLanguages(shape: Pick<RunShape, 'plan' | 'accounts'>): Pick<
  * participant leg runs the reverse — the provider's own where it states one
  * (Stage 2 Palabra, ruling 9) — always with automatic turns.
  */
-export function contextsFor(shape: Pick<RunShape, 'plan' | 'accounts' | 'pair' | 'legs' | 'turnMode' | 'textOnly' | 'participantSpeech'>): Partial<Record<LegName, SessionContext>> {
+export function contextsFor(shape: Pick<RunShape, 'plan' | 'accounts' | 'pair' | 'legs' | 'turnMode' | 'textOnly' | 'participantSpeech'> & Partial<Pick<RunShape, 'legPlans' | 'translateSides'>>): Partial<Record<LegName, SessionContext>> {
   const { pair } = shape;
-  const speaking = capabilitiesOf(shape, 'speech');
   const contexts: Partial<Record<LegName, SessionContext>> = {};
   if (shape.legs.includes('speaker')) {
     contexts.speaker = {
       direction: { source: pair.source, target: pair.target },
-      speech: legSpeaks(speaking, 'speaker', shape),
+      // A side that only transcribes speaks nothing (spec 2026-12-12 per-side Translate §7.3).
+      speech: legTranslates(shape, 'speaker') && legSpeaks(capabilitiesOf(shape, 'speech', 'speaker'), 'speaker', shape),
       turns: shape.turnMode === 'auto' ? 'auto' : 'manual',
     };
   }
@@ -183,7 +196,7 @@ export function contextsFor(shape: Pick<RunShape, 'plan' | 'accounts' | 'pair' |
     contexts.participant = {
       // The gate refused a pair with no reverse before anything asks (D20); the plain swap only answers a shape nothing gated.
       direction: reversedPair(planLanguages(shape), undefined, pair) ?? { source: pair.target, target: pair.source },
-      speech: legSpeaks(speaking, 'participant', shape),
+      speech: legTranslates(shape, 'participant') && legSpeaks(capabilitiesOf(shape, 'speech', 'participant'), 'participant', shape),
       turns: 'auto',
     };
   }
@@ -191,7 +204,7 @@ export function contextsFor(shape: Pick<RunShape, 'plan' | 'accounts' | 'pair' |
 }
 
 /** What the start gate reads (F7): a run's frozen shape satisfies it, and so do the stores as they stand. `textOnly`, `participantSpeech` and `account` feed a managed provider's balance floor (Stage 2 Kizuna Soniox); absent, nothing is gated on a balance. `lineUp` names the option a refusal of the plan is about. */
-export type GateInput = Pick<RunShape, 'plan' | 'accounts' | 'pair' | 'legs' | 'turnMode'> & Partial<Pick<RunShape, 'textOnly' | 'participantSpeech' | 'faceToFace' | 'faceToFaceAsked' | 'account' | 'payer' | 'lineUp'>>;
+export type GateInput = Pick<RunShape, 'plan' | 'accounts' | 'pair' | 'legs' | 'turnMode'> & Partial<Pick<RunShape, 'textOnly' | 'participantSpeech' | 'faceToFace' | 'faceToFaceAsked' | 'account' | 'payer' | 'lineUp' | 'legPlans' | 'translateSides'>>;
 
 /**
  * What the plan cannot do for this run (`checkPlan`): face-to-face with the translation apart, a pair the
@@ -200,12 +213,17 @@ export type GateInput = Pick<RunShape, 'plan' | 'accounts' | 'pair' | 'legs' | '
  */
 export function planRefusalFor(shape: GateInput): PlanRefusal | null {
   const contexts = contextsFor({ ...shape, textOnly: shape.textOnly ?? false, participantSpeech: shape.participantSpeech ?? false });
-  return checkPlan(shape.plan, {
-    accounts: shape.accounts,
-    contexts,
-    ...(shape.lineUp ? { lineUp: shape.lineUp } : {}),
-    ...(shape.faceToFaceAsked ? { faceToFaceAsked: true } : {}),
-  });
+  for (const leg of shape.legs) {
+    const context = contexts[leg];
+    const refusal = checkPlan(planForLeg(shape, leg), {
+      accounts: shape.accounts,
+      contexts: context ? { [leg]: context } : {},
+      ...(shape.lineUp ? { lineUp: shape.lineUp } : {}),
+      ...(shape.faceToFaceAsked ? { faceToFaceAsked: true } : {}),
+    });
+    if (refusal) return { ...refusal, leg };
+  }
+  return null;
 }
 
 /** A start refused below a managed provider's floor: worded by the old gate's "Insufficient balance: {{balance}}" (ruling 6). */
@@ -297,7 +315,7 @@ export function gate(shape: GateInput, platform: Platform): Refusal | null {
     const languages = planLanguages(shape);
     // A plan that only transcribes translates nothing into my language: the leg asks only that the transcriber hears
     // the other side's, and an automatic language of mine does not stop it (`reverseHeard`).
-    const onlyTranscribes = transcribesOnly(shape.plan);
+    const onlyTranscribes = !legTranslates(shape, 'participant');
     if (!(onlyTranscribes ? reverseHeard : reverseSupported)(languages, undefined, shape.pair, participant)) {
       // Worded from the pair actually checked (Stage 2 Palabra, ruling 9; choice 3): a hooked provider's reverse of `shape.pair`, not the plain swap.
       const reversed = reversedPair(languages, undefined, shape.pair);

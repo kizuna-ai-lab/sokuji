@@ -6,7 +6,8 @@
 //   - `transcriptionOnly: true` means both sides off, whatever `translateBySide` says (the older app turned it off);
 //   - `transcriptionOnly: false` with `translateBySide` saying both off means both on (the older app turned it back on);
 //   - absent `transcriptionOnly` and no `translateBySide`: both on, as before this change.
-import type { LegName, LineUp } from './types';
+import type { LegName } from '../conversation/types';
+import type { LineUp } from './types';
 
 /** Both sides of a Both session: the legs. */
 export type SideName = LegName;
