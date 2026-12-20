@@ -519,6 +519,99 @@ describe('the Gemini Transcribe handover: push-to-talk', () => {
   });
 });
 
+describe('the Gemini Transcribe handover: a press cancelled after a forced switch', () => {
+  it("takes its words back on the retiring connection as well, which then closes, with nothing of it left to come", async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    const old = h.socket();
+    h.session.beginTurn();
+    h.clock.advance(HANDOVER_AT_MS);
+    const spare = h.socket();
+    await answer(spare);
+    old.receive(SERVER.activity('ACTIVITY_START'));
+    old.receive(SERVER.interim('Uh'));
+    h.clock.advance(FORCE_AT_MS - HANDOVER_AT_MS);
+    expect(h.frames('session.handover')).toEqual([BEGIN, FORCED]);
+    h.session.cancelTurn();
+    expect(content(h)).toEqual([
+      ['segmentOpened', { ref: 0, side: 'source' }],
+      ['segmentText', { ref: 0, text: 'Uh' }],
+      ['segmentText', { ref: 0, text: '', heard: { pieces: [], stableLen: 0 } }],
+      ['segmentClosed', { ref: 0 }],
+    ]);
+    expect(old.closedByClient).not.toBeNull();
+    expect(h.frames('session.handover')).toEqual([BEGIN, FORCED, RETIRED]);
+    // The press's late final on the new connection is dropped there.
+    spare.receive(SERVER.activity('ACTIVITY_START'));
+    spare.receive(SERVER.final('um'));
+    expect(h.of('segmentText')).toHaveLength(2);
+    h.clock.advance(FINAL_STALL_MS);
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
+    unannounced(h);
+    expect(checkConformance(h.log, MANUAL)).toEqual([]);
+  });
+
+  it("leaves an earlier press's text on the retiring connection: that row closes as it stands, only the cancelled press's words gone", async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    const old = h.socket();
+    h.session.beginTurn();
+    old.receive(SERVER.activity('ACTIVITY_START'));
+    old.receive(SERVER.interim('We publish on Wednesday.'));
+    h.clock.advance(HANDOVER_AT_MS);
+    const spare = h.socket();
+    await answer(spare);
+    h.clock.advance(FORCE_AT_MS - HANDOVER_AT_MS - 1_000);
+    h.session.endTurn();
+    old.receive(SERVER.activity('ACTIVITY_END'));
+    h.clock.advance(100);
+    h.session.beginTurn();
+    old.receive(SERVER.activity('ACTIVITY_START'));
+    old.receive(SERVER.interim('Uh'));
+    h.clock.advance(900);
+    expect(h.frames('session.handover')).toEqual([BEGIN, FORCED]);
+    h.session.cancelTurn();
+    expect(content(h)).toEqual([
+      ['segmentOpened', { ref: 0, side: 'source' }],
+      ['segmentText', { ref: 0, text: 'We publish on Wednesday.' }],
+      ['segmentText', { ref: 0, text: 'We publish on Wednesday. Uh' }],
+      ['segmentText', { ref: 0, text: 'We publish on Wednesday.' }],
+      ['segmentClosed', { ref: 0 }],
+    ]);
+    expect(old.closedByClient).not.toBeNull();
+    expect(h.frames('segment.stalled')).toEqual([{ ref: 0 }]);
+    unannounced(h);
+    expect(checkConformance(h.log, MANUAL)).toEqual([]);
+  });
+
+  it("leaves alone a connection retired from before the press: a cancel takes back only what the press said", async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    const old = h.socket();
+    old.receive(SERVER.activity('ACTIVITY_START'));
+    old.receive(SERVER.interim('A long'));
+    h.clock.advance(HANDOVER_AT_MS);
+    const spare = h.socket();
+    await answer(spare);
+    h.clock.advance(FORCE_AT_MS - HANDOVER_AT_MS);
+    expect(h.frames('session.handover')).toEqual([BEGIN, FORCED]);
+    h.session.beginTurn();
+    spare.receive(SERVER.activity('ACTIVITY_START'));
+    spare.receive(SERVER.interim('Uh'));
+    h.session.cancelTurn();
+    expect(content(h)).toEqual([
+      ['segmentOpened', { ref: 0, side: 'source' }],
+      ['segmentText', { ref: 0, text: 'A long' }],
+      ['segmentOpened', { ref: 1, side: 'source' }],
+      ['segmentText', { ref: 1, text: 'Uh' }],
+      ['segmentText', { ref: 1, text: '', heard: { pieces: [], stableLen: 0 } }],
+      ['segmentClosed', { ref: 1 }],
+    ]);
+    old.receive(SERVER.final('A long talk.'));
+    expect(last(h.of('segmentText')).payload).toEqual({ ref: 0, text: 'A long talk.' });
+    expect(last(h.of('segmentClosed')).payload).toEqual({ ref: 0 });
+    unannounced(h);
+    expect(checkConformance(h.log, MANUAL)).toEqual([]);
+  });
+});
+
 describe('the Gemini Transcribe handover on a goAway', () => {
   it(`a goAway "20s" begins at once and forces the switch ${GO_AWAY_MARGIN_MS / 1000} s before the time is up`, async () => {
     const h = await liveTranscribe();

@@ -127,6 +127,8 @@ class GeminiTranscribeSession {
   private current: Link | null = null;
   /** Manual turns: a press is held. */
   private pressed = false;
+  /** Manual turns: the connections the last press's `activityStart` went up on, a forced switch carrying it onto the next. */
+  private pressedOn: Link[] = [];
   private readonly reconnector: Reconnector;
   /** The drop the reconnector took up last: what a give-up reports with. */
   private drop: DropInfo | null = null;
@@ -340,6 +342,7 @@ class GeminiTranscribeSession {
   private startActivity(): void {
     if (this.send(ACTIVITY_START)) {
       this.activityOpen = true;
+      this.pressedOn.push(this.current!);
       this.current!.segments.pressBegan();
       this.frame('out', 'realtime_input.activity_start');
     } else {
@@ -444,18 +447,25 @@ class GeminiTranscribeSession {
   private beginTurn(): void {
     if (this.ended || !this.request.config.manual || this.pressed) return;
     this.pressed = true;
+    this.pressedOn = [];
     this.startActivity();
   }
 
   /**
    * A release: `activityEnd`. A cancel also takes back what the press said, and its late final with it, never what an
-   * earlier press's row shows (`takeBack`). A switch held back by the press may follow.
+   * earlier press's row shows (`takeBack`): on the connection in use, and on one retiring that the press went up on
+   * before a forced switch. A switch held back by the press may follow.
    */
   private endTurn(cancelled: boolean): void {
     if (this.ended || !this.request.config.manual || !this.pressed) return;
     this.pressed = false;
+    const pressedOn = this.pressedOn;
+    this.pressedOn = [];
     this.settling(() => {
-      if (cancelled) this.current?.segments.takeBack();
+      if (cancelled) {
+        this.current?.segments.takeBack();
+        for (const link of new Set(pressedOn)) if (link !== this.current && this.retiring.has(link)) link.segments.takeBack();
+      }
       this.endActivity(cancelled);
     });
   }

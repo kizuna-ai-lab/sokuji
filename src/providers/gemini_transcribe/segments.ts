@@ -675,6 +675,8 @@ export class TranscriptSegments {
   /** What comes from now is a taken-back press's: dropped until its final or the next speech, or for `FINAL_STALL_MS`. */
   private startDropping(): void {
     this.endDropping();
+    // A take-back whose close retired these segments' connection: nothing more comes to drop.
+    if (this.stopped) return;
     this.dropping = true;
     this.cancelDropping = this.clock.setTimeout(() => {
       this.cancelDropping = null;
