@@ -117,6 +117,25 @@ function finalDelays(ends: readonly number[], finals: readonly number[]): { medi
   return { median: delays[Math.floor(delays.length / 2)] ?? -1, max: delays[delays.length - 1] ?? -1, missing };
 }
 
+/** From now on the page notes the first "Reconnecting" it shows, however briefly; `reconnectingShown` reads it. */
+async function watchReconnecting(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { e2eReconnecting: string | null };
+    w.e2eReconnecting = null;
+    const look = () => {
+      if (w.e2eReconnecting !== null) return;
+      const text = document.body.textContent ?? '';
+      const at = text.search(/Reconnecting/);
+      if (at >= 0) w.e2eReconnecting = text.slice(at, at + 60);
+    };
+    look();
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+}
+
+/** What the page showed of "Reconnecting" since `watchReconnecting`; null when it never showed it. */
+const reconnectingShown = (page: Page) => page.evaluate(() => (window as unknown as { e2eReconnecting: string | null }).e2eReconnecting);
+
 async function startSession(page: Page): Promise<void> {
   await expect(mainAction(page)).toBeEnabled({ timeout: 60_000 });
   await mainAction(page).click();
@@ -208,28 +227,29 @@ test(`@real a ${MINUTES}-minute Gemini Transcribe session moves to a fresh conne
     const t0 = Date.now();
     const live = liveSocketsOf(page, t0);
     const clips = SENTENCES.map((sentence) => clip(sentence.file));
+    // A "Reconnecting" shown at any moment of the session, and gone again, still counts.
+    await watchReconnecting(page);
     await startSession(page);
     const started = Date.now();
 
-    // A sentence about every twenty seconds, for the whole session; the status line is looked at after each.
+    // A sentence about every twenty seconds, for the whole session.
     const spoken: number[] = [];
-    let reconnectSeen = 0;
     for (let n = 0; Date.now() - started < MINUTES * 60_000; n++) {
       const i = n % SENTENCES.length;
       spoken.push(i);
       await say(page, clips[i]);
-      if (await page.getByText(/Reconnecting/).count() > 0) reconnectSeen += 1;
       await page.waitForTimeout(20_000 - 3_000);
     }
     await page.waitForTimeout(8_000);
     await endSession(page);
+    const reconnecting = await reconnectingShown(page);
     await sokuji.close();
 
     checkRecord(sokuji, spoken);
     checkSetups(live);
     test.info().annotations.push({ type: 'Live connections opened', description: String(live.opened) });
     expect(live.opened).toBeGreaterThanOrEqual(2);
-    expect(reconnectSeen, 'a reconnect shown to the user').toBe(0);
+    expect(reconnecting, 'a reconnect shown to the user').toBeNull();
     expect(sokuji.errors.filter((error) => error.startsWith('pageerror:'))).toEqual([]);
   } finally {
     await sokuji.kill();
