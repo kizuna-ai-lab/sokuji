@@ -386,6 +386,109 @@ describe('TranscriptSegments: a final against what the segment shows', () => {
     });
   });
 
+  describe('a final for earlier stretches leaves the later ones open, as the next segment', () => {
+    /** Two stretches shown, the second still being said; then the first one's final. */
+    function lateFirstFinal(o: { secondEnded?: boolean } = {}) {
+      const s = setup();
+      s.seg.interim('We publish on Wednesday.');
+      s.seg.activityEnded();
+      s.seg.activityStarted();
+      s.seg.interim('Agreed. I will update the notes');
+      if (o.secondEnded) s.seg.activityEnded();
+      const n = s.events.length;
+      s.seg.final('We publish on Wednesday.');
+      return { ...s, n };
+    }
+
+    it('a final for the first stretch only: the second stays open, and its own final closes it whole', () => {
+      const { seg, events, n, closed, reports } = lateFirstFinal();
+      expect(events.slice(n)).toEqual([
+        { kind: 'text', ref: 0, text: 'We publish on Wednesday.' },
+        { kind: 'close', ref: 0 },
+        { kind: 'open', ref: 1, side: 'source' },
+        { kind: 'text', ref: 1, text: 'Agreed. I will update the notes' },
+      ]);
+      seg.interim('Agreed. I will update the notes in Japanese.');
+      seg.final('Agreed. I will update the notes in Japanese.');
+      expect(closed()).toEqual(['We publish on Wednesday.', 'Agreed. I will update the notes in Japanese.']);
+      // Not a late final: nothing the first final kept is remembered.
+      expect(reports).toEqual([['segment.final_partial', { ref: 0, kept: null, open: 1 }]]);
+    });
+
+    it('when the speech left open has ended and its final never comes, the stall closes it', () => {
+      const { seg, clock, timers, closed, reports } = lateFirstFinal({ secondEnded: true });
+      expect(seg.open).toBe(true);
+      expect(timers()).toBe(1);
+      clock.advance(FINAL_STALL_MS);
+      expect(seg.open).toBe(false);
+      expect(closed()).toEqual(['We publish on Wednesday.', 'Agreed. I will update the notes']);
+      expect(reports[reports.length - 1]).toEqual(['segment.stalled', { ref: 1 }]);
+      expect(timers()).toBe(0);
+    });
+
+    it('the next speech adds to the stretch left open, and a final for that speech keeps it', () => {
+      const { seg, timers, texts, closed } = lateFirstFinal({ secondEnded: true });
+      seg.activityStarted();
+      expect(timers()).toBe(0);
+      seg.interim('Thanks.');
+      expect(last(texts())).toBe('Agreed. I will update the notes Thanks.');
+      seg.final('Thanks.');
+      expect(closed()).toEqual(['We publish on Wednesday.', 'Agreed. I will update the notes Thanks.']);
+    });
+
+    it("a final for only the first sentence of the first stretch keeps that stretch's rest; the next stretch stays open", () => {
+      const { seg, closed, texts, reports } = setup();
+      seg.interim('Sure, the desktop build is ready, but the Windows installer still needs signing. How long will the signing take?');
+      seg.activityEnded();
+      seg.activityStarted();
+      seg.interim('About two hours. I can finish it before lunch tomorrow.');
+      seg.final('Sure, the desktop build is ready, but the Windows installer still needs signing.');
+      expect(closed()).toEqual(['Sure, the desktop build is ready, but the Windows installer still needs signing. How long will the signing take?']);
+      expect(seg.open).toBe(true);
+      expect(last(texts())).toBe('About two hours. I can finish it before lunch tomorrow.');
+      expect(reports).toEqual([['segment.final_partial', { ref: 0, kept: 'tail', open: 1 }]]);
+      // Its own final holds only its first sentence too: the rest is kept, as for any open segment.
+      seg.final('About two hours.');
+      expect(closed()).toEqual([
+        'Sure, the desktop build is ready, but the Windows installer still needs signing. How long will the signing take?',
+        'About two hours. I can finish it before lunch tomorrow.',
+      ]);
+    });
+
+    /** Three stretches shown. */
+    function threeStretches() {
+      const s = setup();
+      s.seg.interim('Good morning, everyone.');
+      s.seg.activityEnded();
+      s.seg.activityStarted();
+      s.seg.interim('Let\'s start with the release plan.');
+      s.seg.activityEnded();
+      s.seg.activityStarted();
+      s.seg.interim('Sure, the desktop build is ready.');
+      return s;
+    }
+
+    it('a final for the first two of three stretches: the third stays open', () => {
+      const { seg, closed, texts, reports } = threeStretches();
+      seg.final('Good morning everyone. Let\'s start with the release plan.');
+      expect(closed()).toEqual(['Good morning everyone. Let\'s start with the release plan.']);
+      expect(seg.open).toBe(true);
+      expect(last(texts())).toBe('Sure, the desktop build is ready.');
+      expect(reports).toEqual([['segment.final_partial', { ref: 0, kept: null, open: 1 }]]);
+    });
+
+    it('stretches left open keep their own ends: a final then for the last of them keeps the one before it whole', () => {
+      const { seg, closed, reports } = threeStretches();
+      seg.final('Good morning everyone.');
+      seg.final('Sure, the desktop build is ready.');
+      expect(closed()).toEqual(['Good morning everyone.', 'Let\'s start with the release plan. Sure, the desktop build is ready.']);
+      expect(reports).toEqual([
+        ['segment.final_partial', { ref: 0, kept: null, open: 1 }],
+        ['segment.final_partial', { ref: 1, kept: 'head' }],
+      ]);
+    });
+  });
+
   describe('a late final after a stall belongs to the closed segment, matched tolerantly', () => {
     it('with nothing open: dropped, no new segment', () => {
       const { seg, events, opened, reports } = stalled('Ask what you can do');

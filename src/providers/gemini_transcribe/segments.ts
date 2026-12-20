@@ -3,13 +3,15 @@
  *
  * Measured behaviour this absorbs: interims restart for each stretch of speech and repeat about a word of the
  * previous stretch (or do not restart at all); one final may cover several stretches, or only the last of them, or
- * only the first sentence of what the interims showed; and a final sometimes never comes, in which case the segment
- * is closed after a stall and a late final that repeats it is dropped, or cut to what it adds.
+ * only the first sentence of what the interims showed; a final may come after the next stretch's interims are shown;
+ * and a final sometimes never comes, in which case the segment is closed after a stall and a late final that repeats
+ * it is dropped, or cut to what it adds.
  *
  * A final is lined up against the shown text word by word (character by character in scripts written without spaces
  * between words: Chinese, Japanese, Thai, Lao, Khmer and Burmese, a combining mark going with the character before
  * it), compared without punctuation, spacing and case, so a word revised, dropped or added does not hide what it
- * covers; what it does not cover is kept around it in the shown text's own spelling.
+ * covers; what it does not cover is kept around it in the shown text's own spelling. A final is for the stretches up
+ * to the one its last matched word is in: the later stretches are left open, as the next segment.
  */
 import type { AdapterEvents } from '../../lib/contract/adapter';
 import type { Clock } from '../../lib/contract/clock';
@@ -223,6 +225,19 @@ interface Closing {
   tail: string;
 }
 
+/** The later stretches a final is not for, left open: their shown text, and where each of them but the last ends in it. */
+interface LeftOpen {
+  text: string;
+  ends: number[];
+}
+
+/** The stretch of the shown text that offset `at` is in: how many earlier stretches end at or before it. */
+function stretchAt(ends: readonly number[], at: number): number {
+  let stretch = 0;
+  while (stretch < ends.length && ends[stretch] <= at) stretch++;
+  return stretch;
+}
+
 /**
  * The whole earlier stretches before the stretch the final begins in (`late`: the line-up as late in the shown text
  * as it goes), when they are worth keeping: never part of a stretch, and nothing when the final begins with words of
@@ -231,9 +246,7 @@ interface Closing {
 function keptHead(shown: string, ends: readonly number[], shownTokens: readonly Token[], finalTokens: readonly Token[], late: Pairs): string {
   const [finalFirst, shownFirst] = late[0];
   if (sizeOf(finalTokens, 0, finalFirst) >= MIN_KEPT_WORDS) return '';
-  const begins = shownTokens[shownFirst].start;
-  let stretch = 0;
-  while (stretch < ends.length && ends[stretch] <= begins) stretch++;
+  const stretch = stretchAt(ends, shownTokens[shownFirst].start);
   if (stretch === 0) return '';
   const head = shown.slice(0, ends[stretch - 1]).trim();
   return sizeOf(tokensOf(head)) >= MIN_KEPT_WORDS ? head : '';
@@ -257,12 +270,35 @@ function keptTail(shown: string, shownTokens: readonly Token[], finalTokens: rea
 }
 
 /**
- * The text a segment closes with when its final comes (`ends`: where each earlier stretch ends in `shown`). A final
- * covering the whole shown text replaces it, being the better text; one covering only its end keeps the whole earlier
- * stretches (their final went missing); one covering only its start keeps what follows (a model that finalises only a
- * stretch's first sentence). A weak line-up keeps nothing.
+ * The text a segment closes with when its final comes, and the stretches it leaves open (`ends`: where each earlier
+ * stretch ends in `shown`). A final is for the stretches up to the one its last matched word is in (the line-up as
+ * early in the shown text as it goes); the later stretches are not its, and are left open when they hold a word. A
+ * weak line-up leaves nothing open.
  */
-function closingText(shown: string, ends: readonly number[], final: string): Closing {
+function closingText(shown: string, ends: readonly number[], final: string): Closing & { open: LeftOpen | null } {
+  let stretch = ends.length;
+  if (ends.length > 0) {
+    const shownTokens = tokensOf(shown);
+    const early = alignEarly(tokensOf(final), shownTokens);
+    if (trusted(early)) stretch = stretchAt(ends, shownTokens[early[early.length - 1][1]].start);
+  }
+  const rest = stretch < ends.length ? shown.slice(ends[stretch]) : '';
+  const open = rest.trim();
+  if (tokensOf(open).length === 0) return { ...reconciled(shown, ends, final), open: null };
+  const from = ends[stretch] + rest.length - rest.trimStart().length;
+  return {
+    ...reconciled(shown.slice(0, ends[stretch]), ends.slice(0, stretch), final),
+    open: { text: open, ends: ends.slice(stretch + 1).map((end) => end - from) },
+  };
+}
+
+/**
+ * The text a segment closes with when its final comes, against the stretches the final is for (`ends`: where each
+ * earlier one ends in `shown`). A final covering the whole shown text replaces it, being the better text; one covering
+ * only its end keeps the whole earlier stretches (their final went missing); one covering only its start keeps what
+ * follows (a model that finalises only a stretch's first sentence). A weak line-up keeps nothing.
+ */
+function reconciled(shown: string, ends: readonly number[], final: string): Closing {
   const shownTokens = tokensOf(shown);
   const finalTokens = tokensOf(final);
   const early = alignEarly(finalTokens, shownTokens);
@@ -344,13 +380,14 @@ export class TranscriptSegments {
         if (!t) return;
       }
     }
-    this.clearStall();
     if (this.dropping) {
+      this.clearStall();
       this.endDropping();
       this.resetText();
       return;
     }
     if (!t) {
+      this.clearStall();
       if (this.ref !== null) this.emitTakeBack();
       this.resetText();
       return;
@@ -358,11 +395,20 @@ export class TranscriptSegments {
     this.ensureOpen();
     const ref = this.ref!;
     const closing = closingText(this.shown, this.ends, t);
-    if (closing.kept) this.report('segment.final_partial', { ref, kept: closing.kept });
+    // The stretches left open keep the stall timer: when their speech has ended, it closes them if no final comes.
+    if (closing.open === null) {
+      this.clearStall();
+      if (closing.kept) this.report('segment.final_partial', { ref, kept: closing.kept });
+    }
     const language = this.detected ? appLanguageOf(languageCode) : null;
     this.sink.segmentText({ ref, text: closing.text, ...(language ? { language } : {}) });
     this.stalled = closing.tail;
-    this.closeSegment();
+    if (closing.open === null) {
+      this.closeSegment();
+      return;
+    }
+    const open = this.closeLeavingOpen(closing.open);
+    this.report('segment.final_partial', { ref, kept: closing.kept, open });
   }
 
   /**
@@ -443,6 +489,22 @@ export class TranscriptSegments {
     if (this.ref !== null) return;
     this.ref = this.refs.next++;
     this.sink.segmentOpened({ ref: this.ref, side: 'source' });
+  }
+
+  /**
+   * Closes the open segment and opens the next with the stretches its final left open: their text and ends, and
+   * whether their speech has ended. Returns the new segment's ref.
+   */
+  private closeLeavingOpen(open: LeftOpen): number {
+    const boundary = this.boundary;
+    this.closeSegment();
+    this.ensureOpen();
+    this.shown = open.text;
+    this.sent = open.text;
+    this.ends = open.ends;
+    this.boundary = boundary;
+    this.sink.segmentText({ ref: this.ref!, text: open.text });
+    return this.ref!;
   }
 
   private emitTakeBack(): void {
