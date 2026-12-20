@@ -35,6 +35,8 @@ describe('dropOverlap', () => {
   it('removes a repeated run', () => {
     expect(dropOverlap('Sure. The desktop build still needs signing.', 'signing. How long')).toBe('How long');
     expect(dropOverlap('我们明天发布。', '发布。还有')).toBe('还有');
+    expect(dropOverlap('我们明天发布。', '发布还有')).toBe('还有');
+    expect(dropOverlap('Sure. The desktop build still needs signing.', 'signing.')).toBe('');
   });
   it('removes nothing when nothing matches', () => {
     expect(dropOverlap('Ask not.', 'Ask what')).toBe('Ask what');
@@ -100,6 +102,34 @@ describe('TranscriptSegments', () => {
     expect(texts()).toEqual(['Ask what you can do.', 'Thanks.', 'thanks.']);
     expect(events.filter((e) => e.kind === 'open')).toHaveLength(2);
     expect(last(events)).toMatchObject({ kind: 'close', ref: 1 });
+  });
+
+  it('a late final for a stalled stretch leaves the next stretch alone', () => {
+    const { seg, events, texts, clock, timers } = setup();
+    seg.interim('Ask what you can do.');
+    seg.activityEnded();
+    clock.advance(FINAL_STALL_MS);
+    seg.activityStarted();
+    seg.interim('Thanks.');
+    seg.activityEnded();
+    const n = events.length;
+    seg.final('Ask what you can do.');
+    expect(events).toHaveLength(n);
+    expect(seg.open).toBe(true);
+    expect(timers()).toBe(1);
+    clock.advance(FINAL_STALL_MS);
+    expect(seg.open).toBe(false);
+    expect(last(events)).toMatchObject({ kind: 'close', ref: 1 });
+    expect(last(texts())).toBe('Thanks.');
+  });
+
+  it('a one-word interim repeating the end of the shown text adds nothing', () => {
+    const { seg, texts } = setup();
+    seg.interim('Sure. The desktop build still needs signing.');
+    seg.activityEnded();
+    seg.activityStarted();
+    seg.interim('signing.');
+    expect(texts()).toEqual(['Sure. The desktop build still needs signing.']);
   });
 
   it('forgets the stalled text at the next final even when it does not match', () => {

@@ -14,7 +14,7 @@ export const FINAL_STALL_MS = 3_000;
 
 export interface RefCounter { next: number }
 
-const CJK = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u3000-\u303F\uFF00-\uFFEF]/u;
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303F\uFF00-\uFFEF]/u;
 const SKIPPED = /[\s\p{P}\p{S}]/u;
 const LEADING_SKIPPED = /^[\s\p{P}\p{S}]+/u;
 
@@ -39,7 +39,7 @@ export function joinText(a: string, b: string): string {
 
 /** Removes from the start of `next` the longest run that repeats the end of `shown`. */
 export function dropOverlap(shown: string, next: string): string {
-  if (/\s/.test(shown) && /\s/.test(next)) {
+  if (/\s/.test(shown)) {
     const a = shown.split(/\s+/).filter(Boolean);
     const b = next.split(/\s+/).filter(Boolean);
     for (let n = Math.min(3, a.length, b.length); n >= 1; n--) {
@@ -48,11 +48,11 @@ export function dropOverlap(shown: string, next: string): string {
     }
     return next;
   }
-  const a = Array.from(shown);
-  const b = Array.from(next);
-  for (let k = Math.min(6, a.length, b.length); k >= 2; k--) {
-    const tail = normalize(a.slice(-k).join(''));
-    if (tail.length >= 2 && tail === normalize(b.slice(0, k).join(''))) return b.slice(k).join('').replace(LEADING_SKIPPED, '');
+  const a = Array.from(normalize(shown));
+  const nextNorm = Array.from(normalize(next));
+  for (let k = Math.min(6, a.length, nextNorm.length); k >= 2; k--) {
+    const tail = a.slice(-k).join('');
+    if (tail === nextNorm.slice(0, k).join('')) return cutPrefix(next, tail) ?? next;
   }
   return next;
 }
@@ -119,16 +119,21 @@ export class TranscriptSegments {
 
   final(text: string, languageCode?: string): void {
     if (this.stopped) return;
-    this.clearStall();
     const stalled = this.stalled;
     this.stalled = '';
+    let t = text.trim();
+    if (stalled && !this.dropping) {
+      const cut = cutPrefix(t, stalled);
+      // A late final for a stretch already closed: nothing of it is left, so the open segment (another stretch) stays as it is.
+      if (cut === '') return;
+      if (cut !== null) t = cut;
+    }
+    this.clearStall();
     if (this.dropping) {
       this.dropping = false;
       this.resetText();
       return;
     }
-    let t = text.trim();
-    if (stalled) t = cutPrefix(t, stalled) ?? t;
     if (!t) {
       if (this.ref !== null) this.emitTakeBack();
       this.resetText();
