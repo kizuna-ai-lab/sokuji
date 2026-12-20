@@ -93,6 +93,7 @@
     "regionNotSupported": "Palvelu ei ole saatavilla alueellasi. Tarkista verkkoympäristösi tai kokeile toista palveluntarjoajaa.",
     "sessionActiveNotice": "Asetukset on lukittu istunnon ollessa aktiivinen. Lopeta istunto muuttaaksesi asetuksia.",
     "realtimeModelNotAvailable": "Reaaliaikamalli ei ole saatavilla",
+    "transcriptionModelNotAvailable": "Reaaliaikainen litterointimalli ei ole saatavilla",
     "modelsFound": "{{count}} mallia saatavilla",
     "volcengineAST2Info": "Doubao AST 2.0 -tiedot",
     "volcengineAST2InfoText": "Doubao AST 2.0 tarjoaa simultaanitulkkauksen puheesta puheeksi. Käännös voidaan puhua puhujan kloonatulla äänellä tai äänikirjastosta valitulla äänellä.",
@@ -633,6 +634,10 @@
     "openai_text": {
       "name": "OpenAI-tekstimalli",
       "description": "Kääntää minkä tahansa kieliparin OpenAI-avaimellasi"
+    },
+    "gemini_transcribe": {
+      "name": "Gemini-litterointi",
+      "description": "Reaaliaikainen litterointi Gemini-avaimellasi; mikä tahansa palvelu kääntää"
     },
     "gemini_text": {
       "name": "Gemini-tekstimalli",

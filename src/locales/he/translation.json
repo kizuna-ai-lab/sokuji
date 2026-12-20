@@ -93,6 +93,7 @@
     "regionNotSupported": "השירות אינו זמין באזורך. בדוק את סביבת הרשת שלך או נסה ספק אחר.",
     "sessionActiveNotice": "ההגדרות נעולות כאשר הפגישה פעילה. אנא סיים את הפגישה כדי לשנות הגדרות.",
     "realtimeModelNotAvailable": "מודל בזמן אמת לא זמין",
+    "transcriptionModelNotAvailable": "מודל התמלול החי אינו זמין",
     "modelsFound": "{{count}} מודלים זמינים",
     "volcengineAST2Info": "מידע על Doubao AST 2.0",
     "volcengineAST2InfoText": "Doubao AST 2.0 מספק תרגום סימולטני מדיבור לדיבור. אפשר להשמיע את התרגום בקולו המשוכפל של הדובר או בקול שנבחר מספריית הקולות.",
@@ -633,6 +634,10 @@
     "openai_text": {
       "name": "מודל טקסט של OpenAI",
       "description": "מתרגם כל צמד שפות עם מפתח ה-OpenAI שלך"
+    },
+    "gemini_transcribe": {
+      "name": "תמלול Gemini",
+      "description": "תמלול חי עם מפתח ה-Gemini שלך; כל שירות יכול לתרגם"
     },
     "gemini_text": {
       "name": "מודל טקסט של Gemini",

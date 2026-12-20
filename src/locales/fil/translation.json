@@ -93,6 +93,7 @@
     "regionNotSupported": "Hindi available ang serbisyo sa iyong rehiyon. Suriin ang iyong network environment o subukan ang ibang provider.",
     "sessionActiveNotice": "Nakalock ang mga setting habang aktibo ang session. Tapusin ang session para mabago ang mga setting.",
     "realtimeModelNotAvailable": "Hindi available ang realtime model",
+    "transcriptionModelNotAvailable": "Hindi available ang live transcription model",
     "modelsFound": "{{count}} na mga model ang available",
     "volcengineAST2Info": "Impormasyon ng Doubao AST 2.0",
     "volcengineAST2InfoText": "Nagbibigay ang Doubao AST 2.0 ng sabayang pagsasalin mula boses patungong boses. Maaaring bigkasin ang salin sa na-clone na boses ng nagsasalita o sa boses na pinili mula sa voice library.",
@@ -633,6 +634,10 @@
     "openai_text": {
       "name": "OpenAI text model",
       "description": "Nagsasalin ng anumang pares ng wika gamit ang iyong OpenAI key"
+    },
+    "gemini_transcribe": {
+      "name": "Gemini Transcribe",
+      "description": "Live na transcription gamit ang iyong Gemini key; anumang serbisyo ang puwedeng magsalin"
     },
     "gemini_text": {
       "name": "Gemini text model",

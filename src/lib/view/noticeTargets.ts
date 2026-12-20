@@ -64,6 +64,7 @@ export const NOTICE_TARGETS: Readonly<Record<string, string>> = {
   no_realtime_model: 'provider',
   models_required: 'provider',
   // OpenAI Translate's check codes (Stage 2 OpenAI Translate): the key's own limits, in "Accounts and keys".
+  no_transcription_model: 'provider',
   no_translate_model: 'provider',
   region_unsupported: 'provider',
   // The run continues on another voice (spec 2026-10-05 §2): the voices are the provider's own

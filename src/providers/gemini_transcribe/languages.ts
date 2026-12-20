@@ -36,11 +36,15 @@ const wire = wireTable([
   ['ur'], ['ta'], ['xh'], ['zu'],
 ]);
 
+const HEARD = new Set<string>(SOURCES.map((o) => o.value));
+
 export const geminiTranscribeLanguages: Provider<GeminiTranscribeSettings, never, never>['languages'] = {
   sources: () => [{ value: AUTO }, ...SOURCES],
   // The transcriber does not narrow what the translator may translate into.
   targets: (source) => TEXT_MODEL_LANGUAGES.filter((o) => o.value !== source),
   initial: () => ({ source: 'en', target: 'ja' }),
+  // The other person's leg hears the target: a target Gemini does not hear (a text-model-only language) has no reverse.
+  reverse: ({ source, target }) => (HEARD.has(target) ? { source: target, target: source } : null),
   wire,
 };
 

@@ -93,6 +93,7 @@
     "regionNotSupported": "سرویس در منطقه شما در دسترس نیست. لطفاً محیط شبکه خود را بررسی کنید یا ارائه‌دهنده دیگری را امتحان کنید.",
     "sessionActiveNotice": "تنظیمات در حین فعال بودن جلسه قفل شده‌اند. لطفاً جلسه را پایان دهید تا تنظیمات را تغییر دهید.",
     "realtimeModelNotAvailable": "مدل زمان واقعی در دسترس نیست",
+    "transcriptionModelNotAvailable": "مدل رونویسی زنده در دسترس نیست",
     "modelsFound": "{{count}} مدل موجود",
     "volcengineAST2Info": "اطلاعات Doubao AST 2.0",
     "volcengineAST2InfoText": "Doubao AST 2.0 ترجمهٔ همزمان گفتار به گفتار ارائه می‌دهد. ترجمه را می‌توان با صدای شبیه‌سازی‌شدهٔ گوینده یا با صدایی که از کتابخانهٔ صداها انتخاب شده پخش کرد.",
@@ -633,6 +634,10 @@
     "openai_text": {
       "name": "مدل متنی OpenAI",
       "description": "هر جفت زبانی را با کلید OpenAI شما ترجمه می‌کند"
+    },
+    "gemini_transcribe": {
+      "name": "رونویسی Gemini",
+      "description": "رونویسی زنده با کلید Gemini شما؛ هر سرویسی می‌تواند ترجمه کند"
     },
     "gemini_text": {
       "name": "مدل متنی Gemini",

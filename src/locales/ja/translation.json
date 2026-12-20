@@ -93,6 +93,7 @@
     "regionNotSupported": "お住まいの地域ではこのサービスをご利用いただけません。ネットワーク環境をご確認いただくか、別のプロバイダーをお試しください。",
     "sessionActiveNotice": "セッション中は設定がロックされています。設定を変更するにはセッションを終了してください。",
     "realtimeModelNotAvailable": "リアルタイムモデルは利用できません",
+    "transcriptionModelNotAvailable": "リアルタイム文字起こしモデルは利用できません",
     "modelsFound": "{{count}}個のモデルが利用可能",
     "volcengineAST2Info": "Doubao AST 2.0 について",
     "volcengineAST2InfoText": "Doubao AST 2.0 は音声から音声への同時通訳を提供します。翻訳は、複製した話者本人の声でも、ボイスライブラリから選んだ声でも再生できます。",
@@ -633,6 +634,10 @@
     "openai_text": {
       "name": "OpenAI テキストモデル",
       "description": "OpenAI のキーで、どの言語の組み合わせも翻訳"
+    },
+    "gemini_transcribe": {
+      "name": "Gemini 文字起こし",
+      "description": "Gemini のキーでリアルタイム文字起こし。翻訳はどのサービスでも"
     },
     "gemini_text": {
       "name": "Gemini テキストモデル",

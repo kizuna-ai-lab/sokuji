@@ -93,6 +93,7 @@
     "regionNotSupported": "Hizmet bölgenizde kullanılamıyor. Ağ ortamınızı kontrol edin veya başka bir sağlayıcı deneyin.",
     "sessionActiveNotice": "Oturum aktifken ayarlar kilitlenir. Ayarları değiştirmek için lütfen oturumu sonlandırın.",
     "realtimeModelNotAvailable": "Gerçek zamanlı model kullanılamıyor",
+    "transcriptionModelNotAvailable": "Canlı yazıya dökme modeli kullanılamıyor",
     "modelsFound": "{{count}} model mevcut",
     "volcengineAST2Info": "Doubao AST 2.0 Bilgileri",
     "volcengineAST2InfoText": "Doubao AST 2.0, konuşmadan konuşmaya simultane tercüme sunar. Çeviri, konuşanın klonlanmış sesiyle ya da ses kütüphanesinden seçilen bir sesle seslendirilebilir.",
@@ -633,6 +634,10 @@
     "openai_text": {
       "name": "OpenAI metin modeli",
       "description": "OpenAI anahtarınızla her dil çiftini çevirir"
+    },
+    "gemini_transcribe": {
+      "name": "Gemini yazıya dökme",
+      "description": "Gemini anahtarınızla canlı yazıya dökme; çeviriyi herhangi bir hizmet yapabilir"
     },
     "gemini_text": {
       "name": "Gemini metin modeli",

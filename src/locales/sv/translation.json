@@ -93,6 +93,7 @@
     "regionNotSupported": "Tjänsten är inte tillgänglig i din region. Kontrollera din nätverksmiljö eller prova en annan leverantör.",
     "sessionActiveNotice": "Inställningar kan inte ändras under en aktiv session",
     "realtimeModelNotAvailable": "Realtidsmodell ej tillgänglig",
+    "transcriptionModelNotAvailable": "Livetranskriberingsmodellen är inte tillgänglig",
     "modelsFound": "{{count}} modeller tillgängliga",
     "volcengineAST2Info": "Doubao AST 2.0-information",
     "volcengineAST2InfoText": "Doubao AST 2.0 erbjuder simultantolkning från tal till tal. Översättningen kan läsas upp med talarens klonade röst eller med en röst som valts från röstbiblioteket.",
@@ -633,6 +634,10 @@
     "openai_text": {
       "name": "OpenAI-textmodell",
       "description": "Översätter alla språkpar med din OpenAI-nyckel"
+    },
+    "gemini_transcribe": {
+      "name": "Gemini-transkribering",
+      "description": "Livetranskribering med din Gemini-nyckel; vilken tjänst som helst översätter"
     },
     "gemini_text": {
       "name": "Gemini-textmodell",

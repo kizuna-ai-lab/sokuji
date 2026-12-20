@@ -9,6 +9,7 @@ import { sonioxProvider } from './soniox/provider';
 import { localNativeProvider } from './local_native/provider';
 import { kizunaSonioxProvider } from './soniox/kizuna';
 import { geminiProvider } from './gemini/provider';
+import { geminiTranscribeProvider } from './gemini_transcribe/provider';
 import { openaiProvider } from './openai/provider';
 import { openaiTranslateProvider } from './openai_translate/provider';
 import { openaiLiveProvider } from './openai_live/provider';
@@ -30,6 +31,7 @@ const CASES: Array<[string, { settingsStages?: readonly (readonly unknown[])[] }
   ['soniox', sonioxProvider, src('providers/soniox/SonioxSettings.tsx')],
   ['kizunaai_soniox', kizunaSonioxProvider, src('providers/soniox/SonioxSettings.tsx')],
   ['gemini', geminiProvider, src('providers/gemini/GeminiSettings.tsx')],
+  ['gemini_transcribe', geminiTranscribeProvider, src('providers/gemini_transcribe/GeminiTranscribeSettings.tsx')],
   ['openai', openaiProvider, src('providers/openai/RealtimeSettings.tsx')],
   ['openai_translate', openaiTranslateProvider, src('providers/openai_translate/TranslateSettings.tsx')],
   ['openai_live', openaiLiveProvider, src('providers/openai_live/LiveSettings.tsx')],

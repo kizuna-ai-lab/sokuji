@@ -93,6 +93,7 @@
     "regionNotSupported": "Layanan tidak tersedia di wilayah Anda. Silakan periksa lingkungan jaringan Anda atau coba penyedia lain.",
     "sessionActiveNotice": "Pengaturan terkunci saat sesi aktif. Harap akhiri sesi untuk mengubah pengaturan.",
     "realtimeModelNotAvailable": "Model real-time tidak tersedia",
+    "transcriptionModelNotAvailable": "Model transkripsi langsung tidak tersedia",
     "modelsFound": "{{count}} model tersedia",
     "volcengineAST2Info": "Informasi Doubao AST 2.0",
     "volcengineAST2InfoText": "Doubao AST 2.0 menyediakan penerjemahan simultan dari ucapan ke ucapan. Terjemahan dapat diucapkan dengan suara kloning pembicara atau dengan suara yang dipilih dari pustaka suara.",
@@ -633,6 +634,10 @@
     "openai_text": {
       "name": "Model teks OpenAI",
       "description": "Menerjemahkan pasangan bahasa apa pun dengan kunci OpenAI Anda"
+    },
+    "gemini_transcribe": {
+      "name": "Transkripsi Gemini",
+      "description": "Transkripsi langsung dengan kunci Gemini Anda; layanan apa pun bisa menerjemahkan"
     },
     "gemini_text": {
       "name": "Model teks Gemini",

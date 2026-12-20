@@ -93,6 +93,7 @@
     "regionNotSupported": "আপনার অঞ্চলে সেবা উপলব্ধ নয়। আপনার নেটওয়ার্ক পরিবেশ পরীক্ষা করুন বা অন্য প্রদানকারী চেষ্টা করুন।",
     "sessionActiveNotice": "সক্রিয় সেশনের সময় সেটিংস পরিবর্তন করা যাবে না",
     "realtimeModelNotAvailable": "রিয়েল-টাইম মডেল উপলব্ধ নয়",
+    "transcriptionModelNotAvailable": "লাইভ ট্রান্সক্রিপশন মডেল উপলব্ধ নেই",
     "modelsFound": "{{count}}টি মডেল উপলব্ধ",
     "volcengineAST2Info": "Doubao AST 2.0 তথ্য",
     "volcengineAST2InfoText": "Doubao AST 2.0 কথা থেকে কথায় তাৎক্ষণিক অনুবাদ দেয়। অনুবাদটি বক্তার ক্লোন করা কণ্ঠে বা কণ্ঠ লাইব্রেরি থেকে বেছে নেওয়া কণ্ঠে শোনানো যায়।",
@@ -633,6 +634,10 @@
     "openai_text": {
       "name": "OpenAI টেক্সট মডেল",
       "description": "আপনার OpenAI কী দিয়ে যেকোনো ভাষা-জোড়া অনুবাদ করে"
+    },
+    "gemini_transcribe": {
+      "name": "Gemini ট্রান্সক্রাইব",
+      "description": "আপনার Gemini কী দিয়ে লাইভ ট্রান্সক্রিপশন; যেকোনো সার্ভিস অনুবাদ করতে পারে"
     },
     "gemini_text": {
       "name": "Gemini টেক্সট মডেল",

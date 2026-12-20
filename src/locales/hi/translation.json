@@ -93,6 +93,7 @@
     "regionNotSupported": "सेवा आपके क्षेत्र में उपलब्ध नहीं है। कृपया अपना नेटवर्क वातावरण जांचें या कोई अन्य प्रदाता आज़माएं।",
     "sessionActiveNotice": "सत्र सक्रिय होने पर सेटिंग्स लॉक हैं। सेटिंग्स बदलने के लिए कृपया सत्र समाप्त करें।",
     "realtimeModelNotAvailable": "रीयल-टाइम मॉडल उपलब्ध नहीं है",
+    "transcriptionModelNotAvailable": "लाइव ट्रांसक्रिप्शन मॉडल उपलब्ध नहीं है",
     "modelsFound": "{{count}} मॉडल उपलब्ध हैं",
     "volcengineAST2Info": "Doubao AST 2.0 जानकारी",
     "volcengineAST2InfoText": "Doubao AST 2.0 वाणी-से-वाणी तत्काल अनुवाद देता है। अनुवाद वक्ता की क्लोन की गई आवाज़ में या आवाज़ लाइब्रेरी से चुनी गई आवाज़ में बोला जा सकता है।",
@@ -633,6 +634,10 @@
     "openai_text": {
       "name": "OpenAI टेक्स्ट मॉडल",
       "description": "आपकी OpenAI कुंजी से किसी भी भाषा-जोड़ी का अनुवाद करता है"
+    },
+    "gemini_transcribe": {
+      "name": "Gemini ट्रांसक्राइब",
+      "description": "आपकी Gemini कुंजी से लाइव ट्रांसक्रिप्शन; अनुवाद कोई भी सेवा कर सकती है"
     },
     "gemini_text": {
       "name": "Gemini टेक्स्ट मॉडल",

@@ -8,6 +8,9 @@ import { compose } from './compose';
 import type { ComposeInput } from './compose';
 import type { AnyProvider } from '../provider/types';
 import { sonioxProvider } from '../../providers/soniox/provider';
+import { geminiTranscribeProvider } from '../../providers/gemini_transcribe/provider';
+import { geminiTextProvider } from '../../providers/gemini_text/provider';
+import { edgeProvider } from '../../providers/edge/provider';
 import { transcribesOnly } from './read';
 import { planOf, stubHosts, stubProvider } from './testing';
 import { isRefusal } from './types';
@@ -209,5 +212,25 @@ describe('compose with transcription only', () => {
       const plan = compose({ ...all('soniox'), transcriptionOnly }, real) as RunPlan;
       expect(plan.byStage.translation).toBeDefined();
     }
+  });
+});
+
+describe('compose with Gemini Transcribe, Gemini text and Edge', () => {
+  const providers = [geminiTranscribeProvider, geminiTextProvider, edgeProvider];
+  const given: ComposeInput = { providers, settings: (id) => providers.find((p) => p.id === id)?.settings.defaults };
+  const lineUp = { transcription: 'gemini_transcribe', translation: 'gemini_text', speech: 'edge' };
+
+  it('is three units, one per stage', () => {
+    const plan = compose(lineUp, given) as RunPlan;
+    expect(isRefusal(plan)).toBe(false);
+    expect(plan.units.map((u) => [u.provider.id, u.stages])).toEqual([
+      ['gemini_transcribe', ['transcription']], ['gemini_text', ['translation']], ['edge', ['speech']],
+    ]);
+  });
+
+  it('with transcription only is the transcriber alone', () => {
+    const plan = compose({ ...lineUp, transcriptionOnly: true }, given) as RunPlan;
+    expect(isRefusal(plan)).toBe(false);
+    expect(plan.units.map((u) => [u.provider.id, u.stages])).toEqual([['gemini_transcribe', ['transcription']]]);
   });
 });
