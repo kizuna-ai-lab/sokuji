@@ -637,7 +637,7 @@
     },
     "gemini_transcribe": {
       "name": "نسخ Gemini",
-      "description": "نسخ مباشر بمفتاح Gemini الخاص بك، ويمكن لأي خدمة الترجمة"
+      "description": "نسخ مباشر بمفتاح Gemini الخاص بك، وتتولى خدمة أخرى الترجمة"
     },
     "gemini_text": {
       "name": "نموذج نصي من Gemini",

@@ -637,7 +637,7 @@
     },
     "gemini_transcribe": {
       "name": "การถอดเสียงของ Gemini",
-      "description": "ถอดเสียงสดด้วยคีย์ Gemini ของคุณ แล้วให้บริการใดก็ได้แปล"
+      "description": "ถอดเสียงสดด้วยคีย์ Gemini ของคุณ แล้วให้บริการอื่นแปล"
     },
     "gemini_text": {
       "name": "โมเดลข้อความของ Gemini",

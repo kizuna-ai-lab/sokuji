@@ -637,7 +637,7 @@
     },
     "gemini_transcribe": {
       "name": "Gemini 转写",
-      "description": "用你的 Gemini 密钥实时转写，可配任意翻译"
+      "description": "用你的 Gemini 密钥实时转写，由另一个服务翻译"
     },
     "gemini_text": {
       "name": "Gemini 文本模型",

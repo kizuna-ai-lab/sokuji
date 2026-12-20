@@ -637,7 +637,7 @@
     },
     "gemini_transcribe": {
       "name": "Gemini-transcriptie",
-      "description": "Live transcriptie met je Gemini-sleutel; elke dienst vertaalt"
+      "description": "Live transcriptie met je Gemini-sleutel; een aparte dienst vertaalt"
     },
     "gemini_text": {
       "name": "Gemini-tekstmodel",

@@ -637,7 +637,7 @@
     },
     "gemini_transcribe": {
       "name": "Gemini-transkribering",
-      "description": "Livetranskribering med din Gemini-nyckel; vilken tjänst som helst översätter"
+      "description": "Livetranskribering med din Gemini-nyckel; en separat tjänst översätter"
     },
     "gemini_text": {
       "name": "Gemini-textmodell",

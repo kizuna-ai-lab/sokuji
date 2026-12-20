@@ -637,7 +637,7 @@
     },
     "gemini_transcribe": {
       "name": "Transcription Gemini",
-      "description": "Transcription en direct avec votre clé Gemini ; n'importe quel service traduit"
+      "description": "Transcription en direct avec votre clé Gemini ; un service distinct traduit"
     },
     "gemini_text": {
       "name": "Modèle de texte Gemini",

@@ -637,7 +637,7 @@
     },
     "gemini_transcribe": {
       "name": "رونویسی Gemini",
-      "description": "رونویسی زنده با کلید Gemini شما؛ هر سرویسی می‌تواند ترجمه کند"
+      "description": "رونویسی زنده با کلید Gemini شما؛ سرویسی جداگانه ترجمه می‌کند"
     },
     "gemini_text": {
       "name": "مدل متنی Gemini",

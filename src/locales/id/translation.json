@@ -637,7 +637,7 @@
     },
     "gemini_transcribe": {
       "name": "Transkripsi Gemini",
-      "description": "Transkripsi langsung dengan kunci Gemini Anda; layanan apa pun bisa menerjemahkan"
+      "description": "Transkripsi langsung dengan kunci Gemini Anda; layanan terpisah yang menerjemahkan"
     },
     "gemini_text": {
       "name": "Model teks Gemini",

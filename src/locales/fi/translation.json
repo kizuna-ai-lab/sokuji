@@ -637,7 +637,7 @@
     },
     "gemini_transcribe": {
       "name": "Gemini-litterointi",
-      "description": "Reaaliaikainen litterointi Gemini-avaimellasi; mikä tahansa palvelu kääntää"
+      "description": "Reaaliaikainen litterointi Gemini-avaimellasi; erillinen palvelu kääntää"
     },
     "gemini_text": {
       "name": "Gemini-tekstimalli",

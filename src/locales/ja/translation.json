@@ -637,7 +637,7 @@
     },
     "gemini_transcribe": {
       "name": "Gemini 文字起こし",
-      "description": "Gemini のキーでリアルタイム文字起こし。翻訳はどのサービスでも"
+      "description": "Gemini キーでリアルタイム文字起こし。翻訳は別のサービスが行います"
     },
     "gemini_text": {
       "name": "Gemini テキストモデル",

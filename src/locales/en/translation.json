@@ -637,7 +637,7 @@
     },
     "gemini_transcribe": {
       "name": "Gemini Transcribe",
-      "description": "Live transcription with your Gemini key; any service translates"
+      "description": "Live transcription with your Gemini key; a separate service translates"
     },
     "gemini_text": {
       "name": "Gemini Text Model",

@@ -637,7 +637,7 @@
     },
     "gemini_transcribe": {
       "name": "Gemini 받아쓰기",
-      "description": "내 Gemini 키로 실시간 받아쓰기, 번역은 어떤 서비스든 가능"
+      "description": "내 Gemini 키로 실시간 받아쓰기, 번역은 별도 서비스가 담당"
     },
     "gemini_text": {
       "name": "Gemini 텍스트 모델",

@@ -637,7 +637,7 @@
     },
     "gemini_transcribe": {
       "name": "Gemini ट्रांसक्राइब",
-      "description": "आपकी Gemini कुंजी से लाइव ट्रांसक्रिप्शन; अनुवाद कोई भी सेवा कर सकती है"
+      "description": "आपकी Gemini कुंजी से लाइव ट्रांसक्रिप्शन; अनुवाद एक अलग सेवा करती है"
     },
     "gemini_text": {
       "name": "Gemini टेक्स्ट मॉडल",

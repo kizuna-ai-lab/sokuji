@@ -637,7 +637,7 @@
     },
     "gemini_transcribe": {
       "name": "Phiên âm Gemini",
-      "description": "Phiên âm trực tiếp bằng khóa Gemini của bạn; dịch bằng dịch vụ nào cũng được"
+      "description": "Phiên âm trực tiếp bằng khóa Gemini của bạn; dịch bằng một dịch vụ riêng"
     },
     "gemini_text": {
       "name": "Mô hình văn bản Gemini",
