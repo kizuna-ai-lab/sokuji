@@ -38,6 +38,8 @@ export const WORD_LIMITS: Record<string, { columns: readonly Column[]; byModel?:
   volcengine_ast2: { columns: ['terms', 'translations', 'heardAs'], entries: Number.POSITIVE_INFINITY, items: 1000 },
   // Custom vocabulary: gemini-3.8-live only (WORD_LIST_MODELS).
   gemini: { columns: ['terms'], byModel: ['terms'], entries: 1000 },
+  // Custom vocabulary, both transcribe models.
+  gemini_transcribe: { columns: ['terms'], entries: 1000 },
   // This device's translation: the words and the start of the background go into the prompt a small model reads for
   // every sentence; each token there costs time on every one.
   // Read by its large-language-model translators only.

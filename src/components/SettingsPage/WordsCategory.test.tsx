@@ -88,6 +88,7 @@ describe('the word list in the settings', () => {
     const cells = (name: string) => Array.from(screen.getByRole('rowheader', { name }).closest('tr')!.querySelectorAll('td')).map((td) => td.textContent);
     expect(cells('OpenAI Realtime')).toEqual(['✓', '—', '—', '—']);
     expect(cells('Gemini Live')).toEqual(['Depends on model', '—', '—', '—']);
+    expect(cells('Gemini Transcribe')).toEqual(['✓', '—', '—', '—']);
     expect(cells('This device')).toEqual(['Depends on model', 'Depends on model', '—', 'Depends on model']);
     expect(cells('Soniox')).toEqual(['✓', '✓', '—', '✓']);
     expect(screen.getByText(/gemini-3\.8-live/)).toBeTruthy();

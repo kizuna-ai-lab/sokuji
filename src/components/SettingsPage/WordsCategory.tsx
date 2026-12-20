@@ -16,7 +16,7 @@ import './WordsCategory.scss';
 
 /** The services' own names: brands, not words to translate. "This device" is the local engines. */
 const SERVICE_NAMES: Readonly<Record<string, string>> = {
-  soniox: 'Soniox', openai: 'OpenAI Realtime', qwen_livetranslate: 'Qwen LiveTranslate', volcengine_ast2: 'Doubao AST 2.0', gemini: 'Gemini Live',
+  soniox: 'Soniox', openai: 'OpenAI Realtime', qwen_livetranslate: 'Qwen LiveTranslate', volcengine_ast2: 'Doubao AST 2.0', gemini: 'Gemini Live', gemini_transcribe: 'Gemini Transcribe',
 };
 
 interface Draft { written: string; translation: string; heardAs: string }
