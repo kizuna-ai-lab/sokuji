@@ -570,6 +570,35 @@ describe('TranscriptSegments', () => {
           expect(revised('Oh hello their. Good morning').closed()).toEqual(['Oh hello their.']);
         });
 
+        it('words of its own inserted in the repeat', () => {
+          const s = setup();
+          s.seg.pressBegan();
+          s.seg.activityStarted();
+          s.seg.interim('Alpha beta gamma delta.');
+          s.seg.activityEnded();
+          s.seg.pressBegan();
+          s.seg.activityStarted();
+          s.seg.interim('Alpha beta gamma delta. Good');
+          s.seg.interim('Oh alpha um uh beta gamma delta');
+          s.seg.takeBack();
+          expect(s.closed()).toEqual(['Oh alpha um uh beta gamma delta']);
+          const t = setup();
+          t.seg.pressBegan();
+          t.seg.activityStarted();
+          t.seg.interim('Alpha beta gamma delta.');
+          t.seg.activityEnded();
+          t.seg.pressBegan();
+          t.seg.activityStarted();
+          t.seg.interim('Alpha beta gamma delta. Good');
+          t.seg.interim('Oh alpha um uh beta gamma deltas. Good morning');
+          t.seg.takeBack();
+          expect(t.closed()).toEqual(['Oh alpha um uh beta gamma deltas.']);
+        });
+
+        it('a word of the repeat dropped before its sentence end: the repeat ends there', () => {
+          expect(revised('Hello. Good morning').closed()).toEqual(['Hello.']);
+        });
+
         it('a revision saying none of the earlier text: the cancelled press holds the whole row', () => {
           const { closed, events } = revised('Good morning');
           expect(closed()).toEqual(['']);

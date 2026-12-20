@@ -236,22 +236,32 @@ function repeatEnd(earlier: string, text: string): number | null {
 
 /**
  * Where in `text` what follows its repeat of `earlier` begins: after the repeat (`repeatEnd`), or, when it says
- * `earlier` again too loosely for that (a word of it revised or dropped), after the last of its first tokens that
- * lines up with `earlier` and as many more as `earlier` has after the token it lines up with. That line-up must
- * hold at least half of `earlier`'s tokens, in order, from the start (a word of its own before it at most). Null
- * when it does not say `earlier` again.
+ * `earlier` again too loosely for that (a word of it revised, dropped or added), after the last of its first tokens
+ * that lines up with `earlier` and as many more as `earlier` has after the token it lines up with, none past a
+ * sentence end. That line-up must hold at least half of `earlier`'s tokens, in order, from the start (a word of its
+ * own before it at most), and most of those it spans. Null when it does not say `earlier` again.
  */
 function afterRepeat(earlier: string, text: string): number | null {
   const end = repeatEnd(earlier, text);
   if (end !== null) return end;
   const was = tokensOf(earlier);
   const now = tokensOf(text);
-  const pairs = was.length > 0 ? alignEarly(was, now.slice(0, was.length)) : null;
-  if (!pairs || pairs.length === 0 || pairs.length < was.length * MIN_MATCHED_SHARE) return null;
-  if (sizeOf(now, 0, pairs[0][1]) >= MIN_KEPT_WORDS) return null;
+  // A word of its own may come between two of `earlier`'s (a filler), so the line-up looks that much further.
+  const pairs = was.length > 0 ? alignEarly(was, now.slice(0, 2 * was.length)) : null;
+  if (!trusted(pairs) || pairs.length < was.length * MIN_MATCHED_SHARE) return null;
+  const [firstWas, first] = pairs[0];
+  if (sizeOf(now, 0, first) >= MIN_KEPT_WORDS) return null;
   const [lastWas, lastNow] = pairs[pairs.length - 1];
-  // The repeat spans no more tokens than `earlier` has, after the word or so of its own before it.
-  const next = Math.min(lastNow + 1 + (was.length - 1 - lastWas), was.length + pairs[0][1]);
+  // The repeat spans no more tokens than `earlier` has, after the word or so of its own before it, and those of its own inside it.
+  const inside = Math.max(0, lastNow - first - (lastWas - firstWas));
+  let next = Math.min(lastNow + 1 + (was.length - 1 - lastWas), first + was.length + inside);
+  // A sentence end after the last token that lines up ends the repeat: the words after it are the press's, not revised ones.
+  for (let j = lastNow; j < next - 1; j++) {
+    if (endsSentence(text, now, j)) {
+      next = j + 1;
+      break;
+    }
+  }
   return next < now.length ? now[next].start : text.length;
 }
 
