@@ -184,26 +184,25 @@ describe('TranscriptSegments', () => {
     expect(events[events.length - 2]).toMatchObject({ text: 'Again' });
   });
 
-  it("a press taken back keeps its late final out of a quick re-press: activity does not end the dropping", () => {
+  it('stops dropping at the next speech: a re-press shows at once', () => {
     const { seg, events, timers } = setup();
     seg.interim('Hel');
     seg.takeBack();
+    expect(timers()).toBe(1);
     const n = events.length;
     seg.activityStarted();
-    seg.final('Hello');
-    expect(events).toHaveLength(n);
+    expect(timers()).toBe(0);
     seg.interim('Again');
     expect(events.slice(n)).toMatchObject([{ kind: 'open', ref: 1 }, { kind: 'text', ref: 1, text: 'Again' }]);
     seg.stop();
     expect(timers()).toBe(0);
   });
 
-  it('stops dropping FINAL_STALL_MS after a take-back when no final comes', () => {
+  it('stops dropping FINAL_STALL_MS after a take-back when neither a final nor speech comes', () => {
     const { seg, events, clock, timers } = setup();
     seg.interim('Hel');
     seg.takeBack();
     const n = events.length;
-    seg.activityStarted();
     clock.advance(FINAL_STALL_MS - 1);
     seg.interim('Nex');
     expect(events).toHaveLength(n);

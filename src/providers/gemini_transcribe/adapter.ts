@@ -139,11 +139,14 @@ class GeminiTranscribeSession {
     }
   }
 
-  /** A press: `activityStart`, and the stretch it opens. Manual turns only. */
+  /**
+   * A press: `activityStart`. Manual turns only. The segments' stretches follow the server's voice activity, not
+   * the key: the server says it in order with its transcriptions, so a cancelled press's late words come before
+   * the re-press's speech is said to begin.
+   */
   private beginTurn(): void {
     if (this.ended || !this.request.config.manual || this.pressed) return;
     this.pressed = true;
-    this.current?.segments.activityStarted();
     if (this.send(ACTIVITY_START)) this.frame('out', 'realtime_input.activity_start');
   }
 

@@ -236,11 +236,36 @@ describe('the Gemini Transcribe adapter: manual turns', () => {
       ['segmentClosed', { ref: 0 }],
     ]);
     const n = h.content().length;
+    // The re-press: the cancelled press's final comes before the server says the new speech began.
     h.session.beginTurn();
-    h.socket().receive(SERVER.final('Hello.'));
+    h.socket().receive(SERVER.final('Hello'));
     expect(h.content()).toHaveLength(n);
+    h.socket().receive(SERVER.activity('ACTIVITY_START'));
     h.socket().receive(SERVER.interim('Again'));
     expect(h.content().slice(n).map((e) => e.payload)).toEqual([{ ref: 1, side: 'source' }, { ref: 1, text: 'Again' }]);
+  });
+
+  it("a re-press after a cancel whose final never comes shows at once, once the server hears its speech", async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    h.session.beginTurn();
+    h.session.cancelTurn();
+    h.session.beginTurn();
+    h.socket().receive(SERVER.activity('ACTIVITY_START'));
+    h.socket().receive(SERVER.interim('Yes'));
+    expect(h.content().map((e) => e.payload)).toEqual([{ ref: 0, side: 'source' }, { ref: 0, text: 'Yes' }]);
+  });
+
+  it("the key does not mark the stretches: a press alone leaves a pending stall as it is", async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    h.socket().receive(SERVER.interim('Ask what you can do.'));
+    h.socket().receive(SERVER.activity('ACTIVITY_END'));
+    expect(h.timers()).toBe(1);
+    h.session.beginTurn();
+    expect(h.timers()).toBe(1);
+    h.session.endTurn();
+    expect(h.timers()).toBe(1);
+    h.clock.advance(FINAL_STALL_MS);
+    expect(h.content().map((e) => e.kind)).toEqual(['segmentOpened', 'segmentText', 'segmentClosed']);
   });
 
   it('under automatic turns a press, a release and a cancel send and frame nothing', async () => {

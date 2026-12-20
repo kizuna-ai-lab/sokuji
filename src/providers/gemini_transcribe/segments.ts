@@ -85,7 +85,7 @@ export class TranscriptSegments {
   private sent = '';
   private boundary = false;
   private stalled = '';
-  /** A press was taken back: what comes until its final, or until `FINAL_STALL_MS` without one, is that press's. */
+  /** A press was taken back: what comes until its final, the next speech, or `FINAL_STALL_MS` without either, is that press's. */
   private dropping = false;
   private stopped = false;
   private cancelStall: (() => void) | null = null;
@@ -148,12 +148,13 @@ export class TranscriptSegments {
   }
 
   /**
-   * Speech begins. It does not end a take-back's dropping: a quick re-press would otherwise show the cancelled
-   * press's final, which comes about 0.4 s after its release, as a row of its own.
+   * The server heard speech begin. It ends a take-back's dropping: the server says it in order with its
+   * transcriptions, so a cancelled press's late interims and final come before it.
    */
   activityStarted(): void {
     if (this.stopped) return;
     this.clearStall();
+    this.endDropping();
   }
 
   activityEnded(): void {
@@ -168,7 +169,7 @@ export class TranscriptSegments {
     }, FINAL_STALL_MS);
   }
 
-  /** A cancelled press: its segment taken back, and what follows dropped until its final, or for `FINAL_STALL_MS` when none comes. */
+  /** A cancelled press: its segment taken back, and what follows dropped until its final or the next speech, or for `FINAL_STALL_MS` when neither comes. */
   takeBack(): void {
     if (this.stopped) return;
     this.clearStall();
