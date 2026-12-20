@@ -1,7 +1,8 @@
 /**
  * Gemini Transcribe's adapter on one connection: the conformance suite, the
  * setup and its refusals, the audio, the server's transcriptions to source
- * segments, manual turns, an unasked close and stop. On `FakeSocket` and a
+ * segments, manual turns, an unasked close that ends the leg (the ones that
+ * reconnect in `adapter.reconnect.test.ts`) and stop. On `FakeSocket` and a
  * virtual clock: no network, no fake timers.
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -37,14 +38,22 @@ function harness(): AdapterHarness<GeminiTranscribeConfig, GeminiCredentials> {
     exchange: [reply(() => SERVER.interim('Hello')), reply(() => SERVER.final('Hello.'))],
     serverClose: [{ run: () => last().serverClose(1008, 'Policy violation.') }, { flush: true }],
     refuse: [{ run: () => last().open() }, { run: () => last().serverClose(1008, 'API key not valid. Please pass a valid API key.') }, { flush: true }],
+    // A transport close: the attempt's socket is the newest once the drop is heard.
+    reconnect: [
+      { run: () => last().serverClose(1011) },
+      { flush: true },
+      { run: () => last().open() },
+      reply(SERVER.setupComplete),
+      { flush: true },
+    ],
   };
 }
 
 describe('the Gemini Transcribe adapter: conformance', () => {
   const h = harness();
 
-  it('runs every scenario but typed text and reconnecting', () => {
-    expect(scenarioNames(h)).toEqual(['open-stop', 'speech-off', 'abort-while-opening', 'refused-while-opening', 'manual-end', 'manual-cancel', 'server-close']);
+  it('runs every scenario but typed text', () => {
+    expect(scenarioNames(h)).toEqual(['open-stop', 'speech-off', 'abort-while-opening', 'refused-while-opening', 'manual-end', 'manual-cancel', 'server-close', 'reconnect']);
   });
 
   it.each(scenarioNames(h))('%s', async (name) => {
@@ -281,10 +290,11 @@ describe('the Gemini Transcribe adapter: manual turns', () => {
   });
 });
 
-describe('the Gemini Transcribe adapter: an unasked close', () => {
+describe('the Gemini Transcribe adapter: an unasked close that ends the leg', () => {
   it.each([
-    [1011, 'Internal error', 'connection_lost'],
-    [1000, '', 'connection_lost'],
+    [1008, 'Policy violation.', 'connection_lost'],
+    [1007, 'Request contains an invalid argument.', 'connection_lost'],
+    [1008, '', 'connection_lost'],
     [1008, 'API key expired. Please renew the API key.', 'auth'],
     [1011, 'You exceeded your current quota.', 'rate_limit'],
   ] as const)('a close %i "%s" after the setup closes the open segment as it stands, then fails the leg as %s', async (code, reason, expected) => {
@@ -296,8 +306,11 @@ describe('the Gemini Transcribe adapter: an unasked close', () => {
       ['segmentOpened', { ref: 0, side: 'source' }],
       ['segmentText', { ref: 0, text: 'Hello' }],
       ['segmentClosed', { ref: 0 }],
-      ['failed', { code: expected, message: `[Gemini ${code}] ${reason || 'the connection closed'}` }],
+      ['failed', { code: expected, message: `[Gemini ${code}] ${reason || 'the connection closed'}`, drop: { cause: 'close', closeCode: code, retryable: false, managed: false } }],
     ]);
+    expect(h.frames('session.closed')).toEqual([{ code, reason }]);
+    expect(h.sockets.all).toHaveLength(1);
+    expect(h.of('reconnecting')).toEqual([]);
     const n = h.log.length;
     h.session.appendAudio(new Int16Array(4));
     h.clock.advance(FINAL_STALL_MS * 2);

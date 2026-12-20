@@ -3,17 +3,30 @@
  * (`connection.ts`) with this leg's setup, and Gemini's interim and final
  * transcriptions turned into source segments (`segments.ts`). It never
  * translates and never speaks. A start resolves once the server answers
- * the setup, so a refused key or model rejects it in words. Every timer
- * reads the request's clock, and nothing is said but through events.
+ * the setup, so a refused key or model rejects it in words. A connection
+ * that closes unasked is judged by `dropAction`: a transport close comes
+ * back through the shared reconnector, a new connection with the same key
+ * and setup, the audio said meanwhile (up to `BACKLOG_SAMPLES`) going up on
+ * it first; a refused key or a spent quota fails the leg at once, as does
+ * any other close. Every timer reads the request's clock, and nothing is
+ * said but through events.
  */
-import type { Adapter, AdapterEvents, AdapterSession, StartRequest } from '../../lib/contract/adapter';
+import { AdapterStartError, type Adapter, type AdapterEvents, type AdapterSession, type StartRequest } from '../../lib/contract/adapter';
 import { framePayload } from '../../lib/contract/framePayload';
+import { describeCause } from '../../lib/diagnostics/describeCause';
+import { closeCodeAction, createReconnector, type AttemptResult, type DropInfo, type GiveUp, type Reconnector } from '../../lib/session/reconnect';
 import { nativeSocket, type OpenSocket } from '../gemini/socket';
 import type { GeminiTranscribeConfig } from './config';
 import { openLiveConnection, type LiveConnection } from './connection';
 import { TranscriptSegments, type RefCounter } from './segments';
 import type { GeminiCredentials } from './settings';
 import { ACTIVITY_END, ACTIVITY_START, audioFrame, closeFailureCode, setupFrame, type GeminiServerMessage } from './wire';
+
+/** The audio kept while no connection is live, for the next one: 10 s at 24 kHz, the oldest dropped past it. */
+export const BACKLOG_SAMPLES = 240_000;
+/** Why the leg fails when the reconnect gave up with no attempt's words. */
+const CONNECTION_LOST = 'The Gemini connection was lost and could not be restored.';
+const LOST = 'connection_lost';
 
 export interface GeminiTranscribeAdapterDeps {
   /** `new WebSocket(url)` in the app; a `FakeSocket` factory in tests. */
@@ -23,10 +36,24 @@ export interface GeminiTranscribeAdapterDeps {
 type TranscribeRequest = StartRequest<GeminiTranscribeConfig, GeminiCredentials>;
 type Transcription = NonNullable<NonNullable<GeminiServerMessage['serverContent']>['inputTranscription']>;
 
+/**
+ * What an unasked close of the live connection means: a refused key or a
+ * spent quota, said in its reason, ends the leg as such whatever the code
+ * (another connection would only hear it again); else the close by its code,
+ * a transport close reconnecting and anything else ending the leg.
+ */
+export function dropAction(code: number, reason: string): 'reconnect' | 'auth' | 'rate_limit' | 'end' {
+  const cause = closeFailureCode(code, reason);
+  if (cause === 'auth' || cause === 'rate_limit') return cause;
+  return closeCodeAction(code);
+}
+
 /** One connection and the segments its transcriptions build: each connection's words land in its own segments. */
 interface Link {
   connection: LiveConnection;
   segments: TranscriptSegments;
+  /** A close heard before the link was the one in use (right behind the setup's answer): its drop once it is. */
+  closedEarly(): { code: number; reason: string } | null;
 }
 
 /** A final as the Logs show it. */
@@ -43,12 +70,29 @@ class GeminiTranscribeSession {
   private readonly controller = new AbortController();
   /** Shared by every connection's segments, so refs keep counting across them. */
   private readonly refs: RefCounter = { next: 0 };
-  /** The connection in use; null until the setup is answered, and once the session has ended. */
+  /** The connection in use; null until the setup is answered, while a reconnect runs, and once the session has ended. */
   private current: Link | null = null;
   /** Manual turns: a press is held. */
   private pressed = false;
+  private readonly reconnector: Reconnector;
+  /** The drop the reconnector took up last: what a give-up reports with. */
+  private drop: DropInfo | null = null;
+  /** Why this drop's last attempt failed, in words: what the leg's failure says at a give-up. */
+  private lastFailure: string | null = null;
+  /** The audio said while no connection was live, oldest first, at most `BACKLOG_SAMPLES` in all. */
+  private backlog: Int16Array[] = [];
+  private backlogSamples = 0;
 
-  constructor(private readonly request: TranscribeRequest, private readonly events: AdapterEvents, private readonly openSocket: OpenSocket) {}
+  constructor(private readonly request: TranscribeRequest, private readonly events: AdapterEvents, private readonly openSocket: OpenSocket) {
+    this.reconnector = createReconnector({
+      clock: request.clock,
+      frame: (type, payload) => this.frame('in', type, payload),
+      reconnecting: (e) => this.events.reconnecting(e),
+      reconnected: (e) => this.events.reconnected(e),
+      gaveUp: (e) => this.gaveUp(e),
+      attempt: ({ signal }) => this.attempt(signal),
+    });
+  }
 
   /** Resolves once the server answers the setup; rejects, leaving nothing open, when it refuses, drops, does not answer in time, or the signal aborts. */
   async open(): Promise<void> {
@@ -56,8 +100,9 @@ class GeminiTranscribeSession {
     // The request's signal cancels the start only: once open, the session ends by `stop()`.
     const onAbort = () => this.controller.abort(signal.reason);
     signal.addEventListener('abort', onAbort, { once: true });
+    let link: Link;
     try {
-      this.current = await this.connect(this.controller.signal);
+      link = await this.connect(this.controller.signal);
     } catch (error) {
       this.shutdown();
       throw error;
@@ -65,18 +110,19 @@ class GeminiTranscribeSession {
       signal.removeEventListener('abort', onAbort);
     }
     this.frame('out', 'session.opened', { model: config.model, manual: config.manual, languages: config.languageCodes, vocabulary: config.vocabulary?.length ?? 0 });
+    this.adopt(link);
   }
 
   api(): AdapterSession {
     return {
       info: { transport: 'websocket' },
-      // No frame per chunk (the hot-path rule).
-      appendAudio: (pcm) => { this.send(audioFrame(pcm)); },
+      appendAudio: (pcm) => this.appendAudio(pcm),
       // Not offered (`textInput: false`).
       appendText: () => {},
       beginTurn: () => this.beginTurn(),
       endTurn: () => this.endTurn(false),
       cancelTurn: () => this.endTurn(true),
+      networkRestored: () => this.reconnector.wake(),
       stop: () => {
         this.shutdown();
         return Promise.resolve();
@@ -89,6 +135,7 @@ class GeminiTranscribeSession {
     const { request } = this;
     const segments = new TranscriptSegments({ sink: this.events, refs: this.refs, clock: request.clock, detected: request.config.detected });
     let link: Link | null = null;
+    let closedEarly: { code: number; reason: string } | null = null;
     try {
       const connection = await openLiveConnection({
         openSocket: this.openSocket,
@@ -99,11 +146,14 @@ class GeminiTranscribeSession {
         frame: (direction, type, payload) => this.frame(direction, type, payload),
         handlers: {
           message: (m) => this.heard(segments, m),
-          // Said only after the setup's answer, a socket event of its own: by then the link below is made.
-          closed: (code, reason) => { if (link) this.dropped(link, code, reason); },
+          // A close can land before the code awaiting this connection makes it the one in use: kept for `adopt`.
+          closed: (code, reason) => {
+            if (link !== null && link === this.current) this.closed(link, code, reason);
+            else closedEarly = { code, reason };
+          },
         },
       });
-      link = { connection, segments };
+      link = { connection, segments, closedEarly: () => closedEarly };
       return link;
     } catch (error) {
       segments.stop();
@@ -111,9 +161,40 @@ class GeminiTranscribeSession {
     }
   }
 
+  /** Makes `link` the connection in use; a close it heard before that is its drop now. False when it dropped so. */
+  private adopt(link: Link): boolean {
+    this.current = link;
+    const early = link.closedEarly();
+    if (early) this.closed(link, early.code, early.reason);
+    return this.current === link;
+  }
+
   /** Sends on the current connection while it is live; false otherwise. */
   private send(frame: string): boolean {
     return !this.ended && this.current !== null && this.current.connection.send(frame);
+  }
+
+  /** On the live connection, with no frame per chunk (the hot-path rule); kept for the next connection while none is live. */
+  private appendAudio(pcm: Int16Array): void {
+    if (this.ended) return;
+    const connection = this.current?.connection;
+    if (connection?.live) {
+      connection.send(audioFrame(pcm));
+      return;
+    }
+    this.backlog.push(pcm);
+    this.backlogSamples += pcm.length;
+    while (this.backlogSamples > BACKLOG_SAMPLES) {
+      const excess = this.backlogSamples - BACKLOG_SAMPLES;
+      const oldest = this.backlog[0];
+      if (oldest.length <= excess) {
+        this.backlog.shift();
+        this.backlogSamples -= oldest.length;
+      } else {
+        this.backlog[0] = oldest.subarray(excess);
+        this.backlogSamples -= excess;
+      }
+    }
   }
 
   /** A connection's message, into that connection's segments. Interims are the hot path: never framed. */
@@ -142,7 +223,7 @@ class GeminiTranscribeSession {
   /**
    * A press: `activityStart`. Manual turns only. The segments' stretches follow the server's voice activity, not
    * the key: the server says it in order with its transcriptions, so a cancelled press's late words come before
-   * the re-press's speech is said to begin.
+   * the re-press's speech is said to begin. A press while no connection is live goes up on the next one.
    */
   private beginTurn(): void {
     if (this.ended || !this.request.config.manual || this.pressed) return;
@@ -158,23 +239,129 @@ class GeminiTranscribeSession {
     if (this.send(ACTIVITY_END)) this.frame('out', 'realtime_input.activity_end', cancelled ? { cancelled: true } : undefined);
   }
 
-  /** An unasked close of the current connection after its setup: the open segment closes as it stands, and the leg fails. */
-  private dropped(link: Link, code: number, reason: string): void {
+  /**
+   * An unasked close of the connection in use (`dropAction`): a transport close reconnects; a refused key or a
+   * spent quota fails the leg as such, any other close as the connection lost, in Google's words. Either way
+   * the open segment closes as it stands first.
+   */
+  private closed(link: Link, code: number, reason: string): void {
     if (this.ended || link !== this.current) return;
+    this.frame('in', 'session.closed', { code, reason });
+    const action = dropAction(code, reason);
+    if (action === 'reconnect') {
+      this.dropped(link, code);
+      return;
+    }
     link.segments.abandon();
-    const cause = closeFailureCode(code, reason);
-    this.events.failed({
-      code: cause === 'auth' || cause === 'rate_limit' ? cause : 'connection_lost',
+    this.end({
+      code: action === 'end' ? LOST : action,
       message: `[Gemini ${code}] ${reason || 'the connection closed'}`,
+      drop: { cause: 'close', closeCode: code, retryable: false, managed: false },
     });
+  }
+
+  /**
+   * A drop worth retrying. Break before make: the open segment closes as it stands (the run hands it on as it
+   * is, so a final for it would come too late), the connection is let go, and only then does the reconnector take
+   * the drop up, its first attempt starting inside that call. A drop while an attempt is in flight is that
+   * attempt's connection: the reconnector fails the attempt and goes on with the same drop.
+   */
+  private dropped(link: Link, code: number): void {
+    this.release(link);
+    this.current = null;
+    const drop: DropInfo = { cause: 'close', closeCode: code, retryable: true, managed: false };
+    if (this.reconnector.active) {
+      this.reconnector.dropped(drop);
+      return;
+    }
+    // A drop the reconnector takes up: its words start afresh.
+    this.drop = drop;
+    this.lastFailure = null;
+    this.reconnector.dropped(drop);
+  }
+
+  /** A connection done with: its open segment closed as it stands, nothing more said from it, its socket closed. */
+  private release(link: Link): void {
+    link.segments.abandon();
+    link.segments.stop();
+    link.connection.close();
+  }
+
+  /**
+   * One reconnect attempt: a connection with the start's key and setup, opened on a signal that either the
+   * reconnector's (the budget's end, a stop) or the session's own abort ends, so a stop closes a socket still
+   * opening before it returns. Made current, a press held is opened on it and the audio kept goes up first, in
+   * order. A refused key or a spent quota at its setup stops the attempts; any other failure lets the next follow.
+   */
+  private async attempt(signal: AbortSignal): Promise<AttemptResult> {
+    // An answer nobody reads; it leaves the last failure's words as they were.
+    const abandoned: AttemptResult = { ok: false, final: false, code: LOST, message: 'The attempt was abandoned.', reissued: false, reissueMs: 0 };
+    const failed = (code: string, message: string): AttemptResult => {
+      this.lastFailure = message;
+      return { ok: false, final: false, code, message, reissued: false, reissueMs: 0 };
+    };
+    if (signal.aborted || this.ended) return abandoned;
+    const either = new AbortController();
+    const abort = () => either.abort(new Error('The attempt was abandoned.'));
+    // The reconnector's signal is every attempt's of this drop: the listener goes when this attempt ends.
+    signal.addEventListener('abort', abort, { once: true });
+    this.controller.signal.addEventListener('abort', abort, { once: true });
+    let link: Link;
+    try {
+      link = await this.connect(either.signal);
+    } catch (error) {
+      // Closed by the abort: not the attempt's own failure.
+      if (signal.aborted || this.ended) return abandoned;
+      const code = error instanceof AdapterStartError ? error.code : 'network';
+      const message = describeCause(error);
+      if (code === 'auth' || code === 'rate_limit') {
+        this.lastFailure = message;
+        return { ok: false, final: true, reason: 'refused', code, message };
+      }
+      return failed(code, message);
+    } finally {
+      signal.removeEventListener('abort', abort);
+      this.controller.signal.removeEventListener('abort', abort);
+    }
+    if (signal.aborted || this.ended) {
+      this.release(link);
+      return abandoned;
+    }
+    // It dropped right behind its setup's answer (`adopt` made that its drop): the next attempt follows.
+    if (!this.adopt(link)) return failed(LOST, 'The new connection dropped as it opened.');
+    if (this.pressed && this.send(ACTIVITY_START)) this.frame('out', 'realtime_input.activity_start');
+    const kept = this.backlog;
+    this.backlog = [];
+    this.backlogSamples = 0;
+    for (const pcm of kept) this.appendAudio(pcm);
+    return { ok: true, reissued: false, reissueMs: 0 };
+  }
+
+  /**
+   * The attempts ended without a connection: the leg fails with the policy's code and the drop it gave up on, in
+   * the last attempt's words, or the lost connection's when none failed in words; the verdict stays in `giveUp`.
+   */
+  private gaveUp(e: GiveUp): void {
+    const { code, message: _verdict, ...giveUp } = e;
+    this.end({ code, message: this.lastFailure ?? CONNECTION_LOST, ...(this.drop ? { drop: this.drop } : {}), giveUp });
+  }
+
+  /** The session ends by itself: said once, then nothing. */
+  private end(failure: Parameters<AdapterEvents['failed']>[0]): void {
+    if (this.ended) return;
     this.shutdown();
+    this.events.failed(failure);
   }
 
   /** Closes the socket before it returns (the `stop()` rule), and any connection still opening; idempotent. */
   private shutdown(): void {
     if (this.ended) return;
     this.ended = true;
+    // Waits and an attempt's connection still opening: cancelled, and nothing more said.
+    this.reconnector.cancel();
     this.controller.abort(new Error('The session stopped.'));
+    this.backlog = [];
+    this.backlogSamples = 0;
     const link = this.current;
     this.current = null;
     link?.connection.close();
