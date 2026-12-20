@@ -385,6 +385,11 @@ export class TranscriptSegments {
   private pressFrom = 0;
   /** That START came and none of its interims yet: where the first one lands is where its words begin. */
   private pressPending = false;
+  /**
+   * The earlier press's text that the last stretch's interims say again before that press's words, when they took
+   * the earlier stretches' place: in each of them, its words begin after its repeat.
+   */
+  private pressRepeat = '';
   private stopped = false;
   /** A final is closing a segment and leaving its later stretches open: they are the open segment already. */
   private handingOn = false;
@@ -494,6 +499,7 @@ export class TranscriptSegments {
     this.endDropping();
     this.pressFrom = this.ref === null ? 0 : this.shown.length;
     this.pressPending = true;
+    this.pressRepeat = '';
   }
 
   activityEnded(): void {
@@ -564,7 +570,8 @@ export class TranscriptSegments {
    * them. An interim that says the earlier stretches again from one of their starts (its interims did not restart)
    * takes their place from there, and they are one stretch with it. Also where the last press's words begin in it: a
    * press's first interim begins them where it lands; one saying the text before them again keeps that text the
-   * earlier press's, so they begin after its repeat (where it lands when the repeat is too loose to place them).
+   * earlier press's, so they begin after its repeat (where it lands when the repeat is too loose to place them), in
+   * that interim and in the stretch's later ones.
    */
   private withInterim(t: string): { shown: string; pressFrom: number } {
     const committed = this.shown.slice(0, this.committedLength());
@@ -577,11 +584,19 @@ export class TranscriptSegments {
         if (this.pressFrom <= from) return { shown, pressFrom: this.pressPending ? from : this.pressFrom };
         const before = committed.slice(from, this.pressFrom).trim();
         const end = before ? repeatEnd(before, t) : null;
+        this.pressRepeat = end === null ? '' : before;
         return { shown, pressFrom: end === null ? from : shown.length - t.length + end };
       }
     }
-    const shown = joinText(committed, dropOverlap(committed, t));
-    return { shown, pressFrom: this.pressPending ? committed.length : Math.min(this.pressFrom, committed.length) };
+    const rest = dropOverlap(committed, t);
+    const shown = joinText(committed, rest);
+    if (this.pressPending) return { shown, pressFrom: committed.length };
+    // Its words begin inside the last stretch, after the repeat of the earlier press's text that each interim says again.
+    if (this.pressFrom > committed.length && this.pressRepeat) {
+      const end = repeatEnd(this.pressRepeat, rest);
+      if (end !== null) return { shown, pressFrom: shown.length - rest.length + end };
+    }
+    return { shown, pressFrom: Math.min(this.pressFrom, committed.length) };
   }
 
   private ensureOpen(): void {
@@ -598,6 +613,7 @@ export class TranscriptSegments {
   private closeLeavingOpen(open: LeftOpen): number | null {
     const boundary = this.boundary;
     const pressFrom = this.pressFrom;
+    const pressRepeat = this.pressRepeat;
     this.handingOn = true;
     try {
       this.closeSegment();
@@ -611,6 +627,7 @@ export class TranscriptSegments {
     this.ends = open.ends;
     this.boundary = boundary;
     this.pressFrom = Math.max(0, pressFrom - open.from);
+    this.pressRepeat = pressRepeat;
     this.sink.segmentText({ ref: this.ref!, text: open.text });
     return this.ref!;
   }
@@ -656,6 +673,7 @@ export class TranscriptSegments {
     this.sent = '';
     this.boundary = false;
     this.pressFrom = 0;
+    this.pressRepeat = '';
   }
 
   /** The stall, counted from now: `FINAL_STALL_MS` on, a segment still open closes as it stands. */

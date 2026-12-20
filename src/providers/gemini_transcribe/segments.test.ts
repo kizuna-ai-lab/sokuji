@@ -520,6 +520,34 @@ describe('TranscriptSegments', () => {
         expect(closed()).toEqual(['We publish on Wednesday.']);
       });
 
+      it("the press's start after the repeat holds through its later interims, and through a stretch after them", () => {
+        const a = setup();
+        a.seg.pressBegan();
+        a.seg.activityStarted();
+        a.seg.interim('Hello there.');
+        a.seg.activityEnded();
+        a.seg.pressBegan();
+        a.seg.activityStarted();
+        a.seg.interim('Hello there. Good');
+        a.seg.interim('Hello there. Good mor');
+        a.seg.interim('Hello there. Good morning');
+        a.seg.takeBack();
+        expect(a.closed()).toEqual(['Hello there.']);
+
+        const b = setup();
+        b.seg.pressBegan();
+        b.seg.activityStarted();
+        b.seg.interim('Hello there.');
+        b.seg.activityEnded();
+        b.seg.pressBegan();
+        b.seg.activityStarted();
+        b.seg.interim('Hello there. Good');
+        b.seg.activityEnded();
+        b.seg.interim('morning all');
+        b.seg.takeBack();
+        expect(b.closed()).toEqual(['Hello there.']);
+      });
+
       it('the next speech ends the drop: a re-press shows in a row of its own', () => {
         const { seg, events, closed, timers } = cancelledAfterHello('uh');
         const n = events.length;
