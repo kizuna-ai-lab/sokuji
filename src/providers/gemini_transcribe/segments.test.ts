@@ -305,8 +305,144 @@ describe('TranscriptSegments', () => {
     expect(b.timers()).toBe(0);
   });
 
+  describe("a press taken back before the server says its speech began: nothing shown is its, and its words are dropped from that START", () => {
+    /** Press 1 began, the server said so, and its interim showed "Hello"; it was released, and press 2 began and was cancelled before its START came. */
+    function cancelledBeforeItsStart() {
+      const s = setup();
+      s.seg.pressBegan();
+      s.seg.activityStarted();
+      s.seg.interim('Hello');
+      s.seg.pressBegan();
+      s.seg.takeBack();
+      return s;
+    }
+
+    it("the earlier row is left as it is; its final closes it, and the cancelled press's start, words and final show nothing", () => {
+      const { seg, events, texts, closed, clock, timers } = cancelledBeforeItsStart();
+      expect(texts()).toEqual(['Hello']);
+      expect(seg.open).toBe(true);
+      seg.final('Hello.');
+      seg.activityEnded();
+      const n = events.length;
+      seg.activityStarted();
+      seg.interim('uh');
+      seg.final('Uh.');
+      seg.activityEnded();
+      expect(events).toHaveLength(n);
+      expect(closed()).toEqual(['Hello.']);
+      clock.advance(FINAL_STALL_MS);
+      expect(timers()).toBe(0);
+    });
+
+    it("with the earlier press's final never coming: the drop leaves its row as it is, and the stall closes it", () => {
+      const { seg, clock, closed, reports } = cancelledBeforeItsStart();
+      seg.activityEnded();
+      seg.activityStarted();
+      seg.interim('uh');
+      seg.final('Uh.');
+      seg.activityEnded();
+      expect(seg.open).toBe(true);
+      clock.advance(FINAL_STALL_MS);
+      expect(seg.open).toBe(false);
+      expect(closed()).toEqual(['Hello']);
+      expect(reports).toEqual([['segment.stalled', { ref: 0 }]]);
+    });
+
+    it("the cancelled press's own START does not end its drop; the next press's does", () => {
+      const { seg, texts, closed } = cancelledBeforeItsStart();
+      seg.final('Hello.');
+      seg.activityEnded();
+      seg.activityStarted();
+      seg.interim('uh');
+      seg.pressBegan();
+      seg.activityStarted();
+      seg.interim('Next');
+      expect(closed()).toEqual(['Hello.']);
+      expect(last(texts())).toBe('Next');
+    });
+
+    it('presses are answered in order: with two STARTs owed, the first is the earlier press\'s and only the second begins the drop', () => {
+      const { seg, texts, events } = setup();
+      seg.pressBegan();
+      seg.pressBegan();
+      seg.takeBack();
+      seg.activityStarted();
+      seg.interim('Hello');
+      expect(texts()).toEqual(['Hello']);
+      seg.final('Hello.');
+      seg.activityEnded();
+      const n = events.length;
+      seg.activityStarted();
+      seg.interim('uh');
+      seg.final('Uh.');
+      expect(events).toHaveLength(n);
+    });
+
+    it(`a START that never comes stops waiting for it ${FINAL_STALL_MS} ms after the cancel`, () => {
+      const { seg, clock, texts, timers } = cancelledBeforeItsStart();
+      seg.final('Hello.');
+      expect(timers()).toBe(1);
+      clock.advance(FINAL_STALL_MS);
+      expect(timers()).toBe(0);
+      seg.activityStarted();
+      seg.interim('Late');
+      expect(last(texts())).toBe('Late');
+    });
+
+    it('a START that has not come by the next press stops waiting for it there', () => {
+      const { seg, texts, timers } = cancelledBeforeItsStart();
+      seg.final('Hello.');
+      seg.pressBegan();
+      expect(timers()).toBe(0);
+      seg.activityStarted();
+      seg.interim('Next');
+      expect(last(texts())).toBe('Next');
+    });
+
+    it('abandon and stop end the wait', () => {
+      const a = cancelledBeforeItsStart();
+      a.seg.abandon();
+      expect(a.timers()).toBe(0);
+      const b = cancelledBeforeItsStart();
+      b.seg.stop();
+      expect(b.timers()).toBe(0);
+    });
+  });
+
+  describe("a press taken back after its START: its words are what followed that START", () => {
+    it('with only its words in the open segment, the segment is taken back whole, though its speech had ended', () => {
+      const { seg, events } = setup();
+      seg.pressBegan();
+      seg.activityStarted();
+      seg.interim('Hello');
+      seg.activityEnded();
+      seg.takeBack();
+      expect(events.slice(-2)).toMatchObject([{ kind: 'text', ref: 0, text: '', heard: { pieces: [], stableLen: 0 } }, { kind: 'close', ref: 0 }]);
+    });
+
+    it("with the earlier press's final missing: its words go, the earlier row closes as it was by its stall, and the cancelled press's late final is dropped", () => {
+      const { seg, events, texts, closed, clock } = setup();
+      seg.pressBegan();
+      seg.activityStarted();
+      seg.interim('Hello');
+      seg.activityEnded();
+      seg.pressBegan();
+      seg.activityStarted();
+      seg.interim('uh');
+      seg.takeBack();
+      expect(texts()).toEqual(['Hello', 'Hello uh', 'Hello']);
+      expect(seg.open).toBe(true);
+      clock.advance(FINAL_STALL_MS);
+      expect(closed()).toEqual(['Hello']);
+      const n = events.length;
+      seg.final('Uh.');
+      seg.activityEnded();
+      expect(events).toHaveLength(n);
+    });
+  });
+
   describe('a press taken back while the press before it still awaits its final', () => {
-    /** Press 1 said "Hello" and was released; press 2 began, its interims showing `said` if given, and was cancelled. */
+    /** Press 1 said "Hello" and was released; the server said press 2's speech began, its interims showing `said` if given, and it was cancelled. */
     function cancelledAfterHello(said?: string) {
       const s = setup();
       s.seg.interim('Hello');

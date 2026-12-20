@@ -333,10 +333,14 @@ class GeminiTranscribeSession {
     }
   }
 
-  /** `activityStart` on the live connection, framed; kept in order with the audio while none is live. */
+  /**
+   * `activityStart` on the live connection, framed, and owed its server ACTIVITY_START by that connection's segments
+   * (a cancel takes back only what follows it); kept in order with the audio while none is live.
+   */
   private startActivity(): void {
     if (this.send(ACTIVITY_START)) {
       this.activityOpen = true;
+      this.current!.segments.pressBegan();
       this.frame('out', 'realtime_input.activity_start');
     } else {
       this.backlog.push('start');

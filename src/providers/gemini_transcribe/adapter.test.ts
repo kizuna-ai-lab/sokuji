@@ -283,6 +283,8 @@ describe('the Gemini Transcribe adapter: manual turns', () => {
   it("a cancel sends activityEnd, framed as cancelled, takes the press's segment back, and drops its late final even after a quick re-press", async () => {
     const h = await liveTranscribe({ context: MANUAL });
     h.session.beginTurn();
+    // The server says the press's speech began (about 40 ms on): its words follow.
+    h.socket().receive(SERVER.activity('ACTIVITY_START'));
     h.socket().receive(SERVER.interim('Hel'));
     h.session.cancelTurn();
     expect(h.socket().sent.slice(1)).toEqual([ACTIVITY_START, ACTIVITY_END]);
@@ -301,6 +303,93 @@ describe('the Gemini Transcribe adapter: manual turns', () => {
     h.socket().receive(SERVER.activity('ACTIVITY_START'));
     h.socket().receive(SERVER.interim('Again'));
     expect(h.content().slice(n).map((e) => e.payload)).toEqual([{ ref: 1, side: 'source' }, { ref: 1, text: 'Again' }]);
+  });
+
+  describe("in the server's order: a press's final, then its end, then the next press's start", () => {
+    /** Press 1 said "Hello" and was released; press 2 began and was released without voice before the server answered anything more. */
+    async function cancelledBeforeAnything() {
+      const h = await liveTranscribe({ context: MANUAL });
+      const server = (...frames: ArrayBuffer[]) => { for (const frame of frames) h.socket().receive(frame); };
+      h.session.beginTurn();
+      server(SERVER.activity('ACTIVITY_START'), SERVER.interim('Hello'));
+      h.session.endTurn();
+      h.session.beginTurn();
+      h.session.cancelTurn();
+      return { ...h, server };
+    }
+
+    it("a press cancelled before the press before it has its final leaves that press's row: its final closes it, and nothing of the cancelled press shows", async () => {
+      const h = await cancelledBeforeAnything();
+      h.server(
+        SERVER.final('Hello.'), SERVER.activity('ACTIVITY_END'),
+        SERVER.activity('ACTIVITY_START'), SERVER.interim('uh'), SERVER.final('Uh.'), SERVER.activity('ACTIVITY_END'),
+      );
+      h.clock.advance(FINAL_STALL_MS);
+      expect(h.content().map((e) => [e.kind, e.payload])).toEqual([
+        ['segmentOpened', { ref: 0, side: 'source' }],
+        ['segmentText', { ref: 0, text: 'Hello' }],
+        ['segmentText', { ref: 0, text: 'Hello.' }],
+        ['segmentClosed', { ref: 0 }],
+      ]);
+      expect(h.socket().sent.slice(1)).toEqual([ACTIVITY_START, ACTIVITY_END, ACTIVITY_START, ACTIVITY_END]);
+      expect(h.timers()).toBe(HANDOVER_TIMERS);
+      expect(checkConformance(h.log, MANUAL)).toEqual([]);
+    });
+
+    it("the same with the first press's final never coming: its row closes by its stall as it stands, and the cancelled press's words are still dropped", async () => {
+      const h = await cancelledBeforeAnything();
+      h.server(SERVER.activity('ACTIVITY_END'), SERVER.activity('ACTIVITY_START'), SERVER.interim('uh'), SERVER.final('Uh.'), SERVER.activity('ACTIVITY_END'));
+      expect(h.of('segmentClosed')).toEqual([]);
+      h.clock.advance(FINAL_STALL_MS);
+      expect(h.content().map((e) => [e.kind, e.payload])).toEqual([
+        ['segmentOpened', { ref: 0, side: 'source' }],
+        ['segmentText', { ref: 0, text: 'Hello' }],
+        ['segmentClosed', { ref: 0 }],
+      ]);
+      expect(h.frames('segment.stalled')).toEqual([{ ref: 0 }]);
+      expect(h.timers()).toBe(HANDOVER_TIMERS);
+      expect(checkConformance(h.log, MANUAL)).toEqual([]);
+    });
+
+    it("a press cancelled after its start and words, the first press's final missing: its words go, the first press's row closes as it was, and the late final is dropped", async () => {
+      const h = await liveTranscribe({ context: MANUAL });
+      const server = (...frames: ArrayBuffer[]) => { for (const frame of frames) h.socket().receive(frame); };
+      h.session.beginTurn();
+      server(SERVER.activity('ACTIVITY_START'), SERVER.interim('Hello'));
+      h.session.endTurn();
+      server(SERVER.activity('ACTIVITY_END'));
+      h.session.beginTurn();
+      server(SERVER.activity('ACTIVITY_START'), SERVER.interim('uh'));
+      h.session.cancelTurn();
+      h.clock.advance(FINAL_STALL_MS);
+      server(SERVER.final('Uh.'), SERVER.activity('ACTIVITY_END'));
+      h.clock.advance(FINAL_STALL_MS);
+      expect(h.content().map((e) => [e.kind, e.payload])).toEqual([
+        ['segmentOpened', { ref: 0, side: 'source' }],
+        ['segmentText', { ref: 0, text: 'Hello' }],
+        ['segmentText', { ref: 0, text: 'Hello uh' }],
+        ['segmentText', { ref: 0, text: 'Hello' }],
+        ['segmentClosed', { ref: 0 }],
+      ]);
+      expect(h.timers()).toBe(HANDOVER_TIMERS);
+      expect(checkConformance(h.log, MANUAL)).toEqual([]);
+    });
+
+    it('a single press cancelled after its start is taken back whole, its late final dropped', async () => {
+      const h = await liveTranscribe({ context: MANUAL });
+      h.session.beginTurn();
+      h.socket().receive(SERVER.activity('ACTIVITY_START'));
+      h.socket().receive(SERVER.interim('Hel'));
+      h.session.cancelTurn();
+      h.socket().receive(SERVER.final('Hello'));
+      h.socket().receive(SERVER.activity('ACTIVITY_END'));
+      expect(h.content().map((e) => [e.kind, e.payload])).toEqual([
+        ['segmentOpened', { ref: 0, side: 'source' }],
+        ['segmentText', { ref: 0, text: 'Hel' }],
+        ['segmentText', { ref: 0, ...TAKEN_BACK }],
+        ['segmentClosed', { ref: 0 }],
+      ]);
+    });
   });
 
   it("a press cancelled while the press before it still awaits its final leaves that press's row: its final closes it, and only the cancelled press's late final is dropped", async () => {

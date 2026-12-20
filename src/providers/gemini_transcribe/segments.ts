@@ -253,10 +253,11 @@ interface Closing {
   tail: string;
 }
 
-/** The later stretches a final is not for, left open: their shown text, and where each of them but the last ends in it. */
+/** The later stretches a final is not for, left open: their shown text, where each of them but the last ends in it, and where that text began in the shown text. */
 interface LeftOpen {
   text: string;
   ends: number[];
+  from: number;
 }
 
 /** The stretch of the shown text that offset `at` is in: how many earlier stretches end at or before it. */
@@ -328,7 +329,7 @@ function closingText(shown: string, ends: readonly number[], final: string): Clo
   const from = ends[stretch] + rest.length - rest.trimStart().length;
   return {
     ...reconciled(shown.slice(0, ends[stretch]), ends.slice(0, stretch), final),
-    open: { text: open, ends: ends.slice(stretch + 1).map((end) => end - from) },
+    open: { text: open, ends: ends.slice(stretch + 1).map((end) => end - from), from },
   };
 }
 
@@ -380,15 +381,24 @@ export class TranscriptSegments {
   /** A press was taken back: what comes until its final, the next speech, or `FINAL_STALL_MS` without either, is that press's. */
   private dropping = false;
   /**
-   * A press was taken back while the open segment held an earlier press's speech, still awaiting its final: the
-   * dropping starts when that segment closes, and the interims until then are the taken-back press's, not shown.
+   * A press was taken back after its START, while the open segment held earlier text before its words: the dropping
+   * starts when that segment closes, and the interims until then are the taken-back press's, not shown.
    */
   private dropOwed = false;
+  /** Presses begun (manual turns) whose ACTIVITY_START the server has not said yet: each START it says answers the oldest. */
+  private startsOwed = 0;
+  /** A press taken back before its START came: how many owed STARTs come before its own, which begins its dropping; null for none. */
+  private dropAtStart: number | null = null;
+  /** Where the words of the press whose START came last begin in the shown text: 0 when the open segment holds only its words, or none is open. */
+  private pressFrom = 0;
+  /** That START came and none of its interims yet: where the first one lands is where its words begin. */
+  private pressPending = false;
   private stopped = false;
   /** A final is closing a segment and leaving its later stretches open: they are the open segment already. */
   private handingOn = false;
   private cancelStall: (() => void) | null = null;
   private cancelDropping: (() => void) | null = null;
+  private cancelDropAtStart: (() => void) | null = null;
 
   constructor(o: { sink: Sink; refs: RefCounter; clock: Clock; detected: boolean; report?: SegmentReport }) {
     this.sink = o.sink;
@@ -415,6 +425,9 @@ export class TranscriptSegments {
     }
     const shown = this.withInterim(t);
     this.shown = shown;
+    // A press's words begin where its first interim lands; one saying earlier stretches again takes their place.
+    this.pressFrom = this.pressPending ? this.committedLength() : Math.min(this.pressFrom, this.committedLength());
+    this.pressPending = false;
     this.ensureOpen();
     if (shown !== this.sent) {
       this.sent = shown;
@@ -437,9 +450,12 @@ export class TranscriptSegments {
       }
     }
     if (this.dropping) {
-      this.clearStall();
+      // The taken-back press's final: dropped, and its dropping is over. A segment still open is an earlier press's, left as it is.
       this.endDropping();
-      this.resetText();
+      if (this.ref === null) {
+        this.clearStall();
+        this.resetText();
+      }
       return;
     }
     if (!t) {
@@ -468,16 +484,28 @@ export class TranscriptSegments {
   }
 
   /**
-   * The server heard speech begin. It ends a take-back's dropping, or the one owed for when an earlier segment
-   * closes: the server says it in order with its transcriptions, so a cancelled press's late interims and final come
-   * before it.
+   * The server heard speech begin: under manual turns, the START of the oldest press still owed one. A taken-back
+   * press's own START begins its dropping, the speech before it left as it is. Any other ends a take-back's dropping,
+   * under way or owed: the server says it in order with its transcriptions, so a cancelled press's late interims and
+   * final come before it. What follows it is that press's words.
    */
   activityStarted(): void {
     if (this.stopped) return;
     this.speechEnded = false;
+    if (this.startsOwed > 0) {
+      this.startsOwed -= 1;
+      if (this.dropAtStart === 0) {
+        this.endDropAtStart();
+        this.startDropping();
+        return;
+      }
+      if (this.dropAtStart !== null) this.dropAtStart -= 1;
+    }
     this.clearStall();
     this.dropOwed = false;
     this.endDropping();
+    this.pressFrom = this.ref === null ? 0 : this.shown.length;
+    this.pressPending = true;
   }
 
   activityEnded(): void {
@@ -487,17 +515,34 @@ export class TranscriptSegments {
     this.armStall();
   }
 
+  /** A press began (manual turns): the server's ACTIVITY_START for it is owed. A taken-back press's START not come by now no longer begins a dropping. */
+  pressBegan(): void {
+    if (this.stopped) return;
+    this.endDropAtStart();
+    this.startsOwed += 1;
+  }
+
   /**
-   * A cancelled press (manual turns, where one press is one stretch of speech): what it said is taken back, and what
-   * follows is dropped until its final or the next speech, or for `FINAL_STALL_MS` when neither comes. A segment
-   * holding only its speech is taken back whole. One holding an earlier press's stretches too, still awaiting their
-   * final, is that press's: the cancelled press's own stretch goes, if its interims came, and the rest stays open, to
-   * close as any segment does; the dropping starts at that close.
+   * The last press begun was cancelled: its own words, those after the server's ACTIVITY_START for it, are taken
+   * back, and what follows is dropped until its final or the next speech, or for `FINAL_STALL_MS` when neither comes.
+   * Before that START nothing shown is its: what is shown stays, and the dropping begins at the START (given up
+   * `FINAL_STALL_MS` after the cancel, or at the next press, when it does not come). After it, a segment holding only
+   * its words is taken back whole; one holding earlier text before them keeps that text open, to close as any segment
+   * does, and the dropping starts at that close.
    */
   takeBack(): void {
     if (this.stopped) return;
-    if (this.ref !== null && (this.boundary || this.ends.length > 0)) {
-      this.keepEarlierStretches();
+    if (this.startsOwed > 0) {
+      this.endDropAtStart();
+      this.dropAtStart = this.startsOwed - 1;
+      this.cancelDropAtStart = this.clock.setTimeout(() => {
+        this.cancelDropAtStart = null;
+        this.dropAtStart = null;
+      }, FINAL_STALL_MS);
+      return;
+    }
+    if (this.ref !== null && this.pressFrom > 0) {
+      this.keepEarlierText();
       return;
     }
     this.clearStall();
@@ -511,6 +556,7 @@ export class TranscriptSegments {
     if (this.stopped) return;
     this.clearStall();
     this.endDropping();
+    this.endDropAtStart();
     if (this.ref !== null) this.closeSegment();
     this.resetText();
   }
@@ -520,6 +566,7 @@ export class TranscriptSegments {
     this.clearStall();
     this.dropOwed = false;
     this.endDropping();
+    this.endDropAtStart();
   }
 
   /** How much of the shown text the earlier stretches hold. */
@@ -558,6 +605,7 @@ export class TranscriptSegments {
    */
   private closeLeavingOpen(open: LeftOpen): number | null {
     const boundary = this.boundary;
+    const pressFrom = this.pressFrom;
     this.handingOn = true;
     try {
       this.closeSegment();
@@ -570,24 +618,27 @@ export class TranscriptSegments {
     this.sent = open.text;
     this.ends = open.ends;
     this.boundary = boundary;
+    this.pressFrom = Math.max(0, pressFrom - open.from);
     this.sink.segmentText({ ref: this.ref!, text: open.text });
     return this.ref!;
   }
 
   /**
-   * A press taken back while the open segment holds earlier stretches: its own stretch, when its interims came (the
-   * last one, its speech not yet ended), goes, and the shown text is the earlier ones' again, their speech ended. They
-   * stay open for their final, the stall closing them when it does not come; the dropping is owed until they close.
+   * A press taken back after its START whose words follow earlier text in the open segment: its words go (`pressFrom`
+   * on), and the earlier text is shown as it was, its speech over. That stays open for its final, the stall closing it
+   * when none comes; the dropping is owed until it closes.
    */
-  private keepEarlierStretches(): void {
-    if (!this.boundary) {
-      this.shown = this.shown.slice(0, this.ends.pop());
-      this.boundary = true;
+  private keepEarlierText(): void {
+    const from = this.pressFrom;
+    if (from < this.shown.length) {
+      this.shown = this.shown.slice(0, from);
+      this.ends = this.ends.filter((end) => end < from);
       if (this.shown !== this.sent) {
         this.sent = this.shown;
         this.sink.segmentText({ ref: this.ref!, text: this.shown });
       }
     }
+    this.boundary = true;
     this.dropOwed = true;
     if (this.cancelStall === null) this.armStall();
   }
@@ -611,6 +662,7 @@ export class TranscriptSegments {
     this.shown = '';
     this.sent = '';
     this.boundary = false;
+    this.pressFrom = 0;
   }
 
   /** The stall, counted from now: `FINAL_STALL_MS` on, a segment still open closes as it stands. */
@@ -645,5 +697,12 @@ export class TranscriptSegments {
     this.dropping = false;
     this.cancelDropping?.();
     this.cancelDropping = null;
+  }
+
+  /** A taken-back press's START no longer begins a dropping. */
+  private endDropAtStart(): void {
+    this.dropAtStart = null;
+    this.cancelDropAtStart?.();
+    this.cancelDropAtStart = null;
   }
 }
