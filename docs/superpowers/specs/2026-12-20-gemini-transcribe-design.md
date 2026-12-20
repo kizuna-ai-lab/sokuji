@@ -12,7 +12,7 @@ checked and chosen on its own.
 
 Today only Soniox (own key or Kizuna AI) and the local models can transcribe alone (`src/lib/plan/transcribesAlone.ts`).
 Gemini is end-to-end (`endToEnd: true`), so its three stages go together; OpenAI Realtime ties transcription to its
-own translation. A survey of what both vendors offer was done first (owner's pages, 2026-12-20). The owner decided:
+own translation. A survey of what both vendors offer was done first (2026-12-20). The owner decided:
 
 - Add Gemini only. OpenAI's transcription models are left for later (no server-side turn detection on the live model
   in a transcription-only session; the cheap one has no live text).
