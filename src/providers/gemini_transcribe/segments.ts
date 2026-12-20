@@ -373,6 +373,8 @@ export class TranscriptSegments {
   private shown = '';
   private sent = '';
   private boundary = false;
+  /** The server said speech ended and has not said it began again: an interim now revises what was said, and the stall counts from it. */
+  private speechEnded = false;
   /** Text a closed segment showed that its final never covered (a stall's, or kept past a partial final): a later final repeating it is that segment's. */
   private stalled = '';
   /** A press was taken back: what comes until its final, the next speech, or `FINAL_STALL_MS` without either, is that press's. */
@@ -399,7 +401,9 @@ export class TranscriptSegments {
   interim(text: string): void {
     const t = text.trim();
     if (this.stopped || this.dropping || !t) return;
-    this.clearStall();
+    // During speech its final is not due yet; after it, the stall waits for the final from this interim on.
+    if (this.speechEnded) this.armStall();
+    else this.clearStall();
     if (this.boundary) {
       this.boundary = false;
       if (this.shown.length > this.committedLength()) this.ends.push(this.shown.length);
@@ -464,6 +468,7 @@ export class TranscriptSegments {
    */
   activityStarted(): void {
     if (this.stopped) return;
+    this.speechEnded = false;
     this.clearStall();
     this.endDropping();
   }
@@ -471,14 +476,8 @@ export class TranscriptSegments {
   activityEnded(): void {
     if (this.stopped) return;
     this.boundary = true;
-    this.clearStall();
-    this.cancelStall = this.clock.setTimeout(() => {
-      this.cancelStall = null;
-      if (this.ref === null) return;
-      this.report('segment.stalled', { ref: this.ref });
-      this.stalled = this.shown;
-      this.closeSegment();
-    }, FINAL_STALL_MS);
+    this.speechEnded = true;
+    this.armStall();
   }
 
   /** A cancelled press: its segment taken back, and what follows dropped until its final or the next speech, or for `FINAL_STALL_MS` when neither comes. */
@@ -578,6 +577,18 @@ export class TranscriptSegments {
     this.shown = '';
     this.sent = '';
     this.boundary = false;
+  }
+
+  /** The stall, counted from now: `FINAL_STALL_MS` on, a segment still open closes as it stands. */
+  private armStall(): void {
+    this.clearStall();
+    this.cancelStall = this.clock.setTimeout(() => {
+      this.cancelStall = null;
+      if (this.ref === null) return;
+      this.report('segment.stalled', { ref: this.ref });
+      this.stalled = this.shown;
+      this.closeSegment();
+    }, FINAL_STALL_MS);
   }
 
   private clearStall(): void {

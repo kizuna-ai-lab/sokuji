@@ -190,7 +190,7 @@ describe('TranscriptSegments', () => {
     expect(texts()).toEqual(['One.', 'Other.', 'One. again']);
   });
 
-  it('a new interim or activityStarted cancels the stall timer', () => {
+  it('activityStarted cancels the stall timer; an interim after the speech ended restarts it', () => {
     const { seg, clock, timers } = setup();
     seg.interim('A b');
     seg.activityEnded();
@@ -198,7 +198,37 @@ describe('TranscriptSegments', () => {
     seg.activityStarted();
     expect(timers()).toBe(0);
     seg.activityEnded();
+    clock.advance(1_000);
     seg.interim('A b c');
+    expect(timers()).toBe(1);
+    clock.advance(FINAL_STALL_MS - 1);
+    expect(seg.open).toBe(true);
+    clock.advance(1);
+    expect(seg.open).toBe(false);
+  });
+
+  it('an interim revising a stretch after its speech ended restarts the stall: with no final the row closes FINAL_STALL_MS after it', () => {
+    const { seg, clock, timers, closed, reports } = setup();
+    seg.interim('Ask what you can');
+    seg.activityEnded();
+    clock.advance(2_000);
+    seg.interim('Ask what you can do.');
+    expect(timers()).toBe(1);
+    clock.advance(FINAL_STALL_MS - 1);
+    expect(seg.open).toBe(true);
+    clock.advance(1);
+    expect(seg.open).toBe(false);
+    expect(closed()).toEqual(['Ask what you can do.']);
+    expect(reports).toEqual([['segment.stalled', { ref: 0 }]]);
+    expect(timers()).toBe(0);
+  });
+
+  it('an interim after the speech began again cancels the stall: no close without a final', () => {
+    const { seg, clock, timers } = setup();
+    seg.interim('Ask what');
+    seg.activityEnded();
+    seg.activityStarted();
+    seg.interim('you can do');
     expect(timers()).toBe(0);
     clock.advance(FINAL_STALL_MS * 2);
     expect(seg.open).toBe(true);
