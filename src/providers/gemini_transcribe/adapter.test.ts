@@ -15,7 +15,7 @@ import { fakeSockets } from '../../lib/contract/testing/fakeSocket';
 import { runScenario, scenarioNames, type AdapterHarness } from '../../lib/contract/testing/scenarios';
 import { trackedClock } from '../../lib/contract/testing/trackedClock';
 import { RefusingWebSocket } from '../gemini/testing';
-import { createGeminiTranscribeAdapter } from './adapter';
+import { createGeminiTranscribeAdapter, HANDOVER_AT_MS } from './adapter';
 import type { GeminiTranscribeConfig } from './config';
 import { FINAL_STALL_MS } from './segments';
 import type { GeminiCredentials } from './settings';
@@ -114,6 +114,28 @@ describe('the Gemini Transcribe adapter: opening', () => {
     await expect(h.starting).rejects.toBe(reason);
     expect(h.socket().closedByClient).not.toBeNull();
     expect(h.log).toEqual([]);
+    expect(h.timers()).toBe(0);
+  });
+
+  it("the start's signal aborted once the start resolved leaves the session running, its handover with it", async () => {
+    const h = await liveTranscribe();
+    h.controller.abort(new Error('cancelled'));
+    await flush();
+    expect(h.socket().closedByClient).toBeNull();
+    const pcm = new Int16Array(4);
+    h.session.appendAudio(pcm);
+    expect(h.socket().sent.slice(1)).toEqual([audioFrame(pcm)]);
+    h.socket().receive(SERVER.final('Still here.'));
+    expect(h.of('segmentClosed')).toHaveLength(1);
+    expect(h.of('failed')).toEqual([]);
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
+    // The spare opens on the session's own signal, not the start's, and the stop still reaches it as it opens.
+    h.clock.advance(HANDOVER_AT_MS);
+    expect(h.sockets.all).toHaveLength(2);
+    const spare = h.socket();
+    expect(spare.closedByClient).toBeNull();
+    await h.session.stop();
+    expect(spare.closedByClient).not.toBeNull();
     expect(h.timers()).toBe(0);
   });
 
