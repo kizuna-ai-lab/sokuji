@@ -10,7 +10,8 @@ import { describe, it, expect } from 'vitest';
 import { checkConformance } from '../../lib/contract/conformance';
 import { flush } from '../../lib/contract/testing/drive';
 import { FakeSocket } from '../../lib/contract/testing/fakeSocket';
-import { FORCE_AT_MS, GO_AWAY_MARGIN_MS, HANDOVER_AT_MS, RETIRE_MS } from './adapter';
+import { FORCE_AT_MS, GO_AWAY_MARGIN_MS, HANDOVER_AT_MS, RETIRE_MS, SPARE_RETRY_MS, SPARE_SETUP_MS } from './adapter';
+import { SETUP_TIMEOUT_MS } from './connection';
 import { FINAL_STALL_MS } from './segments';
 import { AUTO_CTX, HANDOVER_TIMERS, liveTranscribe, SERVER } from './testing';
 import { ACTIVITY_END, ACTIVITY_START, AUDIO_STREAM_END, audioFrame, setupFrame } from './wire';
@@ -22,6 +23,7 @@ const BEGIN = { phase: 'begin', cause: 'cap' };
 const SWITCH = { phase: 'switch', cause: 'cap' };
 const FORCED = { phase: 'switch', cause: 'cap', forced: true };
 const RETIRED = { phase: 'retired', cause: 'cap' };
+const RETRY = { phase: 'begin', cause: 'cap', retry: true };
 
 type Live = Awaited<ReturnType<typeof liveTranscribe>>;
 
@@ -53,11 +55,13 @@ async function waiting() {
 }
 
 describe('the Gemini Transcribe handover: its times', () => {
-  it('begins at 9:00, is forced at 9:45, retires within 5 s, and forces 5 s before a goAway\'s time is up', () => {
+  it('begins at 9:00, is forced at 9:45, retires within 5 s, forces 5 s before a goAway\'s time is up, and retries a failed spare 3 s on when 5 s are left for its setup', () => {
     expect(HANDOVER_AT_MS).toBe(540_000);
     expect(FORCE_AT_MS).toBe(585_000);
     expect(RETIRE_MS).toBe(5_000);
     expect(GO_AWAY_MARGIN_MS).toBe(5_000);
+    expect(SPARE_RETRY_MS).toBe(3_000);
+    expect(SPARE_SETUP_MS).toBe(5_000);
   });
 });
 
@@ -501,14 +505,16 @@ describe('the Gemini Transcribe handover on a goAway', () => {
     await flush();
     expect(spare.closedByClient).not.toBeNull();
     expect(h.frames('session.handover_failed')).toEqual([{ cause: 'cap', message: 'The spare connection was told to go away (30s left).' }]);
+    // Its retry opens and is never set up: nothing to switch to at 9:45.
     h.clock.advance(FORCE_AT_MS - HANDOVER_AT_MS);
-    expect(h.frames('session.handover')).toEqual([BEGIN]);
+    expect(h.sockets.all).toHaveLength(3);
+    expect(h.frames('session.handover')).toEqual([BEGIN, RETRY]);
     unannounced(h);
   });
 });
 
 describe('the Gemini Transcribe handover: failures', () => {
-  it('a spare that fails to set up leaves the connection in use running and frames session.handover_failed, nothing else; the cap\'s close then reconnects', async () => {
+  it('a spare that fails to set up, and its one retry too, leaves the connection in use running and frames session.handover_failed, nothing else; the cap\'s close then reconnects', async () => {
     const h = await liveTranscribe();
     const old = h.socket();
     h.clock.advance(HANDOVER_AT_MS);
@@ -523,15 +529,89 @@ describe('the Gemini Transcribe handover: failures', () => {
     expect(old.sent).toEqual([setupFrame(h.config), audioFrame(pcm)]);
     old.receive(SERVER.final('Still here.'));
     expect(h.of('segmentClosed')).toHaveLength(1);
+    // The retry, 3 s on, fails as well; no other follows.
+    h.clock.advance(SPARE_RETRY_MS);
+    expect(h.sockets.all).toHaveLength(3);
+    expect(h.frames('session.handover')).toEqual([BEGIN, RETRY]);
+    h.socket().open();
+    h.socket().serverClose(1011, 'Internal error');
+    await flush();
+    expect(h.frames('session.handover_failed')).toEqual([{ cause: 'cap', message: '[Gemini 1011] Internal error' }, { cause: 'cap', message: '[Gemini 1011] Internal error' }]);
     // Nothing to force at 9:45.
     h.clock.advance(FORCE_AT_MS - HANDOVER_AT_MS);
-    expect(h.sockets.all).toHaveLength(2);
+    expect(h.sockets.all).toHaveLength(3);
+    expect(h.frames('session.handover')).toEqual([BEGIN, RETRY]);
+    expect(h.timers()).toBe(0);
     unannounced(h);
     old.serverClose(1011, 'Deadline expired.');
     await flush();
     expect(h.of('reconnecting')).toHaveLength(1);
-    expect(h.sockets.all).toHaveLength(3);
+    expect(h.sockets.all).toHaveLength(4);
     expect(checkConformance(h.log, AUTO_CTX)).toEqual([]);
+  });
+
+  it('a failed spare\'s retry that sets up takes over at the next gap, unannounced', async () => {
+    const h = await liveTranscribe();
+    const old = h.socket();
+    old.receive(SERVER.interim('Ask not'));
+    h.clock.advance(HANDOVER_AT_MS);
+    h.socket().open();
+    h.socket().serverClose(1011, 'Internal error');
+    await flush();
+    expect(h.frames('session.handover_failed')).toHaveLength(1);
+    h.clock.advance(SPARE_RETRY_MS - 1);
+    expect(h.sockets.all).toHaveLength(2);
+    h.clock.advance(1);
+    expect(h.sockets.all).toHaveLength(3);
+    const retry = h.socket();
+    expect(retry.url).toBe(old.url);
+    await answer(retry);
+    expect(h.frames('session.handover')).toEqual([BEGIN, RETRY]);
+    old.receive(SERVER.final('Ask not what your country can do.'));
+    expect(h.frames('session.handover')).toEqual([BEGIN, RETRY, SWITCH]);
+    expect(last(old.sent)).toBe(AUDIO_STREAM_END);
+    const pcm = chunk(1);
+    h.session.appendAudio(pcm);
+    expect(retry.sent).toEqual([setupFrame(h.config), audioFrame(pcm)]);
+    h.clock.advance(RETIRE_MS);
+    expect(old.closedByClient).not.toBeNull();
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
+    unannounced(h);
+    expect(checkConformance(h.log, AUTO_CTX)).toEqual([]);
+  });
+
+  it.each([
+    ['with a retry and its setup still to fit before 9:45, is retried', 0, 3],
+    ['later than that, is not retried', 1, 2],
+  ] as const)('a spare set up and waiting that closes %s', async (_when, late, sockets) => {
+    const { h, spare } = await waiting();
+    h.clock.advance(FORCE_AT_MS - HANDOVER_AT_MS - SPARE_RETRY_MS - SPARE_SETUP_MS + late);
+    spare.serverClose(1011, 'Internal error');
+    await flush();
+    expect(h.frames('session.handover_failed')).toEqual([{ cause: 'cap', message: '[Gemini 1011] Internal error' }]);
+    h.clock.advance(SPARE_RETRY_MS);
+    expect(h.sockets.all).toHaveLength(sockets);
+    expect(h.frames('session.handover')).toEqual(sockets === 3 ? [BEGIN, RETRY] : [BEGIN]);
+    unannounced(h);
+  });
+
+  it('a stop while a retry waits leaves no timer and opens no socket', async () => {
+    const h = await liveTranscribe();
+    const old = h.socket();
+    h.clock.advance(HANDOVER_AT_MS);
+    h.socket().open();
+    h.socket().serverClose(1011, 'Internal error');
+    await flush();
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
+    const n = h.log.length;
+    const stopping = h.session.stop();
+    expect(old.closedByClient).toEqual({ code: 1000, reason: undefined });
+    expect(h.timers()).toBe(0);
+    await stopping;
+    h.clock.advance(SPARE_RETRY_MS + SETUP_TIMEOUT_MS);
+    await flush();
+    expect(h.sockets.all).toHaveLength(2);
+    expect(h.log).toHaveLength(n);
   });
 
   it('a spare that closes once set up is no drop: the handover fails and the connection in use goes on', async () => {
@@ -542,7 +622,9 @@ describe('the Gemini Transcribe handover: failures', () => {
     expect(h.frames('session.closed')).toEqual([]);
     old.receive(SERVER.final('Ask not.'));
     h.clock.advance(FORCE_AT_MS);
-    expect(h.sockets.all).toHaveLength(2);
+    // Its retry opened and was never set up.
+    expect(h.sockets.all).toHaveLength(3);
+    expect(h.frames('session.handover')).toEqual([BEGIN, RETRY]);
     expect(old.closedByClient).toBeNull();
     unannounced(h);
   });

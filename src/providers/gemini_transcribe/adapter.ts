@@ -11,10 +11,10 @@
  * refused key or a spent quota fails the leg at once, as does any other
  * close. Gemini ends every session at 10 minutes, so before that (and when
  * the server says `goAway`) the session hands over to a spare connection
- * opened alongside, at a gap between segments, the old one kept until its
- * last segment closes or for `RETIRE_MS`: the run hears nothing of it, and
- * a close of the connection in use while the spare is ready is the spare's
- * to take over.
+ * opened alongside (a failed one retried once), at a gap between segments,
+ * the old one kept until its last segment closes or for `RETIRE_MS`: the
+ * run hears nothing of it, and a close of the connection in use while the
+ * spare is ready is the spare's to take over.
  * Every timer reads the request's clock, and nothing is said but through
  * events.
  */
@@ -39,6 +39,10 @@ export const FORCE_AT_MS = 585_000;
 export const RETIRE_MS = 5_000;
 /** How long before a `goAway`'s time is up the switch is forced. */
 export const GO_AWAY_MARGIN_MS = 5_000;
+/** How long after a spare failed another is opened, once per handover cause. */
+export const SPARE_RETRY_MS = 3_000;
+/** The time a spare is allowed to set up before the forced switch: a retry that could not be ready by then is not made. */
+export const SPARE_SETUP_MS = 5_000;
 /** Why the leg fails when the reconnect gave up with no attempt's words. */
 const CONNECTION_LOST = 'The Gemini connection was lost and could not be restored.';
 const LOST = 'connection_lost';
@@ -142,6 +146,9 @@ class GeminiTranscribeSession {
   private forceTimer: { at: number; cancel: () => void } | null = null;
   /** The switch no longer waits for a gap between segments. */
   private forced = false;
+  /** A failed spare's retry, waiting to open; and the causes whose spare was retried already, for the connection in use. */
+  private cancelRetry: (() => void) | null = null;
+  private readonly retried = new Set<HandoverCause>();
   /** Connections handed over from, each until its open segment closes: what began it, and its `RETIRE_MS` timer. */
   private readonly retiring = new Map<Link, { cause: HandoverCause; cancel: () => void }>();
   /** Inside a call that may close the current segment: the switch waits until it is done (`settling`). */
@@ -257,6 +264,7 @@ class GeminiTranscribeSession {
     this.answered.delete(link.connection);
     this.clearTimes();
     this.current = link;
+    this.retried.clear();
     const { clock } = this.request;
     this.cancelBegin = clock.setTimeout(() => {
       this.cancelBegin = null;
@@ -268,13 +276,15 @@ class GeminiTranscribeSession {
     return this.current === link;
   }
 
-  /** The connection in use's handover times cancelled: it is no longer in use, or the session ended. */
+  /** The connection in use's handover times cancelled, a spare's retry with them: it is no longer in use, or the session ended. */
   private clearTimes(): void {
     this.cancelBegin?.();
     this.cancelBegin = null;
     this.forceTimer?.cancel();
     this.forceTimer = null;
     this.forced = false;
+    this.cancelRetry?.();
+    this.cancelRetry = null;
   }
 
   /**
@@ -511,19 +521,21 @@ class GeminiTranscribeSession {
     link.connection.close();
   }
 
-  /** A handover begins: a spare opens alongside the connection in use. One at a time. */
-  private beginHandover(cause: HandoverCause): void {
+  /** A handover begins: a spare opens alongside the connection in use. One at a time; a retry waiting gives way to it. */
+  private beginHandover(cause: HandoverCause, retry = false): void {
     if (this.ended || !this.current || this.handover) return;
+    this.cancelRetry?.();
+    this.cancelRetry = null;
     const handover: Handover = { cause, controller: new AbortController(), spare: null };
     this.handover = handover;
-    this.frame('in', 'session.handover', { phase: 'begin', cause });
+    this.frame('in', 'session.handover', { phase: 'begin', cause, ...(retry ? { retry: true } : {}) });
     void this.openSpare(handover);
   }
 
   /**
    * The spare: a connection with the start's key and setup, on a signal the session's abort reaches, so a stop
    * closes it as it opens. Set up, it waits for the switch; failing, the handover ends with a frame and nothing
-   * else, the connection in use going on (its cap's close then reconnects).
+   * else but one retry (`retrySpare`), the connection in use going on (its cap's close then reconnects).
    */
   private async openSpare(handover: Handover): Promise<void> {
     const abort = () => handover.controller.abort(new Error('The handover was abandoned.'));
@@ -563,12 +575,29 @@ class GeminiTranscribeSession {
     if (this.handover && link === this.handover.spare) this.spareFailed(this.handover, link.goneAway);
   }
 
-  /** The spare failed to set up, or closed before the switch: the handover ends, said in a frame only. */
+  /** The spare failed to set up, or closed before the switch: the handover ends, said in a frame only, and another spare may follow. */
   private spareFailed(handover: Handover, message: string): void {
     if (this.ended || this.handover !== handover) return;
     this.handover = null;
     if (handover.spare) this.release(handover.spare);
     this.frame('in', 'session.handover_failed', { cause: handover.cause, message });
+    this.retrySpare(handover.cause);
+  }
+
+  /**
+   * One more spare `SPARE_RETRY_MS` after a failed one (a transient failure need not leave the cap to the visible
+   * reconnect), once per cause for the connection in use, and only when it could still be set up before the forced
+   * switch; else, as when the retry fails too, the connection in use goes on alone.
+   */
+  private retrySpare(cause: HandoverCause): void {
+    if (this.retried.has(cause) || this.cancelRetry || !this.current || !this.forceTimer) return;
+    const { clock } = this.request;
+    if (clock.now() + SPARE_RETRY_MS + SPARE_SETUP_MS > this.forceTimer.at) return;
+    this.retried.add(cause);
+    this.cancelRetry = clock.setTimeout(() => {
+      this.cancelRetry = null;
+      this.beginHandover(cause, true);
+    }, SPARE_RETRY_MS);
   }
 
   /** The handover under way given up: its spare closes, set up or still opening. */
