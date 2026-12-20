@@ -2,6 +2,7 @@
  * Gemini Transcribe's `C`, `build` and `describe`: the session the adapter receives.
  */
 import type { SessionContext } from '../../lib/contract/adapter';
+import { AUTO } from '../../lib/language/code';
 import type { ProviderRefusal, SharedSettings } from '../../lib/run/types';
 import { wordsFor } from '../../lib/words/forService';
 import { languageCodesFor } from './languages';
@@ -13,7 +14,10 @@ export interface GeminiTranscribeConfig {
   manual: boolean;
   /** `[]`: Gemini detects the language. */
   languageCodes: string[];
-  /** The source is detected (`auto`, or a language with no Gemini locale): a final's languageCode is passed on. */
+  /**
+   * The source is `auto`: a final's languageCode is passed on. A fixed source Gemini hears through detection
+   * (Traditional Chinese, which has no locale of its own) keeps the leg's language on its rows.
+   */
   detected: boolean;
   vocabulary?: string[];
 }
@@ -28,7 +32,7 @@ export function buildGeminiTranscribe(context: SessionContext, s: GeminiTranscri
     model,
     manual: context.turns === 'manual',
     languageCodes,
-    detected: languageCodes.length === 0,
+    detected: context.direction.source === AUTO,
     ...(vocabulary ? { vocabulary } : {}),
   };
 }

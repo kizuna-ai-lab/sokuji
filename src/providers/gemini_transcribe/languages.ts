@@ -65,13 +65,18 @@ for (const [app, ...locales] of GEMINI_TRANSCRIBE_LOCALES) {
 
 const APP_OF_SOURCE = new Map<string, string>([...GEMINI_TRANSCRIBE_LOCALES.map(([app]) => app), ZH_HANT].map((app) => [app.toLowerCase(), app]));
 
+/** Traditional Chinese as Gemini may report it: `zh-TW`, `zh-HK`, `zh-Hant…`, `cmn-Hant…` (lower-cased). */
+const TRADITIONAL_CHINESE = /^(?:zh-(?:tw|hk|hant)|cmn-hant)(?:-|$)/;
+
 /**
- * The app code for a language Gemini reported: a locale of a row; else an offered source code itself (detection may
- * answer `zh` or `no`); else the primary subtag's row or app code; null when unknown.
+ * The app code for a language Gemini reported: Traditional Chinese, however tagged, as the app's own; a locale of a
+ * row; else an offered source code itself (detection may answer `zh` or `no`); else the primary subtag's row or app
+ * code; null when unknown.
  */
 export function appLanguageOf(raw: string | undefined): string | null {
   if (!raw) return null;
   const lower = raw.toLowerCase();
+  if (TRADITIONAL_CHINESE.test(lower)) return ZH_HANT;
   const primary = lower.split('-')[0];
   return APP_OF_LOCALE.get(lower) ?? APP_OF_SOURCE.get(lower) ?? APP_OF_PRIMARY.get(primary) ?? APP_OF_SOURCE.get(primary) ?? null;
 }

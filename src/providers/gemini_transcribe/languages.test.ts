@@ -41,6 +41,13 @@ describe('gemini transcribe languages', () => {
     expect(appLanguageOf(undefined)).toBeNull();
   });
 
+  it("reads Traditional Chinese back as the app's Traditional Chinese, however Gemini tags it", () => {
+    for (const raw of ['zh-TW', 'zh-HK', 'zh-Hant', 'zh-Hant-TW', 'ZH-HANT-HK', 'cmn-Hant', 'cmn-Hant-TW']) expect(appLanguageOf(raw), raw).toBe('zh-Hant');
+    // Simplified Chinese and Cantonese stay as they were.
+    for (const raw of ['zh', 'zh-CN', 'cmn', 'cmn-Hans-CN']) expect(appLanguageOf(raw), raw).toBe('zh');
+    expect(appLanguageOf('yue-Hant-HK')).toBe('yue');
+  });
+
   it('offers auto, then 76 languages with Traditional Chinese and Cantonese', () => {
     const sources = values(languages.sources(settings));
     expect(sources[0]).toBe(AUTO);

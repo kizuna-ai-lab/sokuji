@@ -23,8 +23,12 @@ describe('buildGeminiTranscribe', () => {
     expect(build(ctx('en', 'manual'))).toMatchObject({ manual: true });
   });
 
-  it.each(['auto', 'zh-Hant'])('lets Gemini detect %s', (source) => {
-    expect(build(ctx(source))).toMatchObject({ languageCodes: [], detected: true });
+  it('lets Gemini detect auto, and passes on the language it reports', () => {
+    expect(build(ctx('auto'))).toMatchObject({ languageCodes: [], detected: true });
+  });
+
+  it('lets Gemini detect Traditional Chinese, which has no locale, but keeps the leg\'s language on its rows', () => {
+    expect(build(ctx('zh-Hant'))).toMatchObject({ languageCodes: [], detected: false });
   });
 
   it('sends the first 1,000 written forms as the vocabulary', () => {
