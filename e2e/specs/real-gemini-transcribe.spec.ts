@@ -1,0 +1,205 @@
+import type { Page } from '@playwright/test';
+import { baseStorage, forgetSecrets, mainAction, type Sokuji } from '../support/app';
+import { readHistory } from '../support/history';
+import { clip, heardAndTranslated, PAUSES_MS, say, SENTENCES } from '../support/speech';
+import { expect, test } from '../support/test';
+
+// Tagged @real: these talk to Gemini itself with a key from E2E_GEMINI_KEY, so they are left out of `npm run e2e`
+// and run with `npm run e2e:real`. Each is skipped without the key.
+//
+// Gemini Transcribe transcribes Japanese speech alone, Gemini's text model translates what it heard into English,
+// and Edge reads the translations aloud. The first test is a short session: the sentences heard and translated, the
+// connection configured for transcription only. The second holds a session past Gemini's ten-minute session limit
+// (E2E_GEMINI_TRANSCRIBE_MINUTES, 11 by default): the app moves to a fresh connection before the limit without the
+// user seeing a reconnect, and the speech before and after the move is heard.
+
+const KEY = process.env.E2E_GEMINI_KEY ?? '';
+const MINUTES = Number(process.env.E2E_GEMINI_TRANSCRIBE_MINUTES ?? 11);
+const LIVE_PATH = /BidiGenerateContent$/;
+
+// The key is typed into the app: a trace or a screenshot would keep it.
+test.use({ trace: 'off', screenshot: 'off' });
+
+const seed = () => ({
+  storage: {
+    ...baseStorage('gemini_transcribe'),
+    'settings.lineup': JSON.stringify({ version: 2, stages: { transcription: 'gemini_transcribe', translation: 'gemini_text', speech: 'edge', summarisation: null } }),
+    'settings.common.sourceLanguage': 'ja',
+    'settings.common.targetLanguage': 'en',
+    'settings.common.keepReplayAudio': 'true',
+    'e2e.mic': 'speech',
+  },
+});
+
+/** The key goes in the way a user puts it in: Settings, Accounts and keys, Google Gemini, then its check. */
+async function addKey(page: Page): Promise<void> {
+  await page.locator('[data-tour="settings-button"]').click();
+  await page.getByRole('navigation').getByRole('button', { name: /^Accounts and keys/ }).click();
+  const group = page.getByRole('group', { name: 'Google Gemini', exact: true });
+  await group.getByRole('button', { name: 'Add key' }).click();
+  await group.getByLabel('API key', { exact: true }).fill(KEY);
+  await group.getByRole('button', { name: 'Validate' }).click();
+  await page.keyboard.press('Escape');
+}
+
+interface LiveSockets {
+  /** Every Live connection opened, in order. */
+  opened: number;
+  /** The setup each one sent first (it holds no key: the key is in the address, which is not kept). */
+  setups: Record<string, unknown>[];
+  /** When each final transcription arrived, in ms since the test began. */
+  finals: number[];
+}
+
+function liveSocketsOf(page: Page, t0: number): LiveSockets {
+  const seen: LiveSockets = { opened: 0, setups: [], finals: [] };
+  page.on('websocket', (socket) => {
+    let path = '';
+    try { path = new URL(socket.url()).pathname; } catch { return; }
+    if (!LIVE_PATH.test(path)) return;
+    seen.opened += 1;
+    let first = true;
+    socket.on('framesent', (frame) => {
+      if (!first || typeof frame.payload !== 'string') return;
+      first = false;
+      try { seen.setups.push((JSON.parse(frame.payload) as { setup: Record<string, unknown> }).setup); } catch { seen.setups.push({}); }
+    });
+    socket.on('framereceived', (frame) => {
+      const text = typeof frame.payload === 'string' ? frame.payload : frame.payload.toString('utf8');
+      if (text.includes('"inputTranscription"')) seen.finals.push(Date.now() - t0);
+    });
+  });
+  return seen;
+}
+
+/** The median and the largest of the delays from each sentence's end to the first final after it. */
+function finalDelays(ends: readonly number[], finals: readonly number[]): { median: number; max: number; missing: number } {
+  const delays: number[] = [];
+  let missing = 0;
+  ends.forEach((end, i) => {
+    const next = ends[i + 1] ?? Infinity;
+    const first = finals.find((at) => at >= end && at < next);
+    if (first === undefined) missing += 1;
+    else delays.push(first - end);
+  });
+  delays.sort((a, b) => a - b);
+  return { median: delays[Math.floor(delays.length / 2)] ?? -1, max: delays[delays.length - 1] ?? -1, missing };
+}
+
+async function startSession(page: Page): Promise<void> {
+  await expect(mainAction(page)).toBeEnabled({ timeout: 60_000 });
+  await mainAction(page).click();
+  await expect(mainAction(page)).toHaveText(/^\s*(End Session|Stop)\s*$/, { timeout: 90_000 });
+}
+
+async function endSession(page: Page): Promise<void> {
+  await mainAction(page).click();
+  await expect(mainAction(page)).toHaveText(/^\s*(Start Session|Start)\s*$/, { timeout: 60_000 });
+}
+
+function checkRecord(sokuji: Sokuji, spoken: readonly number[]): { heard: number; translated: number } {
+  const stored = readHistory(sokuji.userData);
+  expect(stored).toHaveLength(1);
+  const [record] = stored;
+  expect(record.state).toBe('closed');
+  const services = JSON.parse(record.services) as { stages?: Record<string, string>; models?: Record<string, string> };
+  expect(services.stages).toEqual({ transcription: 'gemini_transcribe', translation: 'gemini_text', speech: 'edge' });
+  expect(services.models?.asrModel ?? '').toMatch(/transcribe-live/);
+  const counts = heardAndTranslated(record, spoken);
+  test.info().annotations.push({ type: 'sentences said / heard / translated', description: `${spoken.length} / ${counts.heard} / ${counts.translated}` });
+  const enough = Math.ceil(spoken.length * 0.9);
+  expect(counts.heard).toBeGreaterThanOrEqual(enough);
+  expect(counts.translated).toBeGreaterThanOrEqual(enough);
+  return counts;
+}
+
+function checkSetups(live: LiveSockets): void {
+  expect(live.setups.length).toBeGreaterThan(0);
+  for (const setup of live.setups) {
+    expect(String(setup.model)).toMatch(/^models\/.*transcribe-live/);
+    expect(setup.inputAudioTranscription).toMatchObject({ languageCodes: ['ja-JP'] });
+    expect(setup).not.toHaveProperty('outputAudioTranscription');
+    expect(setup).not.toHaveProperty('speechConfig');
+  }
+}
+
+test('@real Gemini Transcribe hears Japanese, Gemini\'s text model translates it, and Edge reads it aloud', async ({ launchApp }) => {
+  test.skip(!KEY, 'E2E_GEMINI_KEY is not set');
+  test.setTimeout(10 * 60_000);
+  const sokuji = await launchApp({ seed: seed() });
+  const { page } = sokuji;
+  try {
+    await addKey(page);
+    sokuji.errors.length = 0;
+    const t0 = Date.now();
+    const live = liveSocketsOf(page, t0);
+    const clips = SENTENCES.map((sentence) => clip(sentence.file));
+    await startSession(page);
+
+    const spoken: number[] = [];
+    const ends: number[] = [];
+    for (let round = 0; round < 2; round++) {
+      for (let i = 0; i < SENTENCES.length; i++) {
+        spoken.push(i);
+        await say(page, clips[i]);
+        ends.push(Date.now() - t0);
+        await page.waitForTimeout(PAUSES_MS[i]);
+      }
+      await expect(page.getByText(/umbrella/i).first()).toBeVisible({ timeout: 30_000 });
+    }
+    await page.waitForTimeout(8_000);
+    await expect(page.getByRole('button', { name: "Play this item's audio", disabled: false }).first()).toBeVisible({ timeout: 30_000 });
+    await endSession(page);
+    await sokuji.close();
+
+    checkRecord(sokuji, spoken);
+    checkSetups(live);
+    expect(live.opened).toBe(1);
+    const delays = finalDelays(ends, live.finals);
+    test.info().annotations.push({ type: 'end of speech → final (ms)', description: `median ${delays.median}, max ${delays.max}, sentences with no final before the next ${delays.missing}` });
+    expect(sokuji.errors.filter((error) => error.startsWith('pageerror:'))).toEqual([]);
+  } finally {
+    await sokuji.kill();
+    forgetSecrets(sokuji.userData);
+  }
+});
+
+test(`@real a ${MINUTES}-minute Gemini Transcribe session moves to a fresh connection before the limit, unseen`, async ({ launchApp }) => {
+  test.skip(!KEY, 'E2E_GEMINI_KEY is not set');
+  test.setTimeout(MINUTES * 60_000 + 5 * 60_000);
+  const sokuji = await launchApp({ seed: seed() });
+  const { page } = sokuji;
+  try {
+    await addKey(page);
+    sokuji.errors.length = 0;
+    const t0 = Date.now();
+    const live = liveSocketsOf(page, t0);
+    const clips = SENTENCES.map((sentence) => clip(sentence.file));
+    await startSession(page);
+    const started = Date.now();
+
+    // A sentence about every twenty seconds, for the whole session; the status line is looked at after each.
+    const spoken: number[] = [];
+    let reconnectSeen = 0;
+    for (let n = 0; Date.now() - started < MINUTES * 60_000; n++) {
+      const i = n % SENTENCES.length;
+      spoken.push(i);
+      await say(page, clips[i]);
+      if (await page.getByText(/Reconnecting/).count() > 0) reconnectSeen += 1;
+      await page.waitForTimeout(20_000 - 3_000);
+    }
+    await page.waitForTimeout(8_000);
+    await endSession(page);
+    await sokuji.close();
+
+    checkRecord(sokuji, spoken);
+    checkSetups(live);
+    test.info().annotations.push({ type: 'Live connections opened', description: String(live.opened) });
+    expect(live.opened).toBeGreaterThanOrEqual(2);
+    expect(reconnectSeen, 'a reconnect shown to the user').toBe(0);
+    expect(sokuji.errors.filter((error) => error.startsWith('pageerror:'))).toEqual([]);
+  } finally {
+    await sokuji.kill();
+    forgetSecrets(sokuji.userData);
+  }
+});
