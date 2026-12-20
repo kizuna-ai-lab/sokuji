@@ -96,10 +96,13 @@ describe('the word list in the settings', () => {
 
   it('names the Gemini Transcribe row in the interface language', async () => {
     const { changeLanguageWithLoad } = await import('../../locales');
-    await act(async () => { await changeLanguageWithLoad('zh_CN'); });
-    render(<WordsCategory locked={false} />);
-    expect(screen.getByRole('rowheader', { name: 'Gemini 转写' })).toBeTruthy();
-    await act(async () => { await changeLanguageWithLoad('en'); });
+    try {
+      await act(async () => { await changeLanguageWithLoad('zh_CN'); });
+      render(<WordsCategory locked={false} />);
+      expect(screen.getByRole('rowheader', { name: 'Gemini 转写' })).toBeTruthy();
+    } finally {
+      await act(async () => { await changeLanguageWithLoad('en'); });
+    }
   });
 
   it('is locked during a session', () => {
