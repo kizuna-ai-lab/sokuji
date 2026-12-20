@@ -81,6 +81,17 @@ describe('dropOverlap', () => {
     expect(dropOverlap('ฉันจะไปที่', 'ไปที่ตลาด')).toBe('ตลาด');
     expect(dropOverlap('ฉันจะไปที', 'ไปที่ตลาด')).toBe('ไปที่ตลาด');
   });
+  it('after an unspaced script, a repeated word (a number) counts on its own, as a word does after a spaced one', () => {
+    expect(dropOverlap('第12', '12号')).toBe('号');
+    expect(dropOverlap('東京2025', '2025年に')).toBe('年に');
+    expect(dropOverlap('今日は天気', '気がいい')).toBe('気がいい');
+  });
+  it('a word ends where the script changes, so a word met inside mixed-script text is matched', () => {
+    expect(dropOverlap('用API', 'API接口')).toBe('接口');
+    expect(dropOverlap('We use the API', 'API接口')).toBe('接口');
+    expect(dropOverlap('设置 Gemini Live', 'Gemini Live的模型')).toBe('的模型');
+    expect(dropOverlap('Go.', 'Good morning.')).toBe('Good morning.');
+  });
 });
 
 describe('TranscriptSegments', () => {

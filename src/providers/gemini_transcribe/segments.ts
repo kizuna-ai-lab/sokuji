@@ -86,24 +86,20 @@ function endsUnspaced(text: string): boolean {
 }
 
 /**
- * Removes from the start of `next` the longest run that repeats the end of `shown`: up to 3 words, or from 6 down to
- * 2 tokens (`tokensOf`) when `shown` ends in a script written without spaces, whatever spaces it has before. A token
- * holds its marks, so a cut never leaves one at the start of what remains.
+ * Removes from the start of `next` the longest run of tokens (`tokensOf`) that repeats the end of `shown`: up to 3
+ * when `shown` ends in a script written with spaces, or from 6 down to 2 when it ends in one written without them,
+ * whatever spaces it has before. A word ends where the script changes as well as at a space, so `用API` ends in the
+ * word `API`; a word is never matched against part of another (`Go` and `Good`). After an unspaced script a lone
+ * repeated token counts only when it is a word (a number, a Latin term), never one character. A token holds its
+ * marks, so a cut never leaves one at the start of what remains.
  */
 export function dropOverlap(shown: string, next: string): string {
-  if (!endsUnspaced(shown)) {
-    const a = shown.split(/\s+/).filter(Boolean);
-    const b = next.split(/\s+/).filter(Boolean);
-    for (let n = Math.min(3, a.length, b.length); n >= 1; n--) {
-      const tail = normalize(a.slice(-n).join(' '));
-      if (tail && tail === normalize(b.slice(0, n).join(' '))) return b.slice(n).join(' ').replace(LEADING_SKIPPED, '');
-    }
-    return next;
-  }
   const a = tokensOf(shown);
   const b = tokensOf(next);
-  for (let k = Math.min(6, a.length, b.length); k >= 2; k--) {
+  const unspaced = endsUnspaced(shown);
+  for (let k = Math.min(unspaced ? 6 : 3, a.length, b.length); k >= 1; k--) {
     const tail = a.slice(-k);
+    if (k === 1 && unspaced && tail[0].unspaced) break;
     if (tail.every((token, i) => token.norm === b[i].norm)) return cutPrefix(next, tail.map((token) => token.norm).join('')) ?? next;
   }
   return next;
