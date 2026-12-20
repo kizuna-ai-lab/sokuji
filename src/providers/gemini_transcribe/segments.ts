@@ -39,6 +39,8 @@ const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303F\
 /** Besides CJK, the scripts written without spaces between words. */
 const UNSPACED_SCRIPTS = /[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const MARK = /\p{M}/u;
+/** A character of no script of its own: it takes the script of the text around it. */
+const SCRIPTLESS = /[\p{Script=Common}\p{Script=Inherited}]/u;
 const SKIPPED = /[\s\p{P}\p{S}]/u;
 const LEADING_SKIPPED = /^[\s\p{P}\p{S}]+/u;
 /** A sentence ends here: `.`, `?`, `!`, `。`, Khmer `។`, Burmese `။` and the like, then closing brackets or quotes, then space. */
@@ -68,9 +70,28 @@ export function joinText(a: string, b: string): string {
   return CJK.test(last) || CJK.test(first) ? a + b : `${a} ${b}`;
 }
 
-/** Removes from the start of `next` the longest run that repeats the end of `shown`. */
+/**
+ * `text` ends in a script written without spaces: its last character of a script of its own is one. A character of
+ * none (`ー`, a digit, a combining accent) takes the script of the text before it.
+ */
+function endsUnspaced(text: string): boolean {
+  const chars = Array.from(text);
+  for (let i = chars.length - 1; i >= 0; i--) {
+    const ch = chars[i];
+    if (SKIPPED.test(ch)) continue;
+    if (isUnspaced(ch)) return true;
+    if (!SCRIPTLESS.test(ch)) return false;
+  }
+  return false;
+}
+
+/**
+ * Removes from the start of `next` the longest run that repeats the end of `shown`: up to 3 words, or from 6 down to
+ * 2 tokens (`tokensOf`) when `shown` ends in a script written without spaces, whatever spaces it has before. A token
+ * holds its marks, so a cut never leaves one at the start of what remains.
+ */
 export function dropOverlap(shown: string, next: string): string {
-  if (/\s/.test(shown)) {
+  if (!endsUnspaced(shown)) {
     const a = shown.split(/\s+/).filter(Boolean);
     const b = next.split(/\s+/).filter(Boolean);
     for (let n = Math.min(3, a.length, b.length); n >= 1; n--) {
@@ -79,11 +100,11 @@ export function dropOverlap(shown: string, next: string): string {
     }
     return next;
   }
-  const a = Array.from(normalize(shown));
-  const nextNorm = Array.from(normalize(next));
-  for (let k = Math.min(6, a.length, nextNorm.length); k >= 2; k--) {
-    const tail = a.slice(-k).join('');
-    if (tail === nextNorm.slice(0, k).join('')) return cutPrefix(next, tail) ?? next;
+  const a = tokensOf(shown);
+  const b = tokensOf(next);
+  for (let k = Math.min(6, a.length, b.length); k >= 2; k--) {
+    const tail = a.slice(-k);
+    if (tail.every((token, i) => token.norm === b[i].norm)) return cutPrefix(next, tail.map((token) => token.norm).join('')) ?? next;
   }
   return next;
 }

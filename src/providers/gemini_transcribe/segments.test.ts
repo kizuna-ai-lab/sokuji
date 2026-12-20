@@ -64,6 +64,23 @@ describe('dropOverlap', () => {
     expect(dropOverlap('Ask not.', 'Ask what')).toBe('Ask what');
     expect(dropOverlap('Hello.', 'World')).toBe('World');
   });
+  it('matches words after a one-word stretch: no spaces is not an unspaced script', () => {
+    expect(dropOverlap('Go.', 'Good morning.')).toBe('Good morning.');
+    expect(dropOverlap('Go.', 'Go. Good morning.')).toBe('Good morning.');
+  });
+  it('matches characters where the shown text ends in an unspaced script, whatever spaces it has before', () => {
+    expect(dropOverlap('สวัสดีครับ วันนี้เรา', 'วันนี้เราจะคุย')).toBe('จะคุย');
+    expect(dropOverlap('今日はいい天気', '天気ですね')).toBe('ですね');
+    expect(dropOverlap('今日は いい天気', '天気ですね')).toBe('ですね');
+  });
+  it('a character of no script of its own (ー, a digit) at the end takes the script before it', () => {
+    expect(dropOverlap('サーバー', 'サーバーの設定')).toBe('の設定');
+    expect(dropOverlap('Room 3', '3 is ready')).toBe('is ready');
+  });
+  it('compares Thai characters with their marks: a repeat that lacks a mark is no repeat, and no mark is left at the start', () => {
+    expect(dropOverlap('ฉันจะไปที่', 'ไปที่ตลาด')).toBe('ตลาด');
+    expect(dropOverlap('ฉันจะไปที', 'ไปที่ตลาด')).toBe('ไปที่ตลาด');
+  });
 });
 
 describe('TranscriptSegments', () => {
@@ -143,6 +160,15 @@ describe('TranscriptSegments', () => {
     expect(seg.open).toBe(false);
     expect(last(events)).toMatchObject({ kind: 'close', ref: 1 });
     expect(last(texts())).toBe('Thanks.');
+  });
+
+  it('a one-word stretch is matched word by word: the next stretch beginning with a longer word keeps it whole', () => {
+    const { seg, texts } = setup();
+    seg.interim('Go.');
+    seg.activityEnded();
+    seg.activityStarted();
+    seg.interim('Good morning.');
+    expect(last(texts())).toBe('Go. Good morning.');
   });
 
   it('a one-word interim repeating the end of the shown text adds nothing', () => {
