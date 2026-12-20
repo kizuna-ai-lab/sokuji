@@ -8,8 +8,8 @@ const settings = { model: '' };
 const values = (xs: readonly { value: string }[]) => xs.map((o) => o.value);
 
 describe('gemini transcribe languages', () => {
-  it('holds the 83 locales of Google\'s table', () => {
-    expect(GEMINI_TRANSCRIBE_LOCALES.reduce((n, row) => n + row.length - 1, 0)).toBe(83);
+  it('holds the 81 locales of Google\'s table', () => {
+    expect(GEMINI_TRANSCRIBE_LOCALES.reduce((n, row) => n + row.length - 1, 0)).toBe(81);
   });
 
   it('names the locale to send', () => {
@@ -41,12 +41,12 @@ describe('gemini transcribe languages', () => {
     expect(appLanguageOf(undefined)).toBeNull();
   });
 
-  it('offers auto, then 78 languages with Traditional Chinese and Cantonese', () => {
+  it('offers auto, then 76 languages with Traditional Chinese and Cantonese', () => {
     const sources = values(languages.sources(settings));
     expect(sources[0]).toBe(AUTO);
     expect(sources).toContain('zh-Hant');
     expect(sources).toContain('yue');
-    expect(sources).toHaveLength(79);
+    expect(sources).toHaveLength(77);
   });
 
   it('targets the text model\'s languages but the source, never auto, yue or zh-Hant', () => {
@@ -70,5 +70,10 @@ describe('gemini transcribe languages', () => {
         expect(() => languages.wire.toWire(target)).not.toThrow();
       }
     }
+  });
+
+  it('reverses a pair whose target is heard, and has no reverse for a text-model-only target', () => {
+    expect(languages.reverse?.({ source: 'en', target: 'ja' }, settings)).toEqual({ source: 'ja', target: 'en' });
+    expect(languages.reverse?.({ source: 'en', target: 'ur' }, settings)).toBeNull();
   });
 });

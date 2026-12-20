@@ -9,16 +9,16 @@ import type { Provider } from '../../lib/provider/types';
 import { sortLanguageOptions } from '../../utils/languages';
 import type { GeminiTranscribeSettings } from './settings';
 
-/** `[app code, locale sent, ...locales also read back]`: Google's table of 2026-12-20 (83 locales). */
+/** `[app code, locale sent, ...locales also read back]`: Google's table of 2026-12-20 (81 locales). */
 export const GEMINI_TRANSCRIBE_LOCALES: ReadonlyArray<readonly [string, ...string[]]> = [
   ['af', 'af-ZA'], ['am', 'am-ET'], ['ar', 'ar-EG'], ['as', 'as-IN'], ['az', 'az-AZ'], ['be', 'be-BY'], ['bg', 'bg-BG'], ['bn', 'bn-BD', 'bn-IN'],
   ['bs', 'bs-BA'], ['ca', 'ca-ES'], ['ceb', 'ceb'], ['zh', 'cmn-Hans-CN'], ['cs', 'cs-CZ'], ['da', 'da-DK'], ['de', 'de-DE'], ['el', 'el-GR'],
   ['en', 'en-US', 'en-GB', 'en-IN'], ['es', 'es-419', 'es-US'], ['et', 'et-EE'], ['fa', 'fa-IR'], ['fi', 'fi-FI'], ['fil', 'fil-PH'], ['fr', 'fr-FR'],
   ['gl', 'gl-ES'], ['gu', 'gu-IN'], ['ha', 'ha-NG'], ['he', 'he-IL'], ['hi', 'hi-IN'], ['hr', 'hr-HR'], ['hu', 'hu-HU'], ['hy', 'hy-AM'], ['id', 'id-ID'],
-  ['is', 'is-IS'], ['it', 'it-IT'], ['ja', 'ja-JP'], ['jv', 'jv-ID'], ['ka', 'ka-GE'], ['kea', 'kea-CV'], ['kk', 'kk-KZ'], ['km', 'km-KH'], ['kn', 'kn-IN'],
+  ['is', 'is-IS'], ['it', 'it-IT'], ['ja', 'ja-JP'], ['jv', 'jv-ID'], ['ka', 'ka-GE'], ['kk', 'kk-KZ'], ['km', 'km-KH'], ['kn', 'kn-IN'],
   ['ko', 'ko-KR'], ['ky', 'ky-KG'], ['ln', 'ln-CD'], ['lt', 'lt-LT'], ['lv', 'lv-LV'], ['mk', 'mk-MK'], ['ml', 'ml-IN'], ['mn', 'mn-MN'], ['mr', 'mr-IN'],
   ['ms', 'ms-MY'], ['mt', 'mt-MT'], ['my', 'my-MM'], ['no', 'nb-NO'], ['ne', 'ne-NP'], ['nl', 'nl-NL'], ['or', 'or-IN'], ['pa', 'pa-IN', 'pa-Guru-IN'],
-  ['pl', 'pl-PL'], ['pt', 'pt-BR', 'pt-PT'], ['ro', 'ro-RO'], ['ru', 'ru-RU'], ['rup', 'rup-BG'], ['sd', 'sd-Arab-IN'], ['sk', 'sk-SK'], ['sl', 'sl-SI'],
+  ['pl', 'pl-PL'], ['pt', 'pt-BR', 'pt-PT'], ['ro', 'ro-RO'], ['ru', 'ru-RU'], ['sd', 'sd-Arab-IN'], ['sk', 'sk-SK'], ['sl', 'sl-SI'],
   ['sr', 'sr-RS'], ['sv', 'sv-SE'], ['sw', 'sw-KE'], ['te', 'te-IN'], ['tg', 'tg-TJ'], ['th', 'th-TH'], ['tr', 'tr-TR'], ['uk', 'uk-UA'], ['uz', 'uz-UZ'],
   ['vi', 'vi-VN'], ['yue', 'yue-Hant-HK'],
 ];
