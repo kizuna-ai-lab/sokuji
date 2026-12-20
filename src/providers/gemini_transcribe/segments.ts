@@ -30,6 +30,8 @@ const UNSPACED_CHARS_PER_WORD = 2;
 const MIN_MATCHED_SHARE = 0.5;
 /** A text repeats an earlier one when at least this share of the earlier one's tokens come back, in order, at its start. */
 const REPEAT_SHARE = 0.75;
+/** A repeat may hold this many words of its own between two that line up, beyond those standing for the earlier words (fillers). */
+const MAX_INSERTED = 2;
 /** Past this many cells (tokens by tokens) nothing is lined up: a final then replaces the shown text whole. */
 const MAX_ALIGN_CELLS = 500_000;
 
@@ -236,24 +238,38 @@ function repeatEnd(earlier: string, text: string): number | null {
 
 /**
  * Where in `text` what follows its repeat of `earlier` begins: after the repeat (`repeatEnd`), or, when it says
- * `earlier` again too loosely for that (a word of it revised, dropped or added), after the last of its first tokens
- * that lines up with `earlier` and as many more as `earlier` has after the token it lines up with, none past a
- * sentence end. That line-up must hold at least half of `earlier`'s tokens, in order, from the start (a word of its
- * own before it at most), and most of those it spans. Null when it does not say `earlier` again.
+ * `earlier` again too loosely for that (a word of it revised or dropped), after its line-up with `earlier`
+ * (`lineUpEnd`) over as many of its first tokens as `earlier` has. Only when too few line up there, a filler or
+ * two inside the repeat may have pushed `earlier`'s words out: the line-up then looks over twice as many, up to
+ * its first gap that is no filler (`fillersOnly`), and must hold most of the tokens it spans. Null when it does
+ * not say `earlier` again.
  */
 function afterRepeat(earlier: string, text: string): number | null {
   const end = repeatEnd(earlier, text);
   if (end !== null) return end;
   const was = tokensOf(earlier);
   const now = tokensOf(text);
-  // A word of its own may come between two of `earlier`'s (a filler), so the line-up looks that much further.
-  const pairs = was.length > 0 ? alignEarly(was, now.slice(0, 2 * was.length)) : null;
-  if (!trusted(pairs) || pairs.length < was.length * MIN_MATCHED_SHARE) return null;
+  if (was.length === 0) return null;
+  const near = lineUpEnd(text, was, now, alignEarly(was, now.slice(0, was.length)), false);
+  if (near !== null) return near;
+  const wide = alignEarly(was, now.slice(0, 2 * was.length));
+  const pairs = wide && fillersOnly(earlier, was, text, now, wide);
+  return trusted(pairs) ? lineUpEnd(text, was, now, pairs, true) : null;
+}
+
+/**
+ * Where `text` goes on past a line-up (`pairs`) of the earlier text's tokens (`was`) with its own (`now`): after
+ * the last token that lines up, and as many more as `was` has after the one it lines up with (they were revised),
+ * none past a sentence end. The repeat spans no more tokens than `was` has after the word or so of its own before
+ * it, plus, with `inserted`, the words of its own inside it. Null when the line-up holds less than half of `was`,
+ * or starts later than a word or so in.
+ */
+function lineUpEnd(text: string, was: readonly Token[], now: readonly Token[], pairs: Pairs | null, inserted: boolean): number | null {
+  if (!pairs || pairs.length === 0 || pairs.length < was.length * MIN_MATCHED_SHARE) return null;
   const [firstWas, first] = pairs[0];
   if (sizeOf(now, 0, first) >= MIN_KEPT_WORDS) return null;
   const [lastWas, lastNow] = pairs[pairs.length - 1];
-  // The repeat spans no more tokens than `earlier` has, after the word or so of its own before it, and those of its own inside it.
-  const inside = Math.max(0, lastNow - first - (lastWas - firstWas));
+  const inside = inserted ? Math.max(0, lastNow - first - (lastWas - firstWas)) : 0;
   let next = Math.min(lastNow + 1 + (was.length - 1 - lastWas), first + was.length + inside);
   // A sentence end after the last token that lines up ends the repeat: the words after it are the press's, not revised ones.
   for (let j = lastNow; j < next - 1; j++) {
@@ -268,6 +284,27 @@ function afterRepeat(earlier: string, text: string): number | null {
 /** The token at `j` ends a sentence: its text up to the next token closes with one. */
 function endsSentence(text: string, tokens: readonly Token[], j: number): boolean {
   return j >= 0 && j < tokens.length - 1 && SENTENCE_END.test(text.slice(tokens[j].start, tokens[j + 1].start));
+}
+
+/** Some token in `tokens[from..to)` ends a sentence. */
+function sentenceEndIn(text: string, tokens: readonly Token[], from: number, to: number): boolean {
+  for (let j = from; j < to; j++) if (endsSentence(text, tokens, j)) return true;
+  return false;
+}
+
+/**
+ * A line-up of `earlier` (`was`) in `text` (`now`) up to its first gap that is no filler: more than `MAX_INSERTED`
+ * words of its own, or a sentence end that `earlier` has not there. What follows such a gap is new speech.
+ */
+function fillersOnly(earlier: string, was: readonly Token[], text: string, now: readonly Token[], pairs: Pairs): Pairs {
+  let k = 1;
+  for (; k < pairs.length; k++) {
+    const [i0, j0] = pairs[k - 1];
+    const [i1, j1] = pairs[k];
+    if (j1 - j0 - (i1 - i0) > MAX_INSERTED) break;
+    if (sentenceEndIn(text, now, j0, j1) && !sentenceEndIn(earlier, was, i0, i1)) break;
+  }
+  return pairs.slice(0, k);
 }
 
 /** What a final left standing of the shown text: the earlier stretches before it, what followed it, or both. */

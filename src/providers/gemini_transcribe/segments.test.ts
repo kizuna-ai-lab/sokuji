@@ -619,6 +619,34 @@ describe('TranscriptSegments', () => {
           expect(t.closed()).toEqual(['Oh alpha um uh beta gamma deltas.']);
         });
 
+        /** Press 1 showed `first`; press 2 said it again with "Uh", then `revisedTo`, then press 2 was cancelled: the rows closed. */
+        function after(first: string, revisedTo: string) {
+          const s = setup();
+          s.seg.pressBegan();
+          s.seg.activityStarted();
+          s.seg.interim(first);
+          s.seg.activityEnded();
+          s.seg.pressBegan();
+          s.seg.activityStarted();
+          s.seg.interim(`${first} Uh`);
+          s.seg.interim(revisedTo);
+          s.seg.takeBack();
+          return s.closed();
+        }
+
+        it('a gap of more than a filler or two, or one holding a sentence end, ends the repeat: what follows is the press\'s', () => {
+          expect(after('see you at five', 'see you at fives oh wait not five')).toEqual(['see you at fives']);
+          expect(after('See you at five.', 'See you then. Meet at five')).toEqual(['See you then.']);
+        });
+
+        it('the line-up over the first tokens decides when it can: a later word met again, or a sentence end added inside the repeat, does not move it', () => {
+          expect(after('see you at five', 'see you at the office five thirty')[0]).not.toContain('office');
+          expect(after('see you at five', 'see you at the office at five thirty')[0]).not.toContain('office');
+          expect(after('Hello there my dear friends how are you', 'Hello there. Friends how are doing today')).toEqual([
+            'Hello there. Friends how are doing',
+          ]);
+        });
+
         it('a word of the repeat dropped before its sentence end: the repeat ends there', () => {
           expect(revised('Hello. Good morning').closed()).toEqual(['Hello.']);
         });
