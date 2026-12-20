@@ -169,8 +169,8 @@ describe('TranscriptSegments', () => {
     expect(c.events.find((e) => e.kind === 'text')?.language).toBeUndefined();
   });
 
-  it('takes a segment back and drops later input until activity or the final', () => {
-    const { seg, events } = setup();
+  it('takes a segment back and drops later input until the final', () => {
+    const { seg, events, timers } = setup();
     seg.interim('Hel');
     seg.takeBack();
     expect(events.slice(-2)).toMatchObject([{ kind: 'text', ref: 0, text: '', heard: { pieces: [], stableLen: 0 } }, { kind: 'close', ref: 0 }]);
@@ -178,11 +178,54 @@ describe('TranscriptSegments', () => {
     seg.interim('Hello');
     seg.final('Hello');
     expect(events).toHaveLength(n);
-    seg.takeBack();
-    seg.activityStarted();
+    expect(timers()).toBe(0);
     seg.final('Again');
     expect(events.slice(n).map((e) => e.kind)).toEqual(['open', 'text', 'close']);
     expect(events[events.length - 2]).toMatchObject({ text: 'Again' });
+  });
+
+  it("a press taken back keeps its late final out of a quick re-press: activity does not end the dropping", () => {
+    const { seg, events, timers } = setup();
+    seg.interim('Hel');
+    seg.takeBack();
+    const n = events.length;
+    seg.activityStarted();
+    seg.final('Hello');
+    expect(events).toHaveLength(n);
+    seg.interim('Again');
+    expect(events.slice(n)).toMatchObject([{ kind: 'open', ref: 1 }, { kind: 'text', ref: 1, text: 'Again' }]);
+    seg.stop();
+    expect(timers()).toBe(0);
+  });
+
+  it('stops dropping FINAL_STALL_MS after a take-back when no final comes', () => {
+    const { seg, events, clock, timers } = setup();
+    seg.interim('Hel');
+    seg.takeBack();
+    const n = events.length;
+    seg.activityStarted();
+    clock.advance(FINAL_STALL_MS - 1);
+    seg.interim('Nex');
+    expect(events).toHaveLength(n);
+    clock.advance(1);
+    seg.interim('Next');
+    expect(events.slice(n)).toMatchObject([{ kind: 'open', ref: 1 }, { kind: 'text', ref: 1, text: 'Next' }]);
+    seg.stop();
+    expect(timers()).toBe(0);
+  });
+
+  it("a take-back's timer ends with abandon and with stop", () => {
+    const a = setup();
+    a.seg.takeBack();
+    expect(a.timers()).toBe(1);
+    a.seg.abandon();
+    expect(a.timers()).toBe(0);
+    a.seg.interim('Next');
+    expect(a.texts()).toEqual(['Next']);
+    const b = setup();
+    b.seg.takeBack();
+    b.seg.stop();
+    expect(b.timers()).toBe(0);
   });
 
   it('takes a segment back when the final is empty', () => {

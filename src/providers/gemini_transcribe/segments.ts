@@ -85,9 +85,11 @@ export class TranscriptSegments {
   private sent = '';
   private boundary = false;
   private stalled = '';
+  /** A press was taken back: what comes until its final, or until `FINAL_STALL_MS` without one, is that press's. */
   private dropping = false;
   private stopped = false;
   private cancelStall: (() => void) | null = null;
+  private cancelDropping: (() => void) | null = null;
 
   constructor(o: { sink: Sink; refs: RefCounter; clock: Clock; detected: boolean }) {
     this.sink = o.sink;
@@ -130,7 +132,7 @@ export class TranscriptSegments {
     }
     this.clearStall();
     if (this.dropping) {
-      this.dropping = false;
+      this.endDropping();
       this.resetText();
       return;
     }
@@ -145,10 +147,13 @@ export class TranscriptSegments {
     this.closeSegment();
   }
 
+  /**
+   * Speech begins. It does not end a take-back's dropping: a quick re-press would otherwise show the cancelled
+   * press's final, which comes about 0.4 s after its release, as a row of its own.
+   */
   activityStarted(): void {
     if (this.stopped) return;
     this.clearStall();
-    this.dropping = false;
   }
 
   activityEnded(): void {
@@ -163,12 +168,18 @@ export class TranscriptSegments {
     }, FINAL_STALL_MS);
   }
 
+  /** A cancelled press: its segment taken back, and what follows dropped until its final, or for `FINAL_STALL_MS` when none comes. */
   takeBack(): void {
     if (this.stopped) return;
     this.clearStall();
     if (this.ref !== null) this.emitTakeBack();
     this.resetText();
+    this.endDropping();
     this.dropping = true;
+    this.cancelDropping = this.clock.setTimeout(() => {
+      this.cancelDropping = null;
+      this.dropping = false;
+    }, FINAL_STALL_MS);
   }
 
   abandon(): void {
@@ -176,12 +187,13 @@ export class TranscriptSegments {
     this.clearStall();
     if (this.ref !== null) this.closeSegment();
     this.resetText();
-    this.dropping = false;
+    this.endDropping();
   }
 
   stop(): void {
     this.stopped = true;
     this.clearStall();
+    this.endDropping();
   }
 
   private ensureOpen(): void {
@@ -212,5 +224,11 @@ export class TranscriptSegments {
   private clearStall(): void {
     this.cancelStall?.();
     this.cancelStall = null;
+  }
+
+  private endDropping(): void {
+    this.dropping = false;
+    this.cancelDropping?.();
+    this.cancelDropping = null;
   }
 }
