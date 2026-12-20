@@ -582,6 +582,36 @@ describe('the Gemini Transcribe handover: a press cancelled after a forced switc
     expect(checkConformance(h.log, MANUAL)).toEqual([]);
   });
 
+  it("with the press's START not yet come on the retiring connection, drops what follows that START there; the earlier row closes at retirement", async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    const old = h.socket();
+    h.session.beginTurn();
+    old.receive(SERVER.activity('ACTIVITY_START'));
+    old.receive(SERVER.interim('A long'));
+    h.session.endTurn();
+    h.clock.advance(HANDOVER_AT_MS);
+    const spare = h.socket();
+    await answer(spare);
+    h.clock.advance(FORCE_AT_MS - HANDOVER_AT_MS - 10);
+    h.session.beginTurn();
+    h.clock.advance(10);
+    expect(h.frames('session.handover')).toEqual([BEGIN, FORCED]);
+    h.session.cancelTurn();
+    old.receive(SERVER.activity('ACTIVITY_START'));
+    old.receive(SERVER.interim('Uh'));
+    old.receive(SERVER.final('Uh.'));
+    expect(content(h)).toEqual([
+      ['segmentOpened', { ref: 0, side: 'source' }],
+      ['segmentText', { ref: 0, text: 'A long' }],
+    ]);
+    h.clock.advance(RETIRE_MS);
+    expect(old.closedByClient).not.toBeNull();
+    expect(last(h.of('segmentClosed')).payload).toEqual({ ref: 0 });
+    expect(h.of('segmentText')).toHaveLength(1);
+    unannounced(h);
+    expect(checkConformance(h.log, MANUAL)).toEqual([]);
+  });
+
   it("leaves alone a connection retired from before the press: a cancel takes back only what the press said", async () => {
     const h = await liveTranscribe({ context: MANUAL });
     const old = h.socket();
