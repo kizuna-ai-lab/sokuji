@@ -279,19 +279,25 @@ function keptTail(shown: string, shownTokens: readonly Token[], finalTokens: rea
 /**
  * The text a segment closes with when its final comes, and the stretches it leaves open (`ends`: where each earlier
  * stretch ends in `shown`). A final is for the stretches up to the one its last matched word is in, the line-up as
- * late in the shown text as it goes (the latest stretch it reaches: a short final whose words an earlier stretch says
- * too is the last stretch's); the later stretches are not its, and are left open when they hold a word. A final that
- * ends with words of its own is for every stretch, as those words may say the later ones again. A weak line-up leaves
- * nothing open.
+ * early in the shown text as it goes, so a later stretch saying its last word again is not its. But when its words
+ * fit wholly in later stretches (the line-up as late as it goes, trusted, begins after that stretch), it is for those,
+ * up to that line-up's last match: a short final whose words an earlier stretch says too is the last stretch's. The
+ * later stretches are not its, and are left open when they hold a word. A final that ends with words of its own after
+ * that match is for every stretch, as those words may say the later ones again. With no early line-up to trust,
+ * nothing is left open.
  */
 function closingText(shown: string, ends: readonly number[], final: string): Closing & { open: LeftOpen | null } {
   let stretch = ends.length;
   if (ends.length > 0) {
     const shownTokens = tokensOf(shown);
     const finalTokens = tokensOf(final);
-    const late = alignLate(finalTokens, shownTokens);
-    if (trusted(late)) {
-      const [finalLast, shownLast] = late[late.length - 1];
+    const early = alignEarly(finalTokens, shownTokens);
+    if (trusted(early)) {
+      const late = alignLate(finalTokens, shownTokens);
+      const stretchOf = (pair: [number, number]) => stretchAt(ends, shownTokens[pair[1]].start);
+      const earlyStretch = stretchOf(early[early.length - 1]);
+      const lineUp = trusted(late) && stretchOf(late[0]) > earlyStretch ? late : early;
+      const [finalLast, shownLast] = lineUp[lineUp.length - 1];
       if (sizeOf(finalTokens, finalLast + 1) < MIN_KEPT_WORDS) stretch = stretchAt(ends, shownTokens[shownLast].start);
     }
   }

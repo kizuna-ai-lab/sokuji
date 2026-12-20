@@ -515,6 +515,26 @@ describe('TranscriptSegments: a final against what the segment shows', () => {
       ]);
     });
 
+    it.each([
+      ['Did you finish it?', 'Yes, I finished it', 'Yes, I finished it yesterday.'],
+      ['We publish on Wednesday.', 'Okay, Wednesday', 'Okay, Wednesday works for me.'],
+      ['Can you send me the notes?', 'Sure, I will send the notes', 'Sure, I will send the notes after lunch.'],
+      ['Can we ship it on Friday?', 'Yes, Friday', 'Yes, Friday is fine.'],
+      // Its words lined up as late as they go spread over both stretches: that line-up is not to be trusted.
+      ['We publish on Wednesday.', 'Agreed. I will update all of the notes before Wednesday', 'Agreed. I will update all of the notes before Wednesday morning.'],
+    ])('a late final for "%s", its last word said again in the next stretch ("%s"), is still that stretch\'s alone', (first, second, secondFinal) => {
+      const { seg, closed } = setup();
+      seg.interim(first);
+      seg.activityEnded();
+      seg.activityStarted();
+      seg.interim(second);
+      seg.final(first);
+      expect(closed()).toEqual([first]);
+      expect(seg.open).toBe(true);
+      seg.final(secondFinal);
+      expect(closed()).toEqual([first, secondFinal]);
+    });
+
     /** Two stretches shown, the speech ended, then a final for the last whose words the first says too. */
     function repeatedWords(first: string, second: string, final: string) {
       const s = setup();
