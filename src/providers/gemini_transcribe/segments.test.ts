@@ -487,6 +487,39 @@ describe('TranscriptSegments', () => {
         expect(events).toHaveLength(n);
       });
 
+      it("a first interim saying the earlier press's text again: only what follows that repeat is the cancelled press's", () => {
+        const { seg, events, texts, closed } = setup();
+        seg.pressBegan();
+        seg.activityStarted();
+        seg.interim('Hello there.');
+        seg.activityEnded();
+        seg.pressBegan();
+        seg.activityStarted();
+        seg.interim('Hello there. Good');
+        seg.takeBack();
+        expect(texts()).toEqual(['Hello there.', 'Hello there. Good', 'Hello there.']);
+        expect(closed()).toEqual(['Hello there.']);
+        expect(seg.open).toBe(false);
+        const n = events.length;
+        seg.final('Hello there. Good.');
+        expect(events).toHaveLength(n);
+      });
+
+      it("a later interim saying the earlier press's text again keeps the press's own start after the repeat", () => {
+        const { seg, texts, closed } = setup();
+        seg.pressBegan();
+        seg.activityStarted();
+        seg.interim('We publish on Wednesday.');
+        seg.activityEnded();
+        seg.pressBegan();
+        seg.activityStarted();
+        seg.interim('Uh');
+        seg.interim('We publish on Wednesday. Uh, wait');
+        seg.takeBack();
+        expect(last(texts())).toBe('We publish on Wednesday.');
+        expect(closed()).toEqual(['We publish on Wednesday.']);
+      });
+
       it('the next speech ends the drop: a re-press shows in a row of its own', () => {
         const { seg, events, closed, timers } = cancelledAfterHello('uh');
         const n = events.length;

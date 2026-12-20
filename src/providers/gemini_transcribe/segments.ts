@@ -416,10 +416,9 @@ export class TranscriptSegments {
       this.boundary = false;
       if (this.shown.length > this.committedLength()) this.ends.push(this.shown.length);
     }
-    const shown = this.withInterim(t);
+    const { shown, pressFrom } = this.withInterim(t);
     this.shown = shown;
-    // A press's words begin where its first interim lands; one saying earlier stretches again takes their place.
-    this.pressFrom = this.pressPending ? this.committedLength() : Math.min(this.pressFrom, this.committedLength());
+    this.pressFrom = pressFrom;
     this.pressPending = false;
     this.ensureOpen();
     if (shown !== this.sent) {
@@ -563,19 +562,26 @@ export class TranscriptSegments {
   /**
    * The shown text with the last stretch's interim `t`: after the earlier stretches, less the word or so it repeats of
    * them. An interim that says the earlier stretches again from one of their starts (its interims did not restart)
-   * takes their place from there, and they are one stretch with it.
+   * takes their place from there, and they are one stretch with it. Also where the last press's words begin in it: a
+   * press's first interim begins them where it lands; one saying the text before them again keeps that text the
+   * earlier press's, so they begin after its repeat (where it lands when the repeat is too loose to place them).
    */
-  private withInterim(t: string): string {
+  private withInterim(t: string): { shown: string; pressFrom: number } {
     const committed = this.shown.slice(0, this.committedLength());
     for (let k = 0; k < this.ends.length; k++) {
       const from = k === 0 ? 0 : this.ends[k - 1];
       const earlier = committed.slice(from).trim();
       if (sizeOf(tokensOf(earlier)) >= MIN_KEPT_WORDS && repeatEnd(earlier, t) !== null) {
         this.ends = this.ends.slice(0, k);
-        return joinText(committed.slice(0, from), t);
+        const shown = joinText(committed.slice(0, from), t);
+        if (this.pressFrom <= from) return { shown, pressFrom: this.pressPending ? from : this.pressFrom };
+        const before = committed.slice(from, this.pressFrom).trim();
+        const end = before ? repeatEnd(before, t) : null;
+        return { shown, pressFrom: end === null ? from : shown.length - t.length + end };
       }
     }
-    return joinText(committed, dropOverlap(committed, t));
+    const shown = joinText(committed, dropOverlap(committed, t));
+    return { shown, pressFrom: this.pressPending ? committed.length : Math.min(this.pressFrom, committed.length) };
   }
 
   private ensureOpen(): void {
@@ -615,7 +621,7 @@ export class TranscriptSegments {
    */
   private closeEarlierText(): void {
     if (this.pressFrom < this.shown.length) {
-      this.shown = this.shown.slice(0, this.pressFrom);
+      this.shown = this.shown.slice(0, this.pressFrom).trimEnd();
       if (this.shown !== this.sent) {
         this.sent = this.shown;
         this.sink.segmentText({ ref: this.ref!, text: this.shown });
