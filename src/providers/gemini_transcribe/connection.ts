@@ -20,9 +20,18 @@ export interface LiveConnection {
 }
 
 export interface ConnectionHandlers {
+  /** The setup was answered: said before the promise resolves, so the caller holds the connection within the same task. */
+  ready?(connection: LiveConnection): void;
   message(m: GeminiServerMessage): void;
   /** An unasked close after the setup was answered. */
   closed(code: number, reason: string): void;
+}
+
+/** The server closed the socket before it answered the setup: the start's refusal, with the close it came in, for a reconnect to read as a live close. */
+export class SetupClosedError extends AdapterStartError {
+  constructor(message: string, code: string, readonly close: { code: number; reason: string }) {
+    super(message, code, { detail: message });
+  }
 }
 
 /** Hears nothing more from a socket that has been moved on from. */
@@ -87,6 +96,7 @@ export function openLiveConnection(o: {
       cancelTimeout();
       signal.removeEventListener('abort', onAbort);
       if (error === undefined) {
+        handlers.ready?.(connection);
         resolve(connection);
         return;
       }
@@ -132,7 +142,7 @@ export function openLiveConnection(o: {
     ws.onclose = (event: CloseEvent) => {
       if (!settled) {
         const words = `[Gemini ${event.code}] ${event.reason || 'the connection closed before the setup was answered'}`;
-        settle(new AdapterStartError(words, closeFailureCode(event.code, event.reason), { detail: words }));
+        settle(new SetupClosedError(words, closeFailureCode(event.code, event.reason), { code: event.code, reason: event.reason }));
         return;
       }
       if (ended) return;

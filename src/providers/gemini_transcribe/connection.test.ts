@@ -3,7 +3,7 @@ import { AdapterStartError } from '../../lib/contract/adapter';
 import { fakeSockets } from '../../lib/contract/testing/fakeSocket';
 import { trackedClock } from '../../lib/contract/testing/trackedClock';
 import { flush } from '../../lib/contract/testing/drive';
-import { openLiveConnection, SETUP_TIMEOUT_MS, type LiveConnection } from './connection';
+import { openLiveConnection, SETUP_TIMEOUT_MS, SetupClosedError, type LiveConnection } from './connection';
 
 const KEY = 'AIza-secret-key';
 const SETUP = '{"setup":{"model":"models/m"}}';
@@ -79,6 +79,9 @@ describe('openLiveConnection', () => {
     expect(e.code).toBe('auth');
     expect(e.message).toBe('[Gemini 1008] API key not valid. Please pass a valid API key.');
     expect(e.params).toEqual({ detail: e.message });
+    // The close it came in, for a reconnect to judge as a live close.
+    expect(e).toBeInstanceOf(SetupClosedError);
+    expect((e as SetupClosedError).close).toEqual({ code: 1008, reason: 'API key not valid. Please pass a valid API key.' });
 
     p = r.open();
     r.sockets.last().open();
@@ -111,6 +114,28 @@ describe('openLiveConnection', () => {
     e = await failure(p);
     expect(e.code).toBe('server');
     expect(r.timers()).toBe(0);
+  });
+
+  it('hands the connection to ready() as the setup is answered, before the promise resolves; never on a refusal', async () => {
+    const sockets = fakeSockets();
+    const { clock } = trackedClock();
+    const held: LiveConnection[] = [];
+    const open = () => openLiveConnection({
+      openSocket: sockets.create as never, apiKey: KEY, setup: SETUP, clock, signal: new AbortController().signal,
+      frame: vi.fn(), handlers: { ready: (c) => held.push(c), message: vi.fn(), closed: vi.fn() },
+    });
+    const p = open();
+    sockets.last().open();
+    sockets.last().receive(SETUP_COMPLETE);
+    expect(held).toHaveLength(1);
+    expect(held[0].live).toBe(true);
+    expect(await p).toBe(held[0]);
+
+    const refused = open();
+    sockets.last().open();
+    sockets.last().serverClose(1007, 'bad frame');
+    await refused.catch(() => {});
+    expect(held).toHaveLength(1);
   });
 
   it('rejects with the reason on abort, closing the socket at once', async () => {

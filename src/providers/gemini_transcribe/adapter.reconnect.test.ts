@@ -2,7 +2,7 @@
  * Gemini Transcribe's reconnect: a connection that drops while live comes
  * back through the shared reconnector, on the same key and setup; which
  * closes reconnect and which end the leg; what the gap does to the open
- * segment, the audio and a held press; the give-ups; the network's return;
+ * segment, the audio and push-to-talk's presses; the give-ups; the network's return;
  * a stop during the attempts; a close heard right behind the setup's
  * answer. On `FakeSocket` and a virtual clock: no network, no fake timers.
  */
@@ -181,6 +181,110 @@ describe('the Gemini Transcribe adapter reconnects', () => {
     expect(h.frameTypes('out')).toEqual(['session.opened', 'realtime_input.activity_start']);
   });
 
+  it("a press released during the gap: its tail goes up inside its own activity on the new socket", async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    h.session.beginTurn();
+    h.session.appendAudio(chunk(1));
+    h.socket().serverClose(1011);
+    await flush();
+    const tail = chunk(2);
+    h.session.appendAudio(tail);
+    h.session.endTurn();
+    await comeBack(h);
+    expect(h.socket().sent).toEqual([setupFrame(h.config), ACTIVITY_START, audioFrame(tail), ACTIVITY_END]);
+    expect(h.frameTypes('out')).toEqual(['session.opened', 'realtime_input.activity_start', 'realtime_input.activity_start', 'realtime_input.activity_end']);
+    expect(checkConformance(h.log, MANUAL)).toEqual([]);
+  });
+
+  it('a press made and released in the gap goes up as one activity; a tap with no audio sends nothing', async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    h.socket().serverClose(1011);
+    await flush();
+    h.session.beginTurn();
+    h.session.endTurn();
+    const words = chunk(3);
+    h.session.beginTurn();
+    h.session.appendAudio(words);
+    h.session.endTurn();
+    await comeBack(h);
+    expect(h.socket().sent).toEqual([setupFrame(h.config), ACTIVITY_START, audioFrame(words), ACTIVITY_END]);
+  });
+
+  it('two presses in one gap, the last still held, go up as two activities, the last left open', async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    h.session.beginTurn();
+    h.socket().serverClose(1011);
+    await flush();
+    const [a, b, c] = [chunk(1), chunk(2), chunk(3)];
+    h.session.appendAudio(a);
+    h.session.endTurn();
+    h.session.beginTurn();
+    h.session.appendAudio(b);
+    await comeBack(h);
+    expect(h.socket().sent).toEqual([setupFrame(h.config), ACTIVITY_START, audioFrame(a), ACTIVITY_END, ACTIVITY_START, audioFrame(b)]);
+    h.session.appendAudio(c);
+    h.session.endTurn();
+    expect(h.socket().sent.slice(-2)).toEqual([audioFrame(c), ACTIVITY_END]);
+    expect(checkConformance(h.log, MANUAL)).toEqual([]);
+  });
+
+  it("a press cancelled in the gap: nothing of it goes up, whether it began before the drop or in the gap", async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    h.session.beginTurn();
+    h.socket().serverClose(1011);
+    await flush();
+    h.session.appendAudio(chunk(1));
+    h.session.cancelTurn();
+    h.session.beginTurn();
+    h.session.appendAudio(chunk(2));
+    h.session.cancelTurn();
+    const kept = chunk(3);
+    h.session.beginTurn();
+    h.session.appendAudio(kept);
+    h.session.endTurn();
+    await comeBack(h);
+    expect(h.socket().sent).toEqual([setupFrame(h.config), ACTIVITY_START, audioFrame(kept), ACTIVITY_END]);
+    expect(checkConformance(h.log, MANUAL)).toEqual([]);
+  });
+
+  it('a release or a cancel after the close but before it is heard is kept with its audio as the gap\'s', async () => {
+    const released = await liveTranscribe({ context: MANUAL });
+    released.session.beginTurn();
+    // Closing: the socket is no longer open, its close not yet heard.
+    released.socket().serverClose(1011);
+    const tail = chunk(1);
+    released.session.appendAudio(tail);
+    released.session.endTurn();
+    await flush();
+    await comeBack(released);
+    expect(released.socket().sent).toEqual([setupFrame(released.config), ACTIVITY_START, audioFrame(tail), ACTIVITY_END]);
+
+    const cancelled = await liveTranscribe({ context: MANUAL });
+    cancelled.session.beginTurn();
+    cancelled.socket().serverClose(1011);
+    cancelled.session.appendAudio(chunk(1));
+    cancelled.session.cancelTurn();
+    await flush();
+    await comeBack(cancelled);
+    expect(cancelled.socket().sent).toEqual([setupFrame(cancelled.config)]);
+  });
+
+  it('past 10 s only audio is cut, never a press\'s start or end; a press left with no audio goes', async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    h.socket().serverClose(1011);
+    await flush();
+    h.session.beginTurn();
+    h.session.appendAudio(chunk(1));
+    h.session.endTurn();
+    h.session.beginTurn();
+    // 12 s held: the first press's audio and the first 2 s of this one are cut.
+    const held = Array.from({ length: 120 }, (_, i) => chunk(i + 2));
+    for (const pcm of held) h.session.appendAudio(pcm);
+    h.session.endTurn();
+    await comeBack(h);
+    expect(h.socket().sent).toEqual([setupFrame(h.config), ACTIVITY_START, ...held.slice(20).map(audioFrame), ACTIVITY_END]);
+  });
+
   it.each([
     [1008, KEY_REFUSED, 'auth'],
     [1011, KEY_REFUSED, 'auth'],
@@ -229,6 +333,38 @@ describe('the Gemini Transcribe adapter reconnects', () => {
     await flush();
     expect(h.sockets.all).toHaveLength(2);
     expect(checkConformance(h.log, AUTO_CTX)).toEqual([]);
+  });
+
+  it("an attempt whose setup is closed as a live connection's close would end the leg gives up at once as the connection lost; a transport close there is retried", async () => {
+    const h = await liveTranscribe();
+    h.socket().serverClose(1011);
+    await flush();
+    h.socket().open();
+    h.socket().serverClose(1007, 'Request contains an invalid argument.');
+    await flush();
+    expect(h.of('failed').map((e) => e.payload)).toEqual([{
+      code: 'connection_lost',
+      message: '[Gemini 1007] Request contains an invalid argument.',
+      drop: dropOf(1011),
+      giveUp: { attempts: 1, reason: 'refused', errorCode: 'connection_lost' },
+    }]);
+    expect(h.timers()).toBe(0);
+    h.clock.advance(RECONNECT_BUDGET_MS);
+    await flush();
+    expect(h.sockets.all).toHaveLength(2);
+    expect(checkConformance(h.log, AUTO_CTX)).toEqual([]);
+
+    const g = await liveTranscribe();
+    g.socket().serverClose(1011);
+    await flush();
+    g.socket().open();
+    g.socket().serverClose(1011, 'Internal error');
+    await flush();
+    expect(g.of('failed')).toEqual([]);
+    expect(g.frames('session.reconnect_failed')).toEqual([{ attempt: 1, message: '[Gemini 1011] Internal error' }]);
+    g.clock.advance(250);
+    await flush();
+    expect(g.sockets.all).toHaveLength(3);
   });
 
   it(`a failed attempt is followed by the next on the shared ladder, each on the same key; at ${RECONNECT_BUDGET_MS / 1000} s the leg fails in the last attempt's words`, async () => {
@@ -335,6 +471,28 @@ describe('the Gemini Transcribe adapter reconnects: a stop during the attempts',
     await flush();
     expect(h.sockets.all).toHaveLength(2);
     expect(attempt.sent).toEqual(opened ? [setupFrame(h.config)] : []);
+    expect(h.log).toHaveLength(n);
+  });
+
+  it.each([0, 1, 2])("closes an attempt's socket whose setup was just answered, %i microtask(s) on, before stop() returns", async (ticks) => {
+    const h = await liveTranscribe();
+    h.socket().serverClose(1011);
+    await flush();
+    const attempt = h.socket();
+    attempt.open();
+    attempt.receive(SERVER.setupComplete());
+    for (let i = 0; i < ticks; i++) await Promise.resolve();
+    const n = h.log.length;
+    const stopping = h.session.stop();
+    expect(attempt.closedByClient).toEqual({ code: 1000, reason: undefined });
+    expect(h.timers()).toBe(0);
+    await stopping;
+    await flush();
+    h.session.appendAudio(chunk(1));
+    h.clock.advance(60_000);
+    await flush();
+    expect(h.sockets.all).toHaveLength(2);
+    expect(attempt.sent).toEqual([setupFrame(h.config)]);
     expect(h.log).toHaveLength(n);
   });
 

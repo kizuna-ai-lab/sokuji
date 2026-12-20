@@ -6,9 +6,10 @@
  * the setup, so a refused key or model rejects it in words. A connection
  * that closes unasked is judged by `dropAction`: a transport close comes
  * back through the shared reconnector, a new connection with the same key
- * and setup, the audio said meanwhile (up to `BACKLOG_SAMPLES`) going up on
- * it first; a refused key or a spent quota fails the leg at once, as does
- * any other close. Every timer reads the request's clock, and nothing is
+ * and setup, the audio said meanwhile (up to `BACKLOG_SAMPLES`) and the
+ * presses made or released meanwhile going up on it first, in order; a
+ * refused key or a spent quota fails the leg at once, as does any other
+ * close. Every timer reads the request's clock, and nothing is
  * said but through events.
  */
 import { AdapterStartError, type Adapter, type AdapterEvents, type AdapterSession, type StartRequest } from '../../lib/contract/adapter';
@@ -17,7 +18,7 @@ import { describeCause } from '../../lib/diagnostics/describeCause';
 import { closeCodeAction, createReconnector, type AttemptResult, type DropInfo, type GiveUp, type Reconnector } from '../../lib/session/reconnect';
 import { nativeSocket, type OpenSocket } from '../gemini/socket';
 import type { GeminiTranscribeConfig } from './config';
-import { openLiveConnection, type LiveConnection } from './connection';
+import { openLiveConnection, SetupClosedError, type LiveConnection } from './connection';
 import { TranscriptSegments, type RefCounter } from './segments';
 import type { GeminiCredentials } from './settings';
 import { ACTIVITY_END, ACTIVITY_START, audioFrame, closeFailureCode, setupFrame, type GeminiServerMessage } from './wire';
@@ -47,6 +48,13 @@ export function dropAction(code: number, reason: string): 'reconnect' | 'auth' |
   if (cause === 'auth' || cause === 'rate_limit') return cause;
   return closeCodeAction(code);
 }
+
+/**
+ * What waits for the next connection while none is live, in order: the audio, and push-to-talk's turn markers —
+ * `'start'` and `'end'` for an `activityStart` / `activityEnd` not yet sent. Under manual turns Gemini transcribes
+ * only inside an activity, so a press's audio goes up between its own markers.
+ */
+type Kept = Int16Array | 'start' | 'end';
 
 /** One connection and the segments its transcriptions build: each connection's words land in its own segments. */
 interface Link {
@@ -79,9 +87,13 @@ class GeminiTranscribeSession {
   private drop: DropInfo | null = null;
   /** Why this drop's last attempt failed, in words: what the leg's failure says at a give-up. */
   private lastFailure: string | null = null;
-  /** The audio said while no connection was live, oldest first, at most `BACKLOG_SAMPLES` in all. */
-  private backlog: Int16Array[] = [];
+  /** What was said while no connection was live, oldest first: at most `BACKLOG_SAMPLES` of audio in all, every marker kept. */
+  private backlog: Kept[] = [];
   private backlogSamples = 0;
+  /** Manual turns: an `activityStart` went up on the connection in use and its `activityEnd` has not. */
+  private activityOpen = false;
+  /** Connections whose setup was answered that nothing has taken up yet (an attempt's, before its code resumes): a stop closes them too. */
+  private readonly answered = new Set<LiveConnection>();
 
   constructor(private readonly request: TranscribeRequest, private readonly events: AdapterEvents, private readonly openSocket: OpenSocket) {
     this.reconnector = createReconnector({
@@ -145,6 +157,7 @@ class GeminiTranscribeSession {
         signal,
         frame: (direction, type, payload) => this.frame(direction, type, payload),
         handlers: {
+          ready: (connection) => this.answered.add(connection),
           message: (m) => this.heard(segments, m),
           // A close can land before the code awaiting this connection makes it the one in use: kept for `adopt`.
           closed: (code, reason) => {
@@ -163,6 +176,7 @@ class GeminiTranscribeSession {
 
   /** Makes `link` the connection in use; a close it heard before that is its drop now. False when it dropped so. */
   private adopt(link: Link): boolean {
+    this.answered.delete(link.connection);
     this.current = link;
     const early = link.closedEarly();
     if (early) this.closed(link, early.code, early.reason);
@@ -184,16 +198,67 @@ class GeminiTranscribeSession {
     }
     this.backlog.push(pcm);
     this.backlogSamples += pcm.length;
+    // Past the limit the oldest audio goes; a marker never does.
     while (this.backlogSamples > BACKLOG_SAMPLES) {
       const excess = this.backlogSamples - BACKLOG_SAMPLES;
-      const oldest = this.backlog[0];
+      const at = this.backlog.findIndex((k) => typeof k !== 'string');
+      const oldest = this.backlog[at] as Int16Array;
       if (oldest.length <= excess) {
-        this.backlog.shift();
+        this.backlog.splice(at, 1);
         this.backlogSamples -= oldest.length;
       } else {
-        this.backlog[0] = oldest.subarray(excess);
+        this.backlog[at] = oldest.subarray(excess);
         this.backlogSamples -= excess;
       }
+    }
+  }
+
+  /** `activityStart` on the live connection, framed; kept in order with the audio while none is live. */
+  private startActivity(): void {
+    if (this.send(ACTIVITY_START)) {
+      this.activityOpen = true;
+      this.frame('out', 'realtime_input.activity_start');
+    } else {
+      this.backlog.push('start');
+    }
+  }
+
+  /** `activityEnd` on the live connection, framed; kept in order with the audio while none is live, unless the press was cancelled. */
+  private endActivity(cancelled: boolean): void {
+    if (this.send(ACTIVITY_END)) {
+      this.activityOpen = false;
+      this.frame('out', 'realtime_input.activity_end', cancelled ? { cancelled: true } : undefined);
+    } else if (cancelled) {
+      this.dropCancelledPress();
+    } else {
+      this.backlog.push('end');
+    }
+  }
+
+  /**
+   * A press cancelled while no connection is live: its kept audio goes, with its `'start'`, so nothing of it goes up
+   * (its segment was taken back already). Its audio is what was kept after the last marker; when that marker is not
+   * its `'start'`, its `activityStart` went up on the connection that is going, and nothing opens it again.
+   */
+  private dropCancelledPress(): void {
+    let from = this.backlog.length;
+    while (from > 0 && typeof this.backlog[from - 1] !== 'string') from -= 1;
+    if (from > 0 && this.backlog[from - 1] === 'start') from -= 1;
+    else this.activityOpen = false;
+    for (const k of this.backlog.splice(from)) if (typeof k !== 'string') this.backlogSamples -= k.length;
+  }
+
+  /** The kept audio and markers go up on the connection that came back, in order; a press left with no audio between its markers goes. */
+  private sendKept(): void {
+    const kept = this.backlog;
+    this.backlog = [];
+    this.backlogSamples = 0;
+    for (let i = 0; i < kept.length; i += 1) {
+      const k = kept[i];
+      if (k === 'start' && kept[i + 1] === 'end') i += 1;
+      else if (k === 'start') this.startActivity();
+      else if (k === 'end') this.endActivity(false);
+      else this.appendAudio(k);
     }
   }
 
@@ -223,12 +288,12 @@ class GeminiTranscribeSession {
   /**
    * A press: `activityStart`. Manual turns only. The segments' stretches follow the server's voice activity, not
    * the key: the server says it in order with its transcriptions, so a cancelled press's late words come before
-   * the re-press's speech is said to begin. A press while no connection is live goes up on the next one.
+   * the re-press's speech is said to begin. While no connection is live the press is kept with the audio.
    */
   private beginTurn(): void {
     if (this.ended || !this.request.config.manual || this.pressed) return;
     this.pressed = true;
-    if (this.send(ACTIVITY_START)) this.frame('out', 'realtime_input.activity_start');
+    this.startActivity();
   }
 
   /** A release: `activityEnd`. A cancel also takes the press's segment back, and its late final with it. */
@@ -236,7 +301,7 @@ class GeminiTranscribeSession {
     if (this.ended || !this.request.config.manual || !this.pressed) return;
     this.pressed = false;
     if (cancelled) this.current?.segments.takeBack();
-    if (this.send(ACTIVITY_END)) this.frame('out', 'realtime_input.activity_end', cancelled ? { cancelled: true } : undefined);
+    this.endActivity(cancelled);
   }
 
   /**
@@ -269,6 +334,11 @@ class GeminiTranscribeSession {
   private dropped(link: Link, code: number): void {
     this.release(link);
     this.current = null;
+    // The press open on the dropped connection opens again on the next, ahead of what it kept.
+    if (this.activityOpen) {
+      this.backlog.unshift('start');
+      this.activityOpen = false;
+    }
     const drop: DropInfo = { cause: 'close', closeCode: code, retryable: true, managed: false };
     if (this.reconnector.active) {
       this.reconnector.dropped(drop);
@@ -282,6 +352,7 @@ class GeminiTranscribeSession {
 
   /** A connection done with: its open segment closed as it stands, nothing more said from it, its socket closed. */
   private release(link: Link): void {
+    this.answered.delete(link.connection);
     link.segments.abandon();
     link.segments.stop();
     link.connection.close();
@@ -290,8 +361,9 @@ class GeminiTranscribeSession {
   /**
    * One reconnect attempt: a connection with the start's key and setup, opened on a signal that either the
    * reconnector's (the budget's end, a stop) or the session's own abort ends, so a stop closes a socket still
-   * opening before it returns. Made current, a press held is opened on it and the audio kept goes up first, in
-   * order. A refused key or a spent quota at its setup stops the attempts; any other failure lets the next follow.
+   * opening before it returns. Made current, what was kept goes up on it first, in order. A setup refused as a live
+   * connection's close would end the leg (`dropAction`) stops the attempts, as does a refused key or a spent quota;
+   * any other failure lets the next attempt follow.
    */
   private async attempt(signal: AbortSignal): Promise<AttemptResult> {
     // An answer nobody reads; it leaves the last failure's words as they were.
@@ -314,9 +386,11 @@ class GeminiTranscribeSession {
       if (signal.aborted || this.ended) return abandoned;
       const code = error instanceof AdapterStartError ? error.code : 'network';
       const message = describeCause(error);
-      if (code === 'auth' || code === 'rate_limit') {
+      // Another attempt would only hear the same answer.
+      const ends = error instanceof SetupClosedError && dropAction(error.close.code, error.close.reason) === 'end';
+      if (code === 'auth' || code === 'rate_limit' || ends) {
         this.lastFailure = message;
-        return { ok: false, final: true, reason: 'refused', code, message };
+        return { ok: false, final: true, reason: 'refused', code: ends ? LOST : code, message };
       }
       return failed(code, message);
     } finally {
@@ -329,11 +403,7 @@ class GeminiTranscribeSession {
     }
     // It dropped right behind its setup's answer (`adopt` made that its drop): the next attempt follows.
     if (!this.adopt(link)) return failed(LOST, 'The new connection dropped as it opened.');
-    if (this.pressed && this.send(ACTIVITY_START)) this.frame('out', 'realtime_input.activity_start');
-    const kept = this.backlog;
-    this.backlog = [];
-    this.backlogSamples = 0;
-    for (const pcm of kept) this.appendAudio(pcm);
+    this.sendKept();
     return { ok: true, reissued: false, reissueMs: 0 };
   }
 
@@ -362,6 +432,10 @@ class GeminiTranscribeSession {
     this.controller.abort(new Error('The session stopped.'));
     this.backlog = [];
     this.backlogSamples = 0;
+    this.activityOpen = false;
+    // Answered, not yet taken up: closed here, as the code awaiting it will only resume after this returns.
+    for (const connection of this.answered) connection.close();
+    this.answered.clear();
     const link = this.current;
     this.current = null;
     link?.connection.close();
