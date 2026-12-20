@@ -303,6 +303,32 @@ describe('the Gemini Transcribe adapter: manual turns', () => {
     expect(h.content().slice(n).map((e) => e.payload)).toEqual([{ ref: 1, side: 'source' }, { ref: 1, text: 'Again' }]);
   });
 
+  it("a press cancelled while the press before it still awaits its final leaves that press's row: its final closes it, and only the cancelled press's late final is dropped", async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    h.session.beginTurn();
+    h.socket().receive(SERVER.activity('ACTIVITY_START'));
+    h.socket().receive(SERVER.interim('Hello'));
+    h.session.endTurn();
+    h.socket().receive(SERVER.activity('ACTIVITY_END'));
+    // A second press, released without voice before the first one's final came.
+    h.session.beginTurn();
+    h.socket().receive(SERVER.activity('ACTIVITY_START'));
+    h.session.cancelTurn();
+    h.socket().receive(SERVER.activity('ACTIVITY_END'));
+    h.socket().receive(SERVER.final('Hello.'));
+    h.socket().receive(SERVER.final('Uh.'));
+    expect(h.content().map((e) => [e.kind, e.payload])).toEqual([
+      ['segmentOpened', { ref: 0, side: 'source' }],
+      ['segmentText', { ref: 0, text: 'Hello' }],
+      ['segmentText', { ref: 0, text: 'Hello.' }],
+      ['segmentClosed', { ref: 0 }],
+    ]);
+    expect(h.socket().sent.slice(1)).toEqual([ACTIVITY_START, ACTIVITY_END, ACTIVITY_START, ACTIVITY_END]);
+    expect(h.frames('realtime_input.activity_end')).toEqual([undefined, { cancelled: true }]);
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
+    expect(checkConformance(h.log, MANUAL)).toEqual([]);
+  });
+
   it("a re-press after a cancel whose final never comes shows at once, once the server hears its speech", async () => {
     const h = await liveTranscribe({ context: MANUAL });
     h.session.beginTurn();

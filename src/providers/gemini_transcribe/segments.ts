@@ -379,6 +379,11 @@ export class TranscriptSegments {
   private stalled = '';
   /** A press was taken back: what comes until its final, the next speech, or `FINAL_STALL_MS` without either, is that press's. */
   private dropping = false;
+  /**
+   * A press was taken back while the open segment held an earlier press's speech, still awaiting its final: the
+   * dropping starts when that segment closes, and the interims until then are the taken-back press's, not shown.
+   */
+  private dropOwed = false;
   private stopped = false;
   /** A final is closing a segment and leaving its later stretches open: they are the open segment already. */
   private handingOn = false;
@@ -400,7 +405,7 @@ export class TranscriptSegments {
 
   interim(text: string): void {
     const t = text.trim();
-    if (this.stopped || this.dropping || !t) return;
+    if (this.stopped || this.dropping || this.dropOwed || !t) return;
     // During speech its final is not due yet; after it, the stall waits for the final from this interim on.
     if (this.speechEnded) this.armStall();
     else this.clearStall();
@@ -463,13 +468,15 @@ export class TranscriptSegments {
   }
 
   /**
-   * The server heard speech begin. It ends a take-back's dropping: the server says it in order with its
-   * transcriptions, so a cancelled press's late interims and final come before it.
+   * The server heard speech begin. It ends a take-back's dropping, or the one owed for when an earlier segment
+   * closes: the server says it in order with its transcriptions, so a cancelled press's late interims and final come
+   * before it.
    */
   activityStarted(): void {
     if (this.stopped) return;
     this.speechEnded = false;
     this.clearStall();
+    this.dropOwed = false;
     this.endDropping();
   }
 
@@ -480,31 +487,38 @@ export class TranscriptSegments {
     this.armStall();
   }
 
-  /** A cancelled press: its segment taken back, and what follows dropped until its final or the next speech, or for `FINAL_STALL_MS` when neither comes. */
+  /**
+   * A cancelled press (manual turns, where one press is one stretch of speech): what it said is taken back, and what
+   * follows is dropped until its final or the next speech, or for `FINAL_STALL_MS` when neither comes. A segment
+   * holding only its speech is taken back whole. One holding an earlier press's stretches too, still awaiting their
+   * final, is that press's: the cancelled press's own stretch goes, if its interims came, and the rest stays open, to
+   * close as any segment does; the dropping starts at that close.
+   */
   takeBack(): void {
     if (this.stopped) return;
+    if (this.ref !== null && (this.boundary || this.ends.length > 0)) {
+      this.keepEarlierStretches();
+      return;
+    }
     this.clearStall();
     if (this.ref !== null) this.emitTakeBack();
     this.resetText();
-    this.endDropping();
-    this.dropping = true;
-    this.cancelDropping = this.clock.setTimeout(() => {
-      this.cancelDropping = null;
-      this.dropping = false;
-    }, FINAL_STALL_MS);
+    this.startDropping();
   }
 
+  /** Closes as it stands; a dropping owed for a press taken back starts at this close. */
   abandon(): void {
     if (this.stopped) return;
     this.clearStall();
+    this.endDropping();
     if (this.ref !== null) this.closeSegment();
     this.resetText();
-    this.endDropping();
   }
 
   stop(): void {
     this.stopped = true;
     this.clearStall();
+    this.dropOwed = false;
     this.endDropping();
   }
 
@@ -560,15 +574,35 @@ export class TranscriptSegments {
     return this.ref!;
   }
 
+  /**
+   * A press taken back while the open segment holds earlier stretches: its own stretch, when its interims came (the
+   * last one, its speech not yet ended), goes, and the shown text is the earlier ones' again, their speech ended. They
+   * stay open for their final, the stall closing them when it does not come; the dropping is owed until they close.
+   */
+  private keepEarlierStretches(): void {
+    if (!this.boundary) {
+      this.shown = this.shown.slice(0, this.ends.pop());
+      this.boundary = true;
+      if (this.shown !== this.sent) {
+        this.sent = this.shown;
+        this.sink.segmentText({ ref: this.ref!, text: this.shown });
+      }
+    }
+    this.dropOwed = true;
+    if (this.cancelStall === null) this.armStall();
+  }
+
   private emitTakeBack(): void {
     this.sink.segmentText({ ref: this.ref!, text: '', heard: { pieces: [], stableLen: 0 } });
     this.closeSegment();
   }
 
+  /** Closes the open segment; a dropping owed for a press taken back starts here, unless the close leaves stretches open as the next. */
   private closeSegment(): void {
     const ref = this.ref!;
     this.ref = null;
     this.resetText();
+    if (this.dropOwed && !this.handingOn) this.startDropping();
     this.sink.segmentClosed({ ref });
   }
 
@@ -594,6 +628,17 @@ export class TranscriptSegments {
   private clearStall(): void {
     this.cancelStall?.();
     this.cancelStall = null;
+  }
+
+  /** What comes from now is a taken-back press's: dropped until its final or the next speech, or for `FINAL_STALL_MS`. */
+  private startDropping(): void {
+    this.dropOwed = false;
+    this.endDropping();
+    this.dropping = true;
+    this.cancelDropping = this.clock.setTimeout(() => {
+      this.cancelDropping = null;
+      this.dropping = false;
+    }, FINAL_STALL_MS);
   }
 
   private endDropping(): void {

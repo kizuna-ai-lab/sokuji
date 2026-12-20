@@ -305,6 +305,120 @@ describe('TranscriptSegments', () => {
     expect(b.timers()).toBe(0);
   });
 
+  describe('a press taken back while the press before it still awaits its final', () => {
+    /** Press 1 said "Hello" and was released; press 2 began, its interims showing `said` if given, and was cancelled. */
+    function cancelledAfterHello(said?: string) {
+      const s = setup();
+      s.seg.interim('Hello');
+      s.seg.activityEnded();
+      s.seg.activityStarted();
+      if (said) s.seg.interim(said);
+      s.seg.takeBack();
+      return s;
+    }
+
+    it("with the cancelled press's interims not come: the earlier row stays as it is, open; its final closes it, and the cancelled press's late final is dropped", () => {
+      const { seg, events, texts, closed, timers } = cancelledAfterHello();
+      expect(texts()).toEqual(['Hello']);
+      expect(seg.open).toBe(true);
+      seg.final('Hello.');
+      expect(closed()).toEqual(['Hello.']);
+      expect(seg.open).toBe(false);
+      const n = events.length;
+      seg.final('Uh.');
+      expect(events).toHaveLength(n);
+      expect(timers()).toBe(0);
+      expect(events.some((e) => e.heard)).toBe(false);
+    });
+
+    it("with the cancelled press's stretch shown: that stretch goes and the earlier row shows as it was; its final closes it, and the late final is dropped", () => {
+      const { seg, events, texts, closed } = cancelledAfterHello('uh');
+      expect(texts()).toEqual(['Hello', 'Hello uh', 'Hello']);
+      expect(seg.open).toBe(true);
+      seg.final('Hello.');
+      expect(closed()).toEqual(['Hello.']);
+      const n = events.length;
+      seg.final('Uh.');
+      expect(events).toHaveLength(n);
+    });
+
+    it("with no final ever for the earlier press: its row closes after its stall as it stands, and the cancelled press's late final is still dropped", () => {
+      const { seg, events, clock, closed, reports } = cancelledAfterHello();
+      clock.advance(FINAL_STALL_MS - 1);
+      expect(seg.open).toBe(true);
+      clock.advance(1);
+      expect(seg.open).toBe(false);
+      expect(closed()).toEqual(['Hello']);
+      expect(reports).toEqual([['segment.stalled', { ref: 0 }]]);
+      const n = events.length;
+      seg.final('Uh.');
+      expect(events).toHaveLength(n);
+    });
+
+    it('the same with the stretch shown: the stall closes the earlier row as it was', () => {
+      const { seg, clock, closed } = cancelledAfterHello('uh');
+      clock.advance(FINAL_STALL_MS);
+      expect(seg.open).toBe(false);
+      expect(closed()).toEqual(['Hello']);
+    });
+
+    it("the cancelled press's interims are not shown until the earlier row closes, nor after it while the drop lasts", () => {
+      const { seg, texts, closed } = cancelledAfterHello();
+      seg.interim('uh huh');
+      expect(texts()).toEqual(['Hello']);
+      seg.final('Hello.');
+      seg.interim('uh huh');
+      expect(closed()).toEqual(['Hello.']);
+      expect(texts()).toEqual(['Hello', 'Hello.']);
+    });
+
+    it('a final for the first of two earlier stretches leaves the second open, still awaiting its own; the drop starts when that one closes', () => {
+      const { seg, events, texts, closed } = setup();
+      seg.interim('We publish on Wednesday.');
+      seg.activityEnded();
+      seg.activityStarted();
+      seg.interim('Agreed, I will update the notes.');
+      seg.activityEnded();
+      seg.activityStarted();
+      seg.interim('uh');
+      seg.takeBack();
+      expect(last(texts())).toBe('We publish on Wednesday. Agreed, I will update the notes.');
+      seg.final('We publish on Wednesday.');
+      expect(seg.open).toBe(true);
+      seg.interim('um');
+      expect(last(texts())).toBe('Agreed, I will update the notes.');
+      seg.final('Agreed, I will update the notes.');
+      expect(closed()).toEqual(['We publish on Wednesday.', 'Agreed, I will update the notes.']);
+      const n = events.length;
+      seg.final('Uh.');
+      expect(events).toHaveLength(n);
+    });
+
+    it('the next speech before the earlier row closes ends the drop before it starts: a re-press shows in that row as its next stretch', () => {
+      const { seg, texts, closed, timers } = cancelledAfterHello();
+      seg.activityStarted();
+      seg.interim('Again');
+      expect(last(texts())).toBe('Hello Again');
+      seg.final('Hello.');
+      expect(closed()).toEqual(['Hello.']);
+      expect(seg.open).toBe(true);
+      expect(last(texts())).toBe('Again');
+      expect(timers()).toBe(0);
+    });
+
+    it('abandon closes the earlier row as it stands and the drop starts there; stop ends it', () => {
+      const { seg, events, closed, timers } = cancelledAfterHello();
+      seg.abandon();
+      expect(closed()).toEqual(['Hello']);
+      expect(timers()).toBe(1);
+      const n = events.length;
+      seg.interim('uh');
+      expect(events).toHaveLength(n);
+      seg.stop();
+      expect(timers()).toBe(0);
+    });
+  });
+
   it('takes a segment back when the final is empty', () => {
     const { seg, events } = setup();
     seg.interim('Hel');

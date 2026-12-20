@@ -443,7 +443,10 @@ class GeminiTranscribeSession {
     this.startActivity();
   }
 
-  /** A release: `activityEnd`. A cancel also takes the press's segment back, and its late final with it. A switch held back by the press may follow. */
+  /**
+   * A release: `activityEnd`. A cancel also takes back what the press said, and its late final with it, never an
+   * earlier press's row still awaiting its final (`takeBack`). A switch held back by the press may follow.
+   */
   private endTurn(cancelled: boolean): void {
     if (this.ended || !this.request.config.manual || !this.pressed) return;
     this.pressed = false;
