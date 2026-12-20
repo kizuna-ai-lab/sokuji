@@ -270,6 +270,120 @@ describe('the Gemini Transcribe handover at the session cap', () => {
   });
 });
 
+describe('the Gemini Transcribe handover: a final that leaves a stretch open', () => {
+  /** The refs opened and not closed. */
+  const openRefs = (h: Live) => {
+    const closed = new Set(h.of('segmentClosed').map((e) => e.payload.ref));
+    return h.of('segmentOpened').map((e) => e.payload.ref).filter((ref) => !closed.has(ref));
+  };
+
+  /** Two stretches shown on the first connection, then a spare set up alongside at 9:00, waiting for the segment to close. */
+  async function twoStretches() {
+    const h = await liveTranscribe();
+    const old = h.socket();
+    old.receive(SERVER.interim('We publish on Wednesday.'));
+    old.receive(SERVER.activity('ACTIVITY_END'));
+    old.receive(SERVER.activity('ACTIVITY_START'));
+    old.receive(SERVER.interim('Agreed. I will update the notes'));
+    h.clock.advance(HANDOVER_AT_MS);
+    const spare = h.socket();
+    await answer(spare);
+    expect(h.frames('session.handover')).toEqual([BEGIN]);
+    return { h, old, spare };
+  }
+
+  /** Forced at 9:45 with both stretches open; then the old connection's final for the first, which leaves the second open. */
+  async function forcedThenFirstFinal(o: { secondEnded?: boolean } = {}) {
+    const { h, old, spare } = await twoStretches();
+    h.clock.advance(FORCE_AT_MS - HANDOVER_AT_MS);
+    expect(h.frames('session.handover')).toEqual([BEGIN, FORCED]);
+    if (o.secondEnded) old.receive(SERVER.activity('ACTIVITY_END'));
+    old.receive(SERVER.final('We publish on Wednesday.'));
+    expect(content(h).slice(-4)).toEqual([
+      ['segmentText', { ref: 0, text: 'We publish on Wednesday.' }],
+      ['segmentClosed', { ref: 0 }],
+      ['segmentOpened', { ref: 1, side: 'source' }],
+      ['segmentText', { ref: 1, text: 'Agreed. I will update the notes' }],
+    ]);
+    // The stretch left open is the retiring connection's open segment: it still waits for it.
+    expect(old.closedByClient).toBeNull();
+    expect(h.frames('session.handover')).toEqual([BEGIN, FORCED]);
+    expect(openRefs(h)).toEqual([1]);
+    return { h, old, spare };
+  }
+
+  it("on a forced switch, the retiring connection waits for the stretch left open: its own final closes it, then the old socket", async () => {
+    const { h, old } = await forcedThenFirstFinal();
+    old.receive(SERVER.final('Agreed. I will update the notes in Japanese.'));
+    expect(content(h).slice(-2)).toEqual([
+      ['segmentText', { ref: 1, text: 'Agreed. I will update the notes in Japanese.' }],
+      ['segmentClosed', { ref: 1 }],
+    ]);
+    expect(openRefs(h)).toEqual([]);
+    expect(old.closedByClient).not.toBeNull();
+    expect(h.frames('session.handover')).toEqual([BEGIN, FORCED, RETIRED]);
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
+    unannounced(h);
+  });
+
+  it(`with no final for the stretch left open, it closes as it stands ${RETIRE_MS / 1000} s after the switch, and the old socket with it`, async () => {
+    const { h, old } = await forcedThenFirstFinal();
+    h.clock.advance(RETIRE_MS - 1);
+    expect(openRefs(h)).toEqual([1]);
+    expect(old.closedByClient).toBeNull();
+    h.clock.advance(1);
+    expect(content(h).slice(-1)).toEqual([['segmentClosed', { ref: 1 }]]);
+    expect(openRefs(h)).toEqual([]);
+    expect(old.closedByClient).not.toBeNull();
+    expect(h.frames('session.handover')).toEqual([BEGIN, FORCED, RETIRED]);
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
+    unannounced(h);
+  });
+
+  it('with its speech ended and no final, the stretch left open closes by its stall, earlier than that, and the old socket with it', async () => {
+    const { h, old } = await forcedThenFirstFinal({ secondEnded: true });
+    h.clock.advance(FINAL_STALL_MS - 1);
+    expect(openRefs(h)).toEqual([1]);
+    h.clock.advance(1);
+    expect(content(h).slice(-1)).toEqual([['segmentClosed', { ref: 1 }]]);
+    expect(openRefs(h)).toEqual([]);
+    expect(old.closedByClient).not.toBeNull();
+    expect(h.frames('session.handover')).toEqual([BEGIN, FORCED, RETIRED]);
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
+  });
+
+  it('stop() while the retiring connection waits for the stretch left open closes every socket before it returns, leaves no timer, and says nothing more', async () => {
+    const { h, old, spare } = await forcedThenFirstFinal({ secondEnded: true });
+    expect(h.timers()).toBe(HANDOVER_TIMERS + 2);
+    const n = h.log.length;
+    const stopping = h.session.stop();
+    expect(old.closedByClient).toEqual({ code: 1000, reason: undefined });
+    expect(spare.closedByClient).toEqual({ code: 1000, reason: undefined });
+    expect(h.timers()).toBe(0);
+    await stopping;
+    await flush();
+    h.clock.advance(RETIRE_MS + FINAL_STALL_MS);
+    expect(h.log).toHaveLength(n);
+    expect(checkConformance(h.log, AUTO_CTX)).toEqual([]);
+  });
+
+  it('a handover waiting for a gap does not switch at a close that leaves a stretch open; it switches when that stretch closes', async () => {
+    const { h, old, spare } = await twoStretches();
+    old.receive(SERVER.final('We publish on Wednesday.'));
+    expect(h.frames('session.handover')).toEqual([BEGIN]);
+    const pcm = chunk(1);
+    h.session.appendAudio(pcm);
+    expect(last(old.sent)).toEqual(audioFrame(pcm));
+    expect(spare.sent).toEqual([setupFrame(h.config)]);
+    old.receive(SERVER.final('Agreed. I will update the notes in Japanese.'));
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH]);
+    expect(last(old.sent)).toBe(AUDIO_STREAM_END);
+    expect(h.of('segmentClosed').map((e) => e.payload)).toEqual([{ ref: 0 }, { ref: 1 }]);
+    expect(openRefs(h)).toEqual([]);
+    unannounced(h);
+  });
+});
+
 describe('the Gemini Transcribe handover: push-to-talk', () => {
   it('a press held at 9:00 holds the switch back until its release', async () => {
     const h = await liveTranscribe({ context: MANUAL });

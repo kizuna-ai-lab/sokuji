@@ -514,6 +514,41 @@ describe('TranscriptSegments: a final against what the segment shows', () => {
         ['segment.final_partial', { ref: 1, kept: 'head' }],
       ]);
     });
+
+    /** Two stretches shown, the first one's final to come; `onClose` runs inside each `segmentClosed`. */
+    function listening(onClose: (seg: TranscriptSegments) => void) {
+      const events: string[] = [];
+      const { clock } = trackedClock();
+      const seg: TranscriptSegments = new TranscriptSegments({
+        sink: {
+          segmentOpened: (e) => { events.push(`open ${e.ref}`); },
+          segmentText: (e) => { events.push(`text ${e.ref}`); },
+          segmentClosed: (e) => { events.push(`close ${e.ref}`); onClose(seg); },
+        },
+        refs: { next: 0 },
+        clock,
+        detected: false,
+      });
+      seg.interim('We publish on Wednesday.');
+      seg.activityEnded();
+      seg.activityStarted();
+      seg.interim('Agreed. I will update the notes');
+      return { seg, events };
+    }
+
+    it('while the close leaves stretches open, the segments say they are open: that close is no gap', () => {
+      const seen: boolean[] = [];
+      const { seg } = listening((s) => { seen.push(s.open); });
+      seg.final('We publish on Wednesday.');
+      seg.final('Agreed. I will update the notes in Japanese.');
+      expect(seen).toEqual([true, false]);
+    });
+
+    it('segments stopped by that close open nothing more', () => {
+      const { seg, events } = listening((s) => { s.stop(); });
+      seg.final('We publish on Wednesday.');
+      expect(events.slice(-2)).toEqual(['text 0', 'close 0']);
+    });
   });
 
   describe('a late final after a stall belongs to the closed segment, matched tolerantly', () => {

@@ -241,7 +241,11 @@ class GeminiTranscribeSession {
     }
   }
 
-  /** A connection's segments speak as the session's own; a segment closing may be the gap a handover waits for. */
+  /**
+   * A connection's segments speak as the session's own; a segment closing may be the gap a handover waits for, or
+   * the last a retiring connection waits for. A close whose final leaves later stretches open is neither: the
+   * segments are still open, with those stretches as their open segment.
+   */
   private sinkOf(linkOf: () => Link | null): SegmentSink {
     return {
       segmentOpened: (e) => this.events.segmentOpened(e),
@@ -249,7 +253,7 @@ class GeminiTranscribeSession {
       segmentClosed: (e) => {
         this.events.segmentClosed(e);
         const link = linkOf();
-        if (!link) return;
+        if (!link || link.segments.open) return;
         if (this.retiring.has(link)) this.retired(link);
         else if (link === this.current) this.maySwitch();
       },

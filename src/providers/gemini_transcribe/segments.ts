@@ -340,6 +340,8 @@ export class TranscriptSegments {
   /** A press was taken back: what comes until its final, the next speech, or `FINAL_STALL_MS` without either, is that press's. */
   private dropping = false;
   private stopped = false;
+  /** A final is closing a segment and leaving its later stretches open: they are the open segment already. */
+  private handingOn = false;
   private cancelStall: (() => void) | null = null;
   private cancelDropping: (() => void) | null = null;
 
@@ -351,8 +353,9 @@ export class TranscriptSegments {
     this.report = o.report ?? (() => {});
   }
 
+  /** A segment is open, or a final is closing one and leaving its later stretches open as the next. */
   get open(): boolean {
-    return this.ref !== null;
+    return this.ref !== null || this.handingOn;
   }
 
   interim(text: string): void {
@@ -414,7 +417,7 @@ export class TranscriptSegments {
       return;
     }
     const open = this.closeLeavingOpen(closing.open);
-    this.report('segment.final_partial', { ref, kept: closing.kept, open });
+    if (open !== null) this.report('segment.final_partial', { ref, kept: closing.kept, open });
   }
 
   /**
@@ -499,11 +502,18 @@ export class TranscriptSegments {
 
   /**
    * Closes the open segment and opens the next with the stretches its final left open: their text and ends, and
-   * whether their speech has ended. Returns the new segment's ref.
+   * whether their speech has ended. Through the close, `open` stays true, so it is no gap between segments. Returns
+   * the new segment's ref; null when the close stopped these segments, which then say nothing more.
    */
-  private closeLeavingOpen(open: LeftOpen): number {
+  private closeLeavingOpen(open: LeftOpen): number | null {
     const boundary = this.boundary;
-    this.closeSegment();
+    this.handingOn = true;
+    try {
+      this.closeSegment();
+    } finally {
+      this.handingOn = false;
+    }
+    if (this.stopped) return null;
     this.ensureOpen();
     this.shown = open.text;
     this.sent = open.text;
