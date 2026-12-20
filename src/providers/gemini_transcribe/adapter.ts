@@ -9,8 +9,13 @@
  * and setup, the audio said meanwhile (up to `BACKLOG_SAMPLES`) and the
  * presses made or released meanwhile going up on it first, in order; a
  * refused key or a spent quota fails the leg at once, as does any other
- * close. Every timer reads the request's clock, and nothing is
- * said but through events.
+ * close. Gemini ends every session at 10 minutes, so before that (and when
+ * the server says `goAway`) the session hands over to a spare connection
+ * opened alongside, at a gap between segments, the old one kept until its
+ * last segment closes: the run hears nothing of it, and a close of the
+ * connection in use while the spare is ready is the spare's to take over.
+ * Every timer reads the request's clock, and nothing is said but through
+ * events.
  */
 import { AdapterStartError, type Adapter, type AdapterEvents, type AdapterSession, type StartRequest } from '../../lib/contract/adapter';
 import { framePayload } from '../../lib/contract/framePayload';
@@ -21,10 +26,18 @@ import type { GeminiTranscribeConfig } from './config';
 import { openLiveConnection, SetupClosedError, type LiveConnection } from './connection';
 import { TranscriptSegments, type RefCounter } from './segments';
 import type { GeminiCredentials } from './settings';
-import { ACTIVITY_END, ACTIVITY_START, audioFrame, closeFailureCode, setupFrame, type GeminiServerMessage } from './wire';
+import { ACTIVITY_END, ACTIVITY_START, AUDIO_STREAM_END, audioFrame, closeFailureCode, setupFrame, type GeminiServerMessage } from './wire';
 
 /** The audio kept while no connection is live, for the next one: 10 s at 24 kHz, the oldest dropped past it. */
 export const BACKLOG_SAMPLES = 240_000;
+/** How long after its setup's answer a connection in use begins handing over: Gemini closes a session at 10 minutes. */
+export const HANDOVER_AT_MS = 540_000;
+/** How long after its setup's answer the switch no longer waits for a gap between segments. */
+export const FORCE_AT_MS = 585_000;
+/** How long a connection handed over from may keep its open segment waiting for its final. */
+export const RETIRE_MS = 5_000;
+/** How long before a `goAway`'s time is up the switch is forced. */
+export const GO_AWAY_MARGIN_MS = 5_000;
 /** Why the leg fails when the reconnect gave up with no attempt's words. */
 const CONNECTION_LOST = 'The Gemini connection was lost and could not be restored.';
 const LOST = 'connection_lost';
@@ -36,6 +49,9 @@ export interface GeminiTranscribeAdapterDeps {
 
 type TranscribeRequest = StartRequest<GeminiTranscribeConfig, GeminiCredentials>;
 type Transcription = NonNullable<NonNullable<GeminiServerMessage['serverContent']>['inputTranscription']>;
+type SegmentSink = Pick<AdapterEvents, 'segmentOpened' | 'segmentText' | 'segmentClosed'>;
+/** What began a handover: the session cap's time, or the server's `goAway`. */
+type HandoverCause = 'cap' | 'go_away';
 
 /**
  * What an unasked close of the live connection means: a refused key or a
@@ -60,8 +76,19 @@ type Kept = Int16Array | 'start' | 'end';
 interface Link {
   connection: LiveConnection;
   segments: TranscriptSegments;
-  /** A close heard before the link was the one in use (right behind the setup's answer): its drop once it is. */
+  /** When the server answered its setup: its session's times count from it. */
+  answeredAt: number;
+  /** A close heard before the link had its part (the one in use, a spare) — right behind the setup's answer. */
   closedEarly(): { code: number; reason: string } | null;
+}
+
+/** A handover under way: a spare connection opening alongside the one in use, with the same setup. */
+interface Handover {
+  cause: HandoverCause;
+  /** Closes the spare while it opens; the session's own abort reaches it too. */
+  controller: AbortController;
+  /** The spare, once its setup is answered. */
+  spare: Link | null;
 }
 
 /** A final as the Logs show it. */
@@ -70,6 +97,17 @@ function finalFrame(t: Transcription): Record<string, unknown> {
     ...(t.text !== undefined ? { text: t.text } : {}),
     ...(t.languageCode ? { languageCode: t.languageCode } : {}),
   };
+}
+
+/** A close in Google's words. */
+function closeMessage(code: number, reason: string): string {
+  return `[Gemini ${code}] ${reason || 'the connection closed'}`;
+}
+
+/** A duration as Google's JSON writes one (`"50s"`, `"1.5s"`), in ms; null for anything else. */
+function durationMs(text: string | undefined): number | null {
+  const m = /^(\d+(?:\.\d+)?)s$/.exec(text ?? '');
+  return m ? Number(m[1]) * 1_000 : null;
 }
 
 class GeminiTranscribeSession {
@@ -94,6 +132,17 @@ class GeminiTranscribeSession {
   private activityOpen = false;
   /** Connections whose setup was answered that nothing has taken up yet (an attempt's, before its code resumes): a stop closes them too. */
   private readonly answered = new Set<LiveConnection>();
+  /** The handover under way, from its begin to the switch or the spare's failure. */
+  private handover: Handover | null = null;
+  /** The connection in use's times: the handover's begin, and the forced switch (the cap's or a `goAway`'s, the earlier). */
+  private cancelBegin: (() => void) | null = null;
+  private forceTimer: { at: number; cancel: () => void } | null = null;
+  /** The switch no longer waits for a gap between segments. */
+  private forced = false;
+  /** Connections handed over from, each until its open segment closes: what began it, and its `RETIRE_MS` timer. */
+  private readonly retiring = new Map<Link, { cause: HandoverCause; cancel: () => void }>();
+  /** Inside a call that may close the current segment: the switch waits until it is done (`settling`). */
+  private handling = 0;
 
   constructor(private readonly request: TranscribeRequest, private readonly events: AdapterEvents, private readonly openSocket: OpenSocket) {
     this.reconnector = createReconnector({
@@ -145,11 +194,12 @@ class GeminiTranscribeSession {
   /** One connection with this leg's setup, and its own segments; resolves once the server answers the setup. */
   private async connect(signal: AbortSignal): Promise<Link> {
     const { request } = this;
-    const segments = new TranscriptSegments({ sink: this.events, refs: this.refs, clock: request.clock, detected: request.config.detected });
-    let link: Link | null = null;
+    // Made as the setup is answered, before any of its messages is handed on.
+    let link = null as Link | null;
     let closedEarly: { code: number; reason: string } | null = null;
+    const segments = new TranscriptSegments({ sink: this.sinkOf(() => link), refs: this.refs, clock: request.clock, detected: request.config.detected });
     try {
-      const connection = await openLiveConnection({
+      await openLiveConnection({
         openSocket: this.openSocket,
         apiKey: request.credentials.apiKey,
         setup: setupFrame(request.config),
@@ -157,30 +207,77 @@ class GeminiTranscribeSession {
         signal,
         frame: (direction, type, payload) => this.frame(direction, type, payload),
         handlers: {
-          ready: (connection) => this.answered.add(connection),
-          message: (m) => this.heard(segments, m),
-          // A close can land before the code awaiting this connection makes it the one in use: kept for `adopt`.
+          ready: (connection) => {
+            this.answered.add(connection);
+            link = { connection, segments, answeredAt: request.clock.now(), closedEarly: () => closedEarly };
+          },
+          message: (m) => this.heard(link!, m),
+          // A close can land before the code awaiting this connection gives it its part: kept for that code.
           closed: (code, reason) => {
-            if (link !== null && link === this.current) this.closed(link, code, reason);
-            else closedEarly = { code, reason };
+            if (!this.linkClosed(link!, code, reason)) closedEarly = { code, reason };
           },
         },
       });
-      link = { connection, segments, closedEarly: () => closedEarly };
-      return link;
+      return link!;
     } catch (error) {
       segments.stop();
       throw error;
     }
   }
 
-  /** Makes `link` the connection in use; a close it heard before that is its drop now. False when it dropped so. */
+  /** A connection's segments speak as the session's own; a segment closing may be the gap a handover waits for. */
+  private sinkOf(linkOf: () => Link | null): SegmentSink {
+    return {
+      segmentOpened: (e) => this.events.segmentOpened(e),
+      segmentText: (e) => this.events.segmentText(e),
+      segmentClosed: (e) => {
+        this.events.segmentClosed(e);
+        const link = linkOf();
+        if (!link) return;
+        if (this.retiring.has(link)) this.retired(link);
+        else if (link === this.current) this.maySwitch();
+      },
+    };
+  }
+
+  /**
+   * Makes `link` the connection in use, with its own handover times counted from its setup's answer; a close it
+   * heard before that is its drop now. False when it dropped so.
+   */
   private adopt(link: Link): boolean {
     this.answered.delete(link.connection);
+    this.clearTimes();
     this.current = link;
+    const { clock } = this.request;
+    this.cancelBegin = clock.setTimeout(() => {
+      this.cancelBegin = null;
+      this.beginHandover('cap');
+    }, Math.max(0, link.answeredAt + HANDOVER_AT_MS - clock.now()));
+    this.forceBy(link.answeredAt + FORCE_AT_MS);
     const early = link.closedEarly();
     if (early) this.closed(link, early.code, early.reason);
     return this.current === link;
+  }
+
+  /** The connection in use's handover times cancelled: it is no longer in use, or the session ended. */
+  private clearTimes(): void {
+    this.cancelBegin?.();
+    this.cancelBegin = null;
+    this.forceTimer?.cancel();
+    this.forceTimer = null;
+    this.forced = false;
+  }
+
+  /**
+   * A close of one of the session's connections, by its part: the one in use drops (`closed`); a spare's or a
+   * retiring one's is never a drop. False when the connection has no part yet.
+   */
+  private linkClosed(link: Link, code: number, reason: string): boolean {
+    if (link === this.current) this.closed(link, code, reason);
+    else if (this.handover && link === this.handover.spare) this.spareFailed(this.handover, closeMessage(code, reason));
+    else if (this.retiring.has(link)) this.retired(link);
+    else return false;
+    return true;
   }
 
   /** Sends on the current connection while it is live; false otherwise. */
@@ -262,27 +359,52 @@ class GeminiTranscribeSession {
     }
   }
 
-  /** A connection's message, into that connection's segments. Interims are the hot path: never framed. */
-  private heard(segments: TranscriptSegments, m: GeminiServerMessage): void {
+  /**
+   * A connection's message, into that connection's segments, whichever part it has: a retiring one's last words
+   * still reach its own. Interims are the hot path: never framed. Only the connection in use's `goAway` counts.
+   */
+  private heard(link: Link, m: GeminiServerMessage): void {
     if (this.ended) return;
-    if (m.usageMetadata) this.frame('in', 'server.usage_metadata', m.usageMetadata);
-    const activity = m.voiceActivity;
-    if (activity) {
-      this.frame('in', 'server.voice_activity', {
-        ...(activity.type ? { type: activity.type } : {}),
-        ...(activity.audioOffset ? { audioOffset: activity.audioOffset } : {}),
-      });
-      if (activity.type === 'ACTIVITY_START') segments.activityStarted();
-      else if (activity.type === 'ACTIVITY_END') segments.activityEnded();
+    const { segments } = link;
+    this.settling(() => {
+      if (m.usageMetadata) this.frame('in', 'server.usage_metadata', m.usageMetadata);
+      const activity = m.voiceActivity;
+      if (activity) {
+        this.frame('in', 'server.voice_activity', {
+          ...(activity.type ? { type: activity.type } : {}),
+          ...(activity.audioOffset ? { audioOffset: activity.audioOffset } : {}),
+        });
+        if (activity.type === 'ACTIVITY_START') segments.activityStarted();
+        else if (activity.type === 'ACTIVITY_END') segments.activityEnded();
+      }
+      const content = m.serverContent;
+      const interim = content?.interimInputTranscription?.text;
+      if (interim) segments.interim(interim);
+      const final = content?.inputTranscription;
+      if (final) {
+        this.frame('in', 'server_content.input_transcription', finalFrame(final));
+        if (final.text !== undefined) segments.final(final.text, final.languageCode);
+      }
+      if (m.goAway) {
+        this.frame('in', 'server.go_away', m.goAway.timeLeft ? { timeLeft: m.goAway.timeLeft } : {});
+        if (link === this.current) this.goAway(m.goAway.timeLeft);
+      }
+    });
+  }
+
+  /**
+   * Runs `fn`, which may close the current segment, and checks the switch once it is done: a switch from inside
+   * the segments' own call would retire a connection whose segments are still at work, or come between a release
+   * and its `activityEnd`.
+   */
+  private settling(fn: () => void): void {
+    this.handling += 1;
+    try {
+      fn();
+    } finally {
+      this.handling -= 1;
     }
-    const content = m.serverContent;
-    const interim = content?.interimInputTranscription?.text;
-    if (interim) segments.interim(interim);
-    const final = content?.inputTranscription;
-    if (final) {
-      this.frame('in', 'server_content.input_transcription', finalFrame(final));
-      if (final.text !== undefined) segments.final(final.text, final.languageCode);
-    }
+    this.maySwitch();
   }
 
   /**
@@ -296,23 +418,36 @@ class GeminiTranscribeSession {
     this.startActivity();
   }
 
-  /** A release: `activityEnd`. A cancel also takes the press's segment back, and its late final with it. */
+  /** A release: `activityEnd`. A cancel also takes the press's segment back, and its late final with it. A switch held back by the press may follow. */
   private endTurn(cancelled: boolean): void {
     if (this.ended || !this.request.config.manual || !this.pressed) return;
     this.pressed = false;
-    if (cancelled) this.current?.segments.takeBack();
-    this.endActivity(cancelled);
+    this.settling(() => {
+      if (cancelled) this.current?.segments.takeBack();
+      this.endActivity(cancelled);
+    });
   }
 
   /**
-   * An unasked close of the connection in use (`dropAction`): a transport close reconnects; a refused key or a
-   * spent quota fails the leg as such, any other close as the connection lost, in Google's words. Either way
-   * the open segment closes as it stands first.
+   * An unasked close of the connection in use (`dropAction`): a refused key or a spent quota fails the leg as
+   * such. Otherwise a spare already set up takes over at once, unannounced; with none, a spare still opening is
+   * closed, a transport close reconnects, and any other close fails the leg as the connection lost, in Google's
+   * words. Either way the open segments close as they stand first, a retiring connection's with them, and the
+   * handover's times go.
    */
   private closed(link: Link, code: number, reason: string): void {
     if (this.ended || link !== this.current) return;
     this.frame('in', 'session.closed', { code, reason });
+    this.clearTimes();
+    for (const old of [...this.retiring.keys()]) this.retired(old);
     const action = dropAction(code, reason);
+    // A spare already set up takes over, unless the close says the key or the quota is spent: it would hear it too.
+    const spare = action === 'auth' || action === 'rate_limit' ? null : this.handover?.spare;
+    if (spare) {
+      this.dropOnto(link, this.handover!, spare);
+      return;
+    }
+    this.dropSpare();
     if (action === 'reconnect') {
       this.dropped(link, code);
       return;
@@ -320,25 +455,32 @@ class GeminiTranscribeSession {
     link.segments.abandon();
     this.end({
       code: action === 'end' ? LOST : action,
-      message: `[Gemini ${code}] ${reason || 'the connection closed'}`,
+      message: closeMessage(code, reason),
       drop: { cause: 'close', closeCode: code, retryable: false, managed: false },
     });
   }
 
   /**
-   * A drop worth retrying. Break before make: the open segment closes as it stands (the run hands it on as it
-   * is, so a final for it would come too late), the connection is let go, and only then does the reconnector take
-   * the drop up, its first attempt starting inside that call. A drop while an attempt is in flight is that
-   * attempt's connection: the reconnector fails the attempt and goes on with the same drop.
+   * The connection in use let go after its close: its open segment closes as it stands (the run hands it on as it
+   * is, so a final for it would come too late), and a press open on it opens again on the next connection, ahead
+   * of what was kept meanwhile.
    */
-  private dropped(link: Link, code: number): void {
-    this.release(link);
+  private letGo(link: Link): void {
     this.current = null;
-    // The press open on the dropped connection opens again on the next, ahead of what it kept.
+    this.release(link);
     if (this.activityOpen) {
       this.backlog.unshift('start');
       this.activityOpen = false;
     }
+  }
+
+  /**
+   * A drop worth retrying. Break before make: the connection is let go, and only then does the reconnector take
+   * the drop up, its first attempt starting inside that call. A drop while an attempt is in flight is that
+   * attempt's connection: the reconnector fails the attempt and goes on with the same drop.
+   */
+  private dropped(link: Link, code: number): void {
+    this.letGo(link);
     const drop: DropInfo = { cause: 'close', closeCode: code, retryable: true, managed: false };
     if (this.reconnector.active) {
       this.reconnector.dropped(drop);
@@ -356,6 +498,153 @@ class GeminiTranscribeSession {
     link.segments.abandon();
     link.segments.stop();
     link.connection.close();
+  }
+
+  /** A handover begins: a spare opens alongside the connection in use. One at a time. */
+  private beginHandover(cause: HandoverCause): void {
+    if (this.ended || !this.current || this.handover) return;
+    const handover: Handover = { cause, controller: new AbortController(), spare: null };
+    this.handover = handover;
+    this.frame('in', 'session.handover', { phase: 'begin', cause });
+    void this.openSpare(handover);
+  }
+
+  /**
+   * The spare: a connection with the start's key and setup, on a signal the session's abort reaches, so a stop
+   * closes it as it opens. Set up, it waits for the switch; failing, the handover ends with a frame and nothing
+   * else, the connection in use going on (its cap's close then reconnects).
+   */
+  private async openSpare(handover: Handover): Promise<void> {
+    const abort = () => handover.controller.abort(new Error('The handover was abandoned.'));
+    this.controller.signal.addEventListener('abort', abort, { once: true });
+    let link: Link;
+    try {
+      link = await this.connect(handover.controller.signal);
+    } catch (error) {
+      this.spareFailed(handover, describeCause(error));
+      return;
+    } finally {
+      this.controller.signal.removeEventListener('abort', abort);
+    }
+    if (this.ended || this.handover !== handover) {
+      this.release(link);
+      return;
+    }
+    this.answered.delete(link.connection);
+    const early = link.closedEarly();
+    if (early) {
+      this.release(link);
+      this.spareFailed(handover, closeMessage(early.code, early.reason));
+      return;
+    }
+    handover.spare = link;
+    this.maySwitch();
+  }
+
+  /** The spare failed to set up, or closed before the switch: the handover ends, said in a frame only. */
+  private spareFailed(handover: Handover, message: string): void {
+    if (this.ended || this.handover !== handover) return;
+    this.handover = null;
+    if (handover.spare) this.release(handover.spare);
+    this.frame('in', 'session.handover_failed', { cause: handover.cause, message });
+  }
+
+  /** The handover under way given up: its spare closes, set up or still opening. */
+  private dropSpare(): void {
+    const handover = this.handover;
+    if (!handover) return;
+    this.handover = null;
+    handover.controller.abort(new Error('The handover was abandoned.'));
+    if (handover.spare) this.release(handover.spare);
+  }
+
+  /** The server is ending the connection in use: hand over now, forced `GO_AWAY_MARGIN_MS` before its time is up, at once when it names none. */
+  private goAway(timeLeft: string | undefined): void {
+    this.beginHandover('go_away');
+    const ms = durationMs(timeLeft);
+    this.forceBy(this.request.clock.now() + (ms === null ? 0 : Math.max(0, ms - GO_AWAY_MARGIN_MS)));
+  }
+
+  /** The switch is forced at `at`, or earlier when it already was due earlier; at once when `at` has come. */
+  private forceBy(at: number): void {
+    if (this.forced) return;
+    const { clock } = this.request;
+    if (at <= clock.now()) {
+      this.force();
+      return;
+    }
+    if (this.forceTimer && this.forceTimer.at <= at) return;
+    this.forceTimer?.cancel();
+    this.forceTimer = { at, cancel: clock.setTimeout(() => this.force(), at - clock.now()) };
+  }
+
+  private force(): void {
+    this.forced = true;
+    this.forceTimer?.cancel();
+    this.forceTimer = null;
+    this.maySwitch();
+  }
+
+  /**
+   * The switch, once the spare is set up and the connection in use is at a gap: no segment open, no press held;
+   * forced, whatever is open. Checked as the spare is set up, as the current segment closes, at a release, and
+   * when forced. Both must still be live: one closing is about to say so.
+   */
+  private maySwitch(): void {
+    const { current, handover } = this;
+    const spare = handover?.spare;
+    if (this.ended || this.handling > 0 || !current || !handover || !spare) return;
+    if (!current.connection.live || !spare.connection.live) return;
+    if (!this.forced && (current.segments.open || this.pressed)) return;
+    this.switchOver(current, handover, spare);
+  }
+
+  /**
+   * Make before break: the spare becomes the connection in use, the audio going to it from now on (both were
+   * live, so nothing was kept), and the old one retires. A press held through a forced switch ends on the old
+   * connection and opens on the new; else the old one's stream ends, so its server says what it still holds.
+   */
+  private switchOver(old: Link, handover: Handover, spare: Link): void {
+    this.handover = null;
+    this.frame('in', 'session.handover', { phase: 'switch', cause: handover.cause, ...(this.forced ? { forced: true } : {}) });
+    if (this.pressed) {
+      old.connection.send(ACTIVITY_END);
+      this.frame('out', 'realtime_input.activity_end');
+    } else {
+      old.connection.send(AUDIO_STREAM_END);
+      this.frame('out', 'realtime_input.audio_stream_end');
+    }
+    this.activityOpen = false;
+    this.adopt(spare);
+    if (this.pressed) this.startActivity();
+    this.retire(old, handover.cause);
+  }
+
+  /** The connection in use dropped with a spare set up: the spare takes over at once, no reconnect; what was kept meanwhile goes up on it first. */
+  private dropOnto(old: Link, handover: Handover, spare: Link): void {
+    this.letGo(old);
+    this.handover = null;
+    this.frame('in', 'session.handover', { phase: 'switch', cause: handover.cause, forced: true });
+    this.adopt(spare);
+    this.sendKept();
+  }
+
+  /** A connection handed over from closes once its open segment does (its final, the stall), after `RETIRE_MS`, or at once with nothing open. */
+  private retire(link: Link, cause: HandoverCause): void {
+    const entry = { cause, cancel: () => {} };
+    this.retiring.set(link, entry);
+    if (link.segments.open) entry.cancel = this.request.clock.setTimeout(() => this.retired(link), RETIRE_MS);
+    else this.retired(link);
+  }
+
+  /** A retiring connection done with: what is still open closes as it stands, and its socket closes. */
+  private retired(link: Link): void {
+    const entry = this.retiring.get(link);
+    if (!entry) return;
+    this.retiring.delete(link);
+    entry.cancel();
+    this.release(link);
+    this.frame('in', 'session.handover', { phase: 'retired', cause: entry.cause });
   }
 
   /**
@@ -423,23 +712,29 @@ class GeminiTranscribeSession {
     this.events.failed(failure);
   }
 
-  /** Closes the socket before it returns (the `stop()` rule), and any connection still opening; idempotent. */
+  /** Closes every socket before it returns (the `stop()` rule): the one in use, a spare, the retiring ones, any still opening; idempotent. */
   private shutdown(): void {
     if (this.ended) return;
     this.ended = true;
-    // Waits and an attempt's connection still opening: cancelled, and nothing more said.
+    // Waits and an attempt's or a spare's connection still opening: cancelled, and nothing more said.
     this.reconnector.cancel();
     this.controller.abort(new Error('The session stopped.'));
+    this.clearTimes();
     this.backlog = [];
     this.backlogSamples = 0;
     this.activityOpen = false;
     // Answered, not yet taken up: closed here, as the code awaiting it will only resume after this returns.
     for (const connection of this.answered) connection.close();
     this.answered.clear();
-    const link = this.current;
+    for (const { cancel } of this.retiring.values()) cancel();
+    const links = [this.current, this.handover?.spare, ...this.retiring.keys()];
     this.current = null;
-    link?.connection.close();
-    link?.segments.stop();
+    this.handover = null;
+    this.retiring.clear();
+    for (const link of links) {
+      link?.connection.close();
+      link?.segments.stop();
+    }
   }
 
   private frame(direction: 'in' | 'out', type: string, payload?: unknown): void {

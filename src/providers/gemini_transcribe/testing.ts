@@ -52,6 +52,9 @@ export const SERVER = {
   goAway: (timeLeft: string) => serverFrame({ goAway: { timeLeft } }),
 };
 
+/** The timers a connection in use keeps for the handover before the session cap: the begin and the forced switch. */
+export const HANDOVER_TIMERS = 2;
+
 /** A Gemini Transcribe leg started over `FakeSocket`s on a tracked virtual clock; its socket not yet opened. */
 export function startTranscribe(o: { context?: SessionContext; patch?: Partial<GeminiTranscribeSettings>; config?: Partial<GeminiTranscribeConfig> } = {}) {
   const sockets = fakeSockets();

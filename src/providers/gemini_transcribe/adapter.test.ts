@@ -18,7 +18,7 @@ import { createGeminiTranscribeAdapter } from './adapter';
 import type { GeminiTranscribeConfig } from './config';
 import { FINAL_STALL_MS } from './segments';
 import type { GeminiCredentials } from './settings';
-import { AUTO_CTX, configFor, KEY, liveTranscribe, SERVER, serverFrame, startTranscribe } from './testing';
+import { AUTO_CTX, configFor, HANDOVER_TIMERS, KEY, liveTranscribe, SERVER, serverFrame, startTranscribe } from './testing';
 import { ACTIVITY_END, ACTIVITY_START, audioFrame, liveUrl, setupFrame } from './wire';
 
 const MANUAL = { ...AUTO_CTX, turns: 'manual' as const };
@@ -85,7 +85,7 @@ describe('the Gemini Transcribe adapter: opening', () => {
     expect(h.frames('session.opened')).toEqual([{ model: 'gemini-transcribe-live-1', manual: false, languages: ['en-US'], vocabulary: 0 }]);
     expect(h.frameTypes('in')).toEqual(['server.setup_complete']);
     expect(h.content()).toEqual([]);
-    expect(h.timers()).toBe(0);
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
   });
 
   it('frames manual turns, a detected language and the word count, never the words', async () => {
@@ -193,7 +193,7 @@ describe('the Gemini Transcribe adapter: one session', () => {
     expect(h.frames('server.voice_activity')).toEqual([{ type: 'ACTIVITY_START' }, { type: 'ACTIVITY_END' }]);
     h.clock.advance(FINAL_STALL_MS);
     expect(h.content().map((e) => e.kind)).toEqual(['segmentOpened', 'segmentText', 'segmentClosed']);
-    expect(h.timers()).toBe(0);
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
   });
 
   it('frames usage metadata', async () => {
@@ -268,11 +268,11 @@ describe('the Gemini Transcribe adapter: manual turns', () => {
     const h = await liveTranscribe({ context: MANUAL });
     h.socket().receive(SERVER.interim('Ask what you can do.'));
     h.socket().receive(SERVER.activity('ACTIVITY_END'));
-    expect(h.timers()).toBe(1);
+    expect(h.timers()).toBe(HANDOVER_TIMERS + 1);
     h.session.beginTurn();
-    expect(h.timers()).toBe(1);
+    expect(h.timers()).toBe(HANDOVER_TIMERS + 1);
     h.session.endTurn();
-    expect(h.timers()).toBe(1);
+    expect(h.timers()).toBe(HANDOVER_TIMERS + 1);
     h.clock.advance(FINAL_STALL_MS);
     expect(h.content().map((e) => e.kind)).toEqual(['segmentOpened', 'segmentText', 'segmentClosed']);
   });

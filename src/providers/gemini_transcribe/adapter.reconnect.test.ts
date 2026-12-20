@@ -13,7 +13,7 @@ import { flush } from '../../lib/contract/testing/drive';
 import { FakeSocket } from '../../lib/contract/testing/fakeSocket';
 import { FLAP_WINDOW_MS, MAX_RECONNECTS, RECONNECT_BUDGET_MS, type DropInfo } from '../../lib/session/reconnect';
 import { BACKLOG_SAMPLES, dropAction } from './adapter';
-import { AUTO_CTX, liveTranscribe, SERVER, startTranscribe } from './testing';
+import { AUTO_CTX, HANDOVER_TIMERS, liveTranscribe, SERVER, startTranscribe } from './testing';
 import { ACTIVITY_END, ACTIVITY_START, audioFrame, setupFrame } from './wire';
 
 const MANUAL = { ...AUTO_CTX, turns: 'manual' as const };
@@ -76,7 +76,7 @@ describe('the Gemini Transcribe adapter reconnects', () => {
     expect(h.frames('session.closed')).toEqual([{ code: 1011, reason: 'Internal error' }]);
     expect(h.frames('session.reconnecting')).toEqual([{ cause: 'close', code: 1011 }]);
     expect(h.frames('session.reconnected')).toEqual([{ downMs: 0, attempts: 1 }]);
-    expect(h.timers()).toBe(0);
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
     // Live on the new socket: audio goes up, its words come back as the next segment.
     const pcm = chunk(7);
     h.session.appendAudio(pcm);
@@ -441,7 +441,7 @@ describe('the Gemini Transcribe adapter reconnects', () => {
     expect(h.clock.now()).toBe(now);
     await comeBack(h);
     expect(h.of('reconnected').map((e) => e.payload!.attempts)).toEqual([2]);
-    expect(h.timers()).toBe(0);
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
     expect(checkConformance(h.log, AUTO_CTX)).toEqual([]);
   });
 });
@@ -528,7 +528,7 @@ describe("the Gemini Transcribe adapter reconnects: a close right behind the set
     const pcm = chunk(1);
     session.appendAudio(pcm);
     expect(h.socket().sent).toEqual([setupFrame(h.config), audioFrame(pcm)]);
-    expect(h.timers()).toBe(0);
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
     expect(checkConformance(h.log, AUTO_CTX)).toEqual([]);
   });
 
@@ -567,7 +567,7 @@ describe("the Gemini Transcribe adapter reconnects: a close right behind the set
     // The gap's audio went to the connection that came back, not the one that dropped as it opened.
     expect(h.sockets.all[1].sent).toEqual([setupFrame(h.config)]);
     expect(h.socket().sent).toEqual([setupFrame(h.config), audioFrame(chunk(1))]);
-    expect(h.timers()).toBe(0);
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
     expect(checkConformance(h.log, AUTO_CTX)).toEqual([]);
   });
 });
