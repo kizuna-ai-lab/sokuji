@@ -11,10 +11,14 @@ import { expect, test } from '../support/test';
 // and Edge reads the translations aloud. The first test is a short session: the sentences heard and translated, the
 // connection configured for transcription only. The second holds a session past Gemini's ten-minute session limit
 // (E2E_GEMINI_TRANSCRIBE_MINUTES, 11 by default): the app moves to a fresh connection before the limit without the
-// user seeing a reconnect, and the speech before and after the move is heard.
+// user seeing a reconnect, and the speech before and after the move is heard. E2E_GEMINI_TRANSCRIBE_MODEL runs both on
+// another of the key's transcription models, picked in Gemini Transcribe's options before the session; unset, the
+// default model runs.
 
 const KEY = process.env.E2E_GEMINI_KEY ?? '';
 const MINUTES = Number(process.env.E2E_GEMINI_TRANSCRIBE_MINUTES ?? 11);
+/** The transcription model to run instead of the default; '' for the default. */
+const MODEL = process.env.E2E_GEMINI_TRANSCRIBE_MODEL ?? '';
 const LIVE_PATH = /BidiGenerateContent$/;
 
 // The key is typed into the app: a trace or a screenshot would keep it.
@@ -40,6 +44,33 @@ async function addKey(page: Page): Promise<void> {
   await group.getByLabel('API key', { exact: true }).fill(KEY);
   await group.getByRole('button', { name: 'Validate' }).click();
   await page.keyboard.press('Escape');
+}
+
+/** The model is picked the way a user picks it: Settings, Session and audio, Gemini Transcribe's options on the Transcription card. */
+async function pickModel(page: Page, model: string): Promise<void> {
+  await page.locator('[data-tour="settings-button"]').click();
+  await page.getByRole('navigation').getByRole('button', { name: /^Session and audio/ }).click();
+  const transcription = page.getByRole('combobox', { name: 'Transcription', exact: true });
+  await expect(transcription).toHaveValue('gemini_transcribe');
+  const card = page.locator('.lineup-stage').filter({ has: transcription });
+  await card.getByRole('button', { name: 'Gemini Transcribe options' }).click();
+  const select = card.getByRole('combobox', { name: 'Model' });
+  // Listed once the key's check has answered.
+  await expect(select.locator(`option[value="${model}"]`)).toHaveCount(1, { timeout: 60_000 });
+  await select.selectOption(model);
+  // A string setting is kept as it is; read as JSON too, should that change.
+  const stored = () => page.evaluate(() => {
+    const raw = localStorage.getItem('settings.geminiTranscribe.model');
+    try { return JSON.parse(raw ?? 'null') as unknown; } catch { return raw; }
+  });
+  await expect.poll(stored).toBe(model);
+  await page.keyboard.press('Escape');
+}
+
+/** The key, then the model asked for, if any. */
+async function prepare(page: Page): Promise<void> {
+  await addKey(page);
+  if (MODEL) await pickModel(page, MODEL);
 }
 
 interface LiveSockets {
@@ -104,7 +135,8 @@ function checkRecord(sokuji: Sokuji, spoken: readonly number[]): { heard: number
   expect(record.state).toBe('closed');
   const services = JSON.parse(record.services) as { stages?: Record<string, string>; models?: Record<string, string> };
   expect(services.stages).toEqual({ transcription: 'gemini_transcribe', translation: 'gemini_text', speech: 'edge' });
-  expect(services.models?.asrModel ?? '').toMatch(/transcribe-live/);
+  if (MODEL) expect(services.models?.asrModel).toBe(MODEL);
+  else expect(services.models?.asrModel ?? '').toMatch(/transcribe-live/);
   const counts = heardAndTranslated(record, spoken);
   test.info().annotations.push({ type: 'sentences said / heard / translated', description: `${spoken.length} / ${counts.heard} / ${counts.translated}` });
   const enough = Math.ceil(spoken.length * 0.9);
@@ -116,7 +148,8 @@ function checkRecord(sokuji: Sokuji, spoken: readonly number[]): { heard: number
 function checkSetups(live: LiveSockets): void {
   expect(live.setups.length).toBeGreaterThan(0);
   for (const setup of live.setups) {
-    expect(String(setup.model)).toMatch(/^models\/.*transcribe-live/);
+    if (MODEL) expect(setup.model).toBe(`models/${MODEL}`);
+    else expect(String(setup.model)).toMatch(/^models\/.*transcribe-live/);
     expect(setup.inputAudioTranscription).toMatchObject({ languageCodes: ['ja-JP'] });
     expect(setup).not.toHaveProperty('outputAudioTranscription');
     expect(setup).not.toHaveProperty('speechConfig');
@@ -129,7 +162,7 @@ test('@real Gemini Transcribe hears Japanese, Gemini\'s text model translates it
   const sokuji = await launchApp({ seed: seed() });
   const { page } = sokuji;
   try {
-    await addKey(page);
+    await prepare(page);
     sokuji.errors.length = 0;
     const t0 = Date.now();
     const live = liveSocketsOf(page, t0);
@@ -170,7 +203,7 @@ test(`@real a ${MINUTES}-minute Gemini Transcribe session moves to a fresh conne
   const sokuji = await launchApp({ seed: seed() });
   const { page } = sokuji;
   try {
-    await addKey(page);
+    await prepare(page);
     sokuji.errors.length = 0;
     const t0 = Date.now();
     const live = liveSocketsOf(page, t0);
