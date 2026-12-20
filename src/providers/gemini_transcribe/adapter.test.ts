@@ -1,0 +1,306 @@
+/**
+ * Gemini Transcribe's adapter on one connection: the conformance suite, the
+ * setup and its refusals, the audio, the server's transcriptions to source
+ * segments, manual turns, an unasked close and stop. On `FakeSocket` and a
+ * virtual clock: no network, no fake timers.
+ */
+import { describe, it, expect, vi } from 'vitest';
+import { AdapterStartError } from '../../lib/contract/adapter';
+import { createVirtualClock } from '../../lib/contract/clock';
+import { recordEvents } from '../../lib/contract/events';
+import { flush, type ScenarioStep } from '../../lib/contract/testing/drive';
+import { fakeSockets } from '../../lib/contract/testing/fakeSocket';
+import { runScenario, scenarioNames, type AdapterHarness } from '../../lib/contract/testing/scenarios';
+import { trackedClock } from '../../lib/contract/testing/trackedClock';
+import { RefusingWebSocket } from '../gemini/testing';
+import { createGeminiTranscribeAdapter } from './adapter';
+import type { GeminiTranscribeConfig } from './config';
+import { FINAL_STALL_MS } from './segments';
+import type { GeminiCredentials } from './settings';
+import { AUTO_CTX, configFor, KEY, liveTranscribe, SERVER, serverFrame, startTranscribe } from './testing';
+import { ACTIVITY_END, ACTIVITY_START, audioFrame, liveUrl, setupFrame } from './wire';
+
+const MANUAL = { ...AUTO_CTX, turns: 'manual' as const };
+const DETECTED = { ...AUTO_CTX, direction: { source: 'auto', target: 'ja' } };
+const TAKEN_BACK = { text: '', heard: { pieces: [], stableLen: 0 } };
+
+/** The conformance harness: the server scripted over the newest `FakeSocket`. */
+function harness(): AdapterHarness<GeminiTranscribeConfig, GeminiCredentials> {
+  let sockets = fakeSockets();
+  const last = () => sockets.last();
+  const reply = (frame: () => ArrayBuffer): ScenarioStep => ({ run: () => last().receive(frame()) });
+  return {
+    adapter: createGeminiTranscribeAdapter({ openSocket: (url) => sockets.create(url) }),
+    config: (context) => { sockets = fakeSockets(); return configFor(context); },
+    credentials: KEY,
+    opening: () => [{ run: () => last().open() }, reply(SERVER.setupComplete), { flush: true }],
+    exchange: [reply(() => SERVER.interim('Hello')), reply(() => SERVER.final('Hello.'))],
+    serverClose: [{ run: () => last().serverClose(1008, 'Policy violation.') }, { flush: true }],
+    refuse: [{ run: () => last().open() }, { run: () => last().serverClose(1008, 'API key not valid. Please pass a valid API key.') }, { flush: true }],
+  };
+}
+
+describe('the Gemini Transcribe adapter: conformance', () => {
+  const h = harness();
+
+  it('runs every scenario but typed text and reconnecting', () => {
+    expect(scenarioNames(h)).toEqual(['open-stop', 'speech-off', 'abort-while-opening', 'refused-while-opening', 'manual-end', 'manual-cancel', 'server-close']);
+  });
+
+  it.each(scenarioNames(h))('%s', async (name) => {
+    const report = await runScenario(h, name);
+    expect(report.violations).toEqual([]);
+    expect(report.problems).toEqual([]);
+  });
+});
+
+describe('the Gemini Transcribe adapter: opening', () => {
+  it("dials the Live endpoint with the key, reads binary frames as ArrayBuffers, and sends this leg's setup once the socket opens", () => {
+    const h = startTranscribe();
+    expect(h.socket().url).toBe(liveUrl(KEY.apiKey));
+    expect(h.socket().binaryType).toBe('arraybuffer');
+    h.socket().open();
+    expect(h.socket().sent).toEqual([setupFrame(h.config)]);
+  });
+
+  it('resolves once the server answers the setup, over a websocket, framing what it asked for and emitting no content', async () => {
+    const h = startTranscribe();
+    let resolved = false;
+    void h.starting.then(() => { resolved = true; });
+    h.socket().open();
+    await flush();
+    expect(resolved).toBe(false);
+    h.socket().receive(SERVER.setupComplete());
+    const session = await h.starting;
+    expect(session.info).toEqual({ transport: 'websocket' });
+    expect(h.frames('session.opened')).toEqual([{ model: 'gemini-transcribe-live-1', manual: false, languages: ['en-US'], vocabulary: 0 }]);
+    expect(h.frameTypes('in')).toEqual(['server.setup_complete']);
+    expect(h.content()).toEqual([]);
+    expect(h.timers()).toBe(0);
+  });
+
+  it('frames manual turns, a detected language and the word count, never the words', async () => {
+    const h = await liveTranscribe({ context: { ...DETECTED, turns: 'manual' }, config: { vocabulary: ['Sokuji', 'Kizuna'] } });
+    expect(h.frames('session.opened')).toEqual([{ model: 'gemini-transcribe-live-1', manual: true, languages: [], vocabulary: 2 }]);
+    expect(h.socket().sent[0]).toBe(setupFrame(h.config));
+  });
+
+  it('a close before the setup is answered rejects the start in words, emitting nothing and leaving no timer', async () => {
+    const h = startTranscribe();
+    h.socket().open();
+    h.socket().serverClose(1008, 'API key not valid. Please pass a valid API key.');
+    const error = await h.starting.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AdapterStartError);
+    expect(error).toMatchObject({ code: 'auth', message: '[Gemini 1008] API key not valid. Please pass a valid API key.' });
+    expect(h.log).toEqual([]);
+    expect(h.timers()).toBe(0);
+  });
+
+  it('an abort while opening rejects with its reason, closes the socket and emits nothing', async () => {
+    const h = startTranscribe();
+    h.socket().open();
+    const reason = new Error('cancelled');
+    h.controller.abort(reason);
+    await expect(h.starting).rejects.toBe(reason);
+    expect(h.socket().closedByClient).not.toBeNull();
+    expect(h.log).toEqual([]);
+    expect(h.timers()).toBe(0);
+  });
+
+  it('a start whose signal already aborted opens no socket', async () => {
+    const sockets = fakeSockets();
+    const controller = new AbortController();
+    const reason = new Error('cancelled');
+    controller.abort(reason);
+    const starting = createGeminiTranscribeAdapter({ openSocket: sockets.create }).start(
+      { context: AUTO_CTX, config: configFor(), credentials: KEY, clock: createVirtualClock(0), signal: controller.signal },
+      recordEvents().events,
+    );
+    await expect(starting).rejects.toBe(reason);
+    expect(sockets.all).toEqual([]);
+  });
+
+  it("through the app's own socket, a browser that will not open it rejects the start in fixed words, never its own, which quote the key", async () => {
+    vi.stubGlobal('WebSocket', RefusingWebSocket);
+    try {
+      const { clock, timers } = trackedClock();
+      const { events, log } = recordEvents();
+      // No opener injected: the seam the app uses, reading the stubbed global.
+      const error = await createGeminiTranscribeAdapter().start(
+        { context: AUTO_CTX, config: configFor(), credentials: KEY, clock, signal: new AbortController().signal },
+        events,
+      ).then(() => null, (e: unknown) => e);
+      expect(error).toMatchObject({ message: 'The browser would not open the socket (SyntaxError).' });
+      for (const needle of [liveUrl(KEY.apiKey), KEY.apiKey, 'generativelanguage.googleapis.com']) expect(String(error)).not.toContain(needle);
+      expect(log).toEqual([]);
+      expect(timers()).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('the Gemini Transcribe adapter: one session', () => {
+  it('sends audio as realtime input, with no frame per chunk', async () => {
+    const h = await liveTranscribe();
+    const pcm = new Int16Array([9, 1, 2, 3]).subarray(1);
+    h.session.appendAudio(pcm);
+    expect(h.socket().sent.slice(1)).toEqual([audioFrame(pcm)]);
+    expect(h.frameTypes('out')).toEqual(['session.opened']);
+  });
+
+  it('interims grow one source segment and the final closes it; only the final is framed', async () => {
+    const h = await liveTranscribe();
+    h.socket().receive(SERVER.interim('Hello'));
+    h.socket().receive(SERVER.interim('Hello there'));
+    h.socket().receive(SERVER.final('Hello there.'));
+    expect(h.content().map((e) => [e.kind, e.payload])).toEqual([
+      ['segmentOpened', { ref: 0, side: 'source' }],
+      ['segmentText', { ref: 0, text: 'Hello' }],
+      ['segmentText', { ref: 0, text: 'Hello there' }],
+      ['segmentText', { ref: 0, text: 'Hello there.' }],
+      ['segmentClosed', { ref: 0 }],
+    ]);
+    expect(h.frames('server_content.input_transcription')).toEqual([{ text: 'Hello there.' }]);
+    expect(h.frameTypes('in')).toEqual(['server.setup_complete', 'server_content.input_transcription']);
+  });
+
+  it("a detected source takes the final's language; a fixed one does not", async () => {
+    const detected = await liveTranscribe({ context: DETECTED });
+    detected.socket().receive(SERVER.final('Bonjour.', 'fr'));
+    expect(detected.of('segmentText').map((e) => e.payload)).toEqual([{ ref: 0, text: 'Bonjour.', language: 'fr' }]);
+    expect(detected.frames('server_content.input_transcription')).toEqual([{ text: 'Bonjour.', languageCode: 'fr' }]);
+
+    const fixed = await liveTranscribe();
+    fixed.socket().receive(SERVER.final('Bonjour.', 'fr'));
+    expect(fixed.of('segmentText').map((e) => e.payload)).toEqual([{ ref: 0, text: 'Bonjour.' }]);
+  });
+
+  it("the server's voice activity is framed and marks the stretches: a final that never comes closes the segment as it stands", async () => {
+    const h = await liveTranscribe();
+    h.socket().receive(SERVER.activity('ACTIVITY_START'));
+    h.socket().receive(SERVER.interim('Ask what you can do.'));
+    h.socket().receive(SERVER.activity('ACTIVITY_END'));
+    expect(h.frames('server.voice_activity')).toEqual([{ type: 'ACTIVITY_START' }, { type: 'ACTIVITY_END' }]);
+    h.clock.advance(FINAL_STALL_MS);
+    expect(h.content().map((e) => e.kind)).toEqual(['segmentOpened', 'segmentText', 'segmentClosed']);
+    expect(h.timers()).toBe(0);
+  });
+
+  it('frames usage metadata', async () => {
+    const h = await liveTranscribe();
+    h.socket().receive(serverFrame({ usageMetadata: { totalTokenCount: 12 } }));
+    expect(h.frames('server.usage_metadata')).toEqual([{ totalTokenCount: 12 }]);
+    expect(h.content()).toEqual([]);
+  });
+
+  it('offers no typed text: appendText sends and emits nothing', async () => {
+    const h = await liveTranscribe();
+    const before = h.log.length;
+    h.session.appendText('typed words');
+    expect(h.socket().sent).toHaveLength(1);
+    expect(h.log).toHaveLength(before);
+    expect(h.session.setSpeech).toBeUndefined();
+    expect(h.session.agentText).toBeUndefined();
+  });
+});
+
+describe('the Gemini Transcribe adapter: manual turns', () => {
+  it('a press sends activityStart and a release activityEnd, each framed; the final closes the press', async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    h.session.beginTurn();
+    h.session.beginTurn();
+    h.session.appendAudio(new Int16Array(4));
+    h.session.endTurn();
+    h.session.endTurn();
+    expect(h.socket().sent.slice(1)).toEqual([ACTIVITY_START, audioFrame(new Int16Array(4)), ACTIVITY_END]);
+    expect(h.of('frame').filter((e) => e.payload.direction === 'out' && e.payload.type !== 'session.opened').map((e) => e.payload)).toEqual([
+      { direction: 'out', type: 'realtime_input.activity_start' },
+      { direction: 'out', type: 'realtime_input.activity_end' },
+    ]);
+    h.socket().receive(SERVER.final('Hello.'));
+    expect(h.content().map((e) => e.kind)).toEqual(['segmentOpened', 'segmentText', 'segmentClosed']);
+  });
+
+  it("a cancel sends activityEnd, framed as cancelled, takes the press's segment back, and drops its late final even after a quick re-press", async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    h.session.beginTurn();
+    h.socket().receive(SERVER.interim('Hel'));
+    h.session.cancelTurn();
+    expect(h.socket().sent.slice(1)).toEqual([ACTIVITY_START, ACTIVITY_END]);
+    expect(h.frames('realtime_input.activity_end')).toEqual([{ cancelled: true }]);
+    expect(h.content().map((e) => [e.kind, e.payload])).toEqual([
+      ['segmentOpened', { ref: 0, side: 'source' }],
+      ['segmentText', { ref: 0, text: 'Hel' }],
+      ['segmentText', { ref: 0, ...TAKEN_BACK }],
+      ['segmentClosed', { ref: 0 }],
+    ]);
+    const n = h.content().length;
+    h.session.beginTurn();
+    h.socket().receive(SERVER.final('Hello.'));
+    expect(h.content()).toHaveLength(n);
+    h.socket().receive(SERVER.interim('Again'));
+    expect(h.content().slice(n).map((e) => e.payload)).toEqual([{ ref: 1, side: 'source' }, { ref: 1, text: 'Again' }]);
+  });
+
+  it('under automatic turns a press, a release and a cancel send and frame nothing', async () => {
+    const h = await liveTranscribe();
+    h.socket().receive(SERVER.interim('Hello'));
+    h.session.beginTurn();
+    h.session.endTurn();
+    h.session.beginTurn();
+    h.session.cancelTurn();
+    expect(h.socket().sent).toHaveLength(1);
+    expect(h.frameTypes('out')).toEqual(['session.opened']);
+    expect(h.content().map((e) => e.kind)).toEqual(['segmentOpened', 'segmentText']);
+  });
+});
+
+describe('the Gemini Transcribe adapter: an unasked close', () => {
+  it.each([
+    [1011, 'Internal error', 'connection_lost'],
+    [1000, '', 'connection_lost'],
+    [1008, 'API key expired. Please renew the API key.', 'auth'],
+    [1011, 'You exceeded your current quota.', 'rate_limit'],
+  ] as const)('a close %i "%s" after the setup closes the open segment as it stands, then fails the leg as %s', async (code, reason, expected) => {
+    const h = await liveTranscribe();
+    h.socket().receive(SERVER.interim('Hello'));
+    h.socket().serverClose(code, reason);
+    await flush();
+    expect(h.content().map((e) => [e.kind, e.payload])).toEqual([
+      ['segmentOpened', { ref: 0, side: 'source' }],
+      ['segmentText', { ref: 0, text: 'Hello' }],
+      ['segmentClosed', { ref: 0 }],
+      ['failed', { code: expected, message: `[Gemini ${code}] ${reason || 'the connection closed'}` }],
+    ]);
+    const n = h.log.length;
+    h.session.appendAudio(new Int16Array(4));
+    h.clock.advance(FINAL_STALL_MS * 2);
+    await h.session.stop();
+    expect(h.log).toHaveLength(n);
+    expect(h.timers()).toBe(0);
+  });
+});
+
+describe('the Gemini Transcribe adapter: stop', () => {
+  it('closes the socket before it returns, leaves no timer, says nothing after, and is idempotent', async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    h.session.beginTurn();
+    h.socket().receive(SERVER.interim('Hello'));
+    h.socket().receive(SERVER.activity('ACTIVITY_END'));
+    h.session.cancelTurn();
+    expect(h.timers()).toBeGreaterThan(0);
+    const n = h.log.length;
+    const stopping = h.session.stop();
+    expect(h.socket().closedByClient).toEqual({ code: 1000, reason: undefined });
+    expect(h.timers()).toBe(0);
+    await stopping;
+    await h.session.stop();
+    h.session.appendAudio(new Int16Array(4));
+    h.session.beginTurn();
+    h.clock.advance(FINAL_STALL_MS * 2);
+    await flush();
+    expect(h.socket().sent).toEqual([setupFrame(h.config), ACTIVITY_START, ACTIVITY_END]);
+    expect(h.log).toHaveLength(n);
+  });
+});
