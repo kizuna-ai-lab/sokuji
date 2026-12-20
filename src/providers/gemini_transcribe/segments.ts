@@ -386,7 +386,10 @@ function reconciled(shown: string, ends: readonly number[], final: string): Clos
 type Sink = Pick<AdapterEvents, 'segmentOpened' | 'segmentText' | 'segmentClosed'>;
 
 /** What the segments say for the Logs, never per interim: a stall closing a segment, a late final dropped or cut, a final that left shown text standing. */
-export type SegmentReport = (type: 'segment.stalled' | 'segment.late_final' | 'segment.final_partial', payload: Record<string, unknown>) => void;
+export type SegmentReport = (
+  type: 'segment.stalled' | 'segment.late_final' | 'segment.final_partial' | 'segment.cancelled_final',
+  payload: Record<string, unknown>,
+) => void;
 
 export class TranscriptSegments {
   private readonly sink: Sink;
@@ -405,7 +408,10 @@ export class TranscriptSegments {
   private speechEnded = false;
   /** Text a closed segment showed that its final never covered (a stall's, or kept past a partial final): a later final repeating it is that segment's. */
   private stalled = '';
-  /** A press was taken back: what comes until its final, the next speech, or `FINAL_STALL_MS` without either, is that press's. */
+  /**
+   * A press was taken back: what comes until its final or the next speech is that press's, however late. Only the next
+   * press bounds it: `FINAL_STALL_MS` after that press began with neither come, its START never came.
+   */
   private dropping = false;
   /**
    * The last press begun (manual turns) has not had its ACTIVITY_START from the server yet. Presses come one at a time
@@ -479,6 +485,7 @@ export class TranscriptSegments {
     }
     if (this.dropping) {
       // The taken-back press's final: dropped, and its dropping is over. A segment still open is an earlier press's, left as it is.
+      this.report('segment.cancelled_final', {});
       this.endDropping();
       if (this.ref === null) {
         this.clearStall();
@@ -540,16 +547,25 @@ export class TranscriptSegments {
     this.armStall();
   }
 
-  /** A press began (manual turns): the server's ACTIVITY_START for it is owed, and one owed for an earlier press never came. */
+  /**
+   * A press began (manual turns): the server's ACTIVITY_START for it is owed, and one owed for an earlier press never
+   * came. A taken-back press's dropping ends at that START, or `FINAL_STALL_MS` on when it does not come.
+   */
   pressBegan(): void {
     if (this.stopped) return;
     this.endDropAtStart();
     this.startOwed = true;
+    if (this.dropping && this.cancelDropping === null) {
+      this.cancelDropping = this.clock.setTimeout(() => {
+        this.cancelDropping = null;
+        this.dropping = false;
+      }, FINAL_STALL_MS);
+    }
   }
 
   /**
    * The last press begun was cancelled: its own words, those after the server's ACTIVITY_START for it, are taken
-   * back, and what follows is dropped until its final or the next speech, or for `FINAL_STALL_MS` when neither comes.
+   * back, and what follows is dropped until its final or the next speech, however late (`dropping`).
    * Before that START nothing shown is its: what is shown stays, and the dropping begins at the START (given up
    * `FINAL_STALL_MS` after the cancel, or at the next press, when it does not come). After it, a segment holding only
    * its words is taken back whole. One holding earlier text before them closes with that text as it stands, as its
@@ -723,16 +739,12 @@ export class TranscriptSegments {
     this.cancelStall = null;
   }
 
-  /** What comes from now is a taken-back press's: dropped until its final or the next speech, or for `FINAL_STALL_MS`. */
+  /** What comes from now is a taken-back press's: dropped until its final or the next speech (`dropping`). */
   private startDropping(): void {
     this.endDropping();
     // A take-back whose close retired these segments' connection: nothing more comes to drop.
     if (this.stopped) return;
     this.dropping = true;
-    this.cancelDropping = this.clock.setTimeout(() => {
-      this.cancelDropping = null;
-      this.dropping = false;
-    }, FINAL_STALL_MS);
   }
 
   private endDropping(): void {

@@ -412,6 +412,26 @@ describe('the Gemini Transcribe adapter: manual turns', () => {
         ['segmentClosed', { ref: 0 }],
       ]);
     });
+
+    it("a cancelled press's final that comes seconds late is still dropped, and the Logs say so: it opens no row of its own", async () => {
+      const h = await liveTranscribe({ context: MANUAL });
+      h.session.beginTurn();
+      h.socket().receive(SERVER.activity('ACTIVITY_START'));
+      h.socket().receive(SERVER.interim('Hel'));
+      h.session.cancelTurn();
+      const n = h.content().length;
+      h.clock.advance(FINAL_STALL_MS * 3);
+      h.socket().receive(SERVER.interim('Hello'));
+      h.socket().receive(SERVER.final('Hello.'));
+      h.socket().receive(SERVER.activity('ACTIVITY_END'));
+      expect(h.content()).toHaveLength(n);
+      expect(h.frames('segment.cancelled_final')).toEqual([{}]);
+      h.session.beginTurn();
+      h.socket().receive(SERVER.activity('ACTIVITY_START'));
+      h.socket().receive(SERVER.interim('Again'));
+      expect(h.content().slice(n).map((e) => e.payload)).toEqual([{ ref: 1, side: 'source' }, { ref: 1, text: 'Again' }]);
+      expect(checkConformance(h.log, MANUAL)).toEqual([]);
+    });
   });
 
   it("a press cancelled without voice after the press before it closed leaves that press's row as its final left it, and its own late final is dropped", async () => {

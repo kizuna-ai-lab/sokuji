@@ -277,6 +277,8 @@ describe('TranscriptSegments', () => {
     const { seg, events, timers } = setup();
     seg.interim('Hel');
     seg.takeBack();
+    expect(timers()).toBe(0);
+    seg.pressBegan();
     expect(timers()).toBe(1);
     const n = events.length;
     seg.activityStarted();
@@ -287,10 +289,27 @@ describe('TranscriptSegments', () => {
     expect(timers()).toBe(0);
   });
 
-  it('stops dropping FINAL_STALL_MS after a take-back when neither a final nor speech comes', () => {
+  it("keeps dropping until the final, however late it comes: a cancelled press's words never open a row of their own", () => {
+    const { seg, events, clock, timers, reports } = setup();
+    seg.interim('Hel');
+    seg.takeBack();
+    const n = events.length;
+    clock.advance(FINAL_STALL_MS * 4);
+    seg.interim('Hello');
+    seg.final('Hello.');
+    expect(events).toHaveLength(n);
+    expect(reports).toEqual([['segment.cancelled_final', {}]]);
+    expect(timers()).toBe(0);
+    seg.final('Again');
+    expect(events.slice(n).map((e) => e.kind)).toEqual(['open', 'text', 'close']);
+  });
+
+  it('stops dropping FINAL_STALL_MS after the next press began when neither a final nor its speech comes', () => {
     const { seg, events, clock, timers } = setup();
     seg.interim('Hel');
     seg.takeBack();
+    clock.advance(FINAL_STALL_MS * 4);
+    seg.pressBegan();
     const n = events.length;
     clock.advance(FINAL_STALL_MS - 1);
     seg.interim('Nex');
@@ -305,6 +324,7 @@ describe('TranscriptSegments', () => {
   it("a take-back's timer ends with abandon and with stop", () => {
     const a = setup();
     a.seg.takeBack();
+    a.seg.pressBegan();
     expect(a.timers()).toBe(1);
     a.seg.abandon();
     expect(a.timers()).toBe(0);
@@ -312,6 +332,7 @@ describe('TranscriptSegments', () => {
     expect(a.texts()).toEqual(['Next']);
     const b = setup();
     b.seg.takeBack();
+    b.seg.pressBegan();
     b.seg.stop();
     expect(b.timers()).toBe(0);
   });
@@ -356,7 +377,10 @@ describe('TranscriptSegments', () => {
       clock.advance(FINAL_STALL_MS);
       expect(seg.open).toBe(false);
       expect(closed()).toEqual(['Hello']);
-      expect(reports).toEqual([['segment.stalled', { ref: 0 }]]);
+      expect(reports).toEqual([
+        ['segment.cancelled_final', {}],
+        ['segment.stalled', { ref: 0 }],
+      ]);
     });
 
     it("the cancelled press's own START does not end its drop; the next press's does", () => {
