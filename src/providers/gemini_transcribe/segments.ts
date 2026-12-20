@@ -234,6 +234,27 @@ function repeatEnd(earlier: string, text: string): number | null {
   return last + 1 < now.length ? now[last + 1].start : text.length;
 }
 
+/**
+ * Where in `text` what follows its repeat of `earlier` begins: after the repeat (`repeatEnd`), or, when it says
+ * `earlier` again too loosely for that (a word of it revised or dropped), after the last of its first tokens that
+ * lines up with `earlier` and as many more as `earlier` has after the token it lines up with. That line-up must
+ * hold at least half of `earlier`'s tokens, in order, from the start (a word of its own before it at most). Null
+ * when it does not say `earlier` again.
+ */
+function afterRepeat(earlier: string, text: string): number | null {
+  const end = repeatEnd(earlier, text);
+  if (end !== null) return end;
+  const was = tokensOf(earlier);
+  const now = tokensOf(text);
+  const pairs = was.length > 0 ? alignEarly(was, now.slice(0, was.length)) : null;
+  if (!pairs || pairs.length === 0 || pairs.length < was.length * MIN_MATCHED_SHARE) return null;
+  if (sizeOf(now, 0, pairs[0][1]) >= MIN_KEPT_WORDS) return null;
+  const [lastWas, lastNow] = pairs[pairs.length - 1];
+  // The repeat spans no more tokens than `earlier` has, after the word or so of its own before it.
+  const next = Math.min(lastNow + 1 + (was.length - 1 - lastWas), was.length + pairs[0][1]);
+  return next < now.length ? now[next].start : text.length;
+}
+
 /** The token at `j` ends a sentence: its text up to the next token closes with one. */
 function endsSentence(text: string, tokens: readonly Token[], j: number): boolean {
   return j >= 0 && j < tokens.length - 1 && SENTENCE_END.test(text.slice(tokens[j].start, tokens[j + 1].start));
@@ -570,8 +591,8 @@ export class TranscriptSegments {
    * them. An interim that says the earlier stretches again from one of their starts (its interims did not restart)
    * takes their place from there, and they are one stretch with it. Also where the last press's words begin in it: a
    * press's first interim begins them where it lands; one saying the text before them again keeps that text the
-   * earlier press's, so they begin after its repeat (where it lands when the repeat is too loose to place them), in
-   * that interim and in the stretch's later ones.
+   * earlier press's, so they begin after its repeat (`afterRepeat`; where it lands when it does not say that text
+   * again), in that interim and in the stretch's later ones.
    */
   private withInterim(t: string): { shown: string; pressFrom: number } {
     const committed = this.shown.slice(0, this.committedLength());
@@ -583,7 +604,7 @@ export class TranscriptSegments {
         const shown = joinText(committed.slice(0, from), t);
         if (this.pressFrom <= from) return { shown, pressFrom: this.pressPending ? from : this.pressFrom };
         const before = committed.slice(from, this.pressFrom).trim();
-        const end = before ? repeatEnd(before, t) : null;
+        const end = before ? afterRepeat(before, t) : null;
         this.pressRepeat = end === null ? '' : before;
         return { shown, pressFrom: end === null ? from : shown.length - t.length + end };
       }
@@ -593,8 +614,10 @@ export class TranscriptSegments {
     if (this.pressPending) return { shown, pressFrom: committed.length };
     // Its words begin inside the last stretch, after the repeat of the earlier press's text that each interim says again.
     if (this.pressFrom > committed.length && this.pressRepeat) {
-      const end = repeatEnd(this.pressRepeat, rest);
+      const end = afterRepeat(this.pressRepeat, rest);
       if (end !== null) return { shown, pressFrom: shown.length - rest.length + end };
+      // It no longer says the earlier press's text: what it shows is all the last press's.
+      this.pressRepeat = '';
     }
     return { shown, pressFrom: Math.min(this.pressFrom, committed.length) };
   }

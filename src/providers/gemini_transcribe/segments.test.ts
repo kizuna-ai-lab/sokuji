@@ -548,6 +548,77 @@ describe('TranscriptSegments', () => {
         expect(b.closed()).toEqual(['Hello there.']);
       });
 
+      describe("the repeat revised in a later interim, too loosely to line up: the earlier press's part keeps its word count", () => {
+        /** Press 1 showed "Hello there."; press 2's first interim said it again with "Good", then `revised`, then press 2 was cancelled. */
+        function revised(revisedTo: string) {
+          const s = setup();
+          s.seg.pressBegan();
+          s.seg.activityStarted();
+          s.seg.interim('Hello there.');
+          s.seg.activityEnded();
+          s.seg.pressBegan();
+          s.seg.activityStarted();
+          s.seg.interim('Hello there. Good');
+          s.seg.interim(revisedTo);
+          s.seg.takeBack();
+          return s;
+        }
+
+        it('a word of the repeat revised', () => {
+          expect(revised('Hello their. Good morning').closed()).toEqual(['Hello their.']);
+          expect(revised('Hi there. Good morning').closed()).toEqual(['Hi there.']);
+          expect(revised('Oh hello their. Good morning').closed()).toEqual(['Oh hello their.']);
+        });
+
+        it('a revision saying none of the earlier text: the cancelled press holds the whole row', () => {
+          const { closed, events } = revised('Good morning');
+          expect(closed()).toEqual(['']);
+          expect(last(events.filter((e) => e.kind === 'text'))).toMatchObject({ text: '', heard: { pieces: [], stableLen: 0 } });
+        });
+
+        it('a word of the repeat dropped: the boundary follows the last word that lines up, not a count', () => {
+          const s = setup();
+          s.seg.pressBegan();
+          s.seg.activityStarted();
+          s.seg.interim('We publish on Wednesday.');
+          s.seg.activityEnded();
+          s.seg.pressBegan();
+          s.seg.activityStarted();
+          s.seg.interim('We publish on Wednesday. Uh');
+          s.seg.interim('We push Wednesday Uh wait');
+          s.seg.takeBack();
+          expect(s.closed()).toEqual(['We push Wednesday']);
+        });
+
+        it('a repeat that lines up only later in the interim is no repeat', () => {
+          const s = setup();
+          s.seg.pressBegan();
+          s.seg.activityStarted();
+          s.seg.interim('We publish on Wednesday.');
+          s.seg.activityEnded();
+          s.seg.pressBegan();
+          s.seg.activityStarted();
+          s.seg.interim('We publish on Wednesday. Well');
+          s.seg.interim('Well then we publish today');
+          s.seg.takeBack();
+          expect(s.closed()).toEqual(['']);
+        });
+
+        it('words of the earlier text met out of order are no repeat', () => {
+          const s = setup();
+          s.seg.pressBegan();
+          s.seg.activityStarted();
+          s.seg.interim('I think so.');
+          s.seg.activityEnded();
+          s.seg.pressBegan();
+          s.seg.activityStarted();
+          s.seg.interim('I think so. Then');
+          s.seg.interim('So I said then');
+          s.seg.takeBack();
+          expect(s.closed()).toEqual(['']);
+        });
+      });
+
       it('the next speech ends the drop: a re-press shows in a row of its own', () => {
         const { seg, events, closed, timers } = cancelledAfterHello('uh');
         const n = events.length;
