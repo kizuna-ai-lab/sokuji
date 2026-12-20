@@ -639,6 +639,12 @@ describe('TranscriptSegments', () => {
           expect(after('See you at five.', 'See you then. Meet at five')).toEqual(['See you then.']);
         });
 
+        it('the repeat ends where such a gap begins: the earlier words not lined up are not counted into it', () => {
+          expect(
+            after('alpha beta gamma delta epsilon zeta', 'oh alpha um uh beta er gamma please stop right now delta epsilon zeta'),
+          ).toEqual(['oh alpha um uh beta er gamma']);
+        });
+
         it('the line-up over the first tokens decides when it can: a later word met again, or a sentence end added inside the repeat, does not move it', () => {
           expect(after('see you at five', 'see you at the office five thirty')[0]).not.toContain('office');
           expect(after('see you at five', 'see you at the office at five thirty')[0]).not.toContain('office');

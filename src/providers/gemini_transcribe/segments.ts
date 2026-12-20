@@ -254,23 +254,33 @@ function afterRepeat(earlier: string, text: string): number | null {
   if (near !== null) return near;
   const wide = alignEarly(was, now.slice(0, 2 * was.length));
   const pairs = wide && fillersOnly(earlier, was, text, now, wide);
-  return trusted(pairs) ? lineUpEnd(text, was, now, pairs, true) : null;
+  if (!trusted(pairs)) return null;
+  // Stopped at a gap that is no filler: the repeat ends where that gap begins.
+  const stop = wide && pairs.length < wide.length ? pairs[pairs.length - 1][1] + 1 : now.length;
+  return lineUpEnd(text, was, now, pairs, true, stop);
 }
 
 /**
  * Where `text` goes on past a line-up (`pairs`) of the earlier text's tokens (`was`) with its own (`now`): after
  * the last token that lines up, and as many more as `was` has after the one it lines up with (they were revised),
  * none past a sentence end. The repeat spans no more tokens than `was` has after the word or so of its own before
- * it, plus, with `inserted`, the words of its own inside it. Null when the line-up holds less than half of `was`,
- * or starts later than a word or so in.
+ * it, plus, with `inserted`, the words of its own inside it, and runs no further than token `stop`. Null when the
+ * line-up holds less than half of `was`, or starts later than a word or so in.
  */
-function lineUpEnd(text: string, was: readonly Token[], now: readonly Token[], pairs: Pairs | null, inserted: boolean): number | null {
+function lineUpEnd(
+  text: string,
+  was: readonly Token[],
+  now: readonly Token[],
+  pairs: Pairs | null,
+  inserted: boolean,
+  stop = now.length,
+): number | null {
   if (!pairs || pairs.length === 0 || pairs.length < was.length * MIN_MATCHED_SHARE) return null;
   const [firstWas, first] = pairs[0];
   if (sizeOf(now, 0, first) >= MIN_KEPT_WORDS) return null;
   const [lastWas, lastNow] = pairs[pairs.length - 1];
   const inside = inserted ? Math.max(0, lastNow - first - (lastWas - firstWas)) : 0;
-  let next = Math.min(lastNow + 1 + (was.length - 1 - lastWas), first + was.length + inside);
+  let next = Math.min(lastNow + 1 + (was.length - 1 - lastWas), first + was.length + inside, stop);
   // A sentence end after the last token that lines up ends the repeat: the words after it are the press's, not revised ones.
   for (let j = lastNow; j < next - 1; j++) {
     if (endsSentence(text, now, j)) {
