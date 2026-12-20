@@ -6,9 +6,10 @@
  * only the first sentence of what the interims showed; and a final sometimes never comes, in which case the segment
  * is closed after a stall and a late final that repeats it is dropped, or cut to what it adds.
  *
- * A final is lined up against the shown text word by word (character by character in Chinese and Japanese),
- * compared without punctuation, spacing and case, so a word revised, dropped or added does not hide what it covers;
- * what it does not cover is kept around it in the shown text's own spelling.
+ * A final is lined up against the shown text word by word (character by character in scripts written without spaces
+ * between words: Chinese, Japanese, Thai, Lao, Khmer and Burmese, a combining mark going with the character before
+ * it), compared without punctuation, spacing and case, so a word revised, dropped or added does not hide what it
+ * covers; what it does not cover is kept around it in the shown text's own spelling.
  */
 import type { AdapterEvents } from '../../lib/contract/adapter';
 import type { Clock } from '../../lib/contract/clock';
@@ -16,12 +17,12 @@ import { appLanguageOf } from './languages';
 
 /** How long after a stretch of speech ends the segment is closed when no final has come. */
 export const FINAL_STALL_MS = 3_000;
-/** Shown text a final does not cover is kept only from this size: 2 words, or 4 CJK characters. */
+/** Shown text a final does not cover is kept only from this size: 2 words, or 4 characters of an unspaced script. */
 const MIN_KEPT_WORDS = 2;
-/** Shown text after a final's last word, with no sentence end there, is kept only from this size: 4 words, or 8 CJK characters. */
+/** Shown text after a final's last word, with no sentence end there, is kept only from this size: 4 words, or 8 characters of an unspaced script. */
 const LONG_TAIL_WORDS = 4;
-/** What a CJK character counts for against those sizes: half a word. */
-const CJK_CHARS_PER_WORD = 2;
+/** What a character of an unspaced script counts for against those sizes: half a word. */
+const UNSPACED_CHARS_PER_WORD = 2;
 /** A line-up of a final against the shown text is trusted when at least this share of the tokens it spans match, on each side. */
 const MIN_MATCHED_SHARE = 0.5;
 /** A text repeats an earlier one when at least this share of the earlier one's tokens come back, in order, at its start. */
@@ -32,10 +33,18 @@ const MAX_ALIGN_CELLS = 500_000;
 export interface RefCounter { next: number }
 
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303F\uFF00-\uFFEF]/u;
+/** Besides CJK, the scripts written without spaces between words. */
+const UNSPACED_SCRIPTS = /[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const MARK = /\p{M}/u;
 const SKIPPED = /[\s\p{P}\p{S}]/u;
 const LEADING_SKIPPED = /^[\s\p{P}\p{S}]+/u;
-/** A sentence ends here: `.`, `?`, `!`, `。` and the like, then closing brackets or quotes, then space. */
-const SENTENCE_END = /[.?!。？！．…‼⁇⁈⁉؟।][\p{Pe}\p{Pf}"']*\s*$/u;
+/** A sentence ends here: `.`, `?`, `!`, `。`, Khmer `។`, Burmese `။` and the like, then closing brackets or quotes, then space. */
+const SENTENCE_END = /[.?!。？！．…‼⁇⁈⁉؟।។။][\p{Pe}\p{Pf}"']*\s*$/u;
+
+/** A character of an unspaced script (CJK, Thai, Lao, Khmer, Burmese): matched on its own, as a word is elsewhere. */
+function isUnspaced(ch: string): boolean {
+  return CJK.test(ch) || UNSPACED_SCRIPTS.test(ch);
+}
 
 function normalizeChar(ch: string): string {
   return SKIPPED.test(ch) ? '' : ch.toLowerCase();
@@ -90,39 +99,51 @@ function cutPrefix(text: string, prefix: string): string | null {
   return text.slice(at).replace(LEADING_SKIPPED, '');
 }
 
-/** A word of a text, or one CJK character: its normal form, and where it begins in the text. */
+/** A word of a text, or one character of an unspaced script with its marks: its normal form, and where it begins in the text. */
 interface Token {
   norm: string;
   start: number;
-  cjk: boolean;
+  unspaced: boolean;
 }
 
-/** A text's words and CJK characters, in order; punctuation and symbols count for nothing. */
+/**
+ * A text's words and characters of unspaced scripts, in order. A combining mark goes with the token before it (a Thai
+ * tone mark, a Khmer or Burmese vowel sign); punctuation and symbols count for nothing.
+ */
 function tokensOf(text: string): Token[] {
   const tokens: Token[] = [];
-  let word: Token | null = null;
+  // The token being read: a word, or a character of an unspaced script whose marks may follow.
+  let token: Token | null = null;
   let at = 0;
   for (const ch of text) {
     const start = at;
     at += ch.length;
-    const cjk = CJK.test(ch);
-    if (cjk || /\s/u.test(ch)) {
-      if (word !== null && word.norm) tokens.push(word);
-      word = null;
-      if (cjk && !SKIPPED.test(ch)) tokens.push({ norm: ch.toLowerCase(), start, cjk: true });
-    } else {
-      if (word === null) word = { norm: '', start, cjk: false };
-      word.norm += normalizeChar(ch);
+    if (token !== null && MARK.test(ch)) {
+      token.norm += normalizeChar(ch);
+      continue;
+    }
+    const unspaced = isUnspaced(ch);
+    const space = /\s/u.test(ch);
+    // A word ends at a space or an unspaced character; a character of an unspaced script, at anything but a mark.
+    if (token !== null && (unspaced || space || token.unspaced)) {
+      if (token.norm) tokens.push(token);
+      token = null;
+    }
+    if (unspaced) {
+      if (!SKIPPED.test(ch)) token = { norm: ch.toLowerCase(), start, unspaced: true };
+    } else if (!space) {
+      token ??= { norm: '', start, unspaced: false };
+      token.norm += normalizeChar(ch);
     }
   }
-  if (word !== null && word.norm) tokens.push(word);
+  if (token !== null && token.norm) tokens.push(token);
   return tokens;
 }
 
-/** The size of `tokens[from..to)` in words, a CJK character counting as half of one. */
+/** The size of `tokens[from..to)` in words, a character of an unspaced script counting as half of one. */
 function sizeOf(tokens: readonly Token[], from = 0, to = tokens.length): number {
   let size = 0;
-  for (let i = from; i < to; i++) size += tokens[i].cjk ? 1 / CJK_CHARS_PER_WORD : 1;
+  for (let i = from; i < to; i++) size += tokens[i].unspaced ? 1 / UNSPACED_CHARS_PER_WORD : 1;
   return size;
 }
 

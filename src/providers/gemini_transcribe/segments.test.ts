@@ -33,6 +33,16 @@ function finalAfter(shown: string, final: string) {
   return s;
 }
 
+/** The stall closes `shown`. */
+function stalled(shown: string) {
+  const s = setup();
+  s.seg.interim(shown);
+  s.seg.activityEnded();
+  s.clock.advance(FINAL_STALL_MS);
+  expect(s.seg.open).toBe(false);
+  return s;
+}
+
 describe('joinText', () => {
   it('joins with one space or none around CJK', () => {
     expect(joinText('你好。', '我们')).toBe('你好。我们');
@@ -377,16 +387,6 @@ describe('TranscriptSegments: a final against what the segment shows', () => {
   });
 
   describe('a late final after a stall belongs to the closed segment, matched tolerantly', () => {
-    /** The stall closes `shown`. */
-    function stalled(shown: string) {
-      const s = setup();
-      s.seg.interim(shown);
-      s.seg.activityEnded();
-      s.clock.advance(FINAL_STALL_MS);
-      expect(s.seg.open).toBe(false);
-      return s;
-    }
-
     it('with nothing open: dropped, no new segment', () => {
       const { seg, events, opened, reports } = stalled('Ask what you can do');
       expect(reports).toEqual([['segment.stalled', { ref: 0 }]]);
@@ -441,5 +441,56 @@ describe('TranscriptSegments: a final against what the segment shows', () => {
     // The second and third are one stretch now: a final for it keeps the first, whole.
     seg.final('Then the second one goes on.');
     expect(closed()).toEqual(['First sentence here. Then the second one goes on.']);
+  });
+});
+
+describe('TranscriptSegments: Thai, Khmer and Burmese are lined up character by character', () => {
+  it('a late final that goes on past the stalled Thai text is cut to what it adds', () => {
+    const { seg, closed, reports } = stalled('ฉันจะไปตลาด');
+    seg.final('ฉันจะไปตลาดพรุ่งนี้');
+    expect(closed()).toEqual(['ฉันจะไปตลาด', 'พรุ่งนี้']);
+    expect(reports[reports.length - 1]).toEqual(['segment.late_final', { action: 'cut' }]);
+  });
+
+  it('the same in Khmer', () => {
+    const { seg, closed, reports } = stalled('ខ្ញុំនឹងទៅផ្សារ');
+    seg.final('ខ្ញុំនឹងទៅផ្សារថ្ងៃស្អែក');
+    expect(closed()).toEqual(['ខ្ញុំនឹងទៅផ្សារ', 'ថ្ងៃស្អែក']);
+    expect(reports[reports.length - 1]).toEqual(['segment.late_final', { action: 'cut' }]);
+  });
+
+  it('the same in Burmese', () => {
+    const { seg, closed, reports } = stalled('ကျွန်တော်ဈေးသွားမယ်');
+    seg.final('ကျွန်တော်ဈေးသွားမယ်မနက်ဖြန်');
+    expect(closed()).toEqual(['ကျွန်တော်ဈေးသွားမယ်', 'မနက်ဖြန်']);
+    expect(reports[reports.length - 1]).toEqual(['segment.late_final', { action: 'cut' }]);
+  });
+
+  it('a late final that only repeats the stalled Thai text, a word added inside it, is dropped', () => {
+    const { seg, events, opened, reports } = stalled('ฉันจะไปตลาด');
+    const n = events.length;
+    seg.final('ฉันจะไปที่ตลาด');
+    expect(events).toHaveLength(n);
+    expect(opened()).toBe(1);
+    expect(reports[reports.length - 1]).toEqual(['segment.late_final', { action: 'dropped' }]);
+  });
+
+  it('a cut never leaves a Thai mark without the letter it goes with', () => {
+    // The interim stopped before the letter's tone mark came: the late final's row begins at that letter, mark and all.
+    const { seg, closed } = stalled('ฉันจะไปที');
+    seg.final('ฉันจะไปที่ตลาด');
+    expect(closed()).toEqual(['ฉันจะไปที', 'ที่ตลาด']);
+  });
+
+  it('a Thai final that covers only the first clause of what the interims showed keeps the rest', () => {
+    const { closed, reports } = finalAfter('สวัสดีครับ วันนี้เราจะคุยเรื่องแผนการปล่อยเวอร์ชันใหม่', 'สวัสดีครับ');
+    expect(closed()).toEqual(['สวัสดีครับ วันนี้เราจะคุยเรื่องแผนการปล่อยเวอร์ชันใหม่']);
+    expect(reports).toEqual([['segment.final_partial', { ref: 0, kept: 'tail' }]]);
+  });
+
+  it('a short Khmer tail is kept after a Khmer sentence end', () => {
+    const { closed, reports } = finalAfter('សួស្តី។ អរគុណ', 'សួស្តី។');
+    expect(closed()).toEqual(['សួស្តី។ អរគុណ']);
+    expect(reports).toEqual([['segment.final_partial', { ref: 0, kept: 'tail' }]]);
   });
 });
