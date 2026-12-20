@@ -200,7 +200,13 @@ class GeminiTranscribeSession {
     // Made as the setup is answered, before any of its messages is handed on.
     let link = null as Link | null;
     let closedEarly: { code: number; reason: string } | null = null;
-    const segments = new TranscriptSegments({ sink: this.sinkOf(() => link), refs: this.refs, clock: request.clock, detected: request.config.detected });
+    const segments = new TranscriptSegments({
+      sink: this.sinkOf(() => link),
+      refs: this.refs,
+      clock: request.clock,
+      detected: request.config.detected,
+      report: (type, payload) => this.frame('in', type, payload),
+    });
     try {
       await openLiveConnection({
         openSocket: this.openSocket,

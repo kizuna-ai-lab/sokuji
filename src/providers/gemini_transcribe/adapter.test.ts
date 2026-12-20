@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { AdapterStartError } from '../../lib/contract/adapter';
+import { checkConformance } from '../../lib/contract/conformance';
 import { createVirtualClock } from '../../lib/contract/clock';
 import { recordEvents } from '../../lib/contract/events';
 import { flush, type ScenarioStep } from '../../lib/contract/testing/drive';
@@ -194,6 +195,32 @@ describe('the Gemini Transcribe adapter: one session', () => {
     h.clock.advance(FINAL_STALL_MS);
     expect(h.content().map((e) => e.kind)).toEqual(['segmentOpened', 'segmentText', 'segmentClosed']);
     expect(h.timers()).toBe(HANDOVER_TIMERS);
+  });
+
+  it('says in the Logs when the stall closes a segment, when a late final is dropped or cut, and when a final leaves shown text standing; never per interim', async () => {
+    const h = await liveTranscribe();
+    h.socket().receive(SERVER.activity('ACTIVITY_START'));
+    h.socket().receive(SERVER.interim('Ask what you can do'));
+    h.socket().receive(SERVER.activity('ACTIVITY_END'));
+    h.clock.advance(FINAL_STALL_MS);
+    expect(h.frames('segment.stalled')).toEqual([{ ref: 0 }]);
+    h.socket().receive(SERVER.final('Ask not what you can do.'));
+    expect(h.frames('segment.late_final')).toEqual([{ action: 'dropped' }]);
+    // A final for only the first sentence the interims showed: the rest is kept, and a later final repeating it is cut.
+    h.socket().receive(SERVER.activity('ACTIVITY_START'));
+    h.socket().receive(SERVER.interim('Good morning, everyone. Sure, the build is ready.'));
+    h.socket().receive(SERVER.final('Good morning everyone.'));
+    expect(h.frames('segment.final_partial')).toEqual([{ ref: 1, kept: 'tail' }]);
+    h.socket().receive(SERVER.final('Sure, the build is ready. Then we ship.'));
+    expect(h.frames('segment.late_final')).toEqual([{ action: 'dropped' }, { action: 'cut' }]);
+    expect(h.of('segmentText').map((e) => e.payload)).toEqual([
+      { ref: 0, text: 'Ask what you can do' },
+      { ref: 1, text: 'Good morning, everyone. Sure, the build is ready.' },
+      { ref: 1, text: 'Good morning everyone. Sure, the build is ready.' },
+      { ref: 2, text: 'Then we ship.' },
+    ]);
+    expect(h.of('frame').filter((e) => e.payload.type.startsWith('segment.')).map((e) => e.payload.direction)).toEqual(['in', 'in', 'in', 'in']);
+    expect(checkConformance(h.log, AUTO_CTX)).toEqual([]);
   });
 
   it('frames usage metadata', async () => {

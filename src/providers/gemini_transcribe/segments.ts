@@ -2,8 +2,13 @@
  * Turns Gemini's interim and final transcriptions into source segments.
  *
  * Measured behaviour this absorbs: interims restart for each stretch of speech and repeat about a word of the
- * previous stretch; one final may cover several stretches; and a final sometimes never comes, in which case the
- * segment is closed after a stall and a late final's repeated prefix is cut.
+ * previous stretch (or do not restart at all); one final may cover several stretches, or only the last of them, or
+ * only the first sentence of what the interims showed; and a final sometimes never comes, in which case the segment
+ * is closed after a stall and a late final that repeats it is dropped, or cut to what it adds.
+ *
+ * A final is lined up against the shown text word by word (character by character in Chinese and Japanese),
+ * compared without punctuation, spacing and case, so a word revised, dropped or added does not hide what it covers;
+ * what it does not cover is kept around it in the shown text's own spelling.
  */
 import type { AdapterEvents } from '../../lib/contract/adapter';
 import type { Clock } from '../../lib/contract/clock';
@@ -11,12 +16,26 @@ import { appLanguageOf } from './languages';
 
 /** How long after a stretch of speech ends the segment is closed when no final has come. */
 export const FINAL_STALL_MS = 3_000;
+/** Shown text a final does not cover is kept only from this size: 2 words, or 4 CJK characters. */
+const MIN_KEPT_WORDS = 2;
+/** Shown text after a final's last word, with no sentence end there, is kept only from this size: 4 words, or 8 CJK characters. */
+const LONG_TAIL_WORDS = 4;
+/** What a CJK character counts for against those sizes: half a word. */
+const CJK_CHARS_PER_WORD = 2;
+/** A line-up of a final against the shown text is trusted when at least this share of the tokens it spans match, on each side. */
+const MIN_MATCHED_SHARE = 0.5;
+/** A text repeats an earlier one when at least this share of the earlier one's tokens come back, in order, at its start. */
+const REPEAT_SHARE = 0.75;
+/** Past this many cells (tokens by tokens) nothing is lined up: a final then replaces the shown text whole. */
+const MAX_ALIGN_CELLS = 500_000;
 
 export interface RefCounter { next: number }
 
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303F\uFF00-\uFFEF]/u;
 const SKIPPED = /[\s\p{P}\p{S}]/u;
 const LEADING_SKIPPED = /^[\s\p{P}\p{S}]+/u;
+/** A sentence ends here: `.`, `?`, `!`, `。` and the like, then closing brackets or quotes, then space. */
+const SENTENCE_END = /[.?!。？！．…‼⁇⁈⁉؟।][\p{Pe}\p{Pf}"']*\s*$/u;
 
 function normalizeChar(ch: string): string {
   return SKIPPED.test(ch) ? '' : ch.toLowerCase();
@@ -71,19 +90,189 @@ function cutPrefix(text: string, prefix: string): string | null {
   return text.slice(at).replace(LEADING_SKIPPED, '');
 }
 
+/** A word of a text, or one CJK character: its normal form, and where it begins in the text. */
+interface Token {
+  norm: string;
+  start: number;
+  cjk: boolean;
+}
+
+/** A text's words and CJK characters, in order; punctuation and symbols count for nothing. */
+function tokensOf(text: string): Token[] {
+  const tokens: Token[] = [];
+  let word: Token | null = null;
+  let at = 0;
+  for (const ch of text) {
+    const start = at;
+    at += ch.length;
+    const cjk = CJK.test(ch);
+    if (cjk || /\s/u.test(ch)) {
+      if (word !== null && word.norm) tokens.push(word);
+      word = null;
+      if (cjk && !SKIPPED.test(ch)) tokens.push({ norm: ch.toLowerCase(), start, cjk: true });
+    } else {
+      if (word === null) word = { norm: '', start, cjk: false };
+      word.norm += normalizeChar(ch);
+    }
+  }
+  if (word !== null && word.norm) tokens.push(word);
+  return tokens;
+}
+
+/** The size of `tokens[from..to)` in words, a CJK character counting as half of one. */
+function sizeOf(tokens: readonly Token[], from = 0, to = tokens.length): number {
+  let size = 0;
+  for (let i = from; i < to; i++) size += tokens[i].cjk ? 1 / CJK_CHARS_PER_WORD : 1;
+  return size;
+}
+
+/** Matched tokens as `[index in a, index in b]`, in order. */
+type Pairs = Array<[number, number]>;
+
+/**
+ * The most tokens `a` and `b` share in order (by normal form), as pairs, each as early in `b` as such a line-up
+ * allows; null when too large to line up.
+ */
+function alignEarly(a: readonly Token[], b: readonly Token[]): Pairs | null {
+  const n = a.length;
+  const m = b.length;
+  if ((n + 1) * (m + 1) > MAX_ALIGN_CELLS) return null;
+  const w = m + 1;
+  // `rest[i * w + j]`: how many tokens `a[i..]` and `b[j..]` share in order.
+  const rest = new Uint16Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      rest[i * w + j] = a[i].norm === b[j].norm ? rest[(i + 1) * w + j + 1] + 1 : Math.max(rest[(i + 1) * w + j], rest[i * w + j + 1]);
+    }
+  }
+  const pairs: Pairs = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (a[i].norm === b[j].norm) pairs.push([i++, j++]);
+    else if (rest[(i + 1) * w + j] >= rest[i * w + j + 1]) i++;
+    else j++;
+  }
+  return pairs;
+}
+
+/** As `alignEarly`, each pair as late in `b` as such a line-up allows. */
+function alignLate(a: readonly Token[], b: readonly Token[]): Pairs | null {
+  const pairs = alignEarly([...a].reverse(), [...b].reverse());
+  return pairs && pairs.reverse().map(([i, j]): [number, number] => [a.length - 1 - i, b.length - 1 - j]);
+}
+
+/** Whether a line-up is to be trusted: some tokens match, and most of those it spans, on each side. */
+function trusted(pairs: Pairs | null): pairs is Pairs {
+  if (!pairs || pairs.length === 0) return false;
+  const [aFirst, bFirst] = pairs[0];
+  const [aLast, bLast] = pairs[pairs.length - 1];
+  return pairs.length >= MIN_MATCHED_SHARE * (aLast - aFirst + 1) && pairs.length >= MIN_MATCHED_SHARE * (bLast - bFirst + 1);
+}
+
+/**
+ * Where `text` goes on past a repeat, at its start, of `earlier`, matched as a final is (a word revised, dropped or
+ * added): the offset of what follows the repeat (`text.length` when nothing does), or null when it does not begin so.
+ */
+function repeatEnd(earlier: string, text: string): number | null {
+  const was = tokensOf(earlier);
+  const now = tokensOf(text);
+  if (was.length === 0 || now.length < Math.ceil(was.length * REPEAT_SHARE)) return null;
+  const pairs = alignEarly(was, now);
+  if (!pairs || pairs.length < was.length * REPEAT_SHARE) return null;
+  const first = pairs[0][1];
+  const last = pairs[pairs.length - 1][1];
+  // It begins with the repeat (a word of its own before it at most) and says little else in between.
+  if (sizeOf(now, 0, first) >= MIN_KEPT_WORDS || pairs.length < (last - first + 1) * REPEAT_SHARE) return null;
+  return last + 1 < now.length ? now[last + 1].start : text.length;
+}
+
+/** The token at `j` ends a sentence: its text up to the next token closes with one. */
+function endsSentence(text: string, tokens: readonly Token[], j: number): boolean {
+  return j >= 0 && j < tokens.length - 1 && SENTENCE_END.test(text.slice(tokens[j].start, tokens[j + 1].start));
+}
+
+/** What a final left standing of the shown text: the earlier stretches before it, what followed it, or both. */
+type KeptPart = 'head' | 'tail' | 'both';
+
+interface Closing {
+  text: string;
+  kept: KeptPart | null;
+  /** The shown text kept after the final, '' for none. */
+  tail: string;
+}
+
+/**
+ * The whole earlier stretches before the stretch the final begins in (`late`: the line-up as late in the shown text
+ * as it goes), when they are worth keeping: never part of a stretch, and nothing when the final begins with words of
+ * its own, which may say those stretches again.
+ */
+function keptHead(shown: string, ends: readonly number[], shownTokens: readonly Token[], finalTokens: readonly Token[], late: Pairs): string {
+  const [finalFirst, shownFirst] = late[0];
+  if (sizeOf(finalTokens, 0, finalFirst) >= MIN_KEPT_WORDS) return '';
+  const begins = shownTokens[shownFirst].start;
+  let stretch = 0;
+  while (stretch < ends.length && ends[stretch] <= begins) stretch++;
+  if (stretch === 0) return '';
+  const head = shown.slice(0, ends[stretch - 1]).trim();
+  return sizeOf(tokensOf(head)) >= MIN_KEPT_WORDS ? head : '';
+}
+
+/**
+ * The shown text after the final's last word (`early`: the line-up as early in the shown text as it goes), when it is
+ * worth keeping: from a sentence end at that word or the word after it, or all of it when it is long; nothing when the
+ * final ends with words of its own, which may say it again.
+ */
+function keptTail(shown: string, shownTokens: readonly Token[], finalTokens: readonly Token[], early: Pairs): string {
+  const [finalLast, shownLast] = early[early.length - 1];
+  if (sizeOf(finalTokens, finalLast + 1) >= MIN_KEPT_WORDS) return '';
+  const afterSentence = endsSentence(shown, shownTokens, shownLast) ? shownLast + 1
+    : endsSentence(shown, shownTokens, shownLast + 1) ? shownLast + 2
+      : -1;
+  const from = afterSentence >= 0 && sizeOf(shownTokens, afterSentence) >= MIN_KEPT_WORDS ? afterSentence
+    : sizeOf(shownTokens, shownLast + 1) >= LONG_TAIL_WORDS ? shownLast + 1
+      : -1;
+  return from < 0 ? '' : shown.slice(shownTokens[from].start).trim();
+}
+
+/**
+ * The text a segment closes with when its final comes (`ends`: where each earlier stretch ends in `shown`). A final
+ * covering the whole shown text replaces it, being the better text; one covering only its end keeps the whole earlier
+ * stretches (their final went missing); one covering only its start keeps what follows (a model that finalises only a
+ * stretch's first sentence). A weak line-up keeps nothing.
+ */
+function closingText(shown: string, ends: readonly number[], final: string): Closing {
+  const shownTokens = tokensOf(shown);
+  const finalTokens = tokensOf(final);
+  const early = alignEarly(finalTokens, shownTokens);
+  const late = alignLate(finalTokens, shownTokens);
+  const head = trusted(late) ? keptHead(shown, ends, shownTokens, finalTokens, late) : '';
+  const tail = trusted(early) ? keptTail(shown, shownTokens, finalTokens, early) : '';
+  // Both read off line-ups that disagree (the final's words found twice, far apart): neither is kept.
+  if (head && tail && late && early && late[0][1] > early[early.length - 1][1]) return { text: final, kept: null, tail: '' };
+  const kept: KeptPart | null = head && tail ? 'both' : head ? 'head' : tail ? 'tail' : null;
+  return { text: joinText(joinText(head, final), tail), kept, tail };
+}
+
 type Sink = Pick<AdapterEvents, 'segmentOpened' | 'segmentText' | 'segmentClosed'>;
+
+/** What the segments say for the Logs, never per interim: a stall closing a segment, a late final dropped or cut, a final that left shown text standing. */
+export type SegmentReport = (type: 'segment.stalled' | 'segment.late_final' | 'segment.final_partial', payload: Record<string, unknown>) => void;
 
 export class TranscriptSegments {
   private readonly sink: Sink;
   private readonly refs: RefCounter;
   private readonly clock: Clock;
   private readonly detected: boolean;
+  private readonly report: SegmentReport;
 
   private ref: number | null = null;
-  private committed = '';
+  /** Where each stretch of speech before the last ends in the shown text; the last stretch's interims follow the last of them. */
+  private ends: number[] = [];
   private shown = '';
   private sent = '';
   private boundary = false;
+  /** Text a closed segment showed that its final never covered (a stall's, or kept past a partial final): a later final repeating it is that segment's. */
   private stalled = '';
   /** A press was taken back: what comes until its final, the next speech, or `FINAL_STALL_MS` without either, is that press's. */
   private dropping = false;
@@ -91,11 +280,12 @@ export class TranscriptSegments {
   private cancelStall: (() => void) | null = null;
   private cancelDropping: (() => void) | null = null;
 
-  constructor(o: { sink: Sink; refs: RefCounter; clock: Clock; detected: boolean }) {
+  constructor(o: { sink: Sink; refs: RefCounter; clock: Clock; detected: boolean; report?: SegmentReport }) {
     this.sink = o.sink;
     this.refs = o.refs;
     this.clock = o.clock;
     this.detected = o.detected;
+    this.report = o.report ?? (() => {});
   }
 
   get open(): boolean {
@@ -107,10 +297,10 @@ export class TranscriptSegments {
     if (this.stopped || this.dropping || !t) return;
     this.clearStall();
     if (this.boundary) {
-      this.committed = this.shown;
       this.boundary = false;
+      if (this.shown.length > this.committedLength()) this.ends.push(this.shown.length);
     }
-    const shown = joinText(this.committed, dropOverlap(this.committed, t));
+    const shown = this.withInterim(t);
     this.shown = shown;
     this.ensureOpen();
     if (shown !== this.sent) {
@@ -125,10 +315,13 @@ export class TranscriptSegments {
     this.stalled = '';
     let t = text.trim();
     if (stalled && !this.dropping) {
-      const cut = cutPrefix(t, stalled);
-      // A late final for a stretch already closed: nothing of it is left, so the open segment (another stretch) stays as it is.
-      if (cut === '') return;
-      if (cut !== null) t = cut;
+      const at = repeatEnd(stalled, t);
+      if (at !== null) {
+        t = t.slice(at).trim();
+        this.report('segment.late_final', { action: t ? 'cut' : 'dropped' });
+        // A late final for a stretch already closed: nothing of it is left, so the open segment (another stretch) stays as it is.
+        if (!t) return;
+      }
     }
     this.clearStall();
     if (this.dropping) {
@@ -142,8 +335,12 @@ export class TranscriptSegments {
       return;
     }
     this.ensureOpen();
+    const ref = this.ref!;
+    const closing = closingText(this.shown, this.ends, t);
+    if (closing.kept) this.report('segment.final_partial', { ref, kept: closing.kept });
     const language = this.detected ? appLanguageOf(languageCode) : null;
-    this.sink.segmentText({ ref: this.ref!, text: t, ...(language ? { language } : {}) });
+    this.sink.segmentText({ ref, text: closing.text, ...(language ? { language } : {}) });
+    this.stalled = closing.tail;
     this.closeSegment();
   }
 
@@ -164,6 +361,7 @@ export class TranscriptSegments {
     this.cancelStall = this.clock.setTimeout(() => {
       this.cancelStall = null;
       if (this.ref === null) return;
+      this.report('segment.stalled', { ref: this.ref });
       this.stalled = this.shown;
       this.closeSegment();
     }, FINAL_STALL_MS);
@@ -197,6 +395,29 @@ export class TranscriptSegments {
     this.endDropping();
   }
 
+  /** How much of the shown text the earlier stretches hold. */
+  private committedLength(): number {
+    return this.ends.length > 0 ? this.ends[this.ends.length - 1] : 0;
+  }
+
+  /**
+   * The shown text with the last stretch's interim `t`: after the earlier stretches, less the word or so it repeats of
+   * them. An interim that says the earlier stretches again from one of their starts (its interims did not restart)
+   * takes their place from there, and they are one stretch with it.
+   */
+  private withInterim(t: string): string {
+    const committed = this.shown.slice(0, this.committedLength());
+    for (let k = 0; k < this.ends.length; k++) {
+      const from = k === 0 ? 0 : this.ends[k - 1];
+      const earlier = committed.slice(from).trim();
+      if (sizeOf(tokensOf(earlier)) >= MIN_KEPT_WORDS && repeatEnd(earlier, t) !== null) {
+        this.ends = this.ends.slice(0, k);
+        return joinText(committed.slice(0, from), t);
+      }
+    }
+    return joinText(committed, dropOverlap(committed, t));
+  }
+
   private ensureOpen(): void {
     if (this.ref !== null) return;
     this.ref = this.refs.next++;
@@ -216,7 +437,7 @@ export class TranscriptSegments {
   }
 
   private resetText(): void {
-    this.committed = '';
+    this.ends = [];
     this.shown = '';
     this.sent = '';
     this.boundary = false;

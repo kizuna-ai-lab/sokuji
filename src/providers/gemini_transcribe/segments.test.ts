@@ -9,6 +9,7 @@ type Ev = { kind: 'open' | 'text' | 'close'; ref: number; text?: string; languag
 
 function setup(o: { detected?: boolean; refs?: RefCounter } = {}) {
   const events: Ev[] = [];
+  const reports: Array<[string, Record<string, unknown>]> = [];
   const sink: Pick<AdapterEvents, 'segmentOpened' | 'segmentText' | 'segmentClosed'> = {
     segmentOpened: (e) => { events.push({ kind: 'open', ref: e.ref, side: e.side }); },
     segmentText: (e) => { events.push({ kind: 'text', ref: e.ref, text: e.text, language: e.language, heard: e.heard }); },
@@ -16,9 +17,20 @@ function setup(o: { detected?: boolean; refs?: RefCounter } = {}) {
   };
   const { clock, timers } = trackedClock();
   const refs = o.refs ?? { next: 0 };
-  const seg = new TranscriptSegments({ sink, refs, clock, detected: o.detected ?? false });
+  const seg = new TranscriptSegments({ sink, refs, clock, detected: o.detected ?? false, report: (type, payload) => { reports.push([type, payload]); } });
   const texts = () => events.filter((e) => e.kind === 'text').map((e) => e.text);
-  return { seg, events, clock, timers, texts, refs };
+  /** What each segment closed with: its last text before its close. */
+  const closed = () => events.filter((e) => e.kind === 'close').map((c) => events.slice(0, events.indexOf(c)).filter((e) => e.kind === 'text' && e.ref === c.ref).map((e) => e.text).pop());
+  const opened = () => events.filter((e) => e.kind === 'open').length;
+  return { seg, events, clock, timers, texts, refs, reports, closed, opened };
+}
+
+/** A segment shows `shown` in one stretch, then its final comes. */
+function finalAfter(shown: string, final: string) {
+  const s = setup();
+  s.seg.interim(shown);
+  s.seg.final(final);
+  return s;
 }
 
 describe('joinText', () => {
@@ -270,5 +282,164 @@ describe('TranscriptSegments', () => {
     seg.interim('x');
     seg.final('y');
     expect(events).toHaveLength(n);
+  });
+});
+
+describe('TranscriptSegments: a final against what the segment shows', () => {
+  describe('a final that covers the whole shown text replaces it', () => {
+    it('the last words the interims had not shown yet', () => {
+      const { closed, reports } = finalAfter('Hello wor', 'Hello world.');
+      expect(closed()).toEqual(['Hello world.']);
+      expect(reports).toEqual([]);
+    });
+
+    it('one final for two stretches', () => {
+      const { seg, closed, opened } = setup();
+      seg.interim('Ask not what your country');
+      seg.activityEnded();
+      seg.activityStarted();
+      seg.interim('country can do for you');
+      seg.final('Ask not what your country can do for you.');
+      expect(opened()).toBe(1);
+      expect(closed()).toEqual(['Ask not what your country can do for you.']);
+    });
+
+    it('a word revised inside the covered text', () => {
+      expect(finalAfter('It takes about two hours', 'It takes about 2 hours.').closed()).toEqual(['It takes about 2 hours.']);
+    });
+
+    it('a final revising its last two words: the final alone', () => {
+      expect(finalAfter('we meet in Tokyo time zone', 'We meet in Tokyo, Japan.').closed()).toEqual(['We meet in Tokyo, Japan.']);
+    });
+
+    it('a final that matches nothing shown: the final alone', () => {
+      expect(finalAfter('Good morning, everyone. Let us start the plan.', 'Completely different words here.').closed()).toEqual(['Completely different words here.']);
+    });
+
+    it('words the final leaves out at the start of a single stretch go: a head is kept only as whole earlier stretches', () => {
+      expect(finalAfter('Um so ask not what your country', 'Ask not what your country.').closed()).toEqual(['Ask not what your country.']);
+    });
+  });
+
+  describe('a final that covers only the start of the shown text keeps the rest', () => {
+    it('the shown sentences after the final', () => {
+      const { closed, opened, reports } = finalAfter(
+        'Good morning, everyone. Let\'s start with the release plan for next week. Sure, the desktop build is ready.',
+        'Good morning everyone. Let\'s start with the release plan for next week.',
+      );
+      expect(opened()).toBe(1);
+      expect(closed()).toEqual(['Good morning everyone. Let\'s start with the release plan for next week. Sure, the desktop build is ready.']);
+      expect(reports).toEqual([['segment.final_partial', { ref: 0, kept: 'tail' }]]);
+    });
+
+    it('in Japanese, character by character', () => {
+      expect(finalAfter('今日はいい天気ですね。散歩に行きましょう。', '今日はいい天気ですね。').closed()).toEqual(['今日はいい天気ですね。散歩に行きましょう。']);
+    });
+
+    it('a final revising the word before the sentence end still leaves the sentences after it', () => {
+      expect(finalAfter('Let\'s meet next week. Sure, the build is ready.', 'Let\'s meet next weekend.').closed())
+        .toEqual(['Let\'s meet next weekend. Sure, the build is ready.']);
+    });
+
+    it('a later final that repeats the kept rest is dropped, not shown as a second row', () => {
+      const { seg, events, opened, reports } = finalAfter('Good morning, everyone. Sure, the desktop build is ready.', 'Good morning everyone.');
+      const n = events.length;
+      seg.final('Sure, the desktop build is ready.');
+      expect(events).toHaveLength(n);
+      expect(opened()).toBe(1);
+      expect(reports[reports.length - 1]).toEqual(['segment.late_final', { action: 'dropped' }]);
+    });
+  });
+
+  describe('a final that covers only the end of the shown text keeps the earlier stretches', () => {
+    it('the earlier stretch whose own final went missing', () => {
+      const { seg, closed, opened, reports } = setup();
+      seg.interim('First sentence here.');
+      seg.activityEnded();
+      seg.activityStarted();
+      seg.interim('Second one.');
+      seg.final('Second one.');
+      expect(opened()).toBe(1);
+      expect(closed()).toEqual(['First sentence here. Second one.']);
+      expect(reports).toEqual([['segment.final_partial', { ref: 0, kept: 'head' }]]);
+    });
+
+    it('the earlier stretches before it and the sentences after it', () => {
+      const { seg, closed, reports } = setup();
+      seg.interim('First sentence here.');
+      seg.activityEnded();
+      seg.activityStarted();
+      seg.interim('Second one. Then a third bit.');
+      seg.final('Second one.');
+      expect(closed()).toEqual(['First sentence here. Second one. Then a third bit.']);
+      expect(reports).toEqual([['segment.final_partial', { ref: 0, kept: 'both' }]]);
+    });
+  });
+
+  describe('a late final after a stall belongs to the closed segment, matched tolerantly', () => {
+    /** The stall closes `shown`. */
+    function stalled(shown: string) {
+      const s = setup();
+      s.seg.interim(shown);
+      s.seg.activityEnded();
+      s.clock.advance(FINAL_STALL_MS);
+      expect(s.seg.open).toBe(false);
+      return s;
+    }
+
+    it('with nothing open: dropped, no new segment', () => {
+      const { seg, events, opened, reports } = stalled('Ask what you can do');
+      expect(reports).toEqual([['segment.stalled', { ref: 0 }]]);
+      const n = events.length;
+      seg.final('Ask not what you can do.');
+      expect(events).toHaveLength(n);
+      expect(opened()).toBe(1);
+      expect(reports[reports.length - 1]).toEqual(['segment.late_final', { action: 'dropped' }]);
+    });
+
+    it('with the next stretch open: dropped, the open segment still showing its own text, still open', () => {
+      const { seg, events, texts } = stalled('Ask what you can do');
+      seg.activityStarted();
+      seg.interim('Thanks');
+      const n = events.length;
+      seg.final('Ask not what you can do.');
+      expect(events).toHaveLength(n);
+      expect(seg.open).toBe(true);
+      expect(texts()[texts().length - 1]).toBe('Thanks');
+    });
+
+    it('one that repeats the stalled text and goes on: the repeat cut, the rest the new segment\'s final', () => {
+      const { seg, events, reports } = stalled('Ask not what');
+      const n = events.length;
+      seg.final('Ask not what your country can do for you.');
+      expect(events.slice(n)).toMatchObject([{ kind: 'open', ref: 1 }, { kind: 'text', ref: 1, text: 'your country can do for you.' }, { kind: 'close', ref: 1 }]);
+      expect(reports[reports.length - 1]).toEqual(['segment.late_final', { action: 'cut' }]);
+    });
+  });
+
+  it('interims that do not restart after the server says speech ended do not double the text', () => {
+    const { seg, texts } = setup();
+    seg.interim('Sure. The desktop build');
+    seg.activityEnded();
+    seg.activityStarted();
+    seg.interim('Sure. The desktop build needs signing.');
+    expect(texts()[texts().length - 1]).toBe('Sure. The desktop build needs signing.');
+    seg.interim('Sure. The desktop build needs signing. How long');
+    expect(texts()[texts().length - 1]).toBe('Sure. The desktop build needs signing. How long');
+  });
+
+  it('interims that do not restart repeat the last stretch only: the earlier ones stay', () => {
+    const { seg, texts, closed } = setup();
+    seg.interim('First sentence here.');
+    seg.activityEnded();
+    seg.activityStarted();
+    seg.interim('Then the second');
+    seg.activityEnded();
+    seg.activityStarted();
+    seg.interim('Then the second one goes on.');
+    expect(texts()[texts().length - 1]).toBe('First sentence here. Then the second one goes on.');
+    // The second and third are one stretch now: a final for it keeps the first, whole.
+    seg.final('Then the second one goes on.');
+    expect(closed()).toEqual(['First sentence here. Then the second one goes on.']);
   });
 });
