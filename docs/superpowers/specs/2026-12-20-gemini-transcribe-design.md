@@ -1,6 +1,6 @@
 # Gemini Transcribe: Gemini's live transcription as a transcription service of its own
 
-Date: 2026-12-20. Status: approach chosen by the owner 2026-12-20; design awaiting the owner's review. Task: #375 in the team tracker. Issue: kizuna-ai-lab/sokuji#983.
+Date: 2026-12-20. Status: approved 2026-12-20. Issue: kizuna-ai-lab/sokuji#983.
 
 ## 1. Why
 
@@ -66,7 +66,7 @@ Anti-goals (a failure even if it works)
    (`src/providers/gemini/adapter.ts`) interleaves the connection with dialogue-only logic (hold, tail, turns);
    a switch through it risks breaking Gemini Live, which is anti-goal 1.
 
-The owner chose approach 1 (2026-12-20: "同意 这样单独一个").
+The owner chose approach 1 (2026-12-20).
 
 ## 4. What the user sees
 

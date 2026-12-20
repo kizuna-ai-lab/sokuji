@@ -8,11 +8,11 @@
 
 **Tech Stack:** TypeScript, React, Vitest, the Gemini Live WebSocket API (`BidiGenerateContent`, `v1beta`), `@google/genai` 2.16.0 as the oracle in tests only.
 
-**Spec:** `docs/superpowers/specs/2026-12-20-gemini-transcribe-design.md` (owner approved 2026-12-20: "没问题，开始实施计划吧…继续沿着现在的路数"). Where this plan departs from the spec, the departure is measured and listed under "Corrections from the live probe" below; the plan wins there.
+**Spec:** `docs/superpowers/specs/2026-12-20-gemini-transcribe-design.md` (approved 2026-12-20). Where this plan departs from the spec, the departure is measured and listed under "Corrections from the live probe" below; the plan wins there.
 
 ## Corrections from the live probe (2026-12-20)
 
-Eight runs against the real API with the owner's test key, two recordings (one sentence said twice; a five-turn dialogue). Script and notes outside the repo (the agent workspace's `work/gemini-transcribe/probe.mjs`, `probe-2026-12-20.md`).
+Eight runs against the real API with a test key, two recordings (one sentence said twice; a five-turn dialogue). The probe's script and notes are kept outside the repo.
 
 1. **24 kHz is accepted** by `gemini-transcribe-live-1` and transcribes the same as 16 kHz. So the adapter sends the contract's 24 kHz with Gemini Live's own `audioFrame` (`audio/pcm;rate=24000`), as Gemini Live does. No resampler (spec 5.2's `createResampler` step is dropped).
 2. **Interim text is per activity, not per segment.** `interimInputTranscription.text` grows over one stretch of speech (between the server's `voiceActivity` `ACTIVITY_START` and `ACTIVITY_END`). After a pause with no final, the next stretch's interims start again, repeating a word or so of the last one (`" signing. How long…"`). One final may then cover several stretches (observed: 13 s of speech, final 7 s after the first stretch ended). So a segment's shown text is the stretches' last interims joined, the overlap dropped, until its final replaces it (Task 6).
@@ -391,7 +391,7 @@ Chinese (zh_CN): name "Gemini 转写", description "用你的 Gemini 密钥实�
 **Files:** none in the repo; results go to the report for the owner.
 
 - [ ] **Step 1:** `npx vitest run` — expected: the whole suite passes.
-- [ ] **Step 2:** Desktop app on this machine with the owner's test Gemini key (never written into the repo, a commit or a message): line-up Gemini Transcribe → Gemini Text Model → Edge; automatic turns, push-to-talk, push-to-translate, Both; transcription only. Expected: source rows grow while speaking, close at pauses, translations follow, the Logs show no key.
+- [ ] **Step 2:** Desktop app on this machine with a test Gemini key (never written into the repo, a commit or a message): line-up Gemini Transcribe → Gemini Text Model → Edge; automatic turns, push-to-talk, push-to-translate, Both; transcription only. Expected: source rows grow while speaking, close at pauses, translations follow, the Logs show no key.
 - [ ] **Step 3:** Extension and web build: one automatic session each.
 - [ ] **Step 4:** Measurements (spec section 8): the delay from the end of speech to the final, on the five-turn dialogue and on 2 minutes of speech without pauses; how often a stall closes a row; Taiwanese Mandarin with source Traditional Chinese (characters as written); accuracy and delay next to Soniox on the same recording.
 - [ ] **Step 5:** A session past 10 minutes: no words lost or repeated at the handover, no reconnecting status shown.
