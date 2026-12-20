@@ -62,7 +62,7 @@ describe('the Gemini Transcribe handover: its times', () => {
 });
 
 describe('the Gemini Transcribe handover at the session cap', () => {
-  it('at 9:00 with nothing open a spare opens alongside; once set up it takes over at once: new audio goes to it, the old gets audioStreamEnd and closes', async () => {
+  it(`at 9:00 with nothing open a spare opens alongside; once set up it takes over at once: new audio goes to it, the old gets audioStreamEnd and, nothing more arriving, closes ${RETIRE_MS / 1000} s on`, async () => {
     const h = await liveTranscribe();
     const old = h.socket();
     old.receive(SERVER.final('One.'));
@@ -80,8 +80,9 @@ describe('the Gemini Transcribe handover at the session cap', () => {
     await answer(spare);
     expect(spare.sent).toEqual([setupFrame(h.config)]);
     expect(old.sent).toEqual([setupFrame(h.config), audioFrame(before), AUDIO_STREAM_END]);
-    expect(old.closedByClient).toEqual({ code: 1000, reason: undefined });
-    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH, RETIRED]);
+    // It waits for what it may still say about the audio it had.
+    expect(old.closedByClient).toBeNull();
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH]);
     expect(h.frames('realtime_input.audio_stream_end')).toHaveLength(1);
     // No backlog at a handover: the spare's first audio is the first chunk after the switch.
     const after = chunk(2);
@@ -92,6 +93,13 @@ describe('the Gemini Transcribe handover at the session cap', () => {
     spare.receive(SERVER.final('Two.'));
     expect(h.of('segmentOpened').map((e) => e.payload.ref)).toEqual([0, 1]);
     expect(h.of('segmentClosed').map((e) => e.payload.ref)).toEqual([0, 1]);
+    expect(h.timers()).toBe(HANDOVER_TIMERS + 1);
+    h.clock.advance(RETIRE_MS - 1);
+    expect(old.closedByClient).toBeNull();
+    h.clock.advance(1);
+    expect(old.closedByClient).toEqual({ code: 1000, reason: undefined });
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH, RETIRED]);
+    expect(old.sent).toHaveLength(3);
     // The new connection keeps its own two.
     expect(h.timers()).toBe(HANDOVER_TIMERS);
     unannounced(h);
@@ -111,7 +119,7 @@ describe('the Gemini Transcribe handover at the session cap', () => {
     // The switch waits 3 s for the open segment's final.
     h.clock.advance(3_000);
     h.sockets.all[0].receive(SERVER.final('Hello.'));
-    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH, RETIRED]);
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH]);
     h.clock.advance(answeredAt + HANDOVER_AT_MS - 1 - h.clock.now());
     expect(h.sockets.all).toHaveLength(2);
     h.clock.advance(1);
@@ -119,7 +127,7 @@ describe('the Gemini Transcribe handover at the session cap', () => {
     const third = h.socket();
     await answer(third);
     expect(last(second.sent)).toBe(AUDIO_STREAM_END);
-    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH, RETIRED, BEGIN, SWITCH, RETIRED]);
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH, RETIRED, BEGIN, SWITCH]);
     unannounced(h);
   });
 
@@ -132,8 +140,7 @@ describe('the Gemini Transcribe handover at the session cap', () => {
     old.receive(SERVER.interim('Ask not what'));
     old.receive(SERVER.final('Ask not what your country can do.'));
     expect(old.sent).toEqual([setupFrame(h.config), audioFrame(meanwhile), AUDIO_STREAM_END]);
-    expect(old.closedByClient).not.toBeNull();
-    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH, RETIRED]);
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH]);
     const next = chunk(2);
     h.session.appendAudio(next);
     expect(spare.sent).toEqual([setupFrame(h.config), audioFrame(next)]);
@@ -144,6 +151,9 @@ describe('the Gemini Transcribe handover at the session cap', () => {
       ['segmentText', { ref: 0, text: 'Ask not what your country can do.' }],
       ['segmentClosed', { ref: 0 }],
     ]);
+    h.clock.advance(RETIRE_MS);
+    expect(old.closedByClient).not.toBeNull();
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH, RETIRED]);
     expect(h.timers()).toBe(HANDOVER_TIMERS);
     expect(checkConformance(h.log, AUTO_CTX)).toEqual([]);
     unannounced(h);
@@ -156,8 +166,9 @@ describe('the Gemini Transcribe handover at the session cap', () => {
     expect(h.frames('session.handover')).toEqual([BEGIN]);
     h.clock.advance(1);
     expect(h.of('segmentClosed').map((e) => e.payload)).toEqual([{ ref: 0 }]);
-    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH, RETIRED]);
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH]);
     expect(last(old.sent)).toBe(AUDIO_STREAM_END);
+    h.clock.advance(RETIRE_MS);
     expect(old.closedByClient).not.toBeNull();
     expect(h.timers()).toBe(HANDOVER_TIMERS);
     unannounced(h);
@@ -231,6 +242,28 @@ describe('the Gemini Transcribe handover at the session cap', () => {
     expect(h.timers()).toBe(HANDOVER_TIMERS);
     unannounced(h);
   });
+
+  it("speech begun before the switch, its first interim not yet come: the old connection's late interim opens its own segment, and its final closes it and the old socket", async () => {
+    const h = await liveTranscribe();
+    const old = h.socket();
+    old.receive(SERVER.activity('ACTIVITY_START'));
+    h.clock.advance(HANDOVER_AT_MS);
+    const spare = h.socket();
+    await answer(spare);
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH]);
+    old.receive(SERVER.interim('Ask'));
+    old.receive(SERVER.final('Ask not.'));
+    expect(old.closedByClient).not.toBeNull();
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH, RETIRED]);
+    expect(content(h)).toEqual([
+      ['segmentOpened', { ref: 0, side: 'source' }],
+      ['segmentText', { ref: 0, text: 'Ask' }],
+      ['segmentText', { ref: 0, text: 'Ask not.' }],
+      ['segmentClosed', { ref: 0 }],
+    ]);
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
+    unannounced(h);
+  });
 });
 
 describe('the Gemini Transcribe handover: push-to-talk', () => {
@@ -250,11 +283,44 @@ describe('the Gemini Transcribe handover: push-to-talk', () => {
     h.session.appendAudio(held);
     h.session.endTurn();
     expect(old.sent).toEqual([setupFrame(h.config), ACTIVITY_START, audioFrame(held), ACTIVITY_END, AUDIO_STREAM_END]);
-    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH, RETIRED]);
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH]);
     h.session.beginTurn();
     expect(spare.sent).toEqual([setupFrame(h.config), ACTIVITY_START]);
     expect(checkConformance(h.log, MANUAL)).toEqual([]);
     unannounced(h);
+  });
+
+  it("a switch at a release: the press's final, 400 ms later on the old connection, shows as its own closed segment, then the old socket closes", async () => {
+    const h = await liveTranscribe({ context: MANUAL });
+    const old = h.socket();
+    h.session.beginTurn();
+    const words = chunk(1);
+    h.session.appendAudio(words);
+    h.clock.advance(HANDOVER_AT_MS);
+    const spare = h.socket();
+    await answer(spare);
+    h.session.endTurn();
+    expect(old.sent).toEqual([setupFrame(h.config), ACTIVITY_START, audioFrame(words), ACTIVITY_END, AUDIO_STREAM_END]);
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH]);
+    expect(old.closedByClient).toBeNull();
+    // The next press, on the new connection, shows before the old one's late final: its ref comes first.
+    h.session.beginTurn();
+    spare.receive(SERVER.activity('ACTIVITY_START'));
+    spare.receive(SERVER.interim('Next'));
+    h.clock.advance(400);
+    old.receive(SERVER.final('Yes, please.'));
+    expect(old.closedByClient).not.toBeNull();
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH, RETIRED]);
+    expect(content(h)).toEqual([
+      ['segmentOpened', { ref: 0, side: 'source' }],
+      ['segmentText', { ref: 0, text: 'Next' }],
+      ['segmentOpened', { ref: 1, side: 'source' }],
+      ['segmentText', { ref: 1, text: 'Yes, please.' }],
+      ['segmentClosed', { ref: 1 }],
+    ]);
+    expect(h.timers()).toBe(HANDOVER_TIMERS);
+    unannounced(h);
+    expect(checkConformance(h.log, MANUAL)).toEqual([]);
   });
 
   it('a cancel at 9:00 takes its segment back and ends its activity on the old connection; only then does the switch follow', async () => {
@@ -270,9 +336,14 @@ describe('the Gemini Transcribe handover: push-to-talk', () => {
     expect(old.sent).toEqual([setupFrame(h.config), ACTIVITY_START, ACTIVITY_END, AUDIO_STREAM_END]);
     expect(spare.sent).toEqual([setupFrame(h.config)]);
     expect(h.frames('realtime_input.activity_end')).toEqual([{ cancelled: true }]);
-    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH, RETIRED]);
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH]);
     expect(last(h.of('segmentText')).payload).toEqual({ ref: 0, text: '', heard: { pieces: [], stableLen: 0 } });
-    // The take-back's own wait went with the old connection's segments.
+    // The cancelled press's late final, on the old connection, is dropped there; the old one waits out its time.
+    old.receive(SERVER.final('Hello'));
+    expect(h.of('segmentText')).toHaveLength(2);
+    h.clock.advance(RETIRE_MS);
+    expect(old.closedByClient).not.toBeNull();
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH, RETIRED]);
     expect(h.timers()).toBe(HANDOVER_TIMERS);
     expect(checkConformance(h.log, MANUAL)).toEqual([]);
     unannounced(h);
@@ -377,15 +448,61 @@ describe('the Gemini Transcribe handover on a goAway', () => {
     unannounced(h);
   });
 
-  it("a goAway on the spare or on the retiring connection is not the one in use's", async () => {
-    const { h, old, spare } = await waiting();
-    spare.receive(SERVER.goAway('0s'));
-    expect(h.frames('session.handover')).toEqual([BEGIN]);
+  it("a goAway on the retiring connection is not the one in use's", async () => {
+    const { h, old } = await waiting();
     h.clock.advance(FORCE_AT_MS - HANDOVER_AT_MS);
     expect(h.frames('session.handover')).toEqual([BEGIN, FORCED]);
     old.receive(SERVER.goAway('0s'));
     expect(h.sockets.all).toHaveLength(2);
     expect(h.frames('session.handover')).toEqual([BEGIN, FORCED]);
+    expect(h.frames('session.handover_failed')).toEqual([]);
+    unannounced(h);
+  });
+
+  it('a goAway on the spare before the switch makes it no use: it closes and is never taken up; the next handover opens another, the forced switch at 9:45 still standing', async () => {
+    const { h, old, spare } = await waiting();
+    spare.receive(SERVER.goAway('30s'));
+    expect(spare.closedByClient).not.toBeNull();
+    expect(h.frames('session.handover_failed')).toEqual([{ cause: 'cap', message: 'The spare connection was told to go away (30s left).' }]);
+    // The gap comes, with nothing to switch to.
+    old.receive(SERVER.final('Ask not.'));
+    const pcm = chunk(1);
+    h.session.appendAudio(pcm);
+    expect(last(old.sent)).toEqual(audioFrame(pcm));
+    expect(spare.sent).toEqual([setupFrame(h.config)]);
+    expect(h.frames('session.handover')).toEqual([BEGIN]);
+    // The next chance, a goAway on the connection in use, opens another spare; its own deadline, past 9:45, moves nothing.
+    old.receive(SERVER.interim('What you'));
+    old.receive(SERVER.goAway('100s'));
+    expect(h.sockets.all).toHaveLength(3);
+    const next = h.socket();
+    await answer(next);
+    const AWAY = { phase: 'begin', cause: 'go_away' };
+    expect(h.frames('session.handover')).toEqual([BEGIN, AWAY]);
+    h.clock.advance(FORCE_AT_MS - HANDOVER_AT_MS - 1);
+    expect(h.frames('session.handover')).toEqual([BEGIN, AWAY]);
+    h.clock.advance(1);
+    expect(h.frames('session.handover')).toEqual([BEGIN, AWAY, { phase: 'switch', cause: 'go_away', forced: true }]);
+    const after = chunk(2);
+    h.session.appendAudio(after);
+    expect(next.sent).toEqual([setupFrame(h.config), audioFrame(after)]);
+    unannounced(h);
+    expect(checkConformance(h.log, AUTO_CTX)).toEqual([]);
+  });
+
+  it('a goAway on the spare right behind its setup\'s answer, before it is placed, makes it no use all the same', async () => {
+    const h = await liveTranscribe();
+    h.socket().receive(SERVER.interim('Hello'));
+    h.clock.advance(HANDOVER_AT_MS);
+    const spare = h.socket();
+    spare.open();
+    spare.receive(SERVER.setupComplete());
+    spare.receive(SERVER.goAway('30s'));
+    await flush();
+    expect(spare.closedByClient).not.toBeNull();
+    expect(h.frames('session.handover_failed')).toEqual([{ cause: 'cap', message: 'The spare connection was told to go away (30s left).' }]);
+    h.clock.advance(FORCE_AT_MS - HANDOVER_AT_MS);
+    expect(h.frames('session.handover')).toEqual([BEGIN]);
     unannounced(h);
   });
 });
@@ -526,6 +643,43 @@ describe('the Gemini Transcribe handover: failures', () => {
 });
 
 describe('the Gemini Transcribe handover: a stop in the middle of it', () => {
+  it('with a spare set up, waiting for a gap, stop() closes it and the one in use before it returns and leaves no timer', async () => {
+    const { h, old, spare } = await waiting();
+    expect(h.timers()).toBeGreaterThan(0);
+    const n = h.log.length;
+    const stopping = h.session.stop();
+    expect(old.closedByClient).toEqual({ code: 1000, reason: undefined });
+    expect(spare.closedByClient).toEqual({ code: 1000, reason: undefined });
+    expect(h.timers()).toBe(0);
+    await stopping;
+    await flush();
+    h.session.appendAudio(chunk(1));
+    h.clock.advance(FORCE_AT_MS);
+    await flush();
+    expect(h.sockets.all).toHaveLength(2);
+    expect(old.sent).toEqual([setupFrame(h.config)]);
+    expect(h.log).toHaveLength(n);
+  });
+
+  it('with a retiring socket waiting, nothing open on it, stop() closes it and the one in use before it returns and leaves no timer', async () => {
+    const h = await liveTranscribe();
+    const old = h.socket();
+    h.clock.advance(HANDOVER_AT_MS);
+    const current = h.socket();
+    await answer(current);
+    expect(h.frames('session.handover')).toEqual([BEGIN, SWITCH]);
+    expect(h.timers()).toBe(HANDOVER_TIMERS + 1);
+    const n = h.log.length;
+    const stopping = h.session.stop();
+    expect(old.closedByClient).toEqual({ code: 1000, reason: undefined });
+    expect(current.closedByClient).toEqual({ code: 1000, reason: undefined });
+    expect(h.timers()).toBe(0);
+    await stopping;
+    await flush();
+    h.clock.advance(RETIRE_MS);
+    expect(h.log).toHaveLength(n);
+  });
+
   /** A forced switch with the old segment open (retiring), then a goAway on the new connection: a third socket opening. */
   async function threeSockets() {
     const { h, old, spare } = await waiting();

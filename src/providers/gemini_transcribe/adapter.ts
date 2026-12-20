@@ -12,8 +12,9 @@
  * close. Gemini ends every session at 10 minutes, so before that (and when
  * the server says `goAway`) the session hands over to a spare connection
  * opened alongside, at a gap between segments, the old one kept until its
- * last segment closes: the run hears nothing of it, and a close of the
- * connection in use while the spare is ready is the spare's to take over.
+ * last segment closes or for `RETIRE_MS`: the run hears nothing of it, and
+ * a close of the connection in use while the spare is ready is the spare's
+ * to take over.
  * Every timer reads the request's clock, and nothing is said but through
  * events.
  */
@@ -78,6 +79,8 @@ interface Link {
   segments: TranscriptSegments;
   /** When the server answered its setup: its session's times count from it. */
   answeredAt: number;
+  /** Why it is no use as a spare: the server said `goAway` to it before it could take over. */
+  goneAway?: string;
   /** A close heard before the link had its part (the one in use, a spare) — right behind the setup's answer. */
   closedEarly(): { code: number; reason: string } | null;
 }
@@ -386,8 +389,10 @@ class GeminiTranscribeSession {
         if (final.text !== undefined) segments.final(final.text, final.languageCode);
       }
       if (m.goAway) {
-        this.frame('in', 'server.go_away', m.goAway.timeLeft ? { timeLeft: m.goAway.timeLeft } : {});
-        if (link === this.current) this.goAway(m.goAway.timeLeft);
+        const { timeLeft } = m.goAway;
+        this.frame('in', 'server.go_away', timeLeft ? { timeLeft } : {});
+        if (link === this.current) this.goAway(timeLeft);
+        else if (!this.retiring.has(link)) this.spareGoneAway(link, timeLeft);
       }
     });
   }
@@ -532,13 +537,24 @@ class GeminiTranscribeSession {
     }
     this.answered.delete(link.connection);
     const early = link.closedEarly();
-    if (early) {
+    const unusable = early ? closeMessage(early.code, early.reason) : link.goneAway;
+    if (unusable !== undefined) {
       this.release(link);
-      this.spareFailed(handover, closeMessage(early.code, early.reason));
+      this.spareFailed(handover, unusable);
       return;
     }
     handover.spare = link;
     this.maySwitch();
+  }
+
+  /**
+   * A `goAway` to a connection not in use: a spare the server is already ending is no use, so it fails as a spare
+   * does, leaving the next handover free to open a fresh one (the connection in use keeps its forced switch). Heard
+   * right behind its setup's answer, before the spare is placed, it is kept for `openSpare`.
+   */
+  private spareGoneAway(link: Link, timeLeft: string | undefined): void {
+    link.goneAway = `The spare connection was told to go away${timeLeft ? ` (${timeLeft} left)` : ''}.`;
+    if (this.handover && link === this.handover.spare) this.spareFailed(this.handover, link.goneAway);
   }
 
   /** The spare failed to set up, or closed before the switch: the handover ends, said in a frame only. */
@@ -629,12 +645,14 @@ class GeminiTranscribeSession {
     this.sendKept();
   }
 
-  /** A connection handed over from closes once its open segment does (its final, the stall), after `RETIRE_MS`, or at once with nothing open. */
+  /**
+   * A connection handed over from stays until its open segment closes (its final, the stall), or `RETIRE_MS` after
+   * the switch. With nothing open it still waits: what it heard last may not have come back yet (a press released
+   * just before the switch, speech whose first interim had not come), and a late interim or final opens its own
+   * segment, the one it then waits for.
+   */
   private retire(link: Link, cause: HandoverCause): void {
-    const entry = { cause, cancel: () => {} };
-    this.retiring.set(link, entry);
-    if (link.segments.open) entry.cancel = this.request.clock.setTimeout(() => this.retired(link), RETIRE_MS);
-    else this.retired(link);
+    this.retiring.set(link, { cause, cancel: this.request.clock.setTimeout(() => this.retired(link), RETIRE_MS) });
   }
 
   /** A retiring connection done with: what is still open closes as it stands, and its socket closes. */
