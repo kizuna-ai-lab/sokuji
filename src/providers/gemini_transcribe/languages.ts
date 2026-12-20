@@ -59,9 +59,15 @@ for (const [app, ...locales] of GEMINI_TRANSCRIBE_LOCALES) {
   }
 }
 
-/** The app code for a language Gemini reported: a locale of a row, else its primary subtag's row; null when unknown. */
+const APP_OF_SOURCE = new Map<string, string>([...GEMINI_TRANSCRIBE_LOCALES.map(([app]) => app), ZH_HANT].map((app) => [app.toLowerCase(), app]));
+
+/**
+ * The app code for a language Gemini reported: a locale of a row; else an offered source code itself (detection may
+ * answer `zh` or `no`); else the primary subtag's row or app code; null when unknown.
+ */
 export function appLanguageOf(raw: string | undefined): string | null {
   if (!raw) return null;
   const lower = raw.toLowerCase();
-  return APP_OF_LOCALE.get(lower) ?? APP_OF_PRIMARY.get(lower.split('-')[0]) ?? null;
+  const primary = lower.split('-')[0];
+  return APP_OF_LOCALE.get(lower) ?? APP_OF_SOURCE.get(lower) ?? APP_OF_PRIMARY.get(primary) ?? APP_OF_SOURCE.get(primary) ?? null;
 }

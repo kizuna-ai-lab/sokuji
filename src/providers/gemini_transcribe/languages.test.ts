@@ -32,6 +32,11 @@ describe('gemini transcribe languages', () => {
     expect(appLanguageOf('nb')).toBe('no');
     expect(appLanguageOf('yue')).toBe('yue');
     expect(appLanguageOf('pt-PT')).toBe('pt');
+    expect(appLanguageOf('zh')).toBe('zh');
+    expect(appLanguageOf('no')).toBe('no');
+    expect(appLanguageOf('zh-CN')).toBe('zh');
+    expect(appLanguageOf('zh-Hant')).toBe('zh-Hant');
+    expect(appLanguageOf('NB')).toBe('no');
     expect(appLanguageOf('xx')).toBeNull();
     expect(appLanguageOf(undefined)).toBeNull();
   });
