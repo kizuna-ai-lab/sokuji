@@ -180,6 +180,12 @@ function alignEarly(a: readonly Token[], b: readonly Token[]): Pairs | null {
   return pairs;
 }
 
+/** As `alignEarly`, against `b` from token `from` on; the pairs index the whole of `b`. */
+function alignEarlyFrom(a: readonly Token[], b: readonly Token[], from: number): Pairs | null {
+  const pairs = alignEarly(a, b.slice(from));
+  return pairs && pairs.map(([i, j]): [number, number] => [i, j + from]);
+}
+
 /** As `alignEarly`, each pair as late in `b` as such a line-up allows. */
 function alignLate(a: readonly Token[], b: readonly Token[]): Pairs | null {
   const pairs = alignEarly([...a].reverse(), [...b].reverse());
@@ -240,17 +246,17 @@ function stretchAt(ends: readonly number[], at: number): number {
 }
 
 /**
- * The whole earlier stretches before the stretch the final begins in (`late`: the line-up as late in the shown text
- * as it goes), when they are worth keeping: never part of a stretch, and nothing when the final begins with words of
- * its own, which may say those stretches again.
+ * Where the kept head ends in the shown text, 0 for none: the whole earlier stretches before the stretch the final
+ * begins in (`late`: the line-up as late in the shown text as it goes), when they are worth keeping. Never part of a
+ * stretch, and nothing when the final begins with words of its own, which may say those stretches again.
  */
-function keptHead(shown: string, ends: readonly number[], shownTokens: readonly Token[], finalTokens: readonly Token[], late: Pairs): string {
+function keptHeadEnd(shown: string, ends: readonly number[], shownTokens: readonly Token[], finalTokens: readonly Token[], late: Pairs): number {
   const [finalFirst, shownFirst] = late[0];
-  if (sizeOf(finalTokens, 0, finalFirst) >= MIN_KEPT_WORDS) return '';
+  if (sizeOf(finalTokens, 0, finalFirst) >= MIN_KEPT_WORDS) return 0;
   const stretch = stretchAt(ends, shownTokens[shownFirst].start);
-  if (stretch === 0) return '';
-  const head = shown.slice(0, ends[stretch - 1]).trim();
-  return sizeOf(tokensOf(head)) >= MIN_KEPT_WORDS ? head : '';
+  if (stretch === 0) return 0;
+  const end = ends[stretch - 1];
+  return sizeOf(tokensOf(shown.slice(0, end))) >= MIN_KEPT_WORDS ? end : 0;
 }
 
 /**
@@ -272,19 +278,20 @@ function keptTail(shown: string, shownTokens: readonly Token[], finalTokens: rea
 
 /**
  * The text a segment closes with when its final comes, and the stretches it leaves open (`ends`: where each earlier
- * stretch ends in `shown`). A final is for the stretches up to the one its last matched word is in (the line-up as
- * early in the shown text as it goes); the later stretches are not its, and are left open when they hold a word. A
- * final that ends with words of its own is for every stretch, as those words may say the later ones again. A weak
- * line-up leaves nothing open.
+ * stretch ends in `shown`). A final is for the stretches up to the one its last matched word is in, the line-up as
+ * late in the shown text as it goes (the latest stretch it reaches: a short final whose words an earlier stretch says
+ * too is the last stretch's); the later stretches are not its, and are left open when they hold a word. A final that
+ * ends with words of its own is for every stretch, as those words may say the later ones again. A weak line-up leaves
+ * nothing open.
  */
 function closingText(shown: string, ends: readonly number[], final: string): Closing & { open: LeftOpen | null } {
   let stretch = ends.length;
   if (ends.length > 0) {
     const shownTokens = tokensOf(shown);
     const finalTokens = tokensOf(final);
-    const early = alignEarly(finalTokens, shownTokens);
-    if (trusted(early)) {
-      const [finalLast, shownLast] = early[early.length - 1];
+    const late = alignLate(finalTokens, shownTokens);
+    if (trusted(late)) {
+      const [finalLast, shownLast] = late[late.length - 1];
       if (sizeOf(finalTokens, finalLast + 1) < MIN_KEPT_WORDS) stretch = stretchAt(ends, shownTokens[shownLast].start);
     }
   }
@@ -302,14 +309,18 @@ function closingText(shown: string, ends: readonly number[], final: string): Clo
  * The text a segment closes with when its final comes, against the stretches the final is for (`ends`: where each
  * earlier one ends in `shown`). A final covering the whole shown text replaces it, being the better text; one covering
  * only its end keeps the whole earlier stretches (their final went missing); one covering only its start keeps what
- * follows (a model that finalises only a stretch's first sentence). A weak line-up keeps nothing.
+ * follows (a model that finalises only a stretch's first sentence). With a head kept, what follows the final is
+ * looked for only after it: the final's words found in the head as well are the head's own. A weak line-up keeps
+ * nothing.
  */
 function reconciled(shown: string, ends: readonly number[], final: string): Closing {
   const shownTokens = tokensOf(shown);
   const finalTokens = tokensOf(final);
-  const early = alignEarly(finalTokens, shownTokens);
   const late = alignLate(finalTokens, shownTokens);
-  const head = trusted(late) ? keptHead(shown, ends, shownTokens, finalTokens, late) : '';
+  const headEnd = trusted(late) ? keptHeadEnd(shown, ends, shownTokens, finalTokens, late) : 0;
+  const head = shown.slice(0, headEnd).trim();
+  const afterHead = headEnd > 0 ? shownTokens.findIndex((token) => token.start >= headEnd) : 0;
+  const early = afterHead < 0 ? null : alignEarlyFrom(finalTokens, shownTokens, afterHead);
   const tail = trusted(early) ? keptTail(shown, shownTokens, finalTokens, early) : '';
   // Both read off line-ups that disagree (the final's words found twice, far apart): neither is kept.
   if (head && tail && late && early && late[0][1] > early[early.length - 1][1]) return { text: final, kept: null, tail: '' };

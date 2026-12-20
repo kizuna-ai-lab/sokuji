@@ -515,6 +515,32 @@ describe('TranscriptSegments: a final against what the segment shows', () => {
       ]);
     });
 
+    /** Two stretches shown, the speech ended, then a final for the last whose words the first says too. */
+    function repeatedWords(first: string, second: string, final: string) {
+      const s = setup();
+      s.seg.interim(first);
+      s.seg.activityEnded();
+      s.seg.activityStarted();
+      s.seg.interim(second);
+      s.seg.activityEnded();
+      s.seg.final(final);
+      return s;
+    }
+
+    it('a short Thai final for the last stretch, its letters found in the first too, is the last stretch\'s: the first is kept whole', () => {
+      const { seg, closed, reports } = repeatedWords('สวัสดีครับ วันนี้เราจะคุยเรื่องแผน', 'ครับ', 'ครับ');
+      expect(closed()).toEqual(['สวัสดีครับ วันนี้เราจะคุยเรื่องแผน ครับ']);
+      expect(seg.open).toBe(false);
+      expect(reports).toEqual([['segment.final_partial', { ref: 0, kept: 'head' }]]);
+    });
+
+    it('a final for the last stretch whose words the first stretch says too keeps the first stretch whole, nothing lost', () => {
+      const { seg, closed, reports } = repeatedWords('Thank you for coming today.', 'Thank you.', 'Thank you.');
+      expect(closed()).toEqual(['Thank you for coming today. Thank you.']);
+      expect(seg.open).toBe(false);
+      expect(reports).toEqual([['segment.final_partial', { ref: 0, kept: 'head' }]]);
+    });
+
     /** Two stretches shown, the first one's final to come; `onClose` runs inside each `segmentClosed`. */
     function listening(onClose: (seg: TranscriptSegments) => void) {
       const events: string[] = [];
