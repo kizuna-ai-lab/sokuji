@@ -351,17 +351,21 @@ describe('the Gemini Transcribe adapter: manual turns', () => {
       expect(checkConformance(h.log, MANUAL)).toEqual([]);
     });
 
-    it("a press cancelled after its start and words, the first press's final missing: its words go, the first press's row closes as it was, and the late final is dropped", async () => {
+    it("a press cancelled after its start and words, the first press's final missing: its words go, the first press's row closes at the cancel as it was, and the late final is dropped", async () => {
       const h = await liveTranscribe({ context: MANUAL });
       const server = (...frames: ArrayBuffer[]) => { for (const frame of frames) h.socket().receive(frame); };
       h.session.beginTurn();
       server(SERVER.activity('ACTIVITY_START'), SERVER.interim('Hello'));
       h.session.endTurn();
+      // The first press's end, its final missing: that final will not come later.
       server(SERVER.activity('ACTIVITY_END'));
       h.session.beginTurn();
       server(SERVER.activity('ACTIVITY_START'), SERVER.interim('uh'));
       h.session.cancelTurn();
-      h.clock.advance(FINAL_STALL_MS);
+      expect(h.of('segmentClosed').map((e) => e.payload)).toEqual([{ ref: 0 }]);
+      expect(h.frames('segment.stalled')).toEqual([{ ref: 0 }]);
+      // The cancelled press's final, about 0.3 s on, before any stall.
+      h.clock.advance(300);
       server(SERVER.final('Uh.'), SERVER.activity('ACTIVITY_END'));
       h.clock.advance(FINAL_STALL_MS);
       expect(h.content().map((e) => [e.kind, e.payload])).toEqual([
@@ -372,6 +376,24 @@ describe('the Gemini Transcribe adapter: manual turns', () => {
         ['segmentClosed', { ref: 0 }],
       ]);
       expect(h.timers()).toBe(HANDOVER_TIMERS);
+      expect(checkConformance(h.log, MANUAL)).toEqual([]);
+    });
+
+    it("a press whose start never came is forgotten at the next press: that press's start is its own, and a cancel takes its words back", async () => {
+      const h = await liveTranscribe({ context: MANUAL });
+      const server = (...frames: ArrayBuffer[]) => { for (const frame of frames) h.socket().receive(frame); };
+      h.session.beginTurn();
+      h.session.endTurn();
+      h.session.beginTurn();
+      server(SERVER.activity('ACTIVITY_START'), SERVER.interim('uh'));
+      h.session.cancelTurn();
+      server(SERVER.final('Uh.'), SERVER.activity('ACTIVITY_END'));
+      expect(h.content().map((e) => [e.kind, e.payload])).toEqual([
+        ['segmentOpened', { ref: 0, side: 'source' }],
+        ['segmentText', { ref: 0, text: 'uh' }],
+        ['segmentText', { ref: 0, ...TAKEN_BACK }],
+        ['segmentClosed', { ref: 0 }],
+      ]);
       expect(checkConformance(h.log, MANUAL)).toEqual([]);
     });
 
@@ -392,20 +414,22 @@ describe('the Gemini Transcribe adapter: manual turns', () => {
     });
   });
 
-  it("a press cancelled while the press before it still awaits its final leaves that press's row: its final closes it, and only the cancelled press's late final is dropped", async () => {
+  it("a press cancelled without voice after the press before it closed leaves that press's row as its final left it, and its own late final is dropped", async () => {
     const h = await liveTranscribe({ context: MANUAL });
     h.session.beginTurn();
     h.socket().receive(SERVER.activity('ACTIVITY_START'));
     h.socket().receive(SERVER.interim('Hello'));
     h.session.endTurn();
+    // The server says a press's final just before its end.
+    h.socket().receive(SERVER.final('Hello.'));
     h.socket().receive(SERVER.activity('ACTIVITY_END'));
-    // A second press, released without voice before the first one's final came.
+    // A second press, released without voice.
     h.session.beginTurn();
     h.socket().receive(SERVER.activity('ACTIVITY_START'));
     h.session.cancelTurn();
-    h.socket().receive(SERVER.activity('ACTIVITY_END'));
-    h.socket().receive(SERVER.final('Hello.'));
     h.socket().receive(SERVER.final('Uh.'));
+    h.socket().receive(SERVER.activity('ACTIVITY_END'));
+    h.clock.advance(FINAL_STALL_MS);
     expect(h.content().map((e) => [e.kind, e.payload])).toEqual([
       ['segmentOpened', { ref: 0, side: 'source' }],
       ['segmentText', { ref: 0, text: 'Hello' }],
