@@ -11,7 +11,8 @@
  * between words: Chinese, Japanese, Thai, Lao, Khmer and Burmese, a combining mark going with the character before
  * it), compared without punctuation, spacing and case, so a word revised, dropped or added does not hide what it
  * covers; what it does not cover is kept around it in the shown text's own spelling. A final is for the stretches up
- * to the one its last matched word is in: the later stretches are left open, as the next segment.
+ * to the one its last matched word is in: the later stretches are left open, as the next segment, unless the final
+ * ends with words of its own, which may say them again.
  */
 import type { AdapterEvents } from '../../lib/contract/adapter';
 import type { Clock } from '../../lib/contract/clock';
@@ -273,14 +274,19 @@ function keptTail(shown: string, shownTokens: readonly Token[], finalTokens: rea
  * The text a segment closes with when its final comes, and the stretches it leaves open (`ends`: where each earlier
  * stretch ends in `shown`). A final is for the stretches up to the one its last matched word is in (the line-up as
  * early in the shown text as it goes); the later stretches are not its, and are left open when they hold a word. A
- * weak line-up leaves nothing open.
+ * final that ends with words of its own is for every stretch, as those words may say the later ones again. A weak
+ * line-up leaves nothing open.
  */
 function closingText(shown: string, ends: readonly number[], final: string): Closing & { open: LeftOpen | null } {
   let stretch = ends.length;
   if (ends.length > 0) {
     const shownTokens = tokensOf(shown);
-    const early = alignEarly(tokensOf(final), shownTokens);
-    if (trusted(early)) stretch = stretchAt(ends, shownTokens[early[early.length - 1][1]].start);
+    const finalTokens = tokensOf(final);
+    const early = alignEarly(finalTokens, shownTokens);
+    if (trusted(early)) {
+      const [finalLast, shownLast] = early[early.length - 1];
+      if (sizeOf(finalTokens, finalLast + 1) < MIN_KEPT_WORDS) stretch = stretchAt(ends, shownTokens[shownLast].start);
+    }
   }
   const rest = stretch < ends.length ? shown.slice(ends[stretch]) : '';
   const open = rest.trim();

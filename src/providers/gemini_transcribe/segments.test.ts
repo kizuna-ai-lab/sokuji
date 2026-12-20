@@ -455,6 +455,33 @@ describe('TranscriptSegments: a final against what the segment shows', () => {
       ]);
     });
 
+    /** Two stretches shown, then a final for the first whose own words at the end may say the second again. */
+    function revisedEnd(final: string) {
+      const s = setup();
+      s.seg.interim('we meet in Tokyo');
+      s.seg.activityEnded();
+      s.seg.activityStarted();
+      s.seg.interim('time zone');
+      s.seg.final(final);
+      return s;
+    }
+
+    it('a final ending with two words of its own is for every stretch: one row, nothing left open', () => {
+      const { seg, closed, opened, reports } = revisedEnd('We meet in Tokyo, Japan standard.');
+      expect(closed()).toEqual(['We meet in Tokyo, Japan standard.']);
+      expect(seg.open).toBe(false);
+      expect(opened()).toBe(1);
+      expect(reports).toEqual([]);
+    });
+
+    it('a final ending with one word of its own still leaves the later stretch open', () => {
+      const { seg, closed, texts, reports } = revisedEnd('We meet in Tokyo, Japan.');
+      expect(closed()).toEqual(['We meet in Tokyo, Japan.']);
+      expect(seg.open).toBe(true);
+      expect(last(texts())).toBe('time zone');
+      expect(reports).toEqual([['segment.final_partial', { ref: 0, kept: null, open: 1 }]]);
+    });
+
     /** Three stretches shown. */
     function threeStretches() {
       const s = setup();
