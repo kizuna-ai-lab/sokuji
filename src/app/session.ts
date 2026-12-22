@@ -215,6 +215,7 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
     speechReview: {
       update: (items) => useSpeechReviewStore.getState().update(items),
       clear: () => useSpeechReviewStore.getState().clear(),
+      outcome: (id, outcome) => useSpeechReviewStore.getState().outcome(id, outcome),
     },
     playback: {
       audio: (leg, ref, pcm, voice, facts, index) => playback?.audio(leg, ref, pcm, voice, facts, index) ?? [],

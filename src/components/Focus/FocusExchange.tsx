@@ -8,6 +8,8 @@ import { bigSide, formatClock, type FocusBlock, type FocusLine } from '../../lib
 import type { FocusEmphasis, FocusHeader } from '../../lib/view/focusView';
 import { personShade } from '../../lib/view/people';
 import { RubyText } from '../Conversation/RubyText';
+import { SpeechReviewLine } from '../Conversation/SpeechReviewLine';
+import type { SpeechReviewControls } from '../Conversation/SpeechReviewActions';
 import '../MainPanel/ConversationRow.scss';
 import '../../styles/karaoke.scss';
 import './Focus.scss';
@@ -27,6 +29,8 @@ export interface FocusExchangeProps {
   dim?: boolean;
   /** The newest exchange in caption mode: its end stays in view when it is taller than the bar. */
   newest?: boolean;
+  /** Speech reviewed before it plays is decided, and marked, under its exchange (the main window). */
+  review?: SpeechReviewControls;
 }
 
 /** Plain text with its first `played` characters lit. */
@@ -51,7 +55,7 @@ function Lit({ text, played, stable = Infinity }: { text: string; played: number
  * arrives below. The big line carries readings; the small one is plain, sized and coloured from the big one.
  */
 export const FocusExchange = memo(function FocusExchange({
-  block, emphasis, header, played, readings, older, dim, newest,
+  block, emphasis, header, played, readings, older, dim, newest, review,
 }: FocusExchangeProps) {
   const { t } = useTranslation();
   const big = bigSide(block.mode, emphasis);
@@ -59,6 +63,14 @@ export const FocusExchange = memo(function FocusExchange({
   const wanted = bigLine && readings && readings.size > 0 ? readingLanguage(bigLine.language) : null;
   const readingLang = wanted && readings?.has(wanted) ? wanted : null;
   const pieces = useReading(bigLine?.text ?? '', readingLang, bigLine ? !bigLine.final : false);
+
+  // One line per sentence spoken; its words with it only where the exchange has several.
+  const spoken = new Map<string, string>();
+  if (review) {
+    for (const row of block.lines.find((l) => l.side === 'translation')?.rows ?? []) {
+      spoken.set(row.segmentId, (spoken.get(row.segmentId) ?? '') + row.text);
+    }
+  }
 
   const name = block.person !== undefined
     ? t('mainPanel.displayMode.person', { defaultValue: 'Speaker {{n}}', n: block.person })
@@ -118,6 +130,7 @@ export const FocusExchange = memo(function FocusExchange({
           })}
         </div>
       </div>
+      {review && [...spoken].map(([id, text]) => <SpeechReviewLine key={id} id={id} controls={review} text={spoken.size > 1 ? text.trim() : undefined} />)}
     </div>
   );
 });

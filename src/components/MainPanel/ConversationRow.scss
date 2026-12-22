@@ -245,6 +245,41 @@
   }
 }
 
+// ── Speech review ──
+// Under a sentence of mine whose speech waits for Send, or did. In line with the words above it.
+.row-review {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding-inline-start: 30px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: vars.$text-muted;
+
+  .conversation-row.compact & { padding-inline-start: 16px; }
+  .focus-ex & { padding-inline-start: 0; }
+
+  &--ready,
+  &--open {
+    padding-block: 2px 4px;
+    font-size: 12px;
+    color: vars.$text-primary;
+    outline: none;
+    .speech-review__button { min-height: 28px; }
+  }
+
+  &__text {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+// "Dim what I said" does not dim a sentence that waits for the reader.
+.focus-ex.focus-ex--dim:has(.row-review--ready, .row-review--open, .row-review--behind) { opacity: 1; }
+
 // Readings (#545, spec 2026-10-15 R9): ruby over the other side's language, never
 // below 10px, the text's own colour dimmed; never selected or copied with the text.
 // At 14px a 10px reading is often wider than its word (pinyin over one character,

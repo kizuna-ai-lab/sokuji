@@ -323,6 +323,26 @@
     align-items: stretch;
     &__actions { justify-content: flex-end; }
   }
+
+  // The short form, while the oldest sentence's row has the buttons.
+  &--hint {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 6px 12px;
+    color: vars.$text-muted;
+  }
+  &__view {
+    padding: 2px 0;
+    font: inherit;
+    color: tk.$color-primary;
+    background: none;
+    border: none;
+    cursor: pointer;
+    &:hover { text-decoration: underline; }
+    &:focus-visible { outline: 2px solid tk.$color-primary; outline-offset: 2px; }
+  }
 }
 
 // ─── Text Input Section ────────────────────────────

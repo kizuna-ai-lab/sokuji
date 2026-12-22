@@ -1,19 +1,24 @@
 import { useTranslation } from 'react-i18next';
-import { Check, X } from 'lucide-react';
-import { getAppSession } from '../../app/session';
 import { useSpeechReviewStore } from '../../stores/speechReviewStore';
+import { getAppSession } from '../../app/session';
+import { SpeechReviewActions, type SpeechReviewControls } from '../Conversation/SpeechReviewActions';
+
+/** Skip and Send on this page's run. One object: a row re-renders when it changes. */
+export const reviewControls: SpeechReviewControls = {
+  skip: (item) => getAppSession().runner.skipSpeech(item.leg, item.ref),
+  send: (item) => getAppSession().runner.approveSpeech(item.leg, item.ref),
+};
 
 /**
- * Holds the speaker's translated speech while `reviewSpeech` is on: the
- * oldest waiting sentence shows what was heard and what will be spoken, and
- * only Send lets its audio play. Skip drops it.
+ * The oldest sentence of mine waiting for Send (`reviewSpeech`), what was heard and what will be spoken, with its Skip
+ * and Send: for the subtitle window, and for the main one while that sentence has no row on screen
+ * (`SpeechReviewLine`), so there is always a place to decide.
  */
 export default function SpeechReviewBar() {
   const { t } = useTranslation();
   const items = useSpeechReviewStore((s) => s.items);
   if (items.length === 0) return null;
   const item = items[0];
-  const runner = getAppSession().runner;
   return (
     <section className="speech-review" aria-label={t('simpleConfig.reviewSpeech', 'Review before speaking')} aria-live="polite">
       <div className="speech-review__text">
@@ -36,25 +41,7 @@ export default function SpeechReviewBar() {
           <span className="speech-review__words" dir="auto">{item.translation}</span>
         </p>
       </div>
-      <div className="speech-review__actions">
-        <button
-          type="button"
-          className="speech-review__button speech-review__button--send"
-          disabled={!item.ready}
-          onClick={() => runner.approveSpeech(item.leg, item.ref)}
-        >
-          <Check size={14} aria-hidden="true" />
-          <span className="speech-review__button-label">{t('simpleConfig.reviewSpeechSend', 'Send')}</span>
-        </button>
-        <button
-          type="button"
-          className="speech-review__button"
-          onClick={() => runner.skipSpeech(item.leg, item.ref)}
-        >
-          <X size={14} aria-hidden="true" />
-          <span className="speech-review__button-label">{t('simpleConfig.reviewSpeechSkip', 'Skip')}</span>
-        </button>
-      </div>
+      <SpeechReviewActions controls={reviewControls} />
     </section>
   );
 }

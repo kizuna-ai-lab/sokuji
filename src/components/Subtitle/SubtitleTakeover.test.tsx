@@ -260,7 +260,7 @@ describe('SubtitleTakeover', () => {
       const view = render(<>{reviewBar}</>);
       fireEvent.click(view.container.querySelector('.speech-review__button--send')!);
       expect(approve).toHaveBeenCalledWith('speaker', 2);
-      fireEvent.click(view.container.querySelectorAll('.speech-review__button')[1]!);
+      fireEvent.click(view.container.querySelector('.speech-review__button:not(.speech-review__button--send)')!);
       expect(skip).toHaveBeenCalledWith('speaker', 2);
     } finally {
       approve.mockRestore();

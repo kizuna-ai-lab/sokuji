@@ -76,7 +76,9 @@ import PanelToolbar from './panel/PanelToolbar';
 import { replayBlocked } from './panel/replayGate';
 import { useSessionClock } from './panel/sessionClock';
 import TypedText from './panel/TypedText';
-import SpeechReviewBar from './SpeechReviewBar';
+import SpeechReviewBar, { reviewControls } from './SpeechReviewBar';
+import SpeechReviewHint from './SpeechReviewHint';
+import { useSpeechReviewStore } from '../../stores/speechReviewStore';
 import { usePermissionWarning } from './panel/usePermissionWarning';
 import { usePushToTalk } from './panel/usePushToTalk';
 import { useScreenContext } from './panel/useScreenContext';
@@ -241,6 +243,15 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
     previousFocus.current = next;
     return next;
   }, [inFocus, shown, speakerMode, participantMode, transcribesOnly]);
+  // The oldest sentence waiting for Send has its buttons in its row, when that row is on screen: a side filter, the
+  // notes alone in the area or the subtitle takeover can leave it out, and the bar has them then.
+  const oldestReview = useSpeechReviewStore((s) => s.items[0]?.id);
+  const reviewInRow = useMemo(() => {
+    if (oldestReview === undefined || takeover || (Boolean(liveNotes) && !areaShows.conversation)) return false;
+    return inFocus
+      ? focusDrawn.some((item) => item.kind === 'exchange' && item.lines.some((l) => l.side === 'translation' && l.rows.some((r) => r.segmentId === oldestReview)))
+      : drawn.some((item) => item.kind === 'row' && item.row.segmentId === oldestReview);
+  }, [oldestReview, takeover, liveNotes, areaShows.conversation, inFocus, focusDrawn, drawn]);
   // Clear dismisses the status line's last-end entry too. The end stays on the runner, which the
   // subtitle surfaces read, so the panel keeps the end it cleared, by
   // reference: a later end is another object and draws again.
@@ -474,6 +485,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
                 // Unset, the big line follows the scheme the background reads as, as an unset translation colour does.
                 bigColor={focusColours('conversation', focusView, colours.bgColor).big}
                 noticeAction={noticeAction}
+                review={reviewControls}
                 empty={emptyState}
               />
             ) : (
@@ -494,6 +506,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
                 ears={voicedEars(f2f)}
                 compact={display.compactMode} fontSize={display.fontSize}
                 newItemHighlightEnabled={newItemHighlightEnabled}
+                review={reviewControls}
                 empty={emptyState}
               />
             )}
@@ -501,7 +514,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
           {liveNotes}
         </div>
         {canSendText && <TypedText onSend={(text) => runner.sendText(text)} />}
-        <SpeechReviewBar />
+        {reviewInRow ? <SpeechReviewHint /> : <SpeechReviewBar />}
         {/* The idle screen's one-line hint (desktop): in the footer's flow, above the status line, never over the list. */}
         <IdleHint />
         {status && <StatusLine entry={status} onAction={onStatusAction} onDismiss={onDismissStatus} />}

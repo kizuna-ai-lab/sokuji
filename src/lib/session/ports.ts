@@ -5,7 +5,7 @@ import type { OutletName } from '../audio/outlets';
 import type { AdapterFrame } from '../contract/adapter';
 import type { Clock } from '../contract/clock';
 import type { Punctuator } from '../conversation/fillIn';
-import type { Leg, LegName } from '../conversation/types';
+import type { Leg, LegName, SegmentId } from '../conversation/types';
 import { describeCause, reportError } from '../diagnostics/report';
 import { redact } from '../diagnostics/redact';
 import type { LocalModels } from '../local-inference/selection/types';
@@ -13,6 +13,7 @@ import type { NativeModels } from '../local-inference/native/nativeModels';
 import type { AnyProvider, Platform, Readiness } from '../provider/types';
 import type { NetworkType } from './reconnectEvents';
 import type { OpenSource } from './source';
+import type { SpeechOutcome } from './speechOutcomes';
 import type { RunShape } from './types';
 import type { RunNotice } from '../run/types';
 
@@ -55,15 +56,20 @@ export interface SpeechReviewItem {
   leg: LegName;
   /** The translation segment ref on `leg`; its audio waits under this ref. */
   ref: number;
+  /** The translation's segment, whose row offers Send and Skip. Absent: L1 has no such translation (yet). */
+  id?: SegmentId;
   source: string;
   translation: string;
   /** The translation is complete (closed) and nonempty: Send may approve it. */
   ready: boolean;
 }
 
-/** Where a run publishes held outgoing speech for the review bar, and when it clears. */
+/** Where a run publishes held outgoing speech for review, and when it clears. */
 export interface SpeechReviewPort {
+  /** What waits, oldest first. */
   update(items: readonly SpeechReviewItem[]): void;
+  /** What became of a sentence's speech, each time that changes. It outlives `clear` and the run, as the row does. Absent: not told. */
+  outcome?(id: SegmentId, outcome: SpeechOutcome): void;
   clear(): void;
 }
 
@@ -258,6 +264,7 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
       speechReview: {
         update: guard('speechReview.update', (items: readonly SpeechReviewItem[]) => speechReview.update(items)),
         clear: guard('speechReview.clear', () => speechReview.clear()),
+        outcome: guard('speechReview.outcome', (id: SegmentId, outcome: SpeechOutcome) => speechReview.outcome?.(id, outcome)),
       },
     } : {}),
     analytics: { track: guard('analytics.track', (event, properties) => analytics.track(event, redactValues(properties))) as AnalyticsPort['track'] },

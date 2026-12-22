@@ -23,6 +23,8 @@ const DOWN_INTENT_MS = 500;
  * list down when a row above grows. While the scrollbar is held nothing pins;
  * the release decides.
  *
+ * `pause` stops it for a caller about to move the list up itself.
+ *
  * `docked` is true from FOLLOW_DOCK_DELAY_MS after following stops until it
  * resumes, when it goes at once.
  */
@@ -30,7 +32,7 @@ export function useFollowLatest(
   ref: RefObject<HTMLElement | null>,
   content: unknown,
   empty: boolean,
-): { docked: boolean; resume(): void } {
+): { docked: boolean; resume(): void; pause(): void } {
   const following = useRef(true);
   const dragging = useRef(false);
   const dockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -38,6 +40,8 @@ export function useFollowLatest(
 
   const pin = useCallback(() => {
     const el = ref.current;
+    // A button the pointer is on does not move from under it.
+    if (el?.querySelector('.speech-review__button:hover')) return;
     if (el && following.current && !dragging.current) el.scrollTop = el.scrollHeight;
   }, [ref]);
 
@@ -54,6 +58,13 @@ export function useFollowLatest(
     setFollowing(true);
     pin();
   }, [pin, setFollowing]);
+
+  const pause = useCallback(() => {
+    const el = ref.current;
+    setFollowing(false);
+    // A pin still animating down would read as the reader coming back.
+    el?.scrollTo?.({ top: el.scrollTop, behavior: 'instant' });
+  }, [ref, setFollowing]);
 
   // After every change; layout has run by the time this fires.
   useLayoutEffect(() => {
@@ -152,5 +163,5 @@ export function useFollowLatest(
 
   useEffect(() => () => { if (dockTimer.current) clearTimeout(dockTimer.current); }, []);
 
-  return { docked, resume };
+  return { docked, resume, pause };
 }

@@ -21,16 +21,10 @@ import { routesFor, type Edge, type Outlet, type RoutingSettings } from './route
 /** How long playback must be quiet — no run live, nothing queued, no preview — before its context rests. */
 export const QUIET_MS = 5_000;
 
-export type { ClipKey } from './clipKey';
+export { parseClipKey, type ClipKey } from './clipKey';
 
 export function clipKey(leg: LegName, ref: number | undefined, index: number): ClipKey {
   return `${leg}:${ref ?? 'none'}:${index}`;
-}
-
-/** A clip key's parts; `ref` is undefined for audio that names no segment. Surfaces read keys through this, never by splitting them. */
-export function parseClipKey(key: ClipKey): { leg: LegName; ref: number | undefined; index: number } {
-  const [leg, ref, index] = key.split(':') as [LegName, string, string];
-  return { leg, ref: ref === 'none' ? undefined : Number(ref), index: Number(index) };
 }
 
 /** The routing settings, live: the app reads its stores, the preview its toggles, a test a fixture. */
