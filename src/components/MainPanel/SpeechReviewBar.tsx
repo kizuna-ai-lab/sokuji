@@ -29,6 +29,9 @@ export default function SpeechReviewBar() {
               {t('simpleConfig.reviewSpeechWaiting', '{{count}} waiting', { count: items.length })}
             </span>
           )}
+          {!item.ready && (
+            <span className="speech-review__waiting">{t('simpleConfig.reviewSpeechTranslating', 'Still translating')}</span>
+          )}
         </div>
         {item.source && (
           <p className="speech-review__row">

@@ -35,9 +35,10 @@ export function SpeechReviewLine({ id, controls, text }: {
   if (mark === undefined) return null;
   const label = {
     ready: () => t('simpleConfig.reviewSpeechPending', 'Waiting for your OK'),
-    open: () => t('simpleConfig.reviewSpeechPending', 'Waiting for your OK'),
+    open: () => t('simpleConfig.reviewSpeechTranslating', 'Still translating'),
     behind: () => t('simpleConfig.reviewSpeechBehind', 'Waiting for the sentence before'),
-    queued: () => t('simpleConfig.reviewSpeechQueued', 'Waiting to play'),
+    // Also while it plays: nothing here says when that starts.
+    queued: () => t('simpleConfig.reviewSpeechSent', 'Sent'),
     played: () => t('simpleConfig.reviewSpeechPlayed', 'Played'),
     partial: () => t('simpleConfig.reviewSpeechPartial', 'Some of the speech was not played'),
     unsent: () => t('simpleConfig.reviewSpeechUnsent', 'Not sent'),

@@ -33,6 +33,7 @@ describe('SpeechReviewBar', () => {
     expect(screen.getByText('Hello, how are you?')).toBeInTheDocument();
     expect(screen.getByText('こんにちは、お元気ですか？')).toBeInTheDocument();
     expect(screen.getByText('2 waiting')).toBeInTheDocument();
+    expect(screen.queryByText('Still translating')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(approveSpeech).toHaveBeenCalledWith('speaker', 2);
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
@@ -46,6 +47,7 @@ describe('SpeechReviewBar', () => {
     render(<SpeechReviewBar />);
     const send = screen.getByRole('button', { name: 'Send' });
     expect(send).toBeDisabled();
+    expect(screen.getByText('Still translating')).toBeInTheDocument();
     fireEvent.click(send);
     expect(approveSpeech).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));

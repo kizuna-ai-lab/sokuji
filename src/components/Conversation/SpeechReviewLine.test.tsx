@@ -33,20 +33,21 @@ describe('SpeechReviewLine', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(approveSpeech).toHaveBeenCalledWith(item(1));
     act(() => { store().outcome('s1', 'queued'); store().update([item(2), item(3)]); });
-    expect(labels()).toEqual(['Waiting to play', 'Waiting for your OK', 'Waiting for the sentence before']);
+    expect(labels()).toEqual(['Sent', 'Waiting for your OK', 'Waiting for the sentence before']);
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     expect(skipSpeech).toHaveBeenCalledWith(item(2));
   });
 
-  it('cannot send a translation still being written, but can skip it', () => {
+  it('cannot send a translation still being written, and says why, but can skip it', () => {
     store().update([item(1, false)]);
     render(<SpeechReviewLine id="s1" controls={controls} />);
+    expect(screen.getByText('Still translating')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Skip' })).toBeEnabled();
   });
 
   it.each([
-    ['queued', 'Waiting to play'], ['played', 'Played'],
+    ['queued', 'Sent'], ['played', 'Played'],
     ['partial', 'Some of the speech was not played'], ['unsent', 'Not sent'],
   ] as const)('keeps the mark %s without buttons, after the run too', (outcome, label) => {
     store().outcome('s1', outcome);
