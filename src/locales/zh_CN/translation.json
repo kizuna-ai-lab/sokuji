@@ -527,7 +527,7 @@
     "reviewSpeech": "发送前确认",
     "reviewSpeechAid": "暂缓播报我的翻译，显示听到的原文和将要说的内容。每句由我选择发送或跳过，之后会议才会听到。",
     "reviewSpeechTitle": "发送前确认",
-    "reviewSpeechWaiting": "还有 {{count}} 条",
+    "reviewSpeechWaiting": "共 {{count}} 条待确认",
     "reviewSpeechHeard": "听到的",
     "reviewSpeechWillSpeak": "将要说的",
     "reviewSpeechSend": "发送",
@@ -1687,6 +1687,7 @@
     "still_stopping": "上一个会话仍在停止中，请稍后再试。",
     "connection_restored": "连接已中断并已恢复",
     "review_audio_expired": "「发送前确认」因音频缓冲区已满而跳过了等待中的句子；被跳过的语音不会播放。",
+    "review_audio_unmatched": "「发送前确认」没有播放一小段语音，因为它可能属于你没有发送的句子。",
     "lineup_incomplete": "请先为“{{stage}}”阶段选择一个服务。",
     "lineup_not_offered": "此版本不提供 {{provider}}。请为“{{stage}}”阶段选择其他服务。",
     "lineup_stage_split": "{{provider}} 必须同时负责“{{stage}}”阶段。请为“{{stage}}”阶段选择 {{provider}}，或改用其他服务代替 {{provider}}。",
@@ -2113,7 +2114,7 @@
     "intro": {
       "accounts": "账号和密钥，每个服务只填一次。填好以后，它能做的事就可以在“会话与音频”里选。",
       "models": "所有下载到这台电脑上的模型都在这一处管理：会话用的、辅助的、导入的音色。",
-      "audio": "麦克风、语音、对方音频。除了“对方听到的翻译”，会话进行中都可以改。",
+      "audio": "麦克风、语音、对方音频。除了“对方听到的翻译”和“发送前确认”，会话进行中都可以改。",
       "display": "和对话上方的工具栏、字幕条上的按钮是同一组值：在哪边改都一样，改了马上生效。主窗口和字幕模式各一套，互不影响。"
     },
     "flow": {
