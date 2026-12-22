@@ -2493,6 +2493,30 @@ describe('runner — review before speaking', () => {
     expect(outcomes).toEqual({ 'speaker:2': 'partial' });
   });
 
+  it('marks a sentence skipped before its translation opened, once it opens', async () => {
+    const { runner, speaker, outcomes } = await reviewing();
+    speaker.audio({ ref: 2, pcm: clip(1000) });
+    runner.skipSpeech('speaker', 2);
+    expect(outcomes).toEqual({});
+    emitExchange(speaker, 1, 'Hi', 'Hello', 'r1');
+    expect(outcomes).toEqual({ 'speaker:2': 'unsent' });
+  });
+
+  it('numbers the clips without a ref, so each one\'s end finds its sentence', async () => {
+    const { runner, playback, speaker, clock, outcomes, ended } = await reviewing();
+    emitExchange(speaker, 1, 'Hi', 'Hello', 'r1');
+    speaker.audio({ pcm: clip(1000), tailOf: 2 });
+    emitExchange(speaker, 3, 'Bye', 'Goodbye', 'r2');
+    speaker.audio({ pcm: clip(2000), tailOf: 4 });
+    runner.approveSpeech('speaker', 2);
+    runner.approveSpeech('speaker', 4);
+    expect(playback.audio.mock.calls.map((call) => (call as unknown[])[5])).toEqual([0, 1]);
+    ended('speaker:none:1', 'dropped');
+    ended('speaker:none:0');
+    clock.advance(5000);
+    expect(outcomes).toEqual({ 'speaker:2': 'played', 'speaker:4': 'unsent' });
+  });
+
   it('marks a sentence cleared while still open unsent, once speech of it is dropped', async () => {
     const { runner, playback, speaker, outcomes } = await reviewing();
     speaker.segmentOpened({ ref: 2, side: 'translation' });

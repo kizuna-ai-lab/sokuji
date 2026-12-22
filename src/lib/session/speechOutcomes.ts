@@ -27,10 +27,12 @@ interface Sent {
 export class SpeechOutcomes {
   private readonly sent = new Map<string, Sent>();
   private readonly said = new Map<SegmentId, SpeechOutcome>();
-  /** Per leg, whose the clips without a ref are, in the order they were queued: their keys name no sentence. */
-  private readonly unnamed = new Map<LegName, string[]>();
+  /** Whose the clips without a ref are: their keys name no sentence. */
+  private readonly unnamed = new Map<ClipKey, string>();
   /** Sentences not sent yet that may miss a piece already. */
   private readonly lostEarly = new Set<string>();
+  /** Sentences whose speech was dropped before they had a row to say so in. */
+  private readonly unsentEarly = new Set<string>();
   /** Sentences whose end may be among the clips that wait for an owner: not played in full until those are given one. */
   private readonly tails = new Set<string>();
 
@@ -41,12 +43,11 @@ export class SpeechOutcomes {
 
   /**
    * A clip of the sentence `leg:ref` goes to playback. Call before it does: playback may end it at once.
-   * `named`: the clip carries its ref.
+   * `unnamed`: the key of a clip that carries no ref.
    */
-  queued(leg: LegName, ref: number, idOf: () => SegmentId | undefined, named: boolean): void {
+  queued(leg: LegName, ref: number, idOf: () => SegmentId | undefined, unnamed?: ClipKey): void {
     const key = `${leg}:${ref}`;
-    // Before anything else: its end is counted whether or not its sentence is known.
-    if (!named) this.unnamed.set(leg, [...(this.unnamed.get(leg) ?? []), key]);
+    if (unnamed !== undefined) this.unnamed.set(unnamed, key);
     let sent = this.sent.get(key);
     if (!sent) {
       const id = idOf();
@@ -64,7 +65,8 @@ export class SpeechOutcomes {
   ended(voice: LegName, clip: ClipKey, how: ClipEnd): void {
     if (voice !== 'speaker') return;
     const { leg, ref } = parseClipKey(clip);
-    const key = ref === undefined ? this.unnamed.get(leg)?.shift() : `${leg}:${ref}`;
+    const key = ref === undefined ? this.unnamed.get(clip) : `${leg}:${ref}`;
+    this.unnamed.delete(clip);
     const sent = key === undefined ? undefined : this.sent.get(key);
     if (key === undefined || !sent || sent.pending === 0) return;
     sent.pending -= 1;
@@ -92,7 +94,13 @@ export class SpeechOutcomes {
   dropped(leg: LegName, ref: number, id: SegmentId | undefined): void {
     const sent = this.sent.get(`${leg}:${ref}`);
     if (sent) this.lostPiece(leg, ref);
-    else if (id !== undefined && this.said.get(id) !== 'played' && this.said.get(id) !== 'partial') this.say(id, 'unsent');
+    else if (id === undefined) this.unsentEarly.add(`${leg}:${ref}`);
+    else if (this.said.get(id) !== 'played' && this.said.get(id) !== 'partial') this.say(id, 'unsent');
+  }
+
+  /** The sentence has a row now: speech of it dropped before that is said there. */
+  opened(leg: LegName, ref: number, idOf: () => SegmentId | undefined): void {
+    if (this.unsentEarly.delete(`${leg}:${ref}`)) this.dropped(leg, ref, idOf());
   }
 
   /** Speech that may be a piece of the sentence was dropped: once sent, it does not play in full. */
@@ -117,6 +125,7 @@ export class SpeechOutcomes {
     this.sent.clear();
     this.unnamed.clear();
     this.lostEarly.clear();
+    this.unsentEarly.clear();
     this.tails.clear();
   }
 

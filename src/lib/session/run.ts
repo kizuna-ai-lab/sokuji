@@ -214,6 +214,8 @@ export class Run {
   private readonly reviewSkipped = new Set<string>();
   /** What became of each decided sentence's speech, for its row. */
   private readonly reviewOutcomes: SpeechOutcomes;
+  /** The next number for a reviewed clip without a ref. */
+  private reviewUnnamed = 0;
   /** The list the port was last given: an L1 change that leaves it as it was publishes nothing. */
   private reviewPublished: readonly SpeechReviewItem[] = [];
   /** The conversation view's inferred pairing (one-to-one, bounded proximity), for a waiting sentence's source text. */
@@ -783,13 +785,16 @@ export class Run {
 
   /** Queues a clip of the reviewed sentence `owner`, and keeps count of it for that sentence's row. */
   private playReviewed(leg: LegName, owner: number, payload: AudioPayload, facts: ClipFacts | undefined, entry: SpeechEntry | undefined): void {
-    this.reviewOutcomes.queued(leg, owner, () => this.reviewView(leg).item(owner).id, payload.ref !== undefined);
-    this.play(leg, payload, facts, entry);
+    // A clip without a ref has no L1 entry to number it: numbered here, so playback's word on it finds its sentence.
+    const index = payload.ref === undefined ? this.reviewUnnamed++ : entry?.l1;
+    const unnamed = payload.ref === undefined ? `${leg}:none:${index!}` as const : undefined;
+    this.reviewOutcomes.queued(leg, owner, () => this.reviewView(leg).item(owner).id, unnamed);
+    this.play(leg, payload, facts, entry, index);
   }
 
   /** Queues a clip. The outlets it plays on decide whether, and where, its text goes (spec 2026-11-05 §4.1). */
-  private play(leg: LegName, payload: AudioPayload, facts: ClipFacts | undefined, entry: SpeechEntry | undefined): void {
-    const outlets = this.deps.playback.audio(leg, payload.ref, payload.pcm, payload.voice, facts, entry?.l1);
+  private play(leg: LegName, payload: AudioPayload, facts: ClipFacts | undefined, entry: SpeechEntry | undefined, index = entry?.l1): void {
+    const outlets = this.deps.playback.audio(leg, payload.ref, payload.pcm, payload.voice, facts, index);
     this.agentTextFeed.audio(leg, payload, outlets, entry?.adapter);
   }
 
@@ -1301,7 +1306,11 @@ export class Run {
         this.agentTextFeed.rowText(leg, event.payload.ref, event.payload.text);
         return;
       case 'segmentOpened':
-        if (this.reviewSpeech && event.payload.side === 'translation') this.takeUnowned(leg, event.payload.ref);
+        if (this.reviewSpeech && event.payload.side === 'translation') {
+          const { ref } = event.payload;
+          this.reviewOutcomes.opened(leg, ref, () => this.reviewView(leg).item(ref).id);
+          this.takeUnowned(leg, ref);
+        }
         return;
       case 'speechRanges': {
         const { ref } = event.payload;
