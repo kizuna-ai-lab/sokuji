@@ -5,7 +5,7 @@ import { useSpeechReviewStore } from '../../stores/speechReviewStore';
 
 /**
  * Holds the speaker's translated speech while `reviewSpeech` is on: the
- * newest waiting sentence shows what was heard and what will be spoken, and
+ * oldest waiting sentence shows what was heard and what will be spoken, and
  * only Send lets its audio play. Skip drops it.
  */
 export default function SpeechReviewBar() {
@@ -44,7 +44,7 @@ export default function SpeechReviewBar() {
           onClick={() => runner.approveSpeech(item.leg, item.ref)}
         >
           <Check size={14} aria-hidden="true" />
-          {t('simpleConfig.reviewSpeechSend', 'Send')}
+          <span className="speech-review__button-label">{t('simpleConfig.reviewSpeechSend', 'Send')}</span>
         </button>
         <button
           type="button"
@@ -52,7 +52,7 @@ export default function SpeechReviewBar() {
           onClick={() => runner.skipSpeech(item.leg, item.ref)}
         >
           <X size={14} aria-hidden="true" />
-          {t('simpleConfig.reviewSpeechSkip', 'Skip')}
+          <span className="speech-review__button-label">{t('simpleConfig.reviewSpeechSkip', 'Skip')}</span>
         </button>
       </div>
     </section>

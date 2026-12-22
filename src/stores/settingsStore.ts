@@ -450,26 +450,23 @@ async function updateProviderSlice(
   }
 }
 
-type SpeedField = 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed';
+type OrderedField = 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed' | 'reviewSpeech';
 /**
- * Per speed field: the newest write's number, the writes in flight, the value storage last confirmed, and the last write
- * queued. Writes overlap (a slider drag writes at every step), so they reach storage one at a time, in the order they
+ * Per field: the newest write's number, the writes in flight, the value storage last confirmed, and the last write
+ * queued. Writes overlap (a slider drag writes at every step, a switch can flip twice), so they reach storage one at a time, in the order they
  * were made, and a failed one restores what storage holds, only if no newer write followed it: a stale failure never
  * undoes a newer value.
  */
-/** Set reviewSpeech and the last value storage confirmed; a failed overlapping write restores only that confirmed value. */
-let reviewSpeechSaved: boolean = defaultCommonSettings.reviewSpeech;
-let reviewSpeechLatest = 0;
-
-const speedWrites: Record<SpeedField, { latest: number; pending: number; stored: unknown; tail: Promise<unknown> }> = {
+const orderedWrites: Record<OrderedField, { latest: number; pending: number; stored: unknown; tail: Promise<unknown> }> = {
   playbackSpeedMode: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
   autoMaxSpeed: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
   fixedSpeed: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
+  reviewSpeech: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
 };
 
-/** Sets a speed field and saves it; a failed save restores what storage holds unless a newer write followed (`speedWrites`). */
-async function writeSpeed<F extends SpeedField>(field: F, value: SettingsStore[F]): Promise<void> {
-  const w = speedWrites[field];
+/** Sets a field and saves it; a failed save restores what storage holds unless a newer write followed (`orderedWrites`). */
+async function writeInOrder<F extends OrderedField>(field: F, value: SettingsStore[F]): Promise<void> {
+  const w = orderedWrites[field];
   // With no write in flight, the store holds what storage holds.
   if (w.pending === 0) w.stored = useSettingsStore.getState()[field];
   const mine = ++w.latest;
@@ -484,9 +481,9 @@ async function writeSpeed<F extends SpeedField>(field: F, value: SettingsStore[F
   else if (mine === w.latest) useSettingsStore.setState({ [field]: w.stored } as Pick<SettingsStore, F>);
 }
 
-/** Resolves once every speed field's queued write has settled, a write queued while it waits included. */
+/** Resolves once the queued writes of the speed fields and of `reviewSpeech` have settled, a write queued while it waits included. */
 export async function speedSaved(): Promise<void> {
-  const fields = Object.values(speedWrites);
+  const fields = Object.values(orderedWrites);
   while (fields.some((w) => w.pending > 0)) await Promise.all(fields.map((w) => w.tail));
 }
 
@@ -574,12 +571,7 @@ const useSettingsStore = create<SettingsStore>()(
       }
     },
 
-    setReviewSpeech: async (reviewSpeech) => {
-      const mine = ++reviewSpeechLatest;
-      set({reviewSpeech});
-      if (await persistSetting('settings.common.reviewSpeech', reviewSpeech)) reviewSpeechSaved = reviewSpeech;
-      else if (mine === reviewSpeechLatest) set({reviewSpeech: reviewSpeechSaved});
-    },
+    setReviewSpeech: (reviewSpeech) => writeInOrder('reviewSpeech', reviewSpeech),
 
     setKeepReplayAudio: async (keepReplayAudio) => {
       const previous = get().keepReplayAudio;
@@ -589,11 +581,11 @@ const useSettingsStore = create<SettingsStore>()(
       }
     },
 
-    setPlaybackSpeedMode: (playbackSpeedMode) => writeSpeed('playbackSpeedMode', playbackSpeedMode),
+    setPlaybackSpeedMode: (playbackSpeedMode) => writeInOrder('playbackSpeedMode', playbackSpeedMode),
 
-    setAutoMaxSpeed: (raw) => writeSpeed('autoMaxSpeed', normalizeSpeed({ max: raw }).max),
+    setAutoMaxSpeed: (raw) => writeInOrder('autoMaxSpeed', normalizeSpeed({ max: raw }).max),
 
-    setFixedSpeed: (raw) => writeSpeed('fixedSpeed', normalizeSpeed({ fixed: raw }).fixed),
+    setFixedSpeed: (raw) => writeInOrder('fixedSpeed', normalizeSpeed({ fixed: raw }).fixed),
 
     setAutoSaveOnStop: async (autoSaveOnStop) => {
       const previous = get().autoSaveOnStop;
@@ -865,7 +857,6 @@ const useSettingsStore = create<SettingsStore>()(
         const storedTheme = await service.getSetting<unknown>('settings.common.theme', defaultCommonSettings.theme);
         const theme = isThemeSetting(storedTheme) ? storedTheme : defaultCommonSettings.theme;
         const autoSaveOnStop = await service.getSetting('settings.common.autoSaveOnStop', defaultCommonSettings.autoSaveOnStop);
-        reviewSpeechSaved = sessionFields.reviewSpeech;
         const notesExplained = await service.getSetting('settings.notes.explained', defaultCommonSettings.notesExplained) === true;
         const liveNotesExplained = await service.getSetting('settings.notes.liveExplained', defaultCommonSettings.liveNotesExplained) === true;
         const segmentationMode = SENTENCE_SEGMENTATION_SHOWN
@@ -933,9 +924,7 @@ const useSettingsStore = create<SettingsStore>()(
     },
 
     reloadSessionFields: async () => {
-      const fields = await readSessionFields(ServiceFactory.getSettingsService());
-      reviewSpeechSaved = fields.reviewSpeech;
-      set(fields);
+      set(await readSessionFields(ServiceFactory.getSettingsService()));
     },
 
     clearCache: () => {

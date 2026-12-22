@@ -266,6 +266,23 @@ describe('settingsStore', () => {
     });
   });
 
+  it('keeps what storage holds when reviewSpeech is switched twice, the first save is slow and the second fails', async () => {
+    useSettingsStore.setState({ reviewSpeech: false });
+    let stored = false;
+    let finishFirst: () => void = () => {};
+    mockSetSetting
+      .mockImplementationOnce((_key: string, value: boolean) => new Promise((resolve) => { finishFirst = () => { stored = value; resolve({ success: true }); }; }))
+      .mockImplementationOnce(async () => ({ success: false }));
+    const on = useSettingsStore.getState().setReviewSpeech(true);
+    const off = useSettingsStore.getState().setReviewSpeech(false);
+    expect(useSettingsStore.getState().reviewSpeech).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    finishFirst();
+    await Promise.all([on, off]);
+    expect(stored).toBe(true);
+    expect(useSettingsStore.getState().reviewSpeech).toBe(true);
+  });
+
   describe('playback speed', () => {
     const stored = (values: Record<string, unknown>) =>
       mockGetSetting.mockImplementation(async (key: string, fallback: unknown) => (key in values ? values[key] : fallback));
