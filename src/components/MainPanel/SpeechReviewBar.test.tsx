@@ -25,8 +25,8 @@ describe('SpeechReviewBar', () => {
   it('shows the heard and translated text and sends or skips the first waiting sentence', () => {
     useSpeechReviewStore.setState({
       items: [
-        { leg: 'speaker', ref: 2, source: 'Hello, how are you?', translation: 'こんにちは、お元気ですか？' },
-        { leg: 'speaker', ref: 4, source: 'I am fine.', translation: '元気です。' },
+        { leg: 'speaker', ref: 2, source: 'Hello, how are you?', translation: 'こんにちは、お元気ですか？', ready: true },
+        { leg: 'speaker', ref: 4, source: 'I am fine.', translation: '元気です。', ready: true },
       ],
     });
     render(<SpeechReviewBar />);
@@ -35,6 +35,19 @@ describe('SpeechReviewBar', () => {
     expect(screen.getByText('2 waiting')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(approveSpeech).toHaveBeenCalledWith('speaker', 2);
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(skipSpeech).toHaveBeenCalledWith('speaker', 2);
+  });
+
+  it('disables Send until the translation is complete and nonempty', () => {
+    useSpeechReviewStore.setState({
+      items: [{ leg: 'speaker', ref: 2, source: 'Hello', translation: '', ready: false }],
+    });
+    render(<SpeechReviewBar />);
+    const send = screen.getByRole('button', { name: 'Send' });
+    expect(send).toBeDisabled();
+    fireEvent.click(send);
+    expect(approveSpeech).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     expect(skipSpeech).toHaveBeenCalledWith('speaker', 2);
   });

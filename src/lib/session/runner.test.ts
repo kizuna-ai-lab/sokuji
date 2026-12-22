@@ -1975,16 +1975,20 @@ describe('runner — review before speaking', () => {
     const firstRef = 2;
     const secondRef = 4;
     expect(playback.audio).not.toHaveBeenCalled();
-    expect(updates[updates.length - 1]).toEqual([{ leg: 'speaker', ref: firstRef, source: 'Hello, how are you?', translation: 'こんにちは、お元気ですか？' }]);
+    expect(updates[updates.length - 1]).toEqual([{ leg: 'speaker', ref: firstRef, source: 'Hello, how are you?', translation: 'こんにちは、お元気ですか？', ready: false }]);
+    runner.approveSpeech('speaker', firstRef);
+    expect(playback.audio).not.toHaveBeenCalled();
 
-    // Send lets the held clip out, and the clips that arrive later for the same sentence play at once.
+    // Once the translation closes, Send lets the held clips out, and later clips of the sentence play at once.
+    clock.advance(1000);
+    expect(updates[updates.length - 1]).toEqual([{ leg: 'speaker', ref: firstRef, source: 'Hello, how are you?', translation: 'こんにちは、お元気ですか？', ready: true }]);
     runner.approveSpeech('speaker', firstRef);
     expect(playback.audio.mock.calls.every(([, ref]) => ref === firstRef)).toBe(true);
     clock.advance(10_000);
     expect(playback.audio.mock.calls.filter(([, ref]) => ref === firstRef)).toHaveLength(3);
 
     // The second sentence is held too; Skip drops it and publishes an empty list.
-    expect(updates[updates.length - 1]).toEqual([{ leg: 'speaker', ref: secondRef, source: 'I am fine. Thank you.', translation: '元気です。ありがとう。' }]);
+    expect(updates[updates.length - 1]).toEqual([{ leg: 'speaker', ref: secondRef, source: 'I am fine. Thank you.', translation: '元気です。ありがとう。', ready: true }]);
     runner.skipSpeech('speaker', secondRef);
     expect(playback.audio.mock.calls.filter(([, ref]) => ref === secondRef)).toHaveLength(0);
     expect(updates[updates.length - 1]).toEqual([]);
@@ -2019,7 +2023,7 @@ describe('runner — review before speaking', () => {
     // A speaker voice reading a participant row is outgoing speech: hold it and keep its row leg.
     participant.audio({ ref: 11, pcm: new Int16Array(240), voice: 'speaker' });
     expect(playback.audio).not.toHaveBeenCalled();
-    expect(updates[updates.length - 1]).toEqual([{ leg: 'participant', ref: 11, source: 'こんにちは', translation: 'Hello' }]);
+    expect(updates[updates.length - 1]).toEqual([{ leg: 'participant', ref: 11, source: 'こんにちは', translation: 'Hello', ready: true }]);
 
     // A participant voice reading a speaker row is incoming speech: it must not wait for Send.
     speaker.audio({ ref: 21, pcm: new Int16Array(240), voice: 'participant' });
@@ -2049,7 +2053,7 @@ describe('runner — review before speaking', () => {
     speaker.speechRanges({ ref: 2, ranges: [{ index: 0, range: [0, 11] }] });
     expect(playback.audio).not.toHaveBeenCalled();
     expect(agentText).not.toHaveBeenCalled();
-    expect(updates[updates.length - 1]).toEqual([{ leg: 'speaker', ref: 2, source: 'Hi', translation: 'Hello there' }]);
+    expect(updates[updates.length - 1]).toEqual([{ leg: 'speaker', ref: 2, source: 'Hi', translation: 'Hello there', ready: true }]);
 
     runner.approveSpeech('speaker', 2);
     expect(playback.audio).toHaveBeenCalledTimes(1);
@@ -2108,6 +2112,138 @@ describe('runner — review before speaking', () => {
     resolveFill('Hello there.');
     await runner.conversation.get('speaker')!.settled();
     expect(updates[updates.length - 1][0].source).toBe('Hello there.');
+  });
+
+  it('requires a complete, nonempty translation before approving speech', async () => {
+    const eventsByLeg: Partial<Record<LegName, AdapterEvents>> = {};
+    const updates: Array<readonly SpeechReviewItem[]> = [];
+    const speechReview = { update: (items: readonly SpeechReviewItem[]) => { updates.push(items); }, clear: vi.fn() };
+    const { runner, playback } = setup({
+      shape: { provider: manualProvider(eventsByLeg), reviewSpeech: true },
+      speechReview,
+    });
+    await runner.start();
+    const speaker = eventsByLeg.speaker!;
+    speaker.segmentOpened({ ref: 1, side: 'source' });
+    speaker.segmentText({ ref: 1, text: 'Hi' });
+    speaker.segmentClosed({ ref: 1 });
+    speaker.segmentOpened({ ref: 2, side: 'translation' });
+    speaker.segmentText({ ref: 2, text: 'Hello' });
+    speaker.audio({ ref: 2, pcm: new Int16Array(240) });
+    expect(updates[updates.length - 1]).toEqual([{ leg: 'speaker', ref: 2, source: 'Hi', translation: 'Hello', ready: false }]);
+    runner.approveSpeech('speaker', 2);
+    expect(playback.audio).not.toHaveBeenCalled();
+
+    speaker.segmentClosed({ ref: 2 });
+    expect(updates[updates.length - 1][0].ready).toBe(true);
+    runner.approveSpeech('speaker', 2);
+    expect(playback.audio).toHaveBeenCalledTimes(1);
+
+    speaker.segmentOpened({ ref: 3, side: 'translation' });
+    speaker.segmentText({ ref: 3, text: '   ' });
+    speaker.segmentClosed({ ref: 3 });
+    speaker.audio({ ref: 3, pcm: new Int16Array(240) });
+    expect(updates[updates.length - 1][0]).toMatchObject({ ref: 3, translation: '   ', ready: false });
+    runner.approveSpeech('speaker', 3);
+    expect(playback.audio).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps held and skipped audio out of replayable L1 speech', async () => {
+    const eventsByLeg: Partial<Record<LegName, AdapterEvents>> = {};
+    const updates: Array<readonly SpeechReviewItem[]> = [];
+    const speechReview = { update: (items: readonly SpeechReviewItem[]) => { updates.push(items); }, clear: vi.fn() };
+    const { runner } = setup({
+      shape: { provider: manualProvider(eventsByLeg), reviewSpeech: true },
+      speechReview,
+    });
+    await runner.start();
+    const speaker = eventsByLeg.speaker!;
+    emitExchange(speaker, 1, 'Hi', 'Hello', 'r1');
+    emitExchange(speaker, 3, 'Bye', 'Goodbye', 'r2');
+    const speechOf = (ref: number) => runner.conversation.get('speaker')!.snapshot().segments.find((s) => s.ref === ref)!.speech;
+    speaker.audio({ ref: 2, pcm: new Int16Array(240) });
+    expect(speechOf(2)[0].pcm).toHaveLength(0);
+    runner.approveSpeech('speaker', 2);
+    expect(speechOf(2)[0].pcm).toHaveLength(240);
+
+    speaker.audio({ ref: 4, pcm: new Int16Array(240) });
+    runner.skipSpeech('speaker', 4);
+    expect(speechOf(4)[0].pcm).toHaveLength(0);
+  });
+
+  it('marks closed translations skipped on Clear before their first clip arrives', async () => {
+    const eventsByLeg: Partial<Record<LegName, AdapterEvents>> = {};
+    const updates: Array<readonly SpeechReviewItem[]> = [];
+    const speechReview = {
+      update: (items: readonly SpeechReviewItem[]) => { updates.push(items); },
+      clear: () => { updates.push([]); },
+    };
+    const { runner, playback } = setup({
+      shape: { provider: manualProvider(eventsByLeg), reviewSpeech: true },
+      speechReview,
+      playback: { audio: vi.fn(() => ['them'] as const) },
+    });
+    await runner.start();
+    const speaker = eventsByLeg.speaker!;
+    emitExchange(speaker, 1, 'Hi', 'Hello', 'c1');
+    runner.clear();
+    speaker.audio({ ref: 2, pcm: new Int16Array(240) });
+    expect(playback.audio).not.toHaveBeenCalled();
+    expect(updates[updates.length - 1]).toEqual([]);
+  });
+
+  it('matches source speech with bounded one-to-one inferred pairing', async () => {
+    const eventsByLeg: Partial<Record<LegName, AdapterEvents>> = {};
+    const updates: Array<readonly SpeechReviewItem[]> = [];
+    const speechReview = { update: (items: readonly SpeechReviewItem[]) => { updates.push(items); }, clear: vi.fn() };
+    const { runner, clock } = setup({
+      shape: { provider: manualProvider(eventsByLeg), reviewSpeech: true },
+      speechReview,
+    });
+    await runner.start();
+    const speaker = eventsByLeg.speaker!;
+    const translation = (ref: number, text: string) => {
+      speaker.segmentOpened({ ref, side: 'translation' });
+      speaker.segmentText({ ref, text });
+      speaker.segmentClosed({ ref });
+    };
+    speaker.segmentOpened({ ref: 1, side: 'source' });
+    speaker.segmentText({ ref: 1, text: 'First' });
+    speaker.segmentClosed({ ref: 1 });
+    translation(2, '一');
+    speaker.audio({ ref: 2, pcm: new Int16Array(240) });
+    expect(updates[updates.length - 1][0].source).toBe('First');
+
+    translation(4, '二');
+    speaker.audio({ ref: 4, pcm: new Int16Array(240) });
+    expect(updates[updates.length - 1].find((item) => item.ref === 4)?.source).toBe('');
+
+    clock.advance(5000);
+    translation(6, '三');
+    speaker.audio({ ref: 6, pcm: new Int16Array(240) });
+    expect(updates[updates.length - 1].find((item) => item.ref === 6)?.source).toBe('');
+  });
+
+  it('replays buffered speech ranges after each held clip', async () => {
+    const eventsByLeg: Partial<Record<LegName, AdapterEvents>> = {};
+    const texts: string[] = [];
+    const agentText = vi.fn((text: string) => { texts.push(text); return true; });
+    const speechReview = { update: vi.fn(), clear: vi.fn() };
+    const { runner } = setup({
+      shape: { provider: manualProvider(eventsByLeg, { agentText }), reviewSpeech: true },
+      speechReview,
+      playback: { audio: vi.fn(() => ['them'] as const) },
+    });
+    await runner.start();
+    const speaker = eventsByLeg.speaker!;
+    emitExchange(speaker, 1, 'Hi', '0123456789', 'r1');
+    speaker.audio({ ref: 2, pcm: new Int16Array(240) });
+    speaker.audio({ ref: 2, pcm: new Int16Array(240), range: [5, 10] });
+    speaker.speechRanges({ ref: 2, ranges: [{ index: 0, range: [0, 5] }] });
+    expect(texts).toEqual([]);
+
+    runner.approveSpeech('speaker', 2);
+    expect(texts).toEqual(['01234', '56789']);
   });
 });
 

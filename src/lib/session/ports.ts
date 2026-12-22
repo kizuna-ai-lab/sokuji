@@ -55,6 +55,8 @@ export interface SpeechReviewItem {
   ref: number;
   source: string;
   translation: string;
+  /** The translation is complete (closed) and nonempty: Send may approve it. */
+  ready: boolean;
 }
 
 /** Where a run publishes held outgoing speech for the review bar, and when it clears. */

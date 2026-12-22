@@ -40,6 +40,7 @@ export default function SpeechReviewBar() {
         <button
           type="button"
           className="speech-review__button speech-review__button--send"
+          disabled={!item.ready}
           onClick={() => runner.approveSpeech(item.leg, item.ref)}
         >
           <Check size={14} aria-hidden="true" />

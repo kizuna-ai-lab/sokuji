@@ -308,13 +308,14 @@
     border: 1px solid vars.$border-default;
     border-radius: 6px;
     cursor: pointer;
-    &:hover { background: vars.$bg-hover; }
+    &:hover:not(:disabled) { background: vars.$bg-hover; }
     &:focus-visible { outline: 2px solid tk.$color-primary; outline-offset: 2px; }
+    &:disabled { opacity: 0.5; cursor: not-allowed; }
     &--send {
       color: tk.$color-on-primary;
       background: tk.$color-primary-fill;
       border-color: transparent;
-      &:hover { background: tk.$color-primary-fill-hover; }
+      &:hover:not(:disabled) { background: tk.$color-primary-fill-hover; }
     }
   }
   @media (max-width: 600px) {
