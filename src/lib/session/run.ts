@@ -11,7 +11,7 @@ import { AdapterStartError, LegStartError } from '../contract/adapter';
 import { eventsFrom, type AdapterEvent } from '../contract/events';
 import type { DropInfo, ReconnectedInfo } from '../contract/reconnect';
 import { Conversation, DEFAULT_RETENTION, DEGRADED_DEDUPE_MS, type Retention } from '../conversation/Conversation';
-import type { Leg, LegName } from '../conversation/types';
+import type { Leg, LegName, Segment } from '../conversation/types';
 import { describeCause, reportError, reportWarning } from '../diagnostics/report';
 import { redact } from '../diagnostics/redact';
 import { buildPlan, describePlan, startComposite } from '../plan/composite';
@@ -48,11 +48,31 @@ type SpeechRangesPayload = Extract<AdapterEvent, { kind: 'speechRanges' }>['payl
 /** Where a clip's speech entry is: in L1, which numbers playback's clips too, and in its adapter's own numbering, which agent text uses. */
 interface SpeechEntry { l1: number; adapter: number }
 /**
- * A held clip. `after`: no sentence owns it, and it came once `after`'s translation had closed, so it may be the end
+ * A held clip. `after`: no sentence owns it, and it came once the translation `after` had closed, so it may be the end
  * of that sentence or the start of the one it waits with; null, no translation came before it. Absent: its sentence's own.
  */
-interface HeldAudio { payload: AudioPayload; facts: ClipFacts | undefined; entry: SpeechEntry | undefined; after?: string | null }
+interface HeldAudio { payload: AudioPayload; facts: ClipFacts | undefined; entry: SpeechEntry | undefined; after?: number | null }
 interface PendingReview { leg: LegName; ref: number; clips: HeldAudio[]; bytes: number }
+/** A leg's clips no sentence owns, all since its last translation (`after`); each with its arrival, on the run's clock. */
+interface UnownedReview { after: number | null; clips: Array<HeldAudio & { at: number }>; bytes: number; cancel: (() => void) | null }
+/** One leg's L1 read once for its waiting sentences. */
+interface ReviewView {
+  item(ref: number): SpeechReviewItem;
+  /** Something was said after the source of the translation `ref`. */
+  saidSince(ref: number): boolean;
+}
+/**
+ * How long an unowned clip waits for a next translation before it counts as the end of the last one. Measured on
+ * Gemini Live Translate (2026-12-22, three sessions): a translation's text comes 0.2-0.5 s before its speech, and
+ * about every second while it speaks, so 2 s of speech with no new text is not a new sentence's.
+ */
+const REVIEW_TAIL_MS = 2_000;
+/**
+ * The same wait when something was said since the last sentence, whose translation may be late: the clip may be its
+ * speech, so it never counts as the last one's end, and past this it is dropped. In the same sessions a translation
+ * began up to 5.4 s after its source.
+ */
+const REVIEW_NEXT_MS = 10_000;
 /** RMS below which a clip no sentence owns is a stream's silence, not speech: OpenAI Translate's measured noise floor (`QUIET_RMS`). */
 const REVIEW_SILENCE_RMS = 0.002;
 const isSilence = (pcm: Int16Array): boolean => {
@@ -61,6 +81,8 @@ const isSilence = (pcm: Int16Array): boolean => {
   return Math.sqrt(sum / Math.max(1, pcm.length)) / 32768 < REVIEW_SILENCE_RMS;
 };
 const reviewKey = (leg: LegName, ref: number): string => `${leg}:${ref}`;
+const sameReviewItem = (a: SpeechReviewItem, b: SpeechReviewItem): boolean =>
+  a.leg === b.leg && a.ref === b.ref && a.source === b.source && a.translation === b.translation && a.ready === b.ready;
 /** Pending review audio ceiling: L1's replay retention ceiling, so waiting clips cannot outgrow it. */
 export const MAX_PENDING_REVIEW_BYTES = DEFAULT_RETENTION.maxPcmBytes;
 
@@ -178,16 +200,19 @@ export class Run {
   private readonly reviewSpeech: boolean;
   /** Held speaker clips by `leg:ref`, until Send or Skip. */
   private readonly reviewHeld = new Map<string, PendingReview>();
-  /** Per leg: speaker clips no sentence owns, until the leg's next translation opens and takes them (`takeUnowned`). */
-  private readonly reviewUnowned = new Map<LegName, { clips: HeldAudio[]; bytes: number }>();
-  /** Per leg: the review key of the translation that opened last. */
-  private readonly reviewLatest = new Map<LegName, string>();
+  /** Per leg: speaker clips no sentence owns, until the leg's next translation takes them (`takeUnowned`) or none came in time (`settleUnowned`). */
+  private readonly reviewUnowned = new Map<LegName, UnownedReview>();
+  /** Per leg: the translation that opened last. */
+  private readonly reviewLatest = new Map<LegName, number>();
   /** Pcm bytes held in `reviewHeld` and `reviewUnowned`, bounded by `MAX_PENDING_REVIEW_BYTES`. */
   private reviewPendingBytes = 0;
   /** Speech ranges from the adapter while their clips wait; replayed once the clips are queued. */
   private readonly reviewRanges = new Map<string, SpeechRangesPayload[]>();
+  /** What was sent, with the words it was sent on; a sentence is never both here and in `reviewSkipped` (`markSkipped`). */
   private readonly reviewApproved = new Map<string, Pick<SpeechReviewItem, 'source' | 'translation'>>();
   private readonly reviewSkipped = new Set<string>();
+  /** The list the port was last given: an L1 change that leaves it as it was publishes nothing. */
+  private reviewPublished: readonly SpeechReviewItem[] = [];
   /** The conversation view's inferred pairing (one-to-one, bounded proximity), for a waiting sentence's source text. */
   private readonly reviewPairs = createPairCache();
   /** Each leg reconnecting, from its drop until it is live again, fails, or the run ends. */
@@ -576,7 +601,7 @@ export class Run {
   async close(result: RunEnd): Promise<void> {
     const endedAt = this.deps.clock.now();
     this.ending = true;
-    this.clearSpeechReview();
+    this.endSpeechReview();
     this.reconnectsCut(result, endedAt);
     if (this.turn?.close()) this.hold(false);
     this.cancellationCause ??= result.reason;
@@ -627,7 +652,7 @@ export class Run {
   /** `pagehide`: decide nothing more, close an open turn, abort, fire every release now, finalize the legs (spec: "Stopping, and closing the window"). */
   abandon(): void {
     this.ending = true;
-    this.clearSpeechReview();
+    this.endSpeechReview();
     if (this.turn?.close()) this.hold(false);
     this.cancellationCause ??= 'page-hidden';
     this.controller.abort(new Error('the page went away'));
@@ -723,11 +748,15 @@ export class Run {
   /** Folds one clip into L1, holds it for review when its effective voice is the speaker's, or queues it on the outlets. */
   private onAudio(leg: LegName, event: Extract<AdapterEvent, { kind: 'audio' }>): void {
     const conversation = this.conversations.get(leg);
+    const { ref, pcm, voice, speed, tailOf } = event.payload;
     if (this.ending) {
-      conversation?.apply(event);
+      // Recorded for replay only. What was not sent stays out of the replay too.
+      const owner = ref ?? tailOf;
+      const unsent = this.reviewSpeech && (voice ?? leg) === 'speaker' && (owner === undefined || !this.isApproved(leg, owner));
+      if (unsent) conversation?.applyWithheld(event);
+      else conversation?.apply(event);
       return;
     }
-    const { ref, pcm, voice, speed } = event.payload;
     // Its speed facts come from its own row, on this leg, whichever voice reads it.
     const facts = this.clipFacts(leg, ref, pcm, voice ?? leg, speed);
     if (this.reviewSpeech && (voice ?? leg) === 'speaker') {
@@ -752,35 +781,48 @@ export class Run {
 
   /** A clip in the speaker's voice under review: its sentence's decision, or a wait for one. */
   private reviewAudio(leg: LegName, event: Extract<AdapterEvent, { kind: 'audio' }>, facts: ClipFacts | undefined): void {
+    const owner = event.payload.ref ?? event.payload.tailOf;
+    if (owner === undefined) this.holdUnowned(leg, event.payload, facts);
+    else this.reviewOwned(leg, owner, event, facts);
+  }
+
+  /** A clip of the sentence `owner`: it plays, is dropped, or waits, as that sentence was sent, skipped, or neither. */
+  private reviewOwned(leg: LegName, owner: number, event: Extract<AdapterEvent, { kind: 'audio' }>, facts: ClipFacts | undefined): void {
     const conversation = this.conversations.get(leg);
-    const { ref, pcm, tailOf } = event.payload;
-    const owner = ref ?? tailOf;
-    if (owner === undefined) {
-      this.holdUnowned(leg, event.payload, facts);
-      return;
-    }
+    const { ref, pcm } = event.payload;
     const key = reviewKey(leg, owner);
     if (this.reviewSkipped.has(key)) {
       // Keep its clip identity, without pcm: skipped audio is not replayable.
       conversation?.applyWithheld(event);
       return;
     }
-    const approved = this.reviewApproved.get(key);
-    if (approved !== undefined) {
-      const current = this.reviewItem(leg, owner);
-      if (current.source === approved.source && current.translation === approved.translation) {
-        this.play(leg, event.payload, facts, this.entryOf(leg, ref, conversation?.applyAudio(event)));
-        this.replayRanges(leg, key);
-        return;
-      }
-      // Content changed after Send: the late clip waits for a fresh review.
-      this.reviewApproved.delete(key);
+    if (this.isApproved(leg, owner)) {
+      this.play(leg, event.payload, facts, this.entryOf(leg, ref, conversation?.applyAudio(event)));
+      this.replayRanges(leg, key);
+      return;
     }
+    // Not decided yet, or its content changed after Send: the clip waits for a review.
+    this.reviewApproved.delete(key);
     const entry = this.entryOf(leg, ref, conversation?.applyWithheld(event));
     this.holdFor(leg, owner, [{ payload: event.payload, facts, entry }], pcm.byteLength);
     this.reviewPendingBytes += pcm.byteLength;
     this.expireReviewAudio();
     this.publishReview();
+  }
+
+  /** The sentence was sent, and still reads as it did then. */
+  private isApproved(leg: LegName, ref: number): boolean {
+    const approved = this.reviewApproved.get(reviewKey(leg, ref));
+    if (approved === undefined) return false;
+    const current = this.reviewView(leg).item(ref);
+    return current.source === approved.source && current.translation === approved.translation;
+  }
+
+  /** Skipped, by the user, a Clear or a full buffer: whatever was decided before, nothing more of it plays. */
+  private markSkipped(key: string): void {
+    this.reviewSkipped.add(key);
+    this.reviewApproved.delete(key);
+    this.reviewRanges.delete(key);
   }
 
   /** Adds clips to a sentence's wait; the caller counts them in `reviewPendingBytes`. */
@@ -795,27 +837,76 @@ export class Run {
   /**
    * A clip no sentence owns, and no adapter says whose end it is: the end of the last sentence, or the start of the
    * next, whose text is not here yet (Gemini Live Translate). It waits for the next sentence, so Send on the last one
-   * never lets out words the user has not seen.
+   * never lets out words the user has not seen; when none comes, `settleUnowned` decides.
    */
   private holdUnowned(leg: LegName, payload: AudioPayload, facts: ClipFacts | undefined): void {
     if (isSilence(payload.pcm)) return;
-    const unowned = this.reviewUnowned.get(leg) ?? { clips: [], bytes: 0 };
-    unowned.clips.push({ payload, facts, entry: undefined, after: this.reviewLatest.get(leg) ?? null });
+    const after = this.reviewLatest.get(leg) ?? null;
+    const unowned: UnownedReview = this.reviewUnowned.get(leg) ?? { after, clips: [], bytes: 0, cancel: null };
+    unowned.clips.push({ payload, facts, entry: undefined, after, at: this.deps.clock.now() });
     unowned.bytes += payload.pcm.byteLength;
     this.reviewUnowned.set(leg, unowned);
     this.reviewPendingBytes += payload.pcm.byteLength;
+    // Before the first translation there is no sentence to give it to: it waits for that one, however long.
+    if (after !== null && !unowned.cancel) this.armUnowned(leg, unowned, REVIEW_TAIL_MS);
     this.expireReviewAudio();
-    this.publishReview();
+  }
+
+  private armUnowned(leg: LegName, unowned: UnownedReview, ms: number): void {
+    unowned.cancel = this.deps.clock.setTimeout(() => {
+      unowned.cancel = null;
+      this.settleUnowned(leg, unowned);
+    }, ms);
+  }
+
+  /**
+   * No translation opened within the wait of the oldest clips. Nothing said since the last sentence: they are its end,
+   * and take its decision. Something was: they may be that one's speech, unseen, so they wait longer and are dropped.
+   */
+  private settleUnowned(leg: LegName, unowned: UnownedReview): void {
+    const { after, clips } = unowned;
+    if (after === null) return;
+    const now = this.deps.clock.now();
+    const next = this.reviewView(leg).saidSince(after);
+    const wait = next ? REVIEW_NEXT_MS : REVIEW_TAIL_MS;
+    const waiting = clips.findIndex((clip) => now - clip.at < wait);
+    const due = clips.splice(0, waiting === -1 ? clips.length : waiting);
+    const bytes = due.reduce((n, clip) => n + clip.payload.pcm.byteLength, 0);
+    unowned.bytes -= bytes;
+    this.reviewPendingBytes -= bytes;
+    if (clips.length > 0) this.armUnowned(leg, unowned, clips[0].at + wait - now);
+    else this.reviewUnowned.delete(leg);
+    if (due.length === 0) return;
+    if (next) {
+      this.sayUnmatched(leg);
+      return;
+    }
+    for (const { payload, facts } of due) this.reviewOwned(leg, after, { kind: 'audio', payload }, facts);
+  }
+
+  /** Forgets a leg's unowned clips and their wait; answers them, for whoever takes them. */
+  private releaseUnowned(leg: LegName): UnownedReview | undefined {
+    const unowned = this.reviewUnowned.get(leg);
+    unowned?.cancel?.();
+    this.reviewUnowned.delete(leg);
+    return unowned;
   }
 
   /** A translation opened on `leg`: the clips waiting for one wait with it. */
   private takeUnowned(leg: LegName, ref: number): void {
-    this.reviewLatest.set(leg, reviewKey(leg, ref));
-    const unowned = this.reviewUnowned.get(leg);
+    this.reviewLatest.set(leg, ref);
+    const unowned = this.releaseUnowned(leg);
     if (!unowned) return;
-    this.reviewUnowned.delete(leg);
     this.holdFor(leg, ref, unowned.clips, unowned.bytes);
     this.publishReview();
+  }
+
+  /** Tells the user that speech which may be a sentence they sent did not play. */
+  private sayUnmatched(leg: LegName): void {
+    this.conversations.get(leg)?.degraded(
+      'review_audio_unmatched' satisfies RunNoticeCode,
+      'Review before speaking did not play a short piece of speech, because it may belong to a sentence you did not send.',
+    );
   }
 
   /** Replays buffered speech ranges after their clips were queued; retains them for later clips of the row. */
@@ -832,15 +923,14 @@ export class Run {
     for (const [key, pending] of this.reviewHeld) {
       if (this.reviewPendingBytes <= MAX_PENDING_REVIEW_BYTES) break;
       this.reviewPendingBytes -= pending.bytes;
-      this.reviewSkipped.add(key);
-      this.reviewRanges.delete(key);
+      this.markSkipped(key);
       this.reviewHeld.delete(key);
       legs.add(pending.leg);
     }
     for (const [leg, unowned] of this.reviewUnowned) {
       if (this.reviewPendingBytes <= MAX_PENDING_REVIEW_BYTES) break;
       this.reviewPendingBytes -= unowned.bytes;
-      this.reviewUnowned.delete(leg);
+      this.releaseUnowned(leg);
       legs.add(leg);
     }
     for (const leg of legs) {
@@ -852,41 +942,73 @@ export class Run {
     }
   }
 
-  /** One waiting sentence's current text and whether its translation is complete and nonempty. */
-  private reviewItem(leg: LegName, ref: number): SpeechReviewItem {
+  /** Reads a leg's L1 once, for as many of its sentences as the caller asks about. */
+  private reviewView(leg: LegName): ReviewView {
     const snapshot = this.conversations.get(leg)?.snapshot();
     const segments = snapshot?.segments ?? [];
-    const sources = segments.filter((segment) => segment.side === 'source');
-    const translation = segments.find((segment) => segment.ref === ref && segment.side === 'translation')
-      ?? segments.find((segment) => segment.ref === ref);
-    const paired = translation?.origin === undefined && snapshot && translation
-      ? this.reviewPairs(snapshot, DEFAULT_PAIRING).get(translation.id)
-      : undefined;
-    const source = translation?.origin !== undefined
-      ? sources.find((segment) => segment.origin === translation.origin)
-      : paired !== undefined
-        ? sources.find((segment) => segment.id === paired)
-        : undefined;
+    const translations = new Map<number, Segment>();
+    const others = new Map<number, Segment>();
+    const byOrigin = new Map<string, Segment>();
+    const byId = new Map<string, Segment>();
+    let lastSource: Segment | undefined;
+    // The first of each, as L1 opened them.
+    const first = <K>(map: Map<K, Segment>, key: K, segment: Segment) => { if (!map.has(key)) map.set(key, segment); };
+    for (const segment of segments) {
+      if (segment.side === 'translation') {
+        first(translations, segment.ref, segment);
+        continue;
+      }
+      first(others, segment.ref, segment);
+      if (segment.origin !== undefined) first(byOrigin, segment.origin, segment);
+      byId.set(segment.id, segment);
+      lastSource = segment;
+    }
+    const sourceOf = (translation: Segment | undefined): Segment | undefined => {
+      if (!translation || !snapshot) return undefined;
+      if (translation.origin !== undefined) return byOrigin.get(translation.origin);
+      const paired = this.reviewPairs(snapshot, DEFAULT_PAIRING).get(translation.id);
+      return paired === undefined ? undefined : byId.get(paired);
+    };
     return {
-      leg,
-      ref,
-      source: source?.text ?? '',
-      translation: translation?.text ?? '',
-      ready: translation?.side === 'translation' && translation.final && translation.text.trim().length > 0,
+      item: (ref) => {
+        const translation = translations.get(ref) ?? others.get(ref);
+        return {
+          leg,
+          ref,
+          source: sourceOf(translation)?.text ?? '',
+          translation: translation?.text ?? '',
+          ready: translation?.side === 'translation' && translation.final && translation.text.trim().length > 0,
+        };
+      },
+      saidSince: (ref) => {
+        if (!lastSource) return false;
+        const translation = translations.get(ref);
+        const from = sourceOf(translation) ?? translation;
+        return from === undefined || segments.indexOf(lastSource) > segments.indexOf(from);
+      },
     };
   }
 
-  /** Publishes the waiting speaker sentences, with the latest source and translation text from each row's L1. */
+  /** Publishes the waiting speaker sentences, with the latest source and translation text from each row's L1, when that changed. */
   private publishReview(): void {
     const port = this.deps.speechReview;
     if (!port) return;
-    port.update([...this.reviewHeld.values()].map(({ leg, ref }) => this.reviewItem(leg, ref)));
+    const views = new Map<LegName, ReviewView>();
+    const items = [...this.reviewHeld.values()].map(({ leg, ref }) => {
+      const view = views.get(leg) ?? this.reviewView(leg);
+      views.set(leg, view);
+      return view.item(ref);
+    });
+    const last = this.reviewPublished;
+    if (items.length === last.length && items.every((item, i) => sameReviewItem(item, last[i]))) return;
+    this.reviewPublished = items;
+    port.update(items);
   }
 
   /** The user lets the waiting sentence's audio play; later clips of its row/ref play at once while its reviewed content is unchanged. */
   approveSpeech(leg: LegName, ref: number): void {
     if (this.ending) return;
-    const item = this.reviewItem(leg, ref);
+    const item = this.reviewView(leg).item(ref);
     if (!item.ready) return;
     const key = reviewKey(leg, ref);
     if (this.reviewSkipped.has(key)) return;
@@ -899,7 +1021,7 @@ export class Run {
     let unmatched = false;
     for (const { payload, facts, entry, after } of pending.clips) {
       // It may be the end of the sentence before, and that one was not sent: it cannot play, and the user is told.
-      if (after && !this.reviewApproved.has(after)) {
+      if (after != null && !this.reviewApproved.has(reviewKey(leg, after))) {
         unmatched = true;
         continue;
       }
@@ -908,12 +1030,7 @@ export class Run {
       // After each clip, so a later clip advancing `sentTo` cannot discard an earlier clip's fill-in.
       this.replayRanges(leg, key);
     }
-    if (unmatched) {
-      conversation?.degraded(
-        'review_audio_unmatched' satisfies RunNoticeCode,
-        'Review before speaking did not play a short piece of speech, because it may belong to a sentence you did not send.',
-      );
-    }
+    if (unmatched) this.sayUnmatched(leg);
     this.publishReview();
   }
 
@@ -922,43 +1039,42 @@ export class Run {
     if (this.ending) return;
     const key = reviewKey(leg, ref);
     const pending = this.reviewHeld.get(key);
-    if (pending) this.reviewPendingBytes -= pending.bytes;
-    this.reviewSkipped.add(key);
+    this.markSkipped(key);
     this.reviewHeld.delete(key);
-    this.reviewRanges.delete(key);
+    if (pending) {
+      this.reviewPendingBytes -= pending.bytes;
+      // A clip here may be the end of the sentence before: unless that one was skipped too, the user is told.
+      if (pending.clips.some(({ after }) => after != null && !this.reviewSkipped.has(reviewKey(leg, after)))) this.sayUnmatched(leg);
+    }
     this.publishReview();
   }
 
   /** Live Clear: drops waiting clips and remembers their rows as skipped, so later clips stay discarded. */
   clearWaitingReview(): void {
-    for (const key of this.reviewHeld.keys()) {
-      this.reviewSkipped.add(key);
-      this.reviewRanges.delete(key);
-    }
+    for (const key of this.reviewHeld.keys()) this.markSkipped(key);
     if (this.reviewSpeech) {
       // A translation already closed may not have a clip yet: mark its ref too, so a late clip cannot recreate the bar with no text.
       for (const [leg, conversation] of this.conversations) {
         for (const segment of conversation.snapshot().segments) {
-          if (segment.side !== 'translation') continue;
-          const key = reviewKey(leg, segment.ref);
-          this.reviewSkipped.add(key);
-          this.reviewRanges.delete(key);
+          if (segment.side === 'translation') this.markSkipped(reviewKey(leg, segment.ref));
         }
       }
     }
-    this.reviewHeld.clear();
-    this.reviewUnowned.clear();
-    this.reviewPendingBytes = 0;
-    this.deps.speechReview?.clear();
+    this.dropWaitingReview();
   }
 
-  /** Teardown: drops everything waiting and forgets every decision. */
-  clearSpeechReview(): void {
-    this.clearWaitingReview();
+  /** Teardown: drops everything waiting. What was sent stays known, for the clips that still arrive while the run stops (`onAudio`). */
+  private endSpeechReview(): void {
+    this.dropWaitingReview();
     this.reviewRanges.clear();
-    this.reviewApproved.clear();
-    this.reviewSkipped.clear();
-    this.reviewLatest.clear();
+  }
+
+  private dropWaitingReview(): void {
+    this.reviewHeld.clear();
+    for (const leg of [...this.reviewUnowned.keys()]) this.releaseUnowned(leg);
+    this.reviewPendingBytes = 0;
+    this.reviewPublished = [];
+    this.deps.speechReview?.clear();
   }
 
   /** Typed text for the speaker leg, when the transcribing unit takes text. Blank once trimmed: nothing to send, for any provider. */
