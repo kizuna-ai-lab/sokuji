@@ -526,7 +526,6 @@
     "textOnly": "僅文字",
     "reviewSpeech": "傳送前確認",
     "reviewSpeechAid": "暫緩播報我的翻譯，顯示聽到的原文和將要說的內容。每句由我選擇傳送或略過，之後會議才會聽到。",
-    "reviewSpeechTitle": "傳送前確認",
     "reviewSpeechWaiting": "共 {{count}} 條待確認",
     "reviewSpeechHeard": "聽到的",
     "reviewSpeechWillSpeak": "將要說的",

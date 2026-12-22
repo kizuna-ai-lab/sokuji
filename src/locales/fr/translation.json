@@ -526,7 +526,6 @@
     "textOnly": "Texte uniquement",
     "reviewSpeech": "Vérifier avant de parler",
     "reviewSpeechAid": "Retenir ma voix traduite et afficher ce qui a été entendu et ce qui sera dit. Je choisis Envoyer ou Ignorer pour chaque phrase avant que la réunion ne l’entende.",
-    "reviewSpeechTitle": "Vérifier avant de parler",
     "reviewSpeechWaiting": "{{count}} en attente",
     "reviewSpeechHeard": "Entendu",
     "reviewSpeechWillSpeak": "Sera dit",

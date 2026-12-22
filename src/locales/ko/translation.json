@@ -526,7 +526,6 @@
     "textOnly": "텍스트만",
     "reviewSpeech": "말하기 전 검토",
     "reviewSpeechAid": "번역된 내 음성을 잠시 멈추고 들은 내용과 말할 내용을 보여 줍니다. 회의에 들리기 전에 문장마다 보내기 또는 건너뛰기를 선택합니다.",
-    "reviewSpeechTitle": "말하기 전 검토",
     "reviewSpeechWaiting": "{{count}}개 대기 중",
     "reviewSpeechHeard": "들은 내용",
     "reviewSpeechWillSpeak": "말할 내용",

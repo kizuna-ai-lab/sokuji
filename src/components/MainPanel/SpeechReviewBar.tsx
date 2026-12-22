@@ -1,7 +1,9 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSpeechReviewStore } from '../../stores/speechReviewStore';
 import { getAppSession } from '../../app/session';
 import { SpeechReviewActions, type SpeechReviewControls } from '../Conversation/SpeechReviewActions';
+import { SpeechReviewState } from '../Conversation/SpeechReviewState';
 
 /** Skip and Send on this page's run. One object: a row re-renders when it changes. */
 export const reviewControls: SpeechReviewControls = {
@@ -16,6 +18,7 @@ export const reviewControls: SpeechReviewControls = {
  */
 export default function SpeechReviewBar() {
   const { t } = useTranslation();
+  const stateId = useId();
   const items = useSpeechReviewStore((s) => s.items);
   if (items.length === 0) return null;
   const item = items[0];
@@ -23,14 +26,17 @@ export default function SpeechReviewBar() {
     <section className="speech-review" aria-label={t('simpleConfig.reviewSpeech', 'Review before speaking')} aria-live="polite">
       <div className="speech-review__text">
         <div className="speech-review__heading">
-          <span>{t('simpleConfig.reviewSpeechTitle', 'Review before speaking')}</span>
+          <SpeechReviewState
+            mark={item.ready ? 'ready' : 'open'}
+            id={stateId}
+            label={item.ready
+              ? t('simpleConfig.reviewSpeechPending', 'Waiting for your OK')
+              : t('simpleConfig.reviewSpeechTranslating', 'Still translating')}
+          />
           {items.length > 1 && (
             <span className="speech-review__waiting">
               {t('simpleConfig.reviewSpeechWaiting', '{{count}} waiting', { count: items.length })}
             </span>
-          )}
-          {!item.ready && (
-            <span className="speech-review__waiting">{t('simpleConfig.reviewSpeechTranslating', 'Still translating')}</span>
           )}
         </div>
         {item.source && (
@@ -44,7 +50,7 @@ export default function SpeechReviewBar() {
           <span className="speech-review__words" dir="auto">{item.translation}</span>
         </p>
       </div>
-      <SpeechReviewActions controls={reviewControls} />
+      <SpeechReviewActions controls={reviewControls} reason={stateId} />
     </section>
   );
 }

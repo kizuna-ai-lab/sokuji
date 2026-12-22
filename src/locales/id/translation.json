@@ -526,7 +526,6 @@
     "textOnly": "Teks saja",
     "reviewSpeech": "Tinjau sebelum berbicara",
     "reviewSpeechAid": "Tahan ucapan terjemahan saya dan tampilkan apa yang terdengar dan apa yang akan diucapkan. Saya memilih Kirim atau Lewati untuk setiap kalimat sebelum rapat mendengarnya.",
-    "reviewSpeechTitle": "Tinjau sebelum berbicara",
     "reviewSpeechWaiting": "{{count}} menunggu",
     "reviewSpeechHeard": "Terdengar",
     "reviewSpeechWillSpeak": "Akan diucapkan",

@@ -526,7 +526,6 @@
     "textOnly": "نص فقط",
     "reviewSpeech": "المراجعة قبل التحدث",
     "reviewSpeechAid": "احتجاز كلامي المترجم وعرض ما سُمع وما سيُقال. أختار «إرسال» أو «تخطٍّ» لكل جملة قبل أن يسمعها الاجتماع.",
-    "reviewSpeechTitle": "المراجعة قبل التحدث",
     "reviewSpeechWaiting": "في الانتظار: {{count}}",
     "reviewSpeechHeard": "ما سُمع",
     "reviewSpeechWillSpeak": "ما سيُقال",

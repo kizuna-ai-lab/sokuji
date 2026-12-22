@@ -526,7 +526,6 @@
     "textOnly": "Somente texto",
     "reviewSpeech": "Revisar antes de falar",
     "reviewSpeechAid": "Segura minha fala traduzida e mostra o que foi ouvido e o que será dito. Escolho Enviar ou Pular para cada frase antes que a reunião a ouça.",
-    "reviewSpeechTitle": "Revisar antes de falar",
     "reviewSpeechWaiting": "{{count}} em espera",
     "reviewSpeechHeard": "Ouvido",
     "reviewSpeechWillSpeak": "Será dito",

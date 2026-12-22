@@ -526,7 +526,6 @@
     "textOnly": "טקסט בלבד",
     "reviewSpeech": "בדיקה לפני דיבור",
     "reviewSpeechAid": "עיכוב הדיבור המתורגם שלי והצגת מה שנשמע ומה שייאמר. לכל משפט אני בוחר/ת שליחה או דילוג לפני שהפגישה שומעת אותו.",
-    "reviewSpeechTitle": "בדיקה לפני דיבור",
     "reviewSpeechWaiting": "{{count}} ממתינים",
     "reviewSpeechHeard": "נשמע",
     "reviewSpeechWillSpeak": "ייאמר",

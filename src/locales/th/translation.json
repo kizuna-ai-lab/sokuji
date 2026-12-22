@@ -526,7 +526,6 @@
     "textOnly": "ข้อความเท่านั้น",
     "reviewSpeech": "ตรวจสอบก่อนพูด",
     "reviewSpeechAid": "พักเสียงแปลของฉันไว้ แล้วแสดงสิ่งที่ได้ยินและสิ่งที่จะพูด ฉันเลือกส่งหรือข้ามทีละประโยคก่อนที่การประชุมจะได้ยิน",
-    "reviewSpeechTitle": "ตรวจสอบก่อนพูด",
     "reviewSpeechWaiting": "รออยู่ {{count}} ประโยค",
     "reviewSpeechHeard": "ได้ยิน",
     "reviewSpeechWillSpeak": "จะพูด",

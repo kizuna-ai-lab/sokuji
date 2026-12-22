@@ -526,7 +526,6 @@
     "textOnly": "Nur Text",
     "reviewSpeech": "Vor dem Sprechen prüfen",
     "reviewSpeechAid": "Meine übersetzte Sprache zurückhalten und zeigen, was gehört wurde und was gesprochen wird. Ich wähle für jeden Satz Senden oder Überspringen, bevor das Meeting ihn hört.",
-    "reviewSpeechTitle": "Vor dem Sprechen prüfen",
     "reviewSpeechWaiting": "{{count}} wartend",
     "reviewSpeechHeard": "Gehört",
     "reviewSpeechWillSpeak": "Wird gesprochen",

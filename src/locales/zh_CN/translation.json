@@ -526,7 +526,6 @@
     "textOnly": "仅文本",
     "reviewSpeech": "发送前确认",
     "reviewSpeechAid": "暂缓播报我的翻译，显示听到的原文和将要说的内容。每句由我选择发送或跳过，之后会议才会听到。",
-    "reviewSpeechTitle": "发送前确认",
     "reviewSpeechWaiting": "共 {{count}} 条待确认",
     "reviewSpeechHeard": "听到的",
     "reviewSpeechWillSpeak": "将要说的",

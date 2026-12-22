@@ -27,7 +27,7 @@ describe('SpeechReviewLine', () => {
   it('gives only the oldest waiting sentence Skip and Send; the next gets them once it is decided', () => {
     store().update([item(1), item(2), item(3)]);
     const { container } = render(<>{[1, 2, 3].map((n) => <SpeechReviewLine key={n} controls={controls} id={`s${n}`} />)}</>);
-    const labels = () => [...container.querySelectorAll('.row-review__label')].map((e) => e.textContent);
+    const labels = () => [...container.querySelectorAll('.speech-review__state-label')].map((e) => e.textContent);
     expect(labels()).toEqual(['Waiting for your OK', 'Waiting for the sentence before', 'Waiting for the sentence before']);
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Skip', 'Send']);
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -42,7 +42,9 @@ describe('SpeechReviewLine', () => {
     store().update([item(1, false)]);
     render(<SpeechReviewLine id="s1" controls={controls} />);
     expect(screen.getByText('Still translating')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    const send = screen.getByRole('button', { name: 'Send' });
+    expect(send).toBeDisabled();
+    expect(send).toHaveAccessibleDescription('Still translating');
     expect(screen.getByRole('button', { name: 'Skip' })).toBeEnabled();
   });
 

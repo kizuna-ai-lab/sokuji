@@ -526,7 +526,6 @@
     "textOnly": "শুধু পাঠ্য",
     "reviewSpeech": "কথা বলার আগে পর্যালোচনা",
     "reviewSpeechAid": "আমার অনূদিত কথা আটকে রেখে কী শোনা গেছে আর কী বলা হবে তা দেখায়। মিটিং শোনার আগে প্রতিটি বাক্যের জন্য আমি পাঠান বা এড়িয়ে যান বেছে নিই।",
-    "reviewSpeechTitle": "কথা বলার আগে পর্যালোচনা",
     "reviewSpeechWaiting": "{{count}}টি অপেক্ষমাণ",
     "reviewSpeechHeard": "শোনা গেছে",
     "reviewSpeechWillSpeak": "বলা হবে",

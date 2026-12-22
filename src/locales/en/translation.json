@@ -526,7 +526,6 @@
     "textOnly": "Text Only",
     "reviewSpeech": "Review before speaking",
     "reviewSpeechAid": "Hold my translated speech and show what was heard and what will be spoken. I choose Send or Skip for each sentence before the meeting hears it.",
-    "reviewSpeechTitle": "Review before speaking",
     "reviewSpeechWaiting": "{{count}} waiting",
     "reviewSpeechHeard": "Heard",
     "reviewSpeechWillSpeak": "Will be spoken",

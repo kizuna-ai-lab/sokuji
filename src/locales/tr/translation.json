@@ -526,7 +526,6 @@
     "textOnly": "Yalnızca metin",
     "reviewSpeech": "Konuşmadan önce incele",
     "reviewSpeechAid": "Çevrilmiş konuşmamı bekletir, duyulanı ve söylenecek olanı gösterir. Toplantı duymadan önce her cümle için Gönder veya Atla seçerim.",
-    "reviewSpeechTitle": "Konuşmadan önce incele",
     "reviewSpeechWaiting": "{{count}} bekliyor",
     "reviewSpeechHeard": "Duyulan",
     "reviewSpeechWillSpeak": "Söylenecek",

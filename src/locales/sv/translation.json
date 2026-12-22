@@ -526,7 +526,6 @@
     "textOnly": "Endast text",
     "reviewSpeech": "Granska innan du talar",
     "reviewSpeechAid": "Håll kvar mitt översatta tal och visa vad som hördes och vad som kommer att sägas. Jag väljer Skicka eller Hoppa över för varje mening innan mötet hör den.",
-    "reviewSpeechTitle": "Granska innan du talar",
     "reviewSpeechWaiting": "{{count}} väntar",
     "reviewSpeechHeard": "Hördes",
     "reviewSpeechWillSpeak": "Kommer att sägas",

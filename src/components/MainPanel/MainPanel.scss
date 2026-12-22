@@ -290,34 +290,59 @@
   font-size: 12px;
 
   &__text { flex: 1; min-width: 0; max-height: 104px; overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; gap: 3px; }
-  &__heading { display: flex; align-items: baseline; gap: 8px; font-weight: 600; color: vars.$text-primary; }
-  &__waiting { font-weight: 400; color: vars.$text-muted; }
+  &__heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; }
+  &__waiting { font-size: 11px; color: vars.$text-muted; }
   &__row { margin: 0; display: flex; gap: 6px; align-items: baseline; color: vars.$text-primary; }
   &__label { flex-shrink: 0; color: vars.$text-muted; font-size: 11px; }
   &__words { min-width: 0; overflow-wrap: anywhere; }
-  &__actions { display: flex; flex-shrink: 0; gap: 6px; }
+  // Where a sentence stands: here, and under its row (ConversationRow.scss).
+  &__state {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 18px;
+    color: vars.$text-tertiary;
+    svg { flex-shrink: 0; margin-top: 2px; }
+    &--ready,
+    &--open { font-weight: 500; color: tk.$color-primary; }
+    &--partial { color: vars.$color-warning; }
+    &--open svg { animation: speech-review-spin 1.2s linear infinite; }
+    @media (prefers-reduced-motion: reduce) { svg { animation: none; } }
+  }
+  &__state-label { min-width: 0; overflow-wrap: anywhere; }
+  &__actions { display: flex; flex-shrink: 0; gap: 8px; max-width: 100%; }
+  // Skip steps back, Send has the colour.
   &__button {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    min-height: 32px;
-    padding: 0 10px;
+    justify-content: center;
+    gap: 6px;
+    min-width: 80px;
+    min-height: 36px;
+    padding: 7px 12px;
     font: inherit;
-    color: vars.$text-primary;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 20px;
+    color: vars.$text-secondary;
     background: transparent;
-    border: 1px solid vars.$border-default;
+    border: 1px solid transparent;
     border-radius: 6px;
     cursor: pointer;
-    &:hover:not(:disabled) { background: vars.$bg-hover; }
+    svg { flex-shrink: 0; }
+    &:hover:not(:disabled) { color: vars.$text-primary; background: color-mix(in srgb, vars.$text-primary 7%, transparent); }
     &:focus-visible { outline: 2px solid tk.$color-primary; outline-offset: 2px; }
-    &:disabled { opacity: 0.5; cursor: not-allowed; }
     &--send {
       color: tk.$color-on-primary;
       background: tk.$color-primary-fill;
-      border-color: transparent;
-      &:hover:not(:disabled) { background: tk.$color-primary-fill-hover; }
+      &:hover:not(:disabled) { color: tk.$color-on-primary; background: tk.$color-primary-fill-hover; }
+      // Its own colours, not faded: the words stay readable.
+      &:disabled { color: vars.$text-tertiary; background: vars.$bg-hover; cursor: not-allowed; }
     }
   }
+  &__button-label { min-width: 0; overflow-wrap: anywhere; }
   @media (max-width: 600px) {
     flex-direction: column;
     align-items: stretch;
@@ -344,6 +369,8 @@
     &:focus-visible { outline: 2px solid tk.$color-primary; outline-offset: 2px; }
   }
 }
+
+@keyframes speech-review-spin { to { transform: rotate(360deg); } }
 
 // ─── Text Input Section ────────────────────────────
 

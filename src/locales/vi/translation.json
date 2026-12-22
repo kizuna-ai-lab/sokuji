@@ -526,7 +526,6 @@
     "textOnly": "Chỉ văn bản",
     "reviewSpeech": "Xem lại trước khi nói",
     "reviewSpeechAid": "Giữ lại lời nói đã dịch của tôi và hiển thị nội dung nghe được cùng nội dung sẽ nói. Tôi chọn Gửi hoặc Bỏ qua cho từng câu trước khi cuộc họp nghe thấy.",
-    "reviewSpeechTitle": "Xem lại trước khi nói",
     "reviewSpeechWaiting": "{{count}} câu đang chờ",
     "reviewSpeechHeard": "Nghe được",
     "reviewSpeechWillSpeak": "Sẽ nói",

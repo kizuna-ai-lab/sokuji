@@ -1,8 +1,9 @@
-import { useEffect, useRef, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SegmentId } from '../../lib/conversation/types';
 import { useSpeechReviewMark, useSpeechReviewStore } from '../../stores/speechReviewStore';
 import { SpeechReviewActions, type SpeechReviewControls } from './SpeechReviewActions';
+import { SpeechReviewState } from './SpeechReviewState';
 
 /** What the list looks for to show the oldest waiting sentence (`useOldestReview`). */
 export const OLDEST_REVIEW = '[data-review-oldest]';
@@ -25,6 +26,7 @@ export function SpeechReviewLine({ id, controls, text }: {
 }) {
   const { t } = useTranslation();
   const mark = useSpeechReviewMark(id);
+  const labelId = useId();
   const line = useRef<HTMLDivElement>(null);
   const oldest = mark === 'ready' || mark === 'open';
   useEffect(() => {
@@ -55,8 +57,10 @@ export function SpeechReviewLine({ id, controls, text }: {
       {...(oldest ? { 'data-review-oldest': '', role: 'group', 'aria-label': label, tabIndex: -1 } : {})}
     >
       {text !== undefined && <span className="row-review__text" dir="auto">{text}</span>}
-      <span className="row-review__label">{label}</span>
-      {oldest && <SpeechReviewActions controls={controls} onDecided={decided} />}
+      <div className="row-review__decide">
+        <SpeechReviewState mark={mark} label={label} id={labelId} />
+        {oldest && <SpeechReviewActions controls={controls} reason={labelId} onDecided={decided} />}
+      </div>
     </div>
   );
 }

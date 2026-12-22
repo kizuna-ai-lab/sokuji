@@ -526,7 +526,6 @@
     "textOnly": "Alleen tekst",
     "reviewSpeech": "Controleren vóór spreken",
     "reviewSpeechAid": "Houd mijn vertaalde spraak vast en toon wat is gehoord en wat wordt uitgesproken. Ik kies per zin Verzenden of Overslaan voordat de vergadering die hoort.",
-    "reviewSpeechTitle": "Controleren vóór spreken",
     "reviewSpeechWaiting": "{{count}} wachtend",
     "reviewSpeechHeard": "Gehoord",
     "reviewSpeechWillSpeak": "Wordt uitgesproken",

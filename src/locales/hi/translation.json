@@ -526,7 +526,6 @@
     "textOnly": "केवल पाठ",
     "reviewSpeech": "बोलने से पहले समीक्षा",
     "reviewSpeechAid": "मेरे अनुवादित भाषण को रोककर दिखाएँ कि क्या सुना गया और क्या बोला जाएगा। मीटिंग के सुनने से पहले हर वाक्य के लिए मैं भेजें या छोड़ें चुनता/चुनती हूँ।",
-    "reviewSpeechTitle": "बोलने से पहले समीक्षा",
     "reviewSpeechWaiting": "{{count}} प्रतीक्षा में",
     "reviewSpeechHeard": "सुना गया",
     "reviewSpeechWillSpeak": "बोला जाएगा",

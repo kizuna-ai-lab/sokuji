@@ -526,7 +526,6 @@
     "textOnly": "Solo testo",
     "reviewSpeech": "Rivedi prima di parlare",
     "reviewSpeechAid": "Trattiene il mio parlato tradotto e mostra ciò che è stato sentito e ciò che verrà detto. Scelgo Invia o Salta per ogni frase prima che la riunione la senta.",
-    "reviewSpeechTitle": "Rivedi prima di parlare",
     "reviewSpeechWaiting": "{{count}} in attesa",
     "reviewSpeechHeard": "Sentito",
     "reviewSpeechWillSpeak": "Verrà detto",

@@ -526,7 +526,6 @@
     "textOnly": "Tylko tekst",
     "reviewSpeech": "Sprawdź przed mówieniem",
     "reviewSpeechAid": "Wstrzymuje moją przetłumaczoną mowę i pokazuje, co usłyszano i co zostanie powiedziane. Dla każdego zdania wybieram Wyślij lub Pomiń, zanim usłyszy je spotkanie.",
-    "reviewSpeechTitle": "Sprawdź przed mówieniem",
     "reviewSpeechWaiting": "Oczekujące: {{count}}",
     "reviewSpeechHeard": "Usłyszano",
     "reviewSpeechWillSpeak": "Zostanie powiedziane",

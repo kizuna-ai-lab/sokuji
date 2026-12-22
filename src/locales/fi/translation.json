@@ -526,7 +526,6 @@
     "textOnly": "Vain teksti",
     "reviewSpeech": "Tarkista ennen puhumista",
     "reviewSpeechAid": "Pidättää käännetyn puheeni ja näyttää, mitä kuultiin ja mitä sanotaan. Valitsen jokaiselle lauseelle Lähetä tai Ohita, ennen kuin kokous kuulee sen.",
-    "reviewSpeechTitle": "Tarkista ennen puhumista",
     "reviewSpeechWaiting": "{{count}} odottaa",
     "reviewSpeechHeard": "Kuultu",
     "reviewSpeechWillSpeak": "Sanotaan",

@@ -526,7 +526,6 @@
     "textOnly": "テキストのみ",
     "reviewSpeech": "話す前に確認",
     "reviewSpeechAid": "翻訳音声をいったん止めて、聞き取った内容とこれから話す内容を表示します。会議に流れる前に、文ごとに「送信」か「スキップ」を選びます。",
-    "reviewSpeechTitle": "話す前に確認",
     "reviewSpeechWaiting": "{{count}} 件待機中",
     "reviewSpeechHeard": "聞き取った内容",
     "reviewSpeechWillSpeak": "話す内容",

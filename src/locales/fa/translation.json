@@ -526,7 +526,6 @@
     "textOnly": "فقط متن",
     "reviewSpeech": "بررسی پیش از صحبت",
     "reviewSpeechAid": "گفتار ترجمه‌شدهٔ من را نگه می‌دارد و نشان می‌دهد چه شنیده شده و چه گفته خواهد شد. پیش از آنکه جلسه هر جمله را بشنود، ارسال یا رد کردن را انتخاب می‌کنم.",
-    "reviewSpeechTitle": "بررسی پیش از صحبت",
     "reviewSpeechWaiting": "{{count}} در انتظار",
     "reviewSpeechHeard": "شنیده‌شده",
     "reviewSpeechWillSpeak": "گفته خواهد شد",
