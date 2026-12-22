@@ -1686,6 +1686,7 @@
     "source_ended": "A fonte de áudio desapareceu (desconectada, fechada ou interrompida).",
     "still_stopping": "A última sessão ainda está sendo encerrada; tente novamente em instantes.",
     "connection_restored": "A conexão foi interrompida e restabelecida",
+    "review_audio_expired": "Revisar antes de falar pulou frases em espera porque o buffer de áudio encheu; a fala pulada não é reproduzida.",
     "lineup_incomplete": "Escolha primeiro um serviço para a etapa “{{stage}}”.",
     "lineup_not_offered": "{{provider}} não está disponível nesta versão. Escolha outro serviço para a etapa “{{stage}}”.",
     "lineup_stage_split": "{{provider}} também precisa fazer a etapa “{{stage}}”. Escolha {{provider}} para a etapa “{{stage}}” ou use outro serviço no lugar de {{provider}}.",

@@ -46,8 +46,10 @@ type ReconnectChannel = AnalyticsEvents['connection_dropped']['channel'];
 type AudioPayload = Extract<AdapterEvent, { kind: 'audio' }>['payload'];
 type SpeechRangesPayload = Extract<AdapterEvent, { kind: 'speechRanges' }>['payload'];
 interface HeldAudio { payload: AudioPayload; facts: ClipFacts | undefined; speechIndex: number | undefined }
-interface PendingReview { leg: LegName; ref: number; clips: HeldAudio[] }
+interface PendingReview { leg: LegName; ref: number; clips: HeldAudio[]; bytes: number }
 const reviewKey = (leg: LegName, ref: number): string => `${leg}:${ref}`;
+/** Pending review audio ceiling: L1's replay retention ceiling, so waiting clips cannot outgrow it. */
+export const MAX_PENDING_REVIEW_BYTES = DEFAULT_RETENTION.maxPcmBytes;
 
 /** A leg's drop while it reconnects (spec 2026-11-05 reconnect §4.3, §4.5). */
 interface Drop {
@@ -163,6 +165,8 @@ export class Run {
   private readonly reviewSpeech: boolean;
   /** Held speaker clips by `leg:ref`, until Send or Skip. */
   private readonly reviewHeld = new Map<string, PendingReview>();
+  /** Pcm bytes held in `reviewHeld`, bounded by `MAX_PENDING_REVIEW_BYTES`. */
+  private reviewPendingBytes = 0;
   /** Speech ranges from the adapter while their clips wait; replayed once the clips are queued. */
   private readonly reviewRanges = new Map<string, SpeechRangesPayload[]>();
   private readonly reviewApproved = new Set<string>();
@@ -723,9 +727,12 @@ export class Run {
       }
       if (!this.reviewApproved.has(key)) {
         const speechIndex = conversation?.applyWithheld(event);
-        const pending = this.reviewHeld.get(key) ?? { leg, ref, clips: [] };
+        const pending = this.reviewHeld.get(key) ?? { leg, ref, clips: [], bytes: 0 };
         pending.clips.push({ payload: event.payload, facts, speechIndex });
+        pending.bytes += pcm.byteLength;
+        this.reviewPendingBytes += pcm.byteLength;
         this.reviewHeld.set(key, pending);
+        this.expireReviewAudio();
         this.publishReview();
         return;
       }
@@ -748,6 +755,27 @@ export class Run {
     for (const payload of ranges) this.agentTextFeed.ranges(leg, payload);
   }
 
+  /** Drops whole waiting sentences, oldest first, until pending audio fits; they stay skipped and are never sent. */
+  private expireReviewAudio(): void {
+    if (this.reviewPendingBytes <= MAX_PENDING_REVIEW_BYTES) return;
+    const legs = new Set<LegName>();
+    for (const [key, pending] of this.reviewHeld) {
+      if (this.reviewPendingBytes <= MAX_PENDING_REVIEW_BYTES) break;
+      this.reviewPendingBytes -= pending.bytes;
+      this.reviewSkipped.add(key);
+      this.reviewRanges.delete(key);
+      this.reviewHeld.delete(key);
+      legs.add(pending.leg);
+    }
+    for (const leg of legs) {
+      this.conversations.get(leg)?.notice({
+        severity: 'warning',
+        code: 'review_audio_expired' satisfies RunNoticeCode,
+        message: 'Review before speaking skipped waiting sentences because its audio buffer filled; skipped speech is not played.',
+      });
+    }
+  }
+
   /** One waiting sentence's current text and whether its translation is complete and nonempty. */
   private reviewItem(leg: LegName, ref: number): SpeechReviewItem {
     const snapshot = this.conversations.get(leg)?.snapshot();
@@ -755,10 +783,13 @@ export class Run {
     const sources = segments.filter((segment) => segment.side === 'source');
     const translation = segments.find((segment) => segment.ref === ref && segment.side === 'translation')
       ?? segments.find((segment) => segment.ref === ref);
+    const paired = translation?.origin === undefined && snapshot && translation
+      ? this.reviewPairs(snapshot, DEFAULT_PAIRING).get(translation.id)
+      : undefined;
     const source = translation?.origin !== undefined
       ? sources.find((segment) => segment.origin === translation.origin)
-      : snapshot && translation
-        ? sources.find((segment) => segment.id === this.reviewPairs(snapshot, DEFAULT_PAIRING).get(translation.id))
+      : paired !== undefined
+        ? sources.find((segment) => segment.id === paired)
         : undefined;
     return {
       leg,
@@ -781,10 +812,12 @@ export class Run {
     if (this.ending) return;
     if (!this.reviewItem(leg, ref).ready) return;
     const key = reviewKey(leg, ref);
+    if (this.reviewSkipped.has(key)) return;
     this.reviewApproved.add(key);
     const pending = this.reviewHeld.get(key);
     if (!pending) return;
     this.reviewHeld.delete(key);
+    this.reviewPendingBytes -= pending.bytes;
     const conversation = this.conversations.get(leg);
     for (const { payload, facts, speechIndex } of pending.clips) {
       if (payload.ref !== undefined && speechIndex !== undefined) conversation?.restoreSpeechPcm(payload.ref, speechIndex, payload.pcm);
@@ -799,6 +832,8 @@ export class Run {
   skipSpeech(leg: LegName, ref: number): void {
     if (this.ending) return;
     const key = reviewKey(leg, ref);
+    const pending = this.reviewHeld.get(key);
+    if (pending) this.reviewPendingBytes -= pending.bytes;
     this.reviewSkipped.add(key);
     this.reviewHeld.delete(key);
     this.reviewRanges.delete(key);
@@ -823,6 +858,7 @@ export class Run {
       }
     }
     this.reviewHeld.clear();
+    this.reviewPendingBytes = 0;
     this.deps.speechReview?.clear();
   }
 

@@ -1686,6 +1686,7 @@
     "source_ended": "La source audio a disparu (débranchée, fermée ou arrêtée).",
     "still_stopping": "La dernière session est encore en cours d'arrêt ; réessayez dans un instant.",
     "connection_restored": "Connexion interrompue puis rétablie",
+    "review_audio_expired": "« Vérifier avant de parler » a ignoré des phrases en attente car le tampon audio était plein ; la parole ignorée n’est pas lue.",
     "lineup_incomplete": "Choisissez d'abord un service pour l'étape « {{stage}} ».",
     "lineup_not_offered": "{{provider}} n'est pas disponible dans cette version. Choisissez un autre service pour l'étape « {{stage}} ».",
     "lineup_stage_split": "{{provider}} doit aussi assurer l'étape « {{stage}} ». Choisissez {{provider}} pour l'étape « {{stage}} », ou utilisez un autre service à la place de {{provider}}.",

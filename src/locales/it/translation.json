@@ -1686,6 +1686,7 @@
     "source_ended": "La sorgente audio è scomparsa (scollegata, chiusa o interrotta).",
     "still_stopping": "L'ultima sessione si sta ancora chiudendo; riprova tra un momento.",
     "connection_restored": "Connessione interrotta e ripristinata",
+    "review_audio_expired": "Rivedi prima di parlare ha saltato le frasi in attesa perché il buffer audio è pieno; il parlato saltato non viene riprodotto.",
     "lineup_incomplete": "Scegli prima un servizio per la fase «{{stage}}».",
     "lineup_not_offered": "{{provider}} non è disponibile in questa versione. Scegli un altro servizio per la fase «{{stage}}».",
     "lineup_stage_split": "{{provider}} deve svolgere anche la fase «{{stage}}». Scegli {{provider}} per la fase «{{stage}}», oppure usa un altro servizio al posto di {{provider}}.",

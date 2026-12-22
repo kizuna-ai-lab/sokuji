@@ -17,6 +17,7 @@ import { RUN_NOTICE_CODES } from './codes';
 import { SourceOpenError, type OpenSource, type Source } from './source';
 import { guardPorts, type FramePort, type PlaybackPort, type RunnerDeps, type SpeechReviewItem } from './ports';
 import { createRunner } from './runner';
+import { MAX_PENDING_REVIEW_BYTES } from './run';
 import { buildSharedSettings } from './shared';
 import type { RunEnd, RunShape } from './types';
 
@@ -2244,6 +2245,39 @@ describe('runner — review before speaking', () => {
 
     runner.approveSpeech('speaker', 2);
     expect(texts).toEqual(['01234', '56789']);
+  });
+
+  it('expires whole waiting sentences past the pending audio bound as skipped with a notice', async () => {
+    const eventsByLeg: Partial<Record<LegName, AdapterEvents>> = {};
+    const updates: Array<readonly SpeechReviewItem[]> = [];
+    const speechReview = { update: (items: readonly SpeechReviewItem[]) => { updates.push(items); }, clear: vi.fn() };
+    const { runner, playback } = setup({
+      shape: { provider: manualProvider(eventsByLeg), reviewSpeech: true },
+      speechReview,
+      playback: { audio: vi.fn(() => ['them'] as const) },
+    });
+    await runner.start();
+    const speaker = eventsByLeg.speaker!;
+    emitExchange(speaker, 1, 'Hi', 'Hello', 'r1');
+    emitExchange(speaker, 3, 'Bye', 'Goodbye', 'r2');
+    // Each clip is half the bound plus one sample: the second clip expires the oldest sentence.
+    const half = new Int16Array(MAX_PENDING_REVIEW_BYTES / 4 + 1);
+    speaker.audio({ ref: 2, pcm: half });
+    speaker.audio({ ref: 4, pcm: half });
+    expect(updates[updates.length - 1].map((item) => item.ref)).toEqual([4]);
+    expect(playback.audio).not.toHaveBeenCalled();
+    expect(runner.conversation.get('speaker')!.snapshot().notices).toEqual([
+      expect.objectContaining({ severity: 'warning', code: 'review_audio_expired' }),
+    ]);
+
+    // A later clip of the expired sentence stays skipped: it never reappears and never plays.
+    speaker.audio({ ref: 2, pcm: new Int16Array(240) });
+    expect(updates[updates.length - 1].map((item) => item.ref)).toEqual([4]);
+    expect(playback.audio).not.toHaveBeenCalled();
+
+    // The sentence still within the bound can be sent explicitly.
+    runner.approveSpeech('speaker', 4);
+    expect(playback.audio).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1686,6 +1686,7 @@
     "source_ended": "Źródło dźwięku zniknęło (odłączone, zamknięte lub zatrzymane).",
     "still_stopping": "Poprzednia sesja wciąż się zatrzymuje; spróbuj ponownie za chwilę.",
     "connection_restored": "Połączenie zostało przerwane i przywrócone",
+    "review_audio_expired": "Sprawdź przed mówieniem pominęło oczekujące zdania, ponieważ bufor audio się zapełnił; pominięta mowa nie jest odtwarzana.",
     "lineup_incomplete": "Najpierw wybierz usługę dla etapu „{{stage}}”.",
     "lineup_not_offered": "Usługa {{provider}} nie jest dostępna w tej wersji. Wybierz inną usługę dla etapu „{{stage}}”.",
     "lineup_stage_split": "Usługa {{provider}} musi wykonywać także etap „{{stage}}”. Wybierz usługę {{provider}} dla etapu „{{stage}}” albo użyj innej usługi zamiast {{provider}}.",

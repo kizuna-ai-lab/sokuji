@@ -1686,6 +1686,7 @@
     "source_ended": "Naglaho ang audio source (na-unplug, na-close, o huminto).",
     "still_stopping": "Hinihinto pa ang huling session; subukan ulit sa ilang sandali.",
     "connection_restored": "Naputol ang koneksyon at naibalik na",
+    "review_audio_expired": "Nilaktawan ng Review before speaking ang mga naghihintay na pangungusap dahil napuno ang audio buffer; hindi pinapatugtog ang nilaktawang pagsasalita.",
     "lineup_incomplete": "Pumili muna ng serbisyo para sa yugtong “{{stage}}”.",
     "lineup_not_offered": "Hindi available ang {{provider}} sa bersyong ito. Pumili ng ibang serbisyo para sa yugtong “{{stage}}”.",
     "lineup_stage_split": "Dapat gawin din ng {{provider}} ang yugtong “{{stage}}”. Piliin ang {{provider}} para sa yugtong “{{stage}}”, o gumamit ng ibang serbisyo kapalit ng {{provider}}.",

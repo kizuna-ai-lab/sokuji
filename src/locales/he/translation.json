@@ -1686,6 +1686,7 @@
     "source_ended": "מקור השמע נעלם (נותק, נסגר או הופסק).",
     "still_stopping": "ההפעלה הקודמת עדיין נעצרת; נסה שוב בעוד רגע.",
     "connection_restored": "החיבור נותק ושוחזר",
+    "review_audio_expired": "הבדיקה לפני דיבור דילגה על משפטים ממתינים כי מאגר השמע התמלא; הדיבור שדולג אינו מושמע.",
     "lineup_incomplete": "בחרו תחילה שירות לשלב “{{stage}}”.",
     "lineup_not_offered": "{{provider}} אינו זמין בגרסה זו. בחרו שירות אחר לשלב “{{stage}}”.",
     "lineup_stage_split": "{{provider}} חייב לבצע גם את השלב “{{stage}}”. בחרו ב-{{provider}} לשלב “{{stage}}”, או השתמשו בשירות אחר במקום {{provider}}.",

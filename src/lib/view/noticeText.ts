@@ -61,6 +61,7 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   source_ended: 'The audio source went away (unplugged, closed or stopped).',
   still_stopping: 'The last session is still stopping; try again in a moment.',
   connection_restored: 'Connection lost and restored',
+  review_audio_expired: 'Review before speaking skipped waiting sentences because its audio buffer filled; skipped speech is not played.',
   // A line-up that cannot run (the composer's refusals): the stage and the service by the line-up page's names.
   lineup_incomplete: 'Choose a service for {{stage}} first.',
   lineup_not_offered: '{{provider}} is not available in this version. Choose another service for {{stage}}.',
