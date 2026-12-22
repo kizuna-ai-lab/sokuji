@@ -1,4 +1,6 @@
 import type { AnalyticsEvents } from '../analytics';
+import type { ClipKey } from '../audio/clipKey';
+import type { ClipEnd } from '../audio/clipQueue';
 import type { PlaybackSpeed } from '../audio/speed/setting';
 import type { ClipFacts, ClipReport } from '../audio/speed/stage';
 import type { OutletName } from '../audio/outlets';
@@ -44,6 +46,8 @@ export interface PlaybackPort {
   onVoiceIdle?(listener: (voice: LegName) => void): () => void;
   /** One report per clip of a voice, as it is enqueued (auto speed). Returns the unsubscribe. Absent: never heard. */
   onClipReport?(listener: (r: ClipReport) => void): () => void;
+  /** Once per clip of a voice given to `audio`, when nothing more of it will play, and how it ended. Returns the unsubscribe. Absent: never heard. */
+  onClipEnd?(listener: (voice: LegName, key: ClipKey, how: ClipEnd) => void): () => void;
   /** Called once if stretching is switched off for the page, with the voice of the failing call. Returns the unsubscribe. Absent: never heard. */
   onStretchOff?(listener: (voice: LegName) => void): () => void;
   /** A voice's queued seconds plus what the stretch worker will still return (auto speed's lag). Absent: unknown. */
@@ -231,6 +235,16 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
             return playback.onClipReport!(listener);
           } catch (error) {
             report('playback.onClipReport', error);
+            return () => {};
+          }
+        },
+      } : {}),
+      ...(playback.onClipEnd ? {
+        onClipEnd: (listener: (voice: LegName, key: ClipKey, how: ClipEnd) => void): (() => void) => {
+          try {
+            return playback.onClipEnd!(listener);
+          } catch (error) {
+            report('playback.onClipEnd', error);
             return () => {};
           }
         },

@@ -1,9 +1,9 @@
 /**
  * What became of each reviewed sentence's speech (`reviewSpeech`), for the mark its row keeps. A sentence the user
- * sent is queued until every clip of it has played out; one that lost a piece never reads as played in full.
+ * sent is queued until playback says every clip of it ended; one that lost a piece never reads as played in full.
  */
-import { parseClipKey } from '../audio/clipKey';
-import type { ClipReport } from '../audio/speed/stage';
+import { parseClipKey, type ClipKey } from '../audio/clipKey';
+import type { ClipEnd } from '../audio/clipQueue';
 import type { Clock } from '../contract/clock';
 import type { LegName, SegmentId } from '../conversation/types';
 
@@ -15,11 +15,10 @@ export const PLAYED_GRACE_MS = 1_000;
 
 interface Sent {
   id: SegmentId;
-  /** Clips handed to playback that it has not reported queued yet. */
-  unreported: number;
-  /** When its first clip starts and its last one ends, on the run's clock. */
-  startAt: number | null;
-  endAt: number;
+  /** Clips handed to playback that have not ended yet. */
+  pending: number;
+  /** Some of it was heard. */
+  heard: boolean;
   /** A piece of it, or one that may be its own, was dropped. */
   lost: boolean;
   cancel: (() => void) | null;
@@ -30,50 +29,63 @@ export class SpeechOutcomes {
   private readonly said = new Map<SegmentId, SpeechOutcome>();
   /** Per leg, whose the clips without a ref are, in the order they were queued: their keys name no sentence. */
   private readonly unnamed = new Map<LegName, string[]>();
+  /** Sentences not sent yet that may miss a piece already. */
+  private readonly lostEarly = new Set<string>();
+  /** Sentences whose end may be among the clips that wait for an owner: not played in full until those are given one. */
+  private readonly tails = new Set<string>();
 
   constructor(
-    private readonly clock: Pick<Clock, 'now' | 'setTimeout'>,
+    private readonly clock: Pick<Clock, 'setTimeout'>,
     private readonly publish: (id: SegmentId, outcome: SpeechOutcome) => void,
   ) {}
 
   /**
-   * A clip of the sentence `leg:ref` goes to playback. Call before it does: playback may report it at once.
+   * A clip of the sentence `leg:ref` goes to playback. Call before it does: playback may end it at once.
    * `named`: the clip carries its ref.
    */
   queued(leg: LegName, ref: number, idOf: () => SegmentId | undefined, named: boolean): void {
     const key = `${leg}:${ref}`;
+    // Before anything else: its end is counted whether or not its sentence is known.
+    if (!named) this.unnamed.set(leg, [...(this.unnamed.get(leg) ?? []), key]);
     let sent = this.sent.get(key);
     if (!sent) {
       const id = idOf();
       if (id === undefined) return;
       // Speech of it dropped before now is a piece the rest will miss.
-      sent = { id, unreported: 0, startAt: null, endAt: 0, lost: this.said.get(id) === 'unsent', cancel: null };
+      sent = { id, pending: 0, heard: false, lost: this.lostEarly.delete(key) || this.said.get(id) === 'unsent', cancel: null };
       this.sent.set(key, sent);
     }
-    sent.unreported += 1;
-    sent.cancel?.();
-    sent.cancel = null;
-    if (!named) this.unnamed.set(leg, [...(this.unnamed.get(leg) ?? []), key]);
+    sent.pending += 1;
+    this.unarm(sent);
     this.say(sent.id, 'queued');
   }
 
-  /** Playback queued a clip in the speaker's voice: when it ends is known. */
-  report(r: Pick<ClipReport, 'voice' | 'key' | 'outS' | 'endAt'>): void {
-    if (r.voice !== 'speaker') return;
-    const { leg, ref } = parseClipKey(r.key);
+  /** Playback is done with a clip in `voice`. */
+  ended(voice: LegName, clip: ClipKey, how: ClipEnd): void {
+    if (voice !== 'speaker') return;
+    const { leg, ref } = parseClipKey(clip);
     const key = ref === undefined ? this.unnamed.get(leg)?.shift() : `${leg}:${ref}`;
     const sent = key === undefined ? undefined : this.sent.get(key);
-    if (!sent) return;
-    sent.unreported = Math.max(0, sent.unreported - 1);
-    sent.startAt ??= r.endAt - r.outS * 1000;
-    sent.endAt = Math.max(sent.endAt, r.endAt);
-    sent.cancel?.();
-    sent.cancel = null;
-    if (sent.unreported > 0) return;
-    sent.cancel = this.clock.setTimeout(() => {
-      sent.cancel = null;
-      this.say(sent.id, sent.lost ? 'partial' : 'played');
-    }, Math.max(0, sent.endAt - this.clock.now()) + PLAYED_GRACE_MS);
+    if (key === undefined || !sent || sent.pending === 0) return;
+    sent.pending -= 1;
+    if (how !== 'dropped') sent.heard = true;
+    if (how !== 'played') sent.lost = true;
+    if (sent.pending > 0) return;
+    // Stopped, not run out: no next clip to wait for.
+    if (how !== 'played') this.settle(sent);
+    else this.arm(key, sent);
+  }
+
+  /** Whether clips that may be the end of the sentence wait for an owner. Ones already played keep their mark. */
+  tail(leg: LegName, ref: number, waiting: boolean): void {
+    const key = `${leg}:${ref}`;
+    if (waiting) {
+      this.tails.add(key);
+      return;
+    }
+    if (!this.tails.delete(key)) return;
+    const sent = this.sent.get(key);
+    if (sent && sent.pending === 0 && !sent.cancel && this.said.get(sent.id) === 'queued') this.settle(sent);
   }
 
   /** Speech of the sentence was dropped. One already sent lost a piece; the rest of it still plays. */
@@ -83,27 +95,47 @@ export class SpeechOutcomes {
     else if (id !== undefined && this.said.get(id) !== 'played' && this.said.get(id) !== 'partial') this.say(id, 'unsent');
   }
 
-  /** Speech that may be a piece of the sentence was dropped: one that was sent did not play in full. */
+  /** Speech that may be a piece of the sentence was dropped: once sent, it does not play in full. */
   lostPiece(leg: LegName, ref: number): void {
-    const sent = this.sent.get(`${leg}:${ref}`);
-    if (!sent) return;
+    const key = `${leg}:${ref}`;
+    const sent = this.sent.get(key);
+    if (!sent) {
+      this.lostEarly.add(key);
+      return;
+    }
     sent.lost = true;
     if (this.said.get(sent.id) === 'played') this.say(sent.id, 'partial');
   }
 
-  /** Playback was cleared: what had not played out never will. */
-  cut(): void {
-    const now = this.clock.now();
+  /** The run ends, after playback was cleared: nothing more comes, so every sentence gets its last mark now. */
+  close(): void {
     for (const sent of this.sent.values()) {
-      sent.cancel?.();
-      sent.cancel = null;
-      if (this.said.get(sent.id) !== 'queued') continue;
-      const began = sent.startAt !== null && sent.startAt < now;
-      const ended = began && sent.unreported === 0 && sent.endAt <= now;
-      this.say(sent.id, ended && !sent.lost ? 'played' : began ? 'partial' : 'unsent');
+      this.unarm(sent);
+      if (sent.pending > 0) sent.lost = true;
+      if (this.said.get(sent.id) === 'queued') this.settle(sent);
     }
     this.sent.clear();
     this.unnamed.clear();
+    this.lostEarly.clear();
+    this.tails.clear();
+  }
+
+  private arm(key: string, sent: Sent): void {
+    this.unarm(sent);
+    sent.cancel = this.clock.setTimeout(() => {
+      sent.cancel = null;
+      if (!this.tails.has(key)) this.settle(sent);
+    }, PLAYED_GRACE_MS);
+  }
+
+  private unarm(sent: Sent): void {
+    sent.cancel?.();
+    sent.cancel = null;
+  }
+
+  private settle(sent: Sent): void {
+    this.unarm(sent);
+    this.say(sent.id, !sent.lost ? 'played' : sent.heard ? 'partial' : 'unsent');
   }
 
   private say(id: SegmentId, outcome: SpeechOutcome): void {

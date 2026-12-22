@@ -47,6 +47,11 @@ export const LEAD_S = 0.05;
 /** Two render quanta (128 samples each, at SAMPLE_RATE): below this much buffer left at the tail, a new clip starts fresh instead of continuing there, which could otherwise land on the render thread late. */
 export const STARVED_S = (2 * 128) / SAMPLE_RATE;
 
+/**
+ * How a clip ended: it played out, it was stopped partway (`cut`), or none of it was heard (`dropped`).
+ */
+export type ClipEnd = 'played' | 'cut' | 'dropped';
+
 interface Scheduled<K> {
   key: K;
   at: number;
@@ -70,6 +75,7 @@ export class ClipQueue<K extends string = string> implements QueueView<K> {
   /** How many times `clear()` has run. */
   private clearCount = 0;
   private readonly listeners = new Set<() => void>();
+  private readonly endListeners = new Set<(key: K, how: ClipEnd) => void>();
 
   constructor(private readonly timeline: AudioTimeline, private readonly leadS = LEAD_S) {}
 
@@ -100,9 +106,13 @@ export class ClipQueue<K extends string = string> implements QueueView<K> {
     return { at: clip.at, end: clip.end };
   }
 
-  /** Stops what plays and drops what is queued. Counted every time, whether or not it held clips: a live queue's held karaoke ends here. */
-  clear(): void {
+  /**
+   * Stops what plays and drops what is queued. Counted every time, whether or not it held clips: a live queue's held karaoke ends here.
+   * `clockLost`: the clock the clips were scheduled on is gone, so how far the first one got is not known; it counts as cut.
+   */
+  clear(clockLost = false): void {
     const clips = this.clips;
+    const now = this.timeline.now();
     this.clips = [];
     this.tail = 0;
     this.endedAt = 0;
@@ -111,6 +121,7 @@ export class ClipQueue<K extends string = string> implements QueueView<K> {
       clip.done = true;
       clip.stop();
     }
+    clips.forEach((clip, i) => this.ended(clip.key, (clockLost ? i === 0 : clip.at < now) ? 'cut' : 'dropped'));
     this.notify();
   }
 
@@ -133,6 +144,22 @@ export class ClipQueue<K extends string = string> implements QueueView<K> {
     return () => { this.listeners.delete(listener); };
   }
 
+  /** Called once per scheduled clip, in their order, with how it ended. */
+  onEnd(listener: (key: K, how: ClipEnd) => void): () => void {
+    this.endListeners.add(listener);
+    return () => { this.endListeners.delete(listener); };
+  }
+
+  private ended(key: K, how: ClipEnd): void {
+    for (const listener of [...this.endListeners]) {
+      try {
+        listener(key, how);
+      } catch (error) {
+        reportError('ClipQueue', `A clip-end listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'clipQueue:end' });
+      }
+    }
+  }
+
   private finish(clip: Scheduled<K>): void {
     if (clip.done) return;
     clip.done = true;
@@ -140,6 +167,7 @@ export class ClipQueue<K extends string = string> implements QueueView<K> {
     // ran, so only a natural end reaches here and moves the clamp.
     this.endedAt = Math.max(this.endedAt, clip.end);
     this.clips = this.clips.filter((c) => c !== clip);
+    this.ended(clip.key, 'played');
     this.notify();
   }
 

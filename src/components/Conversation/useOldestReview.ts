@@ -18,10 +18,12 @@ export function useOldestReview(ref: RefObject<HTMLElement | null>, pause: () =>
     const box = list.getBoundingClientRect();
     // The whole row: its words are what the user decides on.
     const row = line.parentElement ?? line;
-    const { top, bottom } = row.getBoundingClientRect();
+    // One taller than the list (a long exchange in the Focus view) cannot show its buttons that way: they win.
+    const shown = row.getBoundingClientRect().height > box.height ? line : row;
+    const { top, bottom } = shown.getBoundingClientRect();
     if (top < box.top || bottom > box.bottom) {
       pause();
-      row.scrollIntoView?.({ block: 'center' });
+      shown.scrollIntoView?.({ block: 'center' });
     }
     line.focus({ preventScroll: true });
     // Already in view, nothing moves: this shows which one it is.

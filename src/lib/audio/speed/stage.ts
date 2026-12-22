@@ -13,7 +13,7 @@ import type { Clock } from '../../contract/clock';
 import { SAMPLE_RATE } from '../../contract/adapter';
 import type { LegName } from '../../conversation/types';
 import { describeCause, reportError, reportWarning } from '../../diagnostics/report';
-import type { ClipQueue } from '../clipQueue';
+import type { ClipEnd, ClipQueue } from '../clipQueue';
 import type { ClipKey } from '../clipKey';
 import { FIXED_ENTRY_WAIT_MS, FIXED_STARVE_MARGIN_S, STARVE_MARGIN_S, STRETCH_FAILURES_OFF } from './constants';
 import { blockTarget, mayEnter } from './control';
@@ -145,6 +145,7 @@ interface Voice {
 export class SpeedStage {
   private readonly voices: Record<LegName, Voice> = { speaker: newVoice(), participant: newVoice() };
   private readonly reportListeners = new Set<(r: ClipReport) => void>();
+  private readonly endListeners = new Set<(voice: LegName, key: ClipKey, how: ClipEnd) => void>();
   private readonly changeListeners = new Set<(voice: LegName) => void>();
   private readonly stretchOffListeners = new Set<(voice: LegName) => void>();
   private nextId = 1;
@@ -159,7 +160,9 @@ export class SpeedStage {
     private readonly queues: Readonly<Record<LegName, ClipQueue<ClipKey>>>,
     private readonly options: SpeedOptions,
     private readonly clock: Pick<Clock, 'now' | 'setTimeout'>,
-  ) {}
+  ) {
+    for (const voice of VOICES) queues[voice].onEnd((key, how) => this.ended(voice, key, how));
+  }
 
   /** Takes the clip; false when none of it will play: it had no pcm, or trimming left none. */
   push(voice: LegName, key: ClipKey, pcm: Int16Array, facts?: ClipFacts): boolean {
@@ -221,6 +224,12 @@ export class SpeedStage {
     return () => { this.reportListeners.delete(listener); };
   }
 
+  /** Called once for every clip pushed, when nothing more of it will play. One with nothing to play counts as played. */
+  onClipEnd(listener: (voice: LegName, key: ClipKey, how: ClipEnd) => void): () => void {
+    this.endListeners.add(listener);
+    return () => { this.endListeners.delete(listener); };
+  }
+
   /** Called once, when stretching is turned off for the page (not on dispose), with the voice of the failing call. */
   onStretchOff(listener: (voice: LegName) => void): () => void {
     this.stretchOffListeners.add(listener);
@@ -242,7 +251,9 @@ export class SpeedStage {
       const v = this.voices[name];
       v.trimmer.reset();
       v.clears += 1;
+      const dropped = [...v.sent, ...v.waiting];
       this.forget(name);
+      for (const clip of dropped) this.ended(name, clip.key, 'dropped');
       v.counted = { entries: v.last.entries, exits: v.last.exits, starved: v.last.starved };
       this.changed(name);
     }
@@ -453,6 +464,7 @@ export class SpeedStage {
     } catch (error) {
       // This clip is lost, not the ones behind it, nor the voice's way back to idle.
       reportWarning('PlaybackSpeed', `A clip could not be queued: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:enqueue' });
+      this.ended(voice, clip.key, 'dropped');
       return;
     }
     const { entries, exits, starved } = this.newCounts(this.voices[voice]);
@@ -462,6 +474,18 @@ export class SpeedStage {
       ...outcome,
       ...(this.stretchOff ? { stretchOff: true as const } : {}),
     });
+    // The queue took nothing, so it will not say this one ended.
+    if (pcm.length === 0) this.ended(voice, clip.key, 'played');
+  }
+
+  private ended(voice: LegName, key: ClipKey, how: ClipEnd): void {
+    for (const listener of [...this.endListeners]) {
+      try {
+        listener(voice, key, how);
+      } catch (error) {
+        reportError('PlaybackSpeed', `A clip-end listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'speed:clipEnd' });
+      }
+    }
   }
 
   /** The stream's counts since the previous report. A count below the previous one is a stretcher that started over: its counts are all new. */

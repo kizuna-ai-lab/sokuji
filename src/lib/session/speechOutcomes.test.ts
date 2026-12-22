@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ClipEnd } from '../audio/clipQueue';
 import { createVirtualClock } from '../contract/clock';
 import { PLAYED_GRACE_MS, SpeechOutcomes, type SpeechOutcome } from './speechOutcomes';
 
@@ -7,90 +8,123 @@ function setup() {
   const said: Array<[string, SpeechOutcome]> = [];
   const outcomes = new SpeechOutcomes(clock, (id, outcome) => { said.push([id, outcome]); });
   const queue = (ref: number, named = true) => outcomes.queued('speaker', ref, () => `s${ref}`, named);
-  const report = (key: `speaker:${number | 'none'}:${number}`, endAt: number, outS = 1) => outcomes.report({ voice: 'speaker', key, outS, endAt });
-  return { clock, said, outcomes, queue, report, last: () => said[said.length - 1] };
+  const end = (key: `speaker:${number | 'none'}:${number}`, how: ClipEnd = 'played') => outcomes.ended('speaker', key, how);
+  return { clock, said, outcomes, queue, end, last: () => said[said.length - 1] };
 }
 
 describe('SpeechOutcomes', () => {
-  it('says played only once every clip has played out', () => {
-    const { clock, said, queue, report } = setup();
+  it('says played only once every clip has played out, however long playback takes', () => {
+    const { clock, said, queue, end } = setup();
     queue(2); queue(2);
-    report('speaker:2:0', 1000);
-    clock.advance(5000);
+    end('speaker:2:0');
+    clock.advance(60_000);
     expect(said).toEqual([['s2', 'queued']]);
-    report('speaker:2:1', 7000);
-    clock.advance(2000 + PLAYED_GRACE_MS - 1);
+    end('speaker:2:1');
+    clock.advance(PLAYED_GRACE_MS - 1);
     expect(said).toHaveLength(1);
     clock.advance(1);
     expect(said[1]).toEqual(['s2', 'played']);
   });
 
   it('goes back to queued when more of a played sentence comes', () => {
-    const { clock, said, queue, report } = setup();
-    queue(2); report('speaker:2:0', 1000);
-    clock.advance(1000 + PLAYED_GRACE_MS);
-    queue(2); report('speaker:2:1', 4000);
-    clock.advance(5000);
+    const { clock, said, queue, end } = setup();
+    for (const key of ['speaker:2:0', 'speaker:2:1'] as const) {
+      queue(2); end(key);
+      clock.advance(PLAYED_GRACE_MS);
+    }
     expect(said.map(([, o]) => o)).toEqual(['queued', 'played', 'queued', 'played']);
   });
 
   it('counts clips without a ref for the sentence they were queued for, in order', () => {
-    const { clock, said, queue, report } = setup();
+    const { clock, said, queue, end } = setup();
     queue(2); queue(2, false); queue(4, false);
-    report('speaker:2:0', 1000);
+    end('speaker:2:0');
     clock.advance(4000);
     expect(said).toEqual([['s2', 'queued'], ['s4', 'queued']]);
-    report('speaker:none:0', 5000);
-    clock.advance(1000 + PLAYED_GRACE_MS);
+    end('speaker:none:0');
+    clock.advance(PLAYED_GRACE_MS);
     expect(said[2]).toEqual(['s2', 'played']);
-    report('speaker:none:1', 7000);
-    clock.advance(2000 + PLAYED_GRACE_MS);
+    end('speaker:none:1');
+    clock.advance(PLAYED_GRACE_MS);
     expect(said[3]).toEqual(['s4', 'played']);
   });
 
-  it('never calls a sentence that may miss a piece played', () => {
-    const { clock, last, outcomes, queue, report } = setup();
-    queue(2); report('speaker:2:0', 1000);
+  it('settles a sentence whose clip playback could not take, and keeps the clips after it with their own', () => {
+    const { clock, said, queue, end } = setup();
+    queue(2); queue(2, false); queue(4, false);
+    end('speaker:2:0');
+    end('speaker:none:0', 'dropped');
+    expect(said[2]).toEqual(['s2', 'partial']);
+    end('speaker:none:1');
+    clock.advance(PLAYED_GRACE_MS);
+    expect(said[3]).toEqual(['s4', 'played']);
+  });
+
+  it('never calls a sentence that may miss a piece played, whether the piece went before Send, before the end or after', () => {
+    const { clock, said, last, outcomes, queue, end } = setup();
     outcomes.lostPiece('speaker', 2);
-    expect(last()).toEqual(['s2', 'queued']);
-    clock.advance(1000 + PLAYED_GRACE_MS);
+    expect(said).toEqual([]);
+    queue(2); end('speaker:2:0');
+    clock.advance(PLAYED_GRACE_MS);
     expect(last()).toEqual(['s2', 'partial']);
 
-    queue(4); report('speaker:4:0', 3000);
-    clock.advance(3000);
-    expect(last()).toEqual(['s4', 'played']);
+    queue(4);
     outcomes.lostPiece('speaker', 4);
+    expect(last()).toEqual(['s4', 'queued']);
+    end('speaker:4:0');
+    clock.advance(PLAYED_GRACE_MS);
     expect(last()).toEqual(['s4', 'partial']);
+
+    queue(6); end('speaker:6:0');
+    clock.advance(PLAYED_GRACE_MS);
+    expect(last()).toEqual(['s6', 'played']);
+    outcomes.lostPiece('speaker', 6);
+    expect(last()).toEqual(['s6', 'partial']);
   });
 
   it('says unsent for dropped speech of a sentence never sent, and partial once some of it is sent after all', () => {
-    const { clock, said, outcomes, queue, report } = setup();
-    outcomes.lostPiece('speaker', 2);
-    expect(said).toEqual([]);
+    const { clock, said, outcomes, queue, end } = setup();
     outcomes.dropped('speaker', 2, 's2');
     outcomes.dropped('speaker', 2, 's2');
     expect(said).toEqual([['s2', 'unsent']]);
     outcomes.dropped('speaker', 9, undefined);
-    queue(2); report('speaker:2:0', 1000);
-    clock.advance(1000 + PLAYED_GRACE_MS);
+    queue(2); end('speaker:2:0');
+    clock.advance(PLAYED_GRACE_MS);
     expect(said.slice(1)).toEqual([['s2', 'queued'], ['s2', 'partial']]);
   });
 
-  it('a cut tells apart what had played, what was playing and what had not begun', () => {
-    const { clock, said, outcomes, queue, report } = setup();
-    for (const ref of [2, 4, 6, 8]) queue(ref);
-    report('speaker:2:0', 1000); report('speaker:4:0', 2000); report('speaker:6:0', 3000);
-    clock.advance(1500);
-    outcomes.cut();
-    expect(said.slice(4)).toEqual([['s2', 'played'], ['s4', 'partial'], ['s6', 'unsent'], ['s8', 'unsent']]);
+  it('waits for clips that may be the sentence\'s end to find their owner', () => {
+    const { clock, last, outcomes, queue, end } = setup();
+    queue(2); end('speaker:2:0');
+    outcomes.tail('speaker', 2, true);
     clock.advance(10_000);
-    expect(said).toHaveLength(8);
+    expect(last()).toEqual(['s2', 'queued']);
+    outcomes.tail('speaker', 2, false);
+    expect(last()).toEqual(['s2', 'played']);
+  });
+
+  it('tells apart what was playing and what had not begun when playback is cleared', () => {
+    const { said, clock, outcomes, queue, end } = setup();
+    for (const ref of [2, 4, 6]) queue(ref);
+    end('speaker:2:0');
+    end('speaker:4:0', 'cut'); end('speaker:6:0', 'dropped');
+    outcomes.close();
+    expect(said.slice(3)).toEqual([['s4', 'partial'], ['s6', 'unsent'], ['s2', 'played']]);
+    clock.advance(10_000);
+    expect(said).toHaveLength(6);
+  });
+
+  it('leaves no sentence queued when the run ends with a clip playback never answered for', () => {
+    const { last, outcomes, queue } = setup();
+    queue(2);
+    outcomes.close();
+    expect(last()).toEqual(['s2', 'unsent']);
   });
 
   it('ignores the other voice', () => {
     const { clock, said, outcomes, queue } = setup();
     queue(2);
-    outcomes.report({ voice: 'participant', key: 'speaker:2:0', outS: 1, endAt: 0 });
+    outcomes.ended('participant', 'speaker:2:0', 'played');
     clock.advance(5000);
     expect(said).toEqual([['s2', 'queued']]);
   });

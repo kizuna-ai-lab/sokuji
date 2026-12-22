@@ -253,4 +253,34 @@ describe('ConversationList — the oldest sentence waiting for Send', () => {
     update(1100);
     expect(box.top).toBe(800);
   });
+
+  it('shows its buttons rather than the whole row when the row is taller than the list', () => {
+    const { view, el } = mount();
+    wait();
+    const line = view.container.querySelector('[data-review-oldest]')!;
+    const row = line.closest('.conversation-row')!;
+    const tall = (e: Element, top: number, height: number) => { e.getBoundingClientRect = () => ({ top, bottom: top + height, height }) as DOMRect; };
+    tall(el, 0, 300); tall(row, 0, 900); tall(line, 860, 40);
+    row.scrollIntoView = vi.fn();
+    line.scrollIntoView = vi.fn();
+    act(() => useSpeechReviewStore.getState().viewOldest());
+    expect(line.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+    expect(row.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('does not move while the pointer is on its buttons, and catches up once it leaves', () => {
+    const { view, el, box, update } = mount();
+    wait();
+    const button = view.container.querySelector('.speech-review__button')!;
+    const find = el.querySelector.bind(el);
+    let over = true;
+    el.querySelector = ((s: string) => (s.endsWith(':hover') ? (over ? button : null) : find(s))) as typeof el.querySelector;
+    update(1100);
+    expect(box.top).toBe(700);
+    fireEvent.pointerOver(button);
+    expect(box.top).toBe(700);
+    over = false;
+    fireEvent.pointerOver(view.container.querySelector('.conversation-row')!);
+    expect(box.top).toBe(800);
+  });
 });

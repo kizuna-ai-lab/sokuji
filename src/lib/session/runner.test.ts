@@ -4,6 +4,8 @@ import type { Leg, LegName } from '../conversation/types';
 import type { Punctuator } from '../conversation/fillIn';
 import type { AnyProvider, Readiness } from '../provider/types';
 import type { LeaseContext, RunNotice, SharedSettings } from '../run/types';
+import type { ClipKey } from '../audio/clipKey';
+import type { ClipEnd } from '../audio/clipQueue';
 import type { ClipReport } from '../audio/speed/stage';
 import { createVirtualClock } from '../contract/clock';
 import { fakeFrameSource } from '../contract/testing/fakeFrames';
@@ -2351,21 +2353,21 @@ describe('runner — review before speaking', () => {
       clear: () => { updates.push([]); },
       outcome: (id: string, outcome: string) => { outcomes[id.split(':').slice(1).join(':')] = outcome; },
     };
-    let report: ((r: ClipReport) => void) | undefined;
+    let end: Parameters<NonNullable<PlaybackPort['onClipEnd']>>[0] | undefined;
     const agentText = o.agentText ?? ((text: string) => { if (text) texts.push(text); return true; });
     const { runner, playback, clock } = setup({
       shape: { provider: manualProvider(eventsByLeg, { agentText }), legs: o.legs ?? ['speaker'], reviewSpeech: o.review ?? true },
       speechReview,
       playback: {
         audio: vi.fn(() => ['them'] as const),
-        onClipReport: (l: (r: ClipReport) => void) => { report = l; return () => {}; },
+        onClipEnd: (l: NonNullable<typeof end>) => { end = l; return () => {}; },
       },
     });
     await runner.start();
     return {
       runner, playback, texts, clock, updates, outcomes,
-      /** Playback queued a clip: it ends `inMs` from now. */
-      queued: (key: ClipReport['key'], inMs: number) => report!({ voice: 'speaker', key, outS: 0.1, endAt: clock.now() + inMs } as ClipReport),
+      /** Playback is done with a clip. */
+      ended: (key: ClipKey, how: ClipEnd = 'played') => end!('speaker', key, how),
       speaker: eventsByLeg.speaker!, participant: eventsByLeg.participant!,
       waiting: () => (updates[updates.length - 1] ?? []).map((item) => item.ref),
       /** The first sample of each clip played: what tells the test's clips apart. */
@@ -2429,7 +2431,7 @@ describe('runner — review before speaking', () => {
 
   // Segment ids count per leg: `emitExchange`'s first translation is speaker:2, its second speaker:4.
   it('names the row of a waiting sentence, and says what became of each one', async () => {
-    const { runner, speaker, clock, updates, outcomes, queued } = await reviewing();
+    const { runner, speaker, clock, updates, outcomes, ended } = await reviewing();
     emitExchange(speaker, 1, 'Hi', 'Hello', 'r1');
     emitExchange(speaker, 3, 'Bye', 'Goodbye', 'r2');
     speaker.audio({ ref: 2, pcm: clip(1000) });
@@ -2441,17 +2443,17 @@ describe('runner — review before speaking', () => {
     expect(outcomes).toEqual({ 'speaker:2': 'queued' });
     runner.skipSpeech('speaker', 4);
     expect(outcomes).toEqual({ 'speaker:2': 'queued', 'speaker:4': 'unsent' });
-    queued('speaker:2:0', 500);
+    ended('speaker:2:0');
     clock.advance(5000);
     expect(outcomes).toEqual({ 'speaker:2': 'played', 'speaker:4': 'unsent' });
   });
 
   it('never calls a sent sentence played when its end may have gone with the skipped one after it', async () => {
-    const { runner, speaker, clock, outcomes, queued } = await reviewing();
+    const { runner, speaker, clock, outcomes, ended } = await reviewing();
     emitExchange(speaker, 1, 'Hi', 'Hello', 'r1');
     speaker.audio({ ref: 2, pcm: clip(1000) });
     runner.approveSpeech('speaker', 2);
-    queued('speaker:2:0', 500);
+    ended('speaker:2:0');
     clock.advance(1000);
     speaker.audio({ pcm: clip(1500) });
     emitExchange(speaker, 3, 'Bye', 'Goodbye', 'r2');
@@ -2461,17 +2463,34 @@ describe('runner — review before speaking', () => {
   });
 
   it('counts a late end no sentence owns as the sent sentence\'s own', async () => {
-    const { runner, speaker, clock, outcomes, queued } = await reviewing();
+    const { runner, speaker, clock, outcomes, ended } = await reviewing();
     emitExchange(speaker, 1, 'Hi', 'Hello', 'r1');
     speaker.audio({ ref: 2, pcm: clip(1000) });
     runner.approveSpeech('speaker', 2);
-    queued('speaker:2:0', 100);
+    ended('speaker:2:0');
     speaker.audio({ pcm: clip(1500) });
-    clock.advance(2000);
+    // Its first clip is long over, but the piece that waits may be its end.
+    clock.advance(1999);
     expect(outcomes).toEqual({ 'speaker:2': 'queued' });
-    queued('speaker:none:0', 100);
+    clock.advance(1);
+    expect(outcomes).toEqual({ 'speaker:2': 'queued' });
+    ended('speaker:none:0');
     clock.advance(2000);
     expect(outcomes).toEqual({ 'speaker:2': 'played' });
+  });
+
+  it('never calls a sentence played when a piece that may be its own was dropped before Send', async () => {
+    const { runner, speaker, clock, outcomes, ended } = await reviewing();
+    emitExchange(speaker, 1, 'Hi', 'Hello', 'r1');
+    speaker.audio({ ref: 2, pcm: clip(1000) });
+    speaker.segmentOpened({ ref: 3, side: 'source', origin: 'r2' });
+    speaker.segmentText({ ref: 3, text: 'Bye' });
+    speaker.audio({ pcm: clip(1500) });
+    clock.advance(60_000);
+    runner.approveSpeech('speaker', 2);
+    ended('speaker:2:0');
+    clock.advance(5000);
+    expect(outcomes).toEqual({ 'speaker:2': 'partial' });
   });
 
   it('marks a sentence cleared while still open unsent, once speech of it is dropped', async () => {
@@ -2490,16 +2509,14 @@ describe('runner — review before speaking', () => {
   });
 
   it('settles every sentence when the run stops', async () => {
-    const { runner, speaker, clock, outcomes, queued } = await reviewing();
+    const { runner, playback, speaker, outcomes, ended } = await reviewing();
     [['Hi', 'Hello'], ['Bye', 'Goodbye'], ['So', 'Well']].forEach(([source, translation], i) => {
       emitExchange(speaker, i * 2 + 1, source, translation, `r${i}`);
       speaker.audio({ ref: i * 2 + 2, pcm: clip(1000) });
     });
     runner.approveSpeech('speaker', 2);
     runner.approveSpeech('speaker', 4);
-    queued('speaker:2:0', 500);
-    queued('speaker:4:0', 5000);
-    clock.advance(450);
+    playback.clear.mockImplementation(() => { ended('speaker:2:0', 'cut'); ended('speaker:4:0', 'dropped'); });
     await runner.stop();
     expect(outcomes).toEqual({ 'speaker:2': 'partial', 'speaker:4': 'unsent', 'speaker:6': 'unsent' });
   });

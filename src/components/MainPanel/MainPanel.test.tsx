@@ -1530,6 +1530,30 @@ describe('MainPanel — speech reviewed before it plays', () => {
     await stop();
   });
 
+  it('puts the full bar back while a side panel hides the conversation in the narrow layout', async () => {
+    let resized: ((width: number) => void) | undefined;
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(private readonly told: (entries: unknown[]) => void) {}
+      observe(el: Element) {
+        if (el.className === 'conversation-area') resized = (width) => this.told([{ contentRect: { width, height: width } }]);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      const container = await waiting();
+      expect(places(container)).toMatchObject({ hint: 1, bar: 0 });
+      act(() => resized!(0));
+      expect(places(container)).toMatchObject({ hint: 0, bar: 1 });
+      act(() => resized!(400));
+      expect(places(container)).toMatchObject({ hint: 1, bar: 0 });
+      await stop();
+    } finally {
+      globalThis.ResizeObserver = original;
+    }
+  });
+
   it('adds nothing with the review off', async () => {
     const { container } = await renderPanel();
     await start(container);
