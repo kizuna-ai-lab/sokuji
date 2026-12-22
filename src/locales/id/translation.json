@@ -524,6 +524,14 @@
     "swapLanguages": "Tukar bahasa",
     "swapNotSpoken": "Layanan ucapan tidak membacakan bahasa-bahasa ini dalam arah sebaliknya.",
     "textOnly": "Teks saja",
+    "reviewSpeech": "Tinjau sebelum berbicara",
+    "reviewSpeechAid": "Tahan ucapan terjemahan saya dan tampilkan apa yang terdengar dan apa yang akan diucapkan. Saya memilih Kirim atau Lewati untuk setiap kalimat sebelum rapat mendengarnya.",
+    "reviewSpeechTitle": "Tinjau sebelum berbicara",
+    "reviewSpeechWaiting": "{{count}} menunggu",
+    "reviewSpeechHeard": "Terdengar",
+    "reviewSpeechWillSpeak": "Akan diucapkan",
+    "reviewSpeechSend": "Kirim",
+    "reviewSpeechSkip": "Lewati",
     "textOnlyDesc": "Terjemahkan ke teks saja — tanpa keluaran suara",
     "textOnlyForcedByMode": "Mode \"{{mode}}\" hanya mengubah ucapan peserta menjadi teks untuk Anda dan tidak pernah menghasilkan audio, jadi \"Teks saja\" tetap aktif. Ubah mode terjemahan untuk menerjemahkan suara Anda sendiri dengan ucapan.",
     "keepReplayAudio": "Simpan audio untuk diputar ulang",
@@ -1678,6 +1686,8 @@
     "source_ended": "Sumber audio hilang (dicabut, ditutup, atau dihentikan).",
     "still_stopping": "Sesi sebelumnya masih dalam proses berhenti; coba lagi sebentar lagi.",
     "connection_restored": "Koneksi terputus dan tersambung kembali",
+    "review_audio_expired": "Tinjau sebelum berbicara melewati kalimat yang menunggu karena buffer audio penuh; ucapan yang dilewati tidak diputar.",
+    "review_audio_unmatched": "Tinjau sebelum berbicara tidak memutar sepotong ucapan pendek karena mungkin bagian dari kalimat yang tidak Anda kirim.",
     "lineup_incomplete": "Pilih dulu layanan untuk tahap “{{stage}}”.",
     "lineup_not_offered": "{{provider}} tidak tersedia di versi ini. Pilih layanan lain untuk tahap “{{stage}}”.",
     "lineup_stage_split": "{{provider}} juga harus mengerjakan tahap “{{stage}}”. Pilih {{provider}} untuk tahap “{{stage}}”, atau gunakan layanan lain sebagai pengganti {{provider}}.",
@@ -2104,7 +2114,7 @@
     "intro": {
       "accounts": "Akun dan kunci: setiap layanan diisi sekali saja. Setelah itu, tugasnya dipilih di “Sesi dan audio”.",
       "models": "Semua model yang diunduh ke komputer ini dikelola di sini: yang dipakai sesi, model pendukung, dan suara impor.",
-      "audio": "Mikrofon, ucapan, dan audio pihak lain. Semuanya bisa diubah selama sesi, kecuali “Terjemahan yang didengar pihak lain”.",
+      "audio": "Mikrofon, ucapan, dan audio pihak lain. Semuanya bisa diubah selama sesi, kecuali “Terjemahan yang didengar pihak lain” dan “Tinjau sebelum berbicara”.",
       "display": "Nilai yang sama dengan tombol di atas percakapan dan di bilah subtitel: diubah di mana pun, langsung berlaku. Jendela utama dan mode subtitel punya nilainya sendiri."
     },
     "flow": {

@@ -524,6 +524,14 @@
     "swapLanguages": "Palitan ang mga wika",
     "swapNotSpoken": "Hindi binabasa ng serbisyo sa pagsasalita ang mga wikang ito nang pabaligtad.",
     "textOnly": "Teksto lamang",
+    "reviewSpeech": "Review before speaking",
+    "reviewSpeechAid": "Pigilan muna ang isinalin kong pagsasalita at ipakita ang narinig at ang sasabihin. Pipiliin ko ang Ipadala o Laktawan sa bawat pangungusap bago ito marinig sa meeting.",
+    "reviewSpeechTitle": "Review before speaking",
+    "reviewSpeechWaiting": "{{count}} ang naghihintay",
+    "reviewSpeechHeard": "Narinig",
+    "reviewSpeechWillSpeak": "Sasabihin",
+    "reviewSpeechSend": "Ipadala",
+    "reviewSpeechSkip": "Laktawan",
     "textOnlyDesc": "Isalin sa teksto lamang — walang boses na output",
     "textOnlyForcedByMode": "Ang mode na \"{{mode}}\" ay ginagawa lang na teksto para sa iyo ang sinasabi ng mga kalahok at hindi kailanman gumagawa ng audio, kaya nananatiling naka-on ang \"Teksto lamang\". Palitan ang translation mode para isalin ang sarili mong boses nang may tunog.",
     "keepReplayAudio": "Itago ang audio para sa muling pagpapatugtog",
@@ -1678,6 +1686,8 @@
     "source_ended": "Naglaho ang audio source (na-unplug, na-close, o huminto).",
     "still_stopping": "Hinihinto pa ang huling session; subukan ulit sa ilang sandali.",
     "connection_restored": "Naputol ang koneksyon at naibalik na",
+    "review_audio_expired": "Nilaktawan ng Review before speaking ang mga naghihintay na pangungusap dahil napuno ang audio buffer; hindi pinapatugtog ang nilaktawang pagsasalita.",
+    "review_audio_unmatched": "Hindi pinatugtog ng Review before speaking ang isang maikling bahagi ng pagsasalita dahil maaaring kabilang ito sa pangungusap na hindi mo ipinadala.",
     "lineup_incomplete": "Pumili muna ng serbisyo para sa yugtong “{{stage}}”.",
     "lineup_not_offered": "Hindi available ang {{provider}} sa bersyong ito. Pumili ng ibang serbisyo para sa yugtong “{{stage}}”.",
     "lineup_stage_split": "Dapat gawin din ng {{provider}} ang yugtong “{{stage}}”. Piliin ang {{provider}} para sa yugtong “{{stage}}”, o gumamit ng ibang serbisyo kapalit ng {{provider}}.",
@@ -2104,7 +2114,7 @@
     "intro": {
       "accounts": "Mga account at key: isang beses lang pinupunan ang bawat serbisyo. Pagkatapos, pinipili sa “Session at audio” ang gagawin nito.",
       "models": "Dito pinamamahalaan ang lahat ng model na na-download sa computer na ito: ginagamit ng session, pantulong, at in-import na boses.",
-      "audio": "Mikropono, pagsasalita, at audio ng kabilang panig. Mababago ang lahat habang may session maliban sa “Salin na naririnig ng kabilang panig”.",
+      "audio": "Mikropono, pagsasalita, at audio ng kabilang panig. Mababago ang lahat habang may session maliban sa “Salin na naririnig ng kabilang panig” at “Review before speaking”.",
       "display": "Pareho ng mga button sa itaas ng usapan at sa caption bar: saanman baguhin, agad itong gumagana. May kani-kaniyang setting ang pangunahing window at caption mode."
     },
     "flow": {

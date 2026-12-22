@@ -220,6 +220,7 @@ export function readShapeFromStores(auth: AuthContext): RunShape | null {
     legs: legsFor(useAudioStore.getState().mode),
     turnMode: useTurnModeStore.getState().turnMode,
     textOnly: st.textOnly,
+    reviewSpeech: st.reviewSpeech === true,
     participantSpeech: speechFromStores(capabilitiesOf(found, 'speech')).them,
     faceToFace,
     ...(faceToFaceAskedFromStores() ? { faceToFaceAsked: true } : {}),

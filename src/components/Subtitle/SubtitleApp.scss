@@ -24,6 +24,40 @@
   }
 }
 
+// The review bar in the subtitle window, which has no minimum size: Send and Skip always show, the words between them
+// scroll, and the bar takes no more than half the window, so the subtitles keep the rest.
+.subtitle-app > .speech-review {
+  flex: 0 1 auto;
+  flex-direction: row;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  max-height: max(44px, 50%);
+  padding: 6px 12px;
+
+  .speech-review__text { align-self: stretch; min-height: 0; max-height: none; }
+
+  @media (max-height: 240px) {
+    padding: 4px 12px;
+    // What Send lets out comes first, so it shows without scrolling.
+    .speech-review__row:last-child { order: -1; }
+    .speech-review__heading { order: 1; }
+    .speech-review__heading > :first-child { display: none; }
+  }
+
+  // Too narrow for words and labelled buttons: the icons stay, their names for screen readers only.
+  @media (max-width: 420px) {
+    .speech-review__button-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+}
+
 // Resize affordance for the extension-overlay surface — 4 corners + 4
 // edges sit on .subtitle-app (iframe boundary), not on the bar. Invisible
 // (cursor-only affordance, no background); rendered only when the user

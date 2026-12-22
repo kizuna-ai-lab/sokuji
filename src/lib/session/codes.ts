@@ -22,6 +22,8 @@ export const RUN_NOTICE_CODES = [
   'source_ended',
   'still_stopping',
   'connection_restored',
+  'review_audio_expired',
+  'review_audio_unmatched',
   // A line-up that cannot run: the composer's refusals (`PLAN_REFUSAL_CODES`), which a start answers with.
   ...PLAN_REFUSAL_CODES,
 ] as const;

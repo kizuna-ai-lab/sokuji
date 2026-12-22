@@ -45,6 +45,7 @@ import { appSubtitleSession } from '../lib/subtitle/appSession';
 import type { SubtitleSession } from '../lib/subtitle/session';
 import type { AutoSaveNotifier } from '../lib/transcript/autoSave';
 import { PANEL_NOTE_CODES, panelNoteWriter, usePanelNotesStore } from '../stores/panelNotesStore';
+import { useSpeechReviewStore } from '../stores/speechReviewStore';
 import { historyNote, shownRecordOf } from './historyNotes';
 import { savedRowWriter } from './savedRow';
 import { appProjectionSettings } from '../lib/view/appViewSettings';
@@ -211,8 +212,12 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
       await audio();
       return openLeg!(leg, signal);
     },
+    speechReview: {
+      update: (items) => useSpeechReviewStore.getState().update(items),
+      clear: () => useSpeechReviewStore.getState().clear(),
+    },
     playback: {
-      audio: (leg, ref, pcm, voice, facts) => playback?.audio(leg, ref, pcm, voice, facts) ?? [],
+      audio: (leg, ref, pcm, voice, facts, index) => playback?.audio(leg, ref, pcm, voice, facts, index) ?? [],
       held: (held) => playback?.held(held),
       clear: () => playback?.clear(),
       live: (on) => playback?.live(on),

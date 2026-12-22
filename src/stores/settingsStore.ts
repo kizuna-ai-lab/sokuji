@@ -71,6 +71,8 @@ export interface CommonSettings {
   /** Appearance: follow the OS, or light or dark (spec 2026-10-22 §4). */
   theme: ThemeSetting;
   textOnly: boolean;
+  /** Hold the speaker's translated speech for Send or Skip before it plays. */
+  reviewSpeech: boolean;
   keepReplayAudio: boolean;
   playbackSpeedMode: SpeedMode;
   autoMaxSpeed: number;
@@ -181,6 +183,7 @@ export const defaultCommonSettings: CommonSettings = {
   // Dark is a default, not a migration: a user who never picks keeps today's look (R1).
   theme: 'dark',
   textOnly: false,
+  reviewSpeech: false,
   keepReplayAudio: false,
   playbackSpeedMode: SPEED_DEFAULTS.mode,
   autoMaxSpeed: SPEED_DEFAULTS.max,
@@ -246,6 +249,8 @@ export interface SettingsStore {
 
   // Text-only mode (no audio output)
   textOnly: boolean;
+  /** Hold the speaker's translated speech for Send or Skip before it plays. */
+  reviewSpeech: boolean;
 
   // Keep per-item PCM audio in memory so the inline replay button works.
   // Off by default — reduces memory use during long sessions. Cached by
@@ -311,6 +316,7 @@ export interface SettingsStore {
   // unhandled rejection with the UI already changed.
   setUILanguage: (lang: string) => Promise<void>;
   setTextOnly: (textOnly: boolean) => void;
+  setReviewSpeech: (reviewSpeech: boolean) => Promise<void>;
   setKeepReplayAudio: (keepReplayAudio: boolean) => Promise<void>;
   setPlaybackSpeedMode: (mode: SpeedMode) => Promise<void>;
   setAutoMaxSpeed: (max: number) => Promise<void>;
@@ -444,22 +450,23 @@ async function updateProviderSlice(
   }
 }
 
-type SpeedField = 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed';
+type OrderedField = 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed' | 'reviewSpeech';
 /**
- * Per speed field: the newest write's number, the writes in flight, the value storage last confirmed, and the last write
- * queued. Writes overlap (a slider drag writes at every step), so they reach storage one at a time, in the order they
+ * Per field: the newest write's number, the writes in flight, the value storage last confirmed, and the last write
+ * queued. Writes overlap (a slider drag writes at every step, a switch can flip twice), so they reach storage one at a time, in the order they
  * were made, and a failed one restores what storage holds, only if no newer write followed it: a stale failure never
  * undoes a newer value.
  */
-const speedWrites: Record<SpeedField, { latest: number; pending: number; stored: unknown; tail: Promise<unknown> }> = {
+const orderedWrites: Record<OrderedField, { latest: number; pending: number; stored: unknown; tail: Promise<unknown> }> = {
   playbackSpeedMode: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
   autoMaxSpeed: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
   fixedSpeed: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
+  reviewSpeech: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
 };
 
-/** Sets a speed field and saves it; a failed save restores what storage holds unless a newer write followed (`speedWrites`). */
-async function writeSpeed<F extends SpeedField>(field: F, value: SettingsStore[F]): Promise<void> {
-  const w = speedWrites[field];
+/** Sets a field and saves it; a failed save restores what storage holds unless a newer write followed (`orderedWrites`). */
+async function writeInOrder<F extends OrderedField>(field: F, value: SettingsStore[F]): Promise<void> {
+  const w = orderedWrites[field];
   // With no write in flight, the store holds what storage holds.
   if (w.pending === 0) w.stored = useSettingsStore.getState()[field];
   const mine = ++w.latest;
@@ -474,20 +481,21 @@ async function writeSpeed<F extends SpeedField>(field: F, value: SettingsStore[F
   else if (mine === w.latest) useSettingsStore.setState({ [field]: w.stored } as Pick<SettingsStore, F>);
 }
 
-/** Resolves once every speed field's queued write has settled, a write queued while it waits included. */
+/** Resolves once the queued writes of the speed fields and of `reviewSpeech` have settled, a write queued while it waits included. */
 export async function speedSaved(): Promise<void> {
-  const fields = Object.values(speedWrites);
+  const fields = Object.values(orderedWrites);
   while (fields.some((w) => w.pending > 0)) await Promise.all(fields.map((w) => w.tail));
 }
 
 /** The fields a session preset holds that this store keeps. */
-type SessionFields = Pick<SettingsStore, 'provider' | 'textOnly' | 'keepReplayAudio' | 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed' | 'notesAfterSession' | 'liveNotes'>;
+type SessionFields = Pick<SettingsStore, 'provider' | 'textOnly' | 'reviewSpeech' | 'keepReplayAudio' | 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed' | 'notesAfterSession' | 'liveNotes'>;
 
 /** The session fields as `loadSettings` reads them, its defaults and normalisation; what a preset applied reads again. */
 async function readSessionFields(service: Pick<ISettingsService, 'getSetting'>): Promise<SessionFields> {
-  const [provider, textOnly, keepReplayAudio, mode, max, fixed, notesAfterSession, liveNotes] = await Promise.all([
+  const [provider, textOnly, reviewSpeech, keepReplayAudio, mode, max, fixed, notesAfterSession, liveNotes] = await Promise.all([
     service.getSetting('settings.common.provider', defaultCommonSettings.provider),
     service.getSetting('settings.common.textOnly', defaultCommonSettings.textOnly),
+    service.getSetting('settings.common.reviewSpeech', defaultCommonSettings.reviewSpeech),
     service.getSetting('settings.common.keepReplayAudio', defaultCommonSettings.keepReplayAudio),
     service.getSetting<unknown>('settings.common.playbackSpeedMode', defaultCommonSettings.playbackSpeedMode),
     service.getSetting<unknown>('settings.common.autoMaxSpeed', defaultCommonSettings.autoMaxSpeed),
@@ -500,6 +508,7 @@ async function readSessionFields(service: Pick<ISettingsService, 'getSetting'>):
     // A provider the old registry does not hold falls to the inert default (Stage 2 deletion, choice 4).
     provider: ProviderConfigFactory.isProviderSupported(provider) ? provider : Provider.OPENAI,
     textOnly,
+    reviewSpeech: reviewSpeech === true,
     keepReplayAudio,
     playbackSpeedMode: speed.mode,
     autoMaxSpeed: speed.max,
@@ -562,6 +571,8 @@ const useSettingsStore = create<SettingsStore>()(
       }
     },
 
+    setReviewSpeech: (reviewSpeech) => writeInOrder('reviewSpeech', reviewSpeech),
+
     setKeepReplayAudio: async (keepReplayAudio) => {
       const previous = get().keepReplayAudio;
       set({keepReplayAudio});
@@ -570,11 +581,11 @@ const useSettingsStore = create<SettingsStore>()(
       }
     },
 
-    setPlaybackSpeedMode: (playbackSpeedMode) => writeSpeed('playbackSpeedMode', playbackSpeedMode),
+    setPlaybackSpeedMode: (playbackSpeedMode) => writeInOrder('playbackSpeedMode', playbackSpeedMode),
 
-    setAutoMaxSpeed: (raw) => writeSpeed('autoMaxSpeed', normalizeSpeed({ max: raw }).max),
+    setAutoMaxSpeed: (raw) => writeInOrder('autoMaxSpeed', normalizeSpeed({ max: raw }).max),
 
-    setFixedSpeed: (raw) => writeSpeed('fixedSpeed', normalizeSpeed({ fixed: raw }).fixed),
+    setFixedSpeed: (raw) => writeInOrder('fixedSpeed', normalizeSpeed({ fixed: raw }).fixed),
 
     setAutoSaveOnStop: async (autoSaveOnStop) => {
       const previous = get().autoSaveOnStop;
@@ -1020,6 +1031,8 @@ export const useSettingsLoaded = () => useSettingsStore((state) => state.setting
 
 // Actions
 export const useTextOnly = () => useSettingsStore((state) => state.textOnly);
+export const useReviewSpeech = () => useSettingsStore((state) => state.reviewSpeech);
+export const useSetReviewSpeech = () => useSettingsStore((state) => state.setReviewSpeech);
 export const useKeepReplayAudio = () => useSettingsStore((state) => state.keepReplayAudio);
 export const usePlaybackSpeed = (): PlaybackSpeed => {
   const mode = useSettingsStore((state) => state.playbackSpeedMode);

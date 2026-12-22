@@ -76,6 +76,7 @@ import PanelToolbar from './panel/PanelToolbar';
 import { replayBlocked } from './panel/replayGate';
 import { useSessionClock } from './panel/sessionClock';
 import TypedText from './panel/TypedText';
+import SpeechReviewBar from './SpeechReviewBar';
 import { usePermissionWarning } from './panel/usePermissionWarning';
 import { usePushToTalk } from './panel/usePushToTalk';
 import { useScreenContext } from './panel/useScreenContext';
@@ -500,6 +501,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
           {liveNotes}
         </div>
         {canSendText && <TypedText onSend={(text) => runner.sendText(text)} />}
+        <SpeechReviewBar />
         {/* The idle screen's one-line hint (desktop): in the footer's flow, above the status line, never over the list. */}
         <IdleHint />
         {status && <StatusLine entry={status} onAction={onStatusAction} onDismiss={onDismissStatus} />}

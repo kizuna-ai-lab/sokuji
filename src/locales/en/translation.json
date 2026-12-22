@@ -524,6 +524,14 @@
     "swapLanguages": "Swap languages",
     "swapNotSpoken": "The speech service does not read these languages the other way round.",
     "textOnly": "Text Only",
+    "reviewSpeech": "Review before speaking",
+    "reviewSpeechAid": "Hold my translated speech and show what was heard and what will be spoken. I choose Send or Skip for each sentence before the meeting hears it.",
+    "reviewSpeechTitle": "Review before speaking",
+    "reviewSpeechWaiting": "{{count}} waiting",
+    "reviewSpeechHeard": "Heard",
+    "reviewSpeechWillSpeak": "Will be spoken",
+    "reviewSpeechSend": "Send",
+    "reviewSpeechSkip": "Skip",
     "textOnlyDesc": "Translate to text only — no spoken audio output",
     "textOnlyForcedByMode": "\"{{mode}}\" mode turns what participants say into text for you and never generates audio, so Text Only stays on. Switch the translation mode to translate your own voice with speech.",
     "keepReplayAudio": "Keep audio for replay",
@@ -1690,6 +1698,8 @@
     "source_ended": "The audio source went away (unplugged, closed or stopped).",
     "still_stopping": "The last session is still stopping; try again in a moment.",
     "connection_restored": "Connection lost and restored",
+    "review_audio_expired": "Review before speaking skipped waiting sentences because its audio buffer filled; skipped speech is not played.",
+    "review_audio_unmatched": "Review before speaking did not play a short piece of speech, because it may belong to a sentence you did not send.",
     "lineup_incomplete": "Choose a service for {{stage}} first.",
     "lineup_not_offered": "{{provider}} is not available in this version. Choose another service for {{stage}}.",
     "lineup_stage_split": "{{provider}} must also do {{stage}}. Choose {{provider}} for {{stage}}, or use another service instead of {{provider}}.",
@@ -2104,7 +2114,7 @@
     "intro": {
       "accounts": "Accounts and keys: each service is filled in once. Once it is, what it can do is chosen in \"Session and audio\".",
       "models": "Every model downloaded to this computer is managed here: the ones sessions use, the helpers, and imported voices.",
-      "audio": "Microphone, speech and the other side's audio. Everything except \"Translation the other side hears\" can be changed during a session.",
+      "audio": "Microphone, speech and the other side's audio. Everything except \"Translation the other side hears\" and \"Review before speaking\" can be changed during a session.",
       "display": "The same values as the buttons above the conversation and on the caption bar: change them on either side, and they apply at once. The main window and caption mode each keep their own."
     },
     "flow": {

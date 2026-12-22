@@ -524,6 +524,14 @@
     "swapLanguages": "Tukar bahasa",
     "swapNotSpoken": "Perkhidmatan pertuturan tidak membacakan bahasa-bahasa ini dalam arah sebaliknya.",
     "textOnly": "Teks sahaja",
+    "reviewSpeech": "Semak sebelum bercakap",
+    "reviewSpeechAid": "Tahan pertuturan terjemahan saya dan tunjukkan apa yang didengar dan apa yang akan dituturkan. Saya memilih Hantar atau Langkau bagi setiap ayat sebelum mesyuarat mendengarnya.",
+    "reviewSpeechTitle": "Semak sebelum bercakap",
+    "reviewSpeechWaiting": "{{count}} menunggu",
+    "reviewSpeechHeard": "Didengar",
+    "reviewSpeechWillSpeak": "Akan dituturkan",
+    "reviewSpeechSend": "Hantar",
+    "reviewSpeechSkip": "Langkau",
     "textOnlyDesc": "Terjemah ke teks sahaja — tiada output suara",
     "textOnlyForcedByMode": "Mod \"{{mode}}\" hanya menukar apa yang diucapkan peserta kepada teks untuk anda dan tidak pernah menghasilkan audio, jadi \"Teks sahaja\" kekal dihidupkan. Tukar mod terjemahan untuk menterjemah suara anda sendiri dengan pertuturan.",
     "keepReplayAudio": "Simpan audio untuk main semula",
@@ -1678,6 +1686,8 @@
     "source_ended": "Sumber audio hilang (dicabut, ditutup atau dihentikan).",
     "still_stopping": "Sesi terakhir masih sedang dihentikan; cuba lagi sebentar lagi.",
     "connection_restored": "Sambungan terputus dan dipulihkan",
+    "review_audio_expired": "Semak sebelum bercakap melangkau ayat yang menunggu kerana penimbal audio penuh; pertuturan yang dilangkau tidak dimainkan.",
+    "review_audio_unmatched": "Semak sebelum bercakap tidak memainkan sebahagian pendek pertuturan kerana ia mungkin milik ayat yang tidak anda hantar.",
     "lineup_incomplete": "Pilih perkhidmatan untuk peringkat “{{stage}}” dahulu.",
     "lineup_not_offered": "{{provider}} tidak tersedia dalam versi ini. Pilih perkhidmatan lain untuk peringkat “{{stage}}”.",
     "lineup_stage_split": "{{provider}} mesti turut membuat peringkat “{{stage}}”. Pilih {{provider}} untuk peringkat “{{stage}}”, atau gunakan perkhidmatan lain sebagai ganti {{provider}}.",
@@ -2104,7 +2114,7 @@
     "intro": {
       "accounts": "Akaun dan kunci: setiap perkhidmatan diisi sekali sahaja. Selepas itu, tugasnya dipilih dalam “Sesi dan audio”.",
       "models": "Semua model yang dimuat turun ke komputer ini diurus di sini: yang digunakan sesi, model bantuan dan suara yang diimport.",
-      "audio": "Mikrofon, pertuturan dan audio pihak lain. Semuanya boleh diubah semasa sesi kecuali “Terjemahan yang didengar pihak lain”.",
+      "audio": "Mikrofon, pertuturan dan audio pihak lain. Semuanya boleh diubah semasa sesi kecuali “Terjemahan yang didengar pihak lain” dan “Semak sebelum bercakap”.",
       "display": "Nilai yang sama dengan butang di atas perbualan dan pada bar sari kata: diubah di mana-mana pun, ia berkuat kuasa serta-merta. Tetingkap utama dan mod sari kata ada nilai masing-masing."
     },
     "flow": {

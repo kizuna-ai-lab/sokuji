@@ -524,6 +524,14 @@
     "swapLanguages": "Scambia lingue",
     "swapNotSpoken": "Il servizio per la voce non legge queste lingue nel verso opposto.",
     "textOnly": "Solo testo",
+    "reviewSpeech": "Rivedi prima di parlare",
+    "reviewSpeechAid": "Trattiene il mio parlato tradotto e mostra ciò che è stato sentito e ciò che verrà detto. Scelgo Invia o Salta per ogni frase prima che la riunione la senta.",
+    "reviewSpeechTitle": "Rivedi prima di parlare",
+    "reviewSpeechWaiting": "{{count}} in attesa",
+    "reviewSpeechHeard": "Sentito",
+    "reviewSpeechWillSpeak": "Verrà detto",
+    "reviewSpeechSend": "Invia",
+    "reviewSpeechSkip": "Salta",
     "textOnlyDesc": "Traduci solo in testo — nessuna uscita vocale",
     "textOnlyForcedByMode": "La modalità \"{{mode}}\" trasforma ciò che dicono i partecipanti in testo per te e non genera mai audio, quindi \"Solo testo\" resta attivo. Cambia la modalità di traduzione per tradurre la tua voce con l'audio.",
     "keepReplayAudio": "Mantieni l'audio per la riproduzione",
@@ -1678,6 +1686,8 @@
     "source_ended": "La sorgente audio è scomparsa (scollegata, chiusa o interrotta).",
     "still_stopping": "L'ultima sessione si sta ancora chiudendo; riprova tra un momento.",
     "connection_restored": "Connessione interrotta e ripristinata",
+    "review_audio_expired": "Rivedi prima di parlare ha saltato le frasi in attesa perché il buffer audio è pieno; il parlato saltato non viene riprodotto.",
+    "review_audio_unmatched": "Rivedi prima di parlare non ha riprodotto un breve frammento di parlato perché potrebbe appartenere a una frase che non hai inviato.",
     "lineup_incomplete": "Scegli prima un servizio per la fase «{{stage}}».",
     "lineup_not_offered": "{{provider}} non è disponibile in questa versione. Scegli un altro servizio per la fase «{{stage}}».",
     "lineup_stage_split": "{{provider}} deve svolgere anche la fase «{{stage}}». Scegli {{provider}} per la fase «{{stage}}», oppure usa un altro servizio al posto di {{provider}}.",
@@ -2104,7 +2114,7 @@
     "intro": {
       "accounts": "Account e chiavi: ogni servizio si compila una volta sola. Poi ciò che fa si sceglie in «Sessione e audio».",
       "models": "Qui si gestiscono tutti i modelli scaricati su questo computer: quelli delle sessioni, quelli ausiliari e le voci importate.",
-      "audio": "Microfono, voce e audio dell’altra parte. Tutto si può cambiare durante una sessione, tranne «Traduzione che sente l’altra parte».",
+      "audio": "Microfono, voce e audio dell’altra parte. Tutto si può cambiare durante una sessione, tranne «Traduzione che sente l’altra parte» e «Rivedi prima di parlare».",
       "display": "Gli stessi valori dei pulsanti sopra la conversazione e della barra dei sottotitoli: ovunque li cambi, valgono subito. Finestra principale e modalità sottotitoli hanno ciascuna i propri."
     },
     "flow": {
