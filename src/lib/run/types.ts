@@ -239,6 +239,8 @@ export interface RunShapeOf<P> {
   turnMode: TurnMode;
   /** The speaker leg produces no translated speech (unless the provider always speaks). */
   textOnly: boolean;
+  /** Hold the speaker's translated speech, with its source text, until the user sends or skips it. Absent: false. */
+  reviewSpeech?: boolean;
   /** Translation I hear: the other's translation is spoken to me (the switch, the provider's flags and the recapture rule applied — `speakFor`). */
   participantSpeech: boolean;
   /** Both with the other side beside me, under a provider that offers it (spec 2026-10-08, slice 3). Absent: false. */

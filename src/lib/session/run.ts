@@ -42,6 +42,8 @@ const STAGE_ACCOUNT_CODES: ReadonlySet<string> = new Set(['auth', 'quota']);
 const API_ERROR_TYPES = ['auth', 'rate_limit', 'network', 'server', 'client'] as const;
 type ApiErrorType = AnalyticsEvents['api_error']['error_type'];
 type ReconnectChannel = AnalyticsEvents['connection_dropped']['channel'];
+type AudioPayload = Extract<AdapterEvent, { kind: 'audio' }>['payload'];
+interface HeldAudio { leg: LegName; payload: AudioPayload; facts: ClipFacts | undefined }
 
 /** A leg's drop while it reconnects (spec 2026-11-05 reconnect §4.3, §4.5). */
 interface Drop {
@@ -153,6 +155,12 @@ export class Run {
   private factsFailing = false;
   /** The playback speed setting as the run read it at its start, for the whole run: a port that throws, or none, reads as `SPEED_OFF`. */
   private readonly speed: PlaybackSpeed;
+  /** Whether the speaker's translated speech waits for Send or Skip (`reviewSpeech` needs a port to act on it). */
+  private readonly reviewSpeech: boolean;
+  /** Held speaker clips by the speaker leg's translation ref, until Send or Skip. */
+  private readonly reviewHeld = new Map<number, HeldAudio[]>();
+  private readonly reviewApproved = new Set<number>();
+  private readonly reviewSkipped = new Set<number>();
   /** Each leg reconnecting, from its drop until it is live again, fails, or the run ends. */
   private readonly drops = new Map<LegName, Drop>();
   /** When each leg's connection last came back: a later drop's `since_last_reconnect_ms`. */
@@ -218,6 +226,7 @@ export class Run {
         return SPEED_OFF;
       }
     })();
+    this.reviewSpeech = shape.reviewSpeech === true && deps.speechReview !== undefined;
     // The speech unit's own ceiling for fixed speed, read once with the speed (the shape is frozen at start).
     const { speedLimit } = capabilitiesOf(shape, 'speech');
     this.speedFacts = new SpeedFacts({
@@ -534,6 +543,7 @@ export class Run {
   async close(result: RunEnd): Promise<void> {
     const endedAt = this.deps.clock.now();
     this.ending = true;
+    this.clearSpeechReview();
     this.reconnectsCut(result, endedAt);
     if (this.turn?.close()) this.hold(false);
     this.cancellationCause ??= result.reason;
@@ -584,6 +594,7 @@ export class Run {
   /** `pagehide`: decide nothing more, close an open turn, abort, fire every release now, finalize the legs (spec: "Stopping, and closing the window"). */
   abandon(): void {
     this.ending = true;
+    this.clearSpeechReview();
     if (this.turn?.close()) this.hold(false);
     this.cancellationCause ??= 'page-hidden';
     this.controller.abort(new Error('the page went away'));
@@ -674,6 +685,69 @@ export class Run {
     // (spec 2026-11-05 §4.2): playback's own idle then finds nothing open.
     if (!on) this.agentTextFeed.voiceIdle('participant');
     this.sessions.get('participant')?.setSpeech?.(on);
+  }
+
+  /** Plays one clip, or holds it for review when the speaker's speech waits for Send or Skip. */
+  private routeAudio(leg: LegName, payload: AudioPayload, facts: ClipFacts | undefined): void {
+    const { ref, pcm, voice } = payload;
+    if (this.reviewSpeech && leg === 'speaker' && ref !== undefined) {
+      if (this.reviewSkipped.has(ref)) return;
+      if (!this.reviewApproved.has(ref)) {
+        const held = this.reviewHeld.get(ref) ?? [];
+        held.push({ leg, payload, facts });
+        this.reviewHeld.set(ref, held);
+        this.publishReview();
+        return;
+      }
+    }
+    // The outlets the clip plays on decide whether, and where, its text goes (spec 2026-11-05 §4.1).
+    this.agentTextFeed.audio(leg, payload, this.deps.playback.audio(leg, ref, pcm, voice, facts));
+  }
+
+  /** Publishes the waiting speaker sentences, with the latest source and translation text from L1. */
+  private publishReview(): void {
+    const port = this.deps.speechReview;
+    if (!port) return;
+    const leg = this.conversations.get('speaker')?.snapshot();
+    const sources = leg?.segments.filter((segment) => segment.side === 'source') ?? [];
+    const items = [...this.reviewHeld.keys()].map((ref) => {
+      const translation = leg?.segments.find((segment) => segment.ref === ref && segment.side === 'translation')
+        ?? leg?.segments.find((segment) => segment.ref === ref);
+      const source = translation?.origin !== undefined
+        ? sources.find((segment) => segment.origin === translation.origin)
+        : [...sources].reverse().find((segment) => segment.openedAt <= (translation?.openedAt ?? Infinity));
+      return { ref, source: source?.text ?? '', translation: translation?.text ?? '' };
+    });
+    port.update(items);
+  }
+
+  /** The user lets the waiting sentence's audio play; later clips of its ref go play at once. */
+  approveSpeech(ref: number): void {
+    if (this.ending) return;
+    this.reviewApproved.add(ref);
+    const held = this.reviewHeld.get(ref);
+    if (!held) return;
+    this.reviewHeld.delete(ref);
+    for (const { leg, payload, facts } of held) {
+      this.agentTextFeed.audio(leg, payload, this.deps.playback.audio(leg, payload.ref, payload.pcm, payload.voice, facts));
+    }
+    this.publishReview();
+  }
+
+  /** The user drops the waiting sentence's audio; later clips of its ref are dropped too. */
+  skipSpeech(ref: number): void {
+    if (this.ending) return;
+    this.reviewSkipped.add(ref);
+    this.reviewHeld.delete(ref);
+    this.publishReview();
+  }
+
+  /** Drops everything waiting for review and tells the bar it is empty. */
+  clearSpeechReview(): void {
+    this.reviewHeld.clear();
+    this.reviewApproved.clear();
+    this.reviewSkipped.clear();
+    this.deps.speechReview?.clear();
   }
 
   /** Typed text for the speaker leg, when the transcribing unit takes text. Blank once trimmed: nothing to send, for any provider. */
@@ -836,8 +910,8 @@ export class Run {
     }
     const event = this.namingItsProvider(heard);
     this.conversations.get(leg)?.apply(event);
+    if (this.reviewHeld.size > 0 && (event.kind === 'segmentText' || event.kind === 'segmentClosed')) this.publishReview();
     if (this.ending) return;
-    const { playback } = this.deps;
     const { analytics } = this;
     const provider = this.providerId;
     switch (event.kind) {
@@ -851,8 +925,7 @@ export class Run {
         const { ref, pcm, voice, speed } = event.payload;
         // Its speed facts come from its own row, on this leg, whichever voice reads it.
         const facts = this.clipFacts(leg, ref, pcm, voice ?? leg, speed);
-        // The outlets the clip plays on decide whether, and where, its text goes (spec 2026-11-05 §4.1).
-        this.agentTextFeed.audio(leg, event.payload, playback.audio(leg, ref, pcm, voice, facts));
+        this.routeAudio(leg, event.payload, facts);
         return;
       }
       case 'speechRanges':

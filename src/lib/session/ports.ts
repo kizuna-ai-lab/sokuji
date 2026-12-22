@@ -47,6 +47,20 @@ export interface PlaybackPort {
   backlogS?(voice: LegName): number;
 }
 
+/** One speaker sentence waiting for review: what was heard and what will be spoken. */
+export interface SpeechReviewItem {
+  /** The speaker leg's translation segment ref; its audio waits under this ref. */
+  ref: number;
+  source: string;
+  translation: string;
+}
+
+/** Where a run publishes held outgoing speech for the review bar, and when it clears. */
+export interface SpeechReviewPort {
+  update(items: readonly SpeechReviewItem[]): void;
+  clear(): void;
+}
+
 /** The session events the runner owns (spec: "Analytics"). */
 export interface AnalyticsPort {
   track<E extends keyof AnalyticsEvents>(event: E, properties: AnalyticsEvents[E]): void;
@@ -134,13 +148,15 @@ export interface RunnerDeps {
   speed?: { read(): PlaybackSpeed };
   /** Each leg's audio where it goes to the adapter, after the push-to-talk gate (History's recording). Absent: nothing taps it. */
   audioTap?: { pcm(leg: LegName, pcm: Int16Array): void };
+  /** Review of the speaker's translated speech before playback (`reviewSpeech`). Absent: no review is offered. */
+  speechReview?: SpeechReviewPort;
 }
 
 /**
  * The caller's ports, each method guarded: a port that throws is reported
  * once per method (a dedupe key) and never reaches the run or an adapter.
  */
-export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'analytics' | 'frames' | 'network' | 'audioTap'> {
+export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'analytics' | 'frames' | 'network' | 'audioTap' | 'speechReview'> {
   const report = (name: string, error: unknown) =>
     reportError('SessionRunner', `The ${name} port threw: ${describeCause(error)}`, { cause: error, dedupeKey: `port:${name}` });
   const guard = <A extends unknown[]>(name: string, fn: (...args: A) => void) => (...args: A): void => {
@@ -150,7 +166,7 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
       report(name, error);
     }
   };
-  const { playback, analytics, frames, network, audioTap } = deps;
+  const { playback, analytics, frames, network, audioTap, speechReview } = deps;
   // Audio arrives per chunk: report when the port starts failing, not on every
   // chunk after, so a dead sink costs one console line per failing streak.
   let audioFailing = false;
@@ -232,6 +248,12 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
         },
       } : {}),
     },
+    ...(speechReview ? {
+      speechReview: {
+        update: guard('speechReview.update', (items: readonly SpeechReviewItem[]) => speechReview.update(items)),
+        clear: guard('speechReview.clear', () => speechReview.clear()),
+      },
+    } : {}),
     analytics: { track: guard('analytics.track', (event, properties) => analytics.track(event, redactValues(properties))) as AnalyticsPort['track'] },
     ...(network ? {
       network: {

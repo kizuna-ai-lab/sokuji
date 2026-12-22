@@ -220,6 +220,31 @@ describe('settingsStore', () => {
     });
   });
 
+  describe('reviewSpeech', () => {
+    it('defaults to false and loads a stored true', async () => {
+      useSettingsStore.setState({ reviewSpeech: true });
+      mockGetSetting.mockImplementation(async (_key: string, fallback: unknown) => fallback);
+      await useSettingsStore.getState().loadSettings();
+      expect(useSettingsStore.getState().reviewSpeech).toBe(false);
+
+      mockGetSetting.mockImplementation(async (key: string, fallback: unknown) => key === 'settings.common.reviewSpeech' ? true : fallback);
+      await useSettingsStore.getState().loadSettings();
+      expect(useSettingsStore.getState().reviewSpeech).toBe(true);
+    });
+
+    it('persists the switch and rolls back when the write fails', async () => {
+      useSettingsStore.setState({ reviewSpeech: false });
+      mockSetSetting.mockResolvedValueOnce(undefined);
+      await useSettingsStore.getState().setReviewSpeech(true);
+      expect(useSettingsStore.getState().reviewSpeech).toBe(true);
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.reviewSpeech', true);
+
+      mockSetSetting.mockRejectedValueOnce(new Error('disk full'));
+      await useSettingsStore.getState().setReviewSpeech(false);
+      expect(useSettingsStore.getState().reviewSpeech).toBe(true);
+    });
+  });
+
   describe('playback speed', () => {
     const stored = (values: Record<string, unknown>) =>
       mockGetSetting.mockImplementation(async (key: string, fallback: unknown) => (key in values ? values[key] : fallback));

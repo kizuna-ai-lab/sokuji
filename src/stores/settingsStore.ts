@@ -71,6 +71,8 @@ export interface CommonSettings {
   /** Appearance: follow the OS, or light or dark (spec 2026-10-22 §4). */
   theme: ThemeSetting;
   textOnly: boolean;
+  /** Hold the speaker's translated speech for Send or Skip before it plays. */
+  reviewSpeech: boolean;
   keepReplayAudio: boolean;
   playbackSpeedMode: SpeedMode;
   autoMaxSpeed: number;
@@ -181,6 +183,7 @@ export const defaultCommonSettings: CommonSettings = {
   // Dark is a default, not a migration: a user who never picks keeps today's look (R1).
   theme: 'dark',
   textOnly: false,
+  reviewSpeech: false,
   keepReplayAudio: false,
   playbackSpeedMode: SPEED_DEFAULTS.mode,
   autoMaxSpeed: SPEED_DEFAULTS.max,
@@ -246,6 +249,8 @@ export interface SettingsStore {
 
   // Text-only mode (no audio output)
   textOnly: boolean;
+  /** Hold the speaker's translated speech for Send or Skip before it plays. */
+  reviewSpeech: boolean;
 
   // Keep per-item PCM audio in memory so the inline replay button works.
   // Off by default — reduces memory use during long sessions. Cached by
@@ -311,6 +316,7 @@ export interface SettingsStore {
   // unhandled rejection with the UI already changed.
   setUILanguage: (lang: string) => Promise<void>;
   setTextOnly: (textOnly: boolean) => void;
+  setReviewSpeech: (reviewSpeech: boolean) => void;
   setKeepReplayAudio: (keepReplayAudio: boolean) => Promise<void>;
   setPlaybackSpeedMode: (mode: SpeedMode) => Promise<void>;
   setAutoMaxSpeed: (max: number) => Promise<void>;
@@ -559,6 +565,14 @@ const useSettingsStore = create<SettingsStore>()(
       set({textOnly});
       if (!await persistSetting('settings.common.textOnly', textOnly)) {
         set({textOnly: previous});
+      }
+    },
+
+    setReviewSpeech: async (reviewSpeech) => {
+      const previous = get().reviewSpeech;
+      set({reviewSpeech});
+      if (!await persistSetting('settings.common.reviewSpeech', reviewSpeech)) {
+        set({reviewSpeech: previous});
       }
     },
 
@@ -846,6 +860,7 @@ const useSettingsStore = create<SettingsStore>()(
         const storedTheme = await service.getSetting<unknown>('settings.common.theme', defaultCommonSettings.theme);
         const theme = isThemeSetting(storedTheme) ? storedTheme : defaultCommonSettings.theme;
         const autoSaveOnStop = await service.getSetting('settings.common.autoSaveOnStop', defaultCommonSettings.autoSaveOnStop);
+        const reviewSpeech = await service.getSetting('settings.common.reviewSpeech', defaultCommonSettings.reviewSpeech) === true;
         const notesExplained = await service.getSetting('settings.notes.explained', defaultCommonSettings.notesExplained) === true;
         const liveNotesExplained = await service.getSetting('settings.notes.liveExplained', defaultCommonSettings.liveNotesExplained) === true;
         const segmentationMode = SENTENCE_SEGMENTATION_SHOWN
@@ -887,6 +902,7 @@ const useSettingsStore = create<SettingsStore>()(
           uiMode,
           theme,
           autoSaveOnStop,
+          reviewSpeech,
           notesExplained,
           liveNotesExplained,
           diagnosticLogs,
@@ -1020,6 +1036,8 @@ export const useSettingsLoaded = () => useSettingsStore((state) => state.setting
 
 // Actions
 export const useTextOnly = () => useSettingsStore((state) => state.textOnly);
+export const useReviewSpeech = () => useSettingsStore((state) => state.reviewSpeech);
+export const useSetReviewSpeech = () => useSettingsStore((state) => state.setReviewSpeech);
 export const useKeepReplayAudio = () => useSettingsStore((state) => state.keepReplayAudio);
 export const usePlaybackSpeed = (): PlaybackSpeed => {
   const mode = useSettingsStore((state) => state.playbackSpeedMode);

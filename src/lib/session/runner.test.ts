@@ -15,7 +15,7 @@ import { createFakeSource, type FakeSource } from '../../providers/fake/source';
 import { FAKE_DEFAULTS, type FakeSettings } from '../../providers/fake/settings';
 import { RUN_NOTICE_CODES } from './codes';
 import { SourceOpenError, type OpenSource, type Source } from './source';
-import { guardPorts, type FramePort, type PlaybackPort, type RunnerDeps } from './ports';
+import { guardPorts, type FramePort, type PlaybackPort, type RunnerDeps, type SpeechReviewItem } from './ports';
 import { createRunner } from './runner';
 import { buildSharedSettings } from './shared';
 import type { RunEnd, RunShape } from './types';
@@ -70,6 +70,7 @@ interface Options {
   /** Runs alongside the normal tracking; throwing here exercises a throwing analytics port. */
   track?: (event: string, properties: unknown) => void;
   frames?: FramePort;
+  speechReview?: RunnerDeps['speechReview'];
   timeoutMs?: number;
   closeTimeoutMs?: number;
   replayAudio?: { get(): boolean; subscribe(listener: () => void): () => void };
@@ -132,6 +133,7 @@ function setup(o: Options = {}) {
     playback,
     analytics: { track: (event, properties) => { o.track?.(event, properties); tracked.push([event, properties]); } },
     frames: o.frames,
+    speechReview: o.speechReview,
     punctuate: o.punctuate,
     punctuationReady: o.punctuationReady,
     newSessionId: () => `run${++runs}`,
@@ -1923,6 +1925,46 @@ describe('runner — abandon', () => {
     expect(onRunEnded).not.toHaveBeenCalled();
     expect(events('translation_session_end')).toEqual([]);
     expect(runner.state.getState()).toEqual({ phase: 'idle', lastEnd: { reason: 'user' } });
+  });
+});
+
+describe('runner — review before speaking', () => {
+  it('holds speaker speech until Send, drops a skipped sentence, and publishes what was heard and will be spoken', async () => {
+    const updates: Array<readonly SpeechReviewItem[]> = [];
+    const clearReview = vi.fn();
+    const speechReview = {
+      update: (items: readonly SpeechReviewItem[]) => { updates.push(items); },
+      clear: clearReview,
+    };
+    const { runner, clock, playback } = setup({ shape: { reviewSpeech: true }, speechReview });
+    await runner.start();
+    clock.advance(1300);
+    const firstRef = 2;
+    const secondRef = 4;
+    expect(playback.audio).not.toHaveBeenCalled();
+    expect(updates[updates.length - 1]).toEqual([{ ref: firstRef, source: 'Hello, how are you?', translation: 'こんにちは、お元気ですか？' }]);
+
+    // Send lets the held clip out, and the clips that arrive later for the same sentence play at once.
+    runner.approveSpeech(firstRef);
+    expect(playback.audio.mock.calls.every(([, ref]) => ref === firstRef)).toBe(true);
+    clock.advance(10_000);
+    expect(playback.audio.mock.calls.filter(([, ref]) => ref === firstRef)).toHaveLength(3);
+
+    // The second sentence is held too; Skip drops it and publishes an empty list.
+    expect(updates[updates.length - 1]).toEqual([{ ref: secondRef, source: 'I am fine. Thank you.', translation: '元気です。ありがとう。' }]);
+    runner.skipSpeech(secondRef);
+    expect(playback.audio.mock.calls.filter(([, ref]) => ref === secondRef)).toHaveLength(0);
+    expect(updates[updates.length - 1]).toEqual([]);
+
+    await runner.stop();
+    expect(clearReview).toHaveBeenCalled();
+  });
+
+  it('does not hold speaker speech when review is off', async () => {
+    const { runner, clock, playback } = setup();
+    await runner.start();
+    clock.advance(5000);
+    expect(playback.audio.mock.calls.length).toBeGreaterThan(0);
   });
 });
 
