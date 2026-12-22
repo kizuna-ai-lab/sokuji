@@ -196,10 +196,11 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
   return {
     queues: { speaker: queues.speaker, participant: queues.participant, replay: replayQueue },
 
-    audio(leg, ref, pcm, voice = leg, facts) {
+    audio(leg, ref, pcm, voice = leg, facts, speechIndex) {
       const id = `${leg}:${ref ?? 'none'}`;
-      const index = counts.get(id) ?? 0;
-      counts.set(id, index + 1);
+      const next = counts.get(id) ?? 0;
+      const index = speechIndex ?? next;
+      counts.set(id, Math.max(next, index + 1));
       // The clip is keyed by the row's leg (L1 counts it there) and plays through the voice's queue and outlet.
       if (voice === 'participant' && (!themOn || (ref !== undefined && unheard.has(ref)))) {
         if (!themOn && ref !== undefined) unheard.add(ref);

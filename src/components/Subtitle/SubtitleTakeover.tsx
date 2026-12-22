@@ -11,6 +11,7 @@ import { openTtsSlot } from '../providers/openTtsSlot';
 import { useReadable } from '../Conversation/useReadable';
 import type { NoticeAction } from '../Conversation/SystemRow';
 import { useReadingTargets } from '../../lib/reading/useReadingTargets';
+import SpeechReviewBar from '../MainPanel/SpeechReviewBar';
 import { SubtitleView, type SubtitleControls } from './SubtitleView';
 import { TakeoverStatusLine } from './TakeoverStatusLine';
 
@@ -69,7 +70,7 @@ export function SubtitleTakeover() {
       surface="electron"
       model={{ entries: viewState.entries, lit, session: sessionState, notes: panelNoteEntries(notes) }}
       controls={controls} statusLine={<TakeoverStatusLine />} noticeAction={noticeAction}
-      readingTargets={readingTargets}
+      readingTargets={readingTargets} reviewBar={<SpeechReviewBar />}
     />
   );
 }

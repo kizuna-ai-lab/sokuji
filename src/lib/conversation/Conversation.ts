@@ -80,16 +80,25 @@ export class Conversation {
     this.batch(() => this.dispatch(event));
   }
 
+  /** Applies an audio event and returns its speech entry index (L1's clip identity). */
+  applyAudio(event: Extract<AdapterEvent, { kind: 'audio' }>): number | undefined {
+    return this.recordAudio(event, event.payload.pcm);
+  }
+
   /**
    * Review before speaking: applies an audio event with its pcm withheld —
    * range and voice kept, clip identity intact — returning the entry's index
    * for `restoreSpeechPcm` once the speech is approved.
    */
   applyWithheld(event: Extract<AdapterEvent, { kind: 'audio' }>): number | undefined {
+    return this.recordAudio(event, EMPTY_PCM);
+  }
+
+  private recordAudio(event: Extract<AdapterEvent, { kind: 'audio' }>, pcm: Int16Array): number | undefined {
     let index: number | undefined;
     this.batch(() => {
       const { ref, range, voice } = event.payload;
-      index = this.audio(ref, range, EMPTY_PCM, voice);
+      index = this.audio(ref, range, pcm, voice);
     });
     return index;
   }

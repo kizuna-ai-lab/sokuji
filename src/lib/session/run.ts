@@ -169,7 +169,7 @@ export class Run {
   private reviewPendingBytes = 0;
   /** Speech ranges from the adapter while their clips wait; replayed once the clips are queued. */
   private readonly reviewRanges = new Map<string, SpeechRangesPayload[]>();
-  private readonly reviewApproved = new Set<string>();
+  private readonly reviewApproved = new Map<string, Pick<SpeechReviewItem, 'source' | 'translation'>>();
   private readonly reviewSkipped = new Set<string>();
   /** The conversation view's inferred pairing (one-to-one, bounded proximity), for a waiting sentence's source text. */
   private readonly reviewPairs = createPairCache();
@@ -725,26 +725,32 @@ export class Run {
         conversation?.applyWithheld(event);
         return;
       }
-      if (!this.reviewApproved.has(key)) {
-        const speechIndex = conversation?.applyWithheld(event);
-        const pending = this.reviewHeld.get(key) ?? { leg, ref, clips: [], bytes: 0 };
-        pending.clips.push({ payload: event.payload, facts, speechIndex });
-        pending.bytes += pcm.byteLength;
-        this.reviewPendingBytes += pcm.byteLength;
-        this.reviewHeld.set(key, pending);
-        this.expireReviewAudio();
-        this.publishReview();
-        return;
+      const approved = this.reviewApproved.get(key);
+      if (approved !== undefined) {
+        const current = this.reviewItem(leg, ref);
+        if (current.source === approved.source && current.translation === approved.translation) {
+          const speechIndex = conversation?.applyAudio(event);
+          // The outlets the clip plays on decide whether, and where, its text goes (spec 2026-11-05 §4.1).
+          this.agentTextFeed.audio(leg, event.payload, this.deps.playback.audio(leg, ref, pcm, voice, facts, speechIndex), speechIndex);
+          this.replayRanges(leg, key);
+          return;
+        }
+        // Content changed after Send: the late clip waits for a fresh review.
+        this.reviewApproved.delete(key);
       }
-      conversation?.apply(event);
-      // The outlets the clip plays on decide whether, and where, its text goes (spec 2026-11-05 §4.1).
-      this.agentTextFeed.audio(leg, event.payload, this.deps.playback.audio(leg, ref, pcm, voice, facts));
-      this.replayRanges(leg, key);
+      const speechIndex = conversation?.applyWithheld(event);
+      const pending = this.reviewHeld.get(key) ?? { leg, ref, clips: [], bytes: 0 };
+      pending.clips.push({ payload: event.payload, facts, speechIndex });
+      pending.bytes += pcm.byteLength;
+      this.reviewPendingBytes += pcm.byteLength;
+      this.reviewHeld.set(key, pending);
+      this.expireReviewAudio();
+      this.publishReview();
       return;
     }
-    conversation?.apply(event);
+    const speechIndex = conversation?.applyAudio(event);
     // The outlets the clip plays on decide whether, and where, its text goes (spec 2026-11-05 §4.1).
-    this.agentTextFeed.audio(leg, event.payload, this.deps.playback.audio(leg, ref, pcm, voice, facts));
+    this.agentTextFeed.audio(leg, event.payload, this.deps.playback.audio(leg, ref, pcm, voice, facts, speechIndex), speechIndex);
     if (this.reviewSpeech && ref !== undefined) this.replayRanges(leg, reviewKey(leg, ref));
   }
 
@@ -807,13 +813,14 @@ export class Run {
     port.update([...this.reviewHeld.values()].map(({ leg, ref }) => this.reviewItem(leg, ref)));
   }
 
-  /** The user lets the waiting sentence's audio play; later clips of its row/ref go play at once. */
+  /** The user lets the waiting sentence's audio play; later clips of its row/ref play at once while its reviewed content is unchanged. */
   approveSpeech(leg: LegName, ref: number): void {
     if (this.ending) return;
-    if (!this.reviewItem(leg, ref).ready) return;
+    const item = this.reviewItem(leg, ref);
+    if (!item.ready) return;
     const key = reviewKey(leg, ref);
     if (this.reviewSkipped.has(key)) return;
-    this.reviewApproved.add(key);
+    this.reviewApproved.set(key, { source: item.source, translation: item.translation });
     const pending = this.reviewHeld.get(key);
     if (!pending) return;
     this.reviewHeld.delete(key);
@@ -821,7 +828,7 @@ export class Run {
     const conversation = this.conversations.get(leg);
     for (const { payload, facts, speechIndex } of pending.clips) {
       if (payload.ref !== undefined && speechIndex !== undefined) conversation?.restoreSpeechPcm(payload.ref, speechIndex, payload.pcm);
-      this.agentTextFeed.audio(leg, payload, this.deps.playback.audio(leg, payload.ref, payload.pcm, payload.voice, facts));
+      this.agentTextFeed.audio(leg, payload, this.deps.playback.audio(leg, payload.ref, payload.pcm, payload.voice, facts, speechIndex), speechIndex);
       // After each clip, so a later clip advancing `sentTo` cannot discard an earlier clip's fill-in.
       this.replayRanges(leg, key);
     }

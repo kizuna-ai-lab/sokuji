@@ -2247,6 +2247,68 @@ describe('runner — review before speaking', () => {
     expect(texts).toEqual(['01234', '56789']);
   });
 
+  it('re-reviews an approved sentence when its final text changes before a late clip', async () => {
+    const eventsByLeg: Partial<Record<LegName, AdapterEvents>> = {};
+    const updates: Array<readonly SpeechReviewItem[]> = [];
+    const speechReview = { update: (items: readonly SpeechReviewItem[]) => { updates.push(items); }, clear: vi.fn() };
+    const { runner, playback } = setup({
+      shape: { provider: manualProvider(eventsByLeg), reviewSpeech: true },
+      speechReview,
+      playback: { audio: vi.fn(() => ['them'] as const) },
+    });
+    await runner.start();
+    const speaker = eventsByLeg.speaker!;
+    emitExchange(speaker, 1, 'Hi', 'Hello', 'r1');
+    speaker.audio({ ref: 2, pcm: new Int16Array(240) });
+    runner.approveSpeech('speaker', 2);
+    expect(playback.audio).toHaveBeenCalledTimes(1);
+
+    // Same content: a later clip of the approved sentence plays at once.
+    speaker.audio({ ref: 2, pcm: new Int16Array(240) });
+    expect(playback.audio).toHaveBeenCalledTimes(2);
+
+    // Late final words change what was approved: the next clip waits for a fresh review.
+    speaker.segmentText({ ref: 2, text: 'Hello, world' });
+    speaker.audio({ ref: 2, pcm: new Int16Array(240) });
+    expect(playback.audio).toHaveBeenCalledTimes(2);
+    expect(updates[updates.length - 1]).toEqual([{ leg: 'speaker', ref: 2, source: 'Hi', translation: 'Hello, world', ready: true }]);
+    runner.approveSpeech('speaker', 2);
+    expect(playback.audio).toHaveBeenCalledTimes(3);
+  });
+
+  it('passes each clip original L1 speech index when both voices read one row', async () => {
+    const eventsByLeg: Partial<Record<LegName, AdapterEvents>> = {};
+    const texts: string[] = [];
+    const agentText = vi.fn((text: string) => { texts.push(text); return true; });
+    const updates: Array<readonly SpeechReviewItem[]> = [];
+    const speechReview = { update: (items: readonly SpeechReviewItem[]) => { updates.push(items); }, clear: vi.fn() };
+    const playbackAudio = vi.fn((..._args: unknown[]) => ['them'] as const);
+    const { runner } = setup({
+      shape: { provider: manualProvider(eventsByLeg, { agentText }), legs: ['speaker', 'participant'], reviewSpeech: true },
+      speechReview,
+      playback: { audio: playbackAudio },
+    });
+    await runner.start();
+    const speaker = eventsByLeg.speaker!;
+    emitExchange(speaker, 1, 'Hi', 'Hello there', 'r1');
+
+    // Speaker clip 0 waits; participant clip 1 plays immediately with its original index.
+    speaker.audio({ ref: 2, pcm: new Int16Array(240), range: [0, 5] });
+    speaker.audio({ ref: 2, pcm: new Int16Array(240), range: [6, 11], voice: 'participant' });
+    expect(playbackAudio).toHaveBeenCalledTimes(1);
+    expect(playbackAudio.mock.calls[0].slice(0, 4)).toEqual(['speaker', 2, expect.any(Int16Array), 'participant']);
+    expect(playbackAudio.mock.calls[0][5]).toBe(1);
+    expect(texts).toEqual(['there']);
+    expect(updates[updates.length - 1]).toHaveLength(1);
+
+    // Send releases speaker clip 0 with its original index, not the participant's.
+    runner.approveSpeech('speaker', 2);
+    expect(playbackAudio).toHaveBeenCalledTimes(2);
+    expect(playbackAudio.mock.calls[1].slice(0, 4)).toEqual(['speaker', 2, expect.any(Int16Array), undefined]);
+    expect(playbackAudio.mock.calls[1][5]).toBe(0);
+    expect(texts).toEqual(['there', 'Hello']);
+  });
+
   it('expires whole waiting sentences past the pending audio bound as skipped with a notice', async () => {
     const eventsByLeg: Partial<Record<LegName, AdapterEvents>> = {};
     const updates: Array<readonly SpeechReviewItem[]> = [];

@@ -126,6 +126,20 @@ describe('createPlayback — live audio', () => {
     expect(playback.queues.speaker.position()?.key).toBe('speaker:2:1');
   });
 
+  it('uses a clip speech index when given, preserving holes left by withheld or skipped clips', () => {
+    const { graph, advance } = fakeGraph();
+    const playback = createPlayback(graph, routing().source);
+    playback.audio('speaker', 2, pcm(100), undefined, undefined, 1);
+    advance(LEAD_S + 0.01);
+    expect(playback.queues.speaker.position()?.key).toBe('speaker:2:1');
+    playback.audio('speaker', 2, pcm(100), undefined, undefined, 0);
+    playback.audio('speaker', 2, pcm(100));
+    advance(0.1);
+    expect(playback.queues.speaker.position()?.key).toBe('speaker:2:0');
+    advance(0.1);
+    expect(playback.queues.speaker.position()?.key).toBe('speaker:2:2');
+  });
+
   it("plays audio through the voice's queue, keyed by the row's leg", () => {
     const { graph, advance } = fakeGraph();
     const playback = createPlayback(graph, routing().source);

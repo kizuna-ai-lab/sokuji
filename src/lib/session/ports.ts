@@ -25,8 +25,10 @@ export interface PlaybackPort {
    * the user's outlets (me, them, other) this clip plays on now; empty when
    * it plays only into the meeting or was dropped. `facts`: what the run
    * knows of the clip for auto speed (its hint, its engine factor).
+   * `index`: the clip's speech entry index in L1, preserving holes left by
+   * withheld or skipped clips.
    */
-  audio(leg: LegName, ref: number | undefined, pcm: Int16Array, voice?: LegName, facts?: ClipFacts): readonly OutletName[];
+  audio(leg: LegName, ref: number | undefined, pcm: Int16Array, voice?: LegName, facts?: ClipFacts, index?: number): readonly OutletName[];
   /** Push-to-translate only: the original-voice route is closed while the key is held. */
   held(held: boolean): void;
   /** The run ended or the conversation was cleared: stop, and drop what is queued. */
@@ -193,9 +195,9 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
       },
     } : {}),
     playback: {
-      audio: (leg: LegName, ref: number | undefined, pcm: Int16Array, voice?: LegName, facts?: ClipFacts): readonly OutletName[] => {
+      audio: (leg: LegName, ref: number | undefined, pcm: Int16Array, voice?: LegName, facts?: ClipFacts, index?: number): readonly OutletName[] => {
         try {
-          const outlets = playback.audio(leg, ref, pcm, voice, facts) ?? [];
+          const outlets = (index === undefined ? playback.audio(leg, ref, pcm, voice, facts) : playback.audio(leg, ref, pcm, voice, facts, index)) ?? [];
           audioFailing = false;
           return outlets;
         } catch (error) {
