@@ -57,12 +57,12 @@ export class AgentTextFeed {
     this.texts.set(rowKey(leg, ref), text);
   }
 
-  /** One `audio` event of `leg`'s row, with its L1 speech index when known, and the outlets playback returned for it. */
-  audio(leg: LegName, e: { ref?: Ref; range?: TextRange; voice?: LegName }, outlets: readonly OutletName[], speechIndex?: number): void {
+  /** One `audio` event of `leg`'s row, with its index in the adapter's numbering when known, and the outlets playback returned for it. */
+  audio(leg: LegName, e: { ref?: Ref; range?: TextRange; voice?: LegName }, outlets: readonly OutletName[], adapterIndex?: number): void {
     if (e.ref === undefined) return;
     const row = rowKey(leg, e.ref);
     const next = this.counts.get(row) ?? 0;
-    const index = speechIndex ?? next;
+    const index = adapterIndex ?? next;
     this.counts.set(row, Math.max(next, index + 1));
     const target = agentTextTarget(this.o.legs, outlets);
     if (target === null) return;

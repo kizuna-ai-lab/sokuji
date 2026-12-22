@@ -80,6 +80,11 @@ export class Conversation {
     this.batch(() => this.dispatch(event));
   }
 
+  /** The number a ref's adapter gives the speech entry L1 holds at `index`: it counts from its first `audio`, L1 from the last clear. */
+  adapterIndex(ref: number, index: number): number {
+    return index + (this.clearedEntries.get(ref) ?? 0);
+  }
+
   /** Applies an audio event and returns its speech entry index (L1's clip identity). */
   applyAudio(event: Extract<AdapterEvent, { kind: 'audio' }>): number | undefined {
     return this.recordAudio(event, event.payload.pcm);

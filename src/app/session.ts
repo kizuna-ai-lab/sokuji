@@ -217,7 +217,7 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
       clear: () => useSpeechReviewStore.getState().clear(),
     },
     playback: {
-      audio: (leg, ref, pcm, voice, facts) => playback?.audio(leg, ref, pcm, voice, facts) ?? [],
+      audio: (leg, ref, pcm, voice, facts, index) => playback?.audio(leg, ref, pcm, voice, facts, index) ?? [],
       held: (held) => playback?.held(held),
       clear: () => playback?.clear(),
       live: (on) => playback?.live(on),

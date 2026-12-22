@@ -257,7 +257,7 @@ describe("OpenAI Realtime's items: karaoke by arrival (ruling 3; choice 9)", () 
     m.items.outputDelta('item_x', 'resp_1', 'Hi');
     m.items.itemDone('item_x');
     m.items.audio('item_x', 'resp_1', pcm(10));
-    expect(last(m.of('audio'))).toEqual({ pcm: pcm(10) });
+    expect(last(m.of('audio'))).toEqual({ pcm: pcm(10), tailOf: expect.any(Number) });
     const n = m.log.length;
     m.items.stop();
     m.items.committed('item_b');
