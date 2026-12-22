@@ -15,24 +15,24 @@ export default function SpeechReviewBar() {
   const item = items[0];
   const runner = getAppSession().runner;
   return (
-    <section className="speech-review" aria-label={t('audioPanel.reviewSpeech', 'Review before speaking')} aria-live="polite">
+    <section className="speech-review" aria-label={t('simpleConfig.reviewSpeech', 'Review before speaking')} aria-live="polite">
       <div className="speech-review__text">
         <div className="speech-review__heading">
-          <span>{t('audioPanel.reviewSpeechTitle', 'Review before speaking')}</span>
+          <span>{t('simpleConfig.reviewSpeechTitle', 'Review before speaking')}</span>
           {items.length > 1 && (
             <span className="speech-review__waiting">
-              {t('audioPanel.reviewSpeechWaiting', '{{count}} waiting', { count: items.length })}
+              {t('simpleConfig.reviewSpeechWaiting', '{{count}} waiting', { count: items.length })}
             </span>
           )}
         </div>
         {item.source && (
           <p className="speech-review__row">
-            <span className="speech-review__label">{t('audioPanel.reviewSpeechHeard', 'Heard')}</span>
+            <span className="speech-review__label">{t('simpleConfig.reviewSpeechHeard', 'Heard')}</span>
             <span className="speech-review__words" dir="auto">{item.source}</span>
           </p>
         )}
         <p className="speech-review__row">
-          <span className="speech-review__label">{t('audioPanel.reviewSpeechWillSpeak', 'Will be spoken')}</span>
+          <span className="speech-review__label">{t('simpleConfig.reviewSpeechWillSpeak', 'Will be spoken')}</span>
           <span className="speech-review__words" dir="auto">{item.translation}</span>
         </p>
       </div>
@@ -40,18 +40,18 @@ export default function SpeechReviewBar() {
         <button
           type="button"
           className="speech-review__button speech-review__button--send"
-          onClick={() => runner.approveSpeech(item.ref)}
+          onClick={() => runner.approveSpeech(item.leg, item.ref)}
         >
           <Check size={14} aria-hidden="true" />
-          {t('audioPanel.reviewSpeechSend', 'Send')}
+          {t('simpleConfig.reviewSpeechSend', 'Send')}
         </button>
         <button
           type="button"
           className="speech-review__button"
-          onClick={() => runner.skipSpeech(item.ref)}
+          onClick={() => runner.skipSpeech(item.leg, item.ref)}
         >
           <X size={14} aria-hidden="true" />
-          {t('audioPanel.reviewSpeechSkip', 'Skip')}
+          {t('simpleConfig.reviewSpeechSkip', 'Skip')}
         </button>
       </div>
     </section>

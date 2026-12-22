@@ -49,7 +49,9 @@ export interface PlaybackPort {
 
 /** One speaker sentence waiting for review: what was heard and what will be spoken. */
 export interface SpeechReviewItem {
-  /** The speaker leg's translation segment ref; its audio waits under this ref. */
+  /** The leg whose row holds the text and the ref; shared voices may read it on the other row. */
+  leg: LegName;
+  /** The translation segment ref on `leg`; its audio waits under this ref. */
   ref: number;
   source: string;
   translation: string;

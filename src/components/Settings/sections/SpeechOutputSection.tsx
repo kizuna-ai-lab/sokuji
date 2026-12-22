@@ -246,8 +246,8 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
         <SettingRow
           id="speech-review-section"
           layout="inline"
-          label={t('audioPanel.reviewSpeech', 'Review before speaking')}
-          tooltip={t('audioPanel.reviewSpeechAid', 'Hold my translated speech and show what was heard and what will be spoken. I choose Send or Skip for each sentence before the meeting hears it.')}
+          label={t('simpleConfig.reviewSpeech', 'Review before speaking')}
+          tooltip={t('simpleConfig.reviewSpeechAid', 'Hold my translated speech and show what was heard and what will be spoken. I choose Send or Skip for each sentence before the meeting hears it.')}
           sub
           switch={{
             checked: reviewSpeech,

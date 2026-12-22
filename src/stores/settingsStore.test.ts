@@ -243,6 +243,27 @@ describe('settingsStore', () => {
       await useSettingsStore.getState().setReviewSpeech(false);
       expect(useSettingsStore.getState().reviewSpeech).toBe(true);
     });
+
+    it('restores the last saved value when overlapping writes both fail', async () => {
+      mockGetSetting.mockImplementation(async (_key: string, fallback: unknown) => fallback);
+      await useSettingsStore.getState().loadSettings();
+      let resolveFirst: (result: { success: boolean }) => void = () => {};
+      let resolveSecond: (result: { success: boolean }) => void = () => {};
+      const first = new Promise<{ success: boolean }>((resolve) => { resolveFirst = resolve; });
+      const second = new Promise<{ success: boolean }>((resolve) => { resolveSecond = resolve; });
+      mockSetSetting
+        .mockImplementationOnce(() => first)
+        .mockImplementationOnce(() => second);
+
+      const savingTrue = useSettingsStore.getState().setReviewSpeech(true);
+      const savingFalse = useSettingsStore.getState().setReviewSpeech(false);
+      expect(useSettingsStore.getState().reviewSpeech).toBe(false);
+
+      resolveFirst({ success: false });
+      resolveSecond({ success: false });
+      await Promise.all([savingTrue, savingFalse]);
+      expect(useSettingsStore.getState().reviewSpeech).toBe(false);
+    });
   });
 
   describe('playback speed', () => {

@@ -289,7 +289,7 @@
   border-top: 1px solid vars.$border-subtle;
   font-size: 12px;
 
-  &__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  &__text { flex: 1; min-width: 0; max-height: 104px; overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; gap: 3px; }
   &__heading { display: flex; align-items: baseline; gap: 8px; font-weight: 600; color: vars.$text-primary; }
   &__waiting { font-weight: 400; color: vars.$text-muted; }
   &__row { margin: 0; display: flex; gap: 6px; align-items: baseline; color: vars.$text-primary; }

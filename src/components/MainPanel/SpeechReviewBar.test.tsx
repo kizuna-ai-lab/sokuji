@@ -25,8 +25,8 @@ describe('SpeechReviewBar', () => {
   it('shows the heard and translated text and sends or skips the first waiting sentence', () => {
     useSpeechReviewStore.setState({
       items: [
-        { ref: 2, source: 'Hello, how are you?', translation: 'こんにちは、お元気ですか？' },
-        { ref: 4, source: 'I am fine.', translation: '元気です。' },
+        { leg: 'speaker', ref: 2, source: 'Hello, how are you?', translation: 'こんにちは、お元気ですか？' },
+        { leg: 'speaker', ref: 4, source: 'I am fine.', translation: '元気です。' },
       ],
     });
     render(<SpeechReviewBar />);
@@ -34,9 +34,9 @@ describe('SpeechReviewBar', () => {
     expect(screen.getByText('こんにちは、お元気ですか？')).toBeInTheDocument();
     expect(screen.getByText('2 waiting')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(approveSpeech).toHaveBeenCalledWith(2);
+    expect(approveSpeech).toHaveBeenCalledWith('speaker', 2);
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
-    expect(skipSpeech).toHaveBeenCalledWith(2);
+    expect(skipSpeech).toHaveBeenCalledWith('speaker', 2);
   });
 
   it('renders nothing while no sentence waits', () => {

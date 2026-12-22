@@ -37,9 +37,9 @@ export interface Runner {
   speakerAudioInUse(): boolean;
   sendText(text: string): void;
   /** Lets a held speaker sentence play (review before speaking). */
-  approveSpeech(ref: number): void;
+  approveSpeech(leg: LegName, ref: number): void;
   /** Drops a held speaker sentence, and any later audio of it (review before speaking). */
-  skipSpeech(ref: number): void;
+  skipSpeech(leg: LegName, ref: number): void;
   /** Empties the conversation, and the queued audio with it. */
   clear(): void;
 }
@@ -345,10 +345,10 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
     // The phase too: `end()` says stopping before the run itself starts ending.
     speakerAudioInUse: () => state.getState().phase === 'running' && (current?.speakerAudioInUse() ?? false),
     sendText: (text) => current?.sendText(text),
-    approveSpeech: (ref) => current?.approveSpeech(ref),
-    skipSpeech: (ref) => current?.skipSpeech(ref),
+    approveSpeech: (leg, ref) => current?.approveSpeech(leg, ref),
+    skipSpeech: (leg, ref) => current?.skipSpeech(leg, ref),
     clear: () => {
-      current?.clearSpeechReview();
+      current?.clearWaitingReview();
       conversation.clear();
       deps.playback.clear();
     },

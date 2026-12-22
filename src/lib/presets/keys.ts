@@ -49,6 +49,7 @@ function fixedKeys(): PresetKey[] {
     { key: LINEUP_KEY, fallback: null },
     { key: PROVIDER_KEY, fallback: '' },
     { key: 'settings.common.textOnly', fallback: c.textOnly },
+    { key: 'settings.common.reviewSpeech', fallback: c.reviewSpeech },
     { key: PARTICIPANT_SPEECH, fallback: null },
     { key: TURN_MODE_KEY, fallback: 'auto' },
     { key: PUSH_KEY, fallback: DEFAULT_PUSH_KEY },

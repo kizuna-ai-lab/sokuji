@@ -316,7 +316,7 @@ export interface SettingsStore {
   // unhandled rejection with the UI already changed.
   setUILanguage: (lang: string) => Promise<void>;
   setTextOnly: (textOnly: boolean) => void;
-  setReviewSpeech: (reviewSpeech: boolean) => void;
+  setReviewSpeech: (reviewSpeech: boolean) => Promise<void>;
   setKeepReplayAudio: (keepReplayAudio: boolean) => Promise<void>;
   setPlaybackSpeedMode: (mode: SpeedMode) => Promise<void>;
   setAutoMaxSpeed: (max: number) => Promise<void>;
@@ -457,6 +457,10 @@ type SpeedField = 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed';
  * were made, and a failed one restores what storage holds, only if no newer write followed it: a stale failure never
  * undoes a newer value.
  */
+/** Set reviewSpeech and the last value storage confirmed; a failed overlapping write restores only that confirmed value. */
+let reviewSpeechSaved: boolean = defaultCommonSettings.reviewSpeech;
+let reviewSpeechLatest = 0;
+
 const speedWrites: Record<SpeedField, { latest: number; pending: number; stored: unknown; tail: Promise<unknown> }> = {
   playbackSpeedMode: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
   autoMaxSpeed: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
@@ -487,13 +491,14 @@ export async function speedSaved(): Promise<void> {
 }
 
 /** The fields a session preset holds that this store keeps. */
-type SessionFields = Pick<SettingsStore, 'provider' | 'textOnly' | 'keepReplayAudio' | 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed' | 'notesAfterSession' | 'liveNotes'>;
+type SessionFields = Pick<SettingsStore, 'provider' | 'textOnly' | 'reviewSpeech' | 'keepReplayAudio' | 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed' | 'notesAfterSession' | 'liveNotes'>;
 
 /** The session fields as `loadSettings` reads them, its defaults and normalisation; what a preset applied reads again. */
 async function readSessionFields(service: Pick<ISettingsService, 'getSetting'>): Promise<SessionFields> {
-  const [provider, textOnly, keepReplayAudio, mode, max, fixed, notesAfterSession, liveNotes] = await Promise.all([
+  const [provider, textOnly, reviewSpeech, keepReplayAudio, mode, max, fixed, notesAfterSession, liveNotes] = await Promise.all([
     service.getSetting('settings.common.provider', defaultCommonSettings.provider),
     service.getSetting('settings.common.textOnly', defaultCommonSettings.textOnly),
+    service.getSetting('settings.common.reviewSpeech', defaultCommonSettings.reviewSpeech),
     service.getSetting('settings.common.keepReplayAudio', defaultCommonSettings.keepReplayAudio),
     service.getSetting<unknown>('settings.common.playbackSpeedMode', defaultCommonSettings.playbackSpeedMode),
     service.getSetting<unknown>('settings.common.autoMaxSpeed', defaultCommonSettings.autoMaxSpeed),
@@ -506,6 +511,7 @@ async function readSessionFields(service: Pick<ISettingsService, 'getSetting'>):
     // A provider the old registry does not hold falls to the inert default (Stage 2 deletion, choice 4).
     provider: ProviderConfigFactory.isProviderSupported(provider) ? provider : Provider.OPENAI,
     textOnly,
+    reviewSpeech: reviewSpeech === true,
     keepReplayAudio,
     playbackSpeedMode: speed.mode,
     autoMaxSpeed: speed.max,
@@ -569,11 +575,10 @@ const useSettingsStore = create<SettingsStore>()(
     },
 
     setReviewSpeech: async (reviewSpeech) => {
-      const previous = get().reviewSpeech;
+      const mine = ++reviewSpeechLatest;
       set({reviewSpeech});
-      if (!await persistSetting('settings.common.reviewSpeech', reviewSpeech)) {
-        set({reviewSpeech: previous});
-      }
+      if (await persistSetting('settings.common.reviewSpeech', reviewSpeech)) reviewSpeechSaved = reviewSpeech;
+      else if (mine === reviewSpeechLatest) set({reviewSpeech: reviewSpeechSaved});
     },
 
     setKeepReplayAudio: async (keepReplayAudio) => {
@@ -860,7 +865,7 @@ const useSettingsStore = create<SettingsStore>()(
         const storedTheme = await service.getSetting<unknown>('settings.common.theme', defaultCommonSettings.theme);
         const theme = isThemeSetting(storedTheme) ? storedTheme : defaultCommonSettings.theme;
         const autoSaveOnStop = await service.getSetting('settings.common.autoSaveOnStop', defaultCommonSettings.autoSaveOnStop);
-        const reviewSpeech = await service.getSetting('settings.common.reviewSpeech', defaultCommonSettings.reviewSpeech) === true;
+        reviewSpeechSaved = sessionFields.reviewSpeech;
         const notesExplained = await service.getSetting('settings.notes.explained', defaultCommonSettings.notesExplained) === true;
         const liveNotesExplained = await service.getSetting('settings.notes.liveExplained', defaultCommonSettings.liveNotesExplained) === true;
         const segmentationMode = SENTENCE_SEGMENTATION_SHOWN
@@ -902,7 +907,6 @@ const useSettingsStore = create<SettingsStore>()(
           uiMode,
           theme,
           autoSaveOnStop,
-          reviewSpeech,
           notesExplained,
           liveNotesExplained,
           diagnosticLogs,
@@ -929,7 +933,9 @@ const useSettingsStore = create<SettingsStore>()(
     },
 
     reloadSessionFields: async () => {
-      set(await readSessionFields(ServiceFactory.getSettingsService()));
+      const fields = await readSessionFields(ServiceFactory.getSettingsService());
+      reviewSpeechSaved = fields.reviewSpeech;
+      set(fields);
     },
 
     clearCache: () => {

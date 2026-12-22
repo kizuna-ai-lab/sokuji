@@ -43,7 +43,10 @@ const API_ERROR_TYPES = ['auth', 'rate_limit', 'network', 'server', 'client'] as
 type ApiErrorType = AnalyticsEvents['api_error']['error_type'];
 type ReconnectChannel = AnalyticsEvents['connection_dropped']['channel'];
 type AudioPayload = Extract<AdapterEvent, { kind: 'audio' }>['payload'];
-interface HeldAudio { leg: LegName; payload: AudioPayload; facts: ClipFacts | undefined }
+type SpeechRangesPayload = Extract<AdapterEvent, { kind: 'speechRanges' }>['payload'];
+interface HeldAudio { payload: AudioPayload; facts: ClipFacts | undefined }
+interface PendingReview { leg: LegName; ref: number; clips: HeldAudio[] }
+const reviewKey = (leg: LegName, ref: number): string => `${leg}:${ref}`;
 
 /** A leg's drop while it reconnects (spec 2026-11-05 reconnect §4.3, §4.5). */
 interface Drop {
@@ -157,10 +160,12 @@ export class Run {
   private readonly speed: PlaybackSpeed;
   /** Whether the speaker's translated speech waits for Send or Skip (`reviewSpeech` needs a port to act on it). */
   private readonly reviewSpeech: boolean;
-  /** Held speaker clips by the speaker leg's translation ref, until Send or Skip. */
-  private readonly reviewHeld = new Map<number, HeldAudio[]>();
-  private readonly reviewApproved = new Set<number>();
-  private readonly reviewSkipped = new Set<number>();
+  /** Held speaker clips by `leg:ref`, until Send or Skip. */
+  private readonly reviewHeld = new Map<string, PendingReview>();
+  /** Speech ranges from the adapter while their clips wait; replayed once the clips are queued. */
+  private readonly reviewRanges = new Map<string, SpeechRangesPayload[]>();
+  private readonly reviewApproved = new Set<string>();
+  private readonly reviewSkipped = new Set<string>();
   /** Each leg reconnecting, from its drop until it is live again, fails, or the run ends. */
   private readonly drops = new Map<LegName, Drop>();
   /** When each leg's connection last came back: a later drop's `since_last_reconnect_ms`. */
@@ -397,7 +402,7 @@ export class Run {
     if (offStretchOff) this.stack.defer('speed stretch-off', offStretchOff);
     const punctuate = this.punctuatorForRun();
     for (const leg of shape.legs) {
-      this.conversations.set(leg, new Conversation({
+      const conversation = new Conversation({
         leg,
         session: this.id,
         languages: contexts[leg]!.direction,
@@ -405,7 +410,11 @@ export class Run {
         punctuate,
         retention: retentionFor(deps.replayAudio?.get() ?? shape.keepReplayAudio),
         onDiagnostic: (d) => reportWarning('SessionRunner', `${leg}: ${d.message}`, { dedupeKey: `conversation:${d.code}` }),
-      }));
+      });
+      this.conversations.set(leg, conversation);
+      // Punctuation fill-in changes L1 without another adapter event: keep the waiting review text in step.
+      const offReviewText = conversation.subscribe(() => { if (this.reviewHeld.size > 0) this.publishReview(); });
+      this.stack.defer('review text watch', offReviewText);
     }
     for (const notice of notices) this.conversations.get(shape.legs[0])!.notice({ severity: 'warning', ...notice });
 
@@ -687,67 +696,94 @@ export class Run {
     this.sessions.get('participant')?.setSpeech?.(on);
   }
 
-  /** Plays one clip, or holds it for review when the speaker's speech waits for Send or Skip. */
+  /** Plays one clip, or holds it for review when its effective voice is the speaker's and review is on. */
   private routeAudio(leg: LegName, payload: AudioPayload, facts: ClipFacts | undefined): void {
     const { ref, pcm, voice } = payload;
-    if (this.reviewSpeech && leg === 'speaker' && ref !== undefined) {
-      if (this.reviewSkipped.has(ref)) return;
-      if (!this.reviewApproved.has(ref)) {
-        const held = this.reviewHeld.get(ref) ?? [];
-        held.push({ leg, payload, facts });
-        this.reviewHeld.set(ref, held);
+    const voiceLeg = voice ?? leg;
+    if (this.reviewSpeech && voiceLeg === 'speaker') {
+      // A clip no sentence owns cannot be reviewed: never let it bypass Send.
+      if (ref === undefined) return;
+      const reviewId = reviewKey(leg, ref);
+      if (this.reviewSkipped.has(reviewId)) return;
+      if (!this.reviewApproved.has(reviewId)) {
+        const pending = this.reviewHeld.get(reviewId) ?? { leg, ref, clips: [] };
+        pending.clips.push({ payload, facts });
+        this.reviewHeld.set(reviewId, pending);
         this.publishReview();
         return;
       }
     }
     // The outlets the clip plays on decide whether, and where, its text goes (spec 2026-11-05 §4.1).
     this.agentTextFeed.audio(leg, payload, this.deps.playback.audio(leg, ref, pcm, voice, facts));
+    if (this.reviewSpeech && ref !== undefined) this.replayRanges(leg, reviewKey(leg, ref));
   }
 
-  /** Publishes the waiting speaker sentences, with the latest source and translation text from L1. */
+  /** Replays buffered speech ranges after their clips were queued; retains them for later clips of the row. */
+  private replayRanges(leg: LegName, key: string): void {
+    const ranges = this.reviewRanges.get(key);
+    if (!ranges) return;
+    for (const payload of ranges) this.agentTextFeed.ranges(leg, payload);
+  }
+
+  /** Publishes the waiting speaker sentences, with the latest source and translation text from each row's L1. */
   private publishReview(): void {
     const port = this.deps.speechReview;
     if (!port) return;
-    const leg = this.conversations.get('speaker')?.snapshot();
-    const sources = leg?.segments.filter((segment) => segment.side === 'source') ?? [];
-    const items = [...this.reviewHeld.keys()].map((ref) => {
-      const translation = leg?.segments.find((segment) => segment.ref === ref && segment.side === 'translation')
-        ?? leg?.segments.find((segment) => segment.ref === ref);
+    const items = [...this.reviewHeld.values()].map(({ leg, ref }) => {
+      const snapshot = this.conversations.get(leg)?.snapshot();
+      const sources = snapshot?.segments.filter((segment) => segment.side === 'source') ?? [];
+      const translation = snapshot?.segments.find((segment) => segment.ref === ref && segment.side === 'translation')
+        ?? snapshot?.segments.find((segment) => segment.ref === ref);
       const source = translation?.origin !== undefined
         ? sources.find((segment) => segment.origin === translation.origin)
         : [...sources].reverse().find((segment) => segment.openedAt <= (translation?.openedAt ?? Infinity));
-      return { ref, source: source?.text ?? '', translation: translation?.text ?? '' };
+      return { leg, ref, source: source?.text ?? '', translation: translation?.text ?? '' };
     });
     port.update(items);
   }
 
-  /** The user lets the waiting sentence's audio play; later clips of its ref go play at once. */
-  approveSpeech(ref: number): void {
+  /** The user lets the waiting sentence's audio play; later clips of its row/ref go play at once. */
+  approveSpeech(leg: LegName, ref: number): void {
     if (this.ending) return;
-    this.reviewApproved.add(ref);
-    const held = this.reviewHeld.get(ref);
-    if (!held) return;
-    this.reviewHeld.delete(ref);
-    for (const { leg, payload, facts } of held) {
+    const key = reviewKey(leg, ref);
+    this.reviewApproved.add(key);
+    const pending = this.reviewHeld.get(key);
+    if (!pending) return;
+    this.reviewHeld.delete(key);
+    for (const { payload, facts } of pending.clips) {
       this.agentTextFeed.audio(leg, payload, this.deps.playback.audio(leg, payload.ref, payload.pcm, payload.voice, facts));
     }
+    // Queue all clips first, then apply the ranges that arrived while they waited.
+    this.replayRanges(leg, key);
     this.publishReview();
   }
 
-  /** The user drops the waiting sentence's audio; later clips of its ref are dropped too. */
-  skipSpeech(ref: number): void {
+  /** The user drops the waiting sentence's audio; later clips of its row/ref are dropped too. */
+  skipSpeech(leg: LegName, ref: number): void {
     if (this.ending) return;
-    this.reviewSkipped.add(ref);
-    this.reviewHeld.delete(ref);
+    const key = reviewKey(leg, ref);
+    this.reviewSkipped.add(key);
+    this.reviewHeld.delete(key);
+    this.reviewRanges.delete(key);
     this.publishReview();
   }
 
-  /** Drops everything waiting for review and tells the bar it is empty. */
-  clearSpeechReview(): void {
+  /** Live Clear: drops waiting clips and remembers their rows as skipped, so later clips stay discarded. */
+  clearWaitingReview(): void {
+    for (const key of this.reviewHeld.keys()) {
+      this.reviewSkipped.add(key);
+      this.reviewRanges.delete(key);
+    }
     this.reviewHeld.clear();
+    this.deps.speechReview?.clear();
+  }
+
+  /** Teardown: drops everything waiting and forgets every decision. */
+  clearSpeechReview(): void {
+    this.clearWaitingReview();
+    this.reviewRanges.clear();
     this.reviewApproved.clear();
     this.reviewSkipped.clear();
-    this.deps.speechReview?.clear();
   }
 
   /** Typed text for the speaker leg, when the transcribing unit takes text. Blank once trimmed: nothing to send, for any provider. */
@@ -910,7 +946,6 @@ export class Run {
     }
     const event = this.namingItsProvider(heard);
     this.conversations.get(leg)?.apply(event);
-    if (this.reviewHeld.size > 0 && (event.kind === 'segmentText' || event.kind === 'segmentClosed')) this.publishReview();
     if (this.ending) return;
     const { analytics } = this;
     const provider = this.providerId;
@@ -928,9 +963,20 @@ export class Run {
         this.routeAudio(leg, event.payload, facts);
         return;
       }
-      case 'speechRanges':
+      case 'speechRanges': {
+        const key = reviewKey(leg, event.payload.ref);
+        if (this.reviewSpeech) {
+          if (this.reviewSkipped.has(key)) return;
+          const queued = this.reviewRanges.get(key) ?? [];
+          queued.push(event.payload);
+          this.reviewRanges.set(key, queued);
+          // Waiting clips are not live yet: apply when they are released (or after their audio).
+          if (!this.reviewHeld.has(key)) this.agentTextFeed.ranges(leg, event.payload);
+          return;
+        }
         this.agentTextFeed.ranges(leg, event.payload);
         return;
+      }
       case 'reconnecting':
         this.agentTextFeed.reconnecting(leg);
         this.reconnecting(leg, event.payload);

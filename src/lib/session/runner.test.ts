@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { AdapterStartError, type AdapterEvents, type StartRequest } from '../contract/adapter';
-import type { Leg } from '../conversation/types';
+import { AdapterStartError, type AdapterEvents, type AdapterSession, type StartRequest } from '../contract/adapter';
+import type { Leg, LegName } from '../conversation/types';
 import type { Punctuator } from '../conversation/fillIn';
 import type { AnyProvider, Readiness } from '../provider/types';
 import type { LeaseContext, RunNotice, SharedSettings } from '../run/types';
@@ -33,6 +33,39 @@ vi.mock('../diagnostics/report', async (importOriginal) => {
 });
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function manualSession(extra: Partial<AdapterSession> = {}): AdapterSession {
+  return {
+    info: { transport: 'manual' },
+    appendAudio() {},
+    appendText() {},
+    beginTurn() {},
+    endTurn() {},
+    cancelTurn() {},
+    stop: async () => {},
+    ...extra,
+  };
+}
+
+/** A provider whose start captures each leg's event sink, so a test emits exact audio/ranges and row attribution. */
+function manualProvider(eventsByLeg: Partial<Record<LegName, AdapterEvents>>, extra: Partial<AdapterSession> = {}) {
+  return withWhole(fakeProvider, FAKE_WHOLE, {
+    start: async (request: StartRequest<unknown, unknown>, events: AdapterEvents) => {
+      const leg: LegName = request.context.direction.source === 'ja' ? 'participant' : 'speaker';
+      eventsByLeg[leg] = events;
+      return manualSession(extra);
+    },
+  });
+}
+
+function emitExchange(events: AdapterEvents, ref: number, source: string, translation: string, origin: string): void {
+  events.segmentOpened({ ref, side: 'source', origin });
+  events.segmentText({ ref, text: source });
+  events.segmentClosed({ ref, origin });
+  events.segmentOpened({ ref: ref + 1, side: 'translation', origin });
+  events.segmentText({ ref: ref + 1, text: translation });
+  events.segmentClosed({ ref: ref + 1, origin });
+}
 
 /** The fake, but its sessions' `stop()` hangs until `finishStop()`: an ending that can outlive its bound. */
 function hangingStop() {
@@ -1942,17 +1975,17 @@ describe('runner — review before speaking', () => {
     const firstRef = 2;
     const secondRef = 4;
     expect(playback.audio).not.toHaveBeenCalled();
-    expect(updates[updates.length - 1]).toEqual([{ ref: firstRef, source: 'Hello, how are you?', translation: 'こんにちは、お元気ですか？' }]);
+    expect(updates[updates.length - 1]).toEqual([{ leg: 'speaker', ref: firstRef, source: 'Hello, how are you?', translation: 'こんにちは、お元気ですか？' }]);
 
     // Send lets the held clip out, and the clips that arrive later for the same sentence play at once.
-    runner.approveSpeech(firstRef);
+    runner.approveSpeech('speaker', firstRef);
     expect(playback.audio.mock.calls.every(([, ref]) => ref === firstRef)).toBe(true);
     clock.advance(10_000);
     expect(playback.audio.mock.calls.filter(([, ref]) => ref === firstRef)).toHaveLength(3);
 
     // The second sentence is held too; Skip drops it and publishes an empty list.
-    expect(updates[updates.length - 1]).toEqual([{ ref: secondRef, source: 'I am fine. Thank you.', translation: '元気です。ありがとう。' }]);
-    runner.skipSpeech(secondRef);
+    expect(updates[updates.length - 1]).toEqual([{ leg: 'speaker', ref: secondRef, source: 'I am fine. Thank you.', translation: '元気です。ありがとう。' }]);
+    runner.skipSpeech('speaker', secondRef);
     expect(playback.audio.mock.calls.filter(([, ref]) => ref === secondRef)).toHaveLength(0);
     expect(updates[updates.length - 1]).toEqual([]);
 
@@ -1965,6 +1998,116 @@ describe('runner — review before speaking', () => {
     await runner.start();
     clock.advance(5000);
     expect(playback.audio.mock.calls.length).toBeGreaterThan(0);
+  });
+
+  it('gates by the effective voice and keeps the originating row leg', async () => {
+    const eventsByLeg: Partial<Record<LegName, AdapterEvents>> = {};
+    const updates: Array<readonly SpeechReviewItem[]> = [];
+    const speechReview = { update: (items: readonly SpeechReviewItem[]) => { updates.push(items); }, clear: vi.fn() };
+    const playbackAudio = vi.fn(() => ['them'] as const);
+    const { runner, playback } = setup({
+      shape: { provider: manualProvider(eventsByLeg), legs: ['speaker', 'participant'], reviewSpeech: true },
+      speechReview,
+      playback: { audio: playbackAudio },
+    });
+    await runner.start();
+    const speaker = eventsByLeg.speaker!;
+    const participant = eventsByLeg.participant!;
+    emitExchange(participant, 10, 'こんにちは', 'Hello', 'p1');
+    emitExchange(speaker, 20, '你好', 'Hello', 's1');
+
+    // A speaker voice reading a participant row is outgoing speech: hold it and keep its row leg.
+    participant.audio({ ref: 11, pcm: new Int16Array(240), voice: 'speaker' });
+    expect(playback.audio).not.toHaveBeenCalled();
+    expect(updates[updates.length - 1]).toEqual([{ leg: 'participant', ref: 11, source: 'こんにちは', translation: 'Hello' }]);
+
+    // A participant voice reading a speaker row is incoming speech: it must not wait for Send.
+    speaker.audio({ ref: 21, pcm: new Int16Array(240), voice: 'participant' });
+    expect(playback.audio.mock.calls[0].slice(0, 4)).toEqual(['speaker', 21, expect.any(Int16Array), 'participant']);
+
+    runner.approveSpeech('participant', 11);
+    expect(playback.audio.mock.calls[1].slice(0, 4)).toEqual(['participant', 11, expect.any(Int16Array), 'speaker']);
+  });
+
+  it('drops unreferenced speaker clips and replays held speech ranges when Send releases them', async () => {
+    const eventsByLeg: Partial<Record<LegName, AdapterEvents>> = {};
+    const agentText = vi.fn(() => true);
+    const updates: Array<readonly SpeechReviewItem[]> = [];
+    const speechReview = { update: (items: readonly SpeechReviewItem[]) => { updates.push(items); }, clear: vi.fn() };
+    const { runner, playback } = setup({
+      shape: { provider: manualProvider(eventsByLeg, { agentText }), reviewSpeech: true },
+      speechReview,
+      playback: { audio: vi.fn(() => ['them'] as const) },
+    });
+    await runner.start();
+    const speaker = eventsByLeg.speaker!;
+    emitExchange(speaker, 1, 'Hi', 'Hello there', 'r1');
+
+    // No ref: cannot be reviewed, so it must not play.
+    speaker.audio({ pcm: new Int16Array(240), range: [0, 5] });
+    speaker.audio({ ref: 2, pcm: new Int16Array(240) });
+    speaker.speechRanges({ ref: 2, ranges: [{ index: 0, range: [0, 11] }] });
+    expect(playback.audio).not.toHaveBeenCalled();
+    expect(agentText).not.toHaveBeenCalled();
+    expect(updates[updates.length - 1]).toEqual([{ leg: 'speaker', ref: 2, source: 'Hi', translation: 'Hello there' }]);
+
+    runner.approveSpeech('speaker', 2);
+    expect(playback.audio).toHaveBeenCalledTimes(1);
+    expect(playback.audio.mock.calls[0].slice(0, 2)).toEqual(['speaker', 2]);
+    expect(agentText).toHaveBeenCalledWith('Hello there', false);
+  });
+
+  it('keeps Skip decisions after a live Clear, so later clips of that sentence stay dropped', async () => {
+    const eventsByLeg: Partial<Record<LegName, AdapterEvents>> = {};
+    const updates: Array<readonly SpeechReviewItem[]> = [];
+    const speechReview = {
+      update: (items: readonly SpeechReviewItem[]) => { updates.push(items); },
+      clear: () => { updates.push([]); },
+    };
+    const { runner, playback } = setup({
+      shape: { provider: manualProvider(eventsByLeg), reviewSpeech: true },
+      speechReview,
+      playback: { audio: vi.fn(() => ['them'] as const) },
+    });
+    await runner.start();
+    const speaker = eventsByLeg.speaker!;
+    emitExchange(speaker, 1, 'Hi', 'Hello', 'c1');
+    speaker.audio({ ref: 2, pcm: new Int16Array(240) });
+    expect(updates[updates.length - 1]).toHaveLength(1);
+
+    runner.clear();
+    expect(playback.clear).toHaveBeenCalled();
+    expect(updates[updates.length - 1]).toEqual([]);
+    speaker.audio({ ref: 2, pcm: new Int16Array(240) });
+    expect(playback.audio).not.toHaveBeenCalled();
+    expect(updates[updates.length - 1]).toEqual([]);
+  });
+
+  it('refreshes held review text when L1 punctuation fill-in lands', async () => {
+    const eventsByLeg: Partial<Record<LegName, AdapterEvents>> = {};
+    const updates: Array<readonly SpeechReviewItem[]> = [];
+    let resolveFill: (text: string) => void = () => {};
+    const fill = new Promise<string | null>((resolve) => { resolveFill = resolve; });
+    const punctuate = () => fill;
+    const speechReview = { update: (items: readonly SpeechReviewItem[]) => { updates.push(items); }, clear: vi.fn() };
+    const { runner } = setup({
+      shape: { provider: manualProvider(eventsByLeg), reviewSpeech: true },
+      speechReview,
+      punctuate,
+    });
+    await runner.start();
+    const speaker = eventsByLeg.speaker!;
+    speaker.segmentOpened({ ref: 1, side: 'source', origin: 'f1' });
+    speaker.segmentText({ ref: 1, text: 'Hello there' });
+    speaker.segmentClosed({ ref: 1, origin: 'f1' });
+    speaker.segmentOpened({ ref: 2, side: 'translation', origin: 'f1' });
+    speaker.segmentText({ ref: 2, text: 'こんにちは' });
+    speaker.audio({ ref: 2, pcm: new Int16Array(240) });
+    expect(updates[updates.length - 1][0].source).toBe('Hello there');
+
+    resolveFill('Hello there.');
+    await runner.conversation.get('speaker')!.settled();
+    expect(updates[updates.length - 1][0].source).toBe('Hello there.');
   });
 });
 
