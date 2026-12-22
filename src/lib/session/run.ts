@@ -810,11 +810,11 @@ export class Run {
     this.publishReview();
   }
 
-  /** The sentence was sent, and still reads as it did then. */
-  private isApproved(leg: LegName, ref: number): boolean {
+  /** The sentence was sent, and still reads as it did then: one L1 no longer has does not. */
+  private isApproved(leg: LegName, ref: number, view?: ReviewView): boolean {
     const approved = this.reviewApproved.get(reviewKey(leg, ref));
     if (approved === undefined) return false;
-    const current = this.reviewView(leg).item(ref);
+    const current = (view ?? this.reviewView(leg)).item(ref);
     return current.source === approved.source && current.translation === approved.translation;
   }
 
@@ -940,6 +940,8 @@ export class Run {
         message: 'Review before speaking skipped waiting sentences because its audio buffer filled; skipped speech is not played.',
       });
     }
+    // Here, not left to the L1 watch: that one publishes only while a sentence still waits.
+    this.publishReview();
   }
 
   /** Reads a leg's L1 once, for as many of its sentences as the caller asks about. */
@@ -1008,7 +1010,8 @@ export class Run {
   /** The user lets the waiting sentence's audio play; later clips of its row/ref play at once while its reviewed content is unchanged. */
   approveSpeech(leg: LegName, ref: number): void {
     if (this.ending) return;
-    const item = this.reviewView(leg).item(ref);
+    const view = this.reviewView(leg);
+    const item = view.item(ref);
     if (!item.ready) return;
     const key = reviewKey(leg, ref);
     if (this.reviewSkipped.has(key)) return;
@@ -1021,7 +1024,7 @@ export class Run {
     let unmatched = false;
     for (const { payload, facts, entry, after } of pending.clips) {
       // It may be the end of the sentence before, and that one was not sent: it cannot play, and the user is told.
-      if (after != null && !this.reviewApproved.has(reviewKey(leg, after))) {
+      if (after != null && !this.isApproved(leg, after, view)) {
         unmatched = true;
         continue;
       }

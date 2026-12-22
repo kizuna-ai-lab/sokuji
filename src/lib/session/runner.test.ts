@@ -2695,6 +2695,45 @@ describe('runner — review before speaking', () => {
     expect(updates[updates.length - 1]).toEqual([]);
   });
 
+  it('does not play an unowned clip with the next sentence when the sent one before it changed since', async () => {
+    const { runner, speaker, played, codes } = await reviewing();
+    emitExchange(speaker, 1, 'Hi', 'Hello', 'r1');
+    speaker.audio({ ref: 2, pcm: clip(1000) });
+    runner.approveSpeech('speaker', 2);
+    speaker.audio({ pcm: clip(1500) });
+    speaker.segmentText({ ref: 2, text: 'Hello, world' });
+    emitExchange(speaker, 3, 'Bye', 'Goodbye', 'r2');
+    speaker.audio({ ref: 4, pcm: clip(2000) });
+    runner.approveSpeech('speaker', 4);
+    expect(played()).toEqual([1000, 2000]);
+    expect(codes()).toEqual(['review_audio_unmatched']);
+  });
+
+  it('does not play an unowned clip with the next sentence when L1 no longer has the sent one before it', async () => {
+    const { runner, speaker, played, codes } = await reviewing();
+    emitExchange(speaker, 1, 'Hi', 'Hello', 'r1');
+    speaker.audio({ ref: 2, pcm: clip(1000) });
+    runner.approveSpeech('speaker', 2);
+    speaker.audio({ pcm: clip(1500) });
+    // L1 alone: the runner's Clear would also mark the sentence skipped.
+    runner.conversation.get('speaker')!.clear();
+    emitExchange(speaker, 3, 'Bye', 'Goodbye', 'r2');
+    speaker.audio({ ref: 4, pcm: clip(2000) });
+    runner.approveSpeech('speaker', 4);
+    expect(played()).toEqual([1000, 2000]);
+    expect(codes()).toEqual(['review_audio_unmatched']);
+  });
+
+  it('empties the waiting list when a clip no sentence owns pushes the last one out of a full buffer', async () => {
+    const { speaker, waiting, codes } = await reviewing();
+    emitExchange(speaker, 1, 'Hi', 'Hello', 'r1');
+    speaker.audio({ ref: 2, pcm: clip(1000) });
+    expect(waiting()).toEqual([2]);
+    speaker.audio({ pcm: new Int16Array(MAX_PENDING_REVIEW_BYTES / 2).fill(1500) });
+    expect(waiting()).toEqual([]);
+    expect(codes()).toEqual(['review_audio_expired']);
+  });
+
   it('forgets unowned clips on a Clear', async () => {
     const { runner, speaker, waiting } = await reviewing();
     speaker.audio({ pcm: clip(500) });
