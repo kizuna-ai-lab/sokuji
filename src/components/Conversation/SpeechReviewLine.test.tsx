@@ -67,6 +67,18 @@ describe('SpeechReviewLine', () => {
     expect(document.activeElement).toBe(container.querySelector('[data-review-oldest]'));
   });
 
+  it('reads out a waiting sentence\'s changes, not what became of a decided one', () => {
+    store().update([item(1, false)]);
+    render(<SpeechReviewLine id="s1" controls={controls} />);
+    const label = screen.getByText('Still translating');
+    expect(label).toHaveAttribute('aria-live', 'polite');
+    act(() => { store().update([item(1)]); });
+    // The same element: one put in with its words is not read out.
+    expect(screen.getByText('Waiting for your OK')).toBe(label);
+    act(() => { store().outcome('s1', 'queued'); store().update([]); });
+    expect(screen.getByText('Sent')).not.toHaveAttribute('aria-live');
+  });
+
   it('leaves the focus alone after a click', () => {
     store().update([item(1), item(2)]);
     approveSpeech.mockImplementation(() => { store().update([item(2)]); });

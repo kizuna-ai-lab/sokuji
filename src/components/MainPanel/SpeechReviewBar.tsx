@@ -1,9 +1,10 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSpeechReviewStore } from '../../stores/speechReviewStore';
 import { getAppSession } from '../../app/session';
 import { SpeechReviewActions, type SpeechReviewControls } from '../Conversation/SpeechReviewActions';
 import { SpeechReviewState } from '../Conversation/SpeechReviewState';
+import { carryReviewFocus, useCarriedReviewFocus } from '../Conversation/reviewFocus';
 
 /** Skip and Send on this page's run. One object: a row re-renders when it changes. */
 export const reviewControls: SpeechReviewControls = {
@@ -20,10 +21,12 @@ export default function SpeechReviewBar() {
   const { t } = useTranslation();
   const stateId = useId();
   const items = useSpeechReviewStore((s) => s.items);
-  if (items.length === 0) return null;
+  const bar = useRef<HTMLElement>(null);
   const item = items[0];
+  useCarriedReviewFocus(bar, item && `${item.leg}:${item.ref}`);
+  if (!item) return null;
   return (
-    <section className="speech-review" aria-label={t('simpleConfig.reviewSpeech', 'Review before speaking')} aria-live="polite">
+    <section ref={bar} tabIndex={-1} className="speech-review" aria-label={t('simpleConfig.reviewSpeech', 'Review before speaking')} aria-live="polite">
       <div className="speech-review__text">
         <div className="speech-review__heading">
           <SpeechReviewState
@@ -50,7 +53,7 @@ export default function SpeechReviewBar() {
           <span className="speech-review__words" dir="auto">{item.translation}</span>
         </p>
       </div>
-      <SpeechReviewActions controls={reviewControls} reason={stateId} />
+      <SpeechReviewActions controls={reviewControls} reason={stateId} onDecided={carryReviewFocus} />
     </section>
   );
 }

@@ -288,6 +288,7 @@
   background: vars.$bg-surface;
   border-top: 1px solid vars.$border-subtle;
   font-size: 12px;
+  &:focus-visible { outline: 2px solid tk.$color-primary; outline-offset: -2px; }
 
   &__text { flex: 1; min-width: 0; max-height: 104px; overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; gap: 3px; }
   &__heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; }
