@@ -115,6 +115,9 @@ Mock-ups: the Chinese page linked in the task.
 - **Accounts row**: state, masked key, then the setup guide link, which stays as it is.
 - **Accounts row, open**: with one key and no preset, the field as today. Otherwise a radio list of the place's keys, each
   with the presets that use it, Replace and Remove, then a field for another key.
+- **Preset names** are user text and can hold any separator, so they are never joined into a sentence: one chip each,
+  cut with an ellipsis when long; two chips, then "+n" with all the names in its tooltip and accessible name. Replace
+  and Remove show every name.
 - A key is stored when the user presses Validate or Enter, no longer on each keystroke: a keystroke must not create
   entries. A refused key is still kept and shown as refused, as now.
 - **Session and audio**: the masked key beside the service's name on each own-key stage card.
