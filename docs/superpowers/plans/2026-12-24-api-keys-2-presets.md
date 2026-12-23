@@ -63,9 +63,10 @@ export function editPresetValues(change: (values: Readonly<Record<string, unknow
 `presetKeys()` gains `{ key: keyRef(place), fallback: '' }` for each place of an own-key provider; `authMode` of
 `volcengine_ast2` and `palabraai` and `region` of `soniox` leave `OTHER_PAGE_FIELDS`. `providerStore.reload()` reads the
 references again and puts settings and credentials of a provider in one step, so no check sees one without the other.
-`usePresetStore.load()` first awaits `migrateAll(PROVIDERS)`, then gives each preset with no `keyRef(place)` value the
-entry `migrated[place]` names and that entry's `with` (as `settings.<p.settings.key>.<field>`, only where the preset has
-none). A list that changes nothing is not written.
+`usePresetStore.load()` does not wait for the vault, because the system may be asking the user about its keychain. Once
+`migrateAll(PROVIDERS)` is done, each preset with no `keyRef(place)` value is given the entry `migrated[place]` names and
+that entry's `with` (as `settings.<p.settings.key>.<field>`, only where the preset has none). A list that changes nothing
+is not written.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -122,7 +123,8 @@ precedes a write.
 - `replaceKey`: values and `with` change in place, and `with` is written to the settings and to every preset that names
   the entry. When equal to another entry, every reference moves to that one, then this entry goes.
 - `removeKey`: the live reference and the presets' become `''`, then the entry goes.
-- A change of the Soniox region here goes through `requestRegionChange`, so the voice is asked about as today; declined, nothing is stored.
+- A change of the Soniox region here goes through `requestRegionChange`, so the voice is asked about as today; declined,
+  nothing is stored. Its `apply` step puts the region and the key in effect together, and only then is the voice checked.
 
 - [ ] **Step 1: Write the failing tests:** one per row of the spec's §4 table, by name, and:
 
