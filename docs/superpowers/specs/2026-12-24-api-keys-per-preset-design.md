@@ -68,9 +68,11 @@ unknown version, or a damaged one, is never written over.
   `shouldReEncrypt` is honoured by writing the document again.
 - `secrets-read` answers `empty`, `ok` or `unreadable`, and the protection: `os`, or `none` when Linux's backend is
   `basic_text`. With `none` the Accounts page says that this computer has no keyring and the keys are not protected.
-- `unreadable` (keychain locked or refused, another system account): the page says so and offers Try again. Nothing is
-  written over. When the user enters a key anyway, the unreadable file is renamed to `secrets.unreadable.bin` first, and
-  back if the new one cannot be stored. A write that fails leaves the key shown and in use for this launch; the page says it
+- `unreadable` (keychain locked or refused, another system account, another version, damaged): the page says so, naming
+  the keychain only when the system refused, and offers Try again, which also moves the plain keys that waited for the
+  vault. Nothing is written over. When the user enters a key anyway, the new file is written first, the unreadable one is
+  copied to `secrets.unreadable.bin` (`-2`, `-3`, … when there is one) while it stays in its place, and one rename
+  replaces it. A write that fails leaves the key shown and in use for this launch; the page says it
   is not stored and offers Try again.
 
 ### Extension
@@ -133,7 +135,9 @@ All new text in the 30 locales.
 
 ## 6. Migration
 
-At launch, before any provider entry loads, for each place not in `migrated`:
+At launch, for each place that still has plain values (in the extension: that is not in `migrated`). A provider's entry
+loads after its own place is moved; the launch, the preset list and a preset switch do not wait, because the system may
+be asking the user about its keychain:
 
 1. Read the old values as `readProvider` does now, `storedAt.fallbacks` included.
 2. Write an entry with them and `migrated[place]`; read the document back and compare.

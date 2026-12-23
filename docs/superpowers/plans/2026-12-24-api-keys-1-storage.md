@@ -59,7 +59,8 @@ export function parseVault(raw: unknown): VaultDocument | null;      // null: an
 export function sameValues(a: KeyEntry['values'], b: KeyEntry['values']): boolean; // trimmed; an absent field equals ''
 // src/services/vault/backend.ts
 export type VaultProtection = 'os' | 'none' | 'account' | 'plain';   // 'account': the extension
-export type VaultRead = { state: 'ok'; document: VaultDocument; protection: VaultProtection } | { state: 'unreadable' };
+export type VaultRead = { state: 'ok'; document: VaultDocument; protection: VaultProtection }
+  | { state: 'unreadable'; bySystem?: true };                        // bySystem: what encrypts it refused (a locked keychain)
 export interface VaultBackend {
   read(): Promise<VaultRead>;                                        // an empty vault reads as ok with EMPTY_VAULT
   write(next: VaultDocument, before: VaultDocument, options?: { replaceUnreadable?: boolean }): Promise<void>; // rejects on failure
@@ -119,8 +120,9 @@ setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platform = pro
 ```
 
 Reads and writes run one at a time in the main process. `protection` is `none` only when `platform === 'linux'` and
-`getSelectedStorageBackend()` is `basic_text`. A write is refused while the last read found the file unreadable, unless
-`replaceUnreadable`: then the file is renamed to `secrets.unreadable.bin` first. The document is not parsed here and no
+`getSelectedStorageBackend()` is `basic_text`. A write first reads the file and is refused while that is unreadable, unless
+`replaceUnreadable`: then the new file is written, the old one is copied to `secrets.unreadable.bin` (or the next free
+name) while it stays in its place, and one rename replaces it. The document is not parsed here and no
 message repeats its text; `write` refuses text over 1 MB. The renderer backend parses it with `parseVault`; null is
 `unreadable`. `migratedId` is `crypto.randomUUID()`; `removesOld` is true.
 
@@ -160,7 +162,7 @@ test('another window is refused on both channels');
 `write` sets only entries that differ from `before` and removes only those gone from it, so a change made on another
 computer meanwhile is not undone. `migrated` is `secrets.migrated` in `local`. A single damaged item reads as
 `unreadable` for that item only: it is skipped, never written or removed. `onChange` fires for `secrets.key.*` in the
-`sync` area. `lockAreas()` calls `setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })` on both areas where the method
+`sync` area. `closeAreas()` calls `setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })` on both areas where the method
 exists; its failure is a warning, not a refusal to store. `protection` is `account`, `removesOld` false,
 `migratedId(place)` is `migrated-${place}`.
 
@@ -202,6 +204,10 @@ export interface KeyStoreState {
   state: 'loading' | 'ok' | 'unreadable';
   protection: VaultProtection | null;
   document: VaultDocument;
+  /** Unreadable because the system refused. */
+  refusedBySystem: boolean;
+  /** A change of the user's could not be stored; Try again stores it. */
+  unsaved: boolean;
   /** place -> id in use; absent until read, '' for none. */
   refs: Readonly<Record<string, string>>;
 }
@@ -212,7 +218,10 @@ export function loadRef(place: string): Promise<string>;     // storage, else th
 export function setRef(place: string, id: string): Promise<boolean>;
 export function entryOf(place: string): KeyEntry | null;     // what the reference names
 export function entriesOf(place: string): readonly KeyEntry[];
-export function changeVault(change: (d: VaultDocument) => VaultDocument): Promise<boolean>; // read-modify-write under the lock
+/** Read-modify-write under the lock. `after`: what follows once it is stored; `safe`: nothing is lost when it is not. */
+export function changeVault(change: (d: VaultDocument) => VaultDocument, options?: { after?(): Promise<boolean>; safe?: boolean }): Promise<boolean>;
+export function landVault(): Promise<boolean>;               // writes again what did not land
+export function setKeysLocked(now: boolean): void;           // a run is on, or over
 ```
 
 `changeVault` shows the change in memory at once and queues the write; writes land in order. In `unreadable` it passes
@@ -220,14 +229,15 @@ export function changeVault(change: (d: VaultDocument) => VaultDocument): Promis
 report without values, answers false, and stays in memory for this launch.
 
 `providerStore`:
-- `readProvider` awaits `loadVault()` and `loadRef(place)`, and fills each `credentials.keys` field from `entryOf`, `''` where absent.
+- `load` awaits `loadVault()` and `loadRef(place)` (`readKey`) before it reads the settings, and `credentialsOf` fills each
+  `credentials.keys` field from `entryOf`, `''` where absent.
 - `setCredential(p, key, value)` keeps its signature. It changes the entry in use in place, or makes one
   (`crypto.randomUUID()`, `with` = the current values of `boundSettings`) and sets the reference. When every value is
   empty the entry is removed and the reference is `''`.
 - `unsaved` holds a retry per key (`() => Promise<boolean>`), so `flush` waits for vault writes and answers for them.
 - One subscription to `useKeyStore`: when a loaded provider's resolved values changed, its `credentials` are put and its
   readiness forgotten. This replaces the sync between providers of one place, and applies another computer's change. A
-  backend change heard while `currentRunPhase() !== 'idle'` is read when the run ends.
+  backend change heard while a run is on (`setKeysLocked`) is read when the run ends.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -267,25 +277,29 @@ it('applies another computer\'s change only once the session ended');
 // ISettingsService
 removeSettings(keys: readonly string[]): Promise<SettingsOperationResult>;   // both areas in the extension
 // migrate.ts
-/** Moves one place's plain keys into the vault, once per launch; answers the values to use this launch when it could not. */
-export function migratePlace(p: AnyProvider): Promise<Readonly<Record<string, string>> | null>;
+/** Moves one place's plain keys into the vault, once per launch. A key that could not be stored is used from memory. */
+export function migratePlace(p: AnyProvider): Promise<void>;
 export function migrateAll(providers: readonly AnyProvider[]): Promise<void>;
+export function retryKeys(providers: readonly AnyProvider[]): Promise<void>;  // Try again: reads the vault, then moves what waited
+export function awaitsKeys(p: AnyProvider): boolean;                          // its place is still being moved: a switch does not wait for it
+export function removeOldValues(p: AnyProvider): Promise<boolean>;
 export function oldCredentialKeys(p: AnyProvider): string[];                 // the place's keys, then the fallbacks'
 ```
 
-`readProvider` awaits `migratePlace(p)` before it resolves, so no load order matters. `loadSessionStores` also calls
-`migrateAll(PROVIDERS)`, so a service nobody opens leaves plain storage too. The extension runs steps 1–4 only for a
+`readKey` awaits `migratePlace(p)` first, so no load order matters. `loadSessionStores` also calls
+`migrateAll(PROVIDERS)`, without waiting for it, so a service nobody opens leaves plain storage too. The extension runs steps 1–4 only for a
 place not in `migrated`; the desktop, whenever plain values are there (a downgrade can write new ones):
 
 1. Read the old values, strict, with today's `storedAt.fallbacks` rule and text conversion (move that code here).
-   All empty: record `migrated[place] = ''`, touch no reference, stop.
+   All empty: record nothing, touch no reference, stop (the desktop removes plain values that are cleared).
 2. An entry of the place with the same values is used; else, in the extension, an existing `migrated-<place>` is used as
    it is; else a new entry (`with` = the stored values of `boundSettings`, those never stored left out).
    Write it with `migrated[place]`.
 3. Read the backend again; the entry must equal the old values (or be the one kept as it is). Then `setRef`.
 4. `removesOld`: `removeSettings(oldCredentialKeys(p))`.
 
-Any failure: one report, old values stay stored and are the ones used this launch. `unreadable`: nothing is migrated.
+Any failure: one report, old values stay stored and are the ones used this launch. `unreadable`: nothing is migrated,
+until Try again reads the vault.
 In the extension, removing an entry (Task 4) also removes `oldCredentialKeys`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -315,10 +329,12 @@ it('migrates nothing while the vault is unreadable');
 - Create: `src/components/SettingsPage/VaultNotice.tsx`, `src/components/SettingsPage/VaultNotice.test.tsx`
 - Modify: `src/components/SettingsPage/AccountsCategory.tsx` (above the rows), `src/components/SetupWizard/steps/StepCredentials.tsx`, `src/locales/*/translation.json` (30), `docs/privacy-policy.html`
 
-**Interfaces — Consumes:** `useKeyStore`, `retryVault`.
+**Interfaces — Consumes:** `useKeyStore`, `retryKeys`, `landVault`.
 
 Copy (en):
-- `settingsPage.accounts.vaultUnreadable`: "Your saved keys could not be read: the system's keychain is locked or refused. They are still there."
+- `settingsPage.accounts.vaultUnreadable`: "Your saved keys could not be read: the system's keychain is locked or refused. They are still there." (the system refused)
+- `settingsPage.accounts.vaultUnreadableOther`: "Your saved keys could not be read. They are still there." (anything else)
+- `settingsPage.accounts.vaultUnsaved`: "Your last change to the keys could not be saved. If you close Sokuji now, it is lost."
 - `settingsPage.accounts.vaultRetry`: "Try again"
 - `settingsPage.accounts.vaultUnprotected`: "This computer has no keyring, so the keys saved here are not protected by the system."
 - `setup.credentials.ownKeyDescExtension`: "This key is stored in your browser and, when Chrome sync is on, in your Google account. The app calls the provider straight from here; the key never reaches Kizuna AI. You pay the provider for what you use."
@@ -327,7 +343,7 @@ The two sentences of `privacy-policy.html` (lines 114 and 193) say what is true 
 desktop; browser storage, synced with the user's Google account when Chrome sync is on, in the extension. The website's
 `/privacy` page is in kizuna-ai-lab/sokuji-backend: draft its change and ask the owner before a pull request there.
 
-- [ ] **Step 1: Write the failing tests:** unreadable shows the sentence, and Try again calls `retryVault` and the notice goes when it reads; `none` shows the keyring line; `os`, `account` and `plain` show nothing; the wizard shows the extension's sentence only when `isExtension()`; every catalog has the four keys.
+- [ ] **Step 1: Write the failing tests:** unreadable shows the sentence, and Try again reads the vault and the notice goes when it reads; `none` shows the keyring line; `os`, `account` and `plain` show nothing; the wizard shows the extension's sentence only when `isExtension()`; every catalog has every key.
 - [ ] **Step 2:** `npx vitest run src/components/SettingsPage src/components/SetupWizard src/locales` → FAIL
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Same command → PASS
@@ -350,7 +366,7 @@ desktop; browser storage, synced with the user's Google account when Chrome sync
 
 ## As built
 
-Where the work differs from the tasks above, and why:
+The tasks above are kept in step with the code. What changed on the way, and why:
 
 - Tasks 4 and 5 landed as one commit: once credentials come from the vault, the providers' tests need the migration.
 - `migrated` holds nothing for a place that had nothing to move: a new user's computer writes no vault file and does not
