@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EMPTY_VAULT, type VaultDocument } from '../../lib/keys/types';
+import { RefusedBySystem } from './backend';
 import { desktopBackend } from './desktopBackend';
 
 const doc: VaultDocument = { version: 1, migrated: {}, keys: [{ id: 'a', place: 'gemini', values: { apiKey: 'k' }, with: {} }] };
@@ -26,6 +27,10 @@ describe('desktopBackend', () => {
     expect(invoke).toHaveBeenCalledWith('secrets-write', { text: JSON.stringify(doc), replaceUnreadable: true });
     await expect(over({ ok: false, error: 'refused' }).b.write(doc, EMPTY_VAULT)).rejects.toThrow('refused');
     await expect(over(undefined).b.write(doc, EMPTY_VAULT)).rejects.toThrow();
+  });
+  it('tells a write the system would not encrypt', async () => {
+    await expect(over({ ok: false, error: 'refused', cause: 'system' }).b.write(doc, EMPTY_VAULT)).rejects.toBeInstanceOf(RefusedBySystem);
+    await expect(over({ ok: false, error: 'refused' }).b.write(doc, EMPTY_VAULT)).rejects.not.toBeInstanceOf(RefusedBySystem);
   });
   it('never writes over a document of another version unless told to', async () => {
     const invoke = vi.fn(async (c: string, _d?: unknown) => (c === 'secrets-read' ? { ok: true, state: 'ok', text: '{"version":2}', protection: 'os' } : { ok: true }));

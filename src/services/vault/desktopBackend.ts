@@ -1,5 +1,5 @@
 import { EMPTY_VAULT, parseVault } from '../../lib/keys/types';
-import type { VaultBackend, VaultProtection, VaultRead } from './backend';
+import { RefusedBySystem, type VaultBackend, type VaultProtection, type VaultRead } from './backend';
 
 type Invoke = (channel: string, data?: unknown) => Promise<unknown>;
 
@@ -7,7 +7,8 @@ type Invoke = (channel: string, data?: unknown) => Promise<unknown>;
 type ReadAnswer =
   | { ok: true; state: 'empty' | 'ok' | 'unreadable'; text?: string; cause?: 'file' | 'system'; protection: VaultProtection }
   | { ok: false; error: string };
-type WriteAnswer = { ok: true } | { ok: false; error: string };
+/** `cause: 'system'`: the system would not encrypt the keys. */
+type WriteAnswer = { ok: true } | { ok: false; error: string; cause?: 'system' };
 
 /** The desktop's vault: a file the system encrypts, read and written by the main process. */
 export function desktopBackend(invoke: Invoke): VaultBackend {
@@ -35,7 +36,10 @@ export function desktopBackend(invoke: Invoke): VaultBackend {
       const replaceUnreadable = options?.replaceUnreadable === true;
       if (foreign && !replaceUnreadable) throw new Error('the stored keys are of another version or damaged');
       const answer = (await invoke('secrets-write', { text: JSON.stringify(next), replaceUnreadable })) as WriteAnswer | undefined;
-      if (!answer?.ok) throw new Error(answer?.error ?? 'the desktop app did not answer');
+      if (!answer?.ok) {
+        const message = answer?.error ?? 'the desktop app did not answer';
+        throw answer?.cause === 'system' ? new RefusedBySystem(message) : new Error(message);
+      }
       foreign = false;
     },
     removesOld: true,

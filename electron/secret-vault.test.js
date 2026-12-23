@@ -210,6 +210,14 @@ describe('what the page is told', () => {
     expect(existsSync(file)).toBe(false);
   });
 
+  it('says when the system would not encrypt the keys, apart from a file that could not be written', async () => {
+    const refused = systemStorage({ encryptStringAsync: async () => { throw new Error('User canceled'); } });
+    expect(await setup({ safeStorage: refused }).write({ text: TEXT })).toEqual({ ok: false, error: 'The keys could not be stored.', cause: 'system' });
+    expect(existsSync(file)).toBe(false);
+    const full = { ...fsPromises, writeFile: async () => { throw Object.assign(new Error('no space'), { code: 'ENOSPC' }); } };
+    expect(await setup({ fs: full }).write({ text: TEXT })).toEqual({ ok: false, error: 'The keys could not be stored.' });
+  });
+
   it('never repeats a key in an error', async () => {
     const failing = systemStorage({ encryptStringAsync: async (t) => { throw new Error(`cannot encrypt ${t}`); } });
     expect(JSON.stringify(await setup({ safeStorage: failing }).write({ text: TEXT }))).not.toContain('sk-secret');

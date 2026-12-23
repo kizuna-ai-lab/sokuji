@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { EMPTY_VAULT } from '../../lib/keys/types';
-import { setVaultBackend, type VaultProtection, type VaultRead } from '../../services/vault/backend';
+import { RefusedBySystem, setVaultBackend, type VaultProtection, type VaultRead } from '../../services/vault/backend';
 import { memoryBackend } from '../../services/vault/memoryBackend';
 import { changeVault, loadVault } from '../../stores/keyStore';
 import { VaultNotice } from './VaultNotice';
@@ -10,25 +10,43 @@ import { VaultNotice } from './VaultNotice';
 let read: VaultRead;
 const ok = (protection: VaultProtection): VaultRead => ({ state: 'ok', document: EMPTY_VAULT, protection });
 
-beforeEach(() => { setVaultBackend({ ...memoryBackend(), read: async () => read }); });
-afterEach(() => cleanup());
+const invoke = vi.fn(async (_channel: string) => undefined);
+beforeEach(() => {
+  setVaultBackend({ ...memoryBackend(), read: async () => read });
+  invoke.mockClear();
+  Object.assign(window, { electron: { invoke } });
+});
+afterEach(() => { cleanup(); Reflect.deleteProperty(window, 'electron'); });
 
 describe('the notice about the saved keys', () => {
-  it('says they could not be read, and goes once Try again reads them', async () => {
+  it('says the keychain kept them from being read, and that a restart asks it again', async () => {
     read = { state: 'unreadable', bySystem: true };
     await loadVault();
     render(<VaultNotice />);
-    expect(screen.getByRole('status')).toHaveTextContent("Your saved keys could not be read: the system's keychain is locked or refused. They are still there.");
+    expect(screen.getByRole('status')).toHaveTextContent("Your saved keys could not be read: the system's keychain is locked or refused. They are still there. The system is asked again when Sokuji restarts.");
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Restart Sokuji' }));
+    expect(invoke).toHaveBeenCalledWith('relaunch-app');
+  });
+
+  it('names no keychain when that is not what kept them from being read, and goes once Try again reads them', async () => {
+    read = { state: 'unreadable' };
+    await loadVault();
+    render(<VaultNotice />);
+    expect(screen.getByRole('status').querySelector('p')).toHaveTextContent(/^Your saved keys could not be read\. They are still there\.$/);
     read = ok('os');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
   });
 
-  it('names no keychain when that is not what kept them from being read', async () => {
-    read = { state: 'unreadable' };
+  it('says the keychain kept a change from being stored, and that a restart asks it again', async () => {
+    read = ok('os');
+    setVaultBackend({ ...memoryBackend(), read: async () => read, write: async () => { throw new RefusedBySystem('refused'); } });
     await loadVault();
+    expect(await changeVault((d) => d)).toBe(false);
     render(<VaultNotice />);
-    expect(screen.getByRole('status').querySelector('p')).toHaveTextContent(/^Your saved keys could not be read\. They are still there\.$/);
+    expect(screen.getByRole('status')).toHaveTextContent("Your last change to the keys could not be saved: the system's keychain is locked or refused. If you close Sokuji now, it is lost. The system is asked again when Sokuji restarts.");
+    expect(screen.getByRole('button', { name: 'Restart Sokuji' })).toBeInTheDocument();
   });
 
   it('says that a change was not stored, and goes once Try again stores it', async () => {
@@ -63,7 +81,8 @@ describe('the notice about the saved keys', () => {
     const root = 'src/locales';
     for (const lang of readdirSync(root).filter((f) => statSync(`${root}/${f}`).isDirectory())) {
       const c = JSON.parse(readFileSync(`${root}/${lang}/translation.json`, 'utf8'));
-      for (const text of [c.settingsPage.accounts.vaultUnreadable, c.settingsPage.accounts.vaultUnreadableOther, c.settingsPage.accounts.vaultUnsaved, c.settingsPage.accounts.vaultRetry, c.settingsPage.accounts.vaultUnprotected, c.setup.credentials.ownKeyDescExtension]) {
+      const a = c.settingsPage.accounts;
+      for (const text of [a.vaultUnreadable, a.vaultUnreadableOther, a.vaultUnsaved, a.vaultUnsavedRefused, a.vaultAskedAtRestart, a.vaultRestart, a.vaultRetry, a.vaultUnprotected, a.keyUnreadable, c.setup.credentials.ownKeyDescExtension]) {
         expect(text, lang).toEqual(expect.any(String));
       }
     }

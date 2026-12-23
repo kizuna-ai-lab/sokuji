@@ -13,7 +13,7 @@ const { stored, getSetting, setSetting } = vi.hoisted(() => {
 vi.mock('../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsService: () => ({ getSetting, setSetting }) } }));
 
 import useLogStore from './logStore';
-import { setVaultBackend } from '../services/vault/backend';
+import { RefusedBySystem, setVaultBackend } from '../services/vault/backend';
 import { memoryBackend } from '../services/vault/memoryBackend';
 import { changeVault, entryOf, landVault, loadRef, loadVault, noteKeyChange, refVersion, retryVault, setKeysLocked, setRef, useKeyStore } from './keyStore';
 
@@ -206,6 +206,28 @@ describe('a vault that cannot be read', () => {
     v.lock();
     expect(await changeVault(add(key('c')))).toBe(false);
     expect(v.writes).toHaveLength(1);
+  });
+});
+
+describe('a refusal of the system', () => {
+  it('to store a change is told until a change is stored, a read of no file keeping it', async () => {
+    let refuse = true;
+    const b = use({ ...memoryBackend(doc()), write: async (next: VaultDocument) => { if (refuse) throw new RefusedBySystem('refused'); b.document = next; } });
+    await loadVault();
+    expect(await changeVault(add(key('a')))).toBe(false);
+    expect(useKeyStore.getState()).toMatchObject({ unsaved: true, refusedBySystem: true });
+    await retryVault();
+    expect(useKeyStore.getState().refusedBySystem).toBe(true);
+    refuse = false;
+    expect(await landVault()).toBe(true);
+    expect(useKeyStore.getState()).toMatchObject({ unsaved: false, refusedBySystem: false });
+  });
+
+  it('is not told for a write that failed otherwise', async () => {
+    use({ ...memoryBackend(doc()), write: async () => { throw new Error('no space'); } });
+    await loadVault();
+    expect(await changeVault(add(key('a')))).toBe(false);
+    expect(useKeyStore.getState()).toMatchObject({ unsaved: true, refusedBySystem: false });
   });
 });
 

@@ -66,7 +66,7 @@ test('a computer without a keyring is told that nothing protects the keys', asyn
   await expect(page.getByText('This computer has no keyring, so the keys saved here are not protected by the system.')).toBeVisible();
 });
 
-test('keys that cannot be read are said to be there, and Try again reads them', async ({ launchApp }) => {
+test('keys that cannot be read are said to be there, and a restart reads them again', async ({ launchApp }) => {
   const userData = newUserData();
   const first = await launchApp({ userData, seed: { storage: { ...baseStorage('fake'), 'settings.openai.apiKey': OLD } } });
   await expect.poll(() => plain(first.page)).not.toContain(OLD);
@@ -78,13 +78,20 @@ test('keys that cannot be read are said to be there, and Try again reads them', 
   const second = await launchApp({ userData });
   await second.page.locator('[data-tour="settings-button"]').click();
   await second.page.getByRole('button', { name: 'Accounts and keys' }).first().click();
-  const notice = second.page.getByText("Your saved keys could not be read: the system's keychain is locked or refused. They are still there.");
-  await expect(notice).toBeVisible();
-  expect(fs.readFileSync(secrets, 'utf8')).toBe('not what the system wrote');
-  fs.writeFileSync(secrets, good);
-  await second.page.getByRole('button', { name: 'Try again' }).click();
-  await expect(notice).toBeHidden();
+  await expect(second.page.getByText("Your saved keys could not be read: the system's keychain is locked or refused. They are still there. The system is asked again when Sokuji restarts.")).toBeVisible();
+  // Asked again in this run, the system would answer as it did: a restart is offered instead.
+  await expect(second.page.getByRole('button', { name: 'Restart Sokuji' })).toBeVisible();
+  await expect(second.page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
   const row = second.page.getByRole('group', { name: 'OpenAI', exact: true });
-  await row.getByRole('button', { name: 'View' }).click();
-  await expect(row.locator('input[type="password"]').first()).toHaveValue(OLD);
+  await expect(row.getByText("Saved key can't be read now")).toBeVisible();
+  expect(fs.readFileSync(secrets, 'utf8')).toBe('not what the system wrote');
+  await second.close();
+
+  fs.writeFileSync(secrets, good);
+  const third = await launchApp({ userData });
+  await third.page.locator('[data-tour="settings-button"]').click();
+  await third.page.getByRole('button', { name: 'Accounts and keys' }).first().click();
+  const again = third.page.getByRole('group', { name: 'OpenAI', exact: true });
+  await again.getByRole('button', { name: 'View' }).click();
+  await expect(again.locator('input[type="password"]').first()).toHaveValue(OLD);
 });

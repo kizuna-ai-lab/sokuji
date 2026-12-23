@@ -20,6 +20,8 @@ import { providerNameKey } from '../../providers/nameKey';
 import { useNativeRunsHere } from '../../lib/lineup/useStagesToNative';
 import { stageProviderId } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
+import { useKeyStore } from '../../stores/keyStore';
+import { placeOf } from '../../lib/keys/types';
 import { useModelStore, useModelStatuses, useStorageUsedMb } from '../../stores/modelStore';
 import { useAccountStore } from '../../stores/accountStore';
 import { useNavigateToSettings } from '../../stores/settingsStore';
@@ -148,6 +150,10 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
       .filter((f) => !f.optional && String(entry?.credentials[f.key] ?? '').trim() === '');
   };
   const keySaved = (p: AnyProvider | undefined) => unfilled(p).length === 0;
+  const vaultUnreadable = useKeyStore((s) => s.state === 'unreadable');
+  const refs = useKeyStore((s) => s.refs);
+  /** A key was chosen for it, among the saved keys that cannot be read now: it is there, not missing. */
+  const keyUnreadable = (p: AnyProvider | undefined) => vaultUnreadable && p !== undefined && Boolean(refs[placeOf(p)]) && !keySaved(p);
 
   const stateOf = (a: Account): string => {
     switch (a.kind) {
@@ -157,6 +163,7 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
           ? t('settingsPage.accounts.signedInBalance', 'Signed in; balance {{amount}}', { amount: formatUsdFloor(balance) })
           : t('settingsPage.accounts.signedIn', 'Signed in');
       case 'key': {
+        if (keyUnreadable(a.provider)) return t('settingsPage.accounts.keyUnreadable', "Saved key can't be read now");
         if (unfilled(a.provider).some((f) => f.key === 'baseUrl')) return t('settingsPage.lineup.state.needsAddress', 'Needs an address');
         if (!keySaved(a.provider)) return t('settingsPage.accounts.needsKey', 'Needs a key');
         // Saved is not working (Rudolf's review of B-11): the row says what the key's check found.
@@ -255,7 +262,7 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
                 <button type="button" className="accounts-row__toggle" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : a.key)}>
                   {isOpen ? t('settingsPage.accounts.hide', 'Hide')
                     // The compatible service is set up by its address first, and its key may be none: it is configured, not keyed.
-                    : a.kind === 'key' && !keySaved(p) ? (p?.id === 'openai_compatible' ? t('settingsPage.accounts.configure', 'Configure') : t('settingsPage.accounts.addKey', 'Add key'))
+                    : a.kind === 'key' && !keySaved(p) && !keyUnreadable(p) ? (p?.id === 'openai_compatible' ? t('settingsPage.accounts.configure', 'Configure') : t('settingsPage.accounts.addKey', 'Add key'))
                       : t('settingsPage.accounts.view', 'View')}
                 </button>
               )}

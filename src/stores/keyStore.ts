@@ -10,12 +10,15 @@ import { describeCause, reportWarning } from '../lib/diagnostics/report';
 import { EMPTY_VAULT, keyRef, type KeyEntry, type VaultDocument } from '../lib/keys/types';
 import { persistSetting } from '../services/persistSetting';
 import { ServiceFactory } from '../services/ServiceFactory';
-import { vaultBackend, type VaultBackend, type VaultProtection } from '../services/vault/backend';
+import { RefusedBySystem, vaultBackend, type VaultBackend, type VaultProtection } from '../services/vault/backend';
 
 export interface KeyStoreState {
   /** Unreadable: keys are stored that could not be read (a locked keychain); none is shown. */
   state: 'loading' | 'ok' | 'unreadable';
-  /** Unreadable because the system refused: its keychain is what to look at. */
+  /**
+   * The system refused to decrypt the keys or to encrypt a change (its keychain locked or refused): it is asked again
+   * only when the app starts again. Cleared by a change it encrypts.
+   */
   refusedBySystem: boolean;
   protection: VaultProtection | null;
   document: VaultDocument;
@@ -95,7 +98,9 @@ async function readVault(): Promise<void> {
   const read = await own.read();
   if (own !== backend) return;
   stored = read.state === 'ok' ? read.document : EMPTY_VAULT;
-  useKeyStore.setState({ state: read.state, refusedBySystem: read.state === 'unreadable' && read.bySystem === true, ...(read.state === 'ok' ? { protection: read.protection } : {}) });
+  // A file read that needed no decryption (none there) says nothing of a refusal.
+  const refused = (read.state === 'unreadable' && read.bySystem === true) || (read.state === 'ok' && useKeyStore.getState().refusedBySystem);
+  useKeyStore.setState({ state: read.state, refusedBySystem: refused, ...(read.state === 'ok' ? { protection: read.protection } : {}) });
   show();
   for (const place of [...unchosen]) await takeOnlyEntry(place);
 }
@@ -222,13 +227,15 @@ async function land(): Promise<boolean> {
     await (locks ? locks.request(VAULT_LOCK, write) : write());
   } catch (error) {
     report('Could not store the keys', error);
-    if (own === backend) useKeyStore.setState({ unsaved: pending.some((p) => !p.safe) });
+    if (own === backend) {
+      useKeyStore.setState((s) => ({ unsaved: pending.some((p) => !p.safe), refusedBySystem: s.refusedBySystem || error instanceof RefusedBySystem }));
+    }
     return false;
   }
   if (own !== backend) return true;
   pending = pending.slice(batch.length);
   following.push(...batch.flatMap((p) => (p.after ? [p.after] : [])));
-  useKeyStore.setState({ unsaved: false });
+  useKeyStore.setState({ unsaved: false, refusedBySystem: false });
   if (useKeyStore.getState().state !== 'ok') await readVault();
   else show();
   return follow();
