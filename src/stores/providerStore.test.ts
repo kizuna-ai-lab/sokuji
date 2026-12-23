@@ -827,6 +827,14 @@ describe('flush', () => {
 });
 
 // A session preset applied: its values are written, then every loaded entry reads storage again.
+describe('while the system has not answered for the keys', () => {
+  it('the settings are read all the same: a preset is made and switched without them', async () => {
+    setVaultBackend({ ...memoryBackend(), read: () => new Promise<never>(() => {}) });
+    stored.set('settings.probe.count', 7);
+    expect(await readStoredSettings(probe as AnyProvider, { strict: true })).toMatchObject({ count: 7 });
+  });
+});
+
 describe('reload', () => {
   const voiced = stubProvider('x', {
     speech: 'never',

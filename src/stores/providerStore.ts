@@ -182,11 +182,21 @@ export function loadedProvider(id: string): AnyProvider | undefined {
   return loadedProviders.get(id);
 }
 
+/** `p`'s key, moved into the vault where an older version stored it plainly, is there to be read (`credentialsOf`). */
+async function readKey(p: AnyProvider): Promise<void> {
+  if (p.credentials.keys.length === 0) return;
+  await migratePlace(p);
+  await loadVault();
+  await loadRef(placeOf(p));
+}
+
 /**
- * What storage holds for `p`: its settings as `migrate` makes them, and its credentials. Nothing set, nothing written.
- * Asked `strict`, every read is: one that fails rejects instead of answering its default.
+ * `p`'s settings exactly as `load` makes them: each field with its default, the legacy keys, then `migrate` with the
+ * credentials known so far. Nothing set, nothing written. `load` and `reload` read through it, so the three agree. Asked
+ * `strict`, a read that fails rejects (a session preset is never made or compared from defaults standing in for it).
+ * It does not wait for the key: the system may be asking the user to unlock the keychain.
  */
-async function readProvider(p: AnyProvider, options?: GetSettingOptions): Promise<{ settings: Record<string, unknown>; credentials: Record<string, string> }> {
+export async function readStoredSettings(p: AnyProvider, options?: GetSettingOptions): Promise<Record<string, unknown>> {
   const service = ServiceFactory.getSettingsService();
   const read = <T,>(key: string, defaultValue: T): Promise<T> =>
     (options ? service.getSetting(key, defaultValue, options) : service.getSetting(key, defaultValue));
@@ -196,26 +206,15 @@ async function readProvider(p: AnyProvider, options?: GetSettingOptions): Promis
   // Every value is read with a default of its own type: getSetting returns
   // a stored string untouched only when the default is a string, and
   // JSON-parses it otherwise — a key "123456" would come back a number.
-  const [values, , legacyValues] = await Promise.all([
+  const [values, legacyValues] = await Promise.all([
     Promise.all(fields.map((f) => read<unknown>(storageKey(p, f), defaults[f]))),
-    p.credentials.keys.length > 0 ? migratePlace(p).then(loadVault).then(() => loadRef(placeOf(p))) : undefined,
     // No default: `undefined` tells "never stored" from "stored as the default" (F5).
     Promise.all(legacyKeys.map((k) => read<unknown>(legacyStorageKey(p, k), undefined))),
   ]);
   const stored = Object.fromEntries(fields.map((f, i) => [f, values[i]]));
-  const credentials = credentialsOf(p);
+  if (!p.settings.migrate) return stored;
   const legacy = Object.fromEntries(legacyKeys.map((k, i) => [k, legacyValues[i]]));
-  const settings = p.settings.migrate ? p.settings.migrate(stored, { legacy, credentials }) as Record<string, unknown> : stored;
-  return { settings, credentials };
-}
-
-/**
- * `p`'s settings exactly as `load` makes them: each field with its default, the legacy keys, then `migrate` with the
- * stored credentials. Nothing set, nothing written. `load` and `reload` read through it, so the three agree. Asked
- * `strict`, a read that fails rejects (a session preset is never made or compared from defaults standing in for it).
- */
-export async function readStoredSettings(p: AnyProvider, options?: GetSettingOptions): Promise<Record<string, unknown>> {
-  return (await readProvider(p, options)).settings;
+  return p.settings.migrate(stored, { legacy, credentials: credentialsOf(p) }) as Record<string, unknown>;
 }
 
 /** The global pair as stored: '' for a side never picked. Asked `strict`, a read that fails rejects. */
@@ -278,8 +277,9 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
   const readSinceReload = async (p: AnyProvider) => {
     for (;;) {
       const generation = reloads;
-      const [read, pair] = await Promise.all([readProvider(p), readStoredPair()]);
-      if (generation === reloads) return { ...read, pair };
+      await readKey(p);
+      const [settings, pair] = await Promise.all([readStoredSettings(p), readStoredPair()]);
+      if (generation === reloads) return { settings, pair };
     }
   };
   const persistPair = (before: LanguagePair | null | undefined, after: LanguagePair) => {
