@@ -167,11 +167,12 @@ describe('session and audio — where the sound goes', () => {
     expect(go("The other side's voice")).toBe('participant');
     expect(go('Virtual mic → the other side')).toBe('speech-other-hears');
     expect(go('My playback device')).toBe('speech-playback');
-    expect(go('Translation the other side hears')).toBe('speech-other-hears');
+    expect(go('Review before speaking')).toBe('speech-review');
     expect(go('I hear it too')).toBe('speech-me-too');
     expect(go('Passthrough')).toBe('speech-passthrough');
     expect(go('Translation I hear')).toBe('speech-i-hear');
     expect(document.getElementById('speech-other-hears-section')).toBe(row('Translation the other side hears'));
+    expect(document.getElementById('speech-review-section')).toBe(row('Review before speaking'));
     expect(document.getElementById('speech-me-too-section')).toBe(row('I hear it too'));
     expect(document.getElementById('speech-passthrough-section')).toBe(row('Passthrough'));
     expect(document.getElementById('speech-i-hear-section')).toBe(row('Translation I hear'));

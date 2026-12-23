@@ -110,7 +110,9 @@ const WARN = { size: 10, gap: 4, nameMax: 74 } as const;
 /**
  * The review box on my row's way out (owner, 2026-12-23): between Speech and the virtual microphone, and before the
  * "I hear it too" branch, since speech held for review plays on neither. A step of its own and not a switch on the line,
- * because the line runs on while it is off. The switch inside, its name's room 4 clear of it and of the edge.
+ * because the line runs on while it is off. It takes the room of that line's name, "Translation the other side hears",
+ * which is not drawn then: above the box it read as Passthrough's or the box's own (owner, 2026-12-23), and the box the
+ * line ends in names the other side and goes to the same setting. The switch inside, its name's room 4 clear of it and of the edge.
  */
 const REVIEW = { x0: 432, x1: 532, switchX: 450, labelX: 499, labelMax: 58 } as const;
 /** Where "I hear it too" leaves my row's way out, and the height it runs at. */
@@ -348,7 +350,7 @@ export function SoundFlow({
           );
         })}
         <Leg name={side === 'mine' ? 'otherHears' : 'iHear'} on={speechPart} d={review ? `M416 ${mid}H${REVIEW.x0}M${REVIEW.x1} ${mid}H553` : `M416 ${mid}H553`} tip={tipRight(OUT_X, mid)}
-          label={side === 'theirs' && conflict === 'blocked-wanted' ? notInEffect : outName} lx={488} ly={side === 'mine' ? y - 3 : mid - 7} max={136}
+          label={side === 'theirs' && conflict === 'blocked-wanted' ? notInEffect : review ? undefined : outName} lx={488} ly={mid - 7} max={136}
           why={side === 'theirs' && conflict === 'blocked-wanted'}
           go={{ target: side === 'mine' ? 'speech-other-hears' : 'speech-i-hear', name: outName, onGo }} />
         {notes && (
@@ -371,9 +373,10 @@ export function SoundFlow({
               label={meTooName} lx={595} ly={EAR.y - 6} max={80}
               go={{ target: 'speech-me-too', name: meTooName, onGo }} />
             {flowSwitch('meToo', 640, 116)}
+            {/* Its name is above its line, as every line's is, and beside its switch: under it, it read as the boxes' (owner, 2026-12-23). */}
             {virtualBus && (
               <Leg name="passthrough" on={intoMic.passthrough} d={`M54 ${y}V14H637V${y - 7}`} tip={tipDown(637, y)}
-                label={`${passthroughName} ${passthroughPercent}%`} lx={350} ly={27} max={140}
+                label={`${passthroughName} ${passthroughPercent}%`} lx={350} ly={9} max={140}
                 go={{ target: 'speech-passthrough', name: passthroughName, onGo }} />
             )}
             {/* Its line runs along the drawing's top edge. */}

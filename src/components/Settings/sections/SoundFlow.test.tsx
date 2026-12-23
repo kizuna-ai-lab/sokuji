@@ -323,6 +323,16 @@ describe('SoundFlow — each row its own side\'s plan', () => {
 
 // B-28: passthrough's volume is on the drawing whether it is on or off, as its row shows it.
 describe('SoundFlow — passthrough volume (B-28)', () => {
+  // Owner, 2026-12-23: between its line and the boxes below, a name does not say whose it is.
+  it("writes every line's name above its own line", () => {
+    const { container } = render(<SoundFlow {...ALL_ON} />);
+    for (const [name, line] of [['passthrough', 14], ['otherHears', 51], ['iHear', 181], ['meToo', 90]] as const) {
+      const y = Number(leg(container, name).querySelector('text')!.getAttribute('y'));
+      expect(line - y, name).toBeGreaterThan(3);
+      expect(line - y, name).toBeLessThan(10);
+    }
+  });
+
   it('names passthrough with its volume while it is off too', () => {
     const { container } = render(<SoundFlow {...ALL_ON} passthroughOn={false} passthroughPercent={25} />);
     expect(leg(container, 'passthrough')).toHaveClass('is-off');
@@ -486,6 +496,15 @@ describe('SoundFlow — the switches on the lines', () => {
       expect(Number(/^M([\d.]+)/.exec(d(container, 'meToo'))![1])).toBeGreaterThan(right);
       expect(d(container, 'otherHears')).toBe(`M416 51H${left}M${right} 51H553`);
       expect(reviewBox(container)).toHaveClass('is-on');
+    });
+
+    // Owner, 2026-12-23: above the box the line's name read as Passthrough's. The box it ends in says it and goes there.
+    it("stands in the place of the line's name, which its end still gives a way to", () => {
+      const onGo = vi.fn();
+      const { container } = render(<SoundFlow {...ALL_ON} switches={ALL} onGo={onGo} />);
+      expect(container.textContent).not.toContain('Translation the other side hears');
+      fireEvent.click(screen.getByRole('button', { name: 'Go to the “Virtual mic → the other side” setting' }));
+      expect(onGo).toHaveBeenLastCalledWith('speech-other-hears');
     });
 
     it('is off while review is off, and the line out stays lit', () => {

@@ -18,6 +18,11 @@ owner asked for it on the sound drawing as well, where the other session switche
 
 - **Place.** On my row, after Speech and before the "I hear it too" branch: held speech plays neither into the virtual
   microphone nor on my side. Passthrough is not reviewed, so its line is unchanged.
+- **The line's name** ("Translation the other side hears") is not drawn over the box: squeezed between the box and the
+  Passthrough line it did not say whose it was (owner, 2026-12-23). The box the line ends in names the other side and goes
+  to the same setting. Rejected: more height with the name above the box (it reads as the box's title), and the name
+  under the box (it reads as the box's caption, beside "I hear it too").
+- **Passthrough's name** goes above its line, beside its switch, as every other line's name is above its own.
 - **States.** On: the box is lit. Off: the box is dashed and the line through it stays lit, since the speech is played
   at once. The box is off whenever nothing of mine is spoken.
 - **The switch** is `reviewSpeech` in `sessionSwitches.ts`, the one rule for the drawing, the list and the row: locked in
