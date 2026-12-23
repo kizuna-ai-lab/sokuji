@@ -93,6 +93,7 @@
     "regionNotSupported": "Usługa niedostępna w Twoim regionie. Sprawdź środowisko sieciowe lub wypróbuj innego dostawcę.",
     "sessionActiveNotice": "Ustawienia są zablokowane podczas aktywnej sesji. Zakończ sesję, aby zmienić ustawienia.",
     "realtimeModelNotAvailable": "Model w czasie rzeczywistym nie jest dostępny",
+    "transcriptionModelNotAvailable": "Model transkrypcji na żywo jest niedostępny",
     "modelsFound": "{{count}} modeli dostępnych",
     "volcengineAST2Info": "Informacje o Doubao AST 2.0",
     "volcengineAST2InfoText": "Doubao AST 2.0 zapewnia tłumaczenie symultaniczne mowy na mowę. Tłumaczenie może być wypowiadane sklonowanym głosem mówcy lub głosem wybranym z biblioteki głosów.",
@@ -648,6 +649,10 @@
     "openai_text": {
       "name": "Model tekstowy OpenAI",
       "description": "Tłumaczy dowolną parę języków z Twoim kluczem OpenAI"
+    },
+    "gemini_transcribe": {
+      "name": "Transkrypcja Gemini",
+      "description": "Transkrypcja na żywo z Twoim kluczem Gemini; tłumaczy osobna usługa"
     },
     "gemini_text": {
       "name": "Model tekstowy Gemini",

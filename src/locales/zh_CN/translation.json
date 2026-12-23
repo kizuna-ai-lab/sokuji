@@ -93,6 +93,7 @@
     "regionNotSupported": "该服务在你所在的地区不可用。请检查你的网络环境或尝试其他提供商。",
     "sessionActiveNotice": "会话激活时设置已锁定。请结束会话以修改设置。",
     "realtimeModelNotAvailable": "实时模型不可用",
+    "transcriptionModelNotAvailable": "没有可用的实时转写模型",
     "modelsFound": "找到{{count}}个模型",
     "volcengineAST2Info": "豆包同声传译 2.0 信息",
     "volcengineAST2InfoText": "豆包同声传译 2.0 提供语音到语音的同声传译。译文可以用复刻的说话人声音播放，也可以使用从音色库中选择的音色。",
@@ -648,6 +649,10 @@
     "openai_text": {
       "name": "OpenAI 文本模型",
       "description": "用你的 OpenAI 密钥翻译任意语言对"
+    },
+    "gemini_transcribe": {
+      "name": "Gemini 转写",
+      "description": "用你的 Gemini 密钥实时转写，由另一个服务翻译"
     },
     "gemini_text": {
       "name": "Gemini 文本模型",

@@ -4,10 +4,14 @@ import { allCaps, caps } from '../lineup/catalog';
 import { oldRunOf } from '../lineup/oldRules.testing';
 import { RUN_STAGES } from '../lineup/types';
 import type { LineUp, RunStage } from '../lineup/types';
+import { checkPlan } from './checks';
 import { compose } from './compose';
 import type { ComposeInput } from './compose';
 import type { AnyProvider } from '../provider/types';
 import { sonioxProvider } from '../../providers/soniox/provider';
+import { geminiTranscribeProvider } from '../../providers/gemini_transcribe/provider';
+import { geminiTextProvider } from '../../providers/gemini_text/provider';
+import { edgeProvider } from '../../providers/edge/provider';
 import { transcribesOnly } from './read';
 import { planOf, stubHosts, stubProvider } from './testing';
 import { isRefusal } from './types';
@@ -209,5 +213,36 @@ describe('compose with transcription only', () => {
       const plan = compose({ ...all('soniox'), transcriptionOnly }, real) as RunPlan;
       expect(plan.byStage.translation).toBeDefined();
     }
+  });
+});
+
+describe('compose with Gemini Transcribe, Gemini text and Edge', () => {
+  const providers = [geminiTranscribeProvider, geminiTextProvider, edgeProvider];
+  const given: ComposeInput = { providers, settings: (id) => providers.find((p) => p.id === id)?.settings.defaults };
+  const lineUp = { transcription: 'gemini_transcribe', translation: 'gemini_text', speech: 'edge' };
+
+  it('is three units, one per stage', () => {
+    const plan = compose(lineUp, given) as RunPlan;
+    expect(isRefusal(plan)).toBe(false);
+    expect(plan.units.map((u) => [u.provider.id, u.stages])).toEqual([
+      ['gemini_transcribe', ['transcription']], ['gemini_text', ['translation']], ['edge', ['speech']],
+    ]);
+  });
+
+  it('with transcription only is the transcriber alone', () => {
+    const plan = compose({ ...lineUp, transcriptionOnly: true }, given) as RunPlan;
+    expect(isRefusal(plan)).toBe(false);
+    expect(plan.units.map((u) => [u.provider.id, u.stages])).toEqual([['gemini_transcribe', ['transcription']]]);
+  });
+
+  it('"beside me" with transcription only is refused, as for Soniox', () => {
+    const contexts = { speaker: { direction: { source: 'ja', target: 'en' }, speech: false }, participant: { direction: { source: 'en', target: 'ja' }, speech: false } };
+    const gemini = compose({ ...lineUp, transcriptionOnly: true }, given) as RunPlan;
+    const soniox = compose({ ...all('soniox'), transcriptionOnly: true }, { providers: [sonioxProvider], settings: () => sonioxProvider.settings.defaults }) as RunPlan;
+    for (const plan of [soniox, gemini]) {
+      expect(checkPlan(plan, { accounts: {}, contexts, faceToFaceAsked: true })).toEqual({ refused: 'lineup_face_to_face_transcribing_only', stage: 'transcription' });
+    }
+    // Not asked for, the same plan runs.
+    expect(checkPlan(gemini, { accounts: {}, contexts })).toBeNull();
   });
 });

@@ -11,7 +11,7 @@ export { providerOfTarget, providerTarget } from '../../lib/view/providerTarget'
 /** The OpenAI services share one key, so one row; OpenAI's text models use it too. */
 export const OPENAI_IDS: readonly string[] = ['openai', 'openai_translate', 'openai_live', 'openai_text'];
 /** Gemini Live and Gemini's text models share one key, so one row. */
-export const GEMINI_IDS: readonly string[] = ['gemini', 'gemini_text'];
+export const GEMINI_IDS: readonly string[] = ['gemini', 'gemini_text', 'gemini_transcribe'];
 
 /** The row that holds a provider's key or sign-in: the hosted services are Kizuna AI's sign-in. */
 export function accountKeyOf(providerId: string): string {

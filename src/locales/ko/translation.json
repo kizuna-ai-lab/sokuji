@@ -93,6 +93,7 @@
     "regionNotSupported": "해당 서비스는 귀하의 지역에서 사용할 수 없습니다. 네트워크 환경을 확인하거나 다른 제공업체를 시도해 주세요.",
     "sessionActiveNotice": "세션이 활성 상태일 때 설정이 잠깁니다. 설정을 수정하려면 세션을 종료하세요.",
     "realtimeModelNotAvailable": "실시간 모델을 사용할 수 없습니다",
+    "transcriptionModelNotAvailable": "실시간 받아쓰기 모델을 사용할 수 없습니다",
     "modelsFound": "{{count}}개의 모델 사용 가능",
     "volcengineAST2Info": "Doubao AST 2.0 정보",
     "volcengineAST2InfoText": "Doubao AST 2.0은 음성 대 음성 동시통역을 제공합니다. 번역은 복제한 화자 본인의 목소리로, 또는 음성 라이브러리에서 고른 목소리로 재생할 수 있습니다.",
@@ -648,6 +649,10 @@
     "openai_text": {
       "name": "OpenAI 텍스트 모델",
       "description": "내 OpenAI 키로 어떤 언어 쌍이든 번역"
+    },
+    "gemini_transcribe": {
+      "name": "Gemini 받아쓰기",
+      "description": "내 Gemini 키로 실시간 받아쓰기, 번역은 별도 서비스가 담당"
     },
     "gemini_text": {
       "name": "Gemini 텍스트 모델",

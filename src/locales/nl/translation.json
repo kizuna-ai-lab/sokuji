@@ -93,6 +93,7 @@
     "regionNotSupported": "Service niet beschikbaar in uw regio. Controleer uw netwerkomgeving of probeer een andere provider.",
     "sessionActiveNotice": "Instellingen zijn vergrendeld tijdens een actieve sessie. Beëindig de sessie om instellingen te wijzigen.",
     "realtimeModelNotAvailable": "Realtime model is niet beschikbaar",
+    "transcriptionModelNotAvailable": "Live transcriptiemodel is niet beschikbaar",
     "modelsFound": "{{count}} modellen beschikbaar",
     "volcengineAST2Info": "Doubao AST 2.0-informatie",
     "volcengineAST2InfoText": "Doubao AST 2.0 biedt simultaan tolken van spraak naar spraak. De vertaling kan worden uitgesproken met de gekloonde stem van de spreker of met een stem uit de stemmenbibliotheek.",
@@ -648,6 +649,10 @@
     "openai_text": {
       "name": "OpenAI-tekstmodel",
       "description": "Vertaalt elk talenpaar met je OpenAI-sleutel"
+    },
+    "gemini_transcribe": {
+      "name": "Gemini-transcriptie",
+      "description": "Live transcriptie met je Gemini-sleutel; een aparte dienst vertaalt"
     },
     "gemini_text": {
       "name": "Gemini-tekstmodel",

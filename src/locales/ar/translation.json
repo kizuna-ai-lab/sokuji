@@ -93,6 +93,7 @@
     "regionNotSupported": "الخدمة غير متوفرة في منطقتك. يرجى التحقق من بيئة الشبكة أو تجربة مزود آخر.",
     "sessionActiveNotice": "الإعدادات مؤمنة أثناء نشاط الجلسة. يرجى إنهاء الجلسة لتعديل الإعدادات.",
     "realtimeModelNotAvailable": "نموذج الوقت الفعلي غير متاح",
+    "transcriptionModelNotAvailable": "نموذج النسخ المباشر غير متاح",
     "modelsFound": "{{count}} نماذج متاحة",
     "volcengineAST2Info": "معلومات Doubao AST 2.0",
     "volcengineAST2InfoText": "يوفّر Doubao AST 2.0 ترجمة فورية من الكلام إلى الكلام. يمكن نطق الترجمة بصوت المتحدث المستنسخ أو بصوت مختار من مكتبة الأصوات.",
@@ -648,6 +649,10 @@
     "openai_text": {
       "name": "نموذج نصي من OpenAI",
       "description": "يترجم بين أي لغتين بمفتاح OpenAI الخاص بك"
+    },
+    "gemini_transcribe": {
+      "name": "نسخ Gemini",
+      "description": "نسخ مباشر بمفتاح Gemini الخاص بك، وتتولى خدمة أخرى الترجمة"
     },
     "gemini_text": {
       "name": "نموذج نصي من Gemini",

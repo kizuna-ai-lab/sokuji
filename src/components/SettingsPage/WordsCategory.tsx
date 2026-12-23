@@ -132,7 +132,9 @@ export function WordsCategory({ locked }: CategoryBodyProps) {
         <tbody>
           {Object.entries(WORD_LIMITS).map(([id, limit]) => (
             <tr key={id}>
-              <th scope="row">{SERVICE_NAMES[id] ?? (id === 'text_model'
+              <th scope="row">{SERVICE_NAMES[id] ?? (id === 'gemini_transcribe'
+                ? t('providers.gemini_transcribe.name', 'Gemini Transcribe')
+                : id === 'text_model'
                 // One row for the three text models: each by its own name.
                 ? TEXT_MODEL_PROVIDERS.map((p) => t(`providers.${p}.name`, p)).join(', ')
                 : t('settingsPage.wordList.thisDevice', 'This device'))}</th>

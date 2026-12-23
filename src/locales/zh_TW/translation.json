@@ -93,6 +93,7 @@
     "regionNotSupported": "該服務在你所在的地區不可用。請檢查你的網路環境或嘗試其他提供商。",
     "sessionActiveNotice": "工作階段啟用時設定已鎖定。請結束工作階段以修改設定。",
     "realtimeModelNotAvailable": "即時模型不可用",
+    "transcriptionModelNotAvailable": "沒有可用的即時轉寫模型",
     "modelsFound": "找到 {{count}} 個模型",
     "volcengineAST2Info": "豆包同聲傳譯 2.0 資訊",
     "volcengineAST2InfoText": "豆包同聲傳譯 2.0 提供語音到語音的同聲傳譯。譯文可以用複製的說話者聲音播放，也可以使用從音色庫中選擇的音色。",
@@ -648,6 +649,10 @@
     "openai_text": {
       "name": "OpenAI 文字模型",
       "description": "用你的 OpenAI 金鑰翻譯任意語言組合"
+    },
+    "gemini_transcribe": {
+      "name": "Gemini 轉寫",
+      "description": "用你的 Gemini 金鑰即時轉寫，由另一個服務翻譯"
     },
     "gemini_text": {
       "name": "Gemini 文字模型",

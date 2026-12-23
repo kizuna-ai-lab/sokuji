@@ -24,6 +24,7 @@ export const RELEASED_CAPS: readonly ProviderCaps[] = [
   { id: 'bing', stages: ['translation'], host: 'bing', account: 'none', voiceAlone: false, takesVoice: true },
   { id: 'edge', stages: ['speech'], host: 'edge', account: 'none', voiceAlone: true, takesVoice: false },
   endToEnd('gemini', 'key'),
+  { id: 'gemini_transcribe', stages: ['transcription'], host: 'gemini_transcribe', account: 'key', voiceAlone: false, takesVoice: true },
   textOpen('volcengine_ast2', 'key'),
   textOpen('openai', 'key'),
   endToEnd('openai_translate', 'key'),

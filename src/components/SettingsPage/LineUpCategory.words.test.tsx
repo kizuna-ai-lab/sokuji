@@ -60,6 +60,17 @@ describe('over-limit and not-used hints', () => {
     expect(screen.queryByText(/left out/)).toBeNull();
   });
 
+  it('Gemini Transcribe takes written forms up to 1,000: the over-limit note applies, the "model cannot use it" note does not', () => {
+    useWordList.setState({ entries: words(1005), background: '', loaded: true });
+    useLineUpStore.setState({ lineUp: { ...all('soniox'), transcription: 'gemini_transcribe' }, stored: true });
+    useProviderStore.setState({
+      entries: { gemini_transcribe: { settings: { model: '' }, credentials: { apiKey: 'k' }, pair: { source: 'ja', target: 'en' } } } as never,
+    });
+    render(<LineUpCategory locked={false} />);
+    expect(screen.getByText('Word list: 5 entries over this service’s limit are left out.')).toBeInTheDocument();
+    expect(screen.queryByText('Word list: this model cannot use it.')).toBeNull();
+  });
+
   it('says it in Chinese: over the limit, and a Gemini model that cannot use it', async () => {
     await act(async () => { await changeLanguageWithLoad('zh_CN'); });
     useWordList.setState({ entries: words(1005), background: '', loaded: true });

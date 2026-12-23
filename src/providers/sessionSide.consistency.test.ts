@@ -349,6 +349,18 @@ describe('a provider session side', () => {
       expect(sessionSide(REPO_ROOT, dir), dir).toEqual([`${dir}/adapter.ts`]);
     }
 
+    // Gemini Transcribe: the adapter and what it imports; the definition, its check, its settings and its view are the settings side.
+    const transcribe = sessionSide(REPO_ROOT, 'src/providers/gemini_transcribe');
+    expect(transcribe).toEqual(expect.arrayContaining([
+      'src/providers/gemini_transcribe/adapter.ts',
+      'src/providers/gemini_transcribe/connection.ts',
+      'src/providers/gemini_transcribe/segments.ts',
+      'src/providers/gemini_transcribe/wire.ts',
+    ]));
+    for (const file of ['GeminiTranscribeSettings.tsx', 'check.ts', 'provider.ts', 'settings.ts', 'testing.ts']) {
+      expect(transcribe).not.toContain(`src/providers/gemini_transcribe/${file}`);
+    }
+
     const realtime = sessionSide(REPO_ROOT, 'src/providers/openai');
     expect(realtime).toEqual([
       'src/providers/openai/adapter.ts',

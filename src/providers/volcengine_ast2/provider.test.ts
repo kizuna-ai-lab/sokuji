@@ -70,9 +70,10 @@ describe('the Doubao AST 2.0 definition', () => {
     expect(whole.capabilities(AST2_DEFAULTS).turns).toEqual(['auto', 'manual']);
   });
 
-  it('sits after Gemini (ruling 5)', () => {
+  it('sits after Gemini and its transcriber (ruling 5)', () => {
     const ids = PROVIDERS.map((p) => p.id);
-    expect(ids.indexOf('volcengine_ast2')).toBe(ids.indexOf('gemini') + 1);
+    expect(ids.indexOf('gemini_transcribe')).toBe(ids.indexOf('gemini') + 1);
+    expect(ids.indexOf('volcengine_ast2')).toBe(ids.indexOf('gemini_transcribe') + 1);
   });
 
   it('lets the participant speak when its switch is on, speech to speech on the reversed pair (ruling 4)', () => {

@@ -63,6 +63,8 @@ export const NOTICE_TARGETS: Readonly<Record<string, string>> = {
   // Gemini's and OpenAI's model codes say the key lists no model: the fix is another key, in "Accounts and keys".
   no_realtime_model: 'provider',
   models_required: 'provider',
+  // Gemini Transcribe's check code: the key lists no live transcription model, so the fix is another key there too.
+  no_transcription_model: 'provider',
   // OpenAI Translate's check codes (Stage 2 OpenAI Translate): the key's own limits, in "Accounts and keys".
   no_translate_model: 'provider',
   region_unsupported: 'provider',

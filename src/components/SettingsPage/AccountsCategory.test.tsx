@@ -178,6 +178,13 @@ describe('accounts and keys', () => {
     expect(row('Google Gemini')).toHaveAttribute('id', 'account-gemini-section');
   });
 
+  it('Gemini Transcribe shares the Google Gemini row and adds a Transcription chip', () => {
+    render(<AccountsCategory locked={false} />);
+    expect(screen.getAllByRole('group', { name: /Gemini/ })).toHaveLength(1);
+    expect(screen.queryByRole('group', { name: /Gemini Transcribe/ })).toBeNull();
+    expect(row('Google Gemini').querySelector('.accounts-row__chips')!.textContent).toContain('Transcription');
+  });
+
   it('a compatible service: its address and an optional key, Check once the address is there, and Find models', () => {
     useProviderStore.setState((st) => ({ entries: { ...st.entries, openai_compatible: { settings: {}, credentials: { baseUrl: '', apiKey: '' }, pair: { source: 'ja', target: 'en' } } } as never }));
     render(<AccountsCategory locked={false} />);

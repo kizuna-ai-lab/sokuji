@@ -93,6 +93,7 @@
     "regionNotSupported": "Der Dienst ist in Ihrer Region nicht verfügbar. Bitte überprüfen Sie Ihre Netzwerkumgebung oder versuchen Sie einen anderen Anbieter.",
     "sessionActiveNotice": "Die Einstellungen sind gesperrt, während die Sitzung aktiv ist. Beenden Sie die Sitzung, um die Einstellungen zu ändern.",
     "realtimeModelNotAvailable": "Echtzeitmodell ist nicht verfügbar",
+    "transcriptionModelNotAvailable": "Live-Transkriptionsmodell ist nicht verfügbar",
     "modelsFound": "{{count}} Modelle verfügbar",
     "volcengineAST2Info": "Doubao AST 2.0-Informationen",
     "volcengineAST2InfoText": "Doubao AST 2.0 bietet Simultandolmetschen von Sprache zu Sprache. Die Übersetzung kann in der geklonten Stimme des Sprechers oder in einer Stimme aus der Stimmenbibliothek gesprochen werden.",
@@ -648,6 +649,10 @@
     "openai_text": {
       "name": "OpenAI-Textmodell",
       "description": "Übersetzt jedes Sprachpaar mit Ihrem OpenAI-Schlüssel"
+    },
+    "gemini_transcribe": {
+      "name": "Gemini-Transkription",
+      "description": "Live-Transkription mit Ihrem Gemini-Schlüssel; ein separater Dienst übersetzt"
     },
     "gemini_text": {
       "name": "Gemini-Textmodell",
