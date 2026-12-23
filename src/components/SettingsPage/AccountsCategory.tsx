@@ -28,6 +28,7 @@ import { useOptionalUserProfile } from '../../contexts/UserProfileContext';
 import { MODEL_MANIFEST } from '../../lib/local-inference/modelManifest';
 import { formatBytes } from '../../lib/local-inference/formatBytes';
 import { formatUsdFloor } from '../../utils/formatters';
+import { VaultNotice } from './VaultNotice';
 import { describeCause, reportWarning } from '../../lib/diagnostics/report';
 import { CredentialForm } from '../providers/CredentialForm';
 import { KizunaAIIcon } from '../Icons/ProviderIcons';
@@ -210,6 +211,7 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
 
   return (
     <div className="config-section accounts-category" id="provider-section" data-tour="provider-section">
+      <VaultNotice />
       {accounts.map((a) => {
         const p = a.provider;
         const entry = p ? entries[p.id] : undefined;

@@ -1586,6 +1586,7 @@
       "pendingKey": "Puoi aggiungere la chiave più tardi in Impostazioni → Account e chiavi. Avvia resta bloccato finché non è convalidata.",
       "pendingSignIn": "Puoi accedere più avanti dal pulsante Account. Avvia resta bloccato fino ad allora.",
       "ownKeyDesc": "Questa chiave è memorizzata solo su questo dispositivo, e l'app chiama il fornitore direttamente da qui — non raggiunge mai Kizuna AI. Paghi il fornitore in base a quanto usi.",
+      "ownKeyDescExtension": "Questa chiave è memorizzata nel tuo browser e, se la sincronizzazione di Chrome è attiva, nel tuo account Google. L'app chiama il fornitore direttamente da qui; la chiave non raggiunge mai Kizuna AI. Paghi il fornitore in base a quanto usi.",
       "guide": "Come ottenere questa chiave",
       "verifyEmail": "Accesso effettuato. Apri il link che ti abbiamo inviato via email per verificare il tuo indirizzo — il credito di prova arriva non appena lo fai.",
       "onFile": "Una chiave è già salvata — lascia vuoto per mantenerla.",
@@ -1982,6 +1983,9 @@
       "general": "lingua dell’interfaccia, aspetto, tema, aggiornamenti, log, configurazione, aiuto, versione"
     },
     "accounts": {
+      "vaultUnreadable": "Impossibile leggere le chiavi salvate: il portachiavi del sistema è bloccato o l'accesso è stato negato. Le chiavi ci sono ancora.",
+      "vaultRetry": "Riprova",
+      "vaultUnprotected": "Questo computer non ha un portachiavi, quindi le chiavi salvate qui non sono protette dal sistema.",
       "addKey": "Aggiungi chiave",
       "keySaved": "Chiave salvata",
       "local": "Funziona su questo computer",

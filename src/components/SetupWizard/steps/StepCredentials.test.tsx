@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 
+const host = vi.hoisted(() => ({ extension: false }));
 vi.mock('../../../utils/environment', async (orig) => ({
   ...(await orig<any>()),
   isKizunaAIEnabled: () => true,
   isLocalNativeEnabled: () => true,
-  isElectron: () => true, isExtension: () => false,
+  isElectron: () => !host.extension, isExtension: () => host.extension,
 }));
 // Keys, not defaults: the field label's default is the slice key itself, which
 // is the very thing these tests vary.
@@ -54,6 +55,7 @@ const seedSoniox = (region: 'us' | 'eu' | 'jp', credentials: { apiKey: string; a
 
 beforeEach(() => {
   cleanup();
+  host.extension = false;
   authState = { isSignedIn: false, emailVerified: false };
   seedSoniox('us', { apiKey: '', apiKeyEu: '', apiKeyJp: '' });
 });
@@ -63,6 +65,16 @@ afterEach(() => {
 });
 
 describe('StepCredentials (own key)', () => {
+  it('says where the key is kept: this device, or in the extension the browser and its account', () => {
+    const { unmount } = render(<StepCredentials draft={ownKeyDraft()} dispatch={vi.fn()} />);
+    expect(screen.getByText('setup.credentials.ownKeyDesc')).toBeInTheDocument();
+    unmount();
+    host.extension = true;
+    render(<StepCredentials draft={ownKeyDraft()} dispatch={vi.fn()} />);
+    expect(screen.getByText('setup.credentials.ownKeyDescExtension')).toBeInTheDocument();
+    expect(screen.queryByText('setup.credentials.ownKeyDesc')).toBeNull();
+  });
+
   it("writes a typed Soniox key into the configured region's slot", () => {
     seedSoniox('jp', { apiKey: '', apiKeyEu: '', apiKeyJp: '' });
     const dispatch = vi.fn();

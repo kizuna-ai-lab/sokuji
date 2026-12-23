@@ -1027,6 +1027,7 @@
       "invalid": "The key was rejected.",
       "onFile": "A key is already saved — leave this blank to keep it.",
       "ownKeyDesc": "This key is stored on this device only, and the app calls the provider straight from here — it never reaches Kizuna AI. You pay the provider for what you use.",
+      "ownKeyDescExtension": "This key is stored in your browser and, when Chrome sync is on, in your Google account. The app calls the provider straight from here; the key never reaches Kizuna AI. You pay the provider for what you use.",
       "guide": "How to get this key",
       "signIn": "Sign in",
       "createAccount": "Create account",
@@ -1982,6 +1983,9 @@
       "general": "interface language, appearance, theme, updates, logs, setup, help, version"
     },
     "accounts": {
+      "vaultUnreadable": "Your saved keys could not be read: the system's keychain is locked or refused. They are still there.",
+      "vaultRetry": "Try again",
+      "vaultUnprotected": "This computer has no keyring, so the keys saved here are not protected by the system.",
       "addKey": "Add key",
       "keySaved": "Key saved",
       "local": "Runs on this computer",

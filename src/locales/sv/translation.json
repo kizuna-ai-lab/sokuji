@@ -1586,6 +1586,7 @@
       "pendingKey": "Du kan lägga till nyckeln senare under Inställningar → Konton och nycklar. Start är låst tills den har validerats.",
       "pendingSignIn": "Du kan logga in senare via kontoknappen. Starta-knappen förblir låst tills dess.",
       "ownKeyDesc": "Den här nyckeln lagras bara på den här enheten, och appen anropar leverantören direkt härifrån — den når aldrig Kizuna AI. Du betalar leverantören för det du använder.",
+      "ownKeyDescExtension": "Den här nyckeln lagras i din webbläsare och, när Chrome-synkronisering är på, i ditt Google-konto. Appen anropar leverantören direkt härifrån; nyckeln når aldrig Kizuna AI. Du betalar leverantören för det du använder.",
       "guide": "Så här skaffar du den här nyckeln",
       "verifyEmail": "Inloggad. Öppna länken vi skickade via e-post för att verifiera din adress — provkrediten läggs till så snart du gör det.",
       "onFile": "En nyckel är redan sparad — lämna detta tomt för att behålla den.",
@@ -1982,6 +1983,9 @@
       "general": "gränssnittsspråk, utseende, tema, uppdateringar, loggar, konfiguration, hjälp, version"
     },
     "accounts": {
+      "vaultUnreadable": "Dina sparade nycklar kunde inte läsas: systemets nyckelring är låst eller nekade åtkomst. De finns kvar.",
+      "vaultRetry": "Försök igen",
+      "vaultUnprotected": "Den här datorn har ingen nyckelring, så nycklarna som sparas här skyddas inte av systemet.",
       "addKey": "Lägg till nyckel",
       "keySaved": "Nyckel sparad",
       "local": "Körs på den här datorn",

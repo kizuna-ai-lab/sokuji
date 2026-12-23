@@ -1586,6 +1586,7 @@
       "pendingKey": "Bạn có thể thêm khóa sau trong Cài đặt → Tài khoản và khóa. Nút Bắt đầu chưa bấm được cho đến khi khóa hợp lệ.",
       "pendingSignIn": "Bạn có thể đăng nhập sau bằng nút tài khoản. Trước đó, nút Bắt đầu chưa bấm được.",
       "ownKeyDesc": "Khóa chỉ lưu trên máy này, ứng dụng gọi thẳng tới nhà cung cấp — không bao giờ đi qua Kizuna AI. Bạn trả tiền cho nhà cung cấp theo mức dùng.",
+      "ownKeyDescExtension": "Khóa được lưu trong trình duyệt và, khi bật đồng bộ hóa Chrome, trong tài khoản Google của bạn. Ứng dụng gọi thẳng tới nhà cung cấp từ đây; khóa không bao giờ đi qua Kizuna AI. Bạn trả tiền cho nhà cung cấp theo mức dùng.",
       "guide": "Cách lấy khóa này",
       "verifyEmail": "Đã đăng nhập. Hãy mở liên kết chúng tôi gửi qua email để xác minh — tín dụng dùng thử sẽ được cộng ngay sau đó.",
       "onFile": "Đã lưu một khóa — để trống nếu muốn giữ khóa cũ.",
@@ -1982,6 +1983,9 @@
       "general": "ngôn ngữ giao diện, giao diện, chủ đề, cập nhật, nhật ký, thiết lập, trợ giúp, phiên bản"
     },
     "accounts": {
+      "vaultUnreadable": "Không đọc được các khóa đã lưu: chuỗi khóa của hệ thống đang bị khóa hoặc đã từ chối truy cập. Các khóa vẫn còn đó.",
+      "vaultRetry": "Thử lại",
+      "vaultUnprotected": "Máy tính này không có chuỗi khóa, nên các khóa lưu tại đây không được hệ thống bảo vệ.",
       "addKey": "Thêm khóa",
       "keySaved": "Đã lưu khóa",
       "local": "Chạy trên máy tính này",

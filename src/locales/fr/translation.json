@@ -1586,6 +1586,7 @@
       "pendingKey": "Vous pourrez ajouter la clé plus tard dans Paramètres → Comptes et clés. Le démarrage reste verrouillé tant qu’elle n’est pas validée.",
       "pendingSignIn": "Vous pouvez vous connecter plus tard depuis le bouton Compte. Démarrer reste verrouillé jusque-là.",
       "ownKeyDesc": "Cette clé est stockée uniquement sur cet appareil, et l'application contacte le fournisseur directement depuis ici — elle n'atteint jamais Kizuna AI. Vous payez le fournisseur pour ce que vous utilisez.",
+      "ownKeyDescExtension": "Cette clé est stockée dans votre navigateur et, si la synchronisation Chrome est activée, dans votre compte Google. L'application contacte le fournisseur directement depuis ici ; la clé n'atteint jamais Kizuna AI. Vous payez le fournisseur pour ce que vous utilisez.",
       "guide": "Comment obtenir cette clé",
       "verifyEmail": "Connecté. Ouvrez le lien que nous vous avons envoyé par e-mail pour vérifier votre adresse — le crédit d'essai est accordé dès que c'est fait.",
       "onFile": "Une clé est déjà enregistrée — laissez ce champ vide pour la conserver.",
@@ -1982,6 +1983,9 @@
       "general": "langue de l’interface, apparence, thème, mises à jour, journaux, configuration, aide, version"
     },
     "accounts": {
+      "vaultUnreadable": "Vos clés enregistrées n'ont pas pu être lues : le trousseau du système est verrouillé ou l'accès a été refusé. Elles sont toujours là.",
+      "vaultRetry": "Réessayer",
+      "vaultUnprotected": "Cet ordinateur n'a pas de trousseau : les clés enregistrées ici ne sont pas protégées par le système.",
       "addKey": "Ajouter une clé",
       "keySaved": "Clé enregistrée",
       "local": "Fonctionne sur cet ordinateur",

@@ -1586,6 +1586,7 @@
       "pendingKey": "Anahtarı daha sonra Ayarlar → Hesaplar ve anahtarlar bölümünden ekleyebilirsiniz. Doğrulanana kadar başlatma kilitli kalır.",
       "pendingSignIn": "Daha sonra hesap düğmesinden giriş yapabilirsiniz. O zamana kadar Başlat kilitli kalır.",
       "ownKeyDesc": "Bu anahtar yalnızca bu cihazda saklanır ve uygulama sağlayıcıyı doğrudan buradan çağırır — Kizuna AI'ye asla ulaşmaz. Kullandığınız için sağlayıcıya ödeme yaparsınız.",
+      "ownKeyDescExtension": "Bu anahtar tarayıcınızda ve Chrome senkronizasyonu açıksa Google hesabınızda saklanır. Uygulama sağlayıcıyı doğrudan buradan çağırır; anahtar Kizuna AI'ye asla ulaşmaz. Kullandığınız için sağlayıcıya ödeme yaparsınız.",
       "guide": "Bu anahtarı nasıl alırım",
       "verifyEmail": "Giriş yapıldı. Adresinizi doğrulamak için size e-postayla gönderdiğimiz bağlantıyı açın — doğruladığınızda deneme kredisi hesabınıza geçer.",
       "onFile": "Zaten kayıtlı bir anahtar var — onu korumak için bu alanı boş bırakın.",
@@ -1982,6 +1983,9 @@
       "general": "arayüz dili, görünüm, tema, güncellemeler, günlükler, kurulum, yardım, sürüm"
     },
     "accounts": {
+      "vaultUnreadable": "Kayıtlı anahtarlarınız okunamadı: sistemin anahtar zinciri kilitli veya erişimi reddetti. Anahtarlar hâlâ yerinde.",
+      "vaultRetry": "Yeniden dene",
+      "vaultUnprotected": "Bu bilgisayarda anahtarlık yok, bu yüzden buraya kaydedilen anahtarlar sistem tarafından korunmuyor.",
       "addKey": "Anahtar ekle",
       "keySaved": "Anahtar kaydedildi",
       "local": "Bu bilgisayarda çalışır",

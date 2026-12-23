@@ -1586,6 +1586,7 @@
       "pendingKey": "Anda boleh menambah kunci kemudian dalam Tetapan → Akaun dan kunci. Mula kekal dikunci sehingga kunci disahkan.",
       "pendingSignIn": "Anda boleh log masuk kemudian daripada butang Akaun. Mula kekal dikunci sehingga itu.",
       "ownKeyDesc": "Kunci ini disimpan pada peranti ini sahaja, dan aplikasi menghubungi penyedia terus dari sini — ia tidak pernah sampai ke Kizuna AI. Anda membayar penyedia untuk apa yang anda gunakan.",
+      "ownKeyDescExtension": "Kunci ini disimpan dalam pelayar anda dan, apabila penyegerakan Chrome dihidupkan, dalam akaun Google anda. Aplikasi menghubungi penyedia terus dari sini; kunci ini tidak pernah sampai ke Kizuna AI. Anda membayar penyedia untuk apa yang anda gunakan.",
       "guide": "Cara mendapatkan kunci ini",
       "verifyEmail": "Log masuk berjaya. Buka pautan yang kami e-melkan kepada anda untuk mengesahkan alamat anda — kredit percubaan akan masuk sebaik sahaja anda berbuat demikian.",
       "onFile": "Kunci sudah disimpan — biarkan ini kosong untuk mengekalkannya.",
@@ -1982,6 +1983,9 @@
       "general": "bahasa antara muka, rupa, tema, kemas kini, log, persediaan, bantuan, versi"
     },
     "accounts": {
+      "vaultUnreadable": "Kunci anda yang disimpan tidak dapat dibaca: rantai kunci sistem dikunci atau menolak akses. Kunci itu masih ada.",
+      "vaultRetry": "Cuba lagi",
+      "vaultUnprotected": "Komputer ini tiada rantai kunci, jadi kunci yang disimpan di sini tidak dilindungi oleh sistem.",
       "addKey": "Tambah kunci",
       "keySaved": "Kunci disimpan",
       "local": "Berjalan pada komputer ini",

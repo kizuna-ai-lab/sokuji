@@ -1586,6 +1586,7 @@
       "pendingKey": "Pode adicionar a chave mais tarde em Definições → Contas e chaves. Iniciar fica bloqueado até ser validada.",
       "pendingSignIn": "Pode iniciar sessão mais tarde a partir do botão de conta. O botão Iniciar permanece bloqueado até lá.",
       "ownKeyDesc": "Esta chave fica guardada apenas neste dispositivo, e a app comunica diretamente com o fornecedor a partir daqui — nunca chega à Kizuna AI. Paga ao fornecedor pelo que utilizar.",
+      "ownKeyDescExtension": "Esta chave fica guardada no seu navegador e, com a sincronização do Chrome ativada, na sua conta Google. A app comunica diretamente com o fornecedor a partir daqui; a chave nunca chega à Kizuna AI. Paga ao fornecedor pelo que utilizar.",
       "guide": "Como obter esta chave",
       "verifyEmail": "Sessão iniciada. Abra a ligação que lhe enviámos por e-mail para verificar o seu endereço — o crédito de teste chega assim que o fizer.",
       "onFile": "Já existe uma chave guardada — deixe em branco para a manter.",
@@ -1982,6 +1983,9 @@
       "general": "idioma da interface, aspeto, tema, atualizações, registos, configuração, ajuda, versão"
     },
     "accounts": {
+      "vaultUnreadable": "Não foi possível ler as chaves guardadas: o porta-chaves do sistema está bloqueado ou o acesso foi recusado. As chaves continuam lá.",
+      "vaultRetry": "Tentar novamente",
+      "vaultUnprotected": "Este computador não tem um porta-chaves, por isso as chaves guardadas aqui não são protegidas pelo sistema.",
       "addKey": "Adicionar chave",
       "keySaved": "Chave guardada",
       "local": "Funciona neste computador",

@@ -1586,6 +1586,7 @@
       "pendingKey": "Voit lisätä avaimen myöhemmin kohdassa Asetukset → Tilit ja avaimet. Aloitus pysyy lukittuna, kunnes avain on vahvistettu.",
       "pendingSignIn": "Voit kirjautua sisään myöhemmin tilipainikkeesta. Aloita pysyy lukittuna siihen asti.",
       "ownKeyDesc": "Tämä avain tallennetaan vain tälle laitteelle, ja sovellus ottaa yhteyttä tarjoajaan suoraan täältä — se ei koskaan kulje Kizuna AI:n kautta. Maksat tarjoajalle käytöstäsi.",
+      "ownKeyDescExtension": "Tämä avain tallennetaan selaimeesi ja, kun Chromen synkronointi on käytössä, Google-tilillesi. Sovellus ottaa yhteyttä tarjoajaan suoraan täältä; avain ei koskaan kulje Kizuna AI:n kautta. Maksat tarjoajalle käytöstäsi.",
       "guide": "Näin hankit tämän avaimen",
       "verifyEmail": "Kirjauduttu sisään. Avaa sähköpostitse lähettämämme linkki vahvistaaksesi osoitteesi — kokeilusaldo tulee voimaan, kun teet niin.",
       "onFile": "Avain on jo tallennettu — jätä tämä tyhjäksi säilyttääksesi sen.",
@@ -1982,6 +1983,9 @@
       "general": "käyttöliittymän kieli, ulkoasu, teema, päivitykset, lokit, käyttöönotto, ohje, versio"
     },
     "accounts": {
+      "vaultUnreadable": "Tallennettuja avaimia ei voitu lukea: järjestelmän avainnippu on lukittu tai pääsy evättiin. Avaimet ovat yhä tallessa.",
+      "vaultRetry": "Yritä uudelleen",
+      "vaultUnprotected": "Tässä tietokoneessa ei ole avainnippua, joten järjestelmä ei suojaa tänne tallennettuja avaimia.",
       "addKey": "Lisää avain",
       "keySaved": "Avain tallennettu",
       "local": "Toimii tällä tietokoneella",

@@ -1586,6 +1586,7 @@
       "pendingKey": "Maidadagdag mo ang key sa ibang pagkakataon sa Mga Setting → Mga account at key. Naka-lock ang Simulan hanggang ma-validate ito.",
       "pendingSignIn": "Maaari kayong mag-sign in mamaya mula sa account button. Mananatiling naka-lock ang Start hanggang doon.",
       "ownKeyDesc": "Naka-imbak ang key na ito sa device na ito lamang, at direktang tumatawag ang app sa provider mula rito — hindi ito umaabot sa Kizuna AI. Nagbabayad kayo sa provider para sa ginamit ninyo.",
+      "ownKeyDescExtension": "Naka-imbak ang key na ito sa browser ninyo at, kapag naka-on ang Chrome sync, sa Google account ninyo. Direktang tumatawag ang app sa provider mula rito; hindi umaabot ang key sa Kizuna AI. Nagbabayad kayo sa provider para sa ginamit ninyo.",
       "guide": "Paano makuha ang key na ito",
       "verifyEmail": "Naka-sign in na. Buksan ang link na ipinadala namin sa inyong email para i-verify ang inyong address — makukuha ang trial credit kapag nagawa na ninyo ito.",
       "onFile": "Mayroon nang naka-save na key — iwanan itong blangko para mapanatili ito.",
@@ -1982,6 +1983,9 @@
       "general": "wika ng interface, hitsura, tema, mga update, log, setup, tulong, bersyon"
     },
     "accounts": {
+      "vaultUnreadable": "Hindi mabasa ang mga naka-save ninyong key: naka-lock ang keychain ng system o tinanggihan nito ang access. Naroon pa rin ang mga ito.",
+      "vaultRetry": "Subukang muli",
+      "vaultUnprotected": "Walang keyring ang computer na ito, kaya hindi protektado ng system ang mga key na naka-save rito.",
       "addKey": "Magdagdag ng key",
       "keySaved": "Naka-save ang key",
       "local": "Tumatakbo sa computer na ito",

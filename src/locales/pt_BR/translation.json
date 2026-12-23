@@ -1586,6 +1586,7 @@
       "pendingKey": "Você pode adicionar a chave depois em Configurações → Contas e chaves. Iniciar fica bloqueado até ela ser validada.",
       "pendingSignIn": "Você pode entrar mais tarde pelo botão Conta. O botão Iniciar fica bloqueado até lá.",
       "ownKeyDesc": "Esta chave fica armazenada somente neste dispositivo, e o Sokuji acessa o provedor diretamente daqui — ela nunca chega até a Kizuna AI. Você paga ao provedor pelo que usar.",
+      "ownKeyDescExtension": "Esta chave fica armazenada no seu navegador e, quando a sincronização do Chrome está ativada, na sua conta do Google. O Sokuji acessa o provedor diretamente daqui; a chave nunca chega até a Kizuna AI. Você paga ao provedor pelo que usar.",
       "guide": "Como obter esta chave",
       "verifyEmail": "Você está logado. Abra o link que enviamos por e-mail para verificar seu endereço — o crédito de teste chega assim que você confirmar.",
       "onFile": "Uma chave já está salva — deixe em branco para mantê-la.",
@@ -1982,6 +1983,9 @@
       "general": "idioma da interface, aparência, tema, atualizações, registros, configuração, ajuda, versão"
     },
     "accounts": {
+      "vaultUnreadable": "Não foi possível ler suas chaves salvas: o chaveiro do sistema está bloqueado ou o acesso foi negado. Elas continuam lá.",
+      "vaultRetry": "Tentar novamente",
+      "vaultUnprotected": "Este computador não tem um chaveiro, então as chaves salvas aqui não são protegidas pelo sistema.",
       "addKey": "Adicionar chave",
       "keySaved": "Chave salva",
       "local": "Roda neste computador",
