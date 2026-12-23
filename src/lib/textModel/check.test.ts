@@ -43,10 +43,10 @@ function check(svc: TextModelService, s: ReturnType<typeof service>, settings: P
 
 describe("a text model's readiness", () => {
   it("ready: the key's text models, in the service's order, once the automatic model answered", async () => {
-    const s = service(list('gpt-realtime', 'gpt-5-mini', 'gpt-4o-transcribe', 'gpt-4.1-mini', 'text-embedding-3-small'), says('H'));
-    await expect(check('openai', s).answer).resolves.toEqual({ ok: true, models: [{ id: 'gpt-5-mini' }, { id: 'gpt-4.1-mini' }] });
+    const s = service(list('gpt-realtime', 'gpt-6-luna', 'gpt-4o-transcribe', 'gpt-4.1-mini', 'text-embedding-3-small'), says('H'));
+    await expect(check('openai', s).answer).resolves.toEqual({ ok: true, models: [{ id: 'gpt-6-luna' }, { id: 'gpt-4.1-mini' }] });
     expect(s.sent.map((r) => r.url)).toEqual(['https://api.openai.com/v1/models', 'https://api.openai.com/v1/chat/completions']);
-    expect(s.sent[1].body).toMatchObject({ model: 'gpt-5-mini', reasoning_effort: 'minimal' });
+    expect(s.sent[1].body).toMatchObject({ model: 'gpt-6-luna', reasoning_effort: 'none' });
   });
 
   it('asks the model and the reasoning the user chose: the typed name and the typed value go as they are', async () => {
@@ -142,7 +142,7 @@ describe("a text model's readiness for the notes", () => {
 
   it('for the translation and the notes both: each model asked once, and the same model with the same reasoning once in all', async () => {
     const both = service(list('gpt-5-mini', 'gpt-6-luna'), says('H'), says('H'));
-    await expect(check('openai', both, {}, { apiKey: KEY }, { ...CTX, notes: true }).answer).resolves.toMatchObject({ ok: true });
+    await expect(check('openai', both, { translationModel: { listed: 'gpt-5-mini', typed: '' } }, { apiKey: KEY }, { ...CTX, notes: true }).answer).resolves.toMatchObject({ ok: true });
     expect(both.sent.map((r) => r.body?.model)).toEqual([undefined, 'gpt-5-mini', 'gpt-6-luna']);
     const same = service(list('gpt-5-mini'), says('H'));
     await expect(check('openai', same, { notesModel: { listed: 'gpt-5-mini', typed: '' }, notesReasoning: { level: 'lowest', typed: '' } }, { apiKey: KEY }, { ...CTX, notes: true }).answer)

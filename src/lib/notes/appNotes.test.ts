@@ -76,8 +76,8 @@ describe('the notes service from the stores', () => {
     expect(await notesChatFromStores()).toMatchObject({ model: 'gpt-6-luna', service: 'openai' });
     expect(s.calls().map(([url]) => url)).toEqual(['https://api.openai.com/v1/models']);
     forgetTextModelLists();
-    fakeServices(['gpt-4o', 'gpt-5-mini']);
-    expect((await notesChatFromStores())?.model).toBe('gpt-5-mini');
+    fakeServices(['gpt-4o', 'gpt-4.1-mini']);
+    expect((await notesChatFromStores())?.model).toBe('gpt-4.1-mini');
   });
 
   it('Automatic with no list to read: the first preference, and the request says what is wrong', async () => {

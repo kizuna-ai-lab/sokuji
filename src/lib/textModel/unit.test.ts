@@ -68,8 +68,8 @@ describe("a text model's translation unit", () => {
 
 describe('the config a leg is built with', () => {
   it("the automatic model among those the run's check listed, the lowest reasoning, the languages by name, and an answer's budget", () => {
-    const config = buildTextModelTranslation('openai', EN_JA, TEXT_MODEL_DEFAULTS, shared(['gpt-4.1-mini', 'gpt-5-mini']));
-    expect(config).toMatchObject({ model: 'gpt-5-mini', reasoning: 'lowest', maxTokens: 1024 });
+    const config = buildTextModelTranslation('openai', EN_JA, TEXT_MODEL_DEFAULTS, shared(['gpt-4.1-mini', 'gpt-6-luna']));
+    expect(config).toMatchObject({ model: 'gpt-6-luna', reasoning: 'lowest', maxTokens: 1024 });
     expect(config).not.toHaveProperty('temperature');
     const system = (config as { system: string }).system;
     expect(system).toContain('from English into Japanese');

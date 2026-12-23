@@ -56,7 +56,7 @@ const sharedFor = (leg: LegName): SharedSettings => ({
   pauses: { sourceSeconds: 0, translationSeconds: 0 },
   reversed: () => leg === 'participant',
   segmentation: { mode: 'off', sentencesPerRow: 0 },
-  models: [{ id: 'gpt-5-mini' }],
+  models: [{ id: 'gpt-6-luna' }],
   lineUp: LINE_UP,
   localModels: models,
 });
@@ -139,7 +139,7 @@ describe("this device transcribing, OpenAI's text model translating, a voice rea
   it('is three units, each stage naming its own model: the text model by the one the check found', async () => {
     const h = await opened();
     expect(h.plan.units.map((u) => [u.provider.id, u.unit.id])).toEqual([['local_inference', 'transcription'], ['openai_text', 'translation'], ['fake_voice', 'voice']]);
-    expect(describePlan(h.plan, h.config)).toEqual({ asrModel: 'stream-en-kroko', translationModel: 'gpt-5-mini', ttsModel: 'fake-voice' });
+    expect(describePlan(h.plan, h.config)).toEqual({ asrModel: 'stream-en-kroko', translationModel: 'gpt-6-luna', ttsModel: 'fake-voice' });
     await h.session.stop();
   });
 
@@ -223,7 +223,7 @@ describe("a run of this device, OpenAI's text model and a voice, through the run
       platform: 'electron',
       readShape: () => shape,
       // The text model's check found its models: the build resolves the automatic one among them.
-      ensureReady: async (p) => ({ state: 'ready', models: p.id === 'openai_text' ? [{ id: 'gpt-4.1-mini' }, { id: 'gpt-5-mini' }] : [] }),
+      ensureReady: async (p) => ({ state: 'ready', models: p.id === 'openai_text' ? [{ id: 'gpt-4.1-mini' }, { id: 'gpt-6-luna' }] : [] }),
       persistIfUnchanged: () => {},
       openSource: async () => createFakeSource(clock),
       playback: { audio: () => [], held: () => {}, clear: () => {}, live: () => {} },
@@ -241,11 +241,11 @@ describe("a run of this device, OpenAI's text model and a voice, through the run
     }
     await starting;
     expect(runner.state.getState()).toMatchObject({ phase: 'running', legs: { speaker: 'live' } });
-    expect(runner.conversation.info).toMatchObject({ provider: 'local_inference', stages: LINE_UP, models: { asrModel: 'stream-en-kroko', translationModel: 'gpt-5-mini', ttsModel: 'fake-voice' } });
-    expect(tracked.find(([event]) => event === 'translation_session_start')![1]).toMatchObject({ provider: 'local_inference', translation_model: 'gpt-5-mini', stages: LINE_UP });
+    expect(runner.conversation.info).toMatchObject({ provider: 'local_inference', stages: LINE_UP, models: { asrModel: 'stream-en-kroko', translationModel: 'gpt-6-luna', ttsModel: 'fake-voice' } });
+    expect(tracked.find(([event]) => event === 'translation_session_start')![1]).toMatchObject({ provider: 'local_inference', translation_model: 'gpt-6-luna', stages: LINE_UP });
     asrs.get('stream-en-kroko')!.final('Hello.');
     await flush();
-    expect(openai.sent[0].body).toMatchObject({ model: 'gpt-5-mini', reasoning_effort: 'minimal' });
+    expect(openai.sent[0].body).toMatchObject({ model: 'gpt-6-luna', reasoning_effort: 'none' });
     await openai.answer(says('こんにちは。'));
     clock.advance(1);
     await flush();
