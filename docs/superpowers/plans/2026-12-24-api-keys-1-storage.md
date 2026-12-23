@@ -366,6 +366,8 @@ Where the work differs from the tasks above, and why:
   lands (`changeVault`'s `after`), else a migration that had stopped half way put the old key back at the next launch; the
   launch does not wait for the vault, only a provider's own load does; a change that could not be stored is said on the
   Accounts page (`useKeyStore.unsaved`), with Try again; a second unreadable file is set aside beside the first.
+- Making, listing and switching session presets does not wait for the vault either: a keychain question left unanswered
+  would have held them all.
 - Left as they are: nothing says that the system is waiting for an answer about the keychain; closing the app while it
   waits loses the change; the plain keys of services removed long ago (OpenAI Compatible, Volcengine ST) stay; a damaged
   file is described like a locked keychain.
