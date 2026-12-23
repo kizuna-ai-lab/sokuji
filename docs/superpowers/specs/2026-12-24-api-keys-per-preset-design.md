@@ -75,8 +75,7 @@ unknown version, or a damaged one, is never written over.
 - `chrome.storage.sync`, one item per entry, `secrets.key.<id>`: an item holds 8 KB, and two computers that change
   different keys do not overwrite each other. `migrated` is kept per computer, in `local`.
 - Presets are per computer and are not synced, so one computer cannot tell whether another's preset uses an entry:
-  nothing is dropped automatically here. An entry no preset of this computer uses is listed as unused and can be chosen
-  or removed; the confirmation says that it goes from the user's other computers too. Replacing an entry's values
+  "unused" means on this computer. The confirmation of a removal says that it goes from the user's other computers too. Replacing an entry's values
   reaches them as well, which is what replacing a revoked key needs.
 - `chrome.storage.onChanged` brings another computer's change into the loaded entries, outside a session.
 - `setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })` on `local` and `sync`, at the service worker's start and before
@@ -98,12 +97,12 @@ unknown version, or a damaged one, is never written over.
 |---|---|
 | New preset | The current references are part of the snapshot |
 | The first key of a place is added | It goes into every preset whose reference there is empty or absent |
-| A key is entered while one is in use, and no other preset uses that one | The entry's values are replaced |
-| The same, and other presets use it | Ask: only this preset (a new entry), or all of them (the entry's values are replaced) |
+| Another key is entered | A new entry; the current reference moves to it. The other presets are unchanged |
+| An entry is replaced (Replace, on its row) | Its values change in place: every preset that names it follows. The row says which, before the change. One equal to another entry: the references move to that one and this entry goes |
 | The key entered equals an entry of the place | That entry is used; none is added |
 | Another preset's key is chosen | The reference and `with` are written; the current preset records them |
 | A key is removed | Confirmed, naming the presets that use it; references to it become `''` |
-| A preset is deleted, or a reference moves | An entry that no preset and no current reference names is dropped (desktop only, §3). Skipped when the preset list cannot be read |
+| A preset is deleted, or a reference moves | Entries stay until the user removes them, on both platforms: a key is saved on its own (the owner, 2026-12-24). One no preset names is listed as unused |
 | A session is running | The keys are locked, as now |
 
 ## 5. Screens
@@ -115,7 +114,7 @@ Mock-ups: the Chinese page linked in the task.
   the local models are not in a preset. The page's description, "each service is filled in once", is reworded.
 - **Accounts row**: state and masked key.
 - **Accounts row, open**: with one key and no preset, the field as today. Otherwise a radio list of the place's keys, each
-  with the presets that use it and a remove button, then a field for another key.
+  with the presets that use it, Replace and Remove, then a field for another key.
 - A key is stored when the user presses Validate or Enter, no longer on each keystroke: a keystroke must not create
   entries. A refused key is still kept and shown as refused, as now.
 - **Session and audio**: the masked key beside the service's name on each own-key stage card.
@@ -163,7 +162,7 @@ The first is complete alone: one key per service, as today.
 
 ## 9. Tests
 
-- Unit: vault (both backends faked), migration cut short after every step, each event of §4, mask, cleanup.
+- Unit: vault (both backends faked), migration cut short after every step, each event of §4, mask.
 - `classified.test.ts` covers `keyId`; a test asserts that no preset value and no telemetry property holds a credential.
 - Electron on Linux: a round trip over a restart, with a keyring and with `--password-store=basic`.
 - macOS and Windows: update from the released version with saved keys; on macOS, whether the update asks for the keychain.
