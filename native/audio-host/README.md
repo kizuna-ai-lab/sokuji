@@ -207,6 +207,20 @@ the script — without it the script says so and keeps only the structural check
   objects, mostly daemons (`CoreSpeech`, `loginwindow`, `universalaccessd`,
   `systemsoundserverd`). Restricting to `NSRunningApplication` with a `.regular` activation
   policy — "has a Dock icon" — cut that to the 3 real applications.
+- **Credit each audio object to its application, never list only the apps that own one (#980).**
+  Browsers usually own none themselves: Chrome renders through a `Google Chrome Helper` child
+  and its main process only holds an object if it happened to open audio on its own, and
+  Safari renders through `Safari Graphics and Media` (`com.apple.WebKit.GPU`), an XPC service
+  whose parent is launchd, not Safari. Measured on 26.6.1 with a fresh Chrome profile and
+  Safari both playing: the old list showed neither, while an app that plays from its main
+  process (QQ, Music) showed fine. The helper now walks each object's parent chain and,
+  for an XPC service, the chain of its *responsible* process
+  (`responsibility_get_pid_responsible_for_pid`, exported by libSystem without a header, so
+  looked up with `dlsym`), and credits the object to the first process with a Dock icon. Each
+  walk covers the starting process and at most seven ancestors; an owner further up than that
+  is not found, which no measured browser or meeting app comes close to (Chrome is one level
+  up, Electron apps two). The same rule decides which objects a per-application tap covers,
+  so picking Safari captures its GPU process.
 - **A per-application tap must cover the process tree.** Multi-process apps do
   not render audio from the process the user picked - Chrome plays through a
   "Google Chrome Helper" child - and a tap on the parent alone never fires, so
