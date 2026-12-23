@@ -505,24 +505,27 @@ func isRegularApp(_ pid: pid_t) -> Bool {
     NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular
 }
 
-/// Whether `pid` is credited to any of `roots`: by descent, or - only for a
-/// process with no Dock-icon application anywhere on its parent chain, i.e. an
-/// XPC service such as WebKit's GPU process - by its responsible process's
-/// chain. The responsibility link is deliberately not consulted when the parent
-/// chain already names an application, so the list (ownerApp), the tap and the
+/// Whether `pid` is credited to any of `roots`: by descent up to and including
+/// the first Dock-icon application on its parent chain, or - only for a process
+/// with no such application on that chain, i.e. an XPC service such as
+/// WebKit's GPU process - by its responsible process's chain. The
+/// responsibility link is deliberately not consulted when the parent chain
+/// already names an application, so the list (ownerApp), the tap and the
 /// exclusion check always agree on one owner. The parent chain is walked first
 /// and the lookup stops at the first hit, because the capture loop asks this of
 /// every audio process object on the system four times a second.
 func isCredited(_ pid: pid_t, to roots: Set<pid_t>) -> Bool {
-    var chain: [pid_t] = []
     var current = pid
     for _ in 0..<8 {
         if current <= 1 { break }
         if roots.contains(current) { return true }
-        chain.append(current)
+        // The first application on the chain owns everything below it (see
+        // ownerApp), so an application that happens to have launched it - a
+        // terminal, an IDE - must not be credited with its audio too.
+        if isRegularApp(current) { return false }
         current = ppidOf(current)
     }
-    guard !chain.contains(where: isRegularApp), let r = responsiblePid(pid) else { return false }
+    guard let r = responsiblePid(pid) else { return false }
     // Credit the service to the same process ownerApp lists it under - the
     // first application on the responsible chain - and not to any process
     // further up, or picking that one would tap audio listed under another row.
