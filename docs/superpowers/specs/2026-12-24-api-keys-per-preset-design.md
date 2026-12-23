@@ -112,7 +112,7 @@ Mock-ups: the Chinese page linked in the task.
 - **Accounts title row**: the session preset control the other two pages have (the owner, 2026-12-24), so the page shows
   and edits the current preset's keys; choosing a key records it there. The rows do not name the preset. The sign-in and
   the local models are not in a preset. The page's description, "each service is filled in once", is reworded.
-- **Accounts row**: state and masked key.
+- **Accounts row**: state, masked key, then the setup guide link, which stays as it is.
 - **Accounts row, open**: with one key and no preset, the field as today. Otherwise a radio list of the place's keys, each
   with the presets that use it, Replace and Remove, then a field for another key.
 - A key is stored when the user presses Validate or Enter, no longer on each keystroke: a keystroke must not create
