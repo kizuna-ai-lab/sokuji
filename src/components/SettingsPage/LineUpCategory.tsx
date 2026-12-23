@@ -36,6 +36,9 @@ import { useModelStatuses, useModelStore } from '../../stores/modelStore';
 import { useNativeModelStatuses, useNativeModelStore } from '../../stores/nativeModelStore';
 import { ALL_LOCAL_STAGES } from '../../lib/lineup/localStages';
 import { useProviderStore } from '../../stores/providerStore';
+import { entryOf, useKeyStore } from '../../stores/keyStore';
+import { entryLabel } from '../../lib/keys/mask';
+import { placeOf } from '../../lib/keys/types';
 import { useMode } from '../../stores/audioStore';
 import { useEngineSlotTarget, useNavigateToSettings, useSetEngineSlotTarget, useSettingsNavigationTarget } from '../../stores/settingsStore';
 import { supportsBaseSelect } from '../../utils/supportsBaseSelect';
@@ -172,6 +175,12 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
   // the plan, a provider's pair, the mode and who hears.
   const refusal = useLineUpNotice();
   const model = useOptionModel();
+  const keys = useKeyStore();
+  /** An option with the key the service uses, masked: there may be several, one per session preset. */
+  const withKey = (m: ProviderOptionModel, provider: AnyProvider | undefined): ProviderOptionModel => {
+    const inUse = provider?.kind === 'own-key' ? entryOf(placeOf(provider), keys) : null;
+    return inUse && provider ? { ...m, usedKey: entryLabel(provider, inUse) } : m;
+  };
   const [rich] = useState(() => supportsBaseSelect());
   // Which stage cards have their provider's options open (mock v19: each card its own).
   const [openCards, setOpenCards] = useState<Partial<Record<RunStage, boolean>>>({});
@@ -314,7 +323,8 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
       ...notesNeeds(o.missing),
     })),
     ...(ownKeyNotes.some((o) => o.offered && !listedNote(o)) ? [moreAfterSetup] : []),
-  ];
+  ].map((m) => (m.id === notesService ? withKey(m, notesProvider) : m));
+  const shownNotes = notesOptions.find((m) => m.id === notesService);
   const notesName = ownKeyNotes.find((o) => o.id === notesService)?.name ?? notesService;
   const [notesOpen, setNotesOpen] = useState(false);
   const chooseNotes = async (id: string) => {
@@ -721,12 +731,12 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
             </>
           ));
           const selectFor = (stage: RunStage, label: string) => {
-            const options = optionsFor(stage);
+            const options = optionsFor(stage).map((m) => (m.id === lineUp?.[stage] ? withKey(m, providers.find((p) => p.id === m.id)) : m));
             // The select shows a copy of the chosen option made when it was chosen: drawn anew when what the chosen
-            // service needs changes here (a sign-in through the title bar), so the copy never says it still needs it.
-            const shownNeeds = options.find((m) => m.id === lineUp?.[stage])?.needs ?? '';
+            // service needs changes here (a sign-in through the title bar), or its key does (another preset), so the copy never says it still needs it.
+            const shown = options.find((m) => m.id === lineUp?.[stage]);
             return (
-              <select key={`${stage}:${shownNeeds}`} className="select-dropdown provider-select" value={lineUp?.[stage] ?? ''} disabled={locked} aria-label={label}
+              <select key={`${stage}:${shown?.needs ?? ''}:${shown?.usedKey ?? ''}`} className="select-dropdown provider-select" value={lineUp?.[stage] ?? ''} disabled={locked} aria-label={label}
                 onChange={(e) => void choose(stage, e.target.value)}>
                 {rich && <button type="button"><selectedcontent /></button>}
                 {options.map((m) => <ProviderOption key={m.id} model={m} rich={rich} />)}
@@ -795,7 +805,7 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
                   : stateTag(notesProvider?.id ?? notesService, { readiness: notesReadiness, target: notesService })}
               </div>
               {/* Drawn like the other stages' choices (owner, 2026-11-17): an icon, the name, a line about writing notes. */}
-              <select key={`notes:${notesOptions.find((m) => m.id === notesService)?.needs ?? ''}`} className="select-dropdown provider-select" value={notesService} disabled={locked} aria-label={t('settingsPage.lineup.stages.summarisation', 'Notes')}
+              <select key={`notes:${shownNotes?.needs ?? ''}:${shownNotes?.usedKey ?? ''}`} className="select-dropdown provider-select" value={notesService} disabled={locked} aria-label={t('settingsPage.lineup.stages.summarisation', 'Notes')}
                 onChange={(e) => void chooseNotes(e.target.value)}>
                 {rich && <button type="button"><selectedcontent /></button>}
                 {notesOptions.map((m) => <ProviderOption key={m.id} model={m} rich={rich} />)}
