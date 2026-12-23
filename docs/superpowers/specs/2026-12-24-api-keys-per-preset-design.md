@@ -69,12 +69,14 @@ unknown version, or a damaged one, is never written over.
 - `secrets-read` answers `empty`, `ok` or `unreadable`, and the protection: `os`, or `none` when Linux's backend is
   `basic_text`. With `none` the Accounts page says that this computer has no keyring and the keys are not protected.
 - `unreadable` (keychain locked or refused, another system account, another version, damaged): the page says so, naming
-  the keychain only when the system refused, and offers Try again, which also moves the plain keys that waited for the
+  the keychain only when the system would not decrypt the file (`secrets-read` answers `cause: 'system'`; a file that
+  could not be read at all is `cause: 'file'`), and offers Try again, which also moves the plain keys that waited for the
   vault. Nothing is written over. When the user enters a key anyway, the new file is written first, the unreadable one is
   copied to `secrets.unreadable.bin` (`-2`, `-3`, … when there is one) while it stays in its place, and one rename
-  replaces it. A write that fails leaves the key shown and in use until the app closes or another
-  preset is switched to; the page says it is not stored and offers Try again, which also gives it to the preset it was
-  entered for.
+  replaces it. One that may not even be copied is moved there instead; if the app stops before the new file takes its
+  place, the next read puts the new one there. A write that fails leaves the key shown and in use until the app closes or
+  another preset is switched to; the page says it is not stored and offers Try again, which stores it, gives it to the
+  preset it was entered for, and then moves the plain keys that waited.
 
 ### Extension
 
@@ -153,7 +155,8 @@ be asking the user about its keychain:
 
 1. Read the old values as `readProvider` does now, `storedAt.fallbacks` included.
 2. Write an entry with them and `migrated[place]`; read the document back and compare.
-3. Only when equal: write `settings.<place>.keyId`.
+3. Only when equal: write `settings.<place>.keyId`, unless the user chose or entered a key for the place meanwhile: that
+   one stays in use, and the moved one is kept beside it.
 4. Desktop: remove the old plain values, the fallbacks' too. Extension: the entry's id is
    `migrated-<place>`, so two computers that migrate make the same one; the old values stay for this version, so a
    computer that has not updated keeps its key, and the next version removes them. Removing a key in the app removes its

@@ -3,8 +3,10 @@ import type { VaultBackend, VaultProtection, VaultRead } from './backend';
 
 type Invoke = (channel: string, data?: unknown) => Promise<unknown>;
 
-/** What the main process answers (`electron/secret-vault.js`). */
-type ReadAnswer = { ok: true; state: 'empty' | 'ok' | 'unreadable'; text?: string; protection: VaultProtection } | { ok: false; error: string };
+/** What the main process answers (`electron/secret-vault.js`). `cause`, with `unreadable`: the file, or the system's decryption. */
+type ReadAnswer =
+  | { ok: true; state: 'empty' | 'ok' | 'unreadable'; text?: string; cause?: 'file' | 'system'; protection: VaultProtection }
+  | { ok: false; error: string };
 type WriteAnswer = { ok: true } | { ok: false; error: string };
 
 /** The desktop's vault: a file the system encrypts, read and written by the main process. */
@@ -17,7 +19,8 @@ export function desktopBackend(invoke: Invoke): VaultBackend {
       try {
         const answer = (await invoke('secrets-read')) as ReadAnswer | undefined;
         if (!answer?.ok) return { state: 'unreadable' };
-        if (answer.state === 'unreadable') return { state: 'unreadable', bySystem: true };
+        // The keychain is named only when the system would not decrypt the file: one that could not be read is no question of its.
+        if (answer.state === 'unreadable') return answer.cause === 'system' ? { state: 'unreadable', bySystem: true } : { state: 'unreadable' };
         if (answer.state === 'empty') return { state: 'ok', document: EMPTY_VAULT, protection: answer.protection };
         foreign = true;
         const document = parseVault(JSON.parse(answer.text ?? ''));

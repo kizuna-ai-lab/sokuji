@@ -10,7 +10,7 @@ import { describeCause, reportWarning } from '../diagnostics/report';
 import type { AnyProvider } from '../provider/types';
 import { ServiceFactory } from '../../services/ServiceFactory';
 import { vaultBackend, type VaultBackend } from '../../services/vault/backend';
-import { changeVault, entriesOf, entryOf, loadRef, loadVault, retryVault, setRef, showRef, useKeyStore } from '../../stores/keyStore';
+import { changeVault, entriesOf, entryOf, landVault, loadRef, loadVault, refVersion, retryVault, setRef, showRef, useKeyStore } from '../../stores/keyStore';
 import { placeOf, sameValues, type KeyEntry } from './types';
 
 const report = (what: string, error?: unknown) =>
@@ -84,6 +84,9 @@ async function move(p: AnyProvider, backend: VaultBackend): Promise<boolean> {
   }
   const bound = await readBound(p);
   await loadRef(place);
+  // A key the user chooses or enters meanwhile is newer: the old one is moved all the same, but not put in use.
+  const seen = refVersion(place);
+  const chosenMeanwhile = () => refVersion(place) !== seen;
 
   const migratedId = backend.migratedId(place);
   // The same key, or the one another computer moved (and may have replaced since), is used as it is.
@@ -96,18 +99,19 @@ async function move(p: AnyProvider, backend: VaultBackend): Promise<boolean> {
   }), { safe: true });
   // Another key in use stays, except where the plain value is the newer one: an older version of the desktop app wrote it.
   const takes = backend.removesOld || entryOf(place) === null;
+  const putsInUse = () => takes && !chosenMeanwhile();
   if (!landed) {
-    if (takes) showRef(place, entry.id);
+    if (putsInUse()) showRef(place, entry.id);
     return true;
   }
   const back = await backend.read();
   const kept = back.state === 'ok' ? back.document.keys.find((k) => k.id === entry.id) : undefined;
   if (!kept || !sameValues(kept.values, entry.values)) {
     report('A key read back differently from the one stored; the old one stays');
-    if (takes) showRef(place, entry.id);
+    if (putsInUse()) showRef(place, entry.id);
     return true;
   }
-  if (takes && !await setRef(place, entry.id)) return true;
+  if (putsInUse() && !await setRef(place, entry.id)) return true;
   if (backend.removesOld) await removeOldValues(p);
   return true;
 }
@@ -150,8 +154,16 @@ export async function migrateAll(providers: readonly AnyProvider[]): Promise<voi
   await Promise.all(providers.filter((p) => p.credentials.keys.length > 0).map(migratePlace));
 }
 
-/** Reads again a vault that could not be read, then moves the keys that waited for it. Never rejects. */
+/**
+ * Try again: stores the change that could not be stored, else reads again a vault that could not be read; then moves the
+ * keys that waited for it. Never rejects.
+ */
 export async function retryKeys(providers: readonly AnyProvider[]): Promise<void> {
-  await retryVault();
+  if (useKeyStore.getState().unsaved) {
+    // Stored, it is read again (`landVault`), the unreadable file replaced included.
+    if (!await landVault()) return;
+  } else {
+    await retryVault();
+  }
   await migrateAll(providers);
 }

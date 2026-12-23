@@ -84,7 +84,7 @@ describe('an unreadable file', () => {
 
   it('says so and stays as it is, a plain write refused', async () => {
     const vault = setup();
-    expect(await vault.read()).toEqual({ ok: true, state: 'unreadable', protection: 'os' });
+    expect(await vault.read()).toEqual({ ok: true, state: 'unreadable', cause: 'system', protection: 'os' });
     expect((await vault.write({ text: TEXT })).ok).toBe(false);
     expect(readFileSync(file, 'utf8')).toBe('other account');
   });
@@ -143,6 +143,30 @@ describe('an unreadable file', () => {
     refuse = false;
     expect(await vault.write({ text: TEXT, replaceUnreadable: true })).toEqual({ ok: true });
     expect(readFileSync(join(dir, 'secrets.unreadable.bin'), 'utf8')).toBe('other account');
+  });
+
+  it('is replaced at the next read when the app stopped right after moving it aside', async () => {
+    const copyFile = async () => { throw Object.assign(new Error('no'), { code: 'EACCES' }); };
+    let stopped = false;
+    // The app stops after the old file was moved aside, before the new one takes its place.
+    const rename = (from, to) => {
+      if (!String(from).endsWith('.tmp')) return fsPromises.rename(from, to);
+      stopped = true;
+      return new Promise(() => {});
+    };
+    void setup({ fs: { ...fsPromises, copyFile, rename } }).write({ text: TEXT, replaceUnreadable: true });
+    await vi.waitFor(() => expect(stopped).toBe(true));
+    expect(existsSync(file)).toBe(false);
+
+    // The next launch.
+    expect(await setup().read()).toEqual({ ok: true, state: 'ok', text: TEXT, protection: 'os' });
+    expect(readFileSync(join(dir, 'secrets.unreadable.bin'), 'utf8')).toBe('other account');
+    expect(readdirSync(dir).sort()).toEqual(['secrets.bin', 'secrets.unreadable.bin']);
+  });
+
+  it('says that the file could not be read, apart from what the system would not decrypt', async () => {
+    const readFile = async () => { throw Object.assign(new Error('no'), { code: 'EACCES' }); };
+    expect(await setup({ fs: { ...fsPromises, readFile } }).read()).toEqual({ ok: true, state: 'unreadable', cause: 'file', protection: 'os' });
   });
 
   it('goes back to its place when what would replace it cannot be stored', async () => {

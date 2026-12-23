@@ -115,14 +115,17 @@ it('names only real settings in boundSettings', () => { /* each is in p.settings
 ```js
 // electron/secret-vault.js
 setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platform = process.platform, fs })
-// 'secrets-read'  → { ok: true, state: 'empty'|'ok'|'unreadable', text?: string, protection: 'os'|'none' } | { ok: false, error }
+// 'secrets-read'  → { ok: true, state: 'empty'|'ok'|'unreadable', text?: string, cause?: 'file'|'system', protection: 'os'|'none' } | { ok: false, error }
 // 'secrets-write' { text: string, replaceUnreadable?: boolean } → { ok: true } | { ok: false, error }
 ```
 
 Reads and writes run one at a time in the main process. `protection` is `none` only when `platform === 'linux'` and
 `getSelectedStorageBackend()` is `basic_text`. A write first reads the file and is refused while that is unreadable, unless
 `replaceUnreadable`: then the new file is written, the old one is copied to `secrets.unreadable.bin` (or the next free
-name) while it stays in its place, and one rename replaces it. The document is not parsed here and no
+name) while it stays in its place, and one rename replaces it. One that may not even be copied (`EACCES`, `EPERM`) is
+moved there instead; a read that finds no `secrets.bin` but a `secrets.bin.tmp` puts that one in its place, which
+finishes a replacement the app stopped in. `unreadable` carries `cause`: `file` when the file could not be read,
+`system` when the system did not decrypt it; the renderer sets `bySystem` only for `system`. The document is not parsed here and no
 message repeats its text; `write` refuses text over 1 MB. The renderer backend parses it with `parseVault`; null is
 `unreadable`. `migratedId` is `crypto.randomUUID()`; `removesOld` is true.
 
@@ -216,6 +219,8 @@ export function loadVault(): Promise<void>;                  // once; later call
 export function retryVault(): Promise<void>;                 // after 'unreadable'
 export function loadRef(place: string): Promise<string>;     // storage, else the place's only entry (then stored), else ''
 export function setRef(place: string, id: string): Promise<boolean>;
+export function showRef(place: string, id: string): void;    // shown in use, not stored (an entry that did not land)
+export function refVersion(place: string): number;           // how often the place's reference changed in this launch
 export function entryOf(place: string): KeyEntry | null;     // what the reference names
 export function entriesOf(place: string): readonly KeyEntry[];
 /** Read-modify-write under the lock. `after`: what follows once it is stored; `safe`: nothing is lost when it is not. */
@@ -280,7 +285,7 @@ removeSettings(keys: readonly string[]): Promise<SettingsOperationResult>;   // 
 /** Moves one place's plain keys into the vault, once per launch. A key that could not be stored is used from memory. */
 export function migratePlace(p: AnyProvider): Promise<void>;
 export function migrateAll(providers: readonly AnyProvider[]): Promise<void>;
-export function retryKeys(providers: readonly AnyProvider[]): Promise<void>;  // Try again: reads the vault, then moves what waited
+export function retryKeys(providers: readonly AnyProvider[]): Promise<void>;  // Try again: stores what was not stored, else reads the vault; then moves what waited
 export function awaitsKeys(p: AnyProvider): boolean;                          // its place is still being moved: a switch does not wait for it
 export function removeOldValues(p: AnyProvider): Promise<boolean>;
 export function oldCredentialKeys(p: AnyProvider): string[];                 // the place's keys, then the fallbacks'
@@ -295,7 +300,8 @@ place not in `migrated`; the desktop, whenever plain values are there (a downgra
 2. An entry of the place with the same values is used; else, in the extension, an existing `migrated-<place>` is used as
    it is; else a new entry (`with` = the stored values of `boundSettings`, those never stored left out).
    Write it with `migrated[place]`.
-3. Read the backend again; the entry must equal the old values (or be the one kept as it is). Then `setRef`.
+3. Read the backend again; the entry must equal the old values (or be the one kept as it is). Then `setRef`, unless the
+   place's reference changed since step 2 began (`refVersion`): the user chose or entered a key meanwhile, and it stays.
 4. `removesOld`: `removeSettings(oldCredentialKeys(p))`.
 
 Any failure: one report, old values stay stored and are the ones used this launch. `unreadable`: nothing is migrated,
@@ -387,6 +393,13 @@ The tasks above are kept in step with the code. What changed on the way, and why
   would have held them all. A switch leaves out of its wait the providers whose key is being moved (`awaitsKeys`); they
   read their settings afterwards, so what lands is the new preset's.
 - Try again on the Accounts page also moves the plain keys that had to wait for the vault (`retryKeys`).
+- After the second automatic review: Try again on a change that could not be stored stores it and then moves what waited
+  too (`retryKeys` calls `landVault` when `unsaved`); a key the user enters while Try again moves an old one stays in use
+  (`refVersion`); a file that may not even be copied is moved aside, and a read finishes a replacement the app stopped in;
+  the keychain is named only when the system would not decrypt the file (`cause`); a switch derives the pair again for a
+  provider that landed while it read storage. Left as it is: a file whose bytes are damaged is told apart from one the
+  keychain refused only by asking the system again, which on macOS would show its question once more right after the user
+  said no; so it is named as the keychain's.
 - Part 2 changed two things described above. `setCredential` is gone: a key is stored when it is confirmed, through
   `src/app/apiKeys.ts`, so `flush` covers settings only and the vault's changes answer for themselves (`changeVault`,
   `landVault`). In the extension, only removing the entry the migration made removes the old plain copies (Task 5).

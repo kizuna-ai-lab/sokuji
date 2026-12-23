@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import type { AnyProvider, CheckContext, LanguageContext, LanguageOption, MigrationInputs } from '../lib/provider/types';
 
 const { stored, getSetting, setSetting } = vi.hoisted(() => {
@@ -965,6 +965,37 @@ describe('reload', () => {
     await reloading;
     expect(xEntry().credentials).toEqual({ apiKey: 'k-three' });
     expect(stored.get('settings.x.keyId')).toBe('three');
+  });
+
+  it('derives from the new pair a provider that lands while it reads, held up until then by a question about the keys', async () => {
+    await useProviderStore.getState().load(voiced);
+    const held = { ...voiced, id: 'y', settings: { key: 'y', defaults: { voice: 'a' } } } as unknown as AnyProvider;
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    onTestFinished(() => { answer(); open(); });
+    const keys = memoryBackend();
+    setVaultBackend({ ...keys, read: () => answered.then(() => keys.read()) });
+    const landing = useProviderStore.getState().load(held);
+
+    // The new preset's pair; the reload's own reads answer only once the gate opens.
+    stored.set('settings.common.targetLanguage', 'fr');
+    let sampled = false;
+    getSetting.mockImplementation(async (key: string, def: unknown, options?: { strict?: boolean }) => {
+      const value = stored.has(key) ? stored.get(key) : def;
+      // Not the move of the held one's key, which reads strictly too.
+      if (options?.strict && !key.startsWith('settings.y.')) { sampled = true; await gate; }
+      return value;
+    });
+    const reloading = useProviderStore.getState().reload();
+    await vi.waitFor(() => expect(sampled).toBe(true));
+    answer();
+    await landing;
+    open();
+    await reloading;
+    expect(useProviderStore.getState().intent).toEqual({ source: 'en', target: 'fr' });
+    expect(useProviderStore.getState().entries.y.pair).toEqual({ source: 'en', target: 'fr' });
   });
 
   it('readStoredSettings answers the migrated settings and sets nothing', async () => {

@@ -488,6 +488,8 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
           supersedeWrites(PAIR_KEYS.source);
           supersedeWrites(PAIR_KEYS.target);
         }
+        // One that landed while this read (a keychain question answered meanwhile) derived its pair from the old intent.
+        rederive();
       } finally {
         editedSinceReload.delete(edited);
       }

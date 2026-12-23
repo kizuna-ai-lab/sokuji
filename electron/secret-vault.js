@@ -5,7 +5,8 @@
 // (src/services/vault/desktopBackend.ts); here it is text that is never logged and never repeated in an error.
 //
 // A file that cannot be read (the keychain locked or refused, another system account's file) is never written over: a
-// write is refused until the page asks to replace it, and then the file is kept aside as `secrets.unreadable.bin`.
+// write is refused until the page asks to replace it, and then the file is kept aside as `secrets.unreadable.bin`. The
+// page is told which of the two failed: the file, or the system's decryption.
 //
 // The async safeStorage calls only: the sync ones are deprecated and leave in Electron 46.
 'use strict';
@@ -23,6 +24,7 @@ const UNREADABLE = Object.freeze({ ok: false, error: 'The keys stored before cou
 /** Registers `secrets-read` and `secrets-write`. Only the main page may ask (`isTrustedSender`). */
 function setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platform = process.platform, fs = require('node:fs').promises }) {
   const file = path.join(dir, FILE);
+  const temporary = `${file}.tmp`;
 
   /** Linux without a keyring encrypts with a password anyone knows: that protects nothing. */
   const protection = () => (platform === 'linux' && safeStorage.getSelectedStorageBackend?.() === 'basic_text' ? 'none' : 'os');
@@ -30,7 +32,6 @@ function setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platf
   /** `before` runs once the new file is written, right before it takes the place of the old one. */
   const store = async (text, before = async () => {}) => {
     const bytes = await safeStorage.encryptStringAsync(text);
-    const temporary = `${file}.tmp`;
     try {
       // On disk before it takes the place of the old one: the plain copies are removed right after.
       await fs.writeFile(temporary, bytes, { mode: 0o600, flush: true });
@@ -42,19 +43,25 @@ function setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platf
     }
   };
 
-  /** { state: 'empty' }, { state: 'ok', text, stale } or { state: 'unreadable' }. */
-  const load = async () => {
+  /**
+   * { state: 'empty' }, { state: 'ok', text, stale } or { state: 'unreadable', cause }: `file` when the file could not be
+   * read, `system` when the system did not decrypt it (its keychain locked or refused, or bytes it cannot tell apart).
+   */
+  const load = async (finished = false) => {
     let bytes;
     try {
       bytes = await fs.readFile(file);
     } catch (error) {
-      return { state: error && error.code === 'ENOENT' ? 'empty' : 'unreadable' };
+      if (!error || error.code !== 'ENOENT') return { state: 'unreadable', cause: 'file' };
+      // Stopped between moving an old file aside and putting the new one in its place (`keepAside`): finished now.
+      if (finished || !(await fs.rename(temporary, file).then(() => true, () => false))) return { state: 'empty' };
+      return load(true);
     }
     try {
       const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(bytes);
       return { state: 'ok', text: result, stale: shouldReEncrypt === true };
     } catch {
-      return { state: 'unreadable' };
+      return { state: 'unreadable', cause: 'system' };
     }
   };
 
@@ -68,7 +75,8 @@ function setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platf
 
   /**
    * Keeps the file aside, in its place still: stopped here, the next launch finds it unreadable, not gone. Answers how
-   * to undo that. One that may not even be copied is moved.
+   * to undo that. One that may not even be copied is moved: stopped before the new file takes its place, the next read
+   * puts the new one there (`load`), and this one stays aside.
    */
   const keepAside = async () => {
     const aside = await freeAside();
@@ -95,10 +103,10 @@ function setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platf
   ipcMain.handle('secrets-read', async (event) => {
     if (!isTrustedSender(event.sender)) return REFUSED;
     return serially(async () => {
-      const { state, text, stale } = await load();
+      const { state, text, stale, cause } = await load();
       // The system changed its key: written again under the new one. A failure leaves the file, which still reads.
       if (stale) await store(text).catch(() => console.error('[Sokuji] [Vault] Could not encrypt the keys again.'));
-      return { ok: true, state, ...(state === 'ok' ? { text } : {}), protection: protection() };
+      return { ok: true, state, ...(state === 'ok' ? { text } : {}), ...(cause ? { cause } : {}), protection: protection() };
     });
   });
 
