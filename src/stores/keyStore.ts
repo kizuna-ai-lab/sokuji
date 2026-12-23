@@ -204,7 +204,10 @@ export async function readRefsAgain(): Promise<() => Record<string, string>> {
 
 /** Shows references read from storage. */
 export function showRefs(refs: Readonly<Record<string, string>>): void {
-  for (const place of Object.keys(refs)) unchosen.delete(place);
+  for (const place of Object.keys(refs)) {
+    unchosen.delete(place);
+    refChanges.set(place, refVersion(place) + 1);
+  }
   useKeyStore.setState((s) => ({ refs: { ...s.refs, ...refs } }));
 }
 

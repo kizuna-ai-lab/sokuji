@@ -15,7 +15,7 @@ vi.mock('../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsServ
 import useLogStore from './logStore';
 import { setVaultBackend } from '../services/vault/backend';
 import { memoryBackend } from '../services/vault/memoryBackend';
-import { changeVault, entryOf, landVault, loadRef, loadVault, retryVault, setKeysLocked, setRef, useKeyStore } from './keyStore';
+import { changeVault, entryOf, landVault, loadRef, loadVault, refVersion, retryVault, setKeysLocked, setRef, showRefs, useKeyStore } from './keyStore';
 
 const key = (id: string, apiKey = `value-${id}`, place = 'gemini'): KeyEntry => ({ id, place, values: { apiKey }, with: {} });
 const doc = (...keys: KeyEntry[]): VaultDocument => ({ version: 1, migrated: {}, keys });
@@ -62,6 +62,16 @@ describe('which key is in use', () => {
     await loadVault();
     expect(await loadRef('gemini')).toBe('');
     expect(setSetting).not.toHaveBeenCalled();
+  });
+
+  it('tells a step that waited that another one was named meanwhile, by the user or by a preset', async () => {
+    use(memoryBackend(doc(key('a'), key('b'))));
+    await loadVault();
+    const before = refVersion('gemini');
+    await setRef('gemini', 'a');
+    expect(refVersion('gemini')).toBe(before + 1);
+    showRefs({ gemini: 'b' });
+    expect(refVersion('gemini')).toBe(before + 2);
   });
 });
 
