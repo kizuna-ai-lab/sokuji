@@ -1,0 +1,215 @@
+/**
+ * The saved API keys (spec 2026-12-24 §3–4): the vault's document in memory, and which entry each place uses. The
+ * provider store fills its credentials from here; nothing else reads a key.
+ *
+ * A change shows at once and is stored behind it: read, change, write, one at a time, under a lock the other open copies
+ * of the app take too. What did not land stays for this launch and goes with the next change.
+ */
+import { create } from 'zustand';
+import { describeCause, reportWarning } from '../lib/diagnostics/report';
+import { EMPTY_VAULT, keyRef, type KeyEntry, type VaultDocument } from '../lib/keys/types';
+import { persistSetting } from '../services/persistSetting';
+import { ServiceFactory } from '../services/ServiceFactory';
+import { vaultBackend, type VaultBackend, type VaultProtection } from '../services/vault/backend';
+
+export interface KeyStoreState {
+  /** Unreadable: keys are stored that could not be read (a locked keychain); none is shown. */
+  state: 'loading' | 'ok' | 'unreadable';
+  protection: VaultProtection | null;
+  document: VaultDocument;
+  /** By place, the id of the entry in use, '' for none; absent until read. One that names no entry is no key, never another. */
+  refs: Readonly<Record<string, string>>;
+}
+
+const INITIAL: KeyStoreState = { state: 'loading', protection: null, document: EMPTY_VAULT, refs: {} };
+
+export const useKeyStore = create<KeyStoreState>()(() => INITIAL);
+
+type Change = (document: VaultDocument) => VaultDocument;
+
+/** The Web Locks name every open copy of the app takes to change the vault. Never held together with the presets' lock. */
+const VAULT_LOCK = 'sokuji.secretVault';
+
+const report = (what: string, error: unknown) =>
+  reportWarning('KeyVault', `${what}: ${describeCause(error)}`, { dedupeKey: `vault:${what}` });
+
+/** What belongs to one backend: another one (a test's) starts anew. */
+let backend: VaultBackend | null = null;
+let loading: Promise<void> | null = null;
+/** The document as last read or written. */
+let stored = EMPTY_VAULT;
+/** Changes that have not landed, in order: shown, and written together. */
+let pending: Change[] = [];
+let queue: Promise<unknown> = Promise.resolve();
+const refLoads = new Map<string, Promise<string>>();
+/** The places whose key was never chosen on this computer: the only entry there is, when there is one, is taken. */
+const unchosen = new Set<string>();
+/** A run keeps its keys: a change made elsewhere waits for its end. */
+let locked = false;
+let heardWhileLocked = false;
+
+function ownBackend(): VaultBackend {
+  const now = vaultBackend();
+  if (now !== backend) {
+    backend = now;
+    loading = null;
+    stored = EMPTY_VAULT;
+    pending = [];
+    queue = Promise.resolve();
+    refLoads.clear();
+    unchosen.clear();
+    heardWhileLocked = false;
+    useKeyStore.setState(INITIAL);
+    now.onChange?.(heardChange);
+  }
+  return now;
+}
+
+function serially<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task);
+  queue = run.catch(() => {});
+  return run;
+}
+
+const show = () => useKeyStore.setState({ document: pending.reduce((document, change) => change(document), stored) });
+
+/** Reads the vault and shows it, then takes the only entry of each place nothing was chosen for. */
+async function readVault(): Promise<void> {
+  const own = ownBackend();
+  const read = await own.read();
+  if (own !== backend) return;
+  stored = read.state === 'ok' ? read.document : EMPTY_VAULT;
+  useKeyStore.setState({ state: read.state, ...(read.state === 'ok' ? { protection: read.protection } : {}) });
+  show();
+  for (const place of [...unchosen]) await takeOnlyEntry(place);
+}
+
+/** The vault is read, once; a later call waits for the first. */
+export function loadVault(): Promise<void> {
+  ownBackend();
+  loading ??= serially(readVault);
+  return loading;
+}
+
+/** Reads again a vault that could not be read. */
+export function retryVault(): Promise<void> {
+  ownBackend();
+  loading = serially(readVault);
+  return loading;
+}
+
+function heardChange(): void {
+  if (locked) { heardWhileLocked = true; return; }
+  // Not read yet: the first read has it.
+  if (loading) void serially(readVault);
+}
+
+/** A run is on (true) or over: what another computer changed meanwhile is read at its end. */
+export function setKeysLocked(now: boolean): void {
+  locked = now;
+  if (!locked && heardWhileLocked) {
+    heardWhileLocked = false;
+    heardChange();
+  }
+}
+
+export function entriesOf(place: string, document = useKeyStore.getState().document): readonly KeyEntry[] {
+  return document.keys.filter((k) => k.place === place);
+}
+
+/** The entry a place uses: the one its reference names, or none. */
+export function entryOf(place: string, state: Pick<KeyStoreState, 'document' | 'refs'> = useKeyStore.getState()): KeyEntry | null {
+  const id = state.refs[place];
+  return (id && entriesOf(place, state.document).find((k) => k.id === id)) || null;
+}
+
+/** Shows an entry in use without storing the choice: one that did not reach the vault yet. */
+export const showRef = (place: string, id: string): void => useKeyStore.setState((s) => ({ refs: { ...s.refs, [place]: id } }));
+
+async function takeOnlyEntry(place: string): Promise<string> {
+  const entries = useKeyStore.getState().state === 'ok' ? entriesOf(place) : [];
+  if (entries.length !== 1) return '';
+  await setRef(place, entries[0].id);
+  return entries[0].id;
+}
+
+/** Which entry a place uses, read once: as chosen; never chosen here, the only one there is, which is then the choice. Call after `loadVault`. */
+export function loadRef(place: string): Promise<string> {
+  ownBackend();
+  let load = refLoads.get(place);
+  if (!load) {
+    load = (async () => {
+      let raw: unknown;
+      try {
+        raw = await ServiceFactory.getSettingsService().getSetting<unknown>(keyRef(place), undefined, { strict: true });
+      } catch (error) {
+        // Not known which one: none, rather than one the user may not have chosen.
+        report('Could not read which key is in use', error);
+        raw = '';
+      }
+      // Chosen meanwhile: that is newer.
+      const chosen = useKeyStore.getState().refs[place];
+      if (chosen !== undefined) return chosen;
+      if (raw !== undefined && raw !== null) {
+        showRef(place, String(raw));
+        return String(raw);
+      }
+      unchosen.add(place);
+      showRef(place, '');
+      return takeOnlyEntry(place);
+    })();
+    refLoads.set(place, load);
+  }
+  return load;
+}
+
+/** Has a place use another entry ('' for none), at once; answers whether that was stored. */
+export function setRef(place: string, id: string): Promise<boolean> {
+  ownBackend();
+  unchosen.delete(place);
+  showRef(place, id);
+  return persistSetting(keyRef(place), id);
+}
+
+/** Every change that has not landed, written over what is stored now. */
+async function land(): Promise<boolean> {
+  if (pending.length === 0) return true;
+  const own = ownBackend();
+  const batch = [...pending];
+  try {
+    const write = async () => {
+      const read = await own.read();
+      const unreadable = read.state === 'unreadable';
+      // Only what the page shows as unreadable is replaced: the user entered a key all the same.
+      if (unreadable && useKeyStore.getState().state !== 'unreadable') throw new Error('the stored keys could not be read');
+      const before = unreadable ? EMPTY_VAULT : read.document;
+      const next = batch.reduce((document, change) => change(document), before);
+      await own.write(next, before, unreadable ? { replaceUnreadable: true } : undefined);
+      if (own === backend) stored = next;
+    };
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+    await (locks ? locks.request(VAULT_LOCK, write) : write());
+  } catch (error) {
+    report('Could not store the keys', error);
+    return false;
+  }
+  if (own !== backend) return true;
+  pending = pending.slice(batch.length);
+  if (useKeyStore.getState().state !== 'ok') await readVault();
+  else show();
+  return true;
+}
+
+/** Changes the vault: shown at once; answers whether it was stored. */
+export function changeVault(change: Change): Promise<boolean> {
+  ownBackend();
+  pending.push(change);
+  show();
+  return serially(land);
+}
+
+/** Writes again what did not land; answers whether nothing is left. */
+export function landVault(): Promise<boolean> {
+  ownBackend();
+  return serially(land);
+}

@@ -149,7 +149,8 @@ describe('the OpenAI Realtime definition', () => {
     expect(entry.pair).toEqual({ source: 'ko', target: 'ja' });
     const config = whole.build({ direction: entry.pair, speech: true, turns: 'auto' }, entry.settings as RealtimeSettings, { ...SHARED, models: [{ id: 'gpt-realtime-2.1' }] }) as RealtimeConfig;
     expect(config).toMatchObject({ transport: 'websocket', model: 'gpt-realtime-2.1', voice: 'marin', maxTokens: 2048, instructions: 'Translate plainly.' });
-    expect(setSetting).not.toHaveBeenCalled();
+    // Only which saved key is in use: the key itself moved into the vault.
+    expect(setSetting.mock.calls.map(([k]) => k)).toEqual(['settings.openai.keyId']);
   });
 
   it("keeps its readiness through an edit to a slider or the prompt: Start stays on and nothing is listed again; a new key forgets it (ruling 9)", async () => {

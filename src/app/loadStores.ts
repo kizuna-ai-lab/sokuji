@@ -15,7 +15,8 @@ import { RUN_STAGES } from '../lib/lineup/types';
 import type { AnyProvider } from '../lib/provider/types';
 import { legacyTurnModeKey, migrateTurnMode } from '../lib/session/storedSettings';
 import { asSonioxRegion } from '../lib/soniox/regions';
-import { presentProviders } from '../providers/registry';
+import { migrateAll } from '../lib/keys/migrate';
+import { presentProviders, PROVIDERS } from '../providers/registry';
 import { reconcileSonioxVoiceField } from '../providers/soniox/voiceFieldReconcile';
 import type { ISettingsService } from '../services/interfaces/ISettingsService';
 import { ServiceFactory } from '../services/ServiceFactory';
@@ -115,6 +116,8 @@ export async function loadSessionStores(): Promise<void> {
   // under way is shared with the launch's own below, so no provider is loaded twice.
   watchLineUpProviders(offered);
   const loads: Array<[string, () => Promise<void>]> = [
+    // Every service's, those nobody opens and those this device does not offer included: no key stays in the plain settings.
+    ['saved keys', () => migrateAll(PROVIDERS)],
     ['turn mode', () => loadTurnMode(service)],
     ['turn detection', () => loadTurnDetection(service)],
     ['routing switches', () => useRoutingStore.getState().load()],

@@ -108,7 +108,8 @@ describe('the Doubao AST 2.0 definition', () => {
     expect(entry.settings as Ast2Settings).toEqual({ ...AST2_DEFAULTS, hotWordTableId: 'hot-1' });
     expect(readCredentials(volcengineAst2Provider, entry.settings, entry.credentials, { signedIn: false, getToken: async () => null })).toEqual({ kind: 'app', appKey: '123456', accessKey: 'tok' });
     expect(entry.pair).toEqual({ source: 'zh', target: 'en' });
-    expect(setSetting).not.toHaveBeenCalled();
+    // Only which saved key is in use: the key itself moved into the vault.
+    expect(setSetting.mock.calls.map(([k]) => k)).toEqual(['settings.volcengineAST2.keyId']);
   });
 
   it("keeps a text-only pair stored while a run would speak, and offers it back once text only is on (choice 1)", async () => {

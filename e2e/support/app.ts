@@ -223,7 +223,7 @@ export async function launch(options: {
  */
 export function forgetSecrets(userData: string): void {
   if (!isTestUserData(userData)) return;
-  for (const name of ['Local Storage', 'Session Storage', 'IndexedDB', 'Cookies', 'Cookies-journal', 'Network']) {
+  for (const name of ['Local Storage', 'Session Storage', 'IndexedDB', 'Cookies', 'Cookies-journal', 'Network', 'secrets.bin', 'secrets.unreadable.bin']) {
     fs.rmSync(path.join(userData, name), { recursive: true, force: true });
   }
 }

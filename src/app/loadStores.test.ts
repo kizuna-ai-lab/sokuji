@@ -39,6 +39,7 @@ import { registerPresentProviders } from '../lib/plan/present';
 import type { AnyProvider } from '../lib/provider/types';
 import { presentProviders } from '../providers/registry';
 import useLogStore from '../stores/logStore';
+import { useKeyStore } from '../stores/keyStore';
 import { useProviderStore } from '../stores/providerStore';
 import { runsOn } from '../stores/lineUpStore.testing';
 import { useRoutingStore } from '../stores/routingStore';
@@ -97,6 +98,13 @@ describe('loadSessionStores', () => {
     expect(useProviderStore.getState().entries.kizunaai_soniox).toBeDefined();
     expect(running()).toBe('kizunaai_soniox');
     expect(writesBesidesLineUp()).toEqual([]);
+  });
+
+  it('moves every saved key into the vault, those of services that do not run included', async () => {
+    useSegmentationStore.setState({ refresh: vi.fn(async () => {}) });
+    stored.set('settings.gemini.apiKey', 'gm-old');
+    await loadSessionStores();
+    expect(useKeyStore.getState().document.keys).toEqual([expect.objectContaining({ place: 'gemini', values: { apiKey: 'gm-old' } })]);
   });
 
   it('loads the stored push key, and Space in place of one a hold cannot take', async () => {

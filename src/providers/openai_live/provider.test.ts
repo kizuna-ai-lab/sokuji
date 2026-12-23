@@ -132,7 +132,8 @@ describe('the OpenAI Live definition', () => {
     expect(entry.pair).toEqual({ source: 'ja', target: 'en' });
     const config = whole.build({ direction: entry.pair, speech: true, turns: 'auto' }, entry.settings as LiveSettings, SHARED) as LiveConfig;
     expect(config).toMatchObject({ model: 'gpt-live-1', voice: 'cedar', instructions: 'Interpret faithfully.', transport: 'websocket' });
-    expect(setSetting).not.toHaveBeenCalled();
+    // Only which saved key is in use: the key itself moved into the vault.
+    expect(setSetting.mock.calls.map(([k]) => k)).toEqual(['settings.openai.keyId']);
   });
 
   it('keeps its readiness through a voice or a prompt edit: Start stays on and nothing is listed again; a new key forgets it', async () => {

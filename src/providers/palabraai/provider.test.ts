@@ -138,7 +138,8 @@ describe('the Palabra AI definition', () => {
     expect(readCredentials(palabraProvider, entry.settings, entry.credentials, noAuth)).toEqual({ kind: 'apiKey', apiKey: 'plbr_oldProfileKey0123456789' });
     expect(entry.pair).toEqual({ source: 'ja', target: 'en-US' });
     expect((whole.build({ direction: entry.pair, speech: true, turns: 'auto' }, entry.settings as PalabraSettings, SHARED) as PalabraConfig).silenceThreshold).toBe(0.3);
-    expect(setSetting).not.toHaveBeenCalled();
+    // Only which saved key is in use: the key itself moved into the vault.
+    expect(setSetting.mock.calls.map(([k]) => k)).toEqual(['settings.palabraai.keyId']);
   });
 
   it('opens a profile from before the platform key in the platform mode, its app pair kept but not read, and the old per-provider pair keys not read at all: the provider shows its initial pair (ruling 2)', async () => {
@@ -154,7 +155,8 @@ describe('the Palabra AI definition', () => {
     const app = { ...(entry.settings as PalabraSettings), authMode: 'app' as const };
     expect(readCredentials(palabraProvider, app, entry.credentials, noAuth)).toEqual({ kind: 'app', clientId: 'legacy-client-id', clientSecret: 'legacy-client-secret' });
     expect(entry.pair).toEqual({ source: 'en', target: 'es' });
-    expect(setSetting).not.toHaveBeenCalled();
+    // Only which saved key is in use: the key itself moved into the vault.
+    expect(setSetting.mock.calls.map(([k]) => k)).toEqual(['settings.palabraai.keyId']);
   });
 
   it('keeps its readiness through an edit to a slider or a switch; the credential mode, or a credential, asks again (checkReads)', async () => {

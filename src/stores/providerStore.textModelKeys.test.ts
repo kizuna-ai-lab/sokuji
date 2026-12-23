@@ -17,10 +17,12 @@ const { stored, getSetting, setSetting } = vi.hoisted(() => {
   };
 });
 vi.mock('../services/ServiceFactory', () => ({
-  ServiceFactory: { getSettingsService: () => ({ getSetting, setSetting }) },
+  ServiceFactory: { getSettingsService: () => ({ getSetting, setSetting, removeSettings: async () => ({ success: true }) }) },
 }));
 
 import { useProviderStore } from './providerStore';
+import { setVaultBackend } from '../services/vault/backend';
+import { memoryBackend } from '../services/vault/memoryBackend';
 import { runsOn } from './lineUpStore.testing';
 import { geminiProvider } from '../providers/gemini/provider';
 import { geminiTextProvider } from '../providers/gemini_text/provider';
@@ -30,7 +32,11 @@ import { openaiTextProvider } from '../providers/openai_text/provider';
 
 const entry = (id: string) => useProviderStore.getState().entries[id];
 
+let vault: ReturnType<typeof memoryBackend>;
+const savedKeys = () => vault.document.keys.map((k) => [k.place, k.values]);
+
 beforeEach(() => {
+  setVaultBackend((vault = memoryBackend()));
   stored.clear();
   runsOn(null);
   useProviderStore.setState({ entries: {}, intent: undefined, readiness: {} });
@@ -45,7 +51,7 @@ describe("the text models' keys", () => {
     expect(entry('openai_text').credentials.apiKey).toBe('sk-test-one');
     useProviderStore.getState().setCredential(openaiTextProvider, 'apiKey', 'sk-test-two');
     expect(await useProviderStore.getState().flush(openaiTextProvider, ['apiKey'])).toBe(true);
-    expect(stored.get('settings.openai.apiKey')).toBe('sk-test-two');
+    expect(savedKeys()).toEqual([['openai', { apiKey: 'sk-test-two' }]]);
     expect(entry('openai').credentials.apiKey).toBe('sk-test-two');
   });
 
@@ -60,9 +66,8 @@ describe("the text models' keys", () => {
     useProviderStore.setState({ readiness: { gemini: { state: 'ready', models: [] }, gemini_text: { state: 'ready', models: [] } } });
     useProviderStore.getState().setCredential(geminiTextProvider, 'apiKey', 'gm-test-new');
     expect(await useProviderStore.getState().flush(geminiTextProvider, ['apiKey'])).toBe(true);
-    // Where it always was: nothing under the text models' own prefix.
-    expect(stored.get('settings.gemini.apiKey')).toBe('gm-test-new');
-    expect(stored.has('settings.geminiText.apiKey')).toBe(false);
+    // One key, at one place.
+    expect(savedKeys()).toEqual([['gemini', { apiKey: 'gm-test-new' }]]);
     expect(entry('gemini').credentials.apiKey).toBe('gm-test-new');
     // A new key is checked again by both.
     expect(useProviderStore.getState().readiness.gemini).toEqual({ state: 'unknown' });
@@ -75,7 +80,7 @@ describe("the text models' keys", () => {
     expect(entry('openai_compatible').credentials).toEqual({ baseUrl: '', apiKey: '' });
     useProviderStore.getState().setCredential(openaiCompatibleProvider, 'baseUrl', 'http://localhost:11434/v1');
     await useProviderStore.getState().flush(openaiCompatibleProvider, ['baseUrl']);
-    expect(stored.get('settings.compatibleText.baseUrl')).toBe('http://localhost:11434/v1');
+    expect(savedKeys()).toEqual([['compatibleText', { baseUrl: 'http://localhost:11434/v1', apiKey: '' }]]);
   });
 
   it('a change of the model or the reasoning forgets the readiness answer, and is stored as chosen', async () => {

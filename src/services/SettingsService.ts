@@ -181,6 +181,28 @@ export class SettingsService implements ISettingsService {
     }
   }
 
+  /** Remove settings, as if never stored: from each key's own area in the extension. */
+  async removeSettings(keys: readonly string[]): Promise<SettingsOperationResult> {
+    try {
+      if (!this.usesChromeStorage) {
+        for (const key of keys) localStorage.removeItem(key);
+        return { success: true };
+      }
+      const byArea = new Map<unknown, string[]>();
+      for (const key of keys) byArea.set(chromeArea(key), [...(byArea.get(chromeArea(key)) ?? []), key]);
+      for (const [area, names] of byArea) {
+        const failure = await new Promise<string | undefined>((resolve) => {
+          // @ts-ignore - Chrome API is defined in global scope for extensions
+          (area as typeof chrome.storage.sync).remove(names, () => resolve(chrome.runtime.lastError ? chrome.runtime.lastError.message || 'unknown error' : undefined));
+        });
+        if (failure !== undefined) return { success: false, error: failure };
+      }
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: describeCause(error) };
+    }
+  }
+
   /**
    * Get the path to the settings file (if applicable to the platform)
    */

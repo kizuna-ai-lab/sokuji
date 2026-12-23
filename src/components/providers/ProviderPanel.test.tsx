@@ -42,6 +42,7 @@ import { useProviderStore } from '../../stores/providerStore';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { ProviderPanel } from './ProviderPanel';
+import { useKeyStore } from '../../stores/keyStore';
 
 const noAuth = { signedIn: false, getToken: async () => null };
 
@@ -73,7 +74,7 @@ describe('ProviderPanel', () => {
     render(<ProviderPanel providers={[fakeProvider]} auth={noAuth} />);
     fireEvent.click(await screen.findByRole('switch', { name: 'Require an API key' }));
     fireEvent.change(await screen.findByLabelText('setup.credentials.apiKey'), { target: { value: 'k1' } });
-    await waitFor(() => expect(setSetting).toHaveBeenCalledWith('settings.fake.apiKey', 'k1'));
+    await waitFor(() => expect((useKeyStore.getState().document.keys).map((k) => [k.place, k.values.apiKey])).toEqual([['fake', 'k1']]));
   });
 
   it('runs the check and marks the credentials valid', async () => {

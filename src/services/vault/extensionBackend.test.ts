@@ -117,3 +117,21 @@ describe('the key in use', () => {
     expect(store.sync.items).toEqual({});
   });
 });
+
+describe('removeSettings', () => {
+  it('removes each key from the area it is kept in, and says when it could not', async () => {
+    const service = new SettingsService();
+    await service.setSettings({ 'settings.openai.apiKey': 'k', 'settings.openai.keyId': 'a', 'settings.common.theme': 'dark' });
+    expect(await service.removeSettings(['settings.openai.apiKey', 'settings.openai.keyId'])).toMatchObject({ success: true });
+    expect(store.sync.items).toEqual({ 'settings.common.theme': 'dark' });
+    expect(store.local.items).toEqual({});
+    store.fail('gone');
+    expect(await service.removeSettings(['settings.common.theme'])).toMatchObject({ success: false, error: 'gone' });
+  });
+  it('removes from localStorage on the desktop', async () => {
+    delete (globalThis as Record<string, unknown>).chrome;
+    localStorage.setItem('settings.openai.apiKey', 'k');
+    await new SettingsService().removeSettings(['settings.openai.apiKey', 'never.stored']);
+    expect(localStorage.getItem('settings.openai.apiKey')).toBeNull();
+  });
+});

@@ -53,6 +53,7 @@ import { createConversationView, type ConversationViewState, type Readable } fro
 import { createKaraoke, type KaraokeState } from '../lib/view/karaoke';
 import { presentProviders } from '../providers/registry';
 import { useLineUpStore } from '../stores/lineUpStore';
+import { setKeysLocked } from '../stores/keyStore';
 import { localModels } from '../stores/localModels';
 import { nativeModels } from '../stores/nativeModels';
 import useSettingsStore from '../stores/settingsStore';
@@ -717,9 +718,11 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
         }),
       ];
       // The line-up store's own guard (plan 1e-3b-1 ruling 7): what runs is fixed while a run is not idle.
-      const lock = () => useLineUpStore.getState().setLocked(runner.state.getState().phase !== 'idle');
+      // So are the keys: one changed on another computer is read when the run ends.
+      const setLocked = (locked: boolean) => { useLineUpStore.getState().setLocked(locked); setKeysLocked(locked); };
+      const lock = () => setLocked(runner.state.getState().phase !== 'idle');
       lock();
-      offs.push(runner.state.subscribe(lock), () => useLineUpStore.getState().setLocked(false));
+      offs.push(runner.state.subscribe(lock), () => setLocked(false));
       // The extension overlay's publisher reaches the session through this
       // leaf, for as long as the page is attached: the side panel's surface
       // class cannot import the root (plan 1e-4 ruling 1).

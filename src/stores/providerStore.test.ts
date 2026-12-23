@@ -13,10 +13,12 @@ const { stored, getSetting, setSetting } = vi.hoisted(() => {
   };
 });
 vi.mock('../services/ServiceFactory', () => ({
-  ServiceFactory: { getSettingsService: () => ({ getSetting, setSetting }) },
+  ServiceFactory: { getSettingsService: () => ({ getSetting, setSetting, removeSettings: async () => ({ success: true }) }) },
 }));
 
 import { identityWire } from '../lib/language/wire';
+import { setVaultBackend } from '../services/vault/backend';
+import { memoryBackend } from '../services/vault/memoryBackend';
 import { useProviderStore, PAIR_FIELDS, NO_MODELS, readStoredSettings, UNKNOWN } from './providerStore';
 import { openaiProvider } from '../providers/openai/provider';
 import { FAKE_WHOLE } from '../providers/fake/provider';
@@ -59,7 +61,9 @@ const narrow = {
 
 const entry = () => useProviderStore.getState().entries.probe;
 
+let vault: ReturnType<typeof memoryBackend>;
 beforeEach(() => {
+  setVaultBackend((vault = memoryBackend()));
   stored.clear();
   getSetting.mockClear();
   setSetting.mockClear();
@@ -88,7 +92,6 @@ describe('load', () => {
   it('reads credentials as strings under their own keys, apart from the settings', async () => {
     stored.set('settings.probe.apiKey', 'sk-1');
     await useProviderStore.getState().load(probe);
-    expect(getSetting).toHaveBeenCalledWith('settings.probe.apiKey', '');
     expect(entry().credentials).toEqual({ apiKey: 'sk-1', apiKeyEu: '' });
     expect(entry().settings).not.toHaveProperty('apiKey');
   });
@@ -194,7 +197,10 @@ describe('writes', () => {
     useProviderStore.getState().setCredential(probe, 'apiKeyEu', 'eu-1');
     expect(entry().credentials.apiKeyEu).toBe('eu-1');
     expect(entry().settings).toEqual({ region: 'us', count: 1, on: false });
-    await vi.waitFor(() => expect(setSetting).toHaveBeenCalledWith('settings.probe.apiKeyEu', 'eu-1'));
+    expect(await useProviderStore.getState().flush()).toBe(true);
+    // In the vault, never among the settings.
+    expect(vault.document.keys).toEqual([{ id: stored.get('settings.probe.keyId'), place: 'probe', values: { apiKey: '', apiKeyEu: 'eu-1' }, with: {} }]);
+    expect([...stored.values()]).not.toContain('eu-1');
   });
 
   it('saves a new pair', async () => {
@@ -673,8 +679,8 @@ describe('flush', () => {
   it('waits for every write the store started, and resolves true once all landed', async () => {
     await useProviderStore.getState().load(probe);
     const held = holdWrites();
-    useProviderStore.getState().setCredential(probe, 'apiKey', 'k-1');
-    useProviderStore.getState().setCredential(probe, 'apiKeyEu', 'k-2');
+    useProviderStore.getState().updateSettings(probe, { region: 'eu' });
+    useProviderStore.getState().updateSettings(probe, { count: 2 });
     let answer: boolean | undefined;
     const flushed = useProviderStore.getState().flush().then((ok) => { answer = ok; });
     await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
@@ -684,48 +690,48 @@ describe('flush', () => {
     await flushed;
     expect(early).toBeUndefined();
     expect(answer).toBe(true);
-    expect(stored.get('settings.probe.apiKey')).toBe('k-1');
-    expect(stored.get('settings.probe.apiKeyEu')).toBe('k-2');
+    expect(stored.get('settings.probe.region')).toBe('eu');
+    expect(stored.get('settings.probe.count')).toBe(2);
   });
 
   it('resolves false when a write did not land, and writes that value again on the next flush', async () => {
     await useProviderStore.getState().load(probe);
     setSetting.mockImplementationOnce(async () => ({ success: false, error: 'QuotaExceededError' }));
-    useProviderStore.getState().setCredential(probe, 'apiKey', 'k-1');
+    useProviderStore.getState().updateSettings(probe, { count: 5 });
     await expect(useProviderStore.getState().flush()).resolves.toBe(false);
-    expect(stored.has('settings.probe.apiKey')).toBe(false);
+    expect(stored.has('settings.probe.count')).toBe(false);
     // Storage is back: the value the user left is written, nothing else.
     await expect(useProviderStore.getState().flush()).resolves.toBe(true);
-    expect(stored.get('settings.probe.apiKey')).toBe('k-1');
+    expect(stored.get('settings.probe.count')).toBe(5);
   });
 
   it('resolves false again when the value written again is refused again', async () => {
     await useProviderStore.getState().load(probe);
     // Storage refuses every write until afterEach puts it back.
     setSetting.mockImplementation(async () => ({ success: false, error: 'QuotaExceededError' }));
-    useProviderStore.getState().setCredential(probe, 'apiKey', 'k-1');
+    useProviderStore.getState().updateSettings(probe, { count: 5 });
     await expect(useProviderStore.getState().flush()).resolves.toBe(false);
     await expect(useProviderStore.getState().flush()).resolves.toBe(false);
-    expect(stored.has('settings.probe.apiKey')).toBe(false);
+    expect(stored.has('settings.probe.count')).toBe(false);
   });
 
   it('never writes again a value a newer write of the same key replaced', async () => {
     await useProviderStore.getState().load(probe);
     setSetting.mockImplementationOnce(async () => ({ success: false, error: 'QuotaExceededError' }));
-    useProviderStore.getState().setCredential(probe, 'apiKey', 'old');
+    useProviderStore.getState().updateSettings(probe, { count: 6 });
     await useProviderStore.getState().flush();
-    useProviderStore.getState().setCredential(probe, 'apiKey', 'new');
+    useProviderStore.getState().updateSettings(probe, { count: 7 });
     setSetting.mockClear();
     await expect(useProviderStore.getState().flush()).resolves.toBe(true);
-    expect(setSetting).not.toHaveBeenCalledWith('settings.probe.apiKey', 'old');
-    expect(stored.get('settings.probe.apiKey')).toBe('new');
+    expect(setSetting).not.toHaveBeenCalledWith('settings.probe.count', 6);
+    expect(stored.get('settings.probe.count')).toBe(7);
   });
 
   it('never writes again a value whose write failed after a newer write of its key began', async () => {
     await useProviderStore.getState().load(probe);
     const held = holdWrites();
-    useProviderStore.getState().setCredential(probe, 'apiKey', 'old');
-    useProviderStore.getState().setCredential(probe, 'apiKey', 'new');
+    useProviderStore.getState().updateSettings(probe, { count: 6 });
+    useProviderStore.getState().updateSettings(probe, { count: 7 });
     held[1].release(true); // the newer write lands first
     held[0].release(false); // then the older one fails
     await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
@@ -733,7 +739,7 @@ describe('flush', () => {
     setSetting.mockClear();
     await expect(useProviderStore.getState().flush()).resolves.toBe(true);
     expect(setSetting).not.toHaveBeenCalled();
-    expect(stored.get('settings.probe.apiKey')).toBe('new');
+    expect(stored.get('settings.probe.count')).toBe(7);
   });
 
   it("flush(p) answers for p's own settings only: another provider's refused value does not fail it", async () => {
@@ -745,16 +751,52 @@ describe('flush', () => {
       stored.set(key, value);
       return { success: true };
     });
-    useProviderStore.getState().setCredential(other, 'apiKey', 'too-long');
-    useProviderStore.getState().setCredential(probe, 'apiKey', 'k-1');
+    useProviderStore.getState().updateSettings(other, { count: 99 });
+    useProviderStore.getState().updateSettings(probe, { count: 5 });
     await useProviderStore.getState().flush();
     setSetting.mockClear();
     await expect(useProviderStore.getState().flush(probe)).resolves.toBe(true);
     // The other provider's value is neither written again nor answered for…
-    expect(setSetting).not.toHaveBeenCalledWith('settings.other.apiKey', expect.anything());
-    expect(stored.get('settings.probe.apiKey')).toBe('k-1');
+    expect(setSetting).not.toHaveBeenCalledWith('settings.other.count', expect.anything());
+    expect(stored.get('settings.probe.count')).toBe(5);
     // …but a flush of every key still sees it.
     await expect(useProviderStore.getState().flush()).resolves.toBe(false);
+  });
+
+  it('lands the last of several quick edits of a key', async () => {
+    await useProviderStore.getState().load(probe);
+    for (const v of ['a', 'ab', 'abc']) useProviderStore.getState().setCredential(probe, 'apiKey', v);
+    await expect(useProviderStore.getState().flush(probe, ['apiKey'])).resolves.toBe(true);
+    expect(vault.document.keys).toEqual([expect.objectContaining({ values: { apiKey: 'abc', apiKeyEu: '' } })]);
+  });
+
+  it('answers for a key the vault did not take, and stores it again', async () => {
+    await useProviderStore.getState().load(probe);
+    const write = vault.write;
+    vault.write = async () => { throw new Error('denied'); };
+    useProviderStore.getState().setCredential(probe, 'apiKey', 'k-1');
+    await expect(useProviderStore.getState().flush(probe, ['apiKey'])).resolves.toBe(false);
+    await expect(useProviderStore.getState().flush(probe, ['count'])).resolves.toBe(true);
+    expect(entry().credentials.apiKey).toBe('k-1');
+    vault.write = write;
+    await expect(useProviderStore.getState().flush(probe, ['apiKey'])).resolves.toBe(true);
+    expect(vault.document.keys).toHaveLength(1);
+  });
+
+  it('answers for the choice of the key as for the key', async () => {
+    await useProviderStore.getState().load(probe);
+    setSetting.mockImplementation(async () => ({ success: false, error: 'QuotaExceededError' }));
+    useProviderStore.getState().setCredential(probe, 'apiKey', 'k-1');
+    await expect(useProviderStore.getState().flush(probe, ['apiKey'])).resolves.toBe(false);
+  });
+
+  it('removes a key whose last value is cleared', async () => {
+    await useProviderStore.getState().load(probe);
+    useProviderStore.getState().setCredential(probe, 'apiKey', 'k-1');
+    useProviderStore.getState().setCredential(probe, 'apiKey', '');
+    await expect(useProviderStore.getState().flush(probe)).resolves.toBe(true);
+    expect(vault.document.keys).toEqual([]);
+    expect(stored.get('settings.probe.keyId')).toBe('');
   });
 
   it('flush(p, PAIR_FIELDS) answers for the two global keys: a refused pick fails it', async () => {
