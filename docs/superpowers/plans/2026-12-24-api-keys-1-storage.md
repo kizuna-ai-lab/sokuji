@@ -342,6 +342,24 @@ desktop; browser storage, synced with the user's Google account when Chrome sync
 - [ ] **Step 2:** `npm run e2e:build`, then `npm run e2e -- key-vault notes-openai text-model-line-up` → PASS
 - [ ] **Step 3:** Built extension in Chrome (scratch script): keys migrate, a content script's `chrome.storage.sync.get` is
   refused, the subtitle overlay still shows captions, two side panels show the same key.
-- [ ] **Step 4:** macOS (Sophie) and Windows, from a build of the branch: update from v0.59.1 with saved keys; whether macOS
+- [ ] **Step 4:** macOS and Windows, from a build of the branch: update from v0.59.1 with saved keys; whether macOS
   asks for the keychain, and what Deny then Try again does. Report what was and was not tested.
 - [ ] **Step 5:** `npx tsc --noEmit`, all four test shards, commit `test(e2e): key vault`
+
+---
+
+## As built
+
+Where the work differs from the tasks above, and why:
+
+- Tasks 4 and 5 landed as one commit: once credentials come from the vault, the providers' tests need the migration.
+- `migrated` holds nothing for a place that had nothing to move: a new user's computer writes no vault file and does not
+  touch the keychain. In the extension a plain key that syncs in later is still taken, but not over a key in use.
+- `migratePlace` returns nothing. When the vault write fails, the entry waits in memory (`keyStore`'s pending changes) and
+  serves this launch; there is one path for reading a key.
+- `replaceUnreadable` sets the old file aside also when it decrypted but is of another version: the main process does not
+  look inside.
+- `forgetSecrets` in the e2e support deletes `secrets.bin` too, and e2e runs on Linux use `--password-store=basic` unless
+  `SOKUJI_E2E_KEYRING=1`.
+- `electron/secret-vault.js` needed its line in `vite.config.ts`'s entry map (`electron/entry-map.consistency.test.js`).
+- The macOS and Windows update checks need a signed build: they are done on the pull request's.

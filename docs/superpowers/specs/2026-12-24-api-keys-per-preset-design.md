@@ -52,10 +52,11 @@ interface KeyEntry {
   with: Record<string, unknown>;          // the settings that go with it (§4): authMode, region
 }
 interface VaultDocument { version: 1; migrated: Record<string, string>; keys: KeyEntry[] }
-//                                     ^ place -> id of the entry migration made ('' when there was nothing)
+//                                     ^ place -> id of the entry migration made; absent when there was nothing
 ```
 
-`src/services/secretVault.ts` owns the document and has one backend per platform. Changes are read-modify-write under a
+`src/stores/keyStore.ts` owns the document; `src/services/vault/` has one backend per platform (and `localStorage` for a
+development page). Changes are read-modify-write under a
 Web Lock (`sokuji.secretVault`), as the presets do, because two extension panels share the storage. A document of an
 unknown version, or a damaged one, is never written over.
 
@@ -68,7 +69,9 @@ unknown version, or a damaged one, is never written over.
 - `secrets-read` answers `empty`, `ok` or `unreadable`, and the protection: `os`, or `none` when Linux's backend is
   `basic_text`. With `none` the Accounts page says that this computer has no keyring and the keys are not protected.
 - `unreadable` (keychain locked or refused, another system account): the page says so and offers Try again. Nothing is
-  written over. When the user enters a key anyway, the unreadable file is renamed to `secrets.unreadable.bin` first.
+  written over. When the user enters a key anyway, the unreadable file is renamed to `secrets.unreadable.bin` first, and
+  back if the new one cannot be stored. A write that fails leaves the key shown and in use for this launch, is logged
+  without its value, and is tried again with the next change.
 
 ### Extension
 
@@ -77,7 +80,8 @@ unknown version, or a damaged one, is never written over.
 - Presets are per computer and are not synced, so one computer cannot tell whether another's preset uses an entry:
   "unused" means on this computer. The confirmation of a removal says that it goes from the user's other computers too. Replacing an entry's values
   reaches them as well, which is what replacing a revoked key needs.
-- `chrome.storage.onChanged` brings another computer's change into the loaded entries, outside a session.
+- `chrome.storage.onChanged` brings another computer's change into the loaded entries; one heard during a session is read
+  when the session ends.
 - `setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })` on `local` and `sync`, at the service worker's start and before
   the vault's first write. No content script reads either area today; the subtitle overlay iframe must be checked.
 
