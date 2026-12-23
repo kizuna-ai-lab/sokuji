@@ -283,8 +283,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
+  gap: 6px 12px;
+  padding: 6px 12px;
   background: vars.$bg-surface;
   border-top: 1px solid vars.$border-subtle;
   font-size: 12px;
@@ -313,20 +313,19 @@
     @media (prefers-reduced-motion: reduce) { svg { animation: none; } }
   }
   &__state-label { min-width: 0; overflow-wrap: anywhere; }
-  &__actions { display: flex; flex-shrink: 0; gap: 8px; max-width: 100%; }
+  &__actions { display: flex; flex-shrink: 0; gap: 4px; max-width: 100%; }
   // Skip steps back, Send has the colour.
   &__button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    min-width: 80px;
-    min-height: 36px;
-    padding: 7px 12px;
+    gap: 4px;
+    min-height: 26px;
+    padding: 3px 9px;
     font: inherit;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 500;
-    line-height: 20px;
+    line-height: 18px;
     color: vars.$text-secondary;
     background: transparent;
     border: 1px solid transparent;
@@ -356,7 +355,7 @@
     align-items: center;
     justify-content: flex-start;
     gap: 8px;
-    padding: 6px 12px;
+    padding: 3px 12px;
     color: vars.$text-muted;
   }
   &__view {

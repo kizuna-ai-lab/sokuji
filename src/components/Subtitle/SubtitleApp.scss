@@ -31,17 +31,14 @@
   flex-direction: row;
   align-items: center;
   box-sizing: border-box;
-  min-height: 44px;
-  max-height: max(44px, 50%);
-  padding: 6px 12px;
+  min-height: 36px;
+  max-height: max(36px, 50%);
+  padding: 4px 12px;
 
   .speech-review__text { align-self: stretch; min-height: 0; max-height: none; }
 
-  .speech-review__button { min-height: 32px; padding-block: 5px; }
-
   // Little height: what Send lets out comes before what was heard, so it shows without scrolling.
   @media (max-height: 240px) {
-    padding: 4px 12px;
     .speech-review__heading { order: -2; }
     .speech-review__row:last-child { order: -1; }
   }
@@ -52,7 +49,7 @@
 
   // Too narrow for words and labelled buttons: the icons stay, their names for screen readers only.
   @media (max-width: 420px) {
-    .speech-review__button { min-width: 32px; padding: 5px 7px; }
+    .speech-review__button { min-width: 28px; min-height: 28px; padding: 4px 6px; }
     .speech-review__button-label {
       position: absolute;
       width: 1px;

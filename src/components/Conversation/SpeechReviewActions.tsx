@@ -31,7 +31,7 @@ export function SpeechReviewActions({ controls, reason, onDecided }: {
         title={skip}
         onClick={(e) => { controls.skip(item); onDecided?.(e); }}
       >
-        <SkipForward size={16} aria-hidden="true" />
+        <SkipForward size={14} aria-hidden="true" />
         <span className="speech-review__button-label">{skip}</span>
       </button>
       <button
@@ -42,7 +42,7 @@ export function SpeechReviewActions({ controls, reason, onDecided }: {
         disabled={!item.ready}
         onClick={(e) => { controls.send(item); onDecided?.(e); }}
       >
-        <Send size={16} aria-hidden="true" />
+        <Send size={14} aria-hidden="true" />
         <span className="speech-review__button-label">{send}</span>
       </button>
     </div>
