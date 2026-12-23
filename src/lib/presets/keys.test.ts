@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROVIDERS } from '../../providers/registry';
+import { keyRef, placeOf } from '../keys/types';
 import type { AnyProvider } from '../provider/types';
 import { TURN_DETECTION_DEFAULTS } from '../turn/turnDetectionSettings';
 import { isPresetKey, presetKeys } from './keys';
@@ -41,21 +42,24 @@ describe('presetKeys', () => {
         expect(k.fallback).toEqual((k.owner.provider.settings.defaults as Record<string, unknown>)[k.owner.field]);
       }
     }
-    expect(keys.filter((k) => !k.owner).every((k) => !PROVIDERS.some((p) => k.key.startsWith(`settings.${p.settings.key}.`)))).toBe(true);
+    const refs = PROVIDERS.map((p) => keyRef(placeOf(p)));
+    expect(keys.filter((k) => !k.owner && !refs.includes(k.key)).every((k) => !PROVIDERS.some((p) => k.key.startsWith(`settings.${p.settings.key}.`)))).toBe(true);
     expect(keys.some((k) => k.owner)).toBe(true);
   });
 
   it('holds provider fields from the registry, without credentials or other pages', () => {
     expect(isPresetKey('settings.kizunaSoniox.region')).toBe(true);
-    expect(isPresetKey('settings.soniox.region')).toBe(false); // own key: the region follows the key (Accounts)
+    // The saved key in use, by name, and what goes with it.
+    expect(isPresetKey('settings.soniox.keyId')).toBe(true);
+    expect(isPresetKey('settings.soniox.region')).toBe(true);
+    expect(isPresetKey('settings.palabraai.authMode')).toBe(true);
+    expect(isPresetKey('settings.volcengineAST2.authMode')).toBe(true);
     expect(isPresetKey('settings.localInference.selections')).toBe(true);
     expect(isPresetKey('settings.openaiText.notesModel')).toBe(true);
     expect(isPresetKey('settings.soniox.apiKey')).toBe(false);
     expect(isPresetKey('settings.compatibleText.baseUrl')).toBe(false);
     expect(isPresetKey('settings.localNative.asrDevice')).toBe(false);
     expect(isPresetKey('settings.localNative.systemPrompt')).toBe(true);
-    expect(isPresetKey('settings.palabraai.authMode')).toBe(false);
-    expect(isPresetKey('settings.volcengineAST2.authMode')).toBe(false);
   });
 
   it('covers a provider added later without touching this module', () => {

@@ -19,6 +19,7 @@ vi.mock('../services/ServiceFactory', () => ({
 import { identityWire } from '../lib/language/wire';
 import { setVaultBackend } from '../services/vault/backend';
 import { memoryBackend } from '../services/vault/memoryBackend';
+import { setRef } from './keyStore';
 import { useProviderStore, PAIR_FIELDS, NO_MODELS, readStoredSettings, UNKNOWN } from './providerStore';
 import { openaiProvider } from '../providers/openai/provider';
 import { FAKE_WHOLE } from '../providers/fake/provider';
@@ -866,12 +867,12 @@ describe('reload', () => {
     await useProviderStore.getState().flush();
   });
 
-  it('reads settings and the pair again over a loaded entry, keeping credentials', async () => {
+  it('reads settings and the pair again over a loaded entry, with the key its place names', async () => {
     await useProviderStore.getState().load(voiced);
     useProviderStore.setState({ readiness: { x: { state: 'ready', models: NO_MODELS } } });
     stored.set('settings.x.voice', 'b');
     stored.set('settings.common.targetLanguage', 'fr');
-    // Credentials are no preset's: the entry keeps its own, whatever storage holds.
+    // The key named did not change; a plain one an older version stored is not read again.
     stored.set('settings.x.apiKey', 'other');
     await useProviderStore.getState().reload();
     expect(xEntry().settings).toMatchObject({ voice: 'b' });
@@ -983,6 +984,48 @@ describe('reload', () => {
     expect(xEntry().settings).toMatchObject({ voice: 'b' });
     // Never the value from before the switch, not even until the reload's own read lands.
     expect(landed).not.toContain('a');
+  });
+
+  const twoKeys = () => setVaultBackend(memoryBackend({ version: 1, migrated: {}, keys: ['one', 'two', 'three'].map((id) => ({ id, place: 'x', values: { apiKey: `k-${id}` }, with: {} })) }));
+
+  it('a flush after reload does not name the key again whose choice failed before', async () => {
+    twoKeys();
+    stored.delete('settings.x.apiKey');
+    stored.set('settings.x.keyId', 'one');
+    await useProviderStore.getState().load(voiced);
+    setSetting.mockImplementation(async () => ({ success: false, error: 'QuotaExceededError' }));
+    useProviderStore.getState().setCredential(voiced, 'apiKey', '');
+    await expect(useProviderStore.getState().flush()).resolves.toBe(false);
+    setSetting.mockImplementation(landNow);
+    stored.set('settings.x.keyId', 'two');
+    await useProviderStore.getState().reload();
+    await useProviderStore.getState().flush();
+    expect(stored.get('settings.x.keyId')).toBe('two');
+    expect(xEntry().credentials).toEqual({ apiKey: 'k-two' });
+  });
+
+  it('keeps a key chosen while it reads storage', async () => {
+    twoKeys();
+    stored.delete('settings.x.apiKey');
+    stored.set('settings.x.keyId', 'one');
+    await useProviderStore.getState().load(voiced);
+    stored.set('settings.x.keyId', 'two');
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    let sampled = false;
+    getSetting.mockImplementation(async (key: string, def: unknown) => {
+      const value = stored.has(key) ? stored.get(key) : def;
+      if (key === 'settings.x.keyId') sampled = true;
+      await gate;
+      return value;
+    });
+    const reloading = useProviderStore.getState().reload();
+    await vi.waitFor(() => expect(sampled).toBe(true));
+    await setRef('x', 'three');
+    open();
+    await reloading;
+    expect(xEntry().credentials).toEqual({ apiKey: 'k-three' });
+    expect(stored.get('settings.x.keyId')).toBe('three');
   });
 
   it('readStoredSettings answers the migrated settings and sets nothing', async () => {

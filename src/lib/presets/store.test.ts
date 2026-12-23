@@ -31,6 +31,7 @@ vi.mock('../../services/ServiceFactory', () => ({
       },
       setSetting,
       setSettings,
+      removeSettings: async () => ({ success: true }),
     }),
   },
 }));
@@ -45,6 +46,11 @@ vi.mock('../../lib/audio/devices', () => ({
 
 import { setAppTrack } from '../../app/appTrack';
 import { resetReportThrottle, settleReports } from '../diagnostics/report';
+import { PROVIDERS } from '../../providers/registry';
+import { setVaultBackend } from '../../services/vault/backend';
+import { memoryBackend } from '../../services/vault/memoryBackend';
+import { setRef } from '../../stores/keyStore';
+import type { KeyEntry } from '../keys/types';
 import { persistSetting, settled } from '../../services/persistSetting';
 import useAudioStore from '../../stores/audioStore';
 import { useLineUpStore } from '../../stores/lineUpStore';
@@ -52,7 +58,7 @@ import useLogStore from '../../stores/logStore';
 import { useProviderStore } from '../../stores/providerStore';
 import useSettingsStore from '../../stores/settingsStore';
 import { presetKeys } from './keys';
-import { flushRecording, MAX_PRESETS, PRESETS_KEY, PRESETS_LOCK, RECORD_DEBOUNCE_MS, usePresetStore, type StoredPresets } from './store';
+import { editPresetValues, flushRecording, MAX_PRESETS, PRESETS_KEY, PRESETS_LOCK, RECORD_DEBOUNCE_MS, usePresetStore, type StoredPresets } from './store';
 
 const presets = () => usePresetStore.getState();
 const storedList = () => stored.get(PRESETS_KEY) as StoredPresets;
@@ -129,7 +135,8 @@ describe('the preset store', () => {
     expect(p.name).toBe('Meeting');
     expect(p.values['audio.mode']).toBe('both');
     expect(p.values['audio.isMonitorMuted']).toBe(true); // never stored: the default
-    expect(Object.keys(p.values).sort()).toEqual(presetKeys().map((k) => k.key).sort());
+    // No key was ever chosen: which one the preset uses stays open, and is not "none".
+    expect(Object.keys(p.values).sort()).toEqual(presetKeys().map((k) => k.key).filter((k) => !k.endsWith('.keyId')).sort());
     expect(presets().current).toBe(p.id);
     expect(storedList()).toEqual({ version: 1, current: p.id, presets: [p] });
     expect(setSetting.mock.calls.map(([k]) => k)).toEqual([PRESETS_KEY]);
@@ -592,5 +599,111 @@ describe('the round trip, with the real stores', () => {
     expect(useAudioStore.getState().isRealVoicePassthroughEnabled).toBe(true);
     expect(useAudioStore.getState().noiseSuppressionMode).toBe('off');
     expect(presetOf('B').values).toMatchObject({ 'audio.isRealVoicePassthroughEnabled': false, 'audio.noiseSuppressionMode': 'enhanced' });
+  });
+});
+
+describe('the key a preset uses', () => {
+  const REF = 'settings.gemini.keyId';
+  const key = (id: string, value: string, place = 'gemini', bound: Record<string, unknown> = {}): KeyEntry => ({ id, place, values: { apiKey: value }, with: bound });
+  const provider = (id: string) => PROVIDERS.find((p) => p.id === id)!;
+  const entry = (id: string) => useProviderStore.getState().entries[id];
+  /** A launch on this vault: nothing in memory. */
+  const launch = (keys: KeyEntry[], migrated: Record<string, string> = {}) => {
+    const vault = memoryBackend({ version: 1, migrated, keys });
+    setVaultBackend(vault);
+    useProviderStore.setState({ entries: {}, intent: undefined, readiness: {} });
+    usePresetStore.setState({ loaded: false, current: null, presets: [], busy: false });
+    return vault;
+  };
+  const store = (presets: Array<{ id: string; values: Record<string, unknown> }>, current: string | null) =>
+    stored.set(PRESETS_KEY, { version: 1, current, presets: presets.map((p) => ({ name: p.id, ...p })) });
+
+  beforeEach(async () => {
+    const real = (await vi.importActual<typeof import('../../app/loadStores')>('../../app/loadStores')).reloadSessionStores;
+    reload.mockImplementation(real);
+  });
+
+  it('is recorded, and switched with the preset for every service of its place', async () => {
+    launch([key('one', 'k1'), key('two', 'k2')]);
+    stored.set(REF, 'one');
+    await presets().load();
+    for (const id of ['gemini', 'gemini_text']) await useProviderStore.getState().load(provider(id));
+    await presets().create('B');
+    await presets().create('A');
+    await setRef('gemini', 'two');
+    expect(entry('gemini').credentials.apiKey).toBe('k2');
+    expect(await presets().switchTo(idOf('B'), 'settings')).toBe('done');
+    expect(presetOf('A').values[REF]).toBe('two');
+    expect(entry('gemini').credentials.apiKey).toBe('k1');
+    expect(entry('gemini_text').credentials.apiKey).toBe('k1');
+    expect(JSON.stringify(storedList())).not.toMatch(/k1|k2/);
+  });
+
+  it('and its region change in one step', async () => {
+    const soniox = (id: string, field: string, region: string): KeyEntry => ({ id, place: 'soniox', values: { [field]: id }, with: { region } });
+    launch([soniox('us-key', 'apiKey', 'us'), soniox('eu-key', 'apiKeyEu', 'eu')]);
+    stored.set('settings.soniox.keyId', 'us-key');
+    store([{ id: 'eu', values: { 'settings.soniox.keyId': 'eu-key', 'settings.soniox.region': 'eu' } }, { id: 'us', values: {} }], 'us');
+    await presets().load();
+    await useProviderStore.getState().load(provider('soniox'));
+    const seen: string[] = [];
+    const stop = useProviderStore.subscribe((s) => { const e = s.entries.soniox; seen.push(`${(e.settings as { region: string }).region}:${e.credentials.apiKey}${e.credentials.apiKeyEu}`); });
+    expect(await presets().switchTo('eu', 'settings')).toBe('done');
+    stop();
+    // Never the one with the other's.
+    expect([...new Set(seen)]).toEqual(['us:us-key', 'eu:eu-key']);
+  });
+
+  it('is the migrated one, with its region, in presets made before; one that names a key or none stays', async () => {
+    launch([{ id: 'm', place: 'soniox', values: { apiKeyEu: 'x' }, with: { region: 'eu' } }], { soniox: 'm' });
+    store([{ id: 'old', values: {} }, { id: 'none', values: { 'settings.soniox.keyId': '' } }, { id: 'own', values: { 'settings.soniox.keyId': 'gone' } }], null);
+    await presets().load();
+    expect(presetOf('old').values).toEqual({ 'settings.soniox.keyId': 'm', 'settings.soniox.region': 'eu' });
+    expect(presetOf('none').values).toEqual({ 'settings.soniox.keyId': '' });
+    expect(presetOf('own').values).toEqual({ 'settings.soniox.keyId': 'gone' });
+    const writes = listWrites();
+    usePresetStore.setState({ loaded: false });
+    await presets().load();
+    expect(listWrites()).toBe(writes);
+  });
+
+  it('with no region stored goes with the default one', async () => {
+    launch([{ id: 'm', place: 'soniox', values: { apiKey: 'x' }, with: {} }], { soniox: 'm' });
+    store([{ id: 'old', values: {} }], null);
+    await presets().load();
+    expect(presetOf('old').values['settings.soniox.region']).toBe('us');
+  });
+
+  it('is awaited by nobody: the presets are there while the system has not answered', async () => {
+    launch([]);
+    setVaultBackend({ ...memoryBackend(), read: () => new Promise<never>(() => {}) });
+    store([{ id: 'old', values: {} }], 'old');
+    void presets().load();
+    await vi.waitFor(() => expect(presets().loaded).toBe(true));
+    expect(presets().current).toBe('old');
+    expect(await presets().create('new')).toBe('done');
+  });
+
+  it('that was removed is no key, never another', async () => {
+    launch([key('one', 'k1')]);
+    stored.set(REF, 'one');
+    store([{ id: 'a', values: {} }, { id: 'b', values: { [REF]: 'gone' } }], 'a');
+    await presets().load();
+    await useProviderStore.getState().load(provider('gemini'));
+    await presets().switchTo('b', 'settings');
+    expect(entry('gemini').credentials.apiKey).toBe('');
+  });
+
+  it('several presets are changed at once, over what was heard just before', async () => {
+    launch([]);
+    store([{ id: 'a', values: { x: 1 } }, { id: 'b', values: {} }], 'a');
+    await presets().load();
+    void persistSetting('audio.mode', 'both');
+    expect(await editPresetValues((values) => ({ ...values, [REF]: 'n' }))).toBe('done');
+    expect(presetOf('a').values).toEqual({ x: 1, 'audio.mode': 'both', [REF]: 'n' });
+    expect(presetOf('b').values).toEqual({ [REF]: 'n' });
+    const writes = listWrites();
+    await editPresetValues((values) => ({ ...values }));
+    expect(listWrites()).toBe(writes);
   });
 });

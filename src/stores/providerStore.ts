@@ -23,7 +23,7 @@ import { persistSetting } from '../services/persistSetting';
 import type { GetSettingOptions } from '../services/interfaces/ISettingsService';
 import { ServiceFactory } from '../services/ServiceFactory';
 import { vaultBackend } from '../services/vault/backend';
-import { changeVault, entryOf, landVault, loadRef, loadVault, setRef, useKeyStore, type KeyStoreState } from './keyStore';
+import { changeVault, entryOf, landVault, loadRef, loadVault, readRefsAgain, setRef, showRefs, useKeyStore, type KeyStoreState } from './keyStore';
 import { localModels } from './localModels';
 import { nativeModels } from './nativeModels';
 
@@ -72,7 +72,7 @@ export interface ProviderStore {
   load(p: AnyProvider): Promise<void>;
   /**
    * A session preset was applied: every loaded entry reads its settings and the global pair again, as `load` reads
-   * them, after every load still under way has landed. Each keeps its credentials (no preset holds them), shows the
+   * them, after every load still under way has landed. Each takes the key the preset names, with its settings in one step, shows the
    * pair derived from the stored one, and forgets its readiness; a write of the keys read that did not land is not
    * written again by a later `flush`. Nothing is written.
    */
@@ -441,7 +441,9 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
         await Promise.allSettled([...loading]);
         const providers = [...loadedProviders.values()].filter((p) => get().entries[p.id]);
         // Strict: a read that fails rejects before anything shown or queued is replaced, and the switch reports it.
-        const [settings, pair] = await Promise.all([Promise.all(providers.map((p) => readStoredSettings(p, { strict: true }))), readStoredPair({ strict: true })]);
+        const [settings, pair, refsRead] = await Promise.all([Promise.all(providers.map((p) => readStoredSettings(p, { strict: true }))), readStoredPair({ strict: true }), readRefsAgain()]);
+        const refs = refsRead();
+        const keys = { document: useKeyStore.getState().document, refs: { ...useKeyStore.getState().refs, ...refs } };
         if (!edited.pair) set({ intent: intentOf(pair) });
         providers.forEach((p, i) => {
           const entry = get().entries[p.id];
@@ -449,13 +451,15 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
           const kept = edited.fields.get(p.id) ?? new Set<string>();
           const now = entry.settings as Record<string, unknown>;
           const next = { ...settings[i], ...Object.fromEntries([...kept].map((field) => [field, now[field]])) };
-          put(p, { settings: next, credentials: entry.credentials, pair: derive(p, next) });
+          put(p, { settings: next, credentials: credentialsOf(p, keys), pair: derive(p, next) });
           forgetReadiness(p);
           // A field edited meanwhile keeps its own write, which is newer than what storage held.
           for (const field of Object.keys(p.settings.defaults as Record<string, unknown>)) {
             if (!kept.has(field)) supersedeWrites(storageKey(p, field));
           }
         });
+        showRefs(refs);
+        for (const place of Object.keys(refs)) supersedeWrites(keyRef(place));
         if (!edited.pair) {
           supersedeWrites(PAIR_KEYS.source);
           supersedeWrites(PAIR_KEYS.target);
