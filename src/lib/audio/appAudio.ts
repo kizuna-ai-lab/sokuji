@@ -10,7 +10,7 @@
 import { SAMPLE_RATE } from '../contract/adapter';
 import type { Platform } from '../provider/types';
 import { subscribePlan } from '../plan/fromStores';
-import { faceToFaceFromStores, speechFromStores } from '../session/appShape';
+import { faceToFaceFromStores, mineTranscribesOnlyFromStores, speechFromStores } from '../session/appShape';
 import type { TurnMode } from '../run/types';
 import useAudioStore from '../../stores/audioStore';
 import { useRoutingStore } from '../../stores/routingStore';
@@ -63,6 +63,7 @@ export function readRouting(
   platform: Platform,
   turnMode: TurnMode,
   faceToFace = false,
+  mineTranscribesOnly = false,
 ): RoutingSettings {
   const context = outletContext(audio, faceToFace);
   const sinks = {
@@ -73,6 +74,7 @@ export function readRouting(
     meeting,
     faceToFace,
     speak,
+    mineTranscribesOnly,
     // 1e-3 ruling 4, today's rule (`isPassthroughActive`): under push-to-translate
     // the original voice is on at full level whenever the key is not held (the
     // route closes while held), whatever the passthrough toggle says. Under
@@ -88,13 +90,14 @@ export function readRouting(
 }
 
 export function createAppRouting(platform: Platform): RoutingSource {
-  const read = () => readRouting(useAudioStore.getState(), speechFromStores(), useRoutingStore.getState().meeting, platform, useTurnModeStore.getState().turnMode, faceToFaceFromStores());
+  const read = () => readRouting(useAudioStore.getState(), speechFromStores(), useRoutingStore.getState().meeting, platform, useTurnModeStore.getState().turnMode, faceToFaceFromStores(), mineTranscribesOnlyFromStores());
   return {
     get: read,
     subscribe(listener) {
       // The provider decides whether "beside me" is face-to-face and what
-      // speaks, and only once its entry has loaded, which lands after the pick.
-      const key = () => { const s = speechFromStores(); return `${faceToFaceFromStores()}:${s.other}:${s.me}:${s.them}`; };
+      // speaks, and only once its entry has loaded, which lands after the pick;
+      // my side's Translate decides whether Passthrough stands alone.
+      const key = () => { const s = speechFromStores(); return `${faceToFaceFromStores()}:${s.other}:${s.me}:${s.them}:${mineTranscribesOnlyFromStores()}`; };
       let last = key();
       const notify = () => {
         last = key();

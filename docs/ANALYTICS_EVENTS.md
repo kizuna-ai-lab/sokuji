@@ -62,8 +62,8 @@ This document provides a comprehensive overview of all analytics events tracked 
 - `model` (string, optional): Model name
 - `vad_mode` (string, optional): Voice activity detection mode
 - `asr_model` (string, optional): Speaker leg's ASR model — local providers only
-- `translation_model` (string, optional): Speaker leg's translation model, or `'unknown'`
-- `tts_model` (string, optional): Speaker leg's TTS model, or `'none'`
+- `translation_model` (string, optional): Speaker leg's translation model, or `'unknown'`. In a mixed session (one side only transcribes) it is the translating leg's
+- `tts_model` (string, optional): Speaker leg's TTS model, or `'none'`. In a mixed session it is the translating leg's
 - `participant_asr_model` (string, optional): Participant leg's own ASR model; absent unless that leg started
 - `participant_translation_model` (string, optional): Participant leg's own translation model, or `'none'`
 - `noise_suppression_enabled` (boolean, optional): Whether noise suppression is on
@@ -75,6 +75,7 @@ This document provides a comprehensive overview of all analytics events tracked 
 - `input_device_on` (boolean, optional): Whether the microphone is unmuted
 - `monitor_device_on` (boolean, optional): Whether the monitor output is unmuted
 - `channels` (string[], optional): Which legs started — `['speaker']`, `['participant']` or both
+- `transcribed_only_sides` (string[], optional): In a Both session where one side's Translate is off, that side — `['speaker']` or `['participant']`. Absent when every side translates, and when neither does
 - `sentence_segmentation_enabled` (boolean, optional): The sentence segmentation toggle
 - `sentence_segmentation_active` (boolean, optional): Toggle on AND all three punctuation models on disk — the only one of the two that says whether this session could seal anything
 - `sentence_segmentation_chunk_sentences` (number, optional): Sentences per bubble, 1-5

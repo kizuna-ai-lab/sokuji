@@ -43,7 +43,7 @@ import { useSettingsStore } from '../../stores/settingsStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import { useRoutingStore } from '../../stores/routingStore';
 import { presentProviders } from '../../providers/registry';
-import { appSpeed, appMicMuted, appParticipantSpeech, ensureReadyFromStores, faceToFaceFromStores, legsFor, lineUpNoticeFromStores, liveGate, persistIfUnchanged, planRefusalFromStores, readShapeFromStores, runPlanFromStores, screenContextWanted, speechFromStores, speechInputsFromStores, watchLegsFromStores, watchSpeechFromStores } from './appShape';
+import { appSpeed, appMicMuted, appParticipantSpeech, ensureReadyFromStores, faceToFaceFromStores, legsFor, lineUpNoticeFromStores, liveGate, mineTranscribesOnlyFromStores, persistIfUnchanged, planRefusalFromStores, readShapeFromStores, runPlanFromStores, screenContextWanted, speechFromStores, speechInputsFromStores, watchLegsFromStores, watchSpeechFromStores } from './appShape';
 import { setUseOwnBalance } from './payerChoice';
 import { gate } from './shape';
 import type { RunShape } from './types';
@@ -549,6 +549,22 @@ describe('ensureReadyFromStores', () => {
     expect(asked).toEqual({ text: ['transcription', 'translation'], voice: ['speech'] });
   });
 
+  it("tells each provider its stages per leg when the legs run different plans (one side only transcribes)", async () => {
+    const asked: Record<string, CheckContext['legStages']> = {};
+    const probe = (id: string) => ({ ...fakeProvider, id, kind: 'local', check: vi.fn(async (_k: unknown, _s: unknown, ctx: CheckContext) => { asked[id] = ctx.legStages; return { ok: true as const }; }) }) as unknown as AnyProvider;
+    const local = probe('local');
+    const whole = { ...planOf(local).units[0], stages: ['transcription', 'translation', 'speech'] as const };
+    const alone = { ...planOf(local).units[0], stages: ['transcription'] as const };
+    const full = { units: [whole], byStage: { transcription: whole, translation: whole, speech: whole } };
+    const transcribes = { units: [alone], byStage: { transcription: alone } };
+    const base = { accounts: { local: { settings: {}, credentials: {} } }, pair: { source: 'ja', target: 'en' }, legs: ['speaker', 'participant'], auth };
+    const signal = new AbortController().signal;
+    await ensureReadyFromStores(local, { ...base, plan: full, legPlans: { speaker: transcribes, participant: full } } as unknown as RunShape, signal);
+    expect(asked.local).toEqual({ speaker: ['transcription'], participant: ['transcription', 'translation', 'speech'] });
+    await ensureReadyFromStores(local, { ...base, plan: full } as unknown as RunShape, signal);
+    expect(asked.local).toBeUndefined();
+  });
+
   it("tells it no ids of the line-up, whether the run runs a stored one or not", async () => {
     const asked: Array<CheckContext> = [];
     const probe = (id: string) => ({ ...fakeProvider, id, kind: 'local', check: vi.fn(async (_k: unknown, _s: unknown, ctx: CheckContext) => { asked.push(ctx); return { ok: true as const }; }) }) as unknown as AnyProvider;
@@ -698,6 +714,45 @@ describe('liveGate', () => {
         useLineUpStore.setState({ lineUp: translating, stored: true, unstoredProvider: null });
         expect(liveGate()?.code, mode).toBe('participant_unsupported');
       }
+    } finally {
+      useLineUpStore.setState({ lineUp: null, stored: false });
+    }
+  });
+
+  // Per-side Translate: the run's stages are those of the legs it opens. A side that does not run in the mode does not
+  // make the run translate.
+  it("names the run's stages by the sides its legs run: a translating side that does not run is not counted", () => {
+    const lineUp = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, transcriptionOnly: false, translateBySide: { speaker: false, participant: true } };
+    useProviderStore.setState({ entries: { soniox: { settings: SONIOX_DEFAULTS, credentials: {}, pair: { source: 'en', target: 'ja' } } } });
+    useLineUpStore.setState({ lineUp, stored: true, unstoredProvider: null });
+    environment.value = 'electron';
+    try {
+      useAudioStore.setState({ mode: 'speaker' });
+      expect(readShapeFromStores(auth)?.lineUp).toEqual({ transcription: 'soniox', translation: null, speech: null });
+      useAudioStore.setState({ mode: 'participant' });
+      expect(readShapeFromStores(auth)?.lineUp).toEqual({ transcription: 'soniox', translation: 'soniox', speech: 'soniox' });
+      useAudioStore.setState({ mode: 'both' });
+      expect(readShapeFromStores(auth)?.lineUp).toEqual({ transcription: 'soniox', translation: 'soniox', speech: 'soniox' });
+    } finally {
+      useLineUpStore.setState({ lineUp: null, stored: false });
+    }
+  });
+
+  it('says my side only transcribes only while it runs in the mode and its Translate is off (spec §6.7)', () => {
+    const lineUp = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, transcriptionOnly: false, translateBySide: { speaker: false, participant: true } };
+    useLineUpStore.setState({ lineUp, stored: true, unstoredProvider: null });
+    try {
+      useAudioStore.setState({ mode: 'both' });
+      expect(mineTranscribesOnlyFromStores()).toBe(true);
+      useAudioStore.setState({ mode: 'speaker' });
+      expect(mineTranscribesOnlyFromStores()).toBe(true);
+      useAudioStore.setState({ mode: 'participant' });
+      expect(mineTranscribesOnlyFromStores()).toBe(false);
+      useAudioStore.setState({ mode: 'both' });
+      useLineUpStore.setState({ lineUp: { ...lineUp, translateBySide: { speaker: true, participant: false } } });
+      expect(mineTranscribesOnlyFromStores()).toBe(false);
+      useLineUpStore.setState({ lineUp: { ...lineUp, transcriptionOnly: true, translateBySide: undefined } as never });
+      expect(mineTranscribesOnlyFromStores()).toBe(true);
     } finally {
       useLineUpStore.setState({ lineUp: null, stored: false });
     }

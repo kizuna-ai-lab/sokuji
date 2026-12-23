@@ -110,6 +110,13 @@ export interface CheckContext {
    */
   stages?: readonly RunStage[];
   /**
+   * The stages this provider serves in each running leg's own plan, when the legs run different plans: a Both run
+   * where one side only transcribes (spec 2026-12-12 per-side Translate §7.3). A leg whose stages hold no
+   * `translation` asks no translation (or speech) model; `stages` stays the union. Absent: every leg runs the same
+   * plan, and `stages` is each leg's.
+   */
+  legStages?: Readonly<Partial<Record<LegName, readonly RunStage[]>>>;
+  /**
    * This provider writes the line-up's notes (text models, part C), which are no run stage: a check that can tell
    * checks what they would use too. Only the Notes card asks it (with `stages: []` where the provider serves no run
    * stage), and its answer is kept apart from the run's readiness, so what the notes lack never holds back Start.

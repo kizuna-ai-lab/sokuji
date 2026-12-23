@@ -17,7 +17,7 @@
  * `par_tts`; with it off, the body is byte for byte today's.
  */
 import type { LegName } from '../../lib/conversation/types';
-import { servesSpeech, servesTranscription } from '../../lib/plan/read';
+import { legTranslates, servesSpeech, servesTranscription } from '../../lib/plan/read';
 import type { RunShape } from '../../lib/session/types';
 import type { Payer } from '../../lib/run/types';
 import { asSonioxRegion, type SonioxRegion } from '../../lib/soniox/regions';
@@ -63,12 +63,28 @@ export type LeaseRequest = SessionLeaseRequest | VoiceOnlyLeaseRequest;
 /** Kizuna AI's Soniox as a plan names it: the provider this request, its floor and its voice claim are for. */
 export const KIZUNA_SONIOX = { id: 'kizunaai_soniox' } as const;
 
+/** The shape facts the hosted request reads beyond the plan: each running side's own plan and Translate setting. */
+type PlanSides = Partial<Pick<RunShape, 'plan' | 'legPlans' | 'translateSides'>>;
+
+/** Whether both legs run and only one of them translates (spec 2026-12-12 per-side Translate §7.2). */
+export function sidesDiffer(shape: Pick<RunShape, 'legs'> & PlanSides): boolean {
+  if (shape.legs.length < 2) return false;
+  return sideTranslates(shape, 'speaker') !== sideTranslates(shape, 'participant');
+}
+
+/** Whether this side translates in the run (spec 2026-12-12 per-side Translate): `legTranslates`, both on for a shape with no plan. */
+function sideTranslates(shape: PlanSides, leg: 'speaker' | 'participant'): boolean {
+  // A shape with no plan is a session on Kizuna AI's Soniox alone: both sides translate unless it says otherwise.
+  if (shape.plan === undefined) return shape.translateSides?.[leg] !== false;
+  return legTranslates({ ...shape, plan: shape.plan }, leg);
+}
+
 /**
  * Whether this start asks Kizuna AI's Soniox for speech: its unit serves the plan's speech stage. With another
  * provider's voice (Edge, a local model, Soniox with an own key) it does not, however much the run speaks. A shape
  * that carries no plan is a session on Kizuna AI's Soniox alone.
  */
-export function asksSpeech(shape: Partial<Pick<RunShape, 'plan'>>): boolean {
+export function asksSpeech(shape: PlanSides): boolean {
   return shape.plan === undefined || servesSpeech(shape.plan, KIZUNA_SONIOX);
 }
 
@@ -76,7 +92,7 @@ export function asksSpeech(shape: Partial<Pick<RunShape, 'plan'>>): boolean {
  * Whether the plan asks Kizuna AI's Soniox for its voice alone: it serves the speech stage and another provider
  * transcribes. A shape that carries no plan is a session on Kizuna AI's Soniox alone, so never this.
  */
-export function asksVoiceAlone(shape: Partial<Pick<RunShape, 'plan'>>): boolean {
+export function asksVoiceAlone(shape: PlanSides): boolean {
   return shape.plan !== undefined && servesSpeech(shape.plan, KIZUNA_SONIOX) && !servesTranscription(shape.plan, KIZUNA_SONIOX);
 }
 
@@ -87,7 +103,7 @@ export function asksVoiceAlone(shape: Partial<Pick<RunShape, 'plan'>>): boolean 
  * that translates, and the unit that transcribes alone never shares one. A shape that carries no plan is a session
  * on Kizuna AI's Soniox alone, so never this.
  */
-export function asksTranscriptionAlone(shape: Partial<Pick<RunShape, 'plan'>>): boolean {
+export function asksTranscriptionAlone(shape: PlanSides): boolean {
   const translating = shape.plan?.byStage.translation;
   return shape.plan !== undefined && servesTranscription(shape.plan, KIZUNA_SONIOX)
     && (translating === undefined || translating.provider.id !== KIZUNA_SONIOX.id);
@@ -103,7 +119,7 @@ export function asksTranscriptionAlone(shape: Partial<Pick<RunShape, 'plan'>>): 
  * voice it is a speaking session's request, transcription and speech roles alike.
  */
 export function leaseRequest(
-  shape: Pick<RunShape, 'legs' | 'textOnly' | 'participantSpeech' | 'faceToFace'> & Partial<Pick<RunShape, 'plan'>>,
+  shape: Pick<RunShape, 'legs' | 'textOnly' | 'participantSpeech' | 'faceToFace'> & PlanSides,
   s: Pick<SonioxSettings, 'region' | 'bothModeSharedSession'>,
   participantSpeech: boolean,
 ): SessionLeaseRequest {
@@ -111,14 +127,15 @@ export function leaseRequest(
   const speech = asksSpeech(shape);
   return {
     mode: both ? 'both' : shape.legs[0] === 'participant' ? 'participant' : 'speaker',
-    textOnly: !speech || !shape.legs.includes('speaker') || shape.textOnly,
+    textOnly: !speech || !shape.legs.includes('speaker') || shape.textOnly || !sideTranslates(shape, 'speaker'),
     // Must agree with the adapter's `config.sharedBoth` (`startBoth`): both read the settings the run built from,
     // and face-to-face is always one shared stream (`buildSoniox`).
     // Transcription alone is never one shared stream: each leg's own unit translates what its own connection heard,
-    // or nothing translates and the unit that transcribes alone opens a connection per leg.
-    bothSplit: both && (asksTranscriptionAlone(shape) || !sonioxSharedBoth(shape.faceToFace === true, s)),
+    // or nothing translates and the unit that transcribes alone opens a connection per leg. A mixed run (one side
+    // only transcribes) is always split, as its builder forces `sharedBoth` off (spec 2026-12-12 §7.2).
+    bothSplit: both && (asksTranscriptionAlone(shape) || sidesDiffer(shape) || !sonioxSharedBoth(shape.faceToFace === true, s)),
     region: asSonioxRegion(s.region),
-    ...(participantSpeech ? { participantSpeaks: speech && shape.legs.includes('participant') && shape.participantSpeech } : {}),
+    ...(participantSpeech ? { participantSpeaks: speech && shape.legs.includes('participant') && shape.participantSpeech && sideTranslates(shape, 'participant') } : {}),
   };
 }
 
@@ -129,12 +146,12 @@ export function leaseRequest(
  * to lease.
  */
 export function voiceOnlyRequest(
-  shape: Pick<RunShape, 'legs' | 'textOnly' | 'participantSpeech'>,
+  shape: Pick<RunShape, 'legs' | 'textOnly' | 'participantSpeech'> & PlanSides,
   s: Pick<SonioxSettings, 'region'>,
   participantSpeech: boolean,
 ): VoiceOnlyLeaseRequest | null {
-  const speaker = shape.legs.includes('speaker') && !shape.textOnly;
-  const participant = participantSpeech && shape.legs.includes('participant') && shape.participantSpeech;
+  const speaker = shape.legs.includes('speaker') && !shape.textOnly && sideTranslates(shape, 'speaker');
+  const participant = participantSpeech && shape.legs.includes('participant') && shape.participantSpeech && sideTranslates(shape, 'participant');
   if (!speaker && !participant) return null;
   let legs: VoiceOnlyLeaseRequest['legs'] = 'participant';
   if (speaker && participant) legs = 'both';
@@ -148,7 +165,7 @@ export function voiceOnlyRequest(
  * no leg speaks.
  */
 export function startRequest(
-  shape: Pick<RunShape, 'legs' | 'textOnly' | 'participantSpeech' | 'faceToFace'> & Partial<Pick<RunShape, 'plan'>>,
+  shape: Pick<RunShape, 'legs' | 'textOnly' | 'participantSpeech' | 'faceToFace'> & PlanSides,
   s: Pick<SonioxSettings, 'region' | 'bothModeSharedSession'>,
   participantSpeech: boolean,
 ): LeaseRequest | null {

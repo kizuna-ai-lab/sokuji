@@ -22,6 +22,7 @@ import type { ComposeInput } from './compose';
 import { isRefusal } from './types';
 import { allCaps, caps, goesWith, hostDefaults } from '../lineup/catalog';
 import { RUN_STAGES } from '../lineup/types';
+import { bothTranslate } from '../lineup/translateSides';
 import type { LineUp, ProviderCaps, RunStage, StageName } from '../lineup/types';
 
 export interface Choice {
@@ -79,10 +80,10 @@ export function choose(lineUp: LineUp, stage: StageName, providerId: string | nu
   // made on the speech stage moves nothing this way, and any other refusal is kept as chosen.
   const voice = next.speech;
   if (stage !== 'speech' && voice !== null && defaults.speech !== null && defaults.speech !== voice) {
-    const plan = compose({ ...next, transcriptionOnly: false }, input);
+    const plan = compose(bothTranslate(next), input);
     if (isRefusal(plan) && (plan.refused === 'lineup_voice_not_alone' || plan.refused === 'lineup_voice_not_taken')) {
       const withDefault: LineUp = { ...next, speech: defaults.speech };
-      if (!isRefusal(compose({ ...withDefault, transcriptionOnly: false }, input))) {
+      if (!isRefusal(compose(bothTranslate(withDefault), input))) {
         next.speech = defaults.speech;
         followed = { stage: 'speech', from: voice, to: defaults.speech };
       }

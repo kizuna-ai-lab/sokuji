@@ -3,7 +3,7 @@ import { useCallback, useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import Tooltip from '../Tooltip/Tooltip';
 import { pairSentence } from '../SetupWizard/languageSentence';
-import { AUTO, normalizePair, reverseSupported, reversedPair, swapped } from '../../lib/provider/languages';
+import { AUTO, normalizePair, reverseHeard, reverseSupported, reversedPair, swapped } from '../../lib/provider/languages';
 import { capabilitiesAlone } from '../../lib/plan/wholeUnit';
 import type { LanguagePair, UnitCapabilities } from '../../lib/run/types';
 import type { AnyProvider, LanguageContext, LanguageOption } from '../../lib/provider/types';
@@ -95,8 +95,11 @@ interface LanguagePairSectionProps {
    * plain `settings.sourceLanguage` / `settings.targetLanguage` labels.
    * `participantSpeaks`: the other side's translation is read aloud to me ("I hear"); absent, it is not.
    * `transcriptionOnly`: nothing is translated, so the sentence keeps only who speaks what (owner, 2026-12-08).
+   * `onlyTranscribes`: the sides whose Translate is off (spec 2026-12-12 per-side Translate §6.5). In Both, such a
+   * side's part keeps only who speaks what; the other side's keeps its hear/read word. Outside Both, the caller folds
+   * the sentence with `transcriptionOnly` when the side the mode runs is off.
    */
-  sentence?: { mode: AudioMode; textOnly: boolean; participantSpeaks?: boolean; transcriptionOnly?: boolean };
+  sentence?: { mode: AudioMode; textOnly: boolean; participantSpeaks?: boolean; transcriptionOnly?: boolean; onlyTranscribes?: Partial<Record<'speaker' | 'participant', boolean>> };
   /** Whether a run would speak (Stage 2 Volcengine AST2, choice 1): the lists are the offer for it. Absent: the provider's widest offer. */
   context?: LanguageContext;
   /**
@@ -237,9 +240,14 @@ export function LanguagePairSection({ provider, settings, pair, onChange, disabl
   const sourceLanguageName = label(pair.source);
   const targetLanguageName = label(pair.target);
 
-  // The choices this mode shows: the other side's on my leg, mine on theirs.
-  const theirs = sentence && sentence.mode !== 'participant' ? receive?.theirs : undefined;
-  const mine = sentence && sentence.mode !== 'speaker' ? receive?.mine : undefined;
+  // In Both, a side whose Translate is off says only who speaks what (spec 2026-12-12 per-side Translate §6.5): its
+  // hear/read word, and the reason under it, go.
+  const inBoth = sentence?.mode === 'both';
+  const mineOff = inBoth && sentence?.onlyTranscribes?.speaker === true;
+  const theirsOff = inBoth && sentence?.onlyTranscribes?.participant === true;
+  // The choices this mode shows: the other side's on my leg, mine on theirs; none for a side that is not translated.
+  const theirs = sentence && sentence.mode !== 'participant' && !mineOff ? receive?.theirs : undefined;
+  const mine = sentence && sentence.mode !== 'speaker' && !theirsOff ? receive?.mine : undefined;
   // Each side's word: the whole phrases name it to a screen reader; only the verb is the choice, set in its sentence as
   // the language orders it (owner, 2026-11-19: the subject is not part of the choice). Where the subject is in the verb
   // itself (Arabic), the whole word is. Each choice has its own sentence, for a subject that changes with the verb
@@ -340,11 +348,13 @@ export function LanguagePairSection({ provider, settings, pair, onChange, disabl
   // the target, as `chooseSource` does). A provider's reverse can be null, and an automatic source never reverses (D20):
   // with none to offer, the row shows what it is, unchosen.
   // Worked out only where the row is drawn, each language rule asked once (`answeringOnce`).
-  const theirRow = Boolean(mine) && sentence?.mode === 'both';
+  // Their side off: their leg only transcribes, so a choice is offered where the transcriber hears what they speak
+  // (`reverseHeard`, as Start's gate checks a leg that only transcribes), and their row says only that.
+  const theirRow = inBoth && (Boolean(mine) || theirsOff);
   const theirChoices = (() => {
     if (!theirRow) return null;
     const asked = answeringOnce(provider);
-    const runs = (p: LanguagePair) => reverseSupported(asked, settings, p, reverseContext);
+    const runs = (p: LanguagePair) => (theirsOff ? reverseHeard : reverseSupported)(asked, settings, p, reverseContext);
     const withSource = (source: string) => pairWith(source, asked);
     return {
       theyCanSpeak: only(targetOptions, (o) => runs({ source: pair.source, target: o.value })),
@@ -407,7 +417,7 @@ export function LanguagePairSection({ provider, settings, pair, onChange, disabl
   // Nothing is translated, so nothing is heard or read: each side's language is the transcriber's own, and the words
   // that say how a translation arrives, the target and the swap are folded away (owner, 2026-12-08). My language is
   // the pair's source, the other side's its target.
-  if (sentence?.transcriptionOnly) {
+  if (sentence?.transcriptionOnly || (mineOff && theirsOff)) {
     const showMine = sentence.mode !== 'participant';
     const showTheirs = sentence.mode !== 'speaker';
     const alone = sentence.mode !== 'both';
@@ -449,24 +459,52 @@ export function LanguagePairSection({ provider, settings, pair, onChange, disabl
   return (
     <div className="config-section" id="languages-section">
       {headingEl}
-      <div className="language-pair-row">
-        <div className="language-select-group">
-          {mineLeads && mine
-            ? receiveSelect('mine', mine, words.mine)
-            : <label htmlFor={`${id}-source`}>{sourceLabel}</label>}
-          {sourceSelect(`${id}-source`, mineLeads ? sourceLabel : undefined)}
+      {mineOff ? (
+        // My side only transcribes: who I am and what I speak. The other side's language is their row's.
+        <div className="language-pair-row">
+          <div className="language-select-group">
+            <label htmlFor={`${id}-source`}>{t('settings.langSentence.iSpeak', 'I speak')}</label>
+            {sourceSelect(`${id}-source`)}
+          </div>
         </div>
-        {swap}
-        <div className="language-select-group">
-          {theirs
-            ? receiveSelect('theirs', theirs, words.theirs)
-            : <label htmlFor={`${id}-target`}>{targetLabel}</label>}
-          {targetSelect(`${id}-target`, theirs ? targetLabel : undefined)}
+      ) : (
+        <div className="language-pair-row">
+          <div className="language-select-group">
+            {mineLeads && mine
+              ? receiveSelect('mine', mine, words.mine)
+              : <label htmlFor={`${id}-source`}>{sourceLabel}</label>}
+            {sourceSelect(`${id}-source`, mineLeads ? sourceLabel : undefined)}
+          </div>
+          {swap}
+          <div className="language-select-group">
+            {theirs
+              ? receiveSelect('theirs', theirs, words.theirs)
+              : <label htmlFor={`${id}-target`}>{targetLabel}</label>}
+            {targetSelect(`${id}-target`, theirs ? targetLabel : undefined)}
+          </div>
         </div>
-      </div>
+      )}
       {/* Each reason under the row its word is in: theirs in the first; mine there in Other, under its own row in Both. */}
       {reasonFor('theirs')}
       {mineLeads && reasonFor('mine')}
+      {theirChoices && theirsOff && (
+        // Their side only transcribes: who they are and what they speak.
+        <div className="language-pair-row" data-testid="language-their-row">
+          <div className="language-select-group">
+            <label htmlFor={`${id}-their-target`}>{theySpeakLabel}</label>
+            {legSelect(`${id}-their-target`, theirChoices.theyCanSpeak, (target) => leg({ source: pair.source, target }).source, pair.target, chooseTarget)}
+          </div>
+        </div>
+      )}
+      {mineOff && !mine && (
+        // My side only transcribes and my word is no choice here: the other side's language is still needed.
+        <div className="language-pair-row">
+          <div className="language-select-group">
+            <label htmlFor={`${id}-target`}>{theySpeakLabel}</label>
+            {targetSelect(`${id}-target`)}
+          </div>
+        </div>
+      )}
       {theirChoices && mine && (
         <div className="language-pair-row" data-testid="language-their-row">
           <div className="language-select-group">

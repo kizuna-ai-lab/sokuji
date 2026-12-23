@@ -36,6 +36,11 @@ export interface RoutingSettings {
    * (push-to-talk, as 0.41.1 did). Absent, the key does not matter.
    */
   passthrough: { on: boolean; ratio: number; gate?: 'idle' | 'held' };
+  /**
+   * My side runs and only transcribes (spec 2026-12-12 per-side Translate §6.7, owner): nothing of mine is spoken, so
+   * Passthrough follows its own switch and volume, not "Translation the other side hears". Absent: false.
+   */
+  mineTranscribesOnly?: boolean;
   /** The virtual speaker where one exists (Electron), and each outlet resolved. */
   sinks: { virtual?: string } & Record<OutletName, OutletSink>;
 }
@@ -54,8 +59,9 @@ export function routesFor(s: RoutingSettings, held: boolean): Edge[] {
   if (s.speak.other && s.speak.me) edges.push({ from: 'speaker', to: 'me', gain: 1 });
   if (s.speak.them) edges.push({ from: 'participant', to: 'them', gain: 1 });
   const { gate } = s.passthrough;
-  // Passthrough is a sub-row of Translation the other side hears too: nothing passes while that is off, push-to-translate's managed one included.
-  if (s.speak.other && s.passthrough.on && s.passthrough.ratio > 0 && (gate === undefined || held === (gate === 'held'))) {
+  // Passthrough is a sub-row of Translation the other side hears too: nothing passes while that is off, push-to-translate's
+  // managed one included; while my side only transcribes it stands alone, else I would be silent to the meeting.
+  if ((s.speak.other || s.mineTranscribesOnly === true) && s.passthrough.on && s.passthrough.ratio > 0 && (gate === undefined || held === (gate === 'held'))) {
     edges.push({ from: 'passthrough', to: 'virtual', gain: Math.min(1, s.passthrough.ratio) });
   }
   return edges;

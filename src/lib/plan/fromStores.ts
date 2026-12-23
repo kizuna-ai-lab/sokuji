@@ -10,7 +10,10 @@
 // registry (`fromStores.cycle.test.ts` checks it).
 import { useMemo, useSyncExternalStore } from 'react';
 import { optionFor } from '../lineup/catalog';
+import { translateSidesOf } from '../lineup/translateSides';
 import { RUN_STAGES } from '../lineup/types';
+import type { LegName } from '../conversation/types';
+import useAudioStore from '../../stores/audioStore';
 import type { LineUp, RunStage } from '../lineup/types';
 import type { AnyProvider } from '../provider/types';
 import type { LanguagePair, PlanAccount, UnitCapabilities, UnitDefinition } from '../run/types';
@@ -29,8 +32,12 @@ export type PlanState =
   | { state: 'loading' }
   /** The stored line-up cannot run here: the composer's reason. The line-up page shows the stored choices, to be changed. */
   | { state: 'refused'; refusal: PlanRefusal }
-  /** The plan, and each of its providers' settings, credentials and pair (the provider store's entry itself). */
-  | { state: 'ready'; plan: RunPlan; accounts: Readonly<Record<string, PlanAccount & { pair: LanguagePair }>> };
+  /**
+   * The plan, and each of its providers' settings, credentials and pair (the provider store's entry itself).
+   * `legPlans`: each running leg's own plan (spec 2026-12-12 per-side Translate §7.1): a side with Translate off
+   * runs the transcriber alone. `plan` is the full plan when any running side translates, else the alone plan.
+   */
+  | { state: 'ready'; plan: RunPlan; legPlans: Readonly<Partial<Record<LegName, RunPlan>>>; accounts: Readonly<Record<string, PlanAccount & { pair: LanguagePair }>> };
 
 /** One object for every loading answer, so a hook that reads it does not re-render. */
 const LOADING: PlanState = { state: 'loading' };
@@ -46,35 +53,64 @@ function kept(from: readonly unknown[], find: () => PlanState): PlanState {
   return last.found;
 }
 
-/** A plan with the entry of each of its providers; loading while one of them has not loaded. */
-function ready(plan: RunPlan, entries: Readonly<Record<string, ProviderEntry>>): PlanState {
-  const accounts: Record<string, ProviderEntry> = {};
-  for (const { id } of providersIn(plan)) {
-    const entry: ProviderEntry | undefined = entries[id];
-    if (!entry) return LOADING;
-    accounts[id] = entry;
-  }
-  return { state: 'ready', plan, accounts };
+const SPEAKER_ONLY: readonly LegName[] = ['speaker'];
+const PARTICIPANT_ONLY: readonly LegName[] = ['participant'];
+const BOTH_LEGS: readonly LegName[] = ['speaker', 'participant'];
+
+/** The legs the current audio mode runs (Me: speaker, Other: participant, Both: both), mirroring `legsFor`. */
+function runningLegs(): readonly LegName[] {
+  const mode = useAudioStore.getState().mode;
+  return mode === 'both' ? BOTH_LEGS : mode === 'participant' ? PARTICIPANT_ONLY : SPEAKER_ONLY;
 }
 
-/** The plan of a stored line-up: the composer's, once every provider it names has loaded. */
-function storedPlan(lineUp: LineUp, providers: readonly AnyProvider[], entries: Readonly<Record<string, ProviderEntry>>): PlanState {
+/** A plan with the entry of each of its providers; loading while one of them has not loaded. */
+function ready(plan: RunPlan, legPlans: Readonly<Partial<Record<LegName, RunPlan>>>, entries: Readonly<Record<string, ProviderEntry>>): PlanState {
+  const accounts: Record<string, ProviderEntry> = {};
+  for (const p of [plan, ...Object.values(legPlans)]) {
+    if (!p) continue;
+    for (const { id } of providersIn(p)) {
+      const entry: ProviderEntry | undefined = entries[id];
+      if (!entry) return LOADING;
+      accounts[id] = entry;
+    }
+  }
+  return { state: 'ready', plan, legPlans, accounts };
+}
+
+/**
+ * The plans of a stored line-up: the composer's full plan for the sides that translate, and the transcriber-alone
+ * plan for the sides that do not (spec 2026-12-12 per-side Translate §7.1), each asked once; loading while a
+ * provider either names has not loaded.
+ */
+function storedPlan(lineUp: LineUp, providers: readonly AnyProvider[], entries: Readonly<Record<string, ProviderEntry>>, legs: readonly LegName[] = runningLegs()): PlanState {
+  const sides = translateSidesOf(lineUp);
+  const needFull = legs.some((leg) => sides[leg]);
+  const needAlone = legs.some((leg) => !sides[leg]);
   // The providers the line-up names and this build offers here: the composer reads their settings, so the plan
   // waits for their entries. A line-up that leaves a stage out, or names a provider not offered, is refused
-  // before any settings are read.
+  // before any settings are read. A side that only transcribes needs only the transcription provider, always among them.
   const hosts: AnyProvider[] = [];
   let complete = true;
-  // With Translate off only the transcriber is composed, so only its entry is awaited.
-  for (const stage of lineUp.transcriptionOnly ? (['transcription'] as const) : RUN_STAGES) {
+  for (const stage of needFull ? RUN_STAGES : (['transcription'] as const)) {
     const host = optionFor(lineUp, stage)?.host;
     const provider = host === undefined ? undefined : providers.find((p) => p.id === host);
     if (!provider) complete = false;
     else if (!hosts.includes(provider)) hosts.push(provider);
   }
-  return kept(['stored', lineUp, complete, ...hosts.flatMap((p) => [p, entries[p.id]])], () => {
+  return kept(['stored', lineUp, legs, complete, ...hosts.flatMap((p) => [p, entries[p.id]])], () => {
     if (complete && hosts.some((p) => !entries[p.id])) return LOADING;
-    const plan = compose(lineUp, { providers, settings: (id) => entries[id]?.settings });
-    return isRefusal(plan) ? { state: 'refused', refusal: plan } : ready(plan, entries);
+    const input = { providers, settings: (id: string) => entries[id]?.settings };
+    const full = needFull ? compose({ ...lineUp, transcriptionOnly: false }, input) : null;
+    if (full !== null && isRefusal(full)) return { state: 'refused', refusal: full };
+    const alone = needAlone ? compose({ ...lineUp, transcriptionOnly: true }, input) : null;
+    if (alone !== null && isRefusal(alone)) return { state: 'refused', refusal: alone };
+    const legPlans: Partial<Record<LegName, RunPlan>> = {};
+    for (const leg of legs) {
+      const plan = sides[leg] ? full : alone;
+      if (plan) legPlans[leg] = plan;
+    }
+    const plan = needFull ? full! : alone!;
+    return ready(plan, legPlans, entries);
   });
 }
 
@@ -98,7 +134,11 @@ export function planFromStores(): PlanState {
   const provider: AnyProvider | undefined = providers.find((p) => p.id === unstoredProvider) ?? providers[0];
   const entry = provider ? entries[provider.id] : undefined;
   if (!provider || !entry) return LOADING;
-  return kept(['unstored', provider, entry], () => ({ state: 'ready', plan: wholePlan(provider), accounts: { [provider.id]: entry } }));
+  return kept(['unstored', provider, entry], () => {
+    const plan = wholePlan(provider);
+    // One provider alone has no per-side Translate: every leg runs this plan, whichever legs the audio mode opens.
+    return { state: 'ready', plan, legPlans: { speaker: plan, participant: plan }, accounts: { [provider.id]: entry } };
+  });
 }
 
 /**
@@ -107,7 +147,7 @@ export function planFromStores(): PlanState {
  * unsubscribe.
  */
 export function subscribePlan(changed: () => void): () => void {
-  const offs = [useLineUpStore.subscribe(() => changed()), useProviderStore.subscribe(() => changed())];
+  const offs = [useLineUpStore.subscribe(() => changed()), useProviderStore.subscribe(() => changed()), useAudioStore.subscribe(() => changed())];
   return () => { for (const off of offs) off(); };
 }
 

@@ -21,6 +21,8 @@ import { useRoutingStore } from '../../stores/routingStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { sonioxRolesFloorMicroUsd } from '../../providers/soniox/kizunaBudget';
 import { liveGate } from '../../lib/session/appShape';
+import { withTranslateSides } from '../../lib/lineup/translateSides';
+import type { LineUp } from '../../lib/lineup/types';
 import { useBalanceShortfall } from './useBalanceShortfall';
 
 /**
@@ -213,6 +215,31 @@ describe('useBalanceShortfall', () => {
       useSettingsStore.setState({ textOnly: true });
     });
     expect(result.current).toBe(false);
+  });
+
+  it.each([
+    [false, true, ['spk_stt', 'par_stt']],
+    [true, false, ['spk_stt', 'spk_tts', 'par_stt']],
+  ] as const)('prices one side off by the roles its split run asks for, like the start gate: speaker %s, participant %s', (speaker, participant, roles) => {
+    const settings = { ...SONIOX_DEFAULTS, bothModeSharedSession: true };
+    useProviderStore.setState({ entries: { kizunaai_soniox: { settings, credentials: {}, pair: { source: 'ja', target: 'en' } } } });
+    const before = useLineUpStore.getState();
+    onTestFinished(() => useLineUpStore.setState({ lineUp: before.lineUp, stored: before.stored }));
+    const lineUp = { transcription: 'kizunaai_soniox', translation: 'kizunaai_soniox', speech: 'kizunaai_soniox', summarisation: null };
+    useLineUpStore.setState({ lineUp: withTranslateSides<LineUp>(lineUp, { speaker, participant }), stored: true, unstoredProvider: null });
+    useAudioStore.setState({ mode: 'both', otherSide: 'meeting' });
+    // Both sides translating on one shared stream would be 12 500; the split run's own roles cost more.
+    const floor = sonioxRolesFloorMicroUsd(roles);
+    expect(floor).toBeGreaterThan(sonioxRolesFloorMicroUsd(['mix_stt', 'mix_tts']));
+    useAccountStore.setState({ account: { status: 'known', balanceMicroUsd: floor - 1, frozen: false } });
+    const { result } = renderHook(() => useBalanceShortfall());
+    expect(result.current).toBe(true);
+    expect(liveGate('electron')?.code).toBe('balance_below_floor');
+    act(() => {
+      useAccountStore.setState({ account: { status: 'known', balanceMicroUsd: floor, frozen: false } });
+    });
+    expect(result.current).toBe(false);
+    expect(liveGate('electron')).toBeNull();
   });
 
   it('finds the plan as the live gate does: nothing before the line-up store has loaded, then the provider that runs', () => {

@@ -11,7 +11,7 @@ import {
   autoUpdate, flip, FloatingFocusManager, FloatingPortal, offset, shift, size, useClick, useDismiss, useFloating, useInteractions,
   useListNavigation, useRole,
 } from '@floating-ui/react';
-import type { Leg } from '../../lib/conversation/types';
+import type { Leg, LegName } from '../../lib/conversation/types';
 import { conversationExporter, exportWords, rowsExporter } from '../../lib/export/exporter';
 import { FULL_SCOPE, type TranscriptScope } from '../../lib/export/transcript';
 import { recordCues, type RecordRow } from '../../lib/history/recordView';
@@ -46,13 +46,19 @@ export interface RecordExportMenuProps {
  * side shown whole becomes: one line for subtitles; still whole for the text and JSON, so an export of everything is
  * not marked as narrowed.
  */
-function rowsScope(scope: TranscriptScope, textKind: 'original' | 'translation', whole: 'source' | 'both'): TranscriptScope {
+function rowsScope(
+  scope: TranscriptScope, textKind: 'original' | 'translation', whole: 'source' | 'both', cutFromOriginal: readonly LegName[],
+): TranscriptScope {
   if (textKind === 'original') return scope;
-  const one = (s: TranscriptScope['speaker']): TranscriptScope['speaker'] => {
+  const one = (leg: LegName): TranscriptScope['speaker'] => {
+    const s = scope[leg];
+    // A side the session only transcribed (spec 2026-12-12 per-side Translate §8) was cut from its original, as an
+    // original transcript's sides are: its choice is read as theirs.
+    if (cutFromOriginal.includes(leg)) return s;
     if (s === 'both') return whole;
     return s === 'translation' ? 'source' : 'none';
   };
-  return { speaker: one(scope.speaker), participant: one(scope.participant) };
+  return { speaker: one('speaker'), participant: one('participant') };
 }
 
 export function RecordExportMenu({ record, legs, rows, transcript, notes = null, onResult }: RecordExportMenuProps) {
@@ -78,12 +84,19 @@ export function RecordExportMenu({ record, legs, rows, transcript, notes = null,
     // The session's own service and models for a transcript made live; a file transcript names its service.
     const info = fromFile && shown
       ? { provider: shown.origin.service, stages: allStagesBy(shown.origin.service), models: {}, startedAt: record.startedAt }
-      : { provider: record.services.provider, stages: recordStages(record.services), models: record.services.models, startedAt: record.startedAt };
+      : {
+        provider: record.services.provider, stages: recordStages(record.services), models: record.services.models, startedAt: record.startedAt,
+        // A mixed session's record (spec 2026-12-12 per-side Translate §8): the side it only transcribed.
+        ...(record.services.transcribedOnlySides?.length ? { transcribedOnlySides: record.services.transcribedOnlySides } : {}),
+      };
     return shown
       ? rowsExporter({ ...common, rows, startedAt: record.startedAt, info })
       : conversationExporter({ ...common, entries: createProjector().project(legs, DEFAULT_PROJECTION), info });
   }, [legs, record, rows, shown, fromFile, t]);
-  const textScope = rowsScope(scope, textKind, 'both');
+  // The sides a live transcript cut from their original though it is cut from the translation: the ones its session
+  // only transcribed. A file transcript is cut as its own service made it.
+  const cutFromOriginal = useMemo(() => (fromFile ? [] : record.services.transcribedOnlySides ?? []), [fromFile, record]);
+  const textScope = rowsScope(scope, textKind, 'both', cutFromOriginal);
 
   useEffect(() => { if (isOpen) setActiveIndex(0); }, [isOpen]);
 
@@ -136,11 +149,11 @@ export function RecordExportMenu({ record, legs, rows, transcript, notes = null,
     { key: 'json', label: t('history.saveConversationJson', 'Save the conversation (.json)'), Icon: FileJson, run: () => downloadFile(exporter.json(textScope), file('json'), 'application/json') },
     {
       key: 'srt', label: t('history.saveSrt', 'Save subtitles (.srt)'), Icon: Captions,
-      run: () => downloadFile(renderSrt(recordCues(rows, rowsScope(scope, textKind, 'source'))), file('srt'), 'application/x-subrip;charset=utf-8'),
+      run: () => downloadFile(renderSrt(recordCues(rows, rowsScope(scope, textKind, 'source', cutFromOriginal))), file('srt'), 'application/x-subrip;charset=utf-8'),
     },
     {
       key: 'vtt', label: t('history.saveVtt', 'Save subtitles (.vtt)'), Icon: Captions,
-      run: () => downloadFile(renderVtt(recordCues(rows, rowsScope(scope, textKind, 'source'))), file('vtt'), 'text/vtt;charset=utf-8'),
+      run: () => downloadFile(renderVtt(recordCues(rows, rowsScope(scope, textKind, 'source', cutFromOriginal))), file('vtt'), 'text/vtt;charset=utf-8'),
     },
     {
       key: 'notes-copy', label: t('history.copyNotes', 'Copy notes'), Icon: Copy, own: true, enabled: notesBody !== null,

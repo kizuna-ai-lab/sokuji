@@ -106,6 +106,22 @@ describe('useWasmEngineAdapter', () => {
     expect(result.current.adapter.stagesFor('en→ja', false)).toEqual(['asr', 'translation', 'tts']);
   });
 
+  // Spec 2026-12-12 per-side Translate §7.3: a side that only transcribes runs its recognition model alone.
+  it("shows only the recognition slot for a side that only transcribes", () => {
+    const lineUp = { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null };
+    useLineUpStore.setState({ lineUp: { ...lineUp, transcriptionOnly: false, translateBySide: { speaker: false, participant: true } } as never, stored: true });
+    try {
+      const { result } = renderHook(() => useHeldAdapter(JA_EN, true));
+      expect(result.current.adapter.stagesFor('ja→en', true)).toEqual(['asr']);
+      expect(result.current.adapter.stagesFor('en→ja', false)).toEqual(['asr', 'translation', 'tts']);
+      act(() => useLineUpStore.setState({ lineUp: { ...lineUp, transcriptionOnly: true } as never }));
+      expect(result.current.adapter.stagesFor('ja→en', true)).toEqual(['asr']);
+      expect(result.current.adapter.stagesFor('en→ja', false)).toEqual(['asr']);
+    } finally {
+      useLineUpStore.setState({ lineUp: null, stored: false } as never);
+    }
+  });
+
   it('participant direction renders asr+translation only', () => {
     const { result } = renderHook(() => useHeldAdapter());
     expect(result.current.adapter.stagesFor('en→ja', false)).toEqual(['asr', 'translation']);

@@ -54,6 +54,8 @@ const freshOutlets = () => ({ other: { device: null, channel: 'auto' }, me: { de
 const outletsState = { outlets: freshOutlets(), setDevice: vi.fn(), setChannel: vi.fn() };
 
 vi.mock('../../stores/audioStore', () => ({
+  // The plan follows the audio mode's legs (per-side Translate): read and heard as the store's own.
+  default: { getState: () => ({ mode: 'speaker' }), subscribe: () => () => {} },
   useAudioContext: () => ({
     audioInputDevices: [],
     audioMonitorDevices: [{ deviceId: 'out-1', label: 'AirPods Pro' }, { deviceId: 'out-2', label: 'MacBook Pro Speakers' }],

@@ -13,6 +13,7 @@
 // from here would close a cycle. A test that keeps the registry out registers a
 // catalog itself (`registerReleasedCatalog`, catalog.testing.ts).
 import { RUN_STAGES, TR_TL } from './types';
+import { translateSidesOf } from './translateSides';
 import type { LineUp, ProviderCaps, RunStage, StageIds } from './types';
 
 let registered: readonly ProviderCaps[] | null = null;
@@ -107,14 +108,34 @@ export function allStagesBy(id: string): Record<RunStage, string> {
  * otherwise the id of the provider that runs meanwhile (`providerId`) on every stage: a line-up only shown beside
  * another provider names nothing about the run.
  */
-export function stageIdsFor(lineUp: Pick<LineUp, RunStage | 'transcriptionOnly'> | null, stored: boolean, providerId: string): StageIds {
+export function stageIdsFor(lineUp: Pick<LineUp, RunStage | 'transcriptionOnly' | 'translateBySide'> | null, stored: boolean, providerId: string, side?: 'speaker' | 'participant'): StageIds {
   if (!stored || lineUp === null) return allStagesBy(providerId);
   const { transcription, translation, speech } = lineUp;
-  // Translate off: only the transcriber runs, whatever the other two stages were left at.
-  if (lineUp.transcriptionOnly && transcription !== null) return { transcription, translation: null, speech: null };
+  // Translate off: only the transcriber runs, whatever the other two stages were left at (for a side, its own
+  // setting: spec 2026-12-12 per-side Translate).
+  if (side !== undefined && !translateSidesOf(lineUp)[side] && transcription !== null) return { transcription, translation: null, speech: null };
+  if (side === undefined && lineUp.transcriptionOnly && transcription !== null) return { transcription, translation: null, speech: null };
   // A stored line-up that runs names every stage; one that leaves a stage out does not start.
   if (transcription === null || translation === null || speech === null) return allStagesBy(providerId);
   return { transcription, translation, speech };
+}
+
+/**
+ * The stages a run names (its records, analytics and export): those of the legs it opens. A run whose every running
+ * leg's side only transcribes names the transcriber alone, even where a side that does not run in this mode
+ * translates (spec 2026-12-12 per-side Translate); a run where any running side translates names every stage.
+ */
+export function runStageIdsFor(
+  lineUp: Pick<LineUp, RunStage | 'transcriptionOnly' | 'translateBySide'> | null,
+  stored: boolean,
+  providerId: string,
+  legs: readonly ('speaker' | 'participant')[],
+): StageIds {
+  if (stored && lineUp !== null && legs.length > 0) {
+    const sides = translateSidesOf(lineUp);
+    if (legs.every((leg) => !sides[leg])) return stageIdsFor(lineUp, stored, providerId, legs[0]);
+  }
+  return stageIdsFor(lineUp, stored, providerId);
 }
 
 /** This device's line-up: its recognition, Bing's translation and Edge's voice, free and with no account. */

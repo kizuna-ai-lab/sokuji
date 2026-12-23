@@ -43,6 +43,7 @@ describe('readRouting', () => {
       meeting: true,
       faceToFace: false,
       speak: SPEAK,
+      mineTranscribesOnly: false,
       passthrough: { on: true, ratio: 0.3 },
       sinks: { virtual: 'cable-1', other: { device: 'monitor-1' }, me: { device: 'monitor-1' }, them: { device: 'monitor-1' } },
     });
@@ -68,6 +69,10 @@ describe('readRouting', () => {
     expect(f2f.sinks.them).toEqual({ device: 'monitor-1', pan: -1 });
     expect(f2f.sinks.me).toEqual({ device: 'monitor-1' });
     expect(readRouting(AUDIO, SPEAK, true, 'electron', 'auto', false).sinks.other).toEqual({ device: 'monitor-1' });
+  });
+
+  it('carries whether my side only transcribes, for Passthrough to stand alone (spec 2026-12-12 §6.7)', () => {
+    expect(readRouting(AUDIO, SPEAK, true, 'electron', 'auto', false, true).mineTranscribesOnly).toBe(true);
   });
 
   it('no default device: the outlets fall to the browser default', () => {

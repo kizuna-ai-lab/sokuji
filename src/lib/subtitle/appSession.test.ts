@@ -299,9 +299,11 @@ describe('appSubtitleSession — every provider of the plan', () => {
   function planTwoProviders(): void {
     const tr: PlannedUnit = { provider: fakeProvider, unit: unitsOf(fakeProvider)[0], stages: ['transcription', 'translation'] };
     const sp: PlannedUnit = { provider: fakeLeasedProvider, unit: unitsOf(fakeLeasedProvider)[0], stages: ['speech'] };
+    const plan = { units: [tr, sp], byStage: { transcription: tr, translation: tr, speech: sp } };
     planned.found = {
       state: 'ready',
-      plan: { units: [tr, sp], byStage: { transcription: tr, translation: tr, speech: sp } },
+      plan,
+      legPlans: { speaker: plan },
       accounts: { fake: { settings: {}, credentials: {}, pair }, fake_leased: { settings: {}, credentials: {}, pair } },
     };
   }
@@ -345,6 +347,13 @@ describe('appSubtitleSession — whether the run on screen only transcribed', ()
   it('stays false for the conversation of a run that translated, once Translate is switched off', () => {
     setTranscriptionOnly(true);
     expect(setup({ view: viewOf(info('fake')) }).session.get().transcribesOnly).toBe(false);
+  });
+
+  it("carries a mixed run's sides that only transcribed, from the conversation on screen", () => {
+    setTranscriptionOnly(false);
+    const session = setup({ view: viewOf({ ...info('fake')!, transcribedOnlySides: ['participant'] }) }).session.get();
+    expect(session.transcribesOnly).toBe(false);
+    expect(session.transcribedOnlySides).toEqual(['participant']);
   });
 
   it('is false before any run has put a conversation on screen', () => {

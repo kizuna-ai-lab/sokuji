@@ -16,7 +16,7 @@ import { describeCause, reportError, reportWarning } from '../diagnostics/report
 import { redact } from '../diagnostics/redact';
 import { buildPlan, describePlan, startComposite } from '../plan/composite';
 import { startCompositeBoth } from '../plan/compositeBoth';
-import { accountOf, capabilitiesOf, providersIn, transcriptionProvider, unitFor } from '../plan/read';
+import { accountOf, capabilitiesOf, legTranslates, planForLeg, providersIn, transcriptionProvider, unitFor } from '../plan/read';
 import type { PlanConfigs, PlannedUnit } from '../plan/types';
 import { isMissing, readCredentials } from '../provider/credentials';
 import type { AnyProvider } from '../provider/types';
@@ -124,6 +124,36 @@ export function stagedAnalytics(analytics: AnalyticsPort, stages: StageIds): Run
 
 /** An event's properties without `stages`, each member of a union apart. */
 type WithoutStages<P> = P extends unknown ? Omit<P, 'stages'> : never;
+
+/**
+ * The legs of a mixed run whose side only transcribes while another leg translates; undefined when no leg, or every
+ * leg, is such (the run's stages say it all then).
+ */
+export function transcribedOnlySidesOf(shape: Pick<RunShape, 'legs' | 'plan' | 'legPlans' | 'translateSides'>): LegName[] | undefined {
+  const off = shape.legs.filter((leg) => !legTranslates(shape, leg));
+  return off.length > 0 && off.length < shape.legs.length ? off : undefined;
+}
+
+/**
+ * What a run asks `admit` (spec 2026-12-12 per-side Translate §7.2): each planned unit of a provider that admits,
+ * with each leg that runs it, once, as before per-side plans. A side that only transcribes plans a transcription unit
+ * of its own; it is one check with the other leg's transcription unit of the same provider, so a mixed local run
+ * still adds up both legs' recognition memory.
+ */
+export function admitChecks(shape: Pick<RunShape, 'legs' | 'plan' | 'legPlans'>): Array<Partial<Record<LegName, PlannedUnit>>> {
+  const checks: Array<Partial<Record<LegName, PlannedUnit>>> = [];
+  const transcribes = (u: PlannedUnit) => u.stages.includes('transcription');
+  for (const leg of shape.legs) {
+    for (const planned of planForLeg(shape, leg).units) {
+      if (!planned.provider.session?.admit) continue;
+      const same = (u: PlannedUnit | undefined) => u === planned || (!!u && u.provider.id === planned.provider.id && transcribes(u) && transcribes(planned));
+      const check = checks.find((c) => !c[leg] && Object.values(c).some(same));
+      if (check) check[leg] = planned;
+      else checks.push({ [leg]: planned });
+    }
+  }
+  return checks;
+}
 
 /** A run's analytics as the run's code sends to it: `stages` is not the sender's to give, `stagedAnalytics` adds it. */
 export interface RunAnalytics {
@@ -318,7 +348,11 @@ export class Run {
   private async runOpen(): Promise<void> {
     const { shape, deps, host } = this;
     const { plan } = shape;
-    const providers = providersIn(plan);
+    // Every provider any running leg's own plan names (a mixed run runs a full plan and a transcriber-alone one).
+    const providers: AnyProvider[] = [];
+    for (const legPlan of [plan, ...shape.legs.map((leg) => planForLeg(shape, leg))]) {
+      for (const p of providersIn(legPlan)) if (!providers.includes(p)) providers.push(p);
+    }
 
     const refusal = gate(shape, deps.platform);
     if (refusal) throw new RefusedError(refusal);
@@ -383,6 +417,8 @@ export class Run {
       models: models.get(unit.provider.id)!,
       speaks,
       ...(shape.legs.length === 2 ? { bothLegs: true } : {}),
+      ...(shape.legs.length === 2 && !!shape.translateSides
+        && (shape.translateSides.speaker !== false) !== (shape.translateSides.participant !== false) ? { sidesDiffer: true } : {}),
       ...(shape.lineUpStored ? { lineUp: shape.lineUp } : {}),
       ...(deps.localModels ? { localModels: deps.localModels } : {}),
       ...(deps.nativeModels ? { nativeModels: deps.nativeModels } : {}),
@@ -390,7 +426,7 @@ export class Run {
     const configs: Partial<Record<LegName, PlanConfigs>> = {};
     for (const leg of shape.legs) {
       // Which leg this is, told outright: a same-language pair (en → en) gives both legs one direction, which no direction test can tell apart.
-      const built = buildPlan(plan, contexts[leg]!, { accounts }, (unit): SharedSettings => ({
+      const built = buildPlan(planForLeg(shape, leg), contexts[leg]!, { accounts }, (unit): SharedSettings => ({
         ...sharedOf(unit),
         reversed: () => leg === 'participant',
       }));
@@ -404,12 +440,13 @@ export class Run {
       }
       configs[leg] = built;
     }
-    // Each provider's cross-leg checks, over its own unit's configs. `admit` is handed what that unit's builders were
-    // (`sharedOf`), less which leg each built: this device's local models among it, which the local provider budgets by.
-    for (const planned of plan.units) {
-      const session = planned.provider.session;
-      if (!session?.admit) continue;
-      const admitted = session.admit(Object.fromEntries(shape.legs.map((leg) => [leg, configs[leg]!.get(planned)])), sharedOf(planned));
+    // Each provider's cross-leg checks, over its own unit's configs: once per unit, over the legs that run it
+    // (`admitChecks`). `admit` is handed what that unit's builders were (`sharedOf`), less which leg each built: this
+    // device's local models among it, which the local provider budgets by.
+    for (const check of admitChecks(shape)) {
+      const legsOfCheck = Object.entries(check) as Array<[LegName, PlannedUnit]>;
+      const first = legsOfCheck[0][1];
+      const admitted = first.provider.session!.admit!(Object.fromEntries(legsOfCheck.map(([leg, planned]) => [leg, configs[leg]!.get(planned)])), sharedOf(first));
       if (admitted !== true && 'refused' in admitted) {
         throw new RefusedError({
           code: admitted.code ?? ('admit_refused' satisfies RunNoticeCode),
@@ -419,13 +456,21 @@ export class Run {
       }
       // The third answer (#619): a leg it names runs that config instead; the legs stay as built.
       if (admitted !== true && 'configs' in admitted) {
-        for (const leg of shape.legs) {
+        for (const [leg, planned] of legsOfCheck) {
           const adjusted = admitted.configs[leg];
           if (adjusted) configs[leg] = new Map(configs[leg]!).set(planned, adjusted);
         }
       }
     }
-    this.models = describePlan(plan, (configs.speaker ?? configs.participant)!);
+    // The first leg's models, as before per-side plans (my leg's recognition names the run's); a later leg adds only
+    // what that one does not name, so a mixed run still names the translating leg's translation and speech models.
+    const modelsOfRun: Record<string, unknown> = {};
+    for (const leg of shape.legs) {
+      for (const [key, value] of Object.entries(describePlan(planForLeg(shape, leg), configs[leg]!))) {
+        if (!(key in modelsOfRun)) modelsOfRun[key] = value;
+      }
+    }
+    this.models = modelsOfRun as typeof this.models;
 
     host.step('opening');
     // A voice's queue going idle ends its agent text segment. The runner calls `playback.clear()` before
@@ -480,7 +525,9 @@ export class Run {
     // Both legs at once (D23) where the provider of the unit that transcribes starts both; otherwise the composite adapter per leg.
     // A plan of one unit hands its provider's `startBoth` the legs itself; a plan of several goes through the composite.
     const sole = plan.units.length === 1 ? plan.units[0] : undefined;
-    const together = shape.legs.length === 2 && !!unitFor(plan, 'transcription').provider.session?.startBoth;
+    // A mixed run (the sides differ in Translate) starts each leg on its own: never one shared/simultaneous start.
+    const together = shape.legs.length === 2 && planForLeg(shape, 'speaker') === planForLeg(shape, 'participant')
+      && !!unitFor(plan, 'transcription').provider.session?.startBoth;
     // Each lease's release slot, reserved beneath the sources it follows: the
     // stack unwinds last in first out, so the legs' sessions and then their
     // sources — the microphone, the system audio, the tab — close before the
@@ -558,7 +605,12 @@ export class Run {
     // can refuse the start: a refused lease leaves the last conversation on
     // screen (choice 3). A provider with neither a lease nor `startBoth` hands
     // them over before its legs open, as before.
-    host.conversations(this.conversations, { provider: this.providerId, stages: shape.lineUp, models: this.models, startedAt: this.startedAt });
+    // A mixed run (one side only transcribes, spec 2026-12-12 per-side Translate §8) says which side.
+    const sides = transcribedOnlySidesOf(shape);
+    host.conversations(this.conversations, {
+      provider: this.providerId, stages: shape.lineUp, models: this.models, startedAt: this.startedAt,
+      ...(sides ? { transcribedOnlySides: sides } : {}),
+    });
 
     // Every leg's credentials from every provider, read before any leg starts: a lease that cannot give one fails
     // the start, not a leg.
@@ -1174,7 +1226,7 @@ export class Run {
       const source = opened ?? await this.openSource(leg);
       stage = 'adapter';
       this.setLegState(leg, 'opening');
-      const session = await startComposite(this.shape.plan, request, this.eventsFor(leg), leg);
+      const session = await startComposite(planForLeg(this.shape, leg), request, this.eventsFor(leg), leg);
       this.stack.defer(`${leg} session`, () => session.stop());
       this.throwIfAborted();
       this.connect(leg, source, session);

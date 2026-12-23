@@ -8,10 +8,25 @@
 // Pure; nothing here reads a store or the registry.
 import { RUN_STAGES } from '../lineup/types';
 import type { RunStage } from '../lineup/types';
+import type { LegName } from '../conversation/types';
 import type { AnyProvider } from '../provider/types';
 import type { RunShape } from '../session/types';
 import type { PlanAccount, UnitCapabilities } from '../run/types';
 import type { PlannedUnit, RunPlan } from './types';
+
+/**
+ * A leg's own plan (spec 2026-12-12 per-side Translate §7.1): the side's plan when the shape carries per-leg plans,
+ * else the one `plan` both legs share.
+ */
+export function planForLeg(shape: Pick<RunShape, 'plan' | 'legPlans'>, leg: LegName): RunPlan {
+  return shape.legPlans?.[leg] ?? shape.plan;
+}
+
+/** Whether the side behind this leg translates in the run (spec 2026-12-12 per-side Translate): its own plan's say, else `translateSides`. */
+export function legTranslates(shape: Pick<RunShape, 'plan' | 'legPlans' | 'translateSides'>, leg: LegName): boolean {
+  if (shape.translateSides && shape.translateSides[leg] !== undefined) return shape.translateSides[leg] !== false;
+  return !transcribesOnly(planForLeg(shape, leg));
+}
 
 /** The providers of a plan, each once, in the order of their units. */
 export function providersIn(plan: RunPlan): readonly AnyProvider[] {
@@ -67,6 +82,24 @@ export function checkStagesOf(plan: RunPlan, provider: Pick<AnyProvider, 'id'>):
   return stages.length === 0 || stages.length === RUN_STAGES.length ? undefined : stages;
 }
 
+/**
+ * What a provider's readiness check is told it serves in each running leg (`CheckContext.legStages`), when the legs
+ * run different plans: a Both run where one side only transcribes (spec 2026-12-12 per-side Translate §7.3). Its
+ * stages in each leg's own plan, none where it serves nothing there. Undefined when there are no per-leg plans or
+ * every leg runs the same one: `checkStagesOf` says it all then.
+ */
+export function checkLegStagesOf(
+  legPlans: Readonly<Partial<Record<LegName, RunPlan>>> | undefined,
+  provider: Pick<AnyProvider, 'id'>,
+): Partial<Record<LegName, readonly RunStage[]>> | undefined {
+  if (!legPlans) return undefined;
+  const legs = (Object.keys(legPlans) as LegName[]).filter((leg) => legPlans[leg] !== undefined);
+  if (legs.every((leg) => legPlans[leg] === legPlans[legs[0]])) return undefined;
+  const found: Partial<Record<LegName, readonly RunStage[]>> = {};
+  for (const leg of legs) found[leg] = stagesOf(legPlans[leg]!, provider);
+  return found;
+}
+
 /** The provider that transcribes: the run's identity where one provider id is asked for. */
 export function transcriptionProvider(plan: RunPlan): AnyProvider {
   return plan.byStage.transcription.provider;
@@ -110,8 +143,9 @@ export function noSpeechCapabilities(of: UnitCapabilities): UnitCapabilities {
  * What the unit that serves `stage` can do, under its provider's settings in `accounts`. A stage the plan lacks
  * serves nothing: what a transcriber without translation or speech can do (`noSpeechCapabilities`).
  */
-export function capabilitiesOf(shape: Pick<RunShape, 'plan' | 'accounts'>, stage: RunStage): UnitCapabilities {
-  const planned = unitFor(shape.plan, stage);
-  if (!planned) return noSpeechCapabilities(capabilitiesOf(shape, 'transcription'));
+export function capabilitiesOf(shape: Pick<RunShape, 'plan' | 'accounts'> & Partial<Pick<RunShape, 'legPlans'>>, stage: RunStage, leg?: LegName): UnitCapabilities {
+  const plan = leg === undefined ? shape.plan : planForLeg({ plan: shape.plan, ...(shape.legPlans ? { legPlans: shape.legPlans } : {}) }, leg);
+  const planned = unitFor(plan, stage);
+  if (!planned) return noSpeechCapabilities(capabilitiesOf(shape, 'transcription', leg));
   return planned.unit.capabilities(accountOf(shape, planned.provider).settings);
 }

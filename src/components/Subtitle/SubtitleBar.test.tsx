@@ -162,6 +162,14 @@ describe('SubtitleBar display-mode buttons', () => {
     expect(screen.getByTestId('display-mode-participant').getAttribute('data-mode')).toBe('both');
   });
 
+  it('in a mixed run, show only the side that was only transcribed as showing the original', () => {
+    modes.speaker = 'translation';
+    modes.participant = 'translation';
+    render(<SubtitleBar {...baseProps} speakerActive participantActive transcribedOnlySides={['participant']} />);
+    expect(screen.getByTestId('display-mode-speaker').getAttribute('data-mode')).toBe('translation');
+    expect(screen.getByTestId('display-mode-participant').getAttribute('data-mode')).toBe('source');
+  });
+
   it('show the stored mode while the session translates', () => {
     modes.speaker = 'translation';
     render(<SubtitleBar {...baseProps} speakerActive />);

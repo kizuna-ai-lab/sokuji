@@ -97,6 +97,10 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
+/** One side's Translate off (spec 2026-12-12 per-side Translate). */
+const MINE_OFF = { transcriptionOnly: false, translateBySide: { speaker: false, participant: true } };
+const THEIRS_OFF = { transcriptionOnly: false, translateBySide: { speaker: true, participant: false } };
+
 const ROW_IDS = { otherHears: 'speech-other-hears-section', iHear: 'speech-i-hear-section', meToo: 'speech-me-too-section', passthrough: 'speech-passthrough-section' } as const;
 
 interface State { name: string; locked?: boolean; set(): void }
@@ -105,6 +109,12 @@ const STATES: State[] = [
   { name: 'session running', locked: true, set: () => {} },
   { name: 'transcription only', set: () => store({ transcriptionOnly: true }) },
   { name: 'transcription only in a session', locked: true, set: () => store({ transcriptionOnly: true }) },
+  { name: 'my side only transcribes', set: () => store(MINE_OFF) },
+  { name: 'the other side only transcribes', set: () => store(THEIRS_OFF) },
+  { name: 'my side only transcribes, the other side does not hear', set: () => { store(MINE_OFF); useSettingsStore.setState({ textOnly: true }); } },
+  { name: 'my side only transcribes in a session', locked: true, set: () => store(MINE_OFF) },
+  { name: 'my side only transcribes, mode Other', set: () => { store(MINE_OFF); useAudioStore.setState({ mode: 'participant' } as never); } },
+  { name: 'the other side only transcribes, mode Me', set: () => { store(THEIRS_OFF); useAudioStore.setState({ mode: 'speaker' } as never); } },
   { name: 'whole-system capture with hear stored', set: () => useAudioStore.setState({ selectedParticipantSource: SYSTEM } as never) },
   { name: 'a service that always speaks', set: () => { shapeOverride.speech = 'always'; } },
   { name: 'a service that never speaks', set: () => { shapeOverride.speech = 'never'; } },
@@ -118,9 +128,9 @@ const STATES: State[] = [
 describe('useSessionSwitches — every switch matches its row', () => {
   /** What one place shows of a switch: on, disabled and the reason written for it (null: none written). */
   interface Shown { on: string | null; disabled: string | null; reason: string | null }
-  const SWITCH_IDS = ['translate', 'otherHears', 'iHear', 'meToo', 'passthrough', 'liveNotes', 'notesAfter'] as const;
+  const SWITCH_IDS = ['translateSpeaker', 'translateParticipant', 'otherHears', 'iHear', 'meToo', 'passthrough', 'liveNotes', 'notesAfter'] as const;
   // The list's groups, in their order: its items are read by position, since they carry no id of their own.
-  const LIST_ORDER = ['translate', 'otherHears', 'meToo', 'passthrough', 'iHear', 'liveNotes', 'notesAfter'] as const;
+  const LIST_ORDER = ['translateSpeaker', 'otherHears', 'meToo', 'passthrough', 'translateParticipant', 'iHear', 'liveNotes', 'notesAfter'] as const;
 
   const inDrawing = (): Partial<Record<SwitchId, Shown>> => {
     const found: Partial<Record<SwitchId, Shown>> = {};
@@ -183,22 +193,23 @@ describe('useSessionSwitches — every switch matches its row', () => {
     }
   });
 
-  it('with transcription only on, the Audio tab\'s three speech rows are greyed with "This session only transcribes."', () => {
+  it('with transcription only on, the Audio tab\'s three speech rows are greyed with "This side only transcribes."', () => {
     store({ transcriptionOnly: true });
     render(<SpeechOutputSection isSessionActive={false} />);
     for (const name of ['Translation the other side hears', 'I hear it too', 'Translation I hear']) {
       const row = screen.getByText(name, { selector: '.setting-row__label' }).closest('.setting-row') as HTMLElement;
       expect(row.classList.contains('setting-row--greyed'), name).toBe(true);
-      expect(row.getAttribute('title'), name).toBe('This session only transcribes.');
+      expect(row.getAttribute('title'), name).toBe('This side only transcribes.');
     }
   });
 
-  it('with transcription only on, the four speech switches are dim with that reason', () => {
+  it('with transcription only on, the three speech switches are dim with that reason, and Passthrough stands alone', () => {
     store({ transcriptionOnly: true });
     render(<Probe locked={false} />);
-    for (const id of ['otherHears', 'iHear', 'meToo', 'passthrough'] as const) {
-      expect(switches()[id]).toMatchObject({ dim: true, reason: 'This session only transcribes.' });
+    for (const id of ['otherHears', 'iHear', 'meToo'] as const) {
+      expect(switches()[id]).toMatchObject({ dim: true, reason: 'This side only transcribes.' });
     }
+    expect(switches().passthrough).toMatchObject({ on: true, dim: false, disabled: false, reason: null });
   });
 
   it('in the whole-system conflict, I hear is off and locked, as its row is', () => {
@@ -252,52 +263,134 @@ describe('useSessionSwitches — the reason of a locked switch is complete', () 
   });
 });
 
-describe('useSessionSwitches — Translate', () => {
-  it('cannot be turned off face to face, saying why', () => {
+describe('useSessionSwitches — Translate, one switch per side', () => {
+  const SIDES = [['speaker', 'translateSpeaker'], ['participant', 'translateParticipant']] as const;
+
+  it.each(SIDES)('%s: cannot be turned off face to face, saying why', (_side, id) => {
     useAudioStore.setState({ mode: 'both', otherSide: 'beside' } as never);
     render(<Probe locked={false} />);
-    expect(switches().translate).toMatchObject({
+    expect(switches()[id]).toMatchObject({
       on: true, disabled: true, reason: 'Not available face to face: no service that transcribes alone supports it yet.',
     });
   });
 
-  it('cannot be turned off with a transcriber that cannot transcribe alone, saying why', () => {
+  it.each(SIDES)('%s: cannot be turned off with a transcriber that cannot transcribe alone, saying why', (_side, id) => {
     store({ transcription: 'kizunaai_qwen' });
     render(<Probe locked={false} />);
-    expect(switches().translate).toMatchObject({
+    expect(switches()[id]).toMatchObject({
       on: true, disabled: true,
       reason: 'This service translates as soon as it connects, so it cannot transcribe only. Choose a transcriber that can.',
     });
   });
 
-  it('with no transcription service chosen, says so rather than describing a transcriber', () => {
+  it.each(SIDES)('%s: with no transcription service chosen, says so rather than describing a transcriber', (_side, id) => {
     store({ transcription: null });
     render(<Probe locked={false} />);
-    expect(switches().translate).toMatchObject({ on: true, disabled: true, reason: 'Choose a service for transcription first.' });
+    expect(switches()[id]).toMatchObject({ on: true, disabled: true, reason: 'Choose a service for transcription first.' });
   });
 
-  it('can always be turned back on outside a session', () => {
+  it.each(SIDES)('%s: can always be turned back on outside a session', (_side, id) => {
     store({ transcription: 'kizunaai_qwen', transcriptionOnly: true });
     render(<Probe locked={false} />);
-    expect(switches().translate).toMatchObject({ on: false, disabled: false, reason: null });
+    expect(switches()[id]).toMatchObject({ on: false, disabled: false, reason: null });
   });
 
-  it('is locked in a session, with the run\'s reason', () => {
+  it.each(SIDES)("%s: is locked in a session, with the run's reason", (_side, id) => {
     render(<Probe locked />);
-    expect(switches().translate).toMatchObject({ disabled: true, reason: 'Fixed for this session; stop it to change.' });
+    expect(switches()[id]).toMatchObject({ disabled: true, reason: 'Fixed for this session; stop it to change.' });
   });
 
-  it('can be turned off with a transcriber that transcribes alone', () => {
+  it.each(SIDES)('%s: can be turned off with a transcriber that transcribes alone', (_side, id) => {
     render(<Probe locked={false} />);
-    expect(switches().translate).toMatchObject({ on: true, disabled: false, dim: false, reason: null });
+    expect(switches()[id]).toMatchObject({ on: true, disabled: false, dim: false, reason: null });
   });
 
-  it('flips the stored line-up flag', async () => {
+  it('shows each side its own setting', () => {
+    store(MINE_OFF);
     render(<Probe locked={false} />);
-    await act(async () => { switches().translate!.flip(); await Promise.resolve(); });
+    expect(switches().translateSpeaker.on).toBe(false);
+    expect(switches().translateParticipant.on).toBe(true);
+  });
+
+  it('dims the side the mode does not use, keeping its setting and the other side untouched', () => {
+    store(THEIRS_OFF);
+    useAudioStore.setState({ mode: 'speaker' } as never);
+    render(<Probe locked={false} />);
+    expect(switches().translateParticipant).toMatchObject({ on: false, dim: true, reason: 'Not in "Me" mode. Your setting is kept.' });
+    expect(switches().translateSpeaker).toMatchObject({ on: true, dim: false, disabled: false });
+    cleanup();
+    useAudioStore.setState({ mode: 'participant' } as never);
+    render(<Probe locked={false} />);
+    expect(switches().translateSpeaker).toMatchObject({ on: true, dim: true, reason: 'Not in "Other" mode. Your setting is kept.' });
+    expect(switches().translateParticipant).toMatchObject({ on: false, dim: false, disabled: false, reason: null });
+  });
+
+  it('flips only its own side', async () => {
+    render(<Probe locked={false} />);
+    await act(async () => { switches().translateSpeaker.flip(); await Promise.resolve(); });
+    expect(useLineUpStore.getState().lineUp).toMatchObject({ transcriptionOnly: false, translateBySide: { speaker: false, participant: true } });
+    await act(async () => { switches().translateParticipant.flip(); await Promise.resolve(); });
+    // Both off is the v0.56.0 flag alone, as an older app reads it.
     expect(useLineUpStore.getState().lineUp?.transcriptionOnly).toBe(true);
-    await act(async () => { switches().translate!.flip(); await Promise.resolve(); });
+    expect(useLineUpStore.getState().lineUp?.translateBySide).toBeUndefined();
+    await act(async () => { switches().translateSpeaker.flip(); await Promise.resolve(); });
+    expect(useLineUpStore.getState().lineUp).toMatchObject({ transcriptionOnly: false, translateBySide: { speaker: true, participant: false } });
+    await act(async () => { switches().translateParticipant.flip(); await Promise.resolve(); });
     expect(useLineUpStore.getState().lineUp?.transcriptionOnly).toBe(false);
+    expect(useLineUpStore.getState().lineUp?.translateBySide).toBeUndefined();
+  });
+});
+
+describe('useSessionSwitches — each side\'s speech switches follow only that side', () => {
+  const ONLY = 'This side only transcribes.';
+
+  it('my side off: my speech switches dim, I hear stays as it was', () => {
+    store(MINE_OFF);
+    render(<Probe locked={false} />);
+    expect(switches().otherHears).toMatchObject({ dim: true, reason: ONLY });
+    expect(switches().meToo).toMatchObject({ dim: true, reason: ONLY });
+    expect(switches().iHear).toMatchObject({ dim: false, reason: null });
+  });
+
+  it('the other side off: I hear dims, my speech switches stay as they were', () => {
+    store(THEIRS_OFF);
+    render(<Probe locked={false} />);
+    expect(switches().iHear).toMatchObject({ dim: true, reason: ONLY });
+    expect(switches().otherHears).toMatchObject({ dim: false, reason: null });
+    expect(switches().meToo).toMatchObject({ dim: false });
+    expect(switches().passthrough).toMatchObject({ dim: false });
+  });
+
+  // Spec §6.7 (owner): with my side off Passthrough follows its own switch, without "The other side hears".
+  it('my side off: Passthrough is never dim, whatever the other side hears', () => {
+    store(MINE_OFF);
+    useSettingsStore.setState({ textOnly: true });
+    render(<Probe locked={false} />);
+    expect(switches().passthrough).toMatchObject({ on: true, dim: false, disabled: false, reason: null });
+    // With my side on, it still needs the other side hearing.
+    cleanup();
+    store();
+    render(<Probe locked={false} />);
+    expect(switches().passthrough).toMatchObject({ dim: true, reason: 'Nothing to hear while the translation is not spoken. Your setting is kept.' });
+  });
+
+  it('my side off: Passthrough is still dim in a mode that does not use my side', () => {
+    store(MINE_OFF);
+    useAudioStore.setState({ mode: 'participant' } as never);
+    render(<Probe locked={false} />);
+    expect(switches().passthrough).toMatchObject({ dim: true, reason: 'Not in "Other" mode. Your setting is kept.' });
+  });
+
+  it("my side off: the Audio tab's Passthrough row and its volume stay usable", () => {
+    store(MINE_OFF);
+    render(<SpeechOutputSection isSessionActive={false} />);
+    const row = document.getElementById('speech-passthrough-section')!;
+    expect(row.classList.contains('setting-row--greyed')).toBe(false);
+    expect(row.querySelector('input[type="range"]')).not.toBeNull();
+    const other = screen.getByText('Translation the other side hears', { selector: '.setting-row__label' }).closest('.setting-row') as HTMLElement;
+    expect(other.getAttribute('title')).toBe(ONLY);
+    const them = screen.getByText('Translation I hear', { selector: '.setting-row__label' }).closest('.setting-row') as HTMLElement;
+    expect(them.classList.contains('setting-row--greyed')).toBe(false);
   });
 });
 
@@ -324,7 +417,8 @@ describe('useSessionSwitches — what is not offered is absent', () => {
     render(<Probe locked={false} />);
     expect(switches().liveNotes).toBeUndefined();
     expect(switches().notesAfter).toBeUndefined();
-    expect(switches().translate).toBeDefined();
+    expect(switches().translateSpeaker).toBeDefined();
+    expect(switches().translateParticipant).toBeDefined();
   });
 
   it('leaves out I hear it too and Passthrough face to face', () => {

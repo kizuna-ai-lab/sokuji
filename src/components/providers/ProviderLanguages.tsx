@@ -6,6 +6,7 @@ import type { AnyProvider } from '../../lib/provider/types';
 import { speechFromStores } from '../../lib/session/appShape';
 import { languageContext, legSpeaks, planLanguages } from '../../lib/session/shape';
 import useAudioStore, { type AudioMode } from '../../stores/audioStore';
+import { useTranslateSide } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { useRoutingStore } from '../../stores/routingStore';
 import { LanguagePairSection, type ReceiveChoices, type SpokenBy } from './LanguagePairSection';
@@ -15,8 +16,8 @@ interface ProviderLanguagesProps {
   providers: readonly AnyProvider[];
   /** A run is not idle: both selects and the swap are locked. */
   disabled?: boolean;
-  /** The language pair's sentence (ruling 4); the app passes it, the preview does not. */
-  sentence?: { mode: AudioMode; textOnly: boolean; transcriptionOnly?: boolean };
+  /** The language pair's sentence (ruling 4); the app passes it, the preview does not. See `LanguagePairSection`. */
+  sentence?: { mode: AudioMode; textOnly: boolean; transcriptionOnly?: boolean; onlyTranscribes?: Partial<Record<'speaker' | 'participant', boolean>> };
   /** False: the pair without its own heading (the settings page, where the page names it). */
   heading?: boolean;
   /** The sentence's "hear / read" words as choices (the line-up page); see `LanguagePairSection`. */
@@ -61,16 +62,24 @@ export function ProviderLanguages({ providers, disabled, sentence, heading, rece
   // The plan's languages, each list from the provider that answers it.
   const offer = useMemo(() => (found.state === 'ready' ? planLanguages(found) : null), [found]);
   const voice = speechUnit?.capabilities;
+  // A side whose Translate is off only transcribes: nothing of it is read aloud (spec 2026-12-12 per-side Translate).
+  const mineTranslates = useTranslateSide('speaker');
+  const theirsTranslates = useTranslateSide('participant');
   // What the voice reads, for each leg a start would open and read aloud. A unit that does not say reads whatever
   // its provider translates into. Asked on the capabilities themselves: a unit may read them through `this`.
   const spoken = useMemo((): SpokenBy | undefined => {
     if (!voice?.speaks) return undefined;
     const reads = (language: string) => voice.speaks!(language);
     const by: SpokenBy = {};
-    if (legs.includes('speaker') && legSpeaks(voice, 'speaker', speech)) by.speaker = reads;
-    if (legs.includes('participant') && legSpeaks(voice, 'participant', speech)) by.participant = reads;
+    if (mineTranslates && legs.includes('speaker') && legSpeaks(voice, 'speaker', speech)) by.speaker = reads;
+    if (theirsTranslates && legs.includes('participant') && legSpeaks(voice, 'participant', speech)) by.participant = reads;
     return by;
-  }, [voice, legs, speech]);
+  }, [voice, legs, speech, mineTranslates, theirsTranslates]);
+  // The legs read aloud are among those whose side translates, as the Start gate's contexts read them (`contextsFor`).
+  const translatingLegs = useMemo(
+    () => legs.filter((leg) => (leg === 'speaker' ? mineTranslates : theirsTranslates)),
+    [legs, mineTranslates, theirsTranslates],
+  );
   const shownProvider = selection?.provider;
   const shown = useMemo(
     () => (shownProvider && offer ? ({ ...shownProvider, ...offer } as typeof shownProvider) : shownProvider),
@@ -92,7 +101,7 @@ export function ProviderLanguages({ providers, disabled, sentence, heading, rece
       heading={heading}
       receive={receive}
       sentence={sentence && { ...sentence, participantSpeaks: runSpeech !== false && speechFromStores(speaking).them }}
-      context={languageContext(speaking, legs, speech)}
+      context={languageContext(speaking, translatingLegs, speech)}
       reverseContext={{ speech: legSpeaks(speaking, 'participant', speech) }}
       onChange={(pair) => {
         if (pair.source !== entry.pair.source) trackEvent('language_changed', { to_language: pair.source, language_type: 'source' });

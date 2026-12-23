@@ -175,14 +175,14 @@ describe('SpeechOutputSection — the rows', () => {
 
   // Spec §8.1 (owner, 2026-12-08): with Translate off nothing is spoken, so the three speech rows say so, and keep
   // their choices for when it goes on again.
-  it('greys the three speech rows with "This session only transcribes." while transcription only is on, keeping their values', () => {
+  it('greys the three speech rows with "This side only transcribes." while transcription only is on, keeping their values', () => {
     // One application's sound, not the whole system's: that has its own reason, said first.
     useAudioStore.setState({ mode: 'both', selectedParticipantSource: ZOOM });
     useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, transcriptionOnly: true }, stored: true });
     mount();
     for (const label of ['Translation the other side hears', 'I hear it too', 'Translation I hear']) {
       expect(greyed(label)).toBe(true);
-      expect(row(label).getAttribute('title')).toBe('This session only transcribes.');
+      expect(row(label).getAttribute('title')).toBe('This side only transcribes.');
     }
     expect(useSettingsStore.getState().textOnly).toBe(false);
     expect(useAudioStore.getState().isMonitorMuted).toBe(true);

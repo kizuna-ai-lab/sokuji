@@ -12,6 +12,11 @@ export interface HistoryServices {
   models: Record<string, string>;
   /** Absent from a record written before records named them: read through `recordStages`, never directly. */
   stages?: StageIds;
+  /**
+   * The sides a mixed session only transcribed while the other side translated (spec 2026-12-12 per-side Translate
+   * §8); never empty. Absent: every side as `stages` says, as every record before it reads.
+   */
+  transcribedOnlySides?: LegName[];
   /** An imported file's: what its transcription was asked for, kept even when that transcription failed. */
   options?: FileTranscriptionOptions;
 }

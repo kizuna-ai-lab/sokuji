@@ -51,6 +51,18 @@ describe('records', () => {
     expect(s.getRecord('nope-0000-0000')).toBeNull();
   });
 
+  // Per-side Translate (spec 2026-12-12 §8): a mixed record's services carry the sides only transcribed, and each leg
+  // whether it was translated; both read back as written.
+  it("round-trips a mixed record's services and each leg's translated flag", () => {
+    const services = { provider: 'soniox', stages: { transcription: 'soniox', translation: 'soniox', speech: 'soniox' }, transcribedOnlySides: ['speaker'], models: {} };
+    s.openRecord(rec({ services }));
+    s.putLeg({ recordId: ID, leg: 'speaker', languages: { source: 'zh', target: 'en' }, translated: false });
+    s.putLeg({ recordId: ID, leg: 'participant', languages: { source: 'en', target: 'zh' }, translated: true });
+    const back = s.getRecord(ID);
+    expect(back.services).toEqual(services);
+    expect(back.legs.map((l) => [l.leg, l.translated])).toEqual([['speaker', false], ['participant', true]]);
+  });
+
   it('refuses a second record with the same id and an id that could leave the folder', () => {
     s.openRecord(rec());
     expect(() => s.openRecord(rec())).toThrow(expect.objectContaining({ code: 'RECORD_EXISTS' }));

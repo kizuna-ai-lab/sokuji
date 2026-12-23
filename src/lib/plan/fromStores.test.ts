@@ -1,5 +1,5 @@
 // src/lib/plan/fromStores.test.ts
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
 vi.mock('../../services/ServiceFactory', () => ({
@@ -26,11 +26,15 @@ import { localInferenceProvider } from '../../providers/localInference/provider'
 import { sonioxProvider } from '../../providers/soniox/provider';
 import { storedLocalStages, useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
+import useAudioStore from '../../stores/audioStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { planFromStores, usePlan, useStageUnit } from './fromStores';
 import { checkStagesOf, providersIn, transcriptionProvider } from './read';
 import type { SharedSettings } from '../run/types';
 import { planOf } from './testing';
+import type { RunPlan } from './types';
+import { withTranslateSides } from '../lineup/translateSides';
+import type { LineUp } from '../lineup/types';
 import { unitsOf } from './wholeUnit';
 
 const pair = { source: 'en', target: 'ja' };
@@ -301,5 +305,50 @@ describe('the plan of a stored line-up', () => {
     expect(result.current.state === 'ready' && providersIn(result.current.plan)).toEqual([sonioxProvider, edgeProvider]);
     act(() => stored('soniox', 'soniox', null));
     expect(result.current.state).toBe('refused');
+  });
+});
+
+// Spec 2026-12-12 per-side Translate §9: the four Both combinations and the single-leg modes, each leg its own plan.
+describe('the plan of each leg, by mode and by each side\'s Translate', () => {
+  const edgeEntry = { settings: edgeProvider.settings.defaults, credentials: {}, pair };
+  const FULL = [['soniox', ['transcription', 'translation']], ['edge', ['speech']]];
+  const ALONE = [['soniox', ['transcription']]];
+  const unitsIn = (plan: RunPlan | undefined) => plan?.units.map((u) => [u.provider.id, u.stages]);
+  const storedWith = (speaker: boolean, participant: boolean, translation = 'soniox') => useLineUpStore.setState({
+    lineUp: withTranslateSides<LineUp>({ transcription: 'soniox', translation, speech: 'edge', summarisation: null }, { speaker, participant }),
+    stored: true,
+    unstoredProvider: null,
+  });
+  beforeEach(() => useProviderStore.setState({ entries: { soniox: sonioxEntry, edge: edgeEntry } }));
+  afterEach(() => useAudioStore.setState({ mode: 'speaker' }));
+
+  it.each([
+    ['both', true, true, { speaker: FULL, participant: FULL }, FULL],
+    ['both', false, true, { speaker: ALONE, participant: FULL }, FULL],
+    ['both', true, false, { speaker: FULL, participant: ALONE }, FULL],
+    ['both', false, false, { speaker: ALONE, participant: ALONE }, ALONE],
+    ['speaker', false, true, { speaker: ALONE }, ALONE],
+    ['speaker', true, false, { speaker: FULL }, FULL],
+    ['participant', false, true, { participant: FULL }, FULL],
+    ['participant', true, false, { participant: ALONE }, ALONE],
+  ] as const)('%s mode, my side %s, theirs %s', (mode, speaker, participant, legs, whole) => {
+    useAudioStore.setState({ mode });
+    storedWith(speaker, participant);
+    const found = planFromStores();
+    if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
+    // Only the legs the mode runs have a plan.
+    expect(Object.fromEntries(Object.entries(found.legPlans).map(([leg, plan]) => [leg, unitsIn(plan)]))).toEqual(legs);
+    expect(unitsIn(found.plan)).toEqual(whole);
+  });
+
+  it('a side off in a mode that does not run it does not wait for the translation: Me with my side off needs only the transcriber', () => {
+    useAudioStore.setState({ mode: 'speaker' });
+    // A translation this build does not know: only a plan that translates reads it.
+    storedWith(false, true, 'nope');
+    useProviderStore.setState({ entries: { soniox: sonioxEntry } });
+    expect(planFromStores()).toMatchObject({ state: 'ready' });
+    // The same line-up in Both translates the other side: it is refused.
+    useAudioStore.setState({ mode: 'both' });
+    expect(planFromStores()).toMatchObject({ state: 'refused' });
   });
 });

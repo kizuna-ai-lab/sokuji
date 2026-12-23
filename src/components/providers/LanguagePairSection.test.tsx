@@ -29,7 +29,7 @@ const draw = (
   pair: { source: string; target: string },
   onChange = vi.fn(),
   extra: {
-    sentence?: { mode: 'speaker' | 'participant' | 'both'; textOnly: boolean; participantSpeaks?: boolean; transcriptionOnly?: boolean };
+    sentence?: React.ComponentProps<typeof LanguagePairSection>['sentence'];
     provider?: typeof fakeProvider;
     receive?: React.ComponentProps<typeof LanguagePairSection>['receive'];
     disabled?: boolean;
@@ -695,6 +695,78 @@ describe('LanguagePairSection — transcription only', () => {
     expect((screen.getByLabelText('settings.langSentence.theySpeak') as HTMLSelectElement).value).toBe('ja');
     expect(receiveSelects()).toHaveLength(0);
     expect(document.querySelector('.language-receive-reason')).toBeNull();
+  });
+});
+
+// One side only transcribing in Both (spec 2026-12-12 per-side Translate §6.5): that side's part keeps only who speaks
+// what; the other side's keeps its hear/read word. The other side's language stays a choice: it is always needed in Both.
+describe('LanguagePairSection — one side only transcribing in Both', () => {
+  const mixed = (side: 'speaker' | 'participant') => ({ mode: 'both' as const, textOnly: false, onlyTranscribes: { [side]: true } });
+  const firstRow = () => document.querySelector('.language-pair-row') as HTMLElement;
+
+  it('my side off: "I speak" and my language alone in my row; their row as today, with my hear or read word', () => {
+    const theirs = choice(true, 'blocked for them');
+    const onChange = draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: mixed('speaker'), receive: { theirs, mine: choice(false) } });
+    const mine = firstRow();
+    expect(mine.querySelector('label')?.textContent).toBe('settings.langSentence.iSpeak');
+    expect(mine.querySelectorAll('select')).toHaveLength(1);
+    expect(mine.querySelector('.language-swap-btn')).toBeNull();
+    // The other side's word is gone, and so is the reason it could not change.
+    expect(screen.queryByText('blocked for them')).toBeNull();
+    const row = screen.getByTestId('language-their-row');
+    expect(receiveSelects()).toHaveLength(1);
+    expect(row.contains(receiveSelects()[0])).toBe(true);
+    expect(row.querySelector('.language-swap-btn')).not.toBeNull();
+    // Their language is still a choice, in their row.
+    const theirLanguage = row.querySelector('select.language-select') as HTMLSelectElement;
+    expect(theirLanguage.value).toBe('ja');
+    fireEvent.change(theirLanguage, { target: { value: 'zh' } });
+    expect(onChange).toHaveBeenLastCalledWith({ source: 'en', target: 'zh' });
+  });
+
+  it('their side off: my row as today; their row says only that they speak, no hear or read word, no swap', () => {
+    const mine = choice(false, 'blocked for me');
+    draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: mixed('participant'), receive: { theirs: choice(true), mine } });
+    expect(firstRow().querySelectorAll('select.language-select')).toHaveLength(2);
+    expect(firstRow().querySelector('.language-swap-btn')).not.toBeNull();
+    expect(receiveSelects()).toHaveLength(1);
+    expect(firstRow().contains(receiveSelects()[0])).toBe(true);
+    const row = screen.getByTestId('language-their-row');
+    expect(row.querySelector('label')?.textContent).toBe('settings.langSentence.theySpeak');
+    expect(row.querySelectorAll('select')).toHaveLength(1);
+    expect(row.querySelector('.language-swap-btn')).toBeNull();
+    expect(screen.queryByText('blocked for me')).toBeNull();
+    expect(screen.queryByTestId('language-mirror-line')).toBeNull();
+  });
+
+  it('their side off: their languages are those the transcriber hears, so an automatic source of mine does not hold them back', () => {
+    const onChange = draw({ source: AUTO, target: 'en' }, vi.fn(), { sentence: mixed('participant'), receive: { theirs: choice(true), mine: choice(false) } });
+    const theirLanguage = screen.getByTestId('language-their-row').querySelector('select.language-select') as HTMLSelectElement;
+    expect(codesOf(theirLanguage)).toEqual(['en', 'ja', 'zh']);
+    expect(disabledValues(theirLanguage).filter((v) => v !== PIN_SEPARATOR)).toEqual([]);
+    fireEvent.change(theirLanguage, { target: { value: 'zh' } });
+    expect(onChange).toHaveBeenLastCalledWith({ source: AUTO, target: 'zh' });
+  });
+
+  it('their side off without my word as a choice: their row still says who they are and what they speak, no mirror line', () => {
+    draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: mixed('participant'), receive: { theirs: choice(true) } });
+    expect((screen.getByTestId('language-their-row').querySelector('select') as HTMLSelectElement).value).toBe('ja');
+    expect(screen.queryByTestId('language-mirror-line')).toBeNull();
+  });
+
+  it('my side off without my word as a choice: the other side\'s language is still offered', () => {
+    const onChange = draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: mixed('speaker'), receive: { theirs: choice(true) } });
+    const theirLanguage = screen.getByLabelText('settings.langSentence.theySpeak') as HTMLSelectElement;
+    expect(theirLanguage.value).toBe('ja');
+    fireEvent.change(theirLanguage, { target: { value: 'zh' } });
+    expect(onChange).toHaveBeenLastCalledWith({ source: 'en', target: 'zh' });
+    expect(receiveSelects()).toHaveLength(0);
+  });
+
+  it('a side off outside Both changes nothing: Me with their side off is today\'s sentence', () => {
+    draw({ source: 'en', target: 'ja' }, vi.fn(), { sentence: { mode: 'speaker', textOnly: false, onlyTranscribes: { participant: true } }, receive: { theirs: choice(true), mine: choice(false) } });
+    expect(receiveSelects()).toHaveLength(1);
+    expect(screen.getAllByRole('combobox').filter((s) => s.classList.contains('language-select'))).toHaveLength(2);
   });
 });
 

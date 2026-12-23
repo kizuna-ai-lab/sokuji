@@ -59,6 +59,8 @@ export function appSubtitleSession(
       refusal: liveGate(),
       // The run whose conversation is on screen, not the switch now: a past run keeps its text (owner, 2026-12-08).
       transcribesOnly: transcribedOnly(view.get().info),
+      // A mixed run's sides that only transcribed (spec 2026-12-12 per-side Translate), as the run on screen says.
+      transcribedOnlySides: view.get().info?.transcribedOnlySides,
     });
   };
   let state = read();

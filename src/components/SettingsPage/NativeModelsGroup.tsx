@@ -12,6 +12,8 @@ import { NativeModelManagementSection } from '../Settings/sections/NativeModelMa
 import type { NativeEngineSettings } from '../Settings/engine/useNativeEngineAdapter';
 import { presentProviders } from '../../providers/registry';
 import { useProviderStore } from '../../stores/providerStore';
+import { useTranslateSide } from '../../stores/lineUpStore';
+import { runningTranslate } from '../../lib/lineup/translateSides';
 import { useNativeModelStatuses, useNativeModelStore } from '../../stores/nativeModelStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { LOCAL_NATIVE_DEFAULTS, type LocalNativeSettings } from '../../providers/local_native/settings';
@@ -30,6 +32,8 @@ export function NativeModelsGroup({ locked }: { locked: boolean }) {
   // The pair a session runs, which its check asks about: the transcriber's where another provider transcribes (PR review).
   const checked = useProviderStore((s) => s.checkedPair('local_native'));
   const legs = useProviderStore((s) => s.legs);
+  const mineTranslates = useTranslateSide('speaker');
+  const theirsTranslates = useTranslateSide('participant');
   useEffect(() => {
     if (native && !entry) void useProviderStore.getState().load(native);
   }, [native, entry]);
@@ -59,9 +63,12 @@ export function NativeModelsGroup({ locked }: { locked: boolean }) {
   const settings = (entry?.settings as LocalNativeSettings | undefined) ?? LOCAL_NATIVE_DEFAULTS;
   const pair = checked ?? entry?.pair ?? { source: 'en', target: 'ja' };
   const forward = directionKey(pair.source, pair.target);
-  // The direction a session runs, as the line-up's slots show it: the other side's where it alone is translated, the
-  // forward pair otherwise. Its lists and In use follow it.
-  const own = modeOfLegs(legs) === 'participant' ? directionKey(pair.target, pair.source) : forward;
+  // The direction a session runs, as the line-up's slots show it: the other side's where it alone is translated (it
+  // alone runs, or my side only transcribes, spec 2026-12-12 §7.3), the forward pair otherwise. Its lists and In use
+  // follow it.
+  const mode = modeOfLegs(legs);
+  const theirsAlone = mode === 'participant' || runningTranslate(mode, { speaker: mineTranslates, participant: theirsTranslates }).servesOnly === 'participant';
+  const own = theirsAlone ? directionKey(pair.target, pair.source) : forward;
   const opened = libraryDirection && libraryDirection !== own ? libraryDirection : undefined;
   const shown = opened ?? own;
   const direction = shown !== forward ? shown : undefined;

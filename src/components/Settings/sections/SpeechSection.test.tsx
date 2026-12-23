@@ -113,6 +113,23 @@ describe('SpeechSection', () => {
     expect(localStorage.getItem('settings.common.turnMode')).toBe('push-to-talk');
   });
 
+  // Per-side Translate: in Me mode with my side off, the run only transcribes, whatever the other side's setting.
+  it('names the transcriber alone when every side the mode runs only transcribes', () => {
+    try {
+      const stored = { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null, transcriptionOnly: false, translateBySide: { speaker: false, participant: true } };
+      useLineUpStore.setState({ lineUp: stored as never, stored: true });
+      useAudioStore.setState({ mode: 'speaker' } as never);
+      render(<SpeechSection locked={false} />);
+      fireEvent.click(screen.getByText('Push-to-Talk'));
+      expect(trackEvent).toHaveBeenCalledWith('speech_mode_changed', {
+        provider: 'local_inference', stages: { transcription: 'local_inference', translation: null, speech: null },
+        from_mode: 'Auto', to_mode: 'Push-to-Talk',
+      });
+    } finally {
+      useLineUpStore.setState({ lineUp: null, stored: false });
+    }
+  });
+
   // Before a line-up is stored, the one the settings show is what runs where this device runs (`lineUpThatRuns`):
   // the event names its services, as the run's records do; beside another provider it names that provider alone.
   it("names the stages of the line-up that runs: the one shown where this device runs, before one is stored", () => {

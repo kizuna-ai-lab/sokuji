@@ -22,8 +22,9 @@ vi.mock('../../providers/registry', async (importOriginal) => {
 import { fakeProvider } from '../../providers/fake/provider';
 import { FAKE_DEFAULTS } from '../../providers/fake/settings';
 import { useProviderStore } from '../../stores/providerStore';
-import { useLineUpStore } from '../../stores/lineUpStore';
+import { runUnstored, useLineUpStore } from '../../stores/lineUpStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
+import { withTranslateSides } from '../../lib/lineup/translateSides';
 import { sonioxProvider } from '../../providers/soniox/provider';
 import { bingProvider } from '../../providers/bing/provider';
 import { edgeProvider } from '../../providers/edge/provider';
@@ -107,6 +108,25 @@ describe('ProviderLanguages — the language context (Stage 2 Volcengine AST2, c
     expect(sources()).toEqual(['en', 'ja', 'ko']);
     act(() => { useProviderStore.setState({ legs: ['speaker', 'participant'], speech: { textOnly: true, participantSpeech: true } }); });
     expect(sources()).toEqual(['en', 'ja']);
+  });
+
+  it('a side whose Translate is off is not read aloud: the offer is asked as the Start gate asks it (per-side Translate)', () => {
+    present.extra = [moody];
+    runUnstored('moody');
+    useProviderStore.setState({
+      entries: { moody: { settings: FAKE_DEFAULTS, credentials: {}, pair: { source: 'en', target: 'ja' } } },
+      legs: ['speaker', 'participant'],
+      speech: { textOnly: false, participantSpeech: false },
+    });
+    render(<ProviderLanguages providers={[moody]} />);
+    // My side is read aloud: the speaking offer.
+    expect(sources()).toEqual(['en', 'ja']);
+    // My side only transcribes and the other side's translation is not read to me: nothing is read aloud.
+    act(() => {
+      const { lineUp } = useLineUpStore.getState();
+      useLineUpStore.setState({ lineUp: withTranslateSides(lineUp!, { speaker: false, participant: true }) });
+    });
+    expect(sources()).toEqual(['en', 'ja', 'ko']);
   });
 
   describe('with a sentence', () => {

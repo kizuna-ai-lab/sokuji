@@ -25,10 +25,11 @@ vi.mock('./useSubtitleChrome', () => ({
 }));
 type HoldToTalkProp = { onPress: () => void; onRelease: () => void; onHeldChange?: (held: boolean) => void };
 vi.mock('./SubtitleBar', () => ({
-  default: (p: { sessionControl?: unknown; speakerActive: boolean; participantActive: boolean; sourceLanguageCode: string; onExit?: () => void; sessionElapsedMs: number; holdToTalk?: HoldToTalkProp; transcribesOnly?: boolean }) =>
+  default: (p: { sessionControl?: unknown; speakerActive: boolean; participantActive: boolean; sourceLanguageCode: string; onExit?: () => void; sessionElapsedMs: number; holdToTalk?: HoldToTalkProp; transcribesOnly?: boolean; transcribedOnlySides?: readonly string[] }) =>
     require('react').createElement('div', {
       'data-testid': 'bar',
       'data-transcribes-only': p.transcribesOnly ? 'yes' : 'no',
+      'data-transcribed-sides': (p.transcribedOnlySides ?? []).join(','),
       'data-control': p.sessionControl ? 'yes' : 'no',
       'data-legs': `${p.speakerActive}/${p.participantActive}`,
       'data-pair': p.sourceLanguageCode,
@@ -92,6 +93,18 @@ describe('SubtitleView', () => {
     expect(a.container.querySelector('.subtitle-stream__line')?.textContent).toBe('Hello.');
     a.unmount();
     const b = render(<SubtitleView surface="electron" model={{ entries: [entry], lit: new Map(), session: session() }} controls={controls()} />);
+    expect(b.container.querySelector('.subtitle-stream__line')).toBeNull();
+  });
+
+  // Per-side Translate (spec 2026-12-12): a mixed run's side that only transcribed shows its original; the other side
+  // keeps showing translations, and the bar is told which side.
+  it('shows the original of a translations-only leg whose side only transcribed in a mixed run, and tells the bar', () => {
+    view.mode = 'translation';
+    const a = render(<SubtitleView surface="electron" model={{ entries: [entry], lit: new Map(), session: session({ transcribedOnlySides: ['speaker'] }) }} controls={controls()} />);
+    expect(a.container.querySelector('.subtitle-stream__line')?.textContent).toBe('Hello.');
+    expect(a.getByTestId('bar').getAttribute('data-transcribed-sides')).toBe('speaker');
+    a.unmount();
+    const b = render(<SubtitleView surface="electron" model={{ entries: [entry], lit: new Map(), session: session({ transcribedOnlySides: ['participant'] }) }} controls={controls()} />);
     expect(b.container.querySelector('.subtitle-stream__line')).toBeNull();
   });
 

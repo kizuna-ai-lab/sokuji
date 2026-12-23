@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { useNativeModelStore } from '../../../stores/nativeModelStore';
+import { useTranslateSide } from '../../../stores/lineUpStore';
 import { nativeCandidates } from '../../../lib/local-inference/selection/candidates.native';
 import { directionKey, emptyDirection, type Selections, type Stage } from '../../../lib/local-inference/selection/types';
 import type { NativeDevice } from '../../../lib/local-inference/native/nativeCatalog';
@@ -27,6 +28,9 @@ export function useNativeEngineAdapter(isSessionActive: boolean, override: Nativ
   const { update } = override;
   const catalog = useNativeModelStore((s) => s.catalog);
   const statuses = useNativeModelStore((s) => s.statuses);
+  // A side that only transcribes runs its recognition model alone (spec 2026-12-12 per-side Translate §7.3).
+  const mineTranslates = useTranslateSide('speaker');
+  const theirsTranslates = useTranslateSide('participant');
 
   return useMemo<EngineAdapter>(() => {
     const speaker = directionKey(sourceLanguage, targetLanguage);
@@ -91,8 +95,11 @@ export function useNativeEngineAdapter(isSessionActive: boolean, override: Nativ
         const setting = { asr: asrDevice, translation: translationDevice, tts: ttsDevice }[slot.stage];
         return React.createElement(SlotDeviceBadge, { stage: slot.stage, modelId, id, setting });
       },
-      stagesFor: (_dir, isSpeaker): Stage[] => (isSpeaker ? ['asr', 'translation', 'tts'] : ['asr', 'translation']),
+      stagesFor: (_dir, isSpeaker): Stage[] => {
+        if (!(isSpeaker ? mineTranslates : theirsTranslates)) return ['asr'];
+        return isSpeaker ? ['asr', 'translation', 'tts'] : ['asr', 'translation'];
+      },
       disabled: isSessionActive,
     };
-  }, [sourceLanguage, targetLanguage, selections, asrDevice, translationDevice, ttsDevice, catalog, statuses, update, isSessionActive]);
+  }, [sourceLanguage, targetLanguage, selections, asrDevice, translationDevice, ttsDevice, catalog, statuses, update, isSessionActive, mineTranslates, theirsTranslates]);
 }

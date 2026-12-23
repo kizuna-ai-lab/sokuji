@@ -26,6 +26,7 @@ import { choiceInput } from '../lib/plan/choice';
 import { presentHosts } from '../lib/plan/present';
 import { transcribesAlone } from '../lib/plan/transcribesAlone';
 import { selectionFromStored } from '../lib/session/storedSettings';
+import { translateSidesOf, withTranslateSides, type SideName } from '../lib/lineup/translateSides';
 import { guardAstCrossStage } from '../services/providers/astGuard';
 import { persistSetting } from '../services/persistSetting';
 import { ServiceFactory } from '../services/ServiceFactory';
@@ -89,6 +90,12 @@ export interface LineUpStore {
    * when this runs, cannot transcribe alone; otherwise the line-up is stored with the flag, as a choice stores it.
    */
   setTranscriptionOnly(on: boolean): Promise<boolean>;
+  /**
+   * Turns one side's Translate off or back on (spec 2026-12-12 per-side Translate §4): my side (`speaker`) or the
+   * other side's (`participant`). Refused (false, nothing written) during a run, or while no line-up is shown, and
+   * turning a side off also when the line-up's transcriber cannot transcribe alone; needs nothing turned on.
+   */
+  setSideTranslate(side: SideName, on: boolean): Promise<boolean>;
 }
 
 const STAGE_NAMES: readonly StageName[] = ['transcription', 'translation', 'speech', 'summarisation'];
@@ -98,6 +105,8 @@ function isStoredLineUp(value: unknown): value is StoredLineUp {
   const v = value as { version?: unknown; stages?: Record<string, unknown> };
   if ((v.version !== 1 && v.version !== 2) || !v.stages || typeof v.stages !== 'object') return false;
   if (v.stages.transcriptionOnly !== undefined && typeof v.stages.transcriptionOnly !== 'boolean') return false;
+  const sides = v.stages.translateBySide as { speaker?: unknown; participant?: unknown } | null | undefined;
+  if (sides !== undefined && (!sides || typeof sides !== 'object' || typeof sides.speaker !== 'boolean' || typeof sides.participant !== 'boolean')) return false;
   // Every run stage names a provider this build knows (the notes stage is not in the catalog yet).
   return STAGE_NAMES.every((s) => v.stages![s] === null || (typeof v.stages![s] === 'string' && (s === 'summarisation' || caps(v.stages![s] as string) !== undefined)));
 }
@@ -370,13 +379,11 @@ export const useLineUpStore = create<LineUpStore>()((set, get) => {
   },
 
   setTranscriptionOnly(on) {
-    // Serialised with the choices: one write at a time, so each undo puts back what it replaced.
-    const now = () => setTranscriptionOnlyNow(on);
-    const next = pending ? pending.then(now) : now();
-    const settled = next.then(() => undefined, () => undefined);
-    pending = settled;
-    void settled.then(() => { if (pending === settled) pending = null; });
-    return next;
+    return serialised(() => setTranscriptionOnlyNow(on));
+  },
+
+  setSideTranslate(side, on) {
+    return serialised(() => setSideTranslateNow(side, on));
   },
 
   choose(stage, providerId) {
@@ -427,19 +434,41 @@ async function chooseNow(stage: StageName, providerId: string | null): Promise<C
   return (await showThenStore({ lineUp, stored, unstoredProvider }, choice.lineUp)) ? choice : null;
 }
 
+/** Serialised with the choices: one write at a time, so each undo puts back what it replaced. */
+function serialised<T>(write: () => Promise<T>): Promise<T> {
+  const next = pending ? pending.then(write) : write();
+  const settled = next.then(() => undefined, () => undefined);
+  pending = settled;
+  void settled.then(() => { if (pending === settled) pending = null; });
+  return next;
+}
+
+/** Turning a side's Translate off: the transcriber now must transcribe alone (turning it on needs nothing). */
+function canTurnOff(off: boolean): boolean {
+  if (!off) return true;
+  const { getState: get } = useLineUpStore;
+  // The Translate switch checked the transcriber it showed, but a choice queued ahead of this one may have changed
+  // it: turning Translate off is checked again by the switch's own rule, against the transcriber now.
+  const transcriberId = stageProviderIn(get(), 'transcription');
+  const transcriber = transcriberId === null ? undefined : presentHosts().find((p) => p.id === transcriberId);
+  return !!transcriber && transcribesAlone(transcriber);
+}
+
 async function setTranscriptionOnlyNow(on: boolean): Promise<boolean> {
   const { getState: get } = useLineUpStore;
   const { lineUp, stored, unstoredProvider } = get();
   if (get().locked || !lineUp) return false;
-  // The Translate switch checked the transcriber it showed, but a choice queued ahead of this one may have changed
-  // it: turning Translate off is checked again by the switch's own rule, against the transcriber now. Turning it
-  // back on needs nothing.
-  if (on) {
-    const transcriberId = stageProviderIn(get(), 'transcription');
-    const transcriber = transcriberId === null ? undefined : presentHosts().find((p) => p.id === transcriberId);
-    if (!transcriber || !transcribesAlone(transcriber)) return false;
-  }
-  return showThenStore({ lineUp, stored, unstoredProvider }, { ...lineUp, transcriptionOnly: on });
+  if (!canTurnOff(on)) return false;
+  return showThenStore({ lineUp, stored, unstoredProvider }, withTranslateSides(lineUp, { speaker: !on, participant: !on }));
+}
+
+async function setSideTranslateNow(side: SideName, on: boolean): Promise<boolean> {
+  const { getState: get } = useLineUpStore;
+  const { lineUp, stored, unstoredProvider } = get();
+  if (get().locked || !lineUp) return false;
+  if (!canTurnOff(!on)) return false;
+  const sides = { ...translateSidesOf(lineUp), [side]: on };
+  return showThenStore({ lineUp, stored, unstoredProvider }, withTranslateSides(lineUp, sides));
 }
 
 /**
@@ -487,9 +516,9 @@ export function stageProviderId(stage: RunStage): string | null {
   return stageProviderIn(useLineUpStore.getState(), stage);
 }
 
-/** The line-up asks for transcription only (owner, 2026-12-08): a component re-renders when it changes. */
-export function useTranscriptionOnly(): boolean {
-  return useLineUpStore((s) => s.lineUp?.transcriptionOnly === true);
+/** Whether one side translates, from the stored line-up (spec 2026-12-12 per-side Translate). */
+export function useTranslateSide(side: SideName): boolean {
+  return useLineUpStore((s) => translateSidesOf(s.lineUp)[side]);
 }
 
 /** `stageProviderId` for a component: it re-renders when the answer changes. */

@@ -57,6 +57,8 @@ export interface TranscriptMeta {
    * it always said, its provider alone.
    */
   stages?: Readonly<Record<'transcription' | 'translation' | 'speech', string | null>> | null;
+  /** The sides a mixed run only transcribed while the other side translated (spec 2026-12-12 per-side Translate §8). */
+  transcribedOnlySides?: readonly LegName[];
   models: Readonly<Record<string, string>>;
 }
 
@@ -96,6 +98,8 @@ export interface TranscriptJson {
   provider?: string | null;
   /** Present only for a run on two services: who served each stage. `provider` is still the one that transcribed. */
   stages?: Readonly<Record<'transcription' | 'translation' | 'speech', string | null>>;
+  /** Present only for a mixed run: the sides only transcribed while the other side translated. */
+  transcribedOnlySides?: LegName[];
   models?: Readonly<Record<string, string>>;
   languages?: Languages | null;
   /** Present only when the scope left something out. */
@@ -192,6 +196,7 @@ export function renderTranscriptJson(
     meta.appVersion = o.meta.appVersion;
     meta.provider = o.meta.provider;
     if (o.meta.stages) meta.stages = o.meta.stages;
+    if (o.meta.transcribedOnlySides?.length) meta.transcribedOnlySides = [...o.meta.transcribedOnlySides];
     meta.models = nonEmptyModels(o.meta.models);
     meta.languages = pairOf(legs);
   }
@@ -265,6 +270,7 @@ export function renderRowsJson(rows: readonly TranscriptRowText[], legs: readonl
     sessionStartedAt: isoOrNull(o.meta.sessionStartedAt),
     exportedAt: new Date(o.meta.exportedAt).toISOString(), appVersion: o.meta.appVersion, provider: o.meta.provider,
     ...(o.meta.stages ? { stages: o.meta.stages } : {}),
+    ...(o.meta.transcribedOnlySides?.length ? { transcribedOnlySides: [...o.meta.transcribedOnlySides] } : {}),
     models: nonEmptyModels(o.meta.models), languages: pairOf(legs), ...(isNarrowed(scope) ? { scope } : {}), groups,
   };
 }

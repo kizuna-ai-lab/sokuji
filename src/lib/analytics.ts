@@ -62,6 +62,12 @@ export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
     monitor_device_on?: boolean;
     /** Translation I hear at start (spec 2026-10-10 §6.4). */
     participant_speech?: boolean;
+    /**
+     * The sides of a Both session that were only transcribed while the other side translated (spec 2026-12-12
+     * per-side Translate §8). Absent: every side as `stages` says (a session that only transcribes names no
+     * translation stage).
+     */
+    transcribed_only_sides?: Array<'speaker' | 'participant'>;
     /** Each outlet's resolved channel at start. */
     outlet_channels?: Record<'other' | 'me' | 'them', 'both' | 'left' | 'right'>;
     /** Symmetric channel composition — which clients actually started.

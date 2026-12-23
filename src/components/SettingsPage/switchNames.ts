@@ -10,7 +10,9 @@ import type { SwitchId } from './sessionSwitches';
 export function useSwitchNames(): Record<SwitchId, string> {
   const { t } = useTranslation();
   return {
-    translate: t('settingsPage.audio.flow.translate', 'Translate'),
+    // Each side's Translate switch stands in its own side's row or group, which says whose it is.
+    translateSpeaker: t('settingsPage.audio.flow.translate', 'Translate'),
+    translateParticipant: t('settingsPage.audio.flow.translate', 'Translate'),
     otherHears: t('settingsPage.audio.flow.switchOtherHears', 'The other side hears'),
     iHear: t('settingsPage.audio.flow.switchIHear', 'I hear'),
     meToo: t('audioPanel.meToo', 'I hear it too'),

@@ -161,6 +161,12 @@ export function readinessPlan(): RunPlan | null {
   return found.state === 'ready' ? found.plan : null;
 }
 
+/** Each running leg's own plan, as the stores stand (spec 2026-12-12 per-side Translate): the readiness driver's `legPlans`. */
+export function readinessLegPlans(): Readonly<Partial<Record<LegName, RunPlan>>> | null {
+  const found = planFromStores();
+  return found.state === 'ready' ? found.legPlans : null;
+}
+
 export function createAppSession(options: AppSessionOptions = {}): AppSession {
   const clock = options.clock ?? realClock;
   const bridges: AppBridges = {
@@ -696,7 +702,7 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
         // The languages on offer follow whether a start would speak (Stage 2 Volcengine AST2, choice 1).
         watchSpeechFromStores(),
         driveReadiness({
-          runner, providers: () => presentProviders(), plan: readinessPlan, auth: () => bridges.auth, clock,
+          runner, providers: () => presentProviders(), plan: readinessPlan, legPlans: readinessLegPlans, auth: () => bridges.auth, clock,
           watchSignIn: (fn) => { signInWatchers.add(fn); return () => { signInWatchers.delete(fn); }; },
         }),
         // A custom voice filed under the previous account is checked against the new one (voice reconcile).

@@ -35,6 +35,11 @@ export interface SubtitleSession {
    * because the overlay cannot read the line-up store, and has the session over its wire.
    */
   transcribesOnly?: boolean;
+  /**
+   * The sides a mixed run on screen only transcribed while the other side translated (spec 2026-12-12 per-side
+   * Translate): each such leg set to translations shows its original. Absent: none (never empty).
+   */
+  transcribedOnlySides?: readonly LegName[];
   idle: SubtitleIdleModel;
 }
 
@@ -52,6 +57,8 @@ export interface SubtitleSessionInput {
   refusal?: Refusal | null;
   /** The line-up only transcribes. Default false. */
   transcribesOnly?: boolean;
+  /** The sides a mixed run on screen only transcribed. Default none. */
+  transcribedOnlySides?: readonly LegName[];
 }
 
 /**
@@ -76,7 +83,7 @@ export function idleOf(run: RunState, readiness: Readiness | undefined, micropho
   return end ? { kind: 'ended' } : { kind: 'ready' };
 }
 
-export function subtitleSession({ run, readiness, pair, turnMode, legs, microphoneMissing = false, providerLoaded = true, refusal = null, transcribesOnly = false }: SubtitleSessionInput): SubtitleSession {
+export function subtitleSession({ run, readiness, pair, turnMode, legs, microphoneMissing = false, providerLoaded = true, refusal = null, transcribesOnly = false, transcribedOnlySides }: SubtitleSessionInput): SubtitleSession {
   return {
     phase: run.phase,
     since: run.phase === 'running' ? run.since : null,
@@ -88,6 +95,7 @@ export function subtitleSession({ run, readiness, pair, turnMode, legs, micropho
     // Off for a run under way, no microphone, an entry not yet loaded, the gate's refusal, or a provider known unready or being checked; an unknown readiness is the runner's to check at start.
     canStart: run.phase === 'idle' && !microphoneMissing && readiness?.state !== 'not-ready' && readiness?.state !== 'checking' && providerLoaded && !refusal,
     transcribesOnly,
+    ...(transcribedOnlySides?.length ? { transcribedOnlySides: [...transcribedOnlySides] } : {}),
     idle: idleOf(run, readiness, microphoneMissing, refusal),
   };
 }
@@ -112,6 +120,7 @@ function sameIdle(a: SubtitleIdleModel, b: SubtitleIdleModel): boolean {
 export function sameSession(a: SubtitleSession, b: SubtitleSession): boolean {
   return a.phase === b.phase && a.since === b.since && a.holdToTalk === b.holdToTalk && a.canStart === b.canStart
     && (a.transcribesOnly === true) === (b.transcribesOnly === true)
+    && (a.transcribedOnlySides ?? []).join() === (b.transcribedOnlySides ?? []).join()
     && a.legs.length === b.legs.length && a.legs.every((leg, i) => leg === b.legs[i])
     && a.pair?.source === b.pair?.source && a.pair?.target === b.pair?.target
     && sameIdle(a.idle, b.idle);
