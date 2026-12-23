@@ -15,6 +15,8 @@ import { vaultBackend, type VaultBackend, type VaultProtection } from '../servic
 export interface KeyStoreState {
   /** Unreadable: keys are stored that could not be read (a locked keychain); none is shown. */
   state: 'loading' | 'ok' | 'unreadable';
+  /** Unreadable because the system refused: its keychain is what to look at. */
+  refusedBySystem: boolean;
   protection: VaultProtection | null;
   document: VaultDocument;
   /** A change of the user's could not be stored: it is lost when the app closes, unless a later try stores it. */
@@ -23,7 +25,7 @@ export interface KeyStoreState {
   refs: Readonly<Record<string, string>>;
 }
 
-const INITIAL: KeyStoreState = { state: 'loading', protection: null, document: EMPTY_VAULT, unsaved: false, refs: {} };
+const INITIAL: KeyStoreState = { state: 'loading', refusedBySystem: false, protection: null, document: EMPTY_VAULT, unsaved: false, refs: {} };
 
 export const useKeyStore = create<KeyStoreState>()(() => INITIAL);
 
@@ -90,7 +92,7 @@ async function readVault(): Promise<void> {
   const read = await own.read();
   if (own !== backend) return;
   stored = read.state === 'ok' ? read.document : EMPTY_VAULT;
-  useKeyStore.setState({ state: read.state, ...(read.state === 'ok' ? { protection: read.protection } : {}) });
+  useKeyStore.setState({ state: read.state, refusedBySystem: read.state === 'unreadable' && read.bySystem === true, ...(read.state === 'ok' ? { protection: read.protection } : {}) });
   show();
   for (const place of [...unchosen]) await takeOnlyEntry(place);
 }

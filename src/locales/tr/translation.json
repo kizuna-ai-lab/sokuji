@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "Kayıtlı anahtarlarınız okunamadı: sistemin anahtar zinciri kilitli veya erişimi reddetti. Anahtarlar hâlâ yerinde.",
+      "vaultUnreadableOther": "Kayıtlı anahtarlarınız okunamadı. Anahtarlar hâlâ yerinde.",
       "vaultUnsaved": "Anahtarlarda yaptığınız son değişiklik kaydedilemedi. Sokuji'yi şimdi kapatırsanız kaybolur.",
       "vaultRetry": "Yeniden dene",
       "vaultUnprotected": "Bu bilgisayarda anahtarlık yok, bu yüzden buraya kaydedilen anahtarlar sistem tarafından korunmuyor.",

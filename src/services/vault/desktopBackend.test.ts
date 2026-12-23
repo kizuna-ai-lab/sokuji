@@ -11,7 +11,8 @@ describe('desktopBackend', () => {
     expect(await over({ ok: true, state: 'ok', text: JSON.stringify(doc), protection: 'os' }).b.read()).toEqual({ state: 'ok', document: doc, protection: 'os' });
   });
   it('reads as unreadable what it cannot use', async () => {
-    for (const answer of [{ ok: true, state: 'unreadable', protection: 'os' }, { ok: false, error: 'x' }, undefined,
+    expect(await over({ ok: true, state: 'unreadable', protection: 'os' }).b.read()).toEqual({ state: 'unreadable', bySystem: true });
+    for (const answer of [{ ok: false, error: 'x' }, undefined,
       { ok: true, state: 'ok', text: '{', protection: 'os' }, { ok: true, state: 'ok', text: '{"version":2}', protection: 'os' }]) {
       expect(await over(answer).b.read()).toEqual({ state: 'unreadable' });
     }

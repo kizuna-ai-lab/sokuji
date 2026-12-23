@@ -111,6 +111,40 @@ describe('an unreadable file', () => {
     expect(readFileSync(join(dir, 'secrets.unreadable-2.bin'), 'utf8')).toBe('second');
   });
 
+  it('is in its place at every moment until the new one is', async () => {
+    const seen = [];
+    const watched = Object.fromEntries(Object.entries(fsPromises).filter(([, fn]) => typeof fn === 'function').map(([name, fn]) => [name, async (...args) => {
+      seen.push([name, existsSync(file)]);
+      return fn(...args);
+    }]));
+    expect(await setup({ fs: watched }).write({ text: TEXT, replaceUnreadable: true })).toEqual({ ok: true });
+    expect(seen.length).toBeGreaterThan(2);
+    expect(seen.filter(([, there]) => !there)).toEqual([]);
+    expect(readdirSync(dir).sort()).toEqual(['secrets.bin', 'secrets.unreadable.bin']);
+  });
+
+  it('is kept aside once, not again for each try that fails at the last step', async () => {
+    const fs = { ...fsPromises, rename: async () => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }); } };
+    expect((await setup({ fs }).write({ text: TEXT, replaceUnreadable: true })).ok).toBe(false);
+    expect(readdirSync(dir)).toEqual(['secrets.bin']);
+    expect(readFileSync(file, 'utf8')).toBe('other account');
+  });
+
+  it('is moved aside when it may not even be copied, and comes back when nothing took its place', async () => {
+    const copyFile = async () => { throw Object.assign(new Error('no'), { code: 'EACCES' }); };
+    let refuse = true;
+    const rename = async (from, to) => {
+      if (refuse && String(from).endsWith('.tmp')) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+      return fsPromises.rename(from, to);
+    };
+    const vault = setup({ fs: { ...fsPromises, copyFile, rename } });
+    expect((await vault.write({ text: TEXT, replaceUnreadable: true })).ok).toBe(false);
+    expect(readdirSync(dir)).toEqual(['secrets.bin']);
+    refuse = false;
+    expect(await vault.write({ text: TEXT, replaceUnreadable: true })).toEqual({ ok: true });
+    expect(readFileSync(join(dir, 'secrets.unreadable.bin'), 'utf8')).toBe('other account');
+  });
+
   it('goes back to its place when what would replace it cannot be stored', async () => {
     const failing = systemStorage({ encryptStringAsync: async () => { throw new Error('denied'); } });
     expect((await setup({ safeStorage: failing }).write({ text: TEXT, replaceUnreadable: true })).ok).toBe(false);

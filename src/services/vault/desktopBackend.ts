@@ -16,7 +16,8 @@ export function desktopBackend(invoke: Invoke): VaultBackend {
       foreign = false;
       try {
         const answer = (await invoke('secrets-read')) as ReadAnswer | undefined;
-        if (!answer?.ok || answer.state === 'unreadable') return { state: 'unreadable' };
+        if (!answer?.ok) return { state: 'unreadable' };
+        if (answer.state === 'unreadable') return { state: 'unreadable', bySystem: true };
         if (answer.state === 'empty') return { state: 'ok', document: EMPTY_VAULT, protection: answer.protection };
         foreign = true;
         const document = parseVault(JSON.parse(answer.text ?? ''));

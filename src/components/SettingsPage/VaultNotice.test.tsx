@@ -15,13 +15,20 @@ afterEach(() => cleanup());
 
 describe('the notice about the saved keys', () => {
   it('says they could not be read, and goes once Try again reads them', async () => {
-    read = { state: 'unreadable' };
+    read = { state: 'unreadable', bySystem: true };
     await loadVault();
     render(<VaultNotice />);
     expect(screen.getByRole('status')).toHaveTextContent("Your saved keys could not be read: the system's keychain is locked or refused. They are still there.");
     read = ok('os');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  });
+
+  it('names no keychain when that is not what kept them from being read', async () => {
+    read = { state: 'unreadable' };
+    await loadVault();
+    render(<VaultNotice />);
+    expect(screen.getByRole('status').querySelector('p')).toHaveTextContent(/^Your saved keys could not be read\. They are still there\.$/);
   });
 
   it('says that a change was not stored, and goes once Try again stores it', async () => {
@@ -56,7 +63,7 @@ describe('the notice about the saved keys', () => {
     const root = 'src/locales';
     for (const lang of readdirSync(root).filter((f) => statSync(`${root}/${f}`).isDirectory())) {
       const c = JSON.parse(readFileSync(`${root}/${lang}/translation.json`, 'utf8'));
-      for (const text of [c.settingsPage.accounts.vaultUnreadable, c.settingsPage.accounts.vaultUnsaved, c.settingsPage.accounts.vaultRetry, c.settingsPage.accounts.vaultUnprotected, c.setup.credentials.ownKeyDescExtension]) {
+      for (const text of [c.settingsPage.accounts.vaultUnreadable, c.settingsPage.accounts.vaultUnreadableOther, c.settingsPage.accounts.vaultUnsaved, c.settingsPage.accounts.vaultRetry, c.settingsPage.accounts.vaultUnprotected, c.setup.credentials.ownKeyDescExtension]) {
         expect(text, lang).toEqual(expect.any(String));
       }
     }

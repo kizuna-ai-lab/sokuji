@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "Tallennettuja avaimia ei voitu lukea: järjestelmän avainnippu on lukittu tai pääsy evättiin. Avaimet ovat yhä tallessa.",
+      "vaultUnreadableOther": "Tallennettuja avaimia ei voitu lukea. Avaimet ovat yhä tallessa.",
       "vaultUnsaved": "Viimeisintä avaimiin tekemääsi muutosta ei voitu tallentaa. Jos suljet Sokujin nyt, se menetetään.",
       "vaultRetry": "Yritä uudelleen",
       "vaultUnprotected": "Tässä tietokoneessa ei ole avainnippua, joten järjestelmä ei suojaa tänne tallennettuja avaimia.",

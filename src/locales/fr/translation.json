@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "Vos clés enregistrées n'ont pas pu être lues : le trousseau du système est verrouillé ou l'accès a été refusé. Elles sont toujours là.",
+      "vaultUnreadableOther": "Vos clés enregistrées n'ont pas pu être lues. Elles sont toujours là.",
       "vaultUnsaved": "Votre dernière modification des clés n'a pas pu être enregistrée. Si vous fermez Sokuji maintenant, elle sera perdue.",
       "vaultRetry": "Réessayer",
       "vaultUnprotected": "Cet ordinateur n'a pas de trousseau : les clés enregistrées ici ne sont pas protégées par le système.",

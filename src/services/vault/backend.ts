@@ -14,7 +14,8 @@ export type VaultProtection = 'os' | 'none' | 'account' | 'plain';
 /** An empty vault reads as ok. Unreadable: something is stored that could not be read, so it must not be written over. */
 export type VaultRead =
   | { state: 'ok'; document: VaultDocument; protection: VaultProtection }
-  | { state: 'unreadable' };
+  /** `bySystem`: what encrypts it refused (a locked keychain). */
+  | { state: 'unreadable'; bySystem?: true };
 
 export interface VaultBackend {
   read(): Promise<VaultRead>;

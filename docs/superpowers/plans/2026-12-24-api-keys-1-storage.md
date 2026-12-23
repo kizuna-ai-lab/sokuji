@@ -367,9 +367,12 @@ Where the work differs from the tasks above, and why:
   launch does not wait for the vault, only a provider's own load does; a change that could not be stored is said on the
   Accounts page (`useKeyStore.unsaved`), with Try again; a second unreadable file is set aside beside the first.
 - Making, listing and switching session presets does not wait for the vault either: a keychain question left unanswered
-  would have held them all.
+  would have held them all. A switch leaves out of its wait the providers whose key is being moved (`awaitsKeys`); they
+  read their settings afterwards, so what lands is the new preset's.
+- Try again on the Accounts page also moves the plain keys that had to wait for the vault (`retryKeys`).
 - Left as they are: nothing says that the system is waiting for an answer about the keychain; closing the app while it
-  waits loses the change; the plain keys of services removed long ago (OpenAI Compatible, Volcengine ST) stay; a damaged
-  file is described like a locked keychain.
+  waits loses the change; the plain keys of services removed long ago (OpenAI Compatible, Volcengine ST) stay; when a plain
+  key could not be removed at the move nor again when it is replaced, the next launch uses it again, with the new one
+  still saved beside it; a choice of key that could not be stored is said like any other setting's failure.
 - The Windows update check and the macOS checks of the move, Deny and Try again are done on the pull request's builds.
   Whether the Keychain asks on an update needs the signed macOS build, which only `main` makes: checked before a release.

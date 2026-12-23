@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type MockInstance } from 'vitest';
 
 // Same reason as ProviderPanel.test.tsx: a `stored` map and a `setSetting`
 // spy stand in for the settings service every store loads through.
@@ -115,7 +115,10 @@ describe('loadSessionStores', () => {
     const { load } = useWordList.getState();
     const words = vi.fn(load);
     useWordList.setState({ load: words });
-    const waiting = { ...memoryBackend(), read: () => new Promise<never>(() => {}) };
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    const vault = memoryBackend();
+    const waiting = { ...vault, read: () => answered.then(() => vault.read()) };
     setVaultBackend(waiting);
     stored.set('settings.gemini.apiKey', 'gm-old');
     await loadSessionStores();
@@ -123,9 +126,16 @@ describe('loadSessionStores', () => {
 
     setVaultBackend({ ...waiting });
     useLineUpStore.setState({ lineUp: null, stored: false, unstoredProvider: null, locked: false });
+    // Worked out from the provider: the launch before stored its own.
+    stored.delete('settings.lineup');
     stored.set('settings.common.provider', 'openai');
-    void loadSessionStores();
+    const second = loadSessionStores();
     await vi.waitFor(() => expect(words).toHaveBeenCalledTimes(2));
+    expect(useProviderStore.getState().entries.openai).toBeUndefined();
+    // Answered at last: no load of this launch is left for the next test.
+    answer();
+    await second;
+    expect(useProviderStore.getState().entries.openai).toBeDefined();
     useWordList.setState({ load });
   });
 
@@ -486,6 +496,36 @@ describe('reloadSessionStores', () => {
     devices = vi.spyOn(useAudioStore.getState(), 'refreshDevices').mockResolvedValue(noDevices);
     stored.set('settings.lineup', { version: 2, stages: sonioxLineUp });
     useLineUpStore.setState({ lineUp: sonioxLineUp, stored: true });
+  });
+
+  it('is not held up by a system that has not answered for the keys, and what lands afterwards is as the preset has it', async () => {
+    // The watch an earlier launch left behind loads what `beforeEach` names: done with before this launch.
+    await loadLineUpProviders(presentProviders());
+    useProviderStore.setState({ entries: {} });
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    onTestFinished(() => answer());
+    const vault = memoryBackend();
+    setVaultBackend({ ...vault, read: () => answered.then(() => vault.read()) });
+    const started: string[] = [];
+    const { load } = useProviderStore.getState();
+    useProviderStore.setState({ load: (p) => { started.push(p.id); return load(p); } });
+    stored.set('settings.soniox.region', 'us');
+    const launch = loadSessionStores();
+    await vi.waitFor(() => expect(started).toEqual(['soniox']));
+
+    // Another preset: its values are in storage, and it names a service nobody opened.
+    stored.set('settings.soniox.region', 'eu');
+    stored.set('settings.gemini.apiKey', 'gm-old');
+    stored.set('settings.lineup', { version: 2, stages: { ...sonioxLineUp, translation: 'gemini' } });
+    expect(await reloadSessionStores()).toBe(true);
+    expect(useProviderStore.getState().entries).toEqual({});
+
+    answer();
+    await launch;
+    await vi.waitFor(() => expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(['gemini', 'soniox']));
+    expect(useProviderStore.getState().entries.gemini.credentials).toEqual({ apiKey: 'gm-old' });
+    expect(useProviderStore.getState().entries.soniox.settings).toMatchObject({ region: 'eu' });
   });
 
   it('waits for a provider load under way before reading again', async () => {
