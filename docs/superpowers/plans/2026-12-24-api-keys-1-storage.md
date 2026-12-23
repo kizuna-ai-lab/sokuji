@@ -341,7 +341,8 @@ Copy (en):
 
 The two sentences of `privacy-policy.html` (lines 114 and 193) say what is true per platform: system encryption on the
 desktop; browser storage, synced with the user's Google account when Chrome sync is on, in the extension. The website's
-`/privacy` page is in kizuna-ai-lab/sokuji-backend: draft its change and ask the owner before a pull request there.
+`/privacy` page (kizuna-ai-lab/sokuji-backend) needs no change: it says already that the desktop app keeps the keys on
+the computer and that the extension syncs them through the Google account when Chrome sync is on.
 
 - [ ] **Step 1: Write the failing tests:** unreadable shows the sentence, and Try again reads the vault and the notice goes when it reads; `none` shows the keyring line; `os`, `account` and `plain` show nothing; the wizard shows the extension's sentence only when `isExtension()`; every catalog has every key.
 - [ ] **Step 2:** `npx vitest run src/components/SettingsPage src/components/SetupWizard src/locales` → FAIL
