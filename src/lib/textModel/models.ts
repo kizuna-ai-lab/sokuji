@@ -32,10 +32,11 @@ export type TextModelStage = 'translation' | 'notes';
 
 /**
  * The models chosen when the user has chosen none, in order of preference: fast, cheap, and good enough for a
- * sentence's translation (measured 2026-11-22). The first one the service lists wins.
+ * sentence's translation. The first one the service lists wins. OpenAI retired gpt-5-mini and gpt-5-nano on 2026-12-11
+ * and retires gpt-4.1-mini on 2027-01-14; that one stays, after gpt-6-luna, for a key whose list lacks gpt-6-luna.
  */
 export const TEXT_MODEL_PREFERENCES: Readonly<Record<Exclude<TextModelService, 'compatible'>, readonly string[]>> = {
-  openai: ['gpt-5-mini', 'gpt-5-nano', 'gpt-4.1-mini'],
+  openai: ['gpt-6-luna', 'gpt-4.1-mini', 'gpt-6.1-terra'],
   gemini: ['gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.8-flash'],
 };
 
@@ -43,11 +44,11 @@ export const TEXT_MODEL_PREFERENCES: Readonly<Record<Exclude<TextModelService, '
  * The notes' own preferences (text models, part C): a meeting's notes are worth a stronger model than a sentence's
  * translation, and they are not written in real time. OpenAI's first is the model the notes were written with before
  * they could be chosen per service (the old setting's default, the one the notes were measured with on OpenAI's own
- * endpoint), so a user who never chose another still writes with it; then the translation's. Gemini's: its stronger
- * flash model first, then the translation's.
+ * endpoint), so a user who never chose another still writes with it: the translation's list, which starts with it too.
+ * Gemini's: its stronger flash model first, then the translation's.
  */
 export const NOTES_MODEL_PREFERENCES: Readonly<Record<Exclude<TextModelService, 'compatible'>, readonly string[]>> = {
-  openai: ['gpt-6-luna', ...TEXT_MODEL_PREFERENCES.openai],
+  openai: TEXT_MODEL_PREFERENCES.openai,
   gemini: ['gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest'],
 };
 

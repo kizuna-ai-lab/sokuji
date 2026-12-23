@@ -28,7 +28,7 @@ function draw(o: { service?: 'openai' | 'gemini' | 'compatible'; settings?: Part
 beforeEach(() => {
   lists.calls = [];
   lists.again = [];
-  lists.answer = { ok: true, ids: ['gpt-5-mini', 'gpt-5.4', 'gpt-4.1-mini'] };
+  lists.answer = { ok: true, ids: ['gpt-6-luna', 'gpt-5.4', 'gpt-4.1-mini'] };
 });
 afterEach(() => cleanup());
 
@@ -37,7 +37,7 @@ describe("a text model's options", () => {
     const { update } = draw();
     const select = screen.getByRole('combobox', { name: 'Model' });
     await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.textContent)).toContain('gpt-5.4'));
-    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Automatic (gpt-5-mini)', 'gpt-5-mini', 'gpt-5.4', 'gpt-4.1-mini']);
+    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Automatic (gpt-6-luna)', 'gpt-6-luna', 'gpt-5.4', 'gpt-4.1-mini']);
     expect(lists.calls).toEqual([{ service: 'openai', apiKey: 'test-key-0000' }]);
     fireEvent.change(select, { target: { value: 'gpt-5.4' } });
     expect(update).toHaveBeenCalledWith({ translationModel: { listed: 'gpt-5.4', typed: '' } });

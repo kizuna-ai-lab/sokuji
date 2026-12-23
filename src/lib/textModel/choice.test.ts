@@ -5,7 +5,7 @@ import {
 } from './choice';
 
 describe('the model a stage asks for', () => {
-  const OPENAI = ['gpt-4.1-mini', 'gpt-5-nano', 'gpt-5-mini', 'gpt-5.4'];
+  const OPENAI = ['gpt-4.1-mini', 'gpt-5-mini', 'gpt-6-luna', 'gpt-5.4'];
 
   it("the name typed wins, trimmed, whatever the list holds or the list's choice says", () => {
     expect(modelToUse('openai', { listed: 'gpt-5.4', typed: '  my-fine-tune  ' }, OPENAI)).toBe('my-fine-tune');
@@ -18,7 +18,7 @@ describe('the model a stage asks for', () => {
   });
 
   it("then the service's preferred one it lists, else its first text model; a compatible service has no default", () => {
-    expect(modelToUse('openai', DEFAULT_MODEL_CHOICE, OPENAI)).toBe('gpt-5-mini');
+    expect(modelToUse('openai', DEFAULT_MODEL_CHOICE, OPENAI)).toBe('gpt-6-luna');
     expect(modelToUse('openai', DEFAULT_MODEL_CHOICE, ['gpt-4o', 'gpt-4.1'])).toBe('gpt-4o');
     expect(modelToUse('gemini', DEFAULT_MODEL_CHOICE, ['gemini-3.8-flash', 'gemini-3.1-flash-lite'])).toBe('gemini-3.1-flash-lite');
     expect(modelToUse('openai', DEFAULT_MODEL_CHOICE, [])).toBeNull();
