@@ -1,10 +1,11 @@
 import type { Route } from '@playwright/test';
 import type { Sokuji } from './app';
 
-/** One request the app sent to OpenAI: the path under /v1 and its JSON body (null for a GET). */
+/** One request the app sent to OpenAI: the path under /v1, its JSON body (null for a GET) and the key it carried. */
 export interface OpenAiRequest {
   path: string;
   body: Record<string, unknown> | null;
+  key: string;
 }
 
 /** What to answer a chat request with: a JSON object for the model's answer, its text as it is, or a refusal. */
@@ -97,7 +98,7 @@ export async function fakeOpenAi(sokuji: Sokuji): Promise<FakeOpenAi> {
     const path = new URL(request.url()).pathname.replace(/^\/v1/, '');
     let body: Record<string, unknown> | null = null;
     try { body = request.postDataJSON() as Record<string, unknown> | null; } catch { body = null; }
-    const seen = { path, body };
+    const seen = { path, body, key: (request.headers().authorization ?? '').replace(/^Bearer /, '') };
     requests.push(seen);
     const json = (status: number, payload: unknown) => route.fulfill({
       status, contentType: 'application/json', headers: { ...CORS, 'x-request-id': `req_e2e_${++served}` }, body: JSON.stringify(payload),

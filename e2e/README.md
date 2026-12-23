@@ -26,6 +26,9 @@ screen (`--ozone-platform=headless`): a run shows no window and leaves the keybo
 and mouse alone, so the machine stays usable while it runs. To watch the windows,
 set `SOKUJI_E2E_HEADED=1`; they open on `DISPLAY` (`:1` when it is not set).
 
+Linux: saved keys are kept as on a computer without a keyring, so a run never asks to unlock this machine's.
+`SOKUJI_E2E_KEYRING=1 npm run e2e -- key-vault` checks them with the machine's own keyring.
+
 ```bash
 SOKUJI_E2E_HEADED=1 npm run e2e -- session-to-history   # one spec, with its windows on the desktop
 ```
