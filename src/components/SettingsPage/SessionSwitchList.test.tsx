@@ -20,7 +20,7 @@ const sw = (id: SwitchId, over: Partial<SessionSwitch> = {}): SessionSwitch => (
 });
 const make = (ids: SwitchId[], over: Partial<Record<SwitchId, Partial<SessionSwitch>>> = {}) =>
   Object.fromEntries(ids.map((id) => [id, sw(id, over[id])])) as Partial<Record<SwitchId, SessionSwitch>>;
-const ALL: SwitchId[] = ['translateSpeaker', 'translateParticipant', 'otherHears', 'iHear', 'meToo', 'passthrough', 'liveNotes', 'notesAfter'];
+const ALL: SwitchId[] = ['translateSpeaker', 'translateParticipant', 'otherHears', 'reviewSpeech', 'iHear', 'meToo', 'passthrough', 'liveNotes', 'notesAfter'];
 const group = (name: string) => within(screen.getByRole('group', { name }));
 const names = (name: string) => group(name).getAllByRole('switch').map((s) => s.textContent);
 
@@ -29,7 +29,7 @@ describe('SessionSwitchList', () => {
   it('lists the switches in three groups, each side led by its own Translate switch', () => {
     render(<SessionSwitchList switches={make(ALL)} faceToFace={false} />);
     expect(screen.queryByRole('group', { name: 'Both sides' })).toBeNull();
-    expect(names('What I say')).toEqual(['Translate', 'The other side hears', 'I hear it too', 'Passthrough']);
+    expect(names('What I say')).toEqual(['Translate', 'The other side hears', 'Review before speaking', 'I hear it too', 'Passthrough']);
     expect(group('What I say').getByText('Off = transcribe only')).toBeInTheDocument();
     expect(names('What the other side says')).toEqual(['Translate', 'I hear']);
     expect(group('What the other side says').getByText('Off = transcribe only')).toBeInTheDocument();

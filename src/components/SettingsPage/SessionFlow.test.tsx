@@ -51,7 +51,8 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 /** Each box's names as drawn: one, or one per stage's part of a merged box. */
-const boxNames = (side: 'mine' | 'theirs') => [...document.querySelectorAll(`.sound-flow [data-side="${side}"] .sound-flow__box`)]
+/** A row's boxes but the review box, which stands on my row whatever the plan is. */
+const boxNames = (side: 'mine' | 'theirs') => [...document.querySelectorAll(`.sound-flow [data-side="${side}"] .sound-flow__box:not([data-box="review"])`)]
   .map((b) => [...b.querySelectorAll('text')].map((t) => t.textContent).join(' | '));
 /** The hover tip of the first box with this name: its name, its service, where it goes. */
 const tip = (name: string) => [...document.querySelectorAll('.sound-flow__go')].find((g) => g.getAttribute('aria-label') === `Go to the “${name}” setting`)!.querySelector('title')!.textContent!;
@@ -85,7 +86,7 @@ describe('SessionFlow — the boxes follow the plan', () => {
     store({ transcription: 'soniox', translation: 'soniox', speech: 'soniox', transcriptionOnly: true });
     render(<SessionFlow locked={false} />);
     expect(stageBoxes('mine')).toEqual(['Transcribe', 'Translate', 'Speech']);
-    const boxes = [...document.querySelectorAll('[data-side="mine"] .sound-flow__box')];
+    const boxes = [...document.querySelectorAll('[data-side="mine"] .sound-flow__box:not([data-box="review"])')];
     expect(boxes[1]).toHaveClass('is-on');
     expect(boxes[2]).toHaveClass('is-off');
     expect(boxes[3]).toHaveClass('is-off');
@@ -97,7 +98,7 @@ describe('SessionFlow — the boxes follow the plan', () => {
     render(<SessionFlow locked={false} />);
     expect(stageBoxes('mine')).toEqual(['Transcribe', 'Translate', 'Speech']);
     expect(stageBoxes('theirs')).toEqual(['Transcribe | Translate', 'Speech']);
-    const mine = [...document.querySelectorAll('[data-side="mine"] .sound-flow__box')];
+    const mine = [...document.querySelectorAll('[data-side="mine"] .sound-flow__box:not([data-box="review"])')];
     expect(mine.slice(1, 4).map((b) => b.classList.contains('is-on'))).toEqual([true, false, false]);
     expect(document.querySelector('[data-side="mine"] [data-flow-stages="transcription"] title')!.textContent).toContain('Transcribe · Soniox');
     expect(document.querySelector('[data-side="theirs"] [data-flow-stages="transcription translation"] title')!.textContent).toContain('Transcribe + translate · Soniox');
@@ -131,7 +132,7 @@ describe('SessionFlow — the boxes follow the plan', () => {
       })],
     ] as const;
     const stageStates = (side: 'mine' | 'theirs') =>
-      [...document.querySelectorAll(`[data-side="${side}"] .sound-flow__box`)]
+      [...document.querySelectorAll(`[data-side="${side}"] .sound-flow__box:not([data-box="review"])`)]
         .slice(1, 4).map((b) => (b.classList.contains('is-on') ? 'on' : 'off'));
     const lit = (selector: string) => document.querySelector(selector)!.classList.contains('is-on');
     const SPOKEN = [
@@ -270,13 +271,13 @@ describe('SessionFlow — the drawing or the switch list', () => {
   it('draws the same switches on the drawing as on the list, flipping the same settings', () => {
     const { unmount } = render(<SessionFlow locked={false} />);
     expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label')).sort())
-      .toEqual(['After', 'I hear', 'I hear it too', 'Live', 'Passthrough', 'The other side hears', 'Translate what I say', 'Translate what the other side says']);
+      .toEqual(['After', 'I hear', 'I hear it too', 'Live', 'Passthrough', 'Review before speaking', 'The other side hears', 'Translate what I say', 'Translate what the other side says']);
     fireEvent.click(screen.getByRole('switch', { name: 'Translate what the other side says' }));
     expect(useLineUpStore.getState().lineUp).toMatchObject({ transcriptionOnly: false, translateBySide: { speaker: true, participant: false } });
     unmount();
     placeWidth.value = 500;
     render(<SessionFlow locked={false} />);
-    expect(screen.getAllByRole('switch')).toHaveLength(8);
+    expect(screen.getAllByRole('switch')).toHaveLength(9);
     const translateIn = (group: string) => within(screen.getByRole('group', { name: group })).getByRole('switch', { name: 'Translate' });
     expect(translateIn('What I say')).toHaveAttribute('aria-checked', 'true');
     expect(translateIn('What the other side says')).toHaveAttribute('aria-checked', 'false');

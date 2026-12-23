@@ -15,12 +15,12 @@ import { presentProviders } from '../../providers/registry';
 import useAudioStore, { useAudioContext } from '../../stores/audioStore';
 import { useLineUpStore, useStageProviderId, useTranslateSide } from '../../stores/lineUpStore';
 import type { SideName } from '../../lib/lineup/translateSides';
-import { useSetTextOnly, useTextOnly } from '../../stores/settingsStore';
+import { useReviewSpeech, useSetReviewSpeech, useSetTextOnly, useTextOnly } from '../../stores/settingsStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import { useVbCablePresence } from '../../stores/vbCableStore';
 import { getEnvironment, isElectron } from '../../utils/environment';
 
-export type SwitchId = 'translateSpeaker' | 'translateParticipant' | 'otherHears' | 'iHear' | 'meToo' | 'passthrough' | 'liveNotes' | 'notesAfter';
+export type SwitchId = 'translateSpeaker' | 'translateParticipant' | 'otherHears' | 'reviewSpeech' | 'iHear' | 'meToo' | 'passthrough' | 'liveNotes' | 'notesAfter';
 
 /**
  * Each side's Translate switch (spec 2026-12-12 per-side Translate §6.1): my side's on my row, the other side's on
@@ -53,7 +53,7 @@ export interface SessionSwitch {
 }
 
 /** The switches every session page has; the others depend on the platform, the mode and the service. */
-export type CoreSwitchId = TranslateSwitchId | 'otherHears' | 'iHear';
+export type CoreSwitchId = TranslateSwitchId | 'otherHears' | 'reviewSpeech' | 'iHear';
 export type SessionSwitches = Record<CoreSwitchId, SessionSwitch> & Partial<Record<Exclude<SwitchId, CoreSwitchId>, SessionSwitch>>;
 
 type Hearing = ReturnType<typeof useHearingRows>;
@@ -87,6 +87,8 @@ export function useSessionSwitches(locked: boolean): { switches: SessionSwitches
   const { mode, faceToFace, myLegRuns, theirLegRuns, recaptured, otherOn, speech, participantOffered, themOn, themLocked } = hearing;
   const textOnly = useTextOnly();
   const setTextOnly = useSetTextOnly();
+  const review = useReviewSpeech();
+  const setReview = useSetReviewSpeech();
   // Each side's own Translate setting: each side's switches read only their own (spec 2026-12-12 §6.3).
   const translates: Record<SideName, boolean> = { speaker: useTranslateSide('speaker'), participant: useTranslateSide('participant') };
   const setSideTranslate = useLineUpStore((s) => s.setSideTranslate);
@@ -150,6 +152,9 @@ export function useSessionSwitches(locked: boolean): { switches: SessionSwitches
   const otherDim = !myLegRuns ? notInMode : !mineOn ? onlyTranscribes : null;
   const otherHears = make('otherHears', otherOn, locked || speech !== 'optional', otherDim,
     locked ? lockedByRun : serviceRule(), locked ? lockedByRun : null, () => setTextOnly(!textOnly));
+  // Review before speaking holds my spoken translation until Send: with none spoken there is nothing to review.
+  const reviewSpeech = make('reviewSpeech', review, locked, otherDim ?? (!otherOn ? needsOtherHears : null),
+    locked ? lockedByRun : null, locked ? lockedByRun : null, () => { void setReview(!review); });
 
   const extras: Partial<Record<Exclude<SwitchId, CoreSwitchId>, SessionSwitch>> = {};
   if (!faceToFace) {
@@ -184,5 +189,5 @@ export function useSessionSwitches(locked: boolean): { switches: SessionSwitches
     extras.notesAfter = { id: 'notesAfter', on: notes.after.on, disabled: false, dim: false, reason: null, blocked: null, row: { greyed: null, title: null }, flip: notes.after.flip };
   }
 
-  return { switches: { translateSpeaker, translateParticipant, otherHears, iHear, ...extras }, consent: notes.consent };
+  return { switches: { translateSpeaker, translateParticipant, otherHears, reviewSpeech, iHear, ...extras }, consent: notes.consent };
 }

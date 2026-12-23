@@ -91,7 +91,7 @@ beforeEach(() => {
     participantSources: [ZOOM, SYSTEM], selectedParticipantSource: ZOOM, participantCaptureWidened: false,
   } as never);
   useRoutingStore.setState({ participantSpeech: true });
-  useSettingsStore.setState({ textOnly: false, liveNotes: false, notesAfterSession: false, notesExplained: false, liveNotesExplained: false } as never);
+  useSettingsStore.setState({ textOnly: false, reviewSpeech: false, liveNotes: false, notesAfterSession: false, notesExplained: false, liveNotesExplained: false } as never);
   useTurnModeStore.setState({ turnMode: 'auto' });
   store();
 });
@@ -101,7 +101,7 @@ afterEach(() => cleanup());
 const MINE_OFF = { transcriptionOnly: false, translateBySide: { speaker: false, participant: true } };
 const THEIRS_OFF = { transcriptionOnly: false, translateBySide: { speaker: true, participant: false } };
 
-const ROW_IDS = { otherHears: 'speech-other-hears-section', iHear: 'speech-i-hear-section', meToo: 'speech-me-too-section', passthrough: 'speech-passthrough-section' } as const;
+const ROW_IDS = { otherHears: 'speech-other-hears-section', reviewSpeech: 'speech-review-section', iHear: 'speech-i-hear-section', meToo: 'speech-me-too-section', passthrough: 'speech-passthrough-section' } as const;
 
 interface State { name: string; locked?: boolean; set(): void }
 const STATES: State[] = [
@@ -123,14 +123,17 @@ const STATES: State[] = [
   { name: 'mode Other (my side unused)', set: () => useAudioStore.setState({ mode: 'participant' } as never) },
   { name: 'face to face', set: () => useAudioStore.setState({ mode: 'both', otherSide: 'beside' } as never) },
   { name: 'the other side does not hear', set: () => useSettingsStore.setState({ textOnly: true }) },
+  { name: 'review on', set: () => useSettingsStore.setState({ reviewSpeech: true }) },
+  { name: 'review on in a session', locked: true, set: () => useSettingsStore.setState({ reviewSpeech: true }) },
+  { name: 'review on, the other side does not hear', set: () => useSettingsStore.setState({ reviewSpeech: true, textOnly: true }) },
 ];
 
 describe('useSessionSwitches — every switch matches its row', () => {
   /** What one place shows of a switch: on, disabled and the reason written for it (null: none written). */
   interface Shown { on: string | null; disabled: string | null; reason: string | null }
-  const SWITCH_IDS = ['translateSpeaker', 'translateParticipant', 'otherHears', 'iHear', 'meToo', 'passthrough', 'liveNotes', 'notesAfter'] as const;
+  const SWITCH_IDS = ['translateSpeaker', 'translateParticipant', 'otherHears', 'reviewSpeech', 'iHear', 'meToo', 'passthrough', 'liveNotes', 'notesAfter'] as const;
   // The list's groups, in their order: its items are read by position, since they carry no id of their own.
-  const LIST_ORDER = ['translateSpeaker', 'otherHears', 'meToo', 'passthrough', 'translateParticipant', 'iHear', 'liveNotes', 'notesAfter'] as const;
+  const LIST_ORDER = ['translateSpeaker', 'otherHears', 'reviewSpeech', 'meToo', 'passthrough', 'translateParticipant', 'iHear', 'liveNotes', 'notesAfter'] as const;
 
   const inDrawing = (): Partial<Record<SwitchId, Shown>> => {
     const found: Partial<Record<SwitchId, Shown>> = {};
@@ -166,7 +169,7 @@ describe('useSessionSwitches — every switch matches its row', () => {
     const wide = render(<><Probe locked={locked} /><SessionFlow locked={locked} /><SpeechOutputSection isSessionActive={locked} /></>);
     const rule = switches();
     const drawing = inDrawing();
-    const rows = Object.fromEntries((['otherHears', 'iHear', 'meToo', 'passthrough'] as const).map((id) => [id, inRow(id)]));
+    const rows = Object.fromEntries((['otherHears', 'reviewSpeech', 'iHear', 'meToo', 'passthrough'] as const).map((id) => [id, inRow(id)]));
     wide.unmount();
     flow.fits = false;
     render(<SessionFlow locked={locked} />);
@@ -210,6 +213,16 @@ describe('useSessionSwitches — every switch matches its row', () => {
       expect(switches()[id]).toMatchObject({ dim: true, reason: 'This side only transcribes.' });
     }
     expect(switches().passthrough).toMatchObject({ on: true, dim: false, disabled: false, reason: null });
+  });
+
+  it('review keeps its choice, dim, while nothing of mine is spoken, and flips the stored setting', () => {
+    useSettingsStore.setState({ reviewSpeech: true, textOnly: true });
+    render(<Probe locked={false} />);
+    expect(switches().reviewSpeech).toMatchObject({ on: true, dim: true, reason: 'Nothing to hear while the translation is not spoken. Your setting is kept.' });
+    act(() => useSettingsStore.setState({ textOnly: false }));
+    expect(switches().reviewSpeech).toMatchObject({ on: true, dim: false, disabled: false, reason: null });
+    act(() => switches().reviewSpeech.flip());
+    expect(useSettingsStore.getState().reviewSpeech).toBe(false);
   });
 
   it('in the whole-system conflict, I hear is off and locked, as its row is', () => {

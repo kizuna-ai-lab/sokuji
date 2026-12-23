@@ -27,7 +27,7 @@ export function SessionSwitchList({ switches, faceToFace }: { switches: Partial<
   const translateHint = t('settingsPage.audio.flow.translateHint', 'Off = transcribe only');
   const hints: Partial<Record<SwitchId, string>> = { translateSpeaker: translateHint, translateParticipant: translateHint };
   const groups: Array<{ name: string; ids: SwitchId[] }> = [
-    { name: t('settingsPage.audio.flow.groupMine', 'What I say'), ids: ['translateSpeaker', 'otherHears', 'meToo', 'passthrough'] },
+    { name: t('settingsPage.audio.flow.groupMine', 'What I say'), ids: ['translateSpeaker', 'otherHears', 'reviewSpeech', 'meToo', 'passthrough'] },
     { name: t('settingsPage.audio.flow.groupTheirs', 'What the other side says'), ids: ['translateParticipant', 'iHear'] },
     { name: t('settingsPage.audio.flow.groupNotes', 'Notes'), ids: ['liveNotes', 'notesAfter'] },
   ];

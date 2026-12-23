@@ -18,7 +18,7 @@ import { providerNameKey } from '../../../providers/nameKey';
 import { FIXED_SPEED_RANGE, MAX_SPEED_RANGE, RATE_EPSILON } from '../../../lib/audio/speed/setting';
 import { edgeProvider } from '../../../providers/edge/provider';
 import { presentProviders } from '../../../providers/registry';
-import { useKeepReplayAudio, useNavigateToSettings, usePlaybackSpeed, useReviewSpeech, useSetAutoMaxSpeed, useSetFixedSpeed, useSetKeepReplayAudio, useSetPlaybackSpeedMode, useSetReviewSpeech } from '../../../stores/settingsStore';
+import { useKeepReplayAudio, useNavigateToSettings, usePlaybackSpeed, useSetAutoMaxSpeed, useSetFixedSpeed, useSetKeepReplayAudio, useSetPlaybackSpeedMode } from '../../../stores/settingsStore';
 import { useTurnModeStore } from '../../../stores/turnModeStore';
 import { getEnvironment } from '../../../utils/environment';
 import { useFaceToFace } from '../../MainPanel/useFaceToFace';
@@ -100,8 +100,6 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
 
   const keepReplayAudio = useKeepReplayAudio();
   const setKeepReplayAudio = useSetKeepReplayAudio();
-  const reviewSpeech = useReviewSpeech();
-  const setReviewSpeech = useSetReviewSpeech();
   const playback = usePlaybackSpeed();
   const playbackAuto = playback.mode === 'auto';
   const setPlaybackSpeedMode = useSetPlaybackSpeedMode();
@@ -242,21 +240,15 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
           )}
       </SettingRow>
 
-      {otherOn && (
-        <SettingRow
-          id="speech-review-section"
-          layout="inline"
-          label={t('simpleConfig.reviewSpeech', 'Review before speaking')}
-          tooltip={t('simpleConfig.reviewSpeechAid', 'Hold my translated speech and show what was heard and what will be spoken. I choose Send or Skip for each sentence before the meeting hears it.')}
-          sub
-          switch={{
-            checked: reviewSpeech,
-            onChange: () => setReviewSpeech(!reviewSpeech),
-            disabled: isSessionActive,
-            title: isSessionActive ? lockedByRun : undefined,
-          }}
-        />
-      )}
+      <SettingRow
+        id="speech-review-section"
+        layout="inline"
+        label={t('simpleConfig.reviewSpeech', 'Review before speaking')}
+        tooltip={t('simpleConfig.reviewSpeechAid', 'Hold my translated speech and show what was heard and what will be spoken. I choose Send or Skip for each sentence before the meeting hears it.')}
+        sub
+        greyed={greyedFor(switches.reviewSpeech)}
+        switch={rowSwitch(switches.reviewSpeech)}
+      />
 
       {switches.meToo && (
         <SettingRow
