@@ -387,6 +387,9 @@ The tasks above are kept in step with the code. What changed on the way, and why
   would have held them all. A switch leaves out of its wait the providers whose key is being moved (`awaitsKeys`); they
   read their settings afterwards, so what lands is the new preset's.
 - Try again on the Accounts page also moves the plain keys that had to wait for the vault (`retryKeys`).
+- Part 2 changed two things described above. `setCredential` is gone: a key is stored when it is confirmed, through
+  `src/app/apiKeys.ts`, so `flush` covers settings only and the vault's changes answer for themselves (`changeVault`,
+  `landVault`). In the extension, only removing the entry the migration made removes the old plain copies (Task 5).
 - Left as they are: nothing says that the system is waiting for an answer about the keychain; closing the app while it
   waits loses the change; the plain keys of services removed long ago (OpenAI Compatible, Volcengine ST) stay; when a plain
   key could not be removed at the move nor again when it is replaced, the next launch uses it again, with the new one

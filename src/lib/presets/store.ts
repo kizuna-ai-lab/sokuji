@@ -243,17 +243,16 @@ async function writesLanded(): Promise<boolean> {
  * is. 'failed' when what was heard, or the change, could not be written.
  */
 export async function editPresetValues(
-  change: (values: Readonly<Record<string, unknown>>, current: boolean) => Record<string, unknown>,
+  change: (values: Readonly<Record<string, unknown>>, presetId: string) => Record<string, unknown>,
 ): Promise<PresetResult> {
   if (!await writesLanded()) return 'failed';
   return edit((list) => withValues(list, change));
 }
 
 function withValues(list: StoredPresets, change: Parameters<typeof editPresetValues>[0]): Change {
-  const { current } = usePresetStore.getState();
   let changed = false;
   const presets = list.presets.map((preset) => {
-    const values = change(preset.values, preset.id === current);
+    const values = change(preset.values, preset.id);
     if (sameValue(values, preset.values)) return preset;
     changed = true;
     return { ...preset, values };
@@ -290,8 +289,8 @@ async function giveKeys(): Promise<void> {
       const entry = document.keys.find((k) => k.id === document.migrated[placeOf(p)]);
       if (entry) shared.push({ [ref]: entry.id, ...bound({ ...(p.settings.defaults as Record<string, unknown>), ...entry.with }) });
     }
-    return withValues(list, (values, current) => {
-      const given = (current ? inUse : shared).filter((g) => !(Object.keys(g)[0] in values));
+    return withValues(list, (values, id) => {
+      const given = (id === usePresetStore.getState().current ? inUse : shared).filter((g) => !(Object.keys(g)[0] in values));
       return given.length === 0 ? values : { ...Object.assign({}, ...given), ...values };
     });
   });

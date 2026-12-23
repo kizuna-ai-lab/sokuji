@@ -17,7 +17,7 @@ export interface KeyEntry {
 
 export interface VaultDocument {
   version: 1;
-  /** By place, the entry the migration of the plain settings made; '' when there was nothing to move. */
+  /** By place, the entry the migration of the plain settings made; absent when there was nothing to move. */
   migrated: Record<string, string>;
   keys: KeyEntry[];
 }

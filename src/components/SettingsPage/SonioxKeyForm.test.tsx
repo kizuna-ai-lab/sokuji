@@ -24,6 +24,7 @@ import { setVaultBackend } from '../../services/vault/backend';
 import { memoryBackend } from '../../services/vault/memoryBackend';
 import { entryOf } from '../../stores/keyStore';
 import { saveTestKey } from '../../stores/keyStore.testing';
+import { usePresetStore } from '../../lib/presets/store';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { registerRunPhase } from '../../app/runPhase';
@@ -56,6 +57,7 @@ const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save and 
 const line = () => document.querySelector('.soniox-key__line');
 
 beforeEach(async () => {
+  usePresetStore.setState({ current: null });
   change.calls = [];
   change.refuse = false;
   await given('us', {});
@@ -151,6 +153,21 @@ describe("Soniox's key and its region", () => {
     expect(creds().apiKeyEu).toBe('sk-eu');
     expect(creds().apiKey).toBe('');
     expect(checked).toBe(0);
+  });
+
+  it('stores nothing when another preset was switched to while the region was being found, and keeps what was pasted', async () => {
+    await given('us', { apiKey: 'sk-b' });
+    usePresetStore.setState({ current: 'a' });
+    const search = pending();
+    mount(search.detect);
+    paste('sk-new');
+    save();
+    act(() => usePresetStore.setState({ current: 'b' }));
+    search.answer({ accepted: ['us'], unreachable: [] });
+    await saveButton();
+    expect(creds().apiKey).toBe('sk-b');
+    expect(checked).toBe(0);
+    expect(screen.getByLabelText('API key')).toHaveValue('sk-new');
   });
 
   it('stores nothing when a session started while the region was being found', async () => {

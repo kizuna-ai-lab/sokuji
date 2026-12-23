@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { KeyInput, KeyResult } from '../../app/apiKeys';
+import { usePresetStore } from '../../lib/presets/store';
 import type { AnyProvider } from '../../lib/provider/types';
 import { asSonioxRegion, SONIOX_REGION_LABELS, SONIOX_REGIONS, type SonioxRegion } from '../../lib/soniox/regions';
 import { noticeText } from '../../lib/view/noticeText';
@@ -62,6 +63,7 @@ export function SonioxKeyForm({ provider, disabled, blank = false, detect, onSav
   const save = async () => {
     const key = draft.trim();
     if (!key || disabled || busy) return;
+    const { current: preset } = usePresetStore.getState();
     setBusy(true);
     setOutcome(null);
     try {
@@ -70,6 +72,8 @@ export function SonioxKeyForm({ provider, disabled, blank = false, detect, onSav
       // session started: `onSave` refuses.)
       const regionNow = asSonioxRegion((useProviderStore.getState().entries[provider.id]?.settings as SonioxSettings | undefined)?.region);
       if (regionNow !== selected) return;
+      // Nor is another preset the one the key was entered for.
+      if (usePresetStore.getState().current !== preset) return;
       // Kept where it is accepted, the selected region first; asked nowhere, kept for the selected region, and no other
       // region's key goes for a key nothing vouched for.
       const region = accepted.includes(selected) ? selected : accepted[0];

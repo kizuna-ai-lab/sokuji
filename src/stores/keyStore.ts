@@ -259,6 +259,9 @@ export function changeVault(change: Change, options: ChangeOptions = {}): Promis
   return serially(land);
 }
 
+/** Whether a change has not landed: then what is shown is not all stored. */
+export const hasUnlanded = (): boolean => { ownBackend(); return pending.length > 0; };
+
 /** Writes again what did not land; answers whether nothing is left. */
 export function landVault(): Promise<boolean> {
   ownBackend();

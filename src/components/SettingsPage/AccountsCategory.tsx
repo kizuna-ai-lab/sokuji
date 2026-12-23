@@ -217,16 +217,16 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
     );
   };
 
-  /** The fields of a key: the one in use, another, or what comes in place of one. A key that is to go is never shown. */
+  /** The fields of a key: the one in use, another, or what comes in place of one. Of a key that is to go only the mask is shown. */
   const keyForm = (p: AnyProvider, { kind, entry: replaced, disabled, onSave, onRemove, onCheck }: KeyForm) => {
     // Soniox's key is kept by region, found by asking every region (B-11).
     if (p.id === 'soniox') return <SonioxKeyForm provider={p} blank={kind !== 'inUse'} disabled={disabled} onSave={onSave} onRemove={onRemove} onCheck={onCheck} />;
     const entry = entries[p.id]!;
     const settings = replaced ? { ...(entry.settings as Record<string, unknown>), ...replaced.with } : entry.settings;
     // What is not secret (an address, an app id) is likely to stay as it is.
-    const kept = replaced ? Object.fromEntries(p.credentials.fields(settings as never).filter((f) => !f.secret).map((f) => [f.key, replaced.values[f.key] ?? ''])) : {};
+    const plain = replaced ? Object.fromEntries(p.credentials.fields(settings as never).filter((f) => !f.secret).map((f) => [f.key, replaced.values[f.key] ?? ''])) : {};
     return (
-      <CredentialForm provider={p} settings={settings} saved={kind === 'inUse' ? entry.credentials : kept} fresh={kind !== 'inUse'}
+      <CredentialForm provider={p} settings={settings} saved={kind === 'inUse' ? entry.credentials : plain} fresh={kind !== 'inUse'} replaces={replaced?.values}
         readiness={(kind === 'inUse' && readiness[p.id]) || { state: 'unknown' }} onSave={onSave} onCheck={() => void onCheck()} disabled={disabled} />
     );
   };
@@ -294,7 +294,7 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
               : <ManagedAccountRow auth={auth} />)}
             {isOpen && a.kind === 'key' && p && entry && (
               <KeyList provider={p} name={a.name} disabled={locked} onCheck={() => checkKey(p)} renderForm={(form) => keyForm(p, form)}
-                {...(p.id === 'soniox' ? { detail: sonioxRegion, formRemoves: true } : {})} />
+                {...(p.id === 'soniox' ? { detail: sonioxRegion, switchTo: (key) => t('settingsPage.accounts.soniox.switchTo', 'Switch to {{region}}', { region: sonioxRegion(key) }), formRemoves: true } : {})} />
             )}
             {/* A compatible service's models, asked with the address and key as they stand (spec 2026-11-22 §7). */}
             {isOpen && a.kind === 'key' && p && entry && p.id === 'openai_compatible' && (

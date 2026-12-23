@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { KeyInput, KeyResult } from '../../app/apiKeys';
 import type { AnyProvider, CredentialValues } from '../../lib/provider/types';
 import type { Readiness } from '../../stores/providerStore';
+import { maskKey } from '../../lib/keys/mask';
 import { noticeText } from '../../lib/view/noticeText';
 import { CredentialChoiceControl } from './CredentialChoiceControl';
 
@@ -17,6 +18,8 @@ interface CredentialFormProps {
   readiness: Readiness;
   /** Stands for a key that is not saved yet: what it shows is stored even when nothing was typed over it. */
   fresh?: boolean;
+  /** The key that is to go: a field of it that is not shown says which it is by its mask, and stays unless something is typed there. */
+  replaces?: CredentialValues;
   /** Stores what is shown: on Enter or the button, never while typing. */
   onSave(input: KeyInput): Promise<KeyResult>;
   /** Checks the key in use, after it was stored or when nothing was changed. Absent: no button — a local provider checks itself. */
@@ -29,7 +32,7 @@ interface CredentialFormProps {
  * stores and checks the key. The markup is ProviderSection's multi-field credential groups; a credential choice (F4) is
  * its Palabra group's segmented control above them (`CredentialChoiceControl`), stored with the key it goes with.
  */
-export function CredentialForm({ provider, settings, saved, readiness, fresh = false, onSave, onCheck, disabled }: CredentialFormProps) {
+export function CredentialForm({ provider, settings, saved, readiness, fresh = false, replaces, onSave, onCheck, disabled }: CredentialFormProps) {
   const { t } = useTranslation();
   const cautionId = useId();
   /** What was typed and picked over the saved key, not stored yet. */
@@ -41,13 +44,16 @@ export function CredentialForm({ provider, settings, saved, readiness, fresh = f
   const inEffect = choice ? String((settings as Record<string, unknown>)[choice.setting] ?? '') : '';
   const chosen = picked ?? inEffect;
   const fields = provider.credentials.fields((choice ? { ...(settings as Record<string, unknown>), [choice.setting]: chosen } : settings) as never);
-  const valueOf = (key: string) => typed[key] ?? saved[key] ?? '';
+  const valueOf = (key: string) => typed[key] ?? saved[key] ?? replaces?.[key] ?? '';
+  /** A secret that stays as it is and is not shown. */
+  const hidden = (key: string) => typed[key] === undefined && saved[key] === undefined && (replaces?.[key] ?? '') !== '';
   const values = Object.fromEntries(fields.map((f) => [f.key, valueOf(f.key)]));
+  const same = replaces && chosen === inEffect && fields.every((f) => valueOf(f.key) === (replaces[f.key] ?? ''));
   const changed = fresh || chosen !== inEffect || fields.some((f) => valueOf(f.key) !== (saved[f.key] ?? ''));
   const caution = provider.credentials.caution?.({ ...saved, ...values }) ?? null;
 
   const checking = readiness.state === 'checking';
-  const blocked = disabled || checking || saving || fields.some((f) => !f.optional && !values[f.key].trim());
+  const blocked = disabled || checking || saving || same || fields.some((f) => !f.optional && !values[f.key].trim());
   // An answer is about the saved key, not about what is typed over it.
   const status = changed ? '' : readiness.state === 'ready' ? 'valid' : readiness.state === 'not-ready' ? 'invalid' : '';
 
@@ -87,10 +93,10 @@ export function CredentialForm({ provider, settings, saved, readiness, fresh = f
           <div className="api-key-input-group" key={f.key}>
             <input
               type={f.secret ? 'password' : 'text'}
-              value={values[f.key]}
+              value={hidden(f.key) ? '' : values[f.key]}
               onChange={(e) => { const { value } = e.target; setTyped((now) => ({ ...now, [f.key]: value })); }}
               onKeyDown={onKeyDown}
-              placeholder={t(f.placeholderKey ?? f.labelKey, f.key)}
+              placeholder={hidden(f.key) ? maskKey(values[f.key]) : t(f.placeholderKey ?? f.labelKey, f.key)}
               aria-label={t(f.labelKey, f.key)}
               aria-describedby={caution ? cautionId : undefined}
               className={`api-key-input ${status}`.trim()}

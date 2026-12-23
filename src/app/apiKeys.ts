@@ -3,7 +3,8 @@
  * the key in use, the settings that go with it and the presets; every screen goes through here.
  *
  * What is shown and what a start uses change at once, together. What is stored follows in an order that can stop
- * anywhere: the vault first, and only then the names of keys, so a key that was not stored is named nowhere that lasts.
+ * anywhere: the vault first, and only then the names of keys with the settings that go with them, so a key that was not
+ * stored is named nowhere that lasts. A change belongs to the preset it was made in, whichever is current by then.
  */
 import { removeOldValues } from '../lib/keys/migrate';
 import { keyRef, placeOf, sameValues, type KeyEntry, type VaultDocument } from '../lib/keys/types';
@@ -12,13 +13,13 @@ import { sameValue } from '../lib/presets/values';
 import type { AnyProvider } from '../lib/provider/types';
 import { requestRegionChange } from '../lib/region/regionChange';
 import { vaultBackend } from '../services/vault/backend';
-import { changeVault, entriesOf, entryOf, setRef, showRef, useKeyStore, type KeyStoreState } from '../stores/keyStore';
+import { changeVault, entriesOf, entryOf, hasUnlanded, setRef, showRef, useKeyStore, type KeyStoreState } from '../stores/keyStore';
 import { useProviderStore } from '../stores/providerStore';
 import { currentAuth } from './currentAuth';
 import { currentRunPhase } from './runPhase';
 
 /**
- * `locked`: a session runs or a preset is being applied; nothing changed. `declined`: the user kept the Soniox region;
+ * `locked`: a session runs, or a preset is being applied or was since the user began; nothing changed. `declined`: the user kept the Soniox region;
  * nothing changed. `failed`: there was no such key, or it could not be stored (then it is in use until the app closes,
  * and the page offers to try again).
  */
@@ -33,6 +34,9 @@ export interface KeyInput {
 
 type Values = Readonly<Record<string, unknown>>;
 
+/** A key by its name, '' for none, and the settings that go with it. */
+interface InUse { ref: string; bound: Values }
+
 interface Step {
   /** The key's place in the vault afterwards; none when the vault stays as it is. */
   change?(document: VaultDocument): VaultDocument;
@@ -40,8 +44,8 @@ interface Step {
   ref?: string;
   /** The settings in effect afterwards, where they go with the key in use. */
   bound?: Values;
-  /** The presets that are not current, once stored: the values that change, given which key each names. */
-  presets(ref: unknown): Values | undefined;
+  /** What a preset uses once the change is stored, given which key it names; nothing: as it is. Not asked of the preset the change was made in when `ref` is given: that one uses `ref`. */
+  presets(ref: unknown): InUse | undefined;
   /** The key that goes, with its plain copy. */
   removed?: string;
 }
@@ -58,10 +62,18 @@ function boundOf(p: AnyProvider, from: Values): Record<string, unknown> {
 const inEffect = (p: AnyProvider) => (useProviderStore.getState().entries[p.id]?.settings ?? p.settings.defaults) as Values;
 
 /** What a preset holds for a key: its name, and the settings that go with it. */
-const presetValues = (p: AnyProvider, id: string, bound: Values): Values => ({
-  [keyRef(placeOf(p))]: id,
+const presetValues = (p: AnyProvider, { ref, bound }: InUse): Values => ({
+  [keyRef(placeOf(p))]: ref,
   ...Object.fromEntries(Object.entries(bound).map(([field, value]) => [`settings.${p.settings.key}.${field}`, value])),
 });
+
+/** Whether the settings in effect are those that go with a saved key: a region can be changed on its own. */
+export function fitsSettings(p: AnyProvider, entry: KeyEntry, settings: unknown): boolean {
+  return sameValue(boundOf(p, entry.with), boundOf(p, (settings ?? p.settings.defaults) as Values));
+}
+
+/** By preset and place, the latest choice made there: an older one that is stored later is not that preset's any more. */
+const newest = new Map<string, symbol>();
 
 /** The input as it is saved: trimmed, without empty fields; null when nothing is left. */
 function clean(p: AnyProvider, input: KeyInput): { values: Record<string, string>; bound: Record<string, unknown> } | null {
@@ -73,18 +85,40 @@ function clean(p: AnyProvider, input: KeyInput): { values: Record<string, string
 async function take(p: AnyProvider, step: Step): Promise<KeyResult> {
   const place = placeOf(p);
   const refKey = keyRef(place);
+  const { ref } = step;
   // The key in use so far: presets that name none yet used it, and keep it.
   const before = useKeyStore.getState().refs[place];
+  // The preset the change is made in keeps it, whichever is current once it is stored.
+  const madeIn = usePresetStore.getState().current;
+  const choice = Symbol(place);
+  const slot = `${madeIn ?? ''} ${place}`;
 
   const follow = async (): Promise<boolean> => {
-    let ok = await editPresetValues((values, current) => {
-      // The current one records what changes in effect.
-      if (current) return { ...values };
+    let here: InUse | undefined;
+    let ok = await editPresetValues((values, presetId) => {
+      const uses = ref !== undefined && presetId === madeIn
+        ? (newest.get(slot) === choice ? { ref, bound: step.bound ?? {} } : undefined)
+        : step.presets(values[refKey] ?? before);
+      if (presetId === usePresetStore.getState().current) {
+        // The current one records what changes in effect.
+        here = uses;
+        return { ...values };
+      }
       const held = refKey in values || before === undefined ? values : { ...values, [refKey]: before };
-      return { ...held, ...step.presets(values[refKey] ?? before) };
+      return { ...held, ...(uses && presetValues(p, uses)) };
     }) === 'done';
-    // Another key was chosen since: that is newer.
-    if (step.ref !== undefined && useKeyStore.getState().refs[place] === step.ref) ok = await setRef(place, step.ref) && ok;
+    const { current } = usePresetStore.getState();
+    const shown = useKeyStore.getState().refs[place];
+    // Switched to since, or away and back: what it is to use is not what is in effect.
+    if (here && !(current === madeIn && shown === ref)) {
+      if (shown !== here.ref || !sameValue({ ...boundOf(p, inEffect(p)), ...here.bound }, boundOf(p, inEffect(p)))) {
+        if (locked()) return false;
+        const to = here;
+        useProviderStore.getState().changeWithKey(p, to.bound, () => showRef(place, to.ref));
+      }
+      ok = await store(p, here.ref) && ok;
+    } else if (ref !== undefined && shown === ref) ok = await store(p, ref) && ok;
+    // Else another key was chosen since: that is newer.
     const backend = vaultBackend();
     // The desktop's plain copy would be moved over this change at the next launch. The extension's belongs to the key made from it.
     const { migrated } = useKeyStore.getState().document;
@@ -94,15 +128,17 @@ async function take(p: AnyProvider, step: Step): Promise<KeyResult> {
     return ok;
   };
 
+  // A key that is only shown so far is stored before anything names it, or its plain copy goes.
+  const change = step.change ?? (hasUnlanded() ? (d: VaultDocument) => d : undefined);
   let storing: Promise<boolean> | undefined;
   const apply = (): boolean => {
-    if (locked()) return false;
+    if (locked() || usePresetStore.getState().current !== madeIn) return false;
+    if (ref !== undefined) newest.set(slot, choice);
     useProviderStore.getState().changeWithKey(p, step.bound ?? {}, () => {
-      const { ref } = step;
-      const store = () => { storing = step.change && changeVault(step.change, { after: follow }); };
+      const put = () => { storing = change && changeVault(change, { after: follow }); };
       const name = () => { if (ref !== undefined) showRef(place, ref); };
       // A new key is there before it is named, and one that goes is named no more before it does: never a moment without.
-      if (ref && !find(place, ref)) { store(); name(); } else { name(); store(); }
+      if (ref && !find(place, ref)) { put(); name(); } else { name(); put(); }
     });
     storing ??= follow();
     return true;
@@ -115,6 +151,12 @@ async function take(p: AnyProvider, step: Step): Promise<KeyResult> {
     if (!changed) return locked() ? 'locked' : 'declined';
   } else if (!apply()) return 'locked';
   return await storing ? 'done' : 'failed';
+}
+
+/** Stores the choice shown: the settings that go with the key, then its name. */
+async function store(p: AnyProvider, ref: string): Promise<boolean> {
+  const bound = await useProviderStore.getState().storeSettings(p, p.credentials.boundSettings ?? []);
+  return bound && await setRef(placeOf(p), ref);
 }
 
 /** Has the key be used, its settings with it. The presets that are not current keep theirs. */
@@ -138,7 +180,7 @@ export async function addKey(p: AnyProvider, input: KeyInput): Promise<KeyResult
     change: (d) => (d.keys.some((k) => k.id === made.id) ? d : { ...d, keys: [...d.keys, made] }),
     ref: made.id,
     bound: key.bound,
-    presets: (ref) => (saved.length === 0 && !ref ? presetValues(p, made.id, key.bound) : undefined),
+    presets: (ref) => (saved.length === 0 && !ref ? { ref: made.id, bound: key.bound } : undefined),
   });
 }
 
@@ -182,7 +224,7 @@ export async function replaceKey(p: AnyProvider, id: string, input: KeyInput): P
       ? (d) => withBound(to, key.bound)({ ...d, keys: d.keys.filter((k) => k.id !== id) })
       : (d) => ({ ...d, keys: d.keys.map((k) => (k.id === id ? { ...k, values: key.values, with: key.bound } : k)) }),
     ...(inUse ? { ref: to, bound: key.bound } : {}),
-    presets: (ref) => (ref === id ? presetValues(p, to, key.bound) : undefined),
+    presets: (ref) => (ref === id ? { ref: to, bound: key.bound } : undefined),
     ...(other ? { removed: id } : {}),
   });
 }
@@ -195,7 +237,7 @@ export async function removeKey(p: AnyProvider, id: string): Promise<KeyResult> 
   return take(p, {
     change: (d) => ({ ...d, keys: d.keys.filter((k) => k.id !== id) }),
     ...(useKeyStore.getState().refs[place] === id ? { ref: '' } : {}),
-    presets: (ref) => (ref === id ? { [keyRef(place)]: '' } : undefined),
+    presets: (ref) => (ref === id ? { ref: '', bound: {} } : undefined),
     removed: id,
   });
 }

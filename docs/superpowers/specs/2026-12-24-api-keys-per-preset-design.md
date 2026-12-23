@@ -72,8 +72,9 @@ unknown version, or a damaged one, is never written over.
   the keychain only when the system refused, and offers Try again, which also moves the plain keys that waited for the
   vault. Nothing is written over. When the user enters a key anyway, the new file is written first, the unreadable one is
   copied to `secrets.unreadable.bin` (`-2`, `-3`, … when there is one) while it stays in its place, and one rename
-  replaces it. A write that fails leaves the key shown and in use for this launch; the page says it
-  is not stored and offers Try again.
+  replaces it. A write that fails leaves the key shown and in use until the app closes or another
+  preset is switched to; the page says it is not stored and offers Try again, which also gives it to the preset it was
+  entered for.
 
 ### Extension
 
@@ -97,6 +98,11 @@ unknown version, or a damaged one, is never written over.
 - `ProviderEntry.credentials` keeps its shape, filled from the entry the reference names; everything that reads it is
   unchanged. `providerStore.reload()` must stop keeping the old credentials: it resolves the reference again. Readiness is
   already forgotten there, and the Soniox voice is already reconciled after a reload.
+- A change belongs to the preset that was current when the user made it, also when another one is current by the time it is
+  stored. While a Soniox key's region is being found, a switch drops the save and the text stays.
+- The region or `authMode` that goes with a key is stored with the reference, after the vault; until then it is only shown.
+- The region can be changed on its own in Session and audio. The key then reads as none, and its line offers the way back
+  to its region.
 - A reference that names no entry reads as no key: "Needs a key". Never another entry.
 
 | Event | Result |
@@ -123,11 +129,15 @@ Mock-ups: the Chinese page linked in the task.
 - **Accounts row, open**: with one key and no preset, the field as today. Otherwise a radio list of the place's keys, each
   with the presets that use it, Replace and Remove, then a field for another key. A Soniox key's line also says its region.
   The field for one key has a Remove too, which asks first; emptying the field removes nothing.
+- **Replace** fills in what is not secret (an address, an app id). A secret field is empty with the saved one's mask as its
+  placeholder, and what is not typed over stays, so an address can be corrected alone. A service that no longer needs a
+  key is removed and added again.
 - **Preset names** are user text and can hold any separator, so they are never joined into a sentence: one chip each,
   cut with an ellipsis when long; two chips, then "+n" with all the names in its tooltip and accessible name. Replace
   and Remove show every name.
 - A key is stored when the user presses Validate or Enter, no longer on each keystroke: a keystroke must not create
-  entries. Until then the row's state speaks of the key in use. A refused key is still kept and shown as refused, as now.
+  entries. Until then the row's state speaks of the key in use. Typed text stays while the row is open; it goes when the one field
+  becomes the list or the list the field (the first preset is made, say). A refused key is still kept and shown as refused, as now.
 - **Session and audio**: the masked key beside the service's name on each own-key stage card.
 - `SonioxKeyForm`, `ProviderPicker` and the setup wizard write through the same vault calls.
 - **Mask**: 16 characters or more, the first 4 and the last 4; from 8, the last 2 only; shorter, dots only. The

@@ -265,3 +265,124 @@ it('presetsUsing takes the current preset by the key in use, the others by the o
   expect(names('one')).toEqual(['b']);
   expect(names('two')).toEqual(['a', 'c']);
 });
+
+describe('a change belongs to the preset it was made in', () => {
+  const soniox = (id: string, field: string, region: string): KeyEntry => ({ id, place: 'soniox', values: { [field]: id }, with: { region } });
+  const S_REF = 'settings.soniox.keyId';
+  const S_REGION = 'settings.soniox.region';
+  const us = { [S_REF]: 'us', [S_REGION]: 'us' };
+  /** Writes of the vault wait until `open`. */
+  function held() {
+    let open = () => {};
+    const gate = new Promise<void>((done) => { open = done; });
+    return { open, over: { write: async (next: never, before: never) => { await gate; await vault.write(next, before); } } as Partial<VaultBackend> };
+  }
+  const switchTo = (id: string) => usePresetStore.getState().switchTo(id, 'settings');
+  const two = () => launch([key('one', 'k1'), key('two', 'k2')], { a: { [REF]: 'one' }, b: { [REF]: 'two' } }, 'a');
+
+  it('gets the key when another was switched to before it was stored', async () => {
+    const { open, over } = held();
+    stored.set(REF, 'one');
+    await launch([key('one', 'k1'), key('two', 'k2')], { a: { [REF]: 'one' }, b: { [REF]: 'two' } }, 'a', over);
+    const adding = addKey(GEMINI, { values: { apiKey: 'k3' } });
+    await switchTo('b');
+    expect(usePresetStore.getState().current).toBe('b');
+    open();
+    expect(await adding).toBe('done');
+    const id = vault.document.keys[2].id;
+    expect(values('a')[REF]).toBe(id);
+    expect([values('b')[REF], stored.get(REF), entry().credentials.apiKey]).toEqual(['two', 'two', 'k2']);
+  });
+
+  it('uses the key again once a later try stores it, after switching away and back', async () => {
+    stored.set(REF, 'one');
+    await two();
+    refuse = true;
+    expect(await addKey(GEMINI, { values: { apiKey: 'k3' } })).toBe('failed');
+    await switchTo('b');
+    await switchTo('a');
+    refuse = false;
+    expect(await landVault()).toBe(true);
+    const id = vault.document.keys[2].id;
+    expect([stored.get(REF), entry().credentials.apiKey]).toEqual([id, 'k3']);
+    await vi.waitFor(() => expect(values('a')[REF]).toBe(id));
+    expect(values('b')[REF]).toBe('two');
+  });
+
+  it('keeps the newest choice made in it, whichever is stored last', async () => {
+    stored.set(REF, 'one');
+    await two();
+    refuse = true;
+    await addKey(GEMINI, { values: { apiKey: 'k3' } });
+    await chooseKey(GEMINI, 'one');
+    await switchTo('b');
+    refuse = false;
+    expect(await landVault()).toBe(true);
+    expect([values('a')[REF], values('b')[REF], entry().credentials.apiKey]).toEqual(['one', 'two', 'k2']);
+  });
+
+  it('changes nothing when another preset is current once the region question is answered', async () => {
+    stored.set('settings.soniox.voice', 'custom-voice-uuid');
+    stored.set(S_REF, 'us');
+    await launch([soniox('us', 'apiKey', 'us')], { a: us, b: us }, 'a');
+    useRegionChangeStore.setState({ ask: async () => { await switchTo('b'); return true; } } as never);
+    expect(await addKey(SONIOX, { values: { apiKeyEu: 'e' }, with: { region: 'eu' } })).not.toBe('done');
+    expect(vault.document.keys).toHaveLength(1);
+    expect(entry('soniox')).toMatchObject({ settings: { region: 'us' }, credentials: { apiKey: 'us' } });
+  });
+
+  it('a key replaced for the preset switched to meanwhile brings its region there too', async () => {
+    const { open, over } = held();
+    stored.set(S_REF, 'us');
+    await launch([soniox('us', 'apiKey', 'us')], { a: us, b: us }, 'a', over);
+    const replacing = replaceKey(SONIOX, 'us', { values: { apiKeyEu: 'e' }, with: { region: 'eu' } });
+    await switchTo('b');
+    open();
+    expect(await replacing).toBe('done');
+    expect(entry('soniox')).toMatchObject({ settings: { region: 'eu' }, credentials: { apiKeyEu: 'e' } });
+    await vi.waitFor(() => expect([values('a')[S_REGION], values('b')[S_REGION]]).toEqual(['eu', 'eu']));
+  });
+
+  it('a region is stored with its key, not before', async () => {
+    stored.set(S_REF, 'us');
+    await launch([soniox('us', 'apiKey', 'us')], { a: us, b: {} }, 'a');
+    refuse = true;
+    expect(await addKey(SONIOX, { values: { apiKeyEu: 'e' }, with: { region: 'eu' } })).toBe('failed');
+    expect(entry('soniox')).toMatchObject({ settings: { region: 'eu' }, credentials: { apiKeyEu: 'e' } });
+    await new Promise((done) => setTimeout(done, 350));
+    expect([stored.get(S_REGION) ?? 'us', values('a')[S_REGION]]).toEqual(['us', 'us']);
+    refuse = false;
+    expect(await landVault()).toBe(true);
+    expect(stored.get(S_REGION)).toBe('eu');
+    await vi.waitFor(() => expect(values('a')[S_REGION]).toBe('eu'));
+  });
+});
+
+describe('the same key again, not stored yet', () => {
+  it('is stored before it is named', async () => {
+    stored.set(REF, 'one');
+    await launch([key('one', 'k1')], { a: { [REF]: 'one' } }, 'a');
+    refuse = true;
+    expect(await addKey(GEMINI, { values: { apiKey: 'k2' } })).toBe('failed');
+    expect(await addKey(GEMINI, { values: { apiKey: 'k2' } })).toBe('failed');
+    expect(stored.get(REF)).toBe('one');
+    refuse = false;
+    expect(await addKey(GEMINI, { values: { apiKey: 'k2' } })).toBe('done');
+    expect(vault.document.keys.map((k) => k.values.apiKey)).toEqual(['k1', 'k2']);
+    expect(stored.get(REF)).toBe(vault.document.keys[1].id);
+  });
+
+  it('keeps its plain copy after a move that failed', async () => {
+    stored.set('settings.gemini.apiKey', 'k1');
+    refuse = true;
+    await launch([]);
+    expect(entry().credentials.apiKey).toBe('k1');
+    expect(await addKey(GEMINI, { values: { apiKey: 'k1' } })).toBe('failed');
+    expect(stored.get('settings.gemini.apiKey')).toBe('k1');
+    expect(useKeyStore.getState().unsaved).toBe(true);
+    refuse = false;
+    expect(await landVault()).toBe(true);
+    expect(vault.document.keys.map((k) => k.values.apiKey)).toEqual(['k1']);
+    expect(stored.has('settings.gemini.apiKey')).toBe(false);
+  });
+});

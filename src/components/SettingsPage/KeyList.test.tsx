@@ -244,6 +244,41 @@ it("shows a Soniox key's region, and an address stays when only the key is repla
   expect(panel.getByLabelText('API key (optional)')).toHaveValue('');
 });
 
+it("offers the key's region when another was chosen on its own, and the switch brings it", async () => {
+  vault = memoryBackend({ version: 1, migrated: {}, keys: [{ id: 's1', place: 'soniox', values: { apiKey: 'soniox-states-key-0002' }, with: { region: 'us' } }] });
+  setVaultBackend(vault);
+  stored.set('settings.soniox.keyId', 's1');
+  usePresetStore.setState({ loaded: true, current: null, presets: [{ id: 'p', name: 'P', values: {} }], busy: false });
+  const p = PROVIDERS.find((x) => x.id === 'soniox')!;
+  await useProviderStore.getState().load(p);
+  render(<AccountsCategory locked={false} openedBy="provider:soniox" />);
+  const soniox = within(screen.getByRole('group', { name: 'Soniox' }));
+  expect(soniox.queryByRole('button', { name: /^Switch to/ })).toBeNull();
+  act(() => useProviderStore.getState().updateSettings(p, { region: 'eu' }));
+  fireEvent.click(soniox.getByRole('button', { name: 'Switch to United States' }));
+  await waitFor(() => expect(useProviderStore.getState().entries.soniox.settings).toMatchObject({ region: 'us' }));
+  expect(soniox.queryByRole('button', { name: /^Switch to/ })).toBeNull();
+});
+
+it('keeps the key of a service whose address alone is replaced, and shows which it is', async () => {
+  const p = PROVIDERS.find((x) => x.id === 'openai_compatible')!;
+  vault = memoryBackend({ version: 1, migrated: {}, keys: [{ id: 'c1', place: placeOf(p), values: { baseUrl: 'https://one.example/v1', apiKey: 'compatible-key-0000001' }, with: {} }] });
+  setVaultBackend(vault);
+  stored.set(keyRef(placeOf(p)), 'c1');
+  usePresetStore.setState({ loaded: true, current: null, presets: [{ id: 'p', name: 'P', values: {} }], busy: false });
+  await useProviderStore.getState().load(p);
+  render(<AccountsCategory locked={false} openedBy="provider:openai_compatible" />);
+  const service = screen.getByRole('group', { name: 'OpenAI-Compatible Service' });
+  fireEvent.click(within(service).getByRole('button', { name: /^Replace/ }));
+  const panel = within(within(service).getByRole('group', { name: /^Replace/ }));
+  expect(panel.getByLabelText('API key (optional)')).toHaveAttribute('placeholder', 'comp…0001');
+  expect(panel.getByRole('button', { name: 'Validate' })).toBeDisabled();
+  const address = panel.getByRole('textbox', { name: 'Address' });
+  fireEvent.change(address, { target: { value: 'https://two.example/v1' } });
+  fireEvent.keyDown(address, { key: 'Enter' });
+  await waitFor(() => expect(vault.document.keys[0].values).toEqual({ baseUrl: 'https://two.example/v1', apiKey: 'compatible-key-0000001' }));
+});
+
 describe('PresetChips', () => {
   it('shows two chips, then +2 with every name in its accessible name', () => {
     render(<PresetChips names={['a、b', 'c', 'd', 'e']} max={2} />);

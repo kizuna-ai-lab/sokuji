@@ -4,7 +4,7 @@
 // one line per key, with the presets that use it, and a field for another.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { addKey, chooseKey, isOnlyKey, presetsUsing, removeKey, replaceKey, saveKey, type KeyInput, type KeyResult } from '../../app/apiKeys';
+import { addKey, chooseKey, fitsSettings, isOnlyKey, presetsUsing, removeKey, replaceKey, saveKey, type KeyInput, type KeyResult } from '../../app/apiKeys';
 import { entryLabel } from '../../lib/keys/mask';
 import { placeOf, type KeyEntry } from '../../lib/keys/types';
 import { usePresetStore } from '../../lib/presets/store';
@@ -28,13 +28,15 @@ export interface KeyForm {
   onCheck(): Promise<void>;
 }
 
-export function KeyList({ provider, name, disabled, detail, renderForm, formRemoves = false, onCheck }: {
+export function KeyList({ provider, name, disabled, detail, switchTo, renderForm, formRemoves = false, onCheck }: {
   provider: AnyProvider;
   /** The account's name, for the list's. */
   name: string;
   disabled: boolean;
   /** What else tells a key apart: a Soniox key's region. */
   detail?(entry: KeyEntry): string;
+  /** Names the way back to the settings of the key in use, once others were chosen on their own: its region. */
+  switchTo?(entry: KeyEntry): string;
   renderForm(form: KeyForm): ReactNode;
   /** The form of the key in use has a Remove of its own. */
   formRemoves?: boolean;
@@ -49,6 +51,7 @@ export function KeyList({ provider, name, disabled, detail, renderForm, formRemo
   const current = usePresetStore((s) => s.current);
   const busy = usePresetStore((s) => s.busy);
   const readiness = useProviderStore((s) => s.readiness[provider.id]);
+  const settings = useProviderStore((s) => s.entries[provider.id]?.settings);
   const [panel, setPanel] = useState<{ kind: 'replace' | 'remove'; id: string } | null>(null);
 
   const off = disabled || busy;
@@ -122,6 +125,9 @@ export function KeyList({ provider, name, disabled, detail, renderForm, formRemo
                   <KeyAction kind="remove" label={label(entry)} disabled={off} onClick={() => setPanel({ kind: 'remove', id: entry.id })} />
                 </span>
               </div>
+              {used && switchTo && !fitsSettings(provider, entry, settings) && (
+                <button type="button" className="key-list__button" disabled={off} onClick={() => void choose(entry.id)}>{switchTo(entry)}</button>
+              )}
               {used && readiness?.state === 'not-ready' && (
                 <div className="validation-message error">{noticeText(t, { code: readiness.code, params: readiness.params, message: readiness.reason })}</div>
               )}

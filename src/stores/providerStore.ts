@@ -79,9 +79,12 @@ export interface ProviderStore {
   updateSettings(p: AnyProvider, patch: Readonly<Record<string, unknown>>): void;
   /**
    * Makes `change`, which has another key be in use (or changes the one in use), with the settings that go with that key:
-   * `p`'s entry never shows one without the other. The settings are written as `updateSettings` writes them.
+   * `p`'s entry never shows one without the other. The settings are not written: `storeSettings` does that, once
+   * the key is stored.
    */
   changeWithKey(p: AnyProvider, patch: Readonly<Record<string, unknown>>, change: () => void): void;
+  /** Writes these settings as they are shown; answers whether they are stored. */
+  storeSettings(p: AnyProvider, fields: readonly string[]): Promise<boolean>;
   setPair(p: AnyProvider, pair: LanguagePair): void;
   /**
    * Writes again every value whose last write did not land, then waits for
@@ -343,6 +346,24 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
     }
   };
 
+  /** Shows settings of `p` as edited; writes nothing. */
+  const showEdited = (p: AnyProvider, patch: Readonly<Record<string, unknown>>): void => {
+    const entry = loaded(p);
+    const settings = { ...(entry.settings as Record<string, unknown>), ...patch };
+    // New settings can change the languages on offer: the pair shown follows them, and the intent is not written (spec §5).
+    const pair = derive(p, settings);
+    put(p, { settings, credentials: entry.credentials, pair });
+    for (const { fields } of editedSinceReload) {
+      let mine = fields.get(p.id);
+      if (!mine) fields.set(p.id, (mine = new Set()));
+      for (const field of Object.keys(patch)) mine.add(field);
+    }
+    // The answer holds while the check would read the same inputs (ruling 9): no field it reads was edited, and, for a check that reads it, the run's pair did not move.
+    const touched = p.checkReads === undefined || Object.keys(patch).some((field) => p.checkReads!.includes(field));
+    const moved = readsDirection(p) && (pair.source !== entry.pair.source || pair.target !== entry.pair.target);
+    if (touched || moved) forgetReadiness(p);
+  };
+
   /** The settings that change with the key while `changeWithKey` changes it. */
   let withKey: { id: string; patch: Readonly<Record<string, unknown>> } | null = null;
 
@@ -473,21 +494,8 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
     },
 
     updateSettings(p, patch) {
-      const entry = loaded(p);
-      const settings = { ...(entry.settings as Record<string, unknown>), ...patch };
-      // New settings can change the languages on offer: the pair shown follows them, and the intent is not written (spec §5).
-      const pair = derive(p, settings);
-      put(p, { settings, credentials: entry.credentials, pair });
+      showEdited(p, patch);
       for (const [field, value] of Object.entries(patch)) write(storageKey(p, field), value);
-      for (const { fields } of editedSinceReload) {
-        let mine = fields.get(p.id);
-        if (!mine) fields.set(p.id, (mine = new Set()));
-        for (const field of Object.keys(patch)) mine.add(field);
-      }
-      // The answer holds while the check would read the same inputs (ruling 9): no field it reads was edited, and, for a check that reads it, the run's pair did not move.
-      const touched = p.checkReads === undefined || Object.keys(patch).some((field) => p.checkReads!.includes(field));
-      const moved = readsDirection(p) && (pair.source !== entry.pair.source || pair.target !== entry.pair.target);
-      if (touched || moved) forgetReadiness(p);
     },
 
     changeWithKey(p, patch, change) {
@@ -497,7 +505,14 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       } finally {
         withKey = null;
       }
-      if (get().entries[p.id] && Object.keys(patch).length > 0) get().updateSettings(p, patch);
+      if (get().entries[p.id] && Object.keys(patch).length > 0) showEdited(p, patch);
+    },
+
+    async storeSettings(p, fields) {
+      const shown = get().entries[p.id]?.settings as Record<string, unknown> | undefined;
+      if (!shown || fields.length === 0) return true;
+      for (const field of fields) write(storageKey(p, field), shown[field]);
+      return get().flush(p, fields);
     },
 
     setPair(p, pair) {
