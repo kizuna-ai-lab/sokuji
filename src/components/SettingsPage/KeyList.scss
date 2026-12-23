@@ -13,19 +13,21 @@
   border-radius: vars.$radius-md;
   background: vars.$bg-surface;
 
-  &__line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 34px; }
+  &__line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 26px; padding: 4px 0; }
   &__choice {
     display: inline-flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer;
     input { flex: none; margin: 0; accent-color: vars.$color-primary; &:focus-visible { @include vars.focus-ring; } }
   }
   &__detail { font-size: 12px; color: vars.$text-secondary; }
   &__used {
-    display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; margin-inline-start: auto; min-width: 0;
+    display: inline-flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 5px; min-width: 0;
     &--none { font-size: 12px; color: vars.$text-muted; }
   }
-  // The key in use by no preset has no chips: its buttons keep to the end all the same.
-  &__actions { display: inline-flex; gap: 12px; }
-  &__choice + &__actions { margin-inline-start: auto; }
+  // At the end of the line, also on a line of their own in a narrow window.
+  &__actions { display: inline-flex; gap: 12px; margin-inline-start: auto; }
+  // The field gives way before the button leaves the box; too short to type in, the button goes under it.
+  .api-key-input-group { flex-wrap: wrap; }
+  .api-key-input { flex: 1 1 140px; min-width: 0; }
   &__action {
     padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: vars.$text-secondary; cursor: pointer;
     &:hover:not(:disabled) { color: vars.$text-primary; text-decoration: underline; text-underline-offset: 2px; }
