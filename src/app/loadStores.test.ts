@@ -39,6 +39,8 @@ import { registerPresentProviders } from '../lib/plan/present';
 import type { AnyProvider } from '../lib/provider/types';
 import { presentProviders } from '../providers/registry';
 import useLogStore from '../stores/logStore';
+import { setVaultBackend } from '../services/vault/backend';
+import { memoryBackend } from '../services/vault/memoryBackend';
 import { useKeyStore } from '../stores/keyStore';
 import { useProviderStore } from '../stores/providerStore';
 import { runsOn } from '../stores/lineUpStore.testing';
@@ -104,7 +106,27 @@ describe('loadSessionStores', () => {
     useSegmentationStore.setState({ refresh: vi.fn(async () => {}) });
     stored.set('settings.gemini.apiKey', 'gm-old');
     await loadSessionStores();
+    await vi.waitFor(() => expect(useKeyStore.getState().document.keys).toHaveLength(1));
     expect(useKeyStore.getState().document.keys).toEqual([expect.objectContaining({ place: 'gemini', values: { apiKey: 'gm-old' } })]);
+  });
+
+  it("is not held up by a system that has not answered for the keys: neither the launch, nor an own-key line-up's word list", async () => {
+    useSegmentationStore.setState({ refresh: vi.fn(async () => {}) });
+    const { load } = useWordList.getState();
+    const words = vi.fn(load);
+    useWordList.setState({ load: words });
+    const waiting = { ...memoryBackend(), read: () => new Promise<never>(() => {}) };
+    setVaultBackend(waiting);
+    stored.set('settings.gemini.apiKey', 'gm-old');
+    await loadSessionStores();
+    expect(words).toHaveBeenCalledTimes(1);
+
+    setVaultBackend({ ...waiting });
+    useLineUpStore.setState({ lineUp: null, stored: false, unstoredProvider: null, locked: false });
+    stored.set('settings.common.provider', 'openai');
+    void loadSessionStores();
+    await vi.waitFor(() => expect(words).toHaveBeenCalledTimes(2));
+    useWordList.setState({ load });
   });
 
   it('loads the stored push key, and Space in place of one a hold cannot take', async () => {

@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "Impossibile leggere le chiavi salvate: il portachiavi del sistema è bloccato o l'accesso è stato negato. Le chiavi ci sono ancora.",
+      "vaultUnsaved": "L'ultima modifica alle chiavi non è stata salvata. Se chiudi Sokuji adesso, andrà persa.",
       "vaultRetry": "Riprova",
       "vaultUnprotected": "Questo computer non ha un portachiavi, quindi le chiavi salvate qui non sono protette dal sistema.",
       "addKey": "Aggiungi chiave",

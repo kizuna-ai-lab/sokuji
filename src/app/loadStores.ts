@@ -115,9 +115,11 @@ export async function loadSessionStores(): Promise<void> {
   // store's own load landing, a choice on the settings page) still gets every provider it names loaded. A load
   // under way is shared with the launch's own below, so no provider is loaded twice.
   watchLineUpProviders(offered);
+  // Every service's keys, those nobody opens and those this device does not offer included: none stays in the plain
+  // settings. Not waited for: the system may be asking the user to unlock its keychain. A provider's own load waits.
+  void migrateAll(PROVIDERS);
   const loads: Array<[string, () => Promise<void>]> = [
-    // Every service's, those nobody opens and those this device does not offer included: no key stays in the plain settings.
-    ['saved keys', () => migrateAll(PROVIDERS)],
+    ['word list', () => useWordList.getState().load()],
     ['turn mode', () => loadTurnMode(service)],
     ['turn detection', () => loadTurnDetection(service)],
     ['routing switches', () => useRoutingStore.getState().load()],
@@ -141,11 +143,6 @@ export async function loadSessionStores(): Promise<void> {
       reportWarning('AppSession', `Loading the ${what} failed: ${describeCause(error)}`, { cause: error, dedupeKey: `load:${what}` });
     }
   }));
-  try {
-    await useWordList.getState().load();
-  } catch (error) {
-    reportWarning('AppSession', `Loading the word list failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'load:words' });
-  }
 }
 
 /** The providers whose custom voice belongs to an account or a key, checked again after a preset is applied. */

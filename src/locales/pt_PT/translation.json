@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "Não foi possível ler as chaves guardadas: o porta-chaves do sistema está bloqueado ou o acesso foi recusado. As chaves continuam lá.",
+      "vaultUnsaved": "Não foi possível guardar a última alteração às chaves. Se fechar o Sokuji agora, perde-se.",
       "vaultRetry": "Tentar novamente",
       "vaultUnprotected": "Este computador não tem um porta-chaves, por isso as chaves guardadas aqui não são protegidas pelo sistema.",
       "addKey": "Adicionar chave",

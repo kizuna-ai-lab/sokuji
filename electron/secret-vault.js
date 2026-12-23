@@ -13,7 +13,7 @@
 const path = require('node:path');
 
 const FILE = 'secrets.bin';
-const ASIDE = 'secrets.unreadable.bin';
+const ASIDE = 'secrets.unreadable';
 const MAX_TEXT_LENGTH = 1024 * 1024;
 
 const REFUSED = Object.freeze({ ok: false, error: 'This window may not read or store keys.' });
@@ -31,7 +31,8 @@ function setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platf
     const bytes = await safeStorage.encryptStringAsync(text);
     const temporary = `${file}.tmp`;
     try {
-      await fs.writeFile(temporary, bytes, { mode: 0o600 });
+      // On disk before it takes the place of the old one: the plain copies are removed right after.
+      await fs.writeFile(temporary, bytes, { mode: 0o600, flush: true });
       await fs.rename(temporary, file);
     } catch (error) {
       await fs.rm(temporary, { force: true }).catch(() => {});
@@ -52,6 +53,14 @@ function setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platf
       return { state: 'ok', text: result, stale: shouldReEncrypt === true };
     } catch {
       return { state: 'unreadable' };
+    }
+  };
+
+  /** A name nothing has: a file set aside before may be the only copy of its keys. */
+  const freeAside = async () => {
+    for (let n = 1; ; n++) {
+      const name = path.join(dir, `${ASIDE}${n === 1 ? '' : `-${n}`}.bin`);
+      if (await fs.access(name).then(() => false, () => true)) return name;
     }
   };
 
@@ -85,7 +94,7 @@ function setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platf
           await store(text);
           return { ok: true };
         }
-        const aside = path.join(dir, ASIDE);
+        const aside = await freeAside();
         const moved = await fs.rename(file, aside).then(() => true, (error) => {
           if (error && error.code === 'ENOENT') return false;
           throw error;

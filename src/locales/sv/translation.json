@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "Dina sparade nycklar kunde inte läsas: systemets nyckelring är låst eller nekade åtkomst. De finns kvar.",
+      "vaultUnsaved": "Din senaste ändring av nycklarna kunde inte sparas. Om du stänger Sokuji nu går den förlorad.",
       "vaultRetry": "Försök igen",
       "vaultUnprotected": "Den här datorn har ingen nyckelring, så nycklarna som sparas här skyddas inte av systemet.",
       "addKey": "Lägg till nyckel",

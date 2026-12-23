@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "Nie udało się odczytać zapisanych kluczy: systemowy pęk kluczy jest zablokowany lub odmówił dostępu. Klucze nadal tam są.",
+      "vaultUnsaved": "Nie udało się zapisać ostatniej zmiany kluczy. Jeśli teraz zamkniesz Sokuji, zostanie utracona.",
       "vaultRetry": "Ponów",
       "vaultUnprotected": "Ten komputer nie ma pęku kluczy, więc zapisane tu klucze nie są chronione przez system.",
       "addKey": "Dodaj klucz",

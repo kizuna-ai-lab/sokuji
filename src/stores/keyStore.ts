@@ -17,15 +17,23 @@ export interface KeyStoreState {
   state: 'loading' | 'ok' | 'unreadable';
   protection: VaultProtection | null;
   document: VaultDocument;
+  /** A change of the user's could not be stored: it is lost when the app closes, unless a later try stores it. */
+  unsaved: boolean;
   /** By place, the id of the entry in use, '' for none; absent until read. One that names no entry is no key, never another. */
   refs: Readonly<Record<string, string>>;
 }
 
-const INITIAL: KeyStoreState = { state: 'loading', protection: null, document: EMPTY_VAULT, refs: {} };
+const INITIAL: KeyStoreState = { state: 'loading', protection: null, document: EMPTY_VAULT, unsaved: false, refs: {} };
 
 export const useKeyStore = create<KeyStoreState>()(() => INITIAL);
 
 type Change = (document: VaultDocument) => VaultDocument;
+interface ChangeOptions {
+  /** What has to follow once the change is stored, whichever try stored it; answers whether it did. Tried again with the next change. */
+  after?(): Promise<boolean>;
+  /** Nothing is lost when it is not stored: what it was made from is still kept elsewhere. */
+  safe?: boolean;
+}
 
 /** The Web Locks name every open copy of the app takes to change the vault. Never held together with the presets' lock. */
 const VAULT_LOCK = 'sokuji.secretVault';
@@ -39,7 +47,9 @@ let loading: Promise<void> | null = null;
 /** The document as last read or written. */
 let stored = EMPTY_VAULT;
 /** Changes that have not landed, in order: shown, and written together. */
-let pending: Change[] = [];
+let pending: Array<ChangeOptions & { change: Change }> = [];
+/** What still has to follow changes that were stored. */
+let following: Array<() => Promise<boolean>> = [];
 let queue: Promise<unknown> = Promise.resolve();
 const refLoads = new Map<string, Promise<string>>();
 /** The places whose key was never chosen on this computer: the only entry there is, when there is one, is taken. */
@@ -55,6 +65,7 @@ function ownBackend(): VaultBackend {
     loading = null;
     stored = EMPTY_VAULT;
     pending = [];
+    following = [];
     queue = Promise.resolve();
     refLoads.clear();
     unchosen.clear();
@@ -71,7 +82,7 @@ function serially<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-const show = () => useKeyStore.setState({ document: pending.reduce((document, change) => change(document), stored) });
+const show = () => useKeyStore.setState({ document: pending.reduce((document, { change }) => change(document), stored) });
 
 /** Reads the vault and shows it, then takes the only entry of each place nothing was chosen for. */
 async function readVault(): Promise<void> {
@@ -173,7 +184,7 @@ export function setRef(place: string, id: string): Promise<boolean> {
 
 /** Every change that has not landed, written over what is stored now. */
 async function land(): Promise<boolean> {
-  if (pending.length === 0) return true;
+  if (pending.length === 0) return follow();
   const own = ownBackend();
   const batch = [...pending];
   try {
@@ -183,7 +194,7 @@ async function land(): Promise<boolean> {
       // Only what the page shows as unreadable is replaced: the user entered a key all the same.
       if (unreadable && useKeyStore.getState().state !== 'unreadable') throw new Error('the stored keys could not be read');
       const before = unreadable ? EMPTY_VAULT : read.document;
-      const next = batch.reduce((document, change) => change(document), before);
+      const next = batch.reduce((document, { change }) => change(document), before);
       await own.write(next, before, unreadable ? { replaceUnreadable: true } : undefined);
       if (own === backend) stored = next;
     };
@@ -191,19 +202,32 @@ async function land(): Promise<boolean> {
     await (locks ? locks.request(VAULT_LOCK, write) : write());
   } catch (error) {
     report('Could not store the keys', error);
+    if (own === backend) useKeyStore.setState({ unsaved: pending.some((p) => !p.safe) });
     return false;
   }
   if (own !== backend) return true;
   pending = pending.slice(batch.length);
+  following.push(...batch.flatMap((p) => (p.after ? [p.after] : [])));
+  useKeyStore.setState({ unsaved: false });
   if (useKeyStore.getState().state !== 'ok') await readVault();
   else show();
-  return true;
+  return follow();
+}
+
+/** Does what has to follow the changes stored so far; what fails is tried again with the next change. */
+async function follow(): Promise<boolean> {
+  const steps = following;
+  following = [];
+  const failed: typeof steps = [];
+  for (const step of steps) if (!await step()) failed.push(step);
+  following = [...failed, ...following];
+  return failed.length === 0;
 }
 
 /** Changes the vault: shown at once; answers whether it was stored. */
-export function changeVault(change: Change): Promise<boolean> {
+export function changeVault(change: Change, options: ChangeOptions = {}): Promise<boolean> {
   ownBackend();
-  pending.push(change);
+  pending.push({ ...options, change });
   show();
   return serially(land);
 }

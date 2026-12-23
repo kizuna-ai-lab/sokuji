@@ -102,6 +102,15 @@ describe('an unreadable file', () => {
     expect((await vault.read()).text).toBe(TEXT);
   });
 
+  it('is kept aside beside one kept before', async () => {
+    writeFileSync(file, 'first');
+    await setup().write({ text: TEXT, replaceUnreadable: true });
+    writeFileSync(file, 'second');
+    expect(await setup().write({ text: TEXT, replaceUnreadable: true })).toEqual({ ok: true });
+    expect(readFileSync(join(dir, 'secrets.unreadable.bin'), 'utf8')).toBe('first');
+    expect(readFileSync(join(dir, 'secrets.unreadable-2.bin'), 'utf8')).toBe('second');
+  });
+
   it('goes back to its place when what would replace it cannot be stored', async () => {
     const failing = systemStorage({ encryptStringAsync: async () => { throw new Error('denied'); } });
     expect((await setup({ safeStorage: failing }).write({ text: TEXT, replaceUnreadable: true })).ok).toBe(false);

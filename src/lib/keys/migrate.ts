@@ -40,6 +40,12 @@ async function readOld(p: AnyProvider): Promise<Record<string, string>> {
   return values;
 }
 
+async function hasOldValues(p: AnyProvider): Promise<boolean> {
+  const service = ServiceFactory.getSettingsService();
+  for (const key of oldCredentialKeys(p)) if (await service.getSetting<unknown>(key, undefined, { strict: true }) !== undefined) return true;
+  return false;
+}
+
 async function readBound(p: AnyProvider): Promise<Record<string, unknown>> {
   const service = ServiceFactory.getSettingsService();
   const bound: Record<string, unknown> = {};
@@ -70,7 +76,11 @@ async function move(p: AnyProvider, backend: VaultBackend): Promise<void> {
   if (state !== 'ok') return;
   if (!backend.removesOld && place in document.migrated) return;
   const values = await readOld(p);
-  if (Object.keys(values).length === 0) return;
+  if (Object.keys(values).length === 0) {
+    // Cleared since, or empty: an older copy that is not in use goes too.
+    if (backend.removesOld && await hasOldValues(p)) await removeOldValues(p);
+    return;
+  }
   const bound = await readBound(p);
   await loadRef(place);
 
@@ -82,7 +92,7 @@ async function move(p: AnyProvider, backend: VaultBackend): Promise<void> {
     ...d,
     migrated: { ...d.migrated, [place]: entry.id },
     keys: d.keys.some((k) => k.id === entry.id) ? d.keys : [...d.keys, entry],
-  }));
+  }), { safe: true });
   // Another key in use stays, except where the plain value is the newer one: an older version of the desktop app wrote it.
   const takes = backend.removesOld || entryOf(place) === null;
   if (!landed) {

@@ -34,6 +34,15 @@ remove) across the vault, the provider settings and the presets; every screen go
 - Switching to a preset whose Soniox key is of another region: region, key and voice agree (Task 2).
 - Leaving the field with a key typed but not validated: nothing is stored, and the text stays while the row is open (Task 4).
 
+## From part 1's review
+
+- An entry's `with` is as it was when the entry was made: changing `authMode` or the Soniox region on its own must update
+  the entry in use too (Task 2).
+- Clearing a field and pasting makes a new id, so another computer that names the old one shows no key. Saving on
+  confirmation (Task 3) ends that; check it.
+- Extension: a key typed on a computer that has not updated, after another one migrated, is not taken over when it
+  updates. Offer it as a second entry if that can be told apart from an older copy.
+
 ---
 
 ### Task 1: The reference is part of a preset

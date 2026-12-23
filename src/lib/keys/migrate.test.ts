@@ -8,7 +8,7 @@ vi.mock('../../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsS
 
 import { setVaultBackend, type VaultBackend } from '../../services/vault/backend';
 import { memoryBackend } from '../../services/vault/memoryBackend';
-import { useKeyStore } from '../../stores/keyStore';
+import { landVault, useKeyStore } from '../../stores/keyStore';
 import { useProviderStore } from '../../stores/providerStore';
 import useLogStore from '../../stores/logStore';
 import { PROVIDERS } from '../../providers/registry';
@@ -82,6 +82,45 @@ describe('a key stored plainly before', () => {
     expect(vault.document.keys).toHaveLength(1);
     expect(stored.get('settings.openai.keyId')).toBe(vault.document.keys[0].id);
     expect(stored.has('settings.openai.apiKey')).toBe(false);
+  });
+
+  it.each(['write', 'removal'] as const)('never comes back over the key that replaced it, after the %s failed', async (step) => {
+    stored.set('settings.openai.apiKey', 'sk-old');
+    let refuse = true;
+    launch(step === 'write' ? { write: async (next, before) => { if (refuse) throw new Error('denied'); await vault.write(next, before); } } : {});
+    if (step === 'removal') removeSettings.mockImplementationOnce(async () => ({ success: false, error: 'denied' }));
+    await load('openai');
+    refuse = false;
+    useProviderStore.getState().setCredential(byId('openai'), 'apiKey', 'sk-new');
+    expect(await useProviderStore.getState().flush()).toBe(true);
+    expect([...stored.values()]).not.toContain('sk-old');
+    launch();
+    expect(await load('openai')).toEqual({ apiKey: 'sk-new' });
+    expect(vault.document.keys).toHaveLength(1);
+  });
+
+  it('never comes back when the replacement lands only on a later try', async () => {
+    stored.set('settings.openai.apiKey', 'sk-old');
+    let refuse = true;
+    launch({ write: async (next, before) => { if (refuse) throw new Error('denied'); await vault.write(next, before); } });
+    await load('openai');
+    expect(useKeyStore.getState().unsaved).toBe(false); // the old copy is still there: nothing is lost
+    useProviderStore.getState().setCredential(byId('openai'), 'apiKey', 'sk-new');
+    await vi.waitFor(() => expect(useKeyStore.getState().unsaved).toBe(true));
+    refuse = false;
+    expect(await landVault()).toBe(true);
+    expect(useKeyStore.getState().unsaved).toBe(false);
+    launch();
+    expect(await load('openai')).toEqual({ apiKey: 'sk-new' });
+    expect(vault.document.keys).toHaveLength(1);
+  });
+
+  it('kept under an older name goes too when the shared one was cleared', async () => {
+    stored.set('settings.openai.apiKey', '');
+    stored.set('settings.openaiLive.apiKey', 'sk-older');
+    expect(await load('openai')).toEqual({ apiKey: '' });
+    expect(vault.document.keys).toEqual([]);
+    expect(stored.has('settings.openaiLive.apiKey')).toBe(false);
   });
 
   it('is never named in a report', async () => {

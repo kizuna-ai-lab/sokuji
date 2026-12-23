@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { EMPTY_VAULT } from '../../lib/keys/types';
 import { setVaultBackend, type VaultProtection, type VaultRead } from '../../services/vault/backend';
 import { memoryBackend } from '../../services/vault/memoryBackend';
-import { loadVault } from '../../stores/keyStore';
+import { changeVault, loadVault } from '../../stores/keyStore';
 import { VaultNotice } from './VaultNotice';
 
 let read: VaultRead;
@@ -22,6 +22,19 @@ describe('the notice about the saved keys', () => {
     read = ok('os');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  });
+
+  it('says that a change was not stored, and goes once Try again stores it', async () => {
+    read = ok('none');
+    let refuse = true;
+    setVaultBackend({ ...memoryBackend(), read: async () => read, write: async () => { if (refuse) throw new Error('denied'); } });
+    await loadVault();
+    expect(await changeVault((d) => d)).toBe(false);
+    render(<VaultNotice />);
+    expect(screen.getByRole('status')).toHaveTextContent('Your last change to the keys could not be saved. If you close Sokuji now, it is lost.');
+    refuse = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('This computer has no keyring'));
   });
 
   it('says when nothing protects them', async () => {
@@ -43,7 +56,7 @@ describe('the notice about the saved keys', () => {
     const root = 'src/locales';
     for (const lang of readdirSync(root).filter((f) => statSync(`${root}/${f}`).isDirectory())) {
       const c = JSON.parse(readFileSync(`${root}/${lang}/translation.json`, 'utf8'));
-      for (const text of [c.settingsPage.accounts.vaultUnreadable, c.settingsPage.accounts.vaultRetry, c.settingsPage.accounts.vaultUnprotected, c.setup.credentials.ownKeyDescExtension]) {
+      for (const text of [c.settingsPage.accounts.vaultUnreadable, c.settingsPage.accounts.vaultUnsaved, c.settingsPage.accounts.vaultRetry, c.settingsPage.accounts.vaultUnprotected, c.setup.credentials.ownKeyDescExtension]) {
         expect(text, lang).toEqual(expect.any(String));
       }
     }

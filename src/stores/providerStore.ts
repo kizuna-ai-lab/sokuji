@@ -22,6 +22,7 @@ import { keyRef, placeOf, type KeyEntry } from '../lib/keys/types';
 import { persistSetting } from '../services/persistSetting';
 import type { GetSettingOptions } from '../services/interfaces/ISettingsService';
 import { ServiceFactory } from '../services/ServiceFactory';
+import { vaultBackend } from '../services/vault/backend';
 import { changeVault, entryOf, landVault, loadRef, loadVault, setRef, useKeyStore, type KeyStoreState } from './keyStore';
 import { localModels } from './localModels';
 import { nativeModels } from './nativeModels';
@@ -505,7 +506,10 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
         };
         track(label, () => changeVault((d) => (d.keys.some((k) => k.id === id)
           ? { ...d, keys: d.keys.map((k) => (k.id === id ? { ...k, values: { ...k.values, [key]: value } } : k)) }
-          : { ...d, keys: [...d.keys, made] })), landVault);
+          : { ...d, keys: [...d.keys, made] }), {
+          // The migration may have stopped short of these; left there, the next launch would put the old key back in use.
+          after: async () => !vaultBackend().removesOld || entryOf(place)?.id !== id || (await setRef(place, id) && removeOldValues(p)),
+        }), landVault);
         if (isNew) track(keyRef(place), () => setRef(place, id));
         return;
       }

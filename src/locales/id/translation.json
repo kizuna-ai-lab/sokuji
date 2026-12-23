@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "Kunci yang tersimpan tidak dapat dibaca: rantai kunci sistem terkunci atau menolak akses. Kuncinya masih ada.",
+      "vaultUnsaved": "Perubahan terakhir Anda pada kunci tidak dapat disimpan. Jika Anda menutup Sokuji sekarang, perubahan itu akan hilang.",
       "vaultRetry": "Coba lagi",
       "vaultUnprotected": "Komputer ini tidak memiliki rantai kunci, jadi kunci yang disimpan di sini tidak dilindungi oleh sistem.",
       "addKey": "Tambahkan kunci",

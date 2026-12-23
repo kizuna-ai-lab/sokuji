@@ -70,8 +70,8 @@ unknown version, or a damaged one, is never written over.
   `basic_text`. With `none` the Accounts page says that this computer has no keyring and the keys are not protected.
 - `unreadable` (keychain locked or refused, another system account): the page says so and offers Try again. Nothing is
   written over. When the user enters a key anyway, the unreadable file is renamed to `secrets.unreadable.bin` first, and
-  back if the new one cannot be stored. A write that fails leaves the key shown and in use for this launch, is logged
-  without its value, and is tried again with the next change.
+  back if the new one cannot be stored. A write that fails leaves the key shown and in use for this launch; the page says it
+  is not stored and offers Try again.
 
 ### Extension
 

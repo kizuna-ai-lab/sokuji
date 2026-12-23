@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "No se pudieron leer tus claves guardadas: el llavero del sistema está bloqueado o se denegó el acceso. Siguen ahí.",
+      "vaultUnsaved": "No se pudo guardar tu último cambio en las claves. Si cierras Sokuji ahora, se perderá.",
       "vaultRetry": "Reintentar",
       "vaultUnprotected": "Este ordenador no tiene llavero, así que el sistema no protege las claves guardadas aquí.",
       "addKey": "Añadir clave",
