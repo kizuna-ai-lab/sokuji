@@ -86,8 +86,10 @@ describe('the user\'s choice', () => {
     await loadVault();
     let open!: () => void;
     getSetting.mockImplementationOnce(async (k: string, def: unknown) => {
+      // What was stored when the read began: the choice made meanwhile is newer.
+      const value = stored.has(k) ? stored.get(k) : def;
       await new Promise<void>((resolve) => { open = resolve; });
-      return stored.has(k) ? stored.get(k) : def;
+      return value;
     });
     const loading = loadRef('gemini');
     await vi.waitFor(() => expect(open).toBeDefined());
