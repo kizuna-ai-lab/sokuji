@@ -119,11 +119,14 @@ At launch, before any provider entry loads, for each place not in `migrated`:
 
 1. Read the old values as `readProvider` does now, `storedAt.fallbacks` included.
 2. Write an entry with them and `migrated[place]`; read the document back and compare.
-3. Only when equal: write `settings.<place>.keyId`, and give every preset that lacks it this reference and the `authMode`
-   or `region` in effect.
+3. Only when equal: write `settings.<place>.keyId`.
 4. Desktop: remove the old plain values, the fallbacks' too. Extension: leave the ones in `sync` for this version, so a
    computer that has not updated keeps its key; the next version removes them. Removing a key in the app removes its
    `sync` copy at once.
+
+Presets made before this (second pull request): when the preset list loads, one that has no `keyId` for a place gets the
+entry `migrated[place]` names, with that entry's `with`. It needs no key of its own version, so it does not matter which
+of the two pull requests a development build ran first.
 
 Each step can run again: a launch cut short repeats what is missing. A failed step keeps the old values, reports once,
 and this launch uses the old values. An older version of the app does not see migrated keys: a downgrade needs them
