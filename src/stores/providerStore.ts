@@ -78,6 +78,11 @@ export interface ProviderStore {
    */
   reload(): Promise<void>;
   updateSettings(p: AnyProvider, patch: Readonly<Record<string, unknown>>): void;
+  /**
+   * Makes `change`, which has another key be in use (or changes the one in use), with the settings that go with that key:
+   * `p`'s entry never shows one without the other. The settings are written as `updateSettings` writes them.
+   */
+  changeWithKey(p: AnyProvider, patch: Readonly<Record<string, unknown>>, change: () => void): void;
   setCredential(p: AnyProvider, key: string, value: string): void;
   setPair(p: AnyProvider, pair: LanguagePair): void;
   /**
@@ -344,6 +349,9 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
     }
   };
 
+  /** The settings that change with the key while `changeWithKey` changes it. */
+  let withKey: { id: string; patch: Readonly<Record<string, unknown>> } | null = null;
+
   // Another key is in use, or the one in use changed (through another service of its place, or on another computer).
   useKeyStore.subscribe((now, before) => {
     // Not read yet: there is nothing to say about any key.
@@ -354,7 +362,8 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       const values = credentialsOf(p, now);
       const was = credentialsOf(p, before);
       if (p.credentials.keys.every((k) => values[k] === was[k] || values[k] === entry.credentials[k])) continue;
-      put(p, { ...entry, credentials: { ...entry.credentials, ...values } });
+      const settings = withKey?.id === p.id ? { ...(entry.settings as Record<string, unknown>), ...withKey.patch } : entry.settings;
+      put(p, { settings, credentials: { ...entry.credentials, ...values }, pair: settings === entry.settings ? entry.pair : derive(p, settings) });
       forgetReadiness(p);
     }
   });
@@ -485,6 +494,16 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       const touched = p.checkReads === undefined || Object.keys(patch).some((field) => p.checkReads!.includes(field));
       const moved = readsDirection(p) && (pair.source !== entry.pair.source || pair.target !== entry.pair.target);
       if (touched || moved) forgetReadiness(p);
+    },
+
+    changeWithKey(p, patch, change) {
+      withKey = { id: p.id, patch };
+      try {
+        change();
+      } finally {
+        withKey = null;
+      }
+      if (get().entries[p.id] && Object.keys(patch).length > 0) get().updateSettings(p, patch);
     },
 
     setCredential(p, key, value) {

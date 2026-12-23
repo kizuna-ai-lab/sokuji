@@ -24,6 +24,8 @@ type RegionChangeRequest = {
   auth?: AuthContext;
   /** Reports a pending hint the select change resolves (the list reports its own). */
   track?(e: AnalyticsEvents['region_recommendation']): void;
+  /** Changes the region itself, with what goes with it (a Soniox key); false: not now, and nothing changed. */
+  apply?(): boolean;
 };
 
 /** A throw anywhere in the path is recorded and the change does not happen: callers fire this without a `.catch`. */
@@ -49,7 +51,7 @@ async function changeRegion(r: RegionChangeRequest): Promise<boolean> {
 
   let changed: boolean;
   if (family === 'soniox') {
-    changed = await requestSonioxRegionChange(provider, from as SonioxRegion, to as SonioxRegion, r.auth);
+    changed = await requestSonioxRegionChange(provider, from as SonioxRegion, to as SonioxRegion, r.auth, r.apply);
   } else {
     await useProviderStore.getState().updateSettings(provider, { region: to });
     changed = true;
