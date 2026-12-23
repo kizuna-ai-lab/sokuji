@@ -340,6 +340,8 @@ export interface Provider<S, K extends { missing?: never } & object, C extends {
      * `settings.<fallback>.<field>`; always written to `settings.<key>.<field>`.
      */
     storedAt?: { key: string; fallbacks: readonly string[] };
+    /** The settings that only work with the key they were saved with (a region, an authentication mode): a saved key keeps them. */
+    boundSettings?: readonly string[];
   };
   /**
    * Can this provider start now: a network validation, model readiness, or

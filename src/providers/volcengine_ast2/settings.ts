@@ -79,6 +79,7 @@ const text = (v: unknown): string => (v === undefined || v === null ? '' : Strin
 
 export const ast2Credentials: Provider<Ast2Settings, Ast2Credentials, never>['credentials'] = {
   keys: ['appId', 'accessToken', 'apiKey'],
+  boundSettings: ['authMode'],
   fields: (s) => (s.authMode === 'apiKey' ? [API_KEY] : [APP_ID, ACCESS_TOKEN]),
   // `values` holds exactly the fields `fields(s)` shows, so its keys name the mode.
   read: (values): Ast2Credentials | CredentialsMissing => {
