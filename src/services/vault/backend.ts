@@ -3,6 +3,9 @@
  * the extension, and plain `localStorage` in a page that is neither (development).
  */
 import type { VaultDocument } from '../../lib/keys/types';
+import { isElectron, isExtension } from '../../utils/environment';
+import { desktopBackend } from './desktopBackend';
+import { extensionBackend } from './extensionBackend';
 import { plainBackend } from './plainBackend';
 
 /** What protects the vault: the system; nothing (a Linux without a keyring); the browser's storage, synced with the account; a development page's plain storage. */
@@ -30,8 +33,15 @@ export interface VaultBackend {
 
 let current: VaultBackend | null = null;
 
+function pick(): VaultBackend {
+  const bridge = window.electron;
+  if (isElectron() && typeof bridge?.invoke === 'function') return desktopBackend((channel, data) => bridge.invoke(channel, data));
+  if (isExtension()) return extensionBackend();
+  return plainBackend();
+}
+
 export function vaultBackend(): VaultBackend {
-  current ??= plainBackend();
+  current ??= pick();
   return current;
 }
 

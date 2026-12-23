@@ -14,9 +14,12 @@ import { reportWarning, describeCause } from '../lib/diagnostics/report';
  */
 const LOCAL_AREA_KEYS: ReadonlySet<string> = new Set(['settings.words', 'settings.sessionBackground', 'soniox.voiceOnlyLease', 'settings.sessionPresets']);
 
+/** Which key a service uses (`lib/keys/types.ts`): a choice of this computer, as the presets that hold it are. */
+const KEY_REFERENCE = /^settings\.\w+\.keyId$/;
+
 /** The extension's storage area for `key`. */
 // @ts-ignore - Chrome API is defined in global scope for extensions
-const chromeArea = (key: string) => (LOCAL_AREA_KEYS.has(key) ? chrome.storage.local : chrome.storage.sync);
+const chromeArea = (key: string) => (LOCAL_AREA_KEYS.has(key) || KEY_REFERENCE.test(key) ? chrome.storage.local : chrome.storage.sync);
 
 export class SettingsService implements ISettingsService {
   private readonly usesChromeStorage: boolean;
