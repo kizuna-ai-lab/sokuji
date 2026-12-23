@@ -49,6 +49,19 @@ describe('SpeechOutcomes', () => {
     expect(said[3]).toEqual(['s4', 'played']);
   });
 
+  it('takes a clip that may be the end of the sentence before for a piece of both, once it does not play', () => {
+    const { clock, said, outcomes, queue, end } = setup();
+    queue(2); end('speaker:2:0');
+    clock.advance(PLAYED_GRACE_MS);
+    outcomes.queued('speaker', 4, () => 's4', 'speaker:none:0', 2);
+    end('speaker:none:0', 'dropped');
+    expect(said.slice(1)).toEqual([['s2', 'played'], ['s4', 'queued'], ['s2', 'partial'], ['s4', 'unsent']]);
+    outcomes.queued('speaker', 6, () => 's6', 'speaker:none:1', 4);
+    end('speaker:none:1');
+    clock.advance(PLAYED_GRACE_MS);
+    expect(said.slice(5)).toEqual([['s6', 'queued'], ['s6', 'played']]);
+  });
+
   it('gives a clip playback could not take to its own sentence, though an earlier one still plays', () => {
     const { clock, said, queue, end } = setup();
     queue(2, 0); queue(4, 1);

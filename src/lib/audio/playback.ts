@@ -180,10 +180,10 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
 
   // The clips were scheduled on a context that is gone. The indices (`counts`)
   // stay: L1's speech entries go on, so the next clip keeps its place.
-  const unsubscribeReset = graph.onReset(() => {
+  const unsubscribeReset = graph.onReset((at) => {
     // The queues before the stage: clips end in the order they came.
-    queues.speaker.clear(true);
-    queues.participant.clear(true);
+    queues.speaker.clear(at);
+    queues.participant.clear(at);
     stage.clear();
     replayQueue.clear();
     passthroughStream.clear();

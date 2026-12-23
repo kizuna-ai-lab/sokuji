@@ -21,7 +21,6 @@ export function useCarriedReviewFocus(ref: RefObject<HTMLElement | null>, oldest
     // One behind the subtitle takeover has no box: the takeover's bar takes it.
     if (oldest === undefined || !carryFocus || !el || el.checkVisibility?.() === false) return;
     carryFocus = false;
-    // The bar stays for the next sentence, and so does the button pressed.
-    if (!el.contains(document.activeElement)) el.focus();
+    el.focus();
   }, [oldest, ref]);
 }

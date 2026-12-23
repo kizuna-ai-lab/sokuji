@@ -108,11 +108,10 @@ export class ClipQueue<K extends string = string> implements QueueView<K> {
 
   /**
    * Stops what plays and drops what is queued. Counted every time, whether or not it held clips: a live queue's held karaoke ends here.
-   * `clockLost`: the clock the clips were scheduled on is gone, so how far the first one got is not known; it counts as cut.
+   * `at`: where the clock the clips were scheduled on stood, when the timeline runs on another one by now.
    */
-  clear(clockLost = false): void {
+  clear(at = this.timeline.now()): void {
     const clips = this.clips;
-    const now = this.timeline.now();
     this.clips = [];
     this.tail = 0;
     this.endedAt = 0;
@@ -121,7 +120,7 @@ export class ClipQueue<K extends string = string> implements QueueView<K> {
       clip.done = true;
       clip.stop();
     }
-    clips.forEach((clip, i) => this.ended(clip.key, (clockLost ? i === 0 : clip.at < now) ? 'cut' : 'dropped'));
+    for (const clip of clips) this.ended(clip.key, clip.at < at ? 'cut' : 'dropped');
     this.notify();
   }
 

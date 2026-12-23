@@ -92,12 +92,12 @@ describe('SpeechReviewBar', () => {
       expect(document.activeElement).toBe(input);
     });
 
-    it('stays on the button while the bar stays', () => {
+    it('leaves the button while the bar stays, so a second Enter decides nothing', () => {
       update([item(1), item(2)]);
       skipSpeech.mockImplementation(() => { update([item(2)]); });
-      render(<Panel />);
+      const { container } = render(<Panel />);
       key('Skip');
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Skip' }));
+      expect(document.activeElement).toBe(container.querySelector('section.speech-review'));
     });
   });
 

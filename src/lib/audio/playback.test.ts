@@ -21,7 +21,7 @@ function fakeGraph() {
   const routes: Edge[][] = [];
   const sinks: Array<Parameters<AudioGraph['setSinks']>[0]> = [];
   const shots: Array<{ audio: Float32Array; sampleRate: number; stopped: boolean; end: () => void }> = [];
-  const resets = new Set<() => void>();
+  const resets = new Set<(at: number) => void>();
   const graph: AudioGraph & { readonly suspended: number; readonly closed: number } = {
     timeline: (feed) => ({
       now: () => now,
@@ -57,7 +57,7 @@ function fakeGraph() {
     get closed() { return closedCount; },
   };
   /** As the graph does once it has replaced a wedged context. */
-  const reset = () => { for (const listener of [...resets]) listener(); };
+  const reset = (at = 0) => { for (const listener of [...resets]) listener(at); };
   const advance = (seconds: number) => {
     now += seconds;
     for (const play of plays) {
@@ -850,8 +850,12 @@ describe('playback — how each clip ended', () => {
     advance(1.5);
     playback.audio('speaker', 3, pcm());
     playback.audio('speaker', 4, pcm());
-    reset();
+    reset(2);
     expect(ends).toEqual(['speaker speaker:1:0 played', 'speaker speaker:2:0 played', 'speaker speaker:3:0 cut', 'speaker speaker:4:0 dropped']);
+    // Queued on an output that never ran again: none of it was heard.
+    playback.audio('speaker', 5, pcm());
+    reset(1.5);
+    expect(ends[4]).toBe('speaker speaker:5:0 dropped');
   });
 
   it('says dropped for a clip the output refused', () => {

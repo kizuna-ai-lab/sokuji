@@ -27,8 +27,8 @@ interface Sent {
 export class SpeechOutcomes {
   private readonly sent = new Map<string, Sent>();
   private readonly said = new Map<SegmentId, SpeechOutcome>();
-  /** Whose the clips without a ref are: their keys name no sentence. */
-  private readonly unnamed = new Map<ClipKey, string>();
+  /** Whose the clips without a ref are, as their keys name no sentence; `after`: the earlier one it may be the end of. */
+  private readonly unnamed = new Map<ClipKey, { key: string; leg: LegName; after: number | null }>();
   /** Sentences not sent yet that may miss a piece already. */
   private readonly lostEarly = new Set<string>();
   /** Sentences whose speech was dropped before they had a row to say so in. */
@@ -43,11 +43,11 @@ export class SpeechOutcomes {
 
   /**
    * A clip of the sentence `leg:ref` goes to playback. Call before it does: playback may end it at once.
-   * `unnamed`: the key of a clip that carries no ref.
+   * `unnamed`: the key of a clip that carries no ref; `after`: the sentence before, when it may be the end of that one.
    */
-  queued(leg: LegName, ref: number, idOf: () => SegmentId | undefined, unnamed?: ClipKey): void {
+  queued(leg: LegName, ref: number, idOf: () => SegmentId | undefined, unnamed?: ClipKey, after: number | null = null): void {
     const key = `${leg}:${ref}`;
-    if (unnamed !== undefined) this.unnamed.set(unnamed, key);
+    if (unnamed !== undefined) this.unnamed.set(unnamed, { key, leg, after });
     let sent = this.sent.get(key);
     if (!sent) {
       const id = idOf();
@@ -65,8 +65,10 @@ export class SpeechOutcomes {
   ended(voice: LegName, clip: ClipKey, how: ClipEnd): void {
     if (voice !== 'speaker') return;
     const { leg, ref } = parseClipKey(clip);
-    const key = ref === undefined ? this.unnamed.get(clip) : `${leg}:${ref}`;
+    const unnamed = this.unnamed.get(clip);
     this.unnamed.delete(clip);
+    if (unnamed && unnamed.after !== null && how !== 'played') this.lostPiece(unnamed.leg, unnamed.after);
+    const key = ref === undefined ? unnamed?.key : `${leg}:${ref}`;
     const sent = key === undefined ? undefined : this.sent.get(key);
     if (key === undefined || !sent || sent.pending === 0) return;
     sent.pending -= 1;
@@ -117,6 +119,7 @@ export class SpeechOutcomes {
 
   /** The run ends, after playback was cleared: nothing more comes, so every sentence gets its last mark now. */
   close(): void {
+    for (const { leg, after } of this.unnamed.values()) if (after !== null) this.lostPiece(leg, after);
     for (const sent of this.sent.values()) {
       this.unarm(sent);
       if (sent.pending > 0) sent.lost = true;

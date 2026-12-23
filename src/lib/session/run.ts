@@ -784,11 +784,11 @@ export class Run {
   }
 
   /** Queues a clip of the reviewed sentence `owner`, and keeps count of it for that sentence's row. */
-  private playReviewed(leg: LegName, owner: number, payload: AudioPayload, facts: ClipFacts | undefined, entry: SpeechEntry | undefined): void {
+  private playReviewed(leg: LegName, owner: number, payload: AudioPayload, facts: ClipFacts | undefined, entry: SpeechEntry | undefined, after?: number | null): void {
     // A clip without a ref has no L1 entry to number it: numbered here, so playback's word on it finds its sentence.
     const index = payload.ref === undefined ? this.reviewUnnamed++ : entry?.l1;
     const unnamed = payload.ref === undefined ? `${leg}:none:${index!}` as const : undefined;
-    this.reviewOutcomes.queued(leg, owner, () => this.reviewView(leg).item(owner).id, unnamed);
+    this.reviewOutcomes.queued(leg, owner, () => this.reviewView(leg).item(owner).id, unnamed, after);
     this.play(leg, payload, facts, entry, index);
   }
 
@@ -1068,7 +1068,7 @@ export class Run {
         continue;
       }
       if (payload.ref !== undefined && entry !== undefined) conversation?.restoreSpeechPcm(payload.ref, entry.l1, payload.pcm);
-      this.playReviewed(leg, ref, payload, facts, entry);
+      this.playReviewed(leg, ref, payload, facts, entry, after);
       // After each clip, so a later clip advancing `sentTo` cannot discard an earlier clip's fill-in.
       this.replayRanges(leg, key);
     }

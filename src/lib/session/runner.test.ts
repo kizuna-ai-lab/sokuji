@@ -2462,6 +2462,21 @@ describe('runner — review before speaking', () => {
     expect(outcomes).toEqual({ 'speaker:2': 'partial', 'speaker:4': 'unsent' });
   });
 
+  it('never calls a sent sentence played when its end may be a clip sent with the next one that did not play', async () => {
+    const { runner, speaker, clock, outcomes, ended } = await reviewing();
+    emitExchange(speaker, 1, 'Hi', 'Hello', 'r1');
+    speaker.audio({ ref: 2, pcm: clip(1000) });
+    runner.approveSpeech('speaker', 2);
+    ended('speaker:2:0');
+    speaker.audio({ pcm: clip(1500) });
+    emitExchange(speaker, 3, 'Bye', 'Goodbye', 'r2');
+    clock.advance(5000);
+    expect(outcomes['speaker:2']).toBe('played');
+    runner.approveSpeech('speaker', 4);
+    await runner.stop();
+    expect(outcomes).toEqual({ 'speaker:2': 'partial', 'speaker:4': 'unsent' });
+  });
+
   it('counts a late end no sentence owns as the sent sentence\'s own', async () => {
     const { runner, speaker, clock, outcomes, ended } = await reviewing();
     emitExchange(speaker, 1, 'Hi', 'Hello', 'r1');
