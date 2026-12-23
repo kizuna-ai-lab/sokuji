@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render } from '@testing-library/react';
 import type { DisplayItem } from '../../lib/view/filter';
+import { useSpeechReviewStore } from '../../stores/speechReviewStore';
 import { ConversationList, type ConversationListProps } from './ConversationList';
 
 // The key itself, so a test sees which catalog entry the row names.
@@ -15,7 +16,7 @@ const rows = (n: number): DisplayItem[] => Array.from({ length: n }, (_, i) => (
 }));
 const props = (items: DisplayItem[]): ConversationListProps => ({
   items, lit: new Map(), replaying: null, replayLegs: new Set(), canReplay: () => false, onReplay: vi.fn(),
-  compact: false, fontSize: 14, empty: 'Nothing yet',
+  compact: false, fontSize: 14, empty: 'Nothing yet', review: { send: vi.fn(), skip: vi.fn() },
 });
 
 /**
@@ -217,5 +218,69 @@ describe('ConversationList — the Back to live row', () => {
     expect(dock()).not.toBeNull();
     moveTo(700);
     expect(dock()).toBeNull();
+  });
+});
+
+describe('ConversationList — the oldest sentence waiting for Send', () => {
+  const wait = () => act(() => useSpeechReviewStore.getState().update([
+    { leg: 'speaker', ref: 3, id: 's:speaker:3', source: '', translation: 'line 3', ready: true },
+  ]));
+  const boxOf = (el: Element, top: number, bottom: number) => { el.getBoundingClientRect = () => ({ top, bottom }) as DOMRect; };
+  afterEach(() => { act(() => useSpeechReviewStore.getState().clear()); });
+
+  it('is brought into view when asked, and the next line does not take the reader away from it', () => {
+    const { view, el, box, update } = mount();
+    wait();
+    const line = view.container.querySelector('[data-review-oldest]')!;
+    const row = line.closest('.conversation-row')!;
+    boxOf(el, 0, 300); boxOf(row, -400, -340);
+    row.scrollIntoView = vi.fn(() => { box.top = 200; });
+    act(() => useSpeechReviewStore.getState().viewOldest());
+    expect(row.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+    expect(document.activeElement).toBe(line);
+    update(1100);
+    expect(box.top).toBe(200);
+  });
+
+  it('already in view, it moves nothing and the list goes on following', () => {
+    const { view, el, box, update } = mount();
+    wait();
+    const row = view.container.querySelector('[data-review-oldest]')!.closest('.conversation-row')!;
+    boxOf(el, 0, 300); boxOf(row, 100, 160);
+    row.scrollIntoView = vi.fn();
+    act(() => useSpeechReviewStore.getState().viewOldest());
+    expect(row.scrollIntoView).not.toHaveBeenCalled();
+    update(1100);
+    expect(box.top).toBe(800);
+  });
+
+  it('shows its buttons rather than the whole row when the row is taller than the list', () => {
+    const { view, el } = mount();
+    wait();
+    const line = view.container.querySelector('[data-review-oldest]')!;
+    const row = line.closest('.conversation-row')!;
+    const tall = (e: Element, top: number, height: number) => { e.getBoundingClientRect = () => ({ top, bottom: top + height, height }) as DOMRect; };
+    tall(el, 0, 300); tall(row, 0, 900); tall(line, 860, 40);
+    row.scrollIntoView = vi.fn();
+    line.scrollIntoView = vi.fn();
+    act(() => useSpeechReviewStore.getState().viewOldest());
+    expect(line.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+    expect(row.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('does not move while the pointer is on its buttons, and catches up once it leaves', () => {
+    const { view, el, box, update } = mount();
+    wait();
+    const button = view.container.querySelector('.speech-review__button')!;
+    const find = el.querySelector.bind(el);
+    let over = true;
+    el.querySelector = ((s: string) => (s.endsWith(':hover') ? (over ? button : null) : find(s))) as typeof el.querySelector;
+    update(1100);
+    expect(box.top).toBe(700);
+    fireEvent.pointerOver(button);
+    expect(box.top).toBe(700);
+    over = false;
+    fireEvent.pointerOver(view.container.querySelector('.conversation-row')!);
+    expect(box.top).toBe(800);
   });
 });

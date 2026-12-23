@@ -80,12 +80,62 @@ export class Conversation {
     this.batch(() => this.dispatch(event));
   }
 
+  /** The number a ref's adapter gives the speech entry L1 holds at `index`: it counts from its first `audio`, L1 from the last clear. */
+  adapterIndex(ref: number, index: number): number {
+    return index + (this.clearedEntries.get(ref) ?? 0);
+  }
+
+  /** Applies an audio event and returns its speech entry index (L1's clip identity). */
+  applyAudio(event: Extract<AdapterEvent, { kind: 'audio' }>): number | undefined {
+    return this.recordAudio(event, event.payload.pcm);
+  }
+
+  /**
+   * Review before speaking: applies an audio event with its pcm withheld —
+   * range and voice kept, clip identity intact — returning the entry's index
+   * for `restoreSpeechPcm` once the speech is approved.
+   */
+  applyWithheld(event: Extract<AdapterEvent, { kind: 'audio' }>): number | undefined {
+    return this.recordAudio(event, EMPTY_PCM);
+  }
+
+  private recordAudio(event: Extract<AdapterEvent, { kind: 'audio' }>, pcm: Int16Array): number | undefined {
+    let index: number | undefined;
+    this.batch(() => {
+      const { ref, range, voice } = event.payload;
+      index = this.audio(ref, range, pcm, voice);
+    });
+    return index;
+  }
+
+  /** Puts the pcm back on a speech entry `applyWithheld` recorded, once approved (review before speaking). */
+  restoreSpeechPcm(ref: number, index: number, pcm: Int16Array): void {
+    if (!this.retention.keepPcm || pcm.length === 0) return;
+    this.batch(() => {
+      const i = this.indexByRef.get(ref);
+      const list = i === undefined ? this.pending.get(ref) : this.segments[i].speech;
+      const entry = list?.[index];
+      if (!list || !entry || entry.pcm.length > 0) return;
+      const speech = list.map((s, k) => (k === index ? { ...s, pcm } : s));
+      this.pcmBytes += pcm.byteLength;
+      if (i === undefined) {
+        this.pending.set(ref, speech);
+        this.afterAudio();
+        return;
+      }
+      const seg = this.segments[i];
+      this.replace(i, { ...seg, speech });
+      if (i < this.trimCursor) this.trimCursor = i;
+      this.afterAudio();
+    });
+  }
+
   private dispatch(event: AdapterEvent): void {
     switch (event.kind) {
       case 'segmentOpened': return this.open(event.payload.ref, event.payload.side, event.payload.origin, event.payload.person);
       case 'segmentText': return this.text(event.payload.ref, event.payload.text, event.payload.timing, event.payload.language, event.payload.person, event.payload.heard);
       case 'segmentClosed': return this.close(event.payload.ref, event.payload.origin);
-      case 'audio': return this.audio(event.payload.ref, event.payload.range, event.payload.pcm, event.payload.voice);
+      case 'audio': this.audio(event.payload.ref, event.payload.range, event.payload.pcm, event.payload.voice); return;
       case 'speechRanges': return this.ranges(event.payload.ref, event.payload.ranges);
       case 'failed': {
         const params = event.payload.params ?? event.payload.giveUp?.params;
@@ -237,15 +287,15 @@ export class Conversation {
     if (!seg.final) this.markFinal(i);
   }
 
-  private audio(ref: number | undefined, range: TextRange | undefined, pcm: Int16Array, voice?: LegName): void {
-    if (ref === undefined) return;
+  private audio(ref: number | undefined, range: TextRange | undefined, pcm: Int16Array, voice?: LegName): number | undefined {
+    if (ref === undefined) return undefined;
     const i = this.indexByRef.get(ref);
     if (i === undefined) {
       const list = this.pending.get(ref) ?? [];
       list.push({ range, pcm: this.retain(pcm), ...(voice ? { voice } : {}) });
       this.pending.set(ref, list);
       this.afterAudio();
-      return;
+      return list.length - 1;
     }
     const seg = this.segments[i];
     let kept = range;
@@ -269,6 +319,7 @@ export class Conversation {
     // pull the cursor back to it so `afterAudio` re-examines it.
     if (i < this.trimCursor) this.trimCursor = i;
     this.afterAudio();
+    return seg.speech.length;
   }
 
   /**

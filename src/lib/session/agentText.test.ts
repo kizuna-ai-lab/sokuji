@@ -91,6 +91,13 @@ describe('AgentTextFeed', () => {
     expect(reported).toEqual([]);
   });
 
+  it('uses a clip speech index when given, preserving holes left by skipped clips', () => {
+    const { feed, texts } = setup();
+    feed.audio('speaker', { ref: 1 }, ME, 1);
+    feed.ranges('speaker', { ref: 1, ranges: [{ index: 1, range: [6, 13] }] });
+    expect(texts()).toEqual([['there. ', false]]);
+  });
+
   it('numbers every audio event of a row that has a ref, on my outlets or not, as the adapter does (rule 1)', () => {
     const { feed, texts } = setup();
     feed.audio('speaker', { range: [0, 6] }, ME);

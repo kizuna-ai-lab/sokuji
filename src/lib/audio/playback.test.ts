@@ -21,7 +21,7 @@ function fakeGraph() {
   const routes: Edge[][] = [];
   const sinks: Array<Parameters<AudioGraph['setSinks']>[0]> = [];
   const shots: Array<{ audio: Float32Array; sampleRate: number; stopped: boolean; end: () => void }> = [];
-  const resets = new Set<() => void>();
+  const resets = new Set<(at: number) => void>();
   const graph: AudioGraph & { readonly suspended: number; readonly closed: number } = {
     timeline: (feed) => ({
       now: () => now,
@@ -57,7 +57,7 @@ function fakeGraph() {
     get closed() { return closedCount; },
   };
   /** As the graph does once it has replaced a wedged context. */
-  const reset = () => { for (const listener of [...resets]) listener(); };
+  const reset = (at = 0) => { for (const listener of [...resets]) listener(at); };
   const advance = (seconds: number) => {
     now += seconds;
     for (const play of plays) {
@@ -124,6 +124,20 @@ describe('createPlayback — live audio', () => {
     expect(playback.queues.participant.position()?.key).toBe('participant:5:0');
     advance(0.1);
     expect(playback.queues.speaker.position()?.key).toBe('speaker:2:1');
+  });
+
+  it('uses a clip speech index when given, preserving holes left by withheld or skipped clips', () => {
+    const { graph, advance } = fakeGraph();
+    const playback = createPlayback(graph, routing().source);
+    playback.audio('speaker', 2, pcm(100), undefined, undefined, 1);
+    advance(LEAD_S + 0.01);
+    expect(playback.queues.speaker.position()?.key).toBe('speaker:2:1');
+    playback.audio('speaker', 2, pcm(100), undefined, undefined, 0);
+    playback.audio('speaker', 2, pcm(100));
+    advance(0.1);
+    expect(playback.queues.speaker.position()?.key).toBe('speaker:2:0');
+    advance(0.1);
+    expect(playback.queues.speaker.position()?.key).toBe('speaker:2:2');
   });
 
   it("plays audio through the voice's queue, keyed by the row's leg", () => {
@@ -816,5 +830,50 @@ describe('createPlayback — speed worker path', () => {
     const t = stretching();
     await t.playback.dispose();
     expect(t.port.dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('playback — how each clip ended', () => {
+  const setup = (speed?: Parameters<typeof createPlayback>[3]) => {
+    const fake = fakeGraph();
+    const playback = createPlayback(fake.graph, { get: () => ROUTING, subscribe: () => () => {} }, createVirtualClock(0), speed);
+    const ends: string[] = [];
+    playback.onClipEnd((voice, key, how) => { ends.push(`${voice} ${key} ${how}`); });
+    return { ...fake, playback, ends };
+  };
+  const pcm = () => new Int16Array(SAMPLE_RATE).fill(6000);
+
+  it('says so for a clip that played, one with nothing to play, and those lost with a rebuilt output', () => {
+    const { playback, ends, advance, reset } = setup();
+    playback.audio('speaker', 1, new Int16Array(0));
+    playback.audio('speaker', 2, pcm());
+    advance(1.5);
+    playback.audio('speaker', 3, pcm());
+    playback.audio('speaker', 4, pcm());
+    reset(2);
+    expect(ends).toEqual(['speaker speaker:1:0 played', 'speaker speaker:2:0 played', 'speaker speaker:3:0 cut', 'speaker speaker:4:0 dropped']);
+    // Queued on an output that never ran again: none of it was heard.
+    playback.audio('speaker', 5, pcm());
+    reset(1.5);
+    expect(ends[4]).toBe('speaker speaker:5:0 dropped');
+  });
+
+  it('says dropped for a clip the output refused', () => {
+    const { playback, ends } = setup();
+    vi.spyOn(playback.queues.speaker as unknown as { enqueue(): unknown }, 'enqueue').mockImplementation(() => { throw new Error('no buffer'); });
+    playback.audio('speaker', 1, pcm());
+    expect(ends).toEqual(['speaker speaker:1:0 dropped']);
+  });
+
+  it('on a clear, ends what plays before what the stretch worker still holds', () => {
+    const stretcher: StretchPort = { push: () => new Promise<StretchReply>(() => {}), flush: () => new Promise<StretchReply>(() => {}), reset: () => {}, dispose: () => {} };
+    const { playback, ends, advance } = setup({ speed: () => AUTO, stretcher });
+    for (let i = 0; i < 12; i++) playback.audio('speaker', i, pcm());
+    advance(0.5);
+    const queued = playback.queues.speaker.pending;
+    expect(queued).toBeLessThan(12);
+    playback.clear();
+    expect(ends.map((e) => e.split(' ')[1])).toEqual(Array.from({ length: 12 }, (_, i) => `speaker:${i}:0`));
+    expect(ends.map((e) => e.split(' ')[2])).toEqual(['cut', ...Array.from({ length: 11 }, () => 'dropped')]);
   });
 });

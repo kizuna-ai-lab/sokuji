@@ -82,9 +82,10 @@ export interface AudioGraph {
   /**
    * Called once a wedged context has been replaced, before it is closed:
    * whatever was scheduled on it is lost, and the timelines already read the
-   * new context's clock. Returns the unsubscribe.
+   * new context's clock. `at`: where the replaced one's stood. Returns the
+   * unsubscribe.
    */
-  onReset(listener: () => void): () => void;
+  onReset(listener: (at: number) => void): () => void;
   close(): Promise<void>;
 }
 
@@ -309,7 +310,7 @@ export async function createAudioGraph(deps: GraphDeps): Promise<AudioGraph> {
   let suspending: Promise<void> | null = null;
 
   const clock = deps.clock ?? realClock;
-  const resets = new Set<() => void>();
+  const resets = new Set<(at: number) => void>();
   /** The graph's own `suspend()` landed and no `resume()` was asked since: this 'suspended' is ours, not a wedge. */
   let resting = false;
   let cancelGrace: (() => void) | null = null;
@@ -460,7 +461,7 @@ export async function createAudioGraph(deps: GraphDeps): Promise<AudioGraph> {
       // context — its frozen currentTime became a queue's tail, which would
       // hold every later clip that long and drop every passthrough chunk.
       for (const listener of [...resets]) {
-        try { listener(); } catch (error) { reportError('AudioGraph', `A reset listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'graph:reset-listener' }); }
+        try { listener(old.ctx.currentTime); } catch (error) { reportError('AudioGraph', `A reset listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'graph:reset-listener' }); }
       }
       reportWarning('AudioGraph', `The audio output stopped responding and was rebuilt (attempt ${rebuilds} of ${MAX_REBUILDS})`, { dedupeKey: 'graph:rebuild' });
       for (const bus of Object.keys(elements) as Outlet[]) play(bus);

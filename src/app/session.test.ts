@@ -271,6 +271,15 @@ describe('createAppSession', () => {
     await session.runner.stop();
   });
 
+  it("hands the playback each clip's L1 speech index, so its keys keep the holes skipped clips leave", async () => {
+    const { session, clock } = await setup();
+    await session.runner.start();
+    clock.advance(5000);
+    expect(playback.audio.mock.calls.length).toBeGreaterThan(1);
+    expect(playback.audio.mock.calls.slice(0, 2).map((call: unknown[]) => call[5])).toEqual([0, 1]);
+    await session.runner.stop();
+  });
+
   // The owner's rule (2026-09-26): the mic strip shows whether the voice is
   // fed into processing. The meter runs on the real clock, which barely moves
   // here: two chunks make a window of the tone, and flat at once on the

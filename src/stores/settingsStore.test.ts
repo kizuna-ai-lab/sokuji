@@ -220,6 +220,69 @@ describe('settingsStore', () => {
     });
   });
 
+  describe('reviewSpeech', () => {
+    it('defaults to false and loads a stored true', async () => {
+      useSettingsStore.setState({ reviewSpeech: true });
+      mockGetSetting.mockImplementation(async (_key: string, fallback: unknown) => fallback);
+      await useSettingsStore.getState().loadSettings();
+      expect(useSettingsStore.getState().reviewSpeech).toBe(false);
+
+      mockGetSetting.mockImplementation(async (key: string, fallback: unknown) => key === 'settings.common.reviewSpeech' ? true : fallback);
+      await useSettingsStore.getState().loadSettings();
+      expect(useSettingsStore.getState().reviewSpeech).toBe(true);
+    });
+
+    it('persists the switch and rolls back when the write fails', async () => {
+      useSettingsStore.setState({ reviewSpeech: false });
+      mockSetSetting.mockResolvedValueOnce(undefined);
+      await useSettingsStore.getState().setReviewSpeech(true);
+      expect(useSettingsStore.getState().reviewSpeech).toBe(true);
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.reviewSpeech', true);
+
+      mockSetSetting.mockRejectedValueOnce(new Error('disk full'));
+      await useSettingsStore.getState().setReviewSpeech(false);
+      expect(useSettingsStore.getState().reviewSpeech).toBe(true);
+    });
+
+    it('restores the last saved value when overlapping writes both fail', async () => {
+      mockGetSetting.mockImplementation(async (_key: string, fallback: unknown) => fallback);
+      await useSettingsStore.getState().loadSettings();
+      let resolveFirst: (result: { success: boolean }) => void = () => {};
+      let resolveSecond: (result: { success: boolean }) => void = () => {};
+      const first = new Promise<{ success: boolean }>((resolve) => { resolveFirst = resolve; });
+      const second = new Promise<{ success: boolean }>((resolve) => { resolveSecond = resolve; });
+      mockSetSetting
+        .mockImplementationOnce(() => first)
+        .mockImplementationOnce(() => second);
+
+      const savingTrue = useSettingsStore.getState().setReviewSpeech(true);
+      const savingFalse = useSettingsStore.getState().setReviewSpeech(false);
+      expect(useSettingsStore.getState().reviewSpeech).toBe(false);
+
+      resolveFirst({ success: false });
+      resolveSecond({ success: false });
+      await Promise.all([savingTrue, savingFalse]);
+      expect(useSettingsStore.getState().reviewSpeech).toBe(false);
+    });
+  });
+
+  it('keeps what storage holds when reviewSpeech is switched twice, the first save is slow and the second fails', async () => {
+    useSettingsStore.setState({ reviewSpeech: false });
+    let stored = false;
+    let finishFirst: () => void = () => {};
+    mockSetSetting
+      .mockImplementationOnce((_key: string, value: boolean) => new Promise((resolve) => { finishFirst = () => { stored = value; resolve({ success: true }); }; }))
+      .mockImplementationOnce(async () => ({ success: false }));
+    const on = useSettingsStore.getState().setReviewSpeech(true);
+    const off = useSettingsStore.getState().setReviewSpeech(false);
+    expect(useSettingsStore.getState().reviewSpeech).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    finishFirst();
+    await Promise.all([on, off]);
+    expect(stored).toBe(true);
+    expect(useSettingsStore.getState().reviewSpeech).toBe(true);
+  });
+
   describe('playback speed', () => {
     const stored = (values: Record<string, unknown>) =>
       mockGetSetting.mockImplementation(async (key: string, fallback: unknown) => (key in values ? values[key] : fallback));

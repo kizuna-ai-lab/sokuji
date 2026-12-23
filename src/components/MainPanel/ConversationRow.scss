@@ -245,6 +245,55 @@
   }
 }
 
+// ── Speech review ──
+// Under a sentence of mine whose speech waits for Send, or did, in line with the translation's words: after the
+// avatar's column and a two-letter language badge. The state's and the buttons' own look: MainPanel.scss.
+.row-review {
+  margin-inline-start: 62px;
+  padding-block: 1px;
+
+  .conversation-row.compact & { margin-inline-start: 16px; }
+  .focus-ex & { margin-inline-start: 0; }
+
+  // The one to decide on: a low strip of its own, one line high while its words and buttons fit on one.
+  &--ready,
+  &--open {
+    margin-block: 4px 2px;
+    padding: 2px 2px 2px 8px;
+    // Mixed into whatever is behind it: the background may be the user's own colour.
+    background: color-mix(in srgb, tk.$color-primary 7%, transparent);
+    border-radius: 6px;
+    outline: none;
+    // The focus comes here after a decision made with the keyboard.
+    &:focus-visible { outline: 2px solid tk.$color-primary; outline-offset: 2px; }
+  }
+
+  &__decide {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px 12px;
+
+    // Also on a line of their own, when the words take the first.
+    .speech-review__actions { margin-inline-start: auto; flex-wrap: wrap; justify-content: flex-end; }
+  }
+
+  &__text {
+    display: block;
+    margin-bottom: 1px;
+    font-size: 12px;
+    line-height: 18px;
+    color: vars.$text-secondary;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+// "Dim what I said" does not dim a sentence that waits for the reader.
+.focus-ex.focus-ex--dim:has(.row-review--ready, .row-review--open, .row-review--behind) { opacity: 1; }
+
 // Readings (#545, spec 2026-10-15 R9): ruby over the other side's language, never
 // below 10px, the text's own colour dimmed; never selected or copied with the text.
 // At 14px a 10px reading is often wider than its word (pinyin over one character,

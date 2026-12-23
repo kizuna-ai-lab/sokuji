@@ -10,6 +10,7 @@ import type { SharedSettings } from '../run/types';
 import { FAKE_LANGUAGES } from '../../providers/fake/provider';
 import { createFakeSource } from '../../providers/fake/source';
 import { createRunner } from './runner';
+import type { SpeechReviewItem } from './ports';
 import type { RunShape } from './types';
 
 const STAGES = { transcription: 'stub_text', translation: 'stub_translation', speech: 'stub_voice' };
@@ -18,7 +19,7 @@ const STAGES = { transcription: 'stub_text', translation: 'stub_translation', sp
  * A run over a plan of three stub units, each of a provider of its own: `stub_text` transcribes, `stub_translation`
  * translates, `stub_voice` speaks. Each provider reads its own credentials and describes its own models.
  */
-function setup(o: { legs?: RunShape['legs']; participantSpeech?: boolean; startBoth?: () => never; sides?: { speaker: boolean; participant: boolean }; admit?: (configs: Partial<Record<LegName, unknown>>) => true } = {}) {
+function setup(o: { legs?: RunShape['legs']; participantSpeech?: boolean; startBoth?: () => never; sides?: { speaker: boolean; participant: boolean }; admit?: (configs: Partial<Record<LegName, unknown>>) => true; review?: boolean } = {}) {
   const clock = createVirtualClock(0);
   const calls: StubCalls = [];
   // What each unit's builder was handed, by provider.
@@ -50,6 +51,7 @@ function setup(o: { legs?: RunShape['legs']; participantSpeech?: boolean; startB
     legs: o.legs ?? ['speaker'],
     turnMode: 'auto',
     textOnly: false,
+    ...(o.review ? { reviewSpeech: true } : {}),
     participantSpeech: o.participantSpeech ?? false,
     keepReplayAudio: true,
     shared: {
@@ -60,6 +62,9 @@ function setup(o: { legs?: RunShape['legs']; participantSpeech?: boolean; startB
     auth: { signedIn: false, getToken: async () => null },
   };
   const tracked: Array<[string, Record<string, unknown>]> = [];
+  /** The clips handed to playback, by leg, and what waits for Send. */
+  const played: LegName[] = [];
+  let waiting: readonly SpeechReviewItem[] = [];
   const runner = createRunner({
     clock,
     platform: 'electron',
@@ -67,7 +72,8 @@ function setup(o: { legs?: RunShape['legs']; participantSpeech?: boolean; startB
     ensureReady: async (p: AnyProvider) => ({ state: 'ready', models: [{ id: `${p.id}-model` }] }),
     persistIfUnchanged: () => {},
     openSource: async () => createFakeSource(clock),
-    playback: { audio: () => [], held: () => {}, clear: () => {}, live: () => {} },
+    speechReview: { update: (items) => { waiting = items; }, clear: () => { waiting = []; } },
+    playback: { audio: (leg) => { played.push(leg); return []; }, held: () => {}, clear: () => {}, live: () => {} },
     analytics: { track: (event, properties) => { tracked.push([event, properties as Record<string, unknown>]); } },
     participantSpeech: { get: () => true, subscribe: () => () => {} },
     newSessionId: () => 'run1',
@@ -77,7 +83,7 @@ function setup(o: { legs?: RunShape['legs']; participantSpeech?: boolean; startB
   const heard = (leg: LegName = 'speaker'): StubTextStart => text.starts.find((s) => (s.request.context.direction.source === 'en') === (leg === 'speaker'))!;
   const translated = (leg: LegName = 'speaker'): TranslationEvents => translation.sessions.find((s) => s.request.leg === leg)!.events;
   const errors = () => tracked.filter(([event]) => event === 'api_error').map(([, properties]) => properties);
-  return { clock, runner, calls, text, translation, voice, tracked, heard, translated, errors, builtWith };
+  return { clock, runner, calls, text, translation, voice, tracked, heard, translated, errors, builtWith, played, waiting: () => waiting };
 }
 
 function hear(events: AdapterEvents, ref: number, text: string, origin: string) {
@@ -261,6 +267,30 @@ describe('a mixed Both run: one side translates, the other only transcribes', ()
     await h.runner.start();
     expect(h.runner.state.getState()).toMatchObject({ phase: 'running' });
     expect(asked.map((c) => Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined)))).toEqual(checks);
+    await h.runner.stop();
+  });
+
+  // Review before speaking (kizuna-ai-lab/sokuji#987) holds my translated speech only, so it asks nothing of a side that
+  // only transcribes, and the side that translates is reviewed or played as in a run whose sides agree.
+  it.each([
+    ['my side translates: it waits for Send', { speaker: true, participant: false }, 'speaker', 'participant'],
+    ['the other side translates: it plays at once', { speaker: false, participant: true }, 'participant', 'speaker'],
+  ] as const)('with review before speaking on, %s', async (_name, sides, on, off) => {
+    const h = setup({ legs: ['speaker', 'participant'], participantSpeech: true, sides, review: true });
+    await h.runner.start();
+    hear(h.heard(off).events, 1, 'Only heard.', 'o1');
+    expect(h.waiting()).toEqual([]);
+    hear(h.heard(on).events, 1, 'Hello.', 'u1');
+    h.translated(on).translationOpened({ ref: 1, origin: 'u1' });
+    h.translated(on).translationText({ ref: 1, text: 'こんにちは。', stableLen: 6 });
+    h.translated(on).translationClosed({ ref: 1 });
+    if (on === 'speaker') {
+      expect(h.played).toEqual([]);
+      expect(h.waiting()).toMatchObject([{ leg: 'speaker', ref: 2, source: 'Hello.', translation: 'こんにちは。', ready: true }]);
+      h.runner.approveSpeech('speaker', 2);
+    }
+    expect(h.played).toEqual([on]);
+    expect(h.waiting()).toEqual([]);
     await h.runner.stop();
   });
 

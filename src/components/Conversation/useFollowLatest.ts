@@ -10,6 +10,8 @@ const DOWN_KEYS = new Set(['ArrowDown', 'PageDown', 'End']);
 /** A move down this soon after a downward intent is the reader's, even if a line landed on that frame. */
 const DOWN_INTENT_MS = 500;
 
+const REVIEW_BUTTON = '.speech-review__button';
+
 /**
  * Keeps a scrolling list on its newest line while the reader is there, and
  * lets them read back undisturbed.
@@ -23,6 +25,8 @@ const DOWN_INTENT_MS = 500;
  * list down when a row above grows. While the scrollbar is held nothing pins;
  * the release decides.
  *
+ * `pause` stops it for a caller about to move the list up itself.
+ *
  * `docked` is true from FOLLOW_DOCK_DELAY_MS after following stops until it
  * resumes, when it goes at once.
  */
@@ -30,14 +34,20 @@ export function useFollowLatest(
   ref: RefObject<HTMLElement | null>,
   content: unknown,
   empty: boolean,
-): { docked: boolean; resume(): void } {
+): { docked: boolean; resume(): void; pause(): void } {
   const following = useRef(true);
   const dragging = useRef(false);
   const dockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [docked, setDocked] = useState(false);
 
+  /** A pin waits for the pointer to leave a review button. */
+  const held = useRef(false);
+
   const pin = useCallback(() => {
     const el = ref.current;
+    // A button the pointer is on does not move from under it.
+    held.current = Boolean(el?.querySelector(`${REVIEW_BUTTON}:hover`));
+    if (held.current) return;
     if (el && following.current && !dragging.current) el.scrollTop = el.scrollHeight;
   }, [ref]);
 
@@ -54,6 +64,13 @@ export function useFollowLatest(
     setFollowing(true);
     pin();
   }, [pin, setFollowing]);
+
+  const pause = useCallback(() => {
+    const el = ref.current;
+    setFollowing(false);
+    // A pin still animating down would read as the reader coming back.
+    el?.scrollTo?.({ top: el.scrollTop, behavior: 'instant' });
+  }, [ref, setFollowing]);
 
   // After every change; layout has run by the time this fires.
   useLayoutEffect(() => {
@@ -110,6 +127,11 @@ export function useFollowLatest(
       if (atBottom()) resume();
       else stop(false);
     };
+    // The pointer left the review button a pin waited for: whatever came meanwhile comes into view now.
+    const onPointerOver = (e: Event) => {
+      if (held.current && !(e.target as Element).closest(REVIEW_BUTTON)) pin();
+    };
+    const onPointerLeave = () => { if (held.current) pin(); };
     const onScroll = () => {
       const top = el.scrollTop;
       // A box that changed (a line landed, a row above grew, the window resized) can
@@ -133,6 +155,8 @@ export function useFollowLatest(
     el.addEventListener('touchmove', onTouchMove, { passive: true });
     el.addEventListener('keydown', onKeyDown);
     el.addEventListener('pointerdown', onPointerDown);
+    el.addEventListener('pointerover', onPointerOver);
+    el.addEventListener('pointerleave', onPointerLeave);
     el.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
@@ -143,6 +167,8 @@ export function useFollowLatest(
       el.removeEventListener('touchmove', onTouchMove);
       el.removeEventListener('keydown', onKeyDown);
       el.removeEventListener('pointerdown', onPointerDown);
+      el.removeEventListener('pointerover', onPointerOver);
+      el.removeEventListener('pointerleave', onPointerLeave);
       el.removeEventListener('scroll', onScroll);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
@@ -152,5 +178,5 @@ export function useFollowLatest(
 
   useEffect(() => () => { if (dockTimer.current) clearTimeout(dockTimer.current); }, []);
 
-  return { docked, resume };
+  return { docked, resume, pause };
 }

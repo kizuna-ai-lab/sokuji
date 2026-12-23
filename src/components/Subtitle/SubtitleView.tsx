@@ -74,7 +74,7 @@ const noop = () => {};
  * its own window, the extension overlay from its wire. The old subtitle
  * window's layout, class for class.
  */
-export function SubtitleView({ surface, model, controls, statusLine, noticeAction, readingTargets }: {
+export function SubtitleView({ surface, model, controls, statusLine, noticeAction, readingTargets, reviewBar }: {
   surface: SubtitleSurfaceKind;
   model: SubtitleModel;
   controls: SubtitleControls;
@@ -84,6 +84,8 @@ export function SubtitleView({ surface, model, controls, statusLine, noticeActio
   noticeAction?: ConversationListProps['noticeAction'];
   /** The reading languages, from the Electron host only; the overlay passes none (it must not import the provider store). */
   readingTargets?: ReadonlySet<ReadingLanguage>;
+  /** The Electron takeover's review-before-speaking bar, so held speech always has Send/Skip controls. */
+  reviewBar?: ReactNode;
 }) {
   const { t } = useTranslation();
   const pushKeyName = usePushKeyLabel();
@@ -190,6 +192,7 @@ export function SubtitleView({ surface, model, controls, statusLine, noticeActio
           onOpenSettings={controls.openSettings}
         />
       )}
+      {reviewBar}
       {/* The line belongs to the expanded view (spec 2026-10-05 §7); the compact bands and the Focus view carry none. */}
       {running && surface === 'electron' && subtitle.view === 'expanded' && statusLine}
       {chrome.resizeHandles}

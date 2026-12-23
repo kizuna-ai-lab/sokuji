@@ -102,6 +102,7 @@ import { runsOn } from '../../stores/lineUpStore.testing';
 import useAudioStore from '../../stores/audioStore';
 import { usePanelNotesStore } from '../../stores/panelNotesStore';
 import { useSubtitleStore } from '../../stores/subtitleStore';
+import { useSpeechReviewStore } from '../../stores/speechReviewStore';
 import { configureAppSession, getAppSession } from '../../app/session';
 import type { NoticeEntry } from '../../lib/view/filter';
 import type { NoticeAction } from '../Conversation/SystemRow';
@@ -248,6 +249,26 @@ describe('SubtitleTakeover', () => {
   // A note keeps its own action (Show in folder, over the Electron bridge); an
   // L1 notice gets its code's Settings, which leaves subtitle mode first. The
   // other kinds belong to the title bar, which the takeover hides.
+  it('keeps the speech review bar in the takeover so held speech has Send and Skip controls', () => {
+    useSpeechReviewStore.setState({ items: [{ leg: 'speaker', ref: 2, source: 'Hello', translation: 'こんにちは', ready: true }] });
+    const approve = vi.spyOn(getAppSession().runner, 'approveSpeech');
+    const skip = vi.spyOn(getAppSession().runner, 'skipSpeech');
+    try {
+      render(<SubtitleTakeover />);
+      const reviewBar = captured[captured.length - 1].reviewBar as React.ReactNode;
+      expect(reviewBar).toBeTruthy();
+      const view = render(<>{reviewBar}</>);
+      fireEvent.click(view.container.querySelector('.speech-review__button--send')!);
+      expect(approve).toHaveBeenCalledWith('speaker', 2);
+      fireEvent.click(view.container.querySelector('.speech-review__button:not(.speech-review__button--send)')!);
+      expect(skip).toHaveBeenCalledWith('speaker', 2);
+    } finally {
+      approve.mockRestore();
+      skip.mockRestore();
+      useSpeechReviewStore.getState().clear();
+    }
+  });
+
   it("gives the list's rows the actions this window can honour", () => {
     const invoke = vi.fn();
     const electron = window as unknown as { electron?: unknown; electronAPI?: unknown };

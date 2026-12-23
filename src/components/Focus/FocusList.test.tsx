@@ -5,6 +5,7 @@ import type { Row } from '../../lib/projection/types';
 import { focusItems, type FocusBlock, type FocusItem } from '../../lib/view/focus';
 import type { NoticeEntry } from '../../lib/view/filter';
 import { FOCUS_DEFAULTS } from '../../lib/view/focusView';
+import { useSpeechReviewStore } from '../../stores/speechReviewStore';
 import { FocusList, type FocusListProps } from './FocusList';
 
 vi.mock('react-i18next', () => ({
@@ -126,5 +127,26 @@ describe('FocusList — the greyed tail', () => {
   it('draws no tail without a stableEnd, nor on a translation row', () => {
     expect(tail(render(<FocusList {...props(items([open('source', 'Hello world')], [open('translation', 'こんにちは')]))} />).container)).toEqual([]);
     expect(tail(render(<FocusList {...props(items([], [open('translation', 'こんにちは', 2)]))} />).container)).toEqual([]);
+  });
+});
+
+describe('FocusList — speech under review', () => {
+  afterEach(() => { useSpeechReviewStore.setState(useSpeechReviewStore.getInitialState(), true); });
+  const controls = { send: vi.fn(), skip: vi.fn() };
+
+  it('marks each sentence of an exchange, with its words where there are several', () => {
+    useSpeechReviewStore.getState().update([{ leg: 'speaker', ref: 2, id: 'b', source: '', translation: 'two', ready: true }]);
+    useSpeechReviewStore.getState().outcome('a', 'unsent');
+    const two = block(1);
+    two.lines = [{ side: 'translation', text: 'one two', rows: [row('a', 'translation', 'one'), row('b', 'translation', 'two')], language: 'en', final: true }];
+    const { container } = render(<FocusList {...props([two], { review: controls })} />);
+    expect([...container.querySelectorAll('.row-review__text')].map((e) => e.textContent)).toEqual(['one', 'two']);
+    expect(container.querySelectorAll('.speech-review__button')).toHaveLength(2);
+  });
+
+  it('draws none where the surface has the bar', () => {
+    useSpeechReviewStore.getState().outcome('t1', 'unsent');
+    const { container } = render(<FocusList {...props([block(1)])} />);
+    expect(container.querySelector('.row-review')).toBeNull();
   });
 });

@@ -28,6 +28,7 @@ beforeEach(() => {
 describe('reloadSessionFields', () => {
   it('reads the session fields again and leaves the rest', async () => {
     stored['settings.common.textOnly'] = true;
+    stored['settings.common.reviewSpeech'] = true;
     stored['settings.common.keepReplayAudio'] = true;
     stored['settings.common.playbackSpeedMode'] = 'fixed';
     stored['settings.common.autoMaxSpeed'] = 1.8;
@@ -43,6 +44,7 @@ describe('reloadSessionFields', () => {
     const s = useSettingsStore.getState();
     expect(s).toMatchObject({
       textOnly: true,
+      reviewSpeech: true,
       keepReplayAudio: true,
       playbackSpeedMode: 'fixed',
       autoMaxSpeed: 1.8,
@@ -59,7 +61,7 @@ describe('reloadSessionFields', () => {
   });
 
   it("normalises as loadSettings does: defaults where nothing is stored, a provider the old registry lacks as OpenAI, speeds clamped", async () => {
-    useSettingsStore.setState({ provider: 'local_native' as never, textOnly: true, notesAfterSession: true, liveNotes: true, playbackSpeedMode: 'fixed', fixedSpeed: 1.5 });
+    useSettingsStore.setState({ provider: 'local_native' as never, textOnly: true, reviewSpeech: true, notesAfterSession: true, liveNotes: true, playbackSpeedMode: 'fixed', fixedSpeed: 1.5 });
     stored['settings.common.provider'] = 'soniox';
     stored['settings.common.autoMaxSpeed'] = 9;
     stored['settings.notes.live'] = 'yes';
@@ -67,6 +69,7 @@ describe('reloadSessionFields', () => {
     expect(useSettingsStore.getState()).toMatchObject({
       provider: 'openai',
       textOnly: false,
+      reviewSpeech: false,
       notesAfterSession: false,
       liveNotes: false,
       playbackSpeedMode: 'auto',

@@ -278,4 +278,22 @@ describe('ClipQueue', () => {
       expect(instant.enqueue('x', pcm(100))).toBeNull();
     });
   });
+
+  it('says how each clip ended, in order: played out, cut partway, or never begun', () => {
+    const { timeline, advance } = fakeTimeline();
+    const queue = new ClipQueue(timeline);
+    const ends: string[] = [];
+    queue.onEnd((key, how) => { ends.push(`${key} ${how}`); });
+    for (const key of ['a', 'b', 'c']) queue.enqueue(key, pcm(200));
+    advance(LEAD_S + 0.3);
+    queue.clear();
+    expect(ends).toEqual(['a played', 'b cut', 'c dropped']);
+    // Judged on the clock they were scheduled on, when that is not the timeline's any more.
+    const start = queue.enqueue('d', pcm(200))!.at;
+    queue.enqueue('e', pcm(200));
+    queue.clear(start + 0.1);
+    queue.enqueue('f', pcm(200));
+    queue.clear(start - 0.01);
+    expect(ends.slice(3)).toEqual(['d cut', 'e dropped', 'f dropped']);
+  });
 });

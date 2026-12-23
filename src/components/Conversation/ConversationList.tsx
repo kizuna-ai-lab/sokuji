@@ -15,6 +15,9 @@ import { PlainText } from './PlainText';
 import { settledChars } from '../../lib/view/stable';
 import { SystemRow, type NoticeAction } from './SystemRow';
 import { useFollowLatest } from './useFollowLatest';
+import { useOldestReview } from './useOldestReview';
+import { SpeechReviewLine } from './SpeechReviewLine';
+import type { SpeechReviewControls } from './SpeechReviewActions';
 import { FollowDock } from './FollowDock';
 import '../MainPanel/MainPanel.scss';
 import '../MainPanel/ConversationRow.scss';
@@ -50,6 +53,8 @@ export interface ConversationListProps {
   empty: ReactNode;
   /** "Highlight newly-arrived text" (newItemHighlightStore): the settle glow and the arrival highlight; default on. */
   newItemHighlightEnabled?: boolean;
+  /** Speech reviewed before it plays is decided, and marked, in its row (the main window). Absent: the surface has the bar. */
+  review?: SpeechReviewControls;
   /**
    * The tone of the surface's background, when this list IS the user-coloured
    * surface (the conversation panel). Left unset by a list drawn inside a
@@ -94,12 +99,13 @@ function earTagOf(item: RowItem, ears: Readonly<Partial<Record<LegName, Ear | 'c
 }
 
 export function ConversationList({
-  items, lit, replaying, replayLegs, canReplay, onReplay, replayBlocked, noticeAction, ears, readings, compact, fontSize, empty, newItemHighlightEnabled = true, tone,
+  items, lit, replaying, replayLegs, canReplay, onReplay, replayBlocked, noticeAction, ears, readings, compact, fontSize, empty, newItemHighlightEnabled = true, review, tone,
 }: ConversationListProps) {
   const display = useRef<HTMLDivElement>(null);
   // The newest line stays in view while the reader is at the bottom; reading back
   // stops that, and the row below the list brings them back.
-  const { docked, resume } = useFollowLatest(display, items, items.length === 0);
+  const { docked, resume, pause } = useFollowLatest(display, items, items.length === 0);
+  useOldestReview(display, pause, review !== undefined);
 
   // One stable callback identity for RowBubble's memo, whatever identity `onReplay` holds this render.
   const onReplayRef = useRef(onReplay);
@@ -160,6 +166,7 @@ export function ConversationList({
                   readingLang={readingLang}
                   holdTail={!item.row.final && item.endsSegment}
                   highlightEnabled={newItemHighlightEnabled}
+                  review={item.row.side === 'translation' && item.endsSegment ? review : undefined}
                 />
               );
             })}
@@ -193,12 +200,14 @@ interface RowBubbleProps {
   holdTail: boolean;
   /** The shared "Highlight newly-arrived text" switch: when off, no settle glow (the suffix morph still runs). */
   highlightEnabled: boolean;
+  /** The row carries its sentence's review line, if it has one. */
+  review: SpeechReviewControls | undefined;
 }
 
 const DRAFT_HEIGHT_HOLD_MS = 360;
 const DRAFT_HEIGHT_RELEASE_MS = 220;
 
-const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, replayingThis, replayingOther, blocked, onReplay, ear, listener, compact, readingLang, holdTail, highlightEnabled }: RowBubbleProps) {
+const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, replayingThis, replayingOther, blocked, onReplay, ear, listener, compact, readingLang, holdTail, highlightEnabled, review }: RowBubbleProps) {
   const { t } = useTranslation();
   const { row, leg, languages } = item;
   const isTranslation = row.side === 'translation';
@@ -356,6 +365,7 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
           </button>
         )}
       </div>
+      {review && <SpeechReviewLine id={segmentId} controls={review} />}
     </div>
   );
 });

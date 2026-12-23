@@ -174,6 +174,7 @@ import { appTrack } from '../../app/appTrack';
 import { useScreenContextStore } from '../../stores/screenContextStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import type { Sampler, SamplerState } from '../../lib/screen/sampler';
+import { useSpeechReviewStore } from '../../stores/speechReviewStore';
 import { useLiveNotesLayout } from '../../lib/notes/live/livePanel';
 import { usePresetStore } from '../../lib/presets/store';
 import MainPanel from './MainPanel';
@@ -1513,5 +1514,96 @@ describe('MainPanel — the footer preset button', () => {
     expect(button).toHaveTextContent('Preset 1');
     expect(container.querySelector('.footer-metadata')!.firstElementChild).toBe(button);
     expect(container.querySelector('.control-footer.advanced')).toHaveClass('control-footer--preset');
+  });
+});
+
+describe('MainPanel — speech reviewed before it plays', () => {
+  afterEach(() => {
+    // Every run here is 'r1': its marks would match the next case's rows.
+    useSpeechReviewStore.setState(useSpeechReviewStore.getInitialState(), true);
+    useSettingsStore.setState({ reviewSpeech: false, liveNotes: false, speakerDisplayMode: 'both' });
+    useConversationDisplayStore.setState({ view: 'expanded', compactMode: false });
+    useLiveNotesLayout.setState({ layout: 'both' });
+  });
+  /** A live run whose first sentence, complete, waits for Send. */
+  async function waiting() {
+    useSettingsStore.setState({ reviewSpeech: true, textOnly: false });
+    const result = render(<MainPanel liveNotes={<aside className="live-notes" />} />);
+    await act(() => getAppSession().audio());
+    await start(result.container);
+    playFirstExchange();
+    expect(useSpeechReviewStore.getState().items.length).toBeGreaterThan(0);
+    return result.container;
+  }
+  const places = (container: HTMLElement) => ({
+    row: container.querySelectorAll('.conversation-column .speech-review__button--send').length,
+    hint: container.querySelectorAll('.speech-review--hint').length,
+    bar: container.querySelectorAll('.main-panel > .speech-review:not(.speech-review--hint)').length,
+  });
+
+  it('offers Send in the sentence\'s row, in every view, and only the short hint below', async () => {
+    const container = await waiting();
+    for (const view of ['expanded', 'compact', 'focus'] as const) {
+      act(() => { useConversationDisplayStore.setState({ view, compactMode: view === 'compact' }); });
+      expect(places(container)).toEqual({ row: 1, hint: 1, bar: 0 });
+    }
+    await stop();
+  });
+
+  it('Send in the row lets it out, and the row keeps its mark after the run', async () => {
+    const container = await waiting();
+    const approve = vi.spyOn(runner(), 'approveSpeech');
+    const line = container.querySelector('[data-review-oldest]')!;
+    fireEvent.click(line.querySelector('.speech-review__button--send')!);
+    expect(approve).toHaveBeenCalledWith('speaker', expect.any(Number));
+    approve.mockRestore();
+    await stop();
+    expect(places(container)).toEqual({ row: 0, hint: 0, bar: 0 });
+    expect(container.querySelector('.row-review')).not.toBeNull();
+  });
+
+  it('puts the full bar back whenever the row is not on screen', async () => {
+    env.electron = true;
+    useSettingsStore.setState({ liveNotes: true });
+    const container = await waiting();
+    act(() => { useSettingsStore.setState({ speakerDisplayMode: 'source' }); });
+    expect(places(container)).toEqual({ row: 0, hint: 0, bar: 1 });
+    act(() => { useSettingsStore.setState({ speakerDisplayMode: 'both' }); });
+    expect(places(container)).toMatchObject({ hint: 1, bar: 0 });
+    act(() => { useLiveNotesLayout.setState({ layout: 'notes' }); });
+    expect(places(container)).toMatchObject({ hint: 0, bar: 1 });
+    await stop();
+  });
+
+  it('puts the full bar back while a side panel hides the conversation in the narrow layout', async () => {
+    let resized: ((width: number) => void) | undefined;
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(private readonly told: (entries: unknown[]) => void) {}
+      observe(el: Element) {
+        if (el.className === 'conversation-area') resized = (width) => this.told([{ contentRect: { width, height: width } }]);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      const container = await waiting();
+      expect(places(container)).toMatchObject({ hint: 1, bar: 0 });
+      act(() => resized!(0));
+      expect(places(container)).toMatchObject({ hint: 0, bar: 1 });
+      act(() => resized!(400));
+      expect(places(container)).toMatchObject({ hint: 1, bar: 0 });
+      await stop();
+    } finally {
+      globalThis.ResizeObserver = original;
+    }
+  });
+
+  it('adds nothing with the review off', async () => {
+    const { container } = await renderPanel();
+    await start(container);
+    playFirstExchange();
+    expect(container.querySelector('.row-review, .speech-review')).toBeNull();
+    await stop();
   });
 });

@@ -178,9 +178,10 @@ export class RealtimeItems {
     if (this.stopped || pcm.length === 0 || this.outOfBand(responseId)) return;
     this.owners.set(itemId, responseId);
     const out = this.output(itemId);
-    // Its translation already closed: it plays, and is no row's.
+    // Its translation already closed: it plays, and is no row's, but its end.
     if (!out) {
-      this.sink.audio({ pcm });
+      const closed = this.outputs.get(itemId);
+      this.sink.audio(closed ? { pcm, tailOf: closed.ref } : { pcm });
       return;
     }
     const range: TextRange = [out.spoken, out.text.length];

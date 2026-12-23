@@ -1,11 +1,13 @@
 import type { AnalyticsEvents } from '../analytics';
+import type { ClipKey } from '../audio/clipKey';
+import type { ClipEnd } from '../audio/clipQueue';
 import type { PlaybackSpeed } from '../audio/speed/setting';
 import type { ClipFacts, ClipReport } from '../audio/speed/stage';
 import type { OutletName } from '../audio/outlets';
 import type { AdapterFrame } from '../contract/adapter';
 import type { Clock } from '../contract/clock';
 import type { Punctuator } from '../conversation/fillIn';
-import type { Leg, LegName } from '../conversation/types';
+import type { Leg, LegName, SegmentId } from '../conversation/types';
 import { describeCause, reportError } from '../diagnostics/report';
 import { redact } from '../diagnostics/redact';
 import type { LocalModels } from '../local-inference/selection/types';
@@ -13,6 +15,7 @@ import type { NativeModels } from '../local-inference/native/nativeModels';
 import type { AnyProvider, Platform, Readiness } from '../provider/types';
 import type { NetworkType } from './reconnectEvents';
 import type { OpenSource } from './source';
+import type { SpeechOutcome } from './speechOutcomes';
 import type { RunShape } from './types';
 import type { RunNotice } from '../run/types';
 
@@ -25,8 +28,10 @@ export interface PlaybackPort {
    * the user's outlets (me, them, other) this clip plays on now; empty when
    * it plays only into the meeting or was dropped. `facts`: what the run
    * knows of the clip for auto speed (its hint, its engine factor).
+   * `index`: the clip's speech entry index in L1, preserving holes left by
+   * withheld or skipped clips.
    */
-  audio(leg: LegName, ref: number | undefined, pcm: Int16Array, voice?: LegName, facts?: ClipFacts): readonly OutletName[];
+  audio(leg: LegName, ref: number | undefined, pcm: Int16Array, voice?: LegName, facts?: ClipFacts, index?: number): readonly OutletName[];
   /** Push-to-translate only: the original-voice route is closed while the key is held. */
   held(held: boolean): void;
   /** The run ended or the conversation was cleared: stop, and drop what is queued. */
@@ -41,10 +46,35 @@ export interface PlaybackPort {
   onVoiceIdle?(listener: (voice: LegName) => void): () => void;
   /** One report per clip of a voice, as it is enqueued (auto speed). Returns the unsubscribe. Absent: never heard. */
   onClipReport?(listener: (r: ClipReport) => void): () => void;
+  /** Once per clip of a voice given to `audio`, when nothing more of it will play, and how it ended. Returns the unsubscribe. Absent: never heard. */
+  onClipEnd?(listener: (voice: LegName, key: ClipKey, how: ClipEnd) => void): () => void;
   /** Called once if stretching is switched off for the page, with the voice of the failing call. Returns the unsubscribe. Absent: never heard. */
   onStretchOff?(listener: (voice: LegName) => void): () => void;
   /** A voice's queued seconds plus what the stretch worker will still return (auto speed's lag). Absent: unknown. */
   backlogS?(voice: LegName): number;
+}
+
+/** One speaker sentence waiting for review: what was heard and what will be spoken. */
+export interface SpeechReviewItem {
+  /** The leg whose row holds the text and the ref; shared voices may read it on the other row. */
+  leg: LegName;
+  /** The translation segment ref on `leg`; its audio waits under this ref. */
+  ref: number;
+  /** The translation's segment, whose row offers Send and Skip. Absent: L1 has no such translation (yet). */
+  id?: SegmentId;
+  source: string;
+  translation: string;
+  /** The translation is complete (closed) and nonempty: Send may approve it. */
+  ready: boolean;
+}
+
+/** Where a run publishes held outgoing speech for review, and when it clears. */
+export interface SpeechReviewPort {
+  /** What waits, oldest first. */
+  update(items: readonly SpeechReviewItem[]): void;
+  /** What became of a sentence's speech, each time that changes. It outlives `clear` and the run, as the row does. Absent: not told. */
+  outcome?(id: SegmentId, outcome: SpeechOutcome): void;
+  clear(): void;
 }
 
 /** The session events the runner owns (spec: "Analytics"). */
@@ -134,13 +164,15 @@ export interface RunnerDeps {
   speed?: { read(): PlaybackSpeed };
   /** Each leg's audio where it goes to the adapter, after the push-to-talk gate (History's recording). Absent: nothing taps it. */
   audioTap?: { pcm(leg: LegName, pcm: Int16Array): void };
+  /** Review of the speaker's translated speech before playback (`reviewSpeech`). Absent: no review is offered. */
+  speechReview?: SpeechReviewPort;
 }
 
 /**
  * The caller's ports, each method guarded: a port that throws is reported
  * once per method (a dedupe key) and never reaches the run or an adapter.
  */
-export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'analytics' | 'frames' | 'network' | 'audioTap'> {
+export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'analytics' | 'frames' | 'network' | 'audioTap' | 'speechReview'> {
   const report = (name: string, error: unknown) =>
     reportError('SessionRunner', `The ${name} port threw: ${describeCause(error)}`, { cause: error, dedupeKey: `port:${name}` });
   const guard = <A extends unknown[]>(name: string, fn: (...args: A) => void) => (...args: A): void => {
@@ -150,7 +182,7 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
       report(name, error);
     }
   };
-  const { playback, analytics, frames, network, audioTap } = deps;
+  const { playback, analytics, frames, network, audioTap, speechReview } = deps;
   // Audio arrives per chunk: report when the port starts failing, not on every
   // chunk after, so a dead sink costs one console line per failing streak.
   let audioFailing = false;
@@ -173,9 +205,9 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
       },
     } : {}),
     playback: {
-      audio: (leg: LegName, ref: number | undefined, pcm: Int16Array, voice?: LegName, facts?: ClipFacts): readonly OutletName[] => {
+      audio: (leg: LegName, ref: number | undefined, pcm: Int16Array, voice?: LegName, facts?: ClipFacts, index?: number): readonly OutletName[] => {
         try {
-          const outlets = playback.audio(leg, ref, pcm, voice, facts) ?? [];
+          const outlets = (index === undefined ? playback.audio(leg, ref, pcm, voice, facts) : playback.audio(leg, ref, pcm, voice, facts, index)) ?? [];
           audioFailing = false;
           return outlets;
         } catch (error) {
@@ -207,6 +239,16 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
           }
         },
       } : {}),
+      ...(playback.onClipEnd ? {
+        onClipEnd: (listener: (voice: LegName, key: ClipKey, how: ClipEnd) => void): (() => void) => {
+          try {
+            return playback.onClipEnd!(listener);
+          } catch (error) {
+            report('playback.onClipEnd', error);
+            return () => {};
+          }
+        },
+      } : {}),
       ...(playback.onStretchOff ? {
         onStretchOff: (listener: (voice: LegName) => void): (() => void) => {
           try {
@@ -232,6 +274,13 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
         },
       } : {}),
     },
+    ...(speechReview ? {
+      speechReview: {
+        update: guard('speechReview.update', (items: readonly SpeechReviewItem[]) => speechReview.update(items)),
+        clear: guard('speechReview.clear', () => speechReview.clear()),
+        outcome: guard('speechReview.outcome', (id: SegmentId, outcome: SpeechOutcome) => speechReview.outcome?.(id, outcome)),
+      },
+    } : {}),
     analytics: { track: guard('analytics.track', (event, properties) => analytics.track(event, redactValues(properties))) as AnalyticsPort['track'] },
     ...(network ? {
       network: {

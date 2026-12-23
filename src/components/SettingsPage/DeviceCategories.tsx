@@ -45,7 +45,7 @@ export function AudioCategory({ locked }: CategoryBodyProps) {
   const lockParticipant = mode === 'speaker';
   return (
     <>
-      <p className="settings-page__intro">{t('settingsPage.intro.audio', "Microphone, speech and the other side's audio. Everything except \"Translation the other side hears\" can be changed during a session.")}</p>
+      <p className="settings-page__intro">{t('settingsPage.intro.audio', "Microphone, speech and the other side's audio. Everything except \"Translation the other side hears\" and \"Review before speaking\" can be changed during a session.")}</p>
       <AudioDeviceSection isSessionActive={locked} isLocked={lockMic} />
       <SpeechOutputSection isSessionActive={locked} />
       <SystemAudioSection isSessionActive={locked} isLocked={lockParticipant} />

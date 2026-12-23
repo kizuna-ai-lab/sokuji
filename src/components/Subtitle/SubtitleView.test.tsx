@@ -117,6 +117,12 @@ describe('SubtitleView', () => {
     expect(b.getByTestId('bar').getAttribute('data-transcribes-only')).toBe('no');
   });
 
+  it('draws the host\u2019s review bar when given', () => {
+    const bar = <div data-testid="review-bar-slot" />;
+    const r = render(<SubtitleView surface="electron" model={{ entries: [entry], lit: new Map(), session: session() }} controls={controls()} reviewBar={bar} />);
+    expect(r.getByTestId('review-bar-slot')).toBeInTheDocument();
+  });
+
   it('draws the host\u2019s status line under the body while running, on the Electron surface\u2019s expanded view only', () => {
     view.compactMode = false;
     const line = <div data-testid="status-line-slot" />;

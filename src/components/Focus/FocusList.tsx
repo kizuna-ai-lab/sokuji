@@ -8,6 +8,8 @@ import type { Tone } from '../../lib/view/tone';
 import { FollowDock } from '../Conversation/FollowDock';
 import { SystemRow, type NoticeAction } from '../Conversation/SystemRow';
 import { useFollowLatest } from '../Conversation/useFollowLatest';
+import type { SpeechReviewControls } from '../Conversation/SpeechReviewActions';
+import { useOldestReview } from '../Conversation/useOldestReview';
 import { FocusExchange } from './FocusExchange';
 import '../MainPanel/MainPanel.scss';
 import './Focus.scss';
@@ -25,6 +27,8 @@ export interface FocusListProps {
   bigColor: string;
   /** The tone of the panel's background (see ConversationList). */
   tone?: Tone;
+  /** Speech reviewed before it plays is decided under its exchange (see ConversationList). */
+  review?: SpeechReviewControls;
   /** Shown when there is nothing to draw. */
   empty: ReactNode;
 }
@@ -46,9 +50,10 @@ export function focusStyle(settings: FocusViewSettings, bigColor: string): CSSPr
  * The main window in the Focus view: the whole conversation, one block per exchange, scrolled and followed as the
  * Detailed and Compact list is (`useFollowLatest`, the dock), notices drawn as the system rows they are there.
  */
-export function FocusList({ items, lit, settings, readings, noticeAction, bigColor, tone, empty }: FocusListProps) {
+export function FocusList({ items, lit, settings, readings, noticeAction, bigColor, tone, review, empty }: FocusListProps) {
   const display = useRef<HTMLDivElement>(null);
-  const { docked, resume } = useFollowLatest(display, items, items.length === 0);
+  const { docked, resume, pause } = useFollowLatest(display, items, items.length === 0);
+  useOldestReview(display, pause, review !== undefined);
 
   // A notice's action keeps its identity while `noticeAction` does, as in ConversationList.
   const actions = useRef<{ from: FocusListProps['noticeAction']; byId: Map<string, NoticeAction | null> }>({ from: undefined, byId: new Map() });
@@ -80,6 +85,7 @@ export function FocusList({ items, lit, settings, readings, noticeAction, bigCol
                   played={translation ? playedChars(translation.rows, lit) : 0}
                   readings={readings}
                   dim={settings.dimMine && item.leg === 'speaker'}
+                  review={review}
                 />
               );
             })}
