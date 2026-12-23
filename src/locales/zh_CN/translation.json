@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "读取不到已保存的密钥：系统的钥匙串已锁定，或拒绝了访问。密钥还在，没有丢失。",
+      "vaultUnreadableOther": "读取不到已保存的密钥。密钥还在，没有丢失。",
       "vaultUnsaved": "刚才对密钥的更改没有保存成功。现在关闭 Sokuji，这次更改就会丢失。",
       "vaultRetry": "重试",
       "vaultUnprotected": "这台电脑没有密钥环，保存在这里的密钥不受系统保护。",

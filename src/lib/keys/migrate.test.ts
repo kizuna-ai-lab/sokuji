@@ -13,7 +13,7 @@ import { entryOf, landVault, useKeyStore } from '../../stores/keyStore';
 import { useProviderStore } from '../../stores/providerStore';
 import useLogStore from '../../stores/logStore';
 import { PROVIDERS } from '../../providers/registry';
-import { migrateAll } from './migrate';
+import { migrateAll, retryKeys } from './migrate';
 import type { KeyEntry, VaultDocument } from './types';
 
 const byId = (id: string) => PROVIDERS.find((p) => p.id === id)!;
@@ -196,6 +196,20 @@ describe('nothing to move', () => {
     expect(write).not.toHaveBeenCalled();
     expect(stored.get('settings.openai.apiKey')).toBe('sk-old');
     expect(useKeyStore.getState().state).toBe('unreadable');
+  });
+
+  it('moves once Try again reads the vault, in the same launch', async () => {
+    stored.set('settings.openai.apiKey', 'sk-old');
+    let locked = true;
+    launch({ read: async () => (locked ? { state: 'unreadable' } : vault.read()) });
+    await load('openai');
+    await retryKeys(PROVIDERS);
+    expect(entry('openai').credentials).toEqual({ apiKey: '' });
+    locked = false;
+    await retryKeys(PROVIDERS);
+    expect(entry('openai').credentials).toEqual({ apiKey: 'sk-old' });
+    expect(vault.document.keys).toHaveLength(1);
+    expect([...stored.values()]).not.toContain('sk-old');
   });
 });
 

@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "Não foi possível ler suas chaves salvas: o chaveiro do sistema está bloqueado ou o acesso foi negado. Elas continuam lá.",
+      "vaultUnreadableOther": "Não foi possível ler suas chaves salvas. Elas continuam lá.",
       "vaultUnsaved": "Não foi possível salvar sua última alteração nas chaves. Se você fechar o Sokuji agora, ela será perdida.",
       "vaultRetry": "Tentar novamente",
       "vaultUnprotected": "Este computador não tem um chaveiro, então as chaves salvas aqui não são protegidas pelo sistema.",

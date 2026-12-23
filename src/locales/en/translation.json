@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "Your saved keys could not be read: the system's keychain is locked or refused. They are still there.",
+      "vaultUnreadableOther": "Your saved keys could not be read. They are still there.",
       "vaultUnsaved": "Your last change to the keys could not be saved. If you close Sokuji now, it is lost.",
       "vaultRetry": "Try again",
       "vaultUnprotected": "This computer has no keyring, so the keys saved here are not protected by the system.",

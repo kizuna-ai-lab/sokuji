@@ -17,7 +17,7 @@ import type { AuthContext, LanguagePair, ModelOption } from '../lib/run/types';
 import { capabilitiesAlone } from '../lib/plan/wholeUnit';
 import { languageContext, type Speaking, type SpeechInputs } from '../lib/session/shape';
 import { namingProvider } from '../lib/session/codes';
-import { migratePlace } from '../lib/keys/migrate';
+import { awaitsKeys, migratePlace } from '../lib/keys/migrate';
 import { placeOf } from '../lib/keys/types';
 import { persistSetting } from '../services/persistSetting';
 import type { GetSettingOptions } from '../services/interfaces/ISettingsService';
@@ -265,7 +265,7 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
     unsaved.delete(key);
   };
   /** The loads under way, for `reload` to wait on. */
-  const loading = new Set<Promise<void>>();
+  const loading = new Map<Promise<void>, AnyProvider>();
   /**
    * The reloads under way, each with what was edited since it began (fields by provider id, and whether a pair was
    * picked): an edit is newer than what the reload reads, and stays. The settings controls stay enabled while a
@@ -429,7 +429,7 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
         loadedProviders.set(p.id, p);
         put(p, { settings, credentials, pair: derive(p, settings) });
       })();
-      loading.add(landing);
+      loading.set(landing, p);
       const done = () => { loading.delete(landing); };
       void landing.then(done, done);
       return landing;
@@ -441,7 +441,8 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       const edited = { fields: new Map<string, Set<string>>(), pair: false };
       editedSinceReload.add(edited);
       try {
-        await Promise.allSettled([...loading]);
+        // One held up by a question about the keychain reads its settings after this, and lands when that is answered.
+        await Promise.allSettled([...loading].filter(([, p]) => !awaitsKeys(p)).map(([landing]) => landing));
         const providers = [...loadedProviders.values()].filter((p) => get().entries[p.id]);
         // Strict: a read that fails rejects before anything shown or queued is replaced, and the switch reports it.
         const [settings, pair, refsRead] = await Promise.all([Promise.all(providers.map((p) => readStoredSettings(p, { strict: true }))), readStoredPair({ strict: true }), readRefsAgain()]);

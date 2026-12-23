@@ -15,7 +15,7 @@ import { RUN_STAGES } from '../lib/lineup/types';
 import type { AnyProvider } from '../lib/provider/types';
 import { legacyTurnModeKey, migrateTurnMode } from '../lib/session/storedSettings';
 import { asSonioxRegion } from '../lib/soniox/regions';
-import { migrateAll } from '../lib/keys/migrate';
+import { awaitsKeys, migrateAll } from '../lib/keys/migrate';
 import { presentProviders, PROVIDERS } from '../providers/registry';
 import { reconcileSonioxVoiceField } from '../providers/soniox/voiceFieldReconcile';
 import type { ISettingsService } from '../services/interfaces/ISettingsService';
@@ -36,15 +36,15 @@ import { currentAuth } from './currentAuth';
  * load ends, so a call made meanwhile still sees it missing: it waits for the load under way instead of starting
  * another, whose values would replace settings written since the first one landed.
  */
-const lineUpLoads = new Map<string, Promise<void>>();
+const lineUpLoads = new Map<string, { p: AnyProvider; load: Promise<void> }>();
 
 function loadOnce(p: AnyProvider): Promise<void> {
   const under = lineUpLoads.get(p.id);
-  if (under) return under;
+  if (under) return under.load;
   const started = useProviderStore.getState().load(p).finally(() => {
-    if (lineUpLoads.get(p.id) === started) lineUpLoads.delete(p.id);
+    if (lineUpLoads.get(p.id)?.load === started) lineUpLoads.delete(p.id);
   });
-  lineUpLoads.set(p.id, started);
+  lineUpLoads.set(p.id, { p, load: started });
   return started;
 }
 
@@ -52,15 +52,22 @@ function loadOnce(p: AnyProvider): Promise<void> {
  * The entry of every provider the line-up names is loaded, and that of the provider that runs while no line-up is
  * stored: each provider of the plan has its settings at hand for the plan, the start and the settings that show
  * them. A provider already loaded, or not offered here, is left alone; one being
- * loaded by an earlier call is waited for, not loaded again.
+ * loaded by an earlier call is waited for, not loaded again. With `keysCanWait`, one held up by a question about the
+ * keychain is not waited for: it lands once that is answered.
  */
-export async function loadLineUpProviders(offered: readonly AnyProvider[]): Promise<void> {
+export async function loadLineUpProviders(offered: readonly AnyProvider[], keysCanWait = false): Promise<void> {
   const { lineUp, unstoredProvider } = useLineUpStore.getState();
   // The provider that runs while no line-up is stored is not always one the line-up shown names.
   const named = lineUp ? RUN_STAGES.map((stage) => optionFor(lineUp, stage)?.host) : [];
   const hosts = new Set<string>([...named, unstoredProvider].filter((id): id is string => typeof id === 'string'));
   const { entries } = useProviderStore.getState();
-  await Promise.all(offered.filter((p) => hosts.has(p.id) && !entries[p.id]).map(loadOnce));
+  await Promise.all(offered.filter((p) => hosts.has(p.id) && !entries[p.id]).map((p) => {
+    const held = keysCanWait && awaitsKeys(p);
+    const load = loadOnce(p);
+    if (!held) return load;
+    void load.catch(reportLoadFailure);
+    return undefined;
+  }));
 }
 
 /** Stops the watch of the line-up a previous `loadSessionStores` started. */
@@ -78,13 +85,16 @@ function watchLineUpProviders(offered: readonly AnyProvider[]): void {
   });
 }
 
+const reportLoadFailure = (error: unknown) =>
+  reportWarning('AppSession', `Loading the line-up's providers failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'load:line-up-providers' });
+
 /** `loadLineUpProviders`, a failure reported under its own name; never rejects. False when it failed. */
-async function loadLineUpProvidersReported(offered: readonly AnyProvider[]): Promise<boolean> {
+async function loadLineUpProvidersReported(offered: readonly AnyProvider[], keysCanWait = false): Promise<boolean> {
   try {
-    await loadLineUpProviders(offered);
+    await loadLineUpProviders(offered, keysCanWait);
     return true;
   } catch (error) {
-    reportWarning('AppSession', `Loading the line-up's providers failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'load:line-up-providers' });
+    reportLoadFailure(error);
     return false;
   }
 }
@@ -152,12 +162,12 @@ const SONIOX_PROVIDERS = ['soniox', 'kizunaai_soniox'] as const;
  * A session preset was applied: its values are in storage, and every store a run reads reads them again, in the
  * order a launch loads them (spec §5.3.3): the settings store's session fields, the devices, the turn mode and push
  * key, turn detection, the routing switches, the line-up, every loaded provider entry, the entries the new line-up
- * names, the word list. A provider load still under way lands first. Each step's failure is reported, and the next
- * step still runs. Then each loaded Soniox provider's custom voice is checked, as after a region change: one recorded
+ * names, the word list. A provider load still under way lands first, unless a question about the keychain holds it up.
+ * Each step's failure is reported, and the next step still runs. Then each loaded Soniox provider's custom voice is checked, as after a region change: one recorded
  * under another account or key is replaced. True when every step succeeded and the line-up was read again.
  */
 export async function reloadSessionStores(): Promise<boolean> {
-  await Promise.allSettled([...lineUpLoads.values()]);
+  await Promise.allSettled([...lineUpLoads.values()].filter(({ p }) => !awaitsKeys(p)).map(({ load }) => load));
   const service = ServiceFactory.getSettingsService();
   let ok = true;
   const step = async <T>(what: string, read: () => Promise<T>): Promise<T | undefined> => {
@@ -182,7 +192,7 @@ export async function reloadSessionStores(): Promise<boolean> {
   // A failed read is no entries to work the line-up out from: it keeps what it shows rather than the old preset's.
   const read = await step('provider settings', async () => { await useProviderStore.getState().reload(); return true; });
   entriesRead(read === true);
-  if (!await loadLineUpProvidersReported(presentProviders())) ok = false;
+  if (!await loadLineUpProvidersReported(presentProviders(), true)) ok = false;
   await step('word list', () => useWordList.getState().load());
   for (const id of SONIOX_PROVIDERS) {
     const p = loadedProvider(id);

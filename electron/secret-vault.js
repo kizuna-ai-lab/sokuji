@@ -27,12 +27,14 @@ function setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platf
   /** Linux without a keyring encrypts with a password anyone knows: that protects nothing. */
   const protection = () => (platform === 'linux' && safeStorage.getSelectedStorageBackend?.() === 'basic_text' ? 'none' : 'os');
 
-  const store = async (text) => {
+  /** `before` runs once the new file is written, right before it takes the place of the old one. */
+  const store = async (text, before = async () => {}) => {
     const bytes = await safeStorage.encryptStringAsync(text);
     const temporary = `${file}.tmp`;
     try {
       // On disk before it takes the place of the old one: the plain copies are removed right after.
       await fs.writeFile(temporary, bytes, { mode: 0o600, flush: true });
+      await before();
       await fs.rename(temporary, file);
     } catch (error) {
       await fs.rm(temporary, { force: true }).catch(() => {});
@@ -61,6 +63,24 @@ function setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platf
     for (let n = 1; ; n++) {
       const name = path.join(dir, `${ASIDE}${n === 1 ? '' : `-${n}`}.bin`);
       if (await fs.access(name).then(() => false, () => true)) return name;
+    }
+  };
+
+  /**
+   * Keeps the file aside, in its place still: stopped here, the next launch finds it unreadable, not gone. Answers how
+   * to undo that. One that may not even be copied is moved.
+   */
+  const keepAside = async () => {
+    const aside = await freeAside();
+    try {
+      await fs.copyFile(file, aside);
+      return () => fs.rm(aside, { force: true });
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return async () => {};
+      await fs.rm(aside, { force: true }).catch(() => {});
+      if (!error || (error.code !== 'EACCES' && error.code !== 'EPERM')) throw error;
+      await fs.rename(file, aside);
+      return () => fs.rename(aside, file);
     }
   };
 
@@ -94,16 +114,12 @@ function setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platf
           await store(text);
           return { ok: true };
         }
-        const aside = await freeAside();
-        const moved = await fs.rename(file, aside).then(() => true, (error) => {
-          if (error && error.code === 'ENOENT') return false;
-          throw error;
-        });
+        let undo = async () => {};
         try {
-          await store(text);
+          await store(text, async () => { undo = await keepAside(); });
         } catch (error) {
-          // Nothing took its place: the file that could not be read goes back, to be tried again.
-          if (moved) await fs.rename(aside, file).catch(() => {});
+          // Nothing took its place: it is there to be tried again.
+          await undo().catch(() => {});
           throw error;
         }
         return { ok: true };

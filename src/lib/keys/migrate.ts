@@ -10,7 +10,7 @@ import { describeCause, reportWarning } from '../diagnostics/report';
 import type { AnyProvider } from '../provider/types';
 import { ServiceFactory } from '../../services/ServiceFactory';
 import { vaultBackend, type VaultBackend } from '../../services/vault/backend';
-import { changeVault, entriesOf, entryOf, loadRef, loadVault, setRef, showRef, useKeyStore } from '../../stores/keyStore';
+import { changeVault, entriesOf, entryOf, loadRef, loadVault, retryVault, setRef, showRef, useKeyStore } from '../../stores/keyStore';
 import { placeOf, sameValues, type KeyEntry } from './types';
 
 const report = (what: string, error?: unknown) =>
@@ -68,18 +68,19 @@ export async function removeOldValues(p: AnyProvider): Promise<boolean> {
   return false;
 }
 
-async function move(p: AnyProvider, backend: VaultBackend): Promise<void> {
+/** Answers false when the vault could not be read, so that nothing was tried. */
+async function move(p: AnyProvider, backend: VaultBackend): Promise<boolean> {
   await loadVault();
   const { state, document } = useKeyStore.getState();
   const place = placeOf(p);
   // What cannot be read now may hold the key already.
-  if (state !== 'ok') return;
-  if (!backend.removesOld && place in document.migrated) return;
+  if (state !== 'ok') return false;
+  if (!backend.removesOld && place in document.migrated) return true;
   const values = await readOld(p);
   if (Object.keys(values).length === 0) {
     // Cleared since, or empty: an older copy that is not in use goes too.
     if (backend.removesOld && await hasOldValues(p)) await removeOldValues(p);
-    return;
+    return true;
   }
   const bound = await readBound(p);
   await loadRef(place);
@@ -97,21 +98,31 @@ async function move(p: AnyProvider, backend: VaultBackend): Promise<void> {
   const takes = backend.removesOld || entryOf(place) === null;
   if (!landed) {
     if (takes) showRef(place, entry.id);
-    return;
+    return true;
   }
   const back = await backend.read();
   const kept = back.state === 'ok' ? back.document.keys.find((k) => k.id === entry.id) : undefined;
   if (!kept || !sameValues(kept.values, entry.values)) {
     report('A key read back differently from the one stored; the old one stays');
     if (takes) showRef(place, entry.id);
-    return;
+    return true;
   }
-  if (takes && !await setRef(place, entry.id)) return;
+  if (takes && !await setRef(place, entry.id)) return true;
   if (backend.removesOld) await removeOldValues(p);
+  return true;
 }
 
 /** Per backend, the places moved or being moved in this launch. */
 const moves = new WeakMap<VaultBackend, Map<string, Promise<void>>>();
+
+/** The moves not finished: they read the vault first, and the system may be asking the user about its keychain. */
+const underWay = new Set<Promise<void>>();
+
+/** Whether what holds `p`'s load up may be a question of the system's that nobody has answered: nothing else waits for that. */
+export function awaitsKeys(p: AnyProvider): boolean {
+  const moving = moves.get(vaultBackend())?.get(placeOf(p));
+  return moving !== undefined && underWay.has(moving);
+}
 
 /** Moves the keys of `p`'s place into the vault, once per launch. Never rejects. */
 export function migratePlace(p: AnyProvider): Promise<void> {
@@ -121,8 +132,15 @@ export function migratePlace(p: AnyProvider): Promise<void> {
   const place = placeOf(p);
   let moving = started.get(place);
   if (!moving) {
-    moving = move(p, backend).catch((error) => report('Could not move the keys stored before', error));
+    const places = started;
+    moving = move(p, backend).then((tried) => {
+      // Tried again once the vault can be read (`retryKeys`).
+      if (!tried) places.delete(place);
+    }, (error) => report('Could not move the keys stored before', error));
     started.set(place, moving);
+    const now = moving;
+    underWay.add(now);
+    void now.then(() => underWay.delete(now));
   }
   return moving;
 }
@@ -130,4 +148,10 @@ export function migratePlace(p: AnyProvider): Promise<void> {
 /** Every provider's, those nobody opens included. Never rejects. */
 export async function migrateAll(providers: readonly AnyProvider[]): Promise<void> {
   await Promise.all(providers.filter((p) => p.credentials.keys.length > 0).map(migratePlace));
+}
+
+/** Reads again a vault that could not be read, then moves the keys that waited for it. Never rejects. */
+export async function retryKeys(providers: readonly AnyProvider[]): Promise<void> {
+  await retryVault();
+  await migrateAll(providers);
 }

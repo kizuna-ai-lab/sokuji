@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "Không đọc được các khóa đã lưu: chuỗi khóa của hệ thống đang bị khóa hoặc đã từ chối truy cập. Các khóa vẫn còn đó.",
+      "vaultUnreadableOther": "Không đọc được các khóa đã lưu. Các khóa vẫn còn đó.",
       "vaultUnsaved": "Không lưu được thay đổi mới nhất đối với các khóa. Nếu bạn đóng Sokuji bây giờ, thay đổi đó sẽ mất.",
       "vaultRetry": "Thử lại",
       "vaultUnprotected": "Máy tính này không có chuỗi khóa, nên các khóa lưu tại đây không được hệ thống bảo vệ.",

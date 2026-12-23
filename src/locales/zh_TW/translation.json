@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "無法讀取已儲存的金鑰：系統的鑰匙圈已鎖定，或拒絕了存取。金鑰仍在，並未遺失。",
+      "vaultUnreadableOther": "無法讀取已儲存的金鑰。金鑰仍在，並未遺失。",
       "vaultUnsaved": "剛才對金鑰的變更未能儲存。現在關閉 Sokuji，這次變更就會遺失。",
       "vaultRetry": "重試",
       "vaultUnprotected": "這台電腦沒有金鑰圈，儲存在這裡的金鑰不受系統保護。",

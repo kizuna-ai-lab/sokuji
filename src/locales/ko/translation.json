@@ -1984,6 +1984,7 @@
     },
     "accounts": {
       "vaultUnreadable": "저장된 키를 읽을 수 없습니다. 시스템 키체인이 잠겨 있거나 접근이 거부되었습니다. 키는 그대로 남아 있습니다.",
+      "vaultUnreadableOther": "저장된 키를 읽을 수 없습니다. 키는 그대로 남아 있습니다.",
       "vaultUnsaved": "키의 마지막 변경 사항을 저장하지 못했습니다. 지금 Sokuji를 닫으면 변경 사항이 사라집니다.",
       "vaultRetry": "재시도",
       "vaultUnprotected": "이 컴퓨터에는 키링이 없어 여기에 저장된 키가 시스템으로 보호되지 않습니다.",

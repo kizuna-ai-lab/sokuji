@@ -6,13 +6,13 @@ export const PLAIN_VAULT_KEY = 'sokuji.secretVault';
 /** The vault of a page that is neither the desktop app nor the extension: one plain `localStorage` value. */
 export function plainBackend(): VaultBackend {
   const read = async (): Promise<VaultRead> => {
-    const raw = localStorage.getItem(PLAIN_VAULT_KEY);
-    if (raw === null) return { state: 'ok', document: EMPTY_VAULT, protection: 'plain' };
     try {
+      const raw = localStorage.getItem(PLAIN_VAULT_KEY);
+      if (raw === null) return { state: 'ok', document: EMPTY_VAULT, protection: 'plain' };
       const document = parseVault(JSON.parse(raw));
       if (document) return { state: 'ok', document, protection: 'plain' };
     } catch {
-      // Damaged: unreadable, as another version is.
+      // Damaged, or kept from the page: unreadable, as another version is.
     }
     return { state: 'unreadable' };
   };
