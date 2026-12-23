@@ -84,22 +84,24 @@ async function move(p: AnyProvider, backend: VaultBackend): Promise<boolean> {
   }
   const bound = await readBound(p);
   await loadRef(place);
-  // A key the user chooses or enters meanwhile is newer: the old one is moved all the same, but not put in use.
-  const seen = refVersion(place);
-  const chosenMeanwhile = () => refVersion(place) !== seen;
+  // A key the user chose, entered or edited in this launch, before this move or while it ran, is newer: the old one is
+  // moved all the same, but not put in use.
+  const chosenByUser = () => refVersion(place) !== 0;
 
   const migratedId = backend.migratedId(place);
   // The same key, or the one another computer moved (and may have replaced since), is used as it is.
   const there = entriesOf(place).find((k) => sameValues(k.values, values)) ?? entriesOf(place).find((k) => k.id === migratedId);
   const entry: KeyEntry = there ?? { id: migratedId, place, values, with: bound };
-  const landed = await changeVault((d) => ({
+  // Whether this change was stored: `changeVault` answers for what follows the other changes stored too, and one of those may fail.
+  let landed = false;
+  await changeVault((d) => ({
     ...d,
     migrated: { ...d.migrated, [place]: entry.id },
     keys: d.keys.some((k) => k.id === entry.id) ? d.keys : [...d.keys, entry],
-  }), { safe: true });
+  }), { safe: true, after: async () => { landed = true; return true; } });
   // Another key in use stays, except where the plain value is the newer one: an older version of the desktop app wrote it.
   const takes = backend.removesOld || entryOf(place) === null;
-  const putsInUse = () => takes && !chosenMeanwhile();
+  const putsInUse = () => takes && !chosenByUser();
   if (!landed) {
     if (putsInUse()) showRef(place, entry.id);
     return true;

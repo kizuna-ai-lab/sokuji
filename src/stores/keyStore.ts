@@ -59,6 +59,8 @@ const unchosen = new Set<string>();
 /** A run keeps its keys: a change made elsewhere waits for its end. */
 let locked = false;
 let heardWhileLocked = false;
+/** By place, the user's changes of its key (`refVersion`). */
+const refChanges = new Map<string, number>();
 
 function ownBackend(): VaultBackend {
   const now = vaultBackend();
@@ -71,6 +73,7 @@ function ownBackend(): VaultBackend {
     queue = Promise.resolve();
     refLoads.clear();
     unchosen.clear();
+    refChanges.clear();
     heardWhileLocked = false;
     useKeyStore.setState(INITIAL);
     now.onChange?.(heardChange);
@@ -137,23 +140,26 @@ export function entryOf(place: string, state: Pick<KeyStoreState, 'document' | '
 }
 
 /**
- * By place, how often its key was chosen, entered or edited in this launch: a step that waited tells by it that the
- * user acted meanwhile.
+ * By place, how often the user chose, entered or edited its key in this launch (`noteKeyChange`): a step that waited
+ * tells by it that the user acted. A key read, taken as the only one there is, or moved from the plain settings is not
+ * counted.
  */
-const refChanges = new Map<string, number>();
-export const refVersion = (place: string): number => refChanges.get(place) ?? 0;
+export const refVersion = (place: string): number => {
+  ownBackend();
+  return refChanges.get(place) ?? 0;
+};
 /** The user changed the key of a place (`refVersion`), its entry in use the same or not. */
 export const noteKeyChange = (place: string): void => { refChanges.set(place, refVersion(place) + 1); };
 
 /** Shows an entry in use without storing the choice: one that did not reach the vault yet. */
 export const showRef = (place: string, id: string): void => {
-  noteKeyChange(place);
   useKeyStore.setState((s) => ({ refs: { ...s.refs, [place]: id } }));
 };
 
 async function takeOnlyEntry(place: string): Promise<string> {
   const entries = useKeyStore.getState().state === 'ok' ? entriesOf(place) : [];
-  if (entries.length !== 1) return '';
+  // Chosen since it was found unchosen (`readVault` takes one place after another): that stays.
+  if (!unchosen.has(place) || entries.length !== 1) return '';
   await setRef(place, entries[0].id);
   return entries[0].id;
 }

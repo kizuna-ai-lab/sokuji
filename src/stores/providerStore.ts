@@ -493,7 +493,7 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       put(p, { ...entry, credentials });
       forgetReadiness(p);
       const place = placeOf(p);
-      // Newer than a key that a move under way would put in use, also when it edits the one in use.
+      // Newer than the key a move in this launch would put in use, also when it edits the one in use.
       noteKeyChange(place);
       const id = entryOf(place)?.id ?? crypto.randomUUID();
       const isNew = entryOf(place) === null;

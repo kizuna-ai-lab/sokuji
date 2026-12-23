@@ -279,6 +279,36 @@ describe('nothing to move', () => {
     expect(useKeyStore.getState().refs.openai).toBe('x');
   });
 
+  it('leaves in use the key the user enters while Try again reads the old one', async () => {
+    stored.set('settings.openai.apiKey', 'sk-old');
+    let locked = true;
+    launch({ read: async () => (locked ? { state: 'unreadable' } : vault.read()) });
+    await load('openai');
+    locked = false;
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    let held = false;
+    getSetting.mockImplementation(async (k: string, def: unknown) => {
+      const value = stored.has(k) ? stored.get(k) : def;
+      // Read as text, the second time.
+      if (k === 'settings.openai.apiKey' && def === '' && !held) { held = true; await gate; }
+      return value;
+    });
+    const retry = retryKeys(PROVIDERS);
+    await vi.waitFor(() => expect(held).toBe(true));
+    useProviderStore.getState().setCredential(byId('openai'), 'apiKey', 'sk-new');
+    expect(await useProviderStore.getState().flush()).toBe(true);
+    open();
+    await retry;
+    expect(entry('openai').credentials).toEqual({ apiKey: 'sk-new' });
+    const inUse = vault.document.keys.find((k) => k.values.apiKey === 'sk-new')!.id;
+    expect(useKeyStore.getState().refs.openai).toBe(inUse);
+    expect(stored.get('settings.openai.keyId')).toBe(inUse);
+    // The old one is stored all the same.
+    expect(vault.document.keys.map((k) => k.values.apiKey).sort()).toEqual(['sk-new', 'sk-old']);
+    expect([...stored.values()]).not.toContain('sk-old');
+  });
+
   it('moves them when Try again stored the change but a step after it failed', async () => {
     stored.set('settings.openai.apiKey', 'sk-old');
     let locked = true;
@@ -294,6 +324,9 @@ describe('nothing to move', () => {
     await retryKeys(PROVIDERS);
     expect(useKeyStore.getState()).toMatchObject({ state: 'ok', unsaved: false });
     expect(entry('openai').credentials).toEqual({ apiKey: 'sk-old' });
+    // The step that failed was another change's: this one is named and its plain copy gone all the same.
+    expect(stored.get('settings.openai.keyId')).toBe(vault.document.migrated.openai);
+    expect([...stored.values()]).not.toContain('sk-old');
     afterOk = true;
   });
 });

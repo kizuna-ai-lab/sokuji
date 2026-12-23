@@ -143,8 +143,9 @@ be asking the user about its keychain:
 
 1. Read the old values as `readProvider` does now, `storedAt.fallbacks` included.
 2. Write an entry with them and `migrated[place]`; read the document back and compare.
-3. Only when equal: write `settings.<place>.keyId`, unless the user chose, entered or edited a key for the place meanwhile: that
-   one stays in use, and the moved one is kept beside it.
+3. Only when equal: write `settings.<place>.keyId`, unless the user chose, entered or edited a key for the place in this
+   launch, before the move or while it ran: that one stays in use, and the moved one is kept beside it. A step that fails
+   after another change does not count as this one not stored.
 4. Desktop: remove the old plain values, the fallbacks' too. Extension: the entry's id is
    `migrated-<place>`, so two computers that migrate make the same one; the old values stay for this version, so a
    computer that has not updated keeps its key, and the next version removes them. Removing a key in the app removes its
