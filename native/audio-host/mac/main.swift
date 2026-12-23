@@ -19,6 +19,8 @@
 //       and fired the warning on every quiet session start (#492). Descendants
 //       are matched by walking the parent chain at check time, so a utility
 //       process that restarts mid-capture is still excluded under its new pid.
+//       A process with no application on its parent chain - an XPC service -
+//       is matched through its responsible process instead (see isCredited).
 //       The helper cannot tell which pids are its parent app, so the roots
 //       have to come from the app.
 //
@@ -171,6 +173,9 @@ func listSources() -> [Source] {
     let self_ = getpid()
     var apps: [pid_t: NSRunningApplication] = [:]
     var objs: [pid_t: [AudioObjectID]] = [:]
+    // The bundle id Core Audio reports for the object, for an application that
+    // has none of its own: preferably from the application's own object.
+    var objBundle: [pid_t: String] = [:]
 
     for obj in objectIDs(kAudioHardwarePropertyProcessObjectList) {
         guard let pid = pidOf(obj), pid != self_ else { continue }
@@ -182,8 +187,13 @@ func listSources() -> [Source] {
         // recognise and would ever want to translate; an object no such
         // application owns is left out.
         guard let app = ownerApp(of: pid) else { continue }
-        apps[app.processIdentifier] = app
-        objs[app.processIdentifier, default: []].append(obj)
+        let owner = app.processIdentifier
+        apps[owner] = app
+        objs[owner, default: []].append(obj)
+        if pid == owner || objBundle[owner] == nil,
+           let b = stringProp(obj, kAudioProcessPropertyBundleID), !b.isEmpty {
+            objBundle[owner] = b
+        }
     }
 
     var out: [Source] = []
@@ -191,7 +201,7 @@ func listSources() -> [Source] {
         guard let label = app.localizedName, !label.isEmpty else { continue }
         out.append(Source(pid: pid,
                           label: label,
-                          exe: app.bundleIdentifier ?? label,
+                          exe: app.bundleIdentifier ?? objBundle[pid] ?? label,
                           // The listed process is the user-facing app, which
                           // in a multi-process app renders nothing itself - so
                           // ask every object credited to it, or every browser
@@ -200,7 +210,12 @@ func listSources() -> [Source] {
     }
 
     // Applications actually making noise are the likely target; float them up.
-    out.sort { a, b in a.active == b.active ? a.label < b.label : a.active && !b.active }
+    // The pid breaks ties so two copies of one application keep their order
+    // across refreshes; the rows come out of a dictionary, whose order is not.
+    out.sort { a, b in
+        if a.active != b.active { return a.active }
+        return a.label == b.label ? a.pid < b.pid : a.label < b.label
+    }
 
     // Two copies of one application used to be disambiguated here, by appending
     // the pid only when the names collided. The app now appends it to every row
@@ -486,32 +501,45 @@ func lineage(_ pid: pid_t) -> [pid_t] {
     return out
 }
 
-/// Every process `pid` is credited to: its own parent chain and then, for an
-/// XPC service whose chain ends at launchd, the chain of its responsible
-/// process. A process belongs to an application when that application appears
-/// here.
-func owners(_ pid: pid_t) -> [pid_t] {
-    var out = lineage(pid)
-    if let r = responsiblePid(pid), !out.contains(r) { out += lineage(r) }
-    return out
+func isRegularApp(_ pid: pid_t) -> Bool {
+    NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular
 }
 
-/// The application - a process with a Dock icon - that `pid` renders audio for.
+/// Whether `pid` is credited to any of `roots`: by descent, or - only for a
+/// process with no Dock-icon application anywhere on its parent chain, i.e. an
+/// XPC service such as WebKit's GPU process - by its responsible process's
+/// chain. The responsibility link is deliberately not consulted when the parent
+/// chain already names an application, so the list (ownerApp), the tap and the
+/// exclusion check always agree on one owner. The parent chain is walked first
+/// and the lookup stops at the first hit, because the capture loop asks this of
+/// every audio process object on the system four times a second.
+func isCredited(_ pid: pid_t, to roots: Set<pid_t>) -> Bool {
+    let chain = lineage(pid)
+    if chain.contains(where: roots.contains) { return true }
+    guard !chain.contains(where: isRegularApp), let r = responsiblePid(pid) else { return false }
+    return lineage(r).contains(where: roots.contains)
+}
+
+/// The application - a process with a Dock icon - that `pid` renders audio for,
+/// by the same rule as isCredited.
 func ownerApp(of pid: pid_t) -> NSRunningApplication? {
-    for candidate in owners(pid) {
-        if let app = NSRunningApplication(processIdentifier: candidate),
-           app.activationPolicy == .regular {
-            return app
+    func firstRegular(_ chain: [pid_t]) -> NSRunningApplication? {
+        for candidate in chain {
+            if let app = NSRunningApplication(processIdentifier: candidate),
+               app.activationPolicy == .regular { return app }
         }
+        return nil
     }
-    return nil
+    if let app = firstRegular(lineage(pid)) { return app }
+    guard let r = responsiblePid(pid) else { return nil }
+    return firstRegular(lineage(r))
 }
 
-/// Whether `pid` is one of `roots` or is credited to one - by descent, or for
-/// an XPC service by responsibility (see owners). launchd is never a root:
-/// lineage stops before it, so a root of 1 cannot match the world.
+/// Whether `pid` is one of `roots` or is credited to one (see isCredited).
+/// launchd is never a root: lineage stops before it, so a root of 1 cannot
+/// match the world.
 func isDescendant(_ pid: pid_t, of roots: Set<pid_t>) -> Bool {
-    owners(pid).contains { roots.contains($0) }
+    isCredited(pid, to: roots)
 }
 
 /// Is the tapped target actually rendering audio right now?
@@ -546,7 +574,7 @@ func ppidOf(_ pid: pid_t) -> pid_t {
 }
 
 /// Every audio process object credited to `pid`: its own, its descendants', and
-/// those of XPC services it is responsible for (see owners).
+/// those of XPC services it is responsible for (see isCredited).
 ///
 /// Browsers and other multi-process apps do not render audio from the process
 /// the user picked: Chrome plays through a "Google Chrome Helper" child and
@@ -567,7 +595,7 @@ func audioObjectsInTree(of targetPid: pid_t) -> [AudioObjectID] {
     return all.sorted().filter { obj in
         // pidOf is optional; an object without a pid cannot be in any tree.
         guard let pid = pidOf(obj) else { return false }
-        return owners(pid).contains(targetPid)
+        return isCredited(pid, to: [targetPid])
     }
 }
 
