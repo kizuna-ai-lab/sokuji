@@ -1,0 +1,110 @@
+// electron/secret-vault.js
+//
+// The API keys the user saved, in `secrets.bin` under the app's data folder, encrypted by the system: the Keychain on
+// macOS, DPAPI on Windows, the desktop's keyring on Linux (spec 2026-12-24 §3). The page owns what the text means
+// (src/services/vault/desktopBackend.ts); here it is text that is never logged and never repeated in an error.
+//
+// A file that cannot be read (the keychain locked or refused, another system account's file) is never written over: a
+// write is refused until the page asks to replace it, and then the file is kept aside as `secrets.unreadable.bin`.
+//
+// The async safeStorage calls only: the sync ones are deprecated and leave in Electron 46.
+'use strict';
+
+const path = require('node:path');
+
+const FILE = 'secrets.bin';
+const ASIDE = 'secrets.unreadable.bin';
+const MAX_TEXT_LENGTH = 1024 * 1024;
+
+const REFUSED = Object.freeze({ ok: false, error: 'This window may not read or store keys.' });
+const NOT_STORED = Object.freeze({ ok: false, error: 'The keys could not be stored.' });
+const UNREADABLE = Object.freeze({ ok: false, error: 'The keys stored before could not be read, so they were not written over.' });
+
+/** Registers `secrets-read` and `secrets-write`. Only the main page may ask (`isTrustedSender`). */
+function setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platform = process.platform, fs = require('node:fs').promises }) {
+  const file = path.join(dir, FILE);
+
+  /** Linux without a keyring encrypts with a password anyone knows: that protects nothing. */
+  const protection = () => (platform === 'linux' && safeStorage.getSelectedStorageBackend?.() === 'basic_text' ? 'none' : 'os');
+
+  const store = async (text) => {
+    const bytes = await safeStorage.encryptStringAsync(text);
+    const temporary = `${file}.tmp`;
+    try {
+      await fs.writeFile(temporary, bytes, { mode: 0o600 });
+      await fs.rename(temporary, file);
+    } catch (error) {
+      await fs.rm(temporary, { force: true }).catch(() => {});
+      throw error;
+    }
+  };
+
+  /** { state: 'empty' }, { state: 'ok', text, stale } or { state: 'unreadable' }. */
+  const load = async () => {
+    let bytes;
+    try {
+      bytes = await fs.readFile(file);
+    } catch (error) {
+      return { state: error && error.code === 'ENOENT' ? 'empty' : 'unreadable' };
+    }
+    try {
+      const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(bytes);
+      return { state: 'ok', text: result, stale: shouldReEncrypt === true };
+    } catch {
+      return { state: 'unreadable' };
+    }
+  };
+
+  /** One read or write at a time, in the order asked. */
+  let queue = Promise.resolve();
+  const serially = (task) => {
+    const run = queue.then(task);
+    queue = run.catch(() => {});
+    return run;
+  };
+
+  ipcMain.handle('secrets-read', async (event) => {
+    if (!isTrustedSender(event.sender)) return REFUSED;
+    return serially(async () => {
+      const { state, text, stale } = await load();
+      // The system changed its key: written again under the new one. A failure leaves the file, which still reads.
+      if (stale) await store(text).catch(() => console.error('[Sokuji] [Vault] Could not encrypt the keys again.'));
+      return { ok: true, state, ...(state === 'ok' ? { text } : {}), protection: protection() };
+    });
+  });
+
+  ipcMain.handle('secrets-write', async (event, payload) => {
+    if (!isTrustedSender(event.sender)) return REFUSED;
+    const text = payload && payload.text;
+    if (typeof text !== 'string' || text.length > MAX_TEXT_LENGTH) return NOT_STORED;
+    const replace = payload.replaceUnreadable === true;
+    return serially(async () => {
+      try {
+        if (!replace) {
+          if ((await load()).state === 'unreadable') return UNREADABLE;
+          await store(text);
+          return { ok: true };
+        }
+        const aside = path.join(dir, ASIDE);
+        const moved = await fs.rename(file, aside).then(() => true, (error) => {
+          if (error && error.code === 'ENOENT') return false;
+          throw error;
+        });
+        try {
+          await store(text);
+        } catch (error) {
+          // Nothing took its place: the file that could not be read goes back, to be tried again.
+          if (moved) await fs.rename(aside, file).catch(() => {});
+          throw error;
+        }
+        return { ok: true };
+      } catch (error) {
+        // The system's code at most: its message may hold anything.
+        console.error('[Sokuji] [Vault] Could not store the keys:', (error && error.code) || 'unknown');
+        return NOT_STORED;
+      }
+    });
+  });
+}
+
+module.exports = { setupSecretHandlers, MAX_TEXT_LENGTH };
