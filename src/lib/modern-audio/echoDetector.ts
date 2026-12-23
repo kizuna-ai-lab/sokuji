@@ -131,7 +131,11 @@ export interface EchoDetectorOptions {
   minVotes?: number;
   /** How many separate (non-overlapping) windows those votes must come from. */
   minWindows?: number;
-  /** Ticks after which two windows no longer overlap: `windowMs` over the tick period. */
+  /**
+   * Ticks after which two windows no longer overlap: `windowMs` over the tick
+   * period. The caller owns the tick timer, so a caller that changes `windowMs`
+   * must set this too; the default (8) fits the default 2 s window at 250 ms.
+   */
   windowTicks?: number;
   /** Ticks with no qualifying vote before an existing detection is dropped. */
   clearAfterTicks?: number;

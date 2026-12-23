@@ -272,4 +272,34 @@ describe('levels', () => {
     expect(loud.echoDb - quiet.echoDb).toBeLessThan(14);
     expect(loud.probeDb).toBeGreaterThan(quiet.probeDb);
   });
+
+  /** The same echo path, with the reference talking in long or short bursts. */
+  function levelsWithBursts(speechRange: [number, number], pauseRange: [number, number]) {
+    const durationSec = 40;
+    const rng = makeRng(7);
+    const reference = renderSpeech(
+      layoutUtterances(durationSec, rng, { speechRange, pauseRange }), durationSec, rng, { f0: 110, level: 0.25 },
+    );
+    const mic = delaySignal(reference, 0.1).map(v => v * 0.2 + (rng() * 2 - 1) * 0.0005 * Math.SQRT2);
+    const detector = new EchoDetector({ sampleRate: SAMPLE_RATE });
+    detector.addReference('ref');
+    const step = SAMPLE_RATE / 4;
+    let last = detector.tick();
+    for (let off = 0; off + step <= mic.length; off += step) {
+      detector.pushMic(mic.subarray(off, off + step));
+      detector.pushReference('ref', reference.subarray(off, off + step));
+      last = detector.tick();
+    }
+    expect(last.detected).toBe(true);
+    return { probeDb: last.probeDb, echoDb: last.echoDb };
+  }
+
+  it('reports the echo while it plays, and the probe over the whole window', () => {
+    const dense = levelsWithBursts([1.2, 3.0], [0.4, 1.5]);
+    const sparse = levelsWithBursts([0.5, 0.8], [1.0, 1.5]);
+    // Same path, so the echo reads the same; the probe drops with the extra silence.
+    expect(Math.abs(dense.echoDb - sparse.echoDb)).toBeLessThan(1.5);
+    expect(dense.probeDb - sparse.probeDb).toBeGreaterThan(2);
+    expect(sparse.echoDb - sparse.probeDb).toBeGreaterThan(3);
+  });
 });
